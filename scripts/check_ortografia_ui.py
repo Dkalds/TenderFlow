@@ -123,7 +123,6 @@ _JSX_TEXT = re.compile(
 #: Restos de código TS/JS que pueden caer entre `>` y `<` (ramas de ternarios,
 #: comentarios o sentencias entre etiquetas) y no son texto visible.
 _TOKENS_CODIGO = (
-    ";",
     "=>",
     "&&",
     "||",
@@ -147,6 +146,8 @@ _TOKENS_CODIGO = (
     "? (",
 )
 _RE_TERNARIO = re.compile(r"(?:^|\s)\?\s*$")
+_RE_ENTIDAD_HTML = re.compile(r"&[A-Za-z0-9#]+;")
+_RE_FIN_SENTENCIA = re.compile(r";\s*$", re.MULTILINE)
 
 #: Props que renderizan copy visible o accesible.
 _UI_PROP = re.compile(
@@ -162,7 +163,10 @@ def _es_test(ruta: Path) -> bool:
 
 
 def _es_codigo(fragmento: str) -> bool:
-    return any(tok in fragmento for tok in _TOKENS_CODIGO) or bool(_RE_TERNARIO.search(fragmento))
+    if any(tok in fragmento for tok in _TOKENS_CODIGO) or _RE_TERNARIO.search(fragmento):
+        return True
+    sin_entidades = _RE_ENTIDAD_HTML.sub("", fragmento)
+    return bool(_RE_FIN_SENTENCIA.search(sin_entidades))
 
 
 def _fragmentos_visibles(texto: str) -> list[tuple[int, str]]:

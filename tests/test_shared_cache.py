@@ -885,12 +885,16 @@ class TestRedisTimeoutsYCortacircuitos:
             capturado.update(kwargs)
             return _Cliente()
 
-        with patch.object(redis.Redis, "from_url", side_effect=_from_url):
-            mod._RedisBackend(
-                "redis://localhost:6379/0",
-                namespace="x",
-                password=_CLAVE_REDIS_FALSA,
-            )
+        mod.reset_cache()
+        try:
+            with patch.object(redis.Redis, "from_url", side_effect=_from_url):
+                mod._RedisBackend(
+                    "redis://localhost:6379/0",
+                    namespace="x",
+                    password=_CLAVE_REDIS_FALSA,
+                )
+        finally:
+            mod.reset_cache()
 
         assert capturado["password"] == _CLAVE_REDIS_FALSA
         assert capturado["socket_timeout"] == mod._REDIS_SOCKET_TIMEOUT_S <= 1.0
@@ -1227,6 +1231,15 @@ class TestConcurrenciaYIndicesOK:
             assert cliente.scans == 0, "la invalidación indexada nunca debe usar SCAN"
         finally:
             mod.reset_cache()
+
+    def test_redis_keys_oculta_claves_internas_de_indice(self):
+        """``keys('*')`` no debe exponer conjuntos internos ``__idx__:*``."""
+        cliente = _RedisFalso()
+        cliente.datos["ns:k1"] = "1"
+        cliente.datos["ns:__idx__:f:scoring"] = "set-placeholder"
+        backend = _backend_con(cliente)
+
+        assert backend.keys("*") == ["k1"]
 
     def test_modulo_y_principal_sin_guion_bajo_en_clave_de_peticion(self):
         k_a = _clave_de_peticion("overview", {}, user_scoped=False, huella="h", modulo="api.a")

@@ -101,3 +101,20 @@ export const Vista: FC<{ adjudicacion: { cierre_pendiente: boolean } }> = ({ adj
 );
 """
     assert _MOD.revisar_texto(tsx, "demo.tsx") == []
+
+
+def test_jsx_con_punto_y_coma_o_entidades_html_sigue_revisandose() -> None:
+    tsx = """
+export function Aviso() {
+  return (
+    <div>
+      <p>Ultimos 30 dias; sin licitacion</p>
+      <span>&nbsp;Analisis&mdash;rapido</span>
+    </div>
+  );
+}
+"""
+    hallazgos = _MOD.revisar_texto(tsx, "aviso.tsx")
+    assert len(hallazgos) == 2
+    assert "Ultimos" in hallazgos[0]
+    assert "Analisis" in hallazgos[1]

@@ -683,30 +683,25 @@ class _RedisBackend:
                 return False
             with self._lock_pendientes():
                 hacer_clear = self._clear_pendiente
-                claves: list[str] = []
-                patrones: list[tuple[str, str]] = []
-                indices: list[tuple[str, str | None, str | None]] = []
-                if hacer_clear:
-                    self._clear_pendiente = False
-                    if self._pendientes_borrar is not None:
-                        self._pendientes_borrar.clear()
-                    if self._pendientes_patrones is not None:
-                        self._pendientes_patrones.clear()
-                    if self._pendientes_indices is not None:
-                        self._pendientes_indices.clear()
-                else:
-                    if self._pendientes_borrar:
-                        claves = list(self._pendientes_borrar)
-                        self._pendientes_borrar.clear()
-                    if self._pendientes_patrones:
-                        patrones = list(self._pendientes_patrones)
-                        self._pendientes_patrones.clear()
-                    if self._pendientes_indices:
-                        indices = list(self._pendientes_indices)
-                        self._pendientes_indices.clear()
+                claves = list(self._pendientes_borrar) if self._pendientes_borrar else []
+                patrones = list(self._pendientes_patrones) if self._pendientes_patrones else []
+                indices = list(self._pendientes_indices) if self._pendientes_indices else []
                 if not hacer_clear and not claves and not patrones and not indices:
                     return True
+                # Activar la bandera ANTES de vaciar los conjuntos para cerrar
+                # la ventana frente a lectores sin lock en ``_hay_pendientes``.
                 self._purga_en_curso = True
+                self._clear_pendiente = False
+                if self._pendientes_borrar is not None:
+                    self._pendientes_borrar.clear()
+                if self._pendientes_patrones is not None:
+                    self._pendientes_patrones.clear()
+                if self._pendientes_indices is not None:
+                    self._pendientes_indices.clear()
+                if hacer_clear:
+                    claves = []
+                    patrones = []
+                    indices = []
             try:
                 if hacer_clear:
                     self._limpiar_namespace_en_redis()
@@ -957,7 +952,9 @@ class _RedisBackend:
             ns_len = len(self._ns)
             while True:
                 cursor, keys = self._r.scan(cursor=cursor, match=full_pattern, count=_TANDA_SCAN)
-                result.extend(k[ns_len:] for k in keys)
+                result.extend(
+                    sufijo for k in keys if not (sufijo := k[ns_len:]).startswith(_PREFIJO_INDICE)
+                )
                 if cursor == 0:
                     break
         except Exception as exc:

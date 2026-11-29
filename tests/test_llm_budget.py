@@ -207,6 +207,42 @@ def test_budget_guard_se_recupera_tras_caida_temporal_y_vuelca_gasto():
         g.check()
 
 
+def test_budget_guard_no_duplica_gasto_si_falla_expire_al_sincronizar():
+    """Si ``incrbyfloat`` ya aplicó pero falla ``expire``, esa clave no se re-encola."""
+    redis_fake = FakeRedis()
+    estado = {"fail_incr": True, "fail_expire": False}
+    orig_incr = redis_fake.incrbyfloat
+    orig_expire = redis_fake.expire
+
+    def _incr(key: str, amount: float) -> float:
+        if estado["fail_incr"]:
+            raise ConnectionError("down")
+        return orig_incr(key, amount)
+
+    def _expire(key: str, ttl: int) -> bool:
+        if estado["fail_expire"]:
+            raise TimeoutError("expire timeout")
+        return orig_expire(key, ttl)
+
+    redis_fake.incrbyfloat = _incr  # type: ignore[method-assign]
+    redis_fake.expire = _expire  # type: ignore[method-assign]
+
+    g = _guard(mode="monitor", daily=10.0, redis_client=redis_fake)
+    g.record(0.4)  # falla incr -> encola daily y monthly
+
+    # Recupera incrbyfloat pero falla expire en la primera clave (daily):
+    estado["fail_incr"] = False
+    estado["fail_expire"] = True
+    g._breaker._saltar_hasta = 0.0
+    g.spent("daily")  # sync aplica daily, falla expire y re-encola solo monthly
+
+    # Recupera todo: sincroniza monthly sin volver a sumar daily.
+    estado["fail_expire"] = False
+    g._breaker._saltar_hasta = 0.0
+    assert g.spent("daily") == pytest.approx(0.4)
+    assert g.spent("monthly") == pytest.approx(0.4)
+
+
 def test_budget_guard_usa_cliente_redis_con_retry_y_pool_acotado(monkeypatch):
     from unittest.mock import MagicMock, patch
 
