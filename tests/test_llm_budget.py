@@ -168,6 +168,78 @@ def test_sin_redis_url_usa_memoria(monkeypatch):
         g.check()
 
 
+def test_budget_guard_se_recupera_tras_caida_temporal_y_vuelca_gasto():
+    """Un fallo puntual de Redis no debe degradar BudgetGuard para siempre."""
+    redis_fake = FakeRedis()
+    fallar = {"activo": True}
+    orig_incr = redis_fake.incrbyfloat
+    orig_get = redis_fake.get
+
+    def _incr(key: str, amount: float) -> float:
+        if fallar["activo"]:
+            raise ConnectionError("microcorte")
+        return orig_incr(key, amount)
+
+    def _get(key: str) -> str | None:
+        if fallar["activo"]:
+            raise ConnectionError("microcorte")
+        return orig_get(key)
+
+    redis_fake.incrbyfloat = _incr  # type: ignore[method-assign]
+    redis_fake.get = _get  # type: ignore[method-assign]
+
+    g = _guard(mode="enforce", daily=1.0, redis_client=redis_fake)
+    # 1) Caída de Redis: registra en memoria y abre el cortacircuitos.
+    g.record(0.4)
+    assert g.spent("daily") == pytest.approx(0.4)
+    assert not g._breaker.esta_activo()
+
+    # 2) Redis vuelve y vence el cooldown: vuelca los 0.4 pendientes a Redis.
+    fallar["activo"] = False
+    g._breaker._saltar_hasta = 0.0
+    assert g.spent("daily") == pytest.approx(0.4)
+    assert g._breaker.esta_activo()
+
+    # 3) El gasto posterior acumula en Redis sobre lo volcado.
+    g.record(0.7)
+    assert g.spent("daily") == pytest.approx(1.1)
+    with pytest.raises(LLMBudgetExceeded):
+        g.check()
+
+
+def test_budget_guard_usa_cliente_redis_con_retry_y_pool_acotado(monkeypatch):
+    from unittest.mock import MagicMock, patch
+
+    import redis
+    from pydantic import SecretStr
+    from redis.retry import Retry
+
+    from config import settings
+    from shared.redis_client import DEFAULT_MAX_CONNECTIONS, reset_shared_redis_clients
+
+    monkeypatch.setattr(settings, "REDIS_URL", "redis://localhost:6379/0", raising=False)
+    monkeypatch.setattr(settings, "REDIS_PASSWORD", SecretStr(""), raising=False)
+    reset_shared_redis_clients()
+    capturado: dict[str, object] = {}
+
+    def _from_url(url: str, **kwargs: object) -> MagicMock:
+        capturado.update(kwargs)
+        cliente = MagicMock()
+        cliente.get.return_value = "0.25"
+        return cliente
+
+    try:
+        with patch.object(redis.Redis, "from_url", side_effect=_from_url):
+            g = BudgetGuard(daily_limit_usd=5.0, monthly_limit_usd=50.0, mode="monitor")
+            assert g.spent("daily") == pytest.approx(0.25)
+
+        assert isinstance(capturado["retry"], Retry)
+        assert capturado["max_connections"] == DEFAULT_MAX_CONNECTIONS
+        assert float(capturado["socket_timeout"]) <= 1.0  # type: ignore[arg-type]
+    finally:
+        reset_shared_redis_clients()
+
+
 # ── Singleton ─────────────────────────────────────────────────────────────────
 
 

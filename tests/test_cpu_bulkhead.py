@@ -12,8 +12,9 @@ from typing import Any
 import anyio
 import pytest
 
+from api.cache_http import cache_response
 from shared import concurrency
-from shared.cache import cache_response, get_cache
+from shared.cache import get_cache
 
 
 @pytest.fixture(autouse=True)

@@ -16,18 +16,17 @@ Por eso este control mira solo dos sitios:
 Un identificador, una clave de ordenación o un parámetro de query quedan fuera
 por construcción, no por una allowlist que alguien tenga que mantener.
 
-El texto JSX se lee **línea a línea**: uno partido en varias líneas no entra.
-Medido el 2026-09-27 con el AST de TypeScript, ningún texto JSX multilínea ni
-ninguna cadena en prosa de `web/src` tiene hoy una palabra de la lista, así que
-el hueco no esconde nada; pero existe.
+El texto JSX se lee tanto en línea como repartido en varias líneas, filtrando
+restos de código TypeScript/JavaScript que pueden quedar entre `>` y `<`
+(flechas `=>`, comparaciones, genéricos, ternarios, comentarios y sentencias) y
+reportando el número de línea real de cada línea con texto.
 
 La **voz** —tuteo sin voseo ni vosotros, y una consola que no narra su
 implementación («backend», «endpoint», «se pinta»…)— no se vigila aquí sino en
 ``web/src/__tests__/voz-de-la-interfaz.test.ts`` (auditoría anti-vibecode del
 2026-09-26). Necesita lo que este script no ve: los toasts de los hooks
-(``.ts``), el texto JSX de varias líneas y distinguir un comentario que cita el
-texto antiguo de una cadena que se pinta, así que lee el AST de TypeScript en
-vez de expresiones regulares.
+(``.ts``) y distinguir un comentario que cita el texto antiguo de una cadena
+que se pinta, así que lee el AST de TypeScript en vez de expresiones regulares.
 
 Estado medido el 2026-09-07
 ---------------------------
@@ -115,8 +114,39 @@ _RE_PALABRA = re.compile(
     re.IGNORECASE,
 )
 
-#: Texto entre etiquetas JSX. Excluye `{expresiones}`: ahí no hay copy literal.
-_JSX_TEXT = re.compile(r">([^<>{}\n]{2,300})<")
+#: Texto entre etiquetas JSX (una o varias líneas). Excluye `{expresiones}`,
+#: flechas (`=>`), comparaciones (`>=`, `a > b`) y genéricos (`Array<T>`).
+_JSX_TEXT = re.compile(
+    r"(?<![=\-])>(?!=)([^<>{}]{2,1000})(?=(?:</[A-Za-z_>]|(?<![A-Za-z0-9_])<[A-Za-z_>]))"
+)
+
+#: Restos de código TS/JS que pueden caer entre `>` y `<` (ramas de ternarios,
+#: comentarios o sentencias entre etiquetas) y no son texto visible.
+_TOKENS_CODIGO = (
+    ";",
+    "=>",
+    "&&",
+    "||",
+    "===",
+    "!==",
+    "??",
+    "?.",
+    "const ",
+    "let ",
+    "var ",
+    "return ",
+    "import ",
+    "export ",
+    "function ",
+    "type ",
+    "interface ",
+    "//",
+    "/*",
+    ") :",
+    "):",
+    "? (",
+)
+_RE_TERNARIO = re.compile(r"(?:^|\s)\?\s*$")
 
 #: Props que renderizan copy visible o accesible.
 _UI_PROP = re.compile(
@@ -131,14 +161,39 @@ def _es_test(ruta: Path) -> bool:
     return "__tests__" in ruta.as_posix() or ruta.name.endswith((".test.tsx", ".spec.tsx"))
 
 
+def _es_codigo(fragmento: str) -> bool:
+    return any(tok in fragmento for tok in _TOKENS_CODIGO) or bool(_RE_TERNARIO.search(fragmento))
+
+
 def _fragmentos_visibles(texto: str) -> list[tuple[int, str]]:
     """`(offset, fragmento)` de todo lo que el usuario llega a leer."""
     encontrados: list[tuple[int, str]] = []
     for m in _JSX_TEXT.finditer(texto):
-        encontrados.append((m.start(), m.group(1).strip()))
+        bruto = m.group(1)
+        if not bruto.strip() or _es_codigo(bruto):
+            continue
+        cursor = m.start(1)
+        for linea in bruto.splitlines(keepends=True):
+            limpia = linea.strip()
+            if len(limpia) >= 2:
+                encontrados.append((cursor + linea.find(limpia), limpia))
+            cursor += len(linea)
     for m in _UI_PROP.finditer(texto):
-        encontrados.append((m.start(), m.group(2).strip()))
+        encontrados.append((m.start(2), m.group(2).strip()))
     return encontrados
+
+
+def revisar_texto(texto: str, rel: str = "<input>") -> list[str]:
+    """Hallazgos de un único fichero TSX."""
+    hallazgos: list[str] = []
+    for offset, fragmento in _fragmentos_visibles(texto):
+        linea = texto[:offset].count("\n") + 1
+        palabra = _RE_PALABRA.search(fragmento)
+        if palabra:
+            hallazgos.append(f"{rel}:{linea}: «{palabra.group(0)}» sin tilde — {fragmento[:70]}")
+        if _ELIPSIS in fragmento:
+            hallazgos.append(f"{rel}:{linea}: `...` donde va `…` — {fragmento[:70]}")
+    return hallazgos
 
 
 def revisar() -> list[str]:
@@ -149,15 +204,7 @@ def revisar() -> list[str]:
             continue
         texto = fichero.read_text(encoding="utf-8")
         rel = fichero.relative_to(_REPO_ROOT).as_posix()
-        for offset, fragmento in _fragmentos_visibles(texto):
-            linea = texto[:offset].count("\n") + 1
-            palabra = _RE_PALABRA.search(fragmento)
-            if palabra:
-                hallazgos.append(
-                    f"{rel}:{linea}: «{palabra.group(0)}» sin tilde — {fragmento[:70]}"
-                )
-            if _ELIPSIS in fragmento:
-                hallazgos.append(f"{rel}:{linea}: `...` donde va `…` — {fragmento[:70]}")
+        hallazgos.extend(revisar_texto(texto, rel))
     return hallazgos
 
 

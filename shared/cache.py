@@ -16,9 +16,10 @@ Backends:
   - **Memory** (default): ``OrderedDict`` con LRU eviction y TTL por entrada.
     Thread-safe con ``threading.Lock``.
   - **Redis** (si ``REDIS_URL`` está configurado): Compartido entre procesos/workers.
-    Falla de forma silenciosa volviendo a Memory si Redis no está disponible: al
-    arrancar (si el ``PING`` falla, el namespace se queda en memoria) y en
-    caliente, con un cortacircuitos (ver :class:`_RedisBackend`).
+    Falla de forma silenciosa volviendo a Memory si Redis no está disponible,
+    tanto al arrancar (si el ``PING`` inicial falla, devuelve el backend con el
+    cortacircuitos ya abierto para reintentar tras el cooldown) como en
+    caliente (ver :class:`_RedisBackend`).
 
 Redis y el event loop
 ---------------------
@@ -91,46 +92,48 @@ proceso con TTL de 15 minutos. Se retiró con los endpoints que lo usaban (ver
 from __future__ import annotations
 
 import asyncio
-import functools
+import base64
 import hashlib
-import inspect
 import json
 import math
 import os
 import threading
 import time
-import typing
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any
 
 import anyio.to_thread
-from pydantic import BaseModel, SecretStr, TypeAdapter, ValidationError
-from starlette.responses import Response
 
 from observability.logging import get_logger
-from shared.etag import etag_debil
-from shared.identity import sujeto_del_principal
+from shared.redis_client import (
+    DEFAULT_BREAKER_S,
+    DEFAULT_CONNECT_TIMEOUT_S,
+    DEFAULT_SOCKET_TIMEOUT_S,
+    contrasena_redis,
+    get_shared_redis_client,
+    reset_shared_redis_clients,
+)
 
 log = get_logger(__name__)
 
 _MEMORY_MAX_SIZE = 256  # entradas máximas por namespace en modo memory
 
-#: Tiempo máximo de una operación contra Redis (segundos). Sin él, un Redis
-#: colgado —TCP abierto que no responde— dejaba el hilo esperando para siempre;
-#: y cuando la llamada corría en el event loop, era el proceso entero el que se
-#: paraba. Medio segundo es dos órdenes de magnitud sobre lo que tarda un GET
-#: sano en la misma región.
-_REDIS_SOCKET_TIMEOUT_S = 0.5
+#: Tiempo máximo de una operación contra Redis (segundos).
+_REDIS_SOCKET_TIMEOUT_S = DEFAULT_SOCKET_TIMEOUT_S
 #: Tiempo máximo para abrir una conexión nueva con Redis (segundos).
-_REDIS_CONNECT_TIMEOUT_S = 1.0
+_REDIS_CONNECT_TIMEOUT_S = DEFAULT_CONNECT_TIMEOUT_S
 #: Tras un fallo, cuánto tiempo se salta Redis y se sirve del respaldo en
-#: memoria (segundos). Corto a propósito: su trabajo es que un Redis caído no
-#: cueste un timeout **por petición**; pasado el plazo, la siguiente operación
-#: vuelve a probar.
-_REDIS_BREAKER_S = 15.0
+#: memoria (segundos).
+_REDIS_BREAKER_S = DEFAULT_BREAKER_S
+
+#: Lock de módulo para inicializar perezosamente locks/respaldos de instancias
+#: construidas con ``__new__`` (tests).
+_BACKEND_INIT_LOCK = threading.Lock()
+#: Prefijo interno en Redis para conjuntos de índices secundarios ``O(K)``.
+_PREFIJO_INDICE = "__idx__:"
 
 #: Namespace de las respuestas de la API REST. Era el ``_NAMESPACE`` privado de
 #: ``api/cache.py``; se conserva con el mismo valor para no invalidar de golpe
@@ -250,12 +253,33 @@ def _segundos_redis(ttl: float) -> int:
 
 
 class _MemoryBackend:
-    """Cache en memoria con LRU eviction y TTL. Thread-safe."""
+    """Cache en memoria con LRU eviction, TTL e índices secundarios ``O(K)``. Thread-safe."""
 
     def __init__(self, max_size: int = _MEMORY_MAX_SIZE) -> None:
         self._store: OrderedDict[str, tuple[Any, float]] = OrderedDict()
+        self._indices: dict[str, set[str]] = {}
+        self._key_indices: dict[str, tuple[str, ...]] = {}
         self._lock = threading.Lock()
         self._max_size = max_size
+
+    def _desregistrar_clave(self, key: str) -> None:
+        anteriores = self._key_indices.pop(key, None)
+        if not anteriores:
+            return
+        for idx in anteriores:
+            grupo = self._indices.get(idx)
+            if grupo is not None:
+                grupo.discard(key)
+                if not grupo:
+                    del self._indices[idx]
+
+    def _registrar_indices(self, key: str, indices: tuple[str, ...]) -> None:
+        self._desregistrar_clave(key)
+        if not indices:
+            return
+        self._key_indices[key] = indices
+        for idx in indices:
+            self._indices.setdefault(idx, set()).add(key)
 
     def get(self, key: str) -> Any | None:
         with self._lock:
@@ -265,17 +289,26 @@ class _MemoryBackend:
             value, expires_at = entry
             if expires_at != -1 and time.monotonic() > expires_at:
                 self._store.pop(key, None)
+                self._desregistrar_clave(key)
                 return None
             # LRU: mover al final (most recently used)
             self._store.move_to_end(key)
             return value
 
-    def set(self, key: str, value: Any, ttl: float = 60.0) -> None:
+    def set(
+        self,
+        key: str,
+        value: Any,
+        ttl: float = 60.0,
+        *,
+        indices: tuple[str, ...] = (),
+    ) -> None:
         with self._lock:
             expires_at = -1 if ttl <= 0 else time.monotonic() + ttl
             if key in self._store:
                 self._store[key] = (value, expires_at)
                 self._store.move_to_end(key)
+                self._registrar_indices(key, indices)
                 return
             # Evicción: primero los expirados
             if len(self._store) >= self._max_size:
@@ -283,23 +316,60 @@ class _MemoryBackend:
                 expired = [k for k, (_, exp) in self._store.items() if exp != -1 and exp < now]
                 for k in expired:
                     self._store.pop(k, None)
+                    self._desregistrar_clave(k)
             # Luego LRU si aún hace falta
             while len(self._store) >= self._max_size:
-                self._store.popitem(last=False)
+                evicted, _ = self._store.popitem(last=False)
+                self._desregistrar_clave(evicted)
             self._store[key] = (value, expires_at)
+            self._registrar_indices(key, indices)
 
     def delete(self, key: str) -> None:
         with self._lock:
             self._store.pop(key, None)
+            self._desregistrar_clave(key)
 
     def delete_many(self, keys: list[str]) -> None:
         with self._lock:
             for key in keys:
                 self._store.pop(key, None)
+                self._desregistrar_clave(key)
 
     def clear(self) -> None:
         with self._lock:
             self._store.clear()
+            self._indices.clear()
+            self._key_indices.clear()
+
+    def invalidar_por_indice(
+        self,
+        indice: str,
+        *,
+        fallback_patron: str | None = None,
+        fallback_marca: str | None = None,
+    ) -> int:
+        """Elimina en ``O(K)`` las claves registradas bajo ``indice``."""
+        with self._lock:
+            now = time.monotonic()
+            claves_idx = self._indices.pop(indice, None)
+            a_borrar: set[str] = set(claves_idx) if claves_idx else set()
+            if fallback_patron is not None:
+                prefijo = fallback_patron[:-1] if fallback_patron.endswith("*") else fallback_patron
+                for k in list(self._store):
+                    if k in a_borrar or k in self._key_indices:
+                        continue
+                    coincide_patron = (
+                        k.startswith(prefijo) if fallback_patron.endswith("*") else k == prefijo
+                    )
+                    if coincide_patron and (fallback_marca is None or fallback_marca in k):
+                        a_borrar.add(k)
+            borradas = 0
+            for k in a_borrar:
+                entry = self._store.pop(k, None)
+                self._desregistrar_clave(k)
+                if entry is not None and (entry[1] == -1 or entry[1] > now):
+                    borradas += 1
+            return borradas
 
     def keys(self, pattern: str = "*") -> list[str]:
         with self._lock:
@@ -322,8 +392,15 @@ class _MemoryBackend:
     def get_respuesta(self, key: str) -> _RespuestaCacheada | None:
         return _como_respuesta(self.get(key))
 
-    def set_respuesta(self, key: str, entrada: _RespuestaCacheada, ttl: float = 60.0) -> None:
-        self.set(key, entrada, ttl)
+    def set_respuesta(
+        self,
+        key: str,
+        entrada: _RespuestaCacheada,
+        ttl: float = 60.0,
+        *,
+        indices: tuple[str, ...] = (),
+    ) -> None:
+        self.set(key, entrada, ttl, indices=indices)
 
     # -- variantes para ``async def`` ---------------------------------------
     #
@@ -342,15 +419,30 @@ class _MemoryBackend:
         return self.get_respuesta(key)
 
     async def aset_respuesta(
-        self, key: str, entrada: _RespuestaCacheada, ttl: float = 60.0
+        self,
+        key: str,
+        entrada: _RespuestaCacheada,
+        ttl: float = 60.0,
+        *,
+        indices: tuple[str, ...] = (),
     ) -> None:
-        self.set_respuesta(key, entrada, ttl)
+        self.set_respuesta(key, entrada, ttl, indices=indices)
 
 
 # Claves por viaje a Redis al barrer (``SCAN ... COUNT``) y al borrar en tanda.
 # Con 100, invalidar la caché de un usuario recorría el keyspace entero —cuota
 # de rate limit incluida— de cien en cien, y luego borraba clave a clave.
 _TANDA_SCAN = 1000
+
+#: Clave del sobre JSON para valores ``bytes`` en Redis (p. ej. PDFs binarios).
+#: ``json.dumps(..., default=str)`` convertía ``bytes`` en ``"b'...'"``, perdiendo
+#: tipo y contenido al leerlo con ``get``/``aget``.
+_CLAVE_SOBRE_BYTES = "__tf_b64_bytes__"
+
+#: Tope de invalidaciones diferidas (claves + patrones) mientras el circuito
+#: está abierto; superado, se escala a un borrado completo del namespace al
+#: recuperarse Redis para acotar la memoria sin perder invalidaciones.
+_MAX_INVALIDACIONES_PENDIENTES = 1024
 
 
 class _RedisBackend:
@@ -363,9 +455,9 @@ class _RedisBackend:
     :class:`_MemoryBackend` de respaldo, el mismo fallback a memoria que ya se
     aplicaba al arrancar. Sin esto, con Redis colgado cada operación pagaba su
     timeout, y con el cliente sin timeout la esperaba entera. Pasado el plazo,
-    la siguiente operación vuelve a probar Redis; si responde, el respaldo se
-    vacía, porque sus entradas son de la caída y ninguna invalidación las
-    alcanzaría después.
+    la siguiente operación vuelve a probar Redis; si responde, aplica las
+    invalidaciones acumuladas durante la caída y vacía el respaldo, porque sus
+    entradas son de la caída y ninguna invalidación las alcanzaría después.
 
     Un error al **decodificar** un valor no abre el circuito: es un dato raro,
     no un Redis caído, y se trata como fallo de caché.
@@ -382,52 +474,273 @@ class _RedisBackend:
     #: ``True`` si el respaldo recibió escrituras durante la caída.
     _respaldo_usado: bool = False
     _respaldo: _MemoryBackend | None = None
+    _clear_pendiente: bool = False
+    _purga_en_curso: bool = False
+    _pendientes_borrar: set[str] | None = None
+    _pendientes_patrones: set[tuple[str, str]] | None = None
+    _pendientes_indices: set[tuple[str, str | None, str | None]] | None = None
+    _pendientes_lock: threading.Lock | None = None
+    _recuperacion_lock: threading.Lock | None = None
+    _estado_lock: threading.Lock | None = None
 
     def __init__(self, url: str, namespace: str = "", *, password: str | None = None) -> None:
-        import redis as redis_lib
-        from redis.backoff import NoBackoff
-        from redis.retry import Retry
-
         self._ns = f"{namespace}:" if namespace else ""
         self._respaldo = _MemoryBackend()
-        # `retry` explícito con un solo reintento y sin espera: el valor por
-        # defecto cambia entre versiones de redis-py (la 6 pasó a tres
-        # reintentos con backoff exponencial de hasta varios segundos), y con
-        # él el tiempo máximo de una operación dejaba de ser el de arriba. Un
-        # reintento cubre la conexión del pool que el servidor cerró por
-        # inactividad sin disparar el cortacircuitos.
-        #
-        # `password`: `REDIS_PASSWORD` (obligatoria en prod) puede venir aparte
-        # de la URL, como la leen `llm/budget.py` y el rate limiter. Sin ella,
-        # contra un Redis con `requirepass` el PING fallaba y el namespace se
-        # quedaba en memoria para siempre. Si la URL ya trae contraseña,
-        # redis-py da prioridad a la de la URL.
-        self._r: Any = redis_lib.Redis.from_url(
+        self._clear_pendiente = False
+        self._purga_en_curso = False
+        self._pendientes_borrar = set()
+        self._pendientes_patrones = set()
+        self._pendientes_indices = set()
+        self._pendientes_lock = threading.Lock()
+        self._recuperacion_lock = threading.Lock()
+        self._estado_lock = threading.Lock()
+        self._r: Any = get_shared_redis_client(
             url,
             password=password,
             decode_responses=True,
             socket_connect_timeout=_REDIS_CONNECT_TIMEOUT_S,
             socket_timeout=_REDIS_SOCKET_TIMEOUT_S,
-            retry=Retry(NoBackoff(), 1),
         )
-        self._r.ping()
+        try:
+            self._r.ping()
+        except Exception as exc:
+            self._registrar_fallo("ping", exc)
 
     def _k(self, key: str) -> str:
         return f"{self._ns}{key}"
+
+    def _k_idx(self, indice: str) -> str:
+        return f"{self._ns}{_PREFIJO_INDICE}{indice}"
 
     # -- cortacircuitos -----------------------------------------------------
 
     def _memoria(self) -> _MemoryBackend:
         respaldo = self._respaldo
         if respaldo is None:
-            respaldo = self._respaldo = _MemoryBackend()
+            with _BACKEND_INIT_LOCK:
+                respaldo = self._respaldo
+                if respaldo is None:
+                    respaldo = self._respaldo = _MemoryBackend()
         return respaldo
+
+    def _lock_pendientes(self) -> threading.Lock:
+        lock = self._pendientes_lock
+        if lock is None:
+            with _BACKEND_INIT_LOCK:
+                lock = self._pendientes_lock
+                if lock is None:
+                    lock = self._pendientes_lock = threading.Lock()
+        return lock
+
+    def _lock_recuperacion(self) -> threading.Lock:
+        lock = self._recuperacion_lock
+        if lock is None:
+            with _BACKEND_INIT_LOCK:
+                lock = self._recuperacion_lock
+                if lock is None:
+                    lock = self._recuperacion_lock = threading.Lock()
+        return lock
+
+    def _lock_estado(self) -> threading.Lock:
+        lock = self._estado_lock
+        if lock is None:
+            with _BACKEND_INIT_LOCK:
+                lock = self._estado_lock
+                if lock is None:
+                    lock = self._estado_lock = threading.Lock()
+        return lock
 
     def _redis_activo(self) -> bool:
         return time.monotonic() >= self._saltar_hasta
 
+    def _total_pendientes_sin_lock(self) -> int:
+        return (
+            (len(self._pendientes_borrar) if self._pendientes_borrar else 0)
+            + (len(self._pendientes_patrones) if self._pendientes_patrones else 0)
+            + (len(self._pendientes_indices) if self._pendientes_indices else 0)
+        )
+
+    def _escalar_a_clear_sin_lock(self) -> None:
+        self._clear_pendiente = True
+        if self._pendientes_borrar is not None:
+            self._pendientes_borrar.clear()
+        if self._pendientes_patrones is not None:
+            self._pendientes_patrones.clear()
+        if self._pendientes_indices is not None:
+            self._pendientes_indices.clear()
+
+    def _encolar_borrado(self, keys: Iterable[str]) -> None:
+        with self._lock_pendientes():
+            if self._clear_pendiente:
+                return
+            pendientes = self._pendientes_borrar
+            if pendientes is None:
+                pendientes = self._pendientes_borrar = set()
+            for key in keys:
+                pendientes.add(key)
+                if self._total_pendientes_sin_lock() > _MAX_INVALIDACIONES_PENDIENTES:
+                    self._escalar_a_clear_sin_lock()
+                    return
+
+    def _encolar_patron(self, pattern: str, marca: str) -> None:
+        with self._lock_pendientes():
+            if self._clear_pendiente:
+                return
+            patrones = self._pendientes_patrones
+            if patrones is None:
+                patrones = self._pendientes_patrones = set()
+            patrones.add((pattern, marca))
+            if self._total_pendientes_sin_lock() > _MAX_INVALIDACIONES_PENDIENTES:
+                self._escalar_a_clear_sin_lock()
+
+    def _encolar_indice(
+        self,
+        indice: str,
+        fallback_patron: str | None = None,
+        fallback_marca: str | None = None,
+    ) -> None:
+        with self._lock_pendientes():
+            if self._clear_pendiente:
+                return
+            pendientes = self._pendientes_indices
+            if pendientes is None:
+                pendientes = self._pendientes_indices = set()
+            pendientes.add((indice, fallback_patron, fallback_marca))
+            if self._total_pendientes_sin_lock() > _MAX_INVALIDACIONES_PENDIENTES:
+                self._escalar_a_clear_sin_lock()
+
+    def _encolar_clear(self) -> None:
+        with self._lock_pendientes():
+            self._escalar_a_clear_sin_lock()
+
+    def _limpiar_namespace_en_redis(self) -> None:
+        pattern = f"{self._ns}*" if self._ns else "*"
+        cursor = 0
+        while True:
+            cursor, keys = self._r.scan(cursor=cursor, match=pattern, count=_TANDA_SCAN)
+            if keys:
+                self._r.delete(*keys)
+            if cursor == 0:
+                break
+
+    def _limpiar_patron_en_redis(self, pattern: str, marca: str | None) -> int:
+        full_pattern = f"{self._ns}{pattern}"
+        ns_len = len(self._ns)
+        borradas = 0
+        cursor = 0
+        while True:
+            cursor, keys = self._r.scan(cursor=cursor, match=full_pattern, count=_TANDA_SCAN)
+            coincidentes = [k for k in keys if (marca is None or marca in k[ns_len:])]
+            if coincidentes:
+                self._r.delete(*coincidentes)
+                borradas += len(coincidentes)
+            if cursor == 0:
+                break
+        return borradas
+
+    def _limpiar_indice_en_redis(
+        self,
+        indice: str,
+        *,
+        fallback_patron: str | None = None,
+        fallback_marca: str | None = None,
+    ) -> int:
+        """Elimina en ``O(K)`` las claves del conjunto ``__idx__:<indice>`` sin ``SCAN``."""
+        if not hasattr(self._r, "smembers"):
+            if fallback_patron is not None:
+                return self._limpiar_patron_en_redis(fallback_patron, fallback_marca)
+            return 0
+        idx_key = self._k_idx(indice)
+        miembros = list(self._r.smembers(idx_key))
+        borradas = 0
+        for inicio in range(0, len(miembros), _TANDA_SCAN):
+            tanda = [self._k(str(k)) for k in miembros[inicio : inicio + _TANDA_SCAN]]
+            res = self._r.delete(*tanda)
+            borradas += int(res) if isinstance(res, int) else len(tanda)
+        if miembros:
+            self._r.delete(idx_key)
+        return borradas
+
+    def _hay_pendientes(self) -> bool:
+        return bool(
+            self._purga_en_curso
+            or self._clear_pendiente
+            or self._pendientes_borrar
+            or self._pendientes_patrones
+            or self._pendientes_indices
+        )
+
+    def _purgar_pendientes(self) -> bool:
+        """Aplica en Redis las invalidaciones acumuladas con el circuito abierto.
+
+        Mantiene ``_lock_recuperacion`` durante toda la purga para impedir que
+        otro hilo lea datos obsoletos mientras el primero todavía borra en Redis.
+        """
+        if not self._hay_pendientes():
+            return True
+        with self._lock_recuperacion():
+            if not self._redis_activo():
+                return False
+            with self._lock_pendientes():
+                hacer_clear = self._clear_pendiente
+                claves: list[str] = []
+                patrones: list[tuple[str, str]] = []
+                indices: list[tuple[str, str | None, str | None]] = []
+                if hacer_clear:
+                    self._clear_pendiente = False
+                    if self._pendientes_borrar is not None:
+                        self._pendientes_borrar.clear()
+                    if self._pendientes_patrones is not None:
+                        self._pendientes_patrones.clear()
+                    if self._pendientes_indices is not None:
+                        self._pendientes_indices.clear()
+                else:
+                    if self._pendientes_borrar:
+                        claves = list(self._pendientes_borrar)
+                        self._pendientes_borrar.clear()
+                    if self._pendientes_patrones:
+                        patrones = list(self._pendientes_patrones)
+                        self._pendientes_patrones.clear()
+                    if self._pendientes_indices:
+                        indices = list(self._pendientes_indices)
+                        self._pendientes_indices.clear()
+                if not hacer_clear and not claves and not patrones and not indices:
+                    return True
+                self._purga_en_curso = True
+            try:
+                if hacer_clear:
+                    self._limpiar_namespace_en_redis()
+                else:
+                    for inicio in range(0, len(claves), _TANDA_SCAN):
+                        self._r.delete(*(self._k(k) for k in claves[inicio : inicio + _TANDA_SCAN]))
+                    for patron, marca in patrones:
+                        self._limpiar_patron_en_redis(patron, marca)
+                    for idx, f_patron, f_marca in indices:
+                        self._limpiar_indice_en_redis(
+                            idx, fallback_patron=f_patron, fallback_marca=f_marca
+                        )
+            except Exception as exc:
+                if hacer_clear:
+                    self._encolar_clear()
+                else:
+                    if claves:
+                        self._encolar_borrado(claves)
+                    for patron, marca in patrones:
+                        self._encolar_patron(patron, marca)
+                    for idx, f_patron, f_marca in indices:
+                        self._encolar_indice(idx, f_patron, f_marca)
+                self._registrar_fallo("purge_pendientes", exc)
+                return False
+            finally:
+                self._purga_en_curso = False
+            return True
+
+    def _preparar_redis(self) -> bool:
+        return self._redis_activo() and self._purgar_pendientes()
+
     def _registrar_fallo(self, operacion: str, exc: BaseException) -> None:
-        self._saltar_hasta = time.monotonic() + _REDIS_BREAKER_S
+        with self._lock_estado():
+            self._saltar_hasta = time.monotonic() + _REDIS_BREAKER_S
         log.warning(
             "shared_cache_redis_breaker_abierto",
             namespace=self._ns.rstrip(":"),
@@ -437,19 +750,27 @@ class _RedisBackend:
         )
 
     def _registrar_exito(self) -> None:
-        if self._respaldo_usado:
+        with self._lock_estado():
+            limpiar_respaldo = self._respaldo_usado
+            recuperado = limpiar_respaldo or self._saltar_hasta > 0.0
             self._respaldo_usado = False
+            self._saltar_hasta = 0.0
+        if limpiar_respaldo:
             self._memoria().clear()
+        if recuperado:
             log.info("shared_cache_redis_recuperado", namespace=self._ns.rstrip(":"))
 
-    def _guardar_en_respaldo(self, key: str, valor: Any, ttl: float) -> None:
-        self._respaldo_usado = True
-        self._memoria().set(key, valor, ttl)
+    def _guardar_en_respaldo(
+        self, key: str, valor: Any, ttl: float, *, indices: tuple[str, ...] = ()
+    ) -> None:
+        with self._lock_estado():
+            self._respaldo_usado = True
+        self._memoria().set(key, valor, ttl, indices=indices)
 
     # -- operaciones --------------------------------------------------------
 
     def get(self, key: str) -> Any | None:
-        if not self._redis_activo():
+        if not self._preparar_redis():
             return self._memoria().get(key)
         try:
             raw = self._r.get(self._k(key))
@@ -460,17 +781,31 @@ class _RedisBackend:
         if raw is None:
             return None
         try:
-            return json.loads(raw)
+            decoded = json.loads(raw)
         except (TypeError, ValueError) as exc:
             log.debug("shared_cache_redis_get_error", key=key, error=str(exc))
             return None
+        if isinstance(decoded, dict) and len(decoded) == 1:
+            raw_b64 = decoded.get(_CLAVE_SOBRE_BYTES)
+            if isinstance(raw_b64, str):
+                try:
+                    return base64.b64decode(raw_b64, validate=True)
+                except (TypeError, ValueError) as exc:
+                    log.debug("shared_cache_redis_get_error", key=key, error=str(exc))
+                    return None
+        return decoded
 
     def set(self, key: str, value: Any, ttl: float = 60.0) -> None:
-        if not self._redis_activo():
+        if not self._preparar_redis():
             self._guardar_en_respaldo(key, value, ttl)
             return
+        payload: object = (
+            {_CLAVE_SOBRE_BYTES: base64.b64encode(value).decode("ascii")}
+            if isinstance(value, bytes)
+            else value
+        )
         try:
-            serialized = json.dumps(value, ensure_ascii=False, default=str)
+            serialized = json.dumps(payload, ensure_ascii=False, default=str)
         except (TypeError, ValueError) as exc:
             log.debug("shared_cache_redis_set_error", key=key, error=str(exc))
             return
@@ -487,7 +822,7 @@ class _RedisBackend:
 
     def get_respuesta(self, key: str) -> _RespuestaCacheada | None:
         """La respuesta de ``cache_response`` guardada en ``key``, o ``None``."""
-        if not self._redis_activo():
+        if not self._preparar_redis():
             return _como_respuesta(self._memoria().get(key))
         try:
             raw = self._r.get(self._k(key))
@@ -497,30 +832,78 @@ class _RedisBackend:
         self._registrar_exito()
         return _decodificar_respuesta(raw)
 
-    def set_respuesta(self, key: str, entrada: _RespuestaCacheada, ttl: float = 60.0) -> None:
-        if not self._redis_activo():
-            self._guardar_en_respaldo(key, entrada, ttl)
+    def set_respuesta(
+        self,
+        key: str,
+        entrada: _RespuestaCacheada,
+        ttl: float = 60.0,
+        *,
+        indices: tuple[str, ...] = (),
+    ) -> None:
+        if not self._preparar_redis():
+            self._guardar_en_respaldo(key, entrada, ttl, indices=indices)
             return
         raw = _codificar_respuesta(entrada)
         try:
-            if ttl > 0:
+            if indices and hasattr(self._r, "pipeline"):
+                pipe = self._r.pipeline()
+                if ttl > 0:
+                    ttl_s = _segundos_redis(ttl)
+                    pipe.setex(self._k(key), ttl_s, raw)
+                else:
+                    ttl_s = 0
+                    pipe.set(self._k(key), raw)
+                for idx in indices:
+                    idx_key = self._k_idx(idx)
+                    pipe.sadd(idx_key, key)
+                    if ttl_s > 0:
+                        pipe.expire(idx_key, ttl_s)
+                pipe.execute()
+            elif ttl > 0:
                 self._r.setex(self._k(key), _segundos_redis(ttl), raw)
             else:
                 self._r.set(self._k(key), raw)
         except Exception as exc:
             self._registrar_fallo("set_respuesta", exc)
-            self._guardar_en_respaldo(key, entrada, ttl)
+            self._guardar_en_respaldo(key, entrada, ttl, indices=indices)
             return
         self._registrar_exito()
+
+    def invalidar_por_indice(
+        self,
+        indice: str,
+        *,
+        fallback_patron: str | None = None,
+        fallback_marca: str | None = None,
+    ) -> int:
+        """Elimina en ``O(K)`` las claves de ``indice`` en respaldo y en Redis."""
+        borradas_mem = self._memoria().invalidar_por_indice(
+            indice, fallback_patron=fallback_patron, fallback_marca=fallback_marca
+        )
+        if not self._preparar_redis():
+            self._encolar_indice(indice, fallback_patron, fallback_marca)
+            return borradas_mem
+        try:
+            borradas = self._limpiar_indice_en_redis(
+                indice, fallback_patron=fallback_patron, fallback_marca=fallback_marca
+            )
+        except Exception as exc:
+            self._encolar_indice(indice, fallback_patron, fallback_marca)
+            self._registrar_fallo("invalidar_por_indice", exc)
+            return borradas_mem
+        self._registrar_exito()
+        return borradas
 
     def delete(self, key: str) -> None:
         # El respaldo se limpia siempre: puede guardar la entrada de una caída.
         self._memoria().delete(key)
-        if not self._redis_activo():
+        if not self._preparar_redis():
+            self._encolar_borrado((key,))
             return
         try:
             self._r.delete(self._k(key))
         except Exception as exc:
+            self._encolar_borrado((key,))
             self._registrar_fallo("delete", exc)
             return
         self._registrar_exito()
@@ -528,12 +911,16 @@ class _RedisBackend:
     def delete_many(self, keys: list[str]) -> None:
         """Borra varias claves con un ``DEL`` por tanda, no uno por clave."""
         self._memoria().delete_many(keys)
-        if not keys or not self._redis_activo():
+        if not keys:
+            return
+        if not self._preparar_redis():
+            self._encolar_borrado(keys)
             return
         try:
             for inicio in range(0, len(keys), _TANDA_SCAN):
                 self._r.delete(*(self._k(k) for k in keys[inicio : inicio + _TANDA_SCAN]))
         except Exception as exc:
+            self._encolar_borrado(keys)
             self._registrar_fallo("delete", exc)
             return
         self._registrar_exito()
@@ -542,23 +929,26 @@ class _RedisBackend:
         """Elimina solo las keys con el namespace actual (no flushdb)."""
         self._memoria().clear()
         if not self._redis_activo():
+            self._encolar_clear()
             return
+        with self._lock_pendientes():
+            self._clear_pendiente = False
+            if self._pendientes_borrar is not None:
+                self._pendientes_borrar.clear()
+            if self._pendientes_patrones is not None:
+                self._pendientes_patrones.clear()
+            if self._pendientes_indices is not None:
+                self._pendientes_indices.clear()
         try:
-            pattern = f"{self._ns}*" if self._ns else "*"
-            cursor = 0
-            while True:
-                cursor, keys = self._r.scan(cursor=cursor, match=pattern, count=_TANDA_SCAN)
-                if keys:
-                    self._r.delete(*keys)
-                if cursor == 0:
-                    break
+            self._limpiar_namespace_en_redis()
         except Exception as exc:
+            self._encolar_clear()
             self._registrar_fallo("clear", exc)
             return
         self._registrar_exito()
 
     def keys(self, pattern: str = "*") -> list[str]:
-        if not self._redis_activo():
+        if not self._preparar_redis():
             return self._memoria().keys(pattern)
         try:
             full_pattern = f"{self._ns}{pattern}"
@@ -588,9 +978,16 @@ class _RedisBackend:
         return await anyio.to_thread.run_sync(self.get_respuesta, key)
 
     async def aset_respuesta(
-        self, key: str, entrada: _RespuestaCacheada, ttl: float = 60.0
+        self,
+        key: str,
+        entrada: _RespuestaCacheada,
+        ttl: float = 60.0,
+        *,
+        indices: tuple[str, ...] = (),
     ) -> None:
-        await anyio.to_thread.run_sync(self.set_respuesta, key, entrada, ttl)
+        await anyio.to_thread.run_sync(
+            lambda: self.set_respuesta(key, entrada, ttl, indices=indices)
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -599,7 +996,6 @@ class _RedisBackend:
 
 _instances: dict[str, _MemoryBackend | _RedisBackend] = {}
 _instances_lock = threading.Lock()
-_redis_available: bool | None = None
 
 
 def get_cache(namespace: str = "default") -> _MemoryBackend | _RedisBackend:
@@ -645,16 +1041,17 @@ def es_compartida(backend: _MemoryBackend | _RedisBackend) -> bool:
     entradas que servirá la API. Con el backend de memoria esas escrituras
     mueren con el proceso del job, y hacerlas es gasto sin efecto.
     """
-    return isinstance(backend, _RedisBackend)
+    return isinstance(backend, _RedisBackend) and backend._redis_activo()
 
 
 def _try_redis(namespace: str) -> _MemoryBackend | _RedisBackend:
-    """Intenta conectar con Redis; si falla devuelve MemoryBackend.
+    """Intenta conectar con Redis; devuelve :class:`_RedisBackend` si ``REDIS_URL`` está configurado.
 
-    Siempre falla suavemente a MemoryBackend — es preferible tener datos
-    potencialmente stale a devolver 500.  El error se loggea a nivel
-    ``error`` para que monitoreo lo capte.  Si el paquete ``redis`` no
-    está instalado, se hace fallback silencioso con un warning.
+    Si el ``PING`` inicial falla, :class:`_RedisBackend` arranca con el
+    cortacircuitos ya abierto (sirve del respaldo en memoria durante el
+    cooldown y reintenta Redis después). Si ``REDIS_URL`` está vacío, falta el
+    paquete ``redis`` o el cliente no puede construirse, devuelve
+    :class:`_MemoryBackend`.
     """
     try:
         from config import settings
@@ -665,7 +1062,15 @@ def _try_redis(namespace: str) -> _MemoryBackend | _RedisBackend:
         backend = _RedisBackend(
             settings.REDIS_URL, namespace=namespace, password=_contrasena_redis(settings)
         )
-        log.info("shared_cache_redis_connected", namespace=namespace)
+        if backend._redis_activo():
+            log.info("shared_cache_redis_connected", namespace=namespace)
+        else:
+            log.error(
+                "shared_cache_redis_unavailable",
+                namespace=namespace,
+                env=os.getenv("ENV", ""),
+                fallback="memory_breaker",
+            )
         return backend
     except ImportError as exc:
         log.warning(
@@ -686,10 +1091,7 @@ def _try_redis(namespace: str) -> _MemoryBackend | _RedisBackend:
 
 def _contrasena_redis(settings_obj: object) -> str | None:
     """``REDIS_PASSWORD`` en claro, o ``None`` si no hay (``SecretStr`` o ``str``)."""
-    valor = getattr(settings_obj, "REDIS_PASSWORD", None)
-    if isinstance(valor, SecretStr):
-        valor = valor.get_secret_value()
-    return valor if isinstance(valor, str) and valor else None
+    return contrasena_redis(settings_obj)
 
 
 def reset_cache(namespace: str | None = None) -> None:
@@ -698,39 +1100,26 @@ def reset_cache(namespace: str | None = None) -> None:
     Args:
         namespace: Si se da, elimina solo ese namespace. Si None, elimina todos.
     """
-    global _redis_available
     with _instances_lock:
         if namespace is None:
             _instances.clear()
-            _redis_available = None
         else:
             _instances.pop(namespace, None)
+    if namespace is None:
+        reset_shared_redis_clients()
 
 
 # ---------------------------------------------------------------------------
-# Decorador de cache para endpoints (con protección anti-estampida)
+# Protección anti-estampida (lock por clave) e invalidación dirigida O(K)
 # ---------------------------------------------------------------------------
 
-T = TypeVar("T")
 _CACHE_LOCKS_MAX_SIZE = 1024  # LRU global — ver docstring de _get_cache_lock
 _cache_locks: OrderedDict[str, asyncio.Lock] = OrderedDict()
 _cache_locks_mutex = threading.Lock()
 
 
 def _get_cache_lock(key: str) -> asyncio.Lock:
-    """Obtiene (o crea) un ``asyncio.Lock`` por *key* de forma thread-safe.
-
-    LRU-acotado a ``_CACHE_LOCKS_MAX_SIZE``: sin esto, cada combinación
-    distinta de filtros que llega a un endpoint cacheado deja un ``Lock``
-    vivo para siempre en este dict aunque su entrada ya haya expirado y sido
-    evictada de ``_MemoryBackend`` — un memory leak que crece con el uptime
-    del proceso, no con el volumen de datos. Evictar el lock menos usado no
-    rompe la protección anti-estampida de una request ya en vuelo (esa
-    coroutine ya tiene su propia referencia al ``Lock``); en el peor caso,
-    una nueva request para la misma key llegada justo después de la eviction
-    obtiene un ``Lock`` distinto y no queda deduplicada — mismo trade-off que
-    la eviction LRU del caché de datos.
-    """
+    """Obtiene (o crea) un ``asyncio.Lock`` por *key* de forma thread-safe."""
     with _cache_locks_mutex:
         lock = _cache_locks.get(key)
         if lock is not None:
@@ -745,473 +1134,69 @@ def _get_cache_lock(key: str) -> asyncio.Lock:
 
 @asynccontextmanager
 async def single_flight(key: str) -> AsyncIterator[None]:
-    """Serializa el recálculo de ``key`` entre corrutinas concurrentes.
-
-    Es la misma protección anti-estampida que aplica :func:`cache_response`,
-    expuesta para los handlers que gestionan su propio par
-    ``cache_get``/``cache_set`` porque devuelven cabeceras (``X-Cache``) que el
-    decorador no modela.
-
-    El patrón de uso es *comprobar, entrar, volver a comprobar*: la segunda
-    lectura dentro del bloque es obligatoria, porque quien esperaba en el lock
-    lo hacía precisamente mientras otra corrutina rellenaba la entrada.
-
-    Sin esto, N peticiones simultáneas fallan el caché a la vez y las N
-    ejecutan la consulta cara. En producción se midió el caso: dos
-    ``/meta/filters`` y cuatro ``/analytics/overview`` en el mismo segundo,
-    cada uno arrastrando su propio escaneo y reteniendo una conexión del pool
-    (12 slots) durante decenas de segundos.
-    """
+    """Serializa el recálculo de ``key`` entre corrutinas concurrentes."""
     async with _get_cache_lock(key):
         yield
 
 
-#: Parámetro que :func:`cache_response` añade a la firma **pública** del
-#: endpoint (``__signature__``) para que FastAPI le inyecte la respuesta
-#: temporal de la petición. Que llegue es lo que distingue una llamada HTTP de
-#: una llamada directa desde Python, y sus cabeceras (las que fije una
-#: dependencia) se copian a la respuesta final, como hace FastAPI. No aparece en
-#: el OpenAPI: FastAPI no documenta los parámetros de tipo ``Response``.
-_PARAM_RESPUESTA = "_cache_response_temporal"
-
-
-def _json_canonico(valor: object) -> str:
-    """JSON compacto y con claves ordenadas: la misma entrada, la misma cadena."""
+def _json_canonico_marca(valor: object) -> str:
     return json.dumps(valor, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
 def _marca_de_identidad(campo: str, valor: object) -> str:
-    """Fragmento exacto con el que ``campo`` aparece en una clave de caché.
-
-    Es lo que buscan :func:`invalidate_user_scoped` y
-    :func:`invalidate_organization_scoped`. Lleva las comillas de cierre del
-    valor, así que ``u1`` no casa con ``u10``, y ningún parámetro puede
-    imitarlo: dentro del JSON de un parámetro las comillas van escapadas.
-    """
-    return f"{_json_canonico(campo)}:{_json_canonico(str(valor))}"
+    """Fragmento exacto con el que ``campo`` aparece en una clave JSON de caché."""
+    return f"{_json_canonico_marca(campo)}:{_json_canonico_marca(str(valor))}"
 
 
-def _clave_de_peticion(
-    nombre: str, kwargs: dict[str, Any], *, user_scoped: bool, huella: str
-) -> str:
-    """Clave de caché de una llamada: ``<función>|<huella>|<JSON canónico de la llamada>``.
-
-    ``huella`` identifica la forma de la respuesta (ver
-    :meth:`_Serializador.ahuella`): un despliegue que cambia el DTO no sirve
-    las entradas que guardó el anterior.
-
-    **Sin ambigüedad.** Hasta 2026-09 la clave era ``k:v`` unido por ``|``, y
-    un valor con esos separadores fabricaba la clave de **otra** consulta:
-    ``?ccaa=Madrid|cpv:72`` ocupaba la entrada de ``?ccaa=Madrid&cpv=72``. En
-    un endpoint ``user_scoped=False`` eso servía una respuesta equivocada a
-    todos los usuarios durante el TTL. En JSON cada valor es una cadena con sus
-    comillas y sus escapes: dos llamadas distintas no pueden dar el mismo texto.
-
-    El prefijo ``<función>|`` se conserva porque es por donde las
-    invalidaciones buscan (``keys("<función>|*")``); el nombre es un
-    identificador de Python y no puede contener ``|``.
-
-    Función aparte y síncrona porque trabaja sobre los **parámetros** de la
-    petición (unos pocos escalares y, como mucho, un modelo de filtros), no
-    sobre la respuesta: es microsegundos de CPU y puede correr en el loop.
-    """
-    identidad: dict[str, str] = {}
-    parametros: list[list[str]] = []
-    for k, v in sorted(kwargs.items()):
-        if k.startswith("_"):
-            # Las dependencias de autenticación pueden alterar la
-            # respuesta; cuando lo hacen, la identidad entra en la clave
-            # y dos usuarios nunca comparten entrada. Los endpoints que
-            # declaran `user_scoped=False` afirman lo contrario —su
-            # respuesta solo depende de los query params— y ahí meter al
-            # principal solo multiplicaba por N el mismo cálculo.
-            sujeto = sujeto_del_principal(v) if user_scoped and isinstance(v, dict) else None
-            if sujeto is not None:
-                identidad["principal"] = sujeto
-                if v.get("organization_id") is not None:
-                    identidad["organization"] = str(v["organization_id"])
-            continue
-        if isinstance(v, BaseModel):
-            parametros.append([k, v.model_dump_json(exclude_none=True)])
-        elif v is not None:
-            parametros.append([k, str(v)])
-    return f"{nombre}|{huella}|{_json_canonico({**identidad, 'parametros': parametros})}"
+def indice_funcion(func_name: str) -> str:
+    """Etiqueta de índice secundario para todas las entradas de ``func_name``."""
+    return f"f:{func_name}"
 
 
-def _adaptador_de_retorno(func: Callable[..., Any]) -> TypeAdapter[Any] | None:
-    """``TypeAdapter`` del tipo de retorno anotado, o ``None`` si no lo hay.
-
-    Es el mismo tipo con el que FastAPI valida y serializa la respuesta: en
-    las rutas cacheadas el ``response_model`` coincide con la anotación de
-    retorno (``tests/test_cache_response_http.py`` lo verifica ruta a ruta).
-    ``None`` para funciones sin anotación o con una que no se puede resolver
-    —tipos locales de un test—: entonces se serializa como lo haría FastAPI
-    sin ``response_model``.
-    """
-    try:
-        retorno = typing.get_type_hints(func).get("return")
-    except Exception:  # anotaciones irresolubles: se cae al camino sin modelo
-        log.debug("cache_response_sin_tipo_de_retorno", func=func.__name__, exc_info=True)
-        return None
-    if retorno is None or retorno is Any or retorno is type(None):
-        return None
-    try:
-        return TypeAdapter(retorno)
-    except Exception:  # un tipo que pydantic no sabe adaptar: mismo camino
-        log.debug("cache_response_tipo_no_adaptable", func=func.__name__, exc_info=True)
-        return None
+def indice_usuario(func_name: str, user_id: int | str) -> str:
+    """Etiqueta de índice secundario para las entradas de ``user_id`` en ``func_name``."""
+    return f"u:{func_name}:{user_id}"
 
 
-class _Serializador:
-    """Convierte el resultado del handler en el JSON que habría servido FastAPI.
-
-    Con tipo de retorno hace lo mismo que FastAPI con el ``response_model``:
-    ``validate_python`` (un no-op para una instancia del propio modelo; un
-    ``dict`` sí se valida, y una subclase se recorta a los campos declarados)
-    y ``dump_json(by_alias=True)``. Sin tipo, ``jsonable_encoder`` +
-    ``json.dumps`` compacto, que es lo que renderiza ``JSONResponse``.
-
-    Un fallo de validación se relanza como ``ResponseValidationError``, igual
-    que FastAPI: el ``ValidationError`` de pydantic es un ``ValueError`` y el
-    manejador de ``api/errors.py`` lo convertiría en un 400, cuando un
-    handler que devuelve algo que no cumple su contrato es un 500.
-
-    Corre siempre en un hilo, junto al handler o justo después: es CPU
-    proporcional al tamaño de la respuesta.
-    """
-
-    def __init__(self, func: Callable[..., Any]) -> None:
-        self._func = func
-        self._adaptador: TypeAdapter[Any] | None = None
-        self._resuelto = False
-        self._huella: str | None = None
-        self._lock = threading.Lock()
-
-    def _obtener_adaptador(self) -> TypeAdapter[Any] | None:
-        if not self._resuelto:
-            with self._lock:
-                if not self._resuelto:
-                    self._adaptador = _adaptador_de_retorno(self._func)
-                    self._resuelto = True
-        return self._adaptador
-
-    def _calcular_huella(self) -> str:
-        """Huella corta del esquema JSON de salida del tipo de retorno."""
-        if self._huella is None:
-            adaptador = self._obtener_adaptador()
-            if adaptador is None:
-                huella = "sin-tipo"
-            else:
-                try:
-                    esquema = adaptador.json_schema(mode="serialization", by_alias=True)
-                    huella = hashlib.blake2b(
-                        _json_canonico(esquema).encode("utf-8"), digest_size=6
-                    ).hexdigest()
-                except Exception:  # un tipo sin esquema JSON: la caché funciona igual
-                    log.debug("cache_response_sin_esquema", func=self._func.__name__, exc_info=True)
-                    huella = "sin-esquema"
-            self._huella = huella
-        return self._huella
-
-    async def ahuella(self) -> str:
-        """Huella de la forma de la respuesta, para la clave de caché.
-
-        Antes, un acierto devolvía el ``dict`` cacheado y FastAPI lo volvía a
-        validar contra el ``response_model``: tras un despliegue que cambiaba
-        el DTO, la entrada vieja se rellenaba con defaults o daba un 500 hasta
-        que caducaba. Ahora el cuerpo sale tal cual, así que la forma entra en
-        la clave: un DTO distinto es una clave distinta, y lo que guardó el
-        despliegue anterior simplemente no se encuentra.
-
-        Se calcula una vez por endpoint, en un hilo (generar el esquema de un
-        modelo grande son milisegundos de CPU); después es una lectura.
-        """
-        if self._huella is not None:
-            return self._huella
-        return await anyio.to_thread.run_sync(self._calcular_huella)
-
-    def __call__(self, resultado: Any) -> _RespuestaCacheada:
-        adaptador = self._obtener_adaptador()
-        if adaptador is not None:
-            try:
-                valor = adaptador.validate_python(resultado, from_attributes=True)
-            except ValidationError as exc:
-                from fastapi.exceptions import ResponseValidationError
-
-                errores = [
-                    {**error, "loc": ("response", *error.get("loc", ()))}
-                    for error in exc.errors(include_url=False)
-                ]
-                raise ResponseValidationError(errores, body=resultado) from exc
-            cuerpo = adaptador.dump_json(valor, by_alias=True)
-        else:
-            from fastapi.encoders import jsonable_encoder
-
-            cuerpo = json.dumps(
-                jsonable_encoder(resultado),
-                ensure_ascii=False,
-                allow_nan=False,
-                separators=(",", ":"),
-            ).encode("utf-8")
-        return _RespuestaCacheada(cuerpo=cuerpo, etag=etag_debil(cuerpo))
+def indice_organizacion(func_name: str, organization_id: int | str) -> str:
+    """Etiqueta de índice secundario para las entradas de ``organization_id`` en ``func_name``."""
+    return f"o:{func_name}:{organization_id}"
 
 
-def _calcular_y_serializar(
-    func: Callable[..., Any],
-    args: tuple[Any, ...],
-    kwargs: dict[str, Any],
-    serializador: _Serializador,
-) -> tuple[Any, _RespuestaCacheada]:
-    """Handler síncrono + serialización en el mismo salto al hilo."""
-    resultado = func(*args, **kwargs)
-    return resultado, serializador(resultado)
-
-
-def _respuesta_http(entrada: _RespuestaCacheada, temporal: Response) -> Response:
-    """La respuesta HTTP de una entrada: el cuerpo tal cual y su ``ETag``.
-
-    ``Cache-Control`` y ``Vary`` no se fijan aquí: los pone el
-    ``ETagMiddleware``, que es quien sabe si la petición venía autenticada, y
-    también es quien responde el 304 cuando ``If-None-Match`` nombra la
-    etiqueta. Lo que sí se conserva es lo que FastAPI habría conservado: el
-    ``status_code`` y las cabeceras que las dependencias fijaron en la
-    respuesta temporal.
-    """
-    respuesta = Response(
-        content=entrada.cuerpo,
-        status_code=temporal.status_code or 200,
-        media_type="application/json",
-        headers={"ETag": entrada.etag},
+def invalidate_function(namespace: str, func_name: str) -> int:
+    """Borra en ``O(K)`` las entradas cacheadas de ``func_name`` en ``namespace``."""
+    cache = get_cache(namespace)
+    borradas = cache.invalidar_por_indice(
+        indice_funcion(func_name),
+        fallback_patron=f"{func_name}|*",
+        fallback_marca=None,
     )
-    respuesta.headers.raw.extend(temporal.headers.raw)
-    return respuesta
-
-
-#: Nombres de las clases de respuesta de Starlette/FastAPI, para reconocer una
-#: anotación que no se pudo resolver (``from __future__ import annotations``).
-_NOMBRES_DE_RESPUESTA_HTTP = frozenset(
-    {
-        "Response",
-        "JSONResponse",
-        "ORJSONResponse",
-        "UJSONResponse",
-        "HTMLResponse",
-        "PlainTextResponse",
-        "StreamingResponse",
-        "FileResponse",
-        "RedirectResponse",
-    }
-)
-
-
-def _anotacion_de_respuesta_http(anotacion: object) -> bool:
-    if isinstance(anotacion, type):
-        return issubclass(anotacion, Response)
-    if isinstance(anotacion, str):
-        return anotacion.rsplit(".", 1)[-1] in _NOMBRES_DE_RESPUESTA_HTTP
-    return False
-
-
-def _firma_con_respuesta(func: Callable[..., Any]) -> inspect.Signature:
-    """Firma de ``func`` más el parámetro por el que FastAPI inyecta la respuesta.
-
-    Rechaza en el arranque —no en la primera petición— los handlers que ya
-    reciben una ``Response``: FastAPI inyecta la respuesta temporal en un solo
-    parámetro por endpoint, y con dos uno de ellos llegaría vacío.
-    """
-    firma = inspect.signature(func)
-    try:
-        resueltas = typing.get_type_hints(func)
-    except Exception:  # anotaciones irresolubles: se mira el texto de la anotación
-        resueltas = {}
-    parametros = list(firma.parameters.values())
-    for parametro in parametros:
-        anotacion = resueltas.get(parametro.name, parametro.annotation)
-        if parametro.name == _PARAM_RESPUESTA or _anotacion_de_respuesta_http(anotacion):
-            raise TypeError(
-                f"cache_response no admite handlers que reciben una Response "
-                f"({func.__qualname__}.{parametro.name}): la respuesta la construye el "
-                "decorador. Fija las cabeceras desde una dependencia."
-            )
-    nuevo = inspect.Parameter(_PARAM_RESPUESTA, inspect.Parameter.KEYWORD_ONLY, annotation=Response)
-    posicion = next(
-        (i for i, p in enumerate(parametros) if p.kind is inspect.Parameter.VAR_KEYWORD),
-        len(parametros),
-    )
-    parametros.insert(posicion, nuevo)
-    return firma.replace(parameters=parametros)
-
-
-async def _entregar(entrada: _RespuestaCacheada, temporal: Response | None) -> Any:
-    """Lo que devuelve el wrapper en un acierto.
-
-    Por HTTP, la ``Response`` con el cuerpo ya serializado: FastAPI la entrega
-    sin validarla ni serializarla otra vez. En una llamada directa desde
-    Python (tests, scripts) se conserva el contrato de siempre —el valor
-    cacheado como ``dict``—, decodificado en un hilo.
-    """
-    if temporal is not None:
-        return _respuesta_http(entrada, temporal)
-    return await anyio.to_thread.run_sync(json.loads, entrada.cuerpo)
-
-
-def cache_response(
-    ttl: int = 300,
-    namespace: str = "analytics",
-    *,
-    cpu_bound: bool = False,
-    user_scoped: bool = True,
-) -> Callable[..., Any]:
-    """Decorador que cachea respuestas de endpoints FastAPI.
-
-    Características:
-      - **Anti-estampida**: usa ``asyncio.Lock`` por clave para que si
-        N peticiones idénticas llegan simultáneamente, solo 1 ejecute la
-        función pesada y las demás esperen el resultado cacheado.
-      - **Async-native**: el wrapper es ``async def``, lo que evita que
-        FastAPI despache la llamada al threadpool *antes* de revisar caché.
-        Si la función subyacente es síncrona, se ejecuta con
-        ``anyio.to_thread.run_sync`` **dentro** del lock.
-      - **Nada pesado en el event loop**: la E/S de Redis va a un hilo
-        (``aget_respuesta``/``aset_respuesta``) y la serialización también,
-        en el mismo salto que el handler cuando este es síncrono.
-      - **Se guarda la respuesta serializada, con su ETag** (ver
-        :class:`_RespuestaCacheada`). Por HTTP, el wrapper devuelve una
-        ``Response`` con ese cuerpo tanto en el fallo como en el acierto: el
-        mismo JSON y la misma etiqueta en los dos caminos, y FastAPI no
-        revalida el ``dict`` entero contra el ``response_model`` en cada
-        acierto. El ``response_model`` de la ruta sigue declarado, así que el
-        OpenAPI no cambia.
-      - **Llamada directa desde Python** (sin la respuesta temporal que
-        inyecta FastAPI): contrato de siempre, el resultado del handler en un
-        fallo y el valor cacheado como ``dict`` en un acierto. Para el modelo
-        sin caché está ``__wrapped__``.
-
-    Args:
-        ttl: Tiempo de vida en segundos (default 5 min).
-        namespace: Namespace del backend de cache.
-        cpu_bound: si el handler hace trabajo pesado de CPU (agregación pandas),
-            se ejecuta en el bulkhead ``API_CPU_BOUND_TOKENS`` en vez de competir
-            por el threadpool general. Es lo que permite dimensionar ese pool
-            para carga IO-bound sin repetir el incidente de CPU starvation que
-            en su día lo dejó clavado en 4 hilos: quien tiene que estar acotada
-            es la analítica, no las lecturas baratas.
-        user_scoped: si la respuesta depende de **quién** pregunta. Por defecto
-            sí, que es la opción segura: la clave incorpora el ``user_id`` de
-            la dependencia de autenticación y dos identidades nunca comparten
-            entrada. Ponerlo a ``False`` es afirmar que el handler es función
-            pura de sus parámetros de consulta —que ya viajan en la clave— y
-            hace que N usuarios compartan un único cálculo en vez de pagarlo N
-            veces. Solo para datos globales: la analítica agregada lo es, el
-            scoring personalizado y las novedades desde el último login no.
-    """
-
-    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
-        is_sync = not inspect.iscoroutinefunction(func)
-        serializador = _Serializador(func)
-        firma_publica = _firma_con_respuesta(func)
-
-        @functools.wraps(func)
-        async def wrapper(*args: Any, **kwargs: Any) -> Any:
-            temporal: Response | None = kwargs.pop(_PARAM_RESPUESTA, None)
-            cache = await aget_cache(namespace)
-            cache_key = _clave_de_peticion(
-                func.__name__,
-                kwargs,
-                user_scoped=user_scoped,
-                huella=await serializador.ahuella(),
-            )
-
-            # --- Fast path (no lock) ---
-            entrada = await cache.aget_respuesta(cache_key)
-            if entrada is not None:
-                log.debug("cache_hit", key=cache_key, func=func.__name__)
-                return await _entregar(entrada, temporal)
-
-            # --- Stampede-protected slow path ---
-            lock = _get_cache_lock(cache_key)
-            async with lock:
-                # Double-check inside lock
-                entrada = await cache.aget_respuesta(cache_key)
-                if entrada is not None:
-                    log.debug("cache_hit_after_lock", key=cache_key, func=func.__name__)
-                    return await _entregar(entrada, temporal)
-
-                log.debug("cache_miss", key=cache_key, func=func.__name__)
-                nueva: _RespuestaCacheada
-                if is_sync:
-                    limiter = None
-                    if cpu_bound:
-                        from shared.concurrency import cpu_limiter
-
-                        limiter = cpu_limiter()
-                    # Handler y serialización en el mismo salto: con
-                    # `cpu_bound` la serialización también cuenta contra el
-                    # bulkhead, que es donde debe estar el trabajo de CPU.
-                    result, nueva = await anyio.to_thread.run_sync(
-                        functools.partial(_calcular_y_serializar, func, args, kwargs, serializador),
-                        limiter=limiter,
-                    )
-                else:
-                    result = await func(*args, **kwargs)
-                    nueva = await anyio.to_thread.run_sync(serializador, result)
-
-                await cache.aset_respuesta(cache_key, nueva, ttl)
-
-            if temporal is None:
-                return result
-            return _respuesta_http(nueva, temporal)
-
-        # FastAPI lee la firma para decidir qué inyectar: con este parámetro
-        # extra le pasa la respuesta temporal. `__wrapped__` (la función
-        # desnuda, sin caché) conserva la firma original.
-        wrapper.__dict__["__signature__"] = firma_publica
-        return wrapper
-
-    return decorator
+    if borradas:
+        log.debug("cache_invalidated_function", func=func_name, borradas=borradas)
+    return borradas
 
 
 def invalidate_user_scoped(namespace: str, func_name: str, user_id: int) -> int:
-    """Borra las entradas cacheadas de ``func_name`` que pertenecen a un usuario.
-
-    Para endpoints ``user_scoped`` cuya respuesta cambia por una acción del
-    propio usuario y no por una nueva ingesta: sin esto, quien descarta una
-    señal del Radar seguiría viéndola hasta que expirase el TTL, porque el
-    ranking se sirve cacheado.
-
-    Se filtra por contenido y no por prefijo: la clave la construye
-    ``cache_response`` como JSON canónico, y el usuario va en su campo
-    ``"principal"`` (ver :func:`_marca_de_identidad`: la marca no casa con otro
-    usuario que empiece igual ni la puede imitar un parámetro). Devuelve
-    cuántas entradas se borraron.
-
-    Alcance: la instancia local con backend en memoria, todas con Redis. Con
-    varias instancias y memoria, el resto sigue el TTL — por eso el cliente
-    mantiene además su filtro optimista.
-    """
+    """Borra en ``O(K)`` las entradas cacheadas de ``func_name`` para ``user_id``."""
     cache = get_cache(namespace)
-    marca = _marca_de_identidad("principal", user_id)
-    claves = [key for key in cache.keys(f"{func_name}|*") if marca in key]
-    cache.delete_many(claves)
-    borradas = len(claves)
+    borradas = cache.invalidar_por_indice(
+        indice_usuario(func_name, user_id),
+        fallback_patron=f"{func_name}|*",
+        fallback_marca=_marca_de_identidad("principal", user_id),
+    )
     if borradas:
         log.debug("cache_invalidated_user_scoped", func=func_name, borradas=borradas)
     return borradas
 
 
 def invalidate_organization_scoped(namespace: str, func_name: str, organization_id: int) -> int:
-    """Borra las entradas de ``func_name`` calculadas para una organización.
-
-    Un perfil de scoring con visibilidad de organización cambia el ranking de
-    todos sus miembros, no solo el de quien lo guarda. La marca es el campo
-    ``"organization"`` de la misma clave JSON que lleva ``"principal"`` y
-    funciona tanto con el backend en memoria como con Redis.
-    """
+    """Borra en ``O(K)`` las entradas de ``func_name`` para ``organization_id``."""
     cache = get_cache(namespace)
-    marca = _marca_de_identidad("organization", organization_id)
-    claves = [key for key in cache.keys(f"{func_name}|*") if marca in key]
-    cache.delete_many(claves)
-    borradas = len(claves)
+    borradas = cache.invalidar_por_indice(
+        indice_organizacion(func_name, organization_id),
+        fallback_patron=f"{func_name}|*",
+        fallback_marca=_marca_de_identidad("organization", organization_id),
+    )
     if borradas:
         log.debug(
             "cache_invalidated_organization_scoped",
@@ -1222,13 +1207,13 @@ def invalidate_organization_scoped(namespace: str, func_name: str, organization_
     return borradas
 
 
-async def ainvalidate_user_scoped(namespace: str, func_name: str, user_id: int) -> int:
-    """:func:`invalidate_user_scoped` para ``async def``: el ``SCAN`` va a un hilo.
+async def ainvalidate_function(namespace: str, func_name: str) -> int:
+    """:func:`invalidate_function` para ``async def``: la E/S va a un hilo."""
+    return await anyio.to_thread.run_sync(invalidate_function, namespace, func_name)
 
-    Con Redis la invalidación recorre las claves del namespace con ``SCAN`` y
-    borra las del usuario: varios viajes de red, que desde un handler async
-    tienen que salir del event loop.
-    """
+
+async def ainvalidate_user_scoped(namespace: str, func_name: str, user_id: int) -> int:
+    """:func:`invalidate_user_scoped` para ``async def``: la E/S va a un hilo."""
     return await anyio.to_thread.run_sync(invalidate_user_scoped, namespace, func_name, user_id)
 
 

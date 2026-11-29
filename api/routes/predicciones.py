@@ -25,13 +25,13 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, field_validator
 
+from api.cache_http import cache_response
 from api.concurrency import run_db
 from api.identidad import resolver_licitacion_id
 from api.routes.dual_auth import require_any_auth
 from services.ml.calibration import CalibracionBajaDTO, calibracion_baja_dto
 from services.ml.pricing_scenarios import PriceScenariosResult, get_price_scenarios
 from services.ml.scoring import LoteDesconocidoError, prediccion_baja
-from shared.cache import cache_response
 from shared.identity import Principal
 
 router = APIRouter(tags=["predicciones"])
@@ -165,7 +165,7 @@ async def get_prediccion_baja(
     summary="Calibración del modelo de baja — cobertura empírica del intervalo p10-p90",
     response_model=CalibracionBajaDTO,
 )
-@cache_response(ttl=_CALIBRACION_CACHE_TTL_S, namespace="ml")
+@cache_response(ttl=_CALIBRACION_CACHE_TTL_S, namespace="ml", user_scoped=False)
 async def get_calibracion_baja(
     incluir_lote: bool = False,
     _ctx: Principal = Depends(require_any_auth),

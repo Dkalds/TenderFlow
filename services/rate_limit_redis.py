@@ -45,6 +45,7 @@ import threading
 import time
 
 from observability.logging import get_logger
+from shared.redis_client import crear_cliente_redis
 
 log = get_logger(__name__)
 
@@ -120,21 +121,13 @@ def _get_client() -> redis.Redis | None:
         url = os.getenv("REDIS_URL", "")
         nuevo: redis.Redis | None = None
         try:
-            from redis.backoff import NoBackoff
-            from redis.retry import Retry
-
-            nuevo = redis.Redis.from_url(
+            nuevo = crear_cliente_redis(
                 url,
+                password=os.getenv("REDIS_PASSWORD") or None,
+                decode_responses=False,
                 socket_connect_timeout=1.0,
                 socket_timeout=1.0,
-                decode_responses=False,
-                # Un reintento inmediato cubre una conexión del pool que el
-                # servidor cerró; más, con backoff, es tiempo de petición.
-                retry=Retry(NoBackoff(), 1),
-                # Como `llm/budget.py`: la contraseña puede venir aparte de la
-                # URL (`REDIS_PASSWORD`, obligatoria en prod). Si la URL ya la
-                # trae, redis-py da prioridad a la de la URL.
-                password=os.getenv("REDIS_PASSWORD") or None,
+                redis_module=redis,
             )
             nuevo.ping()
         except Exception as exc:

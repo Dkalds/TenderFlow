@@ -419,7 +419,6 @@ _Sin ítems abiertos._
 
 ### [P2] Golden set de extracción de fichas: la calidad de la ficha no se mide
 - **Estado actual (2026-11-14):** `propietario` — Herramientas hechas, sin casos. El propietario captura y revisa diez pliegos y fija `minimos.json`. La temeridad relativa a la media (art. 85 RGLCAP) ya se extrae (`umbral_temeridad_sobre`, `tender-facts-v10`) y el simulador la resuelve con la baja media que indica quien simula; si el modelo la clasifica bien no se sabe sin estos casos.
-- **Estado actual (2026-11-14):** `propietario` — Herramientas hechas, sin casos. El propietario captura y revisa diez pliegos y fija `minimos.json`. La temeridad relativa a la media (art. 85 RGLCAP) ya se extrae (`umbral_temeridad_sobre`, `tender-facts-v10`) y el simulador la resuelve con la baja media que indica quien simula; si el modelo la clasifica bien no se sabe sin estos casos.
 - **Área:** tests/eval, services/rag/fact_sheet.py
 - **Problema:** el retrieval tiene eval con ratchet (`tests/eval/test_eval_rag.py`, MRR ≥ 0.65); la extracción de fichas y el resumen IA no tienen ninguno. La ficha ya tiene mecánica de validación dura (citas contra texto persistido), pero nadie mide precisión/recall por familia: un cambio de prompt, de modelo o del selector de páginas puede degradar la extracción sin que nada salte. El feedback de usuario (evento `asistente_feedback`, 2026-09-01) da señal débil; el eval da la red fuerte. Esto además **bloquea** la unificación del selector de páginas de la ficha con el retrieval pgvector (ítem siguiente): refactorizar ese selector sin eval es volar a ciegas.
 - **Acceptance criteria:**
@@ -692,7 +691,6 @@ _Sin ítems abiertos._
 
 ### [P3] Referencias a documentos desde Galicia, Euskadi y TACRC
 - **Estado actual (2026-11-19):** `medir` — Render fija `DOCUMENT_ALLOWED_HOSTS` con la lista completa del código, `www.hacienda.gob.es` incluido. Visto el 2026-11-19 en `source_ingestion_health`: `euskadi_rss` termina en `success` con `fetched=0` y no hay ni una fila de Euskadi en `licitaciones` (Galicia: 17 filas, la última pasada con 1 leída y 1 descartada). Medir: volcar con `--dump` el RSS real de Euskadi (¿vacío, cambiado o bloqueado?) y de Galicia, y decidir si compensa pedir la ficha.
-- **Estado actual (2026-11-09):** `mixto` — Propietario: añadir `www.hacienda.gob.es` a `DOCUMENT_ALLOWED_HOSTS` en Render si allí se fija a mano; y, para Galicia, decidir si se pide permiso al portal (o se busca otra fuente), porque hoy no hay vía permitida. Medir: volcar con `--dump` el RSS real de Euskadi.
 - **Área:** scraper/connectors/{tacrc,regional_rss,galicia,euskadi}.py, db/resoluciones.py, config/settings.py
 - **Problema:** solo PLACSP, TED y PSCP emitían referencias a documentos; las otras tres fuentes registradas no aportaban ningún adjunto.
 - **Progreso 2026-10-23 (tanda paralela, agente H):**

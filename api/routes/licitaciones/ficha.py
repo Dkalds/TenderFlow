@@ -21,6 +21,7 @@ from fastapi import (
 )
 from pydantic import BaseModel, Field, field_validator
 
+from api.cache_http import cache_response
 from api.concurrency import run_db
 from api.identidad import id_vigente, resolver_id_externo
 from api.routes.dual_auth import require_any_auth
@@ -57,7 +58,6 @@ from services.marcos import marco_de_licitacion
 from services.modificaciones import modificaciones_de_licitacion
 from services.novedades import NovedadesDeFicha, visita_a_ficha
 from services.organizations import OrganizationAccessError
-from shared.cache import cache_response
 from shared.dto import (
     MarcoDeLicitacion,
     ModificacionesDeLicitacion,

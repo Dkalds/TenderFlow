@@ -18,6 +18,9 @@ _CLAVE_REDIS_FALSA = "s3creta"  # pragma: allowlist secret
 # ---------------------------------------------------------------------------
 
 
+from api.cache_http import _clave_de_peticion, cache_response
+
+
 def _fresh_import():
     """Importa shared.cache y resetea su estado global."""
     import shared.cache as mod
@@ -427,11 +430,11 @@ class TestInvalidateUserScoped:
         """
         mod = _fresh_import()
 
-        @mod.cache_response(ttl=60, namespace="invalidate-ns")
+        @cache_response(ttl=60, namespace="invalidate-ns")
         def scoring(*, limit, _user):
             return {"limit": limit, "principal": _user["user_id"]}
 
-        @mod.cache_response(ttl=60, namespace="invalidate-ns")
+        @cache_response(ttl=60, namespace="invalidate-ns")
         def otra_funcion(*, _user):
             return {"principal": _user["user_id"]}
 
@@ -456,7 +459,7 @@ class TestInvalidateUserScoped:
         """``1`` no es un prefijo de la marca de ``10``: la marca lleva sus comillas."""
         mod = _fresh_import()
 
-        @mod.cache_response(ttl=60, namespace="invalidate-prefijo")
+        @cache_response(ttl=60, namespace="invalidate-prefijo")
         def scoring(*, _user):
             return {"principal": _user["user_id"]}
 
@@ -474,7 +477,7 @@ class TestInvalidateUserScoped:
         """El texto de la marca dentro de un parámetro va escapado: no casa."""
         mod = _fresh_import()
 
-        @mod.cache_response(ttl=60, namespace="invalidate-suplantacion", user_scoped=False)
+        @cache_response(ttl=60, namespace="invalidate-suplantacion", user_scoped=False)
         def scoring(*, q, _user):
             return {"q": q}
 
@@ -493,7 +496,7 @@ class TestInvalidateUserScoped:
     def test_organization_invalidation_reaches_all_members_only_in_that_organization(self):
         mod = _fresh_import()
 
-        @mod.cache_response(ttl=60, namespace="invalidate-org")
+        @cache_response(ttl=60, namespace="invalidate-org")
         def scoring(*, _user):
             return dict(_user)
 
@@ -516,7 +519,7 @@ class TestCacheResponseIdentity:
         mod = _fresh_import()
         calls = 0
 
-        @mod.cache_response(ttl=60, namespace="identity-regression")
+        @cache_response(ttl=60, namespace="identity-regression")
         def personalized(*, _user):
             nonlocal calls
             calls += 1
@@ -543,7 +546,7 @@ class TestCacheResponseIdentity:
         mod = _fresh_import()
         calls = 0
 
-        @mod.cache_response(ttl=60, namespace="identity-user-id")
+        @cache_response(ttl=60, namespace="identity-user-id")
         def personalized(*, _user):
             nonlocal calls
             calls += 1
@@ -568,7 +571,7 @@ class TestCacheResponseIdentity:
         """Sin ``user_id`` no hay sujeto: la clave sale solo de los parámetros."""
         mod = _fresh_import()
 
-        @mod.cache_response(ttl=60, namespace="identity-sin-id")
+        @cache_response(ttl=60, namespace="identity-sin-id")
         def personalized(*, _user):
             return {"ok": True}
 
@@ -580,7 +583,7 @@ class TestCacheResponseIdentity:
         mod = _fresh_import()
         calls = 0
 
-        @mod.cache_response(ttl=60, namespace="organization-regression")
+        @cache_response(ttl=60, namespace="organization-regression")
         def personalized(*, _user):
             nonlocal calls
             calls += 1
@@ -606,10 +609,10 @@ class TestCacheResponseIdentity:
         agregación de decenas de segundos y ninguno aprovechaba el caché del
         anterior. Con ``user_scoped=False`` la identidad sale de la clave.
         """
-        mod = _fresh_import()
+        _fresh_import()
         calls = 0
 
-        @mod.cache_response(ttl=60, namespace="global-regression", user_scoped=False)
+        @cache_response(ttl=60, namespace="global-regression", user_scoped=False)
         def global_data(*, _user):
             nonlocal calls
             calls += 1
@@ -626,9 +629,9 @@ class TestCacheResponseIdentity:
 
     def test_user_scoped_false_no_mezcla_parametros_distintos(self):
         """Compartir entre identidades no significa compartir entre consultas."""
-        mod = _fresh_import()
+        _fresh_import()
 
-        @mod.cache_response(ttl=60, namespace="global-params", user_scoped=False)
+        @cache_response(ttl=60, namespace="global-params", user_scoped=False)
         def global_data(*, ccaa, _user):
             return {"ccaa": ccaa}
 
@@ -653,7 +656,7 @@ class TestCacheResponseIdentity:
         mod = _fresh_import()
         calls = 0
 
-        @mod.cache_response(ttl=60, namespace="global-colision", user_scoped=False)
+        @cache_response(ttl=60, namespace="global-colision", user_scoped=False)
         def global_data(*, ccaa, cpv=None, _user):
             nonlocal calls
             calls += 1
@@ -673,8 +676,6 @@ class TestCacheResponseIdentity:
 
     def test_la_clave_distingue_ninguno_de_los_separadores_clasicos(self):
         """Pares que con la clave antigua colisionaban: aquí dan claves distintas."""
-        from shared.cache import _clave_de_peticion
-
         pares = [
             ({"ccaa": "Madrid|cpv:72"}, {"ccaa": "Madrid", "cpv": "72"}),
             ({"a": "1|b:2"}, {"a": "1", "b": "2"}),
@@ -716,7 +717,7 @@ class TestCacheResponseIdentity:
             # valor fijo (el caso de un handler sin tipo). Las rutas de verdad
             # anotan clases de módulo: ver tests/test_cache_response_http.py.
             resumen.__annotations__ = {"return": modelo}
-            return mod.cache_response(ttl=60, namespace="huella-dto", user_scoped=False)(resumen)
+            return cache_response(ttl=60, namespace="huella-dto", user_scoped=False)(resumen)
 
         async def invoke():
             await _version(Antes, "antes")(_user={})
@@ -1071,7 +1072,7 @@ class TestRespuestaCacheadaEnRedis:
             setattr(cliente, nombre, _espia)
         mod._instances["redis-e2e"] = _backend_con(cliente)
 
-        @mod.cache_response(ttl=60, namespace="redis-e2e")
+        @cache_response(ttl=60, namespace="redis-e2e")
         def handler(*, _user):
             return {"ok": True}
 
@@ -1089,3 +1090,168 @@ class TestRespuestaCacheadaEnRedis:
         assert segunda.headers["etag"] == primera.headers["etag"]
         assert hilos
         assert all(h != hilo_del_loop for h in hilos)
+
+
+class _RedisConIndices(_RedisFalso):
+    """Doble de redis-py con ``pipeline``/``sadd``/``smembers`` para probar O(K) sin SCAN."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sets: dict[str, set[str]] = {}
+        self.scans = 0
+
+    def sadd(self, key: str, *values: str) -> int:
+        self._uso()
+        grupo = self.sets.setdefault(key, set())
+        antes = len(grupo)
+        grupo.update(values)
+        return len(grupo) - antes
+
+    def smembers(self, key: str) -> set[str]:
+        self._uso()
+        return set(self.sets.get(key, set()))
+
+    def expire(self, key: str, ttl: int) -> bool:
+        self._uso()
+        return True
+
+    def delete(self, *keys: str) -> int:
+        self._uso()
+        borradas = 0
+        for key in keys:
+            if key in self.datos:
+                del self.datos[key]
+                borradas += 1
+            self.sets.pop(key, None)
+        return borradas
+
+    def scan(self, cursor: int = 0, match: str = "*", count: int = 100) -> tuple[int, list[str]]:
+        self.scans += 1
+        return super().scan(cursor=cursor, match=match, count=count)
+
+    def pipeline(self):
+        redis_self = self
+
+        class _Pipe:
+            def __init__(self) -> None:
+                self._ops: list[tuple[str, tuple]] = []
+
+            def setex(self, k: str, ttl: int, v: str) -> None:
+                self._ops.append(("setex", (k, ttl, v)))
+
+            def set(self, k: str, v: str) -> None:
+                self._ops.append(("set", (k, v)))
+
+            def sadd(self, k: str, *vals: str) -> None:
+                self._ops.append(("sadd", (k, *vals)))
+
+            def expire(self, k: str, ttl: int) -> None:
+                self._ops.append(("expire", (k, ttl)))
+
+            def execute(self) -> list[object]:
+                out = []
+                for nombre, args in self._ops:
+                    out.append(getattr(redis_self, nombre)(*args))
+                return out
+
+        return _Pipe()
+
+
+class TestConcurrenciaYIndicesOK:
+    """Purga atómica tras recuperación del breaker e invalidación O(K) sin SCAN."""
+
+    def test_un_hilo_concurrente_no_lee_clave_obsoleta_mientras_otro_purga(self):
+        """Mientras hilo A purga pendientes al recuperar Redis, hilo B espera."""
+        cliente = _RedisFalso()
+        backend = _backend_con(cliente)
+        backend.set("k", "obsoleto", ttl=60)
+
+        # Abrir breaker y encolar borrado de "k".
+        backend._saltar_hasta = time.monotonic() + 60.0
+        backend.delete("k")
+
+        purga_iniciada = threading.Event()
+        permitir_fin_purga = threading.Event()
+        delete_orig = cliente.delete
+
+        def _delete_lento(*keys: str) -> None:
+            purga_iniciada.set()
+            assert permitir_fin_purga.wait(timeout=5.0)
+            delete_orig(*keys)
+
+        cliente.delete = _delete_lento  # type: ignore[method-assign]
+        backend._saltar_hasta = 0.0
+
+        lecturas: list[object] = []
+
+        def _hilo_a() -> None:
+            lecturas.append(("A", backend.get("k")))
+
+        def _hilo_b() -> None:
+            assert purga_iniciada.wait(timeout=5.0)
+            lecturas.append(("B", backend.get("k")))
+
+        t_a = threading.Thread(target=_hilo_a)
+        t_b = threading.Thread(target=_hilo_b)
+        t_a.start()
+        t_b.start()
+        assert purga_iniciada.wait(timeout=5.0)
+        # Dar margen para que hilo B llegue a _purgar_pendientes antes de soltar A.
+        time.sleep(0.05)
+        permitir_fin_purga.set()
+        t_a.join(timeout=5.0)
+        t_b.join(timeout=5.0)
+
+        assert dict(lecturas) == {"A": None, "B": None}
+
+    def test_invalidacion_en_redis_usa_indices_sin_scan(self):
+        mod = _fresh_import()
+        cliente = _RedisConIndices()
+        mod._instances["redis-idx"] = _backend_con(cliente)
+
+        @cache_response(ttl=60, namespace="redis-idx")
+        def scoring(*, limit: int, _user: dict):
+            return {"limit": limit, "u": _user["user_id"]}
+
+        async def _poblar():
+            await scoring(limit=10, _user={"user_id": 1, "organization_id": 7})
+            await scoring(limit=20, _user={"user_id": 1, "organization_id": 7})
+            await scoring(limit=10, _user={"user_id": 2, "organization_id": 7})
+            await scoring(limit=10, _user={"user_id": 3, "organization_id": 8})
+
+        try:
+            asyncio.run(_poblar())
+            assert mod.invalidate_user_scoped("redis-idx", "scoring", 1) == 2
+            assert mod.invalidate_organization_scoped("redis-idx", "scoring", 7) == 1
+            assert mod.invalidate_function("redis-idx", "scoring") == 1
+            assert cliente.scans == 0, "la invalidación indexada nunca debe usar SCAN"
+        finally:
+            mod.reset_cache()
+
+    def test_modulo_y_principal_sin_guion_bajo_en_clave_de_peticion(self):
+        k_a = _clave_de_peticion("overview", {}, user_scoped=False, huella="h", modulo="api.a")
+        k_b = _clave_de_peticion("overview", {}, user_scoped=False, huella="h", modulo="api.b")
+        assert k_a != k_b
+
+        k_u1 = _clave_de_peticion(
+            "scoring",
+            {"user": {"user_id": 5, "organization_id": 9, "auth_method": "session"}},
+            user_scoped=True,
+            huella="h",
+        )
+        assert '"principal":"5"' in k_u1
+        assert '"organization":"9"' in k_u1
+
+        k_global_1 = _clave_de_peticion(
+            "calibracion",
+            {"user": {"user_id": 5, "auth_method": "session"}},
+            user_scoped=False,
+            huella="h",
+        )
+        k_global_2 = _clave_de_peticion(
+            "calibracion",
+            {"user": {"user_id": 6, "auth_method": "session"}},
+            user_scoped=False,
+            huella="h",
+        )
+        assert k_global_1 == k_global_2

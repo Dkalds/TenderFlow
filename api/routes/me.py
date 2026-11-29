@@ -118,7 +118,7 @@ def _user_key(ctx: Principal) -> str:
 async def _invalidate_profile_scoring(user_id: int, *organization_ids: int | None) -> None:
     """Invalida el ranking propio y el de las organizaciones afectadas.
 
-    Con Redis cada invalidación es un ``SCAN`` de varios viajes: va a un hilo
+    Con Redis cada invalidación hace E/S por índice ``O(K)``: va a un hilo
     porque quien la llama es un handler ``async``.
     """
     await ainvalidate_user_scoped("analytics", "scoring", user_id)
