@@ -44,6 +44,8 @@ según la ruta que se edita:
 
 Todos se lanzan con `if command -v python …; then python …; else python3 …; fi`: con `python … || python3 …`, cualquier código distinto de 0 (también el `exit 2` de bloqueo) hace correr `python3`, que en Windows es el alias de la Microsoft Store y devuelve 49.
 
+Cada hook lleva además una clave `powershell`, que Claude Code ignora (ejecuta `command` con bash, o Git Bash en Windows): es para Copilot, que lee también `.claude/settings.json` del repo y en Windows corre `powershell` en lugar de `command`. Va con ruta relativa a la raíz porque Copilot no define `CLAUDE_PROJECT_DIR`, y termina en `exit $LASTEXITCODE` porque sin él Windows PowerShell devuelve 1 en vez del 2 de bloqueo. Un hook nuevo lleva las dos claves.
+
 En un worktree, Claude Code lanza los hooks desde el checkout principal: un cambio en un hook no llega a esas sesiones hasta que el checkout principal lo trae.
 
 **Sesiones remotas (Claude Code web / CI)**: el hook `SessionStart`
