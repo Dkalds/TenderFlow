@@ -32,19 +32,40 @@ import time
 from collections.abc import Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from observability.logging import get_logger
 from observability.runtime_metrics import llm_budget_exceeded_total
+from shared.redis_client import (
+    DEFAULT_CONNECT_TIMEOUT_S,
+    DEFAULT_SOCKET_TIMEOUT_S,
+    RedisCircuitBreaker,
+    contrasena_redis,
+    get_shared_redis_client,
+    reset_shared_redis_clients,
+)
 
 log = get_logger(__name__)
 
 _KEY_PREFIX = "llm:budget"
 # TTLs holgados: la clave rota por fecha, el TTL solo evita basura en Redis.
 _TTL_SECONDS = {"daily": 3 * 86400, "monthly": 40 * 86400}
+#: Enfriamiento tras un fallo de Redis antes de reintentar (segundos).
+_REDIS_BREAKER_S = 30.0
+#: Tope de claves con gasto pendiente de sincronizar tras una caída de Redis.
+_MAX_PENDIENTES_SYNC = 256
 
 BudgetMode = Literal["monitor", "enforce"]
 BudgetScope = Literal["global", "user", "org"]
+
+
+class _BudgetRedis(Protocol):
+    """Subconjunto mínimo de ``redis.Redis`` que usa ``BudgetGuard``."""
+
+    def get(self, key: str) -> object: ...
+    def incrbyfloat(self, key: str, amount: float) -> object: ...
+    def expire(self, key: str, ttl: int) -> object: ...
+
 
 # Sujeto al que atribuir el gasto cuando el llamador no puede pasarlo explícito.
 # El coste real solo se conoce dentro de ``llm/client.py::_record_usage``, que no
@@ -123,42 +144,111 @@ class BudgetGuard:
         self.mode: BudgetMode = mode
         self._clock = clock or time.time
         self._redis = redis_client
-        self._redis_resolved = redis_client is not None
+        self._redis_inyectado = redis_client is not None
+        self._sin_redis_url = False
+        self._breaker = RedisCircuitBreaker(cooldown_s=_REDIS_BREAKER_S, componente="llm_budget")
         self._lock = threading.Lock()
+        self._sync_lock = threading.Lock()
+        self._sync_en_curso = False
         # Fallback in-memory: key -> (acumulado, expira_epoch).
         self._mem: dict[str, tuple[float, float]] = {}
+        # Deltas acumulados durante una caída de Redis: key -> (importe_usd, ttl).
+        self._pendientes_sync: dict[str, tuple[float, int]] = {}
 
     # ── Backend ──────────────────────────────────────────────────────────
 
-    def _get_redis(self) -> Any | None:
-        """Cliente Redis lazy desde settings; None si no hay o falló."""
-        if self._redis_resolved:
-            return self._redis
-        self._redis_resolved = True
+    def _get_redis(self) -> _BudgetRedis | None:
+        """Cliente Redis compartido (con enfriamiento recuperable); None si no hay o en cooldown."""
+        if not self._breaker.esta_activo():
+            return None
+        if self._redis is not None:
+            return self._redis  # type: ignore[no-any-return]  # redis_client inyectable en tests
+        if self._redis_inyectado or self._sin_redis_url:
+            return None
         from config import settings
 
         if not settings.REDIS_URL:
+            self._sin_redis_url = True
             return None
         try:
-            import redis as _redis
-
-            self._redis = _redis.Redis.from_url(
+            self._redis = get_shared_redis_client(
                 settings.REDIS_URL,
-                password=settings.REDIS_PASSWORD.get_secret_value() or None,
-                socket_connect_timeout=2,
-                socket_timeout=2,
+                password=contrasena_redis(settings),
                 decode_responses=True,
+                socket_timeout=DEFAULT_SOCKET_TIMEOUT_S,
+                socket_connect_timeout=DEFAULT_CONNECT_TIMEOUT_S,
             )
-        except Exception:
+        except Exception as exc:
             log.warning("llm_budget_redis_unavailable_fallback_memory", exc_info=True)
-            self._redis = None
+            self._breaker.abrir("connect", exc)
+            return None
         return self._redis
 
-    def _drop_redis(self) -> None:
-        """Una operación Redis falló: degradar a in-memory para este proceso."""
-        log.warning("llm_budget_redis_error_fallback_memory")
-        self._redis = None
-        self._redis_resolved = True
+    def _registrar_fallo_redis(self, operacion: str, exc: BaseException) -> None:
+        """Abre el cortacircuitos temporalmente y degrada a memoria hasta el cooldown."""
+        log.warning("llm_budget_redis_error_fallback_memory", operacion=operacion, error=str(exc))
+        self._breaker.abrir(operacion, exc)
+
+    def _encolar_pendiente_sync(self, key: str, amount: float, ttl: int) -> None:
+        """Anota gasto acumulado durante una caída de Redis para volcarlo al recuperarse."""
+        with self._lock:
+            actual, ttl_actual = self._pendientes_sync.get(key, (0.0, ttl))
+            if (
+                key not in self._pendientes_sync
+                and len(self._pendientes_sync) >= _MAX_PENDIENTES_SYNC
+            ):
+                return
+            self._pendientes_sync[key] = (actual + amount, max(ttl_actual, ttl))
+
+    def _sincronizar_pendientes(self, client: _BudgetRedis) -> bool:
+        """Vuelca a Redis el gasto acumulado durante una caída antes de operar.
+
+        Mantiene ``_sync_en_curso`` activo antes de vaciar ``_pendientes_sync``
+        para que ningún hilo concurrente lea Redis antes de terminar el volcado,
+        y separa ``incrbyfloat`` de ``expire`` para no duplicar el gasto si solo
+        falla el refresco de TTL.
+        """
+        if not self._sync_en_curso and not self._pendientes_sync:
+            return True
+        with self._sync_lock:
+            if not self._breaker.esta_activo():
+                return False
+            with self._lock:
+                if not self._pendientes_sync:
+                    return True
+                self._sync_en_curso = True
+                pendientes = list(self._pendientes_sync.items())
+                self._pendientes_sync.clear()
+            try:
+                for idx, (key, (amount, ttl)) in enumerate(pendientes):
+                    try:
+                        client.incrbyfloat(key, amount)
+                    except Exception as exc:
+                        for rem_key, (rem_amount, rem_ttl) in pendientes[idx:]:
+                            self._encolar_pendiente_sync(rem_key, rem_amount, rem_ttl)
+                        self._registrar_fallo_redis("sync_pendientes", exc)
+                        return False
+                    try:
+                        client.expire(key, ttl)
+                    except Exception as exc:
+                        # ``incrbyfloat`` ya se aplicó: solo re-encolar las siguientes.
+                        for rem_key, (rem_amount, rem_ttl) in pendientes[idx + 1 :]:
+                            self._encolar_pendiente_sync(rem_key, rem_amount, rem_ttl)
+                        self._registrar_fallo_redis("sync_pendientes_expire", exc)
+                        return False
+                with self._lock:
+                    self._mem.clear()
+                return True
+            finally:
+                self._sync_en_curso = False
+
+    def _preparar_redis(self) -> _BudgetRedis | None:
+        client = self._get_redis()
+        if client is None:
+            return None
+        if not self._sincronizar_pendientes(client):
+            return None
+        return client
 
     # ── Claves por ventana ───────────────────────────────────────────────
 
@@ -207,26 +297,32 @@ class BudgetGuard:
     def spent(self, window: str, scope_key: str | None = None) -> float:
         """Gasto acumulado (USD) de la ventana actual, global o del sujeto."""
         key = self._key(window, scope_key)
-        client = self._get_redis()
+        client = self._preparar_redis()
         if client is not None:
             try:
                 raw = client.get(key)
-                return float(raw) if raw is not None else 0.0
-            except Exception:
-                self._drop_redis()
+            except Exception as exc:
+                self._registrar_fallo_redis("get", exc)
+            else:
+                self._breaker.registrar_exito()
+                return float(str(raw)) if raw is not None else 0.0
         return self._mem_get(key)
 
     def _incr(self, key: str, cost_usd: float, ttl: int) -> None:
-        client = self._get_redis()
+        client = self._preparar_redis()
         if client is not None:
             try:
                 client.incrbyfloat(key, cost_usd)
                 # La clave rota por fecha: refrescar TTL es inofensivo.
                 client.expire(key, ttl)
+            except Exception as exc:
+                self._registrar_fallo_redis("incrbyfloat", exc)
+            else:
+                self._breaker.registrar_exito()
                 return
-            except Exception:
-                self._drop_redis()
         self._mem_incr(key, cost_usd, ttl)
+        if not self._sin_redis_url:
+            self._encolar_pendiente_sync(key, cost_usd, ttl)
 
     def record(
         self, cost_usd: float, scope_key: str | None = None, org_key: str | None = None
@@ -332,3 +428,4 @@ def reset_budget_guard() -> None:
     global _guard
     with _guard_lock:
         _guard = None
+    reset_shared_redis_clients()

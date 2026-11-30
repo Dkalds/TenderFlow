@@ -297,9 +297,9 @@ def _scan_routes() -> set[str]:
     return found - _ARRANQUE
 
 
-# ── shared/cache.py ─────────────────────────────────────────────────────────
+# ── shared/cache.py + api/cache_http.py ─────────────────────────────────────
 
-_CACHE_FILE = _REPO_ROOT / "shared" / "cache.py"
+_CACHE_FILES = (_REPO_ROOT / "shared" / "cache.py", _REPO_ROOT / "api" / "cache_http.py")
 
 #: Métodos de E/S de los backends: desde un ``async def`` van por su variante
 #: ``a*`` (que despacha a un hilo), nunca directos.
@@ -427,19 +427,24 @@ def test_el_barrido_entra_en_los_subpaquetes_de_routes() -> None:
 
 
 def test_los_wrappers_async_de_la_cache_no_bloquean_el_event_loop() -> None:
-    """Ningún ``async def`` de ``shared/cache.py`` hace E/S de Redis ni
-    (de)serializa la respuesta en el loop. Sin allowlist: no hay deuda."""
-    rel = _CACHE_FILE.relative_to(_REPO_ROOT).as_posix()
-    violations, scanned = _scan_cache_source(_CACHE_FILE.read_text(encoding="utf-8"), rel)
+    """Ningún ``async def`` de ``shared/cache.py`` ni ``api/cache_http.py`` hace
+    E/S de Redis ni (de)serializa la respuesta en el loop. Sin allowlist: no hay deuda."""
+    violations: set[str] = set()
+    scanned: set[str] = set()
+    for cache_file in _CACHE_FILES:
+        rel = cache_file.relative_to(_REPO_ROOT).as_posix()
+        v, s = _scan_cache_source(cache_file.read_text(encoding="utf-8"), rel)
+        violations |= v
+        scanned |= s
 
     # Sin esto el test podría pasar por no haber examinado nada.
     assert "cache_response.decorator.wrapper" in scanned
     assert {"_RedisBackend.aget_respuesta", "_RedisBackend.aset_respuesta"} <= scanned
 
     assert not violations, (
-        "async def de shared/cache.py con E/S de Redis o (de)serialización en el "
-        "event loop. Usá los métodos `a*` del backend (`aget_respuesta`, `aset`…) o "
-        f"`anyio.to_thread.run_sync`: {sorted(violations)}"
+        "async def de shared/cache.py o api/cache_http.py con E/S de Redis o "
+        "(de)serialización en el event loop. Usá los métodos `a*` del backend "
+        f"(`aget_respuesta`, `aset`…) o `anyio.to_thread.run_sync`: {sorted(violations)}"
     )
 
 

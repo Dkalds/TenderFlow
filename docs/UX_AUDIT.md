@@ -689,8 +689,9 @@ src/__tests__/voz-de-la-interfaz.test.ts` (6 casos).
 - ~~**Ortografía de reserva.**~~ ✅ `ccaaLabel` (`watchlist-rule-options.ts`)
   mapea valor → etiqueta («Andalucia» → «Andalucía»); el valor sigue viajando
   sin tilde al filtro.
-- **El gate de tildes lee texto JSX de una sola línea.** Medido con el AST, hoy
-  no esconde nada; pero el hueco existe (lo dice el propio script).
+- ~~**El gate de tildes lee texto JSX de una sola línea.**~~ ✅ **Cerrado el 2026-11-30.**
+  `scripts/check_ortografia_ui.py` captura ahora texto JSX multilínea con número de
+  línea exacto y excluye código TS/JS (`tests/test_unit_check_ortografia_ui.py`).
 - `animate-pulse` queda en un sitio, a propósito: el cursor que parpadea
   mientras se emite una respuesta (`chat-thread.tsx`; el de `licitacion-ai.tsx`
   se fue con el asistente único, 2026-10), `motion-safe` y `aria-hidden`. Y ▲/▼ en Ops › Etiquetado es el signo de

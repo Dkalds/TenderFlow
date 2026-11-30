@@ -65,16 +65,17 @@ def _dependencia(response: Response) -> dict[str, Any]:
 
 @pytest.fixture()
 def cache_mod(monkeypatch: pytest.MonkeyPatch) -> Any:
+    import api.cache_http as http_mod
     import config as config_mod
-    import shared.cache as mod
+    import shared.cache as kv_mod
 
     class _SinRedis:
         REDIS_URL = ""
 
     monkeypatch.setattr(config_mod, "settings", _SinRedis())
-    mod.reset_cache()
-    yield mod
-    mod.reset_cache()
+    kv_mod.reset_cache()
+    yield http_mod
+    kv_mod.reset_cache()
 
 
 def _apps(cache_mod: Any, namespace: str) -> tuple[FastAPI, FastAPI, dict[str, int]]:
@@ -132,13 +133,15 @@ def test_el_openapi_no_cambia(cache_mod: Any) -> None:
 
 
 def test_la_entrada_guarda_el_json_ya_serializado(cache_mod: Any) -> None:
+    import shared.cache as kv_mod
+
     con_cache, _sin_cache, _ = _apps(cache_mod, "http-entrada")
     respuesta = TestClient(con_cache).get("/r?ccaa=Galicia")
 
-    backend = cache_mod.get_cache("http-entrada")
+    backend = kv_mod.get_cache("http-entrada")
     (clave,) = backend.keys("handler|*")
     entrada = backend.get_respuesta(clave)
-    assert isinstance(entrada, cache_mod._RespuestaCacheada)
+    assert isinstance(entrada, kv_mod._RespuestaCacheada)
     assert entrada.cuerpo == respuesta.content
     assert entrada.etag == respuesta.headers["etag"]
 
@@ -265,11 +268,17 @@ def test_handler_async_serializa_en_un_hilo(
 def _rutas_cacheadas() -> list[Any]:
     from fastapi.routing import APIRoute
 
-    from api.routes import analytics, predicciones
-    from shared.cache import _PARAM_RESPUESTA
+    from api.cache_http import _PARAM_RESPUESTA
+    from api.routes import admin_revision, analytics, competitive, licitaciones, predicciones
 
     rutas = []
-    for router in (analytics.router, predicciones.router):
+    for router in (
+        analytics.router,
+        predicciones.router,
+        competitive.router,
+        admin_revision.router,
+        licitaciones.router_detalle,
+    ):
         for ruta in router.routes:
             if not isinstance(ruta, APIRoute):
                 continue
@@ -313,7 +322,7 @@ def test_el_openapi_de_las_rutas_reales_es_el_de_sus_handlers_sin_cache() -> Non
 def test_cada_ruta_real_tiene_huella_de_su_dto() -> None:
     """Sin esquema JSON la huella caería a un valor fijo y un DTO cambiado no
     invalidaría lo guardado por el despliegue anterior."""
-    from shared.cache import _adaptador_de_retorno
+    from api.cache_http import _adaptador_de_retorno
 
     sin_esquema = []
     for ruta in _rutas_cacheadas():

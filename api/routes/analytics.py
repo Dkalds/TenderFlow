@@ -12,6 +12,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
+from api.cache_http import cache_response
 from api.concurrency import run_db
 from api.dependencias_pipeline import paquete_del_pipeline_ausente
 from api.errors import deprecate_route, sunset_anunciado
@@ -100,7 +101,6 @@ from services.novedades import (
     desde_ultima_visita,
 )
 from services.source_health import SourceFreshnessResult, get_source_freshness
-from shared.cache import cache_response
 from shared.identity import Principal
 
 log = get_logger(__name__)

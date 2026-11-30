@@ -98,7 +98,7 @@ async def _invalidar_ranking(user_id: int) -> None:
     El Radar pide el ranking con ``exclude_dismissed=true`` y la respuesta se
     cachea 300 s: sin invalidar, descartar una señal la dejaría en pantalla
     hasta que expirase el TTL, y el hueco no lo ocuparía la siguiente. Con
-    Redis la invalidación es un ``SCAN`` de varios viajes: va a un hilo porque
+    Redis la invalidación hace E/S por índice ``O(K)``: va a un hilo porque
     quien la llama es un handler ``async``.
     """
     await ainvalidate_user_scoped("analytics", "scoring", user_id)

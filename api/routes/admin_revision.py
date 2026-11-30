@@ -30,6 +30,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from pydantic import BaseModel, Field
 
+from api.cache_http import cache_response
 from api.concurrency import run_db
 from api.identidad import id_vigente
 from api.routes.dual_auth import id_del_actor, require_admin
@@ -40,7 +41,7 @@ from observability.logging import get_logger
 from services.organos import decidir_revision
 from services.verdad_dominio import EstadoSeccion, evaluar, medir_bd, resumir
 from shared.audit_events import DEDUPE_REVIEW_RESOLVED, ORGANO_REVIEW_RESOLVED
-from shared.cache import cache_response, get_cache
+from shared.cache import invalidate_function
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -184,11 +185,10 @@ def _invalidar_calidad() -> None:
 
     Publica el tamaño de las dos colas. Sin esto, quien acaba de vaciar una
     seguiría viendo el número de antes hasta que caducara la caché, y no
-    sabría si su decisión se aplicó.
+    sabría si su decisión se aplicó. Usa el índice secundario O(K) y respeta
+    el cortacircuitos si Redis está caído.
     """
-    cache = get_cache("analytics")
-    for clave in cache.keys(f"{_FUNCION_CALIDAD}|*"):
-        cache.delete(clave)
+    invalidate_function("analytics", _FUNCION_CALIDAD)
 
 
 # ---------------------------------------------------------------------------

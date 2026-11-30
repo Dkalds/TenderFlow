@@ -217,3 +217,16 @@ def test_verdad_junta_secciones_y_violaciones(monkeypatch) -> None:
     assert seccion.estado == "violacion"
     assert seccion.metricas[0].supera is True and seccion.metricas[0].detalle == "9 de 10"
     assert res.medido_en
+
+
+def test_invalidar_calidad_usa_invalidate_function(monkeypatch) -> None:
+    llamadas: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        ruta_mod,
+        "invalidate_function",
+        lambda ns, fn: llamadas.append((ns, fn)) or 1,
+    )
+
+    ruta_mod._invalidar_calidad()
+
+    assert llamadas == [("analytics", "quality")]

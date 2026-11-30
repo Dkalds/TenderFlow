@@ -26,6 +26,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from api.cache_http import cache_response
 from api.concurrency import run_db
 from api.pagination import PageParams, pagina
 from api.routes.dual_auth import require_any_auth
@@ -62,7 +63,6 @@ from services.competitive.renovaciones import (
 )
 from services.competitive.socios import SugerenciaSocios, socios_del_segmento
 from services.organizations import OrganizationAccessError
-from shared.cache import cache_response
 from shared.dto import (
     MAX_PAGE_LIMIT,
     CompetitiveCompanyAwardsDTO,

@@ -71,6 +71,50 @@ def test_serializacion_scoreada_y_adjudicada_trae_los_dos_bloques():
     assert out["model_version"] == "3"
 
 
+def test_calibracion_comparte_cache_entre_usuarios(monkeypatch):
+    """GET /predicciones/calibracion es global (user_scoped=False): dos usuarios comparten cálculo."""
+    import asyncio
+
+    import api.routes.predicciones as pred_mod
+    from services.ml.calibration import CalibracionBajaDTO
+    from shared.cache import reset_cache
+
+    reset_cache("ml")
+    llamadas = 0
+
+    def _fake_calibracion(incluir_lote: bool = False) -> CalibracionBajaDTO:
+        nonlocal llamadas
+        llamadas += 1
+        return CalibracionBajaDTO(
+            estado="insuficiente",
+            n_evaluadas=0,
+            cobertura=None,
+            cobertura_nominal=0.80,
+            mae_p50=None,
+            sesgo_p50=None,
+            umbral_min_evaluadas=30,
+        )
+
+    monkeypatch.setattr(pred_mod, "calibracion_baja_dto", _fake_calibracion)
+
+    async def _llamar():
+        r1 = await pred_mod.get_calibracion_baja(
+            incluir_lote=False, _ctx={"user_id": 1, "auth_method": "session"}
+        )
+        r2 = await pred_mod.get_calibracion_baja(
+            incluir_lote=False, _ctx={"user_id": 2, "auth_method": "session"}
+        )
+        return r1, r2
+
+    try:
+        r1, r2 = asyncio.run(_llamar())
+    finally:
+        reset_cache("ml")
+
+    assert llamadas == 1
+    assert r1 is not None and r2 is not None
+
+
 # ---------------------------------------------------------------------------
 # Helpers de seed
 # ---------------------------------------------------------------------------

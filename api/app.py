@@ -267,7 +267,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         close_pool()
         log.info("api_shutdown_db_pool_closed")
     except Exception:
-        pass
+        log.warning("api_shutdown_db_pool_close_failed", exc_info=True)
 
     # Restaurar el limiter global de anyio. Es estado de proceso, no de la app:
     # sin esto, la suite de tests que instancia la app con `with TestClient`
@@ -286,17 +286,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 # ---------------------------------------------------------------------------
 
 app = FastAPI(
-    title="Licitaciones SAP — API REST",
+    title="TenderFlow — API REST",
     description=(
-        "API pública para consultar las licitaciones y adjudicaciones SAP "
-        "extraídas de la Plataforma de Contratación del Sector Público (PLACSP).\n\n"
+        "API de TenderFlow para consultar licitaciones, adjudicaciones y analítica "
+        "del Sector Público español (PLACSP, PSCP, TED y fuentes autonómicas).\n\n"
         "**Autenticación**: los endpoints protegidos declaran en OpenAPI si aceptan "
         "sesión, `X-API-Key` o ambas. `/publico/*`, `/health` y el inicio de sesión "
         "son anónimos por diseño.\n\n"
         "**Rate limiting**: 120 req/min por API-Key (configurable). Devuelve 429 al exceder.\n\n"
         "**Trazabilidad**: cada request acepta y devuelve `X-Correlation-Id` para "
         "correlación end-to-end con los logs.\n\n"
-        "**Errores**: respuestas en formato [RFC 7807](https://datatracker.ietf.org/doc/html/rfc7807) "
+        "**Errores**: respuestas en formato [RFC 9457](https://datatracker.ietf.org/doc/html/rfc9457) "
         "(`application/problem+json`)."
     ),
     version="2.0.0",
@@ -325,8 +325,8 @@ app = FastAPI(
         },
     ],
     contact={
-        "name": "licitaciones-sap maintainers",
-        "url": "https://github.com/danielkalitovics/licitaciones-sap",
+        "name": "TenderFlow maintainers",
+        "url": "https://github.com/Dkalds/TenderFlow",
     },
     license_info={"name": "MIT"},
     lifespan=lifespan,
