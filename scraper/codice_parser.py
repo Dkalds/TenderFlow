@@ -1568,10 +1568,9 @@ def parse_entry(entry: Any) -> Licitacion | None:
             "estado": lic.estado,
             "fecha_publicacion": lic.fecha_publicacion,
             "fecha_limite": lic.fecha_limite,
-            # No son campos críticos: son los tres candidatos a feature del
-            # modelo de baja, y su NULL % ES la cobertura que decide si entran
-            # en `FEATURE_COLUMNS` (umbral 50%). Instrumentarlos aquí mide esa
-            # cobertura sobre el feed real sin escribir un script aparte.
+            # No son campos críticos del anuncio, pero sí features del modelo
+            # de baja (`FEATURE_COLUMNS`): instrumentarlos aquí vigila
+            # regresiones de cobertura sobre el feed real.
             "procedimiento": lic.procedimiento,
             "tramitacion": lic.tramitacion,
             "peso_precio_pct": lic.peso_precio_pct,

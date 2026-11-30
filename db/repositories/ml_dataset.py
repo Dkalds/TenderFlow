@@ -792,12 +792,13 @@ class MlDatasetRepository:
         return "baseline" if row[0] else "modelo"
 
     def cobertura_features_pendientes(self) -> list[dict[str, Any]]:
-        """Filas no nulas de cada candidata a feature, por población y corte.
+        """Filas no nulas de ``procedimiento``, ``tramitacion`` y ``peso_precio_pct``.
 
-        Es la medida que decide si ``procedimiento``, ``tramitacion`` y
-        ``peso_precio_pct`` entran en ``FEATURE_COLUMNS`` (umbral 50 %, ver
-        ``services.ml.features.FEATURES_PENDIENTES_COBERTURA``). Dos poblaciones,
-        porque la cobertura del feed y la del dataset no tienen por qué coincidir:
+        Se creó para decidir si esas tres columnas de v85 entraban en
+        ``FEATURE_COLUMNS`` (umbral 50 %; ya superado el 2026-11-19 y cableadas
+        en el modelo) y se conserva para vigilar regresiones de cobertura en
+        dos poblaciones, porque la del feed y la del dataset no tienen por qué
+        coincidir:
 
         - ``dataset_baja``: las filas de :func:`_sql_agregado`, o sea
           exactamente lo que entrena el modelo. Es la que decide.
