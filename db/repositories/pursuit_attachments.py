@@ -130,6 +130,14 @@ class PursuitAttachmentExists(Exception):
     """Ese fichero ya está en esa oportunidad (misma huella)."""
 
 
+class TopeDeIndexablesAlcanzado(Exception):
+    """La organización ya tiene ``ya_indexables`` adjuntos con el permiso puesto."""
+
+    def __init__(self, ya_indexables: int) -> None:
+        super().__init__(f"tope de indexables alcanzado ({ya_indexables})")
+        self.ya_indexables = ya_indexables
+
+
 class PursuitAttachmentsRepository:
     """Acceso a ``pursuit_attachments``."""
 
@@ -283,6 +291,7 @@ class PursuitAttachmentsRepository:
         indexable: bool,
         actor_user_id: int | None = None,
         motivo: str = "permiso",
+        max_indexables: int | None = None,
     ) -> dict[str, Any] | None:
         """Levanta o baja el opt-in de indexación del RAG para UN adjunto.
 
@@ -292,24 +301,49 @@ class PursuitAttachmentsRepository:
         fragmentos y sus embeddings: no hay instante en que el permiso esté
         retirado y el texto siga ahí.
 
+        Con ``max_indexables``, levantarlo sobre uno que no lo era lanza
+        :class:`TopeDeIndexablesAlcanzado` si la organización ya tiene ese
+        número de indexables. La cuenta va en el propio ``UPDATE`` y bajo un
+        cerrojo por organización: dos altas simultáneas no pasan el tope.
+
         Cuando el valor cambia, el evento de auditoría se escribe también en
         esa transacción (ADR-039 §3): no hay cambio de permiso sin rastro, y si
         el rastro no se puede escribir el permiso no cambia.
         """
         with connect() as c:
+            if indexable and max_indexables is not None:
+                # En READ COMMITTED dos altas sobre filas distintas no se ven al
+                # contar: sin este cerrojo, las dos pasarían el tope.
+                c.execute(
+                    "SELECT pg_advisory_xact_lock(hashtext('tope_adjuntos_indexables:' || %s))",
+                    (organization_id,),
+                )
             previo = _bloquear_vivo(c, attachment_id, organization_id)
             if previo is None:
                 return None
             era_indexable, pursuit_id, _blob_key = previo
             if indexable:
-                c.execute(
+                escrita = c.execute(
                     "UPDATE pursuit_attachments SET "
                     "index_status = CASE WHEN indexable THEN index_status ELSE 'pending' END, "
                     "index_error = CASE WHEN indexable THEN index_error ELSE NULL END, "
                     "indexable = true "
-                    "WHERE id = %s AND organization_id = %s AND deleted_at IS NULL",
-                    (attachment_id, organization_id),
-                )
+                    "WHERE id = %s AND organization_id = %s AND deleted_at IS NULL "
+                    "AND (indexable OR %s::int IS NULL OR ("
+                    " SELECT COUNT(*) FROM pursuit_attachments o "
+                    " WHERE o.organization_id = %s AND o.indexable AND o.deleted_at IS NULL"
+                    ") < %s::int) "
+                    "RETURNING id",
+                    (
+                        attachment_id,
+                        organization_id,
+                        max_indexables,
+                        organization_id,
+                        max_indexables,
+                    ),
+                ).fetchone()
+                if escrita is None:
+                    raise TopeDeIndexablesAlcanzado(_contar_indexables(c, organization_id))
             else:
                 c.execute(
                     "UPDATE pursuit_attachments SET indexable = false, index_status = NULL, "
@@ -335,14 +369,7 @@ class PursuitAttachmentsRepository:
     def contar_indexables(self, organization_id: int) -> int:
         """Adjuntos vivos con el permiso puesto: lo que cuenta contra el tope."""
         with connect_read() as c:
-            fila = c.execute(
-                "SELECT COUNT(*) AS n FROM pursuit_attachments "
-                "WHERE organization_id = %s AND indexable AND deleted_at IS NULL",
-                (organization_id,),
-            ).fetchone()
-        if fila is None:
-            return 0
-        return int(fila["n"] if isinstance(fila, dict) else fila[0])
+            return _contar_indexables(c, organization_id)
 
     def reemplazar_fragmentos(
         self,
@@ -411,25 +438,35 @@ class PursuitAttachmentsRepository:
         return len(filas)
 
     def marcar_sin_texto(
-        self, attachment_id: int, *, organization_id: int, estado: str, error: str
+        self,
+        attachment_id: int,
+        *,
+        organization_id: int,
+        estado: str,
+        error: str,
+        solo_si_pendiente: bool = False,
     ) -> bool:
         """Deja el adjunto en ``estado`` (de :data:`ESTADOS_SIN_TEXTO`) y sin fragmentos.
 
-        ``False`` si ya no es indexable. El motivo se guarda recortado: es lo
-        que la pantalla enseña, no un volcado.
+        ``False`` si ya no es indexable o, con ``solo_si_pendiente``, si ya no
+        está ``pending``. Las condiciones van en el propio ``UPDATE``: un
+        indexado que cierre a la vez gana en vez de quedar pisado. El motivo se
+        guarda recortado: es lo que la pantalla enseña, no un volcado.
         """
         if estado not in ESTADOS_SIN_TEXTO:
             raise ValueError(f"estado de indexado no válido: {estado!r}")
         with connect() as c:
-            if not _bloquear_indexable(c, attachment_id, organization_id):
-                return False
-            _borrar_fragmentos(c, attachment_id, organization_id)
-            c.execute(
+            escrita = c.execute(
                 "UPDATE pursuit_attachments SET index_status = %s, index_error = %s, "
                 "index_embedding_version = NULL "
-                "WHERE id = %s AND organization_id = %s AND deleted_at IS NULL",
-                (estado, error[:500], attachment_id, organization_id),
-            )
+                "WHERE id = %s AND organization_id = %s AND indexable AND deleted_at IS NULL "
+                "AND (NOT %s OR index_status = 'pending') "
+                "RETURNING id",
+                (estado, error[:500], attachment_id, organization_id, solo_si_pendiente),
+            ).fetchone()
+            if escrita is None:
+                return False
+            _borrar_fragmentos(c, attachment_id, organization_id)
         return True
 
     def pendientes_de_embedding(
@@ -616,6 +653,18 @@ class PursuitAttachmentsRepository:
         if isinstance(fila, dict):
             return {"n": int(fila["n"]), "bytes": int(fila["bytes"])}
         return {"n": int(fila[0]), "bytes": int(fila[1])}
+
+
+def _contar_indexables(c: _PgConnAdapter, organization_id: int) -> int:
+    """Adjuntos vivos con el permiso puesto, en la transacción de quien llama."""
+    fila = c.execute(
+        "SELECT COUNT(*) AS n FROM pursuit_attachments "
+        "WHERE organization_id = %s AND indexable AND deleted_at IS NULL",
+        (organization_id,),
+    ).fetchone()
+    if fila is None:
+        return 0
+    return int(fila["n"] if isinstance(fila, dict) else fila[0])
 
 
 def _borrar_fragmentos(c: _PgConnAdapter, attachment_id: int, organization_id: int) -> None:

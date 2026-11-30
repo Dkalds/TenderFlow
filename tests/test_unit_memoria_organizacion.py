@@ -47,9 +47,19 @@ class _Repo:
         indexable: bool,
         actor_user_id: int | None = None,
         motivo: str = "permiso",
+        max_indexables: int | None = None,
     ) -> dict[str, Any] | None:
         if self.fila is None:
             return None
+        if (
+            indexable
+            and not self.fila.get("indexable")
+            and max_indexables is not None
+            and self.indexables >= max_indexables
+        ):
+            from db.repositories.pursuit_attachments import TopeDeIndexablesAlcanzado
+
+            raise TopeDeIndexablesAlcanzado(self.indexables)
         self.permisos.append((indexable, actor_user_id, motivo))
         self.fila = {
             **self.fila,
@@ -71,8 +81,20 @@ class _Repo:
         return len(kwargs["fragmentos"])
 
     def marcar_sin_texto(
-        self, attachment_id: int, *, organization_id: int, estado: str, error: str
+        self,
+        attachment_id: int,
+        *,
+        organization_id: int,
+        estado: str,
+        error: str,
+        solo_si_pendiente: bool = False,
     ) -> bool:
+        if solo_si_pendiente and (
+            self.fila is None
+            or not self.fila.get("indexable")
+            or self.fila.get("index_status") != "pending"
+        ):
+            return False
         self.sin_texto.append((estado, error))
         return True
 
