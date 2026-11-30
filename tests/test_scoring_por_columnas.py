@@ -33,6 +33,7 @@ import pandas as pd
 import pytest
 
 import services.analytics.scoring as sc_mod
+import services.analytics.scoring_signals as ss_mod
 from services.analytics import affinity as af_mod
 from services.analytics.affinity import AffinityBatch, AffinityPortfolio, build_portfolio
 from services.analytics.scoring import (
@@ -942,6 +943,17 @@ def _entorno(
         )
         stack.enter_context(patch.object(sc_mod, "load_competencia_stats", return_value=comp))
         stack.enter_context(patch.object(sc_mod, "load_margen_stats", return_value=marg))
+        # El p50 se lee por ids del lote (`con_p50_del_lote`): el doble devuelve
+        # el de `_stats` para los pedidos, así la salud sale `ok` sin BD.
+        stack.enter_context(
+            patch.object(
+                ss_mod._repo_predicciones,
+                "baja_p50_por_ids",
+                side_effect=lambda pedidos: {
+                    i: marg.p50_por_licitacion[i] for i in pedidos if i in marg.p50_por_licitacion
+                },
+            )
+        )
         stack.enter_context(
             patch("db.repositories.tasas_anulacion.tasas_por_organos", side_effect=_tasas)
         )
