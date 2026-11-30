@@ -189,6 +189,7 @@ def _sql_agregado(hasta: str | None) -> tuple[str, list[Any]]:
                    l.organo_contratacion AS organo,
                    l.cpv, l.ccaa, l.provincia, l.tipo_contrato, l.fuente,
                    l.importe, l.duracion_valor, l.duracion_unidad,
+                   l.procedimiento, l.tramitacion, l.peso_precio_pct,
                    COALESCE(lp.n_lotes, 0) AS n_lotes,
                    adj.total_adjudicado, adj.n_ofertas_media,
                    CASE
@@ -284,6 +285,7 @@ def _sql_por_lote(hasta: str | None) -> tuple[str, list[Any]]:
                    COALESCE(lo.cpv, l.cpv) AS cpv,
                    l.ccaa, l.provincia, l.tipo_contrato, l.fuente,
                    l.importe, l.duracion_valor, l.duracion_unidad,
+                   l.procedimiento, l.tramitacion, l.peso_precio_pct,
                    -- El tamaño **de la unidad que se puja**, conocido al
                    -- publicar: es la feature de importe del modelo por lote
                    -- (``services.ml.features``). ``importe`` sigue siendo el
@@ -495,6 +497,7 @@ class MlDatasetRepository:
                    l.cpv, l.ccaa, l.provincia, l.tipo_contrato, l.fuente, l.importe,
                    l.fecha_publicacion, l.fecha_limite,
                    l.duracion_valor, l.duracion_unidad,
+                   l.procedimiento, l.tramitacion, l.peso_precio_pct,
                    -- Subquery correlada, no un GROUP BY de toda `lotes`: esta
                    -- query devuelve como mucho `limit` filas y hay índice
                    -- (idx_lotes_licitacion, v66), así que cuesta N búsquedas
@@ -565,6 +568,7 @@ class MlDatasetRepository:
                    lo.id AS lote_id, lo.numero AS lote_numero,
                    l.fecha_publicacion, l.fecha_limite,
                    l.duracion_valor, l.duracion_unidad,
+                   l.procedimiento, l.tramitacion, l.peso_precio_pct,
                    (SELECT COUNT(*) FROM lotes x WHERE x.licitacion_id = l.id_externo)
                        AS n_lotes
             FROM abiertas ab
@@ -788,12 +792,13 @@ class MlDatasetRepository:
         return "baseline" if row[0] else "modelo"
 
     def cobertura_features_pendientes(self) -> list[dict[str, Any]]:
-        """Filas no nulas de cada candidata a feature, por población y corte.
+        """Filas no nulas de ``procedimiento``, ``tramitacion`` y ``peso_precio_pct``.
 
-        Es la medida que decide si ``procedimiento``, ``tramitacion`` y
-        ``peso_precio_pct`` entran en ``FEATURE_COLUMNS`` (umbral 50 %, ver
-        ``services.ml.features.FEATURES_PENDIENTES_COBERTURA``). Dos poblaciones,
-        porque la cobertura del feed y la del dataset no tienen por qué coincidir:
+        Se creó para decidir si esas tres columnas de v85 entraban en
+        ``FEATURE_COLUMNS`` (umbral 50 %; ya superado el 2026-11-19 y cableadas
+        en el modelo) y se conserva para vigilar regresiones de cobertura en
+        dos poblaciones, porque la del feed y la del dataset no tienen por qué
+        coincidir:
 
         - ``dataset_baja``: las filas de :func:`_sql_agregado`, o sea
           exactamente lo que entrena el modelo. Es la que decide.

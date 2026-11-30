@@ -331,16 +331,36 @@ def test_las_tres_columnas_existen_en_la_tabla_sqlalchemy() -> None:
     assert {"procedimiento", "tramitacion", "peso_precio_pct"} <= set(licitaciones.c.keys())
 
 
-def test_las_features_nuevas_siguen_fuera_del_contrato_del_modelo() -> None:
-    """El gate del backlog: entran solo con la cobertura medida por encima del 50%.
+def test_las_features_nuevas_estan_en_el_contrato_del_modelo() -> None:
+    """Tras medir > 50 % en `dataset_baja` (2026-11-19), las tres entran en el contrato."""
+    from datetime import datetime
 
-    Este test es el que se pone en rojo a propósito el día que alguien las
-    cablee: obliga a que ese cambio pase por aquí y por el reentrenamiento, en
-    vez de colarse como un añadido inocente a una tupla.
-    """
-    from services.ml.features import FEATURE_COLUMNS, FEATURES_PENDIENTES_COBERTURA
+    from services.ml.features import (
+        CATEGORICAL_COLUMNS,
+        FEATURE_COLUMNS,
+        FEATURES_PENDIENTES_COBERTURA,
+        _features_estaticas,
+    )
 
+    assert {"procedimiento", "tramitacion", "peso_precio_pct"} <= set(FEATURE_COLUMNS)
+    assert {"procedimiento", "tramitacion"} <= set(CATEGORICAL_COLUMNS)
+    assert "peso_precio_pct" not in CATEGORICAL_COLUMNS
+    assert FEATURES_PENDIENTES_COBERTURA == ()
     assert not set(FEATURES_PENDIENTES_COBERTURA) & set(FEATURE_COLUMNS)
+
+    estaticas = _features_estaticas(
+        {
+            "cpv": "72000000",
+            "importe": 100_000.0,
+            "procedimiento": "1",
+            "tramitacion": "2",
+            "peso_precio_pct": 60,
+        },
+        datetime(2026, 5, 1),
+    )
+    assert estaticas["procedimiento"] == "1"
+    assert estaticas["tramitacion"] == "2"
+    assert estaticas["peso_precio_pct"] == 60.0
 
 
 def test_features_procedimiento_normaliza_ausencias() -> None:
@@ -354,3 +374,68 @@ def test_features_procedimiento_normaliza_ausencias() -> None:
     assert features_procedimiento(
         {"procedimiento": "1", "tramitacion": "2", "peso_precio_pct": 60}
     ) == {"procedimiento": "1", "tramitacion": "2", "peso_precio_pct": 60.0}
+
+
+def test_sql_dataset_y_abiertas_seleccionan_las_tres_columnas() -> None:
+    """Tanto agregado como por lote leen las tres columnas en train y en scoring."""
+    from unittest.mock import MagicMock, patch
+
+    from db.repositories import ml_dataset
+
+    columnas = ("l.procedimiento", "l.tramitacion", "l.peso_precio_pct")
+
+    sql_agr, _ = ml_dataset._sql_agregado(None)
+    sql_lote, _ = ml_dataset._sql_por_lote(None)
+    for col in columnas:
+        assert col in sql_agr
+        assert col in sql_lote
+
+    ejecutadas: list[str] = []
+    conexion = MagicMock()
+    conexion.execute.side_effect = lambda sql, *_args: ejecutadas.append(sql) or MagicMock()
+    ctx = MagicMock()
+    ctx.__enter__.return_value = conexion
+
+    repo = ml_dataset.MlDatasetRepository()
+    with (
+        patch.object(ml_dataset, "connect_read", return_value=ctx),
+        patch.object(ml_dataset, "rows_to_dicts", return_value=[]),
+    ):
+        repo.licitaciones_abiertas(estados_cerrados=("ADJ",))
+        repo.licitaciones_abiertas_por_lote(estados_cerrados=("ADJ",))
+
+    assert len(ejecutadas) == 2
+    for sql in ejecutadas:
+        for col in columnas:
+            assert col in sql
+
+
+def test_como_lote_y_features_estaticas_preservan_procedimiento_en_agregado_y_por_lote() -> None:
+    """Al proyectar una fila a su lote, las tres columnas llegan intactas a `_features_estaticas`."""
+    from datetime import datetime
+
+    from services.ml.features import _como_lote, _features_estaticas
+
+    ancla = datetime(2026, 5, 1)
+    fila_base = {
+        "cpv": "72000000",
+        "importe": 500_000.0,
+        "importe_lote": 80_000.0,
+        "procedimiento": "2",
+        "tramitacion": "1",
+        "peso_precio_pct": 55.5,
+    }
+    agregado = _features_estaticas(fila_base, ancla)
+    por_lote = _features_estaticas(_como_lote(fila_base), ancla)
+
+    for resultado in (agregado, por_lote):
+        assert resultado["procedimiento"] == "2"
+        assert resultado["tramitacion"] == "1"
+        assert resultado["peso_precio_pct"] == 55.5
+    # Confirma que `_como_lote` sí reescribió el importe sin tocar las tres nuevas.
+    assert agregado["banda_importe"] != por_lote["banda_importe"]
+
+    ausentes = _features_estaticas(_como_lote({"importe": 50_000.0, "importe_lote": None}), ancla)
+    assert ausentes["procedimiento"] == "na"
+    assert ausentes["tramitacion"] == "na"
+    assert ausentes["peso_precio_pct"] is None

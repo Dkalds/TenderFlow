@@ -264,3 +264,55 @@ def test_una_adjudicacion_con_anio_corto_no_rompe_el_dataset(db):
     # El camino Python de `_fecha_opt` lo cubren los dos tests de arriba.
     assert all(f.licitacion_id != "ANIO-CORTO" for f in filas)
     assert all(_fecha_dt(f.fecha) >= datetime(1990, 1, 1) for f in filas)
+
+
+def test_procedimiento_tramitacion_y_peso_precio_llegan_en_agregado_y_por_lote(db):
+    """Las cuatro queries (train y scoring, agregado y por lote) propagan las tres columnas."""
+    from db.database import connect
+
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, organo_contratacion, cpv, ccaa, "
+            " importe, tipo_contrato, fuente, fecha_publicacion, fecha_extraccion, "
+            " procedimiento, tramitacion, peso_precio_pct) "
+            "VALUES ('ADJ-PROC', 'Adjudicada', 'Organo A', '72000000', 'Madrid', "
+            " 100000, 'Servicios', 'placsp', '2026-01-10', CURRENT_TIMESTAMP, "
+            " '1', '2', 0.0)"
+        )
+        lote_adj = c.execute(
+            "INSERT INTO lotes (licitacion_id, numero, cpv, importe, fecha_extraccion) "
+            "VALUES ('ADJ-PROC', '1', '72000000', 100000, CURRENT_TIMESTAMP) RETURNING id"
+        ).fetchone()
+        assert lote_adj is not None
+        c.execute(
+            "INSERT INTO adjudicaciones (licitacion_id, lote_id, nombre, importe_adjudicado, "
+            " fecha_adjudicacion, n_ofertas_recibidas, fecha_extraccion) "
+            "VALUES ('ADJ-PROC', %s, 'E1', 85000, '2026-02-10', 3, CURRENT_TIMESTAMP)",
+            (int(lote_adj[0]),),
+        )
+
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, organo_contratacion, cpv, ccaa, "
+            " importe, estado, tipo_contrato, fuente, fecha_publicacion, fecha_extraccion, "
+            " procedimiento, tramitacion, peso_precio_pct) "
+            "VALUES ('ABI-PROC', 'Abierta', 'Organo A', '72000000', 'Madrid', "
+            " 200000, 'PUB', 'Servicios', 'placsp', '2026-05-01', CURRENT_TIMESTAMP, "
+            " '2', '1', 60.5)"
+        )
+        c.execute(
+            "INSERT INTO lotes (licitacion_id, numero, cpv, importe, fecha_extraccion) "
+            "VALUES ('ABI-PROC', '1', '72000000', 200000, CURRENT_TIMESTAMP)"
+        )
+
+    for por_lote in (False, True):
+        train, _ = construir_dataset_baja(por_lote=por_lote)
+        assert len(train) == 1
+        assert train[0].features["procedimiento"] == "1"
+        assert train[0].features["tramitacion"] == "2"
+        assert train[0].features["peso_precio_pct"] == 0.0
+
+        abiertas = features_licitaciones_abiertas(ahora="2026-05-10", por_lote=por_lote)
+        assert len(abiertas) == 1
+        assert abiertas[0].features["procedimiento"] == "2"
+        assert abiertas[0].features["tramitacion"] == "1"
+        assert abiertas[0].features["peso_precio_pct"] == 60.5

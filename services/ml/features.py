@@ -98,12 +98,15 @@ FEATURE_COLUMNS: tuple[str, ...] = (
     "organo",
     "fuente",
     "banda_importe",
+    "procedimiento",
+    "tramitacion",
     # numéricas (NaN permitido — HistGradientBoosting lo maneja nativo)
     "log_importe",
     "plazo_dias",
     "duracion_meses",
     "log_importe_mensual",
     "n_lotes",
+    "peso_precio_pct",
     "mes",
     "trimestre",
     "baja_media_organo",
@@ -119,32 +122,22 @@ FEATURE_COLUMNS: tuple[str, ...] = (
     "n_ofertas_media_organo_cpv4",
     "hhi_segmento",
 )
-CATEGORICAL_COLUMNS: tuple[str, ...] = FEATURE_COLUMNS[:8]
+CATEGORICAL_COLUMNS: tuple[str, ...] = FEATURE_COLUMNS[:10]
 
-# Candidatas a feature que la migración v85 ya persiste pero que **todavía no
-# entran** en FEATURE_COLUMNS. Son los tres drivers más fuertes de la baja
-# (tipo de procedimiento, tramitación y peso del precio), y el criterio de
-# aceptación del backlog las admite solo si su cobertura real supera el 50%.
-# Esa cobertura no se ha medido: exige reprocesar los ZIP mensuales cacheados
-# contra una BD, y hasta entonces meterlas sería afirmar sin medir justo lo que
-# el criterio prohíbe. Una feature NULL en el 90% de las filas no es neutra:
-# gasta un split del GBM en aprender el patrón de ausencia.
+# Candidatas a feature persistidas pero todavía fuera de FEATURE_COLUMNS a la
+# espera de medir que su cobertura real supere el 50 %.
 #
-# Cómo se activan, cuando la cobertura esté medida y pase del 50%:
-#   1. `db.repositories.ml_dataset` debe SELECT-ear las tres columnas (hoy no
-#      las devuelve, así que `features_procedimiento` recibiría solo NULLs).
-#   2. Insertar "procedimiento" y "tramitacion" DENTRO del bloque categórico de
-#      FEATURE_COLUMNS y subir el corte de CATEGORICAL_COLUMNS de 8 a 10;
-#      "peso_precio_pct" va al bloque numérico. El orden es contrato: lo
-#      verifica el guard de `BajaModel.predict` contra el modelo serializado.
-#   3. Llamar a `features_procedimiento` desde `_features_estaticas`.
-#   4. Reentrenar y reportar el delta de `mae_p50`. Sin reentrenar, el guard
-#      degrada a baseline (por diseño).
-FEATURES_PENDIENTES_COBERTURA: tuple[str, ...] = (
-    "procedimiento",
-    "tramitacion",
-    "peso_precio_pct",
-)
+# Las tres columnas de v85 (`procedimiento`, `tramitacion`, `peso_precio_pct`)
+# ya superaron el gate: medidas el 2026-11-19 contra producción
+# (`scripts/medir_cobertura_features.py` sobre `_sql_agregado`):
+#   - `dataset_baja` (31.461 filas): `procedimiento` y `tramitacion` 89,6 %,
+#     `peso_precio_pct` 71,8 %.
+#   - `universo_abierto` (7.478 filas): 67,0 %, 67,0 % y 49,1 %.
+# Todas superan el 50 % donde se entrena y ya están cableadas en
+# `db.repositories.ml_dataset`, `FEATURE_COLUMNS` y `_features_estaticas`.
+# Reentrenar antes de servir: sin reentrenar, el guard de `BajaModel.predict`
+# degrada a baseline (por diseño).
+FEATURES_PENDIENTES_COBERTURA: tuple[str, ...] = ()
 
 
 @dataclass
@@ -481,6 +474,7 @@ def _features_estaticas(row: dict[str, Any], ancla: datetime) -> dict[str, Any]:
         "organo": row.get("organo") or "na",
         "fuente": row.get("fuente") or "placsp",
         "banda_importe": _banda_importe(importe_f),
+        **features_procedimiento(row),
         "log_importe": math.log1p(importe_f) if importe_f else None,
         "plazo_dias": _plazo_dias(row.get("fecha_publicacion"), row.get("fecha_limite")),
         "duracion_meses": duracion,
@@ -494,14 +488,7 @@ def _features_estaticas(row: dict[str, Any], ancla: datetime) -> dict[str, Any]:
 
 
 def features_procedimiento(row: dict[str, Any]) -> dict[str, Any]:
-    """Las tres columnas de v85 en forma de feature. **Todavía sin cablear.**
-
-    Vive aparte de :func:`_features_estaticas` a propósito: las tres columnas
-    están pendientes del gate de cobertura (ver
-    :data:`FEATURES_PENDIENTES_COBERTURA`), y añadirlas al dict de features
-    antes de medirla cambiaría la forma del dataset —y con ella el contrato de
-    ``feature_columns`` del modelo servido— sin ninguna evidencia de que
-    aporten.
+    """Las tres columnas de v85 en forma de feature, cableadas en :func:`_features_estaticas`.
 
     Las dos categóricas usan ``"na"`` como resto, igual que el resto del bloque
     categórico, para no inventar una categoría por cada forma de ausencia.
