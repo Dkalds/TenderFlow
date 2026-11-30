@@ -95,6 +95,8 @@ def _query(url: str) -> dict[str, str]:
 async def _login(
     proveedor: ProveedorTenderFlow, cliente: OAuthClientInformationFull, codigo_google: str
 ) -> dict[str, str]:
+    from mcp_server.auth.proveedor import ConsentimientoPendiente
+
     params = AuthorizationParams(
         state="s",
         scopes=["mcp"],
@@ -104,7 +106,10 @@ async def _login(
         resource="https://mcp.example/mcp",
     )
     state = _query(await proveedor.authorize(cliente, params))["state"]
-    return _query(await proveedor.completar_login(state, codigo_google, None))
+    paso = await proveedor.iniciar_consentimiento(state, codigo_google, None)
+    if isinstance(paso, ConsentimientoPendiente):
+        paso = await proveedor.confirmar_consentimiento(paso.token, aprobar=True)
+    return _query(paso)
 
 
 async def _tokens(

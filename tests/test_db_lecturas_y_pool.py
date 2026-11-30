@@ -336,6 +336,55 @@ def test_un_timeout_propio_sale_del_grupo(pool: dict[str, Any], techo_30s: None)
     assert "BEGIN; SET LOCAL statement_timeout = 5000" in pool["registro"]
 
 
+def test_lecturas_agrupadas_hereda_techo_de_sentencia_en_una_transaccion(
+    pool: dict[str, Any], techo_30s: None
+) -> None:
+    """Con ``techo_de_sentencia`` activo, el grupo abre una sola transacción con ese techo."""
+    with conn_mod.techo_de_sentencia(15_000), conn_mod.lecturas_agrupadas():
+        with conn_mod.connect_read() as c:
+            c.execute("SELECT 1")
+        with conn_mod.connect_read() as c:
+            c.execute("SELECT 2")
+
+    assert pool["checkouts"] == pool["devoluciones"] == 1
+    assert pool["registro"] == [
+        "BEGIN; SET LOCAL statement_timeout = 15000",
+        "SELECT 1",
+        "SELECT 2",
+        "ROLLBACK",
+    ]
+
+
+def test_lecturas_agrupadas_con_techo_reabre_tras_error_conservando_el_timeout(
+    pool: dict[str, Any], techo_30s: None
+) -> None:
+    with conn_mod.techo_de_sentencia(15_000), conn_mod.lecturas_agrupadas():
+        raw = pool["raws"][0]
+        try:
+            with conn_mod.connect_read() as c:
+                raw.falla_consulta = True
+                c.execute("SELECT roto")
+        except RuntimeError:
+            pass
+        raw.falla_consulta = False
+        with conn_mod.connect_read() as c:
+            c.execute("SELECT sano")
+
+    assert "ROLLBACK; BEGIN; SET LOCAL statement_timeout = 15000" in pool["registro"]
+    assert pool["checkouts"] == 1
+
+
+def test_lecturas_agrupadas_con_techo_saca_un_timeout_distinto(
+    pool: dict[str, Any], techo_30s: None
+) -> None:
+    with conn_mod.techo_de_sentencia(15_000), conn_mod.lecturas_agrupadas():
+        with conn_mod.connect_read(statement_timeout_ms=2_000) as c:
+            c.execute("SELECT mas_corto")
+
+    assert pool["checkouts"] == 2
+    assert "BEGIN; SET LOCAL statement_timeout = 2000" in pool["registro"]
+
+
 def test_anidar_lecturas_agrupadas_no_abre_otro_grupo(pool: dict[str, Any]) -> None:
     with conn_mod.lecturas_agrupadas(), conn_mod.lecturas_agrupadas():
         with conn_mod.connect_read() as c:

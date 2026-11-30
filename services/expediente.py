@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from db.connection import lecturas_agrupadas
 from db.repositories import dedupe
 from db.repositories.adjudicaciones import AdjudicacionRepository
 from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
@@ -57,21 +58,24 @@ def expediente_completo(id_externo: str) -> dict[str, Any] | None:
     """
     # Un id anterior a una re-key (`licitaciones_id_anterior`, v163) resuelve
     # a su fila vigente: el dict devuelto lleva el `id_externo` de hoy.
-    resuelto = resolver_id_licitacion(id_externo)
-    if resuelto is None:
-        return None
-    id_externo = resuelto.id_externo
-    detalle = LicitacionRepository().get_fila_completa(id_externo)
-    if detalle is None:
-        return None
-    condiciones = CondicionesOficialesRepository().get(id_externo)
-    return {
-        "licitacion": _fila_del_anuncio(detalle),
-        "canonica": dedupe.canonical_for(id_externo),
-        "lotes": lotes_de(id_externo),
-        "adjudicaciones": AdjudicacionRepository().list_for_licitacion(id_externo),
-        "criterios": condiciones["criterios"],
-        "solvencia": condiciones["solvencia"],
-        "garantias": condiciones["garantias"],
-        "ficha_pliego": TenderFactSheetsRepository().get(id_externo),
-    }
+    # Todas las lecturas comparten una conexión y el `statement_timeout` del
+    # contexto (MCP: 15 s) en vez de abrir ~8 transacciones sobre el pool de 2.
+    with lecturas_agrupadas():
+        resuelto = resolver_id_licitacion(id_externo)
+        if resuelto is None:
+            return None
+        id_externo = resuelto.id_externo
+        detalle = LicitacionRepository().get_fila_completa(id_externo)
+        if detalle is None:
+            return None
+        condiciones = CondicionesOficialesRepository().get(id_externo)
+        return {
+            "licitacion": _fila_del_anuncio(detalle),
+            "canonica": dedupe.canonical_for(id_externo),
+            "lotes": lotes_de(id_externo),
+            "adjudicaciones": AdjudicacionRepository().list_for_licitacion(id_externo),
+            "criterios": condiciones["criterios"],
+            "solvencia": condiciones["solvencia"],
+            "garantias": condiciones["garantias"],
+            "ficha_pliego": TenderFactSheetsRepository().get(id_externo),
+        }

@@ -97,7 +97,11 @@ def test_main_silencia_el_eco_de_errores_del_sdk(monkeypatch: pytest.MonkeyPatch
     from mcp_server import __main__ as arranque
 
     sdk = logging.getLogger(arranque.LOGGER_ERRORES_SDK)
+    sentry_servicios: list[str] = []
     monkeypatch.setattr(arranque, "configure_logging", lambda: None)
+    monkeypatch.setattr(
+        arranque, "configure_sentry", lambda *, service="": sentry_servicios.append(service)
+    )
     monkeypatch.setattr(arranque, "validar_configuracion", list)
     monkeypatch.setattr(arranque, "crear_app", object)
     monkeypatch.setattr(arranque.uvicorn, "run", lambda *a, **k: None)
@@ -107,5 +111,6 @@ def test_main_silencia_el_eco_de_errores_del_sdk(monkeypatch: pytest.MonkeyPatch
         arranque.main()
         assert not sdk.isEnabledFor(logging.INFO)
         assert sdk.isEnabledFor(logging.ERROR)
+        assert sentry_servicios == ["tenderflow-mcp"]
     finally:
         sdk.setLevel(previo)

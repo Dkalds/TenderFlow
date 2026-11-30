@@ -279,6 +279,7 @@ def delete_my_data(
     anonymize_user(user_id)
     revoke_all_sessions(user_id)
     revoke_all_api_keys_for_user(user_id)
+    revocar_tokens_mcp(user_id)
 
     log_event(
         event_type=GDPR_DELETE,

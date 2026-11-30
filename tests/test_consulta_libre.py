@@ -502,3 +502,66 @@ def test_con_statement_timeout_del_rol_no_se_pisa_antes_de_la_sonda() -> None:
     conn = _ConexionFalsa(timeout_ms=15_000)
     leer_por_lotes(conn, "SELECT 1 AS uno", 500)  # type: ignore[arg-type]
     assert "set_config('statement_timeout'" not in conn.ejecutado[1][0]
+
+
+def test_timeout_cacheado_en_la_conexion_evita_consultar_pg_settings() -> None:
+    from db.consulta_libre import _ATRIBUTO_TIMEOUT_MS, _reiniciar_sesion
+
+    conn = _ConexionFalsa(timeout_ms=15_000)
+    setattr(conn, _ATRIBUTO_TIMEOUT_MS, 15_000)
+    leer_por_lotes(conn, "SELECT 1 AS uno", 500)  # type: ignore[arg-type]
+    assert not any("pg_settings" in sql for sql, _ in conn.ejecutado)
+
+    conn.ejecutado.clear()
+    _reiniciar_sesion(conn)  # type: ignore[arg-type]
+    assert len(conn.ejecutado) == 1
+    assert "RESET ALL" in conn.ejecutado[0][0]
+    assert "pg_advisory_unlock_all()" in conn.ejecutado[0][0]
+    assert "extra_float_digits" in conn.ejecutado[0][0]
+
+
+def test_pistas_cubren_sqlstates_frecuentes_de_produccion() -> None:
+    for codigo in ("42883", "22007", "22008", "22P02"):
+        assert PISTAS.get(codigo)
+
+
+def test_arrays_de_tipos_propios_se_recortan_como_estructuradas(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Los OIDs de arrays de enums propios descubiertos en ``pg_type`` también se acotan."""
+    from db import consulta_libre as mod
+
+    oid_enum_array = 99_999
+    assert not es_estructurada(oid_enum_array)
+    monkeypatch.setattr(mod, "_oids_arrays_propios", frozenset({oid_enum_array}))
+    assert es_estructurada(oid_enum_array)
+    sql, _ = envolver_con_recorte("SELECT e FROM t", [oid_enum_array])
+    assert "to_jsonb(" in sql
+
+
+def test_filtrar_indices_oculta_columnas_excluidas() -> None:
+    from db.consulta_libre import _filtrar_indices
+
+    filas = [
+        ("users_pkey", "btree", True, True, ["id"], "CREATE UNIQUE INDEX users_pkey ON users (id)"),
+        (
+            "idx_users_secret",
+            "btree",
+            False,
+            False,
+            ["password_hash"],
+            "CREATE INDEX idx_users_secret ON users (password_hash)",
+        ),
+        (
+            "idx_users_expr",
+            "btree",
+            False,
+            False,
+            [],
+            "CREATE INDEX idx_users_expr ON users (lower(password_hash))",
+        ),
+    ]
+    visibles = _filtrar_indices(
+        filas, columnas_visibles={"id", "email"}, columnas_excluidas=("password_hash",)
+    )
+    assert [ix["nombre"] for ix in visibles] == ["users_pkey"]

@@ -56,6 +56,18 @@ scrape_configs:
         labels:
           service: "api"
 
+  - job_name: "tenderflow-mcp"
+    metrics_path: /metrics
+    # Misma credencial `metrics:read` que la API: el MCP valida la API key con
+    # `services.auth.validar_api_key_metricas` sin depender de `api/`.
+    authorization:
+      type: Bearer
+      credentials_file: /etc/secrets/metrics_token
+    static_configs:
+      - targets: ["tenderflow-mcp:8080"]
+        labels:
+          service: "mcp"
+
   - job_name: "prometheus"
     static_configs:
       - targets: ["localhost:9090"]

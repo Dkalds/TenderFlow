@@ -147,6 +147,42 @@ def test_revocar_dos_veces_la_segunda_cierra_cero(
     assert f"Revocados 0 tokens de {EMAIL}" in capsys.readouterr().out
 
 
+def test_listar_y_revocar_una_sola_familia(tmp_db: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    """``--listar`` enseña las familias activas y ``--familia`` corta solo una sin tocar la otra."""
+    guardar_cliente("cli-claude", "Claude", ["https://claude.ai/api/mcp/auth_callback"], {})
+    guardar_cliente("cli-insp", "Inspector", ["http://localhost:6274/cb"], {})
+    uid = create_user(email=EMAIL, password_hash="x")  # pragma: allowlist secret
+    for tok, cli, fam in (
+        ("acc-claude", "cli-claude", "fam-claude"),
+        ("acc-insp", "cli-insp", "fam-insp"),
+    ):
+        guardar_token(
+            tok,
+            kind="access",
+            client_id=cli,
+            user_id=uid,
+            family_id=fam,
+            scopes=["tenderflow:leer"],
+            datos=None,
+            expires_at=now_utc() + timedelta(hours=1),
+        )
+
+    assert main(["--email", EMAIL, "--listar"]) == 0
+    listado = capsys.readouterr().out
+    assert "fam-claude" in listado and "Claude" in listado
+    assert "fam-insp" in listado and "Inspector" in listado
+    assert "acc-claude" not in listado and "acc-insp" not in listado
+    assert _auditoria() == []
+
+    assert main(["--email", EMAIL, "--familia", "fam-insp"]) == 0
+    salida = capsys.readouterr().out
+    assert "Revocados 1 tokens" in salida and "fam-insp" in salida
+    assert obtener_token("acc-insp", "access") is None
+    assert obtener_token("acc-claude", "access") is not None
+    (fila,) = _auditoria()
+    assert json.loads(fila[1]) == {"revocados": 1, "family_id": "fam-insp"}
+
+
 def _auditoria() -> list[tuple[Any, ...]]:
     with connect_read() as c:
         return [

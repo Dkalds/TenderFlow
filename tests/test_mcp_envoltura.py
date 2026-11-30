@@ -125,7 +125,7 @@ async def test_audita_exito_con_sql_y_filas(
     (args, _), *resto = auditoria
     assert not resto and args[2] == "mcp.consultar_sql"
     detalle = _detalle(auditoria)
-    assert detalle["args"] == {"sql": "SELECT 1 AS uno -- ñ"}
+    assert detalle["args"] == {"sql": "SELECT 1 AS uno -- ñ", "solo_plan": False}
     assert detalle["n_filas"] == 2 and detalle["error"] is None
     assert isinstance(detalle["duracion_ms"], int)
     assert limiter.llamadas == [("mcp:min:7", 60, 60), ("mcp:dia:7", 1000, 86400)]
@@ -148,7 +148,7 @@ async def test_audita_tambien_el_error(
         "no existe la relación «nada» (SQLSTATE 42P01)\nPista: usa describir_esquema"
     )
     detalle = _detalle(auditoria)
-    assert detalle["args"] == {"sql": "SELECT * FROM nada"}
+    assert detalle["args"] == {"sql": "SELECT * FROM nada", "solo_plan": False}
     assert detalle["n_filas"] is None
     assert "no existe la relación" in detalle["error"]
 
@@ -558,34 +558,182 @@ def test_main_arranca_uvicorn_en_el_puerto(monkeypatch: pytest.MonkeyPatch) -> N
     assert arrancado[0]["host"] == "0.0.0.0" and arrancado[0]["port"] == 9123  # noqa: S104
 
 
-def test_callback_de_google_redirige_al_cliente_sin_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_callback_de_google_muestra_consentimiento_y_confirma(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from starlette.testclient import TestClient
 
-    from mcp_server.auth.proveedor import ProveedorTenderFlow
-    from mcp_server.servidor import crear_servidor
+    from mcp_server.auth.proveedor import (
+        COOKIE_CONSENTIMIENTO,
+        COOKIE_LOGIN,
+        ConsentimientoPendiente,
+        ProveedorTenderFlow,
+        ligadura_de_consentimiento,
+        ligadura_de_login,
+    )
+    from mcp_server.servidor import RUTA_CONSENTIMIENTO, crear_servidor
 
-    recibido: list[tuple[str, str | None, str | None]] = []
+    recibido: list[tuple[Any, ...]] = []
 
     class ProveedorFalso(ProveedorTenderFlow):
-        async def completar_login(self, state: str, code: str | None, error: str | None) -> str:
-            recibido.append((state, code, error))
+        async def iniciar_consentimiento(
+            self, state: str, code: str | None, error: str | None
+        ) -> ConsentimientoPendiente | str:
+            recibido.append(("iniciar", state, code, error))
+            return ConsentimientoPendiente(
+                token="tok-cons-1",
+                email="ana@empresa.es",
+                client_id="c1",
+                client_name="Claude",
+                redirect_uri="http://localhost:3000/cb",
+                scopes=("tenderflow:leer",),
+                requiere_totp=True,
+            )
+
+        async def confirmar_consentimiento(
+            self, token: str, *, aprobar: bool, codigo_totp: str | None = None
+        ) -> str:
+            recibido.append(("confirmar", token, aprobar, codigo_totp))
             return "http://localhost:3000/cb?code=c0d1g0&state=s"
 
-    from mcp_server.auth.proveedor import COOKIE_LOGIN, ligadura_de_login
-
     monkeypatch.setenv("MCP_PUBLIC_URL", "http://localhost:8080")
-    falso = ProveedorFalso(almacen=None, google=None)  # type: ignore[arg-type]  # no se usan
+    falso = ProveedorFalso(almacen=None, google=None, limitar=lambda *_: True)  # type: ignore[arg-type]  # no se usan
     app = crear_servidor(falso).streamable_http_app(json_response=True, stateless_http=True)
     cliente = TestClient(app, cookies={COOKIE_LOGIN: ligadura_de_login("st")})
+
     r = cliente.get(
         "/oauth/google/callback", params={"state": "st", "code": "g"}, follow_redirects=False
     )
-    assert r.status_code == 302
-    assert r.headers["location"] == "http://localhost:3000/cb?code=c0d1g0&state=s"
+    assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store"
-    assert recibido == [("st", "g", None)]
-    # La cookie de ligadura sirvió para una sola vuelta.
-    assert f"{COOKIE_LOGIN}=" in r.headers["set-cookie"] and "Max-Age=0" in r.headers["set-cookie"]
+    assert "form-action 'self' http://localhost:3000" in r.headers["content-security-policy"]
+    assert "Claude" in r.text and "http://localhost:3000/cb" in r.text
+    assert "codigo_totp" in r.text
+    set_cookies = r.headers.get_list("set-cookie")
+    assert any(f"{COOKIE_LOGIN}=" in c and "Max-Age=0" in c for c in set_cookies)
+    assert any(
+        f"{COOKIE_CONSENTIMIENTO}={ligadura_de_consentimiento('tok-cons-1')}" in c
+        for c in set_cookies
+    )
+
+    # Sin cookie de consentimiento se rechaza.
+    sin_cookie = TestClient(app)
+    r_mal = sin_cookie.post(
+        RUTA_CONSENTIMIENTO,
+        data={"token": "tok-cons-1", "accion": "aprobar", "codigo_totp": "123456"},
+        follow_redirects=False,
+    )
+    assert r_mal.status_code == 400
+    assert "no empezó en este navegador" in r_mal.text
+
+    # Con cookie válida, confirma y redirige con el código sin caché.
+    r2 = cliente.post(
+        RUTA_CONSENTIMIENTO,
+        data={"token": "tok-cons-1", "accion": "aprobar", "codigo_totp": "123456"},
+        follow_redirects=False,
+    )
+    assert r2.status_code == 302
+    assert r2.headers["location"] == "http://localhost:3000/cb?code=c0d1g0&state=s"
+    assert r2.headers["cache-control"] == "no-store"
+    assert recibido == [
+        ("iniciar", "st", "g", None),
+        ("confirmar", "tok-cons-1", True, "123456"),
+    ]
+
+
+async def test_prompts_y_recurso_glosario_registrados_en_el_servidor(servidor: Any) -> None:
+    """Los prompts analíticos y el recurso ``tenderflow://glosario`` se registran al crear el servidor."""
+    from mcp_server.prompts import PROMPTS
+    from mcp_server.servidor import URI_GLOSARIO
+
+    for nombre, _titulo, _desc, fn in PROMPTS:
+        texto = fn("ACME")
+        assert isinstance(texto, str) and "ACME" in texto, nombre
+
+    recursos = await servidor.list_resources()
+    assert any(str(r.uri) == URI_GLOSARIO for r in recursos)
+    prompts = await servidor.list_prompts()
+    assert {p.name for p in prompts} == {nombre for nombre, *_ in PROMPTS}
+
+
+def test_validar_api_key_metricas_valida_scope_admin_y_error_bd(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from config import settings
+    from services import auth as svc_auth
+
+    monkeypatch.setattr(settings, "ENV", "prod")
+    clave = "tf-metrics-prueba"  # pragma: allowlist secret
+    clave_hash = svc_auth.hash_api_key(clave)
+
+    # Clave válida con scope `metrics:read` y titular admin → 200.
+    monkeypatch.setattr(
+        svc_auth,
+        "lookup_active_key",
+        lambda h: (
+            svc_auth.ApiKeyRecord(key_id=1, user_id=7, expires_at=None, scopes="metrics:read")
+            if h == clave_hash
+            else None
+        ),
+    )
+    monkeypatch.setattr(svc_auth, "get_stored_hash", lambda _id: clave_hash)
+    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
+    assert svc_auth.validar_api_key_metricas(clave) == (True, 200)
+    assert svc_auth.validar_api_key_metricas("otra") == (False, 401)
+
+    # Titular no admin → 403.
+    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 0})
+    assert svc_auth.validar_api_key_metricas(clave) == (False, 403)
+
+    # Scope insuficiente → 403.
+    monkeypatch.setattr(svc_auth, "get_user_by_id", lambda _uid: {"id": 7, "is_admin": 1})
+    monkeypatch.setattr(
+        svc_auth,
+        "lookup_active_key",
+        lambda _h: svc_auth.ApiKeyRecord(key_id=1, user_id=7, expires_at=None, scopes="data:read"),
+    )
+    assert svc_auth.validar_api_key_metricas(clave) == (False, 403)
+
+    # Fallo de BD → 503 (no 401).
+    def _boom(_h: str) -> Any:
+        raise RuntimeError("pg down")
+
+    monkeypatch.setattr(svc_auth, "lookup_active_key", _boom)
+    assert svc_auth.validar_api_key_metricas(clave) == (False, 503)
+
+
+def test_metrics_y_readyz_en_servidor(monkeypatch: pytest.MonkeyPatch) -> None:
+    from starlette.testclient import TestClient
+
+    from config import settings
+    from mcp_server import servidor as mod_servidor
+    from mcp_server.auth.proveedor import ProveedorTenderFlow
+
+    monkeypatch.setenv("MCP_PUBLIC_URL", "http://localhost:8080")
+    monkeypatch.setattr(settings, "ENV", "prod")
+    monkeypatch.setattr(mod_servidor, "comprobar_pool_mcp", lambda: False)
+    monkeypatch.setattr(
+        mod_servidor,
+        "validar_api_key_metricas",
+        lambda clave: (True, 200) if clave == "buena" else (False, 401),
+    )
+
+    class _ProveedorSinTokens(ProveedorTenderFlow):
+        async def load_access_token(self, token: str) -> None:
+            return None
+
+    falso = _ProveedorSinTokens(almacen=None, google=None)  # type: ignore[arg-type]
+    app = mod_servidor.crear_servidor(falso).streamable_http_app(
+        json_response=True, stateless_http=True
+    )
+    cliente = TestClient(app)
+
+    assert cliente.get("/readyz").status_code == 503
+    assert cliente.get("/metrics").status_code == 401
+    assert cliente.get("/metrics", headers={"Authorization": "Bearer mala"}).status_code == 401
+    ok = cliente.get("/metrics", headers={"Authorization": "Bearer buena"})
+    assert ok.status_code == 200
+    assert "mcp_tool_calls_total" in ok.text
 
 
 @pytest.mark.parametrize("cookie", [None, "", "valor-ajeno"])
@@ -601,12 +749,14 @@ def test_callback_de_google_exige_la_cookie_del_navegador_que_pidio_authorize(
     recibido: list[str] = []
 
     class ProveedorFalso(ProveedorTenderFlow):
-        async def completar_login(self, state: str, code: str | None, error: str | None) -> str:
+        async def iniciar_consentimiento(
+            self, state: str, code: str | None, error: str | None
+        ) -> str:
             recibido.append(state)
             return "http://localhost:3000/cb?code=c0d1g0"
 
     monkeypatch.setenv("MCP_PUBLIC_URL", "http://localhost:8080")
-    falso = ProveedorFalso(almacen=None, google=None)  # type: ignore[arg-type]  # no se usan
+    falso = ProveedorFalso(almacen=None, google=None, limitar=lambda *_: True)  # type: ignore[arg-type]  # no se usan
     app = crear_servidor(falso).streamable_http_app(json_response=True, stateless_http=True)
     cliente = TestClient(app, cookies={} if cookie is None else {COOKIE_LOGIN: cookie})
     r = cliente.get(
@@ -615,6 +765,119 @@ def test_callback_de_google_exige_la_cookie_del_navegador_que_pidio_authorize(
     assert r.status_code == 400
     assert "no empezó en este navegador" in r.text
     assert recibido == []  # ni se consumió la petición pendiente ni se emitió un código
+
+
+def test_consentimiento_valida_origin_content_type_y_rate_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from starlette.testclient import TestClient
+
+    from mcp_server.auth.proveedor import (
+        COOKIE_CONSENTIMIENTO,
+        ProveedorTenderFlow,
+        ligadura_de_consentimiento,
+    )
+    from mcp_server.servidor import RUTA_CONSENTIMIENTO, _seguridad_transporte, crear_servidor
+
+    monkeypatch.setenv("MCP_PUBLIC_URL", "https://mcp.example.com")
+    # El host interno de Render se admite para el scrape de Prometheus.
+    assert "tenderflow-mcp:8080" in _seguridad_transporte("https://mcp.example.com").allowed_hosts
+
+    permitido = [True]
+    falso = ProveedorTenderFlow(
+        almacen=None,
+        google=None,
+        limitar=lambda *_: permitido[0],  # type: ignore[arg-type]
+    )
+    app = crear_servidor(falso).streamable_http_app(json_response=True, stateless_http=True)
+    cliente = TestClient(app, cookies={COOKIE_CONSENTIMIENTO: ligadura_de_consentimiento("tok-1")})
+
+    # Content-Type distinto de form-urlencoded → 415.
+    assert cliente.post(RUTA_CONSENTIMIENTO, json={"token": "tok-1"}).status_code == 415
+    # Origin ajeno → 403.
+    r_ori = cliente.post(
+        RUTA_CONSENTIMIENTO,
+        data={"token": "tok-1", "accion": "aprobar"},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert r_ori.status_code == 403
+    # Sec-Fetch-Site cross-site → 403.
+    r_sf = cliente.post(
+        RUTA_CONSENTIMIENTO,
+        data={"token": "tok-1", "accion": "aprobar"},
+        headers={"Sec-Fetch-Site": "cross-site"},
+    )
+    assert r_sf.status_code == 403
+
+    # Rate limit excedido → 429 tanto en callback como en consentimiento.
+    permitido[0] = False
+    assert cliente.get("/oauth/google/callback", params={"state": "s"}).status_code == 429
+    assert (
+        cliente.post(RUTA_CONSENTIMIENTO, data={"token": "tok-1", "accion": "aprobar"}).status_code
+        == 429
+    )
+
+
+def test_middleware_seguridad_http_cabeceras_y_tope_de_cuerpo() -> None:
+    from starlette.applications import Starlette
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+    from starlette.testclient import TestClient
+
+    from mcp_server.servidor import (
+        MAX_BYTES_CUERPO_CONSENTIMIENTO,
+        MAX_BYTES_CUERPO_MCP,
+        RUTA_CONSENTIMIENTO,
+        _SeguridadHttp,
+    )
+
+    async def eco(req: Request) -> JSONResponse:
+        return JSONResponse({"n": len(await req.body())})
+
+    app = Starlette(
+        routes=[
+            Route("/mcp", eco, methods=["POST"]),
+            Route(RUTA_CONSENTIMIENTO, eco, methods=["POST"]),
+            Route("/healthz", eco),
+        ]
+    )
+    app.add_middleware(_SeguridadHttp, segura=True)
+    cliente = TestClient(app)
+
+    ok = cliente.get("/healthz")
+    assert ok.headers["x-content-type-options"] == "nosniff"
+    assert ok.headers["referrer-policy"] == "no-referrer"
+    assert "max-age=" in ok.headers["strict-transport-security"]
+
+    assert cliente.post("/mcp", content=b"x" * 100).status_code == 200
+    grande = cliente.post("/mcp", content=b"x" * (MAX_BYTES_CUERPO_MCP + 1))
+    assert grande.status_code == 413
+    grande_cons = cliente.post(
+        RUTA_CONSENTIMIENTO, content=b"x" * (MAX_BYTES_CUERPO_CONSENTIMIENTO + 1)
+    )
+    assert grande_cons.status_code == 413
+
+
+@pytest.mark.usefixtures("token", "limiter", "auditoria")
+async def test_consultar_sql_con_solo_plan_llama_a_explicar_select(
+    monkeypatch: pytest.MonkeyPatch, servidor: Any
+) -> None:
+    plan_res = ResultadoConsulta(
+        columnas=["plan"],
+        filas=[["Limit (cost=0.00..0.01 rows=1 width=4)"]],
+        n_filas=1,
+        truncado=False,
+        duracion_ms=2,
+    )
+    recibidos: list[str] = []
+    monkeypatch.setattr(consulta, "explicar_select", lambda sql: recibidos.append(sql) or plan_res)
+
+    resultado = await servidor.call_tool("consultar_sql", {"sql": "SELECT 1", "solo_plan": True})
+
+    assert recibidos == ["SELECT 1"]
+    assert resultado.structured_content is not None
+    assert resultado.structured_content["columnas"] == ["plan"]
 
 
 async def test_el_ciclo_de_vida_purga_al_arrancar_y_cada_intervalo(

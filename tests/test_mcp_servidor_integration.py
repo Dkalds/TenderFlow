@@ -261,7 +261,7 @@ def test_consultar_sql_devuelve_filas_y_audita(
     assert json.loads(resultado["content"][0]["text"]) == datos
     ((user_id, detalle),) = _auditoria("mcp.consultar_sql")
     assert user_id == usuarios["admin"]
-    assert detalle["args"] == {"sql": sql}
+    assert detalle["args"] == {"sql": sql, "solo_plan": False}
     assert detalle["n_filas"] == 1 and detalle["error"] is None
 
 
@@ -329,6 +329,36 @@ def test_healthz(app_cliente: TestClient) -> None:
     assert app_cliente.get("/healthz").json() == {"ok": True}
 
 
+def test_readyz_comprueba_el_pool_mcp(app_cliente: TestClient) -> None:
+    r = app_cliente.get("/readyz")
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "pool_mcp": "ok"}
+
+
+def test_resource_glosario_y_prompts_disponibles(app_cliente: TestClient, token_admin: str) -> None:
+    _handshake(app_cliente, token_admin)
+    recursos = _rpc(app_cliente, token_admin, "resources/list", {})["resources"]
+    assert any(r["uri"] == "tenderflow://glosario" for r in recursos)
+    leido = _rpc(app_cliente, token_admin, "resources/read", {"uri": "tenderflow://glosario"})
+    assert leido["contents"][0]["text"] == glosario()
+
+    prompts = _rpc(app_cliente, token_admin, "prompts/list", {})["prompts"]
+    nombres = {p["name"] for p in prompts}
+    assert {
+        "cuota_mercado_empresa",
+        "baja_media_organo",
+        "resumen_expediente",
+        "cartera_cliente",
+    } <= nombres
+    obtenido = _rpc(
+        app_cliente,
+        token_admin,
+        "prompts/get",
+        {"name": "resumen_expediente", "arguments": {"id_externo": "EXP-1"}},
+    )
+    assert "EXP-1" in obtenido["messages"][0]["content"]["text"]
+
+
 def test_callback_de_google_con_state_invalido_es_400(app_cliente: TestClient) -> None:
     r = app_cliente.get("/oauth/google/callback", params={"state": "falso", "code": "c"})
     assert r.status_code == 400
@@ -342,3 +372,24 @@ def test_host_ajeno_rechazado(app_cliente: TestClient, token_admin: str) -> None
     cabeceras = {**_cabeceras(token_admin), "Host": "evil.example"}
     r = app_cliente.post("/mcp", headers=cabeceras, json=_initialize())
     assert r.status_code == 421
+
+
+def test_consultar_sql_solo_plan_devuelve_explain(
+    app_cliente: TestClient, token_admin: str
+) -> None:
+    resultado = _llamar(
+        app_cliente,
+        token_admin,
+        "consultar_sql",
+        {"sql": "SELECT count(*) FROM licitaciones", "solo_plan": True},
+    )
+    assert resultado["isError"] is False
+    datos = resultado["structuredContent"]
+    assert datos["columnas"] == ["plan"]
+    assert datos["n_filas"] >= 1
+
+
+def test_host_interno_de_render_no_da_421_en_metrics(app_cliente: TestClient) -> None:
+    """Prometheus scrapea ``tenderflow-mcp:8080/metrics`` por la red privada de Render."""
+    r = app_cliente.get("/metrics", headers={"Host": "tenderflow-mcp:8080"})
+    assert r.status_code != 421

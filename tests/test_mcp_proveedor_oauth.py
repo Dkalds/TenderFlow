@@ -244,6 +244,12 @@ class Mundo:
     negadas: set[str] = field(default_factory=set)
     #: Usuarios con un TOTP confirmado en TenderFlow.
     con_totp: set[int] = field(default_factory=set)
+    #: Secretos TOTP válidos por usuario (``None`` simula fallo de descifrado).
+    secretos_totp: dict[int, dict[str, Any] | None] = field(default_factory=dict)
+    #: Códigos de recuperación disponibles por usuario.
+    recovery_codes: dict[int, set[str]] = field(default_factory=dict)
+    #: Contador de fallos MFA por usuario.
+    fallos_mfa: dict[int, int] = field(default_factory=dict)
 
     def alta(self, user_id: int, email: str, *, admin: bool = True, activo: bool = True) -> None:
         self.usuarios[user_id] = {
@@ -269,6 +275,36 @@ class Mundo:
 
     def totp(self, user_id: int) -> bool:
         return user_id in self.con_totp
+
+    def secreto_totp(self, user_id: int) -> dict[str, Any] | None:
+        if user_id in self.secretos_totp:
+            return self.secretos_totp[user_id]
+        if user_id in self.con_totp:
+            return {"secret": "SECRETO-VALIDO", "confirmed": True}  # pragma: allowlist secret
+        return None
+
+    def verificar_totp(self, secret: str, code: str) -> bool:
+        return secret == "SECRETO-VALIDO" and code == "123456"  # pragma: allowlist secret
+
+    def usar_recovery(self, user_id: int, code: str) -> bool:
+        codigos = self.recovery_codes.get(user_id)
+        if codigos and code in codigos:
+            codigos.remove(code)
+            return True
+        return False
+
+    def mfa_bloqueado(
+        self, user_id: int, *, max_attempts: int = 5, window_seconds: float = 300.0
+    ) -> tuple[bool, float]:
+        n = self.fallos_mfa.get(user_id, 0)
+        return (n >= max_attempts, 60.0 if n >= max_attempts else 0.0)
+
+    def mfa_apuntar_fallo(self, user_id: int, *, window_seconds: float = 300.0) -> int:
+        self.fallos_mfa[user_id] = self.fallos_mfa.get(user_id, 0) + 1
+        return self.fallos_mfa[user_id]
+
+    def mfa_limpiar_fallos(self, user_id: int) -> None:
+        self.fallos_mfa.pop(user_id, None)
 
     def auditar(self, accion: str, user_id: int | None, detalle: Mapping[str, object]) -> None:
         self.auditoria.append((accion, user_id, dict(detalle)))
@@ -331,6 +367,12 @@ def proveedor(
         usuario_por_id=mundo.por_id,
         acceso_permitido=mundo.permitido,
         totp_requerido=mundo.totp,
+        totp_secreto=mundo.secreto_totp,
+        totp_verificar=mundo.verificar_totp,
+        totp_recovery=mundo.usar_recovery,
+        mfa_bloqueado=mundo.mfa_bloqueado,
+        mfa_apuntar_fallo=mundo.mfa_apuntar_fallo,
+        mfa_limpiar_fallos=mundo.mfa_limpiar_fallos,
         reloj=reloj,
         auditar=mundo.auditar,
         limitar=mundo.limitar,
@@ -376,10 +418,20 @@ async def _login(
     codigo_google: str | None,
     *,
     error: str | None = None,
+    aprobar: bool = True,
+    codigo_totp: str | None = None,
 ) -> dict[str, str]:
+    from mcp_server.auth.proveedor import ConsentimientoPendiente
+
     url_google = await proveedor.authorize(cliente, _params())
     state = _query(url_google)["state"]
-    vuelta = await proveedor.completar_login(state, codigo_google, error)
+    paso = await proveedor.iniciar_consentimiento(state, codigo_google, error)
+    if isinstance(paso, ConsentimientoPendiente):
+        vuelta = await proveedor.confirmar_consentimiento(
+            paso.token, aprobar=aprobar, codigo_totp=codigo_totp
+        )
+    else:
+        vuelta = paso
     assert vuelta.startswith(REDIRECT + "?")
     return _query(vuelta)
 
@@ -763,15 +815,82 @@ async def test_login_fuera_de_allowlist_vuelve_con_access_denied(
     await _afirma_denegado(proveedor, cliente, almacen, mundo, "g-ajena", "fuera_de_allowlist")
 
 
-async def test_login_con_totp_confirmado_se_deniega(
+async def test_consentimiento_cancelado_vuelve_con_access_denied(
     proveedor: ProveedorTenderFlow,
     cliente: OAuthClientInformationFull,
     almacen: AlmacenEnMemoria,
     mundo: Mundo,
 ) -> None:
-    """El MCP no tiene pantalla de segundo factor: Google solo no salta el TOTP de la cuenta."""
+    q = await _login(proveedor, cliente, "g-ana", aprobar=False)
+    assert q == {"error": "access_denied", "state": "estado-del-cliente"}
+    assert "code" not in [f["kind"] for f in almacen.tokens.values()]
+    assert mundo.acciones() == ["mcp.consentimiento_denegado"]
+
+
+async def test_login_con_totp_confirmado_exige_y_verifica_segundo_factor(
+    proveedor: ProveedorTenderFlow,
+    cliente: OAuthClientInformationFull,
+    mundo: Mundo,
+) -> None:
+    """Una cuenta con TOTP puede conectar tras verificar 2FA o recovery code, con lockout."""
+    from mcp_server.auth.proveedor import ConsentimientoPendiente, ErrorConsentimiento
+
     mundo.con_totp.add(1)
-    await _afirma_denegado(proveedor, cliente, almacen, mundo, "g-ana", "totp_requerido")
+    url = await proveedor.authorize(cliente, _params())
+    paso = await proveedor.iniciar_consentimiento(_query(url)["state"], "g-ana", None)
+    assert isinstance(paso, ConsentimientoPendiente)
+    assert paso.requiere_totp is True and paso.client_name == "Claude"
+
+    # Sin código o código inválido: 400 reintentable sin consumir el token de consentimiento.
+    with pytest.raises(ErrorConsentimiento) as exc:
+        await proveedor.confirmar_consentimiento(paso.token, aprobar=True, codigo_totp="000000")
+    assert exc.value.status_code == 400 and exc.value.consentimiento is not None
+    assert mundo.fallos_mfa[1] == 1
+
+    # Código TOTP válido limpia los fallos y emite el código OAuth.
+    vuelta = await proveedor.confirmar_consentimiento(
+        paso.token, aprobar=True, codigo_totp="123456"
+    )
+    assert "code" in _query(vuelta)
+    assert 1 not in mundo.fallos_mfa
+    assert mundo.auditoria[-1][0] == "mcp.login_ok"
+    assert mundo.auditoria[-1][2]["totp"] is True
+
+
+async def test_login_con_totp_acepta_recovery_code_y_bloquea_tras_fallos(
+    proveedor: ProveedorTenderFlow,
+    cliente: OAuthClientInformationFull,
+    mundo: Mundo,
+) -> None:
+    from mcp_server.auth.proveedor import ConsentimientoPendiente, ErrorConsentimiento
+
+    mundo.con_totp.add(1)
+    mundo.recovery_codes[1] = {"0123456789abcdef"}
+
+    url = await proveedor.authorize(cliente, _params())
+    paso = await proveedor.iniciar_consentimiento(_query(url)["state"], "g-ana", None)
+    assert isinstance(paso, ConsentimientoPendiente)
+    vuelta = await proveedor.confirmar_consentimiento(
+        paso.token, aprobar=True, codigo_totp="0123456789abcdef"
+    )
+    assert "code" in _query(vuelta)
+    assert mundo.recovery_codes[1] == set()
+
+    # Con bloqueo MFA activo devuelve 429 y no emite código.
+    url2 = await proveedor.authorize(cliente, _params())
+    paso2 = await proveedor.iniciar_consentimiento(_query(url2)["state"], "g-ana", None)
+    assert isinstance(paso2, ConsentimientoPendiente)
+    mundo.fallos_mfa[1] = 5
+    with pytest.raises(ErrorConsentimiento) as exc:
+        await proveedor.confirmar_consentimiento(paso2.token, aprobar=True, codigo_totp="123456")
+    assert exc.value.status_code == 429
+
+    # Si el secreto TOTP no se puede descifrar (p. ej. falta TOTP_ENCRYPTION_KEY): fail-closed 503.
+    mundo.fallos_mfa.clear()
+    mundo.secretos_totp[1] = None
+    with pytest.raises(ErrorConsentimiento) as exc503:
+        await proveedor.confirmar_consentimiento(paso2.token, aprobar=True, codigo_totp="123456")
+    assert exc503.value.status_code == 503 and exc503.value.consentimiento is None
 
 
 @pytest.mark.parametrize(
@@ -838,7 +957,7 @@ async def test_login_email_con_mayusculas_casa(
 async def test_state_falsificado_lanza_authorize_error(proveedor: ProveedorTenderFlow) -> None:
     for state in ("", "abc", "0" * 32 + ":123:firma", "a:b:c"):
         with pytest.raises(AuthorizeError) as e:
-            await proveedor.completar_login(state, "g-ana", None)
+            await proveedor.iniciar_consentimiento(state, "g-ana", None)
         assert e.value.error == "invalid_request"
 
 
@@ -848,18 +967,18 @@ async def test_state_valido_sin_peticion_pendiente_o_ya_usado_lanza_authorize_er
     from shared.auth_core import generate_oauth_state
 
     with pytest.raises(AuthorizeError):  # firmado, pero nadie pasó por /authorize
-        await proveedor.completar_login(generate_oauth_state(), "g-ana", None)
+        await proveedor.iniciar_consentimiento(generate_oauth_state(), "g-ana", None)
 
     url = await proveedor.authorize(cliente, _params())
     state = _query(url)["state"]
-    await proveedor.completar_login(state, "g-ana", None)
+    await proveedor.iniciar_consentimiento(state, "g-ana", None)
     with pytest.raises(AuthorizeError):  # el mismo callback dos veces
-        await proveedor.completar_login(state, "g-ana", None)
+        await proveedor.iniciar_consentimiento(state, "g-ana", None)
 
     url = await proveedor.authorize(cliente, _params())
     reloj.avanzar(601)  # la petición pendiente vive 10 min
     with pytest.raises(AuthorizeError):
-        await proveedor.completar_login(_query(url)["state"], "g-ana", None)
+        await proveedor.iniciar_consentimiento(_query(url)["state"], "g-ana", None)
 
 
 # ---------------------------------------------------------------------------
@@ -1346,8 +1465,12 @@ async def _codigo_por_el_sdk(
         },
     )
     assert r.status_code == 302, r.text
+    from mcp_server.auth.proveedor import ConsentimientoPendiente
+
     state = _query(r.headers["location"])["state"]
-    q = _query(await proveedor.completar_login(state, "g-ana", None))
+    paso = await proveedor.iniciar_consentimiento(state, "g-ana", None)
+    assert isinstance(paso, ConsentimientoPendiente)
+    q = _query(await proveedor.confirmar_consentimiento(paso.token, aprobar=True))
     assert q["state"] == "estado-del-cliente"
     return q["code"]
 

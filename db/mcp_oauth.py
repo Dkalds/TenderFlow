@@ -373,6 +373,37 @@ def revocar_familia(family_id: str) -> int:
         )
 
 
+def revocar_familia_de_usuario(user_id: int, family_id: str) -> int:
+    """Revoca los tokens vivos de ``family_id`` solo si pertenecen a ``user_id``."""
+    with connect() as c:
+        _cerrar_familia(c, family_id)
+        return int(
+            c.execute(
+                "UPDATE mcp_oauth_tokens SET revoked_at = now() "
+                "WHERE user_id = %s AND family_id = %s AND revoked_at IS NULL",
+                (user_id, family_id),
+            ).rowcount
+        )
+
+
+def listar_sesiones_usuario(user_id: int) -> list[dict[str, object]]:
+    """Familias de tokens MCP vivas de ``user_id`` (sin ningún hash ni valor de token)."""
+    with connect_read() as c:
+        cur = c.execute(
+            "SELECT t.family_id, t.client_id, c.client_name, "
+            "       MIN(t.created_at) AS created_at, MAX(t.expires_at) AS expires_at, "
+            "       COUNT(*) AS n_tokens "
+            "FROM mcp_oauth_tokens t "
+            "LEFT JOIN mcp_oauth_clients c ON c.client_id = t.client_id "
+            f"WHERE t.user_id = %s AND t.kind IN ('access', 'refresh') AND {_VIGENTE} "
+            "GROUP BY t.family_id, t.client_id, c.client_name "
+            "ORDER BY MAX(t.expires_at) DESC, t.client_id",
+            (user_id,),
+        )
+        columnas = [d[0] for d in cur.description]
+        return [dict(zip(columnas, fila, strict=True)) for fila in cur.fetchall()]
+
+
 #: Pasadas de :func:`revocar_de_usuario`: cada una solo existe si un canje
 #: simultáneo estrenó familia (un code) mientras la anterior esperaba.
 _MAX_PASADAS = 5

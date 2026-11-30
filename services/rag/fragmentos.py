@@ -1,11 +1,15 @@
 """Fragmentos de pliego relevantes para una pregunta (lo que consume el MCP interno).
 
-Reutiliza el ranking del RAG (``rank_by_question``: puntúa los chunks ya leídos
-con ``smart_match``, que sin el extra de embeddings degrada a solapamiento de
-palabras). Con ``id_externo`` ordena los chunks de
-ese expediente; sin él busca los expedientes por texto completo
-(``search_fts_docs``) y mezcla sus chunks por posición de rango, de modo que
-ningún expediente acapara la respuesta.
+Busca primero directamente en el índice FTS en español de ``documento_chunks``
+(``DocumentosRepository.search_chunks_fts``), tanto dentro de un expediente
+concreto como en todo el corpus de pliegos cuando no se da ``id_externo``.
+Así una pregunta sobre cláusulas que no aparecen en el título del anuncio
+(penalidades, ISO, solvencia) encuentra los fragmentos reales del pliego.
+
+Si el FTS directo sobre chunks no devuelve nada (p. ej. la pregunta nombra el
+órgano o título del anuncio y no términos literales del pliego, o un código sin
+raíz en español), cae al camino anterior: buscar expedientes por
+``search_fts_docs`` y rankear sus chunks con ``rank_by_question``.
 """
 
 from __future__ import annotations
@@ -22,9 +26,9 @@ __all__ = ["MAX_CHARS_FRAGMENTO", "Fragmento", "fragmentos_de_pliego"]
 
 #: Tope del texto de cada fragmento devuelto.
 MAX_CHARS_FRAGMENTO = 1_500
-#: Expedientes que se exploran cuando la pregunta no fija uno.
+#: Expedientes que se exploran cuando la pregunta no fija uno (camino fallback).
 _MAX_EXPEDIENTES = 5
-#: Chunks leídos por expediente antes de rankear.
+#: Chunks leídos por expediente en el fallback en Python.
 _MAX_CANDIDATOS = 200
 
 
@@ -60,6 +64,36 @@ def _a_fragmento(id_externo: str, chunk: dict[str, Any]) -> Fragmento:
     )
 
 
+def _clave_chunk(chunk: dict[str, Any]) -> tuple[object, object]:
+    return (chunk.get("documento_id"), chunk.get("chunk_index"))
+
+
+def _buscar_chunks_fts(pregunta: str, *, id_externo: str | None, limite: int) -> list[Fragmento]:
+    """FTS directo sobre ``documento_chunks`` (con relajación OR si faltan resultados)."""
+    repo = _repo_documentos()
+    buscar = getattr(repo, "search_chunks_fts", None)
+    if buscar is None:
+        return []
+    filas = list(buscar(pregunta, licitacion_id=id_externo, limit=limite))
+    claves = extract_keywords(pregunta)
+    if len(filas) < limite and len(claves) > 1:
+        # Si la consulta con todos los términos devolvió menos del límite (o nada),
+        # completamos con cualquiera de las palabras clave sin repetir chunks.
+        vistos = {_clave_chunk(f) for f in filas}
+        for extra in buscar(" or ".join(claves), licitacion_id=id_externo, limit=limite):
+            clave = _clave_chunk(extra)
+            if clave not in vistos:
+                vistos.add(clave)
+                filas.append(extra)
+                if len(filas) >= limite:
+                    break
+    return [
+        _a_fragmento(str(f.get("licitacion_id") or id_externo or ""), f)
+        for f in filas[:limite]
+        if str(f.get("texto") or "").strip()
+    ]
+
+
 def _ordenados(pregunta: str, id_externo: str) -> list[Fragmento]:
     """Chunks del expediente de más a menos relevante (los vacíos se descartan)."""
     candidatos = [
@@ -76,15 +110,18 @@ def fragmentos_de_pliego(
 ) -> list[Fragmento]:
     """Los ``limite`` fragmentos de pliego más relevantes para ``pregunta``.
 
-    Con ``id_externo``: los chunks de ese expediente, ordenados por relevancia.
-    Sin él: los primeros 5 expedientes de la búsqueda de texto completo y sus
-    chunks, mezclados por rango (el mejor de cada expediente, luego el segundo,
-    etc.). Si ningún expediente reúne todos los términos, se repite la búsqueda
-    con cualquiera de las palabras clave. Devuelve ``[]`` si no hay texto de
-    pliego indexado.
+    1. Busca primero en el índice FTS de ``documento_chunks`` (en el expediente
+       si ``id_externo`` está fijado, o en todo el corpus de pliegos si no).
+    2. Si no encuentra nada por FTS en chunks, cae al fallback: con
+       ``id_externo`` rankea sus chunks con ``rank_by_question``; sin él, busca
+       los 5 expedientes más cercanos por el anuncio (``search_fts_docs``) y
+       mezcla sus chunks por rango.
     """
     if limite < 1:
         return []
+    por_fts = _buscar_chunks_fts(pregunta, id_externo=id_externo, limite=limite)
+    if por_fts:
+        return por_fts
     if id_externo is not None:
         return _ordenados(pregunta, id_externo)[:limite]
 

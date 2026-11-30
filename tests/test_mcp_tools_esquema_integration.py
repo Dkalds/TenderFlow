@@ -113,6 +113,11 @@ def test_describir_tabla_licitaciones_con_ejemplo(rol_mcp: str, tmp_db: Any) -> 
     assert ejemplo["n_filas"] == 3
     assert ejemplo["truncado"] is False
     assert "id_externo" in _lista(ejemplo["columnas"])
+    indices = [_dict(ix) for ix in _lista(d["indices"])]
+    assert any(ix["primaria"] is True for ix in indices)
+    sin_ejemplo = describir_tabla("licitaciones", incluir_ejemplo=False)
+    assert "ejemplo" not in sin_ejemplo
+    assert sin_ejemplo["indices"]
     json.dumps(d)
 
 

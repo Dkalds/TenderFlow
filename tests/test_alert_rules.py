@@ -160,3 +160,14 @@ def test_la_cola_de_eventos_alerta_con_el_umbral_del_codigo() -> None:
 def test_la_cola_de_eventos_espera_una_hora() -> None:
     """El plan pide «más de 1.000 durante una hora», no un pico puntual."""
     assert _regla("DomainEventsBacklogHigh").get("for") == "1h"
+
+
+def test_existen_las_alertas_del_mcp_y_su_scrape_en_render() -> None:
+    """``tenderflow-mcp`` se scrapea en Render y sus alertas vigilan métricas reales."""
+    assert {"McpDown", "McpErrorRateHigh", "McpPoolSaturated"} <= _all_alert_names()
+    render_prom = yaml.safe_load(
+        (_ROOT / "observability" / "prometheus.render.yml").read_text(encoding="utf-8")
+    )
+    jobs = {j["job_name"]: j for j in render_prom.get("scrape_configs", [])}
+    assert "tenderflow-mcp" in jobs
+    assert jobs["tenderflow-mcp"]["metrics_path"] == "/metrics"

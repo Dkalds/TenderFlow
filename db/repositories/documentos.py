@@ -29,6 +29,7 @@ from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     columna_nucleo,
     columna_nucleo_sql,
+    exclude_duplicados_presentacion_sql,
     instante_sql,
     param_instante_sql,
     universo_producto_sql,
@@ -1771,6 +1772,85 @@ class DocumentosRepository:
                 "ORDER BY CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
                 "dc.documento_id, dc.chunk_index LIMIT %s",
                 (licitacion_id, max(1, min(int(limit), 1000))),
+            )
+            return rows_to_dicts(cur)
+
+    def search_chunks_fts(
+        self,
+        query: str,
+        *,
+        licitacion_id: str | None = None,
+        max_por_expediente: int = 3,
+        limit: int = 20,
+        limite_candidatos: int = 2000,
+    ) -> list[dict[str, object]]:
+        """Busca directamente en ``documento_chunks.search_vector`` (índice GIN de v56).
+
+        Con ``licitacion_id`` recorre todos los chunks de ese expediente sin tope
+        previo (los documentos tardíos ya no quedan fuera de un ``LIMIT 200``).
+        Sin ``licitacion_id`` busca en todo el corpus de pliegos (acotando los
+        candidatos iniciales a ``limite_candidatos`` para que términos frecuentes
+        no disparen el ``statement_timeout``), excluye duplicados de presentación
+        y toma a lo sumo ``max_por_expediente`` chunks por expediente para que un
+        solo pliego largo no acapare toda la respuesta.
+        """
+        limpia = query.strip()
+        if not limpia:
+            return []
+        tope = max(1, min(int(limit), 100))
+        with connect_read() as c:
+            if licitacion_id is not None:
+                cur = c.execute(
+                    "WITH q AS (SELECT websearch_to_tsquery('spanish', %s) AS tsq) "
+                    "SELECT d.licitacion_id, dc.documento_id, d.tipo, d.filename, "
+                    "       dc.chunk_index, dc.texto, dc.page_number, "
+                    "       ts_rank_cd(dc.search_vector, q.tsq) AS rank "
+                    "FROM documento_chunks dc "
+                    "JOIN documentos d ON d.id = dc.documento_id "
+                    "CROSS JOIN q "
+                    "WHERE d.licitacion_id = %s AND d.tipo <> 'acta' "
+                    "  AND COALESCE(dc.texto, '') <> '' "
+                    "  AND numnode(q.tsq) > 0 "
+                    "  AND dc.search_vector @@ q.tsq "
+                    "ORDER BY rank DESC, dc.documento_id, dc.chunk_index "
+                    "LIMIT %s",
+                    (limpia, licitacion_id, tope),
+                )
+                return rows_to_dicts(cur)
+
+            por_exp = max(1, min(int(max_por_expediente), tope))
+            cand_tope = max(tope, min(int(limite_candidatos), 5000))
+            excl_dup = exclude_duplicados_presentacion_sql("d.licitacion_id")
+            cur = c.execute(
+                "WITH q AS (SELECT websearch_to_tsquery('spanish', %s) AS tsq), "
+                "candidatos AS MATERIALIZED ( "
+                "  SELECT d.licitacion_id, dc.documento_id, d.tipo, d.filename, "
+                "         dc.chunk_index, dc.texto, dc.page_number, "
+                "         ts_rank_cd(dc.search_vector, q.tsq) AS rank "
+                "  FROM documento_chunks dc "
+                "  JOIN documentos d ON d.id = dc.documento_id "
+                "  CROSS JOIN q "
+                "  WHERE d.tipo <> 'acta' "
+                "    AND COALESCE(dc.texto, '') <> '' "
+                "    AND numnode(q.tsq) > 0 "
+                "    AND dc.search_vector @@ q.tsq "
+                f"    AND {excl_dup} "
+                "  LIMIT %s "
+                "), "
+                "numerados AS ( "
+                "  SELECT *, row_number() OVER ( "
+                "      PARTITION BY licitacion_id "
+                "      ORDER BY rank DESC, documento_id, chunk_index "
+                "  ) AS puesto "
+                "  FROM candidatos "
+                ") "
+                "SELECT licitacion_id, documento_id, tipo, filename, "
+                "       chunk_index, texto, page_number, rank "
+                "FROM numerados "
+                "WHERE puesto <= %s "
+                "ORDER BY puesto, rank DESC, licitacion_id, documento_id, chunk_index "
+                "LIMIT %s",
+                (limpia, cand_tope, por_exp, tope),
             )
             return rows_to_dicts(cur)
 
