@@ -53,19 +53,16 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if command -v python >/dev/null 2>&1; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_start_pg.py\"; else python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_start_pg.py\"; fi",
-            "powershell": "python .claude/hooks/session_start_pg.py; exit $LASTEXITCODE"
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/session_start_pg.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
           },
           {
             "type": "command",
-            "command": "if command -v python >/dev/null 2>&1; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_start_contexto.py\"; else python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/session_start_contexto.py\"; fi",
-            "powershell": "python .claude/hooks/session_start_contexto.py; exit $LASTEXITCODE",
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/session_start_contexto.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'",
             "timeout": 45
           },
           {
             "type": "command",
-            "command": "[ ! -f \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/impeccable\" ] || \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/impeccable\" hook",
-            "powershell": "if (Test-Path .claude/skills/impeccable/scripts/impeccable.cmd) { & .claude/skills/impeccable/scripts/impeccable.cmd hook; exit $LASTEXITCODE }",
+            "command": "bash -c 'IFS=; i=${CLAUDE_PROJECT_DIR:-.}/.claude/skills/impeccable/scripts/impeccable; [ ! -f $i ] || $i hook'",
             "timeout": 5,
             "statusMessage": "Preparing build session"
           }
@@ -78,8 +75,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/impeccable\" ] || \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/impeccable\" hook",
-            "powershell": "if (Test-Path .claude/skills/impeccable/scripts/impeccable.cmd) { & .claude/skills/impeccable/scripts/impeccable.cmd hook; exit $LASTEXITCODE }",
+            "command": "bash -c 'IFS=; i=${CLAUDE_PROJECT_DIR:-.}/.claude/skills/impeccable/scripts/impeccable; [ ! -f $i ] || $i hook'",
             "timeout": 5,
             "statusMessage": "Checking UI changes"
           }
@@ -91,15 +87,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/impeccable\" ] || \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/impeccable\" hook",
-            "powershell": "if (Test-Path .claude/skills/impeccable/scripts/impeccable.cmd) { & .claude/skills/impeccable/scripts/impeccable.cmd hook; exit $LASTEXITCODE }",
+            "command": "bash -c 'IFS=; i=${CLAUDE_PROJECT_DIR:-.}/.claude/skills/impeccable/scripts/impeccable; [ ! -f $i ] || $i hook'",
             "timeout": 30,
             "statusMessage": "Design deep pass"
           },
           {
             "type": "command",
-            "command": "if command -v python >/dev/null 2>&1; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_graph_refresh.py\"; else python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_graph_refresh.py\"; fi",
-            "powershell": "python .claude/hooks/stop_graph_refresh.py; exit $LASTEXITCODE",
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/stop_graph_refresh.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'",
             "timeout": 10
           }
         ]
@@ -110,8 +104,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if command -v python >/dev/null 2>&1; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/userprompt_verificar_mejoras.py\"; else python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/userprompt_verificar_mejoras.py\"; fi",
-            "powershell": "python .claude/hooks/userprompt_verificar_mejoras.py; exit $LASTEXITCODE",
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/userprompt_verificar_mejoras.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'",
             "timeout": 10
           }
         ]
@@ -123,13 +116,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if command -v python >/dev/null 2>&1; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_bash_grep_hint.py\"; else python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_bash_grep_hint.py\"; fi",
-            "powershell": "python .claude/hooks/pretooluse_bash_grep_hint.py; exit $LASTEXITCODE"
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pretooluse_bash_grep_hint.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
           },
           {
             "type": "command",
-            "command": "if command -v python >/dev/null 2>&1; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_bash_revision_visual.py\"; else python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_bash_revision_visual.py\"; fi",
-            "powershell": "python .claude/hooks/pretooluse_bash_revision_visual.py; exit $LASTEXITCODE"
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pretooluse_bash_revision_visual.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
           }
         ]
       },
@@ -138,8 +129,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if command -v python >/dev/null 2>&1; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_bash_grep_hint.py\"; else python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_bash_grep_hint.py\"; fi",
-            "powershell": "python .claude/hooks/pretooluse_bash_grep_hint.py; exit $LASTEXITCODE"
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pretooluse_bash_grep_hint.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
           }
         ]
       },
@@ -148,13 +138,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if command -v python >/dev/null 2>&1; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_edit_stale.py\"; else python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_edit_stale.py\"; fi",
-            "powershell": "python .claude/hooks/pretooluse_edit_stale.py; exit $LASTEXITCODE"
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pretooluse_edit_stale.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
           },
           {
             "type": "command",
-            "command": "if command -v python >/dev/null 2>&1; then python \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_edit_skills.py\"; else python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/pretooluse_edit_skills.py\"; fi",
-            "powershell": "python .claude/hooks/pretooluse_edit_skills.py; exit $LASTEXITCODE"
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pretooluse_edit_skills.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
           }
         ]
       }
