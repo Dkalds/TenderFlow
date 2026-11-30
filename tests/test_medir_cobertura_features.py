@@ -20,11 +20,13 @@ from scripts.medir_cobertura_features import (
 )
 
 
-def test_mide_exactamente_las_features_pendientes():
-    """Si alguien añade una cuarta candidata, el script tiene que medirla."""
-    from services.ml.features import FEATURES_PENDIENTES_COBERTURA
+def test_mide_exactamente_las_features_de_procedimiento():
+    """El script sigue midiendo las tres columnas, que ya entraron en `FEATURE_COLUMNS`."""
+    from services.ml.features import FEATURE_COLUMNS, FEATURES_PENDIENTES_COBERTURA
 
-    assert CAMPOS == FEATURES_PENDIENTES_COBERTURA
+    assert CAMPOS == ("procedimiento", "tramitacion", "peso_precio_pct")
+    assert set(CAMPOS) <= set(FEATURE_COLUMNS)
+    assert not set(CAMPOS) & set(FEATURES_PENDIENTES_COBERTURA)
     assert UMBRAL_COBERTURA_PCT == 50.0
 
 
