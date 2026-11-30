@@ -19,6 +19,7 @@ corren contra Postgres.
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -553,15 +554,34 @@ def test_detalle_navarra_lee_la_tabla_de_pliegos():
             tipo="legal",
             uri=f"{_DESCARGA_NAVARRA}1",
             filename="Pliego regulador_20261112111731_CSV.pdf",
-            source_hash=f"navarra-{_COD_NAVARRA}-1",
+            source_hash=f"navarra-{_COD_NAVARRA}-1-"
+            + sha256(b"Pliego regulador_20261112111731_CSV.pdf").hexdigest()[:12],
         ),
         DocumentoReferencia(
             tipo="additional",
             uri=f"{_DESCARGA_NAVARRA}2",
             filename="espd-request.zip",
-            source_hash=f"navarra-{_COD_NAVARRA}-2",
+            source_hash=f"navarra-{_COD_NAVARRA}-2-" + sha256(b"espd-request.zip").hexdigest()[:12],
         ),
     ]
+
+
+def test_detalle_navarra_un_adjunto_sustituido_en_su_hueco_cambia_de_identidad():
+    """El portal pone la hora de subida en el nombre: el mismo ``DOL`` con otro fichero
+    es otro documento, no un refresco del que ya se extrajo."""
+
+    def hash_del_dol_1(nombre: str) -> str | None:
+        pagina = f"""<html><body><table id='tblPliegos'><tr><td>
+          <a href='mtoGeneraDocumento.aspx?DOA={_COD_NAVARRA}&DOL=1' name='{nombre}'>x</a>
+        </td></tr></table></body></html>""".encode()
+        return dp.parse_detalle_navarra(pagina, _COD_NAVARRA)[0].source_hash
+
+    assert hash_del_dol_1("Pliego/PCAP_20261112111731.pdf") != hash_del_dol_1(
+        "Pliego/PCAP_20261120093002.pdf"
+    )
+    assert hash_del_dol_1("Pliego/PCAP_20261112111731.pdf") == hash_del_dol_1(
+        "Otra carpeta/PCAP_20261112111731.pdf"
+    )
 
 
 def test_detalle_navarra_solo_toma_las_descargas_de_su_anuncio():
@@ -958,6 +978,10 @@ class _RepoFalso:
     def __init__(self, filas: list[dict[str, Any]]) -> None:
         self.filas = filas
         self.escritos: dict[str, list[DocumentoReferencia]] = {}
+        #: El ``origen`` con el que se escribió cada fila.
+        self.origenes: dict[str, str | None] = {}
+        #: Si cada escritura afirmó traer la lista entera de la fuente.
+        self.completas: dict[str, bool] = {}
         #: Llamadas a ``upsert_meta_batch``; las filas de ``fallan`` no se escriben.
         self.lotes = 0
         self.fallan: set[str] = set()
@@ -973,17 +997,27 @@ class _RepoFalso:
     def andalucia_para_documentos(self, limit: int = 60) -> list[dict[str, Any]]:
         return self.filas[:limit]
 
-    def upsert_meta(self, licitacion_id: str, refs: list[DocumentoReferencia]) -> int:
+    def upsert_meta(
+        self,
+        licitacion_id: str,
+        refs: list[DocumentoReferencia],
+        *,
+        origen: str | None = None,
+        lista_completa: bool = False,
+    ) -> int:
         self.escritos[licitacion_id] = refs
+        self.origenes[licitacion_id] = origen
+        self.completas[licitacion_id] = lista_completa
         return len(refs)
 
     def upsert_meta_batch(
-        self, docs_por_lic: dict[str, list[DocumentoReferencia]]
+        self, docs_por_lic: dict[str, list[DocumentoReferencia]], *, origen: str | None = None
     ) -> dict[str, Exception]:
         self.lotes += 1
         for lic, refs in docs_por_lic.items():
             if lic not in self.fallan:
                 self.escritos[lic] = refs
+                self.origenes[lic] = origen
         return {lic: RuntimeError("roto") for lic in docs_por_lic if lic in self.fallan}
 
 
@@ -1031,6 +1065,9 @@ def test_si_la_ficha_pscp_no_se_publica_sus_pliegos_van_al_anuncio_ted(repo_fals
     assert repo.escritos["ted:675385-2026"] == repo.escritos["pscp:2026/6150/1428"]
     assert len(repo.escritos["ted:675385-2026"]) == 5
     assert (resumen.con_documentos, resumen.emparejadas) == (2, 0)
+    # Ficha leída sin error: las dos escrituras traen la lista entera de la PSCP.
+    assert repo.origenes == {"pscp:2026/6150/1428": "pscp", "ted:675385-2026": "pscp"}
+    assert repo.completas == {"pscp:2026/6150/1428": True, "ted:675385-2026": True}
 
 
 def test_completar_pscp_corta_tras_cinco_fallos_seguidos(repo_falso, monkeypatch):
@@ -1118,7 +1155,24 @@ def test_completar_andalucia_escribe_los_pliegos_de_cada_vigente(repo_falso):
 
     assert len(repo.escritos["placsp_agregadas:EICE21:EXPT26-00040"]) == 3
     assert set(repo.escritos) == {"placsp_agregadas:EICE21:EXPT26-00040"}
+    assert repo.origenes == {"placsp_agregadas:EICE21:EXPT26-00040": "andalucia"}
+    assert repo.completas == {"placsp_agregadas:EICE21:EXPT26-00040": True}
     assert (resumen.candidatas, resumen.con_documentos, resumen.referencias) == (2, 1, 3)
+
+
+def test_completar_andalucia_no_da_la_lista_por_entera_si_el_expediente_ya_no_esta_publicado(
+    repo_falso,
+):
+    """Al resolverse, la Junta pasa a ``Inactivo`` todos los pliegos: no es una rectificación."""
+    datos = json.loads(_FIXTURE_ANDALUCIA.read_bytes())
+    datos["hits"]["hits"][0]["_source"]["estado"] = {"codigo": "RES", "nombre": "Resuelto"}
+    repo = repo_falso([{"id_externo": "a:1", "url": _FICHA_ANDALUCIA}])
+
+    dp.completar_documentos_andalucia(
+        pausa_s=0, obtener=lambda url, cuerpo: json.dumps(datos).encode()
+    )
+
+    assert repo.completas == {"a:1": False}
 
 
 def test_completar_andalucia_corta_tras_cinco_fallos_seguidos(repo_falso):

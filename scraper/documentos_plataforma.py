@@ -84,6 +84,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+from hashlib import sha256
 from itertools import groupby
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -95,6 +96,7 @@ from db.repositories.documentos import (
     PREFIJO_HASH_ANUNCIO_TED,
     ConvocatoriaTedSinPliegos,
     DocumentoPendiente,
+    Origen,
 )
 from db.upsert import DocumentoReferencia
 from observability import get_logger
@@ -555,12 +557,29 @@ def documentos_de_andalucia(
     Una petición: la misma que hace su web al abrir la ficha. *obtener* existe
     para los tests: por defecto pide de verdad.
     """
+    listado = listado_de_andalucia(url_ficha, obtener=obtener)
+    return None if listado is None else listado[0]
+
+
+def listado_de_andalucia(
+    url_ficha: str | None, *, obtener: Callable[[str, bytes], bytes] | None = None
+) -> tuple[list[DocumentoReferencia], bool] | None:
+    """:func:`documentos_de_andalucia` y si el expediente sigue publicado (``PUB``).
+
+    Lo segundo decide si la lista sirve para dar de baja lo que ya no trae. Al
+    resolverse, la Junta pasa a ``Inactivo`` **todos** los pliegos (el
+    expediente 1019886 el 2026-11-30): eso no es una rectificación, y retirarlos
+    quitaría de la ficha el pliego con el que se licitó.
+    """
     identificador = id_expediente_andalucia(url_ficha)
     if identificador is None:
         return None
     cuerpo = json.dumps({"query": {"match": {"_id": identificador}}}).encode()
     pedir = obtener or (lambda url, datos: _obtener(url, host=_HOST_ANDALUCIA, cuerpo=datos))
-    return parse_detalle_andalucia(json.loads(pedir(_API_ANDALUCIA, cuerpo)))
+    datos = json.loads(pedir(_API_ANDALUCIA, cuerpo))
+    encontrados = _expedientes_andalucia(datos)
+    publicado = len(encontrados) == 1 and _codigo_andalucia(encontrados[0].get("estado")) == "PUB"
+    return parse_detalle_andalucia(datos), publicado
 
 
 def _expediente_andalucia_comparable(expediente: str) -> tuple[str, ...]:
@@ -666,9 +685,9 @@ def codigo_anuncio_navarra(url_ficha: str | None) -> str | None:
 def parse_detalle_navarra(pagina: bytes, cod: str) -> list[DocumentoReferencia]:
     """Los adjuntos de la tabla «Pliegos y documentación complementaria» del anuncio.
 
-    El portal no publica hash ni tipo: la identidad es el anuncio y el orden del
-    adjunto (``DOL``), que es también lo que compone su descarga, y el tipo sale
-    del nombre. Solo los enlaces de este anuncio y con la forma de la descarga,
+    El portal no publica hash ni tipo: la identidad es el anuncio, el orden del
+    adjunto (``DOL``), que es también lo que compone su descarga, y su nombre; el
+    tipo sale del nombre. Solo los enlaces de este anuncio y con la forma de la descarga,
     para que un valor raro no componga otra ruta.
     """
     referencias: dict[str, DocumentoReferencia] = {}
@@ -689,9 +708,10 @@ def parse_detalle_navarra(pagina: bytes, cod: str) -> list[DocumentoReferencia]:
                 tipo=tipo,
                 uri=f"{_SICP_NAVARRA}/mtoGeneraDocumento.aspx?DOA={cod}&DOL={orden}",
                 filename=nombre or None,
-                # shortcut: un adjunto que el portal sustituye en el mismo `DOL` no se
-                # vuelve a descargar; cambiar a un hash del contenido si se mide que pasa.
-                source_hash=f"navarra-{cod}-{orden}",
+                # El nombre lleva la hora de subida (`…_20261112111731_CSV.pdf`): un
+                # adjunto sustituido en el mismo `DOL` cambia de identidad. v193 rellena
+                # las filas viejas con este mismo cálculo sobre `filename`.
+                source_hash=f"navarra-{cod}-{orden}-{sha256(nombre.encode()).hexdigest()[:12]}",
             ),
         )
     return list(referencias.values())
@@ -733,7 +753,7 @@ PedirAlOrigen = Callable[[str, bytes | None], bytes]
 
 def _buscar_en_origen(
     urls: Sequence[str], expediente: str | None
-) -> tuple[str, Callable[[PedirAlOrigen], list[DocumentoReferencia] | None]] | None:
+) -> tuple[Origen, Callable[[PedirAlOrigen], list[DocumentoReferencia] | None]] | None:
     """El portal de origen que se reconoce en *urls* y cómo pedirle los pliegos, o ``None``.
 
     No hay red aquí: solo se decide. Gana el enlace que lleva a un expediente
@@ -823,7 +843,7 @@ def completar_documentos_ted(*, limite: int = 300) -> ResumenDocumentos:
         if referencia is not None:
             por_fila[id_externo] = [referencia]
     try:
-        fallos = repo.upsert_meta_batch(por_fila)
+        fallos = repo.upsert_meta_batch(por_fila, origen="ted")
     except Exception as e:
         fallos = dict.fromkeys(por_fila, e)
     for id_externo, error in fallos.items():
@@ -901,7 +921,7 @@ def completar_pliegos_ted_en_origen(
         if not documentos:
             continue
         try:
-            repo.upsert_meta(fila["destino"], documentos)
+            repo.upsert_meta(fila["destino"], documentos, origen=portal)
         except Exception as e:
             resumen.fallidas += 1
             resumen.errores.append(f"{id_externo}: {e}")
@@ -1070,7 +1090,9 @@ def completar_documentos_pscp(
             continue
         if detalle.documentos:
             try:
-                repo.upsert_meta(id_externo, detalle.documentos)
+                # Leída sin error, es la lista entera del anuncio: lo que ya no trae
+                # es una versión que la PSCP sustituyó.
+                repo.upsert_meta(id_externo, detalle.documentos, origen="pscp", lista_completa=True)
             except Exception as e:
                 resumen.fallidas += 1
                 resumen.errores.append(f"{id_externo}: {e}")
@@ -1083,7 +1105,9 @@ def completar_documentos_pscp(
                 resumen.emparejadas += len(republicaciones.marcadas)
                 for id_ted in republicaciones.sin_canonica_visible:
                     if detalle.documentos:
-                        repo.upsert_meta(id_ted, detalle.documentos)
+                        repo.upsert_meta(
+                            id_ted, detalle.documentos, origen="pscp", lista_completa=True
+                        )
                         resumen.con_documentos += 1
                         resumen.referencias += len(detalle.documentos)
             except Exception as e:
@@ -1123,7 +1147,7 @@ def completar_documentos_andalucia(
         resumen.candidatas += 1
         id_externo = str(fila["id_externo"])
         try:
-            documentos = documentos_de_andalucia(fila.get("url"), obtener=pedir)
+            listado = listado_de_andalucia(fila.get("url"), obtener=pedir)
         except Exception as e:
             fallos_seguidos += 1
             resumen.fallidas += 1
@@ -1133,13 +1157,13 @@ def completar_documentos_andalucia(
             if pausa_s:
                 time.sleep(pausa_s)
         fallos_seguidos = 0
+        documentos, publicado = listado or ([], False)
         if not documentos:
             continue
         try:
-            # shortcut: una versión que la Junta pasa a `Inactivo` y ya se guardó
-            # sigue como documento (como en PSCP y PLACSP); retirarla cuando
-            # `upsert_meta` sepa dar de baja lo que la fuente ya no lista.
-            repo.upsert_meta(id_externo, documentos)
+            # Leída sin error y con el expediente publicado, la lista es entera:
+            # una versión que la Junta pasó a `Inactivo` se retira.
+            repo.upsert_meta(id_externo, documentos, origen="andalucia", lista_completa=publicado)
         except Exception as e:
             resumen.fallidas += 1
             resumen.errores.append(f"{id_externo}: {e}")

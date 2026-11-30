@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-11-25
 
-Revisión Alembic aplicada: `v192_api_keys_validar_dueno`.
+Revisión Alembic aplicada: `v193_documentos_origen_retirado`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -473,6 +473,8 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, page_number)`
 | `created_at_ts` | `timestamp with time zone` | sí |
 | `fetched_at_ts` | `timestamp with time zone` | sí |
 | `updated_at_ts` | `timestamp with time zone` | sí |
+| `origen` | `text` | sí |
+| `retirado_at` | `timestamp with time zone` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, uri)`
 

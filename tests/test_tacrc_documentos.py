@@ -55,7 +55,10 @@ def test_registrar_documentos_escribe_todas_las_licitaciones_en_un_lote(monkeypa
         def upsert_meta(self, *_a: object) -> int:
             raise AssertionError("una escritura por licitación")
 
-        def upsert_meta_batch(self, docs: dict[str, list[object]]) -> dict[str, Exception]:
+        def upsert_meta_batch(
+            self, docs: dict[str, list[object]], *, origen: str | None = None
+        ) -> dict[str, Exception]:
+            assert origen == "tacrc"
             lotes.append(docs)
             return {"B": RuntimeError("roto")}
 

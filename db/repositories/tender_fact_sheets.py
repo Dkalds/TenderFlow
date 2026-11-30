@@ -146,7 +146,8 @@ class TenderFactSheetsRepository:
                 "  SELECT DISTINCT d.licitacion_id FROM documento_pages dp "
                 # Un expediente con solo páginas de acta no tiene pliego que
                 # extraer (spec de las puntuaciones del acta, §3.3).
-                "  JOIN documentos d ON d.id = dp.documento_id AND d.tipo <> 'acta'"
+                "  JOIN documentos d ON d.id = dp.documento_id AND d.tipo <> 'acta' "
+                "  AND d.retirado_at IS NULL"
                 "), base AS ("
                 "  SELECT c.licitacion_id, l.tecnologia, l.ml_tecnologias, "
                 "  tf.licitacion_id IS NULL AS sin_ficha, tf.status, "
