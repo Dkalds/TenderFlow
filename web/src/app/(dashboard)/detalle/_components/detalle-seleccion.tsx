@@ -28,6 +28,8 @@ export function descargarSeleccion(rows: LicitacionSummary[]) {
  * «seleccionar todas»: aquí la sustituye una casilla junto al recuento, solo
  * por debajo de `md`. Y la barra pasa a dos líneas (recuento y cerrar arriba,
  * acciones debajo): en una sola medía 556 px y a 375 se salía por los lados.
+ * La X va en el DOM donde se ve, una por tamaño: con `order` el tabulador la
+ * alcanzaría la última estando arriba (WCAG 2.4.3).
  */
 export function DetalleSeleccion({
   seleccionadas,
@@ -48,6 +50,25 @@ export function DetalleSeleccion({
 }) {
   if (seleccionadas === 0) return null;
 
+  // La barra desaparece al vaciarse la selección: con el foco dentro, caería a
+  // `body` y el lector perdería el sitio. Se lleva antes a la fila del cursor.
+  const devolverFoco = () =>
+    document.querySelector<HTMLElement>('[data-detalle-row="cursor"]')?.focus({ preventScroll: true });
+  const limpiar = (className: string) => (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Limpiar selección"
+      className={className}
+      onClick={() => {
+        devolverFoco();
+        onLimpiar();
+      }}
+    >
+      <X aria-hidden="true" />
+    </Button>
+  );
+
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-[calc(68px+var(--alto-barra-inferior))] z-40 flex justify-center max-md:px-3">
       <div className="tf-glass-strong pointer-events-auto flex items-center gap-2 rounded-xl border border-divider px-3.5 py-2.5 shadow-md animate-in fade-in-0 slide-in-from-bottom-2 max-md:w-full max-md:flex-wrap">
@@ -55,11 +76,15 @@ export function DetalleSeleccion({
           className="diana-tactil relative h-3.5 w-3.5 pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-[''] md:hidden" // la diana de la casilla de cada fila
           aria-label="Seleccionar todas las filas de la página"
           checked={todasLaPagina}
-          onCheckedChange={onAlternarPagina}
+          onCheckedChange={() => {
+            if (todasLaPagina) devolverFoco();
+            onAlternarPagina();
+          }}
         />
         <span className="tf-tnum text-tf-body font-semibold max-md:mr-auto">{seleccionadas} seleccionadas</span>
+        {limpiar("md:hidden")}
         <span className="h-4.5 w-px bg-divider max-md:hidden" aria-hidden="true" />
-        <div className="flex items-center gap-2 max-md:order-last max-md:w-full max-md:flex-wrap max-md:[&>*]:flex-auto">
+        <div className="flex items-center gap-2 max-md:w-full max-md:flex-wrap max-md:[&>*]:flex-auto">
           <Tooltip>
             {/* El disparador es el `span`, no el `Button`: cuando el botón
                 está deshabilitado no emite eventos de puntero, y justo ahí es
@@ -94,9 +119,7 @@ export function DetalleSeleccion({
             Seguir
           </Button>
         </div>
-        <Button variant="ghost" size="icon-sm" aria-label="Limpiar selección" onClick={onLimpiar}>
-          <X aria-hidden="true" />
-        </Button>
+        {limpiar("max-md:hidden")}
       </div>
     </div>
   );

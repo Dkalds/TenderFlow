@@ -45,6 +45,34 @@ describe("DetalleSeleccion", () => {
     expect(onAlternarPagina).toHaveBeenCalledOnce();
   });
 
+  it("al desmarcar la página o limpiar, lleva el foco a la fila del cursor antes de desaparecer", () => {
+    const fila = document.createElement("div");
+    fila.dataset.detalleRow = "cursor";
+    fila.tabIndex = 0;
+    document.body.append(fila);
+    try {
+      pintar({ seleccionadas: 3, todasLaPagina: true });
+      fireEvent.click(screen.getByRole("checkbox", { name: "Seleccionar todas las filas de la página" }));
+      expect(document.activeElement).toBe(fila);
+
+      fila.blur();
+      fireEvent.click(screen.getAllByRole("button", { name: "Limpiar selección" })[0]);
+      expect(document.activeElement).toBe(fila);
+    } finally {
+      fila.remove();
+    }
+  });
+
+  it("en móvil la X va en el DOM donde se ve: tras el recuento, antes de las acciones", () => {
+    pintar({ seleccionadas: 2 });
+    const [movil, escritorio] = screen.getAllByRole("button", { name: "Limpiar selección" });
+    expect(movil).toHaveClass("md:hidden");
+    expect(escritorio).toHaveClass("max-md:hidden");
+    const comparar = screen.getByRole("button", { name: "Comparar (2)" });
+    expect(movil.compareDocumentPosition(comparar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(escritorio.compareDocumentPosition(comparar) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+
   it("marca la casilla cuando toda la página está seleccionada", () => {
     pintar({ seleccionadas: 25, todasLaPagina: true });
     expect(screen.getByRole("checkbox", { name: "Seleccionar todas las filas de la página" })).toHaveAttribute(

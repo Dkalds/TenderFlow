@@ -127,6 +127,13 @@ describe("DetalleFila", () => {
     expect(within(celdas[2]).queryByText("Licitación:")).toBeNull();
   });
 
+  it("sin estado, la raya de la celda también dice su columna", () => {
+    const fila = pintar({}, { ...FILA, estado: null } as MergedRow);
+    const celda = within(fila).getAllByRole("cell")[6];
+    expect(celda).toHaveAccessibleName(/^Estado:/);
+    expect(within(celda).getByText("Estado:")).toHaveClass("sr-only", "md:hidden");
+  });
+
   it("da a la fecha límite columna propia, con los días que quedan", () => {
     const fila = pintar();
     expect(within(fila).getByText("24 d para cierre")).toBeInTheDocument();

@@ -252,7 +252,9 @@ export function DetalleFila({
         )}
       </td>
       <td className={cn("px-1", celda)}>
-        {/* Sin `RotuloMovil`: la chapa ya se nombra «Estado: Publicada». */}
+        {/* Con estado, la chapa ya se nombra «Estado: Publicada»; sin él pinta
+            una raya sin nombre, y ahí sí hace falta el rótulo. */}
+        {!row.estado && <RotuloMovil columna="estado" />}
         <StatusBadge value={row.estado} kind="estado" className="text-tf-micro" />
       </td>
       <td className={cn("truncate px-1 pr-3.5 whitespace-nowrap", celda)}>

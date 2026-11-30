@@ -1167,8 +1167,11 @@ cabecera de columnas (el orden se elige en «Ordenar por»).
 
 Cerrado el 2026-11-30: lo que la cabecera de /detalle daba en móvil se reparte.
 Cada celda de dato de la tarjeta lleva el nombre de su columna para el lector
-(`RotuloMovil`, `sr-only md:hidden`: «Importe: 942.990 €»), salvo «Estado», que
-ya se nombra en la chapa, y el título, que es el nombre de la fila. Se descartó
+(`RotuloMovil`, `sr-only md:hidden`: «Importe: 942.990 €»), salvo «Estado» con
+valor, que ya se nombra en la chapa con un `aria-label` (lo lee Chromium; si
+VoiceOver o TalkBack lo ignoran sobre un `span`, no está comprobado), y el
+título, que es el nombre de la fila. Al vaciar la selección desde la barra, el
+foco pasa a la fila del cursor en vez de caer a `body`. Se descartó
 dejar la cabecera oculta solo a la vista: sus botones de orden y su casilla
 serían paradas de foco invisibles, y con la tabla en `display: block` cada motor
 decide si conserva la semántica de tabla. «Seleccionar todas las filas de la
