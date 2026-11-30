@@ -408,19 +408,22 @@ class ScoringMixin:
         *,
         hoy_iso: str,
         hasta_iso: str,
+        limite: int,
     ) -> list[dict[str, Any]]:
         """Licitaciones con fecha_limite en (hoy, hoy+dias] — la ventana del pipeline.
 
-        Proyección acotada por construcción: la ventana de vencimientos (≤365
-        días) es una fracción pequeña de la tabla, y los buckets/scoring
-        posteriores operan en Python sobre ese resultado ya reducido.
+        Como mucho ``limite`` filas, las de plazo más próximo (ADR-026, camino
+        2): el scoring de la ventana es Python, así que no hay agregado SQL que
+        la sustituya. Quien llama pide una fila de más para saber si cortó y lo
+        declara en la respuesta. ``id_externo`` desempata para que el corte sea
+        el mismo en cada lectura.
         """
         where, params = _build_where(filters, presentacion=True)
         guard = iso_guard("fecha_limite")
         sql = (
             f"SELECT {self._SCORING_COLS} FROM licitaciones "
             f"WHERE {where} AND {guard} AND fecha_limite > %s AND fecha_limite < %s "
-            "ORDER BY fecha_limite"
+            "ORDER BY fecha_limite, id_externo LIMIT %s"
         )
         with connect_read() as c:
-            return rows_to_dicts(c.execute(sql, [*params, hoy_iso, hasta_iso]))
+            return rows_to_dicts(c.execute(sql, [*params, hoy_iso, hasta_iso, limite]))

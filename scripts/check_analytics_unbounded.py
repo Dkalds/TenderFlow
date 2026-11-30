@@ -39,15 +39,15 @@ _SERVICIOS = _REPO_ROOT / "services" / "analytics"
 _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 
 #: Violaciones vivas el 2026-09-06 (ocho; siete desde el 2026-09-18; seis desde el 2026-09-19;
-#: cinco desde el 2026-12-01). **Solo puede encoger.**
+#: cuatro desde el 2026-12-01). **Solo puede encoger.**
 #:
 #: Formato `fichero::metodo`, con el fichero relativo a `db/repositories/`
 #: (`aggregates/scoring.py::…` desde que `aggregates` es un paquete). Añadir una entrada es declarar que se introduce un
 #: escaneo sin cota alcanzable desde la analítica: una decisión explícita, no un
 #: descuido.
 #:
-#: Ninguna de estas cinco se arregla con un `LIMIT` puesto encima: todas acotan
-#: hoy por filtro (patrón UTE, ventana de fechas, estado abierto) y ponerles un
+#: Ninguna de estas cuatro se arregla con un `LIMIT` puesto encima: todas acotan
+#: hoy por filtro (patrón UTE, órgano, estado abierto) y ponerles un
 #: tope constante **truncaría el resultado en silencio** — un Radar con 300 de
 #: 400 candidatas, un forecast sobre media serie. Lo que piden es o bien agregar
 #: en SQL (ADR-023) o bien una cota con `truncado: true` declarado en la
@@ -71,6 +71,11 @@ _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 #: (`baja_conteo_por_origen`) y una lectura por `= ANY(%s)` de los ids del lote
 #: (`baja_p50_por_ids`), con test de paridad del score
 #: (`tests/test_margen_p50_por_ids_paridad.py`).
+#:
+#: `pipeline_window` salió el mismo día por el otro camino, el de la cota
+#: declarada (ADR-026, camino 2): lee como mucho `TOPE_VENTANA` filas, las de
+#: plazo más próximo, y `PipelineResult` declara `truncado` y `cubre_hasta`
+#: cuando corta. Medido entonces: 760 filas en la ventana de 365 días.
 ALLOWLIST: frozenset[str] = frozenset(
     {
         # Filas de adjudicación de UN patrón de UTE. Acotadas por el filtro; el
@@ -83,9 +88,8 @@ ALLOWLIST: frozenset[str] = frozenset(
         # (`adjudicaciones_para_forecast`) salieron el 2026-09-18: leen por
         # `= ANY(%s)` los ids de esta proyección, así que su cota es esta.
         "aggregates/calidad_forecast.py::retendering_universe",
-        # Proyecciones acotadas por filtro (un órgano, una ventana de fechas).
+        # Proyección acotada por filtro (un órgano).
         "aggregates/scoring.py::licitaciones_por_organo",
-        "aggregates/scoring.py::pipeline_window",
         # El universo puntuable del Radar. Truncarlo es truncar el Radar, así
         # que su cota tiene que venir con `truncado` en la respuesta.
         "aggregates/scoring.py::scoring_candidates",

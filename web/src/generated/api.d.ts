@@ -13495,6 +13495,11 @@ export interface components {
              * @default 0
              */
             calientes: number;
+            /**
+             * Cubre Hasta
+             * @description Con `truncado`, el primer plazo que quedó fuera: están todas las licitaciones de la ventana con `fecha_limite` anterior y ninguna a partir de él. `null` si la ventana se leyó entera.
+             */
+            cubre_hasta?: string | null;
             /** Por Horizonte */
             por_horizonte?: components["schemas"]["HorizonteCount"][];
             /** Por Trimestre */
@@ -13504,6 +13509,12 @@ export interface components {
              * @default 0
              */
             total_en_plazo: number;
+            /**
+             * Truncado
+             * @description La ventana tenía más licitaciones que el tope de lectura del pipeline: los totales, los KPIs y las listas cubren solo las de plazo anterior a `cubre_hasta`.
+             * @default false
+             */
+            truncado: boolean;
             /** Upcoming */
             upcoming?: components["schemas"]["PipelineEntry"][];
             /** Urgencia Valor */
