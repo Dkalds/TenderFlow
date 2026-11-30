@@ -27,6 +27,10 @@ from db.repositories.publico import (
 # Corpus
 # ---------------------------------------------------------------------------
 
+#: Claves de :class:`FilaLicitacionPublica` que no son columnas: el SELECT las
+#: calcula (``organo_slug``, de ``_organo_slug_sql``).
+_DERIVADAS = ("organo_slug",)
+
 _TITULO_LARGO = "Servicio de mantenimiento de sistemas"  # 36 caracteres, pasa el umbral
 _DESCRIPCION_LARGA = "d" * 200
 
@@ -159,7 +163,7 @@ def test_la_forma_tipada_es_la_misma_allowlist_y_en_el_mismo_orden():
     campo nuevo en la ruta; si fuera al revés, la ruta leería una clave que el
     ``SELECT`` no trae.
     """
-    assert tuple(get_type_hints(FilaLicitacionPublica)) == _COLS_PUBLICAS
+    assert tuple(get_type_hints(FilaLicitacionPublica)) == (*_COLS_PUBLICAS, *_DERIVADAS)
 
 
 def test_las_filas_de_ficha_y_listado_traen_los_tipos_que_declara_su_forma(corpus, repo):
@@ -223,6 +227,8 @@ def test_una_fila_con_los_opcionales_a_null_tambien_cabe_en_su_forma(corpus, rep
         "duracion_unidad",
         "provincia",
         "nuts_code",
+        # Sin órgano no hay página a la que enlazar: NULL, no cadena vacía.
+        "organo_slug",
     }
     ficha = repo.ficha("P-02")
     [del_listado] = [f for f in repo.listar(limite=200) if f["id_externo"] == "P-02"]
@@ -290,7 +296,9 @@ def test_la_nulabilidad_de_cada_forma_es_la_de_su_columna(tmp_db, forma, tabla):
             (tabla,),
         ).fetchall()
     nulable_en_esquema = {nombre: es_nulable == "YES" for nombre, es_nulable in columnas}
-    tipos = get_type_hints(forma)
+    # Las derivadas no tienen columna que comparar; su nulabilidad la fijan los
+    # tests de filas de arriba (con órgano y sin él).
+    tipos = {k: v for k, v in get_type_hints(forma).items() if k not in _DERIVADAS}
 
     assert {clave: type(None) in get_args(tipo) for clave, tipo in tipos.items()} == {
         clave: nulable_en_esquema.get(clave) for clave in tipos

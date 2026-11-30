@@ -72,6 +72,9 @@ class LicitacionPublica(BaseModel):
     titulo: str
     descripcion: str | None = None
     organo_contratacion: str | None = None
+    #: Slug de la página del órgano (`/licitaciones/organo/{slug}`), calculado
+    #: en SQL con la misma expresión que filtra esa página. `None` sin órgano.
+    organo_slug: str | None = None
     importe: float | None = Field(default=None, ge=0)
     moneda: str | None = None
     cpv: str | None = None

@@ -118,7 +118,7 @@ def _select_publico() -> str:
     ``v133`` (casteada a ``double precision`` y con ``AS importe``, para que el
     tipo de :class:`FilaLicitacionPublica` siga diciendo la verdad) en vez del
     ``real`` heredado. Con el flag apagado es :data:`_SELECT_PUBLICO` byte a
-    byte.
+    byte, seguido de la única derivada, ``organo_slug``.
 
     Lo que **no** se mueve, y es a propósito: el umbral de sustancia
     (``_sustancia_sql``) ni el orden del listado. El primero es la definición
@@ -126,9 +126,13 @@ def _select_publico() -> str:
     ``tests/test_mv_canonicas_definicion.py``), y el segundo ordena por
     ``c.fecha_publicacion`` de esa vista, que no tiene sombra.
     """
-    return ", ".join(
+    columnas = ", ".join(
         importe_select_sql("l") if c == "importe" else f"l.{c}" for c in _COLS_PUBLICAS
     )
+    # El slug que la ficha enlaza sale de la misma expresión que filtra la
+    # página del órgano: calculado en el frontend divergiría en el plegado
+    # (NFD frente a `translate`) y en el recorte, y enlazaría a un 404.
+    return f"{columnas}, nullif({_organo_slug_sql('l')}, '') AS organo_slug"
 
 
 class FilaLicitacionPublica(TypedDict):
@@ -185,6 +189,9 @@ class FilaLicitacionPublica(TypedDict):
     url: str | None
     fuente: str
     fecha_extraccion: str
+    #: Derivada, no columna: el slug de ``organo_contratacion`` que da página
+    #: al órgano (``_organo_slug_sql``), o ``None`` sin órgano.
+    organo_slug: str | None
 
 
 class FilaLotePublico(TypedDict):

@@ -172,6 +172,7 @@ def _a_dto(
         titulo=fila["titulo"],
         descripcion=fila["descripcion"],
         organo_contratacion=fila["organo_contratacion"],
+        organo_slug=fila["organo_slug"],
         importe=fila["importe"],
         moneda=fila["moneda"],
         cpv=fila["cpv"],

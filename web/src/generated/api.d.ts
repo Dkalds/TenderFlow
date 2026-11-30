@@ -11309,6 +11309,8 @@ export interface components {
             nuts_code?: string | null;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            /** Organo Slug */
+            organo_slug?: string | null;
             /** Procedimiento */
             procedimiento?: string | null;
             /** Provincia */
