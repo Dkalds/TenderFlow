@@ -85,6 +85,7 @@ CONECTORES: tuple[Conector, ...] = (
     # terminan al momento (`scraper.connectors.sindicacion_placsp`).
     Conector("placsp_agregadas", "scraper.connectors.placsp_agregadas", 10 * 60),
     Conector("placsp_menores", "scraper.connectors.placsp_menores", 10 * 60),
+    Conector("placsp_consultas", "scraper.connectors.placsp_consultas", 10 * 60),
     Conector("ted", "scraper.connectors.ted", 10 * 60),
 )
 

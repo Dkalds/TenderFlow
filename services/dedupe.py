@@ -72,6 +72,7 @@ from db.sql_fragments import exclude_duplicados_sql as exclude_duplicados_sql
 from db.sql_fragments import periodo_canonico, plegar_organo
 from observability.logging import get_logger
 from observability.runtime_metrics import dedupe_marked_total, dedupe_match_rate
+from services.classification import ESTADOS_PRE_LICITACION
 from services.normalization import normalize_company
 from shared.cpv import cpv4 as _cpv4
 from shared.identidad_placsp import (
@@ -294,9 +295,30 @@ def _rango_canonico(row: dict[str, Any]) -> tuple[int, str, str, str]:
     )
 
 
+def _orden_de_canonica(row: dict[str, Any]) -> tuple[bool, tuple[int, str, str, str]]:
+    """:func:`_rango_canonico` precedido de «es pre-licitación»: menor gana.
+
+    Un anuncio previo (``PRE``) o una consulta preliminar (``CPM``) se publica
+    antes que la licitación que anuncia y, con el mismo órgano, CPV4, año-mes y
+    título, la «más antigua» de :func:`_rango_canonico` lo elegía canónica: la
+    licitación quedaba marcada como su duplicada y salía del Radar. En
+    producción, el 2026-12-01, cinco filas ``PUB`` estaban así detrás de un
+    ``PRE``. Las dos filas pueden seguir emparejándose; lo que cambia es que la
+    licitación gana. «Próximas» no filtra duplicados, así que el anuncio no
+    desaparece de allí.
+
+    shortcut: la vista ``licitaciones_canonicas`` sigue ordenando solo por
+    :func:`db.sql_fragments.orden_canonico_sql`, así que en la superficie
+    pública un ``PRE``/``CPM`` aún puede tapar a una licitación de otra fuente
+    que no sea PLACSP; llevar este criterio allí exige una revisión que
+    reconstruya la vista (OK del dueño, AGENTS.md §6).
+    """
+    return (str(row.get("estado") or "") in ESTADOS_PRE_LICITACION, _rango_canonico(row))
+
+
 def _pick_canonical(a: dict[str, Any], b: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """(canónica, duplicada): PLACSP gana y TED pierde; si no, la más antigua; si no, la de id menor."""
-    return (a, b) if _rango_canonico(a) <= _rango_canonico(b) else (b, a)
+    """(canónica, duplicada): la licitación gana al anuncio previo; luego :func:`_rango_canonico`."""
+    return (a, b) if _orden_de_canonica(a) <= _orden_de_canonica(b) else (b, a)
 
 
 def detect_duplicates(*, fuente: str) -> DedupeResult:
@@ -493,7 +515,7 @@ def detect_republicaciones(*, fuente: str, sin_cursor_desde: str = "") -> Dedupe
         # La canónica se elige sobre el grupo entero y no par a par: con tres o
         # más reemisiones, decidir por pares dejaría a cada duplicada apuntando
         # a una canónica distinta según con quién se comparase.
-        canonica = min(grupo, key=_rango_canonico)
+        canonica = min(grupo, key=_orden_de_canonica)
         if canonica["id_externo"] == row["id_externo"]:
             continue
         marcas.append(

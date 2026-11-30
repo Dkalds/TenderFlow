@@ -541,6 +541,50 @@ def test_una_fila_nueva_no_publicable_se_marca_contra_su_gemela_buena() -> None:
     assert [(m[0], m[1]) for m in marcas] == [("pscp:B", "pscp:A")]
 
 
+@pytest.mark.parametrize("estado_previo", ["PRE", "CPM"])
+def test_el_anuncio_previo_no_tapa_a_la_licitacion_que_anuncia(estado_previo: str) -> None:
+    """Más antiguo y de la misma fuente, ganaba por fecha y la licitación salía del Radar.
+
+    Llega la licitación (``PUB``) en el mismo mes que la consulta o el anuncio
+    previo que la precedió, con el mismo órgano, CPV y título: la licitación
+    es la canónica y la nueva marca no la toca a ella.
+    """
+    nueva = _fila_repub("pscp:licitacion", estado="PUB", fecha_publicacion="2026-03-20")
+    previo = _fila_repub("pscp:previo", estado=estado_previo, fecha_publicacion="2026-03-02")
+
+    assert _correr_detector([nueva], [previo, nueva]) == []
+
+
+def test_la_consulta_nueva_se_marca_contra_la_licitacion_ya_publicada() -> None:
+    """La consulta de ``placsp_consultas`` (rango 1) frente a una licitación de TED (rango 2)."""
+    consulta = _fila_repub("placsp_consultas:L01:1/2026", fuente="placsp_consultas", estado="CPM")
+    ted = _fila_repub("ted:1-2026", fuente="ted", estado="PUB", fecha_publicacion="2026-03-25")
+
+    marcas = _correr_detector([consulta], [consulta, ted])
+
+    assert [(m[0], m[1]) for m in marcas] == [("placsp_consultas:L01:1/2026", "ted:1-2026")]
+
+
+def test_sin_estado_el_orden_de_siempre_no_cambia() -> None:
+    """Las filas sin ``estado`` (``NULL``) siguen la regla de fuente y fecha."""
+    pscp = _fila("pscp:A", fuente="pscp", fecha_publicacion="2026-01-01")
+    ted = _fila("ted:0001", fuente="ted", fecha_publicacion="2020-01-01", estado=None)
+
+    assert _pick_canonical(ted, pscp)[0]["id_externo"] == "pscp:A"
+
+
+def test_la_licitacion_gana_al_anuncio_previo_en_el_dedupe_por_expediente() -> None:
+    """``detect_duplicates`` marca ``confirmed``: el error sacaba la licitación de las métricas."""
+    previo = _fila(
+        "placsp:L01:EXP-1", fuente="placsp", estado="PRE", fecha_publicacion="2026-01-01"
+    )
+    licitacion = _fila("pscp:EXP-1", fuente="pscp", estado="PUB", fecha_publicacion="2026-03-01")
+
+    canonica, duplicada = _pick_canonical(previo, licitacion)
+
+    assert (canonica["id_externo"], duplicada["id_externo"]) == ("pscp:EXP-1", "placsp:L01:EXP-1")
+
+
 def test_la_edicion_de_hace_siete_anos_no_tapa_la_convocatoria_viva() -> None:
     """El mismo objeto licitado en 2019 no es reemisión del licitado en 2026."""
     nueva = _fila_repub("pscp:2026")

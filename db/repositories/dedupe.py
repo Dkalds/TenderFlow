@@ -88,8 +88,11 @@ if TYPE_CHECKING:
 #:
 #: ``valor_estimado`` confirma un BT-22 cuando órgano y título vienen en otro
 #: idioma (``services.dedupe._elegir_canonica_por_referencia``).
+#:
+#: ``estado`` impide que un anuncio previo o una consulta preliminar quede como
+#: canónica de la licitación que anuncian (``services.dedupe._orden_de_canonica``).
 _COLUMNAS = (
-    "l.id_externo, l.organo_contratacion, l.titulo, l.cpv, l.fuente, "
+    "l.id_externo, l.organo_contratacion, l.titulo, l.cpv, l.fuente, l.estado, "
     "l.fecha_publicacion, l.primera_extraccion, l.fecha_extraccion, l.valor_estimado"
 )
 
