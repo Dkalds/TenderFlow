@@ -349,9 +349,10 @@ services:
   # SIN VERIFICAR: que `plan: starter` (512 MB) baste bajo uso real. El proceso
   # es uvicorn + el SDK y un pool de 5 conexiones; las respuestas están acotadas
   # a 100 000 caracteres y `consultar_sql` lee por lotes de 50 filas (para en
-  # cuanto no caben). Las celdas `text`/`varchar`/`xml` llegan ya recortadas de
-  # Postgres; un `json`/`jsonb` o un array enorme sí se carga entero. Si hay OOM,
-  # `standard`.
+  # cuanto no caben). Las celdas `text`/`varchar`/`xml`, los `json`/`jsonb`, los
+  # arrays (nativos y de tipos propios/enums) y los tipos sin tope (`bit`,
+  # `tsvector`, `record`…) llegan ya recortados de Postgres (y los `bytea` ni se
+  # transfieren). Si aun así hay OOM, `standard`.
   #
   # `APP_PROFILE: mcp` es un perfil propio (config/settings.py): no es la API
   # (con `api` los validadores de `Settings` exigirían `API_HMAC_SECRET`,
@@ -435,6 +436,20 @@ services:
       # dejaría de verificar. Sin ella `log_action` no lanza (no rompe la
       # petición) pero tampoco escribe: el MCP funcionaría sin dejar rastro.
       - key: AUDIT_HMAC_KEY
+        sync: false
+      # Misma API_HMAC_SECRET que la API: permite validar la credencial
+      # `metrics:read` en `GET /metrics` del MCP (scrape de Prometheus).
+      - key: API_HMAC_SECRET
+        sync: false
+      # Misma clave Fernet que la API: necesaria para que los administradores
+      # con 2FA TOTP activado puedan completar el consentimiento del MCP. Sin
+      # ella, las cuentas con TOTP fallan cerrado y las que no tienen TOTP
+      # siguen funcionando con normalidad.
+      - key: TOTP_ENCRYPTION_KEY
+        sync: false
+      # Sentry (observability/sentry.py): captura errores internos de tools y
+      # del proveedor OAuth bajo `service=tenderflow-mcp`.
+      - key: SENTRY_DSN
         sync: false
       # Presupuesto de conexiones al pooler de Supabase (ver la nota larga de
       # `tenderflow-api`): el tráfico de la app es mínimo (login y tokens).

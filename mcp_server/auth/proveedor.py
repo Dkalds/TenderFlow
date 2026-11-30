@@ -9,8 +9,10 @@ Cómo lo maneja el SDK (``mcp==2.3.0``)
 - ``/register`` (DCR) → :meth:`ProveedorTenderFlow.register_client`.
 - ``/authorize`` → :meth:`~ProveedorTenderFlow.authorize`: guarda la petición
   (``pendiente``, 10 min) y manda a Google. Google vuelve a nuestro callback,
-  que llama a :meth:`~ProveedorTenderFlow.completar_login` (no es parte del
-  protocolo del SDK; la ruta la monta el servidor).
+  que llama a :meth:`~ProveedorTenderFlow.iniciar_consentimiento`, muestra la
+  pantalla de consentimiento (+ TOTP si la cuenta lo tiene) y al confirmar
+  llama a :meth:`~ProveedorTenderFlow.confirmar_consentimiento` (ambas rutas
+  las monta el servidor).
 - ``/token`` con ``authorization_code``: el SDK llama a
   ``load_authorization_code``, comprueba él mismo caducidad, cliente,
   ``redirect_uri`` y PKCE, y luego ``exchange_authorization_code``.
@@ -30,10 +32,12 @@ import functools
 import hashlib
 import hmac
 import json
+import re
 import secrets
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, ParamSpec, Protocol, TypeVar
 from urllib.parse import urlsplit
@@ -58,7 +62,8 @@ from config.settings import mcp_redirect_uris_extra
 from db import mcp_oauth
 from db.audit import log_action
 from db.mcp_oauth import TipoToken, TokenNuevo
-from db.totp import has_confirmed_totp
+from db.rate_limits import clear_mfa_attempts, is_mfa_locked_out, record_failed_mfa
+from db.totp import get_totp_secret, has_confirmed_totp, use_recovery_code, verify_totp
 from db.users import get_active_user_by_email_ci, get_user_by_id
 from mcp_server.auth.google import ClienteGoogle
 from observability.logging import get_logger
@@ -67,13 +72,18 @@ from services.rate_limiting import get_rate_limiter
 from shared.auth_core import generate_oauth_state, oauth_state_nonce, verify_oauth_state
 
 __all__ = [
+    "COOKIE_CONSENTIMIENTO",
     "COOKIE_LOGIN",
     "REDIRECTS_CLAUDE",
+    "TTL_CONSENTIMIENTO",
     "AlmacenOAuth",
     "AlmacenOAuthPostgres",
+    "ConsentimientoPendiente",
+    "ErrorConsentimiento",
     "ProveedorTenderFlow",
     "auditar_oauth",
     "ip_cliente",
+    "ligadura_de_consentimiento",
     "ligadura_de_login",
     "ligadura_navegador",
     "redirect_uri_admitido",
@@ -87,11 +97,48 @@ T = TypeVar("T")
 
 #: Vidas (segundos), de las Global Constraints.
 TTL_PENDIENTE = 600
+#: Vida de la pantalla de consentimiento/TOTP tras volver de Google.
+TTL_CONSENTIMIENTO = 300
 TTL_CODIGO = 60
 TTL_ACCESS = 3600
 TTL_REFRESH = 30 * 86400
 #: Cuánto vale la última comprobación de «sigue siendo admin» de un usuario.
 CACHE_ADMIN = 60
+
+#: Cookie que liga la pantalla de consentimiento/TOTP al navegador que volvió de Google.
+COOKIE_CONSENTIMIENTO = "mcp_consent"
+_FASE_CONSENTIMIENTO = "consentimiento"
+_RE_CODIGO_MFA = re.compile(r"^(?:[0-9]{6}|[0-9a-fA-F]{16})$")
+
+
+@dataclass(frozen=True)
+class ConsentimientoPendiente:
+    """Datos para renderizar la pantalla de consentimiento (y TOTP si la cuenta lo tiene)."""
+
+    token: str
+    email: str
+    client_id: str
+    client_name: str | None
+    redirect_uri: str
+    scopes: tuple[str, ...]
+    requiere_totp: bool
+
+
+class ErrorConsentimiento(Exception):
+    """Error al confirmar consentimiento o verificar TOTP (reintentable salvo 503)."""
+
+    def __init__(
+        self,
+        mensaje: str,
+        *,
+        status_code: int = 400,
+        consentimiento: ConsentimientoPendiente | None = None,
+    ) -> None:
+        super().__init__(mensaje)
+        self.mensaje = mensaje
+        self.status_code = status_code
+        self.consentimiento = consentimiento
+
 
 #: Topes de lo que el DCR abierto y ``/authorize`` escriben en la base (R18).
 MAX_CHARS_CLIENT_NAME = 200
@@ -264,6 +311,17 @@ def ligadura_de_login(nonce: str) -> str:
     return hmac.new(clave, f"mcp-login:{nonce}".encode(), hashlib.sha256).hexdigest()
 
 
+def ligadura_de_consentimiento(token: str) -> str:
+    """Valor de la cookie :data:`COOKIE_CONSENTIMIENTO`: ``HMAC-SHA256(SIGNING_KEY, token)``.
+
+    Liga el formulario ``POST /oauth/consentimiento`` al navegador que recibió
+    la página tras el callback de Google (protección CSRF y contra reenvío de
+    enlaces).
+    """
+    clave = settings.SIGNING_KEY.get_secret_value().encode()
+    return hmac.new(clave, f"mcp-consent:{token}".encode(), hashlib.sha256).hexdigest()
+
+
 def _es_loopback(uri: str) -> bool:
     """``http://localhost`` o ``http://127.0.0.1``, con cualquier puerto y ruta, sin fragmento.
 
@@ -359,6 +417,12 @@ class ProveedorTenderFlow(
         usuario_por_id: Callable[[int], dict[str, Any] | None] = get_user_by_id,
         acceso_permitido: Callable[[str], bool] = acceso_oauth_permitido,
         totp_requerido: Callable[[int], bool] = has_confirmed_totp,
+        totp_secreto: Callable[[int], Mapping[str, object] | None] = get_totp_secret,
+        totp_verificar: Callable[[str, str], bool] = verify_totp,
+        totp_recovery: Callable[[int, str], bool] = use_recovery_code,
+        mfa_bloqueado: Callable[..., tuple[bool, float]] = is_mfa_locked_out,
+        mfa_apuntar_fallo: Callable[..., int] = record_failed_mfa,
+        mfa_limpiar_fallos: Callable[[int], None] = clear_mfa_attempts,
         reloj: Callable[[], float] = time.time,
         auditar: Callable[[str, int | None, Mapping[str, object]], None] = auditar_oauth,
         limitar: Callable[[str, int, int], bool] = _limitar_real,
@@ -369,6 +433,12 @@ class ProveedorTenderFlow(
         self._usuario_por_id = usuario_por_id
         self._acceso_permitido = acceso_permitido
         self._totp_requerido = totp_requerido
+        self._totp_secreto = totp_secreto
+        self._totp_verificar = totp_verificar
+        self._totp_recovery = totp_recovery
+        self._mfa_bloqueado = mfa_bloqueado
+        self._mfa_apuntar_fallo = mfa_apuntar_fallo
+        self._mfa_limpiar_fallos = mfa_limpiar_fallos
         self._reloj = reloj
         self._auditar_sync = auditar
         self._limitar = limitar
@@ -385,50 +455,55 @@ class ProveedorTenderFlow(
     ) -> None:
         await _en_hilo(self._auditar_sync, accion, user_id, detalle)
 
-    def _admite(self, fila: Mapping[str, Any] | None) -> tuple[int | None, str]:
+    def _admite(
+        self, fila: Mapping[str, Any] | None, *, comprobar_acceso: bool = True
+    ) -> tuple[int | None, str]:
         """La regla de acceso sobre una fila de ``users``: ``(user_id, motivo)``."""
         if fila is None or fila.get("deactivated_at") is not None:
             return None, "sin_usuario_activo"
         if fila.get("is_admin") != 1:
             return None, "no_admin"
-        if not self._acceso_permitido(str(fila.get("email") or "")):
+        if comprobar_acceso and not self._acceso_permitido(str(fila.get("email") or "")):
             return None, "fuera_de_allowlist"
         return int(fila["id"]), ""
 
-    def _resolver_admin(self, email: str, sub: str) -> tuple[int | None, str]:
-        """El ``usuario_activo_admin`` del login: ``(users.id, "")`` o ``(None, motivo)``.
+    def _resolver_admin(self, email: str, sub: str) -> tuple[int | None, str, bool]:
+        """El ``usuario_activo_admin`` del login: ``(users.id, "", requiere_totp)`` o ``(None, motivo, False)``.
 
         Síncrona: allowlist, cuenta activa (correo sin distinguir mayúsculas) e
-        ``is_admin``; además, lo que el login web exige y el MCP no podía
-        ignorar. Una cuenta ligada a otro proveedor, o a otro ``sub`` de Google,
-        no se da a esta identidad (ADR-037: que dos proveedores digan el mismo
-        correo no basta). Y con TOTP confirmado se deniega: el MCP no tiene
-        pantalla donde pedir el segundo factor, y dejar entrar con solo Google
-        saltaría el que la cuenta tiene activado en la web. Devuelve el motivo
-        para auditar la denegación.
+        ``is_admin``; además, la regla de vinculación de proveedor (ADR-037: una
+        cuenta ligada a otro proveedor o a otro ``sub`` de Google no se entrega).
+        Si la cuenta tiene TOTP confirmado se marca ``requiere_totp=True`` para
+        exigirlo en la pantalla de consentimiento en vez de bloquear al admin.
         """
         if not self._acceso_permitido(email):
-            return None, "fuera_de_allowlist"
+            return None, "fuera_de_allowlist", False
         fila = self._usuarios(email)
-        user_id, motivo = self._admite(fila)
+        # Reutilizar la comprobación de allowlist cuando la fila tiene el mismo
+        # correo (insensible a mayúsculas): evita consultar `access_grants` dos
+        # veces en Postgres durante el mismo login.
+        mismo_email = (
+            fila is not None
+            and str(fila.get("email") or "").strip().lower() == email.strip().lower()
+        )
+        user_id, motivo = self._admite(fila, comprobar_acceso=not mismo_email)
         if user_id is None or fila is None:
-            return None, motivo
+            return None, motivo, False
         if fila.get("oauth_provider") not in (None, "", "google") or fila.get("oauth_sub") not in (
             None,
             "",
             sub,
         ):
-            return None, "cuenta_de_otro_proveedor"
-        if self._totp_requerido(user_id):
-            return None, "totp_requerido"
-        return user_id, ""
+            return None, "cuenta_de_otro_proveedor", False
+        return user_id, "", bool(self._totp_requerido(user_id))
 
-    async def _usuario_sigue_admin(self, user_id: int) -> bool:
+    async def _usuario_sigue_admin(self, user_id: int, *, usar_cache: bool = True) -> bool:
         """Re-comprobación por petición (``is_admin``, ``deactivated_at``, allowlist), cacheada 60 s."""
         ahora = self._reloj()
-        cacheado = self._cache_admin.get(user_id)
-        if cacheado is not None and cacheado[0] > ahora:
-            return cacheado[1]
+        if usar_cache:
+            cacheado = self._cache_admin.get(user_id)
+            if cacheado is not None and cacheado[0] > ahora:
+                return cacheado[1]
 
         def _comprobar() -> bool:
             return self._admite(self._usuario_por_id(user_id))[0] is not None
@@ -510,6 +585,14 @@ class ProveedorTenderFlow(
         """Cuota por IP del cliente; sin IP conocida no limita (rigen solo los globales)."""
         ip = ip_cliente.get()
         return ip is None or await self._cabe(f"{prefijo}:ip:{ip}", maximo, ventana)
+
+    async def permitir_ruta_oauth(
+        self, prefijo: str, max_ip: int, max_global: int, ventana: int
+    ) -> bool:
+        """Cuota por IP y global para las rutas HTML de OAuth (callback y consentimiento)."""
+        return await self._cabe_por_ip(prefijo, max_ip, ventana) and await self._cabe(
+            prefijo, max_global, ventana
+        )
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
         """El cliente registrado, si **todos** sus ``redirect_uris`` siguen en la allowlist.
@@ -610,15 +693,21 @@ class ProveedorTenderFlow(
         )
         return self._google.url_autorizacion(state)
 
-    async def completar_login(self, state: str, code: str | None, error: str | None) -> str:
-        """Callback de Google: devuelve la URL del cliente a la que redirigir.
+    async def iniciar_consentimiento(
+        self, state: str, code: str | None, error: str | None
+    ) -> ConsentimientoPendiente | str:
+        """Callback de Google: verifica identidad y abre la pantalla de consentimiento.
 
         Con el ``state`` inválido, caducado o ya usado no hay a quién volver:
-        :class:`AuthorizeError` (``invalid_request``). Recuperada la petición,
-        cualquier denegación vuelve al cliente con ``error=access_denied`` y su
-        ``state`` original; el éxito, con un código de 60 s y un solo uso.
+        :class:`AuthorizeError` (``invalid_request``). Si Google deniega o la
+        cuenta no es un admin admitido, devuelve directamente la URL de vuelta
+        al cliente con ``error=access_denied`` (``str``). Si es un admin válido,
+        guarda un token de consentimiento (5 min, en ``mcp_oauth_tokens`` con
+        ``kind="pendiente"``) y devuelve :class:`ConsentimientoPendiente` para
+        confirmar cliente, ``redirect_uri`` y TOTP (si la cuenta lo tiene).
         """
-        if not verify_oauth_state(state):
+        # `verify_oauth_state` consulta el almacén de nonces (Redis): fuera del loop.
+        if not await _en_hilo(verify_oauth_state, state):
             raise AuthorizeError("invalid_request", "state inválido o caducado")
         nonce = oauth_state_nonce(state)
         if nonce is None:  # pragma: no cover — verify_oauth_state ya exige la forma
@@ -626,8 +715,14 @@ class ProveedorTenderFlow(
         pendiente, _ = await _en_hilo(self._almacen.consumir_token, nonce, "pendiente")
         if pendiente is None:
             raise AuthorizeError("invalid_request", "petición de autorización caducada o ya usada")
+        datos_pendiente: Mapping[str, object] = pendiente["datos"] or {}
+        if (
+            pendiente.get("user_id") is not None
+            or datos_pendiente.get("fase") == _FASE_CONSENTIMIENTO
+        ):
+            raise AuthorizeError("invalid_request", "petición de autorización no válida")
 
-        params = AuthorizationParams.model_validate(pendiente["datos"])
+        params = AuthorizationParams.model_validate(datos_pendiente)
         destino = str(params.redirect_uri)
         client_id = str(pendiente["client_id"])
 
@@ -643,9 +738,156 @@ class ProveedorTenderFlow(
         identidad = await self._google.identidad(code, nonce)
         if identidad is None:
             return await _denegar("google")
-        user_id, motivo = await _en_hilo(self._resolver_admin, identidad.email, identidad.sub)
+        user_id, motivo, requiere_totp = await _en_hilo(
+            self._resolver_admin, identidad.email, identidad.sub
+        )
         if user_id is None:
             return await _denegar(motivo, identidad.email.strip().lower())
+
+        cliente = await _en_hilo(self._almacen.obtener_cliente, client_id)
+        client_name = (
+            str(cliente["client_name"]) if cliente and cliente.get("client_name") else None
+        )
+        email_norm = identidad.email.strip().lower()
+        scopes = list(pendiente["scopes"])
+        token_consentimiento = secrets.token_urlsafe(32)
+        await _en_hilo(
+            self._almacen.guardar_token,
+            token_consentimiento,
+            kind="pendiente",
+            client_id=client_id,
+            user_id=user_id,
+            family_id=None,
+            scopes=scopes,
+            datos={
+                "fase": _FASE_CONSENTIMIENTO,
+                "email": email_norm,
+                "client_name": client_name,
+                "requiere_totp": requiere_totp,
+                "params": params.model_dump(mode="json"),
+            },
+            expires_at=self._caduca(TTL_CONSENTIMIENTO),
+        )
+        return ConsentimientoPendiente(
+            token=token_consentimiento,
+            email=email_norm,
+            client_id=client_id,
+            client_name=client_name,
+            redirect_uri=destino,
+            scopes=tuple(scopes),
+            requiere_totp=requiere_totp,
+        )
+
+    def _verificar_totp_sync(self, user_id: int, codigo_bruto: str | None) -> str:
+        """Verifica TOTP o recovery code con el mismo lockout que la API web.
+
+        Devuelve ``"ok"``, ``"bloqueado"``, ``"sin_clave"`` o ``"invalido"``.
+        """
+        ventana = float(settings.MFA_FAILURE_WINDOW_SECONDS)
+        max_fallos = int(settings.MFA_MAX_FAILURES)
+        bloqueado, _ = self._mfa_bloqueado(user_id, max_attempts=max_fallos, window_seconds=ventana)
+        if bloqueado:
+            return "bloqueado"
+        self._mfa_apuntar_fallo(user_id, window_seconds=ventana)
+        bloqueado_tras, _ = self._mfa_bloqueado(
+            user_id, max_attempts=max_fallos + 1, window_seconds=ventana
+        )
+        if bloqueado_tras:
+            return "bloqueado"
+        codigo = (codigo_bruto or "").strip().lower()
+        if not _RE_CODIGO_MFA.fullmatch(codigo):
+            return "invalido"
+        registro = self._totp_secreto(user_id)
+        if registro is None or not registro.get("confirmed"):
+            # El usuario tenía TOTP confirmado al abrir el consentimiento, pero
+            # el secreto no se pudo descifrar (p. ej. falta TOTP_ENCRYPTION_KEY):
+            # falla cerrado, nunca omite el segundo factor.
+            log.error("mcp_totp_no_descifrable", user_id=user_id)
+            return "sin_clave"
+        valido = bool(codigo.isdecimal() and self._totp_verificar(str(registro["secret"]), codigo))
+        if not valido and len(codigo) == 16:
+            valido = bool(self._totp_recovery(user_id, codigo))
+        if not valido:
+            return "invalido"
+        self._mfa_limpiar_fallos(user_id)
+        return "ok"
+
+    async def confirmar_consentimiento(
+        self, token: str, *, aprobar: bool, codigo_totp: str | None = None
+    ) -> str:
+        """Procesa el formulario de consentimiento (+ TOTP si aplica) y devuelve la redirección."""
+        fila = await _en_hilo(self._almacen.obtener_token, token, "pendiente")
+        datos: Mapping[str, object] = (fila or {}).get("datos") or {}
+        if fila is None or fila.get("user_id") is None or datos.get("fase") != _FASE_CONSENTIMIENTO:
+            raise AuthorizeError("invalid_request", "petición de autorización caducada o ya usada")
+
+        user_id = int(fila["user_id"])
+        client_id = str(fila["client_id"])
+        params = AuthorizationParams.model_validate(datos["params"])
+        destino = str(params.redirect_uri)
+        requiere_totp = bool(datos.get("requiere_totp"))
+        consentimiento = ConsentimientoPendiente(
+            token=token,
+            email=str(datos.get("email") or ""),
+            client_id=client_id,
+            client_name=str(datos["client_name"]) if datos.get("client_name") else None,
+            redirect_uri=destino,
+            scopes=tuple(fila["scopes"]),
+            requiere_totp=requiere_totp,
+        )
+
+        if not aprobar:
+            consumida, _ = await _en_hilo(self._almacen.consumir_token, token, "pendiente")
+            if consumida is None:
+                raise AuthorizeError(
+                    "invalid_request", "petición de autorización caducada o ya usada"
+                )
+            await self._auditar("mcp.consentimiento_denegado", user_id, {"client_id": client_id})
+            return construct_redirect_uri(destino, error="access_denied", state=params.state)
+
+        if requiere_totp:
+            estado_mfa = await _en_hilo(self._verificar_totp_sync, user_id, codigo_totp)
+            if estado_mfa == "bloqueado":
+                await self._auditar(
+                    "mcp.totp_fallido", user_id, {"client_id": client_id, "motivo": "bloqueado"}
+                )
+                raise ErrorConsentimiento(
+                    "Demasiados intentos fallidos de verificación. Espera unos minutos e inténtalo de nuevo.",
+                    status_code=429,
+                    consentimiento=consentimiento,
+                )
+            if estado_mfa == "sin_clave":
+                await self._auditar(
+                    "mcp.totp_fallido", user_id, {"client_id": client_id, "motivo": "sin_clave"}
+                )
+                raise ErrorConsentimiento(
+                    "No se pudo verificar el segundo factor en este servidor. Contacta con un administrador.",
+                    status_code=503,
+                    consentimiento=None,
+                )
+            if estado_mfa != "ok":
+                await self._auditar(
+                    "mcp.totp_fallido",
+                    user_id,
+                    {"client_id": client_id, "motivo": "codigo_invalido"},
+                )
+                raise ErrorConsentimiento(
+                    "Código de verificación no válido. Introduce el código de 6 dígitos o un código de recuperación.",
+                    status_code=400,
+                    consentimiento=consentimiento,
+                )
+
+        consumida, _ = await _en_hilo(self._almacen.consumir_token, token, "pendiente")
+        if consumida is None:
+            raise AuthorizeError("invalid_request", "petición de autorización caducada o ya usada")
+
+        if not await self._usuario_sigue_admin(user_id, usar_cache=False):
+            await self._auditar(
+                "mcp.login_denegado",
+                user_id,
+                {"motivo": "sin_permiso", "client_id": client_id},
+            )
+            return construct_redirect_uri(destino, error="access_denied", state=params.state)
 
         codigo = secrets.token_urlsafe(32)
         await _en_hilo(
@@ -655,7 +897,7 @@ class ProveedorTenderFlow(
             client_id=client_id,
             user_id=user_id,
             family_id=None,
-            scopes=list(pendiente["scopes"]),
+            scopes=list(fila["scopes"]),
             datos={
                 "code_challenge": params.code_challenge,
                 "redirect_uri": destino,
@@ -664,7 +906,9 @@ class ProveedorTenderFlow(
             },
             expires_at=self._caduca(TTL_CODIGO),
         )
-        await self._auditar("mcp.login_ok", user_id, {"client_id": client_id})
+        await self._auditar(
+            "mcp.login_ok", user_id, {"client_id": client_id, "totp": requiere_totp}
+        )
         return construct_redirect_uri(destino, code=codigo, state=params.state)
 
     # -- código de autorización ------------------------------------------
@@ -702,7 +946,7 @@ class ProveedorTenderFlow(
         self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode
     ) -> OAuthToken:
         user_id = int(authorization_code.subject or 0)
-        if not await self._usuario_sigue_admin(user_id):
+        if not await self._usuario_sigue_admin(user_id, usar_cache=False):
             # Mismo texto que un código inválido: no se revela el motivo.
             raise TokenError("invalid_grant", "código de autorización inválido o ya usado")
         scopes = list(authorization_code.scopes)

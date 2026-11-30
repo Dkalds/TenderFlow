@@ -59,6 +59,7 @@ from mcp_server.auth.proveedor import auditar_oauth
 from mcp_server.tools import ErrorHerramienta
 from mcp_server.tools.consulta import error_de_consulta
 from observability.logging import get_logger
+from observability.runtime_metrics import mcp_tool_calls_total, mcp_tool_duration_seconds
 from services.rate_limiting import get_rate_limiter
 
 __all__ = [
@@ -209,6 +210,7 @@ async def limitar_llamada(nombre: str, argumentos: Mapping[str, Any]) -> None:
         return
     ventana, exc = denegada
     error = _texto_herramienta(exc)
+    mcp_tool_calls_total.labels(tool=nombre, outcome="rate_limited").inc()
     if _auditar_denegacion(user_id, ventana):
         await _auditar(nombre, user_id, argumentos, None, 0, error)
     else:
@@ -290,6 +292,7 @@ async def auditar_rechazo(nombre: str, argumentos: Mapping[str, Any], error: str
     Argumentos que no casan con el esquema o una tool que no existe: el SDK lo
     decide antes de llamar a la tool, así que la llama el servidor.
     """
+    mcp_tool_calls_total.labels(tool=nombre, outcome="rejected").inc()
     await _auditar(nombre, _usuario_o_none(), argumentos, None, 0, error)
 
 
@@ -321,6 +324,7 @@ def herramienta(
         user_id: int | None = None
         n_filas: int | None = None
         error: str | None = None
+        outcome = "ok"
         try:
             argumentos = dict(firma.bind(*args, **kwargs).arguments)
             user_id = _usuario()
@@ -334,22 +338,30 @@ def herramienta(
             return _respuesta(resultado)
         except ErrorHerramienta as exc:
             error = _texto_herramienta(exc)
+            outcome = "tool_error"
             raise ToolError(error) from None
         except ErrorConsulta as exc:
             error = _texto_herramienta(error_de_consulta(exc))
+            outcome = "timeout" if exc.sqlstate == "57014" else "tool_error"
             raise ToolError(error) from None
         except QueryCanceled:
             error = ERROR_TIEMPO
+            outcome = "timeout"
             raise ToolError(error) from None
         except ValidationError as exc:
             error = resumir_validacion(exc)
+            outcome = "tool_error"
             raise ToolError(error) from None
         except Exception as exc:
             log.exception("mcp_tool_error_interno", tool=nombre, user_id=user_id)
             error = f"interno: {type(exc).__name__}"
+            outcome = "internal_error"
             raise ToolError(ERROR_INTERNO) from None
         finally:
-            duracion_ms = int((time.perf_counter() - inicio) * 1000)
+            duracion_s = time.perf_counter() - inicio
+            duracion_ms = int(duracion_s * 1000)
+            mcp_tool_calls_total.labels(tool=nombre, outcome=outcome).inc()
+            mcp_tool_duration_seconds.labels(tool=nombre).observe(duracion_s)
             await _auditar(nombre, user_id, argumentos, n_filas, duracion_ms, error)
 
     # El SDK lee la firma con `inspect.signature(..., eval_str=True)`: se le da

@@ -5,7 +5,20 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Text,
+    TextClause,
+    and_,
+    cast,
+    func,
+    literal_column,
+    or_,
+    select,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.database import connect_read, fts_available
 from db.models import compile_query, licitaciones
@@ -20,7 +33,12 @@ from db.repositories.licitaciones.filtros import (
     _plegado,
     _tecnologia_en_csv,
 )
-from db.sql_fragments import FOLD_TABLE, escape_like
+from db.sql_fragments import (
+    FOLD_TABLE,
+    escape_like,
+    exclude_duplicados_sql,
+    tecnologia_tokens_sql,
+)
 from observability.logging import get_logger
 
 # El nombre de antes de partir el módulo: `logger` sale en cada línea de log.
@@ -45,60 +63,100 @@ class BusquedaMixin:
         limit: int = 50,
         offset: int = 0,
         with_total: bool = True,
+        solo_con_tecnologia: bool = True,
+        incluir_ml_tecnologia: bool = False,
+        excluir_duplicados: bool = False,
+        excluir_agregadas: bool = False,
+        usar_fts: bool = False,
     ) -> tuple[list[LicitacionResumenRow], int]:
         """Búsqueda avanzada con criterios complejos (multi-valor, rangos de importe).
 
         Extiende ``list_paginated`` con soporte para listas de estado/ccaa
         (``IN``) y rangos de importe. ``tecnologia`` casa contra el CSV de
         códigos de cada fila, igual que en el resto del producto (ver
-        :func:`_tecnologia_en_csv`). Usada por POST /licitaciones/search.
+        :func:`_tecnologia_en_csv`). Usada por POST /licitaciones/search (con
+        sus valores por defecto intactos) y por la tool MCP
+        ``buscar_licitaciones`` (que desactiva ``solo_con_tecnologia`` y activa
+        ``incluir_ml_tecnologia``, ``excluir_duplicados``, ``excluir_agregadas``
+        y ``usar_fts``).
         """
         order = _SORT_MAP.get(sort or "", _DEFAULT_ORDER)
-        clauses: list[Any] = [
-            and_(
-                licitaciones.c.tecnologia.isnot(None),
-                licitaciones.c.tecnologia != "",
+        base_clauses: list[ColumnElement[bool] | TextClause] = []
+        if solo_con_tecnologia:
+            base_clauses.append(
+                and_(
+                    licitaciones.c.tecnologia.isnot(None),
+                    licitaciones.c.tecnologia != "",
+                )
             )
-        ]
-
-        if q and q.strip():
-            like = f"%{escape_like(q.strip().translate(FOLD_TABLE).lower())}%"
-            clauses.append(or_(*[_plegado(c).like(like) for c in _COLUMNAS_BUSQUEDA]))
+        if excluir_duplicados:
+            base_clauses.append(text(exclude_duplicados_sql("licitaciones.id_externo")))
         if estado:
-            clauses.append(licitaciones.c.estado.in_(estado))
-        if ccaa:
-            clauses.append(licitaciones.c.ccaa.in_(ccaa))
-        if tecnologia:
-            clauses.append(_tecnologia_en_csv(list(tecnologia)))
-        if importe_min is not None:
-            clauses.append(licitaciones.c.importe >= importe_min)
-        if importe_max is not None:
-            clauses.append(licitaciones.c.importe <= importe_max)
-        if fecha_desde and _DATE_RE.match(fecha_desde):
-            clauses.append(licitaciones.c.fecha_publicacion >= fecha_desde)
-        if fecha_hasta and _DATE_RE.match(fecha_hasta):
-            clauses.append(licitaciones.c.fecha_publicacion <= fecha_hasta)
-
-        base: Select[Any] = select(*_SUMMARY_COLS).select_from(licitaciones)
-        if clauses:
-            base = base.where(and_(*clauses))
-
-        count_stmt = select(func.count()).select_from(base.subquery())
-        data_stmt = base.order_by(order).limit(limit).offset(offset)
-
-        count_sql, count_params = compile_query(count_stmt)
-        data_sql, data_params = compile_query(data_stmt)
-
-        with connect_read() as c:
-            total = -1
-            if with_total:
-                row = c.execute(count_sql, count_params).fetchone()
-                total = int(row[0]) if row else 0
-            items = typed_rows(
-                LicitacionResumenRow, rows_to_dicts(c.execute(data_sql, data_params))
+            base_clauses.append(licitaciones.c.estado.in_(estado))
+        elif excluir_agregadas:
+            base_clauses.append(
+                or_(licitaciones.c.estado.is_(None), licitaciones.c.estado != "AGR")
             )
+        if ccaa:
+            base_clauses.append(licitaciones.c.ccaa.in_(ccaa))
+        if tecnologia:
+            por_kw = _tecnologia_en_csv(list(tecnologia))
+            if incluir_ml_tecnologia:
+                ml_tokens = literal_column(
+                    tecnologia_tokens_sql("licitaciones.ml_tecnologias"), ARRAY(Text)
+                )
+                base_clauses.append(
+                    or_(por_kw, ml_tokens.op("&&")(cast(array(list(tecnologia)), ARRAY(Text))))
+                )
+            else:
+                base_clauses.append(por_kw)
+        if importe_min is not None:
+            base_clauses.append(licitaciones.c.importe >= importe_min)
+        if importe_max is not None:
+            base_clauses.append(licitaciones.c.importe <= importe_max)
+        if fecha_desde and _DATE_RE.match(fecha_desde):
+            base_clauses.append(licitaciones.c.fecha_publicacion >= fecha_desde)
+        if fecha_hasta and _DATE_RE.match(fecha_hasta):
+            base_clauses.append(licitaciones.c.fecha_publicacion <= fecha_hasta)
 
-        return items, total
+        def _ejecutar(
+            clauses: list[ColumnElement[bool] | TextClause], orden: ColumnElement[object]
+        ) -> tuple[list[LicitacionResumenRow], int]:
+            base: Select[tuple[object, ...]] = select(*_SUMMARY_COLS).select_from(licitaciones)
+            if clauses:
+                base = base.where(and_(*clauses))
+            count_stmt = select(func.count()).select_from(base.subquery())
+            data_stmt = base.order_by(orden).limit(limit).offset(offset)
+            count_sql, count_params = compile_query(count_stmt)
+            data_sql, data_params = compile_query(data_stmt)
+            with connect_read() as c:
+                total = -1
+                if with_total:
+                    row = c.execute(count_sql, count_params).fetchone()
+                    total = int(row[0]) if row else 0
+                items = typed_rows(
+                    LicitacionResumenRow, rows_to_dicts(c.execute(data_sql, data_params))
+                )
+            return items, total
+
+        texto_q = q.strip() if q else ""
+        if texto_q and usar_fts:
+            tsq = func.websearch_to_tsquery("spanish", texto_q)
+            fts_clause = literal_column("licitaciones.search_vector").op("@@")(tsq)
+            fts_order = (
+                order
+                if sort
+                else func.ts_rank_cd(literal_column("licitaciones.search_vector"), tsq).desc()
+            )
+            items, total = _ejecutar([*base_clauses, fts_clause], fts_order)
+            if total > 0 or (not with_total and items):
+                return items, total
+
+        clauses = list(base_clauses)
+        if texto_q:
+            like = f"%{escape_like(texto_q.translate(FOLD_TABLE).lower())}%"
+            clauses.append(or_(*[_plegado(c).like(like) for c in _COLUMNAS_BUSQUEDA]))
+        return _ejecutar(clauses, order)
 
     def search_fts_ids(self, query: str, limit: int = 1000) -> list[str] | None:
         """Busca con FTS5/search_vector y devuelve id_externo ordenados por rank.

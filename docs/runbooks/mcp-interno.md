@@ -10,8 +10,8 @@ alternativas: [ADR-036](../adr/ADR-036-acceso-interno-por-mcp.md). Diseño:
 | Servicio | Render, `tenderflow-mcp` (`render.yaml`), `python -m mcp_server` |
 | Host | `https://tenderflow-mcp.onrender.com` (`srv-db9cr1om7kps73ctg25g`) |
 | Endpoint MCP | `https://tenderflow-mcp.onrender.com/mcp` |
-| Health | `GET /healthz` → `{"ok": true}` |
-| Callback de Google | `https://tenderflow-mcp.onrender.com/oauth/google/callback` |
+| Health / Ready / Metrics | `GET /healthz` → `{"ok": true}` · `GET /readyz` (pool `tenderflow_mcp`, caché 5 s) · `GET /metrics` (Prometheus, `metrics:read`) |
+| Callback / Consentimiento | `GET /oauth/google/callback` → pantalla `POST /oauth/consentimiento` (cliente, destino y TOTP si la cuenta lo tiene) |
 | Rol de BD de lectura | `tenderflow_mcp` (`scripts/setup_pg_role_mcp.sql`, generado) |
 | Quién entra | `users.is_admin = 1`, sin `deactivated_at`, y la allowlist de login (`services.access_grants.acceso_oauth_permitido`: `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` **del servicio MCP** o una concesión en `access_grants`) |
 | Despliegue | `.github/workflows/deploy.yml`, secret opcional `RENDER_MCP_DEPLOY_HOOK_URL` |
@@ -145,6 +145,9 @@ Google responde `redirect_uri_mismatch` en el login.
    | `REDIS_URL`, `REDIS_PASSWORD` | Los mismos que la API (cuota por usuario y nonce de `state`) |
 | `OAUTH_ALLOWED_EMAILS` | **Obligatoria en la práctica.** Los correos de Google de los admins que usan el MCP, separados por comas (o `OAUTH_ALLOWED_DOMAINS` para dominios enteros). El MCP aplica la misma allowlist que el login de la API, pero lee **sus propias** variables: no hereda las de `tenderflow-api`. Sin ninguna, solo entra quien tenga concesión en `access_grants`, y el resto ve «Tenderflow wasn't connected» |
    | `AUDIT_HMAC_KEY` | **La misma que la API.** Otra clave rompe la verificación de la cadena de auditoría; vacía o de menos de 32 caracteres, el MCP no arranca en prod |
+   | `API_HMAC_SECRET` | La misma que la API (para validar la API key `metrics:read` de Prometheus en `GET /metrics`) |
+   | `TOTP_ENCRYPTION_KEY` | La misma clave Fernet que la API (para que admins con 2FA TOTP puedan completar el consentimiento del MCP; sin ella, solo fallan cerrado las cuentas con TOTP) |
+   | `SENTRY_DSN` | El mismo DSN de backend que la API (los errores del MCP llegan con tag `service=tenderflow-mcp`) |
    | `MCP_REDIRECT_URIS_EXTRA` | Opcional, ver paso 4 (ChatGPT) |
 
    En producción ya está hecho: el servicio se creó por la API de Render y,
@@ -200,6 +203,12 @@ SDK instalado, porque el script importa `mcp_server`:
 python -m scripts.mcp_revocar --email alguien@empresa.es
 # → Revocados N tokens de alguien@empresa.es   (una línea por cuenta; exit 0)
 #   correo desconocido: exit 1 con «ERROR: no existe ninguna cuenta…»
+
+# Ver qué conectores/familias tiene activos sin revocar nada:
+python -m scripts.mcp_revocar --email alguien@empresa.es --listar
+
+# Revocar un solo conector (p. ej. un token de prueba del Inspector) sin cerrar claude.ai:
+python -m scripts.mcp_revocar --email alguien@empresa.es --familia <family_id>
 ```
 
 Con `ENV=prod` y `APP_PROFILE=mcp`, si falta `AUDIT_HMAC_KEY` o `SIGNING_KEY`
@@ -266,7 +275,7 @@ Logs: Render → `tenderflow-mcp` → *Logs*. Los propios del MCP salen en JSON
 | Síntoma | Causa probable | Qué hacer |
 |---|---|---|
 | El servicio no arranca: `Configuración del MCP incompleta o inválida: …` | Falta (o está mal formada) una variable. El mensaje lista cuáles | Corregir en Render. Incluye `AUDIT_HMAC_KEY` y que `MCP_GOOGLE_REDIRECT_URI` sea exactamente `MCP_PUBLIC_URL` + `/oauth/google/callback` |
-| claude.ai: «Tenderflow wasn't connected. If you didn't cancel the sign-in, ask your Tenderflow admin for access.» En los logs, `GET /oauth/google/callback` → `302` y **ningún** `POST /token` después | El callback denegó el login y devolvió `access_denied`. `audit_log` tiene `mcp.login_denegado` con `motivo`: `fuera_de_allowlist` (el correo no está en `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` **del servicio MCP** ni en `access_grants`; fue el caso del primer alta), `no_admin`, `sin_usuario_activo` (no hay cuenta activa con ese correo de Google), `totp_requerido` (la cuenta tiene el TOTP confirmado: el MCP no tiene pantalla de segundo factor y Google solo no lo sustituye; el login web sí lo pide) o `cuenta_de_otro_proveedor` (la cuenta está ligada a otro proveedor o a otro `sub` de Google, ADR-037) | `SELECT detail, created_at FROM audit_log WHERE action = 'mcp.login_denegado' ORDER BY id DESC LIMIT 3`. Para `fuera_de_allowlist`, añadir el correo a `OAUTH_ALLOWED_EMAILS` en `tenderflow-mcp` y reintentar tras el redeploy |
+| claude.ai: «Tenderflow wasn't connected. If you didn't cancel the sign-in, ask your Tenderflow admin for access.» En los logs, `GET /oauth/google/callback` → `302` y **ningún** `POST /token` después | El callback denegó el login (o el usuario pulsó «Cancelar» en la pantalla de consentimiento) y devolvió `access_denied`. `audit_log` tiene `mcp.login_denegado` con `motivo`: `fuera_de_allowlist` (el correo no está en `OAUTH_ALLOWED_EMAILS`/`OAUTH_ALLOWED_DOMAINS` **del servicio MCP** ni en `access_grants`; fue el caso del primer alta), `no_admin`, `sin_usuario_activo` (no hay cuenta activa con ese correo de Google) o `cuenta_de_otro_proveedor` (la cuenta está ligada a otro proveedor o a otro `sub` de Google, ADR-037), o `mcp.consentimiento_denegado`. Si la pantalla de consentimiento responde `503` con cuenta TOTP, falta `TOTP_ENCRYPTION_KEY` en Render (`mcp.totp_fallido`, motivo `sin_clave`); si responde `429`, superó los intentos MFA (`motivo = bloqueado`) | `SELECT detail, created_at FROM audit_log WHERE action IN ('mcp.login_denegado', 'mcp.totp_fallido') ORDER BY id DESC LIMIT 5`. Para `fuera_de_allowlist`, añadir el correo a `OAUTH_ALLOWED_EMAILS` en `tenderflow-mcp` y reintentar tras el redeploy |
 | El cliente da vueltas pidiendo login (**401 en bucle**) | (a) la persona ya no es admin/activa o no pasa la allowlist (`mcp.login_denegado` en auditoría con `motivo`); (b) el cliente tiene un token de otro `MCP_PUBLIC_URL`/servicio; (c) `SIGNING_KEY` cambió: las peticiones pendientes (10 min) ya no verifican y el `client_secret` de los clientes registrados (derivado de esa clave) deja de valer en `/token` | Mirar `mcp.login_denegado`. Quitar y volver a añadir el conector. Si cambió `SIGNING_KEY`, cada persona tiene que quitar y volver a añadir el conector (se registra un cliente nuevo) |
 | El callback muestra «No se pudo completar el inicio de sesión: El inicio de sesión no empezó en este navegador.» (400) | Falta la cookie `mcp_login` que `/authorize` fija en el navegador (y que solo viaja a `/oauth/google/callback`): el login de Google se abrió en otro navegador o perfil que el del cliente, la URL de Google se la pasó otra persona, o el navegador bloquea cookies. En los logs, `mcp_oauth_callback_sin_ligadura` | Volver a conectar el servidor desde el mismo navegador donde se pulsa «Conectar» (no copiar la URL de Google a otro) |
 | `redirect_uri_mismatch` en Google | El paso 2 no coincide al carácter con `MCP_GOOGLE_REDIRECT_URI` | Corregir en Google Cloud o en la variable |
@@ -293,7 +302,8 @@ Logs: Render → `tenderflow-mcp` → *Logs*. Los propios del MCP salen en JSON
 Cada llamada a una tool y cada evento de OAuth escribe en `audit_log`
 (`session_hash = 'mcp'`, `action` empieza por `mcp.`). `created_at` es texto
 ISO; `detail` es JSON en texto. Acciones: `mcp.<tool>` (por llamada),
-`mcp.login_ok`, `mcp.login_denegado`, `mcp.token_emitido`, `mcp.token_rotado`,
+`mcp.login_ok`, `mcp.login_denegado`, `mcp.consentimiento_denegado`,
+`mcp.totp_fallido`, `mcp.token_emitido`, `mcp.token_rotado`,
 `mcp.token_revocado`, `mcp.refresh_reutilizado`, `mcp.codigo_reutilizado`,
 `mcp.revocacion_manual`. Las llamadas cortadas por el rate limit se auditan una
 vez por usuario, ventana (`min`/`dia`) y minuto; el resto solo va al log (debug).
@@ -486,14 +496,14 @@ Entradas equivalentes en [`docs/IMPROVEMENT_BACKLOG.md`](../IMPROVEMENT_BACKLOG.
   refresh— ya no se reconoce como reutilizado (se rechaza como desconocido, sin
   revocar la familia), y un conector sin tokens durante un mes pierde su
   registro y tiene que volver a añadirse.
-- **Celdas enormes de `consultar_sql`** (resuelto el 2026-10-29): las
-  columnas `text`, `varchar` y `xml` llegan ya recortadas desde Postgres
-  (`db.consulta_libre.envolver_con_recorte`), así que un `string_agg` de
-  `documentos.texto` o un `database_to_xml` ya no entra entero en memoria. Los
-  `json`/`jsonb` y los arrays de tipos nativos llegan como `jsonb` y, si pasan
-  de 100 000 caracteres (no cabrían ni solos en la respuesta), como texto
-  recortado con la marca `…[+N]`. Quedan fuera los arrays de tipos propios
-  (enums): si hay OOM en `starter`, son los sospechosos.
+- **Celdas enormes de `consultar_sql`** (resuelto el 2026-10-29 y ampliado el
+  2026-11-30): las columnas `text`, `varchar`, `xml` y tipos sin tope (`bit`,
+  `tsvector`, `record`…) llegan ya recortadas desde Postgres
+  (`db.consulta_libre.envolver_con_recorte`), los `bytea` ni se transfieren, y
+  los `json`/`jsonb` y todos los arrays —nativos y de tipos propios (enums),
+  cuyos OIDs se descubren en `pg_type` al abrir cada conexión— llegan como
+  `jsonb` y, si pasan de 100 000 caracteres, como texto recortado con la marca
+  `…[+N]`.
 - **El `client_secret` del DCR ya no se guarda** (2026-10-29): es
   `HMAC-SHA256(SIGNING_KEY, client_id)` y se recalcula en cada `/token`
   (`mcp_server.auth.proveedor.secreto_de_cliente`). Los clientes registrados

@@ -194,7 +194,7 @@ ORDER BY mes
 ## 8. Otros consejos
 
 - Texto libre: `search_vector @@ websearch_to_tsquery('spanish', 'mantenimiento sap')` usa índice; `titulo ILIKE '%…%'` recorre la tabla entera. La búsqueda por `search_vector` casa palabras enteras (con raíz): «automatización» no encuentra «hiperautomatización». Si no da nada, prueba `titulo ILIKE '%raíz%'` acotado por fecha u órgano.
-- `buscar_licitaciones` solo ve licitaciones con `tecnologia` asignada. Un contrato de tecnología con `tecnologia` vacía (p. ej. clasificado solo por CPV) no sale ahí: búscalo en `licitaciones` con `consultar_sql`.
+- `buscar_licitaciones` cubre ya toda la tabla `licitaciones` (incluye `ml_tecnologias` y no clasificadas) usando `search_vector` con caída a subcadena plegada, excluyendo duplicados confirmados y `AGR` salvo filtro explícito; para agregados o cruces usa `consultar_sql`.
 - Criterios de adjudicación (`licitacion_criterios_adjudicacion`): `es_precio` y `licitaciones.peso_precio_pct` se deducen del texto del criterio y fallan con las etiquetas genéricas de PLACSP. «…mera aplicación de fórmulas, diferentes al precio» sale como `es_precio = true` y el criterio de precio real, no. El criterio de precio es el de `subtipo_codigo = '1'`; el nombre concreto del criterio suele estar en `nota`, no en `descripcion`. Ante la duda, lee los tres campos antes de dar el peso del precio.
 - `round(x, n)` solo existe para `numeric`: los importes son `double precision`, así que `round(x::numeric, 2)` (como en los ejemplos).
 - Antes de unir tablas desconocidas, llama a `describir_tabla`: muestra columnas, claves foráneas y 3 filas de ejemplo.

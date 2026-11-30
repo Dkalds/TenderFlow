@@ -231,3 +231,35 @@ estas tres personas, esta decisión se revisa antes.
   declaran `open_world_hint` y marcan su salida con `contenido_no_confiable:
   true`; y `consultar_sql` impone el techo de 15 s si el rol llega sin
   `statement_timeout`.
+  *Actualización 2026-11-29:* el callback de Google muestra una pantalla
+  intermedia de consentimiento (`POST /oauth/consentimiento`, ligada con la
+  cookie `mcp_consent` y CSP estricta) con el cliente y su `redirect_uri`, y
+  cuando la cuenta tiene TOTP confirmado pide el código 2FA (o un código de
+  recuperación, con el mismo lockout MFA de `db/rate_limits.py`) en el mismo
+  formulario — las cuentas con TOTP ya pueden conectar el MCP si
+  `TOTP_ENCRYPTION_KEY` está configurada (y fallan cerrado si falta). El
+  servidor activa Sentry (`service="tenderflow-mcp"`), expone `/metrics`
+  (protegido con API key `metrics:read` vía `services.auth`, raspado por
+  Prometheus con alertas `McpDown`, `McpErrorRateHigh` y `McpPoolSaturated`) y
+  `/readyz` (sonda con caché de 5 s sobre el pool `tenderflow_mcp`), publica
+  `glosario.md` como MCP Resource (`tenderflow://glosario`) y cuatro MCP
+  Prompts analíticos (`mcp_server/prompts.py`), y amplía `buscar_en_pliegos`
+  (FTS directo sobre `documento_chunks.search_vector`) y `buscar_licitaciones`
+  (toda `licitaciones`, `ml_tecnologias`, sin duplicados confirmados ni `AGR`
+  por defecto, FTS con fallback léxico). `db/consulta_libre.py` reduce los
+  viajes a Postgres (caché de `statement_timeout` por conexión, `BEGIN READ
+  ONLY`, `RESET ALL` + precisión en 1 viaje e introspección de
+  `describir_tabla` en 1 conexión), añade pistas para `42883`/`22007`/`22008`/`22P02`,
+  y `lecturas_agrupadas` hereda `techo_de_sentencia` para agrupar en una sola
+  conexión las lecturas de `ficha_licitacion`.
+  *Actualización 2026-11-30:* revocación inmediata de tokens MCP al desactivar,
+  anonimizar o degradar admin en `api/routes/admin_users.py` y en `DELETE /me`;
+  `tenderflow-mcp:8080` admitido en `allowed_hosts` para el scrape interno de
+  Prometheus; rate limit por IP + comprobación de `Origin`/`Sec-Fetch-Site`/
+  `Content-Type` en las rutas HTML de OAuth y middleware `_SeguridadHttp`
+  (cabeceras OWASP + límite de 256 KiB en `POST /mcp`); `describir_tabla`
+  expone índices (filtrando columnas excluidas), acepta `incluir_ejemplo=false`
+  y cachea metadatos 5 min; `consultar_sql` añade `solo_plan=true` (`EXPLAIN`
+  sin `ANALYZE`); `db/consulta_libre.py` recorta también arrays de tipos propios
+  (enums) descubiertos en `pg_type`; y `scripts/mcp_revocar.py` añade `--listar`
+  y `--familia`.

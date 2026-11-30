@@ -142,3 +142,37 @@ def test_fragmentos_ignora_chunks_vacios(monkeypatch: pytest.MonkeyPatch) -> Non
     _instalar(monkeypatch, {"EXP-1": [_chunk(1, 0, "   "), _chunk(1, 1, "solvencia")]})
     res = fragmentos_de_pliego("solvencia", id_externo="EXP-1")
     assert [f.texto for f in res] == ["solvencia"]
+
+
+def test_fragmentos_prioriza_fts_directo_sobre_documento_chunks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sin id_externo, busca directamente en documento_chunks sin depender del título del anuncio."""
+
+    class _DocsConFts(_DocumentosFalso):
+        def __init__(self) -> None:
+            super().__init__({})
+            self.consultas: list[tuple[str, str | None, int]] = []
+
+        def search_chunks_fts(
+            self, query: str, *, licitacion_id: str | None = None, limit: int = 20
+        ) -> list[dict[str, Any]]:
+            self.consultas.append((query, licitacion_id, limit))
+            if " or " in query:
+                return [
+                    {**_chunk(1, 0, "Penalidad del 10% por retraso"), "licitacion_id": "EXP-P1"},
+                    {**_chunk(2, 0, "Cláusula de retraso grave"), "licitacion_id": "EXP-P2"},
+                ]
+            return [{**_chunk(1, 0, "Penalidad del 10% por retraso"), "licitacion_id": "EXP-P1"}]
+
+    docs = _DocsConFts()
+    lics = _LicitacionesFalso([])
+    monkeypatch.setattr(modulo, "_repo_documentos", lambda: docs)
+    monkeypatch.setattr(modulo, "_repo_licitaciones", lambda: lics)
+
+    res = fragmentos_de_pliego("penalidad por retraso", limite=5)
+
+    assert [f.id_externo for f in res] == ["EXP-P1", "EXP-P2"]
+    assert lics.llamadas == []  # no necesitó caer a búsqueda por anuncio
+    assert docs.consultas[0] == ("penalidad por retraso", None, 5)
+    assert " or " in docs.consultas[1][0]

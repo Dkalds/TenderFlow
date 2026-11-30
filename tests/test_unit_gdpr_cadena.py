@@ -126,11 +126,12 @@ def test_sin_organizaciones_huerfanas_el_borrado_sigue_adelante(
     monkeypatch.setattr("db.users.anonymize_user", lambda uid: pasos.append("cuenta"))
     monkeypatch.setattr(me, "revoke_all_sessions", lambda uid: pasos.append("sesiones") or 0)
     monkeypatch.setattr(me, "revoke_all_api_keys_for_user", lambda uid: pasos.append("keys") or 0)
+    monkeypatch.setattr(me, "revocar_tokens_mcp", lambda uid: pasos.append("mcp") or 0)
     monkeypatch.setattr(me, "log_event", lambda **k: None)
 
     me.delete_my_data(me.DeleteMyDataRequest(confirmation="DELETE"), _ctx())
 
-    assert pasos == ["datos", "cuenta", "sesiones", "keys"]
+    assert pasos == ["datos", "cuenta", "sesiones", "keys", "mcp"]
 
 
 # ── Export completo y límites declarados (gdpr-7) ──────────────────────────

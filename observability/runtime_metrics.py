@@ -317,6 +317,23 @@ try:
         ["paso"],
     )
 
+    # ── Servidor MCP interno (ADR-036) ────────────────────────────────────
+    # Cardinalidad cerrada: las seis tools + ``tool_desconocida``, y seis
+    # resultados (``ok``, ``tool_error``, ``timeout``, ``internal_error``,
+    # ``rate_limited``, ``rejected``).
+    mcp_tool_calls_total: _CounterMetric = Counter(
+        "mcp_tool_calls_total",
+        "Llamadas a tools del servidor MCP interno, por tool y resultado",
+        ["tool", "outcome"],
+    )
+
+    mcp_tool_duration_seconds: _HistogramMetric = Histogram(
+        "mcp_tool_duration_seconds",
+        "Latencia de ejecución de cada tool del servidor MCP interno",
+        ["tool"],
+        buckets=(0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 15.0),
+    )
+
     _AVAILABLE = True
 except ImportError:  # pragma: no cover
     log.warning("prometheus_client_unavailable_metrics_disabled")
@@ -366,7 +383,26 @@ except ImportError:  # pragma: no cover
     db_connection_errores_total = _NoopMetric()
     llm_client_errores_total = _NoopMetric()
     documentos_embeddings_errores_total = _NoopMetric()
+    mcp_tool_calls_total = _NoopMetric()
+    mcp_tool_duration_seconds = _NoopMetric()
     _AVAILABLE = False
+
+
+def refresh_pool_metric_snapshot(pool_name: str, stats: dict[str, int] | None) -> None:
+    """Vuelca el estado de un pool concreto (p. ej. ``mcp``) en los gauges de pool."""
+    if not stats:
+        return
+    try:
+        db_pool_size.labels(pool=pool_name).set(stats.get("pool_max", 0))
+        db_pool_connections.labels(pool=pool_name, state="available").set(
+            stats.get("pool_available", 0)
+        )
+        db_pool_connections.labels(pool=pool_name, state="used").set(
+            max(stats.get("pool_size", 0) - stats.get("pool_available", 0), 0)
+        )
+        db_pool_requests_waiting.labels(pool=pool_name).set(stats.get("requests_waiting", 0))
+    except Exception:  # pragma: no cover - métrica best-effort
+        log.debug("db_pool_metrics_refresh_failed", pool=pool_name)
 
 
 def refresh_db_pool_metrics() -> None:
@@ -390,14 +426,4 @@ def refresh_db_pool_metrics() -> None:
         return
 
     for pool_name, stats in instantanea.items():
-        try:
-            db_pool_size.labels(pool=pool_name).set(stats.get("pool_max", 0))
-            db_pool_connections.labels(pool=pool_name, state="available").set(
-                stats.get("pool_available", 0)
-            )
-            db_pool_connections.labels(pool=pool_name, state="used").set(
-                max(stats.get("pool_size", 0) - stats.get("pool_available", 0), 0)
-            )
-            db_pool_requests_waiting.labels(pool=pool_name).set(stats.get("requests_waiting", 0))
-        except Exception:  # pragma: no cover - métrica best-effort
-            log.debug("db_pool_metrics_refresh_failed", pool=pool_name)
+        refresh_pool_metric_snapshot(pool_name, stats)

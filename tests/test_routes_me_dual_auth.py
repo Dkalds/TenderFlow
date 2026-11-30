@@ -142,12 +142,14 @@ def test_delete_my_data_session_anonymizes_account_and_revokes_everything(client
         patch("db.users.anonymize_user") as mock_anon_user,
         patch("api.routes.me.revoke_all_sessions", return_value=2) as mock_revoke_sessions,
         patch("api.routes.me.revoke_all_api_keys_for_user", return_value=1) as mock_revoke_keys,
+        patch("api.routes.me.revocar_tokens_mcp", return_value=1) as mock_revoke_mcp,
     ):
         resp = client.request("DELETE", "/api/v1/me", json={"confirmation": "DELETE"})
     assert resp.status_code == 200, resp.text
     mock_anon_user.assert_called_once_with(42)
     mock_revoke_sessions.assert_called_once_with(42)
     mock_revoke_keys.assert_called_once_with(42)
+    mock_revoke_mcp.assert_called_once_with(42)
 
 
 def test_delete_my_data_rejects_api_key_even_with_explicit_confirmation(client, auth, api_db):

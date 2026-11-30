@@ -16,6 +16,7 @@ from config import settings
 from mcp_server.servidor import crear_app, validar_configuracion
 from observability import configure_logging
 from observability.logging import get_logger
+from observability.sentry import configure_sentry
 
 log = get_logger("mcp_server")  # con `-m`, __name__ sería "__main__"
 
@@ -26,12 +27,18 @@ LOGGER_ERRORES_SDK = "mcp.server.mcpserver.server"
 
 def main() -> None:
     configure_logging()
+    configure_sentry(service="tenderflow-mcp")
     logging.getLogger(LOGGER_ERRORES_SDK).setLevel(logging.WARNING)
     faltan = validar_configuracion()
     if faltan:  # las que faltan y las mal formadas
         if settings.ENV == "prod":
             raise SystemExit("Configuración del MCP incompleta o inválida: " + ", ".join(faltan))
         log.warning("mcp_configuracion_incompleta", faltan=faltan)
+    if settings.ENV == "prod" and not settings.TOTP_ENCRYPTION_KEY.get_secret_value().strip():
+        log.warning(
+            "mcp_totp_encryption_key_ausente",
+            hint="Las cuentas con 2FA TOTP no podrán completar el login hasta configurar TOTP_ENCRYPTION_KEY.",
+        )
     app = crear_app()
     uvicorn.run(
         app,

@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from api.routes.dual_auth import id_del_actor, require_admin
 from db.audit import log_event
+from db.mcp_oauth import revocar_de_usuario as revocar_tokens_mcp
 from db.sessions import revoke_all_sessions
 from db.users import (
     deactivate_user,
@@ -134,12 +135,18 @@ def admin_set_admin(
     # flag. `_sync_oauth_admin` solo degrada lo que concedió OAuth, así que
     # una promoción desde aquí sobrevive al siguiente login con Google.
     set_admin(user_id, body.is_admin, granted_by="panel")
+    detalle = f"is_admin={body.is_admin}"
+    if not body.is_admin:
+        # Corta de inmediato las sesiones MCP (sin esperar los 60 s del caché
+        # ni dejar refresh tokens vivos si se vuelve a promocionar después).
+        mcp_revoked = revocar_tokens_mcp(user_id)
+        detalle = f"is_admin=False mcp_tokens_revoked={mcp_revoked}"
     log_event(
         event_type=USER_ADMIN_CHANGED,
         actor=str(admin.get("user_id", "")),
         user_id=id_del_actor(admin),
         resource=f"user:{user_id}",
-        detail=f"is_admin={body.is_admin}",
+        detail=detalle,
     )
     return StatusOk(status="ok")
 
@@ -183,12 +190,14 @@ def admin_deactivate_user(
     if body.action in ("deactivate", "anonymize"):
         detail["sessions_revoked"] = revoke_all_sessions(user_id)
         detail["api_keys_revoked"] = revoke_all_api_keys_for_user(user_id)
+        detail["mcp_tokens_revoked"] = revocar_tokens_mcp(user_id)
         log.info(
             "admin_user_credentials_revoked",
             user_id=user_id,
             action=body.action,
             sessions_revoked=detail["sessions_revoked"],
             api_keys_revoked=detail["api_keys_revoked"],
+            mcp_tokens_revoked=detail["mcp_tokens_revoked"],
         )
 
     log_event(

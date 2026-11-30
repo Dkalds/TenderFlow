@@ -74,13 +74,18 @@ __all__ = [
     "cerrar_pool_mcp",
     "claves_foraneas_de",
     "columnas_de",
+    "comprobar_pool_mcp",
     "ejecutar_select",
     "ejemplo_de",
     "envolver",
     "envolver_con_recorte",
     "es_estructurada",
+    "explicar_select",
     "filas_aproximadas",
+    "indices_de",
+    "inspeccionar_tabla",
     "normalizar_sql",
+    "pool_stats_mcp",
     "serializar_valor",
 ]
 
@@ -113,6 +118,23 @@ PISTAS: Mapping[str, str] = MappingProxyType(
         "42601": (
             "Error de sintaxis o varias sentencias. Envía una sola sentencia SELECT, "
             "sin punto y coma intermedios."
+        ),
+        "42883": (
+            "Función u operador inexistente para esos tipos: round() exige ::numeric "
+            "(round(x::numeric, 2)) y las fechas en text no admiten date_trunc sin convertir. "
+            "Revisa el glosario (§2, §7, §8)."
+        ),
+        "22007": (
+            "Formato de fecha o valor no válido (hay fechas en text con filas antiguas mal "
+            "formadas). Compara texto ISO ('2026-01-01') o usa substr(col, 1, 7) en vez de ::date."
+        ),
+        "22008": (
+            "Fecha o valor numérico fuera de rango (existen filas antiguas con años anómalos). "
+            "Acota antes por texto ISO o usa las columnas *_ts cuando no sean NULL."
+        ),
+        "22P02": (
+            "Sintaxis de entrada no válida para el tipo (p. ej. texto convertido a integer, "
+            "numeric o uuid). Comprueba los tipos de columna con describir_tabla."
         ),
     }
 )
@@ -514,11 +536,14 @@ MAX_CHARS_ESTRUCTURA = MAX_CHARS_RESPUESTA
 _YA_RECORTADA = re.compile(rf"(?s).{{{MAX_CHARS_CELDA}}}…\[\+\d+\]")
 
 
+#: OIDs de arrays de tipos propios (enums, compuestos) descubiertos en ``pg_type``
+#: al abrir la conexión del pool, para que también se recorten en Postgres.
+_oids_arrays_propios: frozenset[int] = frozenset()
+
+
 def es_estructurada(oid: int) -> bool:
-    """``json``/``jsonb`` o un array de un tipo nativo de Postgres."""
-    # shortcut: los arrays de tipos propios (enums) no están en el registro nativo
-    # y siguen llegando enteros; subirlo si alguno da problemas de memoria.
-    if oid in OIDS_JSON:
+    """``json``/``jsonb`` o un array de Postgres (nativo o de un tipo propio)."""
+    if oid in OIDS_JSON or oid in _oids_arrays_propios:
         return True
     info = tipos_nativos.get(oid)
     return info is not None and info.array_oid == oid
@@ -705,8 +730,13 @@ def _conn_kwargs(url: str) -> dict[str, object]:
     return kwargs
 
 
+#: Atributo en cada conexión del pool con el ``statement_timeout`` (ms) del rol,
+#: leído una vez al abrirla para evitar una consulta a ``pg_settings`` por query.
+_ATRIBUTO_TIMEOUT_MS = "_tenderflow_mcp_timeout_ms"
+
+
 def _reiniciar_sesion(conn: psycopg.Connection[tuple[object, ...]]) -> None:
-    """Deja la conexión como recién abierta antes de devolverla al pool.
+    """Deja la conexión como recién abierta antes de devolverla al pool, en 1 viaje.
 
     ``default_transaction_read_only``, ``statement_timeout``,
     ``idle_in_transaction_session_timeout`` y ``work_mem`` son modificables por
@@ -719,11 +749,14 @@ def _reiniciar_sesion(conn: psycopg.Connection[tuple[object, ...]]) -> None:
     el pool descarta la conexión.
 
     ``RESET ALL`` también devuelve ``extra_float_digits`` al valor por defecto,
-    que en Supabase es ``0``: :func:`_fijar_precision` lo vuelve a subir.
+    que en Supabase es ``0``: se vuelve a subir en la misma sentencia (protocolo
+    simple sin parámetros → un único round-trip).
     """
-    conn.execute("RESET ALL")
-    conn.execute("SELECT pg_advisory_unlock_all()")
-    _fijar_precision(conn)
+    digitos = int(EXTRA_FLOAT_DIGITS)
+    conn.execute(
+        "RESET ALL; "
+        f"SELECT pg_advisory_unlock_all(), set_config('extra_float_digits', '{digitos}', false)"
+    )
 
 
 def _fijar_precision(conn: psycopg.Connection[tuple[object, ...]]) -> None:
@@ -741,6 +774,28 @@ def _fijar_precision(conn: psycopg.Connection[tuple[object, ...]]) -> None:
     conn.execute("SELECT set_config('extra_float_digits', %s, false)", (EXTRA_FLOAT_DIGITS,))
 
 
+def _configure_conexion(conn: psycopg.Connection[tuple[object, ...]]) -> None:
+    """Configura una conexión nueva del pool en 1 viaje: precisión, timeout y OIDs de arrays propios."""
+    global _oids_arrays_propios
+    fila = conn.execute(
+        "SELECT set_config('extra_float_digits', %s, false), "
+        "(SELECT setting::bigint FROM pg_catalog.pg_settings WHERE name = 'statement_timeout'), "
+        "COALESCE(("
+        "  SELECT array_agg(oid::bigint) FROM pg_catalog.pg_type "
+        "  WHERE typelem <> 0 AND typlen = -1 AND typcategory = 'A' "
+        "    AND typnamespace <> 'pg_catalog'::regnamespace"
+        "), ARRAY[]::bigint[])",
+        (EXTRA_FLOAT_DIGITS,),
+    ).fetchone()
+    tope_ms = int(str(fila[1])) if fila is not None and fila[1] is not None else 0
+    if fila is not None and isinstance(fila[2], list):
+        _oids_arrays_propios = frozenset(int(x) for x in fila[2])
+    try:
+        setattr(conn, _ATRIBUTO_TIMEOUT_MS, tope_ms)
+    except (AttributeError, TypeError):
+        pass
+
+
 def _get_pool(url: str) -> ConnectionPool:
     """Pool perezoso por ``MCP_DATABASE_URL``; si la URL cambia se reconstruye."""
     global _pool, _pool_url
@@ -756,7 +811,7 @@ def _get_pool(url: str) -> ConnectionPool:
                 min_size=min(1, _POOL_MAX),
                 max_size=_POOL_MAX,
                 kwargs=_conn_kwargs(url),
-                configure=_fijar_precision,
+                configure=_configure_conexion,
                 reset=_reiniciar_sesion,
                 timeout=_POOL_TIMEOUT,
                 check=ConnectionPool.check_connection,
@@ -780,6 +835,33 @@ def cerrar_pool_mcp() -> None:
         pool, _pool, _pool_url = _pool, None, ""
     if pool is not None:
         pool.close()
+
+
+def pool_stats_mcp() -> dict[str, int] | None:
+    """Estadísticas del pool del rol ``tenderflow_mcp`` si está abierto, o ``None``."""
+    pool = _pool
+    if pool is None:
+        return None
+    try:
+        return dict(pool.get_stats())
+    except Exception:
+        log.debug("mcp_pool_stats_unavailable", exc_info=True)
+        return None
+
+
+def comprobar_pool_mcp() -> bool:
+    """Sonda rápida de conectividad del rol ``tenderflow_mcp`` (para ``/readyz``)."""
+    url = mcp_database_url()
+    if not url:
+        return False
+    try:
+        pool = _get_pool(url)
+        with pool.connection(timeout=3.0) as conn:
+            conn.execute("SELECT 1").fetchone()
+        return True
+    except Exception:
+        log.warning("mcp_pool_readiness_failed", exc_info=True)
+        return False
 
 
 # ── Ejecución ──────────────────────────────────────────────────────────────
@@ -816,6 +898,26 @@ def _ya_recortada(
     return i in recortadas or (i in estructuradas and _YA_RECORTADA.fullmatch(v) is not None)
 
 
+def _asegurar_timeout(conn: psycopg.Connection[tuple[object, ...]]) -> int:
+    """Devuelve el ``statement_timeout`` (ms) efectivo e impone el techo por defecto si llegó a 0."""
+    cacheado = getattr(conn, _ATRIBUTO_TIMEOUT_MS, None)
+    if isinstance(cacheado, int):
+        tope_ms = cacheado
+    else:
+        fila_tope = conn.execute(_SQL_STATEMENT_TIMEOUT).fetchone()
+        tope_ms = int(str(fila_tope[0])) if fila_tope is not None else 0
+    if tope_ms <= 0:
+        # El `ALTER ROLE … SET statement_timeout` se perdió (o el pooler ignora
+        # las opciones de la sesión): sin esto `pg_sleep(1e6)` o un producto
+        # cartesiano no tendrían corte. Falla cerrado, con el techo documentado.
+        log.warning(
+            "consulta_libre_sin_statement_timeout", impuesto_ms=TOPE_SENTENCIA_POR_DEFECTO_MS
+        )
+        tope_ms = TOPE_SENTENCIA_POR_DEFECTO_MS
+        conn.execute("SELECT set_config('statement_timeout', %s, true)", (f"{tope_ms}ms",))
+    return tope_ms
+
+
 def _leer_por_lotes(
     conn: psycopg.Connection[tuple[object, ...]], sql: str, max_filas: int
 ) -> tuple[list[str], list[list[JSONValue]]]:
@@ -834,24 +936,14 @@ def _leer_por_lotes(
     de cada ``FETCH`` se le deja como ``statement_timeout`` local lo que queda.
     """
     inicio = time.monotonic()
-    fila_tope = conn.execute(_SQL_STATEMENT_TIMEOUT).fetchone()
-    tope_ms = int(str(fila_tope[0])) if fila_tope is not None else 0
-    if tope_ms <= 0:
-        # El `ALTER ROLE … SET statement_timeout` se perdió (o el pooler ignora
-        # las opciones de la sesión): sin esto `pg_sleep(1e6)` o un producto
-        # cartesiano no tendrían corte. Falla cerrado, con el techo documentado,
-        # para la sonda, el cursor y cada FETCH.
-        log.warning(
-            "consulta_libre_sin_statement_timeout", impuesto_ms=TOPE_SENTENCIA_POR_DEFECTO_MS
-        )
-        tope_ms = TOPE_SENTENCIA_POR_DEFECTO_MS
-        conn.execute("SELECT set_config('statement_timeout', %s, true)", (f"{tope_ms}ms",))
+    tope_ms = _asegurar_timeout(conn)
     # Con parámetro enlazado, como la consulta real: protocolo extendido, una sola sentencia.
     descripcion = conn.execute(envolver(sql, 0), (0,)).description or []
     columnas = [str(d.name) for d in descripcion]
     tipos = [d.type_code for d in descripcion]
     envuelta, recortadas = envolver_con_recorte(sql, tipos)
     estructuradas = frozenset(i for i, oid in enumerate(tipos) if es_estructurada(oid))
+    ultimo_techo_ms = tope_ms
     with conn.cursor(name="mcp_consulta") as cur:
         cur.execute(envuelta, (max_filas + 1,))
         filas: list[list[JSONValue]] = []
@@ -861,7 +953,13 @@ def _leer_por_lotes(
                 queda_ms = tope_ms - int((time.monotonic() - inicio) * 1000)
                 if queda_ms <= 0:
                     raise _error_de_tiempo()
-                conn.execute("SELECT set_config('statement_timeout', %s, true)", (f"{queda_ms}ms",))
+                # Si apenas pasó tiempo desde el techo activo (< 50 ms), ahorra un viaje
+                # en el primer FETCH; en lotes siguientes o tras un DECLARE lento sí recorta.
+                if queda_ms < ultimo_techo_ms - 50:
+                    conn.execute(
+                        "SELECT set_config('statement_timeout', %s, true)", (f"{queda_ms}ms",)
+                    )
+                    ultimo_techo_ms = queda_ms
             lote = cur.fetchmany(min(_FILAS_POR_LOTE, max_filas + 1 - len(filas)))
             if not lote:
                 break
@@ -876,6 +974,24 @@ def _leer_por_lotes(
     return columnas, filas
 
 
+def _ejecutar_en_conexion(
+    conn: psycopg.Connection[tuple[object, ...]], limpio: str, max_filas: int
+) -> ResultadoConsulta:
+    inicio = time.perf_counter()
+    # Un solo viaje para abrir la transacción en solo lectura (en vez de BEGIN + SET TRANSACTION).
+    conn.execute("BEGIN READ ONLY")
+    try:
+        columnas, filas = _leer_por_lotes(conn, limpio, max_filas)
+    finally:
+        try:
+            conn.rollback()
+        except psycopg.Error:
+            log.debug("mcp_consulta_rollback_failed", exc_info=True)
+    duracion_ms = int((time.perf_counter() - inicio) * 1000)
+    truncado = len(filas) > max_filas
+    return _acotar_respuesta(columnas, filas[:max_filas], truncado, duracion_ms)
+
+
 def ejecutar_select(sql: str, *, max_filas: int = MAX_FILAS) -> ResultadoConsulta:
     """Ejecuta ``sql`` con el rol MCP y devuelve filas serializadas y acotadas.
 
@@ -888,16 +1004,43 @@ def ejecutar_select(sql: str, *, max_filas: int = MAX_FILAS) -> ResultadoConsult
         raise ErrorConsulta(None, "MCP_DATABASE_URL no configurada", None)
     limpio = normalizar_sql(sql)
     pool = _get_pool(url)
+    try:
+        with pool.connection() as conn:
+            return _ejecutar_en_conexion(conn, limpio, max_filas)
+    except psycopg.Error as exc:
+        raise _traducir(exc) from None
+
+
+def explicar_select(sql: str) -> ResultadoConsulta:
+    """Devuelve el plan estimado ``EXPLAIN (FORMAT TEXT)`` de ``sql`` sin ejecutarla.
+
+    Nunca usa ``ANALYZE`` (no ejecuta la consulta) y envuelve igual que
+    :func:`ejecutar_select` con parámetro enlazado (protocolo extendido, una
+    sola sentencia, transacción ``READ ONLY`` y rol ``tenderflow_mcp``).
+    """
+    url = mcp_database_url()
+    if not url:
+        raise ErrorConsulta(None, "MCP_DATABASE_URL no configurada", None)
+    limpio = normalizar_sql(sql)
+    plan_sql = "EXPLAIN (FORMAT TEXT) " + envolver(limpio, MAX_FILAS)
+    pool = _get_pool(url)
     inicio = time.perf_counter()
     try:
-        with pool.connection() as conn, conn.transaction():
-            conn.execute("SET TRANSACTION READ ONLY")
-            columnas, filas = _leer_por_lotes(conn, limpio, max_filas)
+        with pool.connection() as conn:
+            conn.execute("BEGIN READ ONLY")
+            try:
+                _asegurar_timeout(conn)
+                crudas = conn.execute(plan_sql, (MAX_FILAS + 1,)).fetchall()
+            finally:
+                try:
+                    conn.rollback()
+                except psycopg.Error:
+                    log.debug("mcp_explain_rollback_failed", exc_info=True)
     except psycopg.Error as exc:
         raise _traducir(exc) from None
     duracion_ms = int((time.perf_counter() - inicio) * 1000)
-    truncado = len(filas) > max_filas
-    return _acotar_respuesta(columnas, filas[:max_filas], truncado, duracion_ms)
+    filas: list[list[JSONValue]] = [[serializar_valor(f[0])] for f in crudas[:MAX_FILAS]]
+    return _acotar_respuesta(["plan"], filas, len(crudas) > MAX_FILAS, duracion_ms)
 
 
 # ── Introspección ──────────────────────────────────────────────────────────
@@ -947,6 +1090,76 @@ SELECT t.nombre, COALESCE(c.reltuples, 0)::bigint
   FROM unnest(%s::text[]) AS t(nombre)
   LEFT JOIN pg_catalog.pg_class c ON c.oid = to_regclass(quote_ident(t.nombre))
 """
+
+_SQL_INDICES = """
+SELECT ic.relname::text AS nombre,
+       am.amname::text AS metodo,
+       ix.indisunique AS unico,
+       ix.indisprimary AS primaria,
+       COALESCE(
+           array_agg(a.attname::text ORDER BY k.ord) FILTER (WHERE a.attname IS NOT NULL),
+           ARRAY[]::text[]
+       ) AS columnas,
+       pg_catalog.pg_get_indexdef(ix.indexrelid) AS definicion
+  FROM pg_catalog.pg_index ix
+  JOIN pg_catalog.pg_class ic ON ic.oid = ix.indexrelid
+  JOIN pg_catalog.pg_am am ON am.oid = ic.relam
+  LEFT JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord) ON k.attnum > 0
+  LEFT JOIN pg_catalog.pg_attribute a
+    ON a.attrelid = ix.indrelid AND a.attnum = k.attnum AND NOT a.attisdropped
+ WHERE ix.indrelid = to_regclass(quote_ident(%s))
+   AND ix.indisvalid
+ GROUP BY ic.relname, am.amname, ix.indisunique, ix.indisprimary, ix.indexrelid
+ ORDER BY ix.indisprimary DESC, ic.relname
+"""
+
+
+def _filtrar_indices(
+    filas: Sequence[tuple[object, ...]],
+    *,
+    columnas_visibles: set[str],
+    columnas_excluidas: Sequence[str] = (),
+) -> list[dict[str, object]]:
+    """Convierte filas de :data:`_SQL_INDICES` ocultando índices sobre columnas excluidas."""
+    excluidas = tuple(columnas_excluidas)
+    salida: list[dict[str, object]] = []
+    for nombre, metodo, unico, primaria, cols_raw, definicion in filas:
+        cols = [str(c) for c in (cols_raw if isinstance(cols_raw, list | tuple) else ())]
+        if any(c not in columnas_visibles for c in cols):
+            continue
+        def_txt = str(definicion)
+        if excluidas and any(re.search(rf"\b{re.escape(e)}\b", def_txt) for e in excluidas):
+            continue
+        salida.append(
+            {
+                "nombre": str(nombre),
+                "metodo": str(metodo),
+                "unico": bool(unico),
+                "primaria": bool(primaria),
+                "columnas": cols,
+                "definicion": def_txt,
+            }
+        )
+    return salida
+
+
+def indices_de(
+    tabla: str,
+    *,
+    columnas_visibles: set[str] | None = None,
+    columnas_excluidas: Sequence[str] = (),
+) -> list[dict[str, object]]:
+    """Índices válidos de ``tabla`` (método, columnas y definición), filtrados por visibilidad."""
+    visibles = (
+        columnas_visibles
+        if columnas_visibles is not None
+        else {str(c["nombre"]) for c in columnas_de(tabla)}
+    )
+    return _filtrar_indices(
+        _leer(_SQL_INDICES, (tabla,)),
+        columnas_visibles=visibles,
+        columnas_excluidas=columnas_excluidas,
+    )
 
 
 def _leer(sql: str, params: Sequence[object]) -> list[tuple[object, ...]]:
@@ -998,3 +1211,57 @@ def ejemplo_de(tabla: str, columnas: Sequence[str], *, n: int = 3) -> ResultadoC
     lista = ", ".join(f'"{c}"' for c in columnas)
     sql = f'SELECT {lista} FROM "{tabla}" LIMIT {int(n)}'
     return ejecutar_select(sql, max_filas=int(n))
+
+
+def inspeccionar_tabla(
+    tabla: str,
+    *,
+    columnas_permitidas: Sequence[str] | None = None,
+    columnas_excluidas: Sequence[str] = (),
+    incluir_ejemplo: bool = True,
+    n_ejemplo: int = 3,
+) -> tuple[
+    list[dict[str, str | bool]],
+    list[dict[str, str]],
+    list[dict[str, object]],
+    ResultadoConsulta | None,
+]:
+    """Columnas, claves foráneas, índices y (opcional) ejemplo en una sola conexión del pool MCP."""
+    url = mcp_database_url()
+    if not url:
+        raise ErrorConsulta(None, "MCP_DATABASE_URL no configurada", None)
+    pool = _get_pool(url)
+    try:
+        with pool.connection() as conn:
+            columnas: list[dict[str, str | bool]] = [
+                {"nombre": str(n), "tipo": str(t), "nulo": bool(nulo)}
+                for n, t, nulo in conn.execute(_SQL_COLUMNAS, (tabla,)).fetchall()
+            ]
+            if columnas_permitidas is not None:
+                permitidas = set(columnas_permitidas)
+                columnas = [c for c in columnas if c["nombre"] in permitidas]
+            claves: list[dict[str, str]] = [
+                {"columna": str(c), "tabla_destino": str(d), "columna_destino": str(r)}
+                for c, d, r in conn.execute(_SQL_CLAVES_FORANEAS, (tabla,)).fetchall()
+            ]
+            nombres = [str(c["nombre"]) for c in columnas]
+            indices = _filtrar_indices(
+                conn.execute(_SQL_INDICES, (tabla,)).fetchall(),
+                columnas_visibles=set(nombres),
+                columnas_excluidas=columnas_excluidas,
+            )
+            ejemplo: ResultadoConsulta | None = None
+            if incluir_ejemplo:
+                if not nombres:
+                    ejemplo = ResultadoConsulta(
+                        columnas=[], filas=[], n_filas=0, truncado=False, duracion_ms=0
+                    )
+                else:
+                    if not all(_IDENT_SEGURO.fullmatch(i) for i in (tabla, *nombres)):
+                        raise ErrorConsulta(None, "Identificador no válido para el ejemplo.", None)
+                    lista = ", ".join(f'"{c}"' for c in nombres)
+                    sql = normalizar_sql(f'SELECT {lista} FROM "{tabla}" LIMIT {int(n_ejemplo)}')
+                    ejemplo = _ejecutar_en_conexion(conn, sql, int(n_ejemplo))
+            return columnas, claves, indices, ejemplo
+    except psycopg.Error as exc:
+        raise _traducir(exc) from None

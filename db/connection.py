@@ -1012,7 +1012,7 @@ def connect_read(*, statement_timeout_ms: int | None = None) -> Iterator[Any]:
     )
 
     grupo = _lectura_agrupada.get()
-    if timeout_ms is None and grupo is not None and grupo.admite(current_organization()):
+    if grupo is not None and grupo.admite(current_organization(), timeout_ms):
         adaptador = grupo.prestar()
         t0 = time.monotonic()
         try:
@@ -1047,16 +1047,22 @@ class _GrupoDeLecturas:
     organization_id: int | None
     hilo: int
     en_transaccion: bool
+    statement_timeout_ms: int | None = None
 
-    def admite(self, organization_id: int | None) -> bool:
+    def admite(self, organization_id: int | None, statement_timeout_ms: int | None = None) -> bool:
         """¿Puede una lectura anidada usar la conexión del grupo?
 
         Solo desde el mismo hilo —una conexión psycopg no se comparte entre
-        hilos a la vez— y con la misma organización: la transacción del grupo
-        lleva el ``SET LOCAL`` de la organización con que se abrió, y una
-        lectura bajo ``tenant_scope(otra)`` no puede heredarlo.
+        hilos a la vez—, con la misma organización y el mismo techo de
+        sentencia: la transacción del grupo lleva los ``SET LOCAL`` con que se
+        abrió, y una lectura con otra organización u otro timeout necesita los
+        suyos propios.
         """
-        return self.hilo == threading.get_ident() and self.organization_id == organization_id
+        return (
+            self.hilo == threading.get_ident()
+            and self.organization_id == organization_id
+            and self.statement_timeout_ms == statement_timeout_ms
+        )
 
     def prestar(self) -> _PgConnAdapter:
         """Un adaptador propio sobre la conexión del grupo, con la transacción sana.
@@ -1080,7 +1086,7 @@ class _GrupoDeLecturas:
 
             estado = self.conn._conn.info.transaction_status
             if estado != TransactionStatus.INTRANS:
-                sentencias = _sentencias_de_lectura(self.organization_id, None)
+                sentencias = _sentencias_de_lectura(self.organization_id, self.statement_timeout_ms)
                 prefijo = "ROLLBACK; " if estado == TransactionStatus.INERROR else ""
                 self.conn._conn.execute(prefijo + sentencias)
         return _PgConnAdapter(self.conn._conn, pool=None)
@@ -1095,14 +1101,15 @@ _lectura_agrupada: ContextVar[_GrupoDeLecturas | None] = ContextVar(
 def lecturas_agrupadas() -> Iterator[None]:
     """Hace que todas las lecturas del bloque compartan una conexión y un ámbito.
 
-    Cada ``connect_read`` pide su conexión al pool y, con organización fijada,
-    abre y cierra su propia transacción: ``BEGIN; SET LOCAL`` + consulta +
-    ``ROLLBACK``, tres viajes por lectura. Un handler que hace cinco lecturas
-    seguidas —``GET /notifications``— pagaba quince viajes y cinco checkouts.
-    Dentro de este bloque las lecturas usan **una** conexión de lectura y
-    **una** transacción: ``BEGIN; SET LOCAL`` al entrar, una consulta por
-    lectura y un ``ROLLBACK`` al salir. Sin organización fijada no hay
-    transacción y cada consulta va en autocommit, como siempre.
+    Cada ``connect_read`` pide su conexión al pool y, con organización fijada o
+    con :func:`techo_de_sentencia` activo, abre y cierra su propia transacción:
+    ``BEGIN; SET LOCAL`` + consulta + ``ROLLBACK``, tres viajes por lectura. Un
+    handler que hace cinco lecturas seguidas —``GET /notifications`` o
+    ``ficha_licitacion``— pagaba quince viajes y cinco checkouts. Dentro de este
+    bloque las lecturas usan **una** conexión de lectura y **una** transacción:
+    ``BEGIN; SET LOCAL`` al entrar, una consulta por lectura y un ``ROLLBACK``
+    al salir. Sin organización ni techo no hay transacción y cada consulta va en
+    autocommit, como siempre.
 
     No expone la conexión: quien lo usa sigue leyendo a través de las funciones
     de ``db/``, sin SQL fuera de su sitio (ADR-022). Agrupa lecturas, no
@@ -1117,17 +1124,19 @@ def lecturas_agrupadas() -> Iterator[None]:
         yield
         return
     organization_id = current_organization()
+    timeout_ms = _timeout_de_lectura(_techo_sentencia.get())
     conn = _get_conn(read_only=True)
     en_transaccion = False
     token = None
     try:
-        en_transaccion = _begin_tenant_scope_read(conn)
+        en_transaccion = _begin_tenant_scope_read(conn, statement_timeout_ms=timeout_ms)
         token = _lectura_agrupada.set(
             _GrupoDeLecturas(
                 conn=conn,
                 organization_id=organization_id,
                 hilo=threading.get_ident(),
                 en_transaccion=en_transaccion,
+                statement_timeout_ms=timeout_ms,
             )
         )
         yield

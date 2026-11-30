@@ -26,10 +26,11 @@ from __future__ import annotations
 import hmac
 import html
 import ipaddress
+import time
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import anyio
 import anyio.to_thread
@@ -53,15 +54,20 @@ from config.settings import (
     mcp_google_redirect_uri,
     mcp_public_url,
 )
-from db.consulta_libre import JSONValue, cerrar_pool_mcp
+from db.consulta_libre import JSONValue, cerrar_pool_mcp, comprobar_pool_mcp, pool_stats_mcp
 from db.mcp_oauth import purgar as purgar_oauth
 from mcp_server.auth.google import ClienteGoogleReal
 from mcp_server.auth.proveedor import (
+    COOKIE_CONSENTIMIENTO,
     COOKIE_LOGIN,
+    TTL_CONSENTIMIENTO,
     TTL_PENDIENTE,
     AlmacenOAuthPostgres,
+    ConsentimientoPendiente,
+    ErrorConsentimiento,
     ProveedorTenderFlow,
     ip_cliente,
+    ligadura_de_consentimiento,
     ligadura_de_login,
     ligadura_navegador,
 )
@@ -71,6 +77,7 @@ from mcp_server.envoltura import (
     limitar_llamada,
     resumir_validacion,
 )
+from mcp_server.prompts import PROMPTS
 from mcp_server.tools.consulta import SalidaConsulta, consultar_sql
 from mcp_server.tools.dominio import (
     SalidaBuscarEnPliegos,
@@ -85,12 +92,18 @@ from mcp_server.tools.esquema import (
     SalidaDescribirTabla,
     describir_esquema,
     describir_tabla,
+    glosario,
 )
 from observability.logging import get_logger
+from observability.runtime_metrics import refresh_db_pool_metrics, refresh_pool_metric_snapshot
+from services.auth import validar_api_key_metricas
 
 __all__ = [
+    "MAX_BYTES_CUERPO_MCP",
     "RUTA_CALLBACK_GOOGLE",
+    "RUTA_CONSENTIMIENTO",
     "SCOPE",
+    "URI_GLOSARIO",
     "crear_app",
     "crear_servidor",
     "validar_configuracion",
@@ -100,6 +113,33 @@ __all__ = [
 SCOPE = "tenderflow:leer"
 #: Vuelta del login de Google (``MCP_GOOGLE_REDIRECT_URI`` = ``MCP_PUBLIC_URL`` + esto).
 RUTA_CALLBACK_GOOGLE = "/oauth/google/callback"
+#: Confirmación explícita de cliente, destino y (si aplica) TOTP tras Google.
+RUTA_CONSENTIMIENTO = "/oauth/consentimiento"
+#: URI del recurso MCP que expone ``glosario.md`` a los clientes que leen resources.
+URI_GLOSARIO = "tenderflow://glosario"
+#: TTL (segundos) de la caché de ``/readyz`` para no golpear Postgres en cada sonda.
+_TTL_READYZ_S = 5.0
+#: Tope del cuerpo HTTP de ``POST /mcp`` (el SQL máximo son 20 KB; 256 KiB da holgura
+#: sin dejar abierto el default de 4 MiB del SDK).
+MAX_BYTES_CUERPO_MCP = 256 * 1024
+#: Tope del cuerpo HTTP de ``POST /oauth/consentimiento`` (formulario de 3 campos).
+MAX_BYTES_CUERPO_CONSENTIMIENTO = 4_096
+#: Topes por ruta POST aplicados en streaming por :class:`_SeguridadHttp`.
+_TOPES_CUERPO_POST: Mapping[str, int] = {
+    "/mcp": MAX_BYTES_CUERPO_MCP,
+    RUTA_CONSENTIMIENTO: MAX_BYTES_CUERPO_CONSENTIMIENTO,
+}
+#: Cuotas ``(prefijo, max_ip, max_global, ventana_s)`` para las rutas HTML de OAuth.
+_LIMITE_CALLBACK = ("mcp:oauth:callback", 30, 600, 3600)
+_LIMITE_CONSENTIMIENTO = ("mcp:oauth:consentimiento", 30, 600, 3600)
+#: Cabeceras de seguridad para las páginas HTML del flujo OAuth.
+_CABECERAS_HTML_OAUTH = {
+    "Cache-Control": "no-store",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"
+    ),
+}
 #: ``action`` de auditoría para una llamada a una tool que no existe.
 _DESCONOCIDA = "tool_desconocida"
 #: Tope del nombre que se repite en un mensaje o en la auditoría.
@@ -297,6 +337,90 @@ def _ip_del_cliente(scope: Scope) -> str | None:
     return None
 
 
+class _SeguridadHttp:
+    """Middleware ASGI: cabeceras OWASP en toda respuesta y tope de cuerpo en ``POST /mcp``."""
+
+    def __init__(self, app: ASGIApp, *, segura: bool) -> None:
+        self.app = app
+        cabeceras: list[tuple[bytes, bytes]] = [
+            (b"x-content-type-options", b"nosniff"),
+            (b"referrer-policy", b"no-referrer"),
+        ]
+        if segura:
+            cabeceras.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
+        self._cabeceras = tuple(cabeceras)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def _enviar_con_cabeceras(mensaje: Message) -> None:
+            if mensaje["type"] == "http.response.start":
+                existentes = list(mensaje.get("headers", []))
+                presentes = {k.lower() for k, _ in existentes}
+                for nombre, valor in self._cabeceras:
+                    if nombre not in presentes:
+                        existentes.append((nombre, valor))
+                mensaje = {**mensaje, "headers": existentes}
+            await send(mensaje)
+
+        tope = _TOPES_CUERPO_POST.get(scope["path"]) if scope.get("method") == "POST" else None
+        if tope is not None:
+            for nombre, valor in scope.get("headers", []):
+                if nombre.lower() == b"content-length":
+                    try:
+                        if int(valor.decode("latin-1").strip()) > tope:
+                            respuesta = JSONResponse(
+                                {"error": "Cuerpo demasiado grande."}, status_code=413
+                            )
+                            await respuesta(scope, receive, _enviar_con_cabeceras)
+                            return
+                    except ValueError:
+                        pass
+            leidos = 0
+            trozos: list[bytes] = []
+            desconectado = False
+            while True:
+                evento = await receive()
+                if evento["type"] == "http.disconnect":
+                    desconectado = True
+                    break
+                if evento["type"] != "http.request":
+                    break
+                cuerpo = bytes(evento.get("body", b""))
+                leidos += len(cuerpo)
+                if leidos > tope:
+                    respuesta = JSONResponse({"error": "Cuerpo demasiado grande."}, status_code=413)
+                    await respuesta(scope, receive, _enviar_con_cabeceras)
+                    return
+                if cuerpo:
+                    trozos.append(cuerpo)
+                if not evento.get("more_body", False):
+                    break
+            if desconectado:
+                return
+            completo = b"".join(trozos)
+            entregado = False
+
+            async def _recibir_acotado() -> Message:
+                nonlocal entregado
+                if not entregado:
+                    entregado = True
+                    return {"type": "http.request", "body": completo, "more_body": False}
+                return await receive()
+
+            await self.app(scope, _recibir_acotado, _enviar_con_cabeceras)
+            return
+
+        await self.app(scope, receive, _enviar_con_cabeceras)
+
+
+def _origen_publico(url: str) -> str:
+    partes = urlsplit(url)
+    return f"{partes.scheme.lower()}://{partes.netloc.lower()}"
+
+
 class _IpDelCliente:
     """Middleware ASGI que deja la IP del cliente en :data:`ip_cliente` durante la petición.
 
@@ -402,7 +526,7 @@ async def _ciclo_de_vida(_: MCPServer[None]) -> AsyncIterator[None]:
         cerrar_pool_mcp()
 
 
-def _pagina_error(descripcion: str) -> HTMLResponse:
+def _pagina_error(descripcion: str, *, status_code: int = 400) -> HTMLResponse:
     cuerpo = (
         "<!doctype html><html lang='es'><meta charset='utf-8'>"
         "<title>TenderFlow MCP</title>"
@@ -410,7 +534,86 @@ def _pagina_error(descripcion: str) -> HTMLResponse:
         f"<p>{html.escape(descripcion)}</p>"
         "<p>Vuelve a conectar el servidor desde tu cliente MCP.</p></html>"
     )
-    return HTMLResponse(cuerpo, status_code=400, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(cuerpo, status_code=status_code, headers=_CABECERAS_HTML_OAUTH)
+
+
+def _pagina_consentimiento(
+    datos: ConsentimientoPendiente,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    cliente_nombre = datos.client_name or datos.client_id
+    aviso_error = (
+        f"<p role='alert' style='color:#b91c1c;font-weight:600'>{html.escape(error)}</p>"
+        if error
+        else ""
+    )
+    bloque_totp = (
+        "<div style='margin:1rem 0'>"
+        "<label for='codigo_totp' style='display:block;font-weight:600;margin-bottom:0.25rem'>"
+        "Código de verificación (2FA / código de recuperación)</label>"
+        "<input id='codigo_totp' name='codigo_totp' type='text' inputmode='numeric' "
+        "autocomplete='one-time-code' required maxlength='16' "
+        "style='width:100%;padding:0.5rem;font-size:1rem;box-sizing:border-box'>"
+        "</div>"
+        if datos.requiere_totp
+        else ""
+    )
+    cuerpo = (
+        "<!doctype html><html lang='es'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<title>Autorizar conexión — TenderFlow MCP</title></head>"
+        "<body style='font-family:system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem'>"
+        "<h1>Autorizar acceso a TenderFlow MCP</h1>"
+        f"<p>Cuenta verificada: <strong>{html.escape(datos.email)}</strong></p>"
+        f"<p>El cliente <strong>{html.escape(cliente_nombre)}</strong> solicita acceso de "
+        "<strong>solo lectura</strong> a los datos de mercado y clientes de TenderFlow.</p>"
+        f"<p style='font-size:0.9rem;color:#374151;word-break:break-all'>"
+        f"Destino de redirección: <code>{html.escape(datos.redirect_uri)}</code></p>"
+        f"{aviso_error}"
+        f"<form method='post' action='{RUTA_CONSENTIMIENTO}'>"
+        f"<input type='hidden' name='token' value='{html.escape(datos.token)}'>"
+        f"{bloque_totp}"
+        "<div style='display:flex;gap:0.75rem;margin-top:1.25rem'>"
+        "<button type='submit' name='accion' value='aprobar' "
+        "style='padding:0.6rem 1.2rem;background:#111827;color:#fff;border:0;border-radius:6px;cursor:pointer'>"
+        "Autorizar</button>"
+        "<button type='submit' name='accion' value='cancelar' formnovalidate "
+        "style='padding:0.6rem 1.2rem;background:#e5e7eb;color:#111827;border:0;border-radius:6px;cursor:pointer'>"
+        "Cancelar</button>"
+        "</div></form></body></html>"
+    )
+    # Chromium y Safari evalúan `form-action` también sobre el destino del `302`
+    # que devuelve el POST: incluir el origen del `redirect_uri` (ya validado
+    # contra la allowlist cerrada) evita que el navegador bloquee la vuelta al cliente.
+    origen_destino = _origen_publico(datos.redirect_uri)
+    cabeceras = {
+        **_CABECERAS_HTML_OAUTH,
+        "Content-Security-Policy": (
+            "default-src 'none'; style-src 'unsafe-inline'; "
+            f"form-action 'self' {origen_destino}; frame-ancestors 'none'"
+        ),
+    }
+    return HTMLResponse(cuerpo, status_code=status_code, headers=cabeceras)
+
+
+def _credencial_metricas(request: Request) -> str | None:
+    """Extrae la API key de ``X-API-Key`` o ``Authorization: Bearer`` para ``/metrics``."""
+    api_key = request.headers.get("x-api-key")
+    if api_key:
+        return api_key.strip()
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip() or None
+    return None
+
+
+def _ip_permitida_metricas(request: Request) -> bool:
+    permitidas = {ip.strip() for ip in settings.METRICS_ALLOWED_IPS.split(",") if ip.strip()}
+    par = request.client.host if request.client else ""
+    ip = ip_cliente.get() or par
+    return ip in permitidas
 
 
 def _ajustes_auth(url: str) -> AuthSettings:
@@ -434,16 +637,16 @@ def _ajustes_auth(url: str) -> AuthSettings:
 
 
 def crear_servidor(proveedor: ProveedorTenderFlow | None = None) -> MCPServer[None]:
-    """El ``MCPServer`` con OAuth, las seis tools y las rutas ``/healthz`` y del callback."""
+    """El ``MCPServer`` con OAuth, las seis tools, glosario como resource, prompts y rutas HTTP."""
     if proveedor is None:
         proveedor = ProveedorTenderFlow(AlmacenOAuthPostgres(), ClienteGoogleReal())
     url = _url_publica()
+    cookie_segura = url.startswith("https://")
     servidor = _ServidorTenderFlow(
         "tenderflow",
         title="TenderFlow",
-        # El glosario no va aquí: lo devuelve `describir_esquema`, que llega al
-        # modelo en cualquier cliente (las `instructions` son opcionales para el
-        # cliente) y así no se paga dos veces por sesión.
+        # El glosario no va aquí: lo devuelve `describir_esquema` y el resource
+        # `tenderflow://glosario`, así que no se paga dos veces en `initialize`.
         instructions=_INSTRUCCIONES,
         auth_server_provider=proveedor,
         auth=_ajustes_auth(url),
@@ -457,10 +660,76 @@ def crear_servidor(proveedor: ProveedorTenderFlow | None = None) -> MCPServer[No
             annotations=_SOLO_LECTURA_CON_TEXTO_AJENO if ajeno else _SOLO_LECTURA,
         )(herramienta(nombre, fn, salida, texto_de_terceros=ajeno))
 
+    def _recurso_glosario() -> str:
+        return glosario()
+
+    servidor.resource(
+        URI_GLOSARIO,
+        name="glosario",
+        title="Glosario de negocio de TenderFlow",
+        description=(
+            "Reglas del esquema y trampas del dominio (duplicados, importes sin/con IVA, "
+            "estados, claves de unión, pursuits, tecnología CSV y fechas en texto)."
+        ),
+        mime_type="text/markdown",
+    )(_recurso_glosario)
+
+    for nombre_p, titulo_p, descripcion_p, fn_p in PROMPTS:
+        servidor.prompt(name=nombre_p, title=titulo_p, description=descripcion_p)(fn_p)
+
+    cache_readyz: dict[str, float | bool] = {"hasta": 0.0, "ok": False}
+
     async def healthz(_: Request) -> Response:
         return JSONResponse({"ok": True})
 
+    async def readyz(_: Request) -> Response:
+        ahora = time.monotonic()
+        if ahora >= float(cache_readyz["hasta"]):
+            ok = await anyio.to_thread.run_sync(comprobar_pool_mcp)
+            cache_readyz["ok"] = ok
+            cache_readyz["hasta"] = ahora + _TTL_READYZ_S
+        else:
+            ok = bool(cache_readyz["ok"])
+        return JSONResponse(
+            {"ok": ok, "pool_mcp": "ok" if ok else "error"},
+            status_code=200 if ok else 503,
+        )
+
+    async def metrics(request: Request) -> Response:
+        credencial = _credencial_metricas(request)
+        if credencial:
+            autorizada, codigo = await anyio.to_thread.run_sync(
+                validar_api_key_metricas, credencial
+            )
+            if not autorizada:
+                cabeceras = {"WWW-Authenticate": "ApiKey"} if codigo == 401 else None
+                return JSONResponse(
+                    {"detail": "Unauthorized"}, status_code=codigo, headers=cabeceras
+                )
+        elif settings.ENV in ("prod", "staging") or not _ip_permitida_metricas(request):
+            return JSONResponse(
+                {"detail": "Unauthorized"},
+                status_code=401,
+                headers={"WWW-Authenticate": "ApiKey"},
+            )
+
+        from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+
+        def _exponer() -> bytes:
+            refresh_db_pool_metrics()
+            refresh_pool_metric_snapshot("mcp", pool_stats_mcp())
+            return bytes(generate_latest())
+
+        return Response(
+            await anyio.to_thread.run_sync(_exponer),
+            media_type=CONTENT_TYPE_LATEST,
+        )
+
     async def callback_google(request: Request) -> Response:
+        if not await proveedor.permitir_ruta_oauth(*_LIMITE_CALLBACK):
+            return _pagina_error(
+                "Demasiados intentos de inicio de sesión; inténtalo más tarde.", status_code=429
+            )
         q = request.query_params
         state = q.get("state")
         if not state:
@@ -473,19 +742,87 @@ def crear_servidor(proveedor: ProveedorTenderFlow | None = None) -> MCPServer[No
             log.warning("mcp_oauth_callback_sin_ligadura", cookie=bool(recibida))
             return _pagina_error("El inicio de sesión no empezó en este navegador.")
         try:
-            destino = await proveedor.completar_login(state, q.get("code"), q.get("error"))
+            resultado = await proveedor.iniciar_consentimiento(state, q.get("code"), q.get("error"))
         except AuthorizeError as exc:
             return _pagina_error(exc.error_description or "Petición de autorización no válida.")
-        # La URL lleva el código de autorización: que nadie la guarde.
+
+        if isinstance(resultado, ConsentimientoPendiente):
+            respuesta: Response = _pagina_consentimiento(resultado)
+            respuesta.delete_cookie(COOKIE_LOGIN, path=RUTA_CALLBACK_GOOGLE)
+            respuesta.set_cookie(
+                COOKIE_CONSENTIMIENTO,
+                ligadura_de_consentimiento(resultado.token),
+                max_age=TTL_CONSENTIMIENTO,
+                path=RUTA_CONSENTIMIENTO,
+                httponly=True,
+                samesite="lax",
+                secure=cookie_segura,
+            )
+            return respuesta
+
+        # Denegación directa (Google falló o cuenta no admitida): vuelve al cliente.
+        redir = RedirectResponse(resultado, status_code=302, headers={"Cache-Control": "no-store"})
+        redir.delete_cookie(COOKIE_LOGIN, path=RUTA_CALLBACK_GOOGLE)
+        return redir
+
+    origen_esperado = _origen_publico(url)
+
+    async def consentimiento(request: Request) -> Response:
+        if not await proveedor.permitir_ruta_oauth(*_LIMITE_CONSENTIMIENTO):
+            return _pagina_error(
+                "Demasiados intentos de autorización; inténtalo más tarde.", status_code=429
+            )
+        content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/x-www-form-urlencoded":
+            return _pagina_error("Tipo de contenido no admitido.", status_code=415)
+        origin = request.headers.get("origin")
+        if origin is not None and origin.strip().lower() != origen_esperado:
+            log.warning("mcp_oauth_consentimiento_origin_invalido")
+            return _pagina_error("Origen de la petición no válido.", status_code=403)
+        sec_fetch = request.headers.get("sec-fetch-site")
+        if sec_fetch is not None and sec_fetch.strip().lower() not in ("same-origin", "none"):
+            log.warning("mcp_oauth_consentimiento_cross_site", sec_fetch_site=sec_fetch)
+            return _pagina_error("Petición entre sitios no permitida.", status_code=403)
+
+        cuerpo = await request.body()
+        if len(cuerpo) > 4_096:
+            return _pagina_error("Formulario de consentimiento demasiado grande.")
+        form = parse_qs(cuerpo.decode("utf-8", errors="replace"), keep_blank_values=True)
+        token = (form.get("token") or [""])[0]
+        accion = (form.get("accion") or [""])[0]
+        codigo_totp = (form.get("codigo_totp") or [""])[0] or None
+        if not token:
+            return _pagina_error("Falta el token de consentimiento.")
+        esperada = ligadura_de_consentimiento(token)
+        recibida = request.cookies.get(COOKIE_CONSENTIMIENTO, "")
+        if not hmac.compare_digest(recibida.encode(), esperada.encode()):
+            log.warning("mcp_oauth_consentimiento_sin_ligadura", cookie=bool(recibida))
+            return _pagina_error("La autorización no empezó en este navegador.")
+        try:
+            destino = await proveedor.confirmar_consentimiento(
+                token, aprobar=(accion == "aprobar"), codigo_totp=codigo_totp
+            )
+        except ErrorConsentimiento as exc:
+            if exc.consentimiento is not None:
+                return _pagina_consentimiento(
+                    exc.consentimiento, error=exc.mensaje, status_code=exc.status_code
+                )
+            return _pagina_error(exc.mensaje, status_code=exc.status_code)
+        except AuthorizeError as exc:
+            return _pagina_error(exc.error_description or "Petición de autorización no válida.")
+
         respuesta = RedirectResponse(
             destino, status_code=302, headers={"Cache-Control": "no-store"}
         )
-        respuesta.delete_cookie(COOKIE_LOGIN, path=RUTA_CALLBACK_GOOGLE)
+        respuesta.delete_cookie(COOKIE_CONSENTIMIENTO, path=RUTA_CONSENTIMIENTO)
         return respuesta
 
     # `custom_route` en forma de llamada: como decorador mypy lo ve sin tipos.
     servidor.custom_route("/healthz", methods=["GET"])(healthz)
+    servidor.custom_route("/readyz", methods=["GET"])(readyz)
+    servidor.custom_route("/metrics", methods=["GET"])(metrics)
     servidor.custom_route(RUTA_CALLBACK_GOOGLE, methods=["GET"])(callback_google)
+    servidor.custom_route(RUTA_CONSENTIMIENTO, methods=["POST"])(consentimiento)
     return servidor
 
 
@@ -493,7 +830,16 @@ def _seguridad_transporte(url: str) -> TransportSecuritySettings:
     partes = urlsplit(url)
     return TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
-        allowed_hosts=[partes.netloc, "localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*"],
+        allowed_hosts=[
+            partes.netloc,
+            # Nombre interno de Render con el que Prometheus scrapea `/metrics`.
+            "tenderflow-mcp",
+            "tenderflow-mcp:8080",
+            "localhost",
+            "localhost:*",
+            "127.0.0.1",
+            "127.0.0.1:*",
+        ],
         allowed_origins=[
             f"{partes.scheme}://{partes.netloc}",
             *_ORIGENES_CLIENTES,
@@ -505,6 +851,7 @@ def _seguridad_transporte(url: str) -> TransportSecuritySettings:
 
 def crear_app() -> Starlette:
     """La app ASGI: ``/mcp`` (Streamable HTTP sin estado, JSON) más OAuth y las rutas propias."""
+    segura = _url_publica().startswith("https://")
     app = crear_servidor().streamable_http_app(
         streamable_http_path="/mcp",
         json_response=True,
@@ -514,6 +861,7 @@ def crear_app() -> Starlette:
         host="0.0.0.0",  # noqa: S104  # nosec B104
         transport_security=_seguridad_transporte(_url_publica()),
     )
-    app.add_middleware(_CookieDeLogin, segura=_url_publica().startswith("https://"))
+    app.add_middleware(_CookieDeLogin, segura=segura)
+    app.add_middleware(_SeguridadHttp, segura=segura)
     app.add_middleware(_IpDelCliente)
     return app

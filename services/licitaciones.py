@@ -100,12 +100,17 @@ def search_advanced(
     limit: int = 50,
     offset: int = 0,
     with_total: bool = True,
+    solo_con_tecnologia: bool = True,
+    incluir_ml_tecnologia: bool = False,
+    excluir_duplicados: bool = False,
+    excluir_agregadas: bool = False,
+    usar_fts: bool = False,
 ) -> tuple[list[LicitacionResumenRow], int]:
     """Búsqueda avanzada con criterios complejos (multi-CCAA, rangos de importe...).
 
-    Usada por el endpoint POST ``/licitaciones/search``.
-    Delega a ``LicitacionRepository.search_advanced`` para construcción type-safe
-    de queries via SQLAlchemy Core.
+    Usada por el endpoint POST ``/licitaciones/search`` y la tool MCP
+    ``buscar_licitaciones``. Delega a ``LicitacionRepository.search_advanced``
+    para construcción type-safe de queries via SQLAlchemy Core.
     """
     with timed_query("svc_search_advanced"):
         return _repo.search_advanced(
@@ -121,6 +126,11 @@ def search_advanced(
             limit=limit,
             offset=offset,
             with_total=with_total,
+            solo_con_tecnologia=solo_con_tecnologia,
+            incluir_ml_tecnologia=incluir_ml_tecnologia,
+            excluir_duplicados=excluir_duplicados,
+            excluir_agregadas=excluir_agregadas,
+            usar_fts=usar_fts,
         )
 
 

@@ -114,10 +114,11 @@ def test_tool_buscar_licitaciones_encuentra_y_filtra(
     licitacion_con_lote_y_adjudicacion: str,
 ) -> None:
     res = buscar_licitaciones("sap")
-    assert res["total"] == 1  # la fila sin tecnología no entra (search_advanced)
+    # Cubre toda `licitaciones`, incluida la fila sin `tecnologia` asignada.
+    assert res["total"] == 2
     resultados = res["resultados"]
     assert isinstance(resultados, list)
-    assert [_dict(r)["id_externo"] for r in resultados] == [ID]
+    assert {_dict(r)["id_externo"] for r in resultados} == {ID, "EXP-MCP-SINTEC"}
     json.dumps(res)
 
     assert buscar_licitaciones("", ccaa=["Galicia"])["total"] == 1
@@ -138,10 +139,10 @@ def test_tool_buscar_licitaciones_pagina_con_desplazamiento(
 
     primera = buscar_licitaciones("", limite=1)
     segunda = buscar_licitaciones("", limite=1, desplazamiento=1)
-    assert primera["total"] == segunda["total"] == 2
+    assert primera["total"] == segunda["total"] == 3
     assert len(ids(primera)) == len(ids(segunda)) == 1
     assert ids(primera) != ids(segunda)
-    assert ids(buscar_licitaciones("", desplazamiento=2)) == []
+    assert ids(buscar_licitaciones("", desplazamiento=3)) == []
     with pytest.raises(ValidationError):
         buscar_licitaciones("", desplazamiento=-1)
 
@@ -226,9 +227,20 @@ def test_tool_buscar_licitaciones_con_resultados_avisa_de_la_cobertura(
     licitacion_con_lote_y_adjudicacion: str,
 ) -> None:
     res = buscar_licitaciones("sap")
-    assert res["total"] == 1
+    assert res["total"] == 2
     assert "ml_tecnologias" in str(res["aviso"])
     assert "consultar_sql" in str(res["aviso"])
+
+
+def test_tool_buscar_en_pliegos_sin_expediente_encuentra_clausulas_ausentes_del_titulo(
+    pliego_con_chunks: str,
+) -> None:
+    """«volumen anual de negocios» solo está en el pliego, no en el título del anuncio."""
+    res = buscar_en_pliegos("volumen anual de negocios")
+    fragmentos = _lista(res["fragmentos"])
+    assert fragmentos
+    assert _dict(fragmentos[0])["id_externo"] == pliego_con_chunks
+    assert "volumen anual" in str(_dict(fragmentos[0])["texto"]).lower()
 
 
 def test_tool_buscar_en_pliegos_resuelve_un_id_anterior(pliego_con_chunks: str) -> None:

@@ -393,3 +393,46 @@ groups:
             despachar. Comprobar que el job de despacho de eventos corre en el
             plano que declara SCHEDULER_PLANE y revisar sus logs: mientras la
             cola crece, nadie recibe notificaciones, digests ni webhooks.
+
+  - name: mcp_interno
+    # Salud del servidor MCP interno (`tenderflow-mcp`, ADR-036).
+    rules:
+      - alert: McpDown
+        expr: up{job="tenderflow-mcp"} == 0
+        for: 5m
+        labels:
+          severity: warning
+          adr: "036"
+        annotations:
+          summary: "MCP interno no disponible durante 5m"
+          description: >
+            El scrape de Prometheus a tenderflow-mcp devuelve 0 durante 5
+            minutos. Revisar logs en Render y conectividad de MCP_DATABASE_URL.
+
+      - alert: McpErrorRateHigh
+        expr: >-
+          sum(rate(mcp_tool_calls_total{outcome=~"internal_error|timeout"}[15m]))
+          / clamp_min(sum(rate(mcp_tool_calls_total[15m])), 0.05) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+          adr: "036"
+        annotations:
+          summary: "MCP interno: más del 20% de errores internos o timeouts durante 10m"
+          description: >
+            La tasa de fallos internos o timeouts en tools del MCP supera el 20%
+            sostenido (excluye errores normales del LLM al explorar SQL). Revisar
+            audit_log (action LIKE 'mcp.%') y Sentry (service=tenderflow-mcp).
+
+      - alert: McpPoolSaturated
+        expr: db_pool_requests_waiting{pool="mcp"} > 0
+        for: 5m
+        labels:
+          severity: warning
+          adr: "036"
+        annotations:
+          summary: "Pool del rol tenderflow_mcp saturado (>0 peticiones esperando)"
+          description: >
+            El pool del rol de solo lectura (máximo 5 conexiones) tiene
+            peticiones esperando durante 5m. Revisar pg_stat_activity para
+            usename='tenderflow_mcp' y consultas colgadas.
