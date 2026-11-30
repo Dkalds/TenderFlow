@@ -38,14 +38,15 @@ _ROUTER = _REPO_ROOT / "api" / "routes" / "analytics.py"
 _SERVICIOS = _REPO_ROOT / "services" / "analytics"
 _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 
-#: Violaciones vivas el 2026-09-06 (ocho; siete desde el 2026-09-18; seis desde el 2026-09-19). **Solo puede encoger.**
+#: Violaciones vivas el 2026-09-06 (ocho; siete desde el 2026-09-18; seis desde el 2026-09-19;
+#: cinco desde el 2026-12-01). **Solo puede encoger.**
 #:
 #: Formato `fichero::metodo`, con el fichero relativo a `db/repositories/`
 #: (`aggregates/scoring.py::…` desde que `aggregates` es un paquete). Añadir una entrada es declarar que se introduce un
 #: escaneo sin cota alcanzable desde la analítica: una decisión explícita, no un
 #: descuido.
 #:
-#: Ninguna de estas seis se arregla con un `LIMIT` puesto encima: todas acotan
+#: Ninguna de estas cinco se arregla con un `LIMIT` puesto encima: todas acotan
 #: hoy por filtro (patrón UTE, ventana de fechas, estado abierto) y ponerles un
 #: tope constante **truncaría el resultado en silencio** — un Radar con 300 de
 #: 400 candidatas, un forecast sobre media serie. Lo que piden es o bien agregar
@@ -63,6 +64,13 @@ _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 #: (`top_adjudicatarios_por_organo`, `lead_time_mediano_por_organo`,
 #: `mejor_adjudicacion_por_licitacion`), con test de paridad contra el cálculo
 #: en pandas (`tests/test_organo_detail_sql_paridad.py`).
+#:
+#: `baja_p50_con_origen` salió el 2026-12-01: la señal de margen cacheaba
+#: `predicciones_baja` entera para usar, por request, el p50 de las licitaciones
+#: puntuadas y dos conteos por origen. Son ahora un `COUNT(*) FILTER` cacheado
+#: (`baja_conteo_por_origen`) y una lectura por `= ANY(%s)` de los ids del lote
+#: (`baja_p50_por_ids`), con test de paridad del score
+#: (`tests/test_margen_p50_por_ids_paridad.py`).
 ALLOWLIST: frozenset[str] = frozenset(
     {
         # Filas de adjudicación de UN patrón de UTE. Acotadas por el filtro; el
@@ -81,11 +89,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         # El universo puntuable del Radar. Truncarlo es truncar el Radar, así
         # que su cota tiene que venir con `truncado` en la respuesta.
         "aggregates/scoring.py::scoring_candidates",
-        # `SELECT … FROM predicciones_baja` sin WHERE, a propósito: el modo
-        # page-aligned del Detalle necesita el p50 de todas las puntuadas. Crece
-        # con el modelo, no con el corpus, y el job de ML ya la purga por
-        # antigüedad.
-        "predicciones.py::baja_p50_con_origen",
     }
 )
 

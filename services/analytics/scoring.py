@@ -66,6 +66,7 @@ from services.analytics.scoring_signals import (
     CompetenciaStats,
     ImportePercentiles,
     MargenStats,
+    con_p50_del_lote,
     load_competencia_stats,
     load_importe_percentiles,
     load_margen_stats,
@@ -530,7 +531,9 @@ def _build_context(
     affinity_batch = score_affinity_batch(df, portfolio)
 
     comp_stats = load_competencia_stats()
-    margen_stats = load_margen_stats()
+    # El p50 de baja solo de las licitaciones del lote, como la señal técnica.
+    ids_lote = [str(v) for v in df["id_externo"].tolist()] if "id_externo" in df.columns else []
+    margen_stats = con_p50_del_lote(load_margen_stats(), ids_lote)
 
     if importe_percentiles is not None:
         imp_p10, imp_p90 = importe_percentiles.p10, importe_percentiles.p90
