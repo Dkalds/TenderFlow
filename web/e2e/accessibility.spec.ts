@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { SEED_LICITACION } from "./fixtures";
 
@@ -191,6 +191,17 @@ test.describe("Detalle: nombres de columna y «seleccionar todas»", () => {
   const COLUMNAS_ROTULADAS = ["Tecnología", "Importe", "Fecha límite", "Estado", "Score"];
   const TODAS = "Seleccionar todas las filas de la página";
 
+  // Las filas llegan pintadas del servidor (prefetch con hidratación): un clic
+  // antes de que React enganche el handler se pierde. Se repite hasta que la
+  // casilla figure marcada, en vez de esperar a que la red quede en reposo.
+  async function marcarFila(fila: Locator): Promise<void> {
+    const casilla = fila.getByRole("checkbox");
+    await expect(async () => {
+      if ((await casilla.getAttribute("aria-checked")) !== "true") await casilla.click();
+      await expect(casilla).toHaveAttribute("aria-checked", "true", { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+  }
+
   test.describe("en móvil (375×812)", () => {
     test.use({ viewport: { width: 375, height: 812 } });
 
@@ -202,7 +213,7 @@ test.describe("Detalle: nombres de columna y «seleccionar todas»", () => {
         await expect(fila.getByRole("cell", { name: new RegExp(`^${columna}:`) })).toHaveCount(1);
       }
 
-      await fila.getByRole("checkbox").click();
+      await marcarFila(fila);
       const todas = page.getByRole("checkbox", { name: TODAS });
       await expect(todas).toBeVisible();
       await expect(todas).toBeInViewport({ ratio: 1 });
@@ -222,7 +233,7 @@ test.describe("Detalle: nombres de columna y «seleccionar todas»", () => {
     await expect(page.getByRole("columnheader", { name: /importe/i })).toBeVisible();
     await expect(fila.getByRole("cell", { name: /^Importe:/ })).toHaveCount(0);
 
-    await fila.getByRole("checkbox").click();
+    await marcarFila(fila);
     await expect(page.getByRole("button", { name: "Exportar selección" })).toBeVisible();
     // Solo la casilla de la cabecera: la de la barra es de móvil.
     await expect(page.getByRole("checkbox", { name: TODAS })).toHaveCount(1);
