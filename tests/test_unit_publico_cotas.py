@@ -7,7 +7,7 @@ que devuelve (eso lo cubren ``test_routes_publico.py`` y
 
 - Los hubs se leen una vez por ventana, no en cada visita.
 - Un slug de comunidad u órgano que el corpus no tiene devuelve la página vacía
-  sin tocar ``listar`` ni ``contar`` (el slug se calcula en SQL sin índice).
+  sin tocar ``listar`` ni ``contar``.
 - Un tramo de sitemap conserva su tope de 50.000 entradas (el contrato público).
 """
 
@@ -24,6 +24,13 @@ from api.routes import publico
 
 _HUB_CCAA = {"slug": "comunidad-de-madrid", "nombre": "Comunidad de Madrid", "total": 3}
 _HUB_ORGANO = {"slug": "ayuntamiento-de-segovia", "nombre": "Ayuntamiento de Segovia", "total": 5}
+# Existe en el corpus con un solo anuncio: no llega al umbral del índice.
+_ORGANO_SIN_HUB = {
+    "slug": "ayuntamiento-de-sepulveda",
+    "nombre": "Ayuntamiento de Sepúlveda",
+    "total": 1,
+    "con_hub": False,
+}
 
 
 class _RepoFalso:
@@ -31,7 +38,7 @@ class _RepoFalso:
 
     def __init__(self) -> None:
         self.llamadas: list[tuple[str, dict[str, Any]]] = []
-        self.falla_hubs_organo = False
+        self.falla_organos = False
 
     def _anota(self, nombre: str, **kwargs: Any) -> None:
         self.llamadas.append((nombre, kwargs))
@@ -47,11 +54,11 @@ class _RepoFalso:
         self._anota("hubs_cpv")
         return []
 
-    def hubs_organo(self) -> list[dict[str, Any]]:
-        self._anota("hubs_organo")
-        if self.falla_hubs_organo:
+    def organos_publicos(self) -> list[dict[str, Any]]:
+        self._anota("organos_publicos")
+        if self.falla_organos:
             raise RuntimeError("base caída")
-        return [_HUB_ORGANO]
+        return [{**_HUB_ORGANO, "con_hub": True}, _ORGANO_SIN_HUB]
 
     def slugs_ccaa(self) -> list[str]:
         self._anota("slugs_ccaa")
@@ -102,7 +109,7 @@ def test_los_hubs_se_leen_una_vez_para_varias_visitas(
 
     assert primera["ccaa"] == [_HUB_CCAA]
     assert primera["organo"] == [_HUB_ORGANO]
-    assert repo.nombres().count("hubs_organo") == 1
+    assert repo.nombres().count("organos_publicos") == 1
     assert repo.nombres().count("hubs_ccaa") == 1
 
 
@@ -139,6 +146,18 @@ def test_un_organo_con_hub_si_se_consulta(cliente: TestClient, repo: _RepoFalso)
     assert llamadas["contar"]["organo_slug"] == "ayuntamiento-de-segovia"
 
 
+def test_un_organo_bajo_el_umbral_se_consulta_pero_no_entra_en_el_indice(
+    cliente: TestClient, repo: _RepoFalso
+) -> None:
+    """Su página lista sus anuncios; el índice de ``/publico/hubs`` no la recoge."""
+    _listar(cliente, "organo=ayuntamiento-de-sepulveda")
+
+    assert dict(repo.llamadas)["listar"]["organo_slug"] == "ayuntamiento-de-sepulveda"
+    slugs_indice = [h["slug"] for h in cliente.get("/api/v1/publico/hubs").json()["organo"]]
+    assert slugs_indice == ["ayuntamiento-de-segovia"]
+    assert repo.nombres().count("organos_publicos") == 1, "una sola lectura para las dos listas"
+
+
 def test_una_comunidad_bajo_el_umbral_de_los_hubs_sigue_teniendo_pagina(
     cliente: TestClient, repo: _RepoFalso
 ) -> None:
@@ -160,7 +179,7 @@ def test_sin_slug_no_se_leen_los_hubs(cliente: TestClient, repo: _RepoFalso) -> 
 def test_si_los_hubs_no_se_pueden_leer_el_listado_se_consulta_como_antes(
     cliente: TestClient, repo: _RepoFalso
 ) -> None:
-    repo.falla_hubs_organo = True
+    repo.falla_organos = True
 
     respuesta = _listar(cliente, "organo=ayuntamiento-de-segovia")
 
@@ -172,7 +191,7 @@ def test_si_la_lectura_de_los_hubs_falla_el_indice_es_un_503_y_no_se_reintenta_a
     cliente: TestClient, repo: _RepoFalso
 ) -> None:
     """Unas listas vacías publicarían un corpus que se encogió; un 5xx, no."""
-    repo.falla_hubs_organo = True
+    repo.falla_organos = True
 
     primera = cliente.get("/api/v1/publico/hubs")
     segunda = cliente.get("/api/v1/publico/hubs")

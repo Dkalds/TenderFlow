@@ -458,6 +458,27 @@ def test_los_hubs_aplican_el_umbral_de_volumen(client, corpus):
     assert [h["codigo"] for h in cuerpo["cpv"]] == ["72000000"]
 
 
+def test_un_organo_con_un_solo_anuncio_lista_su_anuncio_sin_entrar_en_el_indice(client, corpus):
+    """La página del órgano existe con un anuncio; el índice sigue pidiendo tres."""
+    with corpus.connect() as c:
+        c.execute(
+            "UPDATE licitaciones SET organo_contratacion = %s WHERE id_externo IN (%s, %s, %s)",
+            ("Ayuntamiento de Segovia", "R-01", "R-02", "R-03"),
+        )
+        c.execute(
+            "UPDATE licitaciones SET organo_contratacion = %s WHERE id_externo = %s",
+            ("Ayuntamiento de Sepúlveda", "R-04"),
+        )
+    refrescar_vista_canonicas()
+
+    pagina = client.get("/api/v1/publico/licitaciones?organo=ayuntamiento-de-sepulveda").json()
+    indice = client.get("/api/v1/publico/hubs").json()
+
+    assert pagina["total"] == 1
+    assert [i["organo_contratacion"] for i in pagina["items"]] == ["Ayuntamiento de Sepúlveda"]
+    assert [h["slug"] for h in indice["organo"]] == ["ayuntamiento-de-segovia"]
+
+
 # ---------------------------------------------------------------------------
 # Sitemap
 # ---------------------------------------------------------------------------

@@ -239,7 +239,7 @@ export function obtenerLicitacion(ref: string): Promise<LicitacionPublica | null
 export async function listarLicitaciones(params: {
   ccaa?: string;
   cpv?: string;
-  /** Slug del órgano de contratación (F6.5), tal como lo da `/hubs`. */
+  /** Slug del órgano (F6.5): el de `/hubs` o el de cualquier órgano con anuncios. */
   organo?: string;
   limit?: number;
   offset?: number;
@@ -275,12 +275,12 @@ export async function obtenerHubs(): Promise<Hubs> {
 /**
  * Umbral de los hubs de órgano que entran en el sitemap y en el índice (F6.5).
  *
- * El backend da página a todo órgano con al menos tres anuncios (el mismo
- * umbral que CCAA y CPV), pero el plan fija que al sitemap sólo van los que
- * pasan de diez: hay miles de órganos, y anunciar a Google miles de páginas
- * de tres fichas es invitarle a juzgar el dominio por su contenido más
- * delgado. Los de 3–10 siguen respondiendo si alguien llega a ellos, pero ni
- * el sitemap ni el índice de órganos los anuncian.
+ * El backend da página a todo órgano con algún anuncio y mete en `/hubs` los
+ * que tienen al menos tres (el umbral de CCAA y CPV), pero el plan fija que al
+ * sitemap sólo van los que pasan de diez: hay miles de órganos, y anunciar a
+ * Google miles de páginas de tres fichas es invitarle a juzgar el dominio por
+ * su contenido más delgado. Los de 1–10 siguen respondiendo si alguien llega
+ * a ellos, pero ni el sitemap ni el índice de órganos los anuncian.
  */
 export const MIN_ANUNCIOS_HUB_ORGANO_SITEMAP = 10;
 

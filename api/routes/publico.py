@@ -245,11 +245,10 @@ async def listar_publicas(
     ninguna autoridad.
 
     Un slug de ``ccaa`` u ``organo`` que no está en la lista cerrada de
-    :func:`_hubs_vigentes` devuelve la página vacía **sin consultar**: el slug
-    se calcula en SQL sin índice, y pedirlo inventado costaba dos escaneos de
-    la vista (``listar`` y ``contar``) para devolver lo mismo. La lista de
-    órganos es la de los hubs —con su umbral de volumen—, que es lo que ya exige
-    el frontend antes de pedir el listado de un órgano.
+    :func:`_hubs_vigentes` devuelve la página vacía **sin consultar**: pedir
+    un slug inventado no tiene por qué costar ``listar`` y ``contar``. Las dos
+    listas van sin umbral de volumen: la página de un órgano con un solo
+    anuncio existe aunque no entre en el índice de ``/publico/hubs``.
     """
     if await run_db(_slug_desconocido, ccaa, organo):
         response.headers["Cache-Control"] = _CACHE_SIN_RESULTADOS
@@ -348,10 +347,8 @@ class _InstantaneaHubs(NamedTuple):
     #: Todas las comunidades del corpus, también las que no llegan al umbral:
     #: su página existe aunque no esté en el índice.
     ccaa: frozenset[str]
-    #: Los órganos con hub (``>= _MIN_POR_HUB``), que es lo que exige el frontend.
-    # shortcut: un órgano por debajo del umbral lista vacío aunque tenga
-    # anuncios; completar la lista (sin umbral) cuando el slug de órgano tenga
-    # columna o índice propio y ya no cueste un escaneo con regexp por fila.
+    #: Todos los órganos con algún anuncio publicable, también los que no llegan
+    #: al umbral del índice. Sale de la misma lectura que ``hubs.organo``.
     organo: frozenset[str]
     #: La lectura falló: las listas vacías **no** son un dato. Se retiene poco
     #: rato (``degraded`` de ``SignalAwareCache.get``) para que, con la base en
@@ -361,7 +358,7 @@ class _InstantaneaHubs(NamedTuple):
 
 
 # Los tres hubs son agregados sobre la vista entera (el de órganos, además, con
-# un slug por fila sin índice) y su resultado no depende de la petición. Se leen
+# un slug por fila) y su resultado no depende de la petición. Se leen
 # una vez por proceso y ventana —o hasta la siguiente señal de ingesta— en vez de
 # en cada visita que se salta el CDN. La misma lectura da la lista cerrada de
 # slugs de `listar_publicas`.
@@ -374,7 +371,7 @@ def _cargar_hubs() -> _InstantaneaHubs:
     try:
         ccaa = _repo.hubs_ccaa()
         cpv = _repo.hubs_cpv()
-        organo = _repo.hubs_organo()
+        organo = _repo.organos_publicos()
         return _InstantaneaHubs(
             hubs=Hubs(
                 ccaa=[
@@ -385,6 +382,7 @@ def _cargar_hubs() -> _InstantaneaHubs:
                 organo=[
                     HubOrgano(slug=str(h["slug"]), nombre=str(h["nombre"]), total=int(h["total"]))
                     for h in organo
+                    if h["con_hub"]
                 ],
             ),
             ccaa=frozenset(_repo.slugs_ccaa()),
@@ -433,8 +431,10 @@ async def hubs(response: Response) -> Hubs:
 
     Alimenta también `/licitaciones/organo/[slug]` desde F6.5.
 
-    Las tres listas van filtradas por volumen mínimo en el repositorio: un hub
-    con dos licitaciones no es una página, es contenido delgado.
+    Las tres listas van filtradas por volumen mínimo (la de órganos, por el
+    ``con_hub`` que calcula el repositorio): un índice que enlaza a páginas de
+    dos licitaciones es contenido delgado. Que un órgano no esté aquí no le
+    quita su página, solo la entrada en el índice.
 
     Va en un solo endpoint y no en tres porque sus consumidores —los índices y
     los enlaces de la portada— quieren todas a la vez, y así una página de
