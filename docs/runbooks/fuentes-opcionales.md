@@ -134,13 +134,13 @@ encenderla:
    run, el log `connector_run_done` con leídas y escritas, y los cuatro
    contadores `placsp_consultas_*` de descarte.
 3. Duplicados con otras fuentes: la consulta no se empareja por expediente (su
-   id lleva el órgano y el `ConsultationID`, que ninguna otra fuente usa), pero
-   sí por reemisión (órgano, CPV4, año-mes y título). Contar las filas
-   `placsp_consultas` en `licitaciones_duplicados`, como duplicada y como
-   canónica. Una consulta nunca queda como canónica de una licitación en el
-   detector (`services.dedupe._orden_de_canonica`); en la vista
-   `licitaciones_canonicas` todavía puede, frente a una fila que no sea de
-   PLACSP del mismo mes.
+   id lleva el órgano y el `ConsultationID`, que ninguna otra fuente usa) ni,
+   en el detector, por reemisión (`services.dedupe._es_consulta`). Así que en
+   `licitaciones_duplicados` solo debería haber pares entre dos filas
+   `placsp_consultas`; uno con otra fuente es un fallo. La vista
+   `licitaciones_canonicas` sí colapsa todavía una consulta con la licitación
+   del mismo órgano, CPV4, mes y título: contar esos grupos para dimensionar la
+   revisión que lo arregle.
 
 **Qué cambia en el producto al encenderla.** Las consultas aparecen en
 «Próximas» (`estado = 'CPM'`) y en los listados del universo tecnológico. No
