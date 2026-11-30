@@ -276,6 +276,7 @@ def _stub_admin_deactivate(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[An
         "anonymize": [],
         "sessions": [],
         "keys": [],
+        "mcp": [],
         "events": [],
     }
     monkeypatch.setattr(admin_users, "get_user_by_id", lambda uid, **kwargs: {"id": uid})
@@ -294,6 +295,11 @@ def _stub_admin_deactivate(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[An
         "revoke_all_api_keys_for_user",
         lambda uid: (calls["keys"].append(uid), 3)[1],
     )
+    monkeypatch.setattr(
+        admin_users,
+        "revocar_tokens_mcp",
+        lambda uid: (calls["mcp"].append(uid), 1)[1],
+    )
     monkeypatch.setattr(admin_users, "log_event", lambda **kw: calls["events"].append(kw))
     return calls
 
@@ -310,10 +316,12 @@ def test_deactivate_revoca_sesiones_y_keys(monkeypatch: pytest.MonkeyPatch) -> N
     assert calls["deactivate"] == [5]
     assert calls["sessions"] == [5]
     assert calls["keys"] == [5]
+    assert calls["mcp"] == [5]
     assert calls["events"][0]["detail"] == {
         "action": "deactivate",
         "sessions_revoked": 2,
         "api_keys_revoked": 3,
+        "mcp_tokens_revoked": 1,
     }
 
 
@@ -328,6 +336,7 @@ def test_anonymize_revoca_sesiones_y_keys(monkeypatch: pytest.MonkeyPatch) -> No
     assert calls["anonymize"] == [5]
     assert calls["sessions"] == [5]
     assert calls["keys"] == [5]
+    assert calls["mcp"] == [5]
 
 
 def test_reactivate_no_revoca_nada(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -341,6 +350,7 @@ def test_reactivate_no_revoca_nada(monkeypatch: pytest.MonkeyPatch) -> None:
     assert calls["reactivate"] == [5]
     assert calls["sessions"] == []
     assert calls["keys"] == []
+    assert calls["mcp"] == []
 
 
 # ---------------------------------------------------------------------------

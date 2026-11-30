@@ -280,11 +280,11 @@ class Mundo:
         if user_id in self.secretos_totp:
             return self.secretos_totp[user_id]
         if user_id in self.con_totp:
-            return {"secret": "SECRETO-VALIDO", "confirmed": True}
+            return {"secret": "SECRETO-VALIDO", "confirmed": True}  # pragma: allowlist secret
         return None
 
     def verificar_totp(self, secret: str, code: str) -> bool:
-        return secret == "SECRETO-VALIDO" and code == "123456"
+        return secret == "SECRETO-VALIDO" and code == "123456"  # pragma: allowlist secret
 
     def usar_recovery(self, user_id: int, code: str) -> bool:
         codigos = self.recovery_codes.get(user_id)
