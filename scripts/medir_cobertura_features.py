@@ -1,10 +1,11 @@
 """Mide la cobertura de ``procedimiento``, ``tramitacion`` y ``peso_precio_pct``.
 
-Las tres columnas se persisten desde v85 pero siguen fuera de
-``FEATURE_COLUMNS`` del modelo de baja: el criterio las admite solo con
-cobertura real por encima del 50 % (``services.ml.features.
-FEATURES_PENDIENTES_COBERTURA`` y el P3 del backlog «Medir la cobertura…»).
-Este script es esa medición, para que no haya que reescribir la query cada vez.
+Las tres columnas se persisten desde v85 y ya entraron en ``FEATURE_COLUMNS``
+del modelo de baja tras superar el umbral del 50 % en la medición del
+2026-11-19 contra producción (``dataset_baja``: 89,6 %, 89,6 % y 71,8 %).
+Este script se conserva como comprobación reproducible de cobertura (por
+población, fuente y año) para vigilar regresiones en la ingesta o en el
+universo abierto sin reescribir la query cada vez.
 
 Uso::
 
