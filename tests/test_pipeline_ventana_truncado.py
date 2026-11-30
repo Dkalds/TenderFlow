@@ -186,3 +186,16 @@ def test_con_mas_filas_que_el_tope_corta_por_plazo_y_lo_declara(tmp_db) -> None:
     assert (result.cubre_hasta or "")[:10] == plazo_partido[:10]
     assert sorted(e.id_externo for e in result.upcoming) == ["CORTE-1", "CORTE-2"]
     assert result.total_en_plazo == 2
+
+
+def test_la_consulta_no_trae_mas_filas_que_el_limite(tmp_db) -> None:
+    """El tope vive en el SQL: sin el ``LIMIT``, el corte de arriba seguiría en verde."""
+    from db.repositories.aggregates import LicitacionesFilters
+
+    _insertar([_fila(f"LIM-{i}", _iso(i + 1)) for i in range(4)])
+
+    filas = pl._repo.pipeline_window(
+        LicitacionesFilters(), hoy_iso=_iso(0), hasta_iso=_iso(30), limite=2
+    )
+
+    assert [f["id_externo"] for f in filas] == ["LIM-0", "LIM-1"]

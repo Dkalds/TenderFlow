@@ -415,8 +415,9 @@ class ScoringMixin:
         Como mucho ``limite`` filas, las de plazo más próximo (ADR-026, camino
         2): el scoring de la ventana es Python, así que no hay agregado SQL que
         la sustituya. Quien llama pide una fila de más para saber si cortó y lo
-        declara en la respuesta. ``id_externo`` desempata para que el corte sea
-        el mismo en cada lectura.
+        declara en la respuesta. El corte no depende del desempate —quien llama
+        saca entero el plazo que parte el tope—; ``id_externo`` solo fija el
+        orden de los empates en lo que se devuelve.
         """
         where, params = _build_where(filters, presentacion=True)
         guard = iso_guard("fecha_limite")

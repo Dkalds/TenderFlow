@@ -368,7 +368,7 @@ documento de estado sin números es una opinión.
 | Ortografía de la UI | 0 | **0** | `python scripts/check_ortografia_ui.py` |
 | Operaciones de API opacas | 0 | **0** | `python scripts/check_openapi_contract.py` |
 | Cobertura de fixtures de contrato | ≥ 80 % | **82 %** (31/38) | `python scripts/check_contract_fixtures.py` |
-| Escaneos analíticos sin cota | 0 fuera de la allowlist | **0**, con 4 excepciones declaradas (8 hasta el 2026-09-18, 7 hasta el 2026-09-19, 6 hasta el 2026-12-01) | `python scripts/check_analytics_unbounded.py` |
+| Escaneos analíticos sin cota | 0 fuera de la allowlist | **0**, con 4 excepciones declaradas (8 hasta el 2026-09-18, 7 hasta el 2026-09-19, 6 → 5 → 4 el 2026-12-01) | `python scripts/check_analytics_unbounded.py` |
 | Avisos de seguridad abiertos fuera de plazo | 0 | **0** — los 3 abiertos son fantasmas | `python scripts/check_security_alerts.py` |
 | Cabezas Alembic | 1 | **1** (`v127_pursuit_attachments`). *2026-09-19: sigue siendo **1**, ahora `v138_notice_type_code` (leído de los `down_revision`, no con `alembic heads`)* | `alembic heads` |
 | Suite unitaria de Python | verde | **3983 pasan, 0 fallan** (más los guardarraíles nuevos) | `pytest -m "unit and not slow"` |
