@@ -43,7 +43,7 @@ export const viewport: Viewport = {
  *
  * `TooltipProvider` es lo único de esa pila que monta este layout y no
  * `SuperficiePrivada`: solo el dashboard pinta tooltips, y en la pila común
- * metía Radix Tooltip con su popper en el First Load de `/login` y
+ * metía el módulo del tooltip en el First Load de `/login` y
  * `/restablecer-contrasena` (ver `components/providers.tsx`). Envuelve todo lo
  * que pinta el dashboard, el marco y los overlays incluidos.
  */

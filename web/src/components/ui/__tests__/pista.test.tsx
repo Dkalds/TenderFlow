@@ -25,7 +25,7 @@ describe("Pista", () => {
     );
 
     const texto = screen.getByText("Órgano de contrat…");
-    // Es el disparador (Radix le pone su estado)…
+    // Es el disparador (el tooltip le pone su estado)…
     expect(texto).toHaveAttribute("data-state", "closed");
     // …pero sigue fuera del orden de tabulación: ni `tabindex` ni botón.
     expect(texto).not.toHaveAttribute("tabindex");
@@ -34,7 +34,7 @@ describe("Pista", () => {
   });
 
   it.each([null, undefined, ""])("sin contenido (%s) devuelve el hijo tal cual", (contenido) => {
-    // Sin proveedor a propósito: si montara un `Tooltip`, Radix lanzaría.
+    // Sin proveedor a propósito: sin contenido no se monta ningún `Tooltip`.
     render(
       <Pista contenido={contenido}>
         <span>sin pista</span>
