@@ -59,7 +59,7 @@ from scraper.filters import matches_technology
 from scraper.resilience import pedir_con_reintentos
 from services.dedupe import DedupeResult, ReferenciaCruzada, id_evl_de_url
 from shared.geo import nuts_to_ccaa
-from shared.sistema_contratacion import MARCOS, SistemaContratacion
+from shared.sistema_contratacion import SistemaContratacion
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -442,14 +442,6 @@ class _Vigencia(TypedDict):
     fecha_fin: str | None
 
 
-_SIN_VIGENCIA: _Vigencia = {
-    "duracion_valor": None,
-    "duracion_unidad": None,
-    "fecha_inicio": None,
-    "fecha_fin": None,
-}
-
-
 def _vigencia(notice: Mapping[str, object]) -> _Vigencia:
     """Duración, inicio y fin (BT-36, BT-536, BT-537) en las columnas de ``Licitacion``.
 
@@ -796,11 +788,20 @@ class TedConnector:
         tipo = str(naturalezas[0]) if isinstance(naturalezas, list) and naturalezas else None
 
         sistema, marco_ref = _sistema_y_marco(n, notice_type, self._numeros_marco)
-        # shortcut: la vigencia solo se guarda en marcos y sistemas dinámicos.
-        # eForms la publica en cualquier aviso, pero guardarla en todos metería
-        # las adjudicaciones de TED en Renovaciones sin haber medido cuántas son
-        # el mismo contrato que ya trae PLACSP; abrirlo cuando se mida.
-        vigencia = _vigencia(n) if sistema in MARCOS else _SIN_VIGENCIA
+        # La vigencia se guarda en todos los avisos; el parser no puede saber
+        # si el contrato ya llegó por otra fuente, así que de eso se encarga
+        # quien lee. Medido el 2026-12-01: de 2.301 avisos TED adjudicados,
+        # 1.642 son duplicados `confirmed` (Renovaciones lee la canónica: 1.560
+        # de PLACSP y 82 de PSCP), 48 son `pending` frente a otro aviso TED
+        # (se esconde el adjudicatario que su canónica repite, 19 de 67 pares:
+        # `exclude_ted_pendiente_sql`) y 611 no tienen marca.
+        # shortcut: 39 de esos 611 tienen una gemela en PLACSP sin marcar (mismo
+        # adjudicatario, importe a ±1 % y título con similitud ≥ 0,5) y unos 15
+        # una en TED: vencen dos veces en Renovaciones, en la ficha de la cuenta,
+        # en su aviso `cuenta.vencimiento_proximo` y en las etiquetas de
+        # retención; subirlo cuando el detector de duplicados los marque,
+        # midiéndolo tras reingerir TED.
+        vigencia = _vigencia(n)
 
         _, tech_matches = matches_technology(titulo, descripcion)
         tech_matches = etiquetas_con_senal_firme(tech_matches)

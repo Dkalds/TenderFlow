@@ -40,6 +40,7 @@ def insert_contract(
     n_ofertas: int = 4,
     tecnologia: str | None = None,
     analysis_universe: str | None = None,
+    fuente: str = "placsp",
 ):
     """Inserta licitación + adjudicación y resuelve la empresa contra el maestro."""
     from db.upsert import (
@@ -63,6 +64,7 @@ def insert_contract(
         duracion_unidad=duracion_unidad,
         tecnologia=tecnologia,
         analysis_universe=analysis_universe,
+        fuente=fuente,
     )
     upsert_licitaciones([lic])
     adj = Adjudicacion(
@@ -191,6 +193,50 @@ def test_renovacion_fuera_de_ventana_no_aparece(db):
     resolve(db)
 
     assert proximas_renovaciones(months_ahead=6) == []
+
+
+def test_renovaciones_cuenta_una_vez_el_contrato_que_tambien_publica_ted(db):
+    """TED guarda la vigencia de todos sus avisos desde el 2026-12-01.
+
+    El aviso confirmado como duplicado de PLACSP y la re-publicación TED en
+    ``pending`` no repiten el contrato ni en el listado ni en las cifras. Un
+    ``pending`` cuya canónica adjudica a otra empresa (otro lote) se queda.
+    """
+    from db.database import connect
+    from services.competitive.renovaciones import (
+        proximas_renovaciones,
+        resumen_renovaciones,
+        totales_renovaciones,
+    )
+
+    fin = _date(60)
+    insert_contract(db, "placsp:1:EXP-1", "Acme S.L.", nif="B12345674", fecha_fin=fin)
+    insert_contract(db, "ted:1-2026", "Acme S.L.", nif="B12345674", fecha_fin=fin, fuente="ted")
+    insert_contract(db, "ted:2-2026", "Beta S.L.", nif="B76543214", fecha_fin=fin, fuente="ted")
+    insert_contract(db, "ted:3-2026", "Beta S.L.", nif="B76543214", fecha_fin=fin, fuente="ted")
+    insert_contract(db, "ted:4-2026", "Gamma S.L.", nif="B11223344", fecha_fin=fin, fuente="ted")
+    resolve(db)
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, confianza, "
+            "status, detectado_en) VALUES ('ted:1-2026', 'placsp:1:EXP-1', 1.0, 'confirmed', %s), "
+            "('ted:3-2026', 'ted:2-2026', 0.8, 'pending', %s), "
+            "('ted:4-2026', 'ted:2-2026', 0.8, 'pending', %s)",
+            (fin, fin, fin),
+        )
+
+    listado = proximas_renovaciones(months_ahead=6)
+    assert sorted(f["licitacion_id"] for f in listado) == [
+        "placsp:1:EXP-1",
+        "ted:2-2026",
+        "ted:4-2026",
+    ]
+    assert totales_renovaciones(months_ahead=6)["contratos_venciendo"] == 3
+    assert sorted(f["contratos_venciendo"] for f in resumen_renovaciones(months_ahead=6)) == [
+        1,
+        1,
+        1,
+    ]
 
 
 def test_renovaciones_filtro_por_empresa(db):

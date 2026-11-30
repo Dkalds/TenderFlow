@@ -44,13 +44,14 @@ def _lic(
     primera_extraccion: str = "2026-09-01T00:00:00+00:00",
     fecha_fin: str | None = None,
     universo: str | None = None,
+    fuente: str = "placsp",
 ) -> None:
     with connect() as c:
         c.execute(
             "INSERT INTO licitaciones "
             "(id_externo, titulo, estado, organo_contratacion, fecha_publicacion, "
-            " fecha_extraccion, primera_extraccion, fecha_fin, analysis_universe) "
-            "VALUES (%s, %s, 'PUB', %s, '2026-09-01', '2026-09-01', %s, %s, %s)",
+            " fecha_extraccion, primera_extraccion, fecha_fin, analysis_universe, fuente) "
+            "VALUES (%s, %s, 'PUB', %s, '2026-09-01', '2026-09-01', %s, %s, %s, %s)",
             (
                 id_externo,
                 f"Expediente {id_externo}",
@@ -58,6 +59,7 @@ def _lic(
                 primera_extraccion,
                 fecha_fin,
                 universo,
+                fuente,
             ),
         )
 
@@ -431,6 +433,34 @@ def test_una_cuenta_de_varios_organos_avisa_de_todos_y_nombra_al_cliente(tmp_db)
     assert payload["aviso_titulo"] == "Publicación nueva de Ayuntamiento de Madrid"
     assert payload["cuenta_nombre"] == "Ayuntamiento de Madrid"
     assert payload["organo"] == "Organismo Autónomo Informática del Ayuntamiento de Madrid"
+
+
+def test_la_republicacion_ted_pendiente_no_avisa_dos_veces_del_vencimiento(cuenta):
+    """El aviso TED ``pending`` cuya canónica adjudica a la misma empresa es el mismo contrato."""
+    from db.repositories.cuentas import CuentasRepository
+
+    _user_id, org_id = cuenta
+    fin = (date.today() + timedelta(days=180)).isoformat()
+    for id_externo in ("ted:10-2026", "ted:11-2026"):
+        _lic(id_externo, organo="Ayuntamiento de Pruebas", fecha_fin=fin, fuente="ted")
+    with connect() as c:
+        for id_externo in ("ted:10-2026", "ted:11-2026"):
+            c.execute(
+                "INSERT INTO adjudicaciones (licitacion_id, nombre, fecha_extraccion) "
+                "VALUES (%s, 'Incumbente SA', '2026-09-01')",
+                (id_externo,),
+            )
+        c.execute(
+            "INSERT INTO licitaciones_duplicados "
+            "(licitacion_id, canonical_id, confianza, status, clave_match) "
+            "VALUES ('ted:11-2026', 'ted:10-2026', 0.8, 'pending', 'test')"
+        )
+
+    assert avisos_outbox.emitir_vencimientos_de_cuentas() == 1
+    (vencimiento,) = _eventos("cuenta.vencimiento_proximo")
+    assert vencimiento["payload"]["id_externo"] == "ted:10-2026"
+    (fila,) = CuentasRepository().resumen(org_id, meses_vencimiento=12)
+    assert fila["vencen"] == 1
 
 
 def _duplicado_confirmado(licitacion_id: str, canonical_id: str) -> None:
