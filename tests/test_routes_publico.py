@@ -461,8 +461,12 @@ def test_los_hubs_aplican_el_umbral_de_volumen(client, corpus):
 def test_un_organo_con_un_solo_anuncio_lista_su_anuncio_sin_entrar_en_el_indice(client, corpus):
     """La página del órgano existe con un anuncio; el índice sigue pidiendo tres."""
     with corpus.connect() as c:
+        # Un título distinto por fila: con el mismo órgano, título, CPV y mes la
+        # clave canónica las colapsaría en un solo contrato y Segovia no llegaría
+        # a los tres del índice.
         c.execute(
-            "UPDATE licitaciones SET organo_contratacion = %s WHERE id_externo IN (%s, %s, %s)",
+            "UPDATE licitaciones SET organo_contratacion = %s, "
+            "titulo = titulo || ' ' || id_externo WHERE id_externo IN (%s, %s, %s)",
             ("Ayuntamiento de Segovia", "R-01", "R-02", "R-03"),
         )
         c.execute(
