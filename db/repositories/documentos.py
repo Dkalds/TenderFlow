@@ -72,6 +72,30 @@ _SERVLET_PLACSP = "/FileSystem/servlet/GetDocumentByIdServlet"
 #: baja nunca. La lista es el ``CHECK ck_documentos_origen``.
 Origen = Literal["placsp", "pscp", "andalucia", "navarra", "ted", "tacrc"]
 
+#: El ``origen`` de una fila escrita antes de v193, por la forma con la que cada
+#: pasada compone su identidad o su URI. El orden importa: los prefijos de hash
+#: que solo pone una pasada van primero. Un adjunto alojado en la PSCP que llegó
+#: por el ATOM de una agregada es de PLACSP, no de la pasada de la PSCP, que solo
+#: escribe en filas ``pscp:`` y ``ted:``; y los pliegos de PLACSP que se copiaban
+#: a filas ``ted:`` hasta el 2026-11-04 son de PLACSP. Medido el 2026-11-30: las
+#: 183.789 filas de producción quedaban atribuidas, ninguna nula.
+_ORIGEN_INFERIDO_SQL: Final = (
+    "CASE "
+    f"WHEN starts_with(source_hash, '{PREFIJO_HASH_ANUNCIO_TED}') THEN 'ted' "
+    f"WHEN starts_with(source_hash, '{PREFIJO_HASH_RESOLUCION_TACRC}') THEN 'tacrc' "
+    "WHEN starts_with(source_hash, 'navarra-') THEN 'navarra' "
+    "WHEN starts_with(uri, 'https://www.juntadeandalucia.es/haciendayadministracionpublica/"
+    "apl/pdc_sirec_documentacion/rest/descargar/documento/') THEN 'andalucia' "
+    "WHEN starts_with(uri, 'https://contractaciopublica.cat/portal-api/descarrega-document/') "
+    "AND (starts_with(licitacion_id, 'pscp:') OR starts_with(licitacion_id, 'ted:')) "
+    "THEN 'pscp' "
+    "WHEN starts_with(licitacion_id, 'placsp:') "
+    "OR starts_with(licitacion_id, 'placsp_agregadas:') THEN 'placsp' "
+    "WHEN starts_with(licitacion_id, 'ted:') AND strpos(uri, 'contrataciondelestado.es') > 0 "
+    "THEN 'placsp' "
+    "END"
+)
+
 
 def _sin_publicar_sql(doc: str = "d", lic: str = "l") -> str:
     """«PLACSP ha anunciado este documento pero todavía no lo sirve».
@@ -1664,6 +1688,36 @@ class DocumentosRepository:
         with connect_read() as c:
             fila = c.execute("SELECT coalesce(max(id), 0) FROM documentos").fetchone()
         return int(fila[0]) if fila else 0
+
+    def rellenar_origen_lote(self, *, desde_id: int, lote: int) -> tuple[int, int | None]:
+        """Rellena ``origen`` en el siguiente lote de filas (el backfill de v193).
+
+        Lo llama ``scripts/backfill_documentos_origen.py``. Una transacción por
+        lote: un ``UPDATE`` de toda la tabla bloquearía a quien lee los pliegos.
+        Atribuye cada fila a la pasada que la escribió por la forma con la que
+        cada una compone su identidad o su URI (:data:`_ORIGEN_INFERIDO_SQL`);
+        lo que no se reconoce se queda nulo y no se dará de baja nunca. Solo
+        toca filas sin ``origen``: repetirlo no cambia nada.
+
+        Devuelve ``(filas escritas, último id del lote)``; ``None`` como id es
+        que no quedaba nada desde ``desde_id``.
+        """
+        with connect() as c:
+            fila = c.execute(
+                "WITH lote AS ("
+                "  SELECT id, licitacion_id, uri, source_hash FROM documentos "
+                "  WHERE id > %s ORDER BY id LIMIT %s"
+                "), escritas AS ("
+                "  UPDATE documentos d SET origen = x.origen "
+                f"  FROM (SELECT id, {_ORIGEN_INFERIDO_SQL} AS origen FROM lote) x "
+                "  WHERE d.id = x.id AND d.origen IS NULL AND x.origen IS NOT NULL "
+                "  RETURNING 1"
+                ") SELECT (SELECT count(*) FROM escritas), (SELECT max(id) FROM lote)",
+                (desde_id, max(1, int(lote))),
+            ).fetchone()
+        if fila is None or fila[1] is None:
+            return 0, None
+        return int(fila[0]), int(fila[1])
 
     def ids_con_huella(self, huella_sql: str, *, desde_id: int, hasta_id: int) -> list[int]:
         """Documentos de ``[desde_id, hasta_id)`` con alguna página que casa ``huella_sql``.

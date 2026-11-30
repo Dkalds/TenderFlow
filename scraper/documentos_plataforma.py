@@ -84,7 +84,6 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
-from hashlib import sha256
 from itertools import groupby
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -685,9 +684,9 @@ def codigo_anuncio_navarra(url_ficha: str | None) -> str | None:
 def parse_detalle_navarra(pagina: bytes, cod: str) -> list[DocumentoReferencia]:
     """Los adjuntos de la tabla «Pliegos y documentación complementaria» del anuncio.
 
-    El portal no publica hash ni tipo: la identidad es el anuncio, el orden del
-    adjunto (``DOL``), que es también lo que compone su descarga, y su nombre; el
-    tipo sale del nombre. Solo los enlaces de este anuncio y con la forma de la descarga,
+    El portal no publica hash ni tipo: la identidad es el anuncio y el orden del
+    adjunto (``DOL``), que es también lo que compone su descarga, y el tipo sale
+    del nombre. Solo los enlaces de este anuncio y con la forma de la descarga,
     para que un valor raro no componga otra ruta.
     """
     referencias: dict[str, DocumentoReferencia] = {}
@@ -708,10 +707,11 @@ def parse_detalle_navarra(pagina: bytes, cod: str) -> list[DocumentoReferencia]:
                 tipo=tipo,
                 uri=f"{_SICP_NAVARRA}/mtoGeneraDocumento.aspx?DOA={cod}&DOL={orden}",
                 filename=nombre or None,
-                # El nombre lleva la hora de subida (`…_20261112111731_CSV.pdf`): un
-                # adjunto sustituido en el mismo `DOL` cambia de identidad. v193 rellena
-                # las filas viejas con este mismo cálculo sobre `filename`.
-                source_hash=f"navarra-{cod}-{orden}-{sha256(nombre.encode()).hexdigest()[:12]}",
+                # shortcut: un adjunto que el portal sustituye en el mismo `DOL` no se ve:
+                # nada relee un anuncio que ya tiene pliegos (`ted_vigentes_sin_pliegos`)
+                # y la misma URI con otra identidad no se escribe en `upsert_meta`. Subirlo
+                # releyendo los destinos con pliegos y tratando ese caso como versión nueva.
+                source_hash=f"navarra-{cod}-{orden}",
             ),
         )
     return list(referencias.values())
@@ -1105,9 +1105,9 @@ def completar_documentos_pscp(
                 resumen.emparejadas += len(republicaciones.marcadas)
                 for id_ted in republicaciones.sin_canonica_visible:
                     if detalle.documentos:
-                        repo.upsert_meta(
-                            id_ted, detalle.documentos, origen="pscp", lista_completa=True
-                        )
+                        # Sin `lista_completa`: dos fichas PSCP pueden citar el mismo
+                        # anuncio, y ninguna es la lista entera de lo que tiene.
+                        repo.upsert_meta(id_ted, detalle.documentos, origen="pscp")
                         resumen.con_documentos += 1
                         resumen.referencias += len(detalle.documentos)
             except Exception as e:

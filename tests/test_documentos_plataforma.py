@@ -19,7 +19,6 @@ corren contra Postgres.
 from __future__ import annotations
 
 import json
-from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -554,34 +553,15 @@ def test_detalle_navarra_lee_la_tabla_de_pliegos():
             tipo="legal",
             uri=f"{_DESCARGA_NAVARRA}1",
             filename="Pliego regulador_20261112111731_CSV.pdf",
-            source_hash=f"navarra-{_COD_NAVARRA}-1-"
-            + sha256(b"Pliego regulador_20261112111731_CSV.pdf").hexdigest()[:12],
+            source_hash=f"navarra-{_COD_NAVARRA}-1",
         ),
         DocumentoReferencia(
             tipo="additional",
             uri=f"{_DESCARGA_NAVARRA}2",
             filename="espd-request.zip",
-            source_hash=f"navarra-{_COD_NAVARRA}-2-" + sha256(b"espd-request.zip").hexdigest()[:12],
+            source_hash=f"navarra-{_COD_NAVARRA}-2",
         ),
     ]
-
-
-def test_detalle_navarra_un_adjunto_sustituido_en_su_hueco_cambia_de_identidad():
-    """El portal pone la hora de subida en el nombre: el mismo ``DOL`` con otro fichero
-    es otro documento, no un refresco del que ya se extrajo."""
-
-    def hash_del_dol_1(nombre: str) -> str | None:
-        pagina = f"""<html><body><table id='tblPliegos'><tr><td>
-          <a href='mtoGeneraDocumento.aspx?DOA={_COD_NAVARRA}&DOL=1' name='{nombre}'>x</a>
-        </td></tr></table></body></html>""".encode()
-        return dp.parse_detalle_navarra(pagina, _COD_NAVARRA)[0].source_hash
-
-    assert hash_del_dol_1("Pliego/PCAP_20261112111731.pdf") != hash_del_dol_1(
-        "Pliego/PCAP_20261120093002.pdf"
-    )
-    assert hash_del_dol_1("Pliego/PCAP_20261112111731.pdf") == hash_del_dol_1(
-        "Otra carpeta/PCAP_20261112111731.pdf"
-    )
 
 
 def test_detalle_navarra_solo_toma_las_descargas_de_su_anuncio():
@@ -1065,9 +1045,10 @@ def test_si_la_ficha_pscp_no_se_publica_sus_pliegos_van_al_anuncio_ted(repo_fals
     assert repo.escritos["ted:675385-2026"] == repo.escritos["pscp:2026/6150/1428"]
     assert len(repo.escritos["ted:675385-2026"]) == 5
     assert (resumen.con_documentos, resumen.emparejadas) == (2, 0)
-    # Ficha leída sin error: las dos escrituras traen la lista entera de la PSCP.
+    # La ficha leída sin error es la lista entera de su expediente, no la del anuncio
+    # TED: otra ficha PSCP podría citar el mismo y retirarle lo suyo.
     assert repo.origenes == {"pscp:2026/6150/1428": "pscp", "ted:675385-2026": "pscp"}
-    assert repo.completas == {"pscp:2026/6150/1428": True, "ted:675385-2026": True}
+    assert repo.completas == {"pscp:2026/6150/1428": True, "ted:675385-2026": False}
 
 
 def test_completar_pscp_corta_tras_cinco_fallos_seguidos(repo_falso, monkeypatch):

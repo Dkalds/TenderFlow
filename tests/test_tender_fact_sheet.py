@@ -754,6 +754,51 @@ class TestListPendingLicitacionesSelector:
         )
         assert repo.list_pending_licitaciones(extraction_version="tender-facts-v2") == []
 
+    def test_a_document_withdrawn_after_the_sheet_makes_it_pending_once(self, tmp_db):
+        """v193: la ficha hecha con un pliego que la fuente retiró se rehace sin él,
+        y la ficha rehecha ya no vuelve al lote."""
+        _db_mod, _ = tmp_db
+        from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+
+        _seed_pages("SEL-RET")
+        repo = TenderFactSheetsRepository()
+
+        def ficha() -> None:
+            repo.upsert(
+                licitacion_id="SEL-RET",
+                status="extracted",
+                extraction_version="tender-facts-v2",
+                model="gpt-4o-mini",
+                facts={},
+                field_count=0,
+                evidence_count=0,
+            )
+
+        ficha()
+        # Queda otro documento vigente con páginas: la licitación sigue candidata.
+        docs = DocumentosRepository()
+        docs.upsert_meta(
+            "SEL-RET",
+            [DocumentoReferencia(tipo="technical", uri="https://example.test/ppt-v2.pdf")],
+        )
+        nuevo = docs.list_pendientes()[0]
+        docs.mark_extracted(nuevo["id"], texto="PPT", sha256="def", pages=["PPT rectificado"])
+        with connect() as c:
+            c.execute(
+                "UPDATE documentos SET retirado_at = now() + interval '1 minute' "
+                "WHERE licitacion_id = 'SEL-RET' AND id <> %s",
+                (nuevo["id"],),
+            )
+        assert repo.list_pending_licitaciones(extraction_version="tender-facts-v2") == ["SEL-RET"]
+
+        with connect() as c:
+            c.execute(
+                "UPDATE documentos SET retirado_at = now() - interval '1 minute' "
+                "WHERE retirado_at IS NOT NULL"
+            )
+        ficha()
+        assert repo.list_pending_licitaciones(extraction_version="tender-facts-v2") == []
+
     @pytest.mark.parametrize("estado_bueno", ["extracted", "needs_review"])
     def test_failed_never_overwrites_a_good_sheet(self, tmp_db, estado_bueno):
         """Auditoría 2026-11 (llm-asistente-1): la ficha es dato compartido entre
