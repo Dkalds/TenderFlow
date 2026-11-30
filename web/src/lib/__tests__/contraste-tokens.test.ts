@@ -355,6 +355,26 @@ describe("tema claro: el Radar sobre sus filas tintadas", () => {
   });
 });
 
+/**
+ * El plazo de /detalle («24 d para cierre», `plazoVisual`) sobre la fila
+ * marcada o en hover (`primary-hover`) y sobre la abierta (`primary-selected`).
+ * Lo destapó el E2E de axe al seleccionar filas (2026-12-01): daba 4,04-4,42.
+ */
+describe("tema claro: el plazo sobre las filas tintadas de /detalle", () => {
+  it.each(["urgency-critical", "urgency-high", "urgency-medium", "urgency-low"] as const)(
+    "--%s pasa 4,5:1 sobre la fila en hover o marcada y sobre la abierta",
+    (token) => {
+      for (const alfa of [HOVER, SELECCIONADO]) {
+        const fila = mezcla(color("claro", "primary"), color("claro", "background"), alfa);
+        const medido = ratioContraste(color("claro", token), fila);
+        expect(medido, `--${token} da ${medido.toFixed(2)}:1 sobre primary al ${alfa * 100} %`).toBeGreaterThanOrEqual(
+          AA_TEXTO,
+        );
+      }
+    },
+  );
+});
+
 describe("deudas de contraste conocidas", () => {
   it.each(DEUDAS)("%s/--%s sobre --%s no empeora de %s:1", (tema, token, superficie, suelo) => {
     const medido = ratio(tema, token, superficie);

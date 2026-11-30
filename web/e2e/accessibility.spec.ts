@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { SEED_LICITACION } from "./fixtures";
 
@@ -176,4 +176,66 @@ test.describe("Accesibilidad básica con sesión", () => {
       await expectBasicAccessibility(page);
     });
   }
+});
+
+/**
+ * Por debajo de `md` la tabla de /detalle se pinta en tarjetas sin cabecera:
+ * cada celda lleva el nombre de su columna para el lector, y «seleccionar
+ * todas» vive en la barra de selección. En escritorio, ni lo uno ni lo otro:
+ * ya lo dan la cabecera y su casilla, y repetirlo sería ruido.
+ *
+ * Lo que se comprueba es el árbol de accesibilidad que calcula el navegador,
+ * no lo que oye alguien con VoiceOver o TalkBack.
+ */
+test.describe("Detalle: nombres de columna y «seleccionar todas»", () => {
+  const COLUMNAS_ROTULADAS = ["Tecnología", "Importe", "Fecha límite", "Estado", "Score"];
+  const TODAS = "Seleccionar todas las filas de la página";
+
+  // Las filas llegan pintadas del servidor (prefetch con hidratación): un clic
+  // antes de que React enganche el handler se pierde. Se repite hasta que la
+  // casilla figure marcada, en vez de esperar a que la red quede en reposo.
+  async function marcarFila(fila: Locator): Promise<void> {
+    const casilla = fila.getByRole("checkbox");
+    await expect(async () => {
+      if ((await casilla.getAttribute("aria-checked")) !== "true") await casilla.click();
+      await expect(casilla).toHaveAttribute("aria-checked", "true", { timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+  }
+
+  test.describe("en móvil (375×812)", () => {
+    test.use({ viewport: { width: 375, height: 812 } });
+
+    test("cada dato de la tarjeta dice su columna y la barra selecciona la página", async ({ page }) => {
+      await page.goto("/detalle");
+      const fila = page.locator("tbody tr").first();
+      await expect(fila).toBeVisible({ timeout: 20_000 });
+      for (const columna of COLUMNAS_ROTULADAS) {
+        await expect(fila.getByRole("cell", { name: new RegExp(`^${columna}:`) })).toHaveCount(1);
+      }
+
+      await marcarFila(fila);
+      const todas = page.getByRole("checkbox", { name: TODAS });
+      await expect(todas).toBeVisible();
+      await expect(todas).toBeInViewport({ ratio: 1 });
+      await todas.click();
+      const filas = await page.locator("tbody tr").count();
+      await expect(page.getByText(`${filas} seleccionadas`)).toBeVisible();
+      await expect(todas).toHaveAttribute("aria-checked", "true");
+      await expectBasicAccessibility(page);
+    });
+  });
+
+  test("en escritorio la cabecera nombra las columnas y no hay rótulos repetidos", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/detalle");
+    const fila = page.locator("tbody tr").first();
+    await expect(fila).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("columnheader", { name: /importe/i })).toBeVisible();
+    await expect(fila.getByRole("cell", { name: /^Importe:/ })).toHaveCount(0);
+
+    await marcarFila(fila);
+    await expect(page.getByRole("button", { name: "Exportar selección" })).toBeVisible();
+    // Solo la casilla de la cabecera: la de la barra es de móvil.
+    await expect(page.getByRole("checkbox", { name: TODAS })).toHaveCount(1);
+  });
 });
