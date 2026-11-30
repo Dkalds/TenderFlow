@@ -273,6 +273,8 @@ export function DetalleView() {
 
         <DetalleSeleccion
           seleccionadas={selectedIds.length}
+          todasLaPagina={filas.allPageSelected}
+          onAlternarPagina={filas.toggleAllPage}
           onComparar={() => setShowComparator(true)}
           onExportar={() => void import("./detalle-seleccion").then((modulo) => modulo.descargarSeleccion(selectedItems))}
           onSeguir={() => {

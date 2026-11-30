@@ -5,12 +5,12 @@ import { SeguirBoton } from "@/components/seguir-boton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Pista } from "@/components/ui/pista";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn, formatCompactCurrency, formatCurrency, formatDate } from "@/lib/utils";
 import { bandColor } from "../../radar/_components/radar-shared";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { resolverCodigo } from "@/lib/procedimientos";
 import type { MergedRow } from "../_hooks/detalle-table-model";
+import { FiltroCruzado, RotuloMovil } from "./detalle-celdas";
 
 /**
  * F1.7 — procedimiento legible, con la tramitación y la definición en la
@@ -40,39 +40,6 @@ function Procedimiento({
     <Pista contenido={pista || null}>
       <span className="flex-none">{texto}</span>
     </Pista>
-  );
-}
-
-/** Botón de filtro cruzado: CCAA y Tecnología filtran el ámbito al pulsarlos. */
-function FiltroCruzado({
-  valor,
-  activo,
-  onToggle,
-  className,
-}: {
-  valor: string;
-  activo: boolean;
-  onToggle: (valor: string) => void;
-  className: string;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Filtrar por ${valor}`}
-          aria-pressed={activo}
-          onClick={(event) => {
-            event.stopPropagation();
-            onToggle(valor);
-          }}
-          className={className}
-        >
-          {valor}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent>{`Filtrar por ${valor}`}</TooltipContent>
-    </Tooltip>
   );
 }
 
@@ -244,6 +211,7 @@ export function DetalleFila({
         </div>
       </td>
       <td className={cn("px-1", celda)}>
+        <RotuloMovil columna="tecnologia" />
         {row.tecnologia ? (
           <FiltroCruzado
             valor={row.tecnologia}
@@ -269,9 +237,11 @@ export function DetalleFila({
         )}
       </td>
       <td className={cn("tf-tnum px-1 text-right text-tf-meta font-semibold max-md:text-left", celda)}>
+        <RotuloMovil columna="importe" />
         {compact ? formatCompactCurrency(row.importe) : formatCurrency(row.importe)}
       </td>
       <td className={cn("px-1", celda)}>
+        <RotuloMovil columna="fecha_limite" />
         {row.fecha_limite ? (
           <>
             <span className="tf-tnum block text-tf-meta">{formatDate(row.fecha_limite)}</span>
@@ -282,9 +252,11 @@ export function DetalleFila({
         )}
       </td>
       <td className={cn("px-1", celda)}>
+        {/* Sin `RotuloMovil`: la chapa ya se nombra «Estado: Publicada». */}
         <StatusBadge value={row.estado} kind="estado" className="text-tf-micro" />
       </td>
       <td className={cn("truncate px-1 pr-3.5 whitespace-nowrap", celda)}>
+        <RotuloMovil columna="score" />
         <span
           className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle"
           style={{ background: bandColor(row.band) }}

@@ -103,6 +103,30 @@ describe("DetalleFila", () => {
     expect(within(fila).getByText("Abierto")).toBeInTheDocument();
   });
 
+  // En móvil la cabecera no se pinta: sin el rótulo, el lector leía «942.990 €»
+  // sin decir que es el importe. En escritorio lo anuncia la cabecera, y
+  // `md:hidden` saca el rótulo del árbol de accesibilidad para no repetirlo.
+  it("nombra cada dato de la tarjeta para el lector del móvil, y solo en móvil", () => {
+    const fila = pintar();
+    const celdas = within(fila).getAllByRole("cell");
+    const datos = COLUMNS.slice(3);
+    datos.forEach((columna, i) => {
+      const celda = celdas[3 + i];
+      // `^Importe:` y no `^Importe: `: jsdom junta los dos textos sin el espacio
+      // que sí pone Chromium («Importe: 942.990 €»).
+      expect(celda, columna.key).toHaveAccessibleName(new RegExp(`^${columna.label}:`));
+      if (columna.key === "estado") {
+        // La chapa ya se nombra «Estado: Publicada»: un rótulo lo diría dos veces.
+        expect(within(celda).queryByText("Estado:")).toBeNull();
+        return;
+      }
+      const rotulo = within(celda).getByText(`${columna.label}:`);
+      expect(rotulo).toHaveClass("sr-only", "md:hidden");
+    });
+    // El título ya es el nombre de la fila: rotularlo sería ruido en cada tarjeta.
+    expect(within(celdas[2]).queryByText("Licitación:")).toBeNull();
+  });
+
   it("da a la fecha límite columna propia, con los días que quedan", () => {
     const fila = pintar();
     expect(within(fila).getByText("24 d para cierre")).toBeInTheDocument();
