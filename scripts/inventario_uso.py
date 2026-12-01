@@ -39,8 +39,17 @@ Dos tablas, cada una con su fuente:
     ``NUEVAS`` de ``scripts/check_api_surface.py``. Una operación sin ninguna
     serie en la ventana cuenta 0 y sale en la lista de candidatas a encoger.
 
-Sin fuentes, cada tabla sale con el catálogo y «pendiente de exportar»: no se
-inventa ninguna cifra.
+``consumidores``
+    La mitad que no necesita producción: quién **en el repo** llama a cada
+    operación del mismo catálogo (``web/src``, ``mcp_server/``,
+    ``docs/integraciones/``, ``web/e2e/`` y ``tests/test_escenario_*``; más los
+    enlaces que reparte el backend, la infraestructura y los terceros de
+    :data:`CONSUMIDORES_FUERA_DEL_REPO`), agrupada por router y separando el
+    contrato público. ``--bloque`` da el bloque de candidatas para el final de
+    ``api/superficie_congelada.txt``.
+
+Sin fuentes, las tablas de uso salen con el catálogo y «pendiente de
+exportar»: no se inventa ninguna cifra.
 
 Solo biblioteca estándar. Uso::
 
@@ -48,13 +57,16 @@ Solo biblioteca estándar. Uso::
     python scripts/inventario_uso.py espacios --csv export.csv
     python scripts/inventario_uso.py api --prom-json respuesta.json
     python scripts/inventario_uso.py api --prometheus http://tenderflow-prometheus:9090
+    python scripts/inventario_uso.py consumidores [--bloque]
     make inventario-uso ARGS="espacios --csv export.csv"
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import csv
+import datetime
 import importlib.util
 import json
 import re
@@ -332,6 +344,441 @@ def tabla_api(operaciones: Sequence[str], cuentas: dict[str, float] | None, fuen
     return "\n".join(lineas)
 
 
+# ── Consumidores en el repo ─────────────────────────────────────────────────
+#
+# La mitad del inventario que no necesita producción: quién **en el repo**
+# llama a cada operación. Una operación sin consumidor aquí y sin llamadas en
+# `http_requests_total` es candidata a retirarse; una sin consumidor aquí pero
+# con llamadas tiene un consumidor que el repo no ve (un integrador, un script
+# del propietario).
+
+#: Dónde se busca quién llama. En ``web`` no cuentan tests, mocks ni el
+#: cliente generado: citar una ruta para simularla no es consumirla.
+#: ``enlaces`` son las cadenas (no docstrings) con las que el backend reparte
+#: una URL suya: la baja de un correo, el enlace del calendario, una descarga
+#: firmada. ``infra`` son los sondeos de Render, compose y CI.
+FUENTES_CONSUMO: dict[str, tuple[str, ...]] = {
+    "web": ("web/src/**/*.ts", "web/src/**/*.tsx"),
+    "mcp": ("mcp_server/**/*.py",),
+    "docs": ("docs/integraciones/*.md",),
+    "e2e": ("web/e2e/**/*.ts",),
+    "escenario": ("tests/test_escenario_*.py",),
+    # No `api/*.py`: `scopes.py` o `middleware.py` enumeran rutas para aplicarles
+    # política, no las reparten.
+    "enlaces": ("api/routes/**/*.py", "services/**/*.py", "scheduler/**/*.py"),
+    "infra": ("render.yaml", "docker-compose*.yml", ".github/workflows/*.yml", "web/vercel.json"),
+}
+#: Las cinco que pide el plan (R1); las otras dos solo explican por qué una
+#: operación sin consumidor en ellas no es candidata.
+FUENTES_PRODUCTO = ("web", "mcp", "docs", "e2e", "escenario")
+_EXCLUIR = re.compile(
+    r"/web/src/(generated|test)/|/__tests__/|\.test\.tsx?$"
+    # La lista del contrato cita las rutas públicas sin llamarlas.
+    r"|^/api/contrato_publico\.py$"
+)
+
+#: Clientes que anteponen su prefijo a una ruta relativa: fichero → (función, prefijo).
+#: shortcut: lista a mano, un caso; si aparece otro cliente con prefijo, se añade aquí.
+_CLIENTES_CON_PREFIJO = {
+    "web/src/lib/publico-api.ts": ("pedir", "/api/v1/publico"),
+}
+# El propio prefijo de cada cliente aparece en su fichero y no es una operación.
+_BASES_DE_CLIENTE = {f: base for f, (_, base) in _CLIENTES_CON_PREFIJO.items()}
+
+#: Operaciones que llama alguien de fuera del repo, con quién. Sin esta lista
+#: saldrían como candidatas a retirar y son la puerta de un tercero.
+CONSUMIDORES_FUERA_DEL_REPO: dict[str, str] = {
+    "GET /api/v1/auth/oauth/google/authorize": (
+        "el botón de acceso pide `/auth/oauth/{provider}/authorize`; con google la "
+        "sirve esta ruta literal, declarada antes"
+    ),
+    "GET /api/v1/auth/oauth/google/callback": "Google redirige aquí (`OAUTH_REDIRECT_URI`)",
+    "GET /api/v1/auth/oauth/{provider}/callback": (
+        "el proveedor OAuth redirige aquí (`_provider_redirect_uri`)"
+    ),
+    "POST /api/v1/security/leaked-key": "GitHub Secret Scanning",
+    "POST /api/v1/notifications/baja": (
+        "el cliente de correo, con el «un clic» de `List-Unsubscribe` (RFC 8058)"
+    ),
+    "POST /api/v1/watchlist/rules/baja": (
+        "el cliente de correo, con el «un clic» de `List-Unsubscribe` (RFC 8058)"
+    ),
+}
+_CONTRATO_PUBLICO = _ROOT / "api" / "contrato_publico.py"
+_RUTAS_API = _ROOT / "api" / "routes"
+
+_METODOS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+# Un segmento es texto de URL o un hueco: `${expr}` de TS o `{expr}` de f-string.
+_SEG = r"(?:[\w.~:!-]|\$?\{[^{}]*\})"
+_REF = re.compile(rf"/api/v1(?:/{_SEG}*)*")
+# El cliente de los escenarios (`abrir_sesion`) antepone `/api/v1` a la ruta.
+_REF_RELATIVA = re.compile(
+    rf"""\.(?:get|post|put|patch|delete)\(\s*f?["'](/(?!api/){_SEG}*(?:/{_SEG}*)*)"""
+)
+_COMENTARIO = re.compile(r"^\s*(?://|/\*|\*|#).*$", re.MULTILINE)
+_CONSTANTE = re.compile(r"""\bconst\s+(\w+)\s*=\s*(["'`])(/api/v1[^"'`$]*)\2""")
+_M = "|".join(_METODOS)
+_ANTES = (
+    # El método puede ir unas líneas antes: `apiMutate("POST", conOrganizacion(\n a ? "/x" : "/y"`.
+    # Gana el `apiMutate` más cercano: en `a ? apiMutate("DELETE", x) : apiMutate("POST", y)`, POST.
+    re.compile(rf"""apiMutate(?:<[^>]*>)?\(\s*["']({_M})["']\s*,(?:(?!apiMutate)[^;])*$"""),
+    re.compile(rf"""\.({_M.lower()})\(\s*f?[`"']$""", re.IGNORECASE),
+    re.compile(rf"""\b({_M})\s+[`"']?(?:https?://[^\s/]*)?$"""),
+)
+_DESPUES = re.compile(rf"""\bmethod(?::\s*|\(\)\s*===\s*)["']({_M})["']""")
+#: Método no visible en la referencia (``fetch(ruta, opciones)``, ``url().includes``).
+SIN_METODO = "?"
+
+
+def _metodo(texto: str, inicio: int, fin: int) -> str:
+    """El método de la referencia que ocupa ``texto[inicio:fin]``, o :data:`SIN_METODO`.
+
+    Mira la llamada que la rodea: ``apiMutate("POST", ruta)``, ``client.post(ruta)``,
+    ``POST /ruta`` en un doc, ``fetch(ruta, {method: "PUT"})``,
+    ``request().method() === "DELETE"`` o ``sendBeacon``.
+    """
+    antes = texto[max(0, inicio - 160) : inicio]
+    for patron in _ANTES:
+        if m := patron.search(antes):
+            return m.group(1).upper()
+    if re.search(r"""sendBeacon\(\s*[`"']?$""", antes):
+        return "POST"
+    despues = texto[fin : fin + 300]
+    despues = despues.split("/api/v1", 1)[0].split(";", 1)[0]
+    if m := _DESPUES.search(despues):
+        return m.group(1)
+    return SIN_METODO
+
+
+def _ruta_de_referencia(bruta: str) -> str:
+    """``/api/v1/x/${id}/y?q`` → ``/api/v1/x/{}/y``; ``/api/v1/x${a}${b}`` → ``/api/v1/x``."""
+    ruta = re.sub(r"(\$?\{[^{}]*\})+", "{}", bruta).rstrip("/.:")
+    return "/".join(re.sub(r"(?<=[^/{}])(\{\})+$", "", s) for s in ruta.split("/"))
+
+
+def referencias(
+    texto: str, *, relativas: bool = False, prefijo: tuple[str, str] | None = None
+) -> list[tuple[str, str]]:
+    """``(método, ruta)`` de cada ruta de la API citada en ``texto``.
+
+    ``relativas``: también ``cliente.post("/x")``, al que el cliente de los
+    escenarios antepone ``/api/v1``. ``prefijo``: ``(función, prefijo)`` de un
+    cliente que recibe la ruta relativa (``pedir("/hubs")``).
+    """
+    constantes = _CONSTANTE.findall(texto)
+    for nombre, _, valor in constantes:
+        texto = texto.replace("${" + nombre + "}", valor)
+    refs = [
+        (_metodo(texto, m.start(), m.end()), _ruta_de_referencia(m.group()))
+        for m in _REF.finditer(texto)
+    ]
+    # `apiMutate("POST", RUTA)`: el método va donde se usa la constante, no donde se define.
+    for nombre, _, valor in constantes:
+        refs += [
+            (_metodo(texto, m.start(), m.end()), _ruta_de_referencia(valor))
+            for m in re.finditer(rf"(?<![\w$.]){nombre}\b(?!\s*=)", texto)
+        ]
+    if relativas:
+        refs += [
+            (_metodo(texto, m.start(1), m.end(1)), _ruta_de_referencia("/api/v1" + m.group(1)))
+            for m in _REF_RELATIVA.finditer(texto)
+        ]
+    if prefijo:
+        funcion, base = prefijo
+        llamada = rf"""\b{funcion}(?:<[^>]*>)?\(\s*[`"'](/{_SEG}*(?:/{_SEG}*)*)"""
+        refs += [
+            (SIN_METODO, _ruta_de_referencia(base + m.group(1)))
+            for m in re.finditer(llamada, texto)
+        ]
+    return refs
+
+
+def _literales_py(texto: str) -> str:
+    """Las cadenas de un módulo, una por línea, sin docstrings; ``{}`` por cada hueco de f-string."""
+    arbol = ast.parse(texto)
+    docstrings = {
+        id(nodo.body[0].value)
+        for nodo in ast.walk(arbol)
+        if isinstance(nodo, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+        and nodo.body
+        and isinstance(nodo.body[0], ast.Expr)
+        and isinstance(nodo.body[0].value, ast.Constant)
+    }
+    partes = []
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.JoinedStr):
+            partes.append(
+                "".join(str(v.value) if isinstance(v, ast.Constant) else "{}" for v in nodo.values)
+            )
+        elif (
+            isinstance(nodo, ast.Constant)
+            and isinstance(nodo.value, str)
+            and id(nodo) not in docstrings
+        ):
+            partes.append(nodo.value)
+    return "\n".join(partes)
+
+
+def _patron(ruta: str) -> re.Pattern[str]:
+    """Regex de una ruta del catálogo: ``{x}`` es un segmento y ``{x:path}`` uno o más."""
+    partes = []
+    for seg in ruta.split("/"):
+        hueco = re.fullmatch(r"\{[^}:]+(:path)?\}", seg)
+        partes.append((".+" if hueco.group(1) else "[^/]+") if hueco else re.escape(seg))
+    return re.compile("/".join(partes))
+
+
+def resolver(metodo: str, ruta: str, catalogo: Sequence[str]) -> str | None:
+    """La operación del catálogo que sirve ``metodo ruta``, o ``None``.
+
+    Si casan varias, gana la más literal (``/licitaciones/cursor`` antes que
+    ``/licitaciones/{id_externo:path}``), que es lo que hace el enrutador con las
+    rutas fijas declaradas antes. Sin método visible (:data:`SIN_METODO`) vale GET,
+    que es el de ``fetch`` por defecto; si la ruta no tiene GET y tiene un solo
+    método, es ese. Con varios no se adivina: queda sin resolver.
+    """
+    casan = []
+    for op in catalogo:
+        m, r = op.split(" ", 1)
+        if metodo in (m, SIN_METODO) and _patron(r).fullmatch(ruta):
+            literal = re.sub(r"\{[^}]*\}", "", r)
+            casan.append((r.count("{"), -len(literal), m, op))
+    if not casan:
+        return None
+    mejor = min(casan)[:2]
+    empatadas = {m: op for (p, lit, m, op) in casan if (p, lit) == mejor}
+    if metodo != SIN_METODO:
+        return empatadas[metodo]
+    if "GET" in empatadas:
+        return empatadas["GET"]
+    return next(iter(empatadas.values())) if len(empatadas) == 1 else None
+
+
+def leer_consumidores(
+    catalogo: Sequence[str], raiz: Path = _ROOT
+) -> tuple[dict[str, set[str]], list[tuple[str, str, str]]]:
+    """Operación → fuentes que la consumen, y las referencias que no casan con ninguna.
+
+    Las no resueltas son ``(fuente, fichero, "MÉTODO ruta")``: o el frontend llama
+    a una ruta que ya no existe, o el método se dedujo mal. Se listan para que
+    el informe diga cuánto no supo atribuir.
+    """
+    consumo: dict[str, set[str]] = {op: set() for op in catalogo}
+    sueltas: list[tuple[str, str, str]] = []
+    for fuente, globs in FUENTES_CONSUMO.items():
+        ficheros = sorted({f for g in globs for f in raiz.glob(g)})
+        for fichero in ficheros:
+            relativo = fichero.relative_to(raiz).as_posix()
+            if _EXCLUIR.search("/" + relativo):
+                continue
+            texto = fichero.read_text(encoding="utf-8")
+            if fuente == "enlaces":
+                texto = _literales_py(texto)
+            elif fichero.suffix != ".md":
+                texto = _COMENTARIO.sub("", texto)
+            refs = referencias(
+                texto,
+                relativas=fuente == "escenario",
+                prefijo=_CLIENTES_CON_PREFIJO.get(relativo),
+            )
+            for metodo, ruta in refs:
+                op = resolver(metodo, ruta, catalogo)
+                if op is not None:
+                    consumo[op].add(fuente)
+                elif fuente in FUENTES_PRODUCTO and ruta != _BASES_DE_CLIENTE.get(relativo):
+                    sueltas.append((fuente, relativo, f"{metodo} {ruta}"))
+    return consumo, sorted(set(sueltas))
+
+
+def leer_routers(rutas_api: Path = _RUTAS_API) -> dict[str, str]:
+    """``MÉTODO /ruta`` (sin convertidores) → módulo de ``api/routes/`` que la declara.
+
+    Lee los decoradores por AST para no arrancar la app: ``prefix`` del
+    ``APIRouter`` del módulo, el del ``__init__`` de su paquete (``auth/``) y el
+    ``/api/v1`` del ``include_router`` (``metrics`` va sin él: se prueban los dos).
+    """
+
+    def prefijos(arbol: ast.Module) -> dict[str, str]:
+        salida: dict[str, str] = {}
+        for nodo in ast.walk(arbol):
+            if not (isinstance(nodo, ast.Assign) and isinstance(nodo.value, ast.Call)):
+                continue
+            if not (isinstance(nodo.value.func, ast.Name) and nodo.value.func.id == "APIRouter"):
+                continue
+            pref = next(
+                (
+                    k.value.value
+                    for k in nodo.value.keywords
+                    if k.arg == "prefix" and isinstance(k.value, ast.Constant)
+                ),
+                "",
+            )
+            salida.update({t.id: str(pref) for t in nodo.targets if isinstance(t, ast.Name)})
+        return salida
+
+    arboles = {f: ast.parse(f.read_text(encoding="utf-8")) for f in sorted(rutas_api.rglob("*.py"))}
+    routers: dict[str, str] = {}
+    for fichero, arbol in arboles.items():
+        propios = prefijos(arbol)
+        paquete = ""
+        if fichero.parent != rutas_api and fichero.name != "__init__.py":
+            init = arboles.get(fichero.parent / "__init__.py")
+            paquete = prefijos(init).get("router", "") if init else ""
+        modulo = fichero.relative_to(rutas_api).with_suffix("").as_posix().removesuffix("/__init__")
+        for nodo in ast.walk(arbol):
+            if not isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            for dec in nodo.decorator_list:
+                if not (
+                    isinstance(dec, ast.Call)
+                    and isinstance(dec.func, ast.Attribute)
+                    and isinstance(dec.func.value, ast.Name)
+                    and dec.func.value.id in propios
+                    and dec.args
+                    and isinstance(dec.args[0], ast.Constant)
+                ):
+                    continue
+                if dec.func.attr.upper() in _METODOS:
+                    metodos = [dec.func.attr.upper()]
+                elif dec.func.attr == "api_route":
+                    kw = next((k.value for k in dec.keywords if k.arg == "methods"), None)
+                    metodos = [
+                        str(e.value)
+                        for e in (kw.elts if isinstance(kw, ast.List) else [])
+                        if isinstance(e, ast.Constant)
+                    ]
+                else:
+                    continue
+                sufijo = paquete + propios[dec.func.value.id] + str(dec.args[0].value)
+                for metodo in metodos:
+                    for base in ("/api/v1", ""):
+                        routers.setdefault(_clave(metodo, base + sufijo), modulo)
+    return routers
+
+
+def leer_publicas(contrato: Path = _CONTRATO_PUBLICO) -> set[str]:
+    """Operaciones de ``CONTRATO_PUBLICO``: retirarlas va por RFC (``docs/api-design.md``).
+
+    Lee las llamadas ``_P("MÉTODO", "/ruta", ...)`` por AST: el módulo declara un
+    dataclass y no se deja cargar por ruta sin registrarlo en ``sys.modules``.
+    """
+    publicas = set()
+    for nodo in ast.walk(ast.parse(contrato.read_text(encoding="utf-8"))):
+        if (
+            isinstance(nodo, ast.Call)
+            and isinstance(nodo.func, ast.Name)
+            and nodo.func.id in ("_P", "OperacionPublica")
+        ):
+            literales = [str(a.value) for a in nodo.args[:2] if isinstance(a, ast.Constant)]
+            if len(literales) == 2:
+                publicas.add(_clave(*literales))
+    if not publicas:
+        raise ValueError(f"{contrato}: no se encontró ninguna operación pública")
+    return publicas
+
+
+@dataclass
+class Candidata:
+    """Una operación sin consumidor de producto (``FUENTES_PRODUCTO``) en el repo.
+
+    ``otro_consumidor`` dice quién la llama si no es el producto: un enlace que
+    reparte el backend, un sondeo de infraestructura o un tercero declarado en
+    :data:`CONSUMIDORES_FUERA_DEL_REPO`. Vacío: nadie, y es candidata a encoger.
+    """
+
+    operacion: str
+    router: str
+    publica: bool
+    otro_consumidor: str = ""
+
+
+def candidatas(
+    catalogo: Sequence[str],
+    consumo: dict[str, set[str]],
+    routers: dict[str, str],
+    publicas: set[str],
+) -> list[Candidata]:
+    """Operaciones de ``/api/v1`` sin consumidor de producto, por router y ruta.
+
+    Las de fuera de ``/api/v1`` (``/``, ``/metrics``, la documentación de
+    FastAPI) no son superficie de producto: las llaman Render, Prometheus o una
+    persona con el navegador, y no entran.
+    """
+    salida = []
+    for op in catalogo:
+        clave = _clave(*op.split(" ", 1))
+        fuentes = consumo.get(op, set())
+        if fuentes & set(FUENTES_PRODUCTO) or " /api/v1/" not in clave:
+            continue
+        otro = CONSUMIDORES_FUERA_DEL_REPO.get(clave) or ", ".join(sorted(fuentes))
+        salida.append(Candidata(op, routers.get(clave, "?"), clave in publicas, otro))
+    return sorted(salida, key=lambda c: (c.router, c.operacion.split(" ", 1)[1], c.operacion))
+
+
+def tabla_consumidores(
+    catalogo: Sequence[str],
+    consumo: dict[str, set[str]],
+    sueltas: Sequence[tuple[str, str, str]],
+    routers: dict[str, str],
+    publicas: set[str],
+) -> str:
+    """Resumen por fuente y operaciones sin consumidor, públicas e internas aparte."""
+    lista = candidatas(catalogo, consumo, routers, publicas)
+    nadie = [c for c in lista if not c.otro_consumidor]
+    por_fuente = {f: sum(f in s for s in consumo.values()) for f in FUENTES_CONSUMO}
+    lineas = [
+        f"Operaciones en el catálogo: {len(catalogo)}. De `/api/v1` sin consumidor en "
+        f"{', '.join(FUENTES_PRODUCTO)}: {len(lista)}; de ellas, **sin ningún consumidor "
+        f"en el repo: {len(nadie)}** ({sum(c.publica for c in nadie)} del contrato público, "
+        f"{sum(not c.publica for c in nadie)} internas). Las demás las llama un enlace "
+        "que reparte el backend, la infraestructura o un tercero (columna «Otro consumidor»).",
+        "",
+        "Operaciones con consumidor, por fuente: "
+        + ", ".join(f"{f} {n}" for f, n in por_fuente.items())
+        + ".",
+    ]
+    for titulo, publica in (
+        ("Contrato público (retirarlas pide RFC, `docs/api-design.md`)", True),
+        ("Internas", False),
+    ):
+        filas = [c for c in lista if c.publica is publica]
+        lineas += ["", f"### {titulo}: {len(filas)}", ""]
+        if not filas:
+            lineas.append("Ninguna.")
+            continue
+        lineas += ["| Router (`api/routes/`) | Operación | Otro consumidor |", "|---|---|---|"]
+        lineas += [
+            f"| `{c.router}` | `{c.operacion}` | {c.otro_consumidor or '—'} |" for c in filas
+        ]
+    if sueltas:
+        lineas += [
+            "",
+            f"Referencias que no casan con ninguna operación del catálogo: {len(sueltas)}.",
+            "",
+            *(f"- {fuente}, `{fichero}`: `{ref}`" for fuente, fichero, ref in sueltas),
+        ]
+    return "\n".join(lineas)
+
+
+def bloque_candidatas(lista: Sequence[Candidata], fecha: str) -> str:
+    """El bloque de comentario que va al final de ``api/superficie_congelada.txt``."""
+    cabecera = [
+        f"# ── Candidatas a encoger ({fecha}): {len(lista)} ──",
+        "# Sin consumidor en el repo: ni web/src, mcp_server/, docs/integraciones/, E2E",
+        "# o tests de escenario, ni un enlace que reparta el backend, un sondeo de",
+        "# infraestructura o un tercero declarado. Falta cruzarlas con las llamadas de",
+        "# 30 días; la decisión es del propietario. Entre paréntesis, el router de",
+        "# api/routes/; [pública] = está en api/contrato_publico.py y retirarla pide RFC.",
+        '# Se regenera con: make inventario-uso ARGS="consumidores --bloque"',
+    ]
+    return "\n".join(
+        [
+            *cabecera,
+            *(f"# {c.operacion}  ({c.router}){'  [pública]' if c.publica else ''}" for c in lista),
+        ]
+    )
+
+
 # ── CLI ─────────────────────────────────────────────────────────────────────
 
 
@@ -361,11 +808,31 @@ def _informe_api(args: argparse.Namespace) -> str:
     return f"## Operaciones de la API sin llamadas en 30 días\n\n{tabla}\n"
 
 
+def _informe_consumidores(bloque: bool) -> str:
+    catalogo = leer_operaciones()
+    consumo, sueltas = leer_consumidores(catalogo)
+    routers, publicas = leer_routers(), leer_publicas()
+    if bloque:
+        lista = [
+            c for c in candidatas(catalogo, consumo, routers, publicas) if not c.otro_consumidor
+        ]
+        return bloque_candidatas(lista, datetime.date.today().isoformat()) + "\n"
+    tabla = tabla_consumidores(catalogo, consumo, sueltas, routers, publicas)
+    return f"## Operaciones de la API sin consumidor en el repo\n\n{tabla}\n"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Inventario de uso de espacios, vistas y operaciones de la API."
     )
-    parser.add_argument("tabla", nargs="?", choices=("espacios", "api", "todo"), default="todo")
+    parser.add_argument(
+        "tabla", nargs="?", choices=("espacios", "api", "consumidores", "todo"), default="todo"
+    )
+    parser.add_argument(
+        "--bloque",
+        action="store_true",
+        help="con consumidores: el bloque de candidatas para api/superficie_congelada.txt",
+    )
     parser.add_argument("--csv", type=Path, help="CSV exportado de Vercel Analytics")
     parser.add_argument(
         "--umbral", type=float, default=UMBRAL_PCT, help="%% bajo el que hay que decidir"
@@ -381,6 +848,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         partes.append(_informe_espacios(args.csv, args.umbral))
     if args.tabla in ("api", "todo"):
         partes.append(_informe_api(args))
+    if args.tabla in ("consumidores", "todo"):
+        partes.append(_informe_consumidores(args.bloque))
     sys.stdout.write("\n".join(partes))
     return 0
 

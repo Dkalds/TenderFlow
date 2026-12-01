@@ -148,3 +148,169 @@ def test_main_con_fixtures(capsys: pytest.CaptureFixture[str]) -> None:
     salida = capsys.readouterr().out
     assert "desde el último arranque" in salida
     assert "Candidatas a encoger" in salida
+
+
+# ── Consumidores en el repo ─────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperada"),
+    [
+        pytest.param(
+            'apiMutate<R>("POST", conOrganizacion(`/api/v1/webhooks/${id}/ping`, org))',
+            ("POST", "/api/v1/webhooks/{}/ping"),
+            id="apiMutate-con-hueco",
+        ),
+        pytest.param(
+            'a ? apiMutate("DELETE", `/api/v1/x/${id}`)\n  : apiMutate("POST", "/api/v1/x", {})',
+            ("POST", "/api/v1/x"),
+            id="ternario-gana-el-mas-cercano",
+        ),
+        pytest.param(
+            'fetch(`/api/v1/x/${id}${qs}`, { method: "PUT" })',
+            ("PUT", "/api/v1/x/{}"),
+            id="fetch-con-method-y-query-pegada",
+        ),
+        pytest.param(
+            'url().endsWith("/api/v1/me") && c.request().method() === "DELETE"',
+            ("DELETE", "/api/v1/me"),
+            id="e2e-waitForResponse",
+        ),
+        pytest.param(
+            "Se rota con `POST /api/v1/webhooks/{id}/rotate-secret`.",
+            ("POST", "/api/v1/webhooks/{}/rotate-secret"),
+            id="doc",
+        ),
+        pytest.param(
+            'apiGet("/api/v1/radar?limit=5")', (inv.SIN_METODO, "/api/v1/radar"), id="sin-metodo"
+        ),
+    ],
+)
+def test_referencias_deduce_metodo_y_normaliza_la_ruta(
+    texto: str, esperada: tuple[str, str]
+) -> None:
+    assert inv.referencias(texto)[-1] == esperada
+
+
+def test_referencias_sigue_constantes_por_nombre_y_en_plantilla() -> None:
+    texto = (
+        'const RUTA = "/api/v1/me/consultas";\n'
+        'apiMutate("POST", RUTA, {});\n'
+        "fetchWithAuth(`${RUTA}/ultima`);\n"
+    )
+    refs = set(inv.referencias(texto))
+    assert ("POST", "/api/v1/me/consultas") in refs
+    assert (inv.SIN_METODO, "/api/v1/me/consultas/ultima") in refs
+
+
+def test_referencias_relativas_y_con_prefijo_de_cliente() -> None:
+    escenario = 'sesion.delete(f"/pursuits/{pid}/tasks/{tid}")'
+    assert inv.referencias(escenario, relativas=True) == [
+        ("DELETE", "/api/v1/pursuits/{}/tasks/{}")
+    ]
+    publico = 'pedir<Hubs>("/hubs"); pedir(`/sitemap/entradas?offset=${o}`)'
+    assert inv.referencias(publico, prefijo=("pedir", "/api/v1/publico")) == [
+        (inv.SIN_METODO, "/api/v1/publico/hubs"),
+        (inv.SIN_METODO, "/api/v1/publico/sitemap/entradas"),
+    ]
+
+
+_CATALOGO = [
+    "GET /api/v1/licitaciones/cursor",
+    "GET /api/v1/licitaciones/{id_externo:path}",
+    "GET /api/v1/licitaciones/{id_externo:path}/documentos",
+    "POST /api/v1/webhooks/{webhook_id}/ping",
+    "PATCH /api/v1/tareas/{tarea_id}",
+    "DELETE /api/v1/tareas/{tarea_id}",
+]
+
+
+@pytest.mark.parametrize(
+    ("metodo", "ruta", "esperada"),
+    [
+        ("GET", "/api/v1/licitaciones/cursor", "GET /api/v1/licitaciones/cursor"),
+        ("GET", "/api/v1/licitaciones/{}", "GET /api/v1/licitaciones/{id_externo:path}"),
+        (
+            "GET",
+            "/api/v1/licitaciones/{}/documentos",
+            "GET /api/v1/licitaciones/{id_externo:path}/documentos",
+        ),
+        (inv.SIN_METODO, "/api/v1/webhooks/{}/ping", "POST /api/v1/webhooks/{webhook_id}/ping"),
+        ("GET", "/api/v1/webhooks/{}/ping", None),
+        (inv.SIN_METODO, "/api/v1/tareas/{}", None),
+        ("DELETE", "/api/v1/tareas/{}", "DELETE /api/v1/tareas/{tarea_id}"),
+    ],
+)
+def test_resolver_prefiere_lo_literal_y_no_adivina_entre_metodos(
+    metodo: str, ruta: str, esperada: str | None
+) -> None:
+    assert inv.resolver(metodo, ruta, _CATALOGO) == esperada
+
+
+def test_leer_consumidores_separa_tests_docstrings_y_rutas_que_no_existen(tmp_path: Path) -> None:
+    hooks = tmp_path / "web" / "src" / "hooks"
+    hooks.mkdir(parents=True)
+    (hooks / "use-x.ts").write_text(
+        "// GET /api/v1/licitaciones/cursor en un comentario no cuenta\n"
+        'apiGet("/api/v1/licitaciones/cursor");\napiGet("/api/v1/borrada");\n',
+        encoding="utf-8",
+    )
+    (hooks / "use-x.test.ts").write_text(
+        'apiMutate("DELETE", "/api/v1/tareas/1");', encoding="utf-8"
+    )
+    servicios = tmp_path / "services"
+    servicios.mkdir()
+    (servicios / "correo.py").write_text(
+        '"""Docstring: POST /api/v1/webhooks/1/ping no es un enlace."""\n'
+        'def url(base):\n    return f"{base}/api/v1/tareas/{base}"\n',
+        encoding="utf-8",
+    )
+    consumo, sueltas = inv.leer_consumidores(_CATALOGO, tmp_path)
+    assert consumo["GET /api/v1/licitaciones/cursor"] == {"web"}
+    assert consumo["DELETE /api/v1/tareas/{tarea_id}"] == set()
+    assert consumo["POST /api/v1/webhooks/{webhook_id}/ping"] == set()
+    assert sueltas == [("web", "web/src/hooks/use-x.ts", "? /api/v1/borrada")]
+    # Desde un enlace sin método visible y con PATCH y DELETE, no se adivina.
+    assert consumo["PATCH /api/v1/tareas/{tarea_id}"] == set()
+
+
+def test_candidatas_separan_lo_que_solo_llama_la_plataforma() -> None:
+    catalogo = ["GET /api/v1/a", "GET /api/v1/b", "GET /api/v1/c", "GET /metrics"]
+    consumo = {"GET /api/v1/a": {"web"}, "GET /api/v1/b": {"enlaces"}, "GET /api/v1/c": set()}
+    lista = inv.candidatas(catalogo, consumo, {"GET /api/v1/c": "r"}, {"GET /api/v1/c"})
+    assert [(c.operacion, c.otro_consumidor) for c in lista] == [
+        ("GET /api/v1/b", "enlaces"),
+        ("GET /api/v1/c", ""),
+    ]
+    sin_nadie = [c for c in lista if not c.otro_consumidor]
+    bloque = inv.bloque_candidatas(sin_nadie, "2026-12-01")
+    assert bloque.splitlines()[-1] == "# GET /api/v1/c  (r)  [pública]"
+    assert all(linea.startswith("#") for linea in bloque.splitlines())
+
+
+def test_routers_y_contrato_publico_del_arbol_real() -> None:
+    catalogo = inv.leer_operaciones()
+    routers = inv.leer_routers()
+    sin_router = [
+        op for op in catalogo if " /api/v1/" in op and inv._clave(*op.split(" ", 1)) not in routers
+    ]
+    assert sin_router == []
+    assert routers["GET /api/v1/auth/me"] == "auth/sesion"
+    assert routers["GET /metrics"] == "metrics"
+    publicas = inv.leer_publicas()
+    assert "GET /api/v1/health" in publicas
+    assert publicas <= {inv._clave(*op.split(" ", 1)) for op in catalogo}
+
+
+def test_consumidores_fuera_del_repo_existen_en_el_catalogo() -> None:
+    catalogo = {inv._clave(*op.split(" ", 1)) for op in inv.leer_operaciones()}
+    assert set(inv.CONSUMIDORES_FUERA_DEL_REPO) <= catalogo
+
+
+def test_main_consumidores_sobre_el_repo(capsys: pytest.CaptureFixture[str]) -> None:
+    assert inv.main(["consumidores"]) == 0
+    salida = capsys.readouterr().out
+    assert "### Contrato público" in salida
+    assert "### Internas" in salida
+    # La web llama a la ficha: si sale como candidata, el extractor se rompió.
+    assert "`GET /api/v1/licitaciones/{id_externo:path}` |" not in salida
