@@ -65,11 +65,19 @@ def ultimo_extraction_run(c: _PgConnAdapter) -> tuple[object, ...] | None:
     return fila
 
 
-def dlq_sin_resolver(c: _PgConnAdapter) -> int:
-    """Entradas de ``failed_extractions`` sin resolver."""
-    return int(
-        c.execute("SELECT COUNT(*) FROM failed_extractions WHERE resolved_at IS NULL").fetchone()[0]
-    )
+def dlq_sin_resolver(c: _PgConnAdapter) -> tuple[int, int]:
+    """``(abiertas, agotadas)`` de ``failed_extractions`` sin resolver.
+
+    Abiertas: siguen en el ciclo de reintentos. Agotadas: ``dlq_retry`` ya no
+    las reintenta y avisó una vez al agotarlas; esperan a que alguien las
+    reencole o las descarte.
+    """
+    abiertas, agotadas = c.execute(
+        "SELECT COUNT(*) FILTER (WHERE exhausted_at IS NULL), "
+        "COUNT(*) FILTER (WHERE exhausted_at IS NOT NULL) "
+        "FROM failed_extractions WHERE resolved_at IS NULL"
+    ).fetchone()
+    return int(abiertas), int(agotadas)
 
 
 def adjudicaciones_enlazadas(c: _PgConnAdapter) -> tuple[int, int]:
