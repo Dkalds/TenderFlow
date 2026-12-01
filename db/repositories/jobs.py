@@ -30,8 +30,9 @@ también los fallos que no dejan traza (el proceso muere a mitad):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 
 from db.database import connect, connect_read
 
@@ -57,9 +58,30 @@ _SELECT = ", ".join(_COLUMNAS)
 _RETURNING = ", ".join(f"j.{c}" for c in _COLUMNAS)
 
 
-def _fila(valores: Any) -> dict[str, Any]:
+class JobRow(TypedDict):
+    """Una fila de ``jobs`` con las columnas de :data:`_COLUMNAS`."""
+
+    id: int
+    tipo: str
+    payload_json: str
+    organization_id: int | None
+    estado: str
+    intentos: int
+    run_after: datetime
+    locked_by: str | None
+    locked_at: datetime | None
+    resultado_json: str | None
+    error_detail: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+def _fila(valores: Sequence[object]) -> JobRow:
     """Empareja una tupla del cursor con :data:`_COLUMNAS`."""
-    return dict(zip(_COLUMNAS, valores, strict=True))
+    # cast: el SELECT proyecta exactamente `_COLUMNAS` en ese orden (`strict=True`
+    # lo comprueba) y los tipos de `JobRow` son los de la tabla. Mismo contrato
+    # que `db.repositories.base.typed_rows`.
+    return cast("JobRow", dict(zip(_COLUMNAS, valores, strict=True)))
 
 
 _RETURNING_CIERRE = "RETURNING j.tipo, a.run_after, a.locked_at, NOW()"
@@ -142,9 +164,7 @@ class JobsRepository:
                 ).fetchone()
         return int(fila[0])
 
-    def reclamar(
-        self, *, worker_id: str, tipos: tuple[str, ...] | None = None
-    ) -> dict[str, Any] | None:
+    def reclamar(self, *, worker_id: str, tipos: tuple[str, ...] | None = None) -> JobRow | None:
         """Toma el job reclamable más antiguo, o ``None`` si no hay ninguno.
 
         ``tipos`` acota qué sabe ejecutar este consumidor: el worker de Render
@@ -292,7 +312,7 @@ class JobsRepository:
 
     # ── Lectura ──────────────────────────────────────────────────────────
 
-    def obtener(self, job_id: int) -> dict[str, Any] | None:
+    def obtener(self, job_id: int) -> JobRow | None:
         """Job por id, sin filtrar por organización (eso lo decide la ruta)."""
         with connect_read() as c:
             fila = c.execute(
@@ -309,7 +329,7 @@ class JobsRepository:
         valor: str,
         organization_id: int | None = None,
         filtrar_organizacion: bool = False,
-    ) -> dict[str, Any] | None:
+    ) -> JobRow | None:
         """Job ``pending``/``running`` de ese tipo cuyo payload lleva ``campo=valor``.
 
         Sirve a dos cosas a la vez, y por eso es una sola consulta: la
