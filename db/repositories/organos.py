@@ -9,7 +9,7 @@ El esquema lo crea ``v114``; ``licitaciones.organo_id`` lo añade ``v115``.
 
 from __future__ import annotations
 
-from typing import Any, TypedDict
+from typing import TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -173,7 +173,48 @@ def revision_pendiente_count() -> int:
     return int(fila[0] or 0) if fila else 0
 
 
-def listar_pendientes(*, limit: int = 200) -> list[dict[str, Any]]:
+class RevisionPendienteRow(TypedDict):
+    """Una fila de :func:`listar_pendientes`."""
+
+    id: int
+    nombre_original: str
+    alias_normalizado: str
+    dir3: str | None
+    candidato_organo_id: int | None
+    score: float
+    created_at: str
+    #: ``LEFT JOIN`` al maestro: ``None`` sin candidato.
+    candidato_nombre: str | None
+
+
+class RevisionResueltaRow(TypedDict):
+    """El ``RETURNING`` de :func:`resolver_revision`."""
+
+    id: int
+    nombre_original: str
+    alias_normalizado: str
+    dir3: str | None
+    candidato_organo_id: int | None
+    nombre_plano: str
+
+
+class GrafiaSinResolver(TypedDict):
+    """Una fila de :func:`grafias_sin_resolver`."""
+
+    nombre: str
+    nombre_plano: str
+    expedientes: int
+    ccaa: str | None
+
+
+class CandidatoOrgano(TypedDict):
+    """Una fila de :func:`candidatos_por_palabras`."""
+
+    organo_id: int
+    nombre_normalizado: str
+
+
+def listar_pendientes(*, limit: int = 200) -> list[RevisionPendienteRow]:
     """Cola de revisión pendiente, la más reciente primero.
 
     La lee ``GET /admin/revision/organos``; el candidato llega con su nombre
@@ -184,17 +225,20 @@ def listar_pendientes(*, limit: int = 200) -> list[dict[str, Any]]:
     las lee nadie (aquí siempre son ``pending`` y nulos).
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT q.id, q.nombre_original, q.alias_normalizado, q.dir3, "
-                "       q.candidato_organo_id, q.score, q.created_at, "
-                "       o.nombre_canonico AS candidato_nombre "
-                "FROM organo_review_queue q "
-                "LEFT JOIN organos o ON o.organo_id = q.candidato_organo_id "
-                "WHERE q.status = 'pending' "
-                "ORDER BY q.created_at DESC, q.id DESC LIMIT %s",
-                (limit,),
-            )
+        return typed_rows(
+            RevisionPendienteRow,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT q.id, q.nombre_original, q.alias_normalizado, q.dir3, "
+                    "       q.candidato_organo_id, q.score, q.created_at, "
+                    "       o.nombre_canonico AS candidato_nombre "
+                    "FROM organo_review_queue q "
+                    "LEFT JOIN organos o ON o.organo_id = q.candidato_organo_id "
+                    "WHERE q.status = 'pending' "
+                    "ORDER BY q.created_at DESC, q.id DESC LIMIT %s",
+                    (limit,),
+                )
+            ),
         )
 
 
@@ -202,7 +246,9 @@ def listar_pendientes(*, limit: int = 200) -> list[dict[str, Any]]:
 ESTADOS_RESUELTOS = ("accepted", "rejected")
 
 
-def resolver_revision(revision_id: int, *, status: str, resolved_by: str) -> dict[str, Any] | None:
+def resolver_revision(
+    revision_id: int, *, status: str, resolved_by: str
+) -> RevisionResueltaRow | None:
     """Cierra un ítem **pendiente** de la cola y devuelve lo que hace falta para aplicarlo.
 
     Reclama la fila con un único ``UPDATE ... WHERE status = 'pending'``: de dos
@@ -218,15 +264,18 @@ def resolver_revision(revision_id: int, *, status: str, resolved_by: str) -> dic
     if status not in ESTADOS_RESUELTOS:
         raise ValueError(f"estado de cierre inválido: {status!r}")
     with connect() as c:
-        filas = rows_to_dicts(
-            c.execute(
-                "UPDATE organo_review_queue "
-                "SET status = %s, resolved_at = %s, resolved_by = %s "
-                "WHERE id = %s AND status = 'pending' "
-                "RETURNING id, nombre_original, alias_normalizado, dir3, "
-                "          candidato_organo_id, lower(btrim(nombre_original)) AS nombre_plano",
-                (status, now_utc_iso(), resolved_by, revision_id),
-            )
+        filas = typed_rows(
+            RevisionResueltaRow,
+            rows_to_dicts(
+                c.execute(
+                    "UPDATE organo_review_queue "
+                    "SET status = %s, resolved_at = %s, resolved_by = %s "
+                    "WHERE id = %s AND status = 'pending' "
+                    "RETURNING id, nombre_original, alias_normalizado, dir3, "
+                    "          candidato_organo_id, lower(btrim(nombre_original)) AS nombre_plano",
+                    (status, now_utc_iso(), resolved_by, revision_id),
+                )
+            ),
         )
     return filas[0] if filas else None
 
@@ -251,7 +300,7 @@ def asignar_a_licitaciones(organo_id: int, *, nombre_normalizado: str, limit: in
         return int(cur.rowcount) if hasattr(cur, "rowcount") else 0
 
 
-def grafias_sin_resolver(*, limit: int = 5_000) -> list[dict[str, Any]]:
+def grafias_sin_resolver(*, limit: int = 5_000) -> list[GrafiaSinResolver]:
     """Grafías distintas de `organo_contratacion` que aún no tienen `organo_id`.
 
     Ordenadas por volumen: resolver primero las que más expedientes arrastran
@@ -259,19 +308,22 @@ def grafias_sin_resolver(*, limit: int = 5_000) -> list[dict[str, Any]]:
     lote.
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT organo_contratacion AS nombre, "
-                "       lower(btrim(organo_contratacion)) AS nombre_plano, "
-                "       COUNT(*) AS expedientes, "
-                "       MAX(ccaa) AS ccaa "
-                "FROM licitaciones "
-                "WHERE organo_id IS NULL AND organo_contratacion IS NOT NULL "
-                "  AND btrim(organo_contratacion) <> '' "
-                "GROUP BY organo_contratacion "
-                "ORDER BY COUNT(*) DESC LIMIT %s",
-                (limit,),
-            )
+        return typed_rows(
+            GrafiaSinResolver,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT organo_contratacion AS nombre, "
+                    "       lower(btrim(organo_contratacion)) AS nombre_plano, "
+                    "       COUNT(*) AS expedientes, "
+                    "       MAX(ccaa) AS ccaa "
+                    "FROM licitaciones "
+                    "WHERE organo_id IS NULL AND organo_contratacion IS NOT NULL "
+                    "  AND btrim(organo_contratacion) <> '' "
+                    "GROUP BY organo_contratacion "
+                    "ORDER BY COUNT(*) DESC LIMIT %s",
+                    (limit,),
+                )
+            ),
         )
 
 
@@ -303,7 +355,7 @@ def cobertura(*, fuente: str | None = None, desde: str | None = None) -> dict[st
     return {"total": total, "resueltos": resueltos, "sin_resolver": total - resueltos}
 
 
-def candidatos_por_palabras(palabras: list[str], *, limit: int = 50) -> list[dict[str, Any]]:
+def candidatos_por_palabras(palabras: list[str], *, limit: int = 50) -> list[CandidatoOrgano]:
     """Órganos cuyo nombre normalizado contiene alguna de *palabras*.
 
     Acota el conjunto contra el que `services/organos.py` calcula similitud:
@@ -317,9 +369,12 @@ def candidatos_por_palabras(palabras: list[str], *, limit: int = 50) -> list[dic
     params: list[object] = [f"%{p}%" for p in palabras]
     params.append(limit)
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                f"SELECT organo_id, nombre_normalizado FROM organos WHERE {condiciones} LIMIT %s",
-                params,
-            )
+        return typed_rows(
+            CandidatoOrgano,
+            rows_to_dicts(
+                c.execute(
+                    f"SELECT organo_id, nombre_normalizado FROM organos WHERE {condiciones} LIMIT %s",
+                    params,
+                )
+            ),
         )
