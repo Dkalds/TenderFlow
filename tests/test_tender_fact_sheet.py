@@ -755,7 +755,7 @@ class TestListPendingLicitacionesSelector:
         assert repo.list_pending_licitaciones(extraction_version="tender-facts-v2") == []
 
     def test_a_document_withdrawn_after_the_sheet_makes_it_pending_once(self, tmp_db):
-        """v193: la ficha hecha con un pliego que la fuente retiró se rehace sin él,
+        """v194: la ficha hecha con un pliego que la fuente retiró se rehace sin él,
         y la ficha rehecha ya no vuelve al lote."""
         _db_mod, _ = tmp_db
         from db.repositories.tender_fact_sheets import TenderFactSheetsRepository

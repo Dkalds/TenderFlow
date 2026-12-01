@@ -93,13 +93,38 @@ def test_la_vigencia_del_marco_llega_a_las_columnas_de_renovaciones() -> None:
     assert (sda.fecha_inicio, sda.fecha_fin) == ("2025-11-28", "2027-11-29")
 
 
-def test_la_vigencia_no_se_guarda_fuera_de_un_marco() -> None:
-    """Un basado trae duración, pero es la suya: abrirla a todo TED está sin medir."""
-    basado = _parsear("684052-2026").licitacion
+@pytest.mark.parametrize(
+    ("numero", "vigencia"),
+    [
+        # Basado en un marco: su propia duración y su inicio.
+        ("684052-2026", (12.0, "MON", "2026-10-01", None)),
+        # Adjudicación fuera de cualquier marco (BT-765 «none»).
+        ("48014-2026", (3.0, "ANN", None, None)),
+    ],
+)
+def test_la_vigencia_se_guarda_fuera_de_un_marco(
+    numero: str, vigencia: tuple[float, str, str | None, str | None]
+) -> None:
+    """Desde el 2026-12-01: Renovaciones lee la canónica, así que el duplicado no se repite."""
+    lic = _parsear(numero).licitacion
 
-    assert _AVISOS["684052-2026"]["duration-period-value-lot"] == ["12"]
-    assert basado.duracion_valor is None
-    assert basado.duracion_unidad is None
+    assert (lic.duracion_valor, lic.duracion_unidad, lic.fecha_inicio, lic.fecha_fin) == vigencia
+
+
+def test_integration_releer_el_aviso_deja_una_fila_con_su_vigencia(tmp_db: Any) -> None:
+    """Parser, upsert y columna de punta a punta; cada aviso TED tiene su id y no cambia."""
+    from db.database import connect_read
+    from db.upsert import upsert_licitaciones
+
+    upsert_licitaciones([_parsear("48014-2026").licitacion])
+    upsert_licitaciones([_parsear("48014-2026").licitacion])
+
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT duracion_valor, duracion_unidad FROM licitaciones WHERE id_externo = %s",
+            ("ted:48014-2026",),
+        ).fetchall()
+    assert [tuple(f) for f in filas] == [(3.0, "ANN")]
 
 
 @pytest.mark.parametrize(

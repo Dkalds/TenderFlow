@@ -67,12 +67,12 @@ PREFIJO_HASH_RESOLUCION_TACRC: Final = "tacrc-"
 #: alojado en otra plataforma no depende de lo que PLACSP haya publicado.
 _SERVLET_PLACSP = "/FileSystem/servlet/GetDocumentByIdServlet"
 
-#: La pasada que escribe una fila (``documentos.origen``, v193). Una pasada solo
+#: La pasada que escribe una fila (``documentos.origen``, v194). Una pasada solo
 #: puede dar de baja lo que escribió ella; ``None`` («no se sabe») no se da de
 #: baja nunca. La lista es el ``CHECK ck_documentos_origen``.
 Origen = Literal["placsp", "pscp", "andalucia", "navarra", "ted", "tacrc"]
 
-#: El ``origen`` de una fila escrita antes de v193, por la forma con la que cada
+#: El ``origen`` de una fila escrita antes de v194, por la forma con la que cada
 #: pasada compone su identidad o su URI. El orden importa: los prefijos de hash
 #: que solo pone una pasada van primero. Un adjunto alojado en la PSCP que llegó
 #: por el ATOM de una agregada es de PLACSP, no de la pasada de la PSCP, que solo
@@ -716,7 +716,7 @@ class DocumentosRepository:
         *origen* es la pasada que llama (:data:`Origen`) y se guarda en las filas
         que inserta; una fila existente conserva el suyo.
 
-        **Bajas** (``retirado_at``, v193). Con ``lista_completa=True`` quien
+        **Bajas** (``retirado_at``, v194). Con ``lista_completa=True`` quien
         llama afirma que *refs* es todo lo que la fuente lista hoy para esta
         licitación —leyó la fuente entera y sin error—, y las filas de **su
         mismo origen** que ninguna referencia reclama quedan retiradas: no se
@@ -1023,7 +1023,7 @@ class DocumentosRepository:
         licitación que no está en ``licitaciones``—; sin fila no hay anuncios
         que leer y la marca sale falsa.
 
-        Los retirados por la fuente (``retirado_at``, v193) no salen: quien lee
+        Los retirados por la fuente (``retirado_at``, v194) no salen: quien lee
         esta lista para el asistente o la ficha estructurada no debe ver un
         pliego sustituido. Con ``incluir_retirados`` salen al final, con su
         fecha de baja: es lo que pide el bloque «Documentos», que los enseña
@@ -1690,7 +1690,7 @@ class DocumentosRepository:
         return int(fila[0]) if fila else 0
 
     def rellenar_origen_lote(self, *, desde_id: int, lote: int) -> tuple[int, int | None]:
-        """Rellena ``origen`` en el siguiente lote de filas (el backfill de v193).
+        """Rellena ``origen`` en el siguiente lote de filas (el backfill de v194).
 
         Lo llama ``scripts/backfill_documentos_origen.py``. Una transacción por
         lote: un ``UPDATE`` de toda la tabla bloquearía a quien lee los pliegos.

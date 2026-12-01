@@ -364,6 +364,28 @@ def exclude_duplicados_sql(col: str = "l.id_externo") -> str:
     return f"{col} NOT IN {subquery}"
 
 
+def exclude_ted_pendiente_sql(adj: str = "a", alias: str = "l") -> str:
+    """Excluye el par aviso TED ``pending``-adjudicatario que su canónica ya trae.
+
+    Se suma a :func:`exclude_duplicados_sql` donde se lee la vigencia por
+    adjudicación (Renovaciones, los vencimientos de una cuenta, las etiquetas
+    de retención). TED guarda la vigencia de todos sus avisos, y su
+    ``pending`` apunta a otro aviso TED: si la canónica adjudica a la misma
+    empresa, el contrato vencería dos veces. Si no, es otro lote u otro
+    contrato y se queda: ``pending`` no basta para retirarlo de una métrica
+    (ADR-026 §D23). Medido el 2026-12-01: 48 avisos TED adjudicados en
+    ``pending`` con 67 pares, de los que la canónica repite el adjudicatario
+    en 19.
+    """
+    return (
+        f"NOT ({alias}.fuente = 'ted' AND EXISTS ("
+        "SELECT 1 FROM licitaciones_duplicados d "
+        "JOIN adjudicaciones c ON c.licitacion_id = d.canonical_id "
+        f"WHERE d.licitacion_id = {alias}.id_externo AND d.status = 'pending' "
+        f"AND (c.empresa_id = {adj}.empresa_id OR c.nombre = {adj}.nombre)))"
+    )
+
+
 def exclude_duplicados_presentacion_sql(col: str = "l.id_externo") -> str:
     """Como :func:`exclude_duplicados_sql`, pero también esconde los ``pending``.
 

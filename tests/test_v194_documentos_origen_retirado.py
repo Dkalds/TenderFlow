@@ -1,6 +1,6 @@
-"""v193: ``documentos.origen`` y ``documentos.retirado_at``, y lo que hace con ellos.
+"""v194: ``documentos.origen`` y ``documentos.retirado_at``, y lo que hace con ellos.
 
-Lo que se fija: la migración encadena con ``v192``, añade dos columnas anulables
+Lo que se fija: la migración encadena con ``v193``, añade dos columnas anulables
 y pone el ``lock_timeout`` antes del primer ``ALTER``; el backfill por lotes
 atribuye cada fila a la pasada que la escribió (y deja nulo lo que no sabe), sin
 tocar nada al repetirse; ``upsert_meta`` guarda el ``origen`` de lo que inserta;
@@ -25,7 +25,7 @@ _RUTA = (
     / "db"
     / "alembic"
     / "versions"
-    / "v193_documentos_origen_retirado.py"
+    / "v194_documentos_origen_retirado.py"
 )
 _JUNTA = (
     "https://www.juntadeandalucia.es/haciendayadministracionpublica/apl/"
@@ -35,16 +35,16 @@ _PSCP = "https://contractaciopublica.cat/portal-api/descarrega-document/"
 
 
 def _cargar() -> Any:
-    spec = importlib.util.spec_from_file_location("v193_documentos_origen_retirado", _RUTA)
+    spec = importlib.util.spec_from_file_location("v194_documentos_origen_retirado", _RUTA)
     assert spec is not None and spec.loader is not None
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
     return modulo
 
 
-def test_encadena_con_v192_y_anade_dos_columnas_anulables_con_el_limite_de_espera_antes() -> None:
+def test_encadena_con_v193_y_anade_dos_columnas_anulables_con_el_limite_de_espera_antes() -> None:
     modulo = _cargar()
-    assert modulo.down_revision == "v192_api_keys_validar_dueno"
+    assert modulo.down_revision == "v193_acta_attempts_licitador"
     with patch.object(modulo, "op") as op_falso:
         op_falso.get_bind.return_value.dialect.name = "postgresql"
         modulo.upgrade()

@@ -1,4 +1,4 @@
-"""Backfill de ``documentos.origen`` (v193), por lotes.
+"""Backfill de ``documentos.origen`` (v194), por lotes.
 
 La migración solo crea la columna: rellenarla en la misma transacción que el
 ``ADD COLUMN`` bloquearía la tabla de los pliegos mientras durase. Hasta que
@@ -32,7 +32,7 @@ def rellenar(*, desde: int = 0, lote: int = 5000) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description="Backfill de documentos.origen (v193)")
+    p = argparse.ArgumentParser(description="Backfill de documentos.origen (v194)")
     p.add_argument("--desde", type=int, default=0, help="Empieza tras este id")
     p.add_argument("--lote", type=int, default=5000)
     args = p.parse_args(argv)

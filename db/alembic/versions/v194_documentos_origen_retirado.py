@@ -1,7 +1,7 @@
-"""v193: ``documentos.origen`` y ``documentos.retirado_at``.
+"""v194: ``documentos.origen`` y ``documentos.retirado_at``.
 
-Revision ID: v193_documentos_origen_retirado
-Revises: v192_api_keys_validar_dueno
+Revision ID: v194_documentos_origen_retirado
+Revises: v193_acta_attempts_licitador
 Create Date: 2026-11-30
 
 Qué falla hoy
@@ -56,8 +56,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "v193_documentos_origen_retirado"
-down_revision: str | Sequence[str] | None = "v192_api_keys_validar_dueno"
+revision: str = "v194_documentos_origen_retirado"
+down_revision: str | Sequence[str] | None = "v193_acta_attempts_licitador"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

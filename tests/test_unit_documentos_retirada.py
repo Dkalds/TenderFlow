@@ -1,4 +1,4 @@
-"""Bajas de documentos que la fuente ya no lista (``retirado_at``, v193).
+"""Bajas de documentos que la fuente ya no lista (``retirado_at``, v194).
 
 Lo que se fija, sobre el planificador puro de ``upsert_meta``: solo se da de
 baja con la lista entera, de la misma pasada y nunca con una lista vacía; lo

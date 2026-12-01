@@ -31,6 +31,7 @@ from db.repositories.base import rows_to_dicts
 from db.sql_fragments import (
     TECHNOLOGY_OBSERVED_SQL,
     exclude_duplicados_sql,
+    exclude_ted_pendiente_sql,
     fecha_fin_origen_sql,
     fecha_fin_sql,
     tecnologia_en_csv_sql,
@@ -221,6 +222,7 @@ def proximas_renovaciones(
         WHERE {fecha_fin} {rango_vencimiento_sql()}
           AND {TECHNOLOGY_OBSERVED_SQL}
           AND {exclude_duplicados_sql()}
+          AND {exclude_ted_pendiente_sql()}
     """
     params: list[object] = [months_ahead]
     if empresa_id is not None:
@@ -281,6 +283,7 @@ def resumen_por_empresa(
         WHERE {fecha_fin} {rango_vencimiento_sql()}
           AND {TECHNOLOGY_OBSERVED_SQL}
           AND {exclude_duplicados_sql()}
+          AND {exclude_ted_pendiente_sql()}
     """
     params: list[object] = [months_ahead]
     tecnologias = [t for t in (tecnologias or []) if t]
@@ -329,6 +332,7 @@ def totales_ventana(
         WHERE {fecha_fin} {rango_vencimiento_sql()}
           AND {TECHNOLOGY_OBSERVED_SQL}
           AND {exclude_duplicados_sql()}
+          AND {exclude_ted_pendiente_sql()}
     """
     params: list[object] = [riesgo_alto, riesgo_alto, dias_caliente, months_ahead]
     tecnologias = [t for t in (tecnologias or []) if t]

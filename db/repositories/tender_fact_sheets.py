@@ -162,7 +162,7 @@ class TenderFactSheetsRepository:
                 "     OR tf.status = 'failed' "
                 "     OR tf.extraction_version != %s"
                 # La fuente retiró un documento después de hacerse la ficha: se
-                # rehace sin él (v193). Una vez rehecha, la condición se apaga.
+                # rehace sin él (v194). Una vez rehecha, la condición se apaga.
                 "     OR EXISTS (SELECT 1 FROM documentos d WHERE d.licitacion_id = c.licitacion_id "
                 "        AND d.retirado_at > nucleo_iso_a_timestamptz(tf.updated_at))"
                 "), clasificados AS ("
