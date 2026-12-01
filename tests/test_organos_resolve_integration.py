@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
 from db.upsert import Licitacion, upsert_licitaciones
 from services.organos import resolver_pendientes
+
+#: Relativa a hoy: la cobertura de `/analytics/quality` mira los últimos 90 días,
+#: y una fecha fija (era `2026-09-01`) dejó el corpus fuera de la ventana el
+#: 2026-12-01 y la cobertura en `None`.
+_FECHA = (datetime.now(UTC) - timedelta(days=7)).date().isoformat()
 
 
 def _lic(id_externo: str, organo: str, ccaa: str = "Madrid") -> Licitacion:
@@ -15,7 +22,7 @@ def _lic(id_externo: str, organo: str, ccaa: str = "Madrid") -> Licitacion:
         organo_contratacion=organo,
         ccaa=ccaa,
         fuente="placsp",
-        fecha_publicacion="2026-09-01",
+        fecha_publicacion=_FECHA,
     )
 
 
