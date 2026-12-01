@@ -77,13 +77,17 @@ def test_fuera_de_postgres_no_hace_nada() -> None:
 
 
 def test_la_base_migrada_tiene_columna_e_indice(tmp_db: Any) -> None:
+    # `current_schema()`: con xdist la base tiene un schema por worker además
+    # de `public`, y sin acotar `fetchone()` devolvía el de cualquiera.
     with connect() as c:
         columna = c.execute(
             "SELECT is_nullable, column_default FROM information_schema.columns "
-            "WHERE table_name = 'acta_extracciones' AND column_name = 'attempts'"
+            "WHERE table_schema = current_schema() "
+            "AND table_name = 'acta_extracciones' AND column_name = 'attempts'"
         ).fetchone()
         indice = c.execute(
-            "SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_acta_puntuaciones_licitador'"
+            "SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema() "
+            "AND indexname = 'idx_acta_puntuaciones_licitador'"
         ).fetchone()
     assert columna is not None
     assert (columna[0], str(columna[1])) == ("NO", "0")
