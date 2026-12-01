@@ -607,6 +607,9 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store"
     assert "form-action 'self' http://localhost:3000" in r.headers["content-security-policy"]
+    # Con `no-referrer` el navegador manda `Origin: null` al enviar el formulario
+    # y el POST de consentimiento devuelve 403 (pasó en producción el 2026-12-01).
+    assert r.headers["referrer-policy"] == "same-origin"
     assert "Claude" in r.text and "http://localhost:3000/cb" in r.text
     assert "codigo_totp" in r.text
     set_cookies = r.headers.get_list("set-cookie")
@@ -626,10 +629,12 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
     assert r_mal.status_code == 400
     assert "no empezó en este navegador" in r_mal.text
 
-    # Con cookie válida, confirma y redirige con el código sin caché.
+    # Con cookie válida y el Origin que manda el navegador, confirma y redirige
+    # con el código sin caché.
     r2 = cliente.post(
         RUTA_CONSENTIMIENTO,
         data={"token": "tok-cons-1", "accion": "aprobar", "codigo_totp": "123456"},
+        headers={"Origin": "http://localhost:8080", "Sec-Fetch-Site": "same-origin"},
         follow_redirects=False,
     )
     assert r2.status_code == 302
