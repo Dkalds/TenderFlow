@@ -25,13 +25,15 @@ aviso** y lo dice, en vez de inventarse un año por defecto.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from decimal import Decimal
+from typing import TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from db.contrato_eventos import eventos_de_licitacion
-from db.repositories.cartera import CarteraRepository
+from db.repositories.cartera import CarteraRepository, FilaCartera, FuenteGanadaRow
 from observability.logging import get_logger
 from shared.dates import a_fecha, to_iso_date
 from shared.duracion import meses_de
@@ -141,9 +143,9 @@ def _desplazar_meses(fecha: date, meses: int) -> date:
 
 def fin_efectivo(
     *,
-    fecha_fin_publicada: Any = None,
-    fecha_inicio: Any = None,
-    duracion_valor: Any = None,
+    fecha_fin_publicada: object = None,
+    fecha_inicio: object = None,
+    duracion_valor: object = None,
     duracion_unidad: str | None = None,
     prorrogas_meses: int = 0,
 ) -> tuple[str | None, str | None]:
@@ -179,7 +181,7 @@ def fin_efectivo(
     return base.isoformat(), origen
 
 
-def _meses_de_duracion(valor: Any, unidad: str | None) -> int:
+def _meses_de_duracion(valor: object, unidad: str | None) -> int:
     """Duración en meses enteros. ``0`` si no se puede convertir sin adivinar.
 
     El vocabulario lo pone ``shared/duracion.py``, que es el que habla la
@@ -197,7 +199,7 @@ def _meses_de_duracion(valor: Any, unidad: str | None) -> int:
     return 0 if meses is None else int(meses)
 
 
-def ventana_relicitacion(fecha_fin: Any) -> tuple[str | None, str | None]:
+def ventana_relicitacion(fecha_fin: object) -> tuple[str | None, str | None]:
     """Cuándo se espera que salga el contrato siguiente.
 
     Es una **estimación declarada**, no una fecha: los órganos publican la
@@ -212,7 +214,7 @@ def ventana_relicitacion(fecha_fin: Any) -> tuple[str | None, str | None]:
     return desde.isoformat(), hasta.isoformat()
 
 
-def _meses_hasta(fecha_fin: Any) -> int | None:
+def _meses_hasta(fecha_fin: object) -> int | None:
     fin = a_fecha(fecha_fin)
     if fin is None:
         return None
@@ -226,11 +228,13 @@ def listar_cartera(organization_id: int) -> list[ContratoCartera]:
     for fila in _repo.list_for_organization(organization_id):
         desde, hasta = ventana_relicitacion(fila.get("fecha_fin_efectiva"))
         contratos.append(
-            ContratoCartera(
-                **{k: v for k, v in fila.items() if k in ContratoCartera.model_fields},
-                meses_restantes=_meses_hasta(fila.get("fecha_fin_efectiva")),
-                relicitacion_desde=desde,
-                relicitacion_hasta=hasta,
+            ContratoCartera.model_validate(
+                {
+                    **{k: v for k, v in fila.items() if k in ContratoCartera.model_fields},
+                    "meses_restantes": _meses_hasta(fila.get("fecha_fin_efectiva")),
+                    "relicitacion_desde": desde,
+                    "relicitacion_hasta": hasta,
+                }
             )
         )
     return contratos
@@ -334,14 +338,32 @@ def resumen_de_usuario(user_id: int, *, organization_id: int | None = None) -> C
 _ORIGENES_INTOCABLES = frozenset({"manual"})
 
 
-def _num(valor: Any) -> float | None:
+def _num(valor: float | Decimal | str | None) -> float | None:
     try:
         return None if valor is None else float(valor)
     except (TypeError, ValueError):
         return None
 
 
-def contrato_de_fuente(fila: dict[str, Any]) -> dict[str, Any]:
+class _CamposComparables(TypedDict):
+    """Lo que :func:`accion_para` compara entre la fuente y la cartera existente."""
+
+    fecha_inicio: str | None
+    fecha_fin_efectiva: str | None
+    fecha_fin_origen: str | None
+    importe_adjudicado: float | None
+    prorrogas_aplicadas: int
+
+
+class ContratoDeFuente(_CamposComparables):
+    """Los argumentos de ``CarteraRepository.upsert`` para una oportunidad ganada."""
+
+    organization_id: int
+    pursuit_id: int
+    licitacion_id: str
+
+
+def contrato_de_fuente(fila: FuenteGanadaRow) -> ContratoDeFuente:
     """Los campos de ``contratos_cartera`` que salen de una oportunidad ganada.
 
     Puro: recibe una fila de ``CarteraRepository.fuentes_ganadas`` y devuelve
@@ -386,7 +408,7 @@ def contrato_de_fuente(fila: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _existente(fila: dict[str, Any]) -> dict[str, Any] | None:
+def _existente(fila: FuenteGanadaRow) -> _CamposComparables | None:
     if fila.get("cartera_id") is None:
         return None
     return {
@@ -407,7 +429,7 @@ _CAMPOS_COMPARABLES = (
 )
 
 
-def accion_para(fila: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+def accion_para(fila: FuenteGanadaRow) -> tuple[str, ContratoDeFuente]:
     """``(accion, contrato)`` para una oportunidad ganada.
 
     ``accion`` ∈ ``nuevo`` | ``actualizado`` | ``sin_cambios`` | ``manual``.
@@ -502,7 +524,7 @@ EVENTO_CARTERA_VENCE = "pursuit.cartera_vence"
 _AGREGADO_CARTERA = "contrato_cartera"
 
 
-def ventana_cruzada(fecha_fin: Any, hoy: date) -> int | None:
+def ventana_cruzada(fecha_fin: object, hoy: date) -> int | None:
     """La ventana de aviso **más urgente** que el contrato ya cruzó, o ``None``.
 
     Un contrato que vence dentro de 2 meses cruzó la de 6 y la de 3; se avisa
@@ -610,7 +632,7 @@ class RenovacionPreparada(BaseModel):
     creada: bool
 
 
-def _nota_de_renovacion(contrato: dict[str, Any]) -> str:
+def _nota_de_renovacion(contrato: FilaCartera) -> str:
     fin = contrato.get("fecha_fin_efectiva")
     origen = contrato.get("fecha_fin_origen")
     fin_txt = f" que termina el {str(fin)[:10]} (fecha {origen})" if fin else ""
@@ -644,10 +666,10 @@ def preparar_renovacion(
         contrato = _repo.get(resuelta, cartera_id)
         if contrato is None:
             raise CarteraNoEncontradaError("Contrato no encontrado en la cartera.")
-        if contrato.get("renovacion_pursuit_id") is not None:
+        if (ya_enlazada := contrato["renovacion_pursuit_id"]) is not None:
             return RenovacionPreparada(
                 cartera_id=cartera_id,
-                renovacion_pursuit_id=int(contrato["renovacion_pursuit_id"]),
+                renovacion_pursuit_id=ya_enlazada,
                 creada=False,
             )
         destino = licitacion_id.strip()
@@ -664,8 +686,8 @@ def preparar_renovacion(
             renovacion_pursuit_id=int(pursuit.id),
         ):
             # Otro clic llegó antes: gana el enlace que ya está escrito.
-            actual = _repo.get(resuelta, cartera_id) or {}
-            enlazada = actual.get("renovacion_pursuit_id")
+            actual = _repo.get(resuelta, cartera_id)
+            enlazada = actual["renovacion_pursuit_id"] if actual else None
             return RenovacionPreparada(
                 cartera_id=cartera_id,
                 renovacion_pursuit_id=int(enlazada or pursuit.id),
@@ -770,7 +792,7 @@ class ContratoEvento(BaseModel):
     importe_delta_eur: float | None = None
 
 
-def _describir_evento(fila: dict[str, Any]) -> str:
+def _describir_evento(fila: Mapping[str, object]) -> str:
     """El texto del evento: el ``detalle`` derivado o, si falta, el cambio.
 
     ``contract_events`` escribe ``detalle`` en casi todos los casos; el
