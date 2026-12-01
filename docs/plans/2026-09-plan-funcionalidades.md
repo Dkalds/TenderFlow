@@ -1089,7 +1089,7 @@ los hubs con más de diez anuncios (`hubsOrganoAnunciables`).
 el sitemap; **no ejecutado** en local.
 
 *Cambio (2026-12-01, PR #795):* la página de un órgano existe con un solo
-anuncio (índice de expresión `v193`), la ficha enlaza a su órgano y, por
+anuncio (índice de expresión `v194`), la ficha enlaza a su órgano y, por
 decisión del propietario, el sitemap anuncia toda página de órgano
 (`organo_slugs` de `/publico/hubs`). El índice `/licitaciones/organo` sigue
 listando solo los de más de diez.

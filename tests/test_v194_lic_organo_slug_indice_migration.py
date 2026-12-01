@@ -1,4 +1,4 @@
-"""v193: ``idx_lic_organo_slug`` sobre el slug de órgano de la superficie pública.
+"""v194: ``idx_lic_organo_slug`` sobre el slug de órgano de la superficie pública.
 
 Un índice de expresión solo se usa si la expresión de la consulta coincide
 carácter a carácter con la suya; si divergen no falla nada, el filtro de órgano
@@ -6,7 +6,7 @@ vuelve al escaneo completo con regexp. La migración congela su copia (no import
 la app), así que aquí se fija que esa copia es la de
 ``db.repositories.publico._organo_slug_sql`` y que el listado de un órgano la
 recorre en la base migrada. Si diverge, la corrección es una revisión nueva que
-reconstruya el índice, no editar ``v193``.
+reconstruya el índice, no editar ``v194``.
 """
 
 from __future__ import annotations
@@ -26,12 +26,12 @@ _RUTA = (
     / "db"
     / "alembic"
     / "versions"
-    / "v193_lic_organo_slug_indice.py"
+    / "v194_lic_organo_slug_indice.py"
 )
 
 
 def _cargar() -> Any:
-    spec = importlib.util.spec_from_file_location("v193_lic_organo_slug_indice", _RUTA)
+    spec = importlib.util.spec_from_file_location("v194_lic_organo_slug_indice", _RUTA)
     assert spec is not None and spec.loader is not None
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
@@ -48,10 +48,10 @@ def _emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
     return emitido
 
 
-def test_encadena_con_v192() -> None:
+def test_encadena_con_v193() -> None:
     modulo = _cargar()
-    assert modulo.revision == "v193_lic_organo_slug_indice"
-    assert modulo.down_revision == "v192_api_keys_validar_dueno"
+    assert modulo.revision == "v194_lic_organo_slug_indice"
+    assert modulo.down_revision == "v193_acta_attempts_licitador"
 
 
 def test_la_copia_congelada_es_la_expresion_del_filtro() -> None:
