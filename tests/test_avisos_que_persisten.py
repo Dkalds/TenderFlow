@@ -225,3 +225,47 @@ def test_un_estado_critico_no_se_calla_nunca(buzon: list[str]) -> None:
 
     assert len(buzon) == 3
     assert codigo == 2
+
+
+def test_el_asunto_del_critico_nombra_la_causa(buzon: list[str]) -> None:
+    """Del 2026-11-25 al 12-01 salieron 23 «[CRITICAL] Healthcheck tenderflow» por
+    `schema_behind`, con el mismo asunto que el degradado de cada día, y nadie migró."""
+    _healthcheck(buzon, "critical", ["dlq_above_threshold:59"], ["schema_behind"])
+
+    assert buzon == ["Crítico: migración pendiente, lanzá migrate.yml"]
+
+
+def test_el_asunto_del_critico_lista_cada_causa_una_vez(buzon: list[str]) -> None:
+    _healthcheck(
+        buzon, "critical", [], ["last_run_failed:r-1", "last_run_failed:r-2", "otra_causa"]
+    )
+
+    assert buzon == ["Crítico: la última ingesta falló; otra_causa"]
+
+
+# ---------------------------------------------------------------------------
+# Fuentes sin datos frescos
+# ---------------------------------------------------------------------------
+
+
+def _frescura(atrasadas: list[str]) -> None:
+    from scheduler.healthcheck import _incorporar_frescura_fuentes
+
+    resultado = {"atrasadas": atrasadas, "sin_registro": [], "sin_datos_nuevos": [], "apagadas": []}
+    with patch("scheduler.healthcheck.comprobar_frescura_fuentes", return_value=resultado):
+        _incorporar_frescura_fuentes([], [], {})
+
+
+def test_las_mismas_fuentes_atrasadas_avisan_una_vez(buzon: list[str]) -> None:
+    """Salía en cada pasada: 57 correos iguales del 2026-11-18 al 12-01."""
+    for _ in range(6):
+        _frescura(["tacrc"])
+
+    assert buzon == ["Ingesta: 1 fuente(s) sin datos frescos"]
+
+
+def test_otra_fuente_atrasada_avisa_al_momento(buzon: list[str]) -> None:
+    _frescura(["tacrc"])
+    _frescura(["tacrc", "ted"])
+
+    assert len(buzon) == 2

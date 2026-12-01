@@ -591,6 +591,8 @@ class SessionStartContextoTests(unittest.TestCase):
         self.codigo_fetch: int | None = 0  # None: el fetch se cuelga
         self.hay_remoto = True
         self.hay_gh = True
+        # Respuestas de `gh api` por sufijo de ruta (sin la query).
+        self.api: dict[str, object] = {}
         # En un worktree enlazado git da la ruta absoluta del checkout principal.
         self.ruta_hook: str | None = str(self.principal / ".git/hooks/pre-commit")
 
@@ -611,6 +613,9 @@ class SessionStartContextoTests(unittest.TestCase):
             salida = str(self.principal / ".git")
         elif cmd[:3] == ["gh", "pr", "list"]:
             salida = json.dumps(self.prs)
+        elif cmd[:2] == ["gh", "api"]:
+            ruta = cmd[2].split("?")[0]
+            salida = next((json.dumps(v) for k, v in self.api.items() if ruta.endswith(k)), "")
         elif "for-each-ref" in cmd:
             salida = self.ramas
         elif "--abbrev-ref" in cmd:
@@ -651,6 +656,54 @@ class SessionStartContextoTests(unittest.TestCase):
         self.assertIn((self.principal / ".venv/bin/python").as_posix(), contexto)
         self.assertIn("ENV=dev", contexto)
         self.assertIn("npm ci", contexto)
+
+    def test_dice_el_plano_de_datos_en_rojo_con_su_causa(self) -> None:
+        """Del 2026-11-26 al 12-01 la ingesta falló en cada pasada y solo lo decía el correo."""
+        self.api = {
+            "scrape-daily.yml/runs": {
+                "workflow_runs": [
+                    {
+                        "id": 3,
+                        "conclusion": "failure",
+                        "created_at": "2026-11-27",
+                        "html_url": "u3",
+                    },
+                    {
+                        "id": 2,
+                        "conclusion": "failure",
+                        "created_at": "2026-11-26",
+                        "html_url": "u2",
+                    },
+                    {
+                        "id": 1,
+                        "conclusion": "success",
+                        "created_at": "2026-11-25",
+                        "html_url": "u1",
+                    },
+                ]
+            },
+            "ml-scoring.yml/runs": {"workflow_runs": [{"id": 9, "conclusion": "success"}]},
+            "runs/3/jobs": {"jobs": [{"id": 30, "conclusion": "failure"}]},
+            "check-runs/30/annotations": [
+                {"annotation_level": "failure", "title": "", "message": "exit code 1"},
+                {
+                    "annotation_level": "failure",
+                    "title": "Schema por detrás del código",
+                    "message": "schema_revision = behind (v191 < v195)",
+                },
+            ],
+        }
+
+        contexto = self._contexto()
+
+        self.assertIn("Producción en rojo", contexto)
+        self.assertIn("`scrape-daily.yml`: 2 pasada(s) seguidas en rojo desde 2026-11-26", contexto)
+        self.assertIn("Schema por detrás del código: schema_revision = behind", contexto)
+        self.assertIn("Última: u3", contexto)
+        self.assertNotIn("ml-scoring", contexto)
+
+    def test_sin_respuesta_de_la_api_no_dice_nada_del_plano_de_datos(self) -> None:
+        self.assertNotIn("Producción en rojo", self._contexto())
 
     def test_un_env_sin_la_variable_de_entorno_sigue_avisando(self) -> None:
         # El caso de una sesión remota: `session_start_pg.py` deja un `.env` con

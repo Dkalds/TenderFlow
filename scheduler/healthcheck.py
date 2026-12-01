@@ -342,6 +342,15 @@ def _incorporar_frescura_fuentes(
             notify(
                 AlertLevel.WARN,
                 f"Ingesta: {len(problemas)} fuente(s) sin datos frescos",
+                # Una vez y luego a diario mientras no cambie qué fuentes: salía en
+                # cada pasada (57 correos iguales del 2026-11-18 al 12-01) y es el
+                # ruido entre el que se perdió el crítico de `schema_behind`.
+                dedup_key=(
+                    f"ingesta_fuentes:{','.join(sorted(resultado['atrasadas']))}"
+                    f"|{','.join(sorted(resultado['sin_registro']))}"
+                    f"|{','.join(sorted(sin_datos_nuevos))}"
+                ),
+                cooldown_s=COOLDOWN_RECORDATORIO_DIARIO_S,
                 body=(
                     "Fuentes fuera de su SLA de frescura (umbrales en "
                     "scraper/connectors/REGISTERED_SOURCES): "
@@ -795,9 +804,11 @@ def _incorporar_ops_events(
 #: Qué hacer con cada desalineamiento, en el correo del aviso.
 _ACCION_SCHEMA = {
     "behind": (
-        "La BD no tiene las migraciones que exige el código: la ingesta no escribe "
-        "hasta que se lance Actions > 'Apply DB migrations (alembic)' (migrate.yml) "
-        "con mode=apply."
+        "La BD no tiene las migraciones que exige el código de master. La ingesta y el "
+        "scoring siguen con el último commit compatible con la BD (ADR-041), pero lo "
+        "mergeado desde la primera migración pendiente no corre y deploy.yml no "
+        "despliega: lanzá Actions > 'Apply DB migrations (alembic)' (migrate.yml) con "
+        "mode=apply y después deploy.yml."
     ),
     "ahead": (
         "La BD tiene revisiones que el código no conoce: revisá qué se desplegó o si "
@@ -817,8 +828,11 @@ def _incorporar_schema(
     Con el schema desalineado, el preflight de ``scrape-daily`` corta cada pasada
     y los demás avisos solo enseñan el síntoma (fuentes atrasadas, canónicas
     viejas): del 2026-11-14 al 16 la ingesta estuvo parada así sin que ningún
-    aviso nombrara la causa. ``behind`` y ``ahead`` paran la ingesta, así que son
-    críticos; ``unknown`` es un sondeo que no pudo leer y solo degrada. Sin
+    aviso nombrara la causa. Desde ADR-041 ``behind`` ya no la para (corre el
+    último commit compatible), pero sigue siendo crítico: congela el plano de
+    datos en código viejo y bloquea ``deploy.yml`` hasta que alguien migre.
+    ``ahead`` sí la para. ``unknown`` es un sondeo que no pudo leer y solo
+    degrada. Sin
     ``DATABASE_URL`` no hay nada que comparar.
     """
     diagnostico = schema_revision.diagnosticar()
@@ -946,15 +960,34 @@ def _clave_aviso_degradado(warnings: list[str]) -> str:
     return f"healthcheck:degraded:{huella}"
 
 
+#: Asunto del correo crítico por código de error (lo que va antes de ``:``). Con
+#: el mismo «Healthcheck tenderflow» que el degradado de cada día, los 23
+#: críticos de ``schema_behind`` del 2026-11-25 al 12-01 se perdieron entre
+#: ~9 correos diarios de avisos. Un código sin entrada sale tal cual.
+_CAUSA_CRITICA = {
+    "schema_behind": "migración pendiente, lanzá migrate.yml",
+    "schema_ahead": "schema por delante del código",
+    "sin_runs_registrados": "ninguna ingesta registrada",
+    "last_run_failed": "la última ingesta falló",
+}
+
+
+def _titulo_critico(errors: list[str]) -> str:
+    """Asunto del aviso crítico: nombra las causas, no el estado."""
+    causas = dict.fromkeys(_CAUSA_CRITICA.get(e.partition(":")[0], e) for e in errors)
+    return "Crítico: " + ("; ".join(causas) or "healthcheck")
+
+
 def alertar(result: dict[str, Any]) -> None:
     """Avisa si el estado no es ``healthy``: lo que añade ``--alert`` al chequeo."""
     if result["status"] == "healthy":
         return
     critico = result["status"] == "critical"
+    accion = result["info"].get("schema_accion")
     notify(
         AlertLevel.CRITICAL if critico else AlertLevel.WARN,
-        "Healthcheck tenderflow",
-        body=f"Estado: {result['status']}",
+        _titulo_critico(result["errors"]) if critico else "Healthcheck tenderflow",
+        body=f"Estado: {result['status']}" + (f"\n\n{accion}" if accion else ""),
         # Un estado crítico no se calla nunca. Uno degradado que no cambia
         # sale una vez y luego recuerda a diario: este check corre tras cada
         # pasada y cada seis horas, diez veces al día con los mismos avisos.

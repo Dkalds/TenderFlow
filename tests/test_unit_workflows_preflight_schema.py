@@ -67,3 +67,39 @@ def test_ningun_paso_que_escribe_corre_si_el_preflight_falla(
         condicion = str(step.get("if", ""))
         if "cancelled()" in condicion or "always()" in condicion:
             assert "steps.schema.outcome == 'success'" in condicion, step["name"]
+
+
+# Los dos workflows programados del plano de datos corren la generación de
+# código que casa con la BD (ADR-041) en vez de quedarse parados en el
+# preflight tras mergear una migración.
+_PROGRAMADOS = ["scrape-daily.yml", "ml-scoring.yml"]
+_ELEGIR = "python -m scheduler.generacion_compatible"
+
+
+@pytest.mark.parametrize("nombre", _PROGRAMADOS)
+def test_cambia_de_commit_antes_del_preflight(nombre: str) -> None:
+    steps = _steps(nombre, None)
+    runs = [str(s.get("run", "")).strip() for s in steps]
+    elegir = next(i for i, r in enumerate(runs) if r.startswith(_ELEGIR))
+    cambiar = next(i for i, r in enumerate(runs) if "git checkout --quiet --detach" in r)
+    preflight = runs.index(_PREFLIGHT)
+    assert elegir < cambiar < preflight
+    # Un fallo al elegir deja el checkout de master: decide el preflight, como antes.
+    assert steps[elegir]["continue-on-error"] is True
+    assert steps[cambiar]["if"] == "steps.generacion.outputs.cambia == 'true'"
+    assert f".github/workflows/{nombre}" in runs[elegir]
+
+
+@pytest.mark.parametrize("nombre", _PROGRAMADOS)
+def test_el_checkout_trae_la_historia_para_buscar_las_migraciones(nombre: str) -> None:
+    checkout = _steps(nombre, None)[0]
+    assert str(checkout["uses"]).startswith("actions/checkout@")
+    assert checkout["with"]["fetch-depth"] == 0
+
+
+@pytest.mark.parametrize("nombre", _PROGRAMADOS)
+def test_ninguna_accion_local_despues_de_cambiar_de_commit(nombre: str) -> None:
+    """Un ``uses: ./…`` tras el ``git checkout`` leería la acción del commit viejo."""
+    steps = _steps(nombre, None)
+    cambiar = next(i for i, s in enumerate(steps) if "git checkout" in str(s.get("run", "")))
+    assert not any(str(s.get("uses", "")).startswith("./") for s in steps[cambiar:])

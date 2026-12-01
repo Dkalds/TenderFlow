@@ -69,8 +69,13 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
 
     steps:
+      # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
+      # ella el commit que trajo cada migración pendiente.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -103,6 +108,27 @@ jobs:
           if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then
             echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
           fi
+
+      # Generación de código que casa con la BD (ADR-041): con una migración
+      # mergeada y sin aplicar, el commit más nuevo de `master` cuyas
+      # migraciones son las de la BD, en vez de quedarse parado en el
+      # preflight hasta que alguien migre. Va antes del guard porque el guard
+      # ya lee la BD con este código. Si falla, se queda en `master` y decide
+      # el preflight. Sin `uses: ./…` después del cambio de commit.
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/ml-scoring.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          pip install -r requirements.txt
 
       # Una corrida al día (UTC), dispare lo que dispare el workflow. Mira el
       # `computed_at` más reciente de `predicciones_baja`; el dispatch manual

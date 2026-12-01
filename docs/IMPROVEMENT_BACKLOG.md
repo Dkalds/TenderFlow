@@ -63,6 +63,7 @@ Lo que el código ya no puede adelantar: cada línea enlaza al ítem cuyo **Esta
 
 **Ejecutar en producción**
 
+- Mergear el PR de ADR-041, ver la primera pasada de `scrape-daily.yml` con la anotación «Migración pendiente» y en verde, y después aplicar `v192`–`v196` con `migrate.yml` (`plan` → `apply`; `v192` valida el `CHECK` de dueño y caducidad de `api_keys` y para con el recuento si queda alguna clave activa sin dueño) y lanzar `deploy.yml` — [Comprobar en producción que una migración mergeada ya no para la ingesta](#p1-comprobar-en-producción-que-una-migración-mergeada-ya-no-para-la-ingesta)
 - Alertas por defecto: `scripts/crear_alertas_por_defecto.py` (dry-run y luego `--aplicar`); hoy 16 organizaciones y 1 regla — [La organización no sabe quién es](#p1-ola-1--s2-la-organización-no-sabe-quién-es-nif-capacidad-y-gono-go-asistido)
 - Reset de contraseña de extremo a extremo con un buzón real — [Recuperación de contraseña: comprobar la entrega en producción y decidir lo que la auditoría dejó fuera](#p1-recuperación-de-contraseña-comprobar-la-entrega-en-producción-y-decidir-lo-que-la-auditoría-dejó-fuera)
 - Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
@@ -73,7 +74,6 @@ Lo que el código ya no puede adelantar: cada línea enlaza al ítem cuyo **Esta
 - Reingesta de los acuerdos marco (`v178` ya aplicada) — [Acuerdos marco y SDA como entidad: reingerir y lo que las fuentes aún no dan](#p2-acuerdos-marco-y-sda-como-entidad-reingerir-y-lo-que-las-fuentes-aún-no-dan)
 - Reencolado de DOCX/ODT/ZIP y OCR en la imagen de la API — [Documentos: solo se leen PDF con texto y texto plano](#p2-ola-1--s8-documentos-solo-se-leen-pdf-con-texto-y-texto-plano)
 - `historico-agregadas` de noviembre completo (en diciembre) y reingesta del histórico CODICE — [Medir en producción los documentos de TED y PSCP tras el despliegue](#p2-medir-en-producción-los-documentos-de-ted-y-pscp-tras-el-despliegue), [Medir la cobertura de las condiciones oficiales de CODICE y verificar sus nombres](#p2-medir-la-cobertura-de-las-condiciones-oficiales-de-codice-y-verificar-sus-nombres)
-- Aplicar `v192` con `migrate.yml` (`plan` → `apply`): valida el `CHECK` de dueño y caducidad de `api_keys` que `v183` dejó `NOT VALID`, y para con el recuento si queda alguna clave activa sin dueño. Las 89 heredadas se revocaron el 2026-11-25 (#779).
 - Vincular el Blueprint de Render y `healthCheckPath` — [`render.yaml` no gobierna el servicio que corre en producción](#p2-renderyaml-no-gobierna-el-servicio-que-corre-en-producción)
 - Instalar la app de Renovate en GitHub: hasta entonces `renovate.json` es configuración muerta y el repo no recibe actualizaciones de versión (las de Dependabot están apagadas desde el 2026-10-11). Comprobar que su primer PR de Python recompila los cuatro lockfiles con CI en verde y decidir si se apagan las *security updates* de Dependabot.
 
@@ -111,6 +111,16 @@ _Sin ítems abiertos._
 ---
 
 ## P1 — Alta
+
+### [P1] Comprobar en producción que una migración mergeada ya no para la ingesta
+- **Estado actual (2026-12-01):** `mixto` — El código está: `scheduler/generacion_compatible.py` elige el último commit de `master` cuyas migraciones casan con la BD y `scrape-daily.yml` y `ml-scoring.yml` lo corren antes del preflight ([ADR-041](adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)); probado contra la historia real (con la BD en `v191` elige `8a3ce0e`, el de la última pasada verde), no en un run de Actions. Medir: la primera pasada tras el merge (anotación «Migración pendiente», preflight `ok`, ingesta y cierre en verde; `ml-scoring` igual) y, tras migrar, que la siguiente vuelve sola a la punta sin anotación. Propietario: aplicar `v192`–`v196` y luego `deploy.yml`. Queda fuera: `pliegos.yml` escribe en producción sin preflight de schema (ni antes ni ahora).
+- **Área:** scheduler/generacion_compatible.py, .github/workflows/scrape-daily.yml, .github/workflows/ml-scoring.yml, scheduler/healthcheck.py, .claude/hooks/session_start_contexto.py
+- **Problema:** del 2026-11-25 (scoring) y 11-26 (ingesta) al 12-01 el plano de datos no escribió una fila: `master` traía `v192` sin aplicar y el preflight fallaba cerrado en cada pasada. El crítico `schema_behind` salió 23 veces por correo con el asunto «Healthcheck tenderflow», el mismo que el degradado de cada día, entre ~9 avisos diarios; se mergearon cuatro migraciones más encima.
+- **Acceptance criteria:**
+  - Con migraciones pendientes, `scrape-daily.yml` corre el commit compatible, preflight `ok`, y escribe; tras `migrate.yml`, el run siguiente no cambia de commit.
+  - El correo crítico llega con asunto «Crítico: migración pendiente, lanzá migrate.yml» y la acción en el cuerpo; «Ingesta: N fuente(s) sin datos frescos» sale una vez al día por conjunto de fuentes.
+- **Files de partida:** [scheduler/generacion_compatible.py](../scheduler/generacion_compatible.py), [.github/workflows/scrape-daily.yml](../.github/workflows/scrape-daily.yml), [docs/runbooks/disaster-recovery.md](runbooks/disaster-recovery.md) §5
+- **Riesgo:** medio — cambia qué commit corre el plano de datos; el preflight sigue siendo el gate y un fallo al elegir deja la punta, como antes.
 
 ### [P1] Cerrar el incidente de la v2 de `sap_classifier`: ver la pasada en verde y unificar los dos caminos de entrenamiento
 - **Estado actual (2026-11-22):** `mixto` — Lanzado el 2026-11-22 (run 44970216248): entrena, pero el gate rechaza el candidato (holdout humano n=17: F1 0,53, accuracy 0,47, frente a F1 0,91 en validación cruzada), así que no se publicó ni activó nada; la pasada que verifica asset, digest y canario sigue sin verse y no saldrá sin un golden más grande (ítem «Ampliar el golden set»). Propietario: dar el OK para registrar el nivel 1 con su semana en sombra. Medir: la primera pasada (asset, digest, canario) y, en la siguiente `drift_checks`, que `compute_f1_drop` da un número y no el 0.0 de `compute_f1_drop_artefacto_irresoluble`. El código ya no queda: `scheduler/drift_report.py` y los dos scripts del golden cargan el artefacto resuelto y cotejado (`resolve_active_artifact` / `SAPClassifier.resolve_artifact`), no la ruta del runner que entrenó.
@@ -405,16 +415,6 @@ _Sin ítems abiertos._
   - Medido el desconocido después, con fecha. Quedan fuera a propósito `pressupost_licitacio_sense_1`/`_amb_1`/`valor_estimat_expedient` de PSCP (~110 filas nuestras), los `can-modif` de TED y BT-709/BT-720 (< 1 % de avisos).
 - **Files de partida:** [scripts/backfill_importe_tipo_pscp.py](../scripts/backfill_importe_tipo_pscp.py), [scraper/connectors/pscp.py](../scraper/connectors/pscp.py), [scraper/connectors/ted.py](../scraper/connectors/ted.py)
 - **Riesgo:** bajo — el script solo escribe `importe_tipo` y no toca `importe_base_sin_iva`, así que las bajas no cambian.
-
-### [P2] El step de cierre de `scrape-daily` se corta en las pasadas lentas (acción del propietario)
-- **Estado actual (2026-11-08):** `medir` — El timeout ya está subido (step 35 min, job 155). Queda observar una semana sin el aviso de cierre interrumpido y medir la RAM de la API con dos extracciones antes de subir `JOBS_CONSUMIDORES`.
-- **Área:** .github/workflows/scrape-daily.yml, scheduler/pipeline_cierre.py, LLM_TECH_LABELING_BUDGET_S
-- **Problema:** el `timeout-minutes: 20` del step de cierre mató la pasada del 2026-11-07 a las 06:28 mientras corría `dlq_retry`; `llm_tech_labeling` sola se había comido 9 min. Pasó también el 10-26 y el 10-28: los pasos que quedan detrás no corren en esa pasada. Desde la rama `agente/mejoras-2026-11-07` el cierre siguiente descarta los restos y avisa por correo.
-- **Acceptance criteria:**
-  - Subido el `timeout-minutes` del step o acotado `LLM_TECH_LABELING_BUDGET_S` para que el cierre quepa. *Hecho en código (2026-11-07, OK del propietario):* step de 20 a 35 min y job de 140 a 155; falta ver una semana de pasadas sin el aviso de cierre interrumpido.
-  - Antes de subir `JOBS_CONSUMIDORES` por encima de 1, medida la RAM de la API con dos extracciones a la vez (`JOBS_CONSUMIDORES` ya está en `.env.example`).
-- **Files de partida:** [scheduler/pipeline_cierre.py](../scheduler/pipeline_cierre.py), [scheduler/worker.py](../scheduler/worker.py)
-- **Riesgo:** bajo.
 
 ### [P2] Golden set de extracción de fichas: la calidad de la ficha no se mide
 - **Estado actual (2026-11-14):** `propietario` — Herramientas hechas, sin casos. El propietario captura y revisa diez pliegos y fija `minimos.json`. La temeridad relativa a la media (art. 85 RGLCAP) ya se extrae (`umbral_temeridad_sobre`, `tender-facts-v10`) y el simulador la resuelve con la baja media que indica quien simula; si el modelo la clasifica bien no se sabe sin estos casos.
