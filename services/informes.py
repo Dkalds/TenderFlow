@@ -41,9 +41,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from html import escape
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    # Solo para las anotaciones: el módulo importa `db/` dentro de cada función.
+    from db.repositories.report_schedules import ProgramacionInforme, ProgramacionRow
 
 log = get_logger(__name__)
 
@@ -369,7 +373,7 @@ def nombre_pdf(informe: InformeSemanal) -> str:
 # ── Programación (T6): el día, la hora y a quién ────────────────────────────
 
 
-def leer_programacion(user_id: int, organization_id: int | None) -> dict[str, Any]:
+def leer_programacion(user_id: int, organization_id: int | None) -> ProgramacionInforme:
     """La programación de la organización, o los valores por defecto.
 
     Devuelve algo siempre, también cuando no hay fila: el formulario necesita
@@ -406,7 +410,7 @@ def guardar_programacion(
     dia_semana: int,
     hora_utc: int,
     destinatarios: list[str] | None,
-) -> dict[str, Any]:
+) -> ProgramacionRow:
     """Alta o edición. Exige rol de Dirección, igual que la lectura."""
     from db.repositories import report_schedules
     from services.direccion import direccion_resuelta
