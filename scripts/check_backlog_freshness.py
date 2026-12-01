@@ -50,8 +50,8 @@ _BACKLOG = _REPO_ROOT / "docs" / "IMPROVEMENT_BACKLOG.md"
 _VERSIONS = _REPO_ROOT / "db" / "alembic" / "versions"
 
 #: Ítems abiertos y líneas del backlog congelados tras la revisión del 2026-11-26. Solo bajan.
-TOPE_ITEMS = 50
-TOPE_LINEAS = 856
+TOPE_ITEMS = 49
+TOPE_LINEAS = 842
 
 #: Encabezado de un ítem: `### [P2] Título del ítem`.
 _ITEM = re.compile(r"^###\s*\[(P[0-3])\]\s*(.+?)\s*$", re.M)

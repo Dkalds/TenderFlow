@@ -32,7 +32,8 @@ dice a la ficha si un expediente está sin leer, leído y vacío, o roto:
   Si no, repetir la lectura daría lo mismo.
 * ``error``: la descarga o el modelo fallaron. El job **relanza** la excepción
   después de dejar la fila: la cola solo reintenta (con su backoff) lo que lanza,
-  y la próxima pasada vuelve a encolar los ``error``.
+  y la próxima pasada vuelve a encolar los ``error`` hasta el tope de
+  ``expedientes_pendientes`` (``attempts``, v193); después, solo si cambia un acta.
 
 El modelo es siempre el que se pasa (``settings.PLIEGO_FACTS_MODEL`` al encolar)
 y sin fallback de proveedor: la fila guarda ``model`` y un cambio silencioso la
@@ -140,7 +141,8 @@ def encolar_pendientes(*, limit: int = 200) -> int:
     el job. Cuenta los dos casos, también el job que la cola deduplicó por estar
     ya en curso. Idempotente: un expediente tratado no vuelve a salir hasta que
     algo cambie (otra versión, un ``error``, un acta que llega tras un ``sin_acta``,
-    un ``sin_tabla`` con actas todavía por descargar).
+    un ``sin_tabla`` con actas todavía por descargar), y los ``error`` y
+    ``sin_tabla`` solo hasta su tope de pasadas (``attempts``, v193).
 
     Sin contexto de tenant: lee los ``pursuits`` de todas las organizaciones, así
     que el job se encola con ``organization_id=None``.
@@ -182,13 +184,17 @@ class _Lectura:
     filas: list[PuntuacionNueva] = field(default_factory=list)
 
 
-def extraer_puntuaciones(licitacion_id: str, *, model: str) -> ActaStatus:
+def extraer_puntuaciones(
+    licitacion_id: str, *, model: str, ultimo_intento: bool = True
+) -> ActaStatus:
     """Lee las actas del expediente, valida las filas contra su cita y las guarda.
 
     Devuelve ``ok`` o ``sin_tabla``. Ante cualquier fallo (descarga, modelo,
     tope de tiempo, JSON ilegible, escritura) deja ``error`` con el motivo, sin
     filas, y **relanza** para que la cola reintente. El resultado reemplaza
     siempre al anterior del expediente (``PuntuacionesActaRepository.guardar``).
+    El ``error`` solo suma al tope de reencolado si ``ultimo_intento``: los
+    reintentos de la cola dentro de una pasada no lo agotan.
     """
     repo = PuntuacionesActaRepository()
     try:
@@ -212,6 +218,7 @@ def extraer_puntuaciones(licitacion_id: str, *, model: str) -> ActaStatus:
             documentos_leidos=0,
             error_detail=str(exc)[:500],
             filas=[],
+            cuenta_intento=ultimo_intento,
         )
         raise
     log.info(
