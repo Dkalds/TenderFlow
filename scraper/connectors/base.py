@@ -333,7 +333,13 @@ def _persist_documentos(
         return
     repo = DocumentosRepository()
     try:
-        fallos = repo.upsert_meta_batch(docs_por_lic)
+        # Solo los conectores de PLACSP (principal y agregadas) traen documentos en el feed.
+        # shortcut: sin `lista_completa`, un pliego que PLACSP sustituye no se da de baja;
+        # activarlo cuando un backfill o reproceso no pueda reescribir una entry anterior
+        # a la que escribió la fila (hoy la recencia solo se compara dentro del run).
+        fallos = repo.upsert_meta_batch(
+            docs_por_lic, origen="placsp" if source_id.startswith("placsp") else None
+        )
     except Exception as error_lectura:
         # Ni la lectura ni la conexión: no se escribió ninguna. Se cuentan todas,
         # como cuando cada una fallaba por su lado.

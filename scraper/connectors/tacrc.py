@@ -353,7 +353,7 @@ def registrar_documentos(*, limit: int = 500) -> int:
             referencia_documento(fila["numero_resolucion"], fila["url_pdf"])
         )
     try:
-        fallos = DocumentosRepository().upsert_meta_batch(por_licitacion)
+        fallos = DocumentosRepository().upsert_meta_batch(por_licitacion, origen="tacrc")
     except Exception as e:
         # Ni la lectura ni la conexión: no se escribió ninguna.
         fallos = dict.fromkeys(por_licitacion, e)

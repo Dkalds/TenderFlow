@@ -17,9 +17,9 @@ def _lic(id_externo: str, organo: str, ccaa: str = "Madrid") -> Licitacion:
         organo_contratacion=organo,
         ccaa=ccaa,
         fuente="placsp",
-        # Relativa a hoy: la cobertura de `get_quality` mira los últimos 90 días,
-        # y una fecha fija salió de esa ventana el 2026-12-01.
-        fecha_publicacion=(date.today() - timedelta(days=7)).isoformat(),
+        # Relativa a hoy: la cobertura de /analytics/quality mira los últimos 90 días,
+        # y con una fecha fija el test dejó de pasar el 2026-12-01.
+        fecha_publicacion=(date.today() - timedelta(days=30)).isoformat(),
     )
 
 
