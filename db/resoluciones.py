@@ -17,10 +17,51 @@ saber cuáles existen y un ``executemany`` con ``ON CONFLICT``.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
+
+
+class ResolucionPendiente(TypedDict):
+    """Resolución sin licitación vinculada y con expediente."""
+
+    id: int
+    tribunal: str
+    numero_resolucion: str
+    fecha: str | None
+    #: El ``WHERE`` descarta las que no lo tienen.
+    expediente: str
+    organo: str | None
+    sentido: str | None
+
+
+class LicitacionOrgano(TypedDict):
+    """El censo de licitaciones contra el que se empareja."""
+
+    id_externo: str
+    organo_contratacion: str | None
+
+
+class ResolucionListada(TypedDict):
+    """Una fila del feed de jurisprudencia, con el título de su licitación."""
+
+    id: int
+    tribunal: str
+    numero_resolucion: str
+    numero_recurso: str | None
+    fecha: str | None
+    expediente: str | None
+    organo: str | None
+    sentido: str | None
+    url_pdf: str | None
+    resumen: str | None
+    licitacion_id: str | None
+    licitacion_titulo: str | None
+
 
 #: Columnas que escribe el lote, en el orden de los marcadores.
 _COLUMNAS: tuple[str, ...] = (
@@ -127,12 +168,14 @@ def resoluciones_vinculadas_sin_documento(
 #: (expediente natural + órgano normalizado) es de dominio y vive en
 #: ``services/resoluciones.py``; aquí solo se lee y se escribe.
 Emparejador = Callable[
-    [Sequence[dict[str, Any]], Sequence[dict[str, Any]]],
-    Iterable[tuple[dict[str, Any], str]],
+    [Sequence[ResolucionPendiente], Sequence[LicitacionOrgano]],
+    Iterable[tuple[ResolucionPendiente, str]],
 ]
 
 
-def _registrar_evento_recurso(c: Any, licitacion_id: str, res: Mapping[str, Any]) -> bool:
+def _registrar_evento_recurso(
+    c: _PgConnAdapter, licitacion_id: str, res: ResolucionPendiente
+) -> bool:
     """Evento ``recurso`` en la línea de tiempo (solo resoluciones estimatorias)."""
     detalle = f"Resolución {res['tribunal'].upper()} {res['numero_resolucion']} ({res['sentido']})"
     ya_existe = c.execute(
@@ -162,17 +205,21 @@ def vincular_pendientes(emparejar: Emparejador) -> dict[str, int]:
     """
     stats = {"vinculadas": 0, "eventos": 0}
     with connect() as c:
-        pendientes = rows_to_dicts(
-            c.execute(
-                "SELECT id, tribunal, numero_resolucion, fecha, expediente, organo, sentido "
-                "FROM resoluciones_recurso "
-                "WHERE licitacion_id IS NULL AND expediente IS NOT NULL"
-            )
+        pendientes = typed_rows(
+            ResolucionPendiente,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT id, tribunal, numero_resolucion, fecha, expediente, organo, sentido "
+                    "FROM resoluciones_recurso "
+                    "WHERE licitacion_id IS NULL AND expediente IS NOT NULL"
+                )
+            ),
         )
         if not pendientes:
             return stats
-        licitaciones = rows_to_dicts(
-            c.execute("SELECT id_externo, organo_contratacion FROM licitaciones")
+        licitaciones = typed_rows(
+            LicitacionOrgano,
+            rows_to_dicts(c.execute("SELECT id_externo, organo_contratacion FROM licitaciones")),
         )
         for res, licitacion_id in emparejar(pendientes, licitaciones):
             c.execute(
@@ -195,7 +242,7 @@ def listar_resoluciones(
     desde: str | None = None,
     licitacion_id: str | None = None,
     limit: int = 100,
-) -> list[dict[str, Any]]:
+) -> list[ResolucionListada]:
     """Listado filtrable de resoluciones (feed de jurisprudencia + detail panel)."""
     sql = (
         "SELECT r.id, r.tribunal, r.numero_resolucion, r.numero_recurso, r.fecha, "
@@ -221,4 +268,4 @@ def listar_resoluciones(
     sql += " ORDER BY r.fecha DESC, r.numero_resolucion DESC LIMIT %s"
     params.append(max(1, min(int(limit), 500)))
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, params))
+        return typed_rows(ResolucionListada, rows_to_dicts(c.execute(sql, params)))
