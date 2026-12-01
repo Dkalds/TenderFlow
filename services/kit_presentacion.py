@@ -41,6 +41,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from db.repositories.pursuit_tasks import TareaRow
 from db.repositories.pursuits import KitEventRow, PursuitRepository
 from observability.logging import get_logger
 from shared.tender_facts import RequiredDocumentFact
@@ -187,7 +188,7 @@ def construir_kit(
     *,
     organization_id: int | None = None,
     pursuit_id: int | None = None,
-    tareas: dict[int, dict[str, Any]] | None = None,
+    tareas: dict[int, TareaRow] | None = None,
     estado_ficha: EstadoFicha = "extraida",
 ) -> KitPresentacion:
     """El kit, con el estado de la oportunidad si la hay.

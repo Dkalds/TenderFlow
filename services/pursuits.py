@@ -32,7 +32,7 @@ from db.repositories.agenda import signal_rows
 from db.repositories.base import csv_values
 from db.repositories.licitaciones import LicitacionRepository
 from db.repositories.organizations import OrganizationRepository
-from db.repositories.pursuit_tasks import PursuitTasksRepository
+from db.repositories.pursuit_tasks import PursuitTasksRepository, TareaRow
 from db.repositories.pursuits import (
     PursuitConcurrencyError,
     PursuitRepository,
@@ -1792,7 +1792,7 @@ def kit_de_pursuit(
         return _kit(detalle.licitacion_id, resolved_id, pursuit_id)
 
 
-def _tareas_vivas(organization_id: int, pursuit_id: int) -> dict[int, dict[str, Any]]:
+def _tareas_vivas(organization_id: int, pursuit_id: int) -> dict[int, TareaRow]:
     """Tareas de la oportunidad por id, para poner responsable al kit.
 
     Fail-open: sin tareas el kit sigue diciendo qué hay que entregar, que es
