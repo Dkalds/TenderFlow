@@ -39,17 +39,18 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    # Presupuesto del job >= suma de los presupuestos por step: 45 de la
-    # ingesta de PLACSP + 65 de los ocho conectores + 20 del cierre = 130, más
-    # la preparación y el healthcheck. Hasta 2026-08 era 30 y truncaba los
+    # Presupuesto del job >= suma de los presupuestos por step: 3 del preflight
+    # + 45 de la ingesta de PLACSP + 75 de los nueve conectores + 35 del cierre
+    # = 158, más la preparación y el healthcheck. Hasta 2026-08 era 30 y truncaba los
     # conectores de la cola (PSCP y TACRC); luego fue 55, que ya no cubría el
     # cierre: el 2026-09-23 (run 35840505923) la ingesta tardó 37 min, el job
     # se canceló a los 56 y el cierre —vista pública, alertas de vigilancia— no
     # llegó a correr en esa pasada. Pasó de 120 a 140 con los dos conectores de
     # sindicaciones de PLACSP (2026-10): apagados tardan segundos, pero el
     # presupuesto se cuenta para cuando estén encendidos. Pasó de 140 a 155
-    # cuando el cierre subió de 20 a 35 (2026-11-07, ver ese step).
-    timeout-minutes: 155
+    # cuando el cierre subió de 20 a 35 (2026-11-07, ver ese step), y a 165 con
+    # el conector de consultas preliminares (2026-12-01).
+    timeout-minutes: 165
 
     env:
       # ENV=prod: este job escribe en la BD de producción, así que los
