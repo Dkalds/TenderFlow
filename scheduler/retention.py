@@ -212,6 +212,17 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "terminaron: lo pendiente o en curso no caduca. El payload nombra el "
         "expediente y la organización que lo pidió.",
     ),
+    # Purga propia (`scheduler/jobs/retention_cleanup.py`): se borra en el
+    # almacén de objetos y luego se olvida la clave en la fila, no un `DELETE`.
+    ReglaRetencion(
+        "documentos",
+        "RETENTION_DOCUMENTO_BLOBS_MESES",
+        "**Solo el binario** del pliego en el almacén de objetos, de expedientes "
+        "**cerrados** sin novedades desde entonces; la fila y su texto por página se "
+        "conservan. Sin el binario no se puede re-extraer, y pasado el horizonte de "
+        "los cortes competitivos ya no hace falta.",
+        factor_dias=30,
+    ),
     ReglaRetencion(
         "rate_limits",
         "RETENTION_IDEMPOTENCY_KEYS_DAYS",

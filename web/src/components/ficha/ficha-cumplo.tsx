@@ -100,10 +100,13 @@ export function FichaCumplo({ licitacion: l }: { licitacion: LicitacionDetail })
           <div className="mb-3">
             <p role="status" className="text-tf-body leading-relaxed text-pretty">
               {data.cumple + data.no_cumple === 0 ? (
-                <>
-                  Todavía no se puede contrastar ninguno de los <Cifra>{total}</Cifra>{" "}
-                  {total === 1 ? "requisito" : "requisitos"}.
-                </>
+                total === 1 ? (
+                  "Todavía no se puede contrastar el requisito."
+                ) : (
+                  <>
+                    Todavía no se puede contrastar ninguno de los <Cifra>{total}</Cifra> requisitos.
+                  </>
+                )
               ) : (
                 <>
                   De <Cifra>{total}</Cifra> {total === 1 ? "requisito" : "requisitos"}, cumples{" "}

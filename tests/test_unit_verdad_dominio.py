@@ -48,6 +48,10 @@ def _datos(**overrides: Any) -> dict[str, Any]:
         "fechas_imposibles": {"antes_de_1990": 10},
         "importe_tipo": {"desde": "2026-09-06", "sin_tipo": 0},
         "fechas_iso": {"total_no_iso": 0, "por_columna": []},
+        "follows_huerfanos": {
+            "por_tipo": [{"target_type": "licitacion", "total": 4, "huerfanos": 0}],
+            "total_huerfanos": 0,
+        },
     }
     datos.update(overrides)
     return datos
@@ -65,6 +69,7 @@ def test_todo_en_rango_es_ok_y_evaluar_no_dice_nada() -> None:
         "fechas_imposibles",
         "importe_tipo",
         "fechas_iso",
+        "follows_huerfanos",
     ]
     assert {s.estado for s in secciones} == {"ok"}
 
@@ -104,6 +109,21 @@ def test_los_conteos_saltan_al_pasar_su_limite() -> None:
     assert por_clave["importe_tipo"].metricas[0].detalle == "ingeridas desde 2026-09-06"
     assert por_clave["fechas_iso"].estado == "violacion"
     assert len(evaluar(datos)) == 2
+
+
+def test_un_follow_huerfano_es_violacion_en_la_consola_y_en_el_correo() -> None:
+    datos = _datos(
+        follows_huerfanos={
+            "por_tipo": [{"target_type": "empresa", "total": 5, "huerfanos": 1}],
+            "total_huerfanos": 1,
+        }
+    )
+
+    seccion = {s.clave: s for s in resumir(datos)}["follows_huerfanos"]
+
+    assert seccion.estado == "violacion"
+    assert seccion.metricas[0].detalle == "empresa 1 de 5"
+    assert [v for v in evaluar(datos) if v.startswith("follows:")]
 
 
 def test_una_seccion_que_no_pudo_medirse_es_error_y_no_tumba_las_demas() -> None:
