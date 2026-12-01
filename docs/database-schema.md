@@ -6,7 +6,7 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-11-25
+Generado: 2026-11-30
 
 Revisión Alembic aplicada: `v193_documentos_origen_retirado`.
 
@@ -25,7 +25,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
 | Licitaciones y fuente | 15 | 208 | 68 |
-| Documentos y pliegos | 6 | 68 | 13 |
+| Documentos y pliegos | 6 | 70 | 13 |
 | Empresas y mercado | 6 | 34 | 11 |
 | Organizaciones y oportunidades | 16 | 156 | 35 |
 | Identidad, acceso y auditoría | 16 | 113 | 25 |
@@ -33,7 +33,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | ML y predicciones | 8 | 63 | 14 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 25 | 215 | 40 |
-| **Total** | **110** | **1038** | **260** |
+| **Total** | **110** | **1040** | **260** |
 
 ## Licitaciones y fuente
 
