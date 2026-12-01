@@ -20,13 +20,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement, and_, bindparam, func, literal_column, or_, text
 
 from db.audit import log_event
 from db.models import licitaciones
+from db.repositories.licitaciones.filtros import Clausula
 from db.repositories.watchlist_rules import (
     ValoresRegla,
     actualizar_regla,
@@ -361,7 +362,7 @@ def _hoy(hoy_iso: str | None) -> date:
     return datetime.now(UTC).date()
 
 
-def _clausula_tecnologia(tecnologia: str) -> Any:
+def _clausula_tecnologia(tecnologia: str) -> Clausula:
     """«Esta tecnología está en el CSV de la fila», no ``tecnologia = %s``.
 
     ``licitaciones.tecnologia`` guarda ``"SAP,SALESFORCE"``: la igualdad se
@@ -378,7 +379,7 @@ def _clausula_tecnologia(tecnologia: str) -> Any:
     ).bindparams(wr_tecnologia=tecnologia)
 
 
-def _clausula_organo(organo_norm: str) -> Any:
+def _clausula_organo(organo_norm: str) -> Clausula:
     """Órgano por las palabras de su nombre, plegadas en los dos lados.
 
     Casa si el órgano contiene **cada** palabra que distingue al de la regla
@@ -420,7 +421,7 @@ def _clausula_organo(organo_norm: str) -> Any:
     )
 
 
-def _clausula_procedimiento(procedimiento: str) -> Any:
+def _clausula_procedimiento(procedimiento: str) -> Clausula:
     """El código CODICE de la regla contra la columna, sin ceros a la izquierda.
 
     La fuente publica ``01`` y ``1`` para el mismo procedimiento; el filtro del
@@ -435,14 +436,14 @@ def _clausula_procedimiento(procedimiento: str) -> Any:
     )
 
 
-def _sin_ceros(columna: Any) -> Any:
+def _sin_ceros(columna: ColumnElement[str]) -> ColumnElement[str]:
     """``columna`` sin ceros a la izquierda (``01`` → ``1``), como la normaliza
     ``shared.procedimientos``; ``ltrim`` deja ``''`` de un ``0`` y eso no es
     ningún código."""
     return func.coalesce(func.nullif(func.ltrim(func.trim(columna), "0"), ""), "0")
 
 
-def _clausula_tipo_contrato(tipo_contrato: str) -> Any:
+def _clausula_tipo_contrato(tipo_contrato: str) -> Clausula:
     """El tipo de contrato de la regla, escrito como código o como texto.
 
     La columna mezcla el código CODICE («2») con el texto de cada fuente en su
@@ -466,7 +467,7 @@ def _clausula_tipo_contrato(tipo_contrato: str) -> Any:
     )
 
 
-def _clausulas_universo_puntuable(hoy_iso: str | None) -> list[Any]:
+def _clausulas_universo_puntuable(hoy_iso: str | None) -> list[Clausula]:
     """El universo del Radar: estado no terminal **y** plazo vivo.
 
     Es literalmente el predicado de ``AggregateRepository.scoring_candidates``
@@ -483,7 +484,7 @@ def _clausulas_universo_puntuable(hoy_iso: str | None) -> list[Any]:
     ]
 
 
-def _rule_clauses(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Any]:
+def _rule_clauses(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Clausula]:
     """Traduce los filtros de la regla a condiciones SQLAlchemy.
 
     Aplica TODOS los criterios: keyword (título/descripción), cpv (prefijo),
@@ -507,7 +508,7 @@ def _rule_clauses(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[An
     además alinea la regla con lo que el usuario ve en el buscador. El CPV se
     queda con ``LIKE``: es un prefijo numérico y la caja no juega.
     """
-    clauses: list[Any] = []
+    clauses: list[Clausula] = []
     if rule.keyword:
         like = f"%{escape_like(rule.keyword)}%"
         clauses.append(
@@ -574,7 +575,7 @@ def _ids_desde_banda(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list
     ]
 
 
-def predicado_de_regla(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Any] | None:
+def predicado_de_regla(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Clausula] | None:
     """Las cláusulas con que casa ``rule``, banda incluida, para otro lector.
 
     Es el predicado de la vista previa y del job de alertas, para que la
@@ -614,7 +615,15 @@ SEMANAS_PREVIEW = 8
 UMBRAL_RUIDO_SEMANAL = 50
 
 
-def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> list[dict[str, Any]]:
+class SemanaSerie(TypedDict):
+    """Un punto de :func:`serie_semanal`, en la forma del DTO ``SemanaMatches``."""
+
+    #: Lunes de la semana, ``YYYY-MM-DD``.
+    semana: str
+    n: int
+
+
+def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> list[SemanaSerie]:
     """Coincidencias por semana de las últimas ``semanas``, antiguas primero.
 
     El preview de hoy dice cuántos expedientes casan **ahora mismo** contra el
@@ -654,7 +663,7 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     # seguidos de 40 cuando en realidad hubo 40 una semana y nada en siete.
     hoy = datetime.now(UTC).date()
     primer_lunes = hoy - timedelta(days=hoy.weekday() + 7 * (semanas - 1))
-    serie: list[dict[str, Any]] = []
+    serie: list[SemanaSerie] = []
     for i in range(semanas):
         lunes = (primer_lunes + timedelta(weeks=i)).isoformat()
         serie.append({"semana": lunes, "n": por_semana.get(lunes, 0)})
