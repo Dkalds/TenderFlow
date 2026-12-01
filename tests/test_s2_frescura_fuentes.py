@@ -323,7 +323,7 @@ def test_apagada_no_es_lo_mismo_que_muerta() -> None:
 def test_una_fuente_apagada_que_vuelve_a_correr_vuelve_a_medirse() -> None:
     filas = _todas_frescas()
     filas = [f for f in filas if f["source"] != "pscp"]
-    filas.append(_fila("pscp", horas=100, status="success"))  # umbral 72
+    filas.append(_fila("pscp", horas=80, status="success"))  # umbral 72, dentro de la ventana
 
     resultado = comprobar_frescura_fuentes(_RepoFalso(filas), ahora=AHORA)
 
@@ -381,9 +381,126 @@ def test_las_fuentes_bulk_efimeras_se_ignoran() -> None:
     assert "bulk_202401" not in resultado["fuentes"]
 
 
+def _umbral(source_id: str) -> int:
+    return REGISTERED_SOURCES_BY_ID[source_id].max_lag_hours
+
+
+def test_una_opcional_que_acaba_de_atrasarse_avisa() -> None:
+    resultado = comprobar_frescura_fuentes(
+        _RepoFalso(_con(_fila("tacrc", horas=_umbral("tacrc") + 2, status="failed"))),
+        ahora=AHORA,
+    )
+
+    assert resultado["atrasadas"] == ["tacrc"]
+    assert resultado["atrasadas_ya_avisadas"] == []
+
+
+def test_una_opcional_atrasada_desde_hace_dias_ya_no_avisa() -> None:
+    """TACRC, en ``failed`` desde el 2026-11-06: salía en cada pasada."""
+    resultado = comprobar_frescura_fuentes(
+        _RepoFalso(_con(_fila("tacrc", horas=25 * 24, status="failed"))), ahora=AHORA
+    )
+
+    assert resultado["atrasadas"] == []
+    assert resultado["atrasadas_ya_avisadas"] == ["tacrc"]
+    assert resultado["fuentes"]["tacrc"]["estado"] == "atrasada"
+
+
+def test_una_obligatoria_atrasada_avisa_mientras_dure() -> None:
+    resultado = comprobar_frescura_fuentes(
+        _RepoFalso(_con(_fila("placsp", horas=25 * 24))), ahora=AHORA
+    )
+
+    assert resultado["atrasadas"] == ["placsp"]
+
+
+def test_una_opcional_que_nunca_tuvo_exito_sigue_avisando() -> None:
+    """Sin fecha de éxito no se sabe cuándo se atrasó: no se da por avisada."""
+    resultado = comprobar_frescura_fuentes(
+        _RepoFalso(_con(_fila("tacrc", horas=None, status="failed"))), ahora=AHORA
+    )
+
+    assert resultado["atrasadas"] == ["tacrc"]
+
+
+def _lote(source: str, *, horas: float, status: str = "running") -> dict[str, Any]:
+    return {
+        "source": source,
+        "status": status,
+        "last_started_at": (AHORA - timedelta(hours=horas)).isoformat(),
+    }
+
+
+def test_un_lote_que_murio_hace_poco_avisa() -> None:
+    resultado = comprobar_frescura_fuentes(
+        _RepoFalso([*_todas_frescas(), _lote("bulk_202610", horas=13)]), ahora=AHORA
+    )
+
+    assert resultado["lotes_interrumpidos"] == ["bulk_202610"]
+    assert resultado["lotes_interrumpidos_ya_avisados"] == []
+
+
+def test_un_lote_colgado_desde_hace_semanas_ya_no_avisa() -> None:
+    """``bulk_202611``, en ``running`` desde el 2026-11-10."""
+    resultado = comprobar_frescura_fuentes(
+        _RepoFalso([*_todas_frescas(), _lote("bulk_202611", horas=21 * 24)]), ahora=AHORA
+    )
+
+    assert resultado["lotes_interrumpidos"] == []
+    assert resultado["lotes_interrumpidos_ya_avisados"] == ["bulk_202611"]
+
+
+def test_un_lote_en_curso_o_terminado_no_es_un_lote_interrumpido() -> None:
+    filas = [
+        *_todas_frescas(),
+        _lote("bulk_202610", horas=2),
+        _lote("bulk_202609", horas=30, status="success"),
+    ]
+
+    resultado = comprobar_frescura_fuentes(_RepoFalso(filas), ahora=AHORA)
+
+    assert resultado["lotes_interrumpidos"] == []
+    assert resultado["lotes_interrumpidos_ya_avisados"] == []
+
+
+def test_una_fuente_registrada_en_running_no_se_mide_como_lote() -> None:
+    """Una fuente viva colgada ya la delata su propio retraso."""
+    filas = _con({**_lote("ted", horas=13), "last_success_at": _cursor_hace(1)})
+
+    resultado = comprobar_frescura_fuentes(_RepoFalso(filas), ahora=AHORA)
+
+    assert resultado["lotes_interrumpidos"] == []
+
+
 # ---------------------------------------------------------------------------
 # Integración con el informe del healthcheck
 # ---------------------------------------------------------------------------
+
+
+def test_el_informe_avisa_de_un_lote_interrumpido() -> None:
+    from scheduler.healthcheck import _incorporar_frescura_fuentes
+
+    checks: list[dict[str, object]] = []
+    warnings: list[str] = []
+    info: dict[str, object] = {}
+
+    with patch(
+        "scheduler.healthcheck.comprobar_frescura_fuentes",
+        return_value={
+            "atrasadas": [],
+            "atrasadas_ya_avisadas": ["tacrc"],
+            "apagadas": [],
+            "sin_registro": [],
+            "lotes_interrumpidos": ["bulk_202610"],
+            "lotes_interrumpidos_ya_avisados": ["bulk_202611"],
+            "fuentes": {},
+        },
+    ):
+        _incorporar_frescura_fuentes(checks, warnings, info)
+
+    assert warnings == ["lote_interrumpido:bulk_202610"]
+    assert {"name": "lotes_terminados", "ok": False} in checks
+    assert {"name": "fuentes_frescas", "ok": True} in checks
 
 
 def test_el_informe_incluye_la_frescura_y_avisa() -> None:
