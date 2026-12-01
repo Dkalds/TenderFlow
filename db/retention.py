@@ -91,25 +91,25 @@ def purgar_por_fecha(
     *,
     dlq_days: int,
     apply: bool,
-    rate_limits_days: int = 1,
 ) -> dict[str, int]:
     """Cuenta (``apply=False``) o borra las filas anteriores al plazo de cada tabla.
 
     ``rules`` son ternas ``(tabla, columna_fecha, dias)`` que construye la
     política; tabla y columna son constantes internas, nunca entrada de usuario.
     Además purga ``failed_extractions`` **resueltos** con ``dlq_days`` y las
-    ventanas expiradas de ``rate_limits`` (su corte es fijo, 24 h;
-    ``rate_limits_days`` solo dice si se purgan). Devuelve tabla → filas
-    afectadas, o ``-1`` si esa tabla falló (las demás siguen).
+    ventanas expiradas de ``rate_limits``. Devuelve tabla → filas afectadas, o
+    ``-1`` si esa tabla falló (las demás siguen).
 
     **Un plazo de 0 días no purga esa tabla** y la anota con 0 filas: es lo que
     publica ``docs/SECURITY.md`` («sin purga») y lo que promete el validador de
     ``config/settings_retencion.py``. Hasta 2026-12 un 0 daba un corte «ahora» y
-    borraba la tabla entera, ``audit_log`` incluido.
+    borraba la tabla entera, ``audit_log`` incluido. ``rate_limits`` no tiene
+    plazo propio (corte fijo de 24 h) y se purga siempre: sus claves son IPs e
+    ids de usuario, y solo esta purga borra las de quien no vuelve.
     """
     from db.rate_limits import cleanup_expired
 
-    trabajos: list[tuple[str, int, Callable[[], int]]] = []
+    trabajos: list[tuple[str, int | None, Callable[[], int]]] = []
     for table, col, days in rules:
         cutoff = _cutoff_iso(days)
         if table == "audit_log":
@@ -132,27 +132,23 @@ def purgar_por_fecha(
             ),
         )
     )
-    # rate_limits: ventanas expiradas, por su propio corte.
+    # rate_limits: ventanas expiradas, sin plazo (`None`: no se desactiva).
     trabajos.append(
-        (
-            "rate_limits",
-            rate_limits_days,
-            cleanup_expired if apply else _contar_rate_limits_expirados,
-        )
+        ("rate_limits", None, cleanup_expired if apply else _contar_rate_limits_expirados)
     )
 
     results: dict[str, int] = {}
-    for table, days, purgar in trabajos:
-        if days == 0:
-            log.info("retention.table_disabled", table=table, apply=apply)
-            results[table] = 0
+    for tabla, plazo, purgar in trabajos:
+        if plazo == 0:
+            log.info("retention.table_disabled", table=tabla, apply=apply)
+            results[tabla] = 0
             continue
         try:
             n = purgar()
         except Exception as exc:
-            log.warning("retention.table_error", table=table, error=str(exc), exc_info=True)
-            results[table] = -1
+            log.warning("retention.table_error", table=tabla, error=str(exc), exc_info=True)
+            results[tabla] = -1
             continue
-        results[table] = n
-        log.info("retention.table", table=table, count=n, days=days, apply=apply)
+        results[tabla] = n
+        log.info("retention.table", table=tabla, count=n, days=plazo, apply=apply)
     return results

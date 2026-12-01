@@ -71,14 +71,18 @@ def render_block() -> str:
         "|---|---|---|---|",
     ]
     for regla in POLITICA_RETENCION:
+        plazo = _humaniza(regla.dias)
         if regla.tabla == "rate_limits":
+            # Corte fijo en `db.rate_limits.cleanup_expired`: el ajuste que la
+            # regla nombra no lo mueve, y un 0 en él no la desactiva.
+            plazo = "24 h (fijo)"
             comando = "`python scripts/retention_cleanup.py --apply` (por `ts`, las de más de 24 h)"
         elif regla.tabla == "documentos":
             # El CLI solo hace los `DELETE`; el almacén de objetos lo purga el job.
             comando = "job programado `retention_cleanup` (el CLI no toca el almacén)"
         else:
             comando = _COMANDO_GENERAL
-        filas.append(f"| `{regla.tabla}` | {_humaniza(regla.dias)} | {regla.motivo} | {comando} |")
+        filas.append(f"| `{regla.tabla}` | {plazo} | {regla.motivo} | {comando} |")
 
     cabecera = (
         "Los plazos son configuración (`RETENTION_*` en `config/settings.py`, documentados en\n"

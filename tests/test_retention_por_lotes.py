@@ -97,7 +97,11 @@ def test_una_tabla_rota_no_impide_purgar_las_demas(tmp_db) -> None:
 
 
 def test_plazo_cero_no_purga_la_tabla_en_vez_de_vaciarla(tmp_db) -> None:
-    """`docs/SECURITY.md` publica 0 como «sin purga»; antes era un corte «ahora»."""
+    """`docs/SECURITY.md` publica 0 como «sin purga»; antes era un corte «ahora».
+
+    `rate_limits` no tiene plazo propio y se purga igual: sus claves son IPs e
+    ids de usuario, y solo esta purga borra las de quien no vuelve.
+    """
     db_mod, _ = tmp_db
     _insertar_claves(db_mod, 3, dias=3, prefijo="vieja")
     hace_un_mes = (datetime.now(UTC) - timedelta(days=30)).isoformat()
@@ -111,18 +115,13 @@ def test_plazo_cero_no_purga_la_tabla_en_vez_de_vaciarla(tmp_db) -> None:
 
     from db.retention import purgar_por_fecha
 
-    resultado = purgar_por_fecha(
-        [("idempotency_keys", "created_at", 0)],
-        dlq_days=0,
-        rate_limits_days=0,
-        apply=True,
-    )
+    resultado = purgar_por_fecha([("idempotency_keys", "created_at", 0)], dlq_days=0, apply=True)
 
-    assert resultado == {"idempotency_keys": 0, "failed_extractions": 0, "rate_limits": 0}
+    assert resultado == {"idempotency_keys": 0, "failed_extractions": 0, "rate_limits": 1}
     assert _claves_restantes(db_mod) == 3
     with db_mod.connect_read() as c:
         assert c.execute("SELECT COUNT(*) FROM failed_extractions").fetchone()[0] == 1
-        assert c.execute("SELECT COUNT(*) FROM rate_limits").fetchone()[0] == 1
+        assert c.execute("SELECT COUNT(*) FROM rate_limits").fetchone()[0] == 0
 
 
 def test_plazo_cero_de_altas_sin_verificar_no_borra_cuentas(monkeypatch) -> None:

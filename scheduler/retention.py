@@ -352,11 +352,7 @@ def run_retention(
     ]
 
     # Un plazo de 0 días no purga la tabla (lo decide `purgar_por_fecha`).
-    results.update(
-        purgar_por_fecha(
-            rules, dlq_days=dlq_days, apply=apply, rate_limits_days=_plazo("rate_limits")
-        )
-    )
+    results.update(purgar_por_fecha(rules, dlq_days=dlq_days, apply=apply))
 
     # `users`: solo las altas cerradas que nadie verificó, por camino propio
     # (`db.email_verification`). Fuera del `with` de arriba porque abre su
