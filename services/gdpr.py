@@ -115,7 +115,7 @@ def export_user_notifications(user_id: int) -> list[dict[str, Any]]:
     return get_user_alerts(limit=5000, user_id=user_id)
 
 
-def export_feedback(user_id: int) -> list[dict[str, Any]]:
+def export_feedback(user_id: int) -> list[dict[str, object]]:
     """Exporta todo el ML feedback (anónimo, sin FK a usuario)."""
     return _feedback_repo.export_for_user(user_id, limit=EXPORT_TOPES["feedback"])
 
