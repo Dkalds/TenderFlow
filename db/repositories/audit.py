@@ -6,10 +6,10 @@ La escritura y la verificación de la cadena hash viven en ``db/audit.py``
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TypedDict
 
 from db.database import connect_read, get_table_columns
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -63,16 +63,40 @@ def patron_recurso_organizacion(organization_id: int) -> str:
     )
 
 
-def _actor_user_id(fila: dict[str, Any]) -> int | None:
+class _FilaAuditOrganizacion(TypedDict):
+    """El SELECT de :meth:`AuditRepository.list_for_organization`."""
+
+    id: int
+    user_key: str
+    #: ``NULL`` en filas anteriores a v129 o con la columna aún sin migrar.
+    user_id: int | None
+    action: str
+    detail: str
+    created_at: str
+
+
+class EntradaAudit(TypedDict):
+    """Una entrada del rastro en la forma de ``shared.dto.AuditEntryOut``."""
+
+    id: int
+    ts: str
+    event_type: str
+    actor_user_id: int | None
+    outcome: str
+    resource: str | None
+    detail: str
+
+
+def _actor_user_id(fila: _FilaAuditOrganizacion) -> int | None:
     """Actor como ``users.id``: la columna de v129 y, si falta, la clave en texto."""
-    if fila.get("user_id") is not None:
-        return int(fila["user_id"])
+    if (user_id := fila["user_id"]) is not None:
+        return int(user_id)
     clave = str(fila.get("user_key") or "")
     clave = clave.removeprefix("user:")
     return int(clave) if clave.isdigit() else None
 
 
-def _proyectar_entrada(fila: dict[str, Any]) -> dict[str, Any]:
+def _proyectar_entrada(fila: _FilaAuditOrganizacion) -> EntradaAudit:
     """Forma que publica ``shared.dto.AuditEntryOut``; el DTO la valida."""
     campos = descomponer_detalle(str(fila.get("detail") or ""))
     return {
@@ -89,7 +113,9 @@ def _proyectar_entrada(fila: dict[str, Any]) -> dict[str, Any]:
 class AuditRepository:
     """Acceso de lectura a la tabla ``audit_log``."""
 
-    def export_by_user_key(self, user_key: str, user_id: int | None = None) -> list[dict[str, Any]]:
+    def export_by_user_key(
+        self, user_key: str, user_id: int | None = None
+    ) -> list[dict[str, object]]:
         """Exporta el audit log del usuario (GDPR).
 
         Con ``user_id`` la lectura es dual: cubre lo escrito bajo la clave del
@@ -116,7 +142,7 @@ class AuditRepository:
         hasta: str | None = None,
         cursor: tuple[str, int] | None = None,
         limit: int = 50,
-    ) -> list[dict[str, Any]]:
+    ) -> list[EntradaAudit]:
         """Rastro de una organización, del más reciente al más antiguo.
 
         ``audit_log`` no tiene columna de organización (no hay slot de
@@ -162,5 +188,5 @@ class AuditRepository:
                 "ORDER BY created_at DESC, id DESC LIMIT %s",
                 params,
             )
-            filas = rows_to_dicts(cur)
+            filas = typed_rows(_FilaAuditOrganizacion, rows_to_dicts(cur))
         return [_proyectar_entrada(fila) for fila in filas]
