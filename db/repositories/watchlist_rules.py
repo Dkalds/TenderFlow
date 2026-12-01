@@ -29,11 +29,11 @@ from typing import Any, TypedDict
 
 from psycopg import Connection
 from psycopg.rows import TupleRow
-from sqlalchemy import Select, and_, func, literal, literal_column, select, text
+from sqlalchemy import Select, TextClause, and_, func, literal, literal_column, select, text
 
 from db.database import connect, connect_read
 from db.models import compile_query, licitaciones
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filtros import Clausula, Columna
 from observability.logging import get_logger
 from shared.types import JsonDict
@@ -151,7 +151,7 @@ def daily_match_counts(clauses: Sequence[Clausula], *, desde_iso: str) -> dict[s
 # solo evita que el tope se gaste en filas cuyo INSERT iba a ser un no-op.
 
 
-def _sin_notificar(user_id: int) -> Any:
+def _sin_notificar(user_id: int) -> TextClause:
     """``NOT EXISTS`` contra las notificaciones ya escritas para ese usuario.
 
     Se escribe con ``text()`` y no con una tabla de ``db.models`` porque
@@ -366,6 +366,33 @@ _COLS_REGLA = (
     "tipo_contrato, banda_min, plazo_min_dias"
 )
 
+
+class FilaRegla(TypedDict):
+    """``_COLS_REGLA``: los criterios de una regla, tal como están en la tabla.
+
+    ``frequency``, ``visibility`` y ``banda_min`` son texto en la columna; el
+    vocabulario cerrado lo valida ``WatchlistRule`` al construirse.
+    """
+
+    id: int
+    nombre: str | None
+    keyword: str | None
+    cpv: str | None
+    min_importe: float | None
+    ccaa: str | None
+    frequency: str
+    #: ``INTEGER`` 0/1, no ``BOOLEAN``.
+    active: int
+    organization_id: int | None
+    visibility: str
+    tecnologia: str | None
+    organo: str | None
+    procedimiento: str | None
+    tipo_contrato: str | None
+    banda_min: str | None
+    plazo_min_dias: int | None
+
+
 #: Columnas que reescribe ``actualizar_regla``, en el orden de :func:`_valores_set`.
 _CAMPOS_SET: tuple[str, ...] = (
     "nombre",
@@ -386,7 +413,7 @@ _CAMPOS_SET: tuple[str, ...] = (
 _SETS_REGLA = ", ".join(f"{campo} = %s" for campo in _CAMPOS_SET)
 
 
-def _valores_set(valores: ValoresRegla) -> tuple[Any, ...]:
+def _valores_set(valores: ValoresRegla) -> tuple[object, ...]:
     """Valores de ``valores`` en el orden de :data:`_CAMPOS_SET`.
 
     Explícito y no ``valores[campo] for campo in _CAMPOS_SET``: un ``TypedDict``
@@ -562,7 +589,7 @@ def crear_reglas_por_defecto(
     return ids
 
 
-def filas_de_reglas(user_id: int, organization_id: int | None = None) -> list[dict[str, Any]]:
+def filas_de_reglas(user_id: int, organization_id: int | None = None) -> list[FilaRegla]:
     """Reglas del usuario (o visibles en la organización), más recientes primero.
 
     Sin ``organization_id``: las del usuario. Con él: las de esa organización
@@ -583,10 +610,10 @@ def filas_de_reglas(user_id: int, organization_id: int | None = None) -> list[di
                 "ORDER BY created_at DESC, id DESC",
                 (organization_id, user_id, user_id),
             )
-        return rows_to_dicts(cur)
+        return typed_rows(FilaRegla, rows_to_dicts(cur))
 
 
-def filas_de_reglas_activas() -> list[dict[str, Any]]:
+def filas_de_reglas_activas() -> list[FilaRegla]:
     """Las reglas activas de **todos** los usuarios, por id.
 
     Barrido global a propósito: lo usa la priorización nocturna de la ficha del
@@ -596,7 +623,7 @@ def filas_de_reglas_activas() -> list[dict[str, Any]]:
     """
     with connect_read() as c:
         cur = c.execute(f"SELECT {_COLS_REGLA} FROM watchlist_rules WHERE active = 1 ORDER BY id")
-        return rows_to_dicts(cur)
+        return typed_rows(FilaRegla, rows_to_dicts(cur))
 
 
 def filas_de_reglas_a_evaluar() -> list[dict[str, Any]]:

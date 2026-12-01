@@ -18,7 +18,7 @@ puedan divergir: los dos cuentan con ``count_matches``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, TypedDict
 
@@ -29,6 +29,7 @@ from db.audit import log_event
 from db.models import licitaciones
 from db.repositories.licitaciones.filtros import Clausula
 from db.repositories.watchlist_rules import (
+    FilaRegla,
     ValoresRegla,
     actualizar_regla,
     borrar_regla,
@@ -262,25 +263,10 @@ def asegurar_alerta_por_defecto(
     return ids
 
 
-def _fila_a_regla(row: Mapping[str, Any]) -> WatchlistRule:
-    return WatchlistRule(
-        id=row["id"],
-        nombre=row["nombre"],
-        keyword=row["keyword"],
-        cpv=row["cpv"],
-        min_importe=row["min_importe"],
-        ccaa=row["ccaa"],
-        frequency=row["frequency"],
-        active=bool(row["active"]),
-        organization_id=row["organization_id"],
-        visibility=row["visibility"],
-        tecnologia=row["tecnologia"],
-        organo=row["organo"],
-        procedimiento=row["procedimiento"],
-        tipo_contrato=row["tipo_contrato"],
-        banda_min=row["banda_min"],
-        plazo_min_dias=row["plazo_min_dias"],
-    )
+def _fila_a_regla(row: FilaRegla) -> WatchlistRule:
+    # `model_validate` y no el constructor: `frequency`, `visibility` y
+    # `banda_min` llegan como texto y el vocabulario cerrado lo valida el modelo.
+    return WatchlistRule.model_validate({**row, "active": bool(row["active"])})
 
 
 def list_rules(user_id: int, organization_id: int | None = None) -> list[WatchlistRule]:
