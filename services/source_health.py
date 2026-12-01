@@ -16,7 +16,7 @@ from shared.dates import instante_utc as _parse_datetime
 #: vigilar (ver ``REGISTERED_SOURCES``), así que no entran en el recuento de
 #: fuentes al día: contarlos dejaba el aviso de degradación encendido para
 #: siempre por un mes que se cargó una vez.
-_LOTE_HISTORICO_RE = re.compile(r"(?:^|_)bulk_\d{6}$")
+LOTE_HISTORICO_RE = re.compile(r"(?:^|_)bulk_\d{6}$")
 
 
 class SourceFreshness(BaseModel):
@@ -83,7 +83,7 @@ def get_source_freshness(*, degraded_after_hours: float = 36.0) -> SourceFreshne
         observed = within.get(source, [])
         detected_pct = round(sum(observed) / len(observed) * 100, 2) if observed else None
         status = str(row.get("status") or "unknown")
-        is_backfill = _LOTE_HISTORICO_RE.search(source) is not None
+        is_backfill = LOTE_HISTORICO_RE.search(source) is not None
         registrada = REGISTERED_SOURCES_BY_ID.get(source)
         umbral = float(registrada.max_lag_hours) if registrada else degraded_after_hours
         errors = int(row.get("errors") or 0)

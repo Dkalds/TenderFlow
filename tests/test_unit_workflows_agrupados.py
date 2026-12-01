@@ -13,6 +13,7 @@ que recuerde un comentario.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -115,3 +116,70 @@ def test_los_cron_de_ml_no_caen_dentro_de_una_pasada_de_scrape() -> None:
                 assert not solapa, (
                     f"{nombre} '{cron}' pisa la pasada de las {pasada // 60}:{pasada % 60:02d}"
                 )
+
+
+def _glob_de_github(patron: str) -> re.Pattern[str]:
+    """El patrón de ``on.workflow_run.workflows`` como lo lee GitHub.
+
+    Es un glob, no un literal: ``*``, ``**``, ``?``, ``+`` y ``[...]`` son
+    especiales y ``\\`` escapa el carácter siguiente (cheat sheet de «Workflow
+    syntax for GitHub Actions»). ``?`` y ``+`` cuantifican el carácter anterior.
+    """
+    partes: list[str] = []
+    i = 0
+    while i < len(patron):
+        c = patron[i]
+        if c == "\\" and i + 1 < len(patron):
+            partes.append(re.escape(patron[i + 1]))
+            i += 2
+            continue
+        if patron.startswith("**", i):
+            partes.append(".*")
+            i += 2
+            continue
+        if c == "*":
+            partes.append("[^/]*")
+        elif c in "?+":
+            partes.append(c)
+        elif c == "[":
+            fin = patron.index("]", i)
+            partes.append(patron[i : fin + 1])
+            i = fin + 1
+            continue
+        else:
+            partes.append(re.escape(c))
+        i += 1
+    return re.compile("".join(partes))
+
+
+@pytest.mark.parametrize(
+    ("patron", "nombre", "casa"),
+    [
+        ("Build C\\+\\+", "Build C++", True),  # el ejemplo de la documentación de GitHub
+        ("feed \\+ conectores", "feed + conectores", True),
+        ("feed + conectores", "feed + conectores", False),  # `+` repite el espacio
+        ("feed + conectores", "feed  conectores", True),
+        ("Build*", "Build C++", True),
+    ],
+)
+def test_glob_de_github_casa_como_la_documentacion(patron: str, nombre: str, casa: bool) -> None:
+    assert bool(_glob_de_github(patron).fullmatch(nombre)) is casa
+
+
+def test_cada_workflow_run_escucha_un_workflow_que_existe() -> None:
+    """Un patrón que no casa con ningún ``name:`` no dispara nunca, y en silencio.
+
+    Le pasó a ``ml-scoring.yml`` del 2026-09-25 al 2026-12-01: el ``+`` de
+    «ATOM live feed + conectores» sin escapar, y el scoring solo corrió por cron.
+    """
+    nombres = {str(_doc(f.name)["name"]) for f in _WORKFLOWS.glob("*.yml")}
+    escuchas = 0
+    for f in sorted(_WORKFLOWS.glob("*.yml")):
+        workflow_run = _disparadores(_doc(f.name)).get("workflow_run")
+        if not workflow_run:
+            continue
+        for patron in workflow_run["workflows"]:
+            escuchas += 1
+            casan = [n for n in nombres if _glob_de_github(patron).fullmatch(n)]
+            assert casan, f"{f.name}: {patron!r} no casa con ningún workflow"
+    assert escuchas, "ningún workflow usa workflow_run: sobra este test"

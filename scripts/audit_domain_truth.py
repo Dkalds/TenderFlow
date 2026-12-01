@@ -17,6 +17,8 @@ defectos identificados (ver docs/IMPROVEMENT_BACKLOG.md):
       que pide T2 del plan de arquitectura v2 («cuenta cero fechas no ISO») y,
       de paso, el número exacto de filas que hoy impiden promover a VALID los
       seis CHECK que ``v59`` dejó ``NOT VALID``.
+  (h) Seguimientos (``follows``) cuyo objetivo ya no existe: ``target_id`` es
+      polimórfico y no lleva clave foránea (ADR-031 §Riesgo).
 
 Cada sección es independiente: un fallo en una no bloquea las demás.
 
@@ -68,6 +70,7 @@ from services.verdad_dominio import (
     UMBRAL_DELTA_BAJA,
     UMBRAL_FECHA_LIMITE_POR_DEFECTO,
     UMBRAL_FECHAS_IMPOSIBLES,
+    UMBRAL_FOLLOWS_HUERFANOS,
     UMBRAL_IMPORTE_SIN_TIPO,
     UMBRAL_ML_PROBA_ALTA,
     UMBRAL_UTE,
@@ -88,6 +91,7 @@ __all__ = [
     "UMBRAL_DELTA_BAJA",
     "UMBRAL_FECHAS_IMPOSIBLES",
     "UMBRAL_FECHA_LIMITE_POR_DEFECTO",
+    "UMBRAL_FOLLOWS_HUERFANOS",
     "UMBRAL_IMPORTE_SIN_TIPO",
     "UMBRAL_ML_PROBA_ALTA",
     "UMBRAL_UTE",
@@ -269,6 +273,19 @@ def render(datos: dict[str, Any]) -> None:
                 f"({fila['pct_no_iso']}%)  [{check}]"
             )
         print(f"  Total no ISO: {seccion['total_no_iso']}  (objetivo {MAX_FECHAS_NO_ISO})")
+
+    print("\n── (h) Seguimientos cuyo objetivo ya no existe ──")
+    seccion = datos["follows_huerfanos"]
+    if "error" in seccion:
+        print(f"  ERROR: {seccion['error']}")
+    else:
+        for fila in seccion["por_tipo"]:
+            huerfanos = "sin comprobar" if fila["huerfanos"] is None else fila["huerfanos"]
+            print(f"  {fila['target_type']:<12} huérfanos={huerfanos}  total={fila['total']}")
+        print(
+            f"  Total huérfanos: {seccion['total_huerfanos']}  "
+            f"(límite {UMBRAL_FOLLOWS_HUERFANOS.limite:.0f})"
+        )
 
 
 def explicar_umbrales() -> None:

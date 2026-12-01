@@ -351,8 +351,8 @@ def test_organos_ranking_saca_la_moda_de_un_distinct_on_y_no_de_un_ordered_set()
     sql = _sql_de(lambda r: r.organos_ranking(LicitacionesFilters(), q_folded=None, limit=50))
 
     assert "WITHIN GROUP" not in sql
-    assert "DISTINCT ON (clave, nombre)" in sql
-    assert "ORDER BY clave, nombre, n DESC, ccaa" in sql
+    assert "DISTINCT ON (clave)" in sql
+    assert "ORDER BY clave, n DESC, ccaa" in sql
 
 
 def test_organos_treemap_recorre_la_tabla_una_sola_vez():

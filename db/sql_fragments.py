@@ -1375,3 +1375,18 @@ def nombre_organo_sql(alias_licitaciones: str = "f", alias_maestro: str = "o") -
     para «Ayuntamiento de Madrid» y «AYUNTAMIENTO DE MADRID».
     """
     return f"COALESCE({alias_maestro}.nombre_canonico, {alias_licitaciones}.organo_contratacion)"
+
+
+def nombre_organo_agregado_sql(alias_licitaciones: str = "f", alias_maestro: str = "o") -> str:
+    """Nombre a mostrar de un grupo formado por :func:`clave_organo_sql`.
+
+    Con `organo_id` todas las filas del grupo comparten el canónico. Sin él, el
+    grupo `txt:` junta grafías que solo difieren en mayúsculas o espacios y hay
+    que enseñar una. `MAX` en `COLLATE "C"` es determinista y no ordena las
+    filas del grupo (lo que costaría un `mode() WITHIN GROUP`); en orden de
+    bytes gana la grafía con minúscula en la primera letra que difiere, así que
+    «Ayuntamiento de X» gana a «AYUNTAMIENTO DE X», pero también la gana
+    «ayuntamiento de x» si existe. El `btrim` evita que gane un espacio final.
+    """
+    nombre = nombre_organo_sql(alias_licitaciones, alias_maestro)
+    return f'MAX(btrim({nombre}) COLLATE "C")'
