@@ -94,7 +94,7 @@ def etiqueta_de(subtipo: str) -> str:
     return CATALOGO_AVISOS.get(subtipo, CATALOGO_AVISOS["cambio"])
 
 
-def _fecha_corta(iso: Any) -> str:
+def _fecha_corta(iso: object) -> str:
     """`12/10/2026` a partir de un ISO. El texto lo lee una persona."""
     texto = str(iso or "")[:10]
     partes = texto.split("-")

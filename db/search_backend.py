@@ -19,6 +19,8 @@ log = get_logger(__name__)
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from db.connection import _PgConnAdapter
+
 # Constante estándar de Reciprocal Rank Fusion (Cormack et al. 2009) — el
 # valor 60 es el usado en la literatura y en la mayoría de motores híbridos
 # (Elasticsearch, Weaviate...); no es un hiperparámetro que este proyecto
@@ -118,7 +120,7 @@ class PgTsBackend:
 
     def hybrid_search_docs(
         self,
-        conn: Any,
+        conn: _PgConnAdapter,
         query: str,
         query_embedding: list[float],
         *,
