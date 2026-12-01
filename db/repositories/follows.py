@@ -342,7 +342,23 @@ def _iso(valor: datetime | str | None) -> str | None:
     return valor.isoformat() if isinstance(valor, datetime) else valor
 
 
-def favoritos_desde_follows(organization_id: int, user_id: int) -> list[dict[str, Any]]:
+class FavoritoListado(TypedDict):
+    """Favorito con la licitación unida: la forma de ``WatchlistRepository.list_items``."""
+
+    id: int
+    id_externo: str
+    #: ``timestamptz`` en ``follows``; ``text`` en ``watchlist_items``.
+    created_at: datetime | str
+    organization_id: int | None
+    visibility: str | None
+    nota: str | None
+    titulo: str | None
+    importe: float | None
+    estado: str | None
+    fecha_publicacion: str | None
+
+
+def favoritos_desde_follows(organization_id: int, user_id: int) -> list[FavoritoListado]:
     """Forma de ``WatchlistRepository.list_items``, con la pertenencia de ``follows``.
 
     Mismo ámbito que la gemela: la organización activa, y dentro de ella lo
@@ -351,22 +367,21 @@ def favoritos_desde_follows(organization_id: int, user_id: int) -> list[dict[str
     frontend sólo lo usa como clave de fila—.
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT COALESCE(wi.id, f.id) AS id, f.target_id AS id_externo, "
-                "       f.created_at, f.organization_id, f.visibility, wi.nota, "
-                "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
-                "FROM follows f "
-                "LEFT JOIN watchlist_items wi "
-                "  ON wi.id_externo = f.target_id AND wi.user_key = f.user_key "
-                "LEFT JOIN licitaciones l ON l.id_externo = f.target_id "
-                "WHERE f.target_type = 'licitacion' AND f.kind = 'seguir' "
-                "AND f.organization_id = %s AND (f.visibility = 'organization' OR "
-                "(f.user_id = %s OR (f.user_id IS NULL AND f.user_key = clave_legada_de_usuario(%s)))) "
-                "ORDER BY f.created_at DESC, f.id DESC",
-                (organization_id, user_id, user_id),
-            )
+        cur = c.execute(
+            "SELECT COALESCE(wi.id, f.id) AS id, f.target_id AS id_externo, "
+            "       f.created_at, f.organization_id, f.visibility, wi.nota, "
+            "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
+            "FROM follows f "
+            "LEFT JOIN watchlist_items wi "
+            "  ON wi.id_externo = f.target_id AND wi.user_key = f.user_key "
+            "LEFT JOIN licitaciones l ON l.id_externo = f.target_id "
+            "WHERE f.target_type = 'licitacion' AND f.kind = 'seguir' "
+            "AND f.organization_id = %s AND (f.visibility = 'organization' OR "
+            "(f.user_id = %s OR (f.user_id IS NULL AND f.user_key = clave_legada_de_usuario(%s)))) "
+            "ORDER BY f.created_at DESC, f.id DESC",
+            (organization_id, user_id, user_id),
         )
+        return typed_rows(FavoritoListado, rows_to_dicts(cur))
 
 
 def empresas_desde_follows(organization_id: int, *, user_id: int) -> list[dict[str, Any]]:

@@ -70,12 +70,12 @@ EXPORT_TOPES: dict[str, int] = {
 }
 
 
-def export_watchlist(user_id: int) -> list[dict[str, Any]]:
+def export_watchlist(user_id: int) -> list[dict[str, object]]:
     """Exporta las entradas de watchlist del usuario."""
     return _watchlist_repo.export_cpv(user_id)
 
 
-def export_watchlist_items(user_id: int) -> list[dict[str, Any]]:
+def export_watchlist_items(user_id: int) -> list[dict[str, object]]:
     """Exporta los favoritos de licitaciones (watchlist_items) del usuario."""
     return _watchlist_repo.export_items(user_id)
 
