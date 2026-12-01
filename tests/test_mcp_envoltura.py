@@ -571,7 +571,7 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
         ligadura_de_consentimiento,
         ligadura_de_login,
     )
-    from mcp_server.servidor import RUTA_CONSENTIMIENTO, crear_servidor
+    from mcp_server.servidor import RUTA_CONSENTIMIENTO, _SeguridadHttp, crear_servidor
 
     recibido: list[tuple[Any, ...]] = []
 
@@ -599,6 +599,8 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
     monkeypatch.setenv("MCP_PUBLIC_URL", "http://localhost:8080")
     falso = ProveedorFalso(almacen=None, google=None, limitar=lambda *_: True)  # type: ignore[arg-type]  # no se usan
     app = crear_servidor(falso).streamable_http_app(json_response=True, stateless_http=True)
+    # Con el middleware de producción: su `no-referrer` global no debe pisar el de la página.
+    app.add_middleware(_SeguridadHttp, segura=False)
     cliente = TestClient(app, cookies={COOKIE_LOGIN: ligadura_de_login("st")})
 
     r = cliente.get(
