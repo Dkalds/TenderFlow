@@ -18,13 +18,13 @@ a la política actual, que da cero violaciones de estilo.
    ``style-src`` no gobierna: recharts, los heatmaps, los tooltips y cualquier
    componente que se pinte tras pedir sus datos en el navegador dieron cero.
 2. **El atributo ``style`` en el HTML del servidor sí**, y React no lo vuelve a
-   aplicar al hidratar. Lo propio que se vio: ``console-rail`` y el logo (todas
-   las pantallas), los esqueletos con altura u opacidad calculada y ``--hitos``
-   de la ficha. Una custom property puesta con ``style`` es un atributo
-   ``style``: también se bloquea. Lo que rompía una pantalla ya está en clases
+   aplicar al hidratar. Lo propio que queda: los esqueletos con altura u
+   opacidad calculada y ``--hitos`` de la ficha. Una custom property puesta con
+   ``style`` es un atributo ``style``: también se bloquea. Ya en clases
    (2026-12-01): ``--console-stat-columns`` de ``StatStrip`` (la rejilla de KPI
-   pasaba a una columna) y los ``<col style>``, la altura y la banda de las
-   filas de /detalle (la tabla se desmontaba).
+   pasaba a una columna), los ``<col style>``, la altura y la banda de las
+   filas de /detalle (la tabla se desmontaba), y el ancho de ``console-rail`` y
+   la caja del logo (todas las pantallas).
 3. **Lo que este script no puede contar**, porque no es JSX del repo:
 
    - el ``<style>`` que sonner inyecta al importarse (sin opción de nonce): el
@@ -88,12 +88,13 @@ _RENDER_A_IMAGEN = re.compile(r"""from\s+["']next/og["']""")
 #: (el historial está en `git log -p` de este fichero). El 2026-12-01 pasó a 49
 #: al contar lo que de verdad ata la política: salen los 23 de las imágenes
 #: `next/og` y entran 9 `style={expr}` que el patrón anterior no veía. Ese mismo
-#: día (43), con la tabla de /detalle y la rejilla de `StatStrip` en clases.
+#: día (43), con la tabla de /detalle y la rejilla de `StatStrip` en clases, y
+#: después (41), con el rail y el logo.
 #: **Solo puede bajar.**
 #:
 #: Subirlo es declarar que se acepta seguir con `'unsafe-inline'` en
 #: `style-src`, y eso no se hace de pasada.
-MAX_ESTILOS_INLINE = 43
+MAX_ESTILOS_INLINE = 41
 
 
 def contar() -> dict[str, int]:

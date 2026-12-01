@@ -12,7 +12,6 @@ import {
   MARCA_NOMBRE,
   TF_MARK_ESCALA,
   TF_MARK_PATHS,
-  TF_MARK_RADIO,
   TF_MARK_STROKE,
   TF_MARK_VIEWBOX,
 } from "@/lib/marca";
@@ -60,11 +59,9 @@ describe("trazo del monograma", () => {
     expect(FAVICON).toContain(`fill="${MARCA_HEX.naranjaFavicon}"`);
   });
 
-  it("las proporciones de la caja son fracciones del lado", () => {
-    for (const p of [TF_MARK_ESCALA, TF_MARK_RADIO]) {
-      expect(p).toBeGreaterThan(0);
-      expect(p).toBeLessThan(1);
-    }
+  it("la proporción del glifo es una fracción del lado de la caja", () => {
+    expect(TF_MARK_ESCALA).toBeGreaterThan(0);
+    expect(TF_MARK_ESCALA).toBeLessThan(1);
   });
 });
 
