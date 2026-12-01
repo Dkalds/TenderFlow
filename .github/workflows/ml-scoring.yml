@@ -12,8 +12,11 @@ on:
   # corre sobre datos recién ingeridos y nunca a la vez que la ingesta.
   # `scrape-daily` corre seis veces al día: el guard (`debe-correr`) deja pasar
   # solo la primera de cada día UTC y salta el resto en ~1 min.
+  # GitHub lee `workflows` como glob: sin escapar, el `+` del nombre era un
+  # cuantificador y el patrón no casaba nunca (0 runs de `workflow_run` del
+  # 2026-09-25 al 2026-12-01; `tests/test_unit_workflows_agrupados.py` lo fija).
   workflow_run:
-    workflows: ["Scrape PLACSP diario (ATOM live feed + conectores)"]
+    workflows: ["Scrape PLACSP diario (ATOM live feed \\+ conectores)"]
     types: [completed]
   # Red de seguridad: si el carril de ingesta dejara de correr, el scoring y
   # sus monitores (drift, calibración, purgas) se pararían con él en silencio.
