@@ -24,10 +24,11 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Final
+from typing import Final
 
 from config.settings_memoria import pursuit_attachment_max_bytes_por_organizacion
 from db.repositories.pursuit_attachments import (
+    Adjunto,
     PursuitAttachmentExists,
     PursuitAttachmentsRepository,
     TopeDeIndexablesAlcanzado,
@@ -274,9 +275,7 @@ def _require_pursuit(organization_id: int, pursuit_id: int) -> None:
         raise PursuitNotFoundError("Oportunidad no encontrada.")
 
 
-def listar(
-    user_id: int, pursuit_id: int, *, organization_id: int | None = None
-) -> list[dict[str, Any]]:
+def listar(user_id: int, pursuit_id: int, *, organization_id: int | None = None) -> list[Adjunto]:
     """Adjuntos de la oportunidad, recientes primero."""
     with alcance_resuelto(user_id, organization_id) as (resuelta, _role):
         _require_pursuit(resuelta, pursuit_id)
@@ -285,7 +284,7 @@ def listar(
 
 def obtener(
     user_id: int, attachment_id: int, *, organization_id: int | None = None
-) -> dict[str, Any] | None:
+) -> Adjunto | None:
     """Un adjunto por id, resolviendo aquí la organización.
 
     Existe para que la ruta no importe `resolve_organization`: el repo obliga a
@@ -336,7 +335,7 @@ def marcar_indexable(
     *,
     indexable: bool,
     organization_id: int | None = None,
-) -> dict[str, Any] | None:
+) -> Adjunto | None:
     """Levanta o baja el opt-in del RAG para UN adjunto. `viewer` no escribe.
 
     Levantarlo comprueba el tipo, el tamaño y el tope de la organización, deja
@@ -404,7 +403,7 @@ def subir(
     content_type: str,
     data: bytes,
     organization_id: int | None = None,
-) -> dict[str, Any] | None:
+) -> Adjunto | None:
     """Valida, guarda el binario y registra la fila. ``None`` si el pursuit no es suyo.
 
     El orden es **binario primero, fila después**. Al revés, un fallo del bucket
@@ -479,7 +478,7 @@ def subir(
 
 def descargar(
     user_id: int, attachment_id: int, *, organization_id: int | None = None
-) -> tuple[dict[str, Any], bytes] | None:
+) -> tuple[Adjunto, bytes] | None:
     """``(fila, bytes)`` del adjunto, o ``None`` si no existe o no es suyo."""
     with alcance_resuelto(user_id, organization_id) as (resuelta, _role):
         repo = PursuitAttachmentsRepository()
