@@ -43,7 +43,7 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
 
   // ── Requisitos: lo desconocido no cuenta como cumplido ───────────────────
   const cumplo = page.getByRole("region", { name: "¿Cumples lo que piden?" });
-  await expect(cumplo.getByRole("status")).toHaveText("Todavía no se puede contrastar ninguno de los 1 requisito.");
+  await expect(cumplo.getByRole("status")).toHaveText("Todavía no se puede contrastar el requisito.");
   await expect(cumplo.getByText("Sin contrastar es una pregunta abierta, no un no.", { exact: false })).toBeVisible();
   await expect(cumplo.getByRole("group").filter({ hasText: "Solvencia económica" })).toContainText("Desconocido");
 

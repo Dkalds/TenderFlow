@@ -6,7 +6,8 @@ import { PRESUPUESTO_RECORRIDO_MS, escribirPorApi, expect, formarEquipo, test } 
  *
  * El escenario de la API (`tests/test_escenario_ficha_y_filtros.py`) ya prueba
  * que el servidor filtra el conjunto entero; aquí se prueba que la pantalla
- * manda cada control al servidor y enseña lo que vuelve, con su total.
+ * manda cada control al servidor (la consulta lleva el filtro, y el total es
+ * el que responde) y enseña lo que vuelve, con su total.
  *
  * Lo que se filtra se prepara por la API: dos personas en un equipo (sin una
  * segunda no hay responsable que elegir), dos etiquetas y cuatro
@@ -70,7 +71,12 @@ test("Detalle y el tablero se acotan por etiqueta, responsable, plazo y texto, c
   await expect(filas.first()).toBeVisible({ timeout: 20_000 });
   expect(await filas.count(), "sin filtro, Detalle lista más que lo etiquetado").toBeGreaterThan(2);
 
-  await elegir(page, page.getByRole("combobox", { name: "Filtrar por etiqueta" }), "Q4");
+  // Con quince expedientes todo cabe en una página: lo que demuestra que filtra
+  // el servidor, y no la página cargada, es la consulta con la etiqueta.
+  const etiquetados = await alServidor(page, "/api/v1/licitaciones/cursor", { etiqueta: String(q4) }, () =>
+    elegir(page, page.getByRole("combobox", { name: "Filtrar por etiqueta" }), "Q4"),
+  );
+  expect(etiquetados, "total del conjunto etiquetado según la API").toBe(2);
   await expect(filas).toHaveCount(2);
   await expect(page.getByRole("checkbox", { name: `Seleccionar ${EN_10_DIAS}` })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: `Seleccionar ${EN_41_DIAS}` })).toBeVisible();
@@ -86,36 +92,82 @@ test("Detalle y el tablero se acotan por etiqueta, responsable, plazo y texto, c
   const porEtiqueta = page.getByRole("combobox", { name: "Filtrar por etiqueta en el tablero" });
   const responsable = page.getByRole("combobox", { name: "Filtrar por responsable" });
 
-  await elegir(page, plazo, "Plazo vencido");
+  // Cada paso: la consulta lleva exactamente esos filtros (`null`: no viaja),
+  // el servidor responde con el total del conjunto filtrado y el tablero
+  // enseña eso. Con cuatro oportunidades un filtro en el navegador también
+  // dejaría las tarjetas correctas; la consulta es lo que lo distingue.
+  const tablero = (filtros: Record<string, string | null>, accion: () => Promise<void>) =>
+    alServidor(page, "/api/v1/pursuits", filtros, accion);
+
+  expect(await tablero({ plazo: "vencido" }, () => elegir(page, plazo, "Plazo vencido"))).toBe(1);
   await seVenSolo(page, [VENCIDO]);
   await expect(page.getByText("1 oportunidad casa con los filtros", { exact: false })).toBeVisible();
   await expect(page.getByText("El plazo solo cuenta las abiertas sin presentar.", { exact: false })).toBeVisible();
 
-  await elegir(page, plazo, "Vence en 30 días");
+  expect(await tablero({ plazo: "30d" }, () => elegir(page, plazo, "Vence en 30 días"))).toBe(2);
   await seVenSolo(page, [EN_10_DIAS, EN_20_DIAS]);
   await expect(page.getByText("2 oportunidades casan con los filtros", { exact: false })).toBeVisible();
 
   // Plazo y etiqueta a la vez: la prioritaria que vence en 41 días no entra.
-  await elegir(page, porEtiqueta, "Prioritaria");
+  expect(
+    await tablero({ plazo: "30d", etiqueta: String(prioritaria) }, () => elegir(page, porEtiqueta, "Prioritaria")),
+  ).toBe(1);
   await seVenSolo(page, [EN_10_DIAS]);
 
-  await elegir(page, plazo, "Cualquier plazo");
+  expect(
+    await tablero({ plazo: null, etiqueta: String(prioritaria) }, () => elegir(page, plazo, "Cualquier plazo")),
+  ).toBe(2);
   await seVenSolo(page, [EN_10_DIAS, EN_41_DIAS]);
 
   await elegir(page, porEtiqueta, "Todas las etiquetas");
-  await elegir(page, responsable, companera.nombre);
+  expect(
+    await tablero({ etiqueta: null, responsible_user_id: String(companera.userId) }, () =>
+      elegir(page, responsable, companera.nombre),
+    ),
+  ).toBe(1);
   await seVenSolo(page, [EN_20_DIAS]);
 
   await elegir(page, responsable, "Todos los responsables");
-  await page.getByRole("textbox", { name: "Buscar oportunidad" }).fill("videoconferencia");
+  expect(
+    await tablero({ responsible_user_id: null, q: "videoconferencia" }, () =>
+      page.getByRole("textbox", { name: "Buscar oportunidad" }).fill("videoconferencia"),
+    ),
+  ).toBe(1);
   await seVenSolo(page, [EN_41_DIAS]);
 
   // Un filtro sin nada que casar lo dice y ofrece quitarlos.
-  await elegir(page, plazo, "Plazo vencido");
+  expect(
+    await tablero({ q: "videoconferencia", plazo: "vencido" }, () => elegir(page, plazo, "Plazo vencido")),
+  ).toBe(0);
   await expect(page.getByText("Ninguna oportunidad con estos filtros")).toBeVisible();
   await page.getByRole("button", { name: "Quitar filtros" }).click();
   await seVenSolo(page, [VENCIDO, EN_10_DIAS, EN_20_DIAS, EN_41_DIAS]);
 });
+
+/**
+ * Lanza *accion*, espera el GET a *ruta* cuyos parámetros casan con *filtros*
+ * (`null`: el parámetro no viaja) y devuelve el `total` que respondió.
+ */
+async function alServidor(
+  page: Page,
+  ruta: string,
+  filtros: Record<string, string | null>,
+  accion: () => Promise<void>,
+): Promise<number> {
+  const [respuesta] = await Promise.all([
+    page.waitForResponse((candidata) => {
+      const url = new URL(candidata.url());
+      return (
+        candidata.request().method() === "GET" &&
+        url.pathname === ruta &&
+        Object.entries(filtros).every(([nombre, valor]) => url.searchParams.get(nombre) === valor)
+      );
+    }),
+    accion(),
+  ]);
+  expect(respuesta.status(), `GET ${ruta}`).toBe(200);
+  return ((await respuesta.json()) as { total: number }).total;
+}
 
 /** Abre el desplegable de Radix y elige la opción por su rótulo. */
 async function elegir(page: Page, desplegable: Locator, opcion: string): Promise<void> {

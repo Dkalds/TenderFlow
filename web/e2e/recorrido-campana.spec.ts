@@ -16,6 +16,9 @@ import { SEED_LICITACION } from "./fixtures";
  * campana no le marca nada, que cada aviso se marca al abrirlo, que «Ver
  * todas» separa leídos de sin leer, que la regla se pausa sin salir de ahí y
  * que «Marcar todo como leído» la deja a cero.
+ *
+ * La regla se crea en Mi Watchlist y no por la API: es donde la crea quien
+ * pertenece a un equipo, y es el camino que tiene que llegar a su campana.
  */
 
 const REGLA = "ERP"; // casa con un único expediente del seed: el del Radar
@@ -30,13 +33,22 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   // CU-29
   test.setTimeout(PRESUPUESTO_RECORRIDO_MS * 2);
 
-  // ── Preparación: una regla propia y una mención de la compañera ──────────
+  // ── Su regla, creada donde la crea una persona: en Mi Watchlist ──────────
+  // Con el equipo ya formado, que la consola elige como organización activa.
   const oid = await formarEquipo(page.request, companera, "Equipo CU-29");
-  await escribirPorApi(page.request, "POST", "/watchlist/rules", {
-    nombre: REGLA,
-    keyword: REGLA,
-    organization_id: oid,
-  });
+  await page.goto("/mi-watchlist");
+  await page.getByRole("textbox", { name: "Palabra clave *" }).fill(REGLA);
+  const [alta] = await Promise.all([
+    page.waitForResponse(
+      (respuesta) =>
+        /\/api\/v1\/watchlist\/rules(\?|$)/.test(respuesta.url()) && respuesta.request().method() === "POST",
+    ),
+    page.getByRole("button", { name: "Añadir regla" }).click(),
+  ]);
+  expect(alta.status(), "POST /watchlist/rules").toBe(201);
+  await expect(page.getByRole("heading", { name: "Reglas (1)" })).toBeVisible();
+
+  // ── Y una mención de la compañera en una oportunidad del equipo ──────────
   const { id: pid } = await escribirPorApi<{ id: number }>(page.request, "POST", "/pursuits", {
     licitacion_id: SEED_LICITACION.radarId,
     organization_id: oid,
@@ -113,14 +125,10 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   await expect(campana(page, 0)).toBeVisible();
 
   // ── Y así sigue al volver: leída y con la regla en pausa ─────────────────
-  // La pausa se comprueba desde la propia campana y no en Mi Watchlist: esa
-  // pantalla lista las reglas de la organización personal, no las de la
-  // activa, así que la regla de este equipo no sale allí.
-  await page.reload();
-  await expect(campana(page, 0)).toBeVisible({ timeout: 20_000 });
-  await campana(page, 0).click();
-  await menu.getByRole("menuitem", { name: `Silenciar esta regla: ${TITULO_ALERTA}` }).click();
-  await expect(page.getByText("La regla ya estaba en pausa")).toBeVisible();
+  await page.goto("/mi-watchlist");
+  await expect(page.getByText("Ninguna regla activa")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Avisos de esta regla" })).toHaveAttribute("aria-pressed", "false");
+  await expect(campana(page, 0)).toBeVisible();
 });
 
 /** El botón de la campana con *sinLeer* avisos por leer (`etiquetaCampana`). */
