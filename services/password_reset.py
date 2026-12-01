@@ -176,7 +176,7 @@ def notify_password_changed(user_id: int) -> None:
         from db.users import get_user_by_id
 
         usuario = get_user_by_id(user_id)
-        email = str((usuario or {}).get("email") or "")
+        email = str((usuario["email"] if usuario else None) or "")
         if not email:
             log.warning("password_changed_email", sent=False, reason="sin_correo")
             return

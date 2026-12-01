@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -65,7 +66,7 @@ def validar_api_key_metricas(raw_key: str) -> tuple[bool, int]:
         if exp_dt is None or exp_dt <= datetime.now(UTC):
             return False, 401
 
-    owner: dict[str, object] | None = None
+    owner: Mapping[str, object] | None = None
     if record.user_id is None:
         if settings.ENV in ("prod", "staging"):
             return False, 401

@@ -217,7 +217,7 @@ async def change_password(
                 headers={"Retry-After": str(max(1, int(retry_after)))},
             )
         cuenta = get_user_by_id(user_id)
-        actual = str((cuenta or {}).get("password_hash") or "")
+        actual = str((cuenta["password_hash"] if cuenta else None) or "")
         if not actual:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_CAMBIO_SIN_CONTRASENA)
         if not verify_password(body.current_password, actual):

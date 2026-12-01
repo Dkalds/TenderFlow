@@ -240,7 +240,7 @@ def asegurar_alerta_por_defecto(
     from db.users import get_user_by_id
 
     usuario = get_user_by_id(user_id)
-    email = str((usuario or {}).get("email") or "").strip()
+    email = str((usuario["email"] if usuario else None) or "").strip()
     if not email:
         log.info("alerta_por_defecto_sin_email", organization_id=organization_id)
         return []
