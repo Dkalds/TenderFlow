@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates.filtros import (
@@ -18,6 +18,9 @@ from db.sql_fragments import (
     iso_guard,
 )
 from shared.estados import abierta_sql
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 
 class ParaHoy(TypedDict):
@@ -97,7 +100,7 @@ class OverviewMixin:
     # ── Overview ──────────────────────────────────────────────────────────
 
     def overview_kpis(
-        self, filters: LicitacionesFilters, *, conn: Any | None = None
+        self, filters: LicitacionesFilters, *, conn: _PgConnAdapter | None = None
     ) -> KpisOverview:
         """total, importe_total, importe_medio, organos_unicos — un SELECT.
 
@@ -176,7 +179,7 @@ class OverviewMixin:
             return typed_rows(OrganoTopFila, rows_to_dicts(c.execute(sql, [*params, n])))
 
     def overview_adjudicaciones_indicadores(
-        self, *, conn: Any | None = None
+        self, *, conn: _PgConnAdapter | None = None
     ) -> dict[str, float | None]:
         """HHI, % oferta única, lead time medio y % PYME, agregados en Postgres.
 
@@ -378,7 +381,11 @@ class OverviewMixin:
         return int(row[0]) if row and row[0] is not None else 0
 
     def overview_tasa_anulacion(
-        self, filters: LicitacionesFilters, *, hace_365d_iso: str, conn: Any | None = None
+        self,
+        filters: LicitacionesFilters,
+        *,
+        hace_365d_iso: str,
+        conn: _PgConnAdapter | None = None,
     ) -> tuple[int, int]:
         """(anul_count, total_count) sobre fecha_publicacion >= hoy-365d."""
         where, params = _build_where(filters, presentacion=True)
@@ -396,7 +403,7 @@ class OverviewMixin:
             return 0, 0
         return int(row[0] or 0), int(row[1] or 0)
 
-    def importe_p75(self, *, conn: Any | None = None) -> float | None:
+    def importe_p75(self, *, conn: _PgConnAdapter | None = None) -> float | None:
         """Percentil 75 de ``importe`` sobre toda la tabla.
 
         Alimenta el snapshot que habilita el camino rápido de
@@ -417,7 +424,7 @@ class OverviewMixin:
             return None
         return float(row[0])
 
-    def count_total_activas(self, *, conn: Any | None = None) -> int:
+    def count_total_activas(self, *, conn: _PgConnAdapter | None = None) -> int:
         """Expedientes no terminales en toda la tabla, para el snapshot.
 
         Mismo universo de presentación que el listado (ADR-026 D23): el
