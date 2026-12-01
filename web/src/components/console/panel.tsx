@@ -371,6 +371,20 @@ export function StatCell({
 }
 
 /**
+ * Columnas desde `lg`, como clases literales y no como custom property en
+ * `style`: la tira se renderiza en servidor, y un atributo `style` en ese HTML
+ * es lo que bloquearía una CSP sin `'unsafe-inline'` (C2.8). Con la propiedad
+ * bloqueada la rejilla caía a una columna.
+ */
+const COLUMNAS_LG = {
+  2: "lg:grid-cols-2",
+  3: "lg:grid-cols-3",
+  4: "lg:grid-cols-4",
+  5: "lg:grid-cols-5",
+  6: "lg:grid-cols-6",
+} as const;
+
+/**
  * Contenedor de una tira de `StatCell`, con la rejilla de 1 px del sistema: dos
  * columnas por debajo de `lg` y las que pida `columns` a partir de ahí.
  */
@@ -379,7 +393,7 @@ export function StatStrip({
   className,
   children,
 }: {
-  columns?: number;
+  columns?: keyof typeof COLUMNAS_LG;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -389,7 +403,7 @@ export function StatStrip({
         // Apretar seis KPIs en una pantalla de portátil los vuelve ilegibles
         // antes que compactos: dos columnas hasta `lg`.
         "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-divider bg-divider",
-        "lg:grid-cols-[repeat(var(--console-stat-columns),minmax(0,1fr))]",
+        COLUMNAS_LG[columns],
         // Una celda que trae su propio marco (`KpiCard` suelto) lo pierde dentro
         // de la tira: aquí el marco es la rejilla.
         "[&_[data-slot=stat-cell]]:rounded-none [&_[data-slot=stat-cell]]:border-0",
@@ -398,7 +412,6 @@ export function StatStrip({
         "max-md:[&>*:last-child:nth-child(odd)]:col-span-2",
         className,
       )}
-      style={{ ["--console-stat-columns" as string]: String(columns) }}
     >
       {children}
     </div>

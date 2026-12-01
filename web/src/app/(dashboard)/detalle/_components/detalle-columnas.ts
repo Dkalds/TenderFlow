@@ -19,21 +19,25 @@
 export interface DetalleColumna {
   key: string;
   label: string;
-  width: string;
+  /**
+   * Ancho del `<col>` como clase literal, no como `style`: la tabla se pinta en
+   * servidor y una CSP sin `'unsafe-inline'` bloquea ese atributo (C2.8).
+   */
+  ancho: string;
   sortable?: boolean;
   align?: "right";
 }
 
 export const COLUMNS: DetalleColumna[] = [
-  { key: "select", label: "", width: "34px" },
+  { key: "select", label: "", ancho: "w-[34px]" },
   // El punto de «nueva» y la estrella de seguimiento, en una sola columna.
-  { key: "marcas", label: "", width: "44px" },
-  { key: "titulo", label: "Licitación", width: "auto", sortable: true },
-  { key: "tecnologia", label: "Tecnología", width: "124px", sortable: true },
-  { key: "importe", label: "Importe", width: "112px", sortable: true, align: "right" },
-  { key: "fecha_limite", label: "Fecha límite", width: "112px", sortable: true },
-  { key: "estado", label: "Estado", width: "108px", sortable: true },
-  { key: "score", label: "Score", width: "96px", sortable: true },
+  { key: "marcas", label: "", ancho: "w-[44px]" },
+  { key: "titulo", label: "Licitación", ancho: "w-auto", sortable: true },
+  { key: "tecnologia", label: "Tecnología", ancho: "w-[124px]", sortable: true },
+  { key: "importe", label: "Importe", ancho: "w-[112px]", sortable: true, align: "right" },
+  { key: "fecha_limite", label: "Fecha límite", ancho: "w-[112px]", sortable: true },
+  { key: "estado", label: "Estado", ancho: "w-[108px]", sortable: true },
+  { key: "score", label: "Score", ancho: "w-[96px]", sortable: true },
 ];
 
 /** Columnas con cabecera que ordena: todas menos la casilla y las marcas. */
@@ -69,9 +73,10 @@ export function etiquetaDeOrden(sorting: ReadonlyArray<{ id: string; desc: boole
 
 /**
  * Suma de anchos fijos más ~230 px de «Licitación»: por debajo la tabla se
- * desplaza en horizontal en vez de apretar el título hasta no leerse.
+ * desplaza en horizontal en vez de apretar el título hasta no leerse. Clase
+ * literal por lo mismo que `ancho`.
  */
-export const TABLE_MIN_WIDTH = 860;
+export const ANCHO_MINIMO_TABLA = "md:min-w-[860px]";
 
 export const SHORTCUTS = [
   { key: "J K", label: "recorrer" },

@@ -248,13 +248,13 @@ describe("StatCell", () => {
 });
 
 describe("StatStrip", () => {
-  it("expone el número de columnas como custom property", () => {
+  it("aplica ella misma las columnas desde lg: el llamador no tiene que acordarse", () => {
     const { container } = render(
       <StatStrip columns={6}>
         <StatCell label="a" value="1" />
       </StatStrip>,
     );
-    expect(container.firstElementChild).toHaveStyle({ "--console-stat-columns": "6" });
+    expect(container.firstElementChild?.className).toContain("lg:grid-cols-6");
   });
 
   it("usa cuatro columnas por defecto", () => {
@@ -263,18 +263,16 @@ describe("StatStrip", () => {
         <StatCell label="a" value="1" />
       </StatStrip>,
     );
-    expect(container.firstElementChild).toHaveStyle({ "--console-stat-columns": "4" });
+    expect(container.firstElementChild?.className).toContain("lg:grid-cols-4");
   });
 
-  it("aplica ella misma las columnas desde lg: el llamador no tiene que acordarse", () => {
+  it("no lleva atributo style: en el HTML del servidor lo bloquearía la CSP sin 'unsafe-inline'", () => {
     const { container } = render(
-      <StatStrip columns={4}>
+      <StatStrip columns={3}>
         <StatCell label="a" value="1" />
       </StatStrip>,
     );
-    expect(container.firstElementChild?.className).toContain(
-      "lg:grid-cols-[repeat(var(--console-stat-columns),minmax(0,1fr))]",
-    );
+    expect(container.firstElementChild?.hasAttribute("style")).toBe(false);
   });
 });
 
