@@ -18,11 +18,60 @@ streams converjan, su sitio natural es ``PursuitRepository``.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Any
+from decimal import Decimal
+from typing import Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
+
+
+class Certificacion(TypedDict):
+    nombre: str
+    tipo: str
+    ambito: str
+    #: ``NULL`` = sin caducidad declarada.
+    vigente_hasta: date | None
+
+
+class Facturacion(TypedDict):
+    ejercicio: int
+    importe_eur: float | None
+
+
+class Referencia(TypedDict):
+    organo: str
+    importe_eur: float | None
+    anio: int
+    tecnologia: str | None
+    expediente_id: str | None
+
+
+class PerfilEquipo(TypedDict):
+    rol: str
+    anios: float | None
+    cantidad: int
+
+
+class PerfilCapacidad(TypedDict):
+    """El perfil con las claves exactas de ``OrganizationCapabilities``."""
+
+    certificaciones: list[Certificacion]
+    facturacion: list[Facturacion]
+    referencias: list[Referencia]
+    perfiles_equipo: list[PerfilEquipo]
+
+
+class CertificacionPorCaducar(TypedDict):
+    """Documento de una organización con caducidad dentro del horizonte."""
+
+    organization_id: int
+    nombre: str
+    tipo: str
+    ambito: str
+    vigente_hasta: date
+
 
 # Las cuatro consultas seleccionan **exactamente** los campos que publica
 # ``OrganizationCapabilities`` más ``created_at``, que no se publica: sirve
@@ -49,7 +98,7 @@ _PERFILES = (
 )
 
 
-def _float(value: Any) -> float | None:
+def _float(value: Decimal | float | None) -> float | None:
     """``NUMERIC`` llega como ``Decimal``; los DTO declaran ``float``.
 
     Se convierte aquí y no en el servicio para que ninguna capa de arriba
@@ -61,7 +110,7 @@ def _float(value: Any) -> float | None:
 class OrganizationCapabilitiesRepository:
     """Lee y reemplaza el perfil de capacidad completo de una organización."""
 
-    def get(self, organization_id: int) -> dict[str, Any]:
+    def get(self, organization_id: int) -> PerfilCapacidad:
         """El perfil entero, con las claves exactas de ``OrganizationCapabilities``.
 
         Una organización sin perfil devuelve las cuatro listas vacías. Lo que
@@ -73,7 +122,7 @@ class OrganizationCapabilitiesRepository:
         perfil, _ = self.get_with_updated_at(organization_id)
         return perfil
 
-    def get_with_updated_at(self, organization_id: int) -> tuple[dict[str, Any], datetime | None]:
+    def get_with_updated_at(self, organization_id: int) -> tuple[PerfilCapacidad, datetime | None]:
         """El perfil y cuándo se escribió por última vez.
 
         Van juntos en un solo viaje porque la marca sale de los ``created_at``
@@ -91,37 +140,52 @@ class OrganizationCapabilitiesRepository:
             referencias = rows_to_dicts(conn.execute(_REFERENCIAS, (organization_id,)))
             perfiles = rows_to_dicts(conn.execute(_PERFILES, (organization_id,)))
 
-        marcas: list[datetime] = []
-        for grupo in (certificaciones, facturacion, referencias, perfiles):
-            for fila in grupo:
-                marca = fila.pop("created_at", None)
-                if isinstance(marca, datetime):
-                    marcas.append(marca)
-
-        for fila in facturacion:
-            fila["importe_eur"] = _float(fila["importe_eur"])
-        for fila in referencias:
-            fila["importe_eur"] = _float(fila["importe_eur"])
-        for fila in perfiles:
-            fila["anios"] = _float(fila["anios"])
-
-        perfil: dict[str, Any] = {
-            "certificaciones": certificaciones,
-            "facturacion": facturacion,
-            "referencias": referencias,
-            "perfiles_equipo": perfiles,
-        }
+        marcas = [
+            marca
+            for grupo in (certificaciones, facturacion, referencias, perfiles)
+            for fila in grupo
+            if isinstance(marca := fila.get("created_at"), datetime)
+        ]
+        perfil = PerfilCapacidad(
+            certificaciones=[
+                Certificacion(
+                    nombre=f["nombre"],
+                    tipo=f["tipo"],
+                    ambito=f["ambito"],
+                    vigente_hasta=f["vigente_hasta"],
+                )
+                for f in certificaciones
+            ],
+            facturacion=[
+                Facturacion(ejercicio=f["ejercicio"], importe_eur=_float(f["importe_eur"]))
+                for f in facturacion
+            ],
+            referencias=[
+                Referencia(
+                    organo=f["organo"],
+                    importe_eur=_float(f["importe_eur"]),
+                    anio=f["anio"],
+                    tecnologia=f["tecnologia"],
+                    expediente_id=f["expediente_id"],
+                )
+                for f in referencias
+            ],
+            perfiles_equipo=[
+                PerfilEquipo(rol=f["rol"], anios=_float(f["anios"]), cantidad=f["cantidad"])
+                for f in perfiles
+            ],
+        )
         return perfil, (max(marcas) if marcas else None)
 
     def replace(
         self,
         organization_id: int,
         *,
-        certificaciones: list[dict[str, Any]],
-        facturacion: list[dict[str, Any]],
-        referencias: list[dict[str, Any]],
-        perfiles_equipo: list[dict[str, Any]],
-    ) -> tuple[dict[str, Any], datetime | None]:
+        certificaciones: list[Mapping[str, object]],
+        facturacion: list[Mapping[str, object]],
+        referencias: list[Mapping[str, object]],
+        perfiles_equipo: list[Mapping[str, object]],
+    ) -> tuple[PerfilCapacidad, datetime | None]:
         """Reemplaza el perfil completo y lo relee. Todo o nada: una transacción.
 
         Un perfil a medias es peor que ninguno: el checklist contestaría
@@ -201,7 +265,7 @@ class OrganizationCapabilitiesRepository:
                 )
         return self.get_with_updated_at(organization_id)
 
-    def documentos_que_caducan_hasta(self, hasta: date) -> list[dict[str, Any]]:
+    def documentos_que_caducan_hasta(self, hasta: date) -> list[CertificacionPorCaducar]:
         """Documentos de **todas** las organizaciones con caducidad ``<= hasta``.
 
         Es el barrido del paso del cierre que avisa de caducidades
@@ -214,16 +278,19 @@ class OrganizationCapabilitiesRepository:
         pantalla no deja declararle perfil.
         """
         with connect_read() as conn:
-            return rows_to_dicts(
-                conn.execute(
-                    "SELECT c.organization_id, c.nombre, c.tipo, c.ambito, c.vigente_hasta "
-                    "FROM organization_certifications c "
-                    "JOIN organizations o ON o.id = c.organization_id "
-                    "WHERE c.vigente_hasta IS NOT NULL AND c.vigente_hasta <= %s "
-                    "AND NOT o.is_personal "
-                    "ORDER BY c.organization_id, c.vigente_hasta, c.nombre",
-                    (hasta,),
-                )
+            return typed_rows(
+                CertificacionPorCaducar,
+                rows_to_dicts(
+                    conn.execute(
+                        "SELECT c.organization_id, c.nombre, c.tipo, c.ambito, c.vigente_hasta "
+                        "FROM organization_certifications c "
+                        "JOIN organizations o ON o.id = c.organization_id "
+                        "WHERE c.vigente_hasta IS NOT NULL AND c.vigente_hasta <= %s "
+                        "AND NOT o.is_personal "
+                        "ORDER BY c.organization_id, c.vigente_hasta, c.nombre",
+                        (hasta,),
+                    )
+                ),
             )
 
 
