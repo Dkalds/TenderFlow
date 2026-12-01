@@ -27,10 +27,12 @@ a la política actual, que da cero violaciones de estilo.
 3. **Lo que este script no puede contar**, porque no es JSX del repo:
 
    - el ``<style>`` que sonner inyecta al importarse (sin opción de nonce): el
-     toaster pierde ``position: fixed`` y ningún toast se ve. Sin medir: sonner
-     trae ``dist/styles.css`` con las mismas reglas; importada como hoja de la
-     app llegaría como ``'self'``, y el bloqueo quedaría en una violación por
-     carga en vez de una pantalla rota;
+     toaster pierde ``position: fixed`` y ningún toast se ve. Medido también:
+     importar ``sonner/dist/styles.css`` en ``toaster-sonner.tsx`` lo arregla
+     (el toast sale idéntico píxel a píxel, en claro y en oscuro, con la
+     política actual y con la del nonce), pero el ``<style>`` inyectado sigue
+     bloqueándose: dos violaciones por carga de página. No se importa hoy
+     porque con ``'unsafe-inline'`` solo añade peso;
    - el ``<style>`` de next-themes en las páginas prerenderizadas;
    - el ``<style>{HOJA}</style>`` de ``app/global-error.tsx``, sin nonce. No se
      midió (solo se pinta cuando falla el layout raíz), pero sin

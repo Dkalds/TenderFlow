@@ -97,9 +97,11 @@ function buildCsp(nonce: string | null): string {
     // gobierna `style-src` (recharts, heatmaps y tooltips: cero violaciones).
     // Lo que bloquea es lo que llega en el HTML o en un `<style>` sin nonce:
     //
-    // - el `<style>` que sonner inyecta al importarse: el toaster pierde su
-    //   `position: fixed` y **ningún toast se ve** (todas las superficies con
-    //   sesión; sonner no acepta nonce, aunque trae `dist/styles.css`);
+    // - el `<style>` que sonner inyecta al importarse (no acepta nonce): sin
+    //   más, el toaster pierde su `position: fixed` y **ningún toast se ve**.
+    //   Importar `sonner/dist/styles.css` en `toaster-sonner.tsx` lo arregla
+    //   (medido: toast idéntico píxel a píxel), pero la violación sigue
+    //   saliendo en cada carga;
     // - el `<style>` de next-themes en lo prerenderizado, que no puede llevar
     //   nonce, y el de `app/global-error.tsx`;
     // - atributos `style` propios renderizados en servidor: las columnas de
