@@ -233,7 +233,7 @@ class PgTsBackend:
                        dc.texto AS chunk_texto,
                        {w_col}ROW_NUMBER() OVER (ORDER BY dc.embedding <=> %s::vector) AS rnk
                 FROM documento_chunks dc
-                JOIN documentos d ON d.id = dc.documento_id{vec_ambito}
+                JOIN documentos d ON d.id = dc.documento_id AND d.retirado_at IS NULL{vec_ambito}
                 ORDER BY dc.embedding <=> %s::vector
                 LIMIT %s
             ),

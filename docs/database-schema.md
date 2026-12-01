@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-11-30
 
-Revisión Alembic aplicada: `v194_lic_organo_slug_indice`.
+Revisión Alembic aplicada: `v195_lic_organo_slug_indice`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -25,7 +25,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
 | Licitaciones y fuente | 15 | 208 | 69 |
-| Documentos y pliegos | 6 | 69 | 14 |
+| Documentos y pliegos | 6 | 71 | 14 |
 | Empresas y mercado | 6 | 34 | 11 |
 | Organizaciones y oportunidades | 16 | 156 | 35 |
 | Identidad, acceso y auditoría | 16 | 113 | 25 |
@@ -33,7 +33,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | ML y predicciones | 8 | 63 | 14 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 25 | 215 | 40 |
-| **Total** | **110** | **1039** | **262** |
+| **Total** | **110** | **1041** | **262** |
 
 ## Licitaciones y fuente
 
@@ -474,6 +474,8 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, page_number)`
 | `created_at_ts` | `timestamp with time zone` | sí |
 | `fetched_at_ts` | `timestamp with time zone` | sí |
 | `updated_at_ts` | `timestamp with time zone` | sí |
+| `origen` | `text` | sí |
+| `retirado_at` | `timestamp with time zone` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, uri)`
 

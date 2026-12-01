@@ -1,7 +1,7 @@
-"""v194: índice de expresión del slug de órgano (``idx_lic_organo_slug``).
+"""v195: índice de expresión del slug de órgano (``idx_lic_organo_slug``).
 
-Revision ID: v194_lic_organo_slug_indice
-Revises: v193_acta_attempts_licitador
+Revision ID: v195_lic_organo_slug_indice
+Revises: v194_documentos_origen_retirado
 Create Date: 2026-11-30
 
 Qué falta
@@ -30,7 +30,7 @@ cambiarían de slug. Esa decisión es otra; esta conserva las URLs.
 
 El índice solo se usa si la expresión de la consulta coincide **carácter a
 carácter** con la de aquí, y una migración no importa código de la app:
-``tests/test_v194_lic_organo_slug_indice_migration.py`` compara esta copia con
+``tests/test_v195_lic_organo_slug_indice_migration.py`` compara esta copia con
 ``_organo_slug_sql`` y comprueba en Postgres que el plan la recorre. Si algún día
 divergen, la corrección es una revisión nueva, no editar esta.
 
@@ -49,8 +49,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "v194_lic_organo_slug_indice"
-down_revision: str | Sequence[str] | None = "v193_acta_attempts_licitador"
+revision: str = "v195_lic_organo_slug_indice"
+down_revision: str | Sequence[str] | None = "v194_documentos_origen_retirado"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

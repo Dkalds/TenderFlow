@@ -671,9 +671,9 @@ class PublicoRepository:
             # `organo_contratacion`. Quien use este filtro tiene que unir
             # `licitaciones` — `listar` ya lo hacía y `contar` lo hace ahora.
             #
-            # La expresión es la de `idx_lic_organo_slug` (v194) carácter a
+            # La expresión es la de `idx_lic_organo_slug` (v195) carácter a
             # carácter: si cambia, el índice deja de usarse sin que falle nada
-            # (`tests/test_v194_lic_organo_slug_indice_migration.py`).
+            # (`tests/test_v195_lic_organo_slug_indice_migration.py`).
             condiciones.append(f"{_organo_slug_sql('l')} = %s")
             params.append(organo_slug)
         return condiciones, params

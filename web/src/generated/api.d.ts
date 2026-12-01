@@ -2949,6 +2949,8 @@ export interface paths {
          *
          *     Los de una republicación confirmada (un anuncio TED del mismo contrato) son
          *     los de su canónica: TED no trae adjuntos, y son los que cita su ficha.
+         *
+         *     Los que la plataforma retiró o sustituyó salen al final con ``retirado_at``.
          */
         get: operations["get_documentos_api_v1_licitaciones__id_externo__documentos_get"];
         put?: never;
@@ -9285,6 +9287,8 @@ export interface components {
             filename?: string | null;
             /** Id */
             id: number;
+            /** Retirado At */
+            retirado_at?: string | null;
             /**
              * Sin Publicar
              * @default false
