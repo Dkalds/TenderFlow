@@ -23,6 +23,14 @@ from db.sql_fragments import (
 from shared.estados import ESTADOS_CERRADOS, abierta_sql_marcadores
 
 
+class OrganoKpisFila(TypedDict):
+    total: int
+    importe_total: float
+    #: Licitaciones con importe: el denominador del importe medio.
+    con_importe: int
+    adjudicadas: int
+
+
 class OrganoLicitacionFila(TypedDict):
     id_externo: str
     titulo: str
@@ -49,16 +57,44 @@ class ScoringMixin:
 
     # ── Drill-down por órgano ────────────────────────────────────────────
 
-    def licitaciones_por_organo(
-        self, organo: str, filters: LicitacionesFilters
-    ) -> list[OrganoLicitacionFila]:
-        """Proyección ACOTADA de las licitaciones de UN órgano (ADR-023).
+    def organo_kpis(self, organo: str, filters: LicitacionesFilters) -> OrganoKpisFila:
+        """KPIs del drill-down de UN órgano, agregados sobre todas sus licitaciones.
 
-        El scoring y la estacionalidad del drill-down operan en pandas sobre
-        este subconjunto — acotado por definición al órgano pedido.
-        ``fecha_limite`` está porque el ranking usa el motor de scoring real,
-        que puntúa el plazo: sin esa columna todas las filas del drill-down
-        saldrían marcadas ``sin_plazo``.
+        Mismo universo que :meth:`licitaciones_por_organo` (mismo ``WHERE``),
+        pero sin su tope: el panel enseña «N licitaciones» y enlaza a ellas, así
+        que el total no puede salir de una muestra.
+        """
+        where, params = _build_where(filters)
+        sql = (
+            "SELECT COUNT(*), COALESCE(SUM(importe), 0), COUNT(importe), "
+            "       COUNT(*) FILTER (WHERE estado = 'ADJ') "
+            "FROM licitaciones "
+            f"WHERE {where} AND organo_contratacion = %s"
+        )
+        with connect_read() as c:
+            row = c.execute(sql, [*params, organo]).fetchone()
+        if row is None:
+            return OrganoKpisFila(total=0, importe_total=0.0, con_importe=0, adjudicadas=0)
+        return OrganoKpisFila(
+            total=int(row[0]),
+            importe_total=float(row[1]),
+            con_importe=int(row[2]),
+            adjudicadas=int(row[3]),
+        )
+
+    def licitaciones_por_organo(
+        self, organo: str, filters: LicitacionesFilters, *, limite: int
+    ) -> list[OrganoLicitacionFila]:
+        """Las ``limite`` licitaciones más recientes de UN órgano, para su ranking.
+
+        El ranking usa el motor de scoring, que es Python sobre cada fila: no
+        hay agregado SQL que lo sustituya, así que la lectura lleva tope y quien
+        llama declara el corte (ADR-026, camino 2). Los KPIs y la estacionalidad
+        no salen de aquí sino de agregados sin tope.
+
+        Más recientes primero porque son las que pueden puntuar: un expediente
+        viejo ya no tiene plazo. ``fecha_limite`` está porque el score puntúa el
+        plazo: sin ella todas las filas saldrían ``sin_plazo``.
         """
         where, params = _build_where(filters)
         sql = (
@@ -66,11 +102,12 @@ class ScoringMixin:
             "       tipo_contrato, estado, fecha_publicacion, fecha_limite, "
             "       ccaa, tecnologia, url "
             "FROM licitaciones "
-            f"WHERE {where} AND organo_contratacion = %s"
+            f"WHERE {where} AND organo_contratacion = %s "
+            "ORDER BY fecha_publicacion DESC NULLS LAST, id_externo LIMIT %s"
         )
         with connect_read() as c:
             return typed_rows(
-                OrganoLicitacionFila, rows_to_dicts(c.execute(sql, [*params, organo]))
+                OrganoLicitacionFila, rows_to_dicts(c.execute(sql, [*params, organo, limite]))
             )
 
     # ── Scoring / pipeline: proyecciones acotadas y contexto ─────────────

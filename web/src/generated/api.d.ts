@@ -12653,6 +12653,17 @@ export interface components {
             /** Estacionalidad */
             estacionalidad?: components["schemas"]["Estacionalidad"][];
             kpis?: components["schemas"]["OrganoKpis"];
+            /**
+             * Ranking Corte
+             * @description Con `ranking_truncado`, la fecha de publicación a partir de la cual (ella incluida, hacia atrás) ninguna licitación entra en el ranking. `null` con `ranking_truncado` significa que solo quedaron fuera las que no tienen fecha.
+             */
+            ranking_corte?: string | null;
+            /**
+             * Ranking Truncado
+             * @description El órgano tiene más licitaciones que el tope del ranking: `top_scored` sale solo de las publicadas después de `ranking_corte`. Los KPIs, los adjudicatarios y la estacionalidad las cuentan todas.
+             * @default false
+             */
+            ranking_truncado: boolean;
             /** Top Adjudicatarios */
             top_adjudicatarios?: components["schemas"]["TopAdjudicatario"][];
             /** Top Scored */

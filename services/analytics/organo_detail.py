@@ -5,11 +5,15 @@ Consume proyecciones ACOTADAS al órgano pedido (ADR-023):
 ``AdjudicacionRepository`` (top adjudicatarios, lead-time mediano y mejor
 adjudicación de los mejor puntuados), todos con los filtros del ámbito
 en el ``WHERE`` — todo lo que pinta el panel (KPIs, adjudicatarios, lead-time,
-estacionalidad y ranking) mide el mismo subconjunto. Hasta 2026-08 cargaba
+estacionalidad y ranking) mide el mismo ámbito. Hasta 2026-08 cargaba
 las dos tablas completas a pandas en el proceso API — bloqueado en Render por
 el cortacircuitos full-table, que dejaba este endpoint vacío en producción.
-El scoring simple, la estacionalidad y el lead-time siguen en pandas sobre el
-subconjunto acotado. De paso viven dos campos que llegaban siempre nulos: la
+Desde el 2026-12-01 los KPIs (``organo_kpis``) y la estacionalidad
+(``forecast_monthly``) también se agregan en SQL, y ``licitaciones_por_organo``
+solo alimenta el ranking: lee las ``TOPE_RANKING`` más recientes y, si el
+órgano tiene más, la respuesta lo declara con ``ranking_truncado`` y
+``ranking_corte`` (ADR-026, camino 2). Todo lo demás sigue midiendo el órgano
+entero. De paso viven dos campos que llegaban siempre nulos: la
 identidad del adjudicatario usa el maestro canónico cuando existe (el código
 prefería ``nombre_canonico``, pero el loader raw nunca lo traía) y
 ``baja_pct`` se calcula de ``importe_adjudicado``/``importe_licitacion`` (el
@@ -19,6 +23,7 @@ loader raw tampoco traía esa columna derivada).
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -26,7 +31,11 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from db.repositories.adjudicaciones import AdjudicacionRepository, MejorAdjudicacionRow
-from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates import (
+    AggregateRepository,
+    LicitacionesFilters,
+    OrganoLicitacionFila,
+)
 from observability.logging import get_logger
 from services.analytics.scoring import score_dataframe
 from services.analytics.scoring_signals import load_importe_percentiles
@@ -41,6 +50,12 @@ log = get_logger(__name__)
 
 _repo = AggregateRepository()
 _adj_repo = AdjudicacionRepository()
+
+#: Licitaciones del órgano que puntúa el ranking, como mucho. Medido el
+#: 2026-12-01 en producción: el órgano más grande tiene 5.233 y solo dos pasan
+#: de 5.000; el p99,9 está en 2.522. Por encima, el ranking sale de las más
+#: recientes y la respuesta lo declara (`ranking_truncado`).
+TOPE_RANKING = 5000
 
 
 # ---------------------------------------------------------------------------
@@ -103,6 +118,25 @@ class OrganoDetailResult(BaseModel):
     top_adjudicatarios: list[TopAdjudicatario] = Field(default_factory=list)
     estacionalidad: list[Estacionalidad] = Field(default_factory=list)
     top_scored: list[TopScored] = Field(default_factory=list)
+    # ADR-026, camino 2: el ranking puntúa las licitaciones más recientes, con
+    # tope. Los KPIs, adjudicatarios y estacionalidad cubren el órgano entero.
+    ranking_truncado: bool = Field(
+        default=False,
+        description=(
+            "El órgano tiene más licitaciones que el tope del ranking: "
+            "`top_scored` sale solo de las publicadas después de `ranking_corte`. "
+            "Los KPIs, los adjudicatarios y la estacionalidad las cuentan todas."
+        ),
+    )
+    ranking_corte: str | None = Field(
+        default=None,
+        description=(
+            "Con `ranking_truncado`, la fecha de publicación a partir de la cual "
+            "(ella incluida, hacia atrás) ninguna licitación entra en el ranking. "
+            "`null` con `ranking_truncado` significa que solo quedaron fuera las "
+            "que no tienen fecha."
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -229,36 +263,37 @@ def _estacionalidad(fechas: list[tuple[int, int]]) -> list[Estacionalidad]:
     ]
 
 
+def _recortar(leidas: list[OrganoLicitacionFila]) -> tuple[list[OrganoLicitacionFila], str | None]:
+    """``(filas, corte)`` de una lectura que pasó el tope por una fila.
+
+    El corte es la fecha de publicación de la fila sobrante, y las leídas con
+    esa misma fecha también salen: así el ranking cubre todas las publicadas
+    después del corte y ninguna de esa fecha o anterior, sin un día a medias.
+    Con el corte en las filas sin fecha (van al final), salen esas y el corte
+    es ``None``: están todas las fechadas y ninguna sin fecha.
+    """
+    corte = leidas[TOPE_RANKING]["fecha_publicacion"]
+    return [f for f in leidas[:TOPE_RANKING] if f["fecha_publicacion"] != corte], corte
+
+
 def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetailResult:
     """Drill-down for a single contracting body."""
     log.info("analytics_organo_detail_start", organo=organo)
     repo_filters = _to_repo_filters(filters)
-    rows = _repo.licitaciones_por_organo(organo, repo_filters)
-    if not rows:
+
+    # KPIs y estacionalidad agregados en SQL sobre todas las licitaciones del
+    # órgano; solo el ranking lee filas, con tope (ADR-026, camino 2).
+    resumen = _repo.organo_kpis(organo, repo_filters)
+    total = resumen["total"]
+    if not total:
         return OrganoDetailResult()
-
-    df = pd.DataFrame(rows)
-    df = df.assign(
-        fecha_publicacion=pd.to_datetime(df["fecha_publicacion"], errors="coerce", utc=True),
-        importe=pd.to_numeric(df["importe"], errors="coerce"),
-        # Nombre que espera `_score_row` para la dimensión plazo.
-        fecha_limite_dt=pd.to_datetime(df["fecha_limite"], errors="coerce", utc=True),
-        id_externo=df["id_externo"].astype(str),
-    )
-
-    # KPIs
-    total = len(df)
-    importe_total = float(df["importe"].sum(skipna=True))
-    notna_imp = int(df["importe"].notna().sum())
-    importe_medio = float(importe_total / notna_imp) if notna_imp else 0.0
-    adjudicado = len(df[df["estado"] == "ADJ"])
-    pct_adj = (adjudicado / total * 100) if total else 0.0
-
+    importe_total = resumen["importe_total"]
+    con_importe = resumen["con_importe"]
     kpis = OrganoKpis(
         total_licitaciones=total,
         importe_total=importe_total,
-        importe_medio=importe_medio,
-        pct_adjudicado=pct_adj,
+        importe_medio=importe_total / con_importe if con_importe else 0.0,
+        pct_adjudicado=resumen["adjudicadas"] / total * 100,
         lead_time_medio=None,
     )
 
@@ -282,10 +317,30 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
         kpis.top_adjudicatario = top_adj[0].nombre
         kpis.top_adj_importe = top_adj[0].importe
 
-    # Estacionalidad
-    valid_dates = df.dropna(subset=["fecha_publicacion"])
+    # Estacionalidad: la serie mensual de `forecast_monthly`, la misma consulta
+    # que la estacionalidad de órgano de Mercado. Antes salía de parsear las
+    # fechas en pandas, que deduce el formato de la primera fila y descartaba
+    # como NaT las de otro formato (fecha sola frente a fecha con hora).
+    por_mes = _repo.forecast_monthly(replace(repo_filters, organo=organo), metric="count")
     estacionalidad = _estacionalidad(
-        [(int(f.year), int(f.month)) for f in valid_dates["fecha_publicacion"]]
+        [
+            (int(fila["mes"][:4]), int(fila["mes"][5:7]))
+            for fila in por_mes
+            for _ in range(int(fila["valor"]))
+        ]
+    )
+
+    # Ranking: las más recientes, con tope. Si corta, lo dice la respuesta.
+    leidas = _repo.licitaciones_por_organo(organo, repo_filters, limite=TOPE_RANKING + 1)
+    ranking_truncado = len(leidas) > TOPE_RANKING
+    rows, ranking_corte = _recortar(leidas) if ranking_truncado else (leidas, None)
+    # Con columnas aunque el corte no deje ninguna fila: el resto opera sobre ellas.
+    df = pd.DataFrame(rows, columns=list(OrganoLicitacionFila.__annotations__))
+    df = df.assign(
+        importe=pd.to_numeric(df["importe"], errors="coerce"),
+        # Nombre que espera `_score_row` para la dimensión plazo.
+        fecha_limite_dt=pd.to_datetime(df["fecha_limite"], errors="coerce", utc=True),
+        id_externo=df["id_externo"].astype(str),
     )
 
     # Top scored — el mismo motor que el Radar, enriquecido con adjudicación.
@@ -298,7 +353,9 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
     # que el RFC de scoring genérico había eliminado.
     scored_df = score_dataframe(df, df, importe_percentiles=load_importe_percentiles())
     df = df.merge(scored_df.rename(columns={"score": "_score"}), on="id_externo", how="left")
-    df["_score"] = df["_score"].fillna(0)
+    # `to_numeric`: si el corte no dejó filas, la columna llega vacía y `object`,
+    # y `nlargest` no la acepta.
+    df["_score"] = pd.to_numeric(df["_score"], errors="coerce").fillna(0)
     top_scored_df = df.nlargest(30, "_score").copy()
     adj_lookup = _adj_lookup_for(
         _adj_repo.mejor_adjudicacion_por_licitacion(
@@ -350,4 +407,6 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
         top_adjudicatarios=top_adj,
         estacionalidad=estacionalidad,
         top_scored=top_scored,
+        ranking_truncado=ranking_truncado,
+        ranking_corte=ranking_corte,
     )
