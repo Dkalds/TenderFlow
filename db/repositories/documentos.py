@@ -22,7 +22,7 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Literal, TypedDict
+from typing import Any, Final, Literal, NotRequired, TypedDict
 
 from db.database import DocumentoReferencia, connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -357,6 +357,35 @@ class PaginaConCita(TypedDict):
     tipo: str
     filename: str | None
     uri: str
+
+
+class ChunkPliego(TypedDict):
+    """Trozo de pliego para el contexto del asistente, en orden documental."""
+
+    documento_id: int
+    tipo: str
+    filename: str | None
+    chunk_index: int
+    texto: str
+    #: Ausente en los trozos que ``services.rag.context`` chunkea al vuelo.
+    page_number: NotRequired[int | None]
+
+
+class ChunkCercano(ChunkPliego):
+    """Trozo de :meth:`DocumentosRepository.search_chunks_by_embedding`."""
+
+    embedding_version: str | None
+    #: Similitud coseno (``1 - distancia``).
+    score: float
+
+
+class TextoDocumento(TypedDict):
+    """Texto entero de un documento extraído (fallback sin chunks)."""
+
+    id: int
+    tipo: str
+    filename: str | None
+    texto: str
 
 
 class DocumentoPorTrocear(TypedDict):
@@ -1944,9 +1973,7 @@ class DocumentosRepository:
     # ``list_by_licitacion`` (más arriba) sirve tanto al bloque Documentos de
     # la UI como al contexto del asistente IA.
 
-    def list_chunks_by_licitacion(
-        self, licitacion_id: str, limit: int = 200
-    ) -> list[dict[str, Any]]:
+    def list_chunks_by_licitacion(self, licitacion_id: str, limit: int = 200) -> list[ChunkPliego]:
         """Chunks de pliego de una licitación en orden documental.
 
         Orden: legal → technical → additional, y dentro de cada documento por
@@ -1966,7 +1993,7 @@ class DocumentosRepository:
                 "dc.documento_id, dc.chunk_index LIMIT %s",
                 (licitacion_id, max(1, min(int(limit), 1000))),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ChunkPliego, rows_to_dicts(cur))
 
     def search_chunks_fts(
         self,
@@ -2054,7 +2081,7 @@ class DocumentosRepository:
         *,
         limit: int = 24,
         embedding_version: str | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[ChunkCercano]:
         """Chunks de la licitación ordenados por cercanía coseno a ``embedding``.
 
         Es el camino de serving del plan Pliegos+RAG F8: los embeddings que el
@@ -2093,15 +2120,15 @@ class DocumentosRepository:
                     base + "AND dc.embedding_version = %s " + cola,
                     (vec, licitacion_id, embedding_version, vec, tope),
                 )
-                filas = rows_to_dicts(cur)
+                filas = typed_rows(ChunkCercano, rows_to_dicts(cur))
                 if filas:
                     return filas
             cur = c.execute(base + cola, (vec, licitacion_id, vec, tope))
-            return rows_to_dicts(cur)
+            return typed_rows(ChunkCercano, rows_to_dicts(cur))
 
     def list_textos_by_licitacion(
         self, licitacion_id: str, limit: int = 10
-    ) -> list[dict[str, Any]]:
+    ) -> list[TextoDocumento]:
         """Texto completo de los documentos ya extraídos de una licitación.
 
         Fallback para licitaciones cuyo texto está extraído pero el job de
@@ -2117,7 +2144,7 @@ class DocumentosRepository:
                 "LIMIT %s",
                 (licitacion_id, max(1, min(int(limit), 100))),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(TextoDocumento, rows_to_dicts(cur))
 
     def count_chunks(self, documento_id: int) -> int:
         with connect_read() as c:

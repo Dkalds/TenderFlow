@@ -285,9 +285,9 @@ def _puntuacion_pgvector(licitacion_id: str) -> dict[tuple[int, int], float] | N
                 limit=24,
                 embedding_version=settings.EMBEDDING_VERSION,
             ):
-                if fila.get("page_number") is None:
+                if (pagina := fila.get("page_number")) is None:
                     continue
-                clave = (int(fila["documento_id"]), int(fila["page_number"]))
+                clave = (int(fila["documento_id"]), int(pagina))
                 puntos[clave] = max(puntos.get(clave, 0.0), float(fila.get("score") or 0.0))
     except Exception:
         log.warning("fact_sheet_pgvector_failed", licitacion_id=licitacion_id, exc_info=True)
