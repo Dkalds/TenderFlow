@@ -19,6 +19,7 @@ from prometheus_client import REGISTRY
 import services.dedupe as sd
 from db.repositories import dedupe as dedupe_repo
 from db.sql_fragments import plegar_organo
+from shared.identidad_placsp import expediente_comparable
 
 _UUID = "38d06b2c-6449-44f1-b47f-60ef10cc0ff6"
 _UUID2 = "11111111-2222-3333-4444-555555555555"
@@ -47,11 +48,12 @@ class _Repo:
         self.marcas: list[tuple[str, str, str, float, str]] = []
         self.cursores: dict[str, str] = {}
         self.pedido_desde: list[str] = []
+        self.referencias_pedidas: list[tuple[str, list[str], list[str], list[str]]] = []
         parches = {
             "filas_nuevas_de_fuente": self._nuevas,
             "iter_filas_de_otras_fuentes_por_expediente": lambda _f, _e: self.otras,
             "iter_filas_publicables_de_organos": self._publicables,
-            "iter_candidatas_por_referencia": lambda *_: self.candidatas,
+            "iter_candidatas_por_referencia": self._por_referencia,
             "filas_por_id": lambda ids: [self.por_id[i] for i in ids if i in self.por_id],
             "es_canonica_visible": lambda canonica: canonica in self.visibles,
             "canonical_for": self._canonica,
@@ -69,6 +71,18 @@ class _Repo:
         if not watermark:
             return list(self.nuevas)
         return [f for f in self.nuevas if str(f.get("fecha_extraccion") or "") > watermark]
+
+    def _por_referencia(
+        self,
+        fuente: str,
+        expedientes: Sequence[str],
+        id_evls: Sequence[str],
+        procedimientos: Sequence[str],
+    ) -> list[dict[str, Any]]:
+        self.referencias_pedidas.append(
+            (fuente, list(expedientes), list(id_evls), list(procedimientos))
+        )
+        return self.candidatas
 
     def _publicables(self, organos: Sequence[str]) -> list[dict[str, Any]]:
         return [f for f in self.otras if plegar_organo(f.get("organo_contratacion")) in organos]
@@ -275,6 +289,18 @@ def test_cada_aviso_ted_cuelga_del_expediente_que_identifica_su_referencia(repo:
         "manda-evl": "EXP-1",
         "manda-ficha": f"pscp:{_UUID2}:2026/2",
     }
+    # Solo se piden candidatas para lo que los avisos referencian, sin repetir.
+    assert repo.referencias_pedidas == [
+        ("ted", [expediente_comparable("EXP-3")], ["EVL1", "EVL7"], [_UUID2, _UUID])
+    ]
+
+
+def test_retirar_marcas_que_tapan_dice_cuantas_quito(
+    repo: _Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(dedupe_repo, "retirar_marcas_que_tapan_una_licitacion", lambda: 3)
+
+    assert sd.retirar_marcas_que_tapan() == 3
 
 
 def test_detect_duplicados_por_referencia_confirma_y_cuenta_cada_par(repo: _Repo) -> None:
