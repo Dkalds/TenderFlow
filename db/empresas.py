@@ -11,14 +11,52 @@ en transacciones grandes (mismo motivo que ``replace_adjudicaciones_batch``).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypedDict, TypeVar
 
 from db.database import connect, now_utc_iso
+from db.repositories.base import rows_to_dicts, typed_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 T = TypeVar("T")
+
+
+class AdjudicacionSinEmpresa(TypedDict):
+    """Adjudicación pendiente de enlazar (:func:`fetch_unlinked`)."""
+
+    id: int
+    #: El ``WHERE`` descarta los ``NULL``.
+    nombre: str
+    nif: str | None
+    es_pyme: int | None
+
+
+class RevisionEmpresa(TypedDict):
+    """Entrada pendiente de ``empresa_review_queue`` con su candidato."""
+
+    id: int
+    nombre_original: str
+    alias_normalizado: str
+    nif: str | None
+    score: float
+    candidato_empresa_id: int | None
+    candidato_nombre: str | None
+    candidato_nif: str | None
+    created_at: str
+
+
+class EstadisticasResolucion(TypedDict):
+    """Cobertura del maestro de empresas sobre ``adjudicaciones``."""
+
+    adjudicaciones_total: int
+    adjudicaciones_enlazadas: int
+    pct_filas: float
+    importe_total: float
+    importe_enlazado: float
+    pct_importe: float
+    empresas: int
+    revisiones_pendientes: int
 
 
 def en_transaccion(fn: Callable[[object], T]) -> T:
@@ -183,7 +221,7 @@ def link_adjudicaciones(conn: Any, enlaces: Sequence[tuple[int, int]]) -> None:
 
 def fetch_unlinked(
     conn: Any, limit: int, after_id: int = 0, *, fuente: str | None = None
-) -> list[dict[str, Any]]:
+) -> list[AdjudicacionSinEmpresa]:
     """Adjudicaciones sin empresa_id, paginadas por id ascendente.
 
     ``after_id`` permite avanzar el cursor aunque algunas filas queden sin
@@ -222,8 +260,7 @@ def fetch_unlinked(
     params.append(limit)
 
     cur = conn.execute("".join(sql), tuple(params))
-    cols = [d[0] for d in cur.description]
-    return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+    return typed_rows(AdjudicacionSinEmpresa, rows_to_dicts(cur))
 
 
 def enqueue_review(
@@ -322,7 +359,7 @@ def normalizar_lote(*, desde_id: int, lote: int) -> tuple[int, int | None]:
         return int(cur.rowcount), int(filas[-1][0])
 
 
-def list_pending_reviews(limit: int = 100) -> list[dict[str, Any]]:
+def list_pending_reviews(limit: int = 100) -> list[RevisionEmpresa]:
     with connect() as c:
         cur = c.execute(
             "SELECT q.id, q.nombre_original, q.alias_normalizado, q.nif, q.score, "
@@ -333,8 +370,7 @@ def list_pending_reviews(limit: int = 100) -> list[dict[str, Any]]:
             "WHERE q.status = 'pending' ORDER BY q.score DESC LIMIT %s",
             (limit,),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return typed_rows(RevisionEmpresa, rows_to_dicts(cur))
 
 
 def apply_review(review_id: int, *, accept: bool, resolved_by: str = "") -> int | None:
@@ -380,7 +416,7 @@ def apply_review(review_id: int, *, accept: bool, resolved_by: str = "") -> int 
         return empresa_id
 
 
-def resolution_stats() -> dict[str, Any]:
+def resolution_stats() -> EstadisticasResolucion:
     """Métricas de cobertura del maestro: filas e importe enlazados."""
     with connect() as c:
         total, linked = c.execute(
