@@ -146,7 +146,8 @@ class TenderFactSheetsRepository:
                 "  SELECT DISTINCT d.licitacion_id FROM documento_pages dp "
                 # Un expediente con solo páginas de acta no tiene pliego que
                 # extraer (spec de las puntuaciones del acta, §3.3).
-                "  JOIN documentos d ON d.id = dp.documento_id AND d.tipo <> 'acta'"
+                "  JOIN documentos d ON d.id = dp.documento_id AND d.tipo <> 'acta' "
+                "  AND d.retirado_at IS NULL"
                 "), base AS ("
                 "  SELECT c.licitacion_id, l.tecnologia, l.ml_tecnologias, "
                 "  tf.licitacion_id IS NULL AS sin_ficha, tf.status, "
@@ -160,6 +161,10 @@ class TenderFactSheetsRepository:
                 "  WHERE tf.licitacion_id IS NULL "
                 "     OR tf.status = 'failed' "
                 "     OR tf.extraction_version != %s"
+                # La fuente retiró un documento después de hacerse la ficha: se
+                # rehace sin él (v194). Una vez rehecha, la condición se apaga.
+                "     OR EXISTS (SELECT 1 FROM documentos d WHERE d.licitacion_id = c.licitacion_id "
+                "        AND d.retirado_at > nucleo_iso_a_timestamptz(tf.updated_at))"
                 "), clasificados AS ("
                 "  SELECT b.*, "
                 "  CASE "
