@@ -26,7 +26,9 @@ from typing import Any
 # Desde v156 (2026-11-06) las columnas son ``double precision``. Un expediente
 # no reingerido desde entonces guarda el valor float4 promovido a float8 tal
 # cual: 24 bits de mantisa, ≤6e-8 de desvío relativo. 1e-7 cubre eso y ve
-# cambios reales desde 1 € en un contrato de 10 M€. No es 0 por esas filas.
+# cualquier cambio de más de 1 € en un contrato de 10 M€ (1 € justo es la
+# frontera: ``math.isclose`` compara con ``<=`` y lo da por igual). No es 0 por
+# esas filas.
 FLOAT_REL_TOL = 1e-7
 
 # Cota cuando uno de los dos valores sale de un snapshot de
