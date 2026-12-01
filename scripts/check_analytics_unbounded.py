@@ -78,7 +78,7 @@ _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 #: cuando corta. Medido entonces: 760 filas en la ventana de 365 días.
 #:
 #: `licitaciones_por_organo` salió también ese día, partida en dos: los KPIs
-#: (`organo_kpis`) y la estacionalidad (`forecast_monthly`) se agregan en SQL
+#: (`organo_kpis`) y la estacionalidad (`organo_publicaciones_por_mes`) se agregan en SQL
 #: sobre el órgano entero, y la lectura de filas solo alimenta el ranking, con
 #: `TOPE_RANKING` y `ranking_truncado`/`ranking_corte` en la respuesta.
 ALLOWLIST: frozenset[str] = frozenset(

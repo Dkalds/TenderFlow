@@ -12655,7 +12655,7 @@ export interface components {
             kpis?: components["schemas"]["OrganoKpis"];
             /**
              * Ranking Corte
-             * @description Con `ranking_truncado`, la fecha de publicación a partir de la cual (ella incluida, hacia atrás) ninguna licitación entra en el ranking. `null` con `ranking_truncado` significa que solo quedaron fuera las que no tienen fecha.
+             * @description Con `ranking_truncado`, el día de publicación (`YYYY-MM-DD`) a partir del cual (él incluido, hacia atrás) ninguna licitación entra en el ranking. `null` con `ranking_truncado` significa que solo quedaron fuera las que no tienen fecha.
              */
             ranking_corte?: string | null;
             /**

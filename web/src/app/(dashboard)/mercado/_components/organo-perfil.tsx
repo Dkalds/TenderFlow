@@ -159,9 +159,9 @@ export function OrganoPerfil({
             <AdjudicatariosCuota adjudicatarios={detalle.top_adjudicatarios ?? []} />
             <div className="flex min-w-0 flex-col gap-4">
               {detalle.estacionalidad?.length ? <CuandoPublica estacionalidad={detalle.estacionalidad} /> : null}
-              {detalle.top_scored?.length ? (
+              {detalle.top_scored?.length || detalle.ranking_truncado ? (
                 <MejorPuntuadas
-                  items={detalle.top_scored}
+                  items={detalle.top_scored ?? []}
                   truncado={detalle.ranking_truncado}
                   corte={detalle.ranking_corte}
                 />

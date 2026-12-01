@@ -3,8 +3,8 @@
 ``licitaciones_por_organo`` traía todas las licitaciones del órgano a pandas
 para sacar cuatro KPIs, una estacionalidad y un top 30 por score. Ahora:
 
-- los KPIs salen de ``organo_kpis`` y la estacionalidad de ``forecast_monthly``,
-  agregados sobre el órgano entero;
+- los KPIs salen de ``organo_kpis`` y la estacionalidad de
+  ``organo_publicaciones_por_mes``, agregados sobre el órgano entero;
 - solo el ranking lee filas, las ``TOPE_RANKING`` más recientes, y la respuesta
   declara el corte con ``ranking_truncado``/``ranking_corte`` (ADR-026, camino 2).
 
@@ -17,6 +17,7 @@ publicaciones; ahora cuentan todas.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 from unittest.mock import patch
 
@@ -63,6 +64,29 @@ def test_el_corte_saca_entera_la_fecha_que_parte_el_tope() -> None:
     assert corte == "2026-05-01"
 
 
+def test_el_corte_es_por_dia_aunque_el_dia_llegue_en_dos_formatos() -> None:
+    # En orden de texto descendente, la de hora va antes que la fecha sola del
+    # mismo día: comparando la cadena entera, B se quedaba dentro de un día que
+    # la respuesta dice excluir.
+    leidas = [
+        _fila("A", "2026-05-03"),
+        _fila("B", "2026-05-01T10:00:00+00:00"),
+        _fila("C", "2026-05-01"),
+        _fila("D", "2026-05-01"),
+    ]
+    with patch.object(od, "TOPE_RANKING", 3):
+        filas, corte = od._recortar(leidas)
+    assert [f["id_externo"] for f in filas] == ["A"]
+    assert corte == "2026-05-01"
+
+
+def test_con_el_corte_en_una_fila_con_hora_el_corte_es_su_dia() -> None:
+    leidas = [_fila("A", "2026-05-03"), _fila("B", "2026-05-01T18:00:00+00:00")]
+    with patch.object(od, "TOPE_RANKING", 1):
+        filas, corte = od._recortar(leidas)
+    assert ([f["id_externo"] for f in filas], corte) == (["A"], "2026-05-01")
+
+
 def test_con_el_corte_en_las_sin_fecha_quedan_todas_las_fechadas() -> None:
     leidas = [_fila("A", "2026-05-03"), _fila("B", None), _fila("C", None)]
     with patch.object(od, "TOPE_RANKING", 2):
@@ -71,24 +95,38 @@ def test_con_el_corte_en_las_sin_fecha_quedan_todas_las_fechadas() -> None:
     assert corte is None
 
 
-def test_si_el_corte_no_deja_filas_el_ranking_sale_vacio_y_declarado() -> None:
-    mismo_dia = [_fila(c, "2026-05-01") for c in "ABC"]
+def _detalle_sin_bd(leidas: list[Any], por_mes: list[dict[str, Any]], tope: int) -> Any:
     kpis = {"total": 3, "importe_total": 300_000.0, "con_importe": 3, "adjudicadas": 0}
     with (
-        patch.object(od, "TOPE_RANKING", 2),
+        patch.object(od, "TOPE_RANKING", tope),
         patch.object(od._repo, "organo_kpis", return_value=kpis),
-        patch.object(od._repo, "forecast_monthly", return_value=[{"mes": "2026-05", "valor": 3}]),
-        patch.object(od._repo, "licitaciones_por_organo", return_value=mismo_dia),
+        patch.object(od._repo, "organo_publicaciones_por_mes", return_value=por_mes),
+        patch.object(od._repo, "licitaciones_por_organo", return_value=leidas),
         patch.object(od._adj_repo, "top_adjudicatarios_por_organo", return_value=[]),
         patch.object(od._adj_repo, "lead_time_mediano_por_organo", return_value=None),
         patch.object(od._adj_repo, "mejor_adjudicacion_por_licitacion", return_value=[]),
         patch.object(od, "load_importe_percentiles"),
     ):
-        result = get_organo_detail(ORGANO, OrganoDetailFilters())
+        return get_organo_detail(ORGANO, OrganoDetailFilters())
+
+
+def test_si_el_corte_no_deja_filas_el_ranking_sale_vacio_y_declarado() -> None:
+    mismo_dia = [_fila(c, "2026-05-01") for c in "ABC"]
+
+    result = _detalle_sin_bd(mismo_dia, [{"mes": "2026-05", "publicaciones": 3}], tope=2)
 
     assert result.kpis.total_licitaciones == 3
     assert result.top_scored == []
     assert (result.ranking_truncado, result.ranking_corte) == (True, "2026-05-01")
+
+
+def test_un_mes_mal_escrito_se_salta_en_vez_de_tumbar_el_endpoint() -> None:
+    # Una fila antigua «2019-3-05» da el bucket «2019-3-»: pandas la dejaba en NaT.
+    por_mes = [{"mes": "2019-3-", "publicaciones": 1}, {"mes": "2026-05", "publicaciones": 2}]
+
+    result = _detalle_sin_bd([], por_mes, tope=5)
+
+    assert [(e.mes_numero, e.count) for e in result.estacionalidad] == [(5, 2)]
 
 
 # ── Paridad y corte contra Postgres ─────────────────────────────────────────
@@ -150,7 +188,20 @@ def _referencia_pandas(filas: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def test_paridad_con_el_calculo_en_pandas(tmp_db) -> None:
+@pytest.mark.parametrize(
+    ("organo", "filtros"),
+    [
+        pytest.param(ORGANO, OrganoDetailFilters(), id="sin-filtros"),
+        # El nombre llega tal cual está guardado, espacio final incluido, y con
+        # un filtro de fecha activo: las cinco piezas tienen que medir lo mismo.
+        pytest.param(
+            "ORG ESPACIO ", OrganoDetailFilters(fecha_desde=date(2025, 2, 1)), id="espacio-y-fecha"
+        ),
+    ],
+)
+def test_paridad_con_el_calculo_en_pandas(
+    tmp_db, organo: str, filtros: OrganoDetailFilters
+) -> None:
     filas = [
         _fila("PAR-1", "2025-01-15"),
         _fila("PAR-2", "2025-03-02"),
@@ -159,20 +210,26 @@ def test_paridad_con_el_calculo_en_pandas(tmp_db) -> None:
         _fila("PAR-5", "2026-01-20"),
         _fila("PAR-6", None),
     ]
+    for fila in filas:
+        fila["organo_contratacion"] = organo
     filas[1]["estado"] = "ADJ"
     filas[2]["importe"] = None
     filas[3]["importe"] = 2_500_000.0
-    _insertar([*filas, {**_fila("OTRO-1", "2025-02-01"), "organo_contratacion": "OTRO"}])
+    # Otro órgano, y el mismo nombre sin el espacio: ninguno puede colarse.
+    ajenas = [{**_fila("OTRO-1", "2025-02-01"), "organo_contratacion": "OTRO"}]
+    if organo != organo.strip():
+        ajenas.append({**_fila("OTRO-2", "2025-04-01"), "organo_contratacion": organo.strip()})
+    _insertar([*filas, *ajenas])
 
-    nuevo = get_organo_detail(ORGANO, OrganoDetailFilters())
+    nuevo = get_organo_detail(organo, filtros)
     with patch.object(od._repo, "licitaciones_por_organo", side_effect=_proyeccion_antigua):
-        con_la_proyeccion_antigua = get_organo_detail(ORGANO, OrganoDetailFilters())
+        con_la_proyeccion_antigua = get_organo_detail(organo, filtros)
     referencia = _referencia_pandas(
-        _proyeccion_antigua(ORGANO, od._to_repo_filters(OrganoDetailFilters()), limite=0)
+        _proyeccion_antigua(organo, od._to_repo_filters(filtros), limite=0)
     )
 
     assert nuevo.ranking_truncado is False
-    assert nuevo.kpis.total_licitaciones == referencia["total"] == 6
+    assert nuevo.kpis.total_licitaciones == referencia["total"] > 0
     assert nuevo.kpis.importe_total == pytest.approx(referencia["importe_total"])
     assert nuevo.kpis.importe_medio == pytest.approx(referencia["importe_medio"])
     assert nuevo.kpis.pct_adjudicado == pytest.approx(referencia["pct_adjudicado"])

@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import Any, TypedDict
 
 from db.database import connect_read
+from db.repositories.aggregates.calidad_forecast import PublicacionesMesFila
 from db.repositories.aggregates.filtros import (
     LicitacionesFilters,
     _build_where,
@@ -81,6 +82,30 @@ class ScoringMixin:
             con_importe=int(row[2]),
             adjudicadas=int(row[3]),
         )
+
+    def organo_publicaciones_por_mes(
+        self, organo: str, filters: LicitacionesFilters
+    ) -> list[PublicacionesMesFila]:
+        """(mes ``YYYY-MM``, publicaciones) de UN órgano, para su estacionalidad.
+
+        Mismo universo que :meth:`organo_kpis`: el ``organo`` se compara tal
+        cual llega, sin el ``strip`` del filtro ``organo`` de
+        ``build_licitaciones_where``, porque el ranking de órganos agrupa por el
+        valor guardado. El mes es el del texto (``substr``), como en
+        ``forecast_monthly``.
+        """
+        where, params = _build_where(filters)
+        sql = (
+            "SELECT substr(fecha_publicacion, 1, 7) AS mes, COUNT(*) AS publicaciones "
+            "FROM licitaciones "
+            f"WHERE {where} AND organo_contratacion = %s "
+            f"  AND {iso_guard('fecha_publicacion')} "
+            "GROUP BY mes ORDER BY mes"
+        )
+        with connect_read() as c:
+            return typed_rows(
+                PublicacionesMesFila, rows_to_dicts(c.execute(sql, [*params, organo]))
+            )
 
     def licitaciones_por_organo(
         self, organo: str, filters: LicitacionesFilters, *, limite: int

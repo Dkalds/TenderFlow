@@ -113,10 +113,16 @@ export function MejorPuntuadas({
   const visibles = items.slice(0, PUNTUADAS_EN_PERFIL);
   return (
     <section>
-      <SectionTitle as="h3" hint={`${formatNumber(visibles.length)} de ${formatNumber(items.length)}`}>
+      <SectionTitle
+        as="h3"
+        hint={items.length ? `${formatNumber(visibles.length)} de ${formatNumber(items.length)}` : undefined}
+      >
         Mejor puntuadas
       </SectionTitle>
-      <ul className="space-y-1.5">
+      {items.length ? null : (
+        <p className="text-tf-meta text-muted-foreground">Ninguna puntuada en el tramo que entra en el ranking.</p>
+      )}
+      <ul className="space-y-1.5" hidden={!items.length}>
         {visibles.map((s) => {
           const titulo = s.titulo ?? s.id_externo;
           const enlace = urlHttp(s.url);

@@ -9,7 +9,7 @@ estacionalidad y ranking) mide el mismo ámbito. Hasta 2026-08 cargaba
 las dos tablas completas a pandas en el proceso API — bloqueado en Render por
 el cortacircuitos full-table, que dejaba este endpoint vacío en producción.
 Desde el 2026-12-01 los KPIs (``organo_kpis``) y la estacionalidad
-(``forecast_monthly``) también se agregan en SQL, y ``licitaciones_por_organo``
+(``organo_publicaciones_por_mes``) también se agregan en SQL, y ``licitaciones_por_organo``
 solo alimenta el ranking: lee las ``TOPE_RANKING`` más recientes y, si el
 órgano tiene más, la respuesta lo declara con ``ranking_truncado`` y
 ``ranking_corte`` (ADR-026, camino 2). Todo lo demás sigue midiendo el órgano
@@ -23,7 +23,7 @@ loader raw tampoco traía esa columna derivada).
 from __future__ import annotations
 
 import math
-from dataclasses import replace
+import re
 from datetime import date
 from typing import Any
 
@@ -56,6 +56,9 @@ _adj_repo = AdjudicacionRepository()
 #: de 5.000; el p99,9 está en 2.522. Por encima, el ranking sale de las más
 #: recientes y la respuesta lo declara (`ranking_truncado`).
 TOPE_RANKING = 5000
+
+#: Un bucket de mes bien escrito (``YYYY-MM``).
+_MES = re.compile(r"\d{4}-\d{2}")
 
 
 # ---------------------------------------------------------------------------
@@ -131,8 +134,9 @@ class OrganoDetailResult(BaseModel):
     ranking_corte: str | None = Field(
         default=None,
         description=(
-            "Con `ranking_truncado`, la fecha de publicación a partir de la cual "
-            "(ella incluida, hacia atrás) ninguna licitación entra en el ranking. "
+            "Con `ranking_truncado`, el día de publicación (`YYYY-MM-DD`) a partir "
+            "del cual (él incluido, hacia atrás) ninguna licitación entra en el "
+            "ranking. "
             "`null` con `ranking_truncado` significa que solo quedaron fuera las "
             "que no tienen fecha."
         ),
@@ -266,14 +270,21 @@ def _estacionalidad(fechas: list[tuple[int, int]]) -> list[Estacionalidad]:
 def _recortar(leidas: list[OrganoLicitacionFila]) -> tuple[list[OrganoLicitacionFila], str | None]:
     """``(filas, corte)`` de una lectura que pasó el tope por una fila.
 
-    El corte es la fecha de publicación de la fila sobrante, y las leídas con
-    esa misma fecha también salen: así el ranking cubre todas las publicadas
-    después del corte y ninguna de esa fecha o anterior, sin un día a medias.
+    El corte es el **día** de publicación de la fila sobrante, y las leídas de
+    ese mismo día también salen: así el ranking cubre todas las publicadas
+    después del corte y ninguna de ese día o anterior. Por día y no por cadena
+    porque conviven ``2026-05-01`` y ``2026-05-01T10:00:00+00:00``, y comparando
+    el texto entero el corte dejaba dentro parte del día que dice excluir.
     Con el corte en las filas sin fecha (van al final), salen esas y el corte
     es ``None``: están todas las fechadas y ninguna sin fecha.
     """
-    corte = leidas[TOPE_RANKING]["fecha_publicacion"]
-    return [f for f in leidas[:TOPE_RANKING] if f["fecha_publicacion"] != corte], corte
+    sobrante = leidas[TOPE_RANKING]["fecha_publicacion"]
+    corte = sobrante[:10] if sobrante else None
+    return [f for f in leidas[:TOPE_RANKING] if _dia(f["fecha_publicacion"]) != corte], corte
+
+
+def _dia(fecha: str | None) -> str | None:
+    return fecha[:10] if fecha else None
 
 
 def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetailResult:
@@ -317,16 +328,17 @@ def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetail
         kpis.top_adjudicatario = top_adj[0].nombre
         kpis.top_adj_importe = top_adj[0].importe
 
-    # Estacionalidad: la serie mensual de `forecast_monthly`, la misma consulta
-    # que la estacionalidad de órgano de Mercado. Antes salía de parsear las
+    # Estacionalidad: publicaciones por mes en SQL. Antes salía de parsear las
     # fechas en pandas, que deduce el formato de la primera fila y descartaba
-    # como NaT las de otro formato (fecha sola frente a fecha con hora).
-    por_mes = _repo.forecast_monthly(replace(repo_filters, organo=organo), metric="count")
+    # como NaT las de otro formato (fecha sola frente a fecha con hora). Un mes
+    # mal escrito en una fila antigua (el CHECK de v59 no las cubre) se salta,
+    # como pandas lo dejaba en NaT.
     estacionalidad = _estacionalidad(
         [
             (int(fila["mes"][:4]), int(fila["mes"][5:7]))
-            for fila in por_mes
-            for _ in range(int(fila["valor"]))
+            for fila in _repo.organo_publicaciones_por_mes(organo, repo_filters)
+            if _MES.fullmatch(fila["mes"])
+            for _ in range(int(fila["publicaciones"]))
         ]
     )
 

@@ -39,6 +39,12 @@ describe("MejorPuntuadas", () => {
     expect(screen.getByText("Puntuadas entre las publicadas después del 12 mar 2024.")).toBeTruthy();
   });
 
+  it("con el corte y sin ninguna puntuada lo declara igual", () => {
+    pintar({ items: [], truncado: true, corte: "2024-03-12" });
+    expect(screen.getByText("Ninguna puntuada en el tramo que entra en el ranking.")).toBeTruthy();
+    expect(screen.getByText("Puntuadas entre las publicadas después del 12 mar 2024.")).toBeTruthy();
+  });
+
   it("con el corte en las que no tienen fecha lo dice así", () => {
     pintar({ truncado: true, corte: null });
     expect(screen.getByText("Puntuadas entre las que tienen fecha de publicación.")).toBeTruthy();
