@@ -20,6 +20,7 @@
 import { PanelError } from "@/components/console/panel";
 
 import { useUtesData } from "../_hooks/use-utes-data";
+import { alcanceDeLosPares } from "../_hooks/utes-series";
 import { UtesAlianzas } from "./utes-alianzas";
 import { UtesCabecera } from "./utes-cabecera";
 import { UtesEvolucion } from "./utes-evolucion";
@@ -47,6 +48,8 @@ export default function UtesView() {
   }
 
   const utes = data?.top_miembros ?? [];
+  // La red y la lista pintan los mismos pares: las dos dicen de dónde salen.
+  const alcance = alcanceDeLosPares(data?.socios_truncado, data?.socios_corte);
 
   return (
     <div className="space-y-4">
@@ -55,9 +58,15 @@ export default function UtesView() {
       <UtesKpis kpis={data?.kpis} comparativa={data?.tabla_comparativa} isLoading={isLoading} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <UtesRed red={red} isLoading={isLoading} onElegir={elegirEmpresa} />
+        <UtesRed red={red} isLoading={isLoading} onElegir={elegirEmpresa} alcance={alcance} />
         <div className="flex min-w-0 flex-col gap-4">
-          <UtesAlianzas filas={alianzas} elegida={red.elegida} isLoading={isLoading} onElegir={elegirEmpresa} />
+          <UtesAlianzas
+            filas={alianzas}
+            elegida={red.elegida}
+            isLoading={isLoading}
+            onElegir={elegirEmpresa}
+            alcance={alcance}
+          />
           <UtesEvolucion serie={evolucion} isLoading={isLoading} />
         </div>
       </div>

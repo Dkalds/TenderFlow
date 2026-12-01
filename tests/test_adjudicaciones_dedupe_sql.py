@@ -58,7 +58,11 @@ _ANALITICAS = [
     ("ute_kpis", {"pattern": "UTE"}, {"pattern": "UTE", "ccaa_filter": ("Madrid",)}),
     ("ute_top_miembros", {"pattern": "UTE"}, {"pattern": "UTE", "fecha_hasta": "2026-12-31"}),
     ("ute_evolucion", {"pattern": "UTE"}, {"pattern": "UTE", "ccaa_filter": ("Madrid",)}),
-    ("load_ute_rows", {"pattern": "UTE"}, {"pattern": "UTE", "fecha_desde": "2026-01-01"}),
+    (
+        "load_ute_rows",
+        {"pattern": "UTE", "limite": 10},
+        {"pattern": "UTE", "fecha_desde": "2026-01-01", "limite": 10},
+    ),
 ]
 
 

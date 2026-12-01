@@ -4,7 +4,9 @@ ADR-023: la ventana de vencimientos se trae como proyección ACOTADA desde
 Postgres (``AggregateRepository.pipeline_window`` — solo las filas con
 ``fecha_limite`` dentro de la ventana pedida, con los filtros en el WHERE) y
 los buckets/scoring posteriores operan en pandas sobre ese resultado ya
-pequeño. Hasta 2026-08 este módulo cargaba la tabla completa al proceso API —
+pequeño. Desde el 2026-12-01 la lectura lleva tope (``TOPE_VENTANA``) y, si lo
+alcanza, la respuesta lo declara con ``truncado``/``cubre_hasta`` (ADR-026,
+camino 2). Hasta 2026-08 este módulo cargaba la tabla completa al proceso API —
 bloqueado en Render por el cortacircuitos full-table, que dejaba el endpoint
 vacío en producción. El contexto de percentiles del scoring viene de SQL
 (``importe_percentiles``), no de materializar la tabla.
@@ -13,6 +15,7 @@ vacío en producción. El contexto de percentiles del scoring viene de SQL
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -25,6 +28,13 @@ from services.analytics.scoring_signals import load_importe_percentiles
 log = get_logger(__name__)
 
 _repo = AggregateRepository()
+
+#: Filas de la ventana que se leen como mucho. El scoring de «Calientes» es
+#: Python sobre cada fila, así que no hay agregado SQL que lo sustituya
+#: (ADR-026, camino 2). Medido el 2026-12-01 en producción: 760 licitaciones
+#: con plazo en los próximos 365 días (704 a 30 días); el tope deja margen
+#: para unas seis veces eso antes de cortar.
+TOPE_VENTANA = 5000
 
 
 # ---------------------------------------------------------------------------
@@ -93,14 +103,14 @@ class PipelineResult(BaseModel):
     total_en_plazo: int = 0
     vencen_7d: int = 0
     vencen_30d: int = 0
-    # Dimensión económica del pipeline (suma de importe sobre el dataset completo
-    # de la ventana, no solo los `limit` items devueltos). Antes el frontend no
+    # Dimensión económica del pipeline (suma de importe sobre toda la ventana
+    # leída —ver `truncado`—, no solo los `limit` items devueltos). Antes el frontend no
     # tenía forma de mostrar "cuánto € hay en juego" sin re-derivarlo.
     valor_total: float = 0.0
     valor_7d: float = 0.0
     valor_30d: float = 0.0
     # Oportunidades con score de banda "Caliente" (≥75) dentro de la ventana
-    # completa, no solo los `limit` items devueltos.
+    # leída, no solo los `limit` items devueltos.
     calientes: int = 0
     valor_calientes: float = 0.0
     # Sin consumidor en `web/` desde el rework de Pipeline & Alertas
@@ -112,6 +122,24 @@ class PipelineResult(BaseModel):
     por_horizonte: list[HorizonteCount] = Field(default_factory=list)
     por_trimestre: list[TrimestreCount] = Field(default_factory=list)
     urgencia_valor: list[UrgenciaValorPoint] = Field(default_factory=list)
+    # ADR-026, camino 2: la ventana se lee con tope (las de plazo más próximo),
+    # y todo lo de arriba se calcula sobre lo leído.
+    truncado: bool = Field(
+        default=False,
+        description=(
+            "La ventana tenía más licitaciones que el tope de lectura del "
+            "pipeline: los totales, los KPIs y las listas cubren solo las de "
+            "plazo anterior a `cubre_hasta`."
+        ),
+    )
+    cubre_hasta: str | None = Field(
+        default=None,
+        description=(
+            "Con `truncado`, el primer plazo que quedó fuera: están todas las "
+            "licitaciones de la ventana con `fecha_limite` anterior y ninguna "
+            "a partir de él. `null` si la ventana se leyó entera."
+        ),
+    )
 
 
 def _to_repo_filters(filters: PipelineFilters) -> LicitacionesFilters:
@@ -131,6 +159,20 @@ def _to_repo_filters(filters: PipelineFilters) -> LicitacionesFilters:
 # ---------------------------------------------------------------------------
 
 
+def _recortar(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str | None]:
+    """``(filas, cubre_hasta)``: las filas leídas, sin el plazo que el tope partió.
+
+    ``rows`` llega ordenada por plazo con hasta ``TOPE_VENTANA + 1`` filas. Si
+    sobra la última, el corte cae en su plazo, y las leídas con ese mismo plazo
+    también salen: así ``cubre_hasta`` es una frontera limpia —todo lo anterior
+    está, nada de ese plazo en adelante— y no un plazo a medias.
+    """
+    if len(rows) <= TOPE_VENTANA:
+        return rows, None
+    corte = rows[TOPE_VENTANA]["fecha_limite"]
+    return [r for r in rows[:TOPE_VENTANA] if r["fecha_limite"] != corte], str(corte)
+
+
 def get_pipeline(filters: PipelineFilters) -> PipelineResult:
     """Compute upcoming deadlines and urgency alerts."""
     log.info("analytics_pipeline_start", dias=filters.dias, limit=filters.limit)
@@ -140,10 +182,13 @@ def get_pipeline(filters: PipelineFilters) -> PipelineResult:
         hoy_iso=hoy.isoformat(),
         # (fecha_limite - hoy).days <= dias  ⟺  fecha_limite < hoy + (dias+1)d
         hasta_iso=(hoy + timedelta(days=filters.dias + 1)).isoformat(),
+        limite=TOPE_VENTANA + 1,
     )
+    rows, cubre_hasta = _recortar(rows)
+    vacio = PipelineResult(truncado=cubre_hasta is not None, cubre_hasta=cubre_hasta)
     if not rows:
         log.info("analytics_pipeline_done", total=0)
-        return PipelineResult()
+        return vacio
 
     all_df = pd.DataFrame(rows)
     all_df = all_df.assign(
@@ -155,13 +200,13 @@ def get_pipeline(filters: PipelineFilters) -> PipelineResult:
     all_df = all_df[all_df["fecha_limite_dt"] > hoy_ts]
     if all_df.empty:
         log.info("analytics_pipeline_done", total=0)
-        return PipelineResult()
+        return vacio
     all_df = all_df.copy()
     all_df["dias_restantes"] = (all_df["fecha_limite_dt"] - hoy_ts).dt.days
     all_df = all_df[all_df["dias_restantes"] <= filters.dias]
     if all_df.empty:
         log.info("analytics_pipeline_done", total=0)
-        return PipelineResult()
+        return vacio
 
     total_en_plazo = len(all_df)
     vencen_7d = int((all_df["dias_restantes"] <= 7).sum())
@@ -273,6 +318,8 @@ def get_pipeline(filters: PipelineFilters) -> PipelineResult:
         por_horizonte=por_horizonte,
         por_trimestre=por_trimestre,
         urgencia_valor=urgencia_valor,
+        truncado=vacio.truncado,
+        cubre_hasta=vacio.cubre_hasta,
     )
     log.info(
         "analytics_pipeline_done",

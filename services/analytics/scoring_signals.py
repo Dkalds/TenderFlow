@@ -5,10 +5,12 @@ Carga y cachea tres señales agregadas a partir de datos reales:
 - **CompetenciaStats**: media de ofertas recibidas por segmento CPV-4 en 24
   meses, más media global de fallback.
 - **MargenStats**: p50 de baja esperada por licitación (desde ``predicciones_baja``),
-  baja media histórica por CPV-4, y media global de fallback. Distingue por fila
-  si el p50 lo escribió un **modelo** o el **baseline histórico** (columna
+  baja media histórica por CPV-4, y media global de fallback. Cuenta cuántos p50
+  escribió un **modelo** y cuántos el **baseline histórico** (columna
   ``model_version``) y publica el resumen en ``MargenStats.origen``, que la
-  salud de señales expone como ``margen_origen``.
+  salud de señales expone como ``margen_origen``. El p50 por licitación es la
+  excepción a lo de abajo: no se cachea, se lee por request para las
+  licitaciones puntuadas (``con_p50_del_lote``).
 - **ImportePercentiles**: P10/P90 de importe del universo puntuable, que es la
   referencia contra la que normaliza la dimensión ``importe``.
 
@@ -26,7 +28,7 @@ from __future__ import annotations
 
 import time
 from calendar import monthrange
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from db.repositories.aggregates import AggregateRepository
@@ -83,19 +85,19 @@ class CompetenciaStats:
 class MargenStats:
     """Estadísticas de margen / baja esperada."""
 
-    # p50 de baja esperada por licitacion_id (de predicciones_baja)
+    # p50 de baja esperada por licitacion_id (de predicciones_baja). El loader
+    # cacheado lo deja vacío: lo rellena por request ``con_p50_del_lote`` con
+    # solo las licitaciones que se puntúan (C3.2).
     p50_por_licitacion: dict[str, float] = field(default_factory=dict)
     # baja media histórica por segmento CPV-4 (de adjudicaciones 24 meses)
     baja_media_por_cpv4: dict[str, float] = field(default_factory=dict)
     # baja media global (fallback de último recurso)
     baja_media_global: float | None = None
     status: str = SIGNAL_VACIA
-    # Conteo por origen de las filas de ``predicciones_baja`` leídas. No se
-    # guarda el origen **por fila** a propósito: el score no lo usa (todas las
-    # filas puntúan igual, que es el contrato actual) y un dict paralelo de
-    # cientos de miles de entradas duplicaría el coste de memoria del loader,
-    # que es justo lo que la purga viene a arreglar. Con los dos conteos se
-    # responde la pregunta que la salud tiene que contestar.
+    # Conteo por origen de las filas de ``predicciones_baja`` con p50, contado
+    # en SQL. No se guarda el origen **por fila** a propósito: el score no lo
+    # usa (todas las filas puntúan igual, que es el contrato actual). Con los
+    # dos conteos se responde la pregunta que la salud tiene que contestar.
     n_modelo: int = 0
     n_baseline: int = 0
 
@@ -255,38 +257,23 @@ def _load_margen_stats_raw(cutoff_months: int = 24) -> MargenStats:
         # modelo y la del baseline histórico se guardan en las mismas columnas y
         # solo esa distingue una de otra.
         #
-        # Sin WHERE, igual que antes: el job de ML solo predice licitaciones
-        # abiertas, pero el modo page-aligned del Detalle puntúa filas de
-        # expedientes ya cerrados, y un JOIN de higiene contra el universo vivo
-        # les quitaría el margen en silencio. Lo que impide que la tabla crezca
-        # sin control es la purga del job de ML (`purgar_predicciones_cerradas`),
-        # no un filtro de lectura.
-        rows_pred = _repo_predicciones.baja_p50_con_origen()
-        p50_por_licitacion: dict[str, float] = {}
-        n_modelo = 0
-        n_baseline = 0
-        for r in rows_pred:
-            if r["licitacion_id"] is None or r["p50"] is None:
-                continue
-            p50_por_licitacion[str(r["licitacion_id"])] = float(r["p50"])
-            if r.get("model_version") is None:
-                n_baseline += 1
-            else:
-                n_modelo += 1
+        #
+        # Aquí solo se cuentan: el p50 de cada licitación se lee por request y
+        # por ids en `con_p50_del_lote` (C3.2), en vez de cachear la tabla entera.
+        n_modelo, n_baseline = _repo_predicciones.baja_conteo_por_origen()
         baja_media_por_cpv4, baja_media_global = bajas_medias_del_scoring(cutoff)
         log.info(
             "scoring_signals_margen_cargada",
-            predicciones=len(p50_por_licitacion),
+            predicciones=n_modelo + n_baseline,
             predicciones_modelo=n_modelo,
             predicciones_baseline=n_baseline,
             segmentos=len(baja_media_por_cpv4),
             ms=round((time.perf_counter() - inicio) * 1000, 1),
         )
         hay_datos = (
-            bool(p50_por_licitacion) or bool(baja_media_por_cpv4) or baja_media_global is not None
+            n_modelo + n_baseline > 0 or bool(baja_media_por_cpv4) or baja_media_global is not None
         )
         return MargenStats(
-            p50_por_licitacion=p50_por_licitacion,
             baja_media_por_cpv4=baja_media_por_cpv4,
             baja_media_global=baja_media_global,
             n_modelo=n_modelo,
@@ -369,8 +356,25 @@ def load_competencia_stats() -> CompetenciaStats:
 
 
 def load_margen_stats() -> MargenStats:
-    """Devuelve MargenStats cacheadas (TTL + señal de ingesta)."""
+    """Devuelve MargenStats cacheadas (TTL + señal de ingesta), sin p50 por id."""
     return _margen_cache.get(_load_margen_stats_raw, degraded=_es_error)
+
+
+def con_p50_del_lote(stats: MargenStats, ids: list[str]) -> MargenStats:
+    """``stats`` con el p50 de baja de las licitaciones ``ids``, leído por ids.
+
+    Sin consulta cuando el conteo cacheado dice que no hay predicciones (o la
+    señal ya falló): el resultado sería vacío igualmente. Si la lectura falla,
+    el margen se marca ``error`` y puntúa con la media del segmento.
+    """
+    if stats.status == SIGNAL_ERROR or stats.n_modelo + stats.n_baseline == 0:
+        return stats
+    try:
+        p50 = _repo_predicciones.baja_p50_por_ids(ids)
+    except Exception as exc:
+        log.warning("scoring_signals_margen_p50_error", error=str(exc))
+        return replace(stats, status=SIGNAL_ERROR)
+    return replace(stats, p50_por_licitacion=p50)
 
 
 def load_importe_percentiles() -> ImportePercentiles:

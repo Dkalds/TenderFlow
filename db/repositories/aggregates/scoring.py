@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import Any, TypedDict
 
 from db.database import connect_read
+from db.repositories.aggregates.calidad_forecast import PublicacionesMesFila
 from db.repositories.aggregates.filtros import (
     LicitacionesFilters,
     _build_where,
@@ -21,6 +22,14 @@ from db.sql_fragments import (
     iso_guard,
 )
 from shared.estados import ESTADOS_CERRADOS, abierta_sql_marcadores
+
+
+class OrganoKpisFila(TypedDict):
+    total: int
+    importe_total: float
+    #: Licitaciones con importe: el denominador del importe medio.
+    con_importe: int
+    adjudicadas: int
 
 
 class OrganoLicitacionFila(TypedDict):
@@ -49,16 +58,68 @@ class ScoringMixin:
 
     # ── Drill-down por órgano ────────────────────────────────────────────
 
-    def licitaciones_por_organo(
-        self, organo: str, filters: LicitacionesFilters
-    ) -> list[OrganoLicitacionFila]:
-        """Proyección ACOTADA de las licitaciones de UN órgano (ADR-023).
+    def organo_kpis(self, organo: str, filters: LicitacionesFilters) -> OrganoKpisFila:
+        """KPIs del drill-down de UN órgano, agregados sobre todas sus licitaciones.
 
-        El scoring y la estacionalidad del drill-down operan en pandas sobre
-        este subconjunto — acotado por definición al órgano pedido.
-        ``fecha_limite`` está porque el ranking usa el motor de scoring real,
-        que puntúa el plazo: sin esa columna todas las filas del drill-down
-        saldrían marcadas ``sin_plazo``.
+        Mismo universo que :meth:`licitaciones_por_organo` (mismo ``WHERE``),
+        pero sin su tope: el panel enseña «N licitaciones» y enlaza a ellas, así
+        que el total no puede salir de una muestra.
+        """
+        where, params = _build_where(filters)
+        sql = (
+            "SELECT COUNT(*), COALESCE(SUM(importe), 0), COUNT(importe), "
+            "       COUNT(*) FILTER (WHERE estado = 'ADJ') "
+            "FROM licitaciones "
+            f"WHERE {where} AND organo_contratacion = %s"
+        )
+        with connect_read() as c:
+            row = c.execute(sql, [*params, organo]).fetchone()
+        if row is None:
+            return OrganoKpisFila(total=0, importe_total=0.0, con_importe=0, adjudicadas=0)
+        return OrganoKpisFila(
+            total=int(row[0]),
+            importe_total=float(row[1]),
+            con_importe=int(row[2]),
+            adjudicadas=int(row[3]),
+        )
+
+    def organo_publicaciones_por_mes(
+        self, organo: str, filters: LicitacionesFilters
+    ) -> list[PublicacionesMesFila]:
+        """(mes ``YYYY-MM``, publicaciones) de UN órgano, para su estacionalidad.
+
+        Mismo universo que :meth:`organo_kpis`: el ``organo`` se compara tal
+        cual llega, sin el ``strip`` del filtro ``organo`` de
+        ``build_licitaciones_where``, porque el ranking de órganos agrupa por el
+        valor guardado. El mes es el del texto (``substr``), como en
+        ``forecast_monthly``.
+        """
+        where, params = _build_where(filters)
+        sql = (
+            "SELECT substr(fecha_publicacion, 1, 7) AS mes, COUNT(*) AS publicaciones "
+            "FROM licitaciones "
+            f"WHERE {where} AND organo_contratacion = %s "
+            f"  AND {iso_guard('fecha_publicacion')} "
+            "GROUP BY mes ORDER BY mes"
+        )
+        with connect_read() as c:
+            return typed_rows(
+                PublicacionesMesFila, rows_to_dicts(c.execute(sql, [*params, organo]))
+            )
+
+    def licitaciones_por_organo(
+        self, organo: str, filters: LicitacionesFilters, *, limite: int
+    ) -> list[OrganoLicitacionFila]:
+        """Las ``limite`` licitaciones más recientes de UN órgano, para su ranking.
+
+        El ranking usa el motor de scoring, que es Python sobre cada fila: no
+        hay agregado SQL que lo sustituya, así que la lectura lleva tope y quien
+        llama declara el corte (ADR-026, camino 2). Los KPIs y la estacionalidad
+        no salen de aquí sino de agregados sin tope.
+
+        Más recientes primero porque son las que pueden puntuar: un expediente
+        viejo ya no tiene plazo. ``fecha_limite`` está porque el score puntúa el
+        plazo: sin ella todas las filas saldrían ``sin_plazo``.
         """
         where, params = _build_where(filters)
         sql = (
@@ -66,11 +127,12 @@ class ScoringMixin:
             "       tipo_contrato, estado, fecha_publicacion, fecha_limite, "
             "       ccaa, tecnologia, url "
             "FROM licitaciones "
-            f"WHERE {where} AND organo_contratacion = %s"
+            f"WHERE {where} AND organo_contratacion = %s "
+            "ORDER BY fecha_publicacion DESC NULLS LAST, id_externo LIMIT %s"
         )
         with connect_read() as c:
             return typed_rows(
-                OrganoLicitacionFila, rows_to_dicts(c.execute(sql, [*params, organo]))
+                OrganoLicitacionFila, rows_to_dicts(c.execute(sql, [*params, organo, limite]))
             )
 
     # ── Scoring / pipeline: proyecciones acotadas y contexto ─────────────
@@ -408,19 +470,23 @@ class ScoringMixin:
         *,
         hoy_iso: str,
         hasta_iso: str,
+        limite: int,
     ) -> list[dict[str, Any]]:
         """Licitaciones con fecha_limite en (hoy, hoy+dias] — la ventana del pipeline.
 
-        Proyección acotada por construcción: la ventana de vencimientos (≤365
-        días) es una fracción pequeña de la tabla, y los buckets/scoring
-        posteriores operan en Python sobre ese resultado ya reducido.
+        Como mucho ``limite`` filas, las de plazo más próximo (ADR-026, camino
+        2): el scoring de la ventana es Python, así que no hay agregado SQL que
+        la sustituya. Quien llama pide una fila de más para saber si cortó y lo
+        declara en la respuesta. El corte no depende del desempate —quien llama
+        saca entero el plazo que parte el tope—; ``id_externo`` solo fija el
+        orden de los empates en lo que se devuelve.
         """
         where, params = _build_where(filters, presentacion=True)
         guard = iso_guard("fecha_limite")
         sql = (
             f"SELECT {self._SCORING_COLS} FROM licitaciones "
             f"WHERE {where} AND {guard} AND fecha_limite > %s AND fecha_limite < %s "
-            "ORDER BY fecha_limite"
+            "ORDER BY fecha_limite, id_externo LIMIT %s"
         )
         with connect_read() as c:
-            return rows_to_dicts(c.execute(sql, [*params, hoy_iso, hasta_iso]))
+            return rows_to_dicts(c.execute(sql, [*params, hoy_iso, hasta_iso, limite]))

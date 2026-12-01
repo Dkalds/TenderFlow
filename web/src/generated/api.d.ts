@@ -12662,6 +12662,17 @@ export interface components {
             /** Estacionalidad */
             estacionalidad?: components["schemas"]["Estacionalidad"][];
             kpis?: components["schemas"]["OrganoKpis"];
+            /**
+             * Ranking Corte
+             * @description Con `ranking_truncado`, el día de publicación (`YYYY-MM-DD`) a partir del cual (él incluido, hacia atrás) ninguna licitación entra en el ranking. `null` con `ranking_truncado` significa que solo quedaron fuera las que no tienen fecha.
+             */
+            ranking_corte?: string | null;
+            /**
+             * Ranking Truncado
+             * @description El órgano tiene más licitaciones que el tope del ranking: `top_scored` sale solo de las publicadas después de `ranking_corte`. Los KPIs, los adjudicatarios y la estacionalidad las cuentan todas.
+             * @default false
+             */
+            ranking_truncado: boolean;
             /** Top Adjudicatarios */
             top_adjudicatarios?: components["schemas"]["TopAdjudicatario"][];
             /** Top Scored */
@@ -13504,6 +13515,11 @@ export interface components {
              * @default 0
              */
             calientes: number;
+            /**
+             * Cubre Hasta
+             * @description Con `truncado`, el primer plazo que quedó fuera: están todas las licitaciones de la ventana con `fecha_limite` anterior y ninguna a partir de él. `null` si la ventana se leyó entera.
+             */
+            cubre_hasta?: string | null;
             /** Por Horizonte */
             por_horizonte?: components["schemas"]["HorizonteCount"][];
             /** Por Trimestre */
@@ -13513,6 +13529,12 @@ export interface components {
              * @default 0
              */
             total_en_plazo: number;
+            /**
+             * Truncado
+             * @description La ventana tenía más licitaciones que el tope de lectura del pipeline: los totales, los KPIs y las listas cubren solo las de plazo anterior a `cubre_hasta`.
+             * @default false
+             */
+            truncado: boolean;
             /** Upcoming */
             upcoming?: components["schemas"]["PipelineEntry"][];
             /** Urgencia Valor */
@@ -17224,8 +17246,19 @@ export interface components {
             /** Evolucion */
             evolucion?: components["schemas"]["UTEEvolucion"][];
             kpis?: components["schemas"]["UTEKpis"];
+            /**
+             * Socios Corte
+             * @description Con `socios_truncado`, el día de adjudicación (`YYYY-MM-DD`) a partir del cual (él incluido, hacia atrás) ninguna adjudicación entra en los socios. `null` con `socios_truncado` significa que solo quedaron fuera las que no tienen fecha.
+             */
+            socios_corte?: string | null;
             /** Socios Frecuentes */
             socios_frecuentes?: components["schemas"]["UTESocioPar"][];
+            /**
+             * Socios Truncado
+             * @description El ámbito tiene más adjudicaciones a UTE que el tope de lectura de los socios: `socios_frecuentes` sale solo de las adjudicadas después de `socios_corte`. Los KPIs, los miembros y la evolución las cuentan todas.
+             * @default false
+             */
+            socios_truncado: boolean;
             tabla_comparativa?: components["schemas"]["UTEComparacion"];
             /** Top Miembros */
             top_miembros?: components["schemas"]["UTEMiembro"][];

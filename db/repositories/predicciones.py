@@ -58,36 +58,49 @@ class PrediccionesRepository:
             return {"filas": 0, "ultimo_computed_at": None}
         return {"filas": int(row[0] or 0), "ultimo_computed_at": row[1]}
 
-    def baja_p50_con_origen(self) -> list[dict[str, Any]]:
-        """``(licitacion_id, p50, model_version)`` de todas las predicciones de baja.
+    # La señal de margen del scoring lee ``predicciones_baja`` por dos caminos,
+    # los dos acotados (C3.2). Hasta el 2026-12-01 era una sola lectura de la
+    # tabla entera —cientos de miles de filas a un dict cacheado— para usar,
+    # por request, el p50 de las pocas licitaciones puntuadas y dos conteos.
+    #
+    # Las dos leen solo la fila **agregada** (``lote_numero IS NULL``): la señal
+    # es por expediente, y con las filas por lote de v140 dentro el p50 de un
+    # lote cualquiera pisaría al del expediente. ``uq_pred_baja_expediente``
+    # garantiza una fila agregada por licitación. No filtran por el universo
+    # vivo: el modo page-aligned del Detalle puntúa expedientes ya cerrados, y
+    # lo que evita que la tabla crezca es :meth:`purgar_cerradas`.
 
-        ``model_version`` es la pieza que faltaba aguas abajo: ``services/ml/
-        scoring.py`` escribe en esta misma tabla las filas del **modelo**
-        (``model_version = int``) y las del **baseline histórico**
-        (``model_version = NULL``), distinción que preserva con cuidado en el
-        resumen del job (``degradado``) y que el consumidor de la señal de
-        margen perdía al leer solo ``licitacion_id, p50``. Un p50 de la media
-        del segmento y un p50 de un GBM entrenado no valen lo mismo y hasta
-        ahora se servían indistinguibles.
+    def baja_conteo_por_origen(self) -> tuple[int, int]:
+        """``(n_modelo, n_baseline)`` de las predicciones de baja por expediente.
 
-        Sin ``WHERE``, igual que antes: el modo page-aligned del Detalle puntúa
-        filas que ya no están en el universo vivo, y filtrarlas aquí les
-        quitaría el margen en silencio. Lo que evita que la tabla crezca sin
-        control es :meth:`purgar_cerradas`, no un filtro de lectura.
-
-        El único filtro es la granularidad: solo la fila **agregada**
-        (``lote_numero IS NULL``). La señal es por expediente y el consumidor
-        indexa por ``licitacion_id``; con las filas por lote de v140 dentro, el
-        p50 de un lote cualquiera pisaría al del expediente según el orden en
-        que llegasen.
+        ``services/ml/scoring.py`` escribe en esta tabla las filas del
+        **modelo** (``model_version`` entero) y las del **baseline histórico**
+        (``model_version`` NULL). Un p50 de la media del segmento y uno de un
+        GBM entrenado no valen lo mismo, y la salud del scoring dice cuál sirve.
         """
+        sql = (
+            "SELECT COUNT(*) FILTER (WHERE model_version IS NOT NULL), "
+            "       COUNT(*) FILTER (WHERE model_version IS NULL) "
+            "FROM predicciones_baja "
+            "WHERE lote_numero IS NULL"
+        )
         with connect_read() as c:
-            return rows_to_dicts(
-                c.execute(
-                    "SELECT licitacion_id, p50, model_version FROM predicciones_baja "
-                    "WHERE lote_numero IS NULL"
-                )
-            )
+            row = c.execute(sql).fetchone()
+        if row is None:
+            return 0, 0
+        return int(row[0] or 0), int(row[1] or 0)
+
+    def baja_p50_por_ids(self, ids: list[str]) -> dict[str, float]:
+        """p50 de baja por ``licitacion_id``, solo de las licitaciones pedidas."""
+        if not ids:
+            return {}
+        sql = (
+            "SELECT licitacion_id, p50 FROM predicciones_baja "
+            "WHERE licitacion_id = ANY(%s) AND lote_numero IS NULL"
+        )
+        with connect_read() as c:
+            rows = rows_to_dicts(c.execute(sql, [ids]))
+        return {str(r["licitacion_id"]): float(r["p50"]) for r in rows}
 
     def guardar_baja(
         self,

@@ -110,6 +110,8 @@ class UteFilaRow(TypedDict):
 
     nombre: str
     importe_adjudicado: float | None
+    #: Para el corte por día del tope de lectura (``load_ute_rows``).
+    fecha_adjudicacion: str | None
 
 
 class MejorAdjudicacionRow(TypedDict):
@@ -533,21 +535,27 @@ class AdjudicacionRepository:
         ccaa_filter: tuple[str, ...] | None = None,
         fecha_desde: str | None = None,
         fecha_hasta: str | None = None,
+        limite: int,
     ) -> list[UteFilaRow]:
-        """Proyección ACOTADA de filas UTE para el grafo de co-licitación.
+        """Las ``limite`` filas UTE más recientes, para el grafo de co-licitación.
 
-        Justificación ADR-023: el parseo de miembros de una UTE
-        (``parse_ute_members``) no es expresable en SQL, pero las filas cuyo
-        nombre matchea el patrón UTE son una fracción pequeña del total y solo
-        se proyectan 2 columnas — carga acotada, no full-table.
+        El parseo de miembros de una UTE (``parse_ute_members``) es Python, así
+        que no hay agregado SQL que lo sustituya: la lectura lleva tope y quien
+        llama declara el corte (ADR-026, camino 2). Más recientes primero, con
+        las sin fecha al final; ``a.id`` desempata para que la lectura sea
+        estable.
         """
         conditions, params = _adj_filter_conditions(
             ccaa_filter=ccaa_filter, fecha_desde=fecha_desde, fecha_hasta=fecha_hasta
         )
         where = " AND ".join(["COALESCE(a.nombre ~* %s, FALSE)", *conditions])
-        sql = f"SELECT a.nombre, a.importe_adjudicado FROM adjudicaciones a WHERE {where}"
+        sql = (
+            "SELECT a.nombre, a.importe_adjudicado, a.fecha_adjudicacion "
+            f"FROM adjudicaciones a WHERE {where} "
+            "ORDER BY a.fecha_adjudicacion DESC NULLS LAST, a.id LIMIT %s"
+        )
         with connect_read() as c:
-            return typed_rows(UteFilaRow, rows_to_dicts(c.execute(sql, [pattern, *params])))
+            return typed_rows(UteFilaRow, rows_to_dicts(c.execute(sql, [pattern, *params, limite])))
 
     # ── Drill-down por órgano (ADR-023) ──────────────────────────────────
 

@@ -192,8 +192,13 @@ def test_competencia_respeta_el_universo_analitico(tmp_db) -> None:
 
 
 def test_margen_lee_las_predicciones_por_licitacion(tmp_db) -> None:
-    """p50_por_licitacion sale de predicciones_baja, la fuente de primera opción."""
+    """El p50 sale de predicciones_baja, la fuente de primera opción.
+
+    El loader cacheado solo las cuenta; el p50 se lee por ids del lote puntuado
+    (``con_p50_del_lote``, C3.2).
+    """
     from db.database import connect
+    from services.analytics.scoring_signals import con_p50_del_lote
 
     with connect() as c:
         _insert_licitacion(c, "PRED-1")
@@ -205,7 +210,8 @@ def test_margen_lee_las_predicciones_por_licitacion(tmp_db) -> None:
 
     stats = _load_margen_stats_raw()
 
-    assert stats.p50_por_licitacion["PRED-1"] == pytest.approx(0.18)
+    assert (stats.n_modelo, stats.n_baseline) == (0, 1)
+    assert con_p50_del_lote(stats, ["PRED-1"]).p50_por_licitacion["PRED-1"] == pytest.approx(0.18)
 
 
 def test_margen_historico_por_cpv4_es_fraccion_no_porcentaje(tmp_db) -> None:
