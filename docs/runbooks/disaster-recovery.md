@@ -162,6 +162,39 @@ propósito: producción no migra sola. Por eso el orden es **primero
 va por detrás (o por delante) del commit elegido; un rollback consciente a
 código más viejo que el schema pasa con `skip_smoke`.
 
+**Qué pasa mientras no se migra** (desde el 2026-12-01, [ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)).
+La ingesta y el scoring **no se paran**: `scrape-daily.yml` y `ml-scoring.yml`
+corren el último commit de `master` cuyas migraciones casan con la BD
+(`scheduler/generacion_compatible.py`) y el preflight lo confirma. Se reconoce en
+el run por la anotación «Migración pendiente», que nombra las revisiones y el
+commit que corre. Lo que queda bloqueado:
+
+- todo lo mergeado desde la primera migración pendiente: no corre en el plano
+  de datos;
+- `deploy.yml`, cuyo preflight no despliega con la BD por detrás;
+- `healthcheck.yml` da `schema_behind` crítico, con el asunto «Crítico:
+  migración pendiente, lanzá migrate.yml».
+
+Si además sale «Workflow más nuevo que el código», un paso del YAML llama a algo
+que el commit elegido aún no tiene: falla hasta migrar (los conectores tienen
+`continue-on-error`). Si el run **no** cambia de commit y el preflight falla,
+la causa es otra: `ahead` con revisiones que `master` no conoce (alguien migró
+desde una rama), BD ilegible (`unknown`) o historia incompleta; se lee en el
+log del paso «Elegir la generación compatible con la BD» (`generacion_elegida`,
+campo `motivo`).
+
+Orden para salir del estado: `migrate.yml` (`plan`, luego `apply`) **cuando no
+haya ninguna pasada de `scrape-daily`, `scrape-bulk`, `operaciones-datos` ni
+`ml-scoring` en curso o en cola**: si la hay, el `apply` falla en su primer paso
+y dice cuál esperar, porque migrar a mitad dejaría código viejo escribiendo
+sobre el esquema nuevo. La siguiente pasada vuelve sola a la punta de `master`;
+después `deploy.yml`.
+
+Mientras dure: el healthcheck del final de cada `scrape-daily` es el del commit
+viejo (avisos con el formato de entonces), y `ml-scoring` puede salir en rojo
+con «ML scoring degradado a baseline» si el modelo activo se entrenó con
+columnas que ese commit no tiene (ADR-041, Consecuencias).
+
 ```bash
 # plan antes de apply: qué revisiones faltan
 DATABASE_URL="$DATABASE_ADMIN_URL" ENV=prod APP_PROFILE=scraper python -m alembic history -r current:head

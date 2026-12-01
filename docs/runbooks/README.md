@@ -27,12 +27,15 @@ servicio desplegado — son workflows de GitHub Actions
 > `tenderflow-api.onrender.com` resuelve pero no responde. Verificado el
 > 2026-08-28 contra la API de Render.
 
-> **Un deploy verde no prueba que la migración de ese PR haya corrido.**
+> **Un merge con migración no llega solo a la BD.**
 > `migrate.yml` es `workflow_dispatch` deliberadamente (migrar producción es una
-> decisión explícita), mientras que la API se redespliega por su cuenta. El
-> schema puede ir por detrás de `master`: comprobalo con
+> decisión explícita). Mientras no se lanza, `deploy.yml` no despliega y la
+> ingesta y el scoring corren el último commit de `master` compatible con la BD
+> ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md);
+> anotación «Migración pendiente» en sus runs). Comprobalo con
 > `gh run list --workflow=migrate.yml` y leé el `alembic current` del step
-> "Estado actual del schema".
+> "Estado actual del schema"; qué hacer, en
+> [disaster-recovery.md §5](disaster-recovery.md).
 
 **Desarrollo local.** `docker-compose.yml` levanta `tenderflow-api`,
 `tenderflow-web` y `tenderflow-postgres`; el resto va por perfiles: `redis`

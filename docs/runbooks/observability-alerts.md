@@ -68,12 +68,26 @@ diciendo lo mismo, y cuatro días sin que nadie abriera el que importaba.
 |---|---|---|
 | `[pipeline] paso <paso> falló` | `pipeline_step:<paso>` | Si el paso termina `ok` y se rompe otra vez: el cierre de la pasada cierra la ventana de los pasos recuperados (`_cerrar_avisos_de_pasos_recuperados`, un solo `DELETE`). |
 | `Healthcheck tenderflow` (degradado) | `healthcheck:degraded:<huella>` | Si cambia el conjunto de avisos. La huella ignora las cifras (`dlq_above_threshold:53` → `:57` no es noticia) y conserva los nombres (`fuente_atrasada:ted`). |
+| `Ingesta: N fuente(s) sin datos frescos` | `ingesta_fuentes:<atrasadas>\|<sin registro>\|<sin datos nuevos>` | Si cambia qué fuentes están en cada lista. Hasta el 2026-12-01 salía en cada pasada: 57 correos iguales en dos semanas. |
 
 El healthcheck **crítico no se deduplica**: sale siempre y deja el job en rojo.
-Uno de sus críticos es `schema_behind` (o `schema_ahead`): la base no está en
-la revisión de Alembic que exige el código, así que el preflight de
-`scrape-daily` corta todas las pasadas. El correo trae `schema_revision` y
-`schema_accion`. Si además una medición falla, por ejemplo por una columna que
+Su asunto **nombra la causa** (`Crítico: migración pendiente, lanzá
+migrate.yml`) y su cuerpo empieza por la acción; hasta el 2026-12-01 era
+«Healthcheck tenderflow», el mismo que el degradado de cada día, y los 23
+críticos de `schema_behind` del 2026-11-25 al 12-01 se perdieron entre ~9
+correos de avisos diarios. Uno de sus críticos es `schema_behind` (o
+`schema_ahead`): la base no está en la revisión de Alembic que exige el código
+de `master`. Desde [ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)
+`behind` ya no para la ingesta —corre el último commit compatible—, pero
+congela el plano de datos en código viejo y bloquea `deploy.yml`
+([disaster-recovery.md §5](disaster-recovery.md)). El correo trae `schema_revision` y
+`schema_accion`.
+
+**Fuera del correo.** El hook de arranque de sesión
+(`.claude/hooks/session_start_contexto.py`) dice si la última pasada de
+`scrape-daily.yml` o `ml-scoring.yml` falló, desde cuándo y con la anotación de
+error del run, para que el agente se lo diga al usuario antes de empezar: en ese
+incidente se mergearon una veintena de PR desde sesiones que no lo sabían. Si además una medición falla, por ejemplo por una columna que
 la migración aún no creó, el aviso sale igual y el fallo va en
 `medicion_error`. Con `behind`, lanzá `migrate.yml` con `mode=apply`. Con
 `ahead`, migrar no lo arregla: revisá qué se desplegó o si hubo un rollback.

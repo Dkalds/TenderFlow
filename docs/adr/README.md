@@ -43,7 +43,7 @@ el cuerpo.
 
 <!-- BEGIN indice-adr (generado por scripts/gen_adr_index.py — no editar a mano) -->
 
-**39 ADR**, de los cuales **36** están vigentes. `accepted` 36 · `rejected` 1 · `superseded` 2.
+**40 ADR**, de los cuales **37** están vigentes. `accepted` 37 · `rejected` 1 · `superseded` 2.
 
 Esta tabla se genera con `python scripts/gen_adr_index.py` a partir del frontmatter de cada ADR; CI la verifica con `--check`, igual que `make check-agent-docs` y la suite (`tests/test_unit_ratchet_indice_adr.py`). Un ADR sin `id` o `status` —o con un estado fuera del vocabulario— la hace fallar.
 
@@ -95,5 +95,6 @@ Esta tabla se genera con `python scripts/gen_adr_index.py` a partir del frontmat
 | [ADR-038](ADR-038-clave-de-placsp-acotada-por-organo.md) | El id_externo de una fuente cuyo expediente no es único entre órganos se acota por el órgano: PLACSP pasa a `placsp:<órgano>:<expediente>` | `accepted` | 2026-10-26 | — |
 | [ADR-039](ADR-039-auditoria-como-condicion-del-control-de-acceso.md) | Conceder y revocar acceso no ocurren sin su fila de auditoría: la auditoría va en la misma transacción | `accepted` | 2026-11-04 | — |
 | [ADR-040](ADR-040-memoria-de-la-organizacion.md) | Memoria de la organización: el texto de sus adjuntos se indexa en un almacén propio y solo se cita literal | `accepted` | 2026-11-10 | — |
+| [ADR-041](ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md) | El plano de datos programado corre la generación de código que casa con la BD, no la punta de master | `accepted` | 2026-12-01 | — |
 
 <!-- END indice-adr -->

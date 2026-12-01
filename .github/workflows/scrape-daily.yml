@@ -39,9 +39,10 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    # Presupuesto del job >= suma de los presupuestos por step: 3 del preflight
-    # + 45 de la ingesta de PLACSP + 75 de los nueve conectores + 35 del cierre
-    # = 158, más la preparación y el healthcheck. Hasta 2026-08 era 30 y truncaba los
+    # Presupuesto del job >= suma de los presupuestos por step: 2 de elegir la
+    # generación + 5 de pasar a ese commit + 3 del preflight + 45 de la ingesta
+    # de PLACSP + 75 de los nueve conectores + 35 del cierre = 165, más la
+    # preparación y el healthcheck. Hasta 2026-08 era 30 y truncaba los
     # conectores de la cola (PSCP y TACRC); luego fue 55, que ya no cubría el
     # cierre: el 2026-09-23 (run 35840505923) la ingesta tardó 37 min, el job
     # se canceló a los 56 y el cierre —vista pública, alertas de vigilancia— no
@@ -68,8 +69,13 @@ jobs:
       LOG_FORMAT: json
 
     steps:
+      # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
+      # ella el commit que trajo cada migración pendiente.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -82,8 +88,35 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      # Generación de código que casa con la BD (ADR-041). `migrate.yml` es
+      # manual, así que tras mergear una migración `master` va por delante de
+      # la BD hasta que alguien migra: del 2026-11-26 al 12-01 este job falló
+      # en el preflight en todas las pasadas. Aquí se elige el commit más nuevo
+      # de la historia de `master` cuyas migraciones son las que la BD tiene, y
+      # el job corre ese; el preflight de abajo sigue siendo el gate. Con la BD
+      # al día no cambia nada. Si este paso falla, `continue-on-error` deja el
+      # checkout en `master` y decide el preflight, como antes.
+      #
+      # Después del cambio de commit no puede haber `uses: ./…`: leería la
+      # acción local del commit viejo (test_unit_workflows_preflight_schema.py).
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/scrape-daily.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          pip install -r requirements.txt
+
       # Código y schema se despliegan por caminos distintos (`migrate.yml` es
-      # manual) y este job hace checkout de `master` en cada pasada. Del
+      # manual) y este job hacía checkout de `master` sin más. Del
       # 2026-10-26 al 10-28 corrió con el código de la fase B de identidad
       # PLACSP contra una BD sin `v164` y salió en VERDE mientras escribía
       # claves nuevas junto a las viejas (#577): justo las filas que hacen

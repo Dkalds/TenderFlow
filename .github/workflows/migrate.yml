@@ -143,6 +143,11 @@ jobs:
     # v68 reescribe `licitaciones` (~1,2 GB) al añadir la columna generada
     # STORED: necesita bastante más que los 30 min de los jobs de scrape.
     timeout-minutes: 90
+    # `actions: read` para el guard de «Apply»: mira si hay pasadas del plano
+    # de datos en curso antes de migrar.
+    permissions:
+      contents: read
+      actions: read
 
     # `db/alembic/env.py` lee DATABASE_URL del entorno y pasa
     # DATABASE_SSL_ROOT_CERT como `sslrootcert`: los mismos secrets que ya usan
@@ -234,6 +239,35 @@ jobs:
       # lock_timeout=30s: si un scrape está escribiendo, preferimos fallar
       # rápido y reintentar en ventana valle antes que bloquear la tabla en
       # producción esperando el AccessExclusiveLock de v68.
+      # Con una migración pendiente, el plano de datos corre el último commit
+      # compatible con la BD (ADR-041) y no se para: una pasada de hasta 165 min
+      # puede estar a medias. Migrar entonces deja ese código viejo escribiendo
+      # sobre el esquema nuevo con el preflight ya pasado (el caso `ahead`).
+      # Ningún grupo de `concurrency` lo cubre: `migrate.yml` no puede estar
+      # en `scrape` y en `ml-scoring` a la vez, y una corrida en cola que
+      # llega después reemplaza a la pendiente. Falla y dice cuál esperar.
+      - name: Apply — sin pasadas del plano de datos en curso
+        if: inputs.mode == 'apply'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          en_curso="$RUNNER_TEMP/en_curso.txt"
+          : > "$en_curso"
+          for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml ml-scoring.yml; do
+            for estado in in_progress queued; do
+              gh api "repos/$REPO/actions/workflows/$wf/runs?status=$estado&per_page=5" \
+                --jq '.workflow_runs[] | "\(.name): \(.html_url)"' >> "$en_curso"
+            done
+          done
+          if [ -s "$en_curso" ]; then
+            cat "$en_curso"
+            echo "::error title=Plano de datos en curso::Hay pasadas que escriben en la BD en curso o en cola (arriba). Relanzá migrate.yml cuando terminen; migrar a mitad las dejaría escribiendo con código viejo sobre el esquema nuevo."
+            exit 1
+          fi
+          echo "Sin pasadas del plano de datos en curso."
+
       - name: Apply — alembic upgrade
         if: inputs.mode == 'apply'
         env:
