@@ -17,6 +17,7 @@ from scripts.audit_domain_truth import (
     MAX_FECHAS_NO_ISO,
     MIN_LICITACIONES_PARA_EVALUAR,
     UMBRAL_DELTA_BAJA,
+    UMBRAL_FOLLOWS_HUERFANOS,
     UMBRAL_UTE,
     evaluar,
 )
@@ -341,3 +342,65 @@ def test_fechas_no_iso_ve_lo_que_el_CHECK_de_v59_no_protege(tmp_db) -> None:
     assert resultado["total_no_iso"] == 1
     # Un NULL no es una fecha malformada: eso lo mide la sección (a).
     assert por_columna[("licitaciones", "fecha_limite")]["no_iso"] == 0
+
+
+def test_follows_huerfanos_cuenta_por_tipo_y_no_inventa_los_sin_maestro(tmp_db) -> None:
+    """La sección (h) ve el seguimiento cuyo objetivo desapareció, por tipo.
+
+    Un CPV no tiene tabla maestra: sale como «sin comprobar» (``None``), no como
+    cero huérfanos, que sería afirmar una comprobación que no se hizo.
+    """
+    from db.domain_truth_audit import follows_huerfanos
+
+    db_mod, _ = tmp_db
+    with db_mod.connect() as conn:
+        _insertar_licitacion(conn, "LIC-SEGUIDA")
+        empresa_id = conn.execute(
+            "INSERT INTO empresas (nif_canonico, nombre_canonico) "
+            "VALUES ('B00000001', 'EMPRESA SEGUIDA') RETURNING empresa_id"
+        ).fetchone()[0]
+        for target_type, target_id in (
+            ("licitacion", "LIC-SEGUIDA"),
+            ("licitacion", "LIC-PURGADA"),
+            ("empresa", str(empresa_id)),
+            ("empresa", str(empresa_id + 1000)),
+            ("empresa", "no-es-un-numero"),
+            ("cpv", "72000000"),
+        ):
+            conn.execute(
+                "INSERT INTO follows (user_key, target_type, target_id) VALUES (%s, %s, %s)",
+                ("clave-test", target_type, target_id),
+            )
+
+    resultado = follows_huerfanos()
+
+    por_tipo = {f["target_type"]: f for f in resultado["por_tipo"]}
+    assert por_tipo["licitacion"] == {"target_type": "licitacion", "total": 2, "huerfanos": 1}
+    assert por_tipo["empresa"] == {"target_type": "empresa", "total": 3, "huerfanos": 2}
+    assert por_tipo["cpv"] == {"target_type": "cpv", "total": 1, "huerfanos": None}
+    assert resultado["total_huerfanos"] == 3
+
+
+def _follows(huerfanos: int) -> dict[str, Any]:
+    return {
+        "por_tipo": [
+            {"target_type": "empresa", "total": 5, "huerfanos": huerfanos},
+            {"target_type": "cpv", "total": 2, "huerfanos": None},
+        ],
+        "total_huerfanos": huerfanos,
+    }
+
+
+def test_evaluar_no_dispara_sin_follows_huerfanos() -> None:
+    assert UMBRAL_FOLLOWS_HUERFANOS.limite == 0
+    assert evaluar(_datos(follows_huerfanos=_follows(0))) == []
+
+
+def test_evaluar_detecta_un_solo_follow_huerfano_con_su_desglose() -> None:
+    violaciones = evaluar(_datos(follows_huerfanos=_follows(1)))
+
+    assert violaciones == [
+        "follows: 1 seguimientos apuntan a algo que ya no existe "
+        "(empresa 1 de 5 · cpv sin comprobar (2)); umbral 0. "
+        "Un camino de borrado no arrastra sus seguimientos."
+    ]

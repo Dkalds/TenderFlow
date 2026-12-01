@@ -64,11 +64,12 @@ el mismo día.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from db import domain_truth_audit as auditoria
+from db.domain_truth_audit import FollowsPorTipo
 from db.repositories.ml_dataset import distribucion_ml_proba
 from observability.logging import get_logger
 
@@ -236,6 +237,22 @@ UMBRAL_IMPORTE_SIN_TIPO = Umbral(
     margen_pct=0.0,
 )
 
+#: Seguimientos (`follows`) cuyo objetivo ya no existe (ADR-031 §Riesgo).
+#:
+#: Medido con el MCP de solo lectura el 2026-12-01: 9 seguimientos (5 de
+#: empresa, 4 de licitación) y ninguno huérfano. Cero y sin margen: la purga
+#: borra los descartes y no toca lo seguido, y la re-key de una licitación
+#: reescribe `target_id`. Un huérfano es un camino de borrado que se olvidó de
+#: `follows`, que no tiene clave foránea que lo pare.
+UMBRAL_FOLLOWS_HUERFANOS = Umbral(
+    "follows/huerfanos",
+    0,
+    "2026-12-01",
+    "filas",
+    "target_id polimórfico sin clave foránea; un huérfano es un borrado que no pasó por follows.",
+    margen_pct=0.0,
+)
+
 TODOS_LOS_UMBRALES: tuple[Umbral, ...] = (
     *UMBRALES_FECHA_LIMITE.values(),
     UMBRAL_FECHA_LIMITE_POR_DEFECTO,
@@ -243,6 +260,7 @@ TODOS_LOS_UMBRALES: tuple[Umbral, ...] = (
     UMBRAL_DELTA_BAJA,
     UMBRAL_FECHAS_IMPOSIBLES,
     UMBRAL_IMPORTE_SIN_TIPO,
+    UMBRAL_FOLLOWS_HUERFANOS,
 )
 
 # Umbral de "alta probabilidad" del clasificador SAP y proporción máxima de
@@ -316,6 +334,7 @@ SECCIONES_BD: tuple[tuple[str, Callable[[], dict[str, Any]]], ...] = (
     ("fechas_imposibles", _medir_fechas_imposibles),
     ("importe_tipo", _medir_importe_sin_tipo),
     ("fechas_iso", _medir_fechas_iso),
+    ("follows_huerfanos", auditoria.follows_huerfanos),
 )
 
 
@@ -437,11 +456,31 @@ def evaluar(datos: dict[str, Any]) -> list[str]:
             "CONSTRAINT de v59 y la conversión a timestamptz de T2"
         )
 
+    follows = datos.get("follows_huerfanos", {})
+    huerfanos = follows.get("total_huerfanos")
+    if huerfanos is not None and UMBRAL_FOLLOWS_HUERFANOS.supera(float(huerfanos)):
+        violaciones.append(
+            f"follows: {huerfanos} seguimientos apuntan a algo que ya no existe "
+            f"({_desglose_follows(follows.get('por_tipo', []))}); umbral "
+            f"{UMBRAL_FOLLOWS_HUERFANOS.limite:.0f}. Un camino de borrado no "
+            "arrastra sus seguimientos."
+        )
+
     for clave, seccion in datos.items():
         if isinstance(seccion, dict) and "error" in seccion:
             violaciones.append(f"sección '{clave}' no pudo medirse: {seccion['error']}")
 
     return violaciones
+
+
+def _desglose_follows(por_tipo: Iterable[FollowsPorTipo]) -> str:
+    """``licitacion 0 de 4 · empresa 1 de 5 · cpv sin comprobar (2)``."""
+    return " · ".join(
+        f"{f['target_type']} {f['huerfanos']} de {f['total']}"
+        if f["huerfanos"] is not None
+        else f"{f['target_type']} sin comprobar ({f['total']})"
+        for f in por_tipo
+    )
 
 
 # ── Resumen tipado para la consola ───────────────────────────────────────────
@@ -491,6 +530,7 @@ TITULOS: dict[str, str] = {
     "fechas_imposibles": "Adjudicaciones con fecha anterior a 1990",
     "importe_tipo": "Importes nuevos sin base declarada",
     "fechas_iso": "Fechas de texto que no son ISO-8601",
+    "follows_huerfanos": "Seguimientos que apuntan a algo que ya no existe",
 }
 
 
@@ -595,6 +635,13 @@ def _metricas(clave: str, seccion: dict[str, Any]) -> list[MetricaVerdad]:
             float(int(seccion.get("total_no_iso") or 0)),
             "Fechas no ISO",
             float(MAX_FECHAS_NO_ISO),
+        )
+    if clave == "follows_huerfanos":
+        return _conteo(
+            _num(seccion.get("total_huerfanos")),
+            "Huérfanos",
+            UMBRAL_FOLLOWS_HUERFANOS.limite,
+            _desglose_follows(seccion.get("por_tipo", [])) or None,
         )
     return []
 
