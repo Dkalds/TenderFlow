@@ -248,12 +248,8 @@ def marcar_agotado(attachment_id: int, organization_id: int) -> bool:
     barrida de locks caducados, y sin esto el adjunto diría «pendiente» para
     siempre. ``False`` si no había nada que marcar: ya no es indexable, ya no
     está pendiente, o hay otro job en marcha para él (se retiró y se volvió a
-    dar el permiso).
-
-    shortcut: lee y luego escribe sin bloquear; un indexado que termine justo
-    entre las dos quedaría en ``error`` y se arregla quitando y dando el
-    permiso. Subirlo a un ``UPDATE … WHERE index_status = 'pending'`` en el
-    repositorio si se ve en producción.
+    dar el permiso). «Pendiente» se comprueba en el mismo ``UPDATE`` que
+    escribe: un indexado que termine a la vez no queda pisado por el error.
     """
     from services.jobs import TIPO_INDEXADO_ADJUNTO, job_activo
 
@@ -262,12 +258,12 @@ def marcar_agotado(attachment_id: int, organization_id: int) -> bool:
     if otro is not None:
         return False
     with tenant_scope(organization_id):
-        repo = _repo()
-        fila = repo.get(attachment_id, organization_id=organization_id)
-        if fila is None or not fila.get("indexable") or fila.get("index_status") != "pending":
-            return False
-        marcado = repo.marcar_sin_texto(
-            attachment_id, organization_id=organization_id, estado="error", error=_ERROR_AGOTADO
+        marcado = _repo().marcar_sin_texto(
+            attachment_id,
+            organization_id=organization_id,
+            estado="error",
+            error=_ERROR_AGOTADO,
+            solo_si_pendiente=True,
         )
     if marcado:
         log.warning("memoria_org_indexado_agotado", attachment_id=attachment_id)

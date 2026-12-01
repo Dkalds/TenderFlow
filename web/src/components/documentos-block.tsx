@@ -8,7 +8,7 @@ import { documentosNuevos } from "@/lib/documento-nuevo";
 import { urlHttp } from "@/lib/url-http";
 import { ExternalLink, FileText } from "lucide-react";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
-import { cn, formatTamano } from "@/lib/utils";
+import { cn, formatDate, formatTamano } from "@/lib/utils";
 
 const TIPO_LABELS: Record<string, string> = {
   legal: "Pliego administrativo (PCAP)",
@@ -107,13 +107,24 @@ export function DocumentosBlock({
   // `licitacion.url` también la escribe quien publica: misma comprobación que los adjuntos.
   const fichaUrl = urlHttp(fichaCruda);
 
-  const items: DocumentoSummary[] = data?.items ?? [];
+  const todos: DocumentoSummary[] = data?.items ?? [];
+  // Lo que la plataforma retiró o sustituyó no es el pliego vigente: va aparte,
+  // plegado, y no cuenta para nada de lo de arriba.
+  const items = todos.filter((doc) => !doc.retirado_at);
+  const retirados = todos.filter((doc) => doc.retirado_at);
   // F5.1: el documento que llegó después del primer lote se marca «Nuevo»
   // siete días — es el que avisó la campana, y aquí es donde se busca.
   const nuevos = documentosNuevos(items);
 
   if (items.length === 0) {
-    if (!fichaUrl) return null;
+    if (!fichaUrl) {
+      return retirados.length > 0 ? (
+        <div className="mt-6 space-y-2">
+          <SectionTitle as="h3">Documentos</SectionTitle>
+          <VersionesRetiradas documentos={retirados} />
+        </div>
+      ) : null;
+    }
     return (
       <div className="mt-6 space-y-2">
         <SectionTitle as="h3">Documentos</SectionTitle>
@@ -122,6 +133,7 @@ export function DocumentosBlock({
           de la plataforma de contratación.
         </p>
         <EnlaceFicha href={fichaUrl}>{textosFicha(fichaUrl).ver}</EnlaceFicha>
+        <VersionesRetiradas documentos={retirados} />
       </div>
     );
   }
@@ -196,6 +208,58 @@ export function DocumentosBlock({
           {items.every((doc) => doc.sin_publicar) ? textosFicha(fichaUrl).ver : textosFicha(fichaUrl).verTodos}
         </EnlaceFicha>
       )}
+      <VersionesRetiradas documentos={retirados} />
     </div>
+  );
+}
+
+/** Lo que la plataforma de origen dejó de listar: una versión sustituida por
+ *  una rectificación, o un adjunto que retiró. Se conserva para el historial
+ *  —y para que una ficha hecha antes de la baja siga encontrando su cita—,
+ *  pero ni la ficha ni el asistente lo leen ya: va plegado y sin el color de
+ *  la acción, con la fecha en que dejó de estar publicado. */
+function VersionesRetiradas({ documentos }: { documentos: DocumentoSummary[] }) {
+  if (documentos.length === 0) return null;
+  return (
+    <details className="text-tf-meta">
+      <summary className="w-fit cursor-pointer select-none rounded-sm text-muted-foreground hover:text-foreground">
+        {documentos.length === 1 ? "1 versión retirada" : `${documentos.length} versiones retiradas`}
+      </summary>
+      <p className="mt-1.5 text-muted-foreground">
+        {documentos.length === 1
+          ? "La plataforma de origen ya no lo publica. No se usa en la ficha ni en el asistente."
+          : "La plataforma de origen ya no los publica. No se usan en la ficha ni en el asistente."}
+      </p>
+      <ul className="mt-2 space-y-2">
+        {documentos.map((doc) => {
+          const enlace = urlHttp(doc.uri);
+          const nombre = doc.filename ?? etiquetaTipo(doc);
+          return (
+            <li key={doc.id} className="flex items-start gap-2">
+              <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground/60" />
+              <div className="min-w-0 flex-1">
+                {enlace ? (
+                  <a
+                    href={enlace}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 break-all text-tf-body text-muted-foreground hover:underline"
+                  >
+                    {nombre}
+                    <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <AvisoPestanaNueva />
+                  </a>
+                ) : (
+                  <span className="break-all text-tf-body text-muted-foreground">{nombre}</span>
+                )}
+                <p className="text-muted-foreground">
+                  {etiquetaTipo(doc)} · retirado el {formatDate(doc.retirado_at)}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }

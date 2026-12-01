@@ -20,9 +20,9 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, TypedDict
+from typing import Any, Final, Literal, TypedDict
 
 from db.database import DocumentoReferencia, connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -66,6 +66,35 @@ PREFIJO_HASH_RESOLUCION_TACRC: Final = "tacrc-"
 #: Servlet con el que PLACSP sirve los adjuntos de sus expedientes. Un adjunto
 #: alojado en otra plataforma no depende de lo que PLACSP haya publicado.
 _SERVLET_PLACSP = "/FileSystem/servlet/GetDocumentByIdServlet"
+
+#: La pasada que escribe una fila (``documentos.origen``, v194). Una pasada solo
+#: puede dar de baja lo que escribió ella; ``None`` («no se sabe») no se da de
+#: baja nunca. La lista es el ``CHECK ck_documentos_origen``.
+Origen = Literal["placsp", "pscp", "andalucia", "navarra", "ted", "tacrc"]
+
+#: El ``origen`` de una fila escrita antes de v194, por la forma con la que cada
+#: pasada compone su identidad o su URI. El orden importa: los prefijos de hash
+#: que solo pone una pasada van primero. Un adjunto alojado en la PSCP que llegó
+#: por el ATOM de una agregada es de PLACSP, no de la pasada de la PSCP, que solo
+#: escribe en filas ``pscp:`` y ``ted:``; y los pliegos de PLACSP que se copiaban
+#: a filas ``ted:`` hasta el 2026-11-04 son de PLACSP. Medido el 2026-11-30: las
+#: 183.789 filas de producción quedaban atribuidas, ninguna nula.
+_ORIGEN_INFERIDO_SQL: Final = (
+    "CASE "
+    f"WHEN starts_with(source_hash, '{PREFIJO_HASH_ANUNCIO_TED}') THEN 'ted' "
+    f"WHEN starts_with(source_hash, '{PREFIJO_HASH_RESOLUCION_TACRC}') THEN 'tacrc' "
+    "WHEN starts_with(source_hash, 'navarra-') THEN 'navarra' "
+    "WHEN starts_with(uri, 'https://www.juntadeandalucia.es/haciendayadministracionpublica/"
+    "apl/pdc_sirec_documentacion/rest/descargar/documento/') THEN 'andalucia' "
+    "WHEN starts_with(uri, 'https://contractaciopublica.cat/portal-api/descarrega-document/') "
+    "AND (starts_with(licitacion_id, 'pscp:') OR starts_with(licitacion_id, 'ted:')) "
+    "THEN 'pscp' "
+    "WHEN starts_with(licitacion_id, 'placsp:') "
+    "OR starts_with(licitacion_id, 'placsp_agregadas:') THEN 'placsp' "
+    "WHEN starts_with(licitacion_id, 'ted:') AND strpos(uri, 'contrataciondelestado.es') > 0 "
+    "THEN 'placsp' "
+    "END"
+)
 
 
 def _sin_publicar_sql(doc: str = "d", lic: str = "l") -> str:
@@ -287,6 +316,8 @@ class _DocumentoExistente(TypedDict):
     source_hash: str | None
     status: str
     error_detail: str | None
+    origen: str | None
+    retirado: bool
 
 
 class DocumentoPendiente(TypedDict):
@@ -318,6 +349,8 @@ class DocumentoMeta(TypedDict):
     sin_publicar: bool
     #: La última descarga la rechazó el cortafuegos (:data:`RECHAZO_DEL_CORTAFUEGOS`).
     rechazado: bool
+    #: Cuándo la fuente dejó de listarlo (ISO UTC), o ``None`` si sigue vigente.
+    retirado_at: str | None
 
 
 class ConvocatoriaPscp(TypedDict):
@@ -346,14 +379,15 @@ class ConvocatoriaTedSinPliegos(TypedDict):
 
 
 _SQL_DOCUMENTOS_EXISTENTES = (
-    "SELECT id, licitacion_id, tipo, uri, filename, source_hash, status, error_detail "
+    "SELECT id, licitacion_id, tipo, uri, filename, source_hash, status, error_detail, "
+    "origen, retirado_at IS NOT NULL AS retirado "
     "FROM documentos WHERE licitacion_id = ANY(%s)"
 )
 
 #: ``(tipo, uri, filename, source_hash, updated_at, id)`` de un ``UPDATE``.
 _FilaActualizar = tuple[str, str, str | None, str | None, str, int]
-#: ``(licitacion_id, tipo, uri, filename, source_hash)`` de un ``INSERT``.
-_FilaInsertar = tuple[str, str, str, str | None, str | None]
+#: ``(licitacion_id, tipo, uri, filename, source_hash, origen)`` de un ``INSERT``.
+_FilaInsertar = tuple[str, str, str, str | None, str | None, Origen | None]
 
 
 @dataclass
@@ -365,6 +399,10 @@ class _PlanDocumentos:
     inserts: list[_FilaInsertar]
     intactas: list[int]
     duplicadas_en_lote: int
+    #: Filas que la fuente ya no lista (solo con ``lista_completa``).
+    retirar: list[int] = field(default_factory=list)
+    #: Filas retiradas que la fuente vuelve a listar.
+    reactivar: list[int] = field(default_factory=list)
 
 
 def _planificar_documentos(
@@ -372,6 +410,9 @@ def _planificar_documentos(
     refs: list[DocumentoReferencia],
     existentes: list[_DocumentoExistente],
     ahora: str,
+    origen: Origen | None = None,
+    *,
+    lista_completa: bool = False,
 ) -> _PlanDocumentos:
     """Reparte las referencias de una licitación contra sus filas existentes.
 
@@ -487,6 +528,8 @@ def _planificar_documentos(
                     licitacion_id=licitacion_id,
                     documento_id=candidata["id"],
                 )
+                # La fuente sigue listando esa URI: la fila no se da de baja.
+                filas_tocadas.add(candidata["id"])
                 continue
 
         if fila is not None:
@@ -522,9 +565,27 @@ def _planificar_documentos(
         if len(refs_tipo) == 1 and len(candidatas) == 1 and refs_tipo[0].source_hash:
             _planificar(candidatas[0], refs_tipo[0])
             continue
-        inserts.extend((licitacion_id, r.tipo, r.uri, r.filename, r.source_hash) for r in refs_tipo)
+        inserts.extend(
+            (licitacion_id, r.tipo, r.uri, r.filename, r.source_hash, origen) for r in refs_tipo
+        )
+
+    # ── Bajas: solo lo de esta pasada, y solo si su lista es entera ──
+    # Una lista vacía no da de baja nada: no distingue «no hay documentos» de
+    # «la fuente no los ha enseñado esta vez».
+    retirar = (
+        [
+            f["id"]
+            for f in existentes
+            if f["origen"] == origen and not f["retirado"] and f["id"] not in filas_tocadas
+        ]
+        if lista_completa and origen is not None and refs
+        else []
+    )
+    reactivar = [f["id"] for f in existentes if f["retirado"] and f["id"] in filas_tocadas]
 
     return _PlanDocumentos(
+        retirar=retirar,
+        reactivar=reactivar,
         updates=updates,
         updates_revive=updates_revive,
         inserts=inserts,
@@ -538,6 +599,16 @@ def _escribir_planes(c: Any, planes: list[_PlanDocumentos]) -> None:
     updates = [u for plan in planes for u in plan.updates]
     updates_revive = [u for plan in planes for u in plan.updates_revive]
     inserts = [i for plan in planes for i in plan.inserts]
+    retirar = [i for plan in planes for i in plan.retirar]
+    reactivar = [i for plan in planes for i in plan.reactivar]
+    if retirar:
+        # ``retirado_at IS NULL``: repetir la pasada no mueve la fecha de la baja.
+        c.execute(
+            "UPDATE documentos SET retirado_at = now() WHERE id = ANY(%s) AND retirado_at IS NULL",
+            (retirar,),
+        )
+    if reactivar:
+        c.execute("UPDATE documentos SET retirado_at = NULL WHERE id = ANY(%s)", (reactivar,))
     if updates:
         c.executemany(
             "UPDATE documentos SET tipo = %s, uri = %s, "
@@ -558,8 +629,8 @@ def _escribir_planes(c: Any, planes: list[_PlanDocumentos]) -> None:
         # el UNIQUE de la URI como el índice de identidad de v88 si dos
         # procesos ingieren la misma licitación a la vez.
         c.executemany(
-            "INSERT INTO documentos (licitacion_id, tipo, uri, filename, source_hash) "
-            "VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+            "INSERT INTO documentos (licitacion_id, tipo, uri, filename, source_hash, origen) "
+            "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
             inserts,
         )
 
@@ -574,13 +645,22 @@ def _log_plan(licitacion_id: str, referencias: int, plan: _PlanDocumentos) -> No
         sin_cambios=len(plan.intactas),
         revividos=len(plan.updates_revive),
         duplicadas_en_lote=plan.duplicadas_en_lote,
+        retirados=len(plan.retirar),
+        reactivados=len(plan.reactivar),
     )
 
 
 class DocumentosRepository:
     """Acceso a la tabla ``documentos`` (TID251: SQL nuevo solo aquí)."""
 
-    def upsert_meta(self, licitacion_id: str, refs: list[DocumentoReferencia]) -> int:
+    def upsert_meta(
+        self,
+        licitacion_id: str,
+        refs: list[DocumentoReferencia],
+        *,
+        origen: Origen | None = None,
+        lista_completa: bool = False,
+    ) -> int:
         """Inserta o refresca los metadatos de los adjuntos de una licitación.
 
         Idempotente, pero **por identidad de documento y no por URI** (v88). La
@@ -633,6 +713,20 @@ class DocumentosRepository:
         a ver un documento no es actualizarlo, y ``updated_at`` se queda en el
         último cambio de verdad.
 
+        *origen* es la pasada que llama (:data:`Origen`) y se guarda en las filas
+        que inserta; una fila existente conserva el suyo.
+
+        **Bajas** (``retirado_at``, v194). Con ``lista_completa=True`` quien
+        llama afirma que *refs* es todo lo que la fuente lista hoy para esta
+        licitación —leyó la fuente entera y sin error—, y las filas de **su
+        mismo origen** que ninguna referencia reclama quedan retiradas: no se
+        borran, dejan de leerse como pliego vigente. Tres cosas lo acotan: sin
+        *origen* no se da de baja nada (una fila de otra pasada, o de origen
+        desconocido, no es suya); una lista vacía tampoco (no distingue «no hay
+        documentos» de «no los he visto»); y una fila retirada que la fuente
+        vuelve a listar se reactiva, con o sin ``lista_completa``. Repetir la
+        pasada no cambia nada: la fecha de la baja es la de la primera.
+
         Devuelve el número de referencias procesadas (no distingue insertadas de
         refrescadas; el detalle va al log ``documentos_upsert``).
         """
@@ -644,13 +738,18 @@ class DocumentosRepository:
                 _DocumentoExistente,
                 rows_to_dicts(c.execute(_SQL_DOCUMENTOS_EXISTENTES, ([licitacion_id],))),
             )
-            plan = _planificar_documentos(licitacion_id, refs, existentes, ahora)
+            plan = _planificar_documentos(
+                licitacion_id, refs, existentes, ahora, origen, lista_completa=lista_completa
+            )
             _escribir_planes(c, [plan])
         _log_plan(licitacion_id, len(refs), plan)
         return len(refs)
 
     def upsert_meta_batch(
-        self, docs_por_lic: dict[str, list[DocumentoReferencia]]
+        self,
+        docs_por_lic: dict[str, list[DocumentoReferencia]],
+        *,
+        origen: Origen | None = None,
     ) -> dict[str, Exception]:
         """:meth:`upsert_meta` para varias licitaciones con una conexión.
 
@@ -685,7 +784,7 @@ class DocumentosRepository:
             planes: dict[str, _PlanDocumentos] = {}
             for lic, refs in pendientes.items():
                 try:
-                    planes[lic] = _planificar_documentos(lic, refs, existentes[lic], ahora)
+                    planes[lic] = _planificar_documentos(lic, refs, existentes[lic], ahora, origen)
                 except Exception as exc:
                     log.warning("documentos_upsert_plan_fallido", licitacion_id=lic, exc_info=True)
                     fallos[lic] = exc
@@ -752,7 +851,7 @@ class DocumentosRepository:
                 "SELECT d.id, d.created_at, d.updated_at, d.error_detail "
                 "FROM documentos d "
                 "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
-                "WHERE d.status = 'error' "
+                "WHERE d.status = 'error' AND d.retirado_at IS NULL "
                 # ``starts_with`` y no ``LIKE``: sin comodines que escapar.
                 f"AND starts_with(d.error_detail, '{_FALLO_DE_DESCARGA}') "
                 f"AND {abierta_sql('l.estado')} "
@@ -828,8 +927,9 @@ class DocumentosRepository:
                 "FROM documentos d "
                 "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
                 "WHERE d.status = 'pending' "
-                # Las actas no se descargan en la pasada nocturna (spec §3.3).
-                "AND d.tipo <> 'acta' "
+                # Las actas no se descargan en la pasada nocturna (spec §3.3), ni
+                # lo que la fuente ya retiró.
+                "AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 f"AND NOT {_sin_publicar_sql()} "
                 "ORDER BY "
                 # Demanda real por delante de la relevancia estimada: los pliegos
@@ -890,7 +990,7 @@ class DocumentosRepository:
                 "FROM documentos d "
                 "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
                 "WHERE d.licitacion_id = ANY(%s) AND d.status = 'pending' "
-                "AND d.fetched_at IS NULL AND d.tipo <> 'acta' "
+                "AND d.fetched_at IS NULL AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 f"AND NOT {_sin_publicar_sql()} "
                 "ORDER BY (d.tipo IN ('legal', 'technical')) DESC, d.id "
                 "LIMIT %s",
@@ -898,7 +998,9 @@ class DocumentosRepository:
             )
             return typed_rows(DocumentoPendiente, rows_to_dicts(cur))
 
-    def list_by_licitacion(self, licitacion_id: str) -> list[DocumentoMeta]:
+    def list_by_licitacion(
+        self, licitacion_id: str, *, incluir_retirados: bool = False
+    ) -> list[DocumentoMeta]:
         """Metadatos de los documentos de una licitación, para mostrarlos en el
         detalle de la UI (bloque "Documentos") y para el contexto del asistente
         IA. Excluye ``texto`` (puede ser muy pesado y solo lo usa el pipeline
@@ -920,18 +1022,27 @@ class DocumentosRepository:
         ``LEFT JOIN`` conserva el contrato de antes —documentos de una
         licitación que no está en ``licitaciones``—; sin fila no hay anuncios
         que leer y la marca sale falsa.
+
+        Los retirados por la fuente (``retirado_at``, v194) no salen: quien lee
+        esta lista para el asistente o la ficha estructurada no debe ver un
+        pliego sustituido. Con ``incluir_retirados`` salen al final, con su
+        fecha de baja: es lo que pide el bloque «Documentos», que los enseña
+        aparte, y lo que resuelve la cita de una ficha hecha antes de la baja.
         """
         with connect_read() as c:
             cur = c.execute(
                 "SELECT d.id, d.tipo, d.uri, d.filename, d.content_type, d.size_bytes, "
                 f"d.status, d.created_at, {_sin_publicar_sql()} AS sin_publicar, "
-                "(d.status = 'error' AND strpos(d.error_detail, %s) > 0) IS TRUE AS rechazado "
+                "(d.status = 'error' AND strpos(d.error_detail, %s) > 0) IS TRUE AS rechazado, "
+                "to_char(d.retirado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
+                "AS retirado_at "
                 "FROM documentos d "
                 "LEFT JOIN licitaciones l ON l.id_externo = d.licitacion_id "
-                "WHERE d.licitacion_id = %s "
-                "ORDER BY CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
+                "WHERE d.licitacion_id = %s AND (%s OR d.retirado_at IS NULL) "
+                "ORDER BY d.retirado_at IS NOT NULL, "
+                "CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
                 f"{instante_sql('documentos', 'created_at', 'd')} DESC, d.id",
-                (RECHAZO_DEL_CORTAFUEGOS, licitacion_id),
+                (RECHAZO_DEL_CORTAFUEGOS, licitacion_id, incluir_retirados),
             )
             return typed_rows(DocumentoMeta, rows_to_dicts(cur))
 
@@ -1285,7 +1396,7 @@ class DocumentosRepository:
                 "dp.start_offset, dp.end_offset, dp.ocr, d.tipo, d.filename, d.uri "
                 "FROM documento_pages dp "
                 "JOIN documentos d ON d.id = dp.documento_id "
-                "WHERE d.licitacion_id = %s AND d.tipo = ANY(%s) "
+                "WHERE d.licitacion_id = %s AND d.tipo = ANY(%s) AND d.retirado_at IS NULL "
                 "ORDER BY d.id, dp.page_number",
                 (licitacion_id, list(tipos)),
             )
@@ -1578,6 +1689,36 @@ class DocumentosRepository:
             fila = c.execute("SELECT coalesce(max(id), 0) FROM documentos").fetchone()
         return int(fila[0]) if fila else 0
 
+    def rellenar_origen_lote(self, *, desde_id: int, lote: int) -> tuple[int, int | None]:
+        """Rellena ``origen`` en el siguiente lote de filas (el backfill de v194).
+
+        Lo llama ``scripts/backfill_documentos_origen.py``. Una transacción por
+        lote: un ``UPDATE`` de toda la tabla bloquearía a quien lee los pliegos.
+        Atribuye cada fila a la pasada que la escribió por la forma con la que
+        cada una compone su identidad o su URI (:data:`_ORIGEN_INFERIDO_SQL`);
+        lo que no se reconoce se queda nulo y no se dará de baja nunca. Solo
+        toca filas sin ``origen``: repetirlo no cambia nada.
+
+        Devuelve ``(filas escritas, último id del lote)``; ``None`` como id es
+        que no quedaba nada desde ``desde_id``.
+        """
+        with connect() as c:
+            fila = c.execute(
+                "WITH lote AS ("
+                "  SELECT id, licitacion_id, uri, source_hash FROM documentos "
+                "  WHERE id > %s ORDER BY id LIMIT %s"
+                "), escritas AS ("
+                "  UPDATE documentos d SET origen = x.origen "
+                f"  FROM (SELECT id, {_ORIGEN_INFERIDO_SQL} AS origen FROM lote) x "
+                "  WHERE d.id = x.id AND d.origen IS NULL AND x.origen IS NOT NULL "
+                "  RETURNING 1"
+                ") SELECT (SELECT count(*) FROM escritas), (SELECT max(id) FROM lote)",
+                (desde_id, max(1, int(lote))),
+            ).fetchone()
+        if fila is None or fila[1] is None:
+            return 0, None
+        return int(fila[0]), int(fila[1])
+
     def ids_con_huella(self, huella_sql: str, *, desde_id: int, hasta_id: int) -> list[int]:
         """Documentos de ``[desde_id, hasta_id)`` con alguna página que casa ``huella_sql``.
 
@@ -1633,7 +1774,7 @@ class DocumentosRepository:
             cur = c.execute(
                 "SELECT id, licitacion_id, texto FROM documentos "
                 # Las actas no se trocean ni se embeben (spec §3.3).
-                "WHERE status = 'extracted' AND tipo <> 'acta' "
+                "WHERE status = 'extracted' AND tipo <> 'acta' AND retirado_at IS NULL "
                 "AND NOT EXISTS (SELECT 1 FROM documento_chunks dc "
                 "                WHERE dc.documento_id = documentos.id) "
                 "ORDER BY updated_at LIMIT %s",
@@ -1768,7 +1909,7 @@ class DocumentosRepository:
                 "FROM documento_chunks dc JOIN documentos d ON d.id = dc.documento_id "
                 # El acta no es pliego: no alimenta el contexto del asistente
                 # (spec §3.3).
-                "WHERE d.licitacion_id = %s AND d.tipo <> 'acta' "
+                "WHERE d.licitacion_id = %s AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 "ORDER BY CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
                 "dc.documento_id, dc.chunk_index LIMIT %s",
                 (licitacion_id, max(1, min(int(limit), 1000))),
@@ -1808,7 +1949,7 @@ class DocumentosRepository:
                     "FROM documento_chunks dc "
                     "JOIN documentos d ON d.id = dc.documento_id "
                     "CROSS JOIN q "
-                    "WHERE d.licitacion_id = %s AND d.tipo <> 'acta' "
+                    "WHERE d.licitacion_id = %s AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
                     "  AND COALESCE(dc.texto, '') <> '' "
                     "  AND numnode(q.tsq) > 0 "
                     "  AND dc.search_vector @@ q.tsq "
@@ -1830,7 +1971,7 @@ class DocumentosRepository:
                 "  FROM documento_chunks dc "
                 "  JOIN documentos d ON d.id = dc.documento_id "
                 "  CROSS JOIN q "
-                "  WHERE d.tipo <> 'acta' "
+                "  WHERE d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 "    AND COALESCE(dc.texto, '') <> '' "
                 "    AND numnode(q.tsq) > 0 "
                 "    AND dc.search_vector @@ q.tsq "
@@ -1891,6 +2032,7 @@ class DocumentosRepository:
             # El acta no es pliego: no entra en el RAG (spec §3.3). Va en ``base``
             # y por eso vale para la consulta con versión y para su caída.
             "WHERE d.licitacion_id = %s AND dc.embedding IS NOT NULL AND d.tipo <> 'acta' "
+            "AND d.retirado_at IS NULL "
         )
         cola = "ORDER BY dc.embedding <=> %s::vector LIMIT %s"
         with connect_read() as c:
@@ -1918,7 +2060,7 @@ class DocumentosRepository:
                 "SELECT id, tipo, filename, texto FROM documentos "
                 # Fuera el acta: este texto es contexto de pliego (spec §3.3).
                 "WHERE licitacion_id = %s AND status = 'extracted' AND texto IS NOT NULL "
-                "AND tipo <> 'acta' "
+                "AND tipo <> 'acta' AND retirado_at IS NULL "
                 "ORDER BY CASE tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, id "
                 "LIMIT %s",
                 (licitacion_id, max(1, min(int(limit), 100))),

@@ -26,6 +26,7 @@ from db.repositories.pursuits import _ESTADOS_TERMINALES_SQL
 from db.repositories.renovaciones import rango_vencimiento_sql
 from db.sql_fragments import (
     exclude_duplicados_sql,
+    exclude_ted_pendiente_sql,
     fecha_fin_origen_sql,
     fecha_fin_sql,
     fold_expr,
@@ -700,7 +701,7 @@ class CuentasRepository:
                     f"{_JOIN_LICITACIONES}"
                     "JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
                     f"WHERE co.organization_id = %s AND {_UNIVERSO} "
-                    f"  AND {exclude_duplicados_sql()} "
+                    f"  AND {exclude_duplicados_sql()} AND {exclude_ted_pendiente_sql()} "
                     f"  AND {fecha_fin} {rango_vencimiento_sql()} "
                     "GROUP BY co.cuenta_id",
                     (organization_id, meses_vencimiento),
@@ -787,7 +788,7 @@ class CuentasRepository:
             "JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
             "LEFT JOIN empresas e ON e.empresa_id = a.empresa_id "
             "WHERE co.organization_id = %s AND co.cuenta_id = %s "
-            f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} "
+            f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} AND {exclude_ted_pendiente_sql()} "
             f"  AND {fecha_fin} {rango_vencimiento_sql()} "
         )
         params = (organization_id, cuenta_id, meses)
@@ -914,7 +915,7 @@ class CuentasRepository:
                 f"WHERE {fecha_fin} BETWEEN "
                 "      to_char(CURRENT_DATE + %s * INTERVAL '1 day', 'YYYY-MM-DD') "
                 "  AND to_char(CURRENT_DATE + %s * INTERVAL '1 day', 'YYYY-MM-DD') "
-                f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} "
+                f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} AND {exclude_ted_pendiente_sql()} "
                 "ORDER BY co.organization_id, l.id_externo "
                 "LIMIT %s",
                 (dias_desde, dias_hasta, limit),

@@ -147,13 +147,18 @@ def test_stale_reader_racing_a_refresh_never_gets_none():
     assert cache.get(lambda: "v2") == "v2"
 
 
-def test_concurrent_miss_calls_loader_once():
+def test_concurrent_miss_calls_loader_once(monkeypatch):
     """N threads con caché fría no deben construir el valor en paralelo.
 
     Regresión: sin lock, cada thread llamaba a loader() de forma independiente
     (postmortem OOM Render 2026-07-14 — 5 endpoints de analytics reconstruyendo
     el DataFrame full-table al mismo tiempo tras un reinicio en frío).
+
+    La señal se fija: la real vive en un fichero de ``DATA_DIR`` y en Postgres,
+    compartidos por los workers de xdist, y una invalidación de otro test durante
+    la carga hace que los hilos en espera recarguen (falló así en CI, 3 == 1).
     """
+    monkeypatch.setattr("services._data_cache.get_signal_timestamp", lambda: 0.0)
     calls = {"n": 0}
     lock = threading.Lock()
 

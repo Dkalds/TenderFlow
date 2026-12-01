@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-11-25
+Generado: 2026-11-30
 
-Revisión Alembic aplicada: `v192_api_keys_validar_dueno`.
+Revisión Alembic aplicada: `v194_documentos_origen_retirado`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -25,7 +25,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
 | Licitaciones y fuente | 15 | 208 | 68 |
-| Documentos y pliegos | 6 | 68 | 13 |
+| Documentos y pliegos | 6 | 71 | 14 |
 | Empresas y mercado | 6 | 34 | 11 |
 | Organizaciones y oportunidades | 16 | 156 | 35 |
 | Identidad, acceso y auditoría | 16 | 113 | 25 |
@@ -33,7 +33,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | ML y predicciones | 8 | 63 | 14 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 25 | 215 | 40 |
-| **Total** | **110** | **1038** | **260** |
+| **Total** | **110** | **1041** | **261** |
 
 ## Licitaciones y fuente
 
@@ -390,6 +390,7 @@ Claves: `PRIMARY KEY (source)`
 | `error_detail` | `text` | sí |
 | `extracted_at` | `timestamp with time zone` | sí |
 | `updated_at` | `timestamp with time zone` | no |
+| `attempts` | `integer` | no |
 
 Claves: `PRIMARY KEY (licitacion_id)`
 
@@ -413,7 +414,7 @@ Claves: `PRIMARY KEY (licitacion_id)`
 
 Claves: `PRIMARY KEY (id)`
 
-Índices: `idx_acta_puntuaciones_documento`, `uq_acta_puntuaciones_fila` (único)
+Índices: `idx_acta_puntuaciones_documento`, `idx_acta_puntuaciones_licitador`, `uq_acta_puntuaciones_fila` (único)
 
 ### `documento_chunks`
 
@@ -473,6 +474,8 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, page_number)`
 | `created_at_ts` | `timestamp with time zone` | sí |
 | `fetched_at_ts` | `timestamp with time zone` | sí |
 | `updated_at_ts` | `timestamp with time zone` | sí |
+| `origen` | `text` | sí |
+| `retirado_at` | `timestamp with time zone` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, uri)`
 
