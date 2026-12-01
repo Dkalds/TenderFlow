@@ -189,9 +189,50 @@ quedar `sin_texto`, porque la ingesta no tiene OCR y el lote nocturno sí; por l
 mismo, un ZIP se deja entero para la noche.
 
 **Galicia y Euskadi no emiten referencias, y no por olvido.** Su conector
-descarga solo el RSS, y cada `item` trae título, enlace a la ficha, fecha y una
-descripción en prosa (estado, órgano, tipo, importe, plazos) sin un solo enlace
-a pliegos o anexos. Los documentos viven en la ficha HTML de cada licitación,
-que el conector no pide: traerlos exigiría una petición por ficha, revisar su
-`robots.txt` y una fixture real. Queda anotado en el backlog (P3 «Referencias a
-documentos desde Galicia, Euskadi y TACRC»).
+descarga solo el RSS, sin un solo enlace a pliegos o anexos. Cada `item` de
+Galicia trae título, enlace a la ficha, fecha y una descripción en prosa
+(estado, órgano, tipo, importe, plazos); el de Euskadi, mucho menos (abajo). Los
+documentos viven en la ficha HTML de cada licitación, que el conector no pide:
+traerlos exigiría una petición por ficha, revisar su `robots.txt` y una fixture
+real. Queda anotado en el backlog (P3 «Referencias a documentos desde Galicia,
+Euskadi y TACRC»).
+
+## El RSS de Euskadi (medido el 2026-12-01)
+
+Hasta esa fecha no ingirió ni una fila: el conector solo reconocía ids `?N=` o
+`ID:` y los enlaces de Euskadi son
+`…/contenidos/anuncio_contratacion/<carpeta>/es_doc/index.html`. Lo que da el
+feed, y por tanto lo único que se guarda:
+
+- **Id**: la carpeta (`expcm553288`), la misma en `es_doc` y `eu_doc`.
+- **Título, enlace y fecha**: `pubDate` RFC 822 en UTC. La `description` repite
+  el título; no hay órgano, importe, estado ni plazo.
+- **Tipo de contrato**: una de las `<category>` (`Servicios`, `Suministros`…).
+  Las demás son organismos sin orden fijo (a veces el departamento va antes que
+  la unidad, a veces después), así que no se elige órgano entre ellas.
+
+**Ventana**: 50 avisos, que el martes 2026-12-01 a mediodía cubrían 2,5 h de
+publicaciones (una sola medición); el parámetro `r01PageSize` no pasa de 50 y
+no se encontró paginación. El conector corre en cada pasada del carril diario
+(`scrape-daily.yml`, cada 4 h, que GitHub retrasa de una a cuatro horas): en
+horas de mucha publicación, lo que cae entre dos pasadas fuera de esa ventana no
+se ve. Sin medir cuánto se pierde.
+
+**La mayoría son contratos menores**, fuera del alcance declarado (D16): 9 de 10
+fichas muestreadas ese día dicen «Contrato menor: Sí», con prefijos de carpeta
+de todo tipo (`expcm`, `exposakisap`, `expjaso`, `expgeedu`), y 28 de los 50
+avisos eran menores de un mismo ayuntamiento. El RSS no lo distingue: ni la
+`description` ni las categorías lo dicen, solo la ficha. Ninguna agregada lleva
+carpeta `expcm`, coherente con que la sindicación de agregadas no trae menores.
+Por eso el conector pide la ficha (en `www.contratacion.euskadi.eus`, cuyo
+`robots.txt` no la excluye) de cada aviso que pasa el filtro tecnológico, y solo
+para leer su fila «Contrato menor»: si dice «Sí» lo descarta, y si no la
+encuentra el aviso va a la DLQ. Ese día fue una petición por pasada, y ninguna
+fila: el único aviso TI era un menor.
+
+**El mismo anuncio llega por las agregadas de PLACSP**, días después (mediana de
+2 días en noviembre de 2026) y con órgano, importe, CPV y expediente: 682 de
+682 agregadas vascas llevan la carpeta en su URL. Como el RSS no da órgano ni
+expediente, ni `detect_duplicates` ni las reemisiones pueden casarlas;
+`services.dedupe.detect_duplicados_euskadi` las empareja por la carpeta tras la
+pasada de cualquiera de las dos fuentes y deja la agregada como canónica.

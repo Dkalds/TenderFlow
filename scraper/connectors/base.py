@@ -623,6 +623,19 @@ def _post_ingestion(
                 exc_info=True,
             )
     try:
+        from services.dedupe import FUENTES_EUSKADI, detect_duplicados_euskadi
+
+        # Tras las dos fuentes: la agregada suele llegar días después que el RSS.
+        if source_id in FUENTES_EUSKADI:
+            with _cronometro(source_id, "dedupe_euskadi"):
+                detect_duplicados_euskadi()
+    except Exception as e:
+        _contar_dedupe_fallido(source_id)
+        _contar_error("dedupe_euskadi")
+        log.warning(
+            "connector_dedupe_euskadi_failed", source=source_id, error=str(e), exc_info=True
+        )
+    try:
         from services.dedupe import retirar_marcas_que_tapan
 
         # Después de los tres detectores: una licitación no puede quedar marcada

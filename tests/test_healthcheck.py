@@ -174,6 +174,8 @@ def _con_fuentes_frescas() -> None:
     (``run_connector`` → ``SourceHealthRepository.mark_completed``), así que
     exigirlo no es una condición artificial de test.
     """
+    from datetime import datetime
+
     from db.repositories.source_health import SourceHealthRepository
     from scraper.connectors import REGISTERED_SOURCES
 
@@ -186,7 +188,8 @@ def _con_fuentes_frescas() -> None:
             parsed=1,
             discarded=0,
             errors=0,
-            cursor_value=None,
+            # Leer un aviso deja cursor; sin él la fuente «nunca produjo» y avisa.
+            cursor_value=datetime.now(UTC).isoformat(),
         )
 
 

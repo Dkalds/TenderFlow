@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding='ISO-8859-1'?>
+<rss xmlns:content='http://purl.org/rss/1.0/modules/content/' xmlns:taxo='http://purl.org/rss/1.0/modules/taxonomy/' xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#' xmlns:dc='http://purl.org/dc/elements/1.1/' xmlns:atom='http://www.w3.org/2005/Atom' version='2.0'>
+<channel>
+<title>RSS Feed</title>
+<link>https://www.euskadi.eus</link>
+<description>Euskadi.eus</description>
+<language>es-es</language>
+<copyright>Copyright 2007, Euskadi.eus</copyright>
+<generator>PLATEA-EJGV-EJIE</generator>
+<docs>http://www.rssboard.org/rss-2-0</docs>
+<pubDate>Tue, 01 Dec 2026 11:52:37 GMT</pubDate>
+<lastBuildDate>Tue, 01 Dec 2026 11:52:37 GMT</lastBuildDate>
+<image>
+	<title>RSS Feed</title>
+	<url>https://www.euskadi.eus/r01commonresources/images/r01-euskadieus_logo_250.gif</url>
+	<link>https://www.euskadi.eus</link>
+</image>
+<item>
+	<title><![CDATA[Mantenimiento de licencias VEEAM BACKUP]]></title>
+	<link>https://www.euskadi.eus/contenidos/anuncio_contratacion/expcm553288/es_doc/index.html</link>
+	<description><![CDATA[Mantenimiento de licencias VEEAM BACKUP
+]]></description>
+	<dc:creator><![CDATA[Euskadi.eus]]></dc:creator>
+	<guid isPermaLink='true'>https://www.euskadi.eus/contenidos/anuncio_contratacion/expcm553288/es_doc/index.html</guid>
+	<pubDate>Tue, 01 Dec 2026 09:09:05 GMT</pubDate>
+	<category domain='euskadi.eus'><![CDATA[Anuncio Contratación]]></category>
+	<category domain='euskadi.eus'><![CDATA[Ayuntamiento de Ermua]]></category>
+	<category domain='euskadi.eus'><![CDATA[Servicios]]></category>
+</item>
+<item>
+	<title><![CDATA[Alquiler y carga de botella de Crioanalgesia]]></title>
+	<link>https://www.euskadi.eus/contenidos/anuncio_contratacion/exposakisap2026002204/es_doc/index.html</link>
+	<description><![CDATA[Alquiler y carga de botella de Crioanalgesia
+]]></description>
+	<dc:creator><![CDATA[Euskadi.eus]]></dc:creator>
+	<guid isPermaLink='true'>https://www.euskadi.eus/contenidos/anuncio_contratacion/exposakisap2026002204/es_doc/index.html</guid>
+	<pubDate>Tue, 01 Dec 2026 11:41:17 GMT</pubDate>
+	<category domain='euskadi.eus'><![CDATA[Anuncio Contratación]]></category>
+	<category domain='euskadi.eus'><![CDATA[Osakidetza - Servicio Vasco de Salud]]></category>
+	<category domain='euskadi.eus'><![CDATA[Servicios]]></category>
+	<category domain='euskadi.eus'><![CDATA[Hospital de Gorliz]]></category>
+</item>
+<item>
+	<title><![CDATA[Equipamiento audiovisual para uso docente]]></title>
+	<link>https://www.euskadi.eus/contenidos/anuncio_contratacion/expjaso767673/es_doc/index.html</link>
+	<description><![CDATA[Equipamiento audiovisual para uso docente
+]]></description>
+	<dc:creator><![CDATA[Euskadi.eus]]></dc:creator>
+	<guid isPermaLink='true'>https://www.euskadi.eus/contenidos/anuncio_contratacion/expjaso767673/es_doc/index.html</guid>
+	<pubDate>Tue, 01 Dec 2026 11:41:09 GMT</pubDate>
+	<category domain='euskadi.eus'><![CDATA[Anuncio Contratación]]></category>
+	<category domain='euskadi.eus'><![CDATA[Suministros]]></category>
+	<category domain='euskadi.eus'><![CDATA[Campus de Alava de la UPV/EHU]]></category>
+	<category domain='euskadi.eus'><![CDATA[UPV/EHU - Universidad del País Vasco]]></category>
+</item>
+</channel>
+</rss>

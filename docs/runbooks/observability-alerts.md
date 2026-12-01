@@ -369,6 +369,10 @@ servicio y estos pasos se reducen a poner los secretos.
 fuente (umbral, lag, último éxito) está en el informe del healthcheck, en
 `info.fuentes_frescura`; los avisos `fuente_atrasada:`,
 `fuente_sin_registro:` y `fuente_sin_datos_nuevos:` dicen cuál falla y cómo.
+`fuente_sin_datos_nuevos:` con `antiguedad_dato_hours: null` es la fuente que
+termina bien y nunca ha dejado cursor: no ha leído ni un aviso de su feed
+(`euskadi_rss` hasta el 2026-12-01, porque no sabía leer sus enlaces). Se
+diagnostica pasando el feed real por el conector, no relanzando la pasada.
 
 Hasta el 2026-11-04 había además `check_daily_lag`,
 `check_daily_consecutive_failures` y `check_ml_model_staleness` en

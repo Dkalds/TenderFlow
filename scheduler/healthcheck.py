@@ -9,9 +9,9 @@ Comprueba:
        entera— se refrescó hace poco y no ha encogido.
     6. Cada fuente registrada (`scraper.connectors.REGISTERED_SOURCES`) tuvo un
        run exitoso dentro de su propio `max_lag_hours`, distinguiendo «apagada
-       a propósito» de «muerta» — y, si declara `max_antiguedad_dato_hours`,
-       que su cursor siga avanzando: un run exitoso con la fuente congelada no
-       es una fuente fresca.
+       a propósito» de «muerta» — y que tenga cursor y, si declara
+       `max_antiguedad_dato_hours`, que siga avanzando: un run exitoso con la
+       fuente congelada, o que nunca leyó nada, no es una fuente fresca.
     7. Ningún error de JavaScript del navegador (`client_errors`) sigue
        ocurriendo después de haberse repetido.
     8. La cola de trabajo a demanda (`jobs`, ADR-028) se mueve: nada
@@ -211,10 +211,14 @@ def comprobar_frescura_fuentes(
       parado que su ``max_antiguedad_dato_hours``. **Avisa.** Es el caso que
       ``atrasada`` no puede ver: desde el 2026-09-08 el feed ATOM de PLACSP no
       publicó ni una entrada nueva, cada pasada terminó en ``success`` con 0
-      avisos y la fuente figuró como «fresca» durante 16 días. Solo se mide en
-      las fuentes que declaran el umbral; un cursor ausente no se mide (aún no
-      hay dato que envejecer) y uno ilegible cuenta como parado, por lo mismo
-      que en :func:`_lag_horas`.
+      avisos y la fuente figuró como «fresca» durante 16 días. La antigüedad
+      solo se mide en las fuentes que declaran el umbral, y un cursor ilegible
+      cuenta como parado, por lo mismo que en :func:`_lag_horas`. Un cursor
+      **ausente** avisa en todas: runs exitosos sin un solo aviso leído jamás
+      son una fuente que no produce (``euskadi_rss`` hasta el 2026-12-01, en
+      ``success`` con ``fetched=0``). No hace ruido en las fuentes de
+      descubrimiento: su cursor avanza con cada aviso leído, pase o no el
+      filtro tecnológico.
 
     Las fuentes con ``estado == "fuera_de_alcance"`` (T7/D16) no se miden ni
     aparecen en el detalle: están declaradas fuera del producto en
@@ -284,7 +288,13 @@ def comprobar_frescura_fuentes(
         # `last_seen_updated` es el cursor vivo; `cursor_value`, la foto que dejó
         # el último run al terminar. Coinciden salvo carrera con un run en curso.
         cursor = fila.get("last_seen_updated") or fila.get("cursor_value")
-        if umbral_dato is not None and cursor:
+        if not cursor:
+            # Runs exitosos sin un solo aviso leído jamás: la fuente no produce.
+            entrada["antiguedad_dato_hours"] = None
+            entrada["estado"] = "sin_datos_nuevos"
+            sin_datos_nuevos.append(fuente.source_id)
+            continue
+        if umbral_dato is not None:
             antiguedad = _lag_horas(cursor, momento)
             entrada["max_antiguedad_dato_hours"] = umbral_dato
             entrada["antiguedad_dato_hours"] = None if antiguedad is None else round(antiguedad, 1)

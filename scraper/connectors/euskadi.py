@@ -4,20 +4,39 @@ La API REST de KontratazioA existe, pero su documentación no ofrece en este
 momento un contrato de paginación estable para este cliente. Se usa el RSS
 oficial publicado por Open Data Euskadi como descubrimiento reciente; no se
 presenta como cobertura exhaustiva ni histórica.
+
+El RSS mezcla contratos menores, fuera del alcance (D16), y no lo dice: 9 de 10
+fichas muestreadas el 2026-12-01 lo eran. Por eso cada aviso con señal
+tecnológica —uno de cada cincuenta ese día— se contrasta con su ficha, y solo
+eso: el resto de lo que la ficha da (órgano, importe, expediente) lo trae la
+agregada de PLACSP, que acaba siendo la canónica (``docs/regional-source-coverage.md``).
 """
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
-from scraper.connectors.regional_rss import RegionalRssConnector
+from scraper.connectors.regional_rss import RegionalRssConnector, _plain
+from scraper.resilience import pedir_con_reintentos
+from shared.identidad_placsp import FUENTE_EUSKADI
 
 if TYPE_CHECKING:
-    from scraper.connectors.base import ConnectorRunResult
+    from scraper.connectors.base import ConnectorRunResult, ParsedTender, RawNotice
+
+#: La ficha en el host de contratación: ``www.euskadi.eus`` redirige aquí, y su
+#: ``robots.txt`` no excluye las fichas.
+_FICHA_URL = (
+    "https://www.contratacion.euskadi.eus/webkpe00-kpeperfi/es/contenidos/"
+    "anuncio_contratacion/{carpeta}/es_doc/index.html"
+)
+_FICHA_TIMEOUT = 30
+_FICHA_MAX_BYTES = 2 * 1024 * 1024
+_CONTRATO_MENOR_RE = re.compile(r"\bContrato menor\s+(Sí|No)\b")
 
 
 class EuskadiRssConnector(RegionalRssConnector):
-    source_id = "euskadi_rss"
+    source_id = FUENTE_EUSKADI
     feed_url = (
         "https://www.euskadi.eus/r01hSearchResultWar/r01hPresentationRSS.jsp?"
         "r01kLang=es&r01kQry=tC%3Aeuskadi%3BtT%3Aanuncio_contratacion%3B"
@@ -25,6 +44,28 @@ class EuskadiRssConnector(RegionalRssConnector):
     )
     ccaa = "País Vasco"
     analysis_universe = "euskadi_rss_recent_technology_observed"
+    pubdate_rfc822 = True
+
+    def parse(self, raw: RawNotice) -> ParsedTender | None:
+        parsed = super().parse(raw)
+        if parsed is None or self._es_contrato_menor(raw.natural_id):
+            return None
+        return parsed
+
+    def _es_contrato_menor(self, carpeta: str) -> bool:
+        """Lo que dice la fila «Contrato menor» de la ficha.
+
+        Sin ese dato la ficha cambió de forma o no cargó, y se lanza: el aviso
+        acaba en la DLQ en vez de colar un menor. No se pierde un contrato que
+        cuente: si no es menor, la agregada de PLACSP lo trae igual.
+        """
+        url = _FICHA_URL.format(carpeta=carpeta)
+        respuesta = pedir_con_reintentos(lambda: self._session.get(url, timeout=_FICHA_TIMEOUT))
+        contenido = respuesta.content[:_FICHA_MAX_BYTES].decode("utf-8", errors="replace")
+        encontrado = _CONTRATO_MENOR_RE.search(_plain(contenido))
+        if encontrado is None:
+            raise ValueError(f"La ficha de {carpeta} no dice si es contrato menor: {url}")
+        return encontrado.group(1) == "Sí"
 
 
 def ejecutar(*, feed_url: str | None = None) -> ConnectorRunResult:
