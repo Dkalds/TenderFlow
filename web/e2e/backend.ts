@@ -16,7 +16,10 @@ import path from "node:path";
  */
 export function enElBackend(codigo: string, ...args: string[]): void {
   try {
-    execFileSync("python", ["-c", codigo, ...args], {
+    // Sin cerrar el pool, el proceso espera 5 s por cada hilo suyo al salir:
+    // 40 s en vez de 2 por llamada.
+    const conCierre = `${codigo}\nfrom db.connection import close_pool\nclose_pool()\n`;
+    execFileSync("python", ["-c", conCierre, ...args], {
       cwd: path.resolve(__dirname, "..", ".."),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
