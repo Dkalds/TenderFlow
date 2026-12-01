@@ -339,6 +339,10 @@ class Hubs(BaseModel):
     #: así que agruparlo no amplía la superficie — y `check_public_surface`
     #: sigue en verde.
     organo: list[HubOrgano] = Field(default_factory=list)
+    #: Campo ADITIVO: el slug de todo órgano con página, también los que no
+    #: llegan al umbral del índice, del de más anuncios al de menos. Lo anuncia
+    #: el sitemap. Solo slugs, que ya viajan en cada anuncio (``organo_slug``).
+    organo_slugs: list[str] = Field(default_factory=list)
 
 
 class _InstantaneaHubs(NamedTuple):
@@ -385,6 +389,8 @@ def _cargar_hubs() -> _InstantaneaHubs:
                     for h in organo
                     if h["con_hub"]
                 ],
+                # Un nombre hecho solo de símbolos da slug vacío: no hay URL.
+                organo_slugs=[str(h["slug"]) for h in organo if h["slug"]],
             ),
             ccaa=frozenset(_repo.slugs_ccaa()),
             organo=frozenset(str(h["slug"]) for h in organo),

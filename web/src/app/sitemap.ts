@@ -63,9 +63,10 @@ import { rutaHubCcaa, rutaHubCpv, rutaHubOrgano, rutaLicitacion } from "@/lib/sl
 async function estaticas(): Promise<MetadataRoute.Sitemap> {
   const hubs = await obtenerHubs();
   const { ccaa, cpv } = hubs;
-  // F6.5 — sólo los órganos con más de diez anuncios (ver
-  // `hubsOrganoAnunciables`): los hay por miles y la mayoría son delgados.
-  const organos = hubsOrganoAnunciables(hubs);
+  // F6.5 — toda página de órgano, también la de uno con un solo anuncio
+  // (decisión del propietario, 2026-12-01). El índice `/licitaciones/organo`
+  // sigue mostrando solo los de más de diez (`hubsOrganoAnunciables`).
+  const organos = hubs.organo_slugs ?? [];
 
   return [
     // Las páginas fijas salen de `lib/rutas-publicas.ts`, que es también la
@@ -87,12 +88,12 @@ async function estaticas(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily" as const,
       priority: 0.7,
     })),
-    // El índice de órganos sólo existe (200) si hay alguno que anunciar.
-    ...(organos.length > 0
+    // El índice de órganos sólo existe (200) si tiene alguno que listar.
+    ...(hubsOrganoAnunciables(hubs).length > 0
       ? [{ url: `${SITE_URL}/licitaciones/organo`, changeFrequency: "daily" as const, priority: 0.6 }]
       : []),
-    ...organos.map((hub) => ({
-      url: `${SITE_URL}${rutaHubOrgano(hub.slug)}`,
+    ...organos.map((slug) => ({
+      url: `${SITE_URL}${rutaHubOrgano(slug)}`,
       changeFrequency: "daily" as const,
       priority: 0.6,
     })),

@@ -1088,6 +1088,12 @@ los hubs con más de diez anuncios (`hubsOrganoAnunciables`).
 `check_public_surface.py --strict` en verde. `seo.spec.ts` cubre las rutas y
 el sitemap; **no ejecutado** en local.
 
+*Cambio (2026-12-01, PR #795):* la página de un órgano existe con un solo
+anuncio (índice de expresión `v193`), la ficha enlaza a su órgano y, por
+decisión del propietario, el sitemap anuncia toda página de órgano
+(`organo_slugs` de `/publico/hubs`). El índice `/licitaciones/organo` sigue
+listando solo los de más de diez.
+
 #### F6.6 Boletín público (D36) — P2, solo si D36 lo aprueba
 
 **Para quién.** Captación. **Qué.** Digest público semanal por CCAA y CPV,

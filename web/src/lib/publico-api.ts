@@ -273,20 +273,19 @@ export async function obtenerHubs(): Promise<Hubs> {
 }
 
 /**
- * Umbral de los hubs de órgano que entran en el sitemap y en el índice (F6.5).
+ * Umbral de los órganos que lista el índice `/licitaciones/organo` (F6.5).
  *
  * El backend da página a todo órgano con algún anuncio y mete en `/hubs` los
- * que tienen al menos tres (el umbral de CCAA y CPV), pero el plan fija que al
- * sitemap sólo van los que pasan de diez: hay miles de órganos, y anunciar a
- * Google miles de páginas de tres fichas es invitarle a juzgar el dominio por
- * su contenido más delgado. Los de 1–10 siguen respondiendo si alguien llega
- * a ellos, pero ni el sitemap ni el índice de órganos los anuncian.
+ * que tienen al menos tres (el umbral de CCAA y CPV). El índice solo lista los
+ * que pasan de diez, para que no sea una página de miles de enlaces delgados.
+ * El sitemap, en cambio, anuncia toda página de órgano (`organo_slugs`,
+ * decisión del propietario del 2026-12-01).
  */
-export const MIN_ANUNCIOS_HUB_ORGANO_SITEMAP = 10;
+export const MIN_ANUNCIOS_INDICE_ORGANOS = 10;
 
-/** Los hubs de órgano que se anuncian: más de diez anuncios. */
+/** Los órganos que lista el índice: más de diez anuncios. */
 export function hubsOrganoAnunciables(hubs: Hubs): NonNullable<Hubs["organo"]> {
-  return (hubs.organo ?? []).filter((hub) => hub.total > MIN_ANUNCIOS_HUB_ORGANO_SITEMAP);
+  return (hubs.organo ?? []).filter((hub) => hub.total > MIN_ANUNCIOS_INDICE_ORGANOS);
 }
 
 /**

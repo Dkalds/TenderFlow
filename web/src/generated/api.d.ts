@@ -10849,6 +10849,8 @@ export interface components {
             cpv: components["schemas"]["HubCpv"][];
             /** Organo */
             organo?: components["schemas"]["HubOrgano"][];
+            /** Organo Slugs */
+            organo_slugs?: string[];
         };
         /** ImpactoOut */
         ImpactoOut: {

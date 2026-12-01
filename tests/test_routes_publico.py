@@ -483,6 +483,8 @@ def test_un_organo_con_un_solo_anuncio_lista_su_anuncio_sin_entrar_en_el_indice(
     assert pagina["total"] == 1
     assert [i["organo_contratacion"] for i in pagina["items"]] == ["Ayuntamiento de Sepúlveda"]
     assert [h["slug"] for h in indice["organo"]] == ["ayuntamiento-de-segovia"]
+    # El sitemap, en cambio, anuncia toda página de órgano.
+    assert indice["organo_slugs"] == ["ayuntamiento-de-segovia", "ayuntamiento-de-sepulveda"]
 
 
 # ---------------------------------------------------------------------------

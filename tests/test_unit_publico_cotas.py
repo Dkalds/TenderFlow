@@ -158,6 +158,13 @@ def test_un_organo_bajo_el_umbral_se_consulta_pero_no_entra_en_el_indice(
     assert repo.nombres().count("organos_publicos") == 1, "una sola lectura para las dos listas"
 
 
+def test_los_slugs_del_sitemap_incluyen_los_organos_bajo_el_umbral(cliente: TestClient) -> None:
+    """``organo_slugs`` es toda página de órgano, no solo las del índice."""
+    cuerpo = cliente.get("/api/v1/publico/hubs").json()
+
+    assert cuerpo["organo_slugs"] == ["ayuntamiento-de-segovia", "ayuntamiento-de-sepulveda"]
+
+
 def test_una_comunidad_bajo_el_umbral_de_los_hubs_sigue_teniendo_pagina(
     cliente: TestClient, repo: _RepoFalso
 ) -> None:
