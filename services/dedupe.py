@@ -78,6 +78,7 @@ from shared.estados import ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import (
     FUENTE_AGREGADAS,
     FUENTE_CONSULTAS,
+    FUENTE_EUSKADI,
     UUID_FICHA_EN_URL_RE,
     es_fuente_placsp,
     expediente_comparable,
@@ -928,6 +929,59 @@ def detect_duplicados_por_referencia(
     dedupe_repo.marcar_duplicados_por_referencia(marcas)
     if result.confirmados:
         log.info("dedupe_referencias_detected", **result.as_dict())
+    return result
+
+
+#: Las dos fuentes por las que llega un anuncio de la plataforma vasca: tras la
+#: pasada de cualquiera de ellas corre :func:`detect_duplicados_euskadi`.
+FUENTES_EUSKADI = frozenset({FUENTE_EUSKADI, FUENTE_AGREGADAS})
+
+
+def detect_duplicados_euskadi() -> DedupeResult:
+    """Marca cada fila de ``euskadi_rss`` cuyo anuncio ya trajeron las agregadas.
+
+    La plataforma vasca publica en su RSS y PLACSP lo reenvía en la sindicación
+    de agregadas, con la misma carpeta del portal en la URL. Ninguno de los
+    otros detectores lo ve: el RSS no da órgano, expediente ni CPV, así que ni
+    el expediente natural (``exp…`` frente al del órgano) ni la clave de
+    reemisión casan.
+
+    **La canónica es siempre la agregada**, como TED frente a PLACSP: trae
+    órgano, importe, CPV y expediente, y el RSS solo título y fecha. Y marca
+    ``confirmed``: la carpeta identifica el anuncio sin ambigüedad.
+
+    **No depende del orden de llegada.** La agregada suele llegar después (el
+    2026-12-01 la mediana de su retraso eran 2 días), así que corre tras la
+    pasada de las dos fuentes (:data:`FUENTES_EUSKADI`) y lee todas las filas
+    del RSS que siguen sin marca, no solo las de la pasada.
+    """
+    result = DedupeResult(fuente=FUENTE_EUSKADI)
+    marcas: list[tuple[str, str, str, float, str]] = []
+    for par in dedupe_repo.gemelas_euskadi_en_agregadas():
+        result.evaluadas += 1
+        duplicada, canonica = par["duplicada"], par["canonica"]
+        # `par` trae estado y fuente de la canónica; la fila del RSS no tiene estado.
+        if _tapa_a_una_licitacion(par, {"fuente": FUENTE_EUSKADI}):
+            continue
+        carpeta = duplicada.removeprefix(f"{FUENTE_EUSKADI}:")
+        marcas.append(
+            (duplicada, canonica, f"carpeta_euskadi:{carpeta}", CONFIANZA_EXACTA, "confirmed")
+        )
+        dedupe_marked_total.labels(
+            source_pair=f"{FUENTE_EUSKADI}|{FUENTE_AGREGADAS}", status="confirmed"
+        ).inc()
+        result.confirmados += 1
+        result.detalles.append(
+            {
+                "duplicada": duplicada,
+                "canonica": canonica,
+                "confianza": CONFIANZA_EXACTA,
+                "status": "confirmed",
+            }
+        )
+    dedupe_repo.marcar_duplicados_por_referencia(marcas)
+    if result.confirmados:
+        log.info("dedupe_euskadi_detected", **result.as_dict())
     return result
 
 

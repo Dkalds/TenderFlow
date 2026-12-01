@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import html
 import re
+from datetime import UTC
+from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
@@ -21,7 +23,9 @@ from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.filters import matches_technology
 from scraper.resilience import pedir_con_reintentos
 from services.classification import normalizar_estado
+from shared.identidad_placsp import CARPETA_EUSKADI_EN_URL_RE
 from shared.numeric import importes_en_texto
+from shared.procedimientos import codigo_tipo_contrato
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -32,6 +36,7 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 _DATE_RE = re.compile(r"(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s+(\d{1,2}):(\d{2}))?")
 _ID_RE = re.compile(r"(?:\bID\s*:\s*|[?&]N=)([A-Za-z0-9._/-]+)", re.IGNORECASE)
+_CARPETA_EUSKADI_RE = re.compile(CARPETA_EUSKADI_EN_URL_RE)
 
 
 def _parser_seguro() -> etree.XMLParser:
@@ -75,6 +80,40 @@ def _date(value: str | None) -> str | None:
     day, month, year, hour, minute = match.groups()
     suffix = f"T{int(hour):02d}:{int(minute):02d}:00+00:00" if hour else ""
     return f"{year}-{int(month):02d}-{int(day):02d}{suffix}"
+
+
+def _fecha_rfc822(value: str) -> str | None:
+    """``pubDate`` RFC 822 en inglés (``Tue, 01 Dec 2026 11:41:17 GMT``), en ISO UTC.
+
+    Es el de Euskadi. El de Galicia lleva el mes en castellano (``jue., 19 nov.
+    2026``), ``email.utils`` no lo entiende y su fecha sigue saliendo de la
+    descripción, que es la de publicación y no la de la última modificación.
+    """
+    try:
+        fecha = parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    # `-0000` (zona desconocida) llega sin tzinfo: RFC 5322 la da por UTC.
+    return fecha.replace(tzinfo=fecha.tzinfo or UTC).astimezone(UTC).isoformat()
+
+
+def _tipo_de_categorias(categorias: object) -> str | None:
+    """La ``<category>`` que es un tipo de contrato, tal como la escribe el feed.
+
+    Euskadi no pone el tipo en la descripción: lo mezcla en las categorías con
+    los organismos. Solo vale la que :func:`codigo_tipo_contrato` reconoce como
+    texto; un número suelto no es un tipo.
+    """
+    if not isinstance(categorias, list):
+        return None
+    return next(
+        (
+            c
+            for c in categorias
+            if isinstance(c, str) and not c.isdigit() and codigo_tipo_contrato(c)
+        ),
+        None,
+    )
 
 
 def _amount(value: str) -> float | None:
@@ -188,7 +227,8 @@ class RegionalRssConnector:
             title = _plain(item.findtext("title"))
             link = _plain(item.findtext("link"))
             description = "".join(item.itertext()) if item.find("description") is not None else ""
-            published = _date(_plain(item.findtext("pubDate"))) or _date(description)
+            pub_date = _plain(item.findtext("pubDate"))
+            published = _date(pub_date) or _fecha_rfc822(pub_date) or _date(description)
             natural_id = self._natural_id(title, link, _plain(item.findtext("guid")))
             if not natural_id:
                 continue
@@ -203,6 +243,7 @@ class RegionalRssConnector:
                     "link": link,
                     "description": description,
                     "published": published,
+                    "categories": [_plain(c.text) for c in item.findall("category")],
                 },
             )
 
@@ -212,7 +253,7 @@ class RegionalRssConnector:
             query = parse_qs(urlparse(value).query)
             if query.get("N"):
                 return query["N"][0]
-            match = _ID_RE.search(value)
+            match = _ID_RE.search(value) or _CARPETA_EUSKADI_RE.search(value)
             if match:
                 return match.group(1)
         return None
@@ -245,7 +286,8 @@ class RegionalRssConnector:
             importe_base_sin_iva=importe if importe_tipo == "sin_iva" else None,
             importe_con_iva=importe if importe_tipo == "con_iva" else None,
             importe_tipo=importe_tipo,
-            tipo_contrato=_label(description, ("Tipo de contrato",)),
+            tipo_contrato=_label(description, ("Tipo de contrato",))
+            or _tipo_de_categorias(payload.get("categories")),
             # `Estado:` llega como prosa ("En licitación", "Adjudicada"…), no
             # como código: se normaliza igual que la fase de PSCP para que las
             # dos fuentes hablen el mismo vocabulario.

@@ -56,7 +56,7 @@ def _con(fila: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _todas_frescas() -> list[dict[str, Any]]:
-    return [_fila(s.source_id, horas=1) for s in REGISTERED_SOURCES]
+    return [_fila(s.source_id, horas=1, cursor=_cursor_hace(1)) for s in REGISTERED_SOURCES]
 
 
 # ---------------------------------------------------------------------------
@@ -224,12 +224,34 @@ def test_un_run_atrasado_tapa_la_lectura_del_dato() -> None:
     assert resultado["sin_datos_nuevos"] == []
 
 
-def test_sin_cursor_todavia_no_hay_dato_que_envejecer() -> None:
-    sin_cursor = _fila("placsp", horas=0.4, cursor=None)
+def test_runs_exitosos_sin_cursor_jamas_no_son_una_fuente_fresca() -> None:
+    """Una fuente que termina bien y nunca ha visto un aviso no produce nada.
 
-    resultado = comprobar_frescura_fuentes(_RepoFalso(_con(sin_cursor)), ahora=AHORA)
+    El caso de ``euskadi_rss`` hasta el 2026-12-01: cada pasada terminaba en
+    ``success`` con ``fetched=0`` porque el conector no sabía leer los enlaces
+    de su feed, no dejaba cursor y figuraba «fresca». Vale también sin
+    ``max_antiguedad_dato_hours``: el cursor de un RSS avanza con cada aviso
+    leído, pase o no el filtro tecnológico, así que una fuente de descubrimiento
+    que solo descarta sigue fresca.
+    """
+    nunca = _fila("euskadi_rss", horas=1, cursor=None)
 
-    assert resultado["fuentes"]["placsp"]["estado"] == "fresca"
+    resultado = comprobar_frescura_fuentes(_RepoFalso(_con(nunca)), ahora=AHORA)
+
+    assert resultado["sin_datos_nuevos"] == ["euskadi_rss"]
+    entrada = resultado["fuentes"]["euskadi_rss"]
+    assert entrada["estado"] == "sin_datos_nuevos"
+    assert entrada["antiguedad_dato_hours"] is None
+
+
+def test_una_fuente_de_descubrimiento_con_cursor_viejo_sigue_fresca() -> None:
+    """Galicia no declara umbral de dato: su cursor no se envejece, solo se exige que exista."""
+    sin_novedades = _fila("galicia_rss", horas=1, cursor=_cursor_hace(30 * 24))
+
+    resultado = comprobar_frescura_fuentes(_RepoFalso(_con(sin_novedades)), ahora=AHORA)
+
+    assert resultado["sin_datos_nuevos"] == []
+    assert resultado["fuentes"]["galicia_rss"]["estado"] == "fresca"
 
 
 def test_un_cursor_ilegible_cuenta_como_parado() -> None:
@@ -267,9 +289,9 @@ def test_cada_fuente_se_mide_contra_su_propio_umbral() -> None:
     """40 h atrasan a PLACSP y no a Galicia: el punto del inventario."""
     filas = [
         _fila("placsp", horas=40),
-        _fila("galicia_rss", horas=40),
+        _fila("galicia_rss", horas=40, cursor=_cursor_hace(40)),
         *[
-            _fila(s.source_id, horas=1)
+            _fila(s.source_id, horas=1, cursor=_cursor_hace(1))
             for s in REGISTERED_SOURCES
             if s.source_id not in ("placsp", "galicia_rss")
         ],

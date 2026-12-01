@@ -11,13 +11,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from scraper.connectors.regional_rss import RegionalRssConnector
+from shared.identidad_placsp import FUENTE_EUSKADI
 
 if TYPE_CHECKING:
     from scraper.connectors.base import ConnectorRunResult
 
 
 class EuskadiRssConnector(RegionalRssConnector):
-    source_id = "euskadi_rss"
+    source_id = FUENTE_EUSKADI
     feed_url = (
         "https://www.euskadi.eus/r01hSearchResultWar/r01hPresentationRSS.jsp?"
         "r01kLang=es&r01kQry=tC%3Aeuskadi%3BtT%3Aanuncio_contratacion%3B"

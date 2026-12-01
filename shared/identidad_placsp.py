@@ -50,8 +50,10 @@ import re
 from typing import Final, NamedTuple
 
 __all__ = [
+    "CARPETA_EUSKADI_EN_URL_RE",
     "FUENTE_AGREGADAS",
     "FUENTE_CONSULTAS",
+    "FUENTE_EUSKADI",
     "PREFIJOS_ACOTADOS_POR_ORGANO",
     "UUID_FICHA_EN_URL_RE",
     "ClavePlacsp",
@@ -91,6 +93,16 @@ _RE_UUID_FICHA_PSCP: Final[re.Pattern[str]] = re.compile(_UUID_FICHA_PSCP_RE)
 
 #: La misma ficha en la URL pública de la plataforma catalana; la captura es el UUID.
 UUID_FICHA_EN_URL_RE: Final[str] = "detall-publicacio/([0-9a-f-]{36})/"
+
+#: El anuncio en el portal de Euskadi (``…/anuncio_contratacion/<carpeta>/es_doc/…``);
+#: la captura es la carpeta, que es la misma en ``es_doc`` y ``eu_doc``. Es el id
+#: natural de ``euskadi_rss`` y la llevan también las agregadas que publica la
+#: plataforma vasca (682 de 682 el 2026-12-01), por donde el dedupe las empareja.
+#: Misma expresión en Python y en SQL.
+CARPETA_EUSKADI_EN_URL_RE: Final[str] = "/anuncio_contratacion/(exp[^/]+)/"
+
+#: El RSS de Euskadi: cada fila suya tiene una gemela en las agregadas, que llega después.
+FUENTE_EUSKADI: Final[str] = "euskadi_rss"
 
 
 def es_fuente_placsp(fuente: str | None) -> bool:

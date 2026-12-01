@@ -88,7 +88,8 @@ class RegisteredSource:
     #: —«¿el conector corre?» y «¿la fuente publica?»— y ``max_lag_hours`` solo
     #: contesta la primera.
     #:
-    #: ``None`` = no se mide. Solo tiene sentido en fuentes cuyo cursor es la
+    #: ``None`` = no se mide la antigüedad; que haya cursor se exige igual
+    #: (``scheduler.healthcheck.comprobar_frescura_fuentes``). Solo tiene sentido en fuentes cuyo cursor es la
     #: marca de tiempo del dato publicado (el ``<updated>`` del ATOM de PLACSP,
     #: la ``publication-date`` de TED), no en las que guardan una posición de
     #: paginación o de recuperación, cuyo cursor puede ir legítimamente atrasado.

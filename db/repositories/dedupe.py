@@ -66,7 +66,9 @@ from db.sql_fragments import (
     param_instante_sql,
 )
 from shared.identidad_placsp import (
+    CARPETA_EUSKADI_EN_URL_RE,
     FUENTE_AGREGADAS,
+    FUENTE_EUSKADI,
     UUID_FICHA_EN_URL_RE,
     expediente_comparable_sql,
     expediente_natural_sql,
@@ -335,6 +337,53 @@ def iter_candidatas_por_referencia(
         f"AND {exclude_duplicados_presentacion_sql('l.id_externo')}"
     )
     yield from _iter_dicts(sql, tuple(params))
+
+
+class GemelaEuskadi(TypedDict):
+    """Una fila de :func:`gemelas_euskadi_en_agregadas`; ``estado`` y ``fuente`` son de la canónica."""
+
+    duplicada: str
+    canonica: str
+    estado: str | None
+    fuente: str
+
+
+def gemelas_euskadi_en_agregadas() -> list[GemelaEuskadi]:
+    """Cada fila de ``euskadi_rss`` y la agregada que publica el mismo anuncio.
+
+    Casan por la carpeta del portal vasco: es el id natural de la fila del RSS y
+    va en la URL de la agregada (``CARPETA_EUSKADI_EN_URL_RE``). El ``estado`` y
+    la ``fuente`` de la canónica los necesita ``services.dedupe`` para no
+    esconder una licitación tras su anuncio.
+
+    La canónica tiene que seguir visible, como en
+    :func:`iter_candidatas_por_referencia`: publicable y sin marca. Fuera quedan
+    las filas del RSS con una marca que ya no se reescribe (``confirmed`` o
+    resuelta por alguien); una ``pending`` sin resolver sí sale, y
+    :func:`marcar_duplicados_por_referencia` la promueve.
+
+    Coste: ``idx_lic_fuente`` acota los dos lados; la carpeta se extrae solo de
+    las agregadas (3.220 filas el 2026-12-01).
+    """
+    carpeta = f"substring(a.url from '{CARPETA_EUSKADI_EN_URL_RE}')"
+    sql = (
+        "SELECT DISTINCT ON (e.id_externo) e.id_externo AS duplicada, "
+        "a.id_externo AS canonica, a.estado, a.fuente "
+        "FROM licitaciones e JOIN licitaciones a "
+        f"ON a.fuente = %s AND {carpeta} = substr(e.id_externo, length(%s) + 2) "
+        f"WHERE e.fuente = %s AND {_publicable_sql('a')} "
+        f"AND {exclude_duplicados_presentacion_sql('a.id_externo')} "
+        "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
+        "WHERE d.licitacion_id = e.id_externo "
+        "AND (d.status <> 'pending' OR d.resolved_at IS NOT NULL)) "
+        "ORDER BY e.id_externo, a.id_externo"
+    )
+    with connect_read() as c:
+        filas = c.execute(sql, (FUENTE_AGREGADAS, FUENTE_EUSKADI, FUENTE_EUSKADI)).fetchall()
+    return [
+        GemelaEuskadi(duplicada=str(f[0]), canonica=str(f[1]), estado=f[2], fuente=str(f[3]))
+        for f in filas
+    ]
 
 
 def ted_sin_pareja_con_id_evl() -> list[dict[str, Any]]:

@@ -189,9 +189,36 @@ quedar `sin_texto`, porque la ingesta no tiene OCR y el lote nocturno sí; por l
 mismo, un ZIP se deja entero para la noche.
 
 **Galicia y Euskadi no emiten referencias, y no por olvido.** Su conector
-descarga solo el RSS, y cada `item` trae título, enlace a la ficha, fecha y una
-descripción en prosa (estado, órgano, tipo, importe, plazos) sin un solo enlace
-a pliegos o anexos. Los documentos viven en la ficha HTML de cada licitación,
-que el conector no pide: traerlos exigiría una petición por ficha, revisar su
-`robots.txt` y una fixture real. Queda anotado en el backlog (P3 «Referencias a
-documentos desde Galicia, Euskadi y TACRC»).
+descarga solo el RSS, sin un solo enlace a pliegos o anexos. Cada `item` de
+Galicia trae título, enlace a la ficha, fecha y una descripción en prosa
+(estado, órgano, tipo, importe, plazos); el de Euskadi, mucho menos (abajo). Los
+documentos viven en la ficha HTML de cada licitación, que el conector no pide:
+traerlos exigiría una petición por ficha, revisar su `robots.txt` y una fixture
+real. Queda anotado en el backlog (P3 «Referencias a documentos desde Galicia,
+Euskadi y TACRC»).
+
+## El RSS de Euskadi (medido el 2026-12-01)
+
+Hasta esa fecha no ingirió ni una fila: el conector solo reconocía ids `?N=` o
+`ID:` y los enlaces de Euskadi son
+`…/contenidos/anuncio_contratacion/<carpeta>/es_doc/index.html`. Lo que da el
+feed, y por tanto lo único que se guarda:
+
+- **Id**: la carpeta (`expcm553288`), la misma en `es_doc` y `eu_doc`.
+- **Título, enlace y fecha**: `pubDate` RFC 822 en UTC. La `description` repite
+  el título; no hay órgano, importe, estado ni plazo.
+- **Tipo de contrato**: una de las `<category>` (`Servicios`, `Suministros`…).
+  Las demás son organismos sin orden fijo (a veces el departamento va antes que
+  la unidad, a veces después), así que no se elige órgano entre ellas.
+
+**Ventana**: 50 avisos, que el martes 2026-12-01 a mediodía cubrían 2,5 h de
+publicaciones (una sola medición); el parámetro `r01PageSize` no pasa de 50 y
+no se encontró paginación. Con una
+pasada al día, el RSS solo ve lo publicado en esas horas.
+
+**El mismo anuncio llega por las agregadas de PLACSP**, días después (mediana de
+2 días en noviembre de 2026) y con órgano, importe, CPV y expediente: 682 de
+682 agregadas vascas llevan la carpeta en su URL. Como el RSS no da órgano ni
+expediente, ni `detect_duplicates` ni las reemisiones pueden casarlas;
+`services.dedupe.detect_duplicados_euskadi` las empareja por la carpeta tras la
+pasada de cualquiera de las dos fuentes y deja la agregada como canónica.
