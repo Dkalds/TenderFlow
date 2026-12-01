@@ -7,10 +7,10 @@ La entrega saliente firmada (``entregar_firmado``, ``reenviar``) vive en
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Literal, cast
+from typing import Any, Literal, TypedDict, cast
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 from shared.crypto import (
     DERIVED_SECRET_SENTINEL,
@@ -25,7 +25,7 @@ from shared.dates import instante_utc
 log = get_logger(__name__)
 
 
-def _split_event_types(raw: Any) -> list[str]:
+def _split_event_types(raw: object) -> list[str]:
     """``event_types`` se guarda como TEXT (CSV) en la tabla; los consumidores
     de la API esperan una lista (contrato de ``WebhookCreateResponse``/UI)."""
     if not raw:
@@ -51,6 +51,105 @@ _COLUMNAS = (
     "last_triggered_at, last_status, failure_count, "
     "organization_id, created_by, formato"
 )
+
+
+class _WebhookEnDisco(TypedDict):
+    """Fila de ``_COLUMNAS`` tal como sale de la tabla (``event_types`` en CSV)."""
+
+    id: int
+    name: str
+    url: str
+    event_types: str
+    active: int
+    created_at: str
+    last_triggered_at: str | None
+    last_status: int | None
+    failure_count: int
+    organization_id: int | None
+    created_by: int | None
+    formato: str
+
+
+class Webhook(TypedDict):
+    """Fila de ``_COLUMNAS`` con ``event_types`` ya troceado en lista."""
+
+    id: int
+    name: str
+    url: str
+    event_types: list[str]
+    active: int
+    created_at: str
+    last_triggered_at: str | None
+    last_status: int | None
+    failure_count: int
+    organization_id: int | None
+    created_by: int | None
+    formato: str
+
+
+class _SuscriptorEnDisco(TypedDict):
+    id: int
+    url: str
+    secret: str
+    event_types: str
+    formato: str
+    organization_id: int | None
+
+
+class Suscriptor(TypedDict):
+    """Webhook activo candidato a un evento; ``secret`` es el valor guardado."""
+
+    id: int
+    url: str
+    secret: str
+    event_types: list[str]
+    formato: str
+    organization_id: int | None
+
+
+class Entrega(TypedDict):
+    """Fila de ``webhook_deliveries`` para el historial de un webhook."""
+
+    id: int
+    webhook_id: int
+    event_type: str
+    status_code: int
+    success: int
+    payload_size: int
+    created_at: str
+    #: NULL en las filas anteriores a v119.
+    estado: str | None
+
+
+class EntregaPendiente(TypedDict):
+    """Entrega con ``proximo_intento`` vencido, tal como la lee el reintento."""
+
+    id: int
+    webhook_id: int
+    event_type: str
+    #: NULL solo en filas anteriores a v119 o en los ``ping``, que nunca quedan
+    #: ``pending``; :func:`encolar_reintento` exige que no lo sea.
+    payload_json: str | None
+    delivery_uid: str | None
+    intentos: int | None
+    created_at: str
+
+
+def _webhook(fila: _WebhookEnDisco) -> Webhook:
+    return Webhook(
+        id=fila["id"],
+        name=fila["name"],
+        url=fila["url"],
+        event_types=_split_event_types(fila["event_types"]),
+        active=fila["active"],
+        created_at=fila["created_at"],
+        last_triggered_at=fila["last_triggered_at"],
+        last_status=fila["last_status"],
+        failure_count=fila["failure_count"],
+        organization_id=fila["organization_id"],
+        created_by=fila["created_by"],
+        formato=fila["formato"],
+    )
 
 
 def resolve_stored_secret(webhook_id: int, stored: str) -> str:
@@ -116,7 +215,7 @@ class WebhookRepository:
 
         return webhook_id, secret
 
-    def list_all(self) -> list[dict[str, Any]]:
+    def list_all(self) -> list[Webhook]:
         """Todos los webhooks de la instancia. Solo lo usa la vista global de ``/ops``.
 
         Para lo que ve un equipo está ``list_for_organization``: desde S4.2 un
@@ -125,12 +224,10 @@ class WebhookRepository:
         """
         with connect_read() as c:
             cur = c.execute(f"SELECT {_COLUMNAS} FROM webhooks ORDER BY id")
-            rows = rows_to_dicts(cur)
-        for row in rows:
-            row["event_types"] = _split_event_types(row.get("event_types"))
-        return rows
+            rows = typed_rows(_WebhookEnDisco, rows_to_dicts(cur))
+        return [_webhook(row) for row in rows]
 
-    def list_for_organization(self, organization_id: int) -> list[dict[str, Any]]:
+    def list_for_organization(self, organization_id: int) -> list[Webhook]:
         """Webhooks de una organización. Nunca los de otra, ni los globales.
 
         Los globales (``organization_id IS NULL``) son las filas anteriores a
@@ -143,14 +240,10 @@ class WebhookRepository:
                 f"SELECT {_COLUMNAS} FROM webhooks WHERE organization_id = %s ORDER BY id",
                 (organization_id,),
             )
-            rows = rows_to_dicts(cur)
-        for row in rows:
-            row["event_types"] = _split_event_types(row.get("event_types"))
-        return rows
+            rows = typed_rows(_WebhookEnDisco, rows_to_dicts(cur))
+        return [_webhook(row) for row in rows]
 
-    def get_by_id(
-        self, webhook_id: int, *, organization_id: int | None = None
-    ) -> dict[str, Any] | None:
+    def get_by_id(self, webhook_id: int, *, organization_id: int | None = None) -> Webhook | None:
         """Detalle de un webhook, opcionalmente acotado a una organización.
 
         Con ``organization_id`` devuelve ``None`` si la fila es de otra
@@ -163,18 +256,10 @@ class WebhookRepository:
             sql += " AND organization_id = %s"
             params.append(organization_id)
         with connect_read() as c:
-            cur = c.execute(sql, params)
-            row = cur.fetchone()
-            if row is None:
-                return None
-            cols = [d[0] for d in cur.description]
-            result = dict(zip(cols, row, strict=False))
-        result["event_types"] = _split_event_types(result.get("event_types"))
-        return result
+            rows = typed_rows(_WebhookEnDisco, rows_to_dicts(c.execute(sql, params)))
+        return _webhook(rows[0]) if rows else None
 
-    def list_active_subscribers(
-        self, *, organization_id: int | None = None
-    ) -> list[dict[str, Any]]:
+    def list_active_subscribers(self, *, organization_id: int | None = None) -> list[Suscriptor]:
         """Webhooks activos candidatos a recibir un evento.
 
         Devuelve la fila con ``event_types`` ya troceado y el ``secret``
@@ -203,10 +288,18 @@ class WebhookRepository:
         else:
             sql += " AND organization_id IS NULL"
         with connect_read() as c:
-            rows = rows_to_dicts(c.execute(sql, params))
-        for row in rows:
-            row["event_types"] = _split_event_types(row.get("event_types"))
-        return rows
+            rows = typed_rows(_SuscriptorEnDisco, rows_to_dicts(c.execute(sql, params)))
+        return [
+            Suscriptor(
+                id=row["id"],
+                url=row["url"],
+                secret=row["secret"],
+                event_types=_split_event_types(row["event_types"]),
+                formato=row["formato"],
+                organization_id=row["organization_id"],
+            )
+            for row in rows
+        ]
 
     def delete(self, webhook_id: int, *, organization_id: int | None = None) -> bool:
         sql = "DELETE FROM webhooks WHERE id = %s"
@@ -357,7 +450,7 @@ class WebhookRepository:
                     (now, status_code, webhook_id),
                 )
 
-    def list_deliveries(self, webhook_id: int, limit: int = 50) -> list[dict[str, Any]]:
+    def list_deliveries(self, webhook_id: int, limit: int = 50) -> list[Entrega]:
         with connect_read() as c:
             try:
                 cur = c.execute(
@@ -366,7 +459,7 @@ class WebhookRepository:
                     "FROM webhook_deliveries WHERE webhook_id = %s ORDER BY created_at DESC LIMIT %s",
                     (webhook_id, limit),
                 )
-                return rows_to_dicts(cur)
+                return typed_rows(Entrega, rows_to_dicts(cur))
             except Exception:
                 log.warning("webhook_deliveries_list_failed", exc_info=True)
                 return []
@@ -566,7 +659,7 @@ def encolar_reintento(delivery_id: int, *, webhook_id: int, ahora: str) -> Resul
         return "no_reenviable" if existe is not None else "no_existe"
 
 
-def pendientes_de_reintento(*, ahora: str, limit: int = 100) -> list[dict[str, Any]]:
+def pendientes_de_reintento(*, ahora: str, limit: int = 100) -> list[EntregaPendiente]:
     """Entregas cuyo `proximo_intento` ya venció. Las lee el job de reintento.
 
     ``created_at`` viaja en la fila porque es el sello de la entrega original:
@@ -574,16 +667,19 @@ def pendientes_de_reintento(*, ahora: str, limit: int = 100) -> list[dict[str, A
     con él la firma v2 sigue siendo la misma que vio el receptor la primera vez.
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT id, webhook_id, event_type, payload_json, delivery_uid, intentos, "
-                "       created_at "
-                "FROM webhook_deliveries "
-                "WHERE estado = 'pending' AND proximo_intento IS NOT NULL "
-                "  AND proximo_intento <= %s "
-                "ORDER BY proximo_intento LIMIT %s",
-                (ahora, limit),
-            )
+        return typed_rows(
+            EntregaPendiente,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT id, webhook_id, event_type, payload_json, delivery_uid, intentos, "
+                    "       created_at "
+                    "FROM webhook_deliveries "
+                    "WHERE estado = 'pending' AND proximo_intento IS NOT NULL "
+                    "  AND proximo_intento <= %s "
+                    "ORDER BY proximo_intento LIMIT %s",
+                    (ahora, limit),
+                )
+            ),
         )
 
 
