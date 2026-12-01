@@ -26,9 +26,9 @@ import { RUTA_TUNEL_SENTRY } from "./src/lib/sentry-opciones";
  * las dos fuentes.
  *
  * El relajamiento que importa del CSP de páginas es `style-src
- * 'unsafe-inline'`: la app usa atributos `style` en decenas de componentes y
- * recharts genera los suyos al pintar los SVG; no hay punto de enganche para
- * ponerles el nonce. El riesgo residual es acotado porque `script-src` sí es
+ * 'unsafe-inline'`: sonner y next-themes inyectan `<style>` sin nonce, y el
+ * HTML del servidor lleva atributos `style` propios y de Radix (lo medido, en
+ * el comentario C2.8 de `src/proxy.ts`). El riesgo residual es acotado porque `script-src` sí es
  * estricto. (`'unsafe-eval'` aparece solo en desarrollo; `img-src` y `font-src`
  * admiten además `data:`, y `img-src` el CDN de avatares de Google.)
  */

@@ -91,15 +91,25 @@ function buildCsp(nonce: string | null): string {
     // C2.8 — `'unsafe-inline'` sigue aquí, y no por olvido.
     //
     // En CSP nivel 3, en cuanto `style-src` lleva un nonce o un hash el
-    // navegador **ignora** `'unsafe-inline'`. Y la app tiene 94 atributos
-    // `style={{...}}` en 33 ficheros (medido el 2026-09-06), de los que 12
-    // llevan valores calculados cuyo hash cambia en cada render, más los
-    // estilos que recharts genera al pintar los SVG en 18 ficheros. Añadir
-    // el nonce hoy no endurecería la política: rompería la página.
+    // navegador **ignora** `'unsafe-inline'`. Medido el 2026-12-01 con el build
+    // de producción y `style-src` solo con nonce, en claro y en oscuro: React
+    // aplica por CSSOM los `style` de lo que pinta en el cliente, y eso no lo
+    // gobierna `style-src` (recharts, heatmaps y tooltips: cero violaciones).
+    // Lo que bloquea es lo que llega en el HTML o en un `<style>` sin nonce:
     //
-    // El desbloqueo es bajar ese número, y lo vigila
-    // `scripts/check_inline_styles.py` con un techo que solo baja. Cuando
-    // llegue a cero, esta línea pasa a `style-src 'self' 'nonce-${nonce}'`.
+    // - el `<style>` que sonner inyecta al importarse: el toaster pierde su
+    //   `position: fixed` y **ningún toast se ve** (todas las superficies con
+    //   sesión; sonner no acepta nonce);
+    // - el `<style>` de next-themes en lo prerenderizado, que no puede llevar
+    //   nonce;
+    // - atributos `style` propios renderizados en servidor: las columnas de
+    //   /detalle y la rejilla de KPI de /resumen se desmontan, el logo y el
+    //   rail cambian de tamaño;
+    // - atributos `style` de Radix (Select, Tabs) y de `next/image`, constantes
+    //   de la librería: no rompen nada visible, pero violarían en cada carga.
+    //
+    // El detalle por ruta y lo que vigila el resto está en
+    // `scripts/check_inline_styles.py`.
     //
     // El riesgo residual sigue acotado por `script-src`, que sí es estricto:
     // `'unsafe-inline'` en estilos no ejecuta código.

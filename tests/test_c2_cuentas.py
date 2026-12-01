@@ -13,6 +13,7 @@ Cuatro huecos que el plan complementario mide, y que estos tests fijan:
 from __future__ import annotations
 
 import inspect
+from pathlib import Path
 
 import pytest
 
@@ -334,6 +335,27 @@ class TestCspEstilosInline:
             f"{total - MAX_ESTILOS_INLINE} estilo/s inline nuevo/s: cada uno aleja "
             "el momento en que `style-src` puede dejar de llevar `'unsafe-inline'`"
         )
+
+    def test_cuenta_lo_que_llega_al_dom_y_no_lo_que_se_pinta_a_png(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Medido: `style={expr}` viola igual que `style={{…}}`; `next/og` no llega al DOM."""
+        import scripts.check_inline_styles as mod
+
+        web = tmp_path / "web" / "src"
+        web.mkdir(parents=True)
+        (web / "panel.tsx").write_text(
+            "<div style={{ width: 1 }} />\n<div style={estilo} />\n<style>{HOJA}</style>\n",
+            encoding="utf-8",
+        )
+        (web / "opengraph-image.tsx").write_text(
+            'import { ImageResponse } from "next/og";\n<div style={{ width: 1 }} />\n',
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(mod, "_REPO_ROOT", tmp_path)
+        monkeypatch.setattr(mod, "_WEB_SRC", web)
+
+        assert mod.contar() == {"web/src/panel.tsx": 2}
 
     def test_la_altura_de_panel_en_clase_no_se_separa_de_su_constante(self) -> None:
         """Tres `style={{ minHeight: ALTO }}` pasaron a `min-h-[Npx]`.
