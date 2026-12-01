@@ -31,10 +31,13 @@ function DetalleCabecera({
 }) {
   return (
     // En móvil no hay columnas que rotular: el orden se elige en la barra
-    // («Ordenar por») y cada fila es una tarjeta (`detalle-fila.tsx`).
-    // shortcut: sin cabecera, el lector de pantalla del móvil lee los datos de
-    // la tarjeta sin el nombre de su columna, y «seleccionar todas» no existe
-    // por debajo de `md`; subirlo si /detalle pasa a ser un flujo de móvil.
+    // («Ordenar por») y cada fila es una tarjeta (`detalle-fila.tsx`). Lo que
+    // la cabecera daba se reparte: el nombre de cada columna lo lleva su celda
+    // para el lector (`RotuloMovil`), y «seleccionar todas» va en la barra de
+    // selección (`detalle-seleccion.tsx`). No se deja la cabecera oculta solo a
+    // la vista: sus botones de orden y su casilla serían paradas de foco
+    // invisibles, y con la tabla en `display: block` cada navegador decide si
+    // conserva la semántica de tabla (WebKit la ha perdido en otras versiones).
     <thead className="sticky top-0 z-10 bg-card max-md:hidden">
       <tr className="h-[30px] border-b border-divider">
         <th scope="col" className="px-1 pl-3.5">
@@ -148,12 +151,15 @@ export interface DetalleTablaProps {
  */
 export function DetalleTabla(props: DetalleTablaProps) {
   const { rows, estado } = props;
+  const haySeleccion = Object.values(props.rowSelection).some(Boolean);
 
   return (
     <div className="relative min-h-0 flex-1 overflow-auto">
       <div
         style={{ "--ancho-tabla": `${TABLE_MIN_WIDTH}px` } as React.CSSProperties}
-        className="md:min-w-(--ancho-tabla)"
+        // En móvil la barra de selección mide dos líneas y flota sobre las
+        // últimas filas: el relleno deja desplazar la última tarjeta por encima.
+        className={cn("md:min-w-(--ancho-tabla)", haySeleccion && "max-md:pb-32")}
       >
         <table className="w-full table-fixed border-collapse max-md:block">
           <colgroup className="max-md:hidden">

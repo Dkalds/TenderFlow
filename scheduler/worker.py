@@ -166,12 +166,18 @@ def ejecutar_puntuaciones_acta(job: Job) -> dict[str, str]:
     A diferencia de la ficha, ``extraer_puntuaciones`` no esconde el fallo: deja
     la fila de la extracción en ``error`` y **relanza**, que es lo que le dice a
     la cola «esto merece un reintento». Sin ese relanzado el job se cerraría
-    como ``done`` con el acta sin leer.
+    como ``done`` con el acta sin leer. Solo el fallo del último intento cuenta
+    para el tope de reencolado (``acta_extracciones.attempts``).
     """
+    from config.settings import jobs_max_intentos
     from services.puntuaciones_acta import extraer_puntuaciones
 
     licitacion_id = str(job.payload["licitacion_id"])
-    status = extraer_puntuaciones(licitacion_id, model=str(job.payload["model"]))
+    status = extraer_puntuaciones(
+        licitacion_id,
+        model=str(job.payload["model"]),
+        ultimo_intento=job.intentos >= jobs_max_intentos(),
+    )
     return {"licitacion_id": licitacion_id, "status": status}
 
 

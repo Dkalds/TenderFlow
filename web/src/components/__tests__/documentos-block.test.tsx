@@ -219,4 +219,40 @@ describe("DocumentosBlock", () => {
       vi.useRealTimers();
     }
   });
+
+  it("folds the versions the platform withdrew away from the current documents", () => {
+    withData(
+      "L-retirado",
+      {
+        items: [
+          ITEMS.items[0],
+          {
+            ...ITEMS.items[0],
+            id: 3,
+            uri: "https://example.org/pcap-v1.pdf",
+            filename: "PCAP versión inicial.pdf",
+            retirado_at: "2026-11-20T08:00:00Z",
+          },
+        ],
+      },
+      <DocumentosBlock licitacionId="L-retirado" />,
+    );
+
+    const plegado = screen.getByText("1 versión retirada").closest("details");
+    expect(plegado).not.toHaveAttribute("open");
+    expect(plegado).toHaveTextContent("PCAP versión inicial.pdf");
+    expect(plegado).toHaveTextContent("retirado el 20 nov 2026");
+    expect(plegado).toHaveTextContent("ya no lo publica");
+    expect(plegado).not.toHaveTextContent("PCAP.pdf");
+  });
+
+  it("still shows withdrawn versions when no current document is left", () => {
+    withData(
+      "L-solo-retirados",
+      { items: [{ ...ITEMS.items[0], retirado_at: "2026-11-20T08:00:00Z" }] },
+      <DocumentosBlock licitacionId="L-solo-retirados" />,
+    );
+
+    expect(screen.getByText("1 versión retirada")).toBeInTheDocument();
+  });
 });

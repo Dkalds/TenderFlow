@@ -107,12 +107,17 @@ _COLUMNAS_PUNTUACION = (
 # pareado con las puntuaciones: ``guardar`` siempre las reemplaza, así que tras
 # un ``error`` o un ``sin_acta`` no queda ningún dato leído que esa fecha pueda
 # respaldar, y conservar la de una lectura anterior mentiría sobre lo guardado.
+# ``attempts`` (v193) cuenta las lecturas seguidas en ``error`` o ``sin_tabla``,
+# las que ``_PENDIENTES_SQL`` reencola, y vuelve a 0 con ``ok`` o ``sin_acta``.
+# ``suma`` es 0 en un ``error`` al que la cola aún le da otro intento: así cuenta
+# pasadas, no reintentos de la cola (un corte de un minuto no agota el tope).
 _UPSERT_EXTRACCION_SQL = (
     "INSERT INTO acta_extracciones "
     "(licitacion_id, status, extraction_version, model, documentos_leidos, error_detail, "
-    " extracted_at, updated_at) "
-    "VALUES (%s, %s, %s, %s, %s, %s, "
-    "        CASE WHEN %s::text IN ('ok', 'sin_tabla') THEN now() END, now()) "
+    " extracted_at, updated_at, attempts) "
+    "VALUES (%(lic)s, %(status)s, %(version)s, %(model)s, %(docs)s, %(error)s, "
+    "        CASE WHEN %(status)s::text IN ('ok', 'sin_tabla') THEN now() END, now(), "
+    "        CASE WHEN %(status)s::text IN ('error', 'sin_tabla') THEN %(suma)s ELSE 0 END) "
     "ON CONFLICT (licitacion_id) DO UPDATE SET "
     "  status = EXCLUDED.status, "
     "  extraction_version = EXCLUDED.extraction_version, "
@@ -120,7 +125,9 @@ _UPSERT_EXTRACCION_SQL = (
     "  documentos_leidos = EXCLUDED.documentos_leidos, "
     "  error_detail = EXCLUDED.error_detail, "
     "  extracted_at = EXCLUDED.extracted_at, "
-    "  updated_at = now()"
+    "  updated_at = now(), "
+    "  attempts = CASE WHEN EXCLUDED.status IN ('error', 'sin_tabla') "
+    "                  THEN acta_extracciones.attempts + %(suma)s ELSE 0 END"
 )
 
 _INSERT_PUNTUACION_SQL = (
@@ -152,6 +159,16 @@ _FUENTES_CON_ACTAS_SQL = (
 # subconsulta y no en la consulta: así el ``ORDER BY`` puede usar ``x.updated_at``
 # (lo no leído nunca primero, después lo que lleva más tiempo sin intentarse) y
 # el ``LIMIT`` no deja a los nuevos detrás de los ``error`` que se reencolan.
+#
+# Tope (``attempts``, v193, como ``tender_fact_sheets``): con ``max_intentos``
+# lecturas seguidas en ``error`` o ``sin_tabla`` ya no vuelve ni por esos dos
+# casos ni por versión; solo si un acta del expediente cambió después de la
+# última lectura (``updated_at_ts``, la sombra tipada que mantiene el trigger de
+# v159: ``updated_at`` es texto). El minuto de margen es porque las dos fechas
+# salen de relojes distintos (la app escribe la del documento, Postgres la de la
+# lectura): sin él, un worker adelantado reabriría el tope en cada pasada.
+# shortcut: un acta que cambie en el minuto siguiente a la lectura no reabre el
+# tope; escribir las dos fechas con el mismo reloj si eso llega a pasar.
 _PENDIENTES_SQL = (
     "SELECT l.licitacion_id, "
     "       EXISTS (SELECT 1 FROM documentos d "
@@ -162,17 +179,23 @@ _PENDIENTES_SQL = (
     "  LEFT JOIN acta_extracciones x ON x.licitacion_id = l.licitacion_id "
     " WHERE EXISTS (SELECT 1 FROM adjudicaciones a WHERE a.licitacion_id = l.licitacion_id) "
     "   AND (x.licitacion_id IS NULL "
-    "        OR x.extraction_version <> %(version)s "
-    "        OR x.status = 'error' "
-    "        OR (x.status = 'sin_acta' "
+    "        OR (x.attempts >= %(max_intentos)s "
     "            AND EXISTS (SELECT 1 FROM documentos d "
-    "                         WHERE d.licitacion_id = l.licitacion_id AND d.tipo = %(tipo)s)) "
-    "        OR (x.status = 'sin_tabla' "
-    "            AND EXISTS (SELECT 1 FROM documentos d "
-    "                          JOIN licitaciones lic ON lic.id_externo = d.licitacion_id "
     "                         WHERE d.licitacion_id = l.licitacion_id AND d.tipo = %(tipo)s "
-    "                           AND d.status = 'pending' "
-    f"                          AND NOT {_sin_publicar_sql('d', 'lic')}))) "
+    "                           AND d.updated_at_ts > x.updated_at + interval '1 minute')) "
+    "        OR (x.attempts < %(max_intentos)s "
+    "            AND (x.extraction_version <> %(version)s "
+    "                 OR x.status = 'error' "
+    "                 OR (x.status = 'sin_acta' "
+    "                     AND EXISTS (SELECT 1 FROM documentos d "
+    "                                  WHERE d.licitacion_id = l.licitacion_id "
+    "                                    AND d.tipo = %(tipo)s)) "
+    "                 OR (x.status = 'sin_tabla' "
+    "                     AND EXISTS (SELECT 1 FROM documentos d "
+    "                                   JOIN licitaciones lic ON lic.id_externo = d.licitacion_id "
+    "                                  WHERE d.licitacion_id = l.licitacion_id "
+    "                                    AND d.tipo = %(tipo)s AND d.status = 'pending' "
+    f"                                   AND NOT {_sin_publicar_sql('d', 'lic')}))))) "
     " ORDER BY x.updated_at NULLS FIRST, l.licitacion_id "
     " LIMIT %(limite)s"
 )
@@ -269,8 +292,12 @@ class PuntuacionesActaRepository:
         documentos_leidos: int,
         error_detail: str | None,
         filas: Sequence[PuntuacionNueva],
+        cuenta_intento: bool = True,
     ) -> None:
         """Deja el expediente con esta lectura y estas puntuaciones, y nada más.
+
+        ``cuenta_intento`` en ``False`` deja ``attempts`` como estaba: es el
+        ``error`` de un job al que la cola todavía va a reintentar.
 
         Una sola transacción: el estado de la extracción se inserta o se
         actualiza, y las puntuaciones del expediente se borran y se vuelven a
@@ -287,15 +314,15 @@ class PuntuacionesActaRepository:
         with connect() as conn:
             conn.execute(
                 _UPSERT_EXTRACCION_SQL,
-                (
-                    licitacion_id,
-                    status,
-                    extraction_version,
-                    model,
-                    documentos_leidos,
-                    error_detail,
-                    status,
-                ),
+                {
+                    "lic": licitacion_id,
+                    "status": status,
+                    "version": extraction_version,
+                    "model": model,
+                    "docs": documentos_leidos,
+                    "error": error_detail,
+                    "suma": 1 if cuenta_intento else 0,
+                },
             )
             conn.execute("DELETE FROM acta_puntuaciones WHERE licitacion_id = %s", (licitacion_id,))
             if filas:
@@ -321,7 +348,7 @@ class PuntuacionesActaRepository:
                 )
 
     def expedientes_pendientes(
-        self, *, extraction_version: str, limit: int = 200
+        self, *, extraction_version: str, limit: int = 200, max_intentos: int = 3
     ) -> list[ExpedienteActaPendiente]:
         """Expedientes que alguien sigue, ya adjudicados, cuya lectura del acta toca hacer.
 
@@ -340,18 +367,27 @@ class PuntuacionesActaRepository:
         las de más esperan en ``pending``). ``ok`` y ``sin_tabla`` sin actas
         pendientes de la versión vigente no vuelven.
 
+        Tope (``attempts``, v193): tras ``max_intentos`` pasadas seguidas en
+        ``error`` (contado solo cuando la cola agotó sus reintentos) o en
+        ``sin_tabla`` ya no vuelve por esos casos ni por versión; solo un acta
+        del expediente que cambió después de la última lectura le da otro
+        intento. Un ``sin_tabla`` que avanza (3 actas por pasada) también
+        cuenta: con el tope de 3 se leen hasta 9 actas por expediente.
+
         Lee los ``pursuits`` de todas las organizaciones, así que se llama sin
         contexto de tenant (el job del scheduler), no desde el ámbito de una
         petición: con la organización fijada, las políticas RLS de v128 lo
         acotarían a la suya.
         """
-        # shortcut: reencola 'error' y los 'sin_tabla' con actas por descargar en cada pasada, sin tope;
-        # cada pasada cuesta un intento de descarga y una escritura, y sin acta nueva no llama al modelo
-        # (guard de _leer_acta); poner un tope por updated_at si las oportunidades pasan del centenar
         with connect_read() as conn:
             cur = conn.execute(
                 _PENDIENTES_SQL,
-                {"tipo": TIPO_ACTA, "version": extraction_version, "limite": limit},
+                {
+                    "tipo": TIPO_ACTA,
+                    "version": extraction_version,
+                    "limite": limit,
+                    "max_intentos": max(1, max_intentos),
+                },
             )
             return typed_rows(ExpedienteActaPendiente, rows_to_dicts(cur))
 
@@ -383,10 +419,7 @@ class PuntuacionesActaRepository:
     ) -> list[PuntuacionDeLicitador]:
         """Las filas de todas las actas leídas en que figura alguno de esos licitadores.
 
-        shortcut: barrido sin índice por ``licitador_normalizado`` (el único
-        índice empieza por ``licitacion_id``); con las actas de las
-        oportunidades son cientos de filas. Añadir el índice en una migración
-        cuando se lean actas fuera de las oportunidades.
+        Usa ``idx_acta_puntuaciones_licitador`` (v193).
         """
         if not normalizados:
             return []

@@ -622,7 +622,7 @@ def test_llamar_modelo_pasa_stop_al_cliente_y_sin_el_usa_la_del_tope() -> None:
 # --- cola y worker -----------------------------------------------------------
 
 
-def _job(payload: dict[str, object]) -> Job:
+def _job(payload: dict[str, object], *, intentos: int = 1) -> Job:
     ahora = datetime.now(UTC)
     return Job(
         id=1,
@@ -630,7 +630,7 @@ def _job(payload: dict[str, object]) -> Job:
         payload=payload,
         organization_id=None,
         estado="running",
-        intentos=1,
+        intentos=intentos,
         run_after=ahora,
         locked_by="test",
         locked_at=ahora,
@@ -666,3 +666,23 @@ def test_worker_lanza_si_queda_en_error(entorno: _Entorno) -> None:
         ejecutar_puntuaciones_acta(_job({"licitacion_id": _LIC, "model": _MODELO}))
 
     assert _guardado(entorno)["status"] == "error"
+
+
+@pytest.mark.parametrize(("intentos", "cuenta"), [(1, False), (2, False), (3, True)])
+def test_worker_solo_cuenta_el_error_del_ultimo_intento(
+    entorno: _Entorno, intentos: int, cuenta: bool
+) -> None:
+    """Los reintentos de la cola dentro de una pasada no agotan el tope de reencolado."""
+    from scheduler.worker import ejecutar_puntuaciones_acta
+
+    entorno.llamar.side_effect = ValueError("respuesta vacía")
+
+    with (
+        patch("config.settings.jobs_max_intentos", return_value=3),
+        pytest.raises(ValueError, match="respuesta vacía"),
+    ):
+        ejecutar_puntuaciones_acta(
+            _job({"licitacion_id": _LIC, "model": _MODELO}, intentos=intentos)
+        )
+
+    assert _guardado(entorno)["cuenta_intento"] is cuenta

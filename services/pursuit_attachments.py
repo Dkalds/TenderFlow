@@ -30,6 +30,7 @@ from config.settings_memoria import pursuit_attachment_max_bytes_por_organizacio
 from db.repositories.pursuit_attachments import (
     PursuitAttachmentExists,
     PursuitAttachmentsRepository,
+    TopeDeIndexablesAlcanzado,
 )
 from db.repositories.pursuits import PursuitRepository
 from observability.logging import get_logger
@@ -295,8 +296,12 @@ def obtener(
         return PursuitAttachmentsRepository().get(attachment_id, organization_id=resuelta)
 
 
-def _exigir_indexable(content_type: str, size_bytes: int, *, ya_indexables: int) -> None:
-    """Lanza :class:`IndexadoRechazado` si ese adjunto no puede indexarse ahora."""
+def _exigir_indexable(content_type: str, size_bytes: int) -> None:
+    """Lanza :class:`IndexadoRechazado` si ese adjunto no puede indexarse.
+
+    El tope de documentos no se mira aquí: lo comprueba el ``UPDATE`` del
+    repositorio, que es donde no hay carrera.
+    """
     vigente = politica_indexado()
     if not vigente.disponible:
         raise IndexadoRechazado("El indexado de documentos propios no está activado.")
@@ -308,11 +313,6 @@ def _exigir_indexable(content_type: str, size_bytes: int, *, ya_indexables: int)
     if size_bytes > vigente.max_bytes:
         raise IndexadoRechazado(
             f"El fichero supera el tope para indexar ({vigente.max_bytes / (1024 * 1024):g} MiB)."
-        )
-    if ya_indexables >= vigente.max_documentos:
-        raise IndexadoRechazado(
-            f"Tu organización ya tiene {ya_indexables} documentos indexados, que es su tope. "
-            "Desactiva alguno para indexar este."
         )
 
 
@@ -344,10 +344,6 @@ def marcar_indexable(
     embeddings en la misma transacción que el permiso. Los dos cambios quedan
     en el rastro de auditoría —lo escribe el repositorio, en esa misma
     transacción (ADR-039 §3)—; repetir el mismo valor no hace nada.
-
-    shortcut: el tope se cuenta antes de escribir, así que dos altas
-    simultáneas pueden pasarlo por uno. Es un tope de coste, no una frontera;
-    llevarlo al ``UPDATE`` si se vuelve un límite contractual.
     """
     with alcance_resuelto(user_id, organization_id, write=True) as (resuelta, _role):
         repo = PursuitAttachmentsRepository()
@@ -356,14 +352,23 @@ def marcar_indexable(
             return None
         cambia = bool(previa.get("indexable")) != indexable
         if cambia and indexable:
-            _exigir_indexable(
-                str(previa["content_type"]),
-                int(previa["size_bytes"]),
-                ya_indexables=repo.contar_indexables(resuelta),
+            _exigir_indexable(str(previa["content_type"]), int(previa["size_bytes"]))
+        # Con todo alta, no solo si `cambia`: `previa` se leyó fuera de la
+        # transacción y otro pudo retirar el permiso entre medias.
+        tope = politica_indexado().max_documentos if indexable else None
+        try:
+            fila = repo.set_indexable(
+                attachment_id,
+                organization_id=resuelta,
+                indexable=indexable,
+                actor_user_id=user_id,
+                max_indexables=tope,
             )
-        fila = repo.set_indexable(
-            attachment_id, organization_id=resuelta, indexable=indexable, actor_user_id=user_id
-        )
+        except TopeDeIndexablesAlcanzado as exc:
+            raise IndexadoRechazado(
+                f"Tu organización ya tiene {exc.ya_indexables} documentos indexados, que es su "
+                "tope. Desactiva alguno para indexar este."
+            ) from exc
         if fila is None or not (cambia and indexable):
             return fila
         try:

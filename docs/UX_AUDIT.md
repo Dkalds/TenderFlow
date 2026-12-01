@@ -1162,8 +1162,27 @@ DESIGN.md («Layout», «Typography», «Navigation», «Dianas táctiles»).
 
 Fuera a propósito en móvil: en las pantallas que no aplican el ámbito, la
 barra de ámbito no se pinta y con ella «Exportar» (exporta el ámbito, que esa
-pantalla no aplica; en las que sí, está en la hoja del ámbito); en /detalle, la cabecera de columnas
-y «seleccionar todas» (`shortcut:` en `detalle-tabla.tsx`).
+pantalla no aplica; en las que sí, está en la hoja del ámbito); en /detalle, la
+cabecera de columnas (el orden se elige en «Ordenar por»).
+
+Cerrado el 2026-11-30: lo que la cabecera de /detalle daba en móvil se reparte.
+Cada celda de dato de la tarjeta lleva el nombre de su columna para el lector
+(`RotuloMovil`, `sr-only md:hidden`: «Importe: 942.990 €»), salvo «Estado» con
+valor, que ya se nombra en la chapa con un `aria-label` (lo lee Chromium; si
+VoiceOver o TalkBack lo ignoran sobre un `span`, no está comprobado), y el
+título, que es el nombre de la fila. Al vaciar la selección desde la barra, el
+foco pasa a la fila del cursor en vez de caer a `body`. Se descartó
+dejar la cabecera oculta solo a la vista: sus botones de orden y su casilla
+serían paradas de foco invisibles, y con la tabla en `display: block` cada motor
+decide si conserva la semántica de tabla. «Seleccionar todas las filas de la
+página» va en la barra de selección, solo por debajo de `md`; para que se viera,
+la barra pasa a dos líneas en móvil (medía 556 px y a 375 se salía 90 px por
+cada lado) y la tabla reserva su alto al final mientras hay selección. Límite:
+la casilla aparece con la barra, así que hay que marcar una fila antes. Lo
+comprobado es el árbol de accesibilidad de Chromium a 375 × 812 (y el escritorio,
+igual que antes) más los tests de `detalle-fila`, `detalle-seleccion` y
+`accessibility.spec.ts`; sin VoiceOver ni TalkBack reales, no la experiencia de
+quien los usa.
 
 Lo que queda: el móvil apaisado ya mide `md` de ancho y recibe el diseño de
 escritorio con 375 px de alto (se quitó la franja de primer uso con poco alto,
