@@ -42,8 +42,7 @@ from __future__ import annotations
 
 from typing import TypeAlias, TypedDict, TypeVar, cast
 
-from psycopg import Connection, Cursor
-
+from db.connection import _PgConnAdapter
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
@@ -266,24 +265,15 @@ class _EventoRefresco(TypedDict):
     value: float | None
 
 
-#: Las filas de ``connect()``/``connect_read()``: tuplas, como en el resto de ``db/``.
-_Conexion: TypeAlias = Connection[tuple[object, ...]]
+#: Lo que entregan ``connect()``/``connect_read()`` (y ``db.healthcheck``): el
+#: adaptador de ``db.connection``, no una ``psycopg.Connection``.
+_Conexion: TypeAlias = _PgConnAdapter
 
 _FilaT = TypeVar("_FilaT", FilaLicitacionPublica, FilaLotePublico)
 
 
-def _conteo(fila: tuple[object, ...] | None) -> int:
-    """El ``COUNT(*)`` de la primera columna; psycopg trae el ``bigint`` como ``int``."""
-    if fila is None:
-        return 0
-    valor = fila[0]
-    if not isinstance(valor, int):
-        raise TypeError(f"COUNT(*) llegó como {type(valor).__name__}, no como int")
-    return valor
-
-
 def _filas_tipadas(
-    cursor: Cursor[tuple[object, ...]],
+    cursor: _PgConnAdapter,
     forma: type[_FilaT],
 ) -> list[_FilaT]:
     """Las filas del cursor, declaradas con la forma de su proyección.
@@ -541,7 +531,8 @@ def refrescar_vista_canonicas(*, conn: _Conexion | None = None) -> int:
         ).fetchone()
         concurrente = "CONCURRENTLY " if fila and fila[0] else ""
         c.execute(f"REFRESH MATERIALIZED VIEW {concurrente}{VISTA_CANONICAS}")
-        return _conteo(c.execute(f"SELECT COUNT(*) FROM {VISTA_CANONICAS}").fetchone())
+        fila = c.execute(f"SELECT COUNT(*) FROM {VISTA_CANONICAS}").fetchone()
+        return int(fila[0]) if fila else 0
 
     if conn is not None:
         return _refrescar(conn)
@@ -780,7 +771,8 @@ class PublicoRepository:
         )
 
         def _consultar(c: _Conexion) -> int:
-            return _conteo(c.execute(sql, tuple(params)).fetchone())
+            fila = c.execute(sql, tuple(params)).fetchone()
+            return int(fila[0]) if fila else 0
 
         if conn is not None:
             return _consultar(conn)

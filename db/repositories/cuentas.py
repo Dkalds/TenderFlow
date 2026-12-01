@@ -18,9 +18,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Literal, TypeAlias, TypedDict
 
-from psycopg import Connection
 from psycopg import errors as pg_errors
 
+from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.pursuits import _ESTADOS_TERMINALES_SQL
@@ -57,8 +57,9 @@ __all__ = [
 #: Resultado de quitar un órgano de una cuenta.
 QuitaOrgano = Literal["quitado", "no_existe", "ultimo"]
 
-#: Las filas de ``connect()``: tuplas, como en el resto de ``db/``.
-_Conexion: TypeAlias = Connection[tuple[object, ...]]
+#: Lo que entregan ``connect()``/``connect_read()``: el adaptador de
+#: ``db.connection``, no una ``psycopg.Connection``.
+_Conexion: TypeAlias = _PgConnAdapter
 
 # ── Formas de las filas ─────────────────────────────────────────────────────
 # Una por SELECT, con los alias como claves y los tipos que psycopg devuelve
