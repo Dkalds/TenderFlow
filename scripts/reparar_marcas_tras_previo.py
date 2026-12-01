@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -38,8 +39,7 @@ RESUELTO_POR = "scripts/reparar_marcas_tras_previo.py"
 
 
 class _Repo(Protocol):
-    # `Any`: es la forma de fila que devuelve el repositorio real.
-    def marcas_que_tapan_una_licitacion(self) -> list[dict[str, Any]]: ...
+    def marcas_que_tapan_una_licitacion(self) -> Sequence[Mapping[str, object]]: ...
     def retirar_marcas_que_tapan_una_licitacion(self) -> int: ...
     def marcas_rechazadas_por(self, resolved_by: str) -> list[str]: ...
     def borrar_marcas_rechazadas_por(self, resolved_by: str) -> int: ...

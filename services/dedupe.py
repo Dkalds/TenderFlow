@@ -256,11 +256,11 @@ def _rango_de_fuente(fuente: object) -> int:
     return 2 if valor == FUENTE_TED else 1
 
 
-def _rango_canonico(row: dict[str, Any]) -> tuple[int, str, str, str]:
+def _rango_canonico(row: Mapping[str, object]) -> tuple[int, str, str, str]:
     """Orden de preferencia de canónica; menor gana.
 
     Espeja ``db.sql_fragments._rango_canonico_sql`` campo a campo, salvo su
-    primer criterio (``anuncio_previo_sql``, desde ``v195``), que aquí falta a
+    primer criterio (``anuncio_previo_sql``, desde ``v196``), que aquí falta a
     propósito: ver :func:`_tapa_a_una_licitacion`. Termina en
     ``id_externo`` —la clave primaria— para que el orden sea **total**: sin ese
     desempate, dos filas con las mismas fechas quedaban decididas por el orden

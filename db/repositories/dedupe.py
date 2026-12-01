@@ -602,7 +602,7 @@ def resolver_pendiente(licitacion_id: str, *, accept: bool, resolved_by: str = "
 _MARCA_AUTOMATICA_VIGENTE = "d.status IN ('pending', 'confirmed') AND d.resolved_at IS NULL"
 
 #: La marca esconde una licitación detrás de un anuncio: la canónica anuncia y la
-#: duplicada no. Mismo fragmento que ordena la vista de canónicas (``v195``), y
+#: duplicada no. Mismo fragmento que ordena la vista de canónicas (``v196``), y
 #: gemelo SQL de ``services.dedupe._tapa_a_una_licitacion``.
 _TAPA_A_UNA_LICITACION = f"{anuncio_previo_sql('c')} = 1 AND {anuncio_previo_sql('dup')} = 0"
 
@@ -612,19 +612,37 @@ _JOIN_PAR = (
 )
 
 
-def marcas_que_tapan_una_licitacion() -> list[dict[str, Any]]:
+class MarcaQueTapa(TypedDict):
+    """Una fila de :func:`marcas_que_tapan_una_licitacion`."""
+
+    licitacion_id: str
+    canonical_id: str
+    status: str
+    fuente_duplicada: str | None
+    estado_duplicada: str | None
+    estado_canonica: str | None
+
+
+def marcas_que_tapan_una_licitacion() -> list[MarcaQueTapa]:
     """Marcas automáticas vigentes que esconden una licitación detrás de su anuncio."""
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT d.licitacion_id, d.canonical_id, d.status, "
-                "       dup.fuente AS fuente_duplicada, dup.estado AS estado_duplicada, "
-                "       c.estado AS estado_canonica "
-                f"FROM licitaciones_duplicados d {_JOIN_PAR}"
-                f"WHERE {_MARCA_AUTOMATICA_VIGENTE} AND {_TAPA_A_UNA_LICITACION} "
-                "ORDER BY d.licitacion_id"
-            )
+        filas = c.execute(
+            "SELECT d.licitacion_id, d.canonical_id, d.status, dup.fuente, dup.estado, c.estado "
+            f"FROM licitaciones_duplicados d {_JOIN_PAR}"
+            f"WHERE {_MARCA_AUTOMATICA_VIGENTE} AND {_TAPA_A_UNA_LICITACION} "
+            "ORDER BY d.licitacion_id"
+        ).fetchall()
+    return [
+        MarcaQueTapa(
+            licitacion_id=str(f[0]),
+            canonical_id=str(f[1]),
+            status=str(f[2]),
+            fuente_duplicada=f[3],
+            estado_duplicada=f[4],
+            estado_canonica=f[5],
         )
+        for f in filas
+    ]
 
 
 def retirar_marcas_que_tapan_una_licitacion() -> int:

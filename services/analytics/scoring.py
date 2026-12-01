@@ -66,6 +66,7 @@ from services.analytics.scoring_signals import (
     CompetenciaStats,
     ImportePercentiles,
     MargenStats,
+    con_p50_del_lote,
     load_competencia_stats,
     load_importe_percentiles,
     load_margen_stats,
@@ -475,6 +476,7 @@ def _build_context(
     importe_percentiles: ImportePercentiles | None = None,
     tecnologia: str | None = None,
     organization_id: int | None = None,
+    margen_stats: MargenStats | None = None,
 ) -> _ScoringContext:
     """Lee settings (o perfil de usuario) y carga señales para construir un contexto.
 
@@ -530,7 +532,11 @@ def _build_context(
     affinity_batch = score_affinity_batch(df, portfolio)
 
     comp_stats = load_competencia_stats()
-    margen_stats = load_margen_stats()
+    # El p50 de baja solo de las licitaciones del lote, como la señal técnica.
+    # Quien puntúa el mismo lote dos veces la pasa ya leída (`margen_stats`).
+    if margen_stats is None:
+        ids_lote = [str(v) for v in df["id_externo"].tolist()] if "id_externo" in df.columns else []
+        margen_stats = con_p50_del_lote(load_margen_stats(), ids_lote)
 
     if importe_percentiles is not None:
         imp_p10, imp_p90 = importe_percentiles.p10, importe_percentiles.p90
@@ -1456,8 +1462,14 @@ def previsualizar_scoring(
     ctx_actual = _build_context(
         df, profile=guardado, importe_percentiles=percentiles, organization_id=organization_id
     )
+    # El mismo p50 en las dos pasadas: leído dos veces, un upsert del job de ML
+    # entre lecturas movería puestos sin que el perfil cambiara.
     ctx_prueba = _build_context(
-        df, profile=perfil, importe_percentiles=percentiles, organization_id=organization_id
+        df,
+        profile=perfil,
+        importe_percentiles=percentiles,
+        organization_id=organization_id,
+        margen_stats=ctx_actual.margen_stats,
     )
     actual = _puntuar(df, ctx_actual)
     prueba = _puntuar(df, ctx_prueba)

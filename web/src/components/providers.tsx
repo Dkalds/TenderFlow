@@ -107,9 +107,10 @@ export function crearQueryClient(): QueryClient {
  *
  * **Aquí no va `TooltipProvider`**: lo monta `app/(dashboard)/layout.tsx`. Solo
  * el dashboard pinta tooltips, y este módulo viaja en `/login` y
- * `/restablecer-contrasena`: importar el provider traía a su First Load
- * `@radix-ui/react-tooltip` entero con su popper y floating-ui (51 662 bytes
- * sin comprimir, medido) para no pintar ninguno. Un `<Tooltip>` fuera del
+ * `/restablecer-contrasena`: importar el provider traía a su First Load el
+ * módulo del tooltip para no pintar ninguno (con Radix Tooltip, su popper y
+ * floating-ui eran 51 662 bytes sin comprimir; el propio que lo sustituyó el
+ * 2026-12-01 pesa unos pocos KB, pero la regla sigue). Un `<Tooltip>` fuera del
  * dashboard necesita su propio `TooltipProvider`, igual que en un test aislado.
  */
 export function Providers({ children, nonce }: { children: React.ReactNode; nonce?: string }) {

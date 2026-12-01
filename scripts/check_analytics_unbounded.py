@@ -38,15 +38,16 @@ _ROUTER = _REPO_ROOT / "api" / "routes" / "analytics.py"
 _SERVICIOS = _REPO_ROOT / "services" / "analytics"
 _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 
-#: Violaciones vivas el 2026-09-06 (ocho; siete desde el 2026-09-18; seis desde el 2026-09-19). **Solo puede encoger.**
+#: Violaciones vivas el 2026-09-06 (ocho; siete desde el 2026-09-18; seis desde el 2026-09-19;
+#: dos desde el 2026-12-01). **Solo puede encoger.**
 #:
 #: Formato `fichero::metodo`, con el fichero relativo a `db/repositories/`
 #: (`aggregates/scoring.py::…` desde que `aggregates` es un paquete). Añadir una entrada es declarar que se introduce un
 #: escaneo sin cota alcanzable desde la analítica: una decisión explícita, no un
 #: descuido.
 #:
-#: Ninguna de estas seis se arregla con un `LIMIT` puesto encima: todas acotan
-#: hoy por filtro (patrón UTE, ventana de fechas, estado abierto) y ponerles un
+#: Ninguna de estas dos se arregla con un `LIMIT` puesto encima: las dos acotan
+#: hoy por filtro (serie del forecast, estado abierto) y ponerles un
 #: tope constante **truncaría el resultado en silencio** — un Radar con 300 de
 #: 400 candidatas, un forecast sobre media serie. Lo que piden es o bien agregar
 #: en SQL (ADR-023) o bien una cota con `truncado: true` declarado en la
@@ -63,29 +64,38 @@ _REPOSITORIOS = _REPO_ROOT / "db" / "repositories"
 #: (`top_adjudicatarios_por_organo`, `lead_time_mediano_por_organo`,
 #: `mejor_adjudicacion_por_licitacion`), con test de paridad contra el cálculo
 #: en pandas (`tests/test_organo_detail_sql_paridad.py`).
+#:
+#: `baja_p50_con_origen` salió el 2026-12-01: la señal de margen cacheaba
+#: `predicciones_baja` entera para usar, por request, el p50 de las licitaciones
+#: puntuadas y dos conteos por origen. Son ahora un `COUNT(*) FILTER` cacheado
+#: (`baja_conteo_por_origen`) y una lectura por `= ANY(%s)` de los ids del lote
+#: (`baja_p50_por_ids`), con test de paridad del score
+#: (`tests/test_margen_p50_por_ids_paridad.py`).
+#:
+#: `pipeline_window` salió el mismo día por el otro camino, el de la cota
+#: declarada (ADR-026, camino 2): lee como mucho `TOPE_VENTANA` filas, las de
+#: plazo más próximo, y `PipelineResult` declara `truncado` y `cubre_hasta`
+#: cuando corta. Medido entonces: 760 filas en la ventana de 365 días.
+#:
+#: `licitaciones_por_organo` salió también ese día, partida en dos: los KPIs
+#: (`organo_kpis`) y la estacionalidad (`organo_publicaciones_por_mes`) se agregan en SQL
+#: sobre el órgano entero, y la lectura de filas solo alimenta el ranking, con
+#: `TOPE_RANKING` y `ranking_truncado`/`ranking_corte` en la respuesta.
+#:
+#: `load_ute_rows` salió el mismo día por la cota declarada: el parseo de
+#: miembros de UTE es Python, así que lee las `TOPE_SOCIOS` adjudicaciones más
+#: recientes y `UTEResult` declara `socios_truncado`/`socios_corte`. Medido
+#: entonces: 1.889 adjudicaciones a UTE en todo el histórico.
 ALLOWLIST: frozenset[str] = frozenset(
     {
-        # Filas de adjudicación de UN patrón de UTE. Acotadas por el filtro; el
-        # techo real es cuántas UTE matchean. Camino 2 de ADR-026 (SQL acotado +
-        # pandas), que exige LIMIT y alcance declarado: pendiente de ese
-        # contrato de respuesta.
-        "adjudicaciones.py::load_ute_rows",
         # Serie histórica completa para el forecast. Un LIMIT aquí recorta la
         # serie por un extremo y sesga la predicción. Sus adjudicaciones
         # (`adjudicaciones_para_forecast`) salieron el 2026-09-18: leen por
         # `= ANY(%s)` los ids de esta proyección, así que su cota es esta.
         "aggregates/calidad_forecast.py::retendering_universe",
-        # Proyecciones acotadas por filtro (un órgano, una ventana de fechas).
-        "aggregates/scoring.py::licitaciones_por_organo",
-        "aggregates/scoring.py::pipeline_window",
         # El universo puntuable del Radar. Truncarlo es truncar el Radar, así
         # que su cota tiene que venir con `truncado` en la respuesta.
         "aggregates/scoring.py::scoring_candidates",
-        # `SELECT … FROM predicciones_baja` sin WHERE, a propósito: el modo
-        # page-aligned del Detalle necesita el p50 de todas las puntuadas. Crece
-        # con el modelo, no con el corpus, y el job de ML ya la purga por
-        # antigüedad.
-        "predicciones.py::baja_p50_con_origen",
     }
 )
 

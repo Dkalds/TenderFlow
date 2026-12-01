@@ -38,11 +38,14 @@ export function UtesAlianzas({
   elegida,
   isLoading,
   onElegir,
+  alcance = null,
 }: {
   filas: FilaAlianza[];
   elegida: string | null;
   isLoading: boolean;
   onElegir: (empresa: string | null) => void;
+  /** Con corte, de qué adjudicaciones salen los pares (`alcanceDeLosPares`). */
+  alcance?: string | null;
 }) {
   return (
     <Panel className="min-w-0">
@@ -66,10 +69,12 @@ export function UtesAlianzas({
         <PanelEmpty
           size="sm"
           title="Ninguna alianza que listar"
-          hint="Amplía las fechas o quita filtros para ver quién se alía con quién."
+          // Con corte, ampliar las fechas mete filas más recientes y no recupera las de antes.
+          hint={alcance ?? "Amplía las fechas o quita filtros para ver quién se alía con quién."}
         />
       ) : (
-        // El relleno deja sitio al contorno de foco, que la caja con scroll recortaría.
+        <>
+        {/* El relleno deja sitio al contorno de foco, que la caja con scroll recortaría. */}
         <ul className="relative -mx-1 max-h-72 space-y-0.5 overflow-y-auto p-1">
           {filas.map((fila) => (
             <li key={fila.clave}>
@@ -90,6 +95,8 @@ export function UtesAlianzas({
             </li>
           ))}
         </ul>
+        {alcance ? <p className="mt-2 text-tf-micro text-muted-foreground">{alcance}</p> : null}
+        </>
       )}
     </Panel>
   );

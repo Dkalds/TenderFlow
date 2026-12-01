@@ -1117,7 +1117,7 @@ def anuncio_previo_sql(alias: str = "l") -> str:
     Anuncia: un anuncio previo o una consulta preliminar
     (:data:`shared.estados.ESTADOS_PRE_LICITACION`) y cualquier fila de la
     sindicación de consultas, también la anulada. Es el **primer** criterio de
-    canónica desde la revisión ``v195``: con el mismo órgano, CPV4, mes y título
+    canónica desde la revisión ``v196``: con el mismo órgano, CPV4, mes y título
     que su licitación, el anuncio se publica antes y ganaba por antigüedad, así
     que la ficha pública era la del anuncio y la licitación no tenía ninguna.
 
@@ -1153,7 +1153,7 @@ def _criterios_canonicos_sql(alias: str) -> str:
     upsert reescribe ``fecha_extraccion`` en cada pasada. El respaldo se
     conserva mientras ``db/upsert.py`` no rellene la columna nueva.
 
-    El primero es :func:`anuncio_previo_sql` desde la revisión ``v195``; el
+    El primero es :func:`anuncio_previo_sql` desde la revisión ``v196``; el
     segundo, :func:`rango_de_fuente_sql` desde ``v157`` (hasta ``v102`` era
     ``fuente <> 'placsp'``). La vista materializada congela este orden en su
     cuerpo, así que cambiarlo exige una revisión que la reconstruya
@@ -1176,7 +1176,7 @@ def _rango_canonico_sql(alias: str) -> str:
     significaría que la URL de un contrato cambia entre regeneraciones, que es
     justo lo que un sitemap existe para evitar.
 
-    Primero, desde ``v195``, la licitación antes que su anuncio
+    Primero, desde ``v196``, la licitación antes que su anuncio
     (:func:`anuncio_previo_sql`), que el detector no lleva a propósito. Los tres
     siguientes son los mismos que ``_pick_canonical`` en
     ``services/dedupe.py``: PLACSP primero (lleva más detalle de adjudicación) y

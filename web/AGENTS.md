@@ -119,8 +119,11 @@ Los providers, el `Toaster` y el nonce de la CSP de las superficies con
 sesión (dashboard, login, restablecer contraseña y verificar correo) se montan en
 `web/src/components/layout/superficie-privada.tsx`; ningún layout los monta a mano.
 La excepción es `TooltipProvider`, que monta solo el layout del dashboard: es la
-única superficie que pinta tooltips, y en la pila común cargaba Radix Tooltip en
-el First Load de las demás.
+única superficie que pinta tooltips, y en la pila común cargaba el tooltip en el
+First Load de las demás. Desde el 2026-12-01 el tooltip es propio
+(`web/src/components/ui/tooltip.tsx`, sin Radix ni floating-ui): el porqué, lo que
+garantiza y cómo se verificó están en
+[`docs/frontend-motion.md`](../docs/frontend-motion.md#tooltip).
 
 Lo que importa la pantalla de login viaja entero: un módulo de `web/src/` entra
 completo en el bundle de quien use cualquiera de sus exports (medido: Turbopack

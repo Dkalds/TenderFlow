@@ -1,8 +1,8 @@
-"""v195: en la vista de canónicas, un anuncio previo no tapa a su licitación.
+"""v196: en la vista de canónicas, un anuncio previo no tapa a su licitación.
 
 Que el cuerpo nuevo sea el que componen los fragmentos lo fija
 ``tests/test_mv_canonicas_definicion.py``, que apunta a esta revisión. Aquí, lo
-propio de la revisión: que encadena detrás de ``v194``, que el downgrade
+propio de la revisión: que encadena detrás de ``v195``, que el downgrade
 restaura exactamente el cuerpo de ``v168`` y que entre los dos solo cambia el
 primer criterio de orden.
 """
@@ -26,7 +26,7 @@ _ANUNCIO_PREVIO = (
 )
 
 
-def _cargar(nombre: str = "v195_mv_canonicas_anuncio_previo_al_final") -> Any:
+def _cargar(nombre: str = "v196_mv_canonicas_anuncio_previo_al_final") -> Any:
     spec = importlib.util.spec_from_file_location(nombre, _VERSIONES / f"{nombre}.py")
     assert spec is not None and spec.loader is not None
     modulo = importlib.util.module_from_spec(spec)
@@ -44,10 +44,10 @@ def _sql_emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
     return emitido
 
 
-def test_encadena_con_v194() -> None:
+def test_encadena_con_v195() -> None:
     modulo = _cargar()
-    assert modulo.revision == "v195_mv_canonicas_anuncio_previo_al_final"
-    assert modulo.down_revision == "v194_documentos_origen_retirado"
+    assert modulo.revision == "v196_mv_canonicas_anuncio_previo_al_final"
+    assert modulo.down_revision == "v195_lic_organo_slug_indice"
 
 
 def test_el_downgrade_restaura_el_cuerpo_de_v168() -> None:
@@ -66,7 +66,7 @@ def test_permuta_sin_dejar_la_superficie_sin_vista() -> None:
     emitido = _sql_emitido("upgrade")
     crear = next(i for i, s in enumerate(emitido) if s.startswith("CREATE MATERIALIZED VIEW"))
     tirar = emitido.index("DROP MATERIALIZED VIEW IF EXISTS licitaciones_canonicas")
-    assert "licitaciones_canonicas_v195 AS" in emitido[crear]
+    assert "licitaciones_canonicas_v196 AS" in emitido[crear]
     assert crear < tirar
     assert any("uq_licitaciones_canonicas_id_externo" in s for s in emitido)
 

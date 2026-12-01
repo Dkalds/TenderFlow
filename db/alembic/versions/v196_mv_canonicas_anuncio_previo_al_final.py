@@ -1,7 +1,7 @@
-"""v195: en la vista de canónicas, un anuncio previo no tapa a su licitación.
+"""v196: en la vista de canónicas, un anuncio previo no tapa a su licitación.
 
-Revision ID: v195_mv_canonicas_anuncio_previo_al_final
-Revises: v194_documentos_origen_retirado
+Revision ID: v196_mv_canonicas_anuncio_previo_al_final
+Revises: v195_lic_organo_slug_indice
 Create Date: 2026-12-01
 
 Qué falla hoy
@@ -46,14 +46,14 @@ from __future__ import annotations
 
 from alembic import op
 
-revision: str = "v195_mv_canonicas_anuncio_previo_al_final"
-down_revision: str | None = "v194_documentos_origen_retirado"
+revision: str = "v196_mv_canonicas_anuncio_previo_al_final"
+down_revision: str | None = "v195_lic_organo_slug_indice"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 
 VISTA = "licitaciones_canonicas"
 #: Nombre transitorio mientras se construye la vista nueva junto a la vieja.
-VISTA_NUEVA = f"{VISTA}_v195"
+VISTA_NUEVA = f"{VISTA}_v196"
 
 # Cuerpo congelado, compuesto desde ``db/repositories/publico.py`` y
 # ``db/sql_fragments.py`` al escribir la revisión. La única diferencia con

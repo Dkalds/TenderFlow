@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
  * `title=` no se abre con teclado, no lo anuncia ningún lector de pantalla de
  * forma fiable, y en móvil no existe. El criterio de aceptación pide
  * accesible por teclado y anunciado: `TooltipTrigger` es un `<button>` real,
- * entra en el orden de tabulación y Radix ata el contenido al trigger por
+ * entra en el orden de tabulación y el tooltip ata el contenido al trigger por
  * `aria-describedby`. El icono va `aria-hidden` y el nombre accesible lo pone
  * el `sr-only`, para que el lector diga «Qué es Adjudicada» y no «imagen».
  *
@@ -42,7 +42,7 @@ export function GlosarioHint({ termino, entrada, className }: GlosarioHintProps)
   // Una vez por ayuda montada: pasar el ratón tres veces por el mismo `?` no
   // son tres consultas al glosario, y contarlas inflaría el uso.
   const medida = React.useRef(false)
-  // Controlado para que el toque también lo abra: un Tooltip de Radix solo
+  // Controlado para que el toque también lo abra: un `Tooltip` solo
   // responde a hover y foco, y en el móvil la definición era inalcanzable.
   const [abierto, setAbierto] = React.useState(false)
   const alAbrir = React.useCallback(
@@ -68,7 +68,7 @@ export function GlosarioHint({ termino, entrada, className }: GlosarioHintProps)
     <Tooltip open={abierto} onOpenChange={alAbrir}>
       <TooltipTrigger
         type="button"
-        // Radix cierra el tooltip al pulsar el disparador; sin ese cierre, el
+        // El tooltip se cierra al pulsar el disparador; sin ese cierre, el
         // clic (o el toque) lo alterna.
         onPointerDown={(evento) => evento.preventDefault()}
         onClick={() => alAbrir(!abierto)}

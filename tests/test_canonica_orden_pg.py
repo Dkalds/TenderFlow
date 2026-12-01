@@ -105,7 +105,7 @@ def test_la_vista_no_elige_ted_y_cuenta_el_bulk_como_placsp(tmp_db) -> None:
 
 
 def test_la_vista_no_deja_que_un_anuncio_previo_tape_a_su_licitacion(tmp_db) -> None:
-    """v195: el anuncio va al final del grupo aunque sea más antiguo o de PLACSP."""
+    """v196: el anuncio va al final del grupo aunque sea más antiguo o de PLACSP."""
     with connect() as c:
         # El caso de producción: anuncio previo y licitación de TED, mismo mes.
         _gemelas(c, "C", [("ted:previo", "ted", "2026-06-09"), ("ted:licita", "ted", "2026-06-10")])

@@ -8,7 +8,19 @@
  */
 
 import type { Schemas } from "@/lib/api-types";
-import { foldText, formatMonth } from "@/lib/utils";
+import { foldText, formatDate, formatMonth } from "@/lib/utils";
+
+/**
+ * De qué adjudicaciones salen los pares cuando el backend leyó solo las más
+ * recientes (`socios_truncado`, ADR-026 camino 2), o `null` si las leyó todas.
+ * Lo dicen la red y la lista: son los mismos pares.
+ */
+export function alcanceDeLosPares(truncado: boolean | undefined, corte: string | null | undefined): string | null {
+  if (!truncado) return null;
+  return corte
+    ? `Cuentan las UTE adjudicadas después del ${formatDate(corte)}.`
+    : "Cuentan las UTE con fecha de adjudicación.";
+}
 
 type Kpis = Schemas["UTEKpis"];
 type Ute = Schemas["UTEMiembro"];

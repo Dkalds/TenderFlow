@@ -139,10 +139,13 @@ export function UtesRed({
   red,
   isLoading,
   onElegir,
+  alcance = null,
 }: {
   red: RedMarcada;
   isLoading: boolean;
   onElegir: (empresa: string) => void;
+  /** Con corte, de qué adjudicaciones salen los pares (`alcanceDeLosPares`). */
+  alcance?: string | null;
 }) {
   const pares = red.aristas.length;
   // Las resaltadas se pintan las últimas, para que queden encima del resto.
@@ -157,7 +160,11 @@ export function UtesRed({
       ) : pares === 0 ? (
         <PanelEmpty
           title="Ningún par de socios"
-          hint="Ninguna pareja de empresas ha firmado una UTE junta en el ámbito actual."
+          hint={
+            alcance
+              ? `${alcance} Ninguna pareja de empresas ha firmado una UTE junta en ese tramo.`
+              : "Ninguna pareja de empresas ha firmado una UTE junta en el ámbito actual."
+          }
           height={RED_ALTO}
         />
       ) : (
@@ -190,10 +197,12 @@ export function UtesRed({
             </svg>
           </div>
           <p className="mt-auto border-t border-divider pt-2.5 text-tf-meta text-muted-foreground">
+            {/* Con corte, «del ámbito» contradiría la frase del alcance que cierra el pie. */}
             {pares === 1
-              ? "El par con más UTE del ámbito. "
-              : `Los ${formatNumber(pares)} pares con más UTE del ámbito, no todos. `}
+              ? `El par con más UTE${alcance ? "" : " del ámbito"}. `
+              : `Los ${formatNumber(pares)} pares con más UTE${alcance ? "" : " del ámbito"}, no todos. `}
             Son empresas que licitaron juntas de verdad, no que coinciden en una zona.
+            {alcance ? ` ${alcance}` : null}
           </p>
         </>
       )}

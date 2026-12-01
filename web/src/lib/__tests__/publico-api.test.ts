@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ErrorApiPublica,
-  MIN_ANUNCIOS_HUB_ORGANO_SITEMAP,
+  MIN_ANUNCIOS_INDICE_ORGANOS,
   SITEMAP_POR_FICHERO,
   contarPublicables,
   entradasSitemap,
@@ -359,7 +359,7 @@ describe("hubs por órgano (F6.5)", () => {
       cpv: [],
       organo: [
         { slug: "grande", nombre: "Grande", total: 11 },
-        { slug: "justo-diez", nombre: "Justo diez", total: MIN_ANUNCIOS_HUB_ORGANO_SITEMAP },
+        { slug: "justo-diez", nombre: "Justo diez", total: MIN_ANUNCIOS_INDICE_ORGANOS },
         { slug: "pequeno", nombre: "Pequeño", total: 3 },
       ],
     });

@@ -12,7 +12,7 @@ import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { Pista } from "@/components/ui/pista";
 import { CHART_SERIES } from "@/lib/chart-colors";
 import { urlHttp } from "@/lib/url-http";
-import { formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { Adjudicatario, TopScoredItem } from "../_hooks/use-organos-view";
 
@@ -99,14 +99,30 @@ export function CuandoPublica({ estacionalidad }: { estacionalidad: { mes_numero
  * Las mejor puntuadas, una línea cada una. El color del distintivo sale de la
  * **banda que da la API**, la misma que colorea el Radar; el score va al lado.
  */
-export function MejorPuntuadas({ items }: { items: TopScoredItem[] }) {
+export function MejorPuntuadas({
+  items,
+  truncado = false,
+  corte = null,
+}: {
+  items: TopScoredItem[];
+  /** El ranking no puntuó todas las licitaciones del órgano, solo las más recientes. */
+  truncado?: boolean;
+  /** Con `truncado`, la fecha de publicación desde la que (hacia atrás) ya no entran. */
+  corte?: string | null;
+}) {
   const visibles = items.slice(0, PUNTUADAS_EN_PERFIL);
   return (
     <section>
-      <SectionTitle as="h3" hint={`${formatNumber(visibles.length)} de ${formatNumber(items.length)}`}>
+      <SectionTitle
+        as="h3"
+        hint={items.length ? `${formatNumber(visibles.length)} de ${formatNumber(items.length)}` : undefined}
+      >
         Mejor puntuadas
       </SectionTitle>
-      <ul className="space-y-1.5">
+      {items.length ? null : (
+        <p className="text-tf-meta text-muted-foreground">Ninguna puntuada en el tramo que entra en el ranking.</p>
+      )}
+      <ul className="space-y-1.5" hidden={!items.length}>
         {visibles.map((s) => {
           const titulo = s.titulo ?? s.id_externo;
           const enlace = urlHttp(s.url);
@@ -133,6 +149,13 @@ export function MejorPuntuadas({ items }: { items: TopScoredItem[] }) {
           );
         })}
       </ul>
+      {truncado ? (
+        <p className="mt-2 text-tf-micro text-muted-foreground">
+          {corte
+            ? `Puntuadas entre las publicadas después del ${formatDate(corte)}.`
+            : "Puntuadas entre las que tienen fecha de publicación."}
+        </p>
+      ) : null}
     </section>
   );
 }

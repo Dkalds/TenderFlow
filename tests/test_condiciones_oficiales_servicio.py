@@ -7,12 +7,14 @@ título— y declara la procedencia. Es pura, así que se prueba sin Postgres.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from dateutil.easter import easter
 
 from services.condiciones_oficiales import (
+    _es_habil,
     _pascua,
     construir_condiciones,
     plazo_recurso_especial,
@@ -272,6 +274,29 @@ def test_pascua_es_la_del_calendario(anio: int, pascua: date) -> None:
     assert _pascua(anio) == pascua
 
 
+def test_pascua_coincide_con_un_calculo_independiente_en_todo_el_rango_gregoriano() -> None:
+    # Con solo los tres años de arriba sobrevivían 17 mutaciones de la aritmética;
+    # tres más solo fallan fuera de 1900-2199. 1583-4099 es el rango de `easter`.
+    assert [anio for anio in range(1583, 4100) if _pascua(anio) != easter(anio)] == []
+
+
+# Los festivos nacionales comunes del calendario laboral del BOE, escritos aparte
+# de la tabla del código para que una errata en ella no se dé por buena.
+_FESTIVOS_BOE = {(1, 1), (1, 6), (5, 1), (8, 15), (10, 12), (11, 1), (12, 6), (12, 8), (12, 25)}
+
+
+@pytest.mark.parametrize("anio", range(2020, 2031))
+def test_los_inhabiles_del_anio_son_fines_de_semana_festivos_nacionales_y_viernes_santo(
+    anio: int,
+) -> None:
+    dias = [date(anio, 1, 1) + timedelta(days=n) for n in range(366)]
+    dias = [d for d in dias if d.year == anio]
+    esperados = {d for d in dias if d.weekday() >= 5 or (d.month, d.day) in _FESTIVOS_BOE}
+    esperados.add(easter(anio) - timedelta(days=2))
+
+    assert {d for d in dias if not _es_habil(d)} == esperados
+
+
 @pytest.mark.parametrize(
     ("publicada", "vence"),
     [
@@ -325,6 +350,32 @@ def test_sin_sujecion_segura_o_sin_fecha_fiable_no_hay_plazo(
 
 def test_obras_por_encima_de_3_millones_tienen_plazo() -> None:
     assert plazo_recurso_especial("3", 3_500_000.0, "2026-11-30", None, "DOC_CN") is not None
+
+
+@pytest.mark.parametrize(
+    ("tipo", "umbral"),
+    [
+        pytest.param("1", 100_000.0, id="suministros"),
+        pytest.param("2", 100_000.0, id="servicios"),
+        pytest.param("3", 3e6, id="obras"),
+        pytest.param("22", 3e6, id="concesion-22"),
+        pytest.param("32", 3e6, id="concesion-32"),
+    ],
+)
+def test_cada_tipo_sujeto_tiene_plazo_desde_un_euro_por_encima_de_su_umbral(
+    tipo: str, umbral: float
+) -> None:
+    """Art. 44.1.a LCSP dice «superior a»: en el umbral justo aún no hay recurso."""
+    assert plazo_recurso_especial(tipo, umbral, "2026-03-27", "ES30", _ANUNCIOS) is None
+    assert plazo_recurso_especial(tipo, umbral + 1, "2026-03-27", "ES30", _ANUNCIOS) is not None
+
+
+def test_una_fecha_de_publicacion_con_hora_cuenta_desde_su_dia() -> None:
+    # `fecha_publicacion` es texto en la BD y puede traer la hora del anuncio.
+    plazo = plazo_recurso_especial("2", 120_000.0, "2026-03-27T09:15:00+01:00", "ES30", _ANUNCIOS)
+
+    assert plazo is not None
+    assert (plazo.desde, plazo.vence) == ("2026-03-27", "2026-04-20")
 
 
 def test_construir_condiciones_trae_el_plazo_de_recurso() -> None:
