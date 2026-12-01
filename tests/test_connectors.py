@@ -1048,6 +1048,7 @@ def _cierre_trazado(monkeypatch, *, roto: str | None = None):
     monkeypatch.setattr(
         "services.dedupe.detect_duplicados_por_referencia", paso("dedupe_referencias")
     )
+    monkeypatch.setattr("services.dedupe.retirar_marcas_que_tapan", paso("dedupe_marcas_que_tapan"))
     monkeypatch.setattr("services.contract_events.derive_new_events", paso("eventos_contrato"))
     monkeypatch.setattr("db.cache_signal.signal_cache_invalidation", lambda: None)
     monkeypatch.setattr("services.dedupe.dedupe_run_failed_total", _ContadorMudo())
@@ -1085,6 +1086,7 @@ def test_el_cierre_del_lote_deja_en_el_log_cuanto_dura_cada_paso(monkeypatch):
         "dedupe",
         "dedupe_republicaciones",
         "dedupe_referencias",
+        "dedupe_marcas_que_tapan",
         "documentos",
         "eventos_contrato",
     ]
@@ -1112,6 +1114,7 @@ def test_un_paso_roto_se_cronometra_como_fallido_y_el_cierre_sigue(monkeypatch):
         "dedupe": False,
         "dedupe_republicaciones": True,
         "dedupe_referencias": True,
+        "dedupe_marcas_que_tapan": True,
         "documentos": True,
         "eventos_contrato": True,
     }

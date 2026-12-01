@@ -923,3 +923,23 @@ def test_la_clave_es_estable_entre_llamadas() -> None:
     entradas = ("Departament de Salut", "Servei de manteniment", "72000000")
 
     assert len({republicacion_key(*entradas) for _ in range(50)}) == 1
+
+
+@pytest.mark.parametrize(
+    ("canonica", "duplicada", "tapa"),
+    [
+        ({"estado": "PRE"}, {"estado": "PUB"}, True),
+        ({"estado": "PRE"}, {"estado": None}, True),  # sin estado cuenta como licitación
+        ({"estado": "PRE"}, {"estado": "CPM"}, False),
+        ({"estado": "PUB"}, {"estado": "PRE"}, False),
+        # La consulta anulada sigue siendo una consulta, como en `anuncio_previo_sql`.
+        ({"fuente": "placsp_consultas", "estado": "ANUL"}, {"estado": "PUB"}, True),
+        ({"estado": "PUB"}, {"fuente": "placsp_consultas", "estado": "ANUL"}, False),
+    ],
+)
+def test_que_marca_tapa_a_una_licitacion(
+    canonica: dict[str, Any], duplicada: dict[str, Any], tapa: bool
+) -> None:
+    from services.dedupe import _tapa_a_una_licitacion
+
+    assert _tapa_a_una_licitacion(canonica, duplicada) is tapa

@@ -59,6 +59,7 @@ from db.repositories.documentos import _vigente_sql
 # detector volvería a proponer canónicas que la superficie no publica.
 from db.repositories.publico import _publicable_sql
 from db.sql_fragments import (
+    anuncio_previo_sql,
     exclude_duplicados_presentacion_sql,
     instante_sql,
     organo_normalizado_sql,
@@ -600,53 +601,79 @@ def resolver_pendiente(licitacion_id: str, *, accept: bool, resolved_by: str = "
 #: Marcas que ningún humano ha decidido: ``resolver_pendiente`` rellena ``resolved_at``.
 _MARCA_AUTOMATICA_VIGENTE = "d.status IN ('pending', 'confirmed') AND d.resolved_at IS NULL"
 
+#: La marca esconde una licitación detrás de un anuncio: la canónica anuncia y la
+#: duplicada no. Mismo fragmento que ordena la vista de canónicas (``v195``), y
+#: gemelo SQL de ``services.dedupe._tapa_a_una_licitacion``.
+_TAPA_A_UNA_LICITACION = f"{anuncio_previo_sql('c')} = 1 AND {anuncio_previo_sql('dup')} = 0"
 
-def marcas_tras_un_anuncio_previo(estados_previos: Sequence[str]) -> list[dict[str, Any]]:
-    """Marcas automáticas que esconden una licitación detrás de su anuncio previo.
+_JOIN_PAR = (
+    "JOIN licitaciones c ON c.id_externo = d.canonical_id "
+    "JOIN licitaciones dup ON dup.id_externo = d.licitacion_id "
+)
 
-    La canónica está en ``estados_previos`` y la duplicada no (``NULL`` cuenta
-    como «no»). Es el SQL gemelo de ``services.dedupe._tapa_a_una_licitacion``,
-    para reparar las marcas que se escribieron antes de esa regla.
-    """
-    estados = list(estados_previos)
+
+def marcas_que_tapan_una_licitacion() -> list[dict[str, Any]]:
+    """Marcas automáticas vigentes que esconden una licitación detrás de su anuncio."""
     with connect_read() as c:
         return rows_to_dicts(
             c.execute(
                 "SELECT d.licitacion_id, d.canonical_id, d.status, "
                 "       dup.fuente AS fuente_duplicada, dup.estado AS estado_duplicada, "
-                "       c.estado AS estado_canonica, dup.titulo "
-                "FROM licitaciones_duplicados d "
-                "JOIN licitaciones c ON c.id_externo = d.canonical_id "
-                "JOIN licitaciones dup ON dup.id_externo = d.licitacion_id "
-                f"WHERE {_MARCA_AUTOMATICA_VIGENTE} AND c.estado = ANY(%s) "
-                "  AND NOT (coalesce(dup.estado, '') = ANY(%s)) "
-                "ORDER BY d.licitacion_id",
-                (estados, estados),
+                "       c.estado AS estado_canonica "
+                f"FROM licitaciones_duplicados d {_JOIN_PAR}"
+                f"WHERE {_MARCA_AUTOMATICA_VIGENTE} AND {_TAPA_A_UNA_LICITACION} "
+                "ORDER BY d.licitacion_id"
             )
         )
 
 
-def rechazar_marcas(licitacion_ids: Sequence[str], *, resolved_by: str) -> int:
-    """Pasa a ``rejected`` las marcas automáticas de ``licitacion_ids``. Devuelve cuántas.
+def retirar_marcas_que_tapan_una_licitacion() -> int:
+    """Borra las marcas automáticas que esconden una licitación detrás de su anuncio.
 
-    ``rejected`` y no ``DELETE``: la fila vuelve a listados y métricas igual,
-    queda constancia de quién lo decidió, y ningún detector la vuelve a marcar
-    (ver :func:`resolver_pendiente`). Una marca que ya decidió un humano no se
-    toca.
+    Los detectores no escriben esas marcas, pero una que se escribió cuando las
+    dos filas eran anuncios sigue ahí cuando la duplicada pasa a licitación
+    (``marcar_duplicados`` no reescribe), y la ingesta del feed principal de
+    PLACSP no corre el dedupe. ``DELETE`` y no ``rejected``: sin la marca, el
+    detector vuelve a emparejar el par cuando el anuncio pase también a
+    licitación; ``rejected`` lo impediría para siempre y el contrato contaría
+    dos veces en las métricas. Una marca que decidió un humano no se toca.
     """
-    if not licitacion_ids:
-        return 0
     with connect() as c:
         cur = c.execute(
-            "UPDATE licitaciones_duplicados d "
-            "SET status = 'rejected', resolved_at = %s, resolved_by = %s "
-            f"WHERE d.licitacion_id = ANY(%s) AND {_MARCA_AUTOMATICA_VIGENTE}",
-            (now_utc_iso(), resolved_by, list(licitacion_ids)),
+            "DELETE FROM licitaciones_duplicados d USING licitaciones c, licitaciones dup "
+            "WHERE c.id_externo = d.canonical_id AND dup.id_externo = d.licitacion_id "
+            f"AND {_MARCA_AUTOMATICA_VIGENTE} AND {_TAPA_A_UNA_LICITACION}"
+        )
+        return int(cur.rowcount or 0)
+
+
+def marcas_rechazadas_por(resolved_by: str) -> list[str]:
+    """``licitacion_id`` de las marcas que ``resolved_by`` pasó a ``rejected``."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT licitacion_id FROM licitaciones_duplicados "
+            "WHERE status = 'rejected' AND resolved_by = %s ORDER BY licitacion_id",
+            (resolved_by,),
+        ).fetchall()
+    return [str(fila[0]) for fila in filas]
+
+
+def borrar_marcas_rechazadas_por(resolved_by: str) -> int:
+    """Borra las marcas que ``resolved_by`` pasó a ``rejected``: deshace su decisión.
+
+    Para un script que rechazó marcas y no debía: el detector vuelve a decidir
+    esos pares. Las que rechazó otro (un humano desde la cola) no se tocan.
+    """
+    with connect() as c:
+        cur = c.execute(
+            "DELETE FROM licitaciones_duplicados WHERE resolved_by = %s AND status = 'rejected'",
+            (resolved_by,),
         )
         return int(cur.rowcount or 0)
 
 
 __all__ = [
+    "borrar_marcas_rechazadas_por",
     "es_canonica_visible",
     "filas_nuevas_de_fuente",
     "filas_por_id",
@@ -655,11 +682,12 @@ __all__ = [
     "iter_filas_publicables_de_organos",
     "marcar_duplicados",
     "marcar_duplicados_por_referencia",
-    "marcas_tras_un_anuncio_previo",
+    "marcas_que_tapan_una_licitacion",
+    "marcas_rechazadas_por",
     "pendientes_count",
     "pendientes_de_revision",
-    "rechazar_marcas",
     "resolver_pendiente",
+    "retirar_marcas_que_tapan_una_licitacion",
     "ted_esperando_placsp",
     "ted_sin_pareja_con_id_evl",
     "urls_ted_con_id_evl",

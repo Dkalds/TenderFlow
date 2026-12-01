@@ -1176,7 +1176,9 @@ def _rango_canonico_sql(alias: str) -> str:
     significaría que la URL de un contrato cambia entre regeneraciones, que es
     justo lo que un sitemap existe para evitar.
 
-    Los tres primeros criterios son los mismos que ``_pick_canonical`` en
+    Primero, desde ``v195``, la licitación antes que su anuncio
+    (:func:`anuncio_previo_sql`), que el detector no lleva a propósito. Los tres
+    siguientes son los mismos que ``_pick_canonical`` en
     ``services/dedupe.py``: PLACSP primero (lleva más detalle de adjudicación) y
     TED al final (republica con menos detalle), ver :func:`rango_de_fuente_sql`;
     luego la publicación más antigua, luego la extracción más antigua. Preferir

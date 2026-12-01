@@ -259,7 +259,9 @@ def _rango_de_fuente(fuente: object) -> int:
 def _rango_canonico(row: dict[str, Any]) -> tuple[int, str, str, str]:
     """Orden de preferencia de canónica; menor gana.
 
-    Espeja ``db.sql_fragments._rango_canonico_sql`` campo a campo. Termina en
+    Espeja ``db.sql_fragments._rango_canonico_sql`` campo a campo, salvo su
+    primer criterio (``anuncio_previo_sql``, desde ``v195``), que aquí falta a
+    propósito: ver :func:`_tapa_a_una_licitacion`. Termina en
     ``id_externo`` —la clave primaria— para que el orden sea **total**: sin ese
     desempate, dos filas con las mismas fechas quedaban decididas por el orden
     de los argumentos, o sea por el orden en que la consulta devolvió las filas.
@@ -316,21 +318,46 @@ def _es_consulta(row: Mapping[str, object]) -> bool:
     return row.get("fuente") == FUENTE_CONSULTAS
 
 
+def _anuncia(row: Mapping[str, object]) -> bool:
+    """Gemelo de :func:`db.sql_fragments.anuncio_previo_sql`: anuncio previo o consulta."""
+    return row.get("estado") in ESTADOS_PRE_LICITACION or _es_consulta(row)
+
+
 def _tapa_a_una_licitacion(canonica: Mapping[str, object], duplicada: Mapping[str, object]) -> bool:
-    """La canónica es un anuncio previo (``PRE``/``CPM``) y la duplicada ya no.
+    """La canónica anuncia la compra (:func:`_anuncia`) y la duplicada ya la licita.
 
     Una marca así esconde la licitación detrás del anuncio que la precedió: el
     2026-12-01 había siete en producción (cinco ``PUB`` y dos ``RES``, de TED y
-    PSCP). Esos pares no se marcan; ninguna de las dos filas desaparece.
+    PSCP). Esos pares no se marcan; ninguna de las dos filas desaparece. Las que
+    ya estaban escritas las borra :func:`retirar_marcas_que_tapan`.
 
     Decide **si** se escribe la marca, nunca **cuál** es la canónica: el orden
     sigue siendo :func:`_rango_canonico`, que no depende del estado. Así toda
     marca apunta de una fila a otra mejor situada en un orden fijo y no pueden
-    salir pares recíprocos, aunque el anuncio pase luego a ``PUB`` (entonces el
-    par se marca en la pasada que lo vuelva a leer).
+    salir pares recíprocos aunque el anuncio pase luego a ``PUB``.
+
+    shortcut: cuando el anuncio pasa a licitación, el par solo se marca si una
+    pasada vuelve a leer la otra fila (``detect_duplicates`` de su fuente, o la
+    ventana de TED); si no, el Radar enseña las dos hasta entonces. La vista de
+    canónicas sí lo colapsa en cada refresco. Subirlo si se mide que pasa a
+    menudo.
     """
-    previo = set(ESTADOS_PRE_LICITACION)
-    return canonica.get("estado") in previo and duplicada.get("estado") not in previo
+    return _anuncia(canonica) and not _anuncia(duplicada)
+
+
+def retirar_marcas_que_tapan() -> int:
+    """Borra las marcas automáticas que esconden una licitación detrás de su anuncio.
+
+    Corre al final del dedupe de cada conector (``scraper.connectors.base``) y
+    mira todas las fuentes, no solo la suya: la marca suele quedarse tapando
+    cuando la duplicada pasa de anuncio a licitación, y el feed principal de
+    PLACSP, que es quien más transiciones trae, no corre el dedupe. Ver
+    :func:`db.repositories.dedupe.retirar_marcas_que_tapan_una_licitacion`.
+    """
+    retiradas = dedupe_repo.retirar_marcas_que_tapan_una_licitacion()
+    if retiradas:
+        log.info("dedupe_marcas_que_tapan_retiradas", retiradas=retiradas)
+    return retiradas
 
 
 def detect_duplicates(*, fuente: str) -> DedupeResult:
