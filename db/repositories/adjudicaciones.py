@@ -10,7 +10,6 @@ from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_w
 from db.repositories.base import count_where, csv_values, rows_to_dicts, typed_rows
 from db.sql_fragments import (
     BASE_COMPARABLE_SQL,
-    clave_organo_sql,
     escape_like,
     exclude_duplicados_sql,
     exclude_ted_pendiente_sql,
@@ -18,6 +17,7 @@ from db.sql_fragments import (
     fecha_fin_sql,
     instante_sql,
     iso_guard,
+    organo_normalizado_sql,
     tecnologia_en_csv_sql,
 )
 
@@ -745,49 +745,52 @@ def lead_time_por_organo(
     el mismo y repartirlo entre llamantes es como se acaba publicando una
     estimación con n=2 en una pantalla y no en otra.
 
-    La muestra es la del **órgano**, no la de la grafía (C1.2, ADR-032): cada
-    nombre pedido se traduce a la clave de :func:`clave_organo_sql` de sus filas
-    —la más frecuente, si el nombre tiene filas resueltas y sin resolver— y se
-    cuentan los expedientes de todas las grafías con esa clave. El diccionario
-    sigue indexado por el nombre que llegó.
+    La muestra es la del **órgano**, no la de la grafía (C1.2, ADR-032): un
+    nombre pedido cuenta los expedientes de todos los `organo_id` a los que se
+    resolvieron sus filas, cualquiera que sea su grafía, más los de su misma
+    grafía plegada que aún no tienen `organo_id` —las dos claves de
+    :func:`clave_organo_sql` que puede tener un nombre a medio resolver—. El
+    diccionario sigue indexado por el nombre que llegó.
+
+    Los dos filtros van como `= ANY(ARRAY(...))`, un array que calcula una initplan, y no
+    como `clave IN (...)`: así `l.organo_id` puede ir por `idx_lic_organo_id` y
+    la grafía por `idx_lic_organo_norm` (v146). Con la clave como expresión, el
+    2026-12-01 en producción, tres órganos tardaban 9 s en vez de 1,9 s.
     """
     if not organos:
         return {}
-    clave = clave_organo_sql("l")
+    plano = "lower(btrim(l.organo_contratacion))"
     # `iso_guard` sobre las dos fechas: son TEXT y hay filas legacy
     # malformadas (v59). Sin él, el CAST revienta la consulta entera por una
     # fila de 2019 con la fecha en DD/MM/YYYY.
     sql = (
         "WITH pedidos AS ("
-        f"  SELECT DISTINCT ON (p.nombre) p.nombre, {clave} AS clave "
-        "  FROM unnest(%s::text[]) AS p(nombre) "
-        "  JOIN licitaciones l ON l.organo_contratacion = p.nombre "
-        "  GROUP BY p.nombre, 2 "
-        "  ORDER BY p.nombre, COUNT(*) DESC, 2"
-        ") "
-        "SELECT p.nombre AS organo, s.n, s.p25, s.p50, s.p75 "
-        "FROM pedidos p JOIN ("
-        "SELECT clave, "
-        "       COUNT(*) AS n, "
-        "       percentile_cont(0.25) WITHIN GROUP (ORDER BY dias) AS p25, "
-        "       percentile_cont(0.50) WITHIN GROUP (ORDER BY dias) AS p50, "
-        "       percentile_cont(0.75) WITHIN GROUP (ORDER BY dias) AS p75 "
-        "FROM ("
+        "  SELECT p.organo_contratacion AS nombre, "
+        "         lower(btrim(p.organo_contratacion)) AS plano, "
+        f"        {organo_normalizado_sql('p')} AS norm, r.organo_id "
+        "  FROM unnest(%s::text[]) AS p(organo_contratacion) "
+        "  LEFT JOIN LATERAL (SELECT DISTINCT l.organo_id FROM licitaciones l "
+        "                     WHERE l.organo_contratacion = p.organo_contratacion "
+        "                       AND l.organo_id IS NOT NULL) r ON true"
+        "), muestra AS ("
         # `DISTINCT ON (a.licitacion_id)`: una observación por expediente, no
         # por fila. `adjudicaciones` guarda una fila por lote y adjudicatario
         # (la unique de v65 incluye `lote_id`), así que un acuerdo marco de
         # seis lotes aportaba seis `dias` idénticos: por sí solo pasaba el
         # `HAVING COUNT(*) >= 5` de ADR-014 y devolvía p25=p50=p75 con «n=6»
         # detrás, una confianza fabricada sobre un único expediente.
-        "  SELECT DISTINCT ON (a.licitacion_id) "
-        f"         {clave} AS clave, "
+        "  SELECT DISTINCT ON (a.licitacion_id) a.licitacion_id, l.organo_id, "
+        f"        {plano} AS plano, "
         "         (a.fecha_adjudicacion::date - l.fecha_publicacion::date) AS dias "
         "  FROM adjudicaciones a "
         "  JOIN licitaciones l ON l.id_externo = a.licitacion_id "
         f" WHERE {iso_guard('a.fecha_adjudicacion')} "
         f"   AND {iso_guard('l.fecha_publicacion')} "
         "    AND a.fecha_adjudicacion >= %s "
-        f"   AND {clave} IN (SELECT clave FROM pedidos) "
+        "    AND (l.organo_id = ANY(ARRAY(SELECT organo_id FROM pedidos)) "
+        "         OR (l.organo_id IS NULL "
+        f"            AND {organo_normalizado_sql('l')} = ANY(ARRAY(SELECT norm FROM pedidos)) "
+        f"            AND {plano} = ANY(ARRAY(SELECT plano FROM pedidos)))) "
         # Sin esto, un expediente que dos fuentes publican cuenta dos veces en
         # la muestra del órgano y desplaza su mediana. El guardrail de
         # `tests/test_dedup_guardrail.py` lo detectó antes de que llegara a
@@ -797,11 +800,22 @@ def lead_time_por_organo(
         # fecha más temprana es la adjudicación del primer lote, que es la que
         # mide el plazo del procedimiento.
         f"  ORDER BY a.licitacion_id, {instante_sql('adjudicaciones', 'fecha_adjudicacion', 'a')} "
-        ") d "
+        # Un expediente por nombre: sin el DISTINCT, el de una fila sin resolver
+        # contaría una vez por cada `organo_id` del nombre en `pedidos`.
+        "), por_nombre AS ("
+        "  SELECT DISTINCT p.nombre, m.licitacion_id, m.dias "
+        "  FROM muestra m JOIN pedidos p "
+        "    ON p.organo_id = m.organo_id OR (m.organo_id IS NULL AND p.plano = m.plano)"
+        ") "
+        "SELECT nombre AS organo, "
+        "       COUNT(*) AS n, "
+        "       percentile_cont(0.25) WITHIN GROUP (ORDER BY dias) AS p25, "
+        "       percentile_cont(0.50) WITHIN GROUP (ORDER BY dias) AS p50, "
+        "       percentile_cont(0.75) WITHIN GROUP (ORDER BY dias) AS p75 "
+        "FROM por_nombre "
         "WHERE dias > 0 "
-        "GROUP BY clave "
+        "GROUP BY nombre "
         "HAVING COUNT(*) >= %s"
-        ") s ON s.clave = p.clave"
     )
     with connect_read() as c:
         cur = c.execute(sql, (list(organos), desde_iso, n_minimo))

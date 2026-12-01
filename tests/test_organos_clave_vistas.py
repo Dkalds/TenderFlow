@@ -117,6 +117,63 @@ def test_cruce_tecnologia_cuenta_el_organo_entero(sembrado: AggregateRepository)
     ]
 
 
+def test_ranking_y_total_cuentan_los_mismos_organos(sembrado: AggregateRepository) -> None:
+    """El ranking agrupaba por (clave, nombre): «Otro Órgano» y «OTRO ÓRGANO»
+    eran dos filas mientras el total de la misma respuesta contaba un órgano."""
+    filtros = LicitacionesFilters()
+    ranking = sembrado.organos_ranking(filtros, q_folded=None, limit=10)
+    _filas, n_organos, _importe = sembrado.organos_totales(filtros, q_folded=None)
+
+    assert [(f["organo_contratacion"], f["count"], f["organo_id"]) for f in ranking] == [
+        (CANONICO, 3, 1),
+        ("Otro Órgano", 2, None),
+    ]
+    assert n_organos == len(ranking)
+
+
+def test_lead_time_de_una_grafia_a_medio_resolver_cuenta_tambien_sus_filas_sin_id(
+    sembrado: AggregateRepository,
+) -> None:
+    """Una fila nueva con la grafía de un órgano ya resuelto, antes de que el
+    paso `organos_resolve` le ponga `organo_id`, sigue siendo de ese órgano."""
+    from db.repositories.adjudicaciones import lead_time_por_organo
+    from db.upsert import (
+        Adjudicacion,
+        Licitacion,
+        replace_adjudicaciones_batch,
+        upsert_licitaciones,
+    )
+
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo="R4",
+                titulo="Expediente R4",
+                organo_contratacion="AYTO. DE PRUEBAS ",
+                importe=10.0,
+                estado="ADJ",
+                fecha_publicacion="2026-01-01",
+            )
+        ]
+    )
+    replace_adjudicaciones_batch(
+        {
+            "R4": [
+                Adjudicacion(
+                    licitacion_id="R4",
+                    nombre="EMPRESA",
+                    importe_adjudicado=10.0,
+                    fecha_adjudicacion="2026-01-31",
+                )
+            ]
+        }
+    )
+
+    stats = lead_time_por_organo(["Ayto. de Pruebas"], desde_iso="2025-01-01", n_minimo=4)
+
+    assert stats == {"Ayto. de Pruebas": {"n": 4, "p25": 17.5, "p50": 25.0, "p75": 30.0}}
+
+
 def test_lead_time_usa_la_muestra_del_organo_y_responde_por_el_nombre_pedido(
     sembrado: AggregateRepository,
 ) -> None:

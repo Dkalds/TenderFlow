@@ -15,7 +15,6 @@ from db.sql_fragments import (
     escape_like,
     fold_expr,
     nombre_organo_agregado_sql,
-    nombre_organo_sql,
 )
 
 
@@ -118,10 +117,14 @@ class OrganosMixin:
         # filtro por comunidad. La subconsulta conserva el contrato del builder
         # sin tocarlo.
         #
-        # `clave` y `nombre` nunca son NULL en `por_ccaa` (hay órgano), así que
-        # el `JOIN` con `moda` por igualdad no pierde grupos.
+        # Se agrupa solo por `clave`, como `organos_totales` y las demás vistas
+        # por órgano: agrupar también por el nombre partía un grupo `txt:` en
+        # una fila por grafía («Otro Órgano» y «OTRO ÓRGANO»), y el ranking
+        # tenía más filas que órganos contaba el total de la misma respuesta.
+        # `clave` nunca es NULL en `por_ccaa` (hay órgano), así que el `JOIN`
+        # con `moda` por igualdad no pierde grupos.
         clave = clave_organo_sql("f")
-        nombre = nombre_organo_sql("f", "o")
+        nombre = nombre_organo_agregado_sql("f", "o")
         sql = (
             "WITH por_ccaa AS ("
             f"  SELECT {clave} AS clave, {nombre} AS nombre, f.ccaa, "
@@ -131,20 +134,21 @@ class OrganosMixin:
             f"  FROM (SELECT * FROM licitaciones WHERE {where}) f "
             "  LEFT JOIN organos o ON o.organo_id = f.organo_id "
             "  WHERE f.organo_contratacion IS NOT NULL "
-            "  GROUP BY 1, 2, 3"
+            "  GROUP BY 1, 3"
             "), moda AS ("
-            "  SELECT DISTINCT ON (clave, nombre) clave, nombre, ccaa "
+            "  SELECT DISTINCT ON (clave) clave, ccaa "
             "  FROM por_ccaa WHERE ccaa IS NOT NULL "
-            "  ORDER BY clave, nombre, n DESC, ccaa"
+            "  ORDER BY clave, n DESC, ccaa"
             ") "
-            "SELECT p.nombre AS organo_contratacion, SUM(p.n)::bigint AS count, "
+            'SELECT MAX(p.nombre COLLATE "C") AS organo_contratacion, '
+            "       SUM(p.n)::bigint AS count, "
             "       COALESCE(SUM(p.importe), 0) AS importe, m.ccaa AS ccaa_mode, "
             "       MAX(p.organo_id) AS organo_id, MAX(p.dir3) AS dir3, "
             "       MAX(p.url_perfil) AS url_perfil "
             "FROM por_ccaa p "
-            "LEFT JOIN moda m ON m.clave = p.clave AND m.nombre = p.nombre "
-            "GROUP BY p.clave, p.nombre, m.ccaa "
-            "ORDER BY count DESC, p.nombre LIMIT %s"
+            "LEFT JOIN moda m ON m.clave = p.clave "
+            "GROUP BY p.clave, m.ccaa "
+            "ORDER BY count DESC, organo_contratacion, p.clave LIMIT %s"
         )
         with connect_read() as c:
             return typed_rows(OrganoRankingFila, rows_to_dicts(c.execute(sql, [*params, limit])))

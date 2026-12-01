@@ -1382,8 +1382,11 @@ def nombre_organo_agregado_sql(alias_licitaciones: str = "f", alias_maestro: str
 
     Con `organo_id` todas las filas del grupo comparten el canónico. Sin él, el
     grupo `txt:` junta grafías que solo difieren en mayúsculas o espacios y hay
-    que enseñar una: `MAX` en `COLLATE "C"` es determinista, prefiere
-    «Ayuntamiento de X» a «AYUNTAMIENTO DE X» y no ordena las filas del grupo,
-    que es lo que costaría un `mode() WITHIN GROUP`.
+    que enseñar una. `MAX` en `COLLATE "C"` es determinista y no ordena las
+    filas del grupo (lo que costaría un `mode() WITHIN GROUP`); en orden de
+    bytes gana la grafía con minúscula en la primera letra que difiere, así que
+    «Ayuntamiento de X» gana a «AYUNTAMIENTO DE X», pero también la gana
+    «ayuntamiento de x» si existe. El `btrim` evita que gane un espacio final.
     """
-    return f'MAX({nombre_organo_sql(alias_licitaciones, alias_maestro)} COLLATE "C")'
+    nombre = nombre_organo_sql(alias_licitaciones, alias_maestro)
+    return f'MAX(btrim({nombre}) COLLATE "C")'
