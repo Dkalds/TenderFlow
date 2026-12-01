@@ -72,11 +72,12 @@ from db.sql_fragments import exclude_duplicados_sql as exclude_duplicados_sql
 from db.sql_fragments import periodo_canonico, plegar_organo
 from observability.logging import get_logger
 from observability.runtime_metrics import dedupe_marked_total, dedupe_match_rate
-from services.classification import ESTADOS_PRE_LICITACION
 from services.normalization import normalize_company
 from shared.cpv import cpv4 as _cpv4
+from shared.estados import ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import (
     FUENTE_AGREGADAS,
+    FUENTE_CONSULTAS,
     UUID_FICHA_EN_URL_RE,
     es_fuente_placsp,
     expediente_comparable,
@@ -300,10 +301,6 @@ def _pick_canonical(a: dict[str, Any], b: dict[str, Any]) -> tuple[dict[str, Any
     return (a, b) if _rango_canonico(a) <= _rango_canonico(b) else (b, a)
 
 
-#: Consultas preliminares de mercado (``scraper.connectors.placsp_consultas``).
-FUENTE_CONSULTAS = "placsp_consultas"
-
-
 def _es_consulta(row: Mapping[str, object]) -> bool:
     """La fila es una consulta preliminar: no es el mismo contrato que ninguna licitación.
 
@@ -313,12 +310,8 @@ def _es_consulta(row: Mapping[str, object]) -> bool:
     Se mira la fuente y no ``estado = 'CPM'`` porque la fuente no cambia: un
     criterio que cambia sobre la misma fila (``PRE`` → ``PUB``) deja dos marcas
     recíprocas, ya que :func:`db.repositories.dedupe.marcar_duplicados` no
-    reescribe nunca la primera.
-
-    shortcut: la vista ``licitaciones_canonicas`` todavía colapsa una consulta con
-    la licitación del mismo mes por :func:`db.sql_fragments.fila_canonica_sql`;
-    separarlas allí exige una revisión que reconstruya la vista (OK del dueño,
-    AGENTS.md §6).
+    reescribe nunca la primera. La vista de canónicas, que se recalcula entera en
+    cada refresco, sí ordena por estado (:func:`db.sql_fragments.anuncio_previo_sql`).
     """
     return row.get("fuente") == FUENTE_CONSULTAS
 

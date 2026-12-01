@@ -102,3 +102,33 @@ def test_la_vista_no_elige_ted_y_cuenta_el_bulk_como_placsp(tmp_db) -> None:
             str(r[0]) for r in c.execute("SELECT id_externo FROM licitaciones_canonicas").fetchall()
         }
     assert en_vista == {"pscp:A", "EXP-B"}
+
+
+def test_la_vista_no_deja_que_un_anuncio_previo_tape_a_su_licitacion(tmp_db) -> None:
+    """v195: el anuncio va al final del grupo aunque sea más antiguo o de PLACSP."""
+    with connect() as c:
+        # El caso de producción: anuncio previo y licitación de TED, mismo mes.
+        _gemelas(c, "C", [("ted:previo", "ted", "2026-06-09"), ("ted:licita", "ted", "2026-06-10")])
+        # La consulta (rango 1) frente a la licitación de TED (rango 2).
+        _gemelas(
+            c,
+            "D",
+            [
+                ("placsp_consultas:L:1", "placsp_consultas", "2026-06-01"),
+                ("ted:D", "ted", "2026-06-20"),
+            ],
+        )
+        # El anuncio de PLACSP (rango 0) frente a la licitación de PSCP (rango 1).
+        _gemelas(c, "E", [("EXP-E", "placsp", "2026-06-01"), ("pscp:E", "pscp", "2026-06-20")])
+        c.execute(
+            "UPDATE licitaciones SET estado = 'PRE' WHERE id_externo IN ('ted:previo', 'EXP-E')"
+        )
+        c.execute("UPDATE licitaciones SET estado = 'CPM' WHERE fuente = 'placsp_consultas'")
+
+    refrescar_vista_canonicas()
+
+    with connect() as c:
+        en_vista = {
+            str(r[0]) for r in c.execute("SELECT id_externo FROM licitaciones_canonicas").fetchall()
+        }
+    assert en_vista == {"ted:licita", "ted:D", "pscp:E"}
