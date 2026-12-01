@@ -14,6 +14,7 @@ from db.sql_fragments import (
     clave_organo_sql,
     escape_like,
     fold_expr,
+    nombre_organo_agregado_sql,
     nombre_organo_sql,
 )
 
@@ -162,21 +163,27 @@ class OrganosMixin:
         plan.
         """
         where, params = self._organos_where(filters, q_folded)
+        # C1.2 — la misma clave que el ranking, y el nombre del maestro. El
+        # nombre se elige en `top_org` y no en `por_tipo`: en un grupo `txt:`
+        # cada tipo podría quedarse con una grafía distinta del mismo órgano.
+        clave = clave_organo_sql("f")
+        nombre = nombre_organo_agregado_sql("f", "o")
         sql = (
             "WITH por_tipo AS ("
-            "  SELECT organo_contratacion, tipo_contrato, COUNT(*) AS n, "
-            "         SUM(importe) AS importe "
-            f"  FROM licitaciones WHERE {where} AND organo_contratacion IS NOT NULL "
-            "  GROUP BY organo_contratacion, tipo_contrato"
+            f"  SELECT {clave} AS clave, {nombre} AS nombre, f.tipo_contrato, "
+            "         COUNT(*) AS n, SUM(f.importe) AS importe "
+            f"  FROM (SELECT * FROM licitaciones "
+            f"        WHERE {where} AND organo_contratacion IS NOT NULL) f "
+            "  LEFT JOIN organos o ON o.organo_id = f.organo_id "
+            "  GROUP BY 1, f.tipo_contrato"
             "), top_org AS ("
-            "  SELECT organo_contratacion FROM por_tipo "
-            "  GROUP BY organo_contratacion "
-            "  ORDER BY SUM(n) DESC, organo_contratacion LIMIT %s"
+            '  SELECT clave, MAX(nombre COLLATE "C") AS nombre FROM por_tipo '
+            "  GROUP BY clave "
+            "  ORDER BY SUM(n) DESC, 2, clave LIMIT %s"
             ") "
-            "SELECT p.organo_contratacion AS organo, p.tipo_contrato, p.importe "
-            "FROM por_tipo p "
-            "WHERE p.organo_contratacion IN (SELECT organo_contratacion FROM top_org) "
-            "  AND p.tipo_contrato IS NOT NULL AND p.importe > 0"
+            "SELECT t.nombre AS organo, p.tipo_contrato, p.importe "
+            "FROM por_tipo p JOIN top_org t ON t.clave = p.clave "
+            "WHERE p.tipo_contrato IS NOT NULL AND p.importe > 0"
         )
         with connect_read() as c:
             return typed_rows(TreemapFila, rows_to_dicts(c.execute(sql, [*params, top_organos])))

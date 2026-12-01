@@ -12,10 +12,12 @@ from db.repositories.aggregates.filtros import (
 )
 from db.repositories.base import loose_distinct_count, rows_to_dicts, typed_rows
 from db.sql_fragments import (
+    clave_organo_sql,
     empresa_key_sql,
     exclude_duplicados_presentacion_sql,
     importe_sql,
     iso_guard,
+    nombre_organo_agregado_sql,
 )
 from shared.estados import abierta_sql
 
@@ -166,11 +168,16 @@ class OverviewMixin:
         self, filters: LicitacionesFilters, n: int = 15
     ) -> list[OrganoTopFila]:
         where, params = _build_where(filters, presentacion=True)
+        # C1.2 — la clave del ranking de órganos y el nombre del maestro. El
+        # WHERE va en subconsulta porque `organos` también tiene `ccaa` y los
+        # predicados de `_build_where` no llevan alias.
         sql = (
-            "SELECT organo_contratacion, COUNT(*) AS n, COALESCE(SUM(importe), 0) AS importe "
-            "FROM licitaciones "
-            "WHERE " + where + " AND organo_contratacion IS NOT NULL "
-            "GROUP BY organo_contratacion ORDER BY n DESC LIMIT %s"
+            f"SELECT {nombre_organo_agregado_sql('f', 'o')} AS organo_contratacion, "
+            "       COUNT(*) AS n, COALESCE(SUM(f.importe), 0) AS importe "
+            "FROM (SELECT * FROM licitaciones "
+            "      WHERE " + where + " AND organo_contratacion IS NOT NULL) f "
+            "LEFT JOIN organos o ON o.organo_id = f.organo_id "
+            f"GROUP BY {clave_organo_sql('f')} ORDER BY n DESC, 1 LIMIT %s"
         )
         with connect_read() as c:
             return typed_rows(OrganoTopFila, rows_to_dicts(c.execute(sql, [*params, n])))
@@ -324,6 +331,10 @@ class OverviewMixin:
 
         Las dos sumas salen de la base: antes viajaban a Python las sumas de
         todos los órganos del ámbito para quedarse con diez.
+
+        Agrupa por la clave del ranking (C1.2): por texto, un órgano con varias
+        grafías repartía su importe entre varias filas y la concentración salía
+        más baja de lo real.
         """
         where, params = _build_where(filters, presentacion=True)
         sql = (
@@ -332,7 +343,7 @@ class OverviewMixin:
             "             ROW_NUMBER() OVER (ORDER BY SUM(importe) DESC) AS puesto "
             "      FROM licitaciones "
             "      WHERE " + where + " AND organo_contratacion IS NOT NULL "
-            "      GROUP BY organo_contratacion "
+            f"      GROUP BY {clave_organo_sql('licitaciones')} "
             "      HAVING SUM(importe) IS NOT NULL) AS por_organo"
         )
         with connect_read() as c:
