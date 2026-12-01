@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field, fields
-from typing import Any, Literal, TypeAlias
+from typing import TYPE_CHECKING, Any, Literal, TypeAlias
 
 from config import HISTORY_TRACKED_FIELDS
 from db.connection import connect, connect_read, now_utc_iso
@@ -24,6 +24,9 @@ from observability.runtime_metrics import (
 from shared.identidad_placsp import descomponer_clave_placsp
 from shared.normalization import normalize_company, normalize_nif
 from shared.numeric import values_equal
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 _log = get_logger(__name__)
 
@@ -564,7 +567,7 @@ def _sql_upsert_licitaciones(*, con_sombras: bool, con_fechas_ts: bool = False) 
     )
 
 
-def _con_sombras(c: Any) -> bool:
+def _con_sombras(c: _PgConnAdapter) -> bool:
     """¿Escribe este chunk las sombras? Se pregunta al catálogo cada vez.
 
     Sin caché a propósito: es una consulta por cada 500 filas, despreciable
@@ -577,7 +580,7 @@ def _con_sombras(c: Any) -> bool:
     return sombras_disponibles(c)
 
 
-def _con_fechas_ts(c: Any) -> bool:
+def _con_fechas_ts(c: _PgConnAdapter) -> bool:
     """¿Escribe este chunk las sombras de ``v159``? Sin caché, como ``_con_sombras``."""
     return sombras_presentes(c, "licitaciones", LIC_COLUMNAS_UPSERT)
 
@@ -651,7 +654,7 @@ _SQL_CONDICIONES_DISPONIBLES = (
 )
 
 
-def _condiciones_disponibles(c: Any) -> bool:
+def _condiciones_disponibles(c: _PgConnAdapter) -> bool:
     """¿Existen las tres tablas de v148? Se pregunta al catálogo en cada chunk.
 
     Mismo motivo y misma falta de caché que `_con_sombras`: el código puede
@@ -663,7 +666,7 @@ def _condiciones_disponibles(c: Any) -> bool:
     return fila is not None and int(fila[0]) == len(tablas)
 
 
-def _replace_condiciones(c: Any, lics: Iterable[Licitacion]) -> None:
+def _replace_condiciones(c: _PgConnAdapter, lics: Iterable[Licitacion]) -> None:
     """Reemplaza, por familia, las condiciones de las licitaciones que las traen.
 
     Va dentro de la transacción del upsert de licitaciones y **después** de su
@@ -911,7 +914,7 @@ def _dedup_adj_rows(
 
 
 def _insert_adj_rowwise(
-    c: Any,
+    c: _PgConnAdapter,
     licitacion_id: str,
     rows: list[tuple[Adjudicacion, list[Any]]],
     failures: list[tuple[BaseException, str]],
@@ -960,7 +963,7 @@ def _insert_adj_rowwise(
     return persisted, dropped
 
 
-def _try_insert_adj_batch(c: Any, rows: list[list[Any]]) -> bool:
+def _try_insert_adj_batch(c: _PgConnAdapter, rows: list[list[Any]]) -> bool:
     """Intenta insertar todas las filas en un solo ``executemany``.
 
     Devuelve ``True`` si el lote entró limpio. Si alguna fila viola una
@@ -1217,7 +1220,7 @@ def replace_lotes_batch(lotes_por_lic: dict[str, list[Lote]]) -> dict[str, dict[
     return mapping
 
 
-def estimar_filas(c: Any, tabla: str) -> int | None:
+def estimar_filas(c: _PgConnAdapter, tabla: str) -> int | None:
     """Estimación de filas del planner (``pg_class.reltuples``), o None si no sirve.
 
     Un ``COUNT(*)`` exacto sobre ``licitaciones`` es un seq scan: en agosto de
