@@ -354,15 +354,18 @@ def test_integration_ted_casa_por_expediente_con_la_fila_que_escribe_el_conector
     upsert_licitaciones([a.licitacion])
     ted = "ted:533989-2026"
     with connect() as c:
+        # El fixture es un anuncio previo (`PRE`); la fila TED, también: con una
+        # licitación en TED el par no se marcaría (`_tapa_a_una_licitacion`).
         c.execute(
             "INSERT INTO licitaciones (id_externo, titulo, organo_contratacion, cpv, importe, "
-            " fuente, fecha_publicacion, fecha_extraccion) "
-            "VALUES (%s, %s, %s, %s, 120000.0, 'ted', %s, %s)",
+            " estado, fuente, fecha_publicacion, fecha_extraccion) "
+            "VALUES (%s, %s, %s, %s, 120000.0, %s, 'ted', %s, %s)",
             (
                 ted,
                 a.licitacion.titulo,
                 a.licitacion.organo_contratacion,
                 a.licitacion.cpv,
+                a.licitacion.estado,
                 "2026-09-08",
                 "2026-09-24T10:00:00+00:00",
             ),
