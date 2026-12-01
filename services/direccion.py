@@ -52,12 +52,12 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from statistics import median
-from typing import Any, Literal, get_args
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from db.repositories.organizations import OrganizationRepository
-from db.repositories.pursuits import PursuitRepository
+from db.repositories.pursuits import MetricRow, PursuitRepository
 from observability.logging import get_logger
 from services.organizations import (
     OrganizationPermissionError,
@@ -202,7 +202,7 @@ def _frase_ventana(ventana: Ventana) -> str:
     return "Ventana: todo el histórico de la organización."
 
 
-def _cerradas(filas: Sequence[Mapping[str, Any]], ventana: Ventana) -> list[Mapping[str, Any]]:
+def _cerradas(filas: Sequence[MetricRow], ventana: Ventana) -> list[MetricRow]:
     """Ganadas y perdidas con el cierre dentro de la ventana.
 
     Las retiradas (``cancelled``) no son un resultado: no dicen quién habría
@@ -417,17 +417,17 @@ def intervalo_wilson(exitos: int, n: int, *, z: float = Z_INTERVALO) -> tuple[fl
     return max(0.0, centro - margen), min(1.0, centro + margen)
 
 
-def _clave_columna(columna: str) -> Callable[[Mapping[str, Any]], str]:
-    def _clave(fila: Mapping[str, Any]) -> str:
+def _clave_columna(columna: str) -> Callable[[MetricRow], str]:
+    def _clave(fila: MetricRow) -> str:
         return str(fila.get(columna) or "").strip() or "sin clasificar"
 
     return _clave
 
 
 def corte_con_minimo(
-    filas: Sequence[Mapping[str, Any]],
+    filas: Sequence[MetricRow],
     *,
-    clave: str | Callable[[Mapping[str, Any]], str],
+    clave: str | Callable[[MetricRow], str],
     ganadas: str = "won",
     perdidas: str = "lost",
     minimo: int = MINIMO_POR_CORTE,
@@ -500,7 +500,7 @@ _ETIQUETA_TRAMO = {clave: etiqueta for clave, etiqueta, _ in TRAMOS_IMPORTE} | {
 }
 
 
-def tramo_importe(fila: Mapping[str, Any]) -> str:
+def tramo_importe(fila: MetricRow) -> str:
     """Clave del tramo del importe de licitación de la fila."""
     importe = fila.get("tender_importe")
     if importe is None:
@@ -512,7 +512,7 @@ def tramo_importe(fila: Mapping[str, Any]) -> str:
     return TRAMOS_IMPORTE[-1][0]  # pragma: no cover - el último tramo no tiene techo
 
 
-def _procedimiento(fila: Mapping[str, Any]) -> str:
+def _procedimiento(fila: MetricRow) -> str:
     """Procedimiento por su etiqueta: la fuente publica ``01`` y ``1`` para el mismo."""
     codigo = str(fila.get("tender_procedimiento") or "").strip()
     return etiqueta_procedimiento(codigo, vacio="sin clasificar") if codigo else "sin clasificar"
@@ -529,11 +529,11 @@ def _posicion(celda: CorteMetrica, media: float | None) -> PosicionCorte | None:
 
 
 def corte_direccion(
-    filas: Sequence[Mapping[str, Any]],
+    filas: Sequence[MetricRow],
     *,
     clave: ClaveCorte,
     titulo: str,
-    clasificar: str | Callable[[Mapping[str, Any]], str],
+    clasificar: str | Callable[[MetricRow], str],
     media: float | None,
     etiquetas: Mapping[str, str] | None = None,
     orden: Sequence[str] | None = None,
@@ -556,9 +556,7 @@ def corte_direccion(
     )
 
 
-def cortes_de_direccion(
-    cerradas: Sequence[Mapping[str, Any]], media: float | None
-) -> list[CorteDireccion]:
+def cortes_de_direccion(cerradas: Sequence[MetricRow], media: float | None) -> list[CorteDireccion]:
     """Los cuatro cortes, en el orden en que se leen: qué, cuánto, cómo, quién."""
     return [
         corte_direccion(
@@ -598,7 +596,7 @@ def cortes_de_direccion(
 
 
 def _tarjeta_valor_ponderado(
-    filas: Sequence[Mapping[str, Any]],
+    filas: Sequence[MetricRow],
     valor: float,
     sin_importe: int,
     probabilidades: Mapping[str, int],
@@ -637,14 +635,16 @@ def _tarjeta_valor_ponderado(
     )
 
 
-def _tarjeta_importe(cerradas: Sequence[Mapping[str, Any]], ventana: Ventana) -> TarjetaMetrica:
+def _tarjeta_importe(cerradas: Sequence[MetricRow], ventana: Ventana) -> TarjetaMetrica:
     """Lo que se ganó, en euros: el importe adjudicado de las ganadas.
 
     Una ganada sin importe registrado no se cuenta como cero: se cuenta aparte
     y se dice, igual que en el valor ponderado.
     """
     ganadas = [fila for fila in cerradas if fila.get("outcome") == "won"]
-    con_importe = [fila for fila in ganadas if fila.get("awarded_amount_eur") is not None]
+    con_importe = [
+        importe for fila in ganadas if (importe := fila.get("awarded_amount_eur")) is not None
+    ]
     sin_importe = len(ganadas) - len(con_importe)
     nota: str | None = None
     if not con_importe:
@@ -658,11 +658,7 @@ def _tarjeta_importe(cerradas: Sequence[Mapping[str, Any]], ventana: Ventana) ->
     return TarjetaMetrica(
         clave="importe_adjudicado",
         etiqueta="Importe adjudicado",
-        valor=(
-            round(sum(float(f["awarded_amount_eur"]) for f in con_importe), 2)
-            if con_importe
-            else None
-        ),
+        valor=(round(sum(float(importe) for importe in con_importe), 2) if con_importe else None),
         unidad="eur",
         n=len(con_importe),
         universo=f"Oportunidades ganadas, por el importe con el que se adjudicaron. {_frase_ventana(ventana)}",
@@ -670,7 +666,7 @@ def _tarjeta_importe(cerradas: Sequence[Mapping[str, Any]], ventana: Ventana) ->
     )
 
 
-def _tarjeta_tasa(cerradas: Sequence[Mapping[str, Any]], ventana: Ventana) -> TarjetaMetrica:
+def _tarjeta_tasa(cerradas: Sequence[MetricRow], ventana: Ventana) -> TarjetaMetrica:
     """Ganadas sobre ganadas + perdidas. La línea de referencia de los cortes."""
     n = len(cerradas)
     ganadas = sum(1 for fila in cerradas if fila.get("outcome") == "won")
@@ -691,7 +687,7 @@ def _tarjeta_tasa(cerradas: Sequence[Mapping[str, Any]], ventana: Ventana) -> Ta
 
 
 def _tarjeta_ciclo(
-    cerradas: Sequence[Mapping[str, Any]], minimo: int, ventana: Ventana | None = None
+    cerradas: Sequence[MetricRow], minimo: int, ventana: Ventana | None = None
 ) -> TarjetaMetrica:
     """Mediana de días entre identificar la oportunidad y cerrarla.
 
@@ -742,7 +738,7 @@ def _comparada(actual: TarjetaMetrica, anterior: TarjetaMetrica | None) -> Tarje
 
 
 def tarjetas_de_direccion(
-    filas: Sequence[Mapping[str, Any]],
+    filas: Sequence[MetricRow],
     *,
     valor: float,
     sin_importe: int,
@@ -763,7 +759,7 @@ def tarjetas_de_direccion(
     cerradas_antes = _cerradas(filas, anterior) if anterior is not None else None
 
     def _par(
-        construir: Callable[[Sequence[Mapping[str, Any]], Ventana], TarjetaMetrica],
+        construir: Callable[[Sequence[MetricRow], Ventana], TarjetaMetrica],
     ) -> TarjetaMetrica:
         previa = (
             construir(cerradas_antes, anterior)
@@ -783,7 +779,7 @@ def tarjetas_de_direccion(
 # ── Lo que hay que registrar ────────────────────────────────────────────────
 
 
-def _pendiente(fila: Mapping[str, Any], desde: date | None, hoy: date) -> OportunidadPendiente:
+def _pendiente(fila: MetricRow, desde: date | None, hoy: date) -> OportunidadPendiente:
     return OportunidadPendiente(
         pursuit_id=int(fila["pursuit_id"]),
         licitacion_id=str(fila.get("licitacion_id") or ""),
@@ -794,7 +790,7 @@ def _pendiente(fila: Mapping[str, Any], desde: date | None, hoy: date) -> Oportu
 
 
 def _pendientes_de_resultado(
-    filas: Sequence[Mapping[str, Any]], hoy: date
+    filas: Sequence[MetricRow], hoy: date
 ) -> tuple[int, list[OportunidadPendiente]]:
     """Presentadas sin resultado, de la más antigua a la más reciente.
 
@@ -819,7 +815,7 @@ def _pendientes_de_resultado(
 
 
 def _perdidas_sin_motivo(
-    cerradas: Sequence[Mapping[str, Any]], hoy: date
+    cerradas: Sequence[MetricRow], hoy: date
 ) -> tuple[int, int, list[OportunidadPendiente]]:
     """``(perdidas, sin motivo, muestra)`` de las pérdidas de la ventana."""
     perdidas = [fila for fila in cerradas if fila.get("outcome") == "lost"]
@@ -874,7 +870,7 @@ def _ajustes(organization_id: int) -> OrganizationSettings:
 
 def construir_cuadro(
     organization_id: int,
-    filas: Sequence[Mapping[str, Any]],
+    filas: Sequence[MetricRow],
     ajustes: OrganizationSettings,
     *,
     ventana: Ventana | None = None,
