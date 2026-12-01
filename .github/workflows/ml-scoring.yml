@@ -43,6 +43,9 @@ jobs:
   scoring:
     name: Score predicciones & verify
     runs-on: ubuntu-latest
+    # Tras una ingesta fallida no: gastaría el turno del día (`debe-correr`) y
+    # saltaría las pasadas buenas de después. Si fallan todas, queda el cron.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     # El 2026-09-20 el job usó 1.190 s de estos 1.200: ~11 min eran features
     # de retención que la rama baseline calculaba y tiraba, más un minuto
     # esperando hilos del pool que el CLI no cerraba. Sin ese trabajo el batch

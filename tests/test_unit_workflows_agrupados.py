@@ -153,15 +153,17 @@ def _glob_de_github(patron: str) -> re.Pattern[str]:
 
 
 @pytest.mark.parametrize(
-    ("patron", "casa"),
+    ("patron", "nombre", "casa"),
     [
-        ("Build C\\+\\+", True),  # el ejemplo de la documentación de GitHub
-        ("Build C++", False),  # sin escapar, `+` cuantifica la `C`
-        ("Build*", True),
+        ("Build C\\+\\+", "Build C++", True),  # el ejemplo de la documentación de GitHub
+        ("feed \\+ conectores", "feed + conectores", True),
+        ("feed + conectores", "feed + conectores", False),  # `+` repite el espacio
+        ("feed + conectores", "feed  conectores", True),
+        ("Build*", "Build C++", True),
     ],
 )
-def test_glob_de_github_casa_como_la_documentacion(patron: str, casa: bool) -> None:
-    assert bool(_glob_de_github(patron).fullmatch("Build C++")) is casa
+def test_glob_de_github_casa_como_la_documentacion(patron: str, nombre: str, casa: bool) -> None:
+    assert bool(_glob_de_github(patron).fullmatch(nombre)) is casa
 
 
 def test_cada_workflow_run_escucha_un_workflow_que_existe() -> None:
