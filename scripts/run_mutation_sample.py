@@ -170,12 +170,24 @@ def _ejecutar_mutmut(modulo: str) -> dict[str, int]:
     # `result-ids` los devuelve todos: sin borrarla, el segundo módulo contaría
     # también los del primero.
     (_ROOT / ".mutmut-cache").unlink(missing_ok=True)
-    # mutmut sale != 0 cuando sobreviven mutantes: no es un error de ejecución.
-    subprocess.run(comando, cwd=_ROOT, check=False)
+    # La salida de mutmut es una máscara: 2, 4 y 8 dicen que hubo supervivientes,
+    # timeouts o sospechosos, que es el informe; el 1 es un error fatal (p. ej.
+    # la pasada de referencia falló, sin BD o con un test roto).
+    ejecucion = subprocess.run(comando, cwd=_ROOT, check=False)
     # «suspicious» es un mutante que los tests mataron, solo que tardando más de
     # la cuenta; «timeout», uno que los dejó colgados. Los dos se notaron.
     muertos = sum(_contar(mutmut, estado) for estado in ("killed", "timeout", "suspicious"))
-    return {"muertos": muertos, "supervivientes": _contar(mutmut, "survived")}
+    supervivientes = _contar(mutmut, "survived")
+    if ejecucion.returncode & 1 or not muertos + supervivientes:
+        raise _SinMedida(
+            f"{modulo}: mutmut salió con {ejecucion.returncode} "
+            f"({muertos} muertos y {supervivientes} supervivientes contados)"
+        )
+    return {"muertos": muertos, "supervivientes": supervivientes}
+
+
+class _SinMedida(RuntimeError):
+    """mutmut no llegó a medir el módulo: un 0/0 parecería un módulo perfecto."""
 
 
 def _contar(mutmut: str, estado: str) -> int:
@@ -217,8 +229,12 @@ def main() -> int:
     print(f"Mutando: {', '.join(modulos)}")
 
     resumen: dict[str, dict[str, int]] = {}
+    sin_medida: list[str] = []
     for modulo in modulos:
-        resumen[modulo] = _ejecutar_mutmut(modulo)
+        try:
+            resumen[modulo] = _ejecutar_mutmut(modulo)
+        except _SinMedida as exc:
+            sin_medida.append(str(exc))
 
     print("\n── Resumen ──")
     problematicos: list[str] = []
@@ -240,10 +256,15 @@ def main() -> int:
         for linea in problematicos:
             print(f"  {linea}")
 
-    # Siempre 0: esto es un informe periódico, no un gate de PR. Un mutante que
-    # sobrevive puede significar "falta un test" o "esa mutación es
-    # equivalente"; decidirlo requiere criterio humano, así que la salida se
-    # consume por el backlog y no bloqueando a nadie.
+    # Los supervivientes no fallan: esto es un informe periódico, no un gate de
+    # PR. Un mutante que sobrevive puede significar "falta un test" o "esa
+    # mutación es equivalente"; decidirlo requiere criterio humano. Lo que sí
+    # falla es no haber medido: el workflow avisa por correo cuando el job falla.
+    if sin_medida:
+        print("\nMódulos sin medir:")
+        for linea in sin_medida:
+            print(f"  {linea}")
+        return 1
     return 0
 
 

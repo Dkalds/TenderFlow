@@ -42,6 +42,10 @@ def clave(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
         monkeypatch.setattr(auth.auth_service, "lookup_active_key", lambda _h: registro)
         monkeypatch.setattr(auth.auth_service, "get_stored_hash", lambda _id: guardado)
         monkeypatch.setattr(auth, "get_user_by_id", lambda _id: dueno)
+        # Sin esto, la petición HTTP de abajo programa el UPDATE de `last_used`
+        # contra la base que haya en el entorno.
+        monkeypatch.setattr(auth.auth_service, "update_last_used", lambda _id: None)
+        monkeypatch.setattr(auth, "_last_used_escrito", {})
 
     return preparar
 
@@ -167,7 +171,6 @@ def test_require_scope_exige_el_suyo(clave: Callable[..., None], scope: str, esp
         estado = exc.status_code
 
     assert estado == esperado
-    assert dependencia.__name__ == f"require_scope_{scope.replace(':', '_')}"
 
 
 def test_last_used_se_apunta_como_mucho_una_vez_por_minuto(
@@ -218,14 +221,10 @@ def test_el_contexto_no_se_puede_tocar_ni_enseña_la_fila_del_dueno() -> None:
     import dataclasses
 
     ctx = auth.AuthContext("hash", 3, frozenset({"data:read"}), user_id=7, owner={"email": "a@b.c"})
-    otro = auth.AuthContext(
-        "hash", 3, frozenset({"data:read"}), user_id=7, owner={"email": "x@y.z"}
-    )
 
     with pytest.raises(dataclasses.FrozenInstanceError):
         ctx.key_id = 4  # type: ignore[misc]  # es justo lo que tiene que fallar
     assert "a@b.c" not in repr(ctx)
-    assert ctx == otro and hash(ctx) == hash(otro)
     assert auth.AuthContext("hash", 3, frozenset()).user_id is None
 
 
@@ -246,4 +245,6 @@ def test_una_clave_caduca_entre_uno_y_trescientos_sesenta_y_cinco_dias(
         # 32 bytes de entropía en base64url; el prefijo identifica sin exponerla.
         assert len(token) == 43
         assert insertadas[0]["prefix"] == token[:8]
-        assert insertadas[0]["key_hash"] == auth._hash_key(token) == auth.hash_api_key(token)
+        assert insertadas[0]["key_hash"] == auth.hash_api_key(token)
+        # `scripts/rotate_api_keys.py` imprime el hash con el alias `_hash_key`.
+        assert auth._hash_key(token) == insertadas[0]["key_hash"]

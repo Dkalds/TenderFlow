@@ -553,4 +553,6 @@ def test_una_entidad_externa_no_se_resuelve(tmp_path: Path) -> None:
 
     titulos = [lic.titulo for lic, _ in parse_atom_bytes(feed.encode())]
 
-    assert not any("CONTENIDO-PRIVADO" in t for t in titulos)
+    # La entrada sale: sin esto, un feed descartado entero pasaría el test.
+    assert len(titulos) == 1
+    assert "CONTENIDO-PRIVADO" not in titulos[0]

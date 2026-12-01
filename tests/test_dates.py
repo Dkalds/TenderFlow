@@ -219,15 +219,22 @@ def test_month_start_admite_fuentes_con_offsets_distintos():
 
 
 @pytest.fixture
-def servidor_en_nueva_york(monkeypatch):
+def servidor_en_nueva_york():
     """Hora local de la máquina fuera de UTC: lo que no trae offset tiene que
     seguir leyéndose como UTC y no como la hora del servidor."""
+    import os
     import time
 
-    monkeypatch.setenv("TZ", "America/New_York")
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset no existe en Windows")
+    anterior = os.environ.get("TZ")
+    os.environ["TZ"] = "America/New_York"
     time.tzset()
     yield
-    monkeypatch.undo()
+    if anterior is None:
+        del os.environ["TZ"]
+    else:
+        os.environ["TZ"] = anterior
     time.tzset()
 
 

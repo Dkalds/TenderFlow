@@ -27,23 +27,56 @@ def test_cada_objetivo_define_funciones_que_mutar(modulo: str) -> None:
         assert (_RAIZ / test).is_file(), test
 
 
-def test_cuenta_muertos_y_supervivientes_por_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`result-ids` da un id por mutante. En mutmut 2.5.1 el timeout y el
-    sospechoso (los tests fallaron, pero tardando) son muertos: se notaron."""
-    ids = {"killed": "1 2 3", "timeout": "4", "survived": "5 6", "suspicious": "7"}
+def _mutmut_falso(
+    monkeypatch: pytest.MonkeyPatch, ids: dict[str, str], salida_run: int
+) -> list[list[str]]:
+    """``mutmut run`` sale con ``salida_run`` y ``result-ids`` devuelve ``ids``."""
     llamadas: list[list[str]] = []
 
     def run(comando: list[str], **_: object) -> subprocess.CompletedProcess[str]:
         llamadas.append(comando)
-        salida = ids.get(comando[-1], "") if comando[1] == "result-ids" else ""
-        return subprocess.CompletedProcess(comando, 0, stdout=salida)
+        if comando[1] == "result-ids":
+            return subprocess.CompletedProcess(comando, 0, stdout=ids.get(comando[-1], ""))
+        return subprocess.CompletedProcess(comando, salida_run, stdout="")
 
     monkeypatch.setattr(muestra.subprocess, "run", run)
     monkeypatch.setattr(muestra, "_mutmut_bin", lambda: "mutmut")
     monkeypatch.setattr(muestra, "_ROOT", Path("/no-existe"))
+    return llamadas
+
+
+def test_cuenta_muertos_y_supervivientes_por_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`result-ids` da un id por mutante. En mutmut 2.5.1 el timeout y el
+    sospechoso (los tests fallaron, pero tardando) son muertos: se notaron. La
+    salida 2|8 (hubo supervivientes y sospechosos) es el informe, no un error."""
+    ids = {"killed": "1 2 3", "timeout": "4", "survived": "5 6", "suspicious": "7"}
+    llamadas = _mutmut_falso(monkeypatch, ids, salida_run=2 | 8)
 
     assert muestra._ejecutar_mutmut("api/scopes.py") == {"muertos": 5, "supervivientes": 2}
     assert llamadas[0][1] == "run"
+
+
+@pytest.mark.parametrize(
+    ("ids", "salida_run"),
+    [
+        pytest.param({}, 1, id="error-fatal-sin-caché"),
+        pytest.param({"killed": "1"}, 1 | 2, id="error-fatal-a-medias"),
+        pytest.param({}, 0, id="ningún-mutante"),
+    ],
+)
+def test_si_mutmut_no_mide_no_hay_informe_de_cero_sobre_cero(
+    monkeypatch: pytest.MonkeyPatch, ids: dict[str, str], salida_run: int, tmp_path: Path
+) -> None:
+    """Sin BD o con un test roto falla la pasada de referencia: el 0/0 que salía
+    parecía un módulo perfecto y el job quedaba en verde sin avisar a nadie."""
+    _mutmut_falso(monkeypatch, ids, salida_run)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["run_mutation_sample.py", "--modules", "api/scopes.py", "--report", str(tmp_path / "r")],
+    )
+
+    assert muestra.main() == 1
 
 
 @pytest.mark.parametrize(
