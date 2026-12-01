@@ -87,9 +87,11 @@ if TYPE_CHECKING:
 #: proyección y el detector elegiría otra canónica que la superficie pública.
 #:
 #: ``valor_estimado`` confirma un BT-22 cuando órgano y título vienen en otro
-#: idioma (``services.dedupe._elegir_canonica_por_referencia``).
+#: idioma (``services.dedupe._elegir_canonica_por_referencia``). ``estado``
+#: impide marcar una licitación detrás de su anuncio previo
+#: (``services.dedupe._tapa_a_una_licitacion``).
 _COLUMNAS = (
-    "l.id_externo, l.organo_contratacion, l.titulo, l.cpv, l.fuente, "
+    "l.id_externo, l.organo_contratacion, l.titulo, l.cpv, l.fuente, l.estado, "
     "l.fecha_publicacion, l.primera_extraccion, l.fecha_extraccion, l.valor_estimado"
 )
 
@@ -595,6 +597,55 @@ def resolver_pendiente(licitacion_id: str, *, accept: bool, resolved_by: str = "
         return bool(cur.rowcount)
 
 
+#: Marcas que ningún humano ha decidido: ``resolver_pendiente`` rellena ``resolved_at``.
+_MARCA_AUTOMATICA_VIGENTE = "d.status IN ('pending', 'confirmed') AND d.resolved_at IS NULL"
+
+
+def marcas_tras_un_anuncio_previo(estados_previos: Sequence[str]) -> list[dict[str, Any]]:
+    """Marcas automáticas que esconden una licitación detrás de su anuncio previo.
+
+    La canónica está en ``estados_previos`` y la duplicada no (``NULL`` cuenta
+    como «no»). Es el SQL gemelo de ``services.dedupe._tapa_a_una_licitacion``,
+    para reparar las marcas que se escribieron antes de esa regla.
+    """
+    estados = list(estados_previos)
+    with connect_read() as c:
+        return rows_to_dicts(
+            c.execute(
+                "SELECT d.licitacion_id, d.canonical_id, d.status, "
+                "       dup.fuente AS fuente_duplicada, dup.estado AS estado_duplicada, "
+                "       c.estado AS estado_canonica, dup.titulo "
+                "FROM licitaciones_duplicados d "
+                "JOIN licitaciones c ON c.id_externo = d.canonical_id "
+                "JOIN licitaciones dup ON dup.id_externo = d.licitacion_id "
+                f"WHERE {_MARCA_AUTOMATICA_VIGENTE} AND c.estado = ANY(%s) "
+                "  AND NOT (coalesce(dup.estado, '') = ANY(%s)) "
+                "ORDER BY d.licitacion_id",
+                (estados, estados),
+            )
+        )
+
+
+def rechazar_marcas(licitacion_ids: Sequence[str], *, resolved_by: str) -> int:
+    """Pasa a ``rejected`` las marcas automáticas de ``licitacion_ids``. Devuelve cuántas.
+
+    ``rejected`` y no ``DELETE``: la fila vuelve a listados y métricas igual,
+    queda constancia de quién lo decidió, y ningún detector la vuelve a marcar
+    (ver :func:`resolver_pendiente`). Una marca que ya decidió un humano no se
+    toca.
+    """
+    if not licitacion_ids:
+        return 0
+    with connect() as c:
+        cur = c.execute(
+            "UPDATE licitaciones_duplicados d "
+            "SET status = 'rejected', resolved_at = %s, resolved_by = %s "
+            f"WHERE d.licitacion_id = ANY(%s) AND {_MARCA_AUTOMATICA_VIGENTE}",
+            (now_utc_iso(), resolved_by, list(licitacion_ids)),
+        )
+        return int(cur.rowcount or 0)
+
+
 __all__ = [
     "es_canonica_visible",
     "filas_nuevas_de_fuente",
@@ -604,8 +655,10 @@ __all__ = [
     "iter_filas_publicables_de_organos",
     "marcar_duplicados",
     "marcar_duplicados_por_referencia",
+    "marcas_tras_un_anuncio_previo",
     "pendientes_count",
     "pendientes_de_revision",
+    "rechazar_marcas",
     "resolver_pendiente",
     "ted_esperando_placsp",
     "ted_sin_pareja_con_id_evl",

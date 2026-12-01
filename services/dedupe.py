@@ -72,6 +72,7 @@ from db.sql_fragments import exclude_duplicados_sql as exclude_duplicados_sql
 from db.sql_fragments import periodo_canonico, plegar_organo
 from observability.logging import get_logger
 from observability.runtime_metrics import dedupe_marked_total, dedupe_match_rate
+from services.classification import ESTADOS_PRE_LICITACION
 from services.normalization import normalize_company
 from shared.cpv import cpv4 as _cpv4
 from shared.identidad_placsp import (
@@ -322,6 +323,23 @@ def _es_consulta(row: Mapping[str, object]) -> bool:
     return row.get("fuente") == FUENTE_CONSULTAS
 
 
+def _tapa_a_una_licitacion(canonica: Mapping[str, object], duplicada: Mapping[str, object]) -> bool:
+    """La canónica es un anuncio previo (``PRE``/``CPM``) y la duplicada ya no.
+
+    Una marca así esconde la licitación detrás del anuncio que la precedió: el
+    2026-12-01 había siete en producción (cinco ``PUB`` y dos ``RES``, de TED y
+    PSCP). Esos pares no se marcan; ninguna de las dos filas desaparece.
+
+    Decide **si** se escribe la marca, nunca **cuál** es la canónica: el orden
+    sigue siendo :func:`_rango_canonico`, que no depende del estado. Así toda
+    marca apunta de una fila a otra mejor situada en un orden fijo y no pueden
+    salir pares recíprocos, aunque el anuncio pase luego a ``PUB`` (entonces el
+    par se marca en la pasada que lo vuelva a leer).
+    """
+    previo = set(ESTADOS_PRE_LICITACION)
+    return canonica.get("estado") in previo and duplicada.get("estado") not in previo
+
+
 def detect_duplicates(*, fuente: str) -> DedupeResult:
     """Detecta duplicados cross-fuente entre las filas nuevas de ``fuente``.
 
@@ -372,6 +390,8 @@ def detect_duplicates(*, fuente: str) -> DedupeResult:
             else:
                 confianza, status = CONFIANZA_REVISION, "pending"
             canonica, duplicada = _pick_canonical(row, candidata)
+            if _tapa_a_una_licitacion(canonica, duplicada):
+                continue
             clave = match_key(row.get("organo_contratacion"), expediente, row.get("cpv")) or ""
             marcas.append(
                 (duplicada["id_externo"], canonica["id_externo"], clave, confianza, status)
@@ -506,8 +526,13 @@ def detect_republicaciones(*, fuente: str, sin_cursor_desde: str = "") -> Dedupe
         clave = _clave_de_fila(row)
         if not clave:
             continue
-        # Una consulta solo se empareja con otra consulta (ver `_es_consulta`).
-        grupo = [g for g in por_clave.get(clave, []) if _es_consulta(g) == _es_consulta(row)]
+        # Una consulta solo se empareja con otra consulta (ver `_es_consulta`), y
+        # una licitación no se compara con anuncios previos (`_tapa_a_una_licitacion`).
+        grupo = [
+            g
+            for g in por_clave.get(clave, [])
+            if _es_consulta(g) == _es_consulta(row) and not _tapa_a_una_licitacion(g, row)
+        ]
         # Se compara contra el grupo *menos la propia fila*, y no con
         # `len(grupo) < 2`: la fila nueva puede no ser publicable y por tanto no
         # estar en el índice, y ese es justo el caso en que hay que marcarla
@@ -857,6 +882,8 @@ def detect_duplicados_por_referencia(
         if elegida is None:
             continue
         canonica, clave = elegida
+        if _tapa_a_una_licitacion(canonica, fila):
+            continue
         marcas.append(
             (
                 str(fila["id_externo"]),

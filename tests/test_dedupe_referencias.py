@@ -471,6 +471,19 @@ def test_el_detector_marca_confirmed_la_fila_ted_contra_la_de_placsp() -> None:
     assert (resultado.evaluadas, resultado.confirmados, resultado.pendientes) == (1, 1, 0)
 
 
+def test_la_fila_ted_resuelta_no_se_marca_detras_de_un_placsp_en_pre() -> None:
+    """El caso de producción: PLACSP se quedó en ``PRE`` y TED ya publicó la resolución."""
+    fila = _ted(estado="RES")
+    ref = ReferenciaCruzada(expediente="2025/ETSAE0906/00006072E")
+
+    resultado, marcas, _ = _correr(
+        [fila], [_placsp("2025/ETSAE0906/00006072E", estado="PRE")], {fila["id_externo"]: ref}
+    )
+
+    assert marcas == []
+    assert resultado.evaluadas == 1
+
+
 def test_el_detector_pide_solo_las_referencias_de_la_pasada() -> None:
     """El índice se acota a lo que puede emparejar, como en los otros dos detectores."""
     refs = {
@@ -884,3 +897,44 @@ def test_integration_promueve_la_marca_pendiente_y_respeta_la_rechazada(db) -> N
     with connect_read() as c:
         assert _marca(c, "ted:1-2026") == ("EXP-P", "confirmed")
         assert _marca(c, "ted:2-2026") == ("ted:0-2026", "rejected")
+
+
+def test_integration_la_reparacion_rechaza_solo_las_marcas_automaticas_tras_un_previo(db) -> None:
+    from db.database import connect, connect_read
+    from db.repositories.dedupe import marcas_tras_un_anuncio_previo, rechazar_marcas
+
+    previo = _placsp("EXP-PRE")
+    licitacion = _placsp("EXP-PUB", fuente="pscp")
+    filas = [
+        previo,
+        licitacion,
+        _ted("ted:1-2026"),  # PUB tras el previo, automática: se repara
+        _ted("ted:2-2026"),  # PUB tras el previo, ya decidida por un humano: no se toca
+        _ted("ted:3-2026"),  # tras una licitación: no es de este caso
+    ]
+    with connect() as c:
+        for fila in filas:
+            _insertar(c, fila)
+        c.execute("UPDATE licitaciones SET estado = 'PRE' WHERE id_externo = 'EXP-PRE'")
+        c.execute("UPDATE licitaciones SET estado = 'PUB' WHERE id_externo <> 'EXP-PRE'")
+        for dup, canonica, resuelta in (
+            ("ted:1-2026", "EXP-PRE", None),
+            ("ted:2-2026", "EXP-PRE", "2026-11-01T00:00:00+00:00"),
+            ("ted:3-2026", "EXP-PUB", None),
+        ):
+            c.execute(
+                "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, clave_match, "
+                " confianza, status, resolved_at) VALUES (%s, %s, 'x', 1.0, 'confirmed', %s)",
+                (dup, canonica, resuelta),
+            )
+
+    encontradas = marcas_tras_un_anuncio_previo(["PRE", "CPM"])
+
+    assert [m["licitacion_id"] for m in encontradas] == ["ted:1-2026"]
+    # La decisión humana se respeta aunque se pida rechazarla.
+    assert rechazar_marcas(["ted:1-2026", "ted:2-2026"], resolved_by="test") == 1
+    with connect_read() as c:
+        assert _marca(c, "ted:1-2026") == ("EXP-PRE", "rejected")
+        assert _marca(c, "ted:2-2026") == ("EXP-PRE", "confirmed")
+        assert _marca(c, "ted:3-2026") == ("EXP-PUB", "confirmed")
+    assert marcas_tras_un_anuncio_previo(["PRE", "CPM"]) == []
