@@ -345,6 +345,7 @@ class TestCspEstilosInline:
         web = tmp_path / "web" / "src"
         web.mkdir(parents=True)
         (web / "panel.tsx").write_text(
+            "// a diferencia de next/og, esto sí llega al DOM\n"
             "<div style={{ width: 1 }} />\n<div style={estilo} />\n<style>{HOJA}</style>\n",
             encoding="utf-8",
         )

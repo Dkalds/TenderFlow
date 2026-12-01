@@ -274,7 +274,7 @@ Todo en `70b3c37` (v116–v119) salvo lo indicado.
 | C2.5 Vulnerabilidades con plazo | **Política escrita y triaje hecho** (2026-09-08). `scripts/check_security_alerts.py` convierte la medición en un comando. Los tres avisos abiertos —dos altos, uno moderado— son **los tres fantasmas**: apuntan a `uv.lock`, que no está en el árbol, y el manifiesto vivo fija `cryptography==50.0.0` (el aviso se parchea en `49.0.0`) o no declara el paquete (`transformers`, solo transitiva del extra `[ml]`). **Falta**: descartarlos con motivo en la pestaña de seguridad — esta sesión no cierra avisos de seguridad por su cuenta. |
 | C2.6 Errores de cliente con vista (D26) | **Hecho.** Tabla propia, sin SDK; retención de 30 días publicada. |
 | C2.7 Preferencias de notificación | **Hecho.** |
-| C2.8 CSP sin `unsafe-inline` | **Medido y NO aplicado, a propósito.** Un nonce cubre los `<style>` de Tailwind pero no los 94 atributos `style={{…}}`, y 12 llevan valores calculados. En CSP nivel 3, un nonce en `style-src` hace que el navegador **ignore** `'unsafe-inline'`: la corrección parcial rompe la página. Queda un ratchet que solo baja. |
+| C2.8 CSP sin `unsafe-inline` | **Medido y NO aplicado, a propósito.** Remedido el 2026-12-01 en el navegador con `style-src` solo con nonce: lo que React pinta en el cliente no viola (CSSOM); bloquean los atributos `style` del HTML del servidor (columnas de /detalle, KPI de /resumen) y los `<style>` sin nonce de sonner (ningún toast se ve) y next-themes. En CSP nivel 3, un nonce en `style-src` hace que el navegador **ignore** `'unsafe-inline'`: la corrección parcial rompe la página. El detalle está en `scripts/check_inline_styles.py`, que queda como ratchet que solo baja. |
 | C2.9 Presupuesto por organización | **Hecho.** |
 
 ## C3 — Plataforma, coste y rendimiento
@@ -364,7 +364,7 @@ documento de estado sin números es una opinión.
 | Métrica | Objetivo | Hoy | Comando |
 |---|---|---|---|
 | `title=` nativo en `.tsx` | 0, por olas | **36** (eran 39 al corregir el escaneo). *2026-09-19: **0** en 0 ficheros, techo 0* | `python scripts/check_title_attrs.py` |
-| Estilos inline en JSX | ratchet que solo baja | **94** (97 tras la fusión). *2026-09-25: **92** en 43 ficheros, techo 92. 2026-09-27: **76** en 38 ficheros, techo 76* | `python scripts/check_inline_styles.py` |
+| Estilos inline en JSX | ratchet que solo baja | **94** (97 tras la fusión). *2026-09-25: **92** en 43 ficheros, techo 92. 2026-09-27: **76** en 38 ficheros, techo 76. 2026-12-01: **49** en 30 ficheros, con otra definición (sin las imágenes `next/og`, con `style={expr}`)* | `python scripts/check_inline_styles.py` |
 | Ortografía de la UI | 0 | **0** | `python scripts/check_ortografia_ui.py` |
 | Operaciones de API opacas | 0 | **0** | `python scripts/check_openapi_contract.py` |
 | Cobertura de fixtures de contrato | ≥ 80 % | **82 %** (31/38) | `python scripts/check_contract_fixtures.py` |

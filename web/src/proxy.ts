@@ -99,9 +99,9 @@ function buildCsp(nonce: string | null): string {
     //
     // - el `<style>` que sonner inyecta al importarse: el toaster pierde su
     //   `position: fixed` y **ningún toast se ve** (todas las superficies con
-    //   sesión; sonner no acepta nonce);
+    //   sesión; sonner no acepta nonce, aunque trae `dist/styles.css`);
     // - el `<style>` de next-themes en lo prerenderizado, que no puede llevar
-    //   nonce;
+    //   nonce, y el de `app/global-error.tsx`;
     // - atributos `style` propios renderizados en servidor: las columnas de
     //   /detalle y la rejilla de KPI de /resumen se desmontan, el logo y el
     //   rail cambian de tamaño;

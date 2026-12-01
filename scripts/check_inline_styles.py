@@ -27,8 +27,14 @@ a la política actual, que da cero violaciones de estilo.
 3. **Lo que este script no puede contar**, porque no es JSX del repo:
 
    - el ``<style>`` que sonner inyecta al importarse (sin opción de nonce): el
-     toaster pierde ``position: fixed`` y ningún toast se ve;
+     toaster pierde ``position: fixed`` y ningún toast se ve. Sin medir: sonner
+     trae ``dist/styles.css`` con las mismas reglas; importada como hoja de la
+     app llegaría como ``'self'``, y el bloqueo quedaría en una violación por
+     carga en vez de una pantalla rota;
    - el ``<style>`` de next-themes en las páginas prerenderizadas;
+   - el ``<style>{HOJA}</style>`` de ``app/global-error.tsx``, sin nonce. No se
+     midió (solo se pinta cuando falla el layout raíz), pero sin
+     ``'unsafe-inline'`` la página de error saldría sin estilos;
    - los atributos de Radix (``pointer-events:none`` de ``Select.Value``,
      ``outline:none`` y ``animation-duration:0s`` de Tabs, el oculto visual) y
      el ``color:transparent`` de ``next/image``: constantes de la librería, sin
@@ -41,7 +47,7 @@ Por eso este control no cambia la cabecera. Cuenta los atributos ``style`` del
 JSX que sí llega al navegador, y el número **solo puede bajar**: cada uno es un
 candidato a romper una pantalla en cuanto se renderice en servidor, y qué se
 renderiza en servidor cambia con cada prefetch (S7.1). Llegar a cero no basta
-para quitar ``'unsafe-inline'``: quedan los cuatro de arriba.
+para quitar ``'unsafe-inline'``: queda todo lo de arriba.
 
 Para repetir la medición: en ``web/src/proxy.ts``, ``style-src 'self'
 'report-sample'`` más ``'nonce-${nonce}'`` cuando haya nonce; ``npm run build``
@@ -66,12 +72,14 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _WEB_SRC = _REPO_ROOT / "web" / "src"
 
 #: Atributos `style={...}` en JSX: el literal `style={{…}}` y la expresión
-#: `style={estilo}`. No cuenta `<style>` (elemento), que un nonce sí cubre.
+#: `style={estilo}`. No cuenta `<style>` (elemento): un nonce lo cubre si se le
+#: pone, y el único del repo sin él (`global-error.tsx`) está en el docstring.
 _STYLE_ATTR = re.compile(r"\bstyle=\{")
 
 #: `ImageResponse` de `next/og` pinta un PNG en el servidor: su JSX no llega al
-#: DOM del navegador y la CSP de la página no lo ve.
-_RENDER_A_IMAGEN = "next/og"
+#: DOM del navegador y la CSP de la página no lo ve. Se exige el import, no la
+#: mención: un comentario que nombre `next/og` no saca un fichero del conteo.
+_RENDER_A_IMAGEN = re.compile(r"""from\s+["']next/og["']""")
 
 #: Techo vigente. Medido el 2026-09-06 (94) y bajado hasta 63 el 2026-10-09
 #: (el historial está en `git log -p` de este fichero). El 2026-12-01 pasó a 49
@@ -89,7 +97,7 @@ def contar() -> dict[str, int]:
     conteo: dict[str, int] = {}
     for fichero in sorted(_WEB_SRC.rglob("*.tsx")):
         fuente = fichero.read_text(encoding="utf-8")
-        if _RENDER_A_IMAGEN in fuente:
+        if _RENDER_A_IMAGEN.search(fuente):
             continue
         n = len(_STYLE_ATTR.findall(fuente))
         if n:
@@ -127,7 +135,8 @@ def main() -> int:
     if total == 0:
         print(
             "\nCero atributos `style` en el JSX: falta lo que no es JSX del repo "
-            "(sonner, next-themes, Radix, `next/image`; ver el docstring) antes "
+            "(sonner, next-themes, `global-error.tsx`, Radix, `next/image`; ver "
+            "el docstring) antes "
             "de quitar `'unsafe-inline'` de `style-src` en `web/src/proxy.ts`."
         )
     return 0
