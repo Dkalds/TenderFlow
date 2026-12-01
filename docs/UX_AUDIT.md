@@ -1164,38 +1164,59 @@ Scanning, el «un clic» de `List-Unsubscribe`) están declarados con su motivo 
 `CONSUMIDORES_FUERA_DEL_REPO`. El router sale del AST de `api/routes/` y lo
 público de `api/contrato_publico.py`.
 
-**Límites.** Una ruta montada en un sitio y llamada con el método en otro no
-se resuelve si la ruta tiene más de un método: queda listada al final, sin
-contar (hoy, `rutaTarea()` de `use-pursuit-tasks.ts`, que solo se usa con
-PATCH; por eso el DELETE de tareas sí es candidato). Un consumidor fuera del
-repo que no esté declarado (un integrador con su clave, un script del
-propietario) no se ve: para eso es la mitad de Prometheus. `mcp_server/` no
-llama a la API, lee la base directamente: su columna es 0 por construcción.
+**Cuándo la ruta se arma lejos de la llamada.** Si la ruta vive en una
+variable (`const url = …`, `ajustes = f"…"`) o la devuelve un helper
+(`kitUrl(id, "/responsable")`, `pedir("/hubs")`), cuenta donde se usa, con el
+método de esa llamada y el sufijo literal que reciba; dos literales unidos con
+`+` se leen como uno. Si en la llamada no se ve el método, se toma GET (el de
+`fetch`), o el único que tenga la ruta; con varios y sin GET no se adivina y
+la referencia queda listada al final del informe, sin contar (hoy, ninguna).
 
-**Lo que dicen `audit_log` y `access_log` (MCP de solo lectura, 30 días).**
+**Límites.** Una variable vale hasta que otra asignación reutiliza su nombre,
+sin ámbito de bloque: un `url` homónimo en otra función que no lo reasigne
+heredaría la ruta. Un helper exportado y llamado desde otro fichero cuenta
+donde se define, como GET. Un sufijo que no sea literal (`kitUrl(id, sufijo)`)
+se pierde. Un consumidor fuera del repo que no esté declarado (un integrador
+con su clave, un script del propietario) no se ve: para eso es la mitad de
+Prometheus. `mcp_server/` no llama a la API, lee la base directamente: su
+columna es 0 por construcción. El 2026-12-01 una revisión independiente
+encontró cinco falsos positivos de la primera versión (ruta en variable, en un
+helper con sufijo y unida con `+`); los fija `tests/test_unit_inventario_uso.py`.
+
+**Lo que dicen `audit_log` y `access_log` (MCP de solo lectura, 30 días al
+2026-12-01).** Las cifras salen de estas consultas:
+
+```sql
+-- audit_log: acciones de 30 días (detail no se lee salvo para el origen de api_key.revoked)
+SELECT action, count(*), count(DISTINCT coalesce(user_id::text, user_key))
+FROM audit_log WHERE created_at >= to_char(now() - interval '30 days', 'YYYY-MM-DD')
+GROUP BY action ORDER BY 2 DESC;
+-- access_log: inicios de sesión por método
+SELECT auth_method, count(*), count(DISTINCT user_id)
+FROM access_log WHERE logged_in_at >= to_char(now() - interval '30 days', 'YYYY-MM-DD')
+GROUP BY auth_method;
+```
+
 `access_log` solo guarda inicios de sesión: 42 (34 por Google, 8 por
 contraseña). `audit_log` solo lo escriben unas 50 operaciones, todas de
-escritura (48 por lectura estática de `shared/audit_events.py`, más las que lo
-hacen por un helper, como `POST /feedback`); **ninguna lectura deja rastro**,
-así que no confirma ni descarta ninguna de las 24 candidatas que son GET. En la
-ventana, 1.342 de las 1.459 filas (92 %) son del servidor MCP; las de la API
-son `DELETE /admin/api-keys/{key_id}` (89, todas `origen=administracion`, el
-2026-12-01), `POST /auth/login` (8), `POST /feedback` (8), el enlace del
-calendario (4), `POST /auth/logout` (3), `PUT /admin/users/{id}/admin` (2), la
-desactivación y reactivación de un usuario (1 y 1) y la resolución de un
-duplicado (1). De las candidatas, cinco auditan su éxito y no tienen ninguna
-fila en 30 días: `POST /auth/logout-all` (`auth.logout_all`),
-`PUT /organizations/{id}/settings` y `POST`/`DELETE …/plantillas-miembro`
-(`org.settings_updated`, que tampoco aparece por ninguna otra vía) y
-`POST /tecnologias/keywords/sembrar` (`tecnologias_keyword.seeded`).
+escritura: 48 cuyo handler de `api/routes/` nombra una constante de
+`shared/audit_events.py` (leído por AST, como `leer_routers`), más las que la
+escriben desde un helper, como `POST /feedback`. **Ninguna lectura deja
+rastro**, así que no confirma ni descarta ninguna de las 23 candidatas que son
+GET. En la ventana, 1.342 de las 1.459 filas (92 %) son `mcp.*`, del servidor
+MCP; las de la API son `api_key.revoked` (89, todas con `origen=administracion`
+en `detail`, es decir `DELETE /admin/api-keys/{key_id}`, el 2026-12-01),
+`auth.login_success` (8), `feedback.submitted` (8),
+`export.calendar_link_created` (4), `auth.logout` (3), `user.admin_changed`
+(2), `user.deactivate` y `user.reactivate` (1 y 1) y `dedupe.review_resolved`
+(1). Cuatro candidatas auditan su éxito y no tienen ninguna fila en 30 días:
+`POST /auth/logout-all` (`auth.logout_all`), `POST`/`DELETE
+…/plantillas-miembro` (`org.settings_updated`, que no aparece por ninguna vía)
+y `POST /tecnologias/keywords/sembrar` (`tecnologias_keyword.seeded`).
 
-Operaciones en el catálogo: 316. De `/api/v1` sin consumidor en web, mcp, docs,
-e2e, escenario: 53; de ellas, **sin ningún consumidor en el repo: 41** (2 del
-contrato público, 39 internas). Las demás las llama un enlace que reparte el
-backend, la infraestructura o un tercero (columna «Otro consumidor»).
+Operaciones en el catálogo: 316. De `/api/v1` sin consumidor en web, mcp, docs, e2e, escenario: 48; de ellas, **sin ningún consumidor en el repo: 36** (2 del contrato público, 34 internas). Las demás las llama un enlace que reparte el backend, la infraestructura o un tercero (columna «Otro consumidor»).
 
-Operaciones con consumidor, por fuente: web 247, mcp 0, docs 6, e2e 20,
-escenario 138, enlaces 11, infra 2.
+Operaciones con consumidor, por fuente: web 257, mcp 0, docs 6, e2e 20, escenario 139, enlaces 11, infra 2.
 
 ### Contrato público (retirarlas pide RFC, `docs/api-design.md`): 3
 
@@ -1205,7 +1226,7 @@ escenario 138, enlaces 11, infra 2.
 | `licitaciones/adjudicaciones` | `GET /api/v1/adjudicaciones` | — |
 | `licitaciones/listado` | `POST /api/v1/licitaciones/bulk-get` | — |
 
-### Internas: 50
+### Internas: 45
 
 | Router (`api/routes/`) | Operación | Otro consumidor |
 |---|---|---|
@@ -1229,7 +1250,6 @@ escenario 138, enlaces 11, infra 2.
 | `jobs` | `GET /api/v1/jobs/{job_id}` | — |
 | `licitaciones/analitica` | `GET /api/v1/licitaciones/{id_externo:path}/explain` | — |
 | `licitaciones/analitica` | `GET /api/v1/licitaciones/{id_externo:path}/tech-scores` | — |
-| `licitaciones/documentos` | `GET /api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}` | — |
 | `licitaciones/pliegos` | `POST /api/v1/licitaciones/{id_externo:path}/embeddings-async` | — |
 | `licitaciones/pliegos` | `POST /api/v1/licitaciones/{id_externo:path}/ficha-pliego/extract` | — |
 | `me` | `POST /api/v1/auth/logout-all` | — |
@@ -1242,12 +1262,8 @@ escenario 138, enlaces 11, infra 2.
 | `organization_settings` | `GET /api/v1/organizations/{organization_id}/plantillas-miembro` | — |
 | `organization_settings` | `POST /api/v1/organizations/{organization_id}/plantillas-miembro` | — |
 | `organization_settings` | `DELETE /api/v1/organizations/{organization_id}/plantillas-miembro/{plantilla_id}` | — |
-| `organization_settings` | `PUT /api/v1/organizations/{organization_id}/settings` | — |
 | `organizations` | `GET /api/v1/organizations/active` | — |
 | `pursuits` | `GET /api/v1/pursuits/adjuntos/{attachment_id}/descargar` | enlaces |
-| `pursuits` | `DELETE /api/v1/pursuits/{pursuit_id}/comments/{comment_id}` | — |
-| `pursuits` | `POST /api/v1/pursuits/{pursuit_id}/kit` | — |
-| `pursuits` | `POST /api/v1/pursuits/{pursuit_id}/kit/responsable` | — |
 | `pursuits` | `DELETE /api/v1/pursuits/{pursuit_id}/tasks/{task_id}` | — |
 | `security` | `GET /api/v1/security/audit/verify` | — |
 | `security` | `POST /api/v1/security/leaked-key` | GitHub Secret Scanning |

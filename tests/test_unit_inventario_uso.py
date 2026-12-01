@@ -203,22 +203,75 @@ def test_referencias_sigue_constantes_por_nombre_y_en_plantilla() -> None:
     assert (inv.SIN_METODO, "/api/v1/me/consultas/ultima") in refs
 
 
-def test_referencias_relativas_y_con_prefijo_de_cliente() -> None:
-    escenario = 'sesion.delete(f"/pursuits/{pid}/tasks/{tid}")'
-    assert inv.referencias(escenario, relativas=True) == [
-        ("DELETE", "/api/v1/pursuits/{}/tasks/{}")
+def test_referencias_relativas_de_los_escenarios() -> None:
+    directa = 'sesion.delete(f"/pursuits/{pid}/tasks/{tid}")'
+    assert inv.referencias(directa, relativas=True) == [("DELETE", "/api/v1/pursuits/{}/tasks/{}")]
+    # test_escenario_seguimiento.py: la ruta va a una variable y la llamada la usa por nombre.
+    en_variable = 'ajustes = f"/organizations/{oid}/settings"\nsesion.put(ajustes, json={})\n'
+    assert inv.referencias(en_variable, relativas=True) == [
+        ("PUT", "/api/v1/organizations/{}/settings")
     ]
-    publico = 'pedir<Hubs>("/hubs"); pedir(`/sitemap/entradas?offset=${o}`)'
-    assert inv.referencias(publico, prefijo=("pedir", "/api/v1/publico")) == [
+
+
+def test_plantilla_en_variable_cuenta_donde_se_usa_con_su_metodo() -> None:
+    # use-organization-settings.ts: la definición no es un GET.
+    texto = (
+        "const url = `/api/v1/organizations/${organizationId}/settings`;\n"
+        'return apiMutate<Out>("PUT", url, cuerpo);\n'
+    )
+    assert inv.referencias(texto) == [("PUT", "/api/v1/organizations/{}/settings")]
+
+
+def test_variable_homonima_en_dos_funciones_no_se_cruza() -> None:
+    # use-cartera.ts: dos `const ruta`, cada una con su método.
+    texto = (
+        "function a() { const ruta = `/api/v1/cartera/${id}`;\n"
+        '  return apiMutate("PATCH", o ? `${ruta}?org=${o}` : ruta, {}); }\n'
+        "function b() { const ruta = `/api/v1/cartera/${id}/renovacion`;\n"
+        '  return apiMutate("POST", o ? `${ruta}?org=${o}` : ruta, {}); }\n'
+    )
+    assert set(inv.referencias(texto)) == {
+        ("PATCH", "/api/v1/cartera/{}"),
+        ("POST", "/api/v1/cartera/{}/renovacion"),
+    }
+
+
+def test_helper_que_construye_la_url_cuenta_en_cada_llamada_con_su_sufijo() -> None:
+    # use-pursuit-kit.ts y use-pursuit-comments.ts.
+    texto = (
+        'function kitUrl(id: number, sufijo = ""): string {\n'
+        "  return `/api/v1/pursuits/${id}/kit${sufijo}${query}`;\n}\n"
+        "fetchWithAuth<Kit>(kitUrl(id));\n"
+        'apiMutate("POST", kitUrl(id, "/responsable"), body);\n'
+        'fetchWithAuth<void>(kitUrl(id, `/${itemId}?x=1`), { method: "DELETE" });\n'
+    )
+    assert inv.referencias(texto) == [
+        (inv.SIN_METODO, "/api/v1/pursuits/{}/kit"),
+        ("POST", "/api/v1/pursuits/{}/kit/responsable"),
+        ("DELETE", "/api/v1/pursuits/{}/kit/{}"),
+    ]
+
+
+def test_helper_cliente_con_prefijo_y_literales_concatenados() -> None:
+    # publico-api.ts antepone su prefijo; use-pagina-documento.ts une dos plantillas.
+    publico = (
+        "async function pedir<T>(ruta: string): Promise<T | null> {\n"
+        "  const url = `${origenApi()}/api/v1/publico${ruta}`;\n}\n"
+        'pedir<Hubs>("/hubs"); pedir(`/sitemap/entradas?offset=${o}`);\n'
+    )
+    assert inv.referencias(publico) == [
         (inv.SIN_METODO, "/api/v1/publico/hubs"),
         (inv.SIN_METODO, "/api/v1/publico/sitemap/entradas"),
     ]
+    unidas = "fetchWithAuth(\n  `/api/v1/x/${a}/documentos/` +\n    `${b}/paginas/${c}`,\n);"
+    assert inv.referencias(unidas) == [(inv.SIN_METODO, "/api/v1/x/{}/documentos/{}/paginas/{}")]
 
 
 _CATALOGO = [
     "GET /api/v1/licitaciones/cursor",
     "GET /api/v1/licitaciones/{id_externo:path}",
     "GET /api/v1/licitaciones/{id_externo:path}/documentos",
+    "GET /api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}",
     "POST /api/v1/webhooks/{webhook_id}/ping",
     "PATCH /api/v1/tareas/{tarea_id}",
     "DELETE /api/v1/tareas/{tarea_id}",
@@ -234,6 +287,12 @@ _CATALOGO = [
             "GET",
             "/api/v1/licitaciones/{}/documentos",
             "GET /api/v1/licitaciones/{id_externo:path}/documentos",
+        ),
+        # `{id_externo:path}` también casa toda la cola: gana la más literal.
+        (
+            "GET",
+            "/api/v1/licitaciones/{}/documentos/{}/paginas/{}",
+            "GET /api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}",
         ),
         (inv.SIN_METODO, "/api/v1/webhooks/{}/ping", "POST /api/v1/webhooks/{webhook_id}/ping"),
         ("GET", "/api/v1/webhooks/{}/ping", None),
@@ -312,5 +371,14 @@ def test_main_consumidores_sobre_el_repo(capsys: pytest.CaptureFixture[str]) -> 
     salida = capsys.readouterr().out
     assert "### Contrato público" in salida
     assert "### Internas" in salida
-    # La web llama a la ficha: si sale como candidata, el extractor se rompió.
-    assert "`GET /api/v1/licitaciones/{id_externo:path}` |" not in salida
+    # La web las llama (ficha; y las cinco por variable, helper o `+` que el
+    # extractor perdía): si alguna sale como candidata, el extractor se rompió.
+    for llamada in (
+        "GET /api/v1/licitaciones/{id_externo:path}",
+        "PUT /api/v1/organizations/{organization_id}/settings",
+        "POST /api/v1/pursuits/{pursuit_id}/kit",
+        "POST /api/v1/pursuits/{pursuit_id}/kit/responsable",
+        "DELETE /api/v1/pursuits/{pursuit_id}/comments/{comment_id}",
+        "GET /api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}",
+    ):
+        assert f"`{llamada}` |" not in salida, llamada

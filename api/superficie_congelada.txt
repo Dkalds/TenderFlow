@@ -299,7 +299,7 @@ PUT /api/v1/tecnologias/keywords
 PUT /api/v1/watchlist/items/{id_externo:path}/nota
 PUT /api/v1/watchlist/rules/{rule_id}
 
-# ── Candidatas a encoger (2026-12-01): 41 ──
+# ── Candidatas a encoger (2026-12-01): 36 ──
 # Sin consumidor en el repo: ni web/src, mcp_server/, docs/integraciones/, E2E
 # o tests de escenario, ni un enlace que reparta el backend, un sondeo de
 # infraestructura o un tercero declarado. Falta cruzarlas con las llamadas de
@@ -322,7 +322,6 @@ PUT /api/v1/watchlist/rules/{rule_id}
 # GET /api/v1/adjudicaciones  (licitaciones/adjudicaciones)  [pública]
 # GET /api/v1/licitaciones/{id_externo:path}/explain  (licitaciones/analitica)
 # GET /api/v1/licitaciones/{id_externo:path}/tech-scores  (licitaciones/analitica)
-# GET /api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}  (licitaciones/documentos)
 # POST /api/v1/licitaciones/bulk-get  (licitaciones/listado)  [pública]
 # POST /api/v1/licitaciones/{id_externo:path}/embeddings-async  (licitaciones/pliegos)
 # POST /api/v1/licitaciones/{id_externo:path}/ficha-pliego/extract  (licitaciones/pliegos)
@@ -334,11 +333,7 @@ PUT /api/v1/watchlist/rules/{rule_id}
 # GET /api/v1/organizations/{organization_id}/plantillas-miembro  (organization_settings)
 # POST /api/v1/organizations/{organization_id}/plantillas-miembro  (organization_settings)
 # DELETE /api/v1/organizations/{organization_id}/plantillas-miembro/{plantilla_id}  (organization_settings)
-# PUT /api/v1/organizations/{organization_id}/settings  (organization_settings)
 # GET /api/v1/organizations/active  (organizations)
-# DELETE /api/v1/pursuits/{pursuit_id}/comments/{comment_id}  (pursuits)
-# POST /api/v1/pursuits/{pursuit_id}/kit  (pursuits)
-# POST /api/v1/pursuits/{pursuit_id}/kit/responsable  (pursuits)
 # DELETE /api/v1/pursuits/{pursuit_id}/tasks/{task_id}  (pursuits)
 # GET /api/v1/security/audit/verify  (security)
 # GET /api/v1/licitaciones/stream  (stream)

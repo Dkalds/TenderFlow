@@ -371,19 +371,7 @@ FUENTES_CONSUMO: dict[str, tuple[str, ...]] = {
 #: Las cinco que pide el plan (R1); las otras dos solo explican por qué una
 #: operación sin consumidor en ellas no es candidata.
 FUENTES_PRODUCTO = ("web", "mcp", "docs", "e2e", "escenario")
-_EXCLUIR = re.compile(
-    r"/web/src/(generated|test)/|/__tests__/|\.test\.tsx?$"
-    # La lista del contrato cita las rutas públicas sin llamarlas.
-    r"|^/api/contrato_publico\.py$"
-)
-
-#: Clientes que anteponen su prefijo a una ruta relativa: fichero → (función, prefijo).
-#: shortcut: lista a mano, un caso; si aparece otro cliente con prefijo, se añade aquí.
-_CLIENTES_CON_PREFIJO = {
-    "web/src/lib/publico-api.ts": ("pedir", "/api/v1/publico"),
-}
-# El propio prefijo de cada cliente aparece en su fichero y no es una operación.
-_BASES_DE_CLIENTE = {f: base for f, (_, base) in _CLIENTES_CON_PREFIJO.items()}
+_EXCLUIR = re.compile(r"/web/src/(generated|test)/|/__tests__/|\.test\.tsx?$")
 
 #: Operaciones que llama alguien de fuera del repo, con quién. Sin esta lista
 #: saldrían como candidatas a retirar y son la puerta de un tercero.
@@ -416,13 +404,21 @@ _REF_RELATIVA = re.compile(
     rf"""\.(?:get|post|put|patch|delete)\(\s*f?["'](/(?!api/){_SEG}*(?:/{_SEG}*)*)"""
 )
 _COMENTARIO = re.compile(r"^\s*(?://|/\*|\*|#).*$", re.MULTILINE)
-_CONSTANTE = re.compile(r"""\bconst\s+(\w+)\s*=\s*(["'`])(/api/v1[^"'`$]*)\2""")
+# `const url = `/api/v1/x/${id}`` en TS, `ajustes = f"/organizations/{oid}"` en Python.
+_ASIGNACION = re.compile(
+    r"""(?:\bconst\s+|^[ \t]*)(\w+)\s*=\s*f?(["'`])((?:\$?\{[^{}\n]*\}|(?!\2)[^$\n{])*)\2""",
+    re.MULTILINE,
+)
+_FUNCION = re.compile(r"\bfunction\s+(\w+)\s*(?:<[^>()]*>)?\(")
+# Dos literales del mismo tipo pegados con `+`: "`/a/` +\n `${b}/c`" → "`/a/${b}/c`".
+_CONCATENACION = re.compile(r"""([`"'])\s*\+\s*\1""")
+_SUFIJO = re.compile(r"""[`"'](/[^`"'\s?]*)""")
 _M = "|".join(_METODOS)
 _ANTES = (
     # El método puede ir unas líneas antes: `apiMutate("POST", conOrganizacion(\n a ? "/x" : "/y"`.
     # Gana el `apiMutate` más cercano: en `a ? apiMutate("DELETE", x) : apiMutate("POST", y)`, POST.
     re.compile(rf"""apiMutate(?:<[^>]*>)?\(\s*["']({_M})["']\s*,(?:(?!apiMutate)[^;])*$"""),
-    re.compile(rf"""\.({_M.lower()})\(\s*f?[`"']$""", re.IGNORECASE),
+    re.compile(rf"""\.({_M.lower()})\(\s*f?[`"']?$""", re.IGNORECASE),
     re.compile(rf"""\b({_M})\s+[`"']?(?:https?://[^\s/]*)?$"""),
 )
 _DESPUES = re.compile(rf"""\bmethod(?::\s*|\(\)\s*===\s*)["']({_M})["']""")
@@ -450,45 +446,122 @@ def _metodo(texto: str, inicio: int, fin: int) -> str:
     return SIN_METODO
 
 
+def _cierre(texto: str, abre: int) -> int:
+    """Posición del paréntesis o llave que cierra el de ``texto[abre]``; -1 si no cierra."""
+    pareja = {"(": ")", "{": "}"}[texto[abre]]
+    nivel = 0
+    for i in range(abre, len(texto)):
+        if texto[i] == texto[abre]:
+            nivel += 1
+        elif texto[i] == pareja:
+            nivel -= 1
+            if nivel == 0:
+                return i
+    return -1
+
+
 def _ruta_de_referencia(bruta: str) -> str:
     """``/api/v1/x/${id}/y?q`` → ``/api/v1/x/{}/y``; ``/api/v1/x${a}${b}`` → ``/api/v1/x``."""
     ruta = re.sub(r"(\$?\{[^{}]*\})+", "{}", bruta).rstrip("/.:")
     return "/".join(re.sub(r"(?<=[^/{}])(\{\})+$", "", s) for s in ruta.split("/"))
 
 
-def referencias(
-    texto: str, *, relativas: bool = False, prefijo: tuple[str, str] | None = None
-) -> list[tuple[str, str]]:
+def referencias(texto: str, *, relativas: bool = False) -> list[tuple[str, str]]:
     """``(método, ruta)`` de cada ruta de la API citada en ``texto``.
 
+    Una ruta guardada en una variable (``const url = `…```) o devuelta por un
+    helper (``function kitUrl(…, sufijo)``, ``pedir("/hubs")`` de
+    ``publico-api.ts``) cuenta **donde se usa**, con el método de esa llamada y
+    el sufijo literal que reciba, no donde se construye: si no, la definición
+    pasaría por un GET que nadie hace. Si la variable o el helper no se usan en
+    el fichero (se exportan), cuenta la definición.
+
     ``relativas``: también ``cliente.post("/x")``, al que el cliente de los
-    escenarios antepone ``/api/v1``. ``prefijo``: ``(función, prefijo)`` de un
-    cliente que recibe la ruta relativa (``pedir("/hubs")``).
+    escenarios antepone ``/api/v1``.
+
+    shortcut: una variable vale hasta que otra asignación reutiliza su nombre,
+    sin ámbito de bloque; un ``url`` homónimo en una función posterior que no
+    lo reasigne heredaría la ruta. Si da un falso
+    consumidor, pasar a un parser de TS.
     """
-    constantes = _CONSTANTE.findall(texto)
-    for nombre, _, valor in constantes:
-        texto = texto.replace("${" + nombre + "}", valor)
-    refs = [
+    texto = _CONCATENACION.sub("", texto)
+
+    def a_ruta(valor: str) -> str | None:
+        if valor.startswith("/api/v1"):
+            return _ruta_de_referencia(valor)
+        if relativas and valor.startswith("/") and not valor.startswith("/api/"):
+            return _ruta_de_referencia("/api/v1" + valor)
+        return None
+
+    def asignaciones() -> list[tuple[str, str, tuple[int, int]]]:
+        return [
+            (m.group(1), ruta, m.span())
+            for m in _ASIGNACION.finditer(texto)
+            if (ruta := a_ruta(m.group(3))) is not None
+        ]
+
+    def hasta(nombre: str, desde: int) -> int:
+        """Una variable vale hasta que otra asignación reutiliza el nombre (`const ruta` en dos funciones)."""
+        otra = re.compile(rf"(?:\b(?:const|let|var)\s+|^[ \t]*){nombre}\s*=[^=]", re.MULTILINE)
+        m = otra.search(texto, desde)
+        return m.start() if m else len(texto)
+
+    # `${ruta}` dentro de otra plantilla; se recalcula la lista tras cada sustitución
+    # porque las posiciones cambian (y una plantilla sustituida puede pasar a ser ruta).
+    n = 0
+    while n < len(lista := asignaciones()):
+        nombre, ruta, (_, fin) = lista[n]
+        tope = hasta(nombre, fin)
+        texto = texto[:fin] + texto[fin:tope].replace("${" + nombre + "}", ruta) + texto[tope:]
+        n += 1
+
+    refs: list[tuple[str, str]] = []
+    definiciones: list[tuple[int, int]] = []
+    for nombre, ruta, (ini, fin) in asignaciones():
+        usos = list(re.finditer(rf"(?<![\w$.]){nombre}\b(?!\s*=[^=])", texto[: hasta(nombre, fin)]))
+        usos = [m for m in usos if m.start() >= fin]
+        if usos:
+            definiciones.append((ini, fin))
+            refs += [(_metodo(texto, m.start(), m.end()), ruta) for m in usos]
+
+    for m in _FUNCION.finditer(texto):
+        nombre = m.group(1)
+        params_fin = _cierre(texto, m.end() - 1)
+        cuerpo_ini = texto.find("{", params_fin)
+        if params_fin < 0 or cuerpo_ini < 0:
+            continue
+        cuerpo_fin = _cierre(texto, cuerpo_ini)
+        if cuerpo_fin < 0:
+            continue
+        rutas = {
+            _ruta_de_referencia(r.group()) for r in _REF.finditer(texto, cuerpo_ini, cuerpo_fin)
+        }
+        llamadas = [
+            c
+            for c in re.finditer(rf"(?<![\w$.]){nombre}(?:<[^>()]*>)?\(", texto)
+            if not m.start() <= c.start() <= cuerpo_fin
+        ]
+        if not rutas or not llamadas:
+            continue
+        definiciones.append((m.start(), cuerpo_fin))
+        for c in llamadas:
+            cierre = _cierre(texto, c.end() - 1)
+            sufijo = _SUFIJO.search(texto, c.end(), cierre)
+            metodo = _metodo(texto, c.start(), cierre + 1)
+            refs += [
+                (metodo, _ruta_de_referencia(r + (sufijo.group(1) if sufijo else "")))
+                for r in sorted(rutas)
+            ]
+
+    refs += [
         (_metodo(texto, m.start(), m.end()), _ruta_de_referencia(m.group()))
         for m in _REF.finditer(texto)
+        if not any(ini <= m.start() < fin for ini, fin in definiciones)
     ]
-    # `apiMutate("POST", RUTA)`: el método va donde se usa la constante, no donde se define.
-    for nombre, _, valor in constantes:
-        refs += [
-            (_metodo(texto, m.start(), m.end()), _ruta_de_referencia(valor))
-            for m in re.finditer(rf"(?<![\w$.]){nombre}\b(?!\s*=)", texto)
-        ]
     if relativas:
         refs += [
             (_metodo(texto, m.start(1), m.end(1)), _ruta_de_referencia("/api/v1" + m.group(1)))
             for m in _REF_RELATIVA.finditer(texto)
-        ]
-    if prefijo:
-        funcion, base = prefijo
-        llamada = rf"""\b{funcion}(?:<[^>]*>)?\(\s*[`"'](/{_SEG}*(?:/{_SEG}*)*)"""
-        refs += [
-            (SIN_METODO, _ruta_de_referencia(base + m.group(1)))
-            for m in re.finditer(llamada, texto)
         ]
     return refs
 
@@ -531,9 +604,10 @@ def _patron(ruta: str) -> re.Pattern[str]:
 def resolver(metodo: str, ruta: str, catalogo: Sequence[str]) -> str | None:
     """La operación del catálogo que sirve ``metodo ruta``, o ``None``.
 
-    Si casan varias, gana la más literal (``/licitaciones/cursor`` antes que
-    ``/licitaciones/{id_externo:path}``), que es lo que hace el enrutador con las
-    rutas fijas declaradas antes. Sin método visible (:data:`SIN_METODO`) vale GET,
+    Si casan varias, gana la de más texto literal (``/licitaciones/cursor`` antes
+    que ``/licitaciones/{id_externo:path}``, que con ``:path`` casaría también
+    ``/licitaciones/{}/documentos/{}/paginas/{}``), que es lo que hace el
+    enrutador con las rutas fijas declaradas antes. Sin método visible (:data:`SIN_METODO`) vale GET,
     que es el de ``fetch`` por defecto; si la ruta no tiene GET y tiene un solo
     método, es ese. Con varios no se adivina: queda sin resolver.
     """
@@ -542,11 +616,11 @@ def resolver(metodo: str, ruta: str, catalogo: Sequence[str]) -> str | None:
         m, r = op.split(" ", 1)
         if metodo in (m, SIN_METODO) and _patron(r).fullmatch(ruta):
             literal = re.sub(r"\{[^}]*\}", "", r)
-            casan.append((r.count("{"), -len(literal), m, op))
+            casan.append((-len(literal), r.count("{"), m, op))
     if not casan:
         return None
     mejor = min(casan)[:2]
-    empatadas = {m: op for (p, lit, m, op) in casan if (p, lit) == mejor}
+    empatadas = {m: op for (lit, p, m, op) in casan if (lit, p) == mejor}
     if metodo != SIN_METODO:
         return empatadas[metodo]
     if "GET" in empatadas:
@@ -576,16 +650,11 @@ def leer_consumidores(
                 texto = _literales_py(texto)
             elif fichero.suffix != ".md":
                 texto = _COMENTARIO.sub("", texto)
-            refs = referencias(
-                texto,
-                relativas=fuente == "escenario",
-                prefijo=_CLIENTES_CON_PREFIJO.get(relativo),
-            )
-            for metodo, ruta in refs:
+            for metodo, ruta in referencias(texto, relativas=fuente == "escenario"):
                 op = resolver(metodo, ruta, catalogo)
                 if op is not None:
                     consumo[op].add(fuente)
-                elif fuente in FUENTES_PRODUCTO and ruta != _BASES_DE_CLIENTE.get(relativo):
+                elif fuente in FUENTES_PRODUCTO:
                     sueltas.append((fuente, relativo, f"{metodo} {ruta}"))
     return consumo, sorted(set(sueltas))
 
