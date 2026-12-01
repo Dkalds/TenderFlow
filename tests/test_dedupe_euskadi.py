@@ -1,9 +1,10 @@
 """Dedupe del RSS de Euskadi contra las agregadas de PLACSP.
 
 El mismo anuncio llega por ``euskadi_rss`` y, días después, por
-``placsp_agregadas``, con la misma carpeta del portal vasco en la URL. Los casos
-salen de producción el 2026-12-01: 682 de 682 agregadas vascas llevan la
-carpeta, y ninguna de las 22 carpetas del RSS de ese día estaba aún en ellas.
+``placsp_agregadas``, con la misma carpeta del portal vasco en la URL: 682 de 682
+agregadas vascas la llevan (producción, 2026-12-01). El par de abajo es real: la
+agregada ``…:9173/2026`` de Galdakao, carpeta ``expjaso753117``; la fila del RSS
+es la que el conector escribiría para ella.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import pytest
 
 _AGREGADA_URL = (
     "https://www.contratacion.euskadi.eus/webkpe00-kpeperfi/es/contenidos/"
-    "anuncio_contratacion/expcm553288/es_doc/index.html"
+    "anuncio_contratacion/expjaso753117/es_doc/index.html"
 )
 
 
@@ -29,33 +30,33 @@ def _insertar_rss(c: Any) -> None:
         "INSERT INTO licitaciones (id_externo, titulo, url, fecha_publicacion, fuente, "
         " tecnologia, fecha_extraccion) VALUES (%s, %s, %s, %s, %s, %s, %s)",
         (
-            "euskadi_rss:expcm553288",
-            "Mantenimiento de licencias VEEAM BACKUP",
-            "https://www.euskadi.eus/contenidos/anuncio_contratacion/expcm553288/es_doc/index.html",
+            "euskadi_rss:expjaso753117",
+            "Servicio de mantenimiento de la APP del Ayuntamiento de Galdakao",
+            "https://www.euskadi.eus/contenidos/anuncio_contratacion/expjaso753117/es_doc/index.html",
             "2026-12-01",
             "euskadi_rss",
-            "CLOUD_INFRA",
+            "DESARROLLO",
             "2026-12-01T12:00:00+00:00",
         ),
     )
 
 
 def _insertar_agregada(
-    c: Any, *, estado: str | None = "PUB", importe: float | None = 9000.0
+    c: Any, *, estado: str | None = "RES", importe: float | None = 40000.0
 ) -> None:
+    # Como en producción: sin `tecnologia`; publicable por su `analysis_universe` nulo.
     c.execute(
         "INSERT INTO licitaciones (id_externo, titulo, organo_contratacion, importe, url, "
-        " fecha_publicacion, fuente, tecnologia, estado, fecha_extraccion) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        " fecha_publicacion, fuente, estado, fecha_extraccion) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
-            "placsp_agregadas:18512_18513_18515:9180/2026",
-            "Mantenimiento de licencias VEEAM BACKUP",
-            "Ayuntamiento de Ermua-Alcalde",
+            "placsp_agregadas:18512_18513_18515:9173/2026",
+            "Servicio de mantenimiento de la APP del Ayuntamiento de Galdakao",
+            "Ayuntamiento de Galdakao-Alcalde",
             importe,
             _AGREGADA_URL,
-            "2026-12-01",
+            "2026-11-23",
             "placsp_agregadas",
-            "CLOUD_INFRA",
             estado,
             "2026-12-03T12:00:00+00:00",
         ),
@@ -87,10 +88,10 @@ def test_integration_la_agregada_que_llega_despues_se_queda_como_canonica(db) ->
     with connect_read() as c:
         assert _marcas(c) == [
             (
-                "euskadi_rss:expcm553288",
-                "placsp_agregadas:18512_18513_18515:9180/2026",
+                "euskadi_rss:expjaso753117",
+                "placsp_agregadas:18512_18513_18515:9173/2026",
                 "confirmed",
-                "carpeta_euskadi:expcm553288",
+                "carpeta_euskadi:expjaso753117",
             )
         ]
     # Idempotente: la fila ya marcada no vuelve a evaluarse.

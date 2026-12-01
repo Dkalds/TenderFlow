@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import UTC
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo
 
 import requests
 from lxml import etree
@@ -37,6 +38,7 @@ _WS_RE = re.compile(r"\s+")
 _DATE_RE = re.compile(r"(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s+(\d{1,2}):(\d{2}))?")
 _ID_RE = re.compile(r"(?:\bID\s*:\s*|[?&]N=)([A-Za-z0-9._/-]+)", re.IGNORECASE)
 _CARPETA_EUSKADI_RE = re.compile(CARPETA_EUSKADI_EN_URL_RE)
+_MADRID = ZoneInfo("Europe/Madrid")
 
 
 def _parser_seguro() -> etree.XMLParser:
@@ -83,18 +85,18 @@ def _date(value: str | None) -> str | None:
 
 
 def _fecha_rfc822(value: str) -> str | None:
-    """``pubDate`` RFC 822 en inglés (``Tue, 01 Dec 2026 11:41:17 GMT``), en ISO UTC.
-
-    Es el de Euskadi. El de Galicia lleva el mes en castellano (``jue., 19 nov.
-    2026``), ``email.utils`` no lo entiende y su fecha sigue saliendo de la
-    descripción, que es la de publicación y no la de la última modificación.
-    """
+    """``pubDate`` RFC 822 en inglés (``Tue, 01 Dec 2026 11:41:17 GMT``), en ISO UTC."""
     try:
         fecha = parsedate_to_datetime(value)
     except (TypeError, ValueError):
         return None
     # `-0000` (zona desconocida) llega sin tzinfo: RFC 5322 la da por UTC.
     return fecha.replace(tzinfo=fecha.tzinfo or UTC).astimezone(UTC).isoformat()
+
+
+def _dia_en_madrid(instante: str) -> str:
+    """El día peninsular de un instante ISO: a las 23:30 UTC ya es el día siguiente."""
+    return datetime.fromisoformat(instante).astimezone(_MADRID).date().isoformat()
 
 
 def _tipo_de_categorias(categorias: object) -> str | None:
@@ -202,6 +204,10 @@ class RegionalRssConnector:
     feed_url: str
     ccaa: str
     analysis_universe: str
+    #: El ``pubDate`` es un instante RFC 822 y es la fecha del aviso (Euskadi).
+    #: Galicia no lo declara: el suyo es la última modificación del item, y su
+    #: fecha de publicación sale de la descripción.
+    pubdate_rfc822: bool = False
 
     def __init__(
         self, *, feed_url: str | None = None, session: requests.Session | None = None
@@ -228,7 +234,8 @@ class RegionalRssConnector:
             link = _plain(item.findtext("link"))
             description = "".join(item.itertext()) if item.find("description") is not None else ""
             pub_date = _plain(item.findtext("pubDate"))
-            published = _date(pub_date) or _fecha_rfc822(pub_date) or _date(description)
+            rfc822 = _fecha_rfc822(pub_date) if self.pubdate_rfc822 else None
+            published = rfc822 or _date(pub_date) or _date(description)
             natural_id = self._natural_id(title, link, _plain(item.findtext("guid")))
             if not natural_id:
                 continue
@@ -292,7 +299,13 @@ class RegionalRssConnector:
             # como código: se normaliza igual que la fase de PSCP para que las
             # dos fuentes hablen el mismo vocabulario.
             estado=normalizar_estado(_label(description, ("Estado",))),
-            fecha_publicacion=published[:10] if isinstance(published, str) else None,
+            fecha_publicacion=(
+                None
+                if not isinstance(published, str)
+                else _dia_en_madrid(published)
+                if self.pubdate_rfc822
+                else published[:10]
+            ),
             fecha_limite=_date(
                 _label(
                     description,
