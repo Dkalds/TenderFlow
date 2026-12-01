@@ -40,7 +40,9 @@ por qué.
 
 from __future__ import annotations
 
-from typing import Any, TypedDict, TypeVar, cast
+from typing import TypeAlias, TypedDict, TypeVar, cast
+
+from psycopg import Connection, Cursor
 
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -259,11 +261,29 @@ class EstadoRefrescoCanonicas(TypedDict):
     eventos: list[tuple[str, float | None]]
 
 
+class _EventoRefresco(TypedDict):
+    ts: str
+    value: float | None
+
+
+#: Las filas de ``connect()``/``connect_read()``: tuplas, como en el resto de ``db/``.
+_Conexion: TypeAlias = Connection[tuple[object, ...]]
+
 _FilaT = TypeVar("_FilaT", FilaLicitacionPublica, FilaLotePublico)
 
 
+def _conteo(fila: tuple[object, ...] | None) -> int:
+    """El ``COUNT(*)`` de la primera columna; psycopg trae el ``bigint`` como ``int``."""
+    if fila is None:
+        return 0
+    valor = fila[0]
+    if not isinstance(valor, int):
+        raise TypeError(f"COUNT(*) llegó como {type(valor).__name__}, no como int")
+    return valor
+
+
 def _filas_tipadas(
-    cursor: Any,  # cursor de psycopg sin tipo de fila: el mismo contrato que `rows_to_dicts`
+    cursor: Cursor[tuple[object, ...]],
     forma: type[_FilaT],
 ) -> list[_FilaT]:
     """Las filas del cursor, declaradas con la forma de su proyección.
@@ -473,7 +493,7 @@ def _ccaa_slug_sql(alias: str = "l") -> str:
 _CCAA_SLUG_SQL = _ccaa_slug_sql("l")
 
 
-def refrescar_vista_canonicas(*, conn: Any | None = None) -> int:
+def refrescar_vista_canonicas(*, conn: _Conexion | None = None) -> int:
     """Recalcula ``licitaciones_canonicas`` y devuelve cuántas filas quedaron.
 
     Lo llama el paso ``aggregates_precompute`` del pipeline, al final de cada
@@ -497,7 +517,7 @@ def refrescar_vista_canonicas(*, conn: Any | None = None) -> int:
     levanta ninguna excepción.
     """
 
-    def _refrescar(c: Any) -> int:
+    def _refrescar(c: _Conexion) -> int:
         # `CONCURRENTLY` exige que la vista ya esté poblada: Postgres lo
         # rechaza con `FeatureNotSupported` sobre una vista recién creada
         # `WITH NO DATA`. Esa vista existe en dos sitios reales —el schema de
@@ -521,8 +541,7 @@ def refrescar_vista_canonicas(*, conn: Any | None = None) -> int:
         ).fetchone()
         concurrente = "CONCURRENTLY " if fila and fila[0] else ""
         c.execute(f"REFRESH MATERIALIZED VIEW {concurrente}{VISTA_CANONICAS}")
-        fila = c.execute(f"SELECT COUNT(*) FROM {VISTA_CANONICAS}").fetchone()
-        return int(fila[0]) if fila else 0
+        return _conteo(c.execute(f"SELECT COUNT(*) FROM {VISTA_CANONICAS}").fetchone())
 
     if conn is not None:
         return _refrescar(conn)
@@ -537,7 +556,7 @@ EVENTO_REFRESCO_CANONICAS = "mv_canonicas_refresh"
 
 
 def estado_refresco_canonicas(
-    *, conn: Any | None = None, historico: int = 2
+    *, conn: _Conexion | None = None, historico: int = 2
 ) -> EstadoRefrescoCanonicas:
     """Con qué frescura y qué tamaño se sirve hoy la superficie pública.
 
@@ -562,7 +581,7 @@ def estado_refresco_canonicas(
     respuesta es no.
     """
 
-    def _consultar(c: Any) -> EstadoRefrescoCanonicas:
+    def _consultar(c: _Conexion) -> EstadoRefrescoCanonicas:
         # `to_regclass` resuelve por `search_path` (el schema aislado de cada
         # test) y devuelve NULL en vez de lanzar si la vista no existe: una base
         # anterior a v94 se comporta como una sin datos, no como un error.
@@ -573,16 +592,23 @@ def estado_refresco_canonicas(
         poblada = bool(fila[0]) if fila else False
         # `EXISTS` y no `COUNT(*)`: la pregunta es binaria y no hay motivo para
         # recorrer 400.000 filas para responderla.
-        con_datos = (
-            bool(c.execute(f"SELECT EXISTS (SELECT 1 FROM {VISTA_CANONICAS})").fetchone()[0])
+        existe = (
+            c.execute(f"SELECT EXISTS (SELECT 1 FROM {VISTA_CANONICAS})").fetchone()
             if poblada
-            else False
+            else None
         )
-        eventos = c.execute(
-            "SELECT ts, value FROM ops_events WHERE event_type = %s ORDER BY ts DESC LIMIT %s",
-            (EVENTO_REFRESCO_CANONICAS, historico),
-        ).fetchall()
-        return {"con_datos": con_datos, "eventos": [(r[0], r[1]) for r in eventos]}
+        con_datos = bool(existe[0]) if existe else False
+        eventos = typed_rows(
+            _EventoRefresco,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT ts, value FROM ops_events WHERE event_type = %s "
+                    "ORDER BY ts DESC LIMIT %s",
+                    (EVENTO_REFRESCO_CANONICAS, historico),
+                )
+            ),
+        )
+        return {"con_datos": con_datos, "eventos": [(e["ts"], e["value"]) for e in eventos]}
 
     if conn is not None:
         return _consultar(conn)
@@ -593,7 +619,9 @@ def estado_refresco_canonicas(
 class PublicoRepository:
     """Lecturas de la superficie pública. Solo SELECT, solo campos de fuente."""
 
-    def ficha(self, id_externo: str, *, conn: Any | None = None) -> FilaLicitacionPublica | None:
+    def ficha(
+        self, id_externo: str, *, conn: _Conexion | None = None
+    ) -> FilaLicitacionPublica | None:
         """Devuelve el anuncio público de un expediente, o ``None``.
 
         ``None`` cubre tres casos que para el visitante son el mismo 404: el
@@ -613,7 +641,7 @@ class PublicoRepository:
         """
         sql = f"SELECT {_select_publico()} FROM licitaciones l WHERE l.id_externo = %s AND {_BASE_WHERE}"
 
-        def _consultar(c: Any) -> FilaLicitacionPublica | None:
+        def _consultar(c: _Conexion) -> FilaLicitacionPublica | None:
             filas = _filas_tipadas(c.execute(sql, (id_externo,)), FilaLicitacionPublica)
             return filas[0] if filas else None
 
@@ -622,14 +650,14 @@ class PublicoRepository:
         with connect_read() as c:
             return _consultar(c)
 
-    def lotes_de(self, id_externo: str, *, conn: Any | None = None) -> list[FilaLotePublico]:
+    def lotes_de(self, id_externo: str, *, conn: _Conexion | None = None) -> list[FilaLotePublico]:
         """Lotes del expediente. La tabla ``lotes`` no tiene campos de persona."""
         sql = (
             "SELECT numero, titulo, cpv, importe, fecha_limite FROM lotes "
             "WHERE licitacion_id = %s ORDER BY numero"
         )
 
-        def _consultar(c: Any) -> list[FilaLotePublico]:
+        def _consultar(c: _Conexion) -> list[FilaLotePublico]:
             return _filas_tipadas(c.execute(sql, (id_externo,)), FilaLotePublico)
 
         if conn is not None:
@@ -686,7 +714,7 @@ class PublicoRepository:
         organo_slug: str | None = None,
         limite: int = 50,
         desplazamiento: int = 0,
-        conn: Any | None = None,
+        conn: _Conexion | None = None,
     ) -> list[FilaLicitacionPublica]:
         """Listado público para los hubs, del más reciente al más antiguo.
 
@@ -710,7 +738,7 @@ class PublicoRepository:
         )
         params.extend([max(1, min(limite, 200)), max(0, desplazamiento)])
 
-        def _consultar(c: Any) -> list[FilaLicitacionPublica]:
+        def _consultar(c: _Conexion) -> list[FilaLicitacionPublica]:
             return _filas_tipadas(c.execute(sql, tuple(params)), FilaLicitacionPublica)
 
         if conn is not None:
@@ -724,7 +752,7 @@ class PublicoRepository:
         ccaa_slug: str | None = None,
         cpv_prefijo: str | None = None,
         organo_slug: str | None = None,
-        conn: Any | None = None,
+        conn: _Conexion | None = None,
     ) -> int:
         """Cuántos expedientes publicables hay, con los mismos filtros que ``listar``.
 
@@ -751,16 +779,15 @@ class PublicoRepository:
             f"JOIN licitaciones l ON l.id_externo = c.id_externo{where}"
         )
 
-        def _consultar(c: Any) -> int:
-            fila = c.execute(sql, tuple(params)).fetchone()
-            return int(fila[0]) if fila else 0
+        def _consultar(c: _Conexion) -> int:
+            return _conteo(c.execute(sql, tuple(params)).fetchone())
 
         if conn is not None:
             return _consultar(conn)
         with connect_read() as c:
             return _consultar(c)
 
-    def ultima_incorporacion(self, *, conn: Any | None = None) -> str | None:
+    def ultima_incorporacion(self, *, conn: _Conexion | None = None) -> str | None:
         """Cuándo entró el expediente publicable más reciente, o ``None``.
 
         Es la prueba de frescura de la superficie pública: la landing promete
@@ -784,7 +811,7 @@ class PublicoRepository:
         """
         sql = f"SELECT MAX(c.fecha_extraccion) FROM {VISTA_CANONICAS} c"
 
-        def _consultar(c: Any) -> str | None:
+        def _consultar(c: _Conexion) -> str | None:
             fila = c.execute(sql).fetchone()
             valor = fila[0] if fila else None
             return str(valor) if valor else None
@@ -794,7 +821,7 @@ class PublicoRepository:
         with connect_read() as c:
             return _consultar(c)
 
-    def hubs_ccaa(self, *, conn: Any | None = None) -> list[HubCcaaRow]:
+    def hubs_ccaa(self, *, conn: _Conexion | None = None) -> list[HubCcaaRow]:
         """Comunidades autónomas con volumen suficiente para tener página.
 
         El umbral no es decorativo: un hub con dos licitaciones es contenido
@@ -809,7 +836,7 @@ class PublicoRepository:
             "ORDER BY total DESC"
         )
 
-        def _consultar(c: Any) -> list[HubCcaaRow]:
+        def _consultar(c: _Conexion) -> list[HubCcaaRow]:
             return typed_rows(HubCcaaRow, rows_to_dicts(c.execute(sql)))
 
         if conn is not None:
@@ -839,7 +866,7 @@ class PublicoRepository:
         with connect_read() as c:
             return [str(fila[0]) for fila in c.execute(sql).fetchall() if fila[0]]
 
-    def hubs_cpv(self, *, conn: Any | None = None) -> list[HubCpvRow]:
+    def hubs_cpv(self, *, conn: _Conexion | None = None) -> list[HubCpvRow]:
         """Códigos CPV con volumen suficiente para tener página.
 
         Por los ocho dígitos, no por la cadena: la fuente escribe el mismo
@@ -856,7 +883,7 @@ class PublicoRepository:
             "ORDER BY total DESC"
         )
 
-        def _consultar(c: Any) -> list[HubCpvRow]:
+        def _consultar(c: _Conexion) -> list[HubCpvRow]:
             return typed_rows(HubCpvRow, rows_to_dicts(c.execute(sql)))
 
         if conn is not None:
@@ -864,7 +891,7 @@ class PublicoRepository:
         with connect_read() as c:
             return _consultar(c)
 
-    def organos_publicos(self, *, conn: Any | None = None) -> list[OrganoPublicoRow]:
+    def organos_publicos(self, *, conn: _Conexion | None = None) -> list[OrganoPublicoRow]:
         """Todo órgano con algún anuncio publicable, **sin umbral de volumen** (F6.5).
 
         Es a la vez la lista cerrada de slugs de órgano y la fuente del índice
@@ -894,7 +921,7 @@ class PublicoRepository:
             "ORDER BY total DESC"
         )
 
-        def _consultar(c: Any) -> list[OrganoPublicoRow]:
+        def _consultar(c: _Conexion) -> list[OrganoPublicoRow]:
             return typed_rows(OrganoPublicoRow, rows_to_dicts(c.execute(sql)))
 
         if conn is not None:
@@ -903,7 +930,7 @@ class PublicoRepository:
             return _consultar(c)
 
     def pagina_de_sitemap(
-        self, *, desplazamiento: int, tamano: int, conn: Any | None = None
+        self, *, desplazamiento: int, tamano: int, conn: _Conexion | None = None
     ) -> list[EntradaSitemapRow]:
         """Un tramo de ids para un fichero de sitemap.
 
@@ -931,7 +958,7 @@ class PublicoRepository:
         )
         params = (max(1, min(tamano, 50_000)), max(0, desplazamiento))
 
-        def _consultar(c: Any) -> list[EntradaSitemapRow]:
+        def _consultar(c: _Conexion) -> list[EntradaSitemapRow]:
             return typed_rows(EntradaSitemapRow, rows_to_dicts(c.execute(sql, params)))
 
         if conn is not None:

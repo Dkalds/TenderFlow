@@ -1001,7 +1001,7 @@ class ItemActividad(BaseModel):
     cambios: list[CambioActividad] = Field(default_factory=list)
 
 
-def cambios_de_evento(payload_json: Any) -> list[CambioActividad]:
+def cambios_de_evento(payload_json: str | None) -> list[CambioActividad]:
     """Los cambios publicables de un ``payload_json`` del ledger.
 
     Un payload ilegible no rompe el feed: el evento se pinta sin detalle.
