@@ -21,9 +21,10 @@ from __future__ import annotations
 import os
 import re as _re
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from db.dlq import (
+    FalloAbierto,
     get_failure,
     increment_retry,
     list_unresolved,
@@ -68,7 +69,7 @@ def _backoff_seconds(retry_count: int) -> float:
     return float(min(_BASE_BACKOFF_S * (2**retry_count), _MAX_BACKOFF_S))
 
 
-def _is_due(failure: dict[str, Any]) -> bool:
+def _is_due(failure: FalloAbierto) -> bool:
     """Devuelve True si ya ha pasado suficiente tiempo desde el último intento.
 
     Usa ``last_attempt_at`` si está disponible; cae back a ``created_at``.
@@ -106,7 +107,7 @@ _BULK_SOURCE_PREFIXES = ("bulk_", "placsp_watched_company_awards_bulk_")
 _AMBITOS_DE_AVISO = frozenset({"parse", "adjudicacion"})
 
 
-def _reintento_no_relee(failure: dict[str, Any]) -> bool:
+def _reintento_no_relee(failure: FalloAbierto) -> bool:
     """¿Reintentar esta entrada correría el conector sin volver a leer su aviso?"""
     fuente = str(failure.get("fuente") or "")
     return failure.get("scope") in _AMBITOS_DE_AVISO and not fuente.startswith(
@@ -270,7 +271,7 @@ def dispatch_retry(fuente: str, scope: str, run_id: str) -> bool:
     raise ValueError(f"Unsupported DLQ source: {fuente!r}")
 
 
-def _retry_failure(failure: dict[str, Any], run_id: str) -> bool | str:
+def _retry_failure(failure: FalloAbierto, run_id: str) -> bool | str:
     """Intenta re-ejecutar la extracción correspondiente a *failure*.
 
     Returns:
@@ -394,7 +395,7 @@ def retry_failed_extractions(
 
     # ── Paso 3: reintentar ───────────────────────────────────────────────────
     sin_releer: dict[str, list[int]] = {}
-    por_fuente: dict[str, list[dict[str, Any]]] = {}
+    por_fuente: dict[str, list[FalloAbierto]] = {}
     for failure in due:
         fuente = str(failure.get("fuente") or "")
         if _reintento_no_relee(failure):

@@ -15,10 +15,90 @@ Columnas clave:
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Literal, TypedDict, TypeVar
 
 from db.database import connect, connect_read, now_utc_iso
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
+
+_FilaT = TypeVar("_FilaT", bound=Mapping[str, object])
+
+
+def _filas(forma: type[_FilaT], cur: _PgConnAdapter) -> list[_FilaT]:
+    """``typed_rows(forma, rows_to_dicts(cur))`` con el import diferido.
+
+    ``db.database`` importa este módulo (vía ``db.upsert``) y el paquete
+    ``db.repositories`` importa ``db.database``: subirlo arriba es un ciclo.
+    """
+    from db.repositories.base import rows_to_dicts, typed_rows
+
+    return typed_rows(forma, rows_to_dicts(cur))
+
+
+# Formas de las filas de ``failed_extractions`` (fechas en texto ISO;
+# ``retry_count`` admite ``NULL`` en la tabla).
+
+
+class FalloAbierto(TypedDict):
+    """Una fila de :func:`list_unresolved`."""
+
+    id: int
+    run_id: str | None
+    fuente: str
+    scope: str | None
+    error_type: str | None
+    error_message: str | None
+    retry_count: int | None
+    created_at: str
+    last_attempt_at: str | None
+
+
+class FalloAgotado(FalloAbierto):
+    """Una fila de :func:`list_exhausted`."""
+
+    exhausted_at: str | None
+
+
+class Fallo(FalloAgotado):
+    """Una fila de :func:`get_failure`."""
+
+    payload_ref: str | None
+    resolved_at: str | None
+
+
+class ResumenFuente(TypedDict):
+    """Una fila de :func:`unresolved_summary`."""
+
+    fuente: str
+    scope: str
+    n: int
+    #: ``SUM`` de una columna que admite ``NULL``.
+    retries: int | None
+    first_seen: str
+    last_attempt: str | None
+
+
+class ResumenError(TypedDict):
+    """Una fila de :func:`unresolved_error_summary`."""
+
+    error_type: str
+    n: int
+    abiertas: int
+    agotadas: int
+
+
+class FalloRecienAgotado(TypedDict):
+    """Una entrada que :func:`sweep_exhausted` acaba de marcar como agotada."""
+
+    id: int
+    fuente: str
+    scope: str | None
+    retry_count: int | None
+    error_message: str | None
+
 
 log = get_logger(__name__)
 
@@ -78,7 +158,7 @@ def record_failure(
 
 def list_unresolved(
     limit: int = 100, *, exclude_fuente_prefixes: tuple[str, ...] = ()
-) -> list[dict[str, Any]]:
+) -> list[FalloAbierto]:
     """Devuelve fallos abiertos (no resueltos y no agotados).
 
     Args:
@@ -105,8 +185,7 @@ def list_unresolved(
             "ORDER BY created_at DESC LIMIT %s",
             tuple(params),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return _filas(FalloAbierto, cur)
 
 
 def count_unresolved() -> int:
@@ -123,7 +202,7 @@ def count_unresolved() -> int:
         return int(row[0]) if row else 0
 
 
-def list_exhausted(limit: int = 100) -> list[dict[str, Any]]:
+def list_exhausted(limit: int = 100) -> list[FalloAgotado]:
     """Devuelve fallos agotados (retry_count >= max_retries, nunca resueltos)."""
     with connect_read() as c:
         cur = c.execute(
@@ -134,11 +213,10 @@ def list_exhausted(limit: int = 100) -> list[dict[str, Any]]:
             "ORDER BY exhausted_at DESC LIMIT %s",
             (limit,),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return _filas(FalloAgotado, cur)
 
 
-def get_failure(failure_id: int) -> dict[str, Any] | None:
+def get_failure(failure_id: int) -> Fallo | None:
     """Devuelve un fallo por ID, incluyendo resueltos y agotados."""
     with connect_read() as c:
         cur = c.execute(
@@ -148,14 +226,11 @@ def get_failure(failure_id: int) -> dict[str, Any] | None:
             "FROM failed_extractions WHERE id = %s",
             (failure_id,),
         )
-        row = cur.fetchone()
-        if row is None:
-            return None
-        cols = [d[0] for d in cur.description]
-        return dict(zip(cols, row, strict=False))
+        filas = _filas(Fallo, cur)
+        return filas[0] if filas else None
 
 
-def unresolved_summary() -> list[dict[str, Any]]:
+def unresolved_summary() -> list[ResumenFuente]:
     """Agrupa fallos abiertos por fuente/scope para priorizar acciones."""
     with connect_read() as c:
         cur = c.execute(
@@ -167,8 +242,7 @@ def unresolved_summary() -> list[dict[str, Any]]:
             "GROUP BY fuente, COALESCE(scope, '') "
             "ORDER BY n DESC, last_attempt DESC"
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return _filas(ResumenFuente, cur)
 
 
 def mark_resolved(failure_id: int) -> None:
@@ -285,7 +359,7 @@ def discard(failure_id: int) -> EstadoDescarte:
     return "agotada" if exhausted_at is not None else "abierta"
 
 
-def unresolved_error_summary() -> list[dict[str, Any]]:
+def unresolved_error_summary() -> list[ResumenError]:
     """Fallos sin resolver —abiertos **y** agotados— agrupados por tipo de error.
 
     A diferencia de :func:`unresolved_summary` incluye las agotadas: la pregunta
@@ -301,8 +375,7 @@ def unresolved_error_summary() -> list[dict[str, Any]]:
             "GROUP BY COALESCE(error_type, '') "
             "ORDER BY n DESC, error_type"
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return _filas(ResumenError, cur)
 
 
 def increment_retry(failure_id: int) -> None:
@@ -316,7 +389,7 @@ def increment_retry(failure_id: int) -> None:
         )
 
 
-def sweep_exhausted(max_retries: int) -> list[dict[str, Any]]:
+def sweep_exhausted(max_retries: int) -> list[FalloRecienAgotado]:
     """Marca como agotadas las entradas que han alcanzado max_retries.
 
     Returns:
@@ -330,8 +403,7 @@ def sweep_exhausted(max_retries: int) -> list[dict[str, Any]]:
             "  AND retry_count >= %s",
             (max_retries,),
         )
-        cols = [d[0] for d in cur.description]
-        newly_exhausted = [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        newly_exhausted = _filas(FalloRecienAgotado, cur)
 
     if not newly_exhausted:
         return []
