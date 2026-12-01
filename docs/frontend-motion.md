@@ -258,7 +258,7 @@ Cualquier componente que use `<Tooltip>` necesita un ancestro
 `TooltipProvider`, como con Radix: sin él lanza, y así un tooltip que se cuele
 fuera del dashboard (en `/login`, por ejemplo) se ve en vez de engordar su
 First Load en silencio. Un test que renderiza el componente aislado lo envuelve
-(ver `competencia/__tests__/maestro-list.test.tsx`).
+(ver `web/src/app/(dashboard)/competencia/__tests__/maestro-list.test.tsx`).
 
 **Migración de `title=` nativos**: cerrada el 2026-09-18 (techo 0 en
 `scripts/check_title_attrs.py`, `deudaTitleNativo` vacía). Dos herramientas:
