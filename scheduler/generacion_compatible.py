@@ -28,6 +28,7 @@ CLI (lo invocan los dos workflows antes del preflight)::
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess  # nosec B404
 import sys
 from collections.abc import Callable, Collection, Mapping
@@ -143,7 +144,12 @@ def elegir(
     head = _git(raiz, "rev-parse", "HEAD")
     try:
         arbol, rutas = grafo()
-        pendientes = revisiones_pendientes(aplicadas(), arbol)
+        en_bd = aplicadas()
+        if not en_bd:
+            # Una BD sin `alembic_version` es otra BD (nueva, o un DSN equivocado),
+            # no una producción atrasada: saltar al primer commit del repo no ayuda.
+            return Eleccion(head, False, "la BD no tiene ninguna migración aplicada")
+        pendientes = revisiones_pendientes(en_bd, arbol)
         if pendientes is None:
             return Eleccion(head, False, "la BD tiene revisiones que esta rama no conoce")
         if not pendientes:
@@ -181,14 +187,40 @@ def main(argv: list[str] | None = None) -> Eleccion:
         f"el último commit compatible, y no {head[:12]}. Lanzá migrate.yml (mode=apply) y "
         "después deploy.yml; mientras tanto lo mergeado desde entonces no corre aquí.",
     )
-    if args.workflow and _git(RAIZ, "diff", "--name-only", eleccion.sha, head, "--", args.workflow):
+    ausentes = modulos_ausentes(RAIZ, eleccion.sha, args.workflow) if args.workflow else []
+    if ausentes:
         anotar(
             "warning",
             "Workflow más nuevo que el código",
-            f"{args.workflow} cambió desde {eleccion.sha[:12]}: un paso que llame a algo que "
-            "ese commit no tiene fallará hasta que se migre.",
+            f"{args.workflow} llama a {', '.join(ausentes)}, que {eleccion.sha[:12]} no tiene: "
+            "esos pasos fallarán hasta que se migre.",
         )
     return eleccion
+
+
+_PYTHON_M = re.compile(r"python -m ([\w.]+)")
+_ESTE_MODULO = "scheduler.generacion_compatible"
+
+
+def modulos_ausentes(raiz: Path, sha: str, workflow: str) -> list[str]:
+    """Los ``python -m <módulo>`` del YAML (el de la punta) que no existen en ``sha``.
+
+    shortcut: solo módulos, no flags ni variables nuevas; ampliarlo si un paso
+    falla por un argumento que el commit viejo no acepta.
+    """
+    texto = (raiz / workflow).read_text(encoding="utf-8")
+    ausentes = []
+    for modulo in sorted(set(_PYTHON_M.findall(texto))):
+        base = modulo.replace(".", "/")
+        # Fuera: lo que no es del repo (`pip`) y este módulo, que corre antes del cambio.
+        raiz_del_modulo = base.split("/")[0]
+        del_repo = (raiz / raiz_del_modulo).is_dir() or (raiz / f"{raiz_del_modulo}.py").is_file()
+        if modulo == _ESTE_MODULO or not del_repo:
+            continue
+        # `ls-tree` y no `cat-file -e`: solo lee árboles, que el clon `blob:none` tiene.
+        if not _git(raiz, "ls-tree", "--name-only", sha, "--", f"{base}.py", f"{base}/__main__.py"):
+            ausentes.append(modulo)
+    return ausentes
 
 
 if __name__ == "__main__":

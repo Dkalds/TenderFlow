@@ -20,7 +20,8 @@ tags: [adr]
   (Supabase sigue siendo el host y Alembic el único camino del esquema).
 - **Implementa:** `scheduler/generacion_compatible.py`, pasos «Elegir la
   generación compatible con la BD» y «Pasar al commit compatible» de
-  `scrape-daily.yml` y `ml-scoring.yml`.
+  `scrape-daily.yml` y `ml-scoring.yml`, y el paso «Apply — sin pasadas del
+  plano de datos en curso» de `migrate.yml`.
 
 ---
 
@@ -56,8 +57,9 @@ cuyas migraciones son exactamente las que tiene la BD**, y corren ese:
 3. Con pendientes: el primer padre del commit (de la línea `--first-parent`)
    que trajo la más antigua de ellas. Todo lo mergeado antes sigue corriendo;
    lo de después espera a que se migre.
-4. La BD con revisiones que la rama no conoce, una BD ilegible o una historia
-   incompleta: se queda en la punta y el preflight decide (falla cerrado).
+4. La BD con revisiones que la rama no conoce, sin ninguna aplicada, ilegible,
+   o una historia incompleta: se queda en la punta y el preflight decide (falla
+   cerrado).
 
 El preflight no cambia y sigue siendo el gate: confirma la alineación sobre el
 código que de verdad corre. Migrar sigue siendo manual. Los workflows manuales
@@ -100,12 +102,32 @@ pero no sustituye a esto.
   migre, el plano de datos corre el último commit compatible (verificado contra
   la historia real el 2026-12-01: con la BD en `v191` elige `8a3ce0e`, el commit
   de la última pasada verde).
-- **Límite conocido:** el YAML del workflow es el de la punta y el código, el del
-  commit elegido. Un paso nuevo que llame a un módulo o flag que ese commit no
-  tiene falla (p. ej. el conector de consultas preliminares de #801, con
-  `continue-on-error`). Se anota en el run («Workflow más nuevo que el código»)
-  y se resuelve migrando. Un `uses: ./…` después del cambio de commit leería la
-  acción local vieja; un test lo prohíbe.
+- **Límite: el YAML es el de la punta y el código, el del commit elegido.** Un
+  paso nuevo que llame a un módulo que ese commit no tiene falla hasta migrar;
+  el selector lo anota («Workflow más nuevo que el código», con los
+  `python -m …` que faltan). Un flag o una variable nuevos no los detecta. Un
+  `uses: ./…` después del cambio de commit leería la acción local vieja; un
+  test lo prohíbe.
+- **Límite: el preflight solo compara Alembic.** Cualquier otro contrato entre
+  código y datos puede no casar. El caso medido el 2026-12-01: `baja_model` v7
+  está activa y se entrenó con las columnas de #792, que `8a3ce0e` no tiene;
+  `ml-scoring` en ese commit lanza `FeatureSchemaMismatch`, escribe predicciones
+  del baseline (la UI ya las etiqueta como estimación) y sale en **rojo** con el
+  aviso «ML scoring degradado a baseline» hasta que se migre. Es el
+  comportamiento de siempre ante un artefacto que no casa, no uno nuevo.
+- **Migrar ya no puede hacerse a ciegas.** Antes, con la BD por detrás no
+  escribía nadie; ahora hay pasadas de código viejo de hasta 165 min, y migrar a
+  mitad de una la deja escribiendo sobre el esquema nuevo (el caso `ahead`). El
+  modo `apply` de `migrate.yml` falla si hay una pasada de `scrape-daily`,
+  `scrape-bulk`, `operaciones-datos` o `ml-scoring` en curso o en cola. Un grupo
+  de `concurrency` no sirve: `migrate.yml` solo puede estar en uno, y una
+  corrida que llega a la cola reemplaza a la pendiente. Queda la carrera de una
+  pasada que arranque durante la migración (minutos), sin cubrir.
+- Durante el congelamiento, el healthcheck al final de `scrape-daily` es el del
+  commit viejo: sus avisos tienen el formato de entonces. El que mira la punta
+  es `healthcheck.yml`, y es el que da `schema_behind`.
+- Una BD sin ninguna migración aplicada (un DSN a otra BD) no hace saltar al
+  principio del repo: se queda en la punta y decide el preflight.
 - El checkout trae la historia entera sin blobs (`fetch-depth: 0`,
   `filter: blob:none`).
 - Una migración pendiente deja de ser una urgencia de ingesta y pasa a ser una

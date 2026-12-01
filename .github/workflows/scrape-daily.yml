@@ -39,9 +39,10 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    # Presupuesto del job >= suma de los presupuestos por step: 3 de elegir la
-    # generación + 3 del preflight + 45 de la ingesta de PLACSP + 75 de los
-    # nueve conectores + 35 del cierre = 161, más la preparación y el healthcheck. Hasta 2026-08 era 30 y truncaba los
+    # Presupuesto del job >= suma de los presupuestos por step: 2 de elegir la
+    # generación + 5 de pasar a ese commit + 3 del preflight + 45 de la ingesta
+    # de PLACSP + 75 de los nueve conectores + 35 del cierre = 165, más la
+    # preparación y el healthcheck. Hasta 2026-08 era 30 y truncaba los
     # conectores de la cola (PSCP y TACRC); luego fue 55, que ya no cubría el
     # cierre: el 2026-09-23 (run 35840505923) la ingesta tardó 37 min, el job
     # se canceló a los 56 y el cierre —vista pública, alertas de vigilancia— no
@@ -101,11 +102,12 @@ jobs:
       - name: Elegir la generación compatible con la BD
         id: generacion
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 2
         run: python -m scheduler.generacion_compatible --workflow .github/workflows/scrape-daily.yml >> "$GITHUB_OUTPUT"
 
       - name: Pasar al commit compatible
         if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
         env:
           SHA: ${{ steps.generacion.outputs.sha }}
         run: |

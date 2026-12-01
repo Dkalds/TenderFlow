@@ -56,6 +56,7 @@ from db.repositories.client_errors import (  # noqa: E402
 )
 from db.repositories.publico import estado_refresco_canonicas  # noqa: E402
 from observability import AlertLevel, configure_logging, get_logger, notify  # noqa: E402
+from observability.acciones_github import anotar  # noqa: E402
 from observability.alerts import COOLDOWN_RECORDATORIO_DIARIO_S  # noqa: E402
 from observability.errores import errores_repetidos  # noqa: E402
 from observability.logging import redact_dsn  # noqa: E402
@@ -1066,6 +1067,16 @@ def main(informe: Callable[[dict[str, Any]], None] = _informe_al_log) -> int:
         # El latido acompaña a las alertas: sin `--alert` esto es una consulta
         # a mano, no el vigilante.
         enviar_latido(result)
+
+    if result["status"] == "critical":
+        # En el resumen del run, con la causa en el título: es lo que lee el hook
+        # de arranque de sesión (`.claude/hooks/session_start_contexto.py`) y lo
+        # que se ve sin abrir el log. Sin esto el run solo decía «exit code 2».
+        anotar(
+            "error",
+            _titulo_critico(result["errors"]),
+            str(result["info"].get("schema_accion") or ", ".join(result["errors"])),
+        )
 
     if args.alert and result["status"] == "degraded":
         # El email ya avisó del estado degradado; el job de CI queda verde para

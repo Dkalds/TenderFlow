@@ -235,6 +235,40 @@ def test_el_asunto_del_critico_nombra_la_causa(buzon: list[str]) -> None:
     assert buzon == ["Crítico: migración pendiente, lanzá migrate.yml"]
 
 
+def test_el_critico_lleva_la_accion_en_el_cuerpo_y_en_la_anotacion_del_run(
+    monkeypatch, locks: _TablaDeLocks, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from config import settings
+    from scheduler.healthcheck import main
+
+    monkeypatch.setattr(settings, "ALERT_MIN_LEVEL", "warn")
+    cuerpos: list[str] = []
+    monkeypatch.setattr(
+        "observability.alerts._send_smtp",
+        lambda level, title, body, context, *, to_addr=None: cuerpos.append(body) or True,
+    )
+    informe = {
+        "status": "critical",
+        "warnings": [],
+        "errors": ["schema_behind"],
+        "info": {"schema_accion": "Lanzá migrate.yml con mode=apply."},
+        "checks": [],
+    }
+    with (
+        patch("sys.argv", ["healthcheck", "--alert"]),
+        patch("scheduler.healthcheck.run_check", return_value=informe),
+        patch("scheduler.healthcheck.configure_logging"),
+        patch("scheduler.healthcheck.enviar_latido"),
+    ):
+        assert main(informe=lambda _r: None) == 2
+
+    assert cuerpos == ["Estado: critical\n\nLanzá migrate.yml con mode=apply."]
+    assert (
+        "::error title=Crítico%3A migración pendiente%2C lanzá migrate.yml::"
+        "Lanzá migrate.yml con mode=apply." in capsys.readouterr().err
+    )
+
+
 def test_el_asunto_del_critico_lista_cada_causa_una_vez(buzon: list[str]) -> None:
     _healthcheck(
         buzon, "critical", [], ["last_run_failed:r-1", "last_run_failed:r-2", "otra_causa"]

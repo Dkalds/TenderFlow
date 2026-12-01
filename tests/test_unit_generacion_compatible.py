@@ -8,7 +8,9 @@ preflight sigue decidiendo si se escribe.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -130,12 +132,17 @@ def test_el_grafo_del_repo_tiene_las_cabezas_que_exige_el_preflight() -> None:
     assert all((gen.RAIZ / ruta).is_file() for ruta in rutas.values())
 
 
-def test_main_anota_el_cambio_y_el_workflow_que_cambio_desde_entonces(
+def test_main_anota_el_cambio_y_los_modulos_que_el_commit_no_tiene(
     tmp_path: Path,
     repo: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    (tmp_path / "wf.yml").write_text(
+        "run: python -m app\nrun: python -m pip install x\n"
+        "run: python -m scheduler.generacion_compatible\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(gen, "RAIZ", tmp_path)
     monkeypatch.setattr(
         gen,
@@ -143,9 +150,58 @@ def test_main_anota_el_cambio_y_el_workflow_que_cambio_desde_entonces(
         lambda raiz: gen.Eleccion(repo["a"], True, "migraciones pendientes", ("b", "c")),
     )
 
-    gen.main(["--workflow", "app.py"])
+    gen.main(["--workflow", "wf.yml"])
 
     err = capsys.readouterr().err
     assert "::warning title=Migración pendiente::La BD no tiene b, c" in err
     assert "migrate.yml" in err
-    assert "::warning title=Workflow más nuevo que el código::app.py cambió" in err
+    # `app.py` llegó después de `a`; `pip` no es del repo y el selector corre antes del cambio.
+    assert "::warning title=Workflow más nuevo que el código::wf.yml llama a app," in err
+
+
+def test_sin_modulos_ausentes_no_anota_el_workflow(tmp_path: Path, repo: dict[str, str]) -> None:
+    (tmp_path / "wf.yml").write_text("run: python -m app\n", encoding="utf-8")
+
+    assert gen.modulos_ausentes(tmp_path, repo["codigo_1"], "wf.yml") == []
+
+
+def test_bd_sin_migraciones_no_salta_al_principio_del_repo(
+    tmp_path: Path, repo: dict[str, str]
+) -> None:
+    """Un DSN a una BD nueva no es una producción atrasada."""
+    eleccion = _elegir(tmp_path, ())
+    assert (eleccion.sha, eleccion.cambia) == (repo["c"], False)
+
+
+def test_una_migracion_que_llega_por_un_merge_vuelve_al_commit_anterior_al_merge(
+    tmp_path: Path, repo: dict[str, str]
+) -> None:
+    """Con `--first-parent` el commit que la trajo es el merge, no el de la rama."""
+    _git(tmp_path, "checkout", "-q", "-b", "rama", repo["c"])
+    _commit(tmp_path, "versions/d.py", "d")
+    _git(tmp_path, "checkout", "-q", "-")
+    antes_del_merge = _commit(tmp_path, "app.py", "3")
+    _git(tmp_path, "merge", "-q", "--no-ff", "rama", "-m", "merge")
+    grafo = {**_GRAFO, "d": ("c",)}
+    rutas = {**_RUTAS, "d": "versions/d.py"}
+
+    eleccion = gen.elegir(raiz=tmp_path, aplicadas=lambda: ("c",), grafo=lambda: (grafo, rutas))
+
+    assert (eleccion.sha, eleccion.pendientes) == (antes_del_merge, ("d",))
+
+
+def test_la_salida_por_stdout_es_solo_lo_que_lee_github_output(tmp_path: Path) -> None:
+    """Una línea de más en stdout rompería `>> $GITHUB_OUTPUT`, y `continue-on-error` lo callaría."""
+    salida = subprocess.run(
+        [sys.executable, "-m", "scheduler.generacion_compatible"],
+        cwd=gen.RAIZ,
+        env={"PATH": os.environ["PATH"], "HOME": str(tmp_path), "ENV": "dev", "DATABASE_URL": ""},
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout
+
+    lineas = salida.splitlines()
+    assert [linea.split("=")[0] for linea in lineas] == ["sha", "cambia"]
+    assert lineas[1] == "cambia=false"

@@ -183,8 +183,17 @@ desde una rama), BD ilegible (`unknown`) o historia incompleta; se lee en el
 log del paso «Elegir la generación compatible con la BD» (`generacion_elegida`,
 campo `motivo`).
 
-Orden para salir del estado: `migrate.yml` (`plan`, luego `apply`); la
-siguiente pasada vuelve sola a la punta de `master`; después `deploy.yml`.
+Orden para salir del estado: `migrate.yml` (`plan`, luego `apply`) **cuando no
+haya ninguna pasada de `scrape-daily`, `scrape-bulk`, `operaciones-datos` ni
+`ml-scoring` en curso o en cola**: si la hay, el `apply` falla en su primer paso
+y dice cuál esperar, porque migrar a mitad dejaría código viejo escribiendo
+sobre el esquema nuevo. La siguiente pasada vuelve sola a la punta de `master`;
+después `deploy.yml`.
+
+Mientras dure: el healthcheck del final de cada `scrape-daily` es el del commit
+viejo (avisos con el formato de entonces), y `ml-scoring` puede salir en rojo
+con «ML scoring degradado a baseline» si el modelo activo se entrenó con
+columnas que ese commit no tiene (ADR-041, Consecuencias).
 
 ```bash
 # plan antes de apply: qué revisiones faltan

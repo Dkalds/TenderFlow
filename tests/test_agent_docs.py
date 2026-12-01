@@ -702,6 +702,13 @@ class SessionStartContextoTests(unittest.TestCase):
         self.assertIn("Última: u3", contexto)
         self.assertNotIn("ml-scoring", contexto)
 
+    def test_una_racha_que_llena_la_pagina_se_dice_al_menos(self) -> None:
+        rojo = {"id": 1, "conclusion": "failure", "created_at": "x", "html_url": "u"}
+        cancelada = {"id": 2, "conclusion": "cancelled"}
+        self.api = {"healthcheck.yml/runs": {"workflow_runs": [rojo, cancelada] * 15}}
+
+        self.assertIn("`healthcheck.yml`: al menos 15 pasada(s) seguidas", self._contexto())
+
     def test_sin_respuesta_de_la_api_no_dice_nada_del_plano_de_datos(self) -> None:
         self.assertNotIn("Producción en rojo", self._contexto())
 

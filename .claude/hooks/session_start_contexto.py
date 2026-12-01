@@ -45,8 +45,12 @@ MAX_RAMAS = 12
 MAX_PRS = 15
 # Autores de PR que no son trabajo de una sesión.
 BOTS = ("dependabot", "renovate")
-# Workflows programados que escriben en producción: su rojo se dice al empezar.
-WORKFLOWS_DE_DATOS = ("scrape-daily.yml", "ml-scoring.yml")
+# Workflows programados del plano de datos: su rojo se dice al empezar. Con una
+# migración pendiente los dos primeros siguen en verde (ADR-041) y quien queda
+# en rojo, con la causa anotada, es `healthcheck.yml`.
+WORKFLOWS_DE_DATOS = ("scrape-daily.yml", "ml-scoring.yml", "healthcheck.yml")
+# Pasadas que se leen por workflow: una racha así de larga se dice «al menos».
+RACHA_MAXIMA = 30
 ARTEFACTOS_DEL_GRAFO = ("graph.json", "GRAPH_REPORT.md")
 
 
@@ -351,20 +355,29 @@ def plano_de_datos_en_rojo() -> list[str]:
         return []
     lineas = []
     for workflow in WORKFLOWS_DE_DATOS:
-        datos = _gh_api(f"actions/workflows/{workflow}/runs?status=completed&per_page=30")
+        datos = _gh_api(
+            f"actions/workflows/{workflow}/runs?status=completed&per_page={RACHA_MAXIMA}"
+        )
         runs = datos.get("workflow_runs") if isinstance(datos, dict) else None
         if not isinstance(runs, list):
             continue
         rojos = []
+        hasta_el_final = True
         for corrida in runs:
-            if corrida.get("conclusion") not in ("failure", "timed_out"):
+            conclusion = corrida.get("conclusion")
+            if conclusion in ("cancelled", "skipped"):
+                continue  # una cancelada a mano no dice que se haya arreglado
+            if conclusion not in ("failure", "timed_out"):
+                hasta_el_final = False
                 break
             rojos.append(corrida)
         if not rojos:
             continue
         causa = causa_del_fallo(rojos[0].get("id"))
+        sin_principio = hasta_el_final and len(runs) >= RACHA_MAXIMA
+        cuantas = f"al menos {len(rojos)}" if sin_principio else str(len(rojos))
         lineas.append(
-            f"`{workflow}`: {len(rojos)} pasada(s) seguidas en rojo desde "
+            f"`{workflow}`: {cuantas} pasada(s) seguidas en rojo desde "
             f"{rojos[-1].get('created_at')}"
             + (f" («{causa}»)" if causa else "")
             + f". Última: {rojos[0].get('html_url')}"
