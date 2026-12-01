@@ -51,6 +51,11 @@ class DocumentoSummary(BaseModel):
     #: el pliego. No es un enlace caducado, y la ficha no debe ofrecerlo como
     #: si abriera (``DocumentosRepository.list_by_licitacion``).
     sin_publicar: bool = False
+    #: Cuándo la plataforma de origen dejó de listarlo (ISO UTC): lo retiró o lo
+    #: sustituyó. ``None`` mientras sigue vigente. Un retirado no alimenta la
+    #: ficha, el asistente ni la búsqueda; sale aquí, detrás de los vigentes,
+    #: para enseñarlo aparte y para resolver la cita de una ficha anterior.
+    retirado_at: str | None = None
 
 
 # `PaginatedResponse` y `CursorPaginatedResponse` viven en `shared/dto/`
@@ -81,11 +86,13 @@ async def get_documentos(
 
     Los de una republicación confirmada (un anuncio TED del mismo contrato) son
     los de su canónica: TED no trae adjuntos, y son los que cita su ficha.
+
+    Los que la plataforma retiró o sustituyó salen al final con ``retirado_at``.
     """
     from services.dedupe import expediente_del_pliego
 
     pliego = await run_db(expediente_del_pliego, id_externo)
-    items = await run_db(_doc_repo.list_by_licitacion, pliego)
+    items = await run_db(_doc_repo.list_by_licitacion, pliego, incluir_retirados=True)
     return DocumentosResult(
         id_externo=id_externo,
         items=[DocumentoSummary.model_validate(d) for d in items],

@@ -501,6 +501,110 @@ def test_expedientes_pendientes_respeta_el_limite_y_prioriza_lo_no_intentado(
     assert list(_pendientes(limit=1)) == ["B-NUEVO"]
 
 
+def _attempts(licitacion_id: str) -> int:
+    from db.database import connect
+
+    with connect() as c:
+        fila = c.execute(
+            "SELECT attempts FROM acta_extracciones WHERE licitacion_id = %s", (licitacion_id,)
+        ).fetchone()
+    return int(fila[0])
+
+
+def test_attempts_cuenta_error_y_sin_tabla_seguidos_y_vuelve_a_cero(tmp_db: Any) -> None:
+    from db.database import connect
+
+    with connect() as c:
+        _licitacion(c, _LIC)
+        documento = _acta(c, _LIC)
+
+    pasos: list[tuple[ActaStatus, list[PuntuacionNueva], int]] = [
+        ("error", [], 1),
+        ("sin_tabla", [], 2),
+        ("error", [], 3),
+        ("ok", [_fila(documento)], 0),
+        ("sin_tabla", [], 1),
+        ("sin_acta", [], 0),
+    ]
+    for status, filas, esperado in pasos:
+        _guardar(_LIC, filas, status=status)
+        assert (status, _attempts(_LIC)) == (status, esperado)
+
+
+def test_attempts_no_suma_el_error_de_un_intento_que_la_cola_reintentara(tmp_db: Any) -> None:
+    from db.database import connect
+
+    with connect() as c:
+        _licitacion(c, _LIC)
+    _guardar(_LIC, [], status="sin_tabla")
+
+    for _ in range(2):
+        PuntuacionesActaRepository().guardar(
+            _LIC,
+            status="error",
+            extraction_version=_VERSION,
+            model="modelo-de-prueba",
+            documentos_leidos=0,
+            error_detail="tiempo agotado",
+            filas=[],
+            cuenta_intento=False,
+        )
+
+    assert _attempts(_LIC) == 1
+
+
+def test_expedientes_pendientes_no_reencola_lo_que_llego_al_tope(tmp_db: Any) -> None:
+    """Con 3 lecturas seguidas en ``error`` o ``sin_tabla`` no vuelve, ni por versión."""
+    from db.database import connect
+
+    for i, lic in enumerate(("ERR-2", "ERR-3", "SIN-3", "VIEJA-3")):
+        _expediente_seguido(lic, f"tope{i}@example.test")
+    with connect() as c:
+        _acta_con_estado(c, "SIN-3", "https://placsp.example/a1.pdf", "extracted")
+        _acta_con_estado(c, "SIN-3", "https://placsp.example/a2.pdf", "pending")
+    for _ in range(2):
+        _guardar("ERR-2", [], status="error", error_detail="tiempo agotado")
+    for _ in range(3):
+        _guardar("ERR-3", [], status="error", error_detail="tiempo agotado")
+        _guardar("SIN-3", [], status="sin_tabla")
+        _guardar("VIEJA-3", [], status="error", version="acta-puntuaciones-v0")
+
+    assert _pendientes() == {"ERR-2": False}
+    con_tope_mayor = PuntuacionesActaRepository().expedientes_pendientes(
+        extraction_version=_VERSION, max_intentos=4
+    )
+    assert {f["licitacion_id"] for f in con_tope_mayor} == {"ERR-2", "ERR-3", "SIN-3", "VIEJA-3"}
+
+
+def test_expedientes_pendientes_un_acta_que_cambia_reabre_el_tope(tmp_db: Any) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from db.database import connect
+
+    _expediente_seguido("LIC-A", "reabre@example.test")
+    with connect() as c:
+        documento = _acta(c, "LIC-A")
+    for _ in range(3):
+        _guardar("LIC-A", [], status="error", error_detail="tiempo agotado")
+    assert _pendientes() == {}
+
+    # Dentro del minuto de margen (relojes de app y base distintos) no reabre.
+    with connect() as c:
+        c.execute(
+            "UPDATE documentos SET updated_at = %s WHERE id = %s",
+            ((datetime.now(UTC) + timedelta(seconds=20)).isoformat(), documento),
+        )
+    assert _pendientes() == {}
+
+    # Lo que haría reintentar una descarga o llegar el acta de nuevo: ``updated_at``
+    # se mueve después de la última lectura (el trigger de v159 lo copia a ``_ts``).
+    despues = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
+    with connect() as c:
+        c.execute("UPDATE documentos SET updated_at = %s WHERE id = %s", (despues, documento))
+
+    assert _pendientes() == {"LIC-A": True}
+
+
 # ── adjudicatarios_por_lote ─────────────────────────────────────────────────
 
 

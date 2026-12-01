@@ -429,7 +429,7 @@ def licitaciones_con_pasaje(
                 FROM documento_chunks dc
                 JOIN documentos d ON d.id = dc.documento_id
                 {join_ambito}
-                WHERE dc.search_vector @@ {tsq}{_y(clausulas)}
+                WHERE dc.search_vector @@ {tsq} AND d.retirado_at IS NULL{_y(clausulas)}
                   AND {exclude_duplicados_presentacion_sql("d.licitacion_id")}
                 LIMIT %s
             ) m
@@ -466,6 +466,7 @@ def mejores_pasajes(
             FROM documento_chunks dc
             JOIN documentos d ON d.id = dc.documento_id
             WHERE d.licitacion_id = ANY(%s) AND dc.search_vector @@ {tsq}
+              AND d.retirado_at IS NULL
             ORDER BY d.licitacion_id, ts_rank_cd(dc.search_vector, {tsq}) DESC, dc.id
         )
         SELECT m.licitacion_id, m.documento_id, m.tipo, m.filename,
@@ -532,7 +533,7 @@ def pasajes_de_contexto(
             FROM documento_chunks dc
             JOIN documentos d ON d.id = dc.documento_id
             CROSS JOIN consulta c
-            WHERE d.licitacion_id = ANY(%s) AND d.tipo <> 'acta'
+            WHERE d.licitacion_id = ANY(%s) AND d.tipo <> 'acta' AND d.retirado_at IS NULL
               AND COALESCE(dc.texto, '') <> ''
         ) f
         WHERE puesto = 1

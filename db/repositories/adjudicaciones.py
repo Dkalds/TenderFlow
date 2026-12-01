@@ -12,6 +12,7 @@ from db.sql_fragments import (
     BASE_COMPARABLE_SQL,
     escape_like,
     exclude_duplicados_sql,
+    exclude_ted_pendiente_sql,
     excluir_contratos_menores_sql,
     fecha_fin_sql,
     instante_sql,
@@ -689,8 +690,8 @@ class AdjudicacionRepository:
         El SQL vivía en ``services/ml/retencion_labels.py``; se movió aquí al
         sacar ese módulo del ratchet TID251 (ADR-022: todo el SQL en ``db/``).
         """
-        # S608 no aplica: los dos fragmentos interpolados (fecha_fin_sql,
-        # exclude_duplicados_sql) son constantes de código, sin datos de usuario.
+        # S608 no aplica: los fragmentos interpolados (fecha_fin_sql y las dos
+        # exclusiones de duplicados) son constantes de código, sin datos de usuario.
         sql = f"""
             SELECT a.licitacion_id, a.empresa_id, a.nombre, a.fecha_adjudicacion,
                    a.importe_adjudicado, l.organo_contratacion AS organo, l.cpv,
@@ -699,6 +700,7 @@ class AdjudicacionRepository:
             FROM adjudicaciones a
             JOIN licitaciones l ON l.id_externo = a.licitacion_id
             WHERE a.fecha_adjudicacion IS NOT NULL AND {exclude_duplicados_sql()}
+              AND {exclude_ted_pendiente_sql()}
             ORDER BY {instante_sql("adjudicaciones", "fecha_adjudicacion", "a")} ASC
         """
         with connect_read() as c:
