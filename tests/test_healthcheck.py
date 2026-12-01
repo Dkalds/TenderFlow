@@ -400,6 +400,7 @@ def test_las_entradas_agotadas_no_cuentan_para_el_umbral_de_la_dlq(tmp_db):
     assert not any(w.startswith("dlq_above_threshold") for w in result["warnings"])
     assert {"name": "dlq_below_threshold", "ok": True} in result["checks"]
     assert (result["info"]["dlq_abiertas"], result["info"]["dlq_agotadas"]) == (1, 6)
+    assert result["info"]["dlq_unresolved"] == 7  # sigue siendo el total
 
 
 def test_healthcheck_degraded_when_empresa_resolution_below_threshold(tmp_db):

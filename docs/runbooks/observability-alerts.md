@@ -388,8 +388,10 @@ termina bien y nunca ha dejado cursor: no ha leído ni un aviso de su feed
 (`euskadi_rss` hasta el 2026-12-01, porque no sabía leer sus enlaces). Se
 diagnostica pasando el feed real por el conector, no relanzando la pasada.
 
-Hay dos casos que solo avisan durante las 24 h siguientes a producirse
-(`VENTANA_AVISO_UNICO_HORAS`) y después pasan a `info.fuentes_frescura`. El
+Hay dos casos que solo avisan durante las 24 h siguientes a que el healthcheck
+los vea por primera vez (`VENTANA_AVISO_UNICO_HORAS`; la marca se guarda en
+`job_locks`, con nombre `healthcheck:…`) y después pasan a
+`info.fuentes_frescura`. El
 primero es una fuente opcional atrasada, que queda en `atrasadas_ya_avisadas`:
 se decide una vez si se arregla o se apaga (una fuente apagada escribe
 `disabled` y no avisa). El segundo es `lote_interrumpido:bulk_YYYYMM`, un lote histórico

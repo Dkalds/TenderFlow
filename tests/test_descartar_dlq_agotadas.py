@@ -50,7 +50,7 @@ def test_sin_aplicar_solo_cuenta(dlq, capsys) -> None:
     assert _main() == 0
 
     assert _resueltas() == set()
-    assert "Se descartarían 2 entradas" in capsys.readouterr().out
+    assert "Agotadas que se descartarían: 2." in capsys.readouterr().out
 
 
 def test_aplicar_descarta_las_agotadas_y_no_las_abiertas(dlq) -> None:

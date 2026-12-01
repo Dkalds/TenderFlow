@@ -18,8 +18,8 @@ julio a septiembre, ya cerrados, y 16 ``ConnectTimeout`` del TACRC.
     python scripts/descartar_dlq_agotadas.py --antes-de 2026-10-01  # cuenta las viejas
     python scripts/descartar_dlq_agotadas.py --aplicar              # descarta
 
-Requiere ``DATABASE_URL``. Las abiertas no se tocan nunca. Es idempotente: una
-segunda pasada no encuentra nada que descartar.
+Requiere ``DATABASE_URL``. Solo selecciona agotadas; las abiertas no se listan.
+Es idempotente: una segunda pasada no encuentra nada que descartar.
 """
 
 from __future__ import annotations
@@ -67,8 +67,7 @@ def main(argv: list[str] | None = None) -> int:
             entradas.append(fila)
 
     grupos = Counter((str(f["fuente"]), str(f.get("error_type") or "")) for f in entradas)
-    verbo = "Descartadas" if args.aplicar else "Se descartarían"
-    print(f"{verbo} {len(entradas)} entradas agotadas de la DLQ.")
+    print(f"Agotadas que se descartarían: {len(entradas)}.")
     for (fuente, error_type), n in grupos.most_common():
         print(f"  {n:>5}  {fuente:<32} {error_type}")
 
@@ -77,14 +76,20 @@ def main(argv: list[str] | None = None) -> int:
             print("Sin escribir nada. Repetí con --aplicar.")
         return 0
 
+    descartadas = 0
     for fila in entradas:
-        if discard(int(fila["id"])) == "agotada":
+        previo = discard(int(fila["id"]))
+        # Como la consola: se audita todo lo que se cierra. Una que alguien
+        # reencoló mientras tanto llega «abierta» y se cierra igual, con rastro.
+        if previo in ("abierta", "agotada"):
+            descartadas += 1
             log_event(
                 event_type=DLQ_DISCARDED,
                 actor="script:descartar_dlq_agotadas",
                 resource=f"failed_extraction:{fila['id']}",
-                detail="estado_previo=agotada",
+                detail=f"estado_previo={previo}",
             )
+    print(f"Descartadas: {descartadas}.")
     return 0
 
 

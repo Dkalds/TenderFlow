@@ -169,14 +169,17 @@ def _comprobar_vista_canonicas(
 ESTADO_FUENTE_APAGADA = "disabled"
 
 #: Horas que un fallo que no pide arreglo inmediato sigue saliendo como aviso
-#: después de producirse: una fuente opcional que se pasa de su umbral, un lote
-#: que quedó colgado. Cubre más de una pasada del cron de seis horas, y la
-#: huella del correo degradado (:func:`_clave_aviso_degradado`) hace que salga
-#: un solo correo. Pasado ese plazo, el caso sigue en ``info`` y en el panel de
-#: fuentes, pero deja de avisar.
-#: shortcut: ventana por reloj, no por «ya se avisó»; si el healthcheck no
-#: corre en 24 h el aviso se pierde. Si pasa, guardar lo avisado en job_locks.
+#: desde que el healthcheck lo vio por primera vez: una fuente opcional que se
+#: pasa de su umbral, un lote que quedó colgado. Cubre más de una pasada del
+#: cron de seis horas, y la huella del correo degradado
+#: (:func:`_clave_aviso_degradado`) hace que salga un solo correo. Pasado ese
+#: plazo, el caso sigue en ``info`` y en el panel de fuentes, pero deja de avisar.
 VENTANA_AVISO_UNICO_HORAS = 24
+
+#: Cuánto se recuerda que un fallo ya se vio desde la última vez que se vio
+#: (``db.job_locks.visto_desde``). Más que cualquier hueco entre pasadas del
+#: healthcheck: si se olvida mientras sigue igual, vuelve a avisar 24 h.
+MEMORIA_AVISO_UNICO_S = 7 * 86_400
 
 #: Horas en ``running`` a partir de las que un lote histórico (``bulk_YYYYMM``)
 #: murió sin cerrar su fila: ``scrape-bulk.yml`` corta a las 4 h y un job de
@@ -203,6 +206,7 @@ def comprobar_frescura_fuentes(
     repo: Any | None = None,
     *,
     ahora: datetime | None = None,
+    visto_desde: Callable[..., str] | None = None,
 ) -> dict[str, Any]:
     """Frescura por fuente registrada, contra su propio ``max_lag_hours``.
 
@@ -218,9 +222,12 @@ def comprobar_frescura_fuentes(
     - ``atrasada``: hay registro pero el último run exitoso supera su umbral
       (o no hubo ninguno pese a existir la fila). **Avisa.** Una fuente
       ``opcional`` avisa solo durante :data:`VENTANA_AVISO_UNICO_HORAS`
-      después de pasarse de su umbral; luego queda en ``atrasadas_ya_avisadas``:
-      que falte no rompe el producto, y la decisión (arreglarla o apagarla) se
-      toma una vez. TACRC salió en cada pasada del 2026-11-13 al 12-01.
+      desde que se la vio atrasada con ese último éxito; luego queda en
+      ``atrasadas_ya_avisadas``: que falte no rompe el producto, y la decisión
+      (arreglarla o apagarla) se toma una vez. TACRC salió en cada pasada del
+      2026-11-13 al 12-01. La ventana no se mide desde el último éxito: una
+      opcional que vuelve de estar apagada y falla lleva meses «atrasada» y
+      tiene que avisar igual.
     - ``apagada``: la fuente escribió ``status='disabled'`` — le falta su
       variable de entorno obligatoria y lo dijo. No avisa.
     - ``sin_registro``: no hay fila. Avisa salvo que la fuente sea
@@ -240,13 +247,13 @@ def comprobar_frescura_fuentes(
       descubrimiento: su cursor avanza con cada aviso leído, pase o no el
       filtro tecnológico.
 
-    Las filas que no son de una fuente registrada son lotes históricos
-    (``bulk_YYYYMM``), sin frescura que medir. Lo único que se mira de ellos es
-    que no se queden en ``running``: más de :data:`LOTE_INTERRUMPIDO_HORAS` es
-    una pasada que murió y dejó el mes a medias. Avisa como
-    ``lotes_interrumpidos`` durante :data:`VENTANA_AVISO_UNICO_HORAS` y luego
-    queda en ``lotes_interrumpidos_ya_avisados`` (``bulk_202611``, colgado
-    desde el 2026-11-10, no salía en ningún aviso).
+    Los lotes históricos (``bulk_YYYYMM``, ``<conector>_bulk_YYYYMM``) no
+    tienen frescura que medir. Lo único que se mira de ellos es que no se queden
+    en ``running``: más de :data:`LOTE_INTERRUMPIDO_HORAS` es una pasada que
+    murió y dejó el mes a medias. Avisa como ``lotes_interrumpidos`` durante
+    :data:`VENTANA_AVISO_UNICO_HORAS` desde que se vio y luego queda en
+    ``lotes_interrumpidos_ya_avisados`` (``bulk_202611``, colgado desde el
+    2026-11-10, no salía en ningún aviso).
 
     Las fuentes con ``estado == "fuera_de_alcance"`` (T7/D16) no se miden ni
     aparecen en el detalle: están declaradas fuera del producto en
@@ -257,6 +264,9 @@ def comprobar_frescura_fuentes(
         repo: Repositorio de salud. Inyectable para probar sin BD; por defecto
             ``SourceHealthRepository``.
         ahora: Momento de referencia (UTC). Inyectable por lo mismo.
+        visto_desde: Memoria de «cuándo se vio por primera vez» de los avisos
+            de una vez. Inyectable por lo mismo; por defecto
+            ``db.job_locks.visto_desde``.
 
     Returns:
         Dict con ``atrasadas``, ``atrasadas_ya_avisadas``, ``apagadas``,
@@ -271,8 +281,18 @@ def comprobar_frescura_fuentes(
 
         repo = SourceHealthRepository()
 
+    from db.job_locks import visto_desde as visto_en_bd
+
+    marcar = visto_desde or visto_en_bd
     momento = ahora or datetime.now(UTC)
     filas = {str(fila.get("source")): fila for fila in repo.list_health()}
+
+    def avisa(clave: str) -> bool:
+        """¿Está ``clave`` dentro de su ventana desde la primera vez que se vio?"""
+        desde = instante_utc(
+            marcar(f"healthcheck:{clave}", ttl_seconds=MEMORIA_AVISO_UNICO_S, holder="healthcheck")
+        )
+        return desde is None or momento - desde <= timedelta(hours=VENTANA_AVISO_UNICO_HORAS)
 
     atrasadas: list[str] = []
     atrasadas_ya_avisadas: list[str] = []
@@ -311,10 +331,11 @@ def comprobar_frescura_fuentes(
             # Un run que no termina tapa cualquier otra lectura: es lo primero
             # que hay que arreglar, y medir el dato encima sería ruido.
             entrada["estado"] = "atrasada"
+            # Sin fecha de éxito no hay con qué fechar el fallo: avisa siempre.
             ya_avisada = (
                 fuente.opcional
                 and lag is not None
-                and lag > fuente.max_lag_hours + VENTANA_AVISO_UNICO_HORAS
+                and not avisa(f"fuente_atrasada:{fuente.source_id}:{fila['last_success_at']}")
             )
             (atrasadas_ya_avisadas if ya_avisada else atrasadas).append(fuente.source_id)
             continue
@@ -340,17 +361,18 @@ def comprobar_frescura_fuentes(
 
         entrada["estado"] = "fresca"
 
-    registradas = {fuente.source_id for fuente in REGISTERED_SOURCES}
+    from services.source_health import LOTE_HISTORICO_RE
+
     lotes_interrumpidos: list[str] = []
     lotes_ya_avisados: list[str] = []
     for source, fila in filas.items():
-        if source in registradas or fila.get("status") != "running":
+        if not LOTE_HISTORICO_RE.search(source) or fila.get("status") != "running":
             continue
         horas = _lag_horas(fila.get("last_started_at"), momento)
         if horas is None or horas <= LOTE_INTERRUMPIDO_HORAS:
             continue
-        reciente = horas <= LOTE_INTERRUMPIDO_HORAS + VENTANA_AVISO_UNICO_HORAS
-        (lotes_interrumpidos if reciente else lotes_ya_avisados).append(source)
+        nuevo = avisa(f"lote_interrumpido:{source}:{fila['last_started_at']}")
+        (lotes_interrumpidos if nuevo else lotes_ya_avisados).append(source)
 
     return {
         "atrasadas": atrasadas,

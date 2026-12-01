@@ -160,3 +160,28 @@ class TestDoubleAcquireSafety:
 
         assert acquire("retention_cleanup", ttl_seconds=600, holder="plane_a") is True
         assert acquire("retention_cleanup", ttl_seconds=600, holder="plane_b") is False
+
+
+class TestVistoDesde:
+    """Memoria de «desde cuándo se ve» de los avisos de una vez del healthcheck."""
+
+    def test_mientras_se_sigue_viendo_conserva_la_primera_vez(self) -> None:
+        from db.job_locks import visto_desde
+
+        primera = visto_desde("aviso", ttl_seconds=60)
+
+        assert visto_desde("aviso", ttl_seconds=60) == primera
+        assert is_held("aviso")
+
+    def test_si_dejo_de_verse_y_caduco_vuelve_a_contar_como_nuevo(self) -> None:
+        from db.job_locks import visto_desde
+
+        antes = datetime.now(UTC) - timedelta(days=30)
+        with connect() as conn:
+            conn.execute(
+                "INSERT INTO job_locks (name, acquired_at, expires_at, holder) "
+                "VALUES ('aviso', %s, %s, 'healthcheck')",
+                (antes.isoformat(), (antes + timedelta(days=7)).isoformat()),
+            )
+
+        assert visto_desde("aviso", ttl_seconds=60) > antes.isoformat()
