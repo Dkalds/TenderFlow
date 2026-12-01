@@ -54,15 +54,23 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from db.database import connect_read
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
+from db.repositories.aggregates.overview import KpisOverview
 from db.repositories.base import csv_values, loose_distinct_strings
 from observability.logging import get_logger
 from shared.dates import instante_utc
 
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
+
 log = get_logger(__name__)
+
+#: Fila de ``kpi_snapshots`` sin ``computed_at``: ``metrica`` y ``dimension``
+#: son texto, ``valor`` un número y ``valor_text`` un JSON serializado.
+FilaOverview = dict[str, float | str | None]
 
 OV_KPIS: Final = "ov_kpis"
 OV_ADJ_INDICADORES: Final = "ov_adj_indicadores"
@@ -130,7 +138,7 @@ class OverviewSnapshot:
     computed_at: str
     # Misma forma que ``AggregateRepository.overview_kpis``: total (int),
     # importe_total/importe_medio (float), organos (int).
-    kpis: dict[str, Any] | None
+    kpis: KpisOverview | None
     adj_indicadores: dict[str, float | None] | None
     tasa_anulacion: tuple[int, int] | None
     importe_p75: float | None
@@ -164,7 +172,7 @@ def _fila(
     valor: float | None = None,
     valor_text: str | None = None,
     dimension: str = _DIMENSION,
-) -> dict[str, Any]:
+) -> FilaOverview:
     """Fila de ``kpi_snapshots`` sin ``computed_at``.
 
     ``db.kpi_precompute.compute_all_kpis`` se lo añade antes de que
@@ -179,7 +187,7 @@ def _fila(
 
 
 @contextmanager
-def _aislado(conn: Any, nombre: str) -> Iterator[None]:
+def _aislado(conn: _PgConnAdapter, nombre: str) -> Iterator[None]:
     """Punto de guardado: un fallo dentro no aborta la transacción del precálculo.
 
     Las variantes son un extra del snapshot global y se calculan en la misma
@@ -199,8 +207,8 @@ def _aislado(conn: Any, nombre: str) -> Iterator[None]:
 
 
 def _filas_variantes_tecnologia(
-    conn: Any, repo: AggregateRepository, *, hace_365d_iso: str
-) -> list[dict[str, Any]]:
+    conn: _PgConnAdapter, repo: AggregateRepository, *, hace_365d_iso: str
+) -> list[FilaOverview]:
     """Filas de las variantes por tecnología, o las que se hayan podido calcular.
 
     Cada variante se calcula con **las mismas llamadas** que el camino en vivo
@@ -218,7 +226,7 @@ def _filas_variantes_tecnologia(
         log.warning("kpi_snapshot_top_tecnologias_fallido", exc_info=True)
         return []
 
-    filas: list[dict[str, Any]] = []
+    filas: list[FilaOverview] = []
     for codigo in codigos:
         filtros = LicitacionesFilters(tecnologia=codigo)
         try:
@@ -244,7 +252,7 @@ def _filas_variantes_tecnologia(
     return filas
 
 
-def compute_overview_snapshot_rows(conn: Any) -> list[dict[str, Any]]:
+def compute_overview_snapshot_rows(conn: _PgConnAdapter) -> list[FilaOverview]:
     """Calcula las métricas ``ov_*`` y la lista de CPV, listas para persistir.
 
     Se llama desde ``db/kpi_precompute.py`` (``compute_all_kpis``), que las
@@ -369,6 +377,27 @@ def _tasa_par(raw: str | None) -> tuple[int, int] | None:
     return (int(tasa["anul"]), int(tasa["total"])) if tasa is not None else None
 
 
+def _kpis_tipado(raw: str | None) -> KpisOverview | None:
+    """Los KPIs del snapshot con la forma de ``overview_kpis``, o ``None``.
+
+    Un valor que no se lee como número cuenta como snapshot ilegible: la pieza
+    se recalcula en vivo, igual que con una clave ausente.
+    """
+    kpis = _json_dict(raw, requiere=_KPIS_KEYS)
+    if kpis is None:
+        return None
+    try:
+        return KpisOverview(
+            total=int(kpis["total"]),
+            importe_total=float(kpis["importe_total"]),
+            importe_medio=float(kpis["importe_medio"]),
+            organos=int(kpis["organos"]),
+        )
+    except (TypeError, ValueError):
+        log.warning("kpi_snapshot_kpis_ilegibles")
+        return None
+
+
 def _adj_tipado(raw: str | None) -> dict[str, float | None] | None:
     """Los indicadores de adjudicaciones con sus valores como ``float``.
 
@@ -398,7 +427,7 @@ def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> Over
     activas_raw = valores[OV_TOTAL_ACTIVAS][0]
     return OverviewSnapshot(
         computed_at=computed_at,
-        kpis=_json_dict(valores[OV_KPIS][1], requiere=_KPIS_KEYS),
+        kpis=_kpis_tipado(valores[OV_KPIS][1]),
         adj_indicadores=_adj_tipado(valores[OV_ADJ_INDICADORES][1]),
         tasa_anulacion=_tasa_par(valores[OV_TASA_ANULACION][1]),
         # `valor` NULL es legítimo aquí: corpus sin ningún importe. Se propaga
@@ -448,7 +477,7 @@ def _read_overview_variante(codigo: str, *, max_age_seconds: int) -> OverviewSna
     computed_at, valores = leido
     return OverviewSnapshot(
         computed_at=computed_at,
-        kpis=_json_dict(valores[OV_KPIS][1], requiere=_KPIS_KEYS),
+        kpis=_kpis_tipado(valores[OV_KPIS][1]),
         adj_indicadores=read_adj_indicadores_snapshot(max_age_seconds=max_age_seconds),
         tasa_anulacion=_tasa_par(valores[OV_TASA_ANULACION][1]),
         importe_p75=None,
