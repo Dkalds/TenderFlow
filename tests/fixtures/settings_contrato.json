@@ -1408,6 +1408,14 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "RETENTION_DOCUMENTO_BLOBS_MESES": {
+      "alias": "None",
+      "default": "24",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "RETENTION_DOMAIN_EVENTS_DAYS": {
       "alias": "None",
       "default": "365",
