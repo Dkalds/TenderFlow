@@ -43,11 +43,14 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
 from observability.runtime_metrics import documentos_embeddings_errores_total
+
+if TYPE_CHECKING:
+    from db.repositories.documentos import DocumentoPorTrocear
 
 log = get_logger(__name__)
 
@@ -195,7 +198,7 @@ def _paginas_del_documento(repo: Any, documento_id: int) -> list[tuple[int, int]
 
 def _embeber_documentos(
     repo: Any,
-    candidatos: list[dict[str, Any]],
+    candidatos: list[DocumentoPorTrocear],
     counts: dict[str, int],
     *,
     inicio: float | None = None,
@@ -273,7 +276,7 @@ def _run_embed_phase(
     }
 
     candidatos = repo.list_extracted_without_chunks(limit=limit)
-    obsoletos: list[dict[str, Any]] = []
+    obsoletos: list[DocumentoPorTrocear] = []
     if len(candidatos) < limit and settings.EMBEDDING_VERSION:
         try:
             obsoletos = repo.documentos_con_embedding_obsoleto(

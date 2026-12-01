@@ -334,6 +334,44 @@ class DocumentoPendiente(TypedDict):
     blob_key: str | None
 
 
+class PaginaDocumento(TypedDict):
+    """Una fila de :meth:`DocumentosRepository.list_pages`."""
+
+    documento_id: int
+    page_number: int
+    texto: str
+    start_offset: int
+    end_offset: int
+    ocr: bool
+
+
+class DocumentoPorTrocear(TypedDict):
+    """Documento extraído candidato a chunks (sin ellos, o con embedding obsoleto)."""
+
+    id: int
+    licitacion_id: str
+    texto: str | None
+
+
+class ChunksPorVersion(TypedDict):
+    """Chunks con embedding de una ``embedding_version`` (``desconocida`` si es NULL)."""
+
+    version: str
+    n: int
+
+
+class CoberturaFormato(TypedDict):
+    """Documentos de un ``content_type`` por estado (:meth:`formato_counts`)."""
+
+    content_type: str | None
+    total: int
+    extracted: int
+    unsupported: int
+    sin_texto: int
+    error: int
+    pendientes: int
+
+
 class DocumentoMeta(TypedDict):
     """Una fila de :meth:`DocumentosRepository.list_by_licitacion` (sin ``texto``)."""
 
@@ -1371,7 +1409,7 @@ class DocumentosRepository:
                         page_rows,
                     )
 
-    def list_pages(self, documento_id: int) -> list[dict[str, Any]]:
+    def list_pages(self, documento_id: int) -> list[PaginaDocumento]:
         """Páginas extraídas y offsets, en orden documental."""
         with connect_read() as c:
             cur = c.execute(
@@ -1379,7 +1417,7 @@ class DocumentosRepository:
                 "FROM documento_pages WHERE documento_id = %s ORDER BY page_number",
                 (documento_id,),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(PaginaDocumento, rows_to_dicts(cur))
 
     def list_pages_by_licitacion(
         self, licitacion_id: str, *, tipos: frozenset[str] = TIPOS_PLIEGO
@@ -1757,7 +1795,7 @@ class DocumentosRepository:
 
     # ── documento_chunks (F8: chunking + embeddings) ────────────────────
 
-    def list_extracted_without_chunks(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_extracted_without_chunks(self, limit: int = 50) -> list[DocumentoPorTrocear]:
         """Documentos con texto extraído que aún no tienen chunks generados.
 
         Selección deliberadamente simple ("sin chunks" = candidato): en el
@@ -1780,7 +1818,7 @@ class DocumentosRepository:
                 "ORDER BY updated_at LIMIT %s",
                 (max(1, min(int(limit), 1000)),),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(DocumentoPorTrocear, rows_to_dicts(cur))
 
     def replace_chunks(
         self,
@@ -1850,7 +1888,7 @@ class DocumentosRepository:
 
     def documentos_con_embedding_obsoleto(
         self, version_vigente: str, *, limit: int = 50
-    ) -> list[dict[str, Any]]:
+    ) -> list[DocumentoPorTrocear]:
         """Documentos cuyos chunks no están en la versión vigente (C5.7).
 
         Incluye los de versión ``NULL`` —los escritos antes de v120, de origen
@@ -1872,9 +1910,9 @@ class DocumentosRepository:
                 ") ORDER BY d.updated_at LIMIT %s",
                 (version_vigente, max(1, min(int(limit), 1000))),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(DocumentoPorTrocear, rows_to_dicts(cur))
 
-    def chunks_por_version(self) -> list[dict[str, Any]]:
+    def chunks_por_version(self) -> list[ChunksPorVersion]:
         """`[{version, n}]` de los chunks con embedding. Lo imprime el informe.
 
         Sin esta cuenta, «cambiar de modelo» es una operación sin progreso
@@ -1886,7 +1924,7 @@ class DocumentosRepository:
                 "FROM documento_chunks WHERE embedding IS NOT NULL "
                 "GROUP BY 1 ORDER BY 2 DESC"
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ChunksPorVersion, rows_to_dicts(cur))
 
     # ── Lectura para el contexto LLM (resumen IA + chat contextualizado) ─
     # ``list_by_licitacion`` (más arriba) sirve tanto al bloque Documentos de
@@ -2117,7 +2155,7 @@ class DocumentosRepository:
             counts["con_binario"] = int(row[0] if row else 0)
         return counts
 
-    def formato_counts(self) -> list[dict[str, Any]]:
+    def formato_counts(self) -> list[CoberturaFormato]:
         """Desglose de ``documentos`` por ``content_type`` (S8.2).
 
         Es la métrica que dice cuánta cobertura falta y de qué formato: sin
@@ -2142,4 +2180,4 @@ class DocumentosRepository:
                 "                 AND tipo <> 'acta') AS pendientes "
                 "FROM documentos GROUP BY content_type ORDER BY total DESC, content_type"
             )
-            return rows_to_dicts(cur)
+            return typed_rows(CoberturaFormato, rows_to_dicts(cur))
