@@ -104,7 +104,7 @@ def lookup_active_key(key_hash: str) -> ApiKeyRecord | None:
         return None
     return ApiKeyRecord(
         key_id=int(row["id"]),
-        user_id=int(row["user_id"]) if row.get("user_id") is not None else None,
+        user_id=row["user_id"],
         expires_at=row.get("expires_at"),
         scopes=str(row.get("scopes") or "*"),
     )
