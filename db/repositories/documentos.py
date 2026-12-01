@@ -345,6 +345,20 @@ class PaginaDocumento(TypedDict):
     ocr: bool
 
 
+class PaginaConCita(TypedDict):
+    """Página de un documento de la licitación con lo que hace falta para citarla."""
+
+    documento_id: int
+    page_number: int
+    texto: str
+    start_offset: int
+    end_offset: int
+    ocr: bool
+    tipo: str
+    filename: str | None
+    uri: str
+
+
 class DocumentoPorTrocear(TypedDict):
     """Documento extraído candidato a chunks (sin ellos, o con embedding obsoleto)."""
 
@@ -1421,7 +1435,7 @@ class DocumentosRepository:
 
     def list_pages_by_licitacion(
         self, licitacion_id: str, *, tipos: frozenset[str] = TIPOS_PLIEGO
-    ) -> list[dict[str, Any]]:
+    ) -> list[PaginaConCita]:
         """Páginas de los documentos de una licitación, con metadatos de cita.
 
         Por defecto solo las de los pliegos (:data:`TIPOS_PLIEGO`): la ficha, la
@@ -1438,7 +1452,7 @@ class DocumentosRepository:
                 "ORDER BY d.id, dp.page_number",
                 (licitacion_id, list(tipos)),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(PaginaConCita, rows_to_dicts(cur))
 
     def mark_error(self, documento_id: int, *, error_detail: str) -> None:
         """Descarga o extracción fallida — no rompe el resto del batch."""

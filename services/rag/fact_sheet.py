@@ -14,7 +14,7 @@ from annotated_types import MaxLen
 from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 
-from db.repositories.documentos import TIPOS_PLIEGO, DocumentosRepository
+from db.repositories.documentos import TIPOS_PLIEGO, DocumentosRepository, PaginaConCita
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from llm.client import DEFAULT_MODEL, stream_llm_response
 from llm.json_utils import extract_json_object, extract_json_object_admitiendo_corte
@@ -234,9 +234,7 @@ no haya evidencia.
 """.strip()
 
 
-def _page_score(
-    page: dict[str, Any], terminos: tuple[str, ...] = _TOPIC_TERMS + _TECH_TERMS
-) -> int:
+def _page_score(page: PaginaConCita, terminos: tuple[str, ...] = _TOPIC_TERMS + _TECH_TERMS) -> int:
     text = str(page.get("texto") or "").casefold()
     return sum(text.count(term.casefold()) for term in terminos)
 
@@ -297,9 +295,7 @@ def _puntuacion_pgvector(licitacion_id: str) -> dict[tuple[int, int], float] | N
     return puntos or None
 
 
-def _seleccion_general(
-    licitacion_id: str, pages: list[dict[str, object]]
-) -> list[dict[str, object]]:
+def _seleccion_general(licitacion_id: str, pages: list[PaginaConCita]) -> list[PaginaConCita]:
     """Páginas de la pasada general: por pgvector si está encendido y hay con qué."""
     from config.settings import settings
 
@@ -315,14 +311,14 @@ def _seleccion_general(
 
 
 def _select_pages(
-    pages: list[dict[str, Any]],
+    pages: list[PaginaConCita],
     *,
     terminos: tuple[str, ...] = _TOPIC_TERMS + _TECH_TERMS,
     puntuacion: Mapping[tuple[int, int], float] | None = None,
     con_portadas: bool = True,
     presupuesto: int | None = None,
     max_paginas: int | None = None,
-) -> list[dict[str, Any]]:
+) -> list[PaginaConCita]:
     """Selecciona portadas del pliego + páginas densas en ``terminos``.
 
     Con ``puntuacion`` (``(documento_id, page_number)`` → cercanía), ordena por
@@ -358,7 +354,7 @@ def _select_pages(
             int(p["page_number"]),
         ),
     )
-    selected: list[dict[str, Any]] = []
+    selected: list[PaginaConCita] = []
     used = 0
     for page in ranked:
         text = str(page.get("texto") or "").strip()
@@ -531,7 +527,7 @@ def _cita_en_texto(fragmentos: list[str], texto_normalizado: str) -> bool:
 
 def _validated_evidence(
     evidence: EvidenceRef,
-    page_index: dict[tuple[int, int], dict[str, Any]],
+    page_index: Mapping[tuple[int, int], PaginaConCita],
 ) -> EvidenceRef | None:
     """La cita, si existe literalmente en el pliego; ``None`` si no.
 
@@ -712,7 +708,7 @@ def _parse_facts(payload: Mapping[str, object]) -> tuple[TenderFactSheet, int]:
 
 def _validate_fact_evidence(
     facts: TenderFactSheet,
-    pages: list[dict[str, Any]],
+    pages: list[PaginaConCita],
 ) -> tuple[TenderFactSheet, int]:
     """Descarta hechos sin una cita que exista literalmente en la página."""
     page_index = {(int(page["documento_id"]), int(page["page_number"])): page for page in pages}
@@ -1012,12 +1008,12 @@ class ExtraccionHechos:
     #: Hechos sin ninguna cita literal en el pliego (``_validate_fact_evidence``).
     inverificables: int
     #: Las páginas que vio el modelo, en orden de documento y página.
-    seleccionadas: list[dict[str, Any]]
+    seleccionadas: list[PaginaConCita]
 
 
 def _llamar_modelo(
     question: str,
-    selected: list[dict[str, Any]],
+    selected: list[PaginaConCita],
     *,
     licitacion_id: str,
     model: str,
@@ -1110,7 +1106,7 @@ def _nombre_documento(nombre: str) -> str:
     return " ".join(nombre.casefold().split())
 
 
-def _select_document_pages(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _select_document_pages(pages: list[PaginaConCita]) -> list[PaginaConCita]:
     """Las páginas de la pasada de documentos. Vacío si ninguna habla de ellos.
 
     Sin páginas que hablen de sobres ni de DEUC no se hace la llamada: sería
@@ -1127,7 +1123,7 @@ def _select_document_pages(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _extraer_documentos(
-    pages: list[dict[str, Any]],
+    pages: list[PaginaConCita],
     *,
     licitacion_id: str,
     model: str,
@@ -1179,8 +1175,8 @@ def _fusionar_documentos(
 
 
 def _extraer_de_seleccion(
-    pages: list[dict[str, Any]],
-    selected: list[dict[str, Any]],
+    pages: list[PaginaConCita],
+    selected: list[PaginaConCita],
     *,
     licitacion_id: str,
     model: str,
@@ -1218,7 +1214,7 @@ def _extraer_de_seleccion(
 
 
 def extraer_hechos(
-    pages: list[dict[str, Any]],
+    pages: list[PaginaConCita],
     *,
     licitacion_id: str,
     model: str = DEFAULT_MODEL,

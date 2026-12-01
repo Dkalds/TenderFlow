@@ -21,7 +21,7 @@ ninguna cadena con marcado viajando por la API.
 
 from __future__ import annotations
 
-from typing import Any, Final
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -119,7 +119,7 @@ def get_pagina(
     """
     from services.dedupe import expediente_del_pliego
 
-    paginas: list[dict[str, Any]] = _repo.list_pages_by_licitacion(
+    paginas = _repo.list_pages_by_licitacion(
         expediente_del_pliego(licitacion_id), tipos=_TIPOS_VISIBLES
     )
     del_documento = [p for p in paginas if int(p["documento_id"]) == documento_id]
