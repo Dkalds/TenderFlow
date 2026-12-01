@@ -16,7 +16,7 @@
 
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { CHART_SERIES } from "@/lib/chart-colors";
-import { cn, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 
 import { RED_ALTO, RED_ANCHO, type RedMarcada } from "../_hooks/utes-red";
 
@@ -135,31 +135,19 @@ function Leyenda() {
   );
 }
 
-/** De qué adjudicaciones salen los pares cuando el backend leyó solo las más recientes. */
-function alcanceDeLosPares(truncado: boolean, corte: string | null): string | null {
-  if (!truncado) return null;
-  return corte
-    ? `Cuentan las UTE adjudicadas después del ${formatDate(corte)}.`
-    : "Cuentan las UTE con fecha de adjudicación.";
-}
-
 export function UtesRed({
   red,
   isLoading,
   onElegir,
-  truncado = false,
-  corte = null,
+  alcance = null,
 }: {
   red: RedMarcada;
   isLoading: boolean;
   onElegir: (empresa: string) => void;
-  /** Los pares no salen de todas las UTE del ámbito, solo de las más recientes. */
-  truncado?: boolean;
-  /** Con `truncado`, el día de adjudicación desde el que (hacia atrás) ya no cuentan. */
-  corte?: string | null;
+  /** Con corte, de qué adjudicaciones salen los pares (`alcanceDeLosPares`). */
+  alcance?: string | null;
 }) {
   const pares = red.aristas.length;
-  const alcance = alcanceDeLosPares(truncado, corte);
   // Las resaltadas se pintan las últimas, para que queden encima del resto.
   const resaltadas = red.aristas.filter((arista) => arista.estado === "resaltada");
   const deFondo = red.aristas.filter((arista) => arista.estado !== "resaltada");
@@ -174,7 +162,7 @@ export function UtesRed({
           title="Ningún par de socios"
           hint={
             alcance
-              ? `Ninguna pareja de empresas ha firmado una UTE junta en ese tramo. ${alcance}`
+              ? `${alcance} Ninguna pareja de empresas ha firmado una UTE junta en ese tramo.`
               : "Ninguna pareja de empresas ha firmado una UTE junta en el ámbito actual."
           }
           height={RED_ALTO}
@@ -209,9 +197,10 @@ export function UtesRed({
             </svg>
           </div>
           <p className="mt-auto border-t border-divider pt-2.5 text-tf-meta text-muted-foreground">
+            {/* Con corte, «del ámbito» contradiría la frase del alcance que cierra el pie. */}
             {pares === 1
-              ? "El par con más UTE del ámbito. "
-              : `Los ${formatNumber(pares)} pares con más UTE del ámbito, no todos. `}
+              ? `El par con más UTE${alcance ? "" : " del ámbito"}. `
+              : `Los ${formatNumber(pares)} pares con más UTE${alcance ? "" : " del ámbito"}, no todos. `}
             Son empresas que licitaron juntas de verdad, no que coinciden en una zona.
             {alcance ? ` ${alcance}` : null}
           </p>

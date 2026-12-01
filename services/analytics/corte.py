@@ -9,6 +9,12 @@ ninguna de ese día o anterior— en vez de un día a medias.
 Por día y no por cadena porque en las columnas de fecha conviven
 ``2026-05-01`` y ``2026-05-01T10:00:00+00:00``: comparando el texto entero, el
 corte dejaba dentro parte del día que dice excluir.
+
+El orden de texto es cronológico solo si toda fecha empieza por
+``YYYY-MM-DD``: un ``31/12/2016`` legado ordenaría por encima de cualquier
+``20xx``. Lo garantizan el CHECK de formato de ``v59`` en toda escritura nueva y
+la medición del 2026-12-01 en producción: cero valores no ISO en
+``licitaciones.fecha_publicacion`` y en ``adjudicaciones.fecha_adjudicacion``.
 """
 
 from __future__ import annotations

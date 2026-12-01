@@ -68,7 +68,9 @@ def build_partnership_graph(
         node_importe[b] = node_importe.get(b, 0.0) + imp
 
     # Limit to top N nodes by importe
-    sorted_nodes = sorted(node_importe.items(), key=lambda x: x[1], reverse=True)
+    # Desempate por nombre: a igual importe, el corte en `top_nodes` no puede
+    # depender del orden en que llegaron las filas.
+    sorted_nodes = sorted(node_importe.items(), key=lambda x: (-x[1], x[0]))
     top_node_names = {name for name, _ in sorted_nodes[:top_nodes]}
 
     edges = [

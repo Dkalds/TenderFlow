@@ -249,18 +249,24 @@ describe("UTE — socios de una lectura con tope", () => {
     expect(screen.queryByText(/Cuentan las UTE/)).not.toBeInTheDocument();
   });
 
-  it("con corte el pie dice desde qué día cuentan", () => {
+  it("con corte la red y la lista dicen desde qué día cuentan, sin llamarlo «del ámbito»", () => {
     montar({ data: { ...RESPUESTA, socios_truncado: true, socios_corte: "2024-03-12" } });
-    expect(screen.getByText(/Cuentan las UTE adjudicadas después del 12 mar 2024\./)).toBeInTheDocument();
+    // La red (al pie del dibujo) y la lista (al pie de las filas): son los mismos pares.
+    expect(screen.getAllByText(/Cuentan las UTE adjudicadas después del 12 mar 2024\./)).toHaveLength(2);
+    expect(screen.getByText(/Los 3 pares con más UTE, no todos\./)).toBeInTheDocument();
+    expect(screen.queryByText(/pares con más UTE del ámbito/)).not.toBeInTheDocument();
   });
 
-  it("con corte y sin pares lo dice en el vacío", () => {
+  it("con corte y sin pares lo dicen los dos vacíos, sin proponer ampliar las fechas", () => {
     montar({ data: { ...SIN_UTE, socios_truncado: true, socios_corte: "2024-03-12" } });
     expect(
       screen.getByText(
-        "Ninguna pareja de empresas ha firmado una UTE junta en ese tramo. Cuentan las UTE adjudicadas después del 12 mar 2024.",
+        "Cuentan las UTE adjudicadas después del 12 mar 2024. Ninguna pareja de empresas ha firmado una UTE junta en ese tramo.",
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText("Cuentan las UTE adjudicadas después del 12 mar 2024.")).toBeInTheDocument();
+    // Los demás paneles sí lo proponen: ellos cuentan todo el ámbito, sin corte.
+    expect(screen.queryByText(/para ver quién se alía con quién/)).not.toBeInTheDocument();
   });
 });
 

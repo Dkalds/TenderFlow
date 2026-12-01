@@ -49,27 +49,52 @@ def test_con_el_corte_en_las_sin_fecha_quedan_todas_las_fechadas() -> None:
     assert ([f["nombre"] for f in filas], corte) == (["A"], None)
 
 
+_KPIS_VACIOS: dict[str, Any] = {
+    "total_ute": 0,
+    "importe_ute": 0,
+    "total_individual": 0,
+    "importe_individual": 0,
+    "empresas_distintas": 0,
+}
+
+
+def _utes_sin_bd(leidas: list[dict[str, Any]], tope: int) -> tuple[ut.UTEResult, Any]:
+    with (
+        patch.object(ut, "TOPE_SOCIOS", tope),
+        patch.object(ut._repo, "load_ute_rows", return_value=leidas) as lectura,
+        patch.object(ut._repo, "ute_kpis", return_value=_KPIS_VACIOS),
+        patch.object(ut._repo, "ute_top_miembros", return_value=[]),
+        patch.object(ut._repo, "ute_evolucion", return_value=[]),
+    ):
+        return get_utes(UTEFilters()), lectura
+
+
+def _veinticinco_pares_empatados() -> list[dict[str, Any]]:
+    """Veinticinco UTE de dos socios, todas con un contrato y el mismo importe."""
+    return [_f(f"UTE EMPRESA{i:02d} - SOCIA{i:02d}", "2026-05-01") for i in range(25)]
+
+
+def test_el_top_20_no_depende_del_orden_de_lectura() -> None:
+    """Con empates en el puesto 20, el `sorted` estable dejaba decidir al orden
+    en que llegaban las filas: el `ORDER BY` nuevo habría cambiado qué pares se
+    ven sin que hubiera corte."""
+    filas = _veinticinco_pares_empatados()
+
+    en_orden, _ = _utes_sin_bd(filas, tope=100)
+    al_reves, _ = _utes_sin_bd(list(reversed(filas)), tope=100)
+
+    assert len(en_orden.socios_frecuentes) == 20
+    assert en_orden.socios_frecuentes == al_reves.socios_frecuentes
+
+
 def test_get_utes_pide_una_fila_de_mas_y_declara_el_corte() -> None:
     leidas = [
         _f("UTE ALFA - BETA", "2026-05-03"),
         _f("UTE ALFA - BETA", "2026-05-02"),
         _f("UTE GAMMA - DELTA", "2026-05-01"),
     ]
-    vacio: dict[str, Any] = {
-        "total_ute": 0,
-        "importe_ute": 0,
-        "total_individual": 0,
-        "importe_individual": 0,
-        "empresas_distintas": 0,
-    }
-    with (
-        patch.object(ut, "TOPE_SOCIOS", 2),
-        patch.object(ut._repo, "load_ute_rows", return_value=leidas) as lectura,
-        patch.object(ut._repo, "ute_kpis", return_value=vacio),
-        patch.object(ut._repo, "ute_top_miembros", return_value=[]),
-        patch.object(ut._repo, "ute_evolucion", return_value=[]),
-    ):
-        res = get_utes(UTEFilters())
+
+    res, lectura = _utes_sin_bd(leidas, tope=2)
 
     assert lectura.call_args.kwargs["limite"] == 3
     assert (res.socios_truncado, res.socios_corte) == (True, "2026-05-01")
@@ -152,6 +177,23 @@ def test_paridad_con_la_lectura_sin_tope(tmp_db) -> None:
         )
 
     assert pares(nuevo) == pares(antiguo)
+
+
+def test_paridad_con_empates_en_el_puesto_20_compara_la_lista_tal_cual(tmp_db) -> None:
+    """Con más de 20 pares empatados, el orden de lectura decidía cuáles entraban.
+
+    Aquí la lista se compara sin ordenar: la consulta nueva (con `ORDER BY`) y
+    la antigua (orden del heap) tienen que dar los mismos veinte, en el mismo
+    orden.
+    """
+    _sembrar(_veinticinco_pares_empatados())
+
+    nuevo = get_utes(UTEFilters())
+    with patch.object(ut._repo, "load_ute_rows", side_effect=_lectura_antigua):
+        antiguo = get_utes(UTEFilters())
+
+    assert len(nuevo.socios_frecuentes) == 20
+    assert nuevo.socios_frecuentes == antiguo.socios_frecuentes
 
 
 def test_con_mas_filas_que_el_tope_corta_por_dia_y_lo_declara(tmp_db) -> None:

@@ -210,7 +210,12 @@ def get_utes(filters: UTEFilters) -> UTEResult:
     if ute_rows:
         gdf = pd.DataFrame(ute_rows).assign(es_ute=True)
         graph = build_partnership_graph(gdf, min_contratos=1, top_nodes=80)
-        top_edges = sorted(graph["edges"], key=lambda e: e["contratos"], reverse=True)[:20]
+        # Desempate explícito: con un `sorted` estable, los empates quedaban en
+        # el orden de lectura de las filas, así que el top 20 dependía de él.
+        top_edges = sorted(
+            graph["edges"],
+            key=lambda e: (-e["contratos"], -e["importe"], e["source"], e["target"]),
+        )[:20]
         socios_frecuentes = [
             UTESocioPar(
                 empresa_a=str(e["source"]),
