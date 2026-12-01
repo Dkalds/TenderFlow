@@ -242,14 +242,17 @@ UMBRAL_IMPORTE_SIN_TIPO = Umbral(
 #: Medido con el MCP de solo lectura el 2026-12-01: 9 seguimientos (5 de
 #: empresa, 4 de licitación) y ninguno huérfano. Cero y sin margen: la purga
 #: borra los descartes y no toca lo seguido, y la re-key de una licitación
-#: reescribe `target_id`. Un huérfano es un camino de borrado que se olvidó de
-#: `follows`, que no tiene clave foránea que lo pare.
+#: reescribe `target_id`. Un huérfano tiene dos orígenes posibles, y `follows`
+#: no tiene clave foránea que pare ninguno: un borrado que no pasó por
+#: `follows`, o un alta con un objetivo que nunca existió (`POST /follows` no
+#: comprueba que la licitación o la empresa existan).
 UMBRAL_FOLLOWS_HUERFANOS = Umbral(
     "follows/huerfanos",
     0,
     "2026-12-01",
     "filas",
-    "target_id polimórfico sin clave foránea; un huérfano es un borrado que no pasó por follows.",
+    "target_id polimórfico sin clave foránea: un borrado que no pasó por follows, "
+    "o un alta con un objetivo inexistente (POST /follows no lo valida).",
     margen_pct=0.0,
 )
 
@@ -460,10 +463,10 @@ def evaluar(datos: dict[str, Any]) -> list[str]:
     huerfanos = follows.get("total_huerfanos")
     if huerfanos is not None and UMBRAL_FOLLOWS_HUERFANOS.supera(float(huerfanos)):
         violaciones.append(
-            f"follows: {huerfanos} seguimientos apuntan a algo que ya no existe "
+            f"follows: {huerfanos} seguimientos apuntan a algo que no existe "
             f"({_desglose_follows(follows.get('por_tipo', []))}); umbral "
-            f"{UMBRAL_FOLLOWS_HUERFANOS.limite:.0f}. Un camino de borrado no "
-            "arrastra sus seguimientos."
+            f"{UMBRAL_FOLLOWS_HUERFANOS.limite:.0f}. O un borrado no arrastra sus "
+            "seguimientos, o se siguió un objetivo que nunca existió."
         )
 
     for clave, seccion in datos.items():

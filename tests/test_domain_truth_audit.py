@@ -400,7 +400,8 @@ def test_evaluar_detecta_un_solo_follow_huerfano_con_su_desglose() -> None:
     violaciones = evaluar(_datos(follows_huerfanos=_follows(1)))
 
     assert violaciones == [
-        "follows: 1 seguimientos apuntan a algo que ya no existe "
+        "follows: 1 seguimientos apuntan a algo que no existe "
         "(empresa 1 de 5 · cpv sin comprobar (2)); umbral 0. "
-        "Un camino de borrado no arrastra sus seguimientos."
+        "O un borrado no arrastra sus seguimientos, o se siguió un objetivo "
+        "que nunca existió."
     ]
