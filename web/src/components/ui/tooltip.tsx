@@ -7,20 +7,20 @@ import { colocar, conCapaSuperior, GRACIA_MS, Grupo, haciaElContenido, type Lado
 import { cn } from "@/lib/utils"
 
 /**
- * Tooltip propio, sin `@radix-ui/react-tooltip` ni floating-ui (~49 KB del
- * First Load de cada pantalla del dashboard). Misma API y semántica que la
- * parte de Radix que se usaba: retardo compartido por grupo, apertura con el
- * foco, Escape, contenido recorrible con el ratón (WCAG 1.4.13) y
- * `aria-describedby` hacia un `role="tooltip"`. Por qué no se difirió Radix,
- * qué garantiza y cómo se verificó: `docs/frontend-motion.md`, «Tooltip».
+ * Tooltip propio, sin Radix ni floating-ui (~49 KB del First Load del dashboard),
+ * con la semántica de la parte de Radix que se usaba. Qué garantiza y cómo se
+ * verificó: `docs/frontend-motion.md`, «Tooltip».
  */
 
-const GrupoContexto = React.createContext(new Grupo(300, 300))
+// Sin valor por defecto, como Radix: un `<Tooltip>` fuera del dashboard lanza en vez de colarse en su First Load.
+const GrupoContexto = React.createContext<Grupo | null>(null)
+function useGrupo(): Grupo {
+  const grupo = React.useContext(GrupoContexto)
+  if (!grupo) throw new Error("<Tooltip> necesita un <TooltipProvider> encima")
+  return grupo
+}
 
-/**
- * Se monta una vez, en el layout del dashboard. `skipDelayDuration` es la
- * regla de emil-design-eng: el primero espera, los vecinos abren al instante.
- */
+/** Una vez, en el layout del dashboard. El primero espera; los vecinos abren al instante (emil-design-eng). */
 function TooltipProvider({
   delayDuration = 300,
   skipDelayDuration = 300,
@@ -38,7 +38,6 @@ function TooltipProvider({
 
 interface Estado {
   abierto: boolean
-  /** `delayed-open` anima la entrada; `instant-open` (foco, vecino) entra sin ella. */
   estado: "closed" | "delayed-open" | "instant-open"
   id: string
   registrarDisparador: (nodo: HTMLElement | null) => void
@@ -71,7 +70,7 @@ function Tooltip({
   onOpenChange?: (abierto: boolean) => void
   children?: React.ReactNode
 }) {
-  const grupo = React.useContext(GrupoContexto)
+  const grupo = useGrupo()
   const [interno, setInterno] = React.useState(defaultOpen)
   const abierto = open ?? interno
   const [conAnimacion, setConAnimacion] = React.useState(false)
@@ -272,8 +271,9 @@ function TooltipContent({
   return (
     <div
       ref={ref}
-      // Capa superior: escapa del `overflow` y de los `transform` de sus
-      // ancestros sin portal. Sin la API (jsdom) el atributo solo lo ocultaría.
+      // Capa superior: escapa del `overflow` y de los `transform` de sus ancestros
+      // sin portal. shortcut: sin la API (Safari < 17, Firefox < 125, jsdom) queda
+      // `fixed` en su sitio y un ancestro con `transform` lo descoloca; portal si importa.
       popover={conCapaSuperior() ? "manual" : undefined}
       role="tooltip"
       id={t.id}

@@ -209,7 +209,7 @@ paneles desaparecían de golpe al cerrarse.
 y los listeners en `components/ui/tooltip-mecanica.ts`). Hasta el 2026-12-01
 envolvía `@radix-ui/react-tooltip`, que con su popper y floating-ui eran ~49 KB
 del First Load de cada pantalla del dashboard (medido con dos `next build` en
-la misma base: /detalle 838.337 → 789.184 bytes). Diferir Radix se probó el
+la misma base: /detalle 838.337 → 789.314 bytes). Diferir Radix se probó el
 2026-11-19 y se revirtió por tres regresiones; sustituirlo no difiere nada, así
 que ninguna de las tres tiene dónde aparecer, y cada una tiene su prueba en
 `components/ui/__tests__/tooltip.test.tsx`.
@@ -229,7 +229,9 @@ que la parte de Radix que se usaba (`side`, `className`, `open`/`onOpenChange`,
 - **Retardo compartido y uno solo abierto**: el grupo (`Grupo`) lleva el
   retardo; el tooltip que abre cierra al anterior.
 - **Teclado**: abre al recibir el foco (sin animación) y cierra al perderlo o
-  con Escape. El contenido es `role="tooltip"` y el disparador lo cita con
+  con Escape. Escape lo atiende en captura y lo marca (`preventDefault`), como la
+  capa más alta de Radix: dentro de un Sheet o de la ficha flotante quita la
+  pista sin cerrar lo que la contiene. El contenido es `role="tooltip"` y el disparador lo cita con
   `aria-describedby` mientras está abierto. El foco que trae un clic no lo abre.
 - **Puntero**: abre al mover el ratón, no con el toque; el contenido se puede
   recorrer con el ratón sin que se cierre (WCAG 1.4.13: al salir del disparador
@@ -252,9 +254,11 @@ vecinos abren al instante; y con un tooltip abierto los listeners de
 temporizadores vivos. **No se probó con ningún lector de pantalla**: lo que se
 comprobó es el marcado que leen (`role="tooltip"` y `aria-describedby`).
 
-Un `<Tooltip>` sin `TooltipProvider` encima funciona con un grupo por defecto
-(300/300); en un test aislado puede envolverse para fijar el retardo (ver
-`components/ui/__tests__/pista.test.tsx`).
+Cualquier componente que use `<Tooltip>` necesita un ancestro
+`TooltipProvider`, como con Radix: sin él lanza, y así un tooltip que se cuele
+fuera del dashboard (en `/login`, por ejemplo) se ve en vez de engordar su
+First Load en silencio. Un test que renderiza el componente aislado lo envuelve
+(ver `competencia/__tests__/maestro-list.test.tsx`).
 
 **Migración de `title=` nativos**: cerrada el 2026-09-18 (techo 0 en
 `scripts/check_title_attrs.py`, `deudaTitleNativo` vacía). Dos herramientas:

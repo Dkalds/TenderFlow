@@ -80,19 +80,24 @@ export function useDescartar(
       const { disparador, contenido } = nodos()
       if (!disparador?.contains(objetivo) && !contenido?.contains(objetivo)) cerrar()
     }
+    // Como la capa más alta de Radix: en captura sobre `window` (antes que el
+    // `document` de un Dialog) y marcado, para que el Escape que quita la pista
+    // no cierre también el Sheet o la ficha que la contienen.
     const escape = (evento: KeyboardEvent) => {
-      if (evento.key === "Escape") cerrar()
+      if (evento.key !== "Escape" || evento.defaultPrevented) return
+      evento.preventDefault()
+      cerrar()
     }
     const desplazamiento = (evento: Event) => {
       const { disparador } = nodos()
       if (evento.target instanceof Node && disparador && evento.target.contains(disparador)) cerrar()
     }
     document.addEventListener("pointerdown", fuera, true)
-    document.addEventListener("keydown", escape)
+    window.addEventListener("keydown", escape, true)
     window.addEventListener("scroll", desplazamiento, { capture: true })
     return () => {
       document.removeEventListener("pointerdown", fuera, true)
-      document.removeEventListener("keydown", escape)
+      window.removeEventListener("keydown", escape, true)
       window.removeEventListener("scroll", desplazamiento, { capture: true })
     }
   }, [abierto, cerrar, nodos])

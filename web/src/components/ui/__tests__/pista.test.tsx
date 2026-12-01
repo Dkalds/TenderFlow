@@ -34,7 +34,7 @@ describe("Pista", () => {
   });
 
   it.each([null, undefined, ""])("sin contenido (%s) devuelve el hijo tal cual", (contenido) => {
-    // Sin proveedor a propósito: sin contenido no se monta ningún `Tooltip`.
+    // Sin proveedor a propósito: si montara un `Tooltip`, lanzaría.
     render(
       <Pista contenido={contenido}>
         <span>sin pista</span>

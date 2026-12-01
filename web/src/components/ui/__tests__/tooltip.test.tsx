@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 function Fila() {
@@ -91,6 +92,39 @@ describe("Tooltip", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("Pista Última");
   });
 
+  it("dentro de un Sheet, Escape quita la pista sin cerrar el Sheet", () => {
+    const alCambiar = vi.fn();
+    render(
+      <Sheet open onOpenChange={alCambiar}>
+        <SheetContent>
+          <SheetTitle>Ficha</SheetTitle>
+          <Fila />
+        </SheetContent>
+      </Sheet>,
+    );
+    act(() => boton("Anterior").focus());
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+
+    fireEvent.keyDown(boton("Anterior"), { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(alCambiar).not.toHaveBeenCalled();
+
+    // Sin pista abierta, el mismo Escape sí cierra el Sheet.
+    fireEvent.keyDown(boton("Anterior"), { key: "Escape" });
+    expect(alCambiar).toHaveBeenCalledWith(false);
+  });
+
+  it("sin TooltipProvider encima lanza, como Radix", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() =>
+      render(
+        <Tooltip>
+          <TooltipTrigger>suelto</TooltipTrigger>
+        </Tooltip>,
+      ),
+    ).toThrow(/TooltipProvider/);
+  });
+
   it("al desmontar no deja listeners ni temporizadores", () => {
     const vivos = new Map<string, number>();
     for (const destino of [document, window]) {
@@ -132,5 +166,29 @@ describe("Tooltip", () => {
 
     for (const tipo of ["pointerdown", "keydown", "scroll"]) expect(vivos.get(tipo) ?? 0).toBe(0);
     expect(temporizadores.size).toBe(0);
+  });
+
+  it("desmontado con la pista abierta, quita sus listeners", () => {
+    const vivos = new Map<string, number>();
+    for (const destino of [document, window]) {
+      const anadir = destino.addEventListener.bind(destino);
+      const quitar = destino.removeEventListener.bind(destino);
+      vi.spyOn(destino, "addEventListener").mockImplementation((tipo, fn, opciones) => {
+        vivos.set(tipo, (vivos.get(tipo) ?? 0) + 1);
+        anadir(tipo, fn, opciones);
+      });
+      vi.spyOn(destino, "removeEventListener").mockImplementation((tipo, fn, opciones) => {
+        vivos.set(tipo, (vivos.get(tipo) ?? 0) - 1);
+        quitar(tipo, fn, opciones);
+      });
+    }
+
+    const { unmount } = render(<Fila />);
+    act(() => boton("Anterior").focus());
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+    for (const tipo of ["pointerdown", "keydown", "scroll"]) expect(vivos.get(tipo)).toBe(1);
+    unmount();
+
+    for (const tipo of ["pointerdown", "keydown", "scroll"]) expect(vivos.get(tipo)).toBe(0);
   });
 });
