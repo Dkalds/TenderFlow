@@ -5,6 +5,8 @@ from __future__ import annotations
 import struct
 
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 from shared.numeric import (
     FLOAT_REL_TOL,
@@ -64,6 +66,27 @@ def test_tolerancia_cubre_el_desvio_maximo_medido_en_produccion():
     """
     base = 1_000_000.0
     assert values_equal(base, base * (1 + 4.96e-6), rel_tol=FLOAT_REL_TOL_HISTORIAL)
+
+
+_IMPORTES = st.floats(min_value=1.0, max_value=1e10)
+
+
+# Las cotas van en literal, no con la constante: un test que escala con ella no
+# nota que alguien la ensanche (mutation-sample lo dejó pasar con la del
+# historial).
+@given(_IMPORTES, st.floats(min_value=1.5e-7, max_value=1.0))
+def test_la_cota_de_la_fila_viva_separa_el_float4_de_un_cambio_real(importe, cambio):
+    """Cualquier importe: su float4 promovido es igual; un cambio desde 1,5e-7, no."""
+    assert values_equal(_float4_almacenado(importe), importe)
+    assert not values_equal(importe, importe * (1 + cambio))
+
+
+@given(_IMPORTES, st.floats(min_value=1.5e-5, max_value=1.0))
+@example(1_000_000.0, 1.5e-5)  # 15 € sobre 1 M€: ~3x el ruido medido, ya es dato
+def test_la_cota_del_historial_separa_el_roundtrip_de_un_cambio_real(importe, cambio):
+    """La cota del historial deja ~2x de margen sobre el ruido, no más."""
+    assert values_equal(importe, _float4_roundtrip(importe), rel_tol=FLOAT_REL_TOL_HISTORIAL)
+    assert not values_equal(importe, importe * (1 + cambio), rel_tol=FLOAT_REL_TOL_HISTORIAL)
 
 
 def test_tolerancia_no_tapa_una_modificacion_real():

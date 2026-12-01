@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  diaISO,
   EMPTY,
   foldText,
   formatCompactCurrency,
@@ -71,6 +72,31 @@ describe("formateadores numéricos · con cualquier número finito", () => {
         expect(texto.endsWith("€")).toBe(true);
         expect(texto).not.toContain(",");
       }),
+    );
+  });
+
+  it("formatCompactCurrency escribe «mil M €» desde mil millones, frontera incluida", () => {
+    comprobar(
+      fc.property(fc.double({ min: 1e9, max: 1e15, noNaN: true }), fc.boolean(), (valor, negativo) => {
+        expect(formatCompactCurrency(negativo ? -valor : valor)).toMatch(/ mil M €$/);
+      }),
+      // Con `>` en vez de `>=`, 1e9 justo salía «1000 M €».
+      { examples: [[1e9, false], [1e9, true]] },
+    );
+  });
+
+  it("formatCompactCurrency sólo reescribe a «mil M €» los euros en español", () => {
+    comprobar(
+      fc.property(
+        fc.double({ min: 1e9, max: 1e15, noNaN: true }),
+        fc.constantFrom(["en-US", "EUR"], ["de-DE", "EUR"], ["es-ES", "USD"], ["en-US", "USD"]),
+        (valor, [locale, moneda]) => {
+          const texto = formatCompactCurrency(valor, locale, moneda);
+          // `es` con otra moneda puede decir «mil M US$» (lo hace CLDR desde 10¹⁰), nunca «€».
+          if (moneda !== "EUR") expect(texto).not.toContain("€");
+          if (!locale.startsWith("es")) expect(texto).not.toContain("mil");
+        },
+      ),
     );
   });
 
@@ -147,6 +173,26 @@ describe("formateadores numéricos · sin dato", () => {
       expect(formatCompactCurrency(valor)).toBe(EMPTY);
       expect(formatNumber(valor)).toBe(EMPTY);
     }
+  });
+});
+
+describe("diaISO · con cualquier instante", () => {
+  it("cuenta en la zona que se le pide, no en la del proceso", () => {
+    // En la zona de Madrid del entorno local, ignorar `timeZone` no rompía
+    // ningún test. Las `Etc/GMT±N` tienen desfase fijo (y el signo al revés:
+    // `Etc/GMT-14` es UTC+14), así que el día esperado es el UTC del instante
+    // desplazado.
+    comprobar(
+      fc.property(
+        fc.integer({ min: Date.UTC(2000, 0, 1), max: Date.UTC(2099, 11, 31) }),
+        fc.integer({ min: -12, max: 14 }),
+        (instante, horas) => {
+          const zona = `Etc/GMT${horas > 0 ? "-" : "+"}${Math.abs(horas)}`;
+          const esperado = new Date(instante + horas * 3_600_000).toISOString().slice(0, 10);
+          expect(diaISO(instante, zona)).toBe(esperado);
+        },
+      ),
+    );
   });
 });
 

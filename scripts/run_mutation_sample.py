@@ -60,6 +60,8 @@ OBJETIVOS: dict[str, tuple[str, ...]] = {
     "api/scopes.py": ("tests/test_api_scopes.py",),
     "services/dedupe.py": ("tests/test_dedupe.py", "tests/test_dedupe_quality.py"),
     "services/normalization.py": ("tests/test_normalize.py",),
+    "shared/numeric.py": ("tests/test_shared_numeric.py",),
+    "services/condiciones_oficiales.py": ("tests/test_condiciones_oficiales_servicio.py",),
 }
 
 # Por encima de esto, el módulo entra en el backlog: hay demasiado código que
