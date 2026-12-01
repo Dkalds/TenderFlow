@@ -14,8 +14,8 @@ vacío en producción. El contexto de percentiles del scoring viene de SQL
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
 
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -159,7 +159,7 @@ def _to_repo_filters(filters: PipelineFilters) -> LicitacionesFilters:
 # ---------------------------------------------------------------------------
 
 
-def _recortar(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], str | None]:
+def _recortar[R: Mapping[str, object]](rows: list[R]) -> tuple[list[R], str | None]:
     """``(filas, cubre_hasta)``: las filas leídas, sin el plazo que el tope partió.
 
     ``rows`` llega ordenada por plazo con hasta ``TOPE_VENTANA + 1`` filas. Si
