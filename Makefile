@@ -76,7 +76,7 @@ check-api-convencion:  ## Paginación y errores de la API dentro de la convenci�
 check-api-surface:  ## Una operación nueva de la API llega con su motivo (AGENTS.md §0)
 	ENV=dev APP_PROFILE=api python scripts/check_api_surface.py
 
-inventario-uso:  ## Uso por espacio/vista y operaciones de la API sin llamadas (ARGS="espacios --csv f.csv" o "api --prom-json f.json")
+inventario-uso:  ## Uso por espacio/vista, operaciones sin llamadas y sin consumidor en el repo (ARGS="espacios --csv f.csv", "api --prom-json f.json" o "consumidores [--bloque]")
 	python scripts/inventario_uso.py $(ARGS)
 
 check-casos-uso:  ## Cada caso de uso tiene un recorrido (escenario o E2E) y la tabla está al día

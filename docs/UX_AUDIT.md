@@ -1134,6 +1134,152 @@ Competencia el 2026-10-12 y sigue recibiendo visitas por enlaces viejos. Las
 decisiones por fila que pide el ítem no se pueden tomar con 61 visitantes y
 sin eventos de acción: la tabla fija la línea base, no cierra el ítem.
 
+## Operaciones de la API sin consumidor en el repo (2026-12-01)
+
+La mitad de R1/R2 (plan 2026-10, Ola 3) que no necesita producción: quién, **en
+el repo**, llama a cada una de las 316 operaciones (`api/superficie_congelada.txt`
+más las `NUEVAS` de `scripts/check_api_surface.py`). La otra mitad, las llamadas
+de 30 días de `http_requests_total`, sigue sin lectura (sección anterior).
+
+Se regenera con:
+
+```bash
+make inventario-uso ARGS=consumidores
+```
+
+y el bloque de candidatas del final de `api/superficie_congelada.txt` con
+`make inventario-uso ARGS="consumidores --bloque"`.
+
+**Cómo se cuenta.** `scripts/inventario_uso.py` extrae cada ruta `/api/v1/…`
+citada en las cinco fuentes del plan —`web/src` (sin tests, mocks ni el
+cliente generado), `mcp_server/`, `docs/integraciones/`, los E2E de `web/e2e/`
+y los tests de escenario— con el método que se ve en la llamada
+(`apiMutate("POST", …)`, `fetch(…, {method})`, `cliente.post(…)`, `PATCH /…` en
+un doc) y la casa con el catálogo; la ruta literal gana a la parametrizada, como
+en el enrutador. Dos fuentes más solo sirven para no proponer lo que sí se usa:
+`enlaces` (las URLs que reparte el backend: la baja de un correo, el enlace del
+calendario, una descarga firmada) e `infra` (sondeos de Render, compose y CI).
+Los terceros que ningún grep encuentra (el callback de OAuth, GitHub Secret
+Scanning, el «un clic» de `List-Unsubscribe`) están declarados con su motivo en
+`CONSUMIDORES_FUERA_DEL_REPO`. El router sale del AST de `api/routes/` y lo
+público de `api/contrato_publico.py`.
+
+**Cuándo la ruta se arma lejos de la llamada.** Si la ruta vive en una
+variable (`const url = …`, `ajustes = f"…"`) o la devuelve un helper
+(`kitUrl(id, "/responsable")`, `pedir("/hubs")`), cuenta donde se usa, con el
+método de esa llamada y el sufijo literal que reciba; dos literales unidos con
+`+` se leen como uno. Si en la llamada no se ve el método, se toma GET (el de
+`fetch`), o el único que tenga la ruta; con varios y sin GET no se adivina y
+la referencia queda listada al final del informe, sin contar (hoy, ninguna).
+
+**Límites.** Una variable vale hasta que otra asignación reutiliza su nombre,
+sin ámbito de bloque: un `url` homónimo en otra función que no lo reasigne
+heredaría la ruta. Un helper exportado y llamado desde otro fichero cuenta
+donde se define, como GET. Un sufijo que no sea literal (`kitUrl(id, sufijo)`)
+se pierde. Un consumidor fuera del repo que no esté declarado (un integrador
+con su clave, un script del propietario) no se ve: para eso es la mitad de
+Prometheus. `mcp_server/` no llama a la API, lee la base directamente: su
+columna es 0 por construcción. El 2026-12-01 una revisión independiente
+encontró cinco falsos positivos de la primera versión (ruta en variable, en un
+helper con sufijo y unida con `+`); los fija `tests/test_unit_inventario_uso.py`.
+
+**Lo que dicen `audit_log` y `access_log` (MCP de solo lectura, 30 días al
+2026-12-01).** Las cifras salen de estas consultas:
+
+```sql
+-- audit_log: acciones de 30 días (detail no se lee salvo para el origen de api_key.revoked)
+SELECT action, count(*), count(DISTINCT coalesce(user_id::text, user_key))
+FROM audit_log WHERE created_at >= to_char(now() - interval '30 days', 'YYYY-MM-DD')
+GROUP BY action ORDER BY 2 DESC;
+-- access_log: inicios de sesión por método
+SELECT auth_method, count(*), count(DISTINCT user_id)
+FROM access_log WHERE logged_in_at >= to_char(now() - interval '30 days', 'YYYY-MM-DD')
+GROUP BY auth_method;
+```
+
+`access_log` solo guarda inicios de sesión: 42 (34 por Google, 8 por
+contraseña). `audit_log` solo lo escriben unas 50 operaciones, todas de
+escritura: 48 cuyo handler de `api/routes/` nombra una constante de
+`shared/audit_events.py` (leído por AST, como `leer_routers`), más las que la
+escriben desde un helper, como `POST /feedback`. **Ninguna lectura deja
+rastro**, así que no confirma ni descarta ninguna de las 23 candidatas que son
+GET. En la ventana, 1.342 de las 1.459 filas (92 %) son `mcp.*`, del servidor
+MCP; las de la API son `api_key.revoked` (89, todas con `origen=administracion`
+en `detail`, es decir `DELETE /admin/api-keys/{key_id}`, el 2026-12-01),
+`auth.login_success` (8), `feedback.submitted` (8),
+`export.calendar_link_created` (4), `auth.logout` (3), `user.admin_changed`
+(2), `user.deactivate` y `user.reactivate` (1 y 1) y `dedupe.review_resolved`
+(1). Cuatro candidatas auditan su éxito y no tienen ninguna fila en 30 días:
+`POST /auth/logout-all` (`auth.logout_all`), `POST`/`DELETE
+…/plantillas-miembro` (`org.settings_updated`, que no aparece por ninguna vía)
+y `POST /tecnologias/keywords/sembrar` (`tecnologias_keyword.seeded`).
+
+Operaciones en el catálogo: 316. De `/api/v1` sin consumidor en web, mcp, docs, e2e, escenario: 48; de ellas, **sin ningún consumidor en el repo: 36** (2 del contrato público, 34 internas). Las demás las llama un enlace que reparte el backend, la infraestructura o un tercero (columna «Otro consumidor»).
+
+Operaciones con consumidor, por fuente: web 257, mcp 0, docs 6, e2e 20, escenario 139, enlaces 11, infra 2.
+
+### Contrato público (retirarlas pide RFC, `docs/api-design.md`): 3
+
+| Router (`api/routes/`) | Operación | Otro consumidor |
+|---|---|---|
+| `exports` | `GET /api/v1/exports/calendario.ics` | enlaces |
+| `licitaciones/adjudicaciones` | `GET /api/v1/adjudicaciones` | — |
+| `licitaciones/listado` | `POST /api/v1/licitaciones/bulk-get` | — |
+
+### Internas: 45
+
+| Router (`api/routes/`) | Operación | Otro consumidor |
+|---|---|---|
+| `admin_users` | `GET /api/v1/admin/users/{user_id}` | — |
+| `analytics` | `GET /api/v1/analytics/compare-periods` | — |
+| `analytics` | `GET /api/v1/analytics/forecast/estacionalidad` | — |
+| `analytics` | `GET /api/v1/analytics/forecast/retendering` | — |
+| `analytics` | `GET /api/v1/analytics/pipeline` | — |
+| `analytics` | `GET /api/v1/analytics/resumen/sankey` | — |
+| `analytics` | `GET /api/v1/analytics/resumen/top` | — |
+| `auth/oauth` | `GET /api/v1/auth/oauth/google/authorize` | el botón de acceso pide `/auth/oauth/{provider}/authorize`; con google la sirve esta ruta literal, declarada antes |
+| `auth/oauth` | `GET /api/v1/auth/oauth/google/callback` | Google redirige aquí (`OAUTH_REDIRECT_URI`) |
+| `auth/oauth` | `GET /api/v1/auth/oauth/{provider}/callback` | el proveedor OAuth redirige aquí (`_provider_redirect_uri`) |
+| `cuentas` | `DELETE /api/v1/etiquetas/{etiqueta_id}` | — |
+| `eventos` | `GET /api/v1/eventos` | — |
+| `exports` | `GET /api/v1/exports/descargas/{job_id}` | enlaces |
+| `feedback` | `GET /api/v1/feedback/asistente/peores` | — |
+| `feedback` | `GET /api/v1/feedback/asistente/resumen` | — |
+| `health` | `GET /api/v1/health/live` | — |
+| `health` | `GET /api/v1/health/ready` | infra |
+| `jobs` | `GET /api/v1/jobs/{job_id}` | — |
+| `licitaciones/analitica` | `GET /api/v1/licitaciones/{id_externo:path}/explain` | — |
+| `licitaciones/analitica` | `GET /api/v1/licitaciones/{id_externo:path}/tech-scores` | — |
+| `licitaciones/pliegos` | `POST /api/v1/licitaciones/{id_externo:path}/embeddings-async` | — |
+| `licitaciones/pliegos` | `POST /api/v1/licitaciones/{id_externo:path}/ficha-pliego/extract` | — |
+| `me` | `POST /api/v1/auth/logout-all` | — |
+| `models` | `GET /api/v1/models/{name}` | — |
+| `models` | `POST /api/v1/models/{name}/activate/{version}` | — |
+| `models` | `GET /api/v1/models/{name}/versions` | — |
+| `notifications` | `GET /api/v1/notifications/baja` | enlaces |
+| `notifications` | `POST /api/v1/notifications/baja` | el cliente de correo, con el «un clic» de `List-Unsubscribe` (RFC 8058) |
+| `notifications` | `POST /api/v1/notifications/read` | — |
+| `organization_settings` | `GET /api/v1/organizations/{organization_id}/plantillas-miembro` | — |
+| `organization_settings` | `POST /api/v1/organizations/{organization_id}/plantillas-miembro` | — |
+| `organization_settings` | `DELETE /api/v1/organizations/{organization_id}/plantillas-miembro/{plantilla_id}` | — |
+| `organizations` | `GET /api/v1/organizations/active` | — |
+| `pursuits` | `GET /api/v1/pursuits/adjuntos/{attachment_id}/descargar` | enlaces |
+| `pursuits` | `DELETE /api/v1/pursuits/{pursuit_id}/tasks/{task_id}` | — |
+| `security` | `GET /api/v1/security/audit/verify` | — |
+| `security` | `POST /api/v1/security/leaked-key` | GitHub Secret Scanning |
+| `stream` | `GET /api/v1/licitaciones/stream` | — |
+| `tecnologias_keywords` | `DELETE /api/v1/tecnologias/keywords` | — |
+| `tecnologias_keywords` | `GET /api/v1/tecnologias/keywords` | — |
+| `tecnologias_keywords` | `PUT /api/v1/tecnologias/keywords` | — |
+| `tecnologias_keywords` | `GET /api/v1/tecnologias/keywords/impacto` | — |
+| `tecnologias_keywords` | `POST /api/v1/tecnologias/keywords/sembrar` | — |
+| `watchlist_rules` | `GET /api/v1/watchlist/rules/baja` | enlaces |
+| `watchlist_rules` | `POST /api/v1/watchlist/rules/baja` | el cliente de correo, con el «un clic» de `List-Unsubscribe` (RFC 8058) |
+
+Ninguna se retira aquí: cada fila «—» es candidata, no decisión (R2 es del
+propietario, y antes de borrar pide el dato de llamadas y el caso de uso
+actualizado).
+
 ## Móvil (2026-11-23)
 
 Revisión de la consola a 375 × 812, 320 × 640 y 812 × 375 con la BD sembrada
