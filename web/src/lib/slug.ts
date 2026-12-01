@@ -70,10 +70,10 @@ export function rutaHubCcaa(ccaa: string | null | undefined): string {
 /**
  * Ruta del hub de un órgano de contratación (F6.5).
  *
- * Recibe el slug **que da el backend** (`/publico/hubs` → `organo[].slug`) y no
- * el nombre: el slug de órgano se calcula en SQL (`_organo_slug_sql`) sin el
- * recorte a 80 caracteres de `slugificar`, y un nombre largo slugificado aquí
- * no casaría con el filtro del listado.
+ * Recibe el slug **que da el backend** (`organo[].slug` de `/publico/hubs` o
+ * `organo_slug` de cada anuncio) y no el nombre: el slug de órgano se calcula
+ * en SQL (`_organo_slug_sql`) sin el recorte a 80 caracteres de `slugificar`,
+ * y un nombre largo slugificado aquí no casaría con el filtro del listado.
  */
 export function rutaHubOrgano(slug: string): string {
   return `/licitaciones/organo/${slug}`;

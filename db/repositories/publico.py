@@ -62,7 +62,7 @@ __all__ = [
     "FilaLotePublico",
     "HubCcaaRow",
     "HubCpvRow",
-    "HubOrganoRow",
+    "OrganoPublicoRow",
     "PublicoRepository",
     "estado_refresco_canonicas",
     "refrescar_vista_canonicas",
@@ -118,7 +118,7 @@ def _select_publico() -> str:
     ``v133`` (casteada a ``double precision`` y con ``AS importe``, para que el
     tipo de :class:`FilaLicitacionPublica` siga diciendo la verdad) en vez del
     ``real`` heredado. Con el flag apagado es :data:`_SELECT_PUBLICO` byte a
-    byte.
+    byte, seguido de la única derivada, ``organo_slug``.
 
     Lo que **no** se mueve, y es a propósito: el umbral de sustancia
     (``_sustancia_sql``) ni el orden del listado. El primero es la definición
@@ -126,9 +126,13 @@ def _select_publico() -> str:
     ``tests/test_mv_canonicas_definicion.py``), y el segundo ordena por
     ``c.fecha_publicacion`` de esa vista, que no tiene sombra.
     """
-    return ", ".join(
+    columnas = ", ".join(
         importe_select_sql("l") if c == "importe" else f"l.{c}" for c in _COLS_PUBLICAS
     )
+    # El slug que la ficha enlaza sale de la misma expresión que filtra la
+    # página del órgano: calculado en el frontend divergiría en el plegado
+    # (NFD frente a `translate`) y en el recorte, y enlazaría a un 404.
+    return f"{columnas}, nullif({_organo_slug_sql('l')}, '') AS organo_slug"
 
 
 class FilaLicitacionPublica(TypedDict):
@@ -185,6 +189,9 @@ class FilaLicitacionPublica(TypedDict):
     url: str | None
     fuente: str
     fecha_extraccion: str
+    #: Derivada, no columna: el slug de ``organo_contratacion`` que da página
+    #: al órgano (``_organo_slug_sql``), o ``None`` sin órgano.
+    organo_slug: str | None
 
 
 class FilaLotePublico(TypedDict):
@@ -222,12 +229,14 @@ class HubCpvRow(TypedDict):
     total: int
 
 
-class HubOrganoRow(TypedDict):
-    """Una fila de :meth:`PublicoRepository.hubs_organo`."""
+class OrganoPublicoRow(TypedDict):
+    """Una fila de :meth:`PublicoRepository.organos_publicos`."""
 
     slug: str
     nombre: str
     total: int
+    #: ``total >= _MIN_POR_HUB``: entra en el índice de órganos.
+    con_hub: bool
 
 
 class EntradaSitemapRow(TypedDict):
@@ -280,9 +289,11 @@ def _filas_tipadas(
 # El umbral es explícito y verificable en SQL para que la misma regla decida
 # qué se indexa, qué entra en el sitemap y qué devuelve un 404: si el listado y
 # el sitemap discreparan, Search Console lo reportaría como error de cobertura.
-# Licitaciones mínimas para que una comunidad o un CPV merezcan página propia
-# de índice. Por debajo de esto el hub es una lista de dos elementos: no aporta
-# nada al visitante y cuenta como página de baja calidad del dominio.
+# Licitaciones mínimas para que una comunidad, un CPV o un órgano entren en el
+# índice de hubs. Por debajo de esto un índice enlazaría a listas de dos
+# elementos, que cuentan como páginas de baja calidad del dominio. La página de
+# una comunidad o de un órgano por debajo del umbral sigue existiendo; lo que no
+# tiene es entrada en el índice.
 _MIN_POR_HUB = 3
 
 _MIN_CARACTERES_TITULO = 25
@@ -659,6 +670,10 @@ class PublicoRepository:
             # Sobre `l` y no sobre `c`: la vista canónica no proyecta
             # `organo_contratacion`. Quien use este filtro tiene que unir
             # `licitaciones` — `listar` ya lo hacía y `contar` lo hace ahora.
+            #
+            # La expresión es la de `idx_lic_organo_slug` (v195) carácter a
+            # carácter: si cambia, el índice deja de usarse sin que falle nada
+            # (`tests/test_v195_lic_organo_slug_indice_migration.py`).
             condiciones.append(f"{_organo_slug_sql('l')} = %s")
             params.append(organo_slug)
         return condiciones, params
@@ -849,13 +864,19 @@ class PublicoRepository:
         with connect_read() as c:
             return _consultar(c)
 
-    def hubs_organo(self, *, conn: Any | None = None) -> list[HubOrganoRow]:
-        """Órganos con volumen suficiente para tener página propia (F6.5).
+    def organos_publicos(self, *, conn: Any | None = None) -> list[OrganoPublicoRow]:
+        """Todo órgano con algún anuncio publicable, **sin umbral de volumen** (F6.5).
 
-        Mismo umbral que los otros dos hubs. No expone nada nuevo: el nombre
-        del órgano ya viaja en cada ficha pública (`_COLS_PUBLICAS`), así que
-        agruparlo no amplía la superficie — que es lo que
-        `scripts/check_public_surface.py` comprueba.
+        Es a la vez la lista cerrada de slugs de órgano y la fuente del índice
+        de órganos: ``con_hub`` marca los que llegan al mismo umbral que los
+        otros dos hubs y entran en ese índice. Las dos cosas salen de la misma
+        lectura para que la caché de la ruta no pueda tener una sin la otra. La
+        página de un órgano con uno o dos anuncios existe (como la de una
+        comunidad pequeña); lo que no tiene es entrada en el índice.
+
+        No expone nada nuevo: el nombre del órgano ya viaja en cada ficha
+        pública (`_COLS_PUBLICAS`), así que agruparlo no amplía la superficie
+        — que es lo que `scripts/check_public_surface.py` comprueba.
         """
         # El órgano sale de `licitaciones`, no de la vista: `licitaciones_
         # canonicas` proyecta `id_externo, titulo, ccaa, cpv, fecha_publicacion,
@@ -865,16 +886,16 @@ class PublicoRepository:
         slug = _organo_slug_sql("l")
         sql = (
             f"SELECT {slug} AS slug, max(l.organo_contratacion) AS nombre, "
-            "       COUNT(*) AS total "
+            f"       COUNT(*) AS total, COUNT(*) >= {_MIN_POR_HUB} AS con_hub "
             f"FROM {VISTA_CANONICAS} c "
             "JOIN licitaciones l ON l.id_externo = c.id_externo "
             "WHERE l.organo_contratacion IS NOT NULL AND l.organo_contratacion <> '' "
-            f"GROUP BY slug HAVING COUNT(*) >= {_MIN_POR_HUB} "
+            "GROUP BY slug "
             "ORDER BY total DESC"
         )
 
-        def _consultar(c: Any) -> list[HubOrganoRow]:
-            return typed_rows(HubOrganoRow, rows_to_dicts(c.execute(sql)))
+        def _consultar(c: Any) -> list[OrganoPublicoRow]:
+            return typed_rows(OrganoPublicoRow, rows_to_dicts(c.execute(sql)))
 
         if conn is not None:
             return _consultar(conn)

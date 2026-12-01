@@ -12,9 +12,10 @@ import { KICKER, TARJETA_INDICE, TITULO_PAGINA } from "../../_components/piel-pu
  * Índice de hubs por órgano de contratación (F6.5).
  *
  * Existe por lo mismo que `/licitaciones`: un hub que sólo está en el sitemap
- * se rastrea, pero nada le transmite autoridad. Lista los mismos órganos que
- * el sitemap —los de más de diez anuncios, `hubsOrganoAnunciables`— para que
- * índice y sitemap no anuncien cosas distintas. Totales del backend (ADR-014).
+ * se rastrea, pero nada le transmite autoridad. Lista los órganos de más de
+ * diez anuncios (`hubsOrganoAnunciables`); el sitemap anuncia además los
+ * pequeños, a los que llega autoridad desde sus fichas. Totales del backend
+ * (ADR-014).
  */
 
 const TITULO = "Licitaciones por órgano de contratación";

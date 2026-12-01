@@ -319,11 +319,19 @@ test.describe("Superficie pública sin sesión", () => {
     const indice = await request.get("/licitaciones/organo", { maxRedirects: 0 });
     expect(indice.status(), "/licitaciones/organo no puede dar 5xx").toBeLessThan(500);
 
-    // Un órgano que no tiene hub es un 404, no una página vacía indexable.
+    // Un órgano sin anuncios es un 404, no una página vacía indexable.
     const inexistente = await request.get("/licitaciones/organo/organo-que-no-existe", {
       maxRedirects: 0,
     });
     expect(inexistente.status()).toBe(404);
+
+    // Un órgano con un solo anuncio no entra en el índice, pero su página sí
+    // existe: el seed tiene uno de «Ministerio de Hacienda».
+    const conUnAnuncio = await request.get("/licitaciones/organo/ministerio-de-hacienda", {
+      maxRedirects: 0,
+    });
+    expect(conUnAnuncio.status()).toBe(200);
+    expect(await conUnAnuncio.text()).toContain("Licitaciones de Ministerio de Hacienda");
 
     // Cada hub de órgano que el sitemap anuncia tiene que responder 200: un
     // sitemap que apunta a 404 es un error de cobertura en Search Console.

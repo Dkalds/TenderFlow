@@ -1,11 +1,29 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
 import type { LicitacionPublica } from "@/lib/publico-api";
+import { rutaHubOrgano } from "@/lib/slug";
 import { cn, formatCurrency } from "@/lib/utils";
 import { fechaOpcional } from "./ficha-formato";
 import { ROTULO, TITULO_BLOQUE } from "./piel-publica";
 import { plazoPresentacion } from "./plazo";
 
 /** Par etiqueta/valor; `null` en el valor significa "la fuente no lo publica". */
-type Par = [string, string | null];
+type Par = [string, ReactNode | null];
+
+/**
+ * El órgano enlaza a su página, que lista todos sus anuncios. El slug lo da el
+ * backend con la misma expresión que filtra esa página: calcularlo aquí con
+ * `slugificar` divergiría en el plegado y el recorte, y enlazaría a un 404.
+ */
+function organo(lic: LicitacionPublica): ReactNode | null {
+  if (!lic.organo_contratacion) return null;
+  if (!lic.organo_slug) return lic.organo_contratacion;
+  return (
+    <Link href={rutaHubOrgano(lic.organo_slug)} className="underline underline-offset-4">
+      {lic.organo_contratacion}
+    </Link>
+  );
+}
 
 /**
  * Los tres datos que deciden si el anuncio interesa.
@@ -37,7 +55,7 @@ function destacadosDeAnuncio(lic: LicitacionPublica): Par[] {
  */
 function datosDeAnuncio(lic: LicitacionPublica): Par[] {
   return [
-    ["Órgano de contratación", lic.organo_contratacion ?? null],
+    ["Órgano de contratación", organo(lic)],
     ["CPV", lic.cpv ?? null],
     ["Tipo de contrato", lic.tipo_contrato ?? null],
     ["Procedimiento", lic.procedimiento ?? null],
@@ -51,8 +69,8 @@ function datosDeAnuncio(lic: LicitacionPublica): Par[] {
 }
 
 /** Sólo se pintan los pares con valor: un campo vacío no ocupa hueco. */
-function conValor(pares: Par[]): [string, string][] {
-  return pares.filter((par): par is [string, string] => Boolean(par[1]));
+function conValor(pares: Par[]): [string, ReactNode][] {
+  return pares.filter((par): par is [string, ReactNode] => Boolean(par[1]));
 }
 
 export function DatosDelAnuncio({ lic }: { lic: LicitacionPublica }) {

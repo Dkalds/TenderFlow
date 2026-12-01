@@ -4,8 +4,8 @@ import { render, screen } from "@testing-library/react";
 /**
  * Hub público por órgano (F6.5). Se fija lo que la página promete y no su
  * maquetación: el nombre sale del backend (nunca se adivina desde el slug), el
- * listado se filtra por ese slug, y un órgano sin hub es un 404 sin pedir el
- * listado — contenido delgado no se publica.
+ * listado se filtra por ese slug, y un órgano sin anuncios es un 404 (el que no
+ * llega al umbral del índice titula con el nombre de su anuncio).
  *
  * Lo sirven dos rutas: la página 1 y la interna a la que el proxy reescribe
  * `?p=N`, que recibe el número por `params` (ver `lib/paginacion-hubs.ts`).
@@ -61,9 +61,21 @@ describe("HubOrgano", () => {
     );
   });
 
-  it("un órgano sin hub es un 404 y no pide el listado", async () => {
+  it("un órgano bajo el umbral del índice titula con el nombre de su anuncio", async () => {
+    vi.mocked(listarLicitaciones).mockResolvedValue({
+      items: [{ ...listado(1).items[0], organo_contratacion: "Ayuntamiento de Sepúlveda" }],
+      total: 1,
+    });
+    render(await primera.default(pedir("ayuntamiento-de-sepulveda")));
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Licitaciones de Ayuntamiento de Sepúlveda");
+    const meta = await primera.generateMetadata(pedir("ayuntamiento-de-sepulveda"));
+    expect(meta.alternates?.canonical).toBe("/licitaciones/organo/ayuntamiento-de-sepulveda");
+  });
+
+  it("un órgano sin anuncios es un 404", async () => {
+    vi.mocked(listarLicitaciones).mockResolvedValue({ items: [], total: 0 });
     await expect(primera.default(pedir("organo-inexistente"))).rejects.toThrow("NEXT_NOT_FOUND");
-    expect(listarLicitaciones).not.toHaveBeenCalled();
   });
 
   it("un slug malformado es un 404 sin preguntar a la API", async () => {

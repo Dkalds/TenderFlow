@@ -4648,8 +4648,10 @@ export interface paths {
          *
          *     Alimenta también `/licitaciones/organo/[slug]` desde F6.5.
          *
-         *     Las tres listas van filtradas por volumen mínimo en el repositorio: un hub
-         *     con dos licitaciones no es una página, es contenido delgado.
+         *     Las tres listas van filtradas por volumen mínimo (la de órganos, por el
+         *     ``con_hub`` que calcula el repositorio): un índice que enlaza a páginas de
+         *     dos licitaciones es contenido delgado. Que un órgano no esté aquí no le
+         *     quita su página, solo la entrada en el índice.
          *
          *     Va en un solo endpoint y no en tres porque sus consumidores —los índices y
          *     los enlaces de la portada— quieren todas a la vez, y así una página de
@@ -4683,11 +4685,10 @@ export interface paths {
          *     ninguna autoridad.
          *
          *     Un slug de ``ccaa`` u ``organo`` que no está en la lista cerrada de
-         *     :func:`_hubs_vigentes` devuelve la página vacía **sin consultar**: el slug
-         *     se calcula en SQL sin índice, y pedirlo inventado costaba dos escaneos de
-         *     la vista (``listar`` y ``contar``) para devolver lo mismo. La lista de
-         *     órganos es la de los hubs —con su umbral de volumen—, que es lo que ya exige
-         *     el frontend antes de pedir el listado de un órgano.
+         *     :func:`_hubs_vigentes` devuelve la página vacía **sin consultar**: pedir
+         *     un slug inventado no tiene por qué costar ``listar`` y ``contar``. Las dos
+         *     listas van sin umbral de volumen: la página de un órgano con un solo
+         *     anuncio existe aunque no entre en el índice de ``/publico/hubs``.
          */
         get: operations["listar_publicas_api_v1_publico_licitaciones_get"];
         put?: never;
@@ -10852,6 +10853,8 @@ export interface components {
             cpv: components["schemas"]["HubCpv"][];
             /** Organo */
             organo?: components["schemas"]["HubOrgano"][];
+            /** Organo Slugs */
+            organo_slugs?: string[];
         };
         /** ImpactoOut */
         ImpactoOut: {
@@ -11312,6 +11315,8 @@ export interface components {
             nuts_code?: string | null;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            /** Organo Slug */
+            organo_slug?: string | null;
             /** Procedimiento */
             procedimiento?: string | null;
             /** Provincia */
