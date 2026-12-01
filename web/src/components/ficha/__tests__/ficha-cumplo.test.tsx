@@ -135,6 +135,27 @@ describe("FichaCumplo", () => {
     expect(container.querySelector("details")).not.toHaveAttribute("open");
   });
 
+  it("con un solo requisito sin contrastar no dice «ninguno de los 1»", async () => {
+    servir({
+      ...checklist(0, 0),
+      familias: [
+        {
+          familia: "solvencia_economica",
+          etiqueta: "Solvencia económica",
+          veredicto: "desconocido",
+          sin_hechos: false,
+          fuente: "condiciones_oficiales",
+          items: [],
+        },
+      ],
+      requisitos_extraidos: 1,
+      desconocido_extraidos: 1,
+    });
+    montar();
+
+    expect(await screen.findByRole("status")).toHaveTextContent(/^Todavía no se puede contrastar el requisito\.$/);
+  });
+
   it("deja abierta la familia que no cumples: es la que hay que leer", async () => {
     servir(checklist(0, 1));
     const { container } = montar();
