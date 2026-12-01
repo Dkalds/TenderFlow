@@ -74,8 +74,10 @@ from observability.logging import get_logger
 from observability.runtime_metrics import dedupe_marked_total, dedupe_match_rate
 from services.normalization import normalize_company
 from shared.cpv import cpv4 as _cpv4
+from shared.estados import ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import (
     FUENTE_AGREGADAS,
+    FUENTE_CONSULTAS,
     UUID_FICHA_EN_URL_RE,
     es_fuente_placsp,
     expediente_comparable,
@@ -254,10 +256,12 @@ def _rango_de_fuente(fuente: object) -> int:
     return 2 if valor == FUENTE_TED else 1
 
 
-def _rango_canonico(row: dict[str, Any]) -> tuple[int, str, str, str]:
+def _rango_canonico(row: Mapping[str, object]) -> tuple[int, str, str, str]:
     """Orden de preferencia de canónica; menor gana.
 
-    Espeja ``db.sql_fragments._rango_canonico_sql`` campo a campo. Termina en
+    Espeja ``db.sql_fragments._rango_canonico_sql`` campo a campo, salvo su
+    primer criterio (``anuncio_previo_sql``, desde ``v196``), que aquí falta a
+    propósito: ver :func:`_tapa_a_una_licitacion`. Termina en
     ``id_externo`` —la clave primaria— para que el orden sea **total**: sin ese
     desempate, dos filas con las mismas fechas quedaban decididas por el orden
     de los argumentos, o sea por el orden en que la consulta devolvió las filas.
@@ -297,6 +301,63 @@ def _rango_canonico(row: dict[str, Any]) -> tuple[int, str, str, str]:
 def _pick_canonical(a: dict[str, Any], b: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """(canónica, duplicada): PLACSP gana y TED pierde; si no, la más antigua; si no, la de id menor."""
     return (a, b) if _rango_canonico(a) <= _rango_canonico(b) else (b, a)
+
+
+def _es_consulta(row: Mapping[str, object]) -> bool:
+    """La fila es una consulta preliminar: no es el mismo contrato que ninguna licitación.
+
+    Se publica antes que la licitación que anuncia y, con el mismo órgano, CPV4,
+    año-mes y título, la «más antigua» de :func:`_rango_canonico` la elegía
+    canónica: la licitación quedaba marcada como su duplicada y salía del Radar.
+    Se mira la fuente y no ``estado = 'CPM'`` porque la fuente no cambia: un
+    criterio que cambia sobre la misma fila (``PRE`` → ``PUB``) deja dos marcas
+    recíprocas, ya que :func:`db.repositories.dedupe.marcar_duplicados` no
+    reescribe nunca la primera. La vista de canónicas, que se recalcula entera en
+    cada refresco, sí ordena por estado (:func:`db.sql_fragments.anuncio_previo_sql`).
+    """
+    return row.get("fuente") == FUENTE_CONSULTAS
+
+
+def _anuncia(row: Mapping[str, object]) -> bool:
+    """Gemelo de :func:`db.sql_fragments.anuncio_previo_sql`: anuncio previo o consulta."""
+    return row.get("estado") in ESTADOS_PRE_LICITACION or _es_consulta(row)
+
+
+def _tapa_a_una_licitacion(canonica: Mapping[str, object], duplicada: Mapping[str, object]) -> bool:
+    """La canónica anuncia la compra (:func:`_anuncia`) y la duplicada ya la licita.
+
+    Una marca así esconde la licitación detrás del anuncio que la precedió: el
+    2026-12-01 había siete en producción (cinco ``PUB`` y dos ``RES``, de TED y
+    PSCP). Esos pares no se marcan; ninguna de las dos filas desaparece. Las que
+    ya estaban escritas las borra :func:`retirar_marcas_que_tapan`.
+
+    Decide **si** se escribe la marca, nunca **cuál** es la canónica: el orden
+    sigue siendo :func:`_rango_canonico`, que no depende del estado. Así toda
+    marca apunta de una fila a otra mejor situada en un orden fijo y no pueden
+    salir pares recíprocos aunque el anuncio pase luego a ``PUB``.
+
+    shortcut: cuando el anuncio pasa a licitación, el par solo se marca si una
+    pasada vuelve a leer la otra fila (``detect_duplicates`` de su fuente, o la
+    ventana de TED); si no, el Radar enseña las dos hasta entonces. La vista de
+    canónicas sí lo colapsa en cada refresco. Subirlo si se mide que pasa a
+    menudo.
+    """
+    return _anuncia(canonica) and not _anuncia(duplicada)
+
+
+def retirar_marcas_que_tapan() -> int:
+    """Borra las marcas automáticas que esconden una licitación detrás de su anuncio.
+
+    Corre al final del dedupe de cada conector (``scraper.connectors.base``) y
+    mira todas las fuentes, no solo la suya: la marca suele quedarse tapando
+    cuando la duplicada pasa de anuncio a licitación, y el feed principal de
+    PLACSP, que es quien más transiciones trae, no corre el dedupe. Ver
+    :func:`db.repositories.dedupe.retirar_marcas_que_tapan_una_licitacion`.
+    """
+    retiradas = dedupe_repo.retirar_marcas_que_tapan_una_licitacion()
+    if retiradas:
+        log.info("dedupe_marcas_que_tapan_retiradas", retiradas=retiradas)
+    return retiradas
 
 
 def detect_duplicates(*, fuente: str) -> DedupeResult:
@@ -349,6 +410,8 @@ def detect_duplicates(*, fuente: str) -> DedupeResult:
             else:
                 confianza, status = CONFIANZA_REVISION, "pending"
             canonica, duplicada = _pick_canonical(row, candidata)
+            if _tapa_a_una_licitacion(canonica, duplicada):
+                continue
             clave = match_key(row.get("organo_contratacion"), expediente, row.get("cpv")) or ""
             marcas.append(
                 (duplicada["id_externo"], canonica["id_externo"], clave, confianza, status)
@@ -483,7 +546,13 @@ def detect_republicaciones(*, fuente: str, sin_cursor_desde: str = "") -> Dedupe
         clave = _clave_de_fila(row)
         if not clave:
             continue
-        grupo = por_clave.get(clave, [])
+        # Una consulta solo se empareja con otra consulta (ver `_es_consulta`), y
+        # una licitación no se compara con anuncios previos (`_tapa_a_una_licitacion`).
+        grupo = [
+            g
+            for g in por_clave.get(clave, [])
+            if _es_consulta(g) == _es_consulta(row) and not _tapa_a_una_licitacion(g, row)
+        ]
         # Se compara contra el grupo *menos la propia fila*, y no con
         # `len(grupo) < 2`: la fila nueva puede no ser publicable y por tanto no
         # estar en el índice, y ese es justo el caso en que hay que marcarla
@@ -833,6 +902,8 @@ def detect_duplicados_por_referencia(
         if elegida is None:
             continue
         canonica, clave = elegida
+        if _tapa_a_una_licitacion(canonica, fila):
+            continue
         marcas.append(
             (
                 str(fila["id_externo"]),

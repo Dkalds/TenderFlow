@@ -6,7 +6,7 @@ on:
   # cumplía: en 30 runs (2026-08-26 → 2026-09-24) arrancó entre las 08:05 y las
   # 19:29 UTC, casi siempre hacia las 12-13 — encima de la pasada de las 12:00
   # que decía esquivar. Y desde #335 la ingesta arranca en el minuto 23 con
-  # hasta 155 min de presupuesto (`timeout-minutes` de `scrape-daily.yml`), así
+  # hasta 165 min de presupuesto (`timeout-minutes` de `scrape-daily.yml`), así
   # que ninguna hora fija queda ya "entre scrapes" con garantías. Tras el
   # `completed` de `scrape-daily.yml` el scoring
   # corre sobre datos recién ingeridos y nunca a la vez que la ingesta.

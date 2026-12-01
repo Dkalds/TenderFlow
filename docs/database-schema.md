@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-11-30
 
-Revisión Alembic aplicada: `v195_lic_organo_slug_indice`.
+Revisión Alembic aplicada: `v196_mv_canonicas_anuncio_previo_al_final`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas

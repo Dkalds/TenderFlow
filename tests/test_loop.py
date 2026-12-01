@@ -24,7 +24,9 @@ def _proceso_vivo(pid: int) -> bool:
         return False
     try:
         return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
-    except FileNotFoundError:
+    # Si el proceso muere entre el `kill` y la lectura, Linux responde ESRCH al
+    # leer `/proc/<pid>/stat` (CI, 2026-12-01), no ENOENT.
+    except (FileNotFoundError, ProcessLookupError):
         return False
 
 

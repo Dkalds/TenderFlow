@@ -59,6 +59,7 @@ from db.repositories.documentos import _vigente_sql
 # detector volvería a proponer canónicas que la superficie no publica.
 from db.repositories.publico import _publicable_sql
 from db.sql_fragments import (
+    anuncio_previo_sql,
     exclude_duplicados_presentacion_sql,
     instante_sql,
     organo_normalizado_sql,
@@ -87,9 +88,11 @@ if TYPE_CHECKING:
 #: proyección y el detector elegiría otra canónica que la superficie pública.
 #:
 #: ``valor_estimado`` confirma un BT-22 cuando órgano y título vienen en otro
-#: idioma (``services.dedupe._elegir_canonica_por_referencia``).
+#: idioma (``services.dedupe._elegir_canonica_por_referencia``). ``estado``
+#: impide marcar una licitación detrás de su anuncio previo
+#: (``services.dedupe._tapa_a_una_licitacion``).
 _COLUMNAS = (
-    "l.id_externo, l.organo_contratacion, l.titulo, l.cpv, l.fuente, "
+    "l.id_externo, l.organo_contratacion, l.titulo, l.cpv, l.fuente, l.estado, "
     "l.fecha_publicacion, l.primera_extraccion, l.fecha_extraccion, l.valor_estimado"
 )
 
@@ -595,7 +598,100 @@ def resolver_pendiente(licitacion_id: str, *, accept: bool, resolved_by: str = "
         return bool(cur.rowcount)
 
 
+#: Marcas que ningún humano ha decidido: ``resolver_pendiente`` rellena ``resolved_at``.
+_MARCA_AUTOMATICA_VIGENTE = "d.status IN ('pending', 'confirmed') AND d.resolved_at IS NULL"
+
+#: La marca esconde una licitación detrás de un anuncio: la canónica anuncia y la
+#: duplicada no. Mismo fragmento que ordena la vista de canónicas (``v196``), y
+#: gemelo SQL de ``services.dedupe._tapa_a_una_licitacion``.
+_TAPA_A_UNA_LICITACION = f"{anuncio_previo_sql('c')} = 1 AND {anuncio_previo_sql('dup')} = 0"
+
+_JOIN_PAR = (
+    "JOIN licitaciones c ON c.id_externo = d.canonical_id "
+    "JOIN licitaciones dup ON dup.id_externo = d.licitacion_id "
+)
+
+
+class MarcaQueTapa(TypedDict):
+    """Una fila de :func:`marcas_que_tapan_una_licitacion`."""
+
+    licitacion_id: str
+    canonical_id: str
+    status: str
+    fuente_duplicada: str | None
+    estado_duplicada: str | None
+    estado_canonica: str | None
+
+
+def marcas_que_tapan_una_licitacion() -> list[MarcaQueTapa]:
+    """Marcas automáticas vigentes que esconden una licitación detrás de su anuncio."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT d.licitacion_id, d.canonical_id, d.status, dup.fuente, dup.estado, c.estado "
+            f"FROM licitaciones_duplicados d {_JOIN_PAR}"
+            f"WHERE {_MARCA_AUTOMATICA_VIGENTE} AND {_TAPA_A_UNA_LICITACION} "
+            "ORDER BY d.licitacion_id"
+        ).fetchall()
+    return [
+        MarcaQueTapa(
+            licitacion_id=str(f[0]),
+            canonical_id=str(f[1]),
+            status=str(f[2]),
+            fuente_duplicada=f[3],
+            estado_duplicada=f[4],
+            estado_canonica=f[5],
+        )
+        for f in filas
+    ]
+
+
+def retirar_marcas_que_tapan_una_licitacion() -> int:
+    """Borra las marcas automáticas que esconden una licitación detrás de su anuncio.
+
+    Los detectores no escriben esas marcas, pero una que se escribió cuando las
+    dos filas eran anuncios sigue ahí cuando la duplicada pasa a licitación
+    (``marcar_duplicados`` no reescribe), y la ingesta del feed principal de
+    PLACSP no corre el dedupe. ``DELETE`` y no ``rejected``: sin la marca, el
+    detector vuelve a emparejar el par cuando el anuncio pase también a
+    licitación; ``rejected`` lo impediría para siempre y el contrato contaría
+    dos veces en las métricas. Una marca que decidió un humano no se toca.
+    """
+    with connect() as c:
+        cur = c.execute(
+            "DELETE FROM licitaciones_duplicados d USING licitaciones c, licitaciones dup "
+            "WHERE c.id_externo = d.canonical_id AND dup.id_externo = d.licitacion_id "
+            f"AND {_MARCA_AUTOMATICA_VIGENTE} AND {_TAPA_A_UNA_LICITACION}"
+        )
+        return int(cur.rowcount or 0)
+
+
+def marcas_rechazadas_por(resolved_by: str) -> list[str]:
+    """``licitacion_id`` de las marcas que ``resolved_by`` pasó a ``rejected``."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT licitacion_id FROM licitaciones_duplicados "
+            "WHERE status = 'rejected' AND resolved_by = %s ORDER BY licitacion_id",
+            (resolved_by,),
+        ).fetchall()
+    return [str(fila[0]) for fila in filas]
+
+
+def borrar_marcas_rechazadas_por(resolved_by: str) -> int:
+    """Borra las marcas que ``resolved_by`` pasó a ``rejected``: deshace su decisión.
+
+    Para un script que rechazó marcas y no debía: el detector vuelve a decidir
+    esos pares. Las que rechazó otro (un humano desde la cola) no se tocan.
+    """
+    with connect() as c:
+        cur = c.execute(
+            "DELETE FROM licitaciones_duplicados WHERE resolved_by = %s AND status = 'rejected'",
+            (resolved_by,),
+        )
+        return int(cur.rowcount or 0)
+
+
 __all__ = [
+    "borrar_marcas_rechazadas_por",
     "es_canonica_visible",
     "filas_nuevas_de_fuente",
     "filas_por_id",
@@ -604,9 +700,12 @@ __all__ = [
     "iter_filas_publicables_de_organos",
     "marcar_duplicados",
     "marcar_duplicados_por_referencia",
+    "marcas_que_tapan_una_licitacion",
+    "marcas_rechazadas_por",
     "pendientes_count",
     "pendientes_de_revision",
     "resolver_pendiente",
+    "retirar_marcas_que_tapan_una_licitacion",
     "ted_esperando_placsp",
     "ted_sin_pareja_con_id_evl",
     "urls_ted_con_id_evl",

@@ -51,6 +51,7 @@ from typing import Final, NamedTuple
 
 __all__ = [
     "FUENTE_AGREGADAS",
+    "FUENTE_CONSULTAS",
     "PREFIJOS_ACOTADOS_POR_ORGANO",
     "UUID_FICHA_EN_URL_RE",
     "ClavePlacsp",
@@ -236,6 +237,10 @@ def expediente_comparable_sql(expresion: str) -> str:
 
 #: La sindicación de plataformas agregadas (1044), la única fuente con ese código.
 FUENTE_AGREGADAS: Final[str] = "placsp_agregadas"
+
+#: Las consultas preliminares de mercado (sindicación 1403): no son el mismo
+#: contrato que ninguna licitación (``services.dedupe._es_consulta``).
+FUENTE_CONSULTAS: Final[str] = "placsp_consultas"
 
 #: Código de entidad que algunas plataformas agregadas anteponen al expediente.
 _CODIGO_ENTIDAD_RE: Final[str] = "^[0-9]+_"

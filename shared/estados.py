@@ -48,6 +48,22 @@ from typing import Any
 # contradecían al Radar.
 ESTADOS_CERRADOS: tuple[str, ...] = ("RES", "ADJ", "ANUL", "AGR", "EJEC")
 
+#: Estados en los que el órgano ya anunció que va a comprar pero **todavía no
+#: hay pliego ni plazo al que presentarse**: el anuncio previo del art. 134
+#: LCSP (``PRE``) y la consulta preliminar de mercado (``CPM``). Es el universo
+#: de la bandeja «Próximas» del Radar (T5 del plan 2026-09 v2), y lo que el
+#: dedupe y la vista de canónicas no dejan tapar a una licitación.
+#:
+#: Son los mismos códigos que normalizó
+#: ``db/alembic/versions/v91_normaliza_estado_licitaciones.py`` y los que
+#: traducen ``_FASE_ESTADO`` («anunci previ» → ``PRE``, «consulta preliminar» →
+#: ``CPM``) y ``scraper/connectors/ted.py`` (avisos ``pin-*`` → ``PRE``).
+#: ``services.classification`` lo reexporta, junto a sus etiquetas.
+#:
+#: No es un juicio de «abierta»: ninguno de estos dos está en
+#: :data:`ESTADOS_CERRADOS`.
+ESTADOS_PRE_LICITACION: tuple[str, ...] = ("PRE", "CPM")
+
 
 def abierta_sql(col: str = "estado") -> str:
     """Predicado SQL ``sigue abierta``, listo para incrustar en un WHERE/FILTER.
@@ -123,4 +139,10 @@ def _forma_canonica(col: str, cerrados: str) -> str:
     return f"({col} IS NULL OR {col} NOT IN ({cerrados}))"
 
 
-__all__ = ["ESTADOS_CERRADOS", "abierta_core", "abierta_sql", "abierta_sql_marcadores"]
+__all__ = [
+    "ESTADOS_CERRADOS",
+    "ESTADOS_PRE_LICITACION",
+    "abierta_core",
+    "abierta_sql",
+    "abierta_sql_marcadores",
+]
