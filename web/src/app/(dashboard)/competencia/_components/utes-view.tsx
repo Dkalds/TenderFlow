@@ -55,7 +55,13 @@ export default function UtesView() {
       <UtesKpis kpis={data?.kpis} comparativa={data?.tabla_comparativa} isLoading={isLoading} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <UtesRed red={red} isLoading={isLoading} onElegir={elegirEmpresa} />
+        <UtesRed
+          red={red}
+          isLoading={isLoading}
+          onElegir={elegirEmpresa}
+          truncado={data?.socios_truncado}
+          corte={data?.socios_corte}
+        />
         <div className="flex min-w-0 flex-col gap-4">
           <UtesAlianzas filas={alianzas} elegida={red.elegida} isLoading={isLoading} onElegir={elegirEmpresa} />
           <UtesEvolucion serie={evolucion} isLoading={isLoading} />

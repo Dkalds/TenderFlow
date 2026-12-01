@@ -17237,8 +17237,19 @@ export interface components {
             /** Evolucion */
             evolucion?: components["schemas"]["UTEEvolucion"][];
             kpis?: components["schemas"]["UTEKpis"];
+            /**
+             * Socios Corte
+             * @description Con `socios_truncado`, el día de adjudicación (`YYYY-MM-DD`) a partir del cual (él incluido, hacia atrás) ninguna adjudicación entra en los socios. `null` con `socios_truncado` significa que solo quedaron fuera las que no tienen fecha.
+             */
+            socios_corte?: string | null;
             /** Socios Frecuentes */
             socios_frecuentes?: components["schemas"]["UTESocioPar"][];
+            /**
+             * Socios Truncado
+             * @description El ámbito tiene más adjudicaciones a UTE que el tope de lectura de los socios: `socios_frecuentes` sale solo de las adjudicadas después de `socios_corte`. Los KPIs, los miembros y la evolución las cuentan todas.
+             * @default false
+             */
+            socios_truncado: boolean;
             tabla_comparativa?: components["schemas"]["UTEComparacion"];
             /** Top Miembros */
             top_miembros?: components["schemas"]["UTEMiembro"][];

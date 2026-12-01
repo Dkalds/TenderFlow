@@ -37,6 +37,7 @@ from db.repositories.aggregates import (
     OrganoLicitacionFila,
 )
 from observability.logging import get_logger
+from services.analytics.corte import recortar_por_dia
 from services.analytics.scoring import score_dataframe
 from services.analytics.scoring_signals import load_importe_percentiles
 from services.classification import (
@@ -268,23 +269,8 @@ def _estacionalidad(fechas: list[tuple[int, int]]) -> list[Estacionalidad]:
 
 
 def _recortar(leidas: list[OrganoLicitacionFila]) -> tuple[list[OrganoLicitacionFila], str | None]:
-    """``(filas, corte)`` de una lectura que pasó el tope por una fila.
-
-    El corte es el **día** de publicación de la fila sobrante, y las leídas de
-    ese mismo día también salen: así el ranking cubre todas las publicadas
-    después del corte y ninguna de ese día o anterior. Por día y no por cadena
-    porque conviven ``2026-05-01`` y ``2026-05-01T10:00:00+00:00``, y comparando
-    el texto entero el corte dejaba dentro parte del día que dice excluir.
-    Con el corte en las filas sin fecha (van al final), salen esas y el corte
-    es ``None``: están todas las fechadas y ninguna sin fecha.
-    """
-    sobrante = leidas[TOPE_RANKING]["fecha_publicacion"]
-    corte = sobrante[:10] if sobrante else None
-    return [f for f in leidas[:TOPE_RANKING] if _dia(f["fecha_publicacion"]) != corte], corte
-
-
-def _dia(fecha: str | None) -> str | None:
-    return fecha[:10] if fecha else None
+    """El ranking cubre las publicadas después del día de corte (``services.analytics.corte``)."""
+    return recortar_por_dia(leidas, "fecha_publicacion", TOPE_RANKING)
 
 
 def get_organo_detail(organo: str, filters: OrganoDetailFilters) -> OrganoDetailResult:

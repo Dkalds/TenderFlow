@@ -58,6 +58,7 @@ const RESPUESTA: UTEResult = {
     ute: { count: 148, importe_medio: 1_900_000, importe_total: 282_500_000 },
     individual: { count: 978, importe_medio: 560_000, importe_total: 547_700_000 },
   },
+  socios_truncado: false,
 };
 
 const SIN_UTE: UTEResult = {
@@ -75,6 +76,7 @@ const SIN_UTE: UTEResult = {
     ute: { count: 0, importe_medio: 0, importe_total: 0 },
     individual: { count: 978, importe_medio: 560_000, importe_total: 547_700_000 },
   },
+  socios_truncado: false,
 };
 
 /**
@@ -235,6 +237,30 @@ describe("UTE — la red y su lista", () => {
 
     expect(tituloDeLista("Las alianzas más repetidas")).toBeInTheDocument();
     expect(nodo("DELTA")).toHaveAttribute("data-estado", "normal");
+  });
+});
+
+describe("UTE — socios de una lectura con tope", () => {
+  // El backend lee solo las adjudicaciones a UTE más recientes por encima de
+  // un tope (`socios_truncado`, ADR-026 camino 2). La red tiene que decirlo:
+  // sin la nota, sus pares se leerían como los de todo el ámbito.
+  it("sin corte el pie no añade nada", () => {
+    montar({ data: RESPUESTA });
+    expect(screen.queryByText(/Cuentan las UTE/)).not.toBeInTheDocument();
+  });
+
+  it("con corte el pie dice desde qué día cuentan", () => {
+    montar({ data: { ...RESPUESTA, socios_truncado: true, socios_corte: "2024-03-12" } });
+    expect(screen.getByText(/Cuentan las UTE adjudicadas después del 12 mar 2024\./)).toBeInTheDocument();
+  });
+
+  it("con corte y sin pares lo dice en el vacío", () => {
+    montar({ data: { ...SIN_UTE, socios_truncado: true, socios_corte: "2024-03-12" } });
+    expect(
+      screen.getByText(
+        "Ninguna pareja de empresas ha firmado una UTE junta en ese tramo. Cuentan las UTE adjudicadas después del 12 mar 2024.",
+      ),
+    ).toBeInTheDocument();
   });
 });
 

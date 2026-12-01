@@ -7,7 +7,9 @@ vacío en producción. El grafo de socios se construye sobre la proyección
 ACOTADA de filas UTE (una fracción pequeña del total): además de acotar la
 carga, esto REPARA ``socios_frecuentes`` — el camino anterior exigía una
 columna ``es_ute`` que el loader raw nunca producía, así que la sección
-llegaba siempre vacía.
+llegaba siempre vacía. Desde el 2026-12-01 esa proyección lleva tope
+(``TOPE_SOCIOS``, las más recientes) y la respuesta declara el corte con
+``socios_truncado``/``socios_corte`` (ADR-026, camino 2).
 """
 
 from __future__ import annotations
@@ -19,11 +21,18 @@ from pydantic import BaseModel, Field
 
 from db.repositories.adjudicaciones import AdjudicacionRepository
 from observability.logging import get_logger
+from services.analytics.corte import recortar_por_dia
 from services.partners import build_partnership_graph
 
 log = get_logger(__name__)
 
 _repo = AdjudicacionRepository()
+
+#: Adjudicaciones a UTE que se leen como mucho para los socios: el parseo de
+#: miembros es Python sobre cada nombre. Medido el 2026-12-01 en producción:
+#: 1.889 en todo el histórico (desde 2017), con 846 nombres distintos. Solo
+#: proyecta tres columnas, así que el tope deja margen para unas cinco veces eso.
+TOPE_SOCIOS = 10_000
 
 
 # ---------------------------------------------------------------------------
@@ -83,6 +92,26 @@ class UTEResult(BaseModel):
     socios_frecuentes: list[UTESocioPar] = Field(default_factory=list)
     evolucion: list[UTEEvolucion] = Field(default_factory=list)
     tabla_comparativa: UTEComparacion = Field(default_factory=UTEComparacion)
+    # ADR-026, camino 2: los socios salen de las adjudicaciones UTE más
+    # recientes, con tope. KPIs, miembros y evolución las cuentan todas.
+    socios_truncado: bool = Field(
+        default=False,
+        description=(
+            "El ámbito tiene más adjudicaciones a UTE que el tope de lectura de "
+            "los socios: `socios_frecuentes` sale solo de las adjudicadas después "
+            "de `socios_corte`. Los KPIs, los miembros y la evolución las cuentan "
+            "todas."
+        ),
+    )
+    socios_corte: str | None = Field(
+        default=None,
+        description=(
+            "Con `socios_truncado`, el día de adjudicación (`YYYY-MM-DD`) a partir "
+            "del cual (él incluido, hacia atrás) ninguna adjudicación entra en los "
+            "socios. `null` con `socios_truncado` significa que solo quedaron fuera "
+            "las que no tienen fecha."
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -169,12 +198,15 @@ def get_utes(filters: UTEFilters) -> UTEResult:
     # parseado del nombre vía build_partnership_graph sobre la proyección
     # acotada de filas UTE), ordenados por nº de UTEs.
     socios_frecuentes: list[UTESocioPar] = []
-    ute_rows = _repo.load_ute_rows(
+    leidas = _repo.load_ute_rows(
         pattern=_UTE_PATTERN,
         ccaa_filter=ccaa_filter,
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta,
+        limite=TOPE_SOCIOS + 1,
     )
+    socios_truncado = len(leidas) > TOPE_SOCIOS
+    ute_rows, socios_corte = recortar_por_dia(leidas, "fecha_adjudicacion", TOPE_SOCIOS)
     if ute_rows:
         gdf = pd.DataFrame(ute_rows).assign(es_ute=True)
         graph = build_partnership_graph(gdf, min_contratos=1, top_nodes=80)
@@ -210,4 +242,6 @@ def get_utes(filters: UTEFilters) -> UTEResult:
         socios_frecuentes=socios_frecuentes,
         evolucion=evolucion,
         tabla_comparativa=tabla,
+        socios_truncado=socios_truncado,
+        socios_corte=socios_corte,
     )
