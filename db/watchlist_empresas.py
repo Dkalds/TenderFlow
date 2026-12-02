@@ -18,11 +18,44 @@ llamador pasa ya la clave: ver ``db/repositories/follows.py``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import iso_guard
+
+
+class ActividadVigilada(TypedDict):
+    """Adjudicaciones e importe de una empresa vigilada en la ventana."""
+
+    empresa_id: int
+    nombre: str
+    adjudicaciones: int
+    importe: float
+
+
+class AdjudicacionVigilada(TypedDict):
+    """Una adjudicación reciente de una empresa vigilada, con sus marcas de novedad."""
+
+    empresa_id: int
+    nombre: str
+    licitacion_id: str
+    titulo: str
+    organo_contratacion: str | None
+    cpv: str | None
+    ccaa: str | None
+    importe_adjudicado: float | None
+    fecha_adjudicacion: str | None
+    ccaa_nueva: bool
+    cpv_nuevo: bool
+
+
+class MovimientosVigiladas(TypedDict):
+    """Lo que devuelve :func:`movimientos_vigiladas`."""
+
+    resumen: list[ActividadVigilada]
+    adjudicaciones: list[AdjudicacionVigilada]
+
 
 #: Predicado de identidad. Parámetros: ``(user_id, user_id)``.
 _IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
@@ -146,7 +179,7 @@ def movimientos_vigiladas(
     *,
     desde_iso: str,
     limit: int = MOVIMIENTOS_LIMITE,
-) -> dict[str, list[dict[str, Any]]]:
+) -> MovimientosVigiladas:
     """Adjudicaciones recientes de las empresas que vigila el usuario.
 
     Mismo ámbito de visibilidad que :func:`list_entries` (las propias más las
@@ -221,7 +254,10 @@ def movimientos_vigiladas(
                 ),
             )
         )
-    return {"resumen": resumen, "adjudicaciones": detalle}
+    return {
+        "resumen": typed_rows(ActividadVigilada, resumen),
+        "adjudicaciones": typed_rows(AdjudicacionVigilada, detalle),
+    }
 
 
 def list_all() -> list[dict[str, Any]]:
