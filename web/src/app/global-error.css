@@ -1,0 +1,77 @@
+/*
+ * Hoja propia de `global-error.tsx`. Va en un fichero de la app (`'self'`) y no
+ * en un `<style>`: global-error lo pinta el cliente cuando falla el layout raíz,
+ * no puede leer el nonce, y una CSP sin `'unsafe-inline'` en `style-src`
+ * bloquearía ese `<style>` (C2.8): la página salía con el fondo de la app y el
+ * botón sin color.
+ *
+ * Los hex son los de `MARCA_HEX` (`src/lib/marca.ts`), escritos aquí porque un
+ * CSS no puede importarlos. `src/lib/__tests__/marca.test.ts` comprueba que cada
+ * variable lleva el valor de la marca que le toca: si la marca cambia, el test
+ * falla hasta que esta hoja la siga.
+ *
+ * En claro, el texto secundario es la tinta al 72 % (`B8`) sobre el papel: el
+ * gris de la marca da 2,7:1 sobre papel y no llega a AA; así llega a ~7:1.
+ */
+:root {
+  color-scheme: dark;
+  --ge-fondo: #0E0D0C;
+  --ge-texto: #EFEEEB;
+  --ge-tenue: #98928B;
+  --ge-acento: #F39349;
+  --ge-sobre-acento: #0E0D0C;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --ge-fondo: #EFEEEB;
+    --ge-texto: #0E0D0C;
+    --ge-tenue: #0E0D0CB8;
+    --ge-acento: #9A4513;
+    --ge-sobre-acento: #EFEEEB;
+  }
+}
+.ge-cuerpo {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: var(--ge-fondo);
+  color: var(--ge-texto);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+.ge-main { width: 100%; max-width: 32rem; }
+.ge-marca { display: flex; align-items: center; gap: 0.625rem; margin: 0; font-size: 1rem; font-weight: 600; }
+.ge-monograma {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0.4375rem;
+  background: var(--ge-acento);
+  color: var(--ge-sobre-acento);
+}
+.ge-titulo { margin: 1.5rem 0 0; font-size: 1.5rem; line-height: 1.25; font-weight: 650; letter-spacing: -0.015em; }
+.ge-texto { margin: 0.75rem 0 0; font-size: 0.875rem; line-height: 1.6; color: var(--ge-tenue); }
+.ge-codigo {
+  margin: 1rem 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  color: var(--ge-tenue);
+}
+.ge-boton {
+  margin-top: 1.5rem;
+  padding: 0.5rem 1.25rem;
+  border: none;
+  border-radius: 0.375rem;
+  background: var(--ge-acento);
+  color: var(--ge-sobre-acento);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ge-boton:focus-visible { outline: 2px solid var(--ge-acento); outline-offset: 2px; }

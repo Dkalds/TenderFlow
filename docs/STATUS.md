@@ -1,0 +1,395 @@
+---
+tags: [status, generado]
+---
+
+# Estado del proyecto (derivado del código)
+
+<!-- generado por scripts/gen_status.py — no editar a mano -->
+
+Generado: 2026-12-02
+
+## Paridad de planos de orquestación (ADR-012)
+
+| Job | Plano | Cubierto por |
+|---|---|---|
+| `daily_atom` | actions | python -m scheduler.run_update |
+| `recent_bulk` | manual | python -m scheduler.run_update (workflow_dispatch) |
+| `retention_cleanup` | pipeline | CANONICAL_STEPS[retention_cleanup] |
+| `ml_scoring_baja` | actions | python -m scheduler.jobs.ml_predicciones |
+| `ml_retrain_baja` | actions | python -m scheduler.jobs.ml_predicciones |
+| `documentos_embeddings` | actions | python -m scheduler.jobs.documentos_embeddings |
+| `dlq_retry` | pipeline | CANONICAL_STEPS[dlq_retry] |
+| `webhook_reintentos` | pipeline | CANONICAL_STEPS[webhook_reintentos] |
+| `event_dispatch` | pipeline | CANONICAL_STEPS[event_dispatch] |
+| `digest_daily` | pipeline | CANONICAL_STEPS[digests] |
+| `watchlist_rules` | pipeline | CANONICAL_STEPS[watchlist_notify] |
+| `llm_tech_labeling` | pipeline | CANONICAL_STEPS[llm_tech_labeling] |
+| `llm_models_canary` | pipeline | CANONICAL_STEPS[llm_models_canary] |
+| `anomaly_checks` | pipeline | CANONICAL_STEPS[anomaly_checks] |
+| `drift_report` | pipeline | CANONICAL_STEPS[drift_checks] |
+| `ficha_pliego` | cola | tenderflow-api (ADR-028 §G) |
+| `embeddings_expediente` | cola | tenderflow-api (ADR-028 §G) |
+| `export_pdf` | cola | tenderflow-api (ADR-028 §G) |
+| `despacho_eventos` | cola | tenderflow-api (ADR-028 §G) |
+| `puntuaciones_acta` | cola | tenderflow-api (ADR-028 §G) |
+| `indexado_adjunto` | cola | tenderflow-api (ADR-028 §G) |
+| `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
+
+**22 jobs, todos con plano verificado.**
+
+## Ratchet TID251 — acceso directo a BD fuera de repositories
+
+**0 archivos** en whitelist (solo puede decrecer).
+
+Último descenso: sin registrar
+
+
+## Ratchet `user_key` — identidad derivada del correo (D18, fase 1)
+
+**28 ficheros** de producción usan `user_key` (lista congelada: 28; solo puede decrecer).
+
+Último descenso: sin registrar
+
+`scripts/check_user_key_ratchet.py` falla ante un fichero nuevo que la use. Llega a cero con T4, que migra a `user_id` con columna doble y lectura dual; hasta entonces cambiar de correo pierde los datos que cuelgan de esa clave. No cuenta `tests/` ni `db/alembic/versions/`.
+
+## Ratchet de capas — imports contra el orden de paquetes
+
+**0 imports** van de una capa a otra superior (lista congelada; solo puede decrecer).
+
+Último descenso: sin registrar
+
+`scripts/check_layers.py` falla ante uno nuevo, también si está dentro de una función. Orden, de abajo arriba: `config < observability < shared < llm < db < services < scraper < scheduler < api < mcp_server`.
+
+
+## Motor de la suite de tests (ADR-018)
+
+✅ la suite corre contra Postgres y el job es bloqueante
+
+## Superficie de la API
+
+**316 endpoints** expuestos.
+
+Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **24** (`scripts/check_api_surface.py`).
+
+<details><summary>Ver listado</summary>
+
+| Método | Ruta |
+|---|---|
+| GET | `/` |
+| GET | `/api/docs` |
+| GET | `/api/openapi.json` |
+| GET | `/api/redoc` |
+| GET | `/api/v1/adjudicaciones` |
+| GET | `/api/v1/admin/api-keys` |
+| DELETE | `/api/v1/admin/api-keys/{key_id}` |
+| GET | `/api/v1/admin/dlq` |
+| POST | `/api/v1/admin/dlq/{failure_id}/descartar` |
+| POST | `/api/v1/admin/dlq/{failure_id}/reintentar` |
+| GET | `/api/v1/admin/ejecuciones` |
+| GET | `/api/v1/admin/revision/duplicados` |
+| POST | `/api/v1/admin/revision/duplicados/{id_externo:path}/resolver` |
+| GET | `/api/v1/admin/revision/organos` |
+| POST | `/api/v1/admin/revision/organos/{revision_id}/resolver` |
+| GET | `/api/v1/admin/revision/verdad` |
+| GET | `/api/v1/admin/solicitudes-acceso` |
+| GET | `/api/v1/admin/solicitudes-acceso/grants` |
+| DELETE | `/api/v1/admin/solicitudes-acceso/grants/{grant_id}` |
+| PATCH | `/api/v1/admin/solicitudes-acceso/{solicitud_id}` |
+| GET | `/api/v1/admin/users` |
+| GET | `/api/v1/admin/users/{user_id}` |
+| PUT | `/api/v1/admin/users/{user_id}/admin` |
+| POST | `/api/v1/admin/users/{user_id}/deactivate` |
+| GET | `/api/v1/analytics/calendario/vencimientos` |
+| GET | `/api/v1/analytics/clusters` |
+| GET | `/api/v1/analytics/compare-periods` |
+| GET | `/api/v1/analytics/competitors` |
+| GET | `/api/v1/analytics/forecast/estacionalidad` |
+| GET | `/api/v1/analytics/forecast/retendering` |
+| GET | `/api/v1/analytics/forecast/volume` |
+| GET | `/api/v1/analytics/geography` |
+| GET | `/api/v1/analytics/organos` |
+| GET | `/api/v1/analytics/organos/{organo}` |
+| GET | `/api/v1/analytics/overview` |
+| GET | `/api/v1/analytics/pipeline` |
+| GET | `/api/v1/analytics/proyectos-modulos` |
+| GET | `/api/v1/analytics/quality` |
+| GET | `/api/v1/analytics/resumen/desde-mi-ultima-visita` |
+| POST | `/api/v1/analytics/resumen/desde-mi-ultima-visita/visto` |
+| GET | `/api/v1/analytics/resumen/hoy` |
+| GET | `/api/v1/analytics/resumen/novedades` |
+| GET | `/api/v1/analytics/resumen/sankey` |
+| GET | `/api/v1/analytics/resumen/timeline` |
+| GET | `/api/v1/analytics/resumen/top` |
+| GET | `/api/v1/analytics/scoring` |
+| GET | `/api/v1/analytics/source-freshness` |
+| GET | `/api/v1/analytics/tecnologias` |
+| GET | `/api/v1/analytics/tecnologias/detail` |
+| GET | `/api/v1/analytics/trends` |
+| GET | `/api/v1/analytics/trends-cpv` |
+| GET | `/api/v1/analytics/utes` |
+| POST | `/api/v1/ask` |
+| GET | `/api/v1/ask/models` |
+| POST | `/api/v1/auth/dev-login` |
+| POST | `/api/v1/auth/login` |
+| POST | `/api/v1/auth/logout` |
+| POST | `/api/v1/auth/logout-all` |
+| GET | `/api/v1/auth/me` |
+| GET | `/api/v1/auth/oauth/google/authorize` |
+| GET | `/api/v1/auth/oauth/google/callback` |
+| GET | `/api/v1/auth/oauth/{provider}/authorize` |
+| GET | `/api/v1/auth/oauth/{provider}/callback` |
+| POST | `/api/v1/auth/password-reset/confirm` |
+| POST | `/api/v1/auth/password-reset/request` |
+| POST | `/api/v1/auth/password/change` |
+| POST | `/api/v1/auth/register` |
+| DELETE | `/api/v1/auth/totp` |
+| POST | `/api/v1/auth/totp/confirm` |
+| POST | `/api/v1/auth/totp/recovery-codes` |
+| POST | `/api/v1/auth/totp/setup` |
+| POST | `/api/v1/auth/totp/verify` |
+| POST | `/api/v1/auth/verify-email` |
+| GET | `/api/v1/competitive/bajas` |
+| GET | `/api/v1/competitive/bajas/referencia` |
+| GET | `/api/v1/competitive/cuota` |
+| GET | `/api/v1/competitive/empresas/{empresa_id}/adjudicaciones` |
+| GET | `/api/v1/competitive/empresas/{empresa_id}/perfil` |
+| GET | `/api/v1/competitive/empresas/{empresa_key}/contra-mi` |
+| GET | `/api/v1/competitive/hhi` |
+| GET | `/api/v1/competitive/partners` |
+| GET | `/api/v1/competitive/renovaciones` |
+| GET | `/api/v1/competitive/renovaciones/resumen` |
+| GET | `/api/v1/competitive/watchlist` |
+| POST | `/api/v1/competitive/watchlist` |
+| GET | `/api/v1/competitive/watchlist/movimientos` |
+| DELETE | `/api/v1/competitive/watchlist/{empresa_id}` |
+| GET | `/api/v1/cuentas` |
+| POST | `/api/v1/cuentas` |
+| GET | `/api/v1/cuentas/buscar-organos` |
+| DELETE | `/api/v1/cuentas/por-organo` |
+| GET | `/api/v1/cuentas/resumen` |
+| DELETE | `/api/v1/cuentas/{cuenta_id}` |
+| GET | `/api/v1/cuentas/{cuenta_id}` |
+| PATCH | `/api/v1/cuentas/{cuenta_id}` |
+| POST | `/api/v1/cuentas/{cuenta_id}/organos` |
+| DELETE | `/api/v1/cuentas/{cuenta_id}/organos/{cuenta_organo_id}` |
+| GET | `/api/v1/empresas` |
+| GET | `/api/v1/empresas/reviews` |
+| POST | `/api/v1/empresas/reviews/{review_id}` |
+| GET | `/api/v1/empresas/stats` |
+| GET | `/api/v1/empresas/{empresa_id}` |
+| GET | `/api/v1/etiquetas` |
+| POST | `/api/v1/etiquetas` |
+| POST | `/api/v1/etiquetas/aplicar` |
+| POST | `/api/v1/etiquetas/por-objeto` |
+| POST | `/api/v1/etiquetas/quitar` |
+| DELETE | `/api/v1/etiquetas/{etiqueta_id}` |
+| GET | `/api/v1/eventos` |
+| GET | `/api/v1/exports/calendario.ics` |
+| GET | `/api/v1/exports/calendario/enlace` |
+| GET | `/api/v1/exports/crm` |
+| GET | `/api/v1/exports/descargas/{job_id}` |
+| GET | `/api/v1/exports/download` |
+| GET | `/api/v1/feature-flags` |
+| PUT | `/api/v1/feature-flags` |
+| POST | `/api/v1/feedback` |
+| POST | `/api/v1/feedback/asistente` |
+| GET | `/api/v1/feedback/asistente/peores` |
+| GET | `/api/v1/feedback/asistente/resumen` |
+| GET | `/api/v1/feedback/model-info` |
+| GET | `/api/v1/feedback/queue` |
+| GET | `/api/v1/feedback/stats` |
+| GET | `/api/v1/feedback/taxonomia` |
+| GET | `/api/v1/follows` |
+| POST | `/api/v1/follows` |
+| DELETE | `/api/v1/follows/{target_type}/{target_id:path}` |
+| GET | `/api/v1/health` |
+| GET | `/api/v1/health/live` |
+| GET | `/api/v1/health/ready` |
+| GET | `/api/v1/jobs/{job_id}` |
+| GET | `/api/v1/licitaciones` |
+| POST | `/api/v1/licitaciones/bulk-get` |
+| POST | `/api/v1/licitaciones/comparar` |
+| GET | `/api/v1/licitaciones/cursor` |
+| POST | `/api/v1/licitaciones/search` |
+| GET | `/api/v1/licitaciones/stream` |
+| GET | `/api/v1/licitaciones/{id_externo:path}` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/checklist` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/competencia-esperada` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/condiciones-oficiales` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/documentos` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/documentos/{documento_id}/paginas/{page_number}` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/dossier.pdf` |
+| POST | `/api/v1/licitaciones/{id_externo:path}/embeddings-async` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/explain` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego/estado` |
+| POST | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego/extract` |
+| POST | `/api/v1/licitaciones/{id_externo:path}/ficha-pliego/extract-async` |
+| POST | `/api/v1/licitaciones/{id_externo:path}/guion` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/guion.pdf` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/historial-propio` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/marco` |
+| POST | `/api/v1/licitaciones/{id_externo:path}/reportes` |
+| POST | `/api/v1/licitaciones/{id_externo:path}/resumen` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/similares` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/simulador` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/tech-scores` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/tecnologias` |
+| POST | `/api/v1/licitaciones/{id_externo:path}/visita` |
+| GET | `/api/v1/licitaciones/{licitacion_id:path}/escenarios-precio` |
+| GET | `/api/v1/licitaciones/{licitacion_id:path}/eventos` |
+| GET | `/api/v1/licitaciones/{licitacion_id:path}/prediccion-baja` |
+| DELETE | `/api/v1/me` |
+| GET | `/api/v1/me/consultas-recientes` |
+| POST | `/api/v1/me/consultas-recientes` |
+| GET | `/api/v1/me/data` |
+| GET | `/api/v1/me/keys` |
+| POST | `/api/v1/me/keys` |
+| POST | `/api/v1/me/keys/rotate` |
+| DELETE | `/api/v1/me/keys/{key_id}` |
+| GET | `/api/v1/me/notification-preferences` |
+| PUT | `/api/v1/me/notification-preferences` |
+| DELETE | `/api/v1/me/profile` |
+| GET | `/api/v1/me/profile` |
+| PUT | `/api/v1/me/profile` |
+| POST | `/api/v1/me/profile/preview` |
+| GET | `/api/v1/me/sessions` |
+| DELETE | `/api/v1/me/sessions/{session_id}` |
+| GET | `/api/v1/meta/filters` |
+| GET | `/api/v1/meta/last-extraction` |
+| GET | `/api/v1/models/{name}` |
+| POST | `/api/v1/models/{name}/activate/{version}` |
+| GET | `/api/v1/models/{name}/versions` |
+| GET | `/api/v1/notifications` |
+| GET | `/api/v1/notifications/alerts` |
+| POST | `/api/v1/notifications/alerts/read` |
+| GET | `/api/v1/notifications/baja` |
+| POST | `/api/v1/notifications/baja` |
+| POST | `/api/v1/notifications/read` |
+| GET | `/api/v1/organizations` |
+| POST | `/api/v1/organizations` |
+| GET | `/api/v1/organizations/active` |
+| GET | `/api/v1/organizations/go-no-go/weights` |
+| PUT | `/api/v1/organizations/go-no-go/weights` |
+| POST | `/api/v1/organizations/invitations/accept` |
+| GET | `/api/v1/organizations/{organization_id}/audit` |
+| GET | `/api/v1/organizations/{organization_id}/capabilities` |
+| PUT | `/api/v1/organizations/{organization_id}/capabilities` |
+| POST | `/api/v1/organizations/{organization_id}/delete` |
+| GET | `/api/v1/organizations/{organization_id}/deletion-preview` |
+| GET | `/api/v1/organizations/{organization_id}/invitations` |
+| DELETE | `/api/v1/organizations/{organization_id}/invitations/{invitation_id}` |
+| POST | `/api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend` |
+| POST | `/api/v1/organizations/{organization_id}/leave` |
+| GET | `/api/v1/organizations/{organization_id}/members` |
+| POST | `/api/v1/organizations/{organization_id}/members` |
+| PUT | `/api/v1/organizations/{organization_id}/members/{member_user_id}` |
+| GET | `/api/v1/organizations/{organization_id}/nifs` |
+| PUT | `/api/v1/organizations/{organization_id}/nifs` |
+| GET | `/api/v1/organizations/{organization_id}/plantilla-tareas` |
+| PUT | `/api/v1/organizations/{organization_id}/plantilla-tareas` |
+| GET | `/api/v1/organizations/{organization_id}/plantillas-miembro` |
+| POST | `/api/v1/organizations/{organization_id}/plantillas-miembro` |
+| DELETE | `/api/v1/organizations/{organization_id}/plantillas-miembro/{plantilla_id}` |
+| GET | `/api/v1/organizations/{organization_id}/report-schedule` |
+| PUT | `/api/v1/organizations/{organization_id}/report-schedule` |
+| GET | `/api/v1/organizations/{organization_id}/settings` |
+| PUT | `/api/v1/organizations/{organization_id}/settings` |
+| POST | `/api/v1/organizations/{organization_id}/transfer-ownership` |
+| GET | `/api/v1/predicciones/calibracion` |
+| GET | `/api/v1/publico/cobertura` |
+| GET | `/api/v1/publico/hubs` |
+| GET | `/api/v1/publico/licitaciones` |
+| GET | `/api/v1/publico/licitaciones/{ref}` |
+| GET | `/api/v1/publico/sitemap/entradas` |
+| GET | `/api/v1/publico/sitemap/resumen` |
+| POST | `/api/v1/publico/solicitudes-acceso` |
+| GET | `/api/v1/pursuits` |
+| POST | `/api/v1/pursuits` |
+| GET | `/api/v1/pursuits/actividad` |
+| GET | `/api/v1/pursuits/adjuntos/politica` |
+| DELETE | `/api/v1/pursuits/adjuntos/{attachment_id}` |
+| GET | `/api/v1/pursuits/adjuntos/{attachment_id}/descargar` |
+| GET | `/api/v1/pursuits/adjuntos/{attachment_id}/enlace` |
+| PUT | `/api/v1/pursuits/adjuntos/{attachment_id}/indexable` |
+| GET | `/api/v1/pursuits/agenda` |
+| GET | `/api/v1/pursuits/cartera` |
+| GET | `/api/v1/pursuits/cartera/resumen` |
+| PATCH | `/api/v1/pursuits/cartera/{cartera_id}` |
+| GET | `/api/v1/pursuits/cartera/{cartera_id}/eventos` |
+| POST | `/api/v1/pursuits/cartera/{cartera_id}/renovacion` |
+| GET | `/api/v1/pursuits/direccion` |
+| GET | `/api/v1/pursuits/direccion/carga` |
+| GET | `/api/v1/pursuits/metrics` |
+| GET | `/api/v1/pursuits/mi-baja` |
+| GET | `/api/v1/pursuits/tasks/agenda` |
+| GET | `/api/v1/pursuits/weights-proposal` |
+| POST | `/api/v1/pursuits/weights-proposal/apply` |
+| GET | `/api/v1/pursuits/{pursuit_id}` |
+| PATCH | `/api/v1/pursuits/{pursuit_id}` |
+| GET | `/api/v1/pursuits/{pursuit_id}/adjuntos` |
+| POST | `/api/v1/pursuits/{pursuit_id}/adjuntos` |
+| GET | `/api/v1/pursuits/{pursuit_id}/checklist` |
+| GET | `/api/v1/pursuits/{pursuit_id}/comments` |
+| POST | `/api/v1/pursuits/{pursuit_id}/comments` |
+| DELETE | `/api/v1/pursuits/{pursuit_id}/comments/{comment_id}` |
+| GET | `/api/v1/pursuits/{pursuit_id}/ficha.pdf` |
+| GET | `/api/v1/pursuits/{pursuit_id}/go-no-go` |
+| PUT | `/api/v1/pursuits/{pursuit_id}/go-no-go` |
+| GET | `/api/v1/pursuits/{pursuit_id}/kit` |
+| POST | `/api/v1/pursuits/{pursuit_id}/kit` |
+| POST | `/api/v1/pursuits/{pursuit_id}/kit/responsable` |
+| GET | `/api/v1/pursuits/{pursuit_id}/tasks` |
+| POST | `/api/v1/pursuits/{pursuit_id}/tasks` |
+| DELETE | `/api/v1/pursuits/{pursuit_id}/tasks/{task_id}` |
+| PATCH | `/api/v1/pursuits/{pursuit_id}/tasks/{task_id}` |
+| GET | `/api/v1/radar/dismissals` |
+| POST | `/api/v1/radar/dismissals` |
+| DELETE | `/api/v1/radar/dismissals/{id_externo:path}` |
+| GET | `/api/v1/radar/proximas` |
+| GET | `/api/v1/resoluciones` |
+| GET | `/api/v1/saved-filters` |
+| POST | `/api/v1/saved-filters` |
+| DELETE | `/api/v1/saved-filters/{filter_id}` |
+| GET | `/api/v1/search/global` |
+| POST | `/api/v1/search/semantic` |
+| GET | `/api/v1/security/audit/verify` |
+| POST | `/api/v1/security/client-error` |
+| GET | `/api/v1/security/client-errors` |
+| POST | `/api/v1/security/csp-report` |
+| GET | `/api/v1/security/csp-violations` |
+| POST | `/api/v1/security/leaked-key` |
+| DELETE | `/api/v1/tecnologias/keywords` |
+| GET | `/api/v1/tecnologias/keywords` |
+| PUT | `/api/v1/tecnologias/keywords` |
+| GET | `/api/v1/tecnologias/keywords/impacto` |
+| POST | `/api/v1/tecnologias/keywords/sembrar` |
+| POST | `/api/v1/telemetria/eventos` |
+| GET | `/api/v1/watchlist/feed.xml` |
+| GET | `/api/v1/watchlist/items` |
+| POST | `/api/v1/watchlist/items` |
+| DELETE | `/api/v1/watchlist/items/{id_externo:path}` |
+| PUT | `/api/v1/watchlist/items/{id_externo:path}/nota` |
+| GET | `/api/v1/watchlist/rules` |
+| POST | `/api/v1/watchlist/rules` |
+| GET | `/api/v1/watchlist/rules/baja` |
+| POST | `/api/v1/watchlist/rules/baja` |
+| POST | `/api/v1/watchlist/rules/preview` |
+| DELETE | `/api/v1/watchlist/rules/{rule_id}` |
+| PUT | `/api/v1/watchlist/rules/{rule_id}` |
+| GET | `/api/v1/watchlist/rules/{rule_id}/matches` |
+| GET | `/api/v1/webhooks` |
+| POST | `/api/v1/webhooks` |
+| GET | `/api/v1/webhooks/event-types` |
+| GET | `/api/v1/webhooks/global` |
+| DELETE | `/api/v1/webhooks/{webhook_id}` |
+| GET | `/api/v1/webhooks/{webhook_id}` |
+| PATCH | `/api/v1/webhooks/{webhook_id}` |
+| GET | `/api/v1/webhooks/{webhook_id}/deliveries` |
+| POST | `/api/v1/webhooks/{webhook_id}/deliveries/{delivery_id}/redeliver` |
+| POST | `/api/v1/webhooks/{webhook_id}/ping` |
+| POST | `/api/v1/webhooks/{webhook_id}/rotate-secret` |
+| GET | `/docs/oauth2-redirect` |
+| GET | `/metrics` |
+
+</details>

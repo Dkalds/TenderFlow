@@ -1,6 +1,12 @@
 "use client";
 
 import { Toaster as SonnerToaster, type ToasterProps } from "sonner";
+// La hoja de Sonner como fichero de la app (`'self'`), no solo el `<style>` que
+// inyecta al importarse: ese no lleva nonce, y sin `'unsafe-inline'` en
+// `style-src` el navegador lo bloquea y el toaster pierde su `position: fixed`
+// (C2.8). Con la hoja, el toast sale idéntico píxel a píxel; el `<style>`
+// inyectado sigue ahí, redundante.
+import "sonner/dist/styles.css";
 import { useTheme } from "next-themes";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 

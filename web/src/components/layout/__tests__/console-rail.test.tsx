@@ -57,7 +57,7 @@ vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 // La campana de la barra móvil pide sus avisos; aquí importa dónde vive.
 vi.mock("@/hooks/use-avisos", () => ({ useAvisos: () => ({ data: { sin_leer: 0 } }) }));
 
-import { ConsoleRail } from "@/components/layout/console-rail";
+import { ConsoleRail, RAIL_WIDTH } from "@/components/layout/console-rail";
 
 // El selector de organización llega con `next/dynamic` al abrirse el menú de
 // cuenta: el primer import transforma el módulo, y con la máquina cargada pasa
@@ -223,6 +223,13 @@ describe("ConsoleRail", () => {
     // La marca es la de `TenderFlowLogo`, no una copia en línea del trazo.
     expect(marca.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(marca.innerHTML).not.toMatch(/shadow/);
+  });
+
+  it("el ancho va en clase, atado a RAIL_WIDTH, y sin atributo style (C2.8)", () => {
+    renderRail("/resumen");
+    const nav = railNav();
+    expect(nav).toHaveClass(`w-[${RAIL_WIDTH}px]`);
+    expect(nav.hasAttribute("style")).toBe(false);
   });
 
   it("la barra móvil lleva la marca con su wordmark, sin vidrio", () => {

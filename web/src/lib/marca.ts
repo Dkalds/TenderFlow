@@ -37,9 +37,6 @@ export const TF_MARK_STROKE = 2.7;
  */
 export const TF_MARK_ESCALA = 0.58;
 
-/** Radio de la caja respecto a su lado (8 px en una caja de 32). */
-export const TF_MARK_RADIO = 0.26;
-
 /**
  * Colores de la marca fuera del navegador (hex, sin variables CSS).
  *

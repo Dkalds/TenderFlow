@@ -60,10 +60,11 @@ function esRutaPublica(pathname: string): boolean {
 
 /**
  * CSP de la respuesta. Con `nonce` (dashboard y `/login`) se mantiene la
- * política estricta de siempre; sin él (superficie prerenderizada) se cae al
- * modo `'unsafe-inline'`.
+ * política estricta de siempre; sin él (superficie prerenderizada) `script-src`
+ * cae al modo `'unsafe-inline'`. `style-src` no lleva `'unsafe-inline'` en
+ * ninguna de las dos (ver C2.8 abajo).
  *
- * `'unsafe-inline'` sólo cubre scripts **inline** — el atacante seguiría
+ * En `script-src`, `'unsafe-inline'` sólo cubre scripts **inline** — el atacante seguiría
  * necesitando inyectar HTML en la página para aprovecharlo, y estas rutas
  * renderizan exclusivamente contenido propio del backend, escapado por React.
  * El vector que sí quedaba abierto era el bloque `application/ld+json`, que se
@@ -88,22 +89,32 @@ function buildCsp(nonce: string | null): string {
   return [
     "default-src 'self'",
     scriptSrc,
-    // C2.8 — `'unsafe-inline'` sigue aquí, y no por olvido.
+    // C2.8 — sin `'unsafe-inline'` en producción: un `<style>` o un atributo
+    // `style` en el HTML solo se aplica si lleva el nonce de la respuesta. Lo
+    // prerenderizado no puede llevarlo (se generó en el build), así que ahí
+    // `style-src` es solo `'self'`: hojas de la app y nada inline.
     //
-    // En CSP nivel 3, en cuanto `style-src` lleva un nonce o un hash el
-    // navegador **ignora** `'unsafe-inline'`. Y la app tiene 94 atributos
-    // `style={{...}}` en 33 ficheros (medido el 2026-09-06), de los que 12
-    // llevan valores calculados cuyo hash cambia en cada render, más los
-    // estilos que recharts genera al pintar los SVG en 18 ficheros. Añadir
-    // el nonce hoy no endurecería la política: rompería la página.
+    // React aplica por CSSOM los `style` de lo que pinta en el cliente, y eso
+    // no lo gobierna `style-src`. Lo que esta política bloquea es lo que llega
+    // en el HTML del servidor o en un `<style>` sin nonce. Medido con el build
+    // de producción en todas las rutas, en claro y en oscuro, ya no rompe
+    // ninguna pantalla; siguen saliendo, sin efecto visible:
     //
-    // El desbloqueo es bajar ese número, y lo vigila
-    // `scripts/check_inline_styles.py` con un techo que solo baja. Cuando
-    // llegue a cero, esta línea pasa a `style-src 'self' 'nonce-${nonce}'`.
+    // - el `<style>` que sonner inyecta al importarse (no acepta nonce): su
+    //   hoja llega aparte, importada en `toaster-sonner.tsx`;
+    // - atributos `style` constantes de Radix (Select, Tabs) y de `next/image`.
     //
-    // El riesgo residual sigue acotado por `script-src`, que sí es estricto:
-    // `'unsafe-inline'` en estilos no ejecuta código.
-    "style-src 'self' 'unsafe-inline'",
+    // Cada uno es un informe a `report-uri` por carga (`csp_violations`, 30
+    // días de retención). Un atributo `style` propio nuevo que se pinte en
+    // servidor **rompe la pantalla en producción**: lo vigila
+    // `scripts/check_inline_styles.py`, que lleva el detalle de la medición.
+    //
+    // En desarrollo se queda `'unsafe-inline'`: el HMR y el overlay de errores
+    // de Next pueden inyectar estilos sin nonce (no medido; es precaución). Lo
+    // que se publica es el build de producción, y ese lo cubre el E2E de CI.
+    isDevelopment
+      ? "style-src 'self' 'unsafe-inline'"
+      : `style-src 'self'${nonce ? ` 'nonce-${nonce}'` : ""}`,
     "img-src 'self' data: https://lh3.googleusercontent.com",
     "font-src 'self' data:",
     `connect-src 'self'${liveDev}`,

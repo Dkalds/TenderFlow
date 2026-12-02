@@ -110,8 +110,9 @@ export function FichaComoSeAdjudica({ licitacionId, className }: { licitacionId:
   const criterios = criteriosConPeso(data);
   if (criterios.length === 0) return null;
   // La barra es un SVG con anchos en atributos y no `div`s con estilo en
-  // línea: los pesos son valores calculados y cada estilo en línea aleja
-  // quitar `'unsafe-inline'` de la CSP (`scripts/check_inline_styles.py`).
+  // línea: los pesos son valores calculados, y un estilo en línea pintado en
+  // servidor lo bloquea la CSP, que no lleva `'unsafe-inline'` en `style-src`
+  // (C2.8, `scripts/check_inline_styles.py`).
   const total = criterios.reduce((suma, c) => suma + c.peso_pct, 0);
   const tramos = criterios.map((criterio, i) => ({
     orden: criterio.orden,
