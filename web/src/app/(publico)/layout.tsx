@@ -55,7 +55,11 @@ import { EnlaceSolicitarAcceso } from "./_components/enlace-solicitar-acceso";
  * (`@custom-variant dark` en `globals.css`), así que sin la clase `.dark` un
  * visitante con el sistema en oscuro vería la landing en claro. Va **sin**
  * `nonce` a propósito — estas rutas se prerenderizan y su CSP no lo lleva
- * (ver `src/proxy.ts`).
+ * (ver `src/proxy.ts`). Y por lo mismo sin `disableTransitionOnChange`: con
+ * él, next-themes inyecta al montar un `<style>` que corta las transiciones, y
+ * sin nonce una CSP sin `'unsafe-inline'` lo bloquearía en cada visita (C2.8).
+ * Aquí no hay selector de tema; solo se nota si el visitante cambia el del
+ * sistema con la página abierta, y entonces los colores transicionan.
  */
 export const metadata: Metadata = {
   robots: { index: true, follow: true },
@@ -88,7 +92,7 @@ const ENLACES_PIE = [
 
 export default function PublicoLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="system">
       <div className="bg-background flex min-h-dvh flex-col">
         <header className="tf-glass border-divider sticky top-0 z-40 border-b">
           {/* El header se reparte en varias filas por debajo de `sm` y vuelve a

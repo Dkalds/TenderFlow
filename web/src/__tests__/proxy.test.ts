@@ -111,14 +111,28 @@ describe("CSP", () => {
     return res.headers.get("content-security-policy") ?? "";
   }
 
-  it("lo prerenderizado va sin nonce y con 'unsafe-inline'", () => {
+  it("lo prerenderizado va sin nonce y con 'unsafe-inline' en script-src", () => {
     // Un nonce se genera por request; el HTML prerenderizado se generó en el
     // build. Servir `'nonce-…'` sobre HTML horneado deja la página en blanco.
     for (const ruta of ["/", "/aviso-legal", "/licitaciones", "/cpv/72000000"]) {
       const politica = csp(proxy(peticion(ruta)));
-      expect(politica).toContain("'unsafe-inline'");
+      expect(politica).toMatch(/script-src [^;]*'unsafe-inline'/);
       expect(politica).not.toContain("nonce-");
       expect(politica).not.toContain("strict-dynamic");
+    }
+  });
+
+  it("en producción style-src no lleva 'unsafe-inline': nonce con sesión, solo 'self' en lo prerenderizado (C2.8)", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const conNonce = csp(proxy(peticion("/resumen", { conSesion: true })));
+      const nonce = /'nonce-([^']+)'/.exec(conNonce)?.[1];
+      expect(nonce).toBeTruthy();
+      expect(conNonce).toContain(`style-src 'self' 'nonce-${nonce}';`);
+
+      expect(csp(proxy(peticion("/")))).toContain("style-src 'self';");
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 
@@ -223,7 +237,7 @@ describe("paginación de los hubs", () => {
     // Su HTML sale de la caché ISR, horneado sin nonce: una CSP con nonce la
     // dejaría en blanco. La decide la URL pública, no la interna.
     const politica = proxy(peticion("/licitaciones/cataluna?p=3")).headers.get("content-security-policy") ?? "";
-    expect(politica).toContain("'unsafe-inline'");
+    expect(politica).toMatch(/script-src [^;]*'unsafe-inline'/);
     expect(politica).not.toContain("nonce-");
   });
 

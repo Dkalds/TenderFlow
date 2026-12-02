@@ -239,7 +239,6 @@ export function DetalleView() {
                 ccaas={ccaas}
                 tecnologias={tecnologias}
                 compact={compact}
-                rowHeight={compact ? 44 : 64}
                 onOpen={(index, id) => {
                   setCursor(index);
                   openDetail(id);

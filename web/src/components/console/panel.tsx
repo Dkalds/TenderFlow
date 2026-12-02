@@ -371,6 +371,20 @@ export function StatCell({
 }
 
 /**
+ * Columnas desde `lg`, como clases literales y no como custom property en
+ * `style`: la tira se renderiza en servidor, y un atributo `style` en ese HTML
+ * es lo que bloquearía una CSP sin `'unsafe-inline'` (C2.8). Con la propiedad
+ * bloqueada la rejilla caía a una columna.
+ */
+const COLUMNAS_LG = {
+  2: "lg:grid-cols-2",
+  3: "lg:grid-cols-3",
+  4: "lg:grid-cols-4",
+  5: "lg:grid-cols-5",
+  6: "lg:grid-cols-6",
+} as const;
+
+/**
  * Contenedor de una tira de `StatCell`, con la rejilla de 1 px del sistema: dos
  * columnas por debajo de `lg` y las que pida `columns` a partir de ahí.
  */
@@ -379,7 +393,7 @@ export function StatStrip({
   className,
   children,
 }: {
-  columns?: number;
+  columns?: keyof typeof COLUMNAS_LG;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -389,7 +403,7 @@ export function StatStrip({
         // Apretar seis KPIs en una pantalla de portátil los vuelve ilegibles
         // antes que compactos: dos columnas hasta `lg`.
         "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-divider bg-divider",
-        "lg:grid-cols-[repeat(var(--console-stat-columns),minmax(0,1fr))]",
+        COLUMNAS_LG[columns],
         // Una celda que trae su propio marco (`KpiCard` suelto) lo pierde dentro
         // de la tira: aquí el marco es la rejilla.
         "[&_[data-slot=stat-cell]]:rounded-none [&_[data-slot=stat-cell]]:border-0",
@@ -398,7 +412,6 @@ export function StatStrip({
         "max-md:[&>*:last-child:nth-child(odd)]:col-span-2",
         className,
       )}
-      style={{ ["--console-stat-columns" as string]: String(columns) }}
     >
       {children}
     </div>
@@ -408,11 +421,44 @@ export function StatStrip({
 /* ── Estados: carga, vacío, error ─────────────────────────────────────── */
 
 /**
+ * Alturas de `PanelLoading` como clases literales, no como `style`: el
+ * esqueleto es lo primero que llega en el HTML del servidor, y una CSP sin
+ * `'unsafe-inline'` bloquea ese atributo (C2.8); sin él el esqueleto colapsaba.
+ * Un alto nuevo es una fila aquí; sin ella, no compila.
+ */
+const ALTO_ESQUELETO = {
+  56: "h-[56px]",
+  84: "h-[84px]",
+  96: "h-[96px]",
+  140: "h-[140px]",
+  150: "h-[150px]",
+  160: "h-[160px]",
+  164: "h-[164px]",
+  180: "h-[180px]",
+  192: "h-[192px]",
+  200: "h-[200px]",
+  220: "h-[220px]",
+  260: "h-[260px]",
+  300: "h-[300px]",
+  320: "h-[320px]",
+  340: "h-[340px]",
+  350: "h-[350px]",
+  360: "h-[360px]",
+  380: "h-[380px]",
+  400: "h-[400px]",
+  420: "h-[420px]",
+  480: "h-[480px]",
+  560: "h-[560px]",
+} as const;
+
+export type AltoEsqueleto = keyof typeof ALTO_ESQUELETO;
+
+/**
  * Los tres estados de un panel de datos, con el alto del contenido real para
  * que la página no salte cuando llega el dato.
  */
-export function PanelLoading({ height = 260, className }: { height?: number; className?: string }) {
-  return <Skeleton className={cn("w-full rounded-md", className)} style={{ height }} />;
+export function PanelLoading({ height = 260, className }: { height?: AltoEsqueleto; className?: string }) {
+  return <Skeleton className={cn("w-full rounded-md", ALTO_ESQUELETO[height], className)} />;
 }
 
 /**

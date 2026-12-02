@@ -22,11 +22,17 @@ describe("TenderFlowLogo", () => {
   });
 
   it("respects a custom boxSize (icon scales with it)", () => {
-    const { container } = render(<TenderFlowLogo boxSize={64} />);
+    const { container } = render(<TenderFlowLogo boxSize={26} />);
     const svg = container.querySelector("svg");
-    // iconSize = round(64 * 0.58) = 37
-    expect(svg).toHaveAttribute("width", "37");
-    expect(svg).toHaveAttribute("height", "37");
+    // iconSize = round(26 * 0.58) = 15
+    expect(svg).toHaveAttribute("width", "15");
+    expect(svg).toHaveAttribute("height", "15");
+    expect(svg?.parentElement).toHaveClass("size-[26px]", "rounded-md");
+  });
+
+  it("no lleva atributo style: en el HTML del servidor lo bloquearía la CSP sin 'unsafe-inline' (C2.8)", () => {
+    const { container } = render(<TenderFlowLogo />);
+    expect(container.querySelector("[style]")).toBeNull();
   });
 
   it("applies a custom className to the wrapper", () => {
