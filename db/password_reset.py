@@ -11,11 +11,14 @@ sesiones, claves de API y tokens OAuth del MCP (:func:`_revocar_credenciales`).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 from db.database import connect, connect_read, now_utc_iso
 from db.mcp_oauth import revocar_de_usuario_en
 from db.sessions import _hash_token
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 
 def create_reset_token_for_email(email: str, token_hash: str, expires_at: str) -> bool:
@@ -183,7 +186,9 @@ def change_password(user_id: int, password_hash: str, *, sesion_actual: str) -> 
         return _revocar_credenciales(connection, user_id, salvo_sesion=_hash_token(sesion_actual))
 
 
-def _revocar_credenciales(connection: Any, user_id: int, *, salvo_sesion: str | None = None) -> int:
+def _revocar_credenciales(
+    connection: _PgConnAdapter, user_id: int, *, salvo_sesion: str | None = None
+) -> int:
     """Revoca las sesiones (salvo la de hash ``salvo_sesion``), las claves de API y el MCP.
 
     Dentro de la transacción de quien la llama, y sin tragarse errores: si algo

@@ -14,11 +14,14 @@ ratchet TID251 tenía ese fichero en la whitelist de excepciones legacy.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts
 from db.sql_fragments import FOLD_TABLE, escape_like, fold_expr
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 EmpresasOrderBy = Literal["nombre", "nif", "contratos", "importe"]
 EmpresasOrderDir = Literal["asc", "desc"]
@@ -126,7 +129,7 @@ _PAGINA_POR_AGREGADO = (
 _COUNT_SELECT = "SELECT COUNT(*) FROM empresas e "
 
 
-def _agregados_poblados(c: Any) -> bool:
+def _agregados_poblados(c: _PgConnAdapter) -> bool:
     """¿Se puede leer :data:`VISTA_AGREGADOS`? No, si falta o está ``WITH NO DATA``.
 
     Una vista recién creada sin datos (el esquema de la suite, que sale de
