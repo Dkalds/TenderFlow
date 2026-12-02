@@ -18,11 +18,14 @@ llamador pasa ya la clave: ver ``db/repositories/follows.py``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import iso_guard
+
+if TYPE_CHECKING:
+    from db.repositories.follows import EmpresaSeguida
 
 
 class ActividadVigilada(TypedDict):
@@ -169,7 +172,7 @@ def remove_entry(user_id: int, empresa_id: int, organization_id: int) -> bool:
     return borrado
 
 
-def list_entries(user_id: int, organization_id: int) -> list[dict[str, Any]]:
+def list_entries(user_id: int, organization_id: int) -> list[EmpresaSeguida]:
     """Empresas vigiladas por un usuario, con nombre canónico.
 
     Con ``FOLLOWS_LECTURA`` encendido la pertenencia sale de ``follows``
@@ -181,18 +184,21 @@ def list_entries(user_id: int, organization_id: int) -> list[dict[str, Any]]:
     if _follows.lectura_desde_follows():
         return _follows.empresas_desde_follows(organization_id, user_id=user_id)
     with connect() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT w.id, w.empresa_id, e.nombre_canonico, e.nif_canonico, "
-                "       w.email, w.frequency, w.created_at, w.last_notified_at, "
-                "       w.organization_id, w.visibility "
-                "FROM watchlist_empresas w "
-                "JOIN empresas e ON e.empresa_id = w.empresa_id "
-                "WHERE w.organization_id = %s "
-                f"AND (w.visibility = 'organization' OR {_IDENT_W}) "
-                "ORDER BY e.nombre_canonico",
-                (organization_id, user_id, user_id),
-            )
+        return typed_rows(
+            _follows.EmpresaSeguida,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT w.id, w.empresa_id, e.nombre_canonico, e.nif_canonico, "
+                    "       w.email, w.frequency, w.created_at, w.last_notified_at, "
+                    "       w.organization_id, w.visibility "
+                    "FROM watchlist_empresas w "
+                    "JOIN empresas e ON e.empresa_id = w.empresa_id "
+                    "WHERE w.organization_id = %s "
+                    f"AND (w.visibility = 'organization' OR {_IDENT_W}) "
+                    "ORDER BY e.nombre_canonico",
+                    (organization_id, user_id, user_id),
+                )
+            ),
         )
 
 

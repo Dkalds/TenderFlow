@@ -175,7 +175,7 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
             for fila in sessions.list_active_sessions(user_id)
         ],
         "preferencias_notificacion": notification_preferences.listar(user_id),
-        "descartes_radar": radar_dismissals.list_detalle(user_id=user_id),
+        "descartes_radar": [dict(d) for d in radar_dismissals.list_detalle(user_id=user_id)],
         "asistente_feedback": asistente_feedback.exportar_de_usuario(user_id),
         "pursuit_tasks": _pursuit_task_repo.export_for_user(user_id),
         "vigilancia_empresas": watchlist_empresas.exportar_de_usuario(user_id),
