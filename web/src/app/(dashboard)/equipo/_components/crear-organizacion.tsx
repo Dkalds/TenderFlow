@@ -38,24 +38,41 @@ export function CrearOrganizacion() {
   // pantalla en vez de cambiarla por el `fallback`, que la remontaría.
   const activar = React.useCallback(() => React.startTransition(() => setActivo(true)), []);
   React.useEffect(() => alQuedarOcioso(activar), [activar]);
+  // El `fallback` lleva su propio id. Al hacer streaming, React puede mandar el
+  // fallback en un segmento y el contenido en otro, y los dos conviven en el DOM
+  // hasta que lo revela: con el mismo id, `/equipo` tenía dos `new-org-name` en
+  // cada carga (y la etiqueta apuntaba al primero).
+  const idDelFallback = React.useId();
 
-  const replica = (
-    <FormularioInerte nombre={nombre} onNombre={setNombre} onEnfocado={setEnfocado} onIntencion={activar} />
+  const replica = (idCampo: string) => (
+    <FormularioInerte
+      idCampo={idCampo}
+      nombre={nombre}
+      onNombre={setNombre}
+      onEnfocado={setEnfocado}
+      onIntencion={activar}
+    />
   );
   return (
-    <React.Suspense fallback={replica}>
-      {activo ? <CrearOrganizacionForm nombreInicial={nombre} enfocar={enfocado} /> : replica}
+    <React.Suspense fallback={replica(idDelFallback)}>
+      {activo ? (
+        <CrearOrganizacionForm nombreInicial={nombre} enfocar={enfocado} />
+      ) : (
+        replica(CAMPO_NOMBRE_ORGANIZACION)
+      )}
     </React.Suspense>
   );
 }
 
 /** El mismo marcado que `CrearOrganizacionForm`, sin validación ni envío. */
 function FormularioInerte({
+  idCampo,
   nombre,
   onNombre,
   onEnfocado,
   onIntencion,
 }: {
+  idCampo: string;
   nombre: string;
   onNombre: (nombre: string) => void;
   onEnfocado: (enfocado: boolean) => void;
@@ -71,9 +88,9 @@ function FormularioInerte({
         onIntencion();
       }}
     >
-      <Field label="Nombre de la organización" htmlFor={CAMPO_NOMBRE_ORGANIZACION} className="min-w-56 flex-1">
+      <Field label="Nombre de la organización" htmlFor={idCampo} className="min-w-56 flex-1">
         <Input
-          id={CAMPO_NOMBRE_ORGANIZACION}
+          id={idCampo}
           placeholder="p. ej. Equipo comercial"
           value={nombre}
           onFocus={() => {
