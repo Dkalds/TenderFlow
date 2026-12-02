@@ -40,9 +40,12 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from db.connection import connect, connect_read
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 #: Las cuatro columnas sombra, en el orden en que la escritura dual las añade al
 #: ``INSERT``. Cada una con la columna vieja de la que se deriva.
@@ -194,7 +197,7 @@ def duracion_num_sql(columna: str = "duracion_valor") -> str:
     )
 
 
-def valores_sombra(data: dict[str, Any]) -> list[Any]:
+def valores_sombra(data: dict[str, Any]) -> list[datetime | Decimal | None]:
     """Valores de las cuatro sombras para una fila del upsert, en orden.
 
     ``data`` es el ``asdict`` de la ``Licitacion`` **después** de las
@@ -267,7 +270,7 @@ _SQL_FIN_DE_LOTE = (
 )
 
 
-def _fin_de_lote(c: Any, desde: str, tamano: int) -> tuple[str | None, int]:
+def _fin_de_lote(c: _PgConnAdapter, desde: str, tamano: int) -> tuple[str | None, int]:
     """Última clave y número de filas del lote que empieza después de ``desde``."""
     fila = c.execute(_SQL_FIN_DE_LOTE, (desde, tamano)).fetchone()
     if fila is None or fila[0] is None:
@@ -396,7 +399,7 @@ _SQL_COLUMNAS_SOMBRA = (
 )
 
 
-def sombras_disponibles(c: Any) -> bool:
+def sombras_disponibles(c: _PgConnAdapter) -> bool:
     """``True`` si las cuatro columnas de ``v133`` existen en ``licitaciones``.
 
     La escritura dual depende de esto y no de un flag: el código puede llegar a

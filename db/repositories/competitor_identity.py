@@ -60,9 +60,12 @@ llamador como parámetro; aquí solo vive el SQL (ADR-022).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any  # cursores/filas psycopg, igual que el resto de db/repositories
+from typing import TYPE_CHECKING, Any  # filas psycopg, igual que el resto de db/repositories
 
 from db.database import connect_read
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 # ── Traducción de services/normalization.py a expresiones regulares ARE ──────
 #
@@ -118,7 +121,7 @@ def _quote_ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def unaccent_function(conn: Any) -> str:
+def unaccent_function(conn: _PgConnAdapter) -> str:
     """Nombre CUALIFICADO de ``unaccent``, resuelto por catálogo.
 
     No se asume ``public``. v87 crea la extensión sin cláusula ``SCHEMA`` —el
@@ -320,7 +323,7 @@ def load_competitor_identity(
     placeholder_nifs: Sequence[str],
     curated_groups: Mapping[str, str],
     where: str = "TRUE",
-    where_params: Sequence[Any] | None = None,
+    where_params: Sequence[object] | None = None,
 ) -> list[dict[str, Any]]:
     """Partición de identidad calculada íntegramente en Postgres.
 
@@ -470,7 +473,7 @@ SELECT (SELECT COUNT(*) FROM base) AS filas,
 def identity_graph_stats(
     *,
     where: str = "TRUE",
-    where_params: Sequence[Any] | None = None,
+    where_params: Sequence[object] | None = None,
 ) -> dict[str, int]:
     """Pre-vuelo obligatorio antes de plantearse cambiar el camino por defecto.
 

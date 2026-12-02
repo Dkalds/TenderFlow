@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates.filtros import (
@@ -13,10 +13,15 @@ from db.repositories.aggregates.filtros import (
 )
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
+    clave_organo_sql,
     iso_guard,
+    nombre_organo_sql,
     tecnologia_en_csv_sql,
     tecnologia_tokens_sql,
 )
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 
 class TecnologiaEntradaFila(TypedDict):
@@ -58,7 +63,9 @@ class TecnologiaItemFila(TypedDict):
 class TecnologiasMixin(_AgregadosBase):
     """Tecnologías: ranking, cruces por órgano y CCAA, evolución y detalle."""
 
-    def tecnologias_mas_frecuentes(self, n: int, *, conn: Any | None = None) -> list[str]:
+    def tecnologias_mas_frecuentes(
+        self, n: int, *, conn: _PgConnAdapter | None = None
+    ) -> list[str]:
         """Los ``n`` códigos de tecnología con más expedientes en toda la tabla.
 
         Lo usa el precálculo del overview para elegir de qué tecnologías deja
@@ -139,22 +146,29 @@ class TecnologiasMixin(_AgregadosBase):
         self, filters: LicitacionesFilters, *, top_organos: int, top_techs: int
     ) -> list[TecnologiaOrganoFila]:
         where, params = _build_where(filters)
+        # C1.2 — la clave del ranking de órganos y el nombre del maestro, elegido
+        # una vez por órgano en `top_organos`. El WHERE va en subconsulta porque
+        # `organos` también tiene `ccaa` y los predicados no llevan alias.
         sql = (
             "WITH exploded AS ("
-            "  SELECT organo_contratacion AS organo, trim(code) AS code "
-            "  FROM licitaciones, unnest(string_to_array(COALESCE(tecnologia, ''), ',')) AS code "
-            f"  WHERE {where} AND {self._CON_TECNOLOGIA} AND trim(code) != '' "
-            "    AND organo_contratacion IS NOT NULL"
+            f"  SELECT {clave_organo_sql('f')} AS clave, "
+            f"         {nombre_organo_sql('f', 'o')} AS nombre, trim(code) AS code "
+            "  FROM (SELECT * FROM licitaciones "
+            f"        WHERE {where} AND {self._CON_TECNOLOGIA} "
+            "          AND organo_contratacion IS NOT NULL) f "
+            "  LEFT JOIN organos o ON o.organo_id = f.organo_id "
+            "  CROSS JOIN LATERAL unnest(string_to_array(COALESCE(f.tecnologia, ''), ',')) AS code "
+            "  WHERE trim(code) != ''"
             "), top_organos AS ("
-            "  SELECT organo FROM exploded GROUP BY organo ORDER BY COUNT(*) DESC LIMIT %s"
+            '  SELECT clave, MAX(nombre COLLATE "C") AS organo FROM exploded '
+            "  GROUP BY clave ORDER BY COUNT(*) DESC, 2, clave LIMIT %s"
             "), top_techs AS ("
             "  SELECT code FROM exploded GROUP BY code ORDER BY COUNT(*) DESC LIMIT %s"
             ") "
-            "SELECT e.organo, e.code, COUNT(*) AS count "
-            "FROM exploded e "
-            "WHERE e.organo IN (SELECT organo FROM top_organos) "
-            "  AND e.code IN (SELECT code FROM top_techs) "
-            "GROUP BY e.organo, e.code"
+            "SELECT t.organo, e.code, COUNT(*) AS count "
+            "FROM exploded e JOIN top_organos t ON t.clave = e.clave "
+            "WHERE e.code IN (SELECT code FROM top_techs) "
+            "GROUP BY e.clave, t.organo, e.code"
         )
         with connect_read() as c:
             return typed_rows(

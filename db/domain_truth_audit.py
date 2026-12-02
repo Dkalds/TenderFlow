@@ -21,7 +21,7 @@ con él es el umbral, ``TOLERANCIA_SOBRECOSTE``.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
 
 from db.connection import connect_read
 from db.repositories.base import rows_to_dicts
@@ -30,6 +30,7 @@ from db.sql_fragments import (
     TOLERANCIA_SOBRECOSTE,
     exclude_duplicados_sql,
 )
+from shared.tenant_context import tenant_scope
 
 _VALID_PAIR = (
     "l.importe > 0 AND a.importe_adjudicado > 0 "
@@ -298,3 +299,68 @@ def fechas_no_iso() -> dict[str, Any]:
             )
 
     return {"por_columna": resultados, "total_no_iso": total_no_iso}
+
+
+#: Tipos de ``follows`` cuyo ``target_id`` tiene una tabla maestra contra la que
+#: comprobarlo. ``lote``, ``organo`` y ``cpv`` no: ningún camino escribe hoy un
+#: ``lote`` y su clave no está fijada; el ``organo`` llega como nombre libre (el
+#: seguimiento con efectos es ``cuentas_objetivo``), y no hay catálogo de CPV.
+#: Esos se cuentan y salen como «sin comprobar», no como cero huérfanos.
+FOLLOW_TIPOS_COMPROBADOS: tuple[str, ...] = ("licitacion", "empresa")
+
+
+class FollowsPorTipo(TypedDict):
+    target_type: str
+    total: int
+    #: ``None`` si el tipo no tiene tabla maestra: no se comprobó.
+    huerfanos: int | None
+
+
+def follows_huerfanos() -> dict[str, object]:
+    """Seguimientos cuyo objetivo ya no existe, por ``target_type`` (ADR-031).
+
+    ``follows.target_id`` es polimórfico y no puede llevar clave foránea, así que
+    nada impide que la licitación o la empresa a la que apunta desaparezca (una
+    purga, una fusión de empresas). Esto es el control periódico que el ADR pone
+    como mitigación.
+
+    ``LEFT JOIN`` y no ``NOT EXISTS`` dentro del ``FILTER``: así el planner puede
+    resolverlo como un join y no como una subconsulta por fila. ``empresa_id``
+    se compara como texto por lo mismo que en ``empresas_desde_follows``: un
+    ``target_id`` no numérico no puede tumbar la consulta con un error de cast.
+
+    Sin ámbito de organización: ``follows`` tiene RLS forzada, y la auditoría
+    cuenta las de todas.
+    """
+    sql = """
+        SELECT f.target_type,
+               COUNT(*) AS total,
+               COUNT(*) FILTER (
+                   WHERE (f.target_type = 'licitacion' AND l.id_externo IS NULL)
+                      OR (f.target_type = 'empresa' AND e.empresa_id IS NULL)
+               ) AS huerfanos
+        FROM follows f
+        LEFT JOIN licitaciones l
+          ON f.target_type = 'licitacion' AND l.id_externo = f.target_id
+        LEFT JOIN empresas e
+          ON f.target_type = 'empresa' AND e.empresa_id::text = f.target_id
+        GROUP BY f.target_type
+        ORDER BY f.target_type
+    """
+    with tenant_scope(None), connect_read() as c:
+        filas = rows_to_dicts(c.execute(sql))
+
+    por_tipo: list[FollowsPorTipo] = [
+        {
+            "target_type": str(f["target_type"]),
+            "total": int(f["total"]),
+            "huerfanos": (
+                int(f["huerfanos"]) if f["target_type"] in FOLLOW_TIPOS_COMPROBADOS else None
+            ),
+        }
+        for f in filas
+    ]
+    return {
+        "por_tipo": por_tipo,
+        "total_huerfanos": sum(f["huerfanos"] or 0 for f in por_tipo),
+    }

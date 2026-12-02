@@ -9,18 +9,102 @@ tenga que mantener al día.
 from __future__ import annotations
 
 import json
-from typing import Any
+from decimal import Decimal
+from typing import Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 
-__all__ = ["CarteraRepository", "PlantillasRepository"]
+__all__ = [
+    "CarteraRepository",
+    "ContratoCarteraRow",
+    "FilaCartera",
+    "FuenteGanadaRow",
+    "PlantillasRepository",
+    "VencimientoCarteraRow",
+]
+
+
+# Formas de las filas, con los tipos de columna del esquema: fechas en texto
+# ISO, ``importe_adjudicado`` en ``double precision`` y ``awarded_amount_eur``
+# en ``numeric``. Las cubren ``tests/test_cartera*.py`` contra Postgres.
+
+
+class FilaCartera(TypedDict):
+    """Una fila de ``contratos_cartera`` (``get`` y el ``RETURNING`` de ``upsert``)."""
+
+    id: int
+    organization_id: int
+    pursuit_id: int
+    licitacion_id: str
+    fecha_inicio: str | None
+    fecha_fin_efectiva: str | None
+    fecha_fin_origen: str | None
+    importe_adjudicado: float | None
+    prorrogas_aplicadas: int
+    renovacion_pursuit_id: int | None
+    created_at: str
+    updated_at: str
+
+
+class ContratoCarteraRow(FilaCartera):
+    """Una fila de :meth:`CarteraRepository.list_for_organization`: con la licitación."""
+
+    titulo: str
+    organo_contratacion: str | None
+    tecnologia: str | None
+    cpv: str | None
+    ccaa: str | None
+    url: str | None
+
+
+class FuenteGanadaRow(TypedDict):
+    """Una fila de :meth:`CarteraRepository.fuentes_ganadas`.
+
+    Las ``cartera_*`` vienen de un ``LEFT JOIN``: ``None`` si la oportunidad
+    aún no tiene contrato en cartera.
+    """
+
+    pursuit_id: int
+    organization_id: int
+    licitacion_id: str
+    lote_numero: str | None
+    awarded_amount_eur: Decimal | None
+    fecha_fin: str | None
+    fecha_inicio: str | None
+    duracion_valor: float | None
+    duracion_unidad: str | None
+    fecha_adjudicacion: str | None
+    importe_adjudicaciones: float | None
+    prorrogas: int
+    cartera_id: int | None
+    cartera_fecha_inicio: str | None
+    cartera_fecha_fin_efectiva: str | None
+    cartera_fecha_fin_origen: str | None
+    cartera_importe_adjudicado: float | None
+    cartera_prorrogas_aplicadas: int | None
+
+
+class VencimientoCarteraRow(TypedDict):
+    """Una fila de :meth:`CarteraRepository.vencen_entre`."""
+
+    id: int
+    organization_id: int
+    pursuit_id: int
+    licitacion_id: str
+    #: El ``WHERE`` exige ``IS NOT NULL``.
+    fecha_fin_efectiva: str
+    renovacion_pursuit_id: int | None
+    titulo: str
+    organo_contratacion: str | None
+    #: ``LEFT JOIN`` a ``pursuits``.
+    responsible_user_id: int | None
 
 
 class CarteraRepository:
     """Contratos ganados que siguen en ejecución."""
 
-    def list_for_organization(self, organization_id: int) -> list[dict[str, Any]]:
+    def list_for_organization(self, organization_id: int) -> list[ContratoCarteraRow]:
         """La cartera, con lo que hace falta para pintarla y para decidir.
 
         Une contra `licitaciones` porque la cartera se lee por órgano y por
@@ -43,7 +127,7 @@ class CarteraRepository:
                 "ORDER BY c.fecha_fin_efectiva NULLS LAST, c.id",
                 (organization_id,),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ContratoCarteraRow, rows_to_dicts(cur))
 
     def upsert(
         self,
@@ -56,7 +140,7 @@ class CarteraRepository:
         fecha_fin_origen: str | None,
         importe_adjudicado: float | None,
         prorrogas_aplicadas: int = 0,
-    ) -> dict[str, Any]:
+    ) -> FilaCartera:
         """Crea o actualiza la entrada de cartera de una oportunidad ganada.
 
         Idempotente por ``pursuit_id``. El ``DO UPDATE`` es lo que permite que
@@ -95,7 +179,7 @@ class CarteraRepository:
                     ahora,
                 ),
             )
-            filas = rows_to_dicts(cur)
+            filas = typed_rows(FilaCartera, rows_to_dicts(cur))
         return filas[0]
 
     def marcar_renovacion(
@@ -131,7 +215,7 @@ class CarteraRepository:
             )
             return bool(cur.rowcount > 0)
 
-    def get(self, organization_id: int, cartera_id: int) -> dict[str, Any] | None:
+    def get(self, organization_id: int, cartera_id: int) -> FilaCartera | None:
         """Una entrada de cartera dentro de su organización, o ``None``."""
         with connect_read() as conn:
             cur = conn.execute(
@@ -141,7 +225,7 @@ class CarteraRepository:
                 "FROM contratos_cartera WHERE organization_id = %s AND id = %s",
                 (organization_id, cartera_id),
             )
-            filas = rows_to_dicts(cur)
+            filas = typed_rows(FilaCartera, rows_to_dicts(cur))
         return filas[0] if filas else None
 
     def fuentes_ganadas(
@@ -149,7 +233,7 @@ class CarteraRepository:
         *,
         organization_id: int | None = None,
         pursuit_id: int | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[FuenteGanadaRow]:
         """Oportunidades ganadas con lo que hace falta para derivar su contrato.
 
         Trae, por cada ``pursuits.status = 'won'``, los campos de la licitación
@@ -193,9 +277,9 @@ class CarteraRepository:
                 "WHERE " + " AND ".join(clauses) + " ORDER BY p.id",
                 tuple(params),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(FuenteGanadaRow, rows_to_dicts(cur))
 
-    def vencen_entre(self, *, desde_iso: str, hasta_iso: str) -> list[dict[str, Any]]:
+    def vencen_entre(self, *, desde_iso: str, hasta_iso: str) -> list[VencimientoCarteraRow]:
         """Contratos cuyo fin efectivo cae en la ventana. Lo usa el job de avisos.
 
         Trae al responsable de la oportunidad ganada: es a quien se avisa.
@@ -213,7 +297,7 @@ class CarteraRepository:
                 "ORDER BY c.fecha_fin_efectiva",
                 (desde_iso, hasta_iso),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(VencimientoCarteraRow, rows_to_dicts(cur))
 
 
 class PlantillasRepository:

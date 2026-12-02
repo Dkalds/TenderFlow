@@ -13,14 +13,15 @@ from annotated_types import MaxLen
 from pydantic import ValidationError
 from pydantic.fields import FieldInfo
 
+from db.repositories.documentos import PaginaConCita
 from observability.logging import get_logger
 from shared.tender_facts import EvidenceRef, RequiredDocumentFact, TenderFactSheet
 
 log = get_logger(__name__)
 
-# Alias local para las filas de `documento_pages` y `documentos` devueltas por
-# `DocumentosRepository` (`dict[str, Any]`): evita repetir `Any` en cada helper.
-_Pagina = dict[str, Any]
+# Alias local para las filas de ``documento_pages`` y ``documentos`` devueltas
+# por ``DocumentosRepository`` (:class:`PaginaConCita`).
+_Pagina = PaginaConCita
 
 #: Tope del esquema para ``EvidenceRef.quote``; el recorte se hace aquí para
 #: no perder el hecho por una cita larga.

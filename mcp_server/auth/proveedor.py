@@ -61,7 +61,7 @@ from config import settings
 from config.settings import mcp_redirect_uris_extra
 from db import mcp_oauth
 from db.audit import log_action
-from db.mcp_oauth import TipoToken, TokenNuevo
+from db.mcp_oauth import FilaCliente, FilaToken, TipoToken, TokenNuevo
 from db.rate_limits import clear_mfa_attempts, is_mfa_locked_out, record_failed_mfa
 from db.totp import get_totp_secret, has_confirmed_totp, use_recovery_code, verify_totp
 from db.users import get_active_user_by_email_ci, get_user_by_id
@@ -211,7 +211,7 @@ class AlmacenOAuth(Protocol):
         datos: Mapping[str, object],
     ) -> None: ...
 
-    def obtener_cliente(self, client_id: str) -> dict[str, Any] | None: ...
+    def obtener_cliente(self, client_id: str) -> FilaCliente | None: ...
 
     def guardar_token(
         self,
@@ -226,13 +226,13 @@ class AlmacenOAuth(Protocol):
         expires_at: datetime,
     ) -> None: ...
 
-    def obtener_token(self, token: str, kind: TipoToken) -> dict[str, Any] | None: ...
+    def obtener_token(self, token: str, kind: TipoToken) -> FilaToken | None: ...
 
-    def buscar_token(self, token: str, kind: TipoToken) -> dict[str, Any] | None: ...
+    def buscar_token(self, token: str, kind: TipoToken) -> FilaToken | None: ...
 
     def consumir_token(
         self, token: str, kind: Literal["pendiente"]
-    ) -> tuple[dict[str, Any] | None, bool]: ...
+    ) -> tuple[FilaToken | None, bool]: ...
 
     def consumir_y_emitir(
         self,
@@ -241,7 +241,7 @@ class AlmacenOAuth(Protocol):
         nuevos: Sequence[TokenNuevo],
         *,
         family_id: str | None = None,
-    ) -> tuple[dict[str, Any] | None, bool]: ...
+    ) -> tuple[FilaToken | None, bool]: ...
 
     def revocar_familia(self, family_id: str) -> int: ...
 
@@ -413,8 +413,8 @@ class ProveedorTenderFlow(
         almacen: AlmacenOAuth,
         google: ClienteGoogle,
         *,
-        usuarios: Callable[[str], dict[str, Any] | None] = get_active_user_by_email_ci,
-        usuario_por_id: Callable[[int], dict[str, Any] | None] = get_user_by_id,
+        usuarios: Callable[[str], Mapping[str, Any] | None] = get_active_user_by_email_ci,
+        usuario_por_id: Callable[[int], Mapping[str, Any] | None] = get_user_by_id,
         acceso_permitido: Callable[[str], bool] = acceso_oauth_permitido,
         totp_requerido: Callable[[int], bool] = has_confirmed_totp,
         totp_secreto: Callable[[int], Mapping[str, object] | None] = get_totp_secret,
@@ -558,7 +558,7 @@ class ProveedorTenderFlow(
             await self._auditar_reutilizacion(kind, fila, client_id)
 
     async def _auditar_reutilizacion(
-        self, kind: Literal["code", "refresh"], fila: Mapping[str, Any], client_id: str
+        self, kind: Literal["code", "refresh"], fila: FilaToken, client_id: str
     ) -> None:
         accion = "mcp.codigo_reutilizado" if kind == "code" else "mcp.refresh_reutilizado"
         await self._auditar(
@@ -817,11 +817,14 @@ class ProveedorTenderFlow(
     ) -> str:
         """Procesa el formulario de consentimiento (+ TOTP si aplica) y devuelve la redirección."""
         fila = await _en_hilo(self._almacen.obtener_token, token, "pendiente")
-        datos: Mapping[str, object] = (fila or {}).get("datos") or {}
-        if fila is None or fila.get("user_id") is None or datos.get("fase") != _FASE_CONSENTIMIENTO:
+        datos: Mapping[str, object] = (fila["datos"] if fila is not None else None) or {}
+        if (
+            fila is None
+            or (user_id := fila["user_id"]) is None
+            or datos.get("fase") != _FASE_CONSENTIMIENTO
+        ):
             raise AuthorizeError("invalid_request", "petición de autorización caducada o ya usada")
 
-        user_id = int(fila["user_id"])
         client_id = str(fila["client_id"])
         params = AuthorizationParams.model_validate(datos["params"])
         destino = str(params.redirect_uri)
@@ -927,7 +930,7 @@ class ProveedorTenderFlow(
             return None
         if fila["expires_at"].timestamp() <= self._reloj():
             return None
-        datos: Mapping[str, Any] = fila["datos"] or {}
+        datos = fila["datos"] or {}
         return AuthorizationCode.model_validate(
             {
                 "code": authorization_code,
@@ -982,10 +985,11 @@ class ProveedorTenderFlow(
             return None
         if fila["expires_at"].timestamp() <= self._reloj():
             return None
-        user_id = int(fila["user_id"])
-        if not await self._usuario_sigue_admin(user_id):
+        # Nulo solo en `pendiente` (CHECK de v150); si llegara, se deniega.
+        user_id = fila["user_id"]
+        if user_id is None or not await self._usuario_sigue_admin(user_id):
             return None
-        datos: Mapping[str, Any] = fila["datos"] or {}
+        datos = fila["datos"] or {}
         return RefreshToken(
             token=refresh_token,
             client_id=fila["client_id"],
@@ -1031,10 +1035,10 @@ class ProveedorTenderFlow(
         fila = await _en_hilo(self._almacen.obtener_token, token, "access")
         if fila is None:
             return None
-        user_id = int(fila["user_id"])
-        if not await self._usuario_sigue_admin(user_id):
+        user_id = fila["user_id"]
+        if user_id is None or not await self._usuario_sigue_admin(user_id):
             return None
-        datos: Mapping[str, Any] = fila["datos"] or {}
+        datos = fila["datos"] or {}
         return AccessToken(
             token=token,
             client_id=fila["client_id"],

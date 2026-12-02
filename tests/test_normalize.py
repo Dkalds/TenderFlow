@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from services.normalization import normalize_company, normalize_nif, parse_ute_members
 
 
@@ -156,3 +158,66 @@ class TestFoldText:
         from services.normalization import fold_text
 
         assert fold_text("c++") == "c++"
+
+
+# ── Bordes que destapó el muestreo de mutación (2026-12) ─────────────────────
+
+
+@pytest.mark.parametrize(
+    ("nombre", "esperado"),
+    [
+        ("Consultores Asociados S.A.S.", "CONSULTORES ASOCIADOS"),
+        ("Abogados Reunidos S.L.P.", "ABOGADOS REUNIDOS"),
+        ("Nueva Empresa S.L.N.E.", "NUEVA EMPRESA"),
+        ("Arquitectos S.C.P.", "ARQUITECTOS"),
+        ("Asesores Fiscales S.C.", "ASESORES FISCALES"),
+        ("Agraria del Valle S.Coop.", "AGRARIA DEL VALLE"),
+        ("Distribuciones Norte Sociedad Limitada", "DISTRIBUCIONES NORTE"),
+        ("Lácteos del Sur Sociedad Cooperativa", "LACTEOS DEL SUR"),
+        ("Seguros Generales Compañía", "SEGUROS GENERALES"),
+        ("Cloud Services LLC", "CLOUD SERVICES"),
+        ("Oracle Inc", "ORACLE"),
+        ("Siemens AG", "SIEMENS"),
+        ("Atos BV", "ATOS"),
+        ("Philips N.V.", "PHILIPS"),
+        ("Obras del Puerto UTE", "OBRAS DEL PUERTO"),
+    ],
+)
+def test_cada_sufijo_societario_se_quita(nombre, esperado):
+    """Dos grafías de la misma empresa tienen que caer en el mismo competidor."""
+    assert normalize_company(nombre) == esperado
+
+
+@pytest.mark.parametrize(
+    ("nombre", "esperado"),
+    [
+        ("Informática   El  Corte Inglés, S.A.", "INFORMATICA EL CORTE INGLES"),
+        # El «;» no se quita en la primera pasada: el S.L. aparece al quitar la puntuación.
+        ("Tecnologías Avanzadas S.L.;", "TECNOLOGIAS AVANZADAS"),
+        # Las X del principio y del final son letras del nombre, no puntuación.
+        ("Xerox España S.A.", "XEROX ESPANA"),
+        ("Fénix S.L.", "FENIX"),
+    ],
+)
+def test_la_normalizacion_no_deja_restos_ni_come_letras(nombre, esperado):
+    assert normalize_company(nombre) == esperado
+
+
+def test_un_nif_que_no_es_texto_es_none():
+    assert normalize_nif(12345678) is None  # type: ignore[arg-type]  # llega de una columna mal tipada
+
+
+@pytest.mark.parametrize(
+    ("nombre", "miembros"),
+    [
+        ("XEROX SA - BETA SL UTE", ["XEROX", "BETA"]),
+        ("UTE XEROX SA - BETA SL (Lote 3)", ["XEROX", "BETA"]),
+        ("UTE ALFA SL - FENIX SA (Expte. 12/2026)", ["ALFA", "FENIX"]),
+    ],
+)
+def test_ute_con_el_sufijo_al_final_o_con_parentesis(nombre, miembros):
+    assert parse_ute_members(nombre) == miembros
+
+
+def test_un_nombre_de_ute_que_no_es_texto_no_tiene_miembros():
+    assert parse_ute_members(123) == []  # type: ignore[arg-type]  # llega de una columna mal tipada

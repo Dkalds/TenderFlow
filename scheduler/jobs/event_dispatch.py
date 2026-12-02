@@ -628,7 +628,7 @@ def _email_de(destinatario: Destinatario) -> str | None:
     if destinatario.user_id is None:
         return None
     usuario = _obtener_usuario(int(destinatario.user_id))
-    email = (usuario or {}).get("email")
+    email = usuario.get("email") if usuario else None
     return str(email) if email else None
 
 

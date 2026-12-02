@@ -174,6 +174,8 @@ def _con_fuentes_frescas() -> None:
     (``run_connector`` → ``SourceHealthRepository.mark_completed``), así que
     exigirlo no es una condición artificial de test.
     """
+    from datetime import datetime
+
     from db.repositories.source_health import SourceHealthRepository
     from scraper.connectors import REGISTERED_SOURCES
 
@@ -186,7 +188,8 @@ def _con_fuentes_frescas() -> None:
             parsed=1,
             discarded=0,
             errors=0,
-            cursor_value=None,
+            # Leer un aviso deja cursor; sin él la fuente «nunca produjo» y avisa.
+            cursor_value=datetime.now(UTC).isoformat(),
         )
 
 
@@ -365,6 +368,39 @@ def test_healthcheck_degraded_when_dlq_above_threshold(tmp_db):
     result = run_check(dlq_threshold=5)
     assert result["status"] == "degraded"
     assert any("dlq_above_threshold" in w for w in result["warnings"])
+
+
+def test_las_entradas_agotadas_no_cuentan_para_el_umbral_de_la_dlq(tmp_db):
+    """Ya avisaron al agotarse: en producción eran 58 de 59, y el aviso no se iba."""
+    from datetime import datetime
+
+    from db.database import connect
+
+    ahora = datetime.now(UTC).isoformat()
+    with connect() as c:
+        c.execute(
+            "INSERT INTO extraction_runs (run_id, started_at, ended_at, status) "
+            "VALUES ('r1', %s, %s, 'ok')",
+            (ahora, ahora),
+        )
+        for i in range(6):
+            c.execute(
+                "INSERT INTO failed_extractions (fuente, payload_ref, created_at, exhausted_at) "
+                "VALUES ('ted', %s, %s, %s)",
+                (f"p-{i}", ahora, ahora),
+            )
+        c.execute(
+            "INSERT INTO failed_extractions (fuente, created_at) VALUES ('tacrc', %s)", (ahora,)
+        )
+
+    from scheduler.healthcheck import run_check
+
+    result = run_check(dlq_threshold=5)
+
+    assert not any(w.startswith("dlq_above_threshold") for w in result["warnings"])
+    assert {"name": "dlq_below_threshold", "ok": True} in result["checks"]
+    assert (result["info"]["dlq_abiertas"], result["info"]["dlq_agotadas"]) == (1, 6)
+    assert result["info"]["dlq_unresolved"] == 7  # sigue siendo el total
 
 
 def test_healthcheck_degraded_when_empresa_resolution_below_threshold(tmp_db):

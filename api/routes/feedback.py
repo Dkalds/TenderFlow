@@ -440,7 +440,7 @@ async def feedback_stats(
     _ctx: Principal = Depends(require_any_auth),
 ) -> FeedbackStats:
     """Devuelve estadísticas agregadas del feedback recogido."""
-    return FeedbackStats(**await run_db(_repo.stats))
+    return FeedbackStats.model_validate(await run_db(_repo.stats))
 
 
 @router.get(

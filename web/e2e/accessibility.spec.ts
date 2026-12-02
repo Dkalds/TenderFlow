@@ -2,6 +2,30 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { SEED_LICITACION } from "./fixtures";
 
+/**
+ * Ids duplicados en **cualquier momento** de la carga, no solo al final.
+ *
+ * Mientras React revela por streaming, un boundary puede tener en el DOM su
+ * fallback y su contenido a la vez (`<div hidden id="S:n">`). Si comparten id,
+ * el duplicado dura lo que tarda la revelación: mirarlo una vez, al final, lo
+ * pillaba o no según el reloj del runner (así salió `new-org-name` en
+ * `/equipo`, como flaky). El observador se instala antes que la página.
+ */
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const vistos = new Set<string>();
+    (window as unknown as { __idsDuplicados: Set<string> }).__idsDuplicados = vistos;
+    const mirar = () => {
+      const cuenta = new Map<string, number>();
+      for (const elemento of document.querySelectorAll("[id]")) {
+        cuenta.set(elemento.id, (cuenta.get(elemento.id) ?? 0) + 1);
+      }
+      for (const [id, n] of cuenta) if (n > 1) vistos.add(id);
+    };
+    new MutationObserver(mirar).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["id"] });
+  });
+});
+
 async function expectBasicAccessibility(page: Page): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await expect(page.locator("main#main-content")).toHaveCount(1);
@@ -15,6 +39,10 @@ async function expectBasicAccessibility(page: Page): Promise<void> {
     return [...counts.entries()].filter(([, count]) => count > 1).map(([id]) => id);
   });
   expect(duplicateIds).toEqual([]);
+  const duranteLaCarga = await page.evaluate(() => [
+    ...((window as unknown as { __idsDuplicados?: Set<string> }).__idsDuplicados ?? []),
+  ]);
+  expect(duranteLaCarga, "ids duplicados en algún momento de la carga").toEqual([]);
 
   const unnamedControls = await page
     .locator('button, input:not([type="hidden"]), select, textarea, [role="button"], [role="combobox"]')

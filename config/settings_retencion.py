@@ -55,6 +55,11 @@ class RetencionSettings(BaseSettings):
     # Outbox de eventos (ADR-027): solo los ya despachados. El payload de un
     # evento puede nombrar a la persona que lo originó (`pursuit.assigned`).
     RETENTION_DOMAIN_EVENTS_DAYS: int = 365
+    # Binarios de pliegos en el almacén de objetos (ADR-029 §C), de expedientes
+    # cerrados. Dos años: el horizonte de los cortes competitivos
+    # (`services/competitive/*` mira 24 meses), así que el binario deja de hacer
+    # falta a la vez que el expediente deja de aparecer en ellos.
+    RETENTION_DOCUMENTO_BLOBS_MESES: int = 24
 
     @model_validator(mode="after")
     def _validate_retention_days(self) -> Self:

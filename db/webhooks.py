@@ -29,12 +29,13 @@ from __future__ import annotations
 
 import json
 import uuid
-from typing import Any, cast
+from typing import TYPE_CHECKING, cast
 
 import requests
 
 from db.database import connect, now_utc, now_utc_iso
 from db.repositories.webhooks import (
+    EntregaPendiente,
     _get_webhook_master_key,
     crear_entrega,
     marcar_para_reintento,
@@ -49,6 +50,9 @@ from shared.crypto import (
 )
 from shared.outbound_http import pinned_https_request
 from shared.ssrf import validate_outbound_url
+
+if TYPE_CHECKING:
+    from shared.webhook_retry import Decision
 
 log = get_logger(__name__)
 
@@ -108,7 +112,7 @@ def _cabeceras(
     }
 
 
-def _timestamp_de_entrega(entrega: dict[str, Any]) -> int:
+def _timestamp_de_entrega(entrega: EntregaPendiente) -> int:
     """Sello (segundos Unix) de la entrega original, para el reintento.
 
     Primero ``created_at`` de la fila, que :func:`entregar_firmado` escribe con el
@@ -128,7 +132,7 @@ def _timestamp_de_entrega(entrega: dict[str, Any]) -> int:
     return segundos_unix(now_utc())
 
 
-def _timestamp_del_cuerpo(entrega: dict[str, Any]) -> str | None:
+def _timestamp_del_cuerpo(entrega: EntregaPendiente) -> str | None:
     """``timestamp`` del cuerpo guardado, si es el formato ``json`` histórico."""
     try:
         cuerpo = json.loads(str(entrega.get("payload_json") or ""))
@@ -160,7 +164,9 @@ def _intentar_entrega(
         return 0, str(exc)
 
 
-def _aplicar_decision(*, webhook_id: int, status_code: int, exito: bool, decision: Any) -> None:
+def _aplicar_decision(
+    *, webhook_id: int, status_code: int, exito: bool, decision: Decision
+) -> None:
     """Traduce la decisión de reintento al estado del **webhook** (no de la entrega).
 
     Los tres casos no son intercambiables:
@@ -256,7 +262,7 @@ def entregar_firmado(
     return ok
 
 
-def reenviar(entrega: dict[str, Any]) -> bool:
+def reenviar(entrega: EntregaPendiente) -> bool:
     """Reintenta una entrega pendiente. Devuelve si esta vez salió.
 
     La usa ``scheduler.jobs.webhook_reintentos``. El cuerpo, el identificador y
@@ -292,7 +298,7 @@ def reenviar(entrega: dict[str, Any]) -> bool:
     headers = _cabeceras(
         secret=_resolve_secret(wid, stored_secret),
         body=body,
-        event_type=cast(str, entrega["event_type"]),
+        event_type=entrega["event_type"],
         delivery_uid=cast(str, entrega["delivery_uid"]),
         timestamp=_timestamp_de_entrega(entrega),
     )

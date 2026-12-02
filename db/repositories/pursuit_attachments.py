@@ -12,7 +12,7 @@ más sensible que guarda el producto.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from db.audit import registrar_evento
 from db.database import connect, connect_read, now_utc_iso
@@ -56,6 +56,25 @@ _COLUMNAS_DE_CITA = (
     "c.attachment_id, c.chunk_index, c.page_number, c.texto, a.filename, a.pursuit_id, "
     "p.licitacion_id, l.titulo AS licitacion_titulo"
 )
+
+
+class Adjunto(TypedDict):
+    """Una fila de ``_SELECT``: el adjunto vivo con el nombre de quien lo subió."""
+
+    id: int
+    pursuit_id: int
+    organization_id: int
+    blob_key: str
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    uploaded_by_user_id: int | None
+    uploaded_by_name: str | None
+    indexable: bool
+    index_status: str
+    index_error: str | None
+    created_at: str
 
 
 class FragmentoEncontrado(TypedDict):
@@ -163,7 +182,7 @@ class PursuitAttachmentsRepository:
         size_bytes: int,
         sha256: str,
         uploaded_by_user_id: int | None,
-    ) -> dict[str, Any] | None:
+    ) -> Adjunto | None:
         """Registra un adjunto en una oportunidad **de esa organización**.
 
         Devuelve ``None`` si el pursuit no es de la organización. Igual que en
@@ -223,28 +242,35 @@ class PursuitAttachmentsRepository:
             nuevo_id = int(fila[0] if not isinstance(fila, dict) else fila["id"])
         return self.get(nuevo_id, organization_id=organization_id)
 
-    def get(self, attachment_id: int, *, organization_id: int) -> dict[str, Any] | None:
+    def get(self, attachment_id: int, *, organization_id: int) -> Adjunto | None:
         """Un adjunto por id, acotado a su organización."""
         with connect_read() as c:
-            filas = rows_to_dicts(
-                c.execute(
-                    _SELECT + "WHERE a.id = %s AND a.organization_id = %s AND a.deleted_at IS NULL",
-                    (attachment_id, organization_id),
-                )
+            filas = typed_rows(
+                Adjunto,
+                rows_to_dicts(
+                    c.execute(
+                        _SELECT
+                        + "WHERE a.id = %s AND a.organization_id = %s AND a.deleted_at IS NULL",
+                        (attachment_id, organization_id),
+                    )
+                ),
             )
         return filas[0] if filas else None
 
     def list_for_pursuit(
         self, pursuit_id: int, *, organization_id: int, limit: int = 100
-    ) -> list[dict[str, Any]]:
+    ) -> list[Adjunto]:
         """Adjuntos de una oportunidad, recientes primero."""
         with connect_read() as c:
-            return rows_to_dicts(
-                c.execute(
-                    _SELECT + "WHERE a.pursuit_id = %s AND a.organization_id = %s "
-                    "AND a.deleted_at IS NULL ORDER BY a.id DESC LIMIT %s",
-                    (pursuit_id, organization_id, limit),
-                )
+            return typed_rows(
+                Adjunto,
+                rows_to_dicts(
+                    c.execute(
+                        _SELECT + "WHERE a.pursuit_id = %s AND a.organization_id = %s "
+                        "AND a.deleted_at IS NULL ORDER BY a.id DESC LIMIT %s",
+                        (pursuit_id, organization_id, limit),
+                    )
+                ),
             )
 
     def delete(
@@ -303,7 +329,7 @@ class PursuitAttachmentsRepository:
         actor_user_id: int | None = None,
         motivo: str = "permiso",
         max_indexables: int | None = None,
-    ) -> dict[str, Any] | None:
+    ) -> Adjunto | None:
         """Levanta o baja el opt-in de indexación del RAG para UN adjunto.
 
         Levantarlo deja el adjunto ``pending`` (lo indexa la cola); repetirlo

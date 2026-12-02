@@ -39,17 +39,19 @@ concurrency:
 jobs:
   scrape:
     runs-on: ubuntu-latest
-    # Presupuesto del job >= suma de los presupuestos por step: 45 de la
-    # ingesta de PLACSP + 65 de los ocho conectores + 20 del cierre = 130, más
-    # la preparación y el healthcheck. Hasta 2026-08 era 30 y truncaba los
+    # Presupuesto del job >= suma de los presupuestos por step: 2 de elegir la
+    # generación + 5 de pasar a ese commit + 3 del preflight + 45 de la ingesta
+    # de PLACSP + 75 de los nueve conectores + 35 del cierre = 165, más la
+    # preparación y el healthcheck. Hasta 2026-08 era 30 y truncaba los
     # conectores de la cola (PSCP y TACRC); luego fue 55, que ya no cubría el
     # cierre: el 2026-09-23 (run 35840505923) la ingesta tardó 37 min, el job
     # se canceló a los 56 y el cierre —vista pública, alertas de vigilancia— no
     # llegó a correr en esa pasada. Pasó de 120 a 140 con los dos conectores de
     # sindicaciones de PLACSP (2026-10): apagados tardan segundos, pero el
     # presupuesto se cuenta para cuando estén encendidos. Pasó de 140 a 155
-    # cuando el cierre subió de 20 a 35 (2026-11-07, ver ese step).
-    timeout-minutes: 155
+    # cuando el cierre subió de 20 a 35 (2026-11-07, ver ese step), y a 165 con
+    # el conector de consultas preliminares (2026-12-01).
+    timeout-minutes: 165
 
     env:
       # ENV=prod: este job escribe en la BD de producción, así que los
@@ -67,8 +69,13 @@ jobs:
       LOG_FORMAT: json
 
     steps:
+      # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
+      # ella el commit que trajo cada migración pendiente.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -81,8 +88,35 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      # Generación de código que casa con la BD (ADR-041). `migrate.yml` es
+      # manual, así que tras mergear una migración `master` va por delante de
+      # la BD hasta que alguien migra: del 2026-11-26 al 12-01 este job falló
+      # en el preflight en todas las pasadas. Aquí se elige el commit más nuevo
+      # de la historia de `master` cuyas migraciones son las que la BD tiene, y
+      # el job corre ese; el preflight de abajo sigue siendo el gate. Con la BD
+      # al día no cambia nada. Si este paso falla, `continue-on-error` deja el
+      # checkout en `master` y decide el preflight, como antes.
+      #
+      # Después del cambio de commit no puede haber `uses: ./…`: leería la
+      # acción local del commit viejo (test_unit_workflows_preflight_schema.py).
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/scrape-daily.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          pip install -r requirements.txt
+
       # Código y schema se despliegan por caminos distintos (`migrate.yml` es
-      # manual) y este job hace checkout de `master` en cada pasada. Del
+      # manual) y este job hacía checkout de `master` sin más. Del
       # 2026-10-26 al 10-28 corrió con el código de la fase B de identidad
       # PLACSP contra una BD sin `v164` y salió en VERDE mientras escribía
       # claves nuevas junto a las viejas (#577): justo las filas que hacen
@@ -264,12 +298,13 @@ jobs:
           TACRC_INDEX_URL: ${{ vars.TACRC_INDEX_URL }}
         run: python -m scraper.connectors.tacrc
 
-      # Sindicaciones 1044 y 1143 de PLACSP (revisión de D16). Mismo patrón que
-      # PSCP/TACRC: corren siempre, y apagadas escriben `disabled` y terminan en
-      # 0. La 1044 (agregadas) está encendida desde el 2026-11-04: sin variable
+      # Sindicaciones 1044, 1143 y 1403 de PLACSP (revisión de D16). Mismo patrón
+      # que PSCP/TACRC: corren siempre, y apagadas escriben `disabled` y terminan
+      # en 0. La 1044 (agregadas) está encendida desde el 2026-11-04: sin variable
       # de repo manda el default de config/settings.py (exportado arriba solo si
-      # la variable está definida), y `off` la apaga. La 1143 sigue apagada
-      # hasta que se fije la suya (docs/runbooks/fuentes-opcionales.md).
+      # la variable está definida), y `off` la apaga. La 1143 (menores) y la 1403
+      # (consultas preliminares) siguen apagadas hasta que se fije la suya
+      # (docs/runbooks/fuentes-opcionales.md).
       - name: Run PLACSP agregadas connector
         id: placsp_agregadas
         if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
@@ -285,6 +320,18 @@ jobs:
         env:
           PLACSP_MENORES_ATOM_URL: ${{ vars.PLACSP_MENORES_ATOM_URL }}
         run: python -m scraper.connectors.placsp_menores
+
+      # Consultas preliminares de mercado: entran como `CPM` sin `fecha_limite`
+      # (el plazo es para responder, no para ofertar), así que alimentan
+      # «Próximas» y no el Radar puntuable. Antes de TED, como las demás.
+      - name: Run PLACSP consultas preliminares connector
+        id: placsp_consultas
+        if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          PLACSP_CONSULTAS_ATOM_URL: ${{ vars.PLACSP_CONSULTAS_ATOM_URL }}
+        run: python -m scraper.connectors.placsp_consultas
 
       # TED va el ÚLTIMO: solo su pasada empareja TED↔PLACSP/PSCP (BT-22 e idEvl
       # viven en memoria, ver services/dedupe.py), así que la gemela de la
@@ -373,6 +420,7 @@ jobs:
             tacrc=${{ steps.tacrc.outcome }}
             placsp_agregadas=${{ steps.placsp_agregadas.outcome }}
             placsp_menores=${{ steps.placsp_menores.outcome }}
+            placsp_consultas=${{ steps.placsp_consultas.outcome }}
         run: |
           set -u
           {

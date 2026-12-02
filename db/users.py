@@ -2,9 +2,73 @@
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import datetime
+from typing import TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
+from db.repositories.base import rows_to_dicts, typed_rows
+
+
+class UsuarioPorId(TypedDict):
+    """Fila de :func:`get_user_by_id` (``_COLUMNAS_POR_ID``)."""
+
+    id: int
+    email: str | None
+    display_name: str | None
+    oauth_provider: str | None
+    oauth_sub: str | None
+    password_hash: str | None
+    is_admin: int
+    created_at: str
+    deactivated_at: str | None
+    #: ``timestamptz`` (v154); el resto de fechas de la tabla son texto ISO.
+    email_verified_at: datetime | None
+
+
+class UsuarioPorEmail(TypedDict):
+    """Fila de :func:`get_user_by_email` (``_COLUMNAS_POR_EMAIL``)."""
+
+    id: int
+    email: str | None
+    display_name: str | None
+    oauth_provider: str | None
+    oauth_sub: str | None
+    password_hash: str | None
+    email_verified_at: datetime | None
+
+
+class UsuarioPorEmailCi(TypedDict):
+    """Fila de :func:`get_users_by_email_ci` (``_COLUMNAS_POR_EMAIL_CI``)."""
+
+    id: int
+    email: str | None
+    password_hash: str | None
+    email_verified_at: datetime | None
+
+
+class UsuarioActivo(TypedDict):
+    """Fila de :func:`get_active_user_by_email_ci` (``_COLUMNAS_ACTIVA_POR_EMAIL_CI``)."""
+
+    id: int
+    email: str | None
+    is_admin: int
+    deactivated_at: str | None
+    oauth_provider: str | None
+    oauth_sub: str | None
+
+
+class UsuarioListado(TypedDict):
+    """Fila de :func:`list_users`, con el último acceso de ``access_log``."""
+
+    id: int
+    email: str | None
+    display_name: str | None
+    oauth_provider: str | None
+    is_admin: int
+    created_at: str
+    deactivated_at: str | None
+    last_access: str | None
+
 
 # Columnas de ``users`` que devuelve cada lectura de cuenta, con nombre y no
 # ``SELECT *``: una columna nueva no viaja sola a quien ya recibe la fila (la
@@ -165,7 +229,7 @@ def create_user(
         return int(cur.fetchone()[0])
 
 
-def get_user_by_id(user_id: int, *, include_deactivated: bool = False) -> dict[str, Any] | None:
+def get_user_by_id(user_id: int, *, include_deactivated: bool = False) -> UsuarioPorId | None:
     """Devuelve un dict con los datos del usuario o None.
 
     Por el pool de lectura (autocommit: un viaje) y no por el de escritura
@@ -178,29 +242,23 @@ def get_user_by_id(user_id: int, *, include_deactivated: bool = False) -> dict[s
         sql = f"SELECT {_COLUMNAS_POR_ID} FROM users WHERE id = %s"
         if not include_deactivated:
             sql += " AND deactivated_at IS NULL"
-        cur = c.execute(sql, (user_id,))
-        row = cur.fetchone()
-        if not row:
-            return None
-        cols = [d[0] for d in cur.description]
-        return dict(zip(cols, row, strict=False))
+        filas = typed_rows(UsuarioPorId, rows_to_dicts(c.execute(sql, (user_id,))))
+    return filas[0] if filas else None
 
 
-def get_user_by_email(email: str, *, include_deactivated: bool = False) -> dict[str, Any] | None:
+def get_user_by_email(email: str, *, include_deactivated: bool = False) -> UsuarioPorEmail | None:
     """Busca usuario por email (pool de lectura, como :func:`get_user_by_id`)."""
     with connect_read() as c:
         sql = f"SELECT {_COLUMNAS_POR_EMAIL} FROM users WHERE email = %s"
         if not include_deactivated:
             sql += " AND deactivated_at IS NULL"
-        cur = c.execute(sql, (email,))
-        row = cur.fetchone()
-        if not row:
-            return None
-        cols = [d[0] for d in cur.description]
-        return dict(zip(cols, row, strict=False))
+        filas = typed_rows(UsuarioPorEmail, rows_to_dicts(c.execute(sql, (email,))))
+    return filas[0] if filas else None
 
 
-def get_users_by_email_ci(email: str, *, include_deactivated: bool = False) -> list[dict[str, Any]]:
+def get_users_by_email_ci(
+    email: str, *, include_deactivated: bool = False
+) -> list[UsuarioPorEmailCi]:
     """Cuentas cuyo correo coincide sin distinguir mayúsculas, por ``id``.
 
     El alta self-service no canonicaliza el correo y ``users.email`` es único
@@ -214,13 +272,12 @@ def get_users_by_email_ci(email: str, *, include_deactivated: bool = False) -> l
         sql += " AND deactivated_at IS NULL"
     with connect_read() as c:
         cur = c.execute(sql + " ORDER BY id", (email,))
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return typed_rows(UsuarioPorEmailCi, rows_to_dicts(cur))
 
 
 def get_active_user_by_email_ci(
     email: str, *, solo_verificadas: bool = False
-) -> dict[str, Any] | None:
+) -> UsuarioActivo | None:
     """Busca una cuenta activa por correo, sin distinguir mayúsculas.
 
     Pensado para el alta de miembros de organizaciones por correo: el alta
@@ -240,11 +297,8 @@ def get_active_user_by_email_ci(
             "AND (NOT %s OR email_verified_at IS NOT NULL)",
             (email, solo_verificadas),
         )
-        row = cur.fetchone()
-        if not row:
-            return None
-        cols = [d[0] for d in cur.description]
-        return dict(zip(cols, row, strict=False))
+        filas = typed_rows(UsuarioActivo, rows_to_dicts(cur))
+    return filas[0] if filas else None
 
 
 def is_admin(user_id: int) -> bool:
@@ -296,7 +350,7 @@ def set_admin_by_email(email: str, *, is_admin: bool) -> None:
         )
 
 
-def list_users(limit: int = 200, *, include_deactivated: bool = False) -> list[dict[str, Any]]:
+def list_users(limit: int = 200, *, include_deactivated: bool = False) -> list[UsuarioListado]:
     """Devuelve todos los usuarios registrados con su último acceso."""
     with connect_read() as c:
         where = "" if include_deactivated else "WHERE u.deactivated_at IS NULL "
@@ -312,8 +366,7 @@ def list_users(limit: int = 200, *, include_deactivated: bool = False) -> list[d
             "LIMIT %s",
             (limit,),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        return typed_rows(UsuarioListado, rows_to_dicts(cur))
 
 
 def deactivate_user(user_id: int) -> None:

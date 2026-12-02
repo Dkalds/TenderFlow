@@ -571,7 +571,7 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
         ligadura_de_consentimiento,
         ligadura_de_login,
     )
-    from mcp_server.servidor import RUTA_CONSENTIMIENTO, crear_servidor
+    from mcp_server.servidor import RUTA_CONSENTIMIENTO, _SeguridadHttp, crear_servidor
 
     recibido: list[tuple[Any, ...]] = []
 
@@ -599,6 +599,8 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
     monkeypatch.setenv("MCP_PUBLIC_URL", "http://localhost:8080")
     falso = ProveedorFalso(almacen=None, google=None, limitar=lambda *_: True)  # type: ignore[arg-type]  # no se usan
     app = crear_servidor(falso).streamable_http_app(json_response=True, stateless_http=True)
+    # Con el middleware de producción: su `no-referrer` global no debe pisar el de la página.
+    app.add_middleware(_SeguridadHttp, segura=False)
     cliente = TestClient(app, cookies={COOKIE_LOGIN: ligadura_de_login("st")})
 
     r = cliente.get(
@@ -607,6 +609,9 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store"
     assert "form-action 'self' http://localhost:3000" in r.headers["content-security-policy"]
+    # Con `no-referrer` el navegador manda `Origin: null` al enviar el formulario
+    # y el POST de consentimiento devuelve 403 (pasó en producción el 2026-12-01).
+    assert r.headers["referrer-policy"] == "same-origin"
     assert "Claude" in r.text and "http://localhost:3000/cb" in r.text
     assert "codigo_totp" in r.text
     set_cookies = r.headers.get_list("set-cookie")
@@ -626,10 +631,12 @@ def test_callback_de_google_muestra_consentimiento_y_confirma(
     assert r_mal.status_code == 400
     assert "no empezó en este navegador" in r_mal.text
 
-    # Con cookie válida, confirma y redirige con el código sin caché.
+    # Con cookie válida y el Origin que manda el navegador, confirma y redirige
+    # con el código sin caché.
     r2 = cliente.post(
         RUTA_CONSENTIMIENTO,
         data={"token": "tok-cons-1", "accion": "aprobar", "codigo_totp": "123456"},
+        headers={"Origin": "http://localhost:8080", "Sec-Fetch-Site": "same-origin"},
         follow_redirects=False,
     )
     assert r2.status_code == 302

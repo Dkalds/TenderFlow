@@ -9,7 +9,7 @@ from typing import Any, Protocol
 
 from pydantic import ValidationError
 
-from db.repositories.documentos import TIPOS_PLIEGO, DocumentosRepository
+from db.repositories.documentos import TIPOS_PLIEGO, DocumentosRepository, PaginaConCita
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from llm.budget import LLMBudgetExceeded
 from llm.client import DEFAULT_MODEL, stream_llm_response
@@ -328,9 +328,9 @@ def _puntuacion_pgvector(licitacion_id: str) -> dict[tuple[int, int], float] | N
                 limit=24,
                 embedding_version=settings.EMBEDDING_VERSION,
             ):
-                if fila.get("page_number") is None:
+                if (pagina := fila.get("page_number")) is None:
                     continue
-                clave = (int(fila["documento_id"]), int(fila["page_number"]))
+                clave = (int(fila["documento_id"]), int(pagina))
                 puntos[clave] = max(puntos.get(clave, 0.0), float(fila.get("score") or 0.0))
     except Exception:
         log.warning("fact_sheet_pgvector_failed", licitacion_id=licitacion_id, exc_info=True)
@@ -338,7 +338,7 @@ def _puntuacion_pgvector(licitacion_id: str) -> dict[tuple[int, int], float] | N
     return puntos or None
 
 
-def _seleccion_general(licitacion_id: str, pages: list[_Pagina]) -> list[_Pagina]:
+def _seleccion_general(licitacion_id: str, pages: list[PaginaConCita]) -> list[PaginaConCita]:
     """Páginas de la pasada general: por pgvector si está encendido y hay con qué."""
     from config.settings import settings
 
@@ -690,10 +690,12 @@ class ExtraccionHechos:
     #: Hechos sin ninguna cita literal en el pliego (``_validate_fact_evidence``).
     inverificables: int
     #: Las páginas que vio el modelo, en orden de documento y página.
-    seleccionadas: list[dict[str, Any]]
+    seleccionadas: list[PaginaConCita]
 
 
-def _construir_docs_extraccion(licitacion_id: str, selected: list[_Pagina]) -> list[_Pagina]:
+def _construir_docs_extraccion(
+    licitacion_id: str, selected: list[PaginaConCita]
+) -> list[dict[str, object]]:
     """Empaqueta las páginas seleccionadas en el formato que espera ``stream_llm_response``."""
     chunks = [
         {
@@ -757,7 +759,7 @@ def _consumir_stream_con_tope(
 
 def _llamar_modelo(
     question: str,
-    selected: list[_Pagina],
+    selected: list[PaginaConCita],
     *,
     licitacion_id: str,
     model: str,
@@ -802,7 +804,7 @@ def _llamar_modelo(
 
 
 def _extraer_documentos(
-    pages: list[_Pagina],
+    pages: list[PaginaConCita],
     *,
     licitacion_id: str,
     model: str,
@@ -842,8 +844,8 @@ def _extraer_documentos(
 
 
 def _extraer_pasada_general(
-    pages: list[_Pagina],
-    selected: list[_Pagina],
+    pages: list[PaginaConCita],
+    selected: list[PaginaConCita],
     *,
     licitacion_id: str,
     model: str,
@@ -872,8 +874,8 @@ def _extraer_pasada_general(
 
 
 def _extraer_de_seleccion(
-    pages: list[_Pagina],
-    selected: list[_Pagina],
+    pages: list[PaginaConCita],
+    selected: list[PaginaConCita],
     *,
     licitacion_id: str,
     model: str,
@@ -896,7 +898,7 @@ def _extraer_de_seleccion(
 
 
 def extraer_hechos(
-    pages: list[_Pagina],
+    pages: list[PaginaConCita],
     *,
     licitacion_id: str,
     model: str = DEFAULT_MODEL,

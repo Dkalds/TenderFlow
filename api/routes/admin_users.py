@@ -15,6 +15,8 @@ from db.audit import log_event
 from db.mcp_oauth import revocar_de_usuario as revocar_tokens_mcp
 from db.sessions import revoke_all_sessions
 from db.users import (
+    UsuarioListado,
+    UsuarioPorId,
     deactivate_user,
     get_user_by_id,
     list_users,
@@ -74,16 +76,22 @@ class AdminUserAction(BaseModel):
     action: str
 
 
-def _safe_user(user: dict[str, Any]) -> AdminUserOut:
+def _safe_user(
+    user: UsuarioPorId | UsuarioListado, *, last_access: str | None = None
+) -> AdminUserOut:
+    """Solo las columnas de ``AdminUserOut``: el hash y el ``sub`` no salen nunca.
+
+    ``last_access`` lo trae solo el listado, que une ``access_log``.
+    """
     return AdminUserOut(
-        id=int(user["id"]),
-        email=user.get("email"),
-        display_name=user.get("display_name"),
-        oauth_provider=user.get("oauth_provider"),
-        is_admin=bool(user.get("is_admin")),
-        created_at=user.get("created_at"),
-        deactivated_at=user.get("deactivated_at"),
-        last_access=user.get("last_access"),
+        id=user["id"],
+        email=user["email"],
+        display_name=user["display_name"],
+        oauth_provider=user["oauth_provider"],
+        is_admin=bool(user["is_admin"]),
+        created_at=user["created_at"],
+        deactivated_at=user["deactivated_at"],
+        last_access=last_access,
     )
 
 
@@ -102,7 +110,7 @@ def admin_list_users(
 ) -> list[AdminUserOut]:
     """Lista todos los usuarios (solo admin)."""
     return [
-        _safe_user(user)
+        _safe_user(user, last_access=user["last_access"])
         for user in list_users(limit=limit, include_deactivated=include_deactivated)
     ]
 

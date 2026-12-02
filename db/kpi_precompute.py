@@ -78,6 +78,8 @@ from db.sql_fragments import exclude_duplicados_presentacion_sql, universo_produ
 if TYPE_CHECKING:
     import pandas as pd
 
+    from db.connection import _PgConnAdapter
+
 #: El universo del radar, en su forma ancha y escrita una sola vez. El alias
 #: ``l`` obliga a que todas las consultas de abajo lo declaren; ver el
 #: docstring del módulo para por qué la ancha y no la estrecha. Desde
@@ -90,18 +92,18 @@ _UNIVERSO = (
 )
 
 #: Una fila de ``kpi_snapshots`` antes de persistirse: ``metrica``,
-#: ``dimension``, ``valor``, ``valor_text`` y ``computed_at``. Los valores son
-#: ``Any`` porque ``valor`` es entero, float o ``None`` según la métrica. Es la
-#: forma de ``db.repositories.kpi_snapshots._fila`` más ``computed_at``, que
-#: añade :func:`compute_all_kpis` al final y sin el que
-#: :func:`persist_snapshots` lanza ``KeyError``.
-FilaSnapshot = dict[str, Any]
+#: ``dimension``, ``valor``, ``valor_text`` y ``computed_at``. ``valor`` es un
+#: número o ``None`` según la métrica; el resto, texto. Es la forma de
+#: ``db.repositories.kpi_snapshots._fila`` más ``computed_at``, que añade
+#: :func:`compute_all_kpis` al final y sin el que :func:`persist_snapshots`
+#: lanza ``KeyError``.
+FilaSnapshot = dict[str, float | str | None]
 
 
 # ── Definición de KPIs a pre-calcular ────────────────────────────────────────
 
 
-def compute_all_kpis(conn: Any) -> list[FilaSnapshot]:  # Any: `connect()` no tipa la conexión
+def compute_all_kpis(conn: _PgConnAdapter) -> list[FilaSnapshot]:
     """Calcula todos los KPIs desde la BD directamente.
 
     Returns:
@@ -259,7 +261,7 @@ def compute_all_kpis(conn: Any) -> list[FilaSnapshot]:  # Any: `connect()` no ti
     return snapshots
 
 
-def persist_snapshots(conn: Any, snapshots: list[FilaSnapshot]) -> int:  # Any: ídem
+def persist_snapshots(conn: _PgConnAdapter, snapshots: list[FilaSnapshot]) -> int:
     """Inserta los snapshots en la BD. Devuelve el número de filas insertadas."""
     conn.execute(
         "DELETE FROM kpi_snapshots"  # Limpiar todos antes de insertar nuevo snapshot completo

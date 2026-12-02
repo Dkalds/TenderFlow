@@ -30,6 +30,7 @@ se testean sin Postgres ni red.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, NamedTuple
 
 from pydantic import (
@@ -243,7 +244,7 @@ def build_question() -> str:
     return _QUESTION_TEMPLATE.format(definiciones=definiciones)
 
 
-def build_docs(lic: dict[str, Any]) -> list[dict[str, Any]]:
+def build_docs(lic: Mapping[str, object]) -> list[dict[str, Any]]:
     """Monta el único "doc" de contexto a partir de la fila de ``licitaciones``.
 
     La descripción va como *chunk* y no en el campo ``descripcion`` porque
@@ -395,7 +396,7 @@ def parse_labels(raw: str, *, texto: str, licitacion_id: str = "") -> Clasificac
     )
 
 
-def classify_licitacion(lic: dict[str, Any], *, model: str) -> Clasificacion:
+def classify_licitacion(lic: Mapping[str, object], *, model: str) -> Clasificacion:
     """Clasifica una licitación. Lanza si el LLM no devuelve nada usable.
 
     Una respuesta vacía no es "sin tecnologías": es el síntoma de que falta

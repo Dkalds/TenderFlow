@@ -6,9 +6,8 @@ ni convierte por sí misma a alguien en administrador.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
-from typing import Any
 
 from fastapi import (
     BackgroundTasks,
@@ -33,6 +32,11 @@ log = get_logger(__name__)
 
 _API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 _UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _texto(valor: object) -> str | None:
+    """Columna de texto del dueño de la clave (``users.email``, ``display_name``)."""
+    return None if valor is None else str(valor)
 
 
 async def require_any_auth(
@@ -86,7 +90,7 @@ async def require_any_auth(
             # El núcleo ya rechazó keys sin propietario en prod/staging.
             # Compatibilidad temporal exclusiva de desarrollo/tests.
             user_id = ctx.key_id
-            owner: dict[str, Any] | None = None
+            owner: Mapping[str, object] | None = None
         else:
             # La validación ya leyó al propietario (y rechazó la clave si la
             # cuenta está dada de baja); volver a pedirlo era otra consulta por
@@ -102,12 +106,12 @@ async def require_any_auth(
                 )
 
         scopes = ctx.scopes
-        email = owner.get("email") if owner is not None else None
+        email = _texto(owner.get("email")) if owner is not None else None
         return {
             "user_id": user_id,
             "api_key_id": ctx.key_id,
             "email": email,
-            "display_name": owner.get("display_name") if owner is not None else None,
+            "display_name": _texto(owner.get("display_name")) if owner is not None else None,
             "is_admin": bool(owner and owner.get("is_admin"))
             and ("*" in scopes or "admin" in scopes),
             # El rol del dueño *hoy*, sin mirar los scopes de la clave: para las

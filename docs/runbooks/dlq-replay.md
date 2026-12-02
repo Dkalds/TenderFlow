@@ -51,6 +51,17 @@ Para devolver a la cola o cerrar una entrada concreta, usá «Reintentar» y
 «Descartar» en la consola (`POST /admin/dlq/{id}/reintentar|descartar`): dejan
 rastro en `audit_log`.
 
+Una agotada avisa una vez, al agotarse. Desde el 2026-12-01 el aviso
+`dlq_above_threshold` del healthcheck cuenta solo las abiertas (`info.dlq_abiertas`):
+antes contaba también las agotadas y se quedaba encendido de forma permanente.
+Las agotadas siguen en `info.dlq_agotadas` y en la consola hasta que alguien las
+reencola o las descarta. Para descartar de una vez las que ya se miraron (cuenta
+sin escribir si no se pasa `--aplicar`, y deja un `dlq.discarded` por entrada):
+
+```bash
+python scripts/descartar_dlq_agotadas.py --antes-de 2026-10-01
+```
+
 ## Avisos que no parsearon o no persistieron (`scope="parse"` / `"adjudicacion"`)
 
 `run_connector` registra un aviso que no parsea con `scope="parse"`, y el upsert

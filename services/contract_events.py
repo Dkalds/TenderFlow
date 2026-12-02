@@ -56,7 +56,7 @@ from db.contrato_eventos import (
     siguientes_snapshots_post_lote,
 )
 from db.database import get_cursor, set_cursor
-from db.events import append_domain_event, seguidores_de_licitacion
+from db.events import Seguidor, append_domain_event, seguidores_de_licitacion
 from observability.logging import get_logger
 from shared.duracion import DIAS_POR_MES, meses_de
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
@@ -169,7 +169,7 @@ def _cambios_seguidos_reales(
 
 
 def _emitir_cambio_seguido(
-    conn: Any,
+    conn: _PgConnAdapter,
     *,
     id_externo: str,
     history_id: int,
@@ -461,7 +461,7 @@ def derive_new_events(batch_size: int = 1000) -> int:
 
         # Memoizamos los seguidores por expediente en el lote solo para las
         # filas que tienen cambios reales en campos seguidos.
-        seguidores_cache: dict[str, list[dict[str, object]]] = {}
+        seguidores_cache: dict[str, list[Seguidor]] = {}
         eventos_pendientes: list[EventoContratoPendiente] = []
 
         for i, row in enumerate(rows):

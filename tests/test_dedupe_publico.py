@@ -541,6 +541,152 @@ def test_una_fila_nueva_no_publicable_se_marca_contra_su_gemela_buena() -> None:
     assert [(m[0], m[1]) for m in marcas] == [("pscp:B", "pscp:A")]
 
 
+def _consulta(id_externo: str = "placsp_consultas:L01:1/2026", **campos: Any) -> dict[str, Any]:
+    return _fila_repub(id_externo, fuente="placsp_consultas", estado="CPM", **campos)
+
+
+def test_una_consulta_anterior_no_tapa_a_la_licitacion_que_anuncia() -> None:
+    """Más antigua que la licitación de TED (rango 2), la consulta (rango 1) era su canónica."""
+    ted = _fila_repub("ted:1-2026", fuente="ted", fecha_publicacion="2026-03-25")
+
+    assert _correr_detector([ted], [_consulta(), ted]) == []
+
+
+def test_una_licitacion_no_publicable_tampoco_queda_detras_de_la_consulta() -> None:
+    """Fuera del índice, la licitación nueva solo tenía a la consulta por gemela."""
+    ted = _fila_repub("ted:1-2026", fuente="ted", fecha_publicacion="2026-03-25")
+
+    assert _correr_detector([ted], [_consulta()]) == []
+
+
+def test_la_consulta_nueva_no_se_marca_contra_la_licitacion() -> None:
+    """La consulta sigue visible en los listados; «Próximas» no filtra duplicados de todos modos."""
+    consulta = _consulta()
+    placsp = _fila_repub("placsp:L01:EXP-1", fuente="placsp", fecha_publicacion="2026-03-25")
+
+    assert _correr_detector([consulta], [consulta, placsp]) == []
+
+
+def test_dos_pasadas_sobre_el_mismo_par_no_dejan_marcas_reciprocas() -> None:
+    """El criterio no puede depender de algo que cambie sobre la misma fila.
+
+    Las marcas no se reescriben (``ON CONFLICT DO NOTHING``): si la canónica de
+    un par cambiara entre pasadas, cada fila quedaría marcada como duplicada de
+    la otra y el contrato desaparecería entero.
+    """
+    consulta = _consulta()
+    ted = _fila_repub("ted:1-2026", fuente="ted", fecha_publicacion="2026-03-25")
+
+    marcas = _correr_detector([consulta], [consulta, ted]) + _correr_detector(
+        [ted], [consulta, ted]
+    )
+
+    assert marcas == []
+
+
+def test_dos_consultas_reemitidas_siguen_colapsando() -> None:
+    """Entre consultas la regla es la de siempre: la más antigua es la canónica."""
+    vieja = _consulta("placsp_consultas:L01:1/2026")
+    nueva = _consulta("placsp_consultas:L01:1-2026", fecha_publicacion="2026-03-20")
+
+    marcas = _correr_detector([nueva], [vieja, nueva])
+
+    assert [(m[0], m[1]) for m in marcas] == [(nueva["id_externo"], vieja["id_externo"])]
+
+
+# ---------------------------------------------------------------------------
+# Una licitación no se marca detrás de su anuncio previo
+# ---------------------------------------------------------------------------
+
+
+def test_la_licitacion_de_ted_no_queda_detras_de_su_anuncio_previo() -> None:
+    """El caso de producción: el anuncio previo y la licitación de TED, mismo mes y título."""
+    previo = _fila_repub("ted:428851-2026", fuente="ted", estado="PRE")
+    licitacion = _fila_repub(
+        "ted:445089-2026", fuente="ted", estado="PUB", fecha_publicacion="2026-03-29"
+    )
+
+    assert _correr_detector([licitacion], [previo, licitacion]) == []
+
+
+def test_la_reemision_de_la_licitacion_sigue_colapsando_aunque_haya_un_previo() -> None:
+    """Sin el previo en el grupo, la licitación más antigua vuelve a ser la canónica."""
+    previo = _fila_repub("ted:1-2026", fuente="ted", estado="PRE", fecha_publicacion="2026-03-01")
+    original = _fila_repub("ted:2-2026", fuente="ted", estado="PUB", fecha_publicacion="2026-03-10")
+    corrigendo = _fila_repub(
+        "ted:3-2026", fuente="ted", estado="PUB", fecha_publicacion="2026-03-20"
+    )
+
+    marcas = _correr_detector([corrigendo], [previo, original, corrigendo])
+
+    assert [(m[0], m[1]) for m in marcas] == [("ted:3-2026", "ted:2-2026")]
+
+
+def test_el_anuncio_previo_si_se_marca_detras_de_la_licitacion() -> None:
+    """Al revés no esconde nada que se pueda presentar: «Próximas» no filtra duplicados."""
+    licitacion = _fila_repub(
+        "placsp:L01:EXP-1", fuente="placsp", estado="PUB", fecha_publicacion="2026-03-20"
+    )
+    previo = _fila_repub("pscp:previo", estado="PRE", fecha_publicacion="2026-03-02")
+
+    marcas = _correr_detector([previo], [previo, licitacion])
+
+    assert [(m[0], m[1]) for m in marcas] == [("pscp:previo", "placsp:L01:EXP-1")]
+
+
+def _correr_por_expediente(nuevas: list[dict[str, Any]], otras: list[dict[str, Any]]) -> list[Any]:
+    """Ejecuta ``detect_duplicates`` con el repositorio doblado y devuelve las marcas."""
+    import services.dedupe as sd
+
+    capturadas: list[Any] = []
+    with (
+        patch.object(sd.dedupe_repo, "filas_nuevas_de_fuente", return_value=nuevas),
+        patch.object(
+            sd.dedupe_repo, "iter_filas_de_otras_fuentes_por_expediente", return_value=iter(otras)
+        ),
+        patch.object(sd.dedupe_repo, "marcar_duplicados", side_effect=capturadas.extend),
+        patch.object(sd, "get_cursor", return_value=None),
+        patch.object(sd, "set_cursor"),
+    ):
+        sd.detect_duplicates(fuente=str(nuevas[0]["fuente"]))
+    return capturadas
+
+
+def _agregada_previa() -> dict[str, Any]:
+    return _fila_repub(
+        "placsp_agregadas:81774653:1033/25",
+        fuente="placsp_agregadas",
+        estado="PRE",
+        fecha_publicacion="2026-10-22",
+    )
+
+
+def _pscp_licitacion(estado: str = "PUB") -> dict[str, Any]:
+    return _fila_repub(
+        "pscp:e75718c8-d377-4870-b389-df00e58140ff:1033/25",
+        estado=estado,
+        fecha_publicacion="2026-10-29",
+    )
+
+
+def test_por_expediente_la_licitacion_no_queda_detras_de_la_agregada_en_pre() -> None:
+    """El caso de producción: la agregada se quedó en ``PRE`` y PSCP ya publicó la licitación."""
+    assert _correr_por_expediente([_pscp_licitacion()], [_agregada_previa()]) == []
+
+
+def test_cuando_el_previo_pasa_a_pub_se_marca_una_sola_vez_y_sin_reciproca() -> None:
+    """La canónica no cambia con el estado: solo se escribe la marca cuando ya no tapa nada."""
+    agregada = _agregada_previa()
+    pscp = _pscp_licitacion()
+
+    antes = _correr_por_expediente([pscp], [agregada])
+    agregada["estado"] = "PUB"
+    despues = _correr_por_expediente([agregada], [pscp])
+
+    assert antes == []
+    assert [(m[0], m[1]) for m in despues] == [(pscp["id_externo"], agregada["id_externo"])]
+
+
 def test_la_edicion_de_hace_siete_anos_no_tapa_la_convocatoria_viva() -> None:
     """El mismo objeto licitado en 2019 no es reemisión del licitado en 2026."""
     nueva = _fila_repub("pscp:2026")
@@ -777,3 +923,23 @@ def test_la_clave_es_estable_entre_llamadas() -> None:
     entradas = ("Departament de Salut", "Servei de manteniment", "72000000")
 
     assert len({republicacion_key(*entradas) for _ in range(50)}) == 1
+
+
+@pytest.mark.parametrize(
+    ("canonica", "duplicada", "tapa"),
+    [
+        ({"estado": "PRE"}, {"estado": "PUB"}, True),
+        ({"estado": "PRE"}, {"estado": None}, True),  # sin estado cuenta como licitación
+        ({"estado": "PRE"}, {"estado": "CPM"}, False),
+        ({"estado": "PUB"}, {"estado": "PRE"}, False),
+        # La consulta anulada sigue siendo una consulta, como en `anuncio_previo_sql`.
+        ({"fuente": "placsp_consultas", "estado": "ANUL"}, {"estado": "PUB"}, True),
+        ({"estado": "PUB"}, {"fuente": "placsp_consultas", "estado": "ANUL"}, False),
+    ],
+)
+def test_que_marca_tapa_a_una_licitacion(
+    canonica: dict[str, Any], duplicada: dict[str, Any], tapa: bool
+) -> None:
+    from services.dedupe import _tapa_a_una_licitacion
+
+    assert _tapa_a_una_licitacion(canonica, duplicada) is tapa

@@ -8,10 +8,8 @@ owner/admin del espacio que modera.
 
 from __future__ import annotations
 
-from typing import Any
-
 from db.repositories.organizations import OrganizationRepository
-from db.repositories.pursuit_comments import PursuitCommentRepository
+from db.repositories.pursuit_comments import ComentarioRow, PursuitCommentRepository
 from db.repositories.pursuits import PursuitRepository, PursuitRow
 from observability.logging import get_logger
 from services.organizations import (
@@ -207,10 +205,10 @@ def _require_pursuit(organization_id: int, pursuit_id: int) -> PursuitRow:
     return pursuit
 
 
-def _can_delete(row: dict[str, Any], user_id: int, role: str) -> bool:
+def _can_delete(row: ComentarioRow, user_id: int, role: str) -> bool:
     author = row.get("author_user_id")
     return (author is not None and int(author) == user_id) or role in _MODERATOR_ROLES
 
 
-def _to_out(row: dict[str, Any], user_id: int, role: str) -> PursuitCommentOut:
+def _to_out(row: ComentarioRow, user_id: int, role: str) -> PursuitCommentOut:
     return PursuitCommentOut.model_validate({**row, "can_delete": _can_delete(row, user_id, role)})

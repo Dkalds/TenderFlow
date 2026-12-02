@@ -21,7 +21,7 @@ from __future__ import annotations
 import difflib
 import time
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING
 
 from db.database import get_cursor, set_cursor
 from db.empresas import (
@@ -38,6 +38,9 @@ from db.empresas import (
     set_nif_canonico_if_null,
 )
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 from services.normalization import (
     nif_espanol_malformado,
     normalize_company,
@@ -123,7 +126,7 @@ class _EscriturasDelLote:
     def anotar_enlace(self, adjudicacion_id: int, empresa_id: int) -> None:
         self.enlaces.append((empresa_id, adjudicacion_id))
 
-    def volcar(self, conn: Any) -> None:
+    def volcar(self, conn: _PgConnAdapter) -> None:
         add_aliases(conn, list(self.alias))
         link_adjudicaciones(conn, self.enlaces)
 
@@ -152,7 +155,7 @@ def _fuzzy_candidate(alias: str, caches: EmpresaCaches) -> tuple[int, float] | N
 
 
 def _resolve_simple(
-    conn: Any,
+    conn: _PgConnAdapter,
     caches: EmpresaCaches,
     pending: set[tuple[str, str]],
     stats: ResolutionStats,
@@ -233,7 +236,7 @@ def _resolve_simple(
 
 
 def _resolve_ute(
-    conn: Any,
+    conn: _PgConnAdapter,
     caches: EmpresaCaches,
     stats: ResolutionStats,
     escrituras: _EscriturasDelLote,
@@ -300,7 +303,7 @@ def resolve_unlinked_adjudicaciones(
     stats = ResolutionStats(last_id=after_id)
     escrituras = _EscriturasDelLote()
 
-    def _resolver_lote(conn: object) -> None:
+    def _resolver_lote(conn: _PgConnAdapter) -> None:
         caches = load_caches(conn)
         pending = pending_review_keys(conn)
         rows = fetch_unlinked(conn, batch_size, after_id, fuente=scope_fuente)

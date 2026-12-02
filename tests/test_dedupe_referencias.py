@@ -471,6 +471,19 @@ def test_el_detector_marca_confirmed_la_fila_ted_contra_la_de_placsp() -> None:
     assert (resultado.evaluadas, resultado.confirmados, resultado.pendientes) == (1, 1, 0)
 
 
+def test_la_fila_ted_resuelta_no_se_marca_detras_de_un_placsp_en_pre() -> None:
+    """El caso de producción: PLACSP se quedó en ``PRE`` y TED ya publicó la resolución."""
+    fila = _ted(estado="RES")
+    ref = ReferenciaCruzada(expediente="2025/ETSAE0906/00006072E")
+
+    resultado, marcas, _ = _correr(
+        [fila], [_placsp("2025/ETSAE0906/00006072E", estado="PRE")], {fila["id_externo"]: ref}
+    )
+
+    assert marcas == []
+    assert resultado.evaluadas == 1
+
+
 def test_el_detector_pide_solo_las_referencias_de_la_pasada() -> None:
     """El índice se acota a lo que puede emparejar, como en los otros dos detectores."""
     refs = {
@@ -884,3 +897,99 @@ def test_integration_promueve_la_marca_pendiente_y_respeta_la_rechazada(db) -> N
     with connect_read() as c:
         assert _marca(c, "ted:1-2026") == ("EXP-P", "confirmed")
         assert _marca(c, "ted:2-2026") == ("ted:0-2026", "rejected")
+
+
+def test_integration_se_retiran_solo_las_marcas_automaticas_que_tapan_una_licitacion(db) -> None:
+    from db.database import connect, connect_read
+    from db.repositories.dedupe import (
+        marcas_que_tapan_una_licitacion,
+        retirar_marcas_que_tapan_una_licitacion,
+    )
+
+    filas = [
+        _placsp("EXP-PRE"),  # anuncio previo: canónica de las tres primeras marcas
+        _placsp("EXP-PUB", fuente="pscp"),
+        _placsp("placsp_consultas:L01:1/2026", fuente="placsp_consultas"),
+        _ted("ted:1-2026"),  # licitación tras el previo, automática: se retira
+        _ted("ted:2-2026"),  # licitación tras el previo, decidida por un humano: se queda
+        _ted("ted:3-2026"),  # tras una licitación: no tapa nada
+        _ted("ted:4-2026"),  # anuncio tras el previo: no tapa nada
+        _ted("ted:5-2026"),  # licitación tras una consulta anulada: se retira
+    ]
+    with connect() as c:
+        for fila in filas:
+            _insertar(c, fila)
+        c.execute("UPDATE licitaciones SET estado = 'PUB'")
+        c.execute(
+            "UPDATE licitaciones SET estado = 'PRE' WHERE id_externo IN ('EXP-PRE', 'ted:4-2026')"
+        )
+        c.execute("UPDATE licitaciones SET estado = 'ANUL' WHERE fuente = 'placsp_consultas'")
+        for dup, canonica, resuelta in (
+            # Escrita cuando ted:1 era también un anuncio (el caso que deja el detector).
+            ("ted:1-2026", "EXP-PRE", None),
+            ("ted:2-2026", "EXP-PRE", "2026-11-01T00:00:00+00:00"),
+            ("ted:3-2026", "EXP-PUB", None),
+            ("ted:4-2026", "EXP-PRE", None),
+            ("ted:5-2026", "placsp_consultas:L01:1/2026", None),
+        ):
+            c.execute(
+                "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, clave_match, "
+                " confianza, status, resolved_at) VALUES (%s, %s, 'x', 1.0, 'confirmed', %s)",
+                (dup, canonica, resuelta),
+            )
+
+    encontradas = [m["licitacion_id"] for m in marcas_que_tapan_una_licitacion()]
+
+    assert encontradas == ["ted:1-2026", "ted:5-2026"]
+    assert retirar_marcas_que_tapan_una_licitacion() == 2
+    with connect_read() as c:
+        assert _marca(c, "ted:1-2026") is None
+        assert _marca(c, "ted:5-2026") is None
+        assert _marca(c, "ted:2-2026") == ("EXP-PRE", "confirmed")
+        assert _marca(c, "ted:3-2026") == ("EXP-PUB", "confirmed")
+        assert _marca(c, "ted:4-2026") == ("EXP-PRE", "confirmed")
+    assert marcas_que_tapan_una_licitacion() == []
+
+
+def test_integration_se_deshacen_solo_los_rechazos_de_quien_se_indica(db) -> None:
+    from db.database import connect, connect_read
+    from db.repositories.dedupe import borrar_marcas_rechazadas_por, marcas_rechazadas_por
+
+    with connect() as c:
+        for fila in (_placsp("EXP-1"), _ted("ted:1-2026"), _ted("ted:2-2026")):
+            _insertar(c, fila)
+        for dup, quien in (("ted:1-2026", "script"), ("ted:2-2026", "revisor")):
+            c.execute(
+                "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, clave_match, "
+                " confianza, status, resolved_by) VALUES (%s, 'EXP-1', 'x', 1.0, 'rejected', %s)",
+                (dup, quien),
+            )
+
+    assert marcas_rechazadas_por("script") == ["ted:1-2026"]
+    assert borrar_marcas_rechazadas_por("script") == 1
+    with connect_read() as c:
+        assert _marca(c, "ted:1-2026") is None
+        assert _marca(c, "ted:2-2026") == ("EXP-1", "rejected")
+
+
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [(1234.567, 1234.57), (1, 1.0), (0, None), (-5.0, None), ("1000", None), (None, None)],
+)
+def test_el_valor_estimado_que_desempata_es_positivo_y_va_en_centimos(
+    valor: object, esperado: float | None
+) -> None:
+    """Dos gemelas casan por valor si coinciden al céntimo; un cero no es un valor."""
+    assert sd._valor_estimado({"valor_estimado": valor}) == esperado
+
+
+def test_el_informe_de_una_pasada_lleva_sus_cuatro_cifras() -> None:
+    """Es lo que escribe el log de cada detector y lee quien mira la pasada."""
+    resultado = sd.DedupeResult(fuente="ted", evaluadas=5, confirmados=2, pendientes=1)
+
+    assert resultado.as_dict() == {
+        "fuente": "ted",
+        "evaluadas": 5,
+        "confirmados": 2,
+        "pendientes": 1,
+    }

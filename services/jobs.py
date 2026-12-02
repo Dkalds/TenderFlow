@@ -44,7 +44,7 @@ from config.settings import (
     jobs_lock_ttl_segundos,
     jobs_max_intentos,
 )
-from db.repositories.jobs import CierreJob, JobsRepository
+from db.repositories.jobs import CierreJob, JobRow, JobsRepository
 from observability.logging import get_logger
 from observability.runtime_metrics import (
     jobs_duracion_segundos,
@@ -293,7 +293,7 @@ def _a_estado(valor: str) -> JobEstado:
     raise ValueError(f"Estado de job desconocido en la BD: {valor!r}")
 
 
-def _a_job(fila: dict[str, Any]) -> Job:
+def _a_job(fila: JobRow) -> Job:
     return Job(
         id=int(fila["id"]),
         tipo=str(fila["tipo"]),

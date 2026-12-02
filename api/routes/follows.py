@@ -112,7 +112,7 @@ async def get_follows(
         vigentes=vigentes,
         limit=limit,
     )
-    return FollowsResult(items=[FollowItem(**i) for i in items], total=total)
+    return FollowsResult(items=[FollowItem.model_validate(i) for i in items], total=total)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Seguir algo")
@@ -151,7 +151,7 @@ async def post_follow(
             detail="No se pudo guardar el seguimiento. Volvé a intentarlo.",
         )
     log.info("follow_creado", target_type=body.target_type, kind=body.kind)
-    return FollowItem(**fila)
+    return FollowItem.model_validate(fila)
 
 
 @router.delete(

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -11,6 +10,7 @@ from pydantic import BaseModel, Field
 from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth, require_recent_session
 from api.routes.metrics import SCOPE_METRICAS
+from db.repositories.api_keys import ClaveActiva
 from observability.logging import get_logger
 from shared.audit_events import API_KEY_CREATED, API_KEY_REVOKED, API_KEY_ROTATED
 from shared.dates import instante_utc
@@ -177,7 +177,7 @@ async def create_my_key(
 
     scopes = _validar_scopes(body.scopes, ctx)
 
-    def _crear() -> tuple[str, dict[str, Any] | None]:
+    def _crear() -> tuple[str, ClaveActiva | None]:
         raw = _me.create_api_key(
             body.name,
             scopes=scopes,
@@ -205,10 +205,10 @@ async def create_my_key(
     )
     log.info("api_key_created", user_id=user_id, scoped=bool(scopes))
     return CreatedKey(
-        id=(fila or {}).get("id"),
+        id=fila["id"] if fila else None,
         name=body.name,
         api_key=raw,
-        expires_at=(fila or {}).get("expires_at"),
+        expires_at=fila["expires_at"] if fila else None,
     )
 
 

@@ -72,7 +72,9 @@ async def get_items(
         ctx["organization_id"],
         limit=limit,
     )
-    return WatchlistFavoritesResult(items=[WatchlistFavoriteItem(**item) for item in items])
+    return WatchlistFavoritesResult(
+        items=[WatchlistFavoriteItem.model_validate(item) for item in items]
+    )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Añadir un favorito")

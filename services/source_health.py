@@ -20,7 +20,7 @@ _DEFAULT_LATENCY_SAMPLES = SourceHealthRepository.latency_samples
 #: vigilar (ver ``REGISTERED_SOURCES``), así que no entran en el recuento de
 #: fuentes al día: contarlos dejaba el aviso de degradación encendido para
 #: siempre por un mes que se cargó una vez.
-_LOTE_HISTORICO_RE = re.compile(r"(?:^|_)bulk_\d{6}$")
+LOTE_HISTORICO_RE = re.compile(r"(?:^|_)bulk_\d{6}$")
 
 
 class SourceFreshness(BaseModel):
@@ -146,7 +146,7 @@ def _construir_freshness(
     en_24h, sample_size = latencia if latencia is not None else (0, 0)
     detected_pct = round(en_24h / sample_size * 100, 2) if sample_size else None
     status = str(row.get("status") or "unknown")
-    is_backfill = _LOTE_HISTORICO_RE.search(source) is not None
+    is_backfill = LOTE_HISTORICO_RE.search(source) is not None
     umbral = max_lag_por_fuente.get(source, degraded_after_hours)
     parsed = _entero_o_cero(row.get("parsed"))
     errors = _entero_o_cero(row.get("errors"))

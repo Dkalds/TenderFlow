@@ -13,8 +13,8 @@ name: Entrenar y publicar modelos ML
 #   - `sap`: una persona, o el paso semanal `sap_active_learning` del cierre de
 #     `scrape-daily.yml` por `workflow_dispatch` sin entradas
 #     (`scheduler/concept_drift.py`), que por eso es el valor por defecto;
-#   - `predictivos`: el día 1 de cada mes a las 03:00 UTC, o a mano;
-#   - `tecnologias`: el día 1 de cada mes a las 11:07 UTC, o a mano.
+#   - `predictivos`: el día 1 de cada mes a las 03:10 UTC, o a mano;
+#   - `tecnologias`: el día 1 de cada mes a las 11:10 UTC, o a mano.
 #
 # Los dos `cron` de abajo deciden el job por `github.event.schedule`: cambiar
 # uno exige cambiar el mismo literal en el `if:` de su job.
@@ -22,21 +22,23 @@ name: Entrenar y publicar modelos ML
 on:
   schedule:
     # Cada cron, con el techo de su job (45 min), cae entre dos pasadas del
-    # scrape: cada 4 h desde las 00:23 y con 155 min de presupuesto, así que
-    # los huecos van de las 02:58 a las 04:23, de las 06:58 a las 08:23, etc.
+    # scrape: cada 4 h desde las 00:23 y con 165 min de presupuesto, así que
+    # los huecos van de las 03:08 a las 04:23, de las 07:08 a las 08:23, etc.
     # `tests/test_unit_workflows_agrupados.py` lo comprueba contra el
     # `timeout-minutes` real de `scrape-daily.yml`.
     #
-    # Predictivos: día 1 a las 03:00 UTC (acaba como tarde a las 03:45). El
+    # Predictivos: día 1 a las 03:10 UTC (acaba como tarde a las 03:55; era
+    # 03:00 hasta que el scrape pasó a 165 min, 2026-12-01). El
     # scoring diario se encadena al final de las pasadas de `scrape-daily` (ver
     # `ml-scoring.yml`), y el modelo nuevo no se sirve hasta que alguien lo
     # activa.
-    - cron: "0 3 1 * *"
-    # Tecnologías: día 1 a las 11:07 UTC, después de los predictivos para no
-    # competir con ellos por la BD. Hasta 2026-11 era 05:00, dentro de la
+    - cron: "10 3 1 * *"
+    # Tecnologías: día 1 a las 11:10 UTC, después de los predictivos para no
+    # competir con ellos por la BD (11:07 hasta 2026-12-01, cuando el scrape
+    # pasó a 165 min). Hasta 2026-11 era 05:00, dentro de la
     # pasada de las 04:23. Las etiquetas no circulares (feedback humano +
     # `llm_tech_labeling`) se acumulan despacio y no justifican más.
-    - cron: "7 11 1 * *"
+    - cron: "10 11 1 * *"
   workflow_dispatch:
     inputs:
       modelo:
@@ -58,7 +60,7 @@ permissions:
 concurrency:
   group: >-
     ml-entrenar-${{ github.event_name == 'schedule'
-    && (github.event.schedule == '0 3 1 * *' && 'predictivos' || 'tecnologias')
+    && (github.event.schedule == '10 3 1 * *' && 'predictivos' || 'tecnologias')
     || inputs.modelo || 'sap' }}
   cancel-in-progress: false
 
@@ -326,7 +328,7 @@ jobs:
   # `activar-predictivo`. Este workflow deja el artefacto disponible, no cambia
   # lo que se sirve.
   predictivos:
-    if: github.event.schedule == '0 3 1 * *' || inputs.modelo == 'predictivos'
+    if: github.event.schedule == '10 3 1 * *' || inputs.modelo == 'predictivos'
     name: Retrain baja/retención & upload to release
     runs-on: ubuntu-latest
     # Construye el dataset histórico completo y explora hiperparámetros sobre
@@ -456,7 +458,7 @@ jobs:
   # summary. Es el desenlace correcto, no un fallo — pero significa que
   # `ml_tecnologias` sigue sin modelo hasta que haya etiquetas de verdad.
   tecnologias:
-    if: github.event.schedule == '7 11 1 * *' || inputs.modelo == 'tecnologias'
+    if: github.event.schedule == '10 11 1 * *' || inputs.modelo == 'tecnologias'
     name: Train tech classifier & upload to release
     runs-on: ubuntu-latest
     # Un OneVsRest sobre ~13 etiquetas y el corpus entero de `licitaciones`

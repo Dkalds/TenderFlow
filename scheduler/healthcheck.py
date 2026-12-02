@@ -3,15 +3,15 @@
 Comprueba:
   1. La BD es accesible y tiene esquema correcto.
   2. Hubo al menos una extracción exitosa en las últimas N horas.
-  3. No hay >K fallos sin resolver en la DLQ.
+  3. No hay >K fallos abiertos (aún en reintento) en la DLQ.
     4. Al menos el 99% de adjudicaciones están enlazadas con una empresa.
     5. La vista `licitaciones_canonicas` —de la que lee la superficie pública
        entera— se refrescó hace poco y no ha encogido.
     6. Cada fuente registrada (`scraper.connectors.REGISTERED_SOURCES`) tuvo un
        run exitoso dentro de su propio `max_lag_hours`, distinguiendo «apagada
-       a propósito» de «muerta» — y, si declara `max_antiguedad_dato_hours`,
-       que su cursor siga avanzando: un run exitoso con la fuente congelada no
-       es una fuente fresca.
+       a propósito» de «muerta» — y que tenga cursor y, si declara
+       `max_antiguedad_dato_hours`, que siga avanzando: un run exitoso con la
+       fuente congelada, o que nunca leyó nada, no es una fuente fresca.
     7. Ningún error de JavaScript del navegador (`client_errors`) sigue
        ocurriendo después de haberse repetido.
     8. La cola de trabajo a demanda (`jobs`, ADR-028) se mueve: nada
@@ -56,6 +56,7 @@ from db.repositories.client_errors import (  # noqa: E402
 )
 from db.repositories.publico import estado_refresco_canonicas  # noqa: E402
 from observability import AlertLevel, configure_logging, get_logger, notify  # noqa: E402
+from observability.acciones_github import anotar  # noqa: E402
 from observability.alerts import COOLDOWN_RECORDATORIO_DIARIO_S  # noqa: E402
 from observability.errores import errores_repetidos  # noqa: E402
 from observability.logging import redact_dsn  # noqa: E402
@@ -167,6 +168,24 @@ def _comprobar_vista_canonicas(
 #: borraba.
 ESTADO_FUENTE_APAGADA = "disabled"
 
+#: Horas que un fallo que no pide arreglo inmediato sigue saliendo como aviso
+#: desde que el healthcheck lo vio por primera vez: una fuente opcional que se
+#: pasa de su umbral, un lote que quedó colgado. Cubre más de una pasada del
+#: cron de seis horas, y la huella del correo degradado
+#: (:func:`_clave_aviso_degradado`) hace que salga un solo correo. Pasado ese
+#: plazo, el caso sigue en ``info`` y en el panel de fuentes, pero deja de avisar.
+VENTANA_AVISO_UNICO_HORAS = 24
+
+#: Cuánto se recuerda que un fallo ya se vio desde la última vez que se vio
+#: (``db.job_locks.visto_desde``). Más que cualquier hueco entre pasadas del
+#: healthcheck: si se olvida mientras sigue igual, vuelve a avisar 24 h.
+MEMORIA_AVISO_UNICO_S = 7 * 86_400
+
+#: Horas en ``running`` a partir de las que un lote histórico (``bulk_YYYYMM``)
+#: murió sin cerrar su fila: ``scrape-bulk.yml`` corta a las 4 h y un job de
+#: Actions no pasa de 6.
+LOTE_INTERRUMPIDO_HORAS = 12
+
 
 def _lag_horas(last_success_at: Any, momento: datetime) -> float | None:
     """Horas desde el último run exitoso; ``None`` si nunca hubo uno legible.
@@ -187,6 +206,7 @@ def comprobar_frescura_fuentes(
     repo: Any | None = None,
     *,
     ahora: datetime | None = None,
+    visto_desde: Callable[..., str] | None = None,
 ) -> dict[str, Any]:
     """Frescura por fuente registrada, contra su propio ``max_lag_hours``.
 
@@ -200,7 +220,14 @@ def comprobar_frescura_fuentes(
     ``source_ingestion_health`` y clasifica cada fuente:
 
     - ``atrasada``: hay registro pero el último run exitoso supera su umbral
-      (o no hubo ninguno pese a existir la fila). **Avisa.**
+      (o no hubo ninguno pese a existir la fila). **Avisa.** Una fuente
+      ``opcional`` avisa solo durante :data:`VENTANA_AVISO_UNICO_HORAS`
+      desde que se la vio atrasada con ese último éxito; luego queda en
+      ``atrasadas_ya_avisadas``: que falte no rompe el producto, y la decisión
+      (arreglarla o apagarla) se toma una vez. TACRC salió en cada pasada del
+      2026-11-13 al 12-01. La ventana no se mide desde el último éxito: una
+      opcional que vuelve de estar apagada y falla lleva meses «atrasada» y
+      tiene que avisar igual.
     - ``apagada``: la fuente escribió ``status='disabled'`` — le falta su
       variable de entorno obligatoria y lo dijo. No avisa.
     - ``sin_registro``: no hay fila. Avisa salvo que la fuente sea
@@ -211,10 +238,22 @@ def comprobar_frescura_fuentes(
       parado que su ``max_antiguedad_dato_hours``. **Avisa.** Es el caso que
       ``atrasada`` no puede ver: desde el 2026-09-08 el feed ATOM de PLACSP no
       publicó ni una entrada nueva, cada pasada terminó en ``success`` con 0
-      avisos y la fuente figuró como «fresca» durante 16 días. Solo se mide en
-      las fuentes que declaran el umbral; un cursor ausente no se mide (aún no
-      hay dato que envejecer) y uno ilegible cuenta como parado, por lo mismo
-      que en :func:`_lag_horas`.
+      avisos y la fuente figuró como «fresca» durante 16 días. La antigüedad
+      solo se mide en las fuentes que declaran el umbral, y un cursor ilegible
+      cuenta como parado, por lo mismo que en :func:`_lag_horas`. Un cursor
+      **ausente** avisa en todas: runs exitosos sin un solo aviso leído jamás
+      son una fuente que no produce (``euskadi_rss`` hasta el 2026-12-01, en
+      ``success`` con ``fetched=0``). No hace ruido en las fuentes de
+      descubrimiento: su cursor avanza con cada aviso leído, pase o no el
+      filtro tecnológico.
+
+    Los lotes históricos (``bulk_YYYYMM``, ``<conector>_bulk_YYYYMM``) no
+    tienen frescura que medir. Lo único que se mira de ellos es que no se queden
+    en ``running``: más de :data:`LOTE_INTERRUMPIDO_HORAS` es una pasada que
+    murió y dejó el mes a medias. Avisa como ``lotes_interrumpidos`` durante
+    :data:`VENTANA_AVISO_UNICO_HORAS` desde que se vio y luego queda en
+    ``lotes_interrumpidos_ya_avisados`` (``bulk_202611``, colgado desde el
+    2026-11-10, no salía en ningún aviso).
 
     Las fuentes con ``estado == "fuera_de_alcance"`` (T7/D16) no se miden ni
     aparecen en el detalle: están declaradas fuera del producto en
@@ -225,11 +264,15 @@ def comprobar_frescura_fuentes(
         repo: Repositorio de salud. Inyectable para probar sin BD; por defecto
             ``SourceHealthRepository``.
         ahora: Momento de referencia (UTC). Inyectable por lo mismo.
+        visto_desde: Memoria de «cuándo se vio por primera vez» de los avisos
+            de una vez. Inyectable por lo mismo; por defecto
+            ``db.job_locks.visto_desde``.
 
     Returns:
-        Dict con ``atrasadas``, ``apagadas``, ``sin_registro``,
-        ``sin_datos_nuevos`` y ``fuentes`` (detalle por fuente: umbrales, lags
-        medidos y estado reportado).
+        Dict con ``atrasadas``, ``atrasadas_ya_avisadas``, ``apagadas``,
+        ``sin_registro``, ``sin_datos_nuevos``, ``lotes_interrumpidos``,
+        ``lotes_interrumpidos_ya_avisados`` y ``fuentes`` (detalle por fuente:
+        umbrales, lags medidos y estado reportado).
     """
     from scraper.connectors import REGISTERED_SOURCES
 
@@ -238,10 +281,21 @@ def comprobar_frescura_fuentes(
 
         repo = SourceHealthRepository()
 
+    from db.job_locks import visto_desde as visto_en_bd
+
+    marcar = visto_desde or visto_en_bd
     momento = ahora or datetime.now(UTC)
     filas = {str(fila.get("source")): fila for fila in repo.list_health()}
 
+    def avisa(clave: str) -> bool:
+        """¿Está ``clave`` dentro de su ventana desde la primera vez que se vio?"""
+        desde = instante_utc(
+            marcar(f"healthcheck:{clave}", ttl_seconds=MEMORIA_AVISO_UNICO_S, holder="healthcheck")
+        )
+        return desde is None or momento - desde <= timedelta(hours=VENTANA_AVISO_UNICO_HORAS)
+
     atrasadas: list[str] = []
+    atrasadas_ya_avisadas: list[str] = []
     apagadas: list[str] = []
     sin_registro: list[str] = []
     sin_datos_nuevos: list[str] = []
@@ -277,14 +331,26 @@ def comprobar_frescura_fuentes(
             # Un run que no termina tapa cualquier otra lectura: es lo primero
             # que hay que arreglar, y medir el dato encima sería ruido.
             entrada["estado"] = "atrasada"
-            atrasadas.append(fuente.source_id)
+            # Sin fecha de éxito no hay con qué fechar el fallo: avisa siempre.
+            ya_avisada = (
+                fuente.opcional
+                and lag is not None
+                and not avisa(f"fuente_atrasada:{fuente.source_id}:{fila['last_success_at']}")
+            )
+            (atrasadas_ya_avisadas if ya_avisada else atrasadas).append(fuente.source_id)
             continue
 
         umbral_dato = fuente.max_antiguedad_dato_hours
         # `last_seen_updated` es el cursor vivo; `cursor_value`, la foto que dejó
         # el último run al terminar. Coinciden salvo carrera con un run en curso.
         cursor = fila.get("last_seen_updated") or fila.get("cursor_value")
-        if umbral_dato is not None and cursor:
+        if not cursor:
+            # Runs exitosos sin un solo aviso leído jamás: la fuente no produce.
+            entrada["antiguedad_dato_hours"] = None
+            entrada["estado"] = "sin_datos_nuevos"
+            sin_datos_nuevos.append(fuente.source_id)
+            continue
+        if umbral_dato is not None:
             antiguedad = _lag_horas(cursor, momento)
             entrada["max_antiguedad_dato_hours"] = umbral_dato
             entrada["antiguedad_dato_hours"] = None if antiguedad is None else round(antiguedad, 1)
@@ -295,11 +361,27 @@ def comprobar_frescura_fuentes(
 
         entrada["estado"] = "fresca"
 
+    from services.source_health import LOTE_HISTORICO_RE
+
+    lotes_interrumpidos: list[str] = []
+    lotes_ya_avisados: list[str] = []
+    for source, fila in filas.items():
+        if not LOTE_HISTORICO_RE.search(source) or fila.get("status") != "running":
+            continue
+        horas = _lag_horas(fila.get("last_started_at"), momento)
+        if horas is None or horas <= LOTE_INTERRUMPIDO_HORAS:
+            continue
+        nuevo = avisa(f"lote_interrumpido:{source}:{fila['last_started_at']}")
+        (lotes_interrumpidos if nuevo else lotes_ya_avisados).append(source)
+
     return {
         "atrasadas": atrasadas,
+        "atrasadas_ya_avisadas": atrasadas_ya_avisadas,
         "apagadas": apagadas,
         "sin_registro": sin_registro,
         "sin_datos_nuevos": sin_datos_nuevos,
+        "lotes_interrumpidos": lotes_interrumpidos,
+        "lotes_interrumpidos_ya_avisados": lotes_ya_avisados,
         "fuentes": detalle,
     }
 
@@ -331,6 +413,9 @@ def _incorporar_frescura_fuentes(
     warnings.extend(f"fuente_sin_registro:{s}" for s in resultado["sin_registro"])
     warnings.extend(f"fuente_sin_datos_nuevos:{s}" for s in sin_datos_nuevos)
     checks.append({"name": "fuentes_frescas", "ok": not problemas})
+    lotes = list(resultado.get("lotes_interrumpidos", []))
+    warnings.extend(f"lote_interrumpido:{s}" for s in lotes)
+    checks.append({"name": "lotes_terminados", "ok": not lotes})
 
     if problemas:
         congeladas = (
@@ -342,6 +427,15 @@ def _incorporar_frescura_fuentes(
             notify(
                 AlertLevel.WARN,
                 f"Ingesta: {len(problemas)} fuente(s) sin datos frescos",
+                # Una vez y luego a diario mientras no cambie qué fuentes: salía en
+                # cada pasada (57 correos iguales del 2026-11-18 al 12-01) y es el
+                # ruido entre el que se perdió el crítico de `schema_behind`.
+                dedup_key=(
+                    f"ingesta_fuentes:{','.join(sorted(resultado['atrasadas']))}"
+                    f"|{','.join(sorted(resultado['sin_registro']))}"
+                    f"|{','.join(sorted(sin_datos_nuevos))}"
+                ),
+                cooldown_s=COOLDOWN_RECORDATORIO_DIARIO_S,
                 body=(
                     "Fuentes fuera de su SLA de frescura (umbrales en "
                     "scraper/connectors/REGISTERED_SOURCES): "
@@ -569,11 +663,16 @@ def _incorporar_ultima_ingesta(
             run_ok = False
     checks.append({"name": "last_run_fresh", "ok": run_ok})
 
-    dlq_count = sql.dlq_sin_resolver(c)
-    info["dlq_unresolved"] = dlq_count
-    dlq_ok = dlq_count < dlq_threshold
+    # El umbral mide la cola que se sigue reintentando. Una agotada ya avisó una
+    # vez al agotarse (`scheduler.dlq_retry`); contarla aquí la repetía en cada
+    # pasada hasta que alguien la descartara (2026-12-01: 58 de 59, de julio).
+    abiertas, agotadas = sql.dlq_sin_resolver(c)
+    info["dlq_unresolved"] = abiertas + agotadas
+    info["dlq_abiertas"] = abiertas
+    info["dlq_agotadas"] = agotadas
+    dlq_ok = abiertas < dlq_threshold
     if not dlq_ok:
-        warnings.append(f"dlq_above_threshold:{dlq_count}")
+        warnings.append(f"dlq_above_threshold:{abiertas}")
     checks.append({"name": "dlq_below_threshold", "ok": dlq_ok})
 
 
@@ -795,9 +894,11 @@ def _incorporar_ops_events(
 #: Qué hacer con cada desalineamiento, en el correo del aviso.
 _ACCION_SCHEMA = {
     "behind": (
-        "La BD no tiene las migraciones que exige el código: la ingesta no escribe "
-        "hasta que se lance Actions > 'Apply DB migrations (alembic)' (migrate.yml) "
-        "con mode=apply."
+        "La BD no tiene las migraciones que exige el código de master. La ingesta y el "
+        "scoring siguen con el último commit compatible con la BD (ADR-041), pero lo "
+        "mergeado desde la primera migración pendiente no corre y deploy.yml no "
+        "despliega: lanzá Actions > 'Apply DB migrations (alembic)' (migrate.yml) con "
+        "mode=apply y después deploy.yml."
     ),
     "ahead": (
         "La BD tiene revisiones que el código no conoce: revisá qué se desplegó o si "
@@ -817,8 +918,11 @@ def _incorporar_schema(
     Con el schema desalineado, el preflight de ``scrape-daily`` corta cada pasada
     y los demás avisos solo enseñan el síntoma (fuentes atrasadas, canónicas
     viejas): del 2026-11-14 al 16 la ingesta estuvo parada así sin que ningún
-    aviso nombrara la causa. ``behind`` y ``ahead`` paran la ingesta, así que son
-    críticos; ``unknown`` es un sondeo que no pudo leer y solo degrada. Sin
+    aviso nombrara la causa. Desde ADR-041 ``behind`` ya no la para (corre el
+    último commit compatible), pero sigue siendo crítico: congela el plano de
+    datos en código viejo y bloquea ``deploy.yml`` hasta que alguien migre.
+    ``ahead`` sí la para. ``unknown`` es un sondeo que no pudo leer y solo
+    degrada. Sin
     ``DATABASE_URL`` no hay nada que comparar.
     """
     diagnostico = schema_revision.diagnosticar()
@@ -946,15 +1050,34 @@ def _clave_aviso_degradado(warnings: list[str]) -> str:
     return f"healthcheck:degraded:{huella}"
 
 
+#: Asunto del correo crítico por código de error (lo que va antes de ``:``). Con
+#: el mismo «Healthcheck tenderflow» que el degradado de cada día, los 23
+#: críticos de ``schema_behind`` del 2026-11-25 al 12-01 se perdieron entre
+#: ~9 correos diarios de avisos. Un código sin entrada sale tal cual.
+_CAUSA_CRITICA = {
+    "schema_behind": "migración pendiente, lanzá migrate.yml",
+    "schema_ahead": "schema por delante del código",
+    "sin_runs_registrados": "ninguna ingesta registrada",
+    "last_run_failed": "la última ingesta falló",
+}
+
+
+def _titulo_critico(errors: list[str]) -> str:
+    """Asunto del aviso crítico: nombra las causas, no el estado."""
+    causas = dict.fromkeys(_CAUSA_CRITICA.get(e.partition(":")[0], e) for e in errors)
+    return "Crítico: " + ("; ".join(causas) or "healthcheck")
+
+
 def alertar(result: dict[str, Any]) -> None:
     """Avisa si el estado no es ``healthy``: lo que añade ``--alert`` al chequeo."""
     if result["status"] == "healthy":
         return
     critico = result["status"] == "critical"
+    accion = result["info"].get("schema_accion")
     notify(
         AlertLevel.CRITICAL if critico else AlertLevel.WARN,
-        "Healthcheck tenderflow",
-        body=f"Estado: {result['status']}",
+        _titulo_critico(result["errors"]) if critico else "Healthcheck tenderflow",
+        body=f"Estado: {result['status']}" + (f"\n\n{accion}" if accion else ""),
         # Un estado crítico no se calla nunca. Uno degradado que no cambia
         # sale una vez y luego recuerda a diario: este check corre tras cada
         # pasada y cada seis horas, diez veces al día con los mismos avisos.
@@ -1033,6 +1156,16 @@ def main(informe: Callable[[dict[str, Any]], None] = _informe_al_log) -> int:
         # El latido acompaña a las alertas: sin `--alert` esto es una consulta
         # a mano, no el vigilante.
         enviar_latido(result)
+
+    if result["status"] == "critical":
+        # En el resumen del run, con la causa en el título: es lo que lee el hook
+        # de arranque de sesión (`.claude/hooks/session_start_contexto.py`) y lo
+        # que se ve sin abrir el log. Sin esto el run solo decía «exit code 2».
+        anotar(
+            "error",
+            _titulo_critico(result["errors"]),
+            str(result["info"].get("schema_accion") or ", ".join(result["errors"])),
+        )
 
     if args.alert and result["status"] == "degraded":
         # El email ya avisó del estado degradado; el job de CI queda verde para

@@ -30,11 +30,15 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    # Solo para la anotación: el repositorio se importa dentro de `buscar_global`.
+    from db.repositories.busqueda import ResultadoPaleta
 
 log = get_logger(__name__)
 
@@ -98,7 +102,12 @@ def es_nif(termino: str) -> bool:
 
 
 def _fila(
-    tipo: TipoResultado, id_: Any, titulo: Any, subtitulo: Any = None, *, exacto: bool = False
+    tipo: TipoResultado,
+    id_: str | int,
+    titulo: str | None,
+    subtitulo: str | None = None,
+    *,
+    exacto: bool = False,
 ) -> ResultadoBusqueda:
     return ResultadoBusqueda(
         tipo=tipo,
@@ -153,7 +162,7 @@ def buscar_global(
         except Exception:
             log.warning("busqueda_global_nif_error", exc_info=True)
 
-    publicos: tuple[tuple[TipoResultado, Callable[[], list[dict[str, Any]]]], ...] = (
+    publicos: tuple[tuple[TipoResultado, Callable[[], list[ResultadoPaleta]]], ...] = (
         ("expediente", lambda: repo.expedientes(termino, limite_por_tipo)),
         ("empresa", lambda: repo.empresas(termino, limite_por_tipo)),
         ("organo", lambda: repo.organos(termino, limite_por_tipo)),

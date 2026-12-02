@@ -12,14 +12,67 @@ el tablero, la agenda y el ICS siguen leyendo lo que ya leían.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import ambito_agenda_sql, rows_to_dicts
+from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
 from db.repositories.pursuits import _ESTADOS_TERMINALES_SQL
 from observability.logging import get_logger
 
 log = get_logger(__name__)
+
+
+# Formas de las filas, con los tipos de columna del esquema (`vence`,
+# `created_at` y `updated_at` son texto ISO). Las cubren los tests de
+# integración de tareas, agenda y plantillas.
+
+
+class TareaRow(TypedDict):
+    """Una fila de ``_SELECT``: la tarea con el nombre de su responsable."""
+
+    id: int
+    pursuit_id: int
+    organization_id: int
+    titulo: str
+    responsable_user_id: int | None
+    responsable_name: str | None
+    vence: str | None
+    estado: str
+    created_at: str
+    updated_at: str
+
+
+class TareaQueVenceRow(TareaRow):
+    """Una fila de :meth:`PursuitTasksRepository.vencen_en`, con el expediente."""
+
+    licitacion_id: str
+
+
+class TareaAgendaRow(TypedDict):
+    """Una fila de ``_AGENDA_TAREAS_SELECT``: tarea, oportunidad y licitación."""
+
+    tarea_id: int
+    tarea_texto: str
+    tarea_vence: str | None
+    tarea_estado: str
+    tarea_responsable_user_id: int | None
+    pursuit_id: int
+    licitacion_id: str
+    titulo: str
+    tender_deadline: str | None
+    importe_eur: float | None
+    organo: str | None
+    ccaa: str | None
+    tecnologia: str | None
+    url: str | None
+    responsible_user_id: int | None
+    responsible_name: str | None
+    status: str
+    decision: str
+    next_action: str | None
+    next_action_due: str | None
+    version: int
+
 
 ESTADOS = frozenset({"pendiente", "en_curso", "hecha", "descartada"})
 
@@ -67,7 +120,7 @@ class PursuitTasksRepository:
         titulo: str,
         responsable_user_id: int | None = None,
         vence: str | None = None,
-    ) -> dict[str, Any] | None:
+    ) -> TareaRow | None:
         """Crea una tarea dentro de una oportunidad **de esa organización**.
 
         Devuelve ``None`` si el pursuit no pertenece a la organización: el
@@ -100,17 +153,17 @@ class PursuitTasksRepository:
 
     def get(
         self, organization_id: int, task_id: int, *, pursuit_id: int | None = None
-    ) -> dict[str, Any] | None:
+    ) -> TareaRow | None:
         with connect_read() as c:
             cur = c.execute(
                 _SELECT + " WHERE t.id = %s AND t.organization_id = %s "
                 "AND (%s::bigint IS NULL OR t.pursuit_id = %s) AND t.deleted_at IS NULL",
                 (task_id, organization_id, pursuit_id, pursuit_id),
             )
-            filas = rows_to_dicts(cur)
+            filas = typed_rows(TareaRow, rows_to_dicts(cur))
         return filas[0] if filas else None
 
-    def list_by_pursuit(self, organization_id: int, pursuit_id: int) -> list[dict[str, Any]]:
+    def list_by_pursuit(self, organization_id: int, pursuit_id: int) -> list[TareaRow]:
         """Tareas de una oportunidad, las abiertas primero y por vencimiento.
 
         `vence IS NULL` va al final: una tarea sin fecha no es más urgente que
@@ -125,9 +178,9 @@ class PursuitTasksRepository:
                 "         t.vence IS NULL, t.vence, t.id",
                 (pursuit_id, organization_id),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(TareaRow, rows_to_dicts(cur))
 
-    def agenda(self, organization_id: int, *, limit: int = 100) -> list[dict[str, Any]]:
+    def agenda(self, organization_id: int, *, limit: int = 100) -> list[TareaRow]:
         """Tareas abiertas de la organización por urgencia (Mi Pipeline)."""
         with connect_read() as c:
             cur = c.execute(
@@ -136,7 +189,7 @@ class PursuitTasksRepository:
                 "ORDER BY t.vence IS NULL, t.vence, t.id LIMIT %s",
                 (organization_id, max(1, min(int(limit), 500))),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(TareaRow, rows_to_dicts(cur))
 
     def agenda_rows(
         self,
@@ -146,7 +199,7 @@ class PursuitTasksRepository:
         tecnologias: Sequence[str] | None = None,
         ccaas: Sequence[str] | None = None,
         limit: int = 500,
-    ) -> tuple[list[dict[str, Any]], bool]:
+    ) -> tuple[list[TareaAgendaRow], bool]:
         """Tareas abiertas de pursuits abiertos, con su oportunidad y licitación.
 
         Es la consulta de la agenda unificada de Mi Pipeline: cada fila lleva la
@@ -191,7 +244,7 @@ class PursuitTasksRepository:
                 + " ORDER BY t.vence IS NULL, t.vence, t.id LIMIT %s",
                 tuple([*params, limit + 1]),
             )
-            rows = rows_to_dicts(cur)
+            rows = typed_rows(TareaAgendaRow, rows_to_dicts(cur))
         return rows[:limit], len(rows) > limit
 
     def update(
@@ -206,7 +259,7 @@ class PursuitTasksRepository:
         estado: str | None = None,
         limpiar_responsable: bool = False,
         limpiar_vence: bool = False,
-    ) -> dict[str, Any] | None:
+    ) -> TareaRow | None:
         """Actualiza los campos dados. `None` significa «no tocar».
 
         Vaciar un campo necesita un flag propio (`limpiar_*`) porque `None` ya
@@ -265,7 +318,7 @@ class PursuitTasksRepository:
             )
             return bool(getattr(cur, "rowcount", 0))
 
-    def siguiente_accion(self, organization_id: int, pursuit_id: int) -> dict[str, Any] | None:
+    def siguiente_accion(self, organization_id: int, pursuit_id: int) -> TareaRow | None:
         """La tarea abierta más urgente. Es lo que `next_action` pasa a mostrar."""
         with connect_read() as c:
             cur = c.execute(
@@ -274,10 +327,10 @@ class PursuitTasksRepository:
                 "ORDER BY t.vence IS NULL, t.vence, t.id LIMIT 1",
                 (pursuit_id, organization_id),
             )
-            filas = rows_to_dicts(cur)
+            filas = typed_rows(TareaRow, rows_to_dicts(cur))
         return filas[0] if filas else None
 
-    def vencen_en(self, *, fecha: str) -> list[dict[str, Any]]:
+    def vencen_en(self, *, fecha: str) -> list[TareaQueVenceRow]:
         """Tareas abiertas que vencen en ``fecha`` (evento ``pursuit.task_due``).
 
         Sin filtro de organización a propósito: lo consume el despachador, que
@@ -308,7 +361,7 @@ class PursuitTasksRepository:
                 "ORDER BY t.organization_id, t.id",
                 (fecha,),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(TareaQueVenceRow, rows_to_dicts(cur))
 
     def export_for_user(self, user_id: int) -> list[dict[str, object]]:
         """Tareas asignadas al usuario para el export RGPD.

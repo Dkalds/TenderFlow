@@ -22,7 +22,7 @@ import hashlib
 import hmac
 import secrets
 import time
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -61,7 +61,7 @@ class AuthContext:
     scopes: frozenset[str]
     user_id: int | None = None
     # Fila del propietario tal como la leyó la validación (``None`` sin dueño).
-    owner: dict[str, Any] | None = field(default=None, compare=False, hash=False, repr=False)
+    owner: Mapping[str, object] | None = field(default=None, compare=False, hash=False, repr=False)
 
     def has_scope(self, scope: str) -> bool:
         """True si el contexto tiene el scope o es wildcard."""
@@ -181,7 +181,7 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
     key_hash = hash_api_key(api_key_raw)
 
     owner_ya_resuelto = False
-    owner: dict[str, object] | None = None
+    owner: Mapping[str, object] | None = None
 
     if _usar_lookup_integrado():
         try:

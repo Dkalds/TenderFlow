@@ -17,10 +17,10 @@ saber cuáles existen y un ``executemany`` con ``ON CONFLICT``.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from shared.identidad_placsp import expediente_natural_sql
 
 if TYPE_CHECKING:
@@ -31,6 +31,44 @@ if TYPE_CHECKING:
 #: resolución pendiente, sin materializar el censo entero en Python.
 _EXPEDIENTE_NATURAL_SQL = expediente_natural_sql("l.id_externo")
 _EXPEDIENTES_BATCH = 500
+
+
+class ResolucionPendiente(TypedDict):
+    """Resolución sin licitación vinculada y con expediente."""
+
+    id: int
+    tribunal: str
+    numero_resolucion: str
+    fecha: str | None
+    #: El ``WHERE`` descarta las que no lo tienen.
+    expediente: str
+    organo: str | None
+    sentido: str | None
+
+
+class LicitacionOrgano(TypedDict):
+    """El censo de licitaciones contra el que se empareja."""
+
+    id_externo: str
+    organo_contratacion: str | None
+
+
+class ResolucionListada(TypedDict):
+    """Una fila del feed de jurisprudencia, con el título de su licitación."""
+
+    id: int
+    tribunal: str
+    numero_resolucion: str
+    numero_recurso: str | None
+    fecha: str | None
+    expediente: str | None
+    organo: str | None
+    sentido: str | None
+    url_pdf: str | None
+    resumen: str | None
+    licitacion_id: str | None
+    licitacion_titulo: str | None
+
 
 #: Columnas que escribe el lote, en el orden de los marcadores.
 _COLUMNAS: tuple[str, ...] = (
@@ -137,33 +175,36 @@ def resoluciones_vinculadas_sin_documento(
 #: (expediente natural + órgano normalizado) es de dominio y vive en
 #: ``services/resoluciones.py``; aquí solo se lee y se escribe.
 Emparejador = Callable[
-    [Sequence[dict[str, Any]], Sequence[dict[str, Any]]],
-    Iterable[tuple[dict[str, Any], str]],
+    [Sequence[ResolucionPendiente], Sequence[LicitacionOrgano]],
+    Iterable[tuple[ResolucionPendiente, str]],
 ]
 
 
 def _candidatas_por_expediente(
     c: _PgConnAdapter, expedientes: Sequence[str]
-) -> list[dict[str, object]]:
+) -> list[LicitacionOrgano]:
     """Licitaciones cuyo expediente natural coincide con alguno de ``expedientes``."""
-    candidatas: list[dict[str, object]] = []
+    candidatas: list[LicitacionOrgano] = []
     for inicio in range(0, len(expedientes), _EXPEDIENTES_BATCH):
         bloque = list(expedientes[inicio : inicio + _EXPEDIENTES_BATCH])
         candidatas.extend(
-            rows_to_dicts(
-                c.execute(
-                    "SELECT l.id_externo, l.organo_contratacion "
-                    "FROM licitaciones l "
-                    f"WHERE {_EXPEDIENTE_NATURAL_SQL} = ANY(%s)",
-                    (bloque,),
-                )
+            typed_rows(
+                LicitacionOrgano,
+                rows_to_dicts(
+                    c.execute(
+                        "SELECT l.id_externo, l.organo_contratacion "
+                        "FROM licitaciones l "
+                        f"WHERE {_EXPEDIENTE_NATURAL_SQL} = ANY(%s)",
+                        (bloque,),
+                    )
+                ),
             )
         )
     return candidatas
 
 
 def _registrar_eventos_recurso_lote(
-    c: _PgConnAdapter, estimadas: Sequence[tuple[str, Mapping[str, object]]]
+    c: _PgConnAdapter, estimadas: Sequence[tuple[str, ResolucionPendiente]]
 ) -> int:
     """Inserta en bloque los eventos ``recurso`` que aún no existan en ``contrato_eventos``."""
     if not estimadas:
@@ -172,8 +213,7 @@ def _registrar_eventos_recurso_lote(
     candidatos: dict[tuple[str, str], str] = {}
     for licitacion_id, res in estimadas:
         detalle = (
-            f"Resolución {str(res['tribunal']).upper()} "
-            f"{res['numero_resolucion']} ({res['sentido']})"
+            f"Resolución {res['tribunal'].upper()} {res['numero_resolucion']} ({res['sentido']})"
         )
         clave = (licitacion_id, detalle)
         if clave not in candidatos:
@@ -218,16 +258,19 @@ def vincular_pendientes(emparejar: Emparejador) -> dict[str, int]:
     """
     stats = {"vinculadas": 0, "eventos": 0}
     with connect() as c:
-        pendientes = rows_to_dicts(
-            c.execute(
-                "SELECT id, tribunal, numero_resolucion, fecha, expediente, organo, sentido "
-                "FROM resoluciones_recurso "
-                "WHERE licitacion_id IS NULL AND expediente IS NOT NULL"
-            )
+        pendientes = typed_rows(
+            ResolucionPendiente,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT id, tribunal, numero_resolucion, fecha, expediente, organo, sentido "
+                    "FROM resoluciones_recurso "
+                    "WHERE licitacion_id IS NULL AND expediente IS NOT NULL"
+                )
+            ),
         )
         if not pendientes:
             return stats
-        expedientes = sorted({exp for r in pendientes if (exp := str(r["expediente"]).strip())})
+        expedientes = sorted({exp for r in pendientes if (exp := r["expediente"].strip())})
         if not expedientes:
             return stats
         candidatas = _candidatas_por_expediente(c, expedientes)
@@ -260,7 +303,7 @@ def listar_resoluciones(
     desde: str | None = None,
     licitacion_id: str | None = None,
     limit: int = 100,
-) -> list[dict[str, Any]]:
+) -> list[ResolucionListada]:
     """Listado filtrable de resoluciones (feed de jurisprudencia + detail panel)."""
     sql = (
         "SELECT r.id, r.tribunal, r.numero_resolucion, r.numero_recurso, r.fecha, "
@@ -286,4 +329,4 @@ def listar_resoluciones(
     sql += " ORDER BY r.fecha DESC, r.numero_resolucion DESC LIMIT %s"
     params.append(max(1, min(int(limit), 500)))
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, params))
+        return typed_rows(ResolucionListada, rows_to_dicts(c.execute(sql, params)))

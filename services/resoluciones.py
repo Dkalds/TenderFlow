@@ -19,9 +19,15 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict, dataclass
-from typing import Any
 
-from db.resoluciones import listar_resoluciones, upsert_resoluciones_lote, vincular_pendientes
+from db.resoluciones import (
+    LicitacionOrgano,
+    ResolucionListada,
+    ResolucionPendiente,
+    listar_resoluciones,
+    upsert_resoluciones_lote,
+    vincular_pendientes,
+)
 from observability.logging import get_logger
 from services.dedupe import natural_expediente, normalize_organo
 
@@ -55,8 +61,8 @@ def upsert_resoluciones(items: list[Resolucion]) -> tuple[int, int]:
 
 
 def _emparejar(
-    pendientes: Sequence[dict[str, Any]], licitaciones: Sequence[dict[str, Any]]
-) -> Iterator[tuple[dict[str, Any], str]]:
+    pendientes: Sequence[ResolucionPendiente], licitaciones: Sequence[LicitacionOrgano]
+) -> Iterator[tuple[ResolucionPendiente, str]]:
     """Criterio de la vinculación débil: expediente natural + órgano normalizado.
 
     El expediente de la resolución debe coincidir con el expediente nacional de
@@ -65,7 +71,7 @@ def _emparejar(
     sea unívoco. El SQL y la transacción están en
     :func:`db.resoluciones.vincular_pendientes`.
     """
-    por_expediente: dict[str, list[dict[str, Any]]] = {}
+    por_expediente: dict[str, list[LicitacionOrgano]] = {}
     for lic in licitaciones:
         por_expediente.setdefault(natural_expediente(lic["id_externo"]), []).append(lic)
     for res in pendientes:
@@ -104,7 +110,7 @@ def resoluciones(
     desde: str | None = None,
     licitacion_id: str | None = None,
     limit: int = 100,
-) -> list[dict[str, Any]]:
+) -> list[ResolucionListada]:
     """Listado filtrable de resoluciones (feed de jurisprudencia + detail panel)."""
     return listar_resoluciones(
         organo=organo, sentido=sentido, desde=desde, licitacion_id=licitacion_id, limit=limit

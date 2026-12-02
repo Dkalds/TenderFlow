@@ -160,6 +160,31 @@ def renew(name: str, holder: str = "", ttl_seconds: int = 600) -> bool:
     return renewed
 
 
+def visto_desde(name: str, *, ttl_seconds: int, holder: str = "") -> str:
+    """Cuándo se vio por primera vez ``name``, que sigue viéndose (``acquired_at`` ISO).
+
+    Memoria de «esto ya estaba así», no exclusión: cada llamada renueva el TTL,
+    y la marca se pierde ``ttl_seconds`` después de la última vez que se vio;
+    si vuelve a aparecer, cuenta como nuevo. La usa el healthcheck para que un
+    fallo avise durante un plazo desde que apareció y después deje de avisar.
+    """
+    now = datetime.now(UTC)
+    now_iso = now.isoformat()
+    expires_iso = (now + timedelta(seconds=ttl_seconds)).isoformat()
+    with connect() as conn:
+        fila = conn.execute(
+            "INSERT INTO job_locks (name, acquired_at, expires_at, holder) "
+            "VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT (name) DO UPDATE SET "
+            "acquired_at = CASE WHEN job_locks.expires_at <= %s "
+            "THEN excluded.acquired_at ELSE job_locks.acquired_at END, "
+            "expires_at = excluded.expires_at "
+            "RETURNING acquired_at",
+            (name, now_iso, expires_iso, holder, now_iso),
+        ).fetchone()
+    return str(fila[0])
+
+
 def _acquire_dinamico(name: str, ttl_seconds: int = 600, holder: str = "") -> bool:
     return acquire(name, ttl_seconds=ttl_seconds, holder=holder)
 

@@ -13,13 +13,32 @@ resultados diferentes para el mismo órgano.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TypedDict
 
 from db.database import connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import FOLD_TABLE, escape_like, fold_expr, organo_normalizado_sql
 
-__all__ = ["BusquedaRepository"]
+__all__ = ["BusquedaRepository", "EmpresaPorNif", "ResultadoPaleta"]
+
+
+class ResultadoPaleta(TypedDict):
+    """Una fila de las cuatro búsquedas de la paleta: las cuatro proyectan lo mismo."""
+
+    #: ``id_externo``, ``empresa_id`` (entero), órgano normalizado o
+    #: ``pursuits.id::text``, según la consulta.
+    id: str | int
+    titulo: str | None
+    subtitulo: str | None
+
+
+class EmpresaPorNif(TypedDict):
+    """Una fila de :meth:`BusquedaRepository.empresa_por_nif`."""
+
+    id: int
+    nombre_canonico: str
+    #: El ``WHERE`` la iguala a un valor: nunca ``NULL``.
+    nif: str
 
 
 def _patron(termino: str) -> str:
@@ -33,7 +52,7 @@ def _patron(termino: str) -> str:
 class BusquedaRepository:
     """Las cuatro consultas de la paleta."""
 
-    def expedientes(self, termino: str, limite: int) -> list[dict[str, Any]]:
+    def expedientes(self, termino: str, limite: int) -> list[ResultadoPaleta]:
         """Por id externo o por título.
 
         El id va primero y sin plegar: quien pega un `id_externo` quiere ese
@@ -60,9 +79,9 @@ class BusquedaRepository:
                 "LIMIT %s",
                 (termino.strip(), termino.strip(), _patron(termino), limite),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ResultadoPaleta, rows_to_dicts(cur))
 
-    def empresas(self, termino: str, limite: int) -> list[dict[str, Any]]:
+    def empresas(self, termino: str, limite: int) -> list[ResultadoPaleta]:
         # Las columnas del maestro son `empresa_id` y `nif_canonico`: con `id` y
         # `nif` la consulta fallaba siempre y la paleta, que es fail-open por
         # tipo, nunca devolvía empresas.
@@ -74,9 +93,9 @@ class BusquedaRepository:
                 "ORDER BY nombre_canonico LIMIT %s",
                 (_patron(termino), limite),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ResultadoPaleta, rows_to_dicts(cur))
 
-    def empresa_por_nif(self, nif: str) -> dict[str, Any] | None:
+    def empresa_por_nif(self, nif: str) -> EmpresaPorNif | None:
         """Identificación exacta por NIF. Sin ``LIKE``: es una clave.
 
         ``nif_canonico`` ya está normalizado en mayúsculas (``normalize_nif``),
@@ -88,10 +107,10 @@ class BusquedaRepository:
                 "WHERE nif_canonico = %s LIMIT 1",
                 (nif.strip().upper(),),
             )
-            filas = rows_to_dicts(cur)
+            filas = typed_rows(EmpresaPorNif, rows_to_dicts(cur))
         return filas[0] if filas else None
 
-    def organos(self, termino: str, limite: int) -> list[dict[str, Any]]:
+    def organos(self, termino: str, limite: int) -> list[ResultadoPaleta]:
         """Órganos distintos que casan, con cuántos expedientes tienen.
 
         Devuelve el nombre **normalizado** como id: es la identidad del órgano
@@ -112,11 +131,11 @@ class BusquedaRepository:
                 "ORDER BY COUNT(*) DESC LIMIT %s",
                 (_patron(termino), limite),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ResultadoPaleta, rows_to_dicts(cur))
 
     def oportunidades(
         self, termino: str, organization_id: int, limite: int
-    ) -> list[dict[str, Any]]:
+    ) -> list[ResultadoPaleta]:
         """Oportunidades de **esta** organización, por título del expediente.
 
         El ``organization_id`` va en el ``WHERE`` y no es opcional: es la
@@ -133,4 +152,4 @@ class BusquedaRepository:
                 "ORDER BY p.updated_at DESC LIMIT %s",
                 (organization_id, _patron(termino), termino.strip(), limite),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ResultadoPaleta, rows_to_dicts(cur))

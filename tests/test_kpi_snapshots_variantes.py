@@ -207,6 +207,20 @@ def test_variante_caducada_no_se_sirve(tabla: _TablaFalsa) -> None:
     assert ks.read_overview_snapshot_for(LicitacionesFilters(tecnologia="SAP")) is None
 
 
+def test_kpis_no_numericos_de_la_variante_se_recalculan_en_vivo(tabla: _TablaFalsa) -> None:
+    """Un total ilegible deja ``kpis`` a ``None``: solo esa pieza va en vivo."""
+    dimension = ks.dimension_tecnologia("SAP")
+    tabla.filas = [f for f in _filas_con_variante() if f[:2] != (ks.OV_KPIS, dimension)] + [
+        _fila(ks.OV_KPIS, dimension, {**_KPIS_SAP, "total": "muchas"})
+    ]
+
+    snap = ks.read_overview_snapshot_for(LicitacionesFilters(tecnologia="SAP"))
+
+    assert snap is not None
+    assert snap.kpis is None
+    assert snap.tasa_anulacion == (2, 8)
+
+
 def test_variante_incompleta_no_se_sirve(tabla: _TablaFalsa) -> None:
     """Sin una de sus dos métricas, la variante entera cae al cálculo en vivo."""
     tabla.filas = [

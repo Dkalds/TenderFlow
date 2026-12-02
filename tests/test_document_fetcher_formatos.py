@@ -631,6 +631,45 @@ class TestRetencionDeBinarios:
         fila = repo.get(doc["id"])
         assert fila is not None and fila["blob_key"] is None
 
+    def test_el_plazo_sale_del_ajuste_publicado(self, repo, almacen_ficheros, monkeypatch):
+        from config.settings import settings
+        from scheduler.jobs.retention_cleanup import _purgar_binarios_expedientes_cerrados
+
+        _doc, clave = self._preparar(
+            repo,
+            almacen_ficheros,
+            "EXP-S8-PLAZO-LARGO",
+            estado="ADJ",
+            actualizacion="2020-01-01T00:00:00+00:00",
+        )
+        # Mil meses: un cierre de 2020 queda dentro de plazo.
+        monkeypatch.setattr(settings, "RETENTION_DOCUMENTO_BLOBS_MESES", 1000)
+
+        assert _purgar_binarios_expedientes_cerrados(apply=True)["candidatos"] == 0
+        assert almacen_ficheros.get(clave) is not None
+
+    def test_plazo_cero_desactiva_la_purga_en_vez_de_borrarlo_todo(
+        self, repo, almacen_ficheros, monkeypatch
+    ):
+        from config.settings import settings
+        from scheduler.jobs.retention_cleanup import _purgar_binarios_expedientes_cerrados
+
+        _doc, clave = self._preparar(
+            repo,
+            almacen_ficheros,
+            "EXP-S8-SIN-PURGA",
+            estado="ADJ",
+            actualizacion="2020-01-01T00:00:00+00:00",
+        )
+        monkeypatch.setattr(settings, "RETENTION_DOCUMENTO_BLOBS_MESES", 0)
+
+        assert _purgar_binarios_expedientes_cerrados(apply=True) == {
+            "candidatos": 0,
+            "borrados": 0,
+            "claves_olvidadas": 0,
+        }
+        assert almacen_ficheros.get(clave) is not None
+
     def test_sin_almacen_la_purga_no_hace_nada(self, repo):
         from scheduler.jobs.retention_cleanup import _purgar_binarios_expedientes_cerrados
 

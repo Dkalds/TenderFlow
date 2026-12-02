@@ -88,7 +88,8 @@ class RegisteredSource:
     #: —«¿el conector corre?» y «¿la fuente publica?»— y ``max_lag_hours`` solo
     #: contesta la primera.
     #:
-    #: ``None`` = no se mide. Solo tiene sentido en fuentes cuyo cursor es la
+    #: ``None`` = no se mide la antigüedad; que haya cursor se exige igual
+    #: (``scheduler.healthcheck.comprobar_frescura_fuentes``). Solo tiene sentido en fuentes cuyo cursor es la
     #: marca de tiempo del dato publicado (el ``<updated>`` del ATOM de PLACSP,
     #: la ``publication-date`` de TED), no en las que guardan una posición de
     #: paginación o de recuperación, cuyo cursor puede ir legítimamente atrasado.
@@ -326,10 +327,9 @@ REGISTERED_SOURCES: tuple[RegisteredSource, ...] = (
         modulo="scraper.connectors.placsp_consultas",
         max_lag_hours=_LAG_SEMANAL,
         motivo=(
-            "Apagada por defecto (PLACSP_CONSULTAS_ATOM_URL vacía) y todavía sin "
-            "programar: no corre en ninguna pasada, así que no deja fila de salud, "
-            "y por ser opcional el healthcheck no lo avisa. Programada y sin "
-            "variable escribirá 'disabled'. Son unas cuatrocientas consultas al año "
+            "Apagada por defecto (PLACSP_CONSULTAS_ATOM_URL vacía): corre en el "
+            "carril diario y, sin variable, escribe 'disabled' y no alerta. Son "
+            "unas cuatrocientas consultas al año "
             "en todo el sector público y su plazo de respuesta se cuenta en semanas: "
             "una semana sin completar no hace perder ninguna. El dato, con el mismo "
             "umbral: hay días enteros sin una consulta nueva en todo el país."

@@ -6,19 +6,22 @@ on:
   # cumplía: en 30 runs (2026-08-26 → 2026-09-24) arrancó entre las 08:05 y las
   # 19:29 UTC, casi siempre hacia las 12-13 — encima de la pasada de las 12:00
   # que decía esquivar. Y desde #335 la ingesta arranca en el minuto 23 con
-  # hasta 155 min de presupuesto (`timeout-minutes` de `scrape-daily.yml`), así
+  # hasta 165 min de presupuesto (`timeout-minutes` de `scrape-daily.yml`), así
   # que ninguna hora fija queda ya "entre scrapes" con garantías. Tras el
   # `completed` de `scrape-daily.yml` el scoring
   # corre sobre datos recién ingeridos y nunca a la vez que la ingesta.
   # `scrape-daily` corre seis veces al día: el guard (`debe-correr`) deja pasar
   # solo la primera de cada día UTC y salta el resto en ~1 min.
+  # GitHub lee `workflows` como glob: sin escapar, el `+` del nombre era un
+  # cuantificador y el patrón no casaba nunca (0 runs de `workflow_run` del
+  # 2026-09-25 al 2026-12-01; `tests/test_unit_workflows_agrupados.py` lo fija).
   workflow_run:
-    workflows: ["Scrape PLACSP diario (ATOM live feed + conectores)"]
+    workflows: ["Scrape PLACSP diario (ATOM live feed \\+ conectores)"]
     types: [completed]
   # Red de seguridad: si el carril de ingesta dejara de correr, el scoring y
   # sus monitores (drift, calibración, purgas) se pararían con él en silencio.
   # 07:13 cae, sobre el papel, en el hueco entre la pasada de las 04:23 (que
-  # acaba como tarde a las 06:58) y la de las 08:23, y con sus 20 min de techo
+  # acaba como tarde a las 06:58) y la de las 08:23, y con sus 25 min de techo
   # acaba antes de esta. Hasta 2026-11 era 06:47, calculado con los 120 min de
   # antes, y caía dentro de la pasada de las 04:23. Con los retrasos de Actions
   # no se puede garantizar, y por eso no es el disparo principal. Si ese día ya
@@ -40,13 +43,18 @@ jobs:
   scoring:
     name: Score predicciones & verify
     runs-on: ubuntu-latest
+    # Tras una ingesta fallida no: gastaría el turno del día (`debe-correr`) y
+    # saltaría las pasadas buenas de después. Si fallan todas, queda el cron.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     # El 2026-09-20 el job usó 1.190 s de estos 1.200: ~11 min eran features
     # de retención que la rama baseline calculaba y tiraba, más un minuto
     # esperando hilos del pool que el CLI no cerraba. Sin ese trabajo el batch
     # ronda los 5 min; el margen queda para cuando haya modelo activo. El
     # desglose por fase sale en el resumen del job (`duraciones_s`) para ver
-    # venir el siguiente acercamiento al límite.
-    timeout-minutes: 20
+    # venir el siguiente acercamiento al límite. De 20 a 25 con ADR-041: hasta 2
+    # min para elegir la generación y 5 para pasar a ese commit (reinstalar
+    # dependencias) cuando hay una migración pendiente.
+    timeout-minutes: 25
 
     env:
       # ENV=prod porque este job escribe en la BD de producción, así que
@@ -69,8 +77,13 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
 
     steps:
+      # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
+      # ella el commit que trajo cada migración pendiente.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -103,6 +116,28 @@ jobs:
           if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then
             echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
           fi
+
+      # Generación de código que casa con la BD (ADR-041): con una migración
+      # mergeada y sin aplicar, el commit más nuevo de `master` cuyas
+      # migraciones son las de la BD, en vez de quedarse parado en el
+      # preflight hasta que alguien migre. Va antes del guard porque el guard
+      # ya lee la BD con este código. Si falla, se queda en `master` y decide
+      # el preflight. Sin `uses: ./…` después del cambio de commit.
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/ml-scoring.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          pip install -r requirements.txt
 
       # Una corrida al día (UTC), dispare lo que dispare el workflow. Mira el
       # `computed_at` más reciente de `predicciones_baja`; el dispatch manual

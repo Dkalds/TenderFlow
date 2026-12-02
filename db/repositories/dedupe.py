@@ -43,10 +43,10 @@ publicable **y** no estar marcada ya como duplicada de nada. Ver
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 
 # Privado a propósito, como `_publicable_sql` abajo: es la definición de
 # «convocatoria vigente» con la que se completan los documentos de TED.
@@ -59,13 +59,16 @@ from db.repositories.documentos import _vigente_sql
 # detector volvería a proponer canónicas que la superficie no publica.
 from db.repositories.publico import _publicable_sql
 from db.sql_fragments import (
+    anuncio_previo_sql,
     exclude_duplicados_presentacion_sql,
     instante_sql,
     organo_normalizado_sql,
     param_instante_sql,
 )
 from shared.identidad_placsp import (
+    CARPETA_EUSKADI_EN_URL_RE,
     FUENTE_AGREGADAS,
+    FUENTE_EUSKADI,
     UUID_FICHA_EN_URL_RE,
     expediente_comparable_sql,
     expediente_natural_sql,
@@ -87,9 +90,11 @@ if TYPE_CHECKING:
 #: proyección y el detector elegiría otra canónica que la superficie pública.
 #:
 #: ``valor_estimado`` confirma un BT-22 cuando órgano y título vienen en otro
-#: idioma (``services.dedupe._elegir_canonica_por_referencia``).
+#: idioma (``services.dedupe._elegir_canonica_por_referencia``). ``estado``
+#: impide marcar una licitación detrás de su anuncio previo
+#: (``services.dedupe._tapa_a_una_licitacion``).
 _COLUMNAS = (
-    "l.id_externo, l.organo_contratacion, l.titulo, l.cpv, l.fuente, "
+    "l.id_externo, l.organo_contratacion, l.titulo, l.cpv, l.fuente, l.estado, "
     "l.fecha_publicacion, l.primera_extraccion, l.fecha_extraccion, l.valor_estimado"
 )
 
@@ -132,7 +137,31 @@ for _escape, _decodificado in (("2F", "/"), ("2B", "+"), ("3D", "=")):
 _UUID_FICHA_SQL = f"substring(l.url from '{UUID_FICHA_EN_URL_RE}')"
 
 
-def _iter_dicts(sql: str, params: tuple[Any, ...]) -> Iterator[dict[str, Any]]:
+class FilaDedupe(TypedDict):
+    """Una fila de ``_COLUMNAS``: lo que el detector compara entre fuentes."""
+
+    id_externo: str
+    organo_contratacion: str | None
+    titulo: str | None
+    cpv: str | None
+    fuente: str
+    estado: str | None
+    fecha_publicacion: str | None
+    primera_extraccion: str | None
+    fecha_extraccion: str
+    valor_estimado: float | None
+    #: Solo en :func:`iter_candidatas_por_referencia`, que empareja por la URL.
+    url: NotRequired[str | None]
+
+
+class TedConDeeplink(TypedDict):
+    """Fila TED con ``idEvl`` en la URL (:func:`ted_sin_pareja_con_id_evl`)."""
+
+    id_externo: str
+    url: str | None
+
+
+def _iter_dicts(sql: str, params: tuple[object, ...]) -> Iterator[FilaDedupe]:
     """Recorre un SELECT sin construir la lista completa de dicts.
 
     Es la mitad barata de ``rows_to_dicts``: las **tuplas** sí se materializan
@@ -150,10 +179,10 @@ def _iter_dicts(sql: str, params: tuple[Any, ...]) -> Iterator[dict[str, Any]]:
         cur = c.execute(sql, params)
         columnas = [d[0] for d in cur.description]
         for fila in cur.fetchall():
-            yield dict(zip(columnas, fila, strict=False))
+            yield cast(FilaDedupe, dict(zip(columnas, fila, strict=False)))
 
 
-def filas_nuevas_de_fuente(fuente: str, watermark: str) -> list[dict[str, Any]]:
+def filas_nuevas_de_fuente(fuente: str, watermark: str) -> list[FilaDedupe]:
     """Filas de ``fuente`` extraídas después del watermark del cursor.
 
     Sin filtro de publicabilidad: una fila que hoy no se publica puede ser
@@ -162,16 +191,19 @@ def filas_nuevas_de_fuente(fuente: str, watermark: str) -> list[dict[str, Any]]:
     ocupa el filtro del índice.
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                f"SELECT {_COLUMNAS} FROM licitaciones l "
-                "WHERE l.fuente = %s AND l.fecha_extraccion > %s",
-                (fuente, watermark),
-            )
+        return typed_rows(
+            FilaDedupe,
+            rows_to_dicts(
+                c.execute(
+                    f"SELECT {_COLUMNAS} FROM licitaciones l "
+                    "WHERE l.fuente = %s AND l.fecha_extraccion > %s",
+                    (fuente, watermark),
+                )
+            ),
         )
 
 
-def iter_filas_publicables_de_organos(organos_plegados: Sequence[str]) -> Iterator[dict[str, Any]]:
+def iter_filas_publicables_de_organos(organos_plegados: Sequence[str]) -> Iterator[FilaDedupe]:
     """Filas **publicables** cuyo órgano plegado está en la lista, de cualquier fuente.
 
     ``organos_plegados`` son los órganos de las filas nuevas pasados por
@@ -200,7 +232,7 @@ def iter_filas_publicables_de_organos(organos_plegados: Sequence[str]) -> Iterat
 
 def iter_filas_de_otras_fuentes_por_expediente(
     fuente: str, expedientes: Sequence[str]
-) -> Iterator[dict[str, Any]]:
+) -> Iterator[FilaDedupe]:
     """Candidatas del dedupe cross-fuente: otras fuentes, expediente en la lista.
 
     ``detect_duplicates`` empareja fila nueva ↔ candidata exigiendo **expediente
@@ -257,17 +289,20 @@ def marcar_duplicados(marcas: Sequence[tuple[str, str, str, float, str]]) -> int
     return len(marcas)
 
 
-def filas_por_id(ids: Sequence[str]) -> list[dict[str, Any]]:
+def filas_por_id(ids: Sequence[str]) -> list[FilaDedupe]:
     """Las filas de ``ids``, con las columnas del matching. Orden estable por id."""
     if not ids:
         return []
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                f"SELECT {_COLUMNAS} FROM licitaciones l "
-                "WHERE l.id_externo = ANY(%s) ORDER BY l.id_externo",
-                (list(ids),),
-            )
+        return typed_rows(
+            FilaDedupe,
+            rows_to_dicts(
+                c.execute(
+                    f"SELECT {_COLUMNAS} FROM licitaciones l "
+                    "WHERE l.id_externo = ANY(%s) ORDER BY l.id_externo",
+                    (list(ids),),
+                )
+            ),
         )
 
 
@@ -276,7 +311,7 @@ def iter_candidatas_por_referencia(
     expedientes: Sequence[str],
     id_evls: Sequence[str],
     procedimientos: Sequence[str] = (),
-) -> Iterator[dict[str, Any]]:
+) -> Iterator[FilaDedupe]:
     """Filas de **otras** fuentes que un aviso TED puede estar republicando.
 
     Entran por cualquiera de las tres referencias que publica el aviso: el
@@ -334,7 +369,54 @@ def iter_candidatas_por_referencia(
     yield from _iter_dicts(sql, tuple(params))
 
 
-def ted_sin_pareja_con_id_evl() -> list[dict[str, Any]]:
+class GemelaEuskadi(TypedDict):
+    """Una fila de :func:`gemelas_euskadi_en_agregadas`; ``estado`` y ``fuente`` son de la canónica."""
+
+    duplicada: str
+    canonica: str
+    estado: str | None
+    fuente: str
+
+
+def gemelas_euskadi_en_agregadas() -> list[GemelaEuskadi]:
+    """Cada fila de ``euskadi_rss`` y la agregada que publica el mismo anuncio.
+
+    Casan por la carpeta del portal vasco: es el id natural de la fila del RSS y
+    va en la URL de la agregada (``CARPETA_EUSKADI_EN_URL_RE``). El ``estado`` y
+    la ``fuente`` de la canónica los necesita ``services.dedupe`` para no
+    esconder una licitación tras su anuncio.
+
+    La canónica tiene que seguir visible, como en
+    :func:`iter_candidatas_por_referencia`: publicable y sin marca. Fuera quedan
+    las filas del RSS con una marca que ya no se reescribe (``confirmed`` o
+    resuelta por alguien); una ``pending`` sin resolver sí sale, y
+    :func:`marcar_duplicados_por_referencia` la promueve.
+
+    Coste: ``idx_lic_fuente`` acota los dos lados; la carpeta se extrae solo de
+    las agregadas (3.220 filas el 2026-12-01).
+    """
+    carpeta = f"substring(a.url from '{CARPETA_EUSKADI_EN_URL_RE}')"
+    sql = (
+        "SELECT DISTINCT ON (e.id_externo) e.id_externo AS duplicada, "
+        "a.id_externo AS canonica, a.estado, a.fuente "
+        "FROM licitaciones e JOIN licitaciones a "
+        f"ON a.fuente = %s AND {carpeta} = substr(e.id_externo, length(%s) + 2) "
+        f"WHERE e.fuente = %s AND {_publicable_sql('a')} "
+        f"AND {exclude_duplicados_presentacion_sql('a.id_externo')} "
+        "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
+        "WHERE d.licitacion_id = e.id_externo "
+        "AND (d.status <> 'pending' OR d.resolved_at IS NOT NULL)) "
+        "ORDER BY e.id_externo, a.id_externo"
+    )
+    with connect_read() as c:
+        filas = c.execute(sql, (FUENTE_AGREGADAS, FUENTE_EUSKADI, FUENTE_EUSKADI)).fetchall()
+    return [
+        GemelaEuskadi(duplicada=str(f[0]), canonica=str(f[1]), estado=f[2], fuente=str(f[3]))
+        for f in filas
+    ]
+
+
+def ted_sin_pareja_con_id_evl() -> list[TedConDeeplink]:
     """Filas TED con deeplink de PLACSP (``idEvl`` en ``url``) y sin pareja decidida.
 
     «Decidida» es una marca ``confirmed`` o una que alguien resolvió a mano
@@ -348,16 +430,19 @@ def ted_sin_pareja_con_id_evl() -> list[dict[str, Any]]:
     Son unos cientos de filas sobre ``idx_lic_fuente``.
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT l.id_externo, l.url FROM licitaciones l "
-                "WHERE l.fuente = 'ted' AND l.url ILIKE %s "
-                "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
-                "    WHERE d.licitacion_id = l.id_externo "
-                "    AND (d.status = 'confirmed' OR d.resolved_at IS NOT NULL)) "
-                "ORDER BY l.id_externo",
-                ("%idevl=%",),
-            )
+        return typed_rows(
+            TedConDeeplink,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT l.id_externo, l.url FROM licitaciones l "
+                    "WHERE l.fuente = 'ted' AND l.url ILIKE %s "
+                    "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
+                    "    WHERE d.licitacion_id = l.id_externo "
+                    "    AND (d.status = 'confirmed' OR d.resolved_at IS NOT NULL)) "
+                    "ORDER BY l.id_externo",
+                    ("%idevl=%",),
+                )
+            ),
         )
 
 
@@ -595,7 +680,100 @@ def resolver_pendiente(licitacion_id: str, *, accept: bool, resolved_by: str = "
         return bool(cur.rowcount)
 
 
+#: Marcas que ningún humano ha decidido: ``resolver_pendiente`` rellena ``resolved_at``.
+_MARCA_AUTOMATICA_VIGENTE = "d.status IN ('pending', 'confirmed') AND d.resolved_at IS NULL"
+
+#: La marca esconde una licitación detrás de un anuncio: la canónica anuncia y la
+#: duplicada no. Mismo fragmento que ordena la vista de canónicas (``v196``), y
+#: gemelo SQL de ``services.dedupe._tapa_a_una_licitacion``.
+_TAPA_A_UNA_LICITACION = f"{anuncio_previo_sql('c')} = 1 AND {anuncio_previo_sql('dup')} = 0"
+
+_JOIN_PAR = (
+    "JOIN licitaciones c ON c.id_externo = d.canonical_id "
+    "JOIN licitaciones dup ON dup.id_externo = d.licitacion_id "
+)
+
+
+class MarcaQueTapa(TypedDict):
+    """Una fila de :func:`marcas_que_tapan_una_licitacion`."""
+
+    licitacion_id: str
+    canonical_id: str
+    status: str
+    fuente_duplicada: str | None
+    estado_duplicada: str | None
+    estado_canonica: str | None
+
+
+def marcas_que_tapan_una_licitacion() -> list[MarcaQueTapa]:
+    """Marcas automáticas vigentes que esconden una licitación detrás de su anuncio."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT d.licitacion_id, d.canonical_id, d.status, dup.fuente, dup.estado, c.estado "
+            f"FROM licitaciones_duplicados d {_JOIN_PAR}"
+            f"WHERE {_MARCA_AUTOMATICA_VIGENTE} AND {_TAPA_A_UNA_LICITACION} "
+            "ORDER BY d.licitacion_id"
+        ).fetchall()
+    return [
+        MarcaQueTapa(
+            licitacion_id=str(f[0]),
+            canonical_id=str(f[1]),
+            status=str(f[2]),
+            fuente_duplicada=f[3],
+            estado_duplicada=f[4],
+            estado_canonica=f[5],
+        )
+        for f in filas
+    ]
+
+
+def retirar_marcas_que_tapan_una_licitacion() -> int:
+    """Borra las marcas automáticas que esconden una licitación detrás de su anuncio.
+
+    Los detectores no escriben esas marcas, pero una que se escribió cuando las
+    dos filas eran anuncios sigue ahí cuando la duplicada pasa a licitación
+    (``marcar_duplicados`` no reescribe), y la ingesta del feed principal de
+    PLACSP no corre el dedupe. ``DELETE`` y no ``rejected``: sin la marca, el
+    detector vuelve a emparejar el par cuando el anuncio pase también a
+    licitación; ``rejected`` lo impediría para siempre y el contrato contaría
+    dos veces en las métricas. Una marca que decidió un humano no se toca.
+    """
+    with connect() as c:
+        cur = c.execute(
+            "DELETE FROM licitaciones_duplicados d USING licitaciones c, licitaciones dup "
+            "WHERE c.id_externo = d.canonical_id AND dup.id_externo = d.licitacion_id "
+            f"AND {_MARCA_AUTOMATICA_VIGENTE} AND {_TAPA_A_UNA_LICITACION}"
+        )
+        return int(cur.rowcount or 0)
+
+
+def marcas_rechazadas_por(resolved_by: str) -> list[str]:
+    """``licitacion_id`` de las marcas que ``resolved_by`` pasó a ``rejected``."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT licitacion_id FROM licitaciones_duplicados "
+            "WHERE status = 'rejected' AND resolved_by = %s ORDER BY licitacion_id",
+            (resolved_by,),
+        ).fetchall()
+    return [str(fila[0]) for fila in filas]
+
+
+def borrar_marcas_rechazadas_por(resolved_by: str) -> int:
+    """Borra las marcas que ``resolved_by`` pasó a ``rejected``: deshace su decisión.
+
+    Para un script que rechazó marcas y no debía: el detector vuelve a decidir
+    esos pares. Las que rechazó otro (un humano desde la cola) no se tocan.
+    """
+    with connect() as c:
+        cur = c.execute(
+            "DELETE FROM licitaciones_duplicados WHERE resolved_by = %s AND status = 'rejected'",
+            (resolved_by,),
+        )
+        return int(cur.rowcount or 0)
+
+
 __all__ = [
+    "borrar_marcas_rechazadas_por",
     "es_canonica_visible",
     "filas_nuevas_de_fuente",
     "filas_por_id",
@@ -604,9 +782,12 @@ __all__ = [
     "iter_filas_publicables_de_organos",
     "marcar_duplicados",
     "marcar_duplicados_por_referencia",
+    "marcas_que_tapan_una_licitacion",
+    "marcas_rechazadas_por",
     "pendientes_count",
     "pendientes_de_revision",
     "resolver_pendiente",
+    "retirar_marcas_que_tapan_una_licitacion",
     "ted_esperando_placsp",
     "ted_sin_pareja_con_id_evl",
     "urls_ted_con_id_evl",

@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from typing import TYPE_CHECKING, Any, TypedDict, TypeVar, cast
+from typing import TYPE_CHECKING, TypedDict, TypeVar, cast
 
 from db.database import connect, connect_read
 from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -226,7 +226,53 @@ def insertar_eventos(conn: _PgConnAdapter, eventos: Sequence[EventoContratoPendi
     )
 
 
-def timeline(licitacion_id: str) -> list[dict[str, Any]]:
+class EventoTimelineRow(TypedDict):
+    """Una fila de :func:`timeline` (eventos materializados más hitos implícitos)."""
+
+    fecha: str
+    tipo: str
+    campo: str | None
+    valor_antes: str | None
+    valor_despues: str | None
+    importe_delta: float | None
+    detalle: str | None
+
+
+class EventoRecienteRow(TypedDict):
+    """Una fila de :func:`eventos_recientes`."""
+
+    licitacion_id: str
+    tipo: str
+    fecha: str
+    detalle: str | None
+    importe_delta: float | None
+    titulo: str
+    organo_contratacion: str | None
+    fuente: str
+
+
+class EventosDeTipo(TypedDict):
+    """Una fila de :func:`eventos_por_tipo`."""
+
+    tipo: str
+    n: int
+
+
+class EventoDeLicitacionRow(TypedDict):
+    """Una fila de :func:`eventos_de_licitacion`."""
+
+    id: int
+    licitacion_id: str
+    tipo: str
+    fecha: str
+    campo: str | None
+    valor_antes: str | None
+    valor_despues: str | None
+    importe_delta: float | None
+    detalle: str | None
+
+
+def timeline(licitacion_id: str) -> list[EventoTimelineRow]:
     """Línea de tiempo completa de un contrato.
 
     Une los eventos materializados con los hitos implícitos en los datos:
@@ -234,9 +280,11 @@ def timeline(licitacion_id: str) -> list[dict[str, Any]]:
     (adjudicaciones.fecha_adjudicacion, con nombre canónico del maestro).
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                """
+        return typed_rows(
+            EventoTimelineRow,
+            rows_to_dicts(
+                c.execute(
+                    """
                 SELECT fecha, tipo, campo, valor_antes, valor_despues,
                        importe_delta, detalle
                 FROM contrato_eventos WHERE licitacion_id = %s
@@ -255,8 +303,9 @@ def timeline(licitacion_id: str) -> list[dict[str, Any]]:
                 WHERE a.licitacion_id = %s AND a.fecha_adjudicacion IS NOT NULL
                 ORDER BY 1
                 """,
-                (licitacion_id, licitacion_id, licitacion_id),
-            )
+                    (licitacion_id, licitacion_id, licitacion_id),
+                )
+            ),
         )
 
 
@@ -267,7 +316,7 @@ def _filtro_eventos(
     desde: str | None,
     hasta: str | None,
     filters: LicitacionesFilters | None,
-) -> tuple[str, list[Any]]:
+) -> tuple[str, list[object]]:
     """``WHERE`` del feed sobre ``contrato_eventos ev JOIN licitaciones l``.
 
     Una sola cláusula para la lista y para el reparto por tipo: si cada uno
@@ -311,7 +360,7 @@ def eventos_recientes(
     desde: str | None = None,
     hasta: str | None = None,
     filters: LicitacionesFilters | None = None,
-) -> list[dict[str, Any]]:
+) -> list[EventoRecienteRow]:
     """Feed de eventos recientes (modificaciones, prórrogas…) para el dashboard.
 
     ``filters`` acota el feed al mismo universo de licitaciones que el resto del
@@ -334,7 +383,7 @@ def eventos_recientes(
     )
     params.append(max(1, min(int(limit), 500)))
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, params))
+        return typed_rows(EventoRecienteRow, rows_to_dicts(c.execute(sql, params)))
 
 
 def eventos_por_tipo(
@@ -344,7 +393,7 @@ def eventos_por_tipo(
     desde: str | None = None,
     hasta: str | None = None,
     filters: LicitacionesFilters | None = None,
-) -> list[dict[str, Any]]:
+) -> list[EventosDeTipo]:
     """Cuántos movimientos de cada tipo hay en la ventana y el ámbito del feed.
 
     El feed devuelve como mucho ``limit`` filas, y contarlas en el navegador
@@ -399,7 +448,7 @@ def contar_por_licitacion_y_tipo(
     return out
 
 
-def eventos_de_licitacion(licitacion_id: str) -> list[dict[str, Any]]:
+def eventos_de_licitacion(licitacion_id: str) -> list[EventoDeLicitacionRow]:
     """Los eventos materializados de un contrato, del más antiguo al más nuevo.
 
     Es lo que enseña ``GET /pursuits/cartera/{id}/eventos``: el ciclo de vida
@@ -413,11 +462,14 @@ def eventos_de_licitacion(licitacion_id: str) -> list[dict[str, Any]]:
     derivaron, que es el orden del historial.
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT id, licitacion_id, tipo, fecha, campo, valor_antes, valor_despues, "
-                "       importe_delta, detalle "
-                "FROM contrato_eventos WHERE licitacion_id = %s ORDER BY fecha, id",
-                (licitacion_id,),
-            )
+        return typed_rows(
+            EventoDeLicitacionRow,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT id, licitacion_id, tipo, fecha, campo, valor_antes, valor_despues, "
+                    "       importe_delta, detalle "
+                    "FROM contrato_eventos WHERE licitacion_id = %s ORDER BY fecha, id",
+                    (licitacion_id,),
+                )
+            ),
         )

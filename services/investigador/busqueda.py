@@ -36,14 +36,20 @@ from __future__ import annotations
 import dataclasses
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, TypedDict
 
 from db.feature_flags import FLAG_BUSQUEDA_SEMANTICA, is_enabled
 from db.repositories import investigador as repo
-from db.repositories.investigador import MARCA_FIN, MARCA_INICIO, Ambito
+from db.repositories.investigador import (
+    MARCA_FIN,
+    MARCA_INICIO,
+    Ambito,
+    AnuncioEncontrado,
+    PasajePliego,
+)
 from observability.logging import get_logger
 from services.investigador.consulta import ConsultaInterpretada, interpretar
 
@@ -254,7 +260,7 @@ def _con_resaltado(lista: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _hit(
-    fila: dict[str, Any],
+    fila: AnuncioEncontrado,
     *,
     coincide_en: list[str],
     score: float,
@@ -287,7 +293,7 @@ def _hit(
     )
 
 
-def _pasaje(fragmento: dict[str, Any]) -> dict[str, Any]:
+def _pasaje(fragmento: PasajePliego) -> dict[str, Any]:
     return {
         "documento_id": fragmento.get("documento_id"),
         "tipo": fragmento.get("tipo"),
@@ -297,7 +303,7 @@ def _pasaje(fragmento: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _chunk(fragmento: dict[str, Any]) -> dict[str, Any]:
+def _chunk(fragmento: Mapping[str, Any]) -> dict[str, Any]:
     """El fragmento en la forma que cita ``/ask`` (``llm.prompts._doc_block``)."""
     return {
         "documento_id": fragmento.get("documento_id"),
@@ -331,7 +337,7 @@ def _pasajes_seguro(
         return []
 
 
-def _mejores_seguro(ids: list[str], consulta: ConsultaInterpretada) -> dict[str, dict[str, Any]]:
+def _mejores_seguro(ids: list[str], consulta: ConsultaInterpretada) -> dict[str, PasajePliego]:
     if not ids:
         return {}
     try:
@@ -346,7 +352,7 @@ def _mejores_seguro(ids: list[str], consulta: ConsultaInterpretada) -> dict[str,
         return {}
 
 
-def _proporcion(fila: dict[str, Any]) -> float:
+def _proporcion(fila: AnuncioEncontrado) -> float:
     """Parte de los términos que casan en el anuncio, en ``[0, 1]``."""
     total = int(fila.get("n_terminos") or 0)
     if total <= 0:
@@ -375,7 +381,7 @@ def _por_texto(
     por_id = {str(a["id_externo"]): a for a in anuncios}
     con_pasaje = {id_ for id_, _ in pasajes}
 
-    def _completo(fila: dict[str, Any]) -> bool:
+    def _completo(fila: AnuncioEncontrado) -> bool:
         return consulta.con_operadores or fila.get("cobertura") == fila.get("n_terminos")
 
     orden: dict[str, None] = {}
@@ -420,7 +426,7 @@ def _por_texto(
     return hits
 
 
-def _simples(filas: list[dict[str, Any]], *, con_proporcion: bool) -> list[Hit]:
+def _simples(filas: list[AnuncioEncontrado], *, con_proporcion: bool) -> list[Hit]:
     """Resultados sin marcas ni pasaje: el último recurso y el de solo filtros."""
     return [
         _hit(
@@ -465,7 +471,7 @@ def _fuerte(hit: Hit) -> bool:
     return bool(hit["coincide_en"]) and not hit["terminos_ausentes"]
 
 
-def _parecido(doc: dict[str, Any], fila: dict[str, Any], score: float) -> Hit:
+def _parecido(doc: dict[str, Any], fila: AnuncioEncontrado, score: float) -> Hit:
     """Un resultado que solo trajo la fusión, con el fragmento que lo acercó.
 
     Ese fragmento viaja también en ``chunks``: es lo que lo trajo, y lo que

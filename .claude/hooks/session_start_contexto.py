@@ -9,6 +9,11 @@ Dos cosas que cada sesión redescubría a mano, y a veces mal:
 * **El trabajo ajeno.** Con varias sesiones en paralelo, dos acababan haciendo
   el mismo arreglo en ramas distintas. La lista de PR abiertos y de ramas con
   commits recientes cuesta dos comandos, y nadie los lanzaba antes de empezar.
+* **El plano de datos en rojo.** Del 2026-11-26 al 12-01 ``scrape-daily.yml``
+  falló en todas las pasadas mientras se mergeaban una veintena de PR desde
+  sesiones como esta; el aviso solo iba por correo, entre el ruido de cada
+  día. Si la última pasada de un workflow de datos falló, se dice aquí con su
+  causa, por la API REST (``gh pr list`` es GraphQL y en remoto no responde).
 
 Además siembra el grafo de graphify en un worktree nuevo copiándolo del
 checkout principal: ``graphify-out/`` no se versiona, y el hook ``post-checkout``
@@ -40,6 +45,12 @@ MAX_RAMAS = 12
 MAX_PRS = 15
 # Autores de PR que no son trabajo de una sesión.
 BOTS = ("dependabot", "renovate")
+# Workflows programados del plano de datos: su rojo se dice al empezar. Con una
+# migración pendiente los dos primeros siguen en verde (ADR-041) y quien queda
+# en rojo, con la causa anotada, es `healthcheck.yml`.
+WORKFLOWS_DE_DATOS = ("scrape-daily.yml", "ml-scoring.yml", "healthcheck.yml")
+# Pasadas que se leen por workflow: una racha así de larga se dice «al menos».
+RACHA_MAXIMA = 30
 ARTEFACTOS_DEL_GRAFO = ("graph.json", "GRAPH_REPORT.md")
 
 
@@ -316,6 +327,64 @@ def trabajo_en_curso() -> list[str]:
     return lineas
 
 
+def _gh_api(ruta: str) -> object:
+    """``gh api`` REST sobre el repo del checkout. ``None`` si no responde JSON."""
+    crudo = run(["gh", "api", f"repos/{{owner}}/{{repo}}/{ruta}"], 8)
+    try:
+        return json.loads(crudo) if crudo else None
+    except json.JSONDecodeError:
+        return None
+
+
+def causa_del_fallo(run_id: object) -> str:
+    """Título y mensaje de la primera anotación de error del run (``::error title=…``)."""
+    jobs = _gh_api(f"actions/runs/{run_id}/jobs")
+    for job in jobs.get("jobs", []) if isinstance(jobs, dict) else []:
+        if job.get("conclusion") != "failure":
+            continue
+        notas = _gh_api(f"check-runs/{job.get('id')}/annotations")
+        for nota in notas if isinstance(notas, list) else []:
+            if nota.get("annotation_level") == "failure" and nota.get("title"):
+                return f"{nota['title']}: {str(nota.get('message', ''))[:400]}"
+    return ""
+
+
+def plano_de_datos_en_rojo() -> list[str]:
+    """Una línea por workflow de datos cuya última pasada terminada falló."""
+    if shutil.which("gh") is None:
+        return []
+    lineas = []
+    for workflow in WORKFLOWS_DE_DATOS:
+        datos = _gh_api(
+            f"actions/workflows/{workflow}/runs?status=completed&per_page={RACHA_MAXIMA}"
+        )
+        runs = datos.get("workflow_runs") if isinstance(datos, dict) else None
+        if not isinstance(runs, list):
+            continue
+        rojos = []
+        hasta_el_final = True
+        for corrida in runs:
+            conclusion = corrida.get("conclusion")
+            if conclusion in ("cancelled", "skipped"):
+                continue  # una cancelada a mano no dice que se haya arreglado
+            if conclusion not in ("failure", "timed_out"):
+                hasta_el_final = False
+                break
+            rojos.append(corrida)
+        if not rojos:
+            continue
+        causa = causa_del_fallo(rojos[0].get("id"))
+        sin_principio = hasta_el_final and len(runs) >= RACHA_MAXIMA
+        cuantas = f"al menos {len(rojos)}" if sin_principio else str(len(rojos))
+        lineas.append(
+            f"`{workflow}`: {cuantas} pasada(s) seguidas en rojo desde "
+            f"{rojos[-1].get('created_at')}"
+            + (f" («{causa}»)" if causa else "")
+            + f". Última: {rojos[0].get('html_url')}"
+        )
+    return lineas
+
+
 def master_al_dia() -> bool:
     """Trae `origin/master`. ``False`` si hay ese remoto y no se pudo actualizar.
 
@@ -374,6 +443,12 @@ def main() -> None:
         lineas.append(grafo)
     if lineas:
         bloques.append("Entorno de este checkout:\n" + "\n".join(f"- {x}" for x in lineas))
+    lineas = plano_de_datos_en_rojo()
+    if lineas:
+        bloques.append(
+            "Producción en rojo (GitHub Actions; decíselo al usuario antes de empezar, "
+            "aunque su tarea sea otra):\n" + "\n".join(f"- {x}" for x in lineas)
+        )
     lineas = trabajo_en_curso()
     if lineas:
         bloques.append(

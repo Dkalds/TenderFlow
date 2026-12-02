@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING
 
 from db.database import connect_read
 from db.repositories.base import csv_values
@@ -21,9 +21,12 @@ from db.sql_fragments import (
 )
 from shared.estados import abierta_sql
 
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
+
 
 @contextmanager
-def _lectura(conn: Any | None) -> Iterator[Any]:
+def _lectura(conn: _PgConnAdapter | None) -> Iterator[_PgConnAdapter]:
     """Reutiliza la conexión dada, o abre una de lectura si no hay ninguna.
 
     Lo aprovecha el precálculo de KPIs, que ya corre dentro de una transacción
@@ -34,8 +37,7 @@ def _lectura(conn: Any | None) -> Iterator[Any]:
     mano — que es exactamente como el resumen y el Radar acabaron contando
     cosas distintas.
 
-    ``conn`` va tipado como ``Any`` porque es el objeto de conexión de psycopg,
-    igual que en el resto de helpers de ``db/repositories``.
+    ``conn`` es el adaptador que dan ``connect()`` y ``connect_read()``.
     """
     if conn is not None:
         yield conn

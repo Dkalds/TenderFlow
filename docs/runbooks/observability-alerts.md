@@ -68,12 +68,26 @@ diciendo lo mismo, y cuatro días sin que nadie abriera el que importaba.
 |---|---|---|
 | `[pipeline] paso <paso> falló` | `pipeline_step:<paso>` | Si el paso termina `ok` y se rompe otra vez: el cierre de la pasada cierra la ventana de los pasos recuperados (`_cerrar_avisos_de_pasos_recuperados`, un solo `DELETE`). |
 | `Healthcheck tenderflow` (degradado) | `healthcheck:degraded:<huella>` | Si cambia el conjunto de avisos. La huella ignora las cifras (`dlq_above_threshold:53` → `:57` no es noticia) y conserva los nombres (`fuente_atrasada:ted`). |
+| `Ingesta: N fuente(s) sin datos frescos` | `ingesta_fuentes:<atrasadas>\|<sin registro>\|<sin datos nuevos>` | Si cambia qué fuentes están en cada lista. Hasta el 2026-12-01 salía en cada pasada: 57 correos iguales en dos semanas. |
 
 El healthcheck **crítico no se deduplica**: sale siempre y deja el job en rojo.
-Uno de sus críticos es `schema_behind` (o `schema_ahead`): la base no está en
-la revisión de Alembic que exige el código, así que el preflight de
-`scrape-daily` corta todas las pasadas. El correo trae `schema_revision` y
-`schema_accion`. Si además una medición falla, por ejemplo por una columna que
+Su asunto **nombra la causa** (`Crítico: migración pendiente, lanzá
+migrate.yml`) y su cuerpo empieza por la acción; hasta el 2026-12-01 era
+«Healthcheck tenderflow», el mismo que el degradado de cada día, y los 23
+críticos de `schema_behind` del 2026-11-25 al 12-01 se perdieron entre ~9
+correos de avisos diarios. Uno de sus críticos es `schema_behind` (o
+`schema_ahead`): la base no está en la revisión de Alembic que exige el código
+de `master`. Desde [ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)
+`behind` ya no para la ingesta —corre el último commit compatible—, pero
+congela el plano de datos en código viejo y bloquea `deploy.yml`
+([disaster-recovery.md §5](disaster-recovery.md)). El correo trae `schema_revision` y
+`schema_accion`.
+
+**Fuera del correo.** El hook de arranque de sesión
+(`.claude/hooks/session_start_contexto.py`) dice si la última pasada de
+`scrape-daily.yml` o `ml-scoring.yml` falló, desde cuándo y con la anotación de
+error del run, para que el agente se lo diga al usuario antes de empezar: en ese
+incidente se mergearon una veintena de PR desde sesiones que no lo sabían. Si además una medición falla, por ejemplo por una columna que
 la migración aún no creó, el aviso sale igual y el fallo va en
 `medicion_error`. Con `behind`, lanzá `migrate.yml` con `mode=apply`. Con
 `ahead`, migrar no lo arregla: revisá qué se desplegó o si hubo un rollback.
@@ -369,6 +383,21 @@ servicio y estos pasos se reducen a poner los secretos.
 fuente (umbral, lag, último éxito) está en el informe del healthcheck, en
 `info.fuentes_frescura`; los avisos `fuente_atrasada:`,
 `fuente_sin_registro:` y `fuente_sin_datos_nuevos:` dicen cuál falla y cómo.
+`fuente_sin_datos_nuevos:` con `antiguedad_dato_hours: null` es la fuente que
+termina bien y nunca ha dejado cursor: no ha leído ni un aviso de su feed
+(`euskadi_rss` hasta el 2026-12-01, porque no sabía leer sus enlaces). Se
+diagnostica pasando el feed real por el conector, no relanzando la pasada.
+
+Hay dos casos que solo avisan durante las 24 h siguientes a que el healthcheck
+los vea por primera vez (`VENTANA_AVISO_UNICO_HORAS`; la marca se guarda en
+`job_locks`, con nombre `healthcheck:…`) y después pasan a
+`info.fuentes_frescura`. El
+primero es una fuente opcional atrasada, que queda en `atrasadas_ya_avisadas`:
+se decide una vez si se arregla o se apaga (una fuente apagada escribe
+`disabled` y no avisa). El segundo es `lote_interrumpido:bulk_YYYYMM`, un lote histórico
+que lleva más de 12 h en `running`: la pasada murió y dejó el mes a medias; se
+relanza el mes. Después queda en `lotes_interrumpidos_ya_avisados`. Una fuente
+obligatoria atrasada avisa mientras dure.
 
 Hasta el 2026-11-04 había además `check_daily_lag`,
 `check_daily_consecutive_failures` y `check_ml_model_staleness` en

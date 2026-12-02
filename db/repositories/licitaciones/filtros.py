@@ -9,9 +9,21 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Final
+from typing import Final, TypeAlias
 
-from sqlalchemy import Text, and_, cast, func, literal_column, or_, select, text
+from sqlalchemy import (
+    ColumnElement,
+    Text,
+    TextClause,
+    UnaryExpression,
+    and_,
+    cast,
+    func,
+    literal_column,
+    or_,
+    select,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.models import etiquetas_aplicadas, licitacion_tecnologia_score, licitaciones
@@ -40,6 +52,14 @@ from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+#: Una cláusula del ``WHERE`` del listado: expresión SA Core o fragmento ``text()``
+#: (los universos y la exclusión de duplicados se emiten como texto compartido).
+Clausula: TypeAlias = ColumnElement[bool] | TextClause
+
+#: Una columna o expresión del listado. ``object`` y no un tipo concreto: el
+#: núcleo tipado (T2) cambia la misma fecha de texto a ``timestamptz``.
+Columna: TypeAlias = ColumnElement[object]
+
 
 # Cotas del guard ISO de las columnas de fecha. Vienen de
 # ``db/sql_fragments.iso_guard``, que las documenta: rango lexicográfico y no
@@ -50,7 +70,7 @@ _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # ampliar el rango ya no puede cambiar sólo la mitad del repositorio.
 
 
-def _iso_guard(column: Any) -> Any:
+def _iso_guard(column: ColumnElement[str]) -> ColumnElement[bool]:
     """Cláusula SA Core que excluye fechas claramente malformadas."""
     return and_(column >= ISO_MIN, column < ISO_MAX)
 
@@ -66,12 +86,12 @@ def _iso_guard(column: Any) -> Any:
 # `tests/test_nucleo_tipado_consultas.py`.
 
 
-def _nucleo(nombre: str) -> Any:
+def _nucleo(nombre: str) -> Columna:
     """Columna SA Core de ``nombre`` para filtrar u ordenar: vieja o sombra."""
     return licitaciones.c[columna_nucleo(nombre)]
 
 
-def _fecha_valida(nombre: str) -> Any:
+def _fecha_valida(nombre: str) -> Clausula:
     """Guarda de fecha bien formada en SA Core, gemela de ``fecha_valida_sql``.
 
     Apagado es :func:`_iso_guard` sobre el texto (parámetros ligados, como
@@ -83,7 +103,7 @@ def _fecha_valida(nombre: str) -> Any:
     return text(fecha_valida_sql(nombre, "licitaciones"))
 
 
-def _importe_proyectado() -> Any:
+def _importe_proyectado() -> Columna:
     """``importe`` para la lista de columnas del listado, con su nombre de siempre."""
     if not lectura_tipada_activa():
         return licitaciones.c.importe
@@ -134,7 +154,7 @@ def _etiqueta_requerida(
     return int(organization_id), int(etiqueta_id)
 
 
-def _plegado(column: Any) -> Any:
+def _plegado(column: ColumnElement[str]) -> ColumnElement[str]:
     """Versión SA Core de ``db.sql_fragments.fold_expr``: sin tildes y en minúsculas.
 
     El plegado tiene que aplicarse a los **dos** lados o no sirve de nada: el
@@ -240,7 +260,7 @@ def _patrones_organo(raw: str | None) -> list[str]:
     return [f"%{escape_like(o.translate(FOLD_TABLE).lower())}%" for o in csv_values(raw)]
 
 
-def _codigo_en(column: Any, values: list[str]) -> Any:
+def _codigo_en(column: ColumnElement[str], values: list[str]) -> Clausula:
     """``column`` coincide con alguno de ``values``, comparando normalizado.
 
     La normalización se aplica **a los dos lados**: al valor que llega del
@@ -272,7 +292,7 @@ def _tipos_de_contrato(values: list[str]) -> tuple[list[str], list[str]]:
     return codigos, textos
 
 
-def _tipo_contrato_en(values: list[str]) -> Any:
+def _tipo_contrato_en(values: list[str]) -> Clausula:
     """:func:`_codigo_en` para ``tipo_contrato``: el código o el texto de la fuente."""
     codigos, textos = _tipos_de_contrato(values)
     por_codigo = _codigo_en(licitaciones.c.tipo_contrato, codigos)
@@ -281,12 +301,12 @@ def _tipo_contrato_en(values: list[str]) -> Any:
     return or_(por_codigo, literal_column(fold_expr("licitaciones.tipo_contrato")).in_(textos))
 
 
-def _any_of(column: Any, values: list[str]) -> Any:
+def _any_of(column: ColumnElement[str], values: list[str]) -> ColumnElement[bool]:
     """``col == v`` para un valor, ``col IN (…)`` para varios."""
     return column == values[0] if len(values) == 1 else column.in_(values)
 
 
-def _tecnologia_en_csv(codes: list[str]) -> Any:
+def _tecnologia_en_csv(codes: list[str]) -> ColumnElement[bool]:
     """Casa ``codes`` contra el CSV de códigos que guarda cada fila.
 
     ``licitaciones.tecnologia`` no es un código, es ``"SAP,SALESFORCE"``: la
@@ -354,7 +374,7 @@ _PROXIMAS_COLS = [
 ]
 
 
-_SORT_MAP: dict[str, Any] = {
+_SORT_MAP: dict[str, UnaryExpression[object]] = {
     "fecha_publicacion": licitaciones.c.fecha_publicacion.desc(),
     "-fecha_publicacion": licitaciones.c.fecha_publicacion.asc(),
     "importe": licitaciones.c.importe.asc(),
@@ -367,7 +387,7 @@ _SORT_MAP: dict[str, Any] = {
 _DEFAULT_ORDER = licitaciones.c.fecha_publicacion.desc()
 
 
-def _orden(sort: str | None) -> Any:
+def _orden(sort: str | None) -> UnaryExpression[object]:
     """``ORDER BY`` del listado, resuelto contra el núcleo tipado vigente (T2).
 
     Mismo contrato que ``_SORT_MAP``/``_DEFAULT_ORDER`` —que se conservan para
@@ -376,7 +396,7 @@ def _orden(sort: str | None) -> Any:
     y un orden precompilado al importar se quedaría con la columna vieja.
     """
     fecha, importe = _nucleo("fecha_publicacion"), _nucleo("importe")
-    ordenes: dict[str, Any] = {
+    ordenes: dict[str, UnaryExpression[object]] = {
         "fecha_publicacion": fecha.desc(),
         "-fecha_publicacion": fecha.asc(),
         "importe": importe.asc(),
@@ -391,7 +411,7 @@ def _orden(sort: str | None) -> Any:
 SORTS_CURSOR: Final = frozenset(_SORT_MAP)
 
 
-def _orden_cursor(sort: str) -> tuple[Any, bool]:
+def _orden_cursor(sort: str) -> tuple[Columna, bool]:
     """``(columna, descendente)`` de un valor de ``sort``, con la semántica de ``_SORT_MAP``.
 
     Se resuelve en cada llamada, como :func:`_orden`: fecha e importe salen del
@@ -406,7 +426,7 @@ def _orden_cursor(sort: str) -> tuple[Any, bool]:
     return columna, descendente
 
 
-def _columnas_resumen() -> list[Any]:
+def _columnas_resumen() -> list[Columna]:
     """``_SUMMARY_COLS`` con el importe que toca proyectar (T2)."""
     return [_importe_proyectado() if c is licitaciones.c.importe else c for c in _SUMMARY_COLS]
 
@@ -427,7 +447,7 @@ class FiltrosMixin:
         filtros: FiltrosLicitacion | None = None,
         *,
         solo_universo: bool = True,
-    ) -> list[Any]:
+    ) -> list[Clausula]:
         """Devuelve lista de cláusulas SA Core para WHERE.
 
         Es el único sitio que traduce :class:`shared.dto.FiltrosLicitacion` a
@@ -448,7 +468,7 @@ class FiltrosMixin:
         declara ``republicacion_de``.
         """
         filtros = filtros or FiltrosLicitacion()
-        clauses: list[Any] = [_SIN_REPUBLICACIONES]
+        clauses: list[Clausula] = [_SIN_REPUBLICACIONES]
 
         if solo_universo:
             clauses.append(_UNIVERSO_PRODUCTO)

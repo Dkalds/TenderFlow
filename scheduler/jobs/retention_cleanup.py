@@ -16,21 +16,19 @@ from observability.logging import get_logger
 
 log = get_logger(__name__)
 
-#: Un expediente cerrado deja de ser consultable como oportunidad, pero su
-#: pliego sigue siendo evidencia útil para el análisis de mercado y para
-#: reprocesar la ficha. Dos años es el horizonte que ya usan los cortes
-#: competitivos del producto (``services/competitive/*`` mira 24 meses), así
-#: que el binario deja de hacer falta a la vez que el expediente deja de
-#: aparecer en ellos.
-BLOBS_RETENTION_MESES = 24
-
 #: Tope por corrida. La purga vive dentro del job nocturno y no puede comerse
 #: su ventana: si hay más, el resto cae en la corrida siguiente.
 _BLOBS_BATCH = 500
 
 
 def _purgar_binarios_expedientes_cerrados(*, apply: bool = True) -> dict[str, int]:
-    """Borra del almacén los binarios de expedientes cerrados hace >24 meses.
+    """Borra del almacén los binarios de expedientes cerrados fuera de plazo.
+
+    El plazo es ``RETENTION_DOCUMENTO_BLOBS_MESES``, publicado con el resto en
+    ``docs/SECURITY.md`` (fila ``documentos`` de ``POLITICA_RETENCION``). ``0``
+    desactiva la purga, que es lo que el documento publica para un plazo cero
+    («sin purga»): sin esa guarda, un corte de cero meses sería «ahora» y
+    purgaría todo lo cerrado.
 
     Devuelve ``{"candidatos", "borrados", "claves_olvidadas"}``. Se cuenta
     —criterio de aceptación de S8.1— porque una purga que no dice cuánto purgó
@@ -46,16 +44,21 @@ def _purgar_binarios_expedientes_cerrados(*, apply: bool = True) -> dict[str, in
     resultado = {"candidatos": 0, "borrados": 0, "claves_olvidadas": 0}
     try:
         from db.repositories.documentos import DocumentosRepository
+        from scheduler.retention import _plazo
         from shared.object_store import get_object_store, purge_keys
 
         if not get_object_store().enabled:
             log.info("retention_blobs_sin_almacen")
             return resultado
 
-        # ``timedelta`` no tiene meses, así que 24 meses se aproximan por 30
-        # días. La imprecisión (±12 días sobre dos años) no cambia ninguna
-        # decisión: el criterio es «hace mucho», no una fecha contractual.
-        corte = (datetime.now(UTC) - timedelta(days=BLOBS_RETENTION_MESES * 30)).isoformat()
+        # Meses a días por 30, como el resto de plazos en meses. La imprecisión
+        # (±12 días sobre dos años) no cambia ninguna decisión: el criterio es
+        # «hace mucho», no una fecha contractual.
+        dias = _plazo("documentos")
+        if dias == 0:
+            log.info("retention_blobs_desactivada")
+            return resultado
+        corte = (datetime.now(UTC) - timedelta(days=dias)).isoformat()
         repo = DocumentosRepository()
         filas = repo.list_blobs_de_expedientes_cerrados(corte, limit=_BLOBS_BATCH)
         resultado["candidatos"] = len(filas)

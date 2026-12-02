@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from db.repositories.pursuit_tasks import ESTADOS, PursuitTasksRepository
+from db.repositories.pursuit_tasks import ESTADOS, PursuitTasksRepository, TareaRow
 from db.repositories.pursuits import PursuitRepository
 from observability.logging import get_logger
 from services.organizations import alcance_resuelto, require_active_member
@@ -32,7 +32,7 @@ def _require_pursuit(organization_id: int, pursuit_id: int) -> None:
 
 def list_tasks(
     user_id: int, pursuit_id: int, *, organization_id: int | None = None
-) -> list[dict[str, Any]]:
+) -> list[TareaRow]:
     with alcance_resuelto(user_id, organization_id) as (resolved_id, _role):
         _require_pursuit(resolved_id, pursuit_id)
         return _repo.list_by_pursuit(resolved_id, pursuit_id)
@@ -46,7 +46,7 @@ def create_task(
     responsable_user_id: int | None = None,
     vence: str | None = None,
     organization_id: int | None = None,
-) -> dict[str, Any]:
+) -> TareaRow:
     """Crea una tarea. Un `viewer` no escribe: el rol es de solo lectura.
 
     Si se asigna responsable, tiene que ser **miembro activo** de la
@@ -78,7 +78,7 @@ def update_task(
     *,
     organization_id: int | None = None,
     **cambios: Any,
-) -> dict[str, Any]:
+) -> TareaRow:
     with alcance_resuelto(user_id, organization_id, write=True) as (resolved_id, _role):
         _require_pursuit(resolved_id, pursuit_id)
         responsable = cambios.get("responsable_user_id")
@@ -104,9 +104,7 @@ def delete_task(
         _sincronizar_next_action(resolved_id, pursuit_id)
 
 
-def agenda(
-    user_id: int, *, organization_id: int | None = None, limit: int = 100
-) -> list[dict[str, Any]]:
+def agenda(user_id: int, *, organization_id: int | None = None, limit: int = 100) -> list[TareaRow]:
     with alcance_resuelto(user_id, organization_id) as (resolved_id, _role):
         return _repo.agenda(resolved_id, limit=limit)
 
@@ -192,8 +190,8 @@ def _sincronizar_next_action(organization_id: int, pursuit_id: int) -> None:
         _pursuits.set_next_action_derivada(
             organization_id,
             pursuit_id,
-            titulo=(siguiente or {}).get("titulo"),
-            vence=(siguiente or {}).get("vence"),
+            titulo=siguiente["titulo"] if siguiente else None,
+            vence=siguiente["vence"] if siguiente else None,
         )
     except Exception:
         log.warning(

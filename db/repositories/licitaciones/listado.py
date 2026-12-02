@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, UnaryExpression, and_, func, or_, select
 
 from db.database import connect_read, fts_available
 from db.models import _DIALECT, compile_query, licitaciones
@@ -12,6 +12,7 @@ from db.repositories.base import csv_values, rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filas import LicitacionResumenRow
 from db.repositories.licitaciones.filtros import (
     OBJETO_ETIQUETA_EXPEDIENTE,
+    Clausula,
     FiltrosMixin,
     _codigos_normalizados,
     _columnas_resumen,
@@ -38,12 +39,6 @@ from db.sql_fragments import (
 )
 from shared.dto import FiltrosLicitacion
 from shared.estados import ESTADOS_CERRADOS, abierta_sql, abierta_sql_marcadores
-
-
-class _CompilableOrder(Protocol):
-    """Cláusula de orden SQLAlchemy compilable contra ``_DIALECT``."""
-
-    def compile(self, *, dialect: object) -> object: ...
 
 
 def _fts_in_sql(
@@ -190,7 +185,7 @@ def _fts_filtros_clasificacion(
         conditions.append(condicion)
 
 
-def _fts_order_sql(order: _CompilableOrder) -> str:
+def _fts_order_sql(order: UnaryExpression[object]) -> str:
     """Compila la cláusula ``ORDER BY`` SA Core a SQL con alias ``l``."""
     compiled = str(order.compile(dialect=_DIALECT))
     # SA prefija la tabla: "licitaciones.fecha_publicacion DESC" → alias "l."
@@ -296,7 +291,7 @@ class ListadoMixin(FiltrosMixin):
         *,
         limit: int,
         offset: int,
-        order: Any,
+        order: UnaryExpression[object],
         with_total: bool,
     ) -> tuple[list[LicitacionResumenRow], int]:
         """Búsqueda FTS5: usa SQL directo porque FTS MATCH no tiene soporte SA.
@@ -417,7 +412,7 @@ class ListadoMixin(FiltrosMixin):
 
     @staticmethod
     def _keyset_ordenado(
-        clauses: list[Any],
+        clauses: list[Clausula],
         *,
         sort: str,
         cursor: tuple[str | float | None, str] | None,
