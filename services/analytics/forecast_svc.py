@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
 
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -180,7 +179,7 @@ class EstacionalidadOrganoResult(BaseModel):
     meses: list[EstacionalidadMes] = Field(default_factory=list)
 
 
-def _to_repo_filters(filters: Any) -> LicitacionesFilters:
+def _to_repo_filters(filters: object) -> LicitacionesFilters:
     fecha_desde = getattr(filters, "fecha_desde", None)
     fecha_hasta = getattr(filters, "fecha_hasta", None)
     return LicitacionesFilters(

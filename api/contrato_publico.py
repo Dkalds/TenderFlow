@@ -171,7 +171,7 @@ def marcar_publicas(schema: dict[str, Any]) -> int:
     return marcadas
 
 
-def _refs(nodo: Any) -> set[str]:
+def _refs(nodo: object) -> set[str]:
     """Nombres de ``#/components/schemas/X`` alcanzables desde ``nodo``."""
     encontrados: set[str] = set()
     if isinstance(nodo, dict):

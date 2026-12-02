@@ -88,7 +88,7 @@ def _iso(valor: object) -> str | None:
     return valor.isoformat() if isinstance(valor, datetime) else str(valor)
 
 
-def _recortar(error: Any) -> str | None:
+def _recortar(error: object) -> str | None:
     if error is None:
         return None
     texto = str(error)
