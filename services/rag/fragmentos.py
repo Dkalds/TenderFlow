@@ -14,6 +14,7 @@ raíz en español), cae al camino anterior: buscar expedientes por
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -51,7 +52,7 @@ def _repo_licitaciones() -> LicitacionRepository:
     return LicitacionRepository()
 
 
-def _a_fragmento(id_externo: str, chunk: dict[str, Any]) -> Fragmento:
+def _a_fragmento(id_externo: str, chunk: Mapping[str, Any]) -> Fragmento:
     pagina = chunk.get("page_number")
     documento = chunk.get("filename")
     tipo = chunk.get("tipo")

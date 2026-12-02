@@ -52,6 +52,7 @@ from typing import TYPE_CHECKING, Any
 from observability.logging import get_logger
 
 if TYPE_CHECKING:
+    from db.model_registry import VersionModelo
     from services.ml.model_artifacts import ArtefactoPublicado
 
 log = get_logger(__name__)
@@ -202,7 +203,7 @@ def activar_publicada(
 
 
 def _verificar_publicacion(
-    fila: dict[str, Any], sleep: Callable[[float], None]
+    fila: VersionModelo, sleep: Callable[[float], None]
 ) -> ArtefactoPublicado:
     """Coteja ``fila`` con la Release, reintentando si todavía no cuadra."""
     from services.ml.model_artifacts import check_published_artifact, fetch_model_releases

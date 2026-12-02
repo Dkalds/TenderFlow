@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, UnaryExpression, and_, func, or_, select
 
 from db.database import connect_read, fts_available
 from db.models import _DIALECT, compile_query, licitaciones
@@ -14,6 +14,7 @@ from db.repositories.licitaciones.filas import LicitacionResumenRow
 from db.repositories.licitaciones.filtros import (
     _DATE_RE,
     OBJETO_ETIQUETA_EXPEDIENTE,
+    Clausula,
     FiltrosMixin,
     _columnas_resumen,
     _columnas_resumen_sql,
@@ -104,7 +105,7 @@ class ListadoMixin(FiltrosMixin):
         *,
         limit: int,
         offset: int,
-        order: Any,
+        order: UnaryExpression[object],
         with_total: bool,
     ) -> tuple[list[LicitacionResumenRow], int]:
         """Búsqueda FTS5: usa SQL directo porque FTS MATCH no tiene soporte SA.
@@ -407,7 +408,7 @@ class ListadoMixin(FiltrosMixin):
 
     @staticmethod
     def _keyset_ordenado(
-        clauses: list[Any],
+        clauses: list[Clausula],
         *,
         sort: str,
         cursor: tuple[str | float | None, str] | None,

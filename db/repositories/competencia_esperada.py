@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, TypedDict, cast
 
 from db.database import connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     BAJA_PCT_SQL,
     BASE_COMPARABLE_SQL,
@@ -86,25 +86,41 @@ class Segmento:
         return self.organo_id is not None or bool(self.organo_norm)
 
 
-def objetivo(id_externo: str) -> dict[str, Any] | None:
+class ObjetivoRow(TypedDict):
+    """Una fila de :func:`objetivo`."""
+
+    id_externo: str
+    titulo: str
+    descripcion: str | None
+    organo_contratacion: str | None
+    organo_id: int | None
+    cpv: str | None
+    ccaa: str | None
+    fecha_publicacion: str | None
+
+
+def objetivo(id_externo: str) -> ObjetivoRow | None:
     """El expediente cuya competencia se estima, con lo que hace falta para segmentarlo.
 
     ``titulo`` y ``descripcion`` van porque el predecesor (``services/similares``)
     ordena sus candidatos por parecido del texto.
     """
     with connect_read() as c:
-        filas = rows_to_dicts(
-            c.execute(
-                "SELECT l.id_externo, l.titulo, l.descripcion, l.organo_contratacion, "
-                "       l.organo_id, l.cpv, l.ccaa, l.fecha_publicacion "
-                "FROM licitaciones l WHERE l.id_externo = %s LIMIT 1",
-                (id_externo,),
-            )
+        filas = typed_rows(
+            ObjetivoRow,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT l.id_externo, l.titulo, l.descripcion, l.organo_contratacion, "
+                    "       l.organo_id, l.cpv, l.ccaa, l.fecha_publicacion "
+                    "FROM licitaciones l WHERE l.id_externo = %s LIMIT 1",
+                    (id_externo,),
+                )
+            ),
         )
     return filas[0] if filas else None
 
 
-def _predicado_organo(segmento: Segmento) -> tuple[str, list[Any]]:
+def _predicado_organo(segmento: Segmento) -> tuple[str, list[object]]:
     """Condición «es del órgano del expediente», o ``FALSE`` si no se conoce.
 
     Con ``organo_id`` entran también las filas del mismo órgano que el maestro
@@ -125,13 +141,13 @@ def _predicado_organo(segmento: Segmento) -> tuple[str, list[Any]]:
     return "FALSE", []
 
 
-def _predicado_ccaa(segmento: Segmento) -> tuple[str, list[Any]]:
+def _predicado_ccaa(segmento: Segmento) -> tuple[str, list[object]]:
     if segmento.ccaa:
         return "l.ccaa = %s", [segmento.ccaa]
     return "FALSE", []
 
 
-def _predicado_nivel(segmento: Segmento, nivel: NivelSegmento) -> tuple[str, list[Any]]:
+def _predicado_nivel(segmento: Segmento, nivel: NivelSegmento) -> tuple[str, list[object]]:
     """La condición que estrecha el CPV-4 hasta ``nivel``."""
     if nivel == "organo_cpv4":
         return _predicado_organo(segmento)
@@ -142,7 +158,7 @@ def _predicado_nivel(segmento: Segmento, nivel: NivelSegmento) -> tuple[str, lis
 
 def _base_adjudicaciones(
     segmento: Segmento, *, excluir: str, desde_iso: str
-) -> tuple[list[str], list[Any]]:
+) -> tuple[list[str], list[object]]:
     """``WHERE`` común: universo, CPV-4, ex ante y ventana sobre la adjudicación.
 
     El CPV-4 se compara con ``substr(l.cpv, 1, 4)``, la misma expresión por la

@@ -28,13 +28,61 @@ Ejemplo::
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, TypedDict
 
 from db.database import connect, now_utc_iso
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.feedback import FUENTES_HUMANAS
 from observability.logging import get_logger
 
 log = get_logger(__name__)
+
+
+class VersionModelo(TypedDict):
+    """Una fila de ``model_versions`` con ``metrics_json`` ya parseado."""
+
+    id: int
+    name: str
+    version: int
+    path: str
+    sha256: str
+    #: El JSON de métricas tal cual lo escribió el entrenamiento; cada modelo
+    #: guarda las suyas.
+    metrics: dict[str, Any]
+    trained_at: str
+    trained_on_n_samples: int | None
+    trained_on_n_feedbacks: int | None
+    is_active: int
+    notes: str | None
+
+
+class VersionActiva(TypedDict):
+    """La versión activa de un modelo, sin métricas (:func:`list_active`)."""
+
+    name: str
+    version: int
+    path: str
+    sha256: str
+    trained_at: str
+    notes: str | None
+
+
+def _version(fila: dict[str, Any]) -> VersionModelo:
+    """La fila de ``model_versions`` con ``metrics_json`` parseado."""
+    return VersionModelo(
+        id=fila["id"],
+        name=fila["name"],
+        version=fila["version"],
+        path=fila["path"],
+        sha256=fila["sha256"],
+        metrics=json.loads(fila.get("metrics_json") or "{}"),
+        trained_at=fila["trained_at"],
+        trained_on_n_samples=fila["trained_on_n_samples"],
+        trained_on_n_feedbacks=fila["trained_on_n_feedbacks"],
+        is_active=fila["is_active"],
+        notes=fila["notes"],
+    )
+
 
 # Una sola definición de "la versión que toca": ``next_version`` la prevé y
 # ``register_version`` la asigna, y las dos tienen que contar igual.
@@ -114,7 +162,7 @@ def register_version(
     return version
 
 
-def get_active(name: str) -> dict[str, Any] | None:
+def get_active(name: str) -> VersionModelo | None:
     """Devuelve la versión activa del modelo ``name`` o None si no hay."""
     with connect() as c:
         cur = c.execute(
@@ -124,16 +172,11 @@ def get_active(name: str) -> dict[str, Any] | None:
             "ORDER BY version DESC LIMIT 1",
             (name,),
         )
-        row = cur.fetchone()
-        if not row:
-            return None
-        cols = [d[0] for d in cur.description]
-    data = dict(zip(cols, row, strict=False))
-    data["metrics"] = json.loads(data.pop("metrics_json", "{}") or "{}")
-    return data
+        filas = rows_to_dicts(cur)
+    return _version(filas[0]) if filas else None
 
 
-def list_active() -> list[dict[str, Any]]:
+def list_active() -> list[VersionActiva]:
     """Versión activa de **cada** modelo registrado (una fila por ``name``).
 
     Es lo que recorre ``scheduler/jobs/model_artifacts_canary.py`` para cotejar
@@ -146,12 +189,10 @@ def list_active() -> list[dict[str, Any]]:
             "FROM model_versions WHERE is_active = 1 "
             "ORDER BY name, version DESC"
         )
-        cols = [d[0] for d in cur.description]
-        rows = cur.fetchall()
-    return [dict(zip(cols, row, strict=False)) for row in rows]
+        return typed_rows(VersionActiva, rows_to_dicts(cur))
 
 
-def list_versions(name: str, *, limit: int = 50) -> list[dict[str, Any]]:
+def list_versions(name: str, *, limit: int = 50) -> list[VersionModelo]:
     """Lista las últimas ``limit`` versiones del modelo ``name``."""
     with connect() as c:
         cur = c.execute(
@@ -161,14 +202,8 @@ def list_versions(name: str, *, limit: int = 50) -> list[dict[str, Any]]:
             "ORDER BY version DESC LIMIT %s",
             (name, limit),
         )
-        cols = [d[0] for d in cur.description]
-        rows = cur.fetchall()
-    out: list[dict[str, Any]] = []
-    for row in rows:
-        d = dict(zip(cols, row, strict=False))
-        d["metrics"] = json.loads(d.pop("metrics_json", "{}") or "{}")
-        out.append(d)
-    return out
+        filas = rows_to_dicts(cur)
+    return [_version(fila) for fila in filas]
 
 
 def activate_version(name: str, version: int) -> bool:
@@ -259,7 +294,7 @@ def feedbacks_since_last_train(
     de etiquetado por LLM supera el umbral de 50 sin aportar una sola etiqueta
     nueva al modelo.
     """
-    referencia: dict[str, Any] | None
+    referencia: VersionModelo | None
     if desde_ultimo_registro:
         ultimas = list_versions(name, limit=1)
         referencia = ultimas[0] if ultimas else None

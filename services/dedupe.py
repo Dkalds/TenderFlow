@@ -62,6 +62,7 @@ from urllib.parse import unquote, urlparse
 
 from db.database import get_cursor, set_cursor
 from db.repositories import dedupe as dedupe_repo
+from db.repositories.dedupe import FilaDedupe
 
 # Reexport: el fragmento SQL bajó a ``db/sql_fragments.py`` (ADR-022) para que
 # ``db/`` pueda interpolarlo sin importar hacia arriba (ADR-024). La lógica de
@@ -299,7 +300,7 @@ def _rango_canonico(row: Mapping[str, object]) -> tuple[int, str, str, str]:
     )
 
 
-def _pick_canonical(a: dict[str, Any], b: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _pick_canonical(a: FilaDedupe, b: FilaDedupe) -> tuple[FilaDedupe, FilaDedupe]:
     """(canónica, duplicada): PLACSP gana y TED pierde; si no, la más antigua; si no, la de id menor."""
     return (a, b) if _rango_canonico(a) <= _rango_canonico(b) else (b, a)
 
@@ -388,7 +389,7 @@ def detect_duplicates(*, fuente: str) -> DedupeResult:
     # Índice expediente → filas del resto de fuentes, acotado a los expedientes
     # que esta pasada puede emparejar. El coste por fila nueva sigue siendo O(1).
     expedientes = sorted({e for row in nuevas if (e := natural_expediente(str(row["id_externo"])))})
-    por_expediente: dict[str, list[dict[str, Any]]] = {}
+    por_expediente: dict[str, list[FilaDedupe]] = {}
     for row in dedupe_repo.iter_filas_de_otras_fuentes_por_expediente(fuente, expedientes):
         por_expediente.setdefault(natural_expediente(str(row["id_externo"])), []).append(row)
 
@@ -445,7 +446,7 @@ def detect_duplicates(*, fuente: str) -> DedupeResult:
     return result
 
 
-def _clave_de_fila(row: dict[str, Any]) -> str | None:
+def _clave_de_fila(row: FilaDedupe) -> str | None:
     """Clave de reemisión de una fila, con su año-mes. ``None`` si no la tiene.
 
     ``primera_extraccion`` se pasa **explícitamente** porque el docstring de
@@ -532,7 +533,7 @@ def detect_republicaciones(*, fuente: str, sin_cursor_desde: str = "") -> Dedupe
     claves_buscadas = {clave for row in nuevas if (clave := _clave_de_fila(row))}
     organos = sorted({o for row in nuevas if (o := plegar_organo(row.get("organo_contratacion")))})
 
-    por_clave: dict[str, list[dict[str, Any]]] = {}
+    por_clave: dict[str, list[FilaDedupe]] = {}
     for row in dedupe_repo.iter_filas_publicables_de_organos(organos):
         clave = _clave_de_fila(row)
         if clave is not None and clave in claves_buscadas:
@@ -740,7 +741,7 @@ def _valor_estimado(fila: Mapping[str, object]) -> float | None:
 
 
 #: Candidatas por la referencia con la que casan (``idEvl``, BT-04 o expediente).
-_IndiceCandidatas = dict[str, list[dict[str, Any]]]
+_IndiceCandidatas = dict[str, list[FilaDedupe]]
 
 
 def _claves_de_candidata(candidata: Mapping[str, object]) -> set[str]:
@@ -758,7 +759,7 @@ def _claves_de_candidata(candidata: Mapping[str, object]) -> set[str]:
     return claves
 
 
-def _orden_de_candidata(fila: dict[str, Any]) -> tuple[bool, tuple[int, str, str, str]]:
+def _orden_de_candidata(fila: FilaDedupe) -> tuple[bool, tuple[int, str, str, str]]:
     """Qué fila representa al contrato cuando TED tiene varias gemelas: PLACSP primero.
 
     Detrás, el mismo criterio total de :func:`_rango_canonico`, para que el
@@ -768,13 +769,13 @@ def _orden_de_candidata(fila: dict[str, Any]) -> tuple[bool, tuple[int, str, str
 
 
 def _elegir_canonica_por_referencia(
-    fila_ted: dict[str, Any],
+    fila_ted: FilaDedupe,
     referencia: ReferenciaCruzada,
     *,
     por_id_evl: _IndiceCandidatas,
     por_procedimiento: _IndiceCandidatas,
     por_expediente: _IndiceCandidatas,
-) -> tuple[dict[str, Any], str] | None:
+) -> tuple[FilaDedupe, str] | None:
     """(canónica, clave de match) para una fila TED, o ``None`` si no tiene gemela.
 
     Tres caminos, en orden de fuerza:
@@ -796,7 +797,7 @@ def _elegir_canonica_por_referencia(
     filtrar aquí porque la regla es de dominio, no de SQL.
     """
 
-    def ajenas(candidatas: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def ajenas(candidatas: list[FilaDedupe]) -> list[FilaDedupe]:
         return [
             c
             for c in candidatas

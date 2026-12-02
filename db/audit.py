@@ -90,7 +90,7 @@ def _state_hmac(head_hash: str, entry_count: int) -> str:
     return _audit_hmac(f"audit-chain-state-v1:{head_hash}:{entry_count}")
 
 
-def _serialize_audit_chain_write(connection: Any) -> None:
+def _serialize_audit_chain_write(connection: _PgConnAdapter) -> None:
     """Serialize appends so concurrent writers cannot fork a chain.
 
     ``lock_timeout`` y el candado viajan en un solo viaje (protocolo simple, sin
@@ -107,7 +107,7 @@ def _purge_hmac(anchor_hash: str, purged_count: int) -> str:
     return _audit_hmac(f"audit-chain-purge-v1:{anchor_hash}:{purged_count}")
 
 
-def _read_purge_anchor(connection: Any, *, for_update: bool = False) -> tuple[str, int]:
+def _read_purge_anchor(connection: _PgConnAdapter, *, for_update: bool = False) -> tuple[str, int]:
     """``(hash, filas purgadas)`` del ancla de purga; ``("genesis", 0)`` si nunca se purgó.
 
     Raises:
@@ -126,7 +126,7 @@ def _read_purge_anchor(connection: Any, *, for_update: bool = False) -> tuple[st
     return anchor_hash, purged
 
 
-def _assert_or_bootstrap_chain_state(connection: Any) -> tuple[str, int, bool]:
+def _assert_or_bootstrap_chain_state(connection: _PgConnAdapter) -> tuple[str, int, bool]:
     """Return a verified ``(head_hash, count, state_exists)`` tuple.
 
     Camino caliente (estado ya presente): **no** recuenta ``audit_log``. La

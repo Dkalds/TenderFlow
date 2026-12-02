@@ -43,10 +43,10 @@ publicable **y** no estar marcada ya como duplicada de nada. Ver
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 
 # Privado a propósito, como `_publicable_sql` abajo: es la definición de
 # «convocatoria vigente» con la que se completan los documentos de TED.
@@ -137,7 +137,31 @@ for _escape, _decodificado in (("2F", "/"), ("2B", "+"), ("3D", "=")):
 _UUID_FICHA_SQL = f"substring(l.url from '{UUID_FICHA_EN_URL_RE}')"
 
 
-def _iter_dicts(sql: str, params: tuple[Any, ...]) -> Iterator[dict[str, Any]]:
+class FilaDedupe(TypedDict):
+    """Una fila de ``_COLUMNAS``: lo que el detector compara entre fuentes."""
+
+    id_externo: str
+    organo_contratacion: str | None
+    titulo: str | None
+    cpv: str | None
+    fuente: str
+    estado: str | None
+    fecha_publicacion: str | None
+    primera_extraccion: str | None
+    fecha_extraccion: str
+    valor_estimado: float | None
+    #: Solo en :func:`iter_candidatas_por_referencia`, que empareja por la URL.
+    url: NotRequired[str | None]
+
+
+class TedConDeeplink(TypedDict):
+    """Fila TED con ``idEvl`` en la URL (:func:`ted_sin_pareja_con_id_evl`)."""
+
+    id_externo: str
+    url: str | None
+
+
+def _iter_dicts(sql: str, params: tuple[object, ...]) -> Iterator[FilaDedupe]:
     """Recorre un SELECT sin construir la lista completa de dicts.
 
     Es la mitad barata de ``rows_to_dicts``: las **tuplas** sí se materializan
@@ -155,10 +179,10 @@ def _iter_dicts(sql: str, params: tuple[Any, ...]) -> Iterator[dict[str, Any]]:
         cur = c.execute(sql, params)
         columnas = [d[0] for d in cur.description]
         for fila in cur.fetchall():
-            yield dict(zip(columnas, fila, strict=False))
+            yield cast(FilaDedupe, dict(zip(columnas, fila, strict=False)))
 
 
-def filas_nuevas_de_fuente(fuente: str, watermark: str) -> list[dict[str, Any]]:
+def filas_nuevas_de_fuente(fuente: str, watermark: str) -> list[FilaDedupe]:
     """Filas de ``fuente`` extraídas después del watermark del cursor.
 
     Sin filtro de publicabilidad: una fila que hoy no se publica puede ser
@@ -167,16 +191,19 @@ def filas_nuevas_de_fuente(fuente: str, watermark: str) -> list[dict[str, Any]]:
     ocupa el filtro del índice.
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                f"SELECT {_COLUMNAS} FROM licitaciones l "
-                "WHERE l.fuente = %s AND l.fecha_extraccion > %s",
-                (fuente, watermark),
-            )
+        return typed_rows(
+            FilaDedupe,
+            rows_to_dicts(
+                c.execute(
+                    f"SELECT {_COLUMNAS} FROM licitaciones l "
+                    "WHERE l.fuente = %s AND l.fecha_extraccion > %s",
+                    (fuente, watermark),
+                )
+            ),
         )
 
 
-def iter_filas_publicables_de_organos(organos_plegados: Sequence[str]) -> Iterator[dict[str, Any]]:
+def iter_filas_publicables_de_organos(organos_plegados: Sequence[str]) -> Iterator[FilaDedupe]:
     """Filas **publicables** cuyo órgano plegado está en la lista, de cualquier fuente.
 
     ``organos_plegados`` son los órganos de las filas nuevas pasados por
@@ -205,7 +232,7 @@ def iter_filas_publicables_de_organos(organos_plegados: Sequence[str]) -> Iterat
 
 def iter_filas_de_otras_fuentes_por_expediente(
     fuente: str, expedientes: Sequence[str]
-) -> Iterator[dict[str, Any]]:
+) -> Iterator[FilaDedupe]:
     """Candidatas del dedupe cross-fuente: otras fuentes, expediente en la lista.
 
     ``detect_duplicates`` empareja fila nueva ↔ candidata exigiendo **expediente
@@ -262,17 +289,20 @@ def marcar_duplicados(marcas: Sequence[tuple[str, str, str, float, str]]) -> int
     return len(marcas)
 
 
-def filas_por_id(ids: Sequence[str]) -> list[dict[str, Any]]:
+def filas_por_id(ids: Sequence[str]) -> list[FilaDedupe]:
     """Las filas de ``ids``, con las columnas del matching. Orden estable por id."""
     if not ids:
         return []
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                f"SELECT {_COLUMNAS} FROM licitaciones l "
-                "WHERE l.id_externo = ANY(%s) ORDER BY l.id_externo",
-                (list(ids),),
-            )
+        return typed_rows(
+            FilaDedupe,
+            rows_to_dicts(
+                c.execute(
+                    f"SELECT {_COLUMNAS} FROM licitaciones l "
+                    "WHERE l.id_externo = ANY(%s) ORDER BY l.id_externo",
+                    (list(ids),),
+                )
+            ),
         )
 
 
@@ -281,7 +311,7 @@ def iter_candidatas_por_referencia(
     expedientes: Sequence[str],
     id_evls: Sequence[str],
     procedimientos: Sequence[str] = (),
-) -> Iterator[dict[str, Any]]:
+) -> Iterator[FilaDedupe]:
     """Filas de **otras** fuentes que un aviso TED puede estar republicando.
 
     Entran por cualquiera de las tres referencias que publica el aviso: el
@@ -386,7 +416,7 @@ def gemelas_euskadi_en_agregadas() -> list[GemelaEuskadi]:
     ]
 
 
-def ted_sin_pareja_con_id_evl() -> list[dict[str, Any]]:
+def ted_sin_pareja_con_id_evl() -> list[TedConDeeplink]:
     """Filas TED con deeplink de PLACSP (``idEvl`` en ``url``) y sin pareja decidida.
 
     «Decidida» es una marca ``confirmed`` o una que alguien resolvió a mano
@@ -400,16 +430,19 @@ def ted_sin_pareja_con_id_evl() -> list[dict[str, Any]]:
     Son unos cientos de filas sobre ``idx_lic_fuente``.
     """
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT l.id_externo, l.url FROM licitaciones l "
-                "WHERE l.fuente = 'ted' AND l.url ILIKE %s "
-                "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
-                "    WHERE d.licitacion_id = l.id_externo "
-                "    AND (d.status = 'confirmed' OR d.resolved_at IS NOT NULL)) "
-                "ORDER BY l.id_externo",
-                ("%idevl=%",),
-            )
+        return typed_rows(
+            TedConDeeplink,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT l.id_externo, l.url FROM licitaciones l "
+                    "WHERE l.fuente = 'ted' AND l.url ILIKE %s "
+                    "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
+                    "    WHERE d.licitacion_id = l.id_externo "
+                    "    AND (d.status = 'confirmed' OR d.resolved_at IS NOT NULL)) "
+                    "ORDER BY l.id_externo",
+                    ("%idevl=%",),
+                )
+            ),
         )
 
 

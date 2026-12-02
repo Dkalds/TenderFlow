@@ -17,6 +17,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from db.repositories.cuentas import MotivoSegmento
 from db.watchlist_empresas import (
     list_all,
     nuevas_adjudicaciones_de_empresa,
@@ -80,7 +81,7 @@ def _build_body(secciones: list[tuple[str, _Filas, _Filas]]) -> str:
 
 
 #: Cruces de segmento ya resueltos en esta pasada, por ``(órgano, cpv)``.
-_Segmentos = dict[tuple[object, object], list[tuple[int, dict[str, Any]]]]
+_Segmentos = dict[tuple[object, object], list[tuple[int, MotivoSegmento]]]
 
 
 def _anotar_segmento(
@@ -271,7 +272,7 @@ def _emitir_en_segmento(acumulado: dict[tuple[int, int, str], dict[str, Any]]) -
     return emitidos
 
 
-def _en_mi_segmento(adjudicacion: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
+def _en_mi_segmento(adjudicacion: dict[str, Any]) -> list[tuple[int, MotivoSegmento]]:
     """F3.4 — qué organizaciones tienen esta adjudicación en su terreno.
 
     Devuelve `(organization_id, motivo)`. La alerta de competidor sin este
@@ -296,7 +297,7 @@ def _en_mi_segmento(adjudicacion: dict[str, Any]) -> list[tuple[int, dict[str, A
         return []
 
 
-def _motivo_legible(motivo: dict[str, Any]) -> str:
+def _motivo_legible(motivo: MotivoSegmento) -> str:
     """El «por qué te importa» que acompaña a una adjudicación en el email."""
     referencia = str(motivo.get("referencia") or "").strip()
     if motivo.get("motivo") == "cuenta":

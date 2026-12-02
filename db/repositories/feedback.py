@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -20,6 +20,31 @@ FUENTE_REVISION_TI = "revision_ti"
 FUENTE_LEGADO = "human"
 #: Las dos fuentes de etiqueta humana de familia (tecnologia/secundarias).
 FUENTES_HUMANAS: tuple[str, ...] = (FUENTE_LEGADO, FUENTE_REVISION_TI)
+
+
+class EstadisticasFeedback(TypedDict):
+    """Conteos de ``ml_feedback``; los ``SUM`` son ``NULL`` con la tabla vacía."""
+
+    total: int
+    positivos: int | None
+    negativos: int | None
+    last_feedback_at: str | None
+
+
+class FilaRevisionTi(TypedDict):
+    """Revisión humana vigente de un expediente, con lo que el golden set lee del anuncio."""
+
+    expediente: str
+    relevante: int
+    tecnologia: str | None
+    #: Array JSON serializado (v44).
+    tecnologias_secundarias: str | None
+    created_at: str
+    fuente: str
+    fecha_publicacion: str | None
+    titulo: str | None
+    descripcion: str | None
+    cpv: str | None
 
 
 class FeedbackRepository:
@@ -90,19 +115,20 @@ class FeedbackRepository:
             ).fetchall()
         return {str(r[0]) for r in rows}
 
-    def stats(self) -> dict[str, Any]:
+    def stats(self) -> EstadisticasFeedback:
         with connect_read() as c:
-            row = c.execute(
+            cur = c.execute(
                 "SELECT "
                 "  COUNT(*) AS total, "
                 "  SUM(CASE WHEN relevante=1 THEN 1 ELSE 0 END) AS positivos, "
                 "  SUM(CASE WHEN relevante=0 THEN 1 ELSE 0 END) AS negativos, "
                 "  MAX(created_at) AS last_feedback_at "
                 "FROM ml_feedback"
-            ).fetchone()
-        if not row:
+            )
+            rows = typed_rows(EstadisticasFeedback, rows_to_dicts(cur))
+        if not rows:
             return {"total": 0, "positivos": 0, "negativos": 0, "last_feedback_at": None}
-        return dict(zip(["total", "positivos", "negativos", "last_feedback_at"], row, strict=False))
+        return rows[0]
 
     def exists_idempotency(self, key: str) -> dict[str, Any] | None:
         """Devuelve la respuesta cacheada si la idempotency key ya existe."""
@@ -137,7 +163,7 @@ class FeedbackRepository:
                 (key, json.dumps(response, ensure_ascii=False), now_utc_iso()),
             )
 
-    def export_for_user(self, user_id: int, limit: int = 10_000) -> list[dict[str, Any]]:
+    def export_for_user(self, user_id: int, limit: int = 10_000) -> list[dict[str, object]]:
         """Exporta exclusivamente el feedback atribuible a un usuario."""
         with connect_read() as c:
             cur = c.execute(
@@ -152,7 +178,7 @@ class FeedbackRepository:
             cur = c.execute("DELETE FROM ml_feedback WHERE user_id = %s", (user_id,))
             return int(cur.rowcount or 0)
 
-    def filas_revision_ti(self) -> list[dict[str, Any]]:  # Any: fila psycopg heterogénea
+    def filas_revision_ti(self) -> list[FilaRevisionTi]:
         """La revisión humana vigente por expediente, con lo que hace falta del anuncio.
 
         Una fila por expediente (la más reciente, ``DISTINCT ON``): un mismo
@@ -172,7 +198,7 @@ class FeedbackRepository:
                 "WHERE f.source = %s ORDER BY f.expediente, f.created_at DESC, f.id DESC",
                 (FUENTE_REVISION_TI,),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(FilaRevisionTi, rows_to_dicts(cur))
 
     def revision_ti_desde(self, desde_iso: str) -> list[tuple[Any, ...]]:
         """``(expediente, relevante, titulo, descripcion, cpv, importe)`` revisados desde ``desde_iso``.

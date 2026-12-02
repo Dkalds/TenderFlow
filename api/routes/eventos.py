@@ -17,7 +17,13 @@ from pydantic import BaseModel
 from api.concurrency import run_db
 from api.identidad import resolver_licitacion_id
 from api.routes.dual_auth import require_any_auth
-from db.contrato_eventos import eventos_por_tipo, eventos_recientes, timeline
+from db.contrato_eventos import (
+    EventoRecienteRow,
+    EventosDeTipo,
+    eventos_por_tipo,
+    eventos_recientes,
+    timeline,
+)
 from db.repositories.aggregates import LicitacionesFilters
 from db.repositories.licitaciones import LicitacionRepository
 from services.contract_events import EventoFeedItem, EventosFeedResult, EventosPorTipo
@@ -152,7 +158,7 @@ async def get_eventos(
         "filters": filters,
     }
 
-    def _work() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    def _work() -> tuple[list[EventoRecienteRow], list[EventosDeTipo]]:
         # El reparto por tipo cuenta la ventana entera, no la página de `items`:
         # es lo que deja al Resumen decir «8 de 143» y dibujar de qué se compone.
         return eventos_recientes(limit=limit, **ventana), eventos_por_tipo(**ventana)

@@ -7,13 +7,37 @@ El CRUD por CPV y su matching viven en ``db/watchlist.py`` (ADR-022,
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
+if TYPE_CHECKING:
+    from db.repositories.follows import FavoritoListado
+
 log = get_logger(__name__)
+
+
+class PlazoLicitacion(TypedDict):
+    """Fechas de una licitación seguida, para los recordatorios de plazo."""
+
+    id_externo: str
+    titulo: str | None
+    fecha_limite: str | None
+    fecha_fin: str | None
+    fecha_publicacion: str | None
+
+
+class FavoritoCalendario(TypedDict):
+    """Favorito con alguna fecha de compromiso, para el calendario ICS."""
+
+    id_externo: str
+    titulo: str | None
+    fecha_limite: str | None
+    fecha_fin: str | None
+    url: str | None
+
 
 _WATCHLIST_LIC_COLS = (
     "id_externo, titulo, descripcion, organo_contratacion, "
@@ -76,7 +100,7 @@ class WatchlistRepository:
             for fila in filas
         ]
 
-    def plazos_de_licitaciones(self, ids: list[str]) -> list[dict[str, Any]]:
+    def plazos_de_licitaciones(self, ids: list[str]) -> list[PlazoLicitacion]:
         """``titulo``, ``fecha_limite``, ``fecha_fin`` y ``fecha_publicacion``."""
         if not ids:
             return []
@@ -86,8 +110,7 @@ class WatchlistRepository:
                 "FROM licitaciones WHERE id_externo = ANY(%s)",
                 (ids,),
             )
-            cols = [d[0] for d in cur.description]
-            return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+            return typed_rows(PlazoLicitacion, rows_to_dicts(cur))
 
     def usuarios_con_favoritos(self) -> list[int]:
         """``user_id`` de cada usuario con algún favorito.
@@ -278,7 +301,7 @@ class WatchlistRepository:
                 digest_ids,
             )
 
-    def export_cpv(self, user_id: int) -> list[dict[str, Any]]:
+    def export_cpv(self, user_id: int) -> list[dict[str, object]]:
         """Exporta entradas de watchlist CPV del usuario (GDPR Art. 15/20).
 
         Histórico: hasta 2026-08 consultaba una tabla ``watchlist`` inexistente
@@ -334,7 +357,7 @@ class WatchlistRepository:
         "AND wi.user_key = clave_legada_de_usuario(%s)))) "
     )
 
-    def list_items(self, user_id: int, organization_id: int) -> list[dict[str, Any]]:
+    def list_items(self, user_id: int, organization_id: int) -> list[FavoritoListado]:
         """Favoritos del usuario, enriquecidos con datos de la licitación.
 
         El backend es la fuente de la analítica/join (ADR-014): el frontend
@@ -359,9 +382,9 @@ class WatchlistRepository:
                 + "ORDER BY wi.created_at DESC, wi.id DESC",
                 (organization_id, user_id, user_id),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(_follows.FavoritoListado, rows_to_dicts(cur))
 
-    def calendar_items(self, user_id: int, organization_id: int) -> list[dict[str, Any]]:
+    def calendar_items(self, user_id: int, organization_id: int) -> list[FavoritoCalendario]:
         """Favoritos con fecha de compromiso, para el calendario ICS.
 
         Comparte el predicado de visibilidad de :meth:`list_items` a propósito:
@@ -379,7 +402,7 @@ class WatchlistRepository:
                 + "AND (l.fecha_limite IS NOT NULL OR l.fecha_fin IS NOT NULL)",
                 (organization_id, user_id, user_id),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(FavoritoCalendario, rows_to_dicts(cur))
 
     def add_item(
         self,
@@ -482,7 +505,7 @@ class WatchlistRepository:
         )
         return borrado
 
-    def export_items(self, user_id: int) -> list[dict[str, Any]]:
+    def export_items(self, user_id: int) -> list[dict[str, object]]:
         """Exporta los favoritos (watchlist_items) del usuario (GDPR)."""
         with connect_read() as c:
             try:

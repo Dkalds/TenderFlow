@@ -86,6 +86,16 @@ class TestImporte:
         aviso = clasificar_cambio(_lic(importe=None), _lic(importe=100_000.0))
         assert aviso.subtipo == "cambio"
 
+    def test_euros_acepta_decimal_y_degrada_lo_ilegible(self) -> None:
+        """``numeric`` llega como ``Decimal``; lo que no es un número no rompe el texto."""
+        from decimal import Decimal
+
+        from services.avisos import _euros
+
+        assert _euros(Decimal("1500000")) == "1.500.000 €"
+        assert _euros("abc") == "—"
+        assert _euros(None) == "—"
+
 
 class TestEstadoTerminal:
     def test_anulado(self) -> None:

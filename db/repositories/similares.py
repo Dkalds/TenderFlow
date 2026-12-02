@@ -7,10 +7,10 @@ se ordenan los similares, cuándo se declara `metodo`— está en
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
 
 from db.database import connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     empresa_key_sql,
     exclude_duplicados_presentacion_sql,
@@ -29,15 +29,34 @@ _COLS = (
 )
 
 
-def objetivo(id_externo: str) -> dict[str, Any] | None:
+class ObjetivoSimilaresRow(TypedDict):
+    """``_COLS`` más la descripción: la fila de :func:`objetivo`."""
+
+    id_externo: str
+    titulo: str
+    organo_contratacion: str | None
+    organo_id: int | None
+    cpv: str | None
+    importe: float | None
+    importe_base_sin_iva: float | None
+    estado: str | None
+    fecha_publicacion: str | None
+    fecha_limite: str | None
+    descripcion: str | None
+
+
+def objetivo(id_externo: str) -> ObjetivoSimilaresRow | None:
     """El expediente sobre el que se buscan predecesor y similares."""
     with connect_read() as c:
-        filas = rows_to_dicts(
-            c.execute(
-                f"SELECT {_COLS}, l.descripcion FROM licitaciones l "
-                "WHERE l.id_externo = %s LIMIT 1",
-                (id_externo,),
-            )
+        filas = typed_rows(
+            ObjetivoSimilaresRow,
+            rows_to_dicts(
+                c.execute(
+                    f"SELECT {_COLS}, l.descripcion FROM licitaciones l "
+                    "WHERE l.id_externo = %s LIMIT 1",
+                    (id_externo,),
+                )
+            ),
         )
     return filas[0] if filas else None
 

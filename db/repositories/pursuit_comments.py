@@ -2,13 +2,29 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TypedDict
 
+from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
 log = get_logger(__name__)
+
+
+class ComentarioRow(TypedDict):
+    """Una fila de ``_COMMENT_SELECT`` (``created_at`` es texto ISO)."""
+
+    id: int
+    pursuit_id: int
+    organization_id: int
+    #: ``NULL`` tras anonimizar al autor (:meth:`PursuitCommentRepository.anonymize_author`).
+    author_user_id: int | None
+    #: ``COALESCE`` sobre un ``LEFT JOIN`` a ``users``.
+    author_name: str | None
+    body: str
+    created_at: str
+
 
 # El nombre visible del autor se resuelve aquí y no en el frontend: los
 # miembros de un espacio ya ven el correo de sus compañeros en
@@ -33,7 +49,7 @@ class PursuitCommentRepository:
         *,
         limit: int = 200,
         offset: int = 0,
-    ) -> tuple[list[dict[str, Any]], int]:
+    ) -> tuple[list[ComentarioRow], int]:
         """Página de comentarios **desde el más reciente**, más el total del hilo.
 
         Se pagina desde el final porque es lo que un chat necesita: la primera
@@ -52,10 +68,10 @@ class PursuitCommentRepository:
                 "AND c.deleted_at IS NULL ORDER BY c.id DESC LIMIT %s OFFSET %s",
                 (organization_id, pursuit_id, limit, offset),
             )
-            items = rows_to_dicts(cur)
+            items = typed_rows(ComentarioRow, rows_to_dicts(cur))
         return items, int(total_row[0] if total_row else 0)
 
-    def get(self, organization_id: int, pursuit_id: int, comment_id: int) -> dict[str, Any] | None:
+    def get(self, organization_id: int, pursuit_id: int, comment_id: int) -> ComentarioRow | None:
         with connect_read() as conn:
             return self._get_scoped(conn, organization_id, pursuit_id, comment_id)
 
@@ -67,7 +83,7 @@ class PursuitCommentRepository:
         author_user_id: int,
         body: str,
         idempotency_key: str | None = None,
-    ) -> tuple[dict[str, Any], bool]:
+    ) -> tuple[ComentarioRow, bool]:
         """Inserta el comentario; reintentar con la misma clave devuelve el original.
 
         Mismo contrato que ``pursuit_events`` (índice único parcial sobre
@@ -119,7 +135,7 @@ class PursuitCommentRepository:
             )
             return int(getattr(cur, "rowcount", 0) or 0) > 0
 
-    def export_for_user(self, user_id: int) -> list[dict[str, Any]]:
+    def export_for_user(self, user_id: int) -> list[dict[str, object]]:
         """Comentarios escritos por el usuario (portabilidad RGPD)."""
         with connect_read() as conn:
             cur = conn.execute(
@@ -185,23 +201,23 @@ class PursuitCommentRepository:
 
     @staticmethod
     def _get_scoped(
-        conn: Any, organization_id: int, pursuit_id: int, comment_id: int
-    ) -> dict[str, Any] | None:
+        conn: _PgConnAdapter, organization_id: int, pursuit_id: int, comment_id: int
+    ) -> ComentarioRow | None:
         cur = conn.execute(
             _COMMENT_SELECT + "WHERE c.organization_id = %s AND c.pursuit_id = %s "
             "AND c.id = %s AND c.deleted_at IS NULL",
             (organization_id, pursuit_id, comment_id),
         )
-        rows = rows_to_dicts(cur)
+        rows = typed_rows(ComentarioRow, rows_to_dicts(cur))
         return rows[0] if rows else None
 
     @staticmethod
     def _by_idempotency_key(
-        conn: Any, pursuit_id: int, idempotency_key: str
-    ) -> dict[str, Any] | None:
+        conn: _PgConnAdapter, pursuit_id: int, idempotency_key: str
+    ) -> ComentarioRow | None:
         cur = conn.execute(
             _COMMENT_SELECT + "WHERE c.pursuit_id = %s AND c.idempotency_key = %s",
             (pursuit_id, idempotency_key),
         )
-        rows = rows_to_dicts(cur)
+        rows = typed_rows(ComentarioRow, rows_to_dicts(cur))
         return rows[0] if rows else None

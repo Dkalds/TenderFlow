@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from db.repositories import similares as repo
 from observability.logging import get_logger
@@ -218,7 +218,23 @@ class Predecesor:
     n: int
 
 
-def predecesor_de(objetivo: dict[str, Any]) -> Predecesor:
+class ExpedienteDePartida(TypedDict):
+    """Lo que :func:`predecesor_de` lee del expediente.
+
+    Lo cumplen las dos filas que se le pasan: la de ``db.repositories.similares``
+    y la de ``db.repositories.competencia_esperada``, que traen más columnas.
+    """
+
+    id_externo: str
+    titulo: str
+    descripcion: str | None
+    organo_id: int | None
+    organo_contratacion: str | None
+    cpv: str | None
+    fecha_publicacion: str | None
+
+
+def predecesor_de(objetivo: ExpedienteDePartida) -> Predecesor:
     """El contrato anterior del mismo objeto, del mismo órgano, si lo hay.
 
     ``objetivo`` es la fila del expediente: ``id_externo``, ``titulo``,

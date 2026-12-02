@@ -23,7 +23,7 @@ sobrevive al borrado. Sin ``user_id`` se comportan como antes.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from db import radar_dismissals, watchlist_empresas
 from db.repositories.api_keys import ApiKeyRepository
@@ -36,6 +36,10 @@ from db.repositories.pursuits import PursuitRepository
 from db.repositories.user_profiles import delete_user_profile, get_own_user_profile
 from db.repositories.watchlist import WatchlistRepository
 from db.totp import delete_totp
+
+if TYPE_CHECKING:
+    # Solo para la anotación: `export_follows` importa el módulo dentro de la función.
+    from db.repositories.follows import FollowRow
 
 _api_key_repo = ApiKeyRepository()
 _watchlist_repo = WatchlistRepository()
@@ -66,17 +70,17 @@ EXPORT_TOPES: dict[str, int] = {
 }
 
 
-def export_watchlist(user_id: int) -> list[dict[str, Any]]:
+def export_watchlist(user_id: int) -> list[dict[str, object]]:
     """Exporta las entradas de watchlist del usuario."""
     return _watchlist_repo.export_cpv(user_id)
 
 
-def export_watchlist_items(user_id: int) -> list[dict[str, Any]]:
+def export_watchlist_items(user_id: int) -> list[dict[str, object]]:
     """Exporta los favoritos de licitaciones (watchlist_items) del usuario."""
     return _watchlist_repo.export_items(user_id)
 
 
-def export_follows(user_id: int) -> list[dict[str, Any]]:
+def export_follows(user_id: int) -> list[FollowRow]:
     """Exporta los seguimientos unificados (``follows``) del usuario."""
     from db.repositories import follows
 
@@ -111,7 +115,7 @@ def export_user_notifications(user_id: int) -> list[dict[str, Any]]:
     return get_user_alerts(limit=5000, user_id=user_id)
 
 
-def export_feedback(user_id: int) -> list[dict[str, Any]]:
+def export_feedback(user_id: int) -> list[dict[str, object]]:
     """Exporta todo el ML feedback (anónimo, sin FK a usuario)."""
     return _feedback_repo.export_for_user(user_id, limit=EXPORT_TOPES["feedback"])
 

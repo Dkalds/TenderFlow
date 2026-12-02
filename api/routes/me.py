@@ -24,7 +24,7 @@ import io
 import json
 import re
 import zipfile
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response, StreamingResponse
@@ -40,7 +40,7 @@ from config.scoring_weights import validate_scoring_weights
 from db.audit import log_event
 from db.database import now_utc_iso
 from db.mcp_oauth import revocar_de_usuario as revocar_tokens_mcp
-from db.repositories.api_keys import ApiKeyRepository
+from db.repositories.api_keys import ApiKeyRepository, ClaveActiva
 from db.sessions import (
     list_active_sessions,
     revoke_all_sessions,
@@ -777,7 +777,7 @@ async def create_my_key(
 
     scopes = _validar_scopes(body.scopes, ctx)
 
-    def _crear() -> tuple[str, dict[str, Any] | None]:
+    def _crear() -> tuple[str, ClaveActiva | None]:
         raw = create_api_key(
             body.name,
             scopes=scopes,
@@ -805,10 +805,10 @@ async def create_my_key(
     )
     log.info("api_key_created", user_id=user_id, scoped=bool(scopes))
     return CreatedKey(
-        id=(fila or {}).get("id"),
+        id=fila["id"] if fila else None,
         name=body.name,
         api_key=raw,
-        expires_at=(fila or {}).get("expires_at"),
+        expires_at=fila["expires_at"] if fila else None,
     )
 
 

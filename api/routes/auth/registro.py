@@ -218,7 +218,7 @@ async def verify_email(
         return UserInfo(
             user_id=user_id,
             email=email,
-            display_name=(user or {}).get("display_name"),
+            display_name=user["display_name"] if user else None,
             is_admin=is_admin(user_id),
         )
 

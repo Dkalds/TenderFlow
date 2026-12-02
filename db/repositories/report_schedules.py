@@ -23,10 +23,10 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 from shared.dates import instante_utc
 
@@ -45,14 +45,46 @@ _COLS = (
 )
 
 
-def _fila(row: dict[str, Any]) -> dict[str, Any]:
+class _FilaCruda(TypedDict):
+    """``_COLS`` tal como las devuelve psycopg (las fechas son ``timestamptz``)."""
+
+    id: int
+    organization_id: int
+    tipo: str
+    activo: bool
+    dia_semana: int
+    hora_utc: int
+    destinatarios_json: str | None
+    ultimo_envio_at: datetime | None
+    ultimo_estado: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProgramacionInforme(TypedDict):
+    """Lo que lee el DTO ``ReportScheduleOut``; también la forma de los valores por defecto."""
+
+    organization_id: int
+    tipo: str
+    activo: bool
+    dia_semana: int
+    hora_utc: int
+    destinatarios: list[str] | None
+    ultimo_envio_at: str | None
+    ultimo_estado: str | None
+
+
+class ProgramacionRow(ProgramacionInforme):
+    """Una programación guardada: la forma del DTO más su id y sus fechas, en ISO."""
+
+    id: int
+    created_at: str
+    updated_at: str
+
+
+def _fila(row: _FilaCruda) -> ProgramacionRow:
     """Normaliza para el DTO: fechas a ISO y la lista de correos a `list[str]`."""
-    salida = dict(row)
-    for campo in ("ultimo_envio_at", "created_at", "updated_at"):
-        valor = salida.get(campo)
-        if isinstance(valor, datetime):
-            salida[campo] = valor.isoformat()
-    crudo = salida.pop("destinatarios_json", None)
+    crudo = row["destinatarios_json"]
     destinatarios: list[str] | None = None
     if crudo:
         try:
@@ -61,9 +93,22 @@ def _fila(row: dict[str, Any]) -> dict[str, Any]:
         except (TypeError, ValueError):
             # Un JSON corrupto no puede impedir leer la programación: se trata
             # como «sin lista», que cae en los owner/admin de la organización.
-            log.warning("report_schedule_destinatarios_invalidos", schedule_id=salida.get("id"))
-    salida["destinatarios"] = destinatarios
-    return salida
+            log.warning("report_schedule_destinatarios_invalidos", schedule_id=row["id"])
+    ultimo = row["ultimo_envio_at"]
+    # Mismo orden de claves que la fila, con `destinatarios` al final como antes.
+    return {
+        "id": row["id"],
+        "organization_id": row["organization_id"],
+        "tipo": row["tipo"],
+        "activo": row["activo"],
+        "dia_semana": row["dia_semana"],
+        "hora_utc": row["hora_utc"],
+        "ultimo_envio_at": ultimo.isoformat() if ultimo is not None else None,
+        "ultimo_estado": row["ultimo_estado"],
+        "created_at": row["created_at"].isoformat(),
+        "updated_at": row["updated_at"].isoformat(),
+        "destinatarios": destinatarios,
+    }
 
 
 def inicio_de_ventana(ahora: datetime, *, dia_semana: int, hora_utc: int) -> datetime:
@@ -79,14 +124,17 @@ def inicio_de_ventana(ahora: datetime, *, dia_semana: int, hora_utc: int) -> dat
     return candidato - timedelta(days=7) if candidato > ahora else candidato
 
 
-def get(organization_id: int, *, tipo: str = "pipeline_semanal") -> dict[str, Any] | None:
+def get(organization_id: int, *, tipo: str = "pipeline_semanal") -> ProgramacionRow | None:
     with connect_read() as c:
-        filas = rows_to_dicts(
-            c.execute(
-                f"SELECT {_COLS} FROM organization_report_schedules "
-                "WHERE organization_id = %s AND tipo = %s",
-                (organization_id, tipo),
-            )
+        filas = typed_rows(
+            _FilaCruda,
+            rows_to_dicts(
+                c.execute(
+                    f"SELECT {_COLS} FROM organization_report_schedules "
+                    "WHERE organization_id = %s AND tipo = %s",
+                    (organization_id, tipo),
+                )
+            ),
         )
     return _fila(filas[0]) if filas else None
 
@@ -99,7 +147,7 @@ def guardar(
     dia_semana: int,
     hora_utc: int,
     destinatarios: list[str] | None,
-) -> dict[str, Any]:
+) -> ProgramacionRow:
     """Alta o edición de la programación. Una fila por organización y tipo.
 
     **No toca `ultimo_envio_at`.** Cambiar el día o la hora no puede volver a
@@ -108,24 +156,27 @@ def guardar(
     """
     crudo = json.dumps(destinatarios, ensure_ascii=False) if destinatarios else None
     with connect() as c:
-        filas = rows_to_dicts(
-            c.execute(
-                "INSERT INTO organization_report_schedules "
-                " (organization_id, tipo, activo, dia_semana, hora_utc, destinatarios_json, "
-                "  updated_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s, now()) "
-                "ON CONFLICT ON CONSTRAINT uq_report_schedule_org_tipo DO UPDATE SET "
-                " activo = EXCLUDED.activo, dia_semana = EXCLUDED.dia_semana, "
-                " hora_utc = EXCLUDED.hora_utc, "
-                " destinatarios_json = EXCLUDED.destinatarios_json, updated_at = now() "
-                f"RETURNING {_COLS}",
-                (organization_id, tipo, activo, dia_semana, hora_utc, crudo),
-            )
+        filas = typed_rows(
+            _FilaCruda,
+            rows_to_dicts(
+                c.execute(
+                    "INSERT INTO organization_report_schedules "
+                    " (organization_id, tipo, activo, dia_semana, hora_utc, destinatarios_json, "
+                    "  updated_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, now()) "
+                    "ON CONFLICT ON CONSTRAINT uq_report_schedule_org_tipo DO UPDATE SET "
+                    " activo = EXCLUDED.activo, dia_semana = EXCLUDED.dia_semana, "
+                    " hora_utc = EXCLUDED.hora_utc, "
+                    " destinatarios_json = EXCLUDED.destinatarios_json, updated_at = now() "
+                    f"RETURNING {_COLS}",
+                    (organization_id, tipo, activo, dia_semana, hora_utc, crudo),
+                )
+            ),
         )
     return _fila(filas[0])
 
 
-def pendientes(ahora: datetime | None = None) -> list[dict[str, Any]]:
+def pendientes(ahora: datetime | None = None) -> list[ProgramacionRow]:
     """Programaciones activas cuya ventana está abierta y sin enviar.
 
     Ver la cabecera del módulo: el filtro de «ya enviado» va aquí y no en el
@@ -133,35 +184,38 @@ def pendientes(ahora: datetime | None = None) -> list[dict[str, Any]]:
     """
     instante = (ahora or datetime.now(UTC)).astimezone(UTC)
     with connect_read() as c:
-        filas = rows_to_dicts(
-            c.execute(
-                # El filtro es sólo `activo` (índice parcial de v132) y la
-                # ventana se decide en Python. Filtrar además por
-                # `hora_utc <= EXTRACT(HOUR)` parecía barato y estaba **mal**:
-                # una programación de los lunes a las 20:00 desaparecía en la
-                # pasada de las 03:00 del martes, que es exactamente cuando su
-                # ventana sigue abierta. La tabla tiene como mucho una fila por
-                # organización activa, así que no hay nada que optimizar aquí.
-                # **Sin `LIMIT`**, y el motivo merece quedar escrito porque se
-                # intentó dos veces al revés. El tope se aplica en SQL y la
-                # ventana se decide en Python, así que cualquier tope corta
-                # antes de saber a quién le toca: con `ORDER BY
-                # organization_id` las organizaciones de id alto no recibían
-                # informe **nunca**, y cambiarlo a `ultimo_envio_at NULLS
-                # FIRST` sólo movió la inanición —una organización cuyo envío
-                # falla siempre se queda con `ultimo_envio_at` a NULL y ocupa
-                # la cabeza de la lista para siempre—.
-                #
-                # La tabla tiene como mucho una fila por organización **con el
-                # informe activo**, y son filas pequeñas. Leerlas todas es más
-                # barato que el fallo silencioso que evita.
-                f"SELECT {_COLS} FROM organization_report_schedules "
-                "WHERE activo ORDER BY organization_id",
-                (),
-            )
+        filas = typed_rows(
+            _FilaCruda,
+            rows_to_dicts(
+                c.execute(
+                    # El filtro es sólo `activo` (índice parcial de v132) y la
+                    # ventana se decide en Python. Filtrar además por
+                    # `hora_utc <= EXTRACT(HOUR)` parecía barato y estaba **mal**:
+                    # una programación de los lunes a las 20:00 desaparecía en la
+                    # pasada de las 03:00 del martes, que es exactamente cuando su
+                    # ventana sigue abierta. La tabla tiene como mucho una fila por
+                    # organización activa, así que no hay nada que optimizar aquí.
+                    # **Sin `LIMIT`**, y el motivo merece quedar escrito porque se
+                    # intentó dos veces al revés. El tope se aplica en SQL y la
+                    # ventana se decide en Python, así que cualquier tope corta
+                    # antes de saber a quién le toca: con `ORDER BY
+                    # organization_id` las organizaciones de id alto no recibían
+                    # informe **nunca**, y cambiarlo a `ultimo_envio_at NULLS
+                    # FIRST` sólo movió la inanición —una organización cuyo envío
+                    # falla siempre se queda con `ultimo_envio_at` a NULL y ocupa
+                    # la cabeza de la lista para siempre—.
+                    #
+                    # La tabla tiene como mucho una fila por organización **con el
+                    # informe activo**, y son filas pequeñas. Leerlas todas es más
+                    # barato que el fallo silencioso que evita.
+                    f"SELECT {_COLS} FROM organization_report_schedules "
+                    "WHERE activo ORDER BY organization_id",
+                    (),
+                )
+            ),
         )
 
-    listas: list[dict[str, Any]] = []
+    listas: list[ProgramacionRow] = []
     for cruda in filas:
         fila = _fila(cruda)
         ventana = inicio_de_ventana(

@@ -141,6 +141,19 @@ class SenalPliego(TypedDict):
     merged_at: str | None
 
 
+class LicitacionPorEtiquetar(TypedDict):
+    """La metadata del anuncio con la que el LLM clasifica una licitación."""
+
+    id_externo: str
+    titulo: str | None
+    descripcion: str | None
+    cpv: str | None
+    importe: float | None
+    organo_contratacion: str | None
+    estado: str | None
+    fecha_publicacion: str | None
+
+
 class SenalParaMerge(TypedDict):
     """Una fila de :meth:`TecnologiaPliegoRepository.list_signals_for_merge`."""
 
@@ -459,7 +472,7 @@ class TecnologiaPliegoRepository:
 
     def list_metadata_pending_llm_signal(
         self, *, signal_version: str, method: str = "llm_metadata", limit: int = 200
-    ) -> list[dict[str, Any]]:
+    ) -> list[LicitacionPorEtiquetar]:
         """Licitaciones sin señal ``method`` vigente, con la metadata que basta
         para clasificarlas.
 
@@ -493,7 +506,7 @@ class TecnologiaPliegoRepository:
                 "LIMIT %s",
                 (method, signal_version, max(1, min(int(limit), 5000))),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(LicitacionPorEtiquetar, rows_to_dicts(cur))
 
     def tamanos_estratos_muestra(self) -> dict[str, int]:
         """Tamaño de cada estrato de la muestra F2 (spec §3.2) sobre TODA
@@ -514,7 +527,7 @@ class TecnologiaPliegoRepository:
         semilla: str,
         signal_version: str,
         method: str = "llm_metadata",
-    ) -> list[dict[str, Any]]:
+    ) -> list[LicitacionPorEtiquetar]:
         """La muestra estratificada de F2 (spec §3.2), acotada a lo pendiente.
 
         Selección determinista dentro de cada estrato: ``row_number() OVER
@@ -586,7 +599,7 @@ class TecnologiaPliegoRepository:
                     "signal_version": signal_version,
                 },
             )
-            return rows_to_dicts(cur)
+            return typed_rows(LicitacionPorEtiquetar, rows_to_dicts(cur))
 
     def list_signals_for_merge(
         self, *, min_score: float, licitacion_ids: list[str] | None = None

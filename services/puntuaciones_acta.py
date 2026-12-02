@@ -55,7 +55,7 @@ from typing import TYPE_CHECKING, Final
 
 from config.settings import settings
 from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
-from db.repositories.documentos import TIPO_ACTA, DocumentosRepository
+from db.repositories.documentos import TIPO_ACTA, DocumentosRepository, PaginaConCita
 from db.repositories.puntuaciones_acta import (
     ActaStatus,
     PuntuacionDeLicitador,
@@ -315,7 +315,7 @@ def _motivo_sin_texto(licitacion_id: str) -> str | None:
     return _SIN_TEXTO if "sin_texto" in estados else _NO_SOPORTADO
 
 
-def _preguntar_al_modelo(licitacion_id: str, paginas: list[dict[str, object]], model: str) -> str:
+def _preguntar_al_modelo(licitacion_id: str, paginas: list[PaginaConCita], model: str) -> str:
     """Una llamada al modelo con tope de tiempo; ``TimeoutError`` si lo vence."""
     from services.rag.fact_sheet import _llamar_modelo
 

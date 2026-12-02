@@ -63,7 +63,9 @@ async def get_items(
     if organization_id is not None:
         await run_db(claim_legacy_scope, int(ctx["user_id"]))
     items = await run_db(_repo.list_items, int(ctx["user_id"]), ctx["organization_id"])
-    return WatchlistFavoritesResult(items=[WatchlistFavoriteItem(**item) for item in items])
+    return WatchlistFavoritesResult(
+        items=[WatchlistFavoriteItem.model_validate(item) for item in items]
+    )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Añadir un favorito")

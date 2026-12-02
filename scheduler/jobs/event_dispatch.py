@@ -528,7 +528,7 @@ def _email_de(destinatario: Destinatario) -> str | None:
     from db.users import get_user_by_id
 
     usuario = get_user_by_id(int(destinatario.user_id))
-    email = (usuario or {}).get("email")
+    email = usuario["email"] if usuario else None
     return str(email) if email else None
 
 

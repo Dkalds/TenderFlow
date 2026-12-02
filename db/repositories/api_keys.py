@@ -2,13 +2,41 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
 
 from db.database import connect, connect_read, get_table_columns, now_utc_iso
 from db.repositories.base import rows_to_dicts
 from observability.logging import get_logger
 
 log = get_logger(__name__)
+
+
+class ClaveActiva(TypedDict):
+    """Lo que devuelve :meth:`ApiKeyRepository.get_by_hash` (nunca el hash)."""
+
+    id: int
+    #: Texto ISO; ``None`` si no caduca o si el esquema aún no tiene la columna.
+    expires_at: str | None
+    user_id: int | None
+    scopes: str
+
+
+class ClaveRotable(TypedDict):
+    """Lo que devuelve :meth:`ApiKeyRepository.get_rotatable`."""
+
+    user_id: int | None
+    name: str
+    scopes: str
+    expires_at: str | None
+
+
+class ClaveRevocada(TypedDict):
+    """Lo que devuelve :meth:`ApiKeyRepository.revoke_by_id`."""
+
+    id: int
+    name: str
+    user_id: int | None
+
 
 # Columnas de ``api_keys``, leídas una vez por proceso: ``get_by_hash`` corre en
 # cada petición con API key y la consulta a ``information_schema`` costaba un
@@ -20,7 +48,7 @@ _COLUMNAS_API_KEYS: frozenset[str] | None = None
 class ApiKeyRepository:
     # ── Lookups ──────────────────────────────────────────────
 
-    def get_by_hash(self, key_hash: str) -> dict[str, Any] | None:
+    def get_by_hash(self, key_hash: str) -> ClaveActiva | None:
         global _COLUMNAS_API_KEYS
         with connect_read() as c:
             cols_info = _COLUMNAS_API_KEYS
@@ -57,7 +85,7 @@ class ApiKeyRepository:
             row = c.execute("SELECT key_hash FROM api_keys WHERE id = %s", (key_id,)).fetchone()
         return str(row[0]) if row else None
 
-    def get_rotatable(self, key_id: int) -> dict[str, Any] | None:
+    def get_rotatable(self, key_id: int) -> ClaveRotable | None:
         """Devuelve ``{user_id, name, scopes, expires_at}`` de una key rotable, o ``None``.
 
         Rotable = existe, sigue activa y no ha caducado. El filtro no es
@@ -258,7 +286,7 @@ class ApiKeyRepository:
             )
             return bool(cur.rowcount)
 
-    def revoke_by_id(self, key_id: int) -> dict[str, Any] | None:
+    def revoke_by_id(self, key_id: int) -> ClaveRevocada | None:
         """Revoca una API key por su ID interno, sea de quien sea.
 
         Es la revocación de administración: no filtra por dueño, al contrario

@@ -5,7 +5,10 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 #: La forma de una fila tipada (un ``TypedDict`` declarado junto a su SELECT).
 RowT = TypeVar("RowT", bound=Mapping[str, object])
@@ -290,7 +293,7 @@ def typed_rows(row_type: type[RowT], rows: list[dict[str, Any]]) -> list[RowT]:
     return cast("list[RowT]", rows)
 
 
-def count_where(conn: Any, table: str, where: str, params: tuple[Any, ...]) -> int:
+def count_where(conn: _PgConnAdapter, table: str, where: str, params: tuple[object, ...]) -> int:
     """SELECT COUNT(*) con cláusula WHERE opcional. Tabla whitelisted."""
     if table not in _ALLOWED_TABLES:
         raise ValueError(f"Tabla no permitida: {table!r}")
@@ -332,7 +335,7 @@ def _loose_scan_cte(table: str, col: str, *, seed: str) -> str:
     )
 
 
-def loose_distinct_strings(conn: Any, table: str, col: str) -> list[str]:
+def loose_distinct_strings(conn: _PgConnAdapter, table: str, col: str) -> list[str]:
     """Valores distintos no vacíos de ``col``, ordenados.
 
     Semilla ``col > ''``: es la forma sargable de "ni NULL ni cadena vacía"
@@ -350,7 +353,7 @@ def loose_distinct_strings(conn: Any, table: str, col: str) -> list[str]:
     return [str(r[0]) for r in rows]
 
 
-def loose_distinct_count(conn: Any, table: str, col: str) -> int:
+def loose_distinct_count(conn: _PgConnAdapter, table: str, col: str) -> int:
     """Número de valores distintos de ``col``, equivalente a ``COUNT(DISTINCT col)``.
 
     Semilla ``MIN(col)`` y no ``col > ''`` como en

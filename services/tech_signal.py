@@ -17,7 +17,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Iterable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from config.keywords import (
     KEYWORDS_DE_TRAMITACION,
@@ -28,6 +28,9 @@ from config.keywords import (
 )
 from db.database import now_utc_iso
 from db.events import append_event
+
+if TYPE_CHECKING:
+    from db.repositories.documentos import PaginaConCita
 from db.repositories.tecnologia_pliego import (
     SenalParaMerge,
     TechSignal,
@@ -101,7 +104,7 @@ def _ambigua_en_pliego(termino: str) -> bool:
     return es_ambigua(termino) or termino.casefold() in KEYWORDS_DE_TRAMITACION
 
 
-def score_documents(pages: list[dict[str, Any]]) -> dict[str, TechSignal]:
+def score_documents(pages: list[PaginaConCita]) -> dict[str, TechSignal]:
     """Puntúa cada tecnología por menciones ponderadas por tipo de documento.
 
     ``pages`` es la salida de ``DocumentosRepository.list_pages_by_licitacion``
