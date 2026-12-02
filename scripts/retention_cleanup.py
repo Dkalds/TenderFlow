@@ -33,6 +33,11 @@ def _plazo(tabla: str) -> int:
     return next(r.dias for r in POLITICA_RETENCION if r.tabla == tabla)
 
 
+def _corte(dias: int) -> str:
+    """``>90d``, o ``sin purga`` con 0: un ``>0d`` se lee como «borra todo»."""
+    return "sin purga" if dias == 0 else f">{dias}d"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Purga de datos históricos por política de retención"
@@ -80,13 +85,13 @@ def main() -> int:
 
     mode = "APLICANDO" if args.apply else "DRY-RUN"
     print(f"\n[retention] {mode} — política de retención de datos")
-    print(f"  extraction_runs:      >{args.runs_days}d")
-    print(f"  audit_log:            >{args.audit_days}d")
-    print(f"  failed_extractions:   >{args.dlq_days}d (solo resueltos)")
-    print(f"  licitaciones_history: >{args.history_days}d")
-    print(f"  access_log:           >{args.access_days}d")
-    print(f"  idempotency_keys:     >{args.idempotency_days}d")
-    print(f"  webhook_deliveries:   >{args.webhook_deliveries_days}d")
+    print(f"  extraction_runs:      {_corte(args.runs_days)}")
+    print(f"  audit_log:            {_corte(args.audit_days)}")
+    print(f"  failed_extractions:   {_corte(args.dlq_days)} (solo resueltos)")
+    print(f"  licitaciones_history: {_corte(args.history_days)}")
+    print(f"  access_log:           {_corte(args.access_days)}")
+    print(f"  idempotency_keys:     {_corte(args.idempotency_days)}")
+    print(f"  webhook_deliveries:   {_corte(args.webhook_deliveries_days)}")
     print("  rate_limits:          expiradas")
     print()
 

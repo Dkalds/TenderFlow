@@ -351,21 +351,27 @@ def run_retention(
         )
     ]
 
+    # Un plazo de 0 días no purga la tabla (lo decide `purgar_por_fecha`).
     results.update(purgar_por_fecha(rules, dlq_days=dlq_days, apply=apply))
 
     # `users`: solo las altas cerradas que nadie verificó, por camino propio
     # (`db.email_verification`). Fuera del `with` de arriba porque abre su
     # propia transacción; un fallo aquí se anota como -1, como el resto.
     dias_altas = _plazo("users")
-    try:
-        from db.email_verification import delete_stale_unverified
+    if dias_altas == 0:
+        # Mismo criterio que `purgar_por_fecha`: 0 es «sin purga», no «todas».
+        log.info("retention.table_disabled", table="users", apply=apply)
+        results["users"] = 0
+    else:
+        try:
+            from db.email_verification import delete_stale_unverified
 
-        n_altas = delete_stale_unverified(dias_altas, apply=apply)
-        results["users"] = n_altas
-        log.info("retention.table", table="users", count=n_altas, days=dias_altas, apply=apply)
-    except Exception:
-        log.warning("retention.table_failed", table="users", exc_info=True)
-        results["users"] = -1
+            n_altas = delete_stale_unverified(dias_altas, apply=apply)
+            results["users"] = n_altas
+            log.info("retention.table", table="users", count=n_altas, days=dias_altas, apply=apply)
+        except Exception:
+            log.warning("retention.table_failed", table="users", exc_info=True)
+            results["users"] = -1
 
     total = sum(v for v in results.values() if v >= 0)
     log.info("retention.done", total=total, apply=apply, tables=list(results.keys()))
