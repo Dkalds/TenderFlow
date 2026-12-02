@@ -14,8 +14,8 @@ import type { TimelineItem } from "./types";
 export type DireccionOrden = "asc" | "desc";
 
 /**
- * Anchos como clases y no como `style`: cada estilo en línea ata `style-src` a
- * `'unsafe-inline'` (scripts/check_inline_styles.py). Cadenas literales, para
+ * Anchos como clases y no como `style`: `style-src` no lleva `'unsafe-inline'`
+ * (C2.8, scripts/check_inline_styles.py). Cadenas literales, para
  * que el JIT de Tailwind las vea.
  */
 export const COLUMNAS: {

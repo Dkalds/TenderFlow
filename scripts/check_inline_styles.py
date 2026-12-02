@@ -1,9 +1,10 @@
 """Ratchet de atributos ``style`` en el JSX que llega al navegador (C2.8).
 
-C2.8 pide quitar ``'unsafe-inline'`` de ``style-src``. En CSP nivel 3, en cuanto
-``style-src`` lleva un nonce o un hash el navegador **ignora**
-``'unsafe-inline'``, así que la corrección parcial no endurece nada: rompe lo que
-no lleve nonce.
+C2.8: ``style-src`` va sin ``'unsafe-inline'`` en producción desde el
+2026-12-02 (nonce donde la página lo lleva; solo ``'self'`` en lo
+prerenderizado). Un atributo ``style`` que llegue en el HTML del servidor, o un
+``<style>`` sin nonce, **no se aplica**: la pantalla se rompe en producción, y
+en desarrollo, que conserva ``'unsafe-inline'``, no se ve.
 
 Qué bloquea de verdad
 ---------------------
@@ -49,11 +50,11 @@ a la política actual, que da cero violaciones de estilo.
 Las imágenes de ``next/og`` (``opengraph-image.tsx``) se renderizan a PNG en el
 servidor y no llegan al DOM: no cuentan.
 
-Por eso este control no cambia la cabecera. Cuenta los atributos ``style`` del
-JSX que sí llega al navegador, y el número **solo puede bajar**: cada uno es un
-candidato a romper una pantalla en cuanto se renderice en servidor, y qué se
-renderiza en servidor cambia con cada prefetch (S7.1). Llegar a cero no basta
-para quitar ``'unsafe-inline'``: queda todo lo de arriba.
+Este control cuenta los atributos ``style`` del JSX que sí llega al navegador,
+y el número **solo puede bajar**: cada uno es un candidato a romper una
+pantalla en cuanto se renderice en servidor, y qué se renderiza en servidor
+cambia con cada prefetch (S7.1). Los que quedan hoy se pintan en el cliente
+(por CSSOM, que ``style-src`` no gobierna) y la medición no los vio violar.
 
 Para repetir la medición: en ``web/src/proxy.ts``, ``style-src 'self'
 'report-sample'`` más ``'nonce-${nonce}'`` cuando haya nonce; ``npm run build``
@@ -96,8 +97,8 @@ _RENDER_A_IMAGEN = re.compile(r"""from\s+["']next/og["']""")
 #: y `--hitos`.
 #: **Solo puede bajar.**
 #:
-#: Subirlo es declarar que se acepta seguir con `'unsafe-inline'` en
-#: `style-src`, y eso no se hace de pasada.
+#: Subirlo es añadir un atributo `style` que, si alguna vez se pinta en
+#: servidor, la CSP de producción no aplicará; eso no se hace de pasada.
 MAX_ESTILOS_INLINE = 36
 
 
@@ -128,8 +129,8 @@ def main() -> int:
     if total > MAX_ESTILOS_INLINE:
         print(
             f"\nERROR: {total - MAX_ESTILOS_INLINE} estilo/s inline nuevo/s. "
-            "Cada uno aleja el momento en que `style-src` puede dejar de llevar "
-            "`'unsafe-inline'` (C2.8). Usá una clase de Tailwind (con un valor "
+            "`style-src` no lleva `'unsafe-inline'` en producción (C2.8): si se "
+            "pinta en servidor, no se aplica. Usá una clase de Tailwind (con un valor "
             "calculado, una tabla de clases literales) o un atributo de "
             "presentación SVG; una custom property puesta con `style` sigue "
             "siendo un atributo `style`.",
@@ -141,13 +142,6 @@ def main() -> int:
         print(f"\nEl techo se puede bajar a {total}: actualizá MAX_ESTILOS_INLINE en este script.")
         return 1
 
-    if total == 0:
-        print(
-            "\nCero atributos `style` en el JSX: falta lo que no es JSX del repo "
-            "(sonner, next-themes, `global-error.tsx`, Radix, `next/image`; ver "
-            "el docstring) antes "
-            "de quitar `'unsafe-inline'` de `style-src` en `web/src/proxy.ts`."
-        )
     return 0
 
 

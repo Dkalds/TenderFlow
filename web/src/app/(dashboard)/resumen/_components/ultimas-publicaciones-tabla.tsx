@@ -31,8 +31,8 @@ function PuntoNueva({ nueva }: { nueva: boolean }) {
 
 /**
  * Barra del importe. SVG con atributos y no un ancho en un estilo en línea: el
- * ancho cambia por fila y un estilo en línea más alejaría el día en que
- * `style-src` deje de llevar `'unsafe-inline'` (scripts/check_inline_styles.py).
+ * ancho cambia por fila, y `style-src` no lleva `'unsafe-inline'`: un estilo en
+ * línea pintado en servidor se bloquearía (C2.8, scripts/check_inline_styles.py).
  * La usa también la cola de cierre (`cola-cierre.tsx`): el mismo importe se
  * lee con la misma barra en toda la pantalla.
  */

@@ -25,11 +25,11 @@ import { RUTA_TUNEL_SENTRY } from "./src/lib/sentry-opciones";
  * (`default-src 'none'`) pensado para respuestas JSON—, así que ahí conviven
  * las dos fuentes.
  *
- * El relajamiento que importa del CSP de páginas es `style-src
- * 'unsafe-inline'`: sonner y next-themes inyectan `<style>` sin nonce, y el
- * HTML del servidor lleva atributos `style` propios y de Radix (lo medido, en
- * el comentario C2.8 de `src/proxy.ts`). El riesgo residual es acotado porque `script-src` sí es
- * estricto. (`'unsafe-eval'` aparece solo en desarrollo; `img-src` y `font-src`
+ * `style-src` va sin `'unsafe-inline'` en producción: nonce donde la página lo
+ * lleva y solo `'self'` en lo prerenderizado (lo medido, en el comentario C2.8
+ * de `src/proxy.ts`). El relajamiento que queda es `script-src 'unsafe-inline'`
+ * en lo prerenderizado, que no puede llevar nonce. (`'unsafe-eval'` y
+ * `style-src 'unsafe-inline'` aparecen solo en desarrollo; `img-src` y `font-src`
  * admiten además `data:`, y `img-src` el CDN de avatares de Google.)
  */
 const nextConfig: NextConfig = {

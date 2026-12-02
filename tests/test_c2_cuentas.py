@@ -325,15 +325,15 @@ class TestReintentoDeWebhooks:
 
 
 class TestCspEstilosInline:
-    """C2.8 — el bloqueo medido, y por qué la corrección parcial es peor."""
+    """C2.8 — `style-src` sin `'unsafe-inline'`, y lo que lo mantiene así."""
 
     def test_el_ratchet_solo_baja(self) -> None:
         from scripts.check_inline_styles import MAX_ESTILOS_INLINE, contar
 
         total = sum(contar().values())
         assert total <= MAX_ESTILOS_INLINE, (
-            f"{total - MAX_ESTILOS_INLINE} estilo/s inline nuevo/s: cada uno aleja "
-            "el momento en que `style-src` puede dejar de llevar `'unsafe-inline'`"
+            f"{total - MAX_ESTILOS_INLINE} estilo/s inline nuevo/s: `style-src` no "
+            "lleva `'unsafe-inline'`, y si se pinta en servidor no se aplica"
         )
 
     def test_cuenta_lo_que_llega_al_dom_y_no_lo_que_se_pinta_a_png(
@@ -390,8 +390,8 @@ class TestCspEstilosInline:
                 f"{declarada.group(1)}: se han separado"
             )
 
-    def test_el_csp_explica_por_que_sigue_unsafe_inline(self) -> None:
-        """Un relajamiento sin motivo escrito se hereda sin revisarse."""
+    def test_el_csp_explica_su_style_src(self) -> None:
+        """Lo que la política bloquea y lo que la vigila, escrito junto a ella."""
         from pathlib import Path
 
         proxy = (Path(__file__).resolve().parent.parent / "web" / "src" / "proxy.ts").read_text(

@@ -4,10 +4,7 @@ import { cn } from "@/lib/utils";
  * Barras de carga de las dos listas del Radar.
  *
  * Existe porque el mismo bloque estaba copiado en `radar-lista.tsx` y en
- * `radar-proximas.tsx`, con la única diferencia del número de barras. Cada copia
- * llevaba su propio atributo de estilo en línea, y ese atributo es lo que
- * mantiene `style-src` atado a `'unsafe-inline'` (C2.8): un desvanecido
- * duplicado costaba dos, y aquí cuesta uno.
+ * `radar-proximas.tsx`, con la única diferencia del número de barras.
  *
  * La lista se difumina hacia abajo (un 7 % menos de opacidad por barra), para
  * que el esqueleto sugiera continuidad en vez de un bloque plano. Las opacidades
