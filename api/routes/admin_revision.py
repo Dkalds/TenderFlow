@@ -25,7 +25,7 @@ id del administrador, nunca su correo (ADR-030 §D).
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Literal, SupportsFloat
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from pydantic import BaseModel, Field
@@ -166,7 +166,7 @@ def _txt(valor: object) -> str | None:
     return None if valor is None else str(valor)
 
 
-def _num(valor: Any) -> float | None:
+def _num(valor: SupportsFloat | None) -> float | None:
     return None if valor is None else float(valor)
 
 

@@ -29,7 +29,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from decimal import Decimal
+from typing import Literal
 
 from db.events import append_domain_event, get_events
 from db.repositories.organization_nifs import OrganizationNifRepository
@@ -133,10 +134,12 @@ def resultado_sugerido(
     return sugerir_resultado(adjudicatarios, identidad_fiscal(organization_id))
 
 
-def _formatear_importe(valor: Any) -> str | None:
+def _formatear_importe(valor: object) -> str | None:
+    if not isinstance(valor, int | float | str | Decimal):
+        return None
     try:
         numero = float(valor)
-    except (TypeError, ValueError):
+    except ValueError:
         return None
     return f"{numero:,.0f} EUR".replace(",", ".")
 

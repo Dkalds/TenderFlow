@@ -221,10 +221,12 @@ def etiqueta_de_regla(
     return " · ".join(partes) or "tu regla"
 
 
-def _importe(valor: Any) -> str:
+def _importe(valor: object) -> str:
+    if not isinstance(valor, int | float | str | Decimal):
+        return "—"
     try:
         numero = float(valor)
-    except (TypeError, ValueError):
+    except ValueError:
         return "—"
     return f"{numero:,.0f} €".replace(",", ".")
 
