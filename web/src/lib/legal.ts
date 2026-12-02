@@ -1,4 +1,4 @@
-import { esValorLegalPlaceholder } from "./legal-placeholder";
+import { esNifValido, esValorLegalPlaceholder } from "./legal-placeholder";
 
 /**
  * Identidad del responsable del tratamiento.
@@ -43,8 +43,10 @@ function valorLegal(bruto: string | undefined): string | null {
 /** Razón social o nombre del responsable. `null` si el entorno no lo define. */
 export const LEGAL_RESPONSABLE: string | null = valorLegal(process.env.NEXT_PUBLIC_LEGAL_RESPONSABLE);
 
-/** NIF/CIF del responsable. */
-export const LEGAL_NIF: string | null = valorLegal(process.env.NEXT_PUBLIC_LEGAL_NIF);
+/** NIF/CIF del responsable; `null` también si no pasa la letra de control. */
+export const LEGAL_NIF: string | null = esNifValido(process.env.NEXT_PUBLIC_LEGAL_NIF)
+  ? valorLegal(process.env.NEXT_PUBLIC_LEGAL_NIF)
+  : null;
 
 /** Domicilio a efectos de notificaciones. */
 export const LEGAL_DOMICILIO: string | null = valorLegal(process.env.NEXT_PUBLIC_LEGAL_DOMICILIO);

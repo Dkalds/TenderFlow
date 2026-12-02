@@ -4,7 +4,7 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 import { legacyRedirects, redirectsDeEspaciosAbsorbidos, SUBRUTAS_MOVIDAS } from "./src/lib/space-views";
 // Ruta relativa y no alias `@/`: los `paths` de tsconfig no se aplican al
 // cargar este fichero, igual que con `space-views` de arriba.
-import { esValorLegalPlaceholder } from "./src/lib/legal-placeholder";
+import { esNifValido, esValorLegalPlaceholder } from "./src/lib/legal-placeholder";
 import { RUTA_TUNEL_SENTRY } from "./src/lib/sentry-opciones";
 
 /**
@@ -148,8 +148,11 @@ const nextConfig: NextConfig = {
         NEXT_PUBLIC_CONTACT_EMAIL: process.env.NEXT_PUBLIC_CONTACT_EMAIL,
       };
       const invalidas = Object.entries(legales)
-        .filter(([, valor]) => esValorLegalPlaceholder(valor))
-        .map(([nombre, valor]) => (valor?.trim() ? `${nombre} (valor de relleno)` : nombre));
+        .filter(
+          ([nombre, valor]) =>
+            esValorLegalPlaceholder(valor) || (nombre === "NEXT_PUBLIC_LEGAL_NIF" && !esNifValido(valor)),
+        )
+        .map(([nombre, valor]) => (valor?.trim() ? `${nombre} (valor de relleno o no válido)` : nombre));
       if (invalidas.length > 0) {
         throw new Error(
           `Variables del aviso legal sin un valor real en el proyecto de Vercel: ${invalidas.join(", ")}. ` +
