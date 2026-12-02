@@ -388,6 +388,17 @@ termina bien y nunca ha dejado cursor: no ha leído ni un aviso de su feed
 (`euskadi_rss` hasta el 2026-12-01, porque no sabía leer sus enlaces). Se
 diagnostica pasando el feed real por el conector, no relanzando la pasada.
 
+Hay dos casos que solo avisan durante las 24 h siguientes a que el healthcheck
+los vea por primera vez (`VENTANA_AVISO_UNICO_HORAS`; la marca se guarda en
+`job_locks`, con nombre `healthcheck:…`) y después pasan a
+`info.fuentes_frescura`. El
+primero es una fuente opcional atrasada, que queda en `atrasadas_ya_avisadas`:
+se decide una vez si se arregla o se apaga (una fuente apagada escribe
+`disabled` y no avisa). El segundo es `lote_interrumpido:bulk_YYYYMM`, un lote histórico
+que lleva más de 12 h en `running`: la pasada murió y dejó el mes a medias; se
+relanza el mes. Después queda en `lotes_interrumpidos_ya_avisados`. Una fuente
+obligatoria atrasada avisa mientras dure.
+
 Hasta el 2026-11-04 había además `check_daily_lag`,
 `check_daily_consecutive_failures` y `check_ml_model_staleness` en
 `observability/alerts.py`, pero nada los llamaba: se retiraron. La frescura por

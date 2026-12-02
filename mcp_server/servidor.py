@@ -594,6 +594,10 @@ def _pagina_consentimiento(
             "default-src 'none'; style-src 'unsafe-inline'; "
             f"form-action 'self' {origen_destino}; frame-ancestors 'none'"
         ),
+        # Con el `no-referrer` global, Chrome envía `Origin: null` en el POST del
+        # formulario y `consentimiento` lo rechaza (403): esta página necesita
+        # mandar su origen al mismo sitio, sin filtrar la URL a terceros.
+        "Referrer-Policy": "same-origin",
     }
     return HTMLResponse(cuerpo, status_code=status_code, headers=cabeceras)
 

@@ -176,3 +176,113 @@ def test_el_paso_corre_una_vez_al_dia(monkeypatch):
     assert pipeline._run_documentacion_avisos() == "ok"
     assert ventanas == [("documentacion_avisos", 24 * 60 * 60)]
     assert llamadas == ["emitir"]
+
+
+# ── El productor, con la BD sustituida ───────────────────────────────────────
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    """Documentos y miembros de mentira, y un outbox en memoria."""
+    import db.events as eventos
+    from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
+    from db.repositories.organizations import OrganizationRepository
+
+    estado: dict = {"documentos": [], "miembros": {}, "eventos": []}
+
+    def append(event_type, aggregate_id, aggregate_type, payload, *, organization_id=None):
+        estado["eventos"].append(
+            {
+                "event_type": event_type,
+                "aggregate_type": aggregate_type,
+                "aggregate_id": aggregate_id,
+                "payload": payload,
+                "organization_id": organization_id,
+            }
+        )
+
+    def get(aggregate_type, aggregate_id, *, event_type=None, limit=1000):
+        return [
+            e
+            for e in estado["eventos"]
+            if (e["aggregate_type"], e["aggregate_id"]) == (aggregate_type, aggregate_id)
+            and event_type in (None, e["event_type"])
+        ]
+
+    monkeypatch.setattr(eventos, "append_domain_event", append)
+    monkeypatch.setattr(eventos, "get_events", get)
+    monkeypatch.setattr(
+        OrganizationCapabilitiesRepository,
+        "documentos_que_caducan_hasta",
+        lambda _self, _hasta: estado["documentos"],
+    )
+    monkeypatch.setattr(
+        OrganizationRepository,
+        "list_members",
+        lambda _self, org: estado["miembros"].get(org, []),
+    )
+    return estado
+
+
+def _owner(user_id: int) -> dict:
+    return {"user_id": user_id, "status": "active", "role": "owner"}
+
+
+def test_dos_documentos_de_la_misma_organizacion_y_fecha_avisan_cada_uno(outbox):
+    from services.documentacion_caducidad import emitir_avisos_de_caducidad
+
+    outbox["miembros"] = {1: [_owner(5)]}
+    outbox["documentos"] = [
+        {"organization_id": 1, "nombre": "ISO 9001", "tipo": None, "vigente_hasta": _en(20)},
+        {"organization_id": 1, "nombre": "ROLECE", "tipo": "rolece", "vigente_hasta": _en(20)},
+    ]
+
+    assert emitir_avisos_de_caducidad(HOY) == 2
+    assert emitir_avisos_de_caducidad(HOY) == 0  # el mismo umbral no se repite
+
+    primero, segundo = (e["payload"] for e in outbox["eventos"])
+    assert primero["documento_id"] != segundo["documento_id"]
+    # Sin tipo es una certificación técnica, que es lo que guarda el perfil por defecto.
+    assert (primero["tipo"], primero["categoria"]) == ("certificacion_tecnica", "tecnica")
+    assert primero["seguidores"] == [{"user_id": 5, "organization_id": 1}]
+    # El agregado ya está escrito en producción: cambiarlo reenvía todos los avisos.
+    assert {e["aggregate_type"] for e in outbox["eventos"]} == {"documento_organizacion"}
+
+
+def test_una_organizacion_sin_quien_renueve_no_corta_el_barrido(outbox):
+    from services.documentacion_caducidad import emitir_avisos_de_caducidad
+
+    outbox["miembros"] = {
+        1: [{"user_id": 4, "status": "active", "role": "member"}],
+        2: [_owner(6)],
+    }
+    outbox["documentos"] = [
+        {"organization_id": 1, "nombre": "ISO 9001", "tipo": None, "vigente_hasta": _en(5)},
+        {"organization_id": 2, "nombre": "ISO 9001", "tipo": None, "vigente_hasta": _en(5)},
+    ]
+
+    assert emitir_avisos_de_caducidad(HOY) == 1
+    assert [e["organization_id"] for e in outbox["eventos"]] == [2]
+
+
+@pytest.mark.parametrize(
+    ("vigente_hasta", "umbral"),
+    [
+        (f"{_en(25).isoformat()}T23:00:00+00:00", 30),
+        (f"{_en(-1).isoformat()}", 0),
+        ("", None),
+    ],
+)
+def test_la_fecha_de_la_fila_puede_llegar_como_texto_con_hora(outbox, vigente_hasta, umbral):
+    from services.documentacion_caducidad import emitir_avisos_de_caducidad
+
+    outbox["miembros"] = {1: [_owner(5)]}
+    outbox["documentos"] = [
+        {"organization_id": 1, "nombre": "AEAT", "tipo": "aeat", "vigente_hasta": vigente_hasta}
+    ]
+
+    emitir_avisos_de_caducidad(HOY)
+
+    assert [e["payload"]["umbral"] for e in outbox["eventos"]] == (
+        [] if umbral is None else [umbral]
+    )

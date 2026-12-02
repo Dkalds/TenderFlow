@@ -325,7 +325,9 @@ def test_una_fuente_apagada_que_vuelve_a_correr_vuelve_a_medirse() -> None:
     filas = [f for f in filas if f["source"] != "pscp"]
     filas.append(_fila("pscp", horas=100, status="success"))  # umbral 72
 
-    resultado = comprobar_frescura_fuentes(_RepoFalso(filas), ahora=AHORA)
+    resultado = comprobar_frescura_fuentes(
+        _RepoFalso(filas), ahora=AHORA, visto_desde=_Memoria(hace_horas=0)
+    )
 
     assert resultado["apagadas"] == []
     assert resultado["atrasadas"] == ["pscp"]
@@ -381,9 +383,176 @@ def test_las_fuentes_bulk_efimeras_se_ignoran() -> None:
     assert "bulk_202401" not in resultado["fuentes"]
 
 
+class _Memoria:
+    """``visto_desde`` sin BD: toda clave se vio por primera vez hace ``hace_horas``."""
+
+    def __init__(self, *, hace_horas: float) -> None:
+        self.desde = AHORA - timedelta(hours=hace_horas)
+        self.claves: list[str] = []
+
+    def __call__(self, name: str, **_: object) -> str:
+        self.claves.append(name)
+        return self.desde.isoformat()
+
+
+def _tacrc_atrasada(memoria: _Memoria, *, horas: float = 25 * 24) -> dict[str, Any]:
+    return comprobar_frescura_fuentes(
+        _RepoFalso(_con(_fila("tacrc", horas=horas, status="failed"))),
+        ahora=AHORA,
+        visto_desde=memoria,
+    )
+
+
+def test_una_opcional_recien_vista_atrasada_avisa() -> None:
+    resultado = _tacrc_atrasada(_Memoria(hace_horas=0))
+
+    assert resultado["atrasadas"] == ["tacrc"]
+    assert resultado["atrasadas_ya_avisadas"] == []
+
+
+def test_una_opcional_avisa_hasta_cumplir_la_ventana_y_luego_calla() -> None:
+    """TACRC, en ``failed`` desde el 2026-11-06: salía en cada pasada."""
+    en_el_borde = _tacrc_atrasada(_Memoria(hace_horas=24))
+    pasada = _tacrc_atrasada(_Memoria(hace_horas=24.1))
+
+    assert en_el_borde["atrasadas"] == ["tacrc"]
+    assert pasada["atrasadas"] == []
+    assert pasada["atrasadas_ya_avisadas"] == ["tacrc"]
+    assert pasada["fuentes"]["tacrc"]["estado"] == "atrasada"
+
+
+def test_la_ventana_se_cuenta_desde_que_se_ve_el_fallo_no_desde_el_ultimo_exito() -> None:
+    """Una opcional que vuelve de estar apagada y falla lleva meses sin éxito."""
+    resultado = _tacrc_atrasada(_Memoria(hace_horas=0), horas=120 * 24)
+
+    assert resultado["atrasadas"] == ["tacrc"]
+
+
+def test_la_memoria_se_guarda_por_fuente_y_ultimo_exito() -> None:
+    """Si la fuente se recupera y vuelve a caer, la clave cambia y avisa de nuevo."""
+    memoria = _Memoria(hace_horas=0)
+
+    _tacrc_atrasada(memoria, horas=25 * 24)
+
+    ultimo_exito = (AHORA - timedelta(hours=25 * 24)).isoformat()
+    assert memoria.claves == [f"healthcheck:fuente_atrasada:tacrc:{ultimo_exito}"]
+
+
+def test_una_obligatoria_atrasada_avisa_mientras_dure() -> None:
+    memoria = _Memoria(hace_horas=30 * 24)
+
+    resultado = comprobar_frescura_fuentes(
+        _RepoFalso(_con(_fila("placsp", horas=25 * 24))), ahora=AHORA, visto_desde=memoria
+    )
+
+    assert resultado["atrasadas"] == ["placsp"]
+    assert memoria.claves == []
+
+
+def test_una_opcional_que_nunca_tuvo_exito_sigue_avisando() -> None:
+    """Sin fecha de éxito no hay con qué fechar el fallo: no se da por avisada."""
+    memoria = _Memoria(hace_horas=30 * 24)
+
+    resultado = comprobar_frescura_fuentes(
+        _RepoFalso(_con(_fila("tacrc", horas=None, status="failed"))),
+        ahora=AHORA,
+        visto_desde=memoria,
+    )
+
+    assert resultado["atrasadas"] == ["tacrc"]
+    assert memoria.claves == []
+
+
+def _lote(source: str, *, horas: float, status: str = "running") -> dict[str, Any]:
+    return {
+        "source": source,
+        "status": status,
+        "last_started_at": (AHORA - timedelta(hours=horas)).isoformat(),
+    }
+
+
+def _con_lotes(*lotes: dict[str, Any], memoria: _Memoria) -> dict[str, Any]:
+    return comprobar_frescura_fuentes(
+        _RepoFalso([*_todas_frescas(), *lotes]), ahora=AHORA, visto_desde=memoria
+    )
+
+
+def test_un_lote_que_acaba_de_morir_avisa() -> None:
+    resultado = _con_lotes(_lote("bulk_202610", horas=13), memoria=_Memoria(hace_horas=0))
+
+    assert resultado["lotes_interrumpidos"] == ["bulk_202610"]
+    assert resultado["lotes_interrumpidos_ya_avisados"] == []
+
+
+def test_un_lote_colgado_ya_visto_hace_mas_de_un_dia_no_avisa() -> None:
+    """``bulk_202611``, en ``running`` desde el 2026-11-10."""
+    resultado = _con_lotes(_lote("bulk_202611", horas=21 * 24), memoria=_Memoria(hace_horas=25))
+
+    assert resultado["lotes_interrumpidos"] == []
+    assert resultado["lotes_interrumpidos_ya_avisados"] == ["bulk_202611"]
+
+
+def test_un_lote_cuenta_como_interrumpido_a_partir_de_las_12_horas() -> None:
+    memoria = _Memoria(hace_horas=0)
+
+    en_el_borde = _con_lotes(_lote("bulk_202610", horas=12), memoria=memoria)
+    pasado = _con_lotes(_lote("bulk_202610", horas=12.1), memoria=memoria)
+
+    assert en_el_borde["lotes_interrumpidos"] == []
+    assert pasado["lotes_interrumpidos"] == ["bulk_202610"]
+
+
+def test_un_lote_terminado_no_es_un_lote_interrumpido() -> None:
+    resultado = _con_lotes(
+        _lote("bulk_202609", horas=30, status="success"), memoria=_Memoria(hace_horas=0)
+    )
+
+    assert resultado["lotes_interrumpidos"] == []
+
+
+def test_solo_cuentan_como_lote_los_nombres_de_lote() -> None:
+    """Una fuente viva colgada la delata su retraso; un nombre cualquiera no es un mes."""
+    memoria = _Memoria(hace_horas=0)
+    filas = [
+        *_con({**_lote("ted", horas=13), "last_success_at": _cursor_hace(1)}),
+        _lote("conector_sin_registrar", horas=13),
+        _lote("placsp_watched_company_awards_bulk_202610", horas=13),
+    ]
+
+    resultado = comprobar_frescura_fuentes(_RepoFalso(filas), ahora=AHORA, visto_desde=memoria)
+
+    assert resultado["lotes_interrumpidos"] == ["placsp_watched_company_awards_bulk_202610"]
+
+
 # ---------------------------------------------------------------------------
 # Integración con el informe del healthcheck
 # ---------------------------------------------------------------------------
+
+
+def test_el_informe_avisa_de_un_lote_interrumpido() -> None:
+    from scheduler.healthcheck import _incorporar_frescura_fuentes
+
+    checks: list[dict[str, object]] = []
+    warnings: list[str] = []
+    info: dict[str, object] = {}
+
+    with patch(
+        "scheduler.healthcheck.comprobar_frescura_fuentes",
+        return_value={
+            "atrasadas": [],
+            "atrasadas_ya_avisadas": ["tacrc"],
+            "apagadas": [],
+            "sin_registro": [],
+            "lotes_interrumpidos": ["bulk_202610"],
+            "lotes_interrumpidos_ya_avisados": ["bulk_202611"],
+            "fuentes": {},
+        },
+    ):
+        _incorporar_frescura_fuentes(checks, warnings, info)
+
+    assert warnings == ["lote_interrumpido:bulk_202610"]
+    assert {"name": "lotes_terminados", "ok": False} in checks
+    assert {"name": "fuentes_frescas", "ok": True} in checks
 
 
 def test_el_informe_incluye_la_frescura_y_avisa() -> None:
