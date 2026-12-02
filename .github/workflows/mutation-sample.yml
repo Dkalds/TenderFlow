@@ -50,8 +50,16 @@ jobs:
         env:
           MODULES: ${{ github.event.inputs.modules }}
         run: |
-          if [ -n "$MODULES" ]; then
-            read -ra modulos <<< "$MODULES"
+          read -ra modulos <<< "$MODULES"
+          if [ ${#modulos[@]} -gt 0 ]; then
+            # Un «--list» o «--help» pasaría como opción e imprimiría varias
+            # líneas, que $GITHUB_OUTPUT no admite.
+            for modulo in "${modulos[@]}"; do
+              if [[ "$modulo" == -* ]]; then
+                echo "::error::Módulo no válido: $modulo"
+                exit 1
+              fi
+            done
             plan=$(python3 scripts/run_mutation_sample.py --plan --modules "${modulos[@]}")
           else
             # Rotación determinista por número de semana: cada ejecución toca
@@ -59,6 +67,55 @@ jobs:
             plan=$(python3 scripts/run_mutation_sample.py --plan --week "$(date +%V)")
           fi
           echo "modulos=$plan" >> "$GITHUB_OUTPUT"
+
+  # Si `plan` falla, `mutate` no arranca y su aviso tampoco: este job lo cubre.
+  avisar-plan:
+    name: Avisar si no se pudieron elegir los módulos
+    needs: plan
+    if: ${{ (failure() || cancelled()) && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e .
+
+      - name: Avisar por email
+        env:
+          ENV: dev
+          APP_PROFILE: scraper
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          # Vía env, nunca interpolado dentro del `run:` (run-shell-injection).
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python - <<'PY'
+          import os
+
+          from observability.alerts import AlertLevel, notify
+
+          url = os.environ.get("RUN_URL", "")
+          notify(
+              AlertLevel.WARN,
+              "Mutation sample: no se pudieron elegir los módulos",
+              body=(
+                  "El job `plan` de .github/workflows/mutation-sample.yml falló, así "
+                  "que esta semana no se mutó ningún módulo.\n\n"
+                  f"Run: {url}"
+              ),
+              run_url=url,
+          )
+          PY
 
   mutate:
     name: Mutación de ${{ matrix.modulo }}

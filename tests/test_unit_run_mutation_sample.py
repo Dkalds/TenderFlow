@@ -122,5 +122,7 @@ def test_el_plan_son_los_modulos_de_la_semana_sin_mutar_nada(
     monkeypatch.setattr(muestra, "_mutmut_bin", lambda: pytest.fail("--plan no muta"))
 
     assert muestra.main() == 0
-    assert json.loads(capsys.readouterr().out) == esperado
-    assert len(esperado) == 2
+    salida = capsys.readouterr().out
+    # Una sola línea: el workflow la escribe en $GITHUB_OUTPUT como `modulos=<json>`.
+    assert salida.count("\n") == 1
+    assert json.loads(salida) == esperado
