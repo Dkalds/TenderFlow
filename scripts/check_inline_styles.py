@@ -34,10 +34,13 @@ a la política actual, que da cero violaciones de estilo.
      la app, y con ella el toast sale idéntico píxel a píxel, en claro y en
      oscuro, con las dos políticas. Lo que queda es la violación: el
      ``<style>`` inyectado se sigue bloqueando, dos veces por carga de página;
-   - el ``<style>`` de next-themes en las páginas prerenderizadas;
-   - el ``<style>{HOJA}</style>`` de ``app/global-error.tsx``, sin nonce. No se
-     midió (solo se pinta cuando falla el layout raíz), pero sin
-     ``'unsafe-inline'`` la página de error saldría sin estilos;
+   - resuelto: el ``<style>`` de next-themes en las páginas prerenderizadas,
+     que inyectaba ``disableTransitionOnChange``; el layout público ya no lo
+     pide, y las públicas solo violan por el ``color:transparent`` de abajo;
+   - resuelto: el ``<style>`` de ``app/global-error.tsx``. Forzando un fallo
+     del layout raíz, con nonce la página salía sin estilos (fondo de la app,
+     botón sin color); su hoja es ahora ``global-error.css`` y sale idéntica
+     píxel a píxel con las dos políticas;
    - los atributos de Radix (``pointer-events:none`` de ``Select.Value``,
      ``outline:none`` y ``animation-duration:0s`` de Tabs, el oculto visual) y
      el ``color:transparent`` de ``next/image``: constantes de la librería, sin

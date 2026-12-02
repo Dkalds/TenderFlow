@@ -19,7 +19,6 @@ import RootNotFound from "@/app/not-found";
 import DashboardNotFound from "@/app/(dashboard)/not-found";
 import DashboardError from "@/app/(dashboard)/error";
 import GlobalError from "@/app/global-error";
-import { MARCA_HEX } from "@/lib/marca";
 
 afterEach(() => {
   reportError.mockClear();
@@ -83,11 +82,10 @@ describe("global-error", () => {
     expect(html).not.toMatch(/Reintentá|recargá|avisá/);
   });
 
-  it("respeta el tema claro del sistema con los colores de la marca", () => {
-    expect(html).toContain("prefers-color-scheme: light");
-    expect(html).toContain(MARCA_HEX.naranja);
-    expect(html).toContain(MARCA_HEX.oxido);
-    // Sin estilos en línea: la hoja propia va en un `<style>`.
+  // Que su hoja (`global-error.css`) lleve los colores de la marca lo comprueba
+  // `lib/__tests__/marca.test.ts`, que corre en node y lee ficheros.
+  it("no lleva <style> ni atributos style: los bloquearía una CSP sin 'unsafe-inline' (C2.8)", () => {
+    expect(html).not.toContain("<style");
     expect(html).not.toMatch(/<(body|main|h1|p|button)[^>]* style="/);
   });
 });

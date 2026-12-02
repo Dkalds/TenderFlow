@@ -101,8 +101,9 @@ function buildCsp(nonce: string | null): string {
     //   rompe nada, porque `toaster-sonner.tsx` importa `sonner/dist/styles.css`
     //   (medido: toast idéntico píxel a píxel), pero la violación sigue
     //   saliendo en cada carga;
-    // - el `<style>` de next-themes en lo prerenderizado, que no puede llevar
-    //   nonce, y el de `app/global-error.tsx`;
+    // - resueltos: el `<style>` de next-themes en lo prerenderizado (el layout
+    //   público ya no pide `disableTransitionOnChange`) y el de
+    //   `app/global-error.tsx` (su hoja es ahora `global-error.css`);
     // - atributos `style` propios renderizados en servidor: todos los que se
     //   vieron violar ya van en clases (la tabla de /detalle, la rejilla de
     //   KPI, el rail, el logo, los esqueletos y la ficha); vigila el resto el

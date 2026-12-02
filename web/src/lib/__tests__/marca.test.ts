@@ -1,7 +1,8 @@
 /**
  * `lib/marca.ts` es la única copia importable de la marca. Estos tests fijan
- * que no derive de las dos copias que no pueden importarla: los tokens de
- * `globals.css` (de donde salen sus hex) y `public/favicon.svg` (un estático).
+ * que no derive de las copias que no pueden importarla: los tokens de
+ * `globals.css` (de donde salen sus hex), `public/favicon.svg` (un estático) y
+ * la hoja de `app/global-error.css`.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -19,6 +20,7 @@ import {
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const CSS = readFileSync(path.resolve(AQUI, "../../app/globals.css"), "utf8");
 const FAVICON = readFileSync(path.resolve(AQUI, "../../../public/favicon.svg"), "utf8");
+const GLOBAL_ERROR = readFileSync(path.resolve(AQUI, "../../app/global-error.css"), "utf8");
 
 /** Valor HSL («26 88% 62%») de un token dentro del bloque `:root` o `.dark`. */
 function token(bloque: ":root" | ".dark", nombre: string): string {
@@ -79,5 +81,24 @@ describe("MARCA_HEX", () => {
 
   it("el nombre del producto se escribe una sola vez", () => {
     expect(MARCA_NOMBRE).toBe("TenderFlow");
+  });
+
+  it("la hoja de global-error, que no puede importar la marca, lleva sus colores", () => {
+    const [oscuro, claro] = GLOBAL_ERROR.split("@media (prefers-color-scheme: light)");
+    expect(claro).toBeDefined();
+    const esperado: [string, string, string][] = [
+      [oscuro, "--ge-fondo", MARCA_HEX.tinta],
+      [oscuro, "--ge-texto", MARCA_HEX.papel],
+      [oscuro, "--ge-tenue", MARCA_HEX.gris],
+      [oscuro, "--ge-acento", MARCA_HEX.naranja],
+      [oscuro, "--ge-sobre-acento", MARCA_HEX.tinta],
+      [claro, "--ge-fondo", MARCA_HEX.papel],
+      [claro, "--ge-texto", MARCA_HEX.tinta],
+      // La tinta al 72 %: el gris sobre papel no llega a AA.
+      [claro, "--ge-tenue", `${MARCA_HEX.tinta}B8`],
+      [claro, "--ge-acento", MARCA_HEX.oxido],
+      [claro, "--ge-sobre-acento", MARCA_HEX.papel],
+    ];
+    for (const [bloque, variable, valor] of esperado) expect(bloque).toContain(`${variable}: ${valor};`);
   });
 });
