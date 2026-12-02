@@ -78,9 +78,9 @@ OBJETIVOS: dict[str, tuple[str, ...]] = {
     # `test_auth_core.py` prueba `shared/auth_core.py`, otro módulo, y
     # `test_api_keys.py` el repositorio: ninguno pasaba por `_validar_credencial`.
     "api/auth.py": (
-        "tests/test_auth.py",
-        "tests/test_unit_get_stored_hash_timing.py",
         "tests/test_unit_validar_api_key.py",
+        "tests/test_unit_get_stored_hash_timing.py",
+        "tests/test_auth.py",
     ),
     "api/scopes.py": ("tests/test_api_scopes.py",),
     # Los rápidos primero: con `-x`, el primero que falla corta la pasada.
@@ -213,6 +213,11 @@ def main() -> int:
     )
     parser.add_argument("--list", action="store_true", help="Lista los módulos configurados")
     parser.add_argument(
+        "--plan",
+        action="store_true",
+        help="Imprime en JSON los módulos que tocan (de --modules o la rotación) y sale",
+    )
+    parser.add_argument(
         "--report", default="mutation-report.json", help="Fichero de salida del resumen"
     )
     args = parser.parse_args()
@@ -226,6 +231,11 @@ def main() -> int:
         return 0
 
     modulos = args.modules or _rotacion(args.week if args.week is not None else 0)
+    if args.plan:
+        # El workflow lo usa para lanzar un job por módulo: uno solo de los
+        # grandes (codice_parser, dedupe) ya pasa de una hora.
+        print(json.dumps(modulos))
+        return 0
     print(f"Mutando: {', '.join(modulos)}")
 
     resumen: dict[str, dict[str, int]] = {}
