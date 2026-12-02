@@ -11,13 +11,15 @@ en transacciones grandes (mismo motivo que ``replace_adjudicaciones_batch``).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypedDict, TypeVar
+from typing import TYPE_CHECKING, TypedDict, TypeVar
 
 from db.database import connect, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+
+    from db.connection import _PgConnAdapter
 
 T = TypeVar("T")
 
@@ -59,14 +61,14 @@ class EstadisticasResolucion(TypedDict):
     revisiones_pendientes: int
 
 
-def en_transaccion(fn: Callable[[object], T]) -> T:
+def en_transaccion(fn: Callable[[_PgConnAdapter], T]) -> T:
     """Corre ``fn(conn)`` en una única transacción de escritura y devuelve su resultado.
 
     Commit al salir; si ``fn`` lanza, rollback y la excepción sigue su curso.
     Es la frontera con la que ``services.entity_resolution`` agrupa un lote
-    entero sin abrir conexiones fuera de ``db/`` (ADR-022). Para ``fn`` la
-    conexión es opaca (``object``): solo la reenvía a las funciones de este
-    módulo, que son las que la usan.
+    entero sin abrir conexiones fuera de ``db/`` (ADR-022). ``fn`` no consulta
+    con la conexión: solo la reenvía a las funciones de este módulo, que son
+    las que la usan.
     """
     with connect() as conn:
         return fn(conn)
@@ -86,7 +88,7 @@ class EmpresaCaches:
     nif_canonico: dict[int, str | None]  # empresa_id → nif_canonico actual
 
 
-def load_caches(conn: Any) -> EmpresaCaches:
+def load_caches(conn: _PgConnAdapter) -> EmpresaCaches:
     """Carga los índices NIF/alias de todas las empresas existentes."""
     nif_map: dict[str, int] = {}
     nif_canon: dict[int, str | None] = {}
@@ -114,7 +116,7 @@ def load_caches(conn: Any) -> EmpresaCaches:
 
 
 def create_empresa(
-    conn: Any,
+    conn: _PgConnAdapter,
     *,
     nombre_canonico: str,
     nif_canonico: str | None = None,
@@ -134,7 +136,7 @@ def create_empresa(
 
 
 def add_alias(
-    conn: Any,
+    conn: _PgConnAdapter,
     empresa_id: int,
     alias_normalizado: str,
     *,
@@ -152,7 +154,9 @@ def add_alias(
     )
 
 
-def add_aliases(conn: Any, variantes: Sequence[tuple[int, str, str | None, str]]) -> None:
+def add_aliases(
+    conn: _PgConnAdapter, variantes: Sequence[tuple[int, str, str | None, str]]
+) -> None:
     """Como :func:`add_alias`, para todas las variantes de un lote en un viaje.
 
     Cada variante es ``(empresa_id, alias_normalizado, nif_variante, fuente)``.
@@ -175,7 +179,7 @@ def add_aliases(conn: Any, variantes: Sequence[tuple[int, str, str | None, str]]
     )
 
 
-def set_nif_canonico_if_null(conn: Any, empresa_id: int, nif: str) -> bool:
+def set_nif_canonico_if_null(conn: _PgConnAdapter, empresa_id: int, nif: str) -> bool:
     """Fija el NIF canónico solo si la empresa aún no tiene uno.
 
     Devuelve True si se actualizó. No pisa un NIF existente: un conflicto
@@ -191,7 +195,7 @@ def set_nif_canonico_if_null(conn: Any, empresa_id: int, nif: str) -> bool:
     return cur.fetchone() is not None
 
 
-def add_ute_member(conn: Any, ute_empresa_id: int, miembro_empresa_id: int) -> None:
+def add_ute_member(conn: _PgConnAdapter, ute_empresa_id: int, miembro_empresa_id: int) -> None:
     conn.execute(
         "INSERT INTO ute_miembros (ute_empresa_id, miembro_empresa_id) VALUES (%s, %s) "
         "ON CONFLICT(ute_empresa_id, miembro_empresa_id) DO NOTHING",
@@ -208,7 +212,7 @@ def add_ute_member(conn: Any, ute_empresa_id: int, miembro_empresa_id: int) -> N
 _ENLAZAR_SET = "SET empresa_id = %s, primera_extraccion = %s"
 
 
-def link_adjudicaciones(conn: Any, enlaces: Sequence[tuple[int, int]]) -> None:
+def link_adjudicaciones(conn: _PgConnAdapter, enlaces: Sequence[tuple[int, int]]) -> None:
     """Enlaza adjudicaciones con su empresa: ``(empresa_id, adjudicacion_id)``, en un viaje."""
     if not enlaces:
         return
@@ -220,7 +224,7 @@ def link_adjudicaciones(conn: Any, enlaces: Sequence[tuple[int, int]]) -> None:
 
 
 def fetch_unlinked(
-    conn: Any, limit: int, after_id: int = 0, *, fuente: str | None = None
+    conn: _PgConnAdapter, limit: int, after_id: int = 0, *, fuente: str | None = None
 ) -> list[AdjudicacionSinEmpresa]:
     """Adjudicaciones sin empresa_id, paginadas por id ascendente.
 
@@ -264,7 +268,7 @@ def fetch_unlinked(
 
 
 def enqueue_review(
-    conn: Any,
+    conn: _PgConnAdapter,
     *,
     nombre_original: str,
     alias_normalizado: str,
@@ -283,7 +287,7 @@ def enqueue_review(
     )
 
 
-def pending_review_keys(conn: Any) -> set[tuple[str, str]]:
+def pending_review_keys(conn: _PgConnAdapter) -> set[tuple[str, str]]:
     """Claves (alias, nif-o-vacío) con revisión pendiente — para saltarlas en batch."""
     rows = conn.execute(
         "SELECT alias_normalizado, COALESCE(nif, '') FROM empresa_review_queue "
@@ -292,7 +296,7 @@ def pending_review_keys(conn: Any) -> set[tuple[str, str]]:
     return {(r[0], r[1]) for r in rows}
 
 
-def filas_en_revision(conn: Any) -> int:
+def filas_en_revision(conn: _PgConnAdapter) -> int:
     """Adjudicaciones sin empresa cuya identidad normalizada espera revisión.
 
     Casa ``nombre_normalizado``/``nif_normalizado`` (``v191``, los escribe el
@@ -310,7 +314,7 @@ def filas_en_revision(conn: Any) -> int:
     return int(fila[0]) if fila else 0
 
 
-def identidades_sin_resolver(conn: Any) -> list[tuple[str | None, str | None, int]]:
+def identidades_sin_resolver(conn: _PgConnAdapter) -> list[tuple[str | None, str | None, int]]:
     """``(nombre, nif, filas)`` de las adjudicaciones sin empresa **ni normalizar**.
 
     Lo que :func:`filas_en_revision` no puede casar en SQL: filas escritas antes
