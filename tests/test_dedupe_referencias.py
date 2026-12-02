@@ -970,3 +970,26 @@ def test_integration_se_deshacen_solo_los_rechazos_de_quien_se_indica(db) -> Non
     with connect_read() as c:
         assert _marca(c, "ted:1-2026") is None
         assert _marca(c, "ted:2-2026") == ("EXP-1", "rejected")
+
+
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [(1234.567, 1234.57), (1, 1.0), (0, None), (-5.0, None), ("1000", None), (None, None)],
+)
+def test_el_valor_estimado_que_desempata_es_positivo_y_va_en_centimos(
+    valor: object, esperado: float | None
+) -> None:
+    """Dos gemelas casan por valor si coinciden al céntimo; un cero no es un valor."""
+    assert sd._valor_estimado({"valor_estimado": valor}) == esperado
+
+
+def test_el_informe_de_una_pasada_lleva_sus_cuatro_cifras() -> None:
+    """Es lo que escribe el log de cada detector y lee quien mira la pasada."""
+    resultado = sd.DedupeResult(fuente="ted", evaluadas=5, confirmados=2, pendientes=1)
+
+    assert resultado.as_dict() == {
+        "fuente": "ted",
+        "evaluadas": 5,
+        "confirmados": 2,
+        "pendientes": 1,
+    }

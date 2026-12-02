@@ -389,3 +389,215 @@ def test_construir_condiciones_trae_el_plazo_de_recurso() -> None:
     plazo = construir_condiciones("EXP-1", datos).plazo_recurso
 
     assert plazo is not None and plazo.vence == "2026-12-22"
+    assert plazo.base_legal.startswith("Art. 50.1.b) LCSP")
+
+
+def test_en_navarra_construir_condiciones_no_da_plazo_de_recurso() -> None:
+    """Navarra tiene su propia reclamación: el plazo del art. 50 no es el suyo."""
+    datos = _datos(
+        valor_estimado=500_000.0,
+        tipo_contrato="2",
+        fecha_publicacion="2026-11-30",
+        tipos_anuncio=_ANUNCIOS,
+        nuts_code="ES220",
+    )
+
+    assert construir_condiciones("EXP-1", datos).plazo_recurso is None
+
+
+# ── Ámbitos ──────────────────────────────────────────────────────────────────
+
+
+def test_los_lotes_con_numero_van_por_numero_y_antes_que_los_que_no_lo_tienen() -> None:
+    datos = _datos(criterios=[_criterio(1, lote) for lote in ("A", "10", None, "2")])
+
+    ambitos = construir_condiciones("EXP-1", datos).ambitos
+
+    assert [a.lote_numero for a in ambitos] == [None, "2", "10", "A"]
+
+
+def test_la_solvencia_de_un_lote_va_a_su_ambito() -> None:
+    datos = _datos(solvencia=[_solvencia("tecnica", "1", "Experiencia", lote="3")])
+
+    (ambito,) = construir_condiciones("EXP-1", datos).ambitos
+
+    assert (ambito.lote_numero, len(ambito.solvencia)) == ("3", 1)
+
+
+# ── Indicios: límites ────────────────────────────────────────────────────────
+
+
+def test_volumen_del_doble_del_valor_estimado_es_indicio() -> None:
+    """El tope es 1,5 veces (con un 5 % de margen): el doble ya lo pasa."""
+    datos = _datos(
+        valor_estimado=100_000.0,
+        solvencia=[_solvencia("economica", "5", "Volumen", umbral=200_000.0)],
+    )
+
+    assert [i.codigo for i in _indicios(datos)] == ["solvencia_economica_excesiva"]
+
+
+@pytest.mark.parametrize(
+    ("pesos", "indicio"),
+    [
+        pytest.param([("SUBJ", 55.0), ("OBJ", 40.0)], True, id="suma-95"),
+        pytest.param([("SUBJ", 60.0), ("OBJ", 45.0)], True, id="suma-105"),
+        pytest.param([("SUBJ", 60.0), ("OBJ", 46.0)], False, id="suma-106"),
+        pytest.param([("SUBJ", 60.0), ("OBJ", 45.0), (None, 0.0)], True, id="un-cero-no-suma"),
+        pytest.param([("SUBJ", 51.0), ("OBJ", 49.0)], True, id="juicio-51"),
+        pytest.param([("SUBJ", 50.0), ("SUBJ", 0.0), ("OBJ", 50.0)], False, id="juicio-justo-50"),
+        pytest.param([("SUBJ", 99.0), ("OBJ", 1.0)], True, id="automatico-1"),
+        pytest.param([("SUBJ", 100.0), ("OBJ", 0.0)], False, id="precio-de-relleno-a-0"),
+    ],
+)
+def test_el_juicio_de_valor_cuenta_solo_lo_que_pesa(
+    pesos: list[tuple[str | None, float]], indicio: bool
+) -> None:
+    """La escala vale si suma entre 95 y 105; el juicio tiene que pasar de 50 y
+    algún criterio automático pesar algo. Un criterio a 0 no suma nada."""
+    datos = _datos(
+        criterios=[
+            _criterio(orden, peso_pct=peso, tipo_codigo=tipo)
+            for orden, (tipo, peso) in enumerate(pesos, start=1)
+        ]
+    )
+
+    assert bool(_indicios(datos)) is indicio
+
+
+def test_los_subcriterios_no_suman_dos_veces_el_peso_de_su_padre() -> None:
+    datos = _datos(
+        criterios=[
+            _criterio(1, peso_pct=60.0, tipo_codigo="SUBJ"),
+            _criterio(2, peso_pct=40.0, tipo_codigo="OBJ"),
+            _criterio(3, padre_orden=1, peso_pct=30.0, tipo_codigo="SUBJ"),
+            _criterio(4, padre_orden=1, peso_pct=30.0, tipo_codigo="SUBJ"),
+        ]
+    )
+
+    (indicio,) = _indicios(datos)
+
+    assert indicio.codigo == "juicio_de_valor_mayoritario"
+    assert indicio.base_legal.startswith("Art. 146.2.a) LCSP")
+
+
+@pytest.mark.parametrize(
+    ("descripcion", "articulo"),
+    [
+        ("Certificado ISO 9001 vigente.", "Art. 93.1 LCSP"),
+        ("Certificado ISO 14001 de gestión ambiental.", "Art. 94.1 LCSP"),
+    ],
+)
+def test_cada_norma_cita_su_articulo(descripcion: str, articulo: str) -> None:
+    """La calidad es el art. 93 y la gestión ambiental el 94: citar el otro manda
+    a quien recurre al artículo equivocado."""
+    datos = _datos(
+        solvencia=[
+            _solvencia("economica", "1", "Patrimonio neto"),
+            _solvencia("tecnica", "XSR-CALIDAD", descripcion),
+        ]
+    )
+
+    (indicio,) = _indicios(datos)
+
+    assert indicio.base_legal.startswith(f"{articulo}:")
+
+
+@pytest.mark.parametrize(
+    ("descripcion", "cita"),
+    [
+        ("- Xestión da calidade: ISO 9001.", "Xestión da calidade: ISO 9001."),
+        ("• ISO 9001\n   vigente", "ISO 9001 vigente"),
+        ("ISO 9001 " + "a" * 271, "ISO 9001 " + "a" * 271),
+        ("ISO 9001 " + "a" * 272, "ISO 9001 " + "a" * 270 + "…"),
+    ],
+)
+def test_la_cita_quita_la_vineta_y_se_corta_en_280_caracteres(descripcion: str, cita: str) -> None:
+    """Se quitan la viñeta y los saltos, no letras del texto, y lo que pasa de 280
+    caracteres se corta marcando el corte."""
+    datos = _datos(solvencia=[_solvencia("tecnica", "XSR-CALIDAD", descripcion)])
+
+    (indicio,) = _indicios(datos)
+
+    assert indicio.cita == cita
+    assert len(indicio.cita) <= 280
+
+
+# ── Lectura: la canónica de una republicación ────────────────────────────────
+
+
+def _repositorio(
+    monkeypatch: pytest.MonkeyPatch,
+    existentes: dict[str, dict[str, Any]],
+    originales: dict[str, str],
+) -> None:
+    import services.dedupe as dedupe
+    from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
+
+    def datos_de(lic: str) -> dict[str, Any]:
+        return existentes.get(lic) or _datos(existe=False)
+
+    monkeypatch.setattr(dedupe, "expediente_del_pliego", lambda lic: originales.get(lic, lic))
+    monkeypatch.setattr(
+        dedupe, "expedientes_del_pliego", lambda ids: {i: originales.get(i, i) for i in ids}
+    )
+    monkeypatch.setattr(CondicionesOficialesRepository, "get", lambda _self, lic: datos_de(lic))
+    monkeypatch.setattr(
+        CondicionesOficialesRepository,
+        "get_varios",
+        lambda _self, ids: {lic: datos_de(lic) for lic in ids},
+    )
+
+
+@pytest.mark.parametrize(
+    ("existentes", "esperado"),
+    [
+        pytest.param({"PLACSP-1", "TED-1"}, "PLACSP-1", id="lee-la-del-original"),
+        pytest.param({"TED-1"}, "TED-1", id="sin-original-lee-la-propia"),
+        pytest.param(set(), None, id="ninguna"),
+    ],
+)
+def test_una_republicacion_sirve_las_condiciones_de_su_original(
+    monkeypatch: pytest.MonkeyPatch, existentes: set[str], esperado: str | None
+) -> None:
+    from services.condiciones_oficiales import condiciones_oficiales
+
+    _repositorio(
+        monkeypatch,
+        {lic: _datos(criterios=[_criterio(1)]) for lic in existentes},
+        {"TED-1": "PLACSP-1"},
+    )
+
+    resultado = condiciones_oficiales("TED-1")
+
+    assert (resultado.licitacion_id if resultado else None) == esperado
+
+
+def test_condiciones_de_varios_aplica_la_misma_regla_y_salta_lo_que_no_valida(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Original si existe, si no la propia; las que no existen no salen, y una con
+    datos que no validan no deja sin condiciones a las que van detrás."""
+    from services.condiciones_oficiales import condiciones_oficiales_de
+
+    validas = _datos(criterios=[_criterio(1)])
+    _repositorio(
+        monkeypatch,
+        {
+            "A0": validas,
+            "B": validas,
+            "C": validas,
+            "E": _datos(criterios=[_criterio(0)]),
+            "F": validas,
+        },
+        {"A": "A0", "C": "C0"},
+    )
+
+    resultado = condiciones_oficiales_de(["A", "B", "A", "C", "D", "E", "F"])
+
+    assert {lic: c.licitacion_id for lic, c in resultado.items()} == {
+        "A": "A0",
+        "B": "B",
+        "C": "C",
+        "F": "F",
+    }
