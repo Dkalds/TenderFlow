@@ -22,7 +22,7 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Literal, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Any, Final, Literal, NotRequired, TypedDict
 
 from db.database import DocumentoReferencia, connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -37,6 +37,9 @@ from db.sql_fragments import (
 from observability.logging import get_logger
 from shared.dates import instante_utc as _instante
 from shared.estados import ESTADOS_CERRADOS, abierta_sql
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 log = get_logger(__name__)
 
@@ -675,7 +678,7 @@ def _planificar_documentos(
     )
 
 
-def _escribir_planes(c: Any, planes: list[_PlanDocumentos]) -> None:
+def _escribir_planes(c: _PgConnAdapter, planes: list[_PlanDocumentos]) -> None:
     """Las escrituras de varios planes, un ``executemany`` por tipo de escritura."""
     updates = [u for plan in planes for u in plan.updates]
     updates_revive = [u for plan in planes for u in plan.updates_revive]

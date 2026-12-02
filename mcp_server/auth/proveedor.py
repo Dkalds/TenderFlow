@@ -39,7 +39,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal, ParamSpec, Protocol, TypeVar
+from typing import Literal, ParamSpec, Protocol, TypeVar
 from urllib.parse import urlsplit
 
 import anyio.to_thread
@@ -64,7 +64,12 @@ from db.audit import log_action
 from db.mcp_oauth import FilaCliente, FilaToken, TipoToken, TokenNuevo
 from db.rate_limits import clear_mfa_attempts, is_mfa_locked_out, record_failed_mfa
 from db.totp import get_totp_secret, has_confirmed_totp, use_recovery_code, verify_totp
-from db.users import get_active_user_by_email_ci, get_user_by_id
+from db.users import (
+    UsuarioActivo,
+    UsuarioPorId,
+    get_active_user_by_email_ci,
+    get_user_by_id,
+)
 from mcp_server.auth.google import ClienteGoogle
 from observability.logging import get_logger
 from services.access_grants import acceso_oauth_permitido
@@ -413,8 +418,8 @@ class ProveedorTenderFlow(
         almacen: AlmacenOAuth,
         google: ClienteGoogle,
         *,
-        usuarios: Callable[[str], Mapping[str, Any] | None] = get_active_user_by_email_ci,
-        usuario_por_id: Callable[[int], Mapping[str, Any] | None] = get_user_by_id,
+        usuarios: Callable[[str], UsuarioActivo | None] = get_active_user_by_email_ci,
+        usuario_por_id: Callable[[int], UsuarioPorId | None] = get_user_by_id,
         acceso_permitido: Callable[[str], bool] = acceso_oauth_permitido,
         totp_requerido: Callable[[int], bool] = has_confirmed_totp,
         totp_secreto: Callable[[int], Mapping[str, object] | None] = get_totp_secret,
@@ -456,7 +461,7 @@ class ProveedorTenderFlow(
         await _en_hilo(self._auditar_sync, accion, user_id, detalle)
 
     def _admite(
-        self, fila: Mapping[str, Any] | None, *, comprobar_acceso: bool = True
+        self, fila: UsuarioActivo | UsuarioPorId | None, *, comprobar_acceso: bool = True
     ) -> tuple[int | None, str]:
         """La regla de acceso sobre una fila de ``users``: ``(user_id, motivo)``."""
         if fila is None or fila.get("deactivated_at") is not None:

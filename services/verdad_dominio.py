@@ -66,6 +66,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Literal
 
 from db import domain_truth_audit as auditoria
@@ -537,9 +538,9 @@ TITULOS: dict[str, str] = {
 }
 
 
-def _num(valor: Any) -> float | None:
+def _num(valor: object) -> float | None:
     """``float`` o ``None``: los agregados de ``db/`` llegan como Decimal, int o NULL."""
-    if valor is None:
+    if not isinstance(valor, int | float | str | Decimal):
         return None
     try:
         return float(valor)

@@ -35,7 +35,7 @@ ninguna lo pide.
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -173,7 +173,7 @@ def guardar_plantilla(
         )
 
 
-def vence_relativo(fecha_limite: Any, dias_antes: int | None) -> str | None:
+def vence_relativo(fecha_limite: object, dias_antes: int | None) -> str | None:
     """``YYYY-MM-DD`` de la tarea, o ``None`` si no hay con qué calcularlo.
 
     Sin fecha límite no se inventa un plazo: la tarea nace sin fecha y el
@@ -194,7 +194,7 @@ def instanciar_en_pursuit(
     organization_id: int,
     pursuit_id: int,
     actor_user_id: int,
-    fecha_limite: Any,
+    fecha_limite: object,
 ) -> int:
     """Crea las tareas de la plantilla en la oportunidad. Devuelve cuántas.
 

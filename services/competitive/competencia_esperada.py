@@ -41,7 +41,7 @@ Reglas
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, SupportsFloat
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -277,11 +277,11 @@ def _redondeo(valor: float) -> int:
     return int(valor + 0.5)
 
 
-def _numero(valor: Any) -> float | None:
+def _numero(valor: SupportsFloat | None) -> float | None:
     return None if valor is None else float(valor)
 
 
-def _texto(valor: Any) -> str | None:
+def _texto(valor: object) -> str | None:
     texto = str(valor).strip() if valor is not None else ""
     return texto or None
 

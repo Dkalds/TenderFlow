@@ -59,7 +59,6 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -140,7 +139,7 @@ async def _con_cupo(cupo: tuple[str, float], eventos: AsyncGenerator[str]) -> As
         _soltar_cupo(cupo)
 
 
-def _sse_event(event: str, data: Any) -> str:
+def _sse_event(event: str, data: object) -> str:
     """Formatea un evento SSE como string."""
     payload = json.dumps(data, ensure_ascii=False, default=str)
     return f"event: {event}\ndata: {payload}\n\n"

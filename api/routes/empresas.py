@@ -160,7 +160,7 @@ async def list_empresas(
     """
     items, total = await run_db(_repo.list_empresas, q, page.limit, page.offset, sort, order)
     return EmpresasListResult(
-        items=[EmpresaListItem(**item) for item in items],
+        items=[EmpresaListItem.model_validate(item) for item in items],
         limit=page.limit,
         offset=page.offset,
         total=total,
@@ -232,4 +232,4 @@ async def get_empresa(
     empresa = await run_db(_repo.get_empresa, empresa_id)
     if empresa is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Empresa no encontrada.")
-    return EmpresaDetail(**empresa)
+    return EmpresaDetail.model_validate(empresa)

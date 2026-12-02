@@ -14,11 +14,14 @@ watchlist_alerts.check_and_notify).
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TypedDict, cast
 
 from db.repositories.cuentas import MotivoSegmento
 from db.watchlist_empresas import (
+    AdjudicacionNueva,
+    EntradaVigilancia,
     list_all,
     nuevas_adjudicaciones_de_empresa,
     update_last_notified,
@@ -27,20 +30,37 @@ from observability import AlertLevel, get_logger, notify
 
 log = get_logger(__name__)
 
-#: Filas tal como las devuelve el repositorio.
-_Filas = list[dict[str, Any]]
+
+class _AdjAnotada(AdjudicacionNueva, total=False):
+    """La adjudicación con el motivo de segmento de la organización de la entrada (F3.4)."""
+
+    _motivo_segmento: MotivoSegmento
+
+
+#: Vencimientos tal como los devuelve el repositorio de renovaciones; solo se leen.
+_Vencimientos = Sequence[Mapping[str, object]]
+
+
+class _EnSegmento(TypedDict):
+    """Un evento «en mi segmento» por (organización, empresa, expediente)."""
+
+    empresa: str
+    adjudicacion: _AdjAnotada
+    motivo: MotivoSegmento
+    seguidores: list[dict[str, int]]
+
 
 # Ventana inicial cuando la entrada nunca ha notificado
 _LOOKBACK_DAYS = 30
 
 
-def _vencimientos_proximos(empresa_id: int) -> _Filas:
+def _vencimientos_proximos(empresa_id: int) -> _Vencimientos:
     from services.competitive.renovaciones import proximas_renovaciones
 
     return proximas_renovaciones(months_ahead=3, empresa_id=empresa_id, limit=20)
 
 
-def _build_body(secciones: list[tuple[str, _Filas, _Filas]]) -> str:
+def _build_body(secciones: list[tuple[str, list[_AdjAnotada], _Vencimientos]]) -> str:
     lines: list[str] = []
     for nombre, nuevas, vencimientos in secciones:
         lines.append(f"\n══ {nombre} ════════════════════")
@@ -85,8 +105,8 @@ _Segmentos = dict[tuple[object, object], list[tuple[int, MotivoSegmento]]]
 
 
 def _anotar_segmento(
-    adjudicaciones: _Filas,
-    organization_id: Any,
+    adjudicaciones: list[_AdjAnotada],
+    organization_id: int | None,
     segmentos: _Segmentos | None = None,
 ) -> None:
     """Marca con ``_motivo_segmento`` las adjudicaciones que tocan a esta
@@ -128,20 +148,20 @@ def check_and_notify() -> int:
     now_ts = datetime.now(UTC).isoformat()
     default_since = (datetime.now(UTC) - timedelta(days=_LOOKBACK_DAYS)).isoformat()
 
-    by_recipient: dict[str, _Filas] = {}
+    by_recipient: dict[str, list[EntradaVigilancia]] = {}
     for entry in entries:
         by_recipient.setdefault(entry["email"], []).append(entry)
 
     total_alertas = 0
-    en_segmento: dict[tuple[int, int, str], dict[str, Any]] = {}
+    en_segmento: dict[tuple[int, int, str], _EnSegmento] = {}
     # Cachés de la pasada: varias personas siguen a la misma empresa y antes
     # cada una repetía sus consultas (hasta ~52 por entrada). Por pasada y no
     # por proceso, para no servir datos de ayer.
-    nuevas_por: dict[tuple[int, str], _Filas] = {}
-    vencimientos_por: dict[int, _Filas] = {}
+    nuevas_por: dict[tuple[int, str], list[AdjudicacionNueva]] = {}
+    vencimientos_por: dict[int, _Vencimientos] = {}
     segmentos: _Segmentos = {}
     for recipient, recipient_entries in by_recipient.items():
-        secciones: list[tuple[str, _Filas, _Filas]] = []
+        secciones: list[tuple[str, list[_AdjAnotada], _Vencimientos]] = []
         for entry in recipient_entries:
             since = entry.get("last_notified_at") or default_since
             empresa_id = int(entry["empresa_id"])
@@ -161,7 +181,8 @@ def check_and_notify() -> int:
                 continue
             # Copias: `_anotar_segmento` marca las filas según la organización
             # de cada entrada, y compartirlas filtraría el motivo de una a otra.
-            nuevas = [dict(adj) for adj in nuevas_por[empresa_id, since]]
+            # cast: la copia es la misma fila; `_motivo_segmento` lo añade luego.
+            nuevas = [cast("_AdjAnotada", dict(adj)) for adj in nuevas_por[empresa_id, since]]
             vencimientos = vencimientos_por[empresa_id]
             _anotar_segmento(nuevas, entry.get("organization_id"), segmentos)
             _acumular_en_segmento(en_segmento, entry, nuevas)
@@ -187,9 +208,9 @@ def check_and_notify() -> int:
 
 
 def _acumular_en_segmento(
-    acumulado: dict[tuple[int, int, str], dict[str, Any]],
-    entry: dict[str, Any],
-    adjudicaciones: _Filas,
+    acumulado: dict[tuple[int, int, str], _EnSegmento],
+    entry: EntradaVigilancia,
+    adjudicaciones: list[_AdjAnotada],
 ) -> None:
     """Junta las adjudicaciones «en mi segmento» por (organización, empresa, expediente).
 
@@ -224,7 +245,7 @@ def _acumular_en_segmento(
                 acumulado[clave]["seguidores"].append(fila)
 
 
-def _emitir_en_segmento(acumulado: dict[tuple[int, int, str], dict[str, Any]]) -> int:
+def _emitir_en_segmento(acumulado: dict[tuple[int, int, str], _EnSegmento]) -> int:
     """Escribe un ``competidor.adjudicacion_en_mi_segmento`` por entrada (F3.4).
 
     Best-effort por evento: un fallo al escribir uno no puede impedir los demás
@@ -272,7 +293,7 @@ def _emitir_en_segmento(acumulado: dict[tuple[int, int, str], dict[str, Any]]) -
     return emitidos
 
 
-def _en_mi_segmento(adjudicacion: dict[str, Any]) -> list[tuple[int, MotivoSegmento]]:
+def _en_mi_segmento(adjudicacion: AdjudicacionNueva) -> list[tuple[int, MotivoSegmento]]:
     """F3.4 — qué organizaciones tienen esta adjudicación en su terreno.
 
     Devuelve `(organization_id, motivo)`. La alerta de competidor sin este

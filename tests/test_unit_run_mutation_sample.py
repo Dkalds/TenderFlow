@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 import os
 import shlex
 import subprocess
@@ -101,3 +102,27 @@ def test_el_runner_solo_sale_con_1_cuando_los_tests_no_pasan(
         [sys.executable, *orden[1:]], cwd=tmp_path, env=entorno, check=False, capture_output=True
     )
     assert resultado.returncode == salida, resultado.stdout
+
+
+@pytest.mark.parametrize(
+    ("argumentos", "esperado"),
+    [
+        (["--week", "3"], muestra._rotacion(3)),
+        (["--modules", "api/scopes.py", "shared/geo.py"], ["api/scopes.py", "shared/geo.py"]),
+    ],
+)
+def test_el_plan_son_los_modulos_de_la_semana_sin_mutar_nada(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argumentos: list[str],
+    esperado: list[str],
+) -> None:
+    """El workflow lanza un job por cada módulo del plan."""
+    monkeypatch.setattr(sys, "argv", ["run_mutation_sample.py", "--plan", *argumentos])
+    monkeypatch.setattr(muestra, "_mutmut_bin", lambda: pytest.fail("--plan no muta"))
+
+    assert muestra.main() == 0
+    salida = capsys.readouterr().out
+    # Una sola línea: el workflow la escribe en $GITHUB_OUTPUT como `modulos=<json>`.
+    assert salida.count("\n") == 1
+    assert json.loads(salida) == esperado

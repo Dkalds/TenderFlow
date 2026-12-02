@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 import re
 from decimal import Decimal
-from typing import Any
+from typing import TypeIs
 
 # Cota del ruido entre un importe leído de la BD y el que trae el conector.
 #
@@ -49,7 +49,7 @@ FLOAT_REL_TOL_HISTORIAL = 1e-5
 FLOAT_ABS_TOL = 1e-9
 
 
-def _is_number(value: Any) -> bool:
+def _is_number(value: object) -> TypeIs[int | float | Decimal]:
     """True si el valor entra en la comparación numérica con tolerancia.
 
     ``bool`` queda fuera a propósito: es subclase de ``int`` en Python y
@@ -58,7 +58,7 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, int | float | Decimal) and not isinstance(value, bool)
 
 
-def values_equal(old: Any, new: Any, *, rel_tol: float = FLOAT_REL_TOL) -> bool:
+def values_equal(old: object, new: object, *, rel_tol: float = FLOAT_REL_TOL) -> bool:
     """Compara dos valores de una misma columna tolerando el ruido de float4.
 
     Dos números son iguales si su diferencia relativa cabe dentro de

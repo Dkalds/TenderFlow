@@ -599,7 +599,9 @@ async def get_watchlist(
     ctx: Principal = Depends(require_organization()),
 ) -> WatchlistEmpresasResult:
     items = await run_db(list_entries, int(ctx["user_id"]), ctx["organization_id"])
-    return WatchlistEmpresasResult(items=[WatchlistEmpresaItem(**item) for item in items])
+    return WatchlistEmpresasResult(
+        items=[WatchlistEmpresaItem.model_validate(item) for item in items]
+    )
 
 
 @router.get(

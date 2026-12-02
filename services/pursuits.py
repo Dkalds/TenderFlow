@@ -704,7 +704,7 @@ def _por_estado(rows: Sequence[Mapping[str, object]], hoy: date) -> list[EstadoD
     ]
 
 
-def _trimestre(iso: Any) -> str | None:
+def _trimestre(iso: object) -> str | None:
     """``2026-Q4`` a partir de una fecha ISO; ``None`` si no se entiende."""
     fecha = a_fecha(iso)
     return f"{fecha.year}-Q{(fecha.month - 1) // 3 + 1}" if fecha is not None else None
