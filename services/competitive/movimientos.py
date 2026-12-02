@@ -24,6 +24,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from db.watchlist_empresas import MovimientosVigiladas
+
 #: Adjudicaciones en la ventana a partir de las cuales se señala una racha.
 UMBRAL_RACHA = 3
 
@@ -68,12 +70,12 @@ class MovimientosVigiladasResult(BaseModel):
     )
 
 
-def _fecha(valor: Any) -> str | None:
+def _fecha(valor: object) -> str | None:
     return str(valor)[:10] if valor else None
 
 
 def construir_movimientos(
-    datos: dict[str, list[dict[str, Any]]], *, dias: int, desde: str
+    datos: MovimientosVigiladas, *, dias: int, desde: str
 ) -> MovimientosVigiladasResult:
     """Clasifica las filas de :func:`db.watchlist_empresas.movimientos_vigiladas`."""
     empresas = [
@@ -112,9 +114,7 @@ def construir_movimientos(
             "licitacion_id": str(fila["licitacion_id"]) if fila.get("licitacion_id") else None,
             "fecha": _fecha(fila.get("fecha_adjudicacion")),
             "importe": (
-                float(fila["importe_adjudicado"])
-                if fila.get("importe_adjudicado") is not None
-                else None
+                float(importe) if (importe := fila.get("importe_adjudicado")) is not None else None
             ),
         }
         ccaa = fila.get("ccaa")

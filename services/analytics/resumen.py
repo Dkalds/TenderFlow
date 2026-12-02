@@ -11,7 +11,6 @@ la pantalla salía en blanco, sin error que lo delatara.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -192,7 +191,7 @@ class TopLicitacionesResult(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _to_repo_filters(filters: Any) -> LicitacionesFilters:
+def _to_repo_filters(filters: object) -> LicitacionesFilters:
     """Traduce los filtros del endpoint a :class:`LicitacionesFilters`.
 
     Todos los DTOs de filtros de este módulo traen fecha, CCAA y tecnología;

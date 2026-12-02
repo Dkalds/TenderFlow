@@ -82,13 +82,13 @@ class EjecucionesResumen(BaseModel):
     generado_at: str
 
 
-def _iso(valor: Any) -> str | None:
+def _iso(valor: object) -> str | None:
     if valor is None:
         return None
     return valor.isoformat() if isinstance(valor, datetime) else str(valor)
 
 
-def _recortar(error: Any) -> str | None:
+def _recortar(error: object) -> str | None:
     if error is None:
         return None
     texto = str(error)

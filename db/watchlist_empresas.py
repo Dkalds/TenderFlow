@@ -18,11 +18,76 @@ llamador pasa ya la clave: ver ``db/repositories/follows.py``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import iso_guard
+
+if TYPE_CHECKING:
+    from db.repositories.follows import EmpresaSeguida
+
+
+class ActividadVigilada(TypedDict):
+    """Adjudicaciones e importe de una empresa vigilada en la ventana."""
+
+    empresa_id: int
+    nombre: str
+    adjudicaciones: int
+    importe: float
+
+
+class AdjudicacionVigilada(TypedDict):
+    """Una adjudicación reciente de una empresa vigilada, con sus marcas de novedad."""
+
+    empresa_id: int
+    nombre: str
+    licitacion_id: str
+    titulo: str
+    organo_contratacion: str | None
+    cpv: str | None
+    ccaa: str | None
+    importe_adjudicado: float | None
+    fecha_adjudicacion: str | None
+    ccaa_nueva: bool
+    cpv_nuevo: bool
+
+
+class EntradaVigilancia(TypedDict):
+    """Entrada con destinatario para el job de alertas (:func:`list_all`)."""
+
+    id: int
+    user_id: int | None
+    empresa_id: int
+    nombre_canonico: str
+    #: El correo actual de la cuenta, o el guardado en filas anteriores a v129.
+    email: str
+    frequency: str
+    last_notified_at: str | None
+    organization_id: int | None
+
+
+class AdjudicacionNueva(TypedDict):
+    """Adjudicación vista por primera vez (:func:`nuevas_adjudicaciones_de_empresa`)."""
+
+    licitacion_id: str
+    titulo: str
+    organo_contratacion: str | None
+    cpv: str | None
+    ccaa: str | None
+    importe_adjudicado: float | None
+    fecha_adjudicacion: str | None
+    url: str | None
+    ccaa_nueva: bool
+    cpv_nuevo: bool
+
+
+class MovimientosVigiladas(TypedDict):
+    """Lo que devuelve :func:`movimientos_vigiladas`."""
+
+    resumen: list[ActividadVigilada]
+    adjudicaciones: list[AdjudicacionVigilada]
+
 
 #: Predicado de identidad. Parámetros: ``(user_id, user_id)``.
 _IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
@@ -107,7 +172,7 @@ def remove_entry(user_id: int, empresa_id: int, organization_id: int) -> bool:
     return borrado
 
 
-def list_entries(user_id: int, organization_id: int) -> list[dict[str, Any]]:
+def list_entries(user_id: int, organization_id: int) -> list[EmpresaSeguida]:
     """Empresas vigiladas por un usuario, con nombre canónico.
 
     Con ``FOLLOWS_LECTURA`` encendido la pertenencia sale de ``follows``
@@ -119,18 +184,21 @@ def list_entries(user_id: int, organization_id: int) -> list[dict[str, Any]]:
     if _follows.lectura_desde_follows():
         return _follows.empresas_desde_follows(organization_id, user_id=user_id)
     with connect() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT w.id, w.empresa_id, e.nombre_canonico, e.nif_canonico, "
-                "       w.email, w.frequency, w.created_at, w.last_notified_at, "
-                "       w.organization_id, w.visibility "
-                "FROM watchlist_empresas w "
-                "JOIN empresas e ON e.empresa_id = w.empresa_id "
-                "WHERE w.organization_id = %s "
-                f"AND (w.visibility = 'organization' OR {_IDENT_W}) "
-                "ORDER BY e.nombre_canonico",
-                (organization_id, user_id, user_id),
-            )
+        return typed_rows(
+            _follows.EmpresaSeguida,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT w.id, w.empresa_id, e.nombre_canonico, e.nif_canonico, "
+                    "       w.email, w.frequency, w.created_at, w.last_notified_at, "
+                    "       w.organization_id, w.visibility "
+                    "FROM watchlist_empresas w "
+                    "JOIN empresas e ON e.empresa_id = w.empresa_id "
+                    "WHERE w.organization_id = %s "
+                    f"AND (w.visibility = 'organization' OR {_IDENT_W}) "
+                    "ORDER BY e.nombre_canonico",
+                    (organization_id, user_id, user_id),
+                )
+            ),
         )
 
 
@@ -146,7 +214,7 @@ def movimientos_vigiladas(
     *,
     desde_iso: str,
     limit: int = MOVIMIENTOS_LIMITE,
-) -> dict[str, list[dict[str, Any]]]:
+) -> MovimientosVigiladas:
     """Adjudicaciones recientes de las empresas que vigila el usuario.
 
     Mismo ámbito de visibilidad que :func:`list_entries` (las propias más las
@@ -221,10 +289,13 @@ def movimientos_vigiladas(
                 ),
             )
         )
-    return {"resumen": resumen, "adjudicaciones": detalle}
+    return {
+        "resumen": typed_rows(ActividadVigilada, resumen),
+        "adjudicaciones": typed_rows(AdjudicacionVigilada, detalle),
+    }
 
 
-def list_all() -> list[dict[str, Any]]:
+def list_all() -> list[EntradaVigilancia]:
     """Todas las entradas con destinatario — para el job de alertas.
 
     Con ``user_id`` el destinatario es el correo **actual** de la cuenta, no el
@@ -235,19 +306,22 @@ def list_all() -> list[dict[str, Any]]:
     guardado: no hay cuenta con la que contrastarlo.
     """
     with connect() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT w.id, w.user_id, w.empresa_id, e.nombre_canonico, "
-                "       d.email, w.frequency, w.last_notified_at, w.organization_id "
-                "FROM watchlist_empresas w "
-                "JOIN empresas e ON e.empresa_id = w.empresa_id "
-                "LEFT JOIN users u ON u.id = w.user_id AND u.deactivated_at IS NULL "
-                "CROSS JOIN LATERAL (SELECT CASE WHEN w.user_id IS NULL THEN w.email "
-                "                                ELSE u.email END AS email) d "
-                # `w.email` vacío sigue siendo «solo en la app», como antes.
-                "WHERE w.email IS NOT NULL AND w.email != '' "
-                "  AND d.email IS NOT NULL AND d.email != ''"
-            )
+        return typed_rows(
+            EntradaVigilancia,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT w.id, w.user_id, w.empresa_id, e.nombre_canonico, "
+                    "       d.email, w.frequency, w.last_notified_at, w.organization_id "
+                    "FROM watchlist_empresas w "
+                    "JOIN empresas e ON e.empresa_id = w.empresa_id "
+                    "LEFT JOIN users u ON u.id = w.user_id AND u.deactivated_at IS NULL "
+                    "CROSS JOIN LATERAL (SELECT CASE WHEN w.user_id IS NULL THEN w.email "
+                    "                                ELSE u.email END AS email) d "
+                    # `w.email` vacío sigue siendo «solo en la app», como antes.
+                    "WHERE w.email IS NOT NULL AND w.email != '' "
+                    "  AND d.email IS NOT NULL AND d.email != ''"
+                )
+            ),
         )
 
 
@@ -288,7 +362,7 @@ def update_last_notified(entry_id: int, ts: str | None = None) -> None:
         )
 
 
-def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[dict[str, Any]]:
+def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[AdjudicacionNueva]:
     """Adjudicaciones de la empresa vistas por primera vez después de ``since``.
 
     Marca ``ccaa_nueva``/``cpv_nuevo`` comparando contra el historial previo
@@ -325,4 +399,6 @@ def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[dict[s
         LIMIT 50
     """
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, (since, since, empresa_id, since)))
+        return typed_rows(
+            AdjudicacionNueva, rows_to_dicts(c.execute(sql, (since, since, empresa_id, since)))
+        )

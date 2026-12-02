@@ -448,7 +448,7 @@ def _clave_grupo(titulo: str, descripcion: str) -> str:
     return norm
 
 
-def _fecha_clave(valor: Any) -> str | None:
+def _fecha_clave(valor: object) -> str | None:
     """Normaliza ``fecha_publicacion`` a ``YYYY-MM-DD`` (o ``None`` si no sirve).
 
     Las columnas de fecha son TEXT y admiten basura; comparar strings de

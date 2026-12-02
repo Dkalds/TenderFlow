@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
@@ -29,10 +30,12 @@ _repo = FeedbackRepository()
 _lic_repo = LicitacionRepository()
 
 
-def _safe_float(val: Any) -> float:
+def _safe_float(val: object) -> float:
+    if not isinstance(val, int | float | str | Decimal):
+        return 0.0
     try:
         return float(val)
-    except (TypeError, ValueError):
+    except ValueError:
         return 0.0
 
 

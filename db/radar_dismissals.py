@@ -27,9 +27,12 @@ borrado GDPR, sigue aceptándola.
 from __future__ import annotations
 
 import json
-from typing import Any, Final, Literal
+from typing import TYPE_CHECKING, Final, Literal, TypedDict
 
 from db.database import connect, connect_read
+
+if TYPE_CHECKING:
+    from db.repositories.follows import DescarteVigente
 
 #: Qué puede pedir el usuario al quitar una señal de la bandeja. ``descartar``
 #: es el permanente de v76 y no escribe ``accion``; los otros dos caducan.
@@ -205,7 +208,7 @@ def list_ids(*, user_id: int) -> list[str]:
         return [str(row[0]) for row in cur.fetchall()]
 
 
-def list_detalle(*, user_id: int) -> list[dict[str, Any]]:
+def list_detalle(*, user_id: int) -> list[DescarteVigente]:
     """Los descartes vigentes con su fecha y acción, para pintarlos.
 
     El Radar necesita distinguir «silenciada hasta el 6 de octubre» de
@@ -240,7 +243,16 @@ def list_detalle(*, user_id: int) -> list[dict[str, Any]]:
         ]
 
 
-def pospuestos_vencidos(*, desde_iso: str) -> list[dict[str, Any]]:
+class PospuestoVencido(TypedDict):
+    """Un aplazamiento vencido pendiente de aviso (:func:`pospuestos_vencidos`)."""
+
+    id_externo: str
+    hasta: str | None
+    organization_id: int | None
+    user_id: int
+
+
+def pospuestos_vencidos(*, desde_iso: str) -> list[PospuestoVencido]:
     """Aplazamientos que han vencido desde ``desde_iso`` y aún no se avisaron.
 
     Es lo que consume el job de recordatorios (F5.6: «el recordatorio llega

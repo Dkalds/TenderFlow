@@ -25,13 +25,28 @@ scores, duplicados…).
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect, connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
+
 log = get_logger(__name__)
+
+
+class FilaPurga(TypedDict):
+    """Lo que la purga mira de cada licitación (:func:`lote_de_fuente`)."""
+
+    id_externo: str
+    titulo: str
+    cpv: str | None
+    tecnologia: str | None
+    raw_keywords: str | None
+    analysis_universe: str | None
+
 
 #: `(tabla, columna, condición extra)` de las referencias que **protegen** una
 #: licitación de la purga. `resoluciones_recurso` no es trabajo de usuario pero
@@ -58,7 +73,7 @@ _REFERENCIAS_ARRASTRADAS: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def lote_de_fuente(fuente: str, *, despues_de: str, limite: int) -> list[dict[str, Any]]:
+def lote_de_fuente(fuente: str, *, despues_de: str, limite: int) -> list[FilaPurga]:
     """Siguiente lote de filas de ``fuente``, en orden de ``id_externo``.
 
     Paginación por clave y no por `OFFSET`: el recorrido cubre cientos de miles
@@ -75,10 +90,10 @@ def lote_de_fuente(fuente: str, *, despues_de: str, limite: int) -> list[dict[st
             "LIMIT %s",
             (fuente, despues_de, limite),
         )
-        return rows_to_dicts(cur)
+        return typed_rows(FilaPurga, rows_to_dicts(cur))
 
 
-def _protegidas(c: Any, ids: Sequence[str]) -> set[str]:
+def _protegidas(c: _PgConnAdapter, ids: Sequence[str]) -> set[str]:
     protegidas: set[str] = set()
     for tabla, columna, extra in _REFERENCIAS_PROTECTORAS:
         # Tabla, columna y condición son constantes de este módulo, nunca entrada.

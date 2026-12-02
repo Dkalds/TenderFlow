@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any, Literal, TypedDict
+from typing import Literal, TypedDict
 
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -384,7 +384,26 @@ def favoritos_desde_follows(organization_id: int, user_id: int) -> list[Favorito
         return typed_rows(FavoritoListado, rows_to_dicts(cur))
 
 
-def empresas_desde_follows(organization_id: int, *, user_id: int) -> list[dict[str, Any]]:
+class EmpresaSeguida(TypedDict):
+    """Empresa vigilada con su nombre canónico: la forma de ``watchlist_empresas.list_entries``.
+
+    Correo y frecuencia son nulos cuando el seguimiento existe en ``follows``
+    sin fila en ``watchlist_empresas``.
+    """
+
+    id: int
+    empresa_id: int
+    nombre_canonico: str
+    nif_canonico: str | None
+    email: str | None
+    frequency: str | None
+    created_at: str | None
+    last_notified_at: str | None
+    organization_id: int | None
+    visibility: str
+
+
+def empresas_desde_follows(organization_id: int, *, user_id: int) -> list[EmpresaSeguida]:
     """Forma de ``db.watchlist_empresas.list_entries``, con la pertenencia de ``follows``.
 
     ``target_id`` es texto (el objetivo es polimórfico); se compara contra
@@ -410,10 +429,21 @@ def empresas_desde_follows(organization_id: int, *, user_id: int) -> list[dict[s
                 (organization_id, user_id, user_id),
             )
         )
-    return [{**f, "created_at": _iso(f["created_at"])} for f in filas]
+    return typed_rows(EmpresaSeguida, [{**f, "created_at": _iso(f["created_at"])} for f in filas])
 
 
-def descartes_desde_follows(*, user_id: int) -> list[dict[str, Any]]:
+class DescarteVigente(TypedDict):
+    """Un descarte vigente del Radar: la forma de ``radar_dismissals.list_detalle``."""
+
+    id_externo: str
+    #: ISO-8601; ``None`` es un descarte permanente.
+    hasta: str | None
+    accion: str | None
+    score: int | None
+    banda: str | None
+
+
+def descartes_desde_follows(*, user_id: int) -> list[DescarteVigente]:
     """Forma de ``db.radar_dismissals.list_detalle``, con la pertenencia de ``follows``.
 
     Vigencia y caducidad (``hasta``) salen de ``follows``; ``accion``,
