@@ -44,14 +44,26 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Collection
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from observability.logging import get_logger
 from shared.dates import instante_utc
 from shared.events import Canal, validar_payload, validar_tipo
 
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
+
 log = get_logger(__name__)
+
+
+class Seguidor(TypedDict):
+    """Quién sigue un expediente, en una organización (:func:`seguidores_de_licitacion`)."""
+
+    organization_id: int | None
+    #: ``None`` en un favorito legado cuya clave no es de ningún usuario.
+    user_id: int | None
+
 
 _CACHE_INVALIDATION_EVENT = "cache.invalidated"
 _CACHE_INVALIDATION_AGGREGATE_ID = "global"
@@ -87,7 +99,7 @@ def append_event(
     *,
     actor_id: int | None = None,
     organization_id: int | None = None,
-    conn: Any | None = None,
+    conn: _PgConnAdapter | None = None,
 ) -> int:
     """Añade un evento al log. Devuelve el ID del evento creado.
 
@@ -136,7 +148,7 @@ def append_domain_event(
     *,
     organization_id: int | None = None,
     actor_id: int | None = None,
-    conn: Any | None = None,
+    conn: _PgConnAdapter | None = None,
 ) -> int:
     """Escribe un evento **del catálogo** en el outbox. Devuelve su id.
 
@@ -453,7 +465,7 @@ def registrar_metrica_pendientes() -> None:
     _metrica_pendientes_registrada = True
 
 
-def seguidores_de_licitacion(id_externo: str) -> list[dict[str, Any]]:
+def seguidores_de_licitacion(id_externo: str) -> list[Seguidor]:
     """Quién sigue un expediente: favoritos y oportunidades abiertas.
 
     Devuelve filas ``{organization_id, user_id}``, una por persona y
@@ -489,8 +501,10 @@ def seguidores_de_licitacion(id_externo: str) -> list[dict[str, Any]]:
             "   AND p.responsible_user_id IS NOT NULL",
             (id_externo, id_externo),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
+        # Import diferido: ``db.repositories`` importa este módulo al cargarse.
+        from db.repositories.base import rows_to_dicts, typed_rows
+
+        return typed_rows(Seguidor, rows_to_dicts(cur))
 
 
 def append_cache_invalidation_event() -> int:

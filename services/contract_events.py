@@ -139,7 +139,7 @@ _CAMPOS_SEGUIDOS = (
 
 
 def _emitir_cambio_seguido(
-    conn: Any,
+    conn: _PgConnAdapter,
     *,
     id_externo: str,
     history_id: int,
@@ -182,7 +182,7 @@ def _emitir_cambio_seguido(
     # Solo el id (ADR-030): el despachador resuelve el correo y lo que la
     # bandeja necesita (`event_dispatch._usuario_a_destinatario`). Sin id no
     # hay a quién avisar: un favorito legado cuya clave no es de nadie.
-    resueltos: list[dict[str, Any]] = []
+    resueltos: list[dict[str, int]] = []
     vistos: set[tuple[int, int]] = set()
     for fila in seguidores:
         organization_id = int(fila.get("organization_id") or 0)
