@@ -21,6 +21,7 @@ módulo resuelve.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Final, Literal, get_args
 
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
@@ -101,10 +102,13 @@ def _fecha_corta(iso: object) -> str:
     return f"{partes[2]}/{partes[1]}/{partes[0]}" if len(partes) == 3 else texto
 
 
-def _euros(valor: Any) -> str:
+def _euros(valor: object) -> str:
+    # Lo que llega de la fila: número, ``Decimal`` (``numeric``), texto o ``None``.
+    if not isinstance(valor, int | float | str | Decimal):
+        return "—"
     try:
         return f"{float(valor):,.0f} €".replace(",", ".")
-    except (TypeError, ValueError):
+    except ValueError:
         return "—"
 
 

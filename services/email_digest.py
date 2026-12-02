@@ -122,7 +122,7 @@ TIPOS_FUERA_DE_LO_SEGUIDO: frozenset[str] = frozenset(
 )
 
 
-def _payload(crudo: Any) -> dict[str, Any]:
+def _payload(crudo: object) -> dict[str, Any]:
     if isinstance(crudo, dict):
         return crudo
     try:
@@ -229,7 +229,7 @@ def _importe(valor: Any) -> str:
     return f"{numero:,.0f} €".replace(",", ".")
 
 
-def _fecha(valor: Any) -> str:
+def _fecha(valor: object) -> str:
     texto = str(valor or "")[:10]
     return texto or "—"
 
