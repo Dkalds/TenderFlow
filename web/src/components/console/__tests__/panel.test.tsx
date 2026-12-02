@@ -279,10 +279,15 @@ describe("StatStrip", () => {
 describe("PanelLoading", () => {
   it("reserva el alto del contenido real para que la página no salte", () => {
     const { container, rerender } = render(<PanelLoading />);
-    expect(container.firstElementChild).toHaveStyle({ height: "260px" });
+    expect(container.firstElementChild).toHaveClass("h-[260px]");
 
     rerender(<PanelLoading height={420} />);
-    expect(container.firstElementChild).toHaveStyle({ height: "420px" });
+    expect(container.firstElementChild).toHaveClass("h-[420px]");
+  });
+
+  it("no lleva atributo style: en el HTML del servidor lo bloquearía la CSP sin 'unsafe-inline' (C2.8)", () => {
+    const { container } = render(<PanelLoading height={96} />);
+    expect(container.firstElementChild?.hasAttribute("style")).toBe(false);
   });
 });
 

@@ -123,11 +123,10 @@ export function FichaCalendario({ licitacion, className }: { licitacion: Licitac
   return (
     <ol
       aria-label="Calendario del expediente"
-      className={cn(
-        "flex flex-col gap-2.5 sm:grid sm:gap-0 sm:grid-cols-[repeat(var(--hitos),minmax(0,1fr))]",
-        className,
-      )}
-      style={{ ["--hitos" as string]: String(hitos.length) }}
+      // Una columna igual por hito con `grid-flow-col` + `auto-cols-fr`, sin
+      // contar los hitos en un `style`: la ficha se pinta en servidor y una CSP
+      // sin `'unsafe-inline'` bloquea ese atributo (C2.8).
+      className={cn("flex flex-col gap-2.5 sm:grid sm:grid-flow-col sm:auto-cols-fr sm:gap-0", className)}
     >
       {hitos.map((hito, i) => {
         const siguiente = hitos[i + 1];

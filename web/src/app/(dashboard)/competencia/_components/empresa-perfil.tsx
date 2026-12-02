@@ -68,8 +68,9 @@ export function EmpresaPerfil({
     // empresa seleccionada», que es un vacío, no una espera.
     return (
       <div className="flex flex-1 flex-col gap-3 px-5 py-4">
-        {[72, 64, 120].map((height) => (
-          <Skeleton key={height} className="w-full rounded-xl" style={{ height }} />
+        {/* Alturas en clase, no en `style` (C2.8): ver `empresas-esqueleto.tsx`. */}
+        {["h-[72px]", "h-[64px]", "h-[120px]"].map((alto) => (
+          <Skeleton key={alto} className={cn("w-full rounded-xl", alto)} />
         ))}
       </div>
     );

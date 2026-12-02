@@ -11,7 +11,7 @@
 
 import dynamic from "next/dynamic";
 
-import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
+import { type AltoEsqueleto, Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 
 import type {
   FilaCategoria,
@@ -20,7 +20,7 @@ import type {
   TipoProyectoRow,
 } from "../_hooks/use-proyectos-modulos-view";
 
-const cargando = (height: number) =>
+const cargando = (height: AltoEsqueleto) =>
   function Cargando() {
     return <PanelLoading height={height} />;
   };

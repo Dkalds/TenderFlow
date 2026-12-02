@@ -421,11 +421,44 @@ export function StatStrip({
 /* ── Estados: carga, vacío, error ─────────────────────────────────────── */
 
 /**
+ * Alturas de `PanelLoading` como clases literales, no como `style`: el
+ * esqueleto es lo primero que llega en el HTML del servidor, y una CSP sin
+ * `'unsafe-inline'` bloquea ese atributo (C2.8); sin él el esqueleto colapsaba.
+ * Un alto nuevo es una fila aquí; sin ella, no compila.
+ */
+const ALTO_ESQUELETO = {
+  56: "h-[56px]",
+  84: "h-[84px]",
+  96: "h-[96px]",
+  140: "h-[140px]",
+  150: "h-[150px]",
+  160: "h-[160px]",
+  164: "h-[164px]",
+  180: "h-[180px]",
+  192: "h-[192px]",
+  200: "h-[200px]",
+  220: "h-[220px]",
+  260: "h-[260px]",
+  300: "h-[300px]",
+  320: "h-[320px]",
+  340: "h-[340px]",
+  350: "h-[350px]",
+  360: "h-[360px]",
+  380: "h-[380px]",
+  400: "h-[400px]",
+  420: "h-[420px]",
+  480: "h-[480px]",
+  560: "h-[560px]",
+} as const;
+
+export type AltoEsqueleto = keyof typeof ALTO_ESQUELETO;
+
+/**
  * Los tres estados de un panel de datos, con el alto del contenido real para
  * que la página no salte cuando llega el dato.
  */
-export function PanelLoading({ height = 260, className }: { height?: number; className?: string }) {
-  return <Skeleton className={cn("w-full rounded-md", className)} style={{ height }} />;
+export function PanelLoading({ height = 260, className }: { height?: AltoEsqueleto; className?: string }) {
+  return <Skeleton className={cn("w-full rounded-md", ALTO_ESQUELETO[height], className)} />;
 }
 
 /**

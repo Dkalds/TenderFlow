@@ -104,9 +104,10 @@ function buildCsp(nonce: string | null): string {
     //   saliendo en cada carga;
     // - el `<style>` de next-themes en lo prerenderizado, que no puede llevar
     //   nonce, y el de `app/global-error.tsx`;
-    // - atributos `style` propios renderizados en servidor: los esqueletos
-    //   pierden su altura (la tabla de /detalle, la rejilla de KPI, el rail y
-    //   el logo ya van en clases);
+    // - atributos `style` propios renderizados en servidor: todos los que se
+    //   vieron violar ya van en clases (la tabla de /detalle, la rejilla de
+    //   KPI, el rail, el logo, los esqueletos y la ficha); vigila el resto el
+    //   ratchet;
     // - atributos `style` de Radix (Select, Tabs) y de `next/image`, constantes
     //   de la librería: no rompen nada visible, pero violarían en cada carga.
     //
