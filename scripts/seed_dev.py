@@ -287,6 +287,21 @@ _SAMPLE_LICITACIONES = [
         "provincia": "Las Palmas",
         "tecnologia": "backup",
         "ml_proba": 0.81,
+        # La ficha de CU-35 (`web/e2e/recorrido-ficha-decidir.spec.ts`) necesita
+        # un requisito publicado: sin él, Requisitos solo enseña su estado vacío.
+        # El volumen pedido es 2 veces el valor estimado, por encima del tope
+        # del art. 87.1.a) LCSP, así que también da el indicio.
+        "valor_estimado": 230000.00,
+        "solvencia": [
+            {
+                "orden": 1,
+                "clase": "economica",
+                "tipo_codigo": "5",
+                "descripcion": "Volumen anual de negocios del mejor ejercicio de los tres últimos",
+                "umbral_importe": 460000.00,
+                "moneda": "EUR",
+            }
+        ],
     },
     {
         "id_externo": "SEED-2026-015",
@@ -342,10 +357,15 @@ _SAMPLE_ADJUDICACIONES = [
 
 
 def _build_licitacion(d: dict[str, Any]) -> Licitacion:
-    from db.database import Licitacion
+    from db.database import CondicionesCodice, Licitacion, RequisitoSolvencia
 
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    solvencia = [RequisitoSolvencia(**r) for r in d.get("solvencia", [])]
     return Licitacion(
+        valor_estimado=d.get("valor_estimado"),
+        # `None` y no condiciones vacías: así el upsert no toca las de las que
+        # no traen ninguna, como un conector que no lee CODICE.
+        condiciones=CondicionesCodice(solvencia=solvencia) if solvencia else None,
         id_externo=d["id_externo"],
         titulo=d["titulo"],
         descripcion=d.get("descripcion"),
