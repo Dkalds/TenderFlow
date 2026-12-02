@@ -312,7 +312,10 @@ tres frentes que ninguna comprobación técnica veía.
 1. **El aviso legal publicaba un valor de relleno como responsable del
    tratamiento.** El guard del build sólo comprobaba que las variables
    `NEXT_PUBLIC_LEGAL_*` no estuvieran vacías. Cerrado: `lib/legal-placeholder.ts`
-   rechaza también los valores de relleno, en el build y en render.
+   rechaza también los valores de relleno, en el build y en render. El
+   2026-12-02 volvió a salir («NIF X0000000N», «Domicilio de pruebas»): las
+   marcas no casaban, así que el NIF ahora se valida por su letra de control
+   (`esNifValido`) y «de pruebas» es marca.
 2. **Tres páginas publicadas y muertas.** `/cobertura`, `/metodologia` y
    `/seguridad` respondían 307 a `/login`: la misma decisión —«esta página es
    pública»— estaba escrita en cuatro listas independientes. Cerrado:

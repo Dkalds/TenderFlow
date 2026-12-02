@@ -75,7 +75,8 @@ export function Puerta({
         id="main-content"
         tabIndex={-1}
         className={cn(
-          "mx-auto grid w-full max-w-6xl flex-1 content-start items-start gap-x-14 gap-y-10 px-6 pt-10 pb-16 md:pt-16",
+          // `grid-cols-1`: la pista implícita crece con el contenido y desborda en móvil (ver landing-hero).
+          "mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 content-start items-start gap-x-14 gap-y-10 px-6 pt-10 pb-16 md:pt-16",
           panel != null && "lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]",
         )}
       >
