@@ -95,7 +95,7 @@ class ComparacionFichas(BaseModel):
     sin_ficha: list[str] = Field(default_factory=list)
 
 
-def _descripcion(item: Any) -> str:
+def _descripcion(item: object) -> str:
     """El texto de un hecho, sea de la familia que sea.
 
     Todas las familias heredan de ``FactItem`` y tienen ``description``; las

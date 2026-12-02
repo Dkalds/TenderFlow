@@ -162,7 +162,7 @@ class VerdadDominio(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _txt(valor: Any) -> str | None:
+def _txt(valor: object) -> str | None:
     return None if valor is None else str(valor)
 
 

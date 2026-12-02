@@ -129,7 +129,7 @@ class InformeSemanal:
         return f"Informe semanal de pipeline · {self.organizacion} · {self.hasta.isoformat()}"
 
 
-def _fecha(valor: Any) -> date | None:
+def _fecha(valor: object) -> date | None:
     """Fecha de un valor que puede venir como `date`, `datetime` o texto ISO."""
     if isinstance(valor, datetime):
         return valor.date()

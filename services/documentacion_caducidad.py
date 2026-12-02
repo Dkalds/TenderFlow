@@ -23,7 +23,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
-from typing import Any, Final
+from typing import Final
 
 from observability.logging import get_logger
 from shared.dto import (
@@ -165,7 +165,7 @@ def _documento_id(organization_id: int, clave: str, vigente_hasta: date) -> str:
     return hashlib.sha256(crudo.encode("utf-8")).hexdigest()[:16]
 
 
-def _a_fecha(valor: Any) -> date | None:
+def _a_fecha(valor: object) -> date | None:
     if isinstance(valor, datetime):
         return valor.date()
     if isinstance(valor, date):
