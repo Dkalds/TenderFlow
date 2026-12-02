@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -77,6 +78,83 @@ _LICITACIONES_PURSUITS_GET_PATTERNS: tuple[re.Pattern[str], ...] = (
 _ORGANIZATION_AUDIT_PATTERN: re.Pattern[str] = re.compile(r"^/api/v1/organizations/[^/]+/audit$")
 
 
+@dataclass(frozen=True)
+class _ReglaPrefijo:
+    """Regla declarativa de scope por prefijo de ruta.
+
+    Cuando ``write_scope`` es ``None``, ``read_scope`` aplica a cualquier método.
+    """
+
+    prefijos: tuple[str, ...]
+    read_scope: str
+    write_scope: str | None = None
+
+    def coincide(self, path: str) -> bool:
+        return path.startswith(self.prefijos)
+
+    def resolver(self, *, is_read: bool) -> str:
+        if self.write_scope is None or is_read:
+            return self.read_scope
+        return self.write_scope
+
+
+# Rutas exactas cuyo scope no depende del método HTTP (salvo `/api/v1/me`,
+# que distingue DELETE). Ninguna solapa con un prefijo de mayor precedencia.
+_EXACT_SCOPES: Mapping[str, str] = {
+    "/api/v1/me/data": "account:read",
+    "/api/v1/auth/logout-all": "account:write",
+    "/api/v1/search/global": "pursuits:read",
+}
+
+# Reglas ordenadas por familia y especificidad: gana la primera coincidencia.
+# Los prefijos más concretos preceden a su raíz (`/me/keys/rotate` → `/me/keys`
+# → `/me/`; `/organizations/go-no-go` → `/organizations`; `/empresas/reviews` →
+# `/empresas`).
+_PREFIX_SCOPE_RULES: tuple[_ReglaPrefijo, ...] = (
+    # ── Cuenta y credenciales (`/me/*`) ─────────────────────────────────────
+    _ReglaPrefijo(("/api/v1/me/keys/rotate",), "api_keys:rotate"),
+    _ReglaPrefijo(("/api/v1/me/keys",), "api_keys:read"),
+    _ReglaPrefijo(("/api/v1/me/profile",), "profile:read", "profile:write"),
+    _ReglaPrefijo(
+        ("/api/v1/me/notification-preferences",),
+        "notifications:read",
+        "notifications:write",
+    ),
+    _ReglaPrefijo(("/api/v1/me/",), "account:read", "account:write"),
+    # ── Organizaciones y tablero corporativo ────────────────────────────────
+    # Escribir bajo /organizations es administrar el equipo (`organizations:manage`):
+    # con `pursuits:write` un robo de la clave del CRM bastaría para añadir miembros.
+    # Los pesos del go/no-go son configuración del tablero y se quedan en `pursuits:write`.
+    _ReglaPrefijo(("/api/v1/organizations/go-no-go",), "pursuits:read", "pursuits:write"),
+    _ReglaPrefijo(("/api/v1/organizations",), "pursuits:read", "organizations:manage"),
+    # `/cuentas` y `/etiquetas` devuelven datos del tablero (`oportunidades`):
+    # no caen en el `data:*` por defecto.
+    _ReglaPrefijo(
+        ("/api/v1/pursuits", "/api/v1/cuentas", "/api/v1/etiquetas"),
+        "pursuits:read",
+        "pursuits:write",
+    ),
+    # ── Operación y administración ──────────────────────────────────────────
+    # Listar flags es lectura; cambiar rollout es sensible y queda en `admin`.
+    _ReglaPrefijo(("/api/v1/feature-flags",), "feature_flags:read", "admin"),
+    _ReglaPrefijo(("/api/v1/admin", "/api/v1/security", "/api/v1/webhooks"), "admin"),
+    # ── Consultas, exports, analítica y catálogo ────────────────────────────
+    _ReglaPrefijo(("/api/v1/ask",), "ask:read"),
+    _ReglaPrefijo(("/api/v1/exports",), "exports:read"),
+    _ReglaPrefijo(("/api/v1/analytics",), "analytics:read"),
+    _ReglaPrefijo(("/api/v1/empresas/reviews",), "admin"),
+    _ReglaPrefijo(("/api/v1/empresas",), "empresas:read"),
+    # ── Recursos del usuario (lectura/escritura por verbo) ──────────────────
+    # `/follows` (ADR-031) comparte los scopes de `/watchlist`.
+    _ReglaPrefijo(("/api/v1/watchlist", "/api/v1/follows"), "watchlist:read", "watchlist:write"),
+    _ReglaPrefijo(("/api/v1/notifications",), "notifications:read", "notifications:write"),
+    _ReglaPrefijo(("/api/v1/saved-filters",), "saved_filters:read", "saved_filters:write"),
+    _ReglaPrefijo(("/api/v1/competitive",), "competitive:read", "competitive:write"),
+    _ReglaPrefijo(("/api/v1/feedback",), "feedback:read", "feedback:write"),
+    _ReglaPrefijo(("/api/v1/models",), "models:read"),
+)
+
+
 def _es_post_de_lectura_de_licitaciones(path: str) -> bool:
     """¿Este POST bajo /licitaciones sólo lee?
 
@@ -89,119 +167,44 @@ def _es_post_de_lectura_de_licitaciones(path: str) -> bool:
     )
 
 
+def _scope_licitaciones(path: str, *, is_read: bool) -> str:
+    """Política del subárbol ``/api/v1/licitaciones`` (ramificado por verbo y sub-ruta).
+
+    ``POST .../ficha-pliego/extract`` muta y exige ``licitaciones:write``; las
+    sub-rutas corporativas (checklist, historial-propio, dossier.pdf,
+    competencia-esperada) exigen ``pursuits:read``; los POST de lectura
+    declarados mantienen ``licitaciones:read``.
+    """
+    if is_read and any(patron.match(path) for patron in _LICITACIONES_PURSUITS_GET_PATTERNS):
+        return "pursuits:read"
+    if is_read or _es_post_de_lectura_de_licitaciones(path):
+        return "licitaciones:read"
+    return "licitaciones:write"
+
+
 def required_scope_for_request(method: str, path: str) -> str:
     """Return the single least-privilege scope required for an API-key request."""
     normalized_path = path.rstrip("/") or "/"
     normalized_method = method.upper()
+    is_read = normalized_method in _READ_METHODS
 
     # Account and credential management are never covered by generic data
     # scopes.  Account deletion additionally requires a recent cookie session
     # at the route level.
-    if normalized_path == "/api/v1/me/data":
-        return "account:read"
     if normalized_path == "/api/v1/me":
         return "account:delete" if normalized_method == "DELETE" else "account:read"
-    if normalized_path == "/api/v1/auth/logout-all":
-        return "account:write"
-    if normalized_path.startswith("/api/v1/me/keys/rotate"):
-        return "api_keys:rotate"
-    if normalized_path.startswith("/api/v1/me/keys"):
-        return "api_keys:read"
-    if normalized_path.startswith("/api/v1/me/profile"):
-        return "profile:read" if normalized_method in _READ_METHODS else "profile:write"
-    if normalized_path.startswith("/api/v1/me/notification-preferences"):
-        return "notifications:read" if normalized_method in _READ_METHODS else "notifications:write"
-    if normalized_path.startswith("/api/v1/me/"):
-        return "account:read" if normalized_method in _READ_METHODS else "account:write"
+    if (exacto := _EXACT_SCOPES.get(normalized_path)) is not None:
+        return exacto
     if _ORGANIZATION_AUDIT_PATTERN.match(normalized_path):
         return "audit:read"
-    if normalized_path.startswith("/api/v1/organizations"):
-        if normalized_method in _READ_METHODS:
-            return "pursuits:read"
-        # Escribir bajo /organizations es administrar el equipo (miembros,
-        # invitaciones, traspaso de propiedad, NIF, plantillas, salir): con
-        # `pursuits:write`, la clave que un integrador de CRM necesita para
-        # mover oportunidades, un robo de esa clave bastaba para añadir
-        # miembros. Los pesos del go/no-go son configuración del tablero y se
-        # quedan donde estaban.
-        if normalized_path.startswith("/api/v1/organizations/go-no-go"):
-            return "pursuits:write"
-        return "organizations:manage"
-    # `/cuentas` y `/etiquetas` no son datos públicos: `GET /cuentas/{id}`
-    # devuelve el bloque `oportunidades` (estado, `next_action`, responsable)
-    # que `/pursuits` protege con `pursuits:read`. Caer en el `data:*` de abajo
-    # —el scope por defecto de toda clave nueva— saltaba esa protección.
-    if normalized_path.startswith(("/api/v1/pursuits", "/api/v1/cuentas", "/api/v1/etiquetas")):
-        return "pursuits:read" if normalized_method in _READ_METHODS else "pursuits:write"
-
-    # Listing flags is useful to authenticated UI/API clients, but changing
-    # rollout state is operationally sensitive and remains admin-only.
-    if normalized_path.startswith("/api/v1/feature-flags"):
-        return "feature_flags:read" if normalized_method in _READ_METHODS else "admin"
-
-    # Shared operational resources require an admin-capable key in addition to
-    # the database role check performed by their endpoints.
-    if normalized_path.startswith(
-        (
-            "/api/v1/admin",
-            "/api/v1/security",
-            "/api/v1/webhooks",
-        )
-    ):
-        return "admin"
-
-    if normalized_path.startswith("/api/v1/ask"):
-        return "ask:read"
-    if normalized_path.startswith("/api/v1/exports"):
-        return "exports:read"
-    if normalized_path.startswith("/api/v1/analytics"):
-        return "analytics:read"
-    # /licitaciones no es un subárbol de solo lectura: bajo él vive
-    # ``POST .../ficha-pliego/extract``, que descarga pliegos contra PLACSP,
-    # extrae el PDF en un proceso aislado, llama al LLM y **sobrescribe** la
-    # ficha vigente. Devolver ``licitaciones:read`` para cualquier verbo dejaba
-    # esa mutación cara al alcance de ``data:read`` —el scope por defecto de
-    # toda API key nueva y alias de ``licitaciones:read``, ver
-    # ``_LEGACY_SCOPE_ALIASES``—. Se ramifica por método, como
-    # watchlist/notifications/saved-filters, salvo los POST de lectura ya
-    # publicados.
     if normalized_path.startswith("/api/v1/licitaciones"):
-        if normalized_method in _READ_METHODS and any(
-            patron.match(normalized_path) for patron in _LICITACIONES_PURSUITS_GET_PATTERNS
-        ):
-            return "pursuits:read"
-        if normalized_method in _READ_METHODS or _es_post_de_lectura_de_licitaciones(
-            normalized_path
-        ):
-            return "licitaciones:read"
-        return "licitaciones:write"
-    if normalized_path == "/api/v1/search/global":
-        return "pursuits:read"
-    if normalized_path.startswith("/api/v1/empresas/reviews"):
-        return "admin"
-    if normalized_path.startswith("/api/v1/empresas"):
-        return "empresas:read"
-    if normalized_path.startswith("/api/v1/watchlist"):
-        return "watchlist:read" if normalized_method in _READ_METHODS else "watchlist:write"
-    # `/follows` (ADR-031) reutiliza los scopes de watchlist y no estrena par
-    # propio: es la misma capacidad —«lo que este usuario sigue»— vista desde
-    # una sola tabla. Una API key que hoy puede leer favoritos no debería tener
-    # que pedir permiso otra vez para leer los mismos favoritos por la ruta
-    # nueva, y una que no puede escribirlos no puede escribirlos por aquí.
-    if normalized_path.startswith("/api/v1/follows"):
-        return "watchlist:read" if normalized_method in _READ_METHODS else "watchlist:write"
-    if normalized_path.startswith("/api/v1/notifications"):
-        return "notifications:read" if normalized_method in _READ_METHODS else "notifications:write"
-    if normalized_path.startswith("/api/v1/saved-filters"):
-        return "saved_filters:read" if normalized_method in _READ_METHODS else "saved_filters:write"
-    if normalized_path.startswith("/api/v1/competitive"):
-        return "competitive:read" if normalized_method in _READ_METHODS else "competitive:write"
-    if normalized_path.startswith("/api/v1/feedback"):
-        return "feedback:read" if normalized_method in _READ_METHODS else "feedback:write"
-    if normalized_path.startswith("/api/v1/models"):
-        return "models:read"
+        return _scope_licitaciones(normalized_path, is_read=is_read)
 
-    return "data:read" if normalized_method in _READ_METHODS else "data:write"
+    for regla in _PREFIX_SCOPE_RULES:
+        if regla.coincide(normalized_path):
+            return regla.resolver(is_read=is_read)
+
+    return "data:read" if is_read else "data:write"
 
 
 def has_scope(scopes: Iterable[str], required_scope: str) -> bool:

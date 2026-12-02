@@ -602,6 +602,34 @@
       "path": "/api/v1/feedback/asistente",
       "kind": "response",
       "status": "201"
+    },
+    {
+      "fixture": "pursuit-tasks.json",
+      "method": "GET",
+      "path": "/api/v1/pursuits/{pursuit_id}/tasks",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-adjuntos.json",
+      "method": "GET",
+      "path": "/api/v1/pursuits/{pursuit_id}/adjuntos",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-adjuntos-politica.json",
+      "method": "GET",
+      "path": "/api/v1/pursuits/adjuntos/politica",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "licitacion-marco.json",
+      "method": "GET",
+      "path": "/api/v1/licitaciones/{id_externo}/marco",
+      "kind": "response",
+      "status": "200"
     }
   ]
 }

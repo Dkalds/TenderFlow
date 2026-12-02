@@ -11,7 +11,7 @@
  */
 import { SectionTitle } from "@/components/console/panel";
 import type { SupuestoEtapa, TrimestrePrevision } from "@/lib/pipeline-ponderado";
-import { cn, formatCompactCurrency } from "@/lib/utils";
+import { cn, formatCompactCurrency, trimestreDe } from "@/lib/utils";
 
 export function SupuestosEtapas({
   supuestos,
@@ -34,11 +34,6 @@ export function SupuestosEtapas({
       ))}
     </dl>
   );
-}
-
-/** `2026-Q4` del instante dado, para comparar con las claves de la previsión. */
-export function trimestreDe(ahora: Date): string {
-  return `${ahora.getFullYear()}-Q${Math.floor(ahora.getMonth() / 3) + 1}`;
 }
 
 export function PrevisionTrimestral({

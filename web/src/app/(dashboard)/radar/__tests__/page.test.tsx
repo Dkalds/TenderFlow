@@ -123,7 +123,12 @@ function useDismissedStub() {
   }, []);
   return dismissedIds;
 }
-const dismissMutate = vi.fn(({ idExterno }: { idExterno: string }) => setDismissed([...dismissedIds, idExterno]));
+const dismissMutate = vi.fn(
+  ({ idExterno }: { idExterno: string }, opciones?: { onSuccess?: () => void }) => {
+    setDismissed([...dismissedIds, idExterno]);
+    opciones?.onSuccess?.();
+  },
+);
 const restoreMutate = vi.fn((id: string) => setDismissed(dismissedIds.filter((current) => current !== id)));
 // El segmento "Descartadas" ya no sale del top-24 (el backend lo excluye): se
 // hidrata por ids con el modo page-aligned. El stub las busca en el mismo
@@ -387,12 +392,15 @@ describe("RadarPage", () => {
 
     // El descarte sella el score que estaba en pantalla: sin él no se puede
     // saber si el Radar priorizó bien, y no se reconstruye después (v93).
-    expect(dismissMutate).toHaveBeenCalledWith({
-      idExterno: "LIC-1",
-      score: 87,
-      banda: "Caliente",
-      desglose: null,
-    });
+    expect(dismissMutate).toHaveBeenCalledWith(
+      {
+        idExterno: "LIC-1",
+        score: 87,
+        banda: "Caliente",
+        desglose: null,
+      },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
     expect(toastCall).toHaveBeenCalledWith(
       "Señal descartada",
       expect.objectContaining({ action: expect.objectContaining({ label: "Deshacer" }) }),

@@ -23,7 +23,7 @@ from config import (
 )
 from observability.logging import get_logger
 from observability.ops_events import record_event
-from scraper.resilience import http_retry, placsp_breaker
+from scraper.resilience import http_retry, leer_cuerpo_acotado, placsp_breaker
 
 log = get_logger(__name__)
 
@@ -55,31 +55,34 @@ def fetch_atom_page(
     if last_modified:
         headers["If-Modified-Since"] = last_modified
 
-    resp = requests.get(url, headers=headers, timeout=settings.REQUEST_TIMEOUT)
-    resp.raise_for_status()
+    resp = requests.get(url, headers=headers, timeout=settings.REQUEST_TIMEOUT, stream=True)
+    try:
+        resp.raise_for_status()
 
-    if resp.status_code == 304:
-        log.info("atom_page_not_modified", url=url)
+        if resp.status_code == 304:
+            log.info("atom_page_not_modified", url=url)
+            return FetchResult(
+                content=None,
+                status_code=304,
+                etag=etag,
+                last_modified=last_modified,
+            )
+
+        content = leer_cuerpo_acotado(
+            resp,
+            max_bytes=settings.MAX_XML_SIZE_BYTES,
+            descripcion="Página ATOM",
+        )
         return FetchResult(
-            content=None,
-            status_code=304,
-            etag=etag,
-            last_modified=last_modified,
+            content=content,
+            status_code=resp.status_code,
+            etag=resp.headers.get("ETag"),
+            last_modified=resp.headers.get("Last-Modified"),
         )
-
-    content = resp.content
-    if len(content) > settings.MAX_XML_SIZE_BYTES:
-        raise ValueError(
-            f"Página ATOM demasiado grande: {len(content):,} bytes "
-            f"(límite: {settings.MAX_XML_SIZE_BYTES:,})."
-        )
-
-    return FetchResult(
-        content=content,
-        status_code=resp.status_code,
-        etag=resp.headers.get("ETag"),
-        last_modified=resp.headers.get("Last-Modified"),
-    )
+    finally:
+        cerrar = getattr(resp, "close", None)
+        if callable(cerrar):
+            cerrar()
 
 
 def _parse_feed_links(root: etree._Element) -> str | None:

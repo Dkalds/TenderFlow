@@ -48,7 +48,7 @@ import base64
 import json
 import re
 import smtplib
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from email import encoders
 from email.mime.base import MIMEBase
@@ -56,14 +56,56 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid
 from html.parser import HTMLParser
-from typing import Any
+from typing import Any, Protocol
 
 import requests
 
 from observability.logging import get_logger
-from shared.outbound_http import pinned_https_request
 
 log = get_logger(__name__)
+
+
+class _HttpsResponse(Protocol):
+    @property
+    def status_code(self) -> int: ...
+    def iter_content(self) -> Iterator[bytes]: ...
+    def __enter__(self) -> _HttpsResponse: ...
+    def __exit__(self, exc_type: object, exc: object, traceback: object, /) -> bool | None: ...
+
+
+class _HttpsTransport(Protocol):
+    def __call__(
+        self,
+        method: str,
+        url: str,
+        /,
+        *,
+        headers: Mapping[str, str],
+        body: bytes,
+        timeout_seconds: float,
+        allowed_hosts: frozenset[str],
+    ) -> _HttpsResponse: ...
+
+
+#: Transporte HTTPS saliente con DNS fijado; ``shared/outbound_http.py`` lo
+#: registra al importarse (inversión de capa: ``observability < shared``).
+#: Se mantiene como atributo de módulo porque la suite parchea
+#: ``observability.mailer.pinned_https_request`` directamente.
+pinned_https_request: _HttpsTransport | None = None
+
+
+def register_https_transport(fn: _HttpsTransport | None) -> _HttpsTransport | None:
+    """Registra el transporte HTTPS fijado para los backends ESP.
+
+    Invierte ``observability/mailer.py -> shared.outbound_http``:
+    ``shared/outbound_http.py`` registra su implementación al cargarse.
+    Devuelve el transporte anterior.
+    """
+    global pinned_https_request
+    anterior = pinned_https_request
+    pinned_https_request = fn
+    return anterior
+
 
 _TIMEOUT_SEGUNDOS = 15.0
 _RESEND_URL = "https://api.resend.com/emails"
@@ -486,6 +528,12 @@ def _post_json(
     la descarga de pliegos, para no tener una tercera implementación de HTTP
     saliente con sus propias reglas.
     """
+    transporte = pinned_https_request
+    if transporte is None:
+        raise OSError(
+            "transporte HTTPS no registrado: importá shared.outbound_http o "
+            "llamá a observability.mailer.register_https_transport()"
+        )
     cuerpo = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request_headers = {
         "Content-Type": "application/json",
@@ -493,7 +541,7 @@ def _post_json(
         "User-Agent": _USER_AGENT,
         **headers,
     }
-    with pinned_https_request(
+    with transporte(
         "POST",
         url,
         headers=request_headers,

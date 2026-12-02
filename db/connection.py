@@ -38,7 +38,11 @@ from pydantic import SecretStr
 from config import settings
 from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
-from observability.runtime_metrics import db_connection_errores_total
+from observability.ops_events import PgConnectKwargs, register_pg_config
+from observability.runtime_metrics import (
+    db_connection_errores_total,
+    register_pool_stats_provider,
+)
 from shared.tenant_context import current_organization
 
 log = get_logger(__name__)
@@ -884,17 +888,17 @@ def connect() -> Iterator[Any]:
     db_concurrent_writers.inc()
     n_writers = inc_writers()
     record_writers_high_if_needed(n_writers)
+    committed = False
     try:
         _apply_tenant_scope_write(conn)
         yield conn
         t0 = _time.monotonic()
         conn.commit()
+        committed = True
         dur = _time.monotonic() - t0
         db_write_duration_seconds.observe(dur)
         if dur > 0.5:
             record_event("write_slow", value=round(dur, 3))
-        # Flush best-effort del buffer de ops_events piggyback al commit exitoso
-        _piggyback_flush()
     except Exception:
         conn.rollback()
         raise
@@ -902,6 +906,10 @@ def connect() -> Iterator[Any]:
         db_concurrent_writers.inc(-1)
         dec_writers()
         _return_conn(conn)
+    if committed:
+        # Flush best-effort tras devolver la conexión al pool para no retener
+        # dos conexiones a la vez mientras dura el flush de ops_events.
+        _piggyback_flush()
 
 
 #: Techo de ``statement_timeout`` que heredan las lecturas que no fijan el suyo.
@@ -1162,3 +1170,40 @@ def ping() -> bool:
         _contar_error("ping")
         log.warning("db_ping_failed", exc_info=True)
         return False
+
+
+# ---------------------------------------------------------------------------
+# Registro de colaboradores en observability (inversión de capas)
+# ---------------------------------------------------------------------------
+
+
+def _database_url_dinamico() -> str:
+    return _database_url()
+
+
+def _pg_connect_kwargs_dinamico(url: str) -> PgConnectKwargs:
+    return _pg_connect_kwargs(url)
+
+
+def _pool_stats_dinamico() -> dict[str, dict[str, int]]:
+    return pool_stats()
+
+
+def _registrar_colaboradores_observability() -> None:
+    """Inyecta en ``observability`` los colaboradores de ``db`` y ``shared``.
+
+    Wrappers con lookup dinámico sobre los símbolos de este módulo para que los
+    monkeypatches de tests sobre ``_database_url``, ``_pg_connect_kwargs`` o
+    ``pool_stats`` sigan teniendo efecto tras el registro. Importar aquí
+    ``db.job_locks`` y ``shared.outbound_http`` asegura además que los jobs
+    efímeros que abren BD registren cooldown locks y transporte HTTPS aunque no
+    pasen por ``api/app.py``.
+    """
+    import db.job_locks  # noqa: F401
+    import shared.outbound_http  # noqa: F401
+
+    register_pg_config(_database_url_dinamico, _pg_connect_kwargs_dinamico)
+    register_pool_stats_provider(_pool_stats_dinamico)
+
+
+_registrar_colaboradores_observability()

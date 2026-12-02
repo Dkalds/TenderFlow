@@ -50,9 +50,6 @@ const REJILLA: (CasillaBase & { alias: string[] })[] = [
   { codigo: "ML", nombre: "Melilla", fila: 5, columna: 4, alias: [] },
 ];
 
-/** Las diecinueve casillas, en el orden de la rejilla y sin sus alias. */
-export const CASILLAS: readonly CasillaBase[] = REJILLA.map(({ alias: _alias, ...casilla }) => casilla);
-
 /**
  * Clase de cada paso de intensidad; el más alto invierte el texto. La comparten
  * los mapas de casillas de Competencia y del Resumen.

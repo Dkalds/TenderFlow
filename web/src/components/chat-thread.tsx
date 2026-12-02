@@ -401,6 +401,25 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
   );
 });
 
+const UMBRAL_FIN_SCROLL_PX = 120;
+
+/** Busca el ancestro con desplazamiento vertical del hilo (en el asistente es el cuerpo del Sheet). */
+function contenedorDesplazable(el: HTMLElement): HTMLElement | null {
+  let actual = el.parentElement;
+  while (actual && actual !== document.body && actual !== document.documentElement) {
+    const { overflowY } = window.getComputedStyle(actual);
+    if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
+      return actual;
+    }
+    actual = actual.parentElement;
+  }
+  return null;
+}
+
+function estaCercaDelFinal(contenedor: HTMLElement): boolean {
+  return contenedor.scrollHeight - contenedor.scrollTop - contenedor.clientHeight <= UMBRAL_FIN_SCROLL_PX;
+}
+
 /**
  * El hilo de la conversación, sin caja de texto: lo pinta el asistente único
  * (`components/asistente/asistente-panel.tsx`), que es quien escribe.
@@ -415,15 +434,36 @@ export function ChatThread({
   onRegenerarResumen,
 }: ChatThreadProps) {
   const bottomRef = React.useRef<HTMLDivElement>(null);
+  const userTurnCount = messages.reduce((n, m) => n + (m.role === "user" ? 1 : 0), 0);
+  const prevUserTurnCountRef = React.useRef(userTurnCount);
+  const forzarScrollRef = React.useRef(false);
 
   // Como mucho un scroll por frame. `scrollIntoView` fuerza un layout, y con
   // una respuesta emitiéndose `messages` cambia sin parar: el scroll se
   // programa para el frame siguiente y un cambio posterior dentro del mismo
-  // frame lo sustituye en vez de sumarle otro.
+  // frame lo sustituye en vez de sumarle otro. Sólo acompaña si el usuario
+  // está cerca del final del contenedor (o acaba de enviar un mensaje), para
+  // no arrastrarlo hacia abajo si subió a leer texto anterior durante el
+  // streaming.
   React.useEffect(() => {
-    const frame = requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ block: "end" }));
+    if (userTurnCount > prevUserTurnCountRef.current) {
+      forzarScrollRef.current = true;
+    } else if (userTurnCount < prevUserTurnCountRef.current) {
+      forzarScrollRef.current = false;
+    }
+    prevUserTurnCountRef.current = userTurnCount;
+
+    const nodo = bottomRef.current;
+    if (!nodo) return;
+    const contenedor = contenedorDesplazable(nodo);
+    if (!forzarScrollRef.current && contenedor && !estaCercaDelFinal(contenedor)) return;
+
+    const frame = requestAnimationFrame(() => {
+      forzarScrollRef.current = false;
+      nodo.scrollIntoView({ block: "end" });
+    });
     return () => cancelAnimationFrame(frame);
-  }, [messages]);
+  }, [messages, userTurnCount]);
 
   const faseUltimo = faseDelUltimoTurno(messages[messages.length - 1], streaming, loading);
 

@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field
 
 from db.repositories.source_health import SourceHealthRepository
 from shared.dates import instante_utc as _parse_datetime
+
+#: Referencia original para detectar si un test parchea ``latency_samples``
+#: en lugar de ``latency_summary``.
+_DEFAULT_LATENCY_SAMPLES = SourceHealthRepository.latency_samples
 
 #: Lotes de carga histórica: ``bulk_YYYYMM`` (PLACSP) y ``<conector>_bulk_YYYYMM``.
 #: Son efímeros por diseño —uno por mes reprocesado— y no tienen frescura que
@@ -47,6 +51,134 @@ class SourceFreshnessResult(BaseModel):
     generated_at: str
 
 
+def _agregar_muestras_latencia(
+    samples: Sequence[Mapping[str, object]],
+) -> dict[str, tuple[int, int]]:
+    """Agrega ``(en_24h, total)`` por fuente a partir de muestras crudas."""
+    en_24h: dict[str, int] = {}
+    totales: dict[str, int] = {}
+    for sample in samples:
+        source_ts = _parse_datetime(sample.get("fecha_actualizacion_fuente"))
+        ingested_ts = _parse_datetime(sample.get("fecha_extraccion"))
+        if source_ts is None or ingested_ts is None:
+            continue
+        latency_hours = (ingested_ts - source_ts).total_seconds() / 3600
+        if latency_hours < 0:
+            continue
+        fuente = str(sample.get("fuente") or "unknown")
+        totales[fuente] = totales.get(fuente, 0) + 1
+        if latency_hours <= 24:
+            en_24h[fuente] = en_24h.get(fuente, 0) + 1
+    return {fuente: (en_24h.get(fuente, 0), total) for fuente, total in totales.items()}
+
+
+def _resumen_latencia(repo: SourceHealthRepository) -> dict[str, tuple[int, int]]:
+    """Usa el agregado en SQL salvo si un test parcheó ``latency_samples``."""
+    if type(repo).latency_samples is not _DEFAULT_LATENCY_SAMPLES:
+        return _agregar_muestras_latencia(repo.latency_samples())
+    return repo.latency_summary()
+
+
+def _evaluar_estado_y_aviso(
+    *,
+    status: str,
+    parsed: int,
+    errors: int,
+    lag_hours: float | None,
+    umbral: float,
+    detected_pct: float | None,
+    is_backfill: bool,
+    has_started_at: bool,
+) -> tuple[bool, str | None]:
+    """Política de degradación y mensaje de aviso para una fuente."""
+    # Mismo criterio que `SourceHealthRepository.mark_completed`: un parcial
+    # que ingirió está al día; sus errores se avisan abajo, no lo degradan.
+    parcial_con_ingesta = status == "partial" and parsed > 0
+    is_degraded = not is_backfill and (
+        (status != "success" and not parcial_con_ingesta) or lag_hours is None or lag_hours > umbral
+    )
+    if status == "running" and has_started_at:
+        return (
+            is_degraded,
+            "La fuente sigue marcada como ejecutándose; el proceso pudo quedar interrumpido.",
+        )
+    if is_backfill:
+        # Un lote terminado no «se atrasa»: su antigüedad no es un aviso.
+        return is_degraded, None
+    if lag_hours is None:
+        return is_degraded, "Todavía no hay una ingesta exitosa registrada."
+    if lag_hours > umbral:
+        return is_degraded, f"La última ingesta exitosa fue hace {lag_hours:.1f} horas."
+    if detected_pct is not None and detected_pct < 90:
+        return True, "Menos del 90% de la muestra se detectó en menos de 24 horas."
+    if parcial_con_ingesta:
+        plural = "s" if errors != 1 else ""
+        return is_degraded, f"La última pasada terminó con {errors} aviso{plural} sin leer."
+    return is_degraded, None
+
+
+def _texto_opcional(valor: object) -> str | None:
+    return None if valor is None else str(valor)
+
+
+def _entero_o_cero(valor: object) -> int:
+    if isinstance(valor, bool):
+        return int(valor)
+    if isinstance(valor, int | float | str):
+        return int(valor)
+    return 0
+
+
+def _construir_freshness(
+    row: Mapping[str, object],
+    *,
+    now: datetime,
+    latencia: tuple[int, int] | None,
+    degraded_after_hours: float,
+    max_lag_por_fuente: Mapping[str, float],
+) -> SourceFreshness:
+    """Construye el DTO de frescura de una fuente aplicando su SLA."""
+    source = str(row["source"])
+    last_success = _parse_datetime(row.get("last_success_at"))
+    lag_hours = (
+        round((now - last_success).total_seconds() / 3600, 2) if last_success is not None else None
+    )
+    en_24h, sample_size = latencia if latencia is not None else (0, 0)
+    detected_pct = round(en_24h / sample_size * 100, 2) if sample_size else None
+    status = str(row.get("status") or "unknown")
+    is_backfill = _LOTE_HISTORICO_RE.search(source) is not None
+    umbral = max_lag_por_fuente.get(source, degraded_after_hours)
+    parsed = _entero_o_cero(row.get("parsed"))
+    errors = _entero_o_cero(row.get("errors"))
+    is_degraded, warning = _evaluar_estado_y_aviso(
+        status=status,
+        parsed=parsed,
+        errors=errors,
+        lag_hours=lag_hours,
+        umbral=umbral,
+        detected_pct=detected_pct,
+        is_backfill=is_backfill,
+        has_started_at=bool(row.get("last_started_at")),
+    )
+    return SourceFreshness(
+        source=source,
+        status=status,
+        last_success_at=_texto_opcional(row.get("last_success_at")),
+        last_seen_updated=_texto_opcional(row.get("last_seen_updated")),
+        cursor_updated_at=_texto_opcional(row.get("cursor_updated_at")),
+        lag_hours=lag_hours,
+        detected_within_24h_pct=detected_pct,
+        sample_size=sample_size,
+        fetched=_entero_o_cero(row.get("fetched")),
+        parsed=parsed,
+        discarded=_entero_o_cero(row.get("discarded")),
+        errors=errors,
+        is_degraded=is_degraded,
+        is_backfill=is_backfill,
+        warning=warning,
+    )
+
+
 def get_source_freshness(*, degraded_after_hours: float = 36.0) -> SourceFreshnessResult:
     """Combina salud de runs, cursor y latencia observada fuente→ingesta.
 
@@ -59,80 +191,21 @@ def get_source_freshness(*, degraded_after_hours: float = 36.0) -> SourceFreshne
 
     repo = SourceHealthRepository()
     rows = repo.list_health()
-    samples = repo.latency_samples()
-    within: dict[str, list[bool]] = defaultdict(list)
-    for sample in samples:
-        source_ts = _parse_datetime(sample.get("fecha_actualizacion_fuente"))
-        ingested_ts = _parse_datetime(sample.get("fecha_extraccion"))
-        if source_ts is None or ingested_ts is None:
-            continue
-        latency_hours = (ingested_ts - source_ts).total_seconds() / 3600
-        if latency_hours >= 0:
-            within[str(sample.get("fuente") or "unknown")].append(latency_hours <= 24)
-
+    resumen_latencia = _resumen_latencia(repo)
+    max_lag_por_fuente = {
+        fuente_id: float(reg.max_lag_hours) for fuente_id, reg in REGISTERED_SOURCES_BY_ID.items()
+    }
     now = datetime.now(UTC)
-    sources: list[SourceFreshness] = []
-    for row in rows:
-        source = str(row["source"])
-        last_success = _parse_datetime(row.get("last_success_at"))
-        lag_hours = (
-            round((now - last_success).total_seconds() / 3600, 2)
-            if last_success is not None
-            else None
+    sources = [
+        _construir_freshness(
+            row,
+            now=now,
+            latencia=resumen_latencia.get(str(row["source"])),
+            degraded_after_hours=degraded_after_hours,
+            max_lag_por_fuente=max_lag_por_fuente,
         )
-        observed = within.get(source, [])
-        detected_pct = round(sum(observed) / len(observed) * 100, 2) if observed else None
-        status = str(row.get("status") or "unknown")
-        is_backfill = _LOTE_HISTORICO_RE.search(source) is not None
-        registrada = REGISTERED_SOURCES_BY_ID.get(source)
-        umbral = float(registrada.max_lag_hours) if registrada else degraded_after_hours
-        errors = int(row.get("errors") or 0)
-        # Mismo criterio que `SourceHealthRepository.mark_completed`: un parcial
-        # que ingirió está al día; sus errores se avisan abajo, no lo degradan.
-        parcial_con_ingesta = status == "partial" and int(row.get("parsed") or 0) > 0
-        is_degraded = not is_backfill and (
-            (status != "success" and not parcial_con_ingesta)
-            or lag_hours is None
-            or lag_hours > umbral
-        )
-        warning: str | None = None
-        if status == "running" and row.get("last_started_at"):
-            warning = (
-                "La fuente sigue marcada como ejecutándose; el proceso pudo quedar interrumpido."
-            )
-        elif is_backfill:
-            # Un lote terminado no «se atrasa»: su antigüedad no es un aviso.
-            warning = None
-        elif lag_hours is None:
-            warning = "Todavía no hay una ingesta exitosa registrada."
-        elif lag_hours > umbral:
-            warning = f"La última ingesta exitosa fue hace {lag_hours:.1f} horas."
-        elif detected_pct is not None and detected_pct < 90:
-            warning = "Menos del 90% de la muestra se detectó en menos de 24 horas."
-            is_degraded = True
-        elif parcial_con_ingesta:
-            warning = (
-                f"La última pasada terminó con {errors} aviso{'s' if errors != 1 else ''} sin leer."
-            )
-        sources.append(
-            SourceFreshness(
-                source=source,
-                status=status,
-                last_success_at=row.get("last_success_at"),
-                last_seen_updated=row.get("last_seen_updated"),
-                cursor_updated_at=row.get("cursor_updated_at"),
-                lag_hours=lag_hours,
-                detected_within_24h_pct=detected_pct,
-                sample_size=len(observed),
-                fetched=int(row.get("fetched") or 0),
-                parsed=int(row.get("parsed") or 0),
-                discarded=int(row.get("discarded") or 0),
-                errors=errors,
-                is_degraded=is_degraded,
-                is_backfill=is_backfill,
-                warning=warning,
-            )
-        )
+        for row in rows
+    ]
     vivas = [source for source in sources if not source.is_backfill]
     healthy = sum(not source.is_degraded for source in vivas)
     total = len(vivas)

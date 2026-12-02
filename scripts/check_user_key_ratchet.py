@@ -297,18 +297,21 @@ CONGELADOS: frozenset[str] = frozenset(
 
 
 def _ficheros_con_user_key() -> list[str]:
-    """Ficheros ``.py`` versionados que nombran ``user_key``, sin los excluidos.
+    """Ficheros ``.py`` del repo que nombran ``user_key``, sin los excluidos.
 
     Se pregunta a git (y no a un ``Path.rglob``) por la misma razón que el resto
-    de gates del repo: lo que no está versionado —``.venv``, artefactos, caches—
-    no es código del proyecto y no debe contar.
+    de gates del repo: lo ignorado - ``.venv``, artefactos, caches - no es código
+    del proyecto y no debe contar, mientras que ``--others --exclude-standard``
+    sí incluye ficheros nuevos aún sin ``git add``.
     """
     git = shutil.which("git")
     if git is None:  # pragma: no cover - CI y pre-commit siempre lo tienen
         raise RuntimeError("Este gate necesita git en el PATH para enumerar el repo.")
-    # argv fijo, sin shell y sin ninguna entrada del usuario.
+    # argv fijo, sin shell y sin ninguna entrada del usuario. `--others
+    # --exclude-standard` suma los ficheros nuevos aún sin `git add`: un módulo
+    # recién creado tiene que pasar el gate antes de su primer commit, no después.
     salida = subprocess.run(
-        [git, "ls-files", "*.py"],
+        [git, "ls-files", "--cached", "--others", "--exclude-standard", "--", "*.py"],
         cwd=_ROOT,
         capture_output=True,
         text=True,
@@ -326,7 +329,7 @@ def _ficheros_con_user_key() -> list[str]:
             continue
         if _SIMBOLO in texto:
             encontrados.append(ruta)
-    return sorted(encontrados)
+    return sorted(set(encontrados))
 
 
 def main(argv: list[str]) -> int:

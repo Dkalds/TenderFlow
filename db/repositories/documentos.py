@@ -999,7 +999,12 @@ class DocumentosRepository:
             return typed_rows(DocumentoPendiente, rows_to_dicts(cur))
 
     def list_by_licitacion(
-        self, licitacion_id: str, *, incluir_retirados: bool = False
+        self,
+        licitacion_id: str,
+        limit: int | None = None,
+        offset: int = 0,
+        *,
+        incluir_retirados: bool = False,
     ) -> list[DocumentoMeta]:
         """Metadatos de los documentos de una licitación, para mostrarlos en el
         detalle de la UI (bloque "Documentos") y para el contexto del asistente
@@ -1028,22 +1033,32 @@ class DocumentosRepository:
         pliego sustituido. Con ``incluir_retirados`` salen al final, con su
         fecha de baja: es lo que pide el bloque «Documentos», que los enseña
         aparte, y lo que resuelve la cita de una ficha hecha antes de la baja.
+
+        ``limit=None`` conserva el listado completo para llamadores internos
+        como ``fact_sheet``; la ruta HTTP pasa un techo explícito.
         """
+        sql = (
+            "SELECT d.id, d.tipo, d.uri, d.filename, d.content_type, d.size_bytes, "
+            f"d.status, d.created_at, {_sin_publicar_sql()} AS sin_publicar, "
+            "(d.status = 'error' AND strpos(d.error_detail, %s) > 0) IS TRUE AS rechazado, "
+            "to_char(d.retirado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
+            "AS retirado_at "
+            "FROM documentos d "
+            "LEFT JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+            "WHERE d.licitacion_id = %s AND (%s OR d.retirado_at IS NULL) "
+            "ORDER BY d.retirado_at IS NOT NULL, "
+            "CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
+            f"{instante_sql('documentos', 'created_at', 'd')} DESC, d.id"
+        )
+        params: list[object] = [RECHAZO_DEL_CORTAFUEGOS, licitacion_id, incluir_retirados]
+        if limit is not None:
+            sql += " LIMIT %s OFFSET %s"
+            params.extend([max(1, int(limit)), max(0, int(offset))])
+        elif offset > 0:
+            sql += " OFFSET %s"
+            params.append(int(offset))
         with connect_read() as c:
-            cur = c.execute(
-                "SELECT d.id, d.tipo, d.uri, d.filename, d.content_type, d.size_bytes, "
-                f"d.status, d.created_at, {_sin_publicar_sql()} AS sin_publicar, "
-                "(d.status = 'error' AND strpos(d.error_detail, %s) > 0) IS TRUE AS rechazado, "
-                "to_char(d.retirado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
-                "AS retirado_at "
-                "FROM documentos d "
-                "LEFT JOIN licitaciones l ON l.id_externo = d.licitacion_id "
-                "WHERE d.licitacion_id = %s AND (%s OR d.retirado_at IS NULL) "
-                "ORDER BY d.retirado_at IS NOT NULL, "
-                "CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
-                f"{instante_sql('documentos', 'created_at', 'd')} DESC, d.id",
-                (RECHAZO_DEL_CORTAFUEGOS, licitacion_id, incluir_retirados),
-            )
+            cur = c.execute(sql, tuple(params))
             return typed_rows(DocumentoMeta, rows_to_dicts(cur))
 
     def ted_vigentes_sin_documentos(self, limit: int = 300) -> list[str]:

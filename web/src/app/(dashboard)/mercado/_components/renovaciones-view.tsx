@@ -80,7 +80,9 @@ export default function RenovacionesView() {
       <RenovacionesCartera
         meses={renovaciones.meses}
         topCartera={renovaciones.topCartera}
-        isLoading={renovaciones.isLoading}
+        isLoading={renovaciones.resumenLoading}
+        error={renovaciones.resumenError}
+        onRetry={renovaciones.recargarResumen}
       />
 
       <RenovacionesLista

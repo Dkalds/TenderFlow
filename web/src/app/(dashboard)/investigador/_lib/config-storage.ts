@@ -17,6 +17,30 @@ const HISTORY_KEY = "search_history";
 /** El historial de este navegador ya se subió a la cuenta (o la cuenta ya tenía uno). */
 const HISTORY_SUBIDO_KEY = "search_history_subido";
 
+/** Identidad del usuario activo para aislar su caché en un navegador compartido. */
+export type IdentidadUsuario = string | number | null | undefined;
+
+function alcanceDe(identidad: IdentidadUsuario): string | null {
+  if (typeof identidad === "number" && Number.isFinite(identidad)) return String(identidad);
+  if (typeof identidad === "string") {
+    const limpia = identidad.trim().toLowerCase();
+    return limpia.length > 0 ? limpia : null;
+  }
+  return null;
+}
+
+/** Clave de `localStorage` del historial personal acotada a `identidad`, o `null` si aún no se conoce. */
+export function historyKey(identidad: IdentidadUsuario): string | null {
+  const alcance = alcanceDe(identidad);
+  return alcance ? `${HISTORY_KEY}:${alcance}` : null;
+}
+
+/** Clave de `localStorage` de la marca de migración acotada a `identidad`, o `null` si aún no se conoce. */
+export function historySubidoKey(identidad: IdentidadUsuario): string | null {
+  const alcance = alcanceDe(identidad);
+  return alcance ? `${HISTORY_SUBIDO_KEY}:${alcance}` : null;
+}
+
 /** Tamaño máximo del historial de consultas que se recuerda. */
 export const MAX_HISTORY = 10;
 
@@ -70,19 +94,27 @@ export function saveConfig(cfg: InvestigadorConfig) {
   setJSON(CONFIG_KEY, cfg);
 }
 
-export function loadHistory(): string[] {
-  const raw = getJSON<unknown>(HISTORY_KEY, []);
+export function loadHistory(identidad?: IdentidadUsuario): string[] {
+  const clave = historyKey(identidad);
+  if (!clave) return [];
+  const raw = getJSON<unknown>(clave, []);
   return Array.isArray(raw) ? raw.filter((h): h is string => typeof h === "string").slice(0, MAX_HISTORY) : [];
 }
 
-export function saveHistory(h: string[]) {
-  setJSON(HISTORY_KEY, h);
+export function saveHistory(h: string[], identidad?: IdentidadUsuario) {
+  const clave = historyKey(identidad);
+  if (!clave) return;
+  setJSON(clave, h);
 }
 
-export function historialSubido(): boolean {
-  return getJSON<unknown>(HISTORY_SUBIDO_KEY, false) === true;
+export function historialSubido(identidad?: IdentidadUsuario): boolean {
+  const clave = historySubidoKey(identidad);
+  if (!clave) return false;
+  return getJSON<unknown>(clave, false) === true;
 }
 
-export function marcarHistorialSubido() {
-  setJSON(HISTORY_SUBIDO_KEY, true);
+export function marcarHistorialSubido(identidad?: IdentidadUsuario) {
+  const clave = historySubidoKey(identidad);
+  if (!clave) return;
+  setJSON(clave, true);
 }

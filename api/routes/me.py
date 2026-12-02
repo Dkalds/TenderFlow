@@ -20,66 +20,144 @@ evitar colisiones GDPR).
 
 from __future__ import annotations
 
-import io
-import json
-import re
-import zipfile
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
-from api.auth import create_api_key
-from api.concurrency import run_cpu, run_db
+from api.auth import create_api_key as create_api_key
+from api.concurrency import run_db
+from api.routes import _me_gdpr, _me_keys, _me_profile
+from api.routes._me_gdpr import (
+    DeleteMyDataRequest as DeleteMyDataRequest,
+)
+from api.routes._me_gdpr import (
+    delete_my_data as delete_my_data,
+)
+from api.routes._me_gdpr import (
+    export_my_data as export_my_data,
+)
+from api.routes._me_gdpr import (
+    logout_all as logout_all,
+)
+from api.routes._me_keys import (
+    _SCOPES_RESERVADOS as _SCOPES_RESERVADOS,
+)
+from api.routes._me_keys import (
+    _SUFIJO_ROTADA as _SUFIJO_ROTADA,
+)
+from api.routes._me_keys import (
+    CreatedKey as CreatedKey,
+)
+from api.routes._me_keys import (
+    CreateKeyBody as CreateKeyBody,
+)
+from api.routes._me_keys import (
+    MyApiKeyOut as MyApiKeyOut,
+)
+from api.routes._me_keys import (
+    MyApiKeysResult as MyApiKeysResult,
+)
+from api.routes._me_keys import (
+    RotatedKey as RotatedKey,
+)
+from api.routes._me_keys import (
+    _validar_scopes as _validar_scopes,
+)
+from api.routes._me_keys import (
+    create_my_key as create_my_key,
+)
+from api.routes._me_keys import (
+    list_my_keys as list_my_keys,
+)
+from api.routes._me_keys import (
+    revoke_my_key as revoke_my_key,
+)
+from api.routes._me_keys import (
+    rotate_my_key as rotate_my_key,
+)
+from api.routes._me_profile import (
+    _CPV_RE as _CPV_RE,
+)
+from api.routes._me_profile import (
+    _MAX_CPVS as _MAX_CPVS,
+)
+from api.routes._me_profile import (
+    UserProfileBody as UserProfileBody,
+)
+from api.routes._me_profile import (
+    _invalidate_profile_scoring as _invalidate_profile_scoring,
+)
+from api.routes._me_profile import (
+    delete_profile as delete_profile,
+)
+from api.routes._me_profile import (
+    preview_profile as preview_profile,
+)
+from api.routes._me_profile import (
+    put_profile as put_profile,
+)
 from api.routes.dual_auth import require_any_auth, require_recent_session
-from api.routes.metrics import SCOPE_METRICAS
-from api.techo_analitica import techo_sentencia_analitica
-from api.tenancy import require_organization, resolve_organization_ctx
-from config.scoring_weights import validate_scoring_weights
-from db.audit import log_event
-from db.database import now_utc_iso
-from db.mcp_oauth import revocar_de_usuario as revocar_tokens_mcp
-from db.repositories.api_keys import ApiKeyRepository
+from api.tenancy import require_organization
+from db.audit import log_event as log_event
+from db.mcp_oauth import revocar_de_usuario as revocar_de_usuario
+from db.repositories.api_keys import ApiKeyRepository as ApiKeyRepository
 from db.sessions import (
     list_active_sessions,
-    revoke_all_sessions,
     revoke_session_by_public_id,
     session_public_id,
 )
+from db.sessions import (
+    revoke_all_sessions as revoke_all_sessions,
+)
 from observability.logging import get_logger
-from services.analytics.affinity import MAX_KEYWORDS_AFINIDAD, MAX_LONGITUD_KEYWORD
-from services.analytics.scoring import ScoringPreview, ScoringProfile, previsualizar_scoring
 from services.gdpr import (
-    anonymize_user_data,
-    export_account_data,
-    export_audit_log,
-    export_collaboration_data,
-    export_feedback,
-    export_follows,
-    export_saved_filters,
-    export_user_notifications,
-    export_user_profile,
-    export_watchlist,
-    export_watchlist_items,
-    export_watchlist_rules,
-    organizaciones_con_unico_owner,
-    revoke_all_api_keys_for_user,
-    secciones_truncadas,
-    set_key_expiry,
+    anonymize_user_data as anonymize_user_data,
 )
-from shared.audit_events import (
-    API_KEY_CREATED,
-    API_KEY_REVOKED,
-    API_KEY_ROTATED,
-    AUTH_LOGOUT_ALL,
-    AUTH_SESSION_REVOKED,
-    GDPR_DELETE,
-    GDPR_EXPORT,
+from services.gdpr import (
+    export_account_data as export_account_data,
 )
-from shared.cache import ainvalidate_organization_scoped, ainvalidate_user_scoped
-from shared.dates import instante_utc
-from shared.dto import SessionsRevoked, StatusMessage, StatusOk
+from services.gdpr import (
+    export_audit_log as export_audit_log,
+)
+from services.gdpr import (
+    export_collaboration_data as export_collaboration_data,
+)
+from services.gdpr import (
+    export_feedback as export_feedback,
+)
+from services.gdpr import (
+    export_follows as export_follows,
+)
+from services.gdpr import (
+    export_saved_filters as export_saved_filters,
+)
+from services.gdpr import (
+    export_user_notifications as export_user_notifications,
+)
+from services.gdpr import (
+    export_user_profile as export_user_profile,
+)
+from services.gdpr import (
+    export_watchlist as export_watchlist,
+)
+from services.gdpr import (
+    export_watchlist_items as export_watchlist_items,
+)
+from services.gdpr import (
+    export_watchlist_rules as export_watchlist_rules,
+)
+from services.gdpr import (
+    organizaciones_con_unico_owner as organizaciones_con_unico_owner,
+)
+from services.gdpr import (
+    revoke_all_api_keys_for_user as revoke_all_api_keys_for_user,
+)
+from services.gdpr import (
+    set_key_expiry as set_key_expiry,
+)
+from shared.audit_events import AUTH_SESSION_REVOKED
+from shared.dto import StatusOk
 from shared.identity import Principal, actor_del_principal, user_key_from_email
 
 log = get_logger(__name__)
@@ -87,20 +165,8 @@ log = get_logger(__name__)
 router = APIRouter(tags=["me"])
 
 _key_repo = ApiKeyRepository()
-
-
-class DeleteMyDataRequest(BaseModel):
-    """Explicit confirmation prevents a forged or accidental destructive call."""
-
-    confirmation: Literal["DELETE"]
-
-
-class RotatedKey(BaseModel):
-    """Rotación de API key: el token nuevo solo viaja en esta respuesta."""
-
-    new_token: str
-    message: str
-    old_key_expires_at: str
+# Re-exportado para `api.routes._me_gdpr` y sus parches en tests.
+revocar_tokens_mcp = revocar_de_usuario
 
 
 def _user_key(ctx: Principal) -> str:
@@ -115,15 +181,16 @@ def _user_key(ctx: Principal) -> str:
     return user_key_from_email(ctx["email"], int(ctx["user_id"]))
 
 
-async def _invalidate_profile_scoring(user_id: int, *organization_ids: int | None) -> None:
-    """Invalida el ranking propio y el de las organizaciones afectadas.
+def _anonimizar_datos_cuenta(ctx: Principal, key_id: int | None, user_id: int) -> None:
+    """Puente para ``_me_gdpr`` que mantiene la derivación heredada dentro de este módulo."""
+    anonymize_user_data(_user_key(ctx), key_id, user_id=user_id)
 
-    Con Redis cada invalidación hace E/S por índice ``O(K)``: va a un hilo
-    porque quien la llama es un handler ``async``.
-    """
-    await ainvalidate_user_scoped("analytics", "scoring", user_id)
-    for organization_id in {value for value in organization_ids if value is not None}:
-        await ainvalidate_organization_scoped("analytics", "scoring", organization_id)
+
+def _eliminar_perfil_usuario(ctx: Principal, user_id: int) -> None:
+    """Puente para ``_me_profile`` que mantiene la clave heredada dentro de este módulo."""
+    from db.repositories.user_profiles import delete_user_profile
+
+    delete_user_profile(_user_key(ctx), user_id=user_id)
 
 
 def _actor_key(ctx: Principal) -> str:
@@ -135,183 +202,7 @@ def _actor_key(ctx: Principal) -> str:
     return actor_del_principal(ctx)
 
 
-# response_class evita el content application/json {} por defecto: la
-# respuesta es un ZIP y su contrato lo declara `responses`.
-@router.get(
-    "/me/data",
-    summary="GDPR — exportar todos mis datos",
-    response_class=StreamingResponse,
-    responses={200: {"content": {"application/zip": {}}}},
-)
-def export_my_data(ctx: Principal = Depends(require_any_auth)) -> Response:
-    """Exporta watchlist, seguimientos, reglas, perfil, notificaciones, feedback, API keys y
-    audit log en un ZIP JSON. Funciona con sesión OAuth o API key.
-    """
-    api_keys_data = _key_repo.get_all_for_user(ctx["user_id"])
-    key_name = str(ctx.get("email") or ctx["user_id"])
-
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("api_keys.json", json.dumps(api_keys_data, ensure_ascii=False, indent=2))
-
-        # ``user_id`` (v129): el export cubre lo guardado bajo cualquier correo
-        # anterior de la persona, no sólo la clave del actual.
-        uid = int(ctx["user_id"])
-        watchlist = export_watchlist(uid)
-        zf.writestr("watchlist.json", json.dumps(watchlist, ensure_ascii=False, indent=2))
-
-        watchlist_items = export_watchlist_items(uid)
-        zf.writestr(
-            "watchlist_items.json", json.dumps(watchlist_items, ensure_ascii=False, indent=2)
-        )
-
-        seguimientos = export_follows(uid)
-        zf.writestr("follows.json", json.dumps(seguimientos, ensure_ascii=False, indent=2))
-
-        watchlist_rules = export_watchlist_rules(uid)
-        zf.writestr(
-            "watchlist_rules.json", json.dumps(watchlist_rules, ensure_ascii=False, indent=2)
-        )
-
-        profile = export_user_profile(uid)
-        zf.writestr("perfil_scoring.json", json.dumps(profile, ensure_ascii=False, indent=2))
-
-        vistas = export_saved_filters(uid)
-        zf.writestr("vistas_guardadas.json", json.dumps(vistas, ensure_ascii=False, indent=2))
-
-        notifications = export_user_notifications(uid)
-        zf.writestr("notificaciones.json", json.dumps(notifications, ensure_ascii=False, indent=2))
-
-        feedback = export_feedback(int(ctx["user_id"]))
-        zf.writestr("feedback.json", json.dumps(feedback, ensure_ascii=False, indent=2))
-
-        audit = export_audit_log(_actor_key(ctx), user_id=uid)
-        zf.writestr("audit.json", json.dumps(audit, ensure_ascii=False, indent=2))
-
-        collaboration = export_collaboration_data(int(ctx["user_id"]))
-        for filename, rows in collaboration.items():
-            zf.writestr(
-                f"{filename}.json",
-                json.dumps(rows, ensure_ascii=False, indent=2),
-            )
-
-        # Lo que el borrado ya alcanza y antes el export omitía (cuenta, accesos,
-        # sesiones, preferencias, descartes, votos del asistente, tareas).
-        cuenta = export_account_data(uid)
-        for filename, rows in cuenta.items():
-            zf.writestr(
-                f"{filename}.json",
-                json.dumps(rows, ensure_ascii=False, indent=2, default=str),
-            )
-
-        meta = {
-            "exported_at": now_utc_iso(),
-            "key_name": key_name,
-            "auth_method": ctx.get("auth_method"),
-            # Secciones que llegaron a su tope de filas: pueden estar truncadas.
-            "truncated_sections": secciones_truncadas(
-                {
-                    "watchlist": watchlist,
-                    "watchlist_items": watchlist_items,
-                    "feedback": feedback,
-                    "audit": audit,
-                    "follows": seguimientos,
-                    "notificaciones": notifications,
-                    **collaboration,
-                    **cuenta,
-                }
-            ),
-        }
-        zf.writestr("metadata.json", json.dumps(meta, ensure_ascii=False, indent=2))
-
-    buf.seek(0)
-    log_event(
-        event_type=GDPR_EXPORT,
-        actor=_actor_key(ctx),
-        outcome="success",
-    )
-    log.info("gdpr_export_generated", key_name=key_name)
-    # Cuerpo único: el ZIP ya está entero en memoria, e iterarlo como stream lo
-    # partía por cada byte `\n` en un salto al threadpool por trozo.
-    return Response(
-        content=buf.getvalue(),
-        media_type="application/zip",
-        headers={"Content-Disposition": f"attachment; filename=my_data_{now_utc_iso()[:10]}.zip"},
-    )
-
-
-@router.delete(
-    "/me",
-    summary="GDPR — anonimizar y eliminar mis datos",
-    status_code=200,
-)
-def delete_my_data(
-    body: DeleteMyDataRequest,
-    ctx: Principal = Depends(require_recent_session()),
-) -> StatusMessage:
-    """Anonimiza watchlist/reglas/perfil/notificaciones y revoca credenciales.
-
-    Requiere una sesión de navegador autenticada recientemente; una API key
-    no puede ejecutar la operación.  Anonimiza la cuenta (RGPD Art.17 —
-    ``db.users.anonymize_user``), revoca todas las sesiones activas y
-    desactiva todas las API keys que el usuario tuviera creadas.
-    """
-    user_key = _user_key(ctx)
-    key_id = ctx.get("api_key_id")
-    user_id = int(ctx["user_id"])
-    # Sin esto, borrar la cuenta del único owner deja el espacio compartido sin
-    # quien lo administre; antes de irse traspasa la propiedad o lo elimina.
-    huerfanas = organizaciones_con_unico_owner(user_id)
-    if huerfanas:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "Eres el único owner de las organizaciones "
-                f"{', '.join(str(i) for i in huerfanas)}: traspasa la propiedad o "
-                "elimínalas antes de borrar tu cuenta."
-            ),
-        )
-    anonymize_user_data(user_key, key_id, user_id=user_id)
-
-    from db.users import anonymize_user
-
-    resource = f"user:{user_id}"
-    anonymize_user(user_id)
-    revoke_all_sessions(user_id)
-    revoke_all_api_keys_for_user(user_id)
-    revocar_tokens_mcp(user_id)
-
-    log_event(
-        event_type=GDPR_DELETE,
-        actor=_actor_key(ctx),
-        outcome="success",
-        resource=resource,
-    )
-    log.info("gdpr_delete_executed", auth_method=ctx.get("auth_method"))
-    return StatusMessage(status="ok", message="Datos anonimizados y credenciales revocadas.")
-
-
-@router.post(
-    "/auth/logout-all",
-    summary="Revocar todas las sesiones activas",
-    status_code=200,
-)
-def logout_all(ctx: Principal = Depends(require_any_auth)) -> SessionsRevoked:
-    """Revoca todas las sesiones server-side del usuario, también las de clientes MCP."""
-    user_id = int(ctx["user_id"])
-    if user_id:
-        n = revoke_all_sessions(user_id)
-        mcp = revocar_tokens_mcp(user_id)
-        log_event(
-            event_type=AUTH_LOGOUT_ALL,
-            actor=_actor_key(ctx),
-            user_id=user_id,
-            resource=f"user:{user_id}",
-            detail={"sessions_revoked": n, "mcp_tokens_revoked": mcp},
-        )
-        log.info("logout_all", user_id=user_id, revoked=n, mcp_revoked=mcp)
-        return SessionsRevoked(status="ok", sessions_revoked=n)
-    return SessionsRevoked(status="ok", sessions_revoked=0)
+router.include_router(_me_gdpr.router)
 
 
 class SessionOut(BaseModel):
@@ -636,393 +527,7 @@ async def post_consulta_reciente(
     )
 
 
-class MyApiKeyOut(BaseModel):
-    """Una API key del usuario, sin secreto.
-
-    La ruta devolvía `list[dict[str, Any]]`, así que el esquema generado la
-    describía como una lista de objetos opacos y el frontend tenía que suponer
-    su forma. Tipada, un campo que el backend deja de enviar deja de compilar
-    en la UI en vez de aparecer vacío en pantalla.
-
-    Los campos son la proyección exacta de
-    ``ApiKeyRepository.get_all_for_user``: ``id`` es lo único con lo que el
-    dueño puede señalar qué key rotar en ``POST /me/keys/rotate``, y por eso
-    ese repositorio lo devuelve.
-
-    ``is_active`` llega como ``0``/``1`` de la columna —herencia de SQLite— y
-    aquí se declara ``bool`` porque eso es la representación en disco, no el
-    contrato; Pydantic hace la coerción. Mismo criterio que ``WebhookOut`` en
-    ``api/routes/webhooks.py``.
-    """
-
-    id: int
-    name: str | None = None
-    tier: str = Field(default="standard", description="Tier de rate limit aplicado (C2.3)")
-    is_active: bool = True
-    created_at: str | None = None
-    expires_at: str | None = None
-    last_used: str | None = Field(
-        default=None, description="Última petición autenticada con ella; `null` si nunca se usó"
-    )
-
-
-class MyApiKeysResult(BaseModel):
-    items: list[MyApiKeyOut] = Field(default_factory=list)
-
-
-@router.get(
-    "/me/keys",
-    summary="Listar mis API keys (sin el secret — solo metadatos y tier)",
-    responses={401: {"description": "API key inválida"}},
-)
-def list_my_keys(ctx: Principal = Depends(require_any_auth)) -> MyApiKeysResult:
-    """Devuelve las API keys vinculadas al usuario autenticado.
-
-    Para API key auth: usa ``key_id``. For session auth: usa ``user_id``.
-    Nunca incluye el hash ni el token: el secreto se enseña una sola vez, al
-    crearla.
-    """
-    return MyApiKeysResult(
-        items=[
-            MyApiKeyOut(
-                id=int(fila["id"]),
-                name=(str(fila["name"]) if fila.get("name") else None),
-                tier=str(fila.get("tier") or "standard"),
-                is_active=bool(fila.get("is_active", True)),
-                created_at=(str(fila["created_at"]) if fila.get("created_at") else None),
-                expires_at=(str(fila["expires_at"]) if fila.get("expires_at") else None),
-                last_used=(str(fila["last_used"]) if fila.get("last_used") else None),
-            )
-            for fila in _key_repo.get_all_for_user(ctx["user_id"])
-        ]
-    )
-
-
-class CreateKeyBody(BaseModel):
-    """Petición de creación de API key (C2.3, D25)."""
-
-    name: str = Field(min_length=1, max_length=100)
-    #: Scopes separados por coma. Se **acotan a los del rol** del usuario: pedir
-    #: `admin` desde una cuenta que no lo es devuelve 403, no una clave capada
-    #: en silencio.
-    scopes: str | None = None
-    #: TTL en días. El tope es `API_KEY_MAX_TTL_DAYS`; sin valor, el default.
-    expires_days: int | None = Field(default=None, ge=1)
-
-
-class CreatedKey(BaseModel):
-    """Clave recién creada. **El secreto viaja una sola vez.**"""
-
-    id: int | None = None
-    name: str
-    #: El token en bruto. No se puede recuperar: la BD guarda su hash.
-    api_key: str
-    expires_at: str | None = None
-    organization_id: int | None = None
-
-
-#: Scopes que solo puede pedir un administrador de la plataforma.
-#:
-#: Una clave se crea desde el producto (C2.3) y por tanto la pide el usuario:
-#: sin esta lista, cualquiera acuñaría una credencial `admin` desde su propia
-#: cuenta, que es una escalada de privilegios servida por el propio formulario.
-#: `metrics:read` abre `/metrics` de toda la plataforma: tampoco es del usuario.
-_SCOPES_RESERVADOS = frozenset({"admin", "*", SCOPE_METRICAS})
-
-
-def _validar_scopes(pedidos: str | None, ctx: Principal) -> str | None:
-    """Rechaza los scopes que el rol del usuario no puede conceder."""
-    if not pedidos:
-        return None
-    solicitados = {s.strip() for s in pedidos.split(",") if s.strip()}
-    reservados = solicitados & _SCOPES_RESERVADOS
-    if reservados and not ctx.get("is_admin"):
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                f"Scopes reservados a administración: {', '.join(sorted(reservados))}. "
-                "Una clave no puede conceder más permiso del que tiene quien la crea."
-            ),
-        )
-    return ",".join(sorted(solicitados)) or None
-
-
-@router.post(
-    "/me/keys",
-    summary="Crear una API key personal",
-    status_code=201,
-    responses={
-        201: {"description": "Clave creada. El secreto solo se muestra aquí."},
-        403: {"description": "Sesión no reciente, o scopes por encima del rol"},
-        422: {"description": "TTL fuera del rango permitido"},
-    },
-)
-async def create_my_key(
-    body: CreateKeyBody,
-    ctx: Principal = Depends(require_recent_session()),
-) -> CreatedKey:
-    """Acuña una API key personal (C2.3, D25).
-
-    Hasta 2026-09 `create_api_key` existía y **solo la usaba un script**:
-    `/me/keys` listaba y rotaba, pero no creaba. Para tener una clave había que
-    pedírsela al mantenedor.
-
-    Exige sesión reciente, igual que la rotación y el borrado de cuenta: acuñar
-    una credencial es la primera cosa que haría alguien con una cookie robada,
-    porque sobrevive al cierre de sesión.
-    """
-    user_id = int(ctx.get("user_id") or 0)
-    if not user_id:
-        raise HTTPException(status_code=401, detail="No autenticado.")
-
-    scopes = _validar_scopes(body.scopes, ctx)
-
-    def _crear() -> tuple[str, dict[str, Any] | None]:
-        raw = create_api_key(
-            body.name,
-            scopes=scopes,
-            user_id=user_id,
-            expires_days=body.expires_days,
-        )
-        # `get_by_hash` y no un `get_by_raw`: el repositorio nunca recibe el
-        # token en bruto, que es la razón por la que existe `_hash`.
-        from api.auth import hash_api_key
-
-        fila = ApiKeyRepository().get_by_hash(hash_api_key(raw))
-        return raw, fila
-
-    try:
-        raw, fila = await run_db(_crear)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-    await run_db(
-        log_event,
-        event_type=API_KEY_CREATED,
-        actor=_actor_key(ctx),
-        resource=f"user:{user_id}",
-        detail={"name": body.name, "scopes": scopes},
-    )
-    log.info("api_key_created", user_id=user_id, scoped=bool(scopes))
-    return CreatedKey(
-        id=(fila or {}).get("id"),
-        name=body.name,
-        api_key=raw,
-        expires_at=(fila or {}).get("expires_at"),
-    )
-
-
-#: Lo que se añade al nombre de la clave que sale de una rotación: el listado
-#: tiene que distinguir la nueva de la que sigue viva durante la gracia.
-_SUFIJO_ROTADA = " (rotada)"
-
-
-@router.delete(
-    "/me/keys/{key_id}",
-    summary="Revocar UNA API key propia",
-    status_code=status.HTTP_204_NO_CONTENT,
-    responses={
-        403: {"description": "Requiere una sesión de navegador reciente"},
-        404: {"description": "La key no existe o no es tuya"},
-    },
-)
-async def revoke_my_key(
-    key_id: int,
-    ctx: Principal = Depends(require_recent_session()),
-) -> None:
-    """Apaga una clave al momento, sin esperar a que caduque.
-
-    Hasta ahora no había forma de retirar una clave desde el producto: borrar
-    la cuenta las revocaba todas, y rotar dejaba la vieja viva durante la
-    gracia. Revocar una ya revocada responde 204: el estado pedido es el que
-    hay.
-
-    Exige sesión reciente, como la creación, la rotación y cerrar una sesión
-    ajena: con una clave filtrada no se puede tumbar la integración buena, y
-    con una cookie robada tampoco sin volver a entrar.
-    """
-    user_id = int(ctx.get("user_id") or 0)
-    ok = bool(user_id) and await run_db(_key_repo.revoke_for_user, key_id, user_id)
-    if not ok:
-        # 404 y no 403: distinguirlos diría si el id existe.
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Clave no encontrada.")
-
-    await run_db(
-        log_event,
-        event_type=API_KEY_REVOKED,
-        actor=_actor_key(ctx),
-        resource=f"api_key:{key_id}",
-        detail={"origen": "ajustes"},
-    )
-    log.info("api_key_revoked", key_id=key_id, user_id=user_id)
-
-
-@router.post(
-    "/me/keys/rotate",
-    summary="Rotar API key — genera una nueva con grace period",
-    status_code=201,
-    responses={
-        201: {
-            "description": (
-                "Nueva key generada. La key anterior sigue activa `grace_days` días, "
-                "o hasta su caducidad si llega antes."
-            )
-        },
-        400: {"description": "Falta key_id — la sesión no identifica qué key rotar"},
-        403: {"description": "Requiere una sesión de navegador reciente"},
-        404: {"description": "La key no existe o no pertenece al usuario"},
-    },
-)
-def rotate_my_key(
-    ctx: Principal = Depends(require_recent_session()),
-    key_id: int | None = Query(None, description="ID de la API key a rotar."),
-    grace_days: int = Query(7, ge=0, le=30),
-) -> RotatedKey:
-    """Genera una nueva API key con los mismos scopes que la indicada.
-
-    Exige step-up (misma política que ``DELETE /me``): antes bastaba con el
-    scope ``api_keys:rotate``, así que una key filtrada podía acuñar otra y
-    revocar la original no mataba a la rotada. Con sesión de navegador no hay
-    key "actual" implícita, de modo que ``key_id`` es obligatorio y se
-    comprueba que pertenezca al usuario autenticado.
-
-    La key anterior permanece activa durante ``grace_days`` (default 7 días),
-    o hasta su caducidad si llega antes, para permitir migración gradual.
-    Después de ese período, se desactiva
-    automáticamente (requiere que el scheduler ejecute el job de cleanup).
-
-    El token nuevo solo se devuelve en esta respuesta — guárdalo de forma segura.
-    """
-    from datetime import UTC, datetime, timedelta
-
-    if key_id is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Indicá key_id: la sesión no identifica qué API key rotar.",
-        )
-
-    user_id = int(ctx["user_id"])
-    # `get_rotatable` exige que la key exista, siga activa y no haya caducado.
-    # Consultar solo por id resucitaba credenciales revocadas: el step-up prueba
-    # *quién* pide la rotación, no que la key siga siendo legítima ni que sea
-    # suya. Ambas cosas se comprueban aquí.
-    rotatable = _key_repo.get_rotatable(key_id)
-    if rotatable is None or rotatable["user_id"] != user_id:
-        raise HTTPException(status_code=404, detail="API key no encontrada.")
-
-    name, scopes = rotatable["name"], _validar_scopes(rotatable["scopes"], ctx)
-
-    # La gracia acorta la vida de la key actual, nunca la alarga: una que
-    # caducaba mañana no gana `grace_days` más (ni otros tantos en cada rotación).
-    grace = datetime.now(UTC) + timedelta(days=grace_days)
-    actual = instante_utc(rotatable.get("expires_at"))
-    grace_expires = (min(grace, actual) if actual else grace).isoformat()
-    set_key_expiry(key_id, grace_expires)
-
-    # Crear la nueva key. El sufijo se pone una vez: rotar una ya rotada no
-    # la llama «X (rotada) (rotada)». «(rotated)» es el que ponía antes, en
-    # inglés, y se reconoce para no arrastrarlo.
-    base = name.removesuffix(_SUFIJO_ROTADA).removesuffix(" (rotated)")
-    new_raw = create_api_key(
-        name=f"{base}{_SUFIJO_ROTADA}",
-        scopes=scopes,
-        user_id=user_id,
-    )
-
-    log_event(
-        event_type=API_KEY_ROTATED,
-        actor=_actor_key(ctx),
-        user_id=user_id,
-        resource=f"api_key:{key_id}",
-        detail={"grace_days": grace_days, "old_expires_at": grace_expires},
-    )
-    log.info("api_key_rotated", key_id=key_id, grace_days=grace_days)
-
-    return RotatedKey(
-        new_token=new_raw,
-        message=(
-            f"Guarda el token — no es recuperable. La key anterior expira el {grace_expires[:10]}."
-        ),
-        old_key_expires_at=grace_expires,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Perfil de scoring personalizado (Feature B)
-# ---------------------------------------------------------------------------
-
-
-_CPV_RE = re.compile(r"^\d{4,8}$")
-_MAX_CPVS = 50
-
-
-class UserProfileBody(BaseModel):
-    """Cuerpo para crear/actualizar el perfil de scoring."""
-
-    weights: dict[str, int] | None = None
-    afinidad_keywords: list[str] | None = None
-    # La columna `cpvs_json` existía y el scoring la leía, pero ningún cuerpo la
-    # declaraba: era inescribible por API, y encima cada PUT la machacaba con
-    # NULL. La similitud por CPV de la afinidad (1.0 exacto / 0.8 por división)
-    # nunca llegó a activarse en producción.
-    cpvs: list[str] | None = None
-    importe_min: float | None = None
-    importe_max: float | None = None
-    organization_id: int | None = None
-    visibility: Literal["private", "organization"] = "private"
-
-    @field_validator("afinidad_keywords")
-    @classmethod
-    def _acotar_keywords(cls, value: list[str] | None) -> list[str] | None:
-        """Tope de la lista y de cada keyword (``services.analytics.affinity``).
-
-        Las keywords se compilan en una sola alternancia de regex que se evalúa
-        sobre todo el Radar: sin tope, un cuerpo de 1 MB con ~170.000 keywords
-        de tres letras bloqueaba el GIL del proceso.
-        """
-        if value is None:
-            return None
-        if len(value) > MAX_KEYWORDS_AFINIDAD:
-            raise ValueError(
-                f"Máximo {MAX_KEYWORDS_AFINIDAD} keywords de afinidad, llegaron {len(value)}."
-            )
-        if any(len(kw.strip()) > MAX_LONGITUD_KEYWORD for kw in value):
-            raise ValueError(f"Cada keyword admite como máximo {MAX_LONGITUD_KEYWORD} caracteres.")
-        return value
-
-    @field_validator("cpvs")
-    @classmethod
-    def _clean_cpvs(cls, value: list[str] | None) -> list[str] | None:
-        if value is None:
-            return None
-        limpios: list[str] = []
-        for raw in value:
-            cpv = str(raw).strip()
-            if not cpv:
-                continue
-            if not _CPV_RE.match(cpv):
-                raise ValueError(
-                    f"CPV invalido: {cpv!r}. Se esperan 4-8 digitos (division, grupo o codigo)."
-                )
-            if cpv not in limpios:
-                limpios.append(cpv)
-        if len(limpios) > _MAX_CPVS:
-            raise ValueError(f"Maximo {_MAX_CPVS} CPVs por perfil, llegaron {len(limpios)}.")
-        return limpios
-
-    def validate_weights(self) -> None:
-        """Aplica la misma regla que los pesos globales de settings.
-
-        Antes solo comprobaba la suma, así que `{"foo": 100}` pasaba: las cinco
-        dimensiones reales se quedaban a 0 —`w.get(dim, 0)`— y el usuario veía
-        el corpus entero en banda Descarte sin ningún error que lo explicara.
-        """
-        if self.weights is None:
-            return
-        try:
-            validate_scoring_weights(self.weights)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+router.include_router(_me_keys.router)
 
 
 class UserProfileOut(BaseModel):
@@ -1071,113 +576,4 @@ async def get_profile(
     )
 
 
-@router.put("/me/profile", summary="Crear o actualizar el perfil de scoring")
-async def put_profile(
-    body: UserProfileBody,
-    ctx: Principal = Depends(require_any_auth),
-) -> StatusOk:
-    """Crea o actualiza el perfil de scoring personalizado.
-
-    Los pesos, cuando se proporcionan, deben ser dimensiones conocidas, no
-    negativas y sumar 100.
-
-    **Reemplaza el perfil completo**: el upsert escribe todas las columnas, así
-    que un campo omitido (o `null`) se guarda como `null`, no conserva el valor
-    anterior. Enviá siempre el estado íntegro.
-    """
-    from db.repositories.user_profiles import (
-        get_own_user_profile,
-        upsert_user_profile,
-    )
-
-    body.validate_weights()
-    ctx = await resolve_organization_ctx(ctx, body.organization_id, write=True)
-    user_id = int(ctx["user_id"])
-    # Sin ámbito a propósito: hace falta la organización que tenía ANTES
-    # para invalidar su caché, y esa es justo la que no se conoce aquí.
-    previous = await run_db(get_own_user_profile, user_id=user_id)
-    await run_db(
-        upsert_user_profile,
-        {
-            "weights": body.weights,
-            "afinidad_keywords": body.afinidad_keywords,
-            "cpvs": body.cpvs,
-            "importe_min": body.importe_min,
-            "importe_max": body.importe_max,
-        },
-        ctx["organization_id"],
-        body.visibility,
-        user_id=user_id,
-    )
-    await _invalidate_profile_scoring(
-        user_id,
-        previous.get("organization_id") if previous else None,
-        int(ctx["organization_id"]),
-    )
-    return StatusOk(status="ok")
-
-
-@router.delete("/me/profile", summary="Eliminar el perfil de scoring")
-async def delete_profile(
-    ctx: Principal = Depends(require_any_auth),
-) -> StatusOk:
-    """Elimina el perfil de scoring. El scoring vuelve a los settings globales."""
-    from db.repositories.user_profiles import delete_user_profile, get_own_user_profile
-
-    user_key = _user_key(ctx)
-    user_id = int(ctx["user_id"])
-    # Sin ámbito a propósito: hace falta la organización que tenía ANTES
-    # para invalidar su caché, y esa es justo la que no se conoce aquí.
-    previous = await run_db(get_own_user_profile, user_id=user_id)
-    await run_db(delete_user_profile, user_key, user_id=user_id)
-    await _invalidate_profile_scoring(
-        user_id,
-        previous.get("organization_id") if previous else None,
-    )
-    return StatusOk(status="ok")
-
-
-@router.post(
-    "/me/profile/preview",
-    response_model=ScoringPreview,
-    summary="Ver cómo quedaría el Radar con un perfil sin guardarlo",
-    dependencies=[Depends(techo_sentencia_analitica)],
-)
-async def preview_profile(
-    body: UserProfileBody,
-    limit: int = Query(default=10, ge=1, le=25, description="Cuántas oportunidades devolver."),
-    ctx: Principal = Depends(require_any_auth),
-) -> ScoringPreview:
-    """Puntúa el Radar con el perfil del cuerpo y lo compara con el guardado.
-
-    **No guarda nada** ni invalida el ranking: es la respuesta a «¿qué cambia
-    si muevo esto?» antes de pulsar Guardar. El cuerpo es el mismo de
-    ``PUT /me/profile`` (``visibility`` se ignora) y pasa la misma validación
-    de pesos, así que lo que se previsualiza es exactamente lo que se
-    guardaría.
-
-    Es ``POST`` porque el perfil no cabe en una query, no porque escriba: lo
-    puede pedir también un ``viewer``. Con API key, el prefijo ``/me/profile``
-    le exige ``profile:write`` como a cualquier verbo que no sea ``GET``.
-    """
-    body.validate_weights()
-    ctx = await resolve_organization_ctx(ctx, body.organization_id)
-    user_id = int(ctx["user_id"])
-    organization_id = int(ctx["organization_id"])
-
-    def _calcular() -> ScoringPreview:
-        return previsualizar_scoring(
-            ScoringProfile(
-                weights=body.weights,
-                afinidad_keywords=body.afinidad_keywords,
-                cpvs=body.cpvs,
-                importe_min=body.importe_min,
-                importe_max=body.importe_max,
-            ),
-            organization_id=organization_id,
-            user_id=user_id,
-            limit=limit,
-        )
-
-    # Dos pasadas de scoring con pandas: al carril de CPU, como el ranking.
-    return await run_cpu(_calcular)
+router.include_router(_me_profile.router)

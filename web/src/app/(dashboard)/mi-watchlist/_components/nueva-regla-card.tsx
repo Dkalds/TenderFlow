@@ -8,8 +8,9 @@
  * primera pantalla. La cabecera es un `<button aria-expanded>` de verdad, con
  * el chevron a la derecha (el de un desplegable, no un adorno del título).
  *
- * No reutiliza `RuleFormFields` (el panel de edición sí): esta rejilla es de
- * tres columnas y lleva el botón de alta como sexta celda. Ver la nota de
+ * Comparte los cinco campos base con el panel de edición
+ * (`campos-regla-comunes.tsx`), pero conserva su propia rejilla de tres
+ * columnas con el botón de alta como sexta celda. Ver la nota de
  * `rule-form-fields.tsx`.
  *
  * Los valores y la validación son de react-hook-form con el esquema de alta
@@ -26,14 +27,17 @@ import { Controller, useWatch } from "react-hook-form";
 import { Panel } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, ariaDeField } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { FREQ_NOTE, FREQ_OPTIONS, ccaaLabel } from "../_hooks/watchlist-rule-options";
 import type { NuevaReglaForm } from "../_hooks/use-mi-watchlist";
 import type { CatalogosCodificados, OpcionCodificada } from "../_hooks/watchlist-rule-types";
 import { type CriteriosDelPrefill, hayCriteriosDelPrefill } from "../_hooks/use-preview-regla";
+import {
+  CampoCcaa,
+  CampoCpv,
+  CampoFrecuencia,
+  CampoImporteMinimo,
+  CampoPalabraClave,
+} from "./campos-regla-comunes";
 import { VistaPreviaRuido } from "./vista-previa-ruido";
 
 /** «Además filtra por…»: los criterios del prefill, con su etiqueta legible. */
@@ -105,63 +109,38 @@ export function NuevaReglaCard({
       {open && (
         <div id={cuerpoId} className="border-t border-divider px-4 pb-4 pt-3.5">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Palabra clave *" htmlFor="wl-keyword" error={errores.keyword?.message}>
-              <Input
-                id="wl-keyword"
-                placeholder="p. ej. SAP, infraestructura…"
-                {...register("keyword")}
-                onKeyDown={(e) => e.key === "Enter" && form.submit()}
-              />
-            </Field>
-            <Field label="Filtro CPV" htmlFor="wl-cpv" error={errores.cpv?.message}>
-              <Input id="wl-cpv" placeholder="p. ej. 72000000" {...register("cpv")} />
-            </Field>
-            <Field label="Importe mínimo" htmlFor="wl-importe" error={errores.min_importe?.message}>
-              <Input id="wl-importe" type="number" placeholder="p. ej. 100000" {...register("min_importe")} />
-            </Field>
-            <Field label="Comunidad autónoma" htmlFor="wl-ccaa">
-              <Controller
-                control={control}
-                name="ccaa"
-                render={({ field }) => (
-                  <Select
-                    value={field.value || "__all__"}
-                    onValueChange={(v) => field.onChange(v === "__all__" ? "" : v)}
-                  >
-                    <SelectTrigger id="wl-ccaa">
-                      <SelectValue placeholder="Todas" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ccaaList.map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {ccaaLabel(c)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </Field>
-            <Field label="Frecuencia de notificación" htmlFor="wl-frequency" hint={FREQ_NOTE}>
-              <Controller
-                control={control}
-                name="frequency"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="wl-frequency" {...ariaDeField("wl-frequency", { hint: true })}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {FREQ_OPTIONS.map((f) => (
-                        <SelectItem key={f.value} value={f.value}>
-                          {f.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </Field>
+            <CampoPalabraClave
+              id="wl-keyword"
+              obligatorio
+              error={errores.keyword?.message}
+              {...register("keyword")}
+              onKeyDown={(e) => e.key === "Enter" && form.submit()}
+            />
+            <CampoCpv id="wl-cpv" error={errores.cpv?.message} {...register("cpv")} />
+            <CampoImporteMinimo id="wl-importe" error={errores.min_importe?.message} {...register("min_importe")} />
+            <Controller
+              control={control}
+              name="ccaa"
+              render={({ field }) => (
+                <CampoCcaa
+                  id="wl-ccaa"
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  ccaaList={ccaaList}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="frequency"
+              render={({ field }) => (
+                <CampoFrecuencia
+                  id="wl-frequency"
+                  value={field.value}
+                  onValueChange={field.onChange}
+                />
+              )}
+            />
             <div className="flex items-end">
               <Button onClick={form.submit} disabled={!keyword.trim() || form.creating} className="w-full">
                 <Plus aria-hidden="true" />

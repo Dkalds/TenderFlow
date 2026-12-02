@@ -37,11 +37,13 @@ from scraper.connectors.placsp import PlacspBulkConnector
 from scraper.reproceso_lotes import meses_entre
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator, Sequence
 
     from scraper.connectors.base import ParsedTender, RawNotice
 
 log = get_logger(__name__)
+
+_TAMANO_LOTE_EXISTENCIA = 500
 
 
 def id_evls_esperados() -> frozenset[str]:
@@ -57,9 +59,12 @@ def id_evls_esperados() -> frozenset[str]:
 
 
 def _ya_existe(id_externo: str) -> bool:
-    from db.repositories import dedupe as dedupe_repo
+    from scraper.connectors.placsp import ids_existentes_en_bd
 
-    return bool(dedupe_repo.filas_por_id([id_externo]))
+    return bool(ids_existentes_en_bd([id_externo]))
+
+
+_YA_EXISTE_DEFECTO = _ya_existe
 
 
 class BulkEsperadasPorTed(PlacspBulkConnector):
@@ -76,23 +81,90 @@ class BulkEsperadasPorTed(PlacspBulkConnector):
         super().__init__(year, month)
         self._objetivo = objetivo
         self._ya_existe = ya_existe or _ya_existe
+        self._existencia_cache: dict[str, bool] = {}
         self.candidatas = 0
         self.ya_existian = 0
         self.escribibles = 0
 
-    def parse(self, raw: RawNotice) -> ParsedTender | None:
+    def _usa_lookup_por_lote(self) -> bool:
+        return self._ya_existe is _YA_EXISTE_DEFECTO and _ya_existe is _YA_EXISTE_DEFECTO
+
+    def _es_objetivo(self, raw: RawNotice) -> bool:
         from scraper.codice_parser import NS
         from services.dedupe import id_evl_de_url
 
         entry, _ = raw.payload
         enlaces = entry.xpath("./atom:link/@href", namespaces=NS)
-        if id_evl_de_url(str(enlaces[0]) if enlaces else None) not in self._objetivo:
+        return id_evl_de_url(str(enlaces[0]) if enlaces else None) in self._objetivo
+
+    def _precargar_existencia(self, candidatas: Sequence[RawNotice]) -> None:
+        if not candidatas or not self._usa_lookup_por_lote():
+            return
+        from scraper.codice_parser import clave_de_entry
+        from scraper.connectors.placsp import ids_existentes_en_bd
+
+        pendientes: list[str] = []
+        vistos: set[str] = set()
+        for aviso in candidatas:
+            entry, _ = aviso.payload
+            clave = clave_de_entry(entry)
+            if clave is None or clave in self._existencia_cache or clave in vistos:
+                continue
+            vistos.add(clave)
+            pendientes.append(clave)
+        if not pendientes:
+            return
+        presentes = ids_existentes_en_bd(pendientes, tamano_lote=_TAMANO_LOTE_EXISTENCIA)
+        for clave in pendientes:
+            self._existencia_cache[clave] = clave in presentes
+
+    def _existe(self, id_externo: str) -> bool:
+        if not self._usa_lookup_por_lote():
+            comprobador = (
+                self._ya_existe if self._ya_existe is not _YA_EXISTE_DEFECTO else _ya_existe
+            )
+            return comprobador(id_externo)
+        cached = self._existencia_cache.get(id_externo)
+        if cached is not None:
+            return cached
+        from scraper.connectors.placsp import ids_existentes_en_bd
+
+        existe = id_externo in ids_existentes_en_bd([id_externo])
+        self._existencia_cache[id_externo] = existe
+        return existe
+
+    def fetch(self, cursor: dict[str, object] | None) -> Iterator[RawNotice]:
+        if not self._usa_lookup_por_lote():
+            yield from super().fetch(cursor)
+            return
+        lote: list[RawNotice] = []
+        for raw in super().fetch(cursor):
+            try:
+                es_candidata = self._es_objetivo(raw)
+            except Exception:
+                # Un aviso malformado pasa a ``parse()`` para ir a la DLQ en vez de cortar ``fetch``.
+                yield raw
+                continue
+            if not es_candidata:
+                yield raw
+                continue
+            lote.append(raw)
+            if len(lote) >= _TAMANO_LOTE_EXISTENCIA:
+                self._precargar_existencia(lote)
+                yield from lote
+                lote.clear()
+        if lote:
+            self._precargar_existencia(lote)
+            yield from lote
+
+    def parse(self, raw: RawNotice) -> ParsedTender | None:
+        if not self._es_objetivo(raw):
             return None
         self.candidatas += 1
         parsed = super().parse(raw)
         if parsed is None:
             return None
-        if self._ya_existe(parsed.licitacion.id_externo):
+        if self._existe(parsed.licitacion.id_externo):
             self.ya_existian += 1
             return None
         self.escribibles += 1

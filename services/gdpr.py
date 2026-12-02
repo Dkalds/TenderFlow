@@ -116,9 +116,11 @@ def export_feedback(user_id: int) -> list[dict[str, Any]]:
     return _feedback_repo.export_for_user(user_id, limit=EXPORT_TOPES["feedback"])
 
 
-def export_audit_log(key_hash: str, *, user_id: int | None = None) -> list[dict[str, Any]]:
+def export_audit_log(
+    key_hash: str, *, user_id: int | None = None, strict: bool = False
+) -> list[dict[str, Any]]:
     """Exporta el audit log filtrado por ``user_key`` (y ``user_id`` si se conoce)."""
-    return _audit_repo.export_by_user_key(key_hash, user_id)
+    return _audit_repo.export_by_user_key(key_hash, user_id, strict=strict)
 
 
 def export_collaboration_data(user_id: int) -> dict[str, list[dict[str, object]]]:

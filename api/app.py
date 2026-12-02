@@ -43,6 +43,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator as _PFI
 
+import db.connection  # registra ops_events y métricas de pool en observability
+import db.job_locks  # noqa: F401  # registra cooldown locks en observability.alerts
+import shared.outbound_http  # noqa: F401  # registra transporte HTTPS en observability.mailer
 from api.errors import instalar_openapi_con_errores, register_exception_handlers
 from api.middleware import (
     ETagMiddleware,

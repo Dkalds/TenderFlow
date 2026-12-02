@@ -26,17 +26,7 @@ import { useExplicacionesAbiertas } from "./use-explicaciones-abiertas";
 import { type RadarProximasConsola, useRadarProximas } from "./use-radar-proximas";
 import { type ConfirmacionRestaurar, useRadarDescartadas } from "./use-radar-descartadas";
 
-/**
- * Estado y acciones de la consola del Radar, fuera del árbol de render.
- *
- * Aquí vive todo lo que la pantalla *hace*: qué bandeja se está mirando, en qué
- * orden, sobre qué fila se actúa, y las tres escrituras que el Radar dispara
- * (seguir, descartar, abrir oportunidad). Los componentes de `_components/`
- * reciben ya el resultado y no vuelven a consultar nada.
- *
- * El hook no habla con la red por su cuenta: usa los hooks de datos de
- * `@/hooks/use-radar`, que son los que consumen la API por HTTP (invariante §3.8).
- */
+/** Estado y acciones de la consola del Radar, fuera del árbol de render. */
 
 export { SEGMENTS, SORTS, type SegmentKey, type SortKey } from "./radar-segmentos";
 
@@ -47,12 +37,7 @@ export interface RadarConsola {
   rows: RadarTender[];
   active: RadarTender | undefined;
   activeIndex: number;
-  /**
-   * `null` = todavía no se sabe. Un «0» mientras carga afirma que no hay nada,
-   * que es justo lo que la bandeja «Próximas» no puede decir por defecto: su
-   * caso normal es estar vacía y el usuario no podría distinguir «vacía» de
-   * «aún no ha llegado».
-   */
+  /** `null` = todavía no se sabe (evita pintar «0» mientras carga). */
   counts: Record<SegmentKey, number | null>;
   /** Datos de la bandeja «Próximas» (T5), que no comparte forma con las demás. */
   proximas: RadarProximasConsola;
@@ -191,23 +176,31 @@ export function useRadarConsola(): RadarConsola {
   // decidir, y no se pueden reconstruir después (revisión v93).
   const aplazar = React.useCallback(
     (tender: RadarTender, accion?: AccionAplazar, dias?: number) => {
-      dismissTender.mutate({
-        idExterno: tender.id_externo,
-        score: tender.score,
-        banda: esBandaConocida(tender.band) ? tender.band : null,
-        desglose: tender.desglose ?? null,
-        ...(explicacionAbierta(tender.id_externo) ? { explicacionAbierta: true } : {}),
-        ...(accion ? { accion, dias } : {}),
-      });
       const titulo = !accion
         ? "Señal descartada"
         : accion === "silenciar"
           ? `Silenciada ${dias} días`
           : `Te lo recordamos en ${dias} días`;
-      toast(titulo, {
-        description: tender.titulo ?? undefined,
-        action: { label: "Deshacer", onClick: () => restore(tender.id_externo) },
-      });
+      dismissTender.mutate(
+        {
+          idExterno: tender.id_externo,
+          score: tender.score,
+          banda: esBandaConocida(tender.band) ? tender.band : null,
+          desglose: tender.desglose ?? null,
+          ...(explicacionAbierta(tender.id_externo) ? { explicacionAbierta: true } : {}),
+          ...(accion ? { accion, dias } : {}),
+        },
+        {
+          // El aviso con «Deshacer» sale tras confirmarse el POST: evita que
+          // un DELETE rápido llegue antes que el alta y se pierda.
+          onSuccess: () => {
+            toast(titulo, {
+              description: tender.titulo ?? undefined,
+              action: { label: "Deshacer", onClick: () => restore(tender.id_externo) },
+            });
+          },
+        },
+      );
     },
     [dismissTender, restore, explicacionAbierta],
   );

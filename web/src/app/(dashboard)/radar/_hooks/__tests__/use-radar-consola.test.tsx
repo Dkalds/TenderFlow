@@ -242,34 +242,48 @@ describe("useRadarConsola", () => {
   it("descartar sella score y banda conocida; una banda desconocida viaja como null", () => {
     const { result } = montar();
     act(() => result.current.dismiss(tender("X", { score: 42, band: "Inventada" as RadarTender["band"] })));
-    expect(dismissMutate).toHaveBeenCalledWith({ idExterno: "X", score: 42, banda: null, desglose: null });
+    expect(dismissMutate).toHaveBeenCalledWith(
+      { idExterno: "X", score: 42, banda: null, desglose: null },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
+    // El aviso con «Deshacer» no aparece antes de confirmarse el POST.
+    expect(toastCall).not.toHaveBeenCalled();
 
     // Con su desglose: es la mitad «no encaja» de la propuesta de pesos por triaje.
     act(() => result.current.dismiss(tender("Y", { score: 88, band: "Caliente", desglose: { afinidad: 30 } })));
-    expect(dismissMutate).toHaveBeenLastCalledWith({
-      idExterno: "Y",
-      score: 88,
-      banda: "Caliente",
-      desglose: { afinidad: 30 },
-    });
+    expect(dismissMutate).toHaveBeenLastCalledWith(
+      {
+        idExterno: "Y",
+        score: 88,
+        banda: "Caliente",
+        desglose: { afinidad: 30 },
+      },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
   });
 
   it("el triaje lleva si se abrió la explicación del score de esa señal (F1.3)", () => {
     const { result } = montar();
     act(() => result.current.marcarExplicacion(tender("LEIDA")));
     act(() => result.current.aplazar(tender("LEIDA", { score: 60, band: "Tibia" }), "silenciar", 30));
-    expect(dismissMutate).toHaveBeenLastCalledWith({
-      idExterno: "LEIDA",
-      score: 60,
-      banda: "Tibia",
-      desglose: null,
-      explicacionAbierta: true,
-      accion: "silenciar",
-      dias: 30,
-    });
+    expect(dismissMutate).toHaveBeenLastCalledWith(
+      {
+        idExterno: "LEIDA",
+        score: 60,
+        banda: "Tibia",
+        desglose: null,
+        explicacionAbierta: true,
+        accion: "silenciar",
+        dias: 30,
+      },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
     // Otra señal sin explicación abierta no la hereda.
     act(() => result.current.dismiss(tender("OTRA", { score: 50, band: "Tibia" })));
-    expect(dismissMutate).toHaveBeenLastCalledWith({ idExterno: "OTRA", score: 50, banda: "Tibia", desglose: null });
+    expect(dismissMutate).toHaveBeenLastCalledWith(
+      { idExterno: "OTRA", score: 50, banda: "Tibia", desglose: null },
+      expect.objectContaining({ onSuccess: expect.any(Function) }),
+    );
   });
 
   it("el filtro por etiqueta deja sólo las señales cuyo favorito la lleva (F1.6)", () => {

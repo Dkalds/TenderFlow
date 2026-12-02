@@ -217,4 +217,71 @@ describe("useDetalleRows", () => {
     expect(result.current.mergedRows).toEqual([]);
     expect(result.current.totalPages).toBe(1);
   });
+
+  it("limpia score, band y desglose de filas cacheadas de otra página al cambiar de organización", () => {
+    const pagina1 = [row({ id_externo: "A", ccaa: "Madrid" })];
+    const pagina2 = [row({ id_externo: "C", ccaa: "Cataluña" })];
+    const scoringOrgA: ScoringResponse = {
+      opportunities: [{ id_externo: "A", score: 85, band: "alta", desglose: { ccaa: 30 } }],
+      total_scored: 1,
+    };
+    const scoringOrgB: ScoringResponse = {
+      opportunities: [{ id_externo: "C", score: 42, band: "baja", desglose: { ccaa: 5 } }],
+      total_scored: 1,
+    };
+
+    const { result, rerender } = renderHook(
+      ({
+        filas,
+        puntaje,
+        seleccion,
+        organizationId,
+      }: {
+        filas: typeof pagina1;
+        puntaje: ScoringResponse | undefined;
+        seleccion: RowSelectionState;
+        organizationId: number | null;
+      }) =>
+        useDetalleRows({
+          items: filas,
+          total: 50,
+          scoring: puntaje,
+          lastViewed: 0,
+          pagination: PAGINATION,
+          rowSelection: seleccion,
+          setRowSelection: () => {},
+          organizationId,
+        }),
+      {
+        initialProps: {
+          filas: pagina1,
+          puntaje: scoringOrgA as ScoringResponse | undefined,
+          seleccion: { A: true } as RowSelectionState,
+          organizationId: 7 as number | null,
+        },
+      },
+    );
+
+    expect(result.current.selectedItems[0]).toMatchObject({
+      id_externo: "A",
+      score: 85,
+      band: "alta",
+      desglose: { ccaa: 30 },
+    });
+
+    // Paginamos a la página 2 y cambiamos a la Organización B: «A» sigue
+    // seleccionada para comparar, pero sin el score de la Organización A.
+    rerender({
+      filas: pagina2,
+      puntaje: scoringOrgB,
+      seleccion: { A: true, C: true },
+      organizationId: 9,
+    });
+
+    const porId = Object.fromEntries(result.current.selectedItems.map((r) => [r.id_externo, r]));
+    expect(porId.A.score).toBeUndefined();
+    expect(porId.A.band).toBeUndefined();
+    expect(porId.A.desglose).toBeUndefined();
+    expect(porId.C).toMatchObject({ score: 42, band: "baja", desglose: { ccaa: 5 } });
+  });
 });

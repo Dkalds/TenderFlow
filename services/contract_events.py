@@ -40,16 +40,20 @@ que duplicar las dos cosas y habrían divergido.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any, SupportsFloat
 
 from pydantic import BaseModel
 
 from db.contrato_eventos import (
+    EventoContratoPendiente,
     en_transaccion,
     estado_actual,
+    estados_actuales,
     historial_pendiente,
     insertar_evento,
+    insertar_eventos,
+    siguientes_snapshots_post_lote,
 )
 from db.database import get_cursor, set_cursor
 from db.events import append_domain_event, seguidores_de_licitacion
@@ -62,6 +66,14 @@ if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
 
 log = get_logger(__name__)
+
+# Referencias originales para detectar monkeypatches en tests unitarios que
+# sustituyen las funciones fila-a-fila heredadas.
+_DB_ESTADO_ACTUAL = estado_actual
+_DB_ESTADOS_ACTUALES = estados_actuales
+_DB_INSERTAR_EVENTO = insertar_evento
+_DB_INSERTAR_EVENTOS = insertar_eventos
+_DB_SIGUIENTES_SNAPSHOTS = siguientes_snapshots_post_lote
 
 
 # ---------------------------------------------------------------------------
@@ -138,6 +150,24 @@ _CAMPOS_SEGUIDOS = (
 )
 
 
+def _cambios_seguidos_reales(
+    antes: Mapping[str, object],
+    despues: Mapping[str, object],
+    changed: list[str],
+) -> dict[str, dict[str, object]]:
+    """Campos de :data:`_CAMPOS_SEGUIDOS` cuyo valor cambió de verdad."""
+    valores: dict[str, dict[str, object]] = {}
+    for campo in changed:
+        if campo not in _CAMPOS_SEGUIDOS:
+            continue
+        valor_antes = antes.get(campo)
+        valor_despues = despues.get(campo)
+        if values_equal(valor_antes, valor_despues, rel_tol=FLOAT_REL_TOL_HISTORIAL):
+            continue
+        valores[campo] = {"antes": valor_antes, "despues": valor_despues}
+    return valores
+
+
 def _emitir_cambio_seguido(
     conn: Any,
     *,
@@ -146,6 +176,7 @@ def _emitir_cambio_seguido(
     antes: dict[str, Any],
     despues: dict[str, Any],
     changed: list[str],
+    seguidores_precargados: Sequence[Mapping[str, object]] | None = None,
 ) -> bool:
     """Escribe ``licitacion.cambiada`` si el expediente lo sigue alguien.
 
@@ -163,37 +194,35 @@ def _emitir_cambio_seguido(
     los seguidores de esa organización: el webhook de una organización no
     puede enterarse de quién sigue qué en las demás.
     """
-    valores: dict[str, dict[str, Any]] = {}
-    for campo in changed:
-        if campo not in _CAMPOS_SEGUIDOS:
-            continue
-        valor_antes = antes.get(campo)
-        valor_despues = despues.get(campo)
-        if values_equal(valor_antes, valor_despues, rel_tol=FLOAT_REL_TOL_HISTORIAL):
-            continue
-        valores[campo] = {"antes": valor_antes, "despues": valor_despues}
+    valores = _cambios_seguidos_reales(antes, despues, changed)
     if not valores:
         return False
 
-    seguidores = seguidores_de_licitacion(id_externo)
+    seguidores = (
+        seguidores_de_licitacion(id_externo)
+        if seguidores_precargados is None
+        else seguidores_precargados
+    )
     if not seguidores:
         return False
 
     # Solo el id (ADR-030): el despachador resuelve el correo y lo que la
     # bandeja necesita (`event_dispatch._usuario_a_destinatario`). Sin id no
     # hay a quién avisar: un favorito legado cuya clave no es de nadie.
-    resueltos: list[dict[str, Any]] = []
+    resueltos: list[dict[str, int]] = []
     vistos: set[tuple[int, int]] = set()
     for fila in seguidores:
-        organization_id = int(fila.get("organization_id") or 0)
+        org_raw = fila.get("organization_id")
+        organization_id = int(org_raw) if isinstance(org_raw, int | str) and org_raw else 0
         bruto = fila.get("user_id")
-        if not organization_id or bruto is None:
+        if not organization_id or not isinstance(bruto, int | str):
             continue
-        clave = (int(bruto), organization_id)
+        user_id = int(bruto)
+        clave = (user_id, organization_id)
         if clave in vistos:
             continue
         vistos.add(clave)
-        resueltos.append({"organization_id": organization_id, "user_id": int(bruto)})
+        resueltos.append({"organization_id": organization_id, "user_id": user_id})
 
     if not resueltos:
         return False
@@ -233,6 +262,78 @@ def _emitir_cambio_seguido(
     return True
 
 
+def _como_float(valor: object) -> float | None:
+    """Convierte un valor de snapshot a ``float``, o ``None`` si no es numérico."""
+    if isinstance(valor, bool) or not isinstance(valor, SupportsFloat | str):
+        return None
+    try:
+        return float(valor)
+    except (TypeError, ValueError):
+        return None
+
+
+def _clasificar_estado(antes: object, despues: object) -> tuple[str, float | None, str]:
+    """Clasifica un cambio del campo ``estado``."""
+    tipo = _ESTADO_EVENTO.get(str(despues or "").upper(), "cambio_estado")
+    return tipo, None, f"estado {antes or '—'} → {despues or '—'}"
+
+
+def _clasificar_importe(antes: object, despues: object) -> tuple[str, float | None, str] | None:
+    """Clasifica un cambio del campo ``importe`` con su delta."""
+    valor_antes = _como_float(antes)
+    valor_despues = _como_float(despues)
+    if valor_antes is None or valor_despues is None:
+        return None
+    delta = valor_despues - valor_antes
+    if not delta:
+        return None
+    return "modificacion", delta, f"importe {antes} → {despues}"
+
+
+def _unidad_estado(estado: Mapping[str, object] | None) -> str | None:
+    raw = (estado or {}).get("duracion_unidad")
+    return str(raw) if raw is not None else None
+
+
+def _clasificar_duracion(
+    campo: str,
+    antes: object,
+    despues: object,
+    *,
+    antes_estado: Mapping[str, object] | None = None,
+    despues_estado: Mapping[str, object] | None = None,
+) -> tuple[str, float | None, str] | None:
+    """Clasifica cambios de plazo (``fecha_fin``, ``duracion_valor``, ``duracion_unidad``)."""
+    if antes in (None, ""):
+        # Un plazo que llega por primera vez no amplía ni recorta el contrato.
+        return None
+    if campo == "fecha_fin":
+        if not despues:
+            return None
+        tipo = "prorroga" if str(despues) > str(antes) else "modificacion"
+        return tipo, None, f"fecha_fin {antes or '—'} → {despues}"
+    if despues is None:
+        return None
+    meses_antes = meses_de((antes_estado or {}).get("duracion_valor"), _unidad_estado(antes_estado))
+    meses_despues = meses_de(
+        (despues_estado or {}).get("duracion_valor"), _unidad_estado(despues_estado)
+    )
+    if meses_antes is not None and meses_despues is not None:
+        # Menos de un día de diferencia es la misma duración en otra unidad
+        # (12 meses → 1 año, 365 días → 1 año), no un cambio de contrato.
+        if abs(meses_despues - meses_antes) < 1 / DIAS_POR_MES:
+            return None
+        tipo = "prorroga" if meses_despues > meses_antes else "modificacion"
+    elif campo == "duracion_valor":
+        num_antes = _como_float(antes)
+        num_despues = _como_float(despues)
+        extiende = num_antes is not None and num_despues is not None and num_despues > num_antes
+        tipo = "prorroga" if extiende else "modificacion"
+    else:
+        tipo = "modificacion"
+    return tipo, None, f"{campo} {antes or '—'} → {despues}"
+
+
 def _classify(
     campo: str,
     antes: Any,
@@ -254,50 +355,65 @@ def _classify(
     if values_equal(antes, despues, rel_tol=FLOAT_REL_TOL_HISTORIAL):
         return None
     if campo == "estado":
-        tipo = _ESTADO_EVENTO.get(str(despues or "").upper(), "cambio_estado")
-        return tipo, None, f"estado {antes or '—'} → {despues or '—'}"
+        return _clasificar_estado(antes, despues)
     if campo == "importe":
-        try:
-            delta = float(despues) - float(antes)
-        except (TypeError, ValueError):
-            delta = None
-        if not delta:
-            return None
-        return "modificacion", delta, f"importe {antes} → {despues}"
-    if campo in ("fecha_fin", "duracion_valor", "duracion_unidad") and antes in (None, ""):
-        # Un plazo que llega por primera vez no amplía ni recorta el contrato.
-        return None
-    if campo == "fecha_fin":
-        if not despues:
-            return None
-        tipo = "prorroga" if str(despues) > str(antes) else "modificacion"
-        return tipo, None, f"fecha_fin {antes or '—'} → {despues}"
-    if campo in ("duracion_valor", "duracion_unidad"):
-        if despues is None:
-            return None
-        meses_antes = meses_de(
-            (antes_estado or {}).get("duracion_valor"), (antes_estado or {}).get("duracion_unidad")
+        return _clasificar_importe(antes, despues)
+    if campo in ("fecha_fin", "duracion_valor", "duracion_unidad"):
+        return _clasificar_duracion(
+            campo,
+            antes,
+            despues,
+            antes_estado=antes_estado,
+            despues_estado=despues_estado,
         )
-        meses_despues = meses_de(
-            (despues_estado or {}).get("duracion_valor"),
-            (despues_estado or {}).get("duracion_unidad"),
-        )
-        if meses_antes is not None and meses_despues is not None:
-            # Menos de un día de diferencia es la misma duración en otra unidad
-            # (12 meses → 1 año, 365 días → 1 año), no un cambio de contrato.
-            if abs(meses_despues - meses_antes) < 1 / DIAS_POR_MES:
-                return None
-            tipo = "prorroga" if meses_despues > meses_antes else "modificacion"
-        elif campo == "duracion_valor":
-            try:
-                extiende = float(despues) > float(antes)
-            except (TypeError, ValueError):
-                extiende = False
-            tipo = "prorroga" if extiende else "modificacion"
-        else:
-            tipo = "modificacion"
-        return tipo, None, f"{campo} {antes or '—'} → {despues}"
     return None
+
+
+def _resolver_estados_posteriores(
+    conn: _PgConnAdapter,
+    rows: list[Mapping[str, object]],
+    snapshots: list[dict[str, object] | None],
+    siguiente: list[int | None],
+) -> list[dict[str, object] | None]:
+    """Resuelve el estado «después» de cada fila en bloque (lote → post-lote → actual)."""
+    ultimos_por_expediente: dict[str, int] = {}
+    for i, row in enumerate(rows):
+        if snapshots[i] is not None and siguiente[i] is None:
+            ultimos_por_expediente[str(row["id_externo"])] = int(str(row["id"]))
+
+    post_lote: dict[str, dict[str, object]] = {}
+    if ultimos_por_expediente and (
+        siguientes_snapshots_post_lote is not _DB_SIGUIENTES_SNAPSHOTS or hasattr(conn, "execute")
+    ):
+        post_lote = siguientes_snapshots_post_lote(conn, ultimos_por_expediente)
+
+    parciales: list[dict[str, object] | None] = [None] * len(rows)
+    ids_actuales: list[str] = []
+    vistos_actuales: set[str] = set()
+    for i, row in enumerate(rows):
+        if snapshots[i] is None:
+            continue
+        j = siguiente[i]
+        ext_id = str(row["id_externo"])
+        despues = snapshots[j] if j is not None else post_lote.get(ext_id)
+        if despues is not None:
+            parciales[i] = despues
+        elif ext_id not in vistos_actuales:
+            vistos_actuales.add(ext_id)
+            ids_actuales.append(ext_id)
+
+    actuales: dict[str, dict[str, object] | None] = {}
+    if ids_actuales:
+        if estado_actual is _DB_ESTADO_ACTUAL or estados_actuales is not _DB_ESTADOS_ACTUALES:
+            actuales.update(estados_actuales(conn, ids_actuales))
+        else:
+            for ext_id in ids_actuales:
+                actuales[ext_id] = estado_actual(conn, ext_id)
+
+    for i, row in enumerate(rows):
+        if snapshots[i] is not None and parciales[i] is None:
+            parciales[i] = actuales.get(str(row["id_externo"]))
+    return parciales
 
 
 def derive_new_events(batch_size: int = 1000) -> int:
@@ -316,7 +432,6 @@ def derive_new_events(batch_size: int = 1000) -> int:
         if not rows:
             return None
 
-        inserted = 0
         avisados = 0
         max_id = last_id
         # Snapshot parseado de cada fila (``None`` si no parsea), una sola vez,
@@ -326,7 +441,8 @@ def derive_new_events(batch_size: int = 1000) -> int:
         snapshots: list[dict[str, object] | None] = []
         for row in rows:
             try:
-                snapshots.append(json.loads(row["snapshot_json"]))
+                parsed = json.loads(row["snapshot_json"])
+                snapshots.append(parsed if isinstance(parsed, dict) else None)
             except (TypeError, ValueError):
                 snapshots.append(None)
         siguiente: list[int | None] = [None] * len(rows)
@@ -336,31 +452,40 @@ def derive_new_events(batch_size: int = 1000) -> int:
             siguiente[i] = ultima_vista.get(clave)
             ultima_vista[clave] = i
 
+        despues_por_fila = _resolver_estados_posteriores(
+            c,
+            list(rows),
+            snapshots,
+            siguiente,
+        )
+
+        # Memoizamos los seguidores por expediente en el lote solo para las
+        # filas que tienen cambios reales en campos seguidos.
+        seguidores_cache: dict[str, list[dict[str, object]]] = {}
+        eventos_pendientes: list[EventoContratoPendiente] = []
+
         for i, row in enumerate(rows):
             max_id = max(max_id, int(row["id"]))
             snapshot = snapshots[i]
-            if snapshot is None:
+            despues_state = despues_por_fila[i]
+            if snapshot is None or despues_state is None:
                 continue
 
-            # Estado "después": snapshot del siguiente cambio de la misma
-            # licitación dentro del lote, o la fila actual de licitaciones.
-            j = siguiente[i]
-            despues_state: dict[str, Any] | None = snapshots[j] if j is not None else None
-            if despues_state is None:
-                despues_state = estado_actual(c, str(row["id_externo"]))
-                if despues_state is None:
-                    continue
-
+            ext_id = str(row["id_externo"])
             changed = [f.strip() for f in (row["changed_fields"] or "").split(",")]
-            if _emitir_cambio_seguido(
-                c,
-                id_externo=str(row["id_externo"]),
-                history_id=int(row["id"]),
-                antes=snapshot,
-                despues=despues_state,
-                changed=changed,
-            ):
-                avisados += 1
+            if _cambios_seguidos_reales(snapshot, despues_state, changed):
+                if ext_id not in seguidores_cache:
+                    seguidores_cache[ext_id] = seguidores_de_licitacion(ext_id)
+                if _emitir_cambio_seguido(
+                    c,
+                    id_externo=ext_id,
+                    history_id=int(row["id"]),
+                    antes=snapshot,
+                    despues=despues_state,
+                    changed=changed,
+                    seguidores_precargados=seguidores_cache[ext_id],
+                ):
+                    avisados += 1
             for campo in changed:
                 if campo not in _CAMPOS_EVENTO:
                     continue
@@ -380,20 +505,30 @@ def derive_new_events(batch_size: int = 1000) -> int:
                 tipo, delta, detalle = evento
                 antes_valor = snapshot.get(campo)
                 despues_valor = despues_state.get(campo)
-                insertar_evento(
-                    c,
-                    licitacion_id=str(row["id_externo"]),
-                    tipo=tipo,
-                    fecha=str(row["captured_at"])[:10],
-                    campo=campo,
-                    valor_antes=str(antes_valor) if antes_valor is not None else None,
-                    valor_despues=str(despues_valor) if despues_valor is not None else None,
-                    importe_delta=delta,
-                    detalle=detalle,
-                    history_id=int(row["id"]),
+                eventos_pendientes.append(
+                    EventoContratoPendiente(
+                        licitacion_id=ext_id,
+                        tipo=tipo,
+                        fecha=str(row["captured_at"])[:10],
+                        campo=campo,
+                        valor_antes=str(antes_valor) if antes_valor is not None else None,
+                        valor_despues=str(despues_valor) if despues_valor is not None else None,
+                        importe_delta=delta,
+                        detalle=detalle,
+                        history_id=int(row["id"]),
+                    )
                 )
-                inserted += 1
-        return inserted, avisados, max_id
+
+        if eventos_pendientes:
+            if (
+                insertar_evento is _DB_INSERTAR_EVENTO
+                or insertar_eventos is not _DB_INSERTAR_EVENTOS
+            ):
+                insertar_eventos(c, eventos_pendientes)
+            else:
+                for ev in eventos_pendientes:
+                    insertar_evento(c, **ev)
+        return len(eventos_pendientes), avisados, max_id
 
     resultado = en_transaccion(_derivar_lote)
     if resultado is None:

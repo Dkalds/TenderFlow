@@ -80,9 +80,14 @@ export function useAsignarKitItem(pursuitId: number) {
     onSuccess: (kit) => {
       queryClient.setQueryData(pursuitKeys.kit(pursuitId, organizationId), kit);
       // Asignar crea (o reasigna) una tarea, y la tarea mueve la próxima
-      // acción de la oportunidad: el tablero y la agenda la leen.
+      // acción de la oportunidad: la pestaña de tareas, el detalle, el tablero,
+      // la agenda, la carga del equipo y el feed de actividad la leen.
       void queryClient.invalidateQueries({ queryKey: pursuitKeys.detail(String(pursuitId)) });
+      void queryClient.invalidateQueries({ queryKey: pursuitKeys.tasks(pursuitId) });
+      void queryClient.invalidateQueries({ queryKey: pursuitKeys.lists });
       void queryClient.invalidateQueries({ queryKey: pursuitKeys.agenda });
+      void queryClient.invalidateQueries({ queryKey: pursuitKeys.direccionCargaTodas });
+      void queryClient.invalidateQueries({ queryKey: pursuitKeys.actividadTodas });
     },
   });
 }

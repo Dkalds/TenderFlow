@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 
 from sqlalchemy import Select, and_, func, or_, select
 
@@ -12,23 +11,25 @@ from db.models import _DIALECT, compile_query, licitaciones
 from db.repositories.base import csv_values, rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filas import LicitacionResumenRow
 from db.repositories.licitaciones.filtros import (
-    _DATE_RE,
     OBJETO_ETIQUETA_EXPEDIENTE,
     FiltrosMixin,
+    _codigos_normalizados,
     _columnas_resumen,
     _columnas_resumen_sql,
-    _dia_siguiente,
     _etiqueta_requerida,
-    _normaliza_codigo,
+    _fecha_iso_valida,
     _nucleo,
     _orden,
     _orden_cursor,
+    _patrones_cpv,
+    _patrones_organo,
+    _patrones_tech_predicha,
     _tipos_de_contrato,
+    _ventana_cierre,
+    _ventana_dias_restantes,
 )
 from db.sql_fragments import (
-    FOLD_TABLE,
     columna_nucleo_sql,
-    escape_like,
     exclude_duplicados_presentacion_sql,
     fecha_valida_sql,
     fold_expr,
@@ -37,6 +38,197 @@ from db.sql_fragments import (
 )
 from shared.dto import FiltrosLicitacion
 from shared.estados import ESTADOS_CERRADOS, abierta_sql, abierta_sql_marcadores
+
+
+class _CompilableOrder(Protocol):
+    """Cláusula de orden SQLAlchemy compilable contra ``_DIALECT``."""
+
+    def compile(self, *, dialect: object) -> object: ...
+
+
+def _fts_in_sql(
+    columna: str, valores: list[str], conditions: list[str], params: list[object]
+) -> None:
+    """Añade ``columna IN (%s, ...)`` si ``valores`` no está vacío."""
+    if not valores:
+        return
+    marcadores = ", ".join(["%s"] * len(valores))
+    conditions.append(f"{columna} IN ({marcadores})")
+    params.extend(valores)
+
+
+def _fts_tecnologia_predicha(
+    filtros: FiltrosLicitacion, conditions: list[str], params: list[object]
+) -> None:
+    """Predicado FTS de tecnología predicha (misma semántica que ``_base_filters``)."""
+    if not filtros.tecnologia_predicha:
+        return
+    if filtros.min_proba_tech is not None:
+        conditions.append(
+            "EXISTS (SELECT 1 FROM licitacion_tecnologia_score s "
+            "WHERE s.licitacion_id = l.id_externo AND s.tecnologia = %s "
+            "  AND s.probabilidad >= %s)"
+        )
+        params.extend([filtros.tecnologia_predicha, float(filtros.min_proba_tech)])
+        return
+    prefijo, medio, sufijo = _patrones_tech_predicha(filtros.tecnologia_predicha)
+    conditions.append(
+        "(l.ml_tech_principal = %s OR l.ml_tecnologias = %s "
+        " OR l.ml_tecnologias LIKE %s OR l.ml_tecnologias LIKE %s "
+        " OR l.ml_tecnologias LIKE %s)"
+    )
+    params.extend(
+        [
+            filtros.tecnologia_predicha,
+            filtros.tecnologia_predicha,
+            prefijo,
+            medio,
+            sufijo,
+        ]
+    )
+
+
+def _fts_filtros_basicos(
+    filtros: FiltrosLicitacion, conditions: list[str], params: list[object]
+) -> None:
+    """Estado, ámbito territorial, tecnología y etiqueta en SQL FTS."""
+    _fts_in_sql("l.estado", csv_values(filtros.estado), conditions, params)
+    if filtros.solo_abiertas:
+        conditions.append(abierta_sql_marcadores("l.estado", n=len(ESTADOS_CERRADOS)))
+        params.extend(ESTADOS_CERRADOS)
+    _fts_in_sql("l.ccaa", csv_values(filtros.ccaa), conditions, params)
+    if tecnologias := csv_values(filtros.tecnologia):
+        conditions.append(tecnologia_en_csv_sql("l.tecnologia", n=len(tecnologias)))
+        params.extend(tecnologias)
+    _fts_tecnologia_predicha(filtros, conditions, params)
+    _fts_in_sql("l.provincia", csv_values(filtros.provincia), conditions, params)
+    if etiqueta := _etiqueta_requerida(filtros.etiqueta_id, filtros.etiqueta_organization_id):
+        conditions.append(
+            "EXISTS (SELECT 1 FROM etiquetas_aplicadas ea "
+            "WHERE ea.organization_id = %s AND ea.etiqueta_id = %s "
+            "AND ea.objeto_tipo = %s AND ea.objeto_id = l.id_externo)"
+        )
+        params.extend([*etiqueta, OBJETO_ETIQUETA_EXPEDIENTE])
+
+
+def _fts_filtros_fechas_e_importe(
+    filtros: FiltrosLicitacion, conditions: list[str], params: list[object]
+) -> None:
+    """Fechas de publicación, ventana de cierre, plazo restante e importe (T2)."""
+    fpub = columna_nucleo_sql("fecha_publicacion", "l")
+    flim = columna_nucleo_sql("fecha_limite", "l")
+    imp = columna_nucleo_sql("importe", "l")
+
+    if fecha_desde := _fecha_iso_valida(filtros.fecha_desde):
+        conditions.append(f"{fpub} >= %s")
+        params.append(fecha_desde)
+    if fecha_hasta := _fecha_iso_valida(filtros.fecha_hasta):
+        conditions.append(f"{fpub} <= %s")
+        params.append(fecha_hasta)
+
+    cierre_desde, hasta_exclusivo = _ventana_cierre(filtros)
+    if cierre_desde or hasta_exclusivo:
+        conditions.append(fecha_valida_sql("fecha_limite", "l"))
+    if cierre_desde:
+        conditions.append(f"{flim} >= %s")
+        params.append(cierre_desde)
+    if hasta_exclusivo:
+        conditions.append(f"{flim} < %s")
+        params.append(hasta_exclusivo)
+
+    if filtros.importe_min is not None:
+        conditions.append(f"{imp} >= %s")
+        params.append(float(filtros.importe_min))
+    if filtros.importe_max is not None:
+        conditions.append(f"{imp} <= %s")
+        params.append(float(filtros.importe_max))
+
+    if ventana_dias := _ventana_dias_restantes(filtros.dias_restantes_max):
+        hoy_iso, tope_exclusivo = ventana_dias
+        conditions.append(fecha_valida_sql("fecha_limite", "l"))
+        conditions.append(f"{flim} >= %s")
+        params.append(hoy_iso)
+        conditions.append(f"{flim} < %s")
+        params.append(tope_exclusivo)
+        conditions.append(abierta_sql("l.estado"))
+
+
+def _fts_filtros_clasificacion(
+    filtros: FiltrosLicitacion, conditions: list[str], params: list[object]
+) -> None:
+    """CPV, órgano y códigos CODICE normalizados en SQL FTS."""
+    if patrones_cpv := _patrones_cpv(filtros.cpv):
+        conditions.append("(" + " OR ".join(["l.cpv LIKE %s" for _ in patrones_cpv]) + ")")
+        params.extend(patrones_cpv)
+
+    if patrones_organo := _patrones_organo(filtros.organo):
+        plegado = fold_expr("l.organo_contratacion")
+        conditions.append("(" + " OR ".join([f"{plegado} LIKE %s" for _ in patrones_organo]) + ")")
+        params.extend(patrones_organo)
+
+    for columna, valores in (
+        ("l.procedimiento", csv_values(filtros.procedimiento)),
+        ("l.tramitacion", csv_values(filtros.tramitacion)),
+        ("l.tipo_contrato", csv_values(filtros.tipo_contrato)),
+    ):
+        textos: list[str] = []
+        if columna == "l.tipo_contrato":
+            codigos, textos = _tipos_de_contrato(valores)
+        else:
+            codigos = _codigos_normalizados(valores)
+        if not codigos:
+            continue
+        marcadores = ", ".join(["%s"] * len(codigos))
+        normalizada = f"COALESCE(NULLIF(ltrim(trim({columna}), '0'), ''), '0')"
+        condicion = f"{normalizada} IN ({marcadores})"
+        params.extend(codigos)
+        if textos:
+            # El texto con que la fuente escribe el mismo tipo («Serveis»).
+            marcadores_txt = ", ".join(["%s"] * len(textos))
+            condicion = f"({condicion} OR {fold_expr(columna)} IN ({marcadores_txt}))"
+            params.extend(textos)
+        conditions.append(condicion)
+
+
+def _fts_order_sql(order: _CompilableOrder) -> str:
+    """Compila la cláusula ``ORDER BY`` SA Core a SQL con alias ``l``."""
+    compiled = str(order.compile(dialect=_DIALECT))
+    # SA prefija la tabla: "licitaciones.fecha_publicacion DESC" → alias "l."
+    return compiled.replace("licitaciones.", "l.")
+
+
+def _ejecutar_fts(
+    q: str | None,
+    extra_conditions: list[str],
+    extra_params: list[object],
+    compiled_order: str,
+    *,
+    limit: int,
+    offset: int,
+    with_total: bool,
+) -> tuple[list[LicitacionResumenRow], int]:
+    """Ejecuta el conteo opcional y la consulta paginada sobre ``search_vector``."""
+    extra_where = " AND ".join(extra_conditions)
+    col_list = _columnas_resumen_sql("l")
+    match_clause = "l.search_vector @@ websearch_to_tsquery('spanish', %s)"
+    base_sql = f"SELECT {col_list} FROM licitaciones l WHERE {match_clause} AND {extra_where}"
+    count_sql = f"SELECT COUNT(*) FROM licitaciones l WHERE {match_clause} AND {extra_where}"
+
+    with connect_read() as c:
+        total = -1
+        if with_total:
+            count_row = c.execute(count_sql, [q, *extra_params]).fetchone()
+            total = int(count_row[0]) if count_row else 0
+        items = typed_rows(
+            LicitacionResumenRow,
+            rows_to_dicts(
+                c.execute(
+                    base_sql + f" ORDER BY {compiled_order} LIMIT %s OFFSET %s",
+                    [q, *extra_params, limit, offset],
+                )
+            ),
+        )
+    return items, total
 
 
 class ListadoMixin(FiltrosMixin):
@@ -110,13 +302,9 @@ class ListadoMixin(FiltrosMixin):
         """Búsqueda FTS5: usa SQL directo porque FTS MATCH no tiene soporte SA.
 
         Solo se llega con ``filtros.q`` puesto (lo decide ``list_paginated``).
+        Comparte la normalización de fechas, patrones y códigos con
+        :meth:`_base_filters` para evitar drift entre las dos ramas.
         """
-        # Núcleo tipado (T2): las mismas columnas que `_base_filters` elige vía
-        # `_nucleo`, en su forma de texto. Apagado son `l.fecha_publicacion`,
-        # `l.fecha_limite` y `l.importe`, como siempre.
-        fpub = columna_nucleo_sql("fecha_publicacion", "l")
-        flim = columna_nucleo_sql("fecha_limite", "l")
-        imp = columna_nucleo_sql("importe", "l")
         extra_conditions: list[str] = [
             universo_producto_sql("l"),
             # Misma regla de presentación que `_base_filters` (ADR-026 D23): la
@@ -124,196 +312,18 @@ class ListadoMixin(FiltrosMixin):
             exclude_duplicados_presentacion_sql("l.id_externo"),
         ]
         extra_params: list[object] = []
-        # `csv_values` y no el valor crudo: la rama SA Core acepta multi-valor
-        # (`?estado=A,B`) y ésta comparaba la cadena entera, de modo que el
-        # mismo filtro devolvía cero al escribir texto en la caja.
-        if estados := csv_values(filtros.estado):
-            marcadores = ", ".join(["%s"] * len(estados))
-            extra_conditions.append(f"l.estado IN ({marcadores})")
-            extra_params.extend(estados)
-        if filtros.solo_abiertas:
-            # Mismo criterio y ahora también misma grafía que la rama SA Core y
-            # que los agregados: el predicado lo emite `shared.estados`. Antes
-            # eran tres escrituras equivalentes del mismo juicio, y equivalente
-            # no protege de que sólo una cambie.
-            extra_conditions.append(abierta_sql_marcadores("l.estado", n=len(ESTADOS_CERRADOS)))
-            extra_params.extend(ESTADOS_CERRADOS)
-        if ccaas := csv_values(filtros.ccaa):
-            marcadores = ", ".join(["%s"] * len(ccaas))
-            extra_conditions.append(f"l.ccaa IN ({marcadores})")
-            extra_params.extend(ccaas)
-        tecnologias = csv_values(filtros.tecnologia)
-        if tecnologias:
-            # Igualdad no: `tecnologia` guarda un CSV por fila, así que buscar
-            # SAP escondía los expedientes que además llevan otra. La rama SA
-            # Core ya explotaba el CSV; ésta comparaba por igualdad, de modo que
-            # escribir texto en la caja cambiaba el universo del filtro.
-            extra_conditions.append(tecnologia_en_csv_sql("l.tecnologia", n=len(tecnologias)))
-            extra_params.extend(tecnologias)
-
-        # Tecnología **predicha** (el modelo, no la etiqueta). No llegaba hasta
-        # aquí: la rama SA Core la aplicaba y ésta ni siquiera recibía el
-        # parámetro, así que escribir en la caja de búsqueda desactivaba el
-        # filtro en silencio y devolvía expedientes de cualquier tecnología.
-        # Misma semántica que `_base_filters`: con umbral, EXISTS sobre los
-        # scores; sin él, principal o pertenencia al CSV de predichas.
-        if filtros.tecnologia_predicha:
-            if filtros.min_proba_tech is not None:
-                extra_conditions.append(
-                    "EXISTS (SELECT 1 FROM licitacion_tecnologia_score s "
-                    "WHERE s.licitacion_id = l.id_externo AND s.tecnologia = %s "
-                    "  AND s.probabilidad >= %s)"
-                )
-                extra_params.extend([filtros.tecnologia_predicha, float(filtros.min_proba_tech)])
-            else:
-                extra_conditions.append(
-                    "(l.ml_tech_principal = %s OR l.ml_tecnologias = %s "
-                    " OR l.ml_tecnologias LIKE %s OR l.ml_tecnologias LIKE %s "
-                    " OR l.ml_tecnologias LIKE %s)"
-                )
-                t = escape_like(filtros.tecnologia_predicha)
-                extra_params.extend(
-                    [
-                        filtros.tecnologia_predicha,
-                        filtros.tecnologia_predicha,
-                        f"{t},%",
-                        f"%,{t},%",
-                        f"%,{t}",
-                    ]
-                )
-
-        if filtros.fecha_desde and _DATE_RE.match(filtros.fecha_desde):
-            extra_conditions.append(f"{fpub} >= %s")
-            extra_params.append(filtros.fecha_desde)
-        if filtros.fecha_hasta and _DATE_RE.match(filtros.fecha_hasta):
-            extra_conditions.append(f"{fpub} <= %s")
-            extra_params.append(filtros.fecha_hasta)
-        # La ventana de cierre también aquí: si esta rama se saltara el recorte,
-        # escribir en la búsqueda global convertiría en silencio un listado de
-        # «vencen esta semana» en el catálogo entero que casa con el texto.
-        cierre_desde_ok = bool(filtros.cierre_desde and _DATE_RE.match(filtros.cierre_desde))
-        hasta_exclusivo = (
-            _dia_siguiente(filtros.cierre_hasta)
-            if filtros.cierre_hasta and _DATE_RE.match(filtros.cierre_hasta)
-            else None
+        _fts_filtros_basicos(filtros, extra_conditions, extra_params)
+        _fts_filtros_fechas_e_importe(filtros, extra_conditions, extra_params)
+        _fts_filtros_clasificacion(filtros, extra_conditions, extra_params)
+        return _ejecutar_fts(
+            filtros.q,
+            extra_conditions,
+            extra_params,
+            _fts_order_sql(order),
+            limit=limit,
+            offset=offset,
+            with_total=with_total,
         )
-        if cierre_desde_ok or hasta_exclusivo:
-            extra_conditions.append(fecha_valida_sql("fecha_limite", "l"))
-        if cierre_desde_ok:
-            extra_conditions.append(f"{flim} >= %s")
-            extra_params.append(filtros.cierre_desde)
-        if hasta_exclusivo:
-            extra_conditions.append(f"{flim} < %s")
-            extra_params.append(hasta_exclusivo)
-
-        # ── F1.1 en la rama FTS ──────────────────────────────────────────
-        #
-        # Esta rama vuelve a escribir en SQL crudo lo que la rama SA Core
-        # expresa con `_base_filters`, porque `MATCH` no tiene equivalente en
-        # SA. La duplicación es conocida y peligrosa —así fue como `tecnologia`
-        # acabó comparándose por igualdad aquí y por CSV allí—, y por eso el
-        # test de paridad de F1.1 compara el `COUNT(*)` de las dos ramas con
-        # los mismos filtros: si una se queda atrás, falla.
-        if filtros.importe_min is not None:
-            extra_conditions.append(f"{imp} >= %s")
-            extra_params.append(float(filtros.importe_min))
-        if filtros.importe_max is not None:
-            extra_conditions.append(f"{imp} <= %s")
-            extra_params.append(float(filtros.importe_max))
-
-        cpvs = csv_values(filtros.cpv)
-        if cpvs:
-            extra_conditions.append("(" + " OR ".join(["l.cpv LIKE %s" for _ in cpvs]) + ")")
-            extra_params.extend(f"{escape_like(c)}%" for c in cpvs)
-
-        organos = csv_values(filtros.organo)
-        if organos:
-            plegado = fold_expr("l.organo_contratacion")
-            extra_conditions.append(
-                "(" + " OR ".join([f"{plegado} LIKE %s" for _ in organos]) + ")"
-            )
-            extra_params.extend(
-                f"%{escape_like(o.translate(FOLD_TABLE).lower())}%" for o in organos
-            )
-
-        provincias = csv_values(filtros.provincia)
-        if provincias:
-            marcadores = ", ".join(["%s"] * len(provincias))
-            extra_conditions.append(f"l.provincia IN ({marcadores})")
-            extra_params.extend(provincias)
-
-        for columna, valores in (
-            ("l.procedimiento", csv_values(filtros.procedimiento)),
-            ("l.tramitacion", csv_values(filtros.tramitacion)),
-            ("l.tipo_contrato", csv_values(filtros.tipo_contrato)),
-        ):
-            textos: list[str] = []
-            if columna == "l.tipo_contrato":
-                codigos, textos = _tipos_de_contrato(valores)
-            else:
-                codigos = sorted({_normaliza_codigo(v) for v in valores if v.strip()})
-            if codigos:
-                marcadores = ", ".join(["%s"] * len(codigos))
-                normalizada = f"COALESCE(NULLIF(ltrim(trim({columna}), '0'), ''), '0')"
-                condicion = f"{normalizada} IN ({marcadores})"
-                extra_params.extend(codigos)
-                if textos:
-                    # El texto con que la fuente escribe el mismo tipo («Serveis»).
-                    marcadores = ", ".join(["%s"] * len(textos))
-                    condicion = f"({condicion} OR {fold_expr(columna)} IN ({marcadores}))"
-                    extra_params.extend(textos)
-                extra_conditions.append(condicion)
-
-        if filtros.dias_restantes_max is not None:
-            tope = (
-                (datetime.now(UTC) + timedelta(days=int(filtros.dias_restantes_max)))
-                .date()
-                .isoformat()
-            )
-            extra_conditions.append(fecha_valida_sql("fecha_limite", "l"))
-            extra_conditions.append(f"{flim} >= %s")
-            extra_params.append(datetime.now(UTC).date().isoformat())
-            extra_conditions.append(f"{flim} < %s")
-            extra_params.append(_dia_siguiente(tope))
-            extra_conditions.append(abierta_sql("l.estado"))
-
-        # Mismo `EXISTS` que `_base_filters`: sin él, escribir en la caja de
-        # búsqueda soltaría la etiqueta y devolvería el corpus que casa con el
-        # texto.
-        if etiqueta := _etiqueta_requerida(filtros.etiqueta_id, filtros.etiqueta_organization_id):
-            extra_conditions.append(
-                "EXISTS (SELECT 1 FROM etiquetas_aplicadas ea "
-                "WHERE ea.organization_id = %s AND ea.etiqueta_id = %s "
-                "AND ea.objeto_tipo = %s AND ea.objeto_id = l.id_externo)"
-            )
-            extra_params.extend([*etiqueta, OBJETO_ETIQUETA_EXPEDIENTE])
-
-        # Compilar order clause a string para insertar en FTS SQL
-        compiled_order = str(order.compile(dialect=_DIALECT))
-        # SA prefija la tabla: "licitaciones.fecha_publicacion DESC" → quitar prefijo
-        compiled_order = compiled_order.replace("licitaciones.", "l.")
-
-        extra_where = " AND ".join(extra_conditions)
-        col_list = _columnas_resumen_sql("l")
-        match_clause = "l.search_vector @@ websearch_to_tsquery('spanish', %s)"
-        base_sql = f"SELECT {col_list} FROM licitaciones l WHERE {match_clause} AND {extra_where}"
-        count_sql = f"SELECT COUNT(*) FROM licitaciones l WHERE {match_clause} AND {extra_where}"
-
-        with connect_read() as c:
-            total = -1
-            if with_total:
-                count_row = c.execute(count_sql, [filtros.q, *extra_params]).fetchone()
-                total = int(count_row[0]) if count_row else 0
-            items = typed_rows(
-                LicitacionResumenRow,
-                rows_to_dicts(
-                    c.execute(
-                        base_sql + f" ORDER BY {compiled_order} LIMIT %s OFFSET %s",
-                        [filtros.q, *extra_params, limit, offset],
-                    )
-                ),
-            )
-        return items, total
 
     def list_cursor(
         self,

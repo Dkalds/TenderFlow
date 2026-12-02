@@ -128,15 +128,17 @@ def generate_atom_feed(
     import html
     from datetime import UTC, datetime
 
-    from services.watchlist_rules import list_matches, list_rules
+    from services.watchlist_rules import list_matches_batch, list_rules
 
     ahora = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     reglas = [regla for regla in list_rules(user_id, organization_id) if regla.active]
+    reglas_evaluadas = reglas[:MAX_REGLAS_FEED]
+    truncadas = len(reglas) > MAX_REGLAS_FEED
 
     vistas: set[str] = set()
     lics: list[dict[str, Any]] = []
-    for regla in reglas[:MAX_REGLAS_FEED]:
-        for lic in list_matches(regla, limit=limit):
+    for grupo in list_matches_batch(reglas_evaluadas, limit_per_rule=limit):
+        for lic in grupo:
             fid = str(lic.get("id_externo") or "")
             if fid and fid not in vistas:
                 vistas.add(fid)
@@ -151,6 +153,13 @@ def generate_atom_feed(
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<feed xmlns="http://www.w3.org/2005/Atom">',
         f"  <title>{html.escape(titulo)}</title>",
+    ]
+    if truncadas:
+        subtitulo = (
+            f"Se evaluaron {MAX_REGLAS_FEED} de {len(reglas)} alertas activas (límite del feed)."
+        )
+        parts.append(f"  <subtitle>{html.escape(subtitulo)}</subtitle>")
+    parts += [
         f"  <id>urn:watchlist:{user_id}</id>",
         f"  <updated>{actualizado}</updated>",
         # Atom exige autor en el feed si las entradas no lo llevan.

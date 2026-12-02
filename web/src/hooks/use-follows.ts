@@ -35,6 +35,10 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { apiGet, apiMutate } from "@/lib/api-client";
+import type { Schemas } from "@/lib/api-types";
+import { followKeys } from "@/lib/query-keys";
+
+export { followKeys } from "@/lib/query-keys";
 
 /** Enumeración cerrada de ADR-031 §A; la base la valida con un `CHECK`. */
 export type TargetType = "licitacion" | "lote" | "empresa" | "organo" | "cpv";
@@ -42,26 +46,14 @@ export type TargetType = "licitacion" | "lote" | "empresa" | "organo" | "cpv";
 /** Descartar es seguir con signo negativo, no otro concepto. */
 export type FollowKind = "seguir" | "descartar";
 
-export interface Follow {
-  id: number;
-  target_type: TargetType;
-  target_id: string;
-  kind: FollowKind;
-  visibility: string;
-  hasta?: string | null;
-  created_at?: string | null;
-}
-
 /**
- * Clave de caché por `(tipo, signo)`.
- *
- * Con una sola clave para todo, seguir un órgano invalidaría también la lista
- * de empresas seguidas y las dos pantallas parpadearían a la vez. El coste de
- * separar es una petición por tipo, que es exactamente lo que cada pantalla
- * necesita y nada más.
+ * Forma base derivada del esquema generado (`FollowItem`), estrechando
+ * `target_type` y `kind` a las uniones literales del dominio.
  */
-const followKeys = {
-  lista: (tipo: TargetType, kind: FollowKind = "seguir") => ["follows", tipo, kind] as const,
+export type Follow = Omit<Schemas["FollowItem"], "target_type" | "kind" | "user_key"> & {
+  target_type: TargetType;
+  kind: FollowKind;
+  user_key?: string;
 };
 
 async function cancelarYFotografiar(
@@ -79,9 +71,16 @@ export function useFollows(
 ) {
   return useQuery({
     queryKey: followKeys.lista(tipo, kind),
-    queryFn: () =>
-      apiGet("/api/v1/follows", { params: { query: { target_type: tipo, kind } } }).then(
-        (r) => (r as { items: Follow[] }).items,
+    queryFn: ({ signal }) =>
+      apiGet("/api/v1/follows", { params: { query: { target_type: tipo, kind } }, signal }).then(
+        (r) =>
+          r.items.map(
+            (item): Follow => ({
+              ...item,
+              target_type: item.target_type as TargetType,
+              kind: item.kind as FollowKind,
+            }),
+          ),
       ),
     // `silent`: que no se siga un órgano no es un error que merezca un toast
     // rojo tapando la pantalla; el control se queda sin marcar y ya.

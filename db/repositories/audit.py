@@ -89,11 +89,19 @@ def _proyectar_entrada(fila: dict[str, Any]) -> dict[str, Any]:
 class AuditRepository:
     """Acceso de lectura a la tabla ``audit_log``."""
 
-    def export_by_user_key(self, user_key: str, user_id: int | None = None) -> list[dict[str, Any]]:
+    def export_by_user_key(
+        self,
+        user_key: str,
+        user_id: int | None = None,
+        *,
+        strict: bool = False,
+    ) -> list[dict[str, Any]]:
         """Exporta el audit log del usuario (GDPR).
 
         Con ``user_id`` la lectura es dual: cubre lo escrito bajo la clave del
         correo anterior y lo que los llamadores nuevos anotan ya por id.
+        Con ``strict=True`` (usado por ``GET /me/data``) propaga fallos de BD
+        en lugar de devolver ``[]`` y producir un ZIP silenciosamente incompleto.
         """
         with connect_read() as c:
             try:
@@ -103,9 +111,11 @@ class AuditRepository:
                 )
                 return rows_to_dicts(cur)
             except Exception:
-                # Export GDPR: devolver [] ante un fallo entrega al usuario un
-                # export incompleto que parece completo.
+                # Export GDPR: con strict=True el error se propaga para abortar
+                # con 503 y no entregar un archivo silenciosamente incompleto.
                 log.warning("audit_export_by_user_key_failed", exc_info=True)
+                if strict:
+                    raise
                 return []
 
     def list_for_organization(

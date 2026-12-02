@@ -118,7 +118,7 @@ export function useBatallasContraMi(empresaKey: string, meses: number, empresaId
 /** Socios y líderes de UTE de un segmento (F3.3). Sin prefijo CPV no hay segmento que pedir. */
 export function useSociosUte(cpv: string | null, ccaa: string | null, limite: number) {
   return useQuery<Schemas["SugerenciaSocios"]>({
-    queryKey: competitiveKeys.partners(cpv, ccaa),
+    queryKey: competitiveKeys.partners(cpv, ccaa, limite),
     queryFn: () =>
       apiGet("/api/v1/competitive/partners", {
         params: { query: { cpv: cpv ?? undefined, ccaa: ccaa ?? undefined, limit: limite } },

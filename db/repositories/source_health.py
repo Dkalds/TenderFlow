@@ -95,3 +95,33 @@ class SourceHealthRepository:
                 (max(1, min(int(limit), 100_000)),),
             )
             return rows_to_dicts(cur)
+
+    def latency_summary(self, *, limit: int = 50_000) -> dict[str, tuple[int, int]]:
+        """Conteos ``{fuente: (en_24h, muestra)}`` agregados en SQL sobre las últimas ``limit`` filas."""
+        orden = instante_sql("licitaciones", "fecha_extraccion")
+        source_ts = instante_sql("licitaciones", "fecha_actualizacion_fuente", tipada=True)
+        ingested_ts = instante_sql("licitaciones", "fecha_extraccion", tipada=True)
+        with connect_read() as c:
+            filas = c.execute(
+                "WITH muestra AS ("
+                "  SELECT COALESCE(NULLIF(fuente, ''), 'unknown') AS fuente, "
+                f"        {source_ts} AS source_ts, "
+                f"        {ingested_ts} AS ingested_ts "
+                "  FROM licitaciones "
+                "  WHERE fecha_actualizacion_fuente IS NOT NULL "
+                "    AND fecha_extraccion IS NOT NULL "
+                f"  ORDER BY {orden} DESC LIMIT %s"
+                ") "
+                "SELECT fuente, "
+                "       COUNT(*) FILTER ("
+                "           WHERE EXTRACT(EPOCH FROM (ingested_ts - source_ts)) <= 86400"
+                "       ) AS within_24h, "
+                "       COUNT(*) AS sample_size "
+                "FROM muestra "
+                "WHERE source_ts IS NOT NULL "
+                "  AND ingested_ts IS NOT NULL "
+                "  AND ingested_ts >= source_ts "
+                "GROUP BY fuente",
+                (max(1, min(int(limit), 100_000)),),
+            ).fetchall()
+        return {str(fuente): (int(en_24h), int(total)) for fuente, en_24h, total in filas}

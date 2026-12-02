@@ -30,7 +30,7 @@ from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
 log = get_logger(__name__)
 
@@ -361,9 +361,9 @@ class PlacspBulkConnector:
         for filename, content in iter_xml_files(zip_path):
             log.debug("placsp_bulk_xml_start", filename=filename)
             try:
-                for entry_elem, _ in _iter_atom_entries(content):
+                for indice, (entry_elem, _) in enumerate(_iter_atom_entries(content)):
                     yield RawNotice(
-                        natural_id=filename,
+                        natural_id=_natural_id_en_xml(filename, entry_elem, indice),
                         payload=(entry_elem, None),
                     )
             except Exception as exc:
@@ -398,6 +398,49 @@ class PlacspBulkConnector:
 
 
 # ── Helpers internos ──────────────────────────────────────────────────────────
+
+_ATOM_ID_TAG = "{http://www.w3.org/2005/Atom}id"
+_CFS_ID_XPATH = "./cacext:ContractFolderStatus/cbc:ContractFolderID"
+
+
+def _natural_id_en_xml(filename: str, entry_elem: object, indice: int) -> str:
+    """Identificador único de un aviso dentro de un XML para la DLQ.
+
+    Incluye el identificador del aviso (``<atom:id>`` o ``ContractFolderID``)
+    o el índice de entrada cuando no se pudo leer, evitando que múltiples
+    avisos fallidos del mismo XML compartan ``payload_ref`` y se pisen.
+    """
+    entry_id: str | None = None
+    findtext = getattr(entry_elem, "findtext", None)
+    if callable(findtext):
+        try:
+            bruto = findtext(_ATOM_ID_TAG)
+            if isinstance(bruto, str) and bruto.strip():
+                entry_id = bruto.strip()
+        except Exception:
+            entry_id = None
+    if entry_id is None:
+        try:
+            from scraper.codice_parser import _text
+
+            entry_id = _text(entry_elem, _CFS_ID_XPATH)
+        except Exception:
+            entry_id = None
+    return f"{filename}#{entry_id or f'entry-{indice}'}"
+
+
+def ids_existentes_en_bd(ids: Sequence[str], *, tamano_lote: int = 500) -> set[str]:
+    """Subconjunto de *ids* que ya existen en ``licitaciones``, consultado por lotes."""
+    unicos = list(dict.fromkeys(ids))
+    if not unicos:
+        return set()
+    from db.repositories import dedupe as dedupe_repo
+
+    presentes: set[str] = set()
+    for inicio in range(0, len(unicos), tamano_lote):
+        for fila in dedupe_repo.filas_por_id(unicos[inicio : inicio + tamano_lote]):
+            presentes.add(str(fila["id_externo"]))
+    return presentes
 
 
 def _iter_atom_entries(content: bytes) -> Iterator[tuple[Any, None]]:

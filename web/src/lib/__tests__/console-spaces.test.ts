@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  ADMIN_ONLY_SPACES,
   CONSOLE_GROUP_ORDER,
   CONSOLE_ROUTES,
   CONSOLE_SPACES,
@@ -115,9 +114,10 @@ describe("CONSOLE_SPACES", () => {
   });
 
   it("reserva Ops a administradores", () => {
-    expect(ADMIN_ONLY_SPACES.has("ops")).toBe(true);
-    for (const slug of ADMIN_ONLY_SPACES) {
-      expect(CONSOLE_SPACES.some((space) => space.slug === slug)).toBe(true);
+    const soloAdmin = CONSOLE_SPACES.filter((space) => space.visibility === "admin");
+    expect(soloAdmin.some((space) => space.key === "ops")).toBe(true);
+    for (const space of soloAdmin) {
+      expect(CONSOLE_SPACES.some((item) => item.slug === space.slug)).toBe(true);
     }
   });
 
@@ -125,8 +125,9 @@ describe("CONSOLE_SPACES", () => {
     // Con `admin`, la veía sólo el administrador de TenderFlow, y su dueña
     // natural —la propietaria del equipo— no tenía enlace ninguno a `/direccion`
     // aunque la API se la sirve.
-    expect(ADMIN_ONLY_SPACES.has("direccion")).toBe(false);
-    expect(CONSOLE_SPACES.find((space) => space.key === "direccion")?.visibility).toBe("gestion");
+    const direccion = CONSOLE_SPACES.find((space) => space.key === "direccion");
+    expect(direccion?.visibility).not.toBe("admin");
+    expect(direccion?.visibility).toBe("gestion");
   });
 });
 

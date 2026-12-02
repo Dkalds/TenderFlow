@@ -93,7 +93,7 @@ from scraper.connectors.sindicacion_placsp import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Sequence
 
     from db.upsert import DocumentoReferencia
     from scraper.connectors.base import ConnectorRunResult
@@ -175,11 +175,16 @@ class PlacspAgregadasConnector(FeedSindicacionPlacsp):
 #: como ``licitacionesPerfilesContratanteCompleto3_AAAAMM.zip`` en la 643.
 URL_ZIP_1044 = f"{URL_BASE_SINDICACION}sindicacion_1044/PlataformasAgregadasSinMenores_{{year}}{{month:02d}}.zip"
 
+_TAMANO_LOTE_EXISTENCIA = 500
+
 
 def _ya_existe(id_externo: str) -> bool:
-    from db.repositories import dedupe as dedupe_repo
+    from scraper.connectors.placsp import ids_existentes_en_bd
 
-    return bool(dedupe_repo.filas_por_id([id_externo]))
+    return bool(ids_existentes_en_bd([id_externo]))
+
+
+_YA_EXISTE_DEFECTO = _ya_existe
 
 
 class PlacspAgregadasHistorico(PlacspAgregadasConnector):
@@ -202,7 +207,47 @@ class PlacspAgregadasHistorico(PlacspAgregadasConnector):
         self.year = year
         self.month = month
         self._ya_existe = ya_existe or _ya_existe
+        self._existencia_cache: dict[str, bool] = {}
         self.ya_existian = 0
+
+    def _usa_lookup_por_lote(self) -> bool:
+        return self._ya_existe is _YA_EXISTE_DEFECTO and _ya_existe is _YA_EXISTE_DEFECTO
+
+    def _precargar_existencia(self, avisos: Sequence[RawNotice]) -> None:
+        if not avisos or not self._usa_lookup_por_lote():
+            return
+        from scraper.codice_parser import ESQUEMAS_ORGANO_AGREGADAS, clave_de_entry
+        from scraper.connectors.placsp import ids_existentes_en_bd
+
+        pendientes: list[str] = []
+        vistos: set[str] = set()
+        for aviso in avisos:
+            entry, _ = aviso.payload
+            clave = clave_de_entry(entry, prefijo=SOURCE_ID, esquemas=ESQUEMAS_ORGANO_AGREGADAS)
+            if clave is None or clave in self._existencia_cache or clave in vistos:
+                continue
+            vistos.add(clave)
+            pendientes.append(clave)
+        if not pendientes:
+            return
+        presentes = ids_existentes_en_bd(pendientes, tamano_lote=_TAMANO_LOTE_EXISTENCIA)
+        for clave in pendientes:
+            self._existencia_cache[clave] = clave in presentes
+
+    def _existe(self, id_externo: str) -> bool:
+        if not self._usa_lookup_por_lote():
+            comprobador = (
+                self._ya_existe if self._ya_existe is not _YA_EXISTE_DEFECTO else _ya_existe
+            )
+            return comprobador(id_externo)
+        cached = self._existencia_cache.get(id_externo)
+        if cached is not None:
+            return cached
+        from scraper.connectors.placsp import ids_existentes_en_bd
+
+        existe = id_externo in ids_existentes_en_bd([id_externo])
+        self._existencia_cache[id_externo] = existe
+        return existe
 
     def fetch(self, cursor: object) -> Iterator[RawNotice]:
         from scraper.bulk_downloader import download_month, iter_xml_files
@@ -214,13 +259,21 @@ class PlacspAgregadasHistorico(PlacspAgregadasConnector):
         if zip_path is None:
             log.info("placsp_agregadas_mes_no_publicado", year=self.year, month=self.month)
             return
+        lote: list[RawNotice] = []
         for nombre, contenido in iter_xml_files(zip_path):
             for entry, _ in _iter_atom_entries(contenido):
-                yield RawNotice(natural_id=nombre, payload=(entry, None))
+                lote.append(RawNotice(natural_id=nombre, payload=(entry, None)))
+                if len(lote) >= _TAMANO_LOTE_EXISTENCIA:
+                    self._precargar_existencia(lote)
+                    yield from lote
+                    lote.clear()
+        if lote:
+            self._precargar_existencia(lote)
+            yield from lote
 
     def parse(self, raw: RawNotice) -> ParsedTender | None:
         parsed = super().parse(raw)
-        if parsed is not None and self._ya_existe(parsed.licitacion.id_externo):
+        if parsed is not None and self._existe(parsed.licitacion.id_externo):
             self.ya_existian += 1
             return None
         return parsed

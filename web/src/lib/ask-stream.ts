@@ -114,7 +114,7 @@ export interface AskStreamResult {
   fuentesOrganizacion: CitaOrganizacion[];
 }
 
-interface StreamCallbacks {
+export interface StreamCallbacks {
   /**
    * Recibe siempre la respuesta **acumulada**. Se llama como mucho una vez por
    * frame —los tokens que llegan dentro del mismo frame se entregan juntos— y
@@ -175,8 +175,15 @@ function programarFrame(fn: () => void): () => void {
   return () => clearTimeout(id);
 }
 
+/** Tope de seguridad por línea SSE (1 MiB): evita crecimiento ilimitado si faltan saltos de línea. */
+export const MAX_SSE_LINE_LENGTH = 1024 * 1024;
+
 /** Parse the SSE body (or plain-JSON fallback) dispatching every known event. */
-async function consumeStream(res: Response, cb: StreamCallbacks, signal?: AbortSignal): Promise<AskStreamResult> {
+export async function consumeStream(
+  res: Response,
+  cb: StreamCallbacks,
+  signal?: AbortSignal,
+): Promise<AskStreamResult> {
   const result: AskStreamResult = {
     answer: "",
     fuentes: [],
@@ -260,11 +267,15 @@ async function consumeStream(res: Response, cb: StreamCallbacks, signal?: AbortS
     const decoder = new TextDecoder();
     let buffer = "";
     let terminado = false;
+    let eof = false;
 
     try {
       while (!terminado) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done) {
+          eof = true;
+          break;
+        }
 
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
@@ -272,6 +283,9 @@ async function consumeStream(res: Response, cb: StreamCallbacks, signal?: AbortS
         buffer = lines.pop() ?? "";
 
         for (const line of lines) {
+          if (line.length > MAX_SSE_LINE_LENGTH) {
+            throw new Error("La línea del flujo supera el tamaño máximo permitido.");
+          }
           const trimmed = line.trim();
           if (!trimmed || !trimmed.startsWith("data: ")) continue;
           const payload = trimmed.slice(6);
@@ -287,6 +301,10 @@ async function consumeStream(res: Response, cb: StreamCallbacks, signal?: AbortS
             anotarToken();
           }
         }
+
+        if (!terminado && buffer.length > MAX_SSE_LINE_LENGTH) {
+          throw new Error("La línea del flujo supera el tamaño máximo permitido.");
+        }
       }
     } catch (err) {
       // Un corte de red a media respuesta entrega lo que sí llegó: la burbuja
@@ -294,6 +312,10 @@ async function consumeStream(res: Response, cb: StreamCallbacks, signal?: AbortS
       // `entregarToken`.)
       entregarToken();
       throw err;
+    } finally {
+      // Libera el lector si se salió antes de EOF (tras `[DONE]` o por error).
+      // El `.catch` evita rechazos sin capturar si el stream ya estaba roto.
+      if (!eof) void reader.cancel().catch(() => undefined);
     }
     entregarToken();
     return result;

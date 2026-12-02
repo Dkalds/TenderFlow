@@ -77,6 +77,8 @@ if TYPE_CHECKING:
     import numpy.typing as npt
     import pandas as pd
 
+    from services.ml.classifier_pipeline import DatasetRow, DatasetSplit
+
 log = get_logger(__name__)
 
 #: Motivo de degradación cuando el artefacto de la versión activa del registry
@@ -131,6 +133,271 @@ class SAPClassifier:
 
     # ── Entrenamiento ─────────────────────────────────────────────────────
 
+    @staticmethod
+    def _evaluar_cv(
+        X_train: list[str],
+        y_train: list[int],
+        g_train: list[str],
+    ) -> tuple[float, float]:
+        """Estima F1 y PR-AUC por ``GroupKFold`` en una sola pasada de ``cross_validate``."""
+        import numpy as np
+        from sklearn.model_selection import GroupKFold, cross_validate
+
+        from services.ml.classifier_pipeline import _make_pipeline as _make_ml_pipeline
+
+        # ``min(3, len(set(y_train)))`` daba SIEMPRE 2 folds: aquí y_train
+        # tiene dos clases por construcción. El límite real son los grupos y la
+        # clase minoritaria.
+        n_grupos = len(set(g_train))
+        n_minoritaria = min(y_train.count(0), y_train.count(1))
+        if len(X_train) < 10 or n_grupos < 2 or n_minoritaria < 2:
+            return 0.0, 0.0
+        n_cv_splits = max(2, min(3, n_grupos, n_minoritaria))
+        pipeline_cv = _make_ml_pipeline(calibrate=False)
+        try:
+            # GroupKFold: los lotes y republicaciones de un mismo expediente no
+            # pueden repartirse entre folds, o la CV mide memorización.
+            cv_res = cross_validate(
+                pipeline_cv,
+                X_train,
+                y_train,
+                groups=g_train,
+                cv=GroupKFold(n_splits=n_cv_splits),
+                scoring=("f1", "average_precision"),
+            )
+            return float(np.mean(cv_res["test_f1"])), float(
+                np.mean(cv_res["test_average_precision"])
+            )
+        except Exception as _cv_exc:
+            log.warning("ml_classifier.cv_failed", error=str(_cv_exc))
+            return 0.0, 0.0
+
+    @staticmethod
+    def _dividir_fit_val(
+        filas: list[DatasetRow],
+        split: DatasetSplit,
+        w_train: list[float] | None,
+    ) -> tuple[list[str], list[int], list[float] | None, list[str], list[int]]:
+        """Corta validación dentro de ``train`` para elegir umbral y calibración sin fuga."""
+        from services.ml.classifier_pipeline import TemporalSplitImposible, split_dataset_rows
+
+        filas_train = [filas[i] for i in split.train]
+        try:
+            inner = split_dataset_rows(filas_train, seed=7)
+        except TemporalSplitImposible as _inner_exc:
+            log.warning("ml_classifier.no_validation_split", error=str(_inner_exc))
+            inner = None
+
+        if inner is not None:
+            X_fit = [filas_train[i].text for i in inner.train]
+            y_fit = [filas_train[i].label for i in inner.train]
+            w_fit = [filas_train[i].weight for i in inner.train] if w_train is not None else None
+            X_val = [filas_train[i].text for i in inner.test]
+            y_val = [filas_train[i].label for i in inner.test]
+            return X_fit, y_fit, w_fit, X_val, y_val
+        return (
+            [f.text for f in filas_train],
+            [f.label for f in filas_train],
+            w_train,
+            [],
+            [],
+        )
+
+    def _ajustar_y_calibrar(
+        self,
+        X_fit: list[str],
+        y_fit: list[int],
+        w_fit: list[float] | None,
+        X_val: list[str],
+        y_val: list[int],
+    ) -> tuple[dict[str, object] | None, str | None]:
+        """Ajusta el pipeline (con tuning opcional) y aplica calibración externa si procede."""
+        tune_on_train = bool(getattr(settings, "ML_TUNE_ON_TRAIN", False))
+        best_params: dict[str, object] | None = None
+        if tune_on_train:
+            log.info("ml_classifier.tuning_start")
+            try:
+                tuned_pipeline, best_params = _tune_pipeline(X_fit, y_fit)
+                self.pipeline = tuned_pipeline
+                self._trained = True
+                log.info("ml_classifier.tuning_done", best_params=best_params)
+            except Exception as _tune_exc:
+                log.warning("ml_classifier.tuning_failed", error=str(_tune_exc))
+                self.pipeline.fit(X_fit, y_fit)
+                self._trained = True
+        else:
+            if w_fit is not None:
+                # PU learning: los negativos ambiguos pesan menos en el ajuste.
+                self.pipeline.fit(X_fit, y_fit, clf__sample_weight=w_fit)
+            else:
+                self.pipeline.fit(X_fit, y_fit)
+            self._trained = True
+
+        # Calibración externa ANTES de medir: así brier/ece/pr_auc describen el
+        # pipeline que de verdad se serializa y se sirve.
+        calibration_method: str | None = None
+        if getattr(settings, "ML_USE_CALIBRATION", False) and X_val:
+            try:
+                from services.threshold_tuning import calibrate_and_tune
+
+                tune_result = calibrate_and_tune(
+                    base_estimator=self.pipeline,
+                    X_train=X_fit,
+                    y_train=list(y_fit),
+                    X_val=X_val,
+                    y_val=list(y_val),
+                    cost_fp=float(getattr(settings, "ML_COST_FP", 1.0)),
+                    cost_fn=float(getattr(settings, "ML_COST_FN", 1.0)),
+                )
+                self.pipeline = tune_result.calibrated
+                calibration_method = tune_result.method
+                log.info("ml_classifier.calibrated", method=tune_result.method)
+            except Exception as _cal_exc:
+                log.warning("ml_classifier.calibration_failed", error=str(_cal_exc))
+
+        return best_params, calibration_method
+
+    def _elegir_umbral(
+        self,
+        X_val: list[str],
+        y_val: list[int],
+        beta: float,
+    ) -> tuple[float, str, dict[str, object]]:
+        """Elige el umbral en validación y lo refina sobre el split ``tune`` del golden."""
+        import numpy as np
+        from sklearn.metrics import precision_recall_curve
+
+        threshold_source = "settings_default"
+        optimal_threshold = settings.ML_CONFIDENCE_THRESHOLD
+        if X_val and len(set(y_val)) >= 2:
+            proba_val = self.pipeline.predict_proba(X_val)[:, 1]
+            precisions, recalls, thresholds = precision_recall_curve(y_val, proba_val)
+            beta_sq = beta * beta
+            denom = beta_sq * precisions[:-1] + recalls[:-1] + 1e-9
+            fbeta_scores = (1 + beta_sq) * precisions[:-1] * recalls[:-1] / denom
+            if len(fbeta_scores) > 0:
+                best_idx = int(np.argmax(fbeta_scores))
+                optimal_threshold = max(0.30, min(0.95, float(thresholds[best_idx])))
+                threshold_source = "validation"
+        self._threshold = optimal_threshold
+
+        # Las etiquetas del split derivan del filtro de keywords; el golden set
+        # tiene etiquetas humanas independientes (solo mitad "tune").
+        golden_metrics: dict[str, object] = {}
+        if getattr(settings, "ML_TUNE_THRESHOLD_ON_GOLDEN", True):
+            try:
+                from services.ml_eval import tune_threshold_on_golden
+
+                golden = tune_threshold_on_golden(
+                    self,
+                    cost_fp=float(getattr(settings, "ML_COST_FP", 1.0)),
+                    cost_fn=float(getattr(settings, "ML_COST_FN", 1.0)),
+                )
+                if golden is not None:
+                    self._threshold = float(golden["threshold"])
+                    threshold_source = "golden_tune"
+                    golden_metrics = {f"golden_{k}": v for k, v in golden.items()}
+            except Exception as _golden_exc:
+                log.warning("ml_classifier.golden_tuning_failed", error=str(_golden_exc))
+
+        return self._threshold, threshold_source, golden_metrics
+
+    def _evaluar_en_test(
+        self,
+        filas: list[DatasetRow],
+        split: DatasetSplit,
+        X_test: list[str],
+        y_test: list[int],
+        *,
+        optimal_threshold: float,
+        beta: float,
+    ) -> dict[str, object]:
+        """Calcula métricas globales, operativas, CPV 48/72 y fiabilidad sobre test."""
+        import numpy as np
+        from sklearn.metrics import (
+            accuracy_score,
+            average_precision_score,
+            brier_score_loss,
+            f1_score,
+            fbeta_score,
+        )
+
+        from services.ml_eval import metricas_operativas
+
+        proba_test = self.pipeline.predict_proba(X_test)[:, 1]
+        y_pred_opt = (proba_test >= optimal_threshold).astype(int)
+        y_test_arr = np.asarray(y_test, dtype=int)
+
+        acc = float(accuracy_score(y_test_arr, y_pred_opt))
+        f1 = float(f1_score(y_test_arr, y_pred_opt, zero_division=0))
+        fbeta_opt = float(fbeta_score(y_test_arr, y_pred_opt, beta=beta, zero_division=0))
+        pr_auc = (
+            float(average_precision_score(y_test_arr, proba_test)) if len(set(y_test)) >= 2 else 0.0
+        )
+        brier = float(brier_score_loss(y_test_arr, proba_test))
+        ece = _expected_calibration_error(y_test_arr, proba_test, n_bins=10)
+
+        tp = int(((y_pred_opt == 1) & (y_test_arr == 1)).sum())
+        fp = int(((y_pred_opt == 1) & (y_test_arr == 0)).sum())
+        fn = int(((y_pred_opt == 0) & (y_test_arr == 1)).sum())
+        precision_opt = tp / (tp + fp) if (tp + fp) else 0.0
+        recall_opt = tp / (tp + fn) if (tp + fn) else 0.0
+
+        cost_fn_v = float(getattr(settings, "ML_COST_FN", 1.0))
+        cost_fp_v = float(getattr(settings, "ML_COST_FP", 1.0))
+        operativas = metricas_operativas(
+            y_test_arr.tolist(), proba_test.tolist(), cost_fp=cost_fp_v, cost_fn=cost_fn_v
+        )
+
+        # Métricas restringidas a la población de serving (CPV 48/72).
+        ti_pos = [j for j, i in enumerate(split.test) if filas[i].cpv_ti]
+        if ti_pos:
+            y_ti = y_test_arr[ti_pos]
+            proba_ti = proba_test[ti_pos]
+            pred_ti = (proba_ti >= optimal_threshold).astype(int)
+            metricas_ti: dict[str, object] = {
+                "n_test_ti": len(ti_pos),
+                "f1_ti": round(float(f1_score(y_ti, pred_ti, zero_division=0)), 4),
+            }
+            if len(set(y_ti.tolist())) >= 2:
+                metricas_ti["pr_auc_ti"] = round(float(average_precision_score(y_ti, proba_ti)), 4)
+        else:
+            metricas_ti = {"n_test_ti": 0}
+            log.warning(
+                "ml_classifier.sin_test_ti",
+                hint=(
+                    "Ninguna fila de test tiene CPV 48/72: el test no cubre la "
+                    "población sobre la que el modelo decide en producción. "
+                    "Sembrá hard negatives TI (seed_negatives(include_ti=True))."
+                ),
+            )
+
+        n_pos_test = int(y_test_arr.sum())
+        metrics_reliable = len(y_test) >= MIN_RELIABLE_TEST_ROWS and n_pos_test >= MIN_RELIABLE_POS
+        if not metrics_reliable:
+            log.warning(
+                "ml_classifier.metrics_not_reliable",
+                n_test=len(y_test),
+                n_pos_test=n_pos_test,
+                min_test=MIN_RELIABLE_TEST_ROWS,
+                min_pos=MIN_RELIABLE_POS,
+            )
+
+        return {
+            "accuracy": round(acc, 4),
+            "f1": round(f1, 4),
+            "fbeta": round(fbeta_opt, 4),
+            "pr_auc": round(pr_auc, 4),
+            "brier": round(brier, 4),
+            "ece": round(ece, 4),
+            "precision": round(precision_opt, 4),
+            "recall": round(recall_opt, 4),
+            "n_positive_test": n_pos_test,
+            "metrics_reliable": metrics_reliable,
+            **metricas_ti,
+            **operativas,
+        }
+
     def train(self, df: pd.DataFrame) -> dict[str, Any]:
         """Entrena el clasificador con datos de la BD.
 
@@ -143,17 +410,6 @@ class SAPClassifier:
             Métricas de evaluación: accuracy, f1, pr_auc, cv_f1, optimal_threshold,
             precision, recall, n_train, n_test, n_positive, n_negative.
         """
-        import numpy as np
-        from sklearn.metrics import (
-            accuracy_score,
-            average_precision_score,
-            brier_score_loss,
-            f1_score,
-            fbeta_score,
-            precision_recall_curve,
-        )
-        from sklearn.model_selection import GroupKFold, cross_val_score
-
         from services.ml.classifier_pipeline import (
             TemporalSplitImposible,
             build_dataset_rows,
@@ -193,12 +449,7 @@ class SAPClassifier:
             )
             return {"error": "single_class", "n_positive": n_pos_total, "n_negative": n_neg_total}
 
-        # ── Split ──────────────────────────────────────────────────────────
-        # Corte por FECHA (no por posición) y con integridad de grupo: ningún
-        # expediente puede aparecer a los dos lados. Si hay fechas pero ningún
-        # corte es válido, se aborta en vez de degradar a un split aleatorio:
-        # esa degradación silenciosa era lo que hacía que ``f1``/``pr_auc``
-        # midieran interpolación y se publicaran como si midieran predicción.
+        # Corte por FECHA (no por posición) y con integridad de grupo.
         try:
             split = split_dataset_rows(filas)
         except TemporalSplitImposible as exc:
@@ -216,11 +467,9 @@ class SAPClassifier:
         X_test = [texts[i] for i in split.test]
         y_test = [labels[i] for i in split.test]
         g_train = [filas[i].grupo for i in split.train]
-        # ``w_train`` lleva los pesos PU alineados con X_train (None si no aplica).
         w_train: list[float] | None = (
             [weights_all[i] for i in split.train] if weights_all is not None else None
         )
-        _has_date = split.strategy == "temporal"
 
         if len(set(y_train)) < 2:
             log.warning("ml_classifier.single_class_train", n_train=len(y_train))
@@ -230,260 +479,36 @@ class SAPClassifier:
                 "n_test": len(y_test),
             }
 
-        # ── CV F1 estimate (pipeline no calibrado, más rápido) ─────────────
-        from services.ml.classifier_pipeline import _make_pipeline as _make_ml_pipeline
-
-        pipeline_cv = _make_ml_pipeline(calibrate=False)
-        # ``min(3, len(set(y_train)))`` daba SIEMPRE 2 folds: en este punto
-        # y_train tiene exactamente dos clases por construcción, así que el
-        # `min` no protegía de datos pequeños, solo capaba la CV a la mitad.
-        # El límite real son los grupos y la clase minoritaria.
-        n_grupos = len(set(g_train))
-        n_minoritaria = min(y_train.count(0), y_train.count(1))
-        n_cv_splits = max(2, min(3, n_grupos, n_minoritaria))
-        cv_f1: float = 0.0
-        cv_pr_auc: float = 0.0
-        if len(X_train) >= 10 and n_grupos >= 2 and n_minoritaria >= 2:
-            try:
-                # GroupKFold: los lotes y republicaciones de un mismo
-                # expediente no pueden repartirse entre folds, o la CV mide
-                # memorización. Sustituye a StratifiedKFold(shuffle=True) y a
-                # TimeSeriesSplit, que nunca llegaba a ejecutarse porque
-                # dependía de un `_has_date` ya mutado a False.
-                cv_splitter: Any = GroupKFold(n_splits=n_cv_splits)
-                cv_scores = cross_val_score(
-                    pipeline_cv,
-                    X_train,
-                    y_train,
-                    groups=g_train,
-                    cv=cv_splitter,
-                    scoring="f1",
-                )
-                cv_f1 = float(np.mean(cv_scores))
-                cv_ap = cross_val_score(
-                    pipeline_cv,
-                    X_train,
-                    y_train,
-                    groups=g_train,
-                    cv=cv_splitter,
-                    scoring="average_precision",
-                )
-                cv_pr_auc = float(np.mean(cv_ap))
-            except Exception as _cv_exc:
-                log.warning("ml_classifier.cv_failed", error=str(_cv_exc))
-                cv_f1 = 0.0
-                cv_pr_auc = 0.0
-
-        # ── Split interno fit/val ─────────────────────────────────────────
-        # El umbral y la calibración NO se pueden elegir sobre el mismo
-        # conjunto donde se reportan las métricas: hacerlo sobreestima
-        # precision/recall (medido: +0.08 de F-beta de media sobre un golden
-        # de 27 ejemplos, +0.25 en el p90). Se corta una validación *dentro*
-        # del train, con las mismas reglas de fecha y grupo.
-        filas_train = [filas[i] for i in split.train]
-        try:
-            inner = split_dataset_rows(filas_train, seed=7)
-        except TemporalSplitImposible as _inner_exc:
-            log.warning("ml_classifier.no_validation_split", error=str(_inner_exc))
-            inner = None
-
-        if inner is not None:
-            X_fit = [filas_train[i].text for i in inner.train]
-            y_fit = [filas_train[i].label for i in inner.train]
-            w_fit = [filas_train[i].weight for i in inner.train] if w_train is not None else None
-            X_val = [filas_train[i].text for i in inner.test]
-            y_val = [filas_train[i].label for i in inner.test]
-        else:
-            X_fit, y_fit, w_fit = X_train, y_train, w_train
-            X_val, y_val = [], []
-
-        # ── Entrenamiento final (pipeline calibrado) ───────────────────────
-        tune_on_train = bool(getattr(settings, "ML_TUNE_ON_TRAIN", False))
-        best_params: dict[str, Any] | None = None
-        if tune_on_train:
-            log.info("ml_classifier.tuning_start")
-            try:
-                tuned_pipeline, best_params = _tune_pipeline(X_fit, y_fit)
-                self.pipeline = tuned_pipeline
-                self._trained = True
-                log.info("ml_classifier.tuning_done", best_params=best_params)
-            except Exception as _tune_exc:
-                log.warning("ml_classifier.tuning_failed", error=str(_tune_exc))
-                self.pipeline.fit(X_fit, y_fit)
-                self._trained = True
-        else:
-            if w_fit is not None:
-                # PU learning: los negativos ambiguos pesan menos en el ajuste.
-                self.pipeline.fit(X_fit, y_fit, clf__sample_weight=w_fit)
-            else:
-                self.pipeline.fit(X_fit, y_fit)
-            self._trained = True
+        cv_f1, cv_pr_auc = self._evaluar_cv(X_train, y_train, g_train)
+        X_fit, y_fit, w_fit, X_val, y_val = self._dividir_fit_val(filas, split, w_train)
+        best_params, calibration_method = self._ajustar_y_calibrar(
+            X_fit, y_fit, w_fit, X_val, y_val
+        )
 
         beta = float(getattr(settings, "ML_FBETA", 1.0))
-
-        # ── Calibración externa (opcional), ANTES de medir ────────────────
-        # Si ML_USE_CALIBRATION=True, el pipeline base se construyó SIN
-        # CalibratedClassifierCV interno (ver __init__), de modo que
-        # calibrate_and_tune aplica una ÚNICA capa de calibración. Va aquí, y
-        # no después de las métricas, porque antes brier/ece/pr_auc se
-        # calculaban sobre el pipeline SIN calibrar y se guardaban como si
-        # describieran el modelo que luego se serializa y se sirve.
-        calibration_method: str | None = None
-        if getattr(settings, "ML_USE_CALIBRATION", False) and X_val:
-            try:
-                from services.threshold_tuning import calibrate_and_tune
-
-                tune_result = calibrate_and_tune(
-                    base_estimator=self.pipeline,
-                    X_train=X_fit,
-                    y_train=list(y_fit),
-                    X_val=X_val,
-                    y_val=list(y_val),
-                    cost_fp=float(getattr(settings, "ML_COST_FP", 1.0)),
-                    cost_fn=float(getattr(settings, "ML_COST_FN", 1.0)),
-                )
-                self.pipeline = tune_result.calibrated
-                calibration_method = tune_result.method
-                log.info("ml_classifier.calibrated", method=tune_result.method)
-            except Exception as _cal_exc:
-                log.warning("ml_classifier.calibration_failed", error=str(_cal_exc))
-
-        # ── Umbral: se elige en VALIDACIÓN, nunca en test ─────────────────
-        threshold_source = "settings_default"
-        optimal_threshold = settings.ML_CONFIDENCE_THRESHOLD
-        if X_val and len(set(y_val)) >= 2:
-            proba_val = self.pipeline.predict_proba(X_val)[:, 1]
-            precisions, recalls, thresholds = precision_recall_curve(y_val, proba_val)
-            beta_sq = beta * beta
-            denom = beta_sq * precisions[:-1] + recalls[:-1] + 1e-9
-            fbeta_scores = (1 + beta_sq) * precisions[:-1] * recalls[:-1] / denom
-            if len(fbeta_scores) > 0:
-                best_idx = int(np.argmax(fbeta_scores))
-                optimal_threshold = max(0.30, min(0.95, float(thresholds[best_idx])))
-                threshold_source = "validation"
-        self._threshold = optimal_threshold
-
-        # ── Umbral final sobre el golden set (labels humanas, split "tune") ──
-        # Las etiquetas del split derivan del filtro de keywords; el golden set
-        # tiene etiquetas humanas independientes. El tuning usa SOLO la mitad
-        # "tune"; la mitad "holdout" queda para reportar sin contaminar.
-        golden_metrics: dict[str, Any] = {}
-        if getattr(settings, "ML_TUNE_THRESHOLD_ON_GOLDEN", True):
-            try:
-                from services.ml_eval import tune_threshold_on_golden
-
-                golden = tune_threshold_on_golden(
-                    self,
-                    cost_fp=float(getattr(settings, "ML_COST_FP", 1.0)),
-                    cost_fn=float(getattr(settings, "ML_COST_FN", 1.0)),
-                )
-                if golden is not None:
-                    self._threshold = float(golden["threshold"])
-                    threshold_source = "golden_tune"
-                    golden_metrics = {f"golden_{k}": v for k, v in golden.items()}
-            except Exception as _golden_exc:
-                log.warning("ml_classifier.golden_tuning_failed", error=str(_golden_exc))
-
-        optimal_threshold = self._threshold
-
-        # ── Evaluación en test set, con el pipeline y el umbral FINALES ────
-        proba_test = self.pipeline.predict_proba(X_test)[:, 1]
-        y_pred_opt = (proba_test >= optimal_threshold).astype(int)
-        y_test_arr = np.asarray(y_test, dtype=int)
-
-        acc = float(accuracy_score(y_test_arr, y_pred_opt))
-        f1 = float(f1_score(y_test_arr, y_pred_opt, zero_division=0))
-        fbeta_opt = float(fbeta_score(y_test_arr, y_pred_opt, beta=beta, zero_division=0))
-        pr_auc = (
-            float(average_precision_score(y_test_arr, proba_test)) if len(set(y_test)) >= 2 else 0.0
+        optimal_threshold, threshold_source, golden_metrics = self._elegir_umbral(
+            X_val, y_val, beta
         )
-        brier = float(brier_score_loss(y_test_arr, proba_test))
-        ece = _expected_calibration_error(y_test_arr, proba_test, n_bins=10)
-
-        tp = int(((y_pred_opt == 1) & (y_test_arr == 1)).sum())
-        fp = int(((y_pred_opt == 1) & (y_test_arr == 0)).sum())
-        fn = int(((y_pred_opt == 0) & (y_test_arr == 1)).sum())
-        precision_opt = tp / (tp + fp) if (tp + fp) else 0.0
-        recall_opt = tp / (tp + fn) if (tp + fn) else 0.0
-
-        # ── Métricas operativas ───────────────────────────────────────────
-        cost_fn_v = float(getattr(settings, "ML_COST_FN", 1.0))
-        cost_fp_v = float(getattr(settings, "ML_COST_FP", 1.0))
-        from services.ml_eval import metricas_operativas
-
-        operativas = metricas_operativas(
-            y_test_arr.tolist(), proba_test.tolist(), cost_fp=cost_fp_v, cost_fn=cost_fn_v
+        eval_test = self._evaluar_en_test(
+            filas, split, X_test, y_test, optimal_threshold=optimal_threshold, beta=beta
         )
-
-        # ── Métricas restringidas a la población de serving (CPV 48/72) ───
-        # El modelo se entrena con negativos de todos los CPV pero en
-        # producción solo puntúa TI, donde el token CPV_TI es constante. La
-        # métrica global mide un separador de CPV que ya está implementado
-        # aguas arriba; esta mide lo que el modelo aporta donde decide.
-        ti_pos = [j for j, i in enumerate(split.test) if filas[i].cpv_ti]
-        if ti_pos:
-            y_ti = y_test_arr[ti_pos]
-            proba_ti = proba_test[ti_pos]
-            pred_ti = (proba_ti >= optimal_threshold).astype(int)
-            metricas_ti: dict[str, Any] = {
-                "n_test_ti": len(ti_pos),
-                "f1_ti": round(float(f1_score(y_ti, pred_ti, zero_division=0)), 4),
-            }
-            if len(set(y_ti.tolist())) >= 2:
-                metricas_ti["pr_auc_ti"] = round(float(average_precision_score(y_ti, proba_ti)), 4)
-        else:
-            metricas_ti = {"n_test_ti": 0}
-            log.warning(
-                "ml_classifier.sin_test_ti",
-                hint=(
-                    "Ninguna fila de test tiene CPV 48/72: el test no cubre la "
-                    "población sobre la que el modelo decide en producción. "
-                    "Sembrá hard negatives TI (seed_negatives(include_ti=True))."
-                ),
-            )
-
-        # ── ¿Son fiables estas métricas? ──────────────────────────────────
-        # MIN_TRAIN_SAMPLES=50 permite entrenar, pero un test de 10 filas no
-        # sostiene un f1 a cuatro decimales. Este flag es el que consulta el
-        # gate de promoción para negarse a promocionar a ciegas.
-        n_pos_test = int(y_test_arr.sum())
-        metrics_reliable = len(y_test) >= MIN_RELIABLE_TEST_ROWS and n_pos_test >= MIN_RELIABLE_POS
-        if not metrics_reliable:
-            log.warning(
-                "ml_classifier.metrics_not_reliable",
-                n_test=len(y_test),
-                n_pos_test=n_pos_test,
-                min_test=MIN_RELIABLE_TEST_ROWS,
-                min_pos=MIN_RELIABLE_POS,
-            )
 
         metrics: dict[str, Any] = {
-            "accuracy": round(acc, 4),
-            "f1": round(f1, 4),
-            "fbeta": round(fbeta_opt, 4),
+            **eval_test,
             "beta": beta,
             "cv_f1": round(cv_f1, 4),
             "cv_pr_auc": round(cv_pr_auc, 4),
-            "pr_auc": round(pr_auc, 4),
-            "brier": round(brier, 4),
-            "ece": round(ece, 4),
             "optimal_threshold": round(optimal_threshold, 4),
             "threshold_source": threshold_source,
-            "precision": round(precision_opt, 4),
-            "recall": round(recall_opt, 4),
             "n_train": len(X_fit),
             "n_val": len(X_val),
             "n_test": len(X_test),
             "n_positive": n_pos_total,
             "n_negative": n_neg_total,
-            "n_positive_test": n_pos_test,
-            "temporal_split": _has_date,
+            "temporal_split": split.strategy == "temporal",
             "split_strategy": split.strategy,
             "split_fecha_corte": split.fecha_corte,
             "split_descartadas_por_grupo": split.descartadas_por_grupo,
-            "metrics_reliable": metrics_reliable,
-            **metricas_ti,
-            **operativas,
             **golden_metrics,
         }
         if calibration_method is not None:
@@ -819,74 +844,17 @@ class SAPClassifier:
             True si el modelo está disponible (ya existía o se descargó correctamente).
             False si no se pudo descargar (sin acceso a red, sin releases, etc.).
         """
-        import os
+        from services.ml.model_artifacts import ensure_release_asset_downloaded
 
-        from shared.release_assets import (
-            ML_MODELS_RELEASE_TAG,
-            download_asset,
-            download_checksum_sidecar,
-            locate_release_asset,
+        return ensure_release_asset_downloaded(
+            path or _MODEL_PATH,
+            repo=repo,
+            asset_name=asset_name,
+            pinned_sha256=str(getattr(settings, "ML_MODEL_SHA256", "") or ""),
+            pin_setting_name="ML_MODEL_SHA256",
+            log_prefix="ml_classifier",
+            logger=log,
         )
-
-        target = path or _MODEL_PATH
-        if target.exists():
-            log.info("ml_classifier.model_already_local", path=str(target))
-            return True
-
-        github_token = os.environ.get("GITHUB_TOKEN", "")
-        localizado = locate_release_asset(
-            repo, asset_name, token=github_token, tag_fijo=ML_MODELS_RELEASE_TAG
-        )
-        if localizado is None:
-            return False
-        release, asset_id = localizado.release, localizado.asset_id
-
-        log.info(
-            "ml_classifier.downloading_model",
-            asset_id=asset_id,
-            release=release.get("tag_name"),
-            dest=str(target),
-        )
-        if not download_asset(repo, asset_id, target, token=github_token):
-            return False
-
-        # Verificar el pin out-of-band si está configurado: no confiar en un
-        # modelo descargado cuyo hash no coincide con ML_MODEL_SHA256.
-        pinned = str(getattr(settings, "ML_MODEL_SHA256", "") or "").strip().lower()
-        if pinned:
-            import hashlib
-
-            actual = hashlib.sha256(target.read_bytes()).hexdigest().lower()
-            if actual != pinned:
-                log.error(
-                    "ml_classifier.download_hash_mismatch",
-                    expected=pinned[:16],
-                    got=actual[:16],
-                )
-                target.unlink(missing_ok=True)
-                return False
-
-        con_sidecar = download_checksum_sidecar(repo, release, target, token=github_token)
-        if not pinned and not con_sidecar:
-            log.warning(
-                "ml_classifier.sin_verificacion_de_integridad",
-                path=str(target),
-                hint=(
-                    "la Release no trae el .sha256 del artefacto y ML_MODEL_SHA256 está "
-                    "vacío; con ENV=prod load() rechazará este fichero"
-                ),
-            )
-        elif not pinned:
-            log.warning(
-                "ml_classifier.verificacion_circular",
-                path=str(target),
-                hint=(
-                    "ML_MODEL_SHA256 está vacío: el .pkl y su .sha256 salen de la misma "
-                    "Release, así que quien la controle sustituye los dos. Fija el pin fuera de ella"
-                ),
-            )
-        log.info("ml_classifier.model_downloaded", path=str(target))
-        return True
 
     @classmethod
     def load(cls, path: Path | None = None) -> SAPClassifier:

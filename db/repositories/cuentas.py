@@ -16,9 +16,12 @@ hace por sus órganos, comparando ``cuenta_organos.organo_norm`` con
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from psycopg import errors as pg_errors
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
@@ -397,6 +400,32 @@ class CuentasRepository:
             filas = self._cuentas(conn, organization_id, [cuenta_id])
         return filas[0]
 
+    def _insertar_organos_lote(
+        self,
+        conn: _PgConnAdapter,
+        *,
+        organization_id: int,
+        cuenta_id: int,
+        pares: Sequence[tuple[str, str]],
+        user_id: int | None,
+    ) -> set[str]:
+        """Inserta en bloque ``(organo_nombre, organo_norm)`` y devuelve los ``organo_norm`` creados."""
+        if not pares:
+            return set()
+        nombres = [nombre for nombre, _ in pares]
+        norms = [norm for _, norm in pares]
+        filas = conn.execute(
+            "INSERT INTO cuenta_organos "
+            "(organization_id, cuenta_id, organo_nombre, organo_norm, "
+            " created_by_user_id, created_at) "
+            "SELECT %s, %s, v.nombre, v.norm, %s, %s "
+            "FROM unnest(%s::text[], %s::text[]) AS v(nombre, norm) "
+            "ON CONFLICT (organization_id, organo_norm) DO NOTHING "
+            "RETURNING organo_norm",
+            (organization_id, cuenta_id, user_id, now_utc_iso(), nombres, norms),
+        ).fetchall()
+        return {str(fila[0]) for fila in filas}
+
     def crear(
         self,
         *,
@@ -414,21 +443,25 @@ class CuentasRepository:
         sin repetidos por clave: dos grafías del mismo órgano chocarían entre
         sí y parecería que otra cuenta lo tiene.
         """
+        pares = [(organo.strip(), clave_de_organo(organo)) for organo in organos]
         with connect() as conn:
             cuenta_id = self._insertar_cuenta(
                 conn, organization_id=organization_id, nombre=nombre, user_id=user_id, nota=nota
             )
             if cuenta_id is None:
                 return None
-            for organo in organos:
-                if not self._insertar_organo(
-                    conn,
-                    organization_id=organization_id,
-                    cuenta_id=cuenta_id,
-                    organo_nombre=organo,
-                    user_id=user_id,
-                ):
-                    raise OrganoOcupadoError(clave_de_organo(organo))
+            insertados = self._insertar_organos_lote(
+                conn,
+                organization_id=organization_id,
+                cuenta_id=cuenta_id,
+                pares=pares,
+                user_id=user_id,
+            )
+            vistos: set[str] = set()
+            for _, norm in pares:
+                if norm in vistos or norm not in insertados:
+                    raise OrganoOcupadoError(norm)
+                vistos.add(norm)
             filas = self._cuentas(conn, organization_id, [cuenta_id])
         return filas[0]
 
@@ -446,6 +479,13 @@ class CuentasRepository:
         lanza :class:`OrganoOcupadoError` y deshace los demás: añadir la mitad
         de una selección dejaría al usuario sin saber qué entró.
         """
+        pares_unicos: list[tuple[str, str]] = []
+        vistos: set[str] = set()
+        for organo in organos:
+            norm = clave_de_organo(organo)
+            if norm not in vistos:
+                vistos.add(norm)
+                pares_unicos.append((organo.strip(), norm))
         with connect() as conn:
             if (
                 conn.execute(
@@ -456,22 +496,26 @@ class CuentasRepository:
                 is None
             ):
                 return None
-            for organo in organos:
-                if self._insertar_organo(
-                    conn,
-                    organization_id=organization_id,
-                    cuenta_id=cuenta_id,
-                    organo_nombre=organo,
-                    user_id=user_id,
-                ):
-                    continue
-                duena = conn.execute(
-                    "SELECT cuenta_id FROM cuenta_organos WHERE organization_id = %s "
-                    "AND organo_norm = %s",
-                    (organization_id, clave_de_organo(organo)),
-                ).fetchone()
-                if duena is None or int(duena[0]) != cuenta_id:
-                    raise OrganoOcupadoError(clave_de_organo(organo))
+            insertados = self._insertar_organos_lote(
+                conn,
+                organization_id=organization_id,
+                cuenta_id=cuenta_id,
+                pares=pares_unicos,
+                user_id=user_id,
+            )
+            no_insertados = [norm for _, norm in pares_unicos if norm not in insertados]
+            if no_insertados:
+                duenas = {
+                    str(fila[0]): int(fila[1])
+                    for fila in conn.execute(
+                        "SELECT organo_norm, cuenta_id FROM cuenta_organos "
+                        "WHERE organization_id = %s AND organo_norm = ANY(%s)",
+                        (organization_id, no_insertados),
+                    ).fetchall()
+                }
+                for norm in no_insertados:
+                    if duenas.get(norm) != cuenta_id:
+                        raise OrganoOcupadoError(norm)
             filas = self._cuentas(conn, organization_id, [cuenta_id])
         return filas[0] if filas else None
 

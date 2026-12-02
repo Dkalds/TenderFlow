@@ -19,6 +19,7 @@ Lo mismo contra Postgres está en ``test_s4_outbox.py``.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Any
 
@@ -47,6 +48,7 @@ class _Outbox:
         self.eventos = {int(e["id"]): dict(e) for e in eventos}
         self.despachados: set[int] = set()
         self.reclamos: set[tuple[int, str]] = set()
+        self.completados: set[tuple[int, str]] = set()
 
     def pending_events(self, limit: int) -> list[dict[str, Any]]:
         return [dict(self.eventos[i]) for i in sorted(self.eventos) if i not in self.despachados][
@@ -54,17 +56,31 @@ class _Outbox:
         ]
 
     def claim_channel(self, event_id: int, canal: str) -> bool:
-        if (event_id, canal) in self.reclamos:
+        if (event_id, canal) in self.reclamos or (event_id, canal) in self.completados:
             return False
         self.reclamos.add((event_id, canal))
         return True
 
-    def release_channel(self, event_id: int, canal: str) -> None:
+    def complete_channel(self, event_id: int, canal: str) -> None:
         self.reclamos.discard((event_id, canal))
-        self.despachados.discard(event_id)
+        self.completados.add((event_id, canal))
 
-    def mark_dispatched(self, event_id: int) -> None:
+    def release_channel(self, event_id: int, canal: str) -> None:
+        if (event_id, canal) in self.reclamos:
+            self.reclamos.discard((event_id, canal))
+            self.despachados.discard(event_id)
+
+    def mark_dispatched(
+        self, event_id: int, *, expected_channels: Collection[str] | None = None
+    ) -> bool:
+        if event_id in self.despachados:
+            return False
+        if expected_channels and not all(
+            (event_id, canal) in self.completados for canal in expected_channels
+        ):
+            return False
         self.despachados.add(event_id)
+        return True
 
 
 @pytest.fixture
@@ -72,6 +88,7 @@ def outbox(monkeypatch: pytest.MonkeyPatch) -> _Outbox:
     doble = _Outbox([_EVENTO_ASIGNACION])
     monkeypatch.setattr(event_dispatch, "pending_events", doble.pending_events)
     monkeypatch.setattr(event_dispatch, "claim_channel", doble.claim_channel)
+    monkeypatch.setattr(event_dispatch, "complete_channel", doble.complete_channel)
     monkeypatch.setattr(event_dispatch, "release_channel", doble.release_channel)
     monkeypatch.setattr(event_dispatch, "mark_dispatched", doble.mark_dispatched)
     monkeypatch.setattr(event_dispatch, "caducar_viejos", lambda _horas=None: 0)
@@ -144,20 +161,24 @@ def test_dos_pasadas_a_la_vez_no_pierden_el_canal_que_falla(
     outbox: _Outbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """La pasada B (worker a demanda) encuentra todos los canales reclamados por
-    la A (cierre), que sigue entregando, y da el evento por despachado. Si a la A
-    le falla después el webhook, liberar el reclamo reabre el evento."""
+    la A (cierre), que sigue entregando: NO puede dar el evento por despachado
+    mientras haya canales en vuelo. Si a la A le falla después el webhook y
+    completa el resto, la pasada siguiente entrega solo el webhook y sella."""
     for canal in ("in_app", "digest", "webhook"):
         assert outbox.claim_channel(41, canal)  # la pasada A, en vuelo
 
     entregas = _grabar_entregas(monkeypatch)
     pasada_b = event_dispatch.dispatch_pending()
-    assert pasada_b.procesados == 1 and entregas == Counter()
-    assert 41 in outbox.despachados
+    assert pasada_b.procesados == 0 and entregas == Counter()
+    assert 41 not in outbox.despachados
 
+    outbox.complete_channel(41, "in_app")
+    outbox.complete_channel(41, "digest")
     outbox.release_channel(41, "webhook")  # a la pasada A le falló el webhook
     assert 41 not in outbox.despachados
 
-    event_dispatch.dispatch_pending()
+    reintento = event_dispatch.dispatch_pending()
+    assert reintento.procesados == 1
     assert entregas == Counter({"webhook": 1})
     assert 41 in outbox.despachados
 

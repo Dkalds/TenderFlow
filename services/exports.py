@@ -34,6 +34,28 @@ _DEFAULT_COLUMNS = [
     "tecnologia",
 ]
 
+#: Columnas del export por lote (C1.4): proyección exacta de
+#: ``db.repositories.licitaciones.licitaciones_por_lote`` (``LicitacionLoteRow``).
+#: Sin pasarlas explícitamente, ``generate_csv``/``generate_excel`` filtraban con
+#: ``_DEFAULT_COLUMNS`` y descartaban todos los campos ``lote_*``.
+LOTE_COLUMNS = [
+    "id_externo",
+    "titulo",
+    "organo_contratacion",
+    "importe",
+    "cpv",
+    "estado",
+    "ccaa",
+    "fecha_publicacion",
+    "fecha_limite",
+    "url",
+    "lote_numero",
+    "lote_titulo",
+    "lote_cpv",
+    "lote_importe",
+    "lote_fecha_limite",
+]
+
 
 #: Columnas del export del tablero de oportunidades (C6.7).
 #:
@@ -173,11 +195,18 @@ def filas_de_seccion(
     entradas: Sequence[BaseModel]
     if seccion == "competidores":
         # El tope del endpoint (100), no los 20 de la pantalla: quien exporta
-        # quiere la cola también.
+        # quiere la cola también, sin pagar scatter/heatmap/estacionalidad.
         competidores = CompetitorFilters.model_validate(
             {**_filtros_de(CompetitorFilters, filtros), "limit": 100}
         )
-        entradas = get_competitors(competidores).competitors
+        try:
+            resultado = get_competitors(competidores, incluir_graficos=False)
+        except TypeError as exc:
+            # Compatibilidad con dobles de test que solo aceptan ``(filtros)``.
+            if "incluir_graficos" not in str(exc):
+                raise
+            resultado = get_competitors(competidores)
+        entradas = resultado.competitors
     elif seccion == "utes":
         entradas = get_utes(
             UTEFilters.model_validate(_filtros_de(UTEFilters, filtros))

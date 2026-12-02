@@ -35,6 +35,7 @@ from api.tenancy import require_organization, resolve_organization_ctx
 from db.idempotency import cached_response, store_response
 from db.idempotency import scope as idem_scope
 from db.repositories.adjudicaciones import AdjudicacionRepository
+from db.repositories.mercado import concentracion_hhi, cuota_mercado
 from db.repositories.renovaciones import HORIZONTE_RENOVACIONES_MAX_MESES, proximas_renovaciones
 from db.watchlist_empresas import (
     WatchlistEmpresaEntry,
@@ -47,8 +48,6 @@ from observability.logging import get_logger
 from services.competitive.bajas import baja_de_referencia, bajas_agregadas
 from services.competitive.batallas import BatallasContraMi, batallas_de_usuario
 from services.competitive.mercado import (
-    concentracion_hhi,
-    cuota_mercado,
     listar_adjudicaciones_empresa,
     metric_scope,
     perfil_empresa,

@@ -37,6 +37,7 @@ import signal
 import socket
 import threading
 import time
+from collections.abc import Mapping
 from types import FrameType
 from typing import Any
 
@@ -52,6 +53,31 @@ from services.jobs import (
 )
 
 log = get_logger(__name__)
+
+
+def _registrar_colaboradores_observability() -> None:
+    """Garantiza los colaboradores de ``observability`` y el transporte HTTPS en el proceso."""
+    import db.connection
+    import db.job_locks  # noqa: F401
+    import shared.outbound_http
+    from observability import mailer
+
+    if mailer.pinned_https_request is None:
+        mailer.register_https_transport(shared.outbound_http._pinned_https_request_dinamico)
+
+
+def registrar_colaboradores_extraccion() -> None:
+    """Inyecta el fetcher de ``scraper`` y colaboradores de ``observability`` (inversión de capa)."""
+    _registrar_colaboradores_observability()
+    from services.rag.fact_sheet import register_document_fetcher
+
+    def _descargar(documento: Mapping[str, object]) -> str:
+        import scraper.document_fetcher as _df
+
+        return _df.fetch_and_extract(documento)
+
+    register_document_fetcher(_descargar)
+
 
 # ── Handlers ────────────────────────────────────────────────────────────────
 
@@ -71,6 +97,7 @@ def ejecutar_ficha_pliego(job: Job) -> dict[str, Any]:
     from services.jobs import JobSinReintento
     from services.rag.fact_sheet import get_fact_sheet, run_background_extraction
 
+    registrar_colaboradores_extraccion()
     licitacion_id = str(job.payload["licitacion_id"])
     reintentable = run_background_extraction(
         licitacion_id,
@@ -172,6 +199,7 @@ def ejecutar_puntuaciones_acta(job: Job) -> dict[str, str]:
     from config.settings import jobs_max_intentos
     from services.puntuaciones_acta import extraer_puntuaciones
 
+    registrar_colaboradores_extraccion()
     licitacion_id = str(job.payload["licitacion_id"])
     status = extraer_puntuaciones(
         licitacion_id,
@@ -347,6 +375,7 @@ def arrancar_en_hilo() -> Worker:
     """
     from config.settings import jobs_consumidores
 
+    registrar_colaboradores_extraccion()
     worker = Worker()
     for n in range(jobs_consumidores()):
         hilo = threading.Thread(
@@ -368,6 +397,7 @@ def main() -> int:
     """
     from db.database import init_db
 
+    registrar_colaboradores_extraccion()
     init_db()
     worker = Worker()
 

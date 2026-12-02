@@ -15,6 +15,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useDebounce } from "@/hooks/use-debounce";
 import { todasLasAdjudicaciones, useAdjudicacionesEmpresa } from "@/hooks/use-empresa-competencia";
 import { csvBlob, descargarBlob } from "@/lib/export";
+import { getErrorMessage } from "@/lib/query-feedback";
+import { toast } from "@/lib/toast";
 import { EMPTY, formatCurrency, formatDate, formatNumber, formatPercent, truncate } from "@/lib/utils";
 
 import { CeldaPresupuesto } from "./company-award-presupuesto";
@@ -105,6 +107,10 @@ export function CompanyAwards({ empresaId, scopeQuery }: CompanyAwardsProps) {
         csvBlob(filas),
         "adjudicaciones-empresa",
       );
+    } catch (fallo) {
+      toast.error("No se pudo exportar el CSV", {
+        description: getErrorMessage(fallo, "accion"),
+      });
     } finally {
       setIsExporting(false);
     }
@@ -116,7 +122,7 @@ export function CompanyAwards({ empresaId, scopeQuery }: CompanyAwardsProps) {
         title="Histórico de adjudicaciones"
         hint={`${formatNumber(data?.total ?? 0)} resultados`}
         actions={
-          <Button variant="outline" size="sm" onClick={exportAwards} disabled={isExporting || !data?.total}>
+          <Button variant="outline" size="sm" onClick={() => void exportAwards()} disabled={isExporting || !data?.total}>
             <Download aria-hidden="true" />
             {isExporting ? "Preparando CSV…" : "Exportar CSV"}
           </Button>

@@ -226,18 +226,6 @@ def _deadline_type(days_left: int, field: str) -> str:
     return f"{prefix}_{days_left}"
 
 
-def check_deadlines_and_notify(user_id: int, plazos: _PlazosRecurso | None = None) -> int:
-    """Emite los recordatorios de plazo de los favoritos de un usuario.
-
-    Es :func:`_notificar_favoritos` con un solo usuario. ``plazos`` comparte
-    los plazos de recurso ya leídos en la misma pasada.
-
-    Returns:
-        Número de eventos nuevos escritos.
-    """
-    return _notificar_favoritos([user_id], {} if plazos is None else plazos)
-
-
 def _notificar_favoritos(user_ids: list[int], plazos: _PlazosRecurso) -> int:
     """Emite los recordatorios de plazo de los favoritos de esos usuarios.
 

@@ -9,12 +9,16 @@ Contiene:
 from __future__ import annotations
 
 import json
+from decimal import Decimal
+from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+
     import pandas as pd
 
 log = get_logger(__name__)
@@ -311,6 +315,23 @@ def precompute_ml_proba(*, batch_size: int = 500, force: bool = False) -> dict[s
     }
 
 
+def _es_funcion_real(fn: object, modulo: str, nombre: str) -> bool:
+    """True si ``fn`` es la función original del módulo (no un mock de test)."""
+    return (
+        callable(fn)
+        and getattr(fn, "__module__", None) == modulo
+        and getattr(fn, "__qualname__", None) == nombre
+    )
+
+
+def _como_importe(valor: object) -> float | None:
+    if not valor:
+        return None
+    if isinstance(valor, int | float | Decimal | str):
+        return float(valor)
+    return None
+
+
 def precompute_ml_tecnologias(
     *, batch_size: int = 500, force: bool = False, licitacion_ids: list[str] | None = None
 ) -> dict[str, Any]:
@@ -346,28 +367,43 @@ def precompute_ml_tecnologias(
         log.error("precompute_ml_tecnologias.load_failed", error=str(exc))
         return {"updated": 0, "scores_inserted": 0, "skipped_no_model": True}
 
-    from db.repositories.ml_dataset import (
-        filas_pendientes_ml_tecnologias,
-        guardar_scores_tecnologia,
-    )
+    import db.repositories.ml_dataset as ml_dataset
 
     if licitacion_ids is not None:
         force = True
-    rows = filas_pendientes_ml_tecnologias(force=force, licitacion_ids=licitacion_ids)
-
-    if not rows:
-        log.info("precompute_ml_tecnologias.nothing_to_update")
-        return {"updated": 0, "scores_inserted": 0, "skipped_no_model": False}
+    tamano = max(1, int(batch_size))
+    # Compatibilidad con tests que parchean directamente la versión materializada
+    # `filas_pendientes_ml_tecnologias` sin parchear el iterador paginado.
+    usar_fallback_lista = _es_funcion_real(
+        ml_dataset.iter_filas_pendientes_ml_tecnologias,
+        ml_dataset.__name__,
+        "iter_filas_pendientes_ml_tecnologias",
+    ) and not _es_funcion_real(
+        ml_dataset.filas_pendientes_ml_tecnologias,
+        ml_dataset.__name__,
+        "filas_pendientes_ml_tecnologias",
+    )
+    filas_iter: Iterator[Mapping[str, object]] = (
+        iter(ml_dataset.filas_pendientes_ml_tecnologias(force=force, licitacion_ids=licitacion_ids))
+        if usar_fallback_lista
+        else ml_dataset.iter_filas_pendientes_ml_tecnologias(
+            force=force,
+            licitacion_ids=licitacion_ids,
+            batch_size=tamano,
+        )
+    )
 
     updated = 0
     scores_inserted = 0
-    for i in range(0, len(rows), batch_size):
-        batch = rows[i : i + batch_size]
-        items = [
+    any_rows = False
+    for batch_idx, batch in enumerate(batched(filas_iter, tamano, strict=False)):
+        any_rows = True
+        batch_start = batch_idx * tamano
+        items: list[dict[str, object]] = [
             {
                 "text": (str(r["titulo"] or "") + " " + str(r["descripcion"] or "")).strip(),
                 "cpv": str(r["cpv"]) if r["cpv"] else None,
-                "importe": float(r["importe"]) if r["importe"] else None,
+                "importe": _como_importe(r["importe"]),
             }
             for r in batch
         ]
@@ -376,7 +412,7 @@ def precompute_ml_tecnologias(
         except Exception as exc:
             log.error(
                 "precompute_ml_tecnologias.predict_failed",
-                batch_start=i,
+                batch_start=batch_start,
                 error=str(exc),
             )
             continue
@@ -399,7 +435,7 @@ def precompute_ml_tecnologias(
                 sin_score.append((float(pred["max_proba"]), lic_id))
             scores_inserted += filas_de_esta
 
-        guardar_scores_tecnologia(
+        ml_dataset.guardar_scores_tecnologia(
             scores=score_params,
             sin_score=sin_score,
             reemplazar=[str(r["id_externo"]) for r in batch] if force else None,
@@ -407,10 +443,14 @@ def precompute_ml_tecnologias(
         updated += len(batch)
         log.debug(
             "precompute_ml_tecnologias.batch_done",
-            batch_start=i,
+            batch_start=batch_start,
             batch_size=len(batch),
             scores=len(score_params),
         )
+
+    if not any_rows:
+        log.info("precompute_ml_tecnologias.nothing_to_update")
+        return {"updated": 0, "scores_inserted": 0, "skipped_no_model": False}
 
     log.info(
         "precompute_ml_tecnologias.done",

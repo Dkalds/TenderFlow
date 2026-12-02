@@ -28,13 +28,12 @@ import {
   useActiveOrganizationId,
   type OrganizacionActiva,
 } from "@/hooks/use-organization";
-import { pursuitKeys } from "@/hooks/use-pursuits";
 import type {
   PursuitCommentCreate,
   PursuitCommentListResponse,
   PursuitCommentOut,
 } from "@/lib/api-types";
-import { pursuitCommentKeys } from "@/lib/query-keys";
+import { pursuitCommentKeys, pursuitKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 export type PursuitComment = PursuitCommentOut;
@@ -88,9 +87,10 @@ export function usePursuitComments(
   const organizationId = useActiveOrganizationId();
   return useQuery({
     queryKey: [...pursuitCommentKeys.thread(pursuitId ?? ""), organizationId],
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       fetchWithAuth<PursuitCommentList>(
         threadUrl(pursuitId!, organizationId, { limit: COMMENTS_PAGE_SIZE }),
+        { signal },
       ),
     enabled: pursuitId != null && (options.enabled ?? true) && organizacionResuelta(organizationId),
     refetchInterval: COMMENTS_REFETCH_MS,
@@ -100,11 +100,13 @@ export function usePursuitComments(
 }
 
 function invalidateThread(queryClient: ReturnType<typeof useQueryClient>, pursuitId: number | string) {
-  // El contador (`comments_count`) viaja en el listado y en la ficha de la
-  // oportunidad: invalidar `pursuitKeys.all` lo pone al día en el tablero.
+  // El contador (`comments_count`) viaja en la tarjeta del tablero (listado) y
+  // en la ficha de la oportunidad: se invalida el hilo y esas dos vistas sin
+  // tocar la política de adjuntos ni otras oportunidades.
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: pursuitCommentKeys.thread(pursuitId) }),
-    queryClient.invalidateQueries({ queryKey: pursuitKeys.all }),
+    queryClient.invalidateQueries({ queryKey: pursuitKeys.detail(String(pursuitId)) }),
+    queryClient.invalidateQueries({ queryKey: pursuitKeys.lists }),
   ]);
 }
 

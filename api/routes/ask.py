@@ -36,7 +36,8 @@ import asyncio
 import json
 import threading
 from collections.abc import AsyncGenerator, Callable, Generator, Iterator
-from typing import Any, Literal
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
@@ -684,34 +685,55 @@ def _prepare_ask_context(
     return docs, mode, declarados, fallida
 
 
-async def _stream_ask(
+type _EventoAsk = dict[str, Any]
+
+
+class _CacheLLM(Protocol):
+    async def aget(self, key: str) -> object: ...
+    def set(self, key: str, value: object, ttl: float = ...) -> None: ...
+
+
+@dataclass(frozen=True)
+class _ContextoPreparadoAsk:
+    """Resultado de la fase de recuperación y armado de pre-eventos de ``/ask``."""
+
+    docs: list[_EventoAsk]
+    mode: PromptMode
+    history: list[ChatMessage]
+    degraded_docs: list[_EventoAsk]
+    pre_events: list[_EventoAsk]
+    recuperacion_fallida: bool
+
+
+@dataclass(frozen=True)
+class _EstadoCacheAsk:
+    """Resultado de la fase de consulta de caché de ``/ask``."""
+
+    cache: _CacheLLM | None
+    clave: str | None
+    respuesta: str | None
+
+
+async def _preparar_contexto_y_eventos_ask(
     request: AskRequest,
-    scope_key: str | None,
-    org_key: str | None = None,
     *,
-    semantica: bool = False,
-    organizacion_citas: int | None = None,
-) -> AsyncGenerator[str]:
-    """Prepara contexto + historial y devuelve el stream SSE del LLM."""
-    from llm.budget import bind_budget_org, bind_budget_subject
-    from llm.client import stream_llm_response
-
-    _validate_model(request.model)
-
+    semantica: bool,
+    organizacion_citas: int | None,
+) -> _ContextoPreparadoAsk:
+    """Fase 1 de ``_stream_ask``: recuperación del contexto y pre-eventos SSE."""
     # Con la búsqueda por significado se codifica la pregunta: va al pool de
     # modelos, como en ``/search/semantic``, para no ocupar el de la BD.
     docs, mode, declarados, recuperacion_fallida = await (run_ml if semantica else run_db)(
         _prepare_ask_context, request, semantica
     )
 
-    keywords = [w for w in request.question.split() if len(w) > 3][:10]
     history: list[ChatMessage] = [
         {"role": m.role, "content": m.content} for m in request.messages or []
     ]
 
     # Payload del fallback degradado: los mismos docs del contexto, sin campos
     # internos (_score). El usuario recibe las licitaciones aunque no la prosa.
-    degraded_docs = [{k: d.get(k) for k in _DEGRADED_DOC_FIELDS} for d in docs]
+    degraded_docs: list[_EventoAsk] = [{k: d.get(k) for k in _DEGRADED_DOC_FIELDS} for d in docs]
     fuentes = _fuentes_documentos(docs)
 
     # Evento aditivo ``ask_meta``: el ámbito EFECTIVO de la respuesta. Importa
@@ -719,7 +741,7 @@ async def _stream_ask(
     # cargarse: sin este evento el fallback al corpus era silencioso y la UI
     # del detalle presentaba como "sobre este expediente" una respuesta que no
     # lo era.
-    ask_meta: dict[str, Any] = {"contexto": mode, "id_externo": request.id_externo}
+    ask_meta: _EventoAsk = {"contexto": mode, "id_externo": request.id_externo}
     if declarados:
         # F2.8: qué expedientes entraron de verdad, con cuánto pliego cada uno
         # y si su parte del contexto se recortó. Sin esto, una comparación en
@@ -731,7 +753,8 @@ async def _stream_ask(
         # La respuesta no se apoya en el corpus porque buscar falló, no porque
         # el corpus no cubra la pregunta: la UI lo dice con esas palabras.
         ask_meta["recuperacion_fallida"] = True
-    pre_events: list[dict[str, Any]] = [{"ask_meta": ask_meta}]
+
+    pre_events: list[_EventoAsk] = [{"ask_meta": ask_meta}]
     if fuentes:
         pre_events.append({"fuentes_documentos": fuentes})
     if organizacion_citas is not None:
@@ -742,37 +765,46 @@ async def _stream_ask(
         elif propias:
             pre_events.append({"fuentes_organizacion": propias})
 
-    # ── Caché de respuestas (C5.5) ───────────────────────────────────────────
-    #
-    # Solo cuando NO hay historial: una pregunta de seguimiento depende del turno
-    # anterior, y aunque el historial entra en la huella, cachear conversaciones
-    # llenaría el almacén de entradas que no se van a repetir nunca. La caché
-    # existe para la pregunta que veinte personas hacen sobre el mismo pliego.
+    return _ContextoPreparadoAsk(
+        docs=docs,
+        mode=mode,
+        history=history,
+        degraded_docs=degraded_docs,
+        pre_events=pre_events,
+        recuperacion_fallida=recuperacion_fallida,
+    )
+
+
+async def _consultar_cache_ask(
+    request: AskRequest,
+    contexto: _ContextoPreparadoAsk,
+    *,
+    leer_cache: bool,
+) -> _EstadoCacheAsk:
+    """Fase 2 de ``_stream_ask``: consulta la caché de respuestas (C5.5)."""
+    # Solo cuando NO hay historial ni recuperación fallida: cachear
+    # conversaciones llenaría el almacén de entradas únicas, y cachear una
+    # recuperación fallida serviría 24 h una respuesta sin corpus.
     from llm.prompts import prompt_version
     from observability.runtime_metrics import llm_cache_hit_total
-    from shared.cache import LLM_CACHE_TTL_SECONDS, LLM_NAMESPACE, aget_cache, llm_cache_key
+    from shared.cache import LLM_NAMESPACE, aget_cache, llm_cache_key
 
-    # Tampoco una respuesta sin contexto porque la búsqueda falló: su huella es
-    # la de «no hay documentos», y la caché la serviría 24 h a preguntas que sí
-    # los tienen.
-    cacheable = not history and not recuperacion_fallida
+    cacheable = not contexto.history and not contexto.recuperacion_fallida
+    if not cacheable:
+        return _EstadoCacheAsk(cache=None, clave=None, respuesta=None)
+
     # La lectura va con `aget`: este cuerpo corre en el event loop. La escritura
-    # de abajo (`set`) no hace falta cambiarla: vive en `_factory`, que corre en
-    # un hilo.
-    cache = await aget_cache(LLM_NAMESPACE) if cacheable else None
-    clave = (
-        llm_cache_key(
-            modo=mode,
-            modelo=request.model,
-            prompt_version=prompt_version(mode, has_corpus_context=bool(docs)),
-            contexto=_huella_contexto(request.question, history, docs),
-        )
-        if cacheable
-        else None
+    # (`set`) vive en la fábrica de stream, que corre en un hilo.
+    cache: _CacheLLM = await aget_cache(LLM_NAMESPACE)
+    clave = llm_cache_key(
+        modo=contexto.mode,
+        modelo=request.model,
+        prompt_version=prompt_version(contexto.mode, has_corpus_context=bool(contexto.docs)),
+        contexto=_huella_contexto(request.question, contexto.history, contexto.docs),
     )
 
     cacheado: str | None = None
-    if cache is not None and clave is not None and not request.force:
+    if leer_cache:
         try:
             crudo = await cache.aget(clave)
         except Exception:
@@ -780,38 +812,96 @@ async def _stream_ask(
             crudo = None
         if isinstance(crudo, str) and crudo.strip():
             cacheado = crudo
-    if cacheable:
-        llm_cache_hit_total.labels(
-            modo=mode, resultado=("hit" if cacheado is not None else "miss")
-        ).inc()
 
-    if cacheado is not None:
-        texto_cacheado = cacheado
+    llm_cache_hit_total.labels(
+        modo=contexto.mode, resultado=("hit" if cacheado is not None else "miss")
+    ).inc()
+    return _EstadoCacheAsk(cache=cache, clave=clave, respuesta=cacheado)
+
+
+def _abrir_stream_llm_ask(
+    request: AskRequest,
+    contexto: _ContextoPreparadoAsk,
+    *,
+    scope_key: str | None,
+    org_key: str | None,
+    stop: threading.Event,
+) -> Iterator[str]:
+    """Abre el stream del proveedor atribuyendo el presupuesto al principal y la organización."""
+    from llm.budget import bind_budget_org, bind_budget_subject
+    from llm.client import stream_llm_response
+
+    keywords = [w for w in request.question.split() if len(w) > 3][:10]
+    # El coste solo se conoce dentro de llm/client.py::_record_usage, que no
+    # ve al usuario. Se corre en un thread con contexto propio (to_thread lo
+    # copia), así que dejar ahí el sujeto lo atribuye sin filtrarlo a otras
+    # requests.
+    bind_budget_subject(scope_key)
+    # C2.9: sin esto el cubo de la organización se comprueba pero nunca
+    # se alimenta, y un tope que no acumula no corta nunca.
+    bind_budget_org(org_key)
+    return stream_llm_response(
+        question=request.question,
+        docs=contexto.docs,
+        model=request.model,
+        keywords=keywords,
+        history=contexto.history,
+        mode=contexto.mode,
+        stop=stop,
+    )
+
+
+def _construir_post_event_ask(docs: list[_EventoAsk]) -> Callable[[str], _EventoAsk | None]:
+    """Fase 3b de ``_stream_ask``: validador de citas al terminar el stream (C5.3)."""
+    chunks_del_contexto = [c for d in docs for c in (d.get("chunks") or [])]
+
+    def _sources(texto: str) -> _EventoAsk | None:
+        from services.rag.citas import evento_sources
+
+        return evento_sources(texto, chunks_del_contexto)
+
+    return _sources
+
+
+async def _stream_ask(
+    request: AskRequest,
+    scope_key: str | None,
+    org_key: str | None = None,
+    *,
+    semantica: bool = False,
+    organizacion_citas: int | None = None,
+) -> AsyncGenerator[str]:
+    """Prepara contexto + historial, consulta caché y devuelve el stream SSE del LLM."""
+    from shared.cache import LLM_CACHE_TTL_SECONDS
+
+    _validate_model(request.model)
+    contexto = await _preparar_contexto_y_eventos_ask(
+        request,
+        semantica=semantica,
+        organizacion_citas=organizacion_citas,
+    )
+    estado_cache = await _consultar_cache_ask(
+        request,
+        contexto,
+        leer_cache=not request.force,
+    )
+
+    if estado_cache.respuesta is not None:
+        texto_cacheado = estado_cache.respuesta
 
         def _factory(stop: threading.Event) -> Iterator[str]:
-            # Un solo evento: el troceado original no aporta nada y reproducirlo
-            # falsearía una latencia de proveedor que aquí no existe. Sin
-            # proveedor no hay nada que parar.
+            del stop
             return iter([texto_cacheado])
-
     else:
+        cache = estado_cache.cache
+        clave = estado_cache.clave
 
         def _factory(stop: threading.Event) -> Iterator[str]:
-            # El coste solo se conoce dentro de llm/client.py::_record_usage, que no
-            # ve al usuario. Se corre en un thread con contexto propio (to_thread lo
-            # copia), así que dejar ahí el sujeto lo atribuye sin filtrarlo a otras
-            # requests.
-            bind_budget_subject(scope_key)
-            # C2.9: sin esto el cubo de la organización se comprueba pero nunca
-            # se alimenta, y un tope que no acumula no corta nunca.
-            bind_budget_org(org_key)
-            stream = stream_llm_response(
-                question=request.question,
-                docs=docs,
-                model=request.model,
-                keywords=keywords,
-                history=history,
-                mode=mode,
+            stream = _abrir_stream_llm_ask(
+                request,
+                contexto,
+                scope_key=scope_key,
+                org_key=org_key,
                 stop=stop,
             )
             if cache is None or clave is None:
@@ -819,13 +909,15 @@ async def _stream_ask(
 
             def _generar_y_cachear() -> Iterator[str]:
                 partes: list[str] = []
-                for token in stream:
-                    partes.append(token)
-                    yield token
+                try:
+                    for token in stream:
+                        partes.append(token)
+                        yield token
+                finally:
+                    if isinstance(stream, Generator):
+                        stream.close()
                 # Solo se cachea un stream completo con contenido: los caminos
-                # degradados (vacío, excepción, timeout) no dejan entrada. Mismo
-                # criterio que /resumen — cachear una degradación la convierte en
-                # la respuesta oficial durante 24 h.
+                # degradados (vacío, excepción, timeout) no dejan entrada.
                 texto = "".join(partes).strip()
                 if texto:
                     try:
@@ -835,24 +927,15 @@ async def _stream_ask(
 
             return _generar_y_cachear()
 
-    # C5.3 / D29: solo en modo licitación. En modo general la respuesta se apoya
-    # en metadatos de anuncios, no en páginas de pliego: pedir citas ahí las
-    # inventaría, y marcar `sin_fuentes` diría que falta algo que nunca se pidió.
-    post_event: Callable[[str], dict[str, Any] | None] | None = None
+    mode = contexto.mode
+    post_event: Callable[[str], _EventoAsk | None] | None = None
     if mode in ("licitacion", "comparacion"):
-        chunks_del_contexto = [c for d in docs for c in (d.get("chunks") or [])]
-
-        def _sources(texto: str) -> dict[str, Any] | None:
-            from services.rag.citas import evento_sources
-
-            return evento_sources(texto, chunks_del_contexto)
-
-        post_event = _sources
+        post_event = _construir_post_event_ask(contexto.docs)
 
     return _stream_sse(
         _factory,
-        degraded_docs,
-        pre_events=pre_events,
+        contexto.degraded_docs,
+        pre_events=contexto.pre_events,
         post_event=post_event,
     )
 

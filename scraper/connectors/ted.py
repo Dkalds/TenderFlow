@@ -606,6 +606,153 @@ def _sin_ceros(aviso: str) -> str:
     return aviso
 
 
+def _url_de_aviso(notice: dict[str, Any]) -> str | None:
+    """Enlace del comprador a los pliegos o, si falta, PDF/XML del anuncio en TED.
+
+    El enlace del comprador manda sobre el PDF del anuncio: es el que lleva a
+    los adjuntos. No se pierde nada al desplazarlo — el PDF se reconstruye desde
+    el id (ted:{pub} → ted.europa.eu/es/notice/{pub}/pdf).
+    """
+    links = notice.get("links")
+    anuncio_url: str | None = None
+    if isinstance(links, dict):
+        pdf = links.get("pdf")
+        xml = links.get("xml")
+        anuncio_raw = (pdf.get("SPA") if isinstance(pdf, dict) else None) or (
+            xml.get("MUL") if isinstance(xml, dict) else None
+        )
+        anuncio_url = str(anuncio_raw) if anuncio_raw else None
+    return _documents_url(notice) or anuncio_url
+
+
+def _importes_de_aviso(
+    notice: Mapping[str, object],
+) -> tuple[float | None, float | None, str | None]:
+    """``(importe, valor_estimado, importe_tipo)`` de un aviso eForms (ADR-032, D21).
+
+    En eForms el valor estimado (BT-27) se publica **sin IVA** por definición,
+    así que es ``sin_iva`` — pero es valor estimado, no presupuesto base: va a
+    ``valor_estimado`` y ``importe_base_sin_iva`` queda vacío, para que bajas y
+    pricing no lo comparen contra lo adjudicado. Hay avisos que solo lo dan por
+    lote (99 de 1.494 avisos ESP/TI desde el 2026-07, medido el 2026-11-07): el
+    del procedimiento es la suma de los lotes.
+
+    Sin valor estimado, el importe cae al valor de los contratos adjudicados
+    (BT-161), también sin IVA: de 1.117 avisos TED con su duplicado PLACSP
+    adjudicado, 1.021 coincidían con el adjudicado sin IVA de PLACSP y 1 con él
+    más el 21 %. Va como ``sin_iva`` y tampoco a ``importe_base_sin_iva``: lo
+    adjudicado no es un presupuesto.
+    """
+    valor_estimado = _to_float(notice.get("estimated-value-proc")) or _suma(
+        notice.get("estimated-value-lot")
+    )
+    importe = valor_estimado or _to_float(notice.get("result-value-notice"))
+    importe_tipo = "sin_iva" if importe is not None else None
+    return importe, valor_estimado or None, importe_tipo
+
+
+def _etiquetas_tecnologia(titulo: str, descripcion: str | None) -> tuple[str | None, str | None]:
+    """``(raw_keywords, tecnologia)`` con señal firme sobre título y descripción."""
+    _, tech_matches = matches_technology(titulo, descripcion)
+    tech_matches = etiquetas_con_senal_firme(tech_matches)
+    tecnologias = sorted(tech_matches)
+    keywords = sorted({kw for kws in tech_matches.values() for kw in kws})
+    return ",".join(keywords) or None, ",".join(tecnologias) or None
+
+
+def _adjudicaciones_de_aviso(
+    notice: Mapping[str, object], lic: Licitacion, nuts: str | None
+) -> list[Adjudicacion]:
+    """Adjudicaciones para avisos de resultado (familia ``can-*`` → estado ``RES``).
+
+    Hasta 2026-11-10 solo se guardaba el primer adjudicatario: la adjudicación
+    de un acuerdo marco perdía a todos sus admitidos menos uno. El importe del
+    aviso (BT-161) es de todos los contratos, así que solo se atribuye cuando
+    hay un único adjudicatario.
+    """
+    ganadores = _adjudicatarios(notice)
+    importe_adjudicado = (
+        _to_float(notice.get("result-value-notice")) if len(ganadores) == 1 else None
+    )
+    return [
+        Adjudicacion(
+            licitacion_id=lic.id_externo,
+            nombre=nombre,
+            nif=nif,
+            importe_adjudicado=importe_adjudicado,
+            fecha_adjudicacion=lic.fecha_publicacion,
+            nuts_code=nuts,
+            ccaa=lic.ccaa,
+        )
+        for nombre, nif in ganadores
+    ]
+
+
+def _licitacion_de_aviso(
+    notice: dict[str, Any],
+    natural_id: str,
+    *,
+    estado: str,
+    notice_type: str,
+    numeros_marco: Mapping[str, str],
+) -> tuple[Licitacion, str | None]:
+    """Construye la ``Licitacion`` canónica y su NUTS provincial para un aviso TED."""
+    titulo = _titulo(notice, natural_id)
+    descripcion = _first_lang(notice.get("description-proc"))
+    organo = _first_lang(notice.get("buyer-name"))
+    cpvs = notice.get("classification-cpv") or []
+    cpv = str(cpvs[0]) if isinstance(cpvs, list) and cpvs else None
+    nuts = _nuts_provincial(notice.get("place-of-performance"))
+    url = _url_de_aviso(notice)
+    importe, valor_estimado, importe_tipo = _importes_de_aviso(notice)
+    naturalezas = notice.get("contract-nature") or []
+    tipo = str(naturalezas[0]) if isinstance(naturalezas, list) and naturalezas else None
+
+    sistema, marco_ref = _sistema_y_marco(notice, notice_type, numeros_marco)
+    # La vigencia se guarda en todos los avisos; el parser no puede saber
+    # si el contrato ya llegó por otra fuente, así que de eso se encarga
+    # quien lee. Medido el 2026-12-01: de 2.301 avisos TED adjudicados,
+    # 1.642 son duplicados `confirmed` (Renovaciones lee la canónica: 1.560
+    # de PLACSP y 82 de PSCP), 48 son `pending` frente a otro aviso TED
+    # (se esconde el adjudicatario que su canónica repite, 19 de 67 pares:
+    # `exclude_ted_pendiente_sql`) y 611 no tienen marca.
+    # shortcut: 39 de esos 611 tienen una gemela en PLACSP sin marcar (mismo
+    # adjudicatario, importe a ±1 % y título con similitud ≥ 0,5) y unos 15
+    # una en TED: vencen dos veces en Renovaciones, en la ficha de la cuenta,
+    # en su aviso `cuenta.vencimiento_proximo` y en las etiquetas de
+    # retención; subirlo cuando el detector de duplicados los marque,
+    # midiéndolo tras reingerir TED.
+    vigencia = _vigencia(notice)
+    raw_keywords, tecnologia = _etiquetas_tecnologia(titulo, descripcion)
+
+    lic = Licitacion(
+        id_externo=f"{SOURCE_ID}:{natural_id}",
+        titulo=titulo[:500],
+        descripcion=descripcion,
+        organo_contratacion=organo,
+        importe=importe,
+        valor_estimado=valor_estimado,
+        importe_tipo=importe_tipo,
+        cpv=cpv,
+        tipo_contrato=tipo,
+        estado=estado,
+        fecha_publicacion=_first_date(notice.get("publication-date")),
+        fecha_limite=_first_date(notice.get("deadline-receipt-tender-date-lot")),
+        url=url,
+        raw_keywords=raw_keywords,
+        tecnologia=tecnologia,
+        nuts_code=nuts,
+        ccaa=nuts_to_ccaa(nuts) if nuts else None,
+        inclusion_reason="source_cpv_query",
+        analysis_universe="technology_observed",
+        sistema_contratacion=sistema,
+        marco_ref=marco_ref,
+        fuente=SOURCE_ID,
+        **vigencia,
+    )
+    return lic, nuts
+
+
 _UUID_CON_VERSION = re.compile(
     r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-\d+"
 )
@@ -741,6 +888,40 @@ class TedConnector:
 
     # ── parse ────────────────────────────────────────────────────────────
 
+    def _parse_modificacion(self, notice: dict[str, Any], natural_id: str) -> None:
+        # No es una licitación: es la modificación de un contrato que ya se
+        # adjudicó. Hasta 2026-11-10 entraba como una fila `RES` más (471
+        # filas ese día), sin el motivo ni el aviso que modifica.
+        self._modificaciones.append(_modificacion(notice, natural_id))
+
+    def _registrar_referencia(self, licitacion_id: str, notice: dict[str, Any]) -> None:
+        referencia = ReferenciaCruzada(
+            expediente=_expediente(notice),
+            id_evl=_id_evl(notice),
+            procedimiento=_procedimiento(notice),
+        )
+        if not referencia.vacia:
+            self._referencias[licitacion_id] = referencia
+
+    def _parse_licitacion(
+        self,
+        notice: dict[str, Any],
+        natural_id: str,
+        *,
+        estado: str,
+        notice_type: str,
+    ) -> ParsedTender:
+        lic, nuts = _licitacion_de_aviso(
+            notice,
+            natural_id,
+            estado=estado,
+            notice_type=notice_type,
+            numeros_marco=self._numeros_marco,
+        )
+        adjudicaciones = _adjudicaciones_de_aviso(notice, lic, nuts) if estado == "RES" else []
+        self._registrar_referencia(lic.id_externo, notice)
+        return ParsedTender(licitacion=lic, adjudicaciones=adjudicaciones)
+
     def parse(self, raw: RawNotice) -> ParsedTender | None:
         n = raw.payload
         notice_type = str(n.get("notice-type") or "")
@@ -748,119 +929,9 @@ class TedConnector:
         if estado is None:
             return None  # tipos no relevantes (sanciones, perfiles, etc.)
         if notice_type == _NOTICE_MODIFICACION:
-            # No es una licitación: es la modificación de un contrato que ya se
-            # adjudicó. Hasta 2026-11-10 entraba como una fila `RES` más (471
-            # filas ese día), sin el motivo ni el aviso que modifica.
-            self._modificaciones.append(_modificacion(n, raw.natural_id))
+            self._parse_modificacion(n, raw.natural_id)
             return None
-
-        titulo = _titulo(n, raw.natural_id)
-        descripcion = _first_lang(n.get("description-proc"))
-        organo = _first_lang(n.get("buyer-name"))
-        cpvs = n.get("classification-cpv") or []
-        cpv = str(cpvs[0]) if isinstance(cpvs, list) and cpvs else None
-        nuts = _nuts_provincial(n.get("place-of-performance"))
-        links = n.get("links") or {}
-        anuncio_url = (links.get("pdf") or {}).get("SPA") or (links.get("xml") or {}).get("MUL")
-        # El enlace del comprador manda sobre el PDF del anuncio: es el que
-        # lleva a los adjuntos. No se pierde nada al desplazarlo — el PDF se
-        # reconstruye desde el id (ted:{pub} → ted.europa.eu/es/notice/{pub}/pdf).
-        url = _documents_url(n) or anuncio_url
-        # La base del importe (ADR-032, D21). En eForms el valor estimado
-        # (BT-27) se publica **sin IVA** por definición, así que es `sin_iva` —
-        # pero es valor estimado, no presupuesto base: va a `valor_estimado` y
-        # `importe_base_sin_iva` queda vacío, para que bajas y pricing no lo
-        # comparen contra lo adjudicado. Hay avisos que solo lo dan por lote
-        # (99 de 1.494 avisos ESP/TI desde el 2026-07, medido el 2026-11-07):
-        # el del procedimiento es la suma de los lotes.
-        #
-        # Sin valor estimado, el importe cae al valor de los contratos
-        # adjudicados (BT-161), también sin IVA: de 1.117 avisos TED con su
-        # duplicado PLACSP adjudicado, 1.021 coincidían con el adjudicado sin
-        # IVA de PLACSP y 1 con él más el 21 %. Va como `sin_iva` y tampoco a
-        # `importe_base_sin_iva`: lo adjudicado no es un presupuesto.
-        valor_estimado = _to_float(n.get("estimated-value-proc")) or _suma(
-            n.get("estimated-value-lot")
-        )
-        importe = valor_estimado or _to_float(n.get("result-value-notice"))
-        importe_tipo = "sin_iva" if importe is not None else None
-        naturalezas = n.get("contract-nature") or []
-        tipo = str(naturalezas[0]) if isinstance(naturalezas, list) and naturalezas else None
-
-        sistema, marco_ref = _sistema_y_marco(n, notice_type, self._numeros_marco)
-        # La vigencia se guarda en todos los avisos; el parser no puede saber
-        # si el contrato ya llegó por otra fuente, así que de eso se encarga
-        # quien lee. Medido el 2026-12-01: de 2.301 avisos TED adjudicados,
-        # 1.642 son duplicados `confirmed` (Renovaciones lee la canónica: 1.560
-        # de PLACSP y 82 de PSCP), 48 son `pending` frente a otro aviso TED
-        # (se esconde el adjudicatario que su canónica repite, 19 de 67 pares:
-        # `exclude_ted_pendiente_sql`) y 611 no tienen marca.
-        # shortcut: 39 de esos 611 tienen una gemela en PLACSP sin marcar (mismo
-        # adjudicatario, importe a ±1 % y título con similitud ≥ 0,5) y unos 15
-        # una en TED: vencen dos veces en Renovaciones, en la ficha de la cuenta,
-        # en su aviso `cuenta.vencimiento_proximo` y en las etiquetas de
-        # retención; subirlo cuando el detector de duplicados los marque,
-        # midiéndolo tras reingerir TED.
-        vigencia = _vigencia(n)
-
-        _, tech_matches = matches_technology(titulo, descripcion)
-        tech_matches = etiquetas_con_senal_firme(tech_matches)
-        tecnologias = sorted(tech_matches)
-        keywords = sorted({kw for kws in tech_matches.values() for kw in kws})
-
-        lic = Licitacion(
-            id_externo=f"{SOURCE_ID}:{raw.natural_id}",
-            titulo=titulo[:500],
-            descripcion=descripcion,
-            organo_contratacion=organo,
-            importe=importe,
-            valor_estimado=valor_estimado or None,
-            importe_tipo=importe_tipo,
-            cpv=cpv,
-            tipo_contrato=tipo,
-            estado=estado,
-            fecha_publicacion=_first_date(n.get("publication-date")),
-            fecha_limite=_first_date(n.get("deadline-receipt-tender-date-lot")),
-            url=url,
-            raw_keywords=",".join(keywords) or None,
-            tecnologia=",".join(tecnologias) or None,
-            nuts_code=nuts,
-            ccaa=nuts_to_ccaa(nuts) if nuts else None,
-            inclusion_reason="source_cpv_query",
-            analysis_universe="technology_observed",
-            sistema_contratacion=sistema,
-            marco_ref=marco_ref,
-            fuente=SOURCE_ID,
-            **vigencia,
-        )
-
-        # Hasta 2026-11-10 solo se guardaba el primer adjudicatario: la
-        # adjudicación de un acuerdo marco perdía a todos sus admitidos menos
-        # uno. El importe del aviso (BT-161) es de todos los contratos, así que
-        # solo se atribuye cuando hay un único adjudicatario.
-        ganadores = _adjudicatarios(n) if estado == "RES" else []
-        importe_adjudicado = (
-            _to_float(n.get("result-value-notice")) if len(ganadores) == 1 else None
-        )
-        adjudicaciones = [
-            Adjudicacion(
-                licitacion_id=lic.id_externo,
-                nombre=nombre,
-                nif=nif,
-                importe_adjudicado=importe_adjudicado,
-                fecha_adjudicacion=lic.fecha_publicacion,
-                nuts_code=nuts,
-                ccaa=lic.ccaa,
-            )
-            for nombre, nif in ganadores
-        ]
-
-        referencia = ReferenciaCruzada(
-            expediente=_expediente(n), id_evl=_id_evl(n), procedimiento=_procedimiento(n)
-        )
-        if not referencia.vacia:
-            self._referencias[lic.id_externo] = referencia
-        return ParsedTender(licitacion=lic, adjudicaciones=adjudicaciones)
+        return self._parse_licitacion(n, raw.natural_id, estado=estado, notice_type=notice_type)
 
     # ── dedupe ───────────────────────────────────────────────────────────
 

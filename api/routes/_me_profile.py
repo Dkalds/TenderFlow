@@ -1,0 +1,217 @@
+"""Sub-rutas del perfil de scoring personalizado bajo ``/me/profile``."""
+
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, field_validator
+
+from api.concurrency import run_cpu, run_db
+from api.routes.dual_auth import require_any_auth
+from api.techo_analitica import techo_sentencia_analitica
+from api.tenancy import resolve_organization_ctx
+from config.scoring_weights import validate_scoring_weights
+from services.analytics.affinity import MAX_KEYWORDS_AFINIDAD, MAX_LONGITUD_KEYWORD
+from services.analytics.scoring import ScoringPreview, ScoringProfile, previsualizar_scoring
+from shared.cache import ainvalidate_organization_scoped, ainvalidate_user_scoped
+from shared.dto import StatusOk
+from shared.identity import Principal
+
+router = APIRouter()
+
+_CPV_RE = re.compile(r"^\d{4,8}$")
+_MAX_CPVS = 50
+
+
+async def _invalidate_profile_scoring(user_id: int, *organization_ids: int | None) -> None:
+    """Invalida el ranking propio y el de las organizaciones afectadas.
+
+    Con Redis cada invalidación hace E/S por índice ``O(K)``: va a un hilo
+    porque quien la llama es un handler ``async``.
+    """
+    await ainvalidate_user_scoped("analytics", "scoring", user_id)
+    for organization_id in {value for value in organization_ids if value is not None}:
+        await ainvalidate_organization_scoped("analytics", "scoring", organization_id)
+
+
+class UserProfileBody(BaseModel):
+    """Cuerpo para crear/actualizar el perfil de scoring."""
+
+    weights: dict[str, int] | None = None
+    afinidad_keywords: list[str] | None = None
+    # La columna `cpvs_json` existía y el scoring la leía, pero ningún cuerpo la
+    # declaraba: era inescribible por API, y encima cada PUT la machacaba con
+    # NULL. La similitud por CPV de la afinidad (1.0 exacto / 0.8 por división)
+    # nunca llegó a activarse en producción.
+    cpvs: list[str] | None = None
+    importe_min: float | None = None
+    importe_max: float | None = None
+    organization_id: int | None = None
+    visibility: Literal["private", "organization"] = "private"
+
+    @field_validator("afinidad_keywords")
+    @classmethod
+    def _acotar_keywords(cls, value: list[str] | None) -> list[str] | None:
+        """Tope de la lista y de cada keyword (``services.analytics.affinity``).
+
+        Las keywords se compilan en una sola alternancia de regex que se evalúa
+        sobre todo el Radar: sin tope, un cuerpo de 1 MB con ~170.000 keywords
+        de tres letras bloqueaba el GIL del proceso.
+        """
+        if value is None:
+            return None
+        if len(value) > MAX_KEYWORDS_AFINIDAD:
+            raise ValueError(
+                f"Máximo {MAX_KEYWORDS_AFINIDAD} keywords de afinidad, llegaron {len(value)}."
+            )
+        if any(len(kw.strip()) > MAX_LONGITUD_KEYWORD for kw in value):
+            raise ValueError(f"Cada keyword admite como máximo {MAX_LONGITUD_KEYWORD} caracteres.")
+        return value
+
+    @field_validator("cpvs")
+    @classmethod
+    def _clean_cpvs(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        limpios: list[str] = []
+        for raw in value:
+            cpv = str(raw).strip()
+            if not cpv:
+                continue
+            if not _CPV_RE.match(cpv):
+                raise ValueError(
+                    f"CPV invalido: {cpv!r}. Se esperan 4-8 digitos (division, grupo o codigo)."
+                )
+            if cpv not in limpios:
+                limpios.append(cpv)
+        if len(limpios) > _MAX_CPVS:
+            raise ValueError(f"Maximo {_MAX_CPVS} CPVs por perfil, llegaron {len(limpios)}.")
+        return limpios
+
+    def validate_weights(self) -> None:
+        """Aplica la misma regla que los pesos globales de settings.
+
+        Antes solo comprobaba la suma, así que `{"foo": 100}` pasaba: las cinco
+        dimensiones reales se quedaban a 0 —`w.get(dim, 0)`— y el usuario veía
+        el corpus entero en banda Descarte sin ningún error que lo explicara.
+        """
+        if self.weights is None:
+            return
+        try:
+            validate_scoring_weights(self.weights)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.put("/me/profile", summary="Crear o actualizar el perfil de scoring")
+async def put_profile(
+    body: UserProfileBody,
+    ctx: Principal = Depends(require_any_auth),
+) -> StatusOk:
+    """Crea o actualiza el perfil de scoring personalizado.
+
+    Los pesos, cuando se proporcionan, deben ser dimensiones conocidas, no
+    negativas y sumar 100.
+
+    **Reemplaza el perfil completo**: el upsert escribe todas las columnas, así
+    que un campo omitido (o `null`) se guarda como `null`, no conserva el valor
+    anterior. Enviá siempre el estado íntegro.
+    """
+    from db.repositories.user_profiles import (
+        get_own_user_profile,
+        upsert_user_profile,
+    )
+
+    body.validate_weights()
+    ctx = await resolve_organization_ctx(ctx, body.organization_id, write=True)
+    user_id = int(ctx["user_id"])
+    # Sin ámbito a propósito: hace falta la organización que tenía ANTES
+    # para invalidar su caché, y esa es justo la que no se conoce aquí.
+    previous = await run_db(get_own_user_profile, user_id=user_id)
+    await run_db(
+        upsert_user_profile,
+        {
+            "weights": body.weights,
+            "afinidad_keywords": body.afinidad_keywords,
+            "cpvs": body.cpvs,
+            "importe_min": body.importe_min,
+            "importe_max": body.importe_max,
+        },
+        ctx["organization_id"],
+        body.visibility,
+        user_id=user_id,
+    )
+    await _invalidate_profile_scoring(
+        user_id,
+        previous.get("organization_id") if previous else None,
+        int(ctx["organization_id"]),
+    )
+    return StatusOk(status="ok")
+
+
+@router.delete("/me/profile", summary="Eliminar el perfil de scoring")
+async def delete_profile(
+    ctx: Principal = Depends(require_any_auth),
+) -> StatusOk:
+    """Elimina el perfil de scoring. El scoring vuelve a los settings globales."""
+    from api.routes import me as _me
+    from db.repositories.user_profiles import get_own_user_profile
+
+    user_id = int(ctx["user_id"])
+    # Sin ámbito a propósito: hace falta la organización que tenía ANTES
+    # para invalidar su caché, y esa es justo la que no se conoce aquí.
+    previous = await run_db(get_own_user_profile, user_id=user_id)
+    await run_db(_me._eliminar_perfil_usuario, ctx, user_id)
+    await _invalidate_profile_scoring(
+        user_id,
+        previous.get("organization_id") if previous else None,
+    )
+    return StatusOk(status="ok")
+
+
+@router.post(
+    "/me/profile/preview",
+    response_model=ScoringPreview,
+    summary="Ver cómo quedaría el Radar con un perfil sin guardarlo",
+    dependencies=[Depends(techo_sentencia_analitica)],
+)
+async def preview_profile(
+    body: UserProfileBody,
+    limit: int = Query(default=10, ge=1, le=25, description="Cuántas oportunidades devolver."),
+    ctx: Principal = Depends(require_any_auth),
+) -> ScoringPreview:
+    """Puntúa el Radar con el perfil del cuerpo y lo compara con el guardado.
+
+    **No guarda nada** ni invalida el ranking: es la respuesta a «¿qué cambia
+    si muevo esto?» antes de pulsar Guardar. El cuerpo es el mismo de
+    ``PUT /me/profile`` (``visibility`` se ignora) y pasa la misma validación
+    de pesos, así que lo que se previsualiza es exactamente lo que se
+    guardaría.
+
+    Es ``POST`` porque el perfil no cabe en una query, no porque escriba: lo
+    puede pedir también un ``viewer``. Con API key, el prefijo ``/me/profile``
+    le exige ``profile:write`` como a cualquier verbo que no sea ``GET``.
+    """
+    body.validate_weights()
+    ctx = await resolve_organization_ctx(ctx, body.organization_id)
+    user_id = int(ctx["user_id"])
+    organization_id = int(ctx["organization_id"])
+
+    def _calcular() -> ScoringPreview:
+        return previsualizar_scoring(
+            ScoringProfile(
+                weights=body.weights,
+                afinidad_keywords=body.afinidad_keywords,
+                cpvs=body.cpvs,
+                importe_min=body.importe_min,
+                importe_max=body.importe_max,
+            ),
+            organization_id=organization_id,
+            user_id=user_id,
+            limit=limit,
+        )
+
+    # Dos pasadas de scoring con pandas: al carril de CPU, como el ranking.
+    return await run_cpu(_calcular)

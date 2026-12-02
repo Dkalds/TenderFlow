@@ -165,6 +165,22 @@ export interface DetalleRows {
   toggleAllPage: () => void;
 }
 
+/** Compara si dos snapshots de una misma fila seleccionada conservan los mismos datos visibles. */
+function mismaFilaSeleccionada(a: MergedRow, b: MergedRow): boolean {
+  return (
+    a === b ||
+    (a.id_externo === b.id_externo &&
+      a.score === b.score &&
+      a.band === b.band &&
+      a.desglose === b.desglose &&
+      a.titulo === b.titulo &&
+      a.importe === b.importe &&
+      a.estado === b.estado &&
+      a.fecha_limite === b.fecha_limite &&
+      a.isNew === b.isNew)
+  );
+}
+
 /** Derivaciones sobre la página descargada: scoring, orden cliente, selección. */
 export function useDetalleRows({
   items,
@@ -176,6 +192,7 @@ export function useDetalleRows({
   rowSelection,
   alcanzables,
   setRowSelection,
+  organizationId,
 }: {
   items: LicitacionSummary[] | undefined;
   total: number | null | undefined;
@@ -187,6 +204,8 @@ export function useDetalleRows({
   /** Páginas con cursor conocido (ver `useDetalleTableState`); sin él, todas. */
   alcanzables?: number;
   setRowSelection: React.Dispatch<React.SetStateAction<RowSelectionState>>;
+  /** Organización activa; al cambiar, los scores cacheados de otras páginas se limpian. */
+  organizationId?: number | null;
 }): DetalleRows {
   const scoreMap = useMemo(() => buildScoreMap(scoring), [scoring]);
 
@@ -205,9 +224,55 @@ export function useDetalleRows({
     () => Object.keys(rowSelection).filter((key) => rowSelection[key]),
     [rowSelection],
   );
+  // Caché acumulada de las filas seleccionadas entre páginas: al paginar,
+  // `mergedRows` ya no incluye las de páginas anteriores, pero siguen marcadas
+  // en `rowSelection` y hacen falta completas para comparar y exportar.
+  const [seleccionadasPorId, setSeleccionadasPorId] = useState<Record<string, MergedRow>>({});
+  const [prevOrgId, setPrevOrgId] = useState<number | null | undefined>(organizationId);
+  const cambioOrganizacion = prevOrgId !== undefined && organizationId !== prevOrgId;
+  if (organizationId !== prevOrgId) setPrevOrgId(organizationId);
+  const seleccionSiguiente = useMemo(() => {
+    if (selectedIds.length === 0) {
+      return Object.keys(seleccionadasPorId).length === 0 ? seleccionadasPorId : {};
+    }
+    const seleccionSet = new Set(selectedIds);
+    let cambio = false;
+    const next: Record<string, MergedRow> = {};
+    for (const [id, fila] of Object.entries(seleccionadasPorId)) {
+      if (!seleccionSet.has(id)) {
+        cambio = true;
+      } else if (
+        cambioOrganizacion &&
+        (fila.score !== undefined || fila.band !== undefined || fila.desglose !== undefined)
+      ) {
+        // Al cambiar de organización, una fila fuera de página no arrastra el score anterior.
+        next[id] = { ...fila, score: undefined, band: undefined, desglose: undefined };
+        cambio = true;
+      } else {
+        next[id] = fila;
+      }
+    }
+    for (const row of mergedRows) {
+      if (!seleccionSet.has(row.id_externo)) continue;
+      const existente = next[row.id_externo];
+      if (!existente || !mismaFilaSeleccionada(existente, row)) {
+        next[row.id_externo] = row;
+        cambio = true;
+      }
+    }
+    return cambio ? next : seleccionadasPorId;
+  }, [selectedIds, mergedRows, seleccionadasPorId, cambioOrganizacion]);
+
+  if (seleccionSiguiente !== seleccionadasPorId) {
+    setSeleccionadasPorId(seleccionSiguiente);
+  }
+
   const selectedItems = useMemo(
-    () => mergedRows.filter((row) => selectedIds.includes(row.id_externo)),
-    [mergedRows, selectedIds],
+    () =>
+      selectedIds
+        .map((id) => seleccionSiguiente[id])
+        .filter((row): row is MergedRow => row !== undefined),
+    [selectedIds, seleccionSiguiente],
   );
   const allPageSelected =
     mergedRows.length > 0 && mergedRows.every((row) => rowSelection[row.id_externo]);

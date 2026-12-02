@@ -31,16 +31,22 @@ from api.errors import deprecate_route, sunset_anunciado
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.connection import lecturas_agrupadas
-from db.notifications import listar_alertas
-from observability.logging import get_logger
-from services.analytics.resumen import ResumenHoyFilters, get_resumen_hoy
-from services.notifications import (
-    get_alerts_unread_count,
-    get_user_alerts,
-    mark_alerts_read,
-    mark_all_alerts_read,
+from db.notifications import (
+    # Alias conservados porque tests/test_notifications_una_lectura.py parchea
+    # estos atributos en el módulo de ruta.
+    alertas_de_usuario as get_user_alerts,
+)
+from db.notifications import (
+    contar_alertas_sin_leer as get_alerts_unread_count,
+)
+from db.notifications import (
+    listar_alertas,
+    marcar_alertas_leidas,
+    marcar_todas_alertas_leidas,
     mark_all_read,
 )
+from observability.logging import get_logger
+from services.analytics.resumen import ResumenHoyFilters, get_resumen_hoy
 from shared.dto import DESCRIPCION_GRANDES_EN_PLAZO, StatusOk
 from shared.identity import Principal
 
@@ -272,9 +278,9 @@ async def post_mark_alerts_read(
     user_id = _user_id(ctx)
     resolved_id = ctx["organization_id"]
     if body.all:
-        await run_db(mark_all_alerts_read, resolved_id, user_id=user_id)
+        await run_db(marcar_todas_alertas_leidas, resolved_id, user_id=user_id)
     elif body.ids:
-        await run_db(mark_alerts_read, body.ids, resolved_id, user_id=user_id)
+        await run_db(marcar_alertas_leidas, body.ids, resolved_id, user_id=user_id)
     return StatusOk(status="ok")
 
 

@@ -83,6 +83,18 @@ class SalidaFicha(TypedDict):
 
 #: Tope del identificador que se repite en un mensaje de error.
 _MAX_ECO = 60
+#: Límites de ``buscar_licitaciones`` compartidos entre el modelo de validación
+#: y la firma publicada al SDK (única fuente de verdad para evitar divergencia).
+_MAX_TEXTO_BUSQUEDA = 500
+_MAX_ESTADOS = 20
+_MAX_CCAA = 30
+_MAX_TECNOLOGIAS = 30
+_MIN_IMPORTE = 0
+_LIMITE_BUSQUEDA_DEFECTO = 20
+_LIMITE_BUSQUEDA_MIN = 1
+_LIMITE_BUSQUEDA_MAX = 50
+_DESPLAZAMIENTO_DEFECTO = 0
+_DESPLAZAMIENTO_MIN = 0
 #: Más allá, el `OFFSET` recorre demasiadas filas: para eso está `consultar_sql`.
 _MAX_DESPLAZAMIENTO = 10_000
 _FECHA = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -96,16 +108,24 @@ class _Entrada(BaseModel):
 
 
 class _EntradaBuscarLicitaciones(_Entrada):
-    texto: str = Field(max_length=500)
-    estado: list[_Etiqueta] | None = Field(default=None, max_length=20)
-    ccaa: list[_Etiqueta] | None = Field(default=None, max_length=30)
-    tecnologia: list[_Etiqueta] | None = Field(default=None, max_length=30)
-    importe_min: float | None = Field(default=None, ge=0)
-    importe_max: float | None = Field(default=None, ge=0)
+    texto: str = Field(max_length=_MAX_TEXTO_BUSQUEDA)
+    estado: list[_Etiqueta] | None = Field(default=None, max_length=_MAX_ESTADOS)
+    ccaa: list[_Etiqueta] | None = Field(default=None, max_length=_MAX_CCAA)
+    tecnologia: list[_Etiqueta] | None = Field(default=None, max_length=_MAX_TECNOLOGIAS)
+    importe_min: float | None = Field(default=None, ge=_MIN_IMPORTE)
+    importe_max: float | None = Field(default=None, ge=_MIN_IMPORTE)
     desde: str | None = None
     hasta: str | None = None
-    limite: int = Field(default=20, ge=1, le=50)
-    desplazamiento: int = Field(default=0, ge=0, le=_MAX_DESPLAZAMIENTO)
+    limite: int = Field(
+        default=_LIMITE_BUSQUEDA_DEFECTO,
+        ge=_LIMITE_BUSQUEDA_MIN,
+        le=_LIMITE_BUSQUEDA_MAX,
+    )
+    desplazamiento: int = Field(
+        default=_DESPLAZAMIENTO_DEFECTO,
+        ge=_DESPLAZAMIENTO_MIN,
+        le=_MAX_DESPLAZAMIENTO,
+    )
 
     @field_validator("desde", "hasta")
     @classmethod
@@ -161,28 +181,39 @@ def buscar_licitaciones(
     texto: Annotated[
         str,
         Field(
-            max_length=500,
+            max_length=_MAX_TEXTO_BUSQUEDA,
             description="Texto a buscar (subcadena, sin distinguir mayúsculas ni acentos); "
             "vacío = sin filtro de texto. Ejemplo: 'mantenimiento SAP'",
         ),
     ],
     estado: Annotated[
-        list[str] | None,
-        Field(max_length=20, description="Códigos de estado exactos. Ejemplo: ['PUB', 'ADJ']"),
+        list[_Etiqueta] | None,
+        Field(
+            max_length=_MAX_ESTADOS,
+            description="Códigos de estado exactos. Ejemplo: ['PUB', 'ADJ']",
+        ),
     ] = None,
     ccaa: Annotated[
-        list[str] | None,
-        Field(max_length=30, description="Comunidades autónomas exactas. Ejemplo: ['Madrid']"),
+        list[_Etiqueta] | None,
+        Field(
+            max_length=_MAX_CCAA,
+            description="Comunidades autónomas exactas. Ejemplo: ['Madrid']",
+        ),
     ] = None,
     tecnologia: Annotated[
-        list[str] | None,
-        Field(max_length=30, description="Tecnologías exactas. Ejemplo: ['SAP', 'ORACLE']"),
+        list[_Etiqueta] | None,
+        Field(
+            max_length=_MAX_TECNOLOGIAS,
+            description="Tecnologías exactas. Ejemplo: ['SAP', 'ORACLE']",
+        ),
     ] = None,
     importe_min: Annotated[
-        float | None, Field(ge=0, description="Importe mínimo en euros (incluido)")
+        float | None,
+        Field(ge=_MIN_IMPORTE, description="Importe mínimo en euros (incluido)"),
     ] = None,
     importe_max: Annotated[
-        float | None, Field(ge=0, description="Importe máximo en euros (incluido)")
+        float | None,
+        Field(ge=_MIN_IMPORTE, description="Importe máximo en euros (incluido)"),
     ] = None,
     desde: Annotated[
         str | None,
@@ -193,17 +224,22 @@ def buscar_licitaciones(
         Field(description="Fecha de publicación máxima, YYYY-MM-DD (incluida). Ej.: '2026-06-30'"),
     ] = None,
     limite: Annotated[
-        int, Field(ge=1, le=50, description="Cuántos resultados devolver (1-50)")
-    ] = 20,
+        int,
+        Field(
+            ge=_LIMITE_BUSQUEDA_MIN,
+            le=_LIMITE_BUSQUEDA_MAX,
+            description="Cuántos resultados devolver (1-50)",
+        ),
+    ] = _LIMITE_BUSQUEDA_DEFECTO,
     desplazamiento: Annotated[
         int,
         Field(
-            ge=0,
+            ge=_DESPLAZAMIENTO_MIN,
             le=_MAX_DESPLAZAMIENTO,
             description="Cuántos resultados saltar, para pedir la página siguiente. "
             "Ejemplo: 20 con limite=20 da los resultados 21-40",
         ),
-    ] = 0,
+    ] = _DESPLAZAMIENTO_DEFECTO,
 ) -> dict[str, JSONValue]:
     """Busca licitaciones por texto (título, descripción, órgano...) con filtros opcionales.
 

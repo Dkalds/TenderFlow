@@ -2,25 +2,137 @@
 
 from __future__ import annotations
 
-import re
 import threading
-import unicodedata
-from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, get_args
+from typing import Any, Protocol
 
-from annotated_types import MaxLen
 from pydantic import ValidationError
-from pydantic.fields import FieldInfo
 
 from db.repositories.documentos import TIPOS_PLIEGO, DocumentosRepository
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+from llm.budget import LLMBudgetExceeded
 from llm.client import DEFAULT_MODEL, stream_llm_response
 from llm.json_utils import extract_json_object, extract_json_object_admitiendo_corte
 from observability.logging import get_logger
+from services.rag._fact_sheet_parsing import (
+    _DEFAULT_FAMILY_LIMIT as _DEFAULT_FAMILY_LIMIT,
+)
+from services.rag._fact_sheet_parsing import (
+    _DOC_MAX_CONTEXT_CHARS as _DOC_MAX_CONTEXT_CHARS,
+)
+from services.rag._fact_sheet_parsing import (
+    _DOC_MAX_PAGES as _DOC_MAX_PAGES,
+)
+from services.rag._fact_sheet_parsing import (
+    _DOC_TERMS as _DOC_TERMS,
+)
+from services.rag._fact_sheet_parsing import (
+    _ELIPSIS_RE as _ELIPSIS_RE,
+)
+from services.rag._fact_sheet_parsing import (
+    _LETRAS_CAMBIADAS as _LETRAS_CAMBIADAS,
+)
+from services.rag._fact_sheet_parsing import (
+    _MAX_QUOTE_CHARS as _MAX_QUOTE_CHARS,
+)
+from services.rag._fact_sheet_parsing import (
+    _MIN_FRAGMENTO_CHARS as _MIN_FRAGMENTO_CHARS,
+)
+from services.rag._fact_sheet_parsing import (
+    _PORTADA_SIEMPRE as _PORTADA_SIEMPRE,
+)
+from services.rag._fact_sheet_parsing import (
+    _SIN_CONTENIDO as _SIN_CONTENIDO,
+)
+from services.rag._fact_sheet_parsing import (
+    _SUMMARY_FAMILY_LABELS as _SUMMARY_FAMILY_LABELS,
+)
+from services.rag._fact_sheet_parsing import (
+    _SUMMARY_MAX_ITEMS_PER_FAMILY as _SUMMARY_MAX_ITEMS_PER_FAMILY,
+)
+from services.rag._fact_sheet_parsing import (
+    _TECH_TERMS as _TECH_TERMS,
+)
+from services.rag._fact_sheet_parsing import (
+    _TOPIC_TERMS as _TOPIC_TERMS,
+)
+from services.rag._fact_sheet_parsing import (
+    _aplicar_offsets_y_origen as _aplicar_offsets_y_origen,
+)
+from services.rag._fact_sheet_parsing import (
+    _candidatas_por_cercania as _candidatas_por_cercania,
+)
+from services.rag._fact_sheet_parsing import (
+    _cita_en_texto as _cita_en_texto,
+)
+from services.rag._fact_sheet_parsing import (
+    _counts as _counts,
+)
+from services.rag._fact_sheet_parsing import (
+    _family_limit as _family_limit,
+)
+from services.rag._fact_sheet_parsing import (
+    _fragmentos_de_cita as _fragmentos_de_cita,
+)
+from services.rag._fact_sheet_parsing import (
+    _fragmentos_validos as _fragmentos_validos,
+)
+from services.rag._fact_sheet_parsing import (
+    _fusionar_documentos as _fusionar_documentos,
+)
+from services.rag._fact_sheet_parsing import (
+    _indexar_paginas as _indexar_paginas,
+)
+from services.rag._fact_sheet_parsing import (
+    _IndicePaginas as _IndicePaginas,
+)
+from services.rag._fact_sheet_parsing import (
+    _nombre_documento as _nombre_documento,
+)
+from services.rag._fact_sheet_parsing import (
+    _normalizar_item as _normalizar_item,
+)
+from services.rag._fact_sheet_parsing import (
+    _normalize_quote as _normalize_quote,
+)
+from services.rag._fact_sheet_parsing import (
+    _page_score as _page_score,
+)
+from services.rag._fact_sheet_parsing import (
+    _Pagina as _Pagina,
+)
+from services.rag._fact_sheet_parsing import (
+    _params_numericos as _params_numericos,
+)
+from services.rag._fact_sheet_parsing import (
+    _parse_facts as _parse_facts,
+)
+from services.rag._fact_sheet_parsing import (
+    _select_document_pages as _select_document_pages,
+)
+from services.rag._fact_sheet_parsing import (
+    _select_pages as _select_pages,
+)
+from services.rag._fact_sheet_parsing import (
+    _summary_item_line as _summary_item_line,
+)
+from services.rag._fact_sheet_parsing import (
+    _validate_fact_evidence as _validate_fact_evidence,
+)
+from services.rag._fact_sheet_parsing import (
+    _validated_evidence as _validated_evidence,
+)
+from services.rag._fact_sheet_parsing import (
+    cita_literal_en_texto as cita_literal_en_texto,
+)
+from services.rag._fact_sheet_parsing import (
+    facts_summary_text as facts_summary_text,
+)
+from services.rag._fact_sheet_parsing import (
+    normalizar_texto_cita as normalizar_texto_cita,
+)
 from shared.tender_facts import (
-    EvidenceRef,
     RequiredDocumentFact,
     TenderFactSheet,
     TenderFactSheetRecord,
@@ -101,62 +213,6 @@ _MAX_OUTPUT_TOKENS = 8000
 # la repite mientras la primera sigue viva. El 2026-10-31 un stream lento ocupó
 # el hilo de la cola 15 minutos; el reintento sano tardó ~4,5 min en total.
 _TOPE_LLAMADA_SEGUNDOS = 360.0
-#: Tope del esquema para ``EvidenceRef.quote``; el recorte se hace aquí para
-#: no perder el hecho por una cita larga.
-_MAX_QUOTE_CHARS = 600
-_TOPIC_TERMS = (
-    "criterio",
-    "adjudicación",
-    "ponderación",
-    "solvencia",
-    "garantía",
-    "penalidad",
-    "penalización",
-    "subcontrat",
-    "equipo",
-    "perfil",
-    "experiencia",
-    "prórroga",
-    "plazo",
-    # v3: lotes, certificaciones y niveles de servicio. Sin estos términos la
-    # selección de páginas puede dejar fuera el anexo de lotes o el capítulo de
-    # ANS, que suelen vivir lejos de los términos administrativos clásicos.
-    # Ojo al elegir términos nuevos: se cuentan como substring casefold, así
-    # que "ans", "sla" o "iso" puntuarían "transporte", "legislación" y
-    # "aviso" — señal falsa que roba presupuesto de contexto a páginas útiles.
-    "lote",
-    "certificac",
-    "certificado",
-    "esquema nacional de seguridad",
-    "nivel de servicio",
-    "niveles de servicio",
-    "disponibilidad",
-    "indicador",
-    # v6: las familias de F2.2-F2.4 (fórmula de precio, documentación por
-    # sobre, tarifas, desglose del presupuesto) no tenían ningún término, así
-    # que la página de la fórmula solo entraba si por casualidad hablaba de
-    # plazos o solvencia.
-    "fórmula",
-    "oferta económica",
-    "puntuación",
-    "anormalmente baja",
-    "desproporcionada",
-    "temerari",
-    "presupuesto base",
-    "costes directos",
-    "costes indirectos",
-    "precio/hora",
-    "tarifa",
-    # No "sobre a/b/c": como substring puntúan «sobre aspectos», «sobre
-    # contratación»… en cualquier página.
-    "sobre electrónico",
-    "archivo electrónico",
-)
-# v2 (plan "categorización alimentada por los pliegos"): la selección de
-# páginas también pondera menciones de tecnología, o el pliego técnico
-# (frecuentemente la página más rica en estos términos) puede quedar fuera
-# del presupuesto de contexto si solo se puntúa por términos administrativos.
-_TECH_TERMS = ("sap", "oracle", "salesforce", "microsoft", "hana", "erp", "crm", "software")
 
 # El texto viaja como ``question`` a ``stream_llm_response`` en modo interno
 # (``extraction``), acotado por ``MAX_INTERNAL_QUESTION_LEN`` — el tope de
@@ -234,21 +290,6 @@ no haya evidencia.
 """.strip()
 
 
-def _page_score(
-    page: dict[str, Any], terminos: tuple[str, ...] = _TOPIC_TERMS + _TECH_TERMS
-) -> int:
-    text = str(page.get("texto") or "").casefold()
-    return sum(text.count(term.casefold()) for term in terminos)
-
-
-#: Tipos de documento cuya portada entra siempre. La del PCAP suele ser el
-#: cuadro resumen (importe, plazo, lotes); la de un ``additional`` es la del
-#: DEUC o de un modelo de declaración, y hasta v6 se reservaba igual: en un
-#: expediente con tres anexos, tres portadas inútiles se comían un tercio del
-#: presupuesto antes de mirar una sola página puntuada.
-_PORTADA_SIEMPRE = frozenset({"legal", "technical"})
-
-
 #: Consultas por familia de la ficha para puntuar páginas con pgvector. Son la
 #: versión semántica de ``_TOPIC_TERMS`` + ``_TECH_TERMS``: cada página puntúa
 #: con la mejor cercanía de sus chunks a cualquiera de ellas.
@@ -297,9 +338,7 @@ def _puntuacion_pgvector(licitacion_id: str) -> dict[tuple[int, int], float] | N
     return puntos or None
 
 
-def _seleccion_general(
-    licitacion_id: str, pages: list[dict[str, object]]
-) -> list[dict[str, object]]:
+def _seleccion_general(licitacion_id: str, pages: list[_Pagina]) -> list[_Pagina]:
     """Páginas de la pasada general: por pgvector si está encendido y hay con qué."""
     from config.settings import settings
 
@@ -314,93 +353,8 @@ def _seleccion_general(
     return _select_pages(pages, puntuacion=puntuacion)
 
 
-def _select_pages(
-    pages: list[dict[str, Any]],
-    *,
-    terminos: tuple[str, ...] = _TOPIC_TERMS + _TECH_TERMS,
-    puntuacion: Mapping[tuple[int, int], float] | None = None,
-    con_portadas: bool = True,
-    presupuesto: int | None = None,
-    max_paginas: int | None = None,
-) -> list[dict[str, Any]]:
-    """Selecciona portadas del pliego + páginas densas en ``terminos``.
-
-    Con ``puntuacion`` (``(documento_id, page_number)`` → cercanía), ordena por
-    ella en vez de por ``terminos``; una página sin entrada puntúa 0.
-
-    Sin ``presupuesto`` ni ``max_paginas``, los de la pasada general, leídos
-    en cada llamada y no al definir la función.
-    """
-    if not pages:
-        return []
-    presupuesto = _MAX_CONTEXT_CHARS if presupuesto is None else presupuesto
-    max_paginas = _MAX_PAGES if max_paginas is None else max_paginas
-    portadas: set[tuple[int, int]] = set()
-    vistos: set[int] = set()
-    for page in pages if con_portadas else ():
-        documento_id = int(page["documento_id"])
-        if documento_id in vistos:
-            continue
-        vistos.add(documento_id)
-        if page.get("tipo") in _PORTADA_SIEMPRE:
-            portadas.add((documento_id, int(page["page_number"])))
-
-    ranked = sorted(
-        pages,
-        key=lambda p: (
-            (int(p["documento_id"]), int(p["page_number"])) not in portadas,
-            -(
-                float(_page_score(p, terminos))
-                if puntuacion is None
-                else puntuacion.get((int(p["documento_id"]), int(p["page_number"])), 0.0)
-            ),
-            int(p["documento_id"]),
-            int(p["page_number"]),
-        ),
-    )
-    selected: list[dict[str, Any]] = []
-    used = 0
-    for page in ranked:
-        text = str(page.get("texto") or "").strip()
-        if not text:
-            continue
-        if selected and used + len(text) > presupuesto:
-            continue
-        selected.append(page)
-        used += len(text)
-        if len(selected) >= max_paginas:
-            break
-    return sorted(
-        selected,
-        key=lambda p: (int(p["documento_id"]), int(p["page_number"])),
-    )
-
-
 # ── Pasada de documentos a presentar (v7) ──────────────────────────────────────
 
-#: Lo que dice dónde y qué se entrega. Sin «sobre a/b/c» por lo mismo que en
-#: ``_TOPIC_TERMS``; «sobre nº» sí es seguro. Ojo: hay PDFs que salen con los
-#: acentos rotos («Sobre Nœmero»), así que «número» solo no basta y «nº» y
-#: «deuc» llevan el peso.
-_DOC_TERMS = (
-    "deuc",
-    "documento europeo único",
-    "declaración responsable",
-    "documentación general",
-    "documentación administrativa",
-    "documentación a presentar",
-    "sobre nº",
-    "sobre n.º",
-    "sobre número",
-    "archivo nº",
-    "archivo electrónico nº",
-    "contenido del sobre",
-    "contenido del archivo",
-    "compromiso de constitución",
-    "garantía provisional",
-)
-_DOC_MAX_CONTEXT_CHARS = 32_000
-_DOC_MAX_PAGES = 10
 _DOC_MAX_OUTPUT_TOKENS = 4000
 
 _DOCUMENTS_QUESTION = """
@@ -426,331 +380,6 @@ Lista vacía si el pliego no enumera documentos a presentar.
 """.strip()
 
 
-#: Letras que algunos PDFs devuelven cambiadas al extraer el texto, por una
-#: fuente con su propia tabla de caracteres. Medido el 2026-10-31 en el PCAP de
-#: `placsp:10000400045061:IPA 1/27`: «ContendrÆ», «tØcnicas», «Pœblico», «aæos»,
-#: «ECONOM˝A» (más de 1.100 veces), mientras «ó» y «í» salen bien. El modelo
-#: lee la palabra y al citarla la escribe bien («Contendrá el DEUC»), y la cita
-#: no casaba con la página: así se perdía el DEUC del kit. Al comparar, cada
-#: grupo cuenta como la misma letra. «æ» es á o ñ según el PDF, por eso los
-#: tres van juntos. Arreglar el texto guardado es otro ítem del backlog («Hay
-#: PDFs cuyo texto sale con las tildes cambiadas»).
-_LETRAS_CAMBIADAS = str.maketrans({"æ": "á", "ñ": "á", "ø": "é", "œ": "ú", "˝": "í"})
-
-#: Signos sin contenido que el modelo reescribe al citar, y que por eso se
-#: ignoran al comparar, igual que los blancos. Medido el 2026-11-07 sobre las
-#: 12 310 citas aceptadas de las fichas v6 a v9, comparando cuántas recorren
-#: cada signo con cuántas lo harían si el modelo lo copiara tal cual (las
-#: comillas angulares y la raya, que sí copia, salen a la par; las que faltan
-#: son citas descartadas):
-#:
-#: - Barras de fracción. La raya de una fracción no llega al texto del PDF: en
-#:   el PPT de `placsp:10000400045061:IPA 1/27` (p. 37) la fórmula del precio es
-#:   «= OV * X ⏎ O», y el modelo, que la lee como fracción, la cita «OV * X / O».
-#: - Comillas y apóstrofos tipográficos (U+2018 a U+201F): el modelo escribe
-#:   las rectas. El apóstrofo curvo recorre 101 citas esperadas y solo 8
-#:   aceptadas lo llevan: el catalán («l'empresa», «d'adjudicació») perdía
-#:   casi toda cita.
-#: - Guiones de cualquier clase: el corte de palabra a final de línea
-#:   («tractar-⏎se», «adjudi-⏎cación», que el modelo une), el guion blando
-#:   U+00AD y los guiones Unicode (U+2010 a U+2015, U+2212) que escribe «-».
-#: - Viñetas: las de la fuente Symbol salen al área de uso privado (U+F0A1,
-#:   U+F0B7…: 365 esperadas, 113 aceptadas) y el modelo las omite al citar
-#:   una lista; también «•», «▪» y compañía.
-#: - El punto volado del catalán («col·lectiu», que el modelo escribe «ll»:
-#:   52 esperadas, 29 aceptadas) y de las fórmulas (por el aspa de multiplicar).
-#:
-#: Ninguno cambia el significado de la cita: los caracteres que quedan tienen
-#: que estar todos, en orden y seguidos, en la página. Las comas, puntos y
-#: dígitos sí cuentan: quitarlos igualaría «10.000» y «100,00».
-_SIN_CONTENIDO: dict[int, str | None] = {
-    **dict.fromkeys(map(ord, "/÷\"'«»•◦▪▫●○■□►▸➢➤✓✔·-"), None),
-    # Barra de fracción, comillas tipográficas y angulares simples.
-    **dict.fromkeys([0x2044, *range(0x2018, 0x2020), 0x2039, 0x203A], None),
-    # Guiones Unicode, signo menos y guion blando.
-    **dict.fromkeys([*range(0x2010, 0x2016), 0x2212, 0x00AD], None),
-    # Formato invisible: anchos cero y BOM.
-    **dict.fromkeys([0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF], None),
-    # Área de uso privado del BMP: viñetas de fuentes Symbol/Wingdings.
-    **dict.fromkeys(range(0xE000, 0xF900), None),
-    # m² se cita «m2».
-    ord("²"): "2",
-    ord("³"): "3",
-}
-
-
-def _normalize_quote(value: str) -> str:
-    """Clave de comparación de citas: sin mayúsculas y **sin espacios**.
-
-    Sin espacios, no con espacios colapsados: el extractor de PDF mete blancos
-    donde el documento no los tiene («( OEmax)», «licitación  (PL)», letras
-    espaciadas en cabeceras) y el modelo, que lee el texto con sentido, los
-    quita al citar. Con espacios colapsados la fórmula de precio de un pliego
-    real se descartaba por ese «( ». Quitar los blancos no deja pasar texto
-    inventado: los caracteres tienen que estar todos, en orden.
-
-    Tampoco distingue las letras de :data:`_LETRAS_CAMBIADAS` ni mira los
-    signos de :data:`_SIN_CONTENIDO`. NFC antes de nada: una tilde que el PDF
-    trae como letra + acento combinante es la misma letra que la del modelo.
-    ``casefold`` ya deshace las ligaduras («ﬁ» → «fi»).
-    """
-    normalizado = (
-        unicodedata.normalize("NFC", value)
-        .casefold()
-        .translate(_LETRAS_CAMBIADAS)
-        .translate(_SIN_CONTENIDO)
-    )
-    return "".join(normalizado.split())
-
-
-#: Elipsis con la que el modelo abrevia una cita larga («el órgano podrá
-#: optar... por la imposición de penalidades»). Medido el 2026-09-28 sobre un
-#: pliego real: 11 de 25 citas llevaban una, y todas se descartaban.
-_ELIPSIS_RE = re.compile(r"\s*(?:\.{3,}|…)\s*")
-#: Un fragmento más corto que esto casa en cualquier página («de la», «1.»)
-#: y no prueba nada: una cita con elipsis solo vale si su trozo más largo lo
-#: supera.
-_MIN_FRAGMENTO_CHARS = 20
-
-
-def _fragmentos_de_cita(quote: str) -> list[str]:
-    """Trozos literales de una cita, normalizados, separados por la elipsis."""
-    return [f for f in (_normalize_quote(t) for t in _ELIPSIS_RE.split(quote)) if f]
-
-
-def _cita_en_texto(fragmentos: list[str], texto_normalizado: str) -> bool:
-    """Todos los fragmentos aparecen literalmente y en orden."""
-    desde = 0
-    for fragmento in fragmentos:
-        pos = texto_normalizado.find(fragmento, desde)
-        if pos < 0:
-            return False
-        desde = pos + len(fragmento)
-    return True
-
-
-def _validated_evidence(
-    evidence: EvidenceRef,
-    page_index: dict[tuple[int, int], dict[str, Any]],
-) -> EvidenceRef | None:
-    """La cita, si existe literalmente en el pliego; ``None`` si no.
-
-    Literal **por fragmentos**: una elipsis del modelo separa trozos que deben
-    estar todos en la página y en ese orden, y el más largo tiene que ser
-    significativo. Lo que se relaja es la abreviatura, no la literalidad.
-
-    Si la cita no está en la página citada pero sí en otra del **mismo
-    documento**, se corrige la página en vez de tirar el hecho: el modelo
-    confunde páginas contiguas (una tabla de criterios que empieza en la 21 y
-    se cita como 22), y el texto es el del pliego igual. No se busca en otros
-    documentos: la misma frase en el PCAP y en el PPT puede decir cosas
-    distintas según el contexto.
-    """
-    fragmentos = _fragmentos_de_cita(evidence.quote)
-    if not fragmentos or max(len(f) for f in fragmentos) < min(
-        _MIN_FRAGMENTO_CHARS, len(_normalize_quote(evidence.quote))
-    ):
-        return None
-
-    citada = (evidence.documento_id, evidence.page_number)
-    candidatas = [
-        citada,
-        *sorted(
-            (c for c in page_index if c[0] == evidence.documento_id and c != citada),
-            key=lambda c: abs(c[1] - evidence.page_number),
-        ),
-    ]
-    page = next(
-        (
-            page_index[clave]
-            for clave in candidatas
-            if clave in page_index
-            and _cita_en_texto(
-                fragmentos, _normalize_quote(str(page_index[clave].get("texto") or ""))
-            )
-        ),
-        None,
-    )
-    if page is None:
-        return None
-    evidence.page_number = int(page["page_number"])
-
-    page_text = str(page.get("texto") or "")
-    # Offsets solo cuando la cita casa tal cual (sin elipsis ni saltos de línea
-    # distintos): el resaltado de la UI necesita posiciones exactas, y un
-    # resaltado aproximado es peor que ninguno.
-    exact_pos = page_text.casefold().find(evidence.quote.casefold())
-    if exact_pos >= 0:
-        page_start = int(page.get("start_offset") or 0)
-        evidence.start_offset = page_start + exact_pos
-        evidence.end_offset = evidence.start_offset + len(evidence.quote)
-    # La procedencia la pone la página persistida, no el LLM (S8.3): el modelo
-    # no sabe —ni debe adivinar— si el texto que se le dio venía de un OCR.
-    evidence.ocr = bool(page.get("ocr"))
-    return evidence
-
-
-# Ninguna familia declara un tope mayor que este; el default solo cubre que
-# alguien añada una sin `max_length`.
-_DEFAULT_FAMILY_LIMIT = 50
-
-
-def _family_limit(field: FieldInfo) -> int:
-    """Máximo de elementos que ``TenderFactSheet`` acepta en esa familia."""
-    return next(
-        (c.max_length for c in field.metadata if isinstance(c, MaxLen)),
-        _DEFAULT_FAMILY_LIMIT,
-    )
-
-
-def _params_numericos(params: object) -> dict[str, float]:
-    """Las entradas de ``params`` que son un número (o «0,25» escrito como texto)."""
-    if not isinstance(params, dict):
-        return {}
-    numericos: dict[str, float] = {}
-    for clave, valor in params.items():
-        if isinstance(valor, bool):
-            continue
-        if isinstance(valor, int | float):
-            numericos[str(clave)] = float(valor)
-        elif isinstance(valor, str):
-            try:
-                numericos[str(clave)] = float(valor.strip().replace(",", "."))
-            except ValueError:
-                continue
-    return numericos
-
-
-def _normalizar_item(item: object) -> object:
-    """Arregla las desviaciones de forma que no cambian el significado.
-
-    - ``params`` de la fórmula con prosa entre los números: se quedan los
-      números (ver :func:`_params_numericos`).
-    - ``evidence`` como objeto suelto en vez de lista (el prompt lo prohíbe,
-      pero pasa): se envuelve.
-    - Una ``quote`` más larga que el tope del esquema: se recorta. Un prefijo
-      de una cita literal sigue siendo literal, así que la verificación contra
-      la página (``_validate_fact_evidence``) sigue valiendo igual.
-
-    Lo demás —un ``confidence`` ausente, un enum inventado— no se rellena: sería
-    inventar un dato que el modelo no dio, y el hecho se descarta como antes.
-    """
-    if not isinstance(item, dict):
-        return item
-    params = item.get("params")
-    if params is not None:
-        # Solo los parámetros numéricos: el modelo mezcla los tramos con la
-        # leyenda de la fórmula ({"OEM": "oferta más baja"}), y por esa prosa
-        # se descartaba la fórmula entera (medido en un pliego real el
-        # 2026-09-28). La leyenda ya va en `description`; no se pierde nada.
-        item = {**item, "params": _params_numericos(params)}
-    evidencia = item.get("evidence")
-    if isinstance(evidencia, dict):
-        evidencia = [evidencia]
-    if isinstance(evidencia, list):
-        normalizada: list[object] = []
-        for ref in evidencia:
-            if isinstance(ref, dict) and isinstance(ref.get("quote"), str):
-                ref = {**ref, "quote": ref["quote"].strip()[:_MAX_QUOTE_CHARS]}
-            normalizada.append(ref)
-        item = {**item, "evidence": normalizada}
-    return item
-
-
-def _parse_facts(payload: Mapping[str, object]) -> tuple[TenderFactSheet, int]:
-    """Valida la respuesta del LLM hecho a hecho, no todo o nada.
-
-    ``TenderFactSheet.model_validate`` sobre el objeto entero es todo-o-nada:
-    una sola cita más larga de la cuenta, un ``criterion_type`` en español o
-    una fecha que no es ISO —entre trece familias y decenas de elementos—
-    tiraba la ficha completa, se persistía ``failed`` y el usuario veía «Aún no
-    hay una ficha verificable» con el volcado de pydantic debajo. Validando
-    elemento a elemento se pierde solo lo que no encaja.
-
-    El descarte NO es silencioso: cuenta como ``rejected`` igual que una cita
-    inverificable, así que la ficha queda en ``needs_review`` y la UI lo avisa.
-    El tope por familia se respeta aquí porque el modelo lo valida de vuelta al
-    releer la fila persistida, y un exceso rompería la lectura, no la escritura.
-    """
-    facts = TenderFactSheet()
-    dropped = 0
-    motivos: Counter[str] = Counter()
-    # ``extra='forbid'`` del modelo existía para que una clave inesperada no
-    # pasara desapercibida. Validando por familia esa clave ya no rompe nada,
-    # así que la visibilidad se conserva por log en vez de por excepción.
-    if desconocidas := payload.keys() - TenderFactSheet.model_fields.keys():
-        log.warning("fact_sheet_unknown_keys", keys=sorted(desconocidas))
-    for name, field in TenderFactSheet.model_fields.items():
-        items = payload.get(name)
-        if items is None:
-            continue
-        if not isinstance(items, list):
-            dropped += 1
-            continue
-        (item_model,) = get_args(field.annotation)
-        limit = _family_limit(field)
-        kept: list[object] = []
-        for index, item in enumerate(items):
-            if len(kept) >= limit:
-                dropped += len(items) - index
-                break
-            try:
-                kept.append(item_model.model_validate(_normalizar_item(item)))
-            except ValidationError as exc:
-                dropped += 1
-                # Qué campo y por qué. Sin esto el log solo decía `invalid=14`,
-                # y averiguar que el 100% era «confidence: missing» exigió
-                # reproducir la llamada a mano (2026-09-28).
-                for error in exc.errors()[:3]:
-                    campo = ".".join(str(p) for p in error["loc"]) or "-"
-                    motivos[f"{name}.{campo}:{error['type']}"] += 1
-        setattr(facts, name, kept)
-    if motivos:
-        log.info("fact_sheet_items_invalid", motivos=dict(motivos.most_common(10)))
-    return facts, dropped
-
-
-def _validate_fact_evidence(
-    facts: TenderFactSheet,
-    pages: list[dict[str, Any]],
-) -> tuple[TenderFactSheet, int]:
-    """Descarta hechos sin una cita que exista literalmente en la página."""
-    page_index = {(int(page["documento_id"]), int(page["page_number"])): page for page in pages}
-    rechazados: Counter[str] = Counter()
-    # Las citas descartadas no se guardan en la ficha: sin unos ejemplos en el
-    # log, medir por qué se descartan exigía volver a llamar al modelo
-    # (2026-11-07). Recortadas: es texto del pliego, no hace falta entero.
-    ejemplos: list[str] = []
-    for field_name in TenderFactSheet.model_fields:
-        kept: list[object] = []
-        for fact in getattr(facts, field_name):
-            valid = [
-                checked
-                for item in fact.evidence
-                if (checked := _validated_evidence(item, page_index)) is not None
-            ]
-            if not valid:
-                rechazados[field_name] += 1
-                ejemplos.extend(
-                    f"{field_name} doc:{item.documento_id} p.{item.page_number}: {item.quote[:160]}"
-                    for item in fact.evidence[: 5 - len(ejemplos)]
-                )
-                continue
-            fact.evidence = valid
-            kept.append(fact)
-        setattr(facts, field_name, kept)
-    # Por familia: el recuento suelto de `fact_sheet_items_rejected` no decía
-    # que lo perdido en la oportunidad 18 era justo la fórmula del precio.
-    if rechazados:
-        log.info("fact_sheet_items_unverifiable", familias=dict(rechazados), ejemplos=ejemplos)
-    return facts, sum(rechazados.values())
-
-
-def _counts(facts: TenderFactSheet) -> tuple[int, int]:
-    items = [item for name in TenderFactSheet.model_fields for item in getattr(facts, name)]
-    return len(items), sum(len(item.evidence) for item in items)
-
-
 def _pdf_extraction_available() -> bool:
     """pypdf puede faltar en un entorno a medio instalar. Se comprueba ANTES
     de intentar el fetch: sin pypdf,
@@ -766,12 +395,63 @@ _ONDEMAND_MAX_DOCUMENTS = 8
 _DOC_TIPO_PRIORITY = {"legal": 0, "technical": 1}
 
 
+class DocumentFetcher(Protocol):
+    """Colaborador que descarga y extrae el texto de un documento pendiente."""
+
+    def __call__(self, documento: Mapping[str, object]) -> str: ...
+
+
+_document_fetcher: DocumentFetcher | None = None
+
+
+def register_document_fetcher(fetcher: DocumentFetcher | None) -> DocumentFetcher | None:
+    """Registra el colaborador de descarga para :func:`ensure_documents_ready`.
+
+    Invierte la dependencia ``services/rag/fact_sheet.py -> scraper.document_fetcher``:
+    los puntos de entrada (``scheduler/worker.py``, ``api/app.py`` vía
+    ``scheduler``, ``tests/conftest.py``) inyectan la implementación al arrancar
+    o por el parámetro ``fetcher`` de :func:`ensure_documents_ready`.
+    Devuelve el colaborador anterior.
+    """
+    global _document_fetcher
+    anterior = _document_fetcher
+    _document_fetcher = fetcher
+    return anterior
+
+
+def _seleccionar_candidatos_descarga(
+    rows: Sequence[Mapping[str, object]],
+    *,
+    tipos: frozenset[str],
+    orden: Callable[[Mapping[str, object]], int] | None,
+) -> list[Mapping[str, object]]:
+    """Filtra por tipo y publicación, decide reintentos de error y ordena por prioridad."""
+    # Solo los tipos pedidos: por defecto las actas quedan fuera (spec §3.3).
+    relevantes = [row for row in rows if row.get("tipo") in tipos]
+    descargables = [row for row in relevantes if not row.get("sin_publicar")]
+    pending = [row for row in descargables if row.get("status") == "pending"]
+    any_extracted = any(row.get("status") == "extracted" for row in relevantes)
+    candidates = (
+        pending
+        if (pending or any_extracted)
+        else [row for row in descargables if row.get("status") == "error"]
+    )
+    candidates.sort(
+        key=lambda row: (
+            _DOC_TIPO_PRIORITY.get(str(row.get("tipo")), 2),
+            orden(row) if orden else 0,
+        )
+    )
+    return candidates
+
+
 def ensure_documents_ready(
     licitacion_id: str,
     *,
     tipos: frozenset[str] = TIPOS_PLIEGO,
     max_documentos: int = _ONDEMAND_MAX_DOCUMENTS,
     orden: Callable[[Mapping[str, object]], int] | None = None,
+    fetcher: DocumentFetcher | None = None,
 ) -> dict[str, int]:
     """Descarga+extrae bajo demanda los adjuntos pendientes de una licitación.
 
@@ -804,24 +484,11 @@ def ensure_documents_ready(
         log.warning("fact_sheet_ondemand_fetch_skipped_no_pliegos_extra")
         return {"attempted": 0, "extracted": 0, "error": 0, "skipped_no_extra": 1}
 
-    from scraper.document_fetcher import fetch_and_extract
-
     repo = DocumentosRepository()
-    # Solo los tipos pedidos: por defecto las actas quedan fuera (spec §3.3).
-    rows = [row for row in repo.list_by_licitacion(licitacion_id) if row.get("tipo") in tipos]
-    descargables = [row for row in rows if not row.get("sin_publicar")]
-    pending = [row for row in descargables if row.get("status") == "pending"]
-    any_extracted = any(row.get("status") == "extracted" for row in rows)
-    candidates = (
-        pending
-        if (pending or any_extracted)
-        else [row for row in descargables if row.get("status") == "error"]
-    )
-    candidates.sort(
-        key=lambda row: (
-            _DOC_TIPO_PRIORITY.get(str(row.get("tipo")), 2),
-            orden(row) if orden else 0,
-        )
+    candidates = _seleccionar_candidatos_descarga(
+        repo.list_by_licitacion(licitacion_id),
+        tipos=tipos,
+        orden=orden,
     )
 
     # ``skipped`` lo devuelve el fetcher cuando el breaker está abierto: no se
@@ -841,10 +508,21 @@ def ensure_documents_ready(
         # ``sin_texto``: PDF escaneado sin capa de texto que el OCR no leyó.
         "sin_texto": 0,
     }
-    for row in candidates[:max_documentos]:
+    objetivos = candidates[:max_documentos]
+    if not objetivos:
+        return counts
+
+    descargar = fetcher or _document_fetcher
+    if descargar is None:
+        raise RuntimeError(
+            "No hay colaborador de descarga registrado para ensure_documents_ready; "
+            "llama a register_document_fetcher() al arrancar o pasa fetcher=."
+        )
+
+    for row in objetivos:
         counts["attempted"] += 1
         try:
-            outcome = fetch_and_extract(row)
+            outcome = descargar(row)
         except Exception as exc:
             log.warning(
                 "fact_sheet_ondemand_fetch_failed",
@@ -1015,27 +693,8 @@ class ExtraccionHechos:
     seleccionadas: list[dict[str, Any]]
 
 
-def _llamar_modelo(
-    question: str,
-    selected: list[dict[str, Any]],
-    *,
-    licitacion_id: str,
-    model: str,
-    keywords: tuple[str, ...],
-    max_tokens: int,
-    stop: threading.Event | None = None,
-) -> str:
-    """Una llamada de extracción sobre unas páginas; el texto crudo devuelto.
-
-    La llamada entera tiene un tope, ``_TOPE_LLAMADA_SEGUNDOS``: al vencer se
-    activa ``stop``, que impide intentos nuevos en el cliente, y aquí se deja
-    de leer y se cierra el stream aunque siga mandando tokens (el timeout del
-    proveedor acota cada lectura, no la llamada). Sale ``TimeoutError``.
-
-    ``stop`` es la señal de quien pone un tope más corto (la lectura del acta);
-    sin ella se usa una propia. Si la activa quien llama, también sale
-    ``TimeoutError``: quien la activó sabe que fue por su tope.
-    """
+def _construir_docs_extraccion(licitacion_id: str, selected: list[_Pagina]) -> list[_Pagina]:
+    """Empaqueta las páginas seleccionadas en el formato que espera ``stream_llm_response``."""
     chunks = [
         {
             "documento_id": int(page["documento_id"]),
@@ -1046,7 +705,7 @@ def _llamar_modelo(
         }
         for page in selected
     ]
-    docs = [
+    return [
         {
             "id_externo": licitacion_id,
             "titulo": "Ficha estructurada del pliego",
@@ -1054,24 +713,15 @@ def _llamar_modelo(
             "chunks": chunks,
         }
     ]
-    parada = stop or threading.Event()
-    temporizador = threading.Timer(_TOPE_LLAMADA_SEGUNDOS, parada.set)
-    temporizador.daemon = True  # un job colgado no retiene el apagado del proceso
-    temporizador.start()
-    respuesta = stream_llm_response(
-        question=question,
-        docs=docs,
-        model=model,
-        keywords=list(keywords),
-        mode="extraction",
-        max_tokens=max_tokens,
-        # Sin fallback de proveedor: la fila persiste `model`, y un
-        # cambio silencioso de modelo la haría mentir sobre quién
-        # extrajo. Si el proveedor está caído, la extracción falla
-        # visible y el cron/botón reintentan.
-        fallback=False,
-        stop=parada,
-    )
+
+
+def _consumir_stream_con_tope(
+    respuesta: Iterator[str],
+    parada: threading.Event,
+    *,
+    model: str,
+) -> str:
+    """Lee el stream hasta completarse o activarse ``parada``, cerrándolo siempre."""
     partes: list[str] = []
     cortada = False
     try:
@@ -1081,7 +731,6 @@ def _llamar_modelo(
                 break
             partes.append(parte)
     finally:
-        temporizador.cancel()
         # Cerrar el generador llega al proveedor, que cierra la respuesta HTTP y
         # deja de generar (y de facturar) tokens que nadie va a leer.
         cerrar = getattr(respuesta, "close", None)
@@ -1106,37 +755,65 @@ def _llamar_modelo(
     return raw
 
 
-def _nombre_documento(nombre: str) -> str:
-    return " ".join(nombre.casefold().split())
-
-
-def _select_document_pages(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Las páginas de la pasada de documentos. Vacío si ninguna habla de ellos.
-
-    Sin páginas que hablen de sobres ni de DEUC no se hace la llamada: sería
-    gastarla en las menos malas de un pliego que no lo dice. El eval la usa
-    para medir qué documentos llegan al modelo.
-    """
-    return _select_pages(
-        [page for page in pages if _page_score(page, _DOC_TERMS) > 0],
-        terminos=_DOC_TERMS,
-        con_portadas=False,
-        presupuesto=_DOC_MAX_CONTEXT_CHARS,
-        max_paginas=_DOC_MAX_PAGES,
-    )
-
-
-def _extraer_documentos(
-    pages: list[dict[str, Any]],
+def _llamar_modelo(
+    question: str,
+    selected: list[_Pagina],
     *,
     licitacion_id: str,
     model: str,
+    keywords: tuple[str, ...],
+    max_tokens: int,
+    stop: threading.Event | None = None,
+) -> str:
+    """Una llamada de extracción sobre unas páginas; el texto crudo devuelto.
+
+    La llamada entera tiene un tope, ``_TOPE_LLAMADA_SEGUNDOS``: al vencer se
+    activa ``stop``, que impide intentos nuevos en el cliente, y aquí se deja
+    de leer y se cierra el stream aunque siga mandando tokens (el timeout del
+    proveedor acota cada lectura, no la llamada). Sale ``TimeoutError``.
+
+    ``stop`` es la señal de quien pone un tope más corto (la lectura del acta);
+    sin ella se usa una propia. Si la activa quien llama, también sale
+    ``TimeoutError``: quien la activó sabe que fue por su tope.
+    """
+    docs = _construir_docs_extraccion(licitacion_id, selected)
+    parada = stop or threading.Event()
+    temporizador = threading.Timer(_TOPE_LLAMADA_SEGUNDOS, parada.set)
+    temporizador.daemon = True  # un job colgado no retiene el apagado del proceso
+    temporizador.start()
+    try:
+        respuesta = stream_llm_response(
+            question=question,
+            docs=docs,
+            model=model,
+            keywords=list(keywords),
+            mode="extraction",
+            max_tokens=max_tokens,
+            # Sin fallback de proveedor: la fila persiste `model`, y un
+            # cambio silencioso de modelo la haría mentir sobre quién
+            # extrajo. Si el proveedor está caído, la extracción falla
+            # visible y el cron/botón reintentan.
+            fallback=False,
+            stop=parada,
+        )
+        return _consumir_stream_con_tope(respuesta, parada, model=model)
+    finally:
+        temporizador.cancel()
+
+
+def _extraer_documentos(
+    pages: list[_Pagina],
+    *,
+    licitacion_id: str,
+    model: str,
+    indice: _IndicePaginas | None = None,
 ) -> tuple[list[RequiredDocumentFact], int, int]:
     """La pasada dedicada a ``required_documents``: documentos, inválidos, inverificables.
 
-    Fail-open: si esta llamada falla, la ficha sale con los documentos de la
-    pasada general, como hasta v6. Perder la ficha entera por la segunda
-    llamada sería peor que un kit más corto.
+    Fail-open ante errores del proveedor/parseo: si esta llamada falla, la ficha
+    sale con los documentos de la pasada general, como hasta v6. El agotamiento
+    de presupuesto (:class:`LLMBudgetExceeded`) sí se propaga para que la ruta
+    responda 429 en vez de persistir una ficha parcial.
     """
     selected = _select_document_pages(pages)
     if not selected:
@@ -1151,6 +828,8 @@ def _extraer_documentos(
             max_tokens=_DOC_MAX_OUTPUT_TOKENS,
         )
         payload = extract_json_object(raw)
+    except LLMBudgetExceeded:
+        raise
     except Exception as exc:
         log.warning(
             "fact_sheet_documents_pass_failed", licitacion_id=licitacion_id, error=str(exc)[:200]
@@ -1158,34 +837,19 @@ def _extraer_documentos(
         return [], 0, 0
     # Solo la familia pedida: si el modelo devuelve más, no se cuenta dos veces.
     facts, invalid = _parse_facts({"required_documents": payload.get("required_documents")})
-    facts, unverifiable = _validate_fact_evidence(facts, pages)
+    facts, unverifiable = _validate_fact_evidence(facts, pages, indice=indice)
     return facts.required_documents, invalid, unverifiable
 
 
-def _fusionar_documentos(
-    dedicados: list[RequiredDocumentFact], generales: list[RequiredDocumentFact]
-) -> list[RequiredDocumentFact]:
-    """Primero los de la pasada dedicada; de la general, los que no repiten nombre."""
-    limite = _family_limit(TenderFactSheet.model_fields["required_documents"])
-    vistos: set[str] = set()
-    fusion: list[RequiredDocumentFact] = []
-    for documento in [*dedicados, *generales]:
-        clave = _nombre_documento(documento.name)
-        if clave in vistos:
-            continue
-        vistos.add(clave)
-        fusion.append(documento)
-    return fusion[:limite]
-
-
-def _extraer_de_seleccion(
-    pages: list[dict[str, Any]],
-    selected: list[dict[str, Any]],
+def _extraer_pasada_general(
+    pages: list[_Pagina],
+    selected: list[_Pagina],
     *,
     licitacion_id: str,
     model: str,
-) -> ExtraccionHechos:
-    """De las páginas seleccionadas a hechos con cita validada. Sin persistencia."""
+    indice: _IndicePaginas | None = None,
+) -> tuple[TenderFactSheet, int, int]:
+    """Pasada principal de extracción: LLM, parseo tolerante a corte y citas."""
     raw = _llamar_modelo(
         _EXTRACTION_QUESTION,
         selected,
@@ -1203,10 +867,24 @@ def _extraer_de_seleccion(
         log.warning("fact_sheet_salida_cortada", licitacion_id=licitacion_id, chars=len(raw))
     # Contra todas las páginas, no solo las seleccionadas: una cita que el
     # modelo atribuye a la página contigua se corrige si el texto está allí.
-    facts, unverifiable = _validate_fact_evidence(facts, pages)
+    facts, unverifiable = _validate_fact_evidence(facts, pages, indice=indice)
+    return facts, invalid, unverifiable
 
+
+def _extraer_de_seleccion(
+    pages: list[_Pagina],
+    selected: list[_Pagina],
+    *,
+    licitacion_id: str,
+    model: str,
+) -> ExtraccionHechos:
+    """De las páginas seleccionadas a hechos con cita validada. Sin persistencia."""
+    indice = _indexar_paginas(pages)
+    facts, invalid, unverifiable = _extraer_pasada_general(
+        pages, selected, licitacion_id=licitacion_id, model=model, indice=indice
+    )
     documentos, invalid_docs, unverifiable_docs = _extraer_documentos(
-        pages, licitacion_id=licitacion_id, model=model
+        pages, licitacion_id=licitacion_id, model=model, indice=indice
     )
     facts.required_documents = _fusionar_documentos(documentos, facts.required_documents)
     return ExtraccionHechos(
@@ -1218,7 +896,7 @@ def _extraer_de_seleccion(
 
 
 def extraer_hechos(
-    pages: list[dict[str, Any]],
+    pages: list[_Pagina],
     *,
     licitacion_id: str,
     model: str = DEFAULT_MODEL,
@@ -1234,6 +912,35 @@ def extraer_hechos(
     if not selected:
         raise ValueError(_SIN_TEXTO)
     return _extraer_de_seleccion(pages, selected, licitacion_id=licitacion_id, model=model)
+
+
+def _persistir_extraccion(
+    sheets: TenderFactSheetsRepository,
+    licitacion_id: str,
+    model: str,
+    extraccion: ExtraccionHechos,
+) -> None:
+    """Persiste el resultado validado en ``tender_fact_sheets``."""
+    facts = extraccion.facts
+    rejected = extraccion.invalidos + extraccion.inverificables
+    if rejected:
+        log.info(
+            "fact_sheet_items_rejected",
+            licitacion_id=licitacion_id,
+            invalid=extraccion.invalidos,
+            unverifiable=extraccion.inverificables,
+        )
+    field_count, evidence_count = _counts(facts)
+    status = "needs_review" if rejected else "extracted"
+    sheets.upsert(
+        licitacion_id=licitacion_id,
+        status=status,
+        extraction_version=EXTRACTION_VERSION,
+        model=model,
+        facts=facts.model_dump(mode="json"),
+        field_count=field_count,
+        evidence_count=evidence_count,
+    )
 
 
 def extract_fact_sheet(
@@ -1255,7 +962,7 @@ def extract_fact_sheet(
     # (el global lo puede agotar un tercero) no es una extracción fallida ni
     # motivo para tocar la ficha, que es dato compartido entre organizaciones.
     # `LLMBudgetExceeded` sube tal cual y la ruta lo traduce a 429.
-    from llm.budget import LLMBudgetExceeded, get_budget_guard
+    from llm.budget import get_budget_guard
 
     get_budget_guard().check()
 
@@ -1263,26 +970,7 @@ def extract_fact_sheet(
         extraccion = _extraer_de_seleccion(
             pages, selected, licitacion_id=licitacion_id, model=model
         )
-        facts = extraccion.facts
-        rejected = extraccion.invalidos + extraccion.inverificables
-        if rejected:
-            log.info(
-                "fact_sheet_items_rejected",
-                licitacion_id=licitacion_id,
-                invalid=extraccion.invalidos,
-                unverifiable=extraccion.inverificables,
-            )
-        field_count, evidence_count = _counts(facts)
-        status = "needs_review" if rejected else "extracted"
-        sheets.upsert(
-            licitacion_id=licitacion_id,
-            status=status,
-            extraction_version=EXTRACTION_VERSION,
-            model=model,
-            facts=facts.model_dump(mode="json"),
-            field_count=field_count,
-            evidence_count=evidence_count,
-        )
+        _persistir_extraccion(sheets, licitacion_id, model, extraccion)
     except LLMBudgetExceeded:
         # Se agotó a mitad de la extracción (la segunda pasada, de documentos):
         # tampoco es un fallo de la ficha.
@@ -1319,75 +1007,15 @@ def get_fact_sheet(licitacion_id: str) -> TenderFactSheetRecord | None:
     return TenderFactSheetRecord.model_validate(row) if row else None
 
 
-# ── Ficha verificada como contexto del resumen IA ──────────────────────────────
-
-_SUMMARY_FAMILY_LABELS: dict[str, str] = {
-    "lots": "Lotes",
-    "award_criteria": "Criterios de adjudicación",
-    "technical_solvency": "Solvencia técnica",
-    "economic_solvency": "Solvencia económica",
-    "guarantees": "Garantías",
-    "penalties": "Penalizaciones",
-    "service_levels": "Niveles de servicio (ANS)",
-    "subcontracting": "Subcontratación",
-    "team_requirements": "Equipo requerido",
-    "certifications": "Certificaciones",
-    "extensions": "Prórrogas",
-    "critical_deadlines": "Fechas críticas",
-    "technologies": "Tecnologías",
-}
-_SUMMARY_MAX_ITEMS_PER_FAMILY = 8
-
-
-# ``Any``: recibe cualquiera de las trece familias de ``TenderFactSheet``
-# (LotFact, WeightedCriterion, MonetaryFact…), que solo comparten FactItem;
-# los campos extra se consultan con getattr.
-def _summary_item_line(item: Any) -> str:
-    """Línea compacta de un hecho: nombre + atributos tipados + descripción."""
-    name = getattr(item, "name", None) or getattr(item, "role", None)
-    detalles: list[str] = []
-    if getattr(item, "weight_pct", None) is not None:
-        detalles.append(f"peso {item.weight_pct}%")
-    if getattr(item, "amount_eur", None) is not None:
-        detalles.append(f"{item.amount_eur} EUR")
-    if getattr(item, "target", None):
-        detalles.append(f"objetivo {item.target}")
-    if getattr(item, "minimum_years", None) is not None:
-        detalles.append(f"{item.minimum_years} años mín.")
-    if getattr(item, "date_value", None) is not None:
-        detalles.append(str(item.date_value))
-    cabecera = str(name) if name else ""
-    if detalles:
-        cabecera = f"{cabecera} ({', '.join(detalles)})" if cabecera else ", ".join(detalles)
-    descripcion = str(getattr(item, "description", "") or "")[:200]
-    cuerpo = f"{cabecera}: {descripcion}" if cabecera else descripcion
-    return f"- {cuerpo}"
-
-
-def facts_summary_text(facts: TenderFactSheet, *, max_chars: int = 2500) -> str:
-    """Texto compacto de la ficha para inyectar como chunk del resumen IA.
-
-    Son los pocos datos "confiables" del sistema (cada hecho sobrevivió a la
-    validación de citas contra el texto persistido), así que el resumen los
-    recibe como fragmento etiquetado — el system prompt de modo ``resumen``
-    les da prioridad en '## Requisitos clave del pliego'.
-    """
-    lines: list[str] = []
-    for family, label in _SUMMARY_FAMILY_LABELS.items():
-        items = getattr(facts, family)
-        if not items:
-            continue
-        lines.append(f"{label}:")
-        lines.extend(_summary_item_line(item) for item in items[:_SUMMARY_MAX_ITEMS_PER_FAMILY])
-    text = "\n".join(lines)
-    return text[:max_chars]
-
-
 # ── Extracción en background (botón «Extraer ficha») ───────────────────────────
 
 # El estado ``running`` vive en cache y no en la tabla: añadirlo al CHECK de
 # ``tender_fact_sheets.status`` exigiría migración, y es un estado efímero de
 # proceso, no del dato. TTL de seguridad por si el worker muere sin limpiar.
+# Nota de compatibilidad: desde la migración a la cola (ADR-028), las rutas
+# consultan la cola de jobs y ``extraction_running`` / ``try_mark_extraction_running``
+# quedan aquí por compatibilidad con ``tests/test_tender_fact_sheet.py``;
+# ``run_background_extraction`` sigue limpiando el flag en su ``finally``.
 _EXTRACTION_RUNNING_TTL_SECONDS = 15 * 60
 
 

@@ -52,17 +52,35 @@ export default function EmpresasVista({ vista }: { vista: string }) {
   // mientras no se toque, para que se vea de dónde sale el filtro con el que se
   // ha aterrizado.
   const searchParams = useSearchParams();
-  const [search, setSearch] = useState(() => searchParams?.get("q") ?? "");
-  const [fromDeepLink, setFromDeepLink] = useState(() => Boolean(searchParams?.get("q")));
+  const urlQ = searchParams?.get("q") ?? "";
+  const [search, setSearch] = useState(urlQ);
+  const [fromDeepLink, setFromDeepLink] = useState(() => Boolean(urlQ));
+  const [prevUrlQ, setPrevUrlQ] = useState(urlQ);
+  const [page, setPage] = useState(0);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+
+  if (urlQ !== prevUrlQ) {
+    setPrevUrlQ(urlQ);
+    setSearch(urlQ);
+    setFromDeepLink(Boolean(urlQ));
+    setPage(0);
+    setSelectedId(null);
+  }
+
   const debouncedSearch = useDebounce(search, 300);
 
-  const [page, setPage] = useState(0);
   const { sortKey, sortDir, toggleSort } = useSortToggle<EmpresaSortKey>("importe", "desc", SENTIDO_INICIAL);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [filtroConfianza, setFiltroConfianza] = useState<ConfidenceFilter>("all");
 
+  const esMaestro = vista !== "revision";
   const stats = useEmpresasStats();
-  const lista = useEmpresasList({ search: debouncedSearch, page, sort: sortKey, order: sortDir });
+  const lista = useEmpresasList({
+    search: debouncedSearch,
+    page,
+    sort: sortKey,
+    order: sortDir,
+    enabled: esMaestro,
+  });
   const onCommitError = useCallback(() => toast.error("No se pudo guardar la decisión · la fila vuelve a la cola"), []);
   const revisiones = useReviewQueue({
     enabled: vista === "revision" && isAdmin,
@@ -77,8 +95,8 @@ export default function EmpresasVista({ vista }: { vista: string }) {
   // para no decir nada, y evita el render extra de un `setState` en efecto.
   const activeId = selectedId ?? rows[0]?.empresa_id ?? null;
 
-  const detail = useEmpresaDetail(activeId);
-  const perfil = useEmpresaPerfil(activeId);
+  const detail = useEmpresaDetail(activeId, { enabled: esMaestro });
+  const perfil = useEmpresaPerfil(activeId, { enabled: esMaestro });
 
   const onSort = useCallback(
     (key: EmpresaSortKey) => {

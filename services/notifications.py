@@ -22,83 +22,33 @@ a ``db/notifications.py`` directamente desde ``services/gdpr.py``.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
-from db.notifications import alertas_de_usuario as _alertas_de_usuario
-from db.notifications import contar_alertas_sin_leer as _contar_alertas_sin_leer
-from db.notifications import get_unread_ids as _get_unread_ids
+# ADR-024: la ruta de notificaciones llama directamente a ``db.notifications``
+# para CRUD simple. Estos tres re-exports se conservan mientras queden
+# llamadores/tests que los importen desde aquí (``services/gdpr.py`` y tests de
+# integración).
+from db.notifications import alertas_de_usuario as get_user_alerts
+from db.notifications import contar_alertas_sin_leer as get_alerts_unread_count
 from db.notifications import leer_modo_email as _leer_modo_email
-from db.notifications import marcar_alertas_leidas as _marcar_alertas_leidas
-from db.notifications import marcar_todas_alertas_leidas as _marcar_todas_alertas_leidas
-from db.notifications import mark_all_read as _mark_all_read
-from db.notifications import mark_read as _mark_read
+from db.notifications import marcar_alertas_leidas as mark_alerts_read
 from observability.logging import get_logger
 
 log = get_logger(__name__)
-
-
-def mark_read(notification_id: str, *, user_id: int) -> None:
-    """Marca una notificacion de novedad como leida."""
-    _mark_read(notification_id, user_id=user_id)
-
-
-def mark_all_read(notification_ids: list[str], *, user_id: int) -> None:
-    """Marca un batch de notificaciones de novedad como leidas."""
-    _mark_all_read(notification_ids, user_id=user_id)
-
-
-def get_unread_ids(candidate_ids: list[str], *, user_id: int) -> list[str]:
-    """Devuelve IDs de novedades que el usuario NO ha leido."""
-    return _get_unread_ids(candidate_ids, user_id=user_id)
-
-
-# ---------------------------------------------------------------------------
-# Alertas in-app (user_notifications -- Feature A)
-# ---------------------------------------------------------------------------
-
-
-def get_user_alerts(
-    limit: int = 50,
-    organization_id: int | None = None,
-    *,
-    user_id: int,
-) -> list[dict[str, Any]]:
-    """Devuelve alertas de reglas/deadlines pendientes (unread primero).
-
-    ``pursuit_id`` llega resuelto por ``(organization_id, licitacion_id)``: si
-    el expediente de la alerta ya es una oportunidad de esa organización, la
-    campana enlaza a la ficha de la oportunidad y no al inspector genérico.
-    Sin pursuit sale ``None`` —una alerta de regla sobre un expediente sin
-    pursuit sigue siendo válida— y con varios (uno por lote) sale uno solo.
-    """
-    return _alertas_de_usuario(limit, organization_id, user_id=user_id)
-
-
-def get_alerts_unread_count(organization_id: int | None = None, *, user_id: int) -> int:
-    """Numero de alertas no leidas para el usuario."""
-    return _contar_alertas_sin_leer(organization_id, user_id=user_id)
-
-
-def mark_alerts_read(
-    alert_ids: list[int],
-    organization_id: int | None = None,
-    *,
-    user_id: int,
-) -> None:
-    """Marca alertas especificas como leidas."""
-    _marcar_alertas_leidas(alert_ids, organization_id, user_id=user_id)
-
-
-def mark_all_alerts_read(organization_id: int | None = None, *, user_id: int) -> None:
-    """Marca todas las alertas del usuario como leidas."""
-    _marcar_todas_alertas_leidas(organization_id, user_id=user_id)
-
 
 # ---------------------------------------------------------------------------
 # Preferencia de correo por usuario y tipo de evento (S4.6)
 # ---------------------------------------------------------------------------
 
 ModoEmail = Literal["immediate", "daily", "off"]
+
+__all__ = [
+    "ModoEmail",
+    "get_alerts_unread_count",
+    "get_user_alerts",
+    "mark_alerts_read",
+    "modo_email_de",
+]
 
 #: Qué se hace cuando el usuario no ha elegido nada.
 #:

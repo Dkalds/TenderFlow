@@ -19,7 +19,7 @@ from config.keywords import KEYWORDS_DE_TRAMITACION, etiquetas_con_senal_firme
 from db.upsert import Licitacion
 from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.filters import matches_technology
-from scraper.resilience import pedir_con_reintentos
+from scraper.resilience import leer_cuerpo_acotado, pedir_con_reintentos
 from services.classification import normalizar_estado
 from shared.numeric import importes_en_texto
 
@@ -172,10 +172,14 @@ class RegionalRssConnector:
         self._max_seen: str | None = None
 
     def fetch(self, cursor: dict[str, Any] | None) -> Iterator[RawNotice]:
-        response = pedir_con_reintentos(lambda: self._session.get(self._feed_url, timeout=_TIMEOUT))
-        content = response.content
-        if len(content) > _MAX_FEED_BYTES:
-            raise ValueError("El feed regional supera el límite seguro de 5 MiB.")
+        response = pedir_con_reintentos(
+            lambda: self._session.get(self._feed_url, timeout=_TIMEOUT, stream=True)
+        )
+        content = leer_cuerpo_acotado(
+            response,
+            max_bytes=_MAX_FEED_BYTES,
+            descripcion="El feed regional",
+        )
         lowered = content.lower()
         if b"<!doctype" in lowered or b"<!entity" in lowered:
             raise ValueError("El feed regional contiene declaraciones XML no permitidas.")

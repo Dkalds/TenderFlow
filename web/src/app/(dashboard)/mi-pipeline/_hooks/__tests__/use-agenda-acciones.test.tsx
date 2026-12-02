@@ -24,7 +24,9 @@ vi.mock("@/hooks/use-organization", () => ({
   useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId }),
 }));
 
-const dismissMutate = vi.fn();
+const dismissMutate = vi.fn((_vars?: unknown, opts?: { onSuccess?: () => void }) => {
+  opts?.onSuccess?.();
+});
 const restoreMutate = vi.fn();
 vi.mock("@/hooks/use-radar", () => ({
   useDismissRadarTender: () => ({ mutate: dismissMutate }),
@@ -170,6 +172,7 @@ describe("useAgendaAcciones", () => {
 
     expect(dismissMutate).toHaveBeenCalledWith(
       expect.objectContaining({ idExterno: "SEN-3", accion: "posponer", dias: expect.any(Number) }),
+      expect.any(Object),
     );
     const opciones = toastCall.mock.calls[0][1] as { action: { onClick: () => void } };
     opciones.action.onClick();

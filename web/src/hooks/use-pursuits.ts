@@ -20,7 +20,6 @@ import type {
   PursuitPlazo,
   PursuitUpdate,
 } from "@/lib/api-types";
-import { organizationKeys } from "@/lib/query-keys";
 import { pursuitKeys } from "@/lib/query-keys";
 import { descripcionDeConflicto, META_ERROR_EN_LINEA, type QueryFeedbackMeta } from "@/lib/query-feedback";
 
@@ -187,13 +186,26 @@ export function usePursuit(id: string | null) {
   });
 }
 
-function invalidatePursuits(queryClient: ReturnType<typeof useQueryClient>) {
-  // `pursuitKeys.all` es prefijo de `metrics` y `agenda`, así que una sola
-  // invalidación cubre listados, métricas y la agenda de Mi Pipeline.
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: pursuitKeys.all }),
-    queryClient.invalidateQueries({ queryKey: organizationKeys.all }),
-  ]);
+function invalidatePursuits(queryClient: ReturnType<typeof useQueryClient>, pursuitId?: string) {
+  // Se invalidan solo las vistas que dependen del pipeline (tablero, agenda,
+  // métricas, cartera, dirección, actividad y esta oportunidad) sin tirar la
+  // política de adjuntos, adjuntos/kits/checklists ni `/organizations`.
+  const claves: readonly (readonly unknown[])[] = [
+    pursuitKeys.lists,
+    pursuitKeys.licitacionesTodas,
+    pursuitKeys.agenda,
+    pursuitKeys.metrics,
+    pursuitKeys.carteraTodas,
+    pursuitKeys.direccionTodos,
+    pursuitKeys.direccionCargaTodas,
+    pursuitKeys.actividadTodas,
+    pursuitKeys.miBajaTodas,
+    pursuitKeys.weightsProposal,
+    ...(pursuitId
+      ? [pursuitKeys.detail(pursuitId), pursuitKeys.tasks(pursuitId), pursuitKeys.goNoGo(pursuitId)]
+      : []),
+  ];
+  return Promise.all(claves.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 /**
@@ -212,12 +224,12 @@ export function useCreatePursuit(meta?: QueryFeedbackMeta) {
         ...input,
         organization_id: input.organization_id ?? organizationId ?? undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (pursuit) => {
       // Activación: el salto de mirar el mercado a trabajar una oportunidad.
       // Ni el id del pursuit ni el de la organización entran en el evento — el
       // hecho es "alguien se comprometió", no "quién con qué".
       registrarEvento("pursuit_creado", { primera_vez: primeraVez("pursuit") });
-      return invalidatePursuits(queryClient);
+      return invalidatePursuits(queryClient, pursuit?.id != null ? String(pursuit.id) : undefined);
     },
   });
 }
@@ -254,7 +266,7 @@ export function useUpdatePursuit(id: string | number, meta?: QueryFeedbackMeta) 
       // detalle se sembraba en una entrada que nadie consulta y la vista se
       // quedaba esperando al refetch de la invalidación.
       queryClient.setQueryData([...pursuitKeys.detail(pursuitId), organizationId], pursuit);
-      return invalidatePursuits(queryClient);
+      return invalidatePursuits(queryClient, pursuitId);
     },
   });
 }
@@ -272,10 +284,11 @@ export function useUpdatePursuit(id: string | number, meta?: QueryFeedbackMeta) 
  * la misma tarjeta mientras ésta estaba en el aire, el backend rechaza el PATCH
  * en vez de pisar su cambio, y la pantalla deshace su movimiento optimista.
  */
-export function useMoverPursuit(meta?: QueryFeedbackMeta) {
+export function useMoverPursuit(meta?: QueryFeedbackMeta, options?: { invalidar?: boolean }) {
   const queryClient = useQueryClient();
   const organizationId = useActiveOrganizationId();
-  return useMutation({
+  const invalidarAlExito = options?.invalidar ?? true;
+  const mutation = useMutation({
     meta: { errorTitle: "No se pudo mover la oportunidad", errorDescription: descripcionDeConflicto, ...meta },
     mutationFn: ({ id, ...input }: UpdatePursuitInput & { id: string | number }) => {
       const params = new URLSearchParams();
@@ -296,10 +309,16 @@ export function useMoverPursuit(meta?: QueryFeedbackMeta) {
             : {}),
         });
       }
-      queryClient.setQueryData([...pursuitKeys.detail(String(variables.id)), organizationId], pursuit);
-      return invalidatePursuits(queryClient);
+      const pursuitId = String(variables.id);
+      queryClient.setQueryData([...pursuitKeys.detail(pursuitId), organizationId], pursuit);
+      if (!invalidarAlExito) return;
+      return invalidatePursuits(queryClient, pursuitId);
     },
   });
+  return {
+    ...mutation,
+    invalidar: () => invalidatePursuits(queryClient),
+  };
 }
 
 export function usePursuitMetrics() {

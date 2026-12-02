@@ -334,7 +334,13 @@ class WatchlistRepository:
         "AND wi.user_key = clave_legada_de_usuario(%s)))) "
     )
 
-    def list_items(self, user_id: int, organization_id: int) -> list[dict[str, Any]]:
+    def list_items(
+        self,
+        user_id: int,
+        organization_id: int,
+        limit: int | None = None,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
         """Favoritos del usuario, enriquecidos con datos de la licitación.
 
         El backend es la fuente de la analítica/join (ADR-014): el frontend
@@ -343,22 +349,34 @@ class WatchlistRepository:
         Con ``FOLLOWS_LECTURA`` encendido la pertenencia sale de ``follows``
         (ADR-031 §B, fase 2) y de aquí sólo la nota personal: ver
         :func:`db.repositories.follows.favoritos_desde_follows`.
+
+        ``limit=None`` mantiene el listado completo para llamadores internos y
+        tests existentes; la ruta HTTP pasa un techo explícito.
         """
         from db.repositories import follows as _follows
 
         if _follows.lectura_desde_follows():
-            return _follows.favoritos_desde_follows(organization_id, user_id)
-        with connect_read() as c:
-            cur = c.execute(
-                "SELECT wi.id, wi.id_externo, wi.created_at, "
-                "       wi.organization_id, wi.visibility, wi.nota, "
-                "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
-                "FROM watchlist_items wi "
-                "LEFT JOIN licitaciones l ON l.id_externo = wi.id_externo "
-                + self._ITEMS_SCOPE_WHERE
-                + "ORDER BY wi.created_at DESC, wi.id DESC",
-                (organization_id, user_id, user_id),
+            return _follows.favoritos_desde_follows(
+                organization_id, user_id, limit=limit, offset=offset
             )
+        sql = (
+            "SELECT wi.id, wi.id_externo, wi.created_at, "
+            "       wi.organization_id, wi.visibility, wi.nota, "
+            "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
+            "FROM watchlist_items wi "
+            "LEFT JOIN licitaciones l ON l.id_externo = wi.id_externo "
+            + self._ITEMS_SCOPE_WHERE
+            + "ORDER BY wi.created_at DESC, wi.id DESC"
+        )
+        params: list[object] = [organization_id, user_id, user_id]
+        if limit is not None:
+            sql += " LIMIT %s OFFSET %s"
+            params.extend([max(1, int(limit)), max(0, int(offset))])
+        elif offset > 0:
+            sql += " OFFSET %s"
+            params.append(int(offset))
+        with connect_read() as c:
+            cur = c.execute(sql, tuple(params))
             return rows_to_dicts(cur)
 
     def calendar_items(self, user_id: int, organization_id: int) -> list[dict[str, Any]]:
