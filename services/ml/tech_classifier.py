@@ -1399,8 +1399,7 @@ def train_from_db(
             externas = LicitacionRepository().etiquetas_tecnologia_no_circulares()
         except Exception as exc:
             log.warning("tech_classifier.etiquetas_externas_fallidas", error=str(exc))
-            log.warning("tech_classifier.etiquetas_externas_fallidas", error=str(exc))
-        externas = {}
+            externas = {}
 
     if externas and not df.empty:
         for columna in (_LABEL_COL_HUMAN, _LABEL_COL_LLM):

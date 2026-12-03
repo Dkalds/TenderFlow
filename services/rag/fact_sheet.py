@@ -106,7 +106,7 @@ from services.rag._fact_sheet_parsing import (
     _params_numericos as _params_numericos,
 )
 from services.rag._fact_sheet_parsing import (
-    _parse_facts as _parse_facts,
+    _parse_facts as _parse_facts_impl,
 )
 from services.rag._fact_sheet_parsing import (
     _select_document_pages as _select_document_pages,
@@ -118,7 +118,7 @@ from services.rag._fact_sheet_parsing import (
     _summary_item_line as _summary_item_line,
 )
 from services.rag._fact_sheet_parsing import (
-    _validate_fact_evidence as _validate_fact_evidence,
+    _validate_fact_evidence as _validate_fact_evidence_impl,
 )
 from services.rag._fact_sheet_parsing import (
     _validated_evidence as _validated_evidence,
@@ -139,6 +139,22 @@ from shared.tender_facts import (
 )
 
 log = get_logger(__name__)
+
+
+def _parse_facts(payload: Mapping[str, object]) -> tuple[TenderFactSheet, int]:
+    """Delegación que preserva ``services.rag.fact_sheet.log`` como logger activo."""
+    return _parse_facts_impl(payload, logger=log)
+
+
+def _validate_fact_evidence(
+    facts: TenderFactSheet,
+    pages: list[_Pagina],
+    *,
+    indice: _IndicePaginas | None = None,
+) -> tuple[TenderFactSheet, int]:
+    """Delegación que preserva ``services.rag.fact_sheet.log`` como logger activo."""
+    return _validate_fact_evidence_impl(facts, pages, indice=indice, logger=log)
+
 
 # v4: mismo esquema de datos que v3, pero la pregunta vuelve a caber en el
 # límite del cliente LLM (v3 nunca llegó a producir una ficha) y los hechos se

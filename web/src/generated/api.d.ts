@@ -25464,7 +25464,9 @@ export interface operations {
     };
     get_documentos_api_v1_licitaciones__id_externo__documentos_get: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+            };
             header?: {
                 "X-CSRF-Token"?: string | null;
             };
@@ -33090,6 +33092,7 @@ export interface operations {
             query?: {
                 /** @description Organización activa; por defecto la personal del usuario. */
                 organization_id?: number | null;
+                limit?: number;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;

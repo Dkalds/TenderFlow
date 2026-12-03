@@ -7,7 +7,7 @@ import unicodedata
 from bisect import bisect_left
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
-from typing import Any, get_args
+from typing import Any, Protocol, get_args
 
 from annotated_types import MaxLen
 from pydantic import ValidationError
@@ -18,6 +18,14 @@ from observability.logging import get_logger
 from shared.tender_facts import EvidenceRef, RequiredDocumentFact, TenderFactSheet
 
 log = get_logger(__name__)
+
+
+class _LogEventos(Protocol):
+    """Subconjunto mínimo del logger que usa la normalización y validación."""
+
+    def info(self, event: str, **kw: object) -> object: ...
+    def warning(self, event: str, **kw: object) -> object: ...
+
 
 # Alias local para las filas de ``documento_pages`` y ``documentos`` devueltas
 # por ``DocumentosRepository`` (:class:`PaginaConCita`).
@@ -482,7 +490,9 @@ def _normalizar_item(item: object) -> object:
     return item
 
 
-def _parse_facts(payload: Mapping[str, object]) -> tuple[TenderFactSheet, int]:
+def _parse_facts(
+    payload: Mapping[str, object], *, logger: _LogEventos | None = None
+) -> tuple[TenderFactSheet, int]:
     """Valida la respuesta del LLM hecho a hecho, no todo o nada.
 
     El descarte NO es silencioso: cuenta como ``rejected`` igual que una cita
@@ -490,11 +500,12 @@ def _parse_facts(payload: Mapping[str, object]) -> tuple[TenderFactSheet, int]:
     El tope por familia se respeta aquí porque el modelo lo valida de vuelta al
     releer la fila persistida, y un exceso rompería la lectura, no la escritura.
     """
+    log_activo = logger if logger is not None else log
     facts = TenderFactSheet()
     dropped = 0
     motivos: Counter[str] = Counter()
     if desconocidas := payload.keys() - TenderFactSheet.model_fields.keys():
-        log.warning("fact_sheet_unknown_keys", keys=sorted(desconocidas))
+        log_activo.warning("fact_sheet_unknown_keys", keys=sorted(desconocidas))
     for name, field in TenderFactSheet.model_fields.items():
         items = payload.get(name)
         if items is None:
@@ -518,7 +529,7 @@ def _parse_facts(payload: Mapping[str, object]) -> tuple[TenderFactSheet, int]:
                     motivos[f"{name}.{campo}:{error['type']}"] += 1
         setattr(facts, name, kept)
     if motivos:
-        log.info("fact_sheet_items_invalid", motivos=dict(motivos.most_common(10)))
+        log_activo.info("fact_sheet_items_invalid", motivos=dict(motivos.most_common(10)))
     return facts, dropped
 
 
@@ -527,8 +538,10 @@ def _validate_fact_evidence(
     pages: list[_Pagina],
     *,
     indice: _IndicePaginas | None = None,
+    logger: _LogEventos | None = None,
 ) -> tuple[TenderFactSheet, int]:
     """Descarta hechos sin una cita que exista literalmente en la página."""
+    log_activo = logger if logger is not None else log
     idx = indice if indice is not None else _indexar_paginas(pages)
     rechazados: Counter[str] = Counter()
     ejemplos: list[str] = []
@@ -551,7 +564,9 @@ def _validate_fact_evidence(
             kept.append(fact)
         setattr(facts, field_name, kept)
     if rechazados:
-        log.info("fact_sheet_items_unverifiable", familias=dict(rechazados), ejemplos=ejemplos)
+        log_activo.info(
+            "fact_sheet_items_unverifiable", familias=dict(rechazados), ejemplos=ejemplos
+        )
     return facts, sum(rechazados.values())
 
 

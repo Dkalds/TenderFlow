@@ -156,15 +156,20 @@ from services.analytics._scoring_models import (
 from services.analytics.affinity import resolve_portfolio, score_affinity_batch
 from services.analytics.scoring_signals import (
     ImportePercentiles,
+    MargenStats,
+    con_p50_del_lote,
     load_competencia_stats,
     load_importe_percentiles,
     load_margen_stats,
 )
+from shared.cpv import cpv4
 from shared.dto import OrganizationSettings
 
 log = get_logger(__name__)
 
 _repo = AggregateRepository()
+# Re-exportado para `tests/test_scoring_por_columnas.py`.
+_cpv4 = cpv4
 
 
 # ---------------------------------------------------------------------------
@@ -215,6 +220,7 @@ def _build_context(
     tecnologia: str | None = None,
     organization_id: int | None = None,
     tech_signal_precargada: dict[str, float] | _NoPrecargado | None = _NO_PRECARGADO,
+    margen_stats: MargenStats | None = None,
     tasas_anulacion_precargadas: (
         dict[tuple[str, str], tuple[int, int]] | _NoPrecargado | None
     ) = _NO_PRECARGADO,
@@ -273,7 +279,11 @@ def _build_context(
     affinity_batch = score_affinity_batch(df, portfolio)
 
     comp_stats = load_competencia_stats()
-    margen_stats = load_margen_stats()
+    # El p50 de baja solo de las licitaciones del lote, como la señal técnica.
+    # Quien puntúa el mismo lote dos veces la pasa ya leída (`margen_stats`).
+    if margen_stats is None:
+        ids_lote = [str(v) for v in df["id_externo"].tolist()] if "id_externo" in df.columns else []
+        margen_stats = con_p50_del_lote(load_margen_stats(), ids_lote)
 
     if importe_percentiles is not None:
         imp_p10, imp_p90 = importe_percentiles.p10, importe_percentiles.p90
@@ -660,6 +670,7 @@ def previsualizar_scoring(
         profile=perfil,
         importe_percentiles=percentiles,
         organization_id=organization_id,
+        margen_stats=ctx_actual.margen_stats,
         tech_signal_precargada=tech_compartida,
         tasas_anulacion_precargadas=tasas_compartidas,
     )

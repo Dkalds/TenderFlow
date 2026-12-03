@@ -812,6 +812,7 @@ def _extract_zip_paginas(content: bytes) -> list[PaginaExtraida]:
                 info,
                 tope=min(_ZIP_MAX_BYTES_POR_ENTRADA, presupuesto),
                 que=f"Entrada {nombre!r} del ZIP",
+                ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES,
             )
             presupuesto -= len(datos)
             # La firma decide, como en una descarga directa: un «.docx» que en
@@ -871,9 +872,17 @@ def _extraer_paginas_de_tipo(content: bytes, content_type: str) -> list[PaginaEx
     if content_type == CONTENT_TYPE_PDF:
         return _extract_pdf_paginas_con_ocr(content)
     if content_type == CONTENT_TYPE_DOCX:
-        return [PaginaExtraida(texto=t) for t in _extract_docx_paginas(content)]
+        return [
+            PaginaExtraida(texto=t)
+            for t in _extract_docx_paginas(content, ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES)
+        ]
     if content_type in _ODF_TIPOS:
-        return [PaginaExtraida(texto=t) for t in _extract_odf_paginas(content, content_type)]
+        return [
+            PaginaExtraida(texto=t)
+            for t in _extract_odf_paginas(
+                content, content_type, ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES
+            )
+        ]
     if content_type in _ZIP_ALIASES:
         return _extract_zip_paginas(content)
     raise UnsupportedDocumentError(

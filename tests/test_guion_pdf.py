@@ -34,7 +34,13 @@ from services.rag.guion_oferta import (
 from shared.tender_facts import EvidenceRef
 
 _PAGINAS = [
-    {"documento_id": 7, "page_number": 3, "tipo": "technical", "filename": "ppt.pdf", "texto": "x"}
+    {
+        "documento_id": 7,
+        "page_number": 3,
+        "tipo": "technical",
+        "filename": "ppt.pdf",
+        "texto": "Memoria técnica: detallar el plan de trabajo del proyecto.",
+    }
 ]
 
 

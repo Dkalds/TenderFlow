@@ -149,7 +149,12 @@ def _agrupar_en_paginas_logicas(parrafos: list[str]) -> list[str]:
 
 
 def _leer_entrada_acotada(
-    archivo: zipfile.ZipFile, info: zipfile.ZipInfo, *, tope: int, que: str
+    archivo: zipfile.ZipFile,
+    info: zipfile.ZipInfo,
+    *,
+    tope: int,
+    que: str,
+    ratio_umbral_bytes: int | None = None,
 ) -> bytes:
     """Descomprime una entrada sin fiarse de lo que declara su cabecera.
 
@@ -163,6 +168,7 @@ def _leer_entrada_acotada(
             f"{que}: el tamaño descomprimido declarado ({info.file_size:,} bytes) "
             f"supera {tope:,} bytes"
         )
+    umbral_ratio = _ZIP_RATIO_UMBRAL_BYTES if ratio_umbral_bytes is None else ratio_umbral_bytes
     comprimido = max(int(info.compress_size), 1)
     bloques: list[bytes] = []
     leidos = 0
@@ -178,7 +184,7 @@ def _leer_entrada_acotada(
                     raise DocumentFetchError(
                         f"{que}: el contenido descomprimido supera {tope:,} bytes"
                     )
-                if leidos > _ZIP_RATIO_UMBRAL_BYTES and leidos / comprimido > _ZIP_RATIO_MAX:
+                if leidos > umbral_ratio and leidos / comprimido > _ZIP_RATIO_MAX:
                     raise DocumentFetchError(
                         f"{que}: ratio de compresión superior a {_ZIP_RATIO_MAX}:1 "
                         "(posible zip bomb)"
@@ -331,7 +337,12 @@ def _parrafos_de_content_xml(xml: bytes) -> list[str]:
     return _parrafos_de_xml(xml, _LectorOdf(), "ODT")
 
 
-def _extract_odf_paginas(content: bytes, content_type: str = CONTENT_TYPE_ODT) -> list[str]:
+def _extract_odf_paginas(
+    content: bytes,
+    content_type: str = CONTENT_TYPE_ODT,
+    *,
+    ratio_umbral_bytes: int | None = None,
+) -> list[str]:
     """Párrafos de un OpenDocument, agrupados con la misma convención que el DOCX."""
     formato = {CONTENT_TYPE_ODS: "ODS", CONTENT_TYPE_ODP: "ODP"}.get(content_type, "ODT")
     try:
@@ -348,6 +359,7 @@ def _extract_odf_paginas(content: bytes, content_type: str = CONTENT_TYPE_ODT) -
             info,
             tope=min(_ZIP_MAX_BYTES_POR_ENTRADA, int(settings.MAX_DOCUMENT_SIZE_BYTES)),
             que=f"content.xml del {formato}",
+            ratio_umbral_bytes=ratio_umbral_bytes,
         )
 
     paginas = _agrupar_en_paginas_logicas(_parrafos_de_content_xml(xml))
@@ -449,7 +461,7 @@ class _LectorDocx(_LectorOdf):
             self._buffers[-1].append(datos)
 
 
-def _extract_docx_paginas(content: bytes) -> list[str]:
+def _extract_docx_paginas(content: bytes, *, ratio_umbral_bytes: int | None = None) -> list[str]:
     """Párrafos y filas de tabla de un ``.docx``, en orden documental y agrupados en
     páginas lógicas.
     """
@@ -467,6 +479,7 @@ def _extract_docx_paginas(content: bytes) -> list[str]:
             info,
             tope=min(_ZIP_MAX_BYTES_POR_ENTRADA, int(settings.MAX_DOCUMENT_SIZE_BYTES)),
             que=f"{_DOCX_PARTE_PRINCIPAL} del DOCX",
+            ratio_umbral_bytes=ratio_umbral_bytes,
         )
 
     paginas = _agrupar_en_paginas_logicas(_parrafos_de_xml(xml, _LectorDocx(), "DOCX"))
