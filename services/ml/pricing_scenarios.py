@@ -13,6 +13,7 @@ cálculo y la respuesta son exactamente los de siempre.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Literal, Protocol
 
 import numpy as np
@@ -150,14 +151,16 @@ class _HistoryRow:
     discount: float
 
 
-def _cpv4(value: Any) -> str:
+def _cpv4(value: object) -> str:
     return cpv4(value) or ""
 
 
-def _competition_band(value: Any) -> str | None:
+def _competition_band(value: object) -> str | None:
+    if not isinstance(value, int | float | str | Decimal):
+        return None
     try:
         offers = int(value)
-    except (TypeError, ValueError):
+    except ValueError:
         return None
     if offers <= 1:
         return "1"
