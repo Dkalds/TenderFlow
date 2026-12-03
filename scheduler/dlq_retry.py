@@ -46,6 +46,8 @@ _BASE_BACKOFF_S = 300  # 5 minutos
 _MAX_BACKOFF_S = 86_400  # 24 horas
 _DEFAULT_MAX_RETRIES = 5
 _DEFAULT_BATCH_SIZE = 10
+_MIN_SCAN_LIMIT = 200
+_MAX_SCAN_LIMIT = 5_000
 
 
 def _get_max_retries() -> int:
@@ -369,17 +371,35 @@ def retry_failed_extractions(
             )
 
     # ── Paso 2: cargar candidatos activos ────────────────────────────────────
-    unresolved = list_unresolved(
-        limit=batch_size * 3,
-        exclude_fuente_prefixes=() if include_bulk else _BULK_SOURCE_PREFIXES,
-    )
+    # ``list_unresolved`` ordena de más nuevo a más viejo: si hay fallos
+    # recientes aún en backoff por delante, una ventana estrecha los devuelve
+    # todos en espera y deja sin turno a los antiguos ya vencidos. Ampliamos
+    # progresivamente hasta llenar ``batch_size`` o agotar la cola.
+    # shortcut: tope _MAX_SCAN_LIMIT=5000 por ciclo, subirlo o filtrar backoff
+    # en db/dlq.py si la DLQ supera miles de filas abiertas.
+    exclude = () if include_bulk else _BULK_SOURCE_PREFIXES
+    scan_limit = min(max(batch_size * 10, _MIN_SCAN_LIMIT), _MAX_SCAN_LIMIT)
+    while True:
+        unresolved = list_unresolved(limit=scan_limit, exclude_fuente_prefixes=exclude)
+        due_all = [f for f in unresolved if _is_due(f)]
+        if (
+            len(unresolved) < scan_limit
+            or len(due_all) >= batch_size
+            or scan_limit >= _MAX_SCAN_LIMIT
+        ):
+            break
+        scan_limit = min(scan_limit * 4, _MAX_SCAN_LIMIT)
 
     if not unresolved:
         log.debug("dlq_retry_nothing_pending", include_bulk=include_bulk)
         return 0
 
-    # Filtrar solo los que ya han cumplido el backoff
-    due = [f for f in unresolved if _is_due(f)][:batch_size]
+    # Priorizar los fallos vencidos más antiguos (FIFO) para evitar inanición.
+    epoch = datetime.min.replace(tzinfo=UTC)
+    due_all.sort(
+        key=lambda f: instante_utc(f.get("last_attempt_at") or f.get("created_at")) or epoch
+    )
+    due = due_all[:batch_size]
 
     if not due:
         log.debug("dlq_retry_all_in_backoff", total_unresolved=len(unresolved))

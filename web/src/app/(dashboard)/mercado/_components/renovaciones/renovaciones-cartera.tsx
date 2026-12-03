@@ -2,7 +2,7 @@
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
-import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
+import { Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { CHART_SERIES } from "@/lib/chart-colors";
 import { formatCurrency, formatCompactCurrency } from "@/lib/utils";
 import type { Renovaciones } from "../../_hooks/use-renovaciones";
@@ -23,10 +23,14 @@ export function RenovacionesCartera({
   meses,
   topCartera,
   isLoading,
+  error,
+  onRetry,
 }: {
   meses: string;
   topCartera: Renovaciones["topCartera"];
   isLoading: boolean;
+  error?: unknown;
+  onRetry?: () => void;
 }) {
   return (
     <Panel>
@@ -36,6 +40,14 @@ export function RenovacionesCartera({
       />
       {isLoading ? (
         <PanelLoading height={ALTO} />
+      ) : error ? (
+        <PanelError
+          variant="inline"
+          title="No se pudo cargar la cartera en juego"
+          error={error}
+          onRetry={onRetry}
+          height={ALTO}
+        />
       ) : topCartera.length === 0 ? (
         <PanelEmpty
           title="Ningún contrato vence en esta ventana"

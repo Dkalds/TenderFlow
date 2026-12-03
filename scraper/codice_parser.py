@@ -1429,134 +1429,8 @@ def cpvs_del_proyecto(
     return [str(c).strip() for c in codigos if str(c).strip()]
 
 
-def parse_entry(entry: Any) -> Licitacion | None:
-    """Convierte una <entry> ATOM en una Licitacion (si es de tecnología enterprise)."""
-    titulo = _text(entry, "./atom:title") or ""
-    summary = _text(entry, "./atom:summary")
-    fecha_upd = _text(entry, "./atom:updated")
-
-    link = entry.xpath("./atom:link/@href", namespaces=NS)
-    url = link[0] if link else None
-
-    # XPath sobre estructura CODICE
-    cfs = "./cacext:ContractFolderStatus"
-    id_codice = _text(entry, f"{cfs}/cbc:ContractFolderID")
-    estado_codice = _text(entry, f"{cfs}/cbcext:ContractFolderStatusCode")
-
-    organo_codice = _text(
-        entry,
-        f"{cfs}/cacext:LocatedContractingParty/cac:Party/cac:PartyName/cbc:Name",
-    )
-    organo_dir3 = _dir3_del_organo(entry, cfs)
-    organo_ref_fuente = identificador_organo(entry, cfs)
-
-    project_xp = f"{cfs}/cac:ProcurementProject"
-    nombre_proyecto = _text(entry, f"{project_xp}/cbc:Name")
-    tipo = _text(entry, f"{project_xp}/cbc:TypeCode")
-    cpv = _text(
-        entry,
-        f"{project_xp}/cac:RequiredCommodityClassification/cbc:ItemClassificationCode",
-    )
-    # C1.1 / ADR-032: los tres importes por separado, con la base declarada.
-    importes = _importes_del_proyecto(entry, project_xp)
-    importe = importes.importe
-    moneda = None
-    moneda_attr = entry.xpath(
-        f"{project_xp}/cac:BudgetAmount/cbc:TaxExclusiveAmount/@currencyID",
-        namespaces=NS,
-    )
-    if moneda_attr:
-        moneda = moneda_attr[0]
-
-    # Localización: provincia + código NUTS
-    provincia, nuts_code = _provincia_y_nuts(entry, project_xp)
-
-    # Duración del contrato
-    pp = f"{project_xp}/cac:PlannedPeriod"
-    duracion_valor = _float(entry, f"{pp}/cbc:DurationMeasure")
-    duracion_unidad = None
-    unit_attr = entry.xpath(f"{pp}/cbc:DurationMeasure/@unitCode", namespaces=NS)
-    if unit_attr:
-        duracion_unidad = unit_attr[0]
-    fecha_inicio = to_iso_date(_text(entry, f"{pp}/cbc:StartDate"))
-    fecha_fin = to_iso_date(_text(entry, f"{pp}/cbc:EndDate"))
-    fecha_limite = _tender_deadline(entry, f"{cfs}/cac:TenderingProcess")
-    procedimiento, tramitacion = _tendering_process_codes(entry, f"{cfs}/cac:TenderingProcess")
-    sistema_contratacion = _sistema_contratacion(entry, f"{cfs}/cac:TenderingProcess")
-    peso_precio_pct = parse_peso_precio(entry)
-
-    prorroga = _text(
-        entry,
-        f"{project_xp}/cac:ContractExtension/cac:OptionValidityPeriod/cbc:Description",
-    )
-
-    # Fallback vía summary (útil cuando falta algún nodo CODICE)
-    s = parse_summary(summary)
-
-    id_externo = id_codice or s.get("id_externo")
-    if not id_externo:
-        # Usar el <id> atom como último recurso
-        id_externo = _text(entry, "./atom:id")
-    if not id_externo:
-        return None
-
-    if nombre_proyecto:
-        titulo = nombre_proyecto
-
-    # Decide el título, con la misma puerta que PSCP (2026-09-27). El `summary`
-    # ya no entra: en PLACSP es «Id; Órgano; Importe; Estado», y el nombre del
-    # órgano hacía de keyword (una limpieza del Instituto Nacional de
-    # Ciberseguridad salía CIBERSEGURIDAD). Las keywords ambiguas necesitan que
-    # algún CPV del proyecto las corrobore, y se miran todos, no solo el primero.
-    # Lo que no entra por keyword sigue su camino por el CPV
-    # (`scraper.pipeline`), como antes.
-    senal = senal_tecnologica(titulo, " ".join(cpvs_del_proyecto(entry, project_xp)))
-    if senal.motivo != MOTIVO_ADMITIDA:
-        return None
-    tecnologias = list(senal.tecnologias)
-    kw = list(senal.keywords)
-
-    fecha_pub = _fecha_publicacion(entry, cfs, fecha_upd)
-
-    lic = Licitacion(
-        id_externo=id_externo,
-        titulo=titulo or "(sin título)",
-        descripcion=summary,
-        organo_contratacion=organo_codice or s.get("organo_contratacion"),
-        organo_dir3=organo_dir3,
-        organo_ref_fuente=organo_ref_fuente,
-        importe=importe if importe is not None else s.get("importe"),
-        importe_base_sin_iva=importes.base_sin_iva,
-        importe_con_iva=importes.con_iva,
-        valor_estimado=importes.valor_estimado,
-        importe_tipo=importes.tipo,
-        moneda=moneda or s.get("moneda") or "EUR",
-        cpv=cpv,
-        tipo_contrato=tipo,
-        estado=estado_codice or s.get("estado"),
-        fecha_publicacion=fecha_pub,
-        fecha_limite=fecha_limite,
-        fecha_actualizacion_fuente=fecha_upd,
-        url=url,
-        raw_keywords=",".join(kw),
-        provincia=provincia,
-        nuts_code=nuts_code,
-        ccaa=nuts_to_ccaa(nuts_code),
-        duracion_valor=duracion_valor,
-        duracion_unidad=duracion_unidad,
-        fecha_inicio=fecha_inicio,
-        fecha_fin=fecha_fin,
-        prorroga_descripcion=prorroga,
-        tecnologia=",".join(tecnologias),
-        procedimiento=procedimiento,
-        tramitacion=tramitacion,
-        peso_precio_pct=peso_precio_pct,
-        tipos_anuncio=_tipos_anuncio(entry, cfs),
-        sistema_contratacion=sistema_contratacion,
-        condiciones=_condiciones_o_none(entry),
-    )
-
-    # Track NULL % for critical fields (silent data loss detection)
+def _registrar_metricas_parser(lic: Licitacion) -> None:
+    """Registra la cobertura de campos clave del parser (best-effort)."""
     try:
         from observability.runtime_metrics import parser_entries_total, parser_field_null_total
 
@@ -1586,28 +1460,48 @@ def parse_entry(entry: Any) -> Licitacion | None:
             if value is None:
                 parser_field_null_total.labels(field=field).inc()
     except Exception:
-        pass
-
-    return lic
+        log.debug("codice_parser_metrics_failed", exc_info=True)
 
 
-def parse_entry_unfiltered(entry: Any) -> Licitacion | None:
-    """Como parse_entry pero sin aplicar el filtro de tecnología.
-
-    Útil para extraer licitaciones negativas (no-TI) para entrenamiento ML.
-    Devuelve None solo si no hay id_externo válido.
-    raw_keywords se deja vacío (NULL semántico) para que el clasificador las
-    trate como ejemplos negativos.
-    """
+def _parse_entry_base(entry: etree._Element, *, aplicar_filtro: bool) -> Licitacion | None:
+    """Núcleo compartido por :func:`parse_entry` y :func:`parse_entry_unfiltered`."""
     titulo = _text(entry, "./atom:title") or ""
     summary = _text(entry, "./atom:summary")
-    fecha_upd = _text(entry, "./atom:updated")
-
-    link = entry.xpath("./atom:link/@href", namespaces=NS)
-    url = link[0] if link else None
 
     cfs = "./cacext:ContractFolderStatus"
     id_codice = _text(entry, f"{cfs}/cbc:ContractFolderID")
+    project_xp = f"{cfs}/cac:ProcurementProject"
+    nombre_proyecto = _text(entry, f"{project_xp}/cbc:Name")
+
+    # Fallback vía summary (útil cuando falta algún nodo CODICE)
+    s = parse_summary(summary)
+    id_externo = id_codice or s.get("id_externo") or _text(entry, "./atom:id")
+    if not id_externo:
+        return None
+
+    if nombre_proyecto:
+        titulo = nombre_proyecto
+
+    raw_keywords: str | None = None
+    tecnologia: str | None = None
+    if aplicar_filtro:
+        # Decide el título, con la misma puerta que PSCP (2026-09-27). El `summary`
+        # ya no entra: en PLACSP es «Id; Órgano; Importe; Estado», y el nombre del
+        # órgano hacía de keyword (una limpieza del Instituto Nacional de
+        # Ciberseguridad salía CIBERSEGURIDAD). Las keywords ambiguas necesitan que
+        # algún CPV del proyecto las corrobore, y se miran todos, no solo el primero.
+        # Lo que no entra por keyword sigue su camino por el CPV
+        # (`scraper.pipeline`), como antes.
+        senal = senal_tecnologica(titulo, " ".join(cpvs_del_proyecto(entry, project_xp)))
+        if senal.motivo != MOTIVO_ADMITIDA:
+            return None
+        raw_keywords = ",".join(senal.keywords)
+        tecnologia = ",".join(senal.tecnologias)
+
+    fecha_upd = _text(entry, "./atom:updated")
+    link = entry.xpath("./atom:link/@href", namespaces=NS)
+    url = link[0] if link else None
+
     estado_codice = _text(entry, f"{cfs}/cbcext:ContractFolderStatusCode")
     organo_codice = _text(
         entry,
@@ -1616,8 +1510,6 @@ def parse_entry_unfiltered(entry: Any) -> Licitacion | None:
     organo_dir3 = _dir3_del_organo(entry, cfs)
     organo_ref_fuente = identificador_organo(entry, cfs)
 
-    project_xp = f"{cfs}/cac:ProcurementProject"
-    nombre_proyecto = _text(entry, f"{project_xp}/cbc:Name")
     tipo = _text(entry, f"{project_xp}/cbc:TypeCode")
     cpv = _text(
         entry,
@@ -1632,8 +1524,10 @@ def parse_entry_unfiltered(entry: Any) -> Licitacion | None:
     )
     moneda = moneda_attr[0] if moneda_attr else None
 
+    # Localización: provincia + código NUTS
     provincia, nuts_code = _provincia_y_nuts(entry, project_xp)
 
+    # Duración del contrato
     pp = f"{project_xp}/cac:PlannedPeriod"
     duracion_valor = _float(entry, f"{pp}/cbc:DurationMeasure")
     unit_attr = entry.xpath(f"{pp}/cbc:DurationMeasure/@unitCode", namespaces=NS)
@@ -1648,14 +1542,6 @@ def parse_entry_unfiltered(entry: Any) -> Licitacion | None:
         entry,
         f"{project_xp}/cac:ContractExtension/cac:OptionValidityPeriod/cbc:Description",
     )
-
-    s = parse_summary(summary)
-    id_externo = id_codice or s.get("id_externo") or _text(entry, "./atom:id")
-    if not id_externo:
-        return None
-
-    if nombre_proyecto:
-        titulo = nombre_proyecto
 
     fecha_pub = _fecha_publicacion(entry, cfs, fecha_upd)
 
@@ -1679,7 +1565,7 @@ def parse_entry_unfiltered(entry: Any) -> Licitacion | None:
         fecha_limite=fecha_limite,
         fecha_actualizacion_fuente=fecha_upd,
         url=url,
-        raw_keywords=None,  # sin keywords → ejemplo negativo para ML
+        raw_keywords=raw_keywords,
         provincia=provincia,
         nuts_code=nuts_code,
         ccaa=nuts_to_ccaa(nuts_code),
@@ -1688,7 +1574,7 @@ def parse_entry_unfiltered(entry: Any) -> Licitacion | None:
         fecha_inicio=fecha_inicio,
         fecha_fin=fecha_fin,
         prorroga_descripcion=prorroga,
-        tecnologia=None,
+        tecnologia=tecnologia,
         procedimiento=procedimiento,
         tramitacion=tramitacion,
         peso_precio_pct=peso_precio_pct,
@@ -1696,6 +1582,25 @@ def parse_entry_unfiltered(entry: Any) -> Licitacion | None:
         sistema_contratacion=sistema_contratacion,
         condiciones=_condiciones_o_none(entry),
     )
+
+
+def parse_entry(entry: Any) -> Licitacion | None:
+    """Convierte una <entry> ATOM en una Licitacion (si es de tecnología enterprise)."""
+    lic = _parse_entry_base(entry, aplicar_filtro=True)
+    if lic is not None:
+        _registrar_metricas_parser(lic)
+    return lic
+
+
+def parse_entry_unfiltered(entry: Any) -> Licitacion | None:
+    """Como parse_entry pero sin aplicar el filtro de tecnología.
+
+    Útil para extraer licitaciones negativas (no-TI) para entrenamiento ML.
+    Devuelve None solo si no hay id_externo válido.
+    raw_keywords se deja vacío (NULL semántico) para que el clasificador las
+    trate como ejemplos negativos.
+    """
+    return _parse_entry_base(entry, aplicar_filtro=False)
 
 
 def parse_atom_bytes(content: bytes) -> Iterator[tuple[Licitacion, list[Adjudicacion]]]:

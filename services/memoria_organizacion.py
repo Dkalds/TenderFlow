@@ -463,23 +463,42 @@ def citas(
     if not consultas or not politica_indexado().disponible:
         return vacio
     # Una conexión y un ámbito para todas las lecturas: un guion de doce
-    # criterios son veinticinco consultas, y cada una por su cuenta son tres viajes.
+    # criterios pasa de veinticinco consultas secuenciales a tres (conteo +
+    # búsqueda vectorial en lote + búsqueda FTS en lote).
     with tenant_scope(organization_id), lecturas_agrupadas():
         repo = _repo()
         if repo.contar_indexables(organization_id) == 0:
             return vacio
         vectores = _vectores(consultas) if settings.EMBEDDING_VERSION else None
-        resultado: list[list[CitaOrganizacion]] = []
-        for posicion, consulta in enumerate(consultas):
-            por_significado = (
+        if vectores is None:
+            por_significado_lote: list[list[FragmentoEncontrado]] = [[] for _ in consultas]
+        elif hasattr(repo, "buscar_por_significado_lote"):
+            por_significado_lote = repo.buscar_por_significado_lote(
+                organization_id,
+                vectores,
+                embedding_version=settings.EMBEDDING_VERSION,
+            )
+        else:
+            por_significado_lote = [
                 repo.buscar_por_significado(
                     organization_id,
-                    vectores[posicion],
+                    vector,
                     embedding_version=settings.EMBEDDING_VERSION,
                 )
-                if vectores is not None
-                else []
+                for vector in vectores
+            ]
+
+        terminos_lote = [terminos_de(consulta) for consulta in consultas]
+        if hasattr(repo, "buscar_por_palabras_lote"):
+            por_palabras_lote = repo.buscar_por_palabras_lote(organization_id, terminos_lote)
+        else:
+            por_palabras_lote = [
+                repo.buscar_por_palabras(organization_id, terminos) for terminos in terminos_lote
+            ]
+
+        return [
+            seleccionar(por_significado, por_palabras, limite=limite)
+            for por_significado, por_palabras in zip(
+                por_significado_lote, por_palabras_lote, strict=True
             )
-            por_palabras = repo.buscar_por_palabras(organization_id, terminos_de(consulta))
-            resultado.append(seleccionar(por_significado, por_palabras, limite=limite))
-        return resultado
+        ]

@@ -14,6 +14,7 @@ from typing import Any
 import requests
 import urllib3
 
+from observability.mailer import register_https_transport
 from shared.ssrf import resolve_pinned_https_target
 
 
@@ -92,3 +93,26 @@ def pinned_https_request(
             pool.close()
         raise requests.RequestException("Pinned HTTPS request failed") from exc
     return PinnedHttpsResponse(pool, response)
+
+
+def _pinned_https_request_dinamico(
+    method: str,
+    url: str,
+    /,
+    *,
+    headers: Mapping[str, str],
+    body: bytes,
+    timeout_seconds: float,
+    allowed_hosts: frozenset[str],
+) -> PinnedHttpsResponse:
+    return pinned_https_request(
+        method,
+        url,
+        headers=headers,
+        body=body,
+        timeout_seconds=timeout_seconds,
+        allowed_hosts=allowed_hosts,
+    )
+
+
+register_https_transport(_pinned_https_request_dinamico)

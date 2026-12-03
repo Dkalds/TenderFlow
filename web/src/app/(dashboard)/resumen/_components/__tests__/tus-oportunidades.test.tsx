@@ -16,7 +16,8 @@ const metricsState: { data?: PursuitMetrics; isPending: boolean; error: unknown;
 };
 vi.mock("@/hooks/use-pursuits", () => ({ usePursuitMetrics: () => metricsState }));
 
-import { filasDeFase, trimestreDe, TusOportunidades } from "../tus-oportunidades";
+import { trimestreDe } from "@/lib/utils";
+import { filasDeFase, TusOportunidades } from "../tus-oportunidades";
 
 const HOY = new Date(2026, 10, 16, 10, 0);
 

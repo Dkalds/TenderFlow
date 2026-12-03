@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import date
 
 import pandas as pd
@@ -424,33 +426,73 @@ def _compute_hhi(shares: pd.Series) -> float:
     return float((shares**2).sum())
 
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class _ResumenIdentidad:
+    """Trazabilidad resuelta para un grupo analítico de competidor."""
+
+    empresa_id: int | None
+    nif: str | None
+    empresa_ids: list[int]
+    nifs: list[str]
+    nombres_variantes: list[str]
+    es_agrupacion: bool
 
 
-def get_competitors(filters: CompetitorFilters) -> CompetitorResult:
-    """Compute competitor rankings, HHI, and single-bid percentage.
+@dataclass(frozen=True, slots=True)
+class _MetricasEmpresas:
+    """Métricas agregadas por empresa y cobertura de ofertas del ámbito."""
 
-    Deliberadamente **no** excluye a la organización que consulta, aunque desde
-    S2.1 su identidad fiscal se conozca (``organization_nifs``). Esto es
-    análisis de mercado: la cuota, el HHI y el porcentaje de oferta única
-    describen un mercado del que la propia organización forma parte, y quitarla
-    de la muestra daría una concentración que no es la real y una cuota propia
-    que nadie podría leer. La exclusión pertenece a las listas que responden
-    «con quién ir» y «contra quién se va» —``services/competitive/socios.py``,
-    que sí la aplica— y no a la fotografía del mercado.
-    """
-    log.info("analytics_competitors_start", filters=filters.model_dump(exclude_none=True))
-    df, truncado = _load_df(filters)
+    active_years: dict[str, int]
+    baja_media: dict[str, float]
+    n_organos: dict[str, int]
+    ofertas_medias: dict[str, float]
+    pct_monopolio: dict[str, float]
+    pct_top_organo: dict[str, float]
+    ultima: dict[str, str]
+    pct_oferta_unica: float
+    cobertura_ofertas_pct: float | None
 
-    if df.empty or "empresa" not in df.columns:
-        log.info("analytics_competitors_done", total=0, truncado=truncado)
-        return CompetitorResult(truncado=truncado)
 
-    total = len(df)
+@dataclass(frozen=True, slots=True)
+class _VisualizacionesCompetidores:
+    """Series exclusivas de gráficos (scatter, heatmap CCAA y estacionalidad)."""
 
-    identity_by_group = _identity_summary(df).set_index(_GROUP_KEY).to_dict(orient="index")
+    scatter_data: list[ScatterPoint] = field(default_factory=list)
+    heatmap_ccaa: list[HeatmapCcaaCell] = field(default_factory=list)
+    estacionalidad: list[EstacionalidadEntry] = field(default_factory=list)
+
+
+def _mapa_identidad(df: pd.DataFrame) -> dict[str, _ResumenIdentidad]:
+    """Construye el mapa de trazabilidad por ``_GROUP_KEY``."""
+    summary = _identity_summary(df)
+    cols = summary[
+        [
+            _GROUP_KEY,
+            "empresa_id",
+            "nif",
+            "empresa_ids",
+            "nifs",
+            "nombres_variantes",
+            "es_agrupacion",
+        ]
+    ]
+    mapa: dict[str, _ResumenIdentidad] = {}
+    for group_key, rep_id, rep_nif, emp_ids, nifs, variantes, es_agrup in cols.itertuples(
+        index=False, name=None
+    ):
+        mapa[str(group_key)] = _ResumenIdentidad(
+            empresa_id=int(rep_id) if pd.notna(rep_id) else None,
+            nif=str(rep_nif) if pd.notna(rep_nif) else None,
+            empresa_ids=[int(v) for v in emp_ids],
+            nifs=[str(v) for v in nifs],
+            nombres_variantes=[str(v) for v in variantes],
+            es_agrupacion=bool(es_agrup),
+        )
+    return mapa
+
+
+def _agregar_competidores(df: pd.DataFrame) -> tuple[pd.DataFrame, float]:
+    """Agrupa adjudicaciones por competidor, ordena y calcula cuotas."""
     g = (
         df.groupby(_GROUP_KEY, sort=False, observed=True)
         .agg(
@@ -461,92 +503,117 @@ def get_competitors(filters: CompetitorFilters) -> CompetitorResult:
         .sort_values(["count", "importe"], ascending=False)
         .reset_index()
     )
-
     total_importe = float(g["importe"].sum(skipna=True))
     # El `or 1.0` solo protege la división: devolverlo decía «1 €» de mercado.
     g["cuota"] = g["importe"] / (total_importe or 1.0) * 100
+    return g, total_importe
 
-    # Compute extra fields
-    active_years_by_empresa: dict[str, int] = {}
-    if "fecha_adjudicacion" in df.columns:
-        dated = df.dropna(subset=["fecha_adjudicacion"]).copy()
-        if not dated.empty:
-            dated["_activity_year"] = dated["fecha_adjudicacion"].dt.year
-            active_years_by_empresa = {
-                str(key): max(int(value), 1)
-                for key, value in dated.groupby(_GROUP_KEY, observed=True)["_activity_year"]
-                .nunique()
-                .items()
-            }
 
-    # baja_media per empresa. Denominador = presupuesto REAL de cada fila (el del
-    # lote si lo tiene, v65_lotes) vía ``presupuesto_efectivo``, no ``l.importe``
-    # del expediente completo: la baja es por fila de adjudicación, así que usar
-    # el presupuesto total sobreestimaría la baja media de cualquier empresa con
-    # adjudicaciones en expedientes multi-lote. Solo cuentan los pares con el
-    # mismo filtro y la misma base que ``VALID_PAIR_LOTE`` (``db/sql_fragments.py``):
-    # importes positivos y un adjudicado que no pase de ``TOLERANCIA_SOBRECOSTE``
-    # veces el presupuesto. Más allá es un error de la fuente, y una sola fila así
-    # (87.095 € sobre un lote de 100 €) hundía la media de una empresa con 1.600
-    # adjudicaciones a -1.692 %.
-    baja_by_empresa: dict[str, float] = {}
-    if "importe_adjudicado" in df.columns and "presupuesto_efectivo" in df.columns:
-        adj_col = df.get("importe_adjudicado")
-        lic_col = df.get("presupuesto_efectivo")
-        if adj_col is not None and lic_col is not None:
-            imp_adj = pd.to_numeric(adj_col, errors="coerce")
-            imp_lic = pd.to_numeric(lic_col, errors="coerce")
-            df_baja = df.copy()
-            df_baja["_baja"] = ((1 - imp_adj / imp_lic) * 100).where(
-                (imp_lic > 0) & (imp_adj > 0) & (imp_adj <= imp_lic * TOLERANCIA_SOBRECOSTE)
-            )
-            baja_means = df_baja.groupby(_GROUP_KEY, observed=True)["_baja"].mean()
-            baja_by_empresa = {str(k): float(v) for k, v in baja_means.items() if pd.notna(v)}
-
-    # n_organos per empresa
-    n_organos_map: dict[str, int] = {}
-    if "organo_contratacion" in df.columns:
-        n_organos_map = {
-            str(k): int(v)
-            for k, v in df.groupby(_GROUP_KEY, observed=True)["organo_contratacion"]
+def _calcular_actividad_temporal(df: pd.DataFrame) -> tuple[dict[str, int], dict[str, str]]:
+    """Años distintos con actividad y última fecha de adjudicación por empresa."""
+    if "fecha_adjudicacion" not in df.columns:
+        return {}, {}
+    active_years: dict[str, int] = {}
+    dated = df.dropna(subset=["fecha_adjudicacion"]).copy()
+    if not dated.empty:
+        dated["_activity_year"] = dated["fecha_adjudicacion"].dt.year
+        active_years = {
+            str(key): max(int(value), 1)
+            for key, value in dated.groupby(_GROUP_KEY, observed=True)["_activity_year"]
             .nunique()
             .items()
         }
+    last_dates = df.groupby(_GROUP_KEY, observed=True)["fecha_adjudicacion"].max().dropna()
+    ultima_map = {str(key): str(value.strftime("%Y-%m-%d")) for key, value in last_dates.items()}
+    return active_years, ultima_map
 
-    # ofertas_medias per empresa
-    ofertas_map: dict[str, float] = {}
-    if "n_ofertas_recibidas" in df.columns:
-        _ofertas = pd.to_numeric(df["n_ofertas_recibidas"], errors="coerce")
-        _df_of = df.assign(_ofertas=_ofertas)
-        ofertas_map = {
-            str(k): float(v)
-            for k, v in _df_of.groupby(_GROUP_KEY, observed=True)["_ofertas"].mean().items()
-            if pd.notna(v)
+
+def _calcular_baja_por_empresa(df: pd.DataFrame) -> dict[str, float]:
+    """Baja media por empresa sobre el presupuesto efectivo (``VALID_PAIR_LOTE``).
+
+    Denominador = presupuesto REAL de cada fila (el del lote si lo tiene,
+    v65_lotes) vía ``presupuesto_efectivo``, no ``l.importe`` del expediente
+    completo: la baja es por fila de adjudicación, así que usar el presupuesto
+    total sobreestimaría la baja media de cualquier empresa con adjudicaciones
+    en expedientes multi-lote. Solo cuentan los pares con el mismo filtro y la
+    misma base que ``VALID_PAIR_LOTE`` (``db/sql_fragments.py``): importes
+    positivos y un adjudicado que no pase de ``TOLERANCIA_SOBRECOSTE`` veces el
+    presupuesto. Más allá es un error de la fuente, y una sola fila así
+    (87.095 € sobre un lote de 100 €) hundía la media de una empresa con 1.600
+    adjudicaciones a -1.692 %.
+    """
+    if "importe_adjudicado" not in df.columns or "presupuesto_efectivo" not in df.columns:
+        return {}
+    adj_col = df.get("importe_adjudicado")
+    lic_col = df.get("presupuesto_efectivo")
+    if adj_col is None or lic_col is None:
+        return {}
+    imp_adj = pd.to_numeric(adj_col, errors="coerce")
+    imp_lic = pd.to_numeric(lic_col, errors="coerce")
+    df_baja = df.copy()
+    df_baja["_baja"] = ((1 - imp_adj / imp_lic) * 100).where(
+        (imp_lic > 0) & (imp_adj > 0) & (imp_adj <= imp_lic * TOLERANCIA_SOBRECOSTE)
+    )
+    baja_means = df_baja.groupby(_GROUP_KEY, observed=True)["_baja"].mean()
+    return {str(k): float(v) for k, v in baja_means.items() if pd.notna(v)}
+
+
+def _calcular_organos_por_empresa(df: pd.DataFrame) -> tuple[dict[str, int], dict[str, float]]:
+    """Nº de órganos distintos y concentración en el primer órgano por empresa."""
+    if "organo_contratacion" not in df.columns:
+        return {}, {}
+    n_organos_map = {
+        str(k): int(v)
+        for k, v in df.groupby(_GROUP_KEY, observed=True)["organo_contratacion"].nunique().items()
+    }
+    pct_top_organo_map: dict[str, float] = {}
+    organ_rows = df.dropna(subset=["organo_contratacion"])
+    organ_counts = organ_rows.groupby([_GROUP_KEY, "organo_contratacion"], observed=True).size()
+    if not organ_counts.empty:
+        top_organ = organ_counts.groupby(level=0, observed=True).max()
+        group_sizes = df.groupby(_GROUP_KEY, observed=True).size()
+        pct_top_organo_map = {
+            str(key): float(value)
+            for key, value in (top_organ / group_sizes * 100).dropna().items()
         }
+    return n_organos_map, pct_top_organo_map
 
-    # Señal de "oferta única" basada en el número REAL de ofertantes
-    # (``n_ofertas_recibidas``), no en el nº de adjudicatarios: la tabla
-    # ``adjudicaciones`` solo contiene ganadores, así que contar adjudicatarios
-    # distintos por licitación da ~1 siempre y no mide competencia. Solo se
-    # consideran licitaciones que reportan el dato (cobertura parcial según fuente).
+
+def _calcular_ofertas_y_monopolio(
+    df: pd.DataFrame,
+) -> tuple[dict[str, float], dict[str, float], float, float | None]:
+    """Ofertas medias, % monopolio por empresa, % oferta única global y cobertura.
+
+    Señal de "oferta única" basada en el número REAL de ofertantes
+    (``n_ofertas_recibidas``), no en el nº de adjudicatarios: la tabla
+    ``adjudicaciones`` solo contiene ganadores, así que contar adjudicatarios
+    distintos por licitación da ~1 siempre y no mide competencia. Solo se
+    consideran licitaciones que reportan el dato (cobertura parcial según fuente).
+    """
+    if "n_ofertas_recibidas" not in df.columns:
+        return {}, {}, 0.0, None
+    ofertas_num = pd.to_numeric(df["n_ofertas_recibidas"], errors="coerce")
+    df_of = df.assign(_ofertas=ofertas_num)
+    ofertas_map = {
+        str(k): float(v)
+        for k, v in df_of.groupby(_GROUP_KEY, observed=True)["_ofertas"].mean().items()
+        if pd.notna(v)
+    }
+
     lic_id_col = "id_externo" if "id_externo" in df.columns else "licitacion_id"
-    single_bid_lics: set[object] = set()
-    lics_con_ofertas: set[object] = set()
-    cobertura_ofertas: float | None = None
-    if lic_id_col in df.columns and "n_ofertas_recibidas" in df.columns:
-        _ofertas_lic = pd.to_numeric(df["n_ofertas_recibidas"], errors="coerce")
-        _per_lic = df.assign(_ofertas=_ofertas_lic).dropna(subset=["_ofertas"])
-        ofertas_por_lic = _per_lic.groupby(lic_id_col)["_ofertas"].max()
-        lics_con_ofertas = set(ofertas_por_lic.index)
-        single_bid_lics = set(ofertas_por_lic[ofertas_por_lic <= 1].index)
-        # Misma base que el porcentaje: licitaciones distintas, no filas.
-        lics_ambito = int(df[lic_id_col].nunique())
-        if lics_ambito:
-            cobertura_ofertas = len(lics_con_ofertas) / lics_ambito * 100
+    if lic_id_col not in df.columns:
+        return ofertas_map, {}, 0.0, None
 
-    # pct_monopolio per empresa (% de sus licitaciones —con dato— sin rival)
-    pct_monopolio_map: dict[str, float | None] = {}
-    if lic_id_col in df.columns and lics_con_ofertas:
+    per_lic = df_of.dropna(subset=["_ofertas"])
+    ofertas_por_lic = per_lic.groupby(lic_id_col)["_ofertas"].max()
+    lics_con_ofertas = set(ofertas_por_lic.index)
+    single_bid_lics = set(ofertas_por_lic[ofertas_por_lic <= 1].index)
+    # Misma base que el porcentaje: licitaciones distintas, no filas.
+    lics_ambito = int(df[lic_id_col].nunique())
+    cobertura_ofertas = (len(lics_con_ofertas) / lics_ambito * 100) if lics_ambito else None
+
+    pct_monopolio_map: dict[str, float] = {}
+    if lics_con_ofertas:
         covered = df[df[lic_id_col].isin(lics_con_ofertas)]
         covered_counts = covered.groupby(_GROUP_KEY, observed=True)[lic_id_col].nunique()
         single_counts = (
@@ -559,74 +626,89 @@ def get_competitors(filters: CompetitorFilters) -> CompetitorResult:
             str(key): float(value) for key, value in (single_counts / covered_counts * 100).items()
         }
 
-    # pct_top_organo per empresa (% from their most common organo)
-    pct_top_organo_map: dict[str, float] = {}
-    if "organo_contratacion" in df.columns:
-        organ_rows = df.dropna(subset=["organo_contratacion"])
-        organ_counts = organ_rows.groupby([_GROUP_KEY, "organo_contratacion"], observed=True).size()
-        if not organ_counts.empty:
-            top_organ = organ_counts.groupby(level=0, observed=True).max()
-            group_sizes = df.groupby(_GROUP_KEY, observed=True).size()
-            pct_top_organo_map = {
-                str(key): float(value)
-                for key, value in (top_organ / group_sizes * 100).dropna().items()
-            }
+    total_lics = len(lics_con_ofertas)
+    pct_unica = (len(single_bid_lics) / total_lics * 100) if total_lics else 0.0
+    return ofertas_map, pct_monopolio_map, pct_unica, cobertura_ofertas
 
-    # ultima adjudicacion per empresa
-    ultima_map: dict[str, str] = {}
-    if "fecha_adjudicacion" in df.columns:
-        last_dates = df.groupby(_GROUP_KEY, observed=True)["fecha_adjudicacion"].max().dropna()
-        ultima_map = {
-            str(key): str(value.strftime("%Y-%m-%d")) for key, value in last_dates.items()
-        }
 
+def _calcular_metricas_empresas(df: pd.DataFrame) -> _MetricasEmpresas:
+    """Agrupa las métricas por empresa y la cobertura de ofertas del ámbito."""
+    active_years, ultima_map = _calcular_actividad_temporal(df)
+    baja_by_empresa = _calcular_baja_por_empresa(df)
+    n_organos_map, pct_top_organo_map = _calcular_organos_por_empresa(df)
+    ofertas_map, pct_monopolio_map, pct_unica, cobertura_ofertas = _calcular_ofertas_y_monopolio(df)
+    return _MetricasEmpresas(
+        active_years=active_years,
+        baja_media=baja_by_empresa,
+        n_organos=n_organos_map,
+        ofertas_medias=ofertas_map,
+        pct_monopolio=pct_monopolio_map,
+        pct_top_organo=pct_top_organo_map,
+        ultima=ultima_map,
+        pct_oferta_unica=pct_unica,
+        cobertura_ofertas_pct=cobertura_ofertas,
+    )
+
+
+def _construir_entradas(
+    top_df: pd.DataFrame,
+    identity_by_group: Mapping[str, _ResumenIdentidad],
+    metricas: _MetricasEmpresas,
+) -> list[CompetitorEntry]:
+    """Ensambla las filas tabulares del ranking de competidores."""
     entries: list[CompetitorEntry] = []
-    entry_columns = g.head(filters.limit)[[_GROUP_KEY, "empresa", "count", "importe", "cuota"]]
+    entry_columns = top_df[[_GROUP_KEY, "empresa", "count", "importe", "cuota"]]
     for group_key, empresa, count, importe, cuota in entry_columns.itertuples(
         index=False, name=None
     ):
         key = str(group_key)
-        identity = identity_by_group.get(key, {})
-        representative_id = identity.get("empresa_id")
-        representative_nif = identity.get("nif")
+        identity = identity_by_group.get(key)
         entries.append(
             CompetitorEntry(
                 nombre=str(empresa),
                 count=int(count),
                 importe=float(importe or 0),
                 cuota=float(cuota),
-                empresa_id=(int(representative_id) if pd.notna(representative_id) else None),
-                nif=str(representative_nif) if pd.notna(representative_nif) else None,
-                empresa_ids=list(identity.get("empresa_ids", [])),
-                nifs=list(identity.get("nifs", [])),
-                nombres_variantes=list(identity.get("nombres_variantes", [])),
-                es_agrupacion=bool(identity.get("es_agrupacion", False)),
-                contratos_por_anio=float(count) / active_years_by_empresa.get(key, 1),
+                empresa_id=identity.empresa_id if identity else None,
+                nif=identity.nif if identity else None,
+                empresa_ids=list(identity.empresa_ids) if identity else [],
+                nifs=list(identity.nifs) if identity else [],
+                nombres_variantes=list(identity.nombres_variantes) if identity else [],
+                es_agrupacion=identity.es_agrupacion if identity else False,
+                contratos_por_anio=float(count) / metricas.active_years.get(key, 1),
                 importe_medio=float(importe or 0) / max(int(count), 1),
-                baja_media=baja_by_empresa.get(key),
-                n_organos=int(n_organos_map.get(key, 0)),
-                ofertas_medias=ofertas_map.get(key),
-                pct_monopolio=pct_monopolio_map.get(key),
-                pct_top_organo=pct_top_organo_map.get(key, 0.0),
-                ultima=ultima_map.get(key),
+                baja_media=metricas.baja_media.get(key),
+                n_organos=int(metricas.n_organos.get(key, 0)),
+                ofertas_medias=metricas.ofertas_medias.get(key),
+                pct_monopolio=metricas.pct_monopolio.get(key),
+                pct_top_organo=metricas.pct_top_organo.get(key, 0.0),
+                ultima=metricas.ultima.get(key),
             )
         )
+    return entries
 
-    hhi = _compute_hhi(g["cuota"])
 
-    # % de licitaciones con un solo ofertante (sobre las que reportan
-    # ``n_ofertas_recibidas``). Bandera roja clásica de contratación pública.
-    total_lics = len(lics_con_ofertas)
-    pct_unica = (len(single_bid_lics) / total_lics * 100) if total_lics else 0.0
+def _calcular_pct_pyme(df: pd.DataFrame) -> float:
+    """Porcentaje de adjudicaciones a PYMEs en el ámbito."""
+    if "es_pyme" not in df.columns or df.empty:
+        return 0.0
+    pyme_vals = pd.to_numeric(df["es_pyme"], errors="coerce").fillna(0)
+    return float(pyme_vals.astype(bool).sum() / len(df) * 100)
 
-    # Scatter data: ticket_medio vs n_organos
+
+def _calcular_visualizaciones(
+    df: pd.DataFrame,
+    top_df: pd.DataFrame,
+    n_organos_map: Mapping[str, int],
+) -> _VisualizacionesCompetidores:
+    """Calcula scatter, heatmap CCAA x empresa y estacionalidad mensual."""
     scatter_data = [
         ScatterPoint(
             nombre=str(empresa),
             ticket_medio=float(importe or 0) / max(int(count), 1),
             n_organos=int(n_organos_map.get(str(group_key), 1)),
         )
-        for group_key, empresa, count, importe in g.head(filters.limit)[
+        for group_key, empresa, count, importe in top_df[
             [_GROUP_KEY, "empresa", "count", "importe"]
         ].itertuples(index=False, name=None)
     ]
@@ -637,8 +719,7 @@ def get_competitors(filters: CompetitorFilters) -> CompetitorResult:
     # dejaba vacío el panel de detalle para las posiciones 11..N.
     heatmap_ccaa: list[HeatmapCcaaCell] = []
     if "ccaa" in df.columns:
-        listed_groups = g.head(filters.limit)[_GROUP_KEY]
-        hm_df = df[df[_GROUP_KEY].isin(listed_groups)]
+        hm_df = df[df[_GROUP_KEY].isin(top_df[_GROUP_KEY])]
         hm_counts = (
             hm_df.groupby(["ccaa", _GROUP_KEY], observed=True)
             .agg(empresa=("empresa", "first"), count=(_GROUP_KEY, "count"))
@@ -651,13 +732,6 @@ def get_competitors(filters: CompetitorFilters) -> CompetitorResult:
             )
         ]
 
-    # pct_pyme
-    pct_pyme = 0.0
-    if "es_pyme" in df.columns:
-        pyme_vals = pd.to_numeric(df["es_pyme"], errors="coerce").fillna(0)
-        pct_pyme = float(pyme_vals.astype(bool).sum() / len(df) * 100) if len(df) > 0 else 0.0
-
-    # estacionalidad mensual
     estacionalidad: list[EstacionalidadEntry] = []
     if "fecha_adjudicacion" in df.columns:
         monthly = df.dropna(subset=["fecha_adjudicacion"]).copy()
@@ -679,18 +753,70 @@ def get_competitors(filters: CompetitorFilters) -> CompetitorResult:
                 )
             ]
 
+    return _VisualizacionesCompetidores(
+        scatter_data=scatter_data,
+        heatmap_ccaa=heatmap_ccaa,
+        estacionalidad=estacionalidad,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
+
+
+def get_competitors(
+    filters: CompetitorFilters,
+    incluir_graficos: bool = True,
+) -> CompetitorResult:
+    """Compute competitor rankings, HHI, and single-bid percentage.
+
+    Cuando ``incluir_graficos=False`` omite scatter, heatmap CCAA y
+    estacionalidad (devolviendo listas vacías en esos campos): sirve para
+    exportaciones tabulares donde esas visualizaciones se descartan.
+
+    Deliberadamente **no** excluye a la organización que consulta, aunque desde
+    S2.1 su identidad fiscal se conozca (``organization_nifs``). Esto es
+    análisis de mercado: la cuota, el HHI y el porcentaje de oferta única
+    describen un mercado del que la propia organización forma parte, y quitarla
+    de la muestra daría una concentración que no es la real y una cuota propia
+    que nadie podría leer. La exclusión pertenece a las listas que responden
+    «con quién ir» y «contra quién se va» —``services/competitive/socios.py``,
+    que sí la aplica— y no a la fotografía del mercado.
+    """
+    log.info("analytics_competitors_start", filters=filters.model_dump(exclude_none=True))
+    df, truncado = _load_df(filters)
+
+    if df.empty or "empresa" not in df.columns:
+        log.info("analytics_competitors_done", total=0, truncado=truncado)
+        return CompetitorResult(truncado=truncado)
+
+    total = len(df)
+    identity_by_group = _mapa_identidad(df)
+    g, total_importe = _agregar_competidores(df)
+    top_df = g.head(filters.limit)
+    metricas = _calcular_metricas_empresas(df)
+    entries = _construir_entradas(top_df, identity_by_group, metricas)
+    hhi = _compute_hhi(g["cuota"])
+    pct_pyme = _calcular_pct_pyme(df)
+    visualizaciones = (
+        _calcular_visualizaciones(df, top_df, metricas.n_organos)
+        if incluir_graficos
+        else _VisualizacionesCompetidores()
+    )
+
     result = CompetitorResult(
         competitors=entries,
         hhi=hhi,
-        pct_oferta_unica=pct_unica,
-        cobertura_ofertas_pct=cobertura_ofertas,
+        pct_oferta_unica=metricas.pct_oferta_unica,
+        cobertura_ofertas_pct=metricas.cobertura_ofertas_pct,
         total_adjudicaciones=total,
         total_empresas=len(g),
         importe_total=total_importe,
-        scatter_data=scatter_data,
-        heatmap_ccaa=heatmap_ccaa,
+        scatter_data=visualizaciones.scatter_data,
+        heatmap_ccaa=visualizaciones.heatmap_ccaa,
         pct_pyme=pct_pyme,
-        estacionalidad=estacionalidad,
+        estacionalidad=visualizaciones.estacionalidad,
         truncado=truncado,
     )
     log.info("analytics_competitors_done", total=total, hhi=hhi, truncado=truncado)

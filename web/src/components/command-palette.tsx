@@ -112,6 +112,9 @@ function looksLikeLicitacionId(value: string): boolean {
   return v.length >= 4 && /\d/.test(v) && /^[A-Za-z0-9][A-Za-z0-9\-_/.]+$/.test(v);
 }
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function CommandPalette() {
   const open = useUiStore((s) => s.commandOpen);
   // Mount the palette only while open so each launch starts with a clean query
@@ -133,14 +136,58 @@ function CommandPaletteInner() {
   const withFilters = useWithFilters();
   const filterParams = useFilterParams();
   const [search, setSearch] = React.useState("");
+  const dialogRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const busqueda = useBusquedaGlobal(search);
   const resultados = React.useMemo(() => busqueda.data?.resultados ?? [], [busqueda.data]);
 
-  // Focus the search field when the palette opens (a11y-friendly vs. autoFocus).
+  // Guarda el foco previo, enfoca el buscador al abrir y restaura el foco al cerrar.
   React.useEffect(() => {
+    const active = document.activeElement;
+    const previousFocus =
+      active instanceof HTMLElement || active instanceof SVGElement ? active : null;
     inputRef.current?.focus();
+    return () => {
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    };
   }, []);
+
+  // Cierre global con Escape y trampa de foco (Tab / Shift+Tab) dentro del diálogo.
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+        (el) => !el.hidden && el.tabIndex >= 0,
+      );
+      if (focusables.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [setOpen]);
 
   const run = React.useCallback(
     (action: () => void) => {
@@ -234,6 +281,7 @@ function CommandPaletteInner() {
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-[60] flex items-start justify-center p-4 pt-[12vh] sm:pt-[18vh]"
       role="dialog"
       aria-modal="true"
@@ -255,12 +303,6 @@ function CommandPaletteInner() {
         // modal, `shadow-lg`, igual que el diálogo.
         className="relative z-10 w-full max-w-xl overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg"
         loop
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            setOpen(false);
-          }
-        }}
       >
         <div className="border-divider flex items-center gap-2 border-b px-3">
           {/* Es un buscador: lupa, no destello. */}

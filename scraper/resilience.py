@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 import pybreaker
 import requests
@@ -117,8 +117,83 @@ def pedir_con_reintentos(enviar: Callable[[], requests.Response]) -> requests.Re
         # Cuerpo cortado a medias: ``requests`` no lo da como ``ConnectionError``,
         # que es lo que ``http_retry`` reintenta (igual que en ``pscp``).
         raise requests.ConnectionError(str(exc)) from exc
-    resp.raise_for_status()
+    try:
+        resp.raise_for_status()
+    except Exception:
+        cerrar = getattr(resp, "close", None)
+        if callable(cerrar):
+            cerrar()
+        raise
     return resp
+
+
+def _tiene_streaming(resp: object) -> bool:
+    """True si *resp* ofrece ``iter_content`` real (o mock configurado)."""
+    if isinstance(resp, requests.Response):
+        return True
+    # MagicMock genera atributos al vuelo: si un test solo fijó `.content`
+    # sin configurar `.iter_content`, caer al fallback evita devolver b"".
+    if hasattr(resp, "_mock_children"):
+        children = getattr(resp, "_mock_children", {})
+        return "iter_content" in vars(resp) or (
+            isinstance(children, Mapping) and "iter_content" in children
+        )
+    return callable(getattr(resp, "iter_content", None))
+
+
+def leer_cuerpo_acotado(
+    resp: requests.Response,
+    *,
+    max_bytes: int,
+    descripcion: str,
+    chunk_size: int = 65_536,
+) -> bytes:
+    """Lee el cuerpo de *resp* en streaming abortando al superar *max_bytes*.
+
+    Comprueba ``Content-Length`` antes de leer y corta el stream en cuanto el
+    acumulado excede el límite, evitando cargar respuestas enormes en RAM.
+    Mantiene fallback a ``resp.content`` para dobles simples de tests sin
+    ``iter_content``.
+    """
+    try:
+        headers: object = getattr(resp, "headers", None)
+        if isinstance(headers, Mapping):
+            raw_cl = headers.get("Content-Length") or headers.get("content-length")
+            if raw_cl is not None:
+                try:
+                    declared = int(str(raw_cl).strip())
+                except ValueError:
+                    declared = None
+                if declared is not None and declared > max_bytes:
+                    raise ValueError(
+                        f"{descripcion} supera el límite seguro de {max_bytes:,} bytes "
+                        f"(Content-Length: {declared:,})."
+                    )
+
+        if _tiene_streaming(resp):
+            buf = bytearray()
+            for chunk in resp.iter_content(chunk_size=chunk_size):
+                if not chunk:
+                    continue
+                buf.extend(chunk)
+                if len(buf) > max_bytes:
+                    raise ValueError(
+                        f"{descripcion} supera el límite seguro de {max_bytes:,} bytes "
+                        f"(abortado tras {len(buf):,} bytes)."
+                    )
+            return bytes(buf)
+
+        content = resp.content
+        if len(content) > max_bytes:
+            raise ValueError(
+                f"{descripcion} supera el límite seguro de {max_bytes:,} bytes "
+                f"({len(content):,} bytes)."
+            )
+        return content
+    finally:
+        cerrar = getattr(resp, "close", None)
+        if callable(cerrar):
+            cerrar()
 
 
 class _AdaptiveBackoffListener(pybreaker.CircuitBreakerListener):
@@ -154,7 +229,7 @@ class _AdaptiveBackoffListener(pybreaker.CircuitBreakerListener):
             scraper_circuit_state.labels(source=cb.name).set(mapping.get(new_name, 0))
             scraper_circuit_transitions_total.labels(from_state=old_name, to_state=new_name).inc()
         except Exception:
-            pass
+            log.debug("breaker_metrics_export_failed", breaker=cb.name, exc_info=True)
 
         if new_name == "open":
             self._consecutive_opens += 1

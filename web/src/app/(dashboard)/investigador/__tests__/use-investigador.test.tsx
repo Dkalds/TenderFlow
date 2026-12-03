@@ -49,6 +49,17 @@ vi.mock("@/hooks/use-ask", () => ({
   useAskModels: () => ({ data: ["modelo-a"] }),
 }));
 
+vi.mock("@/lib/auth", () => ({
+  useSession: () => ({
+    user: { user_id: 1, email: "ana@example.com", is_admin: false, mfa_required: false },
+    isLoading: false,
+    isAuthenticated: true,
+    isAdmin: false,
+    error: null,
+    refresh: vi.fn(),
+  }),
+}));
+
 import { MAX_EXPEDIENTES_ASISTENTE, useInvestigador } from "../_hooks/use-investigador";
 import { useAsistente } from "@/lib/asistente-store";
 

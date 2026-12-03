@@ -353,28 +353,72 @@ export function SimuladorPuntuacion({ licitacionId }: { licitacionId: string }) 
             </Button>
           </form>
 
-          {enviada && propio.data && !propio.data.sin_calculo && (
-            <p aria-live="polite" className="text-tf-body leading-relaxed">
-              {propio.data.escenarios?.map((e) => (
-                <span key={e.baja}>
-                  Con una baja del {pctDe(e.baja)} obtienes <strong>{puntos(e.puntos)}</strong>
-                  {propio.data.puntos_precio != null && ` de ${puntos(propio.data.puntos_precio)}`}{" "}
-                  puntos de precio.{e.temeraria && " Cae en temeridad: habría que justificarla."}{" "}
-                </span>
-              ))}
-              {propio.data.temeridad_sobre_media &&
-                propio.data.baja_media != null &&
-                propio.data.umbral_temeridad != null && (
-                  <>
-                    Con una baja media del {pctDe(propio.data.baja_media)}, es temeraria la baja
-                    por encima del {pctDe(propio.data.umbral_temeridad)}.{" "}
-                  </>
-                )}
-              {propio.data.hueco_vs_referencia != null && (
-                <Hueco hueco={propio.data.hueco_vs_referencia} />
-              )}
-            </p>
-          )}
+          {enviada &&
+            (propio.isError ? (
+              <PanelError
+                variant="inline"
+                className="py-0"
+                title="No se pudo simular tu baja"
+                error={propio.error}
+                onRetry={() => void propio.refetch()}
+              />
+            ) : propio.isPending || (propio.isPlaceholderData && !propio.data) ? (
+              <p role="status" className="text-tf-meta text-muted-foreground">
+                Calculando…
+              </p>
+            ) : propio.data ? (
+              propio.data.sin_calculo ? (
+                <div className="space-y-1">
+                  {propio.isPlaceholderData && (
+                    <p role="status" className="text-tf-meta text-muted-foreground">
+                      Calculando… (resultado de la simulación anterior)
+                    </p>
+                  )}
+                  <div
+                    aria-busy={propio.isPlaceholderData || undefined}
+                    className={cn(propio.isPlaceholderData && "opacity-50")}
+                  >
+                    <PanelEmpty
+                      size="sm"
+                      title="Sin puntos que simular"
+                      hint={MOTIVOS_SIN_CALCULO[propio.data.sin_calculo]}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {propio.isPlaceholderData && (
+                    <p role="status" className="text-tf-meta text-muted-foreground">
+                      Calculando… (resultado de la simulación anterior)
+                    </p>
+                  )}
+                  <p
+                    aria-live="polite"
+                    aria-busy={propio.isPlaceholderData || undefined}
+                    className={cn("text-tf-body leading-relaxed", propio.isPlaceholderData && "opacity-50")}
+                  >
+                    {propio.data.escenarios?.map((e) => (
+                      <span key={e.baja}>
+                        Con una baja del {pctDe(e.baja)} obtienes <strong>{puntos(e.puntos)}</strong>
+                        {propio.data.puntos_precio != null && ` de ${puntos(propio.data.puntos_precio)}`}{" "}
+                        puntos de precio.{e.temeraria && " Cae en temeridad: habría que justificarla."}{" "}
+                      </span>
+                    ))}
+                    {propio.data.temeridad_sobre_media &&
+                      propio.data.baja_media != null &&
+                      propio.data.umbral_temeridad != null && (
+                        <>
+                          Con una baja media del {pctDe(propio.data.baja_media)}, es temeraria la baja
+                          por encima del {pctDe(propio.data.umbral_temeridad)}.{" "}
+                        </>
+                      )}
+                    {propio.data.hueco_vs_referencia != null && (
+                      <Hueco hueco={propio.data.hueco_vs_referencia} />
+                    )}
+                  </p>
+                </div>
+              )
+            ) : null)}
         </>
       )}
     </section>

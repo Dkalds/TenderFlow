@@ -83,8 +83,8 @@ class _FilaFollowCruda(TypedDict):
     kind: str
     visibility: str
     channels_json: str | None
-    hasta: datetime | None
-    created_at: datetime
+    hasta: datetime | str | None
+    created_at: datetime | str
 
 
 class FollowRow(TypedDict):
@@ -139,7 +139,9 @@ def _fila(row: _FilaFollowCruda) -> FollowRow:
         "kind": row["kind"],
         "visibility": row["visibility"],
         "hasta": _iso(row["hasta"]),
-        "created_at": row["created_at"].isoformat(),
+        "created_at": (
+            creado.isoformat() if isinstance(creado := row["created_at"], datetime) else creado
+        ),
         "channels": canales,
     }
 
@@ -240,6 +242,61 @@ def olvidar(
         return False
 
 
+def listar_con_total(
+    *,
+    user_id: int,
+    organization_id: int | None = None,
+    target_type: str | None = None,
+    kind: str = "seguir",
+    vigentes: bool = True,
+    limit: int = 1000,
+    offset: int = 0,
+) -> tuple[list[FollowRow], int]:
+    """Seguimientos de la ventana solicitada junto con el total real sin truncar.
+
+    Usa ``COUNT(*) OVER()`` para resolver filas y total en una sola consulta en
+    el caso común; cuando ``offset > 0`` cae pasado el final y la ventana sale
+    vacía, calcula ``COUNT(*)`` en la misma conexión de lectura.
+    """
+    condiciones = [f"({_IDENT} OR (organization_id = %s AND visibility = 'organization'))"]
+    filtro_params: list[object] = [user_id, user_id, organization_id]
+    condiciones.append("kind = %s")
+    filtro_params.append(kind)
+    if target_type is not None:
+        condiciones.append("target_type = %s")
+        filtro_params.append(target_type)
+    if vigentes:
+        condiciones.append("(hasta IS NULL OR hasta > now())")
+
+    where_sql = " AND ".join(condiciones)
+    limite = max(1, min(int(limit), 5000))
+    desplazamiento = max(0, int(offset))
+
+    with connect_read() as c:
+        filas = rows_to_dicts(
+            c.execute(
+                f"SELECT {_COLS}, COUNT(*) OVER() AS _total_count "
+                f"FROM follows WHERE {where_sql} "
+                "ORDER BY created_at DESC, id DESC LIMIT %s OFFSET %s",
+                tuple([*filtro_params, limite, desplazamiento]),
+            )
+        )
+        if filas:
+            total = int(filas[0]["_total_count"])
+        elif desplazamiento > 0:
+            fila_total = c.execute(
+                f"SELECT COUNT(*) FROM follows WHERE {where_sql}",
+                tuple(filtro_params),
+            ).fetchone()
+            total = int(fila_total[0]) if fila_total else 0
+        else:
+            total = 0
+
+    for fila in filas:
+        fila.pop("_total_count", None)
+    return [_fila(f) for f in typed_rows(_FilaFollowCruda, filas)], total
+
+
 def listar(
     *,
     user_id: int,
@@ -248,6 +305,7 @@ def listar(
     kind: str = "seguir",
     vigentes: bool = True,
     limit: int = 1000,
+    offset: int = 0,
 ) -> list[FollowRow]:
     """Seguimientos del usuario, y los compartidos de su organización.
 
@@ -256,29 +314,16 @@ def listar(
     borrado, y la fila se conserva para poder decir «lo descartaste el día X».
     Pedir `vigentes=False` es lo que quiere la auditoría, no la interfaz.
     """
-    condiciones = [f"({_IDENT} OR (organization_id = %s AND visibility = 'organization'))"]
-    params: list[object] = [user_id, user_id, organization_id]
-    condiciones.append("kind = %s")
-    params.append(kind)
-    if target_type is not None:
-        condiciones.append("target_type = %s")
-        params.append(target_type)
-    if vigentes:
-        condiciones.append("(hasta IS NULL OR hasta > now())")
-    params.append(max(1, min(int(limit), 5000)))
-
-    with connect_read() as c:
-        filas = typed_rows(
-            _FilaFollowCruda,
-            rows_to_dicts(
-                c.execute(
-                    f"SELECT {_COLS} FROM follows WHERE {' AND '.join(condiciones)} "
-                    "ORDER BY created_at DESC, id DESC LIMIT %s",
-                    tuple(params),
-                )
-            ),
-        )
-    return [_fila(f) for f in filas]
+    items, _total = listar_con_total(
+        user_id=user_id,
+        organization_id=organization_id,
+        target_type=target_type,
+        kind=kind,
+        vigentes=vigentes,
+        limit=limit,
+        offset=offset,
+    )
+    return items
 
 
 def seguidores(target_type: str, target_id: str, *, kind: str = "seguir") -> list[FollowRow]:
@@ -358,7 +403,13 @@ class FavoritoListado(TypedDict):
     fecha_publicacion: str | None
 
 
-def favoritos_desde_follows(organization_id: int, user_id: int) -> list[FavoritoListado]:
+def favoritos_desde_follows(
+    organization_id: int,
+    user_id: int,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[FavoritoListado]:
     """Forma de ``WatchlistRepository.list_items``, con la pertenencia de ``follows``.
 
     Mismo ámbito que la gemela: la organización activa, y dentro de ella lo
@@ -366,22 +417,28 @@ def favoritos_desde_follows(organization_id: int, user_id: int) -> list[Favorito
     origen si existe; si no, el de ``follows`` —el DTO lo exige entero y el
     frontend sólo lo usa como clave de fila—.
     """
+    sql = (
+        "SELECT COALESCE(wi.id, f.id) AS id, f.target_id AS id_externo, "
+        "       f.created_at, f.organization_id, f.visibility, wi.nota, "
+        "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
+        "FROM follows f "
+        "LEFT JOIN watchlist_items wi "
+        "  ON wi.id_externo = f.target_id AND wi.user_key = f.user_key "
+        "LEFT JOIN licitaciones l ON l.id_externo = f.target_id "
+        "WHERE f.target_type = 'licitacion' AND f.kind = 'seguir' "
+        "AND f.organization_id = %s AND (f.visibility = 'organization' OR "
+        "(f.user_id = %s OR (f.user_id IS NULL AND f.user_key = clave_legada_de_usuario(%s)))) "
+        "ORDER BY f.created_at DESC, f.id DESC"
+    )
+    params: list[object] = [organization_id, user_id, user_id]
+    if limit is not None:
+        sql += " LIMIT %s OFFSET %s"
+        params.extend([max(1, int(limit)), max(0, int(offset))])
+    elif offset > 0:
+        sql += " OFFSET %s"
+        params.append(int(offset))
     with connect_read() as c:
-        cur = c.execute(
-            "SELECT COALESCE(wi.id, f.id) AS id, f.target_id AS id_externo, "
-            "       f.created_at, f.organization_id, f.visibility, wi.nota, "
-            "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
-            "FROM follows f "
-            "LEFT JOIN watchlist_items wi "
-            "  ON wi.id_externo = f.target_id AND wi.user_key = f.user_key "
-            "LEFT JOIN licitaciones l ON l.id_externo = f.target_id "
-            "WHERE f.target_type = 'licitacion' AND f.kind = 'seguir' "
-            "AND f.organization_id = %s AND (f.visibility = 'organization' OR "
-            "(f.user_id = %s OR (f.user_id IS NULL AND f.user_key = clave_legada_de_usuario(%s)))) "
-            "ORDER BY f.created_at DESC, f.id DESC",
-            (organization_id, user_id, user_id),
-        )
-        return typed_rows(FavoritoListado, rows_to_dicts(cur))
+        return typed_rows(FavoritoListado, rows_to_dicts(c.execute(sql, tuple(params))))
 
 
 class EmpresaSeguida(TypedDict):

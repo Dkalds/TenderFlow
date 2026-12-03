@@ -57,7 +57,10 @@ no una baja inflada contra el presupuesto total.
 
 from __future__ import annotations
 
-from typing import Any, TypedDict, cast
+from typing import TYPE_CHECKING, Any, TypedDict, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
@@ -1156,7 +1159,11 @@ def guardar_ml_proba(pares: list[tuple[float, str]]) -> int:
 
 
 def filas_pendientes_ml_tecnologias(
-    *, force: bool = False, licitacion_ids: list[str] | None = None
+    *,
+    force: bool = False,
+    licitacion_ids: list[str] | None = None,
+    after_id: str | None = None,
+    limit: int | None = None,
 ) -> list[dict[str, Any]]:
     """Licitaciones que ``precompute_ml_tecnologias`` tiene que puntuar.
 
@@ -1167,18 +1174,66 @@ def filas_pendientes_ml_tecnologias(
     :func:`guardar_scores_tecnologia`, así que no vuelve a salir aquí.
 
     Con ``licitacion_ids`` devuelve exactamente esas, puntuadas o no.
+    ``after_id`` y ``limit`` permiten leer por cursor (``id_externo > %s
+    ORDER BY id_externo LIMIT %s``) desde :func:`iter_filas_pendientes_ml_tecnologias`.
     """
+    clausulas: list[str] = []
+    params: list[object] = []
     if licitacion_ids is not None:
-        where, params = " WHERE id_externo = ANY(%s)", [list(licitacion_ids)]
-    else:
-        where, params = ("" if force else " WHERE ml_proba_max IS NULL"), []
+        clausulas.append("id_externo = ANY(%s)")
+        params.append(list(licitacion_ids))
+    elif not force:
+        clausulas.append("ml_proba_max IS NULL")
+    if after_id is not None:
+        clausulas.append("id_externo > %s")
+        params.append(after_id)
+    where = f" WHERE {' AND '.join(clausulas)}" if clausulas else ""
+    tail = ""
+    if after_id is not None or limit is not None:
+        tail = " ORDER BY id_externo"
+    if limit is not None:
+        tail += " LIMIT %s"
+        params.append(max(1, int(limit)))
     with connect_read() as c:
         return rows_to_dicts(
             c.execute(
-                "SELECT id_externo, titulo, descripcion, cpv, importe FROM licitaciones" + where,
+                "SELECT id_externo, titulo, descripcion, cpv, importe FROM licitaciones"
+                + where
+                + tail,
                 params,
             )
         )
+
+
+def iter_filas_pendientes_ml_tecnologias(
+    *,
+    force: bool = False,
+    licitacion_ids: list[str] | None = None,
+    batch_size: int = 500,
+) -> Iterator[dict[str, object]]:
+    """Generador paginado por cursor de las filas pendientes para ``ml_tecnologias``.
+
+    Lee por bloques ``WHERE ... id_externo > %s ORDER BY id_externo LIMIT %s``
+    sin materializar toda la tabla en memoria. Comparte el criterio exacto con
+    :func:`filas_pendientes_ml_tecnologias`.
+    """
+    if licitacion_ids is not None and not licitacion_ids:
+        return
+    tamano = max(1, int(batch_size))
+    ultimo_id = ""
+    while True:
+        lote = filas_pendientes_ml_tecnologias(
+            force=force,
+            licitacion_ids=licitacion_ids,
+            after_id=ultimo_id,
+            limit=tamano,
+        )
+        if not lote:
+            return
+        yield from lote
+        if len(lote) < tamano:
+            return
+        ultimo_id = str(lote[-1]["id_externo"])
 
 
 def guardar_scores_tecnologia(

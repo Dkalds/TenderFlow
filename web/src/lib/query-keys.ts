@@ -236,7 +236,6 @@ export const radarKeys = {
 // ---------------------------------------------------------------------------
 
 export const askKeys = {
-  all: ["ask"] as const,
   /**
    * Catálogo de modelos LLM. Una sola clave **y una sola `queryFn`**: la
    * tipada de `hooks/use-ask.ts`. La copia sin tipar de `investigador` se
@@ -263,12 +262,20 @@ export const investigadorKeys = {
 // ---------------------------------------------------------------------------
 
 export const watchlistKeys = {
-  all: ["watchlist"] as const,
   items: ["watchlist-items"] as const,
   rules: ["watchlist-rules"] as const,
   combined: (ruleIds: string) => ["watchlist-combined", ruleIds] as const,
   /** Empresas seguidas (`GET /competitive/watchlist`). */
   empresas: ["watchlist-empresas"] as const,
+};
+
+/**
+ * Seguimiento unificado (`GET /follows`, ADR-031): clave por `(tipo, signo)`
+ * para que seguir un recurso no invalide listas de otro tipo.
+ */
+export const followKeys = {
+  all: ["follows"] as const,
+  lista: (tipo: string, kind = "seguir") => ["follows", tipo, kind] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -324,7 +331,8 @@ export const competitiveKeys = {
   contraMi: (empresaKey: string, organizationId: OrganizacionDeClave, meses: number, grupo: string | null = null) =>
     ["competitive", "contra-mi", empresaKey, organizationId, meses, grupo] as const,
   /** Socios de UTE de un segmento (`GET /competitive/partners`, F3.3). */
-  partners: (cpv: string | null, ccaa: string | null) => ["competitive", "partners", cpv, ccaa] as const,
+  partners: (cpv: string | null, ccaa: string | null, limite: number) =>
+    ["competitive", "partners", cpv, ccaa, limite] as const,
   /**
    * Competencia esperada de un expediente
    * (`GET /licitaciones/{id}/competencia-esperada`). Lleva la organización: la
@@ -366,7 +374,11 @@ export const searchKeys = {
 
 export const pursuitKeys = {
   all: PURSUITS_RAIZ,
+  /** Prefijo de todos los listados/tableros de oportunidades (`pursuitKeys.list`). */
+  lists: ["pursuits", "list"] as const,
   list: (filters: object) => ["pursuits", "list", filters] as const,
+  /** Prefijo de `licitaciones`: invalida el índice de expedientes con oportunidad. */
+  licitacionesTodas: ["pursuits", "licitaciones"] as const,
   /** Todos los `licitacion_id` con oportunidad (`useLicitacionesConPursuit`, todas las páginas). */
   licitaciones: (organizationId: OrganizacionDeClave) => ["pursuits", "licitaciones", organizationId] as const,
   detail: (id: string) => ["pursuits", "detail", id] as const,
@@ -425,10 +437,12 @@ export const pursuitKeys = {
    * Cuelga de la raíz `pursuits` como las tareas: son trabajo de la oportunidad.
    */
   adjuntos: (pursuitId: number | string) => ["pursuits", "adjuntos", String(pursuitId)] as const,
+  /** Prefijo de `miBaja` para invalidar sin acoplarse a una sola organización. */
+  miBajaTodas: ["pursuits", "mi-baja"] as const,
   /**
    * «Mi baja frente al mercado» de la organización (`GET /pursuits/mi-baja`,
    * C6.5). Bajo la raíz `pursuits`: fijar una oferta presentada cambia la
-   * media, y las mutaciones de pursuits ya invalidan por ese prefijo.
+   * media.
    */
   miBaja: (organizationId: OrganizacionDeClave) => ["pursuits", "mi-baja", organizationId] as const,
   /**
@@ -439,10 +453,11 @@ export const pursuitKeys = {
   /**
    * Propuesta de pesos a partir de los cierres con desglose sellado
    * (`GET /pursuits/weights-proposal`, S3.3). Cuelga de la raíz `pursuits`
-   * a propósito: cerrar una oportunidad cambia su base, y la invalidación
-   * por prefijo que ya hacen las mutaciones de pursuits la alcanza.
+   * a propósito: cerrar una oportunidad cambia su base.
    */
   weightsProposal: ["pursuits", "weights-proposal"] as const,
+  /** Prefijo de `direccion` para invalidar cualquier ventana de fechas. */
+  direccionTodos: ["pursuits", "direccion"] as const,
   /**
    * Cuadro de mando de Dirección (`GET /pursuits/direccion`, F4.2), por
    * organización y ventana de cierres. Lleva la organización porque sin ella
@@ -453,12 +468,16 @@ export const pursuitKeys = {
    */
   direccion: (organizationId: OrganizacionDeClave, desde: string | null = null, hasta: string | null = null) =>
     ["pursuits", "direccion", organizationId, desde, hasta] as const,
+  /** Prefijo de `direccionCarga`. */
+  direccionCargaTodas: ["pursuits", "direccion-carga"] as const,
   /**
    * Carga del equipo (`GET /pursuits/direccion/carga`): quién tiene qué
    * abierto. Cuelga de `pursuits`: asignar, mover o cerrar una oportunidad
    * cambia la carga de alguien.
    */
   direccionCarga: (organizationId: OrganizacionDeClave) => ["pursuits", "direccion-carga", organizationId] as const,
+  /** Prefijo de `actividad` para invalidar cualquier filtro de usuario. */
+  actividadTodas: ["pursuits", "actividad"] as const,
   /**
    * Feed de actividad del equipo (`GET /pursuits/actividad`, F4.5), por
    * organización y persona filtrada. Cuelga de `pursuits`: cada mutación de una
@@ -466,6 +485,8 @@ export const pursuitKeys = {
    */
   actividad: (organizationId: OrganizacionDeClave, usuario: number | null) =>
     ["pursuits", "actividad", organizationId, usuario] as const,
+  /** Prefijo de `kit` para una oportunidad concreta, sin acoplarse a la organización. */
+  kits: (pursuitId: string | number) => ["pursuits", "kit", String(pursuitId)] as const,
   /**
    * Kit de presentación de una oportunidad (`GET /pursuits/{id}/kit`, F2.3).
    * Cuelga de `pursuits`: asignar un documento crea una tarea y cambia la
@@ -473,6 +494,8 @@ export const pursuitKeys = {
    */
   kit: (pursuitId: number | string, organizationId: OrganizacionDeClave) =>
     ["pursuits", "kit", String(pursuitId), organizationId] as const,
+  /** Prefijo de cartera, su resumen y su cronología de eventos. */
+  carteraTodas: ["pursuits", "cartera"] as const,
   /** Contratos ganados en ejecución (`GET /pursuits/cartera`, F4.3). */
   cartera: (organizationId: OrganizacionDeClave) => ["pursuits", "cartera", organizationId] as const,
   /**
@@ -610,7 +633,6 @@ export const featureFlagKeys = {
 };
 
 export const renovacionesKeys = {
-  all: ["renovaciones"] as const,
   lista: (meses: number, tecnologia: string | null) => ["renovaciones", meses, tecnologia] as const,
   resumen: (meses: number, tecnologia: string | null) => ["renovaciones-resumen", meses, tecnologia] as const,
 };
@@ -645,4 +667,10 @@ export const gobiernoOrgKeys = {
     ["gobierno-organizacion", "pesos-go-no-go", organizationId] as const,
   auditoria: (organizationId: OrganizacionDeClave, desde: string | null, hasta: string | null) =>
     ["gobierno-organizacion", "auditoria", organizationId, desde, hasta] as const,
+};
+
+/** Programación del informe semanal por organización (`GET|PUT /organizations/{id}/report-schedule`, T6). */
+export const reportScheduleKeys = {
+  all: ["report-schedule"] as const,
+  detail: (organizationId: OrganizacionDeClave) => ["report-schedule", organizationId] as const,
 };

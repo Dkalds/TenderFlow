@@ -25,6 +25,7 @@ import atexit
 import os
 import threading
 from collections import deque
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -32,11 +33,37 @@ from observability.logging import get_logger
 
 log = get_logger(__name__)
 
+# ``psycopg.connect(url, **kwargs)`` declara parámetros keyword-only de tipos
+# heterogéneos (``autocommit: bool``, ``row_factory``, …); desempaquetar
+# ``**kwargs`` bajo mypy strict exige ``Any`` en el valor del mapeo.
+PgConnectKwargs = Mapping[str, Any]
+
+_database_url_fn: Callable[[], str] | None = None
+_connect_kwargs_fn: Callable[[str], PgConnectKwargs] | None = None
+
+
+def register_pg_config(
+    database_url_fn: Callable[[], str] | None,
+    connect_kwargs_fn: Callable[[str], PgConnectKwargs] | None,
+) -> tuple[Callable[[], str] | None, Callable[[str], PgConnectKwargs] | None]:
+    """Registra los proveedores de DSN y kwargs libpq para :func:`_flush_postgres`.
+
+    Invierte ``observability/ops_events.py -> db.connection``: ``db/connection.py``
+    registra sus wrappers al importarse para que el flush efímero comparta CA y
+    parámetros con el pool sin importar ``db.*``. Devuelve el par anterior.
+    """
+    global _database_url_fn, _connect_kwargs_fn
+    anterior = (_database_url_fn, _connect_kwargs_fn)
+    _database_url_fn = database_url_fn
+    _connect_kwargs_fn = connect_kwargs_fn
+    return anterior
+
+
 # ---------------------------------------------------------------------------
 # Buffer en memoria
 # ---------------------------------------------------------------------------
 
-_buffer: deque[dict[str, Any]] = deque(maxlen=200)
+_buffer: deque[dict[str, object]] = deque(maxlen=200)
 _lock = threading.Lock()
 _atexit_registered = False
 
@@ -63,7 +90,7 @@ def record_event(
     ts = datetime.now(UTC).isoformat()
     plane = os.environ.get("SCHEDULER_PLANE", "")
     pid = os.getpid()
-    entry: dict[str, Any] = {
+    entry: dict[str, object] = {
         "ts": ts,
         "event_type": event_type,
         "value": value,
@@ -121,7 +148,7 @@ def _avisar_flush_fallido(exc: Exception, *, perdidos: int) -> None:
     )
 
 
-def _flush_postgres(rows: list[dict[str, Any]]) -> None:
+def _flush_postgres(rows: list[dict[str, object]]) -> None:
     """Escribe el buffer en Postgres con una conexion efimera propia.
 
     Antes esta funcion escribia SIEMPRE con ``libsql`` contra un fichero SQLite
@@ -132,17 +159,21 @@ def _flush_postgres(rows: list[dict[str, Any]]) -> None:
     persistencia llevaban sin señal desde el cutover. Como ``flush_events``
     traga todos los errores, el fallo era invisible.
     """
-    import psycopg
+    database_url_fn = _database_url_fn
+    connect_kwargs_fn = _connect_kwargs_fn
+    if database_url_fn is None or connect_kwargs_fn is None:
+        log.debug("ops_events_pg_config_not_registered")
+        return
 
-    from db.connection import _database_url, _pg_connect_kwargs
+    import psycopg
 
     # Conexion directa sin pool: flush_events puede llamarse desde atexit,
     # cuando el pool ya esta cerrado. Con los mismos parametros libpq que el
     # pool: sin ``sslrootcert``, ``sslmode=verify-full`` no encuentra la CA de
     # ``DATABASE_SSL_ROOT_CERT`` (es una ruta, no va en la URL) y la conexion
     # fallaba siempre en produccion, con la tabla vacia desde el cutover.
-    url = _database_url()
-    kwargs = {**_pg_connect_kwargs(url), "connect_timeout": 5}
+    url = database_url_fn()
+    kwargs = {**connect_kwargs_fn(url), "connect_timeout": 5}
     with psycopg.connect(url, **kwargs) as conn:
         conn.execute("SET statement_timeout = 2000")
         conn.cursor().executemany(

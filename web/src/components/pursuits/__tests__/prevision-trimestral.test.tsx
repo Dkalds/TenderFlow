@@ -5,7 +5,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 
-import { PrevisionTrimestral, trimestreDe } from "@/components/pursuits/prevision-trimestral";
+import { PrevisionTrimestral } from "@/components/pursuits/prevision-trimestral";
+import { trimestreDe } from "@/lib/utils";
 
 afterEach(cleanup);
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 from typing import Final
 
 from sqlalchemy import select
@@ -18,9 +19,11 @@ from db.repositories.licitaciones.filas import (
     ZonaIncertidumbreRow,
 )
 from observability.logging import get_logger
+from shared.types import JsonDict
 
 # El nombre de antes de partir el módulo: `logger` sale en cada línea de log.
 log = get_logger("db.repositories.licitaciones")
+_RNG = secrets.SystemRandom()
 
 
 #: Prefijo de ``ml_feedback.source`` con el que se guardan los reportes de dato
@@ -286,22 +289,75 @@ class MlMixin:
         return salida
 
     def get_unlabelled_random(self, limit: int = 20) -> list[CandidatoEtiquetadoRow]:
-        """Muestra aleatoria sin etiquetar. Mismo criterio que
-        :meth:`get_unlabelled_candidates`: se excluyen las etiquetas (humanas y
-        de LLM), no los reportes de dato."""
+        """Muestra aleatoria sin etiquetar sin ``ORDER BY RANDOM()`` global.
+
+        Mismo criterio que :meth:`get_unlabelled_candidates`: se excluyen las
+        etiquetas (humanas y de LLM), no los reportes de dato.
+
+        En tablas grandes muestrea bloques aleatorios con ``TABLESAMPLE SYSTEM``
+        dimensionado desde ``pg_class.reltuples`` y elige hasta ``limit`` filas
+        en Python; en tablas pequeñas (tests) o cuando el muestreo no alcanza
+        ``limit``, completa con una lectura acotada por ``LIMIT`` para devolver
+        siempre hasta ``limit`` filas únicas y válidas sin fallar en tablas
+        vacías o diminutas.
+        """
+        if limit <= 0:
+            return []
+        limite = int(limit)
+        ventana = max(limite * 10, 200)
+        cols = (
+            "SELECT l.id_externo, l.titulo, l.descripcion, l.cpv, l.importe, "
+            "l.organo_contratacion, l.ccaa, l.fecha_publicacion, l.url, "
+            "l.tecnologia, l.ml_tecnologias, l.ml_proba_max, l.ml_tech_principal "
+        )
+        filtro_sin_etiqueta = (
+            "WHERE NOT EXISTS ("
+            "  SELECT 1 FROM ml_feedback f "
+            "  WHERE f.expediente = l.id_externo "
+            f"    AND f.source NOT LIKE '{PREFIJO_REPORTE}%%'"
+            ") "
+        )
+        filas: list[JsonDict] = []
+        vistas: set[str] = set()
+
         with connect_read() as c:
-            cur = c.execute(
-                "SELECT l.id_externo, l.titulo, l.descripcion, l.cpv, l.importe, "
-                "l.organo_contratacion, l.ccaa, l.fecha_publicacion, l.url, "
-                "l.tecnologia, l.ml_tecnologias, l.ml_proba_max, l.ml_tech_principal "
-                "FROM licitaciones l "
-                "LEFT JOIN ml_feedback f "
-                f"  ON l.id_externo = f.expediente AND f.source NOT LIKE '{PREFIJO_REPORTE}%%' "
-                "WHERE f.expediente IS NULL "
-                "ORDER BY RANDOM() LIMIT %s",
-                (limit,),
-            )
-            return typed_rows(CandidatoEtiquetadoRow, rows_to_dicts(cur))
+            est_row = c.execute(
+                "SELECT GREATEST(reltuples, 0)::bigint "
+                "FROM pg_class WHERE oid = 'licitaciones'::regclass"
+            ).fetchone()
+            est_rows = int(est_row[0]) if est_row and est_row[0] is not None else 0
+
+            if est_rows > ventana * 4:
+                pct = min(100.0, max(0.05, (ventana * 4.0 / est_rows) * 100.0))
+                cur = c.execute(
+                    f"{cols}FROM licitaciones l TABLESAMPLE SYSTEM (%s::real) "
+                    f"{filtro_sin_etiqueta}LIMIT %s",
+                    (pct, ventana),
+                )
+                for row in rows_to_dicts(cur):
+                    ident = str(row["id_externo"])
+                    if ident not in vistas:
+                        vistas.add(ident)
+                        filas.append(row)
+
+            if len(filas) < limite:
+                cur = c.execute(
+                    f"{cols}FROM licitaciones l {filtro_sin_etiqueta}LIMIT %s",
+                    (ventana,),
+                )
+                for row in rows_to_dicts(cur):
+                    ident = str(row["id_externo"])
+                    if ident not in vistas:
+                        vistas.add(ident)
+                        filas.append(row)
+
+        if len(filas) > limite:
+            seleccion = _RNG.sample(filas, limite)
+        else:
+            seleccion = list(filas)
+            if len(seleccion) > 1:
+                _RNG.shuffle(seleccion)
+        return typed_rows(CandidatoEtiquetadoRow, seleccion)
 
     def tech_scores_for(self, id_externo: str) -> list[TechScoreRow]:
         """Devuelve scores por tecnología desde ``licitacion_tecnologia_score``."""

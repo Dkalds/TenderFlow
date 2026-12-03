@@ -13,6 +13,7 @@ filtros que justifiquen agruparlas en un repository.
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from typing import TYPE_CHECKING, TypedDict, TypeVar, cast
 
@@ -21,7 +22,7 @@ from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_w
 from db.repositories.base import rows_to_dicts, typed_rows
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping, Sequence
 
     from db.connection import _PgConnAdapter
 
@@ -36,6 +37,20 @@ class FilaHistorialPendiente(TypedDict):
     captured_at: object  # texto ISO o timestamp según la revisión; se usa con str()[:10]
     snapshot_json: str
     changed_fields: str | None
+
+
+class EventoContratoPendiente(TypedDict):
+    """Un evento derivado pendiente de persistir en ``contrato_eventos``."""
+
+    licitacion_id: str
+    tipo: str
+    fecha: str
+    campo: str
+    valor_antes: str | None
+    valor_despues: str | None
+    importe_delta: float | None
+    detalle: str
+    history_id: int
 
 
 #: Columnas de la fila actual de ``licitaciones`` que hacen de estado «después»
@@ -94,6 +109,66 @@ def estado_actual(conn: _PgConnAdapter, id_externo: str) -> dict[str, object] | 
     return dict(zip(COLUMNAS_ESTADO_ACTUAL, fila, strict=False))
 
 
+def estados_actuales(
+    conn: _PgConnAdapter, ids_externos: Sequence[str]
+) -> dict[str, dict[str, object]]:
+    """Precarga :data:`COLUMNAS_ESTADO_ACTUAL` de varias licitaciones en una sola consulta."""
+    ids = list(dict.fromkeys(ids_externos))
+    if not ids:
+        return {}
+    filas = conn.execute(
+        "SELECT id_externo, "
+        + ", ".join(COLUMNAS_ESTADO_ACTUAL)
+        + " FROM licitaciones WHERE id_externo = ANY(%s)",
+        (ids,),
+    ).fetchall()
+    return {
+        str(fila[0]): dict(zip(COLUMNAS_ESTADO_ACTUAL, fila[1:], strict=False)) for fila in filas
+    }
+
+
+def siguientes_snapshots_post_lote(
+    conn: _PgConnAdapter, ultimos_por_expediente: Mapping[str, int]
+) -> dict[str, dict[str, object]]:
+    """Primer snapshot posterior en ``licitaciones_history`` para cada ``(id_externo, max_id)``.
+
+    Evita que un cambio partido entre dos lotes salte directamente a la fila
+    actual de ``licitaciones`` perdiendo estados intermedios (p. ej.
+    ``PUB -> ADJ -> RES``).
+    """
+    if not ultimos_por_expediente:
+        return {}
+    ids = list(ultimos_por_expediente.keys())
+    max_ids = [int(ultimos_por_expediente[k]) for k in ids]
+    filas = conn.execute(
+        "SELECT DISTINCT ON (h.id_externo) h.id_externo, h.snapshot_json "
+        "FROM licitaciones_history h "
+        "JOIN (SELECT * FROM unnest(%s::text[], %s::bigint[])) AS p(id_externo, max_id) "
+        "  ON h.id_externo = p.id_externo AND h.id > p.max_id "
+        "ORDER BY h.id_externo, h.id ASC",
+        (ids, max_ids),
+    ).fetchall()
+    resultado: dict[str, dict[str, object]] = {}
+    for ext_id, raw_snapshot in filas:
+        try:
+            parsed = json.loads(str(raw_snapshot))
+        except (TypeError, ValueError):
+            continue
+        if isinstance(parsed, dict):
+            resultado[str(ext_id)] = parsed
+    return resultado
+
+
+_INSERT_EVENTO_SQL = (
+    "INSERT INTO contrato_eventos "
+    "(licitacion_id, tipo, fecha, campo, valor_antes, valor_despues, "
+    " importe_delta, detalle, history_id) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
+    "ON CONFLICT (history_id, tipo, COALESCE(campo, '')) "
+    "WHERE history_id IS NOT NULL DO NOTHING"
+)
+
+
 def insertar_evento(
     conn: _PgConnAdapter,
     *,
@@ -113,12 +188,7 @@ def insertar_evento(
     ``idx_eventos_dedupe`` convierte el segundo ``INSERT`` en un no-op.
     """
     conn.execute(
-        "INSERT INTO contrato_eventos "
-        "(licitacion_id, tipo, fecha, campo, valor_antes, valor_despues, "
-        " importe_delta, detalle, history_id) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) "
-        "ON CONFLICT (history_id, tipo, COALESCE(campo, '')) "
-        "WHERE history_id IS NOT NULL DO NOTHING",
+        _INSERT_EVENTO_SQL,
         (
             licitacion_id,
             tipo,
@@ -130,6 +200,29 @@ def insertar_evento(
             detalle,
             history_id,
         ),
+    )
+
+
+def insertar_eventos(conn: _PgConnAdapter, eventos: Sequence[EventoContratoPendiente]) -> None:
+    """Escribe un lote de eventos en bloque; idempotente por ``(history_id, tipo, campo)``."""
+    if not eventos:
+        return
+    conn.executemany(
+        _INSERT_EVENTO_SQL,
+        [
+            (
+                ev["licitacion_id"],
+                ev["tipo"],
+                ev["fecha"],
+                ev["campo"],
+                ev["valor_antes"],
+                ev["valor_despues"],
+                ev["importe_delta"],
+                ev["detalle"],
+                ev["history_id"],
+            )
+            for ev in eventos
+        ],
     )
 
 

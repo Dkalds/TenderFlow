@@ -237,14 +237,28 @@ def _respuesta(resultado: Mapping[str, JSONValue]) -> CallToolResult:
     )
 
 
-async def _auditar(
-    nombre: str,
-    user_id: int | None,
+def _preparar_respuesta(
+    resultado: Mapping[str, JSONValue],
+    validador: TypeAdapter[object] | None,
+    *,
+    texto_de_terceros: bool,
+) -> tuple[CallToolResult, int | None]:
+    """Valida contra ``outputSchema`` y serializa ambas representaciones MCP fuera del loop."""
+    if validador is not None:
+        _validar_salida(validador, resultado)
+    n_filas = _contar_filas(resultado)
+    if texto_de_terceros:
+        resultado = {MARCA_NO_CONFIABLE: True, **resultado}
+    return _respuesta(resultado), n_filas
+
+
+def _construir_detalle_auditoria(
     argumentos: Mapping[str, object],
     n_filas: int | None,
     duracion_ms: int,
     error: str | None,
-) -> None:
+) -> dict[str, object]:
+    """Serializa y acota ``argumentos`` y el ``detail`` de auditoría (CPU/JSON en hilo)."""
     # Ida y vuelta por JSON con `default=str`: un argumento que el SDK no validó
     # (llamada rechazada) puede no ser serializable tal cual. Cada texto se
     # recorta: el SDK admite cuerpos de hasta 4 MiB y lo rechazado por el
@@ -266,10 +280,36 @@ async def _auditar(
             if maximo == 0 or len(json.dumps(detalle, ensure_ascii=False)) <= MAX_CHARS_DETALLE:
                 break
             maximo //= 2
+    return detalle
+
+
+def _auditar_sync(
+    nombre: str,
+    user_id: int | None,
+    argumentos: Mapping[str, object],
+    n_filas: int | None,
+    duracion_ms: int,
+    error: str | None,
+) -> None:
+    detalle = _construir_detalle_auditoria(argumentos, n_filas, duracion_ms, error)
+    auditar_oauth(f"mcp.{nombre}", user_id, detalle)
+
+
+async def _auditar(
+    nombre: str,
+    user_id: int | None,
+    argumentos: Mapping[str, object],
+    n_filas: int | None,
+    duracion_ms: int,
+    error: str | None,
+) -> None:
     # Blindado frente a la cancelación: si el cliente corta a mitad de la
-    # llamada, la auditoría de lo que ya se ejecutó se escribe igual.
+    # llamada, el recorte JSON y la escritura de auditoría se ejecutan fuera del
+    # event loop igualmente.
     with anyio.CancelScope(shield=True):
-        await anyio.to_thread.run_sync(auditar_oauth, f"mcp.{nombre}", user_id, detalle)
+        await anyio.to_thread.run_sync(
+            _auditar_sync, nombre, user_id, argumentos, n_filas, duracion_ms, error
+        )
     log.info("mcp_tool", tool=nombre, user_id=user_id, duracion_ms=duracion_ms, ok=error is None)
 
 
@@ -330,12 +370,15 @@ def herramienta(
             user_id = _usuario()
             with techo_de_sentencia(TECHO_SENTENCIA_MS):
                 resultado = await anyio.to_thread.run_sync(functools.partial(fn, *args, **kwargs))
-            if validador is not None:
-                _validar_salida(validador, resultado)
-            n_filas = _contar_filas(resultado)
-            if texto_de_terceros:
-                resultado = {MARCA_NO_CONFIABLE: True, **resultado}
-            return _respuesta(resultado)
+            respuesta, n_filas = await anyio.to_thread.run_sync(
+                functools.partial(
+                    _preparar_respuesta,
+                    resultado,
+                    validador,
+                    texto_de_terceros=texto_de_terceros,
+                )
+            )
+            return respuesta
         except ErrorHerramienta as exc:
             error = _texto_herramienta(exc)
             outcome = "tool_error"

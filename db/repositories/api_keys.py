@@ -45,8 +45,76 @@ class ClaveRevocada(TypedDict):
 _COLUMNAS_API_KEYS: frozenset[str] | None = None
 
 
+class FilaAuthApiKey(TypedDict):
+    """Proyección única para validar una API key y su titular activo."""
+
+    id: int
+    key_hash: str
+    expires_at: str | None
+    user_id: int | None
+    scopes: str
+    owner: dict[str, object] | None
+
+
 class ApiKeyRepository:
     # ── Lookups ──────────────────────────────────────────────
+
+    def lookup_for_auth(self, key_hash: str) -> FilaAuthApiKey | None:
+        """Lee la clave activa, su hash almacenado y su titular activo en una consulta.
+
+        Sustituye las tres lecturas por petición de ``api/auth.py``
+        (``get_by_hash`` + ``get_stored_hash`` + ``get_user_by_id``) por un
+        único ``LEFT JOIN`` sobre el pool de lectura, manteniendo todas las
+        comprobaciones de revocación, hash en tiempo constante, caducidad y
+        titular activo.
+        """
+        global _COLUMNAS_API_KEYS
+        with connect_read() as c:
+            cols_info = _COLUMNAS_API_KEYS
+            if cols_info is None:
+                cols_info = frozenset(get_table_columns(c, "api_keys"))
+                if cols_info:  # una tabla aún sin crear no se recuerda
+                    _COLUMNAS_API_KEYS = cols_info
+            tiene_user_id = "user_id" in cols_info
+            select_parts = [
+                "k.id",
+                "k.key_hash",
+                "k.expires_at" if "expires_at" in cols_info else "NULL AS expires_at",
+                "k.user_id" if tiene_user_id else "NULL AS user_id",
+                "k.scopes" if "scopes" in cols_info else "'*' AS scopes",
+            ]
+            if tiene_user_id:
+                select_parts.extend(["u.id", "u.email", "u.display_name", "u.is_admin"])
+                join_sql = " LEFT JOIN users u ON u.id = k.user_id AND u.deactivated_at IS NULL"
+            else:
+                select_parts.extend(["NULL", "NULL", "NULL", "NULL"])
+                join_sql = ""
+            row = c.execute(
+                "SELECT "
+                + ", ".join(select_parts)
+                + " FROM api_keys k"
+                + join_sql
+                + " WHERE k.key_hash = %s AND k.is_active = 1",
+                (key_hash,),
+            ).fetchone()
+        if row is None:
+            return None
+        owner: dict[str, object] | None = None
+        if row[5] is not None:
+            owner = {
+                "id": int(row[5]),
+                "email": row[6],
+                "display_name": row[7],
+                "is_admin": row[8],
+            }
+        return {
+            "id": int(row[0]),
+            "key_hash": str(row[1]),
+            "expires_at": str(row[2]) if row[2] is not None else None,
+            "user_id": int(row[3]) if row[3] is not None else None,
+            "scopes": str(row[4] or "*"),
+            "owner": owner,
+        }
 
     def get_by_hash(self, key_hash: str) -> ClaveActiva | None:
         global _COLUMNAS_API_KEYS
@@ -139,10 +207,11 @@ class ApiKeyRepository:
                 cols = [d[0] for d in cur.description]
                 return [dict(zip(cols, r, strict=False)) for r in cur.fetchall()]
             except Exception:
-                # Una lista vacía por fallo de BD es indistinguible de "este
-                # usuario no tiene keys", y el dueño no puede rotar lo que no ve.
+                # No devolver [] en silencio: una lista vacía por fallo de BD es
+                # indistinguible de "este usuario no tiene keys" y provocaría un
+                # export GDPR silenciosamente incompleto.
                 log.warning("api_keys_list_for_user_failed", user_id=user_id, exc_info=True)
-                return []
+                raise
 
     # ── Listings ─────────────────────────────────────────────
 

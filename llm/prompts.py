@@ -355,7 +355,13 @@ def marcador_de_chunk(chunk: dict[str, Any]) -> str:
     return f"[doc:{documento_id} p.{pagina}]"
 
 
-def _doc_block(doc: dict[str, Any], keywords: list[str], *, excerpt_chars: int = 300) -> str:
+def _doc_block(
+    doc: dict[str, Any],
+    keywords: list[str],
+    *,
+    excerpt_chars: int = 300,
+    max_chars: int | None = None,
+) -> str:
     lines = [f"[{doc['id_externo']}] {doc.get('titulo', '')}"]
     # Órgano, importe y estado se imprimían siempre, con «—» si faltaban. Con
     # los Nemotron de NVIDIA (2026-09-24) esa raya disparaba dos defectos: la
@@ -373,13 +379,27 @@ def _doc_block(doc: dict[str, Any], keywords: list[str], *, excerpt_chars: int =
         if doc.get(key):
             lines.append(f"{label}: {doc[key]}")
     lines.append(f"Descripción: {_excerpt(doc.get('descripcion'), keywords, excerpt_chars)}")
+    total_len = sum(len(line) for line in lines) + len(lines) - 1
     for chunk in doc.get("chunks") or []:
+        if max_chars is not None and total_len >= max_chars:
+            break
         etiqueta = " ".join(str(chunk[k]) for k in ("tipo", "filename") if chunk.get(k))
-        lines.append(
+        marcador = marcador_de_chunk(chunk)
+        cabecera = (
             f"--- Fragmento de pliego ({etiqueta or 'documento'}"
-            f"{'; ' + marcador_de_chunk(chunk) if marcador_de_chunk(chunk) else ''}) ---"
+            f"{'; ' + marcador if marcador else ''}) ---"
         )
-        lines.append(str(chunk.get("texto", "")))
+        lines.append(cabecera)
+        total_len += 1 + len(cabecera)
+        if max_chars is not None and total_len >= max_chars:
+            break
+        texto = str(chunk.get("texto", ""))
+        if max_chars is not None:
+            hueco = max_chars - total_len - 1
+            if len(texto) > hueco:
+                texto = texto[: max(0, hueco)]
+        lines.append(texto)
+        total_len += 1 + len(texto)
     return "\n".join(lines)
 
 
@@ -402,8 +422,15 @@ def build_context_block(
     parts: list[str] = []
     used = 0
     for doc in docs:
-        block = _doc_block(doc, keywords, excerpt_chars=excerpt_chars)
         remaining = max_chars - used
+        # ``remaining + 1``: basta un carácter por encima del presupuesto para
+        # saber que el bloque se desborda sin concatenar el resto de chunks.
+        block = _doc_block(
+            doc,
+            keywords,
+            excerpt_chars=excerpt_chars,
+            max_chars=max(0, remaining) + 1,
+        )
         if len(block) > remaining:
             cut = block[: max(0, remaining)].rstrip()
             if cut:

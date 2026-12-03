@@ -58,11 +58,20 @@ class WatchlistNotaBody(BaseModel):
 @router.get("", summary="Listar favoritos del usuario (enriquecidos)")
 async def get_items(
     organization_id: int | None = Query(default=None, ge=1),
+    # Techo en HTTP sin `offset` en la query: añadir `offset` exige migrar el
+    # sobre a `Pagina[T]` (`scripts/check_api_convencion.py`) y sus fixtures.
+    # El repositorio ya acepta `offset` para esa migración.
+    limit: int = Query(default=500, ge=1, le=2000),
     ctx: Principal = Depends(require_organization()),
 ) -> WatchlistFavoritesResult:
     if organization_id is not None:
         await run_db(claim_legacy_scope, int(ctx["user_id"]))
-    items = await run_db(_repo.list_items, int(ctx["user_id"]), ctx["organization_id"])
+    items = await run_db(
+        _repo.list_items,
+        int(ctx["user_id"]),
+        ctx["organization_id"],
+        limit=limit,
+    )
     return WatchlistFavoritesResult(
         items=[WatchlistFavoriteItem.model_validate(item) for item in items]
     )

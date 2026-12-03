@@ -3,11 +3,9 @@
 /**
  * Campos de una regla en el panel de edición.
  *
- * No los comparte con el formulario «Nueva regla» de la misma pantalla: aquél
- * usa una rejilla de tres columnas con el botón de alta como sexta celda, y
- * unificarlos sería cambiarle el layout a una de las dos. Este reparto es un
- * refactor, no un rediseño; si algún día se quiere una sola rejilla, es un
- * cambio de producto que se decide aparte.
+ * Comparte los cinco campos base con el formulario «Nueva regla» vía
+ * `campos-regla-comunes.tsx`, conservando su rejilla de dos columnas (aquél usa
+ * tres columnas con el botón de alta como sexta celda).
  *
  * `idPrefix` existe porque los dos formularios pueden estar montados a la vez
  * (el Sheet se abre encima de la página) y dos `<label for>` con el mismo `id`
@@ -33,18 +31,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  BANDA_OPTIONS,
-  FREQ_NOTE,
-  FREQ_OPTIONS,
-  ccaaLabel,
-} from "../_hooks/watchlist-rule-options";
+import { BANDA_OPTIONS } from "../_hooks/watchlist-rule-options";
 import type {
   CatalogosCodificados,
-  Frequency,
   OpcionCodificada,
   RuleFormState,
 } from "../_hooks/watchlist-rule-types";
+import {
+  CampoCcaa,
+  CampoCpv,
+  CampoFrecuencia,
+  CampoImporteMinimo,
+  CampoPalabraClave,
+} from "./campos-regla-comunes";
 
 /** Valor del `Select` que significa «sin filtro». Radix no admite `""`. */
 const SIN_FILTRO = "__any__";
@@ -97,48 +96,30 @@ export function RuleFormFields({
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Palabra clave" htmlFor={`${idPrefix}-keyword`} error={errores.keyword}>
-        <Input
-          id={`${idPrefix}-keyword`}
-          placeholder="p. ej. SAP, infraestructura…"
-          value={value.keyword}
-          onChange={(e) => onChange({ keyword: e.target.value })}
-        />
-      </Field>
-      <Field label="Filtro CPV" htmlFor={`${idPrefix}-cpv`} error={errores.cpv}>
-        <Input
-          id={`${idPrefix}-cpv`}
-          placeholder="p. ej. 72000000"
-          value={value.cpv}
-          onChange={(e) => onChange({ cpv: e.target.value })}
-        />
-      </Field>
-      <Field label="Importe mínimo" htmlFor={`${idPrefix}-importe`} error={errores.min_importe}>
-        <Input
-          id={`${idPrefix}-importe`}
-          type="number"
-          placeholder="p. ej. 100000"
-          value={value.min_importe}
-          onChange={(e) => onChange({ min_importe: e.target.value })}
-        />
-      </Field>
-      <Field label="Comunidad autónoma" htmlFor={`${idPrefix}-ccaa`}>
-        <Select
-          value={value.ccaa || "__all__"}
-          onValueChange={(v) => onChange({ ccaa: v === "__all__" ? "" : v })}
-        >
-          <SelectTrigger id={`${idPrefix}-ccaa`}>
-            <SelectValue placeholder="Todas" />
-          </SelectTrigger>
-          <SelectContent>
-            {ccaaList.map((c) => (
-              <SelectItem key={c} value={c}>
-                {ccaaLabel(c)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <CampoPalabraClave
+        id={`${idPrefix}-keyword`}
+        error={errores.keyword}
+        value={value.keyword}
+        onChange={(e) => onChange({ keyword: e.target.value })}
+      />
+      <CampoCpv
+        id={`${idPrefix}-cpv`}
+        error={errores.cpv}
+        value={value.cpv}
+        onChange={(e) => onChange({ cpv: e.target.value })}
+      />
+      <CampoImporteMinimo
+        id={`${idPrefix}-importe`}
+        error={errores.min_importe}
+        value={value.min_importe}
+        onChange={(e) => onChange({ min_importe: e.target.value })}
+      />
+      <CampoCcaa
+        id={`${idPrefix}-ccaa`}
+        value={value.ccaa}
+        onValueChange={(ccaa) => onChange({ ccaa })}
+        ccaaList={ccaaList}
+      />
 
       <Field label="Tecnología" htmlFor={`${idPrefix}-tecnologia`}>
         <Select
@@ -249,20 +230,11 @@ export function RuleFormFields({
         />
       </Field>
 
-      <Field label="Frecuencia de notificación" htmlFor={`${idPrefix}-frequency`} hint={FREQ_NOTE}>
-        <Select value={value.frequency} onValueChange={(v) => onChange({ frequency: v as Frequency })}>
-          <SelectTrigger id={`${idPrefix}-frequency`} {...ariaDeField(`${idPrefix}-frequency`, { hint: true })}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {FREQ_OPTIONS.map((f) => (
-              <SelectItem key={f.value} value={f.value}>
-                {f.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <CampoFrecuencia
+        id={`${idPrefix}-frequency`}
+        value={value.frequency}
+        onValueChange={(frequency) => onChange({ frequency })}
+      />
     </div>
   );
 }

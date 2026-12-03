@@ -38,6 +38,7 @@ def test_el_arbol_de_hoy_pasa_el_gate(capas, capsys):
     No hay paso propio en el workflow; el gate vive en la suite, así que un
     import invertido nuevo cae aquí, en el mismo job que el resto de tests.
     """
+    assert not capas.CONGELADAS
     assert capas.main([]) == 0, capsys.readouterr().err
 
 
@@ -54,11 +55,12 @@ def test_falla_ante_un_import_invertido_nuevo(capas, monkeypatch, capsys):
 
 def test_falla_si_la_lista_conserva_un_fosil(capas, monkeypatch, capsys):
     """Una lista que no encoge miente sobre el tamaño de la deuda."""
-    quedan = sorted(capas.CONGELADAS)[1:]
-    monkeypatch.setattr(capas, "violaciones", lambda: quedan)
+    fosil = "observability/ya_no_existe.py -> db.connection"
+    monkeypatch.setattr(capas, "CONGELADAS", frozenset({fosil}))
+    monkeypatch.setattr(capas, "violaciones", list)
 
     assert capas.main([]) == 1
-    assert sorted(capas.CONGELADAS)[0] in capsys.readouterr().err
+    assert fosil in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

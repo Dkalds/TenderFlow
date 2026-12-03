@@ -1,0 +1,13 @@
+{
+  "almacen_disponible": true,
+  "max_bytes": 26214400,
+  "tipos": [
+    {
+      "content_type": "application/pdf",
+      "extensiones": [".pdf"]
+    }
+  ],
+  "indexado_max_documentos": 20,
+  "indexado_max_bytes": 15728640,
+  "indexado_tipos": ["application/pdf"]
+}

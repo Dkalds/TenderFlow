@@ -64,6 +64,7 @@ from observability.logging import get_logger
 from services.ml.muestra_estratificada import SEMILLA_POR_DEFECTO
 
 if TYPE_CHECKING:
+    from db.repositories.feedback import FeedbackRepository
     from services.llm_tech_labeling import Clasificacion
 
 log = get_logger(__name__)
@@ -74,6 +75,30 @@ log = get_logger(__name__)
 # ``relevante`` es ``es_ti``, no una tecnología concreta) vacían la cola de
 # active learning sin realimentar al modelo con sus propias predicciones.
 FEEDBACK_SOURCE = "llm_batch"
+
+
+def _escribir_fila_feedback(
+    repo: FeedbackRepository,
+    licitacion_id: str,
+    clasificacion: Clasificacion,
+    *,
+    version: str,
+    umbral: float,
+) -> None:
+    """Inserta una fila ``llm_batch`` en ``ml_feedback`` para una clasificación con ``es_ti``."""
+    es_ti = clasificacion.es_ti
+    if es_ti is None:
+        return
+    seguras = {tech: s.score for tech, s in clasificacion.scores.items() if s.score >= umbral}
+    principal = max(seguras, key=lambda t: seguras[t]) if seguras else None
+    repo.insert(
+        expediente=licitacion_id,
+        relevante=es_ti,
+        nota=f"{FEEDBACK_SOURCE}:{version}",
+        tecnologia=principal,
+        tecnologias_secundarias=sorted(t for t in seguras if t != principal),
+        source=FEEDBACK_SOURCE,
+    )
 
 
 def _write_feedback(clasificadas: dict[str, Clasificacion], *, version: str) -> dict[str, int]:
@@ -119,17 +144,9 @@ def _write_feedback(clasificadas: dict[str, Clasificacion], *, version: str) -> 
         if clasificacion.es_ti is None:
             counts["feedback_omitido"] += 1
             continue
-        es_ti: bool = clasificacion.es_ti
-        seguras = {tech: s.score for tech, s in clasificacion.scores.items() if s.score >= umbral}
-        principal = max(seguras, key=lambda t: seguras[t]) if seguras else None
         try:
-            repo.insert(
-                expediente=licitacion_id,
-                relevante=es_ti,
-                nota=f"{FEEDBACK_SOURCE}:{version}",
-                tecnologia=principal,
-                tecnologias_secundarias=sorted(t for t in seguras if t != principal),
-                source=FEEDBACK_SOURCE,
+            _escribir_fila_feedback(
+                repo, licitacion_id, clasificacion, version=version, umbral=umbral
             )
         except Exception as exc:
             counts["feedback_omitido"] += 1
@@ -248,7 +265,9 @@ def run(
         counts["muestra_pendientes"] = len(pendientes)
 
     procesadas: list[str] = []
-    clasificadas: dict[str, Clasificacion] = {}
+    feedback_repo: FeedbackRepository | None = None
+    ya_etiquetadas: set[str] | None = None
+    pendientes_ids = [str(item["id_externo"]) for item in pendientes]
     inicio = time.monotonic()
 
     for indice, lic in enumerate(pendientes):
@@ -271,6 +290,8 @@ def run(
                 pendientes_sin_procesar=len(pendientes) - len(procesadas),
             )
             break
+        feedback_escrito_item = False
+        feedback_omitido_item = False
         try:
             clasificacion = classify_licitacion(lic, model=model)
             if clasificacion.scores:
@@ -279,6 +300,40 @@ def run(
                 status = "sin_evidencia"
             else:
                 status = "no_signal"
+            # El feedback se escribe ANTES de persistir la señal que saca el
+            # expediente de futuros lotes: si falla ``ml_feedback``, no se
+            # marca la señal y la siguiente pasada lo reintenta (``existing_expedientes``
+            # mantiene la operación idempotente si luego falla ``upsert_signals``).
+            # Una licitación sin evidencia no va al feedback: merece ojos humanos.
+            if settings.LLM_TECH_FEEDBACK_ENABLED and status != "sin_evidencia":
+                if clasificacion.es_ti is None:
+                    feedback_omitido_item = True
+                else:
+                    if feedback_repo is None or ya_etiquetadas is None:
+                        from db.repositories.feedback import FeedbackRepository
+
+                        feedback_repo = FeedbackRepository()
+                        ya_etiquetadas = set(feedback_repo.existing_expedientes(pendientes_ids))
+                    if licitacion_id in ya_etiquetadas:
+                        feedback_omitido_item = True
+                    else:
+                        try:
+                            _escribir_fila_feedback(
+                                feedback_repo,
+                                licitacion_id,
+                                clasificacion,
+                                version=version,
+                                umbral=settings.LLM_TECH_FEEDBACK_MIN_CONF,
+                            )
+                        except Exception as exc:
+                            log.warning(
+                                "llm_tech_feedback_insert_failed",
+                                licitacion_id=licitacion_id,
+                                error=str(exc),
+                            )
+                            raise
+                        ya_etiquetadas.add(licitacion_id)
+                        feedback_escrito_item = True
             # Familias y marcador de nivel 1 van en la MISMA llamada, en el
             # MISMO ``method=METHOD`` (``llm_metadata``): la CHECK
             # ``ck_lic_tec_pliego_method`` de la tabla no admite un
@@ -334,15 +389,17 @@ def run(
             )
             break
         except Exception as exc:
+            if feedback_escrito_item:
+                counts["feedback_escrito"] += 1
             counts["error"] += 1
             pliego_tech_signal_total.labels(method=METHOD, status="error").inc()
             log.warning("llm_tech_labeling_failed", licitacion_id=licitacion_id, error=str(exc))
             continue
         procesadas.append(licitacion_id)
-        # Una licitación sin evidencia no va al feedback: su lista vacía no es
-        # un «no relevante», es justo lo dudoso que merece ojos humanos.
-        if status != "sin_evidencia":
-            clasificadas[licitacion_id] = clasificacion
+        if feedback_escrito_item:
+            counts["feedback_escrito"] += 1
+        elif feedback_omitido_item:
+            counts["feedback_omitido"] += 1
         counts[status] += 1
         counts["etiquetas_sin_evidencia"] += len(clasificacion.sin_evidencia)
         if clasificacion.es_ti is True:
@@ -356,8 +413,6 @@ def run(
     if procesadas:
         merge_result = merge_doc_signals(licitacion_ids=procesadas)
         counts["merged"] = merge_result["licitaciones_merged"]
-
-    counts.update(_write_feedback(clasificadas, version=version))
 
     record_event("llm_tech_labeling", value=float(counts["scored"]), detail=json.dumps(counts))
     log.info("llm_tech_labeling_done", model=model, **counts)

@@ -17,10 +17,29 @@ const apiGet = vi.hoisted(() => vi.fn());
 const apiMutate = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api-client", () => ({ apiGet, apiMutate }));
 
+const sesion = vi.hoisted(() => ({
+  user: { user_id: 1, email: "ana@example.com", is_admin: false, mfa_required: false } as {
+    user_id: number;
+    email?: string | null;
+    is_admin: boolean;
+    mfa_required: boolean;
+  } | null,
+}));
+vi.mock("@/lib/auth", () => ({
+  useSession: () => ({
+    user: sesion.user,
+    isLoading: false,
+    isAuthenticated: sesion.user !== null,
+    isAdmin: false,
+    error: null,
+    refresh: vi.fn(),
+  }),
+}));
+
 const { useAjustes, arriba } = await import("../_hooks/use-ajustes");
 
-const CACHE = "lsap:v1:search_history";
-const SUBIDO = "lsap:v1:search_history_subido";
+const CACHE = "lsap:v1:search_history:1";
+const SUBIDO = "lsap:v1:search_history_subido:1";
 
 function montar() {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });

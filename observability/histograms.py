@@ -1,7 +1,7 @@
-"""Histogramas de rendimiento para render y queries de BD.
+"""Histogramas de rendimiento para queries de BD.
 
-Expone helpers para medir tiempos de render y queries de BD,
-usables como decoradores o context managers.
+Expone helpers para medir tiempos de queries de BD, usables como decoradores o
+context managers.
 
 Métricas añadidas:
   - db_query_seconds{query}          — Tiempo de consultas a la BD
@@ -11,10 +11,7 @@ prometheus_client si está disponible.
 
 Uso::
 
-    from observability.histograms import timed_render, timed_query
-
-    with timed_render("resumen"):
-        render_resumen(ctx)
+    from observability.histograms import timed_query
 
     with timed_query("load_licitaciones"):
         df = _load_raw()
@@ -43,26 +40,6 @@ try:
     _PROM_AVAILABLE = True
 except Exception:
     _PROM_AVAILABLE = False
-
-
-@contextmanager
-def timed_render(page: str) -> Generator[None]:
-    """Mide y registra el tiempo de render de una página.
-
-    Args:
-        page: Nombre de la página (ej. "resumen", "organos").
-
-    Example::
-
-        with timed_render("resumen"):
-            resumen.render(ctx)
-    """
-    t0 = time.monotonic()
-    try:
-        yield
-    finally:
-        elapsed = time.monotonic() - t0
-        log.debug("render_seconds", page=page, seconds=round(elapsed, 4))
 
 
 @contextmanager

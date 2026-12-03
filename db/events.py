@@ -43,10 +43,13 @@ from __future__ import annotations
 
 import json
 import time
+import uuid
 from collections.abc import Collection
+from contextvars import ContextVar
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
-from db.database import connect, connect_read, now_utc_iso
+from db.database import connect, connect_read, now_utc, now_utc_iso
 from observability.logging import get_logger
 from shared.dates import instante_utc
 from shared.events import Canal, validar_payload, validar_tipo
@@ -55,6 +58,16 @@ if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
 
 log = get_logger(__name__)
+
+#: Duración máxima de un reclamo en vuelo antes de poder ser retomado (segundos).
+CHANNEL_LEASE_SECONDS = 300
+
+#: Tokens de propiedad de lease por ``(event_id, canal)`` en el contexto activo.
+#: Garantiza que un worker lento cuyo lease expiró y fue retomado por otro
+#: proceso nunca complete ni borre el reclamo del nuevo propietario.
+_LEASE_TOKENS: ContextVar[dict[tuple[int, str], str] | None] = ContextVar(
+    "_LEASE_TOKENS", default=None
+)
 
 
 class Seguidor(TypedDict):
@@ -310,21 +323,116 @@ def pending_events(limit: int = 200) -> list[dict[str, Any]]:
     return eventos
 
 
-def claim_channel(event_id: int, canal: Canal) -> bool:
-    """Reclama ``(event_id, canal)`` para este intento de entrega.
+def _recordar_lease_token(event_id: int, canal: Canal, token: str) -> None:
+    actuales = _LEASE_TOKENS.get()
+    nuevos = dict(actuales) if actuales else {}
+    nuevos[(event_id, canal)] = token
+    _LEASE_TOKENS.set(nuevos)
 
-    Devuelve ``True`` solo si la reserva es nuestra. El único de
-    ``domain_event_dispatches`` (revisión ``v107``) es lo que hace idempotente
-    el abanico: un despachador interrumpido a mitad reintenta el evento entero
-    y los canales ya entregados no vuelven a salir.
+
+def _obtener_lease_token(event_id: int, canal: Canal) -> str | None:
+    actuales = _LEASE_TOKENS.get()
+    return actuales.get((event_id, canal)) if actuales else None
+
+
+def _olvidar_lease_token(event_id: int, canal: Canal) -> None:
+    actuales = _LEASE_TOKENS.get()
+    if not actuales or (event_id, canal) not in actuales:
+        return
+    nuevos = dict(actuales)
+    nuevos.pop((event_id, canal), None)
+    _LEASE_TOKENS.set(nuevos or None)
+
+
+def claim_channel(
+    event_id: int,
+    canal: Canal,
+    *,
+    lease_seconds: int = CHANNEL_LEASE_SECONDS,
+) -> bool:
+    """Reclama ``(event_id, canal)`` con lease acotado y token propio (revisión ``v195``).
+
+    Devuelve ``True`` solo si la reserva es nuestra. Si un despachador previo
+    murió a mitad sin completar ni liberar el canal, otro puede retomarlo en
+    cuanto vence ``lease_until``; un canal completado (``completed_at`` no nulo)
+    o con lease vigente nunca se reentrega.
     """
+    ahora = now_utc()
+    ahora_iso = ahora.isoformat()
+    vence_iso = (ahora + timedelta(seconds=max(1, int(lease_seconds)))).isoformat()
+    lease_token = uuid.uuid4().hex
     with connect() as c:
         cur = c.execute(
-            "INSERT INTO domain_event_dispatches (event_id, canal, created_at) "
-            "VALUES (%s, %s, %s) ON CONFLICT (event_id, canal) DO NOTHING",
-            (event_id, canal, now_utc_iso()),
+            "INSERT INTO domain_event_dispatches "
+            "(event_id, canal, created_at, lease_until, lease_token) "
+            "VALUES (%s, %s, %s, %s, %s) "
+            "ON CONFLICT (event_id, canal) DO UPDATE "
+            "SET created_at = EXCLUDED.created_at, "
+            "    lease_until = EXCLUDED.lease_until, "
+            "    lease_token = EXCLUDED.lease_token "
+            "WHERE domain_event_dispatches.completed_at IS NULL "
+            "AND domain_event_dispatches.lease_until IS NOT NULL "
+            "AND domain_event_dispatches.lease_until < EXCLUDED.created_at",
+            (event_id, canal, ahora_iso, vence_iso, lease_token),
         )
-        return bool(cur.rowcount > 0)
+        reclamado = bool(cur.rowcount > 0)
+    if reclamado:
+        _recordar_lease_token(event_id, canal, lease_token)
+    return reclamado
+
+
+def complete_channel(event_id: int, canal: Canal) -> None:
+    """Sella ``(event_id, canal)`` como entregado (``completed_at``) y cierra su lease.
+
+    Si el contexto actual registró un ``lease_token`` en :func:`claim_channel`,
+    exige que coincida en BD (``AND lease_token = %s``) junto con
+    ``completed_at IS NULL`` para que un worker lento cuyo lease ya fue
+    retomado por otro proceso nunca complete el reclamo ajeno.
+    """
+    token = _obtener_lease_token(event_id, canal)
+    ahora_iso = now_utc_iso()
+    with connect() as c:
+        if token is not None:
+            c.execute(
+                "UPDATE domain_event_dispatches "
+                "SET completed_at = %s, lease_until = NULL, lease_token = NULL "
+                "WHERE event_id = %s AND canal = %s "
+                "AND completed_at IS NULL AND lease_token = %s",
+                (ahora_iso, event_id, canal, token),
+            )
+        else:
+            c.execute(
+                "UPDATE domain_event_dispatches "
+                "SET completed_at = %s, lease_until = NULL, lease_token = NULL "
+                "WHERE event_id = %s AND canal = %s AND completed_at IS NULL",
+                (ahora_iso, event_id, canal),
+            )
+    _olvidar_lease_token(event_id, canal)
+
+
+def reabrir_reclamos_caducados(ahora_iso: str | None = None) -> int:
+    """Reabre eventos con algún canal cuyo lease caducó sin completarse (``v195``).
+
+    Cubre el caso en que un proceso muere tras ``claim_channel`` mientras otra
+    pasada concurrente ya marcó ``dispatched_at`` en ``domain_events``: al
+    caducar ``lease_until``, el evento vuelve a la cola y solo se reintenta el
+    canal no completado.
+    """
+    marca = ahora_iso or now_utc_iso()
+    with connect() as c:
+        cur = c.execute(
+            "UPDATE domain_events "
+            "SET dispatched_at = NULL "
+            "WHERE dispatched_at IS NOT NULL "
+            "AND id IN ("
+            "  SELECT event_id FROM domain_event_dispatches "
+            "  WHERE completed_at IS NULL "
+            "  AND lease_until IS NOT NULL "
+            "  AND lease_until < %s"
+            ")",
+            (marca,),
+        )
+        return int(cur.rowcount or 0)
 
 
 def release_channel(event_id: int, canal: Canal) -> None:
@@ -334,32 +442,68 @@ def release_channel(event_id: int, canal: Canal) -> None:
     entrega no se volvería a intentar jamás: la idempotencia se convertiría en
     pérdida de mensajes.
 
+    Si el contexto actual registró un ``lease_token`` en :func:`claim_channel`,
+    exige ``AND lease_token = %s`` para que un worker lento cuyo lease expiró
+    nunca borre el reclamo del nuevo worker ni reabra un evento ya completado.
+
     Además **reabre el evento** (``dispatched_at = NULL``) en la misma
-    transacción. Desde que el despachador también corre a demanda en el worker
-    (ADR-027 §C) puede haber dos pasadas a la vez: la que no consigue ningún
-    reclamo da el evento por despachado mientras la otra sigue entregando, y si
-    a esa otra le falla un canal, el evento ya estaba fuera de la cola y el
-    canal no se reintentaba nunca. Reabrirlo lo devuelve a la cola; los canales
-    que sí salieron siguen reclamados y no se repiten.
+    transacción cuando efectivamente libera la fila.
     """
+    token = _obtener_lease_token(event_id, canal)
     with connect() as c:
-        c.execute(
-            "DELETE FROM domain_event_dispatches WHERE event_id = %s AND canal = %s",
-            (event_id, canal),
-        )
-        c.execute(
-            "UPDATE domain_events SET dispatched_at = NULL WHERE id = %s",
-            (event_id,),
-        )
+        if token is not None:
+            cur = c.execute(
+                "DELETE FROM domain_event_dispatches "
+                "WHERE event_id = %s AND canal = %s "
+                "AND completed_at IS NULL AND lease_token = %s",
+                (event_id, canal, token),
+            )
+        else:
+            cur = c.execute(
+                "DELETE FROM domain_event_dispatches "
+                "WHERE event_id = %s AND canal = %s AND completed_at IS NULL",
+                (event_id, canal),
+            )
+        if cur.rowcount > 0:
+            c.execute(
+                "UPDATE domain_events SET dispatched_at = NULL WHERE id = %s",
+                (event_id,),
+            )
+    _olvidar_lease_token(event_id, canal)
 
 
-def mark_dispatched(event_id: int) -> None:
-    """Marca el evento como despachado (todos sus canales resueltos)."""
+def mark_dispatched(
+    event_id: int,
+    *,
+    expected_channels: Collection[Canal] | None = None,
+) -> bool:
+    """Marca el evento como despachado (todos sus canales resueltos).
+
+    Si se recibe ``expected_channels`` (no vacío), solo escribe
+    ``dispatched_at`` cuando todos los canales esperados ya tienen
+    ``completed_at IS NOT NULL`` en ``domain_event_dispatches``, evitando que
+    una pasada concurrente cierre el evento mientras otro worker entrega un
+    canal en vuelo. Devuelve ``True`` si selló la fila.
+    """
+    canales = list(dict.fromkeys(expected_channels)) if expected_channels else []
     with connect() as c:
-        c.execute(
-            "UPDATE domain_events SET dispatched_at = %s WHERE id = %s AND dispatched_at IS NULL",
-            (now_utc_iso(), event_id),
-        )
+        if canales:
+            cur = c.execute(
+                "UPDATE domain_events SET dispatched_at = %s "
+                "WHERE id = %s AND dispatched_at IS NULL "
+                "AND ("
+                "  SELECT COUNT(DISTINCT canal) FROM domain_event_dispatches "
+                "  WHERE event_id = %s AND canal = ANY(%s) AND completed_at IS NOT NULL"
+                ") = %s",
+                (now_utc_iso(), event_id, event_id, canales, len(canales)),
+            )
+        else:
+            cur = c.execute(
+                "UPDATE domain_events SET dispatched_at = %s "
+                "WHERE id = %s AND dispatched_at IS NULL",
+                (now_utc_iso(), event_id),
+            )
+        return bool(cur.rowcount > 0)
 
 
 def caducar_pendientes(creados_antes_de: str, *, salvo: Collection[str] = ()) -> dict[str, int]:
@@ -384,13 +528,28 @@ def caducar_pendientes(creados_antes_de: str, *, salvo: Collection[str] = ()) ->
     ``salvo`` son tipos que no caducan nunca: los que su productor ya dio por
     avisados al escribirlos (``shared.events.TIPOS_SIN_CADUCIDAD``).
     """
+    ahora = now_utc_iso()
     with connect() as c:
+        # Antes de caducar viejos, reabrimos cualquier evento cuyo worker murió
+        # a mitad de entrega con un lease ya vencido (v195).
+        c.execute(
+            "UPDATE domain_events "
+            "SET dispatched_at = NULL "
+            "WHERE dispatched_at IS NOT NULL "
+            "AND id IN ("
+            "  SELECT event_id FROM domain_event_dispatches "
+            "  WHERE completed_at IS NULL "
+            "  AND lease_until IS NOT NULL "
+            "  AND lease_until < %s"
+            ")",
+            (ahora,),
+        )
         cur = c.execute(
             "UPDATE domain_events SET dispatched_at = %s "
             "WHERE dispatched_at IS NULL AND created_at < %s "
             "AND NOT (event_type = ANY(%s)) "
             "RETURNING event_type",
-            (now_utc_iso(), creados_antes_de, list(salvo)),
+            (ahora, creados_antes_de, list(salvo)),
         )
         filas = cur.fetchall()
     conteo: dict[str, int] = {}

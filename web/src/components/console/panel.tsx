@@ -36,7 +36,7 @@ export { clasePestana, claseContador, useTeclasPestanas } from "./pestanas";
  *   rutas): `Fact variant="codigo"`. Cifras, importes, fechas y palabras en
  *   sans; el `tnum` ya viene del body.
  * - **Cifra de KPI** a 20 px (`text-tf-title font-semibold`) en `StatCell`,
- *   que es el KPI canónico. `KpiCard` es un adaptador deprecado.
+ *   que es el KPI canónico.
  * - **Superficies** opacas (`bg-card`), sin degradados ni sombra. El énfasis de
  *   un panel es su borde (`tono`), nunca un relleno de color.
  * - **Tintes**: `/5` hover, `/10` seleccionado o chip, `/15` énfasis fuerte;
@@ -150,19 +150,15 @@ export function SectionTitle({
   as: Nivel = "h4",
   children,
   hint,
-  aside,
   id,
   className,
 }: {
   as?: "h3" | "h4";
   children: React.ReactNode;
   hint?: React.ReactNode;
-  /** @deprecated Usa `hint`. */
-  aside?: React.ReactNode;
   id?: string;
   className?: string;
 }) {
-  const pista = hint ?? aside;
   return (
     // El rótulo no se parte («Kit de / presentación»): la que cede es la pista,
     // que en móvil baja a su línea si no cabe al lado.
@@ -170,7 +166,7 @@ export function SectionTitle({
       <Nivel id={id} className="text-tf-meta font-semibold text-muted-foreground max-md:flex-none">
         {children}
       </Nivel>
-      {pista != null && pista !== false && <span className="text-tf-meta text-muted-foreground">{pista}</span>}
+      {hint != null && hint !== false && <span className="text-tf-meta text-muted-foreground">{hint}</span>}
     </div>
   );
 }
@@ -199,27 +195,19 @@ export function Fact({
   value,
   variant = "texto",
   tono,
-  color,
   className,
 }: {
   label: React.ReactNode;
   /** Sin valor (`null`/`undefined`) pinta la raya de vacío de la casa. */
   value: React.ReactNode;
-  /** `"text"` y `"mono"` son los nombres antiguos (`texto` y `codigo`). */
-  variant?: VarianteFact | "text" | "mono";
+  variant?: VarianteFact;
   tono?: TonoDato;
-  /** @deprecated Usa `tono`. Color CSS libre, solo para el score por banda. */
-  color?: string;
   className?: string;
 }) {
-  const v: VarianteFact = variant === "text" ? "texto" : variant === "mono" ? "codigo" : variant;
   return (
     <div className={cn("min-w-0 bg-card px-3 py-2.5", className)}>
       <div className={cn("mb-1", ROTULO_DATO)}>{label}</div>
-      <div
-        className={cn(VALOR_FACT[v], "leading-snug", tono && TEXTO_TONO[tono])}
-        style={color ? { color } : undefined}
-      >
+      <div className={cn(VALOR_FACT[variant], "leading-snug", tono && TEXTO_TONO[tono])}>
         {value ?? <span className="text-muted-foreground">{EMPTY}</span>}
       </div>
     </div>
@@ -235,7 +223,7 @@ export function Fact({
  * la rejilla y el hover salía sucio. El pulsado va sin transición (responde en
  * el mismo frame del pointer-down) y vuelve con la del elemento.
  */
-export const PULSABLE_SOBRE_TARJETA =
+const PULSABLE_SOBRE_TARJETA =
   "hover:bg-[color-mix(in_oklab,hsl(var(--primary))_5%,hsl(var(--card)))] active:bg-[color-mix(in_oklab,hsl(var(--primary))_10%,hsl(var(--card)))]";
 
 /**
@@ -259,7 +247,6 @@ export function StatCell({
   onClick,
   href,
   tono,
-  accent,
   className,
   "aria-label": ariaLabel,
 }: {
@@ -292,8 +279,6 @@ export function StatCell({
   href?: string;
   /** Color semántico de la cifra (un estado, no decoración). */
   tono?: "success" | "destructive" | "warning";
-  /** @deprecated Usa `tono`. Color CSS libre de la cifra. */
-  accent?: string;
   className?: string;
   /** Nombre accesible del enlace o botón, cuando el contenido no basta. */
   "aria-label"?: string;
@@ -311,10 +296,7 @@ export function StatCell({
         <Skeleton className="h-6 w-24 rounded-sm" />
       ) : (
         <div className="flex min-w-0 items-baseline gap-2">
-          <span
-            className={cn("tf-tnum truncate text-tf-title font-semibold", tono && TEXTO_TONO[tono])}
-            style={accent ? { color: accent } : undefined}
-          >
+          <span className={cn("tf-tnum truncate text-tf-title font-semibold", tono && TEXTO_TONO[tono])}>
             {value}
           </span>
           {trend != null && (
@@ -472,7 +454,6 @@ export function PanelLoading({ height = 260, className }: { height?: AltoEsquele
 export function PanelEmpty({
   title,
   hint,
-  message,
   icon: Icono,
   action,
   size = "md",
@@ -483,8 +464,6 @@ export function PanelEmpty({
   title?: React.ReactNode;
   /** Por qué, o qué hacer. */
   hint?: React.ReactNode;
-  /** @deprecated Usa `hint` (y `title` para la primera línea). */
-  message?: React.ReactNode;
   icon?: LucideIcon;
   /** Un `Button` (outline `sm`; primario solo si es el primer paso). */
   action?: React.ReactNode;
@@ -493,7 +472,6 @@ export function PanelEmpty({
   height?: number;
   className?: string;
 }) {
-  const pista = hint ?? message;
   const icono = Icono ? <Icono className="h-4 w-4 flex-none text-muted-foreground" aria-hidden="true" /> : null;
   return (
     <div
@@ -510,7 +488,7 @@ export function PanelEmpty({
             {title}
           </p>
         )}
-        {pista && (
+        {hint && (
           <p
             className={cn(
               "text-tf-meta text-muted-foreground",
@@ -519,7 +497,7 @@ export function PanelEmpty({
             )}
           >
             {!title && icono}
-            {pista}
+            {hint}
           </p>
         )}
         {action && <div className="mt-3 flex justify-center">{action}</div>}

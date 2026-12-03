@@ -329,7 +329,7 @@ export function PursuitCommentsThread({
 }
 
 /** Panel lateral con el hilo, para comentar sin salir del tablero. */
-export function PursuitCommentsSheet({
+function PursuitCommentsSheet({
   pursuit,
   open,
   onOpenChange,
@@ -363,7 +363,8 @@ export function PursuitCommentsSheet({
 
 /** Botón de la tarjeta del tablero: cuenta el hilo y lo abre en el panel lateral. */
 export function PursuitCommentsButton({ pursuit }: { pursuit: Pursuit }) {
-  const [open, setOpen] = React.useState(false);
+  const [commentsOpen, setCommentsOpen] = React.useState(false);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const count = pursuit.comments_count ?? 0;
   const label =
     count === 0
@@ -372,11 +373,19 @@ export function PursuitCommentsButton({ pursuit }: { pursuit: Pursuit }) {
         ? "1 comentario"
         : `${count} comentarios`;
 
+  const handleOpenChange = React.useCallback((nextOpen: boolean) => {
+    setCommentsOpen(nextOpen);
+    if (!nextOpen) {
+      queueMicrotask(() => triggerRef.current?.focus());
+    }
+  }, []);
+
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => setCommentsOpen(true)}
         aria-label={`Abrir la conversación del equipo (${label})`}
         className={cn(
           "tf-pressable inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-tf-meta font-medium",
@@ -388,7 +397,15 @@ export function PursuitCommentsButton({ pursuit }: { pursuit: Pursuit }) {
         <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
         <span className="tf-tnum">{count > 0 ? count : "Comentar"}</span>
       </button>
-      <PursuitCommentsSheet pursuit={pursuit} open={open} onOpenChange={setOpen} />
+      {/* Sólo montado cuando el usuario lo abre: evita montar cientos de
+          árboles Radix Dialog cerrados en el tablero Kanban. */}
+      {commentsOpen && (
+        <PursuitCommentsSheet
+          pursuit={pursuit}
+          open={commentsOpen}
+          onOpenChange={handleOpenChange}
+        />
+      )}
     </>
   );
 }

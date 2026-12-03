@@ -118,7 +118,10 @@ export function useDetalleQueries({
       }),
     enabled: pageIds.length > 0 && organizacionResuelta(organizationId),
     staleTime: 5 * 60_000,
-    placeholderData: (previous) => previous,
+    // Mismo criterio que `useRadar`: mantener el score previo al paginar, pero
+    // sólo dentro de la misma organización (posición 1 de `scoringBatch`).
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === organizationId ? previous : undefined,
   });
 
   const {

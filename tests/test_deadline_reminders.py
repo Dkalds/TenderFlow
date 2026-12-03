@@ -152,24 +152,24 @@ def _notifications(db_mod, persona: Persona) -> list[tuple[str, str]]:
 )
 def test_deadline_window_picks_the_tightest_type(seeded, alice, days_left, expected):
     """Cada plazo cae en su ventana más ajustada."""
-    from services.deadline_reminders import check_deadlines_and_notify
+    from services.deadline_reminders import _notificar_favoritos
 
     db_mod, seed = seeded
     seed("EXP-1", fecha_limite=_iso_in(days_left))
 
-    assert check_deadlines_and_notify(alice.id) >= 1
+    assert _notificar_favoritos([alice.id], {}) >= 1
     tipos = {t for t, _ in _notifications(db_mod, alice)}
     assert expected in tipos
 
 
 def test_fecha_fin_genera_renovacion_no_deadline(seeded, alice):
     """``fecha_fin`` es fin de contrato: su aviso es de renovación."""
-    from services.deadline_reminders import check_deadlines_and_notify
+    from services.deadline_reminders import _notificar_favoritos
 
     db_mod, seed = seeded
     seed("EXP-2", fecha_fin=_iso_in(5))
 
-    check_deadlines_and_notify(alice.id)
+    _notificar_favoritos([alice.id], {})
     tipos = {t for t, _ in _notifications(db_mod, alice)}
     assert "renovacion_7" in tipos
     assert not any(t.startswith("deadline_") for t in tipos)
@@ -180,14 +180,14 @@ def test_es_idempotente_entre_ejecuciones(seeded, alice):
 
     Es la propiedad que hace seguro correrlo cada día desde el scheduler.
     """
-    from services.deadline_reminders import check_deadlines_and_notify
+    from services.deadline_reminders import _notificar_favoritos
 
     db_mod, seed = seeded
     seed("EXP-3", fecha_limite=_iso_in(5))
 
-    primera = check_deadlines_and_notify(alice.id)
+    primera = _notificar_favoritos([alice.id], {})
     tras_primera = _notifications(db_mod, alice)
-    segunda = check_deadlines_and_notify(alice.id)
+    segunda = _notificar_favoritos([alice.id], {})
 
     assert primera >= 1
     assert segunda == 0
@@ -196,12 +196,12 @@ def test_es_idempotente_entre_ejecuciones(seeded, alice):
 
 def test_licitacion_vencida_no_genera_aviso(seeded, alice):
     """Un plazo ya pasado no avisa: no hay nada que preparar."""
-    from services.deadline_reminders import check_deadlines_and_notify
+    from services.deadline_reminders import _notificar_favoritos
 
     db_mod, seed = seeded
     seed("EXP-4", fecha_limite=_iso_in(-3))
 
-    assert check_deadlines_and_notify(alice.id) == 0
+    assert _notificar_favoritos([alice.id], {}) == 0
     assert _notifications(db_mod, alice) == []
 
 
@@ -216,13 +216,13 @@ def test_fecha_ilegible_no_rompe_el_job(seeded, alice):
     constraint además se creó ``NOT VALID``, así que las filas anteriores a v59
     pueden contener cualquier cosa.
     """
-    from services.deadline_reminders import check_deadlines_and_notify
+    from services.deadline_reminders import _notificar_favoritos
 
     db_mod, seed = seeded
     seed("EXP-5", fecha_limite="2026-13-45")
     seed("EXP-6", fecha_limite=_iso_in(5))
 
-    assert check_deadlines_and_notify(alice.id) >= 1
+    assert _notificar_favoritos([alice.id], {}) >= 1
     assert {lic for _, lic in _notifications(db_mod, alice)} == {"EXP-6"}
 
 
@@ -398,13 +398,13 @@ def test_el_aviso_hereda_la_organizacion_del_favorito(seeded, organizacion, alic
     siempre. Es la misma clase de bug que S4.3 cerró en los repositorios de
     tenencia, y este era el productor de alertas que se había quedado fuera.
     """
-    from services.deadline_reminders import check_deadlines_and_notify
+    from services.deadline_reminders import _notificar_favoritos
     from services.notifications import get_user_alerts
 
     db_mod, seed = seeded
     seed("EXP-ORG", fecha_limite=_iso_in(5))
 
-    assert check_deadlines_and_notify(alice.id) >= 1
+    assert _notificar_favoritos([alice.id], {}) >= 1
 
     assert _organizaciones_de_avisos(db_mod, alice) == {organizacion}
     # Y lo que importa de verdad: la lectura CON ámbito —la que hace la
@@ -424,7 +424,7 @@ def test_un_favorito_legacy_sin_organizacion_no_genera_un_aviso_invisible(seeded
     reversible: en cuanto el backfill adjudica el favorito, la siguiente pasada
     del job —corre en cada ciclo de la pipeline— sí avisa.
     """
-    from services.deadline_reminders import check_deadlines_and_notify
+    from services.deadline_reminders import _notificar_favoritos
 
     db_mod, _seed = seeded
     with db_mod.connect() as c:
@@ -443,7 +443,7 @@ def test_un_favorito_legacy_sin_organizacion_no_genera_un_aviso_invisible(seeded
             (alice.key, None, "EXP-LEGACY"),
         )
 
-    assert check_deadlines_and_notify(alice.id) == 0
+    assert _notificar_favoritos([alice.id], {}) == 0
     assert _notifications(db_mod, alice) == []
 
 
@@ -519,7 +519,7 @@ def test_unit_el_aviso_lleva_la_organizacion_del_favorito_y_salta_al_huerfano():
         patch.object(mod, "append_domain_event", side_effect=_append),
         patch.object(mod, "condiciones_oficiales_de", return_value={}),
     ):
-        total = mod.check_deadlines_and_notify(3)
+        total = mod._notificar_favoritos([3], {})
 
     # Un plazo a 5 días cae en las ventanas de 30 y 7, y solo para EXP-A.
     assert total == len(escritas) == 2
@@ -558,7 +558,7 @@ def test_unit_un_favorito_con_indicios_avisa_del_plazo_de_recurso_con_la_present
         patch.object(mod, "append_domain_event", side_effect=lambda *a, **_: escritas.append(a[3])),
         patch.object(mod, "condiciones_oficiales_de", return_value={"EXP-R": condiciones}),
     ):
-        mod.check_deadlines_and_notify(3)
+        mod._notificar_favoritos([3], {})
 
     assert sorted(e["aviso"] for e in escritas) == ["recurso_1", "recurso_5"]
     assert {e["organization_id"] for e in escritas} == {42}
@@ -573,6 +573,6 @@ def test_unit_todos_los_favoritos_huerfanos_equivalen_a_no_tener_favoritos():
         patch("db.repositories.watchlist.connect_read", return_value=conexion),
         patch.object(mod, "append_domain_event") as append,
     ):
-        assert mod.check_deadlines_and_notify(3) == 0
+        assert mod._notificar_favoritos([3], {}) == 0
 
     append.assert_not_called()

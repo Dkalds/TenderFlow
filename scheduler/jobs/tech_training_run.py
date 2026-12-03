@@ -49,6 +49,7 @@ de un runner efímero que murió— y es exactamente el error que documenta
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from typing import Any
 
 from observability.logging import get_logger
@@ -69,6 +70,22 @@ def umbral_etiquetas_independientes() -> int:
     return int(getattr(settings, "ML_TECH_MIN_POS_READY", 50))
 
 
+def _contar_en_etiquetas(externas: Mapping[str, Mapping[str, str | None]]) -> int:
+    """Cuenta licitaciones sobre las que se pronunció una fuente no circular."""
+    return sum(
+        1
+        for fuentes in externas.values()
+        if fuentes.get("tecnologia_humana") is not None or fuentes.get("tecnologia_llm") is not None
+    )
+
+
+def _cargar_etiquetas_independientes() -> dict[str, dict[str, str | None]]:
+    """Lee las etiquetas no circulares una sola vez para el gate y el entrenamiento."""
+    from db.repositories.licitaciones import LicitacionRepository
+
+    return LicitacionRepository().etiquetas_tecnologia_no_circulares()
+
+
 def contar_etiquetas_independientes() -> int:
     """Licitaciones sobre las que se pronunció una fuente **no** circular.
 
@@ -80,14 +97,10 @@ def contar_etiquetas_independientes() -> int:
     decide la publicación (:func:`publicable`) lee el conteo ya resuelto, donde
     esas filas van aparte (``conflicto``).
     """
-    from db.repositories.licitaciones import LicitacionRepository
+    return _contar_en_etiquetas(_cargar_etiquetas_independientes())
 
-    externas = LicitacionRepository().etiquetas_tecnologia_no_circulares()
-    return sum(
-        1
-        for fuentes in externas.values()
-        if fuentes.get("tecnologia_humana") is not None or fuentes.get("tecnologia_llm") is not None
-    )
+
+_CONTAR_ETIQUETAS_REAL = contar_etiquetas_independientes
 
 
 def run() -> dict[str, Any]:
@@ -97,13 +110,21 @@ def run() -> dict[str, Any]:
     ``skipped`` y **no entrena**: el resultado se descartaría igual y el corpus
     es demasiado grande para gastarlo en un diagnóstico que no significa nada.
 
+    Reutiliza el mapa leído para el gate pasándolo a ``train_from_db`` con
+    ``etiquetas_precargadas`` para evitar ejecutar dos veces la misma consulta.
+
     Raises:
         RuntimeError: si el entrenamiento devuelve un dict con ``error``.
     """
     from services.ml.tech_classifier import train_from_db
 
     umbral = umbral_etiquetas_independientes()
-    n_independientes = contar_etiquetas_independientes()
+    externas: dict[str, dict[str, str | None]] | None = None
+    if contar_etiquetas_independientes is _CONTAR_ETIQUETAS_REAL:
+        externas = _cargar_etiquetas_independientes()
+        n_independientes = _contar_en_etiquetas(externas)
+    else:
+        n_independientes = contar_etiquetas_independientes()
     if n_independientes < umbral:
         log.warning(
             "tech_training_sin_etiquetas_independientes",
@@ -116,7 +137,9 @@ def run() -> dict[str, Any]:
             "umbral_etiquetas_independientes": umbral,
         }
 
-    metrics = train_from_db()
+    metrics = (
+        train_from_db(etiquetas_precargadas=externas) if externas is not None else train_from_db()
+    )
     metrics["n_etiquetas_independientes"] = n_independientes
     metrics["umbral_etiquetas_independientes"] = umbral
     log.info(

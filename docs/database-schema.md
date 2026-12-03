@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-11-30
+Generado: 2026-12-02
 
-Revisión Alembic aplicada: `v196_mv_canonicas_anuncio_previo_al_final`.
+Revisión Alembic aplicada: `v197_domain_event_dispatches_lease`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -32,8 +32,8 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Seguimiento y notificaciones | 12 | 135 | 42 |
 | ML y predicciones | 8 | 63 | 14 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 25 | 215 | 40 |
-| **Total** | **110** | **1041** | **262** |
+| Otras | 25 | 218 | 41 |
+| **Total** | **110** | **1044** | **263** |
 
 ## Licitaciones y fuente
 
@@ -1769,10 +1769,13 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (organization_id, organo_norm)`
 | `event_id` | `integer` | no |
 | `canal` | `text` | no |
 | `created_at` | `text` | no |
+| `completed_at` | `text` | sí |
+| `lease_until` | `text` | sí |
+| `lease_token` | `text` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (event_id, canal)`
 
-Índices: `idx_domain_event_dispatches_evento`
+Índices: `idx_domain_event_dispatches_evento`, `ix_domain_event_dispatches_en_vuelo`
 
 ### `etiquetas`
 

@@ -47,7 +47,9 @@ vi.mock("@/hooks/use-organization", () => ({
   useOrganizationStore: (selector: (s: unknown) => unknown) => selector({ setActiveOrganizationId }),
 }));
 
-const dismissMutate = vi.fn();
+const dismissMutate = vi.fn((_vars?: unknown, opts?: { onSuccess?: () => void }) => {
+  opts?.onSuccess?.();
+});
 const restoreMutate = vi.fn();
 vi.mock("@/hooks/use-radar", () => ({
   useDismissRadarTender: () => ({ mutate: dismissMutate }),
@@ -562,7 +564,7 @@ describe("AgendaView — una fila por clase de compromiso", () => {
 
     // La agenda descarta sin el score delante: la fila queda con `null`,
     // que es «no se supo» y no un cero que parecería una señal mala.
-    expect(dismissMutate).toHaveBeenCalledWith({ idExterno: "SEN-1" });
+    expect(dismissMutate).toHaveBeenCalledWith({ idExterno: "SEN-1" }, expect.any(Object));
     expect(toastCall).toHaveBeenCalledWith(
       "Señal descartada",
       expect.objectContaining({ action: expect.objectContaining({ label: "Deshacer" }) }),
@@ -683,11 +685,14 @@ describe("AgendaView — inspector", () => {
     expect(within(panel).getByText("«SAP RRHH»")).toBeInTheDocument();
 
     fireEvent.click(within(panel).getByRole("button", { name: /Posponer/ }));
-    expect(dismissMutate).toHaveBeenCalledWith({
-      idExterno: "SEN-1",
-      accion: "posponer",
-      dias: 7,
-    });
+    expect(dismissMutate).toHaveBeenCalledWith(
+      {
+        idExterno: "SEN-1",
+        accion: "posponer",
+        dias: 7,
+      },
+      expect.any(Object),
+    );
   });
 });
 

@@ -96,6 +96,14 @@ def main() -> int:
     if solo_cpv and not args.backfill:
         p.error("--solo-cpv solo se usa con --backfill")
 
+    import db.connection
+    import db.job_locks  # noqa: F401
+    import shared.outbound_http
+    from observability import mailer
+
+    if mailer.pinned_https_request is None:
+        mailer.register_https_transport(shared.outbound_http._pinned_https_request_dinamico)
+
     configure_logging(
         level="DEBUG" if args.verbose else "INFO",
         json_logs=(args.log_format == "json") if args.log_format else None,

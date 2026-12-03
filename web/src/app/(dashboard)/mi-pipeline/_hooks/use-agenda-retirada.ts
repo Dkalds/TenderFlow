@@ -17,6 +17,9 @@ import { getErrorMessage } from "@/lib/query-feedback";
 import { type PipelineAgendaItem, useMoverPursuit } from "@/hooks/use-pursuits";
 import { tituloDe } from "../_components/agenda/agenda-texto";
 
+/** Concurrencia máxima al retirar oportunidades en lote. */
+const CONCURRENCIA_LOTE = 4;
+
 /** Una oportunidad con lo que la API pide para moverla: su id y su versión. */
 type Retirable = PipelineAgendaItem & { pursuit_id: number; version: number };
 
@@ -32,10 +35,7 @@ function titulos(items: readonly PipelineAgendaItem[]): string {
 }
 
 export function useAgendaRetirada() {
-  // Silenciada a propósito: van varias en lote y el aviso es uno solo, el
-  // resumen de abajo («2 de 5 no se pudieron retirar»). Sin `silent`, cada
-  // fallo sumaría además su toast global (D6).
-  const moverPursuit = useMoverPursuit({ silent: true });
+  const mover = useMoverPursuit({ silent: true }, { invalidar: false });
 
   /** Las oportunidades que esperan confirmación para retirarse; vacío si ninguna. */
   const [porRetirar, setPorRetirar] = React.useState<PipelineAgendaItem[]>([]);
@@ -45,10 +45,11 @@ export function useAgendaRetirada() {
    * Retira las confirmadas en el diálogo.
    *
    * El motivo va puesto —`no_presentada`— porque es lo que la acción afirma: ya
-   * no se puede presentar y no hubo oferta. Van **de una en una**: cada
-   * oportunidad lleva su versión y la API las valida por separado, así que una
-   * que alguien tocó mientras tanto falla ella sola y las demás se retiran
-   * igual. Al acabar se dice cuántas no salieron, y cuáles.
+   * no se puede presentar y no hubo oferta. Cada oportunidad lleva su versión y
+   * la API las valida por separado, así que una que alguien tocó mientras tanto
+   * falla ella sola y las demás se retiran igual. Se lanzan en tandas de
+   * `CONCURRENCIA_LOTE` con `Promise.allSettled` y la caché se invalida una sola
+   * vez al terminar el lote. Al acabar se dice cuántas no salieron, y cuáles.
    */
   const confirmarRetirada = React.useCallback(
     async (seleccion: readonly PipelineAgendaItem[]) => {
@@ -57,20 +58,36 @@ export function useAgendaRetirada() {
       setRetirando(true);
       const fallidas: PipelineAgendaItem[] = [];
       let primerError: unknown = null;
-      for (const item of validas) {
-        try {
-          await moverPursuit.mutateAsync({
-            id: item.pursuit_id,
-            status: "withdrawn",
-            outcome: "cancelled",
-            outcome_reason_code: "no_presentada",
-            expected_version: item.version,
-          });
-        } catch (err) {
-          fallidas.push(item);
-          primerError ??= err;
-        }
+      let retiradas = 0;
+
+      for (let i = 0; i < validas.length; i += CONCURRENCIA_LOTE) {
+        const lote = validas.slice(i, i + CONCURRENCIA_LOTE);
+        const resultados = await Promise.allSettled(
+          lote.map((item) =>
+            mover.mutateAsync({
+              id: item.pursuit_id,
+              status: "withdrawn",
+              outcome: "cancelled",
+              outcome_reason_code: "no_presentada",
+              expected_version: item.version,
+            }),
+          ),
+        );
+        resultados.forEach((resultado, indice) => {
+          const item = lote[indice];
+          if (resultado.status === "fulfilled") {
+            retiradas += 1;
+          } else {
+            fallidas.push(item);
+            primerError ??= resultado.reason;
+          }
+        });
       }
+
+      if (retiradas > 0) {
+        await mover.invalidar?.();
+      }
+
       setRetirando(false);
       setPorRetirar([]);
 
@@ -95,7 +112,7 @@ export function useAgendaRetirada() {
         toast.success(`${validas.length} oportunidades retiradas como no presentadas`);
       }
     },
-    [moverPursuit],
+    [mover],
   );
 
   return {

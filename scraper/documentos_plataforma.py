@@ -85,7 +85,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from itertools import groupby
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlparse
 
 from lxml import html as lxml_html
@@ -100,6 +100,9 @@ from db.repositories.documentos import (
 from db.upsert import DocumentoReferencia
 from observability import get_logger
 from shared.outbound_http import pinned_https_request
+
+if TYPE_CHECKING:
+    from db.repositories.documentos import DocumentosRepository
 
 log = get_logger(__name__)
 
@@ -853,6 +856,38 @@ def completar_documentos_ted(*, limite: int = 300) -> ResumenDocumentos:
     return resumen
 
 
+_LOTE_UPSERT_DOCS = 25
+
+
+def _volcar_lote_documentos(
+    repo: DocumentosRepository,
+    lote: dict[str, list[DocumentoReferencia]],
+    resumen: ResumenDocumentos,
+    *,
+    origen: Origen | None = None,
+    etiquetas_error: Mapping[str, str] | None = None,
+    registrar_escritas: bool = False,
+) -> None:
+    """Persiste *lote* con ``upsert_meta_batch`` conservando ``origen``, aislamiento y contadores."""
+    if not lote:
+        return
+    try:
+        fallos = repo.upsert_meta_batch(lote, origen=origen)
+    except Exception as e:
+        fallos = dict.fromkeys(lote, e)
+    for licitacion_id, docs in lote.items():
+        if licitacion_id in fallos:
+            etiqueta = (etiquetas_error or {}).get(licitacion_id, licitacion_id)
+            resumen.fallidas += 1
+            resumen.errores.append(f"{etiqueta}: {fallos[licitacion_id]}")
+        else:
+            resumen.con_documentos += 1
+            resumen.referencias += len(docs)
+            if registrar_escritas:
+                resumen.escritas.append(licitacion_id)
+    lote.clear()
+
+
 def completar_pliegos_ted_en_origen(
     filas: Sequence[ConvocatoriaTedSinPliegos],
     origenes: Mapping[str, OrigenTed],
@@ -892,6 +927,8 @@ def completar_pliegos_ted_en_origen(
     fallos_seguidos: Counter[str] = Counter()
     # Un anuncio y su corrección comparten canónica: se pide una vez.
     pedidos: set[str] = set()
+    lotes: dict[Origen, dict[str, list[DocumentoReferencia]]] = {}
+    etiquetas: dict[Origen, dict[str, str]] = {}
     for fila in filas:
         id_externo = fila["id_externo"]
         origen = origenes.get(id_externo, OrigenTed())
@@ -920,15 +957,29 @@ def completar_pliegos_ted_en_origen(
         fallos_seguidos[portal] = 0
         if not documentos:
             continue
-        try:
-            repo.upsert_meta(fila["destino"], documentos, origen=portal)
-        except Exception as e:
-            resumen.fallidas += 1
-            resumen.errores.append(f"{id_externo}: {e}")
-        else:
-            resumen.con_documentos += 1
-            resumen.referencias += len(documentos)
-            resumen.escritas.append(fila["destino"])
+        lote_portal = lotes.setdefault(portal, {})
+        etiquetas_portal = etiquetas.setdefault(portal, {})
+        lote_portal[fila["destino"]] = documentos
+        etiquetas_portal[fila["destino"]] = id_externo
+        if len(lote_portal) >= _LOTE_UPSERT_DOCS:
+            _volcar_lote_documentos(
+                repo,
+                lote_portal,
+                resumen,
+                origen=portal,
+                etiquetas_error=etiquetas_portal,
+                registrar_escritas=True,
+            )
+            etiquetas_portal.clear()
+    for portal, lote_portal in lotes.items():
+        _volcar_lote_documentos(
+            repo,
+            lote_portal,
+            resumen,
+            origen=portal,
+            etiquetas_error=etiquetas.get(portal),
+            registrar_escritas=True,
+        )
     return resumen
 
 

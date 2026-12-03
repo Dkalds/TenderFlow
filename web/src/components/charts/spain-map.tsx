@@ -139,6 +139,22 @@ function formatCompact(n: number): string {
   return formatNumber(n);
 }
 
+type LayerConElemento = Layer & {
+  getElement?: () => Element | undefined;
+};
+
+function tooltipHtml(canonical: string, val: number | undefined): string {
+  const label = val != null ? formatCompact(val) : "";
+  return `<div style="text-align:center;font-weight:600;font-size:11px;line-height:1.2">
+            ${canonical}<br/>
+            <span style="font-size:13px">${label}</span>
+          </div>`;
+}
+
+function regionAriaLabel(canonical: string, metric: string, val: number | undefined): string {
+  return `${canonical}: ${metric} ${val != null ? formatNumber(val) : "sin datos"}. Filtrar por esta comunidad`;
+}
+
 async function cargarGeoCcaa({ signal }: { signal: AbortSignal }): Promise<FeatureCollection> {
   const respuesta = await fetch("/spain-ccaa.json", { signal });
   if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
@@ -168,6 +184,29 @@ export const SpainMap = React.memo(function SpainMap({
   const [hoveredCcaa, setHoveredCcaa] = React.useState<string | null>(null);
   const [tooltipPos, setTooltipPos] = React.useState({ x: 0, y: 0 });
   const mapHelpId = React.useId();
+  const tooltipFrameRef = React.useRef<number | null>(null);
+  const pendingTooltipPosRef = React.useRef<{ x: number; y: number } | null>(null);
+
+  const cancelTooltipFrame = React.useCallback(() => {
+    if (tooltipFrameRef.current != null) {
+      cancelAnimationFrame(tooltipFrameRef.current);
+      tooltipFrameRef.current = null;
+    }
+    pendingTooltipPosRef.current = null;
+  }, []);
+
+  const scheduleTooltipPos = React.useCallback((x: number, y: number) => {
+    pendingTooltipPosRef.current = { x, y };
+    if (tooltipFrameRef.current != null) return;
+    tooltipFrameRef.current = requestAnimationFrame(() => {
+      tooltipFrameRef.current = null;
+      const next = pendingTooltipPosRef.current;
+      pendingTooltipPosRef.current = null;
+      if (next) setTooltipPos(next);
+    });
+  }, []);
+
+  React.useEffect(() => cancelTooltipFrame, [cancelTooltipFrame]);
 
   const valueMap = React.useMemo(() => {
     const map = new Map<string, number>();
@@ -176,6 +215,36 @@ export const SpainMap = React.memo(function SpainMap({
     }
     return map;
   }, [data]);
+
+  const valueMapRef = React.useRef(valueMap);
+  const onCcaaClickRef = React.useRef(onCcaaClick);
+  const metricRef = React.useRef(metric);
+  const layersRef = React.useRef(new Map<string, LayerConElemento>());
+
+  React.useEffect(() => {
+    valueMapRef.current = valueMap;
+    onCcaaClickRef.current = onCcaaClick;
+    metricRef.current = metric;
+
+    for (const [canonical, layer] of layersRef.current) {
+      const val = valueMap.get(canonical);
+      if (typeof layer.setTooltipContent === "function") {
+        layer.setTooltipContent(tooltipHtml(canonical, val));
+      }
+      const el = layer.getElement?.();
+      if (el) {
+        if (onCcaaClick) {
+          el.setAttribute("tabindex", "0");
+          el.setAttribute("role", "button");
+          el.setAttribute("aria-label", regionAriaLabel(canonical, metric, val));
+        } else {
+          el.removeAttribute("tabindex");
+          el.removeAttribute("role");
+          el.removeAttribute("aria-label");
+        }
+      }
+    }
+  }, [valueMap, onCcaaClick, metric]);
 
   const { minVal, maxVal } = React.useMemo(() => {
     const values = data.map((d) => d.value);
@@ -219,16 +288,14 @@ export const SpainMap = React.memo(function SpainMap({
     (feature: Feature<Geometry, { name: string }>, layer: Layer) => {
       const geoName = feature.properties?.name ?? "";
       const canonical = GEO_TO_CANONICAL[geoName] ?? geoName;
-      const val = valueMap.get(canonical);
-      const label = val != null ? formatCompact(val) : "";
+      const layerConElemento = layer as LayerConElemento;
+      layersRef.current.set(canonical, layerConElemento);
+      const val = valueMapRef.current.get(canonical);
 
       // Permanent label in the center of each region
       if ("bindTooltip" in layer && typeof layer.bindTooltip === "function") {
         (layer as Layer & { bindTooltip: (content: string, opts: Record<string, unknown>) => void }).bindTooltip(
-          `<div style="text-align:center;font-weight:600;font-size:11px;line-height:1.2">
-            ${canonical}<br/>
-            <span style="font-size:13px">${label}</span>
-          </div>`,
+          tooltipHtml(canonical, val),
           {
             permanent: true,
             direction: "center",
@@ -240,11 +307,19 @@ export const SpainMap = React.memo(function SpainMap({
       if ("on" in layer && typeof layer.on === "function") {
         layer.on({
           mouseover: () => setHoveredCcaa(canonical),
-          mouseout: () => setHoveredCcaa(null),
-          mousemove: (e: LeafletMouseEvent) => {
-            setTooltipPos({ x: e.containerPoint.x, y: e.containerPoint.y });
+          mouseout: () => {
+            cancelTooltipFrame();
+            setHoveredCcaa(null);
           },
-          click: () => onCcaaClick?.(canonical),
+          mousemove: (e: LeafletMouseEvent) => {
+            scheduleTooltipPos(e.containerPoint.x, e.containerPoint.y);
+          },
+          click: () => onCcaaClickRef.current?.(canonical),
+          remove: () => {
+            if (layersRef.current.get(canonical) === layerConElemento) {
+              layersRef.current.delete(canonical);
+            }
+          },
           // Teclado y lector: Leaflet pinta cada región como un `<path>` sin
           // foco ni nombre, así que el clic que filtra sólo existía para el
           // ratón. Cuando la región filtra, su trazo pasa a ser un botón con
@@ -252,20 +327,23 @@ export const SpainMap = React.memo(function SpainMap({
           // responde a Intro y Espacio; el foco reutiliza el resaltado del
           // hover, que es el indicador visible.
           add: () => {
-            if (!onCcaaClick) return;
-            const el = (layer as Layer & { getElement?: () => Element | undefined }).getElement?.();
+            const el = layerConElemento.getElement?.();
             if (!el) return;
-            el.setAttribute("tabindex", "0");
-            el.setAttribute("role", "button");
-            el.setAttribute(
-              "aria-label",
-              `${canonical}: ${metric} ${val != null ? formatNumber(val) : "sin datos"}. Filtrar por esta comunidad`,
-            );
+            if (onCcaaClickRef.current) {
+              el.setAttribute("tabindex", "0");
+              el.setAttribute("role", "button");
+              el.setAttribute(
+                "aria-label",
+                regionAriaLabel(canonical, metricRef.current, valueMapRef.current.get(canonical)),
+              );
+            }
             el.addEventListener("keydown", (event) => {
+              const handler = onCcaaClickRef.current;
+              if (!handler) return;
               const tecla = (event as KeyboardEvent).key;
               if (tecla !== "Enter" && tecla !== " ") return;
               event.preventDefault();
-              onCcaaClick(canonical);
+              handler(canonical);
             });
             el.addEventListener("focus", () => setHoveredCcaa(canonical));
             el.addEventListener("blur", () => setHoveredCcaa(null));
@@ -273,7 +351,7 @@ export const SpainMap = React.memo(function SpainMap({
         });
       }
     },
-    [valueMap, onCcaaClick, metric],
+    [cancelTooltipFrame, scheduleTooltipPos],
   );
 
   if (!geoData) {

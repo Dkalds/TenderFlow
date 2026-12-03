@@ -137,10 +137,10 @@ describe("loadConfig", () => {
   });
 
   it("un historial que no es una lista de textos no rompe la pantalla", () => {
-    window.localStorage.setItem("lsap:v1:search_history", JSON.stringify(["sap", 3, null, "oracle"]));
-    expect(loadHistory()).toEqual(["sap", "oracle"]);
-    window.localStorage.setItem("lsap:v1:search_history", JSON.stringify({ sap: 1 }));
-    expect(loadHistory()).toEqual([]);
+    window.localStorage.setItem("lsap:v1:search_history:1", JSON.stringify(["sap", 3, null, "oracle"]));
+    expect(loadHistory(1)).toEqual(["sap", "oracle"]);
+    window.localStorage.setItem("lsap:v1:search_history:1", JSON.stringify({ sap: 1 }));
+    expect(loadHistory(1)).toEqual([]);
   });
 });
 

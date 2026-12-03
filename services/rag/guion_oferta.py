@@ -30,6 +30,8 @@ dos frases. Es lo que convierte «solo esquema» de una instrucción al modelo
 from __future__ import annotations
 
 import re
+import time
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -155,7 +157,12 @@ def validar_esquema(guion: GuionOferta) -> list[str]:
     ]
 
 
-def marcar_sin_base(guion: GuionOferta, paginas_validas: set[tuple[int, int]]) -> GuionOferta:
+def marcar_sin_base(
+    guion: GuionOferta,
+    paginas_validas: set[tuple[int, int]],
+    *,
+    textos_pagina: Mapping[tuple[int, int], str] | None = None,
+) -> GuionOferta:
     """Marca ``sin_base`` los puntos cuya cita no existe de verdad.
 
     ``paginas_validas`` son los pares ``(documento_id, page_number)`` que
@@ -163,19 +170,42 @@ def marcar_sin_base(guion: GuionOferta, paginas_validas: set[tuple[int, int]]) -
     no existe **no** es una cita: es una alucinación con formato de cita, que
     es peor que no citar porque parece verificada.
 
+    Cuando se pasa ``textos_pagina`` (``(documento_id, page_number) -> texto``),
+    se exige además que ``quote`` exista literalmente en el texto de esa página
+    con la misma normalización que la ficha del pliego
+    (:func:`services.rag.fact_sheet.cita_literal_en_texto`): una cita inventada
+    atribuida a una página real tampoco tiene base.
+
     Devuelve un guion nuevo en vez de mutar el recibido: el original es lo que
     devolvió el modelo, y conservarlo intacto es lo que permite comparar
     después qué se marcó y por qué.
     """
+    normalizados: dict[tuple[int, int], str] | None = None
+    comprobar_cita: Callable[[str, str], bool] | None = None
+    if textos_pagina is not None:
+        from services.rag.fact_sheet import cita_literal_en_texto, normalizar_texto_cita
+
+        normalizados = {
+            clave: normalizar_texto_cita(textos_pagina[clave])
+            for clave in paginas_validas
+            if clave in textos_pagina
+        }
+        comprobar_cita = cita_literal_en_texto
+
+    def _cita_valida(cita: EvidenceRef) -> bool:
+        clave = (cita.documento_id, cita.page_number)
+        if clave not in paginas_validas:
+            return False
+        if normalizados is None or comprobar_cita is None:
+            return True
+        texto_norm = normalizados.get(clave)
+        return texto_norm is not None and comprobar_cita(cita.quote, texto_norm)
+
     criterios: list[GuionCriterio] = []
     for criterio in guion.criterios:
         puntos: list[PuntoGuion] = []
         for punto in criterio.puntos:
-            validas = [
-                cita
-                for cita in punto.evidencia
-                if (cita.documento_id, cita.page_number) in paginas_validas
-            ]
+            validas = [cita for cita in punto.evidencia if _cita_valida(cita)]
             puntos.append(
                 PuntoGuion(
                     texto=punto.texto,
@@ -258,18 +288,26 @@ def a_markdown(guion: GuionOferta) -> str:
     return "\n".join(lineas)
 
 
-def firma_de(ficha: Any, documentos: list[Any]) -> str:
-    """Firma de caché: cambia si cambia la ficha o los documentos.
+def firma_de(
+    ficha: Any,
+    documentos: list[Any],
+    *,
+    model: str | None = None,
+    max_criterios: int | None = None,
+) -> str:
+    """Firma de caché: cambia si cambia la ficha, los documentos o las opciones.
 
-    Se usa el hash de la representación estable de las dos cosas. Con la misma
-    firma, el guion no se regenera — que es lo que impide que abrir la pestaña
-    tres veces cueste tres llamadas al LLM.
+    Se usa el hash de la representación estable de ficha, páginas, modelo y
+    límite de criterios. Con la misma firma, el guion no se regenera — que es
+    lo que impide que abrir la pestaña tres veces cueste tres llamadas al LLM.
     """
     import hashlib
 
     partes = [
         str(getattr(ficha, "model_dump_json", lambda: "")()),
         *sorted(str(getattr(d, "id", d)) for d in documentos),
+        f"model={model or ''}",
+        f"max_criterios={'' if max_criterios is None else max_criterios}",
     ]
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:32]
 
@@ -279,6 +317,31 @@ def firma_de(ficha: Any, documentos: list[Any]) -> str:
 # La forma de la respuesta la impone el prompt **y** la comprueba
 # `validar_esquema` después. Las dos cosas: pedirle al modelo que no escriba
 # prosa funciona casi siempre, y «casi siempre» no es un contrato.
+
+#: Tope total de lectura del stream del guion (segundos). El timeout del
+#: proveedor acota cada lectura individual, no la duración total de un stream
+#: lento; sin esta cota una petición podría retener el hilo indefinidamente.
+_TOPE_STREAM_SEGUNDOS = 180.0
+_DEFAULT_MAX_CRITERIOS = 12
+
+
+def _consumir_stream(respuesta: Iterator[str], *, tope_segundos: float) -> str:
+    """Consume el stream acotando su duración total con ``time.monotonic()``."""
+    limite = time.monotonic() + tope_segundos
+    partes: list[str] = []
+    try:
+        for parte in respuesta:
+            if time.monotonic() >= limite:
+                raise TimeoutError(
+                    f"La generación del guion superó el tope de {tope_segundos:.0f} s"
+                )
+            partes.append(parte)
+    finally:
+        cerrar = getattr(respuesta, "close", None)
+        if callable(cerrar):
+            cerrar()
+    return "".join(partes)
+
 
 _PREGUNTA = (
     "Para cada criterio de adjudicación del pliego, enumera los PUNTOS que la "
@@ -301,14 +364,14 @@ def generar_guion(
     licitacion_id: str,
     *,
     model: str | None = None,
-    max_criterios: int = 12,
+    max_criterios: int = _DEFAULT_MAX_CRITERIOS,
 ) -> GuionOferta:
     """Genera el guion y lo devuelve **ya validado**.
 
     Tres capas, y ninguna sobra:
 
     1. El prompt pide puntos, no prosa.
-    2. :func:`marcar_sin_base` cruza cada cita con las páginas reales.
+    2. :func:`marcar_sin_base` cruza cada cita con las páginas reales y su texto.
     3. :func:`validar_esquema` recorta los puntos que aun así salieron largos.
 
     La tercera no es paranoia: un modelo que devuelve un párrafo cuando se le
@@ -321,6 +384,7 @@ def generar_guion(
     """
     from config import settings
     from db.repositories.documentos import DocumentosRepository
+    from llm.budget import LLMBudgetExceeded
     from llm.client import DEFAULT_MODEL, stream_llm_response
     from llm.json_utils import extract_json_object
     from services.dedupe import expediente_del_pliego
@@ -343,14 +407,23 @@ def generar_guion(
     # Las páginas del mismo expediente del que salió la ficha: el de una
     # republicación confirmada es su canónica (``get_fact_sheet`` ya lo sigue).
     paginas = DocumentosRepository().list_pages_by_licitacion(expediente_del_pliego(licitacion_id))
-    validas = {(int(p["documento_id"]), int(p["page_number"])) for p in paginas}
+    textos_pagina = {
+        (int(p["documento_id"]), int(p["page_number"])): str(p.get("texto") or "") for p in paginas
+    }
+    validas = set(textos_pagina)
     if not validas:
         return GuionOferta(
             licitacion_id=licitacion_id,
             sin_guion="Todavía no hay texto extraído de los pliegos de este expediente.",
         )
 
-    firma = firma_de(record.facts if record else None, paginas)
+    modelo_efectivo = model or DEFAULT_MODEL
+    firma = firma_de(
+        record.facts if record else None,
+        paginas,
+        model=modelo_efectivo,
+        max_criterios=max_criterios,
+    )
     cacheado = _leer_cache(licitacion_id, firma)
     if cacheado is not None:
         # Mismo pliego, mismo guion: pedirlo otra vez no gasta presupuesto.
@@ -374,24 +447,26 @@ def generar_guion(
         }
     ]
 
+    tope_stream = _TOPE_STREAM_SEGUNDOS
     try:
-        crudo = "".join(
-            stream_llm_response(
-                question=_PREGUNTA,
-                docs=docs,
-                model=model or DEFAULT_MODEL,
-                # Sin keywords: el guion se estructura sobre los criterios que
-                # la ficha ya extrajo, no sobre términos que haya que buscar.
-                keywords=[],
-                mode="extraction",
-                max_tokens=int(getattr(settings, "LLM_GUION_MAX_TOKENS", 2500)),
-                # Sin fallback de proveedor, como la ficha: un cambio silencioso
-                # de modelo haría mentir a la firma de caché sobre quién generó
-                # este guion.
-                fallback=False,
-            )
+        respuesta = stream_llm_response(
+            question=_PREGUNTA,
+            docs=docs,
+            model=modelo_efectivo,
+            # Sin keywords: el guion se estructura sobre los criterios que
+            # la ficha ya extrajo, no sobre términos que haya que buscar.
+            keywords=[],
+            mode="extraction",
+            max_tokens=int(getattr(settings, "LLM_GUION_MAX_TOKENS", 2500)),
+            # Sin fallback de proveedor, como la ficha: un cambio silencioso
+            # de modelo haría mentir a la firma de caché sobre quién generó
+            # este guion.
+            fallback=False,
         )
+        crudo = _consumir_stream(respuesta, tope_segundos=tope_stream)
         datos = extract_json_object(crudo)
+    except LLMBudgetExceeded:
+        raise
     except Exception as exc:
         log.warning("guion_generacion_fallida", licitacion_id=licitacion_id, error=str(exc)[:200])
         return GuionOferta(
@@ -438,6 +513,7 @@ def generar_guion(
             firma=firma,
         ),
         validas,
+        textos_pagina=textos_pagina,
     )
 
     infractores = validar_esquema(guion)
@@ -504,7 +580,12 @@ def _guardar_cache(guion: GuionOferta) -> None:
         log.debug("guion_cache_set_failed", exc_info=True)
 
 
-def guion_generado(licitacion_id: str) -> GuionOferta | None:
+def guion_generado(
+    licitacion_id: str,
+    *,
+    model: str | None = None,
+    max_criterios: int = _DEFAULT_MAX_CRITERIOS,
+) -> GuionOferta | None:
     """El guion ya generado para el estado vigente del pliego, o ``None``.
 
     **Nunca llama al LLM**: recalcula la firma (ficha + páginas, dos lecturas)
@@ -513,6 +594,7 @@ def guion_generado(licitacion_id: str) -> GuionOferta | None:
     ser una forma de gastar presupuesto sin que se vea.
     """
     from db.repositories.documentos import DocumentosRepository
+    from llm.client import DEFAULT_MODEL
     from services.dedupe import expediente_del_pliego
     from services.rag.fact_sheet import get_fact_sheet
 
@@ -522,7 +604,13 @@ def guion_generado(licitacion_id: str) -> GuionOferta | None:
     paginas = DocumentosRepository().list_pages_by_licitacion(expediente_del_pliego(licitacion_id))
     if not paginas:
         return None
-    return _leer_cache(licitacion_id, firma_de(record.facts, paginas))
+    firma = firma_de(
+        record.facts,
+        paginas,
+        model=model or DEFAULT_MODEL,
+        max_criterios=max_criterios,
+    )
+    return _leer_cache(licitacion_id, firma)
 
 
 def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes | None:

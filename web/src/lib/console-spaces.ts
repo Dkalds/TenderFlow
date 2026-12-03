@@ -250,17 +250,6 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
 ];
 
 /**
- * Espacios que sólo ve un administrador, derivados de `visibility`.
- *
- * Se mantiene el export porque hay tests y llamadas que lo consultan, pero ya
- * no es una lista que mantener a mano en paralelo a las definiciones: sale de
- * ellas, así que no puede quedarse desincronizada.
- */
-export const ADMIN_ONLY_SPACES = new Set(
-  CONSOLE_SPACES.filter((space) => space.visibility === "admin").map((space) => space.key),
-);
-
-/**
  * Roles de una organización que la gestionan: los que la API deja entrar en
  * Dirección (`ROLES_DIRECCION` de `services/direccion.py`). Lo comparten el
  * rail, la paleta y la propia pantalla, para que ninguno de los tres ofrezca lo

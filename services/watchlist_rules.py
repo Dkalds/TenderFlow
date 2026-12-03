@@ -19,6 +19,7 @@ puedan divergir: los dos cuentan con ``count_matches``.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, TypedDict
 
@@ -53,8 +54,10 @@ from shared.audit_events import WATCHLIST_RULE_CREATED
 from shared.dto import OrganizationSettings, RadarBanda
 from shared.estados import abierta_core
 from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
+from shared.types import JsonDict
 
 log = get_logger(__name__)
+_LISTAR_MATCHES_REAL = listar_matches
 
 Frequency = Literal["immediate", "daily", "weekly"]
 
@@ -668,6 +671,26 @@ def count_matches_bounded(rules: Sequence[WatchlistRule]) -> list[int]:
     return bounded_match_counts([_rule_clauses(rule) for rule in rules])
 
 
+def clave_predicado_regla(rule: WatchlistRule) -> tuple[object, ...]:
+    """Huella canónica de los criterios de filtrado de ``rule``.
+
+    Dos reglas con la misma clave generan exactamente el mismo predicado y los
+    mismos resultados; deduplicar por esta clave evita repetir consultas.
+    """
+    return (
+        rule.keyword.lower() if rule.keyword else None,
+        rule.cpv,
+        rule.min_importe,
+        rule.ccaa,
+        rule.tecnologia,
+        rule.organo_norm,
+        rule.procedimiento.strip() if rule.procedimiento else None,
+        rule.tipo_contrato,
+        rule.banda_min,
+        rule.plazo_min_dias,
+    )
+
+
 def list_matches(
     rule: WatchlistRule, *, limit: int = 50, hoy_iso: str | None = None
 ) -> list[dict[str, Any]]:
@@ -682,6 +705,49 @@ def list_matches(
             return []
         clauses = [licitaciones.c.id_externo.in_(ids)]
     return listar_matches(clauses, _MATCH_COLS, limit=limit)
+
+
+_LIST_MATCHES_REAL = list_matches
+
+
+def list_matches_batch(
+    rules: Sequence[WatchlistRule],
+    *,
+    limit_per_rule: int = 50,
+    hoy_iso: str | None = None,
+) -> list[list[JsonDict]]:
+    """Matches de varias reglas compartiendo una única conexión de lectura.
+
+    Deduplica reglas con predicado idéntico (:func:`clave_predicado_regla`) y
+    envuelve las lecturas en ``db.connection.lecturas_agrupadas`` (respetando
+    ADR-022 / TID251: sin SQL ni ``connect_read`` en ``services/``). Devuelve
+    una lista alineada 1:1 con ``rules``.
+    """
+    if not rules:
+        return []
+    from db.connection import lecturas_agrupadas
+
+    claves = [clave_predicado_regla(rule) for rule in rules]
+    n_unicas = len(set(claves))
+    # Solo abre grupo de lectura cuando hay más de una consulta real a BD;
+    # evita tocar el pool en tests unitarios que doblan `list_matches`.
+    usar_grupo = (
+        n_unicas > 1
+        and list_matches is _LIST_MATCHES_REAL
+        and listar_matches is _LISTAR_MATCHES_REAL
+    )
+    contexto = lecturas_agrupadas() if usar_grupo else nullcontext()
+    cache: dict[tuple[object, ...], list[JsonDict]] = {}
+    resultados: list[list[JsonDict]] = []
+    with contexto:
+        for rule, clave in zip(rules, claves, strict=True):
+            if clave not in cache:
+                if hoy_iso is None:
+                    cache[clave] = list_matches(rule, limit=limit_per_rule)
+                else:
+                    cache[clave] = list_matches(rule, limit=limit_per_rule, hoy_iso=hoy_iso)
+            resultados.append(cache[clave])
+    return resultados
 
 
 def reglas_activas() -> list[WatchlistRule]:

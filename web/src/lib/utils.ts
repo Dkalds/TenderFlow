@@ -51,6 +51,21 @@ function sinDato(value: number | null | undefined): value is null | undefined {
   return value == null || !Number.isFinite(value);
 }
 
+const numberFormatCache = new Map<string, Intl.NumberFormat>();
+
+function getNumberFormat(
+  key: string,
+  locale: string,
+  options?: Intl.NumberFormatOptions,
+): Intl.NumberFormat {
+  let formatter = numberFormatCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, options);
+    numberFormatCache.set(key, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Format a number as currency (EUR by default).
  */
@@ -60,7 +75,7 @@ export function formatCurrency(
   currency = "EUR",
 ): string {
   if (sinDato(value)) return EMPTY;
-  return new Intl.NumberFormat(locale, {
+  return getNumberFormat(`cur:${locale}:${currency}`, locale, {
     style: "currency",
     currency,
     minimumFractionDigits: 0,
@@ -88,10 +103,12 @@ export function formatCompactCurrency(
   // «11 mil M €»: en una misma lista salían las dos formas. Desde 10⁹, siempre
   // «mil M €».
   if (locale.startsWith("es") && currency === "EUR" && Math.abs(value) >= 1e9) {
-    const milMillones = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value / 1e9);
+    const milMillones = getNumberFormat(`compact-bn:${locale}`, locale, {
+      maximumFractionDigits: 1,
+    }).format(value / 1e9);
     return `${milMillones} mil M €`;
   }
-  return new Intl.NumberFormat(locale, {
+  return getNumberFormat(`compact:${locale}:${currency}`, locale, {
     style: "currency",
     currency,
     notation: "compact",
@@ -125,7 +142,8 @@ export function formatNumber(
     opciones.minimumFractionDigits = decimales;
     opciones.maximumFractionDigits = decimales;
   }
-  return new Intl.NumberFormat(locale, opciones).format(value);
+  const cacheKey = `num:${locale}:${agruparSiempre ? "1" : "0"}:${decimales ?? ""}`;
+  return getNumberFormat(cacheKey, locale, opciones).format(value);
 }
 
 /**
@@ -146,7 +164,8 @@ export function formatTamano(bytes: number | null | undefined): string {
     valor /= 1024;
     i += 1;
   }
-  const cifra = new Intl.NumberFormat("es-ES", { maximumFractionDigits: valor < 10 ? 1 : 0 }).format(valor);
+  const maxFrac = valor < 10 ? 1 : 0;
+  const cifra = getNumberFormat(`tam:${maxFrac}`, "es-ES", { maximumFractionDigits: maxFrac }).format(valor);
   return `${cifra} ${unidades[i]}`;
 }
 
@@ -184,6 +203,16 @@ export function formatMonth(
     .format(date)
     .replace(".", "");
   return withYear ? `${label} ${year}` : label;
+}
+
+/**
+ * Clave de trimestre `AAAA-QN` para una fecha (p. ej. `2026-Q4`), usada para
+ * consultar o comparar con `prevision_trimestral`. Devuelve `""` ante una fecha
+ * nula o inválida para evitar `"NaN-QNaN"` y comparaciones falsas con retraso.
+ */
+export function trimestreDe(fecha: Date | null | undefined): string {
+  if (!fecha || Number.isNaN(fecha.getTime())) return "";
+  return `${fecha.getFullYear()}-Q${Math.floor(fecha.getMonth() / 3) + 1}`;
 }
 
 /**

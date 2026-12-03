@@ -42,6 +42,7 @@ import {
   eventosKeys,
   feedbackKeys,
   fichaKeys,
+  followKeys,
   guionKeys,
   investigadorKeys,
   licitacionKeys,
@@ -55,6 +56,7 @@ import {
   pursuitKeys,
   radarKeys,
   renovacionesKeys,
+  reportScheduleKeys,
   resolucionesKeys,
   simuladorKeys,
   searchKeys,
@@ -178,7 +180,6 @@ const FABRICAS: readonly Fabrica[] = [
   },
   {
     nombre: "askKeys",
-    raiz: askKeys.all,
     miembros: [{ nombre: "askKeys.models", clave: askKeys.models }],
   },
   {
@@ -190,13 +191,17 @@ const FABRICAS: readonly Fabrica[] = [
   },
   {
     nombre: "watchlistKeys",
-    raiz: watchlistKeys.all,
     miembros: [
       { nombre: "watchlistKeys.items", clave: watchlistKeys.items },
       { nombre: "watchlistKeys.rules", clave: watchlistKeys.rules },
       { nombre: "watchlistKeys.combined", clave: watchlistKeys.combined("1,2") },
       { nombre: "watchlistKeys.empresas", clave: watchlistKeys.empresas },
     ],
+  },
+  {
+    nombre: "followKeys",
+    raiz: followKeys.all,
+    miembros: [{ nombre: "followKeys.lista", clave: followKeys.lista("cpv", "seguir") }],
   },
   {
     nombre: "avisosKeys",
@@ -230,7 +235,7 @@ const FABRICAS: readonly Fabrica[] = [
         clave: competitiveKeys.companyAwards(7, "limit=20"),
       },
       { nombre: "competitiveKeys.contraMi", clave: competitiveKeys.contraMi("42", 21, 24) },
-      { nombre: "competitiveKeys.partners", clave: competitiveKeys.partners("72", "Madrid") },
+      { nombre: "competitiveKeys.partners", clave: competitiveKeys.partners("72", "Madrid", 5) },
       {
         nombre: "competitiveKeys.competenciaEsperada",
         clave: competitiveKeys.competenciaEsperada("ES-1", 21),
@@ -257,17 +262,25 @@ const FABRICAS: readonly Fabrica[] = [
     nombre: "pursuitKeys",
     raiz: pursuitKeys.all,
     miembros: [
+      { nombre: "pursuitKeys.lists", clave: pursuitKeys.lists },
       { nombre: "pursuitKeys.list", clave: pursuitKeys.list({ estado: "abierto" }) },
       { nombre: "pursuitKeys.detail", clave: pursuitKeys.detail("7") },
       { nombre: "pursuitKeys.metrics", clave: pursuitKeys.metrics },
       { nombre: "pursuitKeys.agenda", clave: pursuitKeys.agenda },
+      { nombre: "pursuitKeys.direccionTodos", clave: pursuitKeys.direccionTodos },
       { nombre: "pursuitKeys.direccion", clave: pursuitKeys.direccion(21) },
+      { nombre: "pursuitKeys.direccionCargaTodas", clave: pursuitKeys.direccionCargaTodas },
       { nombre: "pursuitKeys.direccionCarga", clave: pursuitKeys.direccionCarga(21) },
+      { nombre: "pursuitKeys.licitacionesTodas", clave: pursuitKeys.licitacionesTodas },
       { nombre: "pursuitKeys.licitaciones", clave: pursuitKeys.licitaciones(21) },
+      { nombre: "pursuitKeys.actividadTodas", clave: pursuitKeys.actividadTodas },
       { nombre: "pursuitKeys.actividad", clave: pursuitKeys.actividad(21, null) },
+      { nombre: "pursuitKeys.miBajaTodas", clave: pursuitKeys.miBajaTodas },
+      { nombre: "pursuitKeys.kits", clave: pursuitKeys.kits(7) },
       { nombre: "pursuitKeys.kit", clave: pursuitKeys.kit(7, 21) },
       { nombre: "pursuitKeys.goNoGoTodas", clave: pursuitKeys.goNoGoTodas },
       { nombre: "pursuitKeys.goNoGo", clave: pursuitKeys.goNoGo(7) },
+      { nombre: "pursuitKeys.carteraTodas", clave: pursuitKeys.carteraTodas },
       { nombre: "pursuitKeys.cartera", clave: pursuitKeys.cartera(21) },
     ],
   },
@@ -392,7 +405,6 @@ const FABRICAS: readonly Fabrica[] = [
   },
   {
     nombre: "renovacionesKeys",
-    raiz: renovacionesKeys.all,
     miembros: [
       { nombre: "renovacionesKeys.lista", clave: renovacionesKeys.lista(6, "SAP") },
       { nombre: "renovacionesKeys.resumen", clave: renovacionesKeys.resumen(6, "SAP") },
@@ -413,6 +425,11 @@ const FABRICAS: readonly Fabrica[] = [
         clave: gobiernoOrgKeys.auditoria(21, "2026-10-01", null),
       },
     ],
+  },
+  {
+    nombre: "reportScheduleKeys",
+    raiz: reportScheduleKeys.all,
+    miembros: [{ nombre: "reportScheduleKeys.detail", clave: reportScheduleKeys.detail(21) }],
   },
 ];
 
@@ -557,13 +574,14 @@ describe("las fábricas parametrizadas", () => {
     { nombre: "radarKeys.scopedScoring", conA: () => radarKeys.scopedScoring(1, "SAP"), conB: () => radarKeys.scopedScoring(2, "SAP") },
     { nombre: "radarKeys.porIds", conA: () => radarKeys.porIds("dismissed-tenders", 1, ["ES-1"]), conB: () => radarKeys.porIds("followed-tenders", 1, ["ES-1"]) },
     { nombre: "watchlistKeys.combined", conA: () => watchlistKeys.combined("1,2"), conB: () => watchlistKeys.combined("1,3") },
+    { nombre: "followKeys.lista", conA: () => followKeys.lista("cpv", "seguir"), conB: () => followKeys.lista("empresa", "seguir") },
     { nombre: "empresasKeys.list", conA: () => empresasKeys.list("acme"), conB: () => empresasKeys.list("globex") },
     { nombre: "empresasKeys.detail", conA: () => empresasKeys.detail(7), conB: () => empresasKeys.detail(8) },
     { nombre: "empresasKeys.perfil", conA: () => empresasKeys.perfil(7), conB: () => empresasKeys.perfil(8) },
     { nombre: "competitiveKeys.companyProfile", conA: () => competitiveKeys.companyProfile(7, "organization_id=1"), conB: () => competitiveKeys.companyProfile(7, "organization_id=2") },
     { nombre: "analyticsKeys.desdeUltimaVisita", conA: () => analyticsKeys.desdeUltimaVisita(21), conB: () => analyticsKeys.desdeUltimaVisita(null) },
     { nombre: "competitiveKeys.contraMi", conA: () => competitiveKeys.contraMi("42", 21, 24), conB: () => competitiveKeys.contraMi("42", 21, 12) },
-    { nombre: "competitiveKeys.partners", conA: () => competitiveKeys.partners("72", "Madrid"), conB: () => competitiveKeys.partners("72", null) },
+    { nombre: "competitiveKeys.partners", conA: () => competitiveKeys.partners("72", "Madrid", 5), conB: () => competitiveKeys.partners("72", null, 5) },
     // La organización entra en la clave: la respuesta saca de los rivales a la que mira.
     { nombre: "competitiveKeys.competenciaEsperada", conA: () => competitiveKeys.competenciaEsperada("ES-1", 21), conB: () => competitiveKeys.competenciaEsperada("ES-1", null) },
     { nombre: "searchKeys.global", conA: () => searchKeys.global("indra", 21), conB: () => searchKeys.global("indra", null) },
@@ -575,6 +593,7 @@ describe("las fábricas parametrizadas", () => {
     { nombre: "pursuitKeys.direccionCarga", conA: () => pursuitKeys.direccionCarga(21), conB: () => pursuitKeys.direccionCarga(null) },
     { nombre: "pursuitKeys.licitaciones", conA: () => pursuitKeys.licitaciones(21), conB: () => pursuitKeys.licitaciones(null) },
     { nombre: "pursuitKeys.actividad", conA: () => pursuitKeys.actividad(21, null), conB: () => pursuitKeys.actividad(21, 7) },
+    { nombre: "pursuitKeys.kits", conA: () => pursuitKeys.kits(7), conB: () => pursuitKeys.kits(8) },
     { nombre: "pursuitCommentKeys.thread", conA: () => pursuitCommentKeys.thread(7), conB: () => pursuitCommentKeys.thread(8) },
     { nombre: "cuentaKeys.lista", conA: () => cuentaKeys.lista(21), conB: () => cuentaKeys.lista(null) },
     { nombre: "cuentaKeys.resumen", conA: () => cuentaKeys.resumen(21), conB: () => cuentaKeys.resumen(22) },
@@ -592,6 +611,7 @@ describe("las fábricas parametrizadas", () => {
     { nombre: "adminKeys.solicitudes.vista", conA: () => adminKeys.solicitudes.vista("pendiente"), conB: () => adminKeys.solicitudes.vista("historico") },
     { nombre: "renovacionesKeys.lista", conA: () => renovacionesKeys.lista(6, "SAP"), conB: () => renovacionesKeys.lista(12, "SAP") },
     { nombre: "renovacionesKeys.resumen", conA: () => renovacionesKeys.resumen(6, "SAP"), conB: () => renovacionesKeys.resumen(6, null) },
+    { nombre: "reportScheduleKeys.detail", conA: () => reportScheduleKeys.detail(21), conB: () => reportScheduleKeys.detail(22) },
   ];
 
   it("cubre todas las fábricas que reciben argumentos", () => {
@@ -660,6 +680,7 @@ const FABRICAS_CON_ARGUMENTOS: readonly string[] = [
   "searchKeys.global",
   "radarKeys.scopedScoring",
   "radarKeys.porIds",
+  "followKeys.lista",
   "watchlistKeys.combined",
   "empresasKeys.list",
   "empresasKeys.detail",
@@ -671,6 +692,7 @@ const FABRICAS_CON_ARGUMENTOS: readonly string[] = [
   "pursuitKeys.direccion",
   "pursuitKeys.direccionCarga",
   "pursuitKeys.licitaciones",
+  "pursuitKeys.kits",
   "pursuitKeys.actividad",
   "pursuitCommentKeys.thread",
   "cuentaKeys.lista",
@@ -686,6 +708,7 @@ const FABRICAS_CON_ARGUMENTOS: readonly string[] = [
   "webhookKeys.deliveries",
   "adminKeys.solicitudes.vista",
   "renovacionesKeys.lista",
+  "reportScheduleKeys.detail",
   "renovacionesKeys.resumen",
 ];
 
@@ -782,7 +805,6 @@ describe("`all` invalida de verdad a sus hijas", () => {
 
     expect(huerfanas).toEqual([
       "analyticsKeys.scoringBatch",
-      "askKeys.models",
       "competitiveKeys.companyAwards",
       "competitiveKeys.companyProfile",
       "empresasKeys.detail",
@@ -799,11 +821,6 @@ describe("`all` invalida de verdad a sus hijas", () => {
       "organizationKeys.members",
       "organizationKeys.nifs",
       "organizationKeys.settings",
-      "renovacionesKeys.resumen",
-      "watchlistKeys.combined",
-      "watchlistKeys.empresas",
-      "watchlistKeys.items",
-      "watchlistKeys.rules",
     ]);
   });
 });
