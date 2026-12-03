@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
-from typing import Any
+from typing import NotRequired, TypedDict
 
 from db.repositories import mercado as mercado_repo
 
@@ -144,13 +144,54 @@ def _variation(current: float, previous: float) -> float | None:
     return round((current - previous) * 100.0 / previous, 1)
 
 
+class _Desglose(TypedDict):
+    """Una fila de ``por_cpv``, ``por_ccaa`` u ``organos_principales``.
+
+    ``cpv2``, ``ccaa`` y ``organo`` repiten ``label`` con el nombre que leía la
+    web antes de que existiera ``label``; cada desglose lleva solo el suyo.
+    """
+
+    codigo: str | None
+    label: str
+    contratos: int
+    importe: float
+    cuota_empresa_pct: float
+    cpv2: NotRequired[str]
+    ccaa: NotRequired[str]
+    organo: NotRequired[str]
+
+
+class _Comparacion(TypedDict):
+    """El periodo pedido frente al inmediatamente anterior de la misma duración."""
+
+    desde: str
+    hasta: str
+    anterior_desde: str
+    anterior_hasta: str
+    contratos: int
+    contratos_anterior: int
+    variacion_contratos_pct: float | None
+    importe: float
+    importe_anterior: float
+    variacion_importe_pct: float | None
+
+
+class _Concentracion(TypedDict):
+    """Peso del principal organismo y de los tres primeros sobre el alcance."""
+
+    organo_principal: str | None
+    top1_contratos_pct: float
+    top1_importe_pct: float
+    top3_importe_pct: float
+
+
 def _breakdown(
-    rows: list[dict[str, Any]],
+    rows: list[mercado_repo.Fila],
     *,
     key: str,
     code_prefix: bool = False,
     limit: int,
-) -> list[dict[str, Any]]:
+) -> list[_Desglose]:
     grouped: dict[str, dict[str, float | int]] = defaultdict(
         lambda: {"contratos": 0, "importe": 0.0}
     )
@@ -171,32 +212,31 @@ def _breakdown(
         key=lambda item: (float(item[1]["importe"]), int(item[1]["contratos"])),
         reverse=True,
     )
-    result: list[dict[str, Any]] = []
-    legacy_key = {
-        "cpv": "cpv2",
-        "ccaa": "ccaa",
-        "organo_contratacion": "organo",
-    }.get(key)
+    result: list[_Desglose] = []
     for label, values in ordered[:limit]:
-        entry: dict[str, Any] = {
+        entry: _Desglose = {
             "codigo": label if code_prefix else None,
             "label": f"CPV {label}" if code_prefix else label,
             "contratos": int(values["contratos"]),
             "importe": float(values["importe"]),
             "cuota_empresa_pct": _pct(float(values["importe"]), total),
         }
-        if legacy_key:
-            entry[legacy_key] = label
+        if key == "cpv":
+            entry["cpv2"] = label
+        elif key == "ccaa":
+            entry["ccaa"] = label
+        elif key == "organo_contratacion":
+            entry["organo"] = label
         result.append(entry)
     return result
 
 
 def _comparison_window(
-    rows: list[dict[str, Any]],
+    rows: list[mercado_repo.Fila],
     *,
     fecha_desde: date | None,
     fecha_hasta: date | None,
-) -> dict[str, Any]:
+) -> _Comparacion:
     current_end = fecha_hasta or date.today()
     current_start = fecha_desde or (current_end - timedelta(days=364))
     if current_start > current_end:
@@ -238,11 +278,11 @@ def _comparison_window(
 
 def _company_movements(
     *,
-    comparison: dict[str, Any],
-    concentration: dict[str, Any],
+    comparison: _Comparacion,
+    concentration: _Concentracion,
     pct_single: float | None,
     offer_coverage_count: int,
-    baseline_rows: list[dict[str, Any]],
+    baseline_rows: list[mercado_repo.Fila],
 ) -> list[dict[str, str]]:
     movements: list[dict[str, str]] = []
     amount_delta = comparison.get("variacion_importe_pct")
@@ -343,10 +383,10 @@ class _MetricasPerfil:
     """Agregaciones derivadas de la actividad filtrada del competidor."""
 
     totales: dict[str, object]
-    concentracion: mercado_repo.Fila
-    por_cpv: list[mercado_repo.Fila]
-    por_ccaa: list[mercado_repo.Fila]
-    organos_principales: list[mercado_repo.Fila]
+    concentracion: _Concentracion
+    por_cpv: list[_Desglose]
+    por_ccaa: list[_Desglose]
+    organos_principales: list[_Desglose]
     por_anio: list[dict[str, int | float]]
     pct_oferta_unica: float | None
     cobertura_ofertas_count: int
@@ -477,11 +517,11 @@ def _agregar_por_anio(scope_rows: list[mercado_repo.Fila]) -> list[dict[str, int
 
 
 def _calcular_concentracion(
-    organ_rows: list[mercado_repo.Fila],
+    organ_rows: list[_Desglose],
     *,
     total_contracts: int,
     total_amount: float,
-) -> mercado_repo.Fila:
+) -> _Concentracion:
     """Peso del principal organismo y de los tres primeros sobre el alcance."""
     top_org = organ_rows[0] if organ_rows else None
     top3_amount = sum(float(row["importe"]) for row in organ_rows[:3])
@@ -686,7 +726,7 @@ def perfil_empresa(
     tecnologias: list[str] | None = None,
     importe_min: float | None = None,
     analysis_universe: AnalysisUniverse = "technology_observed",
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Return an explainable, filter-coherent competitive company dossier.
 
     ``empresa_ids`` permite agregar el dossier de un competidor analítico
@@ -751,7 +791,7 @@ def _baja_pct(row: Mapping[str, float | None]) -> float | None:
     return (1.0 - float(adjudicado) / float(presupuesto)) * 100
 
 
-def _cortes_f35(scope_rows: list[dict[str, Any]]) -> dict[str, Any]:
+def _cortes_f35(scope_rows: list[mercado_repo.Fila]) -> dict[str, object]:
     """F3.5 — los cortes por procedimiento y por tramo sobre la actividad filtrada.
 
     `corte_por_tramo` agrupa por ``importe``, el de licitación (el tramo LCSP
@@ -784,7 +824,7 @@ def listar_adjudicaciones_empresa(
     limit: int = 25,
     offset: int = 0,
     analysis_universe: AnalysisUniverse = "technology_observed",
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Return the company's real awards with server-side filtering and pagination.
 
     ``empresa_ids`` agrega las adjudicaciones de varias identidades del

@@ -423,7 +423,7 @@ async def get_perfil(
     tecnologia: str | None = Query(None, max_length=500),
     importe_min: float | None = Query(None, ge=0),
     _ctx: Principal = Depends(require_any_auth),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     perfil = await run_db(
         perfil_empresa,
         empresa_id,
@@ -469,7 +469,7 @@ async def get_adjudicaciones_empresa(
     ),
     page: PageParams = Depends(pagina(25)),
     _ctx: Principal = Depends(require_any_auth),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     return await run_db(
         listar_adjudicaciones_empresa,
         empresa_id,
