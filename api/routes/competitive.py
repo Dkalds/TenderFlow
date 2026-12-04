@@ -141,7 +141,7 @@ async def get_renovaciones(
     fecha de fin efectiva (explícita o calculada con la duración CODICE)."""
     tecnologias = [t.strip() for t in (tecnologia or "").split(",") if t.strip()]
 
-    def _consultar() -> list[dict[str, Any]]:
+    def _consultar() -> list[dict[str, object]]:
         """Consulta y enriquecido, en un solo salto al threadpool.
 
         La lectura de la prórroga (``enriquecer_renovaciones``) parsea el JSON

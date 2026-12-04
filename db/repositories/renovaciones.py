@@ -24,10 +24,10 @@ lo que veía el usuario cuando la tabla se reordenaba en cliente sobre las
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal, TypedDict
 
 from db.database import connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     TECHNOLOGY_OBSERVED_SQL,
     exclude_duplicados_sql,
@@ -60,6 +60,51 @@ DIAS_POR_MES = 30
 # (``services.ml.retencion_labels.ventana_vencimientos``).
 HORIZONTE_RENOVACIONES_MAX_MESES = 60
 MAX_LIMIT = 1000
+
+
+class FilaRenovacion(TypedDict):
+    """Una fila de :func:`proximas_renovaciones`: un contrato-adjudicatario."""
+
+    licitacion_id: str
+    titulo: str | None
+    organo_contratacion: str | None
+    cpv: str | None
+    ccaa: str | None
+    url: str | None
+    sistema_contratacion: str | None
+    empresa_id: int | None
+    empresa: str | None
+    es_ute: int | None
+    importe_adjudicado: float | None
+    fecha_adjudicacion: str | None
+    duracion_valor: float | None
+    duracion_unidad: str | None
+    fecha_fin_efectiva: str | None
+    dias_restantes: int | None
+    fecha_fin_origen: str | None
+    #: El JSON de la ficha como texto, o ``None`` si no se pidió o no hay ficha.
+    ficha_json: str | None
+    riesgo_cambio: float | None
+    retencion_model_version: int | None
+
+
+class CarteraEmpresaFila(TypedDict):
+    """Una fila de :func:`resumen_por_empresa`."""
+
+    empresa_id: int | None
+    empresa: str | None
+    contratos_venciendo: int
+    importe_en_juego: float
+    proximo_vencimiento: str | None
+
+
+class TotalesVentanaFila(TypedDict):
+    """La fila de :func:`totales_ventana`."""
+
+    contratos_venciendo: int
+    importe_en_juego: float
+    importe_alto_riesgo: float
+    calientes: int
 
 
 def rango_vencimiento_sql() -> str:
@@ -156,7 +201,7 @@ def proximas_renovaciones(
     limit: int = 200,
     offset: int = 0,
     con_ficha: bool = False,
-) -> list[dict[str, Any]]:
+) -> list[FilaRenovacion]:
     """Contratos cuya fecha de fin efectiva cae en los próximos N meses.
 
     Cada fila es un par contrato-adjudicatario con la empresa canónica del
@@ -258,12 +303,12 @@ def proximas_renovaciones(
     params.extend([max(1, min(int(limit), MAX_LIMIT)), max(0, int(offset))])
 
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, params))
+        return typed_rows(FilaRenovacion, rows_to_dicts(c.execute(sql, params)))
 
 
 def resumen_por_empresa(
     *, months_ahead: int = 12, tecnologias: list[str] | None = None
-) -> list[dict[str, Any]]:
+) -> list[CarteraEmpresaFila]:
     """Vencimientos de la ventana agregados por empresa (top 100 por importe).
 
     SQL de ``services.competitive.renovaciones.resumen_renovaciones``, que bajó
@@ -297,7 +342,7 @@ def resumen_por_empresa(
         LIMIT 100
     """
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, params))
+        return typed_rows(CarteraEmpresaFila, rows_to_dicts(c.execute(sql, params)))
 
 
 def totales_ventana(
@@ -306,7 +351,7 @@ def totales_ventana(
     tecnologias: list[str] | None,
     riesgo_alto: float,
     dias_caliente: int,
-) -> list[dict[str, Any]]:
+) -> list[TotalesVentanaFila]:
     """Las cuatro cifras del panel sobre el dataset completo (cero o una fila).
 
     ``riesgo_alto`` y ``dias_caliente`` son la definición de «contrato
@@ -341,4 +386,4 @@ def totales_ventana(
         sql += f" AND {tecnologia_en_csv_sql('l.tecnologia', n=len(tecnologias))}"
         params.extend(tecnologias)
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, params))
+        return typed_rows(TotalesVentanaFila, rows_to_dicts(c.execute(sql, params)))

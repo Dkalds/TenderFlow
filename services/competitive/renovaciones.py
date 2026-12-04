@@ -19,9 +19,20 @@ módulo el 2026-10-25: aquí queda la definición de «contrato caliente»
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping, Sequence
 
 from pydantic import BaseModel, Field
+
+# Los dos agregados aplican el mismo tope que `GET /renovaciones` y que el
+# horizonte del scoring de retención (`HORIZONTE_RENOVACIONES_MAX_MESES`, en el
+# repositorio): un clamp propio aquí dejaría el resumen y el listado midiendo
+# ventanas distintas el día que alguien cambie uno.
+from db.repositories.renovaciones import (
+    CarteraEmpresaFila,
+    TotalesVentanaFila,
+    resumen_por_empresa,
+    totales_ventana,
+)
 
 # `proximas_renovaciones` se re-exporta: su SQL se movió a `db/` (ADR-022) pero
 # el nombre sigue importándose desde aquí en `services/pursuits_agenda.py`,
@@ -33,15 +44,6 @@ from db.repositories.renovaciones import (
 )
 from db.repositories.renovaciones import (
     rango_vencimiento_sql as rango_vencimiento_sql,
-)
-
-# Los dos agregados aplican el mismo tope que `GET /renovaciones` y que el
-# horizonte del scoring de retención (`HORIZONTE_RENOVACIONES_MAX_MESES`, en el
-# repositorio): un clamp propio aquí dejaría el resumen y el listado midiendo
-# ventanas distintas el día que alguien cambie uno.
-from db.repositories.renovaciones import (
-    resumen_por_empresa,
-    totales_ventana,
 )
 
 # FECHA_FIN_SQL se re-exporta por compatibilidad con imports externos.
@@ -109,7 +111,7 @@ class Renovacion(BaseModel):
     fecha_fin_con_prorroga: str | None
 
 
-def enriquecer_renovaciones(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def enriquecer_renovaciones(rows: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
     """Añade a cada fila la prórroga leída de la ficha y la fecha fin máxima.
 
     Se hace aquí y no en SQL porque la cláusula de prórroga es texto con
@@ -119,13 +121,14 @@ def enriquecer_renovaciones(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     from services.renovaciones_prorroga import meses_de_prorroga, sumar_meses
 
-    enriquecidas: list[dict[str, Any]] = []
+    enriquecidas: list[dict[str, object]] = []
     for row in rows:
         fila = dict(row)
         ficha = fila.pop("ficha_json", None)
-        meses = meses_de_prorroga(ficha)
+        meses = meses_de_prorroga(ficha if isinstance(ficha, str | dict) else None)
+        fin = fila.get("fecha_fin_efectiva")
         fila["prorroga_meses"] = meses
-        fila["fecha_fin_con_prorroga"] = sumar_meses(fila.get("fecha_fin_efectiva"), meses)
+        fila["fecha_fin_con_prorroga"] = sumar_meses(fin if isinstance(fin, str) else None, meses)
         fila.setdefault("fecha_fin_origen", None)
         enriquecidas.append(fila)
     return enriquecidas
@@ -169,7 +172,7 @@ def resumen_renovaciones(
     *,
     months_ahead: int = 12,
     tecnologias: list[str] | None = None,
-) -> list[dict[str, Any]]:
+) -> list[CarteraEmpresaFila]:
     """Vencimientos agregados por empresa para la ventana dada.
 
     Responde "¿qué cartera de cada competidor está en juego?": número de
@@ -182,7 +185,7 @@ def totales_renovaciones(
     *,
     months_ahead: int = 6,
     tecnologias: list[str] | None = None,
-) -> dict[str, Any]:
+) -> TotalesVentanaFila:
     """Totales agregados (sin GROUP BY) de contratos que vencen en la ventana.
 
     Devuelve las cuatro cifras del panel de renovaciones calculadas sobre el
@@ -204,8 +207,8 @@ def totales_renovaciones(
     if not rows:
         return {
             "contratos_venciendo": 0,
-            "importe_en_juego": 0,
-            "importe_alto_riesgo": 0,
+            "importe_en_juego": 0.0,
+            "importe_alto_riesgo": 0.0,
             "calientes": 0,
         }
     return rows[0]
