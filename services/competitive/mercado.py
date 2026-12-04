@@ -147,8 +147,9 @@ def _variation(current: float, previous: float) -> float | None:
 class _Desglose(TypedDict):
     """Una fila de ``por_cpv``, ``por_ccaa`` u ``organos_principales``.
 
-    ``cpv2``, ``ccaa`` y ``organo`` repiten ``label`` con el nombre que leía la
-    web antes de que existiera ``label``; cada desglose lleva solo el suyo.
+    ``ccaa`` y ``organo`` repiten ``label``, y ``cpv2`` repite ``codigo`` (las
+    dos cifras, sin el prefijo «CPV»): son los nombres que leía la web antes de
+    que existiera ``label``, y cada desglose lleva solo el suyo.
     """
 
     codigo: str | None
