@@ -50,6 +50,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read, now_utc, now_utc_iso
+from db.repositories.base import typed_rows
 from observability.logging import get_logger
 from shared.dates import instante_utc
 from shared.events import Canal, validar_payload, validar_tipo
@@ -76,6 +77,25 @@ class Seguidor(TypedDict):
     organization_id: int | None
     #: ``None`` en un favorito legado cuya clave no es de ningún usuario.
     user_id: int | None
+
+
+class EventoDominio(TypedDict):
+    """Una fila de ``domain_events`` con ``payload_json`` ya decodificado."""
+
+    id: int
+    event_type: str
+    aggregate_id: str
+    aggregate_type: str
+    actor_id: int | None
+    created_at: str
+    # Any: cada tipo de evento define su payload (``shared.events``); aquí es JSON libre.
+    payload: dict[str, Any]
+
+
+class EventoPendiente(EventoDominio):
+    """Un evento de :func:`pending_events`, que trae además su organización."""
+
+    organization_id: int | None
 
 
 _CACHE_INVALIDATION_EVENT = "cache.invalidated"
@@ -192,7 +212,7 @@ def get_events(
     *,
     event_type: str | None = None,
     limit: int = 1000,
-) -> list[dict[str, Any]]:
+) -> list[EventoDominio]:
     """Devuelve todos los eventos de un agregado, ordenados por created_at.
 
     Por el pool de escritura a propósito, como :func:`agregados_con_evento`: los
@@ -220,7 +240,7 @@ def get_events(
         ev = dict(zip(cols, row, strict=False))
         ev["payload"] = json.loads(ev.pop("payload_json", "{}") or "{}")
         events.append(ev)
-    return events
+    return typed_rows(EventoDominio, events)
 
 
 def agregados_con_evento(
@@ -263,7 +283,7 @@ def get_events_by_type(
     *,
     since: str | None = None,
     limit: int = 500,
-) -> list[dict[str, Any]]:
+) -> list[EventoDominio]:
     """Devuelve eventos de un tipo concreto, opcionalmente desde una fecha ISO."""
     params: list[object] = [event_type]
     extra = ""
@@ -286,13 +306,13 @@ def get_events_by_type(
         ev = dict(zip(cols, row, strict=False))
         ev["payload"] = json.loads(ev.pop("payload_json", "{}") or "{}")
         events.append(ev)
-    return events
+    return typed_rows(EventoDominio, events)
 
 
 # ── Outbox: cola pendiente, reclamo por canal y métrica ──────────────────────
 
 
-def pending_events(limit: int = 200) -> list[dict[str, Any]]:
+def pending_events(limit: int = 200) -> list[EventoPendiente]:
     """Eventos aún sin despachar, del más antiguo al más nuevo.
 
     El orden es por ``id`` y no por ``created_at``: ``created_at`` es TEXT ISO
@@ -320,7 +340,7 @@ def pending_events(limit: int = 200) -> list[dict[str, Any]]:
             log.warning("domain_event_payload_ilegible", event_id=ev.get("id"))
             ev["payload"] = {}
         eventos.append(ev)
-    return eventos
+    return typed_rows(EventoPendiente, eventos)
 
 
 def _recordar_lease_token(event_id: int, canal: Canal, token: str) -> None:
