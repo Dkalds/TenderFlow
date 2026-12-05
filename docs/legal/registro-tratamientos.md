@@ -4,8 +4,10 @@
 (razón social), `NEXT_PUBLIC_LEGAL_NIF` y `NEXT_PUBLIC_LEGAL_DOMICILIO`, que
 `/aviso-legal` publica. **Mientras esas tres variables no lleven datos reales,
 este registro está incompleto**: `web/src/lib/legal-placeholder.ts` rechaza los
-valores de relleno y el build de producción falla, que es el comportamiento
-querido.
+valores de relleno, `/aviso-legal` no los imprime y el build de producción
+lo avisa en su log. Desde el 2026-12-05 avisa en vez de fallar, por decisión
+del propietario, hasta que los datos reales estén en Vercel (`shortcut:` en
+`web/next.config.ts`).
 
 **Última revisión: 2026-09-06.**
 

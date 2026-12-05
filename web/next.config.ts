@@ -130,8 +130,11 @@ const nextConfig: NextConfig = {
     // (art. 13) y la LSSI-CE (art. 10) exigen publicarlos en el momento de la
     // recogida. Antes su ausencia solo hacía desaparecer el bloque de la página
     // —el fallo más silencioso posible para una obligación legal—, así que
-    // rompe el build en el mismo sitio y por el mismo criterio que API_BASE_URL:
-    // solo en el despliegue donde la ausencia es un incidente.
+    // se avisa en el log del build de producción.
+    //
+    // shortcut: avisa en vez de romper el build (decisión del propietario,
+    // 2026-12-05) mientras los datos societarios reales no están en Vercel; en
+    // cuanto lo estén, volver al throw para que no se pueda desplegar sin ellos.
     //
     // "Definida" no basta, y esto no es hipotético: la comprobación anterior era
     // `!valor?.trim()`, así que las variables del proyecto de Vercel pasaron el
@@ -154,8 +157,8 @@ const nextConfig: NextConfig = {
         )
         .map(([nombre, valor]) => (valor?.trim() ? `${nombre} (valor de relleno o no válido)` : nombre));
       if (invalidas.length > 0) {
-        throw new Error(
-          `Variables del aviso legal sin un valor real en el proyecto de Vercel: ${invalidas.join(", ")}. ` +
+        console.warn(
+          `[next.config] Variables del aviso legal sin un valor real en el proyecto de Vercel: ${invalidas.join(", ")}. ` +
             "Sin ellas /aviso-legal se publica sin identificar al responsable del " +
             "tratamiento ni ofrecer canal para ejercer derechos.",
         );
