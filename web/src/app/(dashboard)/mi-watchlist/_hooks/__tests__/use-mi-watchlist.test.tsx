@@ -28,6 +28,7 @@ vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: () => 
 
 import { irA, router } from "@/test/navegacion-superficial";
 import { useMiWatchlist } from "../use-mi-watchlist";
+import { useOrganizationStore } from "@/lib/organization-store";
 
 function regla(id: number, active: boolean): ApiRule {
   return {
@@ -171,6 +172,29 @@ describe("useMiWatchlist", () => {
     expect(callUrl(borrado)).toBe("/api/v1/watchlist/rules/1?organization_id=7");
     const coincidencias = fetchMock.mock.calls.map((c) => callUrl(c)).filter((u) => u.includes("/matches"));
     expect(coincidencias).toEqual(["/api/v1/watchlist/rules/1/matches?limit=20&organization_id=7"]);
+
+    // El alta desde «Nueva regla», que es lo que hace la persona.
+    act(() => result.current.nueva.form.setValue("keyword", "SAP"));
+    act(() => result.current.nueva.submit());
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(true));
+    const alta = fetchMock.mock.calls.find((c) => callMethod(c) === "POST")!;
+    expect(JSON.parse(String((alta[1] as RequestInit).body))).toMatchObject({ keyword: "SAP", organization_id: 7 });
+  });
+
+  it("mientras no se sabe la organización, «Añadir regla» espera y no crea nada", async () => {
+    // Sin organización conocida el alta iría a la personal, que es otra campana.
+    useOrganizationStore.setState({ activeOrganizationId: null, ultimaPorDefecto: undefined });
+    const comoSiempre = fetchMock.getMockImplementation() as (...call: unknown[]) => Promise<Response>;
+    fetchMock.mockImplementation((...call: unknown[]) =>
+      callUrl(call) === "/api/v1/organizations" ? new Promise<Response>(() => {}) : comoSiempre(...call),
+    );
+    const { result } = montar();
+    expect(result.current.nueva.creating).toBe(true);
+
+    act(() => result.current.nueva.form.setValue("keyword", "SAP"));
+    act(() => result.current.nueva.submit());
+    await waitFor(() => expect(result.current.nueva.form.formState.isSubmitted).toBe(true));
+    expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(false);
   });
 
   it("«Nueva regla» sin palabra clave no crea nada", async () => {

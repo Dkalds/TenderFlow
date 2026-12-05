@@ -28,6 +28,7 @@ import { primeraVez, registrarEvento } from "@/lib/analytics";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { watchlistKeys } from "@/lib/query-keys";
 import { conOrganizacion } from "@/lib/utils";
+import { organizacionResuelta } from "@/hooks/use-organization";
 import { parsePrefill, prefillToFormState } from "./use-watchlist-rules";
 import { RULES_KEY, useReglasDeLaOrganizacion } from "./use-reglas-de-la-organizacion";
 import {
@@ -166,10 +167,14 @@ export function useMiWatchlist(): MiWatchlistState {
   // Se vacían al crear la regla: la siguiente que se escriba no los hereda.
   const [criteriosDelPrefill, vaciarCriteriosDelPrefill] = useCriteriosDelPrefill(prefilled);
   const [formOpen, setFormOpen] = useState(true);
-  const [editingRule, setEditingRule] = useState<ApiRule | null>(null);
 
   /* ---- Reglas (server-side), de la organización activa ---- */
   const { organizationId, reglas, enLaOrganizacion } = useReglasDeLaOrganizacion();
+  // La edición recuerda en qué organización se abrió: cambiar de organización la
+  // cierra, en vez de guardar la regla de un equipo en otro (404).
+  const [edicion, setEdicion] = useState<{ rule: ApiRule; organizationId: typeof organizationId } | null>(null);
+  const editingRule = edicion && edicion.organizationId === organizationId ? edicion.rule : null;
+  const setEditingRule = (rule: ApiRule | null) => setEdicion(rule ? { rule, organizationId } : null);
   // `isPending` y no `isLoading`: en el servidor la organización no se sabe y la
   // consulta está retenida, e `isLoading` pintaba «sin reglas» donde el cliente
   // pintaba el esqueleto; React no hidrataba y lo escrito en el formulario se perdía.
@@ -223,6 +228,8 @@ export function useMiWatchlist(): MiWatchlistState {
   // guardará (`cuerpoDeNuevaRegla`).
   const previewNueva = usePreviewRegla();
   const crear = (valores: NuevaReglaValores) => {
+    // Sin la organización resuelta el alta iría a la personal: se espera.
+    if (!organizacionResuelta(organizationId)) return;
     const body = cuerpoDeNuevaRegla(valores, criteriosDelPrefill);
     // Se vacía al guardar, no al pulsar: si el POST falla, lo escrito se queda.
     createMut.mutate(
@@ -256,7 +263,8 @@ export function useMiWatchlist(): MiWatchlistState {
     nueva: {
       form: nuevaForm,
       submit,
-      creating: createMut.isPending,
+      // También mientras no se sabe la organización: el botón espera a ella.
+      creating: createMut.isPending || !organizacionResuelta(organizationId),
       probar: probarNueva,
       preview: previewNueva,
       criteriosDelPrefill,
