@@ -7,8 +7,10 @@
  * `admin`, y un `member` ni siquiera ve el disparador.
  */
 import * as React from "react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 const { organizaciones } = vi.hoisted(() => ({
   organizaciones: {
@@ -113,4 +115,33 @@ describe("EquipoPage — pestaña Actividad (F4.5)", () => {
       expect(await screen.findByText("feed de la organización 21")).toBeInTheDocument();
     },
   );
+});
+
+describe("EquipoPage — hidratación", () => {
+  // El servidor nunca sabe el rol (la organización activa vive en
+  // `localStorage`), y el navegador suele tenerlo ya al hidratar: el marco pide
+  // `/organizations` antes de que se revele la página. La pestaña dependiente
+  // del rol solo existía en el cliente: React #418 en cada carga y el HTML del
+  // servidor tirado.
+  it("hidrata sin desajustes con el rol ya en caché y pinta la pestaña después", async () => {
+    const html = renderToString(<EquipoPage />);
+    fijarRol("owner");
+    const contenedor = document.createElement("div");
+    contenedor.innerHTML = html;
+    document.body.appendChild(contenedor);
+
+    const erroresRecuperables = vi.fn();
+    let raiz: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      raiz = hydrateRoot(contenedor, <EquipoPage />, { onRecoverableError: erroresRecuperables });
+    });
+
+    expect(erroresRecuperables).not.toHaveBeenCalled();
+    expect(within(contenedor).getByRole("tab", { name: "Integraciones" })).toBeInTheDocument();
+
+    await act(async () => {
+      raiz?.unmount();
+    });
+    contenedor.remove();
+  });
 });
