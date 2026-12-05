@@ -130,7 +130,7 @@ const nextConfig: NextConfig = {
     // (art. 13) y la LSSI-CE (art. 10) exigen publicarlos en el momento de la
     // recogida. Antes su ausencia solo hacía desaparecer el bloque de la página
     // —el fallo más silencioso posible para una obligación legal—, así que
-    // se avisa en el log del build de producción.
+    // rompe el build de producción (hoy solo avisa: ver el `shortcut:` siguiente).
     //
     // shortcut: avisa en vez de romper el build (decisión del propietario,
     // 2026-12-05) mientras los datos societarios reales no están en Vercel; en
