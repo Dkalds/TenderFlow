@@ -165,7 +165,8 @@
     --urgency-medium: 45 95% 25%;
     /* «Sin prisa» no lleva color (2026-12-05): un plazo holgado es lo normal,
        y el verde en cada fila competía con el acento. Es el gris de
-       `--muted-foreground`, algo más oscuro para el hover y la fila abierta. */
+       `--muted-foreground` (en claro, algo más oscuro para el hover y la fila
+       abierta; en oscuro, el mismo). */
     --urgency-low: 34 8% 30%;
 
     /* Chart colors */

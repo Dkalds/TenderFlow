@@ -191,6 +191,25 @@ describe("TuDia", () => {
     expect(screen.getByRole("link", { name: /Buscar oportunidades en el Radar/ })).toHaveAttribute("href", "/radar");
   });
 
+  it("con la lista recortada no dice que no hay nada: avisa de que faltan", () => {
+    agendaState.data = payload({
+      items: [],
+      pursuits_truncados: true,
+      contadores: {
+        plazo_semana: 0,
+        plazo_semana_importe_eur: 0,
+        accion_vencida: 0,
+        go_no_go: 0,
+        sin_paso: 0,
+        plazo_pasado: 0,
+      },
+    });
+    render(<TuDia />);
+
+    expect(screen.queryByText("Nada pendiente esta semana.")).not.toBeInTheDocument();
+    expect(screen.getByText(/Hay más compromisos de los que caben en la lista/)).toBeInTheDocument();
+  });
+
   it("con un plazo pasado no se resume: el aviso de cerrarlo sigue saliendo", () => {
     agendaState.data = payload({
       items: [PASADO],

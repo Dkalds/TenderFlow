@@ -76,7 +76,7 @@ export function WaterfallChart({
               return (
                 <ChartTooltip
                   active
-                  label={d.period}
+                  label={formatMonth(d.period)}
                   payload={[
                     {
                       name: "Delta",

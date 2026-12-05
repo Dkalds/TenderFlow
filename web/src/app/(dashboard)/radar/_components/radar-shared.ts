@@ -112,7 +112,8 @@ export interface Urgency {
 /**
  * Semáforo de plazo. Los cortes (5 · 12 · 25 días) son los mismos que usa el
  * resto del producto para hablar de urgencia; el color viene de los tokens
- * `--urgency-*`, que ya son rojo → verde y no cruzan la paleta categórica.
+ * `--urgency-*`: rojo y ámbar para lo que aprieta, gris para lo que no, y no
+ * cruzan la paleta categórica.
  */
 export function urgency(days: number | null): Urgency {
   if (days == null) return { texto: "text-muted-foreground", fondo: "bg-muted-foreground", ancho: "w-0" };

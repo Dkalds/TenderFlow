@@ -150,7 +150,10 @@ export function TuDia() {
     cifras.sinAccion === 0 &&
     cifras.plazos === 0 &&
     cifras.acciones === 0 &&
-    pasados === 0;
+    pasados === 0 &&
+    // Con la lista recortada los contadores pueden quedarse cortos: el aviso
+    // de abajo tiene que salir, no una frase que diga que no hay nada.
+    !recortada;
 
   return (
     <Panel className="flex min-w-0 flex-col gap-3">

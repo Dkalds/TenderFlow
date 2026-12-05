@@ -9,6 +9,7 @@ import {
 import { BarraAsistente } from "@/components/asistente/barra-asistente";
 import { Panel } from "@/components/console/panel";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
+import { cn } from "@/lib/utils";
 import { TuDia } from "./tu-dia";
 import { DesdeUltimaVisita } from "./desde-ultima-visita";
 import { PrimerosPasos } from "./primeros-pasos";
@@ -111,17 +112,17 @@ export function ResumenView() {
                 dejar un hueco). Sin nada que cierre, la cola es una línea encima
                 de «Tu día»: un panel con un 0 de titular era el bloque más
                 grande de la pantalla. */}
-            {hayCierres ? (
-              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+            {/* Un solo árbol que cambia de clases: alternar entre rejilla y
+                fragmento remontaba los dos paneles en cada carga del ámbito y
+                perdía la semana desplegada y el foco. */}
+            <div className={cn("grid grid-cols-1 gap-3", hayCierres && "xl:grid-cols-2")}>
+              <div className="flex min-w-0 flex-col [&>*]:flex-1">
                 <TuDia />
+              </div>
+              <div className={cn("flex min-w-0 flex-col [&>*]:flex-1", !hayCierres && "order-first")}>
                 <ColaCierreHoy />
               </div>
-            ) : (
-              <>
-                <ColaCierreHoy />
-                <TuDia />
-              </>
-            )}
+            </div>
 
             {/* Fila 2: lo tuyo, la bandeja del Radar y el tablero. Mitades
                 iguales: la pantalla se lee por filas, no como un mosaico. */}
