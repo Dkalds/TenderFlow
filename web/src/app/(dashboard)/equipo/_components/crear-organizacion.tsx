@@ -78,6 +78,22 @@ function FormularioInerte({
   onEnfocado: (enfocado: boolean) => void;
   onIntencion: () => void;
 }) {
+  // Lo escrito antes de hidratar está en el DOM y no en el estado: React no
+  // toca el valor al hidratar, pero el siguiente render imponía `value=""` y lo
+  // borraba. El efecto de layout corre en la misma confirmación que la
+  // hidratación, antes de cualquier otro render; recoge también el foco, cuyo
+  // `onFocus` llegó antes que React.
+  const campo = React.useRef<HTMLInputElement>(null);
+  React.useLayoutEffect(() => {
+    const input = campo.current;
+    if (!input) return;
+    if (input.value) onNombre(input.value);
+    if (document.activeElement === input) {
+      onEnfocado(true);
+      onIntencion();
+    }
+  }, [onNombre, onEnfocado, onIntencion]);
+
   return (
     <form
       noValidate
@@ -90,6 +106,7 @@ function FormularioInerte({
     >
       <Field label="Nombre de la organización" htmlFor={idCampo} className="min-w-56 flex-1">
         <Input
+          ref={campo}
           id={idCampo}
           placeholder="p. ej. Equipo comercial"
           value={nombre}
