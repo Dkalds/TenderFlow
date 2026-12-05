@@ -232,7 +232,7 @@ def test_check_valida_la_primera_pagina_sin_escribir(monkeypatch, tmp_path):
     class _Pagina:
         content = contenido
 
-    def fetch_atom_page(url: str, **kw: Any) -> _Pagina:
+    def fetch_atom_page(url: str, **kw: object) -> _Pagina:
         pedidas.append(url)
         return _Pagina()
 

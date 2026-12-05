@@ -15,8 +15,8 @@ import inspect
 import json
 import threading
 import typing
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Awaitable, Callable
+from typing import ParamSpec, cast
 
 import anyio.to_thread
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -35,6 +35,8 @@ from shared.etag import etag_debil
 from shared.identity import sujeto_del_principal
 
 log = get_logger(__name__)
+
+P = ParamSpec("P")
 
 #: Parámetro que :func:`cache_response` añade a la firma **pública** del
 #: endpoint (``__signature__``) para que FastAPI le inyecte la respuesta
@@ -79,7 +81,7 @@ def _extraer_identidad(kwargs: dict[str, object]) -> tuple[str | None, str | Non
 
 def _clave_de_peticion(
     nombre: str,
-    kwargs: dict[str, Any],  # kwargs arbitrarios de cualquier endpoint FastAPI
+    kwargs: dict[str, object],
     *,
     user_scoped: bool,
     huella: str,
@@ -96,8 +98,11 @@ def _clave_de_peticion(
     parametros: list[list[str]] = []
     for k, v in sorted(kwargs.items()):
         if k.startswith("_") or _es_principal_auth(k, v):
-            sujeto = sujeto_del_principal(v) if user_scoped and isinstance(v, dict) else None
-            if sujeto is not None:
+            if (
+                user_scoped
+                and isinstance(v, dict)
+                and (sujeto := sujeto_del_principal(v)) is not None
+            ):
                 identidad["principal"] = sujeto
                 if v.get("organization_id") is not None:
                     identidad["organization"] = str(v["organization_id"])
@@ -127,15 +132,15 @@ def _indices_de_peticion(
 
 
 def _adaptador_de_retorno(
-    func: Callable[..., Any],  # cualquier handler FastAPI
-) -> TypeAdapter[Any] | None:  # tipo de retorno dinámico en tiempo de decoración
+    func: Callable[..., object],
+) -> TypeAdapter[object] | None:
     """``TypeAdapter`` del tipo de retorno anotado, o ``None`` si no lo hay."""
     try:
         retorno = typing.get_type_hints(func).get("return")
     except Exception:  # anotaciones irresolubles: se cae al camino sin modelo
         log.debug("cache_response_sin_tipo_de_retorno", func=func.__name__, exc_info=True)
         return None
-    if retorno is None or retorno is Any or retorno is type(None):
+    if retorno is None or retorno is typing.Any or retorno is type(None):
         return None
     try:
         return TypeAdapter(retorno)
@@ -151,14 +156,14 @@ class _Serializador:
     proporcional al tamaño de la respuesta.
     """
 
-    def __init__(self, func: Callable[..., Any]) -> None:  # handler genérico
+    def __init__(self, func: Callable[..., object]) -> None:
         self._func = func
-        self._adaptador: TypeAdapter[Any] | None = None  # tipo dinámico del handler
+        self._adaptador: TypeAdapter[object] | None = None
         self._resuelto = False
         self._huella: str | None = None
         self._lock = threading.Lock()
 
-    def _obtener_adaptador(self) -> TypeAdapter[Any] | None:  # tipo dinámico del handler
+    def _obtener_adaptador(self) -> TypeAdapter[object] | None:
         if not self._resuelto:
             with self._lock:
                 if not self._resuelto:
@@ -217,7 +222,7 @@ class _Serializador:
 
 
 def _calcular_y_serializar(
-    func: Callable[..., Any],  # handler síncrono genérico
+    func: Callable[..., object],
     args: tuple[object, ...],
     kwargs: dict[str, object],
     serializador: _Serializador,
@@ -267,7 +272,7 @@ def _anotacion_de_respuesta_http(anotacion: object) -> bool:
 
 
 def _firma_con_respuesta(
-    func: Callable[..., Any],  # handler FastAPI arbitrario
+    func: Callable[..., object],
 ) -> inspect.Signature:
     """Firma de ``func`` más el parámetro por el que FastAPI inyecta la respuesta."""
     firma = inspect.signature(func)
@@ -293,13 +298,12 @@ def _firma_con_respuesta(
     return firma.replace(parameters=parametros)
 
 
-async def _entregar(
-    entrada: _RespuestaCacheada, temporal: Response | None
-) -> Any:  # Response por HTTP o dict decodificado en llamadas directas
+async def _entregar(entrada: _RespuestaCacheada, temporal: Response | None) -> object:
     """Lo que devuelve el wrapper en un acierto."""
     if temporal is not None:
         return _respuesta_http(entrada, temporal)
-    return await anyio.to_thread.run_sync(json.loads, entrada.cuerpo)
+    resultado: object = await anyio.to_thread.run_sync(json.loads, entrada.cuerpo)
+    return resultado
 
 
 def cache_response(
@@ -308,7 +312,7 @@ def cache_response(
     *,
     cpu_bound: bool = False,
     user_scoped: bool = True,
-) -> Callable[..., Any]:  # decorador de handlers FastAPI con firma preservada
+) -> Callable[[Callable[P, object]], Callable[P, Awaitable[object]]]:
     """Decorador que cachea respuestas de endpoints FastAPI.
 
     Características:
@@ -321,16 +325,16 @@ def cache_response(
     """
 
     def decorator(
-        func: Callable[..., Any],  # endpoint FastAPI
-    ) -> Callable[..., Any]:  # wrapper async equivalente
+        func: Callable[P, object],
+    ) -> Callable[P, Awaitable[object]]:
         is_sync = not inspect.iscoroutinefunction(func)
         serializador = _Serializador(func)
         firma_publica = _firma_con_respuesta(func)
         modulo = getattr(func, "__module__", None)
 
         @functools.wraps(func)
-        async def wrapper(*args: Any, **kwargs: Any) -> Any:  # firma dinámica del endpoint
-            temporal: Response | None = kwargs.pop(_PARAM_RESPUESTA, None)
+        async def wrapper(*args: object, **kwargs: object) -> object:
+            temporal = cast(Response | None, kwargs.pop(_PARAM_RESPUESTA, None))
             cache = await aget_cache(namespace)
             cache_key = _clave_de_peticion(
                 func.__name__,
@@ -368,7 +372,8 @@ def cache_response(
                         limiter=limiter,
                     )
                 else:
-                    result = await func(*args, **kwargs)
+                    asincrona = cast(Callable[..., Awaitable[object]], func)
+                    result = await asincrona(*args, **kwargs)
                     nueva = await anyio.to_thread.run_sync(serializador, result)
 
                 indices = _indices_de_peticion(func.__name__, kwargs, user_scoped=user_scoped)

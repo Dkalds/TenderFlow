@@ -134,7 +134,9 @@ def entregas(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
                 if w["organization_id"] is None or w["organization_id"] == organization_id
             ]
 
-    def _intento(*, url: str, headers: dict[str, str], body: bytes, **_: Any) -> tuple[int, None]:
+    def _intento(
+        *, url: str, headers: dict[str, str], body: bytes, **_: object
+    ) -> tuple[int, None]:
         enviadas.append({"url": url, "body": json.loads(body)})
         return 200, None
 

@@ -178,7 +178,7 @@ class TestEscritura:
             orden.append("impacto")
             return impacto_original(keyword, dias=dias)
 
-        def _upsert(**kwargs: Any) -> None:
+        def _upsert(**kwargs: object) -> None:
             orden.append("upsert")
 
         monkeypatch.setattr(repo, "impacto", _impacto)

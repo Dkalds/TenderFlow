@@ -204,7 +204,7 @@ def _entregar(
 ) -> tuple[str, list[list[str]]]:
     llamadas: list[list[str]] = []
 
-    def git(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+    def git(cmd: list[str], **_: object) -> subprocess.CompletedProcess[str]:
         llamadas.append(cmd)
         return subprocess.CompletedProcess(cmd, 0, stdout=diff, stderr="")
 

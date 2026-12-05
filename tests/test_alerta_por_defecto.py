@@ -10,6 +10,7 @@ organizaciones que ya existían. Lo puro (qué reglas salen del ámbito) está e
 from __future__ import annotations
 
 import importlib
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -33,7 +34,7 @@ def _user(email: str) -> int:
 
 
 @pytest.fixture()
-def equipo(api_db: Any) -> dict[str, int]:
+def equipo(api_db: Path) -> dict[str, int]:
     owner = _user("alerta-owner@example.test")
     admin = _user("alerta-admin@example.test")
     organizations = OrganizationRepository()

@@ -256,7 +256,7 @@ def test_api_key_de_usuario_activo_sigue_valida(monkeypatch: pytest.MonkeyPatch)
 def test_api_key_sin_propietario_no_consulta_usuarios(monkeypatch: pytest.MonkeyPatch) -> None:
     """Las keys sin ``user_id`` (dev/tests) no pasan por la comprobación."""
 
-    def _explota(uid: int, **kwargs: Any) -> dict[str, Any] | None:
+    def _explota(uid: int, **kwargs: object) -> dict[str, Any] | None:
         raise AssertionError("no debe consultarse el usuario de una key sin user_id")
 
     _stub_api_key(monkeypatch, owner=None, user_id=None)

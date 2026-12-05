@@ -10,6 +10,8 @@ devuelve exactamente las claves de su forma.
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -67,7 +69,7 @@ _CONSULTAS: list[tuple[type[Any], Callable[[], list[Any]]]] = [
     ids=[f"{forma.__name__}-{i}" for i, (forma, _) in enumerate(_CONSULTAS)],
 )
 def test_cada_consulta_devuelve_exactamente_las_claves_de_su_forma(
-    tmp_db: Any, forma: type[Any], consulta: Callable[[], list[Any]]
+    tmp_db: tuple[ModuleType, Path], forma: type[Any], consulta: Callable[[], list[Any]]
 ) -> None:
     db_mod, _ = tmp_db
     _sembrar(db_mod)

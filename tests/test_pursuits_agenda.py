@@ -1265,7 +1265,7 @@ def test_agenda_senales_salta_la_regla_que_no_se_puede_evaluar_o_no_casa(
 ) -> None:
     """Un scorer caído (``banda_min``) o una banda sin candidatas no señalan nada."""
 
-    def _predicado(regla: WatchlistRule, **_kwargs: Any) -> list[Any] | None:
+    def _predicado(regla: WatchlistRule, **_kwargs: object) -> list[Any] | None:
         if regla.id == 1:
             raise RuntimeError("scorer caído")
         return None

@@ -1614,7 +1614,7 @@ def test_con_lote_pscp_lee_las_fichas_antes_de_que_el_step_corte_el_cierre(
     """
     orden: list[str] = []
 
-    def empresas(**kw: Any) -> None:
+    def empresas(**kw: object) -> None:
         orden.append("empresas")
         raise _CorteDelStep
 

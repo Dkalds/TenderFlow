@@ -88,11 +88,11 @@ def servicios_de_equipo(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]
     def _traspasar(**kwargs: Any) -> None:
         llamadas["traspasos"].append(kwargs)
 
-    def _upsert(*args: Any, **_kwargs: Any) -> Any:
+    def _upsert(*args: Any, **_kwargs: object) -> Any:
         llamadas["miembros"].append(args)
         raise OrganizationPermissionError("llegó al servicio")
 
-    async def _sin_auditoria(*_a: Any, **_k: Any) -> None:
+    async def _sin_auditoria(*_a: object, **_k: object) -> None:
         return None
 
     monkeypatch.setattr(rutas, "transferir_propiedad", _traspasar)
@@ -243,7 +243,7 @@ def _ctx_de_api_key(
     from api.auth import AuthContext
     from api.routes.dual_auth import require_any_auth
 
-    async def _validar(*_a: Any, **_k: Any) -> AuthContext:
+    async def _validar(*_a: object, **_k: object) -> AuthContext:
         return AuthContext(
             key_hash="h",
             key_id=3,

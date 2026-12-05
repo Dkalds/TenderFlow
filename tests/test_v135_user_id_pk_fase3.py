@@ -15,7 +15,8 @@ Dos bloques:
 from __future__ import annotations
 
 import importlib
-from types import SimpleNamespace
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -172,7 +173,9 @@ def _organizacion_personal(user_id: int) -> int:
     return int(OrganizationRepository().ensure_personal_organization(user_id)["id"])
 
 
-def test_el_upsert_del_perfil_es_uno_por_usuario_y_no_escribe_clave(tmp_db: Any) -> None:
+def test_el_upsert_del_perfil_es_uno_por_usuario_y_no_escribe_clave(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
     from db.repositories.user_profiles import get_own_user_profile, upsert_user_profile
 
@@ -192,7 +195,7 @@ def test_el_upsert_del_perfil_es_uno_por_usuario_y_no_escribe_clave(tmp_db: Any)
     assert perfil is not None and perfil["importe_min"] == 2
 
 
-def test_el_descarte_es_uno_por_usuario_y_expediente(tmp_db: Any) -> None:
+def test_el_descarte_es_uno_por_usuario_y_expediente(tmp_db: tuple[ModuleType, Path]) -> None:
     """Un cambio de correo entre dos descartes —dos claves distintas del mismo
     usuario— cae en la misma fila: lo impide la PK, no el repositorio."""
     from db import radar_dismissals
@@ -216,7 +219,9 @@ def test_el_descarte_es_uno_por_usuario_y_expediente(tmp_db: Any) -> None:
     assert [(f[0], f[1], f[2]) for f in filas] == [(clave_vieja, 80, "silenciar")]
 
 
-def test_la_pk_vieja_sigue_casando_para_el_codigo_de_la_fase_2(tmp_db: Any) -> None:
+def test_la_pk_vieja_sigue_casando_para_el_codigo_de_la_fase_2(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """El índice de transición: un ``ON CONFLICT (user_key)`` como el que hace
     el código anterior sigue siendo SQL válido sobre el schema nuevo."""
     from db.database import connect, now_utc_iso
@@ -237,7 +242,7 @@ def test_la_pk_vieja_sigue_casando_para_el_codigo_de_la_fase_2(tmp_db: Any) -> N
     assert n == 1
 
 
-def test_una_fila_sin_user_id_ya_no_se_puede_escribir(tmp_db: Any) -> None:
+def test_una_fila_sin_user_id_ya_no_se_puede_escribir(tmp_db: tuple[ModuleType, Path]) -> None:
     import psycopg
 
     from db.database import connect, now_utc_iso
@@ -250,7 +255,7 @@ def test_una_fila_sin_user_id_ya_no_se_puede_escribir(tmp_db: Any) -> None:
         )
 
 
-def test_la_comprobacion_aborta_con_huerfanas(tmp_db: Any) -> None:
+def test_la_comprobacion_aborta_con_huerfanas(tmp_db: tuple[ModuleType, Path]) -> None:
     """El ``RAISE`` de la migración salta con una fila sin dueño resoluble.
 
     Sobre el schema ya migrado la columna es ``NOT NULL``, así que se prueba
@@ -272,7 +277,7 @@ def test_la_comprobacion_aborta_con_huerfanas(tmp_db: Any) -> None:
         )
 
 
-def test_el_backfill_resuelve_por_la_clave_del_correo(tmp_db: Any) -> None:
+def test_el_backfill_resuelve_por_la_clave_del_correo(tmp_db: tuple[ModuleType, Path]) -> None:
     """El paso 1 de la migración, sobre una tabla con la forma de la vieja."""
     from db.database import connect
     from shared.identity import user_key_from_email

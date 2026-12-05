@@ -362,7 +362,7 @@ def test_explain_declara_que_la_probabilidad_no_es_senal(monkeypatch: pytest.Mon
 
     from api.routes.licitaciones import analitica
 
-    async def fake_run_db(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    async def fake_run_db(fn: Any, *args: object, **kwargs: object) -> Any:
         if fn is analitica.estado_senal_sap:
             return senal.NO_VALIDADA_SIN_VERSION
         return ("Implantación SAP S/4HANA", "Migración", "SAP", "72000000", 250_000.0, "Ayto")

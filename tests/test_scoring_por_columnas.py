@@ -920,12 +920,12 @@ def _entorno(
         quiero = {str(i) for i in pedidos}
         return [f for f in filas if str(f["id_externo"]) in quiero]
 
-    def _tecnica(*_a: Any, **_k: Any) -> dict[str, float]:
+    def _tecnica(*_a: object, **_k: object) -> dict[str, float]:
         if tecnica is None:
             raise RuntimeError("consulta caída")
         return dict(tecnica)
 
-    def _tasas(*_a: Any, **_k: Any) -> dict[tuple[str, str], tuple[int, int]]:
+    def _tasas(*_a: object, **_k: object) -> dict[tuple[str, str], tuple[int, int]]:
         if tasas is None:
             raise RuntimeError("consulta caída")
         return dict(tasas)
@@ -1282,7 +1282,7 @@ def _df_afinidad(columnas_fuera: tuple[str, ...]) -> pd.DataFrame:
     return df.drop(columns=list(columnas_fuera))
 
 
-def _vectores_deterministas(textos: list[str], **_k: Any) -> np.ndarray:
+def _vectores_deterministas(textos: list[str], **_k: object) -> np.ndarray:
     """Embeddings falsos pero estables: mismo texto, mismo vector."""
     filas = []
     for texto in textos:
@@ -1301,7 +1301,7 @@ def test_afinidad_por_columnas_identica(portfolio, columnas_fuera, embeddings):
     textos: dict[str, list[list[str]]] = {"nuevo": [], "antes": []}
 
     def _codificar(destino: str):
-        def _encode(textos_pedidos: list[str], **kwargs: Any) -> np.ndarray:
+        def _encode(textos_pedidos: list[str], **kwargs: object) -> np.ndarray:
             textos[destino].append(list(textos_pedidos))
             return _vectores_deterministas(textos_pedidos)
 
@@ -1324,7 +1324,7 @@ def test_afinidad_no_lee_la_opcion_future_infer_string():
     textos: dict[str, list[list[str]]] = {"nuevo": [], "antes": []}
 
     def _codificar(destino: str):
-        def _encode(textos_pedidos: list[str], **kwargs: Any) -> np.ndarray:
+        def _encode(textos_pedidos: list[str], **kwargs: object) -> np.ndarray:
             textos[destino].append(list(textos_pedidos))
             return _vectores_deterministas(textos_pedidos)
 

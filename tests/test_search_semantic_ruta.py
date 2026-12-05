@@ -127,7 +127,7 @@ class _MotorFalso:
         self.email_de_la_flag = user_email
         return self._semantica
 
-    def buscar_por_texto(self, consulta: Any, ambito: Any, top_k: int, **_: Any) -> Any:
+    def buscar_por_texto(self, consulta: Any, ambito: Any, top_k: int, **_: object) -> Any:
         from services.investigador.busqueda import Resultado
 
         self.llamadas.append("texto")
@@ -291,7 +291,7 @@ class TestContratoConElPool:
         import api.routes.search as ruta
         from services.investigador.busqueda import FUENTE_LITERAL, Resultado
 
-        async def _run_ml(fn: Any, *args: Any, **kwargs: Any) -> Resultado:
+        async def _run_ml(fn: Any, *args: object, **kwargs: object) -> Resultado:
             return Resultado([], FUENTE_LITERAL)
 
         monkeypatch.setattr(ruta, "run_ml", _run_ml)
@@ -631,7 +631,7 @@ class TestPuertasDeLaFusion:
 
         monkeypatch.setattr(emb, "embeddings_available", lambda: modelo)
 
-        def _encode(textos: list[str], **kw: Any) -> Any:
+        def _encode(textos: list[str], **kw: object) -> Any:
             if encode_revienta:
                 raise RuntimeError("modelo roto")
             return np.zeros((1, 384))
@@ -670,7 +670,7 @@ class TestPuertasDeLaFusion:
 
         recibido: dict[str, Any] = {}
 
-        def _fusion(*_a: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        def _fusion(*_a: object, **kwargs: Any) -> list[dict[str, Any]]:
             recibido.update(kwargs)
             return []
 

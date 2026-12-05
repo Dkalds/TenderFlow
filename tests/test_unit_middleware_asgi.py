@@ -566,13 +566,13 @@ def test_el_access_log_de_un_stream_sale_al_empezar_no_al_acabar(
     lineas: list[str] = []
 
     class _Log:
-        def info(self, evento: str, **campos: Any) -> None:
+        def info(self, evento: str, **campos: object) -> None:
             lineas.append(evento)
 
-        def warning(self, evento: str, **campos: Any) -> None:
+        def warning(self, evento: str, **campos: object) -> None:
             lineas.append(evento)
 
-        def debug(self, *args: Any, **kwargs: Any) -> None:
+        def debug(self, *args: object, **kwargs: object) -> None:
             pass
 
     monkeypatch.setattr(mw, "log", _Log())
@@ -617,7 +617,7 @@ class _LogGrabador:
     def warning(self, evento: str, **campos: Any) -> None:
         self.lineas.append((evento, campos, dict(get_contextvars())))
 
-    def debug(self, *args: Any, **kwargs: Any) -> None:
+    def debug(self, *args: object, **kwargs: object) -> None:
         pass
 
     def de(self, evento: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:

@@ -239,7 +239,7 @@ class TestTransicion:
         import services.plantilla_tareas as plantilla_mod
         import services.pursuits as mod
 
-        def _revienta(**_k: Any) -> int:
+        def _revienta(**_k: object) -> int:
             raise RuntimeError("plantillas_organizacion no responde")
 
         monkeypatch.setattr(plantilla_mod, "instanciar_en_pursuit", _revienta)

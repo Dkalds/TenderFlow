@@ -78,7 +78,7 @@ class _Block:
     def __enter__(self) -> None:
         return None
 
-    def __exit__(self, *exc: Any) -> bool:
+    def __exit__(self, *exc: object) -> bool:
         return False
 
 
@@ -111,7 +111,7 @@ def test_v84_es_noop_fuera_de_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
 
     class _FailingOp:
         def __getattr__(self, name: str) -> Any:
-            def _boom(*args: Any, **kwargs: Any) -> None:
+            def _boom(*args: object, **kwargs: object) -> None:
                 raise AssertionError(f"no debería llamarse: op.{name}")
 
             return _boom
@@ -232,7 +232,7 @@ def test_la_consulta_de_competencia_interpola_el_fragmento(
         def __enter__(self) -> _Conn:
             return self
 
-        def __exit__(self, *exc: Any) -> bool:
+        def __exit__(self, *exc: object) -> bool:
             return False
 
     monkeypatch.setattr(scoring, "connect_read", _Conn)

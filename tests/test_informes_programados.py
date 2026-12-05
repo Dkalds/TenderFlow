@@ -26,6 +26,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from html import escape
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -89,7 +91,9 @@ def _pursuit(
 # ── 1. Render y declaración de universo (ADR-014) ───────────────────────────
 
 
-def test_el_informe_cuenta_el_embudo_los_cierres_y_los_vencimientos(tmp_db: Any) -> None:
+def test_el_informe_cuenta_el_embudo_los_cierres_y_los_vencimientos(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     from services.informes import construir
 
@@ -139,7 +143,9 @@ def test_el_informe_cuenta_el_embudo_los_cierres_y_los_vencimientos(tmp_db: Any)
     assert informe.vacio is False
 
 
-def test_el_informe_declara_universo_ventana_y_fecha_del_dato(tmp_db: Any) -> None:
+def test_el_informe_declara_universo_ventana_y_fecha_del_dato(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """ADR-014: cifras sin universo son cifras que alguien leerá mal."""
     db_mod, _ = tmp_db
     from services.informes import construir, render_html, render_pdf
@@ -166,7 +172,9 @@ def test_el_informe_declara_universo_ventana_y_fecha_del_dato(tmp_db: Any) -> No
     assert len(pdf) > 500
 
 
-def test_solo_entran_los_vencimientos_del_horizonte_y_de_la_organizacion(tmp_db: Any) -> None:
+def test_solo_entran_los_vencimientos_del_horizonte_y_de_la_organizacion(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     from services.informes import DIAS_VENCIMIENTO, construir
 
@@ -188,7 +196,7 @@ def test_solo_entran_los_vencimientos_del_horizonte_y_de_la_organizacion(tmp_db:
 # ── 2. Privacidad: opt-out y sin seguimiento ────────────────────────────────
 
 
-def test_el_html_no_lleva_ninguna_imagen(tmp_db: Any) -> None:
+def test_el_html_no_lleva_ninguna_imagen(tmp_db: tuple[ModuleType, Path]) -> None:
     """Sin píxel de seguimiento, y la forma de comprobarlo es que no hay `<img`.
 
     Misma regla que `web/src/lib/analytics.ts`: no se mide quién abre el correo.
@@ -206,7 +214,7 @@ def test_el_html_no_lleva_ninguna_imagen(tmp_db: Any) -> None:
     assert "https://x.test/baja" in html
 
 
-def test_quien_apago_el_informe_no_lo_recibe(tmp_db: Any) -> None:
+def test_quien_apago_el_informe_no_lo_recibe(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories import notification_preferences as prefs
     from db.repositories.organizations import OrganizationRepository
@@ -222,7 +230,9 @@ def test_quien_apago_el_informe_no_lo_recibe(tmp_db: Any) -> None:
     assert correos == {"recibe@example.test"}
 
 
-def test_una_lista_explicita_sustituye_a_los_administradores(tmp_db: Any) -> None:
+def test_una_lista_explicita_sustituye_a_los_administradores(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Y no se le consulta preferencia: pueden no ser cuentas de la aplicación."""
     db_mod, _ = tmp_db
     from scheduler.jobs.informes_programados import _destinatarios
@@ -234,7 +244,7 @@ def test_una_lista_explicita_sustituye_a_los_administradores(tmp_db: Any) -> Non
     assert destinos == [(None, "direccion@acme.test")]
 
 
-def test_un_miembro_en_la_lista_explicita_conserva_su_baja(tmp_db: Any) -> None:
+def test_un_miembro_en_la_lista_explicita_conserva_su_baja(tmp_db: tuple[ModuleType, Path]) -> None:
     """Estar en la lista no anula su opt-out, y su correo lleva su enlace de baja."""
     db_mod, _ = tmp_db
     from db.repositories import notification_preferences as prefs
@@ -258,7 +268,9 @@ def test_un_miembro_en_la_lista_explicita_conserva_su_baja(tmp_db: Any) -> None:
 # ── 3. Una organización vacía no recibe correo ──────────────────────────────
 
 
-def test_sin_oportunidades_no_se_envia_y_queda_en_ops_events(tmp_db: Any) -> None:
+def test_sin_oportunidades_no_se_envia_y_queda_en_ops_events(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     from db.repositories import report_schedules
     from scheduler.jobs.informes_programados import ejecutar
@@ -286,7 +298,9 @@ def test_sin_oportunidades_no_se_envia_y_queda_en_ops_events(tmp_db: Any) -> Non
 # ── 4. Idempotencia de la ventana ───────────────────────────────────────────
 
 
-def test_dos_pasadas_dentro_de_la_misma_ventana_envian_una_vez(tmp_db: Any) -> None:
+def test_dos_pasadas_dentro_de_la_misma_ventana_envian_una_vez(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     from db.repositories import report_schedules
     from observability.mailer import ResultadoEnvio
@@ -310,7 +324,7 @@ def test_dos_pasadas_dentro_de_la_misma_ventana_envian_una_vez(tmp_db: Any) -> N
     assert enviar.call_count == 1
 
 
-def test_la_semana_siguiente_vuelve_a_enviar(tmp_db: Any) -> None:
+def test_la_semana_siguiente_vuelve_a_enviar(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories import report_schedules
     from observability.mailer import ResultadoEnvio
@@ -331,7 +345,7 @@ def test_la_semana_siguiente_vuelve_a_enviar(tmp_db: Any) -> None:
     assert enviar.call_count == 2
 
 
-def test_la_ventana_se_sella_con_el_instante_de_la_pasada(tmp_db: Any) -> None:
+def test_la_ventana_se_sella_con_el_instante_de_la_pasada(tmp_db: tuple[ModuleType, Path]) -> None:
     """`ultimo_envio_at` guarda el instante que procesó la pasada, no el reloj.
 
     Regresión de un fallo dormido: `marcar_envio` sellaba con la hora real
@@ -366,7 +380,7 @@ def test_la_ventana_se_sella_con_el_instante_de_la_pasada(tmp_db: Any) -> None:
     assert sellado == AHORA, "la ventana se selló con otro instante que el procesado"
 
 
-def test_una_programacion_apagada_no_entra(tmp_db: Any) -> None:
+def test_una_programacion_apagada_no_entra(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories import report_schedules
 
@@ -375,7 +389,7 @@ def test_una_programacion_apagada_no_entra(tmp_db: Any) -> None:
     assert report_schedules.pendientes(AHORA) == []
 
 
-def test_otro_dia_de_la_semana_no_entra(tmp_db: Any) -> None:
+def test_otro_dia_de_la_semana_no_entra(tmp_db: tuple[ModuleType, Path]) -> None:
     """`AHORA` es lunes; una programación para el miércoles no toca."""
     db_mod, _ = tmp_db
     from db.repositories import report_schedules
@@ -385,7 +399,7 @@ def test_otro_dia_de_la_semana_no_entra(tmp_db: Any) -> None:
     assert report_schedules.pendientes(AHORA) == []
 
 
-def test_antes_de_la_hora_no_entra(tmp_db: Any) -> None:
+def test_antes_de_la_hora_no_entra(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories import report_schedules
 
@@ -394,7 +408,7 @@ def test_antes_de_la_hora_no_entra(tmp_db: Any) -> None:
     assert report_schedules.pendientes(AHORA) == []
 
 
-def test_una_ventana_de_tarde_sigue_abierta_de_madrugada(tmp_db: Any) -> None:
+def test_una_ventana_de_tarde_sigue_abierta_de_madrugada(tmp_db: tuple[ModuleType, Path]) -> None:
     """Regresión: el filtro por hora en SQL cerraba las ventanas tardías antes.
 
     Con `hora_utc <= EXTRACT(HOUR)`, una programación de los lunes a las 20:00
@@ -417,7 +431,7 @@ def test_una_ventana_de_tarde_sigue_abierta_de_madrugada(tmp_db: Any) -> None:
     assert report_schedules.pendientes(datetime(2026, 9, 15, 21, 0, tzinfo=UTC)) == []
 
 
-def test_cambiar_la_programacion_no_reenvia_lo_ya_enviado(tmp_db: Any) -> None:
+def test_cambiar_la_programacion_no_reenvia_lo_ya_enviado(tmp_db: tuple[ModuleType, Path]) -> None:
     """Mover el informe de día es cambiar de día, no pedir dos esta semana."""
     db_mod, _ = tmp_db
     from db.repositories import report_schedules
@@ -438,7 +452,7 @@ def test_cambiar_la_programacion_no_reenvia_lo_ya_enviado(tmp_db: Any) -> None:
 # ── 5. El adjunto llega de verdad ───────────────────────────────────────────
 
 
-def test_el_correo_sale_con_el_pdf_adjunto(tmp_db: Any) -> None:
+def test_el_correo_sale_con_el_pdf_adjunto(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories import report_schedules
     from observability.mailer import ResultadoEnvio
@@ -463,7 +477,7 @@ def test_el_correo_sale_con_el_pdf_adjunto(tmp_db: Any) -> None:
     assert adjunto.content_type == "application/pdf"
 
 
-def test_el_correo_lleva_enlace_de_baja_con_el_origen_real(tmp_db: Any) -> None:
+def test_el_correo_lleva_enlace_de_baja_con_el_origen_real(tmp_db: tuple[ModuleType, Path]) -> None:
     """Regresión: el enlace de baja salía vacío y el correo sin `List-Unsubscribe`.
 
     La primera versión leía ``getattr(settings, "FRONTEND_URL", "")``, y esa
@@ -572,7 +586,7 @@ def test_el_paso_esta_declarado_y_es_advisory() -> None:
     assert CANONICAL_STEPS.index("informes_programados") > CANONICAL_STEPS.index("digests")
 
 
-def test_el_paso_no_lanza_aunque_el_envio_falle(tmp_db: Any) -> None:
+def test_el_paso_no_lanza_aunque_el_envio_falle(tmp_db: tuple[ModuleType, Path]) -> None:
     """Advisory de verdad: un ESP caído no puede tumbar la pasada de ingesta."""
     db_mod, _ = tmp_db
     from db.repositories import report_schedules
@@ -737,7 +751,9 @@ def test_un_campo_inventado_en_el_put_sigue_siendo_un_422(cliente_direccion) -> 
 # ── El enlace de baja: apuntaba a la funcionalidad equivocada ────────────────
 
 
-def test_el_enlace_de_baja_apaga_el_informe_y_no_la_watchlist(tmp_db: Any) -> None:
+def test_el_enlace_de_baja_apaga_el_informe_y_no_la_watchlist(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Regresión de un fallo que destruía datos de otra funcionalidad.
 
     El informe salía con el enlace de baja de los **digests**, que llama a
@@ -777,7 +793,9 @@ def test_el_enlace_de_baja_apaga_el_informe_y_no_la_watchlist(tmp_db: Any) -> No
     assert "watchlist" not in url, url
 
 
-def test_la_baja_pone_el_informe_en_off_y_deja_la_watchlist_en_paz(tmp_db: Any) -> None:
+def test_la_baja_pone_el_informe_en_off_y_deja_la_watchlist_en_paz(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """El camino completo, desde el enlace del correo hasta la preferencia."""
     db_mod, _ = tmp_db
     from db.repositories import notification_preferences as prefs
@@ -797,7 +815,7 @@ def test_la_baja_pone_el_informe_en_off_y_deja_la_watchlist_en_paz(tmp_db: Any) 
     assert prefs.resolver(user_id, tipo="watchlist_match", canal="email") != "off"
 
 
-def test_un_token_de_otro_tipo_no_sirve(tmp_db: Any) -> None:
+def test_un_token_de_otro_tipo_no_sirve(tmp_db: tuple[ModuleType, Path]) -> None:
     """La firma incluye el tipo: si no, una baja valdría para todas."""
     db_mod, _ = tmp_db
     from api.routes.notifications import _apagar_por_enlace
@@ -812,7 +830,7 @@ def test_un_token_de_otro_tipo_no_sirve(tmp_db: Any) -> None:
     assert not valida
 
 
-def test_un_tipo_que_no_existe_no_escribe_nada(tmp_db: Any) -> None:
+def test_un_tipo_que_no_existe_no_escribe_nada(tmp_db: tuple[ModuleType, Path]) -> None:
     """El catálogo se comprueba antes de firmar nada contra la base."""
     db_mod, _ = tmp_db
     from api.routes.notifications import _apagar_por_enlace
@@ -826,7 +844,7 @@ def test_un_tipo_que_no_existe_no_escribe_nada(tmp_db: Any) -> None:
     assert not valida
 
 
-def test_un_fallo_del_proveedor_no_sella_la_ventana(tmp_db: Any) -> None:
+def test_un_fallo_del_proveedor_no_sella_la_ventana(tmp_db: tuple[ModuleType, Path]) -> None:
     """Regresión: una caída del ESP dejaba a la organización sin informe la semana entera.
 
     El mailer **no lanza** ante un fallo del proveedor: devuelve
@@ -868,7 +886,9 @@ def test_un_fallo_del_proveedor_no_sella_la_ventana(tmp_db: Any) -> None:
     assert enviar.called
 
 
-def test_el_nombre_de_la_organizacion_no_se_interpreta_como_marcado(tmp_db: Any) -> None:
+def test_el_nombre_de_la_organizacion_no_se_interpreta_como_marcado(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Regresión de seguridad: `Paragraph` de reportlab **no** recibe texto plano.
 
     Interpreta mini-XML, incluido `<img src=...>`, que abre el recurso: un
@@ -895,7 +915,9 @@ def test_el_nombre_de_la_organizacion_no_se_interpreta_como_marcado(tmp_db: Any)
         assert len(pdf) > 500, nombre
 
 
-def test_la_baja_apaga_tambien_la_preferencia_de_una_organizacion(tmp_db: Any) -> None:
+def test_la_baja_apaga_tambien_la_preferencia_de_una_organizacion(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Regresión: la baja escribía la fila global y `resolver` prefiere la de organización.
 
     `notification_preferences.resolver` ordena `NULLS LAST`, así que la fila con

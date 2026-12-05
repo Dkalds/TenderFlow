@@ -29,11 +29,11 @@ class _Espia:
         self.eventos: list[tuple[Any, ...]] = []
         self._bloqueos = list(bloqueos or [])
 
-    def is_locked(self, user_id: int, *, max_attempts: int, **_: Any) -> tuple[bool, float]:
+    def is_locked(self, user_id: int, *, max_attempts: int, **_: object) -> tuple[bool, float]:
         self.eventos.append(("lock", max_attempts))
         return (self._bloqueos.pop(0) if self._bloqueos else False), 10.0
 
-    def record(self, user_id: int, **_: Any) -> int:
+    def record(self, user_id: int, **_: object) -> int:
         self.eventos.append(("record",))
         return 1
 

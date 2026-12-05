@@ -150,7 +150,7 @@ def test_no_abre_conexiones_aunque_el_entorno_apunte_a_produccion(
     monkeypatch.setattr(settings, "DATABASE_URL", SecretStr(_URL_PRODUCCION))
     intentos: list[str] = []
 
-    def _conexion_prohibida(*_args: Any, **_kwargs: Any) -> Any:
+    def _conexion_prohibida(*_args: object, **_kwargs: object) -> Any:
         intentos.append("conexión")
         raise AssertionError("el eval intentó abrir una conexión a la BD")
 
@@ -158,7 +158,7 @@ def test_no_abre_conexiones_aunque_el_entorno_apunte_a_produccion(
     monkeypatch.setattr(psycopg, "connect", _conexion_prohibida)
     urls: list[str] = []
 
-    def _llm_falso(**_: Any) -> Iterator[str]:
+    def _llm_falso(**_: object) -> Iterator[str]:
         urls.append(conexion._database_url())
         yield json.dumps({"award_criteria": [_PRECIO]})
 

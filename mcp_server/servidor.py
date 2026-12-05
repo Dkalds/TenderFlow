@@ -29,7 +29,6 @@ import ipaddress
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
-from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import anyio
@@ -458,13 +457,13 @@ class _ServidorTenderFlow(MCPServer[None]):
     async def call_tool(
         self,
         name: str,
-        arguments: dict[str, Any],
-        context: Context[None, Any] | None = None,
+        arguments: dict[str, object],
+        context: Context[None, object] | None = None,
     ) -> CallToolResult | InputRequiredResult:
         conocida = name in _NOMBRES
         # Un nombre desconocido lo elige el cliente: no se usa como `action`.
         nombre = name if conocida else _DESCONOCIDA
-        auditados: dict[str, Any] = (
+        auditados: dict[str, object] = (
             arguments if conocida else {"tool": name[:_MAX_ECO], "argumentos": arguments}
         )
         await limitar_llamada(nombre, auditados)

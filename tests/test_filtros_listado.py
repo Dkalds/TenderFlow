@@ -16,6 +16,8 @@ Dos clases de test, y la segunda es la que importa:
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -190,7 +192,7 @@ class TestParidad:
             )
 
     @pytest.fixture(autouse=True)
-    def _datos(self, tmp_db: Any) -> None:
+    def _datos(self, tmp_db: tuple[ModuleType, Path]) -> None:
         from db.database import connect
 
         with connect() as c:

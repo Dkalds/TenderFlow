@@ -51,7 +51,7 @@ class _Conexion:
     def __enter__(self) -> _Conexion:
         return self
 
-    def __exit__(self, *exc: Any) -> bool:
+    def __exit__(self, *exc: object) -> bool:
         return False
 
 

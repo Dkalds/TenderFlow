@@ -22,6 +22,8 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import psycopg.errors
@@ -50,7 +52,7 @@ CLIENTE = "cliente-1"
 
 
 @pytest.fixture()
-def cliente(tmp_db: Any) -> str:
+def cliente(tmp_db: tuple[ModuleType, Path]) -> str:
     guardar_cliente(
         CLIENTE, "Claude", ["https://claude.ai/api/mcp/auth_callback"], {"grant_types": ["x"]}
     )
@@ -58,7 +60,7 @@ def cliente(tmp_db: Any) -> str:
 
 
 @pytest.fixture()
-def usuario(tmp_db: Any) -> int:
+def usuario(tmp_db: tuple[ModuleType, Path]) -> int:
     return create_user(email="admin@example.com", password_hash="x")  # pragma: allowlist secret
 
 
@@ -94,7 +96,7 @@ def test_hash_token_es_sha256_hex() -> None:
     )
 
 
-def test_cliente_upsert_idempotente(tmp_db: Any) -> None:
+def test_cliente_upsert_idempotente(tmp_db: tuple[ModuleType, Path]) -> None:
     guardar_cliente("c", "Uno", ["https://a.example/cb"], {"k": 1})
     guardar_cliente("c", "Dos", ["https://b.example/cb"], {"k": 2})
     fila = obtener_cliente("c")
@@ -490,7 +492,7 @@ def test_solo_la_pendiente_puede_no_tener_usuario(cliente: str, kind: str) -> No
         )
 
 
-def test_las_tablas_nacen_con_rls_sin_force(tmp_db: Any) -> None:
+def test_las_tablas_nacen_con_rls_sin_force(tmp_db: tuple[ModuleType, Path]) -> None:
     with connect_read() as c:
         filas = c.execute(
             "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity "

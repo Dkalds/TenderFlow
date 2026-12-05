@@ -8,6 +8,8 @@ tecnología, zona de incertidumbre y ventana de drift.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from db.repositories.licitaciones.ml import MlMixin
@@ -40,7 +42,9 @@ def _score(c: Any, licitacion_id: str, tecnologia: str, probabilidad: float) -> 
     )
 
 
-def test_scores_de_una_licitacion_de_mayor_a_menor_probabilidad(tmp_db: Any) -> None:
+def test_scores_de_una_licitacion_de_mayor_a_menor_probabilidad(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1")
@@ -57,7 +61,9 @@ def test_scores_de_una_licitacion_de_mayor_a_menor_probabilidad(tmp_db: Any) -> 
     ]
 
 
-def test_la_zona_de_incertidumbre_incluye_sus_extremos_y_no_los_nulos(tmp_db: Any) -> None:
+def test_la_zona_de_incertidumbre_incluye_sus_extremos_y_no_los_nulos(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "BAJO", ml_proba=0.3)
@@ -71,7 +77,7 @@ def test_la_zona_de_incertidumbre_incluye_sus_extremos_y_no_los_nulos(tmp_db: An
 
 
 def test_la_zona_de_incertidumbre_pone_primero_el_importe_mayor_y_al_final_el_nulo(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
@@ -84,7 +90,7 @@ def test_la_zona_de_incertidumbre_pone_primero_el_importe_mayor_y_al_final_el_nu
     assert ids == ["GRANDE", "PEQUENO"]
 
 
-def test_la_ventana_de_drift_incluye_ambos_extremos(tmp_db: Any) -> None:
+def test_la_ventana_de_drift_incluye_ambos_extremos(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "ANTES", publicada="2026-08-31")

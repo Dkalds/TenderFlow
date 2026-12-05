@@ -195,7 +195,7 @@ _PARAMETROS: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
 }
 
 
-def _scope(**_kwargs: Any) -> MetricScope:
+def _scope(**_kwargs: object) -> MetricScope:
     return MetricScope(
         label="Cuota",
         universe="technology_observed",

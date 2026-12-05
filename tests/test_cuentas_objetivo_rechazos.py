@@ -62,7 +62,7 @@ class LlegoAlServicioError(Exception):
 
 def _guardia(nombre: str) -> Callable[..., NoReturn]:
     # `Any` en los argumentos: sustituye a funciones con firmas distintas.
-    def _servicio(*_args: Any, **_kwargs: Any) -> NoReturn:
+    def _servicio(*_args: object, **_kwargs: object) -> NoReturn:
         raise LlegoAlServicioError(nombre)
 
     return _servicio
@@ -366,7 +366,7 @@ def test_un_rechazo_de_la_organizacion_es_403_con_su_motivo(
     """
     import api.routes.cuentas as rutas
 
-    def _rechaza(*_args: Any, **_kwargs: Any) -> NoReturn:
+    def _rechaza(*_args: object, **_kwargs: object) -> NoReturn:
         raise rechazo("El rol viewer es de solo lectura.")
 
     monkeypatch.setattr(rutas, servicio, _rechaza)
@@ -576,7 +576,7 @@ def test_un_conflicto_con_la_cartera_es_409_con_su_motivo(
 
     error = getattr(svc, conflicto)
 
-    def _choca(*_args: Any, **_kwargs: Any) -> NoReturn:
+    def _choca(*_args: object, **_kwargs: object) -> NoReturn:
         raise error("«Pleno» ya está en la cuenta «Ayuntamiento de Madrid».")
 
     monkeypatch.setattr(rutas, servicio, _choca)

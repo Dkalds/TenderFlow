@@ -7,6 +7,8 @@ valores **posicionales**, así que el orden de su firma es contrato.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from services.security import store_csp_violation
@@ -20,7 +22,7 @@ def _guardadas(db_mod: Any) -> list[tuple[Any, ...]]:
         ).fetchall()
 
 
-def test_los_valores_posicionales_caen_en_su_columna(tmp_db: Any) -> None:
+def test_los_valores_posicionales_caen_en_su_columna(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
 
     store_csp_violation(
@@ -40,7 +42,7 @@ def test_los_valores_posicionales_caen_en_su_columna(tmp_db: Any) -> None:
     assert fila[4]  # created_at lo pone el repositorio
 
 
-def test_un_reporte_con_campos_vacios_tambien_se_guarda(tmp_db: Any) -> None:
+def test_un_reporte_con_campos_vacios_tambien_se_guarda(tmp_db: tuple[ModuleType, Path]) -> None:
     """El endpoint convierte lo que falta en ``""``; no es motivo para perder el reporte."""
     db_mod, _ = tmp_db
 

@@ -90,7 +90,7 @@ class TestExportDelTablero:
         import services.exports as svc
         from services.organizations import OrganizationAccessError
 
-        def _explota(*a: Any, **k: Any) -> Any:
+        def _explota(*a: object, **k: object) -> Any:
             raise OrganizationAccessError("no sos miembro")
 
         monkeypatch.setattr(svc, "render_pursuits_export", _explota)

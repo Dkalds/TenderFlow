@@ -86,7 +86,7 @@ def test_un_fallo_de_red_se_reintenta_una_vez_y_no_lanza(
 ) -> None:
     intentos: list[str] = []
 
-    def _rota(method: str, url: str, **_: Any) -> _Respuesta:
+    def _rota(method: str, url: str, **_: object) -> _Respuesta:
         intentos.append(url)
         raise fallo
 

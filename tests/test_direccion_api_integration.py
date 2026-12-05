@@ -17,9 +17,12 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 
 def _ctx(user_id: int, email: str) -> dict[str, Any]:
@@ -106,7 +109,9 @@ def _sembrar(db_mod: Any) -> dict[str, int]:
 
 
 @pytest.fixture
-def direccion(client: Any, api_db: Any, tmp_db: Any) -> Iterator[tuple[Any, dict[str, int]]]:
+def direccion(
+    client: TestClient, api_db: Path, tmp_db: tuple[ModuleType, Path]
+) -> Iterator[tuple[Any, dict[str, int]]]:
     from api.app import app
     from api.routes.dual_auth import require_any_auth
 

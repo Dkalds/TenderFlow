@@ -6,6 +6,8 @@ import asyncio
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+from pytest import MonkeyPatch
+
 import api.routes.pursuits as rutas
 from config import settings
 from services.jobs import TIPO_FICHA_PLIEGO
@@ -25,17 +27,19 @@ def _lanzar(**parches: Any) -> MagicMock:
     return encolar
 
 
-def test_con_el_flag_apagado_no_hace_nada(monkeypatch: Any) -> None:
+def test_con_el_flag_apagado_no_hace_nada(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "PLIEGO_FACTS_ON_PURSUIT", False)
     assert _lanzar().called is False
 
 
-def test_si_ya_hay_ficha_no_gasta_otra_extraccion(monkeypatch: Any) -> None:
+def test_si_ya_hay_ficha_no_gasta_otra_extraccion(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "PLIEGO_FACTS_ON_PURSUIT", True)
     assert _lanzar(ficha={"status": "extracted"}).called is False
 
 
-def test_sin_ficha_encola_la_extraccion_con_el_presupuesto_del_usuario(monkeypatch: Any) -> None:
+def test_sin_ficha_encola_la_extraccion_con_el_presupuesto_del_usuario(
+    monkeypatch: MonkeyPatch,
+) -> None:
     """Un job de la cola, de la organización de la oportunidad: es el que
     ``…/ficha-pliego/estado`` ve, así que la pestaña Pliego dice «Extrayendo…»
     en vez de ofrecer lanzarla otra vez."""
@@ -53,7 +57,7 @@ def test_sin_ficha_encola_la_extraccion_con_el_presupuesto_del_usuario(monkeypat
     assert kwargs["organization_id"] == 3
 
 
-def test_un_fallo_al_encolar_no_rompe_la_creacion(monkeypatch: Any) -> None:
+def test_un_fallo_al_encolar_no_rompe_la_creacion(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "PLIEGO_FACTS_ON_PURSUIT", True)
     with (
         patch.object(rutas, "run_db", side_effect=RuntimeError("sin base de datos")),

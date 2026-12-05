@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 from urllib.parse import quote
@@ -316,7 +317,7 @@ def test_rellenar_organo_ref_fuente_escribe_el_lote_en_una_sentencia(
 
 
 def test_integration_dos_organos_con_el_mismo_expediente_conviven_por_el_conector(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     """El caso del RFC, por el camino de producción: parseo del conector + upsert real."""
     from db.database import connect_read
@@ -340,7 +341,7 @@ def test_integration_dos_organos_con_el_mismo_expediente_conviven_por_el_conecto
 
 
 def test_integration_ted_casa_por_expediente_con_la_fila_que_escribe_el_conector(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     from db.database import connect, connect_read
     from db.upsert import upsert_licitaciones
@@ -383,7 +384,9 @@ def test_integration_ted_casa_por_expediente_con_la_fila_que_escribe_el_conector
     assert tuple(marca) == (_CLAVE, "confirmed")
 
 
-def test_integration_el_relleno_por_zip_es_idempotente_y_cierra_la_puerta(tmp_db: Any) -> None:
+def test_integration_el_relleno_por_zip_es_idempotente_y_cierra_la_puerta(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect, connect_read
     from db.repositories.identidad import contar_placsp_sin_organo_ref
     from scraper import relleno_organo_placsp as relleno
@@ -416,7 +419,7 @@ def test_integration_el_relleno_por_zip_es_idempotente_y_cierra_la_puerta(tmp_db
 
 
 def test_integration_rellenar_organo_ref_fuente_no_pisa_y_cuenta_las_escritas(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     from db.database import connect, connect_read
     from db.repositories.identidad import rellenar_organo_ref_fuente
@@ -441,7 +444,9 @@ def test_integration_rellenar_organo_ref_fuente_no_pisa_y_cuenta_las_escritas(
     assert [tuple(f) for f in filas] == [("A", "1"), ("B", "ya"), ("C", "4")]
 
 
-def test_integration_el_respaldo_por_nombre_exige_unanimidad(tmp_db: Any) -> None:
+def test_integration_el_respaldo_por_nombre_exige_unanimidad(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
     from db.repositories.identidad import organo_ref_por_nombre
 
@@ -501,7 +506,7 @@ def test_integration_las_rutas_de_la_fase_b_resuelven_el_id_viejo(
 
 
 @pytest.fixture()
-def api_key(api_db: Any) -> str:
+def api_key(api_db: Path) -> str:
     """Override: una key vinculada a un usuario real (los descartes son por usuario)."""
     from api.auth import create_api_key
     from db.users import create_user
@@ -531,7 +536,7 @@ def test_integration_un_id_viejo_en_el_cuerpo_se_guarda_con_el_vigente(
 
 
 def test_integration_la_ficha_publica_con_ref_vieja_devuelve_la_ref_vigente(
-    client: Any, api_db: Any
+    client: Any, api_db: Path
 ) -> None:
     """La página compara la ``ref`` devuelta con la pedida y responde 308."""
     from db.database import connect

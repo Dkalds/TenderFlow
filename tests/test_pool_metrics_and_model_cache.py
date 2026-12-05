@@ -97,7 +97,7 @@ class TestPing:
     def test_false_and_logged_when_it_does_not(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import db.connection as conn_mod
 
-        def _sin_bd(**_kwargs: Any) -> Any:
+        def _sin_bd(**_kwargs: object) -> Any:
             raise RuntimeError("BD caída")
 
         monkeypatch.setattr(conn_mod, "_get_conn", _sin_bd)

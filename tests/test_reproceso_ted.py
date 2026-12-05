@@ -10,6 +10,8 @@ contra Postgres.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -108,7 +110,7 @@ def test_sin_avisos_ted_esperando_no_descarga_nada(
 
 
 @pytest.fixture()
-def db(tmp_db: Any) -> Any:
+def db(tmp_db: tuple[ModuleType, Path]) -> Any:
     db_mod, _ = tmp_db
     return db_mod
 

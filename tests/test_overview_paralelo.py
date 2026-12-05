@@ -75,7 +75,7 @@ class _RepoAnotador:
         self._anota("ccaa")
         return 4
 
-    def overview_tasa_anulacion(self, _f: Any, **_kw: Any) -> tuple[int, int]:
+    def overview_tasa_anulacion(self, _f: Any, **_kw: object) -> tuple[int, int]:
         self._anota("tasa")
         return (1, 20)
 
@@ -88,11 +88,11 @@ class _RepoAnotador:
         self.para_hoy_kw = kw
         return {"calientes_hoy": 1, "vencen_48h": 2, "nuevas_24h": 3}
 
-    def overview_yoy_and_recent(self, _f: Any, **_kw: Any) -> dict[str, float]:
+    def overview_yoy_and_recent(self, _f: Any, **_kw: object) -> dict[str, float]:
         self._anota("yoy")
         return {"lics_30d": 6.0, "lics_prev30d": 3.0, "importe_30d": 600.0}
 
-    def overview_concentracion_organos(self, _f: Any, **_kw: Any) -> tuple[float, float]:
+    def overview_concentracion_organos(self, _f: Any, **_kw: object) -> tuple[float, float]:
         self._anota("conc_organos")
         return (500.0, 1000.0)
 
@@ -338,7 +338,7 @@ class _LogGrabador:
         with self._lock:
             self.avisos.append((evento, campos))
 
-    def info(self, *_a: Any, **_k: Any) -> None:
+    def info(self, *_a: object, **_k: object) -> None:
         pass
 
     debug = info

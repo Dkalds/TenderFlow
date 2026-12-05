@@ -28,6 +28,8 @@ import importlib
 from contextlib import contextmanager
 from typing import Any
 
+from pytest import MonkeyPatch
+
 
 class _RecordingOp:
     """``op`` de mentira: anota el SQL en el orden en que se ejecuta."""
@@ -76,14 +78,14 @@ def test_v110_encadena_con_v109() -> None:
     assert migration.down_revision == "v109_watchlist_rules_campos"
 
 
-def test_v110_es_noop_fuera_de_postgres(monkeypatch: Any) -> None:
+def test_v110_es_noop_fuera_de_postgres(monkeypatch: MonkeyPatch) -> None:
     """El guard de dialecto: v48 hacía ``return`` en Postgres, el error inverso."""
     migration = _load_migration()
     monkeypatch.setattr(migration, "_is_postgres", lambda: False)
 
     class _FailingOp:
         def __getattr__(self, name: str) -> Any:
-            def _boom(*args: Any, **kwargs: Any) -> None:
+            def _boom(*args: object, **kwargs: object) -> None:
                 raise AssertionError(f"no debería llamarse: op.{name}")
 
             return _boom
@@ -94,7 +96,7 @@ def test_v110_es_noop_fuera_de_postgres(monkeypatch: Any) -> None:
     migration.downgrade()
 
 
-def test_v110_anade_columnas_nullables_sin_default(monkeypatch: Any) -> None:
+def test_v110_anade_columnas_nullables_sin_default(monkeypatch: MonkeyPatch) -> None:
     """Metadata-only: sin reescritura de tabla y sin tocar las filas de hoy.
 
     Un ``DEFAULT`` o un ``NOT NULL`` convertirían esto en la v68 —1,6 M filas
@@ -112,7 +114,7 @@ def test_v110_anade_columnas_nullables_sin_default(monkeypatch: Any) -> None:
         assert "NOT NULL" not in statement.upper()
 
 
-def test_v110_construye_los_dos_unicos_antes_de_borrar_el_viejo(monkeypatch: Any) -> None:
+def test_v110_construye_los_dos_unicos_antes_de_borrar_el_viejo(monkeypatch: MonkeyPatch) -> None:
     """El orden es la garantía: nunca un instante sin unicidad (lección de v86)."""
     fake_op = _run(monkeypatch, "upgrade")
 
@@ -128,7 +130,7 @@ def test_v110_construye_los_dos_unicos_antes_de_borrar_el_viejo(monkeypatch: Any
     assert fake_op.autocommit_blocks == 1
 
 
-def test_v110_los_unicos_son_parciales_y_complementarios(monkeypatch: Any) -> None:
+def test_v110_los_unicos_son_parciales_y_complementarios(monkeypatch: MonkeyPatch) -> None:
     """Sin los dos predicados no hay protección: ``NULL <> NULL`` en SQL.
 
     Una ``UNIQUE (organization_id, licitacion_id, lote_numero)`` a secas dejaría
@@ -144,7 +146,7 @@ def test_v110_los_unicos_son_parciales_y_complementarios(monkeypatch: Any) -> No
     assert "(organization_id, licitacion_id, lote_numero) WHERE lote_numero IS NOT NULL" in con_lote
 
 
-def test_v110_no_crea_ninguna_fk_contra_lotes(monkeypatch: Any) -> None:
+def test_v110_no_crea_ninguna_fk_contra_lotes(monkeypatch: MonkeyPatch) -> None:
     """La FK contra ``lotes.id`` es justo lo que no se puede escribir.
 
     ``db/upsert.py::replace_lotes`` borra y reinserta los lotes del expediente
@@ -161,7 +163,7 @@ def test_v110_no_crea_ninguna_fk_contra_lotes(monkeypatch: Any) -> None:
 
 
 def test_v110_downgrade_restaura_la_unique_antes_de_soltar_los_indices(
-    monkeypatch: Any,
+    monkeypatch: MonkeyPatch,
 ) -> None:
     """Bajar tampoco puede dejar la tabla sin unicidad ni un instante.
 

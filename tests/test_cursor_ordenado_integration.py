@@ -8,6 +8,7 @@ Y ``with_total`` tiene que contar lo mismo que se recorre.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -24,7 +25,7 @@ _FILAS: list[tuple[str, str, float | None, str]] = [
 
 
 @pytest.fixture()
-def sembrado(api_db: Any, api_key: str) -> Any:
+def sembrado(api_db: Path, api_key: str) -> Any:
     from fastapi.testclient import TestClient
 
     from api.app import app

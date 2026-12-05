@@ -41,7 +41,7 @@ def test_no_abre_conexiones_aunque_el_entorno_apunte_a_produccion(
 
     intentos: list[str] = []
 
-    def _conexion_prohibida(*_args: Any, **_kwargs: Any) -> Any:
+    def _conexion_prohibida(*_args: object, **_kwargs: object) -> Any:
         intentos.append("conexión")
         raise AssertionError("el eval intentó abrir una conexión a la BD")
 
@@ -53,7 +53,7 @@ def test_no_abre_conexiones_aunque_el_entorno_apunte_a_produccion(
     llamadas: list[tuple[list[str], str]] = []
 
     def _llm_falso(
-        question: str, docs: list[dict[str, Any]], model: str, keywords: list[str], **_: Any
+        question: str, docs: list[dict[str, Any]], model: str, keywords: list[str], **_: object
     ) -> Iterator[str]:
         llamadas.append(([d["id_externo"] for d in docs], conexion._database_url()))
         yield "respuesta simulada"
@@ -116,7 +116,7 @@ def test_el_resumen_cuenta_el_expediente_esperado_los_ajenos_vacias_y_errores(
     )
 
     def _llm_falso(
-        question: str, docs: list[dict[str, Any]], model: str, keywords: list[str], **_: Any
+        question: str, docs: list[dict[str, Any]], model: str, keywords: list[str], **_: object
     ) -> Iterator[str]:
         respuesta = next(respuestas)
         if isinstance(respuesta, Exception):

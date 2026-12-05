@@ -103,7 +103,7 @@ from collections import OrderedDict
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 import anyio.to_thread
 
@@ -141,7 +141,7 @@ _PREFIJO_INDICE = "__idx__:"
 API_NAMESPACE = "api"
 
 
-def cache_key(*parts: Any) -> str:
+def cache_key(*parts: object) -> str:
     """Clave determinista a partir de varios componentes.
 
     Formato conservado tal cual venía de ``api/cache.py``
@@ -174,7 +174,7 @@ def llm_cache_key(
     modo: str,
     modelo: str,
     prompt_version: str,
-    contexto: Any,
+    contexto: object,
 ) -> str:
     """Clave de una respuesta del LLM: modo + modelo + versión de prompt + contexto.
 
@@ -256,7 +256,7 @@ class _MemoryBackend:
     """Cache en memoria con LRU eviction, TTL e índices secundarios ``O(K)``. Thread-safe."""
 
     def __init__(self, max_size: int = _MEMORY_MAX_SIZE) -> None:
-        self._store: OrderedDict[str, tuple[Any, float]] = OrderedDict()
+        self._store: OrderedDict[str, tuple[object, float]] = OrderedDict()
         self._indices: dict[str, set[str]] = {}
         self._key_indices: dict[str, tuple[str, ...]] = {}
         self._lock = threading.Lock()
@@ -298,7 +298,7 @@ class _MemoryBackend:
     def set(
         self,
         key: str,
-        value: Any,
+        value: object,
         ttl: float = 60.0,
         *,
         indices: tuple[str, ...] = (),
@@ -412,7 +412,7 @@ class _MemoryBackend:
     async def aget(self, key: str) -> Any | None:
         return self.get(key)
 
-    async def aset(self, key: str, value: Any, ttl: float = 60.0) -> None:
+    async def aset(self, key: str, value: object, ttl: float = 60.0) -> None:
         self.set(key, value, ttl)
 
     async def aget_respuesta(self, key: str) -> _RespuestaCacheada | None:
@@ -494,7 +494,7 @@ class _RedisBackend:
         self._pendientes_lock = threading.Lock()
         self._recuperacion_lock = threading.Lock()
         self._estado_lock = threading.Lock()
-        self._r: Any = get_shared_redis_client(
+        self._r = get_shared_redis_client(
             url,
             password=password,
             decode_responses=True,
@@ -756,7 +756,7 @@ class _RedisBackend:
             log.info("shared_cache_redis_recuperado", namespace=self._ns.rstrip(":"))
 
     def _guardar_en_respaldo(
-        self, key: str, valor: Any, ttl: float, *, indices: tuple[str, ...] = ()
+        self, key: str, valor: object, ttl: float, *, indices: tuple[str, ...] = ()
     ) -> None:
         with self._lock_estado():
             self._respaldo_usado = True
@@ -790,7 +790,7 @@ class _RedisBackend:
                     return None
         return decoded
 
-    def set(self, key: str, value: Any, ttl: float = 60.0) -> None:
+    def set(self, key: str, value: object, ttl: float = 60.0) -> None:
         if not self._preparar_redis():
             self._guardar_en_respaldo(key, value, ttl)
             return
@@ -952,8 +952,9 @@ class _RedisBackend:
             ns_len = len(self._ns)
             while True:
                 cursor, keys = self._r.scan(cursor=cursor, match=full_pattern, count=_TANDA_SCAN)
+                claves = cast(list[str], keys)  # cliente con decode_responses=True
                 result.extend(
-                    sufijo for k in keys if not (sufijo := k[ns_len:]).startswith(_PREFIJO_INDICE)
+                    sufijo for k in claves if not (sufijo := k[ns_len:]).startswith(_PREFIJO_INDICE)
                 )
                 if cursor == 0:
                     break
@@ -968,7 +969,7 @@ class _RedisBackend:
     async def aget(self, key: str) -> Any | None:
         return await anyio.to_thread.run_sync(self.get, key)
 
-    async def aset(self, key: str, value: Any, ttl: float = 60.0) -> None:
+    async def aset(self, key: str, value: object, ttl: float = 60.0) -> None:
         await anyio.to_thread.run_sync(self.set, key, value, ttl)
 
     async def aget_respuesta(self, key: str) -> _RespuestaCacheada | None:

@@ -106,7 +106,7 @@ class TestMiBaja:
     def test_un_segmento_sin_referencia_sale_igual(self) -> None:
         """Perder mi cifra porque falló la del mercado sería esconder lo que sé."""
 
-        def _revienta(**_kwargs: Any) -> dict[str, Any]:
+        def _revienta(**_kwargs: object) -> dict[str, Any]:
             raise RuntimeError("la consulta de mercado se cayó")
 
         resultado = _correr([_oferta()], referencia=_revienta)

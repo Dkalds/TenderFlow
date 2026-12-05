@@ -11,6 +11,8 @@ import os
 import re
 import secrets
 from collections.abc import Iterator
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -51,7 +53,7 @@ def _columnas_por_tabla(db_mod: Any) -> dict[str, list[str]]:
     return out
 
 
-def test_toda_tabla_clasificada(tmp_db: Any) -> None:
+def test_toda_tabla_clasificada(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     reales = set(_columnas_por_tabla(db_mod))
     sin_clasificar = reales - set(CATALOGO)
@@ -61,7 +63,7 @@ def test_toda_tabla_clasificada(tmp_db: Any) -> None:
     assert huerfanas == set(), f"Entradas sin tabla real: {sorted(huerfanas)}"
 
 
-def test_columnas_de_tablas_con_exclusiones_cubiertas(tmp_db: Any) -> None:
+def test_columnas_de_tablas_con_exclusiones_cubiertas(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     reales = _columnas_por_tabla(db_mod)
     for entrada in CATALOGO.values():
@@ -75,7 +77,9 @@ def test_columnas_de_tablas_con_exclusiones_cubiertas(tmp_db: Any) -> None:
         )
 
 
-def test_ninguna_columna_visible_parece_secreta_sin_revisar(tmp_db: Any) -> None:
+def test_ninguna_columna_visible_parece_secreta_sin_revisar(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     reales = _columnas_por_tabla(db_mod)
     sospechosas: set[tuple[str, str]] = set()
@@ -95,7 +99,7 @@ def test_ninguna_columna_visible_parece_secreta_sin_revisar(tmp_db: Any) -> None
     )
 
 
-def test_columnas_revisadas_existen(tmp_db: Any) -> None:
+def test_columnas_revisadas_existen(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     reales = _columnas_por_tabla(db_mod)
     for tabla, col in COLUMNAS_REVISADAS:
@@ -103,7 +107,7 @@ def test_columnas_revisadas_existen(tmp_db: Any) -> None:
 
 
 @pytest.fixture()
-def rol_mcp_efimero(tmp_db: Any) -> Iterator[str]:
+def rol_mcp_efimero(tmp_db: tuple[ModuleType, Path]) -> Iterator[str]:
     """Rol con nombre único (los roles son globales al clúster y hay paralelismo)."""
     db_mod, _ = tmp_db
     rol = f"tf_mcp_probe_{os.getpid()}_{secrets.token_hex(4)}"
@@ -117,7 +121,7 @@ def rol_mcp_efimero(tmp_db: Any) -> Iterator[str]:
             c.execute(f'DROP ROLE IF EXISTS "{rol}"')
 
 
-def test_grants_aplican_en_postgres(tmp_db: Any, rol_mcp_efimero: str) -> None:
+def test_grants_aplican_en_postgres(tmp_db: tuple[ModuleType, Path], rol_mcp_efimero: str) -> None:
     db_mod, _ = tmp_db
     rol = rol_mcp_efimero
     with db_mod.connect() as c:
@@ -175,7 +179,7 @@ def test_grants_aplican_en_postgres(tmp_db: Any, rol_mcp_efimero: str) -> None:
 
 @pytest.mark.schema_propio  # tira `ute_miembros`
 def test_grants_abortan_sin_revocar_si_falta_una_tabla_visible(
-    tmp_db: Any, rol_mcp_efimero: str
+    tmp_db: tuple[ModuleType, Path], rol_mcp_efimero: str
 ) -> None:
     """Ejecutar antes de las migraciones no puede dejar el rol a medias."""
     db_mod, _ = tmp_db

@@ -54,13 +54,13 @@ class _FakeOAuthClient:
 
     ultimo_post: ClassVar[dict[str, Any]] = {}
 
-    def __init__(self, **_kwargs: Any) -> None:
+    def __init__(self, **_kwargs: object) -> None:
         pass
 
     async def __aenter__(self) -> _FakeOAuthClient:
         return self
 
-    async def __aexit__(self, *_args: Any) -> None:
+    async def __aexit__(self, *_args: object) -> None:
         return None
 
     async def post(self, url: str, **kwargs: Any) -> _FakeTokenResponse:

@@ -134,7 +134,7 @@ class _GuardFalso:
         self.checks = 0
         self.agotar_tras = agotar_tras
 
-    def check(self, *_a: Any, **_kw: Any) -> None:
+    def check(self, *_a: object, **_kw: object) -> None:
         from llm.budget import LLMBudgetExceeded
 
         if self.agotar_tras is not None and self.checks >= self.agotar_tras:

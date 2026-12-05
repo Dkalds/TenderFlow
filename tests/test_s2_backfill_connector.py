@@ -161,7 +161,7 @@ def _correr_bucle(**kwargs: Any) -> list[str]:
 
     vistos: list[str] = []
 
-    def _fake_run_connector(connector: Any, **_: Any) -> SimpleNamespace:
+    def _fake_run_connector(connector: Any, **_: object) -> SimpleNamespace:
         vistos.append(connector.source_id)
         return _resultado_falso(connector.source_id)
 
@@ -201,7 +201,7 @@ def test_un_mes_que_revienta_no_aborta_los_siguientes() -> None:
     vistos: list[str] = []
     capturado: dict[str, Any] = {}
 
-    def _fake_run_connector(connector: Any, **_: Any) -> SimpleNamespace:
+    def _fake_run_connector(connector: Any, **_: object) -> SimpleNamespace:
         vistos.append(connector.source_id)
         if connector.source_id == "bulk_202608":
             raise RuntimeError("ZIP corrupto")

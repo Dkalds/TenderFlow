@@ -9,7 +9,9 @@ import os
 import re
 import socket
 import sys
+from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType
 from typing import NoReturn
 
 import pytest
@@ -1319,7 +1321,7 @@ def _pg_schema_por_creacion(_pg_schema_ddl):
 
 
 @pytest.fixture()
-def tmp_db(tmp_path, request):
+def tmp_db(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[tuple[ModuleType, Path]]:
     """Schema Postgres aislado por test, con las migraciones aplicadas.
 
     ``tmp_path`` se sigue devolviendo porque muchos tests lo usan para
@@ -1336,7 +1338,7 @@ def tmp_db(tmp_path, request):
 
 
 @pytest.fixture()
-def api_db(tmp_path, request):
+def api_db(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Path]:
     """Schema Postgres aislado por test, para tests de la API."""
     import db.database as db_mod
 
@@ -1346,7 +1348,7 @@ def api_db(tmp_path, request):
 
 
 @pytest.fixture()
-def api_key(api_db):
+def api_key(api_db: Path) -> str:
     """Crea una API key de pruebas con autorización explícita total.
 
     Los tests que verifican denegaciones por scope emiten sus propias claves
@@ -1418,7 +1420,7 @@ def _la_app_es_siempre_la_misma():
 
 
 @pytest.fixture()
-def client(api_db):
+def client(api_db: Path) -> TestClient:
     """TestClient de FastAPI con DB temporal (raise_server_exceptions=True)."""
     from api.app import app
     from api.routes.publico import limpiar_cache_hubs
@@ -1435,13 +1437,13 @@ def client(api_db):
 
 
 @pytest.fixture()
-def auth(api_key):
+def auth(api_key: str) -> dict[str, str]:
     """Headers de autenticación con la API key de test."""
     return {"X-API-Key": api_key}
 
 
 @pytest.fixture()
-def rol_mcp(tmp_db, monkeypatch):
+def rol_mcp(tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     """Rol efímero con la política del MCP y ``MCP_DATABASE_URL`` apuntando a él.
 
     Aplica ``sentencias_rol`` + ``sentencias_grants`` (la política real del

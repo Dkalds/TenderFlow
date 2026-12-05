@@ -85,7 +85,6 @@ import socket
 import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from observability.logging import get_logger
 from scheduler.jobs import ScheduledJob, build_default_registry
@@ -162,7 +161,7 @@ def _holder() -> str:
     return f"{PLANO}:{socket.gethostname()}:{os.getpid()}"
 
 
-def _con_lock(nombre: str, ttl_s: int, fn: Callable[[], Any]) -> bool:
+def _con_lock(nombre: str, ttl_s: int, fn: Callable[[], object]) -> bool:
     """Ejecuta ``fn`` bajo el lock ``cron:<nombre>``. False si no se pudo tomar.
 
     Si la tabla de locks no se puede leer **se ejecuta igual**, y con un aviso.

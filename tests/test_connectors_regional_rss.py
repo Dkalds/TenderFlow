@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pytest import MonkeyPatch
 
 from scraper.connectors.base import ConnectorRunResult, RawNotice
 from scraper.connectors.euskadi import EuskadiRssConnector
@@ -303,7 +304,7 @@ def test_euskadi_discards_notice_whose_only_signal_is_basque_tramitacion() -> No
     assert parsed is None
 
 
-def test_galicia_cli_initializes_db_and_returns_connector_status(monkeypatch: Any) -> None:
+def test_galicia_cli_initializes_db_and_returns_connector_status(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr("db.database.init_db", lambda: None)
     monkeypatch.setattr(
         "scraper.connectors.base.run_connector",
@@ -316,7 +317,9 @@ def test_galicia_cli_initializes_db_and_returns_connector_status(monkeypatch: An
     assert main([]) == 0
 
 
-def test_euskadi_cli_returns_nonzero_when_connector_reports_errors(monkeypatch: Any) -> None:
+def test_euskadi_cli_returns_nonzero_when_connector_reports_errors(
+    monkeypatch: MonkeyPatch,
+) -> None:
     monkeypatch.setattr("db.database.init_db", lambda: None)
     monkeypatch.setattr(
         "scraper.connectors.base.run_connector",

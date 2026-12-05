@@ -371,7 +371,7 @@ def test_un_fallo_al_escribir_un_evento_no_para_los_demas(monkeypatch: pytest.Mo
 
     llamadas: list[str] = []
 
-    def _append(_tipo: str, agg: str, *_a: Any, **_k: Any) -> int:
+    def _append(_tipo: str, agg: str, *_a: object, **_k: object) -> int:
         llamadas.append(agg)
         if agg == "EXP-1":
             raise RuntimeError("bd caída")

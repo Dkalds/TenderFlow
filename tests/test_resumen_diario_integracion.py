@@ -11,6 +11,8 @@ capacidad guardada. Solo el transporte del correo es un doble.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -48,7 +50,7 @@ def _lic(id_externo: str, **campos: Any) -> None:
 
 
 @pytest.fixture()
-def correo(tmp_db: Any) -> dict[str, Any]:
+def correo(tmp_db: tuple[ModuleType, Path]) -> dict[str, Any]:
     """Una organización con capacidad, una regla con correo y dos coincidencias."""
     from db.users import create_user
 

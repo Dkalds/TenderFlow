@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -34,7 +35,7 @@ class _Sesion:
 
 
 @pytest.fixture()
-def sesion(api_db: Any) -> Iterator[_Sesion]:
+def sesion(api_db: Path) -> Iterator[_Sesion]:
     from api.app import app
 
     principal = _Sesion()

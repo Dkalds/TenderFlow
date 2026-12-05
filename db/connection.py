@@ -25,12 +25,12 @@ import os
 import re
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 import psycopg
 from pydantic import SecretStr
@@ -44,6 +44,12 @@ from observability.runtime_metrics import (
     register_pool_stats_provider,
 )
 from shared.tenant_context import current_organization
+
+if TYPE_CHECKING:
+    from psycopg import Column, Connection, Cursor
+    from psycopg.abc import Params
+    from psycopg.rows import TupleRow
+    from psycopg_pool import ConnectionPool
 
 log = get_logger(__name__)
 
@@ -129,14 +135,18 @@ class _PgConnAdapter:
     con ADR-021 junto al segundo motor que lo justificaba.
     """
 
-    def __init__(self, pg_conn: Any, pool: Any = None) -> None:
+    def __init__(
+        self,
+        pg_conn: Connection[TupleRow],
+        pool: ConnectionPool[Connection[TupleRow]] | None = None,
+    ) -> None:
         self._conn = pg_conn
-        self._cur: Any = None
+        self._cur: Cursor[TupleRow] | None = None
         # Pool del que salió la conexión: hay uno de escritura y otro de
         # lectura, y devolverla al equivocado corrompería ambos.
         self._pool = pool
 
-    def execute(self, sql: str, params: Any = None) -> _PgConnAdapter:
+    def execute(self, sql: str, params: Params | None = None) -> _PgConnAdapter:
         self._cur = self._conn.cursor()
         if params is None:
             self._cur.execute(sql)
@@ -144,22 +154,22 @@ class _PgConnAdapter:
             self._cur.execute(sql, params)
         return self
 
-    def executemany(self, sql: str, seq: Any) -> None:
+    def executemany(self, sql: str, seq: Iterable[Params]) -> None:
         with self._conn.cursor() as cur:
             cur.executemany(sql, seq)
 
-    def fetchone(self) -> Any:
+    def fetchone(self) -> TupleRow | None:
         if self._cur is None:
             return None
         return self._cur.fetchone()
 
-    def fetchall(self) -> list[Any]:
+    def fetchall(self) -> list[TupleRow]:
         if self._cur is None:
             return []
         return list(self._cur.fetchall())
 
     @property
-    def description(self) -> Any:
+    def description(self) -> list[Column] | None:
         return self._cur.description if self._cur else None
 
     @property
@@ -204,7 +214,7 @@ class _PgConnAdapter:
     def __enter__(self) -> _PgConnAdapter:
         return self
 
-    def __exit__(self, *_: Any) -> None:
+    def __exit__(self, *_: object) -> None:
         pass
 
 
@@ -212,8 +222,8 @@ class _PgConnAdapter:
 # Pool Postgres (psycopg_pool.ConnectionPool)
 # ---------------------------------------------------------------------------
 
-_pg_pool: Any = None  # psycopg_pool.ConnectionPool | None — camino de escritura
-_pg_read_pool: Any = None  # psycopg_pool.ConnectionPool | None — camino de lectura
+_pg_pool: ConnectionPool[Connection[TupleRow]] | None = None
+_pg_read_pool: ConnectionPool[Connection[TupleRow]] | None = None
 _pg_pool_lock = threading.Lock()
 
 
@@ -262,7 +272,7 @@ _KEEPALIVES: dict[str, int] = {
 }
 
 
-def _pg_connect_kwargs(url: str = "", *, read_only: bool = False) -> dict[str, Any]:
+def _pg_connect_kwargs(url: str = "", *, read_only: bool = False) -> PgConnectKwargs:
     """Parámetros libpq extra aplicados a cada conexión del pool Postgres.
 
     - ``options``: ``statement_timeout`` + ``idle_in_transaction_session_timeout``
@@ -280,9 +290,10 @@ def _pg_connect_kwargs(url: str = "", *, read_only: bool = False) -> dict[str, A
       valor explícito en la cadena de conexión gana.
     """
     en_url = _url_params(url)
-    kwargs: dict[str, Any] = {
-        nombre: valor for nombre, valor in _KEEPALIVES.items() if nombre not in en_url
-    }
+    kwargs = cast(
+        PgConnectKwargs,
+        {nombre: valor for nombre, valor in _KEEPALIVES.items() if nombre not in en_url},
+    )
     stmt_ms = int(getattr(settings, "DB_STATEMENT_TIMEOUT_MS", 30_000))
     idle_ms = int(getattr(settings, "DB_IDLE_TX_TIMEOUT_MS", 60_000))
     opts: list[str] = []
@@ -311,7 +322,13 @@ def _pg_connect_kwargs(url: str = "", *, read_only: bool = False) -> dict[str, A
     return kwargs
 
 
-def _pool_lifecycle_kwargs() -> dict[str, Any]:
+class _PoolLifecycleKwargs(TypedDict, total=False):
+    timeout: float
+    max_idle: float
+    max_lifetime: float
+
+
+def _pool_lifecycle_kwargs() -> _PoolLifecycleKwargs:
     """``timeout``/``max_idle``/``max_lifetime`` del pool (lado cliente).
 
     Sin ``timeout`` una petición espera indefinidamente cuando el pool está
@@ -320,7 +337,7 @@ def _pool_lifecycle_kwargs() -> dict[str, Any]:
     las conexiones ociosas por debajo de cualquier idle-timeout razonable del
     pooler, y ``max_lifetime`` recicla también la que sostiene ``min_size``.
     """
-    kwargs: dict[str, Any] = {}
+    kwargs: _PoolLifecycleKwargs = {}
     acquire_timeout = float(getattr(settings, "DB_POOL_TIMEOUT", 10.0))
     if acquire_timeout > 0:
         kwargs["timeout"] = acquire_timeout
@@ -341,7 +358,7 @@ def _pool_lifecycle_kwargs() -> dict[str, Any]:
 EXTRA_FLOAT_DIGITS = "3"
 
 
-def _make_pg_configure(*, read_only: bool) -> Callable[[Any], None]:
+def _make_pg_configure(*, read_only: bool) -> Callable[[Connection[TupleRow]], None]:
     """Callback ``configure`` del pool: fija los ajustes de sesión con ``SET``.
 
     ``extra_float_digits`` (:data:`EXTRA_FLOAT_DIGITS`) va siempre: no depende
@@ -377,7 +394,7 @@ def _make_pg_configure(*, read_only: bool) -> Callable[[Any], None]:
     el pool entero.
     """
 
-    def _configure(conn: Any) -> None:
+    def _configure(conn: Connection[TupleRow]) -> None:
         # Recién abierta: cuenta como actividad para `_make_pg_check`.
         _marcar_actividad(conn)
         stmt_ms = int(getattr(settings, "DB_STATEMENT_TIMEOUT_MS", 30_000))
@@ -419,7 +436,7 @@ _ATRIBUTO_ACTIVIDAD = "_tenderflow_ultima_actividad"
 _VERIFICAR_OCIOSA_TRAS_S = 60.0
 
 
-def _marcar_actividad(conn: Any) -> None:
+def _marcar_actividad(conn: object) -> None:
     try:
         setattr(conn, _ATRIBUTO_ACTIVIDAD, time.monotonic())
     except (AttributeError, TypeError):
@@ -428,7 +445,7 @@ def _marcar_actividad(conn: Any) -> None:
         log.debug("pg_conexion_sin_marca_de_actividad", exc_info=True)
 
 
-def _make_pg_check(*, read_only: bool) -> Callable[[Any], None]:
+def _make_pg_check(*, read_only: bool) -> Callable[[Connection[TupleRow]], None]:
     """Callback ``check`` del pool: nunca entrega una conexión ociosa sin verificarla.
 
     ``psycopg_pool`` llama a ``check`` en **cada** checkout
@@ -455,7 +472,7 @@ def _make_pg_check(*, read_only: bool) -> Callable[[Any], None]:
     pueden pasar mucho tiempo ociosas.
     """
 
-    def _check(conn: Any) -> None:
+    def _check(conn: Connection[TupleRow]) -> None:
         ultima = getattr(conn, _ATRIBUTO_ACTIVIDAD, None)
         if isinstance(ultima, float) and time.monotonic() - ultima < _VERIFICAR_OCIOSA_TRAS_S:
             return
@@ -499,7 +516,7 @@ def _min_size(*, read_only: bool, max_size: int) -> int:
     return max(1, min(pedido, max_size))
 
 
-def _build_pool(*, read_only: bool) -> Any:
+def _build_pool(*, read_only: bool) -> ConnectionPool[Connection[TupleRow]]:
     """Crea un ``ConnectionPool`` de escritura o de lectura."""
     try:
         from psycopg_pool import ConnectionPool
@@ -524,11 +541,11 @@ def _build_pool(*, read_only: bool) -> Any:
     # en una conexión (`_growing`). Los workers solo paralelizan el llenado
     # inicial hasta `min_size` y la reposición de conexiones descartadas.
     try:
-        pool = ConnectionPool(
+        pool: ConnectionPool[Connection[TupleRow]] = ConnectionPool(
             conninfo=url,
             min_size=min_size,
             max_size=max_size,
-            kwargs=conn_kwargs,
+            kwargs=dict(conn_kwargs),
             configure=_make_pg_configure(read_only=read_only),
             check=_make_pg_check(read_only=read_only),
             open=True,
@@ -553,7 +570,7 @@ def _build_pool(*, read_only: bool) -> Any:
     return pool
 
 
-def _get_pg_pool() -> Any:
+def _get_pg_pool() -> ConnectionPool[Connection[TupleRow]]:
     """Devuelve (creando si es necesario) el pool de escritura."""
     global _pg_pool
     if _pg_pool is not None:
@@ -564,7 +581,7 @@ def _get_pg_pool() -> Any:
     return _pg_pool
 
 
-def _get_pg_read_pool() -> Any:
+def _get_pg_read_pool() -> ConnectionPool[Connection[TupleRow]]:
     """Devuelve (creando si es necesario) el pool de lectura.
 
     Es un pool aparte porque el modo solo-lectura se fija **en la sesión**
@@ -638,7 +655,7 @@ def _validate_identifier(name: str) -> str:
     return name
 
 
-def get_table_columns(conn: Any, table: str) -> set[str]:
+def get_table_columns(conn: _PgConnAdapter, table: str) -> set[str]:
     """Devuelve el conjunto de nombres de columna de ``table``.
 
     Consulta ``information_schema``, con fallback a ``SELECT * … LIMIT 0`` +
@@ -720,7 +737,7 @@ def _return_pg_connection(adapter: _PgConnAdapter) -> None:
                 log.debug("pg_conn_close_failed", exc_info=True)
 
 
-def _get_conn(*, read_only: bool = False) -> Any:
+def _get_conn(*, read_only: bool = False) -> _PgConnAdapter:
     """Devuelve una conexión del pool Postgres gestionado (psycopg_pool)."""
     if not _database_url():
         raise RuntimeError(
@@ -732,10 +749,18 @@ def _get_conn(*, read_only: bool = False) -> Any:
     return _create_pg_connection(read_only=read_only)
 
 
-def _return_conn(conn: Any) -> None:
+def _return_conn(conn: object) -> None:
     """Devuelve la conexión al pool Postgres."""
     if isinstance(conn, _PgConnAdapter):
         _return_pg_connection(conn)
+
+
+def fila_obligatoria(cursor: _PgConnAdapter) -> TupleRow:
+    """Lee la fila de una consulta que siempre devuelve una, como un agregado."""
+    fila = cursor.fetchone()
+    if fila is None:
+        raise RuntimeError("La consulta debía devolver una fila")
+    return fila
 
 
 def close_pool() -> None:

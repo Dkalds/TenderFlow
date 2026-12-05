@@ -16,7 +16,8 @@ Mismo esquema que ``tests/test_v162_user_notifications_user_id_fase3.py``:
 from __future__ import annotations
 
 import importlib
-from types import SimpleNamespace
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -258,7 +259,9 @@ def _filas(tabla: str, columna: str, user_id: int) -> list[tuple[Any, ...]]:
         ]
 
 
-def test_marcas_de_lectura_por_id_sobreviven_al_cambio_de_correo(tmp_db: Any) -> None:
+def test_marcas_de_lectura_por_id_sobreviven_al_cambio_de_correo(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Dos claves del mismo usuario marcan la misma notificación una vez; lo
     impide el índice parcial. La última visita es una fila y se mueve."""
     from db.notifications import (
@@ -284,7 +287,7 @@ def test_marcas_de_lectura_por_id_sobreviven_al_cambio_de_correo(tmp_db: Any) ->
     assert get_unread_ids(["LIC-1", "LIC-2"], user_id=user_id) == ["LIC-2"]
 
 
-def test_la_marca_escrita_por_la_fase_2_frena_a_la_nueva(tmp_db: Any) -> None:
+def test_la_marca_escrita_por_la_fase_2_frena_a_la_nueva(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.database import connect, now_utc_iso
     from db.notifications import mark_read
 
@@ -299,7 +302,9 @@ def test_la_marca_escrita_por_la_fase_2_frena_a_la_nueva(tmp_db: Any) -> None:
     assert _filas("notification_reads", "notification_id", user_id) == [("k-fase2", "LIC-1")]
 
 
-def test_una_marca_sin_id_se_lee_por_la_clave_del_correo_actual(tmp_db: Any) -> None:
+def test_una_marca_sin_id_se_lee_por_la_clave_del_correo_actual(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Las marcas que el backfill no resolvió son de quien tiene hoy ese correo
     (``clave_legada_de_usuario``), y no de otro id con la misma clave."""
     from db.database import connect
@@ -326,7 +331,7 @@ def test_una_marca_sin_id_se_lee_por_la_clave_del_correo_actual(tmp_db: Any) -> 
     assert str(get_last_seen_ts(user_id=user_id)).startswith("2026-11-01")
 
 
-def test_preferencia_por_id_sin_clave_se_lee_por_id(tmp_db: Any) -> None:
+def test_preferencia_por_id_sin_clave_se_lee_por_id(tmp_db: tuple[ModuleType, Path]) -> None:
     """La fila de v165 (id, sin clave) la lee quien trae el id, sea cual sea su clave.
 
     Se siembra por SQL: la app ya no tiene escritor de preferencias.
@@ -347,7 +352,7 @@ def test_preferencia_por_id_sin_clave_se_lee_por_id(tmp_db: Any) -> None:
     assert modo_email_de("pursuit.assigned", user_id=None) == "immediate"
 
 
-def test_vista_por_id_sin_clave_y_sin_duplicar(tmp_db: Any) -> None:
+def test_vista_por_id_sin_clave_y_sin_duplicar(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.saved_filters import list_saved_filters, save_filter
 
     user_id = _crear_usuario("vistas@v165.test")
@@ -360,7 +365,9 @@ def test_vista_por_id_sin_clave_y_sin_duplicar(tmp_db: Any) -> None:
     assert [(v["name"], v["filters_json"]) for v in vistas] == [("Mi vista", '{"q":"b"}')]
 
 
-def test_vista_sin_resolver_junto_a_la_del_id_no_rompe_el_indice(tmp_db: Any) -> None:
+def test_vista_sin_resolver_junto_a_la_del_id_no_rompe_el_indice(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect, now_utc_iso
     from db.saved_filters import save_filter
     from shared.identity import user_key_from_email
@@ -382,7 +389,7 @@ def test_vista_sin_resolver_junto_a_la_del_id_no_rompe_el_indice(tmp_db: Any) ->
     assert _filas("saved_filters", "name", user_id) == [(None, "Mi vista")]
 
 
-def test_la_fusion_de_marcas_conserva_la_ultima_visita(tmp_db: Any) -> None:
+def test_la_fusion_de_marcas_conserva_la_ultima_visita(tmp_db: tuple[ModuleType, Path]) -> None:
     """La fusión de la migración, sobre una tabla temporal con la misma forma."""
     from db.database import connect
 
@@ -405,7 +412,7 @@ def test_la_fusion_de_marcas_conserva_la_ultima_visita(tmp_db: Any) -> None:
 
 
 def test_la_comprobacion_aborta_con_dos_vistas_homonimas_de_la_misma_persona(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     import psycopg
 

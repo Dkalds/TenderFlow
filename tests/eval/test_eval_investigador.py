@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from tests.eval.test_eval_rag import _publicar, _reciprocal_rank
@@ -146,7 +147,7 @@ def test_el_set_cubre_cada_categoria_con_al_menos_dos_consultas() -> None:
     assert min(por_categoria.values()) >= 2, dict(por_categoria)
 
 
-def test_mrr_por_categoria_y_pliego_en_contexto(tmp_db: Any) -> None:
+def test_mrr_por_categoria_y_pliego_en_contexto(tmp_db: tuple[ModuleType, Path]) -> None:
     datos = _cargar()
     _sembrar(datos["licitaciones"])
 

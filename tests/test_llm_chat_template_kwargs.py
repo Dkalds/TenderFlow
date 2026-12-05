@@ -47,7 +47,7 @@ class _CompletionsEspia:
 
 
 class _ClienteEspia:
-    def __init__(self, registro: dict[str, Any], **_: Any) -> None:
+    def __init__(self, registro: dict[str, Any], **_: object) -> None:
         self.chat = type("_Chat", (), {"completions": _CompletionsEspia(registro)})()
 
 
@@ -65,7 +65,7 @@ def cuerpo(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     registro: dict[str, Any] = {}
 
     class _OpenAIFalso:
-        def __init__(self, **kwargs: Any) -> None:
+        def __init__(self, **kwargs: object) -> None:
             self.chat = _ClienteEspia(registro).chat
 
     modulo = types.ModuleType("openai")

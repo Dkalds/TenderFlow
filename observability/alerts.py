@@ -34,7 +34,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from html import escape as _escape_html
-from typing import Any, Final, Literal, Protocol
+from typing import Final, Literal, Protocol
 
 from observability.logging import get_logger
 
@@ -187,7 +187,7 @@ def _contar_fallo_entrega(motivo: str) -> None:
         log.debug("alert_delivery_metric_unavailable", motivo=motivo)
 
 
-def _build_html(level: AlertLevel, title: str, body: str, context: dict[str, Any]) -> str:
+def _build_html(level: AlertLevel, title: str, body: str, context: dict[str, object]) -> str:
     color = _LEVEL_COLORS[level]
     emoji = _LEVEL_EMOJI[level]
     # Todo lo que llega de fuera se escapa: el título, el cuerpo y el contexto
@@ -370,7 +370,7 @@ def _send_smtp(
     level: AlertLevel,
     title: str,
     body: str,
-    context: dict[str, Any],
+    context: dict[str, object],
     *,
     to_addr: str | None = None,
 ) -> bool:
@@ -448,7 +448,7 @@ def notify(
     to_addr: str | None = None,
     dedup_key: str | None = None,
     cooldown_s: int | None = None,
-    **context: Any,
+    **context: object,
 ) -> ResultadoAlerta:
     """Envía una alerta. Seguro de llamar sin configuración (solo loguea).
 

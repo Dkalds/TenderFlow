@@ -43,7 +43,7 @@ import inspect
 import json
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Annotated, Any, ParamSpec
+from typing import Annotated, ParamSpec
 
 import anyio
 import anyio.to_thread
@@ -191,7 +191,7 @@ def _auditar_denegacion(user_id: int, ventana: str) -> bool:
     return True
 
 
-async def limitar_llamada(nombre: str, argumentos: Mapping[str, Any]) -> None:
+async def limitar_llamada(nombre: str, argumentos: Mapping[str, object]) -> None:
     """Rate limit de **cada intento** de llamada, antes de cualquier otro trabajo.
 
     La llama el servidor al entrar en ``call_tool``, antes de que el SDK busque
@@ -326,7 +326,7 @@ def _validar_salida(validador: TypeAdapter[object], resultado: Mapping[str, JSON
         raise SalidaFueraDeEsquema(", ".join(campos)) from exc
 
 
-async def auditar_rechazo(nombre: str, argumentos: Mapping[str, Any], error: str) -> None:
+async def auditar_rechazo(nombre: str, argumentos: Mapping[str, object], error: str) -> None:
     """Audita una llamada que el SDK rechazó sin llegar a :func:`herramienta`.
 
     Argumentos que no casan con el esquema o una tool que no existe: el SDK lo

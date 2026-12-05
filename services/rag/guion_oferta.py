@@ -31,8 +31,7 @@ from __future__ import annotations
 
 import re
 import time
-from collections.abc import Callable, Iterator, Mapping
-from typing import Any
+from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -289,8 +288,8 @@ def a_markdown(guion: GuionOferta) -> str:
 
 
 def firma_de(
-    ficha: Any,
-    documentos: list[Any],
+    ficha: object,
+    documentos: Sequence[object],
     *,
     model: str | None = None,
     max_criterios: int | None = None,
@@ -323,6 +322,10 @@ def firma_de(
 #: lento; sin esta cota una petición podría retener el hilo indefinidamente.
 _TOPE_STREAM_SEGUNDOS = 180.0
 _DEFAULT_MAX_CRITERIOS = 12
+
+
+def _primeros_elementos(valor: object, maximo: int) -> list[object]:
+    return valor[:maximo] if isinstance(valor, list) else []
 
 
 def _consumir_stream(respuesta: Iterator[str], *, tope_segundos: float) -> str:
@@ -475,18 +478,20 @@ def generar_guion(
         )
 
     criterios: list[GuionCriterio] = []
-    for bruto in (datos.get("criterios") or [])[:max_criterios]:
+    for bruto in _primeros_elementos(datos.get("criterios"), max_criterios):
         if not isinstance(bruto, dict):
             continue
         puntos: list[PuntoGuion] = []
-        for punto in (bruto.get("puntos") or [])[:20]:
+        for punto in _primeros_elementos(bruto.get("puntos"), 20):
             if not isinstance(punto, dict):
                 continue
             texto = str(punto.get("texto") or "").strip()
             if not texto:
                 continue
             citas: list[EvidenceRef] = []
-            for cita in (punto.get("evidencia") or [])[:4]:
+            for cita in _primeros_elementos(punto.get("evidencia"), 4):
+                if not isinstance(cita, dict):
+                    continue
                 try:
                     citas.append(EvidenceRef(**cita))
                 except Exception as exc:

@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Select, and_, func, select
+from sqlalchemy import and_, func, select
 
 from db.database import connect_read
 from db.models import compile_query, licitaciones
@@ -216,7 +216,7 @@ class LicitacionRepository(ListadoMixin, BusquedaMixin, MlMixin, ExportMixin):
             _any_of(licitaciones.c.estado, list(estados)),
             abierta_core(licitaciones.c.estado),
         ]
-        base: Select[Any] = select(*_PROXIMAS_COLS).select_from(licitaciones).where(and_(*clauses))
+        base = select(*_PROXIMAS_COLS).select_from(licitaciones).where(and_(*clauses))
 
         # Un solo viaje para las dos cifras: contarlas por separado permitiría
         # que discreparan si entra una fila entre las dos consultas, y la

@@ -16,7 +16,7 @@ import re
 import threading
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from typing import Any, NamedTuple
+from typing import NamedTuple, TypedDict
 from urllib.parse import urlsplit
 
 from lxml import etree
@@ -85,7 +85,7 @@ def _xpath(expr: str) -> etree.XPath:
     return compilada
 
 
-def _text(elem: Any, xpath: str) -> str | None:
+def _text(elem: etree._Element | None, xpath: str) -> str | None:
     if elem is None:
         return None
     found = _xpath(xpath)(elem)
@@ -97,7 +97,7 @@ def _text(elem: Any, xpath: str) -> str | None:
     return str(val).strip() or None
 
 
-def _float(elem: Any, xpath: str) -> float | None:
+def _float(elem: etree._Element | None, xpath: str) -> float | None:
     raw = _text(elem, xpath)
     if not raw:
         return None
@@ -107,7 +107,7 @@ def _float(elem: Any, xpath: str) -> float | None:
         return None
 
 
-def _importe_informado(elem: Any, xpath: str) -> float | None:
+def _importe_informado(elem: etree._Element | None, xpath: str) -> float | None:
     """Como :func:`_float`, pero un ``0`` es «no informado» y queda ``None``.
 
     Solo para los campos en los que el cero no es un valor posible: el importe
@@ -126,14 +126,22 @@ def _importe_informado(elem: Any, xpath: str) -> float | None:
     return valor
 
 
-def parse_summary(summary: str | None) -> dict[str, Any]:
+class _ResumenAtom(TypedDict, total=False):
+    id_externo: str
+    organo_contratacion: str
+    estado: str
+    moneda: str
+    importe: float
+
+
+def parse_summary(summary: str | None) -> _ResumenAtom:
     """Extrae id/órgano/importe/estado del texto del summary."""
     if not summary:
         return {}
     m = _SUMMARY_RE.search(summary)
     if not m:
         return {}
-    out = {
+    out: _ResumenAtom = {
         "id_externo": m.group("id").strip(),
         "organo_contratacion": m.group("organo").strip(),
         "estado": m.group("estado").strip(),
@@ -146,7 +154,7 @@ def parse_summary(summary: str | None) -> dict[str, Any]:
     return out
 
 
-def _int(elem: Any, xpath: str) -> int | None:
+def _int(elem: etree._Element | None, xpath: str) -> int | None:
     raw = _text(elem, xpath)
     if not raw:
         return None
@@ -175,7 +183,7 @@ _XPATHS_LOTE_RESULTADO = (
 )
 
 
-def _lote_del_resultado(tr: Any) -> str | None:
+def _lote_del_resultado(tr: etree._Element) -> str | None:
     """Número del lote al que corresponde un ``cac:TenderResult``, o ``None``."""
     for xpath in _XPATHS_LOTE_RESULTADO:
         numero = _text(tr, xpath)
@@ -184,7 +192,7 @@ def _lote_del_resultado(tr: Any) -> str | None:
     return None
 
 
-def parse_adjudicaciones(entry: Any, licitacion_id: str) -> list[Adjudicacion]:
+def parse_adjudicaciones(entry: etree._Element, licitacion_id: str) -> list[Adjudicacion]:
     """Extrae todas las adjudicaciones (TenderResult+WinningParty) de una entry."""
     cfs = "./cacext:ContractFolderStatus"
     results = entry.xpath(f"{cfs}/cac:TenderResult", namespaces=NS)
@@ -462,7 +470,7 @@ def _es_uri_http(uri: str) -> bool:
     return partes.scheme.lower() in ("http", "https") and bool(partes.hostname)
 
 
-def parse_document_references(entry: Any) -> list[DocumentoReferencia]:
+def parse_document_references(entry: etree._Element) -> list[DocumentoReferencia]:
     """Extrae los adjuntos (pliegos) referenciados en el CODICE de una entry.
 
     Recorre ``{Legal,Technical,Additional}DocumentReference`` bajo
@@ -513,7 +521,7 @@ def parse_document_references(entry: Any) -> list[DocumentoReferencia]:
     return refs
 
 
-def _issue_date(entry: Any, cfs: str) -> str | None:
+def _issue_date(entry: etree._Element, cfs: str) -> str | None:
     """Extrae la primera fecha de publicación (IssueDate) de ValidNoticeInfo.
 
     Normaliza cada candidato a ISO antes de min() para que la comparación
@@ -530,7 +538,7 @@ def _issue_date(entry: Any, cfs: str) -> str | None:
     return min(normalized) if normalized else None
 
 
-def _fecha_publicacion(entry: Any, cfs: str, fecha_upd: str | None) -> str | None:
+def _fecha_publicacion(entry: etree._Element, cfs: str, fecha_upd: str | None) -> str | None:
     """``fecha_publicacion``: el primer ``IssueDate`` o, sin él, el día del ``updated``.
 
     El respaldo se normaliza igual que ``IssueDate``: solo el día (``YYYY-MM-DD``),
@@ -542,7 +550,7 @@ def _fecha_publicacion(entry: Any, cfs: str, fecha_upd: str | None) -> str | Non
     return _issue_date(entry, cfs) or to_iso_date(fecha_upd)
 
 
-def _provincia_y_nuts(entry: Any, project_xp: str) -> tuple[str | None, str | None]:
+def _provincia_y_nuts(entry: etree._Element, project_xp: str) -> tuple[str | None, str | None]:
     """``(provincia, nuts_code)`` del lugar de ejecución del proyecto.
 
     La provincia es el ``CountrySubentity`` que publica el órgano. Con un NUTS de
@@ -561,7 +569,7 @@ def _provincia_y_nuts(entry: Any, project_xp: str) -> tuple[str | None, str | No
     return provincia, nuts_code
 
 
-def _tipos_anuncio(entry: Any, cfs: str) -> str | None:
+def _tipos_anuncio(entry: etree._Element, cfs: str) -> str | None:
     """``NoticeTypeCode`` de cada ``ValidNoticeInfo``: CSV de códigos crudos.
 
     Cada ``ValidNoticeInfo`` es un anuncio publicado (``DOC_CN`` licitación,
@@ -607,7 +615,7 @@ class ImportesProyecto(NamedTuple):
     tipo: str | None
 
 
-def _importes_del_proyecto(entry: Any, project_xp: str) -> ImportesProyecto:
+def _importes_del_proyecto(entry: etree._Element, project_xp: str) -> ImportesProyecto:
     """Extrae los tres importes por separado y declara de cuál sale `importe`.
 
     El fallback a `TotalAmount` se conserva —una fila con importe con IVA es más
@@ -634,7 +642,7 @@ def _importes_del_proyecto(entry: Any, project_xp: str) -> ImportesProyecto:
 _DIR3_RE = re.compile(r"^[A-Z]{1,2}[0-9]{7,8}$")
 
 
-def _dir3_del_organo(entry: Any, cfs: str) -> str | None:
+def _dir3_del_organo(entry: etree._Element, cfs: str) -> str | None:
     """Código DIR3 del órgano de contratación, si CODICE lo publica (C1.2).
 
     DIR3 es el identificador oficial del Inventario de Unidades Orgánicas. Con
@@ -688,7 +696,7 @@ class OrganoDeEntry(NamedTuple):
 
 
 def organo_de_entry(
-    entry: Any,  # Any: elemento lxml, sin stubs
+    entry: etree._Element,
     cfs: str = "./cacext:ContractFolderStatus",
     *,
     esquemas: tuple[str, ...] = ESQUEMAS_ORGANO_PLACSP,
@@ -718,7 +726,7 @@ def organo_de_entry(
 
 
 def identificador_organo(
-    entry: object,  # el elemento lxml; solo se reenvía a organo_de_entry/_text
+    entry: etree._Element,
     cfs: str = "./cacext:ContractFolderStatus",
     *,
     esquemas: tuple[str, ...] = ESQUEMAS_ORGANO_PLACSP,
@@ -734,7 +742,7 @@ def identificador_organo(
 
 def acotar_por_organo(
     lic: Licitacion,
-    entry: object,  # el elemento lxml; solo se reenvía a organo_de_entry/_text
+    entry: etree._Element,
     *,
     prefijo: str = "placsp",
     esquemas: tuple[str, ...] = ESQUEMAS_ORGANO_PLACSP,
@@ -766,7 +774,7 @@ def acotar_por_organo(
 
 
 def clave_de_entry(
-    entry: object,  # el elemento lxml; solo se reenvía a organo_de_entry/_text
+    entry: etree._Element,
     *,
     prefijo: str = "placsp",
     esquemas: tuple[str, ...] = ESQUEMAS_ORGANO_PLACSP,
@@ -785,7 +793,7 @@ def clave_de_entry(
     return clave_placsp(prefijo, organo.valor, expediente)
 
 
-def _tender_deadline(root: Any, tendering_process_prefix: str) -> str | None:
+def _tender_deadline(root: etree._Element, tendering_process_prefix: str) -> str | None:
     """Extrae el fin del plazo de presentación de ofertas.
 
     No confundir con ``ProcurementProject/PlannedPeriod/EndDate`` (fin de
@@ -812,7 +820,7 @@ def _tender_deadline(root: Any, tendering_process_prefix: str) -> str | None:
 
 
 def _tendering_process_codes(
-    root: Any, tendering_process_prefix: str
+    root: etree._Element, tendering_process_prefix: str
 ) -> tuple[str | None, str | None]:
     """``(procedimiento, tramitación)`` del mismo bloque que ``_tender_deadline``.
 
@@ -935,7 +943,7 @@ def _sin_acentos(texto: str) -> str:
     return sin_tildes(texto).lower()
 
 
-def _criterios_raiz(entry: Any, cfs: str) -> list[Any]:
+def _criterios_raiz(entry: etree._Element, cfs: str) -> list[etree._Element]:
     """Criterios de adjudicación de primer nivel (sin sus subcriterios).
 
     Los subcriterios reparten el peso *de su padre*, no el del expediente:
@@ -948,12 +956,12 @@ def _criterios_raiz(entry: Any, cfs: str) -> list[Any]:
     proxies de Python bajo demanda y apoyarse en que ``getparent()`` devuelva el
     mismo objeto sería depender de su caché.
     """
-    nodos: list[Any] = list(
+    nodos: list[etree._Element] = list(
         entry.xpath(
             f"{cfs}/cac:TenderingTerms/cac:AwardingTerms{_CRITERIO_ADJ_XPATH}", namespaces=NS
         )
     )
-    raiz: list[Any] = []
+    raiz: list[etree._Element] = []
     for nodo in nodos:
         padre = nodo.getparent()
         anidado = False
@@ -1025,16 +1033,16 @@ def peso_precio_de_criterios(criterios: Iterable[tuple[float | None, bool]]) -> 
     return None
 
 
-def _codigos_criterio(nodo: Any) -> tuple[str | None, str | None]:
+def _codigos_criterio(nodo: etree._Element) -> tuple[str | None, str | None]:
     return _text(nodo, _CRITERIO_TIPO_XPATH), _text(nodo, _CRITERIO_SUBTIPO_XPATH)
 
 
-def _es_criterio_precio(nodo: Any) -> bool:
+def _es_criterio_precio(nodo: etree._Element) -> bool:
     textos = nodo.xpath(_CRITERIO_TEXTO_XPATH, namespaces=NS)
     return criterio_es_precio(*_codigos_criterio(nodo), " ".join(str(t) for t in textos))
 
 
-def parse_peso_precio(entry: Any) -> float | None:
+def parse_peso_precio(entry: etree._Element) -> float | None:
     """Peso del precio en los criterios de adjudicación, en % sobre 100.
 
     El dato que mueve la baja no es "hay criterios de precio" sino *cuánto*
@@ -1096,14 +1104,14 @@ def _hijo(*nombres: str) -> str:
     return f"./*[{condicion}]"
 
 
-def _moneda(nodo: Any, nombre: str) -> str | None:
+def _moneda(nodo: etree._Element, nombre: str) -> str | None:
     valores = nodo.xpath(f"{_hijo(nombre)}/@currencyID")
     if not valores:
         return None
     return str(valores[0]).strip() or None
 
 
-def _es_elemento(nodo: Any) -> bool:
+def _es_elemento(nodo: etree._Element) -> bool:
     """Descarta comentarios e instrucciones de proceso, que lxml también itera."""
     return isinstance(nodo.tag, str)
 
@@ -1124,7 +1132,7 @@ def _escala_pct(pesos_raiz: list[float]) -> float | None:
 
 
 def _criterios_del_ambito(
-    bloques: list[Any], lote_numero: str | None
+    bloques: list[etree._Element], lote_numero: str | None
 ) -> list[CriterioAdjudicacion]:
     """Criterios de un ámbito, en orden de documento, con su padre.
 
@@ -1138,9 +1146,9 @@ def _criterios_del_ambito(
     cercano por encima. Un criterio vacío (sin descripción, peso, tipo ni nota)
     no se guarda; si tenía hijos, estos suben a su abuelo.
     """
-    crudos: list[tuple[Any, int | None]] = []
+    crudos: list[tuple[etree._Element, int | None]] = []
 
-    def recorrer(nodo: Any, padre: int | None) -> None:
+    def recorrer(nodo: etree._Element, padre: int | None) -> None:
         for hijo in nodo:
             if not _es_elemento(hijo):
                 continue
@@ -1200,7 +1208,9 @@ def _criterios_del_ambito(
     return leidos
 
 
-def _garantias_del_ambito(bloques: list[Any], lote_numero: str | None) -> list[GarantiaExigida]:
+def _garantias_del_ambito(
+    bloques: list[etree._Element], lote_numero: str | None
+) -> list[GarantiaExigida]:
     garantias: list[GarantiaExigida] = []
     nodos = [n for terms in bloques for n in terms.xpath(_hijo("RequiredFinancialGuarantee"))]
     for nodo in nodos:
@@ -1227,7 +1237,9 @@ def _garantias_del_ambito(bloques: list[Any], lote_numero: str | None) -> list[G
     return garantias
 
 
-def _umbral_de_solvencia(nodo: Any, clase: ClaseSolvencia) -> tuple[float | None, str | None]:
+def _umbral_de_solvencia(
+    nodo: etree._Element, clase: ClaseSolvencia
+) -> tuple[float | None, str | None]:
     """Umbral en importe de un requisito de solvencia, con su moneda.
 
     El esquema UBL lo llama ``ThresholdAmount`` (con ``currencyID``), pero
@@ -1256,13 +1268,28 @@ def _umbral_de_solvencia(nodo: Any, clase: ClaseSolvencia) -> tuple[float | None
     return cantidad, None
 
 
-def _solvencia_del_ambito(bloques: list[Any], lote_numero: str | None) -> list[RequisitoSolvencia]:
+def _solvencia_del_ambito(
+    bloques: list[etree._Element], lote_numero: str | None
+) -> list[RequisitoSolvencia]:
     requisitos: list[RequisitoSolvencia] = []
 
-    def anadir(clase: ClaseSolvencia, **campos: Any) -> None:
+    def anadir(
+        clase: ClaseSolvencia,
+        *,
+        tipo_codigo: str | None,
+        descripcion: str | None,
+        umbral_importe: float | None = None,
+        moneda: str | None = None,
+    ) -> None:
         requisitos.append(
             RequisitoSolvencia(
-                orden=len(requisitos) + 1, clase=clase, lote_numero=lote_numero, **campos
+                orden=len(requisitos) + 1,
+                clase=clase,
+                lote_numero=lote_numero,
+                tipo_codigo=tipo_codigo,
+                descripcion=descripcion,
+                umbral_importe=umbral_importe,
+                moneda=moneda,
             )
         )
 
@@ -1300,7 +1327,7 @@ def _solvencia_del_ambito(bloques: list[Any], lote_numero: str | None) -> list[R
     return requisitos
 
 
-def parse_condiciones(entry: Any) -> CondicionesCodice:
+def parse_condiciones(entry: etree._Element) -> CondicionesCodice:
     """Criterios, garantías y solvencia de ``cac:TenderingTerms`` (v148).
 
     Lee el bloque del expediente (``ContractFolderStatus/cac:TenderingTerms``)
@@ -1343,7 +1370,7 @@ def parse_condiciones(entry: Any) -> CondicionesCodice:
     # Bloques agrupados por ámbito, expediente primero y lotes en orden de
     # aparición. Agrupar (y no tratar cada bloque por separado) es lo que
     # mantiene `orden` único dentro de cada ámbito.
-    ambitos: dict[str | None, list[Any]] = {
+    ambitos: dict[str | None, list[etree._Element]] = {
         None: list(entry.xpath(f"{cfs}/cac:TenderingTerms", namespaces=NS))
     }
     for lot_elem in entry.xpath(f"{cfs}/cac:ProcurementProjectLot", namespaces=NS):
@@ -1358,7 +1385,7 @@ def parse_condiciones(entry: Any) -> CondicionesCodice:
     return condiciones
 
 
-def _condiciones_o_none(entry: Any) -> CondicionesCodice | None:
+def _condiciones_o_none(entry: etree._Element) -> CondicionesCodice | None:
     """:func:`parse_condiciones` sin poder tumbar el parseo de la entry.
 
     Es un añadido: una entry que se parseaba antes de v148 tiene que seguir
@@ -1373,7 +1400,7 @@ def _condiciones_o_none(entry: Any) -> CondicionesCodice | None:
 
 
 def parse_lotes(
-    entry: Any, licitacion_id: str, *, fallback_fecha_limite: str | None = None
+    entry: etree._Element, licitacion_id: str, *, fallback_fecha_limite: str | None = None
 ) -> list[Lote]:
     """Extrae los lotes (``cac:ProcurementProjectLot``) de una entry CODICE.
 
@@ -1419,7 +1446,7 @@ def parse_lotes(
 
 
 def cpvs_del_proyecto(
-    entry: Any, project_xp: str = "./cacext:ContractFolderStatus/cac:ProcurementProject"
+    entry: etree._Element, project_xp: str = "./cacext:ContractFolderStatus/cac:ProcurementProject"
 ) -> list[str]:
     """Todos los CPV del proyecto, no solo el primero que guarda `cpv`."""
     codigos = entry.xpath(
@@ -1584,7 +1611,7 @@ def _parse_entry_base(entry: etree._Element, *, aplicar_filtro: bool) -> Licitac
     )
 
 
-def parse_entry(entry: Any) -> Licitacion | None:
+def parse_entry(entry: etree._Element) -> Licitacion | None:
     """Convierte una <entry> ATOM en una Licitacion (si es de tecnología enterprise)."""
     lic = _parse_entry_base(entry, aplicar_filtro=True)
     if lic is not None:
@@ -1592,7 +1619,7 @@ def parse_entry(entry: Any) -> Licitacion | None:
     return lic
 
 
-def parse_entry_unfiltered(entry: Any) -> Licitacion | None:
+def parse_entry_unfiltered(entry: etree._Element) -> Licitacion | None:
     """Como parse_entry pero sin aplicar el filtro de tecnología.
 
     Útil para extraer licitaciones negativas (no-TI) para entrenamiento ML.

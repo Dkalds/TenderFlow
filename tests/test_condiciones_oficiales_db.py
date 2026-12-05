@@ -17,6 +17,8 @@ el que llama ``run_connector``) y por el simple (``upsert_licitaciones``).
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -33,7 +35,7 @@ from db.upsert import (
 
 
 @pytest.fixture()
-def db(tmp_db: Any) -> Any:
+def db(tmp_db: tuple[ModuleType, Path]) -> Any:
     db_mod, _ = tmp_db
     return db_mod
 

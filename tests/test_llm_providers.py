@@ -351,7 +351,7 @@ def test_openai_stream_unavailable_model_raises_without_retry(status_code: int) 
     call_count = [0]
     mock_openai_module = MagicMock()
 
-    def failing_create(*args: Any, **kwargs: Any) -> None:
+    def failing_create(*args: object, **kwargs: object) -> None:
         call_count[0] += 1
         raise _HTTPStatusError(status_code)
 
@@ -375,7 +375,7 @@ def test_anthropic_stream_unknown_model_raises_without_retry() -> None:
     call_count = [0]
     mock_anthropic_module = MagicMock()
 
-    def failing_stream(*args: Any, **kwargs: Any) -> None:
+    def failing_stream(*args: object, **kwargs: object) -> None:
         call_count[0] += 1
         raise _HTTPStatusError(404)
 

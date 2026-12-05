@@ -8,6 +8,8 @@ filas entran (solo las pisadas seguras del inventario).
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -109,7 +111,7 @@ def _hijas(c: Any) -> dict[str, list[str]]:
     }
 
 
-def test_integration_limpia_solo_lo_que_la_pisada_dejo(tmp_db: Any) -> None:
+def test_integration_limpia_solo_lo_que_la_pisada_dejo(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.database import connect, connect_read
     from db.repositories.identidad import limpiar_hijas_pisadas
 
@@ -153,7 +155,9 @@ def test_integration_limpia_solo_lo_que_la_pisada_dejo(tmp_db: Any) -> None:
     ), "reejecutar no borra más"
 
 
-def test_integration_los_datos_de_usuario_salen_con_su_hermana(tmp_db: Any) -> None:
+def test_integration_los_datos_de_usuario_salen_con_su_hermana(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
     from db.repositories.identidad import datos_de_usuario_en
 

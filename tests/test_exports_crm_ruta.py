@@ -76,7 +76,9 @@ def test_el_servicio_resuelve_la_organizacion_y_pasa_los_filtros(
     llamadas: dict[str, Any] = {}
 
     @contextmanager
-    def _alcance(user_id: int, organization_id: int | None, **_: Any) -> Iterator[tuple[int, str]]:
+    def _alcance(
+        user_id: int, organization_id: int | None, **_: object
+    ) -> Iterator[tuple[int, str]]:
         llamadas["alcance"] = (user_id, organization_id)
         yield 7, "member"
 

@@ -9,7 +9,6 @@ Host, TLS SNI and certificate verification.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from typing import Any
 
 import requests
 import urllib3
@@ -21,7 +20,9 @@ from shared.ssrf import resolve_pinned_https_target
 class PinnedHttpsResponse:
     """Small requests-compatible wrapper around a non-preloaded urllib3 response."""
 
-    def __init__(self, pool: urllib3.HTTPSConnectionPool, response: Any) -> None:
+    def __init__(
+        self, pool: urllib3.HTTPSConnectionPool, response: urllib3.BaseHTTPResponse
+    ) -> None:
         self._pool = pool
         self._response = response
         self.status_code = int(response.status)

@@ -40,10 +40,10 @@ import json
 import re
 from collections.abc import Iterable, Iterator
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from observability.logging import get_logger
-from shared.outbound_http import pinned_https_request
+from shared.outbound_http import PinnedHttpsResponse, pinned_https_request
 
 log = get_logger(__name__)
 
@@ -86,7 +86,7 @@ _TIMEOUT_API_SEGUNDOS = 15.0
 _TIMEOUT_DESCARGA_SEGUNDOS = 120.0
 
 
-def fetch_latest_release(repo: str, *, token: str = "") -> dict[str, Any] | None:
+def fetch_latest_release(repo: str, *, token: str = "") -> dict[str, object] | None:
     """Metadata de la Release marcada como *latest*, o ``None`` si no se pudo.
 
     Es donde sigue subiendo ``ml-entrenar.yml`` (modelo ``tecnologias``), pero
@@ -102,7 +102,7 @@ def fetch_latest_release(repo: str, *, token: str = "") -> dict[str, Any] | None
     return _como_release(datos, repo)
 
 
-def fetch_release_by_tag(repo: str, tag: str, *, token: str = "") -> dict[str, Any] | None:
+def fetch_release_by_tag(repo: str, tag: str, *, token: str = "") -> dict[str, object] | None:
     """Metadata de la Release del tag ``tag``, o ``None`` si no existe o no se pudo."""
     if not REPO_RE.fullmatch(repo):
         log.warning("release_assets.invalid_repository", repository=repo)
@@ -118,7 +118,7 @@ def fetch_release_by_tag(repo: str, tag: str, *, token: str = "") -> dict[str, A
 
 def fetch_recent_releases(
     repo: str, *, token: str = "", limit: int = _RELEASES_RECIENTES
-) -> list[dict[str, Any]]:
+) -> list[dict[str, object]]:
     """Las ``limit`` Releases más recientes por fecha de creación, o ``[]``.
 
     Una sola página, sin seguir la paginación: es el último recurso de
@@ -139,7 +139,7 @@ def fetch_recent_releases(
     return [release for release in datos if isinstance(release, dict)]
 
 
-def find_asset_id(release: dict[str, Any], asset_name: str) -> int | None:
+def find_asset_id(release: dict[str, object], asset_name: str) -> int | None:
     """``id`` del asset llamado ``asset_name``, o ``None`` si no está."""
     asset_id = _asset_id(release, asset_name)
     if asset_id is None:
@@ -159,7 +159,7 @@ class AssetLocalizado(NamedTuple):
     tenga un sidecar con el mismo nombre.
     """
 
-    release: dict[str, Any]
+    release: dict[str, object]
     asset_id: int
 
 
@@ -192,7 +192,7 @@ def locate_release_asset(
         return None
     revisadas = 0
 
-    def _contadas() -> Iterator[dict[str, Any]]:
+    def _contadas() -> Iterator[dict[str, object]]:
         nonlocal revisadas
         for release in iter_candidate_releases(
             repo, token=token, tag_fijo=tag_fijo, recientes=recientes
@@ -225,7 +225,7 @@ def iter_candidate_releases(
     token: str = "",
     tag_fijo: str | None = ML_MODELS_RELEASE_TAG,
     recientes: int = _RELEASES_RECIENTES,
-) -> Iterator[dict[str, Any]]:
+) -> Iterator[dict[str, object]]:
     """Releases **publicadas** donde se busca un asset, en orden y sin repetir.
 
     Es el orden de :func:`locate_release_asset` —tag fijo, *latest*,
@@ -254,7 +254,7 @@ def iter_candidate_releases(
 
 
 def find_asset_in_releases(
-    releases: Iterable[dict[str, Any]], asset_name: str
+    releases: Iterable[dict[str, object]], asset_name: str
 ) -> AssetLocalizado | None:
     """Primera de ``releases`` que publica ``asset_name``. No sale a la red."""
     for release in releases:
@@ -264,7 +264,7 @@ def find_asset_in_releases(
     return None
 
 
-def published_sha256(release: dict[str, Any], asset_id: int) -> str | None:
+def published_sha256(release: dict[str, object], asset_id: int) -> str | None:
     """sha256 del asset ``asset_id`` según la propia Release, o ``None``.
 
     GitHub calcula el hash de cada asset al subirlo y lo devuelve en la
@@ -329,7 +329,7 @@ def download_asset(
 
 def download_checksum_sidecar(
     repo: str,
-    release: dict[str, Any],
+    release: dict[str, object],
     target: Path,
     *,
     token: str = "",
@@ -375,7 +375,7 @@ def _descargar_desde_cdn(location: str, dest: Path) -> None:
 
 def _releases_candidatas(
     repo: str, *, token: str, tag_fijo: str | None, recientes: int
-) -> Iterator[dict[str, Any]]:
+) -> Iterator[dict[str, object]]:
     """Releases en el orden de :func:`locate_release_asset`, pedidas bajo demanda."""
     if tag_fijo:
         fija = fetch_release_by_tag(repo, tag_fijo, token=token)
@@ -415,7 +415,7 @@ def _get_api_json(url: str, repo: str, *, token: str) -> object | None:
     return datos
 
 
-def _como_release(datos: object, repo: str) -> dict[str, Any] | None:
+def _como_release(datos: object, repo: str) -> dict[str, object] | None:
     """``datos`` si tiene forma de Release (un objeto JSON); si no, ``None``."""
     if datos is None:
         return None
@@ -425,7 +425,7 @@ def _como_release(datos: object, repo: str) -> dict[str, Any] | None:
     return datos
 
 
-def _asset_id(release: dict[str, Any], asset_name: str) -> int | None:
+def _asset_id(release: dict[str, object], asset_name: str) -> int | None:
     """Como :func:`find_asset_id` pero sin avisar cuando no está.
 
     :func:`locate_release_asset` recorre hasta una treintena de Releases y en
@@ -445,7 +445,7 @@ def _asset_id(release: dict[str, Any], asset_name: str) -> int | None:
     return None
 
 
-def _volcar(response: Any, dest: Path) -> None:
+def _volcar(response: PinnedHttpsResponse, dest: Path) -> None:
     with dest.open("wb") as out:
         for chunk in response.iter_content(_CHUNK):
             out.write(chunk)

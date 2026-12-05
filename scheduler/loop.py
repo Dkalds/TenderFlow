@@ -14,7 +14,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import cast
 
 from observability import (
     AlertLevel,
@@ -36,7 +36,7 @@ _stop_event = threading.Event()
 _active_jobs: dict[str, threading.Thread] = {}
 
 # Registro de futures activos por nombre de job para jobs pesados (ProcessPoolExecutor)
-_active_heavy_futures: dict[str, concurrent.futures.Future[Any]] = {}
+_active_heavy_futures: dict[str, concurrent.futures.Future[object]] = {}
 
 # Registro de fallos consecutivos por job para backoff exponencial
 _consecutive_failures: dict[str, int] = {}
@@ -88,7 +88,7 @@ def _terminar_pool(executor: concurrent.futures.ProcessPoolExecutor) -> None:
         proceso.kill()
 
 
-def _run_heavy_job(name: str, fn: Callable[[], Any], *, timeout_s: int | None = None) -> bool:
+def _run_heavy_job(name: str, fn: Callable[[], object], *, timeout_s: int | None = None) -> bool:
     """Ejecuta un job pesado en un proceso separado (cancellable en timeout).
 
     A diferencia de threads, los procesos pueden terminarse al exceder el
@@ -155,7 +155,7 @@ def _run_heavy_job(name: str, fn: Callable[[], Any], *, timeout_s: int | None = 
 
 
 def _run_job(
-    name: str, fn: Callable[[], Any], *, heavy: bool = False, timeout_s: int | None = None
+    name: str, fn: Callable[[], object], *, heavy: bool = False, timeout_s: int | None = None
 ) -> bool:
     """Ejecuta un job ligero en un thread con timeout. Devuelve True si tuvo éxito.
 
@@ -178,7 +178,7 @@ def _run_job(
 
     timeout_s = _job_timeout_s(timeout_s)
     started = time.monotonic()
-    result_holder: list[Any] = []
+    result_holder: list[object] = []
     exc_holder: list[BaseException] = []
 
     def _target() -> None:

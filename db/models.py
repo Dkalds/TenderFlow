@@ -27,8 +27,6 @@ Patrón de uso::
 
 from __future__ import annotations
 
-from typing import Any
-
 from sqlalchemy import (
     Column,
     DateTime,
@@ -41,6 +39,7 @@ from sqlalchemy import (
     Text,
 )
 from sqlalchemy.dialects import postgresql as _pg_dialect
+from sqlalchemy.sql import ClauseElement
 
 metadata = MetaData()
 
@@ -202,7 +201,7 @@ etiquetas_aplicadas = Table(
 _DIALECT = _pg_dialect.dialect(paramstyle="format")  # type: ignore[no-untyped-call]  # SQLAlchemy no anota el __init__ del dialecto; el valor sí es un Dialect
 
 
-def compile_query(stmt: Any) -> tuple[str, list[Any]]:
+def compile_query(stmt: ClauseElement) -> tuple[str, list[object]]:
     """Compila una expresión SQLAlchemy a ``(sql, params)`` para psycopg3.
 
     Usa el dialecto Postgres con parámetros posicionales (``%s``), que es lo
@@ -219,10 +218,10 @@ def compile_query(stmt: Any) -> tuple[str, list[Any]]:
         compile_kwargs={"literal_binds": False, "render_postcompile": True},
     )
     sql: str = str(compiled)
-    raw_params: dict[str, Any] = compiled.params
+    raw_params: dict[str, object] = compiled.params
 
     # El dialecto emite `%s` posicionales; el orden está en positiontup.
-    position_tup = getattr(compiled, "positiontup", None)
+    position_tup: list[str] | None = getattr(compiled, "positiontup", None)
     if position_tup is not None:
         params = [raw_params[k] for k in position_tup]
     else:

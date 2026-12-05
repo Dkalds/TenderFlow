@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import time
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -31,7 +33,7 @@ def _err(sql: str) -> ErrorConsulta:
 
 
 @pytest.fixture()
-def dos_organizaciones_con_pursuits(tmp_db: Any) -> dict[str, int]:
+def dos_organizaciones_con_pursuits(tmp_db: tuple[ModuleType, Path]) -> dict[str, int]:
     db_mod, _ = tmp_db
     return _sembrar(db_mod)
 
@@ -85,7 +87,7 @@ def test_varias_sentencias_rechazadas(rol_mcp: str) -> None:
     assert err.pista
 
 
-def test_escape_del_envoltorio_rechazado(rol_mcp: str, tmp_db: Any) -> None:
+def test_escape_del_envoltorio_rechazado(rol_mcp: str, tmp_db: tuple[ModuleType, Path]) -> None:
     """Cerrar el subselect y abrir otro no puede colar una segunda sentencia."""
     db_mod, _ = tmp_db
     err = _err("SELECT 1) AS x; DROP TABLE licitaciones; SELECT (1")
@@ -160,7 +162,9 @@ def test_set_config_no_sobrevive_al_pool_solo_lectura(una_sola_conexion: None) -
 
 
 @pytest.fixture()
-def rol_como_supabase(una_sola_conexion: None, rol_mcp: str, tmp_db: Any) -> None:
+def rol_como_supabase(
+    una_sola_conexion: None, rol_mcp: str, tmp_db: tuple[ModuleType, Path]
+) -> None:
     """El rol del MCP con ``extra_float_digits = 0``, el valor de Supabase.
 
     En producción el 0 viene del fichero de configuración y el rol puede no
@@ -300,7 +304,9 @@ def test_nombre_vetado_en_literal_o_comentario_se_ejecuta(rol_mcp: str, plantill
     assert r.n_filas == 1
 
 
-def test_cerrojo_de_la_cadena_de_auditoria_no_se_puede_tomar(rol_mcp: str, tmp_db: Any) -> None:
+def test_cerrojo_de_la_cadena_de_auditoria_no_se_puede_tomar(
+    rol_mcp: str, tmp_db: tuple[ModuleType, Path]
+) -> None:
     """El SQL del LLM no puede tomar el cerrojo con que ``db/audit.py`` serializa ``audit_log``."""
     db_mod, _ = tmp_db
     clave = "hashtext('tenderflow.audit_log.chain.v1')"

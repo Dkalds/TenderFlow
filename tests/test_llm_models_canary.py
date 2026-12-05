@@ -56,14 +56,14 @@ def _chat_ok(calls: list[dict[str, Any]] | None = None) -> Any:
 
 
 def _chat_raises(exc: Exception) -> Any:
-    def _stream(*args: Any, **kwargs: Any) -> Iterator[str]:
+    def _stream(*args: object, **kwargs: object) -> Iterator[str]:
         raise exc
         yield ""  # pragma: no cover - hace de esto un generador
 
     return _stream
 
 
-def _chat_empty(*args: Any, **kwargs: Any) -> Iterator[str]:
+def _chat_empty(*args: object, **kwargs: object) -> Iterator[str]:
     """Lo que devuelve el provider tras agotar reintentos por timeout o 5xx."""
     return iter(())
 
@@ -96,7 +96,7 @@ def test_canary_reports_missing_models():
 def test_canary_network_failure_is_error_not_missing():
     from scheduler.jobs.llm_models_canary import run
 
-    def _boom(*args: Any, **kwargs: Any) -> Any:
+    def _boom(*args: object, **kwargs: object) -> Any:
         raise OSError("DNS caído")
 
     with patch("requests.get", _boom):

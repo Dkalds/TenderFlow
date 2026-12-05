@@ -16,7 +16,7 @@ import hmac
 import json
 import time
 from collections.abc import Collection, Mapping
-from typing import TYPE_CHECKING, Any, Literal, Required, TypedDict
+from typing import TYPE_CHECKING, Literal, Required, TypedDict
 
 from observability.logging import get_logger
 
@@ -33,7 +33,7 @@ class Principal(TypedDict, total=False):
     ``api.routes.dual_auth.require_any_auth`` (cookie o API key), y lo
     enriquece ``api.tenancy.resolve_organization_ctx``. Vive aquí, y no en
     ``api/``, porque ``actor_del_principal`` lo recibe. Un ``TypedDict`` y no
-    ``dict[str, Any]`` para que una clave mal escrita la detecte mypy.
+    ``dict[str, object]`` para que una clave mal escrita la detecte mypy.
     """
 
     # Siempre presentes, venga de sesión o de API key.
@@ -78,7 +78,7 @@ def user_key_from_email(email: str | None, user_id: int) -> str:
     return hashlib.sha256(seed.encode("utf-8")).hexdigest()[:16]
 
 
-def actor_del_principal(ctx: Mapping[str, Any]) -> str:
+def actor_del_principal(ctx: Mapping[str, object]) -> str:
     """Quién actúa, para ``db.audit.log_event(actor=…)``, a partir del principal.
 
     Es el único sitio que decide cómo se nombra al autor en ``audit_log``
@@ -132,8 +132,8 @@ def sujeto_del_principal(ctx: Mapping[str, object]) -> str | None:
 #: Microsoft para su JWKS, y Google rota sus claves con más margen.
 _CACHE_TTL_SECONDS = 3600
 
-_discovery_cache: dict[str, tuple[float, dict[str, Any]]] = {}
-_jwks_cache: dict[str, tuple[float, dict[str, dict[str, Any]]]] = {}
+_discovery_cache: dict[str, tuple[float, dict[str, object]]] = {}
+_jwks_cache: dict[str, tuple[float, dict[str, dict[str, object]]]] = {}
 
 
 def reset_oidc_caches() -> None:
@@ -142,7 +142,7 @@ def reset_oidc_caches() -> None:
     _jwks_cache.clear()
 
 
-def _json_from_b64url(encoded: str) -> dict[str, Any]:
+def _json_from_b64url(encoded: str) -> dict[str, object]:
     decoded = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
     data = json.loads(decoded)
     if not isinstance(data, dict):
@@ -150,7 +150,7 @@ def _json_from_b64url(encoded: str) -> dict[str, Any]:
     return data
 
 
-def _http_get_json(url: str) -> dict[str, Any]:
+def _http_get_json(url: str) -> dict[str, object]:
     import httpx
 
     response = httpx.get(url, timeout=5.0)
@@ -161,7 +161,7 @@ def _http_get_json(url: str) -> dict[str, Any]:
     return data
 
 
-def fetch_discovery_document(url: str) -> dict[str, Any]:
+def fetch_discovery_document(url: str) -> dict[str, object]:
     """Documento ``.well-known/openid-configuration`` del proveedor, cacheado.
 
     Se lee del emisor en vez de fijar sus URLs en el código porque son suyas:
@@ -177,14 +177,17 @@ def fetch_discovery_document(url: str) -> dict[str, Any]:
     return document
 
 
-def _jwks_by_kid(jwks_uri: str, *, force_refresh: bool = False) -> dict[str, dict[str, Any]]:
+def _jwks_by_kid(jwks_uri: str, *, force_refresh: bool = False) -> dict[str, dict[str, object]]:
     now = time.time()
     cached = _jwks_cache.get(jwks_uri)
     if cached is not None and now < cached[0] and not force_refresh:
         return cached[1]
-    claves = {
+    items = _http_get_json(jwks_uri).get("keys")
+    if not isinstance(items, list):
+        raise ValueError(f"El JWKS de {jwks_uri} no traía una lista de claves")
+    claves: dict[str, dict[str, object]] = {
         str(item["kid"]): item
-        for item in _http_get_json(jwks_uri).get("keys", [])
+        for item in items
         if isinstance(item, dict) and item.get("kid") and item.get("n") and item.get("e")
     }
     if not claves:
@@ -193,17 +196,20 @@ def _jwks_by_kid(jwks_uri: str, *, force_refresh: bool = False) -> dict[str, dic
     return claves
 
 
-def _rsa_public_key(jwk: dict[str, Any]) -> RSAPublicKey:
+def _rsa_public_key(jwk: dict[str, object]) -> RSAPublicKey:
     """Reconstruye la clave pública RSA a partir de ``n``/``e`` (RFC 7517)."""
     from cryptography.hazmat.primitives.asymmetric import rsa
 
     def _uint(value: str) -> int:
         return int.from_bytes(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)), "big")
 
-    return rsa.RSAPublicNumbers(e=_uint(jwk["e"]), n=_uint(jwk["n"])).public_key()
+    e, n = jwk["e"], jwk["n"]
+    if not isinstance(e, str) or not isinstance(n, str):
+        raise ValueError("El exponente y el módulo de la clave RSA deben ser cadenas")
+    return rsa.RSAPublicNumbers(e=_uint(e), n=_uint(n)).public_key()
 
 
-def _issuer_matches(expected: str | Collection[str], claims: dict[str, Any]) -> bool:
+def _issuer_matches(expected: str | Collection[str], claims: dict[str, object]) -> bool:
     """Compara ``iss`` con el emisor esperado, o con cualquiera de una colección.
 
     Google firma con dos emisores equivalentes (``accounts.google.com`` con y
@@ -236,7 +242,7 @@ def verify_oidc_id_token(
     audience: str,
     expected_nonce: str | None = None,
     email_verified_claim: str | None,
-) -> dict[str, Any] | None:
+) -> dict[str, object] | None:
     """Verifica firma RS256 y claims de un ``id_token`` OIDC cualquiera.
 
     Devuelve los claims si todo cuadra y ``None`` en cualquier otro caso: un
@@ -292,7 +298,7 @@ def verify_oidc_id_token(
 
 
 def _oidc_claims_valid(
-    claims: dict[str, Any],
+    claims: dict[str, object],
     audience: str,
     issuer: str | Collection[str],
     expected_nonce: str | None,

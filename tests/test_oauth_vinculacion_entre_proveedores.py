@@ -85,16 +85,16 @@ class _Canje:
 
     id_token: ClassVar[str] = ""
 
-    def __init__(self, **_kwargs: Any) -> None:
+    def __init__(self, **_kwargs: object) -> None:
         pass
 
     async def __aenter__(self) -> _Canje:
         return self
 
-    async def __aexit__(self, *_args: Any) -> None:
+    async def __aexit__(self, *_args: object) -> None:
         return None
 
-    async def post(self, _url: str, **_kwargs: Any) -> Any:
+    async def post(self, _url: str, **_kwargs: object) -> Any:
         token = type(self).id_token
 
         class _Respuesta:

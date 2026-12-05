@@ -13,9 +13,12 @@ from __future__ import annotations
 
 import itertools
 import json
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
+from pytest import MonkeyPatch
 
 from db.repositories.empresas import _LISTA_WHERE_BUSQUEDA, _parametros_busqueda
 
@@ -46,7 +49,7 @@ _EXPR = {
 
 
 @pytest.fixture()
-def maestro(tmp_db: Any) -> None:
+def maestro(tmp_db: tuple[ModuleType, Path]) -> None:
     """Empates por nombre en minúsculas, NIF ausentes, empresas sin adjudicaciones,
     grupos y un alias que solo casa por la tabla de aliases."""
     from db.database import connect
@@ -131,7 +134,7 @@ def test_misma_pagina_que_la_consulta_que_agrupaba_todo(
     assert filas == _referencia(q, sort, order, limit, offset)
 
 
-def test_por_nombre_no_agrupa_el_maestro_entero(maestro: None, monkeypatch: Any) -> None:
+def test_por_nombre_no_agrupa_el_maestro_entero(maestro: None, monkeypatch: MonkeyPatch) -> None:
     """El plan agrega por empresa de la página, no con un ``GROUP BY`` de todas."""
     import db.repositories.empresas as modulo
     from db.database import connect_read

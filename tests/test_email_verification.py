@@ -11,6 +11,8 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import quote
@@ -248,7 +250,9 @@ def _verificar_alta(buzon: MagicMock) -> str:
     return texto.split("#token=", 1)[1].split()[0]
 
 
-def test_la_bd_guarda_el_hash_y_no_el_token(tmp_db: Any, buzon: MagicMock) -> None:
+def test_la_bd_guarda_el_hash_y_no_el_token(
+    tmp_db: tuple[ModuleType, Path], buzon: MagicMock
+) -> None:
     db_mod, _ = tmp_db
 
     raw = _verificar_alta(buzon)
@@ -261,7 +265,9 @@ def test_la_bd_guarda_el_hash_y_no_el_token(tmp_db: Any, buzon: MagicMock) -> No
     assert guardados == [hashlib.sha256(raw.encode("utf-8")).hexdigest()]
 
 
-def test_un_enlace_caducado_no_verifica_la_cuenta(tmp_db: Any, buzon: MagicMock) -> None:
+def test_un_enlace_caducado_no_verifica_la_cuenta(
+    tmp_db: tuple[ModuleType, Path], buzon: MagicMock
+) -> None:
     from db.email_verification import consume_verification_token
 
     db_mod, _ = tmp_db
@@ -275,7 +281,9 @@ def test_un_enlace_caducado_no_verifica_la_cuenta(tmp_db: Any, buzon: MagicMock)
     assert fila is not None and fila[0] is None
 
 
-def test_un_enlace_ya_usado_no_vuelve_a_valer(tmp_db: Any, buzon: MagicMock) -> None:
+def test_un_enlace_ya_usado_no_vuelve_a_valer(
+    tmp_db: tuple[ModuleType, Path], buzon: MagicMock
+) -> None:
     from db.email_verification import consume_verification_token
 
     raw = _verificar_alta(buzon)

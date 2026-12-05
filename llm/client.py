@@ -22,14 +22,17 @@ from __future__ import annotations
 import os
 import threading
 import time
-from collections.abc import Iterator
-from typing import Any
+from collections.abc import Iterator, Mapping, Sequence
+from typing import TYPE_CHECKING
 
 from llm.prompts import ChatMessage, PromptMode, build_messages
 from llm.providers import LLMAuthError, LLMModelUnavailableError
 from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
 from observability.runtime_metrics import llm_client_errores_total
+
+if TYPE_CHECKING:
+    from prometheus_client import Counter, Histogram
 
 log = get_logger(__name__)
 
@@ -166,7 +169,7 @@ _PROVIDER_KEY_ENV: dict[str, str] = {
 # Verificado contra las model cards de NVIDIA el 2026-09-06: si NVIDIA cambia
 # la clave, el síntoma vuelve a ser el stream vacío, no un 400, así que
 # `make eval-llm` con uno de estos modelos es la comprobación real.
-REASONING_TEMPLATE_KWARGS: dict[str, dict[str, Any]] = {
+REASONING_TEMPLATE_KWARGS: dict[str, dict[str, bool]] = {
     "nvidia/nemotron-3-ultra-550b-a55b": {"thinking": False},
 }
 
@@ -183,7 +186,7 @@ NON_REASONING_MODELS: frozenset[str] = frozenset(
 )
 
 
-def chat_template_kwargs_for(model: str) -> dict[str, Any] | None:
+def chat_template_kwargs_for(model: str) -> dict[str, bool] | None:
     """Argumentos de plantilla de chat para ``model``, o ``None``.
 
     Devuelve algo distinto de ``None`` **solo** para los modelos NIM de
@@ -234,7 +237,7 @@ _PRICE_PER_MTOK: dict[str, tuple[float, float]] = {
 # ── Prometheus histogram (opcional — no falla si prometheus no está instalado) ─
 
 
-def _get_llm_histogram() -> Any:
+def _get_llm_histogram() -> Histogram | None:
     """Devuelve el histogram Prometheus para latencia LLM, o un stub si no disponible."""
     try:
         from prometheus_client import Histogram
@@ -251,15 +254,15 @@ def _get_llm_histogram() -> Any:
 
 
 # Inicialización lazy del histogram para evitar errores en imports tempranos
-_llm_histogram: Any = None
+_llm_histogram: Histogram | None = None
 _llm_histogram_init = False
 
-_llm_tokens_counter: Any = None
-_llm_cost_counter: Any = None
+_llm_tokens_counter: Counter | None = None
+_llm_cost_counter: Counter | None = None
 _llm_counters_init = False
 
 
-def _histogram() -> Any:
+def _histogram() -> Histogram | None:
     global _llm_histogram, _llm_histogram_init
     if not _llm_histogram_init:
         _llm_histogram_init = True
@@ -267,7 +270,7 @@ def _histogram() -> Any:
     return _llm_histogram
 
 
-def _get_token_counters() -> tuple[Any, Any]:
+def _get_token_counters() -> tuple[Counter | None, Counter | None]:
     """Devuelve (tokens_counter, cost_counter) o (None, None)."""
     global _llm_tokens_counter, _llm_cost_counter, _llm_counters_init
     if not _llm_counters_init:
@@ -380,7 +383,7 @@ def _get_key(env_var: str) -> str:
 
 def _validate_request(
     question: str,
-    docs: list[dict[str, Any]],
+    docs: Sequence[Mapping[str, object]],
     model: str,
     history: list[ChatMessage] | None = None,
     mode: PromptMode = "general",
@@ -434,7 +437,7 @@ def provider_key_available(provider: str) -> bool:
     return bool(env_var and _get_key(env_var))
 
 
-_llm_fallback_counter: Any = None
+_llm_fallback_counter: Counter | None = None
 _llm_fallback_counter_init = False
 
 
@@ -546,7 +549,7 @@ def _stream_single_model(
 
 def stream_llm_response(
     question: str,
-    docs: list[dict[str, Any]],
+    docs: Sequence[Mapping[str, object]],
     model: str,
     keywords: list[str],
     *,

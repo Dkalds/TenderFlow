@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -71,7 +73,7 @@ class _Escenario:
 
 
 @pytest.fixture()
-def escenario(tmp_db: Any) -> Iterator[_Escenario]:
+def escenario(tmp_db: tuple[ModuleType, Path]) -> Iterator[_Escenario]:
     """Cuatro oportunidades abiertas con una tarea cada una, y una cerrada.
 
     ``_MULTI`` es la fila que importa: su ``tecnologia`` es ``"SAP,Salesforce"``
@@ -465,7 +467,7 @@ def _senales_de(regla: WatchlistRule) -> set[str]:
     ],
 )
 def test_la_senal_aplica_todos_los_criterios_de_la_regla(
-    tmp_db: Any, regla: WatchlistRule, esperadas: set[str]
+    tmp_db: tuple[ModuleType, Path], regla: WatchlistRule, esperadas: set[str]
 ) -> None:
     """Mismo predicado que la vista previa y las alertas de la regla."""
     assert _senales_de(regla) == esperadas

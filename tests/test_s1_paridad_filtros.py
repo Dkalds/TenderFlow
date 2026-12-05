@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import re
 from contextlib import contextmanager
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -307,7 +309,7 @@ _FILAS = (
 
 
 @pytest.fixture()
-def corpus(tmp_db: Any) -> Any:
+def corpus(tmp_db: tuple[ModuleType, Path]) -> Any:
     db_mod, _ = tmp_db
     with db_mod.connect() as conn:
         for id_externo, titulo, descripcion, organo, tecnologia in _FILAS:

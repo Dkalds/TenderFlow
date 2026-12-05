@@ -7,6 +7,8 @@ lo que lee ``load_runs``.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from services.extraction_runs import load_runs, persist_run
@@ -33,7 +35,7 @@ def _run(run_id: str, started_at: str, **cambios: Any) -> dict[str, Any]:
     return base
 
 
-def test_lo_que_persiste_el_servicio_vuelve_entero(tmp_db: Any) -> None:
+def test_lo_que_persiste_el_servicio_vuelve_entero(tmp_db: tuple[ModuleType, Path]) -> None:
     run = _run("r1", "2026-09-18T06:00:00+00:00", status="error")
 
     persist_run(**run)
@@ -42,7 +44,9 @@ def test_lo_que_persiste_el_servicio_vuelve_entero(tmp_db: Any) -> None:
     assert {k: leido[k] for k in run} == run
 
 
-def test_las_lecturas_van_del_mas_reciente_atras_y_respetan_el_limite(tmp_db: Any) -> None:
+def test_las_lecturas_van_del_mas_reciente_atras_y_respetan_el_limite(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     persist_run(**_run("viejo", "2026-09-16T06:00:00+00:00"))
     persist_run(**_run("medio", "2026-09-17T06:00:00+00:00"))
     persist_run(**_run("nuevo", "2026-09-18T06:00:00+00:00"))

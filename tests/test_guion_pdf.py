@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import io
 import json
+from collections.abc import Iterator
+from contextlib import ExitStack
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -69,7 +70,7 @@ def _texto(pdf: bytes) -> str:
 
 
 @pytest.fixture(autouse=True)
-def _cache_limpia() -> Any:
+def _cache_limpia() -> Iterator[None]:
     from shared.cache import get_cache, reset_cache
 
     get_cache(mod.GUION_CACHE_NAMESPACE).clear()
@@ -130,12 +131,12 @@ def _con_propias(guion: GuionOferta) -> GuionOferta:
     return guion.model_copy(update={"criterios": criterios})
 
 
-def _ficha() -> Any:
+def _ficha() -> SimpleNamespace:
     facts = SimpleNamespace(award_criteria=["precio"], model_dump_json=lambda: '{"a":1}')
     return SimpleNamespace(facts=facts)
 
 
-def _respuesta_llm(*_a: Any, **_k: Any) -> Any:
+def _respuesta_llm(*_a: object, **_k: object) -> Iterator[str]:
     yield json.dumps(
         {
             "criterios": [
@@ -164,9 +165,7 @@ class TestCacheYDescarga:
             "services.dedupe.expediente_del_pliego", lambda licitacion_id: licitacion_id
         )
 
-    def _parches(self) -> Any:
-        from contextlib import ExitStack
-
+    def _parches(self) -> ExitStack:
         pila = ExitStack()
         pila.enter_context(patch("services.rag.fact_sheet.get_fact_sheet", return_value=_ficha()))
         pila.enter_context(
@@ -190,6 +189,27 @@ class TestCacheYDescarga:
         ):
             assert guion_generado("EXP-1") is None
             assert guion_pdf("EXP-1") is None
+
+    def test_descarta_colecciones_que_no_son_listas_en_la_respuesta_del_llm(self) -> None:
+        respuesta = json.dumps(
+            {
+                "criterios": [
+                    {"criterio": "Inválido", "puntos": {"texto": "No es una lista"}},
+                    {
+                        "criterio": "Memoria",
+                        "puntos": [{"texto": "Describir el plan.", "evidencia": "sin citas"}],
+                    },
+                ],
+            }
+        )
+        with (
+            self._parches(),
+            patch("llm.client.stream_llm_response", return_value=iter([respuesta])),
+        ):
+            guion = generar_guion("EXP-1")
+
+        assert [criterio.criterio for criterio in guion.criterios] == ["Memoria"]
+        assert guion.criterios[0].puntos[0].sin_base
 
     def test_generar_deja_el_guion_para_la_descarga(self) -> None:
         with self._parches():
@@ -247,7 +267,7 @@ class TestCacheYDescarga:
         assert all(c.citas_organizacion == [] for c in cacheado.criterios)
 
     def test_un_guion_vacio_no_se_cachea(self) -> None:
-        def _roto(*_a: Any, **_k: Any) -> Any:
+        def _roto(*_a: object, **_k: object) -> Iterator[str]:
             yield "no es json"
 
         with self._parches(), patch("llm.client.stream_llm_response", side_effect=_roto):

@@ -44,10 +44,13 @@ import importlib
 import os
 import secrets
 from collections.abc import Callable, Iterator
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import anyio
 import pytest
+from fastapi.testclient import TestClient
 
 from shared.tenant_context import current_organization, tenant_scope
 
@@ -97,7 +100,7 @@ def _tablas_corporativas() -> set[str]:
 
 
 @pytest.fixture()
-def rol_runtime(tmp_db: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+def rol_runtime(tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     """Hace que ambos pools conecten como un rol no-superusuario con acceso total.
 
     El rol es efímero y con nombre único por test (los roles son globales al
@@ -240,7 +243,9 @@ def _organizaciones_visibles(db_mod: Any, tabla: str) -> list[int | None]:
 # ── 1-3: lectura y escritura crudas ────────────────────────────────────────
 
 
-def test_lectura_con_ambito_solo_ve_su_organizacion(rol_runtime: str, tmp_db: Any) -> None:
+def test_lectura_con_ambito_solo_ve_su_organizacion(
+    rol_runtime: str, tmp_db: tuple[ModuleType, Path]
+) -> None:
     from psycopg.pq import TransactionStatus
 
     db_mod, _ = tmp_db
@@ -263,7 +268,7 @@ def test_lectura_con_ambito_solo_ve_su_organizacion(rol_runtime: str, tmp_db: An
 
 
 def test_escribir_para_otra_organizacion_dentro_del_ambito_falla(
-    rol_runtime: str, tmp_db: Any
+    rol_runtime: str, tmp_db: tuple[ModuleType, Path]
 ) -> None:
     import psycopg
 
@@ -312,7 +317,7 @@ def test_escribir_para_otra_organizacion_dentro_del_ambito_falla(
 
 
 def test_sin_ambito_se_ve_todo_incluso_tras_una_transaccion_acotada(
-    rol_runtime: str, tmp_db: Any
+    rol_runtime: str, tmp_db: tuple[ModuleType, Path]
 ) -> None:
     """El GUC vuelve a ``''`` (no a NULL) tras un ``SET LOCAL``: sigue siendo paso franco."""
     from psycopg.pq import TransactionStatus
@@ -347,7 +352,9 @@ def test_sin_ambito_se_ve_todo_incluso_tras_una_transaccion_acotada(
 # ── 4: run_db ──────────────────────────────────────────────────────────────
 
 
-def test_run_db_acota_la_transaccion_que_abre_en_el_hilo(rol_runtime: str, tmp_db: Any) -> None:
+def test_run_db_acota_la_transaccion_que_abre_en_el_hilo(
+    rol_runtime: str, tmp_db: tuple[ModuleType, Path]
+) -> None:
     from api.concurrency import run_db
 
     db_mod, _ = tmp_db
@@ -369,7 +376,10 @@ def test_run_db_acota_la_transaccion_que_abre_en_el_hilo(rol_runtime: str, tmp_d
 
 
 def test_ruta_acotada_fija_el_ambito_y_no_filtra_otra_organizacion(
-    client: Any, rol_runtime: str, tmp_db: Any, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
+    rol_runtime: str,
+    tmp_db: tuple[ModuleType, Path],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """``GET /watchlist/items`` usa ``require_organization()``: la petición queda acotada.
 
@@ -452,7 +462,10 @@ def test_ruta_acotada_fija_el_ambito_y_no_filtra_otra_organizacion(
 
 
 def test_la_vertical_de_pursuits_tambien_acota_la_peticion(
-    client: Any, rol_runtime: str, tmp_db: Any, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
+    rol_runtime: str,
+    tmp_db: tuple[ModuleType, Path],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """``GET /pursuits`` resuelve en ``services/pursuits.py`` y aun así queda acotada.
 
@@ -519,7 +532,10 @@ def test_la_vertical_de_pursuits_tambien_acota_la_peticion(
 
 
 def test_direccion_acota_la_peticion_entera(
-    client: Any, rol_runtime: str, tmp_db: Any, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
+    rol_runtime: str,
+    tmp_db: tuple[ModuleType, Path],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Regresión de la trampa de envolver una función que sólo resuelve.
 
@@ -618,7 +634,7 @@ def _fragmentos_visibles(db_mod: Any) -> list[int]:
 
 
 def test_el_texto_indexado_no_se_ve_sin_ambito_ni_desde_otra_organizacion(
-    rol_runtime: str, tmp_db: Any
+    rol_runtime: str, tmp_db: tuple[ModuleType, Path]
 ) -> None:
     from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
 
@@ -649,7 +665,7 @@ def test_el_texto_indexado_no_se_ve_sin_ambito_ni_desde_otra_organizacion(
 
 
 def test_un_fragmento_no_se_escribe_sin_ambito_ni_para_otra_organizacion(
-    rol_runtime: str, tmp_db: Any
+    rol_runtime: str, tmp_db: tuple[ModuleType, Path]
 ) -> None:
     import psycopg
 
@@ -686,7 +702,7 @@ def test_un_fragmento_no_se_escribe_sin_ambito_ni_para_otra_organizacion(
 
 
 def test_retirar_el_permiso_borra_el_texto_y_la_busqueda_por_significado_no_cruza(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     """Sin rol sonda: aquí se prueba el SQL del repositorio, no la política."""
     from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
@@ -752,7 +768,7 @@ def test_retirar_el_permiso_borra_el_texto_y_la_busqueda_por_significado_no_cruz
 # ── 6: estructural ─────────────────────────────────────────────────────────
 
 
-def test_toda_tabla_con_organization_id_tiene_decision_rls(tmp_db: Any) -> None:
+def test_toda_tabla_con_organization_id_tiene_decision_rls(tmp_db: tuple[ModuleType, Path]) -> None:
     """Ninguna tabla con ``organization_id`` queda sin decidir: políticas o exclusión.
 
     Corre como superusuario: solo mira el catálogo. Que las políticas hagan

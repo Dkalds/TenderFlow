@@ -10,6 +10,8 @@ lectura nueva no pierdan ni inventen nada respecto a sus gemelas.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -55,7 +57,9 @@ def _sin_volatiles(filas: list[dict[str, Any]], *claves: str) -> list[dict[str, 
     return [{k: v for k, v in f.items() if k not in claves} for f in filas]
 
 
-def test_favoritos_iguales_desde_las_dos_tablas(tmp_db: Any, lectura: Any) -> None:
+def test_favoritos_iguales_desde_las_dos_tablas(
+    tmp_db: tuple[ModuleType, Path], lectura: Any
+) -> None:
     db_mod, _ = tmp_db
     from db.repositories.watchlist import WatchlistRepository
 
@@ -78,7 +82,9 @@ def test_favoritos_iguales_desde_las_dos_tablas(tmp_db: Any, lectura: Any) -> No
     assert {f["id_externo"]: f["nota"] for f in nueva}["LIC-A"] == "revisar solvencia"
 
 
-def test_empresas_iguales_desde_las_dos_tablas(tmp_db: Any, lectura: Any) -> None:
+def test_empresas_iguales_desde_las_dos_tablas(
+    tmp_db: tuple[ModuleType, Path], lectura: Any
+) -> None:
     db_mod, _ = tmp_db
     from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, list_entries
 
@@ -108,7 +114,9 @@ def test_empresas_iguales_desde_las_dos_tablas(tmp_db: Any, lectura: Any) -> Non
     assert isinstance(nueva[0]["created_at"], str)  # el DTO lo declara `str`
 
 
-def test_descartes_iguales_y_la_caducidad_sale_de_follows(tmp_db: Any, lectura: Any) -> None:
+def test_descartes_iguales_y_la_caducidad_sale_de_follows(
+    tmp_db: tuple[ModuleType, Path], lectura: Any
+) -> None:
     db_mod, _ = tmp_db
     from db import radar_dismissals
 

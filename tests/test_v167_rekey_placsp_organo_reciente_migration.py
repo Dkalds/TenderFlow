@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -168,7 +169,9 @@ def _aplicar(c: Any, mapa: tuple[tuple[str, str, str], ...]) -> None:
         c.execute(sentencia)
 
 
-def test_mueve_la_fila_y_borra_el_duplicado_con_la_clave_correcta(tmp_db: Any) -> None:
+def test_mueve_la_fila_y_borra_el_duplicado_con_la_clave_correcta(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
     from db.repositories.identidad import resolver_id_licitacion
 
@@ -213,7 +216,9 @@ def test_mueve_la_fila_y_borra_el_duplicado_con_la_clave_correcta(tmp_db: Any) -
     assert resolver_id_licitacion(_VIEJA) == (_NUEVA, True)
 
 
-def test_un_destino_ocupado_con_datos_de_usuario_aborta_sin_tocar_nada(tmp_db: Any) -> None:
+def test_un_destino_ocupado_con_datos_de_usuario_aborta_sin_tocar_nada(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
 
     with connect() as c:
@@ -236,7 +241,7 @@ def test_un_destino_ocupado_con_datos_de_usuario_aborta_sin_tocar_nada(tmp_db: A
         assert _uno(c, "SELECT count(*) FROM licitaciones_id_anterior") == 0
 
 
-def test_sin_las_filas_del_mapa_no_hace_nada(tmp_db: Any) -> None:
+def test_sin_las_filas_del_mapa_no_hace_nada(tmp_db: tuple[ModuleType, Path]) -> None:
     """Sobre una base que no tiene las 452 (CI, desarrollo) la revisión es inocua."""
     from db.database import connect
 

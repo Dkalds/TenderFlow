@@ -14,6 +14,8 @@ fallo de BD.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -134,7 +136,7 @@ def test_persist_run_acepta_run_sin_terminar(bd: dict[str, Any]) -> None:
 # ── Contra Postgres ──────────────────────────────────────────────────────────
 
 
-def test_ida_y_vuelta_bd(tmp_db: Any) -> None:
+def test_ida_y_vuelta_bd(tmp_db: tuple[ModuleType, Path]) -> None:
     repo = ExtractionRunRepository()
     repo.persist_run(**_run(run_id="viejo", started_at="2026-09-17T06:00:00+00:00"))
     repo.persist_run(**_run(run_id="nuevo", status="error"))

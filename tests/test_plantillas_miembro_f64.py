@@ -144,7 +144,7 @@ def test_la_vista_guarda_el_criterio_que_lee_la_copia() -> None:
 
 def _alcance(rol: str) -> Any:
     @contextmanager
-    def _falso(user_id: int, organization_id: int | None, **_: Any) -> Iterator[tuple[int, str]]:
+    def _falso(user_id: int, organization_id: int | None, **_: object) -> Iterator[tuple[int, str]]:
         yield 7, rol
 
     return _falso

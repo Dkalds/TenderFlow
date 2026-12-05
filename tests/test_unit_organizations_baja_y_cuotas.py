@@ -80,7 +80,7 @@ class _Repo:
     def get_for_user(self, organization_id: int, user_id: int) -> dict[str, Any] | None:
         return {"id": organization_id, "name": "Equipo"}
 
-    def create_invitation(self, organization_id: int, email: str, role: str, **_: Any) -> Any:
+    def create_invitation(self, organization_id: int, email: str, role: str, **_: object) -> Any:
         self.invitados.append(email)
         return {
             "id": 1,
@@ -287,7 +287,7 @@ def test_la_ruta_de_alta_responde_429_si_se_alcanza_la_cuota(
 ) -> None:
     import api.routes.organizations as rutas
 
-    def _revienta(*_a: Any, **_k: Any) -> None:
+    def _revienta(*_a: object, **_k: object) -> None:
         raise svc.OrganizationQuotaError("tope")
 
     monkeypatch.setattr(rutas, "create_organization", _revienta)

@@ -110,7 +110,7 @@ class _Contadores:
         self._bloqueos = list(bloqueos or [])
         self._cuenta = cuenta
 
-    def is_locked(self, key: str, max_attempts: int = 5, **kw: Any) -> tuple[bool, float]:
+    def is_locked(self, key: str, max_attempts: int = 5, **kw: object) -> tuple[bool, float]:
         self.eventos.append(("lock", key, max_attempts))
         return self._bloqueos.pop(0) if self._bloqueos else (False, 0.0)
 

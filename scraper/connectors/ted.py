@@ -44,7 +44,7 @@ import re
 import time
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 from urllib.parse import urlparse
 
 import requests
@@ -198,7 +198,7 @@ _ESTADO_MAP = {
 }
 
 
-def _cursor_date(value: Any) -> date | None:
+def _cursor_date(value: object) -> date | None:
     """Interpreta ``last_seen_updated`` como ``date``.
 
     Tolera todo lo que puede haber quedado guardado en ``ingestion_cursors``:
@@ -225,7 +225,7 @@ def _cursor_date(value: Any) -> date | None:
     return None
 
 
-def _first_lang(value: Any) -> str | None:
+def _first_lang(value: object) -> str | None:
     """Extrae el texto de un campo multilingüe eForms (spa → eng → primero)."""
     if value is None:
         return None
@@ -248,7 +248,7 @@ def _first_lang(value: Any) -> str | None:
 _SEPARADOR_NOTICE_TITLE = " \u2013 "
 
 
-def _titulo(notice: dict[str, Any], natural_id: str) -> str:
+def _titulo(notice: dict[str, object], natural_id: str) -> str:
     """Título del procedimiento (BT-21), sin el prefijo que TED le pone delante.
 
     ``notice-title`` no es un campo del comprador: lo compone TED como
@@ -277,7 +277,7 @@ def _titulo(notice: dict[str, Any], natural_id: str) -> str:
     return compuesto or f"TED {natural_id}"
 
 
-def _expediente(notice: dict[str, Any]) -> str | None:
+def _expediente(notice: dict[str, object]) -> str | None:
     """BT-22 limpio, o ``None``. La API lo sirve como cadena o como lista.
 
     Primero el del procedimiento. Hay avisos que solo lo publican en el lote
@@ -300,7 +300,7 @@ def _expediente(notice: dict[str, Any]) -> str | None:
     return None
 
 
-def _id_evl(notice: dict[str, Any]) -> str | None:
+def _id_evl(notice: dict[str, object]) -> str | None:
     """``idEvl`` del primer deeplink de PLACSP entre los enlaces de pliegos del aviso.
 
     Se mira en todos los candidatos de BT-15/BT-615 y no solo en el que acaba
@@ -334,7 +334,7 @@ def _procedimiento(notice: Mapping[str, object]) -> str | None:
     return limpios.pop() if len(limpios) == 1 else None
 
 
-def _first_date(value: Any) -> str | None:
+def _first_date(value: object) -> str | None:
     """Normaliza fechas eForms ('2026-06-01+02:00' o lista) a YYYY-MM-DD."""
     if isinstance(value, list):
         value = value[0] if value else None
@@ -343,12 +343,14 @@ def _first_date(value: Any) -> str | None:
     return str(value)[:10]
 
 
-def _to_float(value: Any) -> float | None:
+def _to_float(value: object) -> float | None:
     if isinstance(value, list):
         value = value[0] if value else None
+    if not isinstance(value, (str, int, float)):
+        return None
     try:
-        return float(value) if value is not None else None
-    except (TypeError, ValueError):
+        return float(value)
+    except ValueError:
         return None
 
 
@@ -485,7 +487,7 @@ def _adjudicatarios(notice: Mapping[str, object]) -> list[tuple[str, str | None]
     return list(vistos.items())
 
 
-def _nuts_provincial(value: Any) -> str | None:
+def _nuts_provincial(value: object) -> str | None:
     """Primer código NUTS por debajo de país (p. ej. ES703); ignora 'ESP'."""
     if not isinstance(value, list):
         value = [value] if value else []
@@ -531,7 +533,7 @@ def _urls_de(notice: Mapping[str, object], campos: Iterable[str]) -> list[str]:
     return urls
 
 
-def _documents_url(notice: dict[str, Any]) -> str | None:
+def _documents_url(notice: dict[str, object]) -> str | None:
     """Enlace de acceso a los pliegos publicado por el comprador (BT-15; BT-615
     cuando el acceso es restringido).
 
@@ -606,7 +608,7 @@ def _sin_ceros(aviso: str) -> str:
     return aviso
 
 
-def _url_de_aviso(notice: dict[str, Any]) -> str | None:
+def _url_de_aviso(notice: dict[str, object]) -> str | None:
     """Enlace del comprador a los pliegos o, si falta, PDF/XML del anuncio en TED.
 
     El enlace del comprador manda sobre el PDF del anuncio: es el que lleva a
@@ -689,7 +691,7 @@ def _adjudicaciones_de_aviso(
 
 
 def _licitacion_de_aviso(
-    notice: dict[str, Any],
+    notice: dict[str, object],
     natural_id: str,
     *,
     estado: str,
@@ -795,7 +797,7 @@ class TedConnector:
             f"AND ({cpv_clause})"
         )
 
-    def _since(self, cursor: dict[str, Any] | None) -> str:
+    def _since(self, cursor: dict[str, object] | None) -> str:
         """Fecha inicial (YYYYMMDD) de la consulta, a partir del cursor.
 
         Retrocede ``overlap_days`` desde el watermark en vez de arrancar en él:
@@ -812,7 +814,7 @@ class TedConnector:
         start = datetime.now(UTC).date() - timedelta(days=self.default_lookback_days)
         return start.strftime("%Y%m%d")
 
-    def fetch(self, cursor: dict[str, Any] | None) -> Iterator[RawNotice]:
+    def fetch(self, cursor: dict[str, object] | None) -> Iterator[RawNotice]:
         previo = _cursor_date((cursor or {}).get("last_seen_updated"))
         watermark = previo.isoformat() if previo else None
         query = self._build_query(self._since(cursor))
@@ -861,7 +863,7 @@ class TedConnector:
             en_solapamiento=tras_watermark,
         )
 
-    def _resolver_marcos(self, notices: list[dict[str, Any]]) -> None:
+    def _resolver_marcos(self, notices: list[dict[str, object]]) -> None:
         """Traduce los ``framework-notice-id`` en forma de UUID de una página de avisos.
 
         Una petición a la API como mucho (una página son ``_PAGE_SIZE`` avisos y
@@ -888,13 +890,13 @@ class TedConnector:
 
     # ── parse ────────────────────────────────────────────────────────────
 
-    def _parse_modificacion(self, notice: dict[str, Any], natural_id: str) -> None:
+    def _parse_modificacion(self, notice: dict[str, object], natural_id: str) -> None:
         # No es una licitación: es la modificación de un contrato que ya se
         # adjudicó. Hasta 2026-11-10 entraba como una fila `RES` más (471
         # filas ese día), sin el motivo ni el aviso que modifica.
         self._modificaciones.append(_modificacion(notice, natural_id))
 
-    def _registrar_referencia(self, licitacion_id: str, notice: dict[str, Any]) -> None:
+    def _registrar_referencia(self, licitacion_id: str, notice: dict[str, object]) -> None:
         referencia = ReferenciaCruzada(
             expediente=_expediente(notice),
             id_evl=_id_evl(notice),
@@ -905,7 +907,7 @@ class TedConnector:
 
     def _parse_licitacion(
         self,
-        notice: dict[str, Any],
+        notice: dict[str, object],
         natural_id: str,
         *,
         estado: str,
@@ -1205,7 +1207,7 @@ class TedConnector:
 
     # ── cursor ───────────────────────────────────────────────────────────
 
-    def new_cursor(self) -> dict[str, Any] | None:
+    def new_cursor(self) -> dict[str, object] | None:
         if self._max_pub_date is None:
             return None
         return {"last_seen_updated": self._max_pub_date}

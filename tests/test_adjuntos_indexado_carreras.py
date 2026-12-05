@@ -11,6 +11,8 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -93,7 +95,7 @@ def _en_hilo(nombre: str, fn: Callable[[], Any], salida: dict[str, Any]) -> thre
 
 
 def test_dos_altas_simultaneas_no_pasan_el_tope_de_la_organizacion(
-    tmp_db: Any, monkeypatch: pytest.MonkeyPatch
+    tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Con tope 1, A da el permiso y se queda con la transacción abierta justo
     antes de escribir el rastro; B pide otro adjunto mientras tanto. Contando
@@ -138,7 +140,9 @@ def test_dos_altas_simultaneas_no_pasan_el_tope_de_la_organizacion(
     assert repo_mod.PursuitAttachmentsRepository().contar_indexables(org_id) == 1
 
 
-def test_marcar_agotado_no_pisa_un_indexado_que_cierra_a_la_vez(tmp_db: Any) -> None:
+def test_marcar_agotado_no_pisa_un_indexado_que_cierra_a_la_vez(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """El indexado deja el adjunto en ``indexed`` y aún no ha confirmado cuando
     la barrida lo da por agotado. Leyendo ``pending`` antes de escribir, la
     barrida esperaba al cerrojo y luego lo pisaba con ``error``."""

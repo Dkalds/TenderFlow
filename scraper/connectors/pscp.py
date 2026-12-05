@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 import requests
 
@@ -166,7 +166,7 @@ INCLUSION_CPV_TI = "cpv_ti_universe"
 _UUID_FICHA = re.compile(r"/detall-publicacio/([0-9a-fA-F-]{36})/\d")
 
 
-def _natural_id(record: dict[str, Any]) -> str | None:
+def _natural_id(record: dict[str, object]) -> str | None:
     """``{uuid de la ficha}:{codi_expedient}``, o ``None`` si no hay ficha PSCP.
 
     Sin la ficha no hay nada estable que distinga el expediente de los de otro
@@ -182,7 +182,7 @@ def _natural_id(record: dict[str, Any]) -> str | None:
     return f"{uuid}:{expediente}" if expediente else uuid
 
 
-def _field(record: dict[str, Any], concept: str) -> Any:
+def _field(record: dict[str, object], concept: str) -> object:
     """Primer candidato de campo presente y no vacío para un concepto."""
     for name in _FIELD_CANDIDATES[concept]:
         value = record.get(name)
@@ -201,7 +201,7 @@ def _soql_escape(value: str) -> str:
     return value.replace("'", "''")
 
 
-def _text(record: dict[str, Any], concept: str) -> str | None:
+def _text(record: dict[str, object], concept: str) -> str | None:
     value = _field(record, concept)
     if value is None:
         return None
@@ -212,13 +212,13 @@ def _text(record: dict[str, Any], concept: str) -> str | None:
     return s or None
 
 
-def _date(record: dict[str, Any], concept: str) -> str | None:
+def _date(record: dict[str, object], concept: str) -> str | None:
     """Normaliza timestamps Socrata ('2026-06-01T00:00:00.000') a YYYY-MM-DD."""
     value = _text(record, concept)
     return value[:10] if value else None
 
 
-def _number(record: dict[str, Any], concept: str) -> float | None:
+def _number(record: dict[str, object], concept: str) -> float | None:
     return _a_numero(_text(record, concept))
 
 
@@ -269,7 +269,7 @@ def adjudicatarios_de_la_fila(
     ]
 
 
-def _numero_de_campo(record: dict[str, Any], name: str) -> float | None:
+def _numero_de_campo(record: dict[str, object], name: str) -> float | None:
     """El valor numérico de UN campo concreto, o ``None`` si falta o no es número."""
     value = record.get(name)
     if value in (None, ""):
@@ -280,7 +280,15 @@ def _numero_de_campo(record: dict[str, Any], name: str) -> float | None:
         return None
 
 
-def _importes(record: dict[str, Any]) -> dict[str, Any]:
+class _ImportesPSCP(TypedDict):
+    importe: float | None
+    importe_tipo: str | None
+    importe_base_sin_iva: NotRequired[float | None]
+    importe_con_iva: NotRequired[float | None]
+    valor_estimado: NotRequired[float | None]
+
+
+def _importes(record: dict[str, object]) -> _ImportesPSCP:
     """Los importes de la fila con la base declarada (ADR-032, D21).
 
     ``importe`` salía del primer candidato presente del concepto, y la fila no
@@ -335,7 +343,7 @@ def _importes(record: dict[str, Any]) -> dict[str, Any]:
     return {"importe": importe, "importe_tipo": "desconocido"}
 
 
-def _marca_actualizacion(record: dict[str, Any]) -> str | None:
+def _marca_actualizacion(record: dict[str, object]) -> str | None:
     """Recencia de la fila: el ``:updated_at`` de Socrata, o ``None`` si no es ISO.
 
     Es el mismo valor que ``fetch`` usa como cursor, y viaja en el payload
@@ -468,7 +476,7 @@ class PscpConnector:
     def _resource_url(self) -> str:
         return f"https://{self.domain}/resource/{self.dataset_id}.json"
 
-    def _since(self, cursor: dict[str, Any] | None) -> str:
+    def _since(self, cursor: dict[str, object] | None) -> str:
         """Punto de partida del fetch.
 
         Con cursor persistido, devuelve el valor de ``last_seen_updated`` tal
@@ -494,7 +502,7 @@ class PscpConnector:
         start = datetime.now(UTC) - timedelta(days=self.default_lookback_days)
         return start.strftime("%Y-%m-%d")
 
-    def fetch(self, cursor: dict[str, Any] | None) -> Iterator[RawNotice]:
+    def fetch(self, cursor: dict[str, object] | None) -> Iterator[RawNotice]:
         if not self.dataset_id:
             raise RuntimeError(
                 "PSCP_DATASET_ID no configurado. Validá el dataset contra la API "
@@ -775,7 +783,7 @@ class PscpConnector:
 
     # ── cursor ───────────────────────────────────────────────────────────
 
-    def new_cursor(self) -> dict[str, Any] | None:
+    def new_cursor(self) -> dict[str, object] | None:
         # Filtrada por CPV, la marca más alta vista no dice nada de las filas de
         # otras familias que quedan detrás: moverla las saltaría para siempre.
         if self._max_pub_date is None or self.solo_cpv:

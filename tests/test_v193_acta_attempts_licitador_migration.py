@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -76,7 +77,7 @@ def test_fuera_de_postgres_no_hace_nada() -> None:
     op_falso.create_index.assert_not_called()
 
 
-def test_la_base_migrada_tiene_columna_e_indice(tmp_db: Any) -> None:
+def test_la_base_migrada_tiene_columna_e_indice(tmp_db: tuple[ModuleType, Path]) -> None:
     # `current_schema()`: con xdist la base tiene un schema por worker además
     # de `public`, y sin acotar `fetchone()` devolvía el de cualquiera.
     with connect() as c:

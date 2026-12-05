@@ -68,7 +68,9 @@ def _correr(
     def _ya(_tipo: str, _agregado: str, claves: set[str]) -> set[str]:
         return set(claves) if ya_emitidos else set()
 
-    def _append(_tipo: str, _clave: str, _agregado: str, payload: dict[str, Any], **_: Any) -> int:
+    def _append(
+        _tipo: str, _clave: str, _agregado: str, payload: dict[str, Any], **_: object
+    ) -> int:
         escritos.append(payload)
         return len(escritos)
 
@@ -190,14 +192,14 @@ def test_check_all_users_suma_favoritos_y_pursuits_y_sobrevive_a_un_fallo() -> N
             return [(7,), (8,)]
 
     class _Conn:
-        def execute(self, sql: str, *_: Any) -> _Cursor:
+        def execute(self, sql: str, *_: object) -> _Cursor:
             sentencias.append(sql)
             return _Cursor()
 
         def __enter__(self) -> _Conn:
             return self
 
-        def __exit__(self, *_: Any) -> bool:
+        def __exit__(self, *_: object) -> bool:
             return False
 
     with (
@@ -258,7 +260,7 @@ def test_un_evento_que_la_base_rechaza_no_corta_el_lote() -> None:
     ]
     escritos: list[str] = []
 
-    def _append(_tipo: str, clave: str, *_a: Any, **_k: Any) -> None:
+    def _append(_tipo: str, clave: str, *_a: object, **_k: object) -> None:
         if clave.endswith(":70"):
             raise RuntimeError("rechazado")
         escritos.append(clave)

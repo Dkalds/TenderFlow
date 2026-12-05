@@ -294,7 +294,7 @@ def test_revisiones_aplicadas_sin_dsn_no_crea_motor(monkeypatch: pytest.MonkeyPa
     """Sin DSN falla en el acto; ``diagnosticar`` ni siquiera llega a llamarla."""
     import sqlalchemy
 
-    def _no_debe_llamarse(*_: Any, **__: Any) -> None:
+    def _no_debe_llamarse(*_: object, **__: object) -> None:
         raise AssertionError("create_engine sin DSN")
 
     monkeypatch.setattr(sqlalchemy, "create_engine", _no_debe_llamarse)
