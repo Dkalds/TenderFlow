@@ -33,11 +33,15 @@ const peticiones: Array<{ method: string; url: string; body: Record<string, unkn
 function montar() {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
+    vi.fn(async (entrada: string | Request, init?: RequestInit) => {
+      // `apiGet` (openapi-fetch) llama con un `Request`; `fetchWithAuth`, con la ruta.
+      const url = entrada instanceof Request ? new URL(entrada.url).pathname : entrada;
       const method = init?.method ?? "GET";
       if (method !== "GET") {
         peticiones.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : {} });
       }
+      // Sin equipos: la organización activa es la personal, que resuelve el backend.
+      if (url === "/api/v1/organizations") return { ok: true, status: 200, json: async () => [] };
       const cuerpo = url === "/api/v1/watchlist/rules" && method === "GET" ? { items: [RULE] } : { items: [] };
       return { ok: true, status: 200, json: async () => cuerpo };
     }),
@@ -52,6 +56,13 @@ function montar() {
   );
 }
 
+/** «Añadir regla» espera a saber la organización activa: se pulsa cuando se puede. */
+async function pulsarAnadir() {
+  const boton = screen.getByRole("button", { name: /Añadir regla/ });
+  await waitFor(() => expect(boton).toBeEnabled());
+  fireEvent.click(boton);
+}
+
 afterEach(() => {
   peticiones.length = 0;
   vi.unstubAllGlobals();
@@ -63,7 +74,7 @@ describe("Nueva regla", () => {
     fireEvent.change(screen.getByLabelText("Palabra clave *"), { target: { value: "SAP" } });
     const importe = screen.getByLabelText("Importe mínimo");
     fireEvent.change(importe, { target: { value: "-5" } });
-    fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
+    await pulsarAnadir();
 
     const error = await screen.findByText(/Escribe un importe en euros/);
     expect(error).toHaveAttribute("id", "wl-importe-error");
@@ -86,7 +97,7 @@ describe("Nueva regla", () => {
     const keyword = screen.getByLabelText("Palabra clave *");
     fireEvent.change(keyword, { target: { value: " SAP " } });
     fireEvent.change(screen.getByLabelText("Importe mínimo"), { target: { value: "1500.5" } });
-    fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
+    await pulsarAnadir();
 
     await waitFor(() => expect(peticiones).toHaveLength(1));
     expect(peticiones[0]).toMatchObject({

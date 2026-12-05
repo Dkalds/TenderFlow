@@ -28,6 +28,7 @@ vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: () => 
 
 import { irA, router } from "@/test/navegacion-superficial";
 import { useMiWatchlist } from "../use-mi-watchlist";
+import { useOrganizationStore } from "@/lib/organization-store";
 
 function regla(id: number, active: boolean): ApiRule {
   return {
@@ -137,6 +138,63 @@ describe("useMiWatchlist", () => {
     putOk = true;
     act(() => result.current.saveEdit(1, cuerpo));
     await waitFor(() => expect(result.current.editingRule).toBeNull());
+  });
+
+  it("con un equipo activo, lista, edita, borra y busca coincidencias en ese equipo", async () => {
+    // La campana avisa de las reglas de la organización activa: si Mi Watchlist
+    // las creara en la personal, quien tiene un equipo no se enteraría nunca (CU-29).
+    const comoSiempre = fetchMock.getMockImplementation() as (...call: unknown[]) => Promise<Response>;
+    fetchMock.mockImplementation((...call: unknown[]) => {
+      const url = callUrl(call);
+      if (url === "/api/v1/organizations") {
+        return Promise.resolve(
+          jsonResponse([
+            { id: 3, name: "Yo", is_personal: true, role: "owner", created_at: "2026-01-01T00:00:00Z" },
+            { id: 7, name: "Equipo", is_personal: false, role: "owner", created_at: "2026-01-01T00:00:00Z" },
+          ]),
+        );
+      }
+      if (url === "/api/v1/watchlist/rules?organization_id=7") {
+        return Promise.resolve(jsonResponse({ items: [regla(1, true)] }));
+      }
+      return comoSiempre(...call);
+    });
+    const { result } = montar();
+    await waitFor(() => expect(result.current.ruleCount).toBe(1));
+
+    act(() => result.current.updateRule(1, { ...regla(1, true) } as never));
+    act(() => result.current.deleteRule(1));
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => callMethod(c) === "DELETE")).toBe(true));
+
+    const put = fetchMock.mock.calls.find((c) => callMethod(c) === "PUT")!;
+    expect(JSON.parse(String((put[1] as RequestInit).body))).toMatchObject({ organization_id: 7 });
+    const borrado = fetchMock.mock.calls.find((c) => callMethod(c) === "DELETE")!;
+    expect(callUrl(borrado)).toBe("/api/v1/watchlist/rules/1?organization_id=7");
+    const coincidencias = fetchMock.mock.calls.map((c) => callUrl(c)).filter((u) => u.includes("/matches"));
+    expect(coincidencias).toEqual(["/api/v1/watchlist/rules/1/matches?limit=20&organization_id=7"]);
+
+    // El alta desde «Nueva regla», que es lo que hace la persona.
+    act(() => result.current.nueva.form.setValue("keyword", "SAP"));
+    act(() => result.current.nueva.submit());
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(true));
+    const alta = fetchMock.mock.calls.find((c) => callMethod(c) === "POST")!;
+    expect(JSON.parse(String((alta[1] as RequestInit).body))).toMatchObject({ keyword: "SAP", organization_id: 7 });
+  });
+
+  it("mientras no se sabe la organización, «Añadir regla» espera y no crea nada", async () => {
+    // Sin organización conocida el alta iría a la personal, que es otra campana.
+    useOrganizationStore.setState({ activeOrganizationId: null, ultimaPorDefecto: undefined });
+    const comoSiempre = fetchMock.getMockImplementation() as (...call: unknown[]) => Promise<Response>;
+    fetchMock.mockImplementation((...call: unknown[]) =>
+      callUrl(call) === "/api/v1/organizations" ? new Promise<Response>(() => {}) : comoSiempre(...call),
+    );
+    const { result } = montar();
+    expect(result.current.nueva.creating).toBe(true);
+
+    act(() => result.current.nueva.form.setValue("keyword", "SAP"));
+    act(() => result.current.nueva.submit());
+    await waitFor(() => expect(result.current.nueva.form.formState.isSubmitted).toBe(true));
+    expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(false);
   });
 
   it("«Nueva regla» sin palabra clave no crea nada", async () => {

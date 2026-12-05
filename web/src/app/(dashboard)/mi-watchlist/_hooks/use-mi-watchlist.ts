@@ -18,17 +18,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type * as z from "zod/mini";
 import { nuevaRegla } from "@/lib/forms/esquemas";
-import { apiMutate, fetchWithAuth } from "@/lib/api-client";
-import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
+import { apiMutate } from "@/lib/api-client";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { watchlistKeys } from "@/lib/query-keys";
+import { conOrganizacion } from "@/lib/utils";
+import { organizacionResuelta } from "@/hooks/use-organization";
 import { parsePrefill, prefillToFormState } from "./use-watchlist-rules";
+import { RULES_KEY, useReglasDeLaOrganizacion } from "./use-reglas-de-la-organizacion";
 import {
   type CriteriosDelPrefill,
   cuerpoDeNuevaRegla,
@@ -40,9 +42,6 @@ import { activeRulesOf } from "./watchlist-matches";
 import { useResultadosCombinados } from "./use-resultados-combinados";
 import { ccaaOptions } from "./watchlist-rule-options";
 import type { ApiRule, CatalogosCodificados, MatchItem, RuleBody } from "./watchlist-rule-types";
-
-/** Raíz de los endpoints de reglas (sesión por cookie, como el resto del dash). */
-const RULES_KEY = "/api/v1/watchlist/rules";
 
 export type WatchlistTab = "reglas" | "favoritos";
 
@@ -168,23 +167,18 @@ export function useMiWatchlist(): MiWatchlistState {
   // Se vacían al crear la regla: la siguiente que se escriba no los hereda.
   const [criteriosDelPrefill, vaciarCriteriosDelPrefill] = useCriteriosDelPrefill(prefilled);
   const [formOpen, setFormOpen] = useState(true);
-  const [editingRule, setEditingRule] = useState<ApiRule | null>(null);
 
-  /* ---- Reglas (server-side) ---- */
-  const {
-    data: rules,
-    isLoading: rulesLoading,
-    error: rulesError,
-    refetch: refetchRulesQuery,
-  } = useQuery<ApiRule[]>({
-    queryKey: watchlistKeys.rules,
-    queryFn: async () => {
-      const data = await fetchWithAuth<{ items?: ApiRule[] }>(RULES_KEY);
-      return data.items ?? [];
-    },
-    // La lista pinta el fallo en línea (`PanelError`): sin toast encima.
-    meta: META_ERROR_EN_LINEA,
-  });
+  /* ---- Reglas (server-side), de la organización activa ---- */
+  const { organizationId, reglas, enLaOrganizacion } = useReglasDeLaOrganizacion();
+  // La edición recuerda en qué organización se abrió: cambiar de organización la
+  // cierra, en vez de guardar la regla de un equipo en otro (404).
+  const [edicion, setEdicion] = useState<{ rule: ApiRule; organizationId: typeof organizationId } | null>(null);
+  const editingRule = edicion && edicion.organizationId === organizationId ? edicion.rule : null;
+  const setEditingRule = (rule: ApiRule | null) => setEdicion(rule ? { rule, organizationId } : null);
+  // `isPending` y no `isLoading`: en el servidor la organización no se sabe y la
+  // consulta está retenida, e `isLoading` pintaba «sin reglas» donde el cliente
+  // pintaba el esqueleto; React no hidrataba y lo escrito en el formulario se perdía.
+  const { data: rules, isPending: rulesLoading, error: rulesError, refetch: refetchRulesQuery } = reglas;
 
   /* ---- Catálogos de filtros (best-effort desde meta) ---- */
   // Una sola consulta para CCAA y tecnología: `useMetaFilters` comparte la
@@ -201,7 +195,7 @@ export function useMiWatchlist(): MiWatchlistState {
   const createMut = useMutation({
     meta: { errorTitle: "No se pudo crear la regla" },
     mutationFn: ({ body }: { body: RuleBody; ruido?: "si" | "no" }) =>
-      apiMutate("POST", RULES_KEY, body),
+      apiMutate("POST", RULES_KEY, enLaOrganizacion(body)),
     onSuccess: (_respuesta, { ruido }) => {
       void invalidate();
       // Crear la primera regla de vigilancia es la señal de activación del
@@ -221,12 +215,12 @@ export function useMiWatchlist(): MiWatchlistState {
   const updateMut = useMutation({
     meta: { errorTitle: "No se pudo guardar la regla" },
     mutationFn: ({ id, body }: { id: number; body: RuleBody }) =>
-      apiMutate("PUT", `${RULES_KEY}/${id}`, body),
+      apiMutate("PUT", `${RULES_KEY}/${id}`, enLaOrganizacion(body)),
     onSuccess: invalidate,
   });
   const deleteMut = useMutation({
     meta: { errorTitle: "No se pudo borrar la regla" },
-    mutationFn: (id: number) => apiMutate("DELETE", `${RULES_KEY}/${id}`),
+    mutationFn: (id: number) => apiMutate("DELETE", conOrganizacion(`${RULES_KEY}/${id}`, organizationId)),
     onSuccess: invalidate,
   });
 
@@ -234,6 +228,8 @@ export function useMiWatchlist(): MiWatchlistState {
   // guardará (`cuerpoDeNuevaRegla`).
   const previewNueva = usePreviewRegla();
   const crear = (valores: NuevaReglaValores) => {
+    // Sin la organización resuelta el alta iría a la personal: se espera.
+    if (!organizacionResuelta(organizationId)) return;
     const body = cuerpoDeNuevaRegla(valores, criteriosDelPrefill);
     // Se vacía al guardar, no al pulsar: si el POST falla, lo escrito se queda.
     createMut.mutate(
@@ -258,7 +254,7 @@ export function useMiWatchlist(): MiWatchlistState {
 
   /* ---- Resultados combinados (matches reales por regla activa) ---- */
   const { data: matches, isLoading: matchesLoading, error: matchesError, refetch: refetchMatches } =
-    useResultadosCombinados(activeRules);
+    useResultadosCombinados(activeRules, organizationId);
   const combined = matches?.items;
 
   return {
@@ -267,7 +263,8 @@ export function useMiWatchlist(): MiWatchlistState {
     nueva: {
       form: nuevaForm,
       submit,
-      creating: createMut.isPending,
+      // También mientras no se sabe la organización: el botón espera a ella.
+      creating: createMut.isPending || !organizacionResuelta(organizationId),
       probar: probarNueva,
       preview: previewNueva,
       criteriosDelPrefill,

@@ -96,10 +96,14 @@ export function useSenalesOnboarding(activo: boolean): Partial<Record<PasoId, Se
     staleTime: STALE,
   });
 
+  // Las mismas que lista Mi Watchlist: las de la organización activa.
   const reglas = useQuery({
-    queryKey: watchlistKeys.rules,
-    queryFn: () => apiGet("/api/v1/watchlist/rules").then((datos) => datos.items ?? []),
-    enabled: activo,
+    queryKey: watchlistKeys.reglasDe(organizationId),
+    queryFn: () =>
+      apiGet("/api/v1/watchlist/rules", {
+        params: { query: { organization_id: organizationId ?? undefined } },
+      }).then((datos) => datos.items ?? []),
+    enabled: activo && organizacionResuelta(organizationId),
     staleTime: STALE,
   });
 
