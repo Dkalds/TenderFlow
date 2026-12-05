@@ -163,8 +163,8 @@ export default function AvisoLegal() {
       </h2>
       {/* Los tres datos llegan por entorno (`lib/legal`): son datos societarios
           reales y no le corresponde inventarlos a este fichero. En producción
-          su ausencia rompe el build (`next.config.ts`); aquí la página degrada
-          diciendo qué falta, que es lo que ve un build local o el job de CI. */}
+          su ausencia deja un aviso en el log del build (`next.config.ts`); la
+          página degrada diciendo que la identificación no está disponible. */}
       {identificacionCompleta() ? (
         <p className="text-muted-foreground mt-3 text-base leading-relaxed">
           Responsable: <strong className="text-foreground">{LEGAL_RESPONSABLE}</strong>, con NIF{" "}

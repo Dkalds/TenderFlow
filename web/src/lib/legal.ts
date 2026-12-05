@@ -16,8 +16,9 @@ import { esNifValido, esValorLegalPlaceholder } from "./legal-placeholder";
  * proveer) y por uno más concreto: son datos societarios reales que no le
  * corresponde inventar a nadie que toque este fichero.
  *
- * Que falten no es un caso a tolerar en producción — `next.config.ts` rompe el
- * build de producción si no están—, pero sí en local y en el job `frontend` de
+ * Que falten no es un caso a tolerar en producción —`next.config.ts` lo avisa
+ * en el log del build de producción (avisa en vez de romperlo desde el
+ * 2026-12-05: ver su `shortcut:`)—, pero sí en local y en el job `frontend` de
  * CI, que compila a propósito sin entorno. Por eso el módulo degrada en vez de
  * lanzar: la página dice qué falta en vez de mentir o de caerse.
  *

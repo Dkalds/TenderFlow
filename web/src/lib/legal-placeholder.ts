@@ -74,8 +74,8 @@ const PALABRAS_DE_RELLENO = ["todo", "tbd", "xxx", "dummy", "ejemplo", "example"
  * ¿Hay que tratar este valor como si la variable no estuviera definida?
  *
  * Devuelve `true` para vacío, blanco y cualquier valor con marca de relleno.
- * Los llamantes lo usan para dos cosas distintas y complementarias: romper el
- * build de producción (`next.config.ts`) y, si aun así llegara a ejecución,
+ * Los llamantes lo usan para dos cosas distintas y complementarias: avisar en el
+ * build de producción (`next.config.ts`) y, cuando llega a ejecución,
  * resolver la constante a `null` para que la página declare la laguna en vez de
  * imprimir el relleno (`lib/legal.ts`).
  */
