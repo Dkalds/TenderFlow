@@ -26,7 +26,7 @@ import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/consol
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CHART_SERIES, getSeriesColor } from "@/lib/chart-colors";
-import { formatCurrency, formatNumber, formatCompactCurrency } from "@/lib/utils";
+import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
 
 import type { ForecastRow } from "../_hooks/forecast-series";
 import type {
@@ -74,8 +74,8 @@ export function TendenciasCpvSeries({
         <ChartErrorBoundary>
           <ResponsiveContainer width="100%" height={350}>
             <LineChart accessibilityLayer data={data}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-              <XAxis dataKey="period" tick={{ fontSize: 12 }} angle={-45} textAnchor="end" height={60} />
+              <CartesianGrid />
+              <XAxis dataKey="period" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
               <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
               <Tooltip formatter={(value) => [formatCurrency(value as number), ""]} />
               {allCpvs
@@ -170,8 +170,8 @@ export function TendenciasCpvForecast({
         <ChartErrorBoundary>
           <ResponsiveContainer width="100%" height={300}>
             <AreaChart accessibilityLayer data={data}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-              <XAxis dataKey="mes" tick={{ fontSize: 12 }} angle={-45} textAnchor="end" height={60} />
+              <CartesianGrid />
+              <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
               <YAxis tick={{ fontSize: 12 }} />
               <Tooltip />
               <Area type="monotone" dataKey="upper" stroke="none" fill={CHART_SERIES[0]} fillOpacity={0.1} name="Banda (máximo)" />
@@ -209,7 +209,7 @@ export function TendenciasCpvTop({
         <ChartErrorBoundary>
           <ResponsiveContainer width="100%" height={Math.max(300, topCpvs.length * 30)}>
             <BarChart accessibilityLayer data={topCpvs} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+              <CartesianGrid />
               <YAxis dataKey="cpv" type="category" tick={{ fontSize: 12 }} width={140} />
               <XAxis type="number" tick={{ fontSize: 12 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
               <Tooltip formatter={(value) => [formatCurrency(value as number), "Importe"]} />

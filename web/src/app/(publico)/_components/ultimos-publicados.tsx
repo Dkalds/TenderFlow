@@ -77,7 +77,7 @@ export async function UltimosPublicados() {
                 <span className="block text-sm leading-snug font-medium underline-offset-4 group-hover:underline">
                   {lic.titulo}
                 </span>
-                <span className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                <span className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                   {lic.organo_contratacion && <span className="truncate">{lic.organo_contratacion}</span>}
                   {lic.importe != null && (
                     <span className="tf-tnum text-foreground/80 font-medium">{formatCurrency(lic.importe)}</span>

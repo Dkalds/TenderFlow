@@ -16,20 +16,21 @@
 import { Panel, PanelEmpty, PanelTitle } from "@/components/console/panel";
 import { Pista } from "@/components/ui/pista";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CHART_SERIES } from "@/lib/chart-colors";
+import { getSerieSobria, SERIE_RESTO } from "@/lib/chart-colors";
 import { cn, formatPercent } from "@/lib/utils";
 
 import type { TramoReparto } from "../_hooks/competidores-series";
 import type { Metrica } from "../_hooks/competidores-types";
 import { Muestra } from "./dibujos";
 
-/** Índice de `chart-8`, reservado para el resto del mercado. */
-const INDICE_OTROS = 7;
-
-/** Color de serie de un tramo con nombre, saltándose el reservado a «Otras». */
+/**
+ * La primera empresa en naranja y las demás en tinta y gris alternos: el
+ * reparto se lee como «quién manda y cuánto deja», no como una paleta. El
+ * nombre y la cuota van escritos en la leyenda, así que el color no carga solo.
+ */
 function colorDe(tramo: TramoReparto, indice: number): string {
-  if (tramo.esOtros) return CHART_SERIES[INDICE_OTROS];
-  return CHART_SERIES[indice < INDICE_OTROS ? indice : indice + 1];
+  if (tramo.esOtros) return SERIE_RESTO;
+  return getSerieSobria(indice);
 }
 
 /** Hueco entre tramos, en unidades del viewBox (de 100). */

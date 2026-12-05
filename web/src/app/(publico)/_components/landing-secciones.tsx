@@ -62,7 +62,7 @@ function CuerpoSeccion({ seccion }: { seccion: SeccionLanding }) {
           </>
         )}
         {seccion.enlaces && (
-          <div className="mt-8 flex flex-col gap-2.5">
+          <div className="mt-8 flex flex-col gap-2">
             {seccion.enlaces.map((enlace) => (
               <EnlaceIrPublico key={enlace.href} href={enlace.href}>
                 {enlace.texto}

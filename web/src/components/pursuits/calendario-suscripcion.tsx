@@ -54,7 +54,7 @@ export function CalendarioSuscripcion() {
           Calendario
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[360px] space-y-2.5">
+      <PopoverContent align="end" className="w-[360px] space-y-2">
         <h3 className="text-tf-body font-semibold">Suscríbete a tus plazos</h3>
 
         {error ? (

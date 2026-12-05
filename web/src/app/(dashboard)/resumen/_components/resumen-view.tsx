@@ -12,7 +12,7 @@ import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { TuDia } from "./tu-dia";
 import { DesdeUltimaVisita } from "./desde-ultima-visita";
 import { PrimerosPasos } from "./primeros-pasos";
-import { AtencionCards, ColaCierreHoy } from "./atencion-cards";
+import { AtencionCards, ColaCierreHoy, useHayCierres48h } from "./atencion-cards";
 import { PublicacionesPanel } from "./publicaciones-panel";
 import { UltimasPublicaciones } from "./ultimas-publicaciones";
 import { AtajosAnalisis } from "./atajos-analisis";
@@ -60,6 +60,7 @@ const DESCRIPCION = CONSOLE_SPACES.find((space) => space.key === "resumen")?.des
 
 export function ResumenView() {
   const contenidoRef = useRef<HTMLDivElement>(null);
+  const hayCierres = useHayCierres48h();
 
   /**
    * Al ocultar «Primeros pasos» la sección se desmonta con el foco dentro, y un
@@ -84,7 +85,7 @@ export function ResumenView() {
       <div className="flex h-full min-h-0 flex-col">
         {/* El asistente sube a la cabecera: era una banda propia de 60 px
             antes de cualquier dato. */}
-        <header className="flex min-h-11 flex-none flex-wrap items-center gap-x-2.5 gap-y-2 px-4 py-1.5">
+        <header className="flex min-h-11 flex-none flex-wrap items-center gap-x-2 gap-y-2 px-4 py-1.5">
           <h1 className="flex-none font-display text-tf-lede font-semibold">Resumen</h1>
           {DESCRIPCION && (
             <span className="hidden min-w-0 truncate text-tf-meta text-muted-foreground lg:inline">{DESCRIPCION}</span>
@@ -105,29 +106,40 @@ export function ResumenView() {
           <div className="flex flex-col gap-3">
             <PrimerosPasos posicion="arriba" onDescartar={recogerFoco} />
 
-            {/* Fila 1: lo de hoy. Las dos se estiran al mismo alto: la cola
-                de cierre crece con filas en vez de dejar un hueco. */}
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-              <TuDia />
-              <ColaCierreHoy />
-            </div>
+            {/* Fila 1: lo de hoy. Con algo que cierre en 48 h, las dos van a la
+                par y se estiran al mismo alto (la cola crece con filas en vez de
+                dejar un hueco). Sin nada que cierre, la cola es una línea encima
+                de «Tu día»: un panel con un 0 de titular era el bloque más
+                grande de la pantalla. */}
+            {hayCierres ? (
+              <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+                <TuDia />
+                <ColaCierreHoy />
+              </div>
+            ) : (
+              <>
+                <ColaCierreHoy />
+                <TuDia />
+              </>
+            )}
 
-            {/* Fila 2: lo tuyo, la bandeja del Radar y el tablero. */}
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+            {/* Fila 2: lo tuyo, la bandeja del Radar y el tablero. Mitades
+                iguales: la pantalla se lee por filas, no como un mosaico. */}
+            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
               <ParaTi />
               <TusOportunidades />
             </div>
 
             {/* Fila 3: el mercado con el ámbito de la barra y lo que cambió en
                 lo que sigues. */}
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
+            <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               <Panel className="flex min-w-0 flex-col gap-4">
                 <section aria-labelledby="resumen-mercado" className="contents">
                   {/* Como un `PanelTitle`, pero los atajos bajan de línea: en el
                       hueco de acciones no se parten, y a 375 px sacaban
                       «Órganos» por la derecha y la página hacía scroll
                       horizontal. */}
-                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                     <h2 id="resumen-mercado" className="flex-none text-tf-body font-semibold">
                       Mercado hoy
                     </h2>

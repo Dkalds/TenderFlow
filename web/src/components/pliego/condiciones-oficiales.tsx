@@ -200,7 +200,7 @@ function Indicios({ indicios, plazo }: { indicios: IndicioPliego[]; plazo: Plazo
       role="note"
       title={indicios.length === 1 ? "Una condición a revisar" : `${indicios.length} condiciones a revisar`}
     >
-      <ul className="mt-1.5 space-y-2.5">
+      <ul className="mt-1.5 space-y-2">
         {indicios.map((indicio) => (
           <li key={`${indicio.codigo}-${indicio.lote_numero ?? ""}-${indicio.titulo}`} className="space-y-0.5">
             <p className="text-tf-body leading-snug font-medium">

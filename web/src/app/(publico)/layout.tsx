@@ -110,7 +110,7 @@ export default function PublicoLayout({ children }: { children: React.ReactNode 
               nav). Quien navega con teclado saltaba a una fila que veía debajo y
               luego volvía arriba. Dejando mandar al DOM, las dos secuencias
               coinciden a cualquier ancho. */}
-          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-7 gap-y-2.5 px-6 py-3.5">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-7 gap-y-2 px-6 py-3.5">
             <Link
               href="/"
               aria-label="TenderFlow — inicio"

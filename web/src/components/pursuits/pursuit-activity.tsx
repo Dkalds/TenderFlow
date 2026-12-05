@@ -223,7 +223,7 @@ export function PursuitActivity({
   }
 
   return (
-    <ol className="flex flex-col gap-2.5">
+    <ol className="flex flex-col gap-2">
       {ordenados.map((evento, indice) => {
         const cambios = cambiosDe(evento);
         const kit = kitDe(evento, kitNombres);
@@ -234,7 +234,7 @@ export function PursuitActivity({
           ? cambios.filter((cambio) => cambio.campo !== "status")
           : cambios;
         return (
-          <li key={evento.id} className="flex gap-2.5">
+          <li key={evento.id} className="flex gap-2">
             <span
               aria-hidden="true"
               className={cn(

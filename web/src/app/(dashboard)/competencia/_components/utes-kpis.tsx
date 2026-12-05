@@ -30,9 +30,9 @@ function BarrasImporteMedio({ barras }: { barras: BarraImporteMedio[] }) {
   return (
     <dl className="space-y-1.5">
       {barras.map((barra) => (
-        <div key={barra.clave} className="flex items-center gap-2.5">
+        <div key={barra.clave} className="flex items-center gap-2">
           <dt className="w-20 flex-none text-tf-meta font-medium">{barra.etiqueta}</dt>
-          <dd className="flex min-w-0 flex-1 items-center gap-2.5">
+          <dd className="flex min-w-0 flex-1 items-center gap-2">
             <BarraPct pct={barra.pct} color={COLOR_BARRA[barra.clave]} className="h-3.5 min-w-0 flex-1 rounded-sm" />
             <span
               className={cn(

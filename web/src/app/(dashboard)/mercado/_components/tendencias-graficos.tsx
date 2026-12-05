@@ -25,9 +25,9 @@ import {
 
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
-import { getSeriesColor } from "@/lib/chart-colors";
+import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
 import { useScopedHref } from "@/lib/filters";
-import { formatCurrency, formatNumber, formatCompactCurrency } from "@/lib/utils";
+import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
 import type { TrendPoint } from "@/lib/api-types";
 
 import {
@@ -66,13 +66,14 @@ export function TendenciasVolumen({
         <ChartErrorBoundary>
           <ResponsiveContainer width="100%" height={350}>
             <BarChart accessibilityLayer data={series}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-              <XAxis dataKey="period" tick={{ fontSize: 12 }} angle={-45} textAnchor="end" height={60} />
+              <CartesianGrid />
+              <XAxis dataKey="period" tickFormatter={(p: string) => formatMonth(p, true)} minTickGap={16} />
               <YAxis tick={{ fontSize: 12 }} />
               <Tooltip formatter={(value) => [formatNumber(value as number), "Licitaciones"]} />
               <Bar
                 dataKey="count"
-                fill={getSeriesColor(1)}
+                fill={SERIE_PRINCIPAL}
+                maxBarSize={28}
                 radius={[4, 4, 0, 0]}
                 name="Licitaciones"
                 className="cursor-pointer"
@@ -104,15 +105,15 @@ export function TendenciasAcumulado({
         <ChartErrorBoundary>
           <ResponsiveContainer width="100%" height={350}>
             <AreaChart accessibilityLayer data={data}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-              <XAxis dataKey="period" tick={{ fontSize: 12 }} angle={-45} textAnchor="end" height={60} />
+              <CartesianGrid />
+              <XAxis dataKey="period" tickFormatter={(p: string) => formatMonth(p, true)} minTickGap={16} />
               <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
               <Tooltip formatter={(value) => [formatCurrency(value as number), "Acumulado"]} />
               <Area
                 type="monotone"
                 dataKey="importe_acumulado"
-                stroke={getSeriesColor(5)}
-                fill={getSeriesColor(5)}
+                stroke={SERIE_PRINCIPAL}
+                fill={SERIE_PRINCIPAL}
                 fillOpacity={0.15}
                 name="Importe acumulado"
               />
@@ -157,7 +158,7 @@ export function TendenciasHistograma({
       <ChartErrorBoundary>
         <ResponsiveContainer width="100%" height={320}>
           <BarChart accessibilityLayer data={bins} layout="vertical">
-            <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+            <CartesianGrid />
             <YAxis dataKey="bin_label" type="category" tick={{ fontSize: 12 }} width={120} />
             <XAxis
               type="number"
@@ -167,7 +168,7 @@ export function TendenciasHistograma({
               tickFormatter={(v: number) => formatNumber(v)}
             />
             <Tooltip formatter={(value) => [formatNumber(value as number), "Licitaciones"]} />
-            <Bar dataKey="count" fill={getSeriesColor(4)} radius={[0, 4, 4, 0]} />
+            <Bar dataKey="count" fill={SERIE_PRINCIPAL} maxBarSize={28} radius={[0, 4, 4, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </ChartErrorBoundary>

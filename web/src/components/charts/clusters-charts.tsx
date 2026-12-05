@@ -83,7 +83,7 @@ export function ClustersBarChart({ data }: { data: ClusterBarEntry[] }) {
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={Math.max(320, data.length * 32)}>
         <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 150 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           <XAxis type="number" tick={{ fontSize: 11 }} />
           <YAxis dataKey="label" type="category" width={150} tick={{ fontSize: 10 }} />
           <Tooltip formatter={(v) => [formatNumber(v as number), "Licitaciones"]} />
@@ -103,7 +103,7 @@ export function ClustersBoxChart({ data }: { data: BoxDatum[] }) {
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={Math.max(320, data.length * 32)}>
         <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 130 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           <XAxis
             type="number"
             tick={{ fontSize: 10 }}

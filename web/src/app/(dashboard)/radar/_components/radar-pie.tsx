@@ -10,7 +10,7 @@ const SHORTCUTS = [
 /** Pie de la consola: qué se está viendo y con qué teclas se recorre. */
 export function RadarPie({ statusLine, ranking = true }: { statusLine: string; ranking?: boolean }) {
   return (
-    <div className="flex h-[34px] min-w-0 flex-none items-center gap-3.5 border-t border-divider bg-card px-3 text-tf-micro text-muted-foreground md:px-3.5">
+    <div className="flex h-[34px] min-w-0 flex-none items-center gap-3 border-t border-divider bg-card px-3 text-tf-micro text-muted-foreground md:px-3.5">
       <span className="tf-tnum truncate">{statusLine}</span>
       {/* Qué lista es: el top del ranking (`limit=24`), no todas las abiertas.
           «Hasta»: el ámbito puede dejar menos, y decir «las 24» sobre 4 filas

@@ -194,6 +194,13 @@ recalcula los ratios leyendo `globals.css`, y un token que se aclare de más
 rompe el test. Las series de gráficos (`--chart-1` … `--chart-10`) están
 medidas a 3:1 como objeto gráfico.
 
+Las bandas de score siguen la regla del acento: solo Caliente es naranja
+(`score-hot`); Atractiva va en tinta y Tibia y Descarte en gris. La urgencia
+baja también es gris. Un gráfico de una serie usa `SERIE_PRINCIPAL`; de varias,
+`getSerieSobria` (naranja, tinta, gris) y `SERIE_RESTO` para «el resto»
+(`lib/chart-colors.ts`). La rampa `--chart-*` completa queda para las series
+categóricas que de verdad necesitan distinguirse.
+
 ### Named Rules
 
 **The One Accent Rule.** El naranja es la única voz de acción; nada más en la
@@ -409,6 +416,12 @@ emojis ni Sparkles (D5).
 - **Don't** pongas sombra a lo que vive en la página, ni cristal, grano, mallas
   de degradado o negro puro.
 - **Don't** escribas `text-[Npx]` ni uses la paleta cruda de Tailwind.
+- **Don't** pintes de aviso o de éxito una cifra a cero, ni un panel entero para
+  decir que no hay nada: una línea basta.
+- **Don't** uses medios pasos de espaciado por encima de 2 (`gap-2.5`,
+  `space-y-3.5`): 2, 3, 4 o 6.
+- **Don't** pongas rejilla discontinua, línea de eje ni marcas en un gráfico:
+  el estilo de Recharts vive en `globals.css`.
 
 ## Skills de diseño: cuál usar y qué no aplica
 

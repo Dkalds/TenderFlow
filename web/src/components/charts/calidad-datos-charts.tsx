@@ -15,7 +15,7 @@ import {
 } from "recharts";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CHART_SERIES, URGENCY_COLORS } from "@/lib/chart-colors";
-import { formatPercent } from "@/lib/utils";
+import { formatPercent, formatMonth } from "@/lib/utils";
 
 /* ── Types ─────────────────────────────────────────────────────── */
 
@@ -41,7 +41,7 @@ export function CalidadCompletenessChart({ data }: { data: ColumnCompleteness[] 
           layout="vertical"
           margin={{ top: 5, right: 30, left: 80, bottom: 5 }}
         >
-          <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+          <CartesianGrid horizontal={false} />
           <XAxis type="number" domain={[0, 100]} unit="%" />
           <YAxis
             type="category"
@@ -85,8 +85,8 @@ export function CalidadTendenciaChart({ data }: { data: CompletitudMesEntry[] })
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={260}>
         <LineChart accessibilityLayer data={data} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-          <XAxis dataKey="mes" tick={{ fontSize: 12 }} />
+          <CartesianGrid />
+          <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
           <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12 }} />
           <Tooltip formatter={(value, name) => [formatPercent(Number(value)), name]} />
           <Legend />

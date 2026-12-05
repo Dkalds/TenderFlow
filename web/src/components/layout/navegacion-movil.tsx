@@ -68,7 +68,7 @@ export function NavegacionMovil({
                     }}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-11 min-w-0 items-center gap-2.5 rounded-md px-3 text-tf-body font-medium transition-colors",
+                      "flex min-h-11 min-w-0 items-center gap-2 rounded-md px-3 text-tf-body font-medium transition-colors",
                       active
                         ? "bg-primary-selected text-foreground"
                         : "text-muted-foreground hover:bg-primary-hover hover:text-foreground",

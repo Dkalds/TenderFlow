@@ -85,7 +85,7 @@ export function DecisionComite({ pursuit }: { pursuit: Pursuit }) {
         id="ficha-decision"
         tabIndex={-1}
         aria-label="Decisión del comité"
-        className={cn(SUPERFICIE_PANEL, "flex flex-wrap items-baseline gap-x-2.5 gap-y-1 px-4 py-2.5 outline-none")}
+        className={cn(SUPERFICIE_PANEL, "flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 py-2.5 outline-none")}
       >
         <SectionTitle className="mb-0">Decisión del comité</SectionTitle>
         {/* `basis-48`: si no le quedan 12 rem junto al rótulo, baja a su línea

@@ -136,6 +136,14 @@ const restriccionesDeAspecto = [
     "Panel translúcido sobre fondo plano: los paneles van en bg-card opaco. Si es una capa flotante sobre contenido que se desplaza, justifícalo en la línea (eslint-disable-next-line con el motivo).",
     CLASE(String.raw`(?<![\w-])bg-card\/(?:\d|\[)`),
   ),
+  // Regla 16: el espaciado entre piezas va en pasos enteros. Por debajo de 2
+  // (8 px) los medios pasos son ajuste fino de icono y texto; por encima
+  // (`gap-2.5`, `space-y-3.5`…) eran 55 decisiones de un píxel sitio a sitio,
+  // y la página dejaba de tener ritmo (auditoría del 2026-12-04).
+  ...conMensaje(
+    "Medio paso de espaciado por encima de 2: usa gap/space 2 (8 px), 3 (12 px), 4 (16 px) o 6 (24 px). Los medios pasos solo por debajo de 2 (gap-0.5, gap-1.5).",
+    CLASE(String.raw`(?<![\w-])(?:gap|gap-x|gap-y|space-x|space-y)-[2-9]\.5(?![\w-])`),
+  ),
   // Regla 14 y docs/frontend-motion.md: en Tailwind v4 `scale-*` y
   // `translate-*` escriben sus propias propiedades, y una lista con
   // `transform` no las anima: la pulsación saltaba sin transición.

@@ -62,6 +62,15 @@ function useResumenHoy() {
 }
 
 /**
+ * ¿Hay algo que cierre en 48 h? Decide si la cola va junto a «Tu día» o en
+ * una línea encima. Mientras carga se da por sí, que es la forma con esqueleto.
+ */
+export function useHayCierres48h(): boolean {
+  const hoy = useResumenHoy();
+  return hoy.isPending || (hoy.data?.vencen_48h ?? 0) > 0;
+}
+
+/**
  * Deep-link de la cola de cierre: `cierre_desde`/`cierre_hasta` acotan
  * `fecha_limite`, la misma columna sobre la que el KPI cuenta, y
  * `solo_abiertas` es la misma guardia de estado.

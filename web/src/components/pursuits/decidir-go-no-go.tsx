@@ -115,7 +115,7 @@ export function DecidirGoNoGo({
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
       >
-        <form onSubmit={guardar} className="space-y-2.5">
+        <form onSubmit={guardar} className="space-y-2">
           <h3 className="text-tf-body font-semibold">Decisión</h3>
           <div className="flex gap-1.5">
             {OPCIONES.map((opcion) => (

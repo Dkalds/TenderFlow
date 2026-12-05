@@ -129,7 +129,7 @@ export function ProximaAccion({
           </div>
         </form>
       ) : (
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <span
             aria-hidden="true"
             className={cn(

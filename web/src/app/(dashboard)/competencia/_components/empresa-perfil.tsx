@@ -79,7 +79,7 @@ export function EmpresaPerfil({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-divider flex-none border-b px-5 py-4">
-        <div className="mb-1.5 flex items-center gap-2.5">
+        <div className="mb-1.5 flex items-center gap-2">
           <h2 className="font-display text-tf-title font-semibold">{detail.nombre_canonico}</h2>
           <div className="flex-1" />
           {/* El control único de ADR-031 §C, el mismo de la fila del maestro

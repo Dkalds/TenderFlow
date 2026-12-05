@@ -163,7 +163,10 @@
     --urgency-critical: 0 75% 44%;
     --urgency-high: 30 90% 32%;
     --urgency-medium: 45 95% 25%;
-    --urgency-low: 150 70% 26%;
+    /* «Sin prisa» no lleva color (2026-12-05): un plazo holgado es lo normal,
+       y el verde en cada fila competía con el acento. Es el gris de
+       `--muted-foreground`, algo más oscuro para el hover y la fila abierta. */
+    --urgency-low: 34 8% 30%;
 
     /* Chart colors */
     --chart-1: 22 80% 46%;
@@ -179,10 +182,11 @@
     --chart-9: 355 75% 46%;
     --chart-10: 218 75% 48%;
 
-    /* Scoring bands */
-    /* La banda media del score comparte tinta con `--warning` a propósito, así
-       que comparte también su luminosidad corregida. */
-    --score-warm: 42 95% 25%;
+    /* Scoring bands: un solo acento (2026-12-05). Caliente lleva el naranja de
+       marca, Atractiva la tinta y Tibia y Descarte el gris cálido; el nombre de
+       la banda va siempre escrito al lado, así que el color solo ordena. Antes
+       eran rojo, ámbar, azul y gris: media bandeja se leía en azul. */
+    --score-warm: 30 14% 14%;
     /* hot/cold/skip bajan (2026-09-19, axe `color-contrast` en /radar): la
      * cifra del score del Radar es texto de 15 px sobre el fondo de página, no
      * sobre la tarjeta, y daba 4,43 (cold) y 4,19 (skip); con la fila en hover
@@ -196,8 +200,8 @@
      * `--score-skip` pasa a gris cálido (2026-10-18) y baja un punto más de L
      * para compensar la luminancia del tono 36 y no perder lo ganado.
      */
-    --score-hot: 0 78% 42%;
-    --score-cold: 210 80% 38%;
+    --score-hot: 22 78% 34%;
+    --score-cold: 34 8% 34%;
     --score-skip: 36 6% 37%;
   }
 
@@ -243,7 +247,7 @@
     --urgency-critical: 0 78% 58%;
     --urgency-high: 30 92% 55%;
     --urgency-medium: 46 92% 55%;
-    --urgency-low: 150 60% 45%;
+    --urgency-low: 34 8% 65%;
 
     --chart-1: 26 88% 62%;
     --chart-2: 194 80% 60%;
@@ -256,9 +260,9 @@
     --chart-9: 355 75% 58%;
     --chart-10: 218 75% 65%;
 
-    --score-hot: 0 75% 58%;
-    --score-warm: 45 90% 55%;
-    --score-cold: 210 75% 60%;
+    --score-hot: 26 88% 62%;
+    --score-warm: 36 12% 93%;
+    --score-cold: 34 8% 65%;
     --score-skip: 36 8% 62%;
   }
 }
@@ -1065,8 +1069,24 @@ body {
   color: hsl(var(--popover-foreground)) !important;
   padding: 0 !important;
 }
+/* Estilo único de los ejes y la rejilla (2026-12-05). Cada gráfico pasaba sus
+ * propios `tick={{ fontSize: 12 }}` y `strokeDasharray="3 3"`, que es el
+ * aspecto de Recharts tal cual sale de la caja. Aquí se fija una vez: cifras de
+ * eje en la talla `tf-micro` y gris, ejes sin línea ni marcas, y la rejilla en
+ * filete continuo del tono de los separadores. El CSS gana al atributo SVG, así
+ * que lo que cada gráfico escriba en `tick` ya no cambia el aspecto. */
 .recharts-cartesian-axis-tick-value {
   fill: hsl(var(--muted-foreground));
+  font-size: var(--text-tf-micro);
+  font-variant-numeric: tabular-nums;
+}
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: none;
+}
+.recharts-cartesian-grid line {
+  stroke: hsl(var(--divider));
+  stroke-dasharray: none;
 }
 
 /* Rótulos fijos de las CCAA en el mapa de coropletas: la tinta del tema con un

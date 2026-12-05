@@ -70,7 +70,7 @@ export function FunnelPanel({
           }
         />
       ) : (
-        <div className="space-y-2.5 py-1">
+        <div className="space-y-2 py-1">
           {ETAPAS.map((etapa, index) => {
             const valor = metrics[etapa.key];
             const tasa = etapa.sobre ? conversion(valor, metrics[etapa.sobre.key]) : null;

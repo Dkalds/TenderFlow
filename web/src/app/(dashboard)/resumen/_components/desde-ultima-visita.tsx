@@ -81,7 +81,7 @@ function BarraReparto({ tramos, total }: { tramos: TramoReparto[]; total: number
 
 function LeyendaReparto({ tramos }: { tramos: TramoReparto[] }) {
   return (
-    <ul className="flex flex-wrap gap-x-3.5 gap-y-1">
+    <ul className="flex flex-wrap gap-x-3 gap-y-1">
       {tramos.map((tramo) => (
         <li key={tramo.clave} className="inline-flex items-center gap-1.5 text-tf-meta text-muted-foreground">
           <svg aria-hidden="true" viewBox="0 0 8 8" className="h-2 w-2 flex-none">
@@ -119,12 +119,12 @@ function LineaNovedad({ novedad }: { novedad: Novedad }) {
       {novedad.licitacion_id ? (
         <EnlaceFicha
           idExterno={novedad.licitacion_id}
-          className="flex items-center gap-2.5 rounded-md px-1.5 py-1 transition-colors hover:bg-primary-hover active:bg-primary-selected active:duration-0"
+          className="flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-primary-hover active:bg-primary-selected active:duration-0"
         >
           {contenido}
         </EnlaceFicha>
       ) : (
-        <div className="flex items-center gap-2.5 px-1.5 py-1">{contenido}</div>
+        <div className="flex items-center gap-2 px-1.5 py-1">{contenido}</div>
       )}
     </li>
   );
@@ -170,7 +170,7 @@ export function DesdeUltimaVisita() {
           hayCambios && "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-cols-1",
         )}
       >
-        <div className="flex min-w-0 flex-col gap-2.5">
+        <div className="flex min-w-0 flex-col gap-2">
           {/* Con cambios, la cifra encabeza la banda a tamaño de cifra única
               (`tf-hero`), como el resto de la consola encabeza con su número;
               sin ellos, una línea que lo confirma. Los espacios entre los
@@ -178,7 +178,7 @@ export function DesdeUltimaVisita() {
               salía «6cambios en lo que siguesdesde el…». */}
           <h2
             id="desde-ultima-visita-titulo"
-            className="flex flex-wrap items-baseline gap-x-2.5 font-display text-tf-lede font-semibold"
+            className="flex flex-wrap items-baseline gap-x-2 font-display text-tf-lede font-semibold"
           >
             {hayCambios ? (
               <>

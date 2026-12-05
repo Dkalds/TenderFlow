@@ -205,7 +205,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       )}
 
       {puedeCerrar && sugerido ? (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <fieldset className="border-0 p-0">
             <legend className="mb-1.5 text-tf-meta text-muted-foreground">
               Por el NIF de tu organización, esto parece una oportunidad{" "}
@@ -247,7 +247,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
           </Button>
         </div>
       ) : puedeCerrar ? (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" disabled={update.isPending} onClick={() => void cerrar("won")}>
               Cerrar como ganada
@@ -269,7 +269,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
             </span>
           </div>
           {pidiendoMotivo && (
-            <div id={`${motivoId}-perdida`} className="space-y-2.5">
+            <div id={`${motivoId}-perdida`} className="space-y-2">
               {selectorMotivo}
               <Button size="sm" disabled={update.isPending || !codigo} onClick={() => void cerrar("lost")}>
                 Confirmar como perdida

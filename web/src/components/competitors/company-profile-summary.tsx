@@ -228,7 +228,7 @@ export function CompanyProfileSummary({ profile }: { profile: CompanyProfileData
           </div>
           <ul className={cn(SUPERFICIE_PANEL, "divide-y divide-divider overflow-hidden")}>
             {profile.movimientos.slice(0, 4).map((movement, index) => (
-              <li key={`${movement.kind}-${index}`} className="flex gap-2.5 px-4 py-3.5">
+              <li key={`${movement.kind}-${index}`} className="flex gap-2 px-4 py-3.5">
                 <span
                   aria-hidden="true"
                   className={cn("mt-1.5 size-2 flex-none rounded-full", tonoPunto(movement.tone))}

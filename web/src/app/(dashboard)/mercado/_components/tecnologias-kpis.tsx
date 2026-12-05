@@ -71,6 +71,11 @@ export function TecnologiasCobertura({
   // botón los llevaba a una pantalla que no pueden abrir.
   const isAdmin = useAdmin();
 
+  // Con buena cobertura el panel solo repetía la pista de «Tecnologías
+  // detectadas» («N licitaciones sin clasificar») a todo el ancho. Sale cuando
+  // tiene algo que avisar: por debajo del 70 %, o sin total con que medirla.
+  if (!isLoading && !low && pctClasificado != null) return null;
+
   return (
     <Panel
       className={cn(

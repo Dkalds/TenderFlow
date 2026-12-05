@@ -15,7 +15,7 @@ import { Panel, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { getSeriesColor } from "@/lib/chart-colors";
+import { getSerieSobria } from "@/lib/chart-colors";
 import { PENALIZACIONES, WEIGHT_LABELS, esPenalizacion } from "../_lib/pesos";
 import { dimensionesLibres, repartirPesos } from "../_lib/reparto-pesos";
 
@@ -65,7 +65,7 @@ function BarraReparto({ dimensiones }: { dimensiones: [string, number][] }) {
       {tramos.map(({ name, x, ancho }, indice) => (
         // Medio punto de aire entre tramos: dos colores vecinos se leen como
         // dos cosas sin depender de distinguir el tono.
-        <rect key={name} x={x + 0.25} y="0" width={Math.max(ancho - 0.5, 0)} height="4" fill={getSeriesColor(indice)} />
+        <rect key={name} x={x + 0.25} y="0" width={Math.max(ancho - 0.5, 0)} height="4" fill={getSerieSobria(indice)} />
       ))}
     </svg>
   );
@@ -202,7 +202,7 @@ export function PesosScoringCard({
             key={name}
             name={name}
             value={value}
-            color={getSeriesColor(indice)}
+            color={getSerieSobria(indice)}
             fijada={fijadas.has(name)}
             sinMargen={dimensionesLibres(weights, name, fijadas).length === 0}
             onChange={(v) => mover(name, v)}

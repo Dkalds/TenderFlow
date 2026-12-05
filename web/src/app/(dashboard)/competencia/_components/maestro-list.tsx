@@ -12,7 +12,7 @@ import { SeguirBoton } from "@/components/seguir-boton";
 import { PAGE_SIZE, type EmpresaRow, type EmpresaSortKey } from "../_hooks/use-maestro";
 
 /** Rejilla compartida por la cabecera y las filas: una sola definición. */
-const GRID = "grid grid-cols-[minmax(0,1fr)_100px_52px_84px_36px] items-center gap-2.5 px-4";
+const GRID = "grid grid-cols-[minmax(0,1fr)_100px_52px_84px_36px] items-center gap-2 px-4";
 
 const COLUMNAS: { key: EmpresaSortKey; label: string; right?: boolean }[] = [
   { key: "nombre", label: "Empresa" },

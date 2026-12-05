@@ -14,9 +14,9 @@
  * La composición es la de la portada (decisión D4, 2026-09-26): texto a la
  * izquierda, formulario en un panel sólido a la derecha y el logo enlazado a
  * `/`. La retícula, el halo y la tarjeta de cristal centrada se fueron con ella
- * (el porqué, en `puerta.tsx`). El fondo animado de partículas también se fue,
- * y volvió el 2026-10-04 por decisión del dueño, detrás de esa misma
- * composición: `_components/fondo-particulas.tsx`.
+ * (el porqué, en `puerta.tsx`). El fondo animado de partículas, que volvió el
+ * 2026-10-04, se retira otra vez el 2026-12-05 por decisión del dueño: era el
+ * último motivo de plantilla «tech» y el login vuelve a ser la portada en calma.
  */
 
 import { lazy, Suspense } from "react";
@@ -35,11 +35,6 @@ const MfaForm = lazy(() => import("./_components/mfa-form").then((m) => ({ defau
 const SesionAbierta = lazy(() => import("./_components/sesion-abierta").then((m) => ({ default: m.SesionAbierta })));
 // Igual con el «Revisa tu correo» del alta cerrada: solo se ve tras enviarla.
 const RevisaCorreo = lazy(() => import("./_components/revisa-correo").then((m) => ({ default: m.RevisaCorreo })));
-// El fondo en movimiento también llega aparte: es decorativo y el formulario
-// tiene que poder usarse antes de que se pinte.
-const FondoParticulas = lazy(() =>
-  import("./_components/fondo-particulas").then((m) => ({ default: m.FondoParticulas })),
-);
 
 export default function LoginPage() {
   return (
@@ -102,11 +97,6 @@ function LoginPageContent() {
       titulo="Entra en TenderFlow"
       lede="El radar de licitaciones TI del sector público español."
       panel={panel}
-      fondo={
-        <Suspense fallback={null}>
-          <FondoParticulas />
-        </Suspense>
-      }
     />
   );
 }

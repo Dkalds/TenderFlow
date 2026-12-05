@@ -130,7 +130,7 @@ export function PanelTitle({
     // a su propia línea en vez de empujar el panel (un selector de 224 px
     // desbordaba Equipo a 375 px). La pista no fuerza el salto (`basis-0`):
     // se queda junto al título y se recorta, como en escritorio.
-    <div className={cn("mb-3 flex items-baseline gap-2.5 max-md:flex-wrap max-md:gap-y-2", className)}>
+    <div className={cn("mb-3 flex items-baseline gap-2 max-md:flex-wrap max-md:gap-y-2", className)}>
       <Nivel id={id} className="flex-none text-tf-body font-semibold">
         {title}
       </Nivel>

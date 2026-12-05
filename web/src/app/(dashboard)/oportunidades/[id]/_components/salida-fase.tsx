@@ -89,7 +89,7 @@ export function SalidaDeFase({
     // El énfasis es el borde primario sobre la superficie de siempre, no un
     // relleno de color (regla de superficies de `console/panel`).
     <section aria-labelledby={tituloId} className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-4 py-3.5")}>
-      <div className="mb-2.5 flex items-baseline gap-2.5">
+      <div className="mb-2.5 flex items-baseline gap-2">
         <h2 id={tituloId} className="text-tf-body font-semibold">
           {salida.titulo}
         </h2>

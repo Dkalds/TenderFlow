@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Pista } from "@/components/ui/pista";
-import { CHART_SERIES } from "@/lib/chart-colors";
+import { CHART_SERIES, SERIES_SOBRIAS } from "@/lib/chart-colors";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 
 import { FILAS_MARIPOSA, type FilaMariposa, type MetricaOrganos } from "../_hooks/use-organos-view";
@@ -99,7 +99,7 @@ export function OrganosMariposa({
               <TableHead className="w-[30%]">
                 <span className="inline-flex items-center gap-1.5">
                   <svg aria-hidden="true" className="h-2 w-2" viewBox="0 0 8 8">
-                    <rect width="8" height="8" rx="2" fill={CHART_SERIES[1]} />
+                    <rect width="8" height="8" rx="2" fill={SERIES_SOBRIAS[2]} />
                   </svg>
                   Importe
                 </span>
@@ -149,7 +149,7 @@ export function OrganosMariposa({
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2">
-                    <Ala pct={fila.pctImporte} lado="derecha" color={CHART_SERIES[1]} />
+                    <Ala pct={fila.pctImporte} lado="derecha" color={SERIES_SOBRIAS[2]} />
                     <span className="tf-tnum w-20 shrink-0 text-tf-meta font-semibold">
                       {formatCurrency(fila.importe)}
                     </span>

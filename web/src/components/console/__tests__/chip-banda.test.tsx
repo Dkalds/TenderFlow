@@ -56,15 +56,9 @@ describe("ChipBanda", () => {
     expect(screen.getByText("Tibia")).toHaveClass("h-5", "text-tf-micro");
   });
 
-  it("en el tema oscuro, «Caliente» pierde el relleno y el resto lo conserva", () => {
-    render(
-      <>
-        <ChipBanda banda="Caliente" />
-        <ChipBanda banda="Atractiva" />
-      </>,
-    );
-    expect(screen.getByText("Caliente")).toHaveClass("dark:bg-transparent");
-    expect(screen.getByText("Atractiva")).not.toHaveClass("dark:bg-transparent");
+  it("todas las bandas conservan el relleno en los dos temas", () => {
+    render(<ChipBanda banda="Caliente" />);
+    expect(screen.getByText("Caliente")).not.toHaveClass("dark:bg-transparent");
   });
 });
 
@@ -121,18 +115,11 @@ describe("contraste del chip sobre la tarjeta (4,5:1)", () => {
     expect(ratio(texto, tinte(texto, color(":root", "card"), 0.1))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(BANDAS.filter(([banda]) => banda !== "Caliente"))(
+  it.each(BANDAS)(
     "tema oscuro: %s sobre su tinte al 10 %%",
     (_banda, token) => {
       const texto = color(".dark", token);
       expect(ratio(texto, tinte(texto, color(".dark", "card"), 0.1))).toBeGreaterThanOrEqual(4.5);
     },
   );
-
-  it("tema oscuro: «Caliente» necesita ir sin relleno, y sin él pasa", () => {
-    const texto = color(".dark", "score-hot");
-    const tarjeta = color(".dark", "card");
-    expect(ratio(texto, tinte(texto, tarjeta, 0.1))).toBeLessThan(4.5);
-    expect(ratio(texto, tarjeta)).toBeGreaterThanOrEqual(4.5);
-  });
 });

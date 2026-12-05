@@ -95,7 +95,7 @@ function CommentItem({
   const name = authorLabel(comment);
 
   return (
-    <li className="flex gap-2.5 px-1 py-2">
+    <li className="flex gap-2 px-1 py-2">
       <CommentAvatar comment={comment} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">

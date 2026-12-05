@@ -21,8 +21,8 @@ import {
 
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle, Segmented } from "@/components/console/panel";
-import { getSeriesColor } from "@/lib/chart-colors";
-import { formatCurrency, formatNumber } from "@/lib/utils";
+import { SERIE_PRINCIPAL } from "@/lib/chart-colors";
+import { formatCurrency, formatMonth, formatNumber } from "@/lib/utils";
 
 import { modeloLabel, type ForecastResponse, type ForecastRow } from "../_hooks/forecast-series";
 import type { ForecastMetric } from "../_hooks/use-tendencias-view";
@@ -46,7 +46,7 @@ export function TendenciasForecast({
   onMetricChange: (metric: ForecastMetric) => void;
   isLoading: boolean;
 }) {
-  const color = getSeriesColor(1);
+  const color = SERIE_PRINCIPAL;
   const modelo = modeloLabel(forecast?.modelo);
   return (
     <Panel>
@@ -77,8 +77,8 @@ export function TendenciasForecast({
         <ChartErrorBoundary>
           <ResponsiveContainer width="100%" height={350}>
             <AreaChart accessibilityLayer data={data}>
-              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-              <XAxis dataKey="mes" tick={{ fontSize: 12 }} angle={-45} textAnchor="end" height={60} />
+              <CartesianGrid />
+              <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
               <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => metric === "sum" ? formatCurrency(v) : formatNumber(v)} />
               <Tooltip formatter={(value) => [metric === "sum" ? formatCurrency(value as number) : formatNumber(value as number), ""]} />
               {/* Banda aproximada */}

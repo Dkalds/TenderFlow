@@ -92,7 +92,7 @@ export function OrganosMapaChart({
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={ALTO_MAPA}>
         <ScatterChart accessibilityLayer margin={{ top: 12, right: 28, bottom: 8, left: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           {/* `allowDataOverflow` y dominio explícito, no `auto`: con `auto`,
               recharts añade un tick de 0 a un eje logarítmico. */}
           <XAxis
@@ -203,7 +203,7 @@ export function OrganosAdjudicatariosChart({ data }: { data: AdjudicatarioEntry[
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={280}>
         <BarChart accessibilityLayer data={data.slice(0, 10).reverse()} layout="vertical" margin={{ left: 120 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v: number) => formatCompactCurrency(v)} />
           <YAxis
             dataKey="nombre"
@@ -230,7 +230,7 @@ export function OrganosEstacionalidadChart({ data, height = 200 }: { data: Estac
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart accessibilityLayer data={data}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           <XAxis
             dataKey="mes_numero"
             tick={{ fontSize: 12 }}
