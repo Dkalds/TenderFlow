@@ -167,7 +167,7 @@ export function PriceScenariosPanel({
       )}
 
       <div
-        className={query.isPlaceholderData ? "space-y-3.5 opacity-60" : "space-y-3.5"}
+        className={query.isPlaceholderData ? "space-y-3 opacity-60" : "space-y-3"}
         aria-busy={query.isPlaceholderData || undefined}
       >
         {/* El lote se abrió, pero el pliego ya no lo publica: el `lote_id` que

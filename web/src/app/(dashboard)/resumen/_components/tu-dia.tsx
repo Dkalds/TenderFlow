@@ -141,6 +141,19 @@ export function TuDia() {
   const recortada =
     data?.pursuits_truncados || data?.tareas_truncadas || data?.senales_truncadas;
   const semanaVacia = !isPending && urgentes.length === 0;
+  // Sin nada que hacer, «Tu día» es una frase: dos ceros en caja y ocho días
+  // con una raya decían lo mismo que esa frase, en seis veces el alto.
+  const nadaPendiente =
+    semanaVacia &&
+    cifras != null &&
+    cifras.goNoGo === 0 &&
+    cifras.sinAccion === 0 &&
+    cifras.plazos === 0 &&
+    cifras.acciones === 0 &&
+    pasados === 0 &&
+    // Con la lista recortada los contadores pueden quedarse cortos: el aviso
+    // de abajo tiene que salir, no una frase que diga que no hay nada.
+    !recortada;
 
   return (
     <Panel className="flex min-w-0 flex-col gap-3">
@@ -182,6 +195,12 @@ export function TuDia() {
             error={error}
             onRetry={() => void refetch()}
           />
+        ) : nadaPendiente ? (
+          <p className="text-tf-body text-muted-foreground">
+            <span className="font-medium text-foreground">Nada pendiente esta semana.</span> Sin Go/No-Go por
+            decidir, sin oportunidades sin próximo paso y sin plazos en los próximos 7 días.{" "}
+            <EnlaceIr href="/radar">Buscar oportunidades en el Radar</EnlaceIr>
+          </p>
         ) : (
           <>
             <StatStrip columns={2}>

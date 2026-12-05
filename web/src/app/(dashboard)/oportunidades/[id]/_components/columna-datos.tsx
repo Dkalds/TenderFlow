@@ -32,7 +32,7 @@ export function ColumnaDatos({
       aria-label="Datos y próxima acción"
       // `top-4`: el mismo aire que el relleno del contenedor con scroll, así
       // que al fijarse no se mueve.
-      className="flex flex-col gap-3.5 xl:sticky xl:top-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start"
+      className="flex flex-col gap-3 xl:sticky xl:top-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start"
     >
       <FichaDatos
         pursuit={pursuit}

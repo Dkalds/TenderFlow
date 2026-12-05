@@ -64,7 +64,8 @@ export function TableroMetricas({
         hint="Licitaciones que quedan fuera de las dos cifras"
         value={metrics ? formatNumber(metrics.pipeline_sin_importe) : "—"}
         loading={cargando}
-        tono="warning"
+        // Un cero no es un aviso ni un logro: solo se colorea lo que hay.
+        tono={metrics?.pipeline_sin_importe ? "warning" : undefined}
       />
       <StatCell
         label="Ganadas · adjudicado"
@@ -75,7 +76,7 @@ export function TableroMetricas({
             : "—"
         }
         loading={cargando}
-        tono="success"
+        tono={metrics?.pursuits_won ? "success" : undefined}
       />
     </section>
   );

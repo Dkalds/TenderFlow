@@ -440,7 +440,7 @@ consola seguía con los valores del andamiaje:
 | D1 | Titulares | Fraunces como `--font-display` de toda la aplicación, declarada una vez en `lib/tipografia.ts`, y **solo a 15 px o más**; por debajo, sans. Space Grotesk, fuera |
 | D2 | Rótulos de dato | Sans, en frase, a 11 px (`ROTULO_DATO`), sin mono, sin versal y sin tracking. La versal queda solo en las cabeceras de columna (`CABECERA_COLUMNA`) |
 | D3 | Rail | Palabra completa en castellano bajo cada icono, rail de ~72 px, un icono distinto por espacio |
-| D4 | Puerta | Login, restablecer contraseña y 404 en el lenguaje de la portada: composición editorial a la izquierda y el formulario en un panel sólido; sin partículas, retícula, halo, cristal ni sombra. **Revisada el 2026-10-04:** la red de partículas vuelve, solo a `/login`, detrás de esta misma composición y con botón de pausa (`docs/frontend-motion.md`); lo demás sigue igual |
+| D4 | Puerta | Login, restablecer contraseña y 404 en el lenguaje de la portada: composición editorial a la izquierda y el formulario en un panel sólido; sin partículas, retícula, halo, cristal ni sombra. **Revisada el 2026-10-04:** la red de partículas vuelve, solo a `/login`, detrás de esta misma composición y con botón de pausa (`docs/frontend-motion.md`); lo demás sigue igual. **Revisada el 2026-12-05:** la red se retira otra vez, por decisión del dueño («Un acento, una tinta», abajo) |
 | D5 | IA | Sparkles, fuera de todo el código: la IA se nombra, no se adorna |
 | D6 | Errores | Mensaje humano, «Detalle técnico» plegado y Reintentar. **Un solo aviso por fallo**: lo que se pinta en línea no lanza además un toast |
 | D7 | Cifra KPI | 20 px en sans con cifras tabulares; `StatStrip`/`StatCell` es el KPI canónico |
@@ -1353,3 +1353,40 @@ real no se ha visto, porque Chromium no la emula. Y la celda «Activas» de
 creaba la clave de `/analytics/overview` antes que el `HydrationBoundary` de la
 página, y TanStack solo hidrata una clave existente en un efecto, que en el
 servidor no corre (`analyticsKeys.overview` en `lib/query-keys.ts`).
+
+## Un acento, una tinta (2026-12-05)
+
+Una auditoría de «aspecto de IA» sobre las pantallas renderizadas con datos
+sembrados (Resumen, Mercado, Competencia, Mi perfil, Oportunidades, Detalle en
+oscuro y login) encontró que la consola seguía pintando de color cosas que no
+avisaban de nada. El dueño pidió implementarla entera. Lo que cambió:
+
+- **Bandas de score con un solo acento.** Caliente es el único naranja
+  (`--score-hot`); Atractiva va en tinta (`--score-warm`) y Tibia y Descarte en
+  gris (`--score-cold`, `--score-skip`). Antes eran cuatro colores que
+  competían con el botón principal. `--urgency-low` pasa también a gris: lo que
+  no es urgente no lleva color. `ChipBanda` conserva el relleno en los dos
+  temas para todas las bandas (lo fija su test de contraste), y la imagen
+  Open Graph usa los mismos tonos.
+- **Gráficos sobrios.** Una serie es el naranja (`SERIE_PRINCIPAL`); varias
+  siguen naranja, tinta y gris (`SERIES_SOBRIAS`, `getSerieSobria`) y «el
+  resto» va en `SERIE_RESTO`. La rejilla es continua y del color de
+  `--divider`, sin línea de eje ni marcas, y los ticks van en `tf-micro`
+  con cifras tabulares, todo desde `globals.css` en vez de prop a prop. Los
+  meses del eje X salen cortos (`formatMonth(p, true)`) y las barras tienen
+  un ancho máximo.
+- **Un cero no lleva tono.** Las cifras de `StatCell` solo se pintan de
+  aviso o de éxito cuando hay algo que avisar (`tablero-metricas.tsx`, y la
+  variación interanual de `tendencias-kpis.tsx`, que a 0 % no es éxito).
+- **Resumen de arriba abajo.** Sin nada que cierre en 48 h, «Cierran en
+  48 h» es una línea encima de «Tu día» y no un panel con un 0 de titular;
+  «Tu día» sin nada pendiente es una frase con su enlace al Radar, sin
+  cifras a cero ni tira de días. El panel de cobertura de Tecnologías solo
+  sale cuando avisa de algo. Las filas usan mitades iguales.
+- **Espaciado en pasos enteros.** Por encima de 2 no hay medios pasos de
+  `gap`/`space` (regla 16 de `restriccionesDeAspecto`); se aplicó en 46
+  ficheros.
+- **Login sin partículas.** La red animada (D4, revisada el 2026-10-04) se
+  retira: la puerta es la composición editorial y el formulario, sin fondo en
+  movimiento. Sus tests se borraron con ella y `login/page.test.tsx` fija que
+  no vuelva un `canvas`.

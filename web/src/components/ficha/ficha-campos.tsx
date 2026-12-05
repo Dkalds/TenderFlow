@@ -127,14 +127,14 @@ export function FichaCalendario({ licitacion, className }: { licitacion: Licitac
       // Una columna igual por hito con `grid-flow-col` + `auto-cols-fr`, sin
       // contar los hitos en un `style`: la ficha se pinta en servidor y una CSP
       // sin `'unsafe-inline'` bloquea ese atributo (C2.8).
-      className={cn("flex flex-col gap-2.5 sm:grid sm:grid-flow-col sm:auto-cols-fr sm:gap-0", className)}
+      className={cn("flex flex-col gap-2 sm:grid sm:grid-flow-col sm:auto-cols-fr sm:gap-0", className)}
     >
       {hitos.map((hito, i) => {
         const siguiente = hitos[i + 1];
         // El tramo hasta el siguiente hito está recorrido si ese hito ya pasó.
         const recorrido = siguiente?.pasado ?? false;
         return (
-          <li key={hito.clave} className="flex items-center gap-2.5 sm:flex-col sm:items-stretch sm:gap-1.5">
+          <li key={hito.clave} className="flex items-center gap-2 sm:flex-col sm:items-stretch sm:gap-1.5">
             <span aria-hidden="true" className="flex flex-none items-center sm:flex-1">
               <span className={cn("h-2.5 w-2.5 flex-none rounded-full", clasePunto(hito))} />
               {siguiente && (

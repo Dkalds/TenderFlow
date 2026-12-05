@@ -11,7 +11,7 @@ import {
   Cell,
 } from "recharts";
 import { PanelEmpty } from "@/components/console/panel";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn, formatNumber, formatMonth } from "@/lib/utils";
 import { ChartTooltip } from "@/components/charts/chart-tooltip";
 
 interface WaterfallPoint {
@@ -64,19 +64,19 @@ export function WaterfallChart({
     <div role="img" aria-label={ariaLabel} className={cn("w-full", className)}>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart accessibilityLayer data={transformed} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
-          <XAxis dataKey="period" tick={{ fontSize: 12 }} />
+          <XAxis dataKey="period" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
           <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => formatNumber(v)} />
           <Tooltip
             content={({ active, payload }) => {
               if (!active || !payload?.length) return null;
               const d = payload[0]?.payload as TransformedPoint;
-              const deltaColor = d.isPositive
-                ? "hsl(var(--success))"
-                : "hsl(var(--destructive))";
+              // Subida en el acento y bajada en gris, como las barras; el signo
+              // va escrito en la cifra.
+              const deltaColor = d.isPositive ? "hsl(var(--primary))" : "hsl(var(--muted-foreground))";
               return (
                 <ChartTooltip
                   active
-                  label={d.period}
+                  label={formatMonth(d.period)}
                   payload={[
                     {
                       name: "Delta",
@@ -98,7 +98,7 @@ export function WaterfallChart({
             {transformed.map((entry, index) => (
               <Cell
                 key={index}
-                fill={entry.isPositive ? "hsl(var(--success))" : "hsl(var(--destructive))"}
+                fill={entry.isPositive ? "hsl(var(--primary))" : "hsl(var(--muted-foreground))"}
               />
             ))}
           </Bar>

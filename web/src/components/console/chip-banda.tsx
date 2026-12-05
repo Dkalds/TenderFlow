@@ -13,16 +13,15 @@ import { cn } from "@/lib/utils";
  *
  * Solo pinta lo que da la API (la banda): ADR-014.
  *
- * Contraste: el texto va en el color de la banda sobre su tinte al 10 %. En el
- * tema oscuro, `--score-hot` sobre su propio tinte baja de 4,5:1 (4,16:1
- * medido), así que Caliente pierde el relleno en oscuro y se queda en borde y
- * texto (4,51:1). El resto de bandas pasa con relleno en los dos temas.
+ * Contraste: el texto va en el color de la banda sobre su tinte al 10 %, y
+ * pasa 4,5:1 en los dos temas. Con el rojo de antes, Caliente perdía el relleno
+ * en oscuro; con el naranja de marca (2026-12-05) ya no hace falta.
  */
 
 /* Cadenas completas y estáticas: el JIT de Tailwind solo ve lo que está escrito. */
 const CLASE_BANDA = {
   Caliente:
-    "border-[hsl(var(--score-hot)/0.3)] bg-[hsl(var(--score-hot)/0.1)] text-[hsl(var(--score-hot))] dark:bg-transparent",
+    "border-[hsl(var(--score-hot)/0.3)] bg-[hsl(var(--score-hot)/0.1)] text-[hsl(var(--score-hot))]",
   Atractiva: "border-[hsl(var(--score-warm)/0.3)] bg-[hsl(var(--score-warm)/0.1)] text-[hsl(var(--score-warm))]",
   Tibia: "border-[hsl(var(--score-cold)/0.3)] bg-[hsl(var(--score-cold)/0.1)] text-[hsl(var(--score-cold))]",
   Descarte: "border-[hsl(var(--score-skip)/0.3)] bg-[hsl(var(--score-skip)/0.1)] text-[hsl(var(--score-skip))]",

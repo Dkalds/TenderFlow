@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 export default function ResumenLoading() {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-11 flex-none flex-wrap items-center gap-x-2.5 gap-y-2 px-4 py-1.5">
+      <div className="flex min-h-11 flex-none flex-wrap items-center gap-x-2 gap-y-2 px-4 py-1.5">
         <Skeleton className="h-4 w-24 rounded-sm" />
         {/* Asistente */}
         <Skeleton className="h-9 w-full rounded-md sm:ml-auto sm:w-[380px]" />

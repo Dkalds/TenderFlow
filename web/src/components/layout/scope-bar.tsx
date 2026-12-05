@@ -95,7 +95,7 @@ const RETRASO_BUSQUEDA_MS = 300;
  * desplaza lo dibuja el borde de scroll (`scroll-edge.tsx`).
  */
 const CABECERA =
-  "sticky top-0 z-30 flex h-[52px] flex-none [scrollbar-width:none] items-center gap-2.5 overflow-x-auto bg-background px-3.5 max-md:h-12 max-md:px-3 [&::-webkit-scrollbar]:hidden";
+  "sticky top-0 z-30 flex h-[52px] flex-none [scrollbar-width:none] items-center gap-2 overflow-x-auto bg-background px-3.5 max-md:h-12 max-md:px-3 [&::-webkit-scrollbar]:hidden";
 
 export function ScopeBar() {
   const pathname = usePathname();

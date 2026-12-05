@@ -86,7 +86,7 @@ const ETIQUETA: Record<EstadoPaso, string> = {
 // En móvil la fila se parte en dos: el título con su estado arriba y lo que
 // gana el paso debajo, alineado con el título (`pl-29.5`: chip, icono y sus
 // huecos). En una línea, a 375 px, «lo que gana» quedaba en tres letras.
-const FILA = "flex items-center gap-2.5 px-3.5 py-2 max-md:flex-wrap max-md:gap-y-0.5 max-md:py-2.5";
+const FILA = "flex items-center gap-2 px-3.5 py-2 max-md:flex-wrap max-md:gap-y-0.5 max-md:py-2.5";
 
 function ContenidoFila({ paso }: { paso: PasoDerivado }) {
   const Icon = paso.icon;

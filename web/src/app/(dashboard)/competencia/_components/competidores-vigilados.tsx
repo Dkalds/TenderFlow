@@ -90,7 +90,7 @@ export function CompetidoresVigilados() {
       ) : (
         <div className="space-y-4">
           <div>
-            <p className="mb-2 flex flex-wrap gap-x-3.5 gap-y-1 text-tf-micro text-muted-foreground">
+            <p className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-tf-micro text-muted-foreground">
               {(Object.keys(TIPO_ETIQUETA) as Senal["tipo"][]).map((tipo) => (
                 <span key={tipo} className="inline-flex items-center gap-1.5">
                   <Icono tipo={tipo} />
@@ -99,7 +99,7 @@ export function CompetidoresVigilados() {
               ))}
             </p>
             {/* El orden es el del backend: más adjudicaciones primero. */}
-            <ul aria-label="Empresas vigiladas" className="space-y-2.5">
+            <ul aria-label="Empresas vigiladas" className="space-y-2">
               {carriles.map((carril) => (
                 <li key={carril.empresa_id}>
                   <div className="flex min-w-0 items-baseline justify-between gap-3">
@@ -149,7 +149,7 @@ export function CompetidoresVigilados() {
                 {senales.map((s, i) => (
                   <li
                     key={`${s.tipo}-${s.empresa_id}-${s.licitacion_id ?? i}`}
-                    className="flex items-start gap-2.5 py-2 first:pt-0 last:pb-0"
+                    className="flex items-start gap-2 py-2 first:pt-0 last:pb-0"
                   >
                     <span className="mt-1 flex-none">
                       <Icono tipo={s.tipo} />

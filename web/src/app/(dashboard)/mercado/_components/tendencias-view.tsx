@@ -53,12 +53,9 @@ export default function TendenciasView() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="sr-only">Tendencias</h1>
-        <p className="text-tf-meta text-muted-foreground">
-          Cuánto se publica y por cuánto importe, mes a mes.
-        </p>
-      </div>
+      {/* Sin frase propia: la cabecera de Mercado ya dice qué se mide, y
+          aquí la repetía con otras palabras. */}
+      <h1 className="sr-only">Tendencias</h1>
 
       <TendenciasKpis
         totalCount={totalCount}

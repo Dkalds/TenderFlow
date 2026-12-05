@@ -33,14 +33,14 @@ export function TendenciasKpis({
       <StatCell
         label="Variación interanual (licitaciones)"
         value={yoyCount != null ? `${yoyCount >= 0 ? "+" : ""}${formatPercent(yoyCount)}` : EMPTY}
-        tono={yoyCount == null ? undefined : yoyCount >= 0 ? "success" : "destructive"}
+        tono={yoyCount == null || yoyCount === 0 ? undefined : yoyCount > 0 ? "success" : "destructive"}
         hint={yoyCount == null ? "Hace falta el año anterior completo" : undefined}
         loading={isLoading}
       />
       <StatCell
         label="Variación interanual (importe)"
         value={yoyImporte != null ? `${yoyImporte >= 0 ? "+" : ""}${formatPercent(yoyImporte)}` : EMPTY}
-        tono={yoyImporte == null ? undefined : yoyImporte >= 0 ? "success" : "destructive"}
+        tono={yoyImporte == null || yoyImporte === 0 ? undefined : yoyImporte > 0 ? "success" : "destructive"}
         hint={yoyImporte == null ? "Hace falta el año anterior completo" : undefined}
         loading={isLoading}
       />

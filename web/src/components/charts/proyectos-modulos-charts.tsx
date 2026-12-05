@@ -83,7 +83,7 @@ export function CategoriasBarChart({ data }: { data: CategoriaBarEntry[] }) {
           />
           <Bar
             dataKey="count"
-            fill={CHART_SERIES[1]}
+            fill={CHART_SERIES[0]}
             radius={[0, 4, 4, 0]}
           />
         </BarChart>
@@ -162,7 +162,7 @@ export function TipoEstadoStackedChart({
         height={Math.max(320, data.length * 42)}
       >
         <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 120 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           <XAxis type="number" tick={{ fontSize: 11 }} />
           <YAxis dataKey="tipo" type="category" width={110} tick={{ fontSize: 11 }} />
           <Tooltip formatter={(v, name) => [formatNumber(v as number), name as string]} />

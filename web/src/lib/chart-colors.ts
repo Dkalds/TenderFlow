@@ -23,6 +23,25 @@ export const CHART_SERIES = [
   "hsl(var(--chart-10))",
 ] as const;
 
+/**
+ * Un solo acento (2026-12-05): lo que se mide va en naranja y lo que se compara
+ * con ello, en tinta y gris. Para gráficos de una serie, de una serie con su
+ * contraste (cuenta frente a importe) y repartos donde manda la primera. Los
+ * diez tonos de `CHART_SERIES` quedan para lo categórico de verdad (muchas
+ * tecnologías o CPV a la vez), donde el color es la única forma de separarlas.
+ */
+export const SERIE_PRINCIPAL = CHART_SERIES[0];
+export const SERIES_SOBRIAS = [SERIE_PRINCIPAL, "hsl(var(--foreground))", "hsl(var(--muted-foreground))"] as const;
+
+/** «El resto»: el gris medio de `chart-8`, más claro que cualquier serie sobria. */
+export const SERIE_RESTO = CHART_SERIES[7];
+
+/** Serie `i` de la paleta sobria: naranja la primera, después tinta y gris alternos. */
+export function getSerieSobria(i: number): string {
+  if (i <= 0) return SERIES_SOBRIAS[0];
+  return SERIES_SOBRIAS[1 + ((i - 1) % 2)];
+}
+
 /** Color for series index `i`, wrapping around the palette. */
 export function getSeriesColor(i: number): string {
   const n = CHART_SERIES.length;

@@ -135,7 +135,7 @@ export function ScoreDesglose({
       )}
 
       {filas.map(([dim, valor]) => (
-        <div key={dim} className="grid grid-cols-[96px_1fr_30px] items-center gap-2.5">
+        <div key={dim} className="grid grid-cols-[96px_1fr_30px] items-center gap-2">
           <span className="text-tf-meta text-muted-foreground">{DESGLOSE_LABELS[dim] ?? dim}</span>
           <span
             role="progressbar"

@@ -11,8 +11,8 @@ import {
   Legend,
 } from "recharts";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
-import { getSeriesColor } from "@/lib/chart-colors";
-import { formatCurrency, formatNumber, formatCompactCurrency } from "@/lib/utils";
+import { SERIE_PRINCIPAL, SERIES_SOBRIAS } from "@/lib/chart-colors";
+import { formatCurrency, formatNumber, formatCompactCurrency, formatMonth } from "@/lib/utils";
 
 /* ── Types ─────────────────────────────────────────────────────── */
 
@@ -41,8 +41,8 @@ export function CalendarioMonthlyChart({
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={300}>
         <BarChart accessibilityLayer data={data}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-          <XAxis dataKey="mes" tick={{ fontSize: 12 }} />
+          <CartesianGrid />
+          <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
           <YAxis yAxisId="left" tick={{ fontSize: 12 }} />
           <YAxis
             yAxisId="right"
@@ -56,8 +56,8 @@ export function CalendarioMonthlyChart({
             }
           />
           <Legend />
-          <Bar yAxisId="left" dataKey="count" fill={getSeriesColor(1)} radius={[4, 4, 0, 0]} name={etiqueta} />
-          <Bar yAxisId="right" dataKey="importe" fill={getSeriesColor(5)} radius={[4, 4, 0, 0]} name="Importe" />
+          <Bar yAxisId="left" dataKey="count" fill={SERIE_PRINCIPAL} maxBarSize={28} radius={[4, 4, 0, 0]} name={etiqueta} />
+          <Bar yAxisId="right" dataKey="importe" fill={SERIES_SOBRIAS[2]} maxBarSize={28} radius={[4, 4, 0, 0]} name="Importe" />
         </BarChart>
       </ResponsiveContainer>
     </ChartErrorBoundary>
@@ -69,11 +69,11 @@ export function CalendarioDowChart({ data }: { data: DowEntry[] }) {
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={200}>
         <BarChart accessibilityLayer data={data}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           <XAxis dataKey="dia" tick={{ fontSize: 12 }} />
           <YAxis tick={{ fontSize: 12 }} />
           <Tooltip />
-          <Bar dataKey="promedio" fill={getSeriesColor(4)} radius={[4, 4, 0, 0]} name="Promedio diario" />
+          <Bar dataKey="promedio" fill={SERIE_PRINCIPAL} maxBarSize={28} radius={[4, 4, 0, 0]} name="Promedio diario" />
         </BarChart>
       </ResponsiveContainer>
     </ChartErrorBoundary>

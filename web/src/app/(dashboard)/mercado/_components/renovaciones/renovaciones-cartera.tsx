@@ -58,7 +58,7 @@ export function RenovacionesCartera({
         <ChartErrorBoundary>
           <ResponsiveContainer width="100%" height={ALTO}>
             <BarChart accessibilityLayer data={topCartera} layout="vertical" margin={{ left: 120 }}>
-              <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+              <CartesianGrid horizontal={false} />
               <XAxis type="number" tickFormatter={(v: number) => formatCompactCurrency(v)} fontSize={11} />
               <YAxis type="category" dataKey="empresa" width={120} fontSize={11} />
               <Tooltip formatter={(value) => [formatCurrency(Number(value ?? 0)), "Importe en juego"]} />

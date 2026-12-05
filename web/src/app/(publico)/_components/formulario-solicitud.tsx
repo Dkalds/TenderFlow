@@ -110,7 +110,7 @@ export function FormularioSolicitud() {
       {/* El consentimiento es obligatorio en el navegador y en el servidor: un
           checkbox sin marcar ni siquiera se envía, y el endpoint rechaza el
           envío si no llega. Sin él no hay base para guardar un dato de contacto. */}
-      <label className="text-muted-foreground mt-5 flex items-start gap-2.5 text-xs leading-relaxed">
+      <label className="text-muted-foreground mt-5 flex items-start gap-2 text-xs leading-relaxed">
         {/* `aria-labelledby` y no `aria-label`: el nombre accesible tiene que
             ser el mismo texto que se ve (WCAG 2.5.3), y así lo es literalmente. */}
         <input

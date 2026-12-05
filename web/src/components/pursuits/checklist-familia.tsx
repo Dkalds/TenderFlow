@@ -203,7 +203,7 @@ export function ChecklistFamilia({
     // no vuelve a tocar el atributo y plegarla a mano se respeta. Las citas
     // del pliego sí van plegadas, como en la pestaña Pliego.
     <details open={abierta} className="rounded-xl border border-divider bg-card px-3 py-2.5">
-      <summary className="flex cursor-pointer flex-wrap items-center gap-2.5">
+      <summary className="flex cursor-pointer flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 text-tf-body font-semibold">{familia.etiqueta}</span>
         {familia.fuente === "placsp" && (
           <Badge variant="info" size="sm" className="flex-none">

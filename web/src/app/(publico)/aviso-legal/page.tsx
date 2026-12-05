@@ -234,7 +234,7 @@ export default function AvisoLegal() {
       {pendientes.length > 0 ? (
         <p
           role="note"
-          className="border-warning/30 bg-warning/5 mt-6 flex items-start gap-2.5 rounded-md border p-4 text-sm"
+          className="border-warning/30 bg-warning/5 mt-6 flex items-start gap-2 rounded-md border p-4 text-sm"
         >
           <TriangleAlert className="text-warning mt-0.5 h-4 w-4 flex-none" aria-hidden="true" />
           <span>

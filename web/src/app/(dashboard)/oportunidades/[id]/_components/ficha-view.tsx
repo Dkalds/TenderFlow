@@ -178,7 +178,7 @@ export function FichaOportunidad() {
       <header className="border-divider bg-card flex-none border-b px-4 pt-3.5">
         {/* Bajo `md` las acciones van debajo del título: en la misma fila sus
             ~290px dejaban el título a una palabra por línea. */}
-        <div className="flex flex-col gap-2.5 md:flex-row md:items-start md:gap-3">
+        <div className="flex flex-col gap-2 md:flex-row md:items-start md:gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
               <span className="text-muted-foreground font-mono text-tf-micro">{pursuit.licitacion_id}</span>
@@ -234,7 +234,7 @@ export function FichaOportunidad() {
         <div {...panelDePestana("ficha", tab)} className="rounded-md">
           {tab === "resumen" ? (
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-              <div className="flex min-w-0 flex-col gap-3.5">
+              <div className="flex min-w-0 flex-col gap-3">
                 {/* Cierre asistido: sólo aparece cuando la ingesta ya conoce una
                     adjudicación de este expediente. */}
                 {pursuit.adjudicacion && <AdjudicacionDetectada pursuit={pursuit} />}
@@ -258,7 +258,7 @@ export function FichaOportunidad() {
 
               {/* El trabajo de la oferta, lo que ha pasado y, plegados, la
                   matriz ponderada y el formulario entero. */}
-              <div className="flex min-w-0 flex-col gap-3.5 xl:col-start-1">
+              <div className="flex min-w-0 flex-col gap-3 xl:col-start-1">
                 <KitPresentacionPanel pursuitId={pursuit.id} organizationId={pursuit.organization_id} />
                 <HistorialFicha pursuit={pursuit} miembros={miembros.data ?? []} />
                 <MatrizPlegada pursuit={pursuit} />

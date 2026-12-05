@@ -26,7 +26,7 @@ const DESVANECIDO = [
 
 export function RadarEsqueleto({ barras }: { barras: 5 | 9 }) {
   return (
-    <div className="flex flex-col gap-2.5 p-3.5">
+    <div className="flex flex-col gap-2 p-3.5">
       {DESVANECIDO.slice(0, barras).map((opacidad) => (
         <span key={opacidad} className={cn("tf-shimmer block h-11 rounded-md", opacidad)} />
       ))}

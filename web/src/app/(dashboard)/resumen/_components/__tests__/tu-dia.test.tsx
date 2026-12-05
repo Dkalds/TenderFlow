@@ -170,4 +170,61 @@ describe("TuDia", () => {
     expect(dias.filter((dia) => /: 1 compromiso$/.test(dia.textContent ?? ""))).toHaveLength(1);
     expect(celda("Go/No-Go pendientes").closest("a")).toHaveAttribute("href", "/mi-pipeline?filtro=go_no_go");
   });
+
+  it("sin nada pendiente es una frase, sin cifras a cero ni tira de días", () => {
+    agendaState.data = payload({
+      items: [],
+      contadores: {
+        plazo_semana: 0,
+        plazo_semana_importe_eur: 0,
+        accion_vencida: 0,
+        go_no_go: 0,
+        sin_paso: 0,
+        plazo_pasado: 0,
+      },
+    });
+    render(<TuDia />);
+
+    expect(screen.getByText("Nada pendiente esta semana.")).toBeInTheDocument();
+    expect(screen.queryByText("Go/No-Go pendientes")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Próximos 7 días" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Buscar oportunidades en el Radar/ })).toHaveAttribute("href", "/radar");
+  });
+
+  it("con la lista recortada no dice que no hay nada: avisa de que faltan", () => {
+    agendaState.data = payload({
+      items: [],
+      pursuits_truncados: true,
+      contadores: {
+        plazo_semana: 0,
+        plazo_semana_importe_eur: 0,
+        accion_vencida: 0,
+        go_no_go: 0,
+        sin_paso: 0,
+        plazo_pasado: 0,
+      },
+    });
+    render(<TuDia />);
+
+    expect(screen.queryByText("Nada pendiente esta semana.")).not.toBeInTheDocument();
+    expect(screen.getByText(/Hay más compromisos de los que caben en la lista/)).toBeInTheDocument();
+  });
+
+  it("con un plazo pasado no se resume: el aviso de cerrarlo sigue saliendo", () => {
+    agendaState.data = payload({
+      items: [PASADO],
+      contadores: {
+        plazo_semana: 0,
+        plazo_semana_importe_eur: 0,
+        accion_vencida: 0,
+        go_no_go: 0,
+        sin_paso: 0,
+        plazo_pasado: 1,
+      },
+    });
+    render(<TuDia />);
+
+    expect(screen.queryByText("Nada pendiente esta semana.")).not.toBeInTheDocument();
+    expect(screen.getByText("1 oportunidad sigue abierta y ya no admite oferta.")).toBeInTheDocument();
+  });
 });

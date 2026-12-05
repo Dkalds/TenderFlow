@@ -158,7 +158,7 @@ export function CompetidoresMapaChart({
             logarítmica); el gráfico se monta de nuevo en vez de interpolar
             entre dos planos que no tienen nada que ver. */}
         <ScatterChart key={lente} accessibilityLayer margin={{ top: 12, right: 28, bottom: 26, left: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           {lente === "precio" ? (
             <XAxis
               type="number"

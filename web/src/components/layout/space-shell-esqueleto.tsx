@@ -29,7 +29,7 @@ export function SpaceShellEsqueleto({
     <div data-slot="space-shell-esqueleto" className="flex h-full min-h-0 flex-col">
       <div
         className={cn(
-          "flex h-11 flex-none items-center gap-2.5 overflow-hidden px-4",
+          "flex h-11 flex-none items-center gap-2 overflow-hidden px-4",
           bleed && "border-divider border-b",
         )}
       >

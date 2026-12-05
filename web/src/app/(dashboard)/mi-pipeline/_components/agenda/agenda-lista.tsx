@@ -132,7 +132,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
           </span>
         )}
         <div className="flex-1" />
-        <div className="hidden items-center gap-2.5 md:flex">
+        <div className="hidden items-center gap-2 md:flex">
           {atajos.map((shortcut) => (
             <span
               key={shortcut.key}
@@ -156,7 +156,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
         className="relative min-h-[240px] md:min-h-0 md:flex-1 md:overflow-y-auto"
       >
         {isLoading ? (
-          <div className="flex flex-col gap-2.5 p-3.5">
+          <div className="flex flex-col gap-2 p-3.5">
             {Array.from({ length: 8 }, (_, index) => (
               <Skeleton key={index} className="h-10 rounded-md" />
             ))}

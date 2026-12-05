@@ -148,6 +148,29 @@ export function ColaCierre({
     return { filas: proximasACerrar(items, ahora, caben), horas: horasEnVentana(items, ahora) };
   }, [cola.data?.items, caben]);
 
+  // Sin nada que cierre, la cola es una línea y no un panel con un cero de
+  // titular: un 0 enorme pesaba lo mismo que una urgencia de verdad.
+  if (!hayCola && !loading) {
+    return (
+      <section
+        aria-labelledby="resumen-cola-cierre"
+        className={cn(SUPERFICIE_PANEL, "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5", className)}
+      >
+        <h2 id="resumen-cola-cierre" className="text-tf-body font-semibold">
+          Cierran en 48 h
+        </h2>
+        <p className="flex min-w-0 items-center gap-1.5 text-tf-meta text-muted-foreground">
+          <Check className="h-3.5 w-3.5 flex-none" aria-hidden="true" />
+          <span>Nada vence en las próximas 48 horas</span>
+          {activas != null && <span className="tf-tnum">· {formatNumber(activas)} activas</span>}
+        </p>
+        <EnlaceIr href={href} className="ml-auto flex-none">
+          Ver la cola de cierre
+        </EnlaceIr>
+      </section>
+    );
+  }
+
   return (
     <section
       aria-labelledby="resumen-cola-cierre"
@@ -187,13 +210,6 @@ export function ColaCierre({
           Ver la cola de cierre
         </EnlaceIr>
       </div>
-
-      {!hayCola && !loading && (
-        <div className="flex items-center gap-2 py-3">
-          <Check className="h-3.5 w-3.5 flex-none text-success" aria-hidden="true" />
-          <span className="text-tf-meta text-muted-foreground">Nada vence en las próximas 48 horas</span>
-        </div>
-      )}
 
       {cargandoFilas &&
         Array.from({ length: VISIBLES }, (_, index) => (

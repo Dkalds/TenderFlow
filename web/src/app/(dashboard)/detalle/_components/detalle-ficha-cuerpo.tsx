@@ -97,7 +97,7 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
       aria-labelledby={idTitulo}
       className="mx-auto flex w-full max-w-[1360px] flex-col gap-5 px-4 py-5 md:px-6"
     >
-      <header className="flex flex-col gap-2.5">
+      <header className="flex flex-col gap-2">
         <FichaEstado licitacion={l} />
         <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
           <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-1.5">

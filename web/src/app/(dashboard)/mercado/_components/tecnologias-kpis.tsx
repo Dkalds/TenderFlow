@@ -5,8 +5,8 @@
  *
  * La segunda no es decorado: `sin_clasificar` es la métrica que dice cuánto del
  * corpus queda fuera de todo lo que la vista pinta encima, y por eso lleva su
- * denominador al lado y un CTA a la cola de etiquetado. Por debajo del 70 %
- * clasificado se pone en ámbar.
+ * denominador al lado y un CTA a la cola de etiquetado. Solo sale cuando avisa:
+ * por debajo del 70 % clasificado (en ámbar) o sin total con que medirla.
  */
 
 import Link from "next/link";
@@ -70,6 +70,13 @@ export function TecnologiasCobertura({
   // La cola de etiquetado es de Ops (solo administración): a los demás el
   // botón los llevaba a una pantalla que no pueden abrir.
   const isAdmin = useAdmin();
+
+  // Con buena cobertura el panel solo repetía la pista de «Tecnologías
+  // detectadas» («N licitaciones sin clasificar») a todo el ancho. Sale cuando
+  // tiene algo que avisar: por debajo del 70 %, o sin total con que medirla.
+  // Mientras carga tampoco: un panel que sale con «…» y luego se va empujaba
+  // todo lo de debajo en cada carga.
+  if (!data || (!low && pctClasificado != null)) return null;
 
   return (
     <Panel

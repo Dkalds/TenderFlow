@@ -108,7 +108,7 @@ export function SociosUte({ cpv, ccaa }: { cpv: string | null | undefined; ccaa:
       {socios.length === 0 ? (
         <PanelEmpty size="sm" hint={data.sin_resultados ?? "Sin empresas que sugerir en este segmento."} />
       ) : (
-        <ul className="flex flex-col gap-2.5" aria-label="Socios sugeridos">
+        <ul className="flex flex-col gap-2" aria-label="Socios sugeridos">
           {socios.map((socio) => (
             <li key={socio.empresa_key} className="rounded-md border border-divider px-2.5 py-2">
               <div className="flex items-baseline justify-between gap-2">

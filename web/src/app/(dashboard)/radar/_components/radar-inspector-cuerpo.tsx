@@ -98,7 +98,7 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
           </p>
         ) : (
           desglose.map(([key, value]) => (
-            <div key={key} className="grid grid-cols-[96px_1fr_30px] items-center gap-2.5">
+            <div key={key} className="grid grid-cols-[96px_1fr_30px] items-center gap-2">
               <span className="text-tf-meta text-muted-foreground">{DESGLOSE_LABELS[key] ?? key}</span>
               {/* Sin transición: la barra se pinta ya en su valor. El inspector
                   se monta de nuevo por expediente, y una barra que se desliza
@@ -118,7 +118,7 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
       <SectionTitle as="h3">Línea de tiempo</SectionTitle>
       <div className="mb-5.5 flex flex-col">
         {events.map((event, index) => (
-          <div key={event.label} className="grid grid-cols-[14px_1fr] items-start gap-2.5">
+          <div key={event.label} className="grid grid-cols-[14px_1fr] items-start gap-2">
             <div className="flex h-full flex-col items-center">
               <span
                 className={cn(

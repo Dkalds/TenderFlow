@@ -153,11 +153,11 @@ export default function FichaCuentaPage() {
           también. */}
       <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-8">
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-          <div className="flex min-w-0 flex-col gap-3.5">
+          <div className="flex min-w-0 flex-col gap-3">
             <BloquePublicaciones bloque={ficha.publicaciones} />
             <BloqueVencimientos bloque={ficha.vencimientos} />
           </div>
-          <aside className="flex min-w-0 flex-col gap-3.5">
+          <aside className="flex min-w-0 flex-col gap-3">
             <OrganosCuenta cuenta={cuenta} puedeEscribir={puedeEscribir} />
             <BloqueOportunidades bloque={ficha.oportunidades} />
           </aside>

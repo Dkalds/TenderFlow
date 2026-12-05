@@ -16,7 +16,7 @@ import {
   Area,
 } from "recharts";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
-import { formatCurrency, formatNumber, formatPercent, formatCompactCurrency } from "@/lib/utils";
+import { formatCurrency, formatNumber, formatPercent, formatCompactCurrency, formatMonth } from "@/lib/utils";
 import { getSeriesColor } from "@/lib/chart-colors";
 
 /* ── Types ─────────────────────────────────────────────────────── */
@@ -55,8 +55,8 @@ export function TecnologiasEvolutionChart({
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={340}>
         <AreaChart accessibilityLayer data={data}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-          <XAxis dataKey="mes" tick={{ fontSize: 11 }} />
+          <CartesianGrid />
+          <XAxis dataKey="mes" tickFormatter={(m: string) => formatMonth(m, true)} minTickGap={16} />
           <YAxis
             tick={{ fontSize: 11 }}
             tickFormatter={(v: number) =>
@@ -99,7 +99,7 @@ export function TecnologiasVolumeBarChart({
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={Math.max(300, data.length * 28)}>
         <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 110 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           <XAxis type="number" tick={{ fontSize: 11 }} />
           <YAxis dataKey="tecnologia" type="category" width={100} tick={{ fontSize: 11 }} />
           <Tooltip
@@ -130,7 +130,7 @@ export function TecnologiasImporteBarChart({
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={Math.max(300, data.length * 28)}>
         <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 110 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           <XAxis
             type="number"
             tick={{ fontSize: 11 }}
@@ -197,7 +197,7 @@ export function TecnologiasGeoBarChart({
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={Math.max(360, data.length * 34)}>
         <BarChart accessibilityLayer data={data} layout="vertical" margin={{ left: 90 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
+          <CartesianGrid />
           <XAxis type="number" tick={{ fontSize: 11 }} />
           <YAxis dataKey="ccaa" type="category" width={84} tick={{ fontSize: 10 }} />
           <Tooltip formatter={(v, name) => [formatNumber(v as number), name as string]} />

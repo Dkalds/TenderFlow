@@ -57,7 +57,7 @@ export function RitmoChart({ serie, serieTruncada, ventana, onDia }: RitmoChartP
           <ChartErrorBoundary>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart accessibilityLayer data={serie} margin={{ top: 8, right: 8, bottom: 4, left: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
+                <CartesianGrid vertical={false} />
                 {/* Sábados y domingos, en una banda tenue detrás de sus barras: el
                     mercado casi no publica en fin de semana, y sin la banda esas
                     barras bajas se leían como un bache. Va antes que las barras
