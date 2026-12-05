@@ -263,8 +263,12 @@ export const investigadorKeys = {
 
 export const watchlistKeys = {
   items: ["watchlist-items"] as const,
+  /** Prefijo de los listados de reglas: invalidarlo los refresca en cualquier organización. */
   rules: ["watchlist-rules"] as const,
-  combined: (ruleIds: string) => ["watchlist-combined", ruleIds] as const,
+  /** Las reglas de la organización activa (`GET /watchlist/rules?organization_id=`). */
+  reglasDe: (organizationId: OrganizacionDeClave) => ["watchlist-rules", organizationId] as const,
+  combined: (organizationId: OrganizacionDeClave, ruleIds: string) =>
+    ["watchlist-combined", organizationId, ruleIds] as const,
   /** Empresas seguidas (`GET /competitive/watchlist`). */
   empresas: ["watchlist-empresas"] as const,
 };

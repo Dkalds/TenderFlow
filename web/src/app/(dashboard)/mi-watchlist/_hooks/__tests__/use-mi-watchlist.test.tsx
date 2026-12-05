@@ -139,6 +139,40 @@ describe("useMiWatchlist", () => {
     await waitFor(() => expect(result.current.editingRule).toBeNull());
   });
 
+  it("con un equipo activo, lista, edita, borra y busca coincidencias en ese equipo", async () => {
+    // La campana avisa de las reglas de la organización activa: si Mi Watchlist
+    // las creara en la personal, quien tiene un equipo no se enteraría nunca (CU-29).
+    const comoSiempre = fetchMock.getMockImplementation() as (...call: unknown[]) => Promise<Response>;
+    fetchMock.mockImplementation((...call: unknown[]) => {
+      const url = callUrl(call);
+      if (url === "/api/v1/organizations") {
+        return Promise.resolve(
+          jsonResponse([
+            { id: 3, name: "Yo", is_personal: true, role: "owner", created_at: "2026-01-01T00:00:00Z" },
+            { id: 7, name: "Equipo", is_personal: false, role: "owner", created_at: "2026-01-01T00:00:00Z" },
+          ]),
+        );
+      }
+      if (url === "/api/v1/watchlist/rules?organization_id=7") {
+        return Promise.resolve(jsonResponse({ items: [regla(1, true)] }));
+      }
+      return comoSiempre(...call);
+    });
+    const { result } = montar();
+    await waitFor(() => expect(result.current.ruleCount).toBe(1));
+
+    act(() => result.current.updateRule(1, { ...regla(1, true) } as never));
+    act(() => result.current.deleteRule(1));
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => callMethod(c) === "DELETE")).toBe(true));
+
+    const put = fetchMock.mock.calls.find((c) => callMethod(c) === "PUT")!;
+    expect(JSON.parse(String((put[1] as RequestInit).body))).toMatchObject({ organization_id: 7 });
+    const borrado = fetchMock.mock.calls.find((c) => callMethod(c) === "DELETE")!;
+    expect(callUrl(borrado)).toBe("/api/v1/watchlist/rules/1?organization_id=7");
+    const coincidencias = fetchMock.mock.calls.map((c) => callUrl(c)).filter((u) => u.includes("/matches"));
+    expect(coincidencias).toEqual(["/api/v1/watchlist/rules/1/matches?limit=20&organization_id=7"]);
+  });
+
   it("«Nueva regla» sin palabra clave no crea nada", async () => {
     const { result } = montar();
     await waitFor(() => expect(result.current.rules).toBeDefined());

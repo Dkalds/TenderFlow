@@ -18,17 +18,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type * as z from "zod/mini";
 import { nuevaRegla } from "@/lib/forms/esquemas";
-import { apiMutate, fetchWithAuth } from "@/lib/api-client";
-import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
+import { apiMutate } from "@/lib/api-client";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { watchlistKeys } from "@/lib/query-keys";
+import { conOrganizacion } from "@/lib/utils";
 import { parsePrefill, prefillToFormState } from "./use-watchlist-rules";
+import { RULES_KEY, useReglasDeLaOrganizacion } from "./use-reglas-de-la-organizacion";
 import {
   type CriteriosDelPrefill,
   cuerpoDeNuevaRegla,
@@ -40,9 +41,6 @@ import { activeRulesOf } from "./watchlist-matches";
 import { useResultadosCombinados } from "./use-resultados-combinados";
 import { ccaaOptions } from "./watchlist-rule-options";
 import type { ApiRule, CatalogosCodificados, MatchItem, RuleBody } from "./watchlist-rule-types";
-
-/** Raíz de los endpoints de reglas (sesión por cookie, como el resto del dash). */
-const RULES_KEY = "/api/v1/watchlist/rules";
 
 export type WatchlistTab = "reglas" | "favoritos";
 
@@ -170,21 +168,9 @@ export function useMiWatchlist(): MiWatchlistState {
   const [formOpen, setFormOpen] = useState(true);
   const [editingRule, setEditingRule] = useState<ApiRule | null>(null);
 
-  /* ---- Reglas (server-side) ---- */
-  const {
-    data: rules,
-    isLoading: rulesLoading,
-    error: rulesError,
-    refetch: refetchRulesQuery,
-  } = useQuery<ApiRule[]>({
-    queryKey: watchlistKeys.rules,
-    queryFn: async () => {
-      const data = await fetchWithAuth<{ items?: ApiRule[] }>(RULES_KEY);
-      return data.items ?? [];
-    },
-    // La lista pinta el fallo en línea (`PanelError`): sin toast encima.
-    meta: META_ERROR_EN_LINEA,
-  });
+  /* ---- Reglas (server-side), de la organización activa ---- */
+  const { organizationId, reglas, enLaOrganizacion } = useReglasDeLaOrganizacion();
+  const { data: rules, isLoading: rulesLoading, error: rulesError, refetch: refetchRulesQuery } = reglas;
 
   /* ---- Catálogos de filtros (best-effort desde meta) ---- */
   // Una sola consulta para CCAA y tecnología: `useMetaFilters` comparte la
@@ -201,7 +187,7 @@ export function useMiWatchlist(): MiWatchlistState {
   const createMut = useMutation({
     meta: { errorTitle: "No se pudo crear la regla" },
     mutationFn: ({ body }: { body: RuleBody; ruido?: "si" | "no" }) =>
-      apiMutate("POST", RULES_KEY, body),
+      apiMutate("POST", RULES_KEY, enLaOrganizacion(body)),
     onSuccess: (_respuesta, { ruido }) => {
       void invalidate();
       // Crear la primera regla de vigilancia es la señal de activación del
@@ -221,12 +207,12 @@ export function useMiWatchlist(): MiWatchlistState {
   const updateMut = useMutation({
     meta: { errorTitle: "No se pudo guardar la regla" },
     mutationFn: ({ id, body }: { id: number; body: RuleBody }) =>
-      apiMutate("PUT", `${RULES_KEY}/${id}`, body),
+      apiMutate("PUT", `${RULES_KEY}/${id}`, enLaOrganizacion(body)),
     onSuccess: invalidate,
   });
   const deleteMut = useMutation({
     meta: { errorTitle: "No se pudo borrar la regla" },
-    mutationFn: (id: number) => apiMutate("DELETE", `${RULES_KEY}/${id}`),
+    mutationFn: (id: number) => apiMutate("DELETE", conOrganizacion(`${RULES_KEY}/${id}`, organizationId)),
     onSuccess: invalidate,
   });
 
@@ -258,7 +244,7 @@ export function useMiWatchlist(): MiWatchlistState {
 
   /* ---- Resultados combinados (matches reales por regla activa) ---- */
   const { data: matches, isLoading: matchesLoading, error: matchesError, refetch: refetchMatches } =
-    useResultadosCombinados(activeRules);
+    useResultadosCombinados(activeRules, organizationId);
   const combined = matches?.items;
 
   return {

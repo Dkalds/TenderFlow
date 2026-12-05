@@ -194,7 +194,8 @@ const FABRICAS: readonly Fabrica[] = [
     miembros: [
       { nombre: "watchlistKeys.items", clave: watchlistKeys.items },
       { nombre: "watchlistKeys.rules", clave: watchlistKeys.rules },
-      { nombre: "watchlistKeys.combined", clave: watchlistKeys.combined("1,2") },
+      { nombre: "watchlistKeys.reglasDe", clave: watchlistKeys.reglasDe(1) },
+      { nombre: "watchlistKeys.combined", clave: watchlistKeys.combined(1, "1,2") },
       { nombre: "watchlistKeys.empresas", clave: watchlistKeys.empresas },
     ],
   },
@@ -573,7 +574,9 @@ describe("las fábricas parametrizadas", () => {
     { nombre: "analyticsKeys.scoringBatch", conA: () => analyticsKeys.scoringBatch(1, ["ES-1"]), conB: () => analyticsKeys.scoringBatch(2, ["ES-1"]) },
     { nombre: "radarKeys.scopedScoring", conA: () => radarKeys.scopedScoring(1, "SAP"), conB: () => radarKeys.scopedScoring(2, "SAP") },
     { nombre: "radarKeys.porIds", conA: () => radarKeys.porIds("dismissed-tenders", 1, ["ES-1"]), conB: () => radarKeys.porIds("followed-tenders", 1, ["ES-1"]) },
-    { nombre: "watchlistKeys.combined", conA: () => watchlistKeys.combined("1,2"), conB: () => watchlistKeys.combined("1,3") },
+    { nombre: "watchlistKeys.combined", conA: () => watchlistKeys.combined(1, "1,2"), conB: () => watchlistKeys.combined(1, "1,3") },
+    // La misma regla vista desde otra organización es otra consulta.
+    { nombre: "watchlistKeys.reglasDe", conA: () => watchlistKeys.reglasDe(1), conB: () => watchlistKeys.reglasDe(2) },
     { nombre: "followKeys.lista", conA: () => followKeys.lista("cpv", "seguir"), conB: () => followKeys.lista("empresa", "seguir") },
     { nombre: "empresasKeys.list", conA: () => empresasKeys.list("acme"), conB: () => empresasKeys.list("globex") },
     { nombre: "empresasKeys.detail", conA: () => empresasKeys.detail(7), conB: () => empresasKeys.detail(8) },
@@ -682,6 +685,7 @@ const FABRICAS_CON_ARGUMENTOS: readonly string[] = [
   "radarKeys.porIds",
   "followKeys.lista",
   "watchlistKeys.combined",
+  "watchlistKeys.reglasDe",
   "empresasKeys.list",
   "empresasKeys.detail",
   "empresasKeys.perfil",
