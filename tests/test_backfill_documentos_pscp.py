@@ -29,7 +29,7 @@ def repo(monkeypatch) -> _Repo:
 
 
 def test_sin_aplicar_solo_cuenta(repo, monkeypatch, capsys):
-    def completar(**kw: Any) -> ResumenDocumentos:
+    def completar(**kw: object) -> ResumenDocumentos:
         raise AssertionError("sin --aplicar no se pide ninguna ficha")
 
     monkeypatch.setattr(backfill, "completar_documentos_pscp", completar)

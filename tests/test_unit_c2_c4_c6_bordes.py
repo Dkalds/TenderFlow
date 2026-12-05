@@ -47,7 +47,7 @@ class TestReintentoDeWebhooks:
         import db.repositories.webhooks as repo
         from scheduler.jobs import webhook_reintentos
 
-        def _explota(**kwargs: Any) -> Any:
+        def _explota(**kwargs: object) -> Any:
             raise RuntimeError('column "proximo_intento" does not exist')
 
         monkeypatch.setattr(repo, "pendientes_de_reintento", _explota)

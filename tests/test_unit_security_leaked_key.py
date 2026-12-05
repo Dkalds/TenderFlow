@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -64,7 +63,7 @@ class _Peticion:
 def test_la_firma_y_la_revocacion_corren_fuera_del_event_loop() -> None:
     en_el_loop: dict[str, bool] = {}
 
-    def _verifica(*_a: Any) -> None:
+    def _verifica(*_a: object) -> None:
         en_el_loop["firma"] = _en_el_loop()
 
     def _revoca(key_hash: str) -> bool:

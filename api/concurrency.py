@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
-from typing import Any, ParamSpec, TypeVar
+from typing import ParamSpec, TypeVar
 
 from anyio import CapacityLimiter, fail_after, to_thread
 from fastapi import HTTPException, status
@@ -58,7 +58,7 @@ __all__ = [
 _PROBE_LIMITER: CapacityLimiter | None = None
 
 
-def _span(name: str, attributes: dict[str, str]) -> AbstractContextManager[Any]:
+def _span(name: str, attributes: dict[str, str]) -> AbstractContextManager[object]:
     """Context manager del span OTEL, o ``nullcontext`` si el tracer falla.
 
     El try/except cubre **solo** la obtención del tracer. Hasta 2026-08
@@ -70,7 +70,7 @@ def _span(name: str, attributes: dict[str, str]) -> AbstractContextManager[Any]:
     try:
         from observability.tracing import get_tracer
 
-        span: AbstractContextManager[Any] = get_tracer("api.concurrency").start_as_current_span(
+        span: AbstractContextManager[object] = get_tracer("api.concurrency").start_as_current_span(
             name, attributes=attributes
         )
     except Exception:
@@ -78,7 +78,7 @@ def _span(name: str, attributes: dict[str, str]) -> AbstractContextManager[Any]:
     return span
 
 
-def _fn_name(fn: Callable[..., Any]) -> str:
+def _fn_name(fn: Callable[..., object]) -> str:
     name: str = getattr(fn, "__name__", repr(fn))
     return name
 
@@ -91,7 +91,7 @@ def _get_probe_limiter() -> CapacityLimiter:
     return _PROBE_LIMITER
 
 
-async def run_db(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+async def run_db(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta ``fn(*args, **kwargs)`` en el threadpool general de anyio.
 
     Crea un span OTEL ``db.query`` con el nombre de la función si OTEL
@@ -106,7 +106,7 @@ async def run_db(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
         return await to_thread.run_sync(lambda: fn(*args, **kwargs))
 
 
-async def run_probe(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+async def run_probe(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta un sondeo de salud en un threadpool propio, **abandonable**.
 
     Diferencia esencial con ``run_db``: ``abandon_on_cancel=True``. Por defecto,
@@ -128,7 +128,7 @@ async def run_probe(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
     )
 
 
-async def run_io(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+async def run_io(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta I/O de red **síncrona** (SMTP, HTTP saliente) en el threadpool.
 
     Mismo mecanismo que ``run_db`` y misma razón —no bloquear el event loop—
@@ -145,7 +145,7 @@ async def run_io(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
         return await to_thread.run_sync(lambda: fn(*args, **kwargs))
 
 
-async def run_ml(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+async def run_ml(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta ``fn(*args, **kwargs)`` en el threadpool ML dedicado (bulkhead).
 
     Usa un :class:`~anyio.CapacityLimiter` para evitar que la inferencia ML
@@ -194,7 +194,7 @@ async def run_kdf(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
         limiter.release()
 
 
-async def run_cpu(fn: Callable[..., T], *args: Any, **kwargs: Any) -> T:
+async def run_cpu(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta ``fn`` en el carril CPU-bound (analítica pandas).
 
     Mismo bulkhead que ``run_ml`` pero con su propio presupuesto: la analítica

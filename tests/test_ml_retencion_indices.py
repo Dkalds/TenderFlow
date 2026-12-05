@@ -335,7 +335,7 @@ def test_construir_pares_usa_el_indice_y_da_las_features_de_antes(monkeypatch):
     monkeypatch.setattr(rl, "_cargar_adjudicaciones", lambda: adjudicaciones)
     monkeypatch.setattr(rl, "_eventos_por_licitacion", lambda: eventos)
 
-    def prohibido(*_a: Any, **_k: Any) -> None:
+    def prohibido(*_a: object, **_k: object) -> None:
         raise AssertionError("construir_pares no debe recorrer el histórico por par")
 
     monkeypatch.setattr(rl, "_features_historicas", prohibido)

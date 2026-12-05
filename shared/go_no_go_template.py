@@ -13,7 +13,7 @@ criterios con estas mismas constantes: por eso vive en `shared/` y no en
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TypedDict
 
 #: Los cinco criterios de D30, en orden de presentación.
 #:
@@ -57,6 +57,14 @@ UMBRAL_DEFECTO = 3.0
 PESO_DEFECTO = 1.0
 
 
+class ResultadoPuntuacion(TypedDict):
+    total: float
+    umbral: float
+    recomendacion: str
+    criterios_puntuados: int
+    completa: bool
+
+
 @dataclass(frozen=True)
 class Puntuacion:
     """Resultado de aplicar la plantilla a una oportunidad."""
@@ -67,7 +75,7 @@ class Puntuacion:
     criterios_puntuados: int
     completa: bool
 
-    def as_dict(self) -> dict[str, Any]:
+    def as_dict(self) -> ResultadoPuntuacion:
         return {
             "total": round(self.total, 2),
             "umbral": self.umbral,

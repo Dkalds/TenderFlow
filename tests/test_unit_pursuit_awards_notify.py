@@ -69,7 +69,7 @@ def test_sin_responsable_avisa_a_todo_el_equipo_activo() -> None:
 def test_un_fallo_al_escribir_no_detiene_al_resto() -> None:
     llamadas: list[str] = []
 
-    def _append(*args: Any, **kwargs: Any) -> int:
+    def _append(*args: Any, **kwargs: object) -> int:
         llamadas.append(args[3]["id_externo"])
         if args[3]["id_externo"] == "LIC-1":
             raise RuntimeError("sin conexión")

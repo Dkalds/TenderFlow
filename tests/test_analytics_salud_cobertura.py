@@ -98,13 +98,13 @@ class _RepoFalso:
     def overview_kpis(self, _filters: Any) -> dict[str, Any]:
         return {"total": 10, "importe_total": 1000.0, "importe_medio": 100.0, "organos": 3}
 
-    def overview_yoy_and_recent(self, _filters: Any, **_kw: Any) -> dict[str, float]:
+    def overview_yoy_and_recent(self, _filters: Any, **_kw: object) -> dict[str, float]:
         return {"lics_30d": 4.0, "lics_prev30d": 2.0, "importe_30d": 400.0}
 
-    def overview_concentracion_organos(self, _filters: Any, **_kw: Any) -> tuple[float, float]:
+    def overview_concentracion_organos(self, _filters: Any, **_kw: object) -> tuple[float, float]:
         return (600.0, 1000.0)
 
-    def overview_tasa_anulacion(self, _filters: Any, **_kw: Any) -> tuple[int, int]:
+    def overview_tasa_anulacion(self, _filters: Any, **_kw: object) -> tuple[int, int]:
         return (1, 10)
 
     def overview_por_ccaa(self, _filters: Any) -> list[dict[str, Any]]:
@@ -124,7 +124,7 @@ class _RepoFalso:
     def overview_ccaa_cubiertas(self, _filters: Any) -> int:
         return 3
 
-    def overview_para_hoy(self, _filters: Any, **_kw: Any) -> dict[str, int]:
+    def overview_para_hoy(self, _filters: Any, **_kw: object) -> dict[str, int]:
         return {"calientes_hoy": 1, "vencen_48h": 2, "nuevas_24h": 3}
 
     def overview_por_estado_y_embudo(

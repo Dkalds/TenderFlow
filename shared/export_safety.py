@@ -9,7 +9,6 @@ them.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
 
 _FORMULA_PREFIXES = frozenset({"=", "+", "-", "@"})
 _LEADING_IGNORABLES = " \t\r\n\u00a0\u200b"
@@ -31,6 +30,6 @@ def sanitize_spreadsheet_value(value: object) -> object:
     return value
 
 
-def sanitize_spreadsheet_record(record: Mapping[str, Any]) -> dict[str, Any]:
+def sanitize_spreadsheet_record(record: Mapping[str, object]) -> dict[str, object]:
     """Copy a record while neutralising every potentially active string cell."""
     return {key: sanitize_spreadsheet_value(value) for key, value in record.items()}

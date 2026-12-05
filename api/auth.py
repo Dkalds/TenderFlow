@@ -22,9 +22,9 @@ import hashlib
 import hmac
 import secrets
 import time
-from collections.abc import Callable, Coroutine, Mapping
+from collections.abc import Coroutine, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Protocol
 
 from fastapi import BackgroundTasks, Depends, HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader
@@ -286,7 +286,7 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
 async def require_api_key(
     api_key_raw: str | None = Security(_API_KEY_HEADER),
     background_tasks: BackgroundTasks = BackgroundTasks(),
-    request: Any = Depends(_current_request),
+    request: object = Depends(_current_request),
 ) -> AuthContext:
     """Dependencia FastAPI que valida la API Key (ver ``validate_api_key_credential``).
 
@@ -317,7 +317,11 @@ def _update_last_used(key_id: int) -> None:
     auth_service.update_last_used(key_id)
 
 
-def require_scope(scope: str) -> Callable[..., Coroutine[Any, Any, AuthContext]]:
+class _DependenciaScope(Protocol):
+    def __call__(self, ctx: AuthContext = ...) -> Coroutine[object, object, AuthContext]: ...
+
+
+def require_scope(scope: str) -> _DependenciaScope:
     """Factory de dependencias que require un scope específico.
 
     Uso::

@@ -86,7 +86,7 @@ def cola(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         )
         return len(estado["escritos"])
 
-    def _get_events(aggregate_type: str, aggregate_id: Any, **_: Any) -> list[dict[str, Any]]:
+    def _get_events(aggregate_type: str, aggregate_id: Any, **_: object) -> list[dict[str, Any]]:
         return list(estado["previos"].get((aggregate_type, int(aggregate_id)), []))
 
     monkeypatch.setattr(events, "append_domain_event", _append)
@@ -268,7 +268,7 @@ def test_un_fallo_de_la_cola_no_pierde_el_comentario(monkeypatch: pytest.MonkeyP
 
     mod, _ = _montar_comentarios(monkeypatch)
 
-    def _roto(*_: Any, **__: Any) -> int:
+    def _roto(*_: object, **__: object) -> int:
         raise RuntimeError("outbox caído")
 
     monkeypatch.setattr(events, "append_domain_event", _roto)
@@ -344,7 +344,7 @@ def despacho(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             raise valor
         return str(valor) if valor is not None else None
 
-    def _modo_email_de(*_: Any, **__: Any) -> str:
+    def _modo_email_de(*_: object, **__: object) -> str:
         estado["modo_email_de"] += 1
         return "immediate"
 
@@ -497,7 +497,9 @@ def webhook_org(despacho: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> di
         ) -> list[dict[str, Any]]:
             return list(despacho["webhooks"])
 
-    def _intento(*, url: str, headers: dict[str, str], body: bytes, **_: Any) -> tuple[int, None]:
+    def _intento(
+        *, url: str, headers: dict[str, str], body: bytes, **_: object
+    ) -> tuple[int, None]:
         despacho["entregas"].append({"url": url, "headers": headers, "body": body})
         return 200, None
 

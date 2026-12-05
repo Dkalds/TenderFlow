@@ -9,6 +9,8 @@ intactas.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from scripts.purgar_pscp_sin_tecnologia import (
@@ -215,7 +217,7 @@ def _cuenta(db_mod: Any, sql: str) -> int:
         return int(c.execute(sql).fetchone()[0])
 
 
-def test_el_dry_run_mide_y_no_toca_nada(tmp_db: Any) -> None:
+def test_el_dry_run_mide_y_no_toca_nada(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     _sembrar(db_mod)
     antes = _estado(db_mod)
@@ -231,7 +233,7 @@ def test_el_dry_run_mide_y_no_toca_nada(tmp_db: Any) -> None:
     assert balance.protegidas == 1
 
 
-def test_la_purga_deja_solo_lo_que_el_conector_admitiria(tmp_db: Any) -> None:
+def test_la_purga_deja_solo_lo_que_el_conector_admitiria(tmp_db: tuple[ModuleType, Path]) -> None:
     """Lotes de 2 y borrados de 1: el recorrido por clave sobrevive a sus propios borrados."""
     db_mod, _ = tmp_db
     _sembrar(db_mod)
@@ -263,7 +265,7 @@ def test_la_purga_deja_solo_lo_que_el_conector_admitiria(tmp_db: Any) -> None:
     assert _cuenta(db_mod, "SELECT COUNT(*) FROM pursuits") == 1
 
 
-def test_la_purga_es_reanudable(tmp_db: Any) -> None:
+def test_la_purga_es_reanudable(tmp_db: tuple[ModuleType, Path]) -> None:
     """Una segunda pasada no encuentra nada que hacer."""
     db_mod, _ = tmp_db
     _sembrar(db_mod)
@@ -279,7 +281,7 @@ def test_la_purga_es_reanudable(tmp_db: Any) -> None:
     assert segunda.protegidas == 1
 
 
-def test_purgar_no_borra_filas_de_otra_fuente(tmp_db: Any) -> None:
+def test_purgar_no_borra_filas_de_otra_fuente(tmp_db: tuple[ModuleType, Path]) -> None:
     """El filtro por `fuente` del DELETE es un seguro contra ids equivocados."""
     from db.repositories.purga_licitaciones import purgar
 

@@ -15,7 +15,8 @@ Dos bloques, como ``tests/test_v135_user_id_pk_fase3.py``:
 from __future__ import annotations
 
 import importlib
-from types import SimpleNamespace
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -207,7 +208,9 @@ def _alerta(**extra: Any) -> bool:
     return insert_user_notification(**base)
 
 
-def test_con_user_id_la_alerta_nace_sin_clave_y_la_base_impide_el_duplicado(tmp_db: Any) -> None:
+def test_con_user_id_la_alerta_nace_sin_clave_y_la_base_impide_el_duplicado(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Dos claves de dos correos del mismo usuario caen en la misma fila: lo
     impide el índice parcial, no un ``SELECT`` previo del repositorio."""
     user_id = _crear_usuario("alerta@v162.test")
@@ -227,7 +230,7 @@ def test_con_user_id_la_alerta_nace_sin_clave_y_la_base_impide_el_duplicado(tmp_
     ]
 
 
-def test_la_alerta_escrita_por_la_fase_2_frena_a_la_nueva(tmp_db: Any) -> None:
+def test_la_alerta_escrita_por_la_fase_2_frena_a_la_nueva(tmp_db: tuple[ModuleType, Path]) -> None:
     """Una fila con las dos columnas (código anterior a v162, o un correo
     anterior) y la nueva sin clave son la misma alerta."""
     from db.database import connect, now_utc_iso
@@ -246,7 +249,7 @@ def test_la_alerta_escrita_por_la_fase_2_frena_a_la_nueva(tmp_db: Any) -> None:
     assert _filas(user_id) == [("k-fase2", "LIC-1", "deadline_7")]
 
 
-def test_sin_user_id_sigue_valiendo_la_clave(tmp_db: Any) -> None:
+def test_sin_user_id_sigue_valiendo_la_clave(tmp_db: tuple[ModuleType, Path]) -> None:
     """Favoritos que el backfill no resolvió: la alerta sale sólo con clave y
     la identidad vieja sigue deduplicando."""
     from shared.identity import user_key_from_email
@@ -266,7 +269,7 @@ def test_sin_user_id_sigue_valiendo_la_clave(tmp_db: Any) -> None:
 
 
 def test_la_bandeja_y_el_gdpr_ven_la_alerta_sin_clave_tras_cambiar_de_correo(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     from services.gdpr import anonymize_user_data, export_user_notifications
     from shared.identity import user_key_from_email
@@ -281,7 +284,9 @@ def test_la_bandeja_y_el_gdpr_ven_la_alerta_sin_clave_tras_cambiar_de_correo(
     assert _filas(user_id) == []
 
 
-def test_la_campana_lee_una_alerta_escrita_solo_con_user_id(tmp_db: Any) -> None:
+def test_la_campana_lee_una_alerta_escrita_solo_con_user_id(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Una fila con una sola identidad (``user_id``, sin clave) la ven el
     listado, el badge y «marcar todas». Y otro id no la ve, porque no es suya."""
     from db.notifications import (
@@ -308,7 +313,9 @@ def test_la_campana_lee_una_alerta_escrita_solo_con_user_id(tmp_db: Any) -> None
     assert contar_alertas_sin_leer(org, user_id=otro) == 0
 
 
-def test_la_comprobacion_aborta_con_dos_avisos_de_la_misma_persona(tmp_db: Any) -> None:
+def test_la_comprobacion_aborta_con_dos_avisos_de_la_misma_persona(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """El ``RAISE`` de la migración salta ante dos filas con el mismo
     ``(user_id, licitacion_id, type)``; el índice parcial impide crearlas
     sobre el schema ya migrado, así que se prueba contra una tabla temporal

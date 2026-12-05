@@ -236,7 +236,7 @@ class TestDescargaPdfSincrona:
             hilos["maquetado"] = threading.get_ident()
             return b"%PDF-fake"
 
-        def _consultar(**_kwargs: Any) -> list[dict[str, Any]]:
+        def _consultar(**_kwargs: object) -> list[dict[str, Any]]:
             hilos["consulta"] = threading.get_ident()
             return []
 

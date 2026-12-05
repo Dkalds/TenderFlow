@@ -102,7 +102,7 @@ class TestContexto:
         assert all(d["encontrado"] for d in declarados)
 
     def test_un_expediente_que_no_existe_se_declara(self) -> None:
-        def _build(id_externo: str, _q: str, **_kw: Any) -> Any:
+        def _build(id_externo: str, _q: str, **_kw: object) -> Any:
             return None if id_externo == "B" else _ctx(id_externo)
 
         req = AskRequest(question="¿plazo?", ids_externos=["A", "B", "C"])
@@ -114,7 +114,7 @@ class TestContexto:
         assert declarados[1] == {"id_externo": "B", "encontrado": False}
 
     def test_si_solo_existe_uno_es_una_pregunta_sobre_ese(self) -> None:
-        def _build(id_externo: str, _q: str, **_kw: Any) -> Any:
+        def _build(id_externo: str, _q: str, **_kw: object) -> Any:
             return _ctx(id_externo) if id_externo == "A" else None
 
         req = AskRequest(question="¿plazo?", ids_externos=["A", "B"])

@@ -14,6 +14,7 @@ import os
 import secrets
 from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -292,12 +293,12 @@ def _rol_miembro_del_dueno(atributos: str) -> Iterator[str]:
 
 
 @pytest.fixture()
-def rol_sin_bypass(tmp_db: Any) -> Iterator[str]:
+def rol_sin_bypass(tmp_db: tuple[ModuleType, Path]) -> Iterator[str]:
     yield from _rol_miembro_del_dueno("NOBYPASSRLS")
 
 
 @pytest.fixture()
-def rol_como_produccion(tmp_db: Any) -> Iterator[str]:
+def rol_como_produccion(tmp_db: tuple[ModuleType, Path]) -> Iterator[str]:
     """El ``postgres`` de Supabase con que migra ``migrate.yml``: dueño, no
     superusuario, con ``BYPASSRLS`` (medido en prod el 2026-10-17)."""
     yield from _rol_miembro_del_dueno("BYPASSRLS")

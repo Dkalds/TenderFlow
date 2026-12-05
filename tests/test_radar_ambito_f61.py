@@ -10,6 +10,8 @@ fija la traducción del ámbito al filtro y la forma del SQL que genera; el
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -108,7 +110,7 @@ def test_filtros_vacios_no_anaden_clausulas() -> None:
 
 
 @pytest.fixture()
-def corpus(tmp_db: Any) -> Any:
+def corpus(tmp_db: tuple[ModuleType, Path]) -> Any:
     from db.database import connect
 
     filas = [

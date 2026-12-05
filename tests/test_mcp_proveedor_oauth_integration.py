@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from typing import Any
+from pathlib import Path
+from types import ModuleType
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
@@ -53,7 +54,7 @@ class GoogleFalso:
 
 
 @pytest.fixture()
-def admin(tmp_db: Any) -> Iterator[int]:
+def admin(tmp_db: tuple[ModuleType, Path]) -> Iterator[int]:
     user_id = create_user(
         email="ana@empresa.example", password_hash="x"
     )  # pragma: allowlist secret

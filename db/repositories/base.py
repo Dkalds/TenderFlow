@@ -8,6 +8,8 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 if TYPE_CHECKING:
+    from psycopg import Cursor
+
     from db.connection import _PgConnAdapter
 
 #: La forma de una fila tipada (un ``TypedDict`` declarado junto a su SELECT).
@@ -127,7 +129,7 @@ def ambito_busqueda_sql(
     cierre_hasta: str | None = None,
     procedimiento: Sequence[str] | None = None,
     organo: Sequence[str] | None = None,
-) -> tuple[list[str], list[Any]]:
+) -> tuple[list[str], list[object]]:
     """Cláusulas del ámbito de una búsqueda sobre ``licitaciones``: ``(clauses, params)``.
 
     Las comparten los tres caminos del retrieval de ``/ask`` —la fusión híbrida
@@ -267,13 +269,13 @@ def _codigo_normalizado(codigo: str) -> str:
     return str(int(limpio)) if limpio.isdigit() else limpio
 
 
-def rows_to_dicts(cursor: Any) -> list[dict[str, Any]]:
+def rows_to_dicts(cursor: _PgConnAdapter | Cursor[tuple[object, ...]]) -> list[dict[str, Any]]:
     """Convierte todas las filas de un cursor en lista de dicts."""
-    cols = [d[0] for d in cursor.description]
+    cols = [d[0] for d in cursor.description or ()]
     return [dict(zip(cols, row, strict=False)) for row in cursor.fetchall()]
 
 
-def typed_rows(row_type: type[RowT], rows: list[dict[str, Any]]) -> list[RowT]:
+def typed_rows(row_type: type[RowT], rows: list[dict[str, object]]) -> list[RowT]:
     """Las filas de :func:`rows_to_dicts` con la forma que declara su SELECT.
 
     Uso: ``typed_rows(PorEstadoRow, rows_to_dicts(cur))``. ``row_type`` es el

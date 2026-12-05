@@ -9,16 +9,17 @@ envío (las filas guardadas antes del arreglo pueden traer el correo ajeno).
 
 from __future__ import annotations
 
-from typing import Any
+from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from tests.escenarios import abrir_sesion
 from tests.test_competitive import insert_contract, resolve
 
 
 @pytest.fixture()
-def empresa_id(client: Any, api_db: Any) -> int:
+def empresa_id(client: TestClient, api_db: Path) -> int:
     import db.database as db_mod
     from db.database import connect_read
 
@@ -31,7 +32,7 @@ def empresa_id(client: Any, api_db: Any) -> int:
     return int(fila[0])
 
 
-def test_un_correo_ajeno_en_el_alta_es_un_422(client: Any, empresa_id: int) -> None:
+def test_un_correo_ajeno_en_el_alta_es_un_422(client: TestClient, empresa_id: int) -> None:
     sesion = abrir_sesion("vigila@example.com", client)
     resp = sesion.post(
         "/competitive/watchlist", json={"empresa_id": empresa_id, "email": "tercero@example.com"}
@@ -39,7 +40,9 @@ def test_un_correo_ajeno_en_el_alta_es_un_422(client: Any, empresa_id: int) -> N
     assert resp.status_code == 422, resp.text
 
 
-def test_el_propio_correo_se_acepta_y_es_el_que_se_guarda(client: Any, empresa_id: int) -> None:
+def test_el_propio_correo_se_acepta_y_es_el_que_se_guarda(
+    client: TestClient, empresa_id: int
+) -> None:
     from db.watchlist_empresas import list_all
 
     sesion = abrir_sesion("propio@example.com", client)
@@ -50,7 +53,9 @@ def test_el_propio_correo_se_acepta_y_es_el_que_se_guarda(client: Any, empresa_i
     assert [e["email"] for e in list_all()] == ["propio@example.com"]
 
 
-def test_el_envio_usa_el_correo_de_la_cuenta_y_no_el_guardado(client: Any, empresa_id: int) -> None:
+def test_el_envio_usa_el_correo_de_la_cuenta_y_no_el_guardado(
+    client: TestClient, empresa_id: int
+) -> None:
     """Una fila de antes del arreglo con un correo ajeno ya no se lo manda a él."""
     from db.users import deactivate_user
     from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, list_all

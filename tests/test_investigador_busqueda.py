@@ -124,7 +124,7 @@ class _Repo:
         expresion: bool = False,
         acentuado: str | None = None,
         limit: int = 50,
-        **_: Any,
+        **_: object,
     ) -> list[tuple[str, int]]:
         self.llamadas.append(("pasajes", {"texto": texto, "expresion": expresion}))
         if self.pasajes_revienta:
@@ -413,7 +413,7 @@ class TestLosPliegosSumanNoSostienen:
         """La ruta lo convierte en 503: una búsqueda rota no puede leerse como
         «sin resultados»."""
 
-        def _revienta(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
+        def _revienta(*_a: object, **_k: object) -> list[dict[str, Any]]:
             raise RuntimeError("bd caída")
 
         monkeypatch.setattr(fake, "anuncios_por_terminos", _revienta)

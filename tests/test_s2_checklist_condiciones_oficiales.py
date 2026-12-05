@@ -11,6 +11,8 @@ Integración: ``build_checklist`` es quien junta oportunidad, ficha, capacidad y
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from db.repositories.organizations import OrganizationRepository
@@ -98,7 +100,9 @@ def _eventos(db_mod: Any, pursuit_id: int) -> int:
     return int(fila[0])
 
 
-def test_sin_ficha_contrasta_la_solvencia_oficial_y_sella_una_vez(tmp_db: Any) -> None:
+def test_sin_ficha_contrasta_la_solvencia_oficial_y_sella_una_vez(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     owner, organization_id, pursuit_id = _escenario()
 
@@ -117,7 +121,7 @@ def test_sin_ficha_contrasta_la_solvencia_oficial_y_sella_una_vez(tmp_db: Any) -
     assert _eventos(db_mod, pursuit_id) == 1
 
 
-def test_una_oportunidad_de_lote_solo_ve_su_lote(tmp_db: Any) -> None:
+def test_una_oportunidad_de_lote_solo_ve_su_lote(tmp_db: tuple[ModuleType, Path]) -> None:
     owner, organization_id, pursuit_id = _escenario(con_lote=True)
 
     checklist = build_checklist(owner, pursuit_id, organization_id=organization_id)

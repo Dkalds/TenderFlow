@@ -37,10 +37,11 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, cast
 
 from db.connection import connect, connect_read
 
@@ -197,7 +198,7 @@ def duracion_num_sql(columna: str = "duracion_valor") -> str:
     )
 
 
-def valores_sombra(data: dict[str, Any]) -> list[datetime | Decimal | None]:
+def valores_sombra(data: Mapping[str, object]) -> list[datetime | Decimal | None]:
     """Valores de las cuatro sombras para una fila del upsert, en orden.
 
     ``data`` es el ``asdict`` de la ``Licitacion`` **después** de las
@@ -205,10 +206,10 @@ def valores_sombra(data: dict[str, Any]) -> list[datetime | Decimal | None]:
     cada sombra describa exactamente lo que se escribe en su columna vieja.
     """
     return [
-        a_timestamptz(data.get("fecha_publicacion")),
-        a_timestamptz(data.get("fecha_limite")),
-        a_importe_num(data.get("importe")),
-        a_duracion_num(data.get("duracion_valor")),
+        a_timestamptz(cast(str | None, data.get("fecha_publicacion"))),
+        a_timestamptz(cast(str | None, data.get("fecha_limite"))),
+        a_importe_num(cast(float | None, data.get("importe"))),
+        a_duracion_num(cast(float | None, data.get("duracion_valor"))),
     ]
 
 

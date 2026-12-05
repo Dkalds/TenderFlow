@@ -14,9 +14,8 @@ sirve para completar este.
 from __future__ import annotations
 
 import urllib.parse
-from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 import anyio.to_thread
 import httpx
@@ -60,8 +59,12 @@ class ClienteGoogle(Protocol):
         ...
 
 
-#: Firma de ``shared.auth_core.verify_google_id_token`` (inyectable en tests).
-VerificadorIdToken = Callable[..., dict[str, Any] | None]
+class VerificadorIdToken(Protocol):
+    """Firma del verificador que usa el cliente de Google."""
+
+    def __call__(
+        self, jwt_token: str, /, *, audience: str, expected_nonce: str
+    ) -> dict[str, object] | None: ...
 
 
 class ClienteGoogleReal:

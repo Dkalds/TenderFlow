@@ -42,7 +42,7 @@ def eventos(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         payload: dict[str, Any],
         *,
         organization_id: int | None = None,
-        **_: Any,
+        **_: object,
     ) -> int:
         validar_payload(tipo, payload)
         escritos.append(
@@ -270,7 +270,7 @@ def test_una_vinculada_que_el_cursor_por_id_no_leyo_se_la_deja_a_el(
     sin mirar los eventos previos: avisarla también aquí la repetiría."""
 
     class _Repo:
-        def recursos_vinculados_tarde(self, **_k: Any) -> list[dict[str, Any]]:
+        def recursos_vinculados_tarde(self, **_k: object) -> list[dict[str, Any]]:
             return [{"resolucion_id": 7, "licitacion_id": "EXP-1", "vinculada_en": "x"}]
 
     monkeypatch.setattr(avisos_outbox, "_avisos", _Repo())
@@ -294,7 +294,7 @@ def test_una_vinculada_que_ya_aviso_no_repite(
     monkeypatch: pytest.MonkeyPatch, eventos: list[dict[str, Any]], seguidores: None
 ) -> None:
     class _Repo:
-        def recursos_vinculados_tarde(self, **_k: Any) -> list[dict[str, Any]]:
+        def recursos_vinculados_tarde(self, **_k: object) -> list[dict[str, Any]]:
             return [{"resolucion_id": 7, "licitacion_id": "EXP-1", "vinculada_en": "x"}]
 
     monkeypatch.setattr(avisos_outbox, "_avisos", _Repo())

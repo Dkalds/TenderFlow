@@ -20,9 +20,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 AHORA = datetime(2026, 10, 1, 12, 0, tzinfo=UTC)
 ORGANO = "Ayuntamiento de Pruebas"
@@ -190,7 +193,7 @@ def _corte_ofertas() -> str:
 # ── ¿Cuántos? ───────────────────────────────────────────────────────────────
 
 
-def test_ofertas_por_nivel_ex_ante_y_con_lectura_dual(tmp_db: Any) -> None:
+def test_ofertas_por_nivel_ex_ante_y_con_lectura_dual(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.repositories.competencia_esperada import ofertas_del_segmento
 
     _sembrar()
@@ -206,7 +209,7 @@ def test_ofertas_por_nivel_ex_ante_y_con_lectura_dual(tmp_db: Any) -> None:
     assert (fila["organo_banda_1"], fila["organo_banda_2_4"], fila["organo_banda_5"]) == (1, 4, 1)
 
 
-def test_la_media_del_cpv_es_la_de_la_senal_del_score(tmp_db: Any) -> None:
+def test_la_media_del_cpv_es_la_de_la_senal_del_score(tmp_db: tuple[ModuleType, Path]) -> None:
     """La barra del Radar y el bloque no pueden contradecirse."""
     from db.repositories.aggregates import AggregateRepository
     from db.repositories.competencia_esperada import ofertas_del_segmento
@@ -220,7 +223,9 @@ def test_la_media_del_cpv_es_la_de_la_senal_del_score(tmp_db: Any) -> None:
     assert fila["cpv4_media"] == pytest.approx(media_score)
 
 
-def test_sin_organo_conocido_el_nivel_del_organo_queda_vacio(tmp_db: Any) -> None:
+def test_sin_organo_conocido_el_nivel_del_organo_queda_vacio(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.repositories.competencia_esperada import Segmento, ofertas_del_segmento
 
     _sembrar()
@@ -232,7 +237,7 @@ def test_sin_organo_conocido_el_nivel_del_organo_queda_vacio(tmp_db: Any) -> Non
 # ── ¿Contra quién? ──────────────────────────────────────────────────────────
 
 
-def test_expedientes_por_nivel_anidados_y_sin_duplicados(tmp_db: Any) -> None:
+def test_expedientes_por_nivel_anidados_y_sin_duplicados(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.repositories.competencia_esperada import expedientes_por_nivel
 
     _sembrar()
@@ -241,7 +246,7 @@ def test_expedientes_por_nivel_anidados_y_sin_duplicados(tmp_db: Any) -> None:
     assert niveles == {"organo_cpv4": 6, "cpv4_ccaa": 7, "cpv4": 8}
 
 
-def test_rivales_cuota_sobre_el_segmento_y_parte_propia(tmp_db: Any) -> None:
+def test_rivales_cuota_sobre_el_segmento_y_parte_propia(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.repositories.competencia_esperada import rivales_del_segmento
 
     _sembrar()
@@ -280,7 +285,9 @@ def test_rivales_cuota_sobre_el_segmento_y_parte_propia(tmp_db: Any) -> None:
     assert str(alfa["ultima_adjudicacion"]).startswith("2025-06-10")
 
 
-def test_rivales_sin_ninguna_adjudicacion_devuelven_el_denominador(tmp_db: Any) -> None:
+def test_rivales_sin_ninguna_adjudicacion_devuelven_el_denominador(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.repositories.competencia_esperada import Segmento, rivales_del_segmento
 
     _sembrar()
@@ -310,7 +317,7 @@ def _organizacion_con_nif() -> int:
     return organizacion
 
 
-def test_servicio_responde_las_tres_preguntas(tmp_db: Any) -> None:
+def test_servicio_responde_las_tres_preguntas(tmp_db: tuple[ModuleType, Path]) -> None:
     from services.competitive.competencia_esperada import competencia_esperada
 
     _sembrar()
@@ -347,7 +354,7 @@ def test_servicio_responde_las_tres_preguntas(tmp_db: Any) -> None:
     assert resultado.calculado_en.startswith("2026-10-01T12:00:00")
 
 
-def test_servicio_sin_identidad_cuenta_a_todos(tmp_db: Any) -> None:
+def test_servicio_sin_identidad_cuenta_a_todos(tmp_db: tuple[ModuleType, Path]) -> None:
     from services.competitive.competencia_esperada import competencia_esperada
 
     _sembrar()
@@ -358,7 +365,7 @@ def test_servicio_sin_identidad_cuenta_a_todos(tmp_db: Any) -> None:
     assert not resultado.rivales.identidad_conocida
 
 
-def test_servicio_expediente_inexistente(tmp_db: Any) -> None:
+def test_servicio_expediente_inexistente(tmp_db: tuple[ModuleType, Path]) -> None:
     from services.competitive.competencia_esperada import competencia_esperada
 
     assert competencia_esperada("NO-EXISTE", ahora=AHORA) is None
@@ -382,7 +389,7 @@ def _ctx(user_id: int, email: str) -> dict[str, Any]:
 
 
 @pytest.fixture
-def cliente(client: Any, api_db: Any) -> Any:
+def cliente(client: TestClient, api_db: Path) -> Any:
     """`client` autenticado con un usuario propio de este módulo.
 
     Email propio: la respuesta se cachea por usuario y organización, y la caché

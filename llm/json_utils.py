@@ -15,13 +15,12 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
 
 _FENCE_OPEN_RE = re.compile(r"^\s*```(?:json)?\s*", re.IGNORECASE)
 _FENCE_CLOSE_RE = re.compile(r"\s*```\s*$")
 
 
-def extract_json_object(raw: str) -> dict[str, Any]:
+def extract_json_object(raw: str) -> dict[str, object]:
     """Acepta JSON puro o un único bloque fenced y rechaza texto sin objeto."""
     cleaned = _FENCE_OPEN_RE.sub("", raw.strip())
     cleaned = _FENCE_CLOSE_RE.sub("", cleaned)

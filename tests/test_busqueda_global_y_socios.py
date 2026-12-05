@@ -144,7 +144,7 @@ class TestDegradacion:
         """Un fallo parcial visto como «no hay nada» es el peor resultado."""
         falso = repo(empresas=[{"id": 5, "titulo": "Empresa Ejemplo", "subtitulo": None}])
 
-        def _revienta(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
+        def _revienta(*_a: object, **_k: object) -> list[dict[str, Any]]:
             raise RuntimeError("tabla caída")
 
         monkeypatch.setattr(falso, "expedientes", _revienta)

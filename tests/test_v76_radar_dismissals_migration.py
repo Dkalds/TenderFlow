@@ -53,7 +53,7 @@ def test_v76_es_noop_fuera_de_postgres(monkeypatch) -> None:
 
     class _FailingOp:
         def __getattr__(self, name: str) -> Any:
-            def _boom(*args: Any, **kwargs: Any) -> None:
+            def _boom(*args: object, **kwargs: object) -> None:
                 raise AssertionError(f"no debería llamarse: op.{name}")
 
             return _boom

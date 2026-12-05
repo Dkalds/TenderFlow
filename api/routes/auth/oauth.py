@@ -7,7 +7,6 @@ import urllib.parse
 from asyncio import to_thread
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
 import httpx
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
@@ -255,7 +254,7 @@ def _verify_provider_id_token(
     endpoints: _OAuthEndpoints,
     audience: str,
     expected_nonce: str,
-) -> dict[str, Any] | None:
+) -> dict[str, object] | None:
     """Verifica el ``id_token`` con el camino que corresponde al proveedor."""
     if provider.usa_verificador_google:
         # Búsqueda del nombre en el módulo (no una referencia capturada) para
@@ -272,7 +271,7 @@ def _verify_provider_id_token(
 
 
 def _email_from_claims(
-    claims: Mapping[str, Any],
+    claims: Mapping[str, object],
     claves: tuple[str, ...] = ("email", "preferred_username", "upn"),
 ) -> str:
     """Correo del token, de los claims ``claves`` y en ese orden.

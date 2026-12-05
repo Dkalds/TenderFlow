@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -23,7 +25,7 @@ EMAIL = "admin@example.com"
 
 
 @pytest.fixture()
-def usuario_con_dos_tokens(tmp_db: Any) -> tuple[int, str]:
+def usuario_con_dos_tokens(tmp_db: tuple[ModuleType, Path]) -> tuple[int, str]:
     guardar_cliente("cli", "Claude", ["https://claude.ai/api/mcp/auth_callback"], {})
     uid = create_user(email=EMAIL, password_hash="x")  # pragma: allowlist secret
     tokens: list[tuple[str, TipoToken]] = [("acc-en-claro", "access"), ("ref-en-claro", "refresh")]
@@ -42,7 +44,7 @@ def usuario_con_dos_tokens(tmp_db: Any) -> tuple[int, str]:
 
 
 def test_revocar_usuario_inexistente_sale_con_1(
-    tmp_db: Any, capsys: pytest.CaptureFixture[str]
+    tmp_db: tuple[ModuleType, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["--email", "nadie@x.es"]) == 1
     assert "nadie@x.es" in capsys.readouterr().err
@@ -84,7 +86,7 @@ def _tokens(uid: int, prefijo: str, familia: str) -> None:
 
 
 def test_el_correo_se_compara_sin_distinguir_mayusculas_y_alcanza_cuentas_dadas_de_baja(
-    tmp_db: Any, capsys: pytest.CaptureFixture[str]
+    tmp_db: tuple[ModuleType, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """El login del MCP compara sin mayúsculas; la revocación, igual.
 
@@ -147,7 +149,9 @@ def test_revocar_dos_veces_la_segunda_cierra_cero(
     assert f"Revocados 0 tokens de {EMAIL}" in capsys.readouterr().out
 
 
-def test_listar_y_revocar_una_sola_familia(tmp_db: Any, capsys: pytest.CaptureFixture[str]) -> None:
+def test_listar_y_revocar_una_sola_familia(
+    tmp_db: tuple[ModuleType, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
     """``--listar`` enseña las familias activas y ``--familia`` corta solo una sin tocar la otra."""
     guardar_cliente("cli-claude", "Claude", ["https://claude.ai/api/mcp/auth_callback"], {})
     guardar_cliente("cli-insp", "Inspector", ["http://localhost:6274/cb"], {})

@@ -125,7 +125,7 @@ def test_las_rutas_de_pliegos_atribuyen_el_gasto_a_la_organizacion(
 
     vista: list[str | None] = []
 
-    def _captura(*_args: Any, **_kwargs: Any) -> Any:
+    def _captura(*_args: object, **_kwargs: object) -> Any:
         vista.append(_current_org.get())
         raise ValueError("sin pliegos")
 

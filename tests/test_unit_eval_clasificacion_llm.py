@@ -65,7 +65,7 @@ def test_no_abre_conexiones_aunque_el_entorno_apunte_a_produccion(
     import services.llm_tech_labeling as etiquetado
     from config import settings
 
-    def _conexion_prohibida(*_args: Any, **_kwargs: Any) -> Any:
+    def _conexion_prohibida(*_args: object, **_kwargs: object) -> Any:
         raise AssertionError("el eval intentó abrir una conexión a la BD")
 
     monkeypatch.setattr(conexion, "_get_conn", _conexion_prohibida)

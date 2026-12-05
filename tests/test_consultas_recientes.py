@@ -8,9 +8,11 @@ export y el borrado RGPD la cubren.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from tests.escenarios import abrir_sesion
 
@@ -24,7 +26,9 @@ def _apuntar(sesion: Any, consulta: str) -> list[str]:
     return consultas
 
 
-def test_la_lista_es_de_cada_persona_y_la_ultima_va_primero(client: Any, api_db: Any) -> None:
+def test_la_lista_es_de_cada_persona_y_la_ultima_va_primero(
+    client: TestClient, api_db: Path
+) -> None:
     ana = abrir_sesion("historial-ana@example.com", client)
     luis = abrir_sesion("historial-luis@example.com")
 
@@ -38,7 +42,7 @@ def test_la_lista_es_de_cada_persona_y_la_ultima_va_primero(client: Any, api_db:
     assert luis.get("/me/consultas-recientes").json() == {"consultas": ["licencias Oracle"]}
 
 
-def test_repetir_una_consulta_la_sube_sin_duplicarla(client: Any, api_db: Any) -> None:
+def test_repetir_una_consulta_la_sube_sin_duplicarla(client: TestClient, api_db: Path) -> None:
     ana = abrir_sesion("historial-repite@example.com", client)
     _apuntar(ana, "baja temeraria")
     _apuntar(ana, "licencias SAP")
@@ -47,7 +51,7 @@ def test_repetir_una_consulta_la_sube_sin_duplicarla(client: Any, api_db: Any) -
     assert _apuntar(ana, "  baja   temeraria ") == ["baja temeraria", "licencias SAP"]
 
 
-def test_se_recuerdan_las_diez_ultimas(client: Any, api_db: Any) -> None:
+def test_se_recuerdan_las_diez_ultimas(client: TestClient, api_db: Path) -> None:
     from db.repositories.consultas_recientes import MAX_CONSULTAS
 
     ana = abrir_sesion("historial-tope@example.com", client)
@@ -59,7 +63,7 @@ def test_se_recuerdan_las_diez_ultimas(client: Any, api_db: Any) -> None:
     assert "consulta 0" not in consultas
 
 
-def test_una_consulta_vacia_o_enorme_se_rechaza(client: Any, api_db: Any) -> None:
+def test_una_consulta_vacia_o_enorme_se_rechaza(client: TestClient, api_db: Path) -> None:
     ana = abrir_sesion("historial-invalida@example.com", client)
 
     for consulta in ("", "   ", "x" * 501):
@@ -68,11 +72,11 @@ def test_una_consulta_vacia_o_enorme_se_rechaza(client: Any, api_db: Any) -> Non
     assert ana.get("/me/consultas-recientes").json() == {"consultas": []}
 
 
-def test_sin_sesion_no_hay_historial(client: Any, api_db: Any) -> None:
+def test_sin_sesion_no_hay_historial(client: TestClient, api_db: Path) -> None:
     assert client.get("/api/v1/me/consultas-recientes").status_code == 401
 
 
-def test_el_export_y_el_borrado_rgpd_la_cubren(client: Any, api_db: Any) -> None:
+def test_el_export_y_el_borrado_rgpd_la_cubren(client: TestClient, api_db: Path) -> None:
     from services.gdpr import anonymize_user_data, export_account_data
 
     ana = abrir_sesion("historial-rgpd@example.com", client)

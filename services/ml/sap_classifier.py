@@ -59,7 +59,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
 from config import settings
 from observability.logging import get_logger
@@ -99,6 +99,20 @@ MIN_TRAIN_SAMPLES = 50
 # un f1 a cuatro decimales sobre 10 filas de test no es una medición.
 MIN_RELIABLE_TEST_ROWS = 100
 MIN_RELIABLE_POS = 20
+
+
+class RasgoExplicacion(TypedDict):
+    term: str
+    weight: float
+    contribution: float
+
+
+class ExplicacionSAP(TypedDict):
+    prediction: bool
+    confidence: float
+    top_features: list[RasgoExplicacion]
+    warning: NotRequired[str]
+    degradado: NotRequired[str]
 
 
 class SAPClassifier:
@@ -667,7 +681,7 @@ class SAPClassifier:
         cpv: str | None = None,
         importe: float | None = None,
         organo: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> ExplicacionSAP:
         """Devuelve los términos que más contribuyen a la predicción.
 
         Con CalibratedClassifierCV, extrae el coeficiente medio de los
@@ -734,7 +748,7 @@ class SAPClassifier:
             key=lambda i: abs(contributions[i]),
             reverse=True,
         )[: top_k * 2]
-        top = [
+        top: list[RasgoExplicacion] = [
             {
                 "term": str(feature_names[i]),
                 "weight": float(coef[i]),
@@ -742,17 +756,17 @@ class SAPClassifier:
             }
             for i in idx_sorted
             if abs(contributions[i]) > 1e-9
-        ][:top_k]
+        ]
 
         return self._con_degradacion(
             {
                 "prediction": confidence >= self._threshold,
                 "confidence": confidence,
-                "top_features": top,
+                "top_features": top[:top_k],
             }
         )
 
-    def _con_degradacion(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def _con_degradacion(self, payload: ExplicacionSAP) -> ExplicacionSAP:
         """Añade el motivo de degradación al payload, si lo hay.
 
         La explicación de /explain sale de un modelo concreto, y cuando el

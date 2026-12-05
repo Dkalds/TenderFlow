@@ -9,6 +9,8 @@ tamaño mínimo cortan donde dicen.
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -76,7 +78,7 @@ def test_group_by_desconocido_se_rechaza_antes_de_consultar() -> None:
         _agregadas(group_by="organo; DROP TABLE x")
 
 
-def test_media_minimo_y_maximo_por_organo(tmp_db: Any) -> None:
+def test_media_minimo_y_maximo_por_organo(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1")
@@ -97,7 +99,9 @@ def test_media_minimo_y_maximo_por_organo(tmp_db: Any) -> None:
     assert fila["importe_total"] == 170.0
 
 
-def test_el_presupuesto_del_lote_manda_sobre_el_del_expediente(tmp_db: Any) -> None:
+def test_el_presupuesto_del_lote_manda_sobre_el_del_expediente(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1", importe=1000.0)
@@ -113,7 +117,9 @@ def test_el_presupuesto_del_lote_manda_sobre_el_del_expediente(tmp_db: Any) -> N
     assert fila["baja_media_pct"] == 20.0
 
 
-def test_un_adjudicado_por_encima_del_150_por_ciento_no_cuenta(tmp_db: Any) -> None:
+def test_un_adjudicado_por_encima_del_150_por_ciento_no_cuenta(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1")
@@ -126,7 +132,7 @@ def test_un_adjudicado_por_encima_del_150_por_ciento_no_cuenta(tmp_db: Any) -> N
     assert fila["contratos"] == 1
 
 
-def test_el_filtro_de_base_descarta_lo_que_se_sabe_con_iva(tmp_db: Any) -> None:
+def test_el_filtro_de_base_descarta_lo_que_se_sabe_con_iva(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1", importe_tipo="con_iva")
@@ -135,7 +141,9 @@ def test_el_filtro_de_base_descarta_lo_que_se_sabe_con_iva(tmp_db: Any) -> None:
     assert _agregadas() == []
 
 
-def test_fecha_hasta_incluye_las_adjudicaciones_con_hora_de_ese_dia(tmp_db: Any) -> None:
+def test_fecha_hasta_incluye_las_adjudicaciones_con_hora_de_ese_dia(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1")
@@ -150,7 +158,7 @@ def test_fecha_hasta_incluye_las_adjudicaciones_con_hora_de_ese_dia(tmp_db: Any)
     assert fila["contratos"] == 1
 
 
-def test_ccaa_admite_varias_separadas_por_comas(tmp_db: Any) -> None:
+def test_ccaa_admite_varias_separadas_por_comas(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1", organo="Org Madrid", ccaa="Madrid")
@@ -164,7 +172,7 @@ def test_ccaa_admite_varias_separadas_por_comas(tmp_db: Any) -> None:
     assert sorted(f["grupo"] for f in filas) == ["Org Galicia", "Org Madrid"]
 
 
-def test_min_contratos_deja_fuera_los_grupos_pequenos(tmp_db: Any) -> None:
+def test_min_contratos_deja_fuera_los_grupos_pequenos(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1", organo="Grande")
@@ -178,7 +186,7 @@ def test_min_contratos_deja_fuera_los_grupos_pequenos(tmp_db: Any) -> None:
     assert [f["grupo"] for f in filas] == ["Grande"]
 
 
-def test_por_empresa_sin_resolver_agrupa_por_nombre_sin_id(tmp_db: Any) -> None:
+def test_por_empresa_sin_resolver_agrupa_por_nombre_sin_id(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1")
@@ -191,7 +199,7 @@ def test_por_empresa_sin_resolver_agrupa_por_nombre_sin_id(tmp_db: Any) -> None:
     assert (fila["grupo_id"], fila["grupo"], fila["contratos"]) == (None, "BETA SL", 2)
 
 
-def test_referencia_acota_por_organo_y_prefijo_cpv(tmp_db: Any) -> None:
+def test_referencia_acota_por_organo_y_prefijo_cpv(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "L1", organo="Org A", cpv="72200000")
@@ -208,7 +216,9 @@ def test_referencia_acota_por_organo_y_prefijo_cpv(tmp_db: Any) -> None:
     assert (fila["contratos"], fila["baja_media_pct"]) == (1, 30.0)
 
 
-def test_referencia_de_un_segmento_vacio_es_una_fila_a_cero(tmp_db: Any) -> None:
+def test_referencia_de_un_segmento_vacio_es_una_fila_a_cero(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Un agregado sin ``GROUP BY`` siempre devuelve fila: contratos 0 y bajas nulas."""
     fila = fila_baja_de_referencia(
         filtro_base=SIN_IVA_CONOCIDO_SQL, organo="Nadie", cpv_prefix=None
@@ -218,7 +228,9 @@ def test_referencia_de_un_segmento_vacio_es_una_fila_a_cero(tmp_db: Any) -> None
     assert fila["baja_media_pct"] is None
 
 
-def test_bajas_del_scoring_no_cuentan_los_duplicados_confirmados(tmp_db: Any) -> None:
+def test_bajas_del_scoring_no_cuentan_los_duplicados_confirmados(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """La señal de margen pide tres adjudicaciones por CPV-4: un duplicado no la llena."""
     from db.repositories.bajas import bajas_medias_del_scoring
 

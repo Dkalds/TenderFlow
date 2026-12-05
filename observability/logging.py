@@ -19,7 +19,7 @@ import re
 import sys
 import uuid
 from collections.abc import MutableMapping
-from typing import Any
+from types import TracebackType
 
 import structlog
 from structlog.contextvars import (
@@ -125,8 +125,8 @@ def _load_sensitive_values() -> set[str]:
 
 
 def _redact_secrets(
-    _logger: Any, _method: str, event_dict: MutableMapping[str, Any]
-) -> MutableMapping[str, Any]:
+    _logger: object, _method: str, event_dict: MutableMapping[str, object]
+) -> MutableMapping[str, object]:
     """Procesador structlog que redacta valores sensibles en cada evento.
 
     Usa el cache de valores sensibles calculado en configure_logging() para
@@ -197,7 +197,11 @@ class _RedactingFormatter(logging.Formatter):
     como estaba.
     """
 
-    def formatException(self, ei: Any) -> str:
+    def formatException(
+        self,
+        ei: tuple[type[BaseException], BaseException, TracebackType | None]
+        | tuple[None, None, None],
+    ) -> str:
         return redact_text(super().formatException(ei))
 
     def formatStack(self, stack_info: str) -> str:
@@ -318,12 +322,12 @@ def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     return typing.cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
 
 
-def bind_run_context(**kwargs: Any) -> str:
+def bind_run_context(*, run_id: str | None = None, **kwargs: object) -> str:
     """Asocia un correlation_id y otros campos al contexto del thread.
 
     Si no se pasa ``run_id``, se genera uno nuevo (uuid4). Devuelve el run_id.
     """
-    run_id = kwargs.pop("run_id", None) or uuid.uuid4().hex[:12]
+    run_id = run_id or uuid.uuid4().hex[:12]
     bind_contextvars(run_id=run_id, **kwargs)
     return run_id
 

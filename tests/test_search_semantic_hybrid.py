@@ -341,7 +341,7 @@ class TestFiltrosDelLadoVectorial:
 
         self._sembrar()
 
-        def _respuesta(*_args: Any, **_kwargs: Any) -> Any:
+        def _respuesta(*_args: object, **_kwargs: object) -> Any:
             yield "Respuesta"
 
         monkeypatch.setattr("llm.client.stream_llm_response", _respuesta)

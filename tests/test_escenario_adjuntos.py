@@ -173,7 +173,7 @@ _NOTA_AJENA = (
 _PREGUNTA = "¿Qué metodología de migración del ERP hemos seguido?"
 
 
-def _respuesta_de_prueba(*_args: Any, **_kwargs: Any) -> Any:
+def _respuesta_de_prueba(*_args: object, **_kwargs: object) -> Any:
     yield "Respuesta de prueba."
 
 

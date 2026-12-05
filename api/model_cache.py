@@ -44,9 +44,12 @@ from __future__ import annotations
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from services.ml.sap_classifier import SAPClassifier
 
 log = get_logger(__name__)
 
@@ -58,7 +61,7 @@ DEGRADACION_SIN_VERSION_ACTIVA = "sin_version_activa"
 DEGRADACION_REGISTRY_ILEGIBLE = "registry_ilegible"
 
 _lock = threading.Lock()
-_cached: Any = None
+_cached: SAPClassifier | None = None
 _loaded_at: float = 0.0
 _degradado: str | None = None
 
@@ -81,7 +84,7 @@ def _resolve_artifact(name: str) -> Path | None:
     return resolve_active_artifact(name)
 
 
-def _cargar() -> tuple[Any, str | None]:
+def _cargar() -> tuple[SAPClassifier, str | None]:
     """``(clasificador, degradación)`` recién cargados desde el registry.
 
     Un ``ModelArtifactMismatch`` **propaga**: el fichero resuelto no es el que
@@ -113,7 +116,7 @@ def _cargar() -> tuple[Any, str | None]:
     return clf, (getattr(clf, "serving_degradado", None) or degradado)
 
 
-def get_classifier() -> Any:
+def get_classifier() -> SAPClassifier:
     """Devuelve el ``SAPClassifier`` activo, cargándolo si hace falta.
 
     La carga ocurre **con el lock tomado**: es más lento para el segundo hilo

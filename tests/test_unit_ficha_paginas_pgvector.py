@@ -43,7 +43,7 @@ def test_sin_puntuacion_manda_el_recuento_de_terminos() -> None:
 def test_apagado_no_toca_los_embeddings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "PLIEGO_FACTS_PAGINAS_PGVECTOR", False, raising=False)
 
-    def _no(*_: Any, **__: Any) -> None:
+    def _no(*_: object, **__: object) -> None:
         raise AssertionError("no debe llamarse")
 
     monkeypatch.setattr(fs, "_puntuacion_pgvector", _no)
@@ -55,7 +55,7 @@ class _RepoFalso:
         self.filas = filas
         self.llamadas = 0
 
-    def search_chunks_by_embedding(self, *_: Any, **__: Any) -> list[dict[str, Any]]:
+    def search_chunks_by_embedding(self, *_: object, **__: object) -> list[dict[str, Any]]:
         self.llamadas += 1
         if isinstance(self.filas, Exception):
             raise self.filas

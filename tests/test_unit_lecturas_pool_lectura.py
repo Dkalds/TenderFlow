@@ -76,7 +76,7 @@ def test_la_lectura_va_por_el_pool_de_lectura(
     lecturas: list[str] = []
 
     @contextmanager
-    def _lectura(**_kw: Any) -> Iterator[_ConexionVacia]:
+    def _lectura(**_kw: object) -> Iterator[_ConexionVacia]:
         yield _ConexionVacia(lecturas)
 
     @contextmanager

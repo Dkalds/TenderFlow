@@ -51,7 +51,7 @@ def client() -> Iterator[TestClient]:
 def _falla_con(monkeypatch: pytest.MonkeyPatch, nombre: str, exc: Exception) -> None:
     import services.pursuit_attachments as svc
 
-    def _boom(*a: Any, **k: Any) -> Any:
+    def _boom(*a: object, **k: object) -> Any:
         raise exc
 
     monkeypatch.setattr(svc, nombre, _boom)
@@ -208,7 +208,7 @@ class TestSubida:
 
         recibidos: list[str] = []
 
-        def _subir(*a: Any, filename: str, **k: Any) -> dict[str, Any]:
+        def _subir(*a: object, filename: str, **k: object) -> dict[str, Any]:
             recibidos.append(filename)
             return _ADJUNTO
 

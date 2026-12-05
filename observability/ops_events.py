@@ -25,18 +25,25 @@ import atexit
 import os
 import threading
 from collections import deque
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import TypedDict
 
 from observability.logging import get_logger
 
 log = get_logger(__name__)
 
-# ``psycopg.connect(url, **kwargs)`` declara parámetros keyword-only de tipos
-# heterogéneos (``autocommit: bool``, ``row_factory``, …); desempaquetar
-# ``**kwargs`` bajo mypy strict exige ``Any`` en el valor del mapeo.
-PgConnectKwargs = Mapping[str, Any]
+
+class PgConnectKwargs(TypedDict, total=False):
+    keepalives: int
+    keepalives_idle: int
+    keepalives_interval: int
+    keepalives_count: int
+    options: str
+    connect_timeout: int
+    sslrootcert: str
+    autocommit: bool
+
 
 _database_url_fn: Callable[[], str] | None = None
 _connect_kwargs_fn: Callable[[str], PgConnectKwargs] | None = None
@@ -173,7 +180,8 @@ def _flush_postgres(rows: list[dict[str, object]]) -> None:
     # ``DATABASE_SSL_ROOT_CERT`` (es una ruta, no va en la URL) y la conexion
     # fallaba siempre en produccion, con la tabla vacia desde el cutover.
     url = database_url_fn()
-    kwargs = {**connect_kwargs_fn(url), "connect_timeout": 5}
+    kwargs = connect_kwargs_fn(url).copy()
+    kwargs["connect_timeout"] = 5
     with psycopg.connect(url, **kwargs) as conn:
         conn.execute("SET statement_timeout = 2000")
         conn.cursor().executemany(

@@ -8,7 +8,8 @@ adjudicación y que el scoring la convierte en el flag.
 
 from __future__ import annotations
 
-from typing import Any
+from pathlib import Path
+from types import ModuleType
 
 _ORGANO = "Ayuntamiento de Anulaciones"
 _DESDE = "2024-09-01"
@@ -62,7 +63,7 @@ def _sembrar() -> None:
         _licitacion(f"OTRO-{i}", estado="ADJ", organo="Diputación Cumplidora")
 
 
-def test_la_tasa_sale_de_sql_con_sus_conteos(tmp_db: Any) -> None:
+def test_la_tasa_sale_de_sql_con_sus_conteos(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.repositories.tasas_anulacion import recalcular, tasas_por_organos
 
     _sembrar()
@@ -74,7 +75,7 @@ def test_la_tasa_sale_de_sql_con_sus_conteos(tmp_db: Any) -> None:
     assert tasas[("diputación cumplidora", "*")] == (10, 0)
 
 
-def test_recalcular_reemplaza_y_respeta_la_ventana(tmp_db: Any) -> None:
+def test_recalcular_reemplaza_y_respeta_la_ventana(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.repositories.tasas_anulacion import recalcular, tasas_por_organos
 
     _sembrar()
@@ -85,7 +86,7 @@ def test_recalcular_reemplaza_y_respeta_la_ventana(tmp_db: Any) -> None:
     assert tasas_por_organos([_ORGANO.lower()]) == {}
 
 
-def test_el_scoring_marca_el_organo(tmp_db: Any) -> None:
+def test_el_scoring_marca_el_organo(tmp_db: tuple[ModuleType, Path]) -> None:
     import pandas as pd
 
     from db.repositories.tasas_anulacion import recalcular

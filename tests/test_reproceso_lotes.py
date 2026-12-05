@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -123,7 +124,7 @@ def _lotes_de(licitacion_id: str) -> dict[str, str | None]:
 
 
 @pytest.fixture()
-def multilote(tmp_db: Any) -> Iterator[None]:
+def multilote(tmp_db: tuple[ModuleType, Path]) -> Iterator[None]:
     from db.database import connect
 
     with connect() as conn:
@@ -194,7 +195,7 @@ def test_reprocesar_lee_el_mes_y_asigna(multilote: None, monkeypatch: pytest.Mon
     assert reprocesar("2026-06", "2026-06", aplicar=True).filas_actualizadas == 0
 
 
-def test_casa_el_importe_que_la_columna_real_redondeo(tmp_db: Any) -> None:
+def test_casa_el_importe_que_la_columna_real_redondeo(tmp_db: tuple[ModuleType, Path]) -> None:
     """La forma que dejaba sin lote a las adjudicaciones con céntimos.
 
     En producción ``importe_adjudicado`` fue ``real`` hasta ``v156``: 39.567,94 €
@@ -229,7 +230,9 @@ def test_casa_el_importe_que_la_columna_real_redondeo(tmp_db: Any) -> None:
     assert _lotes_de(_LIC) == {"Redondeada SL": "1", "Exacta SL": "2"}
 
 
-def test_dos_importes_float8_que_redondean_igual_no_se_cruzan(tmp_db: Any) -> None:
+def test_dos_importes_float8_que_redondean_igual_no_se_cruzan(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Tras ``v156``, céntimos que float4 no distingue siguen siendo distintos.
 
     12.345.678,91 € y 12.345.678,95 € caen en el mismo float4. Si el reproceso
@@ -254,7 +257,9 @@ def test_dos_importes_float8_que_redondean_igual_no_se_cruzan(tmp_db: Any) -> No
     assert cambiadas == 1
 
 
-def test_un_importe_no_informado_casa_con_el_0_que_se_guardaba_antes(tmp_db: Any) -> None:
+def test_un_importe_no_informado_casa_con_el_0_que_se_guardaba_antes(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Hasta el 2026-10-25 la ingesta guardaba como 0 el importe no informado.
 
     Hoy el parser lo da como ``None``. Sin casar los dos, un reproceso sobre las

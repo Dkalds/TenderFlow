@@ -6,6 +6,8 @@ import builtins
 from datetime import UTC, datetime
 from typing import Any
 
+from pytest import MonkeyPatch
+
 from scheduler.pipeline_pasos_impl import _es_ventana_matinal
 
 
@@ -21,7 +23,7 @@ def _sin_zoneinfo(monkeypatch: Any) -> None:
     monkeypatch.setattr(builtins, "__import__", _import)
 
 
-def test_sin_tzdata_usa_utc_mas_una_hora(monkeypatch: Any) -> None:
+def test_sin_tzdata_usa_utc_mas_una_hora(monkeypatch: MonkeyPatch) -> None:
     _sin_zoneinfo(monkeypatch)
     # 06:00 UTC → 07:00 con el +1 de invierno: dentro de la ventana.
     assert _es_ventana_matinal(datetime(2026, 1, 15, 6, 0, tzinfo=UTC)) is True

@@ -25,8 +25,8 @@ import hmac
 import os
 import secrets
 import time
-from collections.abc import Mapping
-from typing import Any, Protocol
+from collections.abc import Mapping, MutableMapping
+from typing import Protocol
 
 from observability.logging import get_logger
 
@@ -71,7 +71,7 @@ class _TTLCacheNonceStore:
         try:
             from cachetools import TTLCache
 
-            self._cache: Any = TTLCache(maxsize=10_000, ttl=ttl)
+            self._cache: MutableMapping[str, float] = TTLCache(maxsize=10_000, ttl=ttl)
             self._use_ttlcache = True
         except ImportError:
             # Fallback: dict con limpieza lazy (comportamiento previo)
@@ -512,7 +512,7 @@ def _google_email_verified(claims: Mapping[str, object]) -> bool:
 
 def verify_google_id_token(
     jwt_token: str, *, audience: str, expected_nonce: str | None = None
-) -> dict[str, Any] | None:
+) -> dict[str, object] | None:
     """Verifica firma RS256 de un ID token de Google y después sus claims.
 
     Envoltorio de :func:`shared.identity.verify_oidc_id_token` con el JWKS

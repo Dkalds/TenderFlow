@@ -16,6 +16,7 @@ import os
 import secrets
 from collections.abc import Iterator
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -304,7 +305,9 @@ def _nuevo(organo: str, expediente: str, prefijo: str = "placsp") -> str:
     return clave_placsp(prefijo, organo, expediente)
 
 
-def test_lleva_cada_fila_y_lo_que_cuelga_de_ella_a_la_clave_nueva(tmp_db: Any) -> None:
+def test_lleva_cada_fila_y_lo_que_cuelga_de_ella_a_la_clave_nueva(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
     from db.repositories.identidad import ids_anteriores_de, resolver_id_licitacion
 
@@ -378,7 +381,7 @@ def test_lleva_cada_fila_y_lo_que_cuelga_de_ella_a_la_clave_nueva(tmp_db: Any) -
     assert ids_anteriores_de(exp_a) == [_EXP]
 
 
-def test_la_clave_es_la_misma_que_escribe_el_conector(tmp_db: Any) -> None:
+def test_la_clave_es_la_misma_que_escribe_el_conector(tmp_db: tuple[ModuleType, Path]) -> None:
     """Si el mapa y el escritor divergieran, la siguiente ingesta duplicaría la fila."""
     from lxml import etree
 
@@ -403,7 +406,9 @@ def test_la_clave_es_la_misma_que_escribe_el_conector(tmp_db: Any) -> None:
     assert ids == [nueva]
 
 
-def test_tras_la_rekey_dos_organos_con_el_mismo_expediente_conviven(tmp_db: Any) -> None:
+def test_tras_la_rekey_dos_organos_con_el_mismo_expediente_conviven(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Lo que la fase B arregla: el segundo órgano ya no pisa al primero."""
     from db.database import connect, connect_read
     from db.upsert import Licitacion, upsert_licitaciones
@@ -461,7 +466,9 @@ def test_tras_la_rekey_dos_organos_con_el_mismo_expediente_conviven(tmp_db: Any)
     ],
     ids=["sin_organo", "forma_rara", "clave_ya_existe", "cola_pendiente"],
 )
-def test_cada_guarda_aborta_sin_tocar_nada(tmp_db: Any, preparar: Any, aviso: str) -> None:
+def test_cada_guarda_aborta_sin_tocar_nada(
+    tmp_db: tuple[ModuleType, Path], preparar: Any, aviso: str
+) -> None:
     from db.database import connect
 
     with connect() as c:
@@ -478,7 +485,7 @@ def test_cada_guarda_aborta_sin_tocar_nada(tmp_db: Any, preparar: Any, aviso: st
         assert _uno(c, "SELECT count(*) FROM licitaciones_id_anterior") == 0
 
 
-def test_dos_filas_que_irian_a_la_misma_clave_abortan(tmp_db: Any) -> None:
+def test_dos_filas_que_irian_a_la_misma_clave_abortan(tmp_db: tuple[ModuleType, Path]) -> None:
     """Solo puede pasar si dos filas viejas comparten órgano y expediente con
     fuentes distintas de la misma familia: ``placsp`` y un ``bulk`` no (son la
     misma fila), pero dos carriles de empresas vigiladas sí."""
@@ -506,7 +513,7 @@ def _colision(c: Any, clave: str, organo: str, fuente: str = "placsp") -> None:
     )
 
 
-def test_las_colisiones_son_las_que_la_guarda_encontraria(tmp_db: Any) -> None:
+def test_las_colisiones_son_las_que_la_guarda_encontraria(tmp_db: tuple[ModuleType, Path]) -> None:
     """``colisiones_del_rekey_placsp`` reproduce el mapa de v164: solo el destino de
     una fila vieja con órgano cuenta, y marca las que tienen datos de usuario."""
     from db.database import connect
@@ -535,7 +542,7 @@ def test_las_colisiones_son_las_que_la_guarda_encontraria(tmp_db: Any) -> None:
 
 
 def test_borrar_las_colisiones_despeja_la_guarda_y_respeta_los_datos_de_usuario(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     from db.database import connect
     from db.repositories.identidad import (
@@ -602,7 +609,7 @@ def test_borrar_las_colisiones_despeja_la_guarda_y_respeta_los_datos_de_usuario(
         )
 
 
-def test_cubre_todas_las_fk_a_licitaciones(tmp_db: Any) -> None:
+def test_cubre_todas_las_fk_a_licitaciones(tmp_db: tuple[ModuleType, Path]) -> None:
     """La guarda de FK, comprobada aparte: toda FK a `licitaciones` del esquema
     actual está en `_REFERENCIAS`. Una tabla nueva con FK tiene que entrar en la
     lista de la próxima re-key (y este test lo dirá)."""
@@ -640,7 +647,7 @@ def _rol_miembro_del_dueno(atributos: str) -> Iterator[str]:
 
 
 @pytest.fixture()
-def rol_sin_bypass(tmp_db: Any) -> Iterator[str]:
+def rol_sin_bypass(tmp_db: tuple[ModuleType, Path]) -> Iterator[str]:
     yield from _rol_miembro_del_dueno("NOBYPASSRLS")
 
 

@@ -19,7 +19,7 @@ interruptor por un canal que no depende del correo.
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
 from urllib.parse import urlsplit
 
 import requests
@@ -34,7 +34,7 @@ _INTENTOS = 2
 _USER_AGENT = "tenderflow-healthcheck"
 
 
-def enviar_latido(result: dict[str, Any]) -> bool:
+def enviar_latido(result: Mapping[str, object]) -> bool:
     """Hace la petición de latido si procede. True si el servicio la aceptó.
 
     Nunca lanza: un latido que falla no puede tumbar el chequeo que lo emite.

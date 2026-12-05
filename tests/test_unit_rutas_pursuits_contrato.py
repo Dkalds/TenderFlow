@@ -85,7 +85,7 @@ def client() -> Iterator[TestClient]:
 
 
 def _falla_con(monkeypatch: pytest.MonkeyPatch, destino: Any, nombre: str, exc: Exception) -> None:
-    def _boom(*a: Any, **k: Any) -> Any:
+    def _boom(*a: object, **k: object) -> Any:
         raise exc
 
     monkeypatch.setattr(destino, nombre, _boom)

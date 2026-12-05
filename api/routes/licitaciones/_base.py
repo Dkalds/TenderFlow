@@ -13,7 +13,7 @@ import base64
 import json
 import re
 from datetime import date
-from typing import Any
+from typing import TYPE_CHECKING
 
 from fastapi import HTTPException, status
 
@@ -22,6 +22,9 @@ from db.repositories.adjudicaciones import AdjudicacionRepository
 from db.repositories.documentos import DocumentosRepository
 from db.repositories.licitaciones import LicitacionRepository
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from services.ml.sap_classifier import SAPClassifier
 
 log = get_logger(__name__)
 
@@ -129,7 +132,7 @@ def _decode_cursor_orden(cursor: str, sort: str) -> tuple[str | float | None, st
 # ── SAPClassifier singleton ───────────────────────────────────────────────
 
 
-def _get_classifier() -> Any:
+def _get_classifier() -> SAPClassifier:
     """Devuelve el SAPClassifier activo (caché de proceso con lock y TTL).
 
     La caché vive en ``api.model_cache`` para que ``/models/{name}/activate``

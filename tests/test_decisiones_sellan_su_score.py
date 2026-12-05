@@ -16,6 +16,8 @@ decidió nada — que es exactamente el error que haría inservible el análisis
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -24,7 +26,7 @@ from db import radar_dismissals
 
 
 @pytest.fixture()
-def db(tmp_db: Any) -> Any:
+def db(tmp_db: tuple[ModuleType, Path]) -> Any:
     """El módulo de BD ya inicializado. ``tmp_db`` devuelve ``(db_mod, tmp_path)``."""
     db_mod, _ = tmp_db
     return db_mod

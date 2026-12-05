@@ -56,10 +56,11 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid
 from html.parser import HTMLParser
-from typing import Any, Protocol
+from typing import Protocol
 
 import requests
 
+from config.settings_correo import CorreoSettings
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -320,7 +321,7 @@ def texto_desde_html(html: str) -> str:
 # ── Normalización ────────────────────────────────────────────────────────────
 
 
-def _remitente(settings: Any) -> tuple[str, str]:
+def _remitente(settings: CorreoSettings) -> tuple[str, str]:
     """``(dirección, encabezado From)``. ``EMAIL_FROM`` cae al usuario SMTP."""
     direccion = (settings.EMAIL_FROM or "").strip() or (settings.ALERT_SMTP_USER or "").strip()
     nombre = (settings.EMAIL_FROM_NAME or "").strip()
@@ -329,7 +330,7 @@ def _remitente(settings: Any) -> tuple[str, str]:
     return direccion, (formataddr((nombre, direccion)) if nombre else direccion)
 
 
-def _normalizar(mensaje: Mensaje, settings: Any) -> _Preparado | ResultadoEnvio:
+def _normalizar(mensaje: Mensaje, settings: CorreoSettings) -> _Preparado | ResultadoEnvio:
     """Aplica las garantías comunes a todos los backends o explica por qué no puede."""
     destino = mensaje.to.strip()
     backend = str(settings.EMAIL_BACKEND)
@@ -389,7 +390,7 @@ def _normalizar(mensaje: Mensaje, settings: Any) -> _Preparado | ResultadoEnvio:
     )
 
 
-def credenciales_que_faltan(settings: Any) -> list[str]:
+def credenciales_que_faltan(settings: CorreoSettings) -> list[str]:
     """Variables que le faltan al backend de ``EMAIL_BACKEND`` para poder enviar.
 
     Lista vacía si el backend tiene lo que necesita (o es ``console``, que no
@@ -482,7 +483,7 @@ def _construir_mime(prep: _Preparado) -> MIMEMultipart:
     return msg
 
 
-def _enviar_smtp(prep: _Preparado, settings: Any) -> ResultadoEnvio:
+def _enviar_smtp(prep: _Preparado, settings: CorreoSettings) -> ResultadoEnvio:
     """SMTP con STARTTLS: el transporte que ya existía, movido aquí sin cambios."""
     user = (settings.ALERT_SMTP_USER or "").strip()
     password = settings.ALERT_SMTP_PASSWORD.get_secret_value().strip()
@@ -519,7 +520,7 @@ def _post_json(
     *,
     host: str,
     headers: Mapping[str, str],
-    payload: Mapping[str, Any],
+    payload: Mapping[str, object],
 ) -> tuple[int, bytes]:
     """Un POST JSON con DNS fijado, TLS verificado y sin redirecciones.
 
@@ -553,7 +554,7 @@ def _post_json(
         return respuesta.status_code, datos
 
 
-def _json_o_vacio(datos: bytes) -> dict[str, Any]:
+def _json_o_vacio(datos: bytes) -> dict[str, object]:
     try:
         decodificado = json.loads(datos.decode("utf-8", errors="replace"))
     except ValueError:
@@ -561,16 +562,16 @@ def _json_o_vacio(datos: bytes) -> dict[str, Any]:
     return decodificado if isinstance(decodificado, dict) else {}
 
 
-def _error_proveedor(backend: str, status: int, cuerpo: dict[str, Any], campo: str) -> str:
+def _error_proveedor(backend: str, status: int, cuerpo: dict[str, object], campo: str) -> str:
     detalle = str(cuerpo.get(campo) or "")[:_MAX_ERROR_PROVEEDOR]
     return f"{backend} HTTP {status}" + (f": {detalle}" if detalle else "")
 
 
-def _clave_api(settings: Any) -> str:
+def _clave_api(settings: CorreoSettings) -> str:
     return str(settings.EMAIL_API_KEY.get_secret_value()).strip()
 
 
-def _faltan_para_esp(prep: _Preparado, settings: Any) -> list[str]:
+def _faltan_para_esp(prep: _Preparado, settings: CorreoSettings) -> list[str]:
     faltan: list[str] = []
     if not _clave_api(settings):
         faltan.append("EMAIL_API_KEY")
@@ -579,13 +580,13 @@ def _faltan_para_esp(prep: _Preparado, settings: Any) -> list[str]:
     return faltan
 
 
-def _enviar_resend(prep: _Preparado, settings: Any) -> ResultadoEnvio:
+def _enviar_resend(prep: _Preparado, settings: CorreoSettings) -> ResultadoEnvio:
     """https://resend.com/docs/api-reference/emails/send-email"""
     faltan = _faltan_para_esp(prep, settings)
     if faltan:
         return _no_configurado("resend", faltan)
 
-    payload: dict[str, Any] = {
+    payload: dict[str, object] = {
         "from": prep.from_header,
         "to": [prep.to],
         "subject": prep.subject,
@@ -637,13 +638,13 @@ def _enviar_resend(prep: _Preparado, settings: Any) -> ResultadoEnvio:
     )
 
 
-def _enviar_postmark(prep: _Preparado, settings: Any) -> ResultadoEnvio:
+def _enviar_postmark(prep: _Preparado, settings: CorreoSettings) -> ResultadoEnvio:
     """https://postmarkapp.com/developer/api/email-api"""
     faltan = _faltan_para_esp(prep, settings)
     if faltan:
         return _no_configurado("postmark", faltan)
 
-    payload: dict[str, Any] = {
+    payload: dict[str, object] = {
         "From": prep.from_header,
         "To": prep.to,
         "Subject": prep.subject,
@@ -679,7 +680,8 @@ def _enviar_postmark(prep: _Preparado, settings: Any) -> ResultadoEnvio:
 
     cuerpo = _json_o_vacio(datos)
     # Postmark responde 200 con ErrorCode 0; cualquier otro código es un rechazo.
-    if not 200 <= status < 300 or int(cuerpo.get("ErrorCode") or 0) != 0:
+    codigo = cuerpo.get("ErrorCode") or 0
+    if not 200 <= status < 300 or not isinstance(codigo, (int, float, str)) or int(codigo) != 0:
         return ResultadoEnvio(
             ok=False,
             error=_error_proveedor("postmark", status, cuerpo, "Message"),

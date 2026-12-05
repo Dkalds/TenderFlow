@@ -126,10 +126,10 @@ class _RepoFalso:
         self.filas = filas
         self.abiertas = abiertas or []
 
-    def closed_scored_rows(self, organization_id: int, **_kwargs: Any) -> list[dict[str, Any]]:
+    def closed_scored_rows(self, organization_id: int, **_kwargs: object) -> list[dict[str, Any]]:
         return self.filas
 
-    def opened_scored_breakdowns(self, organization_id: int, **_kwargs: Any) -> list[str]:
+    def opened_scored_breakdowns(self, organization_id: int, **_kwargs: object) -> list[str]:
         return self.abiertas
 
 

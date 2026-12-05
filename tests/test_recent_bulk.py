@@ -20,7 +20,7 @@ def _resultados_por_mes(results: list[dict[str, Any]]):
     """
     pendientes = list(results)
 
-    def _side_effect(connector: Any, **_: Any) -> SimpleNamespace:
+    def _side_effect(connector: Any, **_: object) -> SimpleNamespace:
         esperado = pendientes.pop(0)
         return SimpleNamespace(
             source_id=connector.source_id,

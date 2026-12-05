@@ -13,10 +13,12 @@ en la API con ``Deprecation``/``Sunset``.
 from __future__ import annotations
 
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
 from shared.identidad_placsp import (
     PREFIJOS_ACOTADOS_POR_ORGANO,
@@ -202,7 +204,7 @@ def _fila(c: Any, id_externo: str) -> tuple[Any, ...] | None:
 
 
 def test_integration_dos_organos_con_el_mismo_expediente_conviven_con_la_clave_nueva(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     from db.database import connect_read
     from db.upsert import upsert_licitaciones
@@ -231,7 +233,7 @@ def test_integration_dos_organos_con_el_mismo_expediente_conviven_con_la_clave_n
 
 
 def test_integration_el_upsert_no_pisa_el_organo_con_null_y_cuenta_la_colision(
-    tmp_db: Any,
+    tmp_db: tuple[ModuleType, Path],
 ) -> None:
     """Fase A, clave vieja: la pisada sigue ocurriendo, pero ya no en silencio."""
     from db.database import connect_read
@@ -289,7 +291,9 @@ def _marca(c: Any, licitacion_id: str) -> tuple[Any, ...] | None:
     return tuple(fila) if fila else None
 
 
-def test_integration_ted_sigue_casando_por_expediente_con_la_clave_nueva(tmp_db: Any) -> None:
+def test_integration_ted_sigue_casando_por_expediente_con_la_clave_nueva(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """BT-22 del aviso TED es el ``ContractFolderID``; el órgano decide cuál de las dos."""
     from db.database import connect, connect_read
     from services.dedupe import ReferenciaCruzada, detect_duplicados_por_referencia
@@ -311,7 +315,7 @@ def test_integration_ted_sigue_casando_por_expediente_con_la_clave_nueva(tmp_db:
         assert _marca(c, a) is None
 
 
-def test_integration_ted_sigue_casando_con_la_clave_vieja(tmp_db: Any) -> None:
+def test_integration_ted_sigue_casando_con_la_clave_vieja(tmp_db: tuple[ModuleType, Path]) -> None:
     """Durante la transición las filas PLACSP siguen sin prefijo y no pierden pareja."""
     from db.database import connect, connect_read
     from services.dedupe import ReferenciaCruzada, detect_duplicados_por_referencia
@@ -328,7 +332,9 @@ def test_integration_ted_sigue_casando_con_la_clave_vieja(tmp_db: Any) -> None:
         assert _marca(c, ted) == (_EXPEDIENTE, "confirmed")
 
 
-def test_integration_los_gemelos_del_expediente_natural_coinciden(tmp_db: Any) -> None:
+def test_integration_los_gemelos_del_expediente_natural_coinciden(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
 
     ids = [id_externo for id_externo, _ in _CASOS_EXPEDIENTE_NATURAL]
@@ -345,7 +351,9 @@ def test_el_expediente_comparable_quita_espacios_y_mayusculas() -> None:
     assert expediente_comparable("P.A.23/2026") != expediente_comparable("P.A.24/2026")
 
 
-def test_integration_los_gemelos_del_expediente_comparable_coinciden(tmp_db: Any) -> None:
+def test_integration_los_gemelos_del_expediente_comparable_coinciden(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
 
     valores = ["P.A. 23/2026", "p.a.23/2026", "2026-0443-ING", "EXP \t 1 /2026"]
@@ -362,7 +370,9 @@ def test_el_codigo_de_entidad_se_quita_solo_del_principio() -> None:
     assert expediente_sin_codigo_entidad("2026/0443") == "2026/0443"
 
 
-def test_integration_los_gemelos_del_codigo_de_entidad_coinciden(tmp_db: Any) -> None:
+def test_integration_los_gemelos_del_codigo_de_entidad_coinciden(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
 
     valores = ["8379_0005-CP01-2026-000095", "2003_MA26_0004", "EXP_2026_1", "2026/0443", "_1"]
@@ -373,7 +383,7 @@ def test_integration_los_gemelos_del_codigo_de_entidad_coinciden(tmp_db: Any) ->
 
 
 def test_integration_un_id_anterior_resuelve_y_la_api_avisa_con_deprecation(
-    client: Any, auth: dict[str, str]
+    client: TestClient, auth: dict[str, str]
 ) -> None:
     from db.database import connect
     from db.repositories.identidad import (
@@ -422,7 +432,7 @@ def test_integration_un_id_anterior_resuelve_y_la_api_avisa_con_deprecation(
 
 
 def test_integration_comparar_lee_la_ficha_del_id_vigente(
-    client: Any, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    client: TestClient, auth: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Un id anterior en el cuerpo de /comparar se lee por el vigente.
 
@@ -452,7 +462,9 @@ def test_integration_comparar_lee_la_ficha_del_id_vigente(
     assert r.headers["Deprecation"] == "true"
 
 
-def test_integration_el_inventario_detecta_la_pisada_en_el_historial(tmp_db: Any) -> None:
+def test_integration_el_inventario_detecta_la_pisada_en_el_historial(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect
     from db.repositories.identidad import (
         contar_expedientes_que_conviven,

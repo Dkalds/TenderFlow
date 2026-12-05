@@ -81,7 +81,9 @@ def _pasada(
     payloads: list[dict[str, Any]] = []
     nuevas = [{"id_externo": "L1"}] if coincidencias is None else coincidencias
 
-    def emitir(_tipo: str, rule_id: int, _agregado: str, payload: dict[str, Any], **_: Any) -> int:
+    def emitir(
+        _tipo: str, rule_id: int, _agregado: str, payload: dict[str, Any], **_: object
+    ) -> int:
         eventos.append(("evento", rule_id))
         if rule_id in falla:
             raise pg_errors.OperationalError("connection reset by peer")

@@ -370,7 +370,7 @@ class TestCrearClave:
     ) -> None:
         import api.routes.me as rutas
 
-        def _explota(name: str, **kw: Any) -> str:
+        def _explota(name: str, **kw: object) -> str:
             raise ValueError("expires_days por encima de API_KEY_MAX_TTL_DAYS")
 
         monkeypatch.setattr(rutas, "create_api_key", _explota)

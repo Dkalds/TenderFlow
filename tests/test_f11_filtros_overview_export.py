@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import contextmanager
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -192,7 +194,7 @@ def test_el_csv_tambien_los_respeta() -> None:
 
 
 @pytest.fixture()
-def corpus(tmp_db: Any) -> Any:
+def corpus(tmp_db: tuple[ModuleType, Path]) -> Any:
     from db.database import connect
 
     filas = [

@@ -30,7 +30,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, TypedDict
+from typing import Literal, TypedDict
 
 # ── Vocabulario ──────────────────────────────────────────────────────────────
 
@@ -401,7 +401,7 @@ def especificacion(tipo: str) -> EspecificacionEvento:
     return CATALOGO[tipo]
 
 
-def validar_payload(tipo: str, payload: dict[str, Any]) -> None:
+def validar_payload(tipo: str, payload: Mapping[str, object]) -> None:
     """Comprueba que el payload trae los campos obligatorios del tipo."""
     faltan = [campo for campo in especificacion(tipo).campos if campo not in payload]
     if faltan:
@@ -564,7 +564,7 @@ def suscripcion_cubre(suscripciones: set[str] | frozenset[str], tipo: str) -> bo
 # receptor que espera JSON firmado lo sigue recibiendo.
 
 
-def _resumen(tipo: str, payload: dict[str, Any]) -> str:
+def _resumen(tipo: str, payload: Mapping[str, object]) -> str:
     """Una línea legible del evento, común a Slack y Teams."""
     spec = CATALOGO.get(tipo)
     titulo = spec.titulo if spec else tipo
@@ -578,7 +578,7 @@ def _resumen(tipo: str, payload: dict[str, Any]) -> str:
     return f"{titulo}: {referencia}".strip().rstrip(":")
 
 
-def _hechos(payload: dict[str, Any], *, maximo: int = 8) -> list[tuple[str, str]]:
+def _hechos(payload: Mapping[str, object], *, maximo: int = 8) -> list[tuple[str, str]]:
     """Pares (clave, valor) presentables del payload, en orden estable.
 
     Se aplanan a texto porque las dos plantillas los pintan como una lista de
@@ -601,7 +601,7 @@ def _hechos(payload: dict[str, Any], *, maximo: int = 8) -> list[tuple[str, str]
     return hechos
 
 
-def _cuerpo_json(tipo: str, payload: dict[str, Any], timestamp: str) -> dict[str, Any]:
+def _cuerpo_json(tipo: str, payload: dict[str, object], timestamp: str) -> dict[str, object]:
     """Formato histórico del webhook. Se conserva byte a byte: hay receptores
     en producción que ya parsean ``{event, data, timestamp}``."""
     return {"event": tipo, "data": payload, "timestamp": timestamp}
@@ -632,7 +632,7 @@ def _markdown_teams(texto: str) -> str:
     return _MARKDOWN_TEAMS.sub(r"\\\1", texto)
 
 
-def _cuerpo_slack(tipo: str, payload: dict[str, Any], timestamp: str) -> dict[str, Any]:
+def _cuerpo_slack(tipo: str, payload: Mapping[str, object], timestamp: str) -> dict[str, object]:
     """Block Kit: ``text`` de respaldo + bloques de sección.
 
     ``text`` no es decorativo — es lo que Slack usa en la notificación push y
@@ -644,7 +644,7 @@ def _cuerpo_slack(tipo: str, payload: dict[str, Any], timestamp: str) -> dict[st
         {"type": "mrkdwn", "text": f"*{_mrkdwn_slack(clave)}*\n{_mrkdwn_slack(valor)}"}
         for clave, valor in _hechos(payload)
     ]
-    bloques: list[dict[str, Any]] = [
+    bloques: list[dict[str, object]] = [
         {
             "type": "header",
             "text": {"type": "plain_text", "text": _resumen(tipo, payload)[:150]},
@@ -662,9 +662,9 @@ def _cuerpo_slack(tipo: str, payload: dict[str, Any], timestamp: str) -> dict[st
     return {"text": _mrkdwn_slack(_resumen(tipo, payload)), "blocks": bloques}
 
 
-def _cuerpo_teams(tipo: str, payload: dict[str, Any], timestamp: str) -> dict[str, Any]:
+def _cuerpo_teams(tipo: str, payload: Mapping[str, object], timestamp: str) -> dict[str, object]:
     """Adaptive Card 1.5 envuelta en el sobre de adjunto que espera Teams."""
-    tarjeta: dict[str, Any] = {
+    tarjeta: dict[str, object] = {
         "type": "AdaptiveCard",
         "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
         "version": "1.5",
@@ -706,11 +706,11 @@ def _cuerpo_teams(tipo: str, payload: dict[str, Any], timestamp: str) -> dict[st
 
 def renderizar(
     tipo: str,
-    payload: dict[str, Any],
+    payload: dict[str, object],
     *,
     formato: str | None,
     timestamp: str,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Cuerpo del webhook para este evento en el formato pedido.
 
     Un formato desconocido —o ausente, que es lo que traen los webhooks

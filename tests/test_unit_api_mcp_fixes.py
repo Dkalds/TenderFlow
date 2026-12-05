@@ -194,7 +194,7 @@ def test_eventos_calendario_aplica_techo_explicito(monkeypatch: pytest.MonkeyPat
     ]
     favoritos_llamado = False
 
-    def _favs(*_a: Any, **_k: Any) -> list[dict[str, Any]]:
+    def _favs(*_a: object, **_k: object) -> list[dict[str, Any]]:
         nonlocal favoritos_llamado
         favoritos_llamado = True
         return []
@@ -237,7 +237,7 @@ def test_calendario_ics_construye_ics_fuera_del_event_loop(
     async def _org(_uid: int) -> int:
         return 1
 
-    async def _validar(*_a: Any, **_k: Any) -> AuthContext:
+    async def _validar(*_a: object, **_k: object) -> AuthContext:
         return AuthContext(
             key_hash="h",
             key_id=1,
@@ -489,7 +489,7 @@ def test_audit_export_strict_propaga_error_bd_y_me_data_devuelve_503(
     from db.repositories.audit import AuditRepository
 
     class _ConnFalla:
-        def execute(self, *_a: Any, **_k: Any) -> Any:
+        def execute(self, *_a: object, **_k: object) -> Any:
             raise RuntimeError("audit_log caido")
 
     with patch("db.repositories.audit.connect_read") as mock_conn:
@@ -643,7 +643,7 @@ def test_stream_ask_preserva_cache_y_atribucion_presupuesto(
     orgs: list[str | None] = []
     llamadas_llm = 0
 
-    def _fake_stream(**_kwargs: Any) -> Iterator[str]:
+    def _fake_stream(**_kwargs: object) -> Iterator[str]:
         nonlocal llamadas_llm
         llamadas_llm += 1
         yield "Respuesta "

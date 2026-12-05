@@ -177,11 +177,11 @@ def test_un_candidato_que_lanza_antes_del_primer_token_cuenta(
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")  # pragma: allowlist secret
 
-    def roto(system: Any, messages: Any, model: Any, api_key: Any, **kw: Any) -> Iterator[str]:
+    def roto(system: Any, messages: Any, model: Any, api_key: Any, **kw: object) -> Iterator[str]:
         raise RuntimeError("410 Gone")
         yield  # pragma: no cover
 
-    def sano(system: Any, messages: Any, model: Any, api_key: Any, **kw: Any) -> Iterator[str]:
+    def sano(system: Any, messages: Any, model: Any, api_key: Any, **kw: object) -> Iterator[str]:
         yield "ok"
 
     antes = _valor("llm_client_errores_total", "modelo_fallido")

@@ -7,6 +7,8 @@ adjudicación y anterioridad; el similar solo el CPV4.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 from db.repositories.similares import candidatos_a_predecesor, candidatos_a_similar, objetivo
@@ -51,7 +53,9 @@ def _predecesores(**cambios: Any) -> list[str]:
     return [f["id_externo"] for f in candidatos_a_predecesor(**args)]
 
 
-def test_objetivo_devuelve_el_expediente_con_su_descripcion(tmp_db: Any) -> None:
+def test_objetivo_devuelve_el_expediente_con_su_descripcion(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "OBJ")
@@ -72,7 +76,9 @@ def test_sin_organo_no_hay_predecesor() -> None:
     assert _predecesores(organo_contratacion="  ") == []
 
 
-def test_el_predecesor_es_adjudicado_anterior_y_del_mismo_organo_y_cpv4(tmp_db: Any) -> None:
+def test_el_predecesor_es_adjudicado_anterior_y_del_mismo_organo_y_cpv4(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "OBJ", publicada="2026-02-01")
@@ -87,7 +93,7 @@ def test_el_predecesor_es_adjudicado_anterior_y_del_mismo_organo_y_cpv4(tmp_db: 
     assert _predecesores() == ["PREVIO"]
 
 
-def test_el_organo_se_compara_plegado(tmp_db: Any) -> None:
+def test_el_organo_se_compara_plegado(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "PREVIO", organo="AYUNTAMIENTO DE AVILA")
@@ -96,7 +102,9 @@ def test_el_organo_se_compara_plegado(tmp_db: Any) -> None:
     assert _predecesores(organo_contratacion="ayuntamiento de ávila ") == ["PREVIO"]
 
 
-def test_el_predecesor_trae_la_clave_normalizada_del_adjudicatario(tmp_db: Any) -> None:
+def test_el_predecesor_trae_la_clave_normalizada_del_adjudicatario(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "PREVIO")
@@ -114,7 +122,9 @@ def test_el_predecesor_trae_la_clave_normalizada_del_adjudicatario(tmp_db: Any) 
     assert (fila["adjudicatario"], fila["adjudicatario_clave"]) == ("ALFA SA", nif)
 
 
-def test_los_similares_son_de_cualquier_organo_mas_recientes_primero(tmp_db: Any) -> None:
+def test_los_similares_son_de_cualquier_organo_mas_recientes_primero(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "OBJ")
@@ -127,7 +137,9 @@ def test_los_similares_son_de_cualquier_organo_mas_recientes_primero(tmp_db: Any
     assert ids == ["NUEVO", "VIEJO"]
 
 
-def test_los_similares_esconden_las_republicaciones_pendientes(tmp_db: Any) -> None:
+def test_los_similares_esconden_las_republicaciones_pendientes(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     with db_mod.connect() as c:
         _licitacion(c, "ORIGINAL")

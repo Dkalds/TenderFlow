@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Literal
 
 # Plano de orquestación responsable de ejecutar un job (ADR-012).
 #
@@ -50,7 +50,7 @@ class ScheduledJob:
     """
 
     name: str
-    fn: Callable[[], Any]
+    fn: Callable[[], object]
     interval_env: str
     default_interval_minutes: float
     initial_offset_minutes: float = 0.0

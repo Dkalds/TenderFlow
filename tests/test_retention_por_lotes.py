@@ -128,7 +128,7 @@ def test_plazo_cero_de_altas_sin_verificar_no_borra_cuentas(monkeypatch) -> None
     from config.settings import settings
     from scheduler import retention
 
-    def _no_debe_llamarse(*_args: Any, **_kwargs: Any) -> int:
+    def _no_debe_llamarse(*_args: object, **_kwargs: object) -> int:
         raise AssertionError("con plazo 0 no se purgan las altas sin verificar")
 
     monkeypatch.setattr(settings, "RETENTION_UNVERIFIED_SIGNUP_DAYS", 0)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated
 
 from pydantic import BeforeValidator
 
@@ -18,7 +18,7 @@ _PG_SHORT_TZ_OFFSET_RE = re.compile(
 )
 
 
-def _normalize_pg_datetime(value: Any) -> Any:
+def _normalize_pg_datetime(value: object) -> object:
     """Completa el offset corto de Postgres (``+00`` → ``+00:00``) antes de parsear."""
     if isinstance(value, str):
         match = _PG_SHORT_TZ_OFFSET_RE.match(value)
@@ -30,7 +30,7 @@ def _normalize_pg_datetime(value: Any) -> Any:
 PgDateTime = Annotated[datetime, BeforeValidator(_normalize_pg_datetime)]
 
 
-def _reject_nul_bytes(value: Any) -> Any:
+def _reject_nul_bytes(value: object) -> object:
     """Rechaza el byte NUL en cadenas antes de que llegue a Postgres.
 
     Postgres no admite ``\\x00`` en columnas de texto: el ``DataError`` que

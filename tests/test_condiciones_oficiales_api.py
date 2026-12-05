@@ -9,8 +9,9 @@ espacio, como los de PLACSP, porque la ruta cuelga de ``{id_externo:path}``.
 
 from __future__ import annotations
 
-from typing import Any
 from urllib.parse import quote
+
+from fastapi.testclient import TestClient
 
 from db.upsert import (
     CondicionesCodice,
@@ -41,7 +42,9 @@ def _sembrar(condiciones: CondicionesCodice | None) -> None:
     )
 
 
-def test_devuelve_las_condiciones_agrupadas_por_ambito(client: Any, auth: Any) -> None:
+def test_devuelve_las_condiciones_agrupadas_por_ambito(
+    client: TestClient, auth: dict[str, str]
+) -> None:
     _sembrar(
         CondicionesCodice(
             criterios=[
@@ -79,7 +82,9 @@ def test_devuelve_las_condiciones_agrupadas_por_ambito(client: Any, auth: Any) -
     assert lote["garantias"][0]["porcentaje"] == 5.0
 
 
-def test_sin_condiciones_responde_200_con_la_lista_vacia(client: Any, auth: Any) -> None:
+def test_sin_condiciones_responde_200_con_la_lista_vacia(
+    client: TestClient, auth: dict[str, str]
+) -> None:
     _sembrar(None)
 
     resp = client.get(URL, headers=auth)
@@ -88,13 +93,13 @@ def test_sin_condiciones_responde_200_con_la_lista_vacia(client: Any, auth: Any)
     assert resp.json()["ambitos"] == []
 
 
-def test_un_expediente_que_no_existe_es_404(client: Any, auth: Any) -> None:
+def test_un_expediente_que_no_existe_es_404(client: TestClient, auth: dict[str, str]) -> None:
     resp = client.get("/api/v1/licitaciones/NO-EXISTE/condiciones-oficiales", headers=auth)
 
     assert resp.status_code == 404
 
 
-def test_sin_credenciales_es_401(client: Any) -> None:
+def test_sin_credenciales_es_401(client: TestClient) -> None:
     _sembrar(None)
 
     assert client.get(URL).status_code == 401

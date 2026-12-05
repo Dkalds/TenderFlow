@@ -420,7 +420,7 @@ class TestBloquePdf:
     def test_un_fallo_del_calculo_no_tumba_el_pdf(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from services import pursuits
 
-        def _revienta(*_args: Any, **_kwargs: Any) -> None:
+        def _revienta(*_args: object, **_kwargs: object) -> None:
             raise RuntimeError("timeout")
 
         monkeypatch.setattr(ce, "competencia_esperada", _revienta)

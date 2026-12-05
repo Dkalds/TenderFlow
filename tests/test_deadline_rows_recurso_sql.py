@@ -9,6 +9,8 @@ estaba.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -39,7 +41,7 @@ def _licitacion(id_externo: str, *, publicada: str) -> None:
 
 
 @pytest.fixture()
-def oportunidades(tmp_db: Any) -> None:
+def oportunidades(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.users import create_user
     from services.pursuits import create_pursuit
 

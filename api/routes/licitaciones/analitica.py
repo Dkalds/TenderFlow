@@ -10,7 +10,7 @@ todas declaran de dónde sale el número.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING
 
 from fastapi import (
     APIRouter,
@@ -36,6 +36,9 @@ from services.simulador_precio import SimulacionPrecio, simular_precio_de
 from shared.dto import SenalClasificadorDTO
 from shared.identity import Principal
 from shared.tender_facts import EvidenceRef
+
+if TYPE_CHECKING:
+    from services.ml.sap_classifier import ExplicacionSAP
 
 log = get_logger(__name__)
 
@@ -115,7 +118,7 @@ async def explain_licitacion(
     # Mismas señales que `precompute_ml_proba`: si no, la confianza no es su `ml_proba`.
     organo_ml = organo if settings.ML_USE_ORGANO_FEATURE else None
 
-    def _explain() -> Any:
+    def _explain() -> ExplicacionSAP:
         clf = _get_classifier()
         return clf.explain(text, top_k=top_k, cpv=cpv, importe=importe, organo=organo_ml)
 
@@ -150,7 +153,7 @@ async def explain_licitacion(
     return ExplainResult(
         id_externo=id_externo,
         tecnologia=tecnologia,
-        explanation=ExplainPayload(**explanation),
+        explanation=ExplainPayload.model_validate(explanation),
         warning=None if senal.validada else AVISO_SENAL_NO_VALIDADA,
         senal_clasificador=senal,
     )

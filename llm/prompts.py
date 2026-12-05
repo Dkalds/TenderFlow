@@ -26,7 +26,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from typing import Any, Literal, TypedDict
+from collections.abc import Mapping, Sequence
+from typing import Literal, TypedDict, cast
 
 Role = Literal["user", "assistant"]
 PromptMode = Literal[
@@ -336,7 +337,7 @@ def _neutralize_sandbox_delimiters(text: str) -> str:
     return _SANDBOX_DELIMITER_RE.sub("", text)
 
 
-def marcador_de_chunk(chunk: dict[str, Any]) -> str:
+def marcador_de_chunk(chunk: Mapping[str, object]) -> str:
     """Marcador citable de un fragmento: ``[doc:N p.M]``, o ``""`` si no lo hay.
 
     Es la **misma** forma que ``services/rag/citas.py`` extrae de la respuesta.
@@ -356,7 +357,7 @@ def marcador_de_chunk(chunk: dict[str, Any]) -> str:
 
 
 def _doc_block(
-    doc: dict[str, Any],
+    doc: Mapping[str, object],
     keywords: list[str],
     *,
     excerpt_chars: int = 300,
@@ -378,9 +379,11 @@ def _doc_block(
     for key, label in _OPTIONAL_DOC_FIELDS:
         if doc.get(key):
             lines.append(f"{label}: {doc[key]}")
-    lines.append(f"Descripción: {_excerpt(doc.get('descripcion'), keywords, excerpt_chars)}")
+    descripcion = cast(str | None, doc.get("descripcion"))
+    lines.append(f"Descripción: {_excerpt(descripcion, keywords, excerpt_chars)}")
     total_len = sum(len(line) for line in lines) + len(lines) - 1
-    for chunk in doc.get("chunks") or []:
+    chunks = cast(Sequence[Mapping[str, object]], doc.get("chunks") or ())
+    for chunk in chunks:
         if max_chars is not None and total_len >= max_chars:
             break
         etiqueta = " ".join(str(chunk[k]) for k in ("tipo", "filename") if chunk.get(k))
@@ -404,7 +407,7 @@ def _doc_block(
 
 
 def build_context_block(
-    docs: list[dict[str, Any]],
+    docs: Sequence[Mapping[str, object]],
     keywords: list[str],
     *,
     max_chars: int,
@@ -492,7 +495,7 @@ def sanitize_history(history: list[ChatMessage]) -> list[ChatMessage]:
 
 def build_messages(
     question: str,
-    docs: list[dict[str, Any]],
+    docs: Sequence[Mapping[str, object]],
     keywords: list[str],
     *,
     mode: PromptMode = "general",

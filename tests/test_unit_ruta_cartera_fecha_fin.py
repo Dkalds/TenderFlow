@@ -87,7 +87,7 @@ def test_devuelve_el_contrato_como_queda_tras_guardar(
 def test_cada_fallo_tiene_su_codigo(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, fallo: Exception, estado: int
 ) -> None:
-    def _falla(*_a: Any, **_k: Any) -> ContratoCartera:
+    def _falla(*_a: object, **_k: object) -> ContratoCartera:
         raise fallo
 
     monkeypatch.setattr("api.routes.pursuits.fijar_fecha_fin", _falla)

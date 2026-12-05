@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -107,7 +108,9 @@ def _pursuit(db_mod: Any, organization_id: int, user_id: int) -> int:
 # ── 1. Comentarios ──────────────────────────────────────────────────────────
 
 
-def test_el_comentario_borrado_desaparece_del_hilo_pero_no_de_la_base(tmp_db: Any) -> None:
+def test_el_comentario_borrado_desaparece_del_hilo_pero_no_de_la_base(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     from db.repositories.pursuit_comments import PursuitCommentRepository
 
@@ -137,7 +140,9 @@ def test_el_comentario_borrado_desaparece_del_hilo_pero_no_de_la_base(tmp_db: An
     assert fila is not None and fila[0] == "Ojo al plazo" and fila[1] is not None
 
 
-def test_borrar_un_comentario_dos_veces_no_es_un_exito_dos_veces(tmp_db: Any) -> None:
+def test_borrar_un_comentario_dos_veces_no_es_un_exito_dos_veces(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """El segundo borrado devuelve `False`, como cuando era un DELETE.
 
     Sin el `deleted_at IS NULL` del `WHERE`, el `UPDATE` volvería a tocar la
@@ -158,7 +163,7 @@ def test_borrar_un_comentario_dos_veces_no_es_un_exito_dos_veces(tmp_db: Any) ->
     assert repo.delete(org_id, pursuit_id, int(comentario["id"])) is False
 
 
-def test_el_contador_de_la_ficha_no_cuenta_los_borrados(tmp_db: Any) -> None:
+def test_el_contador_de_la_ficha_no_cuenta_los_borrados(tmp_db: tuple[ModuleType, Path]) -> None:
     """`comments_count` viaja en la oportunidad y lo pinta la pestaña.
 
     Es una subconsulta en otro repositorio (`db/repositories/pursuits.py`), así
@@ -186,7 +191,7 @@ def test_el_contador_de_la_ficha_no_cuenta_los_borrados(tmp_db: Any) -> None:
 # ── 2. Tareas ───────────────────────────────────────────────────────────────
 
 
-def test_la_tarea_borrada_sale_de_todas_sus_lecturas(tmp_db: Any) -> None:
+def test_la_tarea_borrada_sale_de_todas_sus_lecturas(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories.pursuit_tasks import PursuitTasksRepository
 
@@ -213,7 +218,7 @@ def test_la_tarea_borrada_sale_de_todas_sus_lecturas(tmp_db: Any) -> None:
     assert [t["id"] for t in repo.vencen_en(fecha="2026-10-01")] == []
 
 
-def test_editar_no_resucita_una_tarea_borrada(tmp_db: Any) -> None:
+def test_editar_no_resucita_una_tarea_borrada(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories.pursuit_tasks import PursuitTasksRepository
 
@@ -250,7 +255,7 @@ def _adjunto(repo: Any, pursuit_id: int, org_id: int, user_id: int, clave: str) 
     return dict(fila)
 
 
-def test_el_adjunto_borrado_desaparece_de_la_lista(tmp_db: Any) -> None:
+def test_el_adjunto_borrado_desaparece_de_la_lista(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories.pursuit_attachments import PursuitAttachmentsRepository
 
@@ -268,7 +273,7 @@ def test_el_adjunto_borrado_desaparece_de_la_lista(tmp_db: Any) -> None:
     assert repo.keys_de_organizacion(org_id) == ["org/1/pliego-aaa"]
 
 
-def test_el_objeto_del_almacen_no_se_borra(tmp_db: Any) -> None:
+def test_el_objeto_del_almacen_no_se_borra(tmp_db: tuple[ModuleType, Path]) -> None:
     """La mitad menos evidente de v131 y la que la hace reversible de verdad.
 
     Con el binario borrado, restaurar la fila daría una descarga rota — o sea,
@@ -290,7 +295,7 @@ def test_el_objeto_del_almacen_no_se_borra(tmp_db: Any) -> None:
     almacen.assert_not_called()
 
 
-def test_volver_a_subir_el_mismo_fichero_lo_resucita(tmp_db: Any) -> None:
+def test_volver_a_subir_el_mismo_fichero_lo_resucita(tmp_db: tuple[ModuleType, Path]) -> None:
     """`blob_key` es UNIQUE y lleva la huella del contenido.
 
     Sin resurrección, borrar un adjunto haría que ese fichero exacto no se
@@ -311,7 +316,7 @@ def test_volver_a_subir_el_mismo_fichero_lo_resucita(tmp_db: Any) -> None:
     assert repo.list_for_pursuit(pursuit_id, organization_id=org_id) != []
 
 
-def test_subir_dos_veces_un_adjunto_vivo_sigue_siendo_409(tmp_db: Any) -> None:
+def test_subir_dos_veces_un_adjunto_vivo_sigue_siendo_409(tmp_db: tuple[ModuleType, Path]) -> None:
     """La resurrección no puede tragarse el conflicto legítimo."""
     db_mod, _ = tmp_db
     from db.repositories.pursuit_attachments import (

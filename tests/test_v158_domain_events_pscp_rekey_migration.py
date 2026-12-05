@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -145,7 +146,9 @@ def _ids(c: Any) -> dict[int, tuple[str, str, str]]:
     }
 
 
-def test_repunta_solo_los_huerfanos_con_una_unica_candidata(tmp_db: Any) -> None:
+def test_repunta_solo_los_huerfanos_con_una_unica_candidata(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     with connect() as c:
         eventos = _sembrar(c)
         antes = _ids(c)
@@ -166,7 +169,7 @@ def test_repunta_solo_los_huerfanos_con_una_unica_candidata(tmp_db: Any) -> None
     assert despues[eventos["otro_agregado"]][0] == "pscp:Obert"
 
 
-def test_reaplicarla_no_cambia_nada(tmp_db: Any) -> None:
+def test_reaplicarla_no_cambia_nada(tmp_db: tuple[ModuleType, Path]) -> None:
     with connect() as c:
         _sembrar(c)
     with connect() as c:
@@ -179,7 +182,7 @@ def test_reaplicarla_no_cambia_nada(tmp_db: Any) -> None:
         assert _ids(c) == primera
 
 
-def test_la_historia_del_agregado_aparece_en_la_licitacion(tmp_db: Any) -> None:
+def test_la_historia_del_agregado_aparece_en_la_licitacion(tmp_db: tuple[ModuleType, Path]) -> None:
     """Para lo que se arregla: `get_events` desde la ficha nueva los encuentra."""
     from db.events import get_events
 

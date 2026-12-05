@@ -9,6 +9,8 @@ de qué es ruido se prueba sin BD en ``tests/test_unit_ruido_importe.py``.
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -75,7 +77,7 @@ def _sembrar(c: Any) -> dict[str, int]:
     return ids
 
 
-def test_integration_candidatos_leen_antes_y_despues(tmp_db: Any) -> None:
+def test_integration_candidatos_leen_antes_y_despues(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.database import connect
     from db.historial_ruido import candidatos_ruido_importe
 
@@ -93,7 +95,7 @@ def test_integration_candidatos_leen_antes_y_despues(tmp_db: Any) -> None:
     assert filas[ids["c1"]]["antes"] is None
 
 
-def test_integration_candidatos_paginan_por_id(tmp_db: Any) -> None:
+def test_integration_candidatos_paginan_por_id(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.database import connect
     from db.historial_ruido import candidatos_ruido_importe
 
@@ -105,7 +107,9 @@ def test_integration_candidatos_paginan_por_id(tmp_db: Any) -> None:
     assert [f["history_id"] for f in lote] == [ids["a3"]]
 
 
-def test_integration_borrar_quita_filas_y_eventos_de_importe(tmp_db: Any) -> None:
+def test_integration_borrar_quita_filas_y_eventos_de_importe(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     from db.database import connect, connect_read
     from db.historial_ruido import borrar_ruido_importe
 
@@ -131,7 +135,7 @@ def test_integration_borrar_quita_filas_y_eventos_de_importe(tmp_db: Any) -> Non
     assert eventos == sorted([ids["a2"], ids["b1"]])
 
 
-def test_integration_si_el_respaldo_falla_no_se_borra_nada(tmp_db: Any) -> None:
+def test_integration_si_el_respaldo_falla_no_se_borra_nada(tmp_db: tuple[ModuleType, Path]) -> None:
     from db.database import connect, connect_read
     from db.historial_ruido import borrar_ruido_importe
 

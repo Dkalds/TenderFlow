@@ -9,9 +9,11 @@ cuenta podía sondear qué nombres resuelven a la red interna.
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from api.app import app
 from api.routes.dual_auth import require_any_auth
@@ -29,7 +31,7 @@ class _Resolver:
         self.rechazar = True
         self.en_el_loop: list[bool] = []
 
-    def __call__(self, url: str, **_: Any) -> str:
+    def __call__(self, url: str, **_: object) -> str:
         try:
             asyncio.get_running_loop()
             self.en_el_loop.append(True)
@@ -74,7 +76,7 @@ def _crear(client: Any, organization_id: int) -> Any:
 
 
 def test_el_rechazo_ssrf_es_un_422_generico_y_resuelve_fuera_del_loop(
-    client: Any, api_db: Any, resolver: _Resolver
+    client: TestClient, api_db: Path, resolver: _Resolver
 ) -> None:
     owner, org = _equipo("wh-url-alta")
     _como(owner)
@@ -87,7 +89,7 @@ def test_el_rechazo_ssrf_es_un_422_generico_y_resuelve_fuera_del_loop(
 
 
 def test_el_patch_tambien_valida_fuera_del_loop_y_sin_motivo(
-    client: Any, api_db: Any, resolver: _Resolver
+    client: TestClient, api_db: Path, resolver: _Resolver
 ) -> None:
     owner, org = _equipo("wh-url-patch")
     _como(owner)
@@ -108,7 +110,7 @@ def test_el_patch_tambien_valida_fuera_del_loop_y_sin_motivo(
 
 
 def test_un_miembro_sin_rol_de_gestion_no_llega_a_resolver(
-    client: Any, api_db: Any, resolver: _Resolver
+    client: TestClient, api_db: Path, resolver: _Resolver
 ) -> None:
     from db.users import create_user
 

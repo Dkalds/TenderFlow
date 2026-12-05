@@ -17,7 +17,10 @@ Las etiquetas legibles son otra cosa y viven en :mod:`services.classification`
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sqlalchemy.sql.elements import ColumnElement
 
 # Estados terminales: el expediente se resolvió (RES), se adjudicó (ADJ), se
 # anuló (ANUL), se publicó de forma agregada (AGR) o ya está en ejecución
@@ -107,7 +110,7 @@ def abierta_sql_marcadores(col: str = "estado", *, n: int, marcador: str = "%s")
     return _forma_canonica(col, ", ".join([marcador] * n))
 
 
-def abierta_core(columna: Any) -> Any:
+def abierta_core(columna: ColumnElement[str]) -> ColumnElement[bool]:
     """Equivalente de :func:`abierta_sql` para SQLAlchemy Core.
 
     ``db/repositories/licitaciones.py`` construye sus filtros con SA Core y no
@@ -118,11 +121,6 @@ def abierta_core(columna: Any) -> Any:
     con dos escrituras, el día que la definición de «abierta» cambie sólo
     cambiará una, y la que se quede vieja no fallará, sólo mentirá.
 
-    ``Any`` en la firma y en el retorno: es el idioma del módulo que la
-    consume (``_iso_guard``, ``_any_of`` en ese mismo repositorio lo hacen
-    igual). Tipar esto como ``ColumnElement[bool]`` obligaría a ``shared/`` a
-    exponer tipos de SQLAlchemy en su superficie pública, que es una
-    dependencia que este módulo no tiene por qué crear para tres llamantes.
     """
     from sqlalchemy import func
 

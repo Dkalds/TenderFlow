@@ -49,7 +49,7 @@ def test_extraer_documentos_propaga_budget_exceeded(monkeypatch: pytest.MonkeyPa
         }
     ]
 
-    def _boom(*_args: Any, **_kwargs: Any) -> str:
+    def _boom(*_args: object, **_kwargs: object) -> str:
         raise LLMBudgetExceeded("daily", 5.0, 5.0)
 
     monkeypatch.setattr("services.rag.fact_sheet._llamar_modelo", _boom)
@@ -97,7 +97,7 @@ def test_generar_guion_propaga_budget_exceeded(monkeypatch: pytest.MonkeyPatch) 
     )
     monkeypatch.setattr("services.rag.guion_oferta._leer_cache", lambda _id, _firma: None)
 
-    def _boom(*_args: Any, **_kwargs: Any) -> Any:
+    def _boom(*_args: object, **_kwargs: object) -> Any:
         raise LLMBudgetExceeded("daily", 5.0, 5.0, scope="user")
 
     monkeypatch.setattr("llm.client.stream_llm_response", _boom)

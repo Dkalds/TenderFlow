@@ -15,6 +15,8 @@ Lo que sin motor real no prueba nada:
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -23,7 +25,7 @@ from tests.test_unit_fechas_ts import FORMATOS_PRODUCCION
 
 
 @pytest.fixture()
-def db(tmp_db: Any) -> Any:
+def db(tmp_db: tuple[ModuleType, Path]) -> Any:
     db_mod, _ = tmp_db
     return db_mod
 

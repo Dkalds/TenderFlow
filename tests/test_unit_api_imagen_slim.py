@@ -377,7 +377,7 @@ def test_un_modulo_ausente_que_no_es_del_pipeline_sigue_siendo_un_bug() -> None:
 def test_explain_responde_503_sin_sklearn(monkeypatch: pytest.MonkeyPatch) -> None:
     from api.routes.licitaciones import analitica
 
-    async def fake_run_db(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    async def fake_run_db(fn: Any, *args: object, **kwargs: object) -> Any:
         return ("Implantación SAP S/4HANA", "Migración", "sap", None, None, None)
 
     async def fake_run_ml(fn: Any, *args: Any, **kwargs: Any) -> Any:
@@ -398,7 +398,7 @@ def test_explain_responde_503_sin_sklearn(monkeypatch: pytest.MonkeyPatch) -> No
 def test_explain_sigue_dando_500_ante_otro_error(monkeypatch: pytest.MonkeyPatch) -> None:
     from api.routes.licitaciones import analitica
 
-    async def fake_run_db(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    async def fake_run_db(fn: Any, *args: object, **kwargs: object) -> Any:
         return ("Implantación SAP S/4HANA", "Migración", "sap", None, None, None)
 
     async def fake_run_ml(fn: Any, *args: Any, **kwargs: Any) -> Any:

@@ -8,7 +8,8 @@ tests de la búsqueda global usan un repositorio falso, así que nadie lo veía.
 
 from __future__ import annotations
 
-from typing import Any
+from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -18,7 +19,7 @@ NIF = "B12345678"  # pragma: allowlist secret  NIF de prueba, no un secreto
 
 
 @pytest.fixture()
-def maestro(tmp_db: Any) -> int:
+def maestro(tmp_db: tuple[ModuleType, Path]) -> int:
     from db.database import connect
 
     with connect() as c:

@@ -21,11 +21,16 @@ contextvars de structlog como atributo del span.
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable
-from types import ModuleType
-from typing import Any, Literal, ParamSpec, TypeVar
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
+from typing import TYPE_CHECKING, Literal, ParamSpec, Protocol, TypeVar
 
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from opentelemetry.sdk.trace import ReadableSpan
+    from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+    from opentelemetry.trace import Tracer
 
 log = get_logger(__name__)
 
@@ -133,10 +138,10 @@ def configure_tracing(service_name: str | None = None) -> None:
             class _ErrorFilterExporter:
                 """Exporter wrapper that only exports spans with ERROR status."""
 
-                def __init__(self, inner: Any) -> None:
+                def __init__(self, inner: SpanExporter) -> None:
                     self._inner = inner
 
-                def export(self, spans: Any) -> Any:
+                def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
                     from opentelemetry.sdk.trace.export import SpanExportResult
 
                     error_spans = [
@@ -179,14 +184,18 @@ def configure_tracing(service_name: str | None = None) -> None:
         _configured = True
 
 
+class _ModuloTrace(Protocol):
+    def get_tracer(self, name: str, /) -> Tracer: ...
+
+
 # Módulo ``opentelemetry.trace`` resuelto una sola vez; ``False`` si no está
 # instalado. Python no cachea los imports fallidos: sin esto, cada ``run_db`` de
 # la imagen de la API (que no instala OTEL) recorría ``sys.path`` y lanzaba un
 # ``ImportError``.
-_otel_trace: ModuleType | Literal[False] | None = None
+_otel_trace: _ModuloTrace | Literal[False] | None = None
 
 
-def get_tracer(name: str) -> Any:
+def get_tracer(name: str) -> Tracer | _NoOpTracer:
     """Retorna un tracer de OpenTelemetry (o NoOp si no está configurado)."""
     global _otel_trace
     if _otel_trace is None:
@@ -204,7 +213,9 @@ def get_tracer(name: str) -> Any:
 class _NoOpTracer:
     """Tracer vacío para cuando opentelemetry no está disponible."""
 
-    def start_as_current_span(self, name: str, **_kwargs: Any) -> Any:
+    def start_as_current_span(
+        self, name: str, **_kwargs: object
+    ) -> AbstractContextManager[_NoOpSpan]:
         return _NoOpSpan()
 
 
@@ -212,16 +223,16 @@ class _NoOpSpan:
     def __enter__(self) -> _NoOpSpan:
         return self
 
-    def __exit__(self, *_: Any) -> None:
+    def __exit__(self, *_: object) -> None:
         pass
 
-    def set_attribute(self, *_: Any) -> None:
+    def set_attribute(self, *_: object) -> None:
         pass
 
-    def record_exception(self, *_: Any) -> None:
+    def record_exception(self, *_: object) -> None:
         pass
 
-    def set_status(self, *_: Any) -> None:
+    def set_status(self, *_: object) -> None:
         pass
 
 

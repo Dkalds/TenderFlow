@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypeVar
 
+from db.connection import fila_obligatoria
 from db.database import connect, estimar_filas
 
 if TYPE_CHECKING:
@@ -48,12 +49,12 @@ def contar_licitaciones(c: _PgConnAdapter) -> tuple[int, bool]:
     aproximado = estimar_filas(c, "licitaciones")
     if aproximado is not None:
         return aproximado, True
-    return int(c.execute("SELECT COUNT(*) FROM licitaciones").fetchone()[0]), False
+    return int(fila_obligatoria(c.execute("SELECT COUNT(*) FROM licitaciones"))[0]), False
 
 
 def tamano_bd(c: _PgConnAdapter) -> int:
     """Bytes de la base actual (``pg_database_size``)."""
-    return int(c.execute("SELECT pg_database_size(current_database())").fetchone()[0])
+    return int(fila_obligatoria(c.execute("SELECT pg_database_size(current_database())"))[0])
 
 
 def ultimo_extraction_run(c: _PgConnAdapter) -> tuple[object, ...] | None:
@@ -72,21 +73,25 @@ def dlq_sin_resolver(c: _PgConnAdapter) -> tuple[int, int]:
     las reintenta y avisó una vez al agotarlas; esperan a que alguien las
     reencole o las descarte.
     """
-    abiertas, agotadas = c.execute(
-        "SELECT COUNT(*) FILTER (WHERE exhausted_at IS NULL), "
-        "COUNT(*) FILTER (WHERE exhausted_at IS NOT NULL) "
-        "FROM failed_extractions WHERE resolved_at IS NULL"
-    ).fetchone()
+    abiertas, agotadas = fila_obligatoria(
+        c.execute(
+            "SELECT COUNT(*) FILTER (WHERE exhausted_at IS NULL), "
+            "COUNT(*) FILTER (WHERE exhausted_at IS NOT NULL) "
+            "FROM failed_extractions WHERE resolved_at IS NULL"
+        )
+    )
     return int(abiertas), int(agotadas)
 
 
 def adjudicaciones_enlazadas(c: _PgConnAdapter) -> tuple[int, int]:
     """``(total, con_empresa)`` de ``adjudicaciones``: un recorrido completo de la tabla."""
-    total, enlazadas = c.execute(
-        "SELECT COUNT(*), "
-        "SUM(CASE WHEN empresa_id IS NOT NULL THEN 1 ELSE 0 END) "
-        "FROM adjudicaciones"
-    ).fetchone()
+    total, enlazadas = fila_obligatoria(
+        c.execute(
+            "SELECT COUNT(*), "
+            "SUM(CASE WHEN empresa_id IS NOT NULL THEN 1 ELSE 0 END) "
+            "FROM adjudicaciones"
+        )
+    )
     return int(total or 0), int(enlazadas or 0)
 
 
@@ -100,11 +105,13 @@ def licitaciones_sin_sombra_fecha(c: _PgConnAdapter, desde: str) -> tuple[int, s
     igual en los dos formatos que conviven (``T`` o espacio). Va por el índice
     de ``fecha_extraccion`` (``v77``).
     """
-    total, ejemplo = c.execute(
-        "SELECT COUNT(*), MIN(id_externo) FROM licitaciones "
-        "WHERE fecha_extraccion >= %s AND fecha_extraccion_ts IS NULL",
-        (desde,),
-    ).fetchone()
+    total, ejemplo = fila_obligatoria(
+        c.execute(
+            "SELECT COUNT(*), MIN(id_externo) FROM licitaciones "
+            "WHERE fecha_extraccion >= %s AND fecha_extraccion_ts IS NULL",
+            (desde,),
+        )
+    )
     return int(total or 0), (str(ejemplo) if ejemplo is not None else None)
 
 

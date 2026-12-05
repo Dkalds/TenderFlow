@@ -486,7 +486,7 @@ class _ConexionFalsa:
     def __enter__(self) -> _ConexionFalsa:
         return self
 
-    def __exit__(self, *_: Any) -> bool:
+    def __exit__(self, *_: object) -> bool:
         return False
 
 
@@ -501,7 +501,9 @@ def test_unit_el_aviso_lleva_la_organizacion_del_favorito_y_salta_al_huerfano():
 
     escritas: list[dict[str, Any]] = []
 
-    def _append(_tipo: str, _clave: str, _agregado: str, payload: dict[str, Any], **_: Any) -> int:
+    def _append(
+        _tipo: str, _clave: str, _agregado: str, payload: dict[str, Any], **_: object
+    ) -> int:
         escritas.append(payload)
         return len(escritas)
 

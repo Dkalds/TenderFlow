@@ -92,7 +92,7 @@ def _fila(tipo: type[RowT], cursor: _PgConnAdapter) -> RowT | None:
     row = cursor.fetchone()
     if row is None:
         return None
-    columnas = [d[0] for d in cursor.description]
+    columnas = [d[0] for d in cursor.description or ()]
     return typed_rows(tipo, [dict(zip(columnas, row, strict=True))])[0]
 
 

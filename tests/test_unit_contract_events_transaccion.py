@@ -96,7 +96,7 @@ def test_el_lote_usa_una_transaccion_y_avanza_el_cursor_al_final(
 def test_un_fallo_a_mitad_revierte_y_no_mueve_el_cursor(
     lote: _Lote, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def _falla(_conn: object, **_kw: Any) -> None:
+    def _falla(_conn: object, **_kw: object) -> None:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(contract_events, "insertar_evento", _falla)

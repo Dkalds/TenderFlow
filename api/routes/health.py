@@ -11,8 +11,8 @@ from __future__ import annotations
 import os
 import shutil
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
 
 import anyio
 from fastapi import APIRouter
@@ -202,7 +202,7 @@ async def _gather_checks() -> tuple[str, str, str, str]:
     """
     timeout = _check_timeout_seconds()
 
-    async def _guarded(name: str, fn: Any, on_timeout: str) -> str:
+    async def _guarded(name: str, fn: Callable[[], str], on_timeout: str) -> str:
         try:
             with anyio.fail_after(timeout):
                 result: str = await run_probe(fn)
@@ -216,7 +216,7 @@ async def _gather_checks() -> tuple[str, str, str, str]:
 
     results: dict[str, str] = {}
 
-    async def _run(name: str, fn: Any, on_timeout: str) -> None:
+    async def _run(name: str, fn: Callable[[], str], on_timeout: str) -> None:
         results[name] = await _guarded(name, fn, on_timeout)
 
     async with anyio.create_task_group() as tg:
@@ -277,8 +277,7 @@ def _check_redis() -> str:
         # Redis estándar — protocolo TCP nativo
         import redis as _redis
 
-        from_url: Any = _redis.from_url
-        client = from_url(redis_url, socket_connect_timeout=2)
+        client: _redis.Redis = _redis.from_url(redis_url, socket_connect_timeout=2)
         try:
             client.ping()
         finally:

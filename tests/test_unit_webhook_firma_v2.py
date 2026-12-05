@@ -182,7 +182,7 @@ class TestScopeDeLaRuta:
 class _Cursor:
     """Sustituye ``connect()``: la fila del webhook que lee el reintento."""
 
-    def execute(self, *_a: Any, **_k: Any) -> _Cursor:
+    def execute(self, *_a: object, **_k: object) -> _Cursor:
         return self
 
     def fetchone(self) -> tuple[Any, ...]:
@@ -191,7 +191,7 @@ class _Cursor:
     def __enter__(self) -> _Cursor:
         return self
 
-    def __exit__(self, *_a: Any) -> bool:
+    def __exit__(self, *_a: object) -> bool:
         return False
 
 

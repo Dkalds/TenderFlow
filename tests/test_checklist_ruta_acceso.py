@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -66,7 +67,7 @@ class _Sesion:
 
 
 @pytest.fixture()
-def sesion(api_db: Any) -> Iterator[_Sesion]:
+def sesion(api_db: Path) -> Iterator[_Sesion]:
     from api.app import app
 
     principal = _Sesion()
@@ -382,7 +383,7 @@ def test_un_fallo_al_sellar_no_tumba_la_lectura(
     """El ledger es constancia, no requisito: sin él el checklist se sigue viendo."""
     import services.go_no_go as go_no_go
 
-    def _ledger_caido(**_: Any) -> bool:
+    def _ledger_caido(**_: object) -> bool:
         raise RuntimeError("ledger no disponible")
 
     monkeypatch.setattr(go_no_go, "seal_checklist_evaluated", _ledger_caido)

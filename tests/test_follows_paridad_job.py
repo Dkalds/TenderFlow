@@ -21,6 +21,8 @@ Lo que se fija aquí es lo que hace ese paso y, sobre todo, **lo que no hace**:
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -46,7 +48,7 @@ def _licitacion(db_mod: Any, id_externo: str) -> None:
         )
 
 
-def test_con_escritura_doble_la_paridad_sale_en_cero(tmp_db: Any) -> None:
+def test_con_escritura_doble_la_paridad_sale_en_cero(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories.watchlist import WatchlistRepository
 
@@ -66,7 +68,9 @@ def test_con_escritura_doble_la_paridad_sale_en_cero(tmp_db: Any) -> None:
     assert evento.call_args.kwargs["value"] == 0.0
 
 
-def test_una_fila_sin_reflejar_sale_en_el_evento_y_no_se_repara(tmp_db: Any) -> None:
+def test_una_fila_sin_reflejar_sale_en_el_evento_y_no_se_repara(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Lo importante de este test es la segunda mitad.
 
     Que el job cuente la fila que falta es lo obvio. Que **no la escriba** es
@@ -113,7 +117,7 @@ def test_una_fila_sin_reflejar_sale_en_el_evento_y_no_se_repara(tmp_db: Any) -> 
     assert _follows() == antes
 
 
-def test_el_detalle_no_lleva_identificadores_de_personas(tmp_db: Any) -> None:
+def test_el_detalle_no_lleva_identificadores_de_personas(tmp_db: tuple[ModuleType, Path]) -> None:
     """`ops_events` se consulta sin ceremonia; no es sitio para `user_key`.
 
     El script a mano sí enseña ejemplos —quien lo corre está delante de su
@@ -139,7 +143,7 @@ def test_el_detalle_no_lleva_identificadores_de_personas(tmp_db: Any) -> None:
     assert "LIC-JOB-PII" not in detalle
 
 
-def test_si_la_medicion_falla_el_paso_no_lanza(tmp_db: Any) -> None:
+def test_si_la_medicion_falla_el_paso_no_lanza(tmp_db: tuple[ModuleType, Path]) -> None:
     """Advisory: un fallo aquí no puede tumbar la pasada de ingesta."""
     with (
         patch("scripts.check_follows_paridad.medir", side_effect=RuntimeError("base caída")),

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -111,7 +112,9 @@ def test_la_vigencia_se_guarda_fuera_de_un_marco(
     assert (lic.duracion_valor, lic.duracion_unidad, lic.fecha_inicio, lic.fecha_fin) == vigencia
 
 
-def test_integration_releer_el_aviso_deja_una_fila_con_su_vigencia(tmp_db: Any) -> None:
+def test_integration_releer_el_aviso_deja_una_fila_con_su_vigencia(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """Parser, upsert y columna de punta a punta; cada aviso TED tiene su id y no cambia."""
     from db.database import connect_read
     from db.upsert import upsert_licitaciones

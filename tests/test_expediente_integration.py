@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -25,7 +26,7 @@ ID = "EXP-FICHA-1"
 
 
 @pytest.fixture()
-def licitacion_con_lote_y_adjudicacion(tmp_db: Any) -> str:
+def licitacion_con_lote_y_adjudicacion(tmp_db: tuple[ModuleType, Path]) -> str:
     """Expediente con un lote, una adjudicación, condiciones, ficha de pliego y una canónica."""
     db_mod, _ = tmp_db
     upsert_licitaciones(
@@ -89,7 +90,7 @@ def licitacion_con_lote_y_adjudicacion(tmp_db: Any) -> str:
     return ID
 
 
-def test_expediente_completo_inexistente_es_none(tmp_db: Any) -> None:
+def test_expediente_completo_inexistente_es_none(tmp_db: tuple[ModuleType, Path]) -> None:
     assert expediente_completo("NO-EXISTE") is None
 
 
@@ -126,7 +127,9 @@ def test_expediente_completo_trae_lotes_y_adjudicaciones(
     assert exp["ficha_pliego"]["facts"] == {"plazo": "24 meses"}
 
 
-def test_expediente_sin_extras_devuelve_vacios_no_claves_ausentes(tmp_db: Any) -> None:
+def test_expediente_sin_extras_devuelve_vacios_no_claves_ausentes(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     upsert_licitaciones([Licitacion(id_externo="SOLO", titulo="Solo anuncio")])
     exp = expediente_completo("SOLO")
     assert exp is not None

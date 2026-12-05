@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import textwrap
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
 from lxml import etree
+from pytest import MonkeyPatch
 
 from scraper.connectors.base import RawNotice, run_connector
 from scraper.connectors.watched_company_awards import (
@@ -139,7 +142,7 @@ def test_fetch_sends_the_cursor_etag() -> None:
     )
 
 
-def test_runner_is_idempotent_and_uses_own_cursor(tmp_db: Any) -> None:
+def test_runner_is_idempotent_and_uses_own_cursor(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     entry, updated = _entry(nif="B12345674")
     meta = {
@@ -162,7 +165,7 @@ def test_runner_is_idempotent_and_uses_own_cursor(tmp_db: Any) -> None:
     assert db_mod.get_cursor("placsp") is None
 
 
-def test_repository_lists_unique_nonempty_canonical_nifs(tmp_db: Any) -> None:
+def test_repository_lists_unique_nonempty_canonical_nifs(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories.watched_companies import WatchedCompanyRepository
 
@@ -199,7 +202,7 @@ def test_repository_lists_unique_nonempty_canonical_nifs(tmp_db: Any) -> None:
     }
 
 
-def test_cli_exits_successfully_without_watched_nifs(monkeypatch: Any) -> None:
+def test_cli_exits_successfully_without_watched_nifs(monkeypatch: MonkeyPatch) -> None:
     from scraper.connectors import watched_company_awards
 
     monkeypatch.setattr("db.database.init_db", lambda: None)

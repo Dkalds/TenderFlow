@@ -1,7 +1,17 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { Feature, Polygon } from "geojson";
+import type { PathOptions } from "leaflet";
 import { SpainMap } from "@/components/charts/spain-map";
+
+type Region = Feature<Polygon, { name: string }>;
+
+interface CapaDePrueba {
+  bindTooltip: (contenido: string, opciones: Record<string, unknown>) => void;
+  getElement: () => SVGPathElement;
+  on: (handlers: { add?: () => void }) => void;
+}
 
 /** Cliente nuevo por test: la caché de los contornos no se arrastra entre casos. */
 function nuevoCliente() {
@@ -24,12 +34,10 @@ vi.mock("react-leaflet", () => ({
     style,
     onEachFeature,
   }: {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    style?: (f: any) => unknown;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    onEachFeature?: (f: any, layer: any) => void;
+    style?: (feature: Region) => PathOptions;
+    onEachFeature?: (feature: Region, layer: CapaDePrueba) => void;
   }) => {
-    const feature = {
+    const feature: Region = {
       type: "Feature",
       properties: { name: "Madrid" },
       geometry: { type: "Polygon", coordinates: [] },
@@ -44,8 +52,7 @@ vi.mock("react-leaflet", () => ({
     onEachFeature?.(feature, {
       bindTooltip: () => {},
       getElement: () => path,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      on: (handlers: Record<string, (...a: any[]) => void>) => handlers.add?.(),
+      on: (handlers) => handlers.add?.(),
     });
     return <div data-testid="geojson" />;
   },

@@ -73,6 +73,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from db.connection import fila_obligatoria
 from db.sql_fragments import exclude_duplicados_presentacion_sql, universo_producto_sql
 
 if TYPE_CHECKING:
@@ -116,46 +117,56 @@ def compute_all_kpis(conn: _PgConnAdapter) -> list[FilaSnapshot]:
     # ── Métricas globales ─────────────────────────────────────────────────
 
     # Total de licitaciones
-    row = conn.execute(f"SELECT COUNT(*) FROM licitaciones l WHERE {_UNIVERSO}").fetchone()
+    row = fila_obligatoria(conn.execute(f"SELECT COUNT(*) FROM licitaciones l WHERE {_UNIVERSO}"))
     snapshots.append({"metrica": "total_licitaciones", "dimension": "global", "valor": row[0]})
 
     # Importe total y medio
-    row = conn.execute(
-        "SELECT SUM(l.importe), AVG(l.importe) FROM licitaciones l "
-        f"WHERE l.importe IS NOT NULL AND {_UNIVERSO}"
-    ).fetchone()
+    row = fila_obligatoria(
+        conn.execute(
+            "SELECT SUM(l.importe), AVG(l.importe) FROM licitaciones l "
+            f"WHERE l.importe IS NOT NULL AND {_UNIVERSO}"
+        )
+    )
     snapshots.append({"metrica": "importe_total", "dimension": "global", "valor": row[0] or 0.0})
     snapshots.append({"metrica": "importe_medio", "dimension": "global", "valor": row[1] or 0.0})
 
     # Órganos distintos
-    row = conn.execute(
-        "SELECT COUNT(DISTINCT l.organo_contratacion) FROM licitaciones l "
-        f"WHERE l.organo_contratacion IS NOT NULL AND {_UNIVERSO}"
-    ).fetchone()
+    row = fila_obligatoria(
+        conn.execute(
+            "SELECT COUNT(DISTINCT l.organo_contratacion) FROM licitaciones l "
+            f"WHERE l.organo_contratacion IS NOT NULL AND {_UNIVERSO}"
+        )
+    )
     snapshots.append({"metrica": "n_organos", "dimension": "global", "valor": row[0]})
 
     # CCAA distintas
-    row = conn.execute(
-        "SELECT COUNT(DISTINCT l.ccaa) FROM licitaciones l "
-        f"WHERE l.ccaa IS NOT NULL AND {_UNIVERSO}"
-    ).fetchone()
+    row = fila_obligatoria(
+        conn.execute(
+            "SELECT COUNT(DISTINCT l.ccaa) FROM licitaciones l "
+            f"WHERE l.ccaa IS NOT NULL AND {_UNIVERSO}"
+        )
+    )
     snapshots.append({"metrica": "n_ccaa", "dimension": "global", "valor": row[0]})
 
     # Licitaciones últimos 30 días
-    row = conn.execute(
-        "SELECT COUNT(*) FROM licitaciones l WHERE l.fecha_publicacion >= "
-        "to_char(CURRENT_DATE - INTERVAL '30 days', 'YYYY-MM-DD') "
-        f"AND {_UNIVERSO}"
-    ).fetchone()
+    row = fila_obligatoria(
+        conn.execute(
+            "SELECT COUNT(*) FROM licitaciones l WHERE l.fecha_publicacion >= "
+            "to_char(CURRENT_DATE - INTERVAL '30 days', 'YYYY-MM-DD') "
+            f"AND {_UNIVERSO}"
+        )
+    )
     snapshots.append({"metrica": "licitaciones_30d", "dimension": "global", "valor": row[0]})
 
     # Licitaciones 30d anteriores (para delta)
-    row = conn.execute(
-        "SELECT COUNT(*) FROM licitaciones l "
-        "WHERE l.fecha_publicacion >= to_char(CURRENT_DATE - INTERVAL '60 days', 'YYYY-MM-DD') "
-        "  AND l.fecha_publicacion < to_char(CURRENT_DATE - INTERVAL '30 days', 'YYYY-MM-DD') "
-        f"  AND {_UNIVERSO}"
-    ).fetchone()
+    row = fila_obligatoria(
+        conn.execute(
+            "SELECT COUNT(*) FROM licitaciones l "
+            "WHERE l.fecha_publicacion >= to_char(CURRENT_DATE - INTERVAL '60 days', 'YYYY-MM-DD') "
+            "  AND l.fecha_publicacion < to_char(CURRENT_DATE - INTERVAL '30 days', 'YYYY-MM-DD') "
+            f"  AND {_UNIVERSO}"
+        )
+    )
     snapshots.append({"metrica": "licitaciones_30d_prev", "dimension": "global", "valor": row[0]})
 
     # ── Por CCAA ──────────────────────────────────────────────────────────
@@ -195,11 +206,13 @@ def compute_all_kpis(conn: _PgConnAdapter) -> list[FilaSnapshot]:
 
     # ── Adjudicaciones ────────────────────────────────────────────────────
 
-    row = conn.execute(
-        "SELECT COUNT(*), COUNT(DISTINCT a.licitacion_id) FROM adjudicaciones a "
-        "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
-        f"WHERE {_UNIVERSO}"
-    ).fetchone()
+    row = fila_obligatoria(
+        conn.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT a.licitacion_id) FROM adjudicaciones a "
+            "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
+            f"WHERE {_UNIVERSO}"
+        )
+    )
     snapshots.append({"metrica": "total_adjudicaciones", "dimension": "global", "valor": row[0]})
     snapshots.append({"metrica": "licitaciones_con_adj", "dimension": "global", "valor": row[1]})
 

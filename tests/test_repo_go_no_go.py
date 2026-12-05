@@ -8,6 +8,8 @@ puntuación no se escribe sobre un pursuit de otra organización.
 
 from __future__ import annotations
 
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
@@ -48,7 +50,9 @@ def _pursuit(db_mod: Any, org_id: int, user_id: int) -> int:
 # ── Pesos ───────────────────────────────────────────────────────────────────
 
 
-def test_guardar_pesos_ignora_criterios_desconocidos_y_recorta_negativos(tmp_db: Any) -> None:
+def test_guardar_pesos_ignora_criterios_desconocidos_y_recorta_negativos(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     _, org = _usuario_y_organizacion("ana@empresa.example")
 
     pesos = GoNoGoRepository().guardar_pesos(org, {"encaje": 2.5, "riesgo": -1.0, "otro": 9.0})
@@ -56,7 +60,7 @@ def test_guardar_pesos_ignora_criterios_desconocidos_y_recorta_negativos(tmp_db:
     assert pesos == {"encaje": 2.5, "riesgo": 0.0}
 
 
-def test_guardar_pesos_dos_veces_actualiza_sin_duplicar(tmp_db: Any) -> None:
+def test_guardar_pesos_dos_veces_actualiza_sin_duplicar(tmp_db: tuple[ModuleType, Path]) -> None:
     _, org = _usuario_y_organizacion("ana@empresa.example")
     repo = GoNoGoRepository()
     repo.guardar_pesos(org, {"encaje": 1.0, "capacidad": 3.0})
@@ -66,7 +70,7 @@ def test_guardar_pesos_dos_veces_actualiza_sin_duplicar(tmp_db: Any) -> None:
     assert pesos == {"encaje": 4.0, "capacidad": 3.0}
 
 
-def test_los_pesos_son_de_cada_organizacion(tmp_db: Any) -> None:
+def test_los_pesos_son_de_cada_organizacion(tmp_db: tuple[ModuleType, Path]) -> None:
     _, org_a = _usuario_y_organizacion("ana@empresa.example")
     _, org_b = _usuario_y_organizacion("bea@otra.example")
     repo = GoNoGoRepository()
@@ -89,7 +93,7 @@ def test_puntuar_valida_criterio_y_rango_antes_de_escribir(criterio: str, puntua
         )
 
 
-def test_puntuar_un_pursuit_ajeno_no_escribe(tmp_db: Any) -> None:
+def test_puntuar_un_pursuit_ajeno_no_escribe(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     user_a, org_a = _usuario_y_organizacion("ana@empresa.example")
     _, org_b = _usuario_y_organizacion("bea@otra.example")
@@ -104,7 +108,7 @@ def test_puntuar_un_pursuit_ajeno_no_escribe(tmp_db: Any) -> None:
     assert repo.puntuaciones(org_a, pursuit) == []
 
 
-def test_repuntuar_reemplaza_la_puntuacion_y_el_motivo(tmp_db: Any) -> None:
+def test_repuntuar_reemplaza_la_puntuacion_y_el_motivo(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     user, org = _usuario_y_organizacion("ana@empresa.example")
     pursuit = _pursuit(db_mod, org, user)
@@ -127,7 +131,9 @@ def test_repuntuar_reemplaza_la_puntuacion_y_el_motivo(tmp_db: Any) -> None:
     assert (fila["puntuacion"], fila["motivo"], fila["author_name"]) == (4, "contratamos BW", "Ana")
 
 
-def test_el_motivo_se_trunca_y_el_vacio_se_guarda_como_nulo(tmp_db: Any) -> None:
+def test_el_motivo_se_trunca_y_el_vacio_se_guarda_como_nulo(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     user, org = _usuario_y_organizacion("ana@empresa.example")
     pursuit = _pursuit(db_mod, org, user)

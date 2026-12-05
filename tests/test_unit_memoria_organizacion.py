@@ -98,11 +98,13 @@ class _Repo:
         self.sin_texto.append((estado, error))
         return True
 
-    def buscar_por_palabras(self, organization_id: int, terminos: Any, **_: Any) -> list[Any]:
+    def buscar_por_palabras(self, organization_id: int, terminos: Any, **_: object) -> list[Any]:
         self.busquedas.append("palabras")
         return []
 
-    def buscar_por_significado(self, organization_id: int, embedding: Any, **_: Any) -> list[Any]:
+    def buscar_por_significado(
+        self, organization_id: int, embedding: Any, **_: object
+    ) -> list[Any]:
         self.busquedas.append("significado")
         return []
 
@@ -673,7 +675,7 @@ def test_con_el_indexado_apagado_no_se_activa_pero_si_se_desactiva(
 
 
 def test_si_la_cola_no_acepta_el_permiso_se_deshace_y_es_un_fallo_del_servicio() -> None:
-    def _cola_caida(*_: Any) -> int:
+    def _cola_caida(*_: object) -> int:
         raise RuntimeError("la cola no responde")
 
     repo = _Repo(_adjunto(indexable=False, index_status=None))
@@ -689,7 +691,7 @@ def test_si_la_cola_no_acepta_el_permiso_se_deshace_y_es_un_fallo_del_servicio()
 def test_si_la_organizacion_agoto_su_cupo_de_jobs_se_dice_con_su_mensaje() -> None:
     from services.jobs import CuotaDeJobsExcedida
 
-    def _sin_cupo(*_: Any) -> int:
+    def _sin_cupo(*_: object) -> int:
         raise CuotaDeJobsExcedida("Tu organización ya tiene 20 trabajos de este tipo en cola.")
 
     repo = _Repo(_adjunto(indexable=False, index_status=None))

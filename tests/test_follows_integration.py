@@ -25,6 +25,8 @@ Qué se fija aquí
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
@@ -54,7 +56,7 @@ def _licitacion(db_mod: Any, id_externo: str) -> None:
 # ── 1. Forma de la tabla ────────────────────────────────────────────────────
 
 
-def test_la_enumeracion_de_target_type_la_sostiene_la_base(tmp_db: Any) -> None:
+def test_la_enumeracion_de_target_type_la_sostiene_la_base(tmp_db: tuple[ModuleType, Path]) -> None:
     """El `CHECK` de v130, no sólo el patrón del DTO.
 
     Importa que sean dos: el DTO protege la API y el `CHECK` protege todo lo
@@ -71,7 +73,7 @@ def test_la_enumeracion_de_target_type_la_sostiene_la_base(tmp_db: Any) -> None:
             )
 
 
-def test_seguir_y_descartar_lo_mismo_conviven(tmp_db: Any) -> None:
+def test_seguir_y_descartar_lo_mismo_conviven(tmp_db: tuple[ModuleType, Path]) -> None:
     """El `UNIQUE` lleva `kind`, y es deliberado.
 
     Descartar en el radar y tener en favoritos el mismo expediente son dos
@@ -98,7 +100,7 @@ def test_seguir_y_descartar_lo_mismo_conviven(tmp_db: Any) -> None:
     assert a is not None and b is not None and a["id"] != b["id"]
 
 
-def test_registrar_es_idempotente_y_mueve_la_caducidad(tmp_db: Any) -> None:
+def test_registrar_es_idempotente_y_mueve_la_caducidad(tmp_db: tuple[ModuleType, Path]) -> None:
     """Volver a posponer algo ya pospuesto tiene que mover `hasta`."""
     db_mod, _ = tmp_db
     from db.repositories import follows as repo
@@ -131,7 +133,7 @@ def test_registrar_es_idempotente_y_mueve_la_caducidad(tmp_db: Any) -> None:
 # ── 2. Escritura doble desde las tres tablas de origen ──────────────────────
 
 
-def test_el_favorito_deja_fila_en_follows(tmp_db: Any) -> None:
+def test_el_favorito_deja_fila_en_follows(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories import follows as repo
     from db.repositories.watchlist import WatchlistRepository
@@ -147,7 +149,7 @@ def test_el_favorito_deja_fila_en_follows(tmp_db: Any) -> None:
     assert repo.listar(user_id=user_id, organization_id=org_id) == []
 
 
-def test_la_empresa_seguida_deja_fila_en_follows(tmp_db: Any) -> None:
+def test_la_empresa_seguida_deja_fila_en_follows(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories import follows as repo
     from db.watchlist_empresas import WatchlistEmpresaEntry, add_entry, remove_entry
@@ -177,7 +179,9 @@ def test_la_empresa_seguida_deja_fila_en_follows(tmp_db: Any) -> None:
     assert repo.listar(user_id=user_id, organization_id=org_id, target_type="empresa") == []
 
 
-def test_el_descarte_del_radar_deja_fila_con_signo_negativo(tmp_db: Any) -> None:
+def test_el_descarte_del_radar_deja_fila_con_signo_negativo(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     db_mod, _ = tmp_db
     from db import radar_dismissals
     from db.repositories import follows as repo
@@ -202,7 +206,7 @@ def test_el_descarte_del_radar_deja_fila_con_signo_negativo(tmp_db: Any) -> None
 # ── 3. La copia no puede tumbar al original ─────────────────────────────────
 
 
-def test_si_follows_falla_el_favorito_se_guarda_igual(tmp_db: Any) -> None:
+def test_si_follows_falla_el_favorito_se_guarda_igual(tmp_db: tuple[ModuleType, Path]) -> None:
     """La prioridad, mientras `follows` sea una copia, es el dato del usuario."""
     db_mod, _ = tmp_db
     from db.repositories.watchlist import WatchlistRepository
@@ -221,7 +225,7 @@ def test_si_follows_falla_el_favorito_se_guarda_igual(tmp_db: Any) -> None:
 # ── 4. Lo que antes no existía ──────────────────────────────────────────────
 
 
-def test_seguir_un_organo_y_un_cpv(tmp_db: Any) -> None:
+def test_seguir_un_organo_y_un_cpv(tmp_db: tuple[ModuleType, Path]) -> None:
     """Los dos objetivos que el producto pedía y no existían.
 
     No existían porque cada uno habría necesitado su propia tabla, sus
@@ -246,7 +250,7 @@ def test_seguir_un_organo_y_un_cpv(tmp_db: Any) -> None:
     assert tipos == {"organo", "cpv"}
 
 
-def test_quien_sigue_esto(tmp_db: Any) -> None:
+def test_quien_sigue_esto(tmp_db: tuple[ModuleType, Path]) -> None:
     """ADR-031 §D: la pregunta del despachador, en una consulta y no en tres."""
     db_mod, _ = tmp_db
     from db.repositories import follows as repo
@@ -271,7 +275,9 @@ def test_quien_sigue_esto(tmp_db: Any) -> None:
 # ── 5. Paridad ──────────────────────────────────────────────────────────────
 
 
-def test_el_script_de_paridad_da_cero_con_la_escritura_doble(tmp_db: Any) -> None:
+def test_el_script_de_paridad_da_cero_con_la_escritura_doble(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
     """La condición de ADR-031 §B, ejercitada con datos de prueba.
 
     Aquí siempre da cero porque la escritura doble acaba de crear las filas.
@@ -294,7 +300,7 @@ def test_el_script_de_paridad_da_cero_con_la_escritura_doble(tmp_db: Any) -> Non
     assert all(d.ok for d in diferencias.values())
 
 
-def test_la_paridad_detecta_una_fila_sin_reflejar(tmp_db: Any) -> None:
+def test_la_paridad_detecta_una_fila_sin_reflejar(tmp_db: tuple[ModuleType, Path]) -> None:
     """Un favorito escrito sin pasar por la escritura doble es lo que el
     script tiene que ver: es la forma exacta que tendría un backfill a medias."""
     db_mod, _ = tmp_db
@@ -318,7 +324,7 @@ def test_la_paridad_detecta_una_fila_sin_reflejar(tmp_db: Any) -> None:
 # ── 6. Caducidad ────────────────────────────────────────────────────────────
 
 
-def test_un_descarte_caducado_deja_de_contar_sin_borrarse(tmp_db: Any) -> None:
+def test_un_descarte_caducado_deja_de_contar_sin_borrarse(tmp_db: tuple[ModuleType, Path]) -> None:
     db_mod, _ = tmp_db
     from db.repositories import follows as repo
 
