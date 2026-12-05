@@ -122,7 +122,7 @@ pydantic>=2,<3
 numpy>=2,<3
 # Almacén de objetos S3-compatible (shared/object_store.py, ADR-029) y AWS
 # Secrets Manager (config/secrets.py).
-boto3>=1.43.56,<1.44
+boto3>=1.44.13,<1.45
 # Extracción de texto de PDFs de pliegos. Vivía solo en el extra [pliegos]
 # (cron nocturno), pero la API también la necesita desde que
 # POST /ficha-pliego/extract descarga y extrae adjuntos bajo demanda
