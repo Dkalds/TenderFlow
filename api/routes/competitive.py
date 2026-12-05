@@ -141,7 +141,7 @@ async def get_renovaciones(
     fecha de fin efectiva (explícita o calculada con la duración CODICE)."""
     tecnologias = [t.strip() for t in (tecnologia or "").split(",") if t.strip()]
 
-    def _consultar() -> list[dict[str, Any]]:
+    def _consultar() -> list[dict[str, object]]:
         """Consulta y enriquecido, en un solo salto al threadpool.
 
         La lectura de la prórroga (``enriquecer_renovaciones``) parsea el JSON
@@ -423,7 +423,7 @@ async def get_perfil(
     tecnologia: str | None = Query(None, max_length=500),
     importe_min: float | None = Query(None, ge=0),
     _ctx: Principal = Depends(require_any_auth),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     perfil = await run_db(
         perfil_empresa,
         empresa_id,
@@ -469,7 +469,7 @@ async def get_adjudicaciones_empresa(
     ),
     page: PageParams = Depends(pagina(25)),
     _ctx: Principal = Depends(require_any_auth),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     return await run_db(
         listar_adjudicaciones_empresa,
         empresa_id,

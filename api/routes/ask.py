@@ -35,7 +35,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
-from collections.abc import AsyncGenerator, Callable, Generator, Iterator
+from collections.abc import AsyncGenerator, Callable, Generator, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -358,7 +358,7 @@ def _retrieve_docs(
         raise _RecuperacionFallida from exc
 
 
-def _fuentes_documentos(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _fuentes_documentos(docs: list[dict[str, Any]]) -> list[dict[str, object]]:
     """Evento aditivo ``fuentes_documentos``: fragmentos de pliego citables.
 
     Cada doc puede traer ``chunks`` (el fragmento de pliego del modo general,
@@ -413,15 +413,19 @@ def _huella_contexto(question: str, history: list[ChatMessage], docs: list[dict[
     ).hexdigest()
 
 
-def _sse_event(payload: dict[str, Any]) -> str:
+#: Un evento SSE de ``/ask``: solo se serializa a JSON, nadie lee sus valores.
+type _EventoSse = dict[str, object]
+
+
+def _sse_event(payload: Mapping[str, object]) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
 def _stream_sse(
     stream_factory: Callable[[threading.Event], Iterator[str]],
     degraded_docs: list[dict[str, Any]],
-    pre_events: list[dict[str, Any]] | None = None,
-    post_event: Callable[[str], dict[str, Any] | None] | None = None,
+    pre_events: list[_EventoSse] | None = None,
+    post_event: Callable[[str], _EventoSse | None] | None = None,
 ) -> AsyncGenerator[str]:
     """Generator SSE compartido por ``/ask`` y ``/resumen``.
 
@@ -701,7 +705,7 @@ class _ContextoPreparadoAsk:
     mode: PromptMode
     history: list[ChatMessage]
     degraded_docs: list[_EventoAsk]
-    pre_events: list[_EventoAsk]
+    pre_events: list[_EventoSse]
     recuperacion_fallida: bool
 
 
@@ -741,7 +745,7 @@ async def _preparar_contexto_y_eventos_ask(
     # cargarse: sin este evento el fallback al corpus era silencioso y la UI
     # del detalle presentaba como "sobre este expediente" una respuesta que no
     # lo era.
-    ask_meta: _EventoAsk = {"contexto": mode, "id_externo": request.id_externo}
+    ask_meta: _EventoSse = {"contexto": mode, "id_externo": request.id_externo}
     if declarados:
         # F2.8: qué expedientes entraron de verdad, con cuánto pliego cada uno
         # y si su parte del contexto se recortó. Sin esto, una comparación en
@@ -754,7 +758,7 @@ async def _preparar_contexto_y_eventos_ask(
         # el corpus no cubra la pregunta: la UI lo dice con esas palabras.
         ask_meta["recuperacion_fallida"] = True
 
-    pre_events: list[_EventoAsk] = [{"ask_meta": ask_meta}]
+    pre_events: list[_EventoSse] = [{"ask_meta": ask_meta}]
     if fuentes:
         pre_events.append({"fuentes_documentos": fuentes})
     if organizacion_citas is not None:
@@ -851,11 +855,11 @@ def _abrir_stream_llm_ask(
     )
 
 
-def _construir_post_event_ask(docs: list[_EventoAsk]) -> Callable[[str], _EventoAsk | None]:
+def _construir_post_event_ask(docs: list[_EventoAsk]) -> Callable[[str], _EventoSse | None]:
     """Fase 3b de ``_stream_ask``: validador de citas al terminar el stream (C5.3)."""
     chunks_del_contexto = [c for d in docs for c in (d.get("chunks") or [])]
 
-    def _sources(texto: str) -> _EventoAsk | None:
+    def _sources(texto: str) -> _EventoSse | None:
         from services.rag.citas import evento_sources
 
         return evento_sources(texto, chunks_del_contexto)
@@ -928,7 +932,7 @@ async def _stream_ask(
             return _generar_y_cachear()
 
     mode = contexto.mode
-    post_event: Callable[[str], _EventoAsk | None] | None = None
+    post_event: Callable[[str], _EventoSse | None] | None = None
     if mode in ("licitacion", "comparacion"):
         post_event = _construir_post_event_ask(contexto.docs)
 

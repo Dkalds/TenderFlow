@@ -34,10 +34,10 @@ import json
 from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any
 
 from db.database import now_utc, now_utc_iso
 from db.events import (
+    EventoPendiente,
     claim_channel,
     complete_channel,
     mark_dispatched,
@@ -250,7 +250,7 @@ def _destinatarios_seguidores(
     return _deduplicar_destinatarios(resueltos)
 
 
-def _destinatarios(evento: dict[str, Any]) -> list[Destinatario]:
+def _destinatarios(evento: EventoPendiente) -> list[Destinatario]:
     """A quién va la salida personal de este evento.
 
     Dos formas, según la familia, y las dos deliberadas:
@@ -281,7 +281,7 @@ def _destinatarios(evento: dict[str, Any]) -> list[Destinatario]:
     return _destinatarios_seguidores(payload, organization_id, actor_id)
 
 
-def _destinatarios_de_evento(evento: dict[str, Any]) -> list[Destinatario]:
+def _destinatarios_de_evento(evento: EventoPendiente) -> list[Destinatario]:
     """Resuelve destinatarios una sola vez por evento dentro de ``dispatch_pending``."""
     cache = _CACHE_PASADA.get()
     event_id = _a_int(evento.get("id"))
@@ -295,7 +295,7 @@ def _destinatarios_de_evento(evento: dict[str, Any]) -> list[Destinatario]:
 # ── Canales ──────────────────────────────────────────────────────────────────
 
 
-def _titulo_y_cuerpo(evento: dict[str, Any], spec: EspecificacionEvento) -> tuple[str, str]:
+def _titulo_y_cuerpo(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[str, str]:
     """Texto de la notificación in-app: el título del catálogo y el detalle."""
     payload = evento.get("payload") or {}
     referencia = str(
@@ -324,7 +324,7 @@ def _titulo_y_cuerpo(evento: dict[str, Any], spec: EspecificacionEvento) -> tupl
     return titulo, cuerpo[:1000]
 
 
-def _tipo_notificacion(evento: dict[str, Any], spec: EspecificacionEvento) -> str:
+def _tipo_notificacion(evento: EventoPendiente, spec: EspecificacionEvento) -> str:
     """Valor de ``user_notifications.type`` para este evento concreto.
 
     El único de ``user_notifications`` es ``(user_id, licitacion_id, type)``
@@ -449,7 +449,7 @@ def _frecuencia_explicita_en_ajustes(
         return None
 
 
-def _webhook_apagado_por_todos(evento: dict[str, Any], spec: EspecificacionEvento) -> bool:
+def _webhook_apagado_por_todos(evento: EventoPendiente, spec: EspecificacionEvento) -> bool:
     """¿Todos los destinatarios apagaron el canal ``webhook`` de este aviso en Ajustes?
 
     Es la regla con la que la preferencia personal gobierna una suscripción de
@@ -469,7 +469,7 @@ def _webhook_apagado_por_todos(evento: dict[str, Any], spec: EspecificacionEvent
     )
 
 
-def _canal_in_app(evento: dict[str, Any], spec: EspecificacionEvento) -> int:
+def _canal_in_app(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     from db.notifications import insert_user_notification
 
     payload = evento.get("payload") or {}
@@ -495,7 +495,7 @@ def _canal_in_app(evento: dict[str, Any], spec: EspecificacionEvento) -> int:
     return escritas
 
 
-def _canal_digest(evento: dict[str, Any], spec: EspecificacionEvento) -> tuple[int, int]:
+def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[int, int]:
     """Correo del evento según la preferencia de cada destinatario (S4.6).
 
     Devuelve ``(filas_encoladas, correos_enviados)``.
@@ -656,7 +656,7 @@ def _ambitos_del_webhook(organization_id: object, seguidores: object) -> list[in
     return ambitos or [None]
 
 
-def _canal_webhook(evento: dict[str, Any], spec: EspecificacionEvento) -> int:
+def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     """Entrega el evento a los webhooks suscritos. Devuelve entregas con 2xx.
 
     La salida es :func:`db.webhooks.entregar_firmado`: firmas HMAC v1 y v2,
@@ -877,7 +877,7 @@ def _encolar_digest(entrada: JsonDict, licitaciones: list[str]) -> int:
     return len(licitaciones)
 
 
-def _canal_regla(canal: Canal, evento: JsonDict, resultado: ResultadoDespacho) -> None:
+def _canal_regla(canal: Canal, evento: EventoPendiente, resultado: ResultadoDespacho) -> None:
     """Campana y digest de ``watchlist_rule.matched``, con la regla leída ahora."""
     from db.repositories.watchlist_rules import fila_de_regla
 
@@ -905,7 +905,7 @@ def _entradas_de_watchlist(payload: JsonDict) -> dict[int, JsonDict]:
     return {int(e["id"]): e for e in entradas_por_id(ids)}
 
 
-def _digest_de_watchlist(evento: JsonDict, resultado: ResultadoDespacho) -> None:
+def _digest_de_watchlist(evento: EventoPendiente, resultado: ResultadoDespacho) -> None:
     """Correo de ``watchlist_match`` según la frecuencia de cada entrada.
 
     ``daily``/``weekly`` se encolan; ``immediate`` sale en esta pasada, un
@@ -954,7 +954,7 @@ def _canal_cache() -> None:
 
 
 def _despachar_canal(
-    canal: Canal, evento: dict[str, Any], spec: EspecificacionEvento, resultado: ResultadoDespacho
+    canal: Canal, evento: EventoPendiente, spec: EspecificacionEvento, resultado: ResultadoDespacho
 ) -> None:
     if spec.tipo == "watchlist_rule.matched" and canal in ("in_app", "digest"):
         _canal_regla(canal, evento, resultado)

@@ -50,7 +50,7 @@ from observability.logging import get_logger
 from observability.runtime_metrics import documentos_embeddings_errores_total
 
 if TYPE_CHECKING:
-    from db.repositories.documentos import DocumentoPorTrocear
+    from db.repositories.documentos import DocumentoPorTrocear, DocumentosRepository
 
 log = get_logger(__name__)
 
@@ -81,7 +81,9 @@ def _presupuesto_agotado(inicio: float, max_seconds: float | None) -> bool:
     return time.monotonic() - inicio >= max_seconds
 
 
-def _marcar_error_inesperado(repo: Any, doc: Mapping[str, Any], exc: Exception) -> None:
+def _marcar_error_inesperado(
+    repo: DocumentosRepository, doc: Mapping[str, Any], exc: Exception
+) -> None:
     """Saca de ``pending`` un documento que falló fuera de los casos previstos.
 
     ``fetch_and_extract`` marca ``error`` en los fallos que conoce (descarga,
@@ -102,7 +104,7 @@ def _marcar_error_inesperado(repo: Any, doc: Mapping[str, Any], exc: Exception) 
         log.warning("documentos_fetch_mark_error_failed", documento_id=documento_id, exc_info=True)
 
 
-def _revivir_descargas_fallidas(repo: Any) -> int:
+def _revivir_descargas_fallidas(repo: DocumentosRepository) -> int:
     """Da otro intento a las descargas fallidas a las que les toca.
 
     Va antes de elegir el lote para que lo revivido entre esa misma noche. Si
@@ -177,7 +179,7 @@ def _run_fetch_phase(
     return counts
 
 
-def _paginas_del_documento(repo: Any, documento_id: int) -> list[tuple[int, int]]:
+def _paginas_del_documento(repo: DocumentosRepository, documento_id: int) -> list[tuple[int, int]]:
     """`[(start_offset, page_number)]` del documento, o vacío si no hay páginas.
 
     Un fallo leyendo las páginas no puede tumbar el embedding: sin páginas los
@@ -197,7 +199,7 @@ def _paginas_del_documento(repo: Any, documento_id: int) -> list[tuple[int, int]
 
 
 def _embeber_documentos(
-    repo: Any,
+    repo: DocumentosRepository,
     candidatos: list[DocumentoPorTrocear],
     counts: dict[str, int],
     *,

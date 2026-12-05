@@ -113,6 +113,34 @@ _CAMPOS = (
 _ESPACIOS_RE = re.compile(r"\s+")
 
 
+class Tramo(TypedDict):
+    """Un trozo de un título o de un extracto, y si casa con la consulta."""
+
+    texto: str
+    resaltado: bool
+
+
+class PasajeHit(TypedDict):
+    """El pasaje del pliego que casó, partido en tramos."""
+
+    documento_id: int | None
+    tipo: str | None
+    filename: str | None
+    page_number: int | None
+    tramos: list[Tramo]
+
+
+class FragmentoCitable(TypedDict):
+    """Un fragmento de pliego en la forma que cita ``/ask``."""
+
+    documento_id: int | None
+    chunk_index: int | None
+    page_number: int | None
+    tipo: str | None
+    filename: str | None
+    texto: str
+
+
 class Hit(TypedDict):
     """Un resultado de la búsqueda, antes de pasar por el DTO de la ruta.
 
@@ -133,11 +161,11 @@ class Hit(TypedDict):
     tecnologia: str | None
     coincide_en: list[str]
     terminos_ausentes: list[str]
-    titulo_tramos: list[dict[str, Any]]
-    extracto: list[dict[str, Any]]
+    titulo_tramos: list[Tramo]
+    extracto: list[Tramo]
     score: float
-    pasaje: dict[str, Any] | None
-    chunks: list[dict[str, Any]]
+    pasaje: PasajeHit | None
+    chunks: list[FragmentoCitable]
 
 
 @dataclass(frozen=True)
@@ -230,7 +258,7 @@ def filtros_de_fusion(ambito: Ambito) -> dict[str, Any]:
     return filtros
 
 
-def tramos(marcado: str | None) -> list[dict[str, Any]]:
+def tramos(marcado: str | None) -> list[Tramo]:
     """Texto con marcas de ``ts_headline`` → ``[{texto, resaltado}]``.
 
     Las marcas no salen de aquí: el contrato lleva tramos tipados y quien pinta
@@ -241,7 +269,7 @@ def tramos(marcado: str | None) -> list[dict[str, Any]]:
         return []
     plano = _ESPACIOS_RE.sub(" ", marcado).strip()
     partes = plano.split(MARCA_INICIO)
-    salida: list[dict[str, Any]] = []
+    salida: list[Tramo] = []
     if partes[0]:
         salida.append({"texto": partes[0], "resaltado": False})
     for parte in partes[1:]:
@@ -253,7 +281,7 @@ def tramos(marcado: str | None) -> list[dict[str, Any]]:
     return salida
 
 
-def _con_resaltado(lista: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _con_resaltado(lista: list[Tramo]) -> list[Tramo]:
     """Los tramos, o nada si ninguno resalta: un extracto sin coincidencia es
     el arranque del texto, y eso no explica por qué salió el resultado."""
     return lista if any(t["resaltado"] for t in lista) else []
@@ -265,10 +293,10 @@ def _hit(
     coincide_en: list[str],
     score: float,
     terminos_ausentes: list[str] | None = None,
-    titulo_tramos: list[dict[str, Any]] | None = None,
-    extracto: list[dict[str, Any]] | None = None,
-    pasaje: dict[str, Any] | None = None,
-    chunks: list[dict[str, Any]] | None = None,
+    titulo_tramos: list[Tramo] | None = None,
+    extracto: list[Tramo] | None = None,
+    pasaje: PasajeHit | None = None,
+    chunks: list[FragmentoCitable] | None = None,
 ) -> Hit:
     """Un resultado: las columnas de ``fila`` y lo que explica por qué salió."""
     return Hit(
@@ -293,7 +321,7 @@ def _hit(
     )
 
 
-def _pasaje(fragmento: PasajePliego) -> dict[str, Any]:
+def _pasaje(fragmento: PasajePliego) -> PasajeHit:
     return {
         "documento_id": fragmento.get("documento_id"),
         "tipo": fragmento.get("tipo"),
@@ -303,7 +331,7 @@ def _pasaje(fragmento: PasajePliego) -> dict[str, Any]:
     }
 
 
-def _chunk(fragmento: Mapping[str, Any]) -> dict[str, Any]:
+def _chunk(fragmento: Mapping[str, Any]) -> FragmentoCitable:
     """El fragmento en la forma que cita ``/ask`` (``llm.prompts._doc_block``)."""
     return {
         "documento_id": fragmento.get("documento_id"),
