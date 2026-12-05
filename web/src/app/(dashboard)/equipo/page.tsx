@@ -30,6 +30,7 @@
  * organización (CU-32): la API se lo niega a los demás.
  */
 
+import { useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Panel, PanelTitle } from "@/components/console/panel";
@@ -75,13 +76,26 @@ const ActividadEquipo = dynamic(
  */
 const PESTANAS_ENLAZABLES = new Set(["miembros", "organizacion", "actividad"]);
 
+const sinSuscripcion = () => () => {};
+
 export default function EquipoPage() {
   const pestanaPedida = useSearchParams().get("tab");
   const pestanaInicial = pestanaPedida && PESTANAS_ENLAZABLES.has(pestanaPedida) ? pestanaPedida : "miembros";
+  // El servidor nunca sabe las organizaciones ni la activa (regla 2 de
+  // «Prefetch en servidor» en web/AGENTS.md), y el navegador muchas veces ya
+  // las tiene al hidratar: el marco pide `/organizations` antes de que se
+  // revele esta página. `isPending` no lo distingue —con la respuesta en caché
+  // ya no está pendiente—, así que hasta acabar la hidratación la página pinta
+  // «todavía no se sabe», como el servidor. Sin esto, la pestaña
+  // «Integraciones» solo existía en el cliente: React #418 en cada carga, el
+  // HTML del servidor tirado y la pantalla pintada dos veces.
+  const hidratado = useSyncExternalStore(sinSuscripcion, () => true, () => false);
   const organizations = useOrganizations();
-  const activeOrganizationId = useActiveOrganizationId();
+  const idActivo = useActiveOrganizationId();
+  const listado = hidratado ? organizations.data : undefined;
+  const activeOrganizationId = hidratado ? idActivo : undefined;
   const setActiveOrganizationId = useOrganizationStore((state) => state.setActiveOrganizationId);
-  const activeOrganization = organizations.data?.find((organization) => organization.id === activeOrganizationId);
+  const activeOrganization = listado?.find((organization) => organization.id === activeOrganizationId);
   const canManage = activeOrganization ? ["owner", "admin"].includes(activeOrganization.role) : false;
   const isPersonal = activeOrganization?.is_personal ?? false;
 
@@ -103,7 +117,7 @@ export default function EquipoPage() {
 
           <TabsContent value="miembros" className="space-y-5">
             <MiembrosCard
-              organizations={organizations.data ?? []}
+              organizations={listado ?? []}
               activeOrganization={activeOrganization}
               activeOrganizationId={activeOrganizationId}
               onSelectOrganization={setActiveOrganizationId}
