@@ -170,7 +170,10 @@ export function useMiWatchlist(): MiWatchlistState {
 
   /* ---- Reglas (server-side), de la organización activa ---- */
   const { organizationId, reglas, enLaOrganizacion } = useReglasDeLaOrganizacion();
-  const { data: rules, isLoading: rulesLoading, error: rulesError, refetch: refetchRulesQuery } = reglas;
+  // `isPending` y no `isLoading`: en el servidor la organización no se sabe y la
+  // consulta está retenida, e `isLoading` pintaba «sin reglas» donde el cliente
+  // pintaba el esqueleto; React no hidrataba y lo escrito en el formulario se perdía.
+  const { data: rules, isPending: rulesLoading, error: rulesError, refetch: refetchRulesQuery } = reglas;
 
   /* ---- Catálogos de filtros (best-effort desde meta) ---- */
   // Una sola consulta para CCAA y tecnología: `useMetaFilters` comparte la
