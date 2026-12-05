@@ -91,6 +91,12 @@ export type TonoPanel = keyof typeof TONO_PANEL;
 /** La superficie de un panel, para elementos que no pueden ser un `Panel`. */
 export const SUPERFICIE_PANEL = "rounded-xl border border-divider bg-card";
 
+/**
+ * Rejilla de 1 px que junta celdas `Fact` o `StatCell` en un solo bloque: el
+ * hueco de 1 px deja ver el divisor del fondo. Las columnas las pone quien la usa.
+ */
+export const REJILLA_DATOS = "grid gap-px overflow-hidden rounded-xl border border-divider bg-divider";
+
 export function Panel({
   className,
   tono,
@@ -384,7 +390,8 @@ export function StatStrip({
       className={cn(
         // Apretar seis KPIs en una pantalla de portátil los vuelve ilegibles
         // antes que compactos: dos columnas hasta `lg`.
-        "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-divider bg-divider",
+        REJILLA_DATOS,
+        "grid-cols-2",
         COLUMNAS_LG[columns],
         // Una celda que trae su propio marco (`KpiCard` suelto) lo pierde dentro
         // de la tira: aquí el marco es la rejilla.

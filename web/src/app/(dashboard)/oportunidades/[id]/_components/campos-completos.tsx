@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ChevronRight } from "lucide-react";
+import { SUPERFICIE_PANEL } from "@/components/console/panel";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 import { cn } from "@/lib/utils";
 import { decisionesPermitidas } from "../../_lib/flujo";
@@ -36,7 +37,7 @@ export function CamposCompletos({
       id={ANCLA_CAMPOS}
       tabIndex={-1}
       aria-label="Editar todos los campos"
-      className="border-divider bg-card rounded-xl border outline-none"
+      className={cn(SUPERFICIE_PANEL, "outline-none")}
     >
       <button
         type="button"

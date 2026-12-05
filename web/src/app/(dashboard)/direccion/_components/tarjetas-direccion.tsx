@@ -17,7 +17,7 @@
  * (`enlaces`, por `clave`): hoy el valor ponderado, cuyo reparto por trimestre
  * se pinta en Oportunidades › Rendimiento y no se repite aquí.
  */
-import { EnlaceIr, ROTULO_DATO } from "@/components/console/panel";
+import { EnlaceIr, REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { cn, formatNumber } from "@/lib/utils";
 import { formatoCifra, lineaComparacion, tonoDelta, type Tarjeta } from "../_lib/formato";
 
@@ -84,7 +84,7 @@ export function TarjetasDireccion({
         Cifras del periodo
       </h2>
       <ul
-        className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-divider bg-divider sm:grid-cols-2 xl:grid-cols-4"
+        className={cn(REJILLA_DATOS, "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4")}
         aria-label="Cifras de dirección"
       >
         {tarjetas.map((tarjeta) => (

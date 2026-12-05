@@ -17,7 +17,7 @@ import * as React from "react";
 import Link from "next/link";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { NotebookPen, Trash2 } from "lucide-react";
-import { PanelEmpty, PanelError } from "@/components/console/panel";
+import { PanelEmpty, PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,7 +26,7 @@ import { CompararBoton } from "@/components/pliego/comparacion-bandeja";
 import { EtiquetaChips, EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useRemoveWatchlistItem, useWatchlistItems } from "@/hooks/use-watchlist-items";
-import { formatCurrency, formatDate, truncate } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, truncate } from "@/lib/utils";
 import { NotaFavorito } from "./nota-favorito";
 
 export function FavoritosPanel() {
@@ -98,7 +98,7 @@ export function FavoritosPanel() {
   }
 
   return (
-    <ul ref={lista} className="divide-divider border-divider bg-card divide-y rounded-xl border">
+    <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-y divide-divider")}>
       {items.map((item, indice) => (
         <li key={item.id_externo} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3">
           <div className="min-w-0 flex-1">

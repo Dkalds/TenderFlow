@@ -37,7 +37,7 @@ function BarrasImporteMedio({ barras }: { barras: BarraImporteMedio[] }) {
             <span
               className={cn(
                 "tf-tnum w-24 flex-none text-right text-tf-body",
-                barra.clave === "ute" ? "font-bold" : "font-semibold",
+                barra.clave === "ute" ? "font-semibold" : "font-medium",
               )}
             >
               {valorOEmpty(barra.valor, formatCurrency)}

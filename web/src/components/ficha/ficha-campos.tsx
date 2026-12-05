@@ -1,6 +1,6 @@
 "use client";
 
-import { Fact, ROTULO_DATO } from "@/components/console/panel";
+import { Fact, REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { CodigoLegible } from "@/components/codigo-legible";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
@@ -28,7 +28,8 @@ export function FichaCampos({
   return (
     <div
       className={cn(
-        "grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-divider bg-divider",
+        REJILLA_DATOS,
+        "grid-cols-2",
         variante === "completa" && "lg:grid-cols-4",
         className,
       )}

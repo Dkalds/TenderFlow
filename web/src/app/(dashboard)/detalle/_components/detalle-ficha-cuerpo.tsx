@@ -56,7 +56,7 @@ function IndiceDeSecciones() {
   return (
     <nav
       aria-label="Secciones de la ficha"
-      className="tf-glass-strong sticky top-0 z-10 -mx-1 flex gap-1 overflow-x-auto rounded-lg border border-divider p-1 [scrollbar-width:none]"
+      className="tf-glass-strong sticky top-0 z-10 -mx-1 flex gap-1 overflow-x-auto rounded-md border border-divider p-1 [scrollbar-width:none]"
     >
       {SECCIONES.map((seccion) => (
         <a

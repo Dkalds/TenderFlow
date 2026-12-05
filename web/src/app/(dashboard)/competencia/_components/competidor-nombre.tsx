@@ -11,6 +11,7 @@
 import { Eye } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -102,20 +103,16 @@ export function BotonComparar({
   onComparar: (nombre: string) => void;
 }) {
   return (
-    <button
+    <Button
       type="button"
+      size="xs"
+      variant={comparando ? "tinted" : "quiet"}
       aria-pressed={comparando}
       aria-label={comparando ? `Quitar ${nombre} del cara a cara` : `Comparar ${nombre} con el perfil abierto`}
       disabled={deshabilitado}
       onClick={() => onComparar(nombre)}
-      className={cn(
-        "tf-pressable h-6 whitespace-nowrap rounded-md border px-2 text-tf-micro font-medium disabled:pointer-events-none disabled:opacity-50",
-        comparando
-          ? "border-primary-line bg-primary-selected text-primary"
-          : "border-divider text-muted-foreground hover:text-foreground",
-      )}
     >
       {comparando ? "Comparando" : "Comparar"}
-    </button>
+    </Button>
   );
 }

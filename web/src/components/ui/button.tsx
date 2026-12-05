@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils"
  * - `lg`: 40 px. Llamadas a la acción de las pantallas de acceso.
  * - `icon` (36 px) e `icon-sm` (28 px en escritorio): solo icono; llevan
  *   `aria-label`.
+ * - `xs`: 24 px y texto a 11 px, con las variantes `quiet` (reposo) y `tinted`
+ *   (activo): el chip pulsable de filas y barras (Comparar, Detalle, recortes).
  *
  * El icono mide lo que pide la talla: `[&_svg]:size-*` va en cada talla y pisa
  * el `h-*`/`w-*` que traiga el icono, así que dentro de un `Button` el icono no
@@ -37,8 +39,14 @@ const variantesBoton = cva(
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
+        /** Chip pulsable en reposo: filete y texto gris. */
+        quiet: "border border-divider text-muted-foreground hover:text-foreground",
+        /** Chip pulsable activo o recorte aplicado: tinte primario. */
+        tinted: "border border-primary-line bg-primary-selected text-primary hover:bg-primary-soft",
       },
       size: {
+        /** 24 px (la diana mínima de WCAG 2.5.8): chips pulsables y acciones de fila densas. */
+        xs: "h-6 gap-1 px-2 text-tf-micro [&_svg]:size-3",
         default: "h-9 px-4 py-2 [&_svg]:size-4",
         sm: "h-8 gap-1.5 px-2.5 text-tf-meta md:h-7 [&_svg]:size-3.5",
         lg: "h-10 px-8 [&_svg]:size-4",

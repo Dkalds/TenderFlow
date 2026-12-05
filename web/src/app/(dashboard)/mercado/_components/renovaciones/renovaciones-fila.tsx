@@ -3,6 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import { AVISO_PESTANA_NUEVA } from "@/components/ui/aviso-pestana-nueva";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { TableCell } from "@/components/ui/table";
 import { Pista } from "@/components/ui/pista";
 import { FechaFinOrigenBadge } from "@/components/pursuits/fecha-fin-origen-badge";
@@ -166,8 +167,10 @@ export function CeldasRenovacion({
             </span>
           </Pista>
         ) : (
-          <button
+          <Button
             type="button"
+            size="xs"
+            variant="tinted"
             // Doscientos botones llamados «Anticipar» son doscientas entradas
             // idénticas en la lista de controles del lector de pantalla; el
             // nombre accesible dice sobre qué contrato actúa cada uno.
@@ -176,10 +179,9 @@ export function CeldasRenovacion({
               e.stopPropagation();
               onAnticipar(fila.licitacion_id);
             }}
-            className="tf-pressable h-6 rounded-md border border-primary-line bg-primary-selected px-2 text-tf-micro font-medium text-primary hover:bg-primary-soft"
           >
             Anticipar
-          </button>
+          </Button>
         )}
       </TableCell>
     </>

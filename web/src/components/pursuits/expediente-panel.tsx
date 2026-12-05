@@ -27,11 +27,11 @@ import { EventosTimeline } from "@/components/eventos-timeline";
 import { ResolucionesBlock } from "@/components/resoluciones-block";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import { SociosUte } from "@/components/competitors/socios-ute";
-import { EnlaceIr, Fact, Panel, PanelError, PanelLoading, SectionTitle } from "@/components/console/panel";
+import { EnlaceIr, Fact, Panel, PanelError, PanelLoading, REJILLA_DATOS, SectionTitle } from "@/components/console/panel";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useLicitacion } from "@/hooks/use-licitacion";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { fuenteLinkLabel } from "@/lib/fuentes";
 import { urlHttp } from "@/lib/url-http";
 
@@ -75,7 +75,7 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
           </SectionTitle>
           {/* Rótulos y valores con el `Fact` de la consola, el mismo del
               inspector de Detalle: cifras en sans y mono solo para el CPV. */}
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-divider bg-divider">
+          <div className={cn(REJILLA_DATOS, "grid-cols-2")}>
             <Fact label="Órgano" value={l.organo_contratacion || null} />
             <Fact
               label="Importe de licitación"

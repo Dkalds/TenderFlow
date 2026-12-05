@@ -29,7 +29,7 @@
 import * as React from "react";
 import { cn, formatNumber } from "@/lib/utils";
 import { useDensity } from "@/lib/density";
-import { EnlaceIr, PanelEmpty, PanelTabs } from "@/components/console/panel";
+import { EnlaceIr, PanelEmpty, PanelTabs, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Agenda } from "../../_hooks/use-agenda";
@@ -43,6 +43,7 @@ import {
   CONTADORES,
   tareasAnidadas,
 } from "./agenda-meta";
+import { Kbd } from "@/components/ui/kbd";
 
 const VACIO: Record<Carril, { title: string; hint: string }> = {
   compromisos: {
@@ -73,7 +74,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
   }, [activeIndex, carril, filtro]);
 
   return (
-    <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-divider bg-card md:min-h-0">
+    <section className={cn(SUPERFICIE_PANEL, "flex min-w-0 flex-col overflow-hidden md:min-h-0")}>
       <div className="flex flex-none flex-wrap items-center gap-2 border-b border-divider px-3 py-2 md:px-3.5">
         {agenda.sinReglas ? (
           <h2 className="px-1 text-tf-body font-semibold">Compromisos</h2>
@@ -137,9 +138,7 @@ export function AgendaLista({ agenda }: { agenda: Agenda }) {
               key={shortcut.key}
               className="flex items-center gap-1 text-tf-micro text-muted-foreground"
             >
-              <kbd className="rounded-sm border border-divider bg-secondary px-1 font-mono text-tf-micro">
-                {shortcut.key}
-              </kbd>
+              <Kbd>{shortcut.key}</Kbd>
               {shortcut.label}
             </span>
           ))}

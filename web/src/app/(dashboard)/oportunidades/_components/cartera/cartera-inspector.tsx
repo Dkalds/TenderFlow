@@ -19,7 +19,7 @@
  */
 import { ExternalLink } from "lucide-react";
 import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
-import { EnlaceIr, PanelEmpty, SectionTitle } from "@/components/console/panel";
+import { EnlaceIr, PanelEmpty, SectionTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import type { ContratoCartera } from "@/lib/cartera";
 import { plazoRestante, urgenciaCartera } from "@/lib/cartera";
@@ -34,7 +34,7 @@ export function CarteraInspector({ contrato }: { contrato: ContratoCartera | nul
   return (
     <aside
       aria-label="Detalle del contrato seleccionado"
-      className="hidden min-w-0 self-start rounded-xl border border-divider bg-card p-4 xl:sticky xl:top-0 xl:block"
+      className={cn(SUPERFICIE_PANEL, "hidden min-w-0 self-start p-4 xl:sticky xl:top-0 xl:block")}
     >
       {!contrato ? (
         <PanelEmpty size="sm" hint="Selecciona un contrato para ver su detalle y su cronología." />

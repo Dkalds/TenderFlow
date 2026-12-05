@@ -2,7 +2,7 @@
 
 import type * as React from "react";
 import dynamic from "next/dynamic";
-import { ROTULO_DATO } from "@/components/console/panel";
+import { REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { iniciales, plazoVisual } from "@/components/pursuits/pursuit-presenters";
@@ -67,7 +67,7 @@ export function FichaDatos({
     <div className="flex flex-col gap-1.5">
       <dl
         aria-label="Datos de la oportunidad"
-        className="border-divider bg-divider grid grid-cols-2 gap-px overflow-hidden rounded-xl border"
+        className={cn(REJILLA_DATOS, "grid-cols-2")}
       >
         <Celda
           etiqueta="Oferta prevista"

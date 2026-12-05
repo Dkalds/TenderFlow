@@ -1,5 +1,7 @@
 "use client";
 
+import { Kbd } from "@/components/ui/kbd";
+
 const SHORTCUTS = [
   { key: "J K", label: "navegar" },
   { key: "S", label: "seguir" },
@@ -21,9 +23,7 @@ export function RadarPie({ statusLine, ranking = true }: { statusLine: string; r
       <div className="flex-1" />
       {SHORTCUTS.map((shortcut) => (
         <span key={shortcut.key} className="hidden items-center gap-1.5 md:inline-flex">
-          <kbd className="rounded-sm border border-divider px-1 font-mono text-tf-micro font-medium">
-            {shortcut.key}
-          </kbd>
+          <Kbd>{shortcut.key}</Kbd>
           {shortcut.label}
         </span>
       ))}

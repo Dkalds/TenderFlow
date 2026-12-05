@@ -113,8 +113,21 @@ const restriccionesDeAspecto = [
   // Regla 7: tres radios con papel. `rounded` a secas son los 4 px por
   // defecto de Tailwind, fuera de la escala de la casa.
   ...conMensaje(
-    "Radio fuera de la escala: controles, chips y badges rounded-md; paneles rounded-xl; puntos y avatares rounded-full; rounded-sm donde iba el `rounded` desnudo. Nada de rounded-2xl, rounded-3xl ni rounded-[Npx].",
-    CLASE(String.raw`(?<![\w-])rounded(?:-(?:2xl|3xl|\[[^\]]*\]))?(?![\w-])`),
+    "Radio fuera de la escala: controles, chips y badges rounded-md; paneles rounded-xl; puntos y avatares rounded-full; rounded-sm para lo que va dentro de un control (opción de menú, tecla, código en línea). Nada de rounded-lg, rounded-2xl, rounded-3xl ni rounded-[Npx].",
+    CLASE(String.raw`(?<![\w-])rounded(?:-(?:lg|2xl|3xl|\[[^\]]*\]))?(?![\w-])`),
+  ),
+  // DESIGN.md, «Typography»: tres pesos (normal, medium, semibold). `font-bold`
+  // solo quedaba en tres sitios de las UTE, como un escalón más de énfasis.
+  ...conMensaje(
+    "Peso fuera de la escala: usa font-normal, font-medium o font-semibold; el énfasis de una cifra o un nodo elegido es font-semibold.",
+    CLASE(String.raw`(?<![\w-])font-(?:bold|extrabold|black)(?![\w-])`),
+  ),
+  // Regla 5: tres sombras con nombre (sm interior, md anclada, lg modal).
+  // `shadow` a secas y `shadow-xl`/`shadow-2xl` resolvían a ellas por alias en
+  // globals.css: eran el mismo valor con otro nombre.
+  ...conMensaje(
+    "Sombra fuera de la escala: shadow-sm (pieza dentro de un control), shadow-md (lo anclado a un control) o shadow-lg (modal). Nada de `shadow` a secas, shadow-xl ni shadow-2xl.",
+    CLASE(String.raw`(?<![\w-])shadow(?:-(?:xl|2xl))?(?![\w-])`),
   ),
   // Regla 6 y F10: la escala de tintes y bordes tiene nombre (globals.css). Había
   // 12 opacidades de `primary` en 143 usos y `border-border/N` en siete valores
