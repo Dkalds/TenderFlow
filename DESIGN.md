@@ -234,6 +234,8 @@ de titular propios.
 - **Label** (`text-tf-micro`, 11 px, 500): rótulos de dato (`ROTULO_DATO`), en
   frase.
 - **Mono** (Geist Mono): expediente, CPV, ids, claves y `<kbd>`, nada más.
+- **Pesos:** tres, `font-normal`, `font-medium` y `font-semibold`; el lint
+  retira `font-bold` y lo que pesa más.
 
 **En el teléfono** (por debajo de `md`) los tres pasos bajos suben un escalón:
 micro 12, meta 13 y body 14 px (decisión del dueño, 2026-11-23). Los valores de
@@ -297,6 +299,9 @@ siempre teñida con `shadow-ink`.
 - **Interior** (`shadow-sm`): piezas dentro de un control, como el pulgar del
   switch.
 
+Son los tres únicos nombres: `shadow` a secas, `shadow-xl` y `shadow-2xl` los
+retira el lint (`restriccionesDeAspecto`).
+
 ### Named Rules
 
 **The Floating Only Rule.** Paneles, tarjetas, botones, campos y badges no
@@ -305,8 +310,10 @@ llevan sombra.
 ## Shapes
 
 Esquinas suaves y contenidas: `rounded-md` (8 px) en controles, chips y badges;
-`rounded-xl` (14 px) en paneles; `rounded-full` solo en puntos y avatares. Sin
-píldoras ni radios grandes. Bordes finos semitransparentes del mismo tono que
+`rounded-xl` (14 px) en paneles; `rounded-sm` (6 px) en lo que va dentro de un
+control (opción de menú, tecla, código en línea); `rounded-full` solo en puntos y
+avatares. Sin píldoras ni radios grandes: `rounded-lg` y lo que está por encima
+de `xl` los retira el lint. Bordes finos semitransparentes del mismo tono que
 los neutros.
 
 ## Components
@@ -323,11 +330,25 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
   separado del fondo; al pulsar escala a 0,97 (sin escala con reduced-motion).
 - **Outline / Ghost / Link:** outline sobre `card` con borde `input`; ghost sin
   fondo hasta el hover en `accent`; link en `primary` subrayado al hover.
+- **Chip pulsable:** `size="xs"` (24 px, `text-tf-micro`) con `variant="quiet"`
+  en reposo (filete `divider`, texto gris) o `variant="tinted"` activo o
+  aplicado (tinte `primary-selected`, borde `primary-line`): Comparar, Detalle,
+  Anticipar, los recortes de /detalle y los atajos del editor del ámbito. Una
+  constante de clases sale de `buttonVariants({ variant, size })`.
+- **Alturas:** 24 (`xs`), 28 (`sm` en la consola), 36 (`default`, formularios)
+  y 44 px (CTA de la portada); en móvil `sm` sube a 32.
 
 ### Chips
 
 - **Style:** `Badge`, `rounded-md` con borde fino y tinte `/10` del color
   semántico (`neutral`, `success`, `warning`, `info`, `destructive`).
+- **Plazo:** el chip de días de la Agenda y de «Tu día» comparte forma
+  (`FORMA_CHIP_PLAZO`, 20 px, `rounded-md`); el color lo da `claseChip`.
+
+### Teclas
+
+- `Kbd` (`ui/kbd.tsx`): mono a 11 px, `rounded-sm`, filete `divider` sobre
+  `muted`; el color lo hereda. Nada de `<kbd>` con clases a mano.
 
 ### Cards / Containers
 
@@ -336,7 +357,10 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
 - **Shadow Strategy:** ninguna (ver Elevation & Depth).
 - **Primitivos:** [console/panel.tsx](web/src/components/console/panel.tsx):
   `Panel`, `PanelTitle`, `SectionTitle`, `Fact`, `PanelTabs`, `Segmented`,
-  `EnlaceIr`.
+  `EnlaceIr`. Lo que no puede ser un `Panel` (un `<section>`, un `<ul>`, un
+  inspector fijo) usa `SUPERFICIE_PANEL`, más `TONO_PANEL.accent` si es la
+  cabecera de un perfil; las rejillas de 1 px de `Fact` y `StatCell`, la
+  constante `REJILLA_DATOS`.
 
 ### Inputs / Fields
 

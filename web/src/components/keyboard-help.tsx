@@ -4,6 +4,7 @@ import * as React from "react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { NUMBER_SHORTCUTS } from "@/hooks/use-keyboard-shortcuts";
 import { useUiStore } from "@/lib/ui-store";
+import { Kbd } from "@/components/ui/kbd";
 
 interface ShortcutRow {
   keys: string[];
@@ -23,9 +24,7 @@ function Keys({ keys }: { keys: string[] }) {
       {keys.map((key, index) => (
         <React.Fragment key={key}>
           {index > 0 && <span className="text-tf-micro text-muted-foreground">+</span>}
-          <kbd className="rounded-sm border border-divider bg-muted px-1.5 py-0.5 font-mono text-tf-micro text-foreground">
-            {key}
-          </kbd>
+          <Kbd className="px-1.5 text-foreground">{key}</Kbd>
         </React.Fragment>
       ))}
     </span>

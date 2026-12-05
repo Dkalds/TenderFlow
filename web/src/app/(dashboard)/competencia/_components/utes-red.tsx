@@ -69,7 +69,7 @@ function Pastilla({ arista }: { arista: Arista }) {
         y={arista.medioY}
         textAnchor="middle"
         dominantBaseline="central"
-        className="tf-tnum text-tf-micro font-bold"
+        className="tf-tnum text-tf-micro font-semibold"
         fill={PRIMARIO}
       >
         {cifra}
@@ -106,7 +106,7 @@ function NodoEmpresa({ nodo, onElegir }: { nodo: Nodo; onElegir: (empresa: strin
         textAnchor={nodo.ancla}
         dominantBaseline="central"
         fill={elegido ? PRIMARIO : undefined}
-        className={cn("text-tf-meta", elegido ? "font-bold" : "fill-foreground font-medium")}
+        className={cn("text-tf-meta", elegido ? "font-semibold" : "fill-foreground font-medium")}
       >
         {nodo.etiqueta}
       </text>

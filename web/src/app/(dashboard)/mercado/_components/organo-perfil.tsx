@@ -19,13 +19,15 @@ import {
   ROTULO_DATO,
   StatCell,
   StatStrip,
+  SUPERFICIE_PANEL,
+  TONO_PANEL,
 } from "@/components/console/panel";
 import { SeguirBoton } from "@/components/seguir-boton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCuentaDeOrgano } from "@/hooks/use-seguir-cuenta";
 import { usePuedeEscribir } from "@/hooks/use-organization";
 import { useScopedHref } from "@/lib/filters";
-import { EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { cn, EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { OrganoDetailResponse } from "../_hooks/use-organos-view";
 import { AdjudicatariosCuota, CuandoPublica, MejorPuntuadas } from "./organo-perfil-secciones";
@@ -81,7 +83,7 @@ export function OrganoPerfil({
   return (
     <section
       aria-label={`Perfil de ${organo}`}
-      className="rounded-xl border border-primary-line bg-card px-4 py-3.5"
+      className={cn(SUPERFICIE_PANEL, TONO_PANEL.accent, "px-4 py-3.5")}
     >
       <div className="grid gap-x-7 gap-y-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">

@@ -3,7 +3,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { ChevronRight } from "lucide-react";
-import { PanelLoading } from "@/components/console/panel";
+import { PanelLoading, SUPERFICIE_PANEL } from "@/components/console/panel";
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +31,7 @@ export function MatrizPlegada({ pursuit }: { pursuit: Pursuit }) {
   const cuerpoId = React.useId();
 
   return (
-    <section aria-label="Matriz ponderada" className="border-divider bg-card rounded-xl border">
+    <section aria-label="Matriz ponderada" className={SUPERFICIE_PANEL}>
       <button
         type="button"
         aria-expanded={abierta}

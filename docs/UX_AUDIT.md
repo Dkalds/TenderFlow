@@ -472,7 +472,8 @@ números.
    dice lo que se ve, no el tipo de gráfico.
 5. **Superficies**: paneles en `bg-card` opaco; sin degradados decorativos;
    sombra solo en lo que flota (`shadow-md` en popover y menú, `shadow-lg` en
-   modal); `tf-glass` solo donde de verdad pasa contenido por debajo.
+   modal, `shadow-sm` en piezas dentro de un control), sin `shadow` a secas ni
+   `shadow-xl`; `tf-glass` solo donde de verdad pasa contenido por debajo.
 6. **Tintes**: `primary` con nombre (globals.css, F10): `primary-hover` (5 %),
    `primary-selected` (10 %: seleccionado, chip, fila activa) y `primary-soft`
    (15 %, énfasis; nunca más de 16 % detrás de texto del mismo color, lo mide
@@ -483,8 +484,9 @@ números.
    lo demás. Ninguna opacidad suelta de `primary` ni de borde. Los tonos
    semánticos siguen en /5, /10 y /15. Nada de la paleta cruda de Tailwind.
 7. **Radios**: `rounded-md` en controles, chips y badges; `rounded-xl` en
-   paneles; `rounded-full` en puntos y avatares. Nada de `rounded-2xl`,
-   `rounded-[Npx]` ni `rounded` a secas.
+   paneles; `rounded-sm` en lo que va dentro de un control (opción de menú,
+   tecla, código en línea); `rounded-full` en puntos y avatares. Nada de
+   `rounded-lg`, `rounded-2xl`, `rounded-[Npx]` ni `rounded` a secas.
 8. **Iconos**: solo lucide, a `h-3`, `h-3.5` o `h-4`; sin icono decorativo
    delante de un título; nunca Sparkles, emojis ni un dólar para euros; un
    icono, un concepto (`lib/iconos.ts`).
@@ -497,7 +499,9 @@ números.
     `error.message` crudos a la vista; y la consulta cuyo error se pinta en
     línea no lanza además un toast (`META_ERROR_EN_LINEA`).
 12. **Avisos**: `Aviso` para las bandas info, warning, danger y success.
-13. **Botones y conmutadores**: `Button` (`size="sm"` en la consola) y `Badge`;
+13. **Botones y conmutadores**: `Button` (`size="sm"` en la consola;
+    `size="xs"` con `variant="quiet"` o `"tinted"` para el chip pulsable), `Kbd`
+    para las teclas y `Badge`;
     `PanelTabs` si hay panel, `Segmented` si es un filtro o un modo.
 14. **Movimiento**: nada de stagger ni fundidos de entrada en lo que se
     consulta a diario; hover de filas y celdas solo de color; barras de

@@ -48,6 +48,7 @@ import {
 } from "@/hooks/use-busqueda-global";
 import { PURSUIT_STATUSES } from "@/hooks/use-pursuits";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
+import { Kbd } from "@/components/ui/kbd";
 
 /** Orden de los grupos de resultados: el de `TIPOS_RESULTADO` del backend. */
 const TIPOS_ORDEN: TipoResultado[] = ["expediente", "empresa", "organo", "oportunidad"];
@@ -314,9 +315,7 @@ function CommandPaletteInner() {
             placeholder="Buscar páginas, acciones o id de licitación…"
             className="h-12 w-full bg-transparent text-campo outline-none placeholder:text-muted-foreground focus-visible:outline-none"
           />
-          <kbd className="hidden rounded-sm border border-divider px-1.5 py-0.5 font-mono text-tf-micro text-muted-foreground sm:inline">
-            Esc
-          </kbd>
+          <Kbd className="hidden px-1.5 text-muted-foreground sm:inline-flex">Esc</Kbd>
         </div>
 
         <Command.List className="max-h-[min(60vh,420px)] overflow-y-auto p-2">

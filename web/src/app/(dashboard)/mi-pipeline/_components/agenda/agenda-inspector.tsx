@@ -35,7 +35,7 @@ import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { urlHttp } from "@/lib/url-http";
 import { cn, EMPTY, formatCompactCurrency, formatDate, truncate } from "@/lib/utils";
 import { estadoLabel } from "@/lib/estados";
-import { PanelEmpty, ROTULO_DATO } from "@/components/console/panel";
+import { PanelEmpty, ROTULO_DATO, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 import type { Agenda } from "../../_hooks/use-agenda";
@@ -43,7 +43,7 @@ import { AgendaContrato } from "./agenda-contrato";
 import { AgendaFechas } from "./agenda-fechas";
 import { AgendaSenal } from "./agenda-senal";
 import { AgendaTareas } from "./agenda-tareas";
-import { bandaDe, claseChip, claveDe, etiquetaKind } from "./agenda-meta";
+import { bandaDe, claseChip, claveDe, FORMA_CHIP_PLAZO, etiquetaKind } from "./agenda-meta";
 import { estadoDeFila, plazoChip, tipoDeFecha, tituloDe } from "./agenda-texto";
 
 function Dato({ label, valor }: { label: string; valor: ReactNode }) {
@@ -61,7 +61,7 @@ function Cabecera({ item }: { item: PipelineAgendaItem }) {
       <div className="mb-1.5 flex items-center gap-1.5">
         <span
           className={cn(
-            "tf-tnum inline-flex h-5 items-center rounded-full px-2 text-tf-micro font-semibold",
+            FORMA_CHIP_PLAZO,
             claseChip(item),
           )}
         >
@@ -91,7 +91,7 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
   return (
     <aside
       aria-label="Detalle del compromiso"
-      className="hidden min-w-0 self-start rounded-xl border border-divider bg-card p-4 xl:block xl:max-h-full xl:overflow-y-auto"
+      className={cn(SUPERFICIE_PANEL, "hidden min-w-0 self-start p-4 xl:block xl:max-h-full xl:overflow-y-auto")}
     >
       {!item ? (
         <PanelEmpty size="sm" hint="Selecciona un compromiso para ver su detalle." />

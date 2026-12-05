@@ -24,6 +24,7 @@ import {
 import type { Pursuit } from "@/hooks/use-pursuits";
 import { useSession } from "@/lib/auth";
 import { cn, formatDateTime, formatRelativeTime } from "@/lib/utils";
+import { Kbd } from "@/components/ui/kbd";
 
 /**
  * Conversación del equipo sobre una oportunidad.
@@ -212,7 +213,7 @@ function CommentComposer({ pursuitId, onSent }: { pursuitId: number; onSent?: ()
       />
       <div className="mt-2 flex items-center gap-3">
         <span className="text-tf-micro text-muted-foreground">
-          <kbd className="font-mono">Ctrl</kbd> + <kbd className="font-mono">Intro</kbd> para publicar
+          <Kbd>Ctrl</Kbd> + <Kbd>Intro</Kbd> para publicar
         </span>
         {trimmed.length > COMMENT_MAX_CHARS * 0.8 && (
           <span

@@ -3,12 +3,12 @@
 import { ArrowDownUp, X } from "lucide-react";
 import { Segmented } from "@/components/console/panel";
 import { FiltroEtiquetaSelect } from "@/components/etiquetas/filtro-etiqueta";
+import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ORDENES } from "./detalle-columnas";
 
 /** Chip de un recorte activo, que se quita al pulsarlo. */
-const CHIP_RECORTE =
-  "tf-pressable inline-flex h-6 items-center gap-1.5 rounded-md border border-primary-line bg-primary-selected px-2 text-tf-micro font-medium text-primary hover:bg-primary-soft";
+const CHIP_RECORTE = buttonVariants({ variant: "tinted", size: "xs", className: "gap-1.5" });
 
 const DENSIDADES = [
   { value: "comoda", label: "Cómoda" },

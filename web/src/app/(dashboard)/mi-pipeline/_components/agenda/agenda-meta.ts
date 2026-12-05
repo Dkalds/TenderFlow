@@ -101,6 +101,14 @@ export function esVentanaAbierta(item: PipelineAgendaItem): boolean {
   return item.due_kind === "relicitacion" && item.dias_restantes != null && item.dias_restantes < 0;
 }
 
+/**
+ * Forma del chip de plazo («3 d», «Hoy»): la misma en la fila de la Agenda, en
+ * su inspector y en «Tu día» del Resumen, que la escribían con tres radios y dos
+ * altos distintos. El color lo pone `claseChip`.
+ */
+export const FORMA_CHIP_PLAZO =
+  "tf-tnum inline-flex h-5 items-center whitespace-nowrap rounded-md px-1.5 text-tf-micro font-semibold";
+
 /** Color del aviso de la fila. */
 export function claseChip(item: PipelineAgendaItem): string {
   if (esVentanaAbierta(item)) return CHIP_AMBAR;

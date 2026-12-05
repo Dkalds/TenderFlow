@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   claseChip,
   claseDeIcono,
+  FORMA_CHIP_PLAZO,
   destinoDe,
   etiquetaKind,
   ICONOS,
@@ -63,7 +64,8 @@ function TarjetaCompromiso({ item }: { item: PipelineAgendaItem }) {
         </span>
         <span
           className={cn(
-            "tf-tnum flex-none rounded-md px-1.5 text-tf-micro font-semibold",
+            FORMA_CHIP_PLAZO,
+            "flex-none",
             claseChip(item),
           )}
         >
@@ -93,7 +95,7 @@ export function SemanaEnCarriles({ tramos }: { tramos: TramoSemana[] }) {
             return (
               <li
                 key={tramo.clave}
-                className="flex items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5 text-tf-micro text-muted-foreground md:w-[84px] md:flex-none md:flex-col md:justify-center md:text-center"
+                className="flex items-center gap-2 rounded-md bg-muted/40 px-2.5 py-1.5 text-tf-micro text-muted-foreground md:w-[84px] md:flex-none md:flex-col md:justify-center md:text-center"
               >
                 <span className="tf-tnum font-medium">{tramo.etiqueta}</span>
                 <span>sin compromisos</span>
@@ -105,7 +107,7 @@ export function SemanaEnCarriles({ tramos }: { tramos: TramoSemana[] }) {
           return (
             <li
               key={tramo.clave}
-              className={cn("flex min-w-0 flex-col gap-1.5 rounded-lg border p-2 md:flex-1 md:basis-0", estilo.caja)}
+              className={cn("flex min-w-0 flex-col gap-1.5 rounded-md border p-2 md:flex-1 md:basis-0", estilo.caja)}
             >
               <h3 className={cn("tf-tnum px-0.5 text-tf-meta font-semibold", estilo.titulo)}>{tramo.etiqueta}</h3>
               {tramo.items.slice(0, MAX_POR_CARRIL).map((item) => (

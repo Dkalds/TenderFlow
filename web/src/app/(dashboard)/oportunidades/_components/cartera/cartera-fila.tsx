@@ -11,6 +11,7 @@
  */
 import Link from "next/link";
 import { EnlaceIr } from "@/components/console/panel";
+import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import type { ContratoCartera } from "@/lib/cartera";
@@ -97,20 +98,16 @@ export function CarteraFila({
             enlaces y el diálogo de renovación dentro, y anidarlos en un
             `role="button"` es el `nested-interactive` que el Radar ya se comió
             (C7.1). */}
-        <button
+        <Button
           type="button"
+          size="xs"
+          variant={activo ? "tinted" : "quiet"}
           aria-label={`Ver detalle de ${nombre}`}
           aria-current={activo ? "true" : undefined}
           onClick={onSeleccionar}
-          className={cn(
-            "tf-pressable h-6 rounded-md border px-2 text-tf-micro font-medium",
-            activo
-              ? "border-primary-line bg-primary-selected text-primary"
-              : "border-divider text-muted-foreground hover:text-foreground",
-          )}
         >
           Detalle
-        </button>
+        </Button>
       </TableCell>
     </TableRow>
   );

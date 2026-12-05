@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { ScopeChip, type Chip } from "@/components/layout/scope-chips";
 import { VistasDiferidas } from "@/components/layout/menus-diferidos";
 import { cn } from "@/lib/utils";
+import { Kbd } from "@/components/ui/kbd";
 
 /**
  * Las dos ramas de contenido de la barra de ámbito (`scope-bar.tsx`): la de
@@ -73,12 +74,9 @@ function BotonBuscar({
     >
       Buscar
       {/* Sin teclado no hay atajo que enseñar: por debajo de `md` se oculta. */}
-      <kbd
-        aria-hidden="true"
-        className="border-divider text-tf-micro hidden rounded-sm border px-1 py-0.5 font-mono leading-none font-normal md:inline"
-      >
+      <Kbd aria-hidden="true" className="hidden md:inline-flex">
         ⌘K
-      </kbd>
+      </Kbd>
     </Button>
   );
 }

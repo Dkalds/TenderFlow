@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Kbd } from "@/components/ui/kbd";
 import { Pista } from "@/components/ui/pista";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn, formatNumber } from "@/lib/utils";
@@ -84,9 +85,7 @@ export function DetallePie({
           key={shortcut.key}
           className="hidden items-center gap-1.5 text-tf-micro text-muted-foreground xl:inline-flex"
         >
-          <kbd className="rounded-sm border border-divider px-1 py-0.5 font-mono text-tf-micro font-medium">
-            {shortcut.key}
-          </kbd>
+          <Kbd>{shortcut.key}</Kbd>
           {shortcut.label}
         </span>
       ))}

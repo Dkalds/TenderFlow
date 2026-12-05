@@ -14,11 +14,11 @@
 
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { Aviso } from "@/components/console/aviso";
-import { PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { PanelEmpty, PanelError, PanelTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency, formatDate, formatNumber, truncate } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatNumber, truncate } from "@/lib/utils";
 import type { MatchItem } from "../_hooks/watchlist-rule-types";
 
 export function ResultadosCombinados({
@@ -66,7 +66,7 @@ export function ResultadosCombinados({
             ))}
           </div>
         ) : combined && combined.length > 0 ? (
-          <ul className="divide-y divide-divider rounded-xl border border-divider bg-card">
+          <ul className={cn(SUPERFICIE_PANEL, "divide-y divide-divider")}>
             {combined.map((item, i) => {
               const id = item.id_externo ?? String(i);
               return (

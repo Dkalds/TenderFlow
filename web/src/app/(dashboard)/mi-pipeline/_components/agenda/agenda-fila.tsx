@@ -33,6 +33,7 @@ import { AgendaAccion, type AccionesFila } from "./agenda-accion";
 import {
   type AgendaContador,
   claseChip,
+  FORMA_CHIP_PLAZO,
   claseDeIcono,
   etiquetaKind,
   GRID,
@@ -105,7 +106,7 @@ export function AgendaFila({
         <span className="flex w-[72px] flex-none flex-col items-start gap-0.5 md:w-auto">
           <span
             className={cn(
-              "tf-tnum inline-flex h-5 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-tf-micro font-semibold",
+              FORMA_CHIP_PLAZO,
               claseChip(item),
             )}
           >

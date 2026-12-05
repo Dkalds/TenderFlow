@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Search } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ETIQUETA_CAMPO } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -64,8 +65,11 @@ const IMPORTE_PRESETS = [
  * todo el ancho (`hoja-ambito.tsx`), 32 px para el pulgar. `tf-pressable` ya
  * anima el color y la pulsación.
  */
-const PRESET =
-  "tf-pressable inline-flex h-6 items-center rounded-md border border-divider px-2 text-tf-micro text-muted-foreground hover:border-primary-line-strong hover:text-foreground max-md:h-8 max-md:px-2.5";
+const PRESET = buttonVariants({
+  variant: "quiet",
+  size: "xs",
+  className: "font-normal hover:border-primary-line-strong max-md:h-8 max-md:px-2.5",
+});
 
 /** Editor del ámbito: los seis controles que antes vivían sueltos en la barra. */
 export function ScopeEditor({
@@ -103,7 +107,7 @@ export function ScopeEditor({
   }, [debouncedImporte]);
 
   const label = cn(ETIQUETA_CAMPO, "mb-1.5");
-  const control = "h-8 w-full rounded-md border border-input bg-background px-2 text-xs text-foreground";
+  const control = "h-8 w-full rounded-md border border-input bg-background px-2 text-tf-meta text-foreground";
 
   return (
     <div className="space-y-3 p-1">
@@ -115,7 +119,7 @@ export function ScopeEditor({
               al elegir una búsqueda reciente. */}
           <SearchAutocomplete
             aria-label="Buscar licitaciones"
-            inputClassName="h-8 rounded-md bg-background pl-8 text-xs"
+            inputClassName="h-8 rounded-md bg-background pl-8 text-tf-meta"
             placeholder="Licitaciones, órganos, empresas…"
             value={busqueda.valor}
             onChange={busqueda.cambiar}
@@ -230,7 +234,7 @@ export function ScopeEditor({
           <Input
             aria-label="Importe mínimo"
             type="number"
-            className="bg-background h-8 w-full text-xs"
+            className="bg-background h-8 w-full text-tf-meta"
             placeholder="Sin mínimo"
             value={importeInput}
             onChange={(event) => setImporteInput(event.target.value ? Number(event.target.value) : "")}
