@@ -36,14 +36,20 @@ from __future__ import annotations
 import dataclasses
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, TypedDict
 
 from db.feature_flags import FLAG_BUSQUEDA_SEMANTICA, is_enabled
 from db.repositories import investigador as repo
-from db.repositories.investigador import MARCA_FIN, MARCA_INICIO, Ambito
+from db.repositories.investigador import (
+    MARCA_FIN,
+    MARCA_INICIO,
+    Ambito,
+    AnuncioEncontrado,
+    PasajePliego,
+)
 from observability.logging import get_logger
 from services.investigador.consulta import ConsultaInterpretada, interpretar
 
@@ -107,6 +113,34 @@ _CAMPOS = (
 _ESPACIOS_RE = re.compile(r"\s+")
 
 
+class Tramo(TypedDict):
+    """Un trozo de un título o de un extracto, y si casa con la consulta."""
+
+    texto: str
+    resaltado: bool
+
+
+class PasajeHit(TypedDict):
+    """El pasaje del pliego que casó, partido en tramos."""
+
+    documento_id: int | None
+    tipo: str | None
+    filename: str | None
+    page_number: int | None
+    tramos: list[Tramo]
+
+
+class FragmentoCitable(TypedDict):
+    """Un fragmento de pliego en la forma que cita ``/ask``."""
+
+    documento_id: int | None
+    chunk_index: int | None
+    page_number: int | None
+    tipo: str | None
+    filename: str | None
+    texto: str
+
+
 class Hit(TypedDict):
     """Un resultado de la búsqueda, antes de pasar por el DTO de la ruta.
 
@@ -127,11 +161,11 @@ class Hit(TypedDict):
     tecnologia: str | None
     coincide_en: list[str]
     terminos_ausentes: list[str]
-    titulo_tramos: list[dict[str, Any]]
-    extracto: list[dict[str, Any]]
+    titulo_tramos: list[Tramo]
+    extracto: list[Tramo]
     score: float
-    pasaje: dict[str, Any] | None
-    chunks: list[dict[str, Any]]
+    pasaje: PasajeHit | None
+    chunks: list[FragmentoCitable]
 
 
 @dataclass(frozen=True)
@@ -224,7 +258,7 @@ def filtros_de_fusion(ambito: Ambito) -> dict[str, Any]:
     return filtros
 
 
-def tramos(marcado: str | None) -> list[dict[str, Any]]:
+def tramos(marcado: str | None) -> list[Tramo]:
     """Texto con marcas de ``ts_headline`` → ``[{texto, resaltado}]``.
 
     Las marcas no salen de aquí: el contrato lleva tramos tipados y quien pinta
@@ -235,7 +269,7 @@ def tramos(marcado: str | None) -> list[dict[str, Any]]:
         return []
     plano = _ESPACIOS_RE.sub(" ", marcado).strip()
     partes = plano.split(MARCA_INICIO)
-    salida: list[dict[str, Any]] = []
+    salida: list[Tramo] = []
     if partes[0]:
         salida.append({"texto": partes[0], "resaltado": False})
     for parte in partes[1:]:
@@ -247,22 +281,22 @@ def tramos(marcado: str | None) -> list[dict[str, Any]]:
     return salida
 
 
-def _con_resaltado(lista: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _con_resaltado(lista: list[Tramo]) -> list[Tramo]:
     """Los tramos, o nada si ninguno resalta: un extracto sin coincidencia es
     el arranque del texto, y eso no explica por qué salió el resultado."""
     return lista if any(t["resaltado"] for t in lista) else []
 
 
 def _hit(
-    fila: dict[str, Any],
+    fila: AnuncioEncontrado,
     *,
     coincide_en: list[str],
     score: float,
     terminos_ausentes: list[str] | None = None,
-    titulo_tramos: list[dict[str, Any]] | None = None,
-    extracto: list[dict[str, Any]] | None = None,
-    pasaje: dict[str, Any] | None = None,
-    chunks: list[dict[str, Any]] | None = None,
+    titulo_tramos: list[Tramo] | None = None,
+    extracto: list[Tramo] | None = None,
+    pasaje: PasajeHit | None = None,
+    chunks: list[FragmentoCitable] | None = None,
 ) -> Hit:
     """Un resultado: las columnas de ``fila`` y lo que explica por qué salió."""
     return Hit(
@@ -287,7 +321,7 @@ def _hit(
     )
 
 
-def _pasaje(fragmento: dict[str, Any]) -> dict[str, Any]:
+def _pasaje(fragmento: PasajePliego) -> PasajeHit:
     return {
         "documento_id": fragmento.get("documento_id"),
         "tipo": fragmento.get("tipo"),
@@ -297,7 +331,7 @@ def _pasaje(fragmento: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _chunk(fragmento: dict[str, Any]) -> dict[str, Any]:
+def _chunk(fragmento: Mapping[str, Any]) -> FragmentoCitable:
     """El fragmento en la forma que cita ``/ask`` (``llm.prompts._doc_block``)."""
     return {
         "documento_id": fragmento.get("documento_id"),
@@ -331,7 +365,7 @@ def _pasajes_seguro(
         return []
 
 
-def _mejores_seguro(ids: list[str], consulta: ConsultaInterpretada) -> dict[str, dict[str, Any]]:
+def _mejores_seguro(ids: list[str], consulta: ConsultaInterpretada) -> dict[str, PasajePliego]:
     if not ids:
         return {}
     try:
@@ -346,7 +380,7 @@ def _mejores_seguro(ids: list[str], consulta: ConsultaInterpretada) -> dict[str,
         return {}
 
 
-def _proporcion(fila: dict[str, Any]) -> float:
+def _proporcion(fila: AnuncioEncontrado) -> float:
     """Parte de los términos que casan en el anuncio, en ``[0, 1]``."""
     total = int(fila.get("n_terminos") or 0)
     if total <= 0:
@@ -375,7 +409,7 @@ def _por_texto(
     por_id = {str(a["id_externo"]): a for a in anuncios}
     con_pasaje = {id_ for id_, _ in pasajes}
 
-    def _completo(fila: dict[str, Any]) -> bool:
+    def _completo(fila: AnuncioEncontrado) -> bool:
         return consulta.con_operadores or fila.get("cobertura") == fila.get("n_terminos")
 
     orden: dict[str, None] = {}
@@ -420,7 +454,7 @@ def _por_texto(
     return hits
 
 
-def _simples(filas: list[dict[str, Any]], *, con_proporcion: bool) -> list[Hit]:
+def _simples(filas: list[AnuncioEncontrado], *, con_proporcion: bool) -> list[Hit]:
     """Resultados sin marcas ni pasaje: el último recurso y el de solo filtros."""
     return [
         _hit(
@@ -465,7 +499,7 @@ def _fuerte(hit: Hit) -> bool:
     return bool(hit["coincide_en"]) and not hit["terminos_ausentes"]
 
 
-def _parecido(doc: dict[str, Any], fila: dict[str, Any], score: float) -> Hit:
+def _parecido(doc: dict[str, Any], fila: AnuncioEncontrado, score: float) -> Hit:
     """Un resultado que solo trajo la fusión, con el fragmento que lo acercó.
 
     Ese fragmento viaja también en ``chunks``: es lo que lo trajo, y lo que

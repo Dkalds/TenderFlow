@@ -22,6 +22,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
+from db.repositories.documentos import PaginaConCita
 from db.repositories.puntuaciones_acta import PuntuacionNueva
 from services.normalization import fold_text, normalize_company
 from services.rag.fact_sheet import _validated_evidence
@@ -219,9 +220,9 @@ def _texto_plegado(pagina: Mapping[str, object]) -> str:
 
 
 def seleccionar_paginas(
-    paginas: Sequence[Mapping[str, object]],
+    paginas: Sequence[PaginaConCita],
     nombres_criterio: Sequence[str],
-) -> list[dict[str, object]]:
+) -> list[PaginaConCita]:
     """Las páginas del acta que parecen traer una tabla de puntuaciones.
 
     Puntúa cada página: +2 por «puntuaci», +1 por «total», +2 por una cabecera
@@ -235,7 +236,7 @@ def seleccionar_paginas(
         for plegado in (" ".join(fold_text(n).split()) for n in nombres_criterio)
         if len(plegado) >= _MIN_NOMBRE_CRITERIO
     }
-    puntuadas: list[tuple[int, Mapping[str, object]]] = []
+    puntuadas: list[tuple[int, PaginaConCita]] = []
     for pagina in paginas:
         texto = _texto_plegado(pagina)
         puntuacion = (
@@ -247,7 +248,7 @@ def seleccionar_paginas(
         if puntuacion > 1:
             puntuadas.append((puntuacion, pagina))
 
-    elegidas: list[Mapping[str, object]] = []
+    elegidas: list[PaginaConCita] = []
     caracteres = 0
     for _, pagina in sorted(puntuadas, key=lambda p: (-p[0], _clave_de_pagina(p[1]))):
         if len(elegidas) == _MAX_PAGINAS:
@@ -257,7 +258,7 @@ def seleccionar_paginas(
             continue
         elegidas.append(pagina)
         caracteres += largo
-    return [dict(p) for p in sorted(elegidas, key=_clave_de_pagina)]
+    return [p.copy() for p in sorted(elegidas, key=_clave_de_pagina)]
 
 
 # --- De la respuesta del modelo a las filas que se guardan ---------------------
@@ -266,7 +267,7 @@ def seleccionar_paginas(
 def _filas_de(
     fila: FilaActa,
     lote_numero: str | None,
-    indice: dict[tuple[int, int], dict[str, object]],
+    indice: Mapping[tuple[int, int], PaginaConCita],
     criterios_pliego: Sequence[Mapping[str, object]],
 ) -> list[PuntuacionNueva]:
     """Las filas que salen de una fila del acta; ninguna si su cita no se sostiene."""
@@ -311,7 +312,7 @@ def _filas_de(
 
 def filas_validadas(
     respuesta: RespuestaActa,
-    paginas: Sequence[Mapping[str, object]],
+    paginas: Sequence[PaginaConCita],
     criterios_pliego: Sequence[Mapping[str, object]],
 ) -> list[PuntuacionNueva]:
     """Las filas de la respuesta cuya cita está literalmente en el acta.
@@ -331,7 +332,7 @@ def filas_validadas(
     tiraría las filas del segundo. Con un solo lote, ``None`` es legítimo
     («Único», o sin etiqueta).
     """
-    indice = {_clave_de_pagina(p): dict(p) for p in paginas}
+    indice = {_clave_de_pagina(p): p.copy() for p in paginas}
     filas: list[PuntuacionNueva] = []
     vistas: set[tuple[str, str, str]] = set()
     varios_lotes = sum(1 for lote in respuesta.lotes if lote.filas) > 1

@@ -35,9 +35,13 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    # Solo para las anotaciones: el job importa `db/` dentro de cada función.
+    from db.repositories.report_schedules import ProgramacionRow
 
 log = get_logger(__name__)
 
@@ -68,7 +72,7 @@ class Resumen:
         return asdict(self)
 
 
-def _destinatarios(fila: dict[str, Any]) -> list[tuple[int | None, str]]:
+def _destinatarios(fila: ProgramacionRow) -> list[tuple[int | None, str]]:
     """``(user_id, email)`` de quien debe recibirlo, ya filtrado por opt-out.
 
     Con lista explícita, cada correo que es de un miembro activo de la
@@ -122,7 +126,7 @@ def _lo_apago(user_id: int, organization_id: int) -> bool:
     return frecuencia == "off"
 
 
-def _enviar(fila: dict[str, Any], informe: Any, destinos: list[tuple[int | None, str]]) -> int:
+def _enviar(fila: ProgramacionRow, informe: Any, destinos: list[tuple[int | None, str]]) -> int:
     """Manda el informe a cada destinatario. Devuelve cuántos salieron."""
     from observability.mailer import Adjunto, Mensaje, enviar
     from services.app_urls import frontend_base_url

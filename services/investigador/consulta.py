@@ -754,6 +754,128 @@ def _organo(frase: _Frase, m: re.Match[str]) -> tuple[str, int] | None:
     return frase.original[m.start("clase") : fin], fin
 
 
+def _extraer_importes(frase: _Frase) -> tuple[float | None, float | None]:
+    """Extrae ``(importe_min, importe_max)`` y tacha sus coincidencias en ``frase``.
+
+    Va antes que las fechas: «desde» y «hasta» sirven para los dos y los
+    distingue la unidad o moneda de la cifra.
+    """
+    importe_min: float | None = None
+    importe_max: float | None = None
+    if hallado := _primer_importe(_ENTRE_RE, frase, ("a", "b")):
+        cifra, (uno, otro) = hallado
+        importe_min, importe_max = min(uno, otro), max(uno, otro)
+        frase.tachar(*cifra.span())
+    if importe_min is None and (hallado := _primer_importe(_MIN_RE, frase, ("a",))):
+        cifra, (importe_min,) = hallado
+        frase.tachar(*cifra.span())
+    if importe_max is None and (hallado := _primer_importe(_MAX_RE, frase, ("a",))):
+        cifra, (importe_max,) = hallado
+        frase.tachar(*cifra.span())
+    return importe_min, importe_max
+
+
+def _extraer_cierre(frase: _Frase, referencia: date) -> tuple[str | None, str | None]:
+    """Extrae la ventana de cierre de plazo y la tacha antes de las fechas de publicación."""
+    for cierre in _CIERRE_RE.finditer(frase.plegada):
+        if ventana := _ventana_de_cierre(cierre, referencia):
+            frase.tachar(*cierre.span())
+            desde, hasta = ventana
+            return desde.isoformat(), hasta.isoformat()
+    return None, None
+
+
+def _extraer_fecha_relativa_o_mes(frase: _Frase, referencia: date) -> tuple[str, str | None] | None:
+    """Fechas de publicación relativas («últimos 30 días», «este mes») o mes nombrado."""
+    if m := _ULTIMOS_N_RE.search(frase.plegada):
+        dias = int(m.group("n")) * _DIAS_POR_UNIDAD[m.group("unidad")]
+        frase.tachar(*m.span())
+        return (referencia - timedelta(days=dias)).isoformat(), None
+    if m := _ULTIMO_RE.search(frase.plegada):
+        dias = _DIAS_POR_UNIDAD[m.group("unidad")]
+        frase.tachar(*m.span())
+        return (referencia - timedelta(days=dias)).isoformat(), None
+    if m := _ESTA_SEMANA_RE.search(frase.plegada):
+        frase.tachar(*m.span())
+        return (referencia - timedelta(days=referencia.weekday())).isoformat(), None
+    if m := _ESTE_MES_RE.search(frase.plegada):
+        frase.tachar(*m.span())
+        return referencia.replace(day=1).isoformat(), None
+    if m := _ESTE_ANIO_RE.search(frase.plegada):
+        frase.tachar(*m.span())
+        return f"{referencia.year}-01-01", None
+    if m := _EN_MES_RE.search(frase.plegada):
+        mes = _MESES[m.group("mes")]
+        anio = _anio_del_mes(mes, m.group("anio"), referencia, futuro=False)
+        frase.tachar(*m.span())
+        return date(anio, mes, 1).isoformat(), _ultimo_dia(anio, mes).isoformat()
+    return None
+
+
+def _extraer_fechas_anio(frase: _Frase) -> tuple[str | None, str | None]:
+    """Fechas de publicación expresadas por año («desde 2024», «hasta 2025», «en 2025»)."""
+    fecha_desde: str | None = None
+    fecha_hasta: str | None = None
+    if m := _DESDE_ANIO_RE.search(frase.plegada):
+        fecha_desde = f"{m.group('anio')}-01-01"
+        frase.tachar(*m.span())
+    if m := _HASTA_ANIO_RE.search(frase.plegada):
+        fecha_hasta = f"{m.group('anio')}-12-31"
+        frase.tachar(*m.span())
+    if fecha_desde is None and fecha_hasta is None and (m := _EN_ANIO_RE.search(frase.plegada)):
+        fecha_desde = f"{m.group('anio')}-01-01"
+        fecha_hasta = f"{m.group('anio')}-12-31"
+        frase.tachar(*m.span())
+    return fecha_desde, fecha_hasta
+
+
+def _extraer_fechas_publicacion(frase: _Frase, referencia: date) -> tuple[str | None, str | None]:
+    """Extrae ``(fecha_desde, fecha_hasta)`` de publicación y tacha su fragmento."""
+    if relativa := _extraer_fecha_relativa_o_mes(frase, referencia):
+        return relativa
+    return _extraer_fechas_anio(frase)
+
+
+def _extraer_ccaa(frase: _Frase) -> tuple[str, ...]:
+    """Extrae las comunidades autónomas nombradas detrás de «en» y las tacha."""
+    ccaa: dict[str, None] = {}
+    for m in list(_CCAA_RE.finditer(frase.plegada)):
+        for alias in _CCAA_UNA_RE.finditer(m.group(0)):
+            ccaa.setdefault(ALIAS_CCAA[alias.group(0)], None)
+        frase.tachar(*m.span())
+    return tuple(ccaa)
+
+
+def _extraer_procedimiento(frase: _Frase) -> tuple[str, ...]:
+    """Extrae los códigos CODICE de procedimiento nombrados en la frase y los tacha."""
+    procedimiento: dict[str, None] = {}
+    for patron, codigos in _PROCEDIMIENTOS:
+        for m in list(patron.finditer(frase.plegada)):
+            procedimiento.update(dict.fromkeys(codigos))
+            frase.tachar(*m.span())
+    return tuple(procedimiento)
+
+
+def _extraer_bandera(frase: _Frase, patron: re.Pattern[str]) -> bool:
+    """Tacha todas las apariciones de ``patron`` y devuelve si apareció alguna."""
+    encontrado = False
+    for m in list(patron.finditer(frase.plegada)):
+        encontrado = True
+        frase.tachar(*m.span())
+    return encontrado
+
+
+def _extraer_organos(frase: _Frase) -> tuple[str, ...]:
+    """Extrae órganos de contratación; debe correr al final para cortar donde otros ya tacharon."""
+    organo: dict[str, None] = {}
+    for m in list(_ORGANO_RE.finditer(frase.plegada)):
+        if encontrado := _organo(frase, m):
+            nombre, fin = encontrado
+            organo.setdefault(nombre, None)
+            frase.tachar(m.start(), fin)
+    return tuple(organo)
+
+
 def interpretar(
     consulta: str, *, hoy: date | None = None, filtros: bool = True
 ) -> ConsultaInterpretada:
@@ -770,99 +892,16 @@ def interpretar(
         )
 
     referencia = hoy or date.today()
-    importe_min: float | None = None
-    importe_max: float | None = None
-    fecha_desde: str | None = None
-    fecha_hasta: str | None = None
-
-    # Importes antes que fechas: «desde» y «hasta» valen para los dos, y lo que
-    # los distingue es la unidad de la cifra.
-    if hallado := _primer_importe(_ENTRE_RE, frase, ("a", "b")):
-        cifra, (uno, otro) = hallado
-        importe_min, importe_max = min(uno, otro), max(uno, otro)
-        frase.tachar(*cifra.span())
-    if importe_min is None and (hallado := _primer_importe(_MIN_RE, frase, ("a",))):
-        cifra, (importe_min,) = hallado
-        frase.tachar(*cifra.span())
-    if importe_max is None and (hallado := _primer_importe(_MAX_RE, frase, ("a",))):
-        cifra, (importe_max,) = hallado
-        frase.tachar(*cifra.span())
-
-    # El plazo antes que la publicación: en «que cierran esta semana» la
-    # semana es del cierre, y la leería como publicación el patrón de abajo.
-    cierre_desde: str | None = None
-    cierre_hasta: str | None = None
-    for cierre in _CIERRE_RE.finditer(frase.plegada):
-        if ventana := _ventana_de_cierre(cierre, referencia):
-            cierre_desde, cierre_hasta = (d.isoformat() for d in ventana)
-            frase.tachar(*cierre.span())
-            break
-
-    if m := _ULTIMOS_N_RE.search(frase.plegada):
-        dias = int(m.group("n")) * _DIAS_POR_UNIDAD[m.group("unidad")]
-        fecha_desde = (referencia - timedelta(days=dias)).isoformat()
-        frase.tachar(*m.span())
-    elif m := _ULTIMO_RE.search(frase.plegada):
-        dias = _DIAS_POR_UNIDAD[m.group("unidad")]
-        fecha_desde = (referencia - timedelta(days=dias)).isoformat()
-        frase.tachar(*m.span())
-    elif m := _ESTA_SEMANA_RE.search(frase.plegada):
-        fecha_desde = (referencia - timedelta(days=referencia.weekday())).isoformat()
-        frase.tachar(*m.span())
-    elif m := _ESTE_MES_RE.search(frase.plegada):
-        fecha_desde = referencia.replace(day=1).isoformat()
-        frase.tachar(*m.span())
-    elif m := _ESTE_ANIO_RE.search(frase.plegada):
-        fecha_desde = f"{referencia.year}-01-01"
-        frase.tachar(*m.span())
-    elif m := _EN_MES_RE.search(frase.plegada):
-        mes = _MESES[m.group("mes")]
-        anio = _anio_del_mes(mes, m.group("anio"), referencia, futuro=False)
-        fecha_desde = date(anio, mes, 1).isoformat()
-        fecha_hasta = _ultimo_dia(anio, mes).isoformat()
-        frase.tachar(*m.span())
-    else:
-        if m := _DESDE_ANIO_RE.search(frase.plegada):
-            fecha_desde = f"{m.group('anio')}-01-01"
-            frase.tachar(*m.span())
-        if m := _HASTA_ANIO_RE.search(frase.plegada):
-            fecha_hasta = f"{m.group('anio')}-12-31"
-            frase.tachar(*m.span())
-        if fecha_desde is None and fecha_hasta is None and (m := _EN_ANIO_RE.search(frase.plegada)):
-            fecha_desde = f"{m.group('anio')}-01-01"
-            fecha_hasta = f"{m.group('anio')}-12-31"
-            frase.tachar(*m.span())
-
-    ccaa: dict[str, None] = {}
-    for m in list(_CCAA_RE.finditer(frase.plegada)):
-        for alias in _CCAA_UNA_RE.finditer(m.group(0)):
-            ccaa.setdefault(ALIAS_CCAA[alias.group(0)], None)
-        frase.tachar(*m.span())
-
-    procedimiento: dict[str, None] = {}
-    for patron, codigos in _PROCEDIMIENTOS:
-        for m in list(patron.finditer(frase.plegada)):
-            procedimiento.update(dict.fromkeys(codigos))
-            frase.tachar(*m.span())
-
-    solo_abiertas = False
-    for m in list(_ABIERTAS_RE.finditer(frase.plegada)):
-        solo_abiertas = True
-        frase.tachar(*m.span())
-
-    orden: Orden = "relevancia"
-    for m in list(_RECIENTES_RE.finditer(frase.plegada)):
-        orden = "recientes"
-        frase.tachar(*m.span())
-
-    # El órgano, lo último: su nombre acaba donde empieza lo que otro patrón ya
-    # tachó («del Ayuntamiento de Valencia que cierran esta semana»).
-    organo: dict[str, None] = {}
-    for m in list(_ORGANO_RE.finditer(frase.plegada)):
-        if encontrado := _organo(frase, m):
-            nombre, fin = encontrado
-            organo.setdefault(nombre, None)
-            frase.tachar(m.start(), fin)
+    # Orden estricto de tachado: importes → cierre → publicación → CCAA →
+    # procedimiento → abiertas → recientes → órgano (corta ante huecos tachados).
+    importe_min, importe_max = _extraer_importes(frase)
+    cierre_desde, cierre_hasta = _extraer_cierre(frase, referencia)
+    fecha_desde, fecha_hasta = _extraer_fechas_publicacion(frase, referencia)
+    ccaa = _extraer_ccaa(frase)
+    procedimiento = _extraer_procedimiento(frase)
+    solo_abiertas = _extraer_bandera(frase, _ABIERTAS_RE)
+    orden: Orden = "recientes" if _extraer_bandera(frase, _RECIENTES_RE) else "relevancia"
+    organo = _extraer_organos(frase)
 
     texto, terminos, con_operadores = _texto_y_terminos(frase.original)
     return ConsultaInterpretada(
@@ -870,7 +909,7 @@ def interpretar(
         texto=texto,
         terminos=terminos,
         con_operadores=con_operadores,
-        ccaa=tuple(ccaa),
+        ccaa=ccaa,
         importe_min=importe_min,
         importe_max=importe_max,
         solo_abiertas=solo_abiertas,
@@ -878,7 +917,7 @@ def interpretar(
         fecha_hasta=fecha_hasta,
         cierre_desde=cierre_desde,
         cierre_hasta=cierre_hasta,
-        procedimiento=tuple(procedimiento),
-        organo=tuple(organo),
+        procedimiento=procedimiento,
+        organo=organo,
         orden=orden,
     )

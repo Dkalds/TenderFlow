@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import warnings
+from datetime import UTC, date, datetime
 
 import pandas as pd
+import pytest
 
 
 def test_month_start_handles_aware_datetimes_without_warning():
@@ -168,3 +170,78 @@ class TestHoyPeninsular:
         hoy = hoy_peninsular()
         despues = datetime.now(ZoneInfo("Europe/Madrid")).date()
         assert antes <= hoy <= despues
+
+
+def test_to_iso_date_de_un_instante_es_su_dia():
+    from shared.dates import to_iso_date
+
+    assert to_iso_date("2026-03-05T10:00:00+01:00") == "2026-03-05"
+
+
+@pytest.mark.parametrize(
+    ("valor", "esperado"),
+    [
+        (datetime(2026, 3, 5, 23, 0), date(2026, 3, 5)),
+        (date(2026, 3, 5), date(2026, 3, 5)),
+        ("2026-03-05T10:00:00", date(2026, 3, 5)),
+        (" 05/03/2026 ", date(2026, 3, 5)),
+        ("2026-02-30", None),
+        ("basura", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_a_fecha_entiende_lo_que_traen_las_filas_y_no_inventa(valor, esperado):
+    from shared.dates import a_fecha
+
+    assert a_fecha(valor) == esperado
+
+
+def test_una_hora_con_z_es_utc():
+    from shared.dates import hora_local_de_plazo
+
+    assert hora_local_de_plazo("2026-07-15T21:59:00Z") == "23:59"
+
+
+def test_es_plausible_un_anio_sin_mes_ni_dia():
+    from shared.dates import es_fecha_plausible
+
+    assert es_fecha_plausible("2026") is True
+
+
+def test_month_start_admite_fuentes_con_offsets_distintos():
+    """Una fila con ``Z`` y otra con ``+01:00`` en la misma columna."""
+    from shared.dates import month_start
+
+    meses = month_start(pd.Series(["2026-03-10T10:00:00Z", "2026-03-10T10:00:00+01:00"]))
+
+    assert list(meses) == [pd.Timestamp("2026-03-01")] * 2
+
+
+@pytest.fixture
+def servidor_en_nueva_york():
+    """Hora local de la máquina fuera de UTC: lo que no trae offset tiene que
+    seguir leyéndose como UTC y no como la hora del servidor."""
+    import os
+    import time
+
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset no existe en Windows")
+    anterior = os.environ.get("TZ")
+    os.environ["TZ"] = "America/New_York"
+    time.tzset()
+    yield
+    if anterior is None:
+        del os.environ["TZ"]
+    else:
+        os.environ["TZ"] = anterior
+    time.tzset()
+
+
+def test_sin_offset_es_utc_y_no_la_hora_del_servidor(servidor_en_nueva_york):
+    from shared.dates import hora_local_de_plazo, hoy_peninsular, instante_utc
+
+    assert hora_local_de_plazo("2026-07-15T21:59:00") == "23:59"
+    assert instante_utc("2026-07-15T21:59:00") == datetime(2026, 7, 15, 21, 59, tzinfo=UTC)
+    # 21:30 UTC son las 23:30 en Madrid; leída en Nueva York serían ya el día 16.
+    assert hoy_peninsular(datetime(2026, 7, 15, 21, 30)) == date(2026, 7, 15)

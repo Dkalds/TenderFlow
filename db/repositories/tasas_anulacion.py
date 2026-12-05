@@ -23,8 +23,6 @@ Módulo de funciones y no clase: el mismo estrato que ``db/repositories/*``
 
 from __future__ import annotations
 
-from typing import Any
-
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
 from db.sql_fragments import iso_guard
@@ -47,7 +45,7 @@ CODIGOS_RESULTADO_FALLIDO: tuple[str, ...] = ("3", "4", "5", "6", "7")
 MAX_FILAS_POR_CONSULTA = 20_000
 
 
-def clave_organo(nombre: Any) -> str | None:
+def clave_organo(nombre: object) -> str | None:
     """La clave con la que se guarda un órgano: nombre plegado, o ``None``.
 
     Tiene que coincidir con el ``lower(btrim(...))`` de :func:`recalcular`,

@@ -34,9 +34,9 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Literal
 
-from db.connection import connect, connect_read
+from db.connection import _PgConnAdapter, connect, connect_read
 
 
 @dataclass(frozen=True)
@@ -128,7 +128,7 @@ def _mismo_peso(a: float | None, b: float | None) -> bool:
     return math.isclose(a, b, abs_tol=1e-6)
 
 
-def _leer(c: Any, ids: list[str], *, bloquear: bool) -> list[CriteriosDeLicitacion]:
+def _leer(c: _PgConnAdapter, ids: list[str], *, bloquear: bool) -> list[CriteriosDeLicitacion]:
     sql = _SQL_LICITACIONES + (" FOR NO KEY UPDATE" if bloquear else "")
     pesos = {str(fila[0]): fila[1] for fila in c.execute(sql, (ids,)).fetchall()}
     por_licitacion: dict[str, list[CriterioGuardado]] = {i: [] for i in pesos}

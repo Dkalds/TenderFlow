@@ -29,11 +29,12 @@ from typing import Any, TypedDict
 
 from psycopg import Connection
 from psycopg.rows import TupleRow
-from sqlalchemy import Select, and_, func, literal, literal_column, select, text
+from sqlalchemy import Select, TextClause, and_, func, literal, literal_column, select, text
 
 from db.database import connect, connect_read
 from db.models import compile_query, licitaciones
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.licitaciones.filtros import Clausula, Columna
 from observability.logging import get_logger
 from shared.types import JsonDict
 
@@ -54,7 +55,7 @@ TIPO_NOTIFICACION_REGLA = "rule_match"
 _IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
 
 
-def _bounded_count_stmt(clauses: Sequence[Any]) -> Select[tuple[int]]:
+def _bounded_count_stmt(clauses: Sequence[Clausula]) -> Select[tuple[int]]:
     """``SELECT count(*) FROM (SELECT 1 FROM licitaciones WHERE … LIMIT cap)``.
 
     El ``LIMIT`` va dentro del subselect a propósito: puesto fuera limitaría la
@@ -66,7 +67,7 @@ def _bounded_count_stmt(clauses: Sequence[Any]) -> Select[tuple[int]]:
     return select(func.count()).select_from(inner.limit(MATCH_COUNT_CAP).subquery())
 
 
-def bounded_match_counts(clauses_per_rule: Sequence[Sequence[Any]]) -> list[int]:
+def bounded_match_counts(clauses_per_rule: Sequence[Sequence[Clausula]]) -> list[int]:
     """Conteo acotado de cada regla, todas sobre la MISMA conexión.
 
     Devuelve una lista alineada con ``clauses_per_rule``. Cada valor está
@@ -85,7 +86,7 @@ def bounded_match_counts(clauses_per_rule: Sequence[Sequence[Any]]) -> list[int]
     return counts
 
 
-def daily_match_counts(clauses: Sequence[Any], *, desde_iso: str) -> dict[str, int]:
+def daily_match_counts(clauses: Sequence[Clausula], *, desde_iso: str) -> dict[str, int]:
     """``{día ISO: n}`` de las coincidencias publicadas desde ``desde_iso``.
 
     Agrega **en SQL** y por día. La versión anterior vivía en ``services/`` y
@@ -150,7 +151,7 @@ def daily_match_counts(clauses: Sequence[Any], *, desde_iso: str) -> dict[str, i
 # solo evita que el tope se gaste en filas cuyo INSERT iba a ser un no-op.
 
 
-def _sin_notificar(user_id: int) -> Any:
+def _sin_notificar(user_id: int) -> TextClause:
     """``NOT EXISTS`` contra las notificaciones ya escritas para ese usuario.
 
     Se escribe con ``text()`` y no con una tabla de ``db.models`` porque
@@ -176,8 +177,8 @@ def _sin_notificar(user_id: int) -> Any:
 
 
 def _stmt_matches(
-    clauses: Sequence[Any],
-    columns: Sequence[Any],
+    clauses: Sequence[Clausula],
+    columns: Sequence[Columna],
     *,
     desde: str | None,
     limit: int,
@@ -211,8 +212,8 @@ def _tabla_ausente(exc: Exception) -> bool:
 
 
 def matches_pendientes(
-    clauses: Sequence[Any],
-    columns: Sequence[Any],
+    clauses: Sequence[Clausula],
+    columns: Sequence[Columna],
     *,
     desde: str | None,
     limit: int,
@@ -365,6 +366,33 @@ _COLS_REGLA = (
     "tipo_contrato, banda_min, plazo_min_dias"
 )
 
+
+class FilaRegla(TypedDict):
+    """``_COLS_REGLA``: los criterios de una regla, tal como están en la tabla.
+
+    ``frequency``, ``visibility`` y ``banda_min`` son texto en la columna; el
+    vocabulario cerrado lo valida ``WatchlistRule`` al construirse.
+    """
+
+    id: int
+    nombre: str | None
+    keyword: str | None
+    cpv: str | None
+    min_importe: float | None
+    ccaa: str | None
+    frequency: str
+    #: ``INTEGER`` 0/1, no ``BOOLEAN``.
+    active: int
+    organization_id: int | None
+    visibility: str
+    tecnologia: str | None
+    organo: str | None
+    procedimiento: str | None
+    tipo_contrato: str | None
+    banda_min: str | None
+    plazo_min_dias: int | None
+
+
 #: Columnas que reescribe ``actualizar_regla``, en el orden de :func:`_valores_set`.
 _CAMPOS_SET: tuple[str, ...] = (
     "nombre",
@@ -385,7 +413,7 @@ _CAMPOS_SET: tuple[str, ...] = (
 _SETS_REGLA = ", ".join(f"{campo} = %s" for campo in _CAMPOS_SET)
 
 
-def _valores_set(valores: ValoresRegla) -> tuple[Any, ...]:
+def _valores_set(valores: ValoresRegla) -> tuple[object, ...]:
     """Valores de ``valores`` en el orden de :data:`_CAMPOS_SET`.
 
     Explícito y no ``valores[campo] for campo in _CAMPOS_SET``: un ``TypedDict``
@@ -561,7 +589,7 @@ def crear_reglas_por_defecto(
     return ids
 
 
-def filas_de_reglas(user_id: int, organization_id: int | None = None) -> list[dict[str, Any]]:
+def filas_de_reglas(user_id: int, organization_id: int | None = None) -> list[FilaRegla]:
     """Reglas del usuario (o visibles en la organización), más recientes primero.
 
     Sin ``organization_id``: las del usuario. Con él: las de esa organización
@@ -582,10 +610,10 @@ def filas_de_reglas(user_id: int, organization_id: int | None = None) -> list[di
                 "ORDER BY created_at DESC, id DESC",
                 (organization_id, user_id, user_id),
             )
-        return rows_to_dicts(cur)
+        return typed_rows(FilaRegla, rows_to_dicts(cur))
 
 
-def filas_de_reglas_activas() -> list[dict[str, Any]]:
+def filas_de_reglas_activas() -> list[FilaRegla]:
     """Las reglas activas de **todos** los usuarios, por id.
 
     Barrido global a propósito: lo usa la priorización nocturna de la ficha del
@@ -595,7 +623,7 @@ def filas_de_reglas_activas() -> list[dict[str, Any]]:
     """
     with connect_read() as c:
         cur = c.execute(f"SELECT {_COLS_REGLA} FROM watchlist_rules WHERE active = 1 ORDER BY id")
-        return rows_to_dicts(cur)
+        return typed_rows(FilaRegla, rows_to_dicts(cur))
 
 
 def filas_de_reglas_a_evaluar() -> list[dict[str, Any]]:
@@ -710,7 +738,7 @@ def pausar_reglas_de_usuario(user_key: str) -> int:
         return int(cur.rowcount)
 
 
-def ids_que_casan(clauses: Sequence[Any], *, limit: int) -> list[str]:
+def ids_que_casan(clauses: Sequence[Clausula], *, limit: int) -> list[str]:
     """``id_externo`` de hasta ``limit`` licitaciones que cumplen ``clauses``."""
     stmt = select(licitaciones.c.id_externo).select_from(licitaciones)
     if clauses:
@@ -720,7 +748,7 @@ def ids_que_casan(clauses: Sequence[Any], *, limit: int) -> list[str]:
         return [str(row[0]) for row in c.execute(sql, params).fetchall()]
 
 
-def contar_matches(clauses: Sequence[Any]) -> int:
+def contar_matches(clauses: Sequence[Clausula]) -> int:
     """Conteo EXACTO de las licitaciones que cumplen ``clauses``.
 
     Escaneo completo: es la fuente del total del detalle y de la vista previa.
@@ -736,7 +764,7 @@ def contar_matches(clauses: Sequence[Any]) -> int:
 
 
 def listar_matches(
-    clauses: Sequence[Any], columns: Sequence[Any], *, limit: int
+    clauses: Sequence[Clausula], columns: Sequence[Columna], *, limit: int
 ) -> list[dict[str, Any]]:
     """Las ``limit`` licitaciones más recientes que cumplen ``clauses``."""
     stmt = select(*columns).select_from(licitaciones)

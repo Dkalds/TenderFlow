@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any, TypedDict
 
+from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
 from db.events import append_domain_event
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
@@ -1090,7 +1091,7 @@ class PursuitRepository:
 
     @staticmethod
     def _get_scoped(
-        conn: Any,
+        conn: _PgConnAdapter,
         organization_id: int,
         *,
         pursuit_id: int | None = None,
@@ -1195,7 +1196,7 @@ class PursuitRepository:
             return typed_rows(ExportPursuitRow, rows_to_dicts(cur))
 
     @staticmethod
-    def _event_key_exists(conn: Any, pursuit_id: int, idempotency_key: str) -> bool:
+    def _event_key_exists(conn: _PgConnAdapter, pursuit_id: int, idempotency_key: str) -> bool:
         return (
             conn.execute(
                 "SELECT 1 FROM pursuit_events WHERE pursuit_id = %s AND idempotency_key = %s",
@@ -1205,7 +1206,9 @@ class PursuitRepository:
         )
 
     @staticmethod
-    def _emitir_asignacion(conn: Any, pursuit: PursuitRow, *, actor_user_id: int) -> None:
+    def _emitir_asignacion(
+        conn: _PgConnAdapter, pursuit: PursuitRow, *, actor_user_id: int
+    ) -> None:
         """Escribe ``pursuit.assigned`` en el outbox, **en la transacción de la mutación**.
 
         Es el patrón outbox de ADR-027: si la asignación se revierte, su evento
@@ -1245,7 +1248,7 @@ class PursuitRepository:
 
     @staticmethod
     def _append_event(
-        conn: Any,
+        conn: _PgConnAdapter,
         *,
         pursuit_id: int,
         organization_id: int,

@@ -88,13 +88,13 @@ describe("PanelTitle", () => {
 });
 
 describe("SectionTitle", () => {
-  it("pinta el rótulo y su aside opcional", () => {
-    render(<SectionTitle aside="12 filas">Resumen</SectionTitle>);
+  it("pinta el rótulo y su pista opcional", () => {
+    render(<SectionTitle hint="12 filas">Resumen</SectionTitle>);
     expect(screen.getByRole("heading", { name: "Resumen" })).toBeInTheDocument();
     expect(screen.getByText("12 filas")).toBeInTheDocument();
   });
 
-  it("sin aside no pinta el hueco", () => {
+  it("sin pista no pinta el hueco", () => {
     render(<SectionTitle>Resumen</SectionTitle>);
     expect(screen.queryByText("12 filas")).not.toBeInTheDocument();
   });
@@ -138,8 +138,10 @@ describe("Fact", () => {
     expect(screen.getByText("72000000")).toHaveClass("font-mono");
   });
 
-  it("acepta los nombres antiguos de variante (text y mono)", () => {
-    render(<Fact label="CPV" value="72000000" variant="mono" />);
+  it("aplica las variantes texto y codigo", () => {
+    const { rerender } = render(<Fact label="Órgano" value="Ayuntamiento" variant="texto" />);
+    expect(screen.getByText("Ayuntamiento").className).not.toMatch(/font-mono/);
+    rerender(<Fact label="CPV" value="72000000" variant="codigo" />);
     expect(screen.getByText("72000000")).toHaveClass("font-mono");
   });
 
@@ -183,19 +185,19 @@ describe("StatCell", () => {
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
   });
 
-  it("acepta badge, hint y color de acento", () => {
+  it("acepta badge, hint y tono semántico", () => {
     render(
       <StatCell
         label="Importe resuelto"
         value="92%"
         badge={<span>revisar</span>}
         hint="por debajo del 95%"
-        accent="rgb(255, 0, 0)"
+        tono="warning"
       />,
     );
     expect(screen.getByText("revisar")).toBeInTheDocument();
     expect(screen.getByText("por debajo del 95%")).toBeInTheDocument();
-    expect(screen.getByText("92%")).toHaveStyle({ color: "rgb(255, 0, 0)" });
+    expect(screen.getByText("92%")).toHaveClass("text-warning");
   });
 
   it("pinta el dibujo de la cifra entre el valor y su pie", () => {
@@ -248,13 +250,13 @@ describe("StatCell", () => {
 });
 
 describe("StatStrip", () => {
-  it("expone el número de columnas como custom property", () => {
+  it("aplica ella misma las columnas desde lg: el llamador no tiene que acordarse", () => {
     const { container } = render(
       <StatStrip columns={6}>
         <StatCell label="a" value="1" />
       </StatStrip>,
     );
-    expect(container.firstElementChild).toHaveStyle({ "--console-stat-columns": "6" });
+    expect(container.firstElementChild?.className).toContain("lg:grid-cols-6");
   });
 
   it("usa cuatro columnas por defecto", () => {
@@ -263,43 +265,46 @@ describe("StatStrip", () => {
         <StatCell label="a" value="1" />
       </StatStrip>,
     );
-    expect(container.firstElementChild).toHaveStyle({ "--console-stat-columns": "4" });
+    expect(container.firstElementChild?.className).toContain("lg:grid-cols-4");
   });
 
-  it("aplica ella misma las columnas desde lg: el llamador no tiene que acordarse", () => {
+  it("no lleva atributo style: en el HTML del servidor lo bloquearía la CSP sin 'unsafe-inline'", () => {
     const { container } = render(
-      <StatStrip columns={4}>
+      <StatStrip columns={3}>
         <StatCell label="a" value="1" />
       </StatStrip>,
     );
-    expect(container.firstElementChild?.className).toContain(
-      "lg:grid-cols-[repeat(var(--console-stat-columns),minmax(0,1fr))]",
-    );
+    expect(container.firstElementChild?.hasAttribute("style")).toBe(false);
   });
 });
 
 describe("PanelLoading", () => {
   it("reserva el alto del contenido real para que la página no salte", () => {
     const { container, rerender } = render(<PanelLoading />);
-    expect(container.firstElementChild).toHaveStyle({ height: "260px" });
+    expect(container.firstElementChild).toHaveClass("h-[260px]");
 
     rerender(<PanelLoading height={420} />);
-    expect(container.firstElementChild).toHaveStyle({ height: "420px" });
+    expect(container.firstElementChild).toHaveClass("h-[420px]");
+  });
+
+  it("no lleva atributo style: en el HTML del servidor lo bloquearía la CSP sin 'unsafe-inline' (C2.8)", () => {
+    const { container } = render(<PanelLoading height={96} />);
+    expect(container.firstElementChild?.hasAttribute("style")).toBe(false);
   });
 });
 
 describe("PanelEmpty", () => {
   it("explica el vacío y admite una acción", () => {
-    render(<PanelEmpty message="Sin datos en este ámbito" action={<button>Ampliar</button>} />);
+    render(<PanelEmpty hint="Sin datos en este ámbito" action={<button>Ampliar</button>} />);
     expect(screen.getByText("Sin datos en este ámbito")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ampliar" })).toBeInTheDocument();
   });
 
   it("aplica el alto mínimo sólo si se lo dan", () => {
-    const { container, rerender } = render(<PanelEmpty message="Sin datos" height={300} />);
+    const { container, rerender } = render(<PanelEmpty hint="Sin datos" height={300} />);
     expect(container.firstElementChild).toHaveStyle({ "min-height": "300px" });
 
-    rerender(<PanelEmpty message="Sin datos" />);
+    rerender(<PanelEmpty hint="Sin datos" />);
     expect(container.firstElementChild?.getAttribute("style")).toBeFalsy();
   });
 

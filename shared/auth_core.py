@@ -179,7 +179,11 @@ def _get_nonce_store() -> _NonceStore:
                     exc_info=True,
                 )
     except Exception:
-        pass
+        log.warning(
+            "oauth_nonce_store_config_fallback",
+            hint="No se pudo leer config.settings; usando TTLCache en memoria.",
+            exc_info=True,
+        )
 
     _nonce_store = _TTLCacheNonceStore()
     log.debug("oauth_nonce_store", backend="ttlcache")
@@ -365,11 +369,6 @@ def verify_oauth_state(
     if abs(time.time() - ts) > max_age:
         return False
 
-    store = _get_nonce_store()
-    if store.contains(nonce):
-        log.warning("oauth_nonce_replay_detected", nonce=nonce[:8] + "...")
-        return False
-
     payload = f"{nonce}:{timestamp_str}"
     expected = hmac.new(
         get_signing_key(),
@@ -378,13 +377,19 @@ def verify_oauth_state(
         # Truncated to 128 bits — see generate_oauth_state() for rationale.
     ).hexdigest()[:32]
     # En bytes: con `str`, compare_digest lanza ante una firma no ASCII.
-    valid = hmac.compare_digest(signature.encode(), expected.encode())
-    if valid and not store.add(nonce, max_age):
+    if not hmac.compare_digest(signature.encode(), expected.encode()):
+        return False
+
+    store = _get_nonce_store()
+    if store.contains(nonce):
+        log.warning("oauth_nonce_replay_detected", nonce=nonce[:8] + "...")
+        return False
+    if not store.add(nonce, max_age):
         # Otro proceso (o esta misma petición en paralelo) registró el nonce
         # entre el `contains` de arriba y este `add`.
         log.warning("oauth_nonce_replay_detected", nonce=nonce[:8] + "...")
         return False
-    return valid
+    return True
 
 
 # ---------------------------------------------------------------------------

@@ -17,10 +17,58 @@ saber cuáles existen y un ``executemany`` con ``ON CONFLICT``.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
+from shared.identidad_placsp import expediente_natural_sql
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
+
+#: Gemelo SQL de ``services.dedupe.natural_expediente`` para prefiltrar en
+#: Postgres solo las licitaciones cuyo expediente coincide con alguna
+#: resolución pendiente, sin materializar el censo entero en Python.
+_EXPEDIENTE_NATURAL_SQL = expediente_natural_sql("l.id_externo")
+_EXPEDIENTES_BATCH = 500
+
+
+class ResolucionPendiente(TypedDict):
+    """Resolución sin licitación vinculada y con expediente."""
+
+    id: int
+    tribunal: str
+    numero_resolucion: str
+    fecha: str | None
+    #: El ``WHERE`` descarta las que no lo tienen.
+    expediente: str
+    organo: str | None
+    sentido: str | None
+
+
+class LicitacionOrgano(TypedDict):
+    """El censo de licitaciones contra el que se empareja."""
+
+    id_externo: str
+    organo_contratacion: str | None
+
+
+class ResolucionListada(TypedDict):
+    """Una fila del feed de jurisprudencia, con el título de su licitación."""
+
+    id: int
+    tribunal: str
+    numero_resolucion: str
+    numero_recurso: str | None
+    fecha: str | None
+    expediente: str | None
+    organo: str | None
+    sentido: str | None
+    url_pdf: str | None
+    resumen: str | None
+    licitacion_id: str | None
+    licitacion_titulo: str | None
+
 
 #: Columnas que escribe el lote, en el orden de los marcadores.
 _COLUMNAS: tuple[str, ...] = (
@@ -127,64 +175,124 @@ def resoluciones_vinculadas_sin_documento(
 #: (expediente natural + órgano normalizado) es de dominio y vive en
 #: ``services/resoluciones.py``; aquí solo se lee y se escribe.
 Emparejador = Callable[
-    [Sequence[dict[str, Any]], Sequence[dict[str, Any]]],
-    Iterable[tuple[dict[str, Any], str]],
+    [Sequence[ResolucionPendiente], Sequence[LicitacionOrgano]],
+    Iterable[tuple[ResolucionPendiente, str]],
 ]
 
 
-def _registrar_evento_recurso(c: Any, licitacion_id: str, res: Mapping[str, Any]) -> bool:
-    """Evento ``recurso`` en la línea de tiempo (solo resoluciones estimatorias)."""
-    detalle = f"Resolución {res['tribunal'].upper()} {res['numero_resolucion']} ({res['sentido']})"
-    ya_existe = c.execute(
-        "SELECT 1 FROM contrato_eventos "
-        "WHERE licitacion_id = %s AND tipo = 'recurso' AND detalle = %s",
-        (licitacion_id, detalle),
-    ).fetchone()
-    if ya_existe:
-        return False
-    c.execute(
+def _candidatas_por_expediente(
+    c: _PgConnAdapter, expedientes: Sequence[str]
+) -> list[LicitacionOrgano]:
+    """Licitaciones cuyo expediente natural coincide con alguno de ``expedientes``."""
+    candidatas: list[LicitacionOrgano] = []
+    for inicio in range(0, len(expedientes), _EXPEDIENTES_BATCH):
+        bloque = list(expedientes[inicio : inicio + _EXPEDIENTES_BATCH])
+        candidatas.extend(
+            typed_rows(
+                LicitacionOrgano,
+                rows_to_dicts(
+                    c.execute(
+                        "SELECT l.id_externo, l.organo_contratacion "
+                        "FROM licitaciones l "
+                        f"WHERE {_EXPEDIENTE_NATURAL_SQL} = ANY(%s)",
+                        (bloque,),
+                    )
+                ),
+            )
+        )
+    return candidatas
+
+
+def _registrar_eventos_recurso_lote(
+    c: _PgConnAdapter, estimadas: Sequence[tuple[str, ResolucionPendiente]]
+) -> int:
+    """Inserta en bloque los eventos ``recurso`` que aún no existan en ``contrato_eventos``."""
+    if not estimadas:
+        return 0
+    ahora = now_utc_iso()
+    candidatos: dict[tuple[str, str], str] = {}
+    for licitacion_id, res in estimadas:
+        detalle = (
+            f"Resolución {res['tribunal'].upper()} {res['numero_resolucion']} ({res['sentido']})"
+        )
+        clave = (licitacion_id, detalle)
+        if clave not in candidatos:
+            candidatos[clave] = str(res.get("fecha") or ahora)[:10]
+
+    claves = list(candidatos.keys())
+    lic_ids = [lic_id for lic_id, _ in claves]
+    detalles = [det for _, det in claves]
+    existentes = {
+        (str(lic_id), str(det))
+        for lic_id, det in c.execute(
+            "SELECT licitacion_id, detalle FROM contrato_eventos "
+            "WHERE tipo = 'recurso' "
+            "AND (licitacion_id, detalle) IN (SELECT * FROM unnest(%s::text[], %s::text[]))",
+            (lic_ids, detalles),
+        ).fetchall()
+    }
+    nuevos = [
+        (lic_id, fecha, det)
+        for (lic_id, det), fecha in candidatos.items()
+        if (lic_id, det) not in existentes
+    ]
+    if not nuevos:
+        return 0
+    c.executemany(
         "INSERT INTO contrato_eventos (licitacion_id, tipo, fecha, campo, detalle) "
         "VALUES (%s, 'recurso', %s, 'resolucion', %s)",
-        (licitacion_id, str(res.get("fecha") or now_utc_iso())[:10], detalle),
+        nuevos,
     )
-    return True
+    return len(nuevos)
 
 
 def vincular_pendientes(emparejar: Emparejador) -> dict[str, int]:
     """Vincula las resoluciones sin ``licitacion_id`` en una sola transacción.
 
-    Lee las pendientes (con expediente) y el censo de licitaciones, pregunta a
-    ``emparejar`` qué pares escribir, y por cada uno fija el vínculo y, si la
-    resolución es estimatoria, deja el evento ``recurso`` (sin duplicarlo).
-    ``vinculada_en`` (v186) marca cuándo se enlazó: para quien sigue la
-    licitación, la resolución llega ahora, no cuando se ingirió.
-    Devuelve ``{"vinculadas", "eventos"}``.
+    Lee las pendientes (con expediente) y prefiltra en Postgres únicamente las
+    licitaciones cuyo expediente natural coincide con alguna pendiente (en lotes
+    acotados), pregunta a ``emparejar`` qué pares escribir, y actualiza los
+    vínculos y eventos ``recurso`` en bloque. ``vinculada_en`` (v186) marca
+    cuándo se enlazó: para quien sigue la licitación, la resolución llega ahora,
+    no cuando se ingirió. Devuelve ``{"vinculadas", "eventos"}``.
     """
     stats = {"vinculadas": 0, "eventos": 0}
     with connect() as c:
-        pendientes = rows_to_dicts(
-            c.execute(
-                "SELECT id, tribunal, numero_resolucion, fecha, expediente, organo, sentido "
-                "FROM resoluciones_recurso "
-                "WHERE licitacion_id IS NULL AND expediente IS NOT NULL"
-            )
+        pendientes = typed_rows(
+            ResolucionPendiente,
+            rows_to_dicts(
+                c.execute(
+                    "SELECT id, tribunal, numero_resolucion, fecha, expediente, organo, sentido "
+                    "FROM resoluciones_recurso "
+                    "WHERE licitacion_id IS NULL AND expediente IS NOT NULL"
+                )
+            ),
         )
         if not pendientes:
             return stats
-        licitaciones = rows_to_dicts(
-            c.execute("SELECT id_externo, organo_contratacion FROM licitaciones")
+        expedientes = sorted({exp for r in pendientes if (exp := r["expediente"].strip())})
+        if not expedientes:
+            return stats
+        candidatas = _candidatas_por_expediente(c, expedientes)
+        if not candidatas:
+            return stats
+        pares = list(emparejar(pendientes, candidatas))
+        if not pares:
+            return stats
+        res_ids = [int(res["id"]) for res, _ in pares]
+        lic_ids = [licitacion_id for _, licitacion_id in pares]
+        c.execute(
+            "UPDATE resoluciones_recurso AS r "
+            "SET licitacion_id = v.licitacion_id, vinculada_en = now() "
+            "FROM (SELECT * FROM unnest(%s::bigint[], %s::text[])) AS v(id, licitacion_id) "
+            "WHERE r.id = v.id",
+            (res_ids, lic_ids),
         )
-        for res, licitacion_id in emparejar(pendientes, licitaciones):
-            c.execute(
-                "UPDATE resoluciones_recurso SET licitacion_id = %s, vinculada_en = now() "
-                "WHERE id = %s",
-                (licitacion_id, res["id"]),
-            )
-            stats["vinculadas"] += 1
-            if res.get("sentido") == "estimado" and _registrar_evento_recurso(
-                c, licitacion_id, res
-            ):
-                stats["eventos"] += 1
+        stats["vinculadas"] = len(pares)
+        estimadas = [
+            (licitacion_id, res) for res, licitacion_id in pares if res.get("sentido") == "estimado"
+        ]
+        stats["eventos"] = _registrar_eventos_recurso_lote(c, estimadas)
     return stats
 
 
@@ -195,7 +303,7 @@ def listar_resoluciones(
     desde: str | None = None,
     licitacion_id: str | None = None,
     limit: int = 100,
-) -> list[dict[str, Any]]:
+) -> list[ResolucionListada]:
     """Listado filtrable de resoluciones (feed de jurisprudencia + detail panel)."""
     sql = (
         "SELECT r.id, r.tribunal, r.numero_resolucion, r.numero_recurso, r.fecha, "
@@ -221,4 +329,4 @@ def listar_resoluciones(
     sql += " ORDER BY r.fecha DESC, r.numero_resolucion DESC LIMIT %s"
     params.append(max(1, min(int(limit), 500)))
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, params))
+        return typed_rows(ResolucionListada, rows_to_dicts(c.execute(sql, params)))

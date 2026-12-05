@@ -57,6 +57,7 @@ from db.repositories.cuentas import (
     NombreOcupadoError,
     OrganoOcupadoError,
     clave_de_organo,
+    resumen_vacio,
 )
 from observability.logging import get_logger
 from services.organizations import alcance_resuelto
@@ -411,19 +412,11 @@ def resumen_cuentas(user_id: int, *, organization_id: int | None = None) -> Cuen
     with alcance_resuelto(user_id, organization_id) as (resuelta, _):
         cuentas = _cuentas.list_for_organization(resuelta)
         agregados = {
-            int(f["cuenta_id"]): f
+            f["cuenta_id"]: f
             for f in _cuentas.resumen(resuelta, meses_vencimiento=MESES_VENCIMIENTO)
         }
     filas = [
-        CuentaResumen(
-            cuenta_id=int(cuenta["id"]),
-            abiertas=int(agregados.get(int(cuenta["id"]), {}).get("abiertas", 0)),
-            ultima_publicacion=agregados.get(int(cuenta["id"]), {}).get("ultima_publicacion"),
-            vencen=int(agregados.get(int(cuenta["id"]), {}).get("vencen", 0)),
-            oportunidades_activas=int(
-                agregados.get(int(cuenta["id"]), {}).get("oportunidades_activas", 0)
-            ),
-        )
+        CuentaResumen.model_validate(agregados.get(cuenta["id"]) or resumen_vacio(cuenta["id"]))
         for cuenta in cuentas
     ]
     return CuentasResumen(
@@ -585,9 +578,7 @@ def etiquetas_de(
 ) -> dict[str, list[EtiquetaAplicada]]:
     """Las etiquetas de varios objetos, para pintar una lista de una vez."""
     with alcance_resuelto(user_id, organization_id) as (resuelta, _):
-        crudo: dict[str, list[dict[str, Any]]] = _etiquetas.por_objeto(
-            resuelta, objeto_tipo, objeto_ids
-        )
+        crudo = _etiquetas.por_objeto(resuelta, objeto_tipo, objeto_ids)
         return {
             objeto: [EtiquetaAplicada.model_validate(e) for e in etiquetas]
             for objeto, etiquetas in crudo.items()

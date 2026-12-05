@@ -59,6 +59,18 @@ const filterParsers = {
   rango_b_hasta: parseAsString.withDefault(""),
 };
 
+/**
+ * Instantánea completa del ámbito: el valor crudo de los parámetros que
+ * gobierna el estado de filtros. Es lo que apila el historial de deshacer /
+ * rehacer de la barra de ámbito (`lib/scope-history.ts`), que necesita
+ * restaurar el objeto entero y no una clave suelta.
+ */
+export type ScopeSnapshot = Record<keyof typeof filterParsers, string>;
+
+const SCOPE_KEYS = Object.keys(filterParsers) as (keyof typeof filterParsers)[];
+
+export const EMPTY_SCOPE: ScopeSnapshot = Object.fromEntries(SCOPE_KEYS.map((key) => [key, ""])) as ScopeSnapshot;
+
 export function useFilters(): FiltersState {
   // shallow: true → la actualización de la URL es client-only e inmediata. Ningún
   //   Server Component consume estos params (todas las páginas del dashboard son
@@ -151,26 +163,7 @@ export function useFilters(): FiltersState {
 
   const setQ = useCallback((q: string) => setParams({ q: q || "" }), [setParams]);
 
-  const resetFilters = useCallback(
-    () =>
-      setParams({
-        q: "",
-        fecha_desde: "",
-        fecha_hasta: "",
-        estado: "",
-        ccaa: "",
-        tecnologia: "",
-        importe_min: "",
-        solo_abiertas: "",
-        procedimiento: "",
-        provincia: "",
-        importe_max: "",
-        comparar: "",
-        rango_b_desde: "",
-        rango_b_hasta: "",
-      }),
-    [setParams],
-  );
+  const resetFilters = useCallback(() => setParams({ ...EMPTY_SCOPE }), [setParams]);
 
   // Un objeto estable mientras no cambie la URL: quien pone `filters` entero en
   // las dependencias de un `useMemo`/`useCallback` (la barra de ámbito) acierta.
@@ -231,18 +224,6 @@ export function useFilters(): FiltersState {
     ],
   );
 }
-
-/**
- * Instantánea completa del ámbito: el valor crudo de los once parámetros que
- * gobierna el estado de filtros. Es lo que apila el historial de deshacer /
- * rehacer de la barra de ámbito (`lib/scope-history.ts`), que necesita
- * restaurar el objeto entero y no una clave suelta.
- */
-export type ScopeSnapshot = Record<keyof typeof filterParsers, string>;
-
-const SCOPE_KEYS = Object.keys(filterParsers) as (keyof typeof filterParsers)[];
-
-export const EMPTY_SCOPE: ScopeSnapshot = Object.fromEntries(SCOPE_KEYS.map((key) => [key, ""])) as ScopeSnapshot;
 
 /**
  * Serialización estable de una instantánea, para comparar sin `deepEqual`.

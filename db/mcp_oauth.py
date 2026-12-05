@@ -35,11 +35,41 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from db.connection import _PgConnAdapter, connect, connect_read
+from db.repositories.base import RowT, typed_rows
 
 TipoToken = Literal["pendiente", "code", "access", "refresh"]
+
+
+class FilaToken(TypedDict):
+    """Una fila de ``mcp_oauth_tokens`` (``_COLS_OAUTH``)."""
+
+    token_hash: str
+    kind: TipoToken
+    client_id: str
+    #: Nulo solo en ``pendiente``: lo impone un CHECK de v150.
+    user_id: int | None
+    family_id: str | None
+    scopes: list[str]
+    # `Any`: ``jsonb`` con la forma propia de cada clase (PKCE, redirect URI, fase).
+    datos: dict[str, Any] | None
+    expires_at: datetime
+    revoked_at: datetime | None
+    created_at: datetime
+
+
+class FilaCliente(TypedDict):
+    """Una fila de ``mcp_oauth_clients`` (``_COLS_CLIENTE``)."""
+
+    client_id: str
+    client_name: str | None
+    redirect_uris: list[str]
+    # `Any`: ``jsonb`` con los metadatos de registro del cliente (RFC 7591).
+    datos: dict[str, Any]
+    created_at: datetime
+
 
 _VIGENTE = "revoked_at IS NULL AND expires_at > now()"
 
@@ -58,13 +88,12 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _fila(cursor: Any) -> dict[str, Any] | None:
-    # `Any`: `connect()` entrega el adaptador de psycopg sin tipar (db/connection.py).
+def _fila(tipo: type[RowT], cursor: _PgConnAdapter) -> RowT | None:
     row = cursor.fetchone()
     if row is None:
         return None
     columnas = [d[0] for d in cursor.description]
-    return dict(zip(columnas, row, strict=True))
+    return typed_rows(tipo, [dict(zip(columnas, row, strict=True))])[0]
 
 
 def _exigir_aware(expires_at: datetime) -> None:
@@ -93,7 +122,7 @@ class TokenNuevo:
 
 
 def _insertar(
-    c: Any,
+    c: _PgConnAdapter,
     token: str,
     *,
     kind: TipoToken,
@@ -144,13 +173,14 @@ def guardar_cliente(
         )
 
 
-def obtener_cliente(client_id: str) -> dict[str, Any] | None:
+def obtener_cliente(client_id: str) -> FilaCliente | None:
     with connect_read() as c:
         return _fila(
+            FilaCliente,
             c.execute(
                 f"SELECT {_COLS_CLIENTE} FROM mcp_oauth_clients WHERE client_id = %s",
                 (client_id,),
-            )
+            ),
         )
 
 
@@ -190,19 +220,20 @@ def guardar_token(
         )
 
 
-def obtener_token(token: str, kind: TipoToken) -> dict[str, Any] | None:
+def obtener_token(token: str, kind: TipoToken) -> FilaToken | None:
     """La fila del token si está vigente (sin revocar y sin caducar), o ``None``."""
     with connect_read() as c:
         return _fila(
+            FilaToken,
             c.execute(
                 f"SELECT {_COLS_OAUTH} FROM mcp_oauth_tokens "
                 f"WHERE token_hash = %s AND kind = %s AND {_VIGENTE}",
                 (hash_token(token), kind),
-            )
+            ),
         )
 
 
-def buscar_token(token: str, kind: TipoToken) -> dict[str, Any] | None:
+def buscar_token(token: str, kind: TipoToken) -> FilaToken | None:
     """La fila del token en cualquier estado (vigente, revocado o caducado), o ``None``.
 
     Para distinguir «desconocido» de «reutilizado o caducado» antes de actuar
@@ -211,14 +242,15 @@ def buscar_token(token: str, kind: TipoToken) -> dict[str, Any] | None:
     """
     with connect_read() as c:
         return _fila(
+            FilaToken,
             c.execute(
                 f"SELECT {_COLS_OAUTH} FROM mcp_oauth_tokens WHERE token_hash = %s AND kind = %s",
                 (hash_token(token), kind),
-            )
+            ),
         )
 
 
-def consumir_token(token: str, kind: Literal["pendiente"]) -> tuple[dict[str, Any] | None, bool]:
+def consumir_token(token: str, kind: Literal["pendiente"]) -> tuple[FilaToken | None, bool]:
     """Consume una petición ``pendiente`` (no emite nada). Devuelve ``(fila, reutilizado)``.
 
     Un único ``UPDATE … RETURNING``: de dos consumos simultáneos solo uno
@@ -230,11 +262,12 @@ def consumir_token(token: str, kind: Literal["pendiente"]) -> tuple[dict[str, An
     th = hash_token(token)
     with connect() as c:
         fila = _fila(
+            FilaToken,
             c.execute(
                 "UPDATE mcp_oauth_tokens SET revoked_at = now() "
                 f"WHERE token_hash = %s AND kind = %s AND {_VIGENTE} RETURNING {_COLS_OAUTH}",
                 (th, kind),
-            )
+            ),
         )
         if fila is not None:
             return fila, False
@@ -249,10 +282,10 @@ def consumir_token(token: str, kind: Literal["pendiente"]) -> tuple[dict[str, An
 #: Gancho de tests: se llama con la conexión entre el consumo y la emisión del
 #: ganador, ya con el cerrojo de familia tomado. Lo usa
 #: ``tests/test_mcp_oauth_integration.py`` para fijar una carrera sin dormir.
-_antes_de_emitir: Callable[[Any], None] | None = None
+_antes_de_emitir: Callable[[_PgConnAdapter], None] | None = None
 
 
-def _cerrar_familia(c: Any, family_id: str) -> None:
+def _cerrar_familia(c: _PgConnAdapter, family_id: str) -> None:
     """Cerrojo de la familia hasta el fin de la transacción (``pg_advisory_xact_lock``).
 
     Serializa a quien emite en una familia con quien la revoca por reutilización.
@@ -271,7 +304,7 @@ def consumir_y_emitir(
     nuevos: Sequence[TokenNuevo],
     *,
     family_id: str | None = None,
-) -> tuple[dict[str, Any] | None, bool]:
+) -> tuple[FilaToken | None, bool]:
     """Consume un ``code``/``refresh`` y emite sus tokens nuevos en UNA transacción.
 
     Devuelve ``(fila, reutilizado)``:
@@ -312,11 +345,12 @@ def consumir_y_emitir(
         familia: str = family_id or actual[0] or uuid.uuid4().hex
         _cerrar_familia(c, familia)
         fila = _fila(
+            FilaToken,
             c.execute(
                 "UPDATE mcp_oauth_tokens SET revoked_at = now(), family_id = %s "
                 f"WHERE token_hash = %s AND kind = %s AND {_VIGENTE} RETURNING {_COLS_OAUTH}",
                 (familia, th, kind),
-            )
+            ),
         )
         if fila is not None:
             if _antes_de_emitir is not None:
@@ -335,11 +369,12 @@ def consumir_y_emitir(
                 )
             return fila, False
         previo = _fila(
+            FilaToken,
             c.execute(
                 f"SELECT {_COLS_OAUTH} FROM mcp_oauth_tokens "
                 "WHERE token_hash = %s AND kind = %s AND revoked_at IS NOT NULL",
                 (th, kind),
-            )
+            ),
         )
         if previo is None:
             return None, False

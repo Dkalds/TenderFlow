@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates.filtros import (
@@ -19,6 +19,9 @@ from db.sql_fragments import (
     tecnologia_en_csv_sql,
     tecnologia_tokens_sql,
 )
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 
 class TecnologiaEntradaFila(TypedDict):
@@ -60,7 +63,9 @@ class TecnologiaItemFila(TypedDict):
 class TecnologiasMixin(_AgregadosBase):
     """Tecnologías: ranking, cruces por órgano y CCAA, evolución y detalle."""
 
-    def tecnologias_mas_frecuentes(self, n: int, *, conn: Any | None = None) -> list[str]:
+    def tecnologias_mas_frecuentes(
+        self, n: int, *, conn: _PgConnAdapter | None = None
+    ) -> list[str]:
         """Los ``n`` códigos de tecnología con más expedientes en toda la tabla.
 
         Lo usa el precálculo del overview para elegir de qué tecnologías deja

@@ -50,9 +50,9 @@ const VISIBLES = 4;
 
 /**
  * Barra del reparto por clase de cambio, con los recuentos que trae
- * `por_subtipo`. SVG con atributos y no anchos en `style`: un estilo en línea
- * más alejaría quitar `'unsafe-inline'` de `style-src`
- * (scripts/check_inline_styles.py). Lo que dice la barra lo dice también la
+ * `por_subtipo`. SVG con atributos y no anchos en `style`: `style-src` no lleva
+ * `'unsafe-inline'`, y un estilo en línea pintado en servidor se bloquearía
+ * (C2.8, scripts/check_inline_styles.py). Lo que dice la barra lo dice también la
  * leyenda en texto, así que la barra es decorativa para el lector.
  */
 function BarraReparto({ tramos, total }: { tramos: TramoReparto[]; total: number }) {

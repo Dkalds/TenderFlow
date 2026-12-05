@@ -10,11 +10,30 @@ instalado, las métricas son no-ops y la app sigue funcionando.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Protocol, Self
 
 from observability.logging import get_logger
 
 log = get_logger(__name__)
+
+_PoolStatsProvider = Callable[[], dict[str, dict[str, int]]]
+_pool_stats_provider: _PoolStatsProvider | None = None
+
+
+def register_pool_stats_provider(
+    fn: Callable[[], dict[str, dict[str, int]]] | None,
+) -> Callable[[], dict[str, dict[str, int]]] | None:
+    """Registra el proveedor de estadísticas de los pools de BD (inversión de capa).
+
+    Invierte ``observability/runtime_metrics.py -> db.connection``:
+    ``db/connection.py`` registra su wrapper al importarse. Devuelve el
+    proveedor anterior.
+    """
+    global _pool_stats_provider
+    anterior = _pool_stats_provider
+    _pool_stats_provider = fn
+    return anterior
 
 
 # Contratos que cumplen a la vez la métrica real de ``prometheus_client`` y
@@ -414,10 +433,13 @@ def refresh_db_pool_metrics() -> None:
     compañía existían declaradas pero valían siempre 0 — la saturación del pool,
     que es el modo de fallo más probable bajo carga, era invisible.
     """
-    try:
-        from db.connection import pool_stats
+    provider = _pool_stats_provider
+    if provider is None:
+        log.debug("db_pool_metrics_provider_not_registered")
+        return
 
-        instantanea = pool_stats()
+    try:
+        instantanea = provider()
     except Exception:
         # La instrumentación nunca puede tumbar el endpoint que la expone: un
         # /metrics que devuelve 500 deja ciego al scrape entero, no solo a

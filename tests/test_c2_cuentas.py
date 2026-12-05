@@ -13,6 +13,7 @@ Cuatro huecos que el plan complementario mide, y que estos tests fijan:
 from __future__ import annotations
 
 import inspect
+from pathlib import Path
 
 import pytest
 
@@ -324,16 +325,38 @@ class TestReintentoDeWebhooks:
 
 
 class TestCspEstilosInline:
-    """C2.8 — el bloqueo medido, y por qué la corrección parcial es peor."""
+    """C2.8 — `style-src` sin `'unsafe-inline'`, y lo que lo mantiene así."""
 
     def test_el_ratchet_solo_baja(self) -> None:
         from scripts.check_inline_styles import MAX_ESTILOS_INLINE, contar
 
         total = sum(contar().values())
         assert total <= MAX_ESTILOS_INLINE, (
-            f"{total - MAX_ESTILOS_INLINE} estilo/s inline nuevo/s: cada uno aleja "
-            "el momento en que `style-src` puede dejar de llevar `'unsafe-inline'`"
+            f"{total - MAX_ESTILOS_INLINE} estilo/s inline nuevo/s: `style-src` no "
+            "lleva `'unsafe-inline'`, y si se pinta en servidor no se aplica"
         )
+
+    def test_cuenta_lo_que_llega_al_dom_y_no_lo_que_se_pinta_a_png(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Medido: `style={expr}` viola igual que `style={{…}}`; `next/og` no llega al DOM."""
+        import scripts.check_inline_styles as mod
+
+        web = tmp_path / "web" / "src"
+        web.mkdir(parents=True)
+        (web / "panel.tsx").write_text(
+            "// a diferencia de next/og, esto sí llega al DOM\n"
+            "<div style={{ width: 1 }} />\n<div style={estilo} />\n<style>{HOJA}</style>\n",
+            encoding="utf-8",
+        )
+        (web / "opengraph-image.tsx").write_text(
+            'import { ImageResponse } from "next/og";\n<div style={{ width: 1 }} />\n',
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(mod, "_REPO_ROOT", tmp_path)
+        monkeypatch.setattr(mod, "_WEB_SRC", web)
+
+        assert mod.contar() == {"web/src/panel.tsx": 2}
 
     def test_la_altura_de_panel_en_clase_no_se_separa_de_su_constante(self) -> None:
         """Tres `style={{ minHeight: ALTO }}` pasaron a `min-h-[Npx]`.
@@ -367,8 +390,8 @@ class TestCspEstilosInline:
                 f"{declarada.group(1)}: se han separado"
             )
 
-    def test_el_csp_explica_por_que_sigue_unsafe_inline(self) -> None:
-        """Un relajamiento sin motivo escrito se hereda sin revisarse."""
+    def test_el_csp_explica_su_style_src(self) -> None:
+        """Lo que la política bloquea y lo que la vigila, escrito junto a ella."""
         from pathlib import Path
 
         proxy = (Path(__file__).resolve().parent.parent / "web" / "src" / "proxy.ts").read_text(

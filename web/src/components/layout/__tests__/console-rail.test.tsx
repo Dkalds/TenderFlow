@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ADMIN_ONLY_SPACES, CONSOLE_SPACES } from "@/lib/console-spaces";
+import { CONSOLE_SPACES } from "@/lib/console-spaces";
 
 const {
   pathnameRef,
@@ -57,7 +57,7 @@ vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
 // La campana de la barra móvil pide sus avisos; aquí importa dónde vive.
 vi.mock("@/hooks/use-avisos", () => ({ useAvisos: () => ({ data: { sin_leer: 0 } }) }));
 
-import { ConsoleRail } from "@/components/layout/console-rail";
+import { ConsoleRail, RAIL_WIDTH } from "@/components/layout/console-rail";
 
 // El selector de organización llega con `next/dynamic` al abrirse el menú de
 // cuenta: el primer import transforma el módulo, y con la máquina cargada pasa
@@ -109,15 +109,15 @@ describe("ConsoleRail", () => {
   });
 
   it("esconde a quien no es admin los espacios con `visibility: admin`, y sólo ésos", () => {
-    // El recuento sale de `ADMIN_ONLY_SPACES`, que se deriva de las
-    // definiciones: cuando Dirección entró como espacio de owner/admin, un
-    // número fijo aquí decía que se escondía uno cuando ya se escondían dos.
-    // Quien mira es administradora de Acme, así que Dirección (nivel
-    // `gestion`) sí sale.
+    // El recuento sale de `visibility === "admin"` en `CONSOLE_SPACES`: cuando
+    // Dirección entró como espacio de owner/admin, un número fijo aquí decía
+    // que se escondía uno cuando ya se escondían dos. Quien mira es
+    // administradora de Acme, así que Dirección (nivel `gestion`) sí sale.
+    const soloAdmin = CONSOLE_SPACES.filter((space) => space.visibility === "admin");
     renderRail("/resumen", false);
     for (const space of CONSOLE_SPACES) {
       const enlace = within(railNav()).queryByRole("link", { name: railName(space) });
-      if (ADMIN_ONLY_SPACES.has(space.key)) {
+      if (space.visibility === "admin") {
         expect(enlace, `${space.slug} no debería verse sin admin`).not.toBeInTheDocument();
       } else {
         expect(enlace, `${space.slug} debería verse`).toBeInTheDocument();
@@ -125,7 +125,7 @@ describe("ConsoleRail", () => {
     }
     // Los visibles más el monograma que lleva al resumen.
     expect(within(railNav()).getAllByRole("link")).toHaveLength(
-      CONSOLE_SPACES.length - ADMIN_ONLY_SPACES.size + 1,
+      CONSOLE_SPACES.length - soloAdmin.length + 1,
     );
   });
 
@@ -223,6 +223,13 @@ describe("ConsoleRail", () => {
     // La marca es la de `TenderFlowLogo`, no una copia en línea del trazo.
     expect(marca.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(marca.innerHTML).not.toMatch(/shadow/);
+  });
+
+  it("el ancho va en clase, atado a RAIL_WIDTH, y sin atributo style (C2.8)", () => {
+    renderRail("/resumen");
+    const nav = railNav();
+    expect(nav).toHaveClass(`w-[${RAIL_WIDTH}px]`);
+    expect(nav.hasAttribute("style")).toBe(false);
   });
 
   it("la barra móvil lleva la marca con su wordmark, sin vidrio", () => {

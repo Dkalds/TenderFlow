@@ -319,7 +319,7 @@ def _emitir_recurso(fila: ResolucionSeguida) -> int:
 # ── F1.5: cuentas objetivo ───────────────────────────────────────────────────
 
 
-def _miembros(organization_id: int, cache: dict[int, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+def _miembros(organization_id: int, cache: dict[int, list[dict[str, int]]]) -> list[dict[str, int]]:
     """Los miembros activos como seguidores. Una consulta por organización."""
     if organization_id not in cache:
         cache[organization_id] = [
@@ -351,7 +351,7 @@ def emitir_avisos_de_cuentas(ahora: datetime | None = None) -> int:
     filas = _cuentas.publicaciones_nuevas(
         desde_iso=str(desde), hasta_iso=marca, limit=LOTE_PUBLICACIONES
     )
-    miembros: dict[int, list[dict[str, Any]]] = {}
+    miembros: dict[int, list[dict[str, int]]] = {}
     emitidos = 0
     for fila in filas:
         organization_id = int(fila["organization_id"])
@@ -398,7 +398,7 @@ def emitir_vencimientos_de_cuentas() -> int:
     filas = _cuentas.vencimientos_entrando(
         dias_desde=DIAS_VENCIMIENTO - FRANJA_VENCIMIENTO_DIAS, dias_hasta=DIAS_VENCIMIENTO
     )
-    miembros: dict[int, list[dict[str, Any]]] = {}
+    miembros: dict[int, list[dict[str, int]]] = {}
     emitidos = 0
     for fila in filas:
         fecha_fin = str(fila.get("fecha_fin") or "")

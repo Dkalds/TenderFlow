@@ -127,7 +127,7 @@ async def get_report_schedule(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except OrganizationPermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
-    return ReportScheduleOut(**fila)
+    return ReportScheduleOut.model_validate(fila)
 
 
 @router.put(
@@ -177,7 +177,7 @@ async def put_report_schedule(
             "destinatarios": len(body.destinatarios or []),
         },
     )
-    return ReportScheduleOut(**fila)
+    return ReportScheduleOut.model_validate(fila)
 
 
 # ── Plantilla de tareas por etapa (F4.6) ─────────────────────────────────────

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { esValorLegalPlaceholder } from "../legal-placeholder";
+import { esNifValido, esValorLegalPlaceholder } from "../legal-placeholder";
 
 /**
  * El guard que faltaba.
@@ -68,5 +68,39 @@ describe("esValorLegalPlaceholder", () => {
 
   it("recorta antes de decidir", () => {
     expect(esValorLegalPlaceholder("  Tenderflow Analytics, S.L.  ")).toBe(false);
+  });
+
+  it("caza el domicilio que se publicó el 2026-12-02", () => {
+    expect(esValorLegalPlaceholder("Domicilio de pruebas")).toBe(true);
+  });
+});
+
+describe("esNifValido", () => {
+  // Los dos primeros son los NIF de relleno que llegaron a producción.
+  it.each<[string | undefined, string]>([
+    ["X0000000N", "el de 2026-12-02: la letra de X0000000 es la T"],
+    ["X0000000X", "el de la primera fuga"],
+    ["X0000000T", "acierta la letra, pero el cuerpo es todo ceros"],
+    ["00000000T", "DNI a ceros con su letra"],
+    ["B00000000", "CIF a ceros con su dígito"],
+    ["12345678A", "letra de control equivocada"], // pragma: allowlist secret -- NIF de prueba
+    ["B12345675", "dígito de control equivocado"],
+    ["", "vacío"],
+    [undefined, "sin definir"],
+    ["Pendiente", "texto"],
+  ])("%s no es un NIF (%s)", (valor) => {
+    expect(esNifValido(valor)).toBe(false);
+  });
+
+  it.each([
+    ["12345678Z", "DNI"],
+    ["X1234567L", "NIE"],
+    ["B12345674", "CIF con dígito de control"],
+    ["b-1234567.4", "con guiones, puntos y minúsculas"],
+    ["M1234567L", "persona física con prefijo M"],
+    ["ESB12345674", "NIF-IVA con «ES» delante"],
+    ["12345678Z​", "con un espacio de ancho cero pegado"],
+  ])("%s es un NIF (%s)", (valor) => {
+    expect(esNifValido(valor)).toBe(true);
   });
 });

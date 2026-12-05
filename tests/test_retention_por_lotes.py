@@ -96,6 +96,48 @@ def test_una_tabla_rota_no_impide_purgar_las_demas(tmp_db) -> None:
     assert _claves_restantes(db_mod) == 0
 
 
+def test_plazo_cero_no_purga_la_tabla_en_vez_de_vaciarla(tmp_db) -> None:
+    """`docs/SECURITY.md` publica 0 como «sin purga»; antes era un corte «ahora».
+
+    `rate_limits` no tiene plazo propio y se purga igual: sus claves son IPs e
+    ids de usuario, y solo esta purga borra las de quien no vuelve.
+    """
+    db_mod, _ = tmp_db
+    _insertar_claves(db_mod, 3, dias=3, prefijo="vieja")
+    hace_un_mes = (datetime.now(UTC) - timedelta(days=30)).isoformat()
+    with db_mod.connect() as c:
+        c.execute(
+            "INSERT INTO failed_extractions (fuente, created_at, resolved_at) "
+            "VALUES ('pscp', %s, %s)",
+            (hace_un_mes, hace_un_mes),
+        )
+        c.execute("INSERT INTO rate_limits (key, ts) VALUES ('login:x', 0)")
+
+    from db.retention import purgar_por_fecha
+
+    resultado = purgar_por_fecha([("idempotency_keys", "created_at", 0)], dlq_days=0, apply=True)
+
+    assert resultado == {"idempotency_keys": 0, "failed_extractions": 0, "rate_limits": 1}
+    assert _claves_restantes(db_mod) == 3
+    with db_mod.connect_read() as c:
+        assert c.execute("SELECT COUNT(*) FROM failed_extractions").fetchone()[0] == 1
+        assert c.execute("SELECT COUNT(*) FROM rate_limits").fetchone()[0] == 0
+
+
+def test_plazo_cero_de_altas_sin_verificar_no_borra_cuentas(monkeypatch) -> None:
+    from config.settings import settings
+    from scheduler import retention
+
+    def _no_debe_llamarse(*_args: Any, **_kwargs: Any) -> int:
+        raise AssertionError("con plazo 0 no se purgan las altas sin verificar")
+
+    monkeypatch.setattr(settings, "RETENTION_UNVERIFIED_SIGNUP_DAYS", 0)
+    monkeypatch.setattr(retention, "purgar_por_fecha", lambda *_a, **_k: {})
+    monkeypatch.setattr("db.email_verification.delete_stale_unverified", _no_debe_llamarse)
+
+    assert retention.run_retention(apply=True) == {"users": 0}
+
+
 def test_exigir_completa_falla_con_cualquier_menos_uno() -> None:
     from scheduler.retention import RetencionIncompleta, exigir_completa
 

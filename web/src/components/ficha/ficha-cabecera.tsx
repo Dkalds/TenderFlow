@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ExternalLink, Link2, MessageSquareText } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { DossierBoton, ExtraerPliegoBoton, OportunidadBoton } from "@/components/ficha/ficha-oportunidad";
-import { CompararBoton } from "@/components/pliego/comparacion-bandeja";
+import { CompararBoton } from "@/components/pliego/comparar-boton";
 import { ReportarDatoBoton } from "@/components/pliego/reportar-dato";
 import { RecurridoBadge } from "@/components/resoluciones-block";
 import { SeguirBoton } from "@/components/seguir-boton";

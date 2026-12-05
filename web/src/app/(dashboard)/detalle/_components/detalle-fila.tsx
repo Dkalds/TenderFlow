@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Pista } from "@/components/ui/pista";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cn, formatCompactCurrency, formatCurrency, formatDate } from "@/lib/utils";
-import { bandColor } from "../../radar/_components/radar-shared";
+import { claseFondoBanda } from "../../radar/_components/radar-shared";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { resolverCodigo } from "@/lib/procedimientos";
 import type { MergedRow } from "../_hooks/detalle-table-model";
@@ -63,7 +63,6 @@ export function DetalleFila({
   ccaaOn,
   tecOn,
   compact,
-  rowHeight,
   atenuada,
   onOpen,
   onToggleSelect,
@@ -78,7 +77,6 @@ export function DetalleFila({
   ccaaOn: boolean;
   tecOn: boolean;
   compact: boolean;
-  rowHeight: number;
   /** Refetch en curso: la página anterior sigue en pantalla, atenuada. */
   atenuada: boolean;
   onOpen: (index: number, id: string) => void;
@@ -102,8 +100,9 @@ export function DetalleFila({
           onOpen(index, row.id_externo);
         }
       }}
-      style={{ height: rowHeight }}
       className={cn(
+        // Alto en clase, no en `style`: la fila se pinta en servidor (C2.8).
+        compact ? "h-[44px]" : "h-[64px]",
         "relative cursor-pointer border-b border-divider-subtle align-top transition-colors duration-110 ease-out",
         atenuada && "opacity-60",
         open ? "bg-primary-selected" : picked ? "bg-primary-hover" : "hover:bg-primary-hover",
@@ -117,8 +116,10 @@ export function DetalleFila({
       <td className={cn("relative px-1 pl-3.5 max-md:-ml-16 max-md:w-4", celda)}>
         <span
           aria-hidden="true"
-          className="absolute inset-y-0 left-0 w-0.5 transition-colors duration-110 ease-out"
-          style={{ background: open ? bandColor(row.band) : "transparent" }}
+          className={cn(
+            "absolute inset-y-0 left-0 w-0.5 transition-colors duration-110 ease-out",
+            open ? claseFondoBanda(row.band) : "bg-transparent",
+          )}
         />
         <Checkbox
           className="diana-tactil relative mt-0.5 h-3.5 w-3.5 pointer-fine:after:absolute pointer-fine:after:-inset-1.5 pointer-fine:after:content-['']" // diana de 26 px con ratón y de 44 con el dedo
@@ -260,8 +261,7 @@ export function DetalleFila({
       <td className={cn("truncate px-1 pr-3.5 whitespace-nowrap", celda)}>
         <RotuloMovil columna="score" />
         <span
-          className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle"
-          style={{ background: bandColor(row.band) }}
+          className={cn("mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle", claseFondoBanda(row.band))}
           aria-hidden="true"
         />
         <span className="tf-tnum mr-1.5 text-tf-meta font-semibold">

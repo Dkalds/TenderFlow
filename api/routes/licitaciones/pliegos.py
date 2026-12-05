@@ -229,6 +229,9 @@ async def extract_tender_fact_sheet(
     # El nombre del closure viaja al span OTEL (``db.function``), así que se
     # elige parecido al de la función que envuelve para no romper búsquedas.
     def _extract_fact_sheet_on_demand() -> TenderFactSheetRecord:
+        from scheduler.worker import registrar_colaboradores_extraccion
+
+        registrar_colaboradores_extraccion()
         bind_budget_subject(scope_key)
         bind_budget_org(org_key)
         return extract_fact_sheet_on_demand(id_externo, model=settings.PLIEGO_FACTS_MODEL)

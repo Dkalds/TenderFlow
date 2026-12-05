@@ -31,12 +31,15 @@ worker de S5 puede invocarlo a demanda con el mismo ``run()``.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
-from typing import Any
+from collections.abc import Iterable, Mapping
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 
 from db.database import now_utc, now_utc_iso
 from db.events import (
+    EventoPendiente,
     claim_channel,
+    complete_channel,
     mark_dispatched,
     pending_events,
     release_channel,
@@ -83,6 +86,48 @@ class ResultadoDespacho:
 # ── Resolución de destinatarios ──────────────────────────────────────────────
 
 
+@dataclass
+class _CachePasada:
+    """Caché acotada a una pasada de :func:`dispatch_pending`.
+
+    Evita repetir ``get_user_by_id`` entre eventos y evita recalcular
+    :func:`_destinatarios` para cada canal (``in_app``, ``digest``, ``webhook``)
+    del mismo evento.
+    """
+
+    usuarios: dict[int, Mapping[str, object] | None] = field(default_factory=dict)
+    destinatarios_por_evento: dict[int, list[Destinatario]] = field(default_factory=dict)
+
+
+_CACHE_PASADA: ContextVar[_CachePasada | None] = ContextVar("_CACHE_PASADA", default=None)
+
+
+def _a_int(valor: object) -> int | None:
+    if isinstance(valor, bool) or valor is None:
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, str):
+        try:
+            return int(valor)
+        except ValueError:
+            return None
+    return None
+
+
+def _obtener_usuario(user_id: int) -> Mapping[str, object] | None:
+    """Lee ``users`` por id, reutilizando la lectura dentro de la misma pasada."""
+    cache = _CACHE_PASADA.get()
+    if cache is not None and user_id in cache.usuarios:
+        return cache.usuarios[user_id]
+    from db.users import get_user_by_id
+
+    usuario = get_user_by_id(user_id)
+    if cache is not None:
+        cache.usuarios[user_id] = usuario
+    return usuario
+
+
 def _usuario_a_destinatario(user_id: int, organization_id: int) -> Destinatario | None:
     """Convierte un id de usuario en destinatario, o ``None`` si no sirve.
 
@@ -91,22 +136,121 @@ def _usuario_a_destinatario(user_id: int, organization_id: int) -> Destinatario 
     con la que se indexan las notificaciones) y al email de entrega se hace
     aquí, en un solo sitio, y no en cada productor.
     """
-    from db.users import get_user_by_id
     from shared.identity import user_key_from_email
 
-    usuario = get_user_by_id(int(user_id))
+    usuario = _obtener_usuario(int(user_id))
     if usuario is None:
         return None
-    email = usuario.get("email")
+    raw_email = usuario.get("email")
+    email = str(raw_email) if raw_email else None
     return Destinatario(
         user_key=user_key_from_email(email, int(user_id)),
         organization_id=organization_id,
         user_id=int(user_id),
-        email=str(email) if email else None,
+        email=email,
     )
 
 
-def _destinatarios(evento: dict[str, Any]) -> list[Destinatario]:
+def _ids_de_pursuit(payload: Mapping[str, object]) -> list[int]:
+    ids: list[int] = []
+    responsable = _a_int(payload.get("responsible_user_id"))
+    if responsable is not None:
+        ids.append(responsable)
+    candidatos = payload.get("destinatarios")
+    if isinstance(candidatos, Iterable) and not isinstance(candidatos, str | bytes):
+        for candidato in candidatos:
+            uid = _a_int(candidato)
+            if uid is not None:
+                ids.append(uid)
+    return ids
+
+
+def _destinatarios_pursuit(
+    evento: Mapping[str, object],
+    payload: Mapping[str, object],
+    organization_id: int,
+    actor_id: int | None,
+) -> list[Destinatario]:
+    if not organization_id:
+        log.warning(
+            "event_dispatch_sin_organizacion",
+            event_id=evento.get("id"),
+            tipo=str(evento.get("event_type") or ""),
+        )
+        return []
+    vistos: set[int] = set()
+    destinatarios: list[Destinatario] = []
+    for user_id in _ids_de_pursuit(payload):
+        if user_id in vistos or user_id == actor_id:
+            continue
+        vistos.add(user_id)
+        resuelto = _usuario_a_destinatario(user_id, organization_id)
+        if resuelto is not None:
+            destinatarios.append(resuelto)
+    return destinatarios
+
+
+def _destinatario_desde_seguidor(
+    fila: object, organization_id: int, actor_id: int | None
+) -> Destinatario | None:
+    if not isinstance(fila, dict):
+        return None
+    user_key = str(fila.get("user_key") or "")
+    # Clave solo en eventos escritos antes de 2026-11-23 (los productores
+    # ya mandan solo el id); los anteriores a v129 ni siquiera traen el id,
+    # y su alerta sale sólo con clave.
+    bruto = _a_int(fila.get("user_id"))
+    if not user_key:
+        # Los productores nuevos (F1.5, F3.4, F5.1, F5.2) mandan sólo el
+        # ``user_id`` (ADR-030): la traducción a la clave de la bandeja
+        # vive aquí, en el único sitio que ya la hacía para ``pursuit.*``.
+        if bruto is None:
+            return None
+        org_fila = _a_int(fila.get("organization_id")) or organization_id or 0
+        if not org_fila:
+            return None
+        resuelto = _usuario_a_destinatario(bruto, org_fila)
+        if resuelto is not None and resuelto.user_id != actor_id:
+            return resuelto
+        return None
+    return Destinatario(
+        user_key=user_key,
+        organization_id=_a_int(fila.get("organization_id")) or organization_id or 0,
+        user_id=bruto,
+        email=str(fila["email"]) if fila.get("email") else None,
+    )
+
+
+def _deduplicar_destinatarios(candidatos: Iterable[Destinatario]) -> list[Destinatario]:
+    # La misma persona puede llegar dos veces —favorito y responsable de la
+    # oportunidad sobre el mismo expediente—; un solo aviso y una sola línea
+    # de digest por persona y organización.
+    unicos: list[Destinatario] = []
+    vistas: set[tuple[str, int]] = set()
+    for destinatario in candidatos:
+        clave = (destinatario.user_key, destinatario.organization_id)
+        if clave in vistas:
+            continue
+        vistas.add(clave)
+        unicos.append(destinatario)
+    return unicos
+
+
+def _destinatarios_seguidores(
+    payload: Mapping[str, object], organization_id: int, actor_id: int | None
+) -> list[Destinatario]:
+    filas = payload.get("seguidores")
+    if not isinstance(filas, Iterable) or isinstance(filas, str | bytes):
+        return []
+    resueltos = (
+        dest
+        for fila in filas
+        if (dest := _destinatario_desde_seguidor(fila, organization_id, actor_id)) is not None
+    )
+    return _deduplicar_destinatarios(resueltos)
+
+
+def _destinatarios(evento: EventoPendiente) -> list[Destinatario]:
     """A quién va la salida personal de este evento.
 
     Dos formas, según la familia, y las dos deliberadas:
@@ -124,84 +268,34 @@ def _destinatarios(evento: dict[str, Any]) -> list[Destinatario]:
     **Quien origina el evento nunca es destinatario**: asignarse a uno mismo o
     comentar en la propia oportunidad no genera aviso ni correo.
     """
-    payload = evento.get("payload") or {}
+    raw_payload = evento.get("payload")
+    payload: Mapping[str, object] = raw_payload if isinstance(raw_payload, Mapping) else {}
     tipo = str(evento.get("event_type") or "")
-    organization_id = int(evento.get("organization_id") or payload.get("organization_id") or 0)
-    actor = payload.get("actor_user_id")
-    actor_id = int(actor) if actor is not None else None
+    organization_id = (
+        _a_int(evento.get("organization_id")) or _a_int(payload.get("organization_id")) or 0
+    )
+    actor_id = _a_int(payload.get("actor_user_id"))
 
     if tipo.startswith("pursuit."):
-        if not organization_id:
-            log.warning("event_dispatch_sin_organizacion", event_id=evento.get("id"), tipo=tipo)
-            return []
-        ids: list[int] = []
-        responsable = payload.get("responsible_user_id")
-        if responsable is not None:
-            ids.append(int(responsable))
-        for candidato in payload.get("destinatarios") or []:
-            try:
-                ids.append(int(candidato))
-            except (TypeError, ValueError):
-                continue
-        vistos: set[int] = set()
-        destinatarios: list[Destinatario] = []
-        for user_id in ids:
-            if user_id in vistos or user_id == actor_id:
-                continue
-            vistos.add(user_id)
-            resuelto = _usuario_a_destinatario(user_id, organization_id)
-            if resuelto is not None:
-                destinatarios.append(resuelto)
-        return destinatarios
+        return _destinatarios_pursuit(evento, payload, organization_id, actor_id)
+    return _destinatarios_seguidores(payload, organization_id, actor_id)
 
-    seguidores: list[Destinatario] = []
-    for fila in payload.get("seguidores") or []:
-        if not isinstance(fila, dict):
-            continue
-        user_key = str(fila.get("user_key") or "")
-        # Clave solo en eventos escritos antes de 2026-11-23 (los productores
-        # ya mandan solo el id); los anteriores a v129 ni siquiera traen el id,
-        # y su alerta sale sólo con clave.
-        bruto = fila.get("user_id")
-        if not user_key:
-            # Los productores nuevos (F1.5, F3.4, F5.1, F5.2) mandan sólo el
-            # ``user_id`` (ADR-030): la traducción a la clave de la bandeja
-            # vive aquí, en el único sitio que ya la hacía para ``pursuit.*``.
-            if bruto is None:
-                continue
-            org_fila = int(fila.get("organization_id") or organization_id or 0)
-            if not org_fila:
-                continue
-            resuelto = _usuario_a_destinatario(int(bruto), org_fila)
-            if resuelto is not None and resuelto.user_id != actor_id:
-                seguidores.append(resuelto)
-            continue
-        seguidores.append(
-            Destinatario(
-                user_key=user_key,
-                organization_id=int(fila.get("organization_id") or organization_id or 0),
-                user_id=int(bruto) if bruto is not None else None,
-                email=str(fila["email"]) if fila.get("email") else None,
-            )
-        )
-    # La misma persona puede llegar dos veces —favorito y responsable de la
-    # oportunidad sobre el mismo expediente—; un solo aviso y una sola línea
-    # de digest por persona y organización.
-    unicos: list[Destinatario] = []
-    vistas: set[tuple[str, int]] = set()
-    for destinatario in seguidores:
-        clave = (destinatario.user_key, destinatario.organization_id)
-        if clave in vistas:
-            continue
-        vistas.add(clave)
-        unicos.append(destinatario)
-    return unicos
+
+def _destinatarios_de_evento(evento: EventoPendiente) -> list[Destinatario]:
+    """Resuelve destinatarios una sola vez por evento dentro de ``dispatch_pending``."""
+    cache = _CACHE_PASADA.get()
+    event_id = _a_int(evento.get("id"))
+    if cache is None or event_id is None:
+        return _destinatarios(evento)
+    if event_id not in cache.destinatarios_por_evento:
+        cache.destinatarios_por_evento[event_id] = _destinatarios(evento)
+    return cache.destinatarios_por_evento[event_id]
 
 
 # ── Canales ──────────────────────────────────────────────────────────────────
 
 
-def _titulo_y_cuerpo(evento: dict[str, Any], spec: EspecificacionEvento) -> tuple[str, str]:
+def _titulo_y_cuerpo(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[str, str]:
     """Texto de la notificación in-app: el título del catálogo y el detalle."""
     payload = evento.get("payload") or {}
     referencia = str(
@@ -230,7 +324,7 @@ def _titulo_y_cuerpo(evento: dict[str, Any], spec: EspecificacionEvento) -> tupl
     return titulo, cuerpo[:1000]
 
 
-def _tipo_notificacion(evento: dict[str, Any], spec: EspecificacionEvento) -> str:
+def _tipo_notificacion(evento: EventoPendiente, spec: EspecificacionEvento) -> str:
     """Valor de ``user_notifications.type`` para este evento concreto.
 
     El único de ``user_notifications`` es ``(user_id, licitacion_id, type)``
@@ -355,7 +449,7 @@ def _frecuencia_explicita_en_ajustes(
         return None
 
 
-def _webhook_apagado_por_todos(evento: dict[str, Any], spec: EspecificacionEvento) -> bool:
+def _webhook_apagado_por_todos(evento: EventoPendiente, spec: EspecificacionEvento) -> bool:
     """¿Todos los destinatarios apagaron el canal ``webhook`` de este aviso en Ajustes?
 
     Es la regla con la que la preferencia personal gobierna una suscripción de
@@ -366,7 +460,7 @@ def _webhook_apagado_por_todos(evento: dict[str, Any], spec: EspecificacionEvent
     """
     if spec.clave_ajustes is None:
         return False
-    destinatarios = _destinatarios(evento)
+    destinatarios = _destinatarios_de_evento(evento)
     if not destinatarios:
         return False
     return all(
@@ -375,7 +469,7 @@ def _webhook_apagado_por_todos(evento: dict[str, Any], spec: EspecificacionEvent
     )
 
 
-def _canal_in_app(evento: dict[str, Any], spec: EspecificacionEvento) -> int:
+def _canal_in_app(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     from db.notifications import insert_user_notification
 
     payload = evento.get("payload") or {}
@@ -383,7 +477,7 @@ def _canal_in_app(evento: dict[str, Any], spec: EspecificacionEvento) -> int:
     titulo, cuerpo = _titulo_y_cuerpo(evento, spec)
     tipo = _tipo_notificacion(evento, spec)
     escritas = 0
-    for destinatario in _destinatarios(evento):
+    for destinatario in _destinatarios_de_evento(evento):
         if not destinatario.organization_id:
             continue
         if _frecuencia_en_ajustes(destinatario, spec, "in_app") == "off":
@@ -401,7 +495,7 @@ def _canal_in_app(evento: dict[str, Any], spec: EspecificacionEvento) -> int:
     return escritas
 
 
-def _canal_digest(evento: dict[str, Any], spec: EspecificacionEvento) -> tuple[int, int]:
+def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[int, int]:
     """Correo del evento según la preferencia de cada destinatario (S4.6).
 
     Devuelve ``(filas_encoladas, correos_enviados)``.
@@ -424,7 +518,7 @@ def _canal_digest(evento: dict[str, Any], spec: EspecificacionEvento) -> tuple[i
     licitacion_id = str(payload.get("licitacion_id") or payload.get("id_externo") or "")
     encoladas = 0
     enviados = 0
-    for posicion, destinatario in enumerate(_destinatarios(evento)):
+    for posicion, destinatario in enumerate(_destinatarios_de_evento(evento)):
         modo = _frecuencia_en_ajustes(destinatario, spec, "email") or modo_email_de(
             spec.tipo, user_id=destinatario.user_id
         )
@@ -439,7 +533,7 @@ def _canal_digest(evento: dict[str, Any], spec: EspecificacionEvento) -> tuple[i
             entry_id = entry_id_de_digest(int(evento["id"]), posicion)
             if entry_id is None:
                 continue
-            store_pending_digest(
+            ok = store_pending_digest(
                 destinatario.user_key,
                 email,
                 entry_id,
@@ -448,18 +542,26 @@ def _canal_digest(evento: dict[str, Any], spec: EspecificacionEvento) -> tuple[i
                 now_utc_iso(),
                 user_id=destinatario.user_id,
             )
+            # Comprobación explícita `is False`: en producción devuelve bool;
+            # así se libera el reclamo en error real sin romper dobles de test
+            # que no devuelven valor (None).
+            if ok is False:
+                raise RuntimeError("digest_delivery_failed")
             encoladas += 1
             continue
         titulo, cuerpo = _titulo_y_cuerpo(evento, spec)
         texto, html = render_evento(titulo=titulo, cuerpo=cuerpo, licitacion_id=licitacion_id)
         from observability.alerts import enviar_email_transaccional
 
-        if enviar_email_transaccional(
+        enviado = enviar_email_transaccional(
             to_addr=email,
             subject=asunto_evento(str(payload.get("aviso_titulo") or spec.titulo), licitacion_id),
             texto=texto,
             html=html,
-        ):
+        )
+        if enviado is False:
+            raise RuntimeError("digest_delivery_failed")
+        if enviado:
             enviados += 1
     return encoladas, enviados
 
@@ -525,10 +627,8 @@ def _email_de(destinatario: Destinatario) -> str | None:
     """
     if destinatario.user_id is None:
         return None
-    from db.users import get_user_by_id
-
-    usuario = get_user_by_id(int(destinatario.user_id))
-    email = (usuario or {}).get("email")
+    usuario = _obtener_usuario(int(destinatario.user_id))
+    email = usuario.get("email") if usuario else None
     return str(email) if email else None
 
 
@@ -556,7 +656,7 @@ def _ambitos_del_webhook(organization_id: object, seguidores: object) -> list[in
     return ambitos or [None]
 
 
-def _canal_webhook(evento: dict[str, Any], spec: EspecificacionEvento) -> int:
+def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     """Entrega el evento a los webhooks suscritos. Devuelve entregas con 2xx.
 
     La salida es :func:`db.webhooks.entregar_firmado`: firmas HMAC v1 y v2,
@@ -777,7 +877,7 @@ def _encolar_digest(entrada: JsonDict, licitaciones: list[str]) -> int:
     return len(licitaciones)
 
 
-def _canal_regla(canal: Canal, evento: JsonDict, resultado: ResultadoDespacho) -> None:
+def _canal_regla(canal: Canal, evento: EventoPendiente, resultado: ResultadoDespacho) -> None:
     """Campana y digest de ``watchlist_rule.matched``, con la regla leída ahora."""
     from db.repositories.watchlist_rules import fila_de_regla
 
@@ -805,7 +905,7 @@ def _entradas_de_watchlist(payload: JsonDict) -> dict[int, JsonDict]:
     return {int(e["id"]): e for e in entradas_por_id(ids)}
 
 
-def _digest_de_watchlist(evento: JsonDict, resultado: ResultadoDespacho) -> None:
+def _digest_de_watchlist(evento: EventoPendiente, resultado: ResultadoDespacho) -> None:
     """Correo de ``watchlist_match`` según la frecuencia de cada entrada.
 
     ``daily``/``weekly`` se encolan; ``immediate`` sale en esta pasada, un
@@ -854,7 +954,7 @@ def _canal_cache() -> None:
 
 
 def _despachar_canal(
-    canal: Canal, evento: dict[str, Any], spec: EspecificacionEvento, resultado: ResultadoDespacho
+    canal: Canal, evento: EventoPendiente, spec: EspecificacionEvento, resultado: ResultadoDespacho
 ) -> None:
     if spec.tipo == "watchlist_rule.matched" and canal in ("in_app", "digest"):
         _canal_regla(canal, evento, resultado)
@@ -931,41 +1031,51 @@ def dispatch_pending(
     """
     resultado = ResultadoDespacho()
     resultado.caducados = caducar_viejos(max_age_hours)
-    for evento in pending_events(limit):
-        event_id = int(evento["id"])
-        spec = CATALOGO.get(str(evento.get("event_type") or ""))
-        if spec is None:
-            # Eventos de log (``cache.invalidated``, la señal de tecnología, lo
-            # que escriban los tests): no tienen canal, así que se marcan y
-            # salen de la cola. Sin esto, `domain_events_pending` crecería para
-            # siempre por filas que nadie va a repartir nunca.
-            mark_dispatched(event_id)
-            resultado.ignorados += 1
-            continue
-
-        fallo = False
-        for canal in spec.canales:
-            if not claim_channel(event_id, canal):
+    cache = _CachePasada()
+    token = _CACHE_PASADA.set(cache)
+    try:
+        for evento in pending_events(limit):
+            event_id = int(evento["id"])
+            spec = CATALOGO.get(str(evento.get("event_type") or ""))
+            if spec is None:
+                # Eventos de log (``cache.invalidated``, la señal de tecnología, lo
+                # que escriban los tests): no tienen canal, así que se marcan y
+                # salen de la cola. Sin esto, `domain_events_pending` crecería para
+                # siempre por filas que nadie va a repartir nunca.
+                mark_dispatched(event_id)
+                resultado.ignorados += 1
                 continue
+
+            fallo = False
             try:
-                _despachar_canal(canal, evento, spec, resultado)
-            except Exception:
-                # El reclamo se libera para que la pasada siguiente reintente
-                # SOLO este canal: los que ya salieron siguen reclamados.
-                release_channel(event_id, canal)
-                fallo = True
-                log.warning(
-                    "event_dispatch_canal_failed",
-                    event_id=event_id,
-                    canal=canal,
-                    tipo=spec.tipo,
-                    exc_info=True,
-                )
-        if fallo:
-            resultado.fallidos += 1
-            continue
-        mark_dispatched(event_id)
-        resultado.procesados += 1
+                for canal in spec.canales:
+                    if not claim_channel(event_id, canal):
+                        continue
+                    try:
+                        _despachar_canal(canal, evento, spec, resultado)
+                    except Exception:
+                        # El reclamo se libera para que la pasada siguiente reintente
+                        # SOLO este canal: los que ya salieron siguen reclamados.
+                        release_channel(event_id, canal)
+                        fallo = True
+                        log.warning(
+                            "event_dispatch_canal_failed",
+                            event_id=event_id,
+                            canal=canal,
+                            tipo=spec.tipo,
+                            exc_info=True,
+                        )
+                    else:
+                        complete_channel(event_id, canal)
+            finally:
+                cache.destinatarios_por_evento.pop(event_id, None)
+            if fallo:
+                resultado.fallidos += 1
+                continue
+            if mark_dispatched(event_id, expected_channels=spec.canales) is not False:
+                resultado.procesados += 1
+    finally:
+        _CACHE_PASADA.reset(token)
     return resultado
 
 

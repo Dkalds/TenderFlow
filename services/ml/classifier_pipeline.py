@@ -448,7 +448,7 @@ def _clave_grupo(titulo: str, descripcion: str) -> str:
     return norm
 
 
-def _fecha_clave(valor: Any) -> str | None:
+def _fecha_clave(valor: object) -> str | None:
     """Normaliza ``fecha_publicacion`` a ``YYYY-MM-DD`` (o ``None`` si no sirve).
 
     Las columnas de fecha son TEXT y admiten basura; comparar strings de
@@ -552,7 +552,6 @@ def build_dataset_rows(df: pd.DataFrame) -> list[DatasetRow]:
     else:
         return []
 
-    records = df.to_dict("records")
     # ``mask_pos`` conserva el índice del df; se recorre por posición.
     pos_flags = [bool(v) for v in mask_pos.to_numpy()]
 
@@ -569,13 +568,30 @@ def build_dataset_rows(df: pd.DataFrame) -> list[DatasetRow]:
     else:
         neg_seleccionados = set(neg_positions)
 
+    selected_positions = [
+        i for i, es_pos in enumerate(pos_flags) if es_pos or i in neg_seleccionados
+    ]
+    if not selected_positions:
+        return []
+
+    columnas_necesarias = [
+        col
+        for col, usar in (
+            ("titulo", "titulo" in df.columns),
+            ("descripcion", "descripcion" in df.columns),
+            ("cpv", has_cpv),
+            ("importe", has_importe),
+            ("organo_contratacion", use_organo),
+            ("fecha_publicacion", has_fecha),
+        )
+        if usar
+    ]
+    records = df.iloc[selected_positions][columnas_necesarias].to_dict("records")
     unlabeled_w = float(getattr(settings, "ML_PU_UNLABELED_WEIGHT", 0.5))
 
     filas: list[DatasetRow] = []
-    for i, row in enumerate(records):
+    for i, row in zip(selected_positions, records, strict=True):
         es_pos = pos_flags[i]
-        if not es_pos and i not in neg_seleccionados:
-            continue
         peso = 1.0
         if not es_pos and _is_ambiguous_neg(row):
             peso = unlabeled_w
@@ -947,6 +963,22 @@ def _parse_tecnologia_csv(value: Any) -> list[str]:
     return out
 
 
+#: Longitud máxima del texto base para el clasificador multi-tecnología.
+#: Compartida por entrenamiento (``_build_multilabel_dataset``) y predicción
+#: (``TechnologyClassifier.predict_one`` / ``predict_batch``) vía
+#: :func:`preparar_texto_tecnologia` para evitar skew train/serve.
+_TECH_TEXT_MAX_CHARS = 1000
+
+
+def preparar_texto_tecnologia(text: str) -> str:
+    """Recorta y limpia el texto base del clasificador multi-tecnología.
+
+    Garantiza paridad exacta entre entrenamiento y serving antes de añadir los
+    tokens estructurales con :func:`_augment_text`.
+    """
+    return text.strip()[:_TECH_TEXT_MAX_CHARS]
+
+
 def _build_multilabel_dataset(
     df: pd.DataFrame,
     labels: list[str],
@@ -985,18 +1017,29 @@ def _build_multilabel_dataset(
     Y = np.zeros((n_rows, len(labels)), dtype=np.int8)
     texts: list[str] = []
 
-    rows = df.to_dict("records")
+    columnas_necesarias = [
+        col
+        for col, usar in (
+            ("titulo", "titulo" in df.columns),
+            ("descripcion", "descripcion" in df.columns),
+            ("cpv", has_cpv),
+            ("importe", has_importe),
+            (label_column, has_tecnologia),
+        )
+        if usar
+    ]
+    rows = df[columnas_necesarias].to_dict("records")
     for i, row in enumerate(rows):
         titulo = str(row.get("titulo", "") or "")
         desc = str(row.get("descripcion", "") or "")
-        base = (titulo + " " + desc).strip()
+        base = preparar_texto_tecnologia(f"{titulo} {desc}")
         cpv = str(row.get("cpv", "") or "") if has_cpv else None
         importe_val = row.get("importe") if has_importe else None
         try:
             importe_f = float(importe_val) if importe_val else None
         except (TypeError, ValueError):
             importe_f = None
-        texts.append(_augment_text(base[:1000], cpv=cpv or None, importe=importe_f))
+        texts.append(_augment_text(base, cpv=cpv or None, importe=importe_f))
 
         if has_tecnologia:
             for tag in _parse_tecnologia_csv(row.get(label_column)):

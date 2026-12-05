@@ -3,6 +3,7 @@
 import { startTransition, useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { parseAsString, useQueryState } from "nuqs";
+import { useActiveOrganizationId } from "@/hooks/use-organization";
 import { useDensity } from "@/lib/density";
 import { useFilters } from "@/lib/filters";
 import { toggleValue } from "@/lib/chart-interaction";
@@ -103,6 +104,7 @@ export function DetalleView() {
   const modo = useModoInspector();
   const favoritos = useDetalleFavoritos();
   const ficha = useFichaCompleta({ modo, detailId });
+  const organizationId = useActiveOrganizationId();
 
   const queries = useDetalleQueries({
     queryParams: tabla.queryParams,
@@ -131,8 +133,9 @@ export function DetalleView() {
     rowSelection,
     alcanzables: tabla.alcanzables,
     setRowSelection,
+    organizationId,
   });
-  const { mergedRows, totalPages, selectedIds, selectedItems } = filas;
+  const { mergedRows, totalPages, selectedItems } = filas;
   const total = queries.data?.total ?? 0;
 
   // La intención del correo es de la ficha con la que se llegó: otra no la hereda.
@@ -177,11 +180,7 @@ export function DetalleView() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {intencion && detailId && (
-        <TriajeResumen
-          idExterno={detailId}
-          intencion={intencion}
-          onCerrar={cerrarTriaje}
-        />
+        <TriajeResumen idExterno={detailId} intencion={intencion} onCerrar={cerrarTriaje} />
       )}
       <div className="flex min-h-0 flex-1">
         {ficha.activa && detailId ? (
@@ -239,7 +238,6 @@ export function DetalleView() {
                 ccaas={ccaas}
                 tecnologias={tecnologias}
                 compact={compact}
-                rowHeight={compact ? 44 : 64}
                 onOpen={(index, id) => {
                   setCursor(index);
                   openDetail(id);
@@ -272,23 +270,24 @@ export function DetalleView() {
         )}
 
         <DetalleSeleccion
-          seleccionadas={selectedIds.length}
+          seleccionadas={selectedItems.length}
           todasLaPagina={filas.allPageSelected}
           onAlternarPagina={filas.toggleAllPage}
           onComparar={() => setShowComparator(true)}
           onExportar={() => void import("./detalle-seleccion").then((modulo) => modulo.descargarSeleccion(selectedItems))}
           onSeguir={() => {
-            selectedIds.forEach((id) => favoritos.seguir(id));
+            selectedItems.forEach((row) => favoritos.seguir(row.id_externo));
             setRowSelection({});
+            setShowComparator(false);
           }}
-          onLimpiar={() => setRowSelection({})}
+          onLimpiar={() => {
+            setRowSelection({});
+            setShowComparator(false);
+          }}
         />
 
         {showComparator && selectedItems.length >= 2 && (
-          <DetalleComparador
-            filas={selectedItems}
-            onClose={() => startTransition(() => setShowComparator(false))}
-          />
+          <DetalleComparador filas={selectedItems} onClose={() => startTransition(() => setShowComparator(false))} />
         )}
       </div>
     </div>

@@ -19,11 +19,17 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
-from typing import Any
+from typing import NotRequired, TypedDict
 
 from db.repositories import mercado as mercado_repo
+
+# ADR-024: ``api/routes/competitive.py`` llama directamente al repositorio;
+# los re-exports se conservan para tests de integración existentes.
+from db.repositories.mercado import concentracion_hhi as concentracion_hhi
+from db.repositories.mercado import cuota_mercado as cuota_mercado
 from db.sql_fragments import TOLERANCIA_SOBRECOSTE
 from services.competitive.batallas import (
     MIN_POR_CELDA,
@@ -85,40 +91,6 @@ def metric_scope(
     )
 
 
-def cuota_mercado(
-    *,
-    cpv_prefix: str | None = None,
-    ccaa: str | None = None,
-    desde: str | None = None,
-    limit: int = 50,
-) -> list[dict[str, Any]]:
-    """Ranking de empresas por importe adjudicado con cuota % del segmento.
-
-    La presión competitiva media (``ofertas_medias``) contextualiza la cuota:
-    dominar un segmento con 1.2 ofertas medias no es lo mismo que con 8.
-    """
-    return mercado_repo.cuota_mercado(
-        cpv_prefix=cpv_prefix,
-        ccaa=ccaa,
-        desde=desde,
-        limit=limit,
-    )
-
-
-def concentracion_hhi(*, segment_by: str = "cpv", min_contratos: int = 5) -> list[dict[str, Any]]:
-    """Índice Herfindahl-Hirschman por segmento (0-10000).
-
-    HHI = suma de (cuota_i * 100)^2. Lectura estándar: <1500 competitivo,
-    1500-2500 moderadamente concentrado, >2500 concentrado. Un segmento
-    concentrado con vencimientos próximos es una oportunidad de entrada;
-    uno competitivo exige afinar la baja (ver ``bajas``).
-
-    Un ``segment_by`` que no esté en la whitelist de segmentación lanza
-    ``ValueError``: el repositorio la valida antes de interpolar la columna.
-    """
-    return mercado_repo.concentracion_hhi(segment_by=segment_by, min_contratos=min_contratos)
-
-
 def _scope_sql(
     *,
     empresa_id: int | None = None,
@@ -172,13 +144,55 @@ def _variation(current: float, previous: float) -> float | None:
     return round((current - previous) * 100.0 / previous, 1)
 
 
+class _Desglose(TypedDict):
+    """Una fila de ``por_cpv``, ``por_ccaa`` u ``organos_principales``.
+
+    ``ccaa`` y ``organo`` repiten ``label``, y ``cpv2`` repite ``codigo`` (las
+    dos cifras, sin el prefijo «CPV»): son los nombres que leía la web antes de
+    que existiera ``label``, y cada desglose lleva solo el suyo.
+    """
+
+    codigo: str | None
+    label: str
+    contratos: int
+    importe: float
+    cuota_empresa_pct: float
+    cpv2: NotRequired[str]
+    ccaa: NotRequired[str]
+    organo: NotRequired[str]
+
+
+class _Comparacion(TypedDict):
+    """El periodo pedido frente al inmediatamente anterior de la misma duración."""
+
+    desde: str
+    hasta: str
+    anterior_desde: str
+    anterior_hasta: str
+    contratos: int
+    contratos_anterior: int
+    variacion_contratos_pct: float | None
+    importe: float
+    importe_anterior: float
+    variacion_importe_pct: float | None
+
+
+class _Concentracion(TypedDict):
+    """Peso del principal organismo y de los tres primeros sobre el alcance."""
+
+    organo_principal: str | None
+    top1_contratos_pct: float
+    top1_importe_pct: float
+    top3_importe_pct: float
+
+
 def _breakdown(
-    rows: list[dict[str, Any]],
+    rows: list[mercado_repo.Fila],
     *,
     key: str,
     code_prefix: bool = False,
     limit: int,
-) -> list[dict[str, Any]]:
+) -> list[_Desglose]:
     grouped: dict[str, dict[str, float | int]] = defaultdict(
         lambda: {"contratos": 0, "importe": 0.0}
     )
@@ -199,32 +213,31 @@ def _breakdown(
         key=lambda item: (float(item[1]["importe"]), int(item[1]["contratos"])),
         reverse=True,
     )
-    result: list[dict[str, Any]] = []
-    legacy_key = {
-        "cpv": "cpv2",
-        "ccaa": "ccaa",
-        "organo_contratacion": "organo",
-    }.get(key)
+    result: list[_Desglose] = []
     for label, values in ordered[:limit]:
-        entry: dict[str, Any] = {
+        entry: _Desglose = {
             "codigo": label if code_prefix else None,
             "label": f"CPV {label}" if code_prefix else label,
             "contratos": int(values["contratos"]),
             "importe": float(values["importe"]),
             "cuota_empresa_pct": _pct(float(values["importe"]), total),
         }
-        if legacy_key:
-            entry[legacy_key] = label
+        if key == "cpv":
+            entry["cpv2"] = label
+        elif key == "ccaa":
+            entry["ccaa"] = label
+        elif key == "organo_contratacion":
+            entry["organo"] = label
         result.append(entry)
     return result
 
 
 def _comparison_window(
-    rows: list[dict[str, Any]],
+    rows: list[mercado_repo.Fila],
     *,
     fecha_desde: date | None,
     fecha_hasta: date | None,
-) -> dict[str, Any]:
+) -> _Comparacion:
     current_end = fecha_hasta or date.today()
     current_start = fecha_desde or (current_end - timedelta(days=364))
     if current_start > current_end:
@@ -240,7 +253,13 @@ def _comparison_window(
             if (row_date := _as_date(row.get("fecha_adjudicacion"))) is not None
             and start <= row_date <= end
         ]
-        return len(scoped), sum(float(row.get("importe_adjudicado") or 0) for row in scoped)
+        # `filas.base` llega agregada por `(fecha_adjudicacion, ccaa)` con
+        # `contratos` cuando hay ventana de fechas; sin ella reutiliza
+        # `filas.actividad` (1 contrato por fila).
+        return (
+            sum(int(row.get("contratos", 1)) for row in scoped),
+            sum(float(row.get("importe_adjudicado") or 0) for row in scoped),
+        )
 
     current_count, current_amount = aggregate(current_start, current_end)
     previous_count, previous_amount = aggregate(previous_start, previous_end)
@@ -260,11 +279,11 @@ def _comparison_window(
 
 def _company_movements(
     *,
-    comparison: dict[str, Any],
-    concentration: dict[str, Any],
+    comparison: _Comparacion,
+    concentration: _Concentracion,
     pct_single: float | None,
     offer_coverage_count: int,
-    baseline_rows: list[dict[str, Any]],
+    baseline_rows: list[mercado_repo.Fila],
 ) -> list[dict[str, str]]:
     movements: list[dict[str, str]] = []
     amount_delta = comparison.get("variacion_importe_pct")
@@ -350,38 +369,48 @@ def _company_movements(
     return movements[:4]
 
 
-def perfil_empresa(
-    empresa_id: int,
+@dataclass(frozen=True)
+class _AlcancesPerfil:
+    """Los cuatro alcances del dossier: actividad, base comparable, mercado e historia."""
+
+    actividad: mercado_repo.Alcance
+    base: mercado_repo.Alcance | None
+    mercado: mercado_repo.Alcance
+    historia: mercado_repo.Alcance
+
+
+@dataclass(frozen=True)
+class _MetricasPerfil:
+    """Agregaciones derivadas de la actividad filtrada del competidor."""
+
+    totales: dict[str, object]
+    concentracion: _Concentracion
+    por_cpv: list[_Desglose]
+    por_ccaa: list[_Desglose]
+    organos_principales: list[_Desglose]
+    por_anio: list[dict[str, int | float]]
+    pct_oferta_unica: float | None
+    cobertura_ofertas_count: int
+
+
+def _resolver_alcances_perfil(
     *,
-    empresa_ids: list[int] | None = None,
-    fecha_desde: date | None = None,
-    fecha_hasta: date | None = None,
-    cpv_prefix: str | None = None,
-    ccaas: list[str] | None = None,
-    tecnologias: list[str] | None = None,
-    importe_min: float | None = None,
-    analysis_universe: AnalysisUniverse = "technology_observed",
-) -> dict[str, Any]:
-    """Return an explainable, filter-coherent competitive company dossier.
-
-    ``empresa_ids`` permite agregar el dossier de un competidor analítico
-    que el maestro todavía tiene repartido en varias identidades legales
-    (mismo nombre/NIF conectado pero sin fusionar) — el usuario nunca elige
-    cuál abrir, el dossier suma la actividad de todas.
-
-    Todas las queries sobre licitaciones/adjudicaciones usan `_scope_sql()`,
-    que aplica `exclude_duplicados_sql()` para excluir duplicados cross-fuente.
-    """
-    group_ids = sorted({empresa_id, *(empresa_ids or [])})
-    is_group = len(group_ids) > 1
-
-    # Cada alcance responde a una pregunta distinta del dossier: la actividad
-    # filtrada (con ventana), la base de comparación (mismos filtros sin
-    # ventana, para poder medir contra el periodo anterior), el mercado (sin
-    # empresa, para la posición) y la historia (solo empresa y universo).
-    scope_alcance = _scope_sql(
+    empresa_id: int,
+    group_ids: list[int],
+    is_group: bool,
+    fecha_desde: date | None,
+    fecha_hasta: date | None,
+    cpv_prefix: str | None,
+    ccaas: list[str] | None,
+    tecnologias: list[str] | None,
+    importe_min: float | None,
+    analysis_universe: AnalysisUniverse,
+) -> _AlcancesPerfil:
+    """Construye los cuatro alcances coherentes del dossier del competidor."""
+    ids_grupo = group_ids if is_group else None
+    actividad = _scope_sql(
         empresa_id=empresa_id,
-        empresa_ids=group_ids if is_group else None,
+        empresa_ids=ids_grupo,
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta,
         cpv_prefix=cpv_prefix,
@@ -390,16 +419,22 @@ def perfil_empresa(
         importe_min=importe_min,
         analysis_universe=analysis_universe,
     )
-    baseline_alcance = _scope_sql(
-        empresa_id=empresa_id,
-        empresa_ids=group_ids if is_group else None,
-        cpv_prefix=cpv_prefix,
-        ccaas=ccaas,
-        tecnologias=tecnologias,
-        importe_min=importe_min,
-        analysis_universe=analysis_universe,
+    # Sin ventana de fechas la base es la misma actividad: el repositorio
+    # reutiliza esas filas en vez de repetir la consulta.
+    base = (
+        None
+        if fecha_desde is None and fecha_hasta is None
+        else _scope_sql(
+            empresa_id=empresa_id,
+            empresa_ids=ids_grupo,
+            cpv_prefix=cpv_prefix,
+            ccaas=ccaas,
+            tecnologias=tecnologias,
+            importe_min=importe_min,
+            analysis_universe=analysis_universe,
+        )
     )
-    market_alcance = _scope_sql(
+    mercado = _scope_sql(
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta,
         cpv_prefix=cpv_prefix,
@@ -408,48 +443,43 @@ def perfil_empresa(
         importe_min=importe_min,
         analysis_universe=analysis_universe,
     )
-    history_alcance = _scope_sql(
+    historia = _scope_sql(
         empresa_id=empresa_id,
-        empresa_ids=group_ids if is_group else None,
+        empresa_ids=ids_grupo,
         analysis_universe=analysis_universe,
     )
-    filas = mercado_repo.filas_perfil_empresa(
-        group_ids,
-        alcance=scope_alcance,
-        # Sin ventana de fechas la base es la misma actividad: el repositorio
-        # reutiliza esas filas en vez de repetir la consulta.
-        alcance_base=None if fecha_desde is None and fecha_hasta is None else baseline_alcance,
-        alcance_mercado=market_alcance,
-        alcance_historia=history_alcance,
-    )
-    identity_rows = filas.identidades
-    history_rows = filas.historia
-    scope_rows = filas.actividad
-    baseline_rows = filas.base
-    position_rows = filas.posicion
-    ute_identity_rows = filas.utes
-    ute_activity_rows = filas.actividad_utes
-    ute_miembros_rows = filas.miembros_utes
+    return _AlcancesPerfil(actividad=actividad, base=base, mercado=mercado, historia=historia)
 
+
+def _resolver_identidad_empresa(
+    empresa_id: int,
+    identity_rows: list[mercado_repo.Fila],
+    *,
+    is_group: bool,
+) -> dict[str, object]:
+    """Resuelve los datos de cabecera de una empresa o grupo analítico."""
     primary_identity = next(
         (row for row in identity_rows if row.get("empresa_id") == empresa_id),
         None,
     )
-    identity = (
-        primary_identity
-        or (identity_rows[0] if identity_rows else None)
-        or {
-            "empresa_id": empresa_id,
-            "nombre_canonico": f"Empresa {empresa_id}",
-            "nif_canonico": None,
-            "es_ute": 0,
-            "grupo": None,
-        }
+    identity: dict[str, object] = (
+        dict(primary_identity)
+        if primary_identity is not None
+        else (
+            dict(identity_rows[0])
+            if identity_rows
+            else {
+                "empresa_id": empresa_id,
+                "nombre_canonico": f"Empresa {empresa_id}",
+                "nif_canonico": None,
+                "es_ute": 0,
+                "grupo": None,
+            }
+        )
     )
     if is_group and identity_rows:
         # Agregado: NIF solo se muestra si todas las identidades comparten el
-        # mismo (si no, ambigüo mostrar uno); es_ute/grupo se toman de
-        # cualquiera de las identidades que lo tenga.
+        # mismo; es_ute/grupo se toman de cualquiera de las identidades que lo tenga.
         distinct_nifs = {row["nif_canonico"] for row in identity_rows if row.get("nif_canonico")}
         identity = {
             **identity,
@@ -457,7 +487,57 @@ def perfil_empresa(
             "es_ute": any(bool(row.get("es_ute")) for row in identity_rows),
             "grupo": next((row.get("grupo") for row in identity_rows if row.get("grupo")), None),
         }
-    history = history_rows[0]
+    return {
+        "empresa_id": empresa_id,
+        "nombre": identity.get("nombre_canonico") or f"Empresa {empresa_id}",
+        "nif": identity.get("nif_canonico"),
+        "es_ute": bool(identity.get("es_ute")),
+        "grupo": identity.get("grupo"),
+    }
+
+
+def _agregar_por_anio(scope_rows: list[mercado_repo.Fila]) -> list[dict[str, int | float]]:
+    """Agrupa contratos e importe adjudicado por año natural."""
+    years: dict[int, dict[str, float | int]] = defaultdict(lambda: {"contratos": 0, "importe": 0.0})
+    for row in scope_rows:
+        row_date = _as_date(row.get("fecha_adjudicacion"))
+        if row_date is None:
+            continue
+        years[row_date.year]["contratos"] = int(years[row_date.year]["contratos"]) + 1
+        years[row_date.year]["importe"] = float(years[row_date.year]["importe"]) + float(
+            row.get("importe_adjudicado") or 0
+        )
+    return [
+        {
+            "anio": year,
+            "contratos": int(values["contratos"]),
+            "importe": float(values["importe"]),
+        }
+        for year, values in sorted(years.items())
+    ]
+
+
+def _calcular_concentracion(
+    organ_rows: list[_Desglose],
+    *,
+    total_contracts: int,
+    total_amount: float,
+) -> _Concentracion:
+    """Peso del principal organismo y de los tres primeros sobre el alcance."""
+    top_org = organ_rows[0] if organ_rows else None
+    top3_amount = sum(float(row["importe"]) for row in organ_rows[:3])
+    return {
+        "organo_principal": top_org["label"] if top_org else None,
+        "top1_contratos_pct": (
+            _pct(float(top_org["contratos"]), float(total_contracts)) if top_org else 0.0
+        ),
+        "top1_importe_pct": _pct(float(top_org["importe"]), total_amount) if top_org else 0.0,
+        "top3_importe_pct": _pct(top3_amount, total_amount),
+    }
+
+
+def _agregar_metricas_perfil(scope_rows: list[mercado_repo.Fila]) -> _MetricasPerfil:
+    """Calcula totales, concentración y desgloses sobre la actividad filtrada."""
     amounts = [
         float(row["importe_adjudicado"])
         for row in scope_rows
@@ -474,6 +554,7 @@ def perfil_empresa(
         for row in scope_rows
         if (parsed := _as_date(row.get("fecha_adjudicacion"))) is not None
     ]
+
     cpv_rows = _breakdown(scope_rows, key="cpv", code_prefix=True, limit=10)
     ccaa_rows = _breakdown(scope_rows, key="ccaa", limit=20)
     organ_rows = _breakdown(scope_rows, key="organo_contratacion", limit=10)
@@ -482,47 +563,49 @@ def perfil_empresa(
     pct_single = (
         _pct(float(sum(value <= 1 for value in offers)), float(len(offers))) if offers else None
     )
-
-    top_org = organ_rows[0] if organ_rows else None
-    top3_amount = sum(float(row["importe"]) for row in organ_rows[:3])
-    concentration = {
-        "organo_principal": top_org["label"] if top_org else None,
-        "top1_contratos_pct": (
-            _pct(float(top_org["contratos"]), float(total_contracts)) if top_org else 0.0
-        ),
-        "top1_importe_pct": (_pct(float(top_org["importe"]), total_amount) if top_org else 0.0),
-        "top3_importe_pct": _pct(top3_amount, total_amount),
-    }
-
-    years: dict[int, dict[str, float | int]] = defaultdict(lambda: {"contratos": 0, "importe": 0.0})
-    for row in scope_rows:
-        row_date = _as_date(row.get("fecha_adjudicacion"))
-        if row_date is None:
-            continue
-        years[row_date.year]["contratos"] = int(years[row_date.year]["contratos"]) + 1
-        years[row_date.year]["importe"] = float(years[row_date.year]["importe"]) + float(
-            row.get("importe_adjudicado") or 0
-        )
-    year_rows = [
-        {
-            "anio": year,
-            "contratos": int(values["contratos"]),
-            "importe": float(values["importe"]),
-        }
-        for year, values in sorted(years.items())
-    ]
-
-    comparison = _comparison_window(
-        baseline_rows,
-        fecha_desde=fecha_desde,
-        fecha_hasta=fecha_hasta,
+    concentration = _calcular_concentracion(
+        organ_rows, total_contracts=total_contracts, total_amount=total_amount
     )
-    position = position_rows[0] if position_rows else {}
+
+    totales: dict[str, object] = {
+        "contratos": total_contracts,
+        "importe_total": total_amount,
+        "importe_mediano": float(median(amounts)) if amounts else None,
+        "ofertas_medias": round(sum(offers) / len(offers), 1) if offers else None,
+        "baja_media_pct": round(sum(discounts) / len(discounts), 1) if discounts else None,
+        "pct_oferta_unica": pct_single,
+        "cobertura_ofertas_pct": _pct(float(len(offers)), float(total_contracts)),
+        "primera_adjudicacion": min(valid_dates).isoformat() if valid_dates else None,
+        "ultima_adjudicacion": max(valid_dates).isoformat() if valid_dates else None,
+        "organos": len(
+            {row["organo_contratacion"] for row in scope_rows if row.get("organo_contratacion")}
+        ),
+        "territorios": len({row["ccaa"] for row in scope_rows if row.get("ccaa")}),
+        "familias_cpv": len({str(row["cpv"])[:2] for row in scope_rows if row.get("cpv")}),
+    }
+    return _MetricasPerfil(
+        totales=totales,
+        concentracion=concentration,
+        por_cpv=cpv_rows,
+        por_ccaa=ccaa_rows,
+        organos_principales=organ_rows,
+        por_anio=_agregar_por_anio(scope_rows),
+        pct_oferta_unica=pct_single,
+        cobertura_ofertas_count=len(offers),
+    )
+
+
+def _construir_participaciones_ute(
+    ute_identity_rows: list[mercado_repo.Fila],
+    ute_activity_rows: list[mercado_repo.Fila],
+    ute_miembros_rows: list[mercado_repo.Fila],
+) -> list[dict[str, object]]:
+    """Cruza UTEs, sus miembros y su actividad adjudicada dentro del alcance."""
     activity_by_ute = {int(row["ute_empresa_id"]): row for row in ute_activity_rows}
     miembros_by_ute: dict[int, list[str]] = defaultdict(list)
     for row in ute_miembros_rows:
         miembros_by_ute[int(row["ute_empresa_id"])].append(str(row["nombre_canonico"]))
-    participaciones_ute = [
+    return [
         {
             "ute_empresa_id": int(row["ute_empresa_id"]),
             "ute_nombre": row["ute_nombre"],
@@ -536,40 +619,62 @@ def perfil_empresa(
         }
         for row in ute_identity_rows
     ]
+
+
+def _contratos_recientes(scope_rows: list[mercado_repo.Fila]) -> list[dict[str, object]]:
+    """Las 12 adjudicaciones más recientes del alcance, con su baja comparable."""
+    return [
+        {
+            "licitacion_id": row["licitacion_id"],
+            "titulo": row.get("titulo"),
+            "organo_contratacion": row.get("organo_contratacion"),
+            "fecha_adjudicacion": row.get("fecha_adjudicacion"),
+            "importe_adjudicado": row.get("importe_adjudicado"),
+            "baja_pct": _baja_pct(row),
+        }
+        for row in sorted(
+            scope_rows,
+            key=lambda item: str(item.get("fecha_adjudicacion") or ""),
+            reverse=True,
+        )[:12]
+    ]
+
+
+def _construir_dossier_empresa(
+    *,
+    empresa_id: int,
+    group_ids: list[int],
+    is_group: bool,
+    filas: mercado_repo.FilasPerfil,
+    metricas: _MetricasPerfil,
+    fecha_desde: date | None,
+    fecha_hasta: date | None,
+    cpv_prefix: str | None,
+    ccaas: list[str] | None,
+    tecnologias: list[str] | None,
+    importe_min: float | None,
+    analysis_universe: AnalysisUniverse,
+) -> dict[str, object]:
+    """Ensambla el diccionario del dossier competitivo a partir de filas y métricas."""
+    history = filas.historia[0]
+    position = filas.posicion[0] if filas.posicion else {}
+    comparison = _comparison_window(
+        filas.base,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+    )
     movements = _company_movements(
         comparison=comparison,
-        concentration=concentration,
-        pct_single=pct_single,
-        offer_coverage_count=len(offers),
-        baseline_rows=baseline_rows,
+        concentration=metricas.concentracion,
+        pct_single=metricas.pct_oferta_unica,
+        offer_coverage_count=metricas.cobertura_ofertas_count,
+        baseline_rows=filas.base,
     )
-    recent_contracts = []
-    for row in sorted(
-        scope_rows,
-        key=lambda item: str(item.get("fecha_adjudicacion") or ""),
-        reverse=True,
-    )[:12]:
-        recent_contracts.append(
-            {
-                "licitacion_id": row["licitacion_id"],
-                "titulo": row.get("titulo"),
-                "organo_contratacion": row.get("organo_contratacion"),
-                "fecha_adjudicacion": row.get("fecha_adjudicacion"),
-                "importe_adjudicado": row.get("importe_adjudicado"),
-                "baja_pct": _baja_pct(row),
-            }
-        )
-    acta = perfil_por_criterio(group_ids) if identity_rows else None
+    acta = perfil_por_criterio(group_ids) if filas.identidades else None
     return {
-        "_exists": bool(identity_rows),
+        "_exists": bool(filas.identidades),
         "puntuaciones_acta": acta.model_dump() if acta else None,
-        "empresa": {
-            "empresa_id": empresa_id,
-            "nombre": identity.get("nombre_canonico") or f"Empresa {empresa_id}",
-            "nif": identity.get("nif_canonico"),
-            "es_ute": bool(identity.get("es_ute")),
-            "grupo": identity.get("grupo"),
-        },
+        "empresa": _resolver_identidad_empresa(empresa_id, filas.identidades, is_group=is_group),
         "scope": {
             "fecha_desde": fecha_desde.isoformat() if fecha_desde else None,
             "fecha_hasta": fecha_hasta.isoformat() if fecha_hasta else None,
@@ -585,22 +690,7 @@ def perfil_empresa(
             "primera_adjudicacion": history.get("primera_adjudicacion"),
             "ultima_adjudicacion": history.get("ultima_adjudicacion"),
         },
-        "totales": {
-            "contratos": total_contracts,
-            "importe_total": total_amount,
-            "importe_mediano": float(median(amounts)) if amounts else None,
-            "ofertas_medias": round(sum(offers) / len(offers), 1) if offers else None,
-            "baja_media_pct": round(sum(discounts) / len(discounts), 1) if discounts else None,
-            "pct_oferta_unica": pct_single,
-            "cobertura_ofertas_pct": _pct(float(len(offers)), float(total_contracts)),
-            "primera_adjudicacion": min(valid_dates).isoformat() if valid_dates else None,
-            "ultima_adjudicacion": max(valid_dates).isoformat() if valid_dates else None,
-            "organos": len(
-                {row["organo_contratacion"] for row in scope_rows if row.get("organo_contratacion")}
-            ),
-            "territorios": len({row["ccaa"] for row in scope_rows if row.get("ccaa")}),
-            "familias_cpv": len({str(row["cpv"])[:2] for row in scope_rows if row.get("cpv")}),
-        },
+        "totales": metricas.totales,
         "posicion_mercado": {
             "rank": int(position["rank"]) if position.get("rank") is not None else None,
             "empresas": int(position.get("empresas") or 0),
@@ -612,16 +702,78 @@ def perfil_empresa(
             "importe_segmento": float(position.get("importe_segmento") or 0),
         },
         "comparacion": comparison,
-        "concentracion_clientes": concentration,
-        "por_cpv": cpv_rows,
-        "por_ccaa": ccaa_rows,
-        "organos_principales": organ_rows,
-        "por_anio": year_rows,
+        "concentracion_clientes": metricas.concentracion,
+        "por_cpv": metricas.por_cpv,
+        "por_ccaa": metricas.por_ccaa,
+        "organos_principales": metricas.organos_principales,
+        "por_anio": metricas.por_anio,
         "movimientos": movements,
-        "contratos_recientes": recent_contracts,
-        "participaciones_ute": participaciones_ute,
-        **_cortes_f35(scope_rows),
+        "contratos_recientes": _contratos_recientes(filas.actividad),
+        "participaciones_ute": _construir_participaciones_ute(
+            filas.utes, filas.actividad_utes, filas.miembros_utes
+        ),
+        **_cortes_f35(filas.actividad),
     }
+
+
+def perfil_empresa(
+    empresa_id: int,
+    *,
+    empresa_ids: list[int] | None = None,
+    fecha_desde: date | None = None,
+    fecha_hasta: date | None = None,
+    cpv_prefix: str | None = None,
+    ccaas: list[str] | None = None,
+    tecnologias: list[str] | None = None,
+    importe_min: float | None = None,
+    analysis_universe: AnalysisUniverse = "technology_observed",
+) -> dict[str, object]:
+    """Return an explainable, filter-coherent competitive company dossier.
+
+    ``empresa_ids`` permite agregar el dossier de un competidor analítico
+    que el maestro todavía tiene repartido en varias identidades legales
+    (mismo nombre/NIF conectado pero sin fusionar) — el usuario nunca elige
+    cuál abrir, el dossier suma la actividad de todas.
+
+    Todas las queries sobre licitaciones/adjudicaciones usan `_scope_sql()`,
+    que aplica `exclude_duplicados_sql()` para excluir duplicados cross-fuente.
+    """
+    group_ids: list[int] = sorted({empresa_id, *(empresa_ids or [])})
+    is_group = len(group_ids) > 1
+    alcances = _resolver_alcances_perfil(
+        empresa_id=empresa_id,
+        group_ids=group_ids,
+        is_group=is_group,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        cpv_prefix=cpv_prefix,
+        ccaas=ccaas,
+        tecnologias=tecnologias,
+        importe_min=importe_min,
+        analysis_universe=analysis_universe,
+    )
+    filas = mercado_repo.filas_perfil_empresa(
+        group_ids,
+        alcance=alcances.actividad,
+        alcance_base=alcances.base,
+        alcance_mercado=alcances.mercado,
+        alcance_historia=alcances.historia,
+    )
+    metricas = _agregar_metricas_perfil(filas.actividad)
+    return _construir_dossier_empresa(
+        empresa_id=empresa_id,
+        group_ids=group_ids,
+        is_group=is_group,
+        filas=filas,
+        metricas=metricas,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        cpv_prefix=cpv_prefix,
+        ccaas=ccaas,
+        tecnologias=tecnologias,
+        importe_min=importe_min,
+        analysis_universe=analysis_universe,
+    )
 
 
 def _baja_pct(row: Mapping[str, float | None]) -> float | None:
@@ -640,7 +792,7 @@ def _baja_pct(row: Mapping[str, float | None]) -> float | None:
     return (1.0 - float(adjudicado) / float(presupuesto)) * 100
 
 
-def _cortes_f35(scope_rows: list[dict[str, Any]]) -> dict[str, Any]:
+def _cortes_f35(scope_rows: list[mercado_repo.Fila]) -> dict[str, object]:
     """F3.5 — los cortes por procedimiento y por tramo sobre la actividad filtrada.
 
     `corte_por_tramo` agrupa por ``importe``, el de licitación (el tramo LCSP
@@ -673,7 +825,7 @@ def listar_adjudicaciones_empresa(
     limit: int = 25,
     offset: int = 0,
     analysis_universe: AnalysisUniverse = "technology_observed",
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """Return the company's real awards with server-side filtering and pagination.
 
     ``empresa_ids`` agrega las adjudicaciones de varias identidades del

@@ -19,7 +19,9 @@ from datetime import date, datetime
 from typing import Any, get_args
 
 from db.repositories.base import csv_values
+from db.repositories.pursuit_tasks import TareaAgendaRow
 from db.repositories.pursuits import AgendaPursuitRow
+from db.repositories.renovaciones import FilaRenovacion
 from services.cartera import ContratoCartera
 from services.competitive.renovaciones import proximas_renovaciones
 from shared.dates import a_fecha, hora_local_de_plazo
@@ -277,7 +279,7 @@ def _tarea_item(
 
 def _agenda_tareas(
     pursuit_rows: Sequence[AgendaPursuitRow],
-    tarea_rows: list[dict[str, Any]],
+    tarea_rows: Sequence[TareaAgendaRow],
     hoy: date,
 ) -> list[PipelineAgendaItem]:
     """Las tareas abiertas, más la ``next_action`` manual de quien no tiene ninguna.
@@ -435,7 +437,7 @@ def _agenda_renovaciones(
     regla «gana la más próxima» siga valiendo sobre el conjunto.
     """
     regiones: list[str | None] = [*ccaas] if ccaas else [None]
-    rows: list[dict[str, Any]] = []
+    rows: list[FilaRenovacion] = []
     for region in regiones:
         rows.extend(
             proximas_renovaciones(

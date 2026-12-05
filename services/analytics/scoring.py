@@ -43,27 +43,118 @@ y el modelo con su explicación solo para las que se devuelven.
 
 from __future__ import annotations
 
-import sys
-from collections.abc import Sequence
-from dataclasses import dataclass, field
-from typing import Any, NamedTuple
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
-from pydantic import BaseModel, Field, model_validator
 
 from config import settings
-from config.scoring_weights import dimension_weights
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from observability.logging import get_logger
 from services.ambito_mercado import AmbitoMercado, resolver_ambito
-from services.analytics.affinity import PortfolioOrigen, resolve_portfolio, score_affinity_batch
-from services.analytics.scoring_explicacion import HechosDeFila, explicar
+from services.analytics._scoring_core import (
+    _SUMA_COMPENSADA as _SUMA_COMPENSADA,
+)
+from services.analytics._scoring_core import (
+    ANULACION_MINIMO_EXPEDIENTES as ANULACION_MINIMO_EXPEDIENTES,
+)
+from services.analytics._scoring_core import (
+    ANULACION_UMBRAL as ANULACION_UMBRAL,
+)
+from services.analytics._scoring_core import (
+    FLAG_ANULACION as FLAG_ANULACION,
+)
+from services.analytics._scoring_core import (
+    FilaPuntuada as FilaPuntuada,
+)
+from services.analytics._scoring_core import (
+    ScoringProfile as ScoringProfile,
+)
+from services.analytics._scoring_core import (
+    _acotar_01 as _acotar_01,
+)
+from services.analytics._scoring_core import (
+    _baja_esperada as _baja_esperada,
+)
+from services.analytics._scoring_core import (
+    _band as _band,
+)
+from services.analytics._scoring_core import (
+    _Bools as _Bools,
+)
+from services.analytics._scoring_core import (
+    _columna_float as _columna_float,
+)
+from services.analytics._scoring_core import (
+    _dias_hasta_limite as _dias_hasta_limite,
+)
+from services.analytics._scoring_core import (
+    _effective_weights as _effective_weights,
+)
+from services.analytics._scoring_core import (
+    _Floats as _Floats,
+)
+from services.analytics._scoring_core import (
+    _media_ofertas as _media_ofertas,
+)
+from services.analytics._scoring_core import (
+    _opcionales as _opcionales,
+)
+from services.analytics._scoring_core import (
+    _organo_anula as _organo_anula,
+)
+from services.analytics._scoring_core import (
+    _Puntuaciones as _Puntuaciones,
+)
+from services.analytics._scoring_core import (
+    _puntuar as _puntuar,
+)
+from services.analytics._scoring_core import (
+    _redondear_2 as _redondear_2,
+)
+from services.analytics._scoring_core import (
+    _score_entero as _score_entero,
+)
+from services.analytics._scoring_core import (
+    _score_row as _score_row,
+)
+from services.analytics._scoring_core import (
+    _ScoringContext as _ScoringContext,
+)
+from services.analytics._scoring_core import (
+    _sumar_como_python as _sumar_como_python,
+)
+from services.analytics._scoring_core import (
+    _valores as _valores,
+)
+from services.analytics._scoring_core import (
+    tasa_anulacion as tasa_anulacion,
+)
+from services.analytics._scoring_models import (
+    ScoredOpportunity as ScoredOpportunity,
+)
+from services.analytics._scoring_models import (
+    ScoringFilters as ScoringFilters,
+)
+from services.analytics._scoring_models import (
+    ScoringPreview as ScoringPreview,
+)
+from services.analytics._scoring_models import (
+    ScoringPreviewItem as ScoringPreviewItem,
+)
+from services.analytics._scoring_models import (
+    ScoringResult as ScoringResult,
+)
+from services.analytics._scoring_models import (
+    ScoringSignalsHealth as ScoringSignalsHealth,
+)
+from services.analytics._scoring_models import (
+    _build_signals_health,
+    _oportunidades,
+)
+from services.analytics.affinity import resolve_portfolio, score_affinity_batch
 from services.analytics.scoring_signals import (
-    ORIGEN_DESCONOCIDO,
-    SIGNAL_ERROR,
-    CompetenciaStats,
     ImportePercentiles,
     MargenStats,
     con_p50_del_lote,
@@ -71,369 +162,14 @@ from services.analytics.scoring_signals import (
     load_importe_percentiles,
     load_margen_stats,
 )
-from shared.cpv import cpv4 as _cpv4
+from shared.cpv import cpv4
 from shared.dto import OrganizationSettings
-from shared.identidad_placsp import expediente_natural
 
 log = get_logger(__name__)
 
-# ── F1.4: riesgo de anulación o desierto ────────────────────────────────────
-#: Clave del peso de la penalización en `SCORING_WEIGHTS` / perfil, y nombre
-#: del flag que emite. Son la misma cadena a propósito: el perfil la pone a
-#: cero con el mismo nombre que el usuario ve en la tarjeta.
-FLAG_ANULACION = "organo_anula_frecuente"
-
-#: Expedientes resueltos mínimos para publicar una tasa. Por debajo no hay
-#: señal (y la fila no lleva el flag): con cinco expedientes, uno anulado es
-#: un 20 % que no dice nada del órgano.
-ANULACION_MINIMO_EXPEDIENTES = 10
-
-#: Tasa a partir de la cual el órgano «anula a menudo». La media del corpus
-#: ronda el 5-10 %; un 25 % es uno de cada cuatro expedientes que no llega a
-#: contrato, y ahí preparar la oferta es una apuesta distinta.
-ANULACION_UMBRAL = 0.25
-
-
-def tasa_anulacion(
-    organo: Any,
-    cpv: Any,
-    tasas: dict[tuple[str, str], tuple[int, int]],
-) -> tuple[float, int] | None:
-    """``(tasa, n)`` que aplica a una fila, o ``None`` si no hay muestra.
-
-    Primero el órgano en ese CPV-4 —anular obras no dice lo mismo que anular
-    servicios de TI—, y si ese cruce no llega al mínimo, el órgano entero. Por
-    debajo del mínimo en los dos, ``None``: sin señal, nunca una tasa de tres
-    expedientes presentada como si fuera un hábito del órgano.
-    """
-    from db.repositories.tasas_anulacion import TODAS, clave_organo
-
-    clave = clave_organo(organo if pd.notna(organo) else None)
-    if clave is None:
-        return None
-    candidatos = []
-    cpv4 = _cpv4(cpv)
-    if cpv4 is not None:
-        candidatos.append((clave, cpv4))
-    candidatos.append((clave, TODAS))
-    for par in candidatos:
-        conteo = tasas.get(par)
-        if conteo is None:
-            continue
-        n, fallidos = conteo
-        if n >= ANULACION_MINIMO_EXPEDIENTES:
-            return fallidos / n, n
-    return None
-
-
 _repo = AggregateRepository()
-
-
-# ---------------------------------------------------------------------------
-# DTOs (shape estable: solo cambian las keys internas de ``desglose``)
-# ---------------------------------------------------------------------------
-
-
-class ScoringFilters(BaseModel):
-    """Query filters for scoring."""
-
-    min_score: int = 0
-    limit: int = 50
-    band: str | None = None
-    # El filtro se aplica en SQL, sobre el universo puntuable, y no en el
-    # cliente sobre el top-N ya cortado: el Radar filtraba el top-24 global por
-    # `tecnologia` en el navegador, y como el corpus vivo tiene 13 licitaciones
-    # SAP entre 1.643, la bandeja filtrada salía vacía mientras la cabecera
-    # seguía prometiendo "top-24 de SAP" (ADR-014, invariante 1).
-    tecnologia: str | None = None
-    # Page-aligned mode: cuando viene, se puntúan EXACTAMENTE esas licitaciones
-    # (las filas visibles del listado) y se ignoran min_score/band/limit. El
-    # listado paginado/ordenado/filtrado decide qué ids; el scoring solo se alinea.
-    ids: list[str] | None = None
-    # Saca del ranking lo que el usuario ya descartó, ANTES de ordenar y cortar,
-    # para que el top-N se rellene con las siguientes. Filtrarlas en el cliente
-    # dejaba la bandeja vacía a quien triaba las 24: las descartadas seguían
-    # ocupando su plaza en el corte. Opt-in: solo el Radar lo pide.
-    exclude_dismissed: bool = False
-
-
-class ScoredOpportunity(BaseModel):
-    """Single scored opportunity."""
-
-    id_externo: str
-    titulo: str | None = None
-    organo_contratacion: str | None = None
-    importe: float | None = None
-    # Campos que pinta la tarjeta del Radar. Sin ellos, consumir este ranking
-    # obligaba a rehidratar cada id contra el listado —y el único endpoint de
-    # hidratación por ids exige API key, no sesión—, así que el Radar acababa
-    # ordenando "las 24 abiertas más recientes" en vez del top-N del mercado.
-    # Todos salen de `_SCORING_COLS`, que ya los seleccionaba salvo
-    # `ml_tech_principal` (añadido a la proyección con este cambio).
-    fecha_limite: str | None = None
-    tecnologia: str | None = None
-    fecha_publicacion: str | None = None
-    cpv: str | None = None
-    ccaa: str | None = None
-    ml_tech_principal: str | None = None
-    url: str | None = None
-    # Fuente de ingesta de la licitación ('placsp', 'ted', 'pscp'…). Acompaña a
-    # `url`: el inspector etiquetaba ese enlace como «Ver en PLACSP» para todas,
-    # y con TED o PSCP apunta a otro portal.
-    fuente: str | None = None
-    estado: str | None = None
-    # Campos ADITIVOS (F1.7): código CODICE crudo; la etiqueta legible sale de
-    # `GET /meta/filters` para que el Radar no guarde su propia copia.
-    procedimiento: str | None = None
-    tramitacion: str | None = None
-    score: int
-    band: str
-    risk_flags: list[str] = Field(default_factory=list)
-    desglose: dict[str, float] = Field(default_factory=dict)
-    # Campo ADITIVO (F1.3): el mismo cálculo en castellano, tres o cuatro
-    # frases. Se genera en backend con plantillas —sin LLM— para que la
-    # consola no tenga que interpretar el desglose por su cuenta y para que
-    # las frases sean idénticas en la tarjeta, el inspector y el PDF.
-    explicacion: list[str] = Field(default_factory=list)
-
-    # El número que publica el órgano, sin la clave interna: lo mismo que
-    # `LicitacionSummary.expediente`, para que el Radar no enseñe `placsp:…:…`.
-    expediente: str | None = None
-
-    @model_validator(mode="after")
-    def _expediente_desde_id(self) -> ScoredOpportunity:
-        if self.expediente is None:
-            self.expediente = expediente_natural(self.id_externo)
-        return self
-
-
-class ScoringSignalsHealth(BaseModel):
-    """De qué estaba hecho el score de esta respuesta.
-
-    Una señal caída y una señal sin datos producen el mismo resultado —todas
-    las filas neutrales en esa dimensión— y hasta ahora eso no se distinguía
-    de un score sano desde fuera: la señal de margen estuvo muerta semanas
-    porque su query fallaba y el ``except`` devolvía stats vacías. Que el
-    estado viaje con los datos es lo que convierte esa avería en algo visible
-    en la UI en vez de en un ranking silenciosamente peor.
-    """
-
-    competencia: str = Field(description="ok | vacia | error")
-    margen: str = Field(description="ok | vacia | error")
-    # Campo ADITIVO (2026-09): `margen` dice si la señal funciona; esto dice de
-    # qué está hecha. `predicciones_baja` guarda en las mismas columnas el p50
-    # de un modelo entrenado (`model_version` con versión) y el del baseline
-    # histórico (`model_version` NULL) — dos cosas que no valen lo mismo y que
-    # el consumidor no podía separar. Se añade aparte en vez de ampliar el
-    # vocabulario de `margen` a `ok_modelo`/`ok_baseline` porque `degradado`
-    # compara contra `"ok"` literal: un valor nuevo ahí marcaría degradado todo
-    # score sano. `desconocido` es lo que se publica cuando la señal no cargó.
-    margen_origen: str = Field(
-        default="desconocido",
-        description="modelo | baseline | mixto | sin_predicciones | desconocido",
-    )
-    percentiles_fuente: str = Field(description="universo_vivo | global | lote_local | sin_datos")
-    afinidad_metodo: str = Field(
-        description="semantic_embeddings | keyword_cpv_fallback | unavailable"
-    )
-    # Campo ADITIVO (S2.4): `afinidad_metodo` dice *cómo* se comparó; esto dice
-    # *contra qué*. Hasta ahora el portfolio salía sólo del perfil personal, y
-    # quien no lo había rellenado —la mayoría— veía la afinidad neutral aunque
-    # su organización tuviera referencias declaradas desde S2.2. Ahora la
-    # capacidad corporativa suple al perfil ausente, y quién puso el portfolio
-    # cambia lo que significa la dimensión: no es lo mismo «encaja con lo que
-    # tú dijiste que haces» que «encaja con lo que ha hecho tu empresa».
-    # `ninguno` no es una avería —por eso no entra en `degradado`—: es que no
-    # hay ninguna señal declarada y la afinidad se apoya en las keywords
-    # globales de configuración, que no describen a nadie en particular.
-    afinidad_origen: str = Field(
-        default="ninguno",
-        description="perfil | organizacion | ninguno",
-    )
-    senal_tecnica: str = Field(default="ok", description="ok | error")
-    perfil: str = Field(default="ok", description="ok | error")
-    # Campo ADITIVO (F1.4): la penalización por órgano que anula a menudo.
-    # `apagada` es una decisión del perfil (peso 0), no una avería.
-    anulacion_organo: str = Field(default="ok", description="ok | apagada | error")
-
-    @property
-    def degradado(self) -> bool:
-        """True si alguna señal no está aportando lo que debería."""
-        return (
-            self.competencia != "ok"
-            or self.margen != "ok"
-            or self.senal_tecnica != "ok"
-            or self.perfil != "ok"
-            or self.anulacion_organo == "error"
-            or self.percentiles_fuente != "universo_vivo"
-        )
-
-
-class ScoringResult(BaseModel):
-    """Combined scoring response."""
-
-    opportunities: list[ScoredOpportunity] = Field(default_factory=list)
-    total_scored: int = Field(
-        default=0,
-        description=(
-            "Oportunidades que pasaron los filtros, antes del truncado a `limit`. "
-            "Puede ser mayor que len(opportunities)."
-        ),
-    )
-    signals: ScoringSignalsHealth | None = None
-
-
-class ScoringPreviewItem(BaseModel):
-    """Una oportunidad en la vista previa de un perfil que aún no se ha guardado.
-
-    Lleva las dos puntuaciones a la vez —la del perfil de prueba y la del
-    guardado— porque lo que el usuario necesita ver es el salto, y calcularlo
-    en el cliente con dos peticiones compararía dos universos distintos si
-    entre una y otra entrara una ingesta.
-    """
-
-    id_externo: str
-    titulo: str | None = None
-    organo_contratacion: str | None = None
-    importe: float | None = None
-    fecha_limite: str | None = None
-    score: int = Field(description="Score con el perfil de prueba.")
-    band: str = Field(description="Banda con el perfil de prueba.")
-    posicion: int = Field(ge=1, description="Puesto con el perfil de prueba; 1 es la primera.")
-    score_actual: int = Field(description="Score con el perfil guardado (o los pesos globales).")
-    posicion_actual: int = Field(ge=1, description="Puesto con el perfil guardado.")
-
-
-class ScoringPreview(BaseModel):
-    """Cómo quedaría el Radar con un perfil de prueba, frente a cómo está hoy."""
-
-    opportunities: list[ScoringPreviewItem] = Field(
-        default_factory=list,
-        description="Las primeras con el perfil de prueba, en ese orden.",
-    )
-    salen: list[ScoringPreviewItem] = Field(
-        default_factory=list,
-        description=(
-            "Las que hoy están entre las primeras y con el perfil de prueba dejan de "
-            "estarlo, en su orden actual."
-        ),
-    )
-    total_scored: int = Field(default=0, description="Tamaño del universo puntuado.")
-    afinidad_origen: str = Field(
-        default="ninguno",
-        description="Con qué se comparó la afinidad de la prueba: perfil | organizacion | ninguno",
-    )
-
-
-# ---------------------------------------------------------------------------
-# Contexto inmutable por request (evita accesos globales en _score_row)
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class ScoringProfile:
-    """Perfil de usuario para scoring personalizado (Feature B).
-
-    Cuando es None, se usan los settings globales.
-    """
-
-    weights: dict[str, int] | None = None
-    afinidad_keywords: list[str] | None = None
-    cpvs: list[str] | None = None
-    importe_min: float | None = None
-    importe_max: float | None = None
-
-
-@dataclass(frozen=True)
-class _ScoringContext:
-    """Parámetros globales del request de scoring."""
-
-    imp_p10: float
-    imp_p90: float
-    # Pesos efectivos (ya redistribuidos si afinidad está vacía)
-    weights: dict[str, int]
-    keywords: list[str]
-    affinity_scores: dict[str, float]
-    affinity_method: str
-    competencia_stats: CompetenciaStats
-    margen_stats: MargenStats
-    # De dónde salió el portfolio de este request (S2.4). Se resuelve **una
-    # vez** al construir el contexto, no por fila: leer la capacidad de la
-    # organización son cinco SELECT y hay hasta 500 filas por request.
-    affinity_origen: PortfolioOrigen = "ninguno"
-    percentiles_fuente: str = "sin_datos"
-    # Fuerza de la señal técnica por id. None = la consulta falló (todas las
-    # filas quedan neutras y la salud lo reporta); {} = consultada y sin datos
-    # (cada fila sin entrada lleva su propio flag).
-    tech_signal: dict[str, float] | None = None
-    # Rango de importe del perfil de usuario (None = sin restricción)
-    importe_min: float | None = None
-    importe_max: float | None = None
-    now: pd.Timestamp = field(default_factory=lambda: pd.Timestamp.now("UTC"))
-    # F1.4 — puntos que resta `organo_anula_frecuente` (0 = apagada) y las
-    # tasas de los órganos del lote, ``{(organo_key, cpv4): (n, fallidos)}``.
-    # None = la consulta falló: ninguna fila lleva el flag y la salud lo dice.
-    penalizacion_anulacion: int = 0
-    tasas_anulacion: dict[tuple[str, str], tuple[int, int]] | None = field(default_factory=dict)
-
-
-# ---------------------------------------------------------------------------
-# Helpers puros
-# ---------------------------------------------------------------------------
-
-
-def _effective_weights(
-    weights: dict[str, int],
-    keywords: list[str],
-) -> dict[str, int]:
-    """Pesos efectivos: si no hay keywords, redistribuye el peso de afinidad.
-
-    Función pura (sin efectos secundarios). Conserva la suma original de
-    ``weights`` — no un 100 literal: no puede asumir que le llegan validados,
-    y un perfil con otra suma debe salir con esa misma suma en vez de con una
-    escala inventada.
-
-    El residuo del redondeo cae en la dimensión **mayor**, donde pesa menos en
-    términos relativos. El orden de reparto es determinista incluso con empates
-    (por peso descendente y, a igualdad, por nombre), para que dos requests con
-    el mismo perfil no puedan devolver scores distintos.
-    """
-    # Las penalizaciones (F1.4) comparten mapa con los pesos pero no son
-    # dimensiones: ni suman ni reciben reparto.
-    weights = dimension_weights(weights)
-    if keywords or "afinidad" not in weights:
-        return dict(weights)
-    afinidad_peso = weights["afinidad"]
-    resto = {k: v for k, v in weights.items() if k != "afinidad"}
-    total_resto = sum(resto.values())
-    if total_resto == 0:
-        return dict(resto)
-
-    objetivo = sum(weights.values())
-    # De menor a mayor: el último en repartirse —y por tanto quien absorbe el
-    # residuo— es el de más peso.
-    items = sorted(resto.items(), key=lambda kv: (kv[1], kv[0]))
-    result: dict[str, int] = {}
-    acumulado = 0
-    for i, (k, v) in enumerate(items):
-        if i == len(items) - 1:
-            result[k] = objetivo - acumulado
-        else:
-            extra = round(afinidad_peso * v / total_resto)
-            result[k] = v + extra
-            acumulado += v + extra
-    return result
-
-
-def _band(score: int) -> str:
-    """Banda comercial de un score 0-100."""
-    if score >= 75:
-        return "Caliente"
-    if score >= 50:
-        return "Atractiva"
-    if score >= 25:
-        return "Tibia"
-    return "Descarte"
+# Re-exportado para `tests/test_scoring_por_columnas.py`.
+_cpv4 = cpv4
 
 
 # ---------------------------------------------------------------------------
@@ -469,6 +205,13 @@ def _load_tasas_anulacion(df: pd.DataFrame) -> dict[tuple[str, str], tuple[int, 
         return None
 
 
+class _NoPrecargado:
+    """Centinela tipado para distinguir señal no precargada de error (``None``)."""
+
+
+_NO_PRECARGADO = _NoPrecargado()
+
+
 def _build_context(
     df: pd.DataFrame,
     profile: ScoringProfile | None = None,
@@ -476,7 +219,11 @@ def _build_context(
     importe_percentiles: ImportePercentiles | None = None,
     tecnologia: str | None = None,
     organization_id: int | None = None,
+    tech_signal_precargada: dict[str, float] | _NoPrecargado | None = _NO_PRECARGADO,
     margen_stats: MargenStats | None = None,
+    tasas_anulacion_precargadas: (
+        dict[tuple[str, str], tuple[int, int]] | _NoPrecargado | None
+    ) = _NO_PRECARGADO,
 ) -> _ScoringContext:
     """Lee settings (o perfil de usuario) y carga señales para construir un contexto.
 
@@ -550,10 +297,16 @@ def _build_context(
         percentiles_fuente = "lote_local" if len(valid_imp) > 0 else "sin_datos"
 
     # Solo se consulta si la dimensión pesa: un perfil legado sin la clave no
-    # paga la query.
-    tech_signal = (
-        _load_tech_signal(df, tecnologia) if eff_weights.get("senal_tecnica", 0) > 0 else {}
-    )
+    # paga la query. Si el llamador ya la cargó para el mismo ``df`` (p. ej.
+    # ``previsualizar_scoring``), se reutiliza sin repetir el viaje a BD.
+    if eff_weights.get("senal_tecnica", 0) > 0:
+        tech_signal = (
+            _load_tech_signal(df, tecnologia)
+            if isinstance(tech_signal_precargada, _NoPrecargado)
+            else tech_signal_precargada
+        )
+    else:
+        tech_signal = {}
 
     # F1.4: el perfil manda si trae la clave (ponerla a 0 la apaga); si no, la
     # configuración global. Un perfil anterior a la penalización no la apaga
@@ -561,7 +314,14 @@ def _build_context(
     penalizacion = int(
         weights_raw.get(FLAG_ANULACION, settings.SCORING_WEIGHTS.get(FLAG_ANULACION, 0))
     )
-    tasas = _load_tasas_anulacion(df) if penalizacion > 0 else {}
+    if penalizacion > 0:
+        tasas = (
+            _load_tasas_anulacion(df)
+            if isinstance(tasas_anulacion_precargadas, _NoPrecargado)
+            else tasas_anulacion_precargadas
+        )
+    else:
+        tasas = {}
 
     return _ScoringContext(
         imp_p10=imp_p10,
@@ -582,480 +342,6 @@ def _build_context(
         penalizacion_anulacion=penalizacion,
         tasas_anulacion=tasas,
     )
-
-
-# ---------------------------------------------------------------------------
-# Scoring por columnas
-# ---------------------------------------------------------------------------
-#
-# El Radar puntuaba fila a fila: ``iterrows`` sobre las ~1,6 k candidatas, una
-# ``pd.Series`` por fila, una docena de ``row.get``/``pd.notna`` por fila y un
-# ``ScoredOpportunity`` con su explicación para cada una, aunque la respuesta
-# devuelve 24 o 50. En producción la API es un único proceso en 1 vCPU, así
-# que ese trabajo compite por el GIL con el event loop y retrasa todas las
-# demás peticiones; y como la caché del endpoint es por usuario, cada usuario
-# lo paga entero. Medido en local (2026-09-25, 2 k filas sintéticas, perfil con
-# afinidad, top-50): ~1,5 s → ~75 ms por request; ``score_dataframe`` sobre las
-# mismas filas, ~560 → ~22 ms.
-#
-# Ahora cada dimensión se calcula sobre la columna entera, y las banderas en
-# lista, el desglose en dict y la explicación se materializan solo para las
-# filas que se devuelven (``_Puntuaciones.fila``). El resultado tiene que ser
-# el mismo bit a bit que el del bucle por filas —``tests/test_scoring_por_columnas.py``
-# conserva aquel bucle como oráculo—, y eso fija tres cosas que parecen
-# detalles y deciden el entero final:
-#
-# - ``min``/``max`` de Python y no ``np.clip`` (NaN y cero negativo),
-# - ``round(x, 2)`` de Python y no ``np.round`` (valores a medio céntimo),
-# - la suma de dimensiones con el algoritmo de ``sum`` (compensada desde 3.12).
-#
-# Las búsquedas por clave (CPV-4, id) siguen siendo un bucle de Python sobre
-# listas planas: son ``dict.get`` y no hay nada que vectorizar en ellas. Lo
-# caro era construir una ``Series`` por fila, no consultar el diccionario.
-
-_Floats = npt.NDArray[np.float64]
-_Bools = npt.NDArray[np.bool_]
-
-#: ``sum`` de floats compensa el error de redondeo (Neumaier) desde CPython 3.12.
-_SUMA_COMPENSADA = sys.version_info >= (3, 12)
-
-
-class FilaPuntuada(NamedTuple):
-    """Lo que el scoring sabe de una fila.
-
-    Era una tupla anónima de cuatro y F1.3 la dejó en cinco, que es donde una
-    tupla posicional deja de leerse: ``_, _, flags, desglose, _`` no dice nada
-    en el sitio donde se usa. Sigue siendo desempaquetable, así que los
-    llamantes que sólo quieren el score no cambian.
-    """
-
-    score: int
-    band: str
-    flags: list[str]
-    desglose: dict[str, float]
-    explicacion: list[str]
-
-
-def _acotar_01(x: _Floats) -> _Floats:
-    """``max(0.0, min(1.0, x))`` elemento a elemento, con la semántica de Python.
-
-    No es ``np.clip``: ``min`` y ``max`` de Python se quedan con el primer
-    argumento cuando la comparación es falsa, así que un NaN sale como 1.0 y
-    un -0.0 como 0.0, mientras que ``np.clip`` devuelve NaN y -0.0.
-    """
-    tope = np.where(x < 1.0, x, 1.0)
-    return np.where(tope > 0.0, tope, 0.0)
-
-
-def _redondear_2(x: _Floats) -> _Floats:
-    """``round(v, 2)`` de Python sobre una columna, bit a bit.
-
-    ``np.round`` redondea ``x * 100``, que ya lleva el error de la
-    multiplicación: a medio céntimo de un empate (``x,xx5``) puede ir hacia el
-    otro lado, porque Python redondea el valor exacto del ``float``. Lejos de
-    esa frontera los dos dan el mismo double (``rint`` redondea al par y la
-    división por 100 es exacta al double más cercano, igual que la cadena
-    decimal que reconstruye Python). En la frontera —y con valores no finitos o
-    enormes— se recalcula con ``round``.
-    """
-    with np.errstate(invalid="ignore", over="ignore"):
-        escalado = x * 100.0
-        redondeado: _Floats = np.rint(escalado) / 100.0
-        magnitud = np.abs(escalado)
-        frontera = (
-            ~np.isfinite(escalado)
-            | (magnitud >= 2.0**52)
-            | (np.abs(escalado - (np.floor(escalado) + 0.5)) <= 4 * np.spacing(magnitud))
-        )
-    if frontera.any():
-        indices = np.flatnonzero(frontera)
-        redondeado[indices] = [round(v, 2) for v in x[indices].tolist()]
-    return redondeado
-
-
-def _sumar_como_python(sumandos: list[_Floats]) -> _Floats:
-    """``sum(...)`` de Python fila a fila, con el mismo algoritmo que CPython.
-
-    El score es ``round(suma + riesgo)`` y, en una suma que cae en ``x,5``, un
-    ulp decide el entero. ``sum`` de floats es compensada desde 3.12
-    (``sum([0.1, 0.2, 0.3])`` da ``0.6``, no ``0.6000000000000001``) y sumar
-    las columnas en orden, como haría numpy, no compensa. No es teórico: en
-    60 000 filas aleatorias la suma en orden cambiaba el score de 78 (un
-    0,13 %), un par por petición en un Radar de 1,6 k candidatas. Se reproduce
-    ``builtin_sum_impl``: el arranque en el ``0`` entero, el término de
-    compensación de Neumaier y el ajuste final solo si es finito.
-    """
-    suma = 0.0 + sumandos[0]
-    if not _SUMA_COMPENSADA:
-        for sumando in sumandos[1:]:
-            suma = suma + sumando
-        return suma
-    compensacion = np.zeros_like(suma)
-    with np.errstate(invalid="ignore", over="ignore"):
-        for sumando in sumandos[1:]:
-            parcial = suma + sumando
-            compensacion = compensacion + np.where(
-                np.abs(suma) >= np.abs(sumando),
-                (suma - parcial) + sumando,
-                (sumando - parcial) + suma,
-            )
-            suma = parcial
-        ajustar = (compensacion != 0.0) & np.isfinite(compensacion)
-        return np.where(ajustar, suma + compensacion, suma)
-
-
-def _score_entero(total: _Floats) -> npt.NDArray[np.int64]:
-    """``max(0, min(round(total), 100))`` fila a fila.
-
-    ``np.rint`` redondea al par, igual que ``round`` de Python con un float. Un
-    total NaN o infinito no tiene entero: el bucle por filas lanzaba ahí
-    (``ValueError``/``OverflowError`` de ``round``) y se conserva ese error en
-    vez de devolver un entero basura. Pasa, por ejemplo, con un p50 de baja NaN
-    en ``predicciones_baja``.
-    """
-    if not np.isfinite(total).all():
-        return np.array([max(0, min(round(v), 100)) for v in total.tolist()], dtype=np.int64)
-    return np.clip(np.rint(total), 0, 100).astype(np.int64)
-
-
-def _valores(df: pd.DataFrame, columna: str, defecto: object = None) -> list[object]:
-    """Los valores crudos de una columna, como los daba ``row.get(columna, defecto)``."""
-    if columna in df.columns:
-        return df[columna].tolist()
-    return [defecto] * len(df)
-
-
-def _columna_float(df: pd.DataFrame, columna: str) -> tuple[_Floats, _Bools]:
-    """``(valores, presentes)`` con la semántica de ``pd.notna(v)`` y ``float(v)``.
-
-    Una columna numérica sale directa. Cualquier otra (objetos, extensiones) se
-    convierte valor a valor con ``float``, como hacía el bucle por filas: un
-    valor que no es un número lanza igual que antes, en vez de convertirse en
-    un NaN que puntuaría como «sin importe».
-    """
-    n = len(df)
-    if columna not in df.columns:
-        return np.full(n, np.nan), np.zeros(n, dtype=bool)
-    serie = df[columna]
-    presentes = serie.notna().to_numpy(dtype=bool)
-    if isinstance(serie.dtype, np.dtype) and serie.dtype.kind in "fiub":
-        return serie.to_numpy(dtype=np.float64), presentes
-    valores = [
-        float(valor) if presente else np.nan
-        for valor, presente in zip(serie.tolist(), presentes.tolist(), strict=True)
-    ]
-    return np.array(valores, dtype=np.float64), presentes
-
-
-def _dias_hasta_limite(df: pd.DataFrame, ahora: pd.Timestamp) -> tuple[_Floats, _Bools]:
-    """``((fecha_limite_dt - ahora).days, presentes)`` por fila.
-
-    ``Series.dt.days`` y ``Timedelta.days`` salen de la misma rutina de pandas
-    (redondeo hacia abajo: a -1 h quedan -1 días), así que la columna ya
-    convertida se resta de una vez. Una columna de objetos —la fila suelta de
-    ``_score_row`` o un llamante que no la convirtió— se resta valor a valor,
-    con la misma expresión y los mismos errores que el bucle por filas.
-    """
-    n = len(df)
-    if "fecha_limite_dt" not in df.columns:
-        return np.zeros(n), np.zeros(n, dtype=bool)
-    serie = df["fecha_limite_dt"]
-    if pd.api.types.is_datetime64_any_dtype(serie.dtype):
-        # `.dt.days` es entero sin NaT y float con NaT; se fija float64 (las
-        # filas sin fecha quedan NaN y las descarta la máscara).
-        dias = np.asarray(
-            (serie - ahora).dt.days.to_numpy(dtype=np.float64, na_value=np.nan), dtype=np.float64
-        )
-        return dias, serie.notna().to_numpy(dtype=bool)
-    valores = serie.tolist()
-    presentes = [bool(pd.notna(valor)) and valor is not None for valor in valores]
-    dias_lista = [
-        float((valor - ahora).days) if presente else np.nan
-        for valor, presente in zip(valores, presentes, strict=True)
-    ]
-    return np.array(dias_lista, dtype=np.float64), np.array(presentes, dtype=bool)
-
-
-def _opcionales(valores: Sequence[float | None]) -> tuple[_Floats, _Bools]:
-    """``(valores, presentes)`` de una lista con ``None`` donde no hay dato.
-
-    La máscara sale de ``is None`` y no de ``isnan``: una señal que existe y
-    vale NaN no es «sin dato», y el bucle por filas no la trataba como tal.
-    """
-    presentes = np.array([valor is not None for valor in valores], dtype=bool)
-    numeros = np.array([np.nan if valor is None else valor for valor in valores], dtype=np.float64)
-    return numeros, presentes
-
-
-def _media_ofertas(cpv4s: list[str | None], stats: CompetenciaStats) -> list[float | None]:
-    """Media de ofertas del CPV-4 de cada fila, o la global si el CPV no tiene."""
-    medias: list[float | None] = []
-    for cpv4 in cpv4s:
-        media = stats.media_por_cpv4.get(cpv4) if cpv4 is not None else None
-        medias.append(stats.media_global if media is None else media)
-    return medias
-
-
-def _baja_esperada(
-    ids: list[str], cpv4s: list[str | None], stats: MargenStats
-) -> list[float | None]:
-    """p50 de la licitación → baja media del CPV-4 → baja media global."""
-    bajas: list[float | None] = []
-    for id_externo, cpv4 in zip(ids, cpv4s, strict=True):
-        baja = stats.p50_por_licitacion.get(id_externo)
-        if baja is None and cpv4 is not None:
-            baja = stats.baja_media_por_cpv4.get(cpv4)
-        bajas.append(stats.baja_media_global if baja is None else baja)
-    return bajas
-
-
-def _organo_anula(
-    organos: list[object], cpvs: list[object], tasas: dict[tuple[str, str], tuple[int, int]]
-) -> _Bools:
-    """Filas cuyo órgano anula por encima del umbral (F1.4).
-
-    Memoizado por ``(órgano, cpv)``: el lote repite mucho órgano y cada consulta
-    son varias búsquedas y un ``pd.notna``. El tipo entra en la clave para que
-    ``1`` y ``1.0`` —iguales para un dict— no compartan resultado, porque
-    ``str`` los distingue.
-    """
-    memo: dict[tuple[type[object], object, type[object], object], bool] = {}
-    marcas: list[bool] = []
-    for organo, cpv in zip(organos, cpvs, strict=True):
-        clave = (type(organo), organo, type(cpv), cpv)
-        marca = memo.get(clave)
-        if marca is None:
-            medida = tasa_anulacion(organo, cpv, tasas)
-            marca = medida is not None and medida[0] >= ANULACION_UMBRAL
-            memo[clave] = marca
-        marcas.append(marca)
-    return np.array(marcas, dtype=bool)
-
-
-@dataclass(frozen=True)
-class _Puntuaciones:
-    """El score de un lote, dimensión a dimensión, en columnas.
-
-    Se calcula para todas las filas —ordenar y filtrar necesitan el score de
-    todas—, pero lo que solo sirve para presentar una fila (banderas en lista,
-    desglose en dict, explicación en frases) se materializa con :meth:`fila`
-    únicamente para las que se devuelven.
-    """
-
-    ids: list[str]
-    score: npt.NDArray[np.int64]
-    bandas: list[str]
-    #: Puntos por dimensión ya redondeados, en el orden del desglose y con
-    #: ``riesgo`` al final.
-    desglose: dict[str, _Floats]
-    #: Fracción del peso por dimensión y máscara de «hay fracción» (``None``
-    #: en ``HechosDeFila`` donde es falsa).
-    fraccion: dict[str, tuple[_Floats, _Bools]]
-    #: Una máscara por bandera, en el orden en que el scoring las emite.
-    flags: dict[str, _Bools]
-    media_ofertas: list[float | None]
-    baja_esperada: list[float | None]
-    margen_origen: str
-    afinidad_metodo: str
-
-    def fila(self, i: int, *, con_explicacion: bool = True) -> FilaPuntuada:
-        """La fila ``i`` (posición en el lote) como la devolvía el bucle por filas."""
-        score = int(self.score[i])
-        flags = [nombre for nombre, marca in self.flags.items() if marca[i]]
-        desglose = {dimension: float(puntos[i]) for dimension, puntos in self.desglose.items()}
-        explicacion = (
-            explicar(
-                HechosDeFila(
-                    score=score,
-                    fraccion={
-                        dimension: float(valores[i]) if hay[i] else None
-                        for dimension, (valores, hay) in self.fraccion.items()
-                    },
-                    media_ofertas=self.media_ofertas[i],
-                    baja_esperada=self.baja_esperada[i],
-                    margen_origen=self.margen_origen,
-                    afinidad_metodo=self.afinidad_metodo,
-                    risk_flags=tuple(flags),
-                )
-            )
-            if con_explicacion
-            else []
-        )
-        return FilaPuntuada(score, self.bandas[i], flags, desglose, explicacion)
-
-
-def _puntuar(df: pd.DataFrame, ctx: _ScoringContext) -> _Puntuaciones:
-    """Puntúa todas las filas de ``df`` a la vez.
-
-    Lee las columnas ``id_externo``, ``importe``, ``titulo``, ``cpv``,
-    ``fecha_limite_dt`` y ``organo_contratacion``; la que falte cuenta como
-    vacía en todas las filas, igual que ``row.get`` en el bucle por filas.
-    """
-    n = len(df)
-    w = ctx.weights
-    ids = [str(valor) for valor in _valores(df, "id_externo", "")]
-    cpvs = _valores(df, "cpv")
-    cpv4s = [_cpv4(valor) for valor in cpvs]
-    ninguna = np.zeros(n, dtype=bool)
-    desglose: dict[str, _Floats] = {}
-    fraccion: dict[str, tuple[_Floats, _Bools]] = {}
-    # Se rellenan en el orden en que el bucle por filas añadía cada bandera.
-    flags: dict[str, _Bools] = {}
-
-    # 1. Importe — sin importe → 50% neutral + flag (penaliza en riesgo, no aquí).
-    importe, hay_importe = _columna_float(df, "importe")
-    peso = w.get("importe", 0)
-    if ctx.imp_p90 > ctx.imp_p10:
-        con_rango = hay_importe
-        with np.errstate(invalid="ignore"):
-            ratio = _acotar_01((importe - ctx.imp_p10) / (ctx.imp_p90 - ctx.imp_p10))
-    else:
-        # Hay importe pero no percentiles con los que situarlo: neutral medido,
-        # y sin frase porque no se puede decir si es alto.
-        con_rango = ninguna
-        ratio = np.zeros(n)
-    desglose["importe"] = _redondear_2(np.where(con_rango, ratio * peso, peso * 0.5))
-    fraccion["importe"] = (ratio, con_rango)
-    flags["sin_importe"] = ~hay_importe
-
-    # 2. Plazo — sin fecha → 50% neutral + flag. Mismo orden que el if/elif
-    # de antes: `np.select` se queda con la primera condición cierta.
-    dias, hay_fecha = _dias_hasta_limite(df, ctx.now)
-    peso = w.get("plazo", 0)
-    escalon = np.select(
-        [
-            (dias >= 7) & (dias <= 90),
-            (dias >= 0) & (dias < 7),
-            (dias > 90) & (dias <= 180),
-            dias > 180,
-        ],
-        [1.0, 0.5, 0.7, 0.3],
-        default=0.0,  # vencido
-    )
-    desglose["plazo"] = _redondear_2(np.where(hay_fecha, float(peso) * escalon, peso * 0.5))
-    fraccion["plazo"] = (escalon, hay_fecha)
-    flags["sin_plazo"] = ~hay_fecha
-
-    # 3. Competencia — media de ofertas por CPV-4 en 24 meses; 1 oferta media =
-    # 100% (sin competencia), ≥10 = 0%.
-    medias = _media_ofertas(cpv4s, ctx.competencia_stats)
-    media, hay_media = _opcionales(medias)
-    peso = w.get("competencia", 0)
-    f_competencia = 1.0 - _acotar_01((media - 1.0) / 9.0)
-    desglose["competencia"] = _redondear_2(np.where(hay_media, f_competencia * peso, peso * 0.5))
-    fraccion["competencia"] = (f_competencia, hay_media)
-    flags["sin_historico_competencia"] = ~hay_media
-
-    # 4. Margen — baja esperada (≥40% = guerra de precios = 0). `min(q, 1.0)`
-    # de Python: 1.0 solo si `q > 1.0`, así que un NaN se queda NaN.
-    bajas = _baja_esperada(ids, cpv4s, ctx.margen_stats)
-    baja, hay_baja = _opcionales(bajas)
-    peso = w.get("margen", 0)
-    cociente = baja / 0.40
-    f_margen = 1.0 - np.where(cociente > 1.0, 1.0, cociente)
-    desglose["margen"] = _redondear_2(np.where(hay_baja, f_margen * peso, peso * 0.5))
-    fraccion["margen"] = (f_margen, hay_baja)
-    flags["sin_prediccion"] = ~hay_baja
-
-    # 5. Afinidad — similitud precalculada en lote. Sin portfolio, la key se
-    # omite del desglose (peso ya redistribuido).
-    if ctx.affinity_scores and "afinidad" in w:
-        afinidad = np.array(
-            [ctx.affinity_scores.get(id_externo, 0.0) for id_externo in ids], dtype=np.float64
-        )
-        desglose["afinidad"] = _redondear_2(afinidad * w["afinidad"])
-        fraccion["afinidad"] = (afinidad, np.ones(n, dtype=bool))
-
-    # 6. Señal técnica. Peso 0 o ausente (perfiles anteriores a la dimensión):
-    # key omitida, igual que afinidad — una barra a cero se lee como "sin señal".
-    if w.get("senal_tecnica", 0) > 0:
-        peso = w["senal_tecnica"]
-        if ctx.tech_signal is None:
-            # La consulta falló: neutral y sin flag por fila. No es un hueco de
-            # esta licitación, y la salud de la respuesta ya lo reporta.
-            d_tecnica = np.full(n, peso * 0.5)
-            fraccion["senal_tecnica"] = (np.zeros(n), ninguna)
-        else:
-            fuerza, hay_fuerza = _opcionales([ctx.tech_signal.get(i) for i in ids])
-            f_tecnica = _acotar_01(fuerza)
-            d_tecnica = np.where(hay_fuerza, f_tecnica * peso, peso * 0.5)
-            fraccion["senal_tecnica"] = (f_tecnica, hay_fuerza)
-            flags["sin_senal_tecnica"] = ~hay_fuerza
-        desglose["senal_tecnica"] = _redondear_2(d_tecnica)
-
-    # 7. Riesgo — penalización pura, fuera de la suma. Son enteros pequeños:
-    # restarlos en otro orden da el mismo double.
-    sin_titulo = np.array(
-        [not str(titulo or "").casefold().strip() for titulo in _valores(df, "titulo", "")],
-        dtype=bool,
-    )
-    flags["sin_titulo"] = sin_titulo
-    d_riesgo = np.zeros(n)
-    d_riesgo -= np.where(hay_importe, 0.0, 5.0)
-    d_riesgo -= np.where(sin_titulo, 3.0, 0.0)
-    d_riesgo -= np.where(hay_fecha, 0.0, 2.0)
-
-    # Importe fuera del rango del perfil de usuario (Feature B).
-    if ctx.importe_min is not None or ctx.importe_max is not None:
-        fuera = ninguna
-        if ctx.importe_min is not None:
-            fuera = fuera | (importe < ctx.importe_min)
-        if ctx.importe_max is not None:
-            fuera = fuera | (importe > ctx.importe_max)
-        fuera = fuera & hay_importe
-        d_riesgo -= np.where(fuera, 15.0, 0.0)
-        flags["fuera_de_rango"] = fuera
-
-    # F1.4 — órgano que anula o deja desiertos muchos expedientes. Solo con
-    # muestra suficiente y solo si la penalización pesa: con peso 0 el flag
-    # diría «penaliza» sin penalizar.
-    if ctx.penalizacion_anulacion > 0 and ctx.tasas_anulacion:
-        anula = _organo_anula(_valores(df, "organo_contratacion"), cpvs, ctx.tasas_anulacion)
-        d_riesgo -= np.where(anula, float(ctx.penalizacion_anulacion), 0.0)
-        flags[FLAG_ANULACION] = anula
-
-    # Total: suma de dimensiones (sin riesgo), ya redondeadas, más el riesgo.
-    suma = _sumar_como_python(list(desglose.values()))
-    desglose["riesgo"] = _redondear_2(d_riesgo)
-    score = _score_entero(suma + d_riesgo)
-    bandas_por_score = {valor: _band(valor) for valor in set(score.tolist())}
-    return _Puntuaciones(
-        ids=ids,
-        score=score,
-        bandas=[bandas_por_score[valor] for valor in score.tolist()],
-        desglose=desglose,
-        fraccion=fraccion,
-        flags=flags,
-        media_ofertas=medias,
-        baja_esperada=bajas,
-        margen_origen=ctx.margen_stats.origen,
-        afinidad_metodo=ctx.affinity_method,
-    )
-
-
-def _score_row(
-    row: pd.Series,
-    ctx: _ScoringContext,
-    *,
-    con_explicacion: bool = True,
-) -> FilaPuntuada:
-    """Devuelve (score 0-100, band, risk_flags, desglose, explicacion) para una fila.
-
-    Es el mismo motor que el lote, sobre un lote de una fila: no hay una
-    segunda implementación de la fórmula que mantener en paralelo, y los tests
-    que fijan cada dimensión a través de esta función fijan la que corre en
-    producción.
-
-    ``con_explicacion=False`` omite la explicación (lista vacía).
-
-    La explicación (F1.3) sale de los mismos hechos que el cálculo —la media de
-    ofertas del CPV y la baja esperada que el desglose ya convirtió a puntos—
-    y no de un segundo paso sobre el desglose: sin ellos las frases tendrían
-    que rehacer el cálculo hacia atrás —dividir los puntos por el peso para
-    adivinar el hecho—, que es la clase de derivación que ADR-014 prohíbe justo
-    porque nadie la revisa.
-    """
-    return _puntuar(row.to_frame().T, ctx).fila(0, con_explicacion=con_explicacion)
 
 
 def score_dataframe(
@@ -1092,77 +378,6 @@ def score_dataframe(
             "band": puntuaciones.bandas,
         }
     )
-
-
-def _oportunidades(
-    df: pd.DataFrame, puntuaciones: _Puntuaciones, seleccion: npt.NDArray[np.intp]
-) -> list[ScoredOpportunity]:
-    """Los ``ScoredOpportunity`` de las filas ``seleccion`` (posiciones), en ese orden.
-
-    La máscara de presencia es ``Series.notna``, que aplica a cada celda la
-    misma comprobación que ``pd.notna``. Es obligatoria: los NULL de Postgres
-    llegan como NaN de pandas, que Pydantic rechazaría contra ``str | None``.
-    """
-    posiciones: list[int] = seleccion.tolist()
-    filas = df.iloc[posiciones]
-
-    # Any: celdas crudas de pandas; el tipo lo valida Pydantic al construir el modelo.
-    def columna(nombre: str) -> tuple[list[Any], list[bool]]:
-        if nombre not in filas.columns:
-            return [None] * len(posiciones), [False] * len(posiciones)
-        serie = filas[nombre]
-        return serie.tolist(), serie.notna().tolist()
-
-    def texto(nombre: str) -> list[str | None]:
-        valores, presentes = columna(nombre)
-        return [
-            str(valor) if presente else None
-            for valor, presente in zip(valores, presentes, strict=True)
-        ]
-
-    titulos, hay_titulo = columna("titulo")
-    organos, hay_organo = columna("organo_contratacion")
-    importes, hay_importe = columna("importe")
-    fecha_limite = texto("fecha_limite")
-    tecnologia = texto("tecnologia")
-    fecha_publicacion = texto("fecha_publicacion")
-    cpv = texto("cpv")
-    ccaa = texto("ccaa")
-    ml_tech_principal = texto("ml_tech_principal")
-    url = texto("url")
-    fuente = texto("fuente")
-    estado = texto("estado")
-    procedimiento = texto("procedimiento")
-    tramitacion = texto("tramitacion")
-
-    oportunidades: list[ScoredOpportunity] = []
-    for k, i in enumerate(posiciones):
-        fila = puntuaciones.fila(i)
-        oportunidades.append(
-            ScoredOpportunity(
-                id_externo=puntuaciones.ids[i],
-                titulo=titulos[k] if hay_titulo[k] else None,
-                organo_contratacion=organos[k] if hay_organo[k] else None,
-                importe=float(importes[k]) if hay_importe[k] else None,
-                fecha_limite=fecha_limite[k],
-                tecnologia=tecnologia[k],
-                fecha_publicacion=fecha_publicacion[k],
-                cpv=cpv[k],
-                ccaa=ccaa[k],
-                ml_tech_principal=ml_tech_principal[k],
-                url=url[k],
-                fuente=fuente[k],
-                estado=estado[k],
-                procedimiento=procedimiento[k],
-                tramitacion=tramitacion[k],
-                score=fila.score,
-                band=fila.band,
-                risk_flags=fila.flags,
-                desglose=fila.desglose,
-                explicacion=fila.explicacion,
-            )
-        )
-    return oportunidades
 
 
 # ---------------------------------------------------------------------------
@@ -1403,27 +618,7 @@ def get_scoring(
     result = ScoringResult(
         opportunities=scored,
         total_scored=total,
-        signals=ScoringSignalsHealth(
-            competencia=ctx.competencia_stats.status,
-            margen=ctx.margen_stats.status,
-            margen_origen=(
-                ctx.margen_stats.origen
-                if ctx.margen_stats.status != SIGNAL_ERROR
-                else ORIGEN_DESCONOCIDO
-            ),
-            percentiles_fuente=ctx.percentiles_fuente,
-            afinidad_metodo=ctx.affinity_method,
-            afinidad_origen=ctx.affinity_origen,
-            senal_tecnica="error" if ctx.tech_signal is None else "ok",
-            perfil=profile_status,
-            anulacion_organo=(
-                "apagada"
-                if ctx.penalizacion_anulacion <= 0
-                else "error"
-                if ctx.tasas_anulacion is None
-                else "ok"
-            ),
-        ),
+        signals=_build_signals_health(ctx, profile_status),
     )
     log.info("analytics_scoring_done", total=total, devueltas=len(scored))
     return result
@@ -1462,14 +657,22 @@ def previsualizar_scoring(
     ctx_actual = _build_context(
         df, profile=guardado, importe_percentiles=percentiles, organization_id=organization_id
     )
-    # El mismo p50 en las dos pasadas: leído dos veces, un upsert del job de ML
-    # entre lecturas movería puestos sin que el perfil cambiara.
+    # Compartimos señales técnicas y tasas de anulación ya leídas para ``df``
+    # cuando el perfil actual las cargó; pesos y afinidad siguen separados.
+    tech_compartida: dict[str, float] | _NoPrecargado | None = (
+        ctx_actual.tech_signal if ctx_actual.weights.get("senal_tecnica", 0) > 0 else _NO_PRECARGADO
+    )
+    tasas_compartidas: dict[tuple[str, str], tuple[int, int]] | _NoPrecargado | None = (
+        ctx_actual.tasas_anulacion if ctx_actual.penalizacion_anulacion > 0 else _NO_PRECARGADO
+    )
     ctx_prueba = _build_context(
         df,
         profile=perfil,
         importe_percentiles=percentiles,
         organization_id=organization_id,
         margen_stats=ctx_actual.margen_stats,
+        tech_signal_precargada=tech_compartida,
+        tasas_anulacion_precargadas=tasas_compartidas,
     )
     actual = _puntuar(df, ctx_actual)
     prueba = _puntuar(df, ctx_prueba)

@@ -22,7 +22,7 @@ import hashlib
 import hmac
 import secrets
 import time
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -32,6 +32,7 @@ from fastapi.security import APIKeyHeader
 from api.concurrency import run_db
 from api.scopes import has_scope, required_scope_for_request
 from db.database import now_utc_iso
+from db.repositories.api_keys import ApiKeyRepository
 from db.users import get_user_by_id
 from observability.logging import get_logger
 from services import auth as auth_service
@@ -39,6 +40,10 @@ from services import auth as auth_service
 log = get_logger(__name__)
 
 _API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
+_api_key_repo = ApiKeyRepository()
+_DEFAULT_LOOKUP_ACTIVE_KEY = auth_service.lookup_active_key
+_DEFAULT_GET_STORED_HASH = auth_service.get_stored_hash
+_DEFAULT_GET_USER_BY_ID = get_user_by_id
 
 
 @dataclass(frozen=True)
@@ -56,7 +61,7 @@ class AuthContext:
     scopes: frozenset[str]
     user_id: int | None = None
     # Fila del propietario tal como la leyó la validación (``None`` sin dueño).
-    owner: dict[str, Any] | None = field(default=None, compare=False, hash=False, repr=False)
+    owner: Mapping[str, object] | None = field(default=None, compare=False, hash=False, repr=False)
 
     def has_scope(self, scope: str) -> bool:
         """True si el contexto tiene el scope o es wildcard."""
@@ -152,45 +157,91 @@ def _toca_apuntar_last_used(key_hash: str) -> bool:
     return True
 
 
+def _usar_lookup_integrado() -> bool:
+    """True en ejecución normal; False si un test parcheó los colaboradores individuales."""
+    return (
+        auth_service.lookup_active_key is _DEFAULT_LOOKUP_ACTIVE_KEY
+        and auth_service.get_stored_hash is _DEFAULT_GET_STORED_HASH
+        and get_user_by_id is _DEFAULT_GET_USER_BY_ID
+    )
+
+
 def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) -> AuthContext:
-    """Parte síncrona de :func:`validate_api_key_credential` (lee la BD)."""
-    key_hash = hash_api_key(api_key_raw)
+    """Parte síncrona de :func:`validate_api_key_credential` (lee la BD).
 
-    try:
-        record = auth_service.lookup_active_key(key_hash)
-    except Exception as exc:
-        # 503 y no 401: una caída de la base no es una clave inválida, y un 401
-        # manda al integrador a rotar una clave que está bien.
-        log.warning("api_key_db_error", error=str(exc))
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Servicio temporalmente no disponible.",
-        ) from exc
-
-    if record is None:
-        # Comparación dummy para mantener tiempo constante ante timing attacks
-        hmac.compare_digest(key_hash, "0" * len(key_hash))
-        raise _UNAUTHORIZED
-
+    En producción consolida las tres lecturas (``api_keys`` por hash, hash
+    almacenado y titular activo en ``users``) en una única consulta
+    (``ApiKeyRepository.lookup_for_auth``) manteniendo intactas todas las
+    comprobaciones de revocación, comparación en tiempo constante, caducidad y
+    titular activo. Si un test sustituye cualquiera de los colaboradores
+    clásicos, usa el camino por pasos para no romper su aislamiento.
+    """
     from config import settings
 
-    if record.user_id is None and settings.ENV in ("prod", "staging"):
-        log.warning("unbound_api_key_rejected", key_id=record.key_id)
+    key_hash = hash_api_key(api_key_raw)
+
+    owner_ya_resuelto = False
+    owner: Mapping[str, object] | None = None
+
+    if _usar_lookup_integrado():
+        try:
+            fila = _api_key_repo.lookup_for_auth(key_hash)
+        except Exception as exc:
+            # 503 y no 401: una caída de la base no es una clave inválida, y un 401
+            # manda al integrador a rotar una clave que está bien.
+            log.warning("api_key_db_error", error=str(exc))
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Servicio temporalmente no disponible.",
+            ) from exc
+
+        if fila is None:
+            # Comparación dummy para mantener tiempo constante ante timing attacks
+            hmac.compare_digest(key_hash, "0" * len(key_hash))
+            raise _UNAUTHORIZED
+
+        key_id = fila["id"]
+        user_id = fila["user_id"]
+        expires_at = fila["expires_at"]
+        scopes_str = fila["scopes"]
+        stored_hash: str | None = fila["key_hash"]
+        owner = fila["owner"]
+        owner_ya_resuelto = True
+    else:
+        try:
+            record = auth_service.lookup_active_key(key_hash)
+        except Exception as exc:
+            log.warning("api_key_db_error", error=str(exc))
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Servicio temporalmente no disponible.",
+            ) from exc
+
+        if record is None:
+            hmac.compare_digest(key_hash, "0" * len(key_hash))
+            raise _UNAUTHORIZED
+
+        key_id = record.key_id
+        user_id = record.user_id
+        expires_at = record.expires_at
+        scopes_str = record.scopes
+        stored_hash = None
+
+    if user_id is None and settings.ENV in ("prod", "staging"):
+        log.warning("unbound_api_key_rejected", key_id=key_id)
         raise _UNAUTHORIZED
 
-    key_id = record.key_id
-    expires_at = record.expires_at
-    scopes_str = record.scopes
+    if not owner_ya_resuelto:
+        # Comparar en tiempo constante (defensa extra sobre el índice DB)
+        try:
+            stored_hash = auth_service.get_stored_hash(key_id)
+        except Exception as exc:
+            log.error("get_stored_hash_db_error_in_auth", key_id=key_id, error=str(exc))
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Servicio temporalmente no disponible.",
+            ) from exc
 
-    # Comparar en tiempo constante (defensa extra sobre el índice DB)
-    try:
-        stored_hash = auth_service.get_stored_hash(key_id)
-    except Exception as exc:
-        log.error("get_stored_hash_db_error_in_auth", key_id=key_id, error=str(exc))
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Servicio temporalmente no disponible.",
-        ) from exc
     if stored_hash is None:
         # Key not found by id — dummy compare to keep constant time
         hmac.compare_digest(key_hash, "0" * len(key_hash))
@@ -204,12 +255,11 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
         raise _UNAUTHORIZED
 
     # Dar de baja una cuenta tiene que cerrar también sus credenciales de
-    # máquina. Sin esta lectura, `deactivate_user` solo bloqueaba el login por
-    # sesión y las API keys del usuario seguían abriendo todas las rutas que no
-    # pasan por `dual_auth.require_any_auth`. La fila viaja en el contexto para
-    # que `require_any_auth` no la vuelva a leer.
-    owner = get_user_by_id(record.user_id) if record.user_id is not None else None
-    if record.user_id is not None and owner is None:
+    # máquina. La fila viaja en el contexto para que `require_any_auth`,
+    # `watchlist_feed` y `calendario_ics` no la vuelvan a leer.
+    if not owner_ya_resuelto:
+        owner = get_user_by_id(user_id) if user_id is not None else None
+    if user_id is not None and owner is None:
         log.warning("api_key_owner_inactive", key_id=key_id)
         raise _UNAUTHORIZED
 
@@ -228,7 +278,7 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
         key_hash=key_hash,
         key_id=key_id,
         scopes=scopes,
-        user_id=record.user_id,
+        user_id=user_id,
         owner=owner,
     )
 

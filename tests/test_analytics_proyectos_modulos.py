@@ -15,13 +15,26 @@ pero el importe distinct solo una vez), que sí es contrato vigente.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 
 from services.analytics.proyectos_modulos import (
+    _MODULE_SQL_PATTERNS,
     ProyectosModulosFilters,
-    _detect_modules,
     get_proyectos_modulos,
 )
+
+# Oráculo de paridad en Python compilado a partir de los patrones SQL del servicio.
+_MODULE_PATTERNS: dict[str, re.Pattern[str]] = {
+    mod: re.compile(pattern, re.IGNORECASE) for mod, pattern in _MODULE_SQL_PATTERNS.items()
+}
+
+
+def _detect_modules(text: str) -> list[str]:
+    """Oráculo Python de los patrones regex que evalúa Postgres con ``~*``."""
+    if not text:
+        return []
+    return [mod for mod, pattern in _MODULE_PATTERNS.items() if pattern.search(text)]
 
 
 def _dias_atras(n: int) -> str:

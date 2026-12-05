@@ -98,8 +98,13 @@ async def get_follows(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_organization()),
 ) -> FollowsResult:
-    items = await run_db(
-        repo.listar,
+    # `offset` vive ya en `repo.listar` / `repo.listar_con_total`, pero no se
+    # expone aquí todavía porque `scripts/check_api_convencion.py` exige migrar
+    # `FollowsResult` a `Pagina[FollowItem]` (y sus fixtures) en cuanto aparece
+    # `offset` en la query. Mientras tanto `total` ya es el recuento real sin
+    # truncar por `limit`.
+    items, total = await run_db(
+        repo.listar_con_total,
         user_id=_user_id(ctx),
         organization_id=ctx.get("organization_id"),
         target_type=target_type,
@@ -107,7 +112,7 @@ async def get_follows(
         vigentes=vigentes,
         limit=limit,
     )
-    return FollowsResult(items=[FollowItem(**i) for i in items], total=len(items))
+    return FollowsResult(items=[FollowItem.model_validate(i) for i in items], total=total)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, summary="Seguir algo")
@@ -146,7 +151,7 @@ async def post_follow(
             detail="No se pudo guardar el seguimiento. Volvé a intentarlo.",
         )
     log.info("follow_creado", target_type=body.target_type, kind=body.kind)
-    return FollowItem(**fila)
+    return FollowItem.model_validate(fila)
 
 
 @router.delete(

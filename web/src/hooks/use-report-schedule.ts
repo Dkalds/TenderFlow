@@ -18,20 +18,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
+import type { Schemas } from "@/lib/api-types";
 import { type OrganizacionActiva } from "@/hooks/use-organization";
-import { organizationKeys } from "@/lib/query-keys";
+import { reportScheduleKeys } from "@/lib/query-keys";
 
-export interface ReportSchedule {
-  organization_id: number;
-  tipo: string;
-  activo: boolean;
-  /** 0 = lunes, como `Date.getDay()` **no** lo hace. Ver `DIAS`. */
-  dia_semana: number;
-  hora_utc: number;
-  destinatarios: string[] | null;
-  ultimo_envio_at?: string | null;
-  ultimo_estado?: string | null;
-}
+export { reportScheduleKeys } from "@/lib/query-keys";
+
+/** Programación leída del servidor (`dia_semana`: 0 = lunes, ver `DIAS`). */
+export type ReportSchedule = Schemas["ReportScheduleOut"];
 
 /**
  * Índice 0 = lunes, que es la numeración del backend (`datetime.weekday()`) y
@@ -47,11 +41,6 @@ export const DIAS = [
   "sábado",
   "domingo",
 ] as const;
-
-const reportScheduleKeys = {
-  detail: (organizationId: OrganizacionActiva) =>
-    [...organizationKeys.all, "report-schedule", organizationId] as const,
-};
 
 export function useReportSchedule(organizationId: OrganizacionActiva) {
   return useQuery({
@@ -69,12 +58,7 @@ export function useReportSchedule(organizationId: OrganizacionActiva) {
   });
 }
 
-export interface GuardarProgramacion {
-  activo: boolean;
-  dia_semana: number;
-  hora_utc: number;
-  destinatarios: string[] | null;
-}
+export type GuardarProgramacion = Schemas["ReportSchedule"];
 
 export function useGuardarReportSchedule(organizationId: OrganizacionActiva) {
   const queryClient = useQueryClient();

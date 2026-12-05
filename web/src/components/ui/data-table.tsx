@@ -30,12 +30,11 @@ import { useAnnounceOnChange } from "@/components/live-region";
  * Features de v9 que usa esta tabla: ordenación en cliente y nada más.
  *
  * En v8 cada feature venía incluida de serie; v9 obliga a registrarlas y a
- * declarar el row model de cada una en su slot. El objeto se exporta porque
- * los tipos públicos (`ColumnDef`, `Row`, ...) ahora llevan `TFeatures` como
- * primer parámetro: quien define columnas para esta tabla necesita
- * `typeof dataTableFeatures` para que encajen.
+ * declarar el row model de cada una en su slot. El tipo `DataTableFeatures`
+ * (abajo) se exporta porque `ColumnDef` y `Row` llevan `TFeatures` como primer
+ * parámetro.
  */
-export const dataTableFeatures = tableFeatures({
+const dataTableFeatures = tableFeatures({
   rowSortingFeature,
   // `row.getVisibleCells()` vive en esta feature: sin registrarla el método no
   // existe (v9 no trae nada de serie) y el fallo sale como error de tipos en

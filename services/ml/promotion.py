@@ -196,20 +196,24 @@ def _motivos_regresion(
     """Comprueba que el candidato no regresa respecto al activo (guardarraíl)."""
     motivos: list[str] = []
 
-    old_f1 = float(previas.get("f1") or 0.0)
-    new_f1 = float(nuevas.get("f1") or 0.0)
+    raw_old_f1 = previas.get("f1")
+    raw_new_f1 = nuevas.get("f1")
+    old_f1 = 0.0 if raw_old_f1 is None else float(raw_old_f1)
+    new_f1 = 0.0 if raw_new_f1 is None else float(raw_new_f1)
     if old_f1 > 0.0 and new_f1 < old_f1 - TOLERANCIA_F1:
         motivos.append(f"f1 {new_f1:.4f} < {old_f1:.4f} - {TOLERANCIA_F1}")
 
     old_pr = previas.get("pr_auc")
     if old_pr is not None:
-        new_pr = float(nuevas.get("pr_auc") or 0.0)
+        raw_new_pr = nuevas.get("pr_auc")
+        new_pr = 0.0 if raw_new_pr is None else float(raw_new_pr)
         if new_pr < float(old_pr) - TOLERANCIA_PR_AUC:
             motivos.append(f"pr_auc {new_pr:.4f} < {float(old_pr):.4f} - {TOLERANCIA_PR_AUC}")
 
     old_brier = previas.get("brier")
     if old_brier is not None:
-        new_brier = float(nuevas.get("brier") or 1.0)
+        raw_new_brier = nuevas.get("brier")
+        new_brier = 1.0 if raw_new_brier is None else float(raw_new_brier)
         if new_brier > float(old_brier) + TOLERANCIA_BRIER:
             motivos.append(f"brier {new_brier:.4f} > {float(old_brier):.4f} + {TOLERANCIA_BRIER}")
 
@@ -378,10 +382,10 @@ def evaluar_promocion_predictiva(
             f"sin dispersion medida de {nombre_metrica}: una mejora sin error asociado "
             "no se puede distinguir del ruido"
         )
-    elif mejora < margen:
+    elif mejora < margen and dispersion is not None:
         motivos.append(
             f"mejora de {nombre_metrica} {mejora:.5f} < dispersion entre folds "
-            f"{abs(dispersion or 0.0):.5f} x {min_improvement_over_fold_dispersion:g}: "
+            f"{abs(dispersion):.5f} x {min_improvement_over_fold_dispersion:g}: "
             "indistinguible de ruido"
         )
 

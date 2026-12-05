@@ -53,7 +53,7 @@ import os
 import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple, Protocol
 
 from observability.logging import get_logger
 
@@ -531,3 +531,101 @@ def resolve_servable_artifact(name: str, fallback: Path) -> Path | None:
         return fallback
     log.warning("model_artifact_sin_artefacto_servible", model=name, fallback=str(fallback))
     return None
+
+
+class _LoggerDescarga(Protocol):
+    """Superficie mínima de structlog usada al registrar la descarga de un asset."""
+
+    def info(self, event: str, **kw: object) -> object: ...
+    def warning(self, event: str, **kw: object) -> object: ...
+    def error(self, event: str, **kw: object) -> object: ...
+
+
+def ensure_release_asset_downloaded(
+    target: Path,
+    *,
+    repo: str,
+    asset_name: str,
+    pinned_sha256: str,
+    pin_setting_name: str,
+    log_prefix: str,
+    logger: _LoggerDescarga | None = None,
+) -> bool:
+    """Descarga un asset de nombre fijo de la Release con verificación de pin y sidecar.
+
+    Mecánica compartida por ``SAPClassifier.ensure_downloaded`` y
+    ``TechnologyClassifier.ensure_downloaded``:
+
+    1. Si ``target`` ya existe en disco, devuelve ``True`` sin tocar la red.
+    2. Localiza ``asset_name`` (tag fijo ``ml-models``, *latest* y recientes) y
+       lo descarga a ``target`` vía ``shared.release_assets``.
+    3. Si ``pinned_sha256`` está fijado, comprueba el sha256 y borra el fichero
+       en caso de discrepancia.
+    4. Baja el sidecar ``.sha256`` co-ubicado y avisa si falta el pin fuera de
+       banda o ambos controles.
+
+    Cada clasificador conserva su propia política de registro (``resolve_artifact``
+    / ``load``), su prefijo de log y su pin de configuración.
+    """
+    from shared.release_assets import (
+        ML_MODELS_RELEASE_TAG,
+        download_asset,
+        download_checksum_sidecar,
+        locate_release_asset,
+    )
+
+    evento: _LoggerDescarga = log if logger is None else logger
+    if target.exists():
+        evento.info(f"{log_prefix}.model_already_local", path=str(target))
+        return True
+
+    github_token = os.environ.get("GITHUB_TOKEN", "")
+    localizado = locate_release_asset(
+        repo, asset_name, token=github_token, tag_fijo=ML_MODELS_RELEASE_TAG
+    )
+    if localizado is None:
+        return False
+    release, asset_id = localizado.release, localizado.asset_id
+
+    evento.info(
+        f"{log_prefix}.downloading_model",
+        asset_id=asset_id,
+        release=release.get("tag_name"),
+        dest=str(target),
+    )
+    if not download_asset(repo, asset_id, target, token=github_token):
+        return False
+
+    pinned = pinned_sha256.strip().lower()
+    if pinned:
+        actual = _sha256(target).lower()
+        if actual != pinned:
+            evento.error(
+                f"{log_prefix}.download_hash_mismatch",
+                expected=pinned[:16],
+                got=actual[:16],
+            )
+            target.unlink(missing_ok=True)
+            return False
+
+    con_sidecar = download_checksum_sidecar(repo, release, target, token=github_token)
+    if not pinned and not con_sidecar:
+        evento.warning(
+            f"{log_prefix}.sin_verificacion_de_integridad",
+            path=str(target),
+            hint=(
+                f"la Release no trae el .sha256 del artefacto y {pin_setting_name} "
+                "está vacío; con ENV=prod load() rechazará este fichero"
+            ),
+        )
+    elif not pinned:
+        evento.warning(
+            f"{log_prefix}.verificacion_circular",
+            path=str(target),
+            hint=(
+                f"{pin_setting_name} está vacío: el .pkl y su .sha256 salen de la misma "
+                "Release, así que quien la controle sustituye los dos. Fija el pin fuera de ella"
+            ),
+        )
+    evento.info(f"{log_prefix}.model_downloaded", path=str(target))
+    return True

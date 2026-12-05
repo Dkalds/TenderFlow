@@ -14,12 +14,63 @@ las bajas reales por expediente y por lote que sirve
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TypedDict
 
 from db.database import connect, connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import exclude_duplicados_sql, fecha_referencia_abierta_sql
 from shared.estados import ESTADOS_CERRADOS
+
+
+class EstadoTabla(TypedDict):
+    """Lo que devuelve :meth:`PrediccionesRepository.estado`."""
+
+    filas: int
+    #: ``MAX(computed_at)``, texto ISO; ``None`` con la tabla vacía.
+    ultimo_computed_at: str | None
+
+
+class LoteRow(TypedDict):
+    """Una fila de :meth:`PrediccionesRepository.lote_de`."""
+
+    id: int
+    numero: str
+    importe: float | None
+
+
+class PrediccionRow(TypedDict):
+    """Una fila de ``predicciones_baja`` (:meth:`PrediccionesRepository.prediccion_materializada`)."""
+
+    p10: float
+    p50: float
+    p90: float
+    #: ``NULL`` cuando sirvió la línea base y no un modelo.
+    model_version: int | None
+    computed_at: str
+    prob_sin_baja: float | None
+
+
+class PrediccionDeLoteRow(PrediccionRow):
+    """Una fila de :meth:`PrediccionesRepository.predicciones_por_lote`."""
+
+    lote_id: int
+    #: El ``WHERE`` exige ``lote_numero IS NOT NULL``.
+    lote_numero: str
+
+
+class BajaRealLote(TypedDict):
+    """Una fila de :meth:`PrediccionesRepository.baja_real_de_lote`."""
+
+    presupuesto: float | None
+    total_adjudicado: float | None
+
+
+class BajaRealExpediente(TypedDict):
+    """Una fila de :meth:`PrediccionesRepository.baja_real_de_expediente`."""
+
+    presupuesto_efectivo: float | None
+    total_adjudicado: float | None
+
 
 # Tablas de predicciones cuyo estado se puede consultar. Whitelist explícita:
 # el nombre se interpola en el SQL, así que nunca puede venir de fuera.
@@ -36,7 +87,7 @@ _TABLAS_PURGABLES_POR_CIERRE = frozenset({"predicciones_baja"})
 class PrediccionesRepository:
     """Lecturas de verificación, señal de margen y purga de predicciones."""
 
-    def estado(self, tabla: str = "predicciones_baja") -> dict[str, Any]:
+    def estado(self, tabla: str = "predicciones_baja") -> EstadoTabla:
         """Número de filas y ``computed_at`` más reciente de una tabla.
 
         Args:
@@ -270,7 +321,7 @@ class PrediccionesRepository:
     # —y no como SQL inline en el servicio— porque son SQL nuevo (ADR-022: la
     # whitelist TID251 de ``services/`` solo puede encoger).
 
-    def lote_de(self, licitacion_id: str, lote_id: int) -> dict[str, Any] | None:
+    def lote_de(self, licitacion_id: str, lote_id: int) -> LoteRow | None:
         """El lote ``lote_id`` **si pertenece** a ``licitacion_id``, o ``None``.
 
         La pertenencia va en el mismo WHERE que la búsqueda (mismo criterio que
@@ -278,17 +329,20 @@ class PrediccionesRepository:
         del lote de otro expediente a quien pidiera el id equivocado.
         """
         with connect_read() as c:
-            rows = rows_to_dicts(
-                c.execute(
-                    "SELECT id, numero, importe FROM lotes WHERE id = %s AND licitacion_id = %s",
-                    (lote_id, licitacion_id),
-                )
+            rows = typed_rows(
+                LoteRow,
+                rows_to_dicts(
+                    c.execute(
+                        "SELECT id, numero, importe FROM lotes WHERE id = %s AND licitacion_id = %s",
+                        (lote_id, licitacion_id),
+                    )
+                ),
             )
         return rows[0] if rows else None
 
     def prediccion_materializada(
         self, licitacion_id: str, lote_numero: str | None = None
-    ) -> dict[str, Any] | None:
+    ) -> PrediccionRow | None:
         """La fila de ``predicciones_baja`` de ese lote, o la agregada.
 
         ``lote_numero=None`` pide **explícitamente** la fila del expediente
@@ -302,20 +356,23 @@ class PrediccionesRepository:
         re-ingesta (cabecera de v140).
         """
         clausula = "lote_numero IS NULL" if lote_numero is None else "lote_numero = %s"
-        parametros: tuple[Any, ...] = (
+        parametros: tuple[object, ...] = (
             (licitacion_id,) if lote_numero is None else (licitacion_id, lote_numero)
         )
         with connect_read() as c:
-            rows = rows_to_dicts(
-                c.execute(
-                    "SELECT p10, p50, p90, model_version, computed_at, prob_sin_baja "
-                    f"FROM predicciones_baja WHERE licitacion_id = %s AND {clausula}",
-                    parametros,
-                )
+            rows = typed_rows(
+                PrediccionRow,
+                rows_to_dicts(
+                    c.execute(
+                        "SELECT p10, p50, p90, model_version, computed_at, prob_sin_baja "
+                        f"FROM predicciones_baja WHERE licitacion_id = %s AND {clausula}",
+                        parametros,
+                    )
+                ),
             )
         return rows[0] if rows else None
 
-    def predicciones_por_lote(self, licitacion_id: str) -> list[dict[str, Any]]:
+    def predicciones_por_lote(self, licitacion_id: str) -> list[PrediccionDeLoteRow]:
         """Las predicciones **propias** de cada lote publicado del expediente.
 
         Es el desglose que sirve ``GET /licitaciones/{id}/prediccion-baja``
@@ -330,20 +387,23 @@ class PrediccionesRepository:
         fuera las predicciones de lotes que ya no figuran publicados.
         """
         with connect_read() as c:
-            return rows_to_dicts(
-                c.execute(
-                    "SELECT lo.id AS lote_id, p.lote_numero, p.p10, p.p50, p.p90, "
-                    "       p.model_version, p.computed_at, p.prob_sin_baja "
-                    "FROM predicciones_baja p "
-                    "JOIN lotes lo ON lo.licitacion_id = p.licitacion_id "
-                    "             AND lo.numero = p.lote_numero "
-                    "WHERE p.licitacion_id = %s AND p.lote_numero IS NOT NULL "
-                    "ORDER BY lo.id",
-                    (licitacion_id,),
-                )
+            return typed_rows(
+                PrediccionDeLoteRow,
+                rows_to_dicts(
+                    c.execute(
+                        "SELECT lo.id AS lote_id, p.lote_numero, p.p10, p.p50, p.p90, "
+                        "       p.model_version, p.computed_at, p.prob_sin_baja "
+                        "FROM predicciones_baja p "
+                        "JOIN lotes lo ON lo.licitacion_id = p.licitacion_id "
+                        "             AND lo.numero = p.lote_numero "
+                        "WHERE p.licitacion_id = %s AND p.lote_numero IS NOT NULL "
+                        "ORDER BY lo.id",
+                        (licitacion_id,),
+                    )
+                ),
             )
 
-    def baja_real_de_lote(self, licitacion_id: str, lote_id: int) -> dict[str, Any] | None:
+    def baja_real_de_lote(self, licitacion_id: str, lote_id: int) -> BajaRealLote | None:
         """``{presupuesto, total_adjudicado}`` del lote, o ``None`` si no existe.
 
         A diferencia del agregado por expediente
@@ -373,10 +433,10 @@ class PrediccionesRepository:
             WHERE lo.id = %s AND lo.licitacion_id = %s
         """
         with connect_read() as c:
-            rows = rows_to_dicts(c.execute(sql, (lote_id, licitacion_id)))
+            rows = typed_rows(BajaRealLote, rows_to_dicts(c.execute(sql, (lote_id, licitacion_id))))
         return rows[0] if rows else None
 
-    def baja_real_de_expediente(self, licitacion_id: str) -> dict[str, Any] | None:
+    def baja_real_de_expediente(self, licitacion_id: str) -> BajaRealExpediente | None:
         """``{presupuesto_efectivo, total_adjudicado}`` del expediente, o ``None``.
 
         Gemela por expediente de :meth:`baja_real_de_lote`, y la regla de
@@ -437,7 +497,10 @@ class PrediccionesRepository:
             WHERE l.importe > 0 AND adj.total_adjudicado > 0
         """
         with connect_read() as c:
-            rows = rows_to_dicts(c.execute(sql, (licitacion_id, licitacion_id, licitacion_id)))
+            rows = typed_rows(
+                BajaRealExpediente,
+                rows_to_dicts(c.execute(sql, (licitacion_id, licitacion_id, licitacion_id))),
+            )
         return rows[0] if rows else None
 
     def purgar_cerradas(self, *, antes_de: str, tabla: str = "predicciones_baja") -> int:

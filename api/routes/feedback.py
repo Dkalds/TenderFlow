@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from decimal import Decimal
+from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, field_validator
@@ -21,6 +22,9 @@ from shared.audit_events import FEEDBACK_SUBMITTED
 from shared.dto import SenalClasificadorDTO
 from shared.identity import Principal, actor_del_principal
 
+if TYPE_CHECKING:
+    from services.ml.tech_classifier import TechnologyClassifier
+
 log = get_logger(__name__)
 
 router = APIRouter(prefix="/feedback", tags=["feedback"])
@@ -29,10 +33,12 @@ _repo = FeedbackRepository()
 _lic_repo = LicitacionRepository()
 
 
-def _safe_float(val: Any) -> float:
+def _safe_float(val: object) -> float:
+    if not isinstance(val, int | float | str | Decimal):
+        return 0.0
     try:
         return float(val)
-    except (TypeError, ValueError):
+    except ValueError:
         return 0.0
 
 
@@ -172,7 +178,7 @@ def _build_queue_items(
     candidates: Sequence[Mapping[str, Any]],
     *,
     include_model: bool = True,
-    tech_classifier: Any = None,
+    tech_classifier: TechnologyClassifier | None = None,
 ) -> list[dict[str, Any]]:
     """Construye el payload de la cola con campos contextuales y, opcionalmente,
     el bloque ``model`` con los scores del TechnologyClassifier.
@@ -249,7 +255,7 @@ def _build_queue_items(
     return results
 
 
-def _cargar_tech_classifier() -> Any:  # TechnologyClassifier (import perezoso) o None
+def _cargar_tech_classifier() -> TechnologyClassifier | None:
     """Carga el ``TechnologyClassifier`` si hay artefacto; ``None`` si no lo hay o
     no carga, y entonces el bloque ``model`` de la cola sale ``null``.
 
@@ -440,7 +446,7 @@ async def feedback_stats(
     _ctx: Principal = Depends(require_any_auth),
 ) -> FeedbackStats:
     """Devuelve estadísticas agregadas del feedback recogido."""
-    return FeedbackStats(**await run_db(_repo.stats))
+    return FeedbackStats.model_validate(await run_db(_repo.stats))
 
 
 @router.get(
@@ -525,7 +531,7 @@ async def feedback_queue(
     senal = _senal_dto(estado)
 
     # TechnologyClassifier perezoso, en el pool de ML (``None`` si no carga).
-    tech_clf: Any = await run_ml(_cargar_tech_classifier)
+    tech_clf = await run_ml(_cargar_tech_classifier)
 
     if strategy == "desacuerdo":
         from db.repositories.revision_ti import candidatos_desacuerdo

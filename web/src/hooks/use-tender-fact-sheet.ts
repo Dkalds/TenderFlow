@@ -18,7 +18,7 @@ import type {
   TenderFactSheetRecord,
   WeightedCriterion,
 } from "@/lib/api-types";
-import { documentosKeys, licitacionKeys, pursuitKeys, simuladorKeys } from "@/lib/query-keys";
+import { documentosKeys, fichaKeys, licitacionKeys, pursuitKeys, simuladorKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 /**
@@ -64,11 +64,9 @@ export type AnyFact =
   | CertificationRequirement
   | ServiceLevelFact;
 
-const key = (licitacionId: string) => ["tender-fact-sheet", licitacionId] as const;
-
 export function useTenderFactSheet(licitacionId: string | null) {
   return useQuery({
-    queryKey: key(licitacionId ?? ""),
+    queryKey: fichaKeys.detail(licitacionId ?? ""),
     queryFn: () =>
       fetchWithAuth<TenderFactSheetRecord>(
         `/api/v1/licitaciones/${encodeURIComponent(licitacionId!)}/ficha-pliego`,
@@ -98,8 +96,6 @@ export function useFactSheetDocumentos(licitacionId: string) {
   });
 }
 
-const estadoKey = (licitacionId: string) => ["tender-fact-sheet-estado", licitacionId] as const;
-
 /**
  * Extracción en background (`extract-async` + polling de `/estado`).
  *
@@ -112,7 +108,7 @@ export function useTenderFactSheetExtraction(licitacionId: string) {
   const queryClient = useQueryClient();
 
   const estado = useQuery({
-    queryKey: estadoKey(licitacionId),
+    queryKey: fichaKeys.estado(licitacionId),
     queryFn: () =>
       fetchWithAuth<FactSheetExtractionState>(
         `/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/ficha-pliego/estado`,
@@ -131,7 +127,7 @@ export function useTenderFactSheetExtraction(licitacionId: string) {
   const wasRunning = React.useRef(false);
   React.useEffect(() => {
     if (wasRunning.current && !running) {
-      void queryClient.invalidateQueries({ queryKey: key(licitacionId) });
+      void queryClient.invalidateQueries({ queryKey: fichaKeys.detail(licitacionId) });
       void queryClient.invalidateQueries({ queryKey: pursuitKeys.kitTodos });
       void queryClient.invalidateQueries({ queryKey: pursuitKeys.checklistTodos });
       void queryClient.invalidateQueries({ queryKey: licitacionKeys.checklist(licitacionId) });
@@ -147,7 +143,7 @@ export function useTenderFactSheetExtraction(licitacionId: string) {
         "POST",
         `/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/ficha-pliego/extract-async`,
       ),
-    onSuccess: (state) => queryClient.setQueryData(estadoKey(licitacionId), state),
+    onSuccess: (state) => queryClient.setQueryData(fichaKeys.estado(licitacionId), state),
   });
 
   return {

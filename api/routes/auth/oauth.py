@@ -443,7 +443,8 @@ async def _oauth_callback_impl(
     """
     frontend_url = os.environ.get("FRONTEND_URL", "http://localhost:3000")
 
-    if not verify_oauth_state(state):
+    # `verify_oauth_state` toca el almacén de nonces (Redis en prod): fuera del loop.
+    if not await to_thread(verify_oauth_state, state):
         log.warning("oauth_callback_invalid_state", reason="nonce_or_timestamp")
         return _oauth_error_redirect(frontend_url, "invalid_state", provider.name)
     oidc_nonce = oauth_state_nonce(state)

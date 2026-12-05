@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
-from typing import Any, Literal, get_args
+from typing import Any, Literal, SupportsInt, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -32,7 +33,7 @@ from db.repositories.agenda import signal_rows
 from db.repositories.base import csv_values
 from db.repositories.licitaciones import LicitacionRepository
 from db.repositories.organizations import OrganizationRepository
-from db.repositories.pursuit_tasks import PursuitTasksRepository
+from db.repositories.pursuit_tasks import PursuitTasksRepository, TareaRow
 from db.repositories.pursuits import (
     PursuitConcurrencyError,
     PursuitRepository,
@@ -66,7 +67,12 @@ from services.pursuits_agenda import (
     _pursuit_item,
     _urgencia,
 )
-from services.watchlist_rules import WatchlistRule, list_rules, predicado_de_regla
+from services.watchlist_rules import (
+    WatchlistRule,
+    clave_predicado_regla,
+    list_rules,
+    predicado_de_regla,
+)
 from shared.audit_events import PURSUIT_WEIGHTS_PROPOSAL_APPLIED
 from shared.dates import a_fecha, hora_local_de_plazo, hoy_peninsular
 from shared.dates import instante_utc as _parse_iso_datetime
@@ -96,6 +102,8 @@ from shared.dto import (
 from shared.events import tipos_de_cambio_pursuit
 from shared.tender_facts import RequiredDocumentFact
 
+_SIGNAL_ROWS_REAL = signal_rows
+_PREDICADO_DE_REGLA_REAL = predicado_de_regla
 _repo = PursuitRepository()
 _tareas_repo = PursuitTasksRepository()
 _adj_repo = AdjudicacionRepository()
@@ -696,7 +704,7 @@ def _por_estado(rows: Sequence[Mapping[str, object]], hoy: date) -> list[EstadoD
     ]
 
 
-def _trimestre(iso: Any) -> str | None:
+def _trimestre(iso: object) -> str | None:
     """``2026-Q4`` a partir de una fecha ISO; ``None`` si no se entiende."""
     fecha = a_fecha(iso)
     return f"{fecha.year}-Q{(fecha.month - 1) // 3 + 1}" if fecha is not None else None
@@ -1008,34 +1016,33 @@ def get_agenda(
         )
 
 
-def _normalize_and_validate_update(
+def _normalizar_patch_update(
     current: PursuitRow,
-    requested: dict[str, Any],
-    organization_id: int,
-) -> dict[str, Any]:
-    # ``status``, ``decision`` y ``outcome`` son NOT NULL en la tabla, y el
-    # contrato los admite como ``null`` (es su valor por defecto). Un ``null``
-    # explícito significa «no tocar», igual que no mandarlo: tratado como un
-    # cambio pasaba las guardas convertido en la cadena "None" y un
-    # ``{"decision": null}`` sobre una oportunidad con motivo llegaba al UPDATE
-    # y salía como 500 (lo encontró ``tests/test_pursuit_maquina_property.py``).
-    for campo in ("status", "decision", "outcome"):
-        if campo in requested and requested[campo] is None:
-            del requested[campo]
-    if "next_action" in requested:
-        texto = str(requested["next_action"] or "").strip()
-        requested["next_action"] = texto or None
-    if isinstance(requested.get("next_action_due"), date):
-        # La columna es TEXT ISO (v83); serializar aquí mantiene comparable el
-        # diff contra ``current`` y el payload del evento JSON-serializable.
-        requested["next_action_due"] = requested["next_action_due"].isoformat()
-    changes = {field: value for field, value in requested.items() if current.get(field) != value}
-    if not changes:
-        return {}
+    requested: Mapping[str, object],
+) -> dict[str, object]:
+    """Limpia nulos en columnas NOT NULL, normaliza texto/fecha y descarta no-ops.
 
-    if "responsible_user_id" in changes and changes["responsible_user_id"] is not None:
-        require_active_member(organization_id, int(changes["responsible_user_id"]))
+    ``status``, ``decision`` y ``outcome`` son NOT NULL en la tabla y el contrato
+    los admite como ``null`` por defecto: un ``null`` explícito equivale a no
+    tocar ese campo (ver ``tests/test_pursuit_maquina_property.py``).
+    """
+    changes: dict[str, object] = {}
+    for field, value in requested.items():
+        if field in ("status", "decision", "outcome") and value is None:
+            continue
+        if field == "next_action":
+            value = str(value or "").strip() or None
+        elif field == "next_action_due" and isinstance(value, date):
+            # La columna es TEXT ISO (v83); serializar aquí mantiene comparable
+            # el diff contra ``current`` y el payload JSON-serializable.
+            value = value.isoformat()
+        if current.get(field) != value:
+            changes[field] = value
+    return changes
 
+
+def _sincronizar_status_y_outcome(changes: dict[str, object]) -> None:
+    """Deriva ``status`` u ``outcome`` cuando el parche solo informa uno de los dos."""
     requested_outcome = changes.get("outcome")
     requested_status = changes.get("status")
     if requested_outcome in ("won", "lost") and requested_status is None:
@@ -1046,6 +1053,12 @@ def _normalize_and_validate_update(
     if requested_status in _TERMINAL_OUTCOME and "outcome" not in changes:
         changes["outcome"] = _TERMINAL_OUTCOME[str(requested_status)]
 
+
+def _validar_transicion_y_decision(
+    current: PursuitRow,
+    changes: dict[str, object],
+) -> tuple[str, str]:
+    """Valida transición de estado y reglas go/no-go; devuelve ``(next_status, now)``."""
     previous_status = str(current["status"])
     next_status = str(changes.get("status", previous_status))
     next_decision = str(changes.get("decision", current["decision"]))
@@ -1067,7 +1080,42 @@ def _normalize_and_validate_update(
         raise PursuitValidationError("Preparar o presentar una oferta exige decisión go.")
     if next_decision == "no_go" and next_status not in {"go_no_go", "withdrawn"}:
         raise PursuitValidationError("Una decisión no-go debe cerrar la oportunidad.")
+    return next_status, now
 
+
+def _validar_justificacion_cierre(
+    current: PursuitRow,
+    changes: Mapping[str, object],
+    next_outcome: str,
+) -> None:
+    """Exige importe/motivo en ``won`` y motivo codificado (D37) en ``lost``."""
+    if next_outcome == "won":
+        awarded = changes.get("awarded_amount_eur", current.get("awarded_amount_eur"))
+        reason = changes.get("outcome_reason", current.get("outcome_reason"))
+        if awarded is None and not str(reason or "").strip():
+            raise PursuitValidationError(
+                "Una oportunidad ganada exige importe adjudicado o justificación."
+            )
+    # F3.1 — cerrar en `lost` exige motivo codificado (D37). También impide
+    # borrar el motivo con un ``null`` explícito en una pérdida ya codificada.
+    if next_outcome == "lost" and ("outcome" in changes or "outcome_reason_code" in changes):
+        codigo = changes.get("outcome_reason_code", current.get("outcome_reason_code"))
+        if not str(codigo or "").strip():
+            raise PursuitValidationError(
+                "Cerrar una oportunidad como perdida exige un motivo codificado: "
+                + ", ".join(MOTIVOS_PERDIDA)
+                + "."
+            )
+
+
+def _validar_cierre(
+    current: PursuitRow,
+    changes: dict[str, object],
+    *,
+    next_status: str,
+    now: str,
+) -> None:
+    """Sella ``submitted_at``/``closed_at`` y valida coherencia de cierre."""
     if next_status == "submitted" and current.get("submitted_at") is None:
         changes["submitted_at"] = now
     if next_status in {"won", "lost"} and current.get("submitted_at") is None:
@@ -1081,32 +1129,25 @@ def _normalize_and_validate_update(
         raise PursuitValidationError("El resultado no coincide con el estado terminal.")
     if next_status not in _TERMINAL_OUTCOME and next_outcome != "pending":
         raise PursuitValidationError("Solo un estado terminal puede tener resultado final.")
-    if next_outcome == "won":
-        awarded = changes.get("awarded_amount_eur", current.get("awarded_amount_eur"))
-        reason = changes.get("outcome_reason", current.get("outcome_reason"))
-        if awarded is None and not str(reason or "").strip():
-            raise PursuitValidationError(
-                "Una oportunidad ganada exige importe adjudicado o justificación."
-            )
-    # F3.1 — cerrar en `lost` exige motivo codificado (D37).
-    #
-    # Es obligatorio en el momento del cierre y no después porque después no
-    # se hace: el histórico de motivos que este producto quiere explotar sólo
-    # existe si se captura cuando la persona todavía recuerda por qué perdió.
-    # Los cierres anteriores a v104 quedan sin código y se completan aparte;
-    # esta regla mira `next_outcome`, así que no bloquea editar otra cosa de
-    # una oportunidad ya cerrada. Sí mira un cambio del propio código: una
-    # pérdida ya codificada puede corregir su motivo, pero no quedarse sin él
-    # (un ``null`` explícito lo borraba, y con él el dato que F3.1 existe para
-    # conservar).
-    if next_outcome == "lost" and ("outcome" in changes or "outcome_reason_code" in changes):
-        codigo = changes.get("outcome_reason_code", current.get("outcome_reason_code"))
-        if not str(codigo or "").strip():
-            raise PursuitValidationError(
-                "Cerrar una oportunidad como perdida exige un motivo codificado: "
-                + ", ".join(MOTIVOS_PERDIDA)
-                + "."
-            )
+    _validar_justificacion_cierre(current, changes, next_outcome)
+
+
+def _normalize_and_validate_update(
+    current: PursuitRow,
+    requested: dict[str, Any],
+    organization_id: int,
+) -> dict[str, Any]:
+    changes = _normalizar_patch_update(current, requested)
+    if not changes:
+        return {}
+
+    responsable = changes.get("responsible_user_id")
+    if isinstance(responsable, SupportsInt | str):
+        require_active_member(organization_id, int(responsable))
+
+    _sincronizar_status_y_outcome(changes)
+    next_status, now = _validar_transicion_y_decision(current, changes)
+    _validar_cierre(current, changes, next_status=next_status, now=now)
     return changes
 
 
@@ -1142,66 +1183,87 @@ def _agenda_senales(
     ``reglas`` son las activas, ya filtradas por quien llama: ``get_agenda``
     necesita además cuántas son, para decir «no tienes reglas» en vez de
     enseñar una bandeja vacía que parece triada.
+
+    Deduplica reglas con predicado idéntico y agrupa las lecturas en una única
+    conexión (`lecturas_agrupadas`) para evitar el N+1 por regla.
     """
+    from db.connection import lecturas_agrupadas
+
+    elegibles = [regla for regla in reglas[:AGENDA_REGLAS_MAX] if regla.id is not None]
+    if not elegibles:
+        return [], False
+
+    n_unicas = len({clave_predicado_regla(regla) for regla in elegibles})
+    usar_grupo = (
+        n_unicas > 1
+        and signal_rows is _SIGNAL_ROWS_REAL
+        and predicado_de_regla is _PREDICADO_DE_REGLA_REAL
+    )
+    contexto = lecturas_agrupadas() if usar_grupo else nullcontext()
+
     recogidas: dict[str, PipelineAgendaItem] = {}
-    for regla in reglas[:AGENDA_REGLAS_MAX]:
-        if regla.id is None:
-            continue
-        try:
-            # El mismo predicado de la vista previa y de las alertas: los diez
-            # criterios, keyword sin caja y la banda del Radar.
-            criterios = predicado_de_regla(regla, hoy_iso=hoy.isoformat())
-        except Exception as exc:
-            # Fail-open por regla, como ``ids_abiertas_que_casan``: un scorer
-            # caído (``banda_min``) no puede tumbar la agenda entera.
-            log.warning("agenda_regla_no_evaluable", rule_id=regla.id, error=str(exc))
-            continue
-        if criterios is None:
-            continue
-        etiqueta = regla.nombre or regla.keyword or regla.cpv or f"Regla {regla.id}"
-        for row in signal_rows(
-            criterios,
-            user_id=user_id,
-            organization_id=organization_id,
-            tecnologias=tecnologias,
-            ccaas=ccaas,
-            limit=AGENDA_SENALES_POR_REGLA,
-        ):
-            licitacion_id = str(row["id_externo"])
-            if licitacion_id in recogidas:
+    claves_evaluadas: set[tuple[object, ...]] = set()
+    with contexto:
+        for regla in elegibles:
+            clave = clave_predicado_regla(regla)
+            if clave in claves_evaluadas:
                 continue
-            deadline = _parse_iso_date(row.get("fecha_limite"))
-            dias = (deadline - hoy).days if deadline is not None else None
-            recogidas[licitacion_id] = PipelineAgendaItem.model_validate(
-                {
-                    "kind": "senal",
-                    "urgencia": _urgencia(dias),
-                    "banda": _urgencia(dias),
-                    "due_date": deadline,
-                    "due_hora": hora_local_de_plazo(row.get("fecha_limite")),
-                    "due_kind": "plazo",
-                    "dias_restantes": dias,
-                    "licitacion_id": licitacion_id,
-                    "titulo": row.get("titulo"),
-                    "organo": row.get("organo"),
-                    "importe_eur": row.get("importe_eur"),
-                    "ccaa": row.get("ccaa"),
-                    "tecnologia": row.get("tecnologia"),
-                    "url": row.get("url"),
-                    "pursuit_id": None,
-                    "status": None,
-                    "decision": None,
-                    "responsible_user_id": None,
-                    "responsible_name": None,
-                    "next_action": None,
-                    "next_action_due": None,
-                    "version": None,
-                    "rule_id": regla.id,
-                    "rule_nombre": etiqueta,
-                    "adjudicatario": None,
-                    "riesgo_cambio": None,
-                }
-            )
+            try:
+                # El mismo predicado de la vista previa y de las alertas: los diez
+                # criterios, keyword sin caja y la banda del Radar.
+                criterios = predicado_de_regla(regla, hoy_iso=hoy.isoformat())
+            except Exception as exc:
+                # Fail-open por regla, como ``ids_abiertas_que_casan``: un scorer
+                # caído (``banda_min``) no puede tumbar la agenda entera.
+                log.warning("agenda_regla_no_evaluable", rule_id=regla.id, error=str(exc))
+                continue
+            claves_evaluadas.add(clave)
+            if criterios is None:
+                continue
+            etiqueta = regla.nombre or regla.keyword or regla.cpv or f"Regla {regla.id}"
+            for row in signal_rows(
+                criterios,
+                user_id=user_id,
+                organization_id=organization_id,
+                tecnologias=tecnologias,
+                ccaas=ccaas,
+                limit=AGENDA_SENALES_POR_REGLA,
+            ):
+                licitacion_id = str(row["id_externo"])
+                if licitacion_id in recogidas:
+                    continue
+                deadline = _parse_iso_date(row.get("fecha_limite"))
+                dias = (deadline - hoy).days if deadline is not None else None
+                recogidas[licitacion_id] = PipelineAgendaItem.model_validate(
+                    {
+                        "kind": "senal",
+                        "urgencia": _urgencia(dias),
+                        "banda": _urgencia(dias),
+                        "due_date": deadline,
+                        "due_hora": hora_local_de_plazo(row.get("fecha_limite")),
+                        "due_kind": "plazo",
+                        "dias_restantes": dias,
+                        "licitacion_id": licitacion_id,
+                        "titulo": row.get("titulo"),
+                        "organo": row.get("organo"),
+                        "importe_eur": row.get("importe_eur"),
+                        "ccaa": row.get("ccaa"),
+                        "tecnologia": row.get("tecnologia"),
+                        "url": row.get("url"),
+                        "pursuit_id": None,
+                        "status": None,
+                        "decision": None,
+                        "responsible_user_id": None,
+                        "responsible_name": None,
+                        "next_action": None,
+                        "next_action_due": None,
+                        "version": None,
+                        "rule_id": regla.id,
+                        "rule_nombre": etiqueta,
+                        "adjudicatario": None,
+                        "riesgo_cambio": None,
+                    }
+                )
     senales = list(recogidas.values())
     senales.sort(key=_agenda_orden)
     return senales[:AGENDA_SENALES_MAX], len(senales) > AGENDA_SENALES_MAX
@@ -1792,7 +1854,7 @@ def kit_de_pursuit(
         return _kit(detalle.licitacion_id, resolved_id, pursuit_id)
 
 
-def _tareas_vivas(organization_id: int, pursuit_id: int) -> dict[int, dict[str, Any]]:
+def _tareas_vivas(organization_id: int, pursuit_id: int) -> dict[int, TareaRow]:
     """Tareas de la oportunidad por id, para poner responsable al kit.
 
     Fail-open: sin tareas el kit sigue diciendo qué hay que entregar, que es

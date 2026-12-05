@@ -96,20 +96,21 @@ _EXCLUIDOS = ("db/alembic/versions/",)
 # `shared/fuentes.py`, `matches_technology` a `services/tecnologias_diccionario`,
 # `record_run` sube a `services/extraction_runs`, y `config/secrets` usa
 # structlog directamente.
+# 2026-11-29: 5 → 4. `services/rag/fact_sheet.py` recibe el descargador por
+# inversión de dependencia (`register_document_fetcher`), registrado desde
+# `scheduler/worker.py`.
+# 2026-11-30: 4 → 0. Los cuatro módulos de `observability/` (`ops_events`,
+# `runtime_metrics`, `alerts` y `mailer`) reciben sus colaboradores de `db/` y
+# `shared/` por inversión de dependencia (`register_pg_config`,
+# `register_pool_stats_provider`, `register_cooldown_locks` y
+# `register_https_transport`), registrados desde `db.connection`,
+# `db.job_locks` y `shared.outbound_http`.
 # **Añadir líneas está prohibido.** Para quitar una: mové la pieza compartida a
 # la capa de abajo (o invertí la dependencia pasando el colaborador como
 # argumento) y borrá su entrada.
 #
 # Formato: ``"fichero -> módulo importado"``.
-CONGELADAS: frozenset[str] = frozenset(
-    {
-        "observability/alerts.py -> db.job_locks",
-        "observability/mailer.py -> shared.outbound_http",
-        "observability/ops_events.py -> db.connection",
-        "observability/runtime_metrics.py -> db.connection",
-        "services/rag/fact_sheet.py -> scraper.document_fetcher",
-    }
-)
+CONGELADAS: frozenset[str] = frozenset()
 
 
 def _ficheros() -> list[str]:

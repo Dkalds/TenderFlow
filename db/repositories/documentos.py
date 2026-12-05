@@ -22,7 +22,7 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Final, Literal, NotRequired, TypedDict
 
 from db.database import DocumentoReferencia, connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
@@ -37,6 +37,9 @@ from db.sql_fragments import (
 from observability.logging import get_logger
 from shared.dates import instante_utc as _instante
 from shared.estados import ESTADOS_CERRADOS, abierta_sql
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 log = get_logger(__name__)
 
@@ -334,6 +337,87 @@ class DocumentoPendiente(TypedDict):
     blob_key: str | None
 
 
+class PaginaDocumento(TypedDict):
+    """Una fila de :meth:`DocumentosRepository.list_pages`."""
+
+    documento_id: int
+    page_number: int
+    texto: str
+    start_offset: int
+    end_offset: int
+    ocr: bool
+
+
+class PaginaConCita(TypedDict):
+    """Página de un documento de la licitación con lo que hace falta para citarla."""
+
+    documento_id: int
+    page_number: int
+    texto: str
+    start_offset: int
+    end_offset: int
+    ocr: bool
+    tipo: str
+    filename: str | None
+    uri: str
+
+
+class ChunkPliego(TypedDict):
+    """Trozo de pliego para el contexto del asistente, en orden documental."""
+
+    documento_id: int
+    tipo: str
+    filename: str | None
+    chunk_index: int
+    texto: str
+    #: Ausente en los trozos que ``services.rag.context`` chunkea al vuelo.
+    page_number: NotRequired[int | None]
+
+
+class ChunkCercano(ChunkPliego):
+    """Trozo de :meth:`DocumentosRepository.search_chunks_by_embedding`."""
+
+    embedding_version: str | None
+    #: Similitud coseno (``1 - distancia``).
+    score: float
+
+
+class TextoDocumento(TypedDict):
+    """Texto entero de un documento extraído (fallback sin chunks)."""
+
+    id: int
+    tipo: str
+    filename: str | None
+    texto: str
+
+
+class DocumentoPorTrocear(TypedDict):
+    """Documento extraído candidato a chunks (sin ellos, o con embedding obsoleto)."""
+
+    id: int
+    licitacion_id: str
+    texto: str | None
+
+
+class ChunksPorVersion(TypedDict):
+    """Chunks con embedding de una ``embedding_version`` (``desconocida`` si es NULL)."""
+
+    version: str
+    n: int
+
+
+class CoberturaFormato(TypedDict):
+    """Documentos de un ``content_type`` por estado (:meth:`formato_counts`)."""
+
+    content_type: str | None
+    total: int
+    extracted: int
+    unsupported: int
+    sin_texto: int
+    error: int
+    pendientes: int
+
+
 class DocumentoMeta(TypedDict):
     """Una fila de :meth:`DocumentosRepository.list_by_licitacion` (sin ``texto``)."""
 
@@ -594,7 +678,7 @@ def _planificar_documentos(
     )
 
 
-def _escribir_planes(c: Any, planes: list[_PlanDocumentos]) -> None:
+def _escribir_planes(c: _PgConnAdapter, planes: list[_PlanDocumentos]) -> None:
     """Las escrituras de varios planes, un ``executemany`` por tipo de escritura."""
     updates = [u for plan in planes for u in plan.updates]
     updates_revive = [u for plan in planes for u in plan.updates_revive]
@@ -999,7 +1083,12 @@ class DocumentosRepository:
             return typed_rows(DocumentoPendiente, rows_to_dicts(cur))
 
     def list_by_licitacion(
-        self, licitacion_id: str, *, incluir_retirados: bool = False
+        self,
+        licitacion_id: str,
+        limit: int | None = None,
+        offset: int = 0,
+        *,
+        incluir_retirados: bool = False,
     ) -> list[DocumentoMeta]:
         """Metadatos de los documentos de una licitación, para mostrarlos en el
         detalle de la UI (bloque "Documentos") y para el contexto del asistente
@@ -1028,22 +1117,32 @@ class DocumentosRepository:
         pliego sustituido. Con ``incluir_retirados`` salen al final, con su
         fecha de baja: es lo que pide el bloque «Documentos», que los enseña
         aparte, y lo que resuelve la cita de una ficha hecha antes de la baja.
+
+        ``limit=None`` conserva el listado completo para llamadores internos
+        como ``fact_sheet``; la ruta HTTP pasa un techo explícito.
         """
+        sql = (
+            "SELECT d.id, d.tipo, d.uri, d.filename, d.content_type, d.size_bytes, "
+            f"d.status, d.created_at, {_sin_publicar_sql()} AS sin_publicar, "
+            "(d.status = 'error' AND strpos(d.error_detail, %s) > 0) IS TRUE AS rechazado, "
+            "to_char(d.retirado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
+            "AS retirado_at "
+            "FROM documentos d "
+            "LEFT JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+            "WHERE d.licitacion_id = %s AND (%s OR d.retirado_at IS NULL) "
+            "ORDER BY d.retirado_at IS NOT NULL, "
+            "CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
+            f"{instante_sql('documentos', 'created_at', 'd')} DESC, d.id"
+        )
+        params: list[object] = [RECHAZO_DEL_CORTAFUEGOS, licitacion_id, incluir_retirados]
+        if limit is not None:
+            sql += " LIMIT %s OFFSET %s"
+            params.extend([max(1, int(limit)), max(0, int(offset))])
+        elif offset > 0:
+            sql += " OFFSET %s"
+            params.append(int(offset))
         with connect_read() as c:
-            cur = c.execute(
-                "SELECT d.id, d.tipo, d.uri, d.filename, d.content_type, d.size_bytes, "
-                f"d.status, d.created_at, {_sin_publicar_sql()} AS sin_publicar, "
-                "(d.status = 'error' AND strpos(d.error_detail, %s) > 0) IS TRUE AS rechazado, "
-                "to_char(d.retirado_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') "
-                "AS retirado_at "
-                "FROM documentos d "
-                "LEFT JOIN licitaciones l ON l.id_externo = d.licitacion_id "
-                "WHERE d.licitacion_id = %s AND (%s OR d.retirado_at IS NULL) "
-                "ORDER BY d.retirado_at IS NOT NULL, "
-                "CASE d.tipo WHEN 'legal' THEN 0 WHEN 'technical' THEN 1 ELSE 2 END, "
-                f"{instante_sql('documentos', 'created_at', 'd')} DESC, d.id",
-                (RECHAZO_DEL_CORTAFUEGOS, licitacion_id, incluir_retirados),
-            )
+            cur = c.execute(sql, tuple(params))
             return typed_rows(DocumentoMeta, rows_to_dicts(cur))
 
     def ted_vigentes_sin_documentos(self, limit: int = 300) -> list[str]:
@@ -1371,7 +1470,7 @@ class DocumentosRepository:
                         page_rows,
                     )
 
-    def list_pages(self, documento_id: int) -> list[dict[str, Any]]:
+    def list_pages(self, documento_id: int) -> list[PaginaDocumento]:
         """Páginas extraídas y offsets, en orden documental."""
         with connect_read() as c:
             cur = c.execute(
@@ -1379,11 +1478,11 @@ class DocumentosRepository:
                 "FROM documento_pages WHERE documento_id = %s ORDER BY page_number",
                 (documento_id,),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(PaginaDocumento, rows_to_dicts(cur))
 
     def list_pages_by_licitacion(
         self, licitacion_id: str, *, tipos: frozenset[str] = TIPOS_PLIEGO
-    ) -> list[dict[str, Any]]:
+    ) -> list[PaginaConCita]:
         """Páginas de los documentos de una licitación, con metadatos de cita.
 
         Por defecto solo las de los pliegos (:data:`TIPOS_PLIEGO`): la ficha, la
@@ -1400,7 +1499,7 @@ class DocumentosRepository:
                 "ORDER BY d.id, dp.page_number",
                 (licitacion_id, list(tipos)),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(PaginaConCita, rows_to_dicts(cur))
 
     def mark_error(self, documento_id: int, *, error_detail: str) -> None:
         """Descarga o extracción fallida — no rompe el resto del batch."""
@@ -1757,7 +1856,7 @@ class DocumentosRepository:
 
     # ── documento_chunks (F8: chunking + embeddings) ────────────────────
 
-    def list_extracted_without_chunks(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_extracted_without_chunks(self, limit: int = 50) -> list[DocumentoPorTrocear]:
         """Documentos con texto extraído que aún no tienen chunks generados.
 
         Selección deliberadamente simple ("sin chunks" = candidato): en el
@@ -1780,7 +1879,7 @@ class DocumentosRepository:
                 "ORDER BY updated_at LIMIT %s",
                 (max(1, min(int(limit), 1000)),),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(DocumentoPorTrocear, rows_to_dicts(cur))
 
     def replace_chunks(
         self,
@@ -1850,7 +1949,7 @@ class DocumentosRepository:
 
     def documentos_con_embedding_obsoleto(
         self, version_vigente: str, *, limit: int = 50
-    ) -> list[dict[str, Any]]:
+    ) -> list[DocumentoPorTrocear]:
         """Documentos cuyos chunks no están en la versión vigente (C5.7).
 
         Incluye los de versión ``NULL`` —los escritos antes de v120, de origen
@@ -1872,9 +1971,9 @@ class DocumentosRepository:
                 ") ORDER BY d.updated_at LIMIT %s",
                 (version_vigente, max(1, min(int(limit), 1000))),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(DocumentoPorTrocear, rows_to_dicts(cur))
 
-    def chunks_por_version(self) -> list[dict[str, Any]]:
+    def chunks_por_version(self) -> list[ChunksPorVersion]:
         """`[{version, n}]` de los chunks con embedding. Lo imprime el informe.
 
         Sin esta cuenta, «cambiar de modelo» es una operación sin progreso
@@ -1886,15 +1985,13 @@ class DocumentosRepository:
                 "FROM documento_chunks WHERE embedding IS NOT NULL "
                 "GROUP BY 1 ORDER BY 2 DESC"
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ChunksPorVersion, rows_to_dicts(cur))
 
     # ── Lectura para el contexto LLM (resumen IA + chat contextualizado) ─
     # ``list_by_licitacion`` (más arriba) sirve tanto al bloque Documentos de
     # la UI como al contexto del asistente IA.
 
-    def list_chunks_by_licitacion(
-        self, licitacion_id: str, limit: int = 200
-    ) -> list[dict[str, Any]]:
+    def list_chunks_by_licitacion(self, licitacion_id: str, limit: int = 200) -> list[ChunkPliego]:
         """Chunks de pliego de una licitación en orden documental.
 
         Orden: legal → technical → additional, y dentro de cada documento por
@@ -1914,7 +2011,7 @@ class DocumentosRepository:
                 "dc.documento_id, dc.chunk_index LIMIT %s",
                 (licitacion_id, max(1, min(int(limit), 1000))),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ChunkPliego, rows_to_dicts(cur))
 
     def search_chunks_fts(
         self,
@@ -2002,7 +2099,7 @@ class DocumentosRepository:
         *,
         limit: int = 24,
         embedding_version: str | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> list[ChunkCercano]:
         """Chunks de la licitación ordenados por cercanía coseno a ``embedding``.
 
         Es el camino de serving del plan Pliegos+RAG F8: los embeddings que el
@@ -2041,15 +2138,15 @@ class DocumentosRepository:
                     base + "AND dc.embedding_version = %s " + cola,
                     (vec, licitacion_id, embedding_version, vec, tope),
                 )
-                filas = rows_to_dicts(cur)
+                filas = typed_rows(ChunkCercano, rows_to_dicts(cur))
                 if filas:
                     return filas
             cur = c.execute(base + cola, (vec, licitacion_id, vec, tope))
-            return rows_to_dicts(cur)
+            return typed_rows(ChunkCercano, rows_to_dicts(cur))
 
     def list_textos_by_licitacion(
         self, licitacion_id: str, limit: int = 10
-    ) -> list[dict[str, Any]]:
+    ) -> list[TextoDocumento]:
         """Texto completo de los documentos ya extraídos de una licitación.
 
         Fallback para licitaciones cuyo texto está extraído pero el job de
@@ -2065,7 +2162,7 @@ class DocumentosRepository:
                 "LIMIT %s",
                 (licitacion_id, max(1, min(int(limit), 100))),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(TextoDocumento, rows_to_dicts(cur))
 
     def count_chunks(self, documento_id: int) -> int:
         with connect_read() as c:
@@ -2117,7 +2214,7 @@ class DocumentosRepository:
             counts["con_binario"] = int(row[0] if row else 0)
         return counts
 
-    def formato_counts(self) -> list[dict[str, Any]]:
+    def formato_counts(self) -> list[CoberturaFormato]:
         """Desglose de ``documentos`` por ``content_type`` (S8.2).
 
         Es la métrica que dice cuánta cobertura falta y de qué formato: sin
@@ -2142,4 +2239,4 @@ class DocumentosRepository:
                 "                 AND tipo <> 'acta') AS pendientes "
                 "FROM documentos GROUP BY content_type ORDER BY total DESC, content_type"
             )
-            return rows_to_dicts(cur)
+            return typed_rows(CoberturaFormato, rows_to_dicts(cur))

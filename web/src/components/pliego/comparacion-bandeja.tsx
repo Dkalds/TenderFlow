@@ -1,70 +1,25 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Columns3, X } from "lucide-react";
-import { toast } from "@/lib/toast";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBandejaComparacion } from "@/hooks/use-comparacion";
 import { MAX_COMPARAR } from "@/hooks/use-comparar-fichas";
 import { useAsistente } from "@/lib/asistente-store";
-import { cn, truncate } from "@/lib/utils";
+import { truncate } from "@/lib/utils";
+
+// Compatibilidad con los importadores existentes; los nuevos importan directo
+// de `@/components/pliego/comparar-boton` para no arrastrar el `Dialog`.
+export { CompararBoton } from "@/components/pliego/comparar-boton";
 
 // Lo de dentro del diálogo solo existe con el diálogo abierto, y es lo pesado
-// de este módulo. Como Radar, la watchlist y el inspector importan de aquí
-// `CompararBoton`, cargarlo en estático lo metía en el First Load de todas
-// esas rutas por un botón.
+// de este módulo.
 const ComparacionFichasTabla = dynamic(
   () => import("@/components/pliego/comparar-fichas").then((modulo) => modulo.ComparacionFichasTabla),
   { ssr: false, loading: () => <Skeleton className="mt-4 h-[240px] w-full rounded-md" /> },
 );
-
-/**
- * F2.8 — marcar expedientes para comparar desde donde se estén mirando.
- *
- * El comparador de Detalle exige tener las filas en la misma tabla; con la
- * bandeja se elige uno en el Radar, otro en la watchlist y un tercero en su
- * ficha, y se comparan las fichas del pliego al final.
- *
- * Sin `className` es un `Button` outline `sm` de la consola; marcado, el tinte
- * primario /10 de «seleccionado».
- */
-const CLASE_COMPARAR = cn(
-  buttonVariants({ variant: "outline", size: "sm" }),
-  "aria-pressed:border-primary-line-strong aria-pressed:bg-primary-selected aria-pressed:text-primary",
-);
-
-export function CompararBoton({
-  id,
-  titulo,
-  className,
-}: {
-  id: string;
-  titulo: string | null | undefined;
-  className?: string;
-}) {
-  const marcado = useBandejaComparacion((s) => s.items.some((i) => i.id === id));
-  const alternar = useBandejaComparacion((s) => s.alternar);
-  return (
-    <button
-      type="button"
-      aria-pressed={marcado}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (!alternar({ id, titulo: titulo ?? null })) {
-          toast.error(
-            `Ya hay ${MAX_COMPARAR} expedientes para comparar. Quita uno para añadir otro.`,
-          );
-        }
-      }}
-      className={className ?? CLASE_COMPARAR}
-    >
-      <Columns3 className="h-3 w-3 shrink-0" aria-hidden="true" />
-      {marcado ? "En comparación" : "Comparar"}
-    </button>
-  );
-}
 
 /**
  * La bandeja y su diálogo de comparación.

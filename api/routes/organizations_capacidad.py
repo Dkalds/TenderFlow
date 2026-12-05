@@ -39,7 +39,10 @@ from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import resolve_organization_ctx
 from db.audit import log_event
-from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
+from db.repositories.organization_capabilities import (
+    OrganizationCapabilitiesRepository,
+    PerfilCapacidad,
+)
 from db.repositories.organization_nifs import OrganizationNifRepository
 from services.documentacion_caducidad import vigencias
 from services.go_no_go import ChecklistNotFoundError, GoNoGoChecklist, build_checklist
@@ -158,7 +161,7 @@ def _campos_incompletos(
 
 
 def _capabilities_out(
-    organization_id: int, perfil: dict[str, Any], updated_at: datetime | None
+    organization_id: int, perfil: PerfilCapacidad, updated_at: datetime | None
 ) -> OrganizationCapabilitiesOut:
     """Compone la respuesta enumerando qué sale, no volcando lo que entró.
 

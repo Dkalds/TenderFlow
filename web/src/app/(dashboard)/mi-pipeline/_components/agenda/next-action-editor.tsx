@@ -66,6 +66,7 @@ export function NextActionEditor({
   });
   const [accion, setAccion] = React.useState(borrador?.accion ?? item.next_action ?? "");
   const [vence, setVence] = React.useState(borrador?.vence ?? item.next_action_due ?? "");
+  const actualRef = React.useRef({ accion, vence });
   const campo = React.useRef<HTMLInputElement>(null);
   const accionId = React.useId();
   const venceId = React.useId();
@@ -79,6 +80,7 @@ export function NextActionEditor({
   // Se escribe en el cambio, no al desmontar: en el remontaje por `key` el
   // valor nuevo ya está en la caché y la limpieza no sabría distinguirlo.
   const recordar = (siguienteAccion: string, siguienteVence: string) => {
+    actualRef.current = { accion: siguienteAccion, vence: siguienteVence };
     if (pursuitId == null) return;
     const limpio =
       siguienteAccion === (item.next_action ?? "") && siguienteVence === (item.next_action_due ?? "");
@@ -88,6 +90,8 @@ export function NextActionEditor({
 
   const guardar = () => {
     if (item.version == null) return;
+    const enviado = { accion, vence };
+    const siguienteBase = JSON.stringify([accion.trim(), vence]);
     updatePursuit.mutate(
       {
         next_action: accion.trim() || null,
@@ -96,7 +100,26 @@ export function NextActionEditor({
       },
       {
         onSuccess: () => {
-          if (pursuitId != null) borradores.delete(pursuitId);
+          if (pursuitId != null) {
+            const actual = borradores.get(pursuitId);
+            const editadoEnVuelo =
+              actual !== undefined
+                ? actual.accion !== enviado.accion || actual.vence !== enviado.vence
+                : actualRef.current.accion !== enviado.accion || actualRef.current.vence !== enviado.vence;
+            if (!editadoEnVuelo) {
+              borradores.delete(pursuitId);
+            } else {
+              // El usuario siguió editando mientras se guardaba: conservamos su
+              // borrador y reanclamos `base` al valor recién guardado para que
+              // sobreviva al remontaje por nueva versión.
+              const conservar = actual ?? {
+                accion: actualRef.current.accion,
+                vence: actualRef.current.vence,
+                base: siguienteBase,
+              };
+              borradores.set(pursuitId, { ...conservar, base: siguienteBase });
+            }
+          }
           toast.success("Próxima acción guardada");
         },
       },

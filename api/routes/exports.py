@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, TypeGuard
 from urllib.parse import urlsplit
 
 from fastapi import (
@@ -57,6 +57,14 @@ from shared.identity import Principal
 log = get_logger(__name__)
 
 router = APIRouter(prefix="/exports", tags=["exports"])
+
+_RECURSOS_SECCION: frozenset[str] = frozenset(
+    {"competidores", "utes", "geografia", "organos", "tecnologias"}
+)
+
+
+def _es_recurso_seccion(recurso: object) -> TypeGuard[SeccionExport]:
+    return isinstance(recurso, str) and recurso in _RECURSOS_SECCION
 
 
 def _exigir_lectura_del_tablero(user: Mapping[str, object]) -> None:
@@ -209,7 +217,7 @@ async def download_export(
     recogida del encolado, que sí lleva id, es otra ruta con su propia
     comprobación de dueño.
     """
-    from services.exports import generate_csv, generate_excel, get_export_filename
+    from services.exports import LOTE_COLUMNS, generate_csv, generate_excel, get_export_filename
 
     filtros: dict[str, Any] = {
         "q": q,
@@ -228,9 +236,24 @@ async def download_export(
         "limit": limit,
     }
 
+    # Antes que el PDF encolado: un PDF de `pursuits` con `limit` alto nunca
+    # debe encolar un PDF de licitaciones; `_download_pursuits` lo rechaza de
+    # forma consistente y aplica `pursuits:read` y `organization_id`.
+    if recurso == "pursuits":
+        return await _download_pursuits(
+            format=format,
+            status_filtro=pursuit_status,
+            responsible_user_id=responsible_user_id,
+            limit=limit,
+            user=_user,
+            organization_id=organization_id,
+        )
+
     # Antes que el PDF encolado: una sección en PDF es un 422, no el PDF del
-    # listado de licitaciones.
-    if recurso in ("competidores", "utes", "geografia", "organos", "tecnologias"):
+    # listado de licitaciones. Se comprueba pertenencia explícita (y no
+    # `!= "licitaciones"`) para que llamadas directas en tests donde `recurso`
+    # llega como `Query(...)` sigan cayendo en licitaciones.
+    if _es_recurso_seccion(recurso):
         if format == "pdf":
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -241,15 +264,6 @@ async def download_export(
     if format == "pdf" and limit > jobs_export_umbral_filas():
         return await _encolar_export_pdf(
             filtros, await resolve_organization_ctx(_user, organization_id)
-        )
-
-    if recurso == "pursuits":
-        return await _download_pursuits(
-            format=format,
-            status_filtro=pursuit_status,
-            responsible_user_id=responsible_user_id,
-            limit=limit,
-            user=_user,
         )
 
     def _render() -> tuple[bytes, str, int]:
@@ -290,13 +304,14 @@ async def download_export(
 
             ids = [str(r["id_externo"]) for r in rows if r.get("id_externo")]
             rows = licitaciones_por_lote(ids)
+        columns = LOTE_COLUMNS if por_lote else None
         if format == "excel":
             return (
-                generate_excel(rows),
+                generate_excel(rows, columns=columns),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 len(rows),
             )
-        return generate_csv(rows), "text/csv; charset=utf-8", len(rows)
+        return generate_csv(rows, columns=columns), "text/csv; charset=utf-8", len(rows)
 
     filename = get_export_filename(format)
     content, media_type, n_rows = await run_db(_render)
@@ -476,6 +491,7 @@ async def _download_pursuits(
     responsible_user_id: int | None,
     limit: int,
     user: Principal,
+    organization_id: int | None = None,
 ) -> Response:
     """Export del tablero de oportunidades (C6.7).
 
@@ -507,6 +523,7 @@ async def _download_pursuits(
             status=status_filtro,
             responsible_user_id=responsible_user_id,
             limit=limit,
+            organization_id=organization_id,
         )
     except OrganizationAccessError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -683,6 +700,7 @@ _repo_watchlist = WatchlistRepository()
 
 _API_KEY_OPCIONAL = APIKeyHeader(name="X-API-Key", auto_error=False)
 _PREFIJO_FIRMA_CALENDARIO = b"calendario-ics:"
+_MAX_EVENTOS_CALENDARIO = 2000
 
 
 def _firma_calendario(user_id: int) -> str:
@@ -698,7 +716,12 @@ def _verificar_firma_calendario(user_id: int, token: str) -> bool:
     return verify(_PREFIJO_FIRMA_CALENDARIO + str(int(user_id)).encode("ascii"), token)
 
 
-def _eventos_calendario(user_id: int, organization_id: int) -> list[dict[str, Any]]:
+def _eventos_calendario(
+    user_id: int,
+    organization_id: int,
+    *,
+    max_events: int = _MAX_EVENTOS_CALENDARIO,
+) -> list[dict[str, Any]]:
     """Eventos ICS del usuario: pursuits abiertos primero, favoritos después.
 
     Un expediente que es a la vez pursuit y favorito sale una sola vez, como
@@ -709,12 +732,17 @@ def _eventos_calendario(user_id: int, organization_id: int) -> list[dict[str, An
     función ejecutaba su propio SQL en la ruta, filtrando sólo por la clave
     del usuario —sin organización ni visibilidad— y lo hacía además desde
     un endpoint alcanzable con un enlace firmado de larga vida, sin sesión.
+
+    Acotado a ``max_events`` (2000 por defecto) para evitar calendarios
+    desbocados en cuentas con muchos expedientes o favoritos.
     """
     from db.repositories.pursuits import PursuitRepository
 
     events: list[dict[str, Any]] = []
     con_pursuit: set[str] = set()
     for row in PursuitRepository().calendar_rows(user_id):
+        if len(events) >= max_events:
+            break
         id_ext = str(row.get("licitacion_id", ""))
         con_pursuit.add(id_ext)
         titulo = str(row.get("titulo") or id_ext)[:200]
@@ -756,26 +784,29 @@ def _eventos_calendario(user_id: int, organization_id: int) -> list[dict[str, An
                 }
             )
 
-    for favorito in _repo_watchlist.calendar_items(user_id, organization_id):
-        id_ext = str(favorito.get("id_externo", ""))
-        if id_ext in con_pursuit:
-            continue
-        titulo = str(favorito.get("titulo") or id_ext)[:200]
-        url = str(favorito.get("url") or "")
-        for field, label in (("fecha_limite", "Plazo"), ("fecha_fin", "Fin contrato")):
-            raw = favorito.get(field)
-            if not raw:
+    if len(events) < max_events:
+        for favorito in _repo_watchlist.calendar_items(user_id, organization_id):
+            if len(events) >= max_events:
+                break
+            id_ext = str(favorito.get("id_externo", ""))
+            if id_ext in con_pursuit:
                 continue
-            events.append(
-                {
-                    "uid": f"{id_ext}-{field}@tenderflow",
-                    "dtstart": str(raw)[:10],
-                    "summary": f"{label}: {titulo}",
-                    "description": f"Favorito · Licitacion: {id_ext}",
-                    "url": url,
-                }
-            )
-    return events
+            titulo = str(favorito.get("titulo") or id_ext)[:200]
+            url = str(favorito.get("url") or "")
+            for field, label in (("fecha_limite", "Plazo"), ("fecha_fin", "Fin contrato")):
+                raw = favorito.get(field)
+                if not raw:
+                    continue
+                events.append(
+                    {
+                        "uid": f"{id_ext}-{field}@tenderflow",
+                        "dtstart": str(raw)[:10],
+                        "summary": f"{label}: {titulo}",
+                        "description": f"Favorito · Licitacion: {id_ext}",
+                        "url": url,
+                    }
+                )
+    return events[:max_events]
 
 
 async def _organizacion_del_calendario(user_id: int) -> int:
@@ -863,6 +894,7 @@ async def calendario_ics(
     from db.users import get_user_by_id
 
     user_id: int | None = None
+    owner: Mapping[str, object] | None = None
     if api_key_raw:
         ctx = await validate_api_key_credential(
             api_key_raw,
@@ -876,6 +908,7 @@ async def calendario_ics(
                 detail="Acceso denegado. Exportar el tablero requiere también el scope pursuits:read.",
             )
         user_id = ctx.user_id
+        owner = ctx.owner
     elif u is not None and t and _verificar_firma_calendario(u, t):
         user_id = u
     if user_id is None:
@@ -883,22 +916,27 @@ async def calendario_ics(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Token invalido o ausente"
         )
 
-    # Todo el trabajo de BD va al threadpool: este endpoint lo consumen clientes
-    # de calendario que refrescan solos cada pocos minutos, y corría entero
-    # sobre el event loop.
-    owner = await run_db(get_user_by_id, user_id)
+    # Todo el trabajo de BD y serialización ICS va al threadpool: este endpoint
+    # lo consumen clientes de calendario que refrescan solos cada pocos minutos.
+    if owner is None:
+        owner = await run_db(get_user_by_id, user_id)
     if owner is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="API key owner unavailable"
         )
 
-    organization_id = await _organizacion_del_calendario(int(owner["id"]))
-    events = await run_db(_eventos_calendario, int(owner["id"]), organization_id)
+    owner_id = int(str(owner["id"]))
+    organization_id = await _organizacion_del_calendario(owner_id)
 
-    ics_content = _generate_ics(events, cal_name="TenderFlow - Compromisos")
-    log.info("calendario_ics_export", user_id=int(owner["id"]), events=len(events))
+    def _construir_ics() -> tuple[bytes, int]:
+        events = _eventos_calendario(owner_id, organization_id)
+        contenido = _generate_ics(events, cal_name="TenderFlow - Compromisos").encode("utf-8")
+        return contenido, len(events)
+
+    ics_bytes, n_events = await run_db(_construir_ics)
+    log.info("calendario_ics_export", user_id=owner_id, events=n_events)
     return Response(
-        content=ics_content.encode("utf-8"),
+        content=ics_bytes,
         media_type="text/calendar; charset=utf-8",
         headers={
             "Content-Disposition": 'attachment; filename="tenderflow.ics"',

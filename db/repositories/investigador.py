@@ -41,10 +41,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import NotRequired, TypedDict
 
 from db.database import connect_read
-from db.repositories.base import ambito_busqueda_sql, rows_to_dicts
+from db.repositories.base import ambito_busqueda_sql, rows_to_dicts, typed_rows
 from db.search_backend import TS_RANK_NORMALIZATION, TS_RANK_WEIGHTS
 from db.sql_fragments import (
     FOLD_TABLE,
@@ -95,6 +95,49 @@ _COLUMNAS = (
     "l.fecha_publicacion, l.fecha_limite, l.ccaa, l.estado, l.tecnologia"
 )
 
+
+class AnuncioEncontrado(TypedDict):
+    """Las columnas de :data:`_COLUMNAS` y lo que explica por qué casó.
+
+    Las claves explicativas solo vienen en las consultas que las calculan: su
+    presencia es lo que ``services.investigador.busqueda`` mira para saber si
+    el anuncio casó por texto.
+    """
+
+    id_externo: str
+    titulo: str | None
+    organo_contratacion: str | None
+    importe: float | None
+    descripcion: str | None
+    url: str | None
+    fecha_publicacion: str | None
+    fecha_limite: str | None
+    ccaa: str | None
+    estado: str | None
+    tecnologia: str | None
+    puntos: NotRequired[float]
+    rank: NotRequired[float]
+    cobertura: NotRequired[int]
+    n_terminos: NotRequired[int]
+    ausentes: NotRequired[list[str]]
+    titulo_marcado: NotRequired[str]
+    extracto: NotRequired[str]
+
+
+class PasajePliego(TypedDict):
+    """El fragmento de pliego de un expediente, con lo que cita ``/ask``."""
+
+    licitacion_id: str
+    documento_id: int
+    tipo: str
+    filename: str | None
+    chunk_index: int
+    page_number: int | None
+    texto: str
+    #: Solo en :func:`mejores_pasajes`, con las marcas de lo que casa.
+    extracto: NotRequired[str]
+
+
 _RANK = f"'{TS_RANK_WEIGHTS}'::float4[]"
 
 #: Términos que entran en el último recurso por subcadena, como mucho, y su
@@ -129,7 +172,7 @@ class Ambito:
     #: Órganos de contratación nombrados en la frase, como se escribieron.
     organo: tuple[str, ...] = ()
 
-    def sql(self, alias: str = "l") -> tuple[list[str], list[Any]]:
+    def sql(self, alias: str = "l") -> tuple[list[str], list[object]]:
         """``(cláusulas, parámetros)`` del ámbito sobre ``licitaciones``."""
         clausulas: list[str] = []
         valores: list[object] = []
@@ -166,7 +209,7 @@ def _y(clausulas: Sequence[str]) -> str:
     return "".join(f" AND {c}" for c in clausulas)
 
 
-def _visibles(ambito: Ambito, alias: str = "l") -> tuple[list[str], list[Any]]:
+def _visibles(ambito: Ambito, alias: str = "l") -> tuple[list[str], list[object]]:
     """Las cláusulas del ámbito más la que esconde los duplicados marcados.
 
     Va aparte de :meth:`Ambito.sql` a propósito: ``Ambito.vacio`` pregunta si el
@@ -183,7 +226,7 @@ def anuncios_por_terminos(
     limit: int,
     recientes: bool = False,
     acentuadas: Sequence[str] = (),
-) -> list[dict[str, Any]]:
+) -> list[AnuncioEncontrado]:
     """Anuncios que casan con alguno de ``terminos``, los más completos primero.
 
     Cada término se normaliza con el diccionario español en la propia consulta
@@ -301,7 +344,7 @@ def anuncios_por_terminos(
                 _OPCIONES_EXTRACTO,
             ],
         )
-        return rows_to_dicts(cur)
+        return typed_rows(AnuncioEncontrado, rows_to_dicts(cur))
 
 
 def anuncios_por_expresion(
@@ -310,7 +353,7 @@ def anuncios_por_expresion(
     *,
     limit: int,
     recientes: bool = False,
-) -> list[dict[str, Any]]:
+) -> list[AnuncioEncontrado]:
     """Anuncios que casan con ``expresion`` entera (``websearch_to_tsquery``).
 
     Para la consulta que trae comillas («gestión documental») o una exclusión
@@ -361,7 +404,7 @@ def anuncios_por_expresion(
                 _OPCIONES_EXTRACTO,
             ],
         )
-        return rows_to_dicts(cur)
+        return typed_rows(AnuncioEncontrado, rows_to_dicts(cur))
 
 
 def _alineadas(acentuadas: Sequence[str], n: int) -> list[str]:
@@ -446,7 +489,7 @@ def licitaciones_con_pasaje(
 
 def mejores_pasajes(
     ids: Sequence[str], texto: str, *, expresion: bool = False, acentuado: str | None = None
-) -> dict[str, dict[str, Any]]:
+) -> dict[str, PasajePliego]:
     """El mejor fragmento de pliego de cada expediente de ``ids`` para ``texto``.
 
     Por ``id_externo``: ``documento_id``, ``tipo``, ``filename``,
@@ -479,13 +522,13 @@ def mejores_pasajes(
         cur = c.execute(
             sql, [list(ids), *valores_tsq, *valores_tsq, *valores_tsq, _OPCIONES_EXTRACTO]
         )
-        filas = rows_to_dicts(cur)
+        filas = typed_rows(PasajePliego, rows_to_dicts(cur))
     return {str(f["licitacion_id"]): f for f in filas}
 
 
 def pasajes_de_contexto(
     ids: Sequence[str], terminos: Sequence[str], acentuadas: Sequence[str] = ()
-) -> dict[str, dict[str, Any]]:
+) -> dict[str, PasajePliego]:
     """El fragmento de pliego de cada expediente de ``ids`` que mejor responde.
 
     Para el contexto de ``/ask``, no para la lista: :func:`mejores_pasajes` exige
@@ -540,11 +583,11 @@ def pasajes_de_contexto(
     """
     with connect_read() as c:
         cur = c.execute(sql, [list(terminos), _alineadas(acentuadas, len(terminos)), list(ids)])
-        filas = rows_to_dicts(cur)
+        filas = typed_rows(PasajePliego, rows_to_dicts(cur))
     return {str(f["licitacion_id"]): f for f in filas}
 
 
-def anuncios_por_id(ids: Sequence[str]) -> dict[str, dict[str, Any]]:
+def anuncios_por_id(ids: Sequence[str]) -> dict[str, AnuncioEncontrado]:
     """Las columnas de resultado de los expedientes de ``ids``, por ``id_externo``.
 
     Un duplicado marcado no vuelve: lo que llega por el pliego o por la fusión
@@ -559,7 +602,7 @@ def anuncios_por_id(ids: Sequence[str]) -> dict[str, dict[str, Any]]:
             f"AND {exclude_duplicados_presentacion_sql('l.id_externo')}",
             [list(ids)],
         )
-        return {str(f["id_externo"]): f for f in rows_to_dicts(cur)}
+        return {f["id_externo"]: f for f in typed_rows(AnuncioEncontrado, rows_to_dicts(cur))}
 
 
 def _patron(termino: str) -> str:
@@ -570,7 +613,7 @@ def _patron(termino: str) -> str:
 
 def anuncios_literales(
     terminos: Sequence[str], ambito: Ambito, *, limit: int
-) -> list[dict[str, Any]]:
+) -> list[AnuncioEncontrado]:
     """Anuncios cuyo título o descripción contienen alguno de ``terminos``.
 
     Último recurso, para lo que el diccionario no encuentra: una palabra a
@@ -602,10 +645,10 @@ def anuncios_literales(
     """
     with connect_read() as c:
         cur = c.execute(sql, [*patrones, *patrones, *valores, limit])
-        return rows_to_dicts(cur)
+        return typed_rows(AnuncioEncontrado, rows_to_dicts(cur))
 
 
-def anuncios_del_ambito(ambito: Ambito, *, limit: int) -> list[dict[str, Any]]:
+def anuncios_del_ambito(ambito: Ambito, *, limit: int) -> list[AnuncioEncontrado]:
     """Lo más reciente del ámbito, sin texto: «abiertas en Madrid», «las últimas».
 
     Solo expedientes con fecha de publicación, y ordenados ``DESC`` a secas.
@@ -624,4 +667,4 @@ def anuncios_del_ambito(ambito: Ambito, *, limit: int) -> list[dict[str, Any]]:
     )
     with connect_read() as c:
         cur = c.execute(sql, [*valores, limit])
-        return rows_to_dicts(cur)
+        return typed_rows(AnuncioEncontrado, rows_to_dicts(cur))

@@ -69,7 +69,6 @@ function pintar(
             ccaaOn={false}
             tecOn={false}
             compact={false}
-            rowHeight={64}
             atenuada={false}
             onOpen={handlers.onOpen ?? vi.fn()}
             onToggleSelect={vi.fn()}

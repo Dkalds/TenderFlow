@@ -19,8 +19,6 @@ registro sí manda y la resolución es la del backoff.
 
 from __future__ import annotations
 
-from typing import Any
-
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -34,7 +32,7 @@ log = get_logger(__name__)
 MAX_POR_PASADA = 200
 
 
-def run(*, limit: int = MAX_POR_PASADA) -> dict[str, Any]:
+def run(*, limit: int = MAX_POR_PASADA) -> dict[str, int]:
     """Reenvía las entregas cuyo `proximo_intento` ya venció.
 
     Returns:

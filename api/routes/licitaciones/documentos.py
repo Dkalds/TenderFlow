@@ -76,6 +76,11 @@ class DocumentosResult(BaseModel):
     responses={401: {"description": "API key inválida"}},
 )
 async def get_documentos(
+    # Techo en HTTP sin `offset` en la query: `DocumentosResult` lleva
+    # `id_externo` (no es `Pagina[T]`) y `check_api_convencion.py` exige
+    # `Pagina[T]` cuando la query expone `offset`. El repositorio sí soporta
+    # `limit` y `offset`.
+    limit: int = Query(default=200, ge=1, le=500),
     _ctx: Principal = Depends(require_any_auth),
     id_externo: str = Depends(resolver_id_externo),
 ) -> DocumentosResult:
@@ -92,7 +97,12 @@ async def get_documentos(
     from services.dedupe import expediente_del_pliego
 
     pliego = await run_db(expediente_del_pliego, id_externo)
-    items = await run_db(_doc_repo.list_by_licitacion, pliego, incluir_retirados=True)
+    items = await run_db(
+        _doc_repo.list_by_licitacion,
+        pliego,
+        incluir_retirados=True,
+        limit=limit,
+    )
     return DocumentosResult(
         id_externo=id_externo,
         items=[DocumentoSummary.model_validate(d) for d in items],

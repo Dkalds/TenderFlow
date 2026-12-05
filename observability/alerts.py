@@ -31,13 +31,67 @@ from __future__ import annotations
 
 import textwrap
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from enum import IntEnum
 from html import escape as _escape_html
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, Protocol
 
 from observability.logging import get_logger
 
 log = get_logger(__name__)
+
+
+class _AcquireLock(Protocol):
+    def __call__(self, name: str, *, ttl_seconds: int = ..., holder: str = ...) -> bool: ...
+
+
+class _ReleaseLock(Protocol):
+    def __call__(self, name: str, *, holder: str = ...) -> bool: ...
+
+
+class _ReleaseManyLocks(Protocol):
+    def __call__(self, names: Sequence[str], *, holder: str = ...) -> int: ...
+
+
+@dataclass(frozen=True)
+class _CooldownLocks:
+    acquire: _AcquireLock
+    release: _ReleaseLock
+    release_many: _ReleaseManyLocks
+
+
+_cooldown_locks: _CooldownLocks | None = None
+
+
+def register_cooldown_locks(
+    *,
+    acquire: _AcquireLock | None = None,
+    release: _ReleaseLock | None = None,
+    release_many: _ReleaseManyLocks | None = None,
+) -> _CooldownLocks | None:
+    """Registra los locks de cooldown para :func:`notify` (inversión de capa).
+
+    Invierte ``observability/alerts.py -> db.job_locks``: ``db/job_locks.py``
+    registra sus wrappers al importarse. Llamarla sin colaboradores (todos
+    ``None``) limpia el registro. Devuelve el registro anterior.
+    """
+    global _cooldown_locks
+    anterior = _cooldown_locks
+    if acquire is None and release is None and release_many is None:
+        _cooldown_locks = None
+        return anterior
+    if acquire is None or release is None or release_many is None:
+        raise ValueError(
+            "register_cooldown_locks requiere los tres colaboradores "
+            "(acquire, release, release_many) o ninguno"
+        )
+    _cooldown_locks = _CooldownLocks(
+        acquire=acquire,
+        release=release,
+        release_many=release_many,
+    )
+    return anterior
+
 
 #: Qué pasó con una llamada a :func:`notify`. ``"enviada"`` es que pasó los
 #: filtros y salió al canal, no que el correo llegara: eso lo cuentan el log de
@@ -350,10 +404,12 @@ def _soltar_ventana(nombre: str) -> None:
     falla: un SMTP caído un día no puede callar la alerta el resto de la semana.
     Nunca propaga, como todo lo que cuelga de :func:`notify`.
     """
+    locks = _cooldown_locks
+    if locks is None:
+        log.debug("alert_cooldown_locks_not_registered", lock=nombre)
+        return
     try:
-        from db.job_locks import release
-
-        release(nombre, holder=_COOLDOWN_HOLDER)
+        locks.release(nombre, holder=_COOLDOWN_HOLDER)
     except Exception as exc:
         log.warning("alert_cooldown_release_failed", lock=nombre, error=str(exc))
 
@@ -374,10 +430,12 @@ def cerrar_ventanas(dedup_keys: Iterable[str]) -> None:
     nombres = [f"{_COOLDOWN_PREFIJO}{clave}" for clave in dedup_keys]
     if not nombres:
         return
+    locks = _cooldown_locks
+    if locks is None:
+        log.debug("alert_cooldown_locks_not_registered", locks=len(nombres))
+        return
     try:
-        from db.job_locks import release_many
-
-        release_many(nombres, holder=_COOLDOWN_HOLDER)
+        locks.release_many(nombres, holder=_COOLDOWN_HOLDER)
     except Exception as exc:
         log.warning("alert_cooldown_release_failed", locks=len(nombres), error=str(exc))
 
@@ -429,22 +487,28 @@ def notify(
     ventana: str | None = None
     if dedup_key and cooldown_s:
         nombre = f"{_COOLDOWN_PREFIJO}{dedup_key}"
-        try:
-            from db.job_locks import acquire
-
-            abierta = acquire(nombre, ttl_seconds=cooldown_s, holder=_COOLDOWN_HOLDER)
-        except Exception as exc:
-            log.warning("alert_cooldown_unavailable", dedup_key=dedup_key, error=str(exc))
+        locks = _cooldown_locks
+        if locks is None:
+            log.warning(
+                "alert_cooldown_unavailable",
+                dedup_key=dedup_key,
+                error="cooldown locks not registered",
+            )
         else:
-            if not abierta:
-                log.info(
-                    "alert_suppressed_cooldown",
-                    dedup_key=dedup_key,
-                    cooldown_s=cooldown_s,
-                    alert_title=title,
-                )
-                return "suprimida_cooldown"
-            ventana = nombre
+            try:
+                abierta = locks.acquire(nombre, ttl_seconds=cooldown_s, holder=_COOLDOWN_HOLDER)
+            except Exception as exc:
+                log.warning("alert_cooldown_unavailable", dedup_key=dedup_key, error=str(exc))
+            else:
+                if not abierta:
+                    log.info(
+                        "alert_suppressed_cooldown",
+                        dedup_key=dedup_key,
+                        cooldown_s=cooldown_s,
+                        alert_title=title,
+                    )
+                    return "suprimida_cooldown"
+                ventana = nombre
 
     log.log(
         {

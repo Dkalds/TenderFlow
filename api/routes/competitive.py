@@ -35,6 +35,7 @@ from api.tenancy import require_organization, resolve_organization_ctx
 from db.idempotency import cached_response, store_response
 from db.idempotency import scope as idem_scope
 from db.repositories.adjudicaciones import AdjudicacionRepository
+from db.repositories.mercado import concentracion_hhi, cuota_mercado
 from db.repositories.renovaciones import HORIZONTE_RENOVACIONES_MAX_MESES, proximas_renovaciones
 from db.watchlist_empresas import (
     WatchlistEmpresaEntry,
@@ -47,8 +48,6 @@ from observability.logging import get_logger
 from services.competitive.bajas import baja_de_referencia, bajas_agregadas
 from services.competitive.batallas import BatallasContraMi, batallas_de_usuario
 from services.competitive.mercado import (
-    concentracion_hhi,
-    cuota_mercado,
     listar_adjudicaciones_empresa,
     metric_scope,
     perfil_empresa,
@@ -142,7 +141,7 @@ async def get_renovaciones(
     fecha de fin efectiva (explícita o calculada con la duración CODICE)."""
     tecnologias = [t.strip() for t in (tecnologia or "").split(",") if t.strip()]
 
-    def _consultar() -> list[dict[str, Any]]:
+    def _consultar() -> list[dict[str, object]]:
         """Consulta y enriquecido, en un solo salto al threadpool.
 
         La lectura de la prórroga (``enriquecer_renovaciones``) parsea el JSON
@@ -424,7 +423,7 @@ async def get_perfil(
     tecnologia: str | None = Query(None, max_length=500),
     importe_min: float | None = Query(None, ge=0),
     _ctx: Principal = Depends(require_any_auth),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     perfil = await run_db(
         perfil_empresa,
         empresa_id,
@@ -470,7 +469,7 @@ async def get_adjudicaciones_empresa(
     ),
     page: PageParams = Depends(pagina(25)),
     _ctx: Principal = Depends(require_any_auth),
-) -> dict[str, Any]:
+) -> dict[str, object]:
     return await run_db(
         listar_adjudicaciones_empresa,
         empresa_id,
@@ -600,7 +599,9 @@ async def get_watchlist(
     ctx: Principal = Depends(require_organization()),
 ) -> WatchlistEmpresasResult:
     items = await run_db(list_entries, int(ctx["user_id"]), ctx["organization_id"])
-    return WatchlistEmpresasResult(items=[WatchlistEmpresaItem(**item) for item in items])
+    return WatchlistEmpresasResult(
+        items=[WatchlistEmpresaItem.model_validate(item) for item in items]
+    )
 
 
 @router.get(

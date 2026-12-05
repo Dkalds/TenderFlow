@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
+import { apiMutate } from "@/lib/api-client";
+import type { WatchlistFavoriteCreated } from "@/lib/api-types";
+import { watchlistKeys } from "@/lib/query-keys";
 import { getJSON, setJSON, remove as removeStored } from "@/lib/storage";
 
 const LAST_VIEWED_KEY = "detalle_last_viewed";
@@ -11,7 +15,8 @@ function getWatchlist(): string[] {
   // Lado lector de la migración one-shot a servidor: la clave se vacía tras
   // subirla. Corrige el patrón ADR-014 §2, no es una instancia de él.
   // fdi-allow:client-state
-  return getJSON<string[]>(WATCHLIST_KEY, []);
+  const raw = getJSON<unknown>(WATCHLIST_KEY, []);
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string" && id.length > 0) : [];
 }
 
 export interface DetalleFavoritos {
@@ -37,6 +42,7 @@ export interface DetalleFavoritos {
  * distinto que el botón (ADR-031 §C).
  */
 export function useDetalleFavoritos(): DetalleFavoritos {
+  const queryClient = useQueryClient();
   const seguimiento = useSeguimiento("licitacion");
   const { seguir, alternar } = seguimiento;
 
@@ -46,12 +52,37 @@ export function useDetalleFavoritos(): DetalleFavoritos {
   }, []);
 
   // Migración one-shot: favoritos que vivían sólo en localStorage pasan al
-  // servidor (ADR-014 §2); la clave se borra tras migrar para no repetir.
+  // servidor (ADR-014 §2); sólo se quitan de localStorage los IDs confirmados
+  // para no perder favoritos ante fallo de red o cierre de pestaña.
   useEffect(() => {
-    const legacy = getWatchlist();
+    const legacy = [...new Set(getWatchlist())];
     if (legacy.length === 0) return;
-    legacy.forEach((id) => seguir(id));
-    removeStored(WATCHLIST_KEY);
+
+    void Promise.allSettled(
+      legacy.map((id) =>
+        apiMutate<WatchlistFavoriteCreated>("POST", "/api/v1/watchlist/items", {
+          id_externo: id,
+        }).then(() => id),
+      ),
+    ).then((resultados) => {
+      const confirmados = new Set<string>();
+      for (const resultado of resultados) {
+        if (resultado.status === "fulfilled") confirmados.add(resultado.value);
+      }
+      if (confirmados.size === 0) return;
+
+      const restantes = getWatchlist().filter((id) => !confirmados.has(id));
+      if (restantes.length === 0) {
+        removeStored(WATCHLIST_KEY);
+      } else {
+        // fdi-allow:client-state
+        setJSON(WATCHLIST_KEY, restantes);
+      }
+
+      // La caché es global: aunque el usuario navegue a /mi-watchlist o /radar
+      // antes de terminar la migración, esas pantallas necesitan el refresco.
+      void queryClient.invalidateQueries({ queryKey: watchlistKeys.items });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- migración única al montar
   }, []);
 

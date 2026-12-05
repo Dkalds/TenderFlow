@@ -107,6 +107,13 @@ def pytest_configure(config):
             f"usa una de {sorted(ESTRATEGIAS_SCHEMA)}"
         )
 
+    import db.connection
+    import db.job_locks  # noqa: F401
+    import shared.outbound_http  # noqa: F401
+    from scheduler.worker import registrar_colaboradores_extraccion
+
+    registrar_colaboradores_extraccion()
+
 
 def _ruta_relativa(item: pytest.Item, raiz: Path) -> str:
     """Ruta del módulo relativa a la raíz del repo, que es lo que se clasifica.

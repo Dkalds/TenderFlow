@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any, TypedDict
 
-from db.repositories.documentos import DocumentoMeta, DocumentosRepository
+from db.repositories.documentos import ChunkPliego, DocumentoMeta, DocumentosRepository
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -36,23 +36,23 @@ class LicitacionContext(TypedDict):
 
     detail: dict[str, Any]
     documentos: list[DocumentoMeta]
-    chunks: list[dict[str, Any]]
+    chunks: list[ChunkPliego]
     has_pliego_text: bool
     truncated: bool
 
 
-def _chunks_from_textos(repo: DocumentosRepository, licitacion_id: str) -> list[dict[str, Any]]:
+def _chunks_from_textos(repo: DocumentosRepository, licitacion_id: str) -> list[ChunkPliego]:
     """Fallback: chunkea al vuelo documentos extraídos que el job aún no procesó."""
     from services.rag.chunking import chunk_text
 
-    out: list[dict[str, Any]] = []
+    out: list[ChunkPliego] = []
     for doc in repo.list_textos_by_licitacion(licitacion_id):
         for i, texto in enumerate(chunk_text(str(doc.get("texto") or ""))):
             out.append(
                 {
                     "documento_id": doc["id"],
-                    "tipo": doc.get("tipo"),
-                    "filename": doc.get("filename"),
+                    "tipo": doc["tipo"],
+                    "filename": doc["filename"],
                     "chunk_index": i,
                     "texto": texto,
                 }
@@ -69,7 +69,7 @@ def _select_chunks_pgvector(
     *,
     max_chars: int,
     max_chunks: int,
-) -> tuple[list[dict[str, Any]], bool] | None:
+) -> tuple[list[ChunkPliego], bool] | None:
     """Selección vía embeddings persistidos. ``None`` = usar el camino Python.
 
     Devuelve ``None`` (y no ``([], False)``) cuando el motor no está
@@ -106,7 +106,7 @@ def _select_chunks_pgvector(
     # del umbral el chunk solo entra si sobra presupuesto (relleno documental).
     relevant = [r for r in rows if float(r.get("score") or 0.0) >= _RANK_THRESHOLD]
     ordered = relevant + [r for r in rows if r not in relevant]
-    selected: list[dict[str, Any]] = []
+    selected: list[ChunkPliego] = []
     used = 0
     for row in ordered:
         texto = str(row.get("texto") or "").strip()
@@ -121,7 +121,7 @@ def _select_chunks_pgvector(
     return selected, len(selected) < len(rows)
 
 
-def rank_by_question(question: str, candidates: list[dict[str, Any]]) -> list[int]:
+def rank_by_question(question: str, candidates: list[ChunkPliego]) -> list[int]:
     """Índices de candidatos ordenados por relevancia; orden documental de relleno."""
     from services.embeddings import smart_match
 
@@ -137,12 +137,12 @@ def rank_by_question(question: str, candidates: list[dict[str, Any]]) -> list[in
 
 
 def _select_chunks(
-    candidates: list[dict[str, Any]],
+    candidates: list[ChunkPliego],
     question: str | None,
     *,
     max_chars: int,
     max_chunks: int,
-) -> tuple[list[dict[str, Any]], bool]:
+) -> tuple[list[ChunkPliego], bool]:
     """Selecciona chunks hasta agotar presupuesto. Devuelve (selección, truncado)."""
     usable = [c for c in candidates if str(c.get("texto") or "").strip()]
     if not usable:
@@ -150,7 +150,7 @@ def _select_chunks(
 
     order = rank_by_question(question, usable) if question else list(range(len(usable)))
 
-    selected: list[dict[str, Any]] = []
+    selected: list[ChunkPliego] = []
     used = 0
     for idx in order:
         chunk = usable[idx]
@@ -215,7 +215,7 @@ def build_licitacion_context(
                 truncated=truncated,
             )
 
-    candidates: list[dict[str, Any]] = []
+    candidates: list[ChunkPliego] = []
     try:
         candidates = repo.list_chunks_by_licitacion(id_externo, limit=MAX_CANDIDATE_CHUNKS)
         if not candidates:

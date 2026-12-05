@@ -229,7 +229,7 @@ async def login(body: LoginRequest, response: Response, request: Request) -> Use
         # Sin hash con el que comparar (no hay cuenta, o es solo-OAuth) se
         # verifica igual contra uno ficticio del mismo KDF y coste: respondiendo
         # sin pasar por argon2, el tiempo decía qué correos tienen contraseña.
-        pw_hash: str = (user or {}).get("password_hash", "") or ""
+        pw_hash: str = (user["password_hash"] if user else None) or ""
         if not pw_hash:
             verify_password_against_dummy(body.password)
         if not user:

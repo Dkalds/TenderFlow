@@ -95,19 +95,6 @@ _ALL_MODULES_PATTERN = "|".join(
     re.escape(kw) for keywords in _SAP_MODULES.values() for kw in keywords
 )
 
-# Versión compilada de los mismos patrones: referencia de paridad con el SQL
-# (los tests la ejercitan) y utilidad puntual para clasificar un texto suelto.
-_MODULE_PATTERNS: dict[str, re.Pattern[str]] = {
-    mod: re.compile(pattern, re.IGNORECASE) for mod, pattern in _MODULE_SQL_PATTERNS.items()
-}
-
-
-def _detect_modules(text: str) -> list[str]:
-    """Detect SAP modules mentioned in a text string (paridad con `~*` en SQL)."""
-    if not text:
-        return []
-    return [mod for mod, pattern in _MODULE_PATTERNS.items() if pattern.search(text)]
-
 
 # ---------------------------------------------------------------------------
 # DTOs

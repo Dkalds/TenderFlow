@@ -32,7 +32,8 @@ export { licitacionKeys } from "@/lib/query-keys";
 export function useLicitacion(id: string | null) {
   return useQuery({
     queryKey: licitacionKeys.detail(id ?? ""),
-    queryFn: () => fetchWithAuth<LicitacionDetail>(`/api/v1/licitaciones/${encodeURIComponent(id!)}`),
+    queryFn: ({ signal }) =>
+      fetchWithAuth<LicitacionDetail>(`/api/v1/licitaciones/${encodeURIComponent(id!)}`, { signal }),
     enabled: Boolean(id),
     // El expediente cambia con la pasada de ingesta (cada 4 h), no entre
     // pestañas: revalidar en cada foco sería tráfico sin información nueva.
@@ -127,7 +128,9 @@ export function useMarco(id: string | null) {
         { signal },
       ),
     enabled: Boolean(id) && organizacionResuelta(organizationId),
-    // Sin `staleTime`: quien declara su NIF y vuelve a la ficha tiene que ver el cambio.
+    // `staleTime: 0` explícito (el QueryClient global aplica 5 min por defecto):
+    // quien declara su NIF y vuelve a la ficha tiene que ver el cambio al instante.
+    staleTime: 0,
     meta: META_ERROR_EN_LINEA,
   });
 }

@@ -16,12 +16,13 @@ hace por sus órganos, comparando ``cuenta_organos.organo_norm`` con
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Literal
+from typing import Literal, TypeAlias, TypedDict
 
 from psycopg import errors as pg_errors
 
+from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.pursuits import _ESTADOS_TERMINALES_SQL
 from db.repositories.renovaciones import rango_vencimiento_sql
 from db.sql_fragments import (
@@ -42,16 +43,260 @@ __all__ = [
     "ActividadRepository",
     "CuentasRepository",
     "EtiquetasRepository",
+    "MotivoSegmento",
     "NombreOcupadoError",
     "OrganoOcupadoError",
+    "ResumenCuentaRow",
     "SegmentoRepository",
     "clave_de_nombre",
     "clave_de_organo",
     "normalizar_nombre",
+    "resumen_vacio",
 ]
 
 #: Resultado de quitar un órgano de una cuenta.
 QuitaOrgano = Literal["quitado", "no_existe", "ultimo"]
+
+#: Lo que entregan ``connect()``/``connect_read()``: el adaptador de
+#: ``db.connection``, no una ``psycopg.Connection``.
+_Conexion: TypeAlias = _PgConnAdapter
+
+# ── Formas de las filas ─────────────────────────────────────────────────────
+# Una por SELECT, con los alias como claves y los tipos que psycopg devuelve
+# para esas columnas (fechas de estas tablas en texto ISO, importes en
+# ``double precision``). Las cubren los tests de integración del módulo
+# (``tests/test_cuentas_objetivo_etiquetas.py`` y los de avisos y dirección).
+
+
+class _FilaCuenta(TypedDict):
+    """``_COLS_CUENTA``: la fila de ``cuentas_objetivo`` antes de componerla."""
+
+    id: int
+    organization_id: int
+    nombre: str | None
+    legado_organo_nombre: str | None
+    legado_organo_norm: str | None
+    legado_organo_id: int | None
+    created_by_user_id: int | None
+    created_at: str
+    nota: str | None
+
+
+class _FilaOrganoDeCuenta(TypedDict):
+    id: int
+    cuenta_id: int
+    organo_nombre: str
+    organo_norm: str
+    organo_id: int | None
+
+
+class _FilaId(TypedDict):
+    id: int
+
+
+class OrganoDeCuentaRow(TypedDict):
+    """Un órgano de una cuenta, en la forma del DTO ``CuentaOrgano``."""
+
+    id: int
+    organo_nombre: str
+    organo_norm: str
+    organo_id: int | None
+
+
+class CuentaRow(TypedDict):
+    """Una cuenta compuesta (:func:`_componer`), en la forma de ``CuentaObjetivo``."""
+
+    id: int
+    organization_id: int
+    nombre: str
+    organo_nombre: str
+    organo_norm: str
+    organo_id: int | None
+    organos: list[OrganoDeCuentaRow]
+    created_by_user_id: int | None
+    created_at: str
+    nota: str | None
+
+
+class _FilaOrganoOcupado(TypedDict):
+    organo_norm: str
+    cuenta_id: int
+    #: ``COALESCE`` de dos columnas que admiten ``NULL``.
+    cuenta_nombre: str | None
+
+
+class CuentaDeOrgano(TypedDict):
+    """La cuenta dueña de un órgano (:meth:`CuentasRepository.organos_ocupados`)."""
+
+    cuenta_id: int
+    cuenta_nombre: str
+
+
+class OrganoCandidatoRow(TypedDict):
+    """Una fila de :meth:`CuentasRepository.buscar_organos`."""
+
+    organo_norm: str
+    organo_nombre: str
+    expedientes: int
+    cuenta_id: int | None
+    cuenta_nombre: str | None
+
+
+class _FilaPublicacionesResumen(TypedDict):
+    cuenta_id: int
+    abiertas: int
+    ultima_publicacion: str | None
+
+
+class _FilaVencenResumen(TypedDict):
+    cuenta_id: int
+    vencen: int
+
+
+class _FilaActivasResumen(TypedDict):
+    cuenta_id: int
+    activas: int
+
+
+class ResumenCuentaRow(TypedDict):
+    """Los cuatro números de una cuenta, en la forma del DTO ``CuentaResumen``."""
+
+    cuenta_id: int
+    abiertas: int
+    ultima_publicacion: str | None
+    vencen: int
+    oportunidades_activas: int
+
+
+def resumen_vacio(cuenta_id: int) -> ResumenCuentaRow:
+    """El resumen de una cuenta sin nada en ninguno de los tres bloques."""
+    return ResumenCuentaRow(
+        cuenta_id=cuenta_id, abiertas=0, ultima_publicacion=None, vencen=0, oportunidades_activas=0
+    )
+
+
+class PublicacionCuentaRow(TypedDict):
+    """Una fila de :meth:`CuentasRepository.publicaciones_de_cuenta`."""
+
+    id_externo: str
+    titulo: str
+    organo: str | None
+    importe: float | None
+    importe_tipo: str | None
+    fecha_publicacion: str | None
+    fecha_limite: str | None
+    primera_extraccion: str | None
+    url: str | None
+    abierta: bool
+
+
+class VencimientoCuentaRow(TypedDict):
+    """Una fila de :meth:`CuentasRepository.vencimientos_de_cuenta`."""
+
+    licitacion_id: str
+    titulo: str
+    organo: str | None
+    empresa_id: int | None
+    empresa: str
+    importe_adjudicado: float | None
+    fecha_fin: str
+    fecha_fin_origen: str
+
+
+class OportunidadCuentaRow(TypedDict):
+    """Una fila de :meth:`CuentasRepository.oportunidades_de_cuenta`."""
+
+    id: int
+    licitacion_id: str
+    lote_numero: str | None
+    titulo: str
+    status: str
+    next_action: str | None
+    next_action_due: str | None
+    responsable: str | None
+    activa: bool
+
+
+class PublicacionNuevaRow(TypedDict):
+    """Una fila de :meth:`CuentasRepository.publicaciones_nuevas`."""
+
+    organization_id: int
+    cuenta_id: int
+    organo_nombre: str
+    cuenta_nombre: str | None
+    id_externo: str
+    titulo: str
+    importe: float | None
+    fecha_limite: str | None
+    primera_extraccion: str | None
+
+
+class VencimientoEntrandoRow(TypedDict):
+    """Una fila de :meth:`CuentasRepository.vencimientos_entrando`."""
+
+    organization_id: int
+    cuenta_id: int
+    organo_nombre: str
+    cuenta_nombre: str | None
+    id_externo: str
+    titulo: str
+    fecha_fin: str
+
+
+class EtiquetaRow(TypedDict):
+    """Una fila de ``etiquetas``, en la forma del DTO ``Etiqueta``."""
+
+    id: int
+    organization_id: int
+    nombre: str
+    nombre_norm: str
+    color: str
+    created_by_user_id: int | None
+    created_at: str
+
+
+class _FilaEtiquetaDeObjeto(TypedDict):
+    objeto_id: str
+    id: int
+    nombre: str
+    color: str
+
+
+class EtiquetaAplicadaRow(TypedDict):
+    """Una etiqueta puesta a un objeto, en la forma del DTO ``EtiquetaAplicada``."""
+
+    id: int
+    nombre: str
+    color: str
+
+
+class _FilaSegmento(TypedDict):
+    organization_id: int
+    motivo: str
+    referencia: str | None
+
+
+class MotivoSegmento(TypedDict):
+    """Por qué una adjudicación cae en el terreno de una organización (F3.4)."""
+
+    motivo: str
+    referencia: str | None
+
+
+class ActividadRow(TypedDict):
+    """Una fila de :meth:`ActividadRepository.feed`."""
+
+    id: int
+    pursuit_id: int
+    event_type: str
+    actor_user_id: int | None
+    created_at: str
+    #: Texto JSON (``pursuit_events.payload_json`` es ``TEXT NOT NULL``).
+    payload_json: str
+    actor: str | None
+    licitacion_id: str
+    status: str
+    titulo: str
 
 
 def normalizar_nombre(valor: str) -> str:
@@ -128,7 +373,7 @@ _ABIERTA = (
 _JOIN_LICITACIONES = f"JOIN licitaciones l ON {organo_normalizado_sql('l')} = co.organo_norm "
 
 
-def _componer(cuentas: list[dict[str, Any]], organos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _componer(cuentas: list[_FilaCuenta], organos: list[_FilaOrganoDeCuenta]) -> list[CuentaRow]:
     """Cada cuenta con sus órganos, en la forma del DTO ``CuentaObjetivo``.
 
     ``organo_nombre``/``organo_norm``/``organo_id`` son el contrato anterior a
@@ -137,7 +382,7 @@ def _componer(cuentas: list[dict[str, Any]], organos: list[dict[str, Any]]) -> l
     decían. Una fila sin órganos —sólo puede escribirla el código anterior
     durante el despliegue— cae a sus columnas legadas.
     """
-    por_cuenta: dict[int, list[dict[str, Any]]] = {}
+    por_cuenta: dict[int, list[OrganoDeCuentaRow]] = {}
     for organo in organos:
         por_cuenta.setdefault(int(organo["cuenta_id"]), []).append(
             {
@@ -147,11 +392,11 @@ def _componer(cuentas: list[dict[str, Any]], organos: list[dict[str, Any]]) -> l
                 "organo_id": organo.get("organo_id"),
             }
         )
-    compuestas: list[dict[str, Any]] = []
+    compuestas: list[CuentaRow] = []
     for cuenta in cuentas:
         propios = por_cuenta.get(int(cuenta["id"]), [])
         primero = propios[0] if propios else None
-        nombre = str(cuenta.get("nombre") or (primero or {}).get("organo_nombre") or "")
+        nombre = str(cuenta.get("nombre") or (primero["organo_nombre"] if primero else ""))
         compuestas.append(
             {
                 "id": int(cuenta["id"]),
@@ -183,41 +428,47 @@ class CuentasRepository:
     # ── Lectura ─────────────────────────────────────────────────────────────
 
     def _cuentas(
-        self, conn: Any, organization_id: int, cuenta_ids: Sequence[int] | None = None
-    ) -> list[dict[str, Any]]:
+        self, conn: _Conexion, organization_id: int, cuenta_ids: Sequence[int] | None = None
+    ) -> list[CuentaRow]:
         filtro = "" if cuenta_ids is None else " AND c.id = ANY(%s)"
-        params: tuple[Any, ...] = (
+        params: tuple[object, ...] = (
             (organization_id,) if cuenta_ids is None else (organization_id, list(cuenta_ids))
         )
-        cuentas = rows_to_dicts(
-            conn.execute(
-                f"SELECT {_COLS_CUENTA} FROM cuentas_objetivo c "
-                f"WHERE c.organization_id = %s{filtro} {_ORDEN_CUENTAS}",
-                params,
-            )
+        cuentas = typed_rows(
+            _FilaCuenta,
+            rows_to_dicts(
+                conn.execute(
+                    f"SELECT {_COLS_CUENTA} FROM cuentas_objetivo c "
+                    f"WHERE c.organization_id = %s{filtro} {_ORDEN_CUENTAS}",
+                    params,
+                )
+            ),
         )
         if not cuentas:
             return []
-        organos = rows_to_dicts(
-            conn.execute(
-                "SELECT id, cuenta_id, organo_nombre, organo_norm, organo_id "
-                "FROM cuenta_organos WHERE organization_id = %s AND cuenta_id = ANY(%s) "
-                "ORDER BY cuenta_id, id",
-                (organization_id, [int(c["id"]) for c in cuentas]),
-            )
+        organos = typed_rows(
+            _FilaOrganoDeCuenta,
+            rows_to_dicts(
+                conn.execute(
+                    "SELECT id, cuenta_id, organo_nombre, organo_norm, organo_id "
+                    "FROM cuenta_organos WHERE organization_id = %s AND cuenta_id = ANY(%s) "
+                    "ORDER BY cuenta_id, id",
+                    (organization_id, [int(c["id"]) for c in cuentas]),
+                )
+            ),
         )
         return _componer(cuentas, organos)
 
-    def list_for_organization(self, organization_id: int) -> list[dict[str, Any]]:
+    def list_for_organization(self, organization_id: int) -> list[CuentaRow]:
         with connect_read() as conn:
             return self._cuentas(conn, organization_id)
 
-    def get(self, organization_id: int, cuenta_id: int) -> dict[str, Any] | None:
+    def get(self, organization_id: int, cuenta_id: int) -> CuentaRow | None:
         with connect_read() as conn:
             filas = self._cuentas(conn, organization_id, [cuenta_id])
         return filas[0] if filas else None
 
-    def get_by_organo(self, organization_id: int, organo_nombre: str) -> dict[str, Any] | None:
+    def get_by_organo(self, organization_id: int, organo_nombre: str) -> CuentaRow | None:
         """La cuenta que contiene ese órgano en la organización, o ``None``.
 
         Compara por :func:`clave_de_organo`, no por el nombre tal cual: el
@@ -239,19 +490,22 @@ class CuentasRepository:
 
     def organos_ocupados(
         self, organization_id: int, organo_norms: Sequence[str]
-    ) -> dict[str, dict[str, Any]]:
+    ) -> dict[str, CuentaDeOrgano]:
         """``{organo_norm: {cuenta_id, cuenta_nombre}}`` de los que ya tienen cuenta."""
         if not organo_norms:
             return {}
         with connect_read() as conn:
-            filas = rows_to_dicts(
-                conn.execute(
-                    "SELECT co.organo_norm, co.cuenta_id, "
-                    "       COALESCE(c.nombre, c.organo_nombre) AS cuenta_nombre "
-                    "FROM cuenta_organos co JOIN cuentas_objetivo c ON c.id = co.cuenta_id "
-                    "WHERE co.organization_id = %s AND co.organo_norm = ANY(%s)",
-                    (organization_id, list(organo_norms)),
-                )
+            filas = typed_rows(
+                _FilaOrganoOcupado,
+                rows_to_dicts(
+                    conn.execute(
+                        "SELECT co.organo_norm, co.cuenta_id, "
+                        "       COALESCE(c.nombre, c.organo_nombre) AS cuenta_nombre "
+                        "FROM cuenta_organos co JOIN cuentas_objetivo c ON c.id = co.cuenta_id "
+                        "WHERE co.organization_id = %s AND co.organo_norm = ANY(%s)",
+                        (organization_id, list(organo_norms)),
+                    )
+                ),
             )
         return {
             str(f["organo_norm"]): {
@@ -265,7 +519,7 @@ class CuentasRepository:
 
     def _insertar_organo(
         self,
-        conn: Any,
+        conn: _Conexion,
         *,
         organization_id: int,
         cuenta_id: int,
@@ -291,28 +545,39 @@ class CuentasRepository:
         return fila is not None
 
     def _insertar_cuenta(
-        self, conn: Any, *, organization_id: int, nombre: str, user_id: int | None, nota: str | None
+        self,
+        conn: _Conexion,
+        *,
+        organization_id: int,
+        nombre: str,
+        user_id: int | None,
+        nota: str | None,
     ) -> int | None:
         """Crea la cuenta sin órganos. ``None`` si otra ya se llama así.
 
         Las columnas legadas (``organo_*``) quedan a ``NULL``: su unicidad es
         la de v105 y no puede chocar con un ``NULL`` (ver la cabecera de v145).
         """
-        fila = conn.execute(
-            "INSERT INTO cuentas_objetivo "
-            "(organization_id, nombre, nombre_norm, created_by_user_id, created_at, nota) "
-            "VALUES (%s, %s, %s, %s, %s, %s) "
-            "ON CONFLICT (organization_id, nombre_norm) DO NOTHING RETURNING id",
-            (
-                organization_id,
-                nombre.strip(),
-                clave_de_nombre(nombre),
-                user_id,
-                now_utc_iso(),
-                nota,
+        filas = typed_rows(
+            _FilaId,
+            rows_to_dicts(
+                conn.execute(
+                    "INSERT INTO cuentas_objetivo "
+                    "(organization_id, nombre, nombre_norm, created_by_user_id, created_at, nota) "
+                    "VALUES (%s, %s, %s, %s, %s, %s) "
+                    "ON CONFLICT (organization_id, nombre_norm) DO NOTHING RETURNING id",
+                    (
+                        organization_id,
+                        nombre.strip(),
+                        clave_de_nombre(nombre),
+                        user_id,
+                        now_utc_iso(),
+                        nota,
+                    ),
+                )
             ),
-        ).fetchone()
-        return int(fila[0]) if fila is not None else None
+        )
+        return int(filas[0]["id"]) if filas else None
 
     def follow(
         self,
@@ -321,7 +586,7 @@ class CuentasRepository:
         organo_nombre: str,
         user_id: int | None,
         nota: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> CuentaRow:
         """Sigue un órgano. **Idempotente**: seguir dos veces no duplica.
 
         Es el alta de un clic —el botón de Mercado y el contrato anterior a
@@ -397,6 +662,32 @@ class CuentasRepository:
             filas = self._cuentas(conn, organization_id, [cuenta_id])
         return filas[0]
 
+    def _insertar_organos_lote(
+        self,
+        conn: _PgConnAdapter,
+        *,
+        organization_id: int,
+        cuenta_id: int,
+        pares: Sequence[tuple[str, str]],
+        user_id: int | None,
+    ) -> set[str]:
+        """Inserta en bloque ``(organo_nombre, organo_norm)`` y devuelve los ``organo_norm`` creados."""
+        if not pares:
+            return set()
+        nombres = [nombre for nombre, _ in pares]
+        norms = [norm for _, norm in pares]
+        filas = conn.execute(
+            "INSERT INTO cuenta_organos "
+            "(organization_id, cuenta_id, organo_nombre, organo_norm, "
+            " created_by_user_id, created_at) "
+            "SELECT %s, %s, v.nombre, v.norm, %s, %s "
+            "FROM unnest(%s::text[], %s::text[]) AS v(nombre, norm) "
+            "ON CONFLICT (organization_id, organo_norm) DO NOTHING "
+            "RETURNING organo_norm",
+            (organization_id, cuenta_id, user_id, now_utc_iso(), nombres, norms),
+        ).fetchall()
+        return {str(fila[0]) for fila in filas}
+
     def crear(
         self,
         *,
@@ -405,7 +696,7 @@ class CuentasRepository:
         organos: Sequence[str],
         user_id: int | None,
         nota: str | None = None,
-    ) -> dict[str, Any] | None:
+    ) -> CuentaRow | None:
         """Crea una cuenta con varios órganos, todo o nada.
 
         ``None`` si otra cuenta de la organización ya se llama así. Lanza
@@ -414,21 +705,25 @@ class CuentasRepository:
         sin repetidos por clave: dos grafías del mismo órgano chocarían entre
         sí y parecería que otra cuenta lo tiene.
         """
+        pares = [(organo.strip(), clave_de_organo(organo)) for organo in organos]
         with connect() as conn:
             cuenta_id = self._insertar_cuenta(
                 conn, organization_id=organization_id, nombre=nombre, user_id=user_id, nota=nota
             )
             if cuenta_id is None:
                 return None
-            for organo in organos:
-                if not self._insertar_organo(
-                    conn,
-                    organization_id=organization_id,
-                    cuenta_id=cuenta_id,
-                    organo_nombre=organo,
-                    user_id=user_id,
-                ):
-                    raise OrganoOcupadoError(clave_de_organo(organo))
+            insertados = self._insertar_organos_lote(
+                conn,
+                organization_id=organization_id,
+                cuenta_id=cuenta_id,
+                pares=pares,
+                user_id=user_id,
+            )
+            vistos: set[str] = set()
+            for _, norm in pares:
+                if norm in vistos or norm not in insertados:
+                    raise OrganoOcupadoError(norm)
+                vistos.add(norm)
             filas = self._cuentas(conn, organization_id, [cuenta_id])
         return filas[0]
 
@@ -439,13 +734,20 @@ class CuentasRepository:
         cuenta_id: int,
         organos: Sequence[str],
         user_id: int | None,
-    ) -> dict[str, Any] | None:
+    ) -> CuentaRow | None:
         """Añade órganos a una cuenta. ``None`` si la cuenta no es de la organización.
 
         Idempotente para los que ya eran de **esta** cuenta. Uno que es de otra
         lanza :class:`OrganoOcupadoError` y deshace los demás: añadir la mitad
         de una selección dejaría al usuario sin saber qué entró.
         """
+        pares_unicos: list[tuple[str, str]] = []
+        vistos: set[str] = set()
+        for organo in organos:
+            norm = clave_de_organo(organo)
+            if norm not in vistos:
+                vistos.add(norm)
+                pares_unicos.append((organo.strip(), norm))
         with connect() as conn:
             if (
                 conn.execute(
@@ -456,22 +758,26 @@ class CuentasRepository:
                 is None
             ):
                 return None
-            for organo in organos:
-                if self._insertar_organo(
-                    conn,
-                    organization_id=organization_id,
-                    cuenta_id=cuenta_id,
-                    organo_nombre=organo,
-                    user_id=user_id,
-                ):
-                    continue
-                duena = conn.execute(
-                    "SELECT cuenta_id FROM cuenta_organos WHERE organization_id = %s "
-                    "AND organo_norm = %s",
-                    (organization_id, clave_de_organo(organo)),
-                ).fetchone()
-                if duena is None or int(duena[0]) != cuenta_id:
-                    raise OrganoOcupadoError(clave_de_organo(organo))
+            insertados = self._insertar_organos_lote(
+                conn,
+                organization_id=organization_id,
+                cuenta_id=cuenta_id,
+                pares=pares_unicos,
+                user_id=user_id,
+            )
+            no_insertados = [norm for _, norm in pares_unicos if norm not in insertados]
+            if no_insertados:
+                duenas = {
+                    str(fila[0]): int(fila[1])
+                    for fila in conn.execute(
+                        "SELECT organo_norm, cuenta_id FROM cuenta_organos "
+                        "WHERE organization_id = %s AND organo_norm = ANY(%s)",
+                        (organization_id, no_insertados),
+                    ).fetchall()
+                }
+                for norm in no_insertados:
+                    if duenas.get(norm) != cuenta_id:
+                        raise OrganoOcupadoError(norm)
             filas = self._cuentas(conn, organization_id, [cuenta_id])
         return filas[0] if filas else None
 
@@ -563,7 +869,7 @@ class CuentasRepository:
         nombre: str | None = None,
         nota: str | None = None,
         cambiar_nota: bool = False,
-    ) -> dict[str, Any] | None:
+    ) -> CuentaRow | None:
         """Renombra la cuenta y/o cambia su nota. ``None`` si no es de la organización.
 
         ``cambiar_nota`` distingue «no toques la nota» de «bórrala»: los dos
@@ -605,7 +911,7 @@ class CuentasRepository:
         with connect() as conn:
             return self._borrar(conn, organization_id, cuenta_id)
 
-    def _borrar(self, conn: Any, organization_id: int, cuenta_id: int) -> bool:
+    def _borrar(self, conn: _Conexion, organization_id: int, cuenta_id: int) -> bool:
         """El borrado de :meth:`unfollow`, dentro de la transacción de ``conn``."""
         cur = conn.execute(
             "DELETE FROM cuentas_objetivo WHERE organization_id = %s AND id = %s",
@@ -624,7 +930,7 @@ class CuentasRepository:
 
     def buscar_organos(
         self, organization_id: int, termino: str, limite: int
-    ) -> list[dict[str, Any]]:
+    ) -> list[OrganoCandidatoRow]:
         """Órganos cuyo nombre contiene ``termino``, con cuántos expedientes
         tienen y de qué cuenta son, si lo son.
 
@@ -648,95 +954,110 @@ class CuentasRepository:
         patron = _patron(termino)
         normalizado = organo_normalizado_sql("l")
         with connect_read() as conn:
-            return rows_to_dicts(
-                conn.execute(
-                    "SELECT o.organo_norm, o.organo_nombre, o.expedientes, "
-                    "       co.cuenta_id, COALESCE(c.nombre, c.organo_nombre) AS cuenta_nombre "
-                    "FROM ("
-                    f"  SELECT {normalizado} AS organo_norm, "
-                    "          min(l.organo_contratacion) AS organo_nombre, "
-                    "          COUNT(*) AS expedientes "
-                    "  FROM licitaciones l "
-                    f"  WHERE {fold_expr('l.organo_contratacion')} LIKE %s "
-                    f"    AND {normalizado} LIKE %s "
-                    f"  GROUP BY {normalizado} "
-                    "  ORDER BY COUNT(*) DESC LIMIT %s"
-                    ") o "
-                    "LEFT JOIN cuenta_organos co "
-                    "  ON co.organization_id = %s AND co.organo_norm = o.organo_norm "
-                    "LEFT JOIN cuentas_objetivo c ON c.id = co.cuenta_id "
-                    "ORDER BY o.expedientes DESC, o.organo_nombre",
-                    (patron, patron, limite, organization_id),
-                )
+            return typed_rows(
+                OrganoCandidatoRow,
+                rows_to_dicts(
+                    conn.execute(
+                        "SELECT o.organo_norm, o.organo_nombre, o.expedientes, "
+                        "       co.cuenta_id, COALESCE(c.nombre, c.organo_nombre) AS cuenta_nombre "
+                        "FROM ("
+                        f"  SELECT {normalizado} AS organo_norm, "
+                        "          min(l.organo_contratacion) AS organo_nombre, "
+                        "          COUNT(*) AS expedientes "
+                        "  FROM licitaciones l "
+                        f"  WHERE {fold_expr('l.organo_contratacion')} LIKE %s "
+                        f"    AND {normalizado} LIKE %s "
+                        f"  GROUP BY {normalizado} "
+                        "  ORDER BY COUNT(*) DESC LIMIT %s"
+                        ") o "
+                        "LEFT JOIN cuenta_organos co "
+                        "  ON co.organization_id = %s AND co.organo_norm = o.organo_norm "
+                        "LEFT JOIN cuentas_objetivo c ON c.id = co.cuenta_id "
+                        "ORDER BY o.expedientes DESC, o.organo_nombre",
+                        (patron, patron, limite, organization_id),
+                    )
+                ),
             )
 
     # ── Resumen de la lista y ficha (F1.5) ──────────────────────────────────
 
-    def resumen(self, organization_id: int, *, meses_vencimiento: int) -> list[dict[str, Any]]:
+    def resumen(self, organization_id: int, *, meses_vencimiento: int) -> list[ResumenCuentaRow]:
         """Por cuenta: abiertas hoy, última publicación, contratos que vencen y
         oportunidades activas. Tres agregados por ``cuenta_id``, uno por tabla.
 
         Las cuentas sin nada no aparecen: la ausencia es cero y la pone el
-        servicio, que es quien sabe qué cuentas hay.
+        servicio (:func:`resumen_vacio`), que es quien sabe qué cuentas hay.
         """
         fecha_fin = fecha_fin_sql()
         with connect_read() as conn:
-            publicaciones = rows_to_dicts(
-                conn.execute(
-                    "SELECT co.cuenta_id, "
-                    f"       COUNT(*) FILTER (WHERE {_ABIERTA}) AS abiertas, "
-                    "       MAX(l.primera_extraccion) AS ultima_publicacion "
-                    "FROM cuenta_organos co "
-                    f"{_JOIN_LICITACIONES}"
-                    f"WHERE co.organization_id = %s AND {_UNIVERSO} "
-                    f"  AND {exclude_duplicados_sql()} "
-                    "GROUP BY co.cuenta_id",
-                    (organization_id,),
-                )
+            publicaciones = typed_rows(
+                _FilaPublicacionesResumen,
+                rows_to_dicts(
+                    conn.execute(
+                        "SELECT co.cuenta_id, "
+                        f"       COUNT(*) FILTER (WHERE {_ABIERTA}) AS abiertas, "
+                        "       MAX(l.primera_extraccion) AS ultima_publicacion "
+                        "FROM cuenta_organos co "
+                        f"{_JOIN_LICITACIONES}"
+                        f"WHERE co.organization_id = %s AND {_UNIVERSO} "
+                        f"  AND {exclude_duplicados_sql()} "
+                        "GROUP BY co.cuenta_id",
+                        (organization_id,),
+                    )
+                ),
             )
-            vencimientos = rows_to_dicts(
-                conn.execute(
-                    "SELECT co.cuenta_id, COUNT(DISTINCT a.licitacion_id) AS vencen "
-                    "FROM cuenta_organos co "
-                    f"{_JOIN_LICITACIONES}"
-                    "JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
-                    f"WHERE co.organization_id = %s AND {_UNIVERSO} "
-                    f"  AND {exclude_duplicados_sql()} AND {exclude_ted_pendiente_sql()} "
-                    f"  AND {fecha_fin} {rango_vencimiento_sql()} "
-                    "GROUP BY co.cuenta_id",
-                    (organization_id, meses_vencimiento),
-                )
+            vencimientos = typed_rows(
+                _FilaVencenResumen,
+                rows_to_dicts(
+                    conn.execute(
+                        "SELECT co.cuenta_id, COUNT(DISTINCT a.licitacion_id) AS vencen "
+                        "FROM cuenta_organos co "
+                        f"{_JOIN_LICITACIONES}"
+                        "JOIN adjudicaciones a ON a.licitacion_id = l.id_externo "
+                        f"WHERE co.organization_id = %s AND {_UNIVERSO} "
+                        f"  AND {exclude_duplicados_sql()} AND {exclude_ted_pendiente_sql()} "
+                        f"  AND {fecha_fin} {rango_vencimiento_sql()} "
+                        "GROUP BY co.cuenta_id",
+                        (organization_id, meses_vencimiento),
+                    )
+                ),
             )
-            oportunidades = rows_to_dicts(
-                conn.execute(
-                    "SELECT co.cuenta_id, COUNT(DISTINCT p.id) AS activas "
-                    "FROM pursuits p "
-                    "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-                    "JOIN cuenta_organos co ON co.organization_id = p.organization_id "
-                    f"  AND co.organo_norm = {organo_normalizado_sql('l')} "
-                    "WHERE p.organization_id = %s "
-                    f"  AND p.status NOT IN {_ESTADOS_TERMINALES_SQL} "
-                    "GROUP BY co.cuenta_id",
-                    (organization_id,),
-                )
+            oportunidades = typed_rows(
+                _FilaActivasResumen,
+                rows_to_dicts(
+                    conn.execute(
+                        "SELECT co.cuenta_id, COUNT(DISTINCT p.id) AS activas "
+                        "FROM pursuits p "
+                        "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
+                        "JOIN cuenta_organos co ON co.organization_id = p.organization_id "
+                        f"  AND co.organo_norm = {organo_normalizado_sql('l')} "
+                        "WHERE p.organization_id = %s "
+                        f"  AND p.status NOT IN {_ESTADOS_TERMINALES_SQL} "
+                        "GROUP BY co.cuenta_id",
+                        (organization_id,),
+                    )
+                ),
             )
-        por_cuenta: dict[int, dict[str, Any]] = {}
-        for fila in publicaciones:
-            por_cuenta.setdefault(int(fila["cuenta_id"]), {}).update(
-                abiertas=int(fila["abiertas"] or 0),
-                ultima_publicacion=fila.get("ultima_publicacion"),
+        por_cuenta: dict[int, ResumenCuentaRow] = {}
+
+        def _de(cuenta_id: int) -> ResumenCuentaRow:
+            return por_cuenta.setdefault(cuenta_id, resumen_vacio(cuenta_id))
+
+        for publicacion in publicaciones:
+            resumen = _de(int(publicacion["cuenta_id"]))
+            resumen["abiertas"] = int(publicacion["abiertas"] or 0)
+            resumen["ultima_publicacion"] = publicacion.get("ultima_publicacion")
+        for vencimiento in vencimientos:
+            _de(int(vencimiento["cuenta_id"]))["vencen"] = int(vencimiento["vencen"] or 0)
+        for oportunidad in oportunidades:
+            _de(int(oportunidad["cuenta_id"]))["oportunidades_activas"] = int(
+                oportunidad["activas"] or 0
             )
-        for fila in vencimientos:
-            por_cuenta.setdefault(int(fila["cuenta_id"]), {})["vencen"] = int(fila["vencen"] or 0)
-        for fila in oportunidades:
-            por_cuenta.setdefault(int(fila["cuenta_id"]), {})["oportunidades_activas"] = int(
-                fila["activas"] or 0
-            )
-        return [{"cuenta_id": cuenta_id, **valores} for cuenta_id, valores in por_cuenta.items()]
+        return list(por_cuenta.values())
 
     def publicaciones_de_cuenta(
         self, organization_id: int, cuenta_id: int, *, dias: int, limit: int
-    ) -> tuple[int, list[dict[str, Any]]]:
+    ) -> tuple[int, list[PublicacionCuentaRow]]:
         """``(total, primeras)``: expedientes vistos por primera vez en los
         últimos ``dias`` días, del más reciente al más antiguo.
 
@@ -755,23 +1076,26 @@ class CuentasRepository:
         params = (organization_id, cuenta_id, dias)
         with connect_read() as conn:
             fila = conn.execute(f"SELECT COUNT(*) {base}", params).fetchone()
-            items = rows_to_dicts(
-                conn.execute(
-                    "SELECT l.id_externo, l.titulo, l.organo_contratacion AS organo, l.importe, "
-                    "       l.importe_tipo, l.fecha_publicacion, l.fecha_limite, "
-                    "       l.primera_extraccion, l.url, "
-                    f"      COALESCE({_ABIERTA}, false) AS abierta "
-                    f"{base}"
-                    f"ORDER BY {instante_sql('licitaciones', 'primera_extraccion', 'l')} DESC, "
-                    "l.id_externo LIMIT %s",
-                    (*params, limit),
-                )
+            items = typed_rows(
+                PublicacionCuentaRow,
+                rows_to_dicts(
+                    conn.execute(
+                        "SELECT l.id_externo, l.titulo, l.organo_contratacion AS organo, l.importe, "
+                        "       l.importe_tipo, l.fecha_publicacion, l.fecha_limite, "
+                        "       l.primera_extraccion, l.url, "
+                        f"      COALESCE({_ABIERTA}, false) AS abierta "
+                        f"{base}"
+                        f"ORDER BY {instante_sql('licitaciones', 'primera_extraccion', 'l')} DESC, "
+                        "l.id_externo LIMIT %s",
+                        (*params, limit),
+                    )
+                ),
             )
         return (int(fila[0]) if fila else 0), items
 
     def vencimientos_de_cuenta(
         self, organization_id: int, cuenta_id: int, *, meses: int, limit: int
-    ) -> tuple[int, list[dict[str, Any]]]:
+    ) -> tuple[int, list[VencimientoCuentaRow]]:
         """``(contratos, filas)``: adjudicaciones de los órganos de la cuenta cuya
         fecha de fin efectiva cae en los próximos ``meses`` meses.
 
@@ -794,22 +1118,25 @@ class CuentasRepository:
         params = (organization_id, cuenta_id, meses)
         with connect_read() as conn:
             fila = conn.execute(f"SELECT COUNT(DISTINCT a.licitacion_id) {base}", params).fetchone()
-            items = rows_to_dicts(
-                conn.execute(
-                    "SELECT a.licitacion_id, l.titulo, l.organo_contratacion AS organo, "
-                    "       a.empresa_id, COALESCE(e.nombre_canonico, a.nombre) AS empresa, "
-                    "       a.importe_adjudicado, "
-                    f"      {fecha_fin} AS fecha_fin, {fecha_fin_origen_sql()} AS fecha_fin_origen "
-                    f"{base}"
-                    "ORDER BY fecha_fin ASC, a.id ASC LIMIT %s",
-                    (*params, limit),
-                )
+            items = typed_rows(
+                VencimientoCuentaRow,
+                rows_to_dicts(
+                    conn.execute(
+                        "SELECT a.licitacion_id, l.titulo, l.organo_contratacion AS organo, "
+                        "       a.empresa_id, COALESCE(e.nombre_canonico, a.nombre) AS empresa, "
+                        "       a.importe_adjudicado, "
+                        f"      {fecha_fin} AS fecha_fin, {fecha_fin_origen_sql()} AS fecha_fin_origen "
+                        f"{base}"
+                        "ORDER BY fecha_fin ASC, a.id ASC LIMIT %s",
+                        (*params, limit),
+                    )
+                ),
             )
         return (int(fila[0]) if fila else 0), items
 
     def oportunidades_de_cuenta(
         self, organization_id: int, cuenta_id: int, *, limit: int
-    ) -> list[dict[str, Any]]:
+    ) -> list[OportunidadCuentaRow]:
         """Oportunidades de la organización sobre expedientes de la cuenta.
 
         Las activas primero y, dentro, por la próxima acción que antes vence:
@@ -821,30 +1148,33 @@ class CuentasRepository:
         oportunidad sale una vez.
         """
         with connect_read() as conn:
-            return rows_to_dicts(
-                conn.execute(
-                    "SELECT p.id, p.licitacion_id, p.lote_numero, "
-                    "       l.titulo, p.status, p.next_action, p.next_action_due, "
-                    "       u.display_name AS responsable, "
-                    f"      (p.status NOT IN {_ESTADOS_TERMINALES_SQL}) AS activa "
-                    "FROM pursuits p "
-                    "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-                    "JOIN cuenta_organos co ON co.organization_id = p.organization_id "
-                    f"  AND co.organo_norm = {organo_normalizado_sql('l')} "
-                    "LEFT JOIN users u ON u.id = p.responsible_user_id "
-                    "WHERE p.organization_id = %s AND co.cuenta_id = %s "
-                    "ORDER BY activa DESC, p.next_action_due ASC NULLS LAST, "
-                    "         p.updated_at DESC, p.id "
-                    "LIMIT %s",
-                    (organization_id, cuenta_id, limit),
-                )
+            return typed_rows(
+                OportunidadCuentaRow,
+                rows_to_dicts(
+                    conn.execute(
+                        "SELECT p.id, p.licitacion_id, p.lote_numero, "
+                        "       l.titulo, p.status, p.next_action, p.next_action_due, "
+                        "       u.display_name AS responsable, "
+                        f"      (p.status NOT IN {_ESTADOS_TERMINALES_SQL}) AS activa "
+                        "FROM pursuits p "
+                        "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
+                        "JOIN cuenta_organos co ON co.organization_id = p.organization_id "
+                        f"  AND co.organo_norm = {organo_normalizado_sql('l')} "
+                        "LEFT JOIN users u ON u.id = p.responsible_user_id "
+                        "WHERE p.organization_id = %s AND co.cuenta_id = %s "
+                        "ORDER BY activa DESC, p.next_action_due ASC NULLS LAST, "
+                        "         p.updated_at DESC, p.id "
+                        "LIMIT %s",
+                        (organization_id, cuenta_id, limit),
+                    )
+                ),
             )
 
     # ── Avisos de cuenta (F1.5, por el outbox) ──────────────────────────────
 
     def publicaciones_nuevas(
         self, *, desde_iso: str, hasta_iso: str, limit: int = 500
-    ) -> list[dict[str, Any]]:
+    ) -> list[PublicacionNuevaRow]:
         """Expedientes vistos por primera vez en ``(desde_iso, hasta_iso]`` de
         órganos que alguna organización tiene en una cuenta.
 
@@ -880,11 +1210,11 @@ class CuentasRepository:
                 "LIMIT %s",
                 (desde_iso, hasta_iso, limit),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(PublicacionNuevaRow, rows_to_dicts(cur))
 
     def vencimientos_entrando(
         self, *, dias_desde: int, dias_hasta: int, limit: int = 500
-    ) -> list[dict[str, Any]]:
+    ) -> list[VencimientoEntrandoRow]:
         """Contratos adjudicados de órganos de alguna cuenta cuya fecha de fin
         efectiva cae entre hoy + ``dias_desde`` y hoy + ``dias_hasta``.
 
@@ -920,7 +1250,7 @@ class CuentasRepository:
                 "LIMIT %s",
                 (dias_desde, dias_hasta, limit),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(VencimientoEntrandoRow, rows_to_dicts(cur))
 
     def miembros_activos(self, organization_id: int) -> list[int]:
         """Ids de los miembros activos: a quién avisa una cuenta de equipo."""
@@ -936,7 +1266,7 @@ class CuentasRepository:
 class EtiquetasRepository:
     """Etiquetas libres por organización y sus aplicaciones (D38)."""
 
-    def list_for_organization(self, organization_id: int) -> list[dict[str, Any]]:
+    def list_for_organization(self, organization_id: int) -> list[EtiquetaRow]:
         with connect_read() as conn:
             cur = conn.execute(
                 "SELECT id, organization_id, nombre, nombre_norm, color, "
@@ -944,7 +1274,7 @@ class EtiquetasRepository:
                 "FROM etiquetas WHERE organization_id = %s ORDER BY nombre",
                 (organization_id,),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(EtiquetaRow, rows_to_dicts(cur))
 
     def count(self, organization_id: int) -> int:
         with connect_read() as conn:
@@ -954,7 +1284,7 @@ class EtiquetasRepository:
             ).fetchone()
         return int(row[0]) if row else 0
 
-    def get_by_nombre(self, organization_id: int, nombre: str) -> dict[str, Any] | None:
+    def get_by_nombre(self, organization_id: int, nombre: str) -> EtiquetaRow | None:
         """La etiqueta de ese nombre, o ``None``. Busca por ``nombre_norm``,
         que es la clave de identidad y tiene la unique de v105 detrás."""
         with connect_read() as conn:
@@ -964,12 +1294,12 @@ class EtiquetasRepository:
                 "FROM etiquetas WHERE organization_id = %s AND nombre_norm = %s",
                 (organization_id, normalizar_nombre(nombre)),
             )
-            filas = rows_to_dicts(cur)
+            filas = typed_rows(EtiquetaRow, rows_to_dicts(cur))
         return filas[0] if filas else None
 
     def create(
         self, *, organization_id: int, nombre: str, color: str, user_id: int | None
-    ) -> dict[str, Any] | None:
+    ) -> EtiquetaRow | None:
         """Crea una etiqueta. ``None`` si ya existía con ese nombre.
 
         El ``DO NOTHING`` distingue «ya existe» de «se creó» por el número de
@@ -994,7 +1324,7 @@ class EtiquetasRepository:
                     now_utc_iso(),
                 ),
             )
-            filas = rows_to_dicts(cur)
+            filas = typed_rows(EtiquetaRow, rows_to_dicts(cur))
         return filas[0] if filas else None
 
     def delete(self, organization_id: int, etiqueta_id: int) -> bool:
@@ -1053,7 +1383,7 @@ class EtiquetasRepository:
 
     def por_objeto(
         self, organization_id: int, objeto_tipo: str, objeto_ids: list[str]
-    ) -> dict[str, list[dict[str, Any]]]:
+    ) -> dict[str, list[EtiquetaAplicadaRow]]:
         """``{objeto_id: [etiqueta, ...]}`` para pintar una lista de una vez.
 
         Una consulta por fila sería una por tarjeta del Radar; ésta resuelve
@@ -1072,8 +1402,8 @@ class EtiquetasRepository:
                 "ORDER BY e.nombre",
                 (organization_id, objeto_tipo, *objeto_ids),
             )
-            filas = rows_to_dicts(cur)
-        agrupado: dict[str, list[dict[str, Any]]] = {}
+            filas = typed_rows(_FilaEtiquetaDeObjeto, rows_to_dicts(cur))
+        agrupado: dict[str, list[EtiquetaAplicadaRow]] = {}
         for fila in filas:
             agrupado.setdefault(str(fila["objeto_id"]), []).append(
                 {"id": int(fila["id"]), "nombre": str(fila["nombre"]), "color": str(fila["color"])}
@@ -1092,7 +1422,7 @@ class SegmentoRepository:
 
     def organizaciones_en_segmento(
         self, *, organo_norm: str | None, cpv: str | None
-    ) -> list[tuple[int, dict[str, Any]]]:
+    ) -> list[tuple[int, MotivoSegmento]]:
         """Qué organizaciones tienen esta adjudicación en su terreno, y por qué.
 
         Es la consulta **inversa**: el job recorre publicaciones, no
@@ -1143,7 +1473,7 @@ class SegmentoRepository:
                 "ORDER BY organization_id, prioridad",
                 (organo_norm, organo_norm or "", prefijo_cpv, f"{prefijo_cpv or ''}%"),
             )
-            filas = rows_to_dicts(cur)
+            filas = typed_rows(_FilaSegmento, rows_to_dicts(cur))
         return [
             (
                 int(f["organization_id"]),
@@ -1185,7 +1515,7 @@ class ActividadRepository:
         actor_user_id: int | None = None,
         incluir_admin: bool = True,
         limit: int = 50,
-    ) -> list[dict[str, Any]]:
+    ) -> list[ActividadRow]:
         """Página del feed, del más reciente al más antiguo.
 
         Se pagina por ``id`` descendente y no por ``created_at``: el ledger es
@@ -1222,4 +1552,4 @@ class ActividadRepository:
                 "ORDER BY e.id DESC LIMIT %s",
                 (*params, max(1, min(limit, 200))),
             )
-            return rows_to_dicts(cur)
+            return typed_rows(ActividadRow, rows_to_dicts(cur))

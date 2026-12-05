@@ -25,7 +25,7 @@ id del administrador, nunca su correo (ADR-030 §D).
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Literal, SupportsFloat
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from pydantic import BaseModel, Field
@@ -162,11 +162,11 @@ class VerdadDominio(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _txt(valor: Any) -> str | None:
+def _txt(valor: object) -> str | None:
     return None if valor is None else str(valor)
 
 
-def _num(valor: Any) -> float | None:
+def _num(valor: SupportsFloat | None) -> float | None:
     return None if valor is None else float(valor)
 
 
@@ -301,11 +301,7 @@ async def listar_organos(
                     nombre_original=str(f.get("nombre_original") or ""),
                     alias_normalizado=str(f.get("alias_normalizado") or ""),
                     dir3=_txt(f.get("dir3")),
-                    candidato_organo_id=(
-                        int(f["candidato_organo_id"])
-                        if f.get("candidato_organo_id") is not None
-                        else None
-                    ),
+                    candidato_organo_id=f["candidato_organo_id"],
                     candidato_nombre=_txt(f.get("candidato_nombre")),
                     score=float(f.get("score") or 0.0),
                     created_at=_txt(f.get("created_at")),

@@ -87,13 +87,10 @@ import subprocess
 import tempfile
 import time
 import zipfile
-import zlib
 from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any, NoReturn
+from typing import Any
 from urllib.parse import urlparse
-from xml.parsers import expat  # nosemgrep -- se rechaza el DOCTYPE, ver «OpenDocument»
 
 import pybreaker
 import requests
@@ -101,6 +98,159 @@ import urllib3
 
 from config import USER_AGENT, settings
 from observability.logging import get_logger
+from scraper._document_extractors import (
+    _DOCX_GALERIA_INDICE as _DOCX_GALERIA_INDICE,
+)
+from scraper._document_extractors import (
+    _DOCX_GUION as _DOCX_GUION,
+)
+from scraper._document_extractors import (
+    _DOCX_IGNORADOS as _DOCX_IGNORADOS,
+)
+from scraper._document_extractors import (
+    _DOCX_PARTE_PRINCIPAL as _DOCX_PARTE_PRINCIPAL,
+)
+from scraper._document_extractors import (
+    _DOCX_SALTOS as _DOCX_SALTOS,
+)
+from scraper._document_extractors import (
+    _DOCX_SDT as _DOCX_SDT,
+)
+from scraper._document_extractors import (
+    _DOCX_SDT_CONTENIDO as _DOCX_SDT_CONTENIDO,
+)
+from scraper._document_extractors import (
+    _DOCX_SDT_GALERIA as _DOCX_SDT_GALERIA,
+)
+from scraper._document_extractors import (
+    _DOCX_SDT_MARCADOR as _DOCX_SDT_MARCADOR,
+)
+from scraper._document_extractors import (
+    _DOCX_TABS as _DOCX_TABS,
+)
+from scraper._document_extractors import (
+    _DOCX_TEXTOS as _DOCX_TEXTOS,
+)
+from scraper._document_extractors import (
+    _FIRMA_PDF as _FIRMA_PDF,
+)
+from scraper._document_extractors import (
+    _FIRMA_ZIP as _FIRMA_ZIP,
+)
+from scraper._document_extractors import (
+    _ODF_TIPOS as _ODF_TIPOS,
+)
+from scraper._document_extractors import (
+    _PARRAFOS_POR_PAGINA_LOGICA as _PARRAFOS_POR_PAGINA_LOGICA,
+)
+from scraper._document_extractors import (
+    _SUPPORTED_CONTENT_TYPES as _SUPPORTED_CONTENT_TYPES,
+)
+from scraper._document_extractors import (
+    _TIPOS_DENTRO_DE_ZIP as _TIPOS_DENTRO_DE_ZIP,
+)
+from scraper._document_extractors import (
+    _ZIP_ALIASES as _ZIP_ALIASES,
+)
+from scraper._document_extractors import (
+    _ZIP_BLOQUE_LECTURA as _ZIP_BLOQUE_LECTURA,
+)
+from scraper._document_extractors import (
+    _ZIP_EXTENSIONES as _ZIP_EXTENSIONES,
+)
+from scraper._document_extractors import (
+    _ZIP_FLAG_UTF8 as _ZIP_FLAG_UTF8,
+)
+from scraper._document_extractors import (
+    _ZIP_MAX_BYTES_POR_ENTRADA as _ZIP_MAX_BYTES_POR_ENTRADA,
+)
+from scraper._document_extractors import (
+    _ZIP_MAX_ENTRADAS as _ZIP_MAX_ENTRADAS,
+)
+from scraper._document_extractors import (
+    _ZIP_RATIO_MAX as _ZIP_RATIO_MAX,
+)
+from scraper._document_extractors import (
+    _ZIP_RATIO_UMBRAL_BYTES as _ZIP_RATIO_UMBRAL_BYTES,
+)
+from scraper._document_extractors import (
+    CONTENT_TYPE_DOCX as CONTENT_TYPE_DOCX,
+)
+from scraper._document_extractors import (
+    CONTENT_TYPE_ODP as CONTENT_TYPE_ODP,
+)
+from scraper._document_extractors import (
+    CONTENT_TYPE_ODS as CONTENT_TYPE_ODS,
+)
+from scraper._document_extractors import (
+    CONTENT_TYPE_ODT as CONTENT_TYPE_ODT,
+)
+from scraper._document_extractors import (
+    CONTENT_TYPE_PDF as CONTENT_TYPE_PDF,
+)
+from scraper._document_extractors import (
+    CONTENT_TYPE_TEXT as CONTENT_TYPE_TEXT,
+)
+from scraper._document_extractors import (
+    CONTENT_TYPE_ZIP as CONTENT_TYPE_ZIP,
+)
+from scraper._document_extractors import (
+    DocumentFetchError as DocumentFetchError,
+)
+from scraper._document_extractors import (
+    ExtractorAusenteError as ExtractorAusenteError,
+)
+from scraper._document_extractors import (
+    PaginaExtraida as PaginaExtraida,
+)
+from scraper._document_extractors import (
+    PdfSinTextoError as PdfSinTextoError,
+)
+from scraper._document_extractors import (
+    UnsupportedDocumentError as UnsupportedDocumentError,
+)
+from scraper._document_extractors import (
+    _agrupar_en_paginas_logicas as _agrupar_en_paginas_logicas,
+)
+from scraper._document_extractors import (
+    _extract_docx_paginas as _extract_docx_paginas,
+)
+from scraper._document_extractors import (
+    _extract_odf_paginas as _extract_odf_paginas,
+)
+from scraper._document_extractors import (
+    _LectorDocx as _LectorDocx,
+)
+from scraper._document_extractors import (
+    _LectorOdf as _LectorOdf,
+)
+from scraper._document_extractors import (
+    _leer_entrada_acotada as _leer_entrada_acotada,
+)
+from scraper._document_extractors import (
+    _nombre_de_entrada as _nombre_de_entrada,
+)
+from scraper._document_extractors import (
+    _parrafos_de_content_xml as _parrafos_de_content_xml,
+)
+from scraper._document_extractors import (
+    _parrafos_de_xml as _parrafos_de_xml,
+)
+from scraper._document_extractors import (
+    _rechazar_dtd as _rechazar_dtd,
+)
+from scraper._document_extractors import (
+    _resolver_content_type as _resolver_content_type,
+)
+from scraper._document_extractors import (
+    _ruta_segura as _ruta_segura,
+)
+from scraper._document_extractors import (
+    _separador_de_entrada as _separador_de_entrada,
+)
+from scraper._document_extractors import (
+    supported_content_types as supported_content_types,
+)
 from scraper.resilience import RecursoNoServidoError, breaker_para_host, http_retry, status_de
 from shared.letras_cambiadas import reparar_paginas
 from shared.object_store import ObjectStoreError, document_blob_key, get_object_store
@@ -108,92 +258,7 @@ from shared.outbound_http import PinnedHttpsResponse, pinned_https_request
 
 log = get_logger(__name__)
 
-CONTENT_TYPE_PDF = "application/pdf"
-CONTENT_TYPE_TEXT = "text/plain"
-CONTENT_TYPE_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-CONTENT_TYPE_ODT = "application/vnd.oasis.opendocument.text"
-CONTENT_TYPE_ODS = "application/vnd.oasis.opendocument.spreadsheet"
-CONTENT_TYPE_ODP = "application/vnd.oasis.opendocument.presentation"
-CONTENT_TYPE_ZIP = "application/zip"
-
-#: OpenDocument que se lee de ``content.xml`` con la biblioteca estándar. Los
-#: tres comparten estructura (párrafos ``text:p``/``text:h`` y tablas), así que
-#: los lee el mismo código: lo que cambia es dónde vive el texto, no cómo.
-_ODF_TIPOS = frozenset({CONTENT_TYPE_ODT, CONTENT_TYPE_ODS, CONTENT_TYPE_ODP})
-
-#: Los servidores de PLACSP no son consistentes con el content-type del ZIP;
-#: estos tres son la misma cosa.
-_ZIP_ALIASES = frozenset({CONTENT_TYPE_ZIP, "application/x-zip-compressed", "multipart/x-zip"})
-
-_SUPPORTED_CONTENT_TYPES = frozenset(
-    {
-        CONTENT_TYPE_PDF,
-        CONTENT_TYPE_TEXT,
-        CONTENT_TYPE_DOCX,
-        *_ODF_TIPOS,
-        *_ZIP_ALIASES,
-    }
-)
-
 _MAX_ERROR_DETAIL_LEN = 2000
-
-
-def supported_content_types() -> frozenset[str]:
-    """Content-types que este módulo sabe extraer.
-
-    Se expone para que el despacho de :func:`_extraer_paginas_de_tipo` y la
-    lista declarada no puedan divergir sin que un test lo note: hasta S8 la
-    lista era una constante que nadie comparaba con el código que la
-    implementaba.
-    """
-    return _SUPPORTED_CONTENT_TYPES
-
-
-#: Párrafos por página lógica en DOCX/OpenDocument. Ver la convención del docstring del
-#: módulo. 40 párrafos es del orden de una página impresa de pliego y mantiene
-#: los fragmentos dentro de lo que el chunker y el selector de páginas de la
-#: ficha (``services/rag/fact_sheet.py``) manejan sin cortar contexto útil.
-_PARRAFOS_POR_PAGINA_LOGICA = 40
-
-#: Entradas máximas de un ZIP. Un pliego real trae unidades de ficheros; cien
-#: entradas ya no es un expediente, es un intento de agotar el runner.
-_ZIP_MAX_ENTRADAS = 50
-
-#: Bytes descomprimidos máximos de UNA entrada (y del ``content.xml`` de un
-#: OpenDocument). El total del ZIP lo acota ``MAX_DOCUMENT_SIZE_BYTES``; este
-#: tope por entrada impide que un solo anexo se coma el presupuesto entero de
-#: los demás.
-_ZIP_MAX_BYTES_POR_ENTRADA = 25 * 1024 * 1024
-
-#: Ratio máximo descomprimido/comprimido de una entrada. Un PDF o un DOCX ya
-#: vienen comprimidos (ratio cercano a 1) y un XML de OpenDocument ronda 5-20;
-#: una bomba de deflate llega a ~1.000. 100 deja margen a lo legítimo y corta lo
-#: otro mucho antes de materializarlo.
-_ZIP_RATIO_MAX = 100
-
-#: Por debajo de este tamaño descomprimido el ratio no se mira: un fichero
-#: pequeño y repetitivo comprime mucho sin ser peligroso, y lo que importa de
-#: una bomba es cuánto ocupa al expandirse, no el ratio en sí.
-_ZIP_RATIO_UMBRAL_BYTES = 1024 * 1024
-
-#: Tamaño de cada lectura al descomprimir una entrada. El ratio se comprueba
-#: tras cada bloque, así que una bomba se corta al primer MiB sospechoso.
-_ZIP_BLOQUE_LECTURA = 1024 * 1024
-
-#: Extensiones que se procesan dentro de un ZIP. Sin recursión: un ``.zip``
-#: dentro de otro se ignora a propósito. La extensión solo **preselecciona**
-#: (no se descomprime lo que no se va a leer); el formato lo decide después la
-#: firma del contenido, igual que en una descarga directa.
-_ZIP_EXTENSIONES = {
-    ".pdf": CONTENT_TYPE_PDF,
-    ".docx": CONTENT_TYPE_DOCX,
-    ".odt": CONTENT_TYPE_ODT,
-    ".ods": CONTENT_TYPE_ODS,
-    ".odp": CONTENT_TYPE_ODP,
-}
-
-#: Bandera de la cabecera ZIP que declara el nombre en UTF-8 (bit 11).
-_ZIP_FLAG_UTF8 = 0x800
 
 #: Marca del fallo «este PDF no tiene texto». Se compara por texto y no por
 #: tipo de excepción porque el parser aislado (``_pdf_extraction_worker``)
@@ -204,67 +269,6 @@ _MSG_PDF_SIN_TEXTO = "PDF sin texto extraíble (posible escaneado sin OCR)"
 #: Letras mínimas para dar un PDF por «con capa de texto» (ver
 #: :func:`_tiene_texto`).
 _MIN_LETRAS_CON_TEXTO = 8
-
-
-@dataclass(frozen=True)
-class PaginaExtraida:
-    """Una página lógica y si su texto lo produjo el OCR.
-
-    Gemela de ``db.repositories.documentos.DocumentoPagina``, que es el tipo
-    que persiste el repositorio. Se duplica el par de campos —y no se importa
-    aquel— para no meter un import de ``db/`` en el árbol de módulos de
-    ``scraper/`` en tiempo de carga: el fetcher difiere ese import hasta el
-    momento de escribir, como ya hacía antes de S8. La conversión es una línea
-    en :func:`fetch_and_extract`.
-    """
-
-    texto: str
-    ocr: bool = False
-
-
-class DocumentFetchError(RuntimeError):
-    """Fallo recuperable de extracción (PDF corrupto, PDF sin texto ni OCR,
-    ZIP que excede los límites). Distinto de fallos de descarga (red/SSRF/
-    tamaño), que se propagan como la excepción original del transporte."""
-
-
-class PdfSinTextoError(DocumentFetchError):
-    """PDF sin capa de texto (escaneado) que el OCR no pudo leer.
-
-    Tiene estado propio (``documentos.status = 'sin_texto'``, ``v161``) en vez
-    de caer en ``error``: no es una descarga fallida ni un PDF roto, es un
-    documento que existe y se lee en el navegador pero del que este proceso no
-    sabe sacar texto. Quien lo cuenta (la ficha, ``/analytics/quality``, el
-    informe nocturno) tiene que poder decirlo así.
-
-    Punto de extensión del OCR: :func:`_ocr_pdf`. Hoy usa ``ocrmypdf`` si está
-    en el ``PATH`` (el runner de ``pliegos.yml`` lo instala; la imagen de la
-    API no). Una fila ``sin_texto`` con binario conservado (``blob_key``) se
-    re-extrae con :func:`reextract_from_blob` el día que el proceso tenga OCR,
-    sin volver a la fuente.
-    """
-
-
-class UnsupportedDocumentError(DocumentFetchError):
-    """El formato no se sabe leer: no es un fallo, es cobertura que falta.
-
-    Lleva el ``content_type`` para que la fila quede contabilizada por formato
-    (``documentos.status = 'unsupported'``, ``v103``) y el día que se añada el
-    soporte se sepa exactamente cuántas filas resucitar.
-    """
-
-    def __init__(self, mensaje: str, *, content_type: str | None) -> None:
-        super().__init__(mensaje)
-        self.content_type = content_type
-
-
-class ExtractorAusenteError(UnsupportedDocumentError):
-    """El formato se sabe leer, pero no en este proceso: falta su dependencia.
-
-    Subclase de :class:`UnsupportedDocumentError` porque para quien solo extrae
-    (``_extract_paginas``) es lo mismo: no hay páginas. Para quien persiste no:
-    ``fetch_and_extract`` deja la fila ``pending`` en vez de ``unsupported``.
-    """
 
 
 #: Servlet con el que PLACSP sirve los adjuntos de sus expedientes.
@@ -756,455 +760,7 @@ def _extract_pdf_paginas_con_ocr(content: bytes) -> list[PaginaExtraida]:
         return [PaginaExtraida(texto=texto, ocr=True) for texto in paginas]
 
 
-# ── Páginas lógicas (DOCX y OpenDocument) ─────────────────────────────────
-
-
-def _agrupar_en_paginas_logicas(parrafos: list[str]) -> list[str]:
-    """Agrupa párrafos en páginas lógicas (ver la convención del módulo)."""
-    utiles = [p.strip() for p in parrafos if p and p.strip()]
-    if not utiles:
-        return []
-    paginas: list[str] = []
-    for inicio in range(0, len(utiles), _PARRAFOS_POR_PAGINA_LOGICA):
-        paginas.append("\n".join(utiles[inicio : inicio + _PARRAFOS_POR_PAGINA_LOGICA]))
-        if len(paginas) >= settings.MAX_DOCUMENT_PAGES:
-            break
-    total = sum(len(p) for p in paginas)
-    if total > settings.MAX_DOCUMENT_TEXT_CHARS:
-        raise DocumentFetchError("El documento excede el máximo de texto extraíble permitido")
-    return paginas
-
-
-# ── OpenDocument con la biblioteca estándar (ODT, ODS, ODP) ────────────────
-#
-# Hasta 2026-10 el ODT se leía con ``odfpy``, que trae ``lxml`` y por eso no
-# está en la imagen de la API: un ODT descargado allí se quedaba ``pending``
-# hasta el lote nocturno. ``content.xml`` es XML plano dentro de un ZIP y no
-# necesita nada más que ``zipfile`` y ``expat`` para leerse, así que ahora se
-# lee igual en todos los procesos.
-#
-# **XML hostil.** ``defusedxml`` no es dependencia de producción (solo está en
-# ``requirements-dev.txt``), y la mitigación que usa el resto del repo es el
-# parser endurecido de ``lxml``, que aquí es justo lo que se quiere evitar. Se
-# usa ``expat`` directamente y se **rechaza cualquier DOCTYPE**: un
-# ``content.xml`` de OpenDocument no declara DTD nunca, y sin DTD no hay
-# entidades que expandir («billion laughs») ni externas que resolver (XXE).
-# El manejador salta al abrir el DOCTYPE, antes de procesar su subconjunto
-# interno. ``expat`` además no resuelve entidades externas por sí mismo.
-
-_NS_TEXT = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
-_NS_TABLE = "urn:oasis:names:tc:opendocument:xmlns:table:1.0"
-_NS_OFFICE = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
-
-#: Separador de espacio de nombres que se le pide a expat: los nombres llegan
-#: como ``"{uri} {local}"`` y se comparan con las tuplas de abajo.
-_SEP_NS = " "
-
-_ODF_PARRAFOS = frozenset({f"{_NS_TEXT} p", f"{_NS_TEXT} h"})
-_ODF_FILA = f"{_NS_TABLE} table-row"
-_ODF_CELDAS = frozenset({f"{_NS_TABLE} table-cell", f"{_NS_TABLE} covered-table-cell"})
-_ODF_ESPACIO = f"{_NS_TEXT} s"
-_ODF_TAB = f"{_NS_TEXT} tab"
-_ODF_SALTO = f"{_NS_TEXT} line-break"
-_ODF_ATRIBUTO_REPETICION = f"{_NS_TEXT} c"
-#: Subárboles cuyo texto no es contenido del documento: lo borrado del control
-#: de cambios (seguiría «diciendo» el importe que se corrigió) y los
-#: comentarios de revisión.
-_ODF_IGNORADOS = frozenset(
-    {
-        f"{_NS_TEXT} tracked-changes",
-        f"{_NS_OFFICE} annotation",
-        f"{_NS_OFFICE} annotation-end",
-    }
-)
-#: Tope de ``text:s text:c``: el atributo lo escribe quien hizo el fichero y un
-#: ``c="999999999"`` no puede convertirse en un gigabyte de espacios.
-_ODF_MAX_ESPACIOS = 1000
-
-
-class _LectorOdf:
-    """Recorre ``content.xml`` y deja los párrafos en orden documental.
-
-    Convenciones (las mismas que el DOCX, para que la página lógica signifique
-    lo mismo en los dos formatos):
-
-    - Cada ``text:p`` y ``text:h`` es un párrafo. ``odfpy`` solo devolvía los
-      ``text:p`` y perdía los encabezados, que en un pliego son los títulos de
-      cláusula.
-    - Una fila de tabla es **una** línea con sus celdas no vacías unidas por
-      `` | `` (como el DOCX); los párrafos de una celda se unen con espacio.
-      En una hoja de cálculo (ODS) eso es una fila por línea.
-    - Un párrafo anidado (el de un cuadro de texto dentro de otro párrafo) se
-      emite como párrafo propio al cerrarse.
-    """
-
-    def __init__(self) -> None:
-        self.parrafos: list[str] = []
-        self._buffers: list[list[str]] = []
-        self._filas: list[list[str]] = []
-        self._celdas: list[list[str]] = []
-        self._ignorando = 0
-
-    def _emitir(self, texto: str) -> None:
-        texto = texto.strip()
-        if not texto:
-            return
-        if self._celdas:
-            self._celdas[-1].append(texto)
-        else:
-            self.parrafos.append(texto)
-
-    def inicio(self, nombre: str, atributos: dict[str, str]) -> None:
-        if self._ignorando or nombre in _ODF_IGNORADOS:
-            self._ignorando += 1
-            return
-        if nombre in _ODF_PARRAFOS:
-            self._buffers.append([])
-        elif nombre == _ODF_FILA:
-            self._filas.append([])
-        elif nombre in _ODF_CELDAS:
-            self._celdas.append([])
-        elif self._buffers and nombre == _ODF_ESPACIO:
-            try:
-                repeticiones = int(atributos.get(_ODF_ATRIBUTO_REPETICION, "1"))
-            except ValueError:
-                repeticiones = 1
-            self._buffers[-1].append(" " * max(1, min(repeticiones, _ODF_MAX_ESPACIOS)))
-        elif self._buffers and nombre == _ODF_TAB:
-            self._buffers[-1].append("\t")
-        elif self._buffers and nombre == _ODF_SALTO:
-            self._buffers[-1].append("\n")
-
-    def fin(self, nombre: str) -> None:
-        if self._ignorando:
-            self._ignorando -= 1
-            return
-        if nombre in _ODF_PARRAFOS and self._buffers:
-            self._emitir("".join(self._buffers.pop()))
-        elif nombre in _ODF_CELDAS and self._celdas:
-            celda = " ".join(self._celdas.pop())
-            if self._filas:
-                self._filas[-1].append(celda)
-        elif nombre == _ODF_FILA and self._filas:
-            self._emitir(" | ".join(c for c in self._filas.pop() if c))
-
-    def texto(self, datos: str) -> None:
-        if not self._ignorando and self._buffers:
-            self._buffers[-1].append(datos)
-
-
-def _rechazar_dtd(*_args: object) -> NoReturn:
-    raise DocumentFetchError(
-        "XML del documento con DOCTYPE: rechazado (ni OpenDocument ni Office Open "
-        "XML declaran DTD; solo serviría para expandir entidades)"
-    )
-
-
-def _parrafos_de_xml(xml: bytes, lector: _LectorOdf, formato: str) -> list[str]:
-    """Pasa ``xml`` por ``expat`` con el DOCTYPE rechazado y devuelve los párrafos."""
-    parser = expat.ParserCreate(namespace_separator=_SEP_NS)
-    parser.buffer_text = True
-    parser.StartDoctypeDeclHandler = _rechazar_dtd
-    parser.EntityDeclHandler = _rechazar_dtd
-    parser.ExternalEntityRefHandler = _rechazar_dtd
-    parser.StartElementHandler = lector.inicio
-    parser.EndElementHandler = lector.fin
-    parser.CharacterDataHandler = lector.texto
-    try:
-        parser.Parse(xml, True)
-    except expat.ExpatError as exc:
-        raise DocumentFetchError(f"{formato} corrupto o ilegible: {exc}") from exc
-    return lector.parrafos
-
-
-def _parrafos_de_content_xml(xml: bytes) -> list[str]:
-    """Párrafos de un ``content.xml`` (ver :class:`_LectorOdf`)."""
-    return _parrafos_de_xml(xml, _LectorOdf(), "ODT")
-
-
-def _extract_odf_paginas(content: bytes, content_type: str = CONTENT_TYPE_ODT) -> list[str]:
-    """Párrafos de un OpenDocument, agrupados con la misma convención que el DOCX.
-
-    ``content_type`` solo da nombre al formato en los mensajes de error; ODT,
-    ODS y ODP se leen igual.
-    """
-    formato = {CONTENT_TYPE_ODS: "ODS", CONTENT_TYPE_ODP: "ODP"}.get(content_type, "ODT")
-    try:
-        archivo = zipfile.ZipFile(io.BytesIO(content))
-    except (zipfile.BadZipFile, OSError) as exc:
-        raise DocumentFetchError(f"{formato} corrupto o ilegible: {exc}") from exc
-    with archivo:
-        try:
-            info = archivo.getinfo("content.xml")
-        except KeyError as exc:
-            raise DocumentFetchError(f"{formato} sin content.xml") from exc
-        xml = _leer_entrada_acotada(
-            archivo,
-            info,
-            tope=min(_ZIP_MAX_BYTES_POR_ENTRADA, int(settings.MAX_DOCUMENT_SIZE_BYTES)),
-            que=f"content.xml del {formato}",
-        )
-
-    paginas = _agrupar_en_paginas_logicas(_parrafos_de_content_xml(xml))
-    if not paginas:
-        raise DocumentFetchError(f"{formato} sin texto extraíble")
-    return paginas
-
-
-# ── DOCX con la biblioteca estándar ────────────────────────────────────────
-#
-# Hasta 2026-11 el DOCX se leía con ``python-docx``, que trae ``lxml`` y por eso
-# no está en la imagen de la API: un DOCX descargado allí (la ficha bajo demanda
-# o un adjunto de la memoria de la organización) se quedaba sin leer. Su texto
-# está en ``word/document.xml``, XML plano dentro de un ZIP, y se lee como el
-# ``content.xml`` de OpenDocument: ``expat`` con el DOCTYPE rechazado y la
-# entrada leída con la lectura acotada del ZIP.
-
-_NS_W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
-_NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
-_NS_MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math"
-
-#: Parte principal del documento. shortcut: no se resuelve por
-#: ``_rels/.rels``; Word, LibreOffice y Google Docs la escriben siempre aquí.
-#: Si aparece un DOCX que la nombre de otra forma, seguir la relación
-#: ``officeDocument``.
-_DOCX_PARTE_PRINCIPAL = "word/document.xml"
-
-#: Texto de un run y de una fórmula (OMML): en un pliego la fórmula es la de la
-#: puntuación económica, que la ficha necesita.
-_DOCX_TEXTOS = frozenset({f"{_NS_W} t", f"{_NS_MATH} t"})
-_DOCX_TABS = frozenset({f"{_NS_W} tab", f"{_NS_W} ptab"})
-_DOCX_SALTOS = frozenset({f"{_NS_W} br", f"{_NS_W} cr"})
-_DOCX_GUION = f"{_NS_W} noBreakHyphen"
-#: Subárboles cuyo texto no es contenido: las propiedades del párrafo (su
-#: ``w:tabs`` son paradas de tabulación, no tabuladores), lo borrado o movido
-#: del control de cambios y la copia VML de un cuadro de texto
-#: (``mc:Fallback`` repite lo que ya trae ``mc:Choice``; shortcut: un símbolo
-#: que Word escribe como ``w16se:symEx`` sin texto en el ``Choice`` y ``w:t`` en
-#: el ``Fallback`` se pierde; leer el ``Fallback`` cuando el ``Choice`` no aporte
-#: texto si aparece en pliegos reales). El texto de un código
-#: de campo va en ``w:instrText`` y el borrado en ``w:delText``: como solo se
-#: lee ``w:t``, ninguno entra.
-_DOCX_IGNORADOS = frozenset(
-    {
-        f"{_NS_W} pPr",
-        f"{_NS_W} del",
-        f"{_NS_W} moveFrom",
-        f"{_NS_MC} Fallback",
-    }
-)
-
-
-#: Controles de contenido (``w:sdt``) cuyo ``w:sdtContent`` no es contenido: el
-#: texto de marcador de posición de un campo sin rellenar («Elija un elemento.»)
-#: y el índice automático, que repetiría cada encabezado con su número de página.
-_DOCX_SDT = f"{_NS_W} sdt"
-_DOCX_SDT_CONTENIDO = f"{_NS_W} sdtContent"
-_DOCX_SDT_MARCADOR = f"{_NS_W} showingPlcHdr"
-_DOCX_SDT_GALERIA = f"{_NS_W} docPartGallery"
-_DOCX_GALERIA_INDICE = "Table of Contents"
-
-
-class _LectorDocx(_LectorOdf):
-    """Recorre ``word/document.xml`` con las convenciones de :class:`_LectorOdf`.
-
-    Cada ``w:p`` es un párrafo, una fila ``w:tr`` es una línea con sus celdas
-    ``w:tc`` no vacías unidas por `` | ``, y las tablas quedan **en su sitio**
-    del documento. Frente a ``python-docx``, que solo leía los párrafos y
-    tablas hijos directos del cuerpo y ponía las tablas al final, entran
-    además el texto rellenado en controles de contenido, los cuadros de texto,
-    las tablas anidadas (aplanadas en su celda) y las fórmulas.
-    """
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._en_texto = 0
-        #: Por cada ``w:sdt`` abierto: ¿se salta su ``w:sdtContent``? Se decide
-        #: en ``w:sdtPr``, que siempre lo precede.
-        self._sdt_saltar: list[bool] = []
-
-    def inicio(self, nombre: str, atributos: dict[str, str]) -> None:
-        if self._ignorando or nombre in _DOCX_IGNORADOS:
-            self._ignorando += 1
-            return
-        if nombre == _DOCX_SDT:
-            self._sdt_saltar.append(False)
-        elif self._sdt_saltar and (
-            nombre == _DOCX_SDT_MARCADOR
-            or (
-                nombre == _DOCX_SDT_GALERIA
-                and atributos.get(f"{_NS_W} val") == _DOCX_GALERIA_INDICE
-            )
-        ):
-            self._sdt_saltar[-1] = True
-        elif nombre == _DOCX_SDT_CONTENIDO and self._sdt_saltar and self._sdt_saltar[-1]:
-            self._ignorando += 1
-        elif nombre == f"{_NS_W} p":
-            self._buffers.append([])
-        elif nombre == f"{_NS_W} tr":
-            self._filas.append([])
-        elif nombre == f"{_NS_W} tc":
-            self._celdas.append([])
-        elif nombre in _DOCX_TEXTOS:
-            self._en_texto += 1
-        elif self._buffers and nombre in _DOCX_TABS:
-            self._buffers[-1].append("\t")
-        elif self._buffers and nombre in _DOCX_SALTOS:
-            self._buffers[-1].append("\n")
-        elif self._buffers and nombre == _DOCX_GUION:
-            self._buffers[-1].append("-")
-
-    def fin(self, nombre: str) -> None:
-        if self._ignorando:
-            self._ignorando -= 1
-            return
-        if nombre == _DOCX_SDT and self._sdt_saltar:
-            self._sdt_saltar.pop()
-        elif nombre in _DOCX_TEXTOS:
-            self._en_texto = max(0, self._en_texto - 1)
-        elif nombre == f"{_NS_W} p" and self._buffers:
-            self._emitir("".join(self._buffers.pop()))
-        elif nombre == f"{_NS_W} tc" and self._celdas:
-            celda = " ".join(self._celdas.pop())
-            if self._filas:
-                self._filas[-1].append(celda)
-        elif nombre == f"{_NS_W} tr" and self._filas:
-            self._emitir(" | ".join(c for c in self._filas.pop() if c))
-
-    def texto(self, datos: str) -> None:
-        if not self._ignorando and self._en_texto and self._buffers:
-            self._buffers[-1].append(datos)
-
-
-def _extract_docx_paginas(content: bytes) -> list[str]:
-    """Párrafos y filas de tabla de un ``.docx``, en orden documental y agrupados en
-    páginas lógicas.
-
-    Solo se descomprime ``word/document.xml``, con la lectura acotada del ZIP
-    (tope por entrada, ``MAX_DOCUMENT_SIZE_BYTES`` y ratio): una bomba de deflate
-    se corta antes de materializarse. Cabeceras, pies y notas al pie viven en
-    otras partes y no se leen, como con ``python-docx``.
-    """
-    try:
-        archivo = zipfile.ZipFile(io.BytesIO(content))
-    except (zipfile.BadZipFile, OSError) as exc:
-        raise DocumentFetchError(f"DOCX corrupto o ilegible: {exc}") from exc
-    with archivo:
-        try:
-            info = archivo.getinfo(_DOCX_PARTE_PRINCIPAL)
-        except KeyError as exc:
-            raise DocumentFetchError(f"DOCX sin {_DOCX_PARTE_PRINCIPAL}") from exc
-        xml = _leer_entrada_acotada(
-            archivo,
-            info,
-            tope=min(_ZIP_MAX_BYTES_POR_ENTRADA, int(settings.MAX_DOCUMENT_SIZE_BYTES)),
-            que=f"{_DOCX_PARTE_PRINCIPAL} del DOCX",
-        )
-
-    paginas = _agrupar_en_paginas_logicas(_parrafos_de_xml(xml, _LectorDocx(), "DOCX"))
-    if not paginas:
-        raise DocumentFetchError("DOCX sin texto extraíble")
-    return paginas
-
-
 # ── ZIP (S8.2) ─────────────────────────────────────────────────────────────
-
-
-def _leer_entrada_acotada(
-    archivo: zipfile.ZipFile, info: zipfile.ZipInfo, *, tope: int, que: str
-) -> bytes:
-    """Descomprime una entrada sin fiarse de lo que declara su cabecera.
-
-    ``file_size`` lo escribe quien construyó el ZIP: si ya confiesa el exceso
-    se rechaza sin descomprimir, pero si miente la lectura misma va acotada
-    (se pide un byte más que el tope, para detectar el exceso sin
-    materializarlo). El ratio se mide contra ``compress_size``, que sí es lo
-    que ``zipfile`` consume del fichero: con la lectura a medias ya es una cota
-    inferior del ratio final, así que superarlo pronto es motivo suficiente.
-    """
-    if info.file_size > tope:
-        raise DocumentFetchError(
-            f"{que}: el tamaño descomprimido declarado ({info.file_size:,} bytes) "
-            f"supera {tope:,} bytes"
-        )
-    comprimido = max(int(info.compress_size), 1)
-    bloques: list[bytes] = []
-    leidos = 0
-    try:
-        with archivo.open(info) as fh:
-            while True:
-                bloque = fh.read(min(_ZIP_BLOQUE_LECTURA, tope + 1 - leidos))
-                if not bloque:
-                    break
-                bloques.append(bloque)
-                leidos += len(bloque)
-                if leidos > tope:
-                    raise DocumentFetchError(
-                        f"{que}: el contenido descomprimido supera {tope:,} bytes"
-                    )
-                if leidos > _ZIP_RATIO_UMBRAL_BYTES and leidos / comprimido > _ZIP_RATIO_MAX:
-                    raise DocumentFetchError(
-                        f"{que}: ratio de compresión superior a {_ZIP_RATIO_MAX}:1 "
-                        "(posible zip bomb)"
-                    )
-    except DocumentFetchError:
-        raise
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as exc:
-        # CRC malo, deflate truncado, compresión no soportada o entrada cifrada:
-        # es un fallo duro de ESTE documento. Como `DocumentFetchError` la fila
-        # acaba en `error` y no se reintenta; escapando crudo, derribaba el lote.
-        raise DocumentFetchError(f"{que}: entrada ilegible: {exc}") from exc
-    return b"".join(bloques)
-
-
-def _nombre_de_entrada(info: zipfile.ZipInfo) -> str:
-    """El nombre real de la entrada, también cuando el ZIP no declara UTF-8.
-
-    Sin la bandera UTF-8, ``zipfile`` decodifica el nombre como CP437, que es
-    lo que manda la especificación; pero muchos compresores de Windows
-    escriben UTF-8 sin marcarlo, y «Pliego técnico.odt» salía como
-    «Pliego tÃ©cnico.odt» en el separador de páginas.
-    """
-    nombre = info.filename
-    if info.flag_bits & _ZIP_FLAG_UTF8:
-        return nombre
-    try:
-        return nombre.encode("cp437").decode("utf-8")
-    except UnicodeError:
-        return nombre
-
-
-def _ruta_segura(nombre: str) -> bool:
-    """¿Es una ruta relativa normal, sin ``..``, absoluta ni de unidad?
-
-    Aquí nada se escribe a disco, pero una entrada así es la firma de un ZIP
-    fabricado para escaparse del directorio al expandirse: no es un anexo de
-    pliego y no se lee. Tampoco los restos de macOS (``__MACOSX/``, ``._*``),
-    que repiten el nombre del fichero real con un contenido que no lo es.
-    """
-    # Los compresores viejos de Windows escriben las carpetas con «\»: se
-    # normaliza antes de mirar, para que «Pliegos\PPT.pdf» se lea y
-    # «..\..\x» o «C:\x» sigan rechazándose.
-    nombre = nombre.replace("\\", "/")
-    if not nombre or nombre.startswith("/"):
-        return False
-    partes = PurePosixPath(nombre).parts
-    if not partes or ":" in partes[0]:
-        return False
-    if any(parte == ".." for parte in partes):
-        return False
-    return partes[0] != "__MACOSX" and not partes[-1].startswith("._")
-
-
-def _separador_de_entrada(nombre: str) -> str:
-    """Línea que abre las páginas de cada entrada del ZIP.
-
-    Va dentro del texto de la primera página de la entrada —no en una página
-    aparte— para no cambiar el contrato de «una página = texto de una página
-    del documento» que usan los offsets y las citas: la cita sigue anclando a
-    la página de verdad, y quien la lee sabe de qué anexo sale.
-    """
-    return f"── {nombre} ──"
 
 
 def _extract_zip_paginas(content: bytes) -> list[PaginaExtraida]:
@@ -1256,6 +812,7 @@ def _extract_zip_paginas(content: bytes) -> list[PaginaExtraida]:
                 info,
                 tope=min(_ZIP_MAX_BYTES_POR_ENTRADA, presupuesto),
                 que=f"Entrada {nombre!r} del ZIP",
+                ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES,
             )
             presupuesto -= len(datos)
             # La firma decide, como en una descarga directa: un «.docx» que en
@@ -1300,11 +857,6 @@ def _extract_zip_paginas(content: bytes) -> list[PaginaExtraida]:
     return paginas
 
 
-#: Formatos que se extraen de dentro de un ZIP. Sin ZIP (profundidad 1) ni
-#: ``text/plain`` (un ``léeme.txt`` no es un pliego).
-_TIPOS_DENTRO_DE_ZIP = frozenset({CONTENT_TYPE_PDF, CONTENT_TYPE_DOCX, *_ODF_TIPOS})
-
-
 # ── Despacho ───────────────────────────────────────────────────────────────
 
 
@@ -1320,61 +872,22 @@ def _extraer_paginas_de_tipo(content: bytes, content_type: str) -> list[PaginaEx
     if content_type == CONTENT_TYPE_PDF:
         return _extract_pdf_paginas_con_ocr(content)
     if content_type == CONTENT_TYPE_DOCX:
-        return [PaginaExtraida(texto=t) for t in _extract_docx_paginas(content)]
+        return [
+            PaginaExtraida(texto=t)
+            for t in _extract_docx_paginas(content, ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES)
+        ]
     if content_type in _ODF_TIPOS:
-        return [PaginaExtraida(texto=t) for t in _extract_odf_paginas(content, content_type)]
+        return [
+            PaginaExtraida(texto=t)
+            for t in _extract_odf_paginas(
+                content, content_type, ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES
+            )
+        ]
     if content_type in _ZIP_ALIASES:
         return _extract_zip_paginas(content)
     raise UnsupportedDocumentError(
         f"content-type no soportado: {content_type!r}", content_type=content_type
     )
-
-
-#: Firma de un contenedor ZIP (``.zip``, ``.docx``, ``.odt``, ``.xlsx``…).
-_FIRMA_ZIP = b"PK\x03\x04"
-_FIRMA_PDF = b"%PDF-"
-
-
-def _resolver_content_type(content: bytes, declarado: str | None) -> str | None:
-    """El formato **real** del binario, no el que declara el servidor.
-
-    El ``Content-Type`` de PLACSP no es fiable, y hasta 2026-09-28 era lo único
-    que se miraba. Medido en producción ese día sobre ~3.100 documentos
-    ``unsupported``/``error``:
-
-    - 1.964 DOCX llegaban como
-      ``application/vnd.openxmlformatsofficedocument.wordprocessingml.document``
-      —sin el guion—, y se descartaban como formato desconocido. Es el mayor
-      agujero de cobertura que había: más que todos los PDF rotos juntos.
-    - Servidores que mandan un PDF como ``application/octet-stream`` o sin tipo.
-
-    La firma del contenido manda; el tipo declarado solo decide cuando el
-    contenido no tiene una firma reconocible (``text/plain``). Dentro de un ZIP
-    se distingue DOCX (``word/document.xml``) y OpenDocument —ODT, ODS, ODP,
-    por su fichero ``mimetype``— de un ZIP de verdad; un XLSX u otro contenedor se deja con su tipo declarado, que sigue
-    cayendo en ``unsupported`` como antes.
-    """
-    if content.startswith(_FIRMA_PDF):
-        return CONTENT_TYPE_PDF
-    if content.startswith(_FIRMA_ZIP):
-        try:
-            with zipfile.ZipFile(io.BytesIO(content)) as archivo:
-                nombres = set(archivo.namelist())
-                if "word/document.xml" in nombres:
-                    return CONTENT_TYPE_DOCX
-                if "mimetype" in nombres:
-                    with archivo.open("mimetype") as fh:
-                        mimetype = fh.read(100).decode("ascii", errors="replace").strip()
-                    if mimetype in _ODF_TIPOS:
-                        return mimetype
-                if any(nombre.startswith(("xl/", "ppt/")) for nombre in nombres):
-                    return declarado
-        except (zipfile.BadZipFile, OSError, KeyError):
-            # Firma ZIP pero ilegible: que lo diga el extractor de ZIP con su
-            # propio error, no esta detección.
-            return CONTENT_TYPE_ZIP
-        return CONTENT_TYPE_ZIP
-    return declarado
 
 
 def _extract_paginas(content: bytes, content_type: str | None) -> list[PaginaExtraida]:

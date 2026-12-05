@@ -22,7 +22,7 @@ from typing import Any
 
 from db.events import agregados_con_evento, append_domain_event
 from db.repositories.pursuits import PursuitRepository
-from db.repositories.watchlist import WatchlistRepository
+from db.repositories.watchlist import PlazoLicitacion, WatchlistRepository
 from observability.logging import get_logger
 from services.condiciones_oficiales import condiciones_oficiales_de
 from shared.dates import instante_utc
@@ -226,18 +226,6 @@ def _deadline_type(days_left: int, field: str) -> str:
     return f"{prefix}_{days_left}"
 
 
-def check_deadlines_and_notify(user_id: int, plazos: _PlazosRecurso | None = None) -> int:
-    """Emite los recordatorios de plazo de los favoritos de un usuario.
-
-    Es :func:`_notificar_favoritos` con un solo usuario. ``plazos`` comparte
-    los plazos de recurso ya leídos en la misma pasada.
-
-    Returns:
-        Número de eventos nuevos escritos.
-    """
-    return _notificar_favoritos([user_id], {} if plazos is None else plazos)
-
-
 def _notificar_favoritos(user_ids: list[int], plazos: _PlazosRecurso) -> int:
     """Emite los recordatorios de plazo de los favoritos de esos usuarios.
 
@@ -282,7 +270,7 @@ def _notificar_favoritos(user_ids: list[int], plazos: _PlazosRecurso) -> int:
 def _candidatos_favoritos(
     user_id: int,
     favoritos: dict[str, int],
-    lics: dict[str, dict[str, Any]],
+    lics: dict[str, PlazoLicitacion],
     now: datetime,
     plazos: _PlazosRecurso,
 ) -> list[_Candidato]:

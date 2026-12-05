@@ -39,11 +39,13 @@ export function useEmpresasList({
   page,
   sort,
   order,
+  enabled = true,
 }: {
   search: string;
   page: number;
   sort: EmpresaSortKey;
   order: "asc" | "desc";
+  enabled?: boolean;
 }) {
   return useQuery({
     queryKey: empresasKeys.list(search, page, sort, order),
@@ -57,6 +59,7 @@ export function useEmpresasList({
       if (search) params.set("q", search);
       return fetchWithAuth<ApiGetResult<"/api/v1/empresas">>(`/api/v1/empresas?${params.toString()}`);
     },
+    enabled,
     staleTime: 60 * 1000,
     // La página anterior se queda pintada mientras llega la siguiente, así que
     // ordenar o paginar no vacía la tabla y vuelve a llenarla: el salto de
@@ -68,23 +71,23 @@ export function useEmpresasList({
   });
 }
 
-export function useEmpresaDetail(empresaId: number | null) {
+export function useEmpresaDetail(empresaId: number | null, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: empresasKeys.detail(empresaId ?? 0),
     queryFn: () => fetchWithAuth<ApiGetResult<"/api/v1/empresas/{empresa_id}">>(`/api/v1/empresas/${empresaId}`),
-    enabled: empresaId != null,
+    enabled: enabled && empresaId != null,
     meta: META_ERROR_EN_LINEA,
   });
 }
 
-export function useEmpresaPerfil(empresaId: number | null) {
+export function useEmpresaPerfil(empresaId: number | null, { enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: empresasKeys.perfil(empresaId ?? 0),
     queryFn: () =>
       fetchWithAuth<ApiGetResult<"/api/v1/competitive/empresas/{empresa_id}/perfil">>(
         `/api/v1/competitive/empresas/${empresaId}/perfil`,
       ),
-    enabled: empresaId != null,
+    enabled: enabled && empresaId != null,
     // La ficha dice «No se pudo cargar la actividad» en su línea.
     meta: META_ERROR_EN_LINEA,
   });

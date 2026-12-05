@@ -29,9 +29,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
-from db.connection import connect, connect_read
+from db.connection import _PgConnAdapter, connect, connect_read
 from db.nucleo_tipado import a_timestamptz, ts_sql
 
 __all__ = [
@@ -137,7 +137,7 @@ _SQL_COLUMNAS_PRESENTES = (
 )
 
 
-def sombras_presentes(c: Any, nombre_tabla: str, columnas: tuple[str, ...]) -> bool:
+def sombras_presentes(c: _PgConnAdapter, nombre_tabla: str, columnas: tuple[str, ...]) -> bool:
     """``True`` si existen las sombras de todas ``columnas`` en ``nombre_tabla``.
 
     La escritura dual depende de esto y no de un flag: el código puede llegar a
@@ -188,7 +188,7 @@ def _sql_fin_de_lote(t: TablaFechas) -> str:
 
 
 def _fin_de_lote(
-    c: Any, t: TablaFechas, desde: str | int, tamano: int
+    c: _PgConnAdapter, t: TablaFechas, desde: str | int, tamano: int
 ) -> tuple[str | int | None, int]:
     fila = c.execute(_sql_fin_de_lote(t), (desde, tamano)).fetchone()
     if fila is None or fila[0] is None:

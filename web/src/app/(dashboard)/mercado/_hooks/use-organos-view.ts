@@ -74,15 +74,25 @@ function mediana(valores: number[]): number | null {
 
 export function useOrganosView() {
   const searchParams = useSearchParams();
-  // Deep-link externo: `?organo_q=<órgano>` siembra el filtro local. `q`
-  // pertenece al ámbito global y useFilteredQuery lo adjunta por separado.
-  const [filter, setFilter] = useState(() => searchParams?.get("organo_q") ?? "");
+  // Deep-link externo: `?organo_q=<órgano>` siembra el filtro local y se
+  // sincroniza si la URL cambia sin desmontar. `q` pertenece al ámbito global y
+  // useFilteredQuery lo adjunta por separado.
+  const urlOrganoQ = searchParams?.get("organo_q") ?? "";
+  const [filter, setFilter] = useState(urlOrganoQ);
+  const [prevUrlOrganoQ, setPrevUrlOrganoQ] = useState(urlOrganoQ);
   const [metrica, setMetrica] = useState<MetricaOrganos>("count");
   const [selectedOrgano, setSelectedOrgano] = useState<string | null>(null);
   // El perfil arranca abierto con el primer órgano del ranking; cerrarlo es una
   // decisión aparte de «ninguno elegido», porque sin ella el cierre volvería a
   // abrir el primero.
   const [perfilCerrado, setPerfilCerrado] = useState(false);
+
+  if (urlOrganoQ !== prevUrlOrganoQ) {
+    setPrevUrlOrganoQ(urlOrganoQ);
+    setFilter(urlOrganoQ);
+    setSelectedOrgano(null);
+    setPerfilCerrado(false);
+  }
 
   // Búsqueda en la propia API (sin tildes): sin q devuelve solo el top-50 por
   // actividad, así que un órgano fuera de ese ranking jamás aparecería

@@ -12,7 +12,7 @@ más sensible que guarda el producto.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
+from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from db.audit import registrar_evento
 from db.database import connect, connect_read, now_utc_iso
@@ -20,6 +20,7 @@ from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.documentos import _texto_para_postgres, _to_pg_vector_literal
 from observability.logging import get_logger
 from shared.audit_events import PURSUIT_ATTACHMENT_INDEXING_CHANGED
+from shared.types import JsonDict
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -55,6 +56,25 @@ _COLUMNAS_DE_CITA = (
     "c.attachment_id, c.chunk_index, c.page_number, c.texto, a.filename, a.pursuit_id, "
     "p.licitacion_id, l.titulo AS licitacion_titulo"
 )
+
+
+class Adjunto(TypedDict):
+    """Una fila de ``_SELECT``: el adjunto vivo con el nombre de quien lo subió."""
+
+    id: int
+    pursuit_id: int
+    organization_id: int
+    blob_key: str
+    filename: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+    uploaded_by_user_id: int | None
+    uploaded_by_name: str | None
+    indexable: bool
+    index_status: str
+    index_error: str | None
+    created_at: str
 
 
 class FragmentoEncontrado(TypedDict):
@@ -119,6 +139,16 @@ def _a_fragmentos(filas: list[_FilaDeFragmento]) -> list[FragmentoEncontrado]:
     ]
 
 
+def _agrupar_lote(filas: list[JsonDict], n_consultas: int) -> list[list[FragmentoEncontrado]]:
+    """Reparte filas marcadas con ``consulta_idx`` en ``n_consultas`` listas alineadas."""
+    cubos: list[list[JsonDict]] = [[] for _ in range(n_consultas)]
+    for fila in filas:
+        idx = int(fila.pop("consulta_idx"))
+        if 0 <= idx < n_consultas:
+            cubos[idx].append(fila)
+    return [_a_fragmentos(typed_rows(_FilaDeFragmento, cubo)) for cubo in cubos]
+
+
 #: Estados en los que un adjunto indexable se queda **sin** texto indexado.
 ESTADOS_SIN_TEXTO: frozenset[str] = frozenset({"error", "unsupported", "sin_texto"})
 
@@ -152,7 +182,7 @@ class PursuitAttachmentsRepository:
         size_bytes: int,
         sha256: str,
         uploaded_by_user_id: int | None,
-    ) -> dict[str, Any] | None:
+    ) -> Adjunto | None:
         """Registra un adjunto en una oportunidad **de esa organización**.
 
         Devuelve ``None`` si el pursuit no es de la organización. Igual que en
@@ -212,28 +242,35 @@ class PursuitAttachmentsRepository:
             nuevo_id = int(fila[0] if not isinstance(fila, dict) else fila["id"])
         return self.get(nuevo_id, organization_id=organization_id)
 
-    def get(self, attachment_id: int, *, organization_id: int) -> dict[str, Any] | None:
+    def get(self, attachment_id: int, *, organization_id: int) -> Adjunto | None:
         """Un adjunto por id, acotado a su organización."""
         with connect_read() as c:
-            filas = rows_to_dicts(
-                c.execute(
-                    _SELECT + "WHERE a.id = %s AND a.organization_id = %s AND a.deleted_at IS NULL",
-                    (attachment_id, organization_id),
-                )
+            filas = typed_rows(
+                Adjunto,
+                rows_to_dicts(
+                    c.execute(
+                        _SELECT
+                        + "WHERE a.id = %s AND a.organization_id = %s AND a.deleted_at IS NULL",
+                        (attachment_id, organization_id),
+                    )
+                ),
             )
         return filas[0] if filas else None
 
     def list_for_pursuit(
         self, pursuit_id: int, *, organization_id: int, limit: int = 100
-    ) -> list[dict[str, Any]]:
+    ) -> list[Adjunto]:
         """Adjuntos de una oportunidad, recientes primero."""
         with connect_read() as c:
-            return rows_to_dicts(
-                c.execute(
-                    _SELECT + "WHERE a.pursuit_id = %s AND a.organization_id = %s "
-                    "AND a.deleted_at IS NULL ORDER BY a.id DESC LIMIT %s",
-                    (pursuit_id, organization_id, limit),
-                )
+            return typed_rows(
+                Adjunto,
+                rows_to_dicts(
+                    c.execute(
+                        _SELECT + "WHERE a.pursuit_id = %s AND a.organization_id = %s "
+                        "AND a.deleted_at IS NULL ORDER BY a.id DESC LIMIT %s",
+                        (pursuit_id, organization_id, limit),
+                    )
+                ),
             )
 
     def delete(
@@ -292,7 +329,7 @@ class PursuitAttachmentsRepository:
         actor_user_id: int | None = None,
         motivo: str = "permiso",
         max_indexables: int | None = None,
-    ) -> dict[str, Any] | None:
+    ) -> Adjunto | None:
         """Levanta o baja el opt-in de indexación del RAG para UN adjunto.
 
         Levantarlo deja el adjunto ``pending`` (lo indexa la cola); repetirlo
@@ -621,6 +658,120 @@ class PursuitAttachmentsRepository:
                 )
             )
         return _a_fragmentos(typed_rows(_FilaDeFragmento, filas))
+
+    def buscar_por_palabras_lote(
+        self,
+        organization_id: int,
+        terminos_por_consulta: Sequence[Sequence[str]],
+        *,
+        limit: int = 12,
+    ) -> list[list[FragmentoEncontrado]]:
+        """Varias búsquedas por palabras en una sola consulta SQL (``UNNEST`` + ``LATERAL``).
+
+        Materializa los fragmentos indexables de la organización una sola vez y
+        aplica el mismo ranking, cobertura y ``ts_headline`` que
+        :meth:`buscar_por_palabras`, preservando resultados y orden 1:1 con
+        ``terminos_por_consulta``.
+        """
+        n_consultas = len(terminos_por_consulta)
+        if n_consultas == 0:
+            return []
+        idxs: list[int] = []
+        terms: list[str] = []
+        for idx, terminos in enumerate(terminos_por_consulta):
+            for termino in terminos:
+                idxs.append(idx)
+                terms.append(termino)
+        if not idxs:
+            return [[] for _ in range(n_consultas)]
+
+        with connect_read() as c:
+            filas = rows_to_dicts(
+                c.execute(
+                    "WITH chunks_org AS MATERIALIZED ("
+                    f"  SELECT {_COLUMNAS_DE_CITA}, c.search_vector "
+                    f"  {_DESDE_FRAGMENTOS}{_SOLO_INDEXABLES}"
+                    "  AND a.deleted_at IS NULL "
+                    "), terminos AS MATERIALIZED ("
+                    "  SELECT DISTINCT u.idx, plainto_tsquery('spanish', u.t)::text AS lex "
+                    "  FROM unnest(%s::integer[], %s::text[]) AS u(idx, t) "
+                    "  WHERE numnode(plainto_tsquery('spanish', u.t)) > 0"
+                    "), consultas AS MATERIALIZED ("
+                    "  SELECT idx, string_agg('(' || lex || ')', ' | ')::tsquery AS q, "
+                    "         count(*) AS n "
+                    "  FROM terminos GROUP BY idx"
+                    "), casan AS ("
+                    "  SELECT k.idx AS consulta_idx, m.* "
+                    "  FROM consultas k "
+                    "  CROSS JOIN LATERAL ("
+                    "    SELECT ch.attachment_id, ch.chunk_index, ch.page_number, ch.texto, "
+                    "           ch.filename, ch.pursuit_id, ch.licitacion_id, "
+                    "           ch.licitacion_titulo, k.q, k.n AS n_terminos, "
+                    "           (SELECT count(*) FROM terminos t "
+                    "            WHERE t.idx = k.idx AND ch.search_vector @@ t.lex::tsquery) "
+                    "             AS cobertura, "
+                    "           ts_rank_cd(ch.search_vector, k.q) AS score "
+                    "    FROM chunks_org ch "
+                    "    WHERE ch.search_vector @@ k.q "
+                    "    ORDER BY cobertura DESC, score DESC, ch.attachment_id, ch.chunk_index "
+                    "    LIMIT %s"
+                    "  ) m"
+                    ") "
+                    "SELECT consulta_idx, attachment_id, chunk_index, page_number, texto, "
+                    "       filename, pursuit_id, licitacion_id, licitacion_titulo, "
+                    "       n_terminos, cobertura, score, "
+                    "       ts_headline('spanish', texto, q, %s) AS extracto "
+                    "FROM casan "
+                    "ORDER BY consulta_idx, cobertura DESC, score DESC, attachment_id, chunk_index",
+                    (organization_id, organization_id, idxs, terms, limit, _OPCIONES_EXTRACTO),
+                )
+            )
+        return _agrupar_lote(filas, n_consultas)
+
+    def buscar_por_significado_lote(
+        self,
+        organization_id: int,
+        embeddings: Sequence[Sequence[float]],
+        *,
+        embedding_version: str,
+        limit: int = 12,
+    ) -> list[list[FragmentoEncontrado]]:
+        """Varias búsquedas por cercanía coseno en una sola consulta SQL.
+
+        Materializa los fragmentos vectorizados de la organización una sola vez
+        y evalúa cada vector vía ``UNNEST ... WITH ORDINALITY`` + ``LATERAL``,
+        preservando resultados y orden 1:1 con ``embeddings``.
+        """
+        n_consultas = len(embeddings)
+        if n_consultas == 0:
+            return []
+        vecs = [_to_pg_vector_literal(embedding) for embedding in embeddings]
+        with connect_read() as c:
+            filas = rows_to_dicts(
+                c.execute(
+                    "WITH chunks_org AS MATERIALIZED ("
+                    f"  SELECT {_COLUMNAS_DE_CITA}, c.embedding "
+                    f"  {_DESDE_FRAGMENTOS}{_SOLO_INDEXABLES}"
+                    "  AND a.deleted_at IS NULL "
+                    "  AND c.embedding IS NOT NULL AND c.embedding_version = %s "
+                    ") "
+                    "SELECT (q.ord - 1)::integer AS consulta_idx, m.attachment_id, "
+                    "       m.chunk_index, m.page_number, m.texto, m.filename, m.pursuit_id, "
+                    "       m.licitacion_id, m.licitacion_titulo, m.score "
+                    "FROM unnest(%s::text[]) WITH ORDINALITY AS q(vec_txt, ord) "
+                    "CROSS JOIN LATERAL ("
+                    "  SELECT attachment_id, chunk_index, page_number, texto, filename, "
+                    "         pursuit_id, licitacion_id, licitacion_titulo, "
+                    "         1 - (embedding <=> q.vec_txt::vector) AS score, "
+                    "         embedding <=> q.vec_txt::vector AS _dist "
+                    "  FROM chunks_org "
+                    "  ORDER BY embedding <=> q.vec_txt::vector LIMIT %s"
+                    ") m "
+                    "ORDER BY q.ord, m._dist ASC",
+                    (organization_id, organization_id, embedding_version, vecs, limit),
+                )
+            )
+        return _agrupar_lote(filas, n_consultas)
 
     def keys_de_organizacion(self, organization_id: int) -> list[str]:
         """Todas las claves de una organización, para purgarlas al borrarla.

@@ -4,16 +4,11 @@ import { EnlaceIr, Panel, PanelError, PanelTitle, StatCell, StatStrip } from "@/
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePursuitMetrics } from "@/hooks/use-pursuits";
 import type { PursuitMetrics } from "@/lib/api-types";
-import { cn, daysLeft, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
+import { cn, daysLeft, EMPTY, formatCompactCurrency, formatNumber, trimestreDe } from "@/lib/utils";
 import { FASES, type FaseKey } from "@/app/(dashboard)/oportunidades/_lib/fases";
 import { PuntosUnidad } from "./cifras-graficos";
 
 type EstadoDelPipeline = NonNullable<PursuitMetrics["oportunidades_por_estado"]>[number];
-
-/** `2026-Q4` para una fecha: la clave de `prevision_trimestral`. */
-export function trimestreDe(fecha: Date): string {
-  return `${fecha.getFullYear()}-Q${Math.floor(fecha.getMonth() / 3) + 1}`;
-}
 
 export interface FilaFase {
   key: FaseKey;
@@ -77,7 +72,7 @@ export function TusOportunidades() {
   // eslint-disable-next-line react-hooks/purity
   const hoy = new Date(Date.now());
   const trimestre = trimestreDe(hoy);
-  const prevision = data?.prevision_trimestral?.[trimestre];
+  const prevision = trimestre ? data?.prevision_trimestral?.[trimestre] : undefined;
   const reparto = data?.oportunidades_por_estado ?? [];
   const fases = reparto.length > 0 ? filasDeFase(reparto, hoy) : [];
 

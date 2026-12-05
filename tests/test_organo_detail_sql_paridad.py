@@ -25,12 +25,27 @@ import pandas as pd
 import pytest
 
 from db.repositories.aggregates import LicitacionesFilters
-from services.analytics.organo_detail import _adj_lookup_for, _lead_time_median
+from services.analytics.organo_detail import _adj_lookup_for
 
 ORGANO = "ORG PARIDAD"
 
 
 # ── Referencia: el cálculo en pandas que se sustituyó ───────────────────────
+
+
+def _lead_time_median(adj_df: pd.DataFrame) -> float | None:
+    """Oráculo en pandas de la mediana de días entre publicación y adjudicación."""
+    if adj_df.empty:
+        return None
+    if "fecha_publicacion" not in adj_df.columns or "fecha_adjudicacion" not in adj_df.columns:
+        return None
+    fp = pd.to_datetime(adj_df["fecha_publicacion"], errors="coerce", utc=True)
+    fa = pd.to_datetime(adj_df["fecha_adjudicacion"], errors="coerce", utc=True)
+    diff = (fa - fp).dt.days
+    valid = diff[diff > 0]
+    if valid.empty:
+        return None
+    return float(valid.median())
 
 
 def _proyeccion_antigua(organo: str, filters: LicitacionesFilters) -> pd.DataFrame:

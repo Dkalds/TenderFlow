@@ -111,7 +111,7 @@ class VisitaMarcada(BaseModel):
 _SIN_INSTANTE = datetime.min.replace(tzinfo=UTC)
 
 
-def _cuando_iso(cuando: Any) -> str:
+def _cuando_iso(cuando: object) -> str:
     """``cuando`` en ISO-8601 UTC con ``T``, que es lo que el cliente sabe leer.
 
     El ``2026-09-16 15:00:00+00`` de un pliego antiguo no es un ``dateTime``

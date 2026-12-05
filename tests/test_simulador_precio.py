@@ -12,6 +12,8 @@ que es donde alguien se juega el margen.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
 from services.simulador_precio import simular
@@ -383,3 +385,117 @@ class TestContrato:
             bajas=[0.15],
         )
         assert sim.formula_tipo == "lineal_por_tramos"
+
+    def test_sin_calculo_la_respuesta_no_trae_ningun_dato_inventado(self) -> None:
+        """Nada de umbral, temeridad sobre la media ni puntos: solo el motivo."""
+        sim = simular("EXP-1", [], bajas=[0.10], baja_referencia=0.15, baja_media=0.12)
+
+        assert sim.model_dump() == {
+            "licitacion_id": "EXP-1",
+            "formula_tipo": None,
+            "puntos_precio": None,
+            "puntos_precio_origen": "desconocido",
+            "escenarios": [],
+            "hueco_vs_referencia": None,
+            "baja_referencia": None,
+            "umbral_temeridad": None,
+            "temeridad_sobre_media": False,
+            "baja_media": None,
+            "sin_calculo": "sin_formula",
+        }
+
+    def test_cada_motivo_de_abstencion_esta_en_la_lista_publicada(self) -> None:
+        """La UI escribe un texto por motivo: la lista tiene que ser la de los que salen."""
+        from services.simulador_precio import MOTIVOS_SIN_CALCULO
+
+        motivos = {
+            simular("EXP-1", [], bajas=[0.1]).sin_calculo,
+            simular("EXP-1", [_formula(formula_type="otra")], bajas=[0.1]).sin_calculo,
+            simular(
+                "EXP-1", [_formula(formula_type="proporcional_inversa")], bajas=[0.1]
+            ).sin_calculo,
+        }
+        assert motivos == set(MOTIVOS_SIN_CALCULO)
+
+
+def test_el_hueco_va_en_centesimas_como_los_puntos() -> None:
+    """40 × 0,30 / 0,30 = 40 frente a 40 × 0,10 / 0,30 = 13,333…: 26,67."""
+    sim = simular(
+        "EXP-1",
+        [_formula(formula_type="proporcional_inversa", max_points=40)],
+        bajas=[0.30],
+        baja_referencia=0.10,
+    )
+    assert sim.hueco_vs_referencia == 26.67
+
+
+# ── simular_precio_de: de dónde sale cada dato ──────────────────────────────
+
+_Preparar = Callable[[list[PriceFormulaFact] | None, object], None]
+
+
+@pytest.fixture
+def ficha_y_licitacion(monkeypatch: pytest.MonkeyPatch) -> _Preparar:
+    """Sustituye la ficha del pliego y la fila de la licitación."""
+    from types import SimpleNamespace
+
+    import services.rag.fact_sheet as fact_sheet
+    from db.repositories.licitaciones import LicitacionRepository
+
+    def preparar(formulas: list[PriceFormulaFact] | None, fila: object) -> None:
+        ficha = (
+            None
+            if formulas is None
+            else SimpleNamespace(facts=SimpleNamespace(price_formula=formulas))
+        )
+        monkeypatch.setattr(fact_sheet, "get_fact_sheet", lambda _lic: ficha)
+
+        def get_by_id(_self: object, _lic: str) -> object:
+            if isinstance(fila, Exception):
+                raise fila
+            return fila
+
+        monkeypatch.setattr(LicitacionRepository, "get_by_id", get_by_id)
+
+    return preparar
+
+
+def test_sin_ficha_del_pliego_es_sin_formula(ficha_y_licitacion: _Preparar) -> None:
+    from services.simulador_precio import simular_precio_de
+
+    ficha_y_licitacion(None, {"peso_precio_pct": 40})
+
+    assert simular_precio_de("EXP-1").sin_calculo == "sin_formula"
+
+
+def test_sin_bajas_pedidas_simula_del_5_al_25_por_ciento(ficha_y_licitacion: _Preparar) -> None:
+    from services.simulador_precio import simular_precio_de
+
+    ficha_y_licitacion([_formula(formula_type="proporcional_inversa", max_points=40)], None)
+
+    sim = simular_precio_de("EXP-1")
+
+    assert [e.baja for e in sim.escenarios] == [0.05, 0.10, 0.15, 0.20, 0.25]
+    assert sim.puntos_precio_origen == "pliego"
+
+
+@pytest.mark.parametrize(
+    ("fila", "puntos", "origen"),
+    [
+        ({"peso_precio_pct": 45.0}, 45.0, "peso_precio"),
+        ({"peso_precio_pct": None}, None, "desconocido"),
+        (None, None, "desconocido"),
+        (RuntimeError("bd caída"), None, "desconocido"),
+    ],
+)
+def test_sin_puntos_en_el_pliego_usa_el_peso_del_precio_de_la_licitacion(
+    ficha_y_licitacion: _Preparar, fila: object, puntos: float | None, origen: str
+) -> None:
+    """Y si la licitación no lo tiene, o no se puede leer, no se calcula."""
+    from services.simulador_precio import simular_precio_de
+
+    ficha_y_licitacion([_formula(formula_type="proporcional_inversa")], fila)
+
+    sim = simular_precio_de("EXP-1", bajas=[0.10])
+
+    assert (sim.puntos_precio, sim.puntos_precio_origen) == (puntos, origen)

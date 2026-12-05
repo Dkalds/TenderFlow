@@ -23,9 +23,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
 
 from db.repositories import organos as repo
+from db.repositories.organos import CandidatoOrgano
 from observability.logging import get_logger
 from services.dedupe import normalize_organo
 from shared.texto import sin_tildes
@@ -400,7 +400,7 @@ def _candidato_mas_parecido(normalizado: str) -> tuple[int | None, float]:
     return mejor_id, mejor_score
 
 
-def _candidatos_por_palabras(palabras: list[str]) -> list[dict[str, Any]]:
+def _candidatos_por_palabras(palabras: list[str]) -> list[CandidatoOrgano]:
     """Órganos que comparten alguna de *palabras*. Delegado a `db/` (ADR-022)."""
     from db.repositories.organos import candidatos_por_palabras
 

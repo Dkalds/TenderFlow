@@ -29,15 +29,12 @@ import type { Schemas } from "@/lib/api-types";
 import { guardarFichero } from "@/lib/export";
 import { pursuitKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
+import { conOrganizacion } from "@/lib/utils";
 
 type EnlaceAdjunto = Schemas["PursuitAttachmentLink"];
 
-function conOrganizacion(organizationId: OrganizacionActiva): string {
-  return organizationId != null ? `?organization_id=${organizationId}` : "";
-}
-
 function rutaAdjuntos(pursuitId: number, organizationId: OrganizacionActiva): string {
-  return `/api/v1/pursuits/${pursuitId}/adjuntos${conOrganizacion(organizationId)}`;
+  return conOrganizacion(`/api/v1/pursuits/${pursuitId}/adjuntos`, organizationId);
 }
 
 /** Si el entorno acepta adjuntos, el tope por fichero y los tipos admitidos. */
@@ -93,7 +90,7 @@ export function useRetirarAdjunto(pursuitId: number) {
   return useMutation({
     meta: { errorTitle: "No se pudo retirar el adjunto" },
     mutationFn: (attachmentId: number) =>
-      apiMutate<void>("DELETE", `/api/v1/pursuits/adjuntos/${attachmentId}${conOrganizacion(organizationId)}`),
+      apiMutate<void>("DELETE", conOrganizacion(`/api/v1/pursuits/adjuntos/${attachmentId}`, organizationId)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: pursuitKeys.adjuntos(pursuitId) }),
   });
 }
@@ -111,7 +108,7 @@ export function useMarcarCitable(pursuitId: number) {
     mutationFn: ({ attachmentId, citable }: { attachmentId: number; citable: boolean }) =>
       apiMutate<Adjunto>(
         "PUT",
-        `/api/v1/pursuits/adjuntos/${attachmentId}/indexable${conOrganizacion(organizationId)}`,
+        conOrganizacion(`/api/v1/pursuits/adjuntos/${attachmentId}/indexable`, organizationId),
         { indexable: citable },
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: pursuitKeys.adjuntos(pursuitId) }),
@@ -131,7 +128,7 @@ export function useDescargarAdjunto() {
     meta: { errorTitle: "No se pudo descargar el adjunto" },
     mutationFn: async (adjunto: Pick<Adjunto, "id" | "filename">) => {
       const enlace = await fetchWithAuth<EnlaceAdjunto>(
-        `/api/v1/pursuits/adjuntos/${adjunto.id}/enlace${conOrganizacion(organizationId)}`,
+        conOrganizacion(`/api/v1/pursuits/adjuntos/${adjunto.id}/enlace`, organizationId),
       );
       const url = organizationId != null ? `${enlace.path}&organization_id=${organizationId}` : enlace.path;
       guardarFichero(adjunto.filename, await fetchBlobWithAuth(url));

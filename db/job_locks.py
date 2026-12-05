@@ -47,7 +47,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from db.database import connect
+from db.connection import connect
+from observability.alerts import register_cooldown_locks
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -182,3 +183,22 @@ def visto_desde(name: str, *, ttl_seconds: int, holder: str = "") -> str:
             (name, now_iso, expires_iso, holder, now_iso),
         ).fetchone()
     return str(fila[0])
+
+
+def _acquire_dinamico(name: str, ttl_seconds: int = 600, holder: str = "") -> bool:
+    return acquire(name, ttl_seconds=ttl_seconds, holder=holder)
+
+
+def _release_dinamico(name: str, holder: str = "") -> bool:
+    return release(name, holder=holder)
+
+
+def _release_many_dinamico(names: Sequence[str], holder: str = "") -> int:
+    return release_many(names, holder=holder)
+
+
+register_cooldown_locks(
+    acquire=_acquire_dinamico,
+    release=_release_dinamico,
+    release_many=_release_many_dinamico,
+)

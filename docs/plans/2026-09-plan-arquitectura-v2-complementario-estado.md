@@ -274,7 +274,7 @@ Todo en `70b3c37` (v116–v119) salvo lo indicado.
 | C2.5 Vulnerabilidades con plazo | **Política escrita y triaje hecho** (2026-09-08). `scripts/check_security_alerts.py` convierte la medición en un comando. Los tres avisos abiertos —dos altos, uno moderado— son **los tres fantasmas**: apuntan a `uv.lock`, que no está en el árbol, y el manifiesto vivo fija `cryptography==50.0.0` (el aviso se parchea en `49.0.0`) o no declara el paquete (`transformers`, solo transitiva del extra `[ml]`). **Falta**: descartarlos con motivo en la pestaña de seguridad — esta sesión no cierra avisos de seguridad por su cuenta. |
 | C2.6 Errores de cliente con vista (D26) | **Hecho.** Tabla propia, sin SDK; retención de 30 días publicada. |
 | C2.7 Preferencias de notificación | **Hecho.** |
-| C2.8 CSP sin `unsafe-inline` | **Medido y NO aplicado, a propósito.** Un nonce cubre los `<style>` de Tailwind pero no los 94 atributos `style={{…}}`, y 12 llevan valores calculados. En CSP nivel 3, un nonce en `style-src` hace que el navegador **ignore** `'unsafe-inline'`: la corrección parcial rompe la página. Queda un ratchet que solo baja. |
+| C2.8 CSP sin `unsafe-inline` | **Hecho el 2026-12-02 (en producción).** `style-src` lleva el nonce donde la página lo tiene y solo `'self'` en lo prerenderizado; en desarrollo conserva `'unsafe-inline'`. Antes se midió en el navegador qué bloqueaba: lo que React pinta en el cliente no viola (CSSOM); sí los atributos `style` del HTML del servidor y los `<style>` sin nonce. Todo lo propio que rompía una pantalla —la tabla de /detalle, la rejilla de KPI, el rail, el logo, los esqueletos, la ficha, next-themes en lo público y `global-error`— pasó a clases o a hojas importadas, y los toasts llevan `sonner/dist/styles.css`. Quedan violaciones sin efecto visible (el `<style>` que sonner sigue inyectando y atributos constantes de Radix y `next/image`), que llegan a `csp_violations`. `scripts/check_inline_styles.py` vigila que no entre un atributo `style` nuevo. |
 | C2.9 Presupuesto por organización | **Hecho.** |
 
 ## C3 — Plataforma, coste y rendimiento
@@ -364,7 +364,7 @@ documento de estado sin números es una opinión.
 | Métrica | Objetivo | Hoy | Comando |
 |---|---|---|---|
 | `title=` nativo en `.tsx` | 0, por olas | **36** (eran 39 al corregir el escaneo). *2026-09-19: **0** en 0 ficheros, techo 0* | `python scripts/check_title_attrs.py` |
-| Estilos inline en JSX | ratchet que solo baja | **94** (97 tras la fusión). *2026-09-25: **92** en 43 ficheros, techo 92. 2026-09-27: **76** en 38 ficheros, techo 76* | `python scripts/check_inline_styles.py` |
+| Estilos inline en JSX | ratchet que solo baja | **94** (97 tras la fusión). *2026-09-25: **92** en 43 ficheros, techo 92. 2026-09-27: **76** en 38 ficheros, techo 76. 2026-12-01: **49** en 30 ficheros, con otra definición (sin las imágenes `next/og`, con `style={expr}`); ese día, **43** en 28 ficheros, con /detalle y `StatStrip` en clases, y **41** en 26 con el rail y el logo. 2026-12-02: **36** en 22, con los esqueletos y `--hitos`* | `python scripts/check_inline_styles.py` |
 | Ortografía de la UI | 0 | **0** | `python scripts/check_ortografia_ui.py` |
 | Operaciones de API opacas | 0 | **0** | `python scripts/check_openapi_contract.py` |
 | Cobertura de fixtures de contrato | ≥ 80 % | **82 %** (31/38) | `python scripts/check_contract_fixtures.py` |

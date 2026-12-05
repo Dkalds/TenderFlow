@@ -38,6 +38,7 @@ en silencio una cita inventada dejaría una afirmación con aspecto de fundada.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -67,8 +68,8 @@ class Cita:
     #: donde el chunk lo trae; en las de un expediente la clave no viaja.
     id_externo: str | None = None
 
-    def as_dict(self) -> dict[str, Any]:
-        datos: dict[str, Any] = {
+    def as_dict(self) -> dict[str, object]:
+        datos: dict[str, object] = {
             "documento_id": self.documento_id,
             "page_number": self.page_number,
             "cita": self.cita,
@@ -90,7 +91,7 @@ def extraer_marcadores(texto: str) -> list[tuple[int, int | None]]:
     return vistos
 
 
-def _extracto(chunk: dict[str, Any]) -> str:
+def _extracto(chunk: Mapping[str, object]) -> str:
     texto = " ".join(str(chunk.get("texto") or "").split())
     if len(texto) <= MAX_CITA_CHARS:
         return texto
@@ -152,7 +153,7 @@ def validar(
     return validas, invalidas
 
 
-def evento_sources(texto: str, chunks: list[dict[str, Any]] | None) -> dict[str, Any]:
+def evento_sources(texto: str, chunks: list[dict[str, Any]] | None) -> dict[str, object]:
     """Evento SSE ``sources``, aditivo al stream (nunca al DTO).
 
     Se emite **siempre** en modo licitación, incluso vacío: `sin_fuentes` es la

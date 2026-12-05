@@ -14,14 +14,65 @@ ratchet TID251 tenía ese fichero en la whitelist de excepciones legacy.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 from db.database import connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import FOLD_TABLE, escape_like, fold_expr
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 EmpresasOrderBy = Literal["nombre", "nif", "contratos", "importe"]
 EmpresasOrderDir = Literal["asc", "desc"]
+
+
+class EmpresaListada(TypedDict):
+    """Fila del buscador del maestro, con sus agregados (:meth:`list_empresas`)."""
+
+    empresa_id: int
+    nombre_canonico: str
+    nif_canonico: str | None
+    es_ute: int
+    es_pyme: int | None
+    grupo: str | None
+    n_adjudicaciones: int
+    importe_total: float
+
+
+class _EmpresaFicha(TypedDict):
+    empresa_id: int
+    nombre_canonico: str
+    nif_canonico: str | None
+    es_ute: int
+    es_pyme: int | None
+    grupo: str | None
+    created_at: str
+    updated_at: str
+
+
+class AliasEmpresa(TypedDict):
+    alias_normalizado: str
+    nif_variante: str | None
+    fuente: str
+    confianza: float
+
+
+class EmpresaRelacionada(TypedDict):
+    """Miembro de una UTE o UTE en la que participa la empresa."""
+
+    empresa_id: int
+    nombre_canonico: str
+    nif_canonico: NotRequired[str | None]
+
+
+class EmpresaDetalle(_EmpresaFicha):
+    """La empresa con sus aliases y relaciones UTE (:meth:`get_empresa`)."""
+
+    aliases: list[AliasEmpresa]
+    ute_miembros: list[EmpresaRelacionada]
+    participa_en_utes: list[EmpresaRelacionada]
+
 
 _LISTA_SELECT = (
     "SELECT e.empresa_id, e.nombre_canonico, e.nif_canonico, e.es_ute, e.es_pyme, "
@@ -126,7 +177,7 @@ _PAGINA_POR_AGREGADO = (
 _COUNT_SELECT = "SELECT COUNT(*) FROM empresas e "
 
 
-def _agregados_poblados(c: Any) -> bool:
+def _agregados_poblados(c: _PgConnAdapter) -> bool:
     """¿Se puede leer :data:`VISTA_AGREGADOS`? No, si falta o está ``WITH NO DATA``.
 
     Una vista recién creada sin datos (el esquema de la suite, que sale de
@@ -166,7 +217,7 @@ class EmpresasReadRepository:
         offset: int,
         sort: EmpresasOrderBy = "importe",
         order: EmpresasOrderDir = "desc",
-    ) -> tuple[list[dict[str, Any]], int]:
+    ) -> tuple[list[EmpresaListada], int]:
         """Página de empresas canónicas con sus agregados, y cuántas hay en total.
 
         ``q`` busca en nombre canónico, NIF y aliases. El total viaja con la
@@ -206,11 +257,13 @@ class EmpresasReadRepository:
             else:
                 orden = f"ORDER BY {_ORDEN_EXPR[sort]} {direction} NULLS LAST, e.empresa_id ASC "
                 sql = _LISTA_SELECT + where + _LISTA_GROUP + orden + "LIMIT %s OFFSET %s"
-            rows = rows_to_dicts(c.execute(sql, [*params, limit, offset]))
+            rows = typed_rows(
+                EmpresaListada, rows_to_dicts(c.execute(sql, [*params, limit, offset]))
+            )
             total_row = c.execute(_COUNT_SELECT + where, params).fetchone()
         return rows, int(total_row[0] if total_row else 0)
 
-    def get_empresa(self, empresa_id: int) -> dict[str, Any] | None:
+    def get_empresa(self, empresa_id: int) -> EmpresaDetalle | None:
         """Empresa con aliases, miembros de UTE y UTEs en las que participa.
 
         Las cuatro consultas comparten conexión a propósito: son la misma
@@ -254,7 +307,7 @@ class EmpresasReadRepository:
                     (empresa_id,),
                 )
             )
-            return empresa
+            return typed_rows(EmpresaDetalle, [empresa])[0]
 
 
 __all__ = ["EmpresasReadRepository"]

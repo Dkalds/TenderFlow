@@ -509,7 +509,7 @@ async def list_all(
     # repositorio proyectan las MISMAS columnas: la lista y el detalle
     # describían la misma fila con dos contratos, uno tipado y otro no.
     rows = await run_db(_repo.list_for_organization, int(ctx["organization_id"]))
-    return [WebhookOut(**row) for row in rows]
+    return [WebhookOut.model_validate(row) for row in rows]
 
 
 @router.get(
@@ -527,7 +527,7 @@ async def list_global(
     integraciones globales (las anteriores a ``v108``, que no tienen
     organización) y el estado agregado de entregas.
     """
-    return [WebhookOut(**row) for row in await run_db(_repo.list_all)]
+    return [WebhookOut.model_validate(row) for row in await run_db(_repo.list_all)]
 
 
 @router.get(
@@ -559,7 +559,7 @@ async def get_one(
     wh = await run_db(_repo.get_by_id, webhook_id, organization_id=int(ctx["organization_id"]))
     if wh is None:
         raise HTTPException(status_code=404, detail="Webhook no encontrado.")
-    return WebhookOut(**wh)
+    return WebhookOut.model_validate(wh)
 
 
 @router.patch(
@@ -601,7 +601,7 @@ async def update(
     wh = await run_db(_repo.get_by_id, webhook_id, organization_id=organization_id)
     if wh is None:  # borrado concurrente entre el update y la relectura
         raise HTTPException(status_code=404, detail="Webhook no encontrado.")
-    return WebhookOut(**wh)
+    return WebhookOut.model_validate(wh)
 
 
 @router.delete(
@@ -862,4 +862,4 @@ async def deliveries(
     if await run_db(_repo.get_by_id, webhook_id, organization_id=scope) is None:
         raise HTTPException(status_code=404, detail="Webhook no encontrado.")
     rows = await run_db(_repo.list_deliveries, webhook_id, limit=limit)
-    return [WebhookDelivery(**row) for row in rows]
+    return [WebhookDelivery.model_validate(row) for row in rows]

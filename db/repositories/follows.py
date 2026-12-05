@@ -43,10 +43,10 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal, TypedDict
 
 from db.database import connect, connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -71,23 +71,79 @@ _COLS = (
 _IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
 
 
-def _fila(row: dict[str, Any]) -> dict[str, Any]:
+class _FilaFollowCruda(TypedDict):
+    """``_COLS`` tal como las devuelve psycopg (``hasta`` y ``created_at`` son ``timestamptz``)."""
+
+    id: int
+    organization_id: int | None
+    user_id: int | None
+    user_key: str
+    target_type: str
+    target_id: str
+    kind: str
+    visibility: str
+    channels_json: str | None
+    hasta: datetime | str | None
+    created_at: datetime | str
+
+
+class FollowRow(TypedDict):
+    """Un seguimiento en la forma del DTO ``FollowItem``: fechas en ISO, ``channels`` parseado."""
+
+    id: int
+    organization_id: int | None
+    user_id: int | None
+    user_key: str
+    target_type: str
+    target_id: str
+    kind: str
+    visibility: str
+    hasta: str | None
+    created_at: str
+    channels: dict[str, object] | None
+
+
+class ParidadOrigen(TypedDict):
+    """Lo que devuelve :func:`paridad_con_origen` para una tabla de origen."""
+
+    tabla: str
+    target_type: str
+    kind: str
+    filas_origen: int
+    filas_follows: int
+    faltan: list[tuple[str, str]]
+    sobran: list[tuple[str, str]]
+
+
+def _fila(row: _FilaFollowCruda) -> FollowRow:
     """Normaliza una fila para el DTO: fechas a ISO y `channels_json` a objeto."""
-    salida = dict(row)
-    for campo in ("created_at", "hasta"):
-        valor = salida.get(campo)
-        # `TIMESTAMPTZ` vuelve como `datetime`; el DTO lo quiere en ISO. El
-        # `isinstance` y no un `hasattr` porque mypy no estrecha con lo segundo.
-        if isinstance(valor, datetime):
-            salida[campo] = valor.isoformat()
-    crudo = salida.pop("channels_json", None)
+    crudo = row["channels_json"]
     try:
-        salida["channels"] = json.loads(crudo) if crudo else None
+        canales = json.loads(crudo) if crudo else None
     except (TypeError, ValueError):
         # Un JSON corrupto no puede tumbar la lista de seguimientos de nadie.
-        log.warning("follow_channels_json_invalido", follow_id=salida.get("id"))
-        salida["channels"] = None
-    return salida
+        log.warning("follow_channels_json_invalido", follow_id=row["id"])
+        canales = None
+    if canales is not None and not isinstance(canales, dict):
+        # El DTO declara un objeto: un JSON válido que no lo es se trata como corrupto.
+        log.warning("follow_channels_json_invalido", follow_id=row["id"])
+        canales = None
+    # Mismo orden de claves que la fila: es el del export GDPR (`follows.json`).
+    return {
+        "id": row["id"],
+        "organization_id": row["organization_id"],
+        "user_id": row["user_id"],
+        "user_key": row["user_key"],
+        "target_type": row["target_type"],
+        "target_id": row["target_id"],
+        "kind": row["kind"],
+        "visibility": row["visibility"],
+        "hasta": _iso(row["hasta"]),
+        "created_at": (
+            creado.isoformat() if isinstance(creado := row["created_at"], datetime) else creado
+        ),
+        "channels": canales,
+    }
 
 
 def registrar(
@@ -99,7 +155,7 @@ def registrar(
     kind: str = "seguir",
     visibility: str = "private",
     hasta: str | None = None,
-) -> dict[str, Any] | None:
+) -> FollowRow | None:
     """Da de alta un seguimiento; idempotente por `(usuario, objetivo, signo)`.
 
     Devuelve la fila resultante, sea la recién creada o la que ya estaba. El
@@ -118,31 +174,34 @@ def registrar(
         return None
     try:
         with connect() as c:
-            filas = rows_to_dicts(
-                c.execute(
-                    "INSERT INTO follows "
-                    " (organization_id, user_id, user_key, target_type, target_id,"
-                    "  kind, visibility, hasta) "
-                    "VALUES (%s, %s, clave_legada_de_usuario(%s), %s, %s, %s, %s, %s) "
-                    # Árbitro por id (v181): tras un cambio de correo la clave
-                    # nueva no chocaba con la fila de la antigua y la duplicaba.
-                    "ON CONFLICT (user_id, target_type, target_id, kind) "
-                    "WHERE user_id IS NOT NULL DO UPDATE SET "
-                    " organization_id = COALESCE(EXCLUDED.organization_id, follows.organization_id),"
-                    " visibility = EXCLUDED.visibility,"
-                    " hasta = EXCLUDED.hasta "
-                    f"RETURNING {_COLS}",
-                    (
-                        organization_id,
-                        user_id,
-                        user_id,
-                        target_type,
-                        str(target_id),
-                        kind,
-                        visibility,
-                        hasta,
-                    ),
-                )
+            filas = typed_rows(
+                _FilaFollowCruda,
+                rows_to_dicts(
+                    c.execute(
+                        "INSERT INTO follows "
+                        " (organization_id, user_id, user_key, target_type, target_id,"
+                        "  kind, visibility, hasta) "
+                        "VALUES (%s, %s, clave_legada_de_usuario(%s), %s, %s, %s, %s, %s) "
+                        # Árbitro por id (v181): tras un cambio de correo la clave
+                        # nueva no chocaba con la fila de la antigua y la duplicaba.
+                        "ON CONFLICT (user_id, target_type, target_id, kind) "
+                        "WHERE user_id IS NOT NULL DO UPDATE SET "
+                        " organization_id = COALESCE(EXCLUDED.organization_id, follows.organization_id),"
+                        " visibility = EXCLUDED.visibility,"
+                        " hasta = EXCLUDED.hasta "
+                        f"RETURNING {_COLS}",
+                        (
+                            organization_id,
+                            user_id,
+                            user_id,
+                            target_type,
+                            str(target_id),
+                            kind,
+                            visibility,
+                            hasta,
+                        ),
+                    )
+                ),
             )
         return _fila(filas[0]) if filas else None
     except Exception as exc:
@@ -183,6 +242,61 @@ def olvidar(
         return False
 
 
+def listar_con_total(
+    *,
+    user_id: int,
+    organization_id: int | None = None,
+    target_type: str | None = None,
+    kind: str = "seguir",
+    vigentes: bool = True,
+    limit: int = 1000,
+    offset: int = 0,
+) -> tuple[list[FollowRow], int]:
+    """Seguimientos de la ventana solicitada junto con el total real sin truncar.
+
+    Usa ``COUNT(*) OVER()`` para resolver filas y total en una sola consulta en
+    el caso común; cuando ``offset > 0`` cae pasado el final y la ventana sale
+    vacía, calcula ``COUNT(*)`` en la misma conexión de lectura.
+    """
+    condiciones = [f"({_IDENT} OR (organization_id = %s AND visibility = 'organization'))"]
+    filtro_params: list[object] = [user_id, user_id, organization_id]
+    condiciones.append("kind = %s")
+    filtro_params.append(kind)
+    if target_type is not None:
+        condiciones.append("target_type = %s")
+        filtro_params.append(target_type)
+    if vigentes:
+        condiciones.append("(hasta IS NULL OR hasta > now())")
+
+    where_sql = " AND ".join(condiciones)
+    limite = max(1, min(int(limit), 5000))
+    desplazamiento = max(0, int(offset))
+
+    with connect_read() as c:
+        filas = rows_to_dicts(
+            c.execute(
+                f"SELECT {_COLS}, COUNT(*) OVER() AS _total_count "
+                f"FROM follows WHERE {where_sql} "
+                "ORDER BY created_at DESC, id DESC LIMIT %s OFFSET %s",
+                tuple([*filtro_params, limite, desplazamiento]),
+            )
+        )
+        if filas:
+            total = int(filas[0]["_total_count"])
+        elif desplazamiento > 0:
+            fila_total = c.execute(
+                f"SELECT COUNT(*) FROM follows WHERE {where_sql}",
+                tuple(filtro_params),
+            ).fetchone()
+            total = int(fila_total[0]) if fila_total else 0
+        else:
+            total = 0
+
+    for fila in filas:
+        fila.pop("_total_count", None)
+    return [_fila(f) for f in typed_rows(_FilaFollowCruda, filas)], total
+
+
 def listar(
     *,
     user_id: int,
@@ -191,7 +305,8 @@ def listar(
     kind: str = "seguir",
     vigentes: bool = True,
     limit: int = 1000,
-) -> list[dict[str, Any]]:
+    offset: int = 0,
+) -> list[FollowRow]:
     """Seguimientos del usuario, y los compartidos de su organización.
 
     `vigentes` descarta los que ya caducaron (`hasta` en el pasado): un
@@ -199,29 +314,19 @@ def listar(
     borrado, y la fila se conserva para poder decir «lo descartaste el día X».
     Pedir `vigentes=False` es lo que quiere la auditoría, no la interfaz.
     """
-    condiciones = [f"({_IDENT} OR (organization_id = %s AND visibility = 'organization'))"]
-    params: list[object] = [user_id, user_id, organization_id]
-    condiciones.append("kind = %s")
-    params.append(kind)
-    if target_type is not None:
-        condiciones.append("target_type = %s")
-        params.append(target_type)
-    if vigentes:
-        condiciones.append("(hasta IS NULL OR hasta > now())")
-    params.append(max(1, min(int(limit), 5000)))
-
-    with connect_read() as c:
-        filas = rows_to_dicts(
-            c.execute(
-                f"SELECT {_COLS} FROM follows WHERE {' AND '.join(condiciones)} "
-                "ORDER BY created_at DESC, id DESC LIMIT %s",
-                tuple(params),
-            )
-        )
-    return [_fila(f) for f in filas]
+    items, _total = listar_con_total(
+        user_id=user_id,
+        organization_id=organization_id,
+        target_type=target_type,
+        kind=kind,
+        vigentes=vigentes,
+        limit=limit,
+        offset=offset,
+    )
+    return items
 
 
-def seguidores(target_type: str, target_id: str, *, kind: str = "seguir") -> list[dict[str, Any]]:
+def seguidores(target_type: str, target_id: str, *, kind: str = "seguir") -> list[FollowRow]:
     """Quién sigue este objetivo (ADR-031 §D).
 
     La pregunta del despachador de eventos, y la razón de ser del índice
@@ -234,14 +339,17 @@ def seguidores(target_type: str, target_id: str, *, kind: str = "seguir") -> lis
     para este caso.
     """
     with connect_read() as c:
-        filas = rows_to_dicts(
-            c.execute(
-                f"SELECT {_COLS} FROM follows "
-                "WHERE target_type = %s AND target_id = %s AND kind = %s "
-                "AND (hasta IS NULL OR hasta > now()) "
-                "ORDER BY id",
-                (target_type, str(target_id), kind),
-            )
+        filas = typed_rows(
+            _FilaFollowCruda,
+            rows_to_dicts(
+                c.execute(
+                    f"SELECT {_COLS} FROM follows "
+                    "WHERE target_type = %s AND target_id = %s AND kind = %s "
+                    "AND (hasta IS NULL OR hasta > now()) "
+                    "ORDER BY id",
+                    (target_type, str(target_id), kind),
+                )
+            ),
         )
     return [_fila(f) for f in filas]
 
@@ -275,11 +383,33 @@ def lectura_desde_follows() -> bool:
     return bool(settings.FOLLOWS_LECTURA)
 
 
-def _iso(valor: Any) -> Any:
+def _iso(valor: datetime | str | None) -> str | None:
     return valor.isoformat() if isinstance(valor, datetime) else valor
 
 
-def favoritos_desde_follows(organization_id: int, user_id: int) -> list[dict[str, Any]]:
+class FavoritoListado(TypedDict):
+    """Favorito con la licitación unida: la forma de ``WatchlistRepository.list_items``."""
+
+    id: int
+    id_externo: str
+    #: ``timestamptz`` en ``follows``; ``text`` en ``watchlist_items``.
+    created_at: datetime | str
+    organization_id: int | None
+    visibility: str | None
+    nota: str | None
+    titulo: str | None
+    importe: float | None
+    estado: str | None
+    fecha_publicacion: str | None
+
+
+def favoritos_desde_follows(
+    organization_id: int,
+    user_id: int,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[FavoritoListado]:
     """Forma de ``WatchlistRepository.list_items``, con la pertenencia de ``follows``.
 
     Mismo ámbito que la gemela: la organización activa, y dentro de ella lo
@@ -287,26 +417,50 @@ def favoritos_desde_follows(organization_id: int, user_id: int) -> list[dict[str
     origen si existe; si no, el de ``follows`` —el DTO lo exige entero y el
     frontend sólo lo usa como clave de fila—.
     """
+    sql = (
+        "SELECT COALESCE(wi.id, f.id) AS id, f.target_id AS id_externo, "
+        "       f.created_at, f.organization_id, f.visibility, wi.nota, "
+        "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
+        "FROM follows f "
+        "LEFT JOIN watchlist_items wi "
+        "  ON wi.id_externo = f.target_id AND wi.user_key = f.user_key "
+        "LEFT JOIN licitaciones l ON l.id_externo = f.target_id "
+        "WHERE f.target_type = 'licitacion' AND f.kind = 'seguir' "
+        "AND f.organization_id = %s AND (f.visibility = 'organization' OR "
+        "(f.user_id = %s OR (f.user_id IS NULL AND f.user_key = clave_legada_de_usuario(%s)))) "
+        "ORDER BY f.created_at DESC, f.id DESC"
+    )
+    params: list[object] = [organization_id, user_id, user_id]
+    if limit is not None:
+        sql += " LIMIT %s OFFSET %s"
+        params.extend([max(1, int(limit)), max(0, int(offset))])
+    elif offset > 0:
+        sql += " OFFSET %s"
+        params.append(int(offset))
     with connect_read() as c:
-        return rows_to_dicts(
-            c.execute(
-                "SELECT COALESCE(wi.id, f.id) AS id, f.target_id AS id_externo, "
-                "       f.created_at, f.organization_id, f.visibility, wi.nota, "
-                "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
-                "FROM follows f "
-                "LEFT JOIN watchlist_items wi "
-                "  ON wi.id_externo = f.target_id AND wi.user_key = f.user_key "
-                "LEFT JOIN licitaciones l ON l.id_externo = f.target_id "
-                "WHERE f.target_type = 'licitacion' AND f.kind = 'seguir' "
-                "AND f.organization_id = %s AND (f.visibility = 'organization' OR "
-                "(f.user_id = %s OR (f.user_id IS NULL AND f.user_key = clave_legada_de_usuario(%s)))) "
-                "ORDER BY f.created_at DESC, f.id DESC",
-                (organization_id, user_id, user_id),
-            )
-        )
+        return typed_rows(FavoritoListado, rows_to_dicts(c.execute(sql, tuple(params))))
 
 
-def empresas_desde_follows(organization_id: int, *, user_id: int) -> list[dict[str, Any]]:
+class EmpresaSeguida(TypedDict):
+    """Empresa vigilada con su nombre canónico: la forma de ``watchlist_empresas.list_entries``.
+
+    Correo y frecuencia son nulos cuando el seguimiento existe en ``follows``
+    sin fila en ``watchlist_empresas``.
+    """
+
+    id: int
+    empresa_id: int
+    nombre_canonico: str
+    nif_canonico: str | None
+    email: str | None
+    frequency: str | None
+    created_at: str | None
+    last_notified_at: str | None
+    organization_id: int | None
+    visibility: str
+
+
+def empresas_desde_follows(organization_id: int, *, user_id: int) -> list[EmpresaSeguida]:
     """Forma de ``db.watchlist_empresas.list_entries``, con la pertenencia de ``follows``.
 
     ``target_id`` es texto (el objetivo es polimórfico); se compara contra
@@ -332,10 +486,21 @@ def empresas_desde_follows(organization_id: int, *, user_id: int) -> list[dict[s
                 (organization_id, user_id, user_id),
             )
         )
-    return [{**f, "created_at": _iso(f["created_at"])} for f in filas]
+    return typed_rows(EmpresaSeguida, [{**f, "created_at": _iso(f["created_at"])} for f in filas])
 
 
-def descartes_desde_follows(*, user_id: int) -> list[dict[str, Any]]:
+class DescarteVigente(TypedDict):
+    """Un descarte vigente del Radar: la forma de ``radar_dismissals.list_detalle``."""
+
+    id_externo: str
+    #: ISO-8601; ``None`` es un descarte permanente.
+    hasta: str | None
+    accion: str | None
+    score: int | None
+    banda: str | None
+
+
+def descartes_desde_follows(*, user_id: int) -> list[DescarteVigente]:
     """Forma de ``db.radar_dismissals.list_detalle``, con la pertenencia de ``follows``.
 
     Vigencia y caducidad (``hasta``) salen de ``follows``; ``accion``,
@@ -383,14 +548,17 @@ def borrar_de_usuario(*, user_id: int) -> int:
         return int(cur.rowcount or 0)
 
 
-def exportar_de_usuario(*, user_id: int) -> list[dict[str, Any]]:
+def exportar_de_usuario(*, user_id: int) -> list[FollowRow]:
     """Seguimientos del usuario para el export de datos personales (GDPR)."""
     with connect_read() as c:
-        filas = rows_to_dicts(
-            c.execute(
-                f"SELECT {_COLS} FROM follows WHERE {_IDENT} ORDER BY id LIMIT 5000",
-                (user_id, user_id),
-            )
+        filas = typed_rows(
+            _FilaFollowCruda,
+            rows_to_dicts(
+                c.execute(
+                    f"SELECT {_COLS} FROM follows WHERE {_IDENT} ORDER BY id LIMIT 5000",
+                    (user_id, user_id),
+                )
+            ),
         )
     return [_fila(f) for f in filas]
 
@@ -410,7 +578,7 @@ PARES_DE_ORIGEN: tuple[tuple[str, str, str, str], ...] = (
 )
 
 
-def paridad_con_origen(tabla: str, target_expr: str, target_type: str, kind: str) -> dict[str, Any]:
+def paridad_con_origen(tabla: str, target_expr: str, target_type: str, kind: str) -> ParidadOrigen:
     """Compara una tabla de origen con su proyección en ``follows``.
 
     Devuelve filas de cada lado y las parejas ``(user_key, target_id)`` que
@@ -427,7 +595,7 @@ def paridad_con_origen(tabla: str, target_expr: str, target_type: str, kind: str
         "SELECT user_key, target_id FROM follows "
         f"WHERE target_type = '{target_type}' AND kind = '{kind}'"
     )
-    vacio: dict[str, Any] = {
+    vacio: ParidadOrigen = {
         "tabla": tabla,
         "target_type": target_type,
         "kind": kind,

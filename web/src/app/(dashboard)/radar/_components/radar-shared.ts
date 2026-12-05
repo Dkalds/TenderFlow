@@ -5,9 +5,9 @@
  * scoring (`--score-*`) y semáforo de urgencia (`--urgency-*`) — para que la
  * consola no invente una segunda paleta paralela a la del sistema de gráficos.
  *
- * Se entregan como **clases** y no como colores sueltos para un `style`: cada
- * estilo en línea ata `style-src` a `'unsafe-inline'`
- * (`scripts/check_inline_styles.py`). Las cadenas van enteras y literales,
+ * Se entregan como **clases** y no como colores sueltos para un `style`:
+ * `style-src` no lleva `'unsafe-inline'` (C2.8,
+ * `scripts/check_inline_styles.py`). Las cadenas van enteras y literales,
  * porque el JIT de Tailwind solo ve lo que está escrito.
  */
 

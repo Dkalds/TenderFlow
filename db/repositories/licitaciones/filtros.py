@@ -9,9 +9,21 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Final
+from typing import Final, TypeAlias
 
-from sqlalchemy import Text, and_, cast, func, literal_column, or_, select, text
+from sqlalchemy import (
+    ColumnElement,
+    Text,
+    TextClause,
+    UnaryExpression,
+    and_,
+    cast,
+    func,
+    literal_column,
+    or_,
+    select,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, array
 
 from db.models import etiquetas_aplicadas, licitacion_tecnologia_score, licitaciones
@@ -40,6 +52,14 @@ from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+#: Una cláusula del ``WHERE`` del listado: expresión SA Core o fragmento ``text()``
+#: (los universos y la exclusión de duplicados se emiten como texto compartido).
+Clausula: TypeAlias = ColumnElement[bool] | TextClause
+
+#: Una columna o expresión del listado. ``object`` y no un tipo concreto: el
+#: núcleo tipado (T2) cambia la misma fecha de texto a ``timestamptz``.
+Columna: TypeAlias = ColumnElement[object]
+
 
 # Cotas del guard ISO de las columnas de fecha. Vienen de
 # ``db/sql_fragments.iso_guard``, que las documenta: rango lexicográfico y no
@@ -50,7 +70,7 @@ _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # ampliar el rango ya no puede cambiar sólo la mitad del repositorio.
 
 
-def _iso_guard(column: Any) -> Any:
+def _iso_guard(column: ColumnElement[str]) -> ColumnElement[bool]:
     """Cláusula SA Core que excluye fechas claramente malformadas."""
     return and_(column >= ISO_MIN, column < ISO_MAX)
 
@@ -66,12 +86,12 @@ def _iso_guard(column: Any) -> Any:
 # `tests/test_nucleo_tipado_consultas.py`.
 
 
-def _nucleo(nombre: str) -> Any:
+def _nucleo(nombre: str) -> Columna:
     """Columna SA Core de ``nombre`` para filtrar u ordenar: vieja o sombra."""
     return licitaciones.c[columna_nucleo(nombre)]
 
 
-def _fecha_valida(nombre: str) -> Any:
+def _fecha_valida(nombre: str) -> Clausula:
     """Guarda de fecha bien formada en SA Core, gemela de ``fecha_valida_sql``.
 
     Apagado es :func:`_iso_guard` sobre el texto (parámetros ligados, como
@@ -83,7 +103,7 @@ def _fecha_valida(nombre: str) -> Any:
     return text(fecha_valida_sql(nombre, "licitaciones"))
 
 
-def _importe_proyectado() -> Any:
+def _importe_proyectado() -> Columna:
     """``importe`` para la lista de columnas del listado, con su nombre de siempre."""
     if not lectura_tipada_activa():
         return licitaciones.c.importe
@@ -134,7 +154,7 @@ def _etiqueta_requerida(
     return int(organization_id), int(etiqueta_id)
 
 
-def _plegado(column: Any) -> Any:
+def _plegado(column: ColumnElement[str]) -> ColumnElement[str]:
     """Versión SA Core de ``db.sql_fragments.fold_expr``: sin tildes y en minúsculas.
 
     El plegado tiene que aplicarse a los **dos** lados o no sirve de nada: el
@@ -197,19 +217,62 @@ def _normaliza_codigo(code: str) -> str:
     return normaliza_codigo(code)
 
 
-def _codigo_en(column: Any, values: list[str]) -> Any:
+def _codigos_normalizados(values: list[str]) -> list[str]:
+    """Códigos normalizados únicos y ordenados, compartidos por SA Core y FTS."""
+    return sorted({_normaliza_codigo(v) for v in values if v and v.strip()})
+
+
+def _fecha_iso_valida(valor: str | None) -> str | None:
+    """Devuelve ``valor`` si tiene formato ``YYYY-MM-DD``, o ``None``."""
+    return valor if valor and _DATE_RE.match(valor) else None
+
+
+def _ventana_cierre(filtros: FiltrosLicitacion) -> tuple[str | None, str | None]:
+    """``(cierre_desde, cierre_hasta_exclusivo)`` validados para SA Core y FTS."""
+    desde = _fecha_iso_valida(filtros.cierre_desde)
+    hasta_raw = _fecha_iso_valida(filtros.cierre_hasta)
+    return desde, _dia_siguiente(hasta_raw) if hasta_raw else None
+
+
+def _ventana_dias_restantes(dias_max: int | None) -> tuple[str, str | None] | None:
+    """``(hoy_iso, hasta_exclusivo)`` para ``dias_restantes_max``, o ``None``."""
+    if dias_max is None:
+        return None
+    ahora = datetime.now(UTC)
+    hoy_iso = ahora.date().isoformat()
+    tope = (ahora + timedelta(days=int(dias_max))).date().isoformat()
+    return hoy_iso, _dia_siguiente(tope)
+
+
+def _patrones_tech_predicha(tecnologia: str) -> tuple[str, str, str]:
+    """Patrones LIKE (inicio, medio, fin) del CSV de tecnologías predichas."""
+    t = escape_like(tecnologia)
+    return f"{t},%", f"%,{t},%", f"%,{t}"
+
+
+def _patrones_cpv(raw: str | None) -> list[str]:
+    """Patrones LIKE por prefijo para uno o varios CPVs separados por coma."""
+    return [f"{escape_like(c)}%" for c in csv_values(raw)]
+
+
+def _patrones_organo(raw: str | None) -> list[str]:
+    """Patrones LIKE plegados y escapados para uno o varios órganos."""
+    return [f"%{escape_like(o.translate(FOLD_TABLE).lower())}%" for o in csv_values(raw)]
+
+
+def _codigo_en(column: ColumnElement[str], values: list[str]) -> Clausula:
     """``column`` coincide con alguno de ``values``, comparando normalizado.
 
     La normalización se aplica **a los dos lados**: al valor que llega del
     usuario en Python, y a la columna en SQL con el mismo ``ltrim``. Hacerlo
     sólo en Python dejaría fuera las filas guardadas como ``01``.
     """
-    codigos = {_normaliza_codigo(v) for v in values if v and v.strip()}
+    codigos = _codigos_normalizados(values)
     if not codigos:
         return text("1=1")
     # `NULLIF`+`COALESCE`: `ltrim('0','0')` deja '', que no es ningún código.
     normalizada = func.coalesce(func.nullif(func.ltrim(func.trim(column), "0"), ""), "0")
-    return normalizada.in_(sorted(codigos))
+    return normalizada.in_(codigos)
 
 
 def _tipos_de_contrato(values: list[str]) -> tuple[list[str], list[str]]:
@@ -229,7 +292,7 @@ def _tipos_de_contrato(values: list[str]) -> tuple[list[str], list[str]]:
     return codigos, textos
 
 
-def _tipo_contrato_en(values: list[str]) -> Any:
+def _tipo_contrato_en(values: list[str]) -> Clausula:
     """:func:`_codigo_en` para ``tipo_contrato``: el código o el texto de la fuente."""
     codigos, textos = _tipos_de_contrato(values)
     por_codigo = _codigo_en(licitaciones.c.tipo_contrato, codigos)
@@ -238,12 +301,12 @@ def _tipo_contrato_en(values: list[str]) -> Any:
     return or_(por_codigo, literal_column(fold_expr("licitaciones.tipo_contrato")).in_(textos))
 
 
-def _any_of(column: Any, values: list[str]) -> Any:
+def _any_of(column: ColumnElement[str], values: list[str]) -> ColumnElement[bool]:
     """``col == v`` para un valor, ``col IN (…)`` para varios."""
     return column == values[0] if len(values) == 1 else column.in_(values)
 
 
-def _tecnologia_en_csv(codes: list[str]) -> Any:
+def _tecnologia_en_csv(codes: list[str]) -> ColumnElement[bool]:
     """Casa ``codes`` contra el CSV de códigos que guarda cada fila.
 
     ``licitaciones.tecnologia`` no es un código, es ``"SAP,SALESFORCE"``: la
@@ -311,7 +374,7 @@ _PROXIMAS_COLS = [
 ]
 
 
-_SORT_MAP: dict[str, Any] = {
+_SORT_MAP: dict[str, UnaryExpression[object]] = {
     "fecha_publicacion": licitaciones.c.fecha_publicacion.desc(),
     "-fecha_publicacion": licitaciones.c.fecha_publicacion.asc(),
     "importe": licitaciones.c.importe.asc(),
@@ -324,7 +387,7 @@ _SORT_MAP: dict[str, Any] = {
 _DEFAULT_ORDER = licitaciones.c.fecha_publicacion.desc()
 
 
-def _orden(sort: str | None) -> Any:
+def _orden(sort: str | None) -> UnaryExpression[object]:
     """``ORDER BY`` del listado, resuelto contra el núcleo tipado vigente (T2).
 
     Mismo contrato que ``_SORT_MAP``/``_DEFAULT_ORDER`` —que se conservan para
@@ -333,7 +396,7 @@ def _orden(sort: str | None) -> Any:
     y un orden precompilado al importar se quedaría con la columna vieja.
     """
     fecha, importe = _nucleo("fecha_publicacion"), _nucleo("importe")
-    ordenes: dict[str, Any] = {
+    ordenes: dict[str, UnaryExpression[object]] = {
         "fecha_publicacion": fecha.desc(),
         "-fecha_publicacion": fecha.asc(),
         "importe": importe.asc(),
@@ -348,7 +411,7 @@ def _orden(sort: str | None) -> Any:
 SORTS_CURSOR: Final = frozenset(_SORT_MAP)
 
 
-def _orden_cursor(sort: str) -> tuple[Any, bool]:
+def _orden_cursor(sort: str) -> tuple[Columna, bool]:
     """``(columna, descendente)`` de un valor de ``sort``, con la semántica de ``_SORT_MAP``.
 
     Se resuelve en cada llamada, como :func:`_orden`: fecha e importe salen del
@@ -363,7 +426,7 @@ def _orden_cursor(sort: str) -> tuple[Any, bool]:
     return columna, descendente
 
 
-def _columnas_resumen() -> list[Any]:
+def _columnas_resumen() -> list[Columna]:
     """``_SUMMARY_COLS`` con el importe que toca proyectar (T2)."""
     return [_importe_proyectado() if c is licitaciones.c.importe else c for c in _SUMMARY_COLS]
 
@@ -384,7 +447,7 @@ class FiltrosMixin:
         filtros: FiltrosLicitacion | None = None,
         *,
         solo_universo: bool = True,
-    ) -> list[Any]:
+    ) -> list[Clausula]:
         """Devuelve lista de cláusulas SA Core para WHERE.
 
         Es el único sitio que traduce :class:`shared.dto.FiltrosLicitacion` a
@@ -405,7 +468,7 @@ class FiltrosMixin:
         declara ``republicacion_de``.
         """
         filtros = filtros or FiltrosLicitacion()
-        clauses: list[Any] = [_SIN_REPUBLICACIONES]
+        clauses: list[Clausula] = [_SIN_REPUBLICACIONES]
 
         if solo_universo:
             clauses.append(_UNIVERSO_PRODUCTO)
@@ -450,14 +513,14 @@ class FiltrosMixin:
                 # El valor va escapado dentro del patrón: llega de la query y
                 # un `%` lo convertía en comodín. La rama FTS escapa igual, de
                 # modo que las dos casan el mismo conjunto.
-                t = escape_like(filtros.tecnologia_predicha)
+                prefijo, medio, sufijo = _patrones_tech_predicha(filtros.tecnologia_predicha)
                 clauses.append(
                     or_(
                         licitaciones.c.ml_tech_principal == filtros.tecnologia_predicha,
                         licitaciones.c.ml_tecnologias == filtros.tecnologia_predicha,
-                        licitaciones.c.ml_tecnologias.like(f"{t},%"),
-                        licitaciones.c.ml_tecnologias.like(f"%,{t},%"),
-                        licitaciones.c.ml_tecnologias.like(f"%,{t}"),
+                        licitaciones.c.ml_tecnologias.like(prefijo),
+                        licitaciones.c.ml_tecnologias.like(medio),
+                        licitaciones.c.ml_tecnologias.like(sufijo),
                     )
                 )
 
@@ -465,10 +528,10 @@ class FiltrosMixin:
         # decide `NUCLEO_TIPADO_LECTURA`. Apagado, es la de siempre.
         fecha_pub = _nucleo("fecha_publicacion")
         fecha_lim = _nucleo("fecha_limite")
-        if filtros.fecha_desde and _DATE_RE.match(filtros.fecha_desde):
-            clauses.append(fecha_pub >= filtros.fecha_desde)
-        if filtros.fecha_hasta and _DATE_RE.match(filtros.fecha_hasta):
-            clauses.append(fecha_pub <= filtros.fecha_hasta)
+        if fecha_desde := _fecha_iso_valida(filtros.fecha_desde):
+            clauses.append(fecha_pub >= fecha_desde)
+        if fecha_hasta := _fecha_iso_valida(filtros.fecha_hasta):
+            clauses.append(fecha_pub <= fecha_hasta)
 
         # Ventana de cierre. El guard ISO va una sola vez aunque haya dos cotas
         # —son rangos sobre la misma columna y Postgres los funde en un único
@@ -476,16 +539,11 @@ class FiltrosMixin:
         # el techo ``< '3000'`` no lo implica. Mismo par de predicados que
         # cuenta ``aggregates.overview_para_hoy`` para ``vencen_48h``, de modo
         # que la tarjeta y el listado que abre midan lo mismo.
-        cierre_desde_ok = bool(filtros.cierre_desde and _DATE_RE.match(filtros.cierre_desde))
-        hasta_exclusivo = (
-            _dia_siguiente(filtros.cierre_hasta)
-            if filtros.cierre_hasta and _DATE_RE.match(filtros.cierre_hasta)
-            else None
-        )
-        if cierre_desde_ok or hasta_exclusivo:
+        cierre_desde, hasta_exclusivo = _ventana_cierre(filtros)
+        if cierre_desde or hasta_exclusivo:
             clauses.append(_fecha_valida("fecha_limite"))
-        if cierre_desde_ok:
-            clauses.append(fecha_lim >= filtros.cierre_desde)
+        if cierre_desde:
+            clauses.append(fecha_lim >= cierre_desde)
         if hasta_exclusivo:
             clauses.append(fecha_lim < hasta_exclusivo)
 
@@ -508,25 +566,18 @@ class FiltrosMixin:
         # CPV **por prefijo**: es como se usa de verdad. `72` es «servicios de
         # TI» entero y `7222` una familia dentro. Igualdad exacta obligaría a
         # conocer los ocho dígitos, que nadie recuerda.
-        cpvs = csv_values(filtros.cpv)
-        if cpvs:
-            clauses.append(or_(*[licitaciones.c.cpv.like(f"{escape_like(c)}%") for c in cpvs]))
+        if patrones_cpv := _patrones_cpv(filtros.cpv):
+            clauses.append(or_(*[licitaciones.c.cpv.like(p) for p in patrones_cpv]))
 
         # Órgano: coincidencia por subcadena y plegada, igual que la búsqueda
         # libre. El autocompletado manda el nombre normalizado, pero un usuario
         # que escribe «ayuntamiento de madrid» a mano tiene que encontrarlo
         # igual — y hasta que exista el maestro de órganos (C1.2) el nombre es
         # todo lo que hay.
-        organos = csv_values(filtros.organo)
-        if organos:
+        if patrones_organo := _patrones_organo(filtros.organo):
             clauses.append(
                 or_(
-                    *[
-                        _plegado(licitaciones.c.organo_contratacion).like(
-                            f"%{escape_like(o.translate(FOLD_TABLE).lower())}%"
-                        )
-                        for o in organos
-                    ]
+                    *[_plegado(licitaciones.c.organo_contratacion).like(p) for p in patrones_organo]
                 )
             )
 
@@ -551,20 +602,16 @@ class FiltrosMixin:
         # Plazo restante en días, calculado en SQL sobre `fecha_limite` y sin
         # los estados terminales: un expediente adjudicado con fecha límite
         # futura no «vence en 5 días», ya no se puede licitar.
-        if filtros.dias_restantes_max is not None:
-            tope = (
-                (datetime.now(UTC) + timedelta(days=int(filtros.dias_restantes_max)))
-                .date()
-                .isoformat()
-            )
+        if ventana_dias := _ventana_dias_restantes(filtros.dias_restantes_max):
+            hoy_iso, hasta_exclusivo = ventana_dias
             clauses.append(_fecha_valida("fecha_limite"))
             # `<` y no `<=`: `_dia_siguiente` produce una cota **exclusiva**
             # (lo dice su docstring, y así la usan `cierre_hasta` y la rama
             # FTS). Con `<=` esta rama devolvía un día de más, así que el
             # mismo filtro daba un universo distinto según si el usuario había
             # escrito o no en la caja de búsqueda.
-            clauses.append(fecha_lim < _dia_siguiente(tope))
-            clauses.append(fecha_lim >= datetime.now(UTC).date().isoformat())
+            clauses.append(fecha_lim < hasta_exclusivo)
+            clauses.append(fecha_lim >= hoy_iso)
             clauses.append(abierta_core(licitaciones.c.estado))
 
         # Etiqueta de organización (F1.6) puesta al expediente como favorito.

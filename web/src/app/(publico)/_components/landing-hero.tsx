@@ -26,7 +26,10 @@ import { UltimosPublicados } from "./ultimos-publicados";
 export function HeroLanding() {
   return (
     <section className="mx-auto w-full max-w-6xl px-6 pt-14 pb-16 md:pt-20">
-      <div className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+      {/* `grid-cols-1` (minmax(0,1fr)): sin columnas declaradas, la pista implícita
+          crecía hasta el ancho mínimo de los títulos truncados y la portada
+          desbordaba 180 px en un móvil de 375. */}
+      <div className="grid grid-cols-1 items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <div className="tf-stagger">
           <p className={`${ENTRADA_HERO} ${KICKER}`}>{CONTENIDO.eyebrow}</p>
           <h1

@@ -58,6 +58,8 @@ const FRASES_DE_RELLENO = [
   "sin definir",
   "a rellenar",
   "cambiar esto",
+  // Producción publicó «Domicilio de pruebas» (2026-12-02) con este guard activo.
+  "de prueba",
   // NIF de relleno canónico del repo: nueve caracteres que ninguna AEAT emite.
   "x0000000x",
 ];
@@ -94,4 +96,50 @@ export function esValorLegalPlaceholder(valor: string | null | undefined): boole
   // acentos—, así que se comporta igual en «ejemplo» que en cualquier palabra
   // ASCII.
   return PALABRAS_DE_RELLENO.some((palabra) => new RegExp(`\\b${palabra}\\b`).test(normalizado));
+}
+
+const LETRAS_DNI = "TRWAGMYFPDXBNJZSQVHLCKE"; // pragma: allowlist secret -- tabla pública de letras del DNI
+const LETRAS_CONTROL_CIF = "JABCDEFGHI";
+
+/**
+ * ¿Es un NIF que la AEAT podría haber emitido? DNI, NIE o NIF de persona
+ * jurídica, con su carácter de control y sin cuerpo a ceros.
+ *
+ * Las marcas de arriba no bastan para el NIF: producción publicó «X0000000N»
+ * (2026-12-02), que no casa con `x0000000x` y no lleva ninguna palabra. Un NIF
+ * de relleno casi nunca acierta la letra de control, así que comprobarla caza
+ * la familia entera; el cuerpo a ceros se rechaza aparte porque «00000000T» y
+ * «X0000000T» sí la aciertan.
+ */
+export function esNifValido(valor: string | null | undefined): boolean {
+  // Fuera todo lo que no sea letra o cifra (también invisibles pegados de un
+  // PDF) y el «ES» del NIF-IVA.
+  const nif = (valor ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .replace(/^ES(?=.{9}$)/, "");
+
+  // DNI, NIE (X/Y/Z valen 0/1/2) y K/L/M, que se calculan sobre los 7 dígitos.
+  const persona = /^([XYZKLM\d])(\d{7})([A-Z])$/.exec(nif);
+  if (persona) {
+    const [, inicio, cuerpo, letra] = persona;
+    const prefijo = "XYZ".includes(inicio) ? String("XYZ".indexOf(inicio)) : "KLM".includes(inicio) ? "" : inicio;
+    const numero = Number(`${prefijo}${cuerpo}`);
+    return /[1-9]/.test(`${prefijo}${cuerpo}`) && LETRAS_DNI[numero % 23] === letra;
+  }
+
+  const juridica = /^[ABCDEFGHJNPQRSUVW](\d{7})([0-9A-J])$/.exec(nif);
+  if (juridica) {
+    const [, cuerpo, control] = juridica;
+    const suma = [...cuerpo].reduce((total, cifra, i) => {
+      const n = Number(cifra);
+      // Posiciones impares (1.ª, 3.ª…): se dobla y se suman las cifras del doble.
+      return total + (i % 2 === 0 ? Math.floor((n * 2) / 10) + ((n * 2) % 10) : n);
+    }, 0);
+    const digito = (10 - (suma % 10)) % 10;
+    // shortcut: acepta cifra o letra con cualquier letra inicial (una S.L. lleva cifra), si hace falta afinar, por tipo de entidad.
+    return /[1-9]/.test(cuerpo) && (control === String(digito) || control === LETRAS_CONTROL_CIF[digito]);
+  }
+
+  return false;
 }

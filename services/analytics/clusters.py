@@ -178,10 +178,6 @@ def _k_max_for(n_samples: int, hard_cap: int = _MAX_CLUSTERS) -> int:
     return min(hard_cap, soft, max(2, n_samples - 1))
 
 
-def _optimal_k(embeddings: np.ndarray, k_min: int = 3, k_max: int | None = None) -> int:
-    return _optimal_k_con_etiquetas(embeddings, k_min, k_max)[0]
-
-
 def _optimal_k_con_etiquetas(
     embeddings: np.ndarray, k_min: int = 3, k_max: int | None = None
 ) -> tuple[int, np.ndarray | None]:

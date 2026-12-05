@@ -63,11 +63,17 @@ export function useAgendaAcciones() {
 
   const descartar = React.useCallback(
     (item: PipelineAgendaItem) => {
-      dismissTender.mutate({ idExterno: item.licitacion_id });
-      toast("Señal descartada", {
-        description: item.titulo ?? undefined,
-        action: { label: "Deshacer", onClick: () => restoreTender.mutate(item.licitacion_id) },
-      });
+      dismissTender.mutate(
+        { idExterno: item.licitacion_id },
+        {
+          onSuccess: () => {
+            toast("Señal descartada", {
+              description: item.titulo ?? undefined,
+              action: { label: "Deshacer", onClick: () => restoreTender.mutate(item.licitacion_id) },
+            });
+          },
+        },
+      );
     },
     [dismissTender, restoreTender],
   );
@@ -79,15 +85,21 @@ export function useAgendaAcciones() {
    */
   const posponer = React.useCallback(
     (item: PipelineAgendaItem) => {
-      dismissTender.mutate({
-        idExterno: item.licitacion_id,
-        accion: "posponer",
-        dias: DIAS_POSPONER,
-      });
-      toast(`Señal pospuesta ${DIAS_POSPONER} días`, {
-        description: item.titulo ?? undefined,
-        action: { label: "Deshacer", onClick: () => restoreTender.mutate(item.licitacion_id) },
-      });
+      dismissTender.mutate(
+        {
+          idExterno: item.licitacion_id,
+          accion: "posponer",
+          dias: DIAS_POSPONER,
+        },
+        {
+          onSuccess: () => {
+            toast(`Señal pospuesta ${DIAS_POSPONER} días`, {
+              description: item.titulo ?? undefined,
+              action: { label: "Deshacer", onClick: () => restoreTender.mutate(item.licitacion_id) },
+            });
+          },
+        },
+      );
     },
     [dismissTender, restoreTender],
   );

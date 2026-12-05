@@ -440,9 +440,15 @@ def filas_perfil_empresa(
     # él); `presupuesto_comparable`, el del lote con la base de `VALID_PAIR_LOTE`
     # (la baja se mide con él: contra el expediente, un lote de 100 € adjudicado
     # en 87.095 € pasaba por una baja del 29,5 %).
-    activity_select = f"""
+    # Proyección acotada: se omite `l.tecnologia` (no consumida en el dossier) y
+    # `l.titulo` solo se materializa para los 12 contratos más recientes, en el
+    # mismo orden determinista que `_contratos_recientes`.
+    orden_recientes = "COALESCE(a.fecha_adjudicacion, '') DESC, a.licitacion_id DESC"
+    activity_sql = f"""
         SELECT a.licitacion_id,
-               l.titulo,
+               CASE
+                   WHEN ROW_NUMBER() OVER (ORDER BY {orden_recientes}) <= 12 THEN l.titulo
+               END AS titulo,
                a.fecha_adjudicacion,
                a.importe_adjudicado,
                a.n_ofertas_recibidas,
@@ -451,11 +457,12 @@ def filas_perfil_empresa(
                l.organo_contratacion,
                l.ccaa,
                l.cpv,
-               l.tecnologia,
                l.procedimiento
         FROM adjudicaciones a
         JOIN licitaciones l ON l.id_externo = a.licitacion_id
         LEFT JOIN lotes lo ON lo.id = a.lote_id
+        WHERE {scope_where}
+        ORDER BY {orden_recientes}
     """
     # S608 no aplica en todo el bloque: los WHERE salen de `alcance_sql` y los
     # placeholders se generan por conteo; todos los valores van con %s.
@@ -484,15 +491,25 @@ def filas_perfil_empresa(
                 history_params,
             )
         )
-        scope_rows = rows_to_dicts(
-            c.execute(f"{activity_select} WHERE {scope_where}", scope_params)
-        )
+        scope_rows = rows_to_dicts(c.execute(activity_sql, scope_params))
+        # La base comparable solo alimenta `_comparison_window` y la expansión
+        # territorial de `_company_movements`: basta agrupar por fecha y CCAA
+        # sin cruzar `lotes` ni traer títulos ni desgloses.
         baseline_rows = (
             scope_rows
             if alcance_base is None
             else rows_to_dicts(
                 c.execute(
-                    f"{activity_select} WHERE {alcance_base.where}",
+                    f"""
+                    SELECT a.fecha_adjudicacion,
+                           l.ccaa,
+                           COUNT(*) AS contratos,
+                           COALESCE(SUM(a.importe_adjudicado), 0) AS importe_adjudicado
+                    FROM adjudicaciones a
+                    JOIN licitaciones l ON l.id_externo = a.licitacion_id
+                    WHERE {alcance_base.where}
+                    GROUP BY a.fecha_adjudicacion, l.ccaa
+                    """,
                     alcance_base.params,
                 )
             )

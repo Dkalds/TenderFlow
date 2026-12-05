@@ -37,7 +37,6 @@ function pintar(estado: EstadoTabla, handlers: { onRetry?: () => void; onLimpiar
       ccaas={[]}
       tecnologias={[]}
       compact={false}
-      rowHeight={64}
       onOpen={() => {}}
       onToggleSelect={() => {}}
       onToggleCcaa={() => {}}

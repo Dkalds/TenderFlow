@@ -65,18 +65,18 @@ class TestKMaxFor:
 
 class TestOptimalK:
     def test_finds_k(self):
-        from services.analytics.clusters import _optimal_k
+        from services.analytics.clusters import _optimal_k_con_etiquetas
 
         np.random.seed(42)
         data = np.vstack([np.random.randn(30, 5) + i * 10 for i in range(4)])
-        k = _optimal_k(data, k_min=2, k_max=5)
+        k, _etiquetas = _optimal_k_con_etiquetas(data, k_min=2, k_max=5)
         assert 2 <= k <= 5
 
     def test_kmax_less_than_kmin(self):
-        from services.analytics.clusters import _optimal_k
+        from services.analytics.clusters import _optimal_k_con_etiquetas
 
         data = np.random.randn(5, 3)
-        k = _optimal_k(data, k_min=3, k_max=2)
+        k, _etiquetas = _optimal_k_con_etiquetas(data, k_min=3, k_max=2)
         assert k >= 2
 
 

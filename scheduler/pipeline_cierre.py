@@ -297,10 +297,13 @@ def _cierre_por_cola(*, lane: str) -> dict[str, str]:
     # No debería pasar —esta cola solo la consume este proceso; el worker filtra
     # por tipo—, pero un paso sin resultado desaparecería del resumen sin que
     # nada lo dijera, y «no salió en el informe» no puede significar «no pasó
-    # nada».
+    # nada». Se registra como error para que un paso bloqueante ausente nunca
+    # deje el cierre en ``ok``.
     sin_consumir = [n for n in CANONICAL_STEPS if n not in results]
     if sin_consumir:
         log.warning("pipeline_cierre_pasos_sin_consumir", pasos=sin_consumir)
+        for name in sin_consumir:
+            results[name] = STEP_ERROR
 
     if descartados:
         _avisar_cierre_interrumpido(descartados, en_curso_al_cortarse)
@@ -358,6 +361,11 @@ def run_post_ingestion_only(
             step_results = _run_post_ingestion_steps(lane=lane)
     else:
         step_results = _run_post_ingestion_steps(lane=lane)
+
+    ausentes = [name for name in CANONICAL_STEPS if name not in step_results]
+    if ausentes:
+        log.warning("pipeline_cierre_pasos_ausentes", pasos=ausentes)
+        step_results = {**step_results, **{name: STEP_ERROR for name in ausentes}}
 
     fallidos = pasos_bloqueantes_fallidos(step_results)
     advisory = [

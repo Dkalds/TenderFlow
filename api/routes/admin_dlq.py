@@ -23,7 +23,7 @@ y cada descarte también (``dlq.discarded``).
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel, Field
@@ -32,6 +32,8 @@ from api.concurrency import run_db
 from api.routes.dual_auth import require_admin
 from db.audit import log_event
 from db.dlq import (
+    FalloAbierto,
+    FalloAgotado,
     discard,
     list_exhausted,
     list_unresolved,
@@ -114,11 +116,11 @@ class DlqDescarte(BaseModel):
     detalle: str
 
 
-def _txt(valor: Any) -> str | None:
+def _txt(valor: object) -> str | None:
     return None if valor is None else str(valor)
 
 
-def _entrada(fila: dict[str, Any]) -> DlqEntrada:
+def _entrada(fila: FalloAbierto | FalloAgotado) -> DlqEntrada:
     return DlqEntrada(
         id=int(fila["id"]),
         fuente=str(fila.get("fuente") or ""),

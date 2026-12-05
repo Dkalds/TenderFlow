@@ -94,9 +94,15 @@ async def _clave_del_feed(
     return ctx
 
 
-def _feed_del_titular(user_id: int, organization_id: int, limit: int) -> str:
-    """Lee al titular y genera el feed en un solo salto al threadpool."""
-    if get_user_by_id(user_id) is None:
+def _feed_del_titular(
+    user_id: int,
+    organization_id: int,
+    limit: int,
+    *,
+    owner_verificado: bool = False,
+) -> str:
+    """Lee al titular (solo si no vino ya en ``ctx.owner``) y genera el feed."""
+    if not owner_verificado and get_user_by_id(user_id) is None:
         raise _UNAUTHORIZED
     return generate_atom_feed(user_id, limit, organization_id=organization_id)
 
@@ -138,7 +144,13 @@ async def watchlist_feed(
     # sin membresía, 403; sin parámetro, la personal del titular.
     ambito, _rol = await resolver_organizacion(ctx.user_id, organization_id)
     try:
-        xml = await run_db(_feed_del_titular, ctx.user_id, ambito, limit)
+        xml = await run_db(
+            _feed_del_titular,
+            ctx.user_id,
+            ambito,
+            limit,
+            owner_verificado=ctx.owner is not None,
+        )
     except HTTPException:
         raise
     except Exception as exc:

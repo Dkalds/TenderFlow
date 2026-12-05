@@ -69,7 +69,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from observability.logging import get_logger
 from services.ml.features import (
@@ -85,7 +85,9 @@ from services.ml.promotion import huella_dataset
 if TYPE_CHECKING:
     import numpy as np
     import numpy.typing as npt
-    from sklearn.ensemble import HistGradientBoostingClassifier
+    from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
+
+    from services.ml.promotion import DecisionPredictiva
 
 log = get_logger(__name__)
 
@@ -143,7 +145,18 @@ MAX_CATEGORIAS = 255
 CATEGORIA_OTRAS = "__otras__"
 
 # Hiperparámetros de partida (los que estuvieron fijos desde la Fase 6.1).
-_HIPER_BASE: dict[str, Any] = {
+_ValorHiper = int | float | None
+
+
+class _Hiper(TypedDict):
+    max_iter: int
+    learning_rate: float
+    max_depth: int | None
+    min_samples_leaf: int
+    l2_regularization: float
+
+
+_HIPER_BASE: _Hiper = {
     "max_iter": 300,
     "learning_rate": 0.06,
     "max_depth": 6,
@@ -153,7 +166,7 @@ _HIPER_BASE: dict[str, Any] = {
 # Rejilla de la búsqueda aleatoria. Se explora solo con q=0.5 y los ganadores
 # se reutilizan en p10/p90: triplicar la búsqueda para afinar las colas no
 # compensa en un reentrenamiento mensual.
-_REJILLA: dict[str, list[Any]] = {
+_REJILLA: dict[str, list[_ValorHiper]] = {
     "max_iter": [200, 300, 500],
     "learning_rate": [0.03, 0.06, 0.10],
     "max_depth": [4, 6, 8, None],
@@ -649,14 +662,44 @@ def _folds_rolling(
     return folds or [_split_temporal(filas, valid_meses, fechas_label)]
 
 
+def _a_hiper(crudo: Mapping[str, object]) -> _Hiper:
+    """Extrae los cinco hiperparámetros tipados desde un mapeo genérico."""
+    max_iter = crudo.get("max_iter")
+    learning_rate = crudo.get("learning_rate")
+    max_depth = crudo.get("max_depth")
+    min_samples_leaf = crudo.get("min_samples_leaf")
+    l2_regularization = crudo.get("l2_regularization")
+    return {
+        "max_iter": (
+            int(max_iter) if isinstance(max_iter, int | float) else _HIPER_BASE["max_iter"]
+        ),
+        "learning_rate": (
+            float(learning_rate)
+            if isinstance(learning_rate, int | float)
+            else _HIPER_BASE["learning_rate"]
+        ),
+        "max_depth": int(max_depth) if isinstance(max_depth, int | float) else None,
+        "min_samples_leaf": (
+            int(min_samples_leaf)
+            if isinstance(min_samples_leaf, int | float)
+            else _HIPER_BASE["min_samples_leaf"]
+        ),
+        "l2_regularization": (
+            float(l2_regularization)
+            if isinstance(l2_regularization, int | float)
+            else _HIPER_BASE["l2_regularization"]
+        ),
+    }
+
+
 def _fit_quantil(
     q: float,
     X: npt.NDArray[np.float64],
     y: npt.NDArray[np.float64],
     pesos: npt.NDArray[np.float64],
     cat_mask: list[bool],
-    hiper: dict[str, Any],
-) -> Any:
+    hiper: Mapping[str, object],
+) -> HistGradientBoostingRegressor:
     from sklearn.ensemble import HistGradientBoostingRegressor
 
     est = HistGradientBoostingRegressor(
@@ -664,7 +707,7 @@ def _fit_quantil(
         quantile=q,
         categorical_features=cat_mask,
         random_state=42,
-        **hiper,
+        **_a_hiper(hiper),
     )
     est.fit(X, y, sample_weight=pesos)
     return est
@@ -696,7 +739,7 @@ def _fit_sin_baja(
     return est
 
 
-def _combinaciones(n: int, semilla: int = 42) -> list[dict[str, Any]]:
+def _combinaciones(n: int, semilla: int = 42) -> list[_Hiper]:
     """``n`` combinaciones distintas de :data:`_REJILLA`, más la base.
 
     Determinista: dos entrenamientos sobre el mismo dataset exploran las mismas
@@ -706,12 +749,12 @@ def _combinaciones(n: int, semilla: int = 42) -> list[dict[str, Any]]:
     # requisito aquí — dos entrenamientos del mismo dataset deben explorar lo
     # mismo y elegir lo mismo.
     rng = random.Random(semilla)  # noqa: S311
-    combos: list[dict[str, Any]] = [dict(_HIPER_BASE)]
+    combos: list[_Hiper] = [_HIPER_BASE.copy()]
     vistas = {tuple(sorted(_HIPER_BASE.items(), key=lambda kv: kv[0]))}
     intentos = 0
     while len(combos) <= n and intentos < n * 20:
         intentos += 1
-        combo = {k: rng.choice(v) for k, v in sorted(_REJILLA.items())}
+        combo = _a_hiper({k: rng.choice(v) for k, v in sorted(_REJILLA.items())})
         clave = tuple(sorted(combo.items(), key=lambda kv: kv[0]))
         if clave in vistas:
             continue
@@ -726,12 +769,46 @@ def _y_de(filas: list[FilaDataset]) -> npt.NDArray[np.float64]:
     return np.array([min(float(f.baja or 0.0), _BAJA_MAX) for f in filas], dtype=np.float64)
 
 
+@dataclass(frozen=True)
+class _FoldCodificado:
+    """Matrices, targets, pesos y máscara de categóricas de un fold ya codificados."""
+
+    X_train: npt.NDArray[np.float64]
+    y_train: npt.NDArray[np.float64]
+    pesos_train: npt.NDArray[np.float64]
+    X_valid: npt.NDArray[np.float64]
+    y_valid: npt.NDArray[np.float64]
+    cat_mask: list[bool]
+
+
+def _codificar_fold(
+    train: list[FilaDataset],
+    valid: list[FilaDataset],
+    cat_mask: list[bool],
+    halflife: float,
+) -> _FoldCodificado:
+    """Codifica un fold una sola vez para reutilizarlo en búsqueda y evaluación."""
+    X_tr_completa, cats = _codificar(train)
+    X_va_completa, _ = _codificar(valid, cats)
+    # La máscara sale del train de ESTE fold: un fold antiguo puede no
+    # tener observaciones de una feature que el más reciente sí tiene.
+    mask, _ = _columnas_observadas(X_tr_completa)
+    return _FoldCodificado(
+        X_train=_aplicar_mascara(X_tr_completa, mask),
+        y_train=_y_de(train),
+        pesos_train=_pesos_recencia(train, halflife),
+        X_valid=_aplicar_mascara(X_va_completa, mask),
+        y_valid=_y_de(valid),
+        cat_mask=_filtrar(cat_mask, mask),
+    )
+
+
 def _buscar_hiper(
     folds: list[tuple[list[FilaDataset], list[FilaDataset]]],
     cat_mask: list[bool],
     n_combos: int,
     halflife: float,
-) -> tuple[dict[str, Any], int]:
+) -> tuple[_Hiper, int]:
     """Elige hiperparámetros por pinball(q=0.5) medio sobre los folds.
 
     Antes no había búsqueda: los cuatro valores estaban fijos en el código para
@@ -742,31 +819,27 @@ def _buscar_hiper(
     from sklearn.metrics import mean_pinball_loss
 
     if n_combos <= 0:
-        return dict(_HIPER_BASE), 0
+        return _HIPER_BASE.copy(), 0
 
+    folds_codificados = [
+        _codificar_fold(train, valid, cat_mask, halflife) for train, valid in folds
+    ]
     combos = _combinaciones(n_combos)
-    mejor: dict[str, Any] = dict(_HIPER_BASE)
+    mejor: _Hiper = _HIPER_BASE.copy()
     mejor_perdida = math.inf
     for combo in combos:
         perdidas: list[float] = []
-        for train, valid in folds:
-            X_tr_completa, cats = _codificar(train)
-            X_va_completa, _ = _codificar(valid, cats)
-            # La máscara sale del train de ESTE fold: un fold antiguo puede no
-            # tener observaciones de una feature que el más reciente sí tiene.
-            mask, _descartadas = _columnas_observadas(X_tr_completa)
-            X_tr = _aplicar_mascara(X_tr_completa, mask)
-            X_va = _aplicar_mascara(X_va_completa, mask)
+        for fold in folds_codificados:
             est = _fit_quantil(
                 0.50,
-                X_tr,
-                _y_de(train),
-                _pesos_recencia(train, halflife),
-                _filtrar(cat_mask, mask),
+                fold.X_train,
+                fold.y_train,
+                fold.pesos_train,
+                fold.cat_mask,
                 combo,
             )
-            pred = np.clip(est.predict(X_va), 0.0, _BAJA_MAX)
-            perdidas.append(float(mean_pinball_loss(_y_de(valid), pred, alpha=0.50)))
+            pred = np.clip(est.predict(fold.X_valid), 0.0, _BAJA_MAX)
+            perdidas.append(float(mean_pinball_loss(fold.y_valid, pred, alpha=0.50)))
         media = sum(perdidas) / len(perdidas)
         if media < mejor_perdida:
             mejor_perdida, mejor = media, combo
@@ -839,7 +912,7 @@ def _cuantil_conformal(scores: npt.NDArray[np.float64], cobertura: float) -> flo
 
 
 def _metricas_fold(
-    modelos: dict[float, Any],
+    modelos: Mapping[float, HistGradientBoostingRegressor],
     valid: list[FilaDataset],
     X_valid: npt.NDArray[np.float64],
     media_global: float,
@@ -900,6 +973,419 @@ def _metricas_fold(
     }
 
 
+_CLAVES_MEDIA_FOLD: tuple[str, ...] = (
+    "mae_p50",
+    "mae_baseline",
+    "mejora_relativa",
+    "pinball_p10",
+    "pinball_p50",
+    "pinball_p50_baseline",
+    "pinball_p90",
+    "mae_mediana_constante",
+    "cobertura_intervalo_80",
+    "fallo_inferior",
+    "fallo_inferior_con_empates",
+    "fallo_superior",
+    "fallo_superior_con_empates",
+    "prevalencia_sin_baja",
+    "brier_sin_baja",
+    "brier_sin_baja_constante",
+)
+
+
+@dataclass(frozen=True)
+class _DatasetPreparado:
+    """Dataset filtrado listo para cortes temporales, con sus descartes contados."""
+
+    filas: list[FilaDataset]
+    descartadas_negativas: int
+    descartadas_fecha: int
+
+
+@dataclass(frozen=True)
+class _ConfigEntrenamiento:
+    """Parámetros de entrenamiento leídos de ``settings`` una sola vez."""
+
+    halflife: float
+    n_folds: int
+    n_combos: int
+    usar_conformal: bool
+
+
+@dataclass(frozen=True)
+class _AjusteFinal:
+    """Modelo final ajustado y sus artefactos de calibración conformal."""
+
+    train_final: list[FilaDataset]
+    calibracion: list[FilaDataset]
+    modelos: dict[float, HistGradientBoostingRegressor]
+    clasificador: HistGradientBoostingClassifier | None
+    categorias: dict[str, dict[str, int]]
+    mask_features: list[bool]
+    features_usadas: list[str]
+    features_descartadas: list[str]
+    offsets: tuple[float, float]
+    media_global: float
+    mediana_train: float
+    prevalencia_train: float
+
+
+def _preparar_dataset(*, hasta: str | None, por_lote: bool) -> _DatasetPreparado:
+    """Construye el dataset y descarta fechas no parseables y bajas negativas."""
+    filas_todas, _ = (
+        construir_dataset_baja(hasta=hasta, por_lote=True)
+        if por_lote
+        else construir_dataset_baja(hasta=hasta)
+    )
+    # Una fila con fecha no parseable no puede caer en ningún lado de un corte
+    # temporal; se descarta con log en vez de abortar el entrenamiento (ver
+    # `filtrar_fechas_invalidas`).
+    filas_fechables, descartadas_fecha = filtrar_fechas_invalidas(filas_todas)
+    # Una baja negativa (adjudicado por encima del presupuesto: modificados o
+    # errores de fuente) sobrevivía en `y` porque el clip solo tenía techo,
+    # mientras `predict` acota a [0, _BAJA_MAX]: esas filas tiraban de los tres
+    # ajustes hacia una región que el modelo no puede predecir.
+    filas = [f for f in filas_fechables if (f.baja or 0.0) >= 0.0]
+    return _DatasetPreparado(
+        filas=filas,
+        descartadas_negativas=len(filas_fechables) - len(filas),
+        descartadas_fecha=descartadas_fecha,
+    )
+
+
+def _separar_calibracion(
+    train_final: list[FilaDataset],
+    valid_final: list[FilaDataset],
+    *,
+    valid_meses: int,
+    fechas_label: Mapping[str, str],
+    usar_conformal: bool,
+) -> tuple[list[FilaDataset], list[FilaDataset]]:
+    """Separa el bloque de calibración inmediatamente anterior al último fold.
+
+    El ajuste final no lo ve, así que el offset conformal y la cobertura
+    reportada no se miden sobre los mismos datos. Usa el mismo criterio
+    asimétrico que los folds (etiqueta observable < corte en ajuste;
+    publicación >= corte en calibración).
+    """
+    if not usar_conformal or len(train_final) < MIN_TRAIN_SAMPLES:
+        return train_final, []
+    corte_cal = _fecha_dt(valid_final[0].fecha) - timedelta(days=valid_meses * 30)
+    ajuste = [f for f in train_final if _fecha_label(f, fechas_label) < corte_cal]
+    candidata = [f for f in train_final if _fecha_dt(f.fecha) >= corte_cal]
+    if len(ajuste) >= MIN_TRAIN_SAMPLES and len(candidata) >= _MIN_VALID_SAMPLES:
+        return ajuste, candidata
+    return train_final, []
+
+
+def _ajustar_y_calibrar(
+    train_final: list[FilaDataset],
+    valid_final: list[FilaDataset],
+    *,
+    cat_mask: list[bool],
+    hiper: Mapping[str, object],
+    halflife: float,
+    valid_meses: int,
+    fechas_label: Mapping[str, str],
+    usar_conformal: bool,
+) -> _AjusteFinal:
+    """Ajusta los tres cuantiles, el clasificador auxiliar y los offsets conformales."""
+    import numpy as np
+
+    train_ajuste, calibracion = _separar_calibracion(
+        train_final,
+        valid_final,
+        valid_meses=valid_meses,
+        fechas_label=fechas_label,
+        usar_conformal=usar_conformal,
+    )
+    X_train_completa, categorias = _codificar(train_ajuste)
+    # Cobertura de features: una columna sin un solo valor observado en el
+    # train no se puede binear y tumbaba el ajuste entero. Se descarta aquí,
+    # se registra en la metadata del modelo (para que `predict` recorte igual)
+    # y se reporta en las métricas.
+    mask_features, features_descartadas = _columnas_observadas(X_train_completa)
+    if features_descartadas:
+        log.warning(
+            "baja_model_features_sin_cobertura",
+            descartadas=features_descartadas,
+            n_train=len(train_ajuste),
+        )
+    features_usadas = [
+        col for col, keep in zip(FEATURE_COLUMNS, mask_features, strict=True) if keep
+    ]
+    X_train = _aplicar_mascara(X_train_completa, mask_features)
+    cat_mask_usadas = _filtrar(cat_mask, mask_features)
+    y_train = _y_de(train_ajuste)
+    pesos = _pesos_recencia(train_ajuste, halflife)
+    modelos: dict[float, HistGradientBoostingRegressor] = {
+        q: _fit_quantil(q, X_train, y_train, pesos, cat_mask_usadas, hiper) for q in QUANTILES
+    }
+    clasificador = _fit_sin_baja(X_train, y_train, pesos, cat_mask_usadas)
+
+    offsets = (0.0, 0.0)
+    if calibracion:
+        X_cal_completa, _ = _codificar(calibracion, categorias)
+        X_cal = _aplicar_mascara(X_cal_completa, mask_features)
+        pred_cal = {q: np.clip(modelos[q].predict(X_cal), 0.0, _BAJA_MAX) for q in QUANTILES}
+        offsets = _offsets_conformal_por_lado(
+            np.minimum(pred_cal[0.10], pred_cal[0.50]),
+            np.maximum(pred_cal[0.90], pred_cal[0.50]),
+            _y_de(calibracion),
+        )
+
+    return _AjusteFinal(
+        train_final=train_ajuste,
+        calibracion=calibracion,
+        modelos=modelos,
+        clasificador=clasificador,
+        categorias=categorias,
+        mask_features=mask_features,
+        features_usadas=features_usadas,
+        features_descartadas=features_descartadas,
+        offsets=offsets,
+        media_global=float(y_train.mean()),
+        mediana_train=float(np.median(y_train)),
+        prevalencia_train=float(np.mean(y_train < UMBRAL_SIN_BAJA)),
+    )
+
+
+def _evaluar_folds(
+    folds: list[tuple[list[FilaDataset], list[FilaDataset]]],
+    ajuste: _AjusteFinal,
+    *,
+    cat_mask: list[bool],
+    hiper: Mapping[str, object],
+    halflife: float,
+) -> list[dict[str, float]]:
+    """Métricas rolling-origin por fold; el último usa el modelo que se serializa.
+
+    Si el bloque de calibración se separó del train, reajustar sobre más datos
+    daría métricas de un modelo distinto del que se guarda.
+    """
+    import numpy as np
+
+    por_fold: list[dict[str, float]] = []
+    ultimo = len(folds) - 1
+    for i, (train, valid) in enumerate(folds):
+        if i == ultimo:
+            X_va_completa, _ = _codificar(valid, ajuste.categorias)
+            X_va = _aplicar_mascara(X_va_completa, ajuste.mask_features)
+            por_fold.append(
+                _metricas_fold(
+                    ajuste.modelos,
+                    valid,
+                    X_va,
+                    ajuste.media_global,
+                    ajuste.mediana_train,
+                    ajuste.offsets,
+                    ajuste.clasificador,
+                    ajuste.prevalencia_train,
+                )
+            )
+            continue
+        fold = _codificar_fold(train, valid, cat_mask, halflife)
+        modelos_f = {
+            q: _fit_quantil(q, fold.X_train, fold.y_train, fold.pesos_train, fold.cat_mask, hiper)
+            for q in QUANTILES
+        }
+        por_fold.append(
+            _metricas_fold(
+                modelos_f,
+                valid,
+                fold.X_valid,
+                float(fold.y_train.mean()),
+                float(np.median(fold.y_train)),
+                ajuste.offsets,
+                _fit_sin_baja(fold.X_train, fold.y_train, fold.pesos_train, fold.cat_mask),
+                float(np.mean(fold.y_train < UMBRAL_SIN_BAJA)),
+            )
+        )
+    return por_fold
+
+
+def _resumir_y_decidir(
+    *,
+    nombre_modelo: str,
+    prep: _DatasetPreparado,
+    fechas_label_invalidas: int,
+    ajuste: _AjusteFinal,
+    valid_final: list[FilaDataset],
+    por_fold: list[dict[str, float]],
+    hiper: _Hiper,
+    n_explorados: int,
+    halflife: float,
+) -> tuple[dict[str, object], DecisionPredictiva, bool]:
+    """Agrega métricas entre folds, compara con la versión activa y aplica el gate."""
+    from services.ml.promotion import evaluar_promocion_predictiva
+
+    def _media(clave: str) -> float:
+        return round(sum(f[clave] for f in por_fold) / len(por_fold), 5)
+
+    def _desv(clave: str) -> float:
+        valores = [f[clave] for f in por_fold]
+        m = sum(valores) / len(valores)
+        return round(math.sqrt(sum((v - m) ** 2 for v in valores) / len(valores)), 5)
+
+    medias = {clave: _media(clave) for clave in _CLAVES_MEDIA_FOLD}
+    mae_p50_std = _desv("mae_p50")
+    cobertura_std = _desv("cobertura_intervalo_80")
+    mejora = medias["mejora_relativa"]
+    # P(sin baja) solo se sirve si bate a la prevalencia en la media de folds:
+    # una probabilidad peor que la constante engaña más que no darla. No
+    # gatea el intervalo: es una salida aparte.
+    prob_util = (
+        ajuste.clasificador is not None
+        and medias["brier_sin_baja"] < medias["brier_sin_baja_constante"]
+    )
+    comparacion = _comparar_con_activa(nombre_modelo, valid_final, por_fold[-1]["mae_p50"])
+    metricas: dict[str, object] = {
+        **medias,
+        "prob_sin_baja_util": prob_util,
+        "mae_p50_std_folds": mae_p50_std,
+        "cobertura_std_folds": cobertura_std,
+        "n_folds": len(por_fold),
+        "n_train": len(ajuste.train_final),
+        "n_valid": len(valid_final),
+        "n_calibracion": len(ajuste.calibracion),
+        "n_descartadas_negativas": prep.descartadas_negativas,
+        # Filas que no entraron por tener una fecha que no parsea, y entradas
+        # del mapa de fechas de adjudicación ignoradas por lo mismo. Un
+        # descarte silencioso creciendo sin que nadie lo mire sería el mismo
+        # problema que abortaba el entrenamiento, solo que en diferido.
+        "n_descartadas_fecha_invalida": prep.descartadas_fecha,
+        "n_fechas_label_invalidas": fechas_label_invalidas,
+        # Features que llegaron enteras a NaN al train final y quedaron fuera
+        # del ajuste (ver `_columnas_observadas`).
+        "features_descartadas_sin_cobertura": ajuste.features_descartadas,
+        "n_features_usadas": len(ajuste.features_usadas),
+        "conformal_offset_inf": round(ajuste.offsets[0], 5),
+        "conformal_offset_sup": round(ajuste.offsets[1], 5),
+        "hiper": hiper,
+        "hiper_explorados": n_explorados,
+        "halflife_meses": halflife,
+        "valid_desde": valid_final[0].fecha,
+        "valid_hasta": valid_final[-1].fecha,
+        # Cardinalidad efectiva por columna categórica: es la métrica que se
+        # acercó al techo de 255 sin que nadie la mirara hasta que reventó.
+        "categorias": {col: len(ajuste.categorias[col]) for col in CATEGORICAL_COLUMNS},
+        "dataset_sha256": huella_dataset(
+            [
+                (f.licitacion_id, f.lote_numero, f.fecha, round(float(f.baja or 0.0), 6))
+                for f in prep.filas
+            ]
+        ),
+        "n_dataset": len(prep.filas),
+        "n_por_fuente": dict(Counter(str(f.features.get("fuente")) for f in prep.filas)),
+        **comparacion,
+    }
+
+    # Gate de promoción (S6.4). Los dos criterios del RFC —mejora relativa y
+    # cobertura en rango— siguen siendo condición necesaria y entran como
+    # `motivos_extra`; lo que añade `evaluar_promocion_predictiva` es la
+    # comparación que faltaba: la mejora absoluta contra la dispersión de
+    # `mae_p50` entre folds. Sin ella, v2 mejoraba 0.005 con una dispersión de
+    # 0.0129 y "mejora un 3,3%" sonaba a resultado.
+    motivos_rfc: list[str] = []
+    mejora_activa = comparacion.get("mejora_sobre_activa")
+    mae_activa = comparacion.get("mae_p50_activa")
+    if isinstance(mejora_activa, int | float) and mejora_activa <= 0:
+        mae_activa_fmt = (
+            f"{mae_activa:.5f}" if isinstance(mae_activa, int | float) else str(mae_activa)
+        )
+        motivos_rfc.append(
+            f"no mejora a la versión activa en el mismo bloque de validación "
+            f"(mae_p50 {por_fold[-1]['mae_p50']:.5f} vs {mae_activa_fmt})"
+        )
+    if mejora < MEJORA_MINIMA_RELATIVA:
+        motivos_rfc.append(
+            f"mejora relativa {mejora:.4f} < {MEJORA_MINIMA_RELATIVA} (criterio RFC 20260611-2)"
+        )
+    motivos_rfc.extend(motivos_cobertura(medias))
+
+    decision = evaluar_promocion_predictiva(
+        metrica=medias["mae_p50"],
+        baseline=medias["mae_baseline"],
+        dispersion=mae_p50_std,
+        nombre_metrica="mae_p50",
+        mejor_es_mayor=False,
+        motivos_extra=motivos_rfc,
+    )
+    metricas.update(decision.as_dict())
+    return metricas, decision, prob_util
+
+
+def _guardar_y_registrar(
+    *,
+    nombre_modelo: str,
+    por_lote: bool,
+    model_path: Path | None,
+    ajuste: _AjusteFinal,
+    metricas: dict[str, object],
+    decision: DecisionPredictiva,
+    prob_util: bool,
+    activar: bool,
+) -> dict[str, object]:
+    """Serializa el artefacto con nombre por contenido y registra la versión."""
+    from db.model_registry import register_version
+    from services.ml.model_artifacts import rename_to_content_address
+
+    modelo = BajaModel(
+        ajuste.modelos,
+        ajuste.categorias,
+        metadata={
+            # Layout completo con el que se construyó la matriz (lo verifica
+            # `verificar_features` contra FEATURE_COLUMNS).
+            "feature_columns": list(FEATURE_COLUMNS),
+            # Subconjunto que el ajuste llegó a ver: `predict` recorta por él.
+            "feature_columns_usadas": ajuste.features_usadas,
+            "feature_columns_descartadas": ajuste.features_descartadas,
+            "conformal_offset_inf": ajuste.offsets[0],
+            "conformal_offset_sup": ajuste.offsets[1],
+            "prob_sin_baja_util": prob_util,
+            "metrics": metricas,
+            # Granularidad del target: un artefacto por lote servido como
+            # agregado (o al revés) predeciría otra magnitud sin error visible.
+            "granularidad": "lote" if por_lote else "expediente",
+        },
+        clasificador_sin_baja=ajuste.clasificador,
+    )
+    # Nombre por contenido: con la ruta fija, el reentrenamiento pisaba en la
+    # Release (`--clobber`) el asset de la versión activa y `ml-scoring` caía
+    # con `ModelArtifactMismatch` hasta que alguien activara la nueva.
+    path, sha256 = rename_to_content_address(modelo.save(model_path))
+
+    version = register_version(
+        name=nombre_modelo,
+        path=str(path),
+        sha256=sha256,
+        metrics=metricas,
+        n_samples=len(ajuste.train_final),
+        activate=activar,
+        # La nota **es** el motivo, con su número. Antes decía "NO bate
+        # baseline — no activar" para cualquier rechazo, así que quien miraba
+        # `model_versions` tenía que recalcular a mano por qué.
+        notes=decision.promotion_reason,
+    )
+    cumple = decision.promocionable
+    log.info(
+        "baja_model_trained",
+        modelo=nombre_modelo,
+        version=version,
+        activado=activar,
+        cumple_criterios=cumple,
+        **{k: v for k, v in metricas.items() if isinstance(v, int | float)},
+    )
+    return {
+        "status": "ok",
+        "version": version,
+        "activado": activar,
+        "cumple_criterios": cumple,
+        "path": str(path),
+        **metricas,
+    }
+
+
 def entrenar(
     *,
     hasta: str | None = None,
@@ -931,314 +1417,74 @@ def entrenar(
     final: se publica como ``<stem>-<sha256[:12]>.pkl`` (con su ``.sha256``),
     y esa ruta es la que se registra y la que devuelve ``resumen["path"]``.
     """
-    import numpy as np
-
     from config import settings
 
     nombre_modelo = MODEL_NAME_LOTE if por_lote else MODEL_NAME
     if model_path is None and por_lote:
         model_path = _MODEL_PATH_LOTE
-    filas_todas, _ = (
-        construir_dataset_baja(hasta=hasta, por_lote=True)
-        if por_lote
-        else construir_dataset_baja(hasta=hasta)
+
+    prep = _preparar_dataset(hasta=hasta, por_lote=por_lote)
+    if len(prep.filas) < MIN_TRAIN_SAMPLES:
+        log.warning("baja_model_insufficient_data", n=len(prep.filas), min=MIN_TRAIN_SAMPLES)
+        return {"status": "datos_insuficientes", "n": len(prep.filas)}
+
+    cfg = _ConfigEntrenamiento(
+        halflife=float(getattr(settings, "ML_BAJA_HALFLIFE_MESES", 18.0)),
+        n_folds=int(getattr(settings, "ML_BAJA_FOLDS", 3)),
+        n_combos=int(getattr(settings, "ML_BAJA_SEARCH_COMBOS", 8)),
+        usar_conformal=bool(getattr(settings, "ML_BAJA_CONFORMAL", True)),
     )
-    # Una fila con fecha no parseable no puede caer en ningún lado de un corte
-    # temporal; se descarta con log en vez de abortar el entrenamiento (ver
-    # `filtrar_fechas_invalidas`).
-    filas_fechables, descartadas_fecha = filtrar_fechas_invalidas(filas_todas)
-    # Una baja negativa (adjudicado por encima del presupuesto: modificados o
-    # errores de fuente) sobrevivía en `y` porque el clip solo tenía techo,
-    # mientras `predict` acota a [0, _BAJA_MAX]: esas filas tiraban de los tres
-    # ajustes hacia una región que el modelo no puede predecir.
-    filas = [f for f in filas_fechables if (f.baja or 0.0) >= 0.0]
-    descartadas = len(filas_fechables) - len(filas)
-    if len(filas) < MIN_TRAIN_SAMPLES:
-        log.warning("baja_model_insufficient_data", n=len(filas), min=MIN_TRAIN_SAMPLES)
-        return {"status": "datos_insuficientes", "n": len(filas)}
-
-    halflife = float(getattr(settings, "ML_BAJA_HALFLIFE_MESES", 18.0))
-    n_folds = int(getattr(settings, "ML_BAJA_FOLDS", 3))
-    n_combos = int(getattr(settings, "ML_BAJA_SEARCH_COMBOS", 8))
-    usar_conformal = bool(getattr(settings, "ML_BAJA_CONFORMAL", True))
-
     cat_mask = [col in CATEGORICAL_COLUMNS for col in FEATURE_COLUMNS]
     # Cuándo pasó a ser observable la etiqueta de cada fila: sin esto los folds
     # se cortan por la publicación y el train ve bajas del futuro.
     fechas_label, fechas_label_invalidas = sanear_fechas_label(
         _fechas_adjudicacion(hasta, por_lote=True) if por_lote else _fechas_adjudicacion(hasta)
     )
-    folds = _folds_rolling(filas, valid_meses, n_folds, fechas_label)
-    hiper, n_explorados = _buscar_hiper(folds, cat_mask, n_combos, halflife)
+    folds = _folds_rolling(prep.filas, valid_meses, cfg.n_folds, fechas_label)
+    hiper, n_explorados = _buscar_hiper(folds, cat_mask, cfg.n_combos, cfg.halflife)
 
-    # Bloque de calibración: el trozo inmediatamente anterior al último fold de
-    # validación. El ajuste final no lo ve, así que el offset conformal y la
-    # cobertura reportada no se miden sobre los mismos datos.
     train_final, valid_final = folds[-1]
-    calibracion: list[FilaDataset] = []
-    if usar_conformal and len(train_final) >= MIN_TRAIN_SAMPLES:
-        corte_cal = _fecha_dt(valid_final[0].fecha) - timedelta(days=valid_meses * 30)
-        # Mismo criterio asimétrico que los folds: ajusta lo que ya estaba
-        # etiquetado en el corte y calibra sobre lo publicado después. Con el
-        # corte por publicación en los dos lados, el offset conformal se medía
-        # con un modelo que había visto bajas posteriores a su propio corte.
-        ajuste = [f for f in train_final if _fecha_label(f, fechas_label) < corte_cal]
-        candidata = [f for f in train_final if _fecha_dt(f.fecha) >= corte_cal]
-        if len(ajuste) >= MIN_TRAIN_SAMPLES and len(candidata) >= _MIN_VALID_SAMPLES:
-            train_final, calibracion = ajuste, candidata
-
-    X_train_completa, categorias = _codificar(train_final)
-    # Cobertura de features: una columna sin un solo valor observado en el
-    # train no se puede binear y tumbaba el ajuste entero. Se descarta aquí,
-    # se registra en la metadata del modelo (para que `predict` recorte igual)
-    # y se reporta en las métricas.
-    mask_features, features_descartadas = _columnas_observadas(X_train_completa)
-    if features_descartadas:
-        log.warning(
-            "baja_model_features_sin_cobertura",
-            descartadas=features_descartadas,
-            n_train=len(train_final),
-        )
-    features_usadas = [
-        col for col, keep in zip(FEATURE_COLUMNS, mask_features, strict=True) if keep
-    ]
-    X_train = _aplicar_mascara(X_train_completa, mask_features)
-    cat_mask_usadas = _filtrar(cat_mask, mask_features)
-    y_train = _y_de(train_final)
-    pesos = _pesos_recencia(train_final, halflife)
-    modelos: dict[float, Any] = {
-        q: _fit_quantil(q, X_train, y_train, pesos, cat_mask_usadas, hiper) for q in QUANTILES
-    }
-    clasificador = _fit_sin_baja(X_train, y_train, pesos, cat_mask_usadas)
-    prevalencia_train = float(np.mean(y_train < UMBRAL_SIN_BAJA))
-
-    media_global = float(y_train.mean())
-    offsets = (0.0, 0.0)
-    if calibracion:
-        X_cal_completa, _ = _codificar(calibracion, categorias)
-        X_cal = _aplicar_mascara(X_cal_completa, mask_features)
-        pred_cal = {q: np.clip(modelos[q].predict(X_cal), 0.0, _BAJA_MAX) for q in QUANTILES}
-        offsets = _offsets_conformal_por_lado(
-            np.minimum(pred_cal[0.10], pred_cal[0.50]),
-            np.maximum(pred_cal[0.90], pred_cal[0.50]),
-            _y_de(calibracion),
-        )
-
-    # Métricas por fold con los hiperparámetros elegidos. El último fold se
-    # evalúa con el modelo que se va a serializar (no con uno reajustado sobre
-    # más datos): si el bloque de calibración se separó del train, reajustar
-    # daría métricas de un modelo distinto del que se guarda.
-    por_fold: list[dict[str, float]] = []
-    for i, (train, valid) in enumerate(folds):
-        if i == len(folds) - 1:
-            X_va_completa, _ = _codificar(valid, categorias)
-            X_va = _aplicar_mascara(X_va_completa, mask_features)
-            por_fold.append(
-                _metricas_fold(
-                    modelos,
-                    valid,
-                    X_va,
-                    media_global,
-                    float(np.median(y_train)),
-                    offsets,
-                    clasificador,
-                    prevalencia_train,
-                )
-            )
-            continue
-        X_tr_completa, cats_f = _codificar(train)
-        X_va_completa, _ = _codificar(valid, cats_f)
-        mask_f, _descartadas_f = _columnas_observadas(X_tr_completa)
-        X_tr = _aplicar_mascara(X_tr_completa, mask_f)
-        X_va = _aplicar_mascara(X_va_completa, mask_f)
-        y_tr = _y_de(train)
-        pesos_f = _pesos_recencia(train, halflife)
-        modelos_f = {
-            q: _fit_quantil(
-                q,
-                X_tr,
-                y_tr,
-                pesos_f,
-                _filtrar(cat_mask, mask_f),
-                hiper,
-            )
-            for q in QUANTILES
-        }
-        por_fold.append(
-            _metricas_fold(
-                modelos_f,
-                valid,
-                X_va,
-                float(y_tr.mean()),
-                float(np.median(y_tr)),
-                offsets,
-                _fit_sin_baja(X_tr, y_tr, pesos_f, _filtrar(cat_mask, mask_f)),
-                float(np.mean(y_tr < UMBRAL_SIN_BAJA)),
-            )
-        )
-
-    def _media(clave: str) -> float:
-        return round(sum(f[clave] for f in por_fold) / len(por_fold), 5)
-
-    def _desv(clave: str) -> float:
-        valores = [f[clave] for f in por_fold]
-        m = sum(valores) / len(valores)
-        return round(math.sqrt(sum((v - m) ** 2 for v in valores) / len(valores)), 5)
-
-    mejora = _media("mejora_relativa")
-    cobertura = _media("cobertura_intervalo_80")
-    # P(sin baja) solo se sirve si bate a la prevalencia en la media de folds:
-    # una probabilidad peor que la constante engaña más que no darla. No
-    # gatea el intervalo: es una salida aparte.
-    prob_util = clasificador is not None and _media("brier_sin_baja") < _media(
-        "brier_sin_baja_constante"
+    ajuste = _ajustar_y_calibrar(
+        train_final,
+        valid_final,
+        cat_mask=cat_mask,
+        hiper=hiper,
+        halflife=cfg.halflife,
+        valid_meses=valid_meses,
+        fechas_label=fechas_label,
+        usar_conformal=cfg.usar_conformal,
     )
-    metricas: dict[str, Any] = {
-        "mae_p50": _media("mae_p50"),
-        "mae_baseline": _media("mae_baseline"),
-        "mejora_relativa": mejora,
-        "pinball_p10": _media("pinball_p10"),
-        "pinball_p50": _media("pinball_p50"),
-        "pinball_p50_baseline": _media("pinball_p50_baseline"),
-        "pinball_p90": _media("pinball_p90"),
-        "mae_mediana_constante": _media("mae_mediana_constante"),
-        "cobertura_intervalo_80": cobertura,
-        "fallo_inferior": _media("fallo_inferior"),
-        "fallo_inferior_con_empates": _media("fallo_inferior_con_empates"),
-        "fallo_superior": _media("fallo_superior"),
-        "fallo_superior_con_empates": _media("fallo_superior_con_empates"),
-        "prevalencia_sin_baja": _media("prevalencia_sin_baja"),
-        "brier_sin_baja": _media("brier_sin_baja"),
-        "brier_sin_baja_constante": _media("brier_sin_baja_constante"),
-        "prob_sin_baja_util": prob_util,
-        "mae_p50_std_folds": _desv("mae_p50"),
-        "cobertura_std_folds": _desv("cobertura_intervalo_80"),
-        "n_folds": len(por_fold),
-        "n_train": len(train_final),
-        "n_valid": len(valid_final),
-        "n_calibracion": len(calibracion),
-        "n_descartadas_negativas": descartadas,
-        # Filas que no entraron por tener una fecha que no parsea, y entradas
-        # del mapa de fechas de adjudicación ignoradas por lo mismo. Un
-        # descarte silencioso creciendo sin que nadie lo mire sería el mismo
-        # problema que abortaba el entrenamiento, solo que en diferido.
-        "n_descartadas_fecha_invalida": descartadas_fecha,
-        "n_fechas_label_invalidas": fechas_label_invalidas,
-        # Features que llegaron enteras a NaN al train final y quedaron fuera
-        # del ajuste (ver `_columnas_observadas`).
-        "features_descartadas_sin_cobertura": features_descartadas,
-        "n_features_usadas": len(features_usadas),
-        "conformal_offset_inf": round(offsets[0], 5),
-        "conformal_offset_sup": round(offsets[1], 5),
-        "hiper": hiper,
-        "hiper_explorados": n_explorados,
-        "halflife_meses": halflife,
-        "valid_desde": valid_final[0].fecha,
-        "valid_hasta": valid_final[-1].fecha,
-        # Cardinalidad efectiva por columna categórica: es la métrica que se
-        # acercó al techo de 255 sin que nadie la mirara hasta que reventó.
-        "categorias": {col: len(categorias[col]) for col in CATEGORICAL_COLUMNS},
-        "dataset_sha256": huella_dataset(
-            [
-                (f.licitacion_id, f.lote_numero, f.fecha, round(float(f.baja or 0.0), 6))
-                for f in filas
-            ]
-        ),
-        "n_dataset": len(filas),
-        "n_por_fuente": dict(Counter(str(f.features.get("fuente")) for f in filas)),
-    }
-    metricas.update(_comparar_con_activa(nombre_modelo, valid_final, por_fold[-1]["mae_p50"]))
-
-    # Gate de promoción (S6.4). Los dos criterios del RFC —mejora relativa y
-    # cobertura en rango— siguen siendo condición necesaria y entran como
-    # `motivos_extra`; lo que añade `evaluar_promocion_predictiva` es la
-    # comparación que faltaba: la mejora absoluta contra la dispersión de
-    # `mae_p50` entre folds. Sin ella, v2 mejoraba 0.005 con una dispersión de
-    # 0.0129 y "mejora un 3,3%" sonaba a resultado.
-    from services.ml.promotion import evaluar_promocion_predictiva
-
-    motivos_rfc: list[str] = []
-    if metricas.get("mejora_sobre_activa") is not None and metricas["mejora_sobre_activa"] <= 0:
-        motivos_rfc.append(
-            f"no mejora a la versión activa en el mismo bloque de validación "
-            f"(mae_p50 {por_fold[-1]['mae_p50']:.5f} vs {metricas['mae_p50_activa']:.5f})"
-        )
-    if mejora < MEJORA_MINIMA_RELATIVA:
-        motivos_rfc.append(
-            f"mejora relativa {mejora:.4f} < {MEJORA_MINIMA_RELATIVA} (criterio RFC 20260611-2)"
-        )
-    motivos_rfc.extend(motivos_cobertura(metricas))
-
-    decision = evaluar_promocion_predictiva(
-        metrica=metricas["mae_p50"],
-        baseline=metricas["mae_baseline"],
-        dispersion=metricas["mae_p50_std_folds"],
-        nombre_metrica="mae_p50",
-        mejor_es_mayor=False,
-        motivos_extra=motivos_rfc,
+    por_fold = _evaluar_folds(
+        folds,
+        ajuste,
+        cat_mask=cat_mask,
+        hiper=hiper,
+        halflife=cfg.halflife,
     )
-    metricas.update(decision.as_dict())
-    cumple = decision.promocionable
+    metricas, decision, prob_util = _resumir_y_decidir(
+        nombre_modelo=nombre_modelo,
+        prep=prep,
+        fechas_label_invalidas=fechas_label_invalidas,
+        ajuste=ajuste,
+        valid_final=valid_final,
+        por_fold=por_fold,
+        hiper=hiper,
+        n_explorados=n_explorados,
+        halflife=cfg.halflife,
+    )
     if activar is None:
-        activar = bool(getattr(settings, "ML_PRED_AUTO_ACTIVATE", False)) and cumple
+        activar = bool(getattr(settings, "ML_PRED_AUTO_ACTIVATE", False)) and decision.promocionable
 
-    modelo = BajaModel(
-        modelos,
-        categorias,
-        metadata={
-            # Layout completo con el que se construyó la matriz (lo verifica
-            # `verificar_features` contra FEATURE_COLUMNS).
-            "feature_columns": list(FEATURE_COLUMNS),
-            # Subconjunto que el ajuste llegó a ver: `predict` recorta por él.
-            "feature_columns_usadas": features_usadas,
-            "feature_columns_descartadas": features_descartadas,
-            "conformal_offset_inf": offsets[0],
-            "conformal_offset_sup": offsets[1],
-            "prob_sin_baja_util": prob_util,
-            "metrics": metricas,
-            # Granularidad del target: un artefacto por lote servido como
-            # agregado (o al revés) predeciría otra magnitud sin error visible.
-            "granularidad": "lote" if por_lote else "expediente",
-        },
-        clasificador_sin_baja=clasificador,
+    return _guardar_y_registrar(
+        nombre_modelo=nombre_modelo,
+        por_lote=por_lote,
+        model_path=model_path,
+        ajuste=ajuste,
+        metricas=metricas,
+        decision=decision,
+        prob_util=prob_util,
+        activar=bool(activar),
     )
-    # Nombre por contenido: con la ruta fija, el reentrenamiento pisaba en la
-    # Release (`--clobber`) el asset de la versión activa y `ml-scoring` caía
-    # con `ModelArtifactMismatch` hasta que alguien activara la nueva.
-    from services.ml.model_artifacts import rename_to_content_address
-
-    path, sha256 = rename_to_content_address(modelo.save(model_path))
-
-    from db.model_registry import register_version
-
-    version = register_version(
-        name=nombre_modelo,
-        path=str(path),
-        sha256=sha256,
-        metrics=metricas,
-        n_samples=len(train_final),
-        activate=bool(activar),
-        # La nota **es** el motivo, con su número. Antes decía "NO bate
-        # baseline — no activar" para cualquier rechazo, así que quien miraba
-        # `model_versions` tenía que recalcular a mano por qué.
-        notes=decision.promotion_reason,
-    )
-    log.info(
-        "baja_model_trained",
-        modelo=nombre_modelo,
-        version=version,
-        activado=bool(activar),
-        cumple_criterios=cumple,
-        **{k: v for k, v in metricas.items() if isinstance(v, int | float)},
-    )
-    return {
-        "status": "ok",
-        "version": version,
-        "activado": bool(activar),
-        "cumple_criterios": cumple,
-        "path": str(path),
-        **metricas,
-    }
 
 
 def _comparar_con_activa(

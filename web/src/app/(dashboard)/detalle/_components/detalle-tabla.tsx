@@ -1,6 +1,5 @@
 "use client";
 
-import type * as React from "react";
 import type { SortingState } from "@tanstack/react-table";
 import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
@@ -10,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { MergedRow } from "../_hooks/detalle-table-model";
-import { COLUMNAS_DE_DATO, COLUMNS, TABLE_MIN_WIDTH } from "./detalle-columnas";
+import { ANCHO_MINIMO_TABLA, COLUMNAS_DE_DATO, COLUMNS } from "./detalle-columnas";
 import { DetalleFila } from "./detalle-fila";
 
 /**
@@ -131,7 +130,6 @@ export interface DetalleTablaProps {
   ccaas: string[];
   tecnologias: string[];
   compact: boolean;
-  rowHeight: number;
   onOpen: (index: number, id: string) => void;
   onToggleSelect: (id: string) => void;
   onToggleCcaa: (ccaa: string) => void;
@@ -156,15 +154,14 @@ export function DetalleTabla(props: DetalleTablaProps) {
   return (
     <div className="relative min-h-0 flex-1 overflow-auto">
       <div
-        style={{ "--ancho-tabla": `${TABLE_MIN_WIDTH}px` } as React.CSSProperties}
         // En móvil la barra de selección mide dos líneas y flota sobre las
         // últimas filas: el relleno deja desplazar la última tarjeta por encima.
-        className={cn("md:min-w-(--ancho-tabla)", haySeleccion && "max-md:pb-32")}
+        className={cn(ANCHO_MINIMO_TABLA, haySeleccion && "max-md:pb-32")}
       >
         <table className="w-full table-fixed border-collapse max-md:block">
           <colgroup className="max-md:hidden">
             {COLUMNS.map((column) => (
-              <col key={column.key} style={{ width: column.width }} />
+              <col key={column.key} className={column.ancho} />
             ))}
           </colgroup>
           <DetalleCabecera
@@ -195,7 +192,6 @@ export function DetalleTabla(props: DetalleTablaProps) {
                   ccaaOn={row.ccaa ? props.ccaas.includes(row.ccaa) : false}
                   tecOn={row.tecnologia ? props.tecnologias.includes(row.tecnologia) : false}
                   compact={props.compact}
-                  rowHeight={props.rowHeight}
                   atenuada={estado.refrescando}
                   onOpen={props.onOpen}
                   onToggleSelect={props.onToggleSelect}

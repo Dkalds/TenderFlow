@@ -24,6 +24,7 @@ mínimo: el mismo criterio que el resto del producto.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -227,10 +228,12 @@ def construir_batallas(
     )
 
 
-def _entero(valor: Any) -> int | None:
+def _entero(valor: object) -> int | None:
+    if not isinstance(valor, int | float | str | Decimal):
+        return None
     try:
-        return int(valor) if valor is not None else None
-    except (TypeError, ValueError):
+        return int(valor)
+    except ValueError:
         return None
 
 
@@ -250,11 +253,13 @@ class CeldaCorte(BaseModel):
     importe_total: float | None = None
 
 
-def tramo_de(importe: Any) -> str | None:
+def tramo_de(importe: object) -> str | None:
     """El tramo de un importe, o ``None`` si no hay importe."""
+    if not isinstance(importe, int | float | str | Decimal):
+        return None
     try:
         valor = float(importe)
-    except (TypeError, ValueError):
+    except ValueError:
         return None
     for etiqueta, minimo, maximo in TRAMOS_IMPORTE:
         if valor >= minimo and (maximo is None or valor < maximo):
