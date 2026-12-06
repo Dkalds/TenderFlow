@@ -254,6 +254,17 @@ Alta, una sola vez (**acción humana pendiente**):
 Es un check distinto del de `ALERTMANAGER_WEBHOOK_URL`: dos URL, dos cosas
 vigiladas.
 
+GitHub no solo retrasa los `schedule`: con carga los descarta. Medido el
+2026-12-06, `scrape-daily.yml` recibía 2,32 de sus 6 pasadas diarias (hueco
+máximo 35,9 h) y `healthcheck.yml` 2,06 de 4 (28,9 h). Desde ese día
+`rescate-turnos.yml` corre cada hora (minuto 41), mira cuándo arrancó el
+último run de cada uno y lo relanza por `workflow_dispatch` si pasa de 6 h
+(`scrape-daily`) o de 8 h (`healthcheck`), con la anotación «Turno perdido
+relanzado» (`scheduler/rescate_turnos.py`). Un workflow deshabilitado en la
+pestaña Actions no se relanza. Su propio cron también es un
+`schedule`: si GitHub lo descarta durante horas, lo que avisa es el latido de
+arriba.
+
 ---
 
 ## 4. `alert_delivery_failed_total`: dónde se mira

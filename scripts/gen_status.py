@@ -11,7 +11,8 @@ mentir.
 
 La excepción es la línea «Último descenso» de cada ratchet: la tendencia no
 está en el árbol, así que se lee del ``docs/STATUS.md`` que se va a
-sobrescribir (ver ``_tendencia``).
+sobrescribir (ver ``_tendencia``) o, si ya no la tiene, del último commit
+(ver ``_status_previo``).
 
 Uso::
 
@@ -23,6 +24,8 @@ from __future__ import annotations
 
 import difflib
 import re
+import shutil
+import subprocess  # nosec B404 - solo `git show` con argv fijo
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -79,6 +82,7 @@ def _capas_ratchet() -> tuple[list[str], tuple[str, ...]]:
 
 
 _DESCENSO = re.compile(r"^Último descenso: .*$", re.MULTILINE)
+_DESCENSO_FECHADO = re.compile(r"^Último descenso: \d", re.MULTILINE)
 
 
 def _tendencia(previo: str, titulo: str, valor: int, hoy: str) -> str:
@@ -95,6 +99,30 @@ def _tendencia(previo: str, titulo: str, valor: int, hoy: str) -> str:
         return f"Último descenso: {hoy} (desde {antes.group(1)})"
     linea = _DESCENSO.search(seccion)
     return linea.group(0) if linea else "Último descenso: sin registrar"
+
+
+def _status_previo() -> str:
+    """El STATUS.md que se va a sobrescribir o, si no trae ningún descenso fechado, el del último commit.
+
+    Es la única memoria de la tendencia. Regenerarlo después de borrarlo, que es
+    como se suele resolver un conflicto en un fichero generado, la perdía entera:
+    en #832 las tres líneas pasaron a «sin registrar» y el 5 → 0 de capas no se
+    anotó. Un fichero con todas en «sin registrar» cuenta como perdido: si el
+    commit tampoco trae fechas, leer uno u otro da lo mismo.
+    """
+    actual = _OUT.read_text(encoding="utf-8") if _OUT.exists() else ""
+    git = shutil.which("git")
+    if _DESCENSO_FECHADO.search(actual) or git is None:
+        return actual
+    commiteado = subprocess.run(  # nosec B603 - argv fijo, sin shell
+        [git, "show", "HEAD:docs/STATUS.md"],
+        cwd=_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    return commiteado.stdout if commiteado.returncode == 0 else actual
 
 
 def _superficie_ratchet() -> tuple[int, int]:
@@ -145,7 +173,7 @@ def render() -> str:
     whitelist = _tid251_whitelist()
     endpoints = _endpoints()
     hoy = datetime.now(UTC).date().isoformat()
-    previo = _OUT.read_text(encoding="utf-8") if _OUT.exists() else ""
+    previo = _status_previo()
     tid251 = "## Ratchet TID251 — acceso directo a BD fuera de repositories"
     user_key = "## Ratchet `user_key` — identidad derivada del correo (D18, fase 1)"
     capas_titulo = "## Ratchet de capas — imports contra el orden de paquetes"

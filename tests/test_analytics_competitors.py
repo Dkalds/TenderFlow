@@ -276,18 +276,20 @@ def test_grouping_joins_same_normalized_name_with_distinct_nifs_safely():
     assert competitor.es_agrupacion is True
 
 
-def test_grouping_does_not_join_distinct_names_through_placeholder_nif():
+@pytest.mark.parametrize("nif", ["N/A", "0", "999999999", "*****0413**"])
+def test_grouping_does_not_join_distinct_names_through_placeholder_nif(nif: str):
+    """Relleno y enmascarado, los medidos el 2026-12-01 en adjudicaciones."""
     rows = [
         {
             "licitacion_id": "L-EMPTY-NIF-1",
             "nombre": "Empresa Norte, S.L.",
-            "nif": "N/A",
+            "nif": nif,
             "importe_adjudicado": 10000.0,
         },
         {
             "licitacion_id": "L-EMPTY-NIF-2",
             "nombre": "Empresa Sur, S.L.",
-            "nif": "N/A",
+            "nif": nif,
             "importe_adjudicado": 20000.0,
         },
     ]

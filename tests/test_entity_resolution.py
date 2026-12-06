@@ -559,6 +559,25 @@ def test_identificador_extranjero_sigue_casando_por_nif(db):
     assert stats.linked_nif == 1
 
 
+def test_nif_de_relleno_no_junta_licitadores_distintos(db):
+    """El NIF ``0`` reunía 106 adjudicaciones con 36 nombres en una empresa (2026-12-01)."""
+    from db.database import connect
+    from services.entity_resolution import resolve_unlinked_adjudicaciones
+
+    setup_lic(db, "LIC-001")
+    setup_lic(db, "LIC-002")
+    insert_adj(db, "ACME Consulting S.L.", nif="0", lic_id="LIC-001")
+    insert_adj(db, "Otra Empresa S.A.", nif="0", lic_id="LIC-002")
+    stats = resolve_unlinked_adjudicaciones()
+
+    assert stats.nif_relleno == 2
+    assert stats.created == 2
+    assert stats.linked_nif == 0
+    with connect() as c:
+        nifs = {r[0] for r in c.execute("SELECT nif_canonico FROM empresas").fetchall()}
+    assert "0" not in nifs
+
+
 # ---------------------------------------------------------------------------
 # Viajes a la BD por lote
 # ---------------------------------------------------------------------------

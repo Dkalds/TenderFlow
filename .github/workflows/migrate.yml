@@ -255,7 +255,7 @@ jobs:
           set -euo pipefail
           en_curso="$RUNNER_TEMP/en_curso.txt"
           : > "$en_curso"
-          for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml ml-scoring.yml; do
+          for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml ml-scoring.yml pliegos.yml; do
             for estado in in_progress queued; do
               gh api "repos/$REPO/actions/workflows/$wf/runs?status=$estado&per_page=5" \
                 --jq '.workflow_runs[] | "\(.name): \(.html_url)"' >> "$en_curso"

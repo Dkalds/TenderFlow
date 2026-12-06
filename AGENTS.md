@@ -124,9 +124,10 @@ El mapa detallado, entry points y documentación por paquete viven en
     scheduler < api < mcp_server`. Un paquete importa de sí mismo y de los que
     tiene por debajo; además ni `api/` ni `mcp_server/` importan de `scraper/`,
     y `mcp_server/` no importa de `api/`. Un import dentro de una
-    función cuenta igual. `scripts/check_layers.py` es un ratchet: las
-    violaciones heredadas están congeladas y **no se le añaden entradas** —si
-    dos capas necesitan la misma pieza, la pieza baja.
+    función cuenta igual. `scripts/check_layers.py` es un ratchet cuya lista
+    de violaciones heredadas (`CONGELADAS`) ya está vacía, y **no se le añaden
+    entradas** —si dos capas necesitan la misma pieza, la pieza baja, o se
+    invierte la dependencia.
 
 ---
 
@@ -141,7 +142,7 @@ El mapa detallado, entry points y documentación por paquete viven en
 7. **Pre-commit obligatorio**: ruff + mypy + bandit + codespell + gitleaks + detect-secrets + `check-agent-docs` corren en cada commit (`.pre-commit-config.yaml` es la lista vigente). No bypassear con `--no-verify`.
 8. **Frontend siempre vía API**: `web/` no accede a `db.*` ni a la capa Python de servicios de forma directa; consume `api/` mediante HTTP/OpenAPI y contratos tipados. Código nuevo **debe** respetar este invariante.
 9. **Un solo plano de orquestación por entorno**: los planos GitHub Actions y APScheduler nunca corren activos contra la misma BD (ADR-012). Variable `SCHEDULER_PLANE` declara el dueño.
-10. **Todo el SQL vive en `db/`** (ADR-022). `db/repositories/*` (clases) y `db/*.py` (funciones de módulo) son el mismo estrato; ninguno se migra al otro por estilo. SQL nuevo fuera de `db/` está prohibido. El ratchet TID251 mantiene congeladas las violaciones legacy en `services/`, `api/`, `scheduler/`, `scraper/` y `scripts/`: su whitelist solo puede encoger. También prohíbe abrir `db.connection.connect`/`connect_read` o sus alias en `db.database` fuera de esa whitelist. Los fragmentos SQL constantes viven en `db/sql_fragments.py`; `services/` los importa de allí e interpola con `# noqa: S608` justificado inline. El conteo vigente está en [docs/STATUS.md](docs/STATUS.md).
+10. **Todo el SQL vive en `db/`** (ADR-022). `db/repositories/*` (clases) y `db/*.py` (funciones de módulo) son el mismo estrato; ninguno se migra al otro por estilo. SQL nuevo fuera de `db/` está prohibido. El ratchet TID251 lo hace cumplir: su whitelist de violaciones legacy (`[tool.ruff.lint.per-file-ignores]` en `pyproject.toml`) ya está vacía —solo quedan `db/**` y `tests/*`, exentos por diseño— y **no se le añaden entradas**. También prohíbe abrir `db.connection.connect`/`connect_read` o sus alias en `db.database` fuera de `db/` y `tests/`. Los fragmentos SQL constantes viven en `db/sql_fragments.py`; `services/` los importa de allí e interpola con `# noqa: S608` justificado inline. El conteo vigente está en [docs/STATUS.md](docs/STATUS.md).
 
     **Quién puede llamar a `db/`** (ADR-024): este invariante gobierna *dónde vive el SQL*, no *qué capa invoca persistencia*. `services/` es biblioteca de dominio, no frontera obligatoria. La regla vigente es **CRUD simple → `db.*` directo (incluido desde `api/routes/`); regla de negocio o transformación de dominio → `services/`**. No refactorices un passthrough (leer por id, listar paginado, log de auditoría, crear/revocar sesión) para meterle una capa de servicio que no transforma nada.
 

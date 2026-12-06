@@ -185,6 +185,8 @@ ejecución que ya está corriendo; si hay una, esperar a que termine.
    - `ML scoring predicciones` (`ml-scoring.yml`)
 
    No tocar `pliegos.yml`, `ml-entrenar.yml` (modelo `predictivos`) ni `healthcheck.yml`.
+   Tampoco `rescate-turnos.yml`: no relanza un workflow deshabilitado, y sigue
+   rescatando `healthcheck.yml`.
 2. **Encender el worker.** Render → `tenderflow-worker` → Environment →
    `SCHEDULER_PLANE = worker` → Save. Render redespliega el servicio.
 3. **Verificar en los logs**, en este orden:
@@ -267,6 +269,10 @@ En un PR aparte y con CI verde:
 - `scrape-daily.yml`: quitar el bloque `schedule:`.
 - `ml-scoring.yml`: quitar `schedule:` **y** `workflow_run:` (se encadenaba a
   `scrape-daily`).
+- `rescate-turnos.yml`: quitar `scrape-daily.yml=N` de su comando. Habilitado
+  y sin `schedule:`, el rescate lo encolaría cada pocas horas con el worker
+  escribiendo (ADR-012); `tests/test_unit_rescate_turnos.py` falla mientras
+  el comando nombre un workflow sin `schedule:`.
 - Dejar en los dos el `workflow_dispatch:` para poder lanzarlos a mano, y
   volver a habilitarlos en la UI de Actions.
 

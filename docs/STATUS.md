@@ -41,14 +41,14 @@ Generado: 2026-12-02
 
 **0 archivos** en whitelist (solo puede decrecer).
 
-Último descenso: sin registrar
+Último descenso: 2026-11-19 (desde 2)
 
 
 ## Ratchet `user_key` — identidad derivada del correo (D18, fase 1)
 
 **28 ficheros** de producción usan `user_key` (lista congelada: 28; solo puede decrecer).
 
-Último descenso: sin registrar
+Último descenso: 2026-11-24 (desde 29)
 
 `scripts/check_user_key_ratchet.py` falla ante un fichero nuevo que la use. Llega a cero con T4, que migra a `user_id` con columna doble y lectura dual; hasta entonces cambiar de correo pierde los datos que cuelgan de esa clave. No cuenta `tests/` ni `db/alembic/versions/`.
 
@@ -56,7 +56,7 @@ Generado: 2026-12-02
 
 **0 imports** van de una capa a otra superior (lista congelada; solo puede decrecer).
 
-Último descenso: sin registrar
+Último descenso: 2026-12-02 (desde 5)
 
 `scripts/check_layers.py` falla ante uno nuevo, también si está dentro de una función. Orden, de abajo arriba: `config < observability < shared < llm < db < services < scraper < scheduler < api < mcp_server`.
 

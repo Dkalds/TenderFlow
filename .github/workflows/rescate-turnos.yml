@@ -1,0 +1,56 @@
+name: Rescate de turnos programados
+
+on:
+  schedule:
+    # Cada hora, lejos del minuto 0. GitHub retrasa y descarta los `schedule`
+    # con carga (scheduler/rescate_turnos.py tiene la medida): del 2026-11-06 al
+    # 12-06 `scrape-daily.yml` corrió 2,32 de sus 6 turnos diarios y
+    # `healthcheck.yml` 2,06 de 4. Este también puede perder turnos, pero
+    # basta con que llegue uno de cada pocos para que nada pase un día parado.
+    - cron: "41 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  # Para encolar los workflows por `workflow_dispatch` (shared/github_actions.py):
+  # es uno de los dos eventos que `github.token` sí puede disparar.
+  actions: write
+
+concurrency:
+  group: rescate-turnos
+  cancel-in-progress: true
+
+jobs:
+  rescate:
+    # Lanzado a mano desde otra rama, encolaría el scrape-daily.yml de esa rama
+    # contra producción: el rescate solo corre sobre master.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # Umbral en horas desde el último run, de cualquier evento y estado: dos
+      # horas más que el intervalo del cron de cada uno (4 h y 6 h), para no
+      # adelantarse a un turno que GitHub solo ha retrasado. Si aun así llega
+      # tarde, corren dos pasadas seguidas: coste de runner, no de datos
+      # (scheduler/rescate_turnos.py). Sin DATABASE_URL: solo habla con la API
+      # de GitHub. Solo se rescatan workflows con `schedule:` (lo comprueba
+      # tests/test_unit_rescate_turnos.py).
+      - name: Relanzar los turnos perdidos
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LOG_FORMAT: json
+        run: python -m scheduler.rescate_turnos scrape-daily.yml=6 healthcheck.yml=8

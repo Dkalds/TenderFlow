@@ -1,8 +1,8 @@
 """Qué commit corre el plano de datos: el último de la rama que casa con la BD.
 
-``scrape-daily.yml`` y ``ml-scoring.yml`` hacen checkout de ``master``, y
+``scrape-daily.yml``, ``ml-scoring.yml`` y ``pliegos.yml`` hacen checkout de ``master``, y
 ``migrate.yml`` es manual a propósito. Hasta 2026-12 un merge con migración
-dejaba esos dos workflows parados en el preflight de schema
+dejaba esos workflows parados en el preflight de schema
 (``python -m db.schema_revision``) hasta que alguien migraba: del 2026-11-26 al
 12-01 la ingesta no escribió una fila con ``behind (v191 < v195)``. Este módulo
 elige, antes del preflight, el commit **más nuevo** de la historia del checkout
@@ -12,7 +12,7 @@ workflow cambia a ese commit y el preflight, que sigue siendo el único gate,
 confirma la alineación o falla cerrado. Por qué esto y no el commit que sirve la
 API está en ADR-041.
 
-CLI (lo invocan los dos workflows antes del preflight)::
+CLI (lo invocan los tres workflows antes del preflight)::
 
     python -m scheduler.generacion_compatible --workflow .github/workflows/scrape-daily.yml
 

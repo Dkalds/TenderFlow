@@ -746,8 +746,6 @@ src/__tests__/voz-de-la-interfaz.test.ts` (6 casos).
 - `equipo/_components/anadir-miembro-form.tsx` conserva una caja de borde
   discontinuo. La regla 10 de la casa solo lo prohíbe en los vacíos; queda a
   criterio del dueño.
-- **F55**: `mfa_required` en `AuthUser` solo si el backend lo manda en
-  `/auth/me`.
 
 **Sin verificar en la rama** (hacen falta una build o un backend sembrado):
 

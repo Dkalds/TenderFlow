@@ -13,7 +13,8 @@ from db.repositories.adjudicaciones import LIMITE_COMPETIDORES
 from db.sql_fragments import TOLERANCIA_SOBRECOSTE
 from observability.logging import get_logger
 from services.adjudicaciones import load_for_competitors
-from services.normalization import normalize_nif, parse_ute_members
+from services.normalization import nif_de_relleno, normalize_nif, parse_ute_members
+from shared.normalization import NIF_TEXTOS_DE_RELLENO
 
 log = get_logger(__name__)
 
@@ -136,9 +137,7 @@ class CompetitorResult(BaseModel):
 
 
 _GROUP_KEY = "_competitor_key"
-_INVALID_NIF_KEYS = frozenset(
-    {"N/A", "NA", "NULL", "NONE", "NOCONSTA", "SINCIF", "DESCONOCIDO", "000000000"}
-)
+_INVALID_NIF_KEYS = NIF_TEXTOS_DE_RELLENO | {"000000000"}
 
 # Curated fallback while the ``grupos_empresariales`` master is populated.
 # Only verified tax IDs are grouped: a shared word in a company name is not a
@@ -280,6 +279,11 @@ def _prepare_company_identity(df: pd.DataFrame) -> pd.DataFrame:
     prepared["_raw_nif"] = _optional_text_column(prepared, "nif")
     prepared["_master_nif"] = _optional_text_column(prepared, "empresa_nif_master")
     effective_nif = prepared["_master_nif"].combine_first(prepared["_raw_nif"])
+    # `0` o `*****0413**` no identifican a nadie: como clave juntaban licitadores
+    # distintos en un competidor. Fuera antes de la clave y del SQL de identidad,
+    # cuya lista de placeholders es literal y no ve el enmascarado.
+    de_relleno = effective_nif.map(lambda v: isinstance(v, str) and nif_de_relleno(v))
+    effective_nif = effective_nif.mask(de_relleno.astype(bool))
     prepared["_nif_key"] = _normalise_nif_keys(effective_nif)
     prepared["_corporate_group_name"] = _corporate_group_name(prepared)
 
