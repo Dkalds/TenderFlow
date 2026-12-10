@@ -7,6 +7,8 @@ vez de entrenar dentro de un runner que no puede publicar el artefacto.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import patch
 
@@ -20,12 +22,18 @@ _URL = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/ml-entr
 class _Respuesta:
     """Doble mínimo de ``PinnedHttpsResponse``."""
 
-    def __init__(self, status_code: int) -> None:
+    def __init__(self, status_code: int, cuerpo: object = None) -> None:
         self.status_code = status_code
+        self._cuerpo = json.dumps(cuerpo).encode()
 
     def raise_for_status(self) -> None:
         if self.status_code >= 300:
             raise RuntimeError(f"Pinned HTTPS response status {self.status_code}")
+
+    def iter_content(self) -> Iterator[bytes]:
+        # Dos trozos: el cuerpo no tiene por qué llegar entero en uno.
+        mitad = len(self._cuerpo) // 2
+        yield from (self._cuerpo[:mitad], self._cuerpo[mitad:])
 
     def __enter__(self) -> _Respuesta:
         return self
@@ -106,3 +114,89 @@ def test_una_rama_con_barra_es_un_ref_valido() -> None:
 
     assert aceptado is True
     assert json.loads(request.call_args.kwargs["body"]) == {"ref": "claude/una-rama"}
+
+
+# --- ultimo_run: cuándo corrió un workflow por última vez -------------------
+
+_URL_RUNS = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/scrape-daily.yml/runs?per_page=1"
+_TOKEN = "t0k3n"
+
+
+def _ultimo(respuesta: Any, token: str = _TOKEN) -> tuple[datetime | None, Any]:
+    with patch.object(github_actions, "pinned_https_request", side_effect=respuesta) as request:
+        cuando = github_actions.ultimo_run("Dkalds/TenderFlow", "scrape-daily.yml", token=token)
+    return cuando, request
+
+
+def test_ultimo_run_lee_la_fecha_de_creacion_del_mas_reciente() -> None:
+    cuerpo = {"total_count": 9, "workflow_runs": [{"created_at": "2026-12-04T01:16:29Z"}]}
+
+    cuando, request = _ultimo([_Respuesta(200, cuerpo)])
+
+    assert cuando == datetime(2026, 12, 4, 1, 16, 29, tzinfo=UTC)
+    assert request.call_args.args == ("GET", _URL_RUNS)
+    assert request.call_args.kwargs["allowed_hosts"] == frozenset({"api.github.com"})
+
+
+def test_ultimo_run_de_un_workflow_sin_runs_es_none() -> None:
+    cuando, _request = _ultimo([_Respuesta(200, {"total_count": 0, "workflow_runs": []})])
+
+    assert cuando is None
+
+
+@pytest.mark.parametrize(
+    "respuesta", [[_Respuesta(404)], OSError("DNS caído"), [_Respuesta(200, {"otra": "cosa"})]]
+)
+def test_ultimo_run_no_lanza_ante_un_fallo(respuesta: Any) -> None:
+    cuando, _request = _ultimo(respuesta)
+
+    assert cuando is None
+
+
+def test_ultimo_run_sin_token_no_sale_a_la_red() -> None:
+    cuando, request = _ultimo([_Respuesta(200, {"workflow_runs": []})], token="")
+
+    assert cuando is None
+    request.assert_not_called()
+
+
+# --- workflow_activo: si alguien lo deshabilitó en la pestaña Actions -------
+
+_URL_WORKFLOW = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/scrape-daily.yml"
+
+
+def _activo(respuesta: Any, token: str = _TOKEN) -> tuple[bool | None, Any]:
+    with patch.object(github_actions, "pinned_https_request", side_effect=respuesta) as request:
+        activo = github_actions.workflow_activo(
+            "Dkalds/TenderFlow", "scrape-daily.yml", token=token
+        )
+    return activo, request
+
+
+@pytest.mark.parametrize(
+    ("estado", "esperado"),
+    [("active", True), ("disabled_manually", False), ("disabled_inactivity", False)],
+)
+def test_workflow_activo_lee_el_estado(estado: str, esperado: bool) -> None:
+    activo, request = _activo(
+        [_Respuesta(200, {"path": ".github/workflows/x.yml", "state": estado})]
+    )
+
+    assert activo is esperado
+    assert request.call_args.args == ("GET", _URL_WORKFLOW)
+
+
+@pytest.mark.parametrize(
+    "respuesta", [[_Respuesta(404)], OSError("DNS caído"), [_Respuesta(200, {})]]
+)
+def test_workflow_activo_no_lanza_ante_un_fallo(respuesta: Any) -> None:
+    activo, _request = _activo(respuesta)
+
+    assert activo is None
+
+
+def test_workflow_activo_sin_token_no_sale_a_la_red() -> None:
+    activo, request = _activo([_Respuesta(200, {"state": "active"})], token="")
+
+    assert activo is None
+    request.assert_not_called()

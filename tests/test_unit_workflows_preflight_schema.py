@@ -4,7 +4,9 @@ Del 2026-10-26 al 10-28 ``scrape-daily.yml`` y ``scrape-bulk.yml`` corrieron con
 el código de la fase B de identidad PLACSP contra una BD sin ``v164`` y salieron
 en verde mientras escribían claves nuevas junto a las viejas (#577). Desde
 entonces los carriles que escriben con el parser de PLACSP pasan antes por
-``python -m db.schema_revision``, el mismo preflight que ``ml-scoring.yml``.
+``python -m db.schema_revision``, el mismo preflight que ``ml-scoring.yml``. Y
+desde el 2026-12-06 también ``pliegos.yml``, que escribe documentos y fichas en
+producción y hasta entonces no lo miraba.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ _CARRILES = [
     ("operaciones-datos.yml", "reproceso_lotes"),
     ("operaciones-datos.yml", "reproceso_ted"),
     ("operaciones-datos.yml", "historico_agregadas"),
+    ("pliegos.yml", "pliegos"),
 ]
 
 
@@ -41,7 +44,10 @@ def _steps(nombre: str, job_id: str | None) -> list[dict[str, Any]]:
 
 def _escribe(step: dict[str, Any]) -> bool:
     run = str(step.get("run", ""))
-    return any(m in run for m in ("scraper.", "scheduler.run_update"))
+    return any(
+        m in run
+        for m in ("scraper.", "scheduler.run_update", "scheduler.jobs.documentos_embeddings")
+    )
 
 
 @pytest.mark.parametrize(("nombre", "job_id"), _CARRILES)
@@ -69,16 +75,16 @@ def test_ningun_paso_que_escribe_corre_si_el_preflight_falla(
             assert "steps.schema.outcome == 'success'" in condicion, step["name"]
 
 
-# Los dos workflows programados del plano de datos corren la generación de
+# Los workflows programados del plano de datos corren la generación de
 # código que casa con la BD (ADR-041) en vez de quedarse parados en el
 # preflight tras mergear una migración.
-_PROGRAMADOS = ["scrape-daily.yml", "ml-scoring.yml"]
+_PROGRAMADOS = [("scrape-daily.yml", None), ("ml-scoring.yml", None), ("pliegos.yml", "pliegos")]
 _ELEGIR = "python -m scheduler.generacion_compatible"
 
 
-@pytest.mark.parametrize("nombre", _PROGRAMADOS)
-def test_cambia_de_commit_antes_del_preflight(nombre: str) -> None:
-    steps = _steps(nombre, None)
+@pytest.mark.parametrize(("nombre", "job_id"), _PROGRAMADOS)
+def test_cambia_de_commit_antes_del_preflight(nombre: str, job_id: str | None) -> None:
+    steps = _steps(nombre, job_id)
     runs = [str(s.get("run", "")).strip() for s in steps]
     elegir = next(i for i, r in enumerate(runs) if r.startswith(_ELEGIR))
     cambiar = next(i for i, r in enumerate(runs) if "git checkout --quiet --detach" in r)
@@ -90,16 +96,18 @@ def test_cambia_de_commit_antes_del_preflight(nombre: str) -> None:
     assert f".github/workflows/{nombre}" in runs[elegir]
 
 
-@pytest.mark.parametrize("nombre", _PROGRAMADOS)
-def test_el_checkout_trae_la_historia_para_buscar_las_migraciones(nombre: str) -> None:
-    checkout = _steps(nombre, None)[0]
+@pytest.mark.parametrize(("nombre", "job_id"), _PROGRAMADOS)
+def test_el_checkout_trae_la_historia_para_buscar_las_migraciones(
+    nombre: str, job_id: str | None
+) -> None:
+    checkout = _steps(nombre, job_id)[0]
     assert str(checkout["uses"]).startswith("actions/checkout@")
     assert checkout["with"]["fetch-depth"] == 0
 
 
-@pytest.mark.parametrize("nombre", _PROGRAMADOS)
-def test_ninguna_accion_local_despues_de_cambiar_de_commit(nombre: str) -> None:
+@pytest.mark.parametrize(("nombre", "job_id"), _PROGRAMADOS)
+def test_ninguna_accion_local_despues_de_cambiar_de_commit(nombre: str, job_id: str | None) -> None:
     """Un ``uses: ./…`` tras el ``git checkout`` leería la acción del commit viejo."""
-    steps = _steps(nombre, None)
+    steps = _steps(nombre, job_id)
     cambiar = next(i for i, s in enumerate(steps) if "git checkout" in str(s.get("run", "")))
     assert not any(str(s.get("uses", "")).startswith("./") for s in steps[cambiar:])

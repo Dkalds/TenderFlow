@@ -2,11 +2,13 @@ name: Pliegos (fetch + chunking + embeddings + fichas)
 
 on:
   schedule:
-    # 09:00 UTC, con el scoring ML del día ya hecho (se encadena a la primera
+    # 09:37 UTC, con el scoring ML del día ya hecho (se encadena a la primera
     # pasada de `scrape-daily.yml`; su red de seguridad es a las 07:13) y los
     # documentos `pending` nuevos de las pasadas de la madrugada. Coincide con
     # la pasada de las 08:23 del scrape: no comparten grupo de concurrencia.
-    - cron: "0 9 * * *"
+    # No en punto: a las 09:00 arrancaba de 8 a 12 h tarde (2026-11-23 a
+    # 12-05), porque el inicio de cada hora es el pico de carga de GitHub.
+    - cron: "37 9 * * *"
   workflow_dispatch:
     inputs:
       fetch_batch:
@@ -105,12 +107,18 @@ jobs:
     # cuenta la fase de resumen IA: está apagada (`RESUMEN_PREGEN_ENABLED`) y
     # no tiene tope, así que encenderla pide darle uno o rehacer esta cuenta.
     # 75 → 90 el 2026-09-28 (tope de fichas de 10 a 30 min, tender-facts-v6);
-    # 90 → 100 el 2026-11-09.
-    timeout-minutes: 100
+    # 90 → 100 el 2026-11-09; 100 → 110 el 2026-12-06 por los tres pasos de
+    # schema (2 + 5 + 3 min de techo; sin migración pendiente, segundos).
+    timeout-minutes: 110
 
     steps:
+      # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
+      # ella el commit que trajo cada migración pendiente.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -164,6 +172,46 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install -e ".[ml]"
+
+      # Este job escribe en producción (documentos, chunks, fichas) y hasta
+      # 2026-12 lo hacía sin mirar si la BD era de la generación del código:
+      # el preflight de `scrape-daily.yml` y `ml-scoring.yml`, con el mismo
+      # paso previo que elige el último commit compatible (ADR-041), así que
+      # una migración mergeada y aún sin aplicar no lo para. Las credenciales
+      # van por paso y no en el job, como en el resto de este workflow.
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          LOG_FORMAT: json
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/pliegos.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          pip install -r requirements.txt
+          pip install -e ".[ml]"
+
+      - name: Preflight de schema
+        id: schema
+        timeout-minutes: 3
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          LOG_FORMAT: json
+        run: python -m db.schema_revision
 
       # Overrides de repositorio → $GITHUB_ENV, y SOLO si están definidos.
       #

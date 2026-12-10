@@ -42,6 +42,7 @@ from observability.logging import get_logger
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
 from services.normalization import (
+    nif_de_relleno,
     nif_espanol_malformado,
     normalize_company,
     normalize_nif,
@@ -76,6 +77,9 @@ class ResolutionStats:
     #: Adjudicaciones cuyo NIF tenía forma española y control incorrecto: se
     #: resuelven solo por nombre, como si no trajeran NIF (2026-09-14).
     nif_invalido: int = 0
+    #: Adjudicaciones con un NIF de relleno (``0``, ``N/A``…) o enmascarado
+    #: (``*****0413**``): también se resuelven solo por nombre (2026-12-06).
+    nif_relleno: int = 0
 
     @property
     def processed(self) -> int:
@@ -90,6 +94,7 @@ class ResolutionStats:
             "utes": self.utes,
             "skipped": self.skipped,
             "nif_invalido": self.nif_invalido,
+            "nif_relleno": self.nif_relleno,
         }
 
 
@@ -313,7 +318,12 @@ def resolve_unlinked_adjudicaciones(
             nombre = (row.get("nombre") or "").strip()
             alias = normalize_company(nombre)
             nif_norm = normalize_nif(row.get("nif"))
-            if nif_norm is not None and nif_espanol_malformado(nif_norm):
+            if nif_de_relleno(nif_norm):
+                # `0` o `*****0413**` no son de nadie: casar por ellos juntaba
+                # decenas de licitadores distintos en una sola empresa.
+                stats.nif_relleno += 1
+                nif_norm = None
+            elif nif_norm is not None and nif_espanol_malformado(nif_norm):
                 # Un CIF con la letra de control mal no es una clave: casar por
                 # él uniría dos erratas o crearía una empresa inexistente. Se
                 # resuelve por nombre y se cuenta, para que el dato de origen
@@ -452,6 +462,8 @@ def resolve_all_unlinked(
         total.queued_review += batch.queued_review
         total.utes += batch.utes
         total.skipped += batch.skipped
+        total.nif_invalido += batch.nif_invalido
+        total.nif_relleno += batch.nif_relleno
         total.fetched += batch.fetched
         if batch.fetched == 0:
             break

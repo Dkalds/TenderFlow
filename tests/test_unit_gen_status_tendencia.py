@@ -8,6 +8,12 @@ mismo mientras el valor no cambie.
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from scripts import gen_status
 from scripts.gen_status import _tendencia
 
 _TITULO = "## Ratchet de capas — imports contra el orden de paquetes"
@@ -60,3 +66,58 @@ def test_no_lee_el_valor_de_otra_seccion() -> None:
     previo = f"# Estado\n\n{_TITULO}\n\nsin cifra\n\n## Otra\n\n**3 cosas**\n"
 
     assert _tendencia(previo, _TITULO, 2, _HOY) == "Último descenso: sin registrar"
+
+
+# --- De dónde sale el STATUS previo -----------------------------------------
+
+_COMMITEADO = _status(5, "Último descenso: 2026-11-16 (desde 10)")
+
+
+@pytest.fixture()
+def git_show(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """``git show`` falso que devuelve el STATUS del último commit y anota la llamada."""
+    llamadas: list[list[str]] = []
+
+    def run(argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        llamadas.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout=_COMMITEADO)
+
+    monkeypatch.setattr(gen_status.subprocess, "run", run)
+    return llamadas
+
+
+def test_el_status_con_tendencia_se_lee_tal_cual(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, git_show: list[list[str]]
+) -> None:
+    status = tmp_path / "STATUS.md"
+    status.write_text(_status(5, "Último descenso: 2026-11-20 (desde 6)"), encoding="utf-8")
+    monkeypatch.setattr(gen_status, "_OUT", status)
+
+    assert "2026-11-20 (desde 6)" in gen_status._status_previo()
+    assert git_show == []
+
+
+def test_un_status_borrado_recupera_la_tendencia_del_ultimo_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, git_show: list[list[str]]
+) -> None:
+    """Lo que pasó en #832: regenerado sin fichero previo, las tres líneas se perdieron."""
+    monkeypatch.setattr(gen_status, "_OUT", tmp_path / "STATUS.md")
+
+    previo = gen_status._status_previo()
+
+    assert _tendencia(previo, _TITULO, 0, _HOY) == "Último descenso: 2026-11-14 (desde 5)"
+    assert git_show[0][1:] == ["show", "HEAD:docs/STATUS.md"]
+
+
+def test_un_status_regenerado_ya_sin_fechas_tambien_recupera_las_del_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, git_show: list[list[str]]
+) -> None:
+    """Si se regeneró una vez sin el previo, el fichero trae «sin registrar», no un hueco."""
+    status = tmp_path / "STATUS.md"
+    status.write_text(_status(0, "Último descenso: sin registrar"), encoding="utf-8")
+    monkeypatch.setattr(gen_status, "_OUT", status)
+
+    previo = gen_status._status_previo()
+
+    assert _tendencia(previo, _TITULO, 0, _HOY) == "Último descenso: 2026-11-14 (desde 5)"
+    assert len(git_show) == 1

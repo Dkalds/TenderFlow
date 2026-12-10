@@ -20,8 +20,9 @@ tags: [adr]
   (Supabase sigue siendo el host y Alembic el único camino del esquema).
 - **Implementa:** `scheduler/generacion_compatible.py`, pasos «Elegir la
   generación compatible con la BD» y «Pasar al commit compatible» de
-  `scrape-daily.yml` y `ml-scoring.yml`, y el paso «Apply — sin pasadas del
-  plano de datos en curso» de `migrate.yml`.
+  `scrape-daily.yml` y `ml-scoring.yml` (y de `pliegos.yml` desde el
+  2026-12-06, que hasta entonces escribía sin preflight), y el paso «Apply —
+  sin pasadas del plano de datos en curso» de `migrate.yml`.
 
 ---
 
@@ -47,7 +48,7 @@ correos críticos sin respuesta y cuatro migraciones más mergeadas encima
 
 ## Decisión
 
-Antes del preflight, los dos workflows programados del plano de datos eligen
+Antes del preflight, los workflows programados del plano de datos eligen
 el commit **más nuevo de la historia `--first-parent` del ref que los disparó
 cuyas migraciones son exactamente las que tiene la BD**, y corren ese:
 
@@ -119,7 +120,7 @@ pero no sustituye a esto.
   escribía nadie; ahora hay pasadas de código viejo de hasta 165 min, y migrar a
   mitad de una la deja escribiendo sobre el esquema nuevo (el caso `ahead`). El
   modo `apply` de `migrate.yml` falla si hay una pasada de `scrape-daily`,
-  `scrape-bulk`, `operaciones-datos` o `ml-scoring` en curso o en cola. Un grupo
+  `scrape-bulk`, `operaciones-datos`, `ml-scoring` o `pliegos` en curso o en cola. Un grupo
   de `concurrency` no sirve: `migrate.yml` solo puede estar en uno, y una
   corrida que llega a la cola reemplaza a la pendiente. Queda la carrera de una
   pasada que arranque durante la migración (minutos), sin cubrir.

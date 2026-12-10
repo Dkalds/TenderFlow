@@ -4,7 +4,10 @@ Hay trabajo que un job programado puede **decidir** pero no debe **hacer**: el
 paso semanal de active learning sabe cuándo toca reentrenar el clasificador,
 pero corre en un runner con ``contents: read`` y sin dónde publicar el
 artefacto. Quien entrena y publica es ``ml-entrenar.yml`` (modelo ``sap``). Este módulo es el
-puente: una petición a la API de GitHub que encola ese workflow.
+puente: una petición a la API de GitHub que encola ese workflow. También lee
+cuándo corrió un workflow por última vez (:func:`ultimo_run`) y si está
+habilitado (:func:`workflow_activo`), con lo que ``scheduler.rescate_turnos``
+relanza los turnos programados que GitHub descarta.
 
 Requiere un token con ``actions: write``. El de ``github.token`` vale: los
 eventos que provoca ese token no encadenan workflows, con dos excepciones
@@ -18,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 
 from observability.logging import get_logger
 from shared.outbound_http import pinned_https_request
@@ -34,6 +38,65 @@ _REF_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]*")
 
 _API_HOSTS = frozenset({"api.github.com"})
 _TIMEOUT_SEGUNDOS = 15.0
+
+
+def _headers(token: str) -> dict[str, str]:
+    return {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "User-Agent": "tenderflow",
+    }
+
+
+def _leer(ruta: str, token: str) -> bytes:
+    """Cuerpo de ``GET https://api.github.com/<ruta>``; lanza si no es 2xx."""
+    with pinned_https_request(
+        "GET",
+        f"https://api.github.com/{ruta}",
+        headers=_headers(token),
+        timeout_seconds=_TIMEOUT_SEGUNDOS,
+        allowed_hosts=_API_HOSTS,
+    ) as response:
+        response.raise_for_status()
+        return b"".join(response.iter_content())
+
+
+def ultimo_run(repo: str, workflow: str, *, token: str) -> datetime | None:
+    """Cuándo se creó el run más reciente de ``workflow``, de cualquier evento y estado.
+
+    ``None`` si no se puede saber (sin token, argumentos que no encajan, fallo
+    de red o un workflow sin ningún run). Nunca lanza, como :func:`dispatch_workflow`.
+    """
+    if not token or not _REPO_RE.fullmatch(repo) or not _WORKFLOW_RE.fullmatch(workflow):
+        log.warning("github_actions.ultimo_run_argumentos", repository=repo, workflow=workflow)
+        return None
+    try:
+        cuerpo = json.loads(
+            _leer(f"repos/{repo}/actions/workflows/{workflow}/runs?per_page=1", token)
+        )
+        runs = cuerpo["workflow_runs"]
+        return datetime.fromisoformat(runs[0]["created_at"]) if runs else None
+    except Exception as exc:
+        log.warning("github_actions.ultimo_run_failed", workflow=workflow, error=str(exc))
+        return None
+
+
+def workflow_activo(repo: str, workflow: str, *, token: str) -> bool | None:
+    """``False`` si alguien deshabilitó ``workflow`` en la pestaña Actions.
+
+    Así se apaga un plano de orquestación sin tocar el repo (el cutover al
+    worker lo hace con ``scrape-daily.yml``), y quien relanza workflows tiene
+    que respetarlo. ``None`` si no se puede saber. Nunca lanza.
+    """
+    if not token or not _REPO_RE.fullmatch(repo) or not _WORKFLOW_RE.fullmatch(workflow):
+        log.warning("github_actions.workflow_activo_argumentos", repository=repo, workflow=workflow)
+        return None
+    try:
+        estado = json.loads(_leer(f"repos/{repo}/actions/workflows/{workflow}", token))["state"]
+    except Exception as exc:
+        log.warning("github_actions.workflow_activo_failed", workflow=workflow, error=str(exc))
+        return None
+    return str(estado) == "active"
 
 
 def dispatch_workflow(repo: str, workflow: str, *, ref: str, token: str) -> bool:
@@ -69,12 +132,7 @@ def dispatch_workflow(repo: str, workflow: str, *, ref: str, token: str) -> bool
         with pinned_https_request(
             "POST",
             url,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json",
-                "User-Agent": "tenderflow",
-            },
+            headers={**_headers(token), "Content-Type": "application/json"},
             body=json.dumps({"ref": ref}).encode(),
             timeout_seconds=_TIMEOUT_SEGUNDOS,
             allowed_hosts=_API_HOSTS,

@@ -2,7 +2,12 @@ name: Healthcheck
 
 on:
   schedule:
-    - cron: "0 */6 * * *"  # cada 6 horas
+    # Cada 6 horas, en el minuto 47 y no en punto: el inicio de cada hora es
+    # el pico en que GitHub retrasa y descarta los `schedule` (ver el cron de
+    # `scrape-daily.yml`). En punto corrió 2,06 de sus 4 turnos diarios del
+    # 2026-11-06 al 12-06, con un hueco de 28,9 h; `rescate-turnos.yml` lo
+    # relanza si pasan 8 h sin run.
+    - cron: "47 */6 * * *"
   workflow_dispatch:
 
 permissions:

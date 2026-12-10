@@ -208,6 +208,31 @@ def nif_espanol_malformado(nif: str | None) -> bool:
     return clasificar_nif(nif) == "invalido" and normalize_nif(nif) is not None
 
 
+#: Lo que las fuentes escriben en el NIF cuando no lo dan. Medido el 2026-12-01
+#: en adjudicaciones: ``0``, ``-``, ``.``, ``N/A``, ceros y nueves (``-`` y ``.``
+#: ya los vacía :func:`normalize_nif`). Los textos son los que la analítica de
+#: competidores ya trataba como relleno.
+NIF_TEXTOS_DE_RELLENO = frozenset(
+    {"N/A", "NA", "NULL", "NONE", "NOCONSTA", "SINCIF", "DESCONOCIDO"}
+)
+_NIF_REPETIDO_RE = re.compile(r"0+|9+")
+
+
+def nif_de_relleno(nif: str | None) -> bool:
+    """``True`` si el campo trae algo que no identifica a nadie: relleno o enmascarado.
+
+    El enmascarado (``*****0413**``, el 11 % de las adjudicaciones con NIF el
+    2026-12-01) deja cuatro cifras de un DNI que comparten miles de personas.
+    Casar por cualquiera de los dos junta licitadores distintos en una empresa:
+    el ``0`` reunía 106 adjudicaciones con 36 nombres, y un solo enmascarado 476
+    con 11. Un valor vacío es ``False``: no trae nada que descartar.
+    """
+    s = normalize_nif(nif)
+    if s is None:
+        return False
+    return "*" in s or s in NIF_TEXTOS_DE_RELLENO or _NIF_REPETIDO_RE.fullmatch(s) is not None
+
+
 # ── UTE member extraction ────────────────────────────────────────────────
 #: Con frontera tras «UTE»: sin ella «UTECO SERVICIOS Y SISTEMAS SL» se leía
 #: como una UTE de «CO SERVICIOS» y «SISTEMAS».

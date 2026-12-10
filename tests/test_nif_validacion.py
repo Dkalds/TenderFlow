@@ -12,6 +12,7 @@ import pytest
 
 from services.normalization import (
     clasificar_nif,
+    nif_de_relleno,
     nif_espanol_malformado,
     normalize_nif,
 )
@@ -106,3 +107,29 @@ def test_normalize_nif_sigue_sin_validar() -> None:
     """El contrato de ``normalize_nif`` no cambia: normaliza, no rechaza."""
     assert normalize_nif("b-12.345.678") == "B12345678"  # pragma: allowlist secret
     assert normalize_nif("DE 123 456 789") == "DE123456789"  # pragma: allowlist secret
+
+
+# Los valores de relleno son los medidos en adjudicaciones el 2026-12-01.
+@pytest.mark.parametrize(
+    "valor",
+    ["0", "000000000", "999999999", "N/A", "n/a", "NULL", "*****0413**", "B12****74"],
+)
+def test_relleno_y_enmascarado_no_identifican_a_nadie(valor: str) -> None:
+    assert nif_de_relleno(valor)
+
+
+@pytest.mark.parametrize(
+    "valor",
+    [
+        None,
+        "",
+        "-",  # ya lo vacía normalize_nif
+        "12345678Z",  # pragma: allowlist secret
+        "00000000T",  # DNI con letra válida: no es solo ceros  # pragma: allowlist secret
+        "B12345674",  # pragma: allowlist secret
+        "SE556677889901",  # pragma: allowlist secret
+        "1000000",
+    ],
+)
+def test_un_nif_con_contenido_no_es_relleno(valor: str | None) -> None:
+    assert not nif_de_relleno(valor)
