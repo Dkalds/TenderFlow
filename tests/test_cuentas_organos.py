@@ -145,19 +145,22 @@ def _lic(
     universo: str | None = None,
     importe: float | None = None,
 ) -> None:
+    """Publicada el día en que se vio: una fija se haría vieja (`es_novedad_sql`)."""
+    primera = primera_extraccion or _hace(1)
     with connect() as c:
         c.execute(
             "INSERT INTO licitaciones "
             "(id_externo, titulo, estado, organo_contratacion, fecha_publicacion, "
             " fecha_extraccion, primera_extraccion, fecha_limite, fecha_fin, "
             " analysis_universe, importe) "
-            "VALUES (%s, %s, %s, %s, '2026-09-01', '2026-09-01', %s, %s, %s, %s, %s)",
+            "VALUES (%s, %s, %s, %s, %s, '2026-09-01', %s, %s, %s, %s, %s)",
             (
                 id_externo,
                 f"Expediente {id_externo}",
                 estado,
                 organo,
-                primera_extraccion or _hace(1),
+                primera[:10],
+                primera,
                 fecha_limite,
                 fecha_fin,
                 universo,
