@@ -4,6 +4,7 @@ Uso:
   python -m scheduler.run_update                # actualiza últimos 3 meses
   python -m scheduler.run_update --backfill 2024 1   # desde ene-2024
   python -m scheduler.run_update --backfill 2025 1 --solo-cpv 32  # solo una familia CPV
+  python -m scheduler.run_update --backfill 2024 1 --hasta 2024 12 --solo-insercion  # sin pisar
   python -m scheduler.run_update --months 6     # últimos 6 meses
   python -m scheduler.run_update --daily        # feed ATOM en vivo
 
@@ -66,6 +67,15 @@ def main() -> int:
         ),
     )
     p.add_argument(
+        "--solo-insercion",
+        action="store_true",
+        help=(
+            "Solo escribe los expedientes que faltan: no pisa los del feed vivo ni los "
+            "de un ZIP posterior al mes que procesa. Para meses anteriores al histórico "
+            "cargado (solo con --backfill)"
+        ),
+    )
+    p.add_argument(
         "--daily",
         action="store_true",
         help="Ejecutar carril diario (feed ATOM en vivo)",
@@ -95,6 +105,8 @@ def main() -> int:
     solo_cpv = tuple(c.strip() for c in args.solo_cpv.split(",") if c.strip())
     if solo_cpv and not args.backfill:
         p.error("--solo-cpv solo se usa con --backfill")
+    if args.solo_insercion and not args.backfill:
+        p.error("--solo-insercion solo se usa con --backfill")
 
     import db.connection
     import db.job_locks  # noqa: F401
@@ -137,6 +149,7 @@ def main() -> int:
                 args.backfill[1],
                 hasta=(args.hasta[0], args.hasta[1]) if args.hasta else None,
                 solo_cpv=solo_cpv,
+                solo_insercion=args.solo_insercion,
             )
         else:
             pipeline_result = run_bulk_pipeline(args.months)

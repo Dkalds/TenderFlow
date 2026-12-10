@@ -1266,6 +1266,21 @@ def count_licitaciones(*, estimado: bool = False) -> int:
 # ---------------------------------------------------------------------------
 
 
+def fuentes_placsp_guardadas() -> dict[str, str]:
+    """``{id_externo: fuente}`` de las filas con clave ``placsp:``.
+
+    La lee el backfill en modo solo inserción (``PlacspBulkConnector``) para no
+    pisar con un ZIP viejo una versión más reciente. Unas 40 000 filas
+    (2026-12): caben en memoria y se leen una vez por mes procesado.
+    """
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT id_externo, fuente FROM licitaciones WHERE id_externo LIKE %s",
+            ("placsp:%",),
+        ).fetchall()
+    return {str(fila[0]): str(fila[1] or "") for fila in filas}
+
+
 def get_cursor(source: str) -> dict[str, Any] | None:
     """Devuelve el cursor para una fuente de ingesta, o None si no existe."""
     with connect() as c:

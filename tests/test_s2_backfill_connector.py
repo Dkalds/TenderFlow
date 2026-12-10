@@ -255,6 +255,28 @@ def test_run_backfill_pipeline_pasa_el_tramo() -> None:
     assert bucle.call_args.kwargs["hasta"] == (2025, 2)
 
 
+def test_run_backfill_pipeline_lleva_la_solo_insercion_a_cada_conector() -> None:
+    from scheduler.pipeline_runs import run_backfill_pipeline
+
+    modos: list[bool] = []
+
+    def _fake_run_connector(connector: Any, **_: object) -> SimpleNamespace:
+        modos.append(connector.solo_insercion)
+        return _resultado_falso(connector.source_id)
+
+    with (
+        patch("scraper.connectors.base.run_connector", side_effect=_fake_run_connector),
+        patch("observability.bind_run_context", return_value="run-test"),
+        patch("services.extraction_runs.record_run", return_value=nullcontext(MagicMock())),
+        patch("scraper.pipeline._summarize"),
+        patch("scheduler.pipeline_carriles._finalize_ingestion", return_value={"status": "ok"}),
+        patch("scheduler.pipeline_carriles.meses_a_procesar", return_value=[(2024, 1), (2024, 2)]),
+    ):
+        run_backfill_pipeline(2024, 1, hasta=(2024, 2), solo_insercion=True)
+
+    assert modos == [True, True]
+
+
 def test_run_bulk_pipeline_delega_en_el_bucle_por_conectores() -> None:
     from scheduler.pipeline_runs import run_bulk_pipeline
 

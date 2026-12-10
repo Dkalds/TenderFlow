@@ -25,7 +25,13 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING, Any
 
-from db.upsert import Adjudicacion, DocumentoReferencia, Licitacion, Lote
+from db.upsert import (
+    Adjudicacion,
+    DocumentoReferencia,
+    Licitacion,
+    Lote,
+    fuentes_placsp_guardadas,
+)
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
 
@@ -322,10 +328,23 @@ class PlacspBulkConnector:
             2026-10-30): reingerir el mes entero pasa de dos horas y vuelve a
             escribir lo que ya estaba. Lo que pasa el filtro sigue la regla de
             siempre, así que no entra nada que la ingesta viva no admitiría.
+        solo_insercion: Para meses anteriores al histórico cargado (2024): solo
+            escribe los expedientes que faltan. Uno ya guardado se descarta si
+            su versión es del feed vivo (``placsp``) o de un ZIP posterior a
+            este mes, que sin ``<updated>`` en el ZIP es la única forma de no
+            regresarlo; uno de un ZIP igual o anterior sí se pisa, para que la
+            pasada ascendente del mismo tramo acabe en la versión más nueva
+            aunque se haga mes a mes en jobs distintos.
     """
 
     def __init__(
-        self, year: int, month: int, *, force: bool = False, solo_cpv: tuple[str, ...] = ()
+        self,
+        year: int,
+        month: int,
+        *,
+        force: bool = False,
+        solo_cpv: tuple[str, ...] = (),
+        solo_insercion: bool = False,
     ) -> None:
         if not (1 <= month <= 12):
             raise ValueError(f"month must be 1-12, got {month}")
@@ -335,6 +354,10 @@ class PlacspBulkConnector:
         self.month = month
         self.force = force
         self.solo_cpv = solo_cpv
+        self.solo_insercion = solo_insercion
+        #: ``{id_externo: fuente}`` guardado, leído en ``fetch`` (solo inserción).
+        self._fuentes_guardadas: dict[str, str] | None = None
+        self._ya_guardadas = 0
         self._core = _PlacspParseCore()
 
     @property
@@ -357,6 +380,10 @@ class PlacspBulkConnector:
                 month=self.month,
             )
             return
+        if self.solo_insercion:
+            # Aquí y no en `parse`: si la lectura falla, falla el mes entero en
+            # vez de mandar cada aviso a la DLQ o escribir sin saber qué hay.
+            self._fuentes_guardadas = fuentes_placsp_guardadas()
 
         for filename, content in iter_xml_files(zip_path):
             log.debug("placsp_bulk_xml_start", filename=filename)
@@ -382,15 +409,32 @@ class PlacspBulkConnector:
             if not any(c.startswith(self.solo_cpv) for c in cpvs_del_proyecto(entry_elem)):
                 return None
         fuente = self.source_id
-        return self._core.parse_entry_elem(
+        parsed = self._core.parse_entry_elem(
             entry_elem,
             fuente=fuente,
             updated_str=updated_str,
         )
+        if parsed is None or not self.solo_insercion:
+            return parsed
+        if self._fuentes_guardadas is None:
+            raise RuntimeError("solo_insercion sin las filas guardadas: fetch() no las leyó")
+        guardada = self._fuentes_guardadas.get(parsed.licitacion.id_externo)
+        # `bulk_YYYYMM` tiene ancho fijo: comparar el texto es comparar el mes.
+        if guardada is not None and not (guardada.startswith("bulk_") and guardada <= fuente):
+            self._ya_guardadas += 1
+            return None
+        return parsed
 
     def contadores_de_descarte(self) -> dict[str, int]:
-        """Entradas sin órgano y claves por esquema de respaldo (ver ``_PlacspParseCore``)."""
-        return self._core.contadores_de_descarte()
+        """Entradas sin órgano y claves por esquema de respaldo (ver ``_PlacspParseCore``).
+
+        En solo inserción, además, los expedientes que no se escriben porque
+        ya hay una versión más reciente (``placsp_bulk_ya_guardada_mas_reciente``).
+        """
+        contadores = self._core.contadores_de_descarte()
+        if self.solo_insercion:
+            contadores["placsp_bulk_ya_guardada_mas_reciente"] = self._ya_guardadas
+        return contadores
 
     def new_cursor(self) -> dict[str, Any] | None:
         """Bulk no avanza cursor — la parametrización es por mes."""

@@ -914,6 +914,28 @@ def param_instante_sql(*, tipada: bool | None = None) -> str:
     return "%s::timestamptz" if activa else "%s"
 
 
+#: Cuánto antes de verse puede haberse publicado (o adjudicado) algo para
+#: avisarlo como novedad. Deja pasar una fuente que publica con semanas de
+#: retraso y corta una carga histórica (los ZIP de PLACSP de 2024, un backfill
+#: de TED o PSCP), que inserta contratos de hace años con la primera extracción
+#: de hoy y los avisaría de golpe.
+ANTIGUEDAD_MAXIMA_NOVEDAD = "90 days"
+
+
+def es_novedad_sql(fecha: str, vista: str) -> str:
+    """``fecha`` no es más de :data:`ANTIGUEDAD_MAXIMA_NOVEDAD` anterior a ``vista``.
+
+    Las dos son expresiones de texto ISO (columnas o un ``COALESCE`` de ellas):
+    la fecha que declara la fuente y el primer instante en que el corpus vio la
+    fila. Si alguna falta o no se puede leer, cuenta como novedad: el corte
+    solo calla lo que sabe viejo.
+    """
+    return (
+        f"(nucleo_iso_a_timestamptz({fecha}) >= nucleo_iso_a_timestamptz({vista}) "
+        f"- interval '{ANTIGUEDAD_MAXIMA_NOVEDAD}') IS NOT FALSE"
+    )
+
+
 # ── Clave canónica de un contrato ─────────────────────────────────────────
 # `exclude_duplicados_sql` solo tapa lo que un humano o el job de dedupe ya
 # marcaron. Los fragmentos de abajo son la otra mitad: colapsan en SQL, sin

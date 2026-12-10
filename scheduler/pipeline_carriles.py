@@ -224,6 +224,7 @@ def run_backfill_pipeline(
     *,
     hasta: tuple[int, int] | None = None,
     solo_cpv: tuple[str, ...] = (),
+    solo_insercion: bool = False,
 ) -> dict[str, Any]:
     """Pipeline canónica para backfill histórico (desde año/mes hasta hoy, o hasta ``hasta``).
 
@@ -248,6 +249,9 @@ def run_backfill_pipeline(
         solo_cpv: Prefijos CPV a los que se limita el backfill (ver
             ``PlacspBulkConnector``): rellena una familia recién añadida al
             universo sin reescribir el resto del mes.
+        solo_insercion: Solo escribe los expedientes que faltan, sin pisar
+            versiones más recientes (ver ``PlacspBulkConnector``). Para meses
+            anteriores al histórico cargado.
 
     Returns:
         Dict con ``status`` (``ok``/``degraded``), ``ingestion_results``,
@@ -258,7 +262,11 @@ def run_backfill_pipeline(
         RuntimeError: Solo si fallan todos los meses del backfill.
     """
     return _run_bulk_pipeline_connector(
-        desde=(year, month), hasta=hasta, solo_cpv=solo_cpv, label="backfill (connector)"
+        desde=(year, month),
+        hasta=hasta,
+        solo_cpv=solo_cpv,
+        solo_insercion=solo_insercion,
+        label="backfill (connector)",
     )
 
 
@@ -347,6 +355,7 @@ def _run_bulk_pipeline_connector(
     desde: tuple[int, int] | None = None,
     hasta: tuple[int, int] | None = None,
     solo_cpv: tuple[str, ...] = (),
+    solo_insercion: bool = False,
     label: str = "bulk refresh (connector)",
 ) -> dict[str, Any]:
     """Carril bulk y backfill sobre ``PlacspBulkConnector`` (F2 + S2.1).
@@ -373,6 +382,7 @@ def _run_bulk_pipeline_connector(
             :func:`meses_a_procesar`).
         solo_cpv: Prefijos CPV a los que se limita cada mes (ver
             ``PlacspBulkConnector``); vacío, el mes entero.
+        solo_insercion: No pisar versiones más recientes (ver ``PlacspBulkConnector``).
         label: Etiqueta del run en logs y alertas de degradación.
     """
     from observability import bind_run_context
@@ -390,10 +400,13 @@ def _run_bulk_pipeline_connector(
         desde=f"{desde[0]}-{desde[1]:02d}" if desde else None,
         hasta=f"{hasta[0]}-{hasta[1]:02d}" if hasta else None,
         solo_cpv=",".join(solo_cpv) or None,
+        solo_insercion=solo_insercion,
     )
     with record_run(run_id) as metrics:
         for year, month in meses:
-            connector = PlacspBulkConnector(year, month, solo_cpv=solo_cpv)
+            connector = PlacspBulkConnector(
+                year, month, solo_cpv=solo_cpv, solo_insercion=solo_insercion
+            )
             try:
                 r = run_connector(connector)
                 status = "error" if r.fetch_failed else "ok"

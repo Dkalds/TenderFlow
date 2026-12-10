@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
-from db.sql_fragments import iso_guard
+from db.sql_fragments import es_novedad_sql, iso_guard
 
 if TYPE_CHECKING:
     from db.repositories.follows import EmpresaSeguida
@@ -362,6 +362,12 @@ def update_last_notified(entry_id: int, ts: str | None = None) -> None:
         )
 
 
+_ADJUDICACION_ES_NOVEDAD = es_novedad_sql(
+    "COALESCE(a.fecha_adjudicacion, l.fecha_publicacion)",
+    "COALESCE(a.primera_extraccion, a.fecha_extraccion)",
+)
+
+
 def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[AdjudicacionNueva]:
     """Adjudicaciones de la empresa vistas por primera vez después de ``since``.
 
@@ -374,8 +380,13 @@ def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[Adjudi
     ``fecha_extraccion``: la reingesta borra e inserta las adjudicaciones y
     re-sella la segunda, con lo que cada reingesta repetía el aviso. El
     ``COALESCE`` cubre las filas que escribió el código anterior a v185.
+
+    Una adjudicada (o, sin fecha de adjudicación, publicada) más de
+    ``ANTIGUEDAD_MAXIMA_NOVEDAD`` antes de verse no sale (``es_novedad_sql``):
+    la trae una carga histórica, no es una adjudicación nueva.
     """
-    sql = """
+    # Interpola solo el fragmento constante de `db.sql_fragments`; los valores van por %s.
+    sql = f"""
         SELECT a.licitacion_id, l.titulo, l.organo_contratacion, l.cpv, l.ccaa,
                a.importe_adjudicado, a.fecha_adjudicacion, l.url,
                (l.ccaa IS NOT NULL AND NOT EXISTS (
@@ -395,6 +406,7 @@ def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[Adjudi
         FROM adjudicaciones a
         JOIN licitaciones l ON l.id_externo = a.licitacion_id
         WHERE a.empresa_id = %s AND COALESCE(a.primera_extraccion, a.fecha_extraccion) >= %s
+          AND {_ADJUDICACION_ES_NOVEDAD}
         ORDER BY a.fecha_adjudicacion DESC
         LIMIT 50
     """

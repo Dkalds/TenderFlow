@@ -45,17 +45,20 @@ def _lic(
     fecha_fin: str | None = None,
     universo: str | None = None,
     fuente: str = "placsp",
+    fecha_publicacion: str | None = None,
 ) -> None:
+    """``fecha_publicacion`` por defecto: el día en que se vio (una novedad de verdad)."""
     with connect() as c:
         c.execute(
             "INSERT INTO licitaciones "
             "(id_externo, titulo, estado, organo_contratacion, fecha_publicacion, "
             " fecha_extraccion, primera_extraccion, fecha_fin, analysis_universe, fuente) "
-            "VALUES (%s, %s, 'PUB', %s, '2026-09-01', '2026-09-01', %s, %s, %s, %s)",
+            "VALUES (%s, %s, 'PUB', %s, %s, '2026-09-01', %s, %s, %s, %s)",
             (
                 id_externo,
                 f"Expediente {id_externo}",
                 organo,
+                fecha_publicacion or primera_extraccion[:10],
                 primera_extraccion,
                 fecha_fin,
                 universo,
@@ -364,6 +367,47 @@ def test_publicacion_nueva_de_una_cuenta_seguida(cuenta):
     assert evento["payload"]["id_externo"] == "G1-CTA-1"
     assert [s["user_id"] for s in evento["payload"]["seguidores"]] == [user_id]
     assert evento["payload"]["organization_id"] == org_id
+
+
+def test_una_carga_historica_no_es_publicacion_nueva(cuenta):
+    """Lo que entra hoy con un ZIP de 2024 se vio hoy, pero no es una publicación nueva.
+
+    Una fuente con semanas de retraso sí avisa, y una fila sin fecha de publicación
+    también: el corte solo calla lo que sabe viejo.
+    """
+    from db.repositories.cuentas import CuentasRepository
+
+    _, org_id = cuenta
+    ahora = datetime.now(UTC)
+    ayer = ahora - timedelta(days=1)
+    set_cursor(
+        avisos_outbox.CURSOR_CUENTAS, last_seen_updated=(ahora - timedelta(days=5)).isoformat()
+    )
+    organo = "Ayuntamiento de Pruebas"
+    _lic(
+        "G1-H-2024",
+        organo=organo,
+        primera_extraccion=ayer.isoformat(),
+        fecha_publicacion="2024-03-14",
+    )
+    _lic(
+        "G1-H-TARDE",
+        organo=organo,
+        primera_extraccion=ayer.isoformat(),
+        fecha_publicacion=(ayer - timedelta(days=60)).date().isoformat(),
+    )
+    _lic("G1-H-SINFECHA", organo=organo, primera_extraccion=ayer.isoformat())
+    with connect() as c:
+        c.execute(
+            "UPDATE licitaciones SET fecha_publicacion = NULL WHERE id_externo = 'G1-H-SINFECHA'"
+        )
+
+    assert avisos_outbox.emitir_avisos_de_cuentas() == 2
+    publicadas = {e["payload"]["id_externo"] for e in _eventos("cuenta.publicacion_nueva")}
+    assert publicadas == {"G1-H-TARDE", "G1-H-SINFECHA"}
+    cuenta_id = int(CuentasRepository().list_for_organization(org_id)[0]["id"])
+    total, _ = CuentasRepository().publicaciones_de_cuenta(org_id, cuenta_id, dias=7, limit=10)
+    assert total == 2
 
 
 def test_vencimiento_a_seis_meses_de_una_cuenta_una_sola_vez(cuenta):

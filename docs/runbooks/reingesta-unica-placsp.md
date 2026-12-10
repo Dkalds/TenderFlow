@@ -231,7 +231,34 @@ duración y las consultas 8 a 10 del RFC.
   anterior que hoy no pasa no se reescribe y conserva sus defectos. `--desde`
   las separa.
 - **Expedientes que no aparecen en ningún ZIP de 2025-01 en adelante**: filas
-  `placsp` del ATOM sin actualizar desde antes.
+  `placsp` del ATOM sin actualizar desde antes, y expedientes que el corpus no
+  tiene (p. ej. uno formalizado en 2024 sin movimiento después). Los segundos
+  se traen con la carga de 2024 de la sección siguiente; los primeros no, porque
+  esa carga no toca filas del ATOM.
+
+## Cargar 2024 sin pisar lo de 2025: `--solo-insercion`
+
+Para los meses anteriores al inicio de la reingesta, la carga normal no sirve:
+recorrer 2024 después de 2025 dejaría a cada expediente con su versión de 2024.
+Con `--solo-insercion` el ZIP de un mes solo escribe un expediente si el
+corpus no lo tiene, o si su última escritura fue de un ZIP de ese mismo mes o
+anterior (de esta misma carga, que avanza en orden ascendente). Una fila del
+ATOM (`fuente = 'placsp'`) o de un ZIP posterior no se toca.
+
+```bash
+python -m scheduler.run_update --backfill 2024 1 --hasta 2024 12 --solo-insercion --log-format json 2>&1 | tee carga-2024.log
+```
+
+- Mismo perfil de máquina que el paso 3 (a). El workflow aún no expone el
+  modo: desde Actions no se puede lanzar.
+- Cada mes deja en `extracciones.detalles` cuántos avisos saltó
+  (`placsp_bulk_ya_guardada_mas_reciente`). Si se corta, se relanza desde el
+  mes en curso; repetirlo es idempotente.
+- Los expedientes que entran llevan la primera extracción de hoy. Los avisos de
+  cuentas objetivo (`cuenta.publicacion_nueva`) y de competidores no saltan por
+  ellos: los dos ignoran lo publicado (o adjudicado) más de 90 días antes de
+  verse (`db.sql_fragments.es_novedad_sql`). Las reglas de vigilancia filtran
+  por fecha de publicación y tampoco los ven como nuevos.
 - **`placsp_watched_company_awards`**: otro conector con sus propias filas; sus
   ceros los corrige ese conector al volver a leer cada mes.
 - **NUTS de nivel 1 y 2**: siguen dando una región o una CCAA como

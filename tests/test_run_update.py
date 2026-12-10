@@ -146,7 +146,9 @@ def test_main_backfill_con_hasta_pasa_el_tramo():
         code = run_update.main()
 
     assert code == 0
-    mock_backfill.assert_called_once_with(2025, 1, hasta=(2025, 2), solo_cpv=())
+    mock_backfill.assert_called_once_with(
+        2025, 1, hasta=(2025, 2), solo_cpv=(), solo_insercion=False
+    )
 
 
 def test_main_backfill_solo_cpv_pasa_los_prefijos():
@@ -164,7 +166,43 @@ def test_main_backfill_solo_cpv_pasa_los_prefijos():
 
         assert run_update.main() == 0
 
-    mock_backfill.assert_called_once_with(2025, 1, hasta=None, solo_cpv=("32",))
+    mock_backfill.assert_called_once_with(
+        2025, 1, hasta=None, solo_cpv=("32",), solo_insercion=False
+    )
+
+
+def test_main_backfill_solo_insercion_lo_pasa_al_pipeline():
+    """--solo-insercion carga 2024 sin pisar lo que ya trajeron los ZIP de 2025+."""
+    pipeline_result = {"status": "ok", "ingestion_results": [], "steps": {}}
+
+    with (
+        patch(
+            "scheduler.run_update.run_backfill_pipeline", return_value=pipeline_result
+        ) as mock_backfill,
+        patch("scheduler.run_update.count_licitaciones", return_value=300),
+        patch(
+            "sys.argv",
+            ["run_update", "--backfill", "2024", "1", "--hasta", "2024", "12", "--solo-insercion"],
+        ),
+    ):
+        from scheduler import run_update
+
+        assert run_update.main() == 0
+
+    mock_backfill.assert_called_once_with(
+        2024, 1, hasta=(2024, 12), solo_cpv=(), solo_insercion=True
+    )
+
+
+def test_main_solo_insercion_sin_backfill_es_error_de_uso():
+    with (
+        patch("sys.argv", ["run_update", "--solo-insercion"]),
+        pytest.raises(SystemExit) as exc,
+    ):
+        from scheduler import run_update
+
+        run_update.main()
+    assert exc.value.code == 2
 
 
 def test_main_solo_cpv_sin_backfill_es_error_de_uso():

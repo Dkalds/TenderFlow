@@ -26,6 +26,7 @@ from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.pursuits import _ESTADOS_TERMINALES_SQL
 from db.repositories.renovaciones import rango_vencimiento_sql
 from db.sql_fragments import (
+    es_novedad_sql,
     exclude_duplicados_sql,
     exclude_ted_pendiente_sql,
     fecha_fin_origen_sql,
@@ -1063,7 +1064,8 @@ class CuentasRepository:
 
         La ventana va por ``primera_extraccion``, como el aviso de publicación
         nueva: es cuando el equipo pudo enterarse, no la fecha que declara una
-        fuente que publica con retraso.
+        fuente que publica con retraso. Y con su mismo corte de antigüedad
+        (``es_novedad_sql``): una carga histórica no es una publicación nueva.
         """
         base = (
             "FROM cuenta_organos co "
@@ -1072,6 +1074,7 @@ class CuentasRepository:
             f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} "
             "  AND l.primera_extraccion >= "
             "      to_char(CURRENT_DATE - %s * INTERVAL '1 day', 'YYYY-MM-DD') "
+            f"  AND {es_novedad_sql('l.fecha_publicacion', 'l.primera_extraccion')} "
         )
         params = (organization_id, cuenta_id, dias)
         with connect_read() as conn:
@@ -1182,7 +1185,9 @@ class CuentasRepository:
         corpus vio el expediente— y no ``fecha_publicacion``: una fuente que
         publica con retraso traería expedientes con fecha de hace un mes, y
         el aviso tiene que salir cuando el comercial puede enterarse, no
-        cuando la fuente dice que pasó.
+        cuando la fuente dice que pasó. Salvo que pasara hace más de
+        ``ANTIGUEDAD_MAXIMA_NOVEDAD`` (``es_novedad_sql``): eso es una carga
+        histórica, no una publicación nueva.
 
         ``organo`` es el órgano que publicó y ``cuenta_nombre`` el cliente al
         que pertenece: en una cuenta de varios órganos no son lo mismo.
@@ -1206,6 +1211,7 @@ class CuentasRepository:
                 "JOIN cuentas_objetivo c ON c.id = co.cuenta_id "
                 f"WHERE {primera} > {param} AND {primera} <= {param} "
                 f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} "
+                f"  AND {es_novedad_sql('l.fecha_publicacion', 'l.primera_extraccion')} "
                 f"ORDER BY {primera}, l.id_externo, co.organization_id "
                 "LIMIT %s",
                 (desde_iso, hasta_iso, limit),
