@@ -51,7 +51,7 @@ def hash_pregunta(pregunta: str) -> str:
     from config.settings import settings
 
     normalizada = " ".join((pregunta or "").split()).casefold()
-    clave = getattr(settings, "SIGNING_KEY", "") or ""
+    clave = settings.SIGNING_KEY.get_secret_value()
     if not clave:
         return hashlib.sha256(normalizada.encode("utf-8")).hexdigest()[:32]
     return hmac.new(clave.encode("utf-8"), normalizada.encode("utf-8"), hashlib.sha256).hexdigest()[
