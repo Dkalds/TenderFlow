@@ -300,12 +300,16 @@ def timeline(licitacion_id: str) -> list[EventoTimelineRow]:
                 SELECT substr(l.fecha_publicacion, 1, 10), 'publicacion',
                        NULL, NULL, NULL, NULL,
                        CASE
-                           WHEN l.estado = 'AGR' THEN 'Publicación agregada: el órgano publica el contrato después de adjudicarlo'
+                           -- `estado` es la última fase y `fecha_publicacion` la
+                           -- primera: un AGR puede venir de un anuncio anterior.
                            WHEN substr(l.fecha_publicacion, 1, 10) > (
                                SELECT min(substr(a.fecha_adjudicacion, 1, 10))
                                FROM adjudicaciones a
                                WHERE a.licitacion_id = l.id_externo
-                           ) THEN 'Publicado después de la adjudicación'
+                           ) THEN CASE
+                               WHEN l.estado = 'AGR' THEN 'Publicación agregada: el órgano publica el contrato después de adjudicarlo'
+                               ELSE 'Publicado después de la adjudicación'
+                           END
                            ELSE l.titulo
                        END
                 FROM licitaciones l

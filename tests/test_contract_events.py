@@ -326,6 +326,19 @@ def test_timeline_explica_la_publicacion_posterior_a_la_adjudicacion(db, estado,
     assert items[1]["detalle"] == detalle
 
 
+def test_timeline_no_explica_un_agr_publicado_antes_de_adjudicarse(db):
+    """El estado es la última fase y la publicación la primera: un expediente que
+    se anunció y luego pasó a la publicación agregada conserva su título."""
+    from db.contrato_eventos import timeline
+
+    upsert(db, estado="AGR", fecha_publicacion="2025-05-28")
+    _adjudicada("2025-10-07")
+
+    publicacion = next(i for i in timeline("C-001") if i["tipo"] == "publicacion")
+
+    assert publicacion["detalle"] == "Mantenimiento SAP"
+
+
 def test_eventos_recientes_acota_por_ambito(db):
     """El feed mide el mismo universo de licitaciones que el resto del Resumen."""
     from db.contrato_eventos import eventos_recientes
