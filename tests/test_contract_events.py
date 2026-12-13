@@ -281,6 +281,49 @@ def test_timeline_une_hitos_implicitos_y_eventos(db):
     assert tipos[0] == "publicacion"  # orden cronológico
     assert "adjudicacion" in tipos
     assert any("Ganadora SL" in (i.get("detalle") or "") for i in items)
+    publicacion = next(i for i in items if i["tipo"] == "publicacion")
+    assert publicacion["detalle"] == "Mantenimiento SAP"
+
+
+def _adjudicada(fecha: str) -> None:
+    from db.upsert import Adjudicacion, replace_adjudicaciones_batch
+
+    replace_adjudicaciones_batch(
+        {
+            "C-001": [
+                Adjudicacion(
+                    licitacion_id="C-001",
+                    nombre="Ganadora SL",
+                    importe_adjudicado=1873.0,
+                    fecha_adjudicacion=fecha,
+                )
+            ]
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("estado", "detalle"),
+    [
+        # El caso real: contrato menor de la UPC, adjudicado el 8 de octubre y
+        # publicado en la relación agregada del 3 de diciembre.
+        ("AGR", "Publicación agregada: el órgano publica el contrato después de adjudicarlo"),
+        ("ADJ", "Publicado después de la adjudicación"),
+    ],
+)
+def test_timeline_explica_la_publicacion_posterior_a_la_adjudicacion(db, estado, detalle):
+    from db.contrato_eventos import timeline
+
+    upsert(db, estado=estado, fecha_publicacion="2026-12-03")
+    _adjudicada("2026-10-08")
+
+    items = timeline("C-001")
+
+    assert [(i["fecha"], i["tipo"]) for i in items] == [
+        ("2026-10-08", "adjudicacion"),
+        ("2026-12-03", "publicacion"),
+    ]
+    assert items[1]["detalle"] == detalle
 
 
 def test_eventos_recientes_acota_por_ambito(db):

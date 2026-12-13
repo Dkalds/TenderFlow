@@ -278,6 +278,14 @@ def timeline(licitacion_id: str) -> list[EventoTimelineRow]:
     Une los eventos materializados con los hitos implícitos en los datos:
     publicación (licitaciones.fecha_publicacion) y adjudicaciones por empresa
     (adjudicaciones.fecha_adjudicacion, con nombre canónico del maestro).
+
+    ``fecha_publicacion`` es la primera publicación que trae la fuente, y no
+    siempre es un anuncio de licitación: un contrato menor (``AGR``, la
+    publicación agregada de la PSCP) se publica meses después de adjudicarse, y
+    un procedimiento sin anuncio previo aparece por primera vez con su
+    adjudicación. La fecha es correcta, pero con el título debajo la cronología
+    se leía como «adjudicada antes de licitarse»; en esos casos el ``detalle``
+    dice qué se publicó.
     """
     with connect_read() as c:
         return typed_rows(
@@ -290,7 +298,16 @@ def timeline(licitacion_id: str) -> list[EventoTimelineRow]:
                 FROM contrato_eventos WHERE licitacion_id = %s
                 UNION ALL
                 SELECT substr(l.fecha_publicacion, 1, 10), 'publicacion',
-                       NULL, NULL, NULL, NULL, l.titulo
+                       NULL, NULL, NULL, NULL,
+                       CASE
+                           WHEN l.estado = 'AGR' THEN 'Publicación agregada: el órgano publica el contrato después de adjudicarlo'
+                           WHEN substr(l.fecha_publicacion, 1, 10) > (
+                               SELECT min(substr(a.fecha_adjudicacion, 1, 10))
+                               FROM adjudicaciones a
+                               WHERE a.licitacion_id = l.id_externo
+                           ) THEN 'Publicado después de la adjudicación'
+                           ELSE l.titulo
+                       END
                 FROM licitaciones l
                 WHERE l.id_externo = %s AND l.fecha_publicacion IS NOT NULL
                 UNION ALL
