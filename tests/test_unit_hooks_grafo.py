@@ -1,9 +1,10 @@
-"""Hooks del grafo de graphify: la primera búsqueda espera al grafo, y el grafo se refresca solo.
+"""Hooks del grafo de graphify: la primera búsqueda de un símbolo lo espera, y se refresca solo.
 
 En la sesión del PR #650 el grafo estaba disponible y no se consultó ni se
 refrescó: el aviso de una vez por sesión se ignoró. Lo que se fija aquí es que
-ahora bloquea cuando debe (y solo entonces) y que el refresco no borra la marca
-de un grafo que se volvió a ensuciar mientras se rehacía.
+ahora bloquea cuando debe (y solo entonces: un literal, un documento o un
+fichero ya conocido pasan) y que el refresco no borra la marca de un grafo que
+se volvió a ensuciar mientras se rehacía.
 """
 
 from __future__ import annotations
@@ -26,9 +27,10 @@ HOOKS = Path(__file__).resolve().parents[1] / ".claude/hooks"
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     raiz = tmp_path / "repo"
-    (raiz / ".git").mkdir(parents=True)
-    (raiz / "graphify-out").mkdir()
+    for carpeta in (".git", "graphify-out", "services", "docs", "web/src"):
+        (raiz / carpeta).mkdir(parents=True)
     (raiz / "graphify-out/graph.json").write_text("{}", encoding="utf-8")
+    (raiz / "services/x.py").touch()
     return raiz
 
 
@@ -45,14 +47,17 @@ def _buscar(
     lineas: list[dict[str, Any]],
     *,
     herramienta: str = "Bash",
-    comando: str = "rg TODO",
+    comando: str = "rg perfil_empresa",
+    grep: dict[str, str] | None = None,
     cli: bool = True,
     arranca: bool = True,
 ) -> tuple[int, str]:
     """Lanza el hook de búsqueda; devuelve (exit code, stderr)."""
     transcript = repo.parent / "sesion.jsonl"
     transcript.write_text("\n".join(json.dumps(x) for x in lineas), encoding="utf-8")
-    entrada = {"pattern": "TODO"} if herramienta == "Grep" else {"command": comando}
+    entrada = (
+        grep or {"pattern": "perfil_empresa"} if herramienta == "Grep" else {"command": comando}
+    )
     payload = {
         "tool_name": herramienta,
         "tool_input": entrada,
@@ -96,6 +101,60 @@ def test_la_primera_busqueda_espera_al_grafo(repo: Path, monkeypatch: pytest.Mon
 
 def test_tambien_la_herramienta_grep(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _buscar(repo, monkeypatch, _SIN_GRAFO, herramienta="Grep")[0] == 2
+
+
+@pytest.mark.parametrize(
+    "comando",
+    [
+        'grep -rn "def classify" services',
+        "cd web && grep -rn FichaAcciones src --include=*.tsx",
+        r'grep -rln "organo_id\|organos" --include=*.py . 2>/dev/null | head',
+        "sed -n 1,40p services/x.py; git grep -n -e _classify -- services",
+        "rg -A 3 -g '*.py' '\\bperfil_empresa\\b\\('",
+    ],
+)
+def test_un_simbolo_por_el_codigo_espera_al_grafo(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, comando: str
+) -> None:
+    assert _buscar(repo, monkeypatch, _SIN_GRAFO, comando=comando)[0] == 2
+
+
+@pytest.mark.parametrize(
+    "comando",
+    [
+        "grep -n '^## ' docs/IMPROVEMENT_BACKLOG.md",
+        "grep -n perfil_empresa services/x.py",  # fichero ya conocido
+        "grep -rn perfil_empresa docs",
+        "rg perfil_empresa -g '*.md'",
+        "rg TODO",  # una palabra, no un nombre de código
+        "rg DATABASE_URL services",
+        'grep -rn "todavía no se sabe leer" .',
+        "grep -rn perfil_empresa ..",  # fuera del checkout
+        "find . -name 'perfil_empresa*'",
+        "python - <<'EOF'\nprint('it's')\nEOF\ngrep -rn perfil_empresa .",  # ilegible para shlex
+        "graphify explain perfil_empresa; grep -rn perfil_empresa services",
+    ],
+)
+def test_lo_que_el_grafo_no_responde_mejor_no_se_bloquea(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, comando: str
+) -> None:
+    assert _buscar(repo, monkeypatch, _SIN_GRAFO, comando=comando)[0] == 0
+
+
+@pytest.mark.parametrize(
+    ("grep", "codigo"),
+    [
+        ({"pattern": "detalle-x|DetalleSeleccion", "path": "web", "glob": "!**/x/**"}, 2),
+        ({"pattern": "perfil_empresa", "type": "py"}, 2),
+        ({"pattern": "perfil_empresa", "glob": "*.yml"}, 0),
+        ({"pattern": "perfil_empresa", "path": "services/x.py"}, 0),
+        ({"pattern": "[Oo]bsidian"}, 0),
+    ],
+)
+def test_la_herramienta_grep_sigue_la_misma_regla(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, grep: dict[str, str], codigo: int
+) -> None:
+    assert _buscar(repo, monkeypatch, _SIN_GRAFO, herramienta="Grep", grep=grep)[0] == codigo
 
 
 @pytest.mark.parametrize(
@@ -294,7 +353,7 @@ def test_una_entrada_que_no_es_json_no_bloquea(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_sin_transcript_avisa_sin_bloquear(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    payload = {"tool_name": "Grep", "tool_input": {"pattern": "x"}, "cwd": str(repo)}
+    payload = {"tool_name": "Grep", "tool_input": {"pattern": "perfil_empresa"}, "cwd": str(repo)}
     monkeypatch.setattr("shutil.which", lambda nombre: "/bin/graphify")
     assert _correr_busqueda(monkeypatch, json.dumps(payload)) == 0
 
@@ -304,7 +363,7 @@ def test_un_fallo_interno_no_bloquea(repo: Path, monkeypatch: pytest.MonkeyPatch
     transcript.write_text(json.dumps(_uso("Bash", command="ls")), encoding="utf-8")
     payload = {
         "tool_name": "Grep",
-        "tool_input": {"pattern": "x"},
+        "tool_input": {"pattern": "perfil_empresa"},
         "cwd": str(repo),
         "transcript_path": str(transcript),
     }
@@ -325,7 +384,7 @@ def test_el_bloqueo_escribe_en_utf8_aunque_stderr_sea_cp1252(
     transcript.write_text(json.dumps(_uso("Bash", command="ls")), encoding="utf-8")
     payload = {
         "tool_name": "Grep",
-        "tool_input": {"pattern": "x"},
+        "tool_input": {"pattern": "perfil_empresa"},
         "cwd": str(repo),
         "transcript_path": str(transcript),
     }

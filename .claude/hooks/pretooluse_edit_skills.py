@@ -79,10 +79,6 @@ def skills_exigidos(rel: str) -> list[tuple[str, str]]:
         )
     elif rel.startswith("db/") and rel.endswith(".py"):
         exigidos.append(("supabase-postgres-best-practices", "es SQL/persistencia en db/"))
-    if rel.startswith("api/"):
-        exigidos.append(("fastapi-python", "es la capa HTTP en api/"))
-    if rel.startswith("tests/"):
-        exigidos.append(("python-testing-patterns", "es un test en tests/"))
     return exigidos
 
 

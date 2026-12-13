@@ -1,13 +1,18 @@
 """PreToolUse(Bash|Grep): el grafo de graphify antes que grep (AGENTS.md §1).
 
 Con el CLI de graphify instalado, el grafo en el checkout y el transcript de la
-sesión legible, la **primera** búsqueda de texto de la sesión se bloquea
+sesión legible, la **primera** búsqueda de un símbolo por el código se bloquea
 (exit 2) hasta que se haya consultado el grafo (`graphify query`, `explain` o
-`path`). Después, grep y rg quedan libres: siguen siendo lo correcto para un
-literal. Hasta el 2026-11-03 esto era un aviso de una vez por sesión, y en la
-sesión del PR #650 se ignoró de principio a fin con el grafo disponible.
+`path`). Después, grep y rg quedan libres. Hasta el 2026-11-03 esto era un aviso
+de una vez por sesión, y en la sesión del PR #650 se ignoró de principio a fin
+con el grafo disponible.
 
-Sin alguno de los tres (otro cliente, CLI sin instalar, sin grafo) queda el
+Solo la de un símbolo (`busca_simbolo`): hasta el 2026-12-13 se bloqueaba
+cualquier búsqueda, y de 42 bloqueos en 80 sesiones unos 36 eran literales,
+documentos, logs o ficheros ya conocidos, que el grafo no responde mejor. La
+consulta pasaba a ser un trámite: una por sesión y ninguna más.
+
+En lo demás (un literal, otro cliente, CLI sin instalar, sin grafo) queda el
 aviso de antes: una vez por sesión y solo cuando el comando *empieza* una
 búsqueda, no cuando `grep` filtra la salida de otro comando en una tubería.
 
@@ -20,6 +25,7 @@ import io
 import json
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -27,11 +33,21 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-SEARCH_TOOLS = {"grep", "egrep", "fgrep", "rg", "ripgrep", "find", "fd", "ack", "ag"}
-# Separadores de comandos de shell. La tubería se trata aparte: lo que va
-# detrás de `|` filtra la salida de otro comando, no busca en el repo.
-_SEGMENTOS = re.compile(r"&&|\|\||;|\n")
+POR_NOMBRE = {"find", "fd"}  # buscan ficheros, no texto
+SEARCH_TOOLS = {"grep", "egrep", "fgrep", "rg", "ripgrep", "ack", "ag"} | POR_NOMBRE
+_SEPARADORES = "|&;\n"
 _ASIGNACION = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+# Un nombre de código: `def x`, snake_case, _privado o camelCase. Una palabra suelta
+# (TODO, licitacion) o una constante (DATABASE_URL) es texto, y ahí grep es lo correcto.
+_SIMBOLO = re.compile(
+    r"(?:async )?(?:def|class) \w+|(?=\w*[a-z])(?:\w*_\w*|\w*[a-z][A-Z]\w*)",
+)
+_PATRON = {"-e", "--regexp"}
+_FILTRO = {"-g", "--glob", "-t", "--type", "--include"}
+_CON_VALOR = {"-f", "-A", "-B", "-C", "-m", "-T", "--exclude", "--exclude-dir"}
+# Árboles del checkout que no son código propio.
+SIN_CODIGO = {"docs", ".venv", "node_modules", "graphify-out"}
 
 CON_GRAFO = (
     "graphify: knowledge graph at graphify-out/. For focused questions, "
@@ -68,17 +84,105 @@ def raiz_del_checkout(*pistas: str) -> pathlib.Path:
     return ROOT
 
 
-def empieza_una_busqueda(cmd: str) -> bool:
-    """¿Algún comando de la línea, sin contar filtros de tubería, es una búsqueda?"""
-    for segmento in _SEGMENTOS.split(cmd):
-        origen = segmento.split("|", 1)[0]
-        palabras = [p for p in origen.split() if not _ASIGNACION.match(p)]
-        if not palabras:
+def comandos(cmd: str) -> list[list[str]]:
+    """Las palabras de cada comando de la línea, sin los filtros de tubería.
+
+    Lo que va detrás de `|` filtra la salida de otro comando, no busca en el
+    repo. Una línea que `shlex` no sabe leer (comillas sin cerrar) no da nada.
+    """
+    lexer = shlex.shlex(cmd.replace("\\\n", " "), posix=True, punctuation_chars=_SEPARADORES)
+    lexer.whitespace = " \t\r"
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    lineas: list[list[str]] = [[]]
+    es_filtro = False
+    try:
+        for palabra in lexer:
+            if palabra and not palabra.strip(_SEPARADORES):
+                es_filtro = palabra in ("|", "|&")
+                lineas.append([])
+            elif not es_filtro and (lineas[-1] or not _ASIGNACION.match(palabra)):
+                lineas[-1].append(palabra)
+    except ValueError:
+        return []
+    return [linea for linea in lineas if linea]
+
+
+def busquedas(cmd: str, cwd: pathlib.Path) -> list[tuple[list[str], pathlib.Path]]:
+    """Cada búsqueda de la línea y el directorio donde corre, siguiendo los `cd`."""
+    halladas = []
+    for palabras in comandos(cmd):
+        if palabras[:2] == ["git", "grep"]:
+            palabras = palabras[1:]
+        programa = palabras[0].rsplit("/", 1)[-1]
+        if programa == "cd" and len(palabras) > 1:
+            # shortcut: un `cd "$VAR"` o `cd /c/…` (Git Bash) no se resuelve y lo que siga
+            # no se bloquea; resolverlos si las búsquedas de símbolos se escapan por ahí.
+            cwd = cwd / palabras[1]
+        elif programa in SEARCH_TOOLS:
+            halladas.append(([programa, *palabras[1:]], cwd))
+    return halladas
+
+
+def argumentos(palabras: list[str]) -> tuple[str, list[str], list[str]]:
+    """(patrón, rutas, filtros de fichero) de una llamada a grep o rg."""
+    patrones: list[str] = []
+    sueltos: list[str] = []
+    filtros: list[str] = []
+    resto = iter(palabras[1:])
+    for palabra in resto:
+        opcion, igual, valor = palabra.partition("=")
+        if opcion in _PATRON | _FILTRO | _CON_VALOR:
+            valor = valor if igual else next(resto, "")
+            if opcion in _PATRON:
+                patrones.append(valor)
+            elif opcion in _FILTRO:
+                filtros.append(valor)
+        elif not re.match(r"-|\d*[<>]", palabra):  # ni opción ni redirección
+            sueltos.append(palabra)
+    if not patrones:
+        patrones, sueltos = sueltos[:1], sueltos[1:]
+    return "|".join(patrones), sueltos, filtros
+
+
+def es_simbolo(patron: str) -> bool:
+    """¿Alguna alternativa del patrón es un nombre de código?"""
+    limpio = re.sub(r"\\b|\\?[()]|[\^$]", "", patron)
+    return any(_SIMBOLO.fullmatch(nombre) for nombre in re.split(r"\\?\|", limpio))
+
+
+def en_el_codigo(rutas: list[pathlib.Path], filtros: list[str], raiz: pathlib.Path) -> bool:
+    """¿Recorre algún directorio de código del checkout, y no solo ficheros ya conocidos?"""
+    incluidos = [f for f in filtros if not f.startswith("!")]
+    if incluidos and not any(re.search(r"\b(py|tsx?)\b", f) for f in incluidos):
+        return False
+    raiz = raiz.resolve()
+    return any(
+        ruta.is_dir()
+        and ruta.is_relative_to(raiz)
+        and not SIN_CODIGO.intersection(ruta.relative_to(raiz).parts)
+        for ruta in (r.resolve() for r in rutas)
+    )
+
+
+def busca_simbolo(d: dict[str, object], raiz: pathlib.Path) -> bool:
+    """¿La llamada busca un nombre de código por el repo? Es lo que el grafo responde mejor."""
+    entrada = d.get("tool_input") or d
+    if not isinstance(entrada, dict):
+        return False
+    cwd = pathlib.Path(str(d.get("cwd") or raiz))
+    if d.get("tool_name") == "Grep":
+        filtros = [str(entrada[k]) for k in ("glob", "type") if entrada.get(k)]
+        ruta = cwd / str(entrada.get("path") or ".")
+        return es_simbolo(str(entrada.get("pattern", ""))) and en_el_codigo([ruta], filtros, raiz)
+    comando = str(entrada.get("command", ""))
+    if _CONSULTA_GRAFO.search(comando):  # la misma línea ya le pregunta al grafo
+        return False
+    for palabras, desde in busquedas(comando, cwd):
+        if palabras[0] in POR_NOMBRE:
             continue
-        primera = palabras[0].rsplit("/", 1)[-1]
-        if primera in SEARCH_TOOLS:
-            return True
-        if primera == "git" and len(palabras) > 1 and palabras[1] == "grep":
+        patron, rutas, filtros = argumentos(palabras)
+        if es_simbolo(patron) and en_el_codigo([desde / r for r in rutas or ["."]], filtros, raiz):
             return True
     return False
 
@@ -117,11 +221,11 @@ def grafo_consultado(transcript: pathlib.Path) -> bool | None:
 
 
 BLOQUEO = (
-    "Búsqueda bloqueada: este checkout tiene el grafo de graphify y en esta sesión "
-    "todavía no se ha consultado (AGENTS.md §1, «graphify-first»). Antes de buscar en "
-    'el código, pregúntale al grafo: `graphify query "<pregunta>"`, '
-    "`graphify explain <símbolo>` o `graphify path <A> <B>`. Tras esa primera "
-    "consulta, grep y rg quedan libres para literales y detalles."
+    "Búsqueda bloqueada: buscas un símbolo por el código, este checkout tiene el "
+    "grafo de graphify y en esta sesión todavía no se ha consultado (AGENTS.md §1, "
+    "«graphify-first»). Pregúntale primero al grafo: `graphify explain <símbolo>`, "
+    '`graphify query "<pregunta>"` o `graphify path <A> <B>`. Tras esa primera '
+    "consulta, grep y rg quedan libres."
 )
 
 
@@ -148,7 +252,9 @@ def es_busqueda(d: dict[str, object]) -> bool:
     if d.get("tool_name") == "Grep":
         return True
     entrada = d.get("tool_input") or d
-    return isinstance(entrada, dict) and empieza_una_busqueda(str(entrada.get("command", "")))
+    return isinstance(entrada, dict) and bool(
+        busquedas(str(entrada.get("command", "")), pathlib.Path())
+    )
 
 
 def cli_arranca() -> bool:
@@ -188,7 +294,8 @@ except Exception:
 
 bloquear = False
 try:
-    bloquear = busca and hay_que_bloquear(raiz_del_checkout(cwd), transcript)
+    raiz = raiz_del_checkout(cwd)
+    bloquear = busca and busca_simbolo(d, raiz) and hay_que_bloquear(raiz, transcript)
 except Exception:
     bloquear = False  # un hook roto no bloquea el trabajo
 if bloquear:
