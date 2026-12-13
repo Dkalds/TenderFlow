@@ -27,7 +27,7 @@ HOOKS = Path(__file__).resolve().parents[1] / ".claude/hooks"
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     raiz = tmp_path / "repo"
-    for carpeta in (".git", "graphify-out", "services", "docs", "web/src"):
+    for carpeta in (".git", ".claude", "graphify-out", "services", "docs", "web/src"):
         (raiz / carpeta).mkdir(parents=True)
     (raiz / "graphify-out/graph.json").write_text("{}", encoding="utf-8")
     (raiz / "services/x.py").touch()
@@ -51,6 +51,7 @@ def _buscar(
     grep: dict[str, str] | None = None,
     cli: bool = True,
     arranca: bool = True,
+    agente: str = "",
 ) -> tuple[int, str]:
     """Lanza el hook de búsqueda; devuelve (exit code, stderr)."""
     transcript = repo.parent / "sesion.jsonl"
@@ -63,6 +64,7 @@ def _buscar(
         "tool_input": entrada,
         "cwd": str(repo),
         "transcript_path": str(transcript),
+        "agent_id": agente,
     }
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
     monkeypatch.setattr("sys.stdout", io.StringIO())
@@ -111,6 +113,7 @@ def test_tambien_la_herramienta_grep(repo: Path, monkeypatch: pytest.MonkeyPatch
         r'grep -rln "organo_id\|organos" --include=*.py . 2>/dev/null | head',
         "sed -n 1,40p services/x.py; git grep -n -e _classify -- services",
         "rg -A 3 -g '*.py' '\\bperfil_empresa\\b\\('",
+        "grep -n perfil_empresa -A4 services/*.py",
     ],
 )
 def test_un_simbolo_por_el_codigo_espera_al_grafo(
@@ -133,6 +136,11 @@ def test_un_simbolo_por_el_codigo_espera_al_grafo(
         "find . -name 'perfil_empresa*'",
         "python - <<'EOF'\nprint('it's')\nEOF\ngrep -rn perfil_empresa .",  # ilegible para shlex
         "graphify explain perfil_empresa; grep -rn perfil_empresa services",
+        "grep -rn perfil_empresa .claude",  # el grafo no lo indexa
+        "grep -n perfil_empresa *.md",
+        "gh run view 1 --log-failed |\n  grep -E error_code",
+        "rg -tmd perfil_empresa",
+        "grep perfil_empresa <ci.log",
     ],
 )
 def test_lo_que_el_grafo_no_responde_mejor_no_se_bloquea(
@@ -169,6 +177,25 @@ def test_tras_consultar_el_grafo_la_busqueda_queda_libre(
     repo: Path, monkeypatch: pytest.MonkeyPatch, consulta: dict[str, Any]
 ) -> None:
     assert _buscar(repo, monkeypatch, [*_SIN_GRAFO, consulta])[0] == 0
+
+
+@pytest.mark.parametrize(("consulta", "codigo"), [("graphify query x", 0), ("git log", 2)])
+def test_dentro_de_un_subagente_cuenta_su_propia_consulta(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, consulta: str, codigo: int
+) -> None:
+    """`transcript_path` es el de la sesión principal: antes se le bloqueaba sin salida."""
+    del_agente = repo.parent / "sesion/subagents/agent-abc123.jsonl"
+    del_agente.parent.mkdir(parents=True)
+    del_agente.write_text(json.dumps(_uso("Bash", command=consulta)), encoding="utf-8")
+
+    assert _buscar(repo, monkeypatch, _SIN_GRAFO, agente="abc123")[0] == codigo
+
+
+def test_una_ruta_de_git_bash_se_entiende_en_windows() -> None:
+    hook = runpy.run_path(str(HOOKS / "pretooluse_bash_grep_hint.py"), run_name="sin_stdin")
+
+    assert hook["carpeta"]("/c/repo/services") == "c:/repo/services"
+    assert hook["carpeta"]("/c/repo/tests/test_unit_*.py") == "c:/repo/tests/"
 
 
 def test_citar_graphify_en_un_texto_no_cuenta(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

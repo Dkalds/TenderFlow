@@ -8,9 +8,13 @@ de una vez por sesión, y en la sesión del PR #650 se ignoró de principio a fi
 con el grafo disponible.
 
 Solo la de un símbolo (`busca_simbolo`): hasta el 2026-12-13 se bloqueaba
-cualquier búsqueda, y de 42 bloqueos en 80 sesiones unos 36 eran literales,
+cualquier búsqueda, y de 44 bloqueos en 80 sesiones 35 eran literales,
 documentos, logs o ficheros ya conocidos, que el grafo no responde mejor. La
 consulta pasaba a ser un trámite: una por sesión y ninguna más.
+
+Dentro de un subagente, `transcript_path` es el de la sesión principal, así que
+su propia consulta no se veía y se le seguía bloqueando (17 de los 20 bloqueos
+en subagentes). Ahora cuentan los dos, como en `pretooluse_edit_skills.py`.
 
 En lo demás (un literal, otro cliente, CLI sin instalar, sin grafo) queda el
 aviso de antes: una vez por sesión y solo cuando el comando *empieza* una
@@ -46,8 +50,9 @@ _SIMBOLO = re.compile(
 _PATRON = {"-e", "--regexp"}
 _FILTRO = {"-g", "--glob", "-t", "--type", "--include"}
 _CON_VALOR = {"-f", "-A", "-B", "-C", "-m", "-T", "--exclude", "--exclude-dir"}
-# Árboles del checkout que no son código propio.
-SIN_CODIGO = {"docs", ".venv", "node_modules", "graphify-out"}
+# Árboles del checkout sin código en el grafo (`.graphifyignore`; de docs/, solo títulos).
+SIN_CODIGO = {"docs", ".claude", ".agents", ".venv", "node_modules", "graphify-out"}
+_CODIGO = re.compile(r"\b(py|tsx?)\b")
 
 CON_GRAFO = (
     "graphify: knowledge graph at graphify-out/. For focused questions, "
@@ -90,7 +95,9 @@ def comandos(cmd: str) -> list[list[str]]:
     Lo que va detrás de `|` filtra la salida de otro comando, no busca en el
     repo. Una línea que `shlex` no sabe leer (comillas sin cerrar) no da nada.
     """
-    lexer = shlex.shlex(cmd.replace("\\\n", " "), posix=True, punctuation_chars=_SEPARADORES)
+    # Una línea acabada en `\` o en `|` sigue en la siguiente.
+    cmd = re.sub(r"(\|&?)\s*\n\s*", r"\1 ", cmd.replace("\\\n", " "))
+    lexer = shlex.shlex(cmd, posix=True, punctuation_chars=_SEPARADORES)
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     lexer.commenters = ""
@@ -108,6 +115,15 @@ def comandos(cmd: str) -> list[list[str]]:
     return [linea for linea in lineas if linea]
 
 
+def carpeta(ruta: str) -> str:
+    """El directorio que recorre una ruta: `db/*.py` recorre `db/`; `*.md` no es código."""
+    ruta = re.sub(r"^/([A-Za-z])(?=/)", r"\1:", ruta)  # `/c/x` de Git Bash
+    base, comodin, resto = ruta.partition("*")
+    if not comodin or ("." in resto and not _CODIGO.search(resto)):
+        return ruta
+    return base[: base.rfind("/") + 1] or "."
+
+
 def busquedas(cmd: str, cwd: pathlib.Path) -> list[tuple[list[str], pathlib.Path]]:
     """Cada búsqueda de la línea y el directorio donde corre, siguiendo los `cd`."""
     halladas = []
@@ -116,9 +132,9 @@ def busquedas(cmd: str, cwd: pathlib.Path) -> list[tuple[list[str], pathlib.Path
             palabras = palabras[1:]
         programa = palabras[0].rsplit("/", 1)[-1]
         if programa == "cd" and len(palabras) > 1:
-            # shortcut: un `cd "$VAR"` o `cd /c/…` (Git Bash) no se resuelve y lo que siga
-            # no se bloquea; resolverlos si las búsquedas de símbolos se escapan por ahí.
-            cwd = cwd / palabras[1]
+            # shortcut: un `cd "$VAR"` no se resuelve y lo que siga no se bloquea;
+            # resolverlo si las búsquedas de símbolos se escapan por ahí.
+            cwd = cwd / carpeta(palabras[1])
         elif programa in SEARCH_TOOLS:
             halladas.append(([programa, *palabras[1:]], cwd))
     return halladas
@@ -138,7 +154,9 @@ def argumentos(palabras: list[str]) -> tuple[str, list[str], list[str]]:
                 patrones.append(valor)
             elif opcion in _FILTRO:
                 filtros.append(valor)
-        elif not re.match(r"-|\d*[<>]", palabra):  # ni opción ni redirección
+        elif pegado := re.match(r"-[gt](.+)", palabra):  # `-tpy`, `-g'*.md'`
+            filtros.append(pegado[1])
+        elif not re.match(r"-|\d*>", palabra):  # ni opción ni salida redirigida
             sueltos.append(palabra)
     if not patrones:
         patrones, sueltos = sueltos[:1], sueltos[1:]
@@ -154,7 +172,7 @@ def es_simbolo(patron: str) -> bool:
 def en_el_codigo(rutas: list[pathlib.Path], filtros: list[str], raiz: pathlib.Path) -> bool:
     """¿Recorre algún directorio de código del checkout, y no solo ficheros ya conocidos?"""
     incluidos = [f for f in filtros if not f.startswith("!")]
-    if incluidos and not any(re.search(r"\b(py|tsx?)\b", f) for f in incluidos):
+    if incluidos and not any(_CODIGO.search(f) for f in incluidos):
         return False
     raiz = raiz.resolve()
     return any(
@@ -173,7 +191,7 @@ def busca_simbolo(d: dict[str, object], raiz: pathlib.Path) -> bool:
     cwd = pathlib.Path(str(d.get("cwd") or raiz))
     if d.get("tool_name") == "Grep":
         filtros = [str(entrada[k]) for k in ("glob", "type") if entrada.get(k)]
-        ruta = cwd / str(entrada.get("path") or ".")
+        ruta = cwd / carpeta(str(entrada.get("path") or "."))
         return es_simbolo(str(entrada.get("pattern", ""))) and en_el_codigo([ruta], filtros, raiz)
     comando = str(entrada.get("command", ""))
     if _CONSULTA_GRAFO.search(comando):  # la misma línea ya le pregunta al grafo
@@ -182,7 +200,8 @@ def busca_simbolo(d: dict[str, object], raiz: pathlib.Path) -> bool:
         if palabras[0] in POR_NOMBRE:
             continue
         patron, rutas, filtros = argumentos(palabras)
-        if es_simbolo(patron) and en_el_codigo([desde / r for r in rutas or ["."]], filtros, raiz):
+        recorridas = [desde / carpeta(ruta) for ruta in rutas or ["."]]
+        if es_simbolo(patron) and en_el_codigo(recorridas, filtros, raiz):
             return True
     return False
 
@@ -269,33 +288,42 @@ def cli_arranca() -> bool:
     return True
 
 
-def hay_que_bloquear(raiz: pathlib.Path, transcript: str) -> bool:
+def transcripts(d: dict[str, object]) -> list[pathlib.Path]:
+    """El transcript de la sesión y, dentro de un subagente, también el suyo."""
+    principal = pathlib.Path(str(d.get("transcript_path") or ""))
+    rutas = [principal]
+    agente = str(d.get("agent_id") or "")
+    if principal.name and re.fullmatch(r"[\w-]+", agente):
+        # Los subagentes de un workflow guardan el suyo en subagents/workflows/<wf>/.
+        rutas.extend((principal.with_suffix("") / "subagents").rglob(f"agent-{agente}.jsonl"))
+    if d.get("agent_transcript_path"):
+        rutas.append(pathlib.Path(str(d["agent_transcript_path"])))
+    return [ruta for ruta in rutas if ruta.is_file()]
+
+
+def hay_que_bloquear(raiz: pathlib.Path, leidos: list[pathlib.Path]) -> bool:
     """Grafo y CLI disponibles, transcript legible y sin consultar el grafo todavía."""
-    ruta = pathlib.Path(transcript) if transcript else None
-    if ruta is None or not ruta.is_file():
-        return False
     if not (raiz / "graphify-out/graph.json").is_file():
         return False
+    consultado = [grafo_consultado(ruta) for ruta in leidos]
     # El CLI se prueba al final: tras la primera consulta ya no hace falta lanzarlo.
-    return grafo_consultado(ruta) is False and cli_arranca()
+    return False in consultado and True not in consultado and cli_arranca()
 
 
 try:
     d = json.load(sys.stdin)
     session_id = str(d.get("session_id") or "")
     cwd = str(d.get("cwd") or "")
-    transcript = str(d.get("transcript_path") or "")
     busca = es_busqueda(d)
 except Exception:
     busca = False
     session_id = ""
     cwd = ""
-    transcript = ""
 
 bloquear = False
 try:
     raiz = raiz_del_checkout(cwd)
-    bloquear = busca and busca_simbolo(d, raiz) and hay_que_bloquear(raiz, transcript)
+    bloquear = busca and busca_simbolo(d, raiz) and hay_que_bloquear(raiz, transcripts(d))
 except Exception:
     bloquear = False  # un hook roto no bloquea el trabajo
 if bloquear:
