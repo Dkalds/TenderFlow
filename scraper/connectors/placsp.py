@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 from db.upsert import Adjudicacion, DocumentoReferencia, Licitacion, Lote
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
+from scraper.resilience import PlazoAgotadoError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -238,11 +239,17 @@ class PlacspAtomConnector:
     ``source_id = "placsp"`` — mismo que usaba el pipeline legacy para el
     cursor diario. El runner genérico (``run_connector``) avanza el cursor
     con ``new_cursor()`` solo si la ejecución termina sin error fatal.
+
+    ``presupuesto_s`` acorta el recorrido del feed; ``None`` es el de
+    ``scraper.atom_live``. ``plazo_agotado`` dice si se acabó sin completar ni la
+    primera página: la pasada falla, pero el feed no está caído.
     """
 
     source_id: str = SOURCE_ID
 
-    def __init__(self) -> None:
+    def __init__(self, *, presupuesto_s: float | None = None) -> None:
+        self._presupuesto_s = presupuesto_s
+        self.plazo_agotado = False
         self._meta: dict[str, Any] = {}
         self._last_seen_updated: str | None = None
         self._core = _PlacspParseCore()
@@ -268,9 +275,16 @@ class PlacspAtomConnector:
 
         # El etag y el last_modified del cursor van con la primera página: un 304
         # termina la pasada sin leer nada y los devuelve en ``meta``.
-        entries, self._meta = iter_live_entries(
-            last_seen_updated=last_seen_updated, etag=etag, last_modified=last_modified
-        )
+        try:
+            entries, self._meta = iter_live_entries(
+                last_seen_updated=last_seen_updated,
+                etag=etag,
+                last_modified=last_modified,
+                presupuesto_s=self._presupuesto_s,
+            )
+        except PlazoAgotadoError:
+            self.plazo_agotado = True
+            raise
 
         for entry_elem, updated_str in entries:
             yield RawNotice(
@@ -293,8 +307,8 @@ class PlacspAtomConnector:
     def new_cursor(self) -> dict[str, Any] | None:
         """Cursor con el timestamp más nuevo visto + etag/last_modified.
 
-        No avanza si la pasada agotó el tope de páginas sin llegar al cursor
-        (ver :func:`scraper.atom_live.cursor_siguiente`).
+        No avanza si la pasada agotó el tope de páginas o de tiempo sin llegar al
+        cursor (ver :func:`scraper.atom_live.cursor_siguiente`).
         """
         from scraper.atom_live import cursor_siguiente
 

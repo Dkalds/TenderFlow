@@ -10,13 +10,15 @@
 El breaker ignora ``ValueError`` (validación de tamaño o URL) porque no son
 fallos del servidor — un payload malicioso no debería abrir el circuito. Y, por
 lo mismo, ``RecursoNoServidoError``: la respuesta con la que una plataforma
-dice que no sirve un recurso concreto.
+dice que no sirve un recurso concreto; y ``PlazoAgotadoError``, que es el plazo
+de quien descarga.
 """
 
 from __future__ import annotations
 
 import logging
 import re
+import time
 from collections.abc import Callable, Mapping
 
 import pybreaker
@@ -49,6 +51,14 @@ class RecursoNoServidoError(requests.HTTPError):
     Es un ``HTTPError`` para que quien ya trata los fallos HTTP de una descarga
     la reciba sin saber de ella; por eso :func:`_is_transient` la mira antes
     que al resto, que por su 500 la tomaría por transitoria.
+    """
+
+
+class PlazoAgotadoError(Exception):
+    """Se acabó el plazo de quien pidió la descarga, con el cuerpo a medias.
+
+    Ni se reintenta ni cuenta para el circuito: el plazo es del step que
+    descarga, no un fallo del servidor.
     """
 
 
@@ -147,6 +157,7 @@ def leer_cuerpo_acotado(
     max_bytes: int,
     descripcion: str,
     chunk_size: int = 65_536,
+    limite: float | None = None,
 ) -> bytes:
     """Lee el cuerpo de *resp* en streaming abortando al superar *max_bytes*.
 
@@ -154,6 +165,10 @@ def leer_cuerpo_acotado(
     acumulado excede el límite, evitando cargar respuestas enormes en RAM.
     Mantiene fallback a ``resp.content`` para dobles simples de tests sin
     ``iter_content``.
+
+    *limite* es un instante de ``time.monotonic()``: pasado, lanza
+    :class:`PlazoAgotadoError`. El ``timeout`` de ``requests`` no lo cubre,
+    porque es por lectura de socket y un cuerpo que gotea no lo agota nunca.
     """
     try:
         headers: object = getattr(resp, "headers", None)
@@ -173,6 +188,10 @@ def leer_cuerpo_acotado(
         if _tiene_streaming(resp):
             buf = bytearray()
             for chunk in resp.iter_content(chunk_size=chunk_size):
+                if limite is not None and time.monotonic() >= limite:
+                    raise PlazoAgotadoError(
+                        f"{descripcion}: plazo agotado con {len(buf):,} bytes leídos."
+                    )
                 if not chunk:
                     continue
                 buf.extend(chunk)
@@ -272,7 +291,7 @@ def _nuevo_breaker(nombre: str) -> pybreaker.CircuitBreaker:
     return pybreaker.CircuitBreaker(
         fail_max=5,
         reset_timeout=settings.BREAKER_BASE_TIMEOUT,
-        exclude=[ValueError, RecursoNoServidoError],
+        exclude=[ValueError, RecursoNoServidoError, PlazoAgotadoError],
         listeners=[
             _AdaptiveBackoffListener(
                 base_timeout=settings.BREAKER_BASE_TIMEOUT,

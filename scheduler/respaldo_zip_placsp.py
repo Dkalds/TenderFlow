@@ -39,7 +39,10 @@ pasada, no el criterio.
   dos veces no duplica nada, y lo que el ATOM traiga después lo actualiza.
 - *La ventana del carril.* El estado se apunta **antes** de bajar el ZIP: si la
   descarga agota el step (45 min), la pasada siguiente no vuelve a intentarlo,
-  sino que espera otras N. Y como mucho se procesan dos meses —el anterior
+  sino que espera otras N. La pasada a la que le toca recorre el ATOM con un
+  tope más corto (:func:`presupuesto_atom_s`), porque «no avanza» es también un
+  feed tan lento que el recorrido agota su tiempo sin llegar al cursor, y entonces
+  el ZIP no cabría detrás. Y como mucho se procesan dos meses —el anterior
   solo si el hueco empezó en él, para no perder su último día al cambiar de
   mes—: un respaldo no es un backfill.
 
@@ -75,6 +78,10 @@ CURSOR_ESTADO = "placsp_atom_respaldo_zip"
 CURSOR_ATOM = "placsp"
 #: Evento de ``ops_events`` que deja cada respaldo.
 EVENTO_RESPALDO = "placsp_atom_respaldo_zip"
+#: Segundos de ATOM en la pasada a la que le toca el ZIP. Comparten el step de
+#: 45 min y el ZIP de dos meses tardó 15 (2026-12-05): tras un recorrido entero
+#: (``scraper.atom_live.PRESUPUESTO_S``) se cortaría siempre a medias.
+PRESUPUESTO_ATOM_CON_RESPALDO_S = 15 * 60.0
 
 
 @dataclass(frozen=True)
@@ -112,6 +119,33 @@ def cursor_atom_actual() -> str | None:
         log.warning("placsp_atom_respaldo_zip_cursor_ilegible", error=str(exc))
         return None
     return str((fila or {}).get("last_seen_updated") or "") or None
+
+
+def _pasadas_si_no_avanza(estado: EstadoRespaldo, cursor_antes: str) -> int:
+    """Mismo instante que el episodio en curso → suma; otro → empieza."""
+    return estado.pasadas_sin_avance + 1 if estado.cursor_atom == cursor_antes else 1
+
+
+def presupuesto_atom_s(cursor_antes: str | None, *, umbral: int | None = None) -> float | None:
+    """Tope del recorrido del ATOM si esta pasada puede caer al ZIP; si no, ``None``.
+
+    ``None`` es el tope normal, también si el estado no se puede leer: fail-open,
+    como :func:`cursor_atom_actual`. *umbral* existe para los tests.
+    """
+    if umbral is None:
+        from config import settings
+
+        umbral = settings.PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP
+    if umbral <= 0 or cursor_antes is None:
+        return None
+    try:
+        estado = EstadoRespaldo.desde_cursor(get_cursor(CURSOR_ESTADO))
+    except Exception as exc:
+        log.warning("placsp_atom_respaldo_zip_estado_ilegible", error=str(exc))
+        return None
+    if _pasadas_si_no_avanza(estado, cursor_antes) < umbral:
+        return None
+    return PRESUPUESTO_ATOM_CON_RESPALDO_S
 
 
 def _mes_anterior(hoy: date) -> tuple[int, int]:
@@ -220,10 +254,9 @@ def _tras_pasada(
             _guardar(EstadoRespaldo(cursor_atom=cursor_despues))
         return {"accion": "avanza"}
 
-    # Parado. Mismo instante que el episodio en curso → suma; otro → empieza.
-    mismo_episodio = estado.cursor_atom == cursor_antes
-    pasadas = estado.pasadas_sin_avance + 1 if mismo_episodio else 1
-    ultimo = estado.ultimo_respaldo if mismo_episodio else None
+    # Parado.
+    pasadas = _pasadas_si_no_avanza(estado, cursor_antes)
+    ultimo = estado.ultimo_respaldo if estado.cursor_atom == cursor_antes else None
     if pasadas < umbral:
         _guardar(EstadoRespaldo(cursor_antes, pasadas, ultimo))
         log.info("placsp_atom_sin_avance", cursor_atom=cursor_antes, pasadas=pasadas, umbral=umbral)

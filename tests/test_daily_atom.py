@@ -23,8 +23,11 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from scheduler import dlq_retry, respaldo_zip_placsp
 from scheduler.jobs import daily_atom
 from scheduler.jobs.daily_atom import CONECTORES, Conector
+from scraper import atom_live
+from scraper.connectors import sindicacion_placsp, watched_company_awards
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "scrape-daily.yml"
 
@@ -234,6 +237,34 @@ def test_los_conectores_son_los_del_workflow() -> None:
     en silencio: es exactamente el fallo que este job vino a corregir.
     """
     assert [(c.nombre, c.modulo, c.presupuesto_s) for c in CONECTORES] == _steps_de_conectores()
+
+
+def test_el_recorrido_del_atom_acaba_antes_que_su_step() -> None:
+    """Cada lector del ATOM para solo, con tiempo para escribir, antes de que GitHub lo mate.
+
+    Un step muerto no guarda cursor ni escribe lo leído, así que la pasada
+    siguiente vuelve a empezar (runs 48509296983 y 48724842349). Los márgenes
+    son lo medido en los logs: 5 min de escritura y cierre del pool tras 42
+    páginas (run 48914550481), 15 del ZIP de dos meses (run 47497553968), y 3 de
+    escritura en agregadas y 18 de cierre sin reintentos (run 46672419470). El
+    cierre puede reintentar los tres lectores seguidos (run 49088935990).
+    """
+    steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["scrape"]["steps"]
+    tope = {s.get("name"): int(s.get("timeout-minutes", 0)) * 60 for s in steps}
+    placsp = tope["Run daily scraper"]
+    por_conector = {c.nombre: c.presupuesto_s for c in CONECTORES}
+
+    assert placsp > atom_live.PRESUPUESTO_S + 5 * 60
+    assert placsp > respaldo_zip_placsp.PRESUPUESTO_ATOM_CON_RESPALDO_S + (5 + 15) * 60
+    reintentos = (
+        dlq_retry.PRESUPUESTO_ATOM_S
+        + watched_company_awards.PRESUPUESTO_ATOM_S
+        + sindicacion_placsp.PRESUPUESTO_ATOM_S
+    )
+    assert tope["Cierre de la pasada (pasos post-ingesta)"] > reintentos + 18 * 60
+    assert por_conector["watched_awards"] > watched_company_awards.PRESUPUESTO_ATOM_S + 60
+    for nombre in ("placsp_agregadas", "placsp_menores", "placsp_consultas"):
+        assert por_conector[nombre] > sindicacion_placsp.PRESUPUESTO_ATOM_S + 3 * 60
 
 
 def test_ted_corre_despues_de_las_plataformas_del_comprador() -> None:

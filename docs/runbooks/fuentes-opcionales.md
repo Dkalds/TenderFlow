@@ -201,3 +201,25 @@ En los logs del step «Run daily scraper»: `placsp_atom_sin_avance` en cada
 pasada parada y `placsp_atom_respaldo_zip` cuando cae al ZIP. Las filas que
 trae llevan `fuente = bulk_AAAAMM` y su salud va en la fila de ese mes, como
 las de `scrape-bulk.yml`.
+
+**«No avanza» también es un feed lento.** El recorrido del ATOM tiene un
+presupuesto de tiempo (`PRESUPUESTO_S` en `scraper/atom_live.py`, 35 de los 45
+minutos del step) para que GitHub no lo mate sin escribir nada. Si lo agota antes
+de llegar al cursor, escribe lo leído, conserva el cursor y deja el evento
+`atom_live_tope_sin_cursor` con `stopped=time_budget` en su `detail`; esa pasada
+cuenta como parada, también si no le dio ni para la primera página. En la pasada
+a la que le toca el ZIP el ATOM se queda en 15 minutos, porque los dos comparten
+el step.
+
+El ZIP trae el dato, pero **no mueve el cursor**. Con un feed congelado da igual:
+cuando vuelve, la pasada retoma donde se paró. Con uno lento no: cada pasada
+relee desde lo más nuevo y, si el hueco no cabe en 35 minutos, no se cierra solo.
+Se ve en que `fuente_sin_datos_nuevos:placsp` sigue avisando mientras
+`mas_viejo_leido` de esos eventos nunca llega a `cursor`.
+
+Cada página deja `atom_live_page` con su número, sus entradas, sus bytes y lo que
+tardó. Lo normal son 500 entradas y entre 43 y 64 s de media (medido el
+2026-12-01 y el 12-12). La página en la que se acabó el tiempo deja
+`atom_live_page_cut` (si era la primera, `connector_run_failed`) con los bytes
+que llevaba: unos pocos KB en muchos minutos es una descarga colgada; megas, una
+lenta.
