@@ -68,7 +68,7 @@ bcrypt>=4.0,<6
 # Ninguna es alcanzable desde aquí -- este repo solo usa Fernet y primitivas
 # RSA/EC, ni x509.verification ni pkcs7 -- pero `pip-audit --strict` de
 # security.yml corre sin supresiones a propósito, así que el suelo es la vía.
-cryptography>=50.0.0,<51
+cryptography>=51.0.1,<52
 # argon2-cffi: algoritmo preferido para nuevos hashes (bcrypt mantenido para compatibilidad)
 argon2-cffi>=23.1.0,<26
 # Migraciones de base de datos (Alembic gestiona v14+ tras el baseline casero)
