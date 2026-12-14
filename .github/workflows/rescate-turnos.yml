@@ -53,4 +53,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           LOG_FORMAT: json
+          # Sin perfil, config.settings toma ENV=prod y APP_PROFILE=api, que exige
+          # SIGNING_KEY: del 2026-12-10 al 12-14 cada run murió al importar, antes
+          # de hablar con GitHub. Lo vigila tests/test_unit_rescate_turnos.py.
+          ENV: prod
+          APP_PROFILE: scraper
         run: python -m scheduler.rescate_turnos scrape-daily.yml=6 healthcheck.yml=8

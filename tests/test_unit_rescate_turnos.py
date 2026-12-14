@@ -8,14 +8,33 @@ run que no pudo comprobar o relanzar algo.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 import yaml
 
 from scheduler import rescate_turnos
+
+_RAIZ = Path(__file__).resolve().parents[1]
+_WORKFLOWS = _RAIZ / ".github" / "workflows"
+
+
+def _paso() -> dict[str, Any]:
+    """El paso de ``rescate-turnos.yml`` que lanza el módulo, con el ``env`` que hereda."""
+    rescate = yaml.safe_load((_WORKFLOWS / "rescate-turnos.yml").read_text(encoding="utf-8"))
+    (job,) = rescate["jobs"].values()
+    paso: dict[str, Any] = next(
+        s for s in job["steps"] if "scheduler.rescate_turnos" in str(s.get("run", ""))
+    )
+    paso["env"] = rescate.get("env", {}) | job.get("env", {}) | paso.get("env", {})
+    return paso
+
 
 _AHORA = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 
@@ -102,16 +121,39 @@ def test_solo_rescata_workflows_programados() -> None:
     en el comando, el rescate lo encolaría cada pocas horas con el worker
     escribiendo (ADR-012).
     """
-    raiz = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-    rescate = yaml.safe_load((raiz / "rescate-turnos.yml").read_text(encoding="utf-8"))
-    (job,) = rescate["jobs"].values()
-    comando = next(s["run"] for s in job["steps"] if "rescate_turnos" in str(s.get("run", "")))
-    rescatados = [argumento.partition("=")[0] for argumento in comando.split()[3:]]
+    rescatados = [argumento.partition("=")[0] for argumento in _paso()["run"].split()[3:]]
 
     assert rescatados
     for nombre in rescatados:
-        disparadores = yaml.safe_load((raiz / nombre).read_text(encoding="utf-8"))[True]  # `on:`
-        assert "schedule" in disparadores, nombre
+        disparadores = yaml.safe_load((_WORKFLOWS / nombre).read_text(encoding="utf-8"))[True]
+        assert "schedule" in disparadores, nombre  # `True` es la clave `on:` en PyYAML
+
+
+def test_el_paso_del_workflow_arranca_con_solo_el_entorno_que_declara(tmp_path: Path) -> None:
+    """Del 2026-12-10 al 12-14 cada run del rescate murió al importar.
+
+    El paso no declaraba ``APP_PROFILE``, y ``config.settings`` cae entonces en
+    ``ENV=prod`` con ``APP_PROFILE=api``, que exige ``SIGNING_KEY``. La suite corre
+    con entorno de desarrollo y no lo vio: aquí el módulo se importa con lo que
+    declara el paso y nada más (sin ``.env``: ``cwd`` vacío).
+    """
+    entorno = {
+        clave: "x" if "${{" in str(valor) else str(valor) for clave, valor in _paso()["env"].items()
+    }
+    entorno |= {k: os.environ[k] for k in ("PATH", "SYSTEMROOT") if k in os.environ}
+    entorno["PYTHONPATH"] = str(_RAIZ)
+
+    resultado = subprocess.run(
+        [sys.executable, "-c", "import scheduler.rescate_turnos"],
+        cwd=tmp_path,
+        env=entorno,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+
+    assert resultado.returncode == 0, resultado.stderr[-2000:]
 
 
 def test_un_dispatch_rechazado_deja_el_run_en_rojo() -> None:
