@@ -375,6 +375,24 @@ class TestFeedbackDelAsistente:
 
         assert hash_pregunta("¿Cuál es el   PLAZO?") == hash_pregunta("¿cuál es el plazo?")
 
+    def test_con_la_clave_configurada_el_hash_lleva_sal(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``SIGNING_KEY`` es ``SecretStr``: tratada como ``str``, votar daba un 500 en prod."""
+        from pydantic import SecretStr
+
+        from config import settings
+        from db.repositories.asistente_feedback import hash_pregunta
+
+        monkeypatch.setattr(settings, "SIGNING_KEY", SecretStr(""))
+        sin_clave = hash_pregunta("¿cuál es el plazo?")
+        monkeypatch.setattr(settings, "SIGNING_KEY", SecretStr("k" * 40))
+
+        con_clave = hash_pregunta("¿cuál es el plazo?")
+
+        assert con_clave == hash_pregunta("¿Cuál es el   PLAZO?")
+        assert con_clave != sin_clave
+
     def test_el_motivo_es_una_lista_cerrada(self) -> None:
         """Un campo libre sería la vía por la que la pregunta acaba en la tabla."""
         from db.repositories.asistente_feedback import MOTIVOS
