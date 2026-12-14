@@ -72,7 +72,9 @@ def _run_daily_pipeline_connector(*, con_cierre: bool = True) -> dict[str, Any]:
     cursor_atom_antes = respaldo_zip_placsp.cursor_atom_actual()
     run_id = bind_run_context(entrypoint="run_daily_pipeline_connector")
     with record_run(run_id) as metrics:
-        connector = PlacspAtomConnector()
+        connector = PlacspAtomConnector(
+            presupuesto_s=respaldo_zip_placsp.presupuesto_atom_s(cursor_atom_antes)
+        )
         run_result = run_connector(connector)
 
         status = "error_fetch" if run_result.fetch_failed else "ok"
@@ -102,7 +104,9 @@ def _run_daily_pipeline_connector(*, con_cierre: bool = True) -> dict[str, Any]:
     respaldo_zip = respaldo_zip_placsp.tras_pasada_atom(
         cursor_antes=cursor_atom_antes,
         cursor_despues=respaldo_zip_placsp.cursor_atom_actual(),
-        fetch_failed=run_result.fetch_failed,
+        # Agotar el plazo en la primera página es un feed lento, no caído: cuenta
+        # como pasada parada, o el tope recortado se repetiría sin llegar al ZIP.
+        fetch_failed=run_result.fetch_failed and not connector.plazo_agotado,
     )
 
     step_results = _run_post_ingestion_steps(lane=LANE_DAILY) if con_cierre else {}

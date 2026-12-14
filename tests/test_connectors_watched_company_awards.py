@@ -15,6 +15,7 @@ from scraper.connectors.base import RawNotice, run_connector
 from scraper.connectors.watched_company_awards import (
     ANALYSIS_UNIVERSE,
     INCLUSION_REASON,
+    PRESUPUESTO_ATOM_S,
     SOURCE_ID,
     PlacspWatchedCompanyAwardsBulkConnector,
     PlacspWatchedCompanyAwardsConnector,
@@ -138,7 +139,10 @@ def test_fetch_sends_the_cursor_etag() -> None:
         assert list(connector.fetch(cursor)) == []
 
     fetch_atom.assert_called_once_with(
-        last_seen_updated="2026-11-01T00:00:00+01:00", etag='"w0"', last_modified="x"
+        last_seen_updated="2026-11-01T00:00:00+01:00",
+        etag='"w0"',
+        last_modified="x",
+        presupuesto_s=PRESUPUESTO_ATOM_S,
     )
 
 

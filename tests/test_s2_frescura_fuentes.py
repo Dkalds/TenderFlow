@@ -122,7 +122,9 @@ def test_solo_se_vigila_el_dato_donde_el_cursor_es_una_marca_de_tiempo() -> None
         "euskadi_rss": None,
         "pscp": None,
         "tacrc": None,
-        "placsp_watched_company_awards": None,
+        # El mismo feed y el mismo cursor que "placsp", con un step de 5 min: si
+        # no le da para llegar al cursor termina en `success` y solo esto lo dice.
+        "placsp_watched_company_awards": 48,
         # Las sindicaciones secundarias son el mismo ATOM que PLACSP: su
         # cursor es el `<updated>` más reciente del feed, una marca de tiempo.
         "placsp_agregadas": 48,

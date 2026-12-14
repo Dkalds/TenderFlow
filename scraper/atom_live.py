@@ -23,11 +23,28 @@ from config import (
 )
 from observability.logging import get_logger
 from observability.ops_events import record_event
-from scraper.resilience import http_retry, leer_cuerpo_acotado, placsp_breaker
+from scraper.resilience import (
+    PlazoAgotadoError,
+    http_retry,
+    leer_cuerpo_acotado,
+    placsp_breaker,
+)
 
 log = get_logger(__name__)
 
 ATOM_NS = "http://www.w3.org/2005/Atom"
+
+#: Segundos para recorrer el feed. El step que lo lee en ``scrape-daily.yml``
+#: muere a los 45 min, y al morir ni guarda el cursor ni escribe lo leído: la
+#: pasada siguiente empieza por el mismo punto (2026-12-10 y 12-11). Los 10 que
+#: sobran son para escribir (5 medidos con 42 páginas). Menos no: una página de
+#: 500 entradas tarda de 43 a 64 s y ponerse al día ha costado 31 min.
+#: ``test_el_recorrido_del_atom_acaba_antes_que_su_step`` lo ata al workflow.
+PRESUPUESTO_S = 35 * 60.0
+
+#: ``stopped_reason`` de una pasada que se quedó a medio camino del cursor, por
+#: tope de páginas o de tiempo.
+_SIN_LLEGAR_AL_CURSOR = ("exhausted", "time_budget")
 
 
 @dataclass
@@ -47,8 +64,13 @@ def fetch_atom_page(
     *,
     etag: str | None = None,
     last_modified: str | None = None,
+    limite: float | None = None,
 ) -> FetchResult:
-    """Descarga una página del feed ATOM con caché condicional."""
+    """Descarga una página del feed ATOM con caché condicional.
+
+    *limite*: instante de ``time.monotonic()`` tras el que se abandona el
+    cuerpo con ``PlazoAgotadoError``.
+    """
     headers: dict[str, str] = {"User-Agent": USER_AGENT}
     if etag:
         headers["If-None-Match"] = etag
@@ -72,6 +94,9 @@ def fetch_atom_page(
             resp,
             max_bytes=settings.MAX_XML_SIZE_BYTES,
             descripcion="Página ATOM",
+            # El plazo se mira entre trozos, y un trozo no llega hasta llenarse.
+            chunk_size=8_192,
+            limite=limite,
         )
         return FetchResult(
             content=content,
@@ -149,6 +174,7 @@ def iter_live_entries(
     start_url: str | None = None,
     etag: str | None = None,
     last_modified: str | None = None,
+    presupuesto_s: float | None = None,
 ) -> tuple[list[tuple[etree._Element, str]], dict[str, Any]]:
     """Pagina el feed ATOM en vivo y devuelve entries más recientes que el cursor.
 
@@ -161,6 +187,14 @@ def iter_live_entries(
         etag, last_modified: los del cursor anterior. Solo viajan con la primera
             página: un 304 dice que la cabecera del feed no cambió y la pasada
             termina sin leer nada (``stopped_reason="not_modified"``).
+        presupuesto_s: Segundos para todo el recorrido (default:
+            ``PRESUPUESTO_S``); quien corra en un step más corto pasa el suyo.
+            Agotado, la página a medias se descarta y se devuelven las ya leídas
+            con ``stopped_reason="time_budget"``.
+
+    Raises:
+        PlazoAgotadoError: se acabó el tiempo sin completar ni la primera
+            página. No hay nada que escribir, así que es un fallo de descarga.
 
     Returns:
         Tupla ``(entries, meta)`` donde:
@@ -185,15 +219,34 @@ def iter_live_entries(
 
     first_page = True
     stop = False
+    limite = time.monotonic() + (PRESUPUESTO_S if presupuesto_s is None else presupuesto_s)
 
     for _ in range(limit):
         if url is None or stop:
             break
 
-        if first_page:
-            result = fetch_atom_page(url, etag=etag, last_modified=last_modified)
-        else:
-            result = fetch_atom_page(url)
+        inicio = time.monotonic()
+        try:
+            result = fetch_atom_page(
+                url,
+                etag=etag if first_page else None,
+                last_modified=last_modified if first_page else None,
+                limite=limite,
+            )
+        except (PlazoAgotadoError, requests.RequestException) as exc:
+            # Los reintentos no miran el plazo: si el servidor enmudece cerca del
+            # final, lo que llega aquí con el tiempo agotado es su error de red.
+            if first_page or time.monotonic() < limite:
+                raise
+            meta["stopped_reason"] = "time_budget"
+            log.warning(
+                "atom_live_page_cut",
+                page=meta["pages_fetched"] + 1,
+                duration_s=round(time.monotonic() - inicio, 1),
+                error=f"{type(exc).__name__}: {exc}",
+            )
+            break
+        duracion_s = round(time.monotonic() - inicio, 1)
         meta["pages_fetched"] += 1
 
         if first_page:
@@ -210,8 +263,16 @@ def iter_live_entries(
             huge_tree=False, recover=True, resolve_entities=False, no_network=True
         )
         root = etree.fromstring(result.content, parser=parser)
+        entradas = root.findall(f"{{{ATOM_NS}}}entry")
+        log.info(
+            "atom_live_page",
+            page=meta["pages_fetched"],
+            entries=len(entradas),
+            bytes=len(result.content),
+            duration_s=duracion_s,
+        )
 
-        for entry in root.findall(f"{{{ATOM_NS}}}entry"):
+        for entry in entradas:
             updated = _entry_updated(entry)
             meta["entries_seen"] += 1
 
@@ -248,13 +309,14 @@ def iter_live_entries(
         if url:
             time.sleep(settings.REQUEST_DELAY_SECONDS)
 
-    if meta["stopped_reason"] == "exhausted" and last_seen_updated:
-        # Tope de páginas sin llegar al cursor: entre la última página leída y
-        # el cursor queda un hueco que esta pasada no ha visto. Ver
-        # :func:`cursor_siguiente`, que por eso no avanza el cursor.
+    if meta["stopped_reason"] in _SIN_LLEGAR_AL_CURSOR and last_seen_updated:
+        # Tope de páginas o de tiempo sin llegar al cursor: entre la última
+        # página leída y el cursor queda un hueco que esta pasada no ha visto.
+        # Ver :func:`cursor_siguiente`, que por eso no avanza el cursor.
         mas_viejo = next((u for _, u in reversed(collected) if u), None)
         log.warning(
             "atom_live_tope_sin_cursor",
+            stopped=meta["stopped_reason"],
             pages=meta["pages_fetched"],
             cursor=last_seen_updated,
             mas_viejo_leido=mas_viejo,
@@ -263,7 +325,10 @@ def iter_live_entries(
         record_event(
             EVENTO_TOPE_SIN_CURSOR,
             value=meta["pages_fetched"],
-            detail=f"cursor={last_seen_updated};mas_viejo_leido={mas_viejo}",
+            detail=(
+                f"stopped={meta['stopped_reason']};cursor={last_seen_updated};"
+                f"mas_viejo_leido={mas_viejo}"
+            ),
         )
 
     log.info(
@@ -278,7 +343,7 @@ def iter_live_entries(
     return collected, meta
 
 
-#: Evento de ``ops_events`` de una pasada que agotó el tope sin llegar al cursor.
+#: Evento de ``ops_events`` de una pasada que agotó un tope sin llegar al cursor.
 EVENTO_TOPE_SIN_CURSOR = "atom_live_tope_sin_cursor"
 
 
@@ -288,7 +353,8 @@ def cursor_siguiente(
     """El cursor que deja una pasada de :func:`iter_live_entries`.
 
     El feed va de más nuevo a más viejo. Si la pasada agota ``DAILY_MAX_PAGES``
-    sin llegar al cursor (``stopped_reason="exhausted"``), avanzar al
+    (``stopped_reason="exhausted"``) o su presupuesto de tiempo
+    (``"time_budget"``) sin llegar al cursor, avanzar al
     ``newest_updated`` daba por leído el hueco entre la última página y el
     cursor viejo, y nadie volvía a pedirlo. Se conserva entonces el cursor
     anterior —sin ``etag``, para que la próxima pasada no se quede en un 304—:
@@ -296,7 +362,7 @@ def cursor_siguiente(
     ``placsp``, un cursor que no avanza es justo lo que dispara el respaldo al
     ZIP mensual (``scheduler/respaldo_zip_placsp.py``).
     """
-    if meta.get("stopped_reason") == "exhausted" and last_seen_updated:
+    if meta.get("stopped_reason") in _SIN_LLEGAR_AL_CURSOR and last_seen_updated:
         return {"last_seen_updated": last_seen_updated, "etag": None, "last_modified": None}
     newest = meta.get("newest_updated") or last_seen_updated
     if newest is None and not meta.get("etag"):

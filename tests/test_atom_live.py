@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
+import requests
+
+from scraper import atom_live, resilience
 from scraper.atom_live import (
     FetchResult,
     _entry_updated,
@@ -365,6 +371,207 @@ class TestTopeDePaginas:
         mock_event.assert_not_called()
 
 
+# ─── Presupuesto de tiempo ────────────────────────────────────────────────────
+
+_FEED_URL = "https://x.com/feed"
+_CURSOR_VIEJO = "2026-04-01T00:00:00Z"
+
+
+class _Reloj:
+    """``time`` falso de ``atom_live`` y ``resilience``: solo avanza si se lo piden."""
+
+    def __init__(self) -> None:
+        self.ahora = 1000.0
+
+    def monotonic(self) -> float:
+        return self.ahora
+
+    def sleep(self, segundos: float) -> None:
+        self.ahora += segundos
+
+
+class _Pagina:
+    """Respuesta en streaming que tarda ``segundos`` en dar cada uno de sus trozos."""
+
+    status_code = 200
+
+    def __init__(self, reloj: _Reloj, cuerpo: bytes, *, segundos: float, trozos: int) -> None:
+        self.headers = {"ETag": '"e1"'}
+        self._reloj = reloj
+        self._segundos = segundos
+        paso = -(-len(cuerpo) // trozos)
+        self._trozos = [cuerpo[i : i + paso] for i in range(0, len(cuerpo), paso)]
+        self.leidos = 0
+        self.chunk_size = 0
+
+    def raise_for_status(self) -> None:
+        return None
+
+    def iter_content(self, chunk_size: int) -> Iterator[bytes]:
+        self.chunk_size = chunk_size
+        for trozo in self._trozos:
+            self._reloj.sleep(self._segundos)
+            self.leidos += 1
+            yield trozo
+
+    def close(self) -> None:
+        return None
+
+
+@pytest.fixture()
+def reloj(monkeypatch: pytest.MonkeyPatch) -> _Reloj:
+    falso = _Reloj()
+    monkeypatch.setattr(atom_live, "time", falso)
+    monkeypatch.setattr(resilience, "time", falso)
+    return falso
+
+
+def _servir(monkeypatch: pytest.MonkeyPatch, paginas: dict[str, _Pagina]) -> None:
+    monkeypatch.setattr(atom_live.requests, "get", lambda url, **kw: paginas[url])
+
+
+def _segunda_pagina_muda(reloj: _Reloj, *, segundos: float) -> Callable[..., FetchResult]:
+    """``fetch_atom_page`` que sirve la primera y agota los reintentos en la segunda."""
+
+    def fetch(url: str, **_: Any) -> FetchResult:
+        if url == _FEED_URL:
+            return FetchResult(content=_ATOM_PAGE_1, status_code=200)
+        reloj.sleep(segundos)
+        raise requests.ReadTimeout("sin respuesta")
+
+    return fetch
+
+
+class TestPresupuestoDeTiempo:
+    """Los runs 48509296983 y 48724842349: 45 min leyendo el feed y GitHub mata el step.
+
+    Pasan por el ``fetch_atom_page`` real porque el tope tiene que cortar una
+    página a medias: ``REQUEST_TIMEOUT`` es por lectura de socket, y una página
+    que gotea no lo agota nunca.
+    """
+
+    def test_agotado_a_media_pagina_conserva_lo_leido_y_no_avanza_el_cursor(
+        self, reloj: _Reloj, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        eventos: list[tuple[str, dict[str, Any]]] = []
+        monkeypatch.setattr(atom_live, "record_event", lambda t, **kw: eventos.append((t, kw)))
+        lenta = _Pagina(reloj, _ATOM_PAGE_2, segundos=30, trozos=10)
+        _servir(
+            monkeypatch,
+            {
+                _FEED_URL: _Pagina(reloj, _ATOM_PAGE_1, segundos=10, trozos=2),
+                _PAGE2_URL: lenta,
+            },
+        )
+
+        entries, meta = iter_live_entries(
+            last_seen_updated=_CURSOR_VIEJO, start_url=_FEED_URL, presupuesto_s=100
+        )
+
+        assert [u for _, u in entries] == ["2026-05-01T10:00:00Z", "2026-05-01T09:00:00Z"]
+        assert meta["pages_fetched"] == 1
+        assert meta["stopped_reason"] == "time_budget"
+        assert lenta.leidos < 10
+        # ``iter_content`` no devuelve nada hasta llenar el trozo: uno grande
+        # deja sin mirar el plazo justo en la página que gotea.
+        assert lenta.chunk_size <= 8_192
+        assert atom_live.cursor_siguiente(meta, _CURSOR_VIEJO) == {
+            "last_seen_updated": _CURSOR_VIEJO,
+            "etag": None,
+            "last_modified": None,
+        }
+        assert [t for t, _ in eventos] == [atom_live.EVENTO_TOPE_SIN_CURSOR]
+        assert "stopped=time_budget" in eventos[0][1]["detail"]
+
+    def test_agotado_sin_una_sola_pagina_es_un_fallo_de_descarga(
+        self, reloj: _Reloj, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Cero páginas leídas no es una pasada corta: darla por buena saldría en verde."""
+        _servir(monkeypatch, {_FEED_URL: _Pagina(reloj, _ATOM_PAGE_1, segundos=30, trozos=10)})
+        resilience.placsp_breaker.close()
+
+        with pytest.raises(resilience.PlazoAgotadoError):
+            iter_live_entries(
+                last_seen_updated=_CURSOR_VIEJO, start_url=_FEED_URL, presupuesto_s=100
+            )
+
+        # El plazo es de quien llama: ni abre el circuito ni se reintenta.
+        assert resilience.placsp_breaker.fail_counter == 0
+        assert reloj.ahora < 1000 + 100 + 30 + 1
+
+    def test_servidor_mudo_con_el_plazo_vencido_conserva_lo_leido(
+        self, reloj: _Reloj, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Los reintentos de una página no miran el plazo: se lo pueden comer ellos."""
+        registro = MagicMock()
+        monkeypatch.setattr(atom_live, "log", registro)
+        monkeypatch.setattr(atom_live, "record_event", MagicMock())
+        monkeypatch.setattr(atom_live, "fetch_atom_page", _segunda_pagina_muda(reloj, segundos=120))
+
+        entries, meta = iter_live_entries(
+            last_seen_updated=_CURSOR_VIEJO, start_url=_FEED_URL, presupuesto_s=100
+        )
+
+        assert len(entries) == 2
+        assert meta["stopped_reason"] == "time_budget"
+        cortada = [c for c in registro.warning.call_args_list if c.args == ("atom_live_page_cut",)]
+        assert [c.kwargs for c in cortada] == [
+            {"page": 2, "duration_s": 120.0, "error": "ReadTimeout: sin respuesta"}
+        ]
+
+    def test_servidor_mudo_con_tiempo_de_sobra_sigue_siendo_un_fallo(
+        self, reloj: _Reloj, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(atom_live, "fetch_atom_page", _segunda_pagina_muda(reloj, segundos=50))
+
+        with pytest.raises(requests.ReadTimeout):
+            iter_live_entries(
+                last_seen_updated=_CURSOR_VIEJO, start_url=_FEED_URL, presupuesto_s=100
+            )
+
+    def test_con_tiempo_de_sobra_llega_al_cursor(
+        self, reloj: _Reloj, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _servir(
+            monkeypatch,
+            {
+                _FEED_URL: _Pagina(reloj, _ATOM_PAGE_1, segundos=10, trozos=2),
+                _PAGE2_URL: _Pagina(reloj, _ATOM_PAGE_2, segundos=10, trozos=2),
+            },
+        )
+
+        _, meta = iter_live_entries(
+            last_seen_updated="2026-05-01T07:00:00Z", start_url=_FEED_URL, presupuesto_s=100
+        )
+
+        assert meta["pages_fetched"] == 2
+        assert meta["stopped_reason"] == "cursor_reached"
+
+    def test_cada_pagina_deja_su_numero_sus_entradas_y_su_duracion(
+        self, reloj: _Reloj, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Sin esto, un cuelgue y una página lenta son el mismo silencio de 45 min."""
+        registro = MagicMock()
+        monkeypatch.setattr(atom_live, "log", registro)
+        _servir(
+            monkeypatch,
+            {
+                _FEED_URL: _Pagina(reloj, _ATOM_PAGE_1, segundos=10, trozos=2),
+                _PAGE2_URL: _Pagina(reloj, _ATOM_PAGE_2, segundos=15, trozos=2),
+            },
+        )
+
+        iter_live_entries(
+            last_seen_updated="2026-05-01T07:00:00Z", start_url=_FEED_URL, presupuesto_s=100
+        )
+
+        paginas = [c.kwargs for c in registro.info.call_args_list if c.args == ("atom_live_page",)]
+        assert paginas == [
+            {"page": 1, "entries": 2, "bytes": len(_ATOM_PAGE_1), "duration_s": 20.0},
+            {"page": 2, "entries": 2, "bytes": len(_ATOM_PAGE_2), "duration_s": 30.0},
+        ]
+
+
 class TestCacheCondicional:
     @patch("scraper.atom_live.fetch_atom_page")
     @patch("scraper.atom_live.time.sleep")
@@ -383,11 +590,12 @@ class TestCacheCondicional:
         )
 
         primera, segunda = mock_fetch.call_args_list
-        assert primera.kwargs == {
-            "etag": '"prev"',
-            "last_modified": "Sat, 05 Jul 2026 10:00:00 GMT",
-        }
-        assert segunda.kwargs == {}
+        assert primera.kwargs["etag"] == '"prev"'
+        assert primera.kwargs["last_modified"] == "Sat, 05 Jul 2026 10:00:00 GMT"
+        assert segunda.kwargs["etag"] is None
+        assert segunda.kwargs["last_modified"] is None
+        # Un solo plazo para todo el recorrido, no uno por página.
+        assert segunda.kwargs["limite"] == primera.kwargs["limite"]
 
     def test_conector_placsp_pasa_el_etag_del_cursor(self):
         from scraper.connectors.placsp import PlacspAtomConnector

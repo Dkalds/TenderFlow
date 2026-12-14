@@ -14,13 +14,17 @@ conector bulk de verdad, con un ZIP construido desde un fixture CODICE.
 from __future__ import annotations
 
 import zipfile
+from collections.abc import Callable
+from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import pytest
+import requests
 
 from scheduler import respaldo_zip_placsp as rz
+from scraper.resilience import PlazoAgotadoError
 
 _HOY = date(2026, 9, 24)
 _CONGELADO = "2026-09-08T22:31:00+02:00"
@@ -287,10 +291,121 @@ def test_tras_un_respaldo_el_siguiente_parte_de_su_fecha(cursores, eventos):
     assert meses.pedidos == [(2026, 9), (2026, 9), (2026, 10)]
 
 
+# ── Sitio para el ZIP en el step ─────────────────────────────────────────────
+
+
+def test_la_pasada_a_la_que_le_toca_el_zip_recorta_el_atom(cursores, eventos):
+    """Recorrido completo del ATOM y ZIP no caben en el mismo step de 45 minutos."""
+    meses = _Meses()
+    topes = []
+    for _ in range(6):
+        topes.append(rz.presupuesto_atom_s(_CONGELADO, umbral=6))
+        _pasada(meses)
+
+    assert topes == [None] * 5 + [rz.PRESUPUESTO_ATOM_CON_RESPALDO_S]
+    assert meses.pedidos == [(2026, 9)]
+    # El ZIP ya corrió: la siguiente vuelve a tener el tope entero.
+    assert rz.presupuesto_atom_s(_CONGELADO, umbral=6) is None
+
+
+@pytest.mark.parametrize(
+    ("cursor_antes", "umbral"),
+    [
+        (None, 6),  # sin cursor no hay nada que dar por parado
+        (_CONGELADO, 0),  # respaldo apagado
+        ("2026-09-20T10:00:00+02:00", 6),  # el cursor se movió: otro episodio
+    ],
+)
+def test_si_no_toca_zip_el_atom_tiene_su_tope_entero(cursores, cursor_antes, umbral):
+    cursores[rz.CURSOR_ESTADO] = {"last_seen_updated": _CONGELADO, "last_entry_id": "5"}
+
+    assert rz.presupuesto_atom_s(cursor_antes, umbral=umbral) is None
+
+
+def test_si_el_estado_no_se_lee_el_atom_tiene_su_tope_entero(monkeypatch):
+    def roto(source: str) -> None:
+        raise RuntimeError("bd caída")
+
+    monkeypatch.setattr(rz, "get_cursor", roto)
+
+    assert rz.presupuesto_atom_s(_CONGELADO, umbral=6) is None
+
+
 # ── El carril diario lo llama ────────────────────────────────────────────────
 
 
-def test_el_carril_diario_pasa_el_cursor_de_antes_y_el_de_despues(monkeypatch):
+class _Run:
+    """Las métricas que rellena ``record_run``, sin BD."""
+
+
+def _sexta_pasada(
+    cursores: dict[str, dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+    iter_live_entries: Callable[..., Any],
+) -> tuple[dict[str, Any], _Meses]:
+    """El carril diario en la pasada a la que le toca el ZIP, con el feed que se le dé."""
+    from scheduler import pipeline_carriles
+    from scraper.connectors.base import ConnectorRunResult
+
+    cursores[rz.CURSOR_ATOM] = {"last_seen_updated": _CONGELADO}
+    cursores[rz.CURSOR_ESTADO] = {"last_seen_updated": _CONGELADO, "last_entry_id": "5"}
+    meses = _Meses()
+
+    def run_connector(connector: Any) -> ConnectorRunResult:
+        resultado = ConnectorRunResult(source_id="placsp")
+        try:
+            list(connector.fetch(cursores[rz.CURSOR_ATOM]))
+        except Exception:
+            resultado.fetch_failed = True
+        return resultado
+
+    monkeypatch.setattr("scraper.atom_live.iter_live_entries", iter_live_entries)
+    monkeypatch.setattr("scraper.connectors.base.run_connector", run_connector)
+    monkeypatch.setattr(rz, "_correr_mes", meses)
+    monkeypatch.setattr("services.extraction_runs.record_run", lambda run_id: nullcontext(_Run()))
+    monkeypatch.setattr("observability.bind_run_context", lambda **kw: "run")
+    monkeypatch.setattr("observability.alerts.notify", lambda *a, **kw: None)
+
+    return pipeline_carriles._run_daily_pipeline_connector(con_cierre=False), meses
+
+
+def test_el_carril_diario_pasa_al_conector_el_tope_recortado(cursores, eventos, monkeypatch):
+    pedido: dict[str, Any] = {}
+
+    def iter_live_entries(**kw: Any) -> tuple[list[Any], dict[str, Any]]:
+        pedido.update(kw)
+        return [], {"stopped_reason": "time_budget"}
+
+    _, meses = _sexta_pasada(cursores, monkeypatch, iter_live_entries)
+
+    assert pedido["presupuesto_s"] == rz.PRESUPUESTO_ATOM_CON_RESPALDO_S
+    assert meses.pedidos
+
+
+def test_un_atom_que_no_da_ni_una_pagina_en_su_plazo_cae_al_zip(cursores, eventos, monkeypatch):
+    """Sin esto la cuenta se quedaba en 5: tope corto y nada de ZIP en cada pasada."""
+
+    def iter_live_entries(**kw: Any) -> Any:
+        raise PlazoAgotadoError("Página ATOM: plazo agotado")
+
+    resultado, meses = _sexta_pasada(cursores, monkeypatch, iter_live_entries)
+
+    assert resultado["status"] == "error_fetch"
+    assert resultado["respaldo_zip"]["accion"] == "respaldo"
+    assert meses.pedidos
+
+
+def test_un_atom_caido_no_cae_al_zip(cursores, eventos, monkeypatch):
+    def iter_live_entries(**kw: Any) -> Any:
+        raise requests.ConnectionError("caído")
+
+    resultado, meses = _sexta_pasada(cursores, monkeypatch, iter_live_entries)
+
+    assert resultado["respaldo_zip"]["accion"] == "fallo_fetch"
+    assert meses.pedidos == []
+
+
+def test_el_carril_diario_pasa_el_cursor_de_antes_y_el_de_despues(cursores, monkeypatch):
     from scheduler import pipeline_carriles
     from scraper.connectors.base import ConnectorRunResult
 

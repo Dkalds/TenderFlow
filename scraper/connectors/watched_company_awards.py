@@ -35,6 +35,9 @@ log = get_logger(__name__)
 SOURCE_ID = "placsp_watched_company_awards"
 ANALYSIS_UNIVERSE = "watched_company_awards_observed"
 INCLUSION_REASON = "watched_company_award_nif_match"
+#: Segundos para recorrer el feed: su step dura 5 min y hay que dejar sitio para
+#: escribir (ver ``scraper.atom_live.PRESUPUESTO_S``).
+PRESUPUESTO_ATOM_S = 3 * 60.0
 
 
 class PlacspWatchedCompanyAwardsConnector:
@@ -82,6 +85,7 @@ class PlacspWatchedCompanyAwardsConnector:
             last_seen_updated=last_seen_updated,
             etag=(cursor or {}).get("etag"),
             last_modified=(cursor or {}).get("last_modified"),
+            presupuesto_s=PRESUPUESTO_ATOM_S,
         )
         for entry_elem, updated_str in entries:
             yield RawNotice(

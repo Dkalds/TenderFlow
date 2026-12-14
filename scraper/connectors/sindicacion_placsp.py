@@ -40,6 +40,10 @@ log = get_logger(__name__)
 #: Base de las sindicaciones de PLACSP; el feed principal cuelga de la misma.
 URL_BASE_SINDICACION = "https://contrataciondelsectorpublico.gob.es/sindicacion/"
 
+#: Segundos para recorrer el feed: sus steps duran 10 min y hay que dejar sitio
+#: para escribir (ver ``scraper.atom_live.PRESUPUESTO_S``).
+PRESUPUESTO_ATOM_S = 6 * 60.0
+
 
 class FeedSindicacionPlacsp:
     """``fetch`` y ``new_cursor`` de un ATOM de PLACSP servido desde otra URL.
@@ -78,6 +82,7 @@ class FeedSindicacionPlacsp:
             start_url=self.url,
             etag=(cursor or {}).get("etag"),
             last_modified=(cursor or {}).get("last_modified"),
+            presupuesto_s=PRESUPUESTO_ATOM_S,
         )
         for entry_elem, updated_str in entries:
             yield RawNotice(natural_id=updated_str or "unknown", payload=(entry_elem, updated_str))

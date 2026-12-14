@@ -30,6 +30,7 @@ from scraper.connectors import FUERA_DE_ALCANCE, REGISTERED_SOURCES_BY_ID
 from scraper.connectors import placsp_agregadas as agregadas
 from scraper.connectors import placsp_menores as menores
 from scraper.connectors.base import RawNotice
+from scraper.connectors.sindicacion_placsp import PRESUPUESTO_ATOM_S
 
 _FIXTURES = Path(__file__).parent / "fixtures" / "placsp_sindicaciones"
 _ATOM_NS = "{http://www.w3.org/2005/Atom}"
@@ -513,6 +514,7 @@ def test_el_fetch_lee_la_url_configurada_desde_el_cursor(feed):
             "start_url": menores.URL_SINDICACION_1143,
             "etag": None,
             "last_modified": None,
+            "presupuesto_s": PRESUPUESTO_ATOM_S,
         }
     ]
     assert conector.new_cursor() == {

@@ -293,14 +293,17 @@ def test_retry_atom_failure(tmp_db, monkeypatch):
 
 def test_las_etiquetas_del_carril_diario_retirado_van_por_el_conector_atom():
     """``place_live_atom`` y ``atom*`` no tienen pipeline propio: mismo feed, por el conector."""
-    from scheduler.dlq_retry import dispatch_retry
+    from scheduler.dlq_retry import PRESUPUESTO_ATOM_S, dispatch_retry
 
     for fuente in ("placsp", "place_live_atom", "atom_live"):
         with patch(
             "scraper.connectors.base.run_connector", return_value=SimpleNamespace(errores=0)
         ) as run_connector:
             assert dispatch_retry(fuente, "fetch", "run-1") is True
-        assert type(run_connector.call_args.args[0]).__name__ == "PlacspAtomConnector"
+        conector = run_connector.call_args.args[0]
+        assert type(conector).__name__ == "PlacspAtomConnector"
+        # Con el tope entero (35 min) el reintento se llevaría el step de cierre.
+        assert conector._presupuesto_s == PRESUPUESTO_ATOM_S
 
 
 def test_retry_parse_entry_of_cursor_source_is_exhausted_not_resolved(tmp_db, monkeypatch):

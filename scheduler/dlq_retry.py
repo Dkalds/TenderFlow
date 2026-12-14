@@ -48,6 +48,11 @@ _DEFAULT_MAX_RETRIES = 5
 _DEFAULT_BATCH_SIZE = 10
 _MIN_SCAN_LIMIT = 200
 _MAX_SCAN_LIMIT = 5_000
+#: Segundos para releer el ATOM al reintentarlo. Corre en el step de cierre de
+#: ``scrape-daily.yml`` (35 min), que sin reintentos tarda 18 (2026-12-01) y
+#: puede reintentar además ``watched_company_awards`` y las agregadas, que leen
+#: del mismo host y caen con él (2026-12-13).
+PRESUPUESTO_ATOM_S = 5 * 60.0
 
 
 def _get_max_retries() -> int:
@@ -190,7 +195,7 @@ def dispatch_retry(fuente: str, scope: str, run_id: str) -> bool:
         from scraper.connectors.base import run_connector
         from scraper.connectors.placsp import PlacspAtomConnector
 
-        connector = PlacspAtomConnector()
+        connector = PlacspAtomConnector(presupuesto_s=PRESUPUESTO_ATOM_S)
         run_result = run_connector(connector)
         return run_result.errores == 0
 

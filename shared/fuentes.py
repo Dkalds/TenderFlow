@@ -250,7 +250,9 @@ REGISTERED_SOURCES: tuple[RegisteredSource, ...] = (
         motivo=(
             "Carril de radar por NIF vigilado. Corre a diario, pero sin NIFs "
             "canónicos vigilados el CLI termina antes de tocar la fuente y no "
-            "deja registro de salud — de ahí que sea opcional."
+            "deja registro de salud — de ahí que sea opcional. Su dato se vigila "
+            "como el de PLACSP (48 h): es el mismo feed, y una pasada que agota su "
+            "tiempo sin llegar al cursor termina en 'success'."
         ),
         alcance=(
             "Carril específico sobre la misma fuente PLACSP: conserva las "
@@ -259,6 +261,7 @@ REGISTERED_SOURCES: tuple[RegisteredSource, ...] = (
         ),
         estado="opcional",
         dominios_documentos=("contrataciondelestado.es", "*.contrataciondelestado.es"),
+        max_antiguedad_dato_hours=_DATO_PLACSP,
     ),
     RegisteredSource(
         source_id="placsp_agregadas",
