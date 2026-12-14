@@ -95,15 +95,19 @@ Leé archivos raw cuando vayas a modificar o depurar código concreto, o cuando
 ninguna de las dos herramientas tenga el detalle necesario.
 
 En Claude Code el orden no depende de acordarse: con el CLI y el grafo
-disponibles, el hook de búsqueda bloquea el primer `grep`/`rg` de la sesión
-hasta que se haya consultado el grafo (`CLAUDE.md`, **Hooks**).
+disponibles, el hook de búsqueda bloquea el primer `grep`/`rg` de la sesión que
+busca un símbolo por el código hasta que se haya consultado el grafo
+(`CLAUDE.md`, **Hooks**). Para un literal, un documento o un fichero que ya
+conocés, buscá directamente.
 
 **`graphify-out/` no se versiona**: es una caché local que puede ir por detrás
 del código; se pone al día con `graphify update .` cuando el CLI está
-disponible. El grafo no cubre la documentación, y el SQL solo si está instalado
-su parser: usalo como mapa y verificá en los archivos fuente los detalles que
-importen. La configuración MCP de VS Code (`.vscode/mcp.json`) y cómo generar
-el grafo están en [docs/AGENT_PLAYBOOK.md](docs/AGENT_PLAYBOOK.md) §2.1.
+disponible. De la documentación solo tiene los títulos de sección, no el texto
+(ni eso, si se generó con `--code-only`), y el SQL solo si está instalado su
+parser: usalo como mapa y verificá en los archivos fuente los detalles que
+importen. La configuración MCP de VS Code
+(`.vscode/mcp.json`) y cómo generar el grafo están en
+[docs/AGENT_PLAYBOOK.md](docs/AGENT_PLAYBOOK.md) §2.1.
 
 ---
 

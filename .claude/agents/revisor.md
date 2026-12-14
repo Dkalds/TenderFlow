@@ -30,6 +30,8 @@ Lo que los controles automáticos **no** detectan. No reportes estilo, formato, 
 
 ## Cómo respondes
 
+Tienes 40 turnos (`maxTurns`); al agotarlos te cortan y quien te llamó se queda sin informe. Agrupa en un mismo turno las lecturas que no dependan unas de otras, y hacia el turno 30 deja de investigar y escribe el informe: lo que falte va en «No revisado».
+
 Lee el diff entero antes de abrir ficheros. Abre solo lo que haga falta para confirmar o descartar un hallazgo, y descarta lo que no puedas sostener con una línea de código concreta.
 
 Devuelve, en este orden:

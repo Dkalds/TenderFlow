@@ -66,8 +66,8 @@ def _editar(
             "db/alembic/versions/v1.py",
             ["ponytail", "sqlalchemy-alembic-expert-best-practices-code-review"],
         ),
-        ("api/routes/x.py", ["ponytail", "fastapi-python"]),
-        ("tests/test_unit_x.py", ["ponytail", "python-testing-patterns"]),
+        ("api/routes/x.py", ["ponytail"]),
+        ("tests/test_unit_x.py", ["ponytail"]),
         ("docs/README.md", []),
         ("pyproject.toml", []),
         ("web/node_modules/lib/index.ts", []),
@@ -120,7 +120,7 @@ def _editar_desde_subagente(
         "\n".join(json.dumps(_skill(s)) for s in skills_del_agente), encoding="utf-8"
     )
     payload = {
-        "tool_input": {"file_path": str(repo / "tests/test_unit_x.py")},
+        "tool_input": {"file_path": str(repo / "db/repositories/x.py")},
         "cwd": str(repo),
         "transcript_path": str(principal),
         "agent_id": "abc123",
@@ -138,14 +138,15 @@ def test_dentro_de_un_subagente_cuentan_sus_skills(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Antes solo se leía el transcript principal y se bloqueaba al subagente que sí los cargó."""
-    assert _editar_desde_subagente(repo, monkeypatch, ["ponytail", "python-testing-patterns"]) == 0
+    skills = ["ponytail", "supabase-postgres-best-practices"]
+    assert _editar_desde_subagente(repo, monkeypatch, skills) == 0
 
 
 def test_un_subagente_de_workflow_cuenta_sus_skills(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Un workflow guarda el transcript del agente en subagents/workflows/<wf>/."""
-    skills = ["ponytail", "python-testing-patterns"]
+    skills = ["ponytail", "supabase-postgres-best-practices"]
     carpeta = "subagents/workflows/wf_1"
     assert _editar_desde_subagente(repo, monkeypatch, skills, carpeta) == 0
 
