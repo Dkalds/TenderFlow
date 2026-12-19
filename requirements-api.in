@@ -60,7 +60,7 @@ psycopg[binary]>=3.2,<4
 psycopg-pool>=3.2,<4
 alembic>=1.13.0,<2
 # Constructor de consultas de `db/` (ver requirements.in).
-sqlalchemy>=2.0,<3
+sqlalchemy>=2.0,<2.1
 
 # ── Autenticación y secretos ─────────────────────────────────────────────────
 bcrypt>=4.0,<6

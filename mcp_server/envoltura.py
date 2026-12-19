@@ -339,7 +339,7 @@ async def auditar_rechazo(nombre: str, argumentos: Mapping[str, object], error: 
 def herramienta(
     nombre: str,
     fn: Callable[P, Mapping[str, JSONValue]],
-    salida: object = None,
+    salida: type[object] | None = None,
     *,
     texto_de_terceros: bool = False,
 ) -> Callable[P, Awaitable[CallToolResult]]:

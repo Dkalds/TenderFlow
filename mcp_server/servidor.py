@@ -183,7 +183,7 @@ _CON_TEXTO_DE_TERCEROS = frozenset(
 )
 
 #: ``(nombre, título, función, salida)`` de las seis tools, en el orden en que se listan.
-_TOOLS: tuple[tuple[str, str, Callable[..., Mapping[str, JSONValue]], object], ...] = (
+_TOOLS: tuple[tuple[str, str, Callable[..., Mapping[str, JSONValue]], type[object]], ...] = (
     ("describir_esquema", "Describir el esquema", describir_esquema, SalidaDescribirEsquema),
     ("describir_tabla", "Describir una tabla", describir_tabla, SalidaDescribirTabla),
     ("consultar_sql", "Consultar con SQL", consultar_sql, SalidaConsulta),

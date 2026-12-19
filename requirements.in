@@ -113,8 +113,10 @@ psycopg-pool>=3.2,<4
 # propósito, porque se usan en pocos sitios y un techo aquí bloquearía la
 # subida de quien las trae.
 # SQLAlchemy Core construye las consultas con filtros de `db/` (`db/models.py`,
-# `compile_query`); llegaba vía alembic.
-sqlalchemy>=2.0,<3
+# `compile_query`); llegaba vía alembic. Techo en 2.1: esa serie añade casts
+# a los parámetros (`%s::VARCHAR`) y el cursor de fecha del listado deja de
+# compararse con `timestamptz` (PR #788). Vetada también en renovate.json.
+sqlalchemy>=2.0,<2.1
 # Los DTOs son Pydantic v2 (AGENTS.md §3.5); llegaba vía fastapi y
 # pydantic-settings.
 pydantic>=2,<3
