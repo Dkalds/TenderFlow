@@ -35,7 +35,7 @@ typst>=0.15.2,<0.16
 # Dependabot ensancha este techo cuando propone 1.9.x (en #294 pasó a `<1.10`
 # sin que nadie lo notara), así que la serie 1.9 está además en el `ignore` de
 # .github/dependabot.yml y vetada en renovate.json (`allowedVersions`).
-scikit-learn>=1.3.0,<1.9
+scikit-learn>=1.10,<1.11
 # Persistencia de los modelos (services/ml/*: `joblib.dump`/`joblib.load`). Llega
 # con scikit-learn, pero el código lo importa directamente.
 joblib>=1.3.0,<2
@@ -124,7 +124,7 @@ pydantic>=2,<3
 numpy>=2,<3
 # Almacén de objetos S3-compatible (shared/object_store.py, ADR-029) y AWS
 # Secrets Manager (config/secrets.py).
-boto3>=1.43.56,<1.44
+boto3>=1.44.23,<1.45
 # Extracción de texto de PDFs de pliegos. Vivía solo en el extra [pliegos]
 # (cron nocturno), pero la API también la necesita desde que
 # POST /ficha-pliego/extract descarga y extrae adjuntos bajo demanda
