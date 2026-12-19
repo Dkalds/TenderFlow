@@ -103,6 +103,13 @@
       "allowedVersions": "!/^1\\.9\\./"
     },
     {
+      "description": "SQLAlchemy 2.1 añade casts a los parámetros enlazados (`%s::VARCHAR`): el cursor de fecha de /api/v1/licitaciones/cursor falla en Postgres (timestamptz < varchar) y cambian los genéricos de Select (PR #788). Se quita al adaptar db/ a 2.1.",
+      "matchManagers": ["pip-compile"],
+      "matchPackageNames": ["sqlalchemy"],
+      "minimumReleaseAge": "7 days",
+      "allowedVersions": "<2.1"
+    },
+    {
       "description": "eslint 10 rompe `npm ci` (ERESOLVE): eslint-plugin-jsx-a11y, que trae eslint-config-next, solo declara peer hasta ^9 (PR #284). Se quita cuando esa cadena lo soporte.",
       "matchManagers": ["npm"],
       "matchPackageNames": ["eslint"],
