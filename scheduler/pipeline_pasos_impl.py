@@ -214,8 +214,8 @@ def _run_llm_tech_labeling() -> str:
     Si el lote entero se cae —falta ``NVIDIA_API_KEY``, proveedor caído— se
     lanza a propósito: ``_run_periodic`` solo suelta la ventana cuando el paso
     falla, así que tragarse el fallo dejaría la cadencia diaria consumida sin
-    haber clasificado nada. Lanzando, el paso sale en rojo (con su email) y la
-    siguiente pasada de la pipeline, 4h después, lo reintenta.
+    haber clasificado nada. Lanzando, el paso sale en error (con su email, sin
+    poner la pasada en rojo: es ``advisory``) y la siguiente lo reintenta.
 
     El lote va acotado por ``LLM_TECH_LABELING_BUDGET_S``: comparte el step de
     cierre con los pasos que vienen detrás, y un proveedor lento no puede

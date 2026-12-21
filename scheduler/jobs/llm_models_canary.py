@@ -29,7 +29,7 @@ toca BD.
 from __future__ import annotations
 
 import os
-from typing import Any, Literal
+from typing import Any
 
 from observability.logging import get_logger
 
@@ -42,63 +42,6 @@ _CATALOG_TIMEOUT_SECONDS = 20
 def _catalog_url() -> str:
     base = os.environ.get("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
     return f"{base.rstrip('/')}/models"
-
-
-# Petición de servicio: ``max_tokens`` mínimo y una pregunta que no invita a
-# razonar. El modo non-thinking de los NIM de razonamiento lo pone el cliente
-# (``REASONING_TEMPLATE_KWARGS``), no este módulo.
-_PROBE_QUESTION = "Responde solo: ok"
-_PROBE_MAX_TOKENS = 8
-
-_Probe = Literal["ok", "unserved", "inconclusive", "auth", "budget"]
-
-
-def _probe_chat(model: str) -> _Probe:
-    """Una petición de chat mínima a ``model``, por el cliente LLM del repo.
-
-    ``fallback=False``: si el modelo falla hay que saberlo, no que otro
-    conteste por él. El ``check()`` del ``BudgetGuard`` corre dentro de
-    ``stream_llm_response`` y el coste se registra en ``_record_usage``.
-    """
-    from llm.budget import LLMBudgetExceeded
-    from llm.client import stream_llm_response
-    from llm.providers import LLMAuthError, LLMModelUnavailableError
-
-    try:
-        emitted = any(
-            True
-            for _ in stream_llm_response(
-                _PROBE_QUESTION,
-                [],
-                model,
-                [],
-                max_tokens=_PROBE_MAX_TOKENS,
-                fallback=False,
-            )
-        )
-    except LLMModelUnavailableError as exc:
-        log.error(
-            "llm_models_canary_chat_unserved",
-            model=model,
-            status_code=exc.status_code,
-        )
-        return "unserved"
-    except LLMAuthError as exc:
-        log.error("llm_models_canary_chat_auth_rejected", model=model, status_code=exc.status_code)
-        return "auth"
-    except LLMBudgetExceeded as exc:
-        log.warning("llm_models_canary_chat_budget_exceeded", model=model, error=str(exc))
-        return "budget"
-    except Exception as exc:
-        log.warning("llm_models_canary_chat_failed", model=model, error=str(exc))
-        return "inconclusive"
-    if not emitted:
-        # El provider se traga timeouts y 5xx tras sus reintentos y devuelve un
-        # stream vacío: no distingue «caído un rato» de «no responde». No es un
-        # hallazgo del catálogo, pero tampoco un verde.
-        log.warning("llm_models_canary_chat_empty", model=model)
-        return "inconclusive"
-    return "ok"
 
 
 def run() -> dict[str, Any]:
@@ -123,6 +66,7 @@ def run() -> dict[str, Any]:
     import requests
 
     from llm.client import AVAILABLE_MODELS, provider_for, provider_key_available
+    from llm.disponibilidad import sondear
 
     nim_models = [m for m in AVAILABLE_MODELS if provider_for(m) == "nvidia"]
     result: dict[str, Any] = {
@@ -155,7 +99,7 @@ def run() -> dict[str, Any]:
         log.info("llm_models_canary_chat_skipped", reason="no_key", models=len(listed))
     elif listed:
         for model in listed:
-            outcome = _probe_chat(model)
+            outcome = sondear(model)
             if outcome in ("auth", "budget"):
                 # La key (o el presupuesto) es la misma para todos los modelos:
                 # insistir solo repetiría el rechazo o gastaría de más.

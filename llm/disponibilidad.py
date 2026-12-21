@@ -1,0 +1,94 @@
+"""Qué modelo del catálogo se sirve ahora mismo.
+
+NVIDIA retira modelos sin aviso (seis veces entre agosto y diciembre de 2026) y
+los deja listados: solo una petición de chat prueba que contestan. ``/ask`` y el
+resumen cambian de modelo dentro de ``stream_llm_response``; la ficha del
+pliego, el etiquetado y el guion **no pueden**, porque persisten qué modelo
+respondió. Para ellos el cambio se decide aquí, antes de la llamada: quien
+llama pide el modelo servido, lo usa y lo guarda con su nombre.
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Literal
+
+from observability.logging import get_logger
+
+log = get_logger(__name__)
+
+_PREGUNTA = "Responde solo: ok"
+_MAX_TOKENS = 8
+
+#: Cuánto vale la respuesta de un sondeo dentro del proceso. Una hora: un lote
+#: de fichas hace una petición extra, no una por expediente.
+_TTL_SEGUNDOS = 3600.0
+
+Sondeo = Literal["ok", "unserved", "inconclusive", "auth", "budget"]
+
+_sondeos: dict[str, tuple[float, Sondeo]] = {}
+
+
+def sondear(model: str) -> Sondeo:
+    """Una petición de chat mínima a ``model``, por el cliente LLM del repo.
+
+    ``fallback=False``: si el modelo falla hay que saberlo, no que otro
+    conteste por él. El ``check()`` del ``BudgetGuard`` corre dentro de
+    ``stream_llm_response`` y el coste se registra en ``_record_usage``.
+    """
+    from llm.budget import LLMBudgetExceeded
+    from llm.client import stream_llm_response
+    from llm.providers import LLMAuthError, LLMModelUnavailableError
+
+    try:
+        emitted = any(
+            True
+            for _ in stream_llm_response(
+                _PREGUNTA, [], model, [], max_tokens=_MAX_TOKENS, fallback=False
+            )
+        )
+    except LLMModelUnavailableError as exc:
+        log.error("llm_sondeo_modelo_no_servido", model=model, status_code=exc.status_code)
+        return "unserved"
+    except LLMAuthError as exc:
+        log.error("llm_sondeo_credencial_rechazada", model=model, status_code=exc.status_code)
+        return "auth"
+    except LLMBudgetExceeded as exc:
+        log.warning("llm_sondeo_sin_presupuesto", model=model, error=str(exc))
+        return "budget"
+    except Exception as exc:
+        log.warning("llm_sondeo_fallido", model=model, error=str(exc))
+        return "inconclusive"
+    if not emitted:
+        # El provider se traga timeouts y 5xx tras sus reintentos y devuelve un
+        # stream vacío: no distingue «caído un rato» de «no responde».
+        log.warning("llm_sondeo_vacio", model=model)
+        return "inconclusive"
+    return "ok"
+
+
+def modelo_servido(model: str) -> str:
+    """``model`` o, si su proveedor ya no lo sirve, el siguiente de la cadena.
+
+    Solo cambian de modelo un 404/410 y una credencial rechazada. Una caída
+    pasajera no: se reintenta con el mismo, y así un proveedor saturado un rato
+    no mezcla modelos en el corpus. Si nadie más está disponible devuelve
+    ``model``, y la llamada real falla con su error de siempre.
+    """
+    from llm.client import FALLBACK_MODELS, provider_for, provider_key_available
+
+    if not provider_key_available(provider_for(model)):
+        return model
+    for candidato in [model, *(m for m in FALLBACK_MODELS if m != model)]:
+        if not provider_key_available(provider_for(candidato)):
+            continue
+        previo = _sondeos.get(candidato)
+        if previo is None or time.monotonic() - previo[0] >= _TTL_SEGUNDOS:
+            previo = (time.monotonic(), sondear(candidato))
+            _sondeos[candidato] = previo
+        if previo[1] in ("unserved", "auth"):
+            continue
+        if candidato != model:
+            log.error("llm_modelo_sustituido", pedido=model, usado=candidato)
+        return candidato
+    return model

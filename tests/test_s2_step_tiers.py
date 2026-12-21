@@ -57,13 +57,15 @@ PASOS_ADVISORY = {
     "drift_checks",
     "sap_active_learning",
     "webhook_reintentos",
+    # Lo que no se etiqueta hoy lo recoge la pasada siguiente: la retirada de un
+    # modelo de NVIDIA (2026-12-20) tiñó de rojo seis ingestas que iban bien.
+    "llm_tech_labeling",
 }
 
 PASOS_BLOQUEANTES = {
     "ml_scoring",
     "ml_tecnologias",
     "tech_signal_merge",
-    "llm_tech_labeling",
     "analytics_export",
     "kpi_precompute",
     "aggregates_precompute",

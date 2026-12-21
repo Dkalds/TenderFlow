@@ -984,6 +984,11 @@ def extract_fact_sheet(
 
     get_budget_guard().check()
 
+    # Se resuelve aquí para que la fila guarde el modelo que de verdad extrajo.
+    from llm.disponibilidad import modelo_servido
+
+    model = modelo_servido(model)
+
     try:
         extraccion = _extraer_de_seleccion(
             pages, selected, licitacion_id=licitacion_id, model=model

@@ -238,13 +238,16 @@ def run(
         TecnologiaPliegoRepository,
     )
     from llm.budget import LLMBudgetExceeded, get_budget_guard
+    from llm.disponibilidad import modelo_servido
     from llm.providers import LLMAuthError, LLMModelUnavailableError
     from observability.ops_events import record_event
     from observability.runtime_metrics import pliego_tech_signal_total
     from services.llm_tech_labeling import METHOD, classify_licitacion, signal_version
     from services.tech_signal import merge_doc_signals
 
-    model = settings.LLM_TECH_LABELING_MODEL
+    # Antes de listar lo pendiente, y no a mitad de lote: ``version`` lleva el
+    # modelo y decide qué está ya etiquetado.
+    model = modelo_servido(settings.LLM_TECH_LABELING_MODEL)
     version = signal_version(model)
     repo = TecnologiaPliegoRepository()
     guard = get_budget_guard()

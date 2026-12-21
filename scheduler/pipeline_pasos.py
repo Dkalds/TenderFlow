@@ -71,17 +71,20 @@ CANONICAL_STEPS: list[str] = [
 #: significa «hay un aviso» y un rojo que significa «la pasada no entregó» no
 #: pueden ser el mismo rojo: el primero enseña al equipo a ignorar el segundo.
 #:
-#: Los cuatro ``advisory`` comparten forma: miran el estado del sistema
-#: (catálogo de modelos, anomalías del corpus, drift del clasificador, cola de
-#: active learning) y su salida es una alerta, no un dato del que dependa
-#: ninguna superficie. Todo lo demás es bloqueante.
+#: Un paso es ``advisory`` si solo mira el estado del sistema (catálogo de
+#: modelos, anomalías, drift, active learning) o si lo que deja sin hacer lo
+#: recupera entero la pasada siguiente; el porqué de cada uno de estos va junto
+#: a su línea. Todo lo demás es bloqueante.
 StepTier = Literal["bloqueante", "advisory"]
 
 STEP_TIER: dict[str, StepTier] = {
     "ml_scoring": "bloqueante",
     "ml_tecnologias": "bloqueante",
     "tech_signal_merge": "bloqueante",
-    "llm_tech_labeling": "bloqueante",
+    # advisory: lo que no se etiqueta hoy sigue pendiente y lo recoge la pasada
+    # siguiente. El 2026-12-20 la retirada de un modelo de NVIDIA puso en rojo
+    # seis pasadas cuya ingesta había terminado bien. El email sale igual.
+    "llm_tech_labeling": "advisory",
     "analytics_export": "bloqueante",
     # advisory: el maestro de órganos (ADR-032) mejora la analítica pero no
     # produce nada que la pasada deba entregar; una grafía que no resuelve

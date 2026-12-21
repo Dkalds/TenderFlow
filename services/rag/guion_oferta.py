@@ -389,6 +389,7 @@ def generar_guion(
     from db.repositories.documentos import DocumentosRepository
     from llm.budget import LLMBudgetExceeded
     from llm.client import DEFAULT_MODEL, stream_llm_response
+    from llm.disponibilidad import modelo_servido
     from llm.json_utils import extract_json_object
     from services.dedupe import expediente_del_pliego
     from services.rag.fact_sheet import get_fact_sheet
@@ -420,17 +421,13 @@ def generar_guion(
             sin_guion="Todavía no hay texto extraído de los pliegos de este expediente.",
         )
 
-    modelo_efectivo = model or DEFAULT_MODEL
-    firma = firma_de(
-        record.facts if record else None,
-        paginas,
-        model=modelo_efectivo,
-        max_criterios=max_criterios,
-    )
-    cacheado = _leer_cache(licitacion_id, firma)
+    facts = record.facts if record else None
+    cacheado = _guion_en_cache(licitacion_id, facts, paginas, model, max_criterios)
     if cacheado is not None:
         # Mismo pliego, mismo guion: pedirlo otra vez no gasta presupuesto.
         return cacheado
+    modelo_efectivo = modelo_servido(model or DEFAULT_MODEL)
+    firma = firma_de(facts, paginas, model=modelo_efectivo, max_criterios=max_criterios)
 
     docs = [
         {
@@ -570,6 +567,28 @@ def _leer_cache(licitacion_id: str, firma: str) -> GuionOferta | None:
         return None
 
 
+def _guion_en_cache(
+    licitacion_id: str,
+    facts: object,
+    paginas: Sequence[object],
+    model: str | None,
+    max_criterios: int,
+) -> GuionOferta | None:
+    """El guion vigente del pliego, lo generara el modelo pedido o un relevo.
+
+    La firma lleva el modelo, así que se prueba con cada uno de la cadena
+    (``modelo_servido`` pudo elegir cualquiera). No llama al LLM.
+    """
+    from llm.client import DEFAULT_MODEL, FALLBACK_MODELS
+
+    for candidato in dict.fromkeys([model or DEFAULT_MODEL, *FALLBACK_MODELS]):
+        firma = firma_de(facts, paginas, model=candidato, max_criterios=max_criterios)
+        cacheado = _leer_cache(licitacion_id, firma)
+        if cacheado is not None:
+            return cacheado
+    return None
+
+
 def _guardar_cache(guion: GuionOferta) -> None:
     from shared.cache import get_cache
 
@@ -599,7 +618,6 @@ def guion_generado(
     ser una forma de gastar presupuesto sin que se vea.
     """
     from db.repositories.documentos import DocumentosRepository
-    from llm.client import DEFAULT_MODEL
     from services.dedupe import expediente_del_pliego
     from services.rag.fact_sheet import get_fact_sheet
 
@@ -609,13 +627,7 @@ def guion_generado(
     paginas = DocumentosRepository().list_pages_by_licitacion(expediente_del_pliego(licitacion_id))
     if not paginas:
         return None
-    firma = firma_de(
-        record.facts,
-        paginas,
-        model=model or DEFAULT_MODEL,
-        max_criterios=max_criterios,
-    )
-    return _leer_cache(licitacion_id, firma)
+    return _guion_en_cache(licitacion_id, record.facts, paginas, model, max_criterios)
 
 
 def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes | None:
