@@ -56,6 +56,9 @@ class ScoredOpportunity(BaseModel):
     band: str
     risk_flags: list[str] = Field(default_factory=list)
     desglose: dict[str, float] = Field(default_factory=dict)
+    # Campo ADITIVO: puntos máximos de cada dimensión con el perfil de quien
+    # mira. Sin él, «Importe 24» no dice si es el tope o la mitad.
+    pesos: dict[str, int] = Field(default_factory=dict)
     # Campo ADITIVO (F1.3): el mismo cálculo en castellano, tres o cuatro
     # frases. Se genera en backend con plantillas —sin LLM— para que la
     # consola no tenga que interpretar el desglose por su cuenta y para que
@@ -233,6 +236,7 @@ def _oportunidades(
                 band=fila.band,
                 risk_flags=fila.flags,
                 desglose=fila.desglose,
+                pesos=puntuaciones.pesos,
                 explicacion=fila.explicacion,
             )
         )

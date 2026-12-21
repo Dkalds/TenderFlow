@@ -29,7 +29,7 @@ import type { Competitor, Metrica, SortKey } from "../_hooks/competidores-types"
 import { esVigilada } from "../_hooks/vigilados";
 import { BotonComparar, CompetidorNombre } from "./competidor-nombre";
 import { CompetidoresTabla, rowKey } from "./competidores-tabla";
-import { BarraPct } from "./dibujos";
+import { BarraPct } from "@/components/console/dibujos";
 
 export type VistaRanking = "graficos" | "tabla";
 

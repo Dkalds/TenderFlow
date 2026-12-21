@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
+import { filasDesglose } from "@/lib/desglose-score";
 import { cn, formatNumber } from "@/lib/utils";
 import { riesgoLabel } from "@/lib/riesgos";
 
@@ -22,26 +23,6 @@ import { riesgoLabel } from "@/lib/riesgos";
  */
 
 /**
- * Nombre legible de cada dimensión del score.
- *
- * Las claves son las que emite `services/analytics/scoring.py`. Una dimensión
- * nueva sin entrada aquí se pinta con su clave cruda —fea pero honesta— en vez
- * de desaparecer del desglose, que dejaría un total sin explicar.
- */
-export const DESGLOSE_LABELS: Record<string, string> = {
-  importe: "Importe",
-  plazo: "Plazo",
-  competencia: "Competencia",
-  margen: "Margen esperado",
-  afinidad: "Afinidad",
-  senal_tecnica: "Señal técnica",
-  riesgo: "Riesgo",
-};
-
-/** Orden estable: el del scoring, no el que devuelva `Object.entries`. */
-const ORDEN = Object.keys(DESGLOSE_LABELS);
-
-/**
  * Contra qué se midió la afinidad (S2.4, `ScoringSignalsHealth.afinidad_origen`).
  *
  * La barra «Afinidad» dice cuánto encaja; esto dice **con qué**, que es lo que
@@ -60,20 +41,12 @@ const AFINIDAD_ORIGEN_TEXTO: Record<string, string> = {
   ninguno: "Ni tu perfil ni tu organización declaran a qué se dedica tu equipo: la afinidad no mide encaje.",
 };
 
-function ordenar(desglose: Record<string, number>): [string, number][] {
-  return Object.entries(desglose).sort(([a], [b]) => {
-    const ia = ORDEN.indexOf(a);
-    const ib = ORDEN.indexOf(b);
-    // Las dimensiones desconocidas van al final, en orden alfabético.
-    if (ia === -1 && ib === -1) return a.localeCompare(b);
-    if (ia === -1) return 1;
-    if (ib === -1) return -1;
-    return ia - ib;
-  });
-}
+const cifra = (n: number) => formatNumber(n, "es-ES", { decimales: 1 });
 
 export interface ScoreDesgloseProps {
   desglose: Record<string, number> | undefined;
+  /** Puntos máximos por dimensión (`ScoredOpportunity.pesos`): la barra mide contra ellos. */
+  pesos?: Record<string, number>;
   /** Banderas de riesgo que acompañan al score, si las hay. */
   riesgos?: string[];
   /**
@@ -101,11 +74,12 @@ export interface ScoreDesgloseProps {
 
 export function ScoreDesglose({
   desglose,
+  pesos,
   riesgos,
   explicacion,
   afinidadOrigen,
 }: ScoreDesgloseProps) {
-  const filas = desglose ? ordenar(desglose) : [];
+  const filas = filasDesglose(desglose, pesos);
   const frases = explicacion ?? [];
   const origenTexto = afinidadOrigen ? AFINIDAD_ORIGEN_TEXTO[afinidadOrigen] : undefined;
 
@@ -134,26 +108,29 @@ export function ScoreDesglose({
         </ul>
       )}
 
-      {filas.map(([dim, valor]) => (
-        <div key={dim} className="grid grid-cols-[96px_1fr_30px] items-center gap-2">
-          <span className="text-tf-meta text-muted-foreground">{DESGLOSE_LABELS[dim] ?? dim}</span>
-          <span
-            role="progressbar"
-            aria-valuenow={Math.min(100, valor)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={`Puntuación ${DESGLOSE_LABELS[dim] ?? dim}`}
-            className="block h-[5px] overflow-hidden rounded-full bg-muted-foreground/15"
-          >
-            {/* Sin transición: el popover se monta cada vez que se abre, y la
-                barra tiene que estar ya en su valor. */}
-            <span
-              className="block h-full w-full origin-left bg-primary"
-              style={{ transform: `scaleX(${Math.min(100, valor) / 100})` }}
-            />
-          </span>
-          <span className="tf-tnum text-right text-tf-micro font-medium">
-            {formatNumber(valor, "es-ES", { decimales: 1 })}
+      {filas.map(({ dimension, nombre, puntos, maximo, parte }) => (
+        <div key={dimension} className="grid grid-cols-[96px_1fr_auto] items-center gap-2">
+          <span className="text-tf-meta text-muted-foreground">{nombre}</span>
+          {/* Sin transición: el popover se monta cada vez que se abre, y la
+              barra tiene que estar ya en su valor. El riesgo no tiene máximo
+              que llenar: resta, y va solo su cifra. */}
+          {maximo == null && pesos ? (
+            <span />
+          ) : (
+            <svg
+              role="progressbar"
+              aria-valuenow={Math.max(0, Math.min(maximo ?? 100, puntos))}
+              aria-valuemin={0}
+              aria-valuemax={maximo ?? 100}
+              aria-label={`Puntuación ${nombre}`}
+              className="block h-1.5 w-full rounded-full bg-muted-foreground/15"
+            >
+              <rect width={`${parte * 100}%`} height="100%" className="fill-primary" />
+            </svg>
+          )}
+          <span className="tf-tnum min-w-[52px] text-right text-tf-micro font-medium">
+            {cifra(puntos)}
+            {maximo != null && <span className="font-normal text-muted-foreground"> de {maximo}</span>}
           </span>
         </div>
       ))}

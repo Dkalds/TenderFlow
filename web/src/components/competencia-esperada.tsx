@@ -27,6 +27,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { BarraPct, BarraTramos, Muestra } from "@/components/console/dibujos";
 import { EnlaceIr, PanelError, ROTULO_DATO, SectionTitle } from "@/components/console/panel";
 import { alPulsarFicha, rutaFicha } from "@/components/ficha/enlace-ficha";
 import { Badge } from "@/components/ui/badge";
@@ -49,11 +50,30 @@ type NivelSegmento = NonNullable<CompetenciaEsperada["rivales"]["nivel"]>;
 /** Nivel de los subtítulos: uno por debajo del título del bloque. */
 type Subtitulo = "h4" | "h5";
 
-const ETIQUETA_BANDA: Record<NonNullable<OfertasSegmento["bandas"]>[number]["banda"], string> = {
+type Banda = NonNullable<OfertasSegmento["bandas"]>[number]["banda"];
+
+const ETIQUETA_BANDA: Record<Banda, string> = {
   "1": "1 oferta",
   "2-4": "2–4 ofertas",
   "5+": "5 o más",
 };
+
+/** Una escala, no tres categorías: a más ofertas, más intenso. */
+const COLOR_BANDA: Record<Banda, string> = {
+  "1": "hsl(var(--primary) / 0.35)",
+  "2-4": "hsl(var(--primary) / 0.55)",
+  "5+": "hsl(var(--primary) / 0.9)",
+};
+
+/** Con cuántas ofertas se cerraron los expedientes del segmento, en una barra. */
+export function RepartoOfertas({ segmento, className }: { segmento: OfertasSegmento; className?: string }) {
+  return (
+    <BarraTramos
+      tramos={(segmento.bandas ?? []).map(({ banda, pct }) => ({ clave: banda, pct, color: COLOR_BANDA[banda] }))}
+      className={className}
+    />
+  );
+}
 
 /** El segmento dicho como se lee en una ficha. */
 export function describirSegmento(nivel: NivelSegmento, cpv4: string | null | undefined, ccaa?: string | null): string {
@@ -98,12 +118,17 @@ function Ofertas({ data, Sub }: { data: CompetenciaEsperada; Sub: Subtitulo }) {
                 Media de {decimal(segmento.media)} en {describirSegmento(segmento.nivel, cpv4, data.ccaa)};{" "}
                 {formatPercent(segmento.pct_oferta_unica, 0)} con oferta única.
               </p>
-              <ul aria-label="Reparto por número de ofertas" className="mt-1.5 flex flex-wrap gap-1">
+              <RepartoOfertas segmento={segmento} className="mt-2.5" />
+              <ul
+                aria-label="Reparto por número de ofertas"
+                className="tf-tnum mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-tf-meta"
+              >
                 {(segmento.bandas ?? []).map((banda) => (
-                  <li key={banda.banda}>
-                    <Badge size="sm" variant="neutral">
+                  <li key={banda.banda} className="flex items-center gap-1.5">
+                    <Muestra color={COLOR_BANDA[banda.banda]} />
+                    <span>
                       {ETIQUETA_BANDA[banda.banda]} · {formatPercent(banda.pct, 0)}
-                    </Badge>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -186,6 +211,7 @@ function FilaRival({ rival, vigilada }: { rival: RivalEsperado; vigilada: boolea
           {formatPercent(rival.cuota_pct, 0)} del importe adjudicado
         </span>
       </div>
+      <BarraPct pct={rival.cuota_pct} className="mt-1.5 h-1" />
       {conDetalle && (
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-tf-micro text-muted-foreground">
           {rival.es_incumbente && (

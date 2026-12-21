@@ -15791,6 +15791,10 @@ export interface components {
             ml_tech_principal?: string | null;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            /** Pesos */
+            pesos?: {
+                [key: string]: number;
+            };
             /** Procedimiento */
             procedimiento?: string | null;
             /** Risk Flags */

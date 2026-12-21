@@ -714,9 +714,9 @@ src/__tests__/voz-de-la-interfaz.test.ts` (6 casos).
   con los textos de su fuente. Faltan los tokens `--brand`/`--brand-ink`, iguales
   en los dos temas y medidos por contraste, el favicon y un lockup con Fraunces
   local para Satori.
-- **F24, el sello de puntuación** (cifra, banda y mecha en un solo dibujo). Está
-  el chip de banda único, `ChipBanda`; el sello entero no cabe en la columna de
-  46 px del Radar sin ensanchar la rejilla.
+- ~~**F24, el sello de puntuación.**~~ ✅ 2026-12-21: cifra, banda y huella
+  (`HuellaScore`, una barra por dimensión contra su máximo, `ScoredOpportunity.pesos`)
+  caben en la columna del Radar sin tocar la rejilla.
 - **D8, «Ops y Admin»** (`lib/console-spaces.ts`, `ops/layout.tsx` y
   `ops/__tests__/views-shared.test.tsx`). El rail acabó en 84 px, no en ~72: a
   76 «Oportunidades» (77 px a 11 px) salía «Oportunidad…», y a 84 quedan 81 px

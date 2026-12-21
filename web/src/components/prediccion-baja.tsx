@@ -1,5 +1,6 @@
 "use client";
 
+import { BarraIntervalo } from "@/components/console/dibujos";
 import { Badge } from "@/components/ui/badge";
 import { usePrediccionBaja } from "@/hooks/use-prediccion-baja";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
@@ -11,6 +12,14 @@ type PrediccionBajaLote = Schemas["PrediccionBajaLote"];
 /** Fracción → «15,0%»: la coma decimal de la casa (`formatPercent`), no el punto de `toFixed`. */
 function pct(v: number): string {
   return formatPercent(v * 100);
+}
+
+/** Dónde acaba la barra de la baja: por encima del 50 % es excepcional. */
+const TOPE_BAJA = 0.5;
+
+/** El intervalo p10–p90 con su mediana, a la misma escala en la cifra y en el bloque. */
+export function BarraBaja({ p10, p50, p90 }: { p10: number; p50: number; p90: number }) {
+  return <BarraIntervalo desde={p10} hasta={p90} mediana={p50} tope={TOPE_BAJA} />;
 }
 
 /** Estimación propia de cada lote, junto a la cifra del expediente.
@@ -98,12 +107,6 @@ export function PrediccionBajaBlock({ licitacionId }: { licitacionId: string }) 
   const p50 = data.p50 ?? 0;
   const p90 = data.p90 ?? 0;
 
-  // Posición del intervalo sobre una escala 0–50% de baja
-  const escala = 0.5;
-  const left = Math.min(p10 / escala, 1) * 100;
-  const width = Math.max(Math.min((p90 - p10) / escala, 1) * 100 - 0, 1.5);
-  const mediana = Math.min(p50 / escala, 1) * 100;
-
   return (
     <div className="mt-6 space-y-2">
       <div className="flex items-center gap-2">
@@ -120,16 +123,11 @@ export function PrediccionBajaBlock({ licitacionId }: { licitacionId: string }) 
           {" "}· intervalo 80%: {pct(p10)} – {pct(p90)}
         </span>
       </p>
-      <div className="relative h-2 w-full rounded-full bg-muted" aria-hidden>
-        <div
-          className="absolute h-2 rounded-full bg-primary-ramp-2"
-          style={{ left: `${left}%`, width: `${width}%` }}
-        />
-        <div
-          className="absolute top-1/2 h-3 w-0.5 -translate-y-1/2 rounded-sm bg-primary"
-          style={{ left: `${mediana}%` }}
-        />
-      </div>
+      <BarraBaja p10={p10} p50={p50} p90={p90} />
+      <p aria-hidden="true" className="tf-tnum flex justify-between text-tf-micro text-muted-foreground">
+        <span>0%</span>
+        <span>{pct(TOPE_BAJA)}</span>
+      </p>
       {data.prob_sin_baja != null && (
         <p className="text-tf-body">
           Adjudicar sin baja <span className="font-semibold">{pct(data.prob_sin_baja)}</span>

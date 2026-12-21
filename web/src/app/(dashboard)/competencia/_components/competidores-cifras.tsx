@@ -28,7 +28,7 @@ import { EMPTY, formatCurrency, formatNumber, formatPercent } from "@/lib/utils"
 import { mesPico, type EstacionalidadPoint } from "../_hooks/competidores-series";
 import type { CompetitorsData } from "../_hooks/competidores-types";
 import { etiquetaHhi } from "../_hooks/mercado-segmentos";
-import { BarraPct } from "./dibujos";
+import { BarraPct } from "@/components/console/dibujos";
 import { ReglaHhi } from "./regla-hhi";
 
 const MESES_LARGOS = [

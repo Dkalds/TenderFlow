@@ -1,6 +1,9 @@
 "use client";
 
+import { RepartoOfertas } from "@/components/competencia-esperada";
+import { BarraPct } from "@/components/console/dibujos";
 import { StatCell, StatStrip } from "@/components/console/panel";
+import { BarraBaja } from "@/components/prediccion-baja";
 import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -73,6 +76,9 @@ function CifraBaja({ licitacionId }: { licitacionId: string }) {
       label="Baja esperada"
       badge={ETIQUETA_ESTIMACION}
       value={pct(data.p50)}
+      grafico={
+        data.p10 != null && data.p90 != null ? <BarraBaja p10={data.p10} p50={data.p50} p90={data.p90} /> : undefined
+      }
       hint={data.p10 != null && data.p90 != null ? `Intervalo 80%: ${pct(data.p10)} – ${pct(data.p90)}` : undefined}
     />
   );
@@ -83,12 +89,23 @@ function CifraOfertas({ licitacionId }: { licitacionId: string }) {
   if (isPending) return <StatCell label="Ofertas esperadas" value={null} loading />;
   const estimacion = isError ? null : data?.ofertas.estimacion;
   const incumbente = data?.incumbente?.adjudicatario;
+  const ofertas = data?.ofertas;
+  const segmento = ofertas?.estimacion_nivel === "organo_cpv4" ? ofertas.organo_cpv4 : ofertas?.cpv4;
   return (
     <StatCell
       label="Ofertas esperadas"
       badge={estimacion != null ? ETIQUETA_ESTIMACION : undefined}
       value={estimacion != null ? `~${formatNumber(estimacion)}` : "—"}
-      hint={incumbente ? `Contrato anterior: ${incumbente}` : estimacion == null ? "Sin muestra comparable" : undefined}
+      grafico={estimacion != null && segmento ? <RepartoOfertas segmento={segmento} /> : undefined}
+      hint={
+        incumbente
+          ? `Contrato anterior: ${incumbente}`
+          : estimacion == null
+            ? "Sin muestra comparable"
+            : segmento
+              ? `${formatPercent(segmento.pct_oferta_unica, 0)} de parecidos, con oferta única`
+              : undefined
+      }
     />
   );
 }
@@ -114,6 +131,11 @@ export function FichaCifras({
       key="plazo"
       label="Fecha límite"
       value={formatDate(l.fecha_limite)}
+      grafico={
+        plazo && plazo.dias >= 0 ? (
+          <BarraPct pct={plazo.pct} color="currentColor" className={plazo.clases.texto} />
+        ) : undefined
+      }
       // El color de la rampa nunca va solo: lo acompaña el texto con los días.
       hint={plazo ? <span className={cn("font-medium", plazo.clases.texto)}>{plazo.texto}</span> : undefined}
     />,
@@ -123,6 +145,7 @@ export function FichaCifras({
         label="Puntuación"
         badge={l.band ? <StatusBadge value={l.band} kind="band" /> : undefined}
         value={formatNumber(l.score, "es-ES", { decimales: 1 })}
+        grafico={<BarraPct pct={l.score} />}
         hint="Sobre 100"
       />
     ) : null,
@@ -136,7 +159,8 @@ export function FichaCifras({
 
   return (
     <StatStrip
-      columns={columnas}
+      // Sin puntuación son cuatro: con cinco columnas quedaba un hueco gris.
+      columns={columnas === 5 && visibles.length === 4 ? 4 : columnas}
       className={cn(
         // Con un número impar de cifras, la última ocupa la fila entera en vez
         // de dejar a su lado un hueco del gris de la rejilla.

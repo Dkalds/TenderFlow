@@ -32,7 +32,7 @@ export function FichaPuntuacion({ licitacion: l, as = "h3" }: { licitacion: Lici
       <SectionTitle as={as} id={id}>
         Desglose de la puntuación
       </SectionTitle>
-      <ScoreDesglose desglose={l.score_desglose} />
+      <ScoreDesglose desglose={l.score_desglose} pesos={l.score_pesos} />
     </section>
   );
 }

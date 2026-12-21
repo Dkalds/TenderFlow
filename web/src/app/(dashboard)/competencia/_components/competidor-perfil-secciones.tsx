@@ -20,7 +20,7 @@ import { CHART_SERIES } from "@/lib/chart-colors";
 import { cn, formatNumber, formatPercent } from "@/lib/utils";
 
 import { buildCasillas, COLUMNA_CASILLA, FILA_CASILLA, PASO_CASILLA } from "../_hooks/casillas-ccaa";
-import { Muestra } from "./dibujos";
+import { Muestra } from "@/components/console/dibujos";
 
 /* ── Dónde gana ─────────────────────────────────────────────────────── */
 

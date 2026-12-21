@@ -119,7 +119,13 @@ function clasePunto(hito: Hito): string {
  * de un vistazo, si aún se puede presentar oferta y cuánto queda de contrato.
  * En móvil la línea se pone en vertical.
  */
-export function FichaCalendario({ licitacion, className }: { licitacion: LicitacionDetail; className?: string }) {
+export function FichaCalendario({
+  licitacion,
+  className,
+}: {
+  licitacion: Parameters<typeof hitosDelExpediente>[0];
+  className?: string;
+}) {
   const hitos = hitosDelExpediente(licitacion);
   if (hitos.length === 0) return null;
   return (
@@ -136,7 +142,7 @@ export function FichaCalendario({ licitacion, className }: { licitacion: Licitac
         const recorrido = siguiente?.pasado ?? false;
         return (
           <li key={hito.clave} className="flex items-center gap-2 sm:flex-col sm:items-stretch sm:gap-1.5">
-            <span aria-hidden="true" className="flex flex-none items-center sm:flex-1">
+            <span aria-hidden="true" className="flex flex-none items-center">
               <span className={cn("h-2.5 w-2.5 flex-none rounded-full", clasePunto(hito))} />
               {siguiente && (
                 <span className={cn("hidden h-0.5 flex-1 sm:block", recorrido ? "bg-primary" : "bg-border")} />
@@ -144,10 +150,10 @@ export function FichaCalendario({ licitacion, className }: { licitacion: Licitac
             </span>
             <span className="flex min-w-0 flex-col sm:pr-2">
               <span className={ROTULO_DATO}>{hito.etiqueta}</span>
-              <span className="tf-tnum text-tf-body font-medium">
-                {formatDate(hito.fecha)}
+              <span className="tf-tnum flex flex-wrap items-baseline gap-x-1.5 text-tf-body font-medium">
+                {formatDate(hito.fecha)}{" "}
                 {hito.plazo && hito.banda && (
-                  <span className={cn("ml-1.5 text-tf-meta", TEXTO_LIMITE[hito.banda])}>{hito.plazo}</span>
+                  <span className={cn("whitespace-nowrap text-tf-meta", TEXTO_LIMITE[hito.banda])}>{hito.plazo}</span>
                 )}
               </span>
             </span>

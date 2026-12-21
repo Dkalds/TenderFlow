@@ -18,7 +18,7 @@ import { valorOEmpty } from "@/lib/cobertura";
 import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 
 import { barrasImporteMedio, type BarraImporteMedio } from "../_hooks/utes-series";
-import { BarraPct } from "./dibujos";
+import { BarraPct } from "@/components/console/dibujos";
 
 /** UTE en el color de su serie; en solitario, en el gris de «el resto». */
 const COLOR_BARRA: Record<BarraImporteMedio["clave"], string> = {

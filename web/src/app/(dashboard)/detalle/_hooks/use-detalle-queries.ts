@@ -171,6 +171,7 @@ export function useDetailWithScore(
       score: scored?.score,
       band: scored?.band ?? null,
       score_desglose: scored?.desglose,
+      score_pesos: scored?.pesos,
     } as LicitacionDetail;
   }, [detailData, scoreMap]);
 }
