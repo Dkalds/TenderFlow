@@ -1,28 +1,32 @@
 "use client";
 
+import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Download, MessageSquareText, X } from "lucide-react";
+import { Download, MessageSquareText, Presentation, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import type { Pursuit } from "@/hooks/use-pursuits";
 import { useAsistente } from "@/lib/asistente-store";
 import { triggerDownload } from "@/lib/export";
 
-/** Lo que las acciones necesitan de la oportunidad. */
-interface PursuitCabecera {
-  id: number | string;
-  licitacion_id: string;
-  tender_title?: string | null;
-}
+// Trae Radix Dialog y solo se abre en el comité: llega al pulsar «Presentar».
+const PresentacionComite = dynamic(() =>
+  import("./presentacion-comite").then((modulo) => modulo.PresentacionComite),
+);
 
 /**
- * Las acciones de la cabecera de una oportunidad: el one-pager para dirección,
- * preguntar a la IA sobre su expediente, abrirlo en Detalle y cerrar la ficha.
+ * Las acciones de la cabecera de una oportunidad: presentarla a pantalla
+ * completa en el comité, el one-pager para dirección, preguntar a la IA sobre su
+ * expediente, abrirlo en Detalle y cerrar la ficha.
  *
  * «Preguntar a la IA» llegó en 2026-10 con el asistente único: lo abre con el
  * expediente de la oportunidad como contexto —con su resumen a un clic—, el
  * mismo asistente y la misma conversación que se abren desde la ficha de
  * Detalle, sin salir de la pantalla donde se decide.
  */
-export function AccionesCabecera({ pursuit }: { pursuit: PursuitCabecera }) {
+export function AccionesCabecera({ pursuit }: { pursuit: Pursuit }) {
+  const [presentando, setPresentando] = React.useState(false);
+  const presentarRef = React.useRef<HTMLButtonElement>(null);
   const abrirAsistente = useAsistente((s) => s.abrir);
   const preguntar = () =>
     abrirAsistente({
@@ -36,6 +40,13 @@ export function AccionesCabecera({ pursuit }: { pursuit: PursuitCabecera }) {
 
   return (
     <div className="flex flex-none flex-wrap items-center gap-2">
+      <Button ref={presentarRef} type="button" variant="outline" size="sm" onClick={() => setPresentando(true)}>
+        <Presentation aria-hidden="true" />
+        Presentar
+      </Button>
+      {presentando ? (
+        <PresentacionComite pursuit={pursuit} onCerrar={() => setPresentando(false)} volverA={presentarRef} />
+      ) : null}
       {/* F2.7 — el one-pager para dirección. La API lo servía desde
           `GET /pursuits/{id}/ficha.pdf` y ninguna pantalla lo pedía. */}
       <Button
