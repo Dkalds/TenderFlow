@@ -18,6 +18,7 @@ import { SearchAutocomplete } from "@/components/ui/search-autocomplete";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { MetricaOrganos } from "../_hooks/use-organos-view";
+import { Dato, TitularVista } from "./titular-vista";
 
 export const OPCIONES_METRICA: { value: MetricaOrganos; label: string }[] = [
   { value: "count", label: "Licitaciones" },
@@ -54,27 +55,21 @@ export function OrganosCabecera({
   ].filter((pieza): pieza is string => pieza != null);
 
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
-        <h1 className="sr-only">Órganos</h1>
-        <h2 className="font-display text-tf-title font-semibold">
-          {conTitular ? (
-            <>
-              10 órganos concentran el{" "}
-              <span className="tf-tnum text-primary">{formatPercent(concentracionTop10, 0)}</span> de las{" "}
-              <span className="tf-tnum">{formatNumber(totalLicitaciones)}</span> licitaciones del ámbito
-            </>
-          ) : (
-            "Quién compra en el ámbito actual"
-          )}
-        </h2>
-        <p className="mt-1 text-tf-meta text-muted-foreground">
-          {piezas.length > 0 ? `${piezas.join(" · ")}. ` : ""}
-          Pulsa un órgano en el mapa o en el ranking para abrir su perfil.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
+    <TitularVista
+      nombre="Órganos"
+      titular={
+        conTitular ? (
+          <>
+            10 órganos concentran el <Dato>{formatPercent(concentracionTop10, 0)}</Dato> de las{" "}
+            <span className="tf-tnum">{formatNumber(totalLicitaciones)}</span> licitaciones del ámbito
+          </>
+        ) : null
+      }
+      pregunta="Quién compra en el ámbito actual"
+      detalle={`${
+        piezas.length > 0 ? `${piezas.join(" · ")}. ` : ""
+      }Pulsa un órgano en el mapa o en el ranking para abrir su perfil.`}
+    >
         <Segmented
           value={metrica}
           onChange={onMetricaChange}
@@ -96,7 +91,6 @@ export function OrganosCabecera({
           extraParams={filter.trim() ? { recurso: "organos", organo_q: filter.trim() } : { recurso: "organos" }}
           label="Exportar órganos"
         />
-      </div>
-    </div>
+    </TitularVista>
   );
 }

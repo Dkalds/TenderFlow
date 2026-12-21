@@ -19,6 +19,8 @@ import { TecnologiasCobertura, TecnologiasKpis } from "./tecnologias-kpis";
 import { TecnologiasDetalle } from "./tecnologias-detalle";
 import { TecnologiasHeatmap } from "./tecnologias-heatmap";
 import { TecnologiasTabla, TecnologiasTopScore } from "./tecnologias-tablas";
+import { TitularVista } from "./titular-vista";
+import { titularTecnologias } from "./titulares";
 
 export default function TecnologiasView() {
   const {
@@ -55,15 +57,14 @@ export default function TecnologiasView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="sr-only">Tecnologías</h1>
-          <p className="text-tf-meta text-muted-foreground">
-            Qué tecnologías se licitan, cómo evolucionan y dónde.
-          </p>
-        </div>
+      <TitularVista
+        nombre="Tecnologías"
+        titular={isLoading ? null : titularTecnologias(data)}
+        pregunta="Qué tecnologías se licitan en el ámbito actual"
+        detalle="Una licitación puede llevar varias tecnologías."
+      >
         <ExportPopover extraParams={{ recurso: "tecnologias" }} label="Exportar tecnologías" />
-      </div>
+      </TitularVista>
 
       <TecnologiasKpis data={data} isLoading={isLoading} />
 

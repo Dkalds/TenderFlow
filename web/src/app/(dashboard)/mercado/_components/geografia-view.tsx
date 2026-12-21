@@ -14,6 +14,8 @@ import { GeografiaGraficos } from "./geografia-graficos";
 import { GeografiaKpis } from "./geografia-kpis";
 import { GeografiaMapa } from "./geografia-mapa";
 import { GeografiaTablaCcaa, GeografiaTablaProvincias } from "./geografia-tablas";
+import { TitularVista } from "./titular-vista";
+import { titularGeografia } from "./titulares";
 
 export default function GeografiaView() {
   const {
@@ -47,15 +49,14 @@ export default function GeografiaView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="sr-only">Geografía</h1>
-          <p className="text-tf-meta text-muted-foreground">
-            Dónde se licita: reparto por comunidad autónoma y provincia.
-          </p>
-        </div>
+      <TitularVista
+        nombre="Geografía"
+        titular={titularGeografia(items, top3Concentration)}
+        pregunta="Dónde se licita en el ámbito actual"
+        detalle="Cuenta las licitaciones con comunidad publicada. Pulsa una en el mapa para quedarte con ella."
+      >
         <ExportPopover extraParams={{ recurso: "geografia" }} label="Exportar geografía" />
-      </div>
+      </TitularVista>
 
       <GeografiaKpis
         topCcaa={topCcaa}

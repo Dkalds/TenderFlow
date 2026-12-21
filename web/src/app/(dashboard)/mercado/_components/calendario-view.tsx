@@ -18,6 +18,8 @@ import { useCalendarioView, type CalendarioModo } from "../_hooks/use-calendario
 import { CalendarioDiaSemana, CalendarioMensual } from "./calendario-graficos";
 import { CalendarioHeatmap } from "./calendario-heatmap";
 import { CalendarioVencimientosKpis, ProximosSieteDias } from "./calendario-vencimientos-kpis";
+import { TitularVista } from "./titular-vista";
+import { titularVencimientos } from "./titulares";
 
 const MODOS: { value: CalendarioModo; label: string }[] = [
   { value: "vencimientos", label: "Vencimientos" },
@@ -51,16 +53,15 @@ export default function CalendarioView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="sr-only">Calendario</h1>
-          <p className="text-tf-meta text-muted-foreground">
-            {esVencimientos
-              ? "Qué licitaciones cierran su plazo de presentación, y cuándo."
-              : "Cuántas licitaciones se publican cada día."}
-          </p>
-        </div>
-
+      <TitularVista
+        nombre="Calendario"
+        titular={esVencimientos && !isLoading ? titularVencimientos(vencimientos?.kpis.vencen_7d) : null}
+        pregunta={
+          esVencimientos
+            ? "Qué licitaciones cierran su plazo, y cuándo"
+            : "Cuántas licitaciones se publican cada día"
+        }
+      >
         <div className="flex flex-wrap items-center gap-3">
           {/* Conmutador de métrica. `aria-pressed` porque son dos botones de
               estado, no navegación: el lector anuncia cuál está activo. */}
@@ -93,7 +94,7 @@ export default function CalendarioView() {
             </Button>
           </div>
         </div>
-      </div>
+      </TitularVista>
 
       {esVencimientos && <CalendarioVencimientosKpis data={vencimientos} isLoading={isLoading} />}
 

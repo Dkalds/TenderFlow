@@ -39,6 +39,8 @@ import { HORIZONTES, useRenovaciones } from "../_hooks/use-renovaciones";
 import { RenovacionesCartera } from "./renovaciones/renovaciones-cartera";
 import { RenovacionesKpis } from "./renovaciones/renovaciones-kpis";
 import { RenovacionesLista } from "./renovaciones/renovaciones-lista";
+import { TitularVista } from "./titular-vista";
+import { titularRenovaciones } from "./titulares";
 
 export default function RenovacionesView() {
   const renovaciones = useRenovaciones();
@@ -56,11 +58,12 @@ export default function RenovacionesView() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="max-w-[70ch] text-tf-meta text-muted-foreground">
-          Contratos adjudicados que vencen pronto: o los defiende el adjudicatario actual o se los disputa
-          quien llegue primero. Los tuyos se preparan desde Oportunidades › Cartera.
-        </p>
+      <TitularVista
+        nombre="Renovaciones"
+        titular={titularRenovaciones(renovaciones.totales, renovaciones.meses)}
+        pregunta="Qué contratos vencen y quién los tiene"
+        detalle="O los defiende el adjudicatario actual o se los disputa quien llegue primero. Los tuyos se preparan desde Oportunidades › Cartera."
+      >
         <Select value={renovaciones.meses} onValueChange={renovaciones.setMeses}>
           <SelectTrigger className="h-8 w-[132px] flex-none text-tf-meta md:h-7" aria-label="Horizonte de vencimiento">
             <SelectValue />
@@ -73,7 +76,7 @@ export default function RenovacionesView() {
             ))}
           </SelectContent>
         </Select>
-      </div>
+      </TitularVista>
 
       <RenovacionesKpis totales={renovaciones.totales} />
 
