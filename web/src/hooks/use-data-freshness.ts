@@ -35,6 +35,8 @@ export function useDataFreshness() {
     lastExtraction,
     /** "hace 3 horas", "ayer", … o `null` mientras no haya dato. */
     relative: lastExtraction ? formatRelativeTime(lastExtraction) : null,
+    /** Fuentes que han dejado de publicar: `relative` no las delata, es el máximo de todas. */
+    fuentesParadas: query.data?.fuentes_paradas ?? [],
     isLoading: query.isLoading,
   };
 }

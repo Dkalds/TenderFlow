@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
-from services.source_health import get_source_freshness
+from services.source_health import fuentes_paradas, get_source_freshness
 
 
 def test_source_freshness_exposes_latency_and_stale_cursor():
@@ -140,6 +140,39 @@ def test_cada_fuente_se_mide_contra_el_sla_de_su_registro():
     assert por_id["placsp"].is_degraded
     # Sin registro no hay SLA propio: se queda con el umbral del carril diario.
     assert por_id["conector_sin_registrar"].is_degraded
+
+
+def _con_dato(source: str, dato_hace_h: float) -> dict[str, object]:
+    """Pasadas en verde hace un rato, con el último dato de hace ``dato_hace_h``."""
+    visto = datetime.now(UTC) - timedelta(hours=dato_hace_h)
+    return _fila(source, "success", 1) | {"last_seen_updated": visto.isoformat()}
+
+
+def test_una_fuente_congelada_se_degrada_aunque_sus_pasadas_vayan_bien():
+    """PLACSP del 2026-12-14 al 21: `success` cada 4 h con cero avisos leídos."""
+    por_id = {
+        s.source: s for s in _frescura([_con_dato("placsp", 24 * 7), _con_dato("ted", 24)]).sources
+    }
+
+    assert por_id["placsp"].is_degraded
+    assert "no publica nada nuevo" in (por_id["placsp"].warning or "")
+    assert not por_id["ted"].is_degraded
+
+
+def test_fuentes_paradas_nombra_solo_las_del_corpus():
+    """Un fin de semana sin publicar no es una parada, y un carril opcional
+    parado no deja huecos en lo que ve el usuario."""
+    filas = [
+        _con_dato("placsp", 24 * 7),
+        _con_dato("ted", 24 * 3),
+        _con_dato("bulk_202610", 24 * 60),
+    ]
+    with patch("services.source_health.SourceHealthRepository.list_health", return_value=filas):
+        paradas = fuentes_paradas()
+
+    assert len(paradas) == 1
+    assert "PLACSP" in paradas[0].nombre
+    assert paradas[0].ultimo_dato == filas[0]["last_seen_updated"]
 
 
 # ---------------------------------------------------------------------------

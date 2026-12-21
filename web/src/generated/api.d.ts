@@ -6849,7 +6849,7 @@ export interface components {
             /**
              * Model
              * @description Modelo LLM a usar. Ver /api/v1/ask/models para modelos disponibles.
-             * @default nvidia/nemotron-3-ultra-550b-a55b
+             * @default nvidia/nemotron-3.5-super-vl-120b-a12b
              */
             model: string;
             /**
@@ -10421,6 +10421,16 @@ export interface components {
             source_id: string;
         };
         /**
+         * FuenteParada
+         * @description Una fuente que ha dejado de publicar, dicha para quien mira los datos.
+         */
+        FuenteParada: {
+            /** Nombre */
+            nombre: string;
+            /** Ultimo Dato */
+            ultimo_dato: string;
+        };
+        /**
          * FunnelStep
          * @description Tramo del embudo por estado, con su conteo y su porcentaje.
          *
@@ -11186,6 +11196,8 @@ export interface components {
         };
         /** LastExtraction */
         LastExtraction: {
+            /** Fuentes Paradas */
+            fuentes_paradas?: components["schemas"]["FuenteParada"][];
             /** Last Extraction */
             last_extraction: string | null;
         };
@@ -15500,7 +15512,7 @@ export interface components {
             /**
              * Model
              * @description Modelo LLM a usar. Ver /api/v1/ask/models para modelos disponibles.
-             * @default nvidia/nemotron-3-ultra-550b-a55b
+             * @default nvidia/nemotron-3.5-super-vl-120b-a12b
              */
             model: string;
         };

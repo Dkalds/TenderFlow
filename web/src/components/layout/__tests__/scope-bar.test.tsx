@@ -24,6 +24,7 @@ const {
   metaEnabledRef,
   campanaRef,
   frescuraRef,
+  paradasRef,
   setCommandOpen,
   undo,
   redo,
@@ -69,6 +70,7 @@ const {
   campanaRef: { montajes: 0, desmontajes: 0 },
   // Lo que devuelve `useDataFreshness`: «hace N» o nada si no hay registro.
   frescuraRef: { current: "hace 5 min" as string | null },
+  paradasRef: { current: [] as { nombre: string; ultimo_dato: string }[] },
   setCommandOpen: vi.fn(),
   undo: vi.fn(),
   redo: vi.fn(),
@@ -92,7 +94,7 @@ vi.mock("@/lib/search-history", () => ({
   useSearchHistory: () => ({ history: [], addToHistory: vi.fn() }),
 }));
 vi.mock("@/hooks/use-data-freshness", () => ({
-  useDataFreshness: () => ({ relative: frescuraRef.current }),
+  useDataFreshness: () => ({ relative: frescuraRef.current, fuentesParadas: paradasRef.current }),
 }));
 vi.mock("@/hooks/use-debounce", () => ({ useDebounce: (v: unknown) => v }));
 vi.mock("@/lib/api-client", () => ({ fetchWithAuth: vi.fn() }));
@@ -183,6 +185,7 @@ beforeEach(() => {
   campanaRef.montajes = 0;
   campanaRef.desmontajes = 0;
   frescuraRef.current = "hace 5 min";
+  paradasRef.current = [];
   filtersRef.current = {
     ...filtersRef.current,
     q: "",
@@ -752,6 +755,25 @@ describe("ScopeBar — la campana se monta una sola vez", () => {
     expect(campanaRef.desmontajes).toBe(0);
     // Es el mismo nodo, no uno nuevo con el mismo aspecto.
     expect(screen.getByTestId("campana")).toBe(campana);
+  });
+});
+
+describe("ScopeBar — una fuente que ha dejado de publicar", () => {
+  const PLACSP = { nombre: "PLACSP", ultimo_dato: "2026-12-14T20:18:00+00:00" };
+
+  it("lo dice con la fecha del último dato, también donde el ámbito no aplica", () => {
+    paradasRef.current = [PLACSP];
+    for (const ruta of ["/mercado", "/mi-perfil"]) {
+      pathnameRef.current = ruta;
+      renderBar();
+      expect(screen.getByText(/PLACSP no publica nada nuevo desde el lun 14 dic/)).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("con todas al día no ocupa sitio", () => {
+    renderBar();
+    expect(screen.queryByText(/no publica nada nuevo/)).not.toBeInTheDocument();
   });
 });
 

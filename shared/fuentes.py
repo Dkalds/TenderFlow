@@ -150,7 +150,7 @@ REGISTERED_SOURCES: tuple[RegisteredSource, ...] = (
         alcance=(
             "Feed ATOM oficial. Es el corpus: los anuncios de los órganos que "
             "publican allí su perfil del contratante, acotados a la señal de "
-            "tecnología enterprise. Se consulta cada cuatro horas con cursor "
+            "tecnología enterprise. Se consulta a diario con cursor "
             "incremental e historial de cambios por expediente."
         ),
         dominios_documentos=("contrataciondelestado.es", "*.contrataciondelestado.es"),
