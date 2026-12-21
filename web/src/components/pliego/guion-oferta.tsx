@@ -8,13 +8,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PaginaPliegoDialog } from "@/components/pliego/pagina-pliego-dialog";
 import { CitasOrganizacion } from "@/components/pursuits/citas-organizacion";
-import { guionAMarkdown, useGuionOferta } from "@/hooks/use-guion-oferta";
+import { guionAMarkdown, useGuionOferta, type FicheroGuion } from "@/hooks/use-guion-oferta";
 import { useFactSheetDocumentos } from "@/hooks/use-tender-fact-sheet";
 import { ApiError } from "@/lib/api-client";
 import { descargarBlob } from "@/lib/export";
 import { getErrorMessage } from "@/lib/query-feedback";
 import { cn } from "@/lib/utils";
 import type { EvidenceRef } from "@/lib/api-types";
+
+const FICHEROS: { fichero: FicheroGuion; rotulo: string }[] = [
+  { fichero: "guion.pdf", rotulo: "Descargar PDF" },
+  { fichero: "memoria.docx", rotulo: "Plantilla en Word" },
+];
 
 /**
  * F2.6 — guion de la oferta técnica por criterio (D33).
@@ -28,7 +33,7 @@ import type { EvidenceRef } from "@/lib/api-types";
  * pide con el botón. Cada cita abre la página del pliego (F2.5).
  */
 export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
-  const { guion, generar, obtenerPdf } = useGuionOferta(licitacionId);
+  const { guion, generar, obtenerFichero } = useGuionOferta(licitacionId);
   const documentos = useFactSheetDocumentos(licitacionId);
   const [cita, setCita] = React.useState<EvidenceRef | null>(null);
   const tituloId = React.useId();
@@ -52,25 +57,26 @@ export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
     URL.revokeObjectURL(url);
   };
 
-  // El PDF lo compone la API a partir del guion **ya generado** (no vuelve
-  // a llamar al LLM). Un 404 significa que el guion guardado no corresponde al
-  // pliego vigente —cambió, o la caché caducó—: se dice así, no como un error
-  // de exportación genérico.
-  const [descargandoPdf, setDescargandoPdf] = React.useState(false);
-  const descargarPdf = async () => {
-    setDescargandoPdf(true);
+  // Los dos ficheros los compone la API a partir del guion **ya generado** (no
+  // vuelve a llamar al LLM). Un 404 significa que el guion guardado no
+  // corresponde al pliego vigente —cambió, o la caché caducó—: se dice así, no
+  // como un error de exportación genérico.
+  const [descargando, setDescargando] = React.useState<FicheroGuion | null>(null);
+  const descargarFichero = async (fichero: FicheroGuion) => {
+    setDescargando(fichero);
+    const [prefijo, extension] = fichero === "guion.pdf" ? ["guion-oferta", "pdf"] : ["memoria-tecnica", "docx"];
     try {
-      const blob = await obtenerPdf();
-      descargarBlob(`guion-oferta-${licitacionId.replace(/[^\w-]+/g, "_")}.pdf`, blob, "guion");
+      const blob = await obtenerFichero(fichero);
+      descargarBlob(`${prefijo}-${licitacionId.replace(/[^\w-]+/g, "_")}.${extension}`, blob, "guion");
     } catch (e) {
-      toast.error("No se pudo descargar el PDF", {
+      toast.error(fichero === "guion.pdf" ? "No se pudo descargar el PDF" : "No se pudo descargar la plantilla", {
         description:
           e instanceof ApiError && e.status === 404
             ? "El guion guardado ya no corresponde al pliego vigente. Vuelve a generarlo y descárgalo."
             : getErrorMessage(e, "accion"),
       });
     } finally {
-      setDescargandoPdf(false);
+      setDescargando(null);
     }
   };
 
@@ -97,26 +103,29 @@ export function GuionOfertaPanel({ licitacionId }: { licitacionId: string }) {
             redacta la oferta: la prosa la escribe el equipo.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {guion && criterios.length > 0 && (
             <>
               <Button size="sm" variant="outline" onClick={descargar}>
                 <Download aria-hidden="true" />
                 Descargar Markdown
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void descargarPdf()}
-                disabled={descargandoPdf}
-              >
-                {descargandoPdf ? (
-                  <Loader2 className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <FileDown aria-hidden="true" />
-                )}
-                Descargar PDF
-              </Button>
+              {FICHEROS.map(({ fichero, rotulo }) => (
+                <Button
+                  key={fichero}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void descargarFichero(fichero)}
+                  disabled={descargando !== null}
+                >
+                  {descargando === fichero ? (
+                    <Loader2 className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FileDown aria-hidden="true" />
+                  )}
+                  {rotulo}
+                </Button>
+              ))}
             </>
           )}
           <Button size="sm" onClick={() => generar.mutate()} disabled={generar.isPending}>

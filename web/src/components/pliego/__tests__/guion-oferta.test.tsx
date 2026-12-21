@@ -170,6 +170,23 @@ describe("GuionOfertaPanel · PDF", () => {
     expect(descargar).toHaveBeenCalledWith("guion-oferta-LIC-1.pdf", expect.anything(), "guion");
   });
 
+  it("la plantilla de la memoria baja en Word desde el mismo guion (CU-39)", async () => {
+    const descargar = vi.mocked(descargarBlob);
+    const fetch = fetchPorRuta(
+      [/memoria\.docx$/, { ok: true }],
+      [/\/guion$/, GUION],
+      [/documentos$/, DOCUMENTOS],
+    );
+    renderConQuery(<GuionOfertaPanel licitacionId="LIC-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Generar guion" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Plantilla en Word" }));
+
+    await vi.waitFor(() =>
+      expect(descargar).toHaveBeenCalledWith("memoria-tecnica-LIC-1.docx", expect.anything(), "guion"),
+    );
+    expect(fetch.mock.calls.filter((c) => callUrl(c).endsWith("/guion"))).toHaveLength(1);
+  });
+
   it("un 404 explica que hay que volver a generarlo", async () => {
     const { toast } = await import("@/lib/toast");
     const aviso = vi.spyOn(toast, "error").mockImplementation(() => "id");

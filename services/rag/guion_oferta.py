@@ -52,8 +52,11 @@ __all__ = [
     "contar_frases",
     "generar_guion",
     "guion_generado",
+    "guion_para_descargar",
     "guion_pdf",
     "marcar_sin_base",
+    "origen_de_cita",
+    "referencias",
     "validar_esquema",
 ]
 
@@ -73,7 +76,7 @@ CITAS_FALLIDAS = (
 )
 
 
-def _origen(cita: CitaOrganizacion) -> str:
+def origen_de_cita(cita: CitaOrganizacion) -> str:
     """«Propuesta.pdf p. 3», o solo el fichero si la cita no tiene página."""
     return cita.filename if cita.page_number is None else f"{cita.filename} p. {cita.page_number}"
 
@@ -139,6 +142,14 @@ class GuionOferta(BaseModel):
     #: La búsqueda en los documentos de la organización falló: que no haya
     #: citas propias no significa que no las hubiera.
     citas_organizacion_fallidas: bool = False
+
+
+def referencias(punto: PuntoGuion, nombres: Mapping[int, str]) -> str:
+    """«pliego.pdf p. 3, doc 8 p. 1»: el fichero cuando se conoce, y si no el id."""
+    return ", ".join(
+        f"{nombres.get(c.documento_id, f'doc {c.documento_id}')} p. {c.page_number}"
+        for c in punto.evidencia
+    )
 
 
 def validar_esquema(guion: GuionOferta) -> list[str]:
@@ -276,13 +287,15 @@ def a_markdown(guion: GuionOferta) -> str:
         lineas.append(f"## {criterio.criterio}{peso}")
         lineas.append("")
         for punto in criterio.puntos:
-            refs = ", ".join(f"doc {c.documento_id} p. {c.page_number}" for c in punto.evidencia)
+            refs = referencias(punto, {})
             marca = f" _[{SIN_BASE}]_" if punto.sin_base else (f" _({refs})_" if refs else "")
             lineas.append(f"- {punto.texto}{marca}")
         lineas.append("")
         if criterio.citas_organizacion:
             lineas.extend([f"### {DE_TUS_DOCUMENTOS}", ""])
-            lineas.extend(f"- «{c.cita}» _({_origen(c)})_" for c in criterio.citas_organizacion)
+            lineas.extend(
+                f"- «{c.cita}» _({origen_de_cita(c)})_" for c in criterio.citas_organizacion
+            )
             lineas.append("")
     return "\n".join(lineas)
 
@@ -630,12 +643,14 @@ def guion_generado(
     return _guion_en_cache(licitacion_id, record.facts, paginas, model, max_criterios)
 
 
-def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes | None:
-    """El PDF del guion ya generado, o ``None`` si no lo hay. Nunca llama al LLM.
+def guion_para_descargar(
+    licitacion_id: str, organization_id: int | None = None
+) -> tuple[GuionOferta, dict[int, str]] | None:
+    """El guion ya generado y el nombre de los documentos que cita. Nunca llama al LLM.
 
-    Resuelve el nombre de cada documento citado para que el papel diga «pliego
-    técnico.pdf p. 12» y no «doc 4812 p. 12»; si esa lectura falla, el PDF sale
-    igual con los ids, que siguen siendo verificables.
+    Los nombres están para que el fichero diga «pliego técnico.pdf p. 12» y no
+    «doc 4812 p. 12»; si esa lectura falla, sale igual con los ids, que siguen
+    siendo verificables.
 
     Con ``organization_id`` lleva además las citas de los documentos de esa
     organización, como el guion que devuelve el ``POST`` (ADR-040). Quien llama
@@ -657,8 +672,14 @@ def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes |
             if doc.get("id") is not None and nombre:
                 nombres[int(doc["id"])] = str(nombre)
     except Exception:
-        log.warning("guion_pdf_nombres_fallidos", licitacion_id=licitacion_id, exc_info=True)
-    return a_pdf(guion, nombres)
+        log.warning("guion_nombres_fallidos", licitacion_id=licitacion_id, exc_info=True)
+    return guion, nombres
+
+
+def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes | None:
+    """El PDF del guion ya generado, o ``None`` si no lo hay (ver :func:`guion_para_descargar`)."""
+    descarga = guion_para_descargar(licitacion_id, organization_id)
+    return None if descarga is None else a_pdf(*descarga)
 
 
 def a_pdf(guion: GuionOferta, nombres: dict[int, str] | None = None) -> bytes:
@@ -671,13 +692,6 @@ def a_pdf(guion: GuionOferta, nombres: dict[int, str] | None = None) -> bytes:
     pliego viaja como dato: un ``<`` de la cita sale literal.
     """
     nombres = nombres or {}
-
-    def _refs(punto: PuntoGuion) -> str:
-        return ", ".join(
-            f"{nombres.get(c.documento_id, f'doc {c.documento_id}')} p. {c.page_number}"
-            for c in punto.evidencia
-        )
-
     aviso = guion.sin_guion or (CITAS_FALLIDAS if guion.citas_organizacion_fallidas else "")
     return compilar(
         "guion",
@@ -700,12 +714,13 @@ def a_pdf(guion: GuionOferta, nombres: dict[int, str] | None = None) -> bytes:
                         {
                             "texto": punto.texto,
                             "sin_base": SIN_BASE if punto.sin_base else "",
-                            "refs": "" if punto.sin_base else _refs(punto),
+                            "refs": "" if punto.sin_base else referencias(punto, nombres),
                         }
                         for punto in criterio.puntos
                     ],
                     "propias": [
-                        {"cita": c.cita, "origen": _origen(c)} for c in criterio.citas_organizacion
+                        {"cita": c.cita, "origen": origen_de_cita(c)}
+                        for c in criterio.citas_organizacion
                     ],
                 }
                 for criterio in guion.criterios

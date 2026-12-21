@@ -70,27 +70,27 @@ export function OrganosCabecera({
         piezas.length > 0 ? `${piezas.join(" · ")}. ` : ""
       }Pulsa un órgano en el mapa o en el ranking para abrir su perfil.`}
     >
-        <Segmented
-          value={metrica}
-          onChange={onMetricaChange}
-          options={OPCIONES_METRICA}
-          aria-label="Medir por"
-        />
-        <SearchAutocomplete
-          className="w-64 max-w-full"
-          aria-label="Buscar órgano o comunidad autónoma"
-          placeholder="Buscar órgano o CCAA…"
-          value={filter}
-          onChange={onFilterChange}
-          suggestions={sugerencias}
-          leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-          inputClassName="pl-9"
-        />
-        {/* Con la búsqueda: si la tabla enseña un órgano, el fichero también. */}
-        <ExportPopover
-          extraParams={filter.trim() ? { recurso: "organos", organo_q: filter.trim() } : { recurso: "organos" }}
-          label="Exportar órganos"
-        />
+      <Segmented
+        value={metrica}
+        onChange={onMetricaChange}
+        options={OPCIONES_METRICA}
+        aria-label="Medir por"
+      />
+      <SearchAutocomplete
+        className="w-64 max-w-full"
+        aria-label="Buscar órgano o comunidad autónoma"
+        placeholder="Buscar órgano o CCAA…"
+        value={filter}
+        onChange={onFilterChange}
+        suggestions={sugerencias}
+        leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+        inputClassName="pl-9"
+      />
+      {/* Con la búsqueda: si la tabla enseña un órgano, el fichero también. */}
+      <ExportPopover
+        extraParams={filter.trim() ? { recurso: "organos", organo_q: filter.trim() } : { recurso: "organos" }}
+        label="Exportar órganos"
+      />
     </TitularVista>
   );
 }

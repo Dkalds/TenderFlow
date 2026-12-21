@@ -230,6 +230,13 @@ NUEVAS: dict[str, str] = {
         "medias (backlog, flecos de funcionalidades-2026-10). Esta los regenera con un "
         "código vigente del autenticador y sin tocar el secreto."
     ),
+    "GET /api/v1/licitaciones/{id_externo:path}/memoria.docx": (
+        "Se miró GET /licitaciones/{id}/guion.pdf, que descarga el mismo guion: es un papel "
+        "para leer, y quien redacta la memoria tiene que copiar cada criterio a mano a un "
+        "documento nuevo. Esta da ese documento con los apartados puestos y el hueco para "
+        "escribir. No es un formato más de guion.pdf porque el contenido cambia (guía "
+        "borrable, título del contrato, párrafos en blanco) y la ruta lleva la extensión."
+    ),
 }
 
 
