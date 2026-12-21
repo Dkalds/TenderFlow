@@ -238,10 +238,16 @@ def test_cu06_no_go_cierra_la_oportunidad_sin_pasar_por_la_oferta(client, api_db
     assert contradiccion.status_code == 409, contradiccion.text
 
     retirada = _mover(
-        sesion, pid, decision="no_go", decision_reason="Fuera de foco", status="withdrawn"
+        sesion,
+        pid,
+        decision="no_go",
+        decision_reason="Fuera de foco",
+        status="withdrawn",
+        outcome_reason_code="no_encaja",
     )
     assert retirada.status_code == 200, retirada.text
     assert (retirada.json()["status"], retirada.json()["outcome"]) == ("withdrawn", "cancelled")
+    assert sesion.get(f"/pursuits/{pid}").json()["outcome_reason_code"] == "no_encaja"
 
 
 def test_cu05_un_null_en_un_campo_de_estado_no_toca_nada(client, api_db):

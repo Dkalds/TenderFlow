@@ -271,6 +271,21 @@ class TestPorEstado:
         assert reparto["submitted"].proximo_cierre is None
         assert reparto["won"].proximo_cierre is None
 
+    def test_importe_por_estado_sin_ponderar_y_con_su_hueco_declarado(self) -> None:
+        rows = [
+            _fila("preparing", 100_000),
+            _fila("preparing", 50_000.5),
+            _fila("preparing", None),
+            _fila("submitted", 10_000),
+        ]
+        reparto = {e.estado: e for e in _por_estado(rows, self.HOY)}
+        assert (reparto["preparing"].importe_eur, reparto["preparing"].sin_importe) == (
+            150_000.5,
+            1,
+        )
+        assert (reparto["submitted"].importe_eur, reparto["submitted"].sin_importe) == (10_000, 0)
+        assert (reparto["identified"].importe_eur, reparto["identified"].sin_importe) == (0, 0)
+
     def test_un_estado_desconocido_no_cuenta_en_ninguno(self) -> None:
         assert sum(e.n for e in _por_estado([_fila("vendida", None)], self.HOY)) == 0
 
@@ -310,6 +325,20 @@ class TestPerdidasPorMotivo:
         rows = [_perdida("precio")] * 5 + [{"outcome": "won", "outcome_reason_code": None}] * 10
         reparto = _perdidas_por_motivo(rows)
         assert sum(r.n for r in reparto) == 5
+
+    def test_las_retiradas_llevan_su_propio_reparto(self) -> None:
+        """Retirarse no es perder: ninguno de los dos repartos cuenta al otro."""
+        rows = [_perdida("precio")] * 5 + [
+            {"outcome": "cancelled", "outcome_reason_code": codigo}
+            for codigo in ("sin_capacidad", "sin_capacidad", "no_encaja", None, "no_presentada")
+        ]
+        assert [r.motivo for r in _perdidas_por_motivo(rows)] == ["precio"]
+        assert [(r.motivo, r.n) for r in _perdidas_por_motivo(rows, outcome="cancelled")] == [
+            ("sin_capacidad", 2),
+            ("no_encaja", 1),
+            ("no_presentada", 1),
+            (SIN_CODIFICAR, 1),
+        ]
 
     def test_los_motivos_salen_del_contrato(self) -> None:
         """Una lista paralela sería lo primero en quedarse vieja."""

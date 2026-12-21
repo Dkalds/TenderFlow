@@ -19,7 +19,7 @@
 
 import * as z from "zod/mini";
 import type { components } from "@/generated/api";
-import { MOTIVOS_PERDIDA, type MotivoPerdida } from "@/lib/motivos-perdida";
+import { MOTIVOS_PERDIDA, MOTIVOS_RETIRADA, type MotivoCierre } from "@/lib/motivos-perdida";
 import { esquemaDeDto, type ContratoDto } from "./dto-schema";
 import { acceso, contrasenaConPolitica, registro } from "./esquemas-acceso";
 import { correo, enteroOpcional, importeOpcional, numeroDeTexto, textoOpcional } from "./valores";
@@ -183,7 +183,12 @@ const ESTADOS = [
   "withdrawn",
 ] as const satisfies readonly NonNullable<PursuitUpdate["status"]>[];
 const DECISIONES = ["pending", "go", "no_go"] as const satisfies readonly NonNullable<PursuitUpdate["decision"]>[];
-const CODIGOS_MOTIVO_PERDIDA = MOTIVOS_PERDIDA.map((motivo) => motivo.codigo) as [MotivoPerdida, ...MotivoPerdida[]];
+// También los de retirada: el formulario de una retirada carga su código, y sin
+// admitirlo no se podría guardar ningún otro campo.
+const CODIGOS_MOTIVO_CIERRE = [...MOTIVOS_PERDIDA, ...MOTIVOS_RETIRADA].map((motivo) => motivo.codigo) as [
+  MotivoCierre,
+  ...MotivoCierre[],
+];
 const RESULTADOS = ["pending", "won", "lost", "cancelled"] as const satisfies readonly NonNullable<
   PursuitUpdate["outcome"]
 >[];
@@ -202,7 +207,7 @@ export const oportunidad = esquemaDeDto("PursuitUpdate")(
     // F3.1: vacío = sin elegir. La regla «perdida exige motivo» cruza campos y
     // vive en `errorDeCierre` (lib/motivos-perdida.ts), que el editor aplica
     // al guardar.
-    outcome_reason_code: z.union([z.enum(CODIGOS_MOTIVO_PERDIDA), z.literal("")]),
+    outcome_reason_code: z.union([z.enum(CODIGOS_MOTIVO_CIERRE), z.literal("")]),
   },
   // `expected_version` sale de la versión cargada, no de un campo; la próxima
   // acción no se edita en este formulario, y la fila del acta se confirma en la

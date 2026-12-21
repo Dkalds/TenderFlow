@@ -25,7 +25,7 @@ import { TableroColumna } from "./tablero-columna";
 import { TableroMetricas } from "./tablero-metricas";
 import { TableroVacio } from "./tablero-vacio";
 import { useTablero } from "../_hooks/use-tablero";
-import { FASES, faseDe, type FaseKey } from "../_lib/fases";
+import { FASES, faseDe, importesPorFase, type FaseKey } from "../_lib/fases";
 import { consultaDelTablero, hayFiltros, type FiltrosTablero } from "../_lib/filtros-tablero";
 import { bloqueoDeFase, resultadosPermitidos } from "../_lib/flujo";
 
@@ -90,13 +90,19 @@ export default function TableroView({
     return reparto;
   }, [items, estadoDe]);
 
+  // Con filtros, el importe de la fase no sería el de las tarjetas que se ven.
+  const estados = metrics.data?.oportunidades_por_estado;
+  const importes = useMemo(() => (conFiltros || !estados ? null : importesPorFase(estados)), [conFiltros, estados]);
+
   const sinResultados = !pursuits.isPending && !pursuits.error && items.length === 0;
   const total = pursuits.data?.total ?? 0;
   const arrastrada = items.find((item) => item.id === tablero.arrastrandoId) ?? null;
 
   return (
     <>
-      <div className="flex h-full min-h-0 flex-col">
+      {/* En móvil las fases van una debajo de otra y se desplaza el tablero
+          entero; desde `md` cada columna tiene su propio desplazamiento. */}
+      <div className="flex h-full min-h-0 flex-col max-md:overflow-y-auto">
         <TableroMetricas metrics={metrics.data} cargando={metrics.isPending} />
 
         {pursuits.error ? (
@@ -129,12 +135,13 @@ export default function TableroView({
               cargadas={items.length}
               cargando={pursuits.isPending}
             />
-            <div className="bg-divider grid min-h-0 flex-1 grid-cols-1 gap-px md:grid-cols-3 xl:grid-cols-6">
+            <div className="bg-divider grid grid-cols-1 gap-px max-md:flex-none md:min-h-0 md:flex-1 md:grid-cols-3 xl:grid-cols-6">
               {FASES.map((fase) => (
                 <TableroColumna
                   key={fase.key}
                   fase={fase}
                   items={porFase.get(fase.key) ?? []}
+                  importe={importes?.get(fase.key)}
                   etiquetasPorId={etiquetasPorId}
                   cargando={pursuits.isPending}
                   activa={tablero.columnaActiva === fase.key}

@@ -9728,10 +9728,20 @@ export interface components {
              * @enum {string}
              */
             estado: "identified" | "qualifying" | "go_no_go" | "preparing" | "submitted" | "won" | "lost" | "withdrawn";
+            /**
+             * Importe Eur
+             * @default 0
+             */
+            importe_eur: number;
             /** N */
             n: number;
             /** Proximo Cierre */
             proximo_cierre?: string | null;
+            /**
+             * Sin Importe
+             * @default 0
+             */
+            sin_importe: number;
         };
         /**
          * Etiqueta
@@ -13093,7 +13103,7 @@ export interface components {
         };
         /**
          * PerdidaPorMotivo
-         * @description Cuántas veces se perdió por un motivo, y qué parte del total es.
+         * @description Cuántas veces se perdió (o se retiró) por un motivo, y qué parte del total es.
          */
         PerdidaPorMotivo: {
             /** Motivo */
@@ -14450,7 +14460,7 @@ export interface components {
             /** Outcome Reason */
             outcome_reason?: string | null;
             /** Outcome Reason Code */
-            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
             /** Responsible Name */
             responsible_name?: string | null;
             /** Responsible User Id */
@@ -14575,6 +14585,8 @@ export interface components {
             /** Pursuits Won */
             pursuits_won: number;
             radar_quality?: components["schemas"]["RadarQuality"] | null;
+            /** Retiradas Por Motivo */
+            retiradas_por_motivo?: components["schemas"]["PerdidaPorMotivo"][];
             /**
              * Unidad De Conteo
              * @default oportunidad
@@ -14644,7 +14656,7 @@ export interface components {
             /** Outcome Reason */
             outcome_reason?: string | null;
             /** Outcome Reason Code */
-            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
             /** Responsible Name */
             responsible_name?: string | null;
             /** Responsible User Id */
@@ -14761,7 +14773,7 @@ export interface components {
             /** Outcome Reason */
             outcome_reason?: string | null;
             /** Outcome Reason Code */
-            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
             /** Responsible User Id */
             responsible_user_id?: number | null;
             /** Status */

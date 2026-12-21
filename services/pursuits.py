@@ -90,6 +90,7 @@ from shared.dto import (
     PursuitDetail,
     PursuitListResponse,
     PursuitMetrics,
+    PursuitOutcome,
     PursuitOutcomeReasonCode,
     PursuitPlazo,
     PursuitStatus,
@@ -652,15 +653,17 @@ MINIMO_PERDIDAS_POR_MOTIVO = 5
 SIN_CODIFICAR = "sin_codificar"
 
 
-def _perdidas_por_motivo(rows: Sequence[Mapping[str, Any]]) -> list[PerdidaPorMotivo]:
-    """Reparto de las pérdidas por motivo, o lista vacía si no hay base.
+def _perdidas_por_motivo(
+    rows: Sequence[Mapping[str, object]], *, outcome: PursuitOutcome = "lost"
+) -> list[PerdidaPorMotivo]:
+    """Reparto por motivo de las pérdidas (o de las retiradas, ``cancelled``).
 
     Por debajo de `MINIMO_PERDIDAS_POR_MOTIVO` devuelve **vacío**, no los
     conteos crudos: si los devolviera, cada consumidor tendría que acordarse
     de aplicar el mínimo y el primero que se olvidara publicaría un porcentaje
     sobre dos casos.
     """
-    perdidas = [row for row in rows if row.get("outcome") == "lost"]
+    perdidas = [row for row in rows if row.get("outcome") == outcome]
     if len(perdidas) < MINIMO_PERDIDAS_POR_MOTIVO:
         return []
     conteo: dict[str, int] = {}
@@ -680,8 +683,8 @@ def _perdidas_por_motivo(rows: Sequence[Mapping[str, Any]]) -> list[PerdidaPorMo
 _ESTADOS_CON_PLAZO = frozenset({"identified", "qualifying", "go_no_go", "preparing"})
 
 
-def _por_estado(rows: Sequence[Mapping[str, object]], hoy: date) -> list[EstadoDelPipeline]:
-    """Reparto por estado actual, con el plazo por delante más cercano de cada uno.
+def _por_estado(rows: Sequence[Mapping[str, Any]], hoy: date) -> list[EstadoDelPipeline]:
+    """Reparto por estado actual, con su importe y el plazo por delante más cercano.
 
     Va un elemento por cada valor de ``PursuitStatus``, también con cero: la
     pantalla pinta las fases que existen, no las que hoy tienen algo. Un estado
@@ -690,16 +693,29 @@ def _por_estado(rows: Sequence[Mapping[str, object]], hoy: date) -> list[EstadoD
     """
     conteo: dict[str, int] = {}
     cierre: dict[str, date] = {}
+    importe: dict[str, float] = {}
+    sin_importe: dict[str, int] = {}
     for row in rows:
         estado = str(row.get("status") or "")
         conteo[estado] = conteo.get(estado, 0) + 1
+        valor = row.get("tender_importe")
+        if valor is None:
+            sin_importe[estado] = sin_importe.get(estado, 0) + 1
+        else:
+            importe[estado] = importe.get(estado, 0.0) + float(valor)
         plazo = a_fecha(row.get("tender_deadline"))
         if estado not in _ESTADOS_CON_PLAZO or plazo is None or plazo < hoy:
             continue
         if estado not in cierre or plazo < cierre[estado]:
             cierre[estado] = plazo
     return [
-        EstadoDelPipeline(estado=estado, n=conteo.get(estado, 0), proximo_cierre=cierre.get(estado))
+        EstadoDelPipeline(
+            estado=estado,
+            n=conteo.get(estado, 0),
+            proximo_cierre=cierre.get(estado),
+            importe_eur=round(importe.get(estado, 0.0), 2),
+            sin_importe=sin_importe.get(estado, 0),
+        )
         for estado in get_args(PursuitStatus)
     ]
 
@@ -825,6 +841,7 @@ def get_metrics(
             ),
             perdidas_por_motivo=_perdidas_por_motivo(rows),
             perdidas_n_minimo=MINIMO_PERDIDAS_POR_MOTIVO,
+            retiradas_por_motivo=_perdidas_por_motivo(rows, outcome="cancelled"),
             pipeline_value_eur=valor,
             probabilidades_etapa_usadas=probabilidades,
             prevision_trimestral=prevision,
@@ -1100,7 +1117,9 @@ def _validar_justificacion_cierre(
     # borrar el motivo con un ``null`` explícito en una pérdida ya codificada.
     if next_outcome == "lost" and ("outcome" in changes or "outcome_reason_code" in changes):
         codigo = changes.get("outcome_reason_code", current.get("outcome_reason_code"))
-        if not str(codigo or "").strip():
+        # Un código que solo es de retirada («sin capacidad») contaría como
+        # pérdida una licitación a la que se fue y se perdió por otra causa.
+        if codigo not in MOTIVOS_PERDIDA:
             raise PursuitValidationError(
                 "Cerrar una oportunidad como perdida exige un motivo codificado: "
                 + ", ".join(MOTIVOS_PERDIDA)

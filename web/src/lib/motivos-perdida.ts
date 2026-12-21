@@ -11,9 +11,12 @@
  * cuenta los cierres anteriores a F3.1. Tiene etiqueta legible porque aparece
  * en el reparto, pero no se ofrece en el selector.
  */
-import type { PursuitMetrics, PursuitUpdate } from "@/lib/api-types";
+import type { PursuitMetrics, PursuitUpdate, Schemas } from "@/lib/api-types";
 
-export type MotivoPerdida = NonNullable<PursuitUpdate["outcome_reason_code"]>;
+/** Cualquier código que admite el cierre: los de pérdida y los de retirada. */
+export type MotivoCierre = NonNullable<PursuitUpdate["outcome_reason_code"]>;
+
+export type MotivoPerdida = NonNullable<Schemas["PuntuacionesLote"]["motivo_sugerido"]>;
 
 export const MOTIVOS_PERDIDA = [
   { codigo: "precio", etiqueta: "Precio", ayuda: "Otra oferta fue más barata." },
@@ -29,13 +32,32 @@ export const MOTIVOS_PERDIDA = [
   { codigo: "otro", etiqueta: "Otro", ayuda: "Explica el motivo en la nota de cierre." },
 ] as const satisfies ReadonlyArray<{ codigo: MotivoPerdida; etiqueta: string; ayuda: string }>;
 
+/**
+ * Por qué no se va. Lista aparte porque la pregunta es otra: «precio» y
+ * «oferta técnica» solo tienen sentido tras presentar, y a quien se retira le
+ * faltaba poder decir que no encaja o que no hay equipo. Los códigos que
+ * comparte con la de pérdidas llevan la misma etiqueta.
+ */
+export const MOTIVOS_RETIRADA = [
+  { codigo: "no_encaja", etiqueta: "No encaja", ayuda: "El objeto no es lo que hacemos." },
+  { codigo: "sin_capacidad", etiqueta: "Sin capacidad", ayuda: "No hay equipo para esas fechas." },
+  { codigo: "sin_rentabilidad", etiqueta: "Sin rentabilidad", ayuda: "El presupuesto no cubre el coste." },
+  { codigo: "sin_socio", etiqueta: "Sin socio", ayuda: "Hacía falta un socio y no lo hay." },
+  { codigo: "rival_instalado", etiqueta: "Rival instalado", ayuda: "El contrato tiene un claro favorito." },
+  { codigo: "solvencia", etiqueta: "Solvencia", ayuda: "No acreditamos la solvencia exigida." },
+  { codigo: "plazo", etiqueta: "Plazo", ayuda: "No da tiempo a preparar la oferta." },
+  { codigo: "desierto_o_anulado", etiqueta: "Desierto o anulado", ayuda: "El órgano no adjudicó a nadie." },
+  { codigo: "no_presentada", etiqueta: "No presentada", ayuda: "Decidimos no presentar al final." },
+  { codigo: "otro", etiqueta: "Otro", ayuda: "Ninguno de los anteriores." },
+] as const satisfies ReadonlyArray<{ codigo: MotivoCierre; etiqueta: string; ayuda: string }>;
+
 /** Etiqueta de los cierres anteriores a F3.1 en el reparto. */
 const SIN_CODIFICAR = "sin_codificar";
 
 /** Texto legible de un motivo, incluido `sin_codificar`; el código crudo si es desconocido. */
 export function etiquetaMotivo(codigo: string): string {
   if (codigo === SIN_CODIFICAR) return "Sin codificar";
-  return MOTIVOS_PERDIDA.find((motivo) => motivo.codigo === codigo)?.etiqueta ?? codigo;
+  return [...MOTIVOS_PERDIDA, ...MOTIVOS_RETIRADA].find((motivo) => motivo.codigo === codigo)?.etiqueta ?? codigo;
 }
 
 export function esMotivoPerdida(valor: string): valor is MotivoPerdida {
@@ -84,11 +106,19 @@ export type RepartoPerdidas =
  * llega» de «hay reparto», para decir cuántas faltan en vez de un hueco mudo.
  */
 export function repartoPerdidas(metrics: PursuitMetrics): RepartoPerdidas {
-  const filas = metrics.perdidas_por_motivo ?? [];
-  if (filas.length > 0) return { estado: "publicable", filas };
-  return {
-    estado: "insuficiente",
-    perdidas: metrics.pursuits_lost,
-    minimo: metrics.perdidas_n_minimo,
-  };
+  return reparto(metrics.perdidas_por_motivo, metrics.pursuits_lost, metrics.perdidas_n_minimo);
+}
+
+/** Lo mismo para las retiradas, con el mismo mínimo. */
+export function repartoRetiradas(metrics: PursuitMetrics): RepartoPerdidas {
+  const retiradas = metrics.oportunidades_por_estado?.find((estado) => estado.estado === "withdrawn")?.n ?? 0;
+  return reparto(metrics.retiradas_por_motivo, retiradas, metrics.perdidas_n_minimo);
+}
+
+function reparto(
+  filas: PursuitMetrics["perdidas_por_motivo"] = [],
+  perdidas: number,
+  minimo: number,
+): RepartoPerdidas {
+  return filas.length > 0 ? { estado: "publicable", filas } : { estado: "insuficiente", perdidas, minimo };
 }

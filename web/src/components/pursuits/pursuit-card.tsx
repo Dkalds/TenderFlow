@@ -11,6 +11,7 @@ import {
   loteEtiqueta,
   plazoVisual,
 } from "@/components/pursuits/pursuit-presenters";
+import { etiquetaMotivo } from "@/lib/motivos-perdida";
 import { cn, formatCompactCurrency } from "@/lib/utils";
 import type { EtiquetaAplicada } from "@/hooks/use-etiquetas";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
@@ -61,13 +62,23 @@ export function PursuitCard({
   onArrastrar?: (pursuit: Pursuit) => void;
   onSoltar?: () => void;
 }) {
-  const plazo = plazoVisual(pursuit.tender_deadline);
+  const cerrada = esTerminal(pursuit.status);
+  // Cerrada, el plazo de presentación ya no pide nada.
+  const plazo = cerrada ? null : plazoVisual(pursuit.tender_deadline);
   const lote = loteEtiqueta(pursuit);
   const titulo =
     enExpediente && lote ? lote : (pursuit.tender_title ?? `Licitación ${pursuit.licitacion_id}`);
-  const cerrada = esTerminal(pursuit.status);
   const sinImporte = pursuit.offer_price_eur == null;
   const importe = cerrada ? pursuit.awarded_amount_eur : pursuit.offer_price_eur;
+  // En una perdida o retirada lo que se busca es la causa, no «— adjudicado».
+  const motivo =
+    cerrada && importe == null
+      ? pursuit.outcome_reason_code
+        ? etiquetaMotivo(pursuit.outcome_reason_code)
+        : pursuit.status === "won"
+          ? "Sin importe"
+          : "Sin motivo"
+      : null;
 
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- los manejadores son los del arrastre, un atajo de puntero: el teclado mueve la tarjeta por el menú que llega en `acciones`, y el enlace del título la abre
@@ -114,19 +125,23 @@ export function PursuitCard({
           publicado). A `tf-title` ocupa casi todo el ancho de una columna del
           tablero en un portátil: el rótulo baja entero a la línea de abajo en
           vez de partir las dos piezas por la mitad. */}
-      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-        <span
-          className={cn(
-            "tf-tnum text-tf-title leading-none font-semibold whitespace-nowrap",
-            sinImporte && !cerrada && "text-warning",
-          )}
-        >
-          {sinImporte && !cerrada ? "Sin oferta" : formatCompactCurrency(importe)}
-        </span>
-        <span className="text-muted-foreground text-tf-micro font-medium whitespace-nowrap">
-          {sinImporte && !cerrada ? "a completar" : cerrada ? "adjudicado" : "oferta"}
-        </span>
-      </div>
+      {motivo ? (
+        <p className="text-tf-body font-semibold">{motivo}</p>
+      ) : (
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+          <span
+            className={cn(
+              "tf-tnum text-tf-title leading-none font-semibold whitespace-nowrap",
+              sinImporte && !cerrada && "text-warning",
+            )}
+          >
+            {sinImporte && !cerrada ? "Sin oferta" : formatCompactCurrency(importe)}
+          </span>
+          <span className="text-muted-foreground text-tf-micro font-medium whitespace-nowrap">
+            {sinImporte && !cerrada ? "a completar" : cerrada ? "adjudicado" : "oferta"}
+          </span>
+        </div>
+      )}
 
       {pursuit.next_action ? (
         <PursuitProximaAccion accion={pursuit.next_action} vence={pursuit.next_action_due} />

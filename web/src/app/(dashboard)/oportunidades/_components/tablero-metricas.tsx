@@ -1,8 +1,10 @@
 "use client";
 
+import { BarraPct, BarraTramos } from "@/components/console/dibujos";
 import { StatCell } from "@/components/console/panel";
-import { formatCompactCurrency, formatNumber } from "@/lib/utils";
-import type { PursuitMetrics } from "@/hooks/use-pursuits";
+import { etiquetaTrimestre, previsionOrdenada } from "@/lib/pipeline-ponderado";
+import { EMPTY, formatCompactCurrency, formatNumber, trimestreDe } from "@/lib/utils";
+import { esTerminal, type PursuitMetrics } from "@/hooks/use-pursuits";
 
 /**
  * La tira del tablero.
@@ -21,6 +23,10 @@ import type { PursuitMetrics } from "@/hooks/use-pursuits";
  * hueco de dato: esas oportunidades quedan fuera de las dos primeras columnas y
  * quien mira la tira tiene que saber cuánto le falta para fiarse de ellas.
  *
+ * La previsión es la del **trimestre en curso**, como en el Resumen, y su barra
+ * lo sitúa entre los demás trimestres previstos. Coger la última clave del mapa
+ * rotulaba «del trimestre» el dato del más lejano.
+ *
  * Las celdas son `StatCell`, el KPI canónico; la tira va de borde a borde bajo
  * la cabecera, por eso no es un `StatStrip` (que lleva marco y radio).
  *
@@ -34,13 +40,24 @@ import type { PursuitMetrics } from "@/hooks/use-pursuits";
 export function TableroMetricas({
   metrics,
   cargando,
+  ahora,
 }: {
   metrics: PursuitMetrics | undefined;
   cargando: boolean;
+  /** Inyectable en los tests: decide cuál es el trimestre en curso. */
+  ahora?: Date;
 }) {
-  const trimestre = metrics?.prevision_trimestral ?? {};
-  const claves = Object.keys(trimestre).sort();
-  const actual = claves.length ? trimestre[claves[claves.length - 1]] : null;
+  // eslint-disable-next-line react-hooks/purity
+  const actual = trimestreDe(ahora ?? new Date(Date.now()));
+  const trimestres = metrics ? previsionOrdenada(metrics) : [];
+  const enCurso = trimestres.find((t) => t.clave === actual);
+  const proximo = trimestres.find((t) => t.clave > actual);
+  const previsto = trimestres.reduce((suma, t) => suma + t.valor, 0);
+  // Los estados no se solapan: las abiertas son el universo del hueco de importe.
+  const abiertas = (metrics?.oportunidades_por_estado ?? [])
+    .filter((fila) => !esTerminal(fila.estado))
+    .reduce((suma, fila) => suma + fila.n, 0);
+  const resueltas = metrics ? metrics.pursuits_won + metrics.pursuits_lost : 0;
 
   return (
     <section
@@ -50,33 +67,73 @@ export function TableroMetricas({
       <StatCell
         label="Valor del pipeline"
         hint="Importe de licitación ponderado por fase"
-        value={metrics ? formatCompactCurrency(metrics.pipeline_value_eur) : "—"}
+        value={metrics ? formatCompactCurrency(metrics.pipeline_value_eur) : EMPTY}
         loading={cargando}
       />
       <StatCell
         label="Previsión del trimestre"
-        hint="Estimación ponderada por fase"
-        value={actual != null ? formatCompactCurrency(actual) : "—"}
+        hint={
+          enCurso
+            ? `${enCurso.etiqueta}, ponderada por fase`
+            : proximo
+              ? `Lo próximo, ${formatCompactCurrency(proximo.valor)} en ${proximo.etiqueta}`
+              : `Nada con fecha en ${etiquetaTrimestre(actual)}`
+        }
+        value={enCurso ? formatCompactCurrency(enCurso.valor) : EMPTY}
         loading={cargando}
+        grafico={
+          previsto > 0 ? (
+            <BarraTramos
+              tramos={trimestres.map((t) => ({
+                clave: t.clave,
+                pct: (t.valor / previsto) * 100,
+                color: t.clave === actual ? "hsl(var(--primary))" : "hsl(var(--primary) / 0.35)",
+              }))}
+            />
+          ) : undefined
+        }
       />
       <StatCell
         label="Sin importe publicado"
-        hint="Licitaciones que quedan fuera de las dos cifras"
-        value={metrics ? formatNumber(metrics.pipeline_sin_importe) : "—"}
+        hint={
+          abiertas > 0
+            ? `De ${formatNumber(abiertas)} abiertas; quedan fuera de las dos cifras`
+            : "Licitaciones que quedan fuera de las dos cifras"
+        }
+        value={metrics ? formatNumber(metrics.pipeline_sin_importe) : EMPTY}
         loading={cargando}
         // Un cero no es un aviso ni un logro: solo se colorea lo que hay.
         tono={metrics?.pipeline_sin_importe ? "warning" : undefined}
+        grafico={
+          metrics && abiertas > 0 ? (
+            <BarraPct pct={(metrics.pipeline_sin_importe / abiertas) * 100} color="hsl(var(--warning))" />
+          ) : undefined
+        }
       />
       <StatCell
         label="Ganadas · adjudicado"
-        hint="Acumulado histórico de la organización"
+        hint={
+          resueltas > 0 && metrics
+            ? `${formatNumber(metrics.pursuits_won)} ganadas y ${formatNumber(metrics.pursuits_lost)} perdidas, histórico`
+            : "Acumulado histórico de la organización"
+        }
         value={
           metrics
             ? `${formatNumber(metrics.pursuits_won)} · ${formatCompactCurrency(metrics.awarded_amount_eur)}`
-            : "—"
+            : EMPTY
         }
         loading={cargando}
         tono={metrics?.pursuits_won ? "success" : undefined}
+        grafico={
+          resueltas > 0 && metrics ? (
+            <BarraTramos
+              tramos={[
+                { clave: "won", pct: (metrics.pursuits_won / resueltas) * 100, color: "hsl(var(--success))" },
+                { clave: "lost", pct: (metrics.pursuits_lost / resueltas) * 100, color: "hsl(var(--muted-foreground) / 0.45)" },
+              ]}
+            />
+          ) : undefined
+        }
       />
     </section>
   );

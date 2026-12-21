@@ -85,6 +85,24 @@ PursuitOutcomeReasonCode = Literal[
     "otro",
 ]
 
+#: Motivos de retirada: por qué el equipo decide **no ir**, que no es lo mismo
+#: que perder. Con la lista de pérdidas, «no teníamos gente» solo podía ser
+#: ``otro``. Comparte columna (``outcome_reason_code``) y los códigos que
+#: significan lo mismo en las dos; un código que solo es de retirada no sirve
+#: para cerrar en ``lost`` (lo comprueba ``services/pursuits.py``).
+PursuitWithdrawalReasonCode = Literal[
+    "no_encaja",
+    "sin_capacidad",
+    "sin_rentabilidad",
+    "sin_socio",
+    "rival_instalado",
+    "solvencia",
+    "plazo",
+    "desierto_o_anulado",
+    "no_presentada",
+    "otro",
+]
+
 
 # ── Puntuaciones del acta de la mesa ────────────────────────────────────────
 #
@@ -242,7 +260,7 @@ class PursuitUpdate(BaseModel):
     #: F3.1 — obligatorio al cerrar en `lost` (la ruta responde 422 sin él).
     #: Aquí es opcional porque este mismo patch sirve para editar otras cosas
     #: de una oportunidad ya cerrada sin tener que reenviar el motivo.
-    outcome_reason_code: PursuitOutcomeReasonCode | None = None
+    outcome_reason_code: PursuitOutcomeReasonCode | PursuitWithdrawalReasonCode | None = None
     next_action: str | None = Field(default=None, max_length=300)
     next_action_due: date | None = None
     #: La fila del acta que la persona confirma como la de su empresa. No toca
@@ -327,7 +345,7 @@ class PursuitSummary(BaseModel):
     outcome_reason: str | None = None
     #: `None` = cierre anterior a F3.1, sin codificar. La UI lo ofrece para
     #: completar; la analítica lo cuenta aparte y no lo reparte entre motivos.
-    outcome_reason_code: PursuitOutcomeReasonCode | None = None
+    outcome_reason_code: PursuitOutcomeReasonCode | PursuitWithdrawalReasonCode | None = None
     next_action: str | None = None
     next_action_due: date | None = None
     identified_at: PgDateTime
@@ -471,15 +489,15 @@ class PursuitCommentListResponse(BaseModel):
 
 
 class PerdidaPorMotivo(BaseModel):
-    """Cuántas veces se perdió por un motivo, y qué parte del total es."""
+    """Cuántas veces se perdió (o se retiró) por un motivo, y qué parte del total es."""
 
     model_config = ConfigDict(extra="forbid")
 
-    #: Uno de `PursuitOutcomeReasonCode`, o `sin_codificar` para los cierres
-    #: anteriores a F3.1.
+    #: Uno de `PursuitOutcomeReasonCode` —de `PursuitWithdrawalReasonCode` en
+    #: las retiradas—, o `sin_codificar` para los cierres sin código.
     motivo: str
     n: int = Field(ge=0)
-    #: Sobre el total de pérdidas del periodo, 0-1.
+    #: Sobre el total de pérdidas (o de retiradas) del periodo, 0-1.
     pct: float = Field(ge=0, le=1)
 
 
@@ -495,6 +513,11 @@ class EstadoDelPipeline(BaseModel):
     #: plazo cuenta en las abiertas sin presentar (CU-28). ``None`` si ninguna
     #: tiene plazo por delante.
     proximo_cierre: date | None = None
+    #: Suma del importe de licitación de las de este estado, **sin** ponderar
+    #: por la probabilidad de la fase (eso es ``pipeline_value_eur``).
+    importe_eur: float = Field(default=0, ge=0)
+    #: Cuántas de ``n`` no publican importe y por tanto no entran en la suma.
+    sin_importe: int = Field(default=0, ge=0)
 
 
 class PursuitMetrics(BaseModel):
@@ -532,6 +555,10 @@ class PursuitMetrics(BaseModel):
     perdidas_por_motivo: list[PerdidaPorMotivo] = Field(default_factory=list)
     #: Mínimo aplicado, declarado en vez de repetido en la UI.
     perdidas_n_minimo: int = Field(default=5, ge=1)
+    #: Campo ADITIVO. El mismo reparto y el mismo mínimo, sobre las retiradas:
+    #: a qué se renuncia y por qué. Cuántas hay lo dice
+    #: ``oportunidades_por_estado``.
+    retiradas_por_motivo: list[PerdidaPorMotivo] = Field(default_factory=list)
     #: Campo ADITIVO (F4.1). Suma de importes por la probabilidad de su etapa.
     #: Sólo cuenta oportunidades **abiertas**: una ganada ya está en
     #: `awarded_amount_eur` y sumarla aquí la contaría dos veces.

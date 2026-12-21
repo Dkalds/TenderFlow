@@ -30,6 +30,23 @@ describe("DialogoCierre", () => {
     expect(screen.getByRole("button", { name: "Retirar" })).toBeDisabled();
   });
 
+  it("perder y retirarse ofrecen cada uno sus causas", () => {
+    render(<DialogoCierre pursuit={pursuit} onCancelar={vi.fn()} onConfirmar={vi.fn()} />);
+    const causas = () => {
+      fireEvent.keyDown(screen.getByRole("combobox", { name: "Motivo del cierre" }), { key: "Enter" });
+      const nombres = screen.getAllByRole("option").map((opcion) => opcion.textContent);
+      fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+      return nombres;
+    };
+
+    fireEvent.click(screen.getByRole("button", { name: "Perdida" }));
+    expect(causas()).toContain("Precio");
+    fireEvent.click(screen.getByRole("button", { name: "Retirada" }));
+    const deRetirada = causas();
+    expect(deRetirada).toContain("Sin capacidad");
+    expect(deRetirada).not.toContain("Precio");
+  });
+
   it("al ganar pide el importe adjudicado en vez de un motivo de pérdida", () => {
     const onConfirmar = vi.fn();
     render(<DialogoCierre pursuit={pursuit} onCancelar={vi.fn()} onConfirmar={onConfirmar} />);

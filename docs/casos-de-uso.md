@@ -120,7 +120,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   presentación sale «no cumple», con las dos fechas: la solvencia se acredita a
   esa fecha, y así hay tiempo de renovarla.
 - La decisión la toma a mano, debajo, y exige motivo. Sin GO no hay oferta, y
-  un NO-GO solo puede retirarse.
+  un NO-GO solo puede retirarse, con una causa propia de no ir (no encaja, sin
+  capacidad, sin rentabilidad…) que Rendimiento cuenta aparte de las pérdidas.
 - Si quiere, abre la matriz ponderada, que va plegada, puntúa los criterios y
   recibe una recomendación. Quien dirige la organización pondera los criterios
   en Equipo › Organización, y la misma ficha cambia de recomendación sin tocar

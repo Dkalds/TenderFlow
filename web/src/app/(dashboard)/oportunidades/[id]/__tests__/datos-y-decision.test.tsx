@@ -191,6 +191,20 @@ describe("DecisionComite", () => {
     );
   });
 
+  it("en un NO-GO basta con marcar la causa", () => {
+    render(<DecisionComite pursuit={en({ status: "qualifying" })} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Decidir ya" }));
+    fireEvent.click(screen.getByRole("button", { name: "NO-GO" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sin capacidad" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar decisión" }));
+
+    expect(h.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome_reason_code: "sin_capacidad", decision_reason: "Sin capacidad" }),
+      expect.anything(),
+    );
+  });
+
   it("y el NO-GO anticipado la retira", () => {
     render(<DecisionComite pursuit={en({ status: "qualifying" })} />);
 

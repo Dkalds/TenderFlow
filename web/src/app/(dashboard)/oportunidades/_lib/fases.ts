@@ -13,7 +13,7 @@
  */
 
 import { ESTADOS_TERMINALES, esTerminal } from "@/hooks/use-pursuits";
-import type { EstadoTerminal, Pursuit, PursuitStatus } from "@/hooks/use-pursuits";
+import type { EstadoTerminal, Pursuit, PursuitMetrics, PursuitStatus } from "@/hooks/use-pursuits";
 
 export { ESTADOS_TERMINALES, esTerminal };
 
@@ -70,6 +70,32 @@ export const FASES: readonly Fase[] = [
 /** En qué columna del tablero cae un estado. */
 export function faseDe(status: PursuitStatus): FaseKey {
   return esTerminal(status) ? "cerrada" : status;
+}
+
+export interface ImporteFase {
+  valor: number;
+  /** Sobre la fase abierta de más importe, 0-100. */
+  pct: number;
+  sinImporte: number;
+}
+
+/**
+ * El importe de cada fase abierta tal como lo suma el backend, y su tamaño
+ * frente a la mayor. Las cerradas no entran: lo ganado se mide por lo
+ * adjudicado, que va en la tira. Una fase vacía tampoco: no tiene importe, y
+ * «0 €» se leería como un dato.
+ */
+export function importesPorFase(
+  porEstado: NonNullable<PursuitMetrics["oportunidades_por_estado"]>,
+): ReadonlyMap<FaseKey, ImporteFase> {
+  const abiertas = porEstado.filter((fila) => !esTerminal(fila.estado) && fila.n > 0);
+  const mayor = Math.max(1, ...abiertas.map((fila) => fila.importe_eur ?? 0));
+  return new Map(
+    abiertas.map((fila) => {
+      const valor = fila.importe_eur ?? 0;
+      return [faseDe(fila.estado), { valor, pct: (valor / mayor) * 100, sinImporte: fila.sin_importe ?? 0 }];
+    }),
+  );
 }
 
 export interface GrupoExpediente {

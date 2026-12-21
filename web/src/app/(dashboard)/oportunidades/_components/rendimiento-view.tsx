@@ -22,7 +22,7 @@ import {
   type PeriodoClave,
 } from "@/lib/periodo";
 import { FunnelPanel } from "./rendimiento/funnel-panel";
-import { PerdidasPorMotivo } from "./rendimiento/perdidas-por-motivo";
+import { PerdidasPorMotivo, RetiradasPorMotivo } from "./rendimiento/perdidas-por-motivo";
 import { PeriodoSelector } from "@/components/console/periodo-selector";
 import { ValorPonderado } from "./rendimiento/valor-ponderado";
 
@@ -145,7 +145,10 @@ export default function RendimientoView() {
         <>
           <div className="grid gap-4 lg:grid-cols-2">
             <ValorPonderado metrics={data} />
-            <PerdidasPorMotivo metrics={data} />
+            <div className="space-y-4">
+              <PerdidasPorMotivo metrics={data} />
+              <RetiradasPorMotivo metrics={data} />
+            </div>
           </div>
 
           {/*
