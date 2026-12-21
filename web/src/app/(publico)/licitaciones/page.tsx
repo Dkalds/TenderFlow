@@ -6,6 +6,7 @@ import { OG_IMAGE_COMPARTIDA, TWITTER_COMPARTIDO } from "@/lib/site";
 import { listaJsonLd, migasJsonLd, serializarJsonLd } from "@/lib/jsonld";
 import { rutaHubCcaa } from "@/lib/slug";
 import { cn, formatNumber } from "@/lib/utils";
+import { MapaComunidades } from "../_components/mapa-comunidades";
 import { KICKER, TARJETA_INDICE, TITULO_PAGINA } from "../_components/piel-publica";
 
 /**
@@ -77,13 +78,18 @@ export default async function IndiceLicitaciones() {
       />
 
       <div className="mx-auto w-full max-w-6xl px-6 py-12">
-        <p className={KICKER}>Por comunidad autónoma</p>
-        <h1 className={cn(TITULO_PAGINA, "mt-3")}>Licitaciones públicas de tecnología en España</h1>
-        <p className="text-muted-foreground mt-4 max-w-[62ch] text-base leading-relaxed">
-          Concursos con componente de tecnología enterprise publicados por la administración española, agrupados por
-          comunidad autónoma. Los datos proceden de la Plataforma de Contratación del Sector Público y de TED, y cada
-          ficha enlaza al anuncio original.
-        </p>
+        <div className="grid items-center gap-x-14 gap-y-8 lg:grid-cols-2">
+          <div>
+            <p className={KICKER}>Por comunidad autónoma</p>
+            <h1 className={cn(TITULO_PAGINA, "mt-3")}>Licitaciones públicas de tecnología en España</h1>
+            <p className="text-muted-foreground mt-4 max-w-[62ch] text-base leading-relaxed">
+              Concursos con componente de tecnología enterprise publicados por la administración española, agrupados por
+              comunidad autónoma. Los datos proceden de la Plataforma de Contratación del Sector Público y de TED, y
+              cada ficha enlaza al anuncio original.
+            </p>
+          </div>
+          <MapaComunidades ccaa={ccaa} junto />
+        </div>
 
         <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {ccaa.map((hub) => (
