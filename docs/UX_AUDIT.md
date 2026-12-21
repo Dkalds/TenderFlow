@@ -1394,9 +1394,9 @@ avisaban de nada. El dueño pidió implementarla entera. Lo que cambió:
 El dueño pidió una aplicación «mucho más visual». La regla de «Un acento, una
 tinta» sigue: lo que crece es el dato dibujado, no la paleta.
 
-- **Mapa por comunidades propio** (`mapa-ccaa`), en Mercado, en la portada y en
-  el índice público, con los contornos generados por
-  `web/scripts/gen-contornos-ccaa.mjs`. Sustituye al mapa de teselas.
+- **Mapa por comunidades propio** (`web/src/components/charts/mapa-espana.tsx`),
+  en Mercado, en la portada y en el índice público, con los contornos generados
+  por `web/scripts/gen-contornos-ccaa.mjs`. Sustituye al mapa de Leaflet.
 - **Radar y ficha dibujan** la puntuación, el plazo y el reparto de ofertas con
   los primitivos de `web/src/components/console/dibujos.tsx`. Una barra nueva
   sale de ahí, sin atributo `style` (la CSP no lo permite).
