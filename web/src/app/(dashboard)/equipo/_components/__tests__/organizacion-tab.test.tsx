@@ -171,7 +171,7 @@ describe("OrganizacionTab", () => {
     renderTab({ canManage: true, isPersonal: true });
 
     expect(await screen.findByRole("checkbox", { name: "SAP" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "ORACLE" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Oracle" })).not.toBeChecked();
     expect(await screen.findByRole("button", { name: /Guardar programación/ })).toBeInTheDocument();
   });
 

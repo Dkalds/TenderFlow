@@ -161,7 +161,7 @@ describe("Mi perfil · qué hay en la página", () => {
       "/ajustes?vista=cuenta",
     );
     // Lo que la organización decidió sigue a la vista, en lectura.
-    expect(await screen.findByText("SAP, ORACLE")).toBeInTheDocument();
+    expect(await screen.findByText("SAP, Oracle")).toBeInTheDocument();
   });
 
   it("nombra los CPV guardados con el catálogo de la API", async () => {

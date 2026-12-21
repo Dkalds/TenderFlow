@@ -6,6 +6,7 @@ import { Fact, SectionTitle } from "@/components/console/panel";
 import { DESGLOSE_LABELS } from "@/components/score-desglose";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import type { RadarTender } from "@/hooks/use-radar";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, daysLeft, formatCurrency, formatDate } from "@/lib/utils";
 import { urgency } from "./radar-shared";
 
@@ -64,7 +65,7 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
           }
           variant="cifra"
         />
-        <Fact label="Tecnología" value={tender.tecnologia ?? tender.ml_tech_principal} />
+        <Fact label="Tecnología" value={nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal)} />
         <Fact label="CPV" value={tender.cpv} variant="codigo" />
         <Fact label="Comunidad" value={tender.ccaa} />
         {/* F1.7 — quien no vive en la Ley 9/2017 lee «Abierto» y no «1»; la

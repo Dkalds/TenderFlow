@@ -1,12 +1,6 @@
 "use client";
 
-/**
- * El coropleto de España, con el conmutador licitaciones/importe.
- *
- * `SpainMap` monta Leaflet, que toca `window` al construir el mapa y carga su
- * CSS como side-effect: por eso entra por `next/dynamic` con `ssr: false` y con
- * un skeleton del mismo alto, para que el layout no salte al hidratar.
- */
+/** El mapa de España por comunidades, con el conmutador licitaciones/importe. */
 
 import dynamic from "next/dynamic";
 
@@ -14,7 +8,10 @@ import { Panel, PanelLoading, PanelTitle, Segmented } from "@/components/console
 
 import type { MapMetric } from "../_hooks/use-geografia-view";
 
-const SpainMap = dynamic(() => import("@/components/charts/spain-map").then(m => ({ default: m.SpainMap })), { ssr: false, loading: () => <PanelLoading height={480} /> });
+// Diferido por peso, no por necesidad: los contornos son 7 KB que solo usa esta vista.
+const SpainMap = dynamic(() => import("@/components/charts/spain-map").then(m => ({ default: m.SpainMap })), {
+  loading: () => <PanelLoading height={480} />,
+});
 
 const METRICAS: { value: MapMetric; label: string }[] = [
   { value: "count", label: "Licitaciones" },
@@ -24,12 +21,14 @@ const METRICAS: { value: MapMetric; label: string }[] = [
 export function GeografiaMapa({
   data,
   metric,
+  activas,
   onMetricChange,
   onCcaaClick,
   isLoading,
 }: {
   data: { ccaa: string; value: number }[];
   metric: MapMetric;
+  activas: ReadonlySet<string>;
   onMetricChange: (metric: MapMetric) => void;
   onCcaaClick: (ccaa: string) => void;
   isLoading: boolean;
@@ -48,7 +47,7 @@ export function GeografiaMapa({
         <SpainMap
           data={data}
           metric={metric === "count" ? "Licitaciones" : "Importe (€)"}
-          height={480}
+          activas={activas}
           onCcaaClick={onCcaaClick}
         />
       )}

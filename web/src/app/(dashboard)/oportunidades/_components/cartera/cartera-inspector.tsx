@@ -23,6 +23,7 @@ import { EnlaceIr, PanelEmpty, SectionTitle, SUPERFICIE_PANEL } from "@/componen
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import type { ContratoCartera } from "@/lib/cartera";
 import { plazoRestante, urgenciaCartera } from "@/lib/cartera";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { urlHttp } from "@/lib/url-http";
 import { cn, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { PrepararRenovacion } from "../preparar-renovacion";
@@ -46,7 +47,7 @@ export function CarteraInspector({ contrato }: { contrato: ContratoCartera | nul
             </h3>
             <p className="mt-1 truncate text-tf-micro text-muted-foreground">
               {contrato.organo_contratacion ?? "Órgano sin publicar"}
-              {contrato.tecnologia ? ` · ${contrato.tecnologia}` : null}
+              {contrato.tecnologia ? ` · ${nombreTecnologia(contrato.tecnologia)}` : null}
             </p>
           </div>
 

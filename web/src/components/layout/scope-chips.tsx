@@ -6,6 +6,7 @@ import { estadoLabel } from "@/lib/estados";
 import type { FiltersState } from "@/lib/filters";
 import type { GlobalFilterKey } from "@/lib/navigation";
 import { resolverCodigo } from "@/lib/procedimientos";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { formatNumber } from "@/lib/utils";
 
 /** Un filtro activo del ámbito, como chip de la barra: clave, valor y cómo quitarlo. */
@@ -90,7 +91,7 @@ export function chipsDelAmbito(
     for (const value of filters.tecnologias) {
       list.push({
         key: "Tecnología",
-        value,
+        value: nombreTecnologia(value),
         remove: () => filters.setTecnologias(filters.tecnologias.filter((item) => item !== value)),
       });
     }

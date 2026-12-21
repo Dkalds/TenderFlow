@@ -15,6 +15,7 @@ import { Plus } from "lucide-react";
 import { ROTULO_DATO } from "@/components/console/panel";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { Button } from "@/components/ui/button";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { formatCurrency } from "@/lib/utils";
 import type { Referencia } from "./organizacion-capacidad-filas";
 
@@ -63,7 +64,7 @@ export function OrganizacionReferenciasSugeridas({
               <p className="text-tf-body leading-snug">{referencia.organo}</p>
               <p className="text-tf-meta text-muted-foreground">
                 <span className="tf-tnum">{referencia.anio}</span>
-                {referencia.tecnologia && <span> · {referencia.tecnologia}</span>}
+                {referencia.tecnologia && <span> · {nombreTecnologia(referencia.tecnologia)}</span>}
                 {referencia.expediente_id && (
                   <>
                     {" · "}

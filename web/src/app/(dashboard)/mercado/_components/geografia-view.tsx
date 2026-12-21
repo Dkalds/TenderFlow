@@ -68,6 +68,7 @@ export default function GeografiaView() {
       <GeografiaMapa
         data={mapData}
         metric={mapMetric}
+        activas={activeCcaa}
         onMetricChange={setMapMetric}
         onCcaaClick={toggleCcaa}
         isLoading={isLoading}

@@ -144,8 +144,9 @@ describe("DetalleFila", () => {
     const onToggleTecnologia = vi.fn<(tecnologia: string) => void>();
     const fila = pintar({ onOpen, onToggleCcaa, onToggleTecnologia });
     fireEvent.click(within(fila).getByRole("button", { name: "Filtrar por Murcia" }));
-    fireEvent.click(within(fila).getByRole("button", { name: "Filtrar por CLOUD_INFRA" }));
+    fireEvent.click(within(fila).getByRole("button", { name: "Filtrar por Infraestructura, cloud y redes" }));
     expect(onToggleCcaa).toHaveBeenCalledWith("Murcia");
+    // Se lee el nombre, pero lo que filtra sigue siendo el código.
     expect(onToggleTecnologia).toHaveBeenCalledWith("CLOUD_INFRA");
     expect(onOpen).not.toHaveBeenCalled();
 

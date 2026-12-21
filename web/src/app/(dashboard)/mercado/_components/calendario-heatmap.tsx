@@ -22,7 +22,7 @@ import Link from "next/link";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { Pista } from "@/components/ui/pista";
 import { useScopedHref } from "@/lib/filters";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 
 import {
   DAY_LABELS,
@@ -86,7 +86,7 @@ function Celda({
   /** Resuelto una vez en la tarjeta: 365 celdas no abren 365 suscripciones a la URL. */
   scopedHref: (path: string) => string;
 }) {
-  const etiqueta = `${cell.dateStr}: ${cell.count} ${TEXTOS[modo].unidad}${cell.esHoy ? " (hoy)" : ""}`;
+  const etiqueta = `${formatDate(cell.dateStr)}: ${cell.count} ${TEXTOS[modo].unidad}${cell.esHoy ? " (hoy)" : ""}`;
   const clase = cn(
     "block w-5 h-5 m-[1px] rounded-sm",
     getColorClass(cell.count),

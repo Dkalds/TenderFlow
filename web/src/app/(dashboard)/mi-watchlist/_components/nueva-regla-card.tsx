@@ -27,6 +27,7 @@ import { Controller, useWatch } from "react-hook-form";
 import { Panel } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn } from "@/lib/utils";
 import type { NuevaReglaForm } from "../_hooks/use-mi-watchlist";
 import type { CatalogosCodificados, OpcionCodificada } from "../_hooks/watchlist-rule-types";
@@ -56,7 +57,7 @@ function CriteriosDelPrefillNota({
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta">
       <span className="text-muted-foreground">Además filtra por</span>
-      {tecnologia && <Badge size="sm" variant="outline">Tecnología: {tecnologia}</Badge>}
+      {tecnologia && <Badge size="sm" variant="outline">Tecnología: {nombreTecnologia(tecnologia)}</Badge>}
       {organo.trim() && <Badge size="sm" variant="outline">Órgano: {organo.trim()}</Badge>}
       {procedimiento && <Badge size="sm" variant="outline">Procedimiento: {etiqueta}</Badge>}
       <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={onQuitar}>

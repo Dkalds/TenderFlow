@@ -94,12 +94,13 @@ _RENDER_A_IMAGEN = re.compile(r"""from\s+["']next/og["']""")
 #: `next/og` y entran 9 `style={expr}` que el patrón anterior no veía. Ese mismo
 #: día (43), con la tabla de /detalle y la rejilla de `StatStrip` en clases, y
 #: después (41), con el rail y el logo. El 2026-12-02 (36), con los esqueletos
-#: y `--hitos`, y (34) al retirar dos `style` en componentes del dashboard.
+#: y `--hitos`, y (34) al retirar dos `style` en componentes del dashboard. El
+#: 2026-12-21 (32), con el mapa por comunidades en SVG propio.
 #: **Solo puede bajar.**
 #:
 #: Subirlo es añadir un atributo `style` que, si alguna vez se pinta en
 #: servidor, la CSP de producción no aplicará; eso no se hace de pasada.
-MAX_ESTILOS_INLINE = 34
+MAX_ESTILOS_INLINE = 32
 
 
 def contar() -> dict[str, int]:

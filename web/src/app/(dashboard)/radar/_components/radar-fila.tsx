@@ -4,6 +4,7 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScoreDesglose } from "@/components/score-desglose";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, daysLeft, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarAcciones } from "./radar-acciones";
@@ -70,7 +71,7 @@ export function RadarFila({
 }) {
   const days = daysLeft(tender.fecha_limite);
   const urg = urgency(days);
-  const tech = tender.tecnologia ?? tender.ml_tech_principal ?? null;
+  const tech = nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal);
 
   return (
     <div

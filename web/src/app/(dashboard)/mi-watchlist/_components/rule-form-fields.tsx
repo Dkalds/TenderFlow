@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { BANDA_OPTIONS } from "../_hooks/watchlist-rule-options";
 import type {
   CatalogosCodificados,
@@ -51,7 +52,7 @@ const SIN_FILTRO = "__any__";
 function opcionesConVacio(valores: string[]): { value: string; label: string }[] {
   return [
     { value: SIN_FILTRO, label: "Cualquiera" },
-    ...valores.map((v) => ({ value: v, label: v })),
+    ...valores.map((v) => ({ value: v, label: nombreTecnologia(v) })),
   ];
 }
 

@@ -12,6 +12,7 @@
 import { EnlaceIr } from "@/components/console/panel";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
 import { useOrganizationSettings } from "@/hooks/use-organization-settings";
+import { nombreTecnologia } from "@/lib/tecnologias";
 
 export function AmbitoOrganizacion() {
   const organizationId = useActiveOrganizationId();
@@ -26,7 +27,7 @@ export function AmbitoOrganizacion() {
           {tecnologias.length > 0 ? (
             <>
               Tu organización puntúa solo{" "}
-              <span className="font-medium text-foreground">{tecnologias.join(", ")}</span>.
+              <span className="font-medium text-foreground">{tecnologias.map((t) => nombreTecnologia(t)).join(", ")}</span>.
             </>
           ) : (
             "Tu organización puntúa todas las tecnologías."

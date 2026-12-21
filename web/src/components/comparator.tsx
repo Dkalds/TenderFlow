@@ -12,6 +12,7 @@ import { cn, EMPTY, formatCurrency, formatDate } from "@/lib/utils";
 import { estadoLabel } from "@/lib/estados";
 import { fuenteOrigen } from "@/lib/fuentes";
 import { resolverCodigo } from "@/lib/procedimientos";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import type { MetaFilters } from "@/hooks/use-meta-filters";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 
@@ -51,6 +52,7 @@ function formatValue(key: string, value: unknown, catalogo: ComparatorProps["cat
   if (key === "importe") return formatCurrency(value as number);
   if (key.startsWith("fecha")) return formatDate(value as string);
   if (key === "estado") return estadoLabel(String(value));
+  if (key === "tecnologia") return nombreTecnologia(String(value));
   if (key === "fuente") return fuenteOrigen(String(value))?.corta ?? String(value);
   if (key === "tipo_contrato") return resolverCodigo(catalogo, "tipo_contrato", String(value))?.etiqueta ?? String(value);
   return String(value);

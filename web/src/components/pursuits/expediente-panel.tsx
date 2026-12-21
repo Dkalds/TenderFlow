@@ -33,6 +33,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useLicitacion } from "@/hooks/use-licitacion";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { fuenteLinkLabel } from "@/lib/fuentes";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { urlHttp } from "@/lib/url-http";
 
 /**
@@ -95,7 +96,7 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
                 ) : null
               }
             />
-            <Fact label="Tecnología" value={l.tecnologia || null} />
+            <Fact label="Tecnología" value={nombreTecnologia(l.tecnologia)} />
             <Fact label="Publicación" value={formatDate(l.fecha_publicacion)} />
             <Fact label="Fecha límite" value={formatDate(l.fecha_limite)} />
             <Fact label="Inicio" value={formatDate(l.fecha_inicio)} />

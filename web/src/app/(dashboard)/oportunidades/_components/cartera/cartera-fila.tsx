@@ -16,6 +16,7 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import { fechaCorta } from "@/lib/adjudicacion-prevista";
 import type { ContratoCartera } from "@/lib/cartera";
 import { plazoRestante, urgenciaCartera } from "@/lib/cartera";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, EMPTY, formatCompactCurrency } from "@/lib/utils";
 import { PrepararRenovacion } from "../preparar-renovacion";
 import { OrigenFin } from "./origen-fin";
@@ -43,7 +44,7 @@ export function CarteraFila({
         </Link>
         <p className="truncate text-tf-micro text-muted-foreground">
           {contrato.organo_contratacion ?? "Órgano sin publicar"}
-          {contrato.tecnologia ? ` · ${contrato.tecnologia}` : null}
+          {contrato.tecnologia ? ` · ${nombreTecnologia(contrato.tecnologia)}` : null}
         </p>
         {contrato.renovacion_pursuit_id ? (
           <EnlaceIr href={`/oportunidades/${contrato.renovacion_pursuit_id}`} className="text-tf-micro">

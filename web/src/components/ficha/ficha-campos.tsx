@@ -3,6 +3,7 @@
 import { Fact, REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { CodigoLegible } from "@/components/codigo-legible";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { duracionLegible, hitosDelExpediente, type Hito } from "./ficha-fechas";
 
@@ -48,7 +49,7 @@ export function FichaCampos({
         value={l.tramitacion ? <CodigoLegible familia="tramitacion" codigo={l.tramitacion} /> : null}
       />
       <Fact label="CPV" value={l.cpv} variant="codigo" />
-      <Fact label="Tecnología" value={l.tecnologia} />
+      <Fact label="Tecnología" value={nombreTecnologia(l.tecnologia)} />
       {variante === "inspector" ? (
         <>
           <Fact label="Publicación" value={formatDate(l.fecha_publicacion)} variant="cifra" />

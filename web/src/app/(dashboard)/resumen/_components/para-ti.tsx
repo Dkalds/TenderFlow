@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useRadar } from "@/hooks/use-radar";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import { useFilters } from "@/lib/filters";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, daysLeft, EMPTY, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { claseTextoBanda } from "@/app/(dashboard)/radar/_components/radar-shared";
 
@@ -94,7 +95,7 @@ export function ParaTi() {
                       </span>
                     </span>
                     <span className="hidden max-w-32 truncate rounded-md bg-muted px-1.5 text-tf-micro font-medium text-muted-foreground sm:inline">
-                      {tender.tecnologia ?? ""}
+                      {nombreTecnologia(tender.tecnologia)}
                     </span>
                     <span className="tf-tnum text-right text-tf-meta font-medium">
                       {tender.importe != null ? formatCompactCurrency(tender.importe) : EMPTY}
