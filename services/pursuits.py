@@ -45,6 +45,7 @@ from services.cartera import listar_cartera
 from services.ficha_pdf import BloqueFicha, FichaOportunidad, construir_pdf
 from services.jobs import solicitar_despacho_de_eventos
 from services.kit_presentacion import EstadoFicha, KitPresentacion, construir_kit, marcar_item
+from services.novedades import NOMBRE_FASE
 from services.organizations import ajustes_guardados, alcance_resuelto, require_active_member
 from services.puntuaciones_acta import puntuaciones_de_pursuit, validar_fila_acta
 from services.pursuit_awards import resultado_sugerido
@@ -1725,6 +1726,10 @@ def _bloque_competencia(licitacion_id: str, organization_id: int) -> BloqueFicha
     return bloque_ficha(competencia)
 
 
+#: `decisionCopy` de `web/src/components/pursuits/pursuit-presenters.tsx`.
+_NOMBRE_DECISION: dict[str, str] = {"pending": "Pendiente", "go": "GO", "no_go": "NO-GO"}
+
+
 def ficha_pdf(user_id: int, pursuit_id: int, *, organization_id: int | None = None) -> bytes:
     """F2.7 — el one-pager de una oportunidad, en PDF.
 
@@ -1759,8 +1764,8 @@ def ficha_pdf(user_id: int, pursuit_id: int, *, organization_id: int | None = No
         BloqueFicha(
             titulo="Decisión",
             filas=[
-                ("Etapa", detalle.status),
-                ("Decisión", detalle.decision),
+                ("Etapa", NOMBRE_FASE.get(detalle.status, detalle.status)),
+                ("Decisión", _NOMBRE_DECISION.get(detalle.decision, detalle.decision)),
                 *([("Motivo", detalle.decision_reason)] if detalle.decision_reason else []),
                 ("Responsable", detalle.responsible_name or "sin asignar"),
                 ("Próxima acción", detalle.next_action or "sin definir"),

@@ -41,6 +41,7 @@ log = get_logger(__name__)
 _repo = NovedadesRepository()
 
 __all__ = [
+    "NOMBRE_FASE",
     "Novedad",
     "NovedadesDesdeUltimaVisita",
     "VisitaMarcada",
@@ -54,8 +55,9 @@ __all__ = [
 DIAS_MAXIMOS = 14
 
 #: Los nombres de fase de `statusCopy` (`web/src/components/pursuits/pursuit-presenters.tsx`):
-#: la línea se compone aquí y la web la pinta tal cual.
-_FASE: dict[str, str] = {
+#: la línea se compone aquí y la web la pinta tal cual. También los lee el PDF de
+#: la oportunidad (`services/pursuits.py`).
+NOMBRE_FASE: dict[str, str] = {
     "identified": "Identificada",
     "qualifying": "En cualificación",
     "go_no_go": "Decisión",
@@ -262,7 +264,7 @@ def desde_ultima_visita(
                     Novedad(
                         subtipo="pursuit",
                         titulo=f"Tu equipo movió «{textwrap.shorten(titulo, 70, placeholder='…')}»",
-                        detalle=f"Ahora está en {_FASE.get(fase, fase)}.",
+                        detalle=f"Ahora está en {NOMBRE_FASE.get(fase, fase)}.",
                         licitacion_id=str(fila.get("licitacion_id") or "") or None,
                         cuando=_cuando_iso(fila.get("created_at")),
                     )
