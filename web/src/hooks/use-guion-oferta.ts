@@ -57,14 +57,17 @@ export function useGuionOferta(licitacionId: string) {
     meta: { silent: true },
   });
 
-  // El PDF lleva las citas propias de la misma organización que pidió el guion.
-  const obtenerPdf = () => {
-    const ruta = `/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/guion.pdf`;
+  // El fichero lleva las citas propias de la misma organización que pidió el guion.
+  const obtenerFichero = (fichero: FicheroGuion) => {
+    const ruta = `/api/v1/licitaciones/${encodeURIComponent(licitacionId)}/${fichero}`;
     return fetchBlobWithAuth(organizationId != null ? `${ruta}?organization_id=${organizationId}` : ruta);
   };
 
-  return { guion: guion.data ?? null, generar, obtenerPdf };
+  return { guion: guion.data ?? null, generar, obtenerFichero };
 }
+
+/** Lo que la API compone a partir del guion ya generado, sin volver a llamar al LLM. */
+export type FicheroGuion = "guion.pdf" | "memoria.docx";
 
 /**
  * El guion en Markdown, para descargar.

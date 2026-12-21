@@ -52,8 +52,11 @@ __all__ = [
     "contar_frases",
     "generar_guion",
     "guion_generado",
+    "guion_para_descargar",
     "guion_pdf",
     "marcar_sin_base",
+    "origen_de_cita",
+    "referencias",
     "validar_esquema",
 ]
 
@@ -73,7 +76,7 @@ CITAS_FALLIDAS = (
 )
 
 
-def _origen(cita: CitaOrganizacion) -> str:
+def origen_de_cita(cita: CitaOrganizacion) -> str:
     """«Propuesta.pdf p. 3», o solo el fichero si la cita no tiene página."""
     return cita.filename if cita.page_number is None else f"{cita.filename} p. {cita.page_number}"
 
@@ -139,6 +142,14 @@ class GuionOferta(BaseModel):
     #: La búsqueda en los documentos de la organización falló: que no haya
     #: citas propias no significa que no las hubiera.
     citas_organizacion_fallidas: bool = False
+
+
+def referencias(punto: PuntoGuion, nombres: Mapping[int, str]) -> str:
+    """«pliego.pdf p. 3, doc 8 p. 1»: el fichero cuando se conoce, y si no el id."""
+    return ", ".join(
+        f"{nombres.get(c.documento_id, f'doc {c.documento_id}')} p. {c.page_number}"
+        for c in punto.evidencia
+    )
 
 
 def validar_esquema(guion: GuionOferta) -> list[str]:
@@ -276,13 +287,15 @@ def a_markdown(guion: GuionOferta) -> str:
         lineas.append(f"## {criterio.criterio}{peso}")
         lineas.append("")
         for punto in criterio.puntos:
-            refs = ", ".join(f"doc {c.documento_id} p. {c.page_number}" for c in punto.evidencia)
+            refs = referencias(punto, {})
             marca = f" _[{SIN_BASE}]_" if punto.sin_base else (f" _({refs})_" if refs else "")
             lineas.append(f"- {punto.texto}{marca}")
         lineas.append("")
         if criterio.citas_organizacion:
             lineas.extend([f"### {DE_TUS_DOCUMENTOS}", ""])
-            lineas.extend(f"- «{c.cita}» _({_origen(c)})_" for c in criterio.citas_organizacion)
+            lineas.extend(
+                f"- «{c.cita}» _({origen_de_cita(c)})_" for c in criterio.citas_organizacion
+            )
             lineas.append("")
     return "\n".join(lineas)
 
@@ -389,6 +402,7 @@ def generar_guion(
     from db.repositories.documentos import DocumentosRepository
     from llm.budget import LLMBudgetExceeded
     from llm.client import DEFAULT_MODEL, stream_llm_response
+    from llm.disponibilidad import modelo_servido
     from llm.json_utils import extract_json_object
     from services.dedupe import expediente_del_pliego
     from services.rag.fact_sheet import get_fact_sheet
@@ -420,17 +434,13 @@ def generar_guion(
             sin_guion="Todavía no hay texto extraído de los pliegos de este expediente.",
         )
 
-    modelo_efectivo = model or DEFAULT_MODEL
-    firma = firma_de(
-        record.facts if record else None,
-        paginas,
-        model=modelo_efectivo,
-        max_criterios=max_criterios,
-    )
-    cacheado = _leer_cache(licitacion_id, firma)
+    facts = record.facts if record else None
+    cacheado = _guion_en_cache(licitacion_id, facts, paginas, model, max_criterios)
     if cacheado is not None:
         # Mismo pliego, mismo guion: pedirlo otra vez no gasta presupuesto.
         return cacheado
+    modelo_efectivo = modelo_servido(model or DEFAULT_MODEL)
+    firma = firma_de(facts, paginas, model=modelo_efectivo, max_criterios=max_criterios)
 
     docs = [
         {
@@ -570,6 +580,28 @@ def _leer_cache(licitacion_id: str, firma: str) -> GuionOferta | None:
         return None
 
 
+def _guion_en_cache(
+    licitacion_id: str,
+    facts: object,
+    paginas: Sequence[object],
+    model: str | None,
+    max_criterios: int,
+) -> GuionOferta | None:
+    """El guion vigente del pliego, lo generara el modelo pedido o un relevo.
+
+    La firma lleva el modelo, así que se prueba con cada uno de la cadena
+    (``modelo_servido`` pudo elegir cualquiera). No llama al LLM.
+    """
+    from llm.client import DEFAULT_MODEL, FALLBACK_MODELS
+
+    for candidato in dict.fromkeys([model or DEFAULT_MODEL, *FALLBACK_MODELS]):
+        firma = firma_de(facts, paginas, model=candidato, max_criterios=max_criterios)
+        cacheado = _leer_cache(licitacion_id, firma)
+        if cacheado is not None:
+            return cacheado
+    return None
+
+
 def _guardar_cache(guion: GuionOferta) -> None:
     from shared.cache import get_cache
 
@@ -599,7 +631,6 @@ def guion_generado(
     ser una forma de gastar presupuesto sin que se vea.
     """
     from db.repositories.documentos import DocumentosRepository
-    from llm.client import DEFAULT_MODEL
     from services.dedupe import expediente_del_pliego
     from services.rag.fact_sheet import get_fact_sheet
 
@@ -609,21 +640,17 @@ def guion_generado(
     paginas = DocumentosRepository().list_pages_by_licitacion(expediente_del_pliego(licitacion_id))
     if not paginas:
         return None
-    firma = firma_de(
-        record.facts,
-        paginas,
-        model=model or DEFAULT_MODEL,
-        max_criterios=max_criterios,
-    )
-    return _leer_cache(licitacion_id, firma)
+    return _guion_en_cache(licitacion_id, record.facts, paginas, model, max_criterios)
 
 
-def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes | None:
-    """El PDF del guion ya generado, o ``None`` si no lo hay. Nunca llama al LLM.
+def guion_para_descargar(
+    licitacion_id: str, organization_id: int | None = None
+) -> tuple[GuionOferta, dict[int, str]] | None:
+    """El guion ya generado y el nombre de los documentos que cita. Nunca llama al LLM.
 
-    Resuelve el nombre de cada documento citado para que el papel diga «pliego
-    técnico.pdf p. 12» y no «doc 4812 p. 12»; si esa lectura falla, el PDF sale
-    igual con los ids, que siguen siendo verificables.
+    Los nombres están para que el fichero diga «pliego técnico.pdf p. 12» y no
+    «doc 4812 p. 12»; si esa lectura falla, sale igual con los ids, que siguen
+    siendo verificables.
 
     Con ``organization_id`` lleva además las citas de los documentos de esa
     organización, como el guion que devuelve el ``POST`` (ADR-040). Quien llama
@@ -645,8 +672,14 @@ def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes |
             if doc.get("id") is not None and nombre:
                 nombres[int(doc["id"])] = str(nombre)
     except Exception:
-        log.warning("guion_pdf_nombres_fallidos", licitacion_id=licitacion_id, exc_info=True)
-    return a_pdf(guion, nombres)
+        log.warning("guion_nombres_fallidos", licitacion_id=licitacion_id, exc_info=True)
+    return guion, nombres
+
+
+def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes | None:
+    """El PDF del guion ya generado, o ``None`` si no lo hay (ver :func:`guion_para_descargar`)."""
+    descarga = guion_para_descargar(licitacion_id, organization_id)
+    return None if descarga is None else a_pdf(*descarga)
 
 
 def a_pdf(guion: GuionOferta, nombres: dict[int, str] | None = None) -> bytes:
@@ -659,13 +692,6 @@ def a_pdf(guion: GuionOferta, nombres: dict[int, str] | None = None) -> bytes:
     pliego viaja como dato: un ``<`` de la cita sale literal.
     """
     nombres = nombres or {}
-
-    def _refs(punto: PuntoGuion) -> str:
-        return ", ".join(
-            f"{nombres.get(c.documento_id, f'doc {c.documento_id}')} p. {c.page_number}"
-            for c in punto.evidencia
-        )
-
     aviso = guion.sin_guion or (CITAS_FALLIDAS if guion.citas_organizacion_fallidas else "")
     return compilar(
         "guion",
@@ -688,12 +714,13 @@ def a_pdf(guion: GuionOferta, nombres: dict[int, str] | None = None) -> bytes:
                         {
                             "texto": punto.texto,
                             "sin_base": SIN_BASE if punto.sin_base else "",
-                            "refs": "" if punto.sin_base else _refs(punto),
+                            "refs": "" if punto.sin_base else referencias(punto, nombres),
                         }
                         for punto in criterio.puntos
                     ],
                     "propias": [
-                        {"cita": c.cita, "origen": _origen(c)} for c in criterio.citas_organizacion
+                        {"cita": c.cita, "origen": origen_de_cita(c)}
+                        for c in criterio.citas_organizacion
                     ],
                 }
                 for criterio in guion.criterios

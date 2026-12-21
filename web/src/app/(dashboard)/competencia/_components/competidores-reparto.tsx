@@ -21,7 +21,7 @@ import { cn, formatPercent } from "@/lib/utils";
 
 import type { TramoReparto } from "../_hooks/competidores-series";
 import type { Metrica } from "../_hooks/competidores-types";
-import { Muestra } from "./dibujos";
+import { Muestra } from "@/components/console/dibujos";
 
 /**
  * La primera empresa en naranja y las demás en tinta y gris alternos: el

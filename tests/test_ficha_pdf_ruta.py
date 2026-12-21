@@ -8,6 +8,7 @@ PDF de verdad al owner y que una organización ajena recibe el mismo 403 que en
 
 from __future__ import annotations
 
+import io
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +16,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pypdf import PdfReader
 
 from api.routes.dual_auth import require_any_auth
 from db.repositories.organizations import OrganizationRepository
@@ -111,6 +113,10 @@ def test_el_owner_baja_la_ficha_en_pdf(
         f'inline; filename="oportunidad-{escenario.oportunidad}.pdf"'
     )
     assert respuesta.content.startswith(b"%PDF")
+    # Va a dirección: las fases con su nombre, no con el código de la base.
+    texto = PdfReader(io.BytesIO(respuesta.content)).pages[0].extract_text()
+    assert "Identificada" in texto and "Pendiente" in texto
+    assert "identified" not in texto and "pending" not in texto
 
 
 def test_una_organizacion_ajena_recibe_403_como_en_el_detalle(

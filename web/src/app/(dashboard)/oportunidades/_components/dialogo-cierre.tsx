@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/select";
 import { numeroDeTexto } from "@/lib/forms/valores";
 import { cn } from "@/lib/utils";
+import { MOTIVOS_PERDIDA, MOTIVOS_RETIRADA } from "@/lib/motivos-perdida";
 import type { Pursuit, PursuitStatus, UpdatePursuitInput } from "@/hooks/use-pursuits";
 import type { Resultado } from "../_lib/flujo";
 
@@ -29,17 +30,6 @@ const RESULTADOS: { key: Resultado; etiqueta: string; clase: string }[] = [
 ];
 
 const TODOS: readonly Resultado[] = ["won", "lost", "withdrawn"];
-
-/** La lista cerrada de D37, tal cual la acepta `outcome_reason_code`. */
-const MOTIVOS = [
-  { key: "precio", etiqueta: "Precio" },
-  { key: "tecnica", etiqueta: "Valoración técnica" },
-  { key: "solvencia", etiqueta: "Solvencia" },
-  { key: "plazo", etiqueta: "Plazo" },
-  { key: "desierto_o_anulado", etiqueta: "Desierto o anulado" },
-  { key: "no_presentada", etiqueta: "No presentada" },
-  { key: "otro", etiqueta: "Otro" },
-] as const;
 
 /**
  * Cerrar no es mover.
@@ -54,7 +44,7 @@ const MOTIVOS = [
  * (`_lib/flujo.ts`): «Ganada» y «Perdida» solo salen de «Presentada», así que
  * desde cualquier otra fase lo único que se ofrece es retirarla. «Ganada» pide
  * el importe adjudicado y no un motivo: la API exige importe o
- * justificación, y la lista de D37 son causas de pérdida.
+ * justificación. «Perdida» y «Retirada» eligen cada una de su lista de causas.
  */
 export function DialogoCierre({
   pursuit,
@@ -86,6 +76,13 @@ export function DialogoCierre({
     resultado === "won" ? importeValido : resultado != null && motivo !== "";
   const soloRetirar = resultados.length === 1 && resultados[0] === "withdrawn";
   const opciones = RESULTADOS.filter((opcion) => resultados.includes(opcion.key));
+  const motivos = resultado === "withdrawn" ? MOTIVOS_RETIRADA : MOTIVOS_PERDIDA;
+
+  const elegirResultado = (elegido: Resultado) => {
+    setResultado(elegido);
+    // La lista de causas cambia con el resultado: la elegida puede no estar.
+    if (elegido !== resultado) setMotivo("");
+  };
 
   const confirmar = () => {
     if (resultado === "won") {
@@ -127,7 +124,7 @@ export function DialogoCierre({
                   key={opcion.key}
                   type="button"
                   aria-pressed={resultado === opcion.key}
-                  onClick={() => setResultado(opcion.key)}
+                  onClick={() => elegirResultado(opcion.key)}
                   className={cn(
                     "tf-pressable h-8 flex-1 rounded-md border text-tf-body font-semibold",
                     resultado === opcion.key
@@ -152,7 +149,7 @@ export function DialogoCierre({
               placeholder="p. ej. 2080000"
             />
           </Field>
-        ) : (
+        ) : resultado == null ? null : (
           // Un `<label>` aquí no tendría control nativo que envolver: el
           // disparador de Radix es un botón, así que el nombre accesible va en
           // él y esto es sólo el rótulo visible.
@@ -163,13 +160,16 @@ export function DialogoCierre({
                 <SelectValue placeholder="Elige un motivo" />
               </SelectTrigger>
               <SelectContent>
-                {MOTIVOS.map((opcion) => (
-                  <SelectItem key={opcion.key} value={opcion.key}>
+                {motivos.map((opcion) => (
+                  <SelectItem key={opcion.codigo} value={opcion.codigo}>
                     {opcion.etiqueta}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-muted-foreground mt-1 text-tf-meta">
+              {motivos.find((opcion) => opcion.codigo === motivo)?.ayuda}
+            </p>
           </div>
         )}
 
@@ -177,7 +177,9 @@ export function DialogoCierre({
           <p className="text-muted-foreground flex-1 text-tf-meta">
             {resultado === "won"
               ? "Sin importe, lo ganado no suma en el valor adjudicado."
-              : "El motivo alimenta el informe de pérdidas por causa."}
+              : resultado == null
+                ? "Elige cómo terminó."
+                : `Cuenta en ${resultado === "withdrawn" ? "«Retiradas» " : "«Pérdidas» "}por motivo, en Rendimiento.`}
           </p>
           <Button variant="outline" size="sm" onClick={onCancelar}>
             Cancelar

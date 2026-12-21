@@ -29,7 +29,7 @@ class LlmSettings(BaseSettings):
     # nemotron-3-super en 404 (2026-10-20). El modelo entra en `signal_version`,
     # así que cambiarlo vuelve a etiquetar el corpus desde lo más reciente, a
     # razón de LLM_TECH_LABELING_BATCH por corrida.
-    LLM_TECH_LABELING_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    LLM_TECH_LABELING_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Licitaciones clasificadas por corrida. Mismo caveat que PLIEGO_*_BATCH:
     # sin REDIS_URL en el runner, el presupuesto LLM arranca de 0 en cada
     # corrida y el tope real de gasto es este tamaño de lote (~$0.07 por 200).

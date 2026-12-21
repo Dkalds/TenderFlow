@@ -112,7 +112,14 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
 
   const retirar = async () => {
     try {
-      await update.mutateAsync({ status: "withdrawn", expected_version: pursuit.version });
+      await update.mutateAsync({
+        status: "withdrawn",
+        outcome: "cancelled",
+        // Se adjudicó sin que presentáramos: es lo que afirma este código, y
+        // sin él contaría como «sin codificar» en el reparto de retiradas.
+        outcome_reason_code: "no_presentada",
+        expected_version: pursuit.version,
+      });
       toast.success("Oportunidad retirada");
     } catch {
       // El aviso lo da el global de mutaciones, con el título del hook (D6).

@@ -415,6 +415,8 @@ class _Puntuaciones:
     baja_esperada: list[float | None]
     margen_origen: str
     afinidad_metodo: str
+    #: Puntos máximos de cada dimensión del desglose (el riesgo no tiene: resta).
+    pesos: dict[str, int]
 
     def fila(self, i: int, *, con_explicacion: bool = True) -> FilaPuntuada:
         """La fila ``i`` (posición en el lote) como la devolvía el bucle por filas."""
@@ -642,6 +644,7 @@ def _puntuar(df: pd.DataFrame, ctx: _ScoringContext) -> _Puntuaciones:
         baja_esperada=bajas,
         margen_origen=ctx.margen_stats.origen,
         afinidad_metodo=ctx.affinity_method,
+        pesos={dimension: w.get(dimension, 0) for dimension in fraccion},
     )
 
 

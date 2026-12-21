@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MapaComunidades } from "../mapa-comunidades";
+
+const CCAA = [
+  { slug: "comunidad-de-madrid", nombre: "Comunidad de Madrid", total: 1234 },
+  { slug: "galicia", nombre: "Galicia", total: 56 },
+];
+
+describe("MapaComunidades", () => {
+  it("enlaza cada comunidad con hub a su página y deja las demás sin enlace", () => {
+    render(<MapaComunidades ccaa={CCAA} />);
+
+    // El hub llega con el nombre de la fuente; el mapa lo coloca igual.
+    expect(screen.getByRole("link", { name: "Madrid: 1234 licitaciones" })).toHaveAttribute(
+      "href",
+      "/licitaciones/comunidad-de-madrid",
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("junto a la lista no repite sus enlaces al teclado ni al lector de pantalla", () => {
+    const { container } = render(<MapaComunidades ccaa={CCAA} junto />);
+
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
+    for (const enlace of container.querySelectorAll("a")) expect(enlace).toHaveAttribute("tabindex", "-1");
+  });
+});

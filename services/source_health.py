@@ -51,6 +51,55 @@ class SourceFreshnessResult(BaseModel):
     generated_at: str
 
 
+class FuenteParada(BaseModel):
+    """Una fuente que ha dejado de publicar, dicha para quien mira los datos."""
+
+    nombre: str
+    #: Instante ISO de la última publicación que se le ha visto.
+    ultimo_dato: str
+
+
+def _dato_parado(row: Mapping[str, object], *, now: datetime) -> datetime | None:
+    """Fecha del último dato si la fuente superó su ``max_antiguedad_dato_hours``.
+
+    ``None`` si está al día o si su registro no mide la antigüedad del dato. Es
+    la pregunta que ``last_success_at`` no contesta: con el feed de PLACSP
+    congelado, cada pasada termina en ``success`` con cero avisos.
+    """
+    from shared.fuentes import REGISTERED_SOURCES_BY_ID
+
+    registro = REGISTERED_SOURCES_BY_ID.get(str(row["source"]))
+    if registro is None or registro.max_antiguedad_dato_hours is None:
+        return None
+    ultimo = _parse_datetime(row.get("last_seen_updated") or row.get("cursor_value"))
+    if ultimo is None:
+        return None
+    horas = (now - ultimo).total_seconds() / 3600
+    return ultimo if horas > registro.max_antiguedad_dato_hours else None
+
+
+def fuentes_paradas() -> list[FuenteParada]:
+    """Fuentes del corpus que no publican nada nuevo, para avisar al usuario.
+
+    Solo las ``activa``: que se pare un carril opcional no deja huecos en lo que
+    se ve en pantalla.
+    """
+    from shared.fuentes import REGISTERED_SOURCES_BY_ID
+
+    now = datetime.now(UTC)
+    paradas: list[FuenteParada] = []
+    for row in SourceHealthRepository().list_health():
+        ultimo = _dato_parado(row, now=now)
+        if ultimo is None:
+            continue
+        registro = REGISTERED_SOURCES_BY_ID[str(row["source"])]
+        if not registro.opcional:
+            paradas.append(
+                FuenteParada(nombre=registro.nombre.split(" — ")[0], ultimo_dato=ultimo.isoformat())
+            )
+    return paradas
+
+
 def _agregar_muestras_latencia(
     samples: Sequence[Mapping[str, object]],
 ) -> dict[str, tuple[int, int]]:
@@ -160,6 +209,10 @@ def _construir_freshness(
         is_backfill=is_backfill,
         has_started_at=bool(row.get("last_started_at")),
     )
+    ultimo_dato = _dato_parado(row, now=now)
+    if ultimo_dato is not None:
+        is_degraded = True
+        warning = f"La fuente no publica nada nuevo desde el {ultimo_dato:%d/%m/%Y}."
     return SourceFreshness(
         source=source,
         status=status,

@@ -53,7 +53,7 @@ def test_provider_for_nvidia_models():
 
     assert provider_for("deepseek-ai/deepseek-v4-flash-0731") == "nvidia"
     assert provider_for("nvidia/nemotron-3-super-120b-a12b") == "nvidia"
-    assert provider_for("nvidia/nemotron-3-ultra-550b-a55b") == "nvidia"
+    assert provider_for("nvidia/nemotron-3.5-super-vl-120b-a12b") == "nvidia"
     assert provider_for("meta/llama-3.1-70b-instruct") == "nvidia"
 
 
@@ -247,6 +247,8 @@ def test_retired_models_are_not_offered():
         # (issue #523). Si NVIDIA vuelve a servirlo, sacarlo de aquí es la
         # decisión consciente de devolverlo a la oferta.
         "nvidia/nemotron-3-super-120b-a12b",
+        # El mismo caso desde el 2026-12-20: listado y con 404 en el chat.
+        "nvidia/nemotron-3-ultra-550b-a55b",
     }
     en_uso = {
         *AVAILABLE_MODELS,
@@ -314,7 +316,10 @@ def test_stream_llm_response_dispatches_to_nvidia(monkeypatch):
 
         result = list(
             stream_llm_response(
-                "pregunta de prueba", [], model="nvidia/nemotron-3-ultra-550b-a55b", keywords=[]
+                "pregunta de prueba",
+                [],
+                model="nvidia/nemotron-3.5-super-vl-120b-a12b",
+                keywords=[],
             )
         )
 
@@ -643,8 +648,8 @@ def test_all_candidates_failed_raises_last_error(monkeypatch):
 def _con_segundo_nim(monkeypatch) -> None:
     """Pone un segundo NIM en la cadena, detrás del default.
 
-    La oferta real puede quedarse con un solo NIM (desde el 2026-10-21 solo
-    queda `nemotron-3-ultra`), y lo que estos tests miden es cómo trata la
+    La oferta real puede quedarse con un solo NIM (pasó del 2026-10-21 al
+    2026-12-21), y lo que estos tests miden es cómo trata la
     cadena a dos modelos del mismo proveedor, no qué catálogo hay hoy.
     """
     from llm import client

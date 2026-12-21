@@ -586,6 +586,7 @@ def test_el_informe_incluye_la_frescura_y_avisa() -> None:
 
 
 def test_el_informe_avisa_de_una_fuente_sin_datos_nuevos() -> None:
+    from observability import AlertLevel
     from scheduler.healthcheck import _incorporar_frescura_fuentes
 
     checks: list[dict[str, object]] = []
@@ -612,6 +613,8 @@ def test_el_informe_avisa_de_una_fuente_sin_datos_nuevos() -> None:
     notificar.assert_called_once()
     assert "placsp" in notificar.call_args.kwargs["body"]
     assert notificar.call_args.kwargs["sin_datos_nuevos"] == ["placsp"]
+    # PLACSP es el corpus: parada no se avisa como un complemento.
+    assert notificar.call_args.args[0] is AlertLevel.CRITICAL
 
 
 def test_no_poder_medir_la_frescura_no_tumba_el_informe() -> None:

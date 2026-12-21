@@ -44,7 +44,6 @@ const RECURSOS_PUBLICOS = [
   // difícil de ver desde dentro del producto.
   "/_vercel",
   "/favicon.ico",
-  "/spain-ccaa.json",
   "/robots.txt",
   "/sitemap",
   "/manifest.webmanifest",

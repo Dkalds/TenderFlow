@@ -1090,31 +1090,6 @@ body {
   stroke-dasharray: none;
 }
 
-/* Rótulos fijos de las CCAA en el mapa de coropletas: la tinta del tema con un
- * halo del color de fondo para que se lean sobre cualquier relleno. Con los
- * tokens y no con HSL copiados a mano, que ya se habían separado de la paleta. */
-.ccaa-label {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  pointer-events: none;
-  color: hsl(var(--foreground));
-  text-shadow:
-    0 0 3px hsl(var(--card)),
-    0 0 6px hsl(var(--card)),
-    0 1px 2px rgb(0 0 0 / 0.12);
-}
-.ccaa-label::before {
-  display: none !important;
-}
-.dark .ccaa-label {
-  text-shadow:
-    0 0 3px hsl(var(--background)),
-    0 0 6px hsl(var(--background)),
-    0 1px 2px rgb(0 0 0 / 0.4);
-}
-
 /*
  * Toasts (Sonner) con la piel de la app y sin `richColors`. Las cajas pastel
  * roja, verde y ámbar con su disco relleno son la demo de Sonner que se ve en

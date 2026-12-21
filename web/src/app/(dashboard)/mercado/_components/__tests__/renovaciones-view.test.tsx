@@ -191,8 +191,9 @@ describe("Renovaciones — los totales son del servidor", () => {
     pintar();
 
     // 4812 contratos con 3 filas en la tabla: el KPI describe la ventana
-    // entera, que es lo que el endpoint de resumen calcula.
-    expect(await screen.findByText("4812")).toBeInTheDocument();
+    // entera, que es lo que el endpoint de resumen calcula. Dos veces: el
+    // titular dice la misma cifra.
+    expect(await screen.findAllByText("4812")).toHaveLength(2);
     expect(screen.getByText("77")).toBeInTheDocument();
     expect(screen.queryByText("3")).not.toBeInTheDocument();
   });
@@ -219,7 +220,7 @@ describe("Renovaciones — lo que ya es tuyo", () => {
     expect(anticipar[0]).toHaveAccessibleName(/Evolutivo SAP de la diputación/);
 
     // Y el cruce no toca los KPIs: siguen siendo los del resumen.
-    expect(screen.getByText("4812")).toBeInTheDocument();
+    expect(screen.getAllByText("4812")).toHaveLength(2);
   });
 
   it("sin cruce disponible todas las filas vuelven a ofrecer «Anticipar»", async () => {

@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { nombreTecnologia } from "@/lib/tecnologias";
 
 /** Valor centinela del «sin filtro»: `Select` de Radix no admite `value=""`. */
 export const TODOS = "todos";
@@ -42,7 +43,7 @@ export function CarteraFiltros({
           <SelectItem value={TODOS}>Todas las tecnologías</SelectItem>
           {opciones.tecnologias.map((t) => (
             <SelectItem key={t} value={t}>
-              {t}
+              {nombreTecnologia(t)}
             </SelectItem>
           ))}
         </SelectContent>

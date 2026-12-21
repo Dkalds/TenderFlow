@@ -174,7 +174,10 @@ describe("AdjudicacionDetectada", () => {
     expect(screen.getByText(/Oferta presentada/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Marcar como retirada/ }));
-    expect(mutateAsync.mock.calls[0][0]).toMatchObject({ status: "withdrawn" });
+    expect(mutateAsync.mock.calls[0][0]).toMatchObject({
+      status: "withdrawn",
+      outcome_reason_code: "no_presentada",
+    });
   });
 
   it("sin propuesta del backend no preselecciona nada", () => {

@@ -25,6 +25,9 @@ export function usePrediccionBaja(licitacionId: string) {
       ),
     staleTime: 5 * 60 * 1000,
     retry: false,
+    // El 404 es lo normal en una de cada cuatro abiertas, y cada bloque dice
+    // qué le falta: sin toast encima.
+    meta: META_ERROR_EN_LINEA,
   });
 }
 

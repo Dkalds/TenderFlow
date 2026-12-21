@@ -10,7 +10,7 @@
  * lector de pantalla: la cifra va escrita al lado.
  */
 
-import { BarraPct } from "@/app/(dashboard)/competencia/_components/dibujos";
+import { BarraPct } from "@/components/console/dibujos";
 import { cn, formatNumber, formatPercent } from "@/lib/utils";
 
 /** Puntos que caben en una fila de celda; el resto se dice en texto. */

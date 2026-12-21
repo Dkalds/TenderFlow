@@ -6,7 +6,7 @@ tags: [status, generado]
 
 <!-- generado por scripts/gen_status.py — no editar a mano -->
 
-Generado: 2026-12-02
+Generado: 2026-12-21
 
 ## Paridad de planos de orquestación (ADR-012)
 
@@ -67,9 +67,9 @@ Generado: 2026-12-02
 
 ## Superficie de la API
 
-**316 endpoints** expuestos.
+**317 endpoints** expuestos.
 
-Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **24** (`scripts/check_api_surface.py`).
+Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **25** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -229,6 +229,7 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/licitaciones/{id_externo:path}/guion.pdf` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/historial-propio` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/marco` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/memoria.docx` |
 | POST | `/api/v1/licitaciones/{id_externo:path}/reportes` |
 | POST | `/api/v1/licitaciones/{id_externo:path}/resumen` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/similares` |

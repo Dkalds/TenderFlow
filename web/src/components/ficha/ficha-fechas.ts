@@ -87,7 +87,7 @@ const ETIQUETAS: Record<Exclude<ClaveHito, "hoy">, string> = {
  * menos de dos fechas reales no hay calendario que dibujar y devuelve `[]`.
  */
 export function hitosDelExpediente(
-  licitacion: Pick<LicitacionDetail, "fecha_publicacion" | "fecha_limite" | "fecha_inicio" | "fecha_fin">,
+  licitacion: Partial<Pick<LicitacionDetail, "fecha_publicacion" | "fecha_limite" | "fecha_inicio" | "fecha_fin">>,
   ahora: Date = new Date(),
 ): Hito[] {
   const fuentes: [Exclude<ClaveHito, "hoy">, string | null | undefined][] = [

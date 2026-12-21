@@ -547,6 +547,14 @@ class TestNormalizeAndValidateUpdate:
                 en_submitted, {"status": "lost"}, organization_id=7
             )
 
+        # Un motivo que solo es de retirada no explica una pérdida.
+        with pytest.raises(pursuits_svc.PursuitValidationError, match="motivo codificado"):
+            pursuits_svc._normalize_and_validate_update(
+                en_submitted,
+                {"status": "lost", "outcome_reason_code": "sin_capacidad"},
+                organization_id=7,
+            )
+
         # Perder con motivo codificado válido sella cierre; borrar el código luego falla.
         perdida = pursuits_svc._normalize_and_validate_update(
             en_submitted,

@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatCompactCurrency, formatNumber, truncate } from "@/lib/utils";
 
 import type { FilaAlianza } from "../_hooks/utes-series";
-import { BarraPct } from "./dibujos";
+import { BarraPct } from "@/components/console/dibujos";
 
 /** Caracteres del nombre que caben en el título junto a «Ver todas». */
 const LARGO_EN_TITULO = 24;

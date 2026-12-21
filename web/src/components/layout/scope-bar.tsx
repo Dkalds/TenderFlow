@@ -6,6 +6,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AmbitoIntro } from "@/components/layout/ambito-intro";
+import { FranjaFuentesParadas } from "@/components/layout/franja-fuentes-paradas";
 import { BarraConAmbito, BarraSinAmbito } from "@/components/layout/scope-barras";
 import { BarraAmbitoMovil } from "@/components/layout/scope-movil";
 import { chipsDelAmbito } from "@/components/layout/scope-chips";
@@ -103,7 +104,7 @@ export function ScopeBar() {
   const filterParams = useFilterParams();
   const activeCount = Object.keys(filterParams).length;
   const setCommandOpen = useUiStore((s) => s.setCommandOpen);
-  const { relative } = useDataFreshness();
+  const { relative, fuentesParadas } = useDataFreshness();
   const { canUndo, canRedo, undo, redo } = useScopeHistory();
   const [editorOpen, setEditorOpen] = React.useState(false);
   // La búsqueda se teclea aquí y llega a la URL con retraso. Vive en la barra,
@@ -283,14 +284,13 @@ export function ScopeBar() {
               propia exportación con el corte de esa sección, y dos botones con la
               misma etiqueta a cuatro dedos de distancia no se distinguen. Este
               saca lo que gobierna esta barra — el ámbito activo. Sin ámbito, el
-              rótulo de siempre. La talla es la de la consola (`sm`), la misma
-              que «Buscar». */}
+              rótulo de siempre. */}
           <ExportarDiferido label={filtersApply ? "Exportar ámbito" : undefined} extraParams={cierreExport} />
           <CampanaDiferida />
         </div>
       </header>
-      {/* Primer uso: qué es esta barra. Solo en la rama con ámbito, que es
-          donde hay algo que explicar; se cierra una vez por navegador. */}
+      <FranjaFuentesParadas fuentes={fuentesParadas} />
+      {/* Primer uso: qué es esta barra. Se cierra una vez por navegador. */}
       {filtersApply && <AmbitoIntro />}
       {/* Detrás de la franja: el borde separa el cromo de lo que se desplaza
           en `#main-content`, y mientras la franja se ve el cromo acaba en ella. */}

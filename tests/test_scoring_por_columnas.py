@@ -362,6 +362,7 @@ def _get_scoring_por_filas(
                 band=band,
                 risk_flags=flags,
                 desglose=desglose,
+                pesos={dim: ctx.weights.get(dim, 0) for dim in desglose if dim != "riesgo"},
                 explicacion=explicacion,
             )
         )

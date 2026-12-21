@@ -19,6 +19,8 @@ import {
 import { ALTO_MAPA } from "@/components/charts/alturas";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CAJA_TOOLTIP } from "@/components/charts/chart-tooltip";
+import { ladosDe, sinChoques } from "@/components/charts/cuadrantes";
+import { etiquetaBurbuja } from "@/components/charts/etiqueta-burbuja";
 import { formatCompactCurrency, formatCurrency, formatNumber } from "@/lib/utils";
 import { CHART_SERIES } from "@/lib/chart-colors";
 
@@ -88,6 +90,7 @@ export function OrganosMapaChart({
 }) {
   // Una mediana de 0 no tiene sitio en un eje logarítmico.
   const conMedianas = medianaCount != null && medianaImporte != null && medianaCount > 0 && medianaImporte > 0;
+  const colocados = sinChoques(puntos, ({ count, importe }) => ({ x: Math.log10(count), y: Math.log10(importe) }));
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={ALTO_MAPA}>
@@ -120,30 +123,26 @@ export function OrganosMapaChart({
           {conMedianas && (
             <>
               <ReferenceArea
-                x1={medianaCount}
-                y1={medianaImporte}
+                {...ladosDe("arribaDerecha", medianaCount, medianaImporte)}
                 fill={CHART_SERIES[0]}
                 fillOpacity={0.06}
                 stroke="none"
                 label={{ value: "Grandes compradores", position: "insideTopRight", fontSize: 11, className: "fill-primary" }}
               />
               <ReferenceArea
-                x2={medianaCount}
-                y1={medianaImporte}
+                {...ladosDe("arribaIzquierda", medianaCount, medianaImporte)}
                 fillOpacity={0}
                 stroke="none"
                 label={{ value: "Pocos contratos, de importe alto", position: "insideTopLeft", ...ETIQUETA_CUADRANTE }}
               />
               <ReferenceArea
-                x1={medianaCount}
-                y2={medianaImporte}
+                {...ladosDe("abajoDerecha", medianaCount, medianaImporte)}
                 fillOpacity={0}
                 stroke="none"
                 label={{ value: "Muchos contratos, de importe bajo", position: "insideBottomRight", ...ETIQUETA_CUADRANTE }}
               />
               <ReferenceArea
-                x2={medianaCount}
-                y2={medianaImporte}
+                {...ladosDe("abajoIzquierda", medianaCount, medianaImporte)}
                 fillOpacity={0}
                 stroke="none"
                 label={{ value: "Compradores ocasionales", position: "insideBottomLeft", ...ETIQUETA_CUADRANTE }}
@@ -169,7 +168,7 @@ export function OrganosMapaChart({
             }}
           />
           <Scatter
-            data={puntos}
+            data={colocados}
             shape="circle"
             legendType="none"
             className="cursor-pointer"
@@ -179,7 +178,7 @@ export function OrganosMapaChart({
               if (organo) onOrganoClick(organo);
             }}
           >
-            <LabelList dataKey="etiqueta" position="right" fontSize={11} className="fill-foreground" />
+            <LabelList dataKey="etiqueta" content={etiquetaBurbuja(colocados)} />
             {puntos.map((punto) => (
               <Cell
                 key={punto.organo}

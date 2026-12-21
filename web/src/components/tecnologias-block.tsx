@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTecnologias } from "@/hooks/use-tecnologias";
 import type { Schemas } from "@/lib/api-types";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn } from "@/lib/utils";
 
 type TecnologiaDetalle = Schemas["TecnologiaDetalle"];
@@ -43,7 +44,7 @@ function TecnologiaRow({ item }: { item: TecnologiaDetalle }) {
       >
         <div className="flex min-w-0 items-center gap-2">
           <Cpu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="truncate text-tf-body font-medium">{item.tecnologia}</span>
+          <span className="truncate text-tf-body font-medium">{nombreTecnologia(item.tecnologia)}</span>
           <div className="flex shrink-0 gap-1">
             {origenes(item).map((o) => (
               <Badge key={o} size="sm">

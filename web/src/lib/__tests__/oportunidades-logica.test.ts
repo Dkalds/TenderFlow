@@ -11,6 +11,7 @@ import {
   etiquetaMotivo,
   pideCodificar,
   repartoPerdidas,
+  repartoRetiradas,
 } from "@/lib/motivos-perdida";
 import { fechaCorta, textoAdjudicacion } from "@/lib/adjudicacion-prevista";
 import {
@@ -75,6 +76,15 @@ describe("F3.1 — motivos de pérdida", () => {
       estado: "publicable",
       filas,
     });
+  });
+
+  it("las retiradas cuentan aparte, con su propio total", () => {
+    const metrics: PursuitMetrics = {
+      ...METRICS,
+      oportunidades_por_estado: [{ estado: "withdrawn", n: 2, importe_eur: 0, sin_importe: 0 }],
+    };
+    expect(repartoRetiradas(metrics)).toEqual({ estado: "insuficiente", perdidas: 2, minimo: 5 });
+    expect(etiquetaMotivo("sin_capacidad")).toBe("Sin capacidad");
   });
 });
 

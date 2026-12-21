@@ -27,6 +27,7 @@ import {
   useOrganizationSettings,
   useUpdateOrganizationSettings,
 } from "@/hooks/use-organization-settings";
+import { nombreTecnologia } from "@/lib/tecnologias";
 
 export function TecnologiasOrganizacionCard({
   organizationId,
@@ -86,9 +87,9 @@ export function TecnologiasOrganizacionCard({
                   checked={seleccion.includes(familia)}
                   disabled={!puedeEditar}
                   onCheckedChange={() => alternar(familia)}
-                  aria-label={familia}
+                  aria-label={nombreTecnologia(familia)}
                 />
-                {familia}
+                {nombreTecnologia(familia)}
               </label>
             ))}
           </div>

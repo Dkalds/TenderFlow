@@ -79,7 +79,9 @@ export const CONTENIDO: ContenidoLanding = {
   ctaPrimario: "Solicita acceso",
   ctaSecundario: "Cómo funciona",
 
-  notaFuentes: "Fuentes oficiales: PLACSP cada cuatro horas, TED y los canales de Galicia y Euskadi.",
+  // «A diario» y no «cada cuatro horas»: es el cron pedido, pero GitHub lo
+  // retrasa y se salta pasadas (de una a cinco al día en diciembre de 2026).
+  notaFuentes: "Fuentes oficiales: PLACSP a diario, TED y los canales de Galicia y Euskadi.",
 
   ultimosTitulo: "Últimos anuncios publicados",
   ultimosFecha: "El más reciente:",
@@ -160,7 +162,7 @@ export const CONTENIDO: ContenidoLanding = {
       h2: "Un radar tecnológico, no un censo de toda la contratación pública",
       parrafos: [
         "Solo entra el expediente con señal de tecnología enterprise, marcado con el motivo por el que entró. Comparar precios y competencia exige un mercado acotado: en un índice general esas comparaciones no significan nada.",
-        "La fuente principal es la Plataforma de Contratación del Sector Público, que se consulta cada cuatro horas; TED y los canales de Galicia y Euskadi añaden descubrimiento reciente, no histórico completo.",
+        "La fuente principal es la Plataforma de Contratación del Sector Público, que se consulta a diario; TED y los canales de Galicia y Euskadi añaden descubrimiento reciente, no histórico completo.",
       ],
       bullets: [
         "Datos de fuentes oficiales, reutilizados al amparo de la Ley 37/2007. No es tiempo real, y no sustituye a consultar la fuente antes de presentar una oferta.",

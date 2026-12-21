@@ -155,6 +155,40 @@ test("una oportunidad va del Radar a la oferta en preparación, abriendo en su c
   ).toHaveCount(0);
 });
 
+test("el comité ve la oportunidad a pantalla completa y decide sin salir de ella", async ({ page }) => {
+  // CU-40
+  test.setTimeout(60_000);
+  await page.goto("/radar");
+  const fila = await seleccionarFilaDelRadar(page, TITULO);
+  await fila.getByRole("button", { name: "Abrir", exact: true }).click();
+  await page.waitForURL(/\/oportunidades\/\d+$/);
+  const rutaFicha = new URL(page.url()).pathname;
+
+  const presentar = page.getByRole("button", { name: "Presentar" });
+  await presentar.click();
+  const sala = page.getByRole("dialog", { name: TITULO });
+  await expect(sala.getByText("¿Se cumple lo que pide?")).toBeVisible();
+  await expect(sala.getByText("¿Contra quién?")).toBeVisible();
+  await expect(sala.getByText("¿A qué precio?")).toBeVisible();
+  await expect(sala.getByText("No se pudo cargar")).toHaveCount(0);
+
+  // El editor de la decisión es un popover: vive fuera del diálogo en el DOM.
+  await sala.getByRole("button", { name: "Decidir ahora" }).click();
+  await page.getByRole("button", { name: "GO", exact: true }).last().click();
+  await page.getByLabel("Motivo de la decisión").last().fill(MOTIVO);
+  const decidida = await escritura(page, "PATCH", rutaApi(rutaFicha), () =>
+    page.getByRole("button", { name: "Guardar decisión" }).last().click(),
+  );
+  expect(decidida.status(), "PATCH de la decisión").toBe(200);
+  await expect(sala.getByText(MOTIVO)).toBeVisible();
+  await expect(sala.getByRole("button", { name: "Decidir ahora" })).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await expect(sala).toHaveCount(0);
+  await expect(presentar).toBeFocused();
+  await esperarFase(page, "Preparando oferta");
+});
+
 /** `/oportunidades/7` → la ruta de la API que escribe esa oportunidad. */
 function rutaApi(rutaFicha: string): RegExp {
   const id = rutaFicha.split("/").pop();

@@ -44,7 +44,7 @@ class PliegosSettings(BaseSettings):
     # salir del catálogo (issue #523). La variable de repo del mismo nombre, si
     # existe, pisa este default en pliegos.yml: al cambiarlo, revisar también
     # `gh variable list`.
-    PLIEGO_FACTS_MODEL: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    PLIEGO_FACTS_MODEL: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
     # Tamaños de lote por fase del job scheduler/jobs/documentos_embeddings.py.
     # pliegos.yml propaga REDIS_URL desde el secret del mismo nombre; si el
     # secret no está definido, el gate de presupuesto LLM arranca de 0 en cada

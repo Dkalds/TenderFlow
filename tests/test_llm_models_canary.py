@@ -157,11 +157,11 @@ def test_canary_modelo_listado_con_chat_404_falla_nombrandolo(_con_key: None):
     ):
         result = run()
 
-    assert result["missing"] == [nim[0]]
-    assert result["unserved"] == [nim[0]]
+    assert result["missing"] == nim
+    assert result["unserved"] == nim
     final = log.error.call_args_list[-1]
     assert final.args[0] == "llm_models_canary_models_missing"
-    assert final.kwargs["models"] == [nim[0]]
+    assert final.kwargs["models"] == nim
     assert all(c.args[0] != "llm_models_canary_ok" for c in log.info.call_args_list)
 
 
@@ -176,7 +176,7 @@ def test_canary_chat_410_cuenta_igual_que_404(_con_key: None):
     ):
         result = run()
 
-    assert result["unserved"] == [nim[0]]
+    assert result["unserved"] == nim
 
 
 def test_canary_stream_vacio_es_inconcluso_no_ausente(_con_key: None):

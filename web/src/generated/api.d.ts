@@ -3259,6 +3259,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/licitaciones/{id_externo}/memoria.docx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Plantilla de la memoria técnica en Word (del guion ya generado; no llama al LLM)
+         * @description Un apartado por criterio con la guía y el hueco para redactar (D33: sin prosa).
+         *
+         *     Mismas reglas que ``guion.pdf``: sale del guion ya generado, nunca genera, y
+         *     lleva las citas de los documentos de la organización activa.
+         */
+        get: operations["get_memoria_docx_api_v1_licitaciones__id_externo__memoria_docx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licitaciones/{id_externo}/reportes": {
         parameters: {
             query?: never;
@@ -6849,7 +6872,7 @@ export interface components {
             /**
              * Model
              * @description Modelo LLM a usar. Ver /api/v1/ask/models para modelos disponibles.
-             * @default nvidia/nemotron-3-ultra-550b-a55b
+             * @default nvidia/nemotron-3.5-super-vl-120b-a12b
              */
             model: string;
             /**
@@ -9728,10 +9751,20 @@ export interface components {
              * @enum {string}
              */
             estado: "identified" | "qualifying" | "go_no_go" | "preparing" | "submitted" | "won" | "lost" | "withdrawn";
+            /**
+             * Importe Eur
+             * @default 0
+             */
+            importe_eur: number;
             /** N */
             n: number;
             /** Proximo Cierre */
             proximo_cierre?: string | null;
+            /**
+             * Sin Importe
+             * @default 0
+             */
+            sin_importe: number;
         };
         /**
          * Etiqueta
@@ -10419,6 +10452,16 @@ export interface components {
             nombre: string;
             /** Source Id */
             source_id: string;
+        };
+        /**
+         * FuenteParada
+         * @description Una fuente que ha dejado de publicar, dicha para quien mira los datos.
+         */
+        FuenteParada: {
+            /** Nombre */
+            nombre: string;
+            /** Ultimo Dato */
+            ultimo_dato: string;
         };
         /**
          * FunnelStep
@@ -11186,6 +11229,8 @@ export interface components {
         };
         /** LastExtraction */
         LastExtraction: {
+            /** Fuentes Paradas */
+            fuentes_paradas?: components["schemas"]["FuenteParada"][];
             /** Last Extraction */
             last_extraction: string | null;
         };
@@ -13081,7 +13126,7 @@ export interface components {
         };
         /**
          * PerdidaPorMotivo
-         * @description Cuántas veces se perdió por un motivo, y qué parte del total es.
+         * @description Cuántas veces se perdió (o se retiró) por un motivo, y qué parte del total es.
          */
         PerdidaPorMotivo: {
             /** Motivo */
@@ -14438,7 +14483,7 @@ export interface components {
             /** Outcome Reason */
             outcome_reason?: string | null;
             /** Outcome Reason Code */
-            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
             /** Responsible Name */
             responsible_name?: string | null;
             /** Responsible User Id */
@@ -14563,6 +14608,8 @@ export interface components {
             /** Pursuits Won */
             pursuits_won: number;
             radar_quality?: components["schemas"]["RadarQuality"] | null;
+            /** Retiradas Por Motivo */
+            retiradas_por_motivo?: components["schemas"]["PerdidaPorMotivo"][];
             /**
              * Unidad De Conteo
              * @default oportunidad
@@ -14632,7 +14679,7 @@ export interface components {
             /** Outcome Reason */
             outcome_reason?: string | null;
             /** Outcome Reason Code */
-            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
             /** Responsible Name */
             responsible_name?: string | null;
             /** Responsible User Id */
@@ -14749,7 +14796,7 @@ export interface components {
             /** Outcome Reason */
             outcome_reason?: string | null;
             /** Outcome Reason Code */
-            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
+            outcome_reason_code?: ("precio" | "tecnica" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | ("no_encaja" | "sin_capacidad" | "sin_rentabilidad" | "sin_socio" | "rival_instalado" | "solvencia" | "plazo" | "desierto_o_anulado" | "no_presentada" | "otro") | null;
             /** Responsible User Id */
             responsible_user_id?: number | null;
             /** Status */
@@ -15500,7 +15547,7 @@ export interface components {
             /**
              * Model
              * @description Modelo LLM a usar. Ver /api/v1/ask/models para modelos disponibles.
-             * @default nvidia/nemotron-3-ultra-550b-a55b
+             * @default nvidia/nemotron-3.5-super-vl-120b-a12b
              */
             model: string;
         };
@@ -15779,6 +15826,10 @@ export interface components {
             ml_tech_principal?: string | null;
             /** Organo Contratacion */
             organo_contratacion?: string | null;
+            /** Pesos */
+            pesos?: {
+                [key: string]: number;
+            };
             /** Procedimiento */
             procedimiento?: string | null;
             /** Risk Flags */
@@ -26269,6 +26320,71 @@ export interface operations {
                 };
             };
             /** @description No encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_memoria_docx_api_v1_licitaciones__id_externo__memoria_docx_get: {
+        parameters: {
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id_externo: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El documento de Word */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": unknown;
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description No hay guion generado para el estado vigente del pliego */
             404: {
                 headers: {
                     [name: string]: unknown;

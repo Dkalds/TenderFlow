@@ -84,7 +84,8 @@ export function TarjetasDireccion({
         Cifras del periodo
       </h2>
       <ul
-        className={cn(REJILLA_DATOS, "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4")}
+        // Una sola cifra (aún sin cierres) ocupa la fila: el hueco de las otras tres se vería gris.
+        className={cn(REJILLA_DATOS, "grid-cols-1", tarjetas.length > 1 && "sm:grid-cols-2 xl:grid-cols-4")}
         aria-label="Cifras de dirección"
       >
         {tarjetas.map((tarjeta) => (

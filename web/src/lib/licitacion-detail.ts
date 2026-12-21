@@ -57,5 +57,7 @@ export interface LicitacionDetail {
   /** Banda del scoring (`Caliente|Atractiva|Tibia|Descarte`), si ya llegó. */
   band?: string | null;
   score_desglose?: Record<string, number>;
+  /** Puntos máximos de cada dimensión del desglose. */
+  score_pesos?: Record<string, number>;
   risk_flags?: string[];
 }

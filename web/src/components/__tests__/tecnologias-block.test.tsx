@@ -82,7 +82,7 @@ describe("TecnologiasBlock", () => {
     withData("L1", RESULT, <TecnologiasBlock licitacionId="L1" />);
     expect(screen.getByText("Tecnologías")).toBeInTheDocument();
     expect(screen.getByText("SAP")).toBeInTheDocument();
-    expect(screen.getByText("META4")).toBeInTheDocument();
+    expect(screen.getByText("Meta4")).toBeInTheDocument();
     // SAP: detectada en título + ML
     expect(screen.getAllByText("título")).toHaveLength(1);
     expect(screen.getAllByText("ML")).toHaveLength(1);
@@ -93,7 +93,7 @@ describe("TecnologiasBlock", () => {
   it("expands keyword evidence on click for pliego-only detections", () => {
     withData("L1", RESULT, <TecnologiasBlock licitacionId="L1" />);
 
-    const meta4Button = screen.getByRole("button", { name: /META4/ });
+    const meta4Button = screen.getByRole("button", { name: /Meta4/ });
     expect(screen.queryByText(/meta4, recursos humanos/)).not.toBeInTheDocument();
 
     fireEvent.click(meta4Button);

@@ -35,7 +35,6 @@ import {
   cuentaKeys,
   documentosKeys,
   empresasKeys,
-  estaticosKeys,
   gobiernoOrgKeys,
   etiquetaKeys,
   featureFlagKeys,
@@ -410,11 +409,6 @@ const FABRICAS: readonly Fabrica[] = [
       { nombre: "renovacionesKeys.lista", clave: renovacionesKeys.lista(6, "SAP") },
       { nombre: "renovacionesKeys.resumen", clave: renovacionesKeys.resumen(6, "SAP") },
     ],
-  },
-  {
-    nombre: "estaticosKeys",
-    raiz: estaticosKeys.all,
-    miembros: [{ nombre: "estaticosKeys.geoCcaa", clave: estaticosKeys.geoCcaa }],
   },
   {
     nombre: "gobiernoOrgKeys",

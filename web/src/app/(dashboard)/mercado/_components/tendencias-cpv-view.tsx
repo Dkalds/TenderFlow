@@ -16,6 +16,8 @@ import {
 } from "./tendencias-cpv-graficos";
 import { TendenciasCpvSelector } from "./tendencias-cpv-selector";
 import { TendenciasCpvTabla } from "./tendencias-cpv-tabla";
+import { TitularVista } from "./titular-vista";
+import { titularCpv } from "./titulares";
 
 export default function TendenciasCpvView() {
   const {
@@ -44,12 +46,11 @@ export default function TendenciasCpvView() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="sr-only">Tendencias por CPV</h1>
-        <p className="text-tf-meta text-muted-foreground">
-          Cómo evoluciona el importe de cada código CPV.
-        </p>
-      </div>
+      <TitularVista
+        nombre="Tendencias por CPV"
+        titular={isLoading ? null : titularCpv(topCpvs[0])}
+        pregunta="Cómo evoluciona el importe de cada CPV"
+      />
 
       <TendenciasCpvSelector
         allCpvs={allCpvs}

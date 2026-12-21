@@ -8,11 +8,14 @@ import { COLUMNS } from "./detalle-columnas";
 /** Botón de filtro cruzado: CCAA y Tecnología filtran el ámbito al pulsarlos. */
 export function FiltroCruzado({
   valor,
+  texto = valor,
   activo,
   onToggle,
   className,
 }: {
   valor: string;
+  /** Lo que se lee, si no es el propio valor (los códigos de tecnología). */
+  texto?: string;
   activo: boolean;
   onToggle: (valor: string) => void;
   className: string;
@@ -22,7 +25,7 @@ export function FiltroCruzado({
       <TooltipTrigger asChild>
         <button
           type="button"
-          aria-label={`Filtrar por ${valor}`}
+          aria-label={`Filtrar por ${texto}`}
           aria-pressed={activo}
           onClick={(event) => {
             event.stopPropagation();
@@ -30,10 +33,10 @@ export function FiltroCruzado({
           }}
           className={className}
         >
-          {valor}
+          {texto}
         </button>
       </TooltipTrigger>
-      <TooltipContent>{`Filtrar por ${valor}`}</TooltipContent>
+      <TooltipContent>{`Filtrar por ${texto}`}</TooltipContent>
     </Tooltip>
   );
 }

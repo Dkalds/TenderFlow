@@ -12,7 +12,7 @@ import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio"
 import { FichaMarco } from "@/components/ficha/ficha-marco";
 import { FichaModificaciones } from "@/components/ficha/ficha-modificaciones";
 import { FichaNovedades } from "@/components/ficha/ficha-novedades";
-import { FichaRequisitos } from "@/components/ficha/ficha-requisitos";
+import { FichaComoSeAdjudica, FichaRequisitos } from "@/components/ficha/ficha-requisitos";
 import { FichaSimilares } from "@/components/ficha/ficha-similares";
 import { FichaCalendario, FichaCampos } from "@/components/ficha/ficha-campos";
 import {
@@ -99,22 +99,14 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
     >
       <header className="flex flex-col gap-2">
         <FichaEstado licitacion={l} />
-        <div className="flex flex-wrap items-start gap-x-8 gap-y-3">
-          <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-1.5">
-            <h2 id={idTitulo} className="font-display text-tf-title font-semibold text-pretty">
-              {l.titulo ?? l.id_externo}
-            </h2>
-            <FichaOrgano licitacion={l} className="text-sm" />
-          </div>
-          {/* En móvil el enlace al portal baja a la barra fija del pie, al
-              alcance del pulgar; aquí se queda en escritorio. */}
-          <FichaAcciones
-            licitacion={l}
-            conFuente
-            claseFuente="max-md:hidden"
-            className="flex-[1_1_320px] md:justify-end"
-          />
-        </div>
+        <h2 id={idTitulo} className="font-display text-tf-title font-semibold text-pretty">
+          {l.titulo ?? l.id_externo}
+        </h2>
+        <FichaOrgano licitacion={l} className="text-sm" />
+        {/* En su propia fila: al lado del título, las nueve acciones se
+            apilaban en cuatro filas de dos. En móvil el enlace al portal baja a
+            la barra fija del pie, al alcance del pulgar. */}
+        <FichaAcciones licitacion={l} conFuente claseFuente="max-md:hidden" className="mt-1.5" />
       </header>
 
       <FichaCifras licitacion={l} columnas={5} />
@@ -179,6 +171,10 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
                 <FichaPuntuacion licitacion={l} />
               </Panel>
             )}
+            {/* Con qué se gana, antes de contra quién. Calla sin pesos publicados. */}
+            <Panel className="empty:hidden">
+              <FichaComoSeAdjudica licitacionId={l.id_externo} className="border-0 p-0" />
+            </Panel>
             {/* Solo en un marco, un SDA o un contrato basado: ahí los que
                 compiten son los admitidos, y va antes que la estimación. */}
             <Panel className="empty:hidden">
@@ -197,7 +193,7 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
               </div>
             </Panel>
             <Panel>
-              <FichaSimilares licitacionId={l.id_externo} />
+              <FichaSimilares licitacionId={l.id_externo} importe={l.importe} />
             </Panel>
           </section>
 

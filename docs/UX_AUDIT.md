@@ -714,9 +714,9 @@ src/__tests__/voz-de-la-interfaz.test.ts` (6 casos).
   con los textos de su fuente. Faltan los tokens `--brand`/`--brand-ink`, iguales
   en los dos temas y medidos por contraste, el favicon y un lockup con Fraunces
   local para Satori.
-- **F24, el sello de puntuación** (cifra, banda y mecha en un solo dibujo). Está
-  el chip de banda único, `ChipBanda`; el sello entero no cabe en la columna de
-  46 px del Radar sin ensanchar la rejilla.
+- ~~**F24, el sello de puntuación.**~~ ✅ 2026-12-21: cifra, banda y huella
+  (`HuellaScore`, una barra por dimensión contra su máximo, `ScoredOpportunity.pesos`)
+  caben en la columna del Radar sin tocar la rejilla.
 - **D8, «Ops y Admin»** (`lib/console-spaces.ts`, `ops/layout.tsx` y
   `ops/__tests__/views-shared.test.tsx`). El rail acabó en 84 px, no en ~72: a
   76 «Oportunidades» (77 px a 11 px) salía «Oportunidad…», y a 84 quedan 81 px
@@ -1388,3 +1388,25 @@ avisaban de nada. El dueño pidió implementarla entera. Lo que cambió:
   retira: la puerta es la composición editorial y el formulario, sin fondo en
   movimiento. Sus tests se borraron con ella y `login/page.test.tsx` fija que
   no vuelva un `canvas`.
+
+## Más dato dibujado, el mismo color (2026-12-21)
+
+El dueño pidió una aplicación «mucho más visual». La regla de «Un acento, una
+tinta» sigue: lo que crece es el dato dibujado, no la paleta.
+
+- **Mapa por comunidades propio** (`web/src/components/charts/mapa-espana.tsx`),
+  en Mercado, en la portada y en el índice público, con los contornos generados
+  por `web/scripts/gen-contornos-ccaa.mjs`. Sustituye al mapa de Leaflet.
+- **Radar y ficha dibujan** la puntuación, el plazo y el reparto de ofertas con
+  los primitivos de `web/src/components/console/dibujos.tsx`. Una barra nueva
+  sale de ahí, sin atributo `style` (la CSP no lo permite).
+- **Oportunidades se lee como embudo**, y retirar una pide su propia causa.
+- **Cada vista de Mercado empieza por su conclusión**, compuesta con las cifras
+  que ya da la API. Clusters y proyectos, experimentales, siguen sin titular.
+- **Vista de presentación de la oportunidad** (CU-40): una pantalla para el
+  comité, con la decisión en el pie. No tiene datos propios; lo que falta dice
+  por qué falta. Va en un `next/dynamic`, fuera del First Load de la ficha.
+- **Aviso de fuente parada** en la consola: si una fuente deja de publicar, se
+  dice en vez de enseñar una lista que parece al día.
+
+Se deja como estaba: los `<select>` nativos y la tira de cierres del Radar.

@@ -3,7 +3,9 @@
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { HuellaScore } from "@/components/huella-score";
 import { ScoreDesglose } from "@/components/score-desglose";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, daysLeft, formatCompactCurrency } from "@/lib/utils";
 import type { RadarTender } from "@/hooks/use-radar";
 import { RadarAcciones } from "./radar-acciones";
@@ -70,7 +72,7 @@ export function RadarFila({
 }) {
   const days = daysLeft(tender.fecha_limite);
   const urg = urgency(days);
-  const tech = tender.tecnologia ?? tender.ml_tech_principal ?? null;
+  const tech = nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal);
 
   return (
     <div
@@ -157,10 +159,16 @@ export function RadarFila({
               }
               className="focus-visible:ring-ring relative z-10 flex flex-none cursor-pointer flex-col items-start gap-0.5 rounded-sm focus-visible:ring-2 focus-visible:outline-none"
             >
+              {/* Cifra y huella en la misma línea: caben en los 52 px de la
+                  columna, así que la rejilla no cambia. */}
               <span
-                className={cn("tf-tnum text-tf-lede font-semibold leading-none", claseTextoBanda(tender.band))}
+                className={cn(
+                  "tf-tnum flex items-center gap-1 text-tf-lede font-semibold leading-none",
+                  claseTextoBanda(tender.band),
+                )}
               >
                 {tender.score != null ? Math.round(tender.score) : "—"}
+                <HuellaScore desglose={tender.desglose} pesos={tender.pesos} className="flex-none" />
               </span>
               {/* La banda en frase y a 11 px, como el chip del inspector. Fue
                   «s/p» y luego un rótulo en versal de 8 px: un código que nadie
@@ -175,6 +183,7 @@ export function RadarFila({
             <p className="mb-2.5 text-tf-meta font-semibold">Cómo se compone esta puntuación</p>
             <ScoreDesglose
               desglose={tender.desglose}
+              pesos={tender.pesos}
               riesgos={tender.risk_flags}
               explicacion={tender.explicacion}
               afinidadOrigen={afinidadOrigen}

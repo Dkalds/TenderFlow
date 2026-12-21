@@ -99,8 +99,7 @@ export function criteriosConPeso(datos: CondicionesOficiales | undefined) {
 }
 
 /**
- * «Cómo se adjudica»: el reparto de los criterios en una barra, para el
- * inspector. Es un resumen de `FichaRequisitos`, no otra fuente: comparte su
+ * «Cómo se adjudica»: el reparto de los criterios en una barra. Es un resumen de `FichaRequisitos`, no otra fuente: comparte su
  * consulta, así que no cuesta una petición más. Calla mientras carga, si falla
  * o si no hay pesos: el detalle completo y su error están en Requisitos.
  */

@@ -23,6 +23,8 @@ import {
 } from "./tendencias-graficos";
 import { TendenciasHeatmap } from "./tendencias-heatmap";
 import { TendenciasKpis } from "./tendencias-kpis";
+import { TitularVista } from "./titular-vista";
+import { titularTiempo } from "./titulares";
 
 export default function TendenciasView() {
   const {
@@ -53,9 +55,14 @@ export default function TendenciasView() {
 
   return (
     <div className="space-y-4">
-      {/* Sin frase propia: la cabecera de Mercado ya dice qué se mide, y
-          aquí la repetía con otras palabras. */}
-      <h1 className="sr-only">Tendencias</h1>
+      <TitularVista
+        nombre="Tendencias"
+        titular={isLoading ? null : titularTiempo(yoyCount)}
+        pregunta="Cuándo se licita en el ámbito actual"
+        detalle={
+          isLoading || yoyCount == null ? undefined : "Últimos 365 días frente a los 365 anteriores, en número de licitaciones."
+        }
+      />
 
       <TendenciasKpis
         totalCount={totalCount}

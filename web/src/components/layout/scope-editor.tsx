@@ -16,6 +16,7 @@ import { estadoLabel } from "@/lib/estados";
 import { useFilters } from "@/lib/filters";
 import type { GlobalFilterKey } from "@/lib/navigation";
 import { useSearchHistory } from "@/lib/search-history";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, diaISO, diaISOEnDias } from "@/lib/utils";
 
 /**
@@ -190,6 +191,7 @@ export function ScopeEditor({
             onChange={filters.setTecnologias}
             placeholder={singleTecnologia ? "Todas" : "Añadir tecnología…"}
             single={singleTecnologia}
+            optionLabel={nombreTecnologia}
           />
         </div>
       )}

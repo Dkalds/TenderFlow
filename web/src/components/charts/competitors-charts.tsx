@@ -18,6 +18,8 @@ import {
 import { ALTO_MAPA_COMPETIDORES } from "@/components/charts/alturas";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CAJA_TOOLTIP } from "@/components/charts/chart-tooltip";
+import { ladosDe, sinChoques, type Cuadrante } from "@/components/charts/cuadrantes";
+import { etiquetaBurbuja } from "@/components/charts/etiqueta-burbuja";
 import type { Schemas } from "@/lib/api-types";
 import { CHART_SERIES } from "@/lib/chart-colors";
 import { formatCompactCurrency, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
@@ -40,8 +42,6 @@ export interface PuntoMapaCompetidor {
   vigilada: boolean;
   empresa: Schemas["CompetitorEntry"];
 }
-
-export type Cuadrante = "arribaIzquierda" | "arribaDerecha" | "abajoIzquierda" | "abajoDerecha";
 
 /**
  * Qué cruza cada lente y cómo se llama cada cuarto del plano. El cuadrante
@@ -87,21 +87,6 @@ const POSICION_ETIQUETA: Record<
 };
 
 const CUADRANTES: Cuadrante[] = ["arribaIzquierda", "arribaDerecha", "abajoIzquierda", "abajoDerecha"];
-
-/**
- * Los lados de un cuadrante que tocan las medianas; los otros dos van al borde.
- *
- * En `ReferenceArea` el lado que falta se va al borde del **lienzo**, no del
- * valor: sin `x2` llega al borde derecho, y sin `y1` al borde de arriba, porque
- * el eje Y crece hacia arriba y los píxeles hacia abajo. Por eso un cuadrante
- * de arriba lleva `y2` (su suelo) y uno de abajo lleva `y1` (su techo).
- */
-export function ladosDe(cuadrante: Cuadrante, medianaX: number, medianaY: number) {
-  return {
-    ...(cuadrante.endsWith("Derecha") ? { x1: medianaX } : { x2: medianaX }),
-    ...(cuadrante.startsWith("arriba") ? { y2: medianaY } : { y1: medianaY }),
-  };
-}
 
 function TooltipEmpresa({ punto, lente }: { punto: PuntoMapaCompetidor; lente: LenteMapa }) {
   const e = punto.empresa;
@@ -151,6 +136,7 @@ export function CompetidoresMapaChart({
 }) {
   const config = LENTES[lente];
   const conMedianas = medianaX != null && medianaY != null;
+  const colocados = sinChoques(puntos, ({ x, y }) => ({ x, y: lente === "precio" ? Math.log10(y) : y }));
   return (
     <ChartErrorBoundary>
       <ResponsiveContainer width="100%" height={ALTO_MAPA_COMPETIDORES}>
@@ -238,7 +224,7 @@ export function CompetidoresMapaChart({
             }}
           />
           <Scatter
-            data={puntos}
+            data={colocados}
             shape="circle"
             legendType="none"
             className="cursor-pointer"
@@ -250,9 +236,7 @@ export function CompetidoresMapaChart({
               if (nombre) onEmpresaClick(nombre);
             }}
           >
-            {/* A la derecha, en una línea: encima del punto recharts parte el
-                nombre al ancho de la burbuja y lo apila sobre las vecinas. */}
-            <LabelList dataKey="etiqueta" position="right" fontSize={11} className="fill-foreground" />
+            <LabelList dataKey="etiqueta" content={etiquetaBurbuja(colocados)} />
             {puntos.map((punto) => (
               <Cell
                 key={punto.nombre}

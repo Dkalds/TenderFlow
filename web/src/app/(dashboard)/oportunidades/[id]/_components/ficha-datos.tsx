@@ -9,6 +9,7 @@ import { iniciales, plazoVisual } from "@/components/pursuits/pursuit-presenters
 import { useLicitacion } from "@/hooks/use-licitacion";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 import { textoAdjudicacion } from "@/lib/adjudicacion-prevista";
+import type { LicitacionDetail } from "@/lib/api-types";
 import { cn, formatCompactCurrency, formatDate } from "@/lib/utils";
 import { BotonEditar } from "./boton-editar";
 
@@ -179,8 +180,22 @@ export function FichaDatos({
 
 /**
  * El importe de lo que se licita: el del lote si la oportunidad es de un lote,
- * porque es sobre ese presupuesto sobre el que se puja (S3.1).
- *
+ * porque es sobre ese presupuesto sobre el que se puja (S3.1). Un lote que el
+ * pliego ya no publica no tiene importe propio que enseñar: la etiqueta dice que
+ * el que se ve es el del expediente, igual que los escenarios.
+ */
+export function importeDeOportunidad(pursuit: Pursuit, licitacion: LicitacionDetail | undefined) {
+  const lote = pursuit.lote_numero
+    ? licitacion?.lotes?.find((candidato) => candidato.numero === pursuit.lote_numero)
+    : undefined;
+  if (lote) return { importe: lote.importe, etiqueta: `Importe del lote ${pursuit.lote_numero}` };
+  return {
+    importe: licitacion?.importe,
+    etiqueta: pursuit.lote_numero ? "Importe del expediente" : "Importe de licitación",
+  };
+}
+
+/**
  * Sale del expediente (`useLicitacion`), la misma consulta que la pestaña
  * «Expediente», así que abrirla después no pide nada más. `importe` es la base
  * sin IVA en lo ingerido desde `v113` y puede no serlo en lo anterior
@@ -188,18 +203,7 @@ export function FichaDatos({
  */
 function ImporteLicitacion({ pursuit }: { pursuit: Pursuit }) {
   const { data: licitacion, isPending, isError } = useLicitacion(pursuit.licitacion_id);
-  const lote = pursuit.lote_numero
-    ? licitacion?.lotes?.find((candidato) => candidato.numero === pursuit.lote_numero)
-    : undefined;
-  // Un lote que el pliego ya no publica no tiene importe propio que enseñar:
-  // se dice que el que se ve es el del expediente, igual que los escenarios.
-  const deLote = lote != null;
-  const importe = deLote ? lote.importe : licitacion?.importe;
-  const etiqueta = deLote
-    ? `Importe del lote ${pursuit.lote_numero}`
-    : pursuit.lote_numero
-      ? "Importe del expediente"
-      : "Importe de licitación";
+  const { importe, etiqueta } = importeDeOportunidad(pursuit, licitacion);
 
   return (
     <Celda etiqueta={etiqueta}>

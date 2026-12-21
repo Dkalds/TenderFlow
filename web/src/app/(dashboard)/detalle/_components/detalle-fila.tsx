@@ -9,6 +9,7 @@ import { cn, formatCompactCurrency, formatCurrency, formatDate } from "@/lib/uti
 import { claseFondoBanda } from "../../radar/_components/radar-shared";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { resolverCodigo } from "@/lib/procedimientos";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import type { MergedRow } from "../_hooks/detalle-table-model";
 import { FiltroCruzado, RotuloMovil } from "./detalle-celdas";
 
@@ -196,7 +197,7 @@ export function DetalleFila({
         <div className="tf-tnum mt-0.5 flex min-w-0 items-baseline gap-1.5 font-mono text-tf-micro text-muted-foreground max-md:flex-wrap">
           {/* El número de expediente, no la clave: `expediente` es el id sin
               prefijo de fuente ni órgano (fase A del RFC de identidad PLACSP). */}
-          <span className="min-w-0 truncate max-md:min-w-[10ch]">{row.expediente ?? row.id_externo}</span>
+          <span className="min-w-[10ch] truncate">{row.expediente ?? row.id_externo}</span>
           {row.cpv && (
             <>
               {SEPARADOR}
@@ -206,7 +207,7 @@ export function DetalleFila({
           {row.fecha_publicacion && (
             <>
               {SEPARADOR}
-              <span className="flex-none max-md:min-w-0 max-md:truncate">pub. {formatDate(row.fecha_publicacion)}</span>
+              <span className="min-w-0 truncate">pub. {formatDate(row.fecha_publicacion)}</span>
             </>
           )}
         </div>
@@ -216,6 +217,7 @@ export function DetalleFila({
         {row.tecnologia ? (
           <FiltroCruzado
             valor={row.tecnologia}
+            texto={nombreTecnologia(row.tecnologia)}
             activo={tecOn}
             onToggle={onToggleTecnologia}
             className={cn(
@@ -229,7 +231,7 @@ export function DetalleFila({
           // con ella devolvería cero filas. El borde discontinuo la distingue.
           <Pista contenido="Tecnología estimada">
             <span className="block max-w-full truncate rounded-md border border-dashed border-info/30 px-1.5 py-0.5 text-tf-micro font-medium text-info">
-              {row.ml_tech_principal}
+              {nombreTecnologia(row.ml_tech_principal)}
               <span className="sr-only"> (estimada)</span>
             </span>
           </Pista>

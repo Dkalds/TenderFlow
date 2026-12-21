@@ -15,6 +15,7 @@ from api.routes.dual_auth import require_any_auth
 from db.repositories.kpi_snapshots import read_meta_cpv
 from db.repositories.licitaciones import LicitacionRepository
 from services.classification import CPV_NAMES
+from services.source_health import FuenteParada, fuentes_paradas
 from shared.cache import API_NAMESPACE, aget_cache, cache_key, single_flight
 from shared.identity import Principal
 from shared.procedimientos import Familia, opciones
@@ -77,6 +78,16 @@ class MetaFilters(BaseModel):
 
 class LastExtraction(BaseModel):
     last_extraction: str | None
+    # Campo ADITIVO: `last_extraction` es el máximo de cualquier fuente, así que
+    # con PLACSP congelado y TED al día decía «hace 2 horas». Esto dice cuál falta.
+    fuentes_paradas: list[FuenteParada] = Field(default_factory=list)
+
+
+def _cargar_frescura() -> dict[str, object]:
+    return {
+        "last_extraction": _lic_repo.get_last_extraction_date(),
+        "fuentes_paradas": [f.model_dump() for f in fuentes_paradas()],
+    }
 
 
 def _load_filter_options() -> dict[str, list[str]]:
@@ -210,7 +221,6 @@ async def get_last_extraction(
         async with single_flight(_LAST_EXTRACTION_CACHE_KEY):
             cached = await cache.aget(_LAST_EXTRACTION_CACHE_KEY)
             if cached is None:
-                date = await run_db(_lic_repo.get_last_extraction_date)
-                cached = {"last_extraction": date}
+                cached = await run_db(_cargar_frescura)
                 await cache.aset(_LAST_EXTRACTION_CACHE_KEY, cached, ttl=_LAST_EXTRACTION_TTL)
     return LastExtraction(**cast("dict[str, Any]", cached))

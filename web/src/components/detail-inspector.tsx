@@ -233,7 +233,7 @@ export function DetailInspector({
               {/* Qué más se compra parecido, de cualquier órgano: el contexto
                   del precio, después de las cifras que lo deciden. */}
               <div className="mt-6">
-                <FichaSimilares licitacionId={l.id_externo} />
+                <FichaSimilares licitacionId={l.id_externo} importe={l.importe} />
               </div>
             </div>
           )}

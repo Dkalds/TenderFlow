@@ -1,69 +1,7 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { Feature, Polygon } from "geojson";
-import type { PathOptions } from "leaflet";
+import { describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { SpainMap } from "@/components/charts/spain-map";
-
-type Region = Feature<Polygon, { name: string }>;
-
-interface CapaDePrueba {
-  bindTooltip: (contenido: string, opciones: Record<string, unknown>) => void;
-  getElement: () => SVGPathElement;
-  on: (handlers: { add?: () => void }) => void;
-}
-
-/** Cliente nuevo por test: la caché de los contornos no se arrastra entre casos. */
-function nuevoCliente() {
-  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
-}
-
-function renderMapa(ui: React.ReactElement, client = nuevoCliente()) {
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
-}
-
-// react-leaflet cannot initialise a real Leaflet map in jsdom. Mock the pieces
-// SpainMap uses and, for GeoJSON, invoke the `style` and `onEachFeature`
-// callbacks so the color-scale and label helpers are actually exercised.
-vi.mock("react-leaflet", () => ({
-  MapContainer: ({ children }: { children: React.ReactNode }) => (
-    <div data-testid="map-container">{children}</div>
-  ),
-  ZoomControl: () => null,
-  GeoJSON: ({
-    style,
-    onEachFeature,
-  }: {
-    style?: (feature: Region) => PathOptions;
-    onEachFeature?: (feature: Region, layer: CapaDePrueba) => void;
-  }) => {
-    const feature: Region = {
-      type: "Feature",
-      properties: { name: "Madrid" },
-      geometry: { type: "Polygon", coordinates: [] },
-    };
-    style?.(feature);
-    // El trazo de la región: Leaflet lo crea al añadir la capa y lo entrega
-    // con `getElement()`. Aquí es un `<path>` real colgado del documento para
-    // poder afirmar sus atributos y mandarle teclas.
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("data-testid", "region-madrid");
-    document.body.appendChild(path);
-    onEachFeature?.(feature, {
-      bindTooltip: () => {},
-      getElement: () => path,
-      on: (handlers) => handlers.add?.(),
-    });
-    return <div data-testid="geojson" />;
-  },
-}));
-
-const GEOJSON = {
-  type: "FeatureCollection",
-  features: [
-    { type: "Feature", properties: { name: "Madrid" }, geometry: { type: "Polygon", coordinates: [] } },
-  ],
-};
+import { clasesPorCuantil, nombreEnMapa } from "@/components/charts/mapa-espana";
 
 const DATA = [
   { ccaa: "Comunidad de Madrid", value: 1_500_000_000 },
@@ -72,92 +10,77 @@ const DATA = [
 ];
 
 describe("SpainMap", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
-  it("shows a loading state before the geojson resolves", () => {
-    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-    renderMapa(<SpainMap data={DATA} />);
-    expect(screen.getByText("Cargando mapa…")).toBeInTheDocument();
-  });
-
-  it("shows an error state when the geojson fetch fails", async () => {
-    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network"))));
-    renderMapa(<SpainMap data={DATA} />);
-    expect(await screen.findByText("No se pudo cargar el mapa")).toBeInTheDocument();
-  });
-
-  it("shows an error state on a non-ok response", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve({ ok: false, status: 404 } as Response)),
-    );
-    renderMapa(<SpainMap data={DATA} />);
-    expect(await screen.findByText("No se pudo cargar el mapa")).toBeInTheDocument();
-  });
-
-  it("renders the map once the geojson resolves, exercising the color/label helpers", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() =>
-        Promise.resolve({ ok: true, json: () => Promise.resolve(GEOJSON) } as unknown as Response),
-      ),
-    );
-    renderMapa(<SpainMap data={DATA} colorScale="green" metric="Importe" />);
-    await waitFor(() => expect(screen.getByTestId("map-container")).toBeInTheDocument());
-    expect(screen.getByTestId("geojson")).toBeInTheDocument();
-  });
-
-  it("cuando filtra, cada región es un botón con nombre que responde al teclado", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() =>
-        Promise.resolve({ ok: true, json: () => Promise.resolve(GEOJSON) } as unknown as Response),
-      ),
-    );
+  it("cuando filtra, cada comunidad es un botón que manda el nombre que trajo el dato", () => {
+    // El mapa la llama «Madrid» y la columna «Comunidad de Madrid»: mandar la
+    // del mapa dejaba el ámbito en una comunidad que no casa con ninguna fila.
     const onCcaaClick = vi.fn();
-    renderMapa(<SpainMap data={DATA} metric="Licitaciones" onCcaaClick={onCcaaClick} />);
+    render(<SpainMap data={DATA} metric="Licitaciones" onCcaaClick={onCcaaClick} />);
     expect(
-      await screen.findByRole("region", { name: "Mapa de España por comunidad autónoma: Licitaciones" }),
+      screen.getByRole("region", { name: "Mapa de España por comunidad autónoma: Licitaciones" }),
     ).toHaveAccessibleDescription(/Tabulador/);
 
-    const region = screen.getAllByTestId("region-madrid").at(-1)!;
-    expect(region).toHaveAttribute("tabindex", "0");
-    expect(region).toHaveAttribute("role", "button");
-    expect(region.getAttribute("aria-label")).toMatch(/^Madrid: Licitaciones .*Filtrar por esta comunidad$/);
-    fireEvent.keyDown(region, { key: "Enter" });
-    expect(onCcaaClick).toHaveBeenCalledWith("Madrid");
+    const madrid = screen.getByRole("button", {
+      name: /^Madrid: Licitaciones .*Filtrar por esta comunidad$/,
+    });
+    fireEvent.click(madrid);
+    fireEvent.keyDown(madrid, { key: "Enter" });
+    expect(onCcaaClick.mock.calls).toEqual([["Comunidad de Madrid"], ["Comunidad de Madrid"]]);
   });
 
-  it("sin acción de filtrar, las regiones no se vuelven botones", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() =>
-        Promise.resolve({ ok: true, json: () => Promise.resolve(GEOJSON) } as unknown as Response),
-      ),
+  it("dibuja las diecisiete comunidades y las dos ciudades, con o sin dato", () => {
+    render(<SpainMap data={DATA} onCcaaClick={vi.fn()} />);
+    expect(screen.getAllByRole("button")).toHaveLength(19);
+    expect(screen.getByRole("button", { name: /^Cataluña: Valor 2\.000\.000/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Murcia: Valor sin datos/ })).toBeInTheDocument();
+  });
+
+  it("suma dos grafías de la misma comunidad en vez de quedarse con la última", () => {
+    render(
+      <SpainMap
+        data={[
+          { ccaa: "Cataluña", value: 10 },
+          { ccaa: "Catalunya", value: 5 },
+        ]}
+        onCcaaClick={vi.fn()}
+      />,
     );
-    renderMapa(<SpainMap data={DATA} />);
-    await waitFor(() => expect(screen.getByTestId("map-container")).toBeInTheDocument());
-    expect(screen.getAllByTestId("region-madrid").at(-1)).not.toHaveAttribute("tabindex");
+    expect(screen.getByRole("button", { name: /^Cataluña: Valor 15\b/ })).toBeInTheDocument();
   });
 
-  it("los contornos se piden una sola vez aunque el mapa se vuelva a montar", async () => {
-    // Antes vivían en un `useEffect`: cada montaje (cambiar de pestaña y
-    // volver) bajaba otra vez el GeoJSON entero.
-    const fetchMock = vi.fn(() =>
-      Promise.resolve({ ok: true, json: () => Promise.resolve(GEOJSON) } as unknown as Response),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const client = nuevoCliente();
-
-    const primero = renderMapa(<SpainMap data={DATA} />, client);
-    await waitFor(() => expect(screen.getByTestId("map-container")).toBeInTheDocument());
-    primero.unmount();
-
-    renderMapa(<SpainMap data={DATA} />, client);
-    expect(screen.getByTestId("map-container")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+  it("marca las comunidades del ámbito", () => {
+    render(<SpainMap data={DATA} activas={new Set(["Galicia"])} onCcaaClick={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /^Galicia/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Cataluña/ })).toHaveAttribute("aria-pressed", "false");
   });
+
+  it("al enfocar una comunidad enseña su cifra entera", () => {
+    render(<SpainMap data={DATA} metric="Importe" onCcaaClick={vi.fn()} />);
+    fireEvent.focus(screen.getByRole("button", { name: /^Galicia/ }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Importe: 3500");
+  });
+
+  it("sin acción de filtrar, las comunidades no se vuelven botones", () => {
+    render(<SpainMap data={DATA} />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("clasesPorCuantil", () => {
+  it("reparte por posición: un valor enorme no aplasta al resto", () => {
+    const clase = clasesPorCuantil([1, 2, 3, 1_000_000]);
+    expect([1, 2, 3, 1_000_000].map(clase)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("los empates comparten clase y el cero o la ausencia quedan fuera", () => {
+    const clase = clasesPorCuantil([0, 5, 5, 5, 9]);
+    expect(new Set([clase(5), clase(5)]).size).toBe(1);
+    expect(clase(0)).toBe(0);
+    expect(clase(undefined)).toBe(0);
+  });
+});
+
+it("nombreEnMapa reconoce las grafías oficiales y deja pasar lo que no conoce", () => {
+  expect(nombreEnMapa("Illes Balears")).toBe("Islas Baleares");
+  expect(nombreEnMapa("cataluña")).toBe("Cataluña");
+  expect(nombreEnMapa("Portugal")).toBe("Portugal");
 });

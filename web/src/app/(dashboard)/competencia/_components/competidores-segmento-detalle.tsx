@@ -26,7 +26,7 @@ import {
   type SegmentoPor,
 } from "../_hooks/mercado-segmentos";
 import { useBajaReferencia, useCuotaSegmento } from "../_hooks/use-mercado-segmentos";
-import { BarraPct } from "./dibujos";
+import { BarraPct } from "@/components/console/dibujos";
 
 function RepartoSegmento({ consulta }: { consulta: NonNullable<ConsultasDeSegmento["cuota"]> }) {
   const { data, isLoading, error, refetch } = useCuotaSegmento(consulta);

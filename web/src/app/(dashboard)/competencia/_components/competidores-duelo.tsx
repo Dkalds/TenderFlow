@@ -22,7 +22,7 @@ import { CHART_SERIES } from "@/lib/chart-colors";
 import { cn, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import type { FilaDuelo, MedidaDuelo } from "../_hooks/competidores-series";
-import { Ala, Muestra } from "./dibujos";
+import { Ala, Muestra } from "@/components/console/dibujos";
 
 const ofertas = (valor: number) => formatNumber(valor, "es-ES", { decimales: 1 });
 

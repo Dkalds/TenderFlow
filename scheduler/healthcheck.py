@@ -425,7 +425,8 @@ def _incorporar_frescura_fuentes(
         )
         try:
             notify(
-                AlertLevel.WARN,
+                # PLACSP es el corpus, no un complemento: parada no es un aviso más.
+                AlertLevel.CRITICAL if "placsp" in problemas else AlertLevel.WARN,
                 f"Ingesta: {len(problemas)} fuente(s) sin datos frescos",
                 # Una vez y luego a diario mientras no cambie qué fuentes: salía en
                 # cada pasada (57 correos iguales del 2026-11-18 al 12-01) y es el

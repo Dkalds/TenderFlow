@@ -12,7 +12,8 @@
  * retirada.
  *
  * El motivo no es opcional: la API rechaza una decisión sin él, y es lo único
- * que explica en el historial por qué se fue o no se fue a una licitación.
+ * que explica en el historial por qué se fue o no se fue a una licitación. En
+ * un NO-GO basta con marcar la causa: se cuenta en Rendimiento y hace de texto.
  *
  * El NO-GO no tiene deshacer —`withdrawn` es terminal— y por eso se avisa en la
  * propia capa, antes de guardar: elegirlo, escribir el motivo y pulsar ya son
@@ -24,6 +25,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { decisionLabel, statusLabel } from "@/components/pursuits/pursuit-presenters";
+import { MOTIVOS_RETIRADA, etiquetaMotivo } from "@/lib/motivos-perdida";
 import type { UpdatePursuitInput } from "@/hooks/use-pursuits";
 import { cn } from "@/lib/utils";
 
@@ -32,17 +34,26 @@ export type DecisionTomada = "go" | "no_go";
 export interface Decision {
   decision: DecisionTomada;
   motivo: string;
+  /** La causa codificada de un NO-GO, si se eligió. */
+  codigo?: CausaNoGo;
 }
+
+type CausaNoGo = (typeof MOTIVOS_RETIRADA)[number]["codigo"];
 
 const OPCIONES: readonly DecisionTomada[] = ["go", "no_go"];
 
+/** Las causas que caben al decidir: aún no hay nada adjudicado ni desierto. */
+const CAUSAS = MOTIVOS_RETIRADA.filter(
+  ({ codigo }) => codigo !== "desierto_o_anulado" && codigo !== "no_presentada" && codigo !== "otro",
+);
+
 /**
  * El PATCH que registra la decisión **y** mueve la oportunidad con ella, en un
- * solo cambio. El NO-GO se cierra como «No presentada»: es lo que afirma, y la
- * razón concreta viaja en el motivo de la decisión.
+ * solo cambio. Un NO-GO sin causa elegida se cierra como «No presentada»: es lo
+ * que afirma, y la razón concreta viaja en el motivo de la decisión.
  */
 export function cambioDeDecision(
-  { decision, motivo }: Decision,
+  { decision, motivo, codigo }: Decision,
   expectedVersion: number,
 ): UpdatePursuitInput {
   if (decision === "go") {
@@ -56,7 +67,7 @@ export function cambioDeDecision(
   return {
     status: "withdrawn",
     outcome: "cancelled",
-    outcome_reason_code: "no_presentada",
+    outcome_reason_code: codigo ?? "no_presentada",
     decision: "no_go",
     decision_reason: motivo,
     expected_version: expectedVersion,
@@ -78,15 +89,19 @@ export function DecidirGoNoGo({
   const [abierto, setAbierto] = React.useState(false);
   const [decision, setDecision] = React.useState<DecisionTomada | null>(null);
   const [motivo, setMotivo] = React.useState("");
-  const texto = motivo.trim();
+  const [codigo, setCodigo] = React.useState<CausaNoGo | null>(null);
+  // La causa elegida ya es un motivo: escribir más es opcional.
+  const causa = decision === "no_go" ? codigo : null;
+  const texto = motivo.trim() || (causa ? etiquetaMotivo(causa) : "");
 
   const guardar = (event: React.FormEvent) => {
     event.preventDefault();
     if (!decision || !texto) return;
-    onGuardar({ decision, motivo: texto }, () => {
+    onGuardar({ decision, motivo: texto, ...(causa ? { codigo: causa } : {}) }, () => {
       setAbierto(false);
       setDecision(null);
       setMotivo("");
+      setCodigo(null);
     });
   };
 
@@ -137,12 +152,32 @@ export function DecidirGoNoGo({
               </button>
             ))}
           </div>
+          {decision === "no_go" ? (
+            <div role="group" aria-label="Causa del NO-GO" className="flex flex-wrap gap-1">
+              {CAUSAS.map((opcion) => (
+                <button
+                  key={opcion.codigo}
+                  type="button"
+                  aria-pressed={codigo === opcion.codigo}
+                  onClick={() => setCodigo(codigo === opcion.codigo ? null : opcion.codigo)}
+                  className={cn(
+                    "tf-pressable h-7 rounded-md border px-2 text-tf-meta",
+                    codigo === opcion.codigo
+                      ? "border-primary-line bg-primary-selected font-semibold text-primary"
+                      : "border-input text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {opcion.etiqueta}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <Textarea
             aria-label="Motivo de la decisión"
             rows={2}
             value={motivo}
             onChange={(event) => setMotivo(event.target.value)}
-            placeholder="Por qué se va o no se va a esta licitación"
+            placeholder={causa ? "Algo que añadir (opcional)" : "Por qué se va o no se va a esta licitación"}
             maxLength={2000}
           />
           <div className="flex items-center gap-2">

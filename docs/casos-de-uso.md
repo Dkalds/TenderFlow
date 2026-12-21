@@ -120,7 +120,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   presentación sale «no cumple», con las dos fechas: la solvencia se acredita a
   esa fecha, y así hay tiempo de renovarla.
 - La decisión la toma a mano, debajo, y exige motivo. Sin GO no hay oferta, y
-  un NO-GO solo puede retirarse.
+  un NO-GO solo puede retirarse, con una causa propia de no ir (no encaja, sin
+  capacidad, sin rentabilidad…) que Rendimiento cuenta aparte de las pérdidas.
 - Si quiere, abre la matriz ponderada, que va plegada, puntúa los criterios y
   recibe una recomendación. Quien dirige la organización pondera los criterios
   en Equipo › Organización, y la misma ficha cambia de recomendación sin tocar
@@ -492,6 +493,30 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   expediente dentro del mismo órgano); si no, no se cuelga de ninguno por
   parecido de título. Y ya no aparece como una licitación más.
 
+### CU-39 — Empezar la memoria técnica en Word desde el guion
+
+- **Quién:** equipo de preventa. **Dónde:** ficha de la licitación, Pliegos,
+  «Guion de la oferta técnica».
+- Con el guion generado, descarga un documento de Word con un apartado por
+  criterio, sus puntos, qué cubrir en cada uno con la página del pliego que lo
+  pide, los extractos literales de los documentos de su organización y un hueco
+  para redactar.
+- El documento no trae texto redactado: lo que no escribe el equipo va en un
+  solo estilo («Guía») para borrarlo de una vez antes de presentar.
+- Descargar no genera ni gasta IA. Sin guion, o si el pliego cambió desde que
+  se generó, lo dice y pide generarlo de nuevo.
+
+### CU-40 — Presentar una oportunidad en el comité
+
+- **Quién:** quien lleva la oportunidad, ante dirección. **Dónde:** ficha de la
+  oportunidad, «Presentar».
+- A pantalla completa responde, en el orden en que se pregunta: qué importe y
+  plazo hay en juego, si se cumple lo que pide el pliego, contra quién y a qué
+  precio. Cada bloque empieza por su conclusión.
+- La decisión y su motivo se guardan ahí mismo, sin volver a la ficha.
+- No tiene datos propios: son los de la ficha. Lo que falta dice por qué falta,
+  y lo que no se pudo cargar no se presenta como ausente.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -536,7 +561,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-36** Leer un acuerdo marco o un sistema dinámico como tal | [test_escenario_marcos.py](../tests/test_escenario_marcos.py) | — | [test_unit_marcos.py](../tests/test_unit_marcos.py)<br>[ficha-marco.test.tsx](../web/src/components/ficha/__tests__/ficha-marco.test.tsx) |
 | **CU-37** Citar los documentos propios de la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) | — | [test_unit_memoria_organizacion.py](../tests/test_unit_memoria_organizacion.py)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[citas-organizacion.test.tsx](../web/src/components/pursuits/__tests__/citas-organizacion.test.tsx) |
 | **CU-38** Ver lo que un contrato ha acabado costando y si su órgano suele ampliarlos | [test_escenario_modificaciones.py](../tests/test_escenario_modificaciones.py) | — | [test_connectors_modificaciones_ted.py](../tests/test_connectors_modificaciones_ted.py)<br>[test_unit_modificaciones_contrato.py](../tests/test_unit_modificaciones_contrato.py)<br>[test_v180_contrato_modificaciones_migration.py](../tests/test_v180_contrato_modificaciones_migration.py)<br>[ficha-modificaciones.test.tsx](../web/src/components/ficha/__tests__/ficha-modificaciones.test.tsx) |
+| **CU-39** Empezar la memoria técnica en Word desde el guion | [test_escenario_memoria_tecnica.py](../tests/test_escenario_memoria_tecnica.py) | — | [test_unit_memoria_docx.py](../tests/test_unit_memoria_docx.py)<br>[guion-oferta.test.tsx](../web/src/components/pliego/__tests__/guion-oferta.test.tsx) |
+| **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 
-**38 casos**, 38 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**40 casos**, 40 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

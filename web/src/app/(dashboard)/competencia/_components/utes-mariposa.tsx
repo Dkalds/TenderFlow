@@ -22,7 +22,7 @@ import { CHART_SERIES } from "@/lib/chart-colors";
 import { formatCompactCurrency, formatNumber } from "@/lib/utils";
 
 import type { FilaMariposa } from "../_hooks/utes-series";
-import { Ala, Muestra } from "./dibujos";
+import { Ala, Muestra } from "@/components/console/dibujos";
 
 export function UtesMariposa({
   filas,

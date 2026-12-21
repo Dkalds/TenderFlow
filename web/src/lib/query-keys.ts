@@ -642,20 +642,6 @@ export const renovacionesKeys = {
 };
 
 // ---------------------------------------------------------------------------
-// Ficheros estáticos de `public/`
-// ---------------------------------------------------------------------------
-
-/**
- * Recursos que sirve Next desde `public/` y no cambian mientras dura la
- * sesión: se piden una vez y se quedan en caché (`staleTime: Infinity`).
- */
-export const estaticosKeys = {
-  all: ["estaticos"] as const,
-  /** Contornos de las comunidades autónomas (`/spain-ccaa.json`). */
-  geoCcaa: ["estaticos", "spain-ccaa"] as const,
-};
-
-// ---------------------------------------------------------------------------
 // Gobierno de la organización (Equipo)
 // ---------------------------------------------------------------------------
 

@@ -1,25 +1,24 @@
 "use client";
 
 import * as React from "react";
+import { BarraPct } from "@/components/console/dibujos";
 import { PanelEmpty, claseContador } from "@/components/console/panel";
 import { PursuitCard } from "@/components/pursuits/pursuit-card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+import { cn, formatCompactCurrency, formatNumber } from "@/lib/utils";
 import { esTerminal, type Pursuit } from "@/hooks/use-pursuits";
 import type { EtiquetaAplicada } from "@/hooks/use-etiquetas";
-import { agruparPorExpediente, type Fase, type FaseKey } from "../_lib/fases";
+import { agruparPorExpediente, type Fase, type FaseKey, type ImporteFase } from "../_lib/fases";
 import { MoverMenu } from "./mover-menu";
 
 /**
  * Una columna del tablero: su cabecera y su zona de soltado.
  *
- * La cabecera dice **cuántas** hay, y nada más. No suma los importes de la
- * columna a propósito: el listado viene paginado, así que esa suma sería la de
- * la página visible presentada como la de la fase, y sumar en cliente un total
- * que el endpoint no dio es justo lo que prohíbe `frontend-data-invariants.md`.
- * Cuando `/pursuits/metrics` devuelva un agregado por fase, la cifra entra
- * aquí; hasta entonces el valor del pipeline vive en la tira de arriba, que sí
- * lo recibe calculado.
+ * La cabecera dice cuántas hay y cuánto se licita en ellas, con una barra
+ * sobre la fase de más importe: el tablero se lee como un embudo. El importe
+ * llega sumado de `/pursuits/metrics` (`oportunidades_por_estado`) y nunca se
+ * suma de las tarjetas: el listado viene paginado. Con filtros no se pinta,
+ * porque esa cifra es la de toda la organización y no la de lo que se ve.
  *
  * `aceptaSoltar` lo decide el flujo (`_lib/flujo.ts`) para la tarjeta que se
  * arrastra. Una columna que no la acepta no llama a `preventDefault`, y el
@@ -30,6 +29,7 @@ import { MoverMenu } from "./mover-menu";
 export function TableroColumna({
   fase,
   items,
+  importe,
   etiquetasPorId,
   cargando,
   activa,
@@ -44,6 +44,8 @@ export function TableroColumna({
 }: {
   fase: Fase;
   items: Pursuit[];
+  /** Importe de licitación de la fase y su tamaño frente a la mayor, 0-100. */
+  importe?: ImporteFase;
   etiquetasPorId: Record<string, readonly EtiquetaAplicada[]>;
   cargando: boolean;
   activa: boolean;
@@ -93,9 +95,24 @@ export function TableroColumna({
           <div className="flex-1" />
           <span className={cn(claseContador(items.length > 0), "py-0.5")}>{items.length}</span>
         </div>
-        <p className="text-muted-foreground mt-1 min-h-[28px] text-tf-micro">
+        <p className="text-muted-foreground mt-1 text-tf-micro md:min-h-[28px]">
           {fase.descripcion}
         </p>
+        {/* La fila existe aunque la fase no tenga cifra: si no, las tarjetas de
+            esa columna empezarían más arriba que las de al lado. */}
+        <div className={cn("mt-1.5 mb-2 md:min-h-[24px]", !importe && "max-md:hidden")}>
+          {importe ? (
+            <>
+              <p className="tf-tnum mb-1 flex items-baseline gap-1 text-tf-micro">
+                <span className="font-semibold">{formatCompactCurrency(importe.valor)}</span>
+                <span className="text-muted-foreground truncate">
+                  en licitación{importe.sinImporte > 0 && `, ${formatNumber(importe.sinImporte)} sin importe`}
+                </span>
+              </p>
+              <BarraPct pct={importe.pct} className="h-1" />
+            </>
+          ) : null}
+        </div>
       </div>
 
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- zona de soltado: arrastrar es un atajo de puntero sobre una acción que el teclado ya tiene entera en el menú «Mover a» de cada tarjeta, así que la zona no necesita rol ni foco propios */}
@@ -122,7 +139,7 @@ export function TableroColumna({
           if (aceptaSoltar) onSoltarEnColumna();
         }}
         className={cn(
-          "relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto border-t px-2.5 py-2.5",
+          "relative flex min-h-0 flex-1 flex-col gap-2 border-t px-2.5 py-2.5 md:overflow-y-auto",
           activa ? "border-primary-line-strong" : "border-divider-subtle",
         )}
       >

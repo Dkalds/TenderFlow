@@ -14,7 +14,7 @@ import Link from "next/link";
 
 import { Panel, PanelTitle, StatCell, StatStrip } from "@/components/console/panel";
 import { useScopedHref } from "@/lib/filters";
-import { EMPTY, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+import { cn, EMPTY, formatCurrency, formatDate, formatDiaCorto, formatNumber } from "@/lib/utils";
 
 import type { CalendarWeek, VencimientosResponse } from "../_hooks/use-calendario-view";
 
@@ -84,7 +84,12 @@ export function CalendarioVencimientosKpis({
   );
 }
 
-/** Los días marcados como «próximos 7» en la rejilla, con sus cierres. */
+const CASILLA = "flex min-h-11 flex-col gap-1 rounded-md border px-3 py-2";
+
+/**
+ * Los días marcados como «próximos 7» en la rejilla, con sus cierres. La barra
+ * mide cada día contra el más cargado de los siete.
+ */
 export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
   const scopedHref = useScopedHref();
   const dias = weeks
@@ -93,27 +98,41 @@ export function ProximosSieteDias({ weeks }: { weeks: CalendarWeek[] }) {
     .sort((a, b) => a.dateStr.localeCompare(b.dateStr));
 
   if (dias.length === 0) return null;
+  const maximo = Math.max(1, ...dias.map((d) => d.count));
 
   return (
     <Panel>
       <PanelTitle title="Próximos 7 días" hint="Cierres de plazo de hoy y los seis días siguientes." />
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {dias.map((d) => {
-          const texto = `${d.esHoy ? "Hoy" : d.dateStr.slice(5)}: ${formatNumber(d.count)}`;
+          // Medianoche local: `new Date("2026-12-21")` a secas es UTC y, al oeste, el día anterior.
+          const dia = formatDiaCorto(new Date(`${d.dateStr}T00:00:00`));
+          const contenido = (
+            <>
+              <span className="text-tf-micro text-muted-foreground">{d.esHoy ? "Hoy" : dia}</span>
+              <span className={cn("tf-tnum text-tf-lede font-semibold", d.count === 0 && "text-muted-foreground")}>
+                {formatNumber(d.count)}
+              </span>
+              <span aria-hidden="true" className="block h-1 w-full overflow-hidden rounded-full bg-muted-foreground/15">
+                <span
+                  className="block h-full w-full origin-left bg-[hsl(var(--chart-6))]"
+                  style={{ transform: `scaleX(${d.count / maximo})` }}
+                />
+              </span>
+            </>
+          );
           return (
             <li key={d.dateStr}>
               {d.count > 0 ? (
                 <Link
                   href={scopedHref(cierreHref(d.dateStr, d.dateStr))}
-                  aria-label={`${d.dateStr}: ${d.count} cierres. Ver licitaciones`}
-                  className="flex min-h-11 items-center justify-center rounded-md border border-divider px-2 text-tf-body font-medium transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={`${d.esHoy ? "Hoy" : dia}: ${d.count} cierres. Ver licitaciones`}
+                  className={cn(CASILLA, "border-divider transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
                 >
-                  {texto}
+                  {contenido}
                 </Link>
               ) : (
-                <span className="flex min-h-11 items-center justify-center rounded-md border border-divider-subtle px-2 text-tf-body text-muted-foreground">
-                  {texto}
-                </span>
+                <span className={cn(CASILLA, "border-divider-subtle")}>{contenido}</span>
               )}
             </li>
           );

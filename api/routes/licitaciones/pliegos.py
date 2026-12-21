@@ -37,6 +37,7 @@ from services.rag.guion_oferta import (
     generar_guion,
     guion_pdf,
 )
+from services.rag.memoria_docx import CONTENT_TYPE_DOCX, memoria_docx
 from shared.dto import CondicionesOficiales
 from shared.identity import Principal, sujeto_del_principal
 from shared.tender_facts import TenderFactSheetRecord
@@ -115,17 +116,47 @@ async def get_guion_oferta_pdf(
     criterio que el `POST` (ADR-040); se buscan al descargar, no se guardan.
     """
     pdf = await run_db(guion_pdf, id_externo, organizacion_para_citas(ctx))
-    if pdf is None:
+    return _descarga_del_guion(pdf, "application/pdf", "guion-oferta", id_externo, "pdf")
+
+
+def _descarga_del_guion(
+    contenido: bytes | None, tipo: str, prefijo: str, id_externo: str, extension: str
+) -> Response:
+    """El fichero como adjunto, o el 404 de «no hay guion para el pliego vigente»."""
+    if contenido is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No hay guion generado para el pliego vigente. Genéralo antes de descargarlo.",
         )
     nombre = "".join(c if c.isalnum() or c in "-_" else "_" for c in id_externo)
     return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="guion-oferta-{nombre}.pdf"'},
+        content=contenido,
+        media_type=tipo,
+        headers={"Content-Disposition": f'attachment; filename="{prefijo}-{nombre}.{extension}"'},
     )
+
+
+@router.get(
+    "/licitaciones/{id_externo:path}/memoria.docx",
+    response_class=Response,
+    summary="Plantilla de la memoria técnica en Word (del guion ya generado; no llama al LLM)",
+    responses={
+        200: {"content": {CONTENT_TYPE_DOCX: {}}, "description": "El documento de Word"},
+        401: {"description": "Autenticación inválida"},
+        404: {"description": "No hay guion generado para el estado vigente del pliego"},
+    },
+)
+async def get_memoria_docx(
+    ctx: Principal = Depends(require_organization()),
+    id_externo: str = Depends(resolver_id_externo),
+) -> Response:
+    """Un apartado por criterio con la guía y el hueco para redactar (D33: sin prosa).
+
+    Mismas reglas que ``guion.pdf``: sale del guion ya generado, nunca genera, y
+    lleva las citas de los documentos de la organización activa.
+    """
+    docx = await run_db(memoria_docx, id_externo, organizacion_para_citas(ctx))
+    return _descarga_del_guion(docx, CONTENT_TYPE_DOCX, "memoria-tecnica", id_externo, "docx")
 
 
 @router.get(

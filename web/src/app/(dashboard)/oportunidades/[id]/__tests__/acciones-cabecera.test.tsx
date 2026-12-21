@@ -13,9 +13,10 @@ const { triggerDownload } = vi.hoisted(() => ({ triggerDownload: vi.fn() }));
 vi.mock("@/lib/export", () => ({ triggerDownload }));
 
 import { AccionesCabecera } from "../_components/acciones-cabecera";
+import type { Pursuit } from "@/hooks/use-pursuits";
 import { useAsistente } from "@/lib/asistente-store";
 
-const PURSUIT = { id: 42, licitacion_id: "ES-2026-77", tender_title: "Soporte SAP S/4HANA" };
+const PURSUIT = { id: 42, licitacion_id: "ES-2026-77", tender_title: "Soporte SAP S/4HANA" } as Pursuit;
 
 beforeEach(() => useAsistente.getState().reiniciar());
 afterEach(cleanup);

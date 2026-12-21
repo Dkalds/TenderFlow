@@ -3,10 +3,12 @@
 import { CodigoLegible } from "@/components/codigo-legible";
 import { CompetenciaEsperadaBlock } from "@/components/competencia-esperada";
 import { Fact, SectionTitle } from "@/components/console/panel";
-import { DESGLOSE_LABELS } from "@/components/score-desglose";
+import { FichaCalendario } from "@/components/ficha/ficha-campos";
+import { ScoreDesglose } from "@/components/score-desglose";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import type { RadarTender } from "@/hooks/use-radar";
-import { cn, daysLeft, formatCurrency, formatDate } from "@/lib/utils";
+import { nombreTecnologia } from "@/lib/tecnologias";
+import { daysLeft,formatCurrency, formatDate } from "@/lib/utils";
 import { urgency } from "./radar-shared";
 
 /**
@@ -20,24 +22,16 @@ import { urgency } from "./radar-shared";
  *
  * Nada de esto se calcula aquí: el desglose viene del scoring y si no lo ha
  * devuelto se dice, en vez de pintar seis barras a cero — que se leería como
- * «puntúa cero en todo». La línea de tiempo pinta sólo los hitos con fecha: un
- * evento vacío se lee como «no ha pasado», que es una afirmación que el dato no
- * sostiene.
+ * «puntúa cero en todo». Es el mismo `ScoreDesglose` que el popover de la fila
+ * y la ficha, y la línea de tiempo es el calendario de la ficha: solo pinta las
+ * fechas que el anuncio trae.
  *
  * Rótulos y datos son los primitivos de la consola (`Fact`, `SectionTitle`):
- * rótulo en frase a 11 px, la mono solo para el CPV. Las etiquetas del
- * desglose salen de `score-desglose.tsx`, las mismas que el popover de la fila
- * y el inspector de Detalle.
+ * rótulo en frase a 11 px, la mono solo para el CPV.
  */
 export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
   const days = daysLeft(tender.fecha_limite);
   const urg = urgency(days);
-  const desglose = Object.entries(tender.desglose ?? {});
-
-  const events = [
-    { label: "Publicación", date: tender.fecha_publicacion },
-    { label: "Cierre de ofertas", date: tender.fecha_limite },
-  ].filter((event) => Boolean(event.date));
 
   return (
     // Región con foco propio (axe `scrollable-region-focusable`): el cuerpo es
@@ -64,7 +58,7 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
           }
           variant="cifra"
         />
-        <Fact label="Tecnología" value={tender.tecnologia ?? tender.ml_tech_principal} />
+        <Fact label="Tecnología" value={nombreTecnologia(tender.tecnologia ?? tender.ml_tech_principal)} />
         <Fact label="CPV" value={tender.cpv} variant="codigo" />
         <Fact label="Comunidad" value={tender.ccaa} />
         {/* F1.7 — quien no vive en la Ley 9/2017 lee «Abierto» y no «1»; la
@@ -91,49 +85,21 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
       <SectionTitle as="h3" hint={<GlosarioHint termino="score" />}>
         Desglose de score
       </SectionTitle>
-      <div className="mb-5.5 flex flex-col gap-1.5">
-        {desglose.length === 0 ? (
-          <p className="text-tf-meta text-muted-foreground">
-            Aún no hay desglose de la puntuación de esta licitación.
-          </p>
-        ) : (
-          desglose.map(([key, value]) => (
-            <div key={key} className="grid grid-cols-[96px_1fr_30px] items-center gap-2">
-              <span className="text-tf-meta text-muted-foreground">{DESGLOSE_LABELS[key] ?? key}</span>
-              {/* Sin transición: la barra se pinta ya en su valor. El inspector
-                  se monta de nuevo por expediente, y una barra que se desliza
-                  dice que el dato cambió. */}
-              <span className="block h-[5px] overflow-hidden rounded-full bg-muted-foreground/15">
-                <span
-                  className="block h-full w-full origin-left bg-primary"
-                  style={{ transform: `scaleX(${Math.max(0, Math.min(1, value / 100))})` }}
-                />
-              </span>
-              <span className="tf-tnum text-right text-tf-micro font-medium">{Math.round(value)}</span>
-            </div>
-          ))
-        )}
+      <div className="mb-5.5">
+        <ScoreDesglose desglose={tender.desglose} pesos={tender.pesos} />
       </div>
 
       <SectionTitle as="h3">Línea de tiempo</SectionTitle>
-      <div className="mb-5.5 flex flex-col">
-        {events.map((event, index) => (
-          <div key={event.label} className="grid grid-cols-[14px_1fr] items-start gap-2">
-            <div className="flex h-full flex-col items-center">
-              <span
-                className={cn(
-                  "mt-1 h-[7px] w-[7px] shrink-0 rounded-full",
-                  index === 0 ? "bg-foreground" : "bg-muted-foreground/40",
-                )}
-              />
-              {index < events.length - 1 && <span className="w-px flex-1 bg-muted-foreground/20" />}
-            </div>
-            <div className="pb-3">
-              <div className="text-tf-meta font-medium">{event.label}</div>
-              <div className="tf-tnum mt-0.5 text-tf-micro text-muted-foreground">{formatDate(event.date)}</div>
-            </div>
-          </div>
-        ))}
+      <div className="mb-5.5">
+        {tender.fecha_publicacion && tender.fecha_limite ? (
+          <FichaCalendario licitacion={tender} />
+        ) : (
+          <p className="text-tf-meta text-muted-foreground">
+            {tender.fecha_publicacion
+              ? `Publicada el ${formatDate(tender.fecha_publicacion)}. El anuncio no trae fecha de cierre.`
+              : "El anuncio no trae fecha de publicación."}
+          </p>
+        )}
       </div>
 
       <CompetenciaEsperadaBlock licitacionId={tender.id_externo} />
