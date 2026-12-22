@@ -43,6 +43,14 @@ def test_un_modelo_retirado_pasa_al_siguiente_de_la_cadena(sondeos) -> None:
     assert modelo_servido(DEFAULT_MODEL) == FALLBACK_MODELS[1]
 
 
+def test_un_modelo_ya_quitado_del_catalogo_se_releva_sin_preguntarle(sondeos) -> None:
+    """Un job encolado antes de retirarlo, o una variable de entorno vieja: el
+    cliente lo rechaza con ``ValueError`` y el sondeo lo daba por caída pasajera."""
+    preguntados = sondeos({})
+    assert modelo_servido("nvidia/nemotron-3-ultra-550b-a55b") == DEFAULT_MODEL
+    assert preguntados == [DEFAULT_MODEL]
+
+
 @pytest.mark.parametrize("sondeo", ["inconclusive", "budget"])
 def test_una_caida_pasajera_no_cambia_de_modelo(sondeos, sondeo: Sondeo) -> None:
     sondeos({DEFAULT_MODEL: sondeo})

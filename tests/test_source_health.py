@@ -155,8 +155,19 @@ def test_una_fuente_congelada_se_degrada_aunque_sus_pasadas_vayan_bien():
     }
 
     assert por_id["placsp"].is_degraded
-    assert "no publica nada nuevo" in (por_id["placsp"].warning or "")
+    assert "los datos llegan hasta el" in (por_id["placsp"].warning or "")
     assert not por_id["ted"].is_degraded
+
+
+def test_si_falla_nuestra_pasada_el_aviso_es_ese_y_no_el_dato_parado():
+    """El cursor también se queda quieto cuando la que falla es la ingesta."""
+    fila = _con_dato("placsp", 72) | {"status": "failed"}
+    fila["last_success_at"] = fila["last_seen_updated"]
+
+    placsp = _frescura([fila]).sources[0]
+
+    assert placsp.is_degraded
+    assert placsp.warning == "La última ingesta exitosa fue hace 72.0 horas."
 
 
 def test_fuentes_paradas_nombra_solo_las_del_corpus():

@@ -20,6 +20,7 @@ from unittest.mock import patch
 import pytest
 from pypdf import PdfReader
 
+from llm.client import FALLBACK_MODELS
 from services.memoria_organizacion import CitaOrganizacion
 from services.rag import guion_oferta as mod
 from services.rag.guion_oferta import (
@@ -223,6 +224,17 @@ class TestCacheYDescarga:
                 pdf = guion_pdf("EXP-1")
         assert pdf is not None
         assert "ppt.pdf p. 3" in _texto(pdf)
+
+    def test_el_guion_que_escribio_el_relevo_se_encuentra_al_descargar(self) -> None:
+        relevo = FALLBACK_MODELS[1]
+        with (
+            self._parches(),
+            patch("llm.disponibilidad.modelo_servido", return_value=relevo),
+            patch("llm.client.stream_llm_response", side_effect=_respuesta_llm) as llm,
+        ):
+            generado = generar_guion("EXP-1")
+            assert relevo in (*llm.call_args.args, *llm.call_args.kwargs.values())
+            assert guion_generado("EXP-1") == generado
 
     def test_si_cambia_el_pliego_la_descarga_no_sirve_el_viejo(self) -> None:
         with self._parches(), patch("llm.client.stream_llm_response", side_effect=_respuesta_llm):

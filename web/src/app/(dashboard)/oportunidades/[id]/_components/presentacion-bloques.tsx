@@ -10,7 +10,9 @@ import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { usePriceScenarios, type PriceScenario } from "@/hooks/use-price-scenarios";
 import { usePursuitChecklist, type ChecklistVeredicto } from "@/hooks/use-pursuit-checklist";
 import type { Pursuit } from "@/hooks/use-pursuits";
+import { criteriosDeCohorte } from "@/lib/cohorte-precio";
 import { cn, formatCompactCurrency, formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { conclusionRequisitos, pliegoLeido } from "../_lib/conclusion-requisitos";
 
 /** Cuántas líneas caben en una columna proyectada; el resto se cuenta. */
 const MAX_REQUISITOS = 5;
@@ -70,20 +72,11 @@ const VEREDICTO: Record<ChecklistVeredicto, { texto: string; clase: string; colo
   },
 };
 
-/** El titular del contraste: manda lo que impide presentarse. */
-export function conclusionRequisitos(d: {
-  requisitos_extraidos: number;
-  no_cumple: number;
-  desconocido_extraidos: number;
-}): string {
-  const total = d.requisitos_extraidos;
-  if (total === 0) return "Aún no hay requisitos que contrastar";
-  if (d.no_cumple > 0) return `No se ${d.no_cumple === 1 ? "cumple" : "cumplen"} ${d.no_cumple} de ${total} requisitos`;
-  if (d.desconocido_extraidos > 0) {
-    return `${d.desconocido_extraidos === 1 ? "Queda" : "Quedan"} ${d.desconocido_extraidos} de ${total} requisitos por comprobar`;
-  }
-  return total === 1 ? "Se cumple el requisito del pliego" : `Se cumplen los ${total} requisitos`;
-}
+/** Por qué no hay nada que contrastar, según cómo quedó la ficha del pliego. */
+const SIN_REQUISITOS: Record<string, string> = {
+  pending: "La ficha del pliego se está extrayendo.",
+  failed: "No se pudo leer el pliego. Se puede reintentar en la pestaña «Pliego» de la oportunidad.",
+};
 
 export function BloqueRequisitos({ pursuit }: { pursuit: Pursuit }) {
   const consulta = usePursuitChecklist(pursuit.id);
@@ -98,6 +91,7 @@ export function BloqueRequisitos({ pursuit }: { pursuit: Pursuit }) {
     cumple: datos?.cumple ?? 0,
   };
   const resto = ordenados.length - MAX_REQUISITOS;
+  const sinHechos = (datos?.familias ?? []).filter((f) => f.sin_hechos).map((f) => `«${f.etiqueta}»`);
 
   return (
     <Bloque
@@ -110,7 +104,8 @@ export function BloqueRequisitos({ pursuit }: { pursuit: Pursuit }) {
         <p className="text-tf-lede font-normal text-muted-foreground">
           {datos?.ficha_estado == null
             ? "Falta extraer la ficha del pliego, en la pestaña «Pliego» de la oportunidad."
-            : "La ficha del pliego no recoge ningún requisito de solvencia, equipo ni certificados."}
+            : (SIN_REQUISITOS[datos.ficha_estado] ??
+              "La ficha del pliego no recoge ningún requisito de solvencia, equipo ni certificados.")}
         </p>
       ) : (
         <>
@@ -133,6 +128,12 @@ export function BloqueRequisitos({ pursuit }: { pursuit: Pursuit }) {
             })}
           </ul>
           {resto > 0 ? <p className="text-tf-body text-muted-foreground">Y {resto} más en la ficha.</p> : null}
+          {sinHechos.length > 0 ? (
+            <p className="text-tf-lede font-normal">
+              {pliegoLeido(datos?.ficha_estado) ? "Sin requisitos extraídos del pliego" : "Sin contrastar"}:{" "}
+              {new Intl.ListFormat("es").format(sinHechos)}.
+            </p>
+          ) : null}
         </>
       )}
     </Bloque>
@@ -146,12 +147,13 @@ export function BloqueCompetencia({ pursuit }: { pursuit: Pursuit }) {
   const segmento = datos?.ofertas.estimacion_nivel === "organo_cpv4" ? datos.ofertas.organo_cpv4 : datos?.ofertas.cpv4;
   const rivales = (datos?.rivales.items ?? []).slice(0, MAX_RIVALES);
   const incumbente = datos?.incumbente;
+  const mediaGlobal = datos?.ofertas.estimacion_nivel === "global";
 
   return (
     <Bloque
       pregunta="¿Contra quién?"
       conclusion={
-        n == null
+        n == null || mediaGlobal
           ? "No hay dato de cuántos se presentarán"
           : n === 1
             ? "Se espera una sola oferta"
@@ -166,6 +168,11 @@ export function BloqueCompetencia({ pursuit }: { pursuit: Pursuit }) {
     >
       {n == null && datos?.ofertas.sin_datos ? (
         <p className="text-tf-lede font-normal text-muted-foreground">{datos.ofertas.sin_datos}</p>
+      ) : n != null && mediaGlobal ? (
+        <p className="text-tf-lede font-normal text-muted-foreground">
+          El CPV no tiene muestra propia. La media de todo el mercado es de unas {formatNumber(n)}{" "}
+          {n === 1 ? "oferta" : "ofertas"}.
+        </p>
       ) : segmento ? (
         <div>
           <RepartoOfertas segmento={segmento} className="h-3" />
@@ -218,22 +225,44 @@ export function BloquePrecio({ pursuit }: { pursuit: Pursuit }) {
   const escenarios = datos?.scenarios ?? [];
   const central = escenarios.find((e) => e.name === "central");
   const tope = Math.max(...escenarios.map((e) => e.discount), 0);
+  const sinImporte = datos != null && datos.tender_amount_eur <= 0;
+  // Sin 8 casos del mismo CPV el backend compara con contratos de cualquier
+  // objeto, y ahí una muestra grande no hace comparables las adjudicaciones.
+  const mismoObjeto = datos?.cohort?.includes("cpv4") ?? false;
+  const orientativo = !mismoObjeto || datos?.sample_quality === "insuficiente";
+  const loteRetirado = pursuit.lote_numero != null && pursuit.lote_id == null;
 
   return (
     <Bloque
       pregunta="¿A qué precio?"
       conclusion={
         central
-          ? `La oferta central baja un ${formatPercent(central.discount * 100)}`
-          : "No hay adjudicaciones comparables"
+          ? orientativo
+            ? "No hay bastantes adjudicaciones parecidas"
+            : `La oferta central baja un ${formatPercent(central.discount * 100)}`
+          : sinImporte
+            ? "Falta el importe para calcularlo"
+            : "No hay adjudicaciones comparables"
       }
       consulta={consulta}
       origen={
         datos && central
-          ? `Bajas observadas en adjudicaciones comparables, sobre ${formatCompactCurrency(datos.tender_amount_eur)}. Muestra ${datos.sample_quality}.`
+          ? `Bajas observadas, sobre ${formatCompactCurrency(datos.tender_amount_eur)}. Comparables por: ${criteriosDeCohorte(datos.cohort).join(" · ")}. Muestra ${datos.sample_quality}.`
           : undefined
       }
     >
+      {central && orientativo ? (
+        <p className="text-tf-lede font-normal text-muted-foreground">
+          {mismoObjeto
+            ? "Son muy pocos casos: toma estos precios como orientación."
+            : "Estos precios salen de contratos de cualquier objeto: tómalos como orientación."}
+        </p>
+      ) : null}
+      {central && loteRetirado ? (
+        <p className="text-tf-lede font-normal">
+          El lote {pursuit.lote_numero} ya no figura publicado: estos precios son del expediente completo.
+        </p>
+      ) : null}
       {central ? (
         <ul aria-label="Escenarios de precio" className="space-y-4">
           {escenarios.map((e) => (
@@ -249,7 +278,9 @@ export function BloquePrecio({ pursuit }: { pursuit: Pursuit }) {
         </ul>
       ) : (
         <p className="text-tf-lede font-normal text-muted-foreground">
-          Sin bajas parecidas publicadas, el precio lo fija el equipo.
+          {sinImporte
+            ? `${pursuit.lote_id != null ? "El lote" : "El expediente"} no publica importe, y las bajas se aplican sobre él.`
+            : "Sin bajas parecidas publicadas, el precio lo fija el equipo."}
         </p>
       )}
     </Bloque>

@@ -3,9 +3,9 @@
 NVIDIA retira modelos sin aviso (seis veces entre agosto y diciembre de 2026) y
 los deja listados: solo una petición de chat prueba que contestan. ``/ask`` y el
 resumen cambian de modelo dentro de ``stream_llm_response``; la ficha del
-pliego, el etiquetado y el guion **no pueden**, porque persisten qué modelo
-respondió. Para ellos el cambio se decide aquí, antes de la llamada: quien
-llama pide el modelo servido, lo usa y lo guarda con su nombre.
+pliego, el etiquetado, el guion y la lectura de actas **no pueden**, porque
+persisten qué modelo respondió. Para ellos el cambio se decide aquí, antes de la
+llamada: quien llama pide el modelo servido, lo usa y lo guarda con su nombre.
 """
 
 from __future__ import annotations
@@ -72,14 +72,22 @@ def modelo_servido(model: str) -> str:
 
     Solo cambian de modelo un 404/410 y una credencial rechazada. Una caída
     pasajera no: se reintenta con el mismo, y así un proveedor saturado un rato
-    no mezcla modelos en el corpus. Si nadie más está disponible devuelve
-    ``model``, y la llamada real falla con su error de siempre.
+    no mezcla modelos en el corpus. Uno que ya no está en ``AVAILABLE_MODELS``
+    se releva sin preguntar: lo traen los jobs encolados antes de retirarlo y
+    las variables de entorno sin actualizar. Si nadie más está disponible
+    devuelve ``model``, y la llamada real falla con su error de siempre.
     """
-    from llm.client import FALLBACK_MODELS, provider_for, provider_key_available
+    from llm.client import (
+        AVAILABLE_MODELS,
+        FALLBACK_MODELS,
+        provider_for,
+        provider_key_available,
+    )
 
-    if not provider_key_available(provider_for(model)):
+    ofrecido = model in AVAILABLE_MODELS
+    if ofrecido and not provider_key_available(provider_for(model)):
         return model
-    for candidato in [model, *(m for m in FALLBACK_MODELS if m != model)]:
+    for candidato in [*([model] if ofrecido else []), *(m for m in FALLBACK_MODELS if m != model)]:
         if not provider_key_available(provider_for(candidato)):
             continue
         previo = _sondeos.get(candidato)

@@ -821,8 +821,11 @@ class PursuitRepository:
                 # F4.1: el importe y el plazo de la licitación son lo que
                 # convierte el conteo del embudo en euros y en trimestres.
                 # Vienen en la misma consulta porque el valor ponderado se
-                # calcula sobre exactamente estas filas.
-                "l.importe AS tender_importe, l.fecha_limite AS tender_deadline, "
+                # calcula sobre exactamente estas filas. Por lote, el importe es
+                # el del lote: el del expediente se sumaría una vez por cada
+                # uno. Si el pliego ya no publica el lote, no hay importe.
+                "CASE WHEN p.lote_numero IS NULL THEN l.importe ELSE lo.importe END "
+                "AS tender_importe, l.fecha_limite AS tender_deadline, "
                 # F4.2: los cortes del cuadro de mando (tasa de éxito por
                 # tecnología, órgano, procedimiento y tramo de importe) salen
                 # de esta misma consulta.
@@ -839,6 +842,8 @@ class PursuitRepository:
                 "END AS titulo "
                 "FROM pursuits p "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
+                "LEFT JOIN lotes lo ON lo.licitacion_id = p.licitacion_id "
+                "AND lo.numero = p.lote_numero "
                 "WHERE " + " AND ".join(clauses),
                 tuple(params),
             )

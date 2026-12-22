@@ -9,14 +9,21 @@ import { formatCompactCurrency, formatNumber, formatPercent } from "@/lib/utils"
 
 import { Dato } from "./titular-vista";
 
-/** «36,6» → «Se licita un 37 % más que hace un año». */
+/**
+ * «36,6» → «TenderFlow recoge un 37 % más de licitaciones que hace un año».
+ *
+ * El sujeto es TenderFlow y no el mercado: la variación cuenta también las
+ * fuentes que se añadieron por el camino (TED, plataformas agregadas), así que
+ * no se puede leer como «se licita más».
+ */
 export function titularTiempo(variacion: number | null): ReactNode | null {
   if (variacion == null) return null;
   const redondeada = Math.round(Math.abs(variacion));
-  if (redondeada === 0) return "Se licita lo mismo que hace un año";
+  if (redondeada === 0) return "TenderFlow recoge las mismas licitaciones que hace un año";
   return (
     <>
-      Se licita un <Dato>{formatPercent(redondeada, 0)}</Dato> {variacion > 0 ? "más" : "menos"} que hace un año
+      TenderFlow recoge un <Dato>{formatPercent(redondeada, 0)}</Dato> {variacion > 0 ? "más" : "menos"} de
+      licitaciones que hace un año
     </>
   );
 }
@@ -52,7 +59,7 @@ export function titularTecnologias(data: Schemas["TecnologiasResult"] | undefine
   if (!data?.tecnologia_lider || !data.lider_count || !data.total) return null;
   return (
     <>
-      {data.tecnologia_lider} es lo que más se licita: <Dato>{formatNumber(data.lider_count)}</Dato> de{" "}
+      {data.tecnologia_lider} es la tecnología que más se detecta: <Dato>{formatNumber(data.lider_count)}</Dato> de{" "}
       {formatNumber(data.total)} licitaciones
     </>
   );

@@ -514,7 +514,8 @@ class EstadoDelPipeline(BaseModel):
     #: tiene plazo por delante.
     proximo_cierre: date | None = None
     #: Suma del importe de licitación de las de este estado, **sin** ponderar
-    #: por la probabilidad de la fase (eso es ``pipeline_value_eur``).
+    #: por la probabilidad de la fase (eso es ``pipeline_value_eur``). La que se
+    #: abrió por lote aporta el importe de su lote, no el del expediente.
     importe_eur: float = Field(default=0, ge=0)
     #: Cuántas de ``n`` no publican importe y por tanto no entran en la suma.
     sin_importe: int = Field(default=0, ge=0)
@@ -557,7 +558,9 @@ class PursuitMetrics(BaseModel):
     perdidas_n_minimo: int = Field(default=5, ge=1)
     #: Campo ADITIVO. El mismo reparto y el mismo mínimo, sobre las retiradas:
     #: a qué se renuncia y por qué. Cuántas hay lo dice
-    #: ``oportunidades_por_estado``.
+    #: ``oportunidades_por_estado``. Suelen ser códigos de
+    #: ``PursuitWithdrawalReasonCode``, pero también pueden venir los de pérdida:
+    #: las retiradas anteriores a esa lista los llevan y la API los acepta.
     retiradas_por_motivo: list[PerdidaPorMotivo] = Field(default_factory=list)
     #: Campo ADITIVO (F4.1). Suma de importes por la probabilidad de su etapa.
     #: Sólo cuenta oportunidades **abiertas**: una ganada ya está en

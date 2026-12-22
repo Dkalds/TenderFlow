@@ -91,6 +91,22 @@ def test_extract_fact_sheet_validates_and_anchors_quote(tmp_db):
     assert evidence.end_offset == evidence.start_offset + len(quote)
 
 
+def test_la_ficha_guarda_el_modelo_de_relevo_que_la_extrajo(tmp_db):
+    doc_id, _texto = _seed_pages("FACT-RELEVO")
+    quote = "criterio precio tendrá una ponderación del 60 por ciento"
+
+    with (
+        patch("llm.disponibilidad.modelo_servido", return_value="gpt-4o"),
+        patch(
+            "services.rag.fact_sheet.stream_llm_response",
+            return_value=iter([_payload(doc_id, quote)]),
+        ),
+    ):
+        record = extract_fact_sheet("FACT-RELEVO", model="gpt-4o-mini")
+
+    assert record.model == "gpt-4o"
+
+
 def test_unverifiable_llm_fact_is_removed_and_flagged(tmp_db):
     _db_mod, _ = tmp_db
     doc_id, _page_text = _seed_pages("FACT-2")

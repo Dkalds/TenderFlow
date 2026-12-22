@@ -51,7 +51,9 @@ export default function GeografiaView() {
     <div className="space-y-4">
       <TitularVista
         nombre="Geografía"
-        titular={titularGeografia(items, top3Concentration)}
+        // La API reparte todas las comunidades aunque el ámbito tenga alguna:
+        // con una elegida, la frase hablaría de otras.
+        titular={activeCcaa.size > 0 ? null : titularGeografia(items, top3Concentration)}
         pregunta="Dónde se licita en el ámbito actual"
         detalle="Cuenta las licitaciones con comunidad publicada. Pulsa una en el mapa para quedarte con ella."
       >

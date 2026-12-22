@@ -281,6 +281,39 @@ def test_las_metricas_cuentan_por_oportunidad_y_lo_dicen(client, api_db):
         app.dependency_overrides.clear()
 
 
+def test_el_importe_de_una_fase_es_el_de_los_lotes_y_no_el_expediente_repetido(client, api_db):
+    """Un expediente de 1 M€ con dos lotes abiertos no son 2 M€ en licitación."""
+    from api.app import app
+    from db.database import connect
+
+    user_id, organization_id, lotes = _seed(api_db)
+    with connect() as conn:
+        conn.execute(
+            "UPDATE licitaciones SET importe = 1000000 WHERE id_externo = %s", (_LICITACION,)
+        )
+        conn.execute("UPDATE lotes SET importe = 300000 WHERE id = %s", (lotes["1"],))
+    _autenticar(user_id)
+    try:
+        for numero in ("1", "2"):
+            client.post(
+                "/api/v1/pursuits",
+                json={
+                    "licitacion_id": _LICITACION,
+                    "organization_id": organization_id,
+                    "lote_id": lotes[numero],
+                },
+            )
+        metricas = client.get(
+            "/api/v1/pursuits/metrics", params={"organization_id": organization_id}
+        ).json()
+
+        fase = next(e for e in metricas["oportunidades_por_estado"] if e["estado"] == "identified")
+        # El lote 2 no publica importe: se declara, no se rellena con el total.
+        assert (fase["n"], fase["importe_eur"], fase["sin_importe"]) == (2, 300_000, 1)
+    finally:
+        app.dependency_overrides.clear()
+
+
 def _sellar_cierres(organization_id: int, ganadas: int, perdidas: int) -> None:
     """Inserta cierres con desglose sellado saltándose el workflow.
 

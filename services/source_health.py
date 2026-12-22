@@ -52,10 +52,14 @@ class SourceFreshnessResult(BaseModel):
 
 
 class FuenteParada(BaseModel):
-    """Una fuente que ha dejado de publicar, dicha para quien mira los datos."""
+    """Una fuente sin datos nuevos, dicha para quien mira los datos.
+
+    No dice de quién es la culpa: el cursor se queda igual si la fuente no
+    publica, si nuestra ingesta falla o si una pasada no llegó al final.
+    """
 
     nombre: str
-    #: Instante ISO de la última publicación que se le ha visto.
+    #: Instante ISO hasta el que llegan los datos de la fuente.
     ultimo_dato: str
 
 
@@ -79,7 +83,7 @@ def _dato_parado(row: Mapping[str, object], *, now: datetime) -> datetime | None
 
 
 def fuentes_paradas() -> list[FuenteParada]:
-    """Fuentes del corpus que no publican nada nuevo, para avisar al usuario.
+    """Fuentes del corpus sin datos nuevos, para avisar al usuario.
 
     Solo las ``activa``: que se pare un carril opcional no deja huecos en lo que
     se ve en pantalla.
@@ -211,8 +215,12 @@ def _construir_freshness(
     )
     ultimo_dato = _dato_parado(row, now=now)
     if ultimo_dato is not None:
+        # Si la pasada ya falla, su aviso es la causa y este solo la consecuencia.
+        if not is_degraded:
+            warning = (
+                f"Las pasadas van bien, pero los datos llegan hasta el {ultimo_dato:%d/%m/%Y}."
+            )
         is_degraded = True
-        warning = f"La fuente no publica nada nuevo desde el {ultimo_dato:%d/%m/%Y}."
     return SourceFreshness(
         source=source,
         status=status,

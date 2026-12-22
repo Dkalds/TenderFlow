@@ -32,8 +32,8 @@ vi.mock("@/hooks/use-pursuit-checklist", () => ({ usePursuitChecklist: () => h.c
 vi.mock("@/hooks/use-competencia-esperada", () => ({ useCompetenciaEsperada: () => h.competencia }));
 vi.mock("@/hooks/use-price-scenarios", () => ({ usePriceScenarios: () => h.precio }));
 
-import { conclusionRequisitos } from "../_components/presentacion-bloques";
 import { PresentacionComite } from "../_components/presentacion-comite";
+import { conclusionRequisitos } from "../_lib/conclusion-requisitos";
 
 const PURSUIT = {
   id: 12,
@@ -73,6 +73,7 @@ const COMPETENCIA = {
 const PRECIO = {
   tender_amount_eur: 188_131,
   sample_quality: "robusta",
+  cohort: ["cpv4", "importe"],
   scenarios: [{ name: "central", discount: 0.12, price_eur: 165_555 }],
 };
 
@@ -125,6 +126,62 @@ describe("PresentacionComite", () => {
     expect(screen.queryByText("No hay adjudicaciones comparables")).not.toBeInTheDocument();
   });
 
+  it("con solo la publicación oficial no afirma que se cumpla el pliego", () => {
+    h.checklist = listo({
+      ficha_estado: null,
+      requisitos_extraidos: 1,
+      cumple: 1,
+      no_cumple: 0,
+      desconocido_extraidos: 0,
+      familias: [
+        { etiqueta: "Solvencia económica", sin_hechos: false, items: [{ requisito: "Volumen", veredicto: "cumple" }] },
+        { etiqueta: "Certificaciones", sin_hechos: true, items: [] },
+        { etiqueta: "Equipo", sin_hechos: true, items: [] },
+      ],
+    });
+    render(<Montada />);
+    expect(titulares()[0]).toBe("Se cumple lo publicado, pero falta leer el pliego");
+    expect(screen.getByText("Sin contrastar: «Certificaciones» y «Equipo».")).toBeInTheDocument();
+  });
+
+  it("una extracción fallida no se lee como «el pliego no pide nada»", () => {
+    h.checklist = listo({ ...CHECKLIST, ficha_estado: "failed", requisitos_extraidos: 0, familias: [] });
+    render(<Montada />);
+    expect(screen.getByText(/No se pudo leer el pliego/)).toBeInTheDocument();
+  });
+
+  it("la media de todo el mercado no se presenta como lo que se espera aquí", () => {
+    h.competencia = listo({
+      ...COMPETENCIA,
+      ofertas: { estimacion: 4, estimacion_nivel: "global", media_global: 4.1, ventana_meses: 36 },
+    });
+    render(<Montada />);
+    expect(titulares()[1]).toBe("No hay dato de cuántos se presentarán");
+    expect(screen.getByText(/La media de todo el mercado es de unas 4 ofertas/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["global", { cohort: ["global"] }, /contratos de cualquier objeto/],
+    ["muestra corta", { sample_quality: "insuficiente" }, /Son muy pocos casos/],
+  ])("precio con %s: los escenarios quedan como orientación", (_caso, datos, aviso) => {
+    h.precio = listo({ ...PRECIO, ...datos });
+    render(<Montada />);
+    expect(titulares()[2]).toBe("No hay bastantes adjudicaciones parecidas");
+    expect(screen.getByText(aviso)).toBeInTheDocument();
+  });
+
+  it("sin importe publicado dice que falta el importe, no los comparables", () => {
+    h.precio = listo({ tender_amount_eur: 0, sample_quality: "insuficiente", cohort: [], scenarios: [] });
+    render(<Montada />);
+    expect(titulares()[2]).toBe("Falta el importe para calcularlo");
+    expect(screen.getByText(/El expediente no publica importe/)).toBeInTheDocument();
+  });
+
+  it("si el pliego ya no publica el lote, dice que los precios son del expediente", () => {
+    render(<Montada pursuit={{ ...PURSUIT, lote_numero: "2" } as Pursuit} />);
+    expect(screen.getByText(/El lote 2 ya no figura publicado/)).toBeInTheDocument();
+  });
+
   it("deja decidir sin salir, y no lo ofrece si ya está decidido", () => {
     const { rerender } = render(<Montada />);
     fireEvent.click(screen.getByRole("button", { name: "Decidir ahora" }));
@@ -156,6 +213,19 @@ describe("conclusionRequisitos", () => {
     [{ requisitos_extraidos: 0, no_cumple: 0, desconocido_extraidos: 0 }, "Aún no hay requisitos que contrastar"],
     [{ requisitos_extraidos: 7, no_cumple: 2, desconocido_extraidos: 3 }, "No se cumplen 2 de 7 requisitos"],
     [{ requisitos_extraidos: 7, no_cumple: 0, desconocido_extraidos: 3 }, "Quedan 3 de 7 requisitos por comprobar"],
-    [{ requisitos_extraidos: 7, no_cumple: 0, desconocido_extraidos: 0 }, "Se cumplen los 7 requisitos"],
+    [
+      { ficha_estado: "extracted", requisitos_extraidos: 7, no_cumple: 0, desconocido_extraidos: 0 },
+      "Se cumplen los 7 requisitos",
+    ],
+    [
+      {
+        ficha_estado: "extracted",
+        requisitos_extraidos: 7,
+        no_cumple: 0,
+        desconocido_extraidos: 0,
+        familias: [{ sin_hechos: true }],
+      },
+      "Se cumplen los 7 requisitos encontrados",
+    ],
   ])("%j → %s", (datos, titular) => expect(conclusionRequisitos(datos)).toBe(titular));
 });

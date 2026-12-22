@@ -17,9 +17,9 @@ const comunidad = (ccaa: string) => ({ ccaa, count: 1, importe: 0, pct: 0, impor
 
 describe("titulares de Mercado", () => {
   it("dice el sentido de la variación, y no la afirma sin año anterior", () => {
-    expect(texto(titularTiempo(36.6))).toBe("Se licita un 37% más que hace un año");
-    expect(texto(titularTiempo(-12.2))).toBe("Se licita un 12% menos que hace un año");
-    expect(texto(titularTiempo(-0.3))).toBe("Se licita lo mismo que hace un año");
+    expect(texto(titularTiempo(36.6))).toBe("TenderFlow recoge un 37% más de licitaciones que hace un año");
+    expect(texto(titularTiempo(-12.2))).toBe("TenderFlow recoge un 12% menos de licitaciones que hace un año");
+    expect(texto(titularTiempo(-0.3))).toBe("TenderFlow recoge las mismas licitaciones que hace un año");
     expect(titularTiempo(null)).toBeNull();
   });
 
@@ -40,6 +40,16 @@ describe("titulares de Mercado", () => {
       "Ningún contrato vence en los próximos 6 meses",
     );
     expect(titularRenovaciones(undefined, "6")).toBeNull();
+  });
+
+  it("el líder se dice con su cifra", () => {
+    const tecnologias = { tecnologia_lider: "SAP", lider_count: 120, total: 900 } as Parameters<typeof titularTecnologias>[0];
+    expect(texto(titularTecnologias(tecnologias))).toBe(
+      "SAP es la tecnología que más se detecta: 120 de 900 licitaciones",
+    );
+    expect(texto(titularCpv({ cpv: "72000000", importe_total: 5_000_000 }))).toMatch(
+      /^El CPV 72000000 es el que más importe mueve: 5/,
+    );
   });
 
   it("sin líder no hay titular", () => {

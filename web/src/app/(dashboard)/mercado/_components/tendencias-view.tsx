@@ -60,7 +60,9 @@ export default function TendenciasView() {
         titular={isLoading ? null : titularTiempo(yoyCount)}
         pregunta="Cuándo se licita en el ámbito actual"
         detalle={
-          isLoading || yoyCount == null ? undefined : "Últimos 365 días frente a los 365 anteriores, en número de licitaciones."
+          isLoading || yoyCount == null
+            ? undefined
+            : "Últimos 365 días frente a los 365 anteriores. Cuenta también las fuentes añadidas en ese tiempo, como TED: no mide solo el mercado."
         }
       />
 

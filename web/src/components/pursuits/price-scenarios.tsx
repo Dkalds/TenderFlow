@@ -11,6 +11,7 @@ import { TarifasPresupuesto } from "@/components/pliego/tarifas-presupuesto";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { usePriceScenarios } from "@/hooks/use-price-scenarios";
 import { usePursuit } from "@/hooks/use-pursuits";
+import { criteriosDeCohorte } from "@/lib/cohorte-precio";
 import { formatCurrency, formatPercent } from "@/lib/utils";
 
 const names = {
@@ -18,18 +19,6 @@ const names = {
   central: "Central",
   competitivo: "Competitivo",
 } as const;
-
-/**
- * Los criterios con los que `services/ml/pricing_scenarios.py` elige las
- * adjudicaciones comparables (`cohort`), dichos como se dirían en una reunión.
- * Uno que no esté aquí se enseña tal cual llega: mejor la clave que nada.
- */
-const CRITERIO_COHORTE: Record<string, string> = {
-  organo: "mismo órgano",
-  cpv4: "mismo CPV (4 dígitos)",
-  importe: "importe parecido",
-  competencia: "competencia parecida",
-};
 
 // Formato compartido: ver `no-restricted-syntax` en eslint.config.mjs.
 const eur = (value: number): string => formatCurrency(value);
@@ -122,7 +111,7 @@ export function PriceScenariosPanel({
       : data.sample_quality === "indicativa"
         ? "warning"
         : "neutral";
-  const criterios = (data.cohort ?? []).map((clave) => CRITERIO_COHORTE[clave] ?? clave);
+  const criterios = criteriosDeCohorte(data.cohort);
   // La API acota por competencia solo si con ella quedan comparables; si no,
   // cae a una cohorte sin esa dimensión y lo dice en `cohort`.
   const acotadaDeVerdad = (data.cohort ?? []).includes("competencia");
