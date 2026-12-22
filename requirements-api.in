@@ -94,7 +94,7 @@ typst>=0.15.2,<0.16
 openpyxl>=3.1.0,<4
 
 # ── Extracción de pliegos bajo demanda ───────────────────────────────────────
-pypdf>=4.0,<7
+pypdf>=7.2.0,<8
 # Reintentos y breaker de las descargas contra PLACSP (`scraper/resilience.py`,
 # que `scraper/document_fetcher.py` importa al cargar). Vivían en
 # requirements-pipeline.in, pero la API también descarga pliegos: el consumidor

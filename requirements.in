@@ -129,7 +129,7 @@ boto3>=1.44.23,<1.45
 # (cron nocturno), pero la API también la necesita desde que
 # POST /ficha-pliego/extract descarga y extrae adjuntos bajo demanda
 # (services/rag/fact_sheet.py::ensure_documents_ready). El extra ya no existe.
-pypdf>=4.0,<7
+pypdf>=7.2.0,<8
 # Codificador ONNX de la consulta de la búsqueda por significado
 # (services/embeddings_onnx.py): el mismo modelo que sentence-transformers, sin
 # PyTorch. Lo instala la imagen de la API (requirements-api.in); aquí para que
