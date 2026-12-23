@@ -344,6 +344,19 @@ def test_un_dns_que_se_recupera_no_pierde_la_release(esperas: list[float]) -> No
     assert len(esperas) == 1
 
 
+def test_con_el_dns_caido_solo_espera_en_la_primera_release(esperas: list[float]) -> None:
+    """Las tres van al mismo host, y la API resuelve el modelo con un lock tomado."""
+    with patch.object(release_assets, "pinned_https_request", side_effect=_DNS_RARO) as request:
+        assert release_assets.locate_release_asset("Dkalds/TenderFlow", "m.pkl") is None
+
+    assert [c.args[1] for c in request.call_args_list] == [
+        *[_URL_TAG] * 3,
+        _URL_LATEST,
+        _URL_RECIENTES,
+    ]
+    assert sum(esperas) <= 20
+
+
 def test_un_dns_que_se_recupera_no_pierde_la_descarga(tmp_path, esperas: list[float]) -> None:
     respuestas = [
         _DNS_RARO,

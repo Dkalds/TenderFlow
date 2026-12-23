@@ -86,13 +86,15 @@ _TIMEOUT_API_SEGUNDOS = 15.0
 _TIMEOUT_DESCARGA_SEGUNDOS = 120.0
 
 
-@reintentar_dns
-def _pedir(
+def _pedir_una_vez(
     url: str, *, headers: dict[str, str], timeout_seconds: float, allowed_hosts: frozenset[str]
 ) -> PinnedHttpsResponse:
     return pinned_https_request(
         "GET", url, headers=headers, timeout_seconds=timeout_seconds, allowed_hosts=allowed_hosts
     )
+
+
+_pedir = reintentar_dns(_pedir_una_vez)
 
 
 def fetch_latest_release(repo: str, *, token: str = "") -> dict[str, object] | None:
@@ -120,7 +122,10 @@ def fetch_release_by_tag(repo: str, tag: str, *, token: str = "") -> dict[str, o
         log.warning("release_assets.invalid_tag", tag=tag)
         return None
     datos = _get_api_json(
-        f"https://api.github.com/repos/{repo}/releases/tags/{tag}", repo, token=token
+        f"https://api.github.com/repos/{repo}/releases/tags/{tag}",
+        repo,
+        token=token,
+        esperar_dns=True,
     )
     return _como_release(datos, repo)
 
@@ -395,16 +400,21 @@ def _releases_candidatas(
         yield from fetch_recent_releases(repo, token=token, limit=recientes)
 
 
-def _get_api_json(url: str, repo: str, *, token: str) -> object | None:
+def _get_api_json(url: str, repo: str, *, token: str, esperar_dns: bool = False) -> object | None:
     """GET a ``api.github.com`` y JSON decodificado, o ``None`` si falla.
+
+    ``esperar_dns`` solo lo pide la Release de tag fijo, la primera candidata:
+    las demás van al mismo host, y la API (``api/model_cache.py``) resuelve el
+    modelo con un lock tomado. Una espera por búsqueda, no una por Release.
 
     Un 404 no es una avería sino una Release que no existe —la de tag fijo
     antes de su primera publicación, o un repositorio sin ninguna—, y la
     búsqueda sigue con la siguiente candidata. Va a ``info`` para que el camino
     normal de :func:`locate_release_asset` no llene el log de avisos.
     """
+    pedir = _pedir if esperar_dns else _pedir_una_vez
     try:
-        with _pedir(
+        with pedir(
             url,
             headers=_headers("application/vnd.github+json", token=token),
             timeout_seconds=_TIMEOUT_API_SEGUNDOS,

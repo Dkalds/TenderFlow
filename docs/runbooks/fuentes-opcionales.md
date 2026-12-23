@@ -222,8 +222,11 @@ tiene 3 minutos por pasada, sí lo cierra por tramos: su cursor guarda en
 `last_entry_id` la primera página sin leer (`siguiente`) y la fecha a la que
 saltará al terminar (`hasta`). Mientras `last_entry_id` tenga valor, que
 `last_seen_updated` no se mueva es lo esperado; lo que tiene que cambiar entre
-pasadas es `siguiente`. Si PLACSP retira esa página (404 o 410) deja
-`watched_company_awards_hueco_retirado` y empieza otra vez por lo más nuevo.
+pasadas es `siguiente`. Si PLACSP retira esa página (404 o 410), lo que quedaba
+del hueco ya no se puede leer del feed: el cursor salta a `hasta` y queda el
+evento `watched_company_awards_hueco_perdido` en `ops_events`, con el cursor
+viejo y la página. Ese tramo se recupera del ZIP de los meses que toque:
+`python -m scraper.connectors.watched_company_awards --bulk AAAA MM`.
 
 Cada página deja `atom_live_page` con su número, sus entradas, sus bytes y lo que
 tardó. Lo normal son 500 entradas y entre 43 y 64 s de media (medido el

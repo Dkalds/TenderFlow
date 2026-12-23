@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 import requests
 
 from observability import get_logger
+from observability.ops_events import record_event
 from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.resilience import status_de
 from services.normalization import nif_espanol_malformado, normalize_nif
@@ -94,7 +95,7 @@ class PlacspWatchedCompanyAwardsConnector:
         Un hueco que no cabe en ``PRESUPUESTO_ATOM_S`` se lee por tramos: cada
         pasada sigue en la página donde se cortó la anterior (:meth:`new_cursor`).
         """
-        from scraper.atom_live import iter_live_entries
+        from scraper.atom_live import PAGINA_RETIRADA, iter_live_entries
 
         last_seen_updated = str(cursor.get("last_seen_updated") or "") or None
         self._last_seen_updated = last_seen_updated
@@ -108,11 +109,18 @@ class PlacspWatchedCompanyAwardsConnector:
                 )
                 return entries
             except requests.HTTPError as exc:
-                if status_de(exc) not in (404, 410):
+                if status_de(exc) not in PAGINA_RETIRADA:
                     raise
-                # PLACSP retiró la página: se empieza de nuevo por la primera.
-                log.warning("watched_company_awards_hueco_retirado", **self._hueco)
-                self._hueco = None
+                # Lo que quedaba del hueco ya no está en el feed, y desde lo más
+                # nuevo se volvería a esta misma página: se cierra y se avisa.
+                log.warning(
+                    "watched_company_awards_hueco_perdido", cursor=last_seen_updated, **self._hueco
+                )
+                record_event(
+                    "watched_company_awards_hueco_perdido",
+                    detail=f"cursor={last_seen_updated};pagina={self._hueco['siguiente']}",
+                )
+                return []
         # El etag y el last_modified que guardó `cursor_siguiente`: con ellos un
         # 304 termina la pasada sin descargar la primera página.
         entries, self._meta = iter_live_entries(

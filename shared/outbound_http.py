@@ -17,8 +17,8 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fi
 from observability.mailer import register_https_transport
 from shared.ssrf import ResolucionRechazada, resolve_pinned_https_target
 
-#: Reintento para procesos batch que hablan con un host fijo (GitHub). Solo el
-#: DNS rechazado, que ocurre antes de enviar nada: repetir no duplica un POST.
+#: Reintento para hablar con un host fijo (GitHub): hasta 20 s de espera, así
+#: que no vale para URLs que escribe un usuario. Solo el DNS rechazado, que ocurre antes de enviar nada: repetir no duplica un POST.
 #: En los runners de Actions api.github.com resuelve a ratos a una IP no global
 #: (2026-12-22 y 12-23) y una segunda consulta inmediata da lo mismo.
 reintentar_dns = retry(

@@ -260,30 +260,47 @@ def _error_http(codigo: int) -> requests.HTTPError:
     return requests.HTTPError(f"{codigo}", response=respuesta)
 
 
-def test_si_la_pagina_pendiente_ya_no_existe_se_empieza_por_lo_mas_nuevo() -> None:
-    """Si no, el conector fallaría en la misma URL para siempre."""
-    connector = PlacspWatchedCompanyAwardsConnector({_NIF})
-    meta = {
-        "stopped_reason": "cursor_reached",
-        "newest_updated": "2026-08-01T00:00:00Z",
-        "etag": '"e2"',
-        "last_modified": None,
+def test_una_pagina_retirada_cierra_el_hueco_y_avisa_de_lo_perdido(
+    tmp_db: tuple[ModuleType, Path], monkeypatch: MonkeyPatch
+) -> None:
+    """Volver a lo más nuevo recorrería la misma cadena y chocaría con la misma página siempre."""
+    db_mod, _ = tmp_db
+    p2, p3, p4 = (f"{_SINDICACION}feed_{n}.atom" for n in (2, 3, 4))
+    paginas = {
+        atom_live.PLACE_LIVE_ATOM_URL: _pagina(("A", "2026-07-30T09:00:00Z"), siguiente=p2),
+        p2: _pagina(("B", "2026-07-20T09:00:00Z"), siguiente=p3),
+        p3: _pagina(("C", "2026-07-10T09:00:00Z"), siguiente=p4),
     }
 
-    with patch(
-        "scraper.atom_live.iter_live_entries", side_effect=[_error_http(404), ([], meta)]
-    ) as leer:
-        assert list(connector.fetch(_cursor_con_hueco())) == []
+    def servir(url: str, **_kw: object) -> FetchResult:
+        if url == p4:
+            raise _error_http(404)
+        return paginas[url]
 
-    assert [c.kwargs.get("start_url") for c in leer.call_args_list] == [
-        _SINDICACION + "feed_2.atom",
-        None,
-    ]
-    assert connector.new_cursor() == {
-        "last_seen_updated": "2026-08-01T00:00:00Z",
-        "etag": '"e2"',
-        "last_modified": None,
-    }
+    eventos: list[tuple[str, str]] = []
+    monkeypatch.setattr(atom_live, "fetch_atom_page", servir)
+    monkeypatch.setattr(atom_live.settings, "DAILY_MAX_PAGES", 2)
+    monkeypatch.setattr(atom_live.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(
+        "scraper.connectors.watched_company_awards.record_event",
+        lambda tipo, *, detail: eventos.append((tipo, detail)),
+    )
+    db_mod.set_cursor(SOURCE_ID, last_seen_updated="2026-07-05T00:00:00Z")
+
+    for _ in range(2):
+        run_connector(PlacspWatchedCompanyAwardsConnector({_NIF}))
+    # La página 3 se leyó en la misma pasada que chocó con la 4, y no se pierde.
+    assert set(_guardadas(db_mod)) == {"A", "B", "C"}
+    assert db_mod.get_cursor(SOURCE_ID)["last_seen_updated"] == "2026-07-05T00:00:00Z"
+    assert eventos == []
+
+    run_connector(PlacspWatchedCompanyAwardsConnector({_NIF}))
+
+    cursor = db_mod.get_cursor(SOURCE_ID)
+    assert (cursor["last_seen_updated"], cursor["last_entry_id"]) == ("2026-07-30T09:00:00Z", None)
+    [(tipo, detalle)] = eventos
+    assert tipo == "watched_company_awards_hueco_perdido"
+    assert "2026-07-05T00:00:00Z" in detalle and p4 in detalle
 
 
 def test_un_fallo_del_servidor_no_descarta_la_pagina_pendiente() -> None:

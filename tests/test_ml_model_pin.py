@@ -157,7 +157,7 @@ def test_ensure_downloaded_encuentra_el_asset_fuera_de_latest(tmp_path) -> None:
         f"{api}?per_page=30": [software, fija, modelos],
     }
 
-    def _api(url: str, _repo: str, *, token: str) -> object | None:
+    def _api(url: str, _repo: str, **_kw: object) -> object | None:
         return respuestas.get(url)
 
     destino = tmp_path / "sap_classifier.pkl"
