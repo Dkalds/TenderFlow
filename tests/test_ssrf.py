@@ -10,10 +10,12 @@ db.webhooks.entregar_firmado); este archivo cubre el módulo compartido directo.
 from __future__ import annotations
 
 import socket
+from unittest.mock import MagicMock
 
 import pytest
 
-from shared.ssrf import validate_outbound_url
+from shared import ssrf
+from shared.ssrf import resolve_pinned_https_target, validate_outbound_url
 
 
 @pytest.fixture()
@@ -69,6 +71,41 @@ class TestValidateOutboundUrl:
     def test_rebinding_domain_raises(self):
         with pytest.raises(ValueError, match="DNS rebinding"):
             validate_outbound_url("https://127.0.0.1.nip.io/hook")
+
+    @pytest.mark.parametrize("validar", [validate_outbound_url, resolve_pinned_https_target])
+    def test_la_ip_no_global_va_al_log_y_no_al_mensaje(self, monkeypatch, validar):
+        """El mensaje puede llegar a quien configuró el webhook; el log, no."""
+        registro = MagicMock()
+        monkeypatch.setattr(ssrf, "log", registro)
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda *_a, **_k: [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.7", 0)),
+            ],
+        )
+
+        with pytest.raises(ValueError, match=r"^Host resuelve a una dirección no global$"):
+            validar("https://api.github.com/x")
+
+        registro.warning.assert_called_once_with(
+            "ssrf.direccion_no_global", host="api.github.com", direcciones=["10.0.0.7"]
+        )
+
+    def test_la_segunda_resolucion_tambien_se_valida(self, monkeypatch):
+        """DNS que cambia entre la validación y la resolución que se marca."""
+        respuestas = iter(["93.184.216.34", "10.0.0.7"])
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda *_a, **_k: [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", (next(respuestas), 0)),
+            ],
+        )
+
+        with pytest.raises(ValueError, match=r"^Host resuelve a una dirección no global$"):
+            resolve_pinned_https_target("https://api.github.com/x")
 
     def test_public_domain_keeps_hostname_for_tls_sni(self, dns_publico):
         url = "https://example.com/hook?x=1"

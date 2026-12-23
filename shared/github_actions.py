@@ -23,8 +23,10 @@ import json
 import re
 from datetime import datetime
 
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fixed
+
 from observability.logging import get_logger
-from shared.outbound_http import pinned_https_request
+from shared.outbound_http import PinnedHttpsResponse, pinned_https_request
 
 log = get_logger(__name__)
 
@@ -48,15 +50,32 @@ def _headers(token: str) -> dict[str, str]:
     }
 
 
-def _leer(ruta: str, token: str) -> bytes:
-    """Cuerpo de ``GET https://api.github.com/<ruta>``; lanza si no es 2xx."""
-    with pinned_https_request(
-        "GET",
+# Solo ``ValueError``: es el DNS rechazado por ``shared.ssrf``, antes de enviar
+# nada, así que repetir no duplica un dispatch. El 2026-12-22 tumbó dos rescates
+# de turnos, y la segunda consulta, 10 ms después, dio lo mismo: hay que esperar.
+@retry(
+    retry=retry_if_exception_type(ValueError),
+    stop=stop_after_attempt(3),
+    wait=wait_fixed(20),
+    reraise=True,
+)
+def _pedir(
+    metodo: str, ruta: str, *, headers: dict[str, str], body: bytes | None = None
+) -> PinnedHttpsResponse:
+    """Petición a ``https://api.github.com/<ruta>``."""
+    return pinned_https_request(
+        metodo,
         f"https://api.github.com/{ruta}",
-        headers=_headers(token),
+        headers=headers,
+        body=body,
         timeout_seconds=_TIMEOUT_SEGUNDOS,
         allowed_hosts=_API_HOSTS,
-    ) as response:
+    )
+
+
+def _leer(ruta: str, token: str) -> bytes:
+    """Cuerpo de ``GET https://api.github.com/<ruta>``; lanza si no es 2xx."""
+    with _pedir("GET", ruta, headers=_headers(token)) as response:
         response.raise_for_status()
         return b"".join(response.iter_content())
 
@@ -127,15 +146,12 @@ def dispatch_workflow(repo: str, workflow: str, *, ref: str, token: str) -> bool
         log.warning("github_actions.invalid_ref", ref=ref)
         return False
 
-    url = f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/dispatches"
     try:
-        with pinned_https_request(
+        with _pedir(
             "POST",
-            url,
+            f"repos/{repo}/actions/workflows/{workflow}/dispatches",
             headers={**_headers(token), "Content-Type": "application/json"},
             body=json.dumps({"ref": ref}).encode(),
-            timeout_seconds=_TIMEOUT_SEGUNDOS,
-            allowed_hosts=_API_HOSTS,
         ) as response:
             response.raise_for_status()
     except Exception as exc:
