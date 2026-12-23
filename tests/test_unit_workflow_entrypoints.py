@@ -80,7 +80,9 @@ def test_scoring_cli_ok_when_baseline_sin_modelo_activo():
 
 
 @pytest.mark.usefixtures("sin_entorno_actions")
-@pytest.mark.parametrize("motivo", ["artefacto_irresoluble", "feature_schema_mismatch"])
+@pytest.mark.parametrize(
+    "motivo", ["artefacto_irresoluble", "artefacto_incompatible", "feature_schema_mismatch"]
+)
 def test_scoring_cli_fails_when_serving_degradado(motivo):
     """Modelo activo que no llega a servirse: job en rojo + alerta.
 

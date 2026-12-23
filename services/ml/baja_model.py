@@ -460,11 +460,12 @@ class BajaModel:
         ``por_lote=True`` carga el modelo por lote contra **su** pin
         (``ML_BAJA_LOTE_MODEL_SHA256``): con un pin compartido, fijar el del
         agregado haría imposible cargar el otro, y viceversa.
-        """
-        import joblib
 
+        Lanza ``ArtefactoIncompatible`` si el fichero es íntegro pero esta
+        versión de las librerías no sabe leerlo.
+        """
         from config import settings
-        from shared.model_integrity import verify_model_integrity
+        from shared.model_integrity import deserializar_verificado, verify_model_integrity
 
         target = path or (_MODEL_PATH_LOTE if por_lote else _MODEL_PATH)
         if not target.exists():
@@ -479,7 +480,7 @@ class BajaModel:
             env=str(getattr(settings, "ENV", "dev")),
         )
 
-        obj = joblib.load(target)
+        obj = deserializar_verificado(target)
         if not isinstance(obj, cls):
             raise TypeError(f"El archivo {target} no contiene un BajaModel")
         return obj

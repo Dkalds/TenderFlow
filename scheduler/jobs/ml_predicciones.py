@@ -447,7 +447,8 @@ def run_scoring_programado() -> dict[str, Any]:
             "ML scoring degradado a baseline: hay una versión activa en model_versions "
             f"cuyo artefacto no se pudo servir ({degradados}). Revisá que "
             "ml-entrenar.yml (modelo predictivos) haya subido el .pkl a la Release y que el proceso "
-            "tenga GITHUB_TOKEN para descargarlo."
+            "tenga GITHUB_TOKEN para descargarlo; con artefacto_incompatible, reentrená y activá "
+            "la versión nueva."
         )
     salidas = _salidas_scoring(baja)
     if salidas["baja_computed_at"] and _verificar_corrida(
@@ -646,7 +647,7 @@ def run_scoring_cli() -> int:
 
     Falla también cuando el serving quedó **degradado**: hay una versión activa
     en ``model_versions`` pero se sirvió el baseline porque su artefacto no se
-    pudo resolver o su layout de features no cuadra. Eso no es el baseline
+    pudo resolver o leer, o su layout de features no cuadra. Eso no es el baseline
     honesto del RFC (ese caso es "no hay modelo activo"), es un modelo activo
     que no está llegando a producción, y hasta 2026-08 solo dejaba un
     ``log.warning`` en un job verde.
@@ -690,7 +691,9 @@ def run_scoring_cli() -> int:
             "ML scoring degradado a baseline",
             "Hay una versión activa en model_versions cuyo artefacto no se pudo "
             "servir; las predicciones publicadas son el baseline histórico. "
-            "Revisá que ml-entrenar.yml (modelo predictivos) haya subido el .pkl a la Release.",
+            "Revisá que ml-entrenar.yml (modelo predictivos) haya subido el .pkl a la Release; "
+            "con artefacto_incompatible (otra versión de las librerías), reentrená con ese "
+            "workflow y activá la versión nueva.",
             **degradados,
         )
         return 1
@@ -922,17 +925,17 @@ def activar_predictivo(nombre: str, version: int, *, aplicar: bool) -> dict[str,
         raise ActivacionRechazada(f"artefacto de {nombre} v{version}: {exc}") from exc
     if artefacto is None:
         raise ActivacionRechazada(f"el artefacto de {nombre} v{version} no se puede resolver")
-    if nombre == "retencion_model":
-        from services.ml.retencion_model import RetencionModel
+    from services.ml.baja_model import BajaModel, FeatureSchemaMismatch
+    from services.ml.retencion_model import RetencionModel
+    from shared.model_integrity import ArtefactoIncompatible
 
-        RetencionModel.load(artefacto)
-    else:
-        from services.ml.baja_model import BajaModel, FeatureSchemaMismatch
-
-        try:
+    try:
+        if nombre == "retencion_model":
+            RetencionModel.load(artefacto)
+        else:
             BajaModel.load(artefacto, por_lote=nombre == "baja_model_lote").verificar_features()
-        except FeatureSchemaMismatch as exc:
-            raise ActivacionRechazada(str(exc)) from exc
+    except (FeatureSchemaMismatch, ArtefactoIncompatible) as exc:
+        raise ActivacionRechazada(str(exc)) from exc
 
     anterior = get_active(nombre)
     if aplicar and not activate_version(nombre, version):
