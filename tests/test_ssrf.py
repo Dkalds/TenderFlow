@@ -15,7 +15,11 @@ from unittest.mock import MagicMock
 import pytest
 
 from shared import ssrf
-from shared.ssrf import resolve_pinned_https_target, validate_outbound_url
+from shared.ssrf import (
+    ResolucionRechazada,
+    resolve_pinned_https_target,
+    validate_outbound_url,
+)
 
 
 @pytest.fixture()
@@ -86,7 +90,7 @@ class TestValidateOutboundUrl:
             ],
         )
 
-        with pytest.raises(ValueError, match=r"^Host resuelve a una dirección no global$"):
+        with pytest.raises(ResolucionRechazada, match=r"^Host resuelve a una dirección no global$"):
             validar("https://api.github.com/x")
 
         registro.warning.assert_called_once_with(

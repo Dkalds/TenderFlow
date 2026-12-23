@@ -17,6 +17,7 @@ import pytest
 import requests
 
 from shared import release_assets
+from shared.ssrf import ResolucionRechazada
 
 _CDN = "https://release-assets.githubusercontent.com/repos/1/2?token=abc"
 
@@ -317,6 +318,57 @@ def test_un_fallo_de_red_en_una_candidata_no_corta_la_busqueda() -> None:
     )
 
     assert encontrado is not None and encontrado.asset_id == 5
+
+
+# ── DNS que rechaza un rato el host ──────────────────────────────────────────
+
+_DNS_RARO = ResolucionRechazada("Host resuelve a una dirección no global")
+
+
+@pytest.fixture
+def esperas(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Las pausas entre intentos, sin esperarlas."""
+    pausas: list[float] = []
+    monkeypatch.setattr("tenacity.nap.time.sleep", pausas.append)
+    return pausas
+
+
+def test_un_dns_que_se_recupera_no_pierde_la_release(esperas: list[float]) -> None:
+    """Run 51365828430 (2026-12-23): las tres candidatas fallaron en el mismo segundo."""
+    respuestas = [_DNS_RARO, _json(_rel(1, "ml-models", ("retencion_model.pkl", 11)))]
+    with patch.object(release_assets, "pinned_https_request", side_effect=respuestas) as request:
+        encontrado = release_assets.locate_release_asset("Dkalds/TenderFlow", "retencion_model.pkl")
+
+    assert encontrado is not None and encontrado.asset_id == 11
+    assert [c.args[1] for c in request.call_args_list] == [_URL_TAG, _URL_TAG]
+    assert len(esperas) == 1
+
+
+def test_un_dns_que_se_recupera_no_pierde_la_descarga(tmp_path, esperas: list[float]) -> None:
+    respuestas = [
+        _DNS_RARO,
+        _FakeResponse(status_code=302, headers={"Location": _CDN}),
+        _DNS_RARO,
+        _FakeResponse(body=b"modelo"),
+    ]
+    destino = tmp_path / "m.pkl"
+    with patch.object(release_assets, "pinned_https_request", side_effect=respuestas):
+        assert release_assets.download_asset("Dkalds/TenderFlow", 11, destino) is True
+
+    assert destino.read_bytes() == b"modelo"
+    assert len(esperas) == 2
+
+
+def test_un_destino_fuera_de_la_allowlist_no_se_reintenta(tmp_path, esperas: list[float]) -> None:
+    """También es un ``ValueError``, pero esperar no lo cambia."""
+    respuestas = [
+        _FakeResponse(status_code=302, headers={"Location": "https://otro.example/x"}),
+        ValueError("Host no incluido en la allowlist"),
+    ]
+    with patch.object(release_assets, "pinned_https_request", side_effect=respuestas):
+        assert release_assets.download_asset("Dkalds/TenderFlow", 11, tmp_path / "m.pkl") is False
+
+    assert esperas == []
 
 
 def test_los_borradores_no_cuentan_como_publicados() -> None:

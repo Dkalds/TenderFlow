@@ -16,6 +16,7 @@ import pytest
 import requests
 
 from shared import github_actions
+from shared.ssrf import ResolucionRechazada
 
 _URL = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/ml-entrenar.yml/dispatches"
 
@@ -90,7 +91,7 @@ def test_un_fallo_de_red_devuelve_false() -> None:
 
 
 # El rechazo del DNS ocurre antes de enviar nada: repetirlo no duplica un dispatch.
-_DNS_RARO = ValueError("Host resuelve a una dirección no global")
+_DNS_RARO = ResolucionRechazada("Host resuelve a una dirección no global")
 
 
 def test_un_dns_que_se_recupera_no_pierde_la_peticion(esperas: list[float]) -> None:

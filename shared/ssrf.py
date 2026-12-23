@@ -43,18 +43,22 @@ def _is_public_address(raw: str) -> bool:
     return address.is_global
 
 
+class ResolucionRechazada(ValueError):
+    """El DNS no dio una dirección pública: a diferencia de una URL no permitida, puede pasarse."""
+
+
 def _direcciones_globales(host: str) -> tuple[str, ...]:
     """Resuelve ``host``; una sola respuesta no global invalida todas."""
     try:
         respuestas = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
     except socket.gaierror as exc:
-        raise ValueError(f"DNS resolution failed for {host}") from exc
+        raise ResolucionRechazada(f"DNS resolution failed for {host}") from exc
     direcciones = tuple(dict.fromkeys(str(respuesta[4][0]) for respuesta in respuestas))
     rechazadas = [d for d in direcciones if not _is_public_address(d)]
     if rechazadas or not direcciones:
         # La IP solo va al log: el mensaje puede llegar a quien escribió la URL.
         log.warning("ssrf.direccion_no_global", host=host, direcciones=rechazadas)
-        raise ValueError("Host resuelve a una dirección no global")
+        raise ResolucionRechazada("Host resuelve a una dirección no global")
     return direcciones
 
 

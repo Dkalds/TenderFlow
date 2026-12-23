@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from observability.logging import get_logger
-from shared.outbound_http import PinnedHttpsResponse, pinned_https_request
+from shared.outbound_http import PinnedHttpsResponse, pinned_https_request, reintentar_dns
 
 log = get_logger(__name__)
 
@@ -84,6 +84,15 @@ _ASSET_CDN_HOSTS = frozenset(
 _CHUNK = 1 << 20
 _TIMEOUT_API_SEGUNDOS = 15.0
 _TIMEOUT_DESCARGA_SEGUNDOS = 120.0
+
+
+@reintentar_dns
+def _pedir(
+    url: str, *, headers: dict[str, str], timeout_seconds: float, allowed_hosts: frozenset[str]
+) -> PinnedHttpsResponse:
+    return pinned_https_request(
+        "GET", url, headers=headers, timeout_seconds=timeout_seconds, allowed_hosts=allowed_hosts
+    )
 
 
 def fetch_latest_release(repo: str, *, token: str = "") -> dict[str, object] | None:
@@ -304,8 +313,7 @@ def download_asset(
     url = f"https://api.github.com/repos/{repo}/releases/assets/{asset_id}"
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with pinned_https_request(
-            "GET",
+        with _pedir(
             url,
             headers=_headers("application/octet-stream", token=token),
             timeout_seconds=_TIMEOUT_DESCARGA_SEGUNDOS,
@@ -360,8 +368,7 @@ def _descargar_desde_cdn(location: str, dest: Path) -> None:
     """
     if not location:
         raise ValueError("Redirect del asset sin cabecera Location")
-    with pinned_https_request(
-        "GET",
+    with _pedir(
         location,
         headers={"Accept": "application/octet-stream", "User-Agent": "tenderflow"},
         timeout_seconds=_TIMEOUT_DESCARGA_SEGUNDOS,
@@ -397,8 +404,7 @@ def _get_api_json(url: str, repo: str, *, token: str) -> object | None:
     normal de :func:`locate_release_asset` no llene el log de avisos.
     """
     try:
-        with pinned_https_request(
-            "GET",
+        with _pedir(
             url,
             headers=_headers("application/vnd.github+json", token=token),
             timeout_seconds=_TIMEOUT_API_SEGUNDOS,

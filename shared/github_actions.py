@@ -23,10 +23,8 @@ import json
 import re
 from datetime import datetime
 
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fixed
-
 from observability.logging import get_logger
-from shared.outbound_http import PinnedHttpsResponse, pinned_https_request
+from shared.outbound_http import PinnedHttpsResponse, pinned_https_request, reintentar_dns
 
 log = get_logger(__name__)
 
@@ -50,15 +48,7 @@ def _headers(token: str) -> dict[str, str]:
     }
 
 
-# Solo ``ValueError``: es el DNS rechazado por ``shared.ssrf``, antes de enviar
-# nada, así que repetir no duplica un dispatch. El 2026-12-22 tumbó dos rescates
-# de turnos, y la segunda consulta, 10 ms después, dio lo mismo: hay que esperar.
-@retry(
-    retry=retry_if_exception_type(ValueError),
-    stop=stop_after_attempt(3),
-    wait=wait_fixed(20),
-    reraise=True,
-)
+@reintentar_dns
 def _pedir(
     metodo: str, ruta: str, *, headers: dict[str, str], body: bytes | None = None
 ) -> PinnedHttpsResponse:
