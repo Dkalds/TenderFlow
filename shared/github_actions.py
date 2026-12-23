@@ -24,7 +24,7 @@ import re
 from datetime import datetime
 
 from observability.logging import get_logger
-from shared.outbound_http import pinned_https_request
+from shared.outbound_http import PinnedHttpsResponse, pinned_https_request, reintentar_dns
 
 log = get_logger(__name__)
 
@@ -48,15 +48,24 @@ def _headers(token: str) -> dict[str, str]:
     }
 
 
-def _leer(ruta: str, token: str) -> bytes:
-    """Cuerpo de ``GET https://api.github.com/<ruta>``; lanza si no es 2xx."""
-    with pinned_https_request(
-        "GET",
+@reintentar_dns
+def _pedir(
+    metodo: str, ruta: str, *, headers: dict[str, str], body: bytes | None = None
+) -> PinnedHttpsResponse:
+    """Petición a ``https://api.github.com/<ruta>``."""
+    return pinned_https_request(
+        metodo,
         f"https://api.github.com/{ruta}",
-        headers=_headers(token),
+        headers=headers,
+        body=body,
         timeout_seconds=_TIMEOUT_SEGUNDOS,
         allowed_hosts=_API_HOSTS,
-    ) as response:
+    )
+
+
+def _leer(ruta: str, token: str) -> bytes:
+    """Cuerpo de ``GET https://api.github.com/<ruta>``; lanza si no es 2xx."""
+    with _pedir("GET", ruta, headers=_headers(token)) as response:
         response.raise_for_status()
         return b"".join(response.iter_content())
 
@@ -127,15 +136,12 @@ def dispatch_workflow(repo: str, workflow: str, *, ref: str, token: str) -> bool
         log.warning("github_actions.invalid_ref", ref=ref)
         return False
 
-    url = f"https://api.github.com/repos/{repo}/actions/workflows/{workflow}/dispatches"
     try:
-        with pinned_https_request(
+        with _pedir(
             "POST",
-            url,
+            f"repos/{repo}/actions/workflows/{workflow}/dispatches",
             headers={**_headers(token), "Content-Type": "application/json"},
             body=json.dumps({"ref": ref}).encode(),
-            timeout_seconds=_TIMEOUT_SEGUNDOS,
-            allowed_hosts=_API_HOSTS,
         ) as response:
             response.raise_for_status()
     except Exception as exc:

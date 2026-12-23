@@ -344,6 +344,7 @@ class TestTopeDePaginas:
         )
 
         assert meta["stopped_reason"] == "exhausted"
+        assert meta["next_url"] == _PAGE2_URL
         assert cursor_siguiente(meta, cursor_viejo) == {
             "last_seen_updated": cursor_viejo,
             "etag": None,
@@ -363,6 +364,7 @@ class TestTopeDePaginas:
             last_seen_updated="2026-05-01T09:30:00Z", start_url="https://x.com/feed"
         )
 
+        assert meta["next_url"] is None
         assert cursor_siguiente(meta, "2026-05-01T09:30:00Z") == {
             "last_seen_updated": "2026-05-01T10:00:00Z",
             "etag": '"e1"',
@@ -471,6 +473,8 @@ class TestPresupuestoDeTiempo:
         assert [u for _, u in entries] == ["2026-05-01T10:00:00Z", "2026-05-01T09:00:00Z"]
         assert meta["pages_fetched"] == 1
         assert meta["stopped_reason"] == "time_budget"
+        # La página cortada se descarta, así que es la primera sin leer.
+        assert meta["next_url"] == _PAGE2_URL
         assert lenta.leidos < 10
         # ``iter_content`` no devuelve nada hasta llenar el trozo: uno grande
         # deja sin mirar el plazo justo en la página que gotea.
@@ -518,6 +522,37 @@ class TestPresupuestoDeTiempo:
         assert [c.kwargs for c in cortada] == [
             {"page": 2, "duration_s": 120.0, "error": "ReadTimeout: sin respuesta"}
         ]
+
+    def test_una_pagina_intermedia_retirada_conserva_lo_leido(
+        self, reloj: _Reloj, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Con tiempo de sobra: el 404 de la página 2 no tira la 1."""
+        retirada = requests.Response()
+        retirada.status_code = 404
+        monkeypatch.setattr(atom_live, "record_event", MagicMock())
+        monkeypatch.setattr(
+            atom_live,
+            "fetch_atom_page",
+            MagicMock(
+                side_effect=[
+                    FetchResult(content=_ATOM_PAGE_1, status_code=200, etag='"e1"'),
+                    requests.HTTPError("404", response=retirada),
+                ]
+            ),
+        )
+
+        entries, meta = iter_live_entries(
+            last_seen_updated=_CURSOR_VIEJO, start_url=_FEED_URL, presupuesto_s=100
+        )
+
+        assert len(entries) == 2
+        assert (meta["stopped_reason"], meta["next_url"]) == ("page_gone", _PAGE2_URL)
+        # Queda hueco: el cursor no puede saltar a lo más nuevo.
+        assert atom_live.cursor_siguiente(meta, _CURSOR_VIEJO) == {
+            "last_seen_updated": _CURSOR_VIEJO,
+            "etag": None,
+            "last_modified": None,
+        }
 
     def test_servidor_mudo_con_tiempo_de_sobra_sigue_siendo_un_fallo(
         self, reloj: _Reloj, monkeypatch: pytest.MonkeyPatch

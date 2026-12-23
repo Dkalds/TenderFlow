@@ -18,15 +18,22 @@ que todavía estén disponibles desde su cursor en el feed.
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+import requests
+
 from observability import get_logger
+from observability.ops_events import record_event
 from scraper.connectors.base import ParsedTender, RawNotice
+from scraper.resilience import status_de
 from services.normalization import nif_espanol_malformado, normalize_nif
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Iterable, Iterator, Mapping
+
+    from lxml.etree import _Element
 
     from scraper.connectors.base import ConnectorRunResult
 
@@ -58,6 +65,7 @@ class PlacspWatchedCompanyAwardsConnector:
         self._watched_nifs = frozenset(nif for nif in normalizados if nif not in invalidos)
         self._meta: dict[str, Any] = {}
         self._last_seen_updated: str | None = None
+        self._hueco: dict[str, str] | None = None
         self._sin_organo = 0
 
     @property
@@ -75,23 +83,67 @@ class PlacspWatchedCompanyAwardsConnector:
             log.info("watched_company_awards_no_watched_nifs")
             return
 
-        from scraper.atom_live import iter_live_entries
-
-        last_seen_updated = str((cursor or {}).get("last_seen_updated") or "") or None
-        self._last_seen_updated = last_seen_updated
-        # El etag y el last_modified que guardó `cursor_siguiente`: con ellos un
-        # 304 termina la pasada sin descargar la primera página.
-        entries, self._meta = iter_live_entries(
-            last_seen_updated=last_seen_updated,
-            etag=(cursor or {}).get("etag"),
-            last_modified=(cursor or {}).get("last_modified"),
-            presupuesto_s=PRESUPUESTO_ATOM_S,
-        )
-        for entry_elem, updated_str in entries:
+        for entry_elem, updated_str in self._leer_feed(cursor or {}):
             yield RawNotice(
                 natural_id=updated_str or "unknown",
                 payload=(entry_elem, updated_str),
             )
+
+    def _leer_feed(self, cursor: Mapping[str, str | None]) -> list[tuple[_Element, str]]:
+        """Las entradas de esta pasada: el hueco pendiente si lo hay, y si no lo más nuevo.
+
+        Un hueco que no cabe en ``PRESUPUESTO_ATOM_S`` se lee por tramos: cada
+        pasada sigue en la página donde se cortó la anterior (:meth:`new_cursor`).
+        """
+        from scraper.atom_live import PAGINA_RETIRADA, iter_live_entries
+
+        last_seen_updated = str(cursor.get("last_seen_updated") or "") or None
+        self._last_seen_updated = last_seen_updated
+        if pendiente := cursor.get("last_entry_id"):
+            self._hueco = json.loads(pendiente)
+            try:
+                entries, self._meta = iter_live_entries(
+                    last_seen_updated=last_seen_updated,
+                    start_url=self._hueco["siguiente"],
+                    presupuesto_s=PRESUPUESTO_ATOM_S,
+                )
+                return entries
+            except requests.HTTPError as exc:
+                if status_de(exc) not in PAGINA_RETIRADA:
+                    raise
+                # Lo que quedaba del hueco ya no está en el feed, y desde lo más
+                # nuevo se volvería a esta misma página: se cierra y se avisa.
+                log.warning(
+                    "watched_company_awards_hueco_perdido", cursor=last_seen_updated, **self._hueco
+                )
+                record_event(
+                    "watched_company_awards_hueco_perdido",
+                    detail=f"cursor={last_seen_updated};pagina={self._hueco['siguiente']}",
+                )
+                return []
+        # El etag y el last_modified que guardó `cursor_siguiente`: con ellos un
+        # 304 termina la pasada sin descargar la primera página.
+        entries, self._meta = iter_live_entries(
+            last_seen_updated=last_seen_updated,
+            etag=cursor.get("etag"),
+            last_modified=cursor.get("last_modified"),
+            presupuesto_s=PRESUPUESTO_ATOM_S,
+        )
+        return entries
+
+    def _ya_hay_version_mas_nueva(self, id_externo: str, updated: str) -> bool:
+        """¿Una pasada anterior ya escribió una versión posterior del expediente?
+
+        Solo importa al leer un hueco: sus páginas son más viejas que las ya
+        escritas, y ``run_connector`` solo compara la recencia dentro del run.
+        """
+        if self._hueco is None:
+            return False
+        from db.repositories.licitaciones import LicitacionRepository
+        from scraper.atom_live import _posterior
+
+        fila = LicitacionRepository().get_by_id(id_externo) or {}
+        return _posterior(str(fila.get("fecha_actualizacion_fuente") or ""), updated)
 
     def parse(self, raw: RawNotice) -> ParsedTender | None:
         """Persiste solo si alguna adjudicación coincide por NIF normalizado."""
@@ -115,6 +167,8 @@ class PlacspWatchedCompanyAwardsConnector:
             self._sin_organo += 1
             return None
         persisted_id = lic.id_externo
+        if self._ya_hay_version_mas_nueva(persisted_id, updated_str or ""):
+            return None
         lic.fuente = self.source_id
         lic.analysis_universe = ANALYSIS_UNIVERSE
         lic.inclusion_reason = INCLUSION_REASON
@@ -131,9 +185,24 @@ class PlacspWatchedCompanyAwardsConnector:
         return {f"{SOURCE_ID}_sin_identificador_de_organo": self._sin_organo}
 
     def new_cursor(self) -> dict[str, Any] | None:
-        """Cursor propio de este carril, separado del radar tecnológico."""
+        """Cursor propio de este carril, separado del radar tecnológico.
+
+        Con un hueco a medias, ``last_seen_updated`` no se mueve y
+        ``last_entry_id`` guarda por dónde seguir (``siguiente``) y a qué fecha
+        saltará el cursor al cerrarlo (``hasta``, lo más nuevo de la primera
+        pasada). Lo publicado entretanto se lee después de cerrar el hueco.
+        """
         from scraper.atom_live import cursor_siguiente
 
+        hasta = self._hueco["hasta"] if self._hueco else self._meta.get("newest_updated")
+        if siguiente := self._meta.get("next_url"):
+            return {
+                "last_seen_updated": self._last_seen_updated,
+                "last_entry_id": json.dumps({"siguiente": siguiente, "hasta": hasta}),
+            }
+        if self._hueco:
+            # Sin etag: el de esta pasada es de una página de archivo, no de la primera.
+            return {"last_seen_updated": hasta or self._last_seen_updated}
         return cursor_siguiente(self._meta, self._last_seen_updated)
 
 

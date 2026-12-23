@@ -8,6 +8,10 @@ import urllib.parse
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from observability.logging import get_logger
+
+log = get_logger(__name__)
+
 DNS_REBINDING_SUFFIXES = (
     ".nip.io",
     ".xip.io",
@@ -37,6 +41,25 @@ def _is_public_address(raw: str) -> bool:
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
         address = address.ipv4_mapped
     return address.is_global
+
+
+class ResolucionRechazada(ValueError):
+    """El DNS no dio una dirección pública: a diferencia de una URL no permitida, puede pasarse."""
+
+
+def _direcciones_globales(host: str) -> tuple[str, ...]:
+    """Resuelve ``host``; una sola respuesta no global invalida todas."""
+    try:
+        respuestas = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ResolucionRechazada(f"DNS resolution failed for {host}") from exc
+    direcciones = tuple(dict.fromkeys(str(respuesta[4][0]) for respuesta in respuestas))
+    rechazadas = [d for d in direcciones if not _is_public_address(d)]
+    if rechazadas or not direcciones:
+        # La IP solo va al log: el mensaje puede llegar a quien escribió la URL.
+        log.warning("ssrf.direccion_no_global", host=host, direcciones=rechazadas)
+        raise ResolucionRechazada("Host resuelve a una dirección no global")
+    return direcciones
 
 
 def validate_outbound_url(
@@ -71,12 +94,7 @@ def validate_outbound_url(
     ):
         raise ValueError("Host no incluido en la allowlist")
 
-    try:
-        addrs = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise ValueError(f"DNS resolution failed for {host}") from exc
-    if not addrs or any(not _is_public_address(str(info[4][0])) for info in addrs):
-        raise ValueError("Host resuelve a una dirección no global")
+    _direcciones_globales(host)
     return url
 
 
@@ -97,13 +115,7 @@ def resolve_pinned_https_target(
     hostname = parsed.hostname
     if hostname is None:  # Defensive: validate_outbound_url already checks this.
         raise ValueError("URL sin hostname")
-    try:
-        answers = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise ValueError(f"DNS resolution failed for {hostname}") from exc
-    addresses = tuple(dict.fromkeys(str(answer[4][0]) for answer in answers))
-    if not addresses or any(not _is_public_address(address) for address in addresses):
-        raise ValueError("Host resuelve a una direcciÃ³n no global")
+    addresses = _direcciones_globales(hostname)
     request_uri = parsed.path or "/"
     if parsed.params:
         request_uri += f";{parsed.params}"

@@ -44,9 +44,11 @@ from services.ml.baja_model import (
     predecir_baseline,
 )
 from services.ml.features import FilaDataset, features_licitaciones_abiertas
+from shared.model_integrity import ArtefactoIncompatible
 
 if TYPE_CHECKING:
     from services.ml.retencion_labels import EtiquetasPorSegmento, ParRetencion
+    from services.ml.retencion_model import RetencionModel
 
 log = get_logger(__name__)
 
@@ -166,8 +168,10 @@ def _score_baja(
     # conformalización ya viene dentro del artefacto (`conformal_offset`).
     offset_baseline: float | None = None
     if activa and artefacto is not None:
-        modelo = BajaModel.load(artefacto, por_lote=True) if por_lote else BajaModel.load(artefacto)
         try:
+            modelo = (
+                BajaModel.load(artefacto, por_lote=True) if por_lote else BajaModel.load(artefacto)
+            )
             preds = modelo.predict(filas)
             version = int(activa["version"])
         except FeatureSchemaMismatch as exc:
@@ -182,6 +186,11 @@ def _score_baja(
                 error=str(exc),
             )
             degradado = "feature_schema_mismatch"
+        except ArtefactoIncompatible as exc:
+            log.warning(
+                "baja_model_artefacto_incompatible", version=int(activa["version"]), error=str(exc)
+            )
+            degradado = "artefacto_incompatible"
     if preds is None:
         if activa and artefacto is None:
             log.warning("baja_model_artifact_unresolvable_fallback_baseline")
@@ -493,6 +502,21 @@ def score_predicciones_retencion(
         log.warning("retencion_model_artifact_unresolvable_fallback_baseline")
         degradado = "artefacto_irresoluble"
         activa = None
+    modelo: RetencionModel | None = None
+    if activa and artefacto is not None:
+        from services.ml.retencion_model import RetencionModel
+
+        # Antes de elegir las filas: el baseline no calcula las features del modelo.
+        try:
+            modelo = RetencionModel.load(artefacto)
+        except ArtefactoIncompatible as exc:
+            log.warning(
+                "retencion_model_artefacto_incompatible",
+                version=int(activa["version"]),
+                error=str(exc),
+            )
+            degradado = "artefacto_incompatible"
+            activa = None
 
     hoy = datetime.now().strftime("%Y-%m-%d")
     desde, hasta = retencion_labels.ventana_vencimientos(months_ahead, hoy=hoy)
@@ -535,10 +559,8 @@ def score_predicciones_retencion(
     baseline: _BaselineRetencion | None = None
     niveles: Counter[str] = Counter()
     if activa:
-        from services.ml.retencion_model import RetencionModel
-
-        assert artefacto is not None
-        probas = RetencionModel.load(artefacto).predict_proba_retencion(filas)
+        assert modelo is not None
+        probas = modelo.predict_proba_retencion(filas)
         version = int(activa["version"])
     else:
         log.info("retencion_scoring_baseline", reason="sin_modelo_activo", filas=len(filas))

@@ -10,14 +10,15 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from config import settings
-from services.ml import sap_classifier, tech_classifier
+from services.ml import baja_model, retencion_model, sap_classifier, tech_classifier
 from shared import model_integrity
-from shared.model_integrity import verify_model_integrity, write_checksum
+from shared.model_integrity import ArtefactoIncompatible, verify_model_integrity, write_checksum
 
 
 @pytest.fixture
@@ -78,6 +79,30 @@ def test_tech_classifier_honra_ml_tech_model_sha256(
     monkeypatch.setattr(settings, "ML_TECH_MODEL_SHA256", "de" * 32)
     with pytest.raises(RuntimeError, match="ML_TECH_MODEL_SHA256"):
         tech_classifier.TechnologyClassifier.load(modelo)
+
+
+# ── deserializar_verificado: íntegro no significa cargable ─────────────────
+
+#: Pickle que apunta a un módulo que este entorno no tiene, como los
+#: ``HistGradientBoosting*`` de scikit-learn 1.8 (``_loss``) leídos con 1.10.
+_PKL_DE_OTRA_VERSION = b"c_modulo_que_ya_no_existe\nHalfSquaredError\n."
+
+
+@pytest.mark.parametrize("clase", [baja_model.BajaModel, retencion_model.RetencionModel])
+def test_un_artefacto_integro_de_otra_version_es_incompatible(modelo: Path, clase: Any) -> None:
+    modelo.write_bytes(_PKL_DE_OTRA_VERSION)
+    write_checksum(modelo)
+    with pytest.raises(ArtefactoIncompatible, match="_modulo_que_ya_no_existe"):
+        clase.load(modelo)
+
+
+@pytest.mark.parametrize("clase", [baja_model.BajaModel, retencion_model.RetencionModel])
+def test_un_artefacto_manipulado_no_pasa_por_incompatible(modelo: Path, clase: Any) -> None:
+    """El scoring degrada con ``ArtefactoIncompatible``; un hash que no cuadra tiene que propagar."""
+    modelo.write_bytes(_PKL_DE_OTRA_VERSION)  # sin regenerar el .sha256
+    with pytest.raises(RuntimeError, match="Integridad del modelo") as fallo:
+        clase.load(modelo)
+    assert not isinstance(fallo.value, ArtefactoIncompatible)
 
 
 # ── ensure_downloaded: el pin se comprueba al bajar, el aviso si falta ─────

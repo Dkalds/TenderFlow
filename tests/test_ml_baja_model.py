@@ -886,6 +886,35 @@ def test_scoring_marca_degradado_si_el_artefacto_no_resuelve(db, monkeypatch):
     assert stats["degradado"] == "artefacto_irresoluble"
 
 
+def test_scoring_degrada_a_baseline_si_el_artefacto_es_de_otra_version(db, monkeypatch, tmp_path):
+    """El .pkl activo no se deja leer con la versión de scikit-learn instalada.
+
+    Del 2026-12-22 al 12-23 el scoring murió seis veces en ``joblib.load``
+    (``No module named '_loss'``) sin escribir ni una fila ni avisar.
+    """
+    from db.database import connect
+    from db.model_registry import register_version
+    from shared.model_integrity import write_checksum
+
+    with connect() as c:
+        _sembrar_historico(c, n_meses=2, por_mes=4)
+        _insertar_abierta(c)
+
+    pkl = tmp_path / "baja.pkl"
+    pkl.write_bytes(b"c_modulo_que_ya_no_existe\nHalfSquaredError\n.")
+    sha = write_checksum(pkl)
+    register_version(name=MODEL_NAME, path=str(pkl), sha256=sha, activate=True)
+    monkeypatch.setattr(
+        "services.ml.model_artifacts.resolve_active_artifact", lambda *_a, **_k: pkl
+    )
+
+    stats = score_predicciones_baja()
+
+    assert stats["serving"] == "baseline"
+    assert stats["degradado"] == "artefacto_incompatible"
+    assert prediccion_baja("ABIERTA")["model_version"] is None
+
+
 def test_scoring_sin_modelo_activo_no_marca_degradado(db):
     """Baseline sin versión activa: contrato del RFC, no una avería."""
     from db.database import connect

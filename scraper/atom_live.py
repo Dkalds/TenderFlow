@@ -28,6 +28,7 @@ from scraper.resilience import (
     http_retry,
     leer_cuerpo_acotado,
     placsp_breaker,
+    status_de,
 )
 
 log = get_logger(__name__)
@@ -43,8 +44,11 @@ ATOM_NS = "http://www.w3.org/2005/Atom"
 PRESUPUESTO_S = 35 * 60.0
 
 #: ``stopped_reason`` de una pasada que se quedó a medio camino del cursor, por
-#: tope de páginas o de tiempo.
-_SIN_LLEGAR_AL_CURSOR = ("exhausted", "time_budget")
+#: tope de páginas o de tiempo, o porque el feed enlaza una página que ya no está.
+_SIN_LLEGAR_AL_CURSOR = ("exhausted", "time_budget", "page_gone")
+
+#: Códigos con los que PLACSP dice que una página ya no existe.
+PAGINA_RETIRADA = (404, 410)
 
 
 @dataclass
@@ -190,7 +194,8 @@ def iter_live_entries(
         presupuesto_s: Segundos para todo el recorrido (default:
             ``PRESUPUESTO_S``); quien corra en un step más corto pasa el suyo.
             Agotado, la página a medias se descarta y se devuelven las ya leídas
-            con ``stopped_reason="time_budget"``.
+            con ``stopped_reason="time_budget"``. Igual si PLACSP ha retirado
+            una página que no es la primera (``"page_gone"``).
 
     Raises:
         PlazoAgotadoError: se acabó el tiempo sin completar ni la primera
@@ -201,7 +206,8 @@ def iter_live_entries(
         - ``entries`` es lista de ``(entry_element, updated_str)`` ordenada
           de más nueva a más vieja.
         - ``meta`` es dict con ``newest_updated``, ``pages_fetched``,
-          ``entries_seen``, ``etag``, ``last_modified``.
+          ``entries_seen``, ``etag``, ``last_modified`` y ``next_url``: la
+          primera página sin leer si un tope cortó la pasada antes del cursor.
     """
     url: str | None = start_url or PLACE_LIVE_ATOM_URL
     limit = max_pages or settings.DAILY_MAX_PAGES
@@ -215,6 +221,7 @@ def iter_live_entries(
         "etag": None,
         "last_modified": None,
         "stopped_reason": "exhausted",
+        "next_url": None,
     }
 
     first_page = True
@@ -236,9 +243,10 @@ def iter_live_entries(
         except (PlazoAgotadoError, requests.RequestException) as exc:
             # Los reintentos no miran el plazo: si el servidor enmudece cerca del
             # final, lo que llega aquí con el tiempo agotado es su error de red.
-            if first_page or time.monotonic() < limite:
+            retirada = isinstance(exc, requests.HTTPError) and status_de(exc) in PAGINA_RETIRADA
+            if first_page or not (retirada or time.monotonic() >= limite):
                 raise
-            meta["stopped_reason"] = "time_budget"
+            meta["stopped_reason"] = "page_gone" if retirada else "time_budget"
             log.warning(
                 "atom_live_page_cut",
                 page=meta["pages_fetched"] + 1,
@@ -313,6 +321,7 @@ def iter_live_entries(
         # Tope de páginas o de tiempo sin llegar al cursor: entre la última
         # página leída y el cursor queda un hueco que esta pasada no ha visto.
         # Ver :func:`cursor_siguiente`, que por eso no avanza el cursor.
+        meta["next_url"] = url
         mas_viejo = next((u for _, u in reversed(collected) if u), None)
         log.warning(
             "atom_live_tope_sin_cursor",
@@ -354,7 +363,8 @@ def cursor_siguiente(
 
     El feed va de más nuevo a más viejo. Si la pasada agota ``DAILY_MAX_PAGES``
     (``stopped_reason="exhausted"``) o su presupuesto de tiempo
-    (``"time_budget"``) sin llegar al cursor, avanzar al
+    (``"time_budget"``), o topa con una página retirada (``"page_gone"``), sin
+    llegar al cursor, avanzar al
     ``newest_updated`` daba por leído el hueco entre la última página y el
     cursor viejo, y nadie volvía a pedirlo. Se conserva entonces el cursor
     anterior —sin ``etag``, para que la próxima pasada no se quede en un 304—:
