@@ -344,6 +344,7 @@ class TestTopeDePaginas:
         )
 
         assert meta["stopped_reason"] == "exhausted"
+        assert meta["next_url"] == _PAGE2_URL
         assert cursor_siguiente(meta, cursor_viejo) == {
             "last_seen_updated": cursor_viejo,
             "etag": None,
@@ -363,6 +364,7 @@ class TestTopeDePaginas:
             last_seen_updated="2026-05-01T09:30:00Z", start_url="https://x.com/feed"
         )
 
+        assert meta["next_url"] is None
         assert cursor_siguiente(meta, "2026-05-01T09:30:00Z") == {
             "last_seen_updated": "2026-05-01T10:00:00Z",
             "etag": '"e1"',
@@ -471,6 +473,8 @@ class TestPresupuestoDeTiempo:
         assert [u for _, u in entries] == ["2026-05-01T10:00:00Z", "2026-05-01T09:00:00Z"]
         assert meta["pages_fetched"] == 1
         assert meta["stopped_reason"] == "time_budget"
+        # La página cortada se descarta, así que es la primera sin leer.
+        assert meta["next_url"] == _PAGE2_URL
         assert lenta.leidos < 10
         # ``iter_content`` no devuelve nada hasta llenar el trozo: uno grande
         # deja sin mirar el plazo justo en la página que gotea.

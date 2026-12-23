@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import textwrap
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+import requests
 from lxml import etree
 from pytest import MonkeyPatch
 
+from scraper import atom_live
+from scraper.atom_live import FetchResult
 from scraper.connectors.base import RawNotice, run_connector
 from scraper.connectors.watched_company_awards import (
     ANALYSIS_UNIVERSE,
@@ -25,7 +30,11 @@ _ORGANO = "10000000000042"
 
 
 def _entry(
-    *, nif: str, contract_id: str = "WATCH-001", organo: str | None = _ORGANO
+    *,
+    nif: str,
+    contract_id: str = "WATCH-001",
+    organo: str | None = _ORGANO,
+    updated: str = "2026-07-30T09:00:00Z",
 ) -> tuple[Any, str]:
     party = (
         "<cacext:LocatedContractingParty><cac:Party><cac:PartyIdentification>"
@@ -43,7 +52,7 @@ def _entry(
           <entry>
             <id>https://contratacion.example/{contract_id}</id>
             <title>Servicio no tecnológico observado por empresa</title>
-            <updated>2026-07-30T09:00:00Z</updated>
+            <updated>{updated}</updated>
             <summary>Expediente de prueba</summary>
             <link href="https://contratacion.example/{contract_id}"/>
             <cacext:ContractFolderStatus>
@@ -67,7 +76,7 @@ def _entry(
     root = etree.fromstring(xml)
     entry = root.find("{http://www.w3.org/2005/Atom}entry")
     assert entry is not None
-    return entry, "2026-07-30T09:00:00Z"
+    return entry, updated
 
 
 def test_parse_unfiltered_persists_non_technology_award_for_watched_nif() -> None:
@@ -167,6 +176,126 @@ def test_runner_is_idempotent_and_uses_own_cursor(tmp_db: tuple[ModuleType, Path
     assert second.nuevas == 0
     assert db_mod.get_cursor(SOURCE_ID)["last_seen_updated"] == updated
     assert db_mod.get_cursor("placsp") is None
+
+
+# ── Ponerse al día en varias pasadas ─────────────────────────────────────────
+
+_NIF = "B12345674"  # pragma: allowlist secret
+_SINDICACION = "https://contrataciondelsectorpublico.gob.es/sindicacion/sindicacion_643/"
+
+
+def _pagina(*entradas: tuple[str, str], siguiente: str | None = None) -> FetchResult:
+    """Página del feed con un par ``(expediente, updated)`` por entrada."""
+    feed = etree.Element("{http://www.w3.org/2005/Atom}feed")
+    if siguiente:
+        etree.SubElement(feed, "{http://www.w3.org/2005/Atom}link", rel="next", href=siguiente)
+    for contrato, updated in entradas:
+        feed.append(_entry(nif=_NIF, contract_id=contrato, updated=updated)[0])
+    return FetchResult(content=etree.tostring(feed), status_code=200, etag='"e1"')
+
+
+def _guardadas(db_mod: ModuleType) -> dict[str, str]:
+    """Expediente → ``fecha_actualizacion_fuente`` de lo que escribió el conector."""
+    with db_mod.connect() as c:
+        filas = c.execute(
+            "SELECT id_externo, fecha_actualizacion_fuente FROM licitaciones WHERE fuente = %s",
+            (SOURCE_ID,),
+        ).fetchall()
+    return {str(f[0]).rsplit(":", 1)[-1]: str(f[1]) for f in filas}
+
+
+def test_un_hueco_que_no_cabe_en_una_pasada_se_cierra_en_varias(
+    tmp_db: tuple[ModuleType, Path], monkeypatch: MonkeyPatch
+) -> None:
+    """Del 2026-12-14 al 12-23 cada pasada releía lo más nuevo y el hueco no se cerraba nunca."""
+    db_mod, _ = tmp_db
+    p2, p3 = _SINDICACION + "feed_2.atom", _SINDICACION + "feed_3.atom"
+    paginas = {
+        atom_live.PLACE_LIVE_ATOM_URL: _pagina(("A", "2026-07-30T09:00:00Z"), siguiente=p2),
+        # La versión vieja de A, en una página que se lee en la pasada siguiente.
+        p2: _pagina(("A", "2026-07-20T09:00:00Z"), ("B", "2026-07-19T09:00:00Z"), siguiente=p3),
+        p3: _pagina(("C", "2026-07-10T09:00:00Z"), ("D", "2026-07-01T09:00:00Z")),
+    }
+    pedidas: list[tuple[str, object]] = []
+
+    def servir(url: str, **kw: object) -> FetchResult:
+        pedidas.append((url, kw["etag"]))
+        return paginas[url]
+
+    monkeypatch.setattr(atom_live, "fetch_atom_page", servir)
+    monkeypatch.setattr(atom_live.settings, "DAILY_MAX_PAGES", 1)
+    monkeypatch.setattr(atom_live.time, "sleep", lambda _s: None)
+    db_mod.set_cursor(SOURCE_ID, last_seen_updated="2026-07-05T00:00:00Z", etag='"e0"')
+
+    for _ in range(2):
+        run_connector(PlacspWatchedCompanyAwardsConnector({_NIF}))
+        # El hueco sigue abierto: lo que falta por leer no se da por leído.
+        assert db_mod.get_cursor(SOURCE_ID)["last_seen_updated"] == "2026-07-05T00:00:00Z"
+    run_connector(PlacspWatchedCompanyAwardsConnector({_NIF}))
+
+    assert pedidas == [(atom_live.PLACE_LIVE_ATOM_URL, '"e0"'), (p2, None), (p3, None)]
+    assert _guardadas(db_mod) == {
+        "A": "2026-07-30T09:00:00Z",
+        "B": "2026-07-19T09:00:00Z",
+        "C": "2026-07-10T09:00:00Z",
+    }
+    cursor = db_mod.get_cursor(SOURCE_ID)
+    # Al más nuevo de la PRIMERA pasada, y sin el etag de una página de archivo.
+    assert cursor["last_seen_updated"] == "2026-07-30T09:00:00Z"
+    assert (cursor["last_entry_id"], cursor["etag"]) == (None, None)
+
+
+def _cursor_con_hueco() -> dict[str, Any]:
+    return {
+        "last_seen_updated": "2026-07-05T00:00:00Z",
+        "last_entry_id": json.dumps(
+            {"siguiente": _SINDICACION + "feed_2.atom", "hasta": "2026-07-30T09:00:00Z"}
+        ),
+    }
+
+
+def _error_http(codigo: int) -> requests.HTTPError:
+    respuesta = requests.Response()
+    respuesta.status_code = codigo
+    return requests.HTTPError(f"{codigo}", response=respuesta)
+
+
+def test_si_la_pagina_pendiente_ya_no_existe_se_empieza_por_lo_mas_nuevo() -> None:
+    """Si no, el conector fallaría en la misma URL para siempre."""
+    connector = PlacspWatchedCompanyAwardsConnector({_NIF})
+    meta = {
+        "stopped_reason": "cursor_reached",
+        "newest_updated": "2026-08-01T00:00:00Z",
+        "etag": '"e2"',
+        "last_modified": None,
+    }
+
+    with patch(
+        "scraper.atom_live.iter_live_entries", side_effect=[_error_http(404), ([], meta)]
+    ) as leer:
+        assert list(connector.fetch(_cursor_con_hueco())) == []
+
+    assert [c.kwargs.get("start_url") for c in leer.call_args_list] == [
+        _SINDICACION + "feed_2.atom",
+        None,
+    ]
+    assert connector.new_cursor() == {
+        "last_seen_updated": "2026-08-01T00:00:00Z",
+        "etag": '"e2"',
+        "last_modified": None,
+    }
+
+
+def test_un_fallo_del_servidor_no_descarta_la_pagina_pendiente() -> None:
+    connector = PlacspWatchedCompanyAwardsConnector({_NIF})
+
+    with (
+        patch("scraper.atom_live.iter_live_entries", side_effect=_error_http(503)) as leer,
+        pytest.raises(requests.HTTPError),
+    ):
+        list(connector.fetch(_cursor_con_hueco()))
+
+    leer.assert_called_once()
 
 
 def test_repository_lists_unique_nonempty_canonical_nifs(tmp_db: tuple[ModuleType, Path]) -> None:

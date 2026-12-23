@@ -201,7 +201,8 @@ def iter_live_entries(
         - ``entries`` es lista de ``(entry_element, updated_str)`` ordenada
           de más nueva a más vieja.
         - ``meta`` es dict con ``newest_updated``, ``pages_fetched``,
-          ``entries_seen``, ``etag``, ``last_modified``.
+          ``entries_seen``, ``etag``, ``last_modified`` y ``next_url``: la
+          primera página sin leer si un tope cortó la pasada antes del cursor.
     """
     url: str | None = start_url or PLACE_LIVE_ATOM_URL
     limit = max_pages or settings.DAILY_MAX_PAGES
@@ -215,6 +216,7 @@ def iter_live_entries(
         "etag": None,
         "last_modified": None,
         "stopped_reason": "exhausted",
+        "next_url": None,
     }
 
     first_page = True
@@ -313,6 +315,7 @@ def iter_live_entries(
         # Tope de páginas o de tiempo sin llegar al cursor: entre la última
         # página leída y el cursor queda un hueco que esta pasada no ha visto.
         # Ver :func:`cursor_siguiente`, que por eso no avanza el cursor.
+        meta["next_url"] = url
         mas_viejo = next((u for _, u in reversed(collected) if u), None)
         log.warning(
             "atom_live_tope_sin_cursor",
