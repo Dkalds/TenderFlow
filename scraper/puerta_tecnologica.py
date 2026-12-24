@@ -96,6 +96,11 @@ def _algun_cpv_con(cpv: str | None, prefijos: tuple[str, ...]) -> bool:
     return any(c.startswith(prefijos) for c in codigos_cpv(cpv))
 
 
+def tiene_cpv_ti(cpv: str | None) -> bool:
+    """¿Algún código del campo es de software o servicios TI (48/72)?"""
+    return _algun_cpv_con(cpv, tuple(CPV_PREFIXES_TI))
+
+
 def _cpv_contradice(cpv: str | None, keywords: tuple[str, ...]) -> bool:
     """El CPV existe y ninguno de sus códigos corrobora estas keywords ambiguas.
 
@@ -126,6 +131,7 @@ def senal_tecnologica(titulo: str | None, cpv: str | None) -> SenalTecnologica:
     3. Si casó alguna keyword firme, las etiquetas sostenidas solo por
        ambiguas se caen (:func:`config.keywords.etiquetas_con_senal_firme`):
        «mantenimiento correctivo de SAP S/4HANA» es `SAP`, no `SAP,DESARROLLO`.
+       Con CPV 48/72, `sap` a secas no se cae: «ERP SAP» es `ERP,SAP`.
     4. Si no casa nada, entra **sin etiquetas** cuando algún CPV es del
        universo de ingesta, 48/72/32 (:data:`MOTIVO_CPV_TI`); si tampoco, se
        descarta.
@@ -136,7 +142,7 @@ def senal_tecnologica(titulo: str | None, cpv: str | None) -> SenalTecnologica:
         if _algun_cpv_con(cpv, tuple(CPV_PREFIXES_UNIVERSO)):
             return SenalTecnologica(MOTIVO_CPV_TI)
         return SenalTecnologica(MOTIVO_SIN_SENAL)
-    coincidencias = etiquetas_con_senal_firme(coincidencias)
+    coincidencias = etiquetas_con_senal_firme(coincidencias, cpv_ti=tiene_cpv_ti(cpv))
     keywords = tuple(sorted({kw for kws in coincidencias.values() for kw in kws}))
     solo_ambiguas = all(kw.casefold() in KEYWORDS_AMBIGUAS for kw in keywords)
     if solo_ambiguas and _cpv_contradice(cpv, keywords):

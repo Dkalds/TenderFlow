@@ -1654,7 +1654,18 @@ def es_ambigua(keyword: str) -> bool:
     return keyword.casefold() in KEYWORDS_AMBIGUAS
 
 
-def etiquetas_con_senal_firme(coincidencias: dict[str, list[str]]) -> dict[str, list[str]]:
+#: Ambiguas que un CPV de software o servicios TI (48/72) vuelve firmes. «SAP» es
+#: el código de material del ICS o el Servei d'Atenció Primària en compras de
+#: otra cosa; en un contrato de TI es el producto. Sin esto, «Licencias del ERP
+#: SAP» quedaba en `ERP` y «SAP Business Data Cloud» en `CLOUD_INFRA`: 68 títulos
+#: con CPV 48/72 y sin la etiqueta, medido el 2026-12-24. Las demás ambiguas no
+#: entran: «mantenimiento correctivo» es una frase, también en un contrato de TI.
+_FIRMES_CON_CPV_TI: frozenset[str] = frozenset({"sap"})
+
+
+def etiquetas_con_senal_firme(
+    coincidencias: dict[str, list[str]], *, cpv_ti: bool = False
+) -> dict[str, list[str]]:
     """Quita las etiquetas sostenidas solo por keywords ambiguas, si hay otras.
 
     «Mantenimiento correctivo de la aplicación SAP S/4HANA» casa `SAP` por
@@ -1665,13 +1676,23 @@ def etiquetas_con_senal_firme(coincidencias: dict[str, list[str]]) -> dict[str, 
     entonces decidir es cosa del CPV y eso lo hace quien lo tiene
     (`scraper.puerta_tecnologica.senal_tecnologica`).
 
+    ``cpv_ti`` dice que algún CPV del aviso es 48/72, y entonces `sap` a secas
+    también conserva su etiqueta (:data:`_FIRMES_CON_CPV_TI`). Sin CPV que
+    mirar (los RSS regionales) se queda en ``False``.
+
     ``coincidencias`` es la salida de ``scraper.filters.matches_technology``:
     ``{etiqueta: [keywords canónicas]}``.
     """
-    firmes = {
-        tec: kws for tec, kws in coincidencias.items() if any(not es_ambigua(kw) for kw in kws)
-    }
-    return firmes or coincidencias
+    firmes = {tec for tec, kws in coincidencias.items() if any(not es_ambigua(kw) for kw in kws)}
+    if not firmes:
+        return coincidencias
+    if cpv_ti:
+        firmes |= {
+            tec
+            for tec, kws in coincidencias.items()
+            if any(kw.casefold() in _FIRMES_CON_CPV_TI for kw in kws)
+        }
+    return {tec: kws for tec, kws in coincidencias.items() if tec in firmes}
 
 
 # ── Límites de palabra para keywords que no empiezan (o acaban) en letra ────
@@ -1724,10 +1745,11 @@ def etiquetas_con_senal_firme(coincidencias: dict[str, list[str]]) -> dict[str, 
 #: etiquetas solo ambiguas y las reglas de precisión de la señal de pliegos;
 #: 2026-10-31: el vocabulario de tramitación deja de contar en los pliegos, y
 #: sus formas cooficiales; 2026-11-09: las formas gallegas y vascas que
-#: faltaban, y los RSS autonómicos aplican la misma regla a su descripción). Un
+#: faltaban, y los RSS autonómicos aplican la misma regla a su descripción;
+#: 2026-12-24: `sap` a secas conserva su etiqueta con CPV 48/72). Un
 #: cambio aquí cambia `filter_version`, y con él la señal de pliegos se vuelve a
 #: puntuar entera (`list_licitaciones_pending_signal`).
-VERSION_MATCHER = "2026-11-09-tramitacion-rss"
+VERSION_MATCHER = "2026-12-24-sap-cpv-ti"
 
 #: Letras que un título escribe con o sin diacrítico. La keyword se pliega
 #: antes, y cada una de estas letras se convierte en la clase con sus variantes.

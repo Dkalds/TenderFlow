@@ -324,6 +324,27 @@ class TestEtiquetasConSenalFirme:
         coincidencias = {"CLOUD_INFRA": ["cpd", "backup"], "CRM": ["crm"]}
         assert etiquetas_con_senal_firme(coincidencias) == coincidencias
 
+    def test_con_cpv_de_ti_solo_sap_conserva_su_etiqueta(self) -> None:
+        from config.keywords import etiquetas_con_senal_firme
+
+        coincidencias = {
+            "SAP": ["sap"],
+            "ERP": ["erp"],
+            "DESARROLLO": ["mantenimiento correctivo"],
+        }
+        assert etiquetas_con_senal_firme(coincidencias) == {"ERP": ["erp"]}
+        assert etiquetas_con_senal_firme(coincidencias, cpv_ti=True) == {
+            "SAP": ["sap"],
+            "ERP": ["erp"],
+        }
+
+    def test_si_todas_son_ambiguas_el_cpv_de_ti_no_quita_ninguna(self) -> None:
+        """«CRM SAP» conserva las dos: volver firme `sap` no tira `crm`."""
+        from config.keywords import etiquetas_con_senal_firme
+
+        coincidencias = {"SAP": ["sap"], "CRM": ["crm"]}
+        assert etiquetas_con_senal_firme(coincidencias, cpv_ti=True) == coincidencias
+
     def test_las_ambiguas_viven_en_config(self) -> None:
         """`services/` las necesita y no puede importar de `scraper/`."""
         from config.keywords import KEYWORDS_AMBIGUAS

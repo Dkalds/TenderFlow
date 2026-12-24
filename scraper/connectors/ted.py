@@ -56,6 +56,7 @@ from db.upsert import Adjudicacion, Licitacion
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.filters import matches_technology
+from scraper.puerta_tecnologica import tiene_cpv_ti
 from scraper.resilience import pedir_con_reintentos
 from services.dedupe import DedupeResult, ReferenciaCruzada, id_evl_de_url
 from shared.geo import nuts_to_ccaa
@@ -653,10 +654,12 @@ def _importes_de_aviso(
     return importe, valor_estimado or None, importe_tipo
 
 
-def _etiquetas_tecnologia(titulo: str, descripcion: str | None) -> tuple[str | None, str | None]:
+def _etiquetas_tecnologia(
+    titulo: str, descripcion: str | None, cpvs: str
+) -> tuple[str | None, str | None]:
     """``(raw_keywords, tecnologia)`` con señal firme sobre título y descripción."""
     _, tech_matches = matches_technology(titulo, descripcion)
-    tech_matches = etiquetas_con_senal_firme(tech_matches)
+    tech_matches = etiquetas_con_senal_firme(tech_matches, cpv_ti=tiene_cpv_ti(cpvs))
     tecnologias = sorted(tech_matches)
     keywords = sorted({kw for kws in tech_matches.values() for kw in kws})
     return ",".join(keywords) or None, ",".join(tecnologias) or None
@@ -725,7 +728,8 @@ def _licitacion_de_aviso(
     # retención; subirlo cuando el detector de duplicados los marque,
     # midiéndolo tras reingerir TED.
     vigencia = _vigencia(notice)
-    raw_keywords, tecnologia = _etiquetas_tecnologia(titulo, descripcion)
+    todos_los_cpv = " ".join(str(c) for c in cpvs) if isinstance(cpvs, list) else str(cpvs)
+    raw_keywords, tecnologia = _etiquetas_tecnologia(titulo, descripcion, todos_los_cpv)
 
     lic = Licitacion(
         id_externo=f"{SOURCE_ID}:{natural_id}",

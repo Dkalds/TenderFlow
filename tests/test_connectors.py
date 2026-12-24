@@ -718,6 +718,24 @@ def test_ted_sin_ningun_titulo_cae_al_numero_de_publicacion():
     assert parsed.licitacion.titulo == "TED 371218-2026"
 
 
+@pytest.mark.parametrize(
+    ("cpvs", "tecnologia"),
+    [(["79000000", "72000000"], "DESARROLLO,SAP"), (["32000000"], "DESARROLLO")],
+)
+def test_ted_sap_a_secas_conserva_su_etiqueta_solo_con_cpv_de_ti(cpvs, tecnologia):
+    """Aviso real 748198-2026 (SEPE): salía solo `DESARROLLO`. Cuentan todos los CPV."""
+    notice = _ted_notice_cn()
+    notice["description-proc"] = None
+    notice["title-proc"] = {
+        "spa": "Servicios de desarrollo de aplicaciones informáticas sobre SAP para el SEPE"
+    }
+    notice["classification-cpv"] = cpvs
+
+    parsed = TedConnector().parse(RawNotice(natural_id="748198-2026", payload=notice))
+
+    assert parsed.licitacion.tecnologia == tecnologia
+
+
 def test_ted_la_etiqueta_del_cpv_ya_no_etiqueta_tecnologia():
     """La etiqueta de CPV 72000000 dice «desarrollo de software».
 
