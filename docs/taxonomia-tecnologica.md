@@ -162,8 +162,9 @@ predicho. Causas y reglas que las acotan, todas con test:
   «cuadro de mando»… no ponen etiqueta propia en una fila que ya tiene una
   keyword firme (`etiquetas_con_senal_firme`, en PSCP, PLACSP, TED y los RSS
   regionales). La excepción es «sap» a secas: con CPV 48/72 conserva su
-  etiqueta, porque ahí no es un código de material («Licencias del ERP SAP» es
-  `ERP,SAP`; 2026-12-24). Si todo lo casado es ambiguo, decide el CPV como antes. El tier
+  etiqueta, porque ahí rara vez es un código de material («Licencias del ERP
+  SAP» es `ERP,SAP`; 2026-12-24). En TED cuenta también el de la descripción:
+  de los avisos guardados ese día solo cambiaba dos, los dos de SAP. Si todo lo casado es ambiguo, decide el CPV como antes. El tier
   `rules` del clasificador les da score 0 salvo que el CPV sea 48/72. Una
   keyword entra en la lista por un ejemplo real; los candidatos salen de
   `scripts/medir_etiquetas_tecnologia.py resumen`.
