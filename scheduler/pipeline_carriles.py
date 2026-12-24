@@ -65,6 +65,7 @@ def _run_daily_pipeline_connector(*, con_cierre: bool = True) -> dict[str, Any]:
     """
     from observability import bind_run_context
     from scheduler import respaldo_zip_placsp
+    from scraper.connectors import watched_company_awards
     from scraper.connectors.base import run_connector
     from scraper.connectors.placsp import PlacspAtomConnector
     from services.extraction_runs import record_run
@@ -98,6 +99,10 @@ def _run_daily_pipeline_connector(*, con_cierre: bool = True) -> dict[str, Any]:
             metrics.licitaciones_nuevas = run_result.nuevas
             metrics.licitaciones_actualizadas = run_result.actualizadas
         metrics.notas = f"daily_connector|{status}"
+
+    # Antes del ZIP de respaldo, que puede agotar el step.
+    if connector.pasada and not run_result.fetch_failed:
+        watched_company_awards.compartir_pasada(connector.pasada)
 
     # ATOM congelado → ZIP del mes en curso tras N pasadas sin avance. Fuera del
     # `record_run` del ATOM: el bulk deja su propia salud (`bulk_YYYYMM`).

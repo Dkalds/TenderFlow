@@ -2,7 +2,8 @@
 
 `scraper.connectors.watched_company_awards` es una ingesta complementaria al
 radar tecnológico. Lee los NIF canónicos de las empresas que algún usuario
-tiene en `watchlist_empresas` y recorre el ATOM oficial de PLACSP. Persiste un
+tiene en `watchlist_empresas` y los busca en las entradas del ATOM oficial de
+PLACSP que descarga la pasada diaria, antes del filtro de tecnología. Persiste un
 expediente solo cuando alguna adjudicación contiene un NIF vigilado, sin exigir
 palabras clave ni CPV tecnológico.
 

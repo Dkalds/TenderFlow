@@ -217,12 +217,23 @@ relee desde lo más nuevo y, si el hueco no cabe en 35 minutos, no se cierra sol
 Se ve en que `fuente_sin_datos_nuevos:placsp` sigue avisando mientras
 `mas_viejo_leido` de esos eventos nunca llega a `cursor`.
 
-El conector de empresas vigiladas (`placsp_watched_company_awards`), que solo
-tiene 3 minutos por pasada, sí lo cierra por tramos: su cursor guarda en
+El conector de empresas vigiladas (`placsp_watched_company_awards`) no descarga
+el feed: lee lo que acaba de bajar la pasada de PLACSP, y su cursor avanza y se
+para con el de `placsp`. Si el suyo se quedó más atrás que el punto del que
+partió esa pasada, salta al nuevo y deja en la DLQ una entrada
+`placsp_watched_company_awards_bulk_AAAAMM` (ámbito `hueco`) por cada mes del
+tramo sin leer. El carril diario no las reintenta: se recuperan lanzando
+`scrape-bulk.yml`, desde el día siguiente al hueco (el ZIP del mes se regenera de
+madrugada).
+
+Su paso propio en `scrape-daily.yml` es el respaldo: si el cursor ya está al día
+termina sin descargar nada (`watched_company_awards_nada_que_leer`), y si la
+lectura compartida falló lee el feed por su cuenta, con 3 minutos por pasada.
+Entonces cierra el hueco por tramos: su cursor guarda en
 `last_entry_id` la primera página sin leer (`siguiente`) y la fecha a la que
-saltará al terminar (`hasta`). Mientras `last_entry_id` tenga valor, que
-`last_seen_updated` no se mueva es lo esperado; lo que tiene que cambiar entre
-pasadas es `siguiente`. Si PLACSP retira esa página (404 o 410), lo que quedaba
+saltará al terminar (`hasta`). Le caben una o dos páginas y el feed publica unas
+seis al día, así que solo sirve para huecos cortos; la siguiente pasada
+compartida encola lo que falte. Si PLACSP retira esa página (404 o 410), lo que quedaba
 del hueco ya no se puede leer del feed: el cursor salta a `hasta` y queda el
 evento `watched_company_awards_hueco_perdido` en `ops_events`, con el cursor
 viejo y la página. Ese tramo se recupera del ZIP de los meses que toque:

@@ -192,11 +192,14 @@ def dispatch_retry(fuente: str, scope: str, run_id: str) -> bool:
         return not run_result.fetch_failed
 
     if _es_feed_atom(fuente):
+        from scraper.connectors import watched_company_awards
         from scraper.connectors.base import run_connector
         from scraper.connectors.placsp import PlacspAtomConnector
 
         connector = PlacspAtomConnector(presupuesto_s=PRESUPUESTO_ATOM_S)
         run_result = run_connector(connector)
+        if connector.pasada and not run_result.fetch_failed:
+            watched_company_awards.compartir_pasada(connector.pasada)
         return run_result.errores == 0
 
     # Conectores multi-fuente (ADR-009). Hasta 2026-08 sus entradas DLQ no

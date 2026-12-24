@@ -14,19 +14,24 @@ cuenta (``placsp_watched_company_awards_sin_identificador_de_organo``).
 No es una búsqueda por NIF en PLACSP ni pretende cubrir el histórico completo:
 la cobertura empieza cuando se ejecuta el conector y se limita a las entradas
 que todavía estén disponibles desde su cursor en el feed.
+
+El feed lo descarga la pasada de PLACSP y este carril lee lo mismo
+(:func:`compartir_pasada`). La lectura propia (:func:`ejecutar`) es el respaldo.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import date, timedelta
 from typing import TYPE_CHECKING, Any
 
 import requests
 
 from observability import get_logger
 from observability.ops_events import record_event
-from scraper.connectors.base import ParsedTender, RawNotice
+from scraper.connectors.base import ParsedTender, RawNotice, _contar_error
+from scraper.connectors.placsp import SOURCE_ID as PLACSP_SOURCE_ID
 from scraper.resilience import status_de
 from services.normalization import nif_espanol_malformado, normalize_nif
 
@@ -35,6 +40,7 @@ if TYPE_CHECKING:
 
     from lxml.etree import _Element
 
+    from scraper.atom_live import PasadaAtom
     from scraper.connectors.base import ConnectorRunResult
 
 log = get_logger(__name__)
@@ -255,11 +261,96 @@ class PlacspWatchedCompanyAwardsBulkConnector(PlacspWatchedCompanyAwardsConnecto
         return None
 
 
-def ejecutar() -> ConnectorRunResult | None:
-    """Una pasada incremental; ``None`` si no hay ningún NIF vigilado.
+class PlacspWatchedCompanyAwardsCompartidoConnector(PlacspWatchedCompanyAwardsConnector):
+    """La misma ingesta sobre lo que ya descargó la pasada de PLACSP."""
 
-    Sin NIF vigilados no se descarga el feed: no hay nada que buscar en él.
-    La usan ``main`` y el carril diario del worker
+    def __init__(self, watched_nifs: Iterable[str], pasada: PasadaAtom) -> None:
+        super().__init__(watched_nifs)
+        self._pasada = pasada
+
+    def fetch(self, cursor: Mapping[str, object] | None) -> Iterator[RawNotice]:
+        """Emite las entradas de la pasada y encola los meses que no cubre."""
+        self._last_seen_updated = str((cursor or {}).get("last_seen_updated") or "") or None
+        if not self._watched_nifs:
+            return
+        if self.new_cursor():
+            self._encolar_lo_anterior_a_la_pasada()
+        for entry_elem, updated_str in self._pasada.entradas:
+            yield RawNotice(natural_id=updated_str or "unknown", payload=(entry_elem, updated_str))
+
+    def _encolar_lo_anterior_a_la_pasada(self) -> None:
+        """Deja en la DLQ los meses entre este cursor y el punto del que partió la pasada.
+
+        El cursor va a saltar ese tramo. Los reintenta ``scrape-bulk.yml`` desde
+        el ZIP del mes; el carril diario, no (``scheduler/dlq_retry.py``).
+        """
+        from db.dlq import record_failure
+        from scraper.atom_live import _posterior
+
+        propio, desde = self._last_seen_updated, self._pasada.desde
+        if not propio or not desde or not _posterior(desde, propio):
+            return
+        log.warning("watched_company_awards_hueco_encolado", cursor=propio, hasta=desde)
+        mes, ultimo = date.fromisoformat(propio[:10]).replace(day=1), desde[:7]
+        while f"{mes:%Y-%m}" <= ultimo:
+            record_failure(
+                None,
+                f"{SOURCE_ID}_bulk_{mes:%Y%m}",
+                RuntimeError(f"tramo del feed sin leer: de {propio} a {desde}"),
+                scope="hueco",
+            )
+            mes = (mes + timedelta(days=31)).replace(day=1)
+
+    def new_cursor(self) -> dict[str, object] | None:
+        """El que deja la pasada; ``None`` si no llegó a su cursor o el propio va por delante."""
+        from scraper.atom_live import _posterior, cursor_siguiente
+
+        siguiente = cursor_siguiente(self._pasada.meta, self._pasada.desde)
+        if siguiente is None or self._pasada.incompleta:
+            return None
+        propio = self._last_seen_updated
+        if propio and _posterior(propio, str(siguiente["last_seen_updated"] or "")):
+            return None
+        return siguiente
+
+
+def compartir_pasada(pasada: PasadaAtom) -> None:
+    """Busca las empresas vigiladas en lo que la pasada de PLACSP acaba de descargar.
+
+    El feed trae unas seis páginas al día y a la lectura propia de este carril le
+    cabía una por pasada: no se ponía al día (2026-12-24). La llama quien mueve el
+    cursor de ``placsp``. Corre también sin empresas vigiladas, para que el cursor
+    avance y la primera que se vigile no encole los meses en que no hubo ninguna.
+
+    Nunca lanza: la ingesta de PLACSP ya terminó. Si falla, la lectura propia
+    (:func:`ejecutar`) ve su cursor por detrás y lee el feed.
+    """
+    from db.repositories.watched_companies import WatchedCompanyRepository
+    from scraper.connectors.base import run_connector
+
+    try:
+        nifs = WatchedCompanyRepository().list_canonical_nifs()
+        run_connector(PlacspWatchedCompanyAwardsCompartidoConnector(nifs, pasada))
+    except Exception:
+        _contar_error("pasada_compartida")
+        log.warning("watched_company_awards_pasada_compartida_fallida", exc_info=True)
+
+
+def _al_dia_con_placsp() -> bool:
+    """¿La pasada compartida ya dejó este cursor donde el de PLACSP, o más allá?"""
+    from db.database import get_cursor
+    from scraper.atom_live import _posterior
+
+    propio = (get_cursor(SOURCE_ID) or {}).get("last_seen_updated")
+    placsp = (get_cursor(PLACSP_SOURCE_ID) or {}).get("last_seen_updated")
+    return bool(propio and placsp) and not _posterior(str(placsp), str(propio))
+
+
+def ejecutar() -> ConnectorRunResult | None:
+    """Una pasada con lectura propia del feed; ``None`` si no hace falta.
+
+    Es el respaldo de :func:`compartir_pasada`: sin NIF vigilados, o con el cursor
+    ya al día, no se descarga nada. La usan ``main`` y el carril diario del worker
     (``scheduler/jobs/daily_atom.py``). No abre ni cierra la BD: el worker
     comparte el pool con la cola, y ``close_pool()`` se la llevaría por delante.
     """
@@ -267,7 +358,7 @@ def ejecutar() -> ConnectorRunResult | None:
     from scraper.connectors.base import run_connector
 
     watched_nifs = WatchedCompanyRepository().list_canonical_nifs()
-    if not watched_nifs:
+    if not watched_nifs or _al_dia_con_placsp():
         return None
     return run_connector(PlacspWatchedCompanyAwardsConnector(watched_nifs))
 
@@ -310,7 +401,10 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         close_pool()
     if result is None:
-        log.info("watched_company_awards_sin_nifs", motivo="0 NIF canónicos vigilados")
+        log.info(
+            "watched_company_awards_nada_que_leer",
+            motivo="0 NIF canónicos vigilados, o ya leído en la pasada de PLACSP",
+        )
         return 0
     # El resumen de la pasada ya lo deja `run_connector` en el log
     # (`connector_run_done`, con las mismas cifras).
