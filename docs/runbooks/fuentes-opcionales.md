@@ -221,10 +221,14 @@ El conector de empresas vigiladas (`placsp_watched_company_awards`) no descarga
 el feed: lee lo que acaba de bajar la pasada de PLACSP, y su cursor avanza y se
 para con el de `placsp`. Si el suyo se quedó más atrás que el punto del que
 partió esa pasada, salta al nuevo y deja en la DLQ una entrada
-`placsp_watched_company_awards_bulk_AAAAMM` (ámbito `hueco`) por cada mes del
-tramo sin leer. El carril diario no las reintenta: se recuperan lanzando
-`scrape-bulk.yml`, desde el día siguiente al hueco (el ZIP del mes se regenera de
-madrugada).
+`placsp_watched_company_awards_bulk_AAAAMM` (ámbito `hueco:<fin del tramo>`) por
+cada mes del tramo sin leer. El carril diario no las reintenta. Se recuperan
+lanzando `scrape-bulk.yml` con `backfill_desde` y `backfill_hasta` en esos meses
+(no con `months`, que va de nuevo a viejo; ver
+[reingesta-unica-placsp.md](reingesta-unica-placsp.md)): al terminar vacía la DLQ.
+Lanzalo desde el día siguiente al fin del tramo, porque el ZIP del mes se
+regenera de madrugada; antes, la entrada sigue abierta. La recuperación no pisa
+una versión más nueva ya guardada.
 
 Su paso propio en `scrape-daily.yml` es el respaldo: si el cursor ya está al día
 termina sin descargar nada (`watched_company_awards_nada_que_leer`), y si la

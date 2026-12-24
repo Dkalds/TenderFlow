@@ -51,6 +51,8 @@ INCLUSION_REASON = "watched_company_award_nif_match"
 #: Segundos para recorrer el feed: su step dura 5 min y hay que dejar sitio para
 #: escribir (ver ``scraper.atom_live.PRESUPUESTO_S``).
 PRESUPUESTO_ATOM_S = 3 * 60.0
+#: Ámbito en la DLQ de un tramo sin leer, seguido de la fecha en que termina.
+AMBITO_HUECO = "hueco:"
 
 
 class PlacspWatchedCompanyAwardsConnector:
@@ -72,6 +74,7 @@ class PlacspWatchedCompanyAwardsConnector:
         self._meta: dict[str, Any] = {}
         self._last_seen_updated: str | None = None
         self._hueco: dict[str, str] | None = None
+        self._del_zip = False
         self._sin_organo = 0
 
     @property
@@ -140,10 +143,10 @@ class PlacspWatchedCompanyAwardsConnector:
     def _ya_hay_version_mas_nueva(self, id_externo: str, updated: str) -> bool:
         """¿Una pasada anterior ya escribió una versión posterior del expediente?
 
-        Solo importa al leer un hueco: sus páginas son más viejas que las ya
-        escritas, y ``run_connector`` solo compara la recencia dentro del run.
+        Solo importa al leer un hueco o el ZIP de un mes: traen versiones más viejas
+        que las ya escritas, y ``run_connector`` solo compara la recencia dentro del run.
         """
-        if self._hueco is None:
+        if self._hueco is None and not self._del_zip:
             return False
         from db.repositories.licitaciones import LicitacionRepository
         from scraper.atom_live import _posterior
@@ -173,7 +176,9 @@ class PlacspWatchedCompanyAwardsConnector:
             self._sin_organo += 1
             return None
         persisted_id = lic.id_externo
-        if self._ya_hay_version_mas_nueva(persisted_id, updated_str or ""):
+        if self._ya_hay_version_mas_nueva(
+            persisted_id, updated_str or lic.fecha_actualizacion_fuente or ""
+        ):
             return None
         lic.fuente = self.source_id
         lic.analysis_universe = ANALYSIS_UNIVERSE
@@ -237,6 +242,18 @@ class PlacspWatchedCompanyAwardsBulkConnector(PlacspWatchedCompanyAwardsConnecto
         self.month = month
         self.force = force
         self._source_id = f"{SOURCE_ID}_bulk_{year}{month:02d}"
+        self._ultima = ""
+
+    def cubre(self, hasta: str) -> bool:
+        """¿Lo leído del ZIP llega hasta *hasta*? De un mes anterior basta con que exista.
+
+        El ZIP del mes en curso se regenera de madrugada y llega hasta ayer.
+        """
+        from scraper.atom_live import _posterior
+
+        return bool(self._ultima) and (
+            f"{self.year}-{self.month:02d}" < hasta[:7] or not _posterior(hasta, self._ultima)
+        )
 
     def fetch(self, cursor: dict[str, Any] | None) -> Iterator[RawNotice]:
         """Descarga el ZIP mensual solo cuando existe al menos un NIF vigilado."""
@@ -244,8 +261,11 @@ class PlacspWatchedCompanyAwardsBulkConnector(PlacspWatchedCompanyAwardsConnecto
             log.info("watched_company_awards_no_watched_nifs")
             return
 
+        from scraper.atom_live import _entry_updated, _posterior
         from scraper.bulk_downloader import download_month, iter_xml_files
         from scraper.connectors.placsp import _iter_atom_entries
+
+        self._del_zip = True
 
         zip_path = download_month(self.year, self.month, force=self.force)
         if zip_path is None:
@@ -253,6 +273,9 @@ class PlacspWatchedCompanyAwardsBulkConnector(PlacspWatchedCompanyAwardsConnecto
             return
         for _filename, content in iter_xml_files(zip_path):
             for entry_elem, _ in _iter_atom_entries(content):
+                updated = _entry_updated(entry_elem)
+                if updated and (not self._ultima or _posterior(updated, self._ultima)):
+                    self._ultima = updated
                 yield RawNotice(
                     natural_id=f"{self.year}{self.month:02d}", payload=(entry_elem, None)
                 )
@@ -293,23 +316,31 @@ class PlacspWatchedCompanyAwardsCompartidoConnector(PlacspWatchedCompanyAwardsCo
         log.warning("watched_company_awards_hueco_encolado", cursor=propio, hasta=desde)
         mes, ultimo = date.fromisoformat(propio[:10]).replace(day=1), desde[:7]
         while f"{mes:%Y-%m}" <= ultimo:
-            record_failure(
+            if not record_failure(
                 None,
                 f"{SOURCE_ID}_bulk_{mes:%Y%m}",
                 RuntimeError(f"tramo del feed sin leer: de {propio} a {desde}"),
-                scope="hueco",
-            )
+                scope=f"{AMBITO_HUECO}{desde}",
+            ):
+                raise RuntimeError("tramo sin encolar en la DLQ: el cursor no puede saltarlo")
             mes = (mes + timedelta(days=31)).replace(day=1)
 
     def new_cursor(self) -> dict[str, object] | None:
-        """El que deja la pasada; ``None`` si no llegó a su cursor o el propio va por delante."""
+        """El que deja la pasada; ``None`` si avanzar daría por leído algo que no lo está.
+
+        No avanza si la pasada no llegó a su cursor, si no partía de ninguno
+        (leyó una sola página) o si el propio ya va por delante.
+        """
         from scraper.atom_live import _posterior, cursor_siguiente
 
         siguiente = cursor_siguiente(self._pasada.meta, self._pasada.desde)
         if siguiente is None or self._pasada.incompleta:
             return None
         propio = self._last_seen_updated
-        if propio and _posterior(propio, str(siguiente["last_seen_updated"] or "")):
+        if propio and (
+            self._pasada.desde is None
+            or _posterior(propio, str(siguiente["last_seen_updated"] or ""))
+        ):
             return None
         return siguiente
 

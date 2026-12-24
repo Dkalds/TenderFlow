@@ -26,7 +26,7 @@ DNS_REBINDING_SUFFIXES = (
 #: En algunos runners de Actions el DNS del proceso da 127.0.0.2, un proxy de
 #: salida de GitHub (actions/runner-images#15583), y todos los intentos de ese
 #: run dan lo mismo. systemd-resolved, en la misma máquina, da la IP pública, que
-#: pasa el mismo filtro. Solo este host: el destino lo fija el código, no un usuario.
+#: pasa el mismo filtro. Lista cerrada: ningún otro host tiene segunda consulta.
 _HOSTS_TRAS_EL_PROXY_DEL_RUNNER = frozenset({"api.github.com"})
 
 

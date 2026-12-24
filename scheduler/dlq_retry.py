@@ -250,6 +250,7 @@ def dispatch_retry(fuente: str, scope: str, run_id: str) -> bool:
         from db.repositories.watched_companies import WatchedCompanyRepository
         from scraper.connectors.base import run_connector
         from scraper.connectors.watched_company_awards import (
+            AMBITO_HUECO,
             PlacspWatchedCompanyAwardsBulkConnector,
         )
 
@@ -259,7 +260,11 @@ def dispatch_retry(fuente: str, scope: str, run_id: str) -> bool:
             WatchedCompanyRepository().list_canonical_nifs(),
         )
         # Mismo criterio que ``bulk_YYYYMM``: un mes no publicado no es un fallo.
-        return not run_connector(mes).fetch_failed
+        # Un tramo que el cursor ya saltó sí espera a que el ZIP lo cubra.
+        sin_fallo = not run_connector(mes).fetch_failed
+        if scope.startswith(AMBITO_HUECO):
+            return sin_fallo and mes.cubre(scope.removeprefix(AMBITO_HUECO))
+        return sin_fallo
 
     # Sindicaciones de PLACSP con URL propia: su ``ejecutar`` devuelve None si
     # la fuente está apagada.
@@ -452,7 +457,8 @@ def retry_failed_extractions(
     for fuente, entradas in por_fuente.items():
         # Una pasada del conector cubre todas las entradas de su fuente.
         inicio = datetime.now(UTC)
-        success = _retry_failure(entradas[0], run_id)
+        # Con el ámbito mayor: de varios tramos de un mes, el que acaba más tarde.
+        success = _retry_failure(max(entradas, key=lambda f: str(f.get("scope") or "")), run_id)
         ids = [int(f["id"]) for f in entradas]
         if isinstance(success, str):
             # Reintentar jamás va a funcionar: agotarla ya, con causa exacta,

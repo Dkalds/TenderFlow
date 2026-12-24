@@ -20,6 +20,7 @@ from scraper import atom_live
 from scraper.atom_live import FetchResult, PasadaAtom
 from scraper.connectors.base import RawNotice, run_connector
 from scraper.connectors.watched_company_awards import (
+    AMBITO_HUECO,
     ANALYSIS_UNIVERSE,
     INCLUSION_REASON,
     PRESUPUESTO_ATOM_S,
@@ -200,10 +201,14 @@ def _pagina(*entradas: tuple[str, str], siguiente: str | None = None) -> FetchRe
 
 def _guardadas(db_mod: ModuleType) -> dict[str, str]:
     """Expediente → ``fecha_actualizacion_fuente`` de lo que escribió el conector."""
+    return _guardadas_en(db_mod, SOURCE_ID)
+
+
+def _guardadas_en(db_mod: ModuleType, fuente: str) -> dict[str, str]:
     with db_mod.connect() as c:
         filas = c.execute(
             "SELECT id_externo, fecha_actualizacion_fuente FROM licitaciones WHERE fuente = %s",
-            (SOURCE_ID,),
+            (fuente,),
         ).fetchall()
     return {str(f[0]).rsplit(":", 1)[-1]: str(f[1]) for f in filas}
 
@@ -440,6 +445,98 @@ def test_el_cursor_no_retrocede_si_ya_iba_por_delante(tmp_db: tuple[ModuleType, 
     compartir_pasada(_pasada(desde="2026-12-24T09:00:00+01:00", parada="not_modified"))
 
     assert db_mod.get_cursor(SOURCE_ID)["last_seen_updated"] == "2026-12-24T10:00:00+01:00"
+
+
+@pytest.mark.usefixtures("vigilada", "sin_feed")
+def test_sin_cursor_de_placsp_no_salta_lo_pendiente(tmp_db: tuple[ModuleType, Path]) -> None:
+    """Primera pasada de PLACSP: una sola página, y no se sabe qué queda por debajo."""
+    db_mod, _ = tmp_db
+    db_mod.set_cursor(SOURCE_ID, last_seen_updated="2026-12-20T00:00:00+01:00")
+
+    compartir_pasada(_pasada(("A", "2026-12-24T09:00:00+01:00"), desde=None, parada="bootstrap"))
+
+    assert set(_guardadas(db_mod)) == {"A"}
+    assert db_mod.get_cursor(SOURCE_ID)["last_seen_updated"] == "2026-12-20T00:00:00+01:00"
+
+
+@pytest.mark.usefixtures("vigilada", "sin_feed")
+def test_si_el_tramo_no_se_pudo_encolar_el_cursor_no_salta(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    db_mod, _ = tmp_db
+    db_mod.set_cursor(SOURCE_ID, last_seen_updated="2026-12-14T20:00:00+01:00")
+
+    with patch("db.dlq.record_failure", return_value=False):
+        compartir_pasada(
+            _pasada(("A", "2026-12-24T09:00:00+01:00"), desde="2026-12-23T20:00:00+01:00")
+        )
+
+    assert db_mod.get_cursor(SOURCE_ID)["last_seen_updated"] == "2026-12-14T20:00:00+01:00"
+
+
+@pytest.fixture
+def zip_del_mes(monkeypatch: MonkeyPatch) -> dict[str, FetchResult]:
+    """El ZIP de cada mes ``AAAAMM``; uno que falta es un mes sin publicar."""
+    publicados: dict[str, FetchResult] = {}
+    monkeypatch.setattr(
+        "scraper.bulk_downloader.download_month",
+        lambda y, m, force=False: Path(f"{y}{m:02d}") if f"{y}{m:02d}" in publicados else None,
+    )
+    monkeypatch.setattr(
+        "scraper.bulk_downloader.iter_xml_files",
+        lambda ruta: [("f.atom", publicados[ruta.name].content)],
+    )
+    return publicados
+
+
+@pytest.mark.usefixtures("vigilada")
+def test_la_carga_mensual_no_pisa_una_version_mas_nueva(
+    tmp_db: tuple[ModuleType, Path], zip_del_mes: dict[str, FetchResult]
+) -> None:
+    """El ZIP llega hasta ayer; lo que el feed trajo después ya está escrito."""
+    db_mod, _ = tmp_db
+    compartir_pasada(
+        _pasada(
+            ("A", "2026-12-24T09:00:00+01:00"),
+            ("B", "2026-12-10T09:00:00+01:00"),
+            desde="2026-12-01T00:00:00+01:00",
+        )
+    )
+    zip_del_mes["202612"] = _pagina(
+        ("A", "2026-12-20T09:00:00+01:00"), ("B", "2026-12-15T09:00:00+01:00")
+    )
+
+    run_connector(PlacspWatchedCompanyAwardsBulkConnector(2026, 12, {_NIF}))
+
+    assert _guardadas_en(db_mod, SOURCE_ID) == {"A": "2026-12-24T09:00:00+01:00"}
+    assert _guardadas_en(db_mod, f"{SOURCE_ID}_bulk_202612") == {"B": "2026-12-15T09:00:00+01:00"}
+
+
+@pytest.mark.usefixtures("vigilada", "tmp_db")
+@pytest.mark.parametrize(
+    ("mes", "ultima", "recuperado"),
+    [
+        ("202612", "2026-12-24T18:00:00+01:00", True),
+        ("202612", "2026-12-23T18:00:00+01:00", False),
+        ("202611", "2026-11-30T18:00:00+01:00", True),
+        ("202611", None, False),
+    ],
+    ids=["lo_cubre", "zip_de_antes_del_fin", "mes_anterior", "sin_publicar"],
+)
+def test_un_tramo_encolado_solo_se_cierra_si_el_zip_lo_cubre(
+    zip_del_mes: dict[str, FetchResult], mes: str, ultima: str | None, recuperado: bool
+) -> None:
+    """El cursor ya saltó ese tramo: darlo por resuelto sin leerlo lo pierde."""
+    from scheduler.dlq_retry import dispatch_retry
+
+    if ultima:
+        zip_del_mes[mes] = _pagina(("A", ultima))
+
+    resultado = dispatch_retry(
+        f"{SOURCE_ID}_bulk_{mes}", f"{AMBITO_HUECO}2026-12-24T09:00:00+01:00", "r"
+    )
+
+    assert resultado is recuperado
 
 
 @pytest.mark.usefixtures("vigilada", "tmp_db")

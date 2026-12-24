@@ -103,6 +103,7 @@ def _run_daily_pipeline_connector(*, con_cierre: bool = True) -> dict[str, Any]:
     # Antes del ZIP de respaldo, que puede agotar el step.
     if connector.pasada and not run_result.fetch_failed:
         watched_company_awards.compartir_pasada(connector.pasada)
+    connector.pasada = None  # decenas de páginas de XML: el ZIP no las necesita en memoria
 
     # ATOM congelado → ZIP del mes en curso tras N pasadas sin avance. Fuera del
     # `record_run` del ATOM: el bulk deja su propia salud (`bulk_YYYYMM`).
