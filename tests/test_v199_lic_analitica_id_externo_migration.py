@@ -93,4 +93,5 @@ def test_en_la_base_migrada_queda_un_solo_indice_valido_con_la_columna() -> None
     [(nombre, valido, definicion)] = [tuple(f) for f in filas]
     assert nombre == "idx_lic_analitica"
     assert valido
-    assert definicion.endswith("tecnologia, id_externo)")
+    # `v200` añade `fuente` detrás.
+    assert "tecnologia, id_externo" in definicion

@@ -10,10 +10,7 @@ import { EMPTY, formatCurrency, formatMonth, formatNumber, formatPercent } from 
 
 import type { MesPico } from "../_hooks/use-tendencias-view";
 
-// shortcut: la variación mezcla fuentes con y sin año anterior, y por eso va sin
-// verde ni rojo; quitar el aviso cuando el backend compare solo las que lo tienen.
-const CON_FUENTES_NUEVAS = "Incluye fuentes con menos de un año";
-
+/** Las variaciones van sin verde ni rojo: que se licite más no es bueno ni malo. */
 export function TendenciasKpis({
   totalCount,
   totalImporte,
@@ -24,12 +21,14 @@ export function TendenciasKpis({
 }: {
   totalCount: number;
   totalImporte: number;
-  /** `null` cuando la serie no cubre dos años completos: el YoY no es calculable. */
+  /** `null` cuando no hay un año anterior comparable: lo decide la API. */
   yoyCount: number | null;
   yoyImporte: number | null;
   mesPico: MesPico | undefined;
   isLoading: boolean;
 }) {
+  // Mientras carga aún no se sabe si hay con qué comparar: no se da por perdido.
+  const sinComparar = (variacion: number | null) => variacion == null && !isLoading;
   return (
     <StatStrip columns={5}>
       <StatCell label="Licitaciones" value={formatNumber(totalCount)} loading={isLoading} />
@@ -37,13 +36,14 @@ export function TendenciasKpis({
       <StatCell
         label="Variación interanual (licitaciones)"
         value={yoyCount != null ? `${yoyCount >= 0 ? "+" : ""}${formatPercent(yoyCount)}` : EMPTY}
-        hint={yoyCount == null ? "Hace falta el año anterior completo" : CON_FUENTES_NUEVAS}
+        hint={sinComparar(yoyCount) ?"Sin un año anterior comparable" : "Las mismas fuentes los dos años"}
         loading={isLoading}
       />
       <StatCell
         label="Variación interanual (importe)"
         value={yoyImporte != null ? `${yoyImporte >= 0 ? "+" : ""}${formatPercent(yoyImporte)}` : EMPTY}
-        hint={yoyImporte == null ? "Hace falta el año anterior completo" : CON_FUENTES_NUEVAS}
+        // Suma, no mediana: en 2026 veinte expedientes hacían un tercio del importe.
+        hint={sinComparar(yoyImporte) ?"Sin un año anterior comparable" : "Un solo contrato puede moverla"}
         loading={isLoading}
       />
       <StatCell

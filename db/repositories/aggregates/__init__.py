@@ -13,8 +13,8 @@ filas; con la carga completa de PSCP pasó de 700k (~870 MB de heap) y un
 ``GROUP BY`` que la recorre entera tarda ~15 s en producción (medido el
 2026-09-25), frente al ``statement_timeout`` de 30 s de la API. Antes de añadir
 una agregación, mirá por qué índice va a ir. Sin filtros, por el cubriente
-``idx_lic_analitica`` (``v144``, rehecho en ``v199``), que solo sirve mientras la consulta no lea
-columnas fuera de su ``INCLUDE``: ``tests/test_v144_indices_analitica.py`` lo
+``idx_lic_analitica`` (``v144``, rehecho en ``v199`` y ``v200``), que solo sirve
+mientras la consulta no lea columnas fuera de su ``INCLUDE``: ``tests/test_v144_indices_analitica.py`` lo
 vigila para las de Mercado. Con filtro de tecnología, por
 ``idx_lic_tecnologia_cubriente`` (ver
 :func:`db.sql_fragments.tecnologia_en_csv_sql` y ``_CON_TECNOLOGIA``). Y agrupá

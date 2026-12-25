@@ -130,22 +130,43 @@ class TrendsResult(BaseModel):
     heatmap: list[HeatmapCell] = Field(default_factory=list)
     yoy_count: float = Field(
         default=0.0,
-        description="Obsoleto: da 0.0 también cuando no hay con qué comparar. Usá `variacion_licitaciones`.",
+        description=(
+            "Obsoleto: `variacion_licitaciones` (solo `fuentes_comparadas`), con 0.0 "
+            "cuando no hay con qué comparar."
+        ),
     )
     yoy_importe: float = Field(
         default=0.0,
-        description="Obsoleto: da 0.0 también cuando no hay con qué comparar. Usá `variacion_importe`.",
+        description=(
+            "Obsoleto: `variacion_importe` (solo `fuentes_comparadas`), con 0.0 "
+            "cuando no hay con qué comparar."
+        ),
     )
-    # `None` cuando no hay un año previo completo con el que comparar (sin
-    # datos en él, o un «Fecha desde» que lo corta): `0.0` se leía «+0 %».
+    # `None` cuando no hay un año previo completo con el que comparar (sin datos
+    # en él, un «Fecha desde» que lo corta o un filtro de estado): `0.0` se leía «+0 %».
     # Campos nuevos en vez de anular `yoy_*`: cambiarles el tipo rompe el contrato.
     variacion_licitaciones: float | None = Field(
         default=None,
-        description="% de licitaciones de los últimos 365 días frente a los 365 anteriores.",
+        description=(
+            "% de licitaciones de los últimos 365 días frente a los 365 anteriores, "
+            "contando solo `fuentes_comparadas`."
+        ),
     )
     variacion_importe: float | None = Field(
         default=None,
-        description="% de importe de los últimos 365 días frente a los 365 anteriores.",
+        description=(
+            "% de importe de los últimos 365 días frente a los 365 anteriores, "
+            "contando solo `fuentes_comparadas`. Es una suma: unos pocos "
+            "expedientes muy grandes la mueven."
+        ),
+    )
+    fuentes_comparadas: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Las únicas fuentes que cuentan en `variacion_*`: recogidas los dos años "
+            "enteros, con un volumen del mismo orden y alguna licitación en el "
+            "ámbito pedido. Vacía si no hay variación que dar."
+        ),
     )
     waterfall: list[WaterfallPoint] = Field(default_factory=list)
     histogram_bins: list[HistogramBin] = Field(default_factory=list)
@@ -237,29 +258,30 @@ def _clip_series(series: list[TrendPoint]) -> tuple[list[TrendPoint], bool]:
     return series[-MAX_TREND_POINTS:], True
 
 
-def _yoy_from_repo(filters: LicitacionesFilters) -> tuple[float | None, float | None]:
+def _yoy_from_repo(filters: LicitacionesFilters) -> tuple[float | None, float | None, list[str]]:
     """Últimos 365 días contra los 365 anteriores, o ``None`` si no se puede decir.
+
+    El tercer valor son las fuentes comparadas (ver ``trends_yoy``).
 
     Las dos ventanas van ancladas en hoy: un ``fecha_desde`` posterior al
     inicio del año previo recorta esa ventana, y un ``fecha_hasta`` anterior a
-    hoy vacía la actual (daba -100 %). En los dos casos no hay variación que dar.
+    hoy vacía la actual (daba -100 %). Tampoco se compara por estado: lo de hace
+    un año ya está casi todo resuelto, y «en plazo» solo mediría esa edad. En
+    los tres casos no hay variación que dar.
     """
     hoy = datetime.now(UTC)
-    hace_730d = hoy - timedelta(days=730)
-    if filters.fecha_desde and filters.fecha_desde > hace_730d.date().isoformat():
-        return None, None
+    if filters.estado or filters.solo_abiertas:
+        return None, None, []
+    if filters.fecha_desde and filters.fecha_desde > (hoy - timedelta(days=730)).date().isoformat():
+        return None, None, []
     if filters.fecha_hasta and filters.fecha_hasta < hoy.date().isoformat():
-        return None, None
-    vals = _repo.trends_yoy(
-        filters,
-        hace_365d_iso=(hoy - timedelta(days=365)).isoformat(),
-        hace_730d_iso=hace_730d.isoformat(),
-    )
+        return None, None, []
+    vals = _repo.trends_yoy(filters, hoy=hoy)
     cnt_cur, cnt_prev = vals["cnt_cur"], vals["cnt_prev"]
     imp_cur, imp_prev = vals["imp_cur"], vals["imp_prev"]
     yoy_count = ((cnt_cur - cnt_prev) / cnt_prev * 100) if cnt_prev else None
     yoy_importe = ((imp_cur - imp_prev) / imp_prev * 100) if imp_prev else None
-    return yoy_count, yoy_importe
+    return yoy_count, yoy_importe, vals["fuentes"] if cnt_prev else []
 
 
 def _build_waterfall(series: list[TrendPoint]) -> list[WaterfallPoint]:
@@ -307,7 +329,7 @@ def get_trends(filters: TrendsFilters) -> TrendsResult:
         HeatmapCell(row=str(r["mes"]), col=str(r["estado"]), value=int(r["value"]))
         for r in _repo.trends_heatmap(repo_filters)
     ]
-    yoy_count, yoy_importe = _yoy_from_repo(repo_filters)
+    yoy_count, yoy_importe, fuentes_comparadas = _yoy_from_repo(repo_filters)
 
     result = TrendsResult(
         series=series,
@@ -316,6 +338,7 @@ def get_trends(filters: TrendsFilters) -> TrendsResult:
         yoy_importe=yoy_importe or 0.0,
         variacion_licitaciones=yoy_count,
         variacion_importe=yoy_importe,
+        fuentes_comparadas=fuentes_comparadas,
         waterfall=_build_waterfall(series),
         histogram_bins=[
             HistogramBin(bin_label=label, count=count)
