@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
 import pybreaker
 import pytest
 import requests
 
 from config import settings
-from scraper.resilience import _is_transient, http_retry, placsp_breaker
+from scraper.resilience import (
+    _is_transient,
+    http_retry,
+    llamar_con_circuito,
+    placsp_breaker,
+)
 
 
 class _FakeResp:
@@ -195,6 +203,52 @@ def test_recurso_no_servido_no_cuenta_para_el_circuito():
 
     assert circuito.current_state == "closed"
     assert circuito.fail_counter == 0
+
+
+class TestLlamarConCircuito:
+    """``breaker.call`` tiene su cerrojo cogido toda la descarga; esto no."""
+
+    def test_dos_hilos_descargan_a_la_vez(self):
+        circuito = pybreaker.CircuitBreaker(fail_max=2)
+        juntos = threading.Barrier(2, timeout=5)
+        with ThreadPoolExecutor(2) as pool:
+            tareas = [pool.submit(llamar_con_circuito, circuito, juntos.wait) for _ in range(2)]
+            assert sorted(t.result() for t in tareas) == [0, 1]
+
+    def test_los_fallos_lo_abren_y_abierto_no_llama(self):
+        circuito = pybreaker.CircuitBreaker(fail_max=2, reset_timeout=60)
+        llamadas = []
+
+        def _falla():
+            llamadas.append(1)
+            raise requests.ConnectionError("caido")
+
+        with pytest.raises(requests.ConnectionError):
+            llamar_con_circuito(circuito, _falla)
+        # Como en ``call``, el fallo que lo abre ya sale como circuito abierto.
+        with pytest.raises(pybreaker.CircuitBreakerError):
+            llamar_con_circuito(circuito, _falla)
+        with pytest.raises(pybreaker.CircuitBreakerError):
+            llamar_con_circuito(circuito, _falla)
+        assert len(llamadas) == 2
+
+    def test_un_exito_pone_a_cero_los_fallos(self):
+        circuito = pybreaker.CircuitBreaker(fail_max=3)
+        with pytest.raises(ZeroDivisionError):
+            llamar_con_circuito(circuito, lambda: 1 // 0)
+        assert circuito.fail_counter == 1
+        assert llamar_con_circuito(circuito, lambda: "ok") == "ok"
+        assert circuito.fail_counter == 0
+
+    def test_lo_descargado_vale_aunque_otro_hilo_lo_abra_entretanto(self):
+        circuito = pybreaker.CircuitBreaker(fail_max=1, reset_timeout=60)
+
+        def _descarga():
+            circuito.open()
+            return b"pliego"
+
+        assert llamar_con_circuito(circuito, _descarga) == b"pliego"
+        assert circuito.current_state == pybreaker.STATE_OPEN
 
 
 def test_placsp_breaker_exported():

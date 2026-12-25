@@ -8,8 +8,9 @@ atrás hay que devolverlas a ``pending`` a mano. Es lo que hace este script.
 Medido en producción el 2026-10-23 (MCP de solo lectura): unas 2.100 filas de
 DOCX con el content-type mal escrito de PLACSP (``…openxmlformatsofficedocument…``,
 sin guion), 1.007 en ``unsupported`` y 1.131 en ``error`` con el detalle de
-antes de ``v103``; 48 ODT y 2 ODS en ``error``/``unsupported``; y 215 ZIP. XLSX,
-HTML, XML, RTF, ``.doc`` y RAR siguen sin leerse y no se tocan.
+antes de ``v103``; 48 ODT y 2 ODS en ``error``/``unsupported``; y 215 ZIP. El
+2026-12-25 seguían ahí unos 2.100 DOCX, y se suman 429 XLSX, que se leen desde ese
+día. HTML, XML, RTF, ``.doc``, ``.xls`` y RAR siguen sin leerse y no se tocan.
 
 **Lo ejecuta el propietario contra producción** (dato de producción, AGENTS.md
 §6): ver ``docs/runbooks/documentos-reencolar.md``. Por defecto solo cuenta::
@@ -42,6 +43,13 @@ administrativo de 80 convocatorias TED vigentes::
 
     make reencolar-documentos RECHAZADOS=1            # cuenta
     make reencolar-documentos RECHAZADOS=1 APLICAR=1  # reencola
+
+Con ``--fallos-pypdf`` reencola los PDF que pypdf no supo leer y pypdfium2 sí:
+cifrados sin contraseña de apertura, de más de 250 páginas, con alguna página
+dañada o que agotaban el tiempo. Medido el 2026-12-25: 375::
+
+    make reencolar-documentos FALLOS_PYPDF=1            # cuenta
+    make reencolar-documentos FALLOS_PYPDF=1 APLICAR=1  # reencola
 """
 
 from __future__ import annotations
@@ -79,8 +87,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Reencola lo que se guardó como documento siendo un rechazo del cortafuegos.",
     )
+    parser.add_argument(
+        "--fallos-pypdf",
+        action="store_true",
+        help="Reencola los PDF que pypdf no supo leer y pypdfium2 sí.",
+    )
     parser.add_argument("--json", action="store_true", help="Salida en JSON")
     args = parser.parse_args(argv)
+
+    if args.fallos_pypdf:
+        total = DocumentosRepository().reencolar_fallos_de_pypdf(aplicar=args.aplicar)
+        if args.json:
+            print(json.dumps({"aplicado": args.aplicar, "fallos_pypdf": total}, indent=2))
+            return 0
+        verbo = "Reencolados" if args.aplicar else "Se reencolarían"
+        print(f"{verbo} {total} PDF que el extractor anterior no supo leer.")
+        return 0
 
     if args.rechazados:
         total = DocumentosRepository().reencolar_rechazos_del_cortafuegos(aplicar=args.aplicar)

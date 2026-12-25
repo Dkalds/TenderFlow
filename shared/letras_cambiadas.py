@@ -1,7 +1,9 @@
 """Reparar los PDF cuyo texto sale con las tildes cambiadas («ClÆusula», «tambiØn»).
 
-Algunos pliegos usan una fuente con codificación propia que pypdf decodifica
-con la tabla equivocada. Medido en producción el 2026-11-03 sobre una muestra
+Algunos pliegos usan una fuente con codificación propia que pypdf, el extractor
+hasta el 2026-12-25, decodificaba con la tabla equivocada. pypdfium2 la lee bien
+en el pliego que destapó el caso (documento 235069: 660 huellas con uno, 0 con
+otro); esto queda de red para otra fuente así y para lo ya guardado. Medido en producción el 2026-11-03 sobre una muestra
 del 6 % de ``documento_pages``: el 1,5 % de las páginas, con una sustitución
 fija y uno a uno —``á→Æ``, ``é→Ø``, ``ú→œ``, ``ñ→æ`` y ``Í→˝``— mientras la
 ``í`` y la ``ó`` salen bien. Ese texto rompe todo lo que lo lee: el selector de

@@ -131,7 +131,11 @@ boto3>=1.44.23,<1.45
 # (cron nocturno), pero la API también la necesita desde que
 # POST /ficha-pliego/extract descarga y extrae adjuntos bajo demanda
 # (services/rag/fact_sheet.py::ensure_documents_ready). El extra ya no existe.
-pypdf>=7.2,<8
+# Sustituye a pypdf desde el 2026-12-25: nueve veces más rápido en 19 pliegos
+# reales, con el mismo texto, y lee los PDF que pypdf perdía (cifrados sin
+# contraseña, páginas dañadas, fuentes con tabla propia). Apache-2.0/BSD-3; trae
+# el binario de PDFium en la rueda.
+pypdfium2>=5.16,<6
 # Codificador ONNX de la consulta de la búsqueda por significado
 # (services/embeddings_onnx.py): el mismo modelo que sentence-transformers, sin
 # PyTorch. Lo instala la imagen de la API (requirements-api.in); aquí para que

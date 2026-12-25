@@ -111,6 +111,7 @@ def stream(
     max_tokens: int | None = None,
     chat_template_kwargs: dict[str, Any] | None = None,
     stop: threading.Event | None = None,
+    reasoning_effort: str | None = None,
 ) -> Iterator[str]:
     """Streaming OpenAI (o endpoint compatible) con retry y timeout.
 
@@ -135,6 +136,8 @@ def stream(
             intento y corta la espera de backoff. La lectura HTTP en curso no se
             interrumpe, pero dura como mucho ``_REQUEST_TIMEOUT``. ``None``
             reintenta como siempre.
+        reasoning_effort: Solo para los modelos de razonamiento de OpenAI, que
+            piden otros parámetros (``OPENAI_REASONING_EFFORT``).
 
     Yields:
         Fragmentos de texto del modelo.
@@ -193,6 +196,12 @@ def stream(
                 "temperature": _TEMPERATURE,
                 "stream": True,
             }
+            if reasoning_effort is not None:
+                # Los modelos de razonamiento de OpenAI rechazan `max_tokens` y,
+                # si razonan, también una temperatura propia.
+                del stream_kwargs["temperature"]
+                stream_kwargs["max_completion_tokens"] = stream_kwargs.pop("max_tokens")
+                stream_kwargs["reasoning_effort"] = reasoning_effort
             if usage_sink is not None:
                 stream_kwargs["stream_options"] = {"include_usage": True}
             if chat_template_kwargs:

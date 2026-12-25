@@ -113,7 +113,7 @@ class TestFicha:
             "services.rag.fact_sheet.stream_llm_response",
             return_value=iter([_respuesta_llm(documento_id)]),
         ):
-            record = extract_fact_sheet_on_demand(TED, model="gpt-4o-mini")
+            record = extract_fact_sheet_on_demand(TED, model="gpt-6-luna")
 
         assert record.licitacion_id == PLACSP
         assert record.status == "extracted"
@@ -130,7 +130,7 @@ class TestFicha:
         _licitacion(TED, "ted")
         _duplicado(TED, PLACSP)
 
-        run_background_extraction(TED, model="gpt-4o-mini")  # nunca lanza
+        run_background_extraction(TED, model="gpt-6-luna")  # nunca lanza
 
         ficha = get_fact_sheet(TED)
         assert ficha is not None
