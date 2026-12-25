@@ -28,6 +28,11 @@ herramienta (`.claude/`, `.agents/`, `.codex/`, `.opencode/`):
    y los plugins OpenCode existen.
 10. No se introducen markers pytest manuales de categoría —ni como decorador
     ni vía `pytestmark`— fuera de las excepciones históricas congeladas.
+11. Cada regla de `.claude/rules/` declara `paths:` y todos sus patrones casan
+    con algún fichero (uno que no casa es una regla que no se carga nunca).
+12. Lo que se carga en cada sesión (`AGENTS.md` + `CLAUDE.md`) cabe en
+    `TOPE_SIEMPRE_CARGADO`.
+13. `skillOverrides` de `.claude/settings.json` nombra skills instalados.
 
 Uso: python scripts/check_agent_docs.py [--verbose]
 """
@@ -65,6 +70,12 @@ DOCS_ARQUITECTURA = [
     "docs/api-design.md",
     "docs/c4-architecture.md",
 ]
+
+# Bytes. Se paga en el contexto de todas las sesiones, y una instrucción se pierde
+# en un fichero largo. Lo de un área va en `.claude/rules/`: el tope no se sube
+# para que quepa.
+TOPE_SIEMPRE_CARGADO = 16_000
+SIEMPRE_CARGADO = ("AGENTS.md", "CLAUDE.md")
 
 COMMANDS_DIR = ROOT / ".claude/commands"
 CLAUDE_SKILLS = ROOT / ".claude/skills"
@@ -125,6 +136,7 @@ FRONTMATTER_BLOCK = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.S)
 FENCED_CODE = re.compile(r"^(```|~~~).*?^\1[^\n]*$", re.S | re.M)
 MAKE_CALL = re.compile(r"\bmake\s+([a-z][a-z0-9-]*)(?![a-z0-9*-])")
 HOOK_SCRIPT = re.compile(r"(\.claude|\.codex)/hooks/([\w-]+\.py)")
+RULE_PATH = re.compile(r'^  - "([^"]+)"', re.MULTILINE)
 FRONTMATTER_NAME = re.compile(r"^name:\s*[\"']?([^\"'\n]+)[\"']?", re.MULTILINE)
 
 errors: list[str] = []
@@ -142,6 +154,10 @@ def warn(where: str, msg: str) -> None:
 def read(rel: str) -> str:
     p = ROOT / rel
     return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+def rule_files() -> list[str]:
+    return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / ".claude/rules").rglob("*.md"))
 
 
 def make_targets() -> set[str]:
@@ -171,6 +187,7 @@ def looks_like_path(token: str) -> bool:
 def check_make_targets(targets: set[str]) -> None:
     sources = [
         *INSTRUCTION_FILES,
+        *rule_files(),
         *(f".claude/commands/{p.name}" for p in sorted(COMMANDS_DIR.glob("*.md"))),
     ]
     for rel in sources:
@@ -181,7 +198,7 @@ def check_make_targets(targets: set[str]) -> None:
 
 def check_slash_commands() -> None:
     available = {f"/{p.stem}" for p in COMMANDS_DIR.glob("*.md")}
-    for rel in INSTRUCTION_FILES:
+    for rel in [*INSTRUCTION_FILES, *rule_files()]:
         for token in set(BACKTICK.findall(read(rel))):
             name = token.split()[0]
             if not re.fullmatch(r"/[a-z][a-z0-9-]*", name):
@@ -191,7 +208,44 @@ def check_slash_commands() -> None:
             fail(rel, f"cita el slash-command `{name}`, que no existe en .claude/commands/")
 
 
+def skill_overrides() -> dict[str, str]:
+    texto = read(".claude/settings.json")
+    overrides: dict[str, str] = json.loads(texto).get("skillOverrides", {}) if texto else {}
+    return overrides
+
+
+def check_skill_overrides() -> None:
+    for name in skill_overrides():
+        if not (CLAUDE_SKILLS / name / "SKILL.md").exists():
+            fail(
+                ".claude/settings.json", f"`skillOverrides` nombra `{name}`, que no está instalado"
+            )
+
+
+def check_rules() -> None:
+    for rel in rule_files():
+        cabecera = FRONTMATTER_BLOCK.match(read(rel))
+        patrones = RULE_PATH.findall(cabecera.group(0)) if cabecera else []
+        if not patrones:
+            fail(rel, "no declara `paths:`; sin él se carga en todas las sesiones")
+        for patron in patrones:
+            if next(ROOT.glob(patron), None) is None:
+                fail(rel, f"el patrón `{patron}` de `paths:` no casa con ningún fichero")
+
+
+def check_always_loaded_size() -> None:
+    total = sum(len(read(rel).encode("utf-8")) for rel in SIEMPRE_CARGADO)
+    if total > TOPE_SIEMPRE_CARGADO:
+        fail(
+            " + ".join(SIEMPRE_CARGADO),
+            f"{total} bytes, por encima del tope de {TOPE_SIEMPRE_CARGADO}: llevá lo que sea "
+            "de un área a .claude/rules/ y los procedimientos al playbook",
+        )
+
+
 def skill_is_model_invocable(skill_dir: Path) -> bool:
+    if skill_overrides().get(skill_dir.name) in {"user-invocable-only", "off"}:
+        return False
     text = (skill_dir / "SKILL.md").read_text(encoding="utf-8", errors="replace")
     head = text.split("---", 2)[1] if text.startswith("---") else ""
     return "disable-model-invocation: true" not in head
@@ -293,7 +347,8 @@ def check_claude_skills() -> None:
             elif not reference_only and not skill_is_model_invocable(skill):
                 fail(
                     "CLAUDE.md",
-                    f"presenta `{token}` como invocable, pero tiene disable-model-invocation: true",
+                    f"presenta `{token}` como invocable, pero tiene disable-model-invocation: true "
+                    "o `skillOverrides` se lo oculta al modelo",
                 )
 
 
@@ -415,7 +470,7 @@ def check_skill_trees() -> None:
 
 
 def check_paths() -> None:
-    for rel in [*INSTRUCTION_FILES, *DOCS_ARQUITECTURA]:
+    for rel in [*INSTRUCTION_FILES, *rule_files(), *DOCS_ARQUITECTURA]:
         text = read(rel)
         base = (ROOT / rel).parent
         for token in set(BACKTICK.findall(text)):
@@ -438,6 +493,7 @@ def check_hooks_and_absolute_paths() -> None:
         ".codex/hooks.json",
         ".opencode/opencode.json",
         *INSTRUCTION_FILES,
+        *rule_files(),
     ]
     for rel in configs:
         text = read(rel)
@@ -544,7 +600,7 @@ def _sin_frontmatter_ni_codigo(text: str) -> str:
 
 
 def check_wikilinks() -> None:
-    files = [ROOT / rel for rel in INSTRUCTION_FILES] + docs_markdown()
+    files = [ROOT / rel for rel in [*INSTRUCTION_FILES, *rule_files()]] + docs_markdown()
     for path in files:
         if not path.exists():
             continue
@@ -729,6 +785,9 @@ def main() -> int:
     check_make_targets(targets)
     check_slash_commands()
     check_claude_skills()
+    check_skill_overrides()
+    check_rules()
+    check_always_loaded_size()
     check_skill_trees()
     check_paths()
     check_scopes_doc()

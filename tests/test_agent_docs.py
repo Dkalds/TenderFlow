@@ -196,6 +196,54 @@ class AgentDocsCheckerTests(unittest.TestCase):
         self.assertNotIn("bin/tool.exe", after)
         self.assertEqual(set(after), set(before))
 
+    def test_un_skill_que_claude_md_exige_no_puede_estar_oculto_al_modelo(self) -> None:
+        _install_locked_skill(self.root)
+        _write(self.root / "CLAUDE.md", "Cargá el skill `demo`.\n")
+        settings = self.root / ".claude/settings.json"
+
+        _write(settings, json.dumps({"skillOverrides": {"demo": "name-only"}}))
+        check_agent_docs.check_claude_skills()
+        self.assertEqual(check_agent_docs.errors, [])
+
+        _write(settings, json.dumps({"skillOverrides": {"demo": "user-invocable-only"}}))
+        check_agent_docs.check_claude_skills()
+        self.assertEqual(len(check_agent_docs.errors), 1)
+        self.assertIn("se lo oculta al modelo", check_agent_docs.errors[0])
+
+    def test_skill_overrides_rechaza_un_skill_no_instalado(self) -> None:
+        _write(
+            self.root / ".claude/settings.json",
+            json.dumps({"skillOverrides": {"fantasma": "name-only"}}),
+        )
+
+        check_agent_docs.check_skill_overrides()
+
+        self.assertIn("`fantasma`, que no está instalado", check_agent_docs.errors[0])
+
+    def test_las_reglas_declaran_patrones_que_casan(self) -> None:
+        _write(self.root / "db/upsert.py", "")
+        _write(self.root / ".claude/rules/db.md", '---\npaths:\n  - "db/**"\n---\n\n# DB\n')
+        check_agent_docs.check_rules()
+        self.assertEqual(check_agent_docs.errors, [])
+
+        _write(self.root / ".claude/rules/muerta.md", '---\npaths:\n  - "nada/**"\n---\n\n# X\n')
+        _write(self.root / ".claude/rules/siempre.md", "# Sin paths\n")
+        check_agent_docs.check_rules()
+        self.assertEqual(len(check_agent_docs.errors), 2)
+        self.assertIn("`nada/**`", check_agent_docs.errors[0])
+        self.assertIn("no declara `paths:`", check_agent_docs.errors[1])
+
+    def test_lo_que_se_carga_siempre_tiene_tope(self) -> None:
+        mitad = "x" * (check_agent_docs.TOPE_SIEMPRE_CARGADO // 2)
+        _write(self.root / "AGENTS.md", mitad)
+        _write(self.root / "CLAUDE.md", mitad)
+        check_agent_docs.check_always_loaded_size()
+        self.assertEqual(check_agent_docs.errors, [])
+
+        _write(self.root / "CLAUDE.md", mitad + "x")
+        check_agent_docs.check_always_loaded_size()
+        self.assertEqual(len(check_agent_docs.errors), 1)
+
     def test_command_copies_reject_missing_portable_adapter(self) -> None:
         _write(
             self.root / ".claude/commands/area.md",
@@ -611,7 +659,7 @@ class SessionStartContextoTests(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, stdout=self.ruta_hook, stderr="")
         if "--git-common-dir" in cmd:
             salida = str(self.principal / ".git")
-        elif cmd[:3] == ["gh", "pr", "list"]:
+        elif cmd[:2] == ["gh", "api"] and "/pulls?" in cmd[2]:
             salida = json.dumps(self.prs)
         elif cmd[:2] == ["gh", "api"]:
             ruta = cmd[2].split("?")[0]
@@ -793,8 +841,6 @@ class SessionStartContextoTests(unittest.TestCase):
         self.assertNotIn("Pre-commit", self._contexto())
 
     def test_sin_gh_remite_tambien_a_la_herramienta_mcp_de_github(self) -> None:
-        # Sesión remota: no hay `gh` con el que listar los PR, y mandar solo a
-        # `gh pr list` era pedir un comando que allí no funciona.
         self.hay_gh = False
 
         contexto = self._contexto()
@@ -804,12 +850,12 @@ class SessionStartContextoTests(unittest.TestCase):
 
     def test_lista_los_pr_de_personas_y_las_ramas_recientes(self) -> None:
         self.prs = [
-            {"number": 12, "title": "feat: cosa", "headRefName": "feat/cosa", "author": {}},
+            {"number": 12, "title": "feat: cosa", "head": {"ref": "feat/cosa"}, "user": {}},
             {
                 "number": 13,
                 "title": "chore(deps): bump x",
-                "headRefName": "dependabot/pip/x",
-                "author": {"login": "app/dependabot"},
+                "head": {"ref": "dependabot/pip/x"},
+                "user": {"login": "dependabot[bot]"},
             },
         ]
         ahora = int(time.time())

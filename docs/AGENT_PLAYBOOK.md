@@ -1,6 +1,6 @@
 # Agent Playbook
 
-Guía operativa completa para agentes trabajando en TenderFlow (nombre histórico del paquete: `licitaciones-sap`, ver [ADR-015](adr/ADR-015-identidad-tenderflow.md)). Complementa [AGENTS.md](../AGENTS.md) (que es el doc breve siempre-en-contexto) con detalle accionable: mapa de paquetes, workflows típicos, patterns por área y glosario del dominio.
+Guía operativa completa para agentes trabajando en TenderFlow (nombre histórico del paquete: `licitaciones-sap`, ver [ADR-015](adr/ADR-015-identidad-tenderflow.md)). Complementa [AGENTS.md](../AGENTS.md) (que es el doc breve siempre-en-contexto) y las reglas por área de `.claude/rules/` con detalle accionable: mapa de paquetes, workflows típicos, patterns por área y glosario del dominio.
 
 ---
 
@@ -242,6 +242,21 @@ reciba tráfico: arrancala con los pools al mínimo (`DB_POOL_SIZE=2`,
 al acabar. La ruta mínima en PowerShell está en
 [windows-happy-path.md](windows-happy-path.md).
 
+**Sesiones remotas (Claude Code web).** El hook `session_start_pg.py` provisiona
+Postgres al arrancar (cluster local, rol, base, `pg_trgm` y `vector`) y deja
+`TEST_DATABASE_URL` en `.env`: `make test-unit` y `make check` valen también ahí.
+Si no lo consigue, lo dice en su mensaje.
+
+- El setup script del entorno «Tenderflow» instala las dependencias de Python,
+  `web/node_modules`, `diff-cover` y el hook de git de pre-commit. Se edita en los
+  ajustes del entorno, no en el repo.
+- Si faltan las de Python, van en un `.venv`: el `pip` del sistema no puede
+  reemplazar los paquetes que instaló Debian. `pip install -r requirements-dev.txt`
+  (incluye las de producción) y `pip install -e .`. El Makefile llama a `ruff`,
+  `mypy` y `pytest` por su nombre: activá el `.venv` antes de `make`.
+- `make lock` compila `requirements-dev.txt` con `--constraint=requirements.txt`:
+  CI prueba las versiones que corre producción.
+
 ### 2.3 Lo que verifica un cambio además de los tests
 
 - **Cambios en el prompt de clasificación** (`services/llm_tech_labeling.py`):
@@ -251,6 +266,12 @@ al acabar. La ruta mínima en PowerShell está en
   `--contra`, qué anuncios cambian respecto a la ejecución anterior—. Manual y
   fuera de CI: consume cuota del proveedor. `make eval-llm` hace lo propio con
   la generación RAG.
+- **Con una BD sembrada**, y por eso fuera de `make check`: `make fuzz-api`
+  (ninguna operación devuelve 5xx) y los E2E de Playwright, que en CI corren contra
+  Postgres, la API y el build de producción y bloquean el merge.
+- `make audit-truth-check` mide la verdad del dato contra una BD real; su versión
+  programada avisa por correo. `make mutation-sample` y `make web-mutation` son
+  informes, no gates.
 
 ## 3. Workflows
 

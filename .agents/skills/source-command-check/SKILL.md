@@ -17,7 +17,11 @@ Pasos (en orden, no abandones si uno falla — sigue al siguiente y reporta todo
 2. **Typecheck**: `make typecheck` (mypy .)
 3. **Tests unit rápidos**: `make test-unit` (pytest -m "unit and not slow")
 
-Para cada paso reportá: ✅ pasó / ❌ falló (con primeras 5-10 líneas del error). Si hay fallos, **no intentes arreglarlos automáticamente** — listá los archivos afectados y esperá indicación del usuario.
+Para cada paso reportá si pasó o falló, con las primeras líneas del error. Un paso que no se pudo ejecutar se reporta como no ejecutado, con el motivo.
+
+Si hay fallos:
+- Los causó el cambio que estás haciendo: son parte de la tarea. Arreglalos y volvé a correr el paso.
+- Ya estaban, o el usuario pidió solo la comprobación: listá los archivos afectados y no toques nada.
 
 Al final, si todo pasó verde:
 - Si el CLI `graphify` está disponible y hubo cambios estructurales (nuevos módulos, renames), recordá correr `graphify update .` o `/graph-refresh`. Sin el CLI, omitilo.
