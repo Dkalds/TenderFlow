@@ -54,7 +54,7 @@ grep -n "name:\|type:\|plan:\|sizeGB:" render.yaml
 | Concepto | Declarado | Comando |
 |---|---|---|
 | Instancia | fuera del repositorio (`DATABASE_URL`) | `make check-env-parity` |
-| Tamaño de la BD | por medir | `SELECT pg_size_pretty(pg_database_size(current_database()))` |
+| Tamaño de la BD | 8.584 MB (2026-12-25, por el MCP); el atraso de pliegos por trocear sumará unos 2,5–3 GB, estimados | `SELECT pg_size_pretty(pg_database_size(current_database()))` |
 | Almacén de objetos ([ADR-029](adr/ADR-029-almacen-de-objetos.md)) | aún no provisionado | `/analytics/quality` cuando exista |
 
 **Facturado mensual: por medir.**
@@ -142,7 +142,7 @@ alguna organización** y después cualquier otra abierta con plazo, antes que lo
 cerrado; y una ficha `failed` solo vuelve al lote si su licitación sigue
 abierta (o tiene oportunidad o favorito) y el fallo puede no repetirse: una vez
 por versión del extractor, cuando cambian los documentos si el fallo era de
-ellos, o cada `PLIEGO_FACTS_REINTENTO_DIAS` (7) si era del proveedor. Cambia
+ellos, o cada `PLIEGO_FACTS_REINTENTO_DIAS` (3) si era del proveedor. Cambia
 qué fichas se pagan, no cuántas: el número lo sigue fijando `PLIEGO_FACTS_BATCH`.
 
 | Concepto | Valor |

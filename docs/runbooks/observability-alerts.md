@@ -569,6 +569,24 @@ python -m scripts.backfill_fechas_ts --tabla licitaciones --verificar
 Las sombras del núcleo tipado (`fecha_publicacion_ts`, `importe_num`…) las
 rellena `scripts/backfill_nucleo_tipado.py`.
 
+### 7.7 Pliegos que el buscador no ve
+
+**`pliegos_sin_trocear:<n>`**: `n` documentos de expedientes con el plazo abierto
+tienen el texto extraído desde hace más de 48 h y siguen sin fragmentos en
+`documento_chunks`. El Investigador, `/ask` y el MCP buscan solo ahí, así que
+para ellos esos pliegos no existen. Pasó del 28 de septiembre al 25 de diciembre
+de 2026 con todas las pasadas en verde.
+
+1. Mirá `chunk=` en `documentos_embeddings_job_done` del último run de
+   `pliegos.yml`. Con `aplazados` alto, la fase no cabe en
+   `PLIEGO_CHUNK_MAX_SECONDS`; con `error`, el motivo está en
+   `documentos_embed_failed`.
+2. Si el run no llegó a esa fase, el problema es el run: relanzá `pliegos.yml`.
+   La fase es idempotente y empieza por lo abierto.
+
+Los vectores (`embed=`) van aparte y más despacio: que falten no dispara este
+aviso ni impide buscar por palabras.
+
 ---
 
 ## Notas generales

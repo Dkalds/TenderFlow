@@ -19,7 +19,7 @@ import {
 import { ALTO_MAPA } from "@/components/charts/alturas";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CAJA_TOOLTIP } from "@/components/charts/chart-tooltip";
-import { ladosDe, sinChoques } from "@/components/charts/cuadrantes";
+import { HOLGURA_LOG, ladosDe, sinChoques } from "@/components/charts/cuadrantes";
 import { etiquetaBurbuja } from "@/components/charts/etiqueta-burbuja";
 import { formatCompactCurrency, formatCurrency, formatNumber } from "@/lib/utils";
 import { CHART_SERIES } from "@/lib/chart-colors";
@@ -56,15 +56,6 @@ const MONTH_LABELS = [
 export { ALTO_MAPA };
 
 const ETIQUETA_CUADRANTE = { fontSize: 11, className: "fill-muted-foreground" } as const;
-
-/**
- * Margen de los ejes logarítmicos: un tercio de década a cada lado, para que el
- * órgano mayor y el menor no queden pegados al borde con la etiqueta cortada.
- */
-const HOLGURA_LOG: [(min: number) => number, (max: number) => number] = [
-  (min) => min / 2,
-  (max) => max * 2,
-];
 
 /**
  * Cada órgano es un punto: licitaciones en horizontal, importe en vertical y el

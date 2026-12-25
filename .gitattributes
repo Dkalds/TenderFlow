@@ -1,4 +1,6 @@
 * text=auto eol=lf
+# cmd.exe puede perder las etiquetas de `goto` en un fichero con LF.
+*.cmd text eol=crlf
 
 # Ficheros a los que casi todos los PR añaden entradas. Con `merge=union`, dos
 # ramas que añaden ítems en el mismo punto se fusionan conservando los dos en

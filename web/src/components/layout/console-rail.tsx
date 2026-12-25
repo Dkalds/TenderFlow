@@ -13,6 +13,7 @@ import {
   CONSOLE_GROUP_ORDER,
   CONSOLE_SPACES,
   type ConsoleSpace,
+  GRUPOS_AL_PIE,
   landingHref,
   routeSlug,
   spaceAbsorbing,
@@ -139,6 +140,11 @@ export function ConsoleRail() {
         <div className="relative flex min-h-0 w-full flex-1 [scrollbar-width:none] flex-col items-center overflow-y-auto [&::-webkit-scrollbar]:hidden">
           {groups.map((entry, index) => (
             <React.Fragment key={entry.group}>
+              {/* El primer grupo del pie se come el hueco libre: arriba queda lo
+                  de cada día y abajo, junto a la cuenta, lo que se configura. */}
+              {GRUPOS_AL_PIE.has(entry.group) && !GRUPOS_AL_PIE.has(groups[index - 1]?.group) && (
+                <span className="mt-auto" aria-hidden="true" />
+              )}
               {index > 0 && <span className="my-1.5 h-px w-8 flex-none bg-divider" aria-hidden="true" />}
               {entry.items.map((space) => (
                 <RailButton

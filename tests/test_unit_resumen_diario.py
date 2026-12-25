@@ -258,7 +258,9 @@ def _bloques_golden() -> list[BloqueDigest]:
     ]
 
 
-def test_golden_del_texto_plano() -> None:
+def test_golden_del_texto_plano(monkeypatch: pytest.MonkeyPatch) -> None:
+    # El plazo se cuenta desde hoy: con el reloj suelto el fichero caducaría.
+    monkeypatch.setattr("services.email_digest.hoy_peninsular", lambda: date(2026, 10, 26))
     texto, _ = render_digest(
         bloques=_bloques_golden(),
         frecuencia="daily",

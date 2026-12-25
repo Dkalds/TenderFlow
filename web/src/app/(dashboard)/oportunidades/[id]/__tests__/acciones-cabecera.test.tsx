@@ -48,7 +48,7 @@ describe("AccionesCabecera", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Descargar PDF" }));
     expect(triggerDownload).toHaveBeenCalledWith("/api/v1/pursuits/42/ficha.pdf");
-    expect(screen.getByRole("link", { name: "Ver en Detalle" })).toHaveAttribute("href", "/detalle?lic=ES-2026-77");
+    expect(screen.getByRole("link", { name: "Ver la licitación" })).toHaveAttribute("href", "/detalle?lic=ES-2026-77");
     expect(screen.getByRole("link", { name: "Cerrar la ficha" })).toHaveAttribute("href", "/oportunidades");
   });
 });

@@ -23,7 +23,8 @@ import { pasosDeFicha, useFichaCompleta } from "../_hooks/use-ficha-completa";
 import { PARAMETRO_FICHA } from "../_lib/prefetch";
 
 /**
- * Detalle — tabla de trabajo con inspector en el mismo plano.
+ * Licitaciones («Detalle» hasta 2026-12; la ruta y el código conservan ese
+ * nombre) — tabla de trabajo con inspector en el mismo plano.
  *
  * La pantalla mantiene sus 28 capacidades; lo que cambia es dónde vive la
  * ficha. Antes era un Sheet modal que apilaba once bloques encima de la tabla,

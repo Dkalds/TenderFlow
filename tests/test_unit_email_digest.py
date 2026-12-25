@@ -5,17 +5,23 @@ Funciones puras de ``services/email_digest.py``: sin SMTP ni base de datos.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
+import pytest
+
 from services.email_digest import (
     BloqueDigest,
     asunto_digest,
     enlace_ficha,
     enlaces_de_triaje,
     etiqueta_de_regla,
+    primero_lo_que_cierra,
     render_digest,
     token_de_baja,
     url_de_baja_alertas,
     verificar_token_de_baja,
 )
+from shared.dates import hoy_peninsular
 
 _LIC = {
     "id_externo": "PA-S 2026/000058",
@@ -52,6 +58,42 @@ def test_asunto_sin_prefijo_de_severidad() -> None:
     assert "[INFO]" not in asunto
     assert "3 licitaciones nuevas de hoy" in asunto
     assert "1 licitación nueva" in asunto_digest("immediate", 1)
+
+
+def _que_cierra_en(dias: int) -> dict[str, object]:
+    return {**_LIC, "id_externo": f"D{dias}", "fecha_limite": _en(dias)}
+
+
+def _en(dias: int) -> str:
+    return (hoy_peninsular() + timedelta(days=dias)).isoformat()
+
+
+@pytest.mark.parametrize(
+    ("dias", "coletilla"),
+    [
+        (-1, "(ya cerrada)"),
+        (0, "(cierra hoy)"),
+        (1, "(cierra en 1 día)"),
+        (7, "(cierra en 7 días)"),
+    ],
+)
+def test_el_correo_dice_cuanto_queda(dias: int, coletilla: str) -> None:
+    texto, _ = render_digest(
+        bloques=[BloqueDigest(etiqueta="r", licitaciones=[_que_cierra_en(dias)])],
+        frecuencia="daily",
+        base_url=None,
+        baja_url=None,
+    )
+    assert f"fecha límite {_en(dias)} {coletilla}" in texto
+
+
+def test_lo_que_cierra_pronto_va_delante_y_en_el_asunto() -> None:
+    sin_fecha = {**_LIC, "id_externo": "S", "fecha_limite": None}
+    lics = [_que_cierra_en(30), sin_fecha, _que_cierra_en(5), _que_cierra_en(-2), _que_cierra_en(0)]
+    orden = [lic["id_externo"] for lic in primero_lo_que_cierra(lics)]
+    assert orden == ["D0", "D5", "D30", "S", "D-2"]
+    assert asunto_digest("daily", 5, urgentes=2).endswith("de hoy · 2 cierran esta semana")
+    assert asunto_digest("daily", 5, urgentes=1).endswith("· 1 cierra esta semana")
 
 
 def test_enlace_ficha_apunta_a_la_consola_cuando_hay_sitio() -> None:
