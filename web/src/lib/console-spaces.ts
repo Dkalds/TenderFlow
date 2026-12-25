@@ -251,7 +251,7 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
     slug: "ops",
     description: "Estado del sistema, ejecuciones, calidad de los datos y administración.",
     terminos:
-      "observabilidad estado ejecuciones pasos cierre cola errores calidad datos etiquetado feature flags webhooks usuarios administración",
+      "observabilidad estado ejecuciones pasos cierre cola errores calidad datos duplicados órganos reportes etiquetado diccionario palabras keywords votos asistente feature flags webhooks usuarios claves auditoría actividad administración",
     icon: ICONO_ESPACIO.ops,
     group: "organizacion",
     visibility: "admin",

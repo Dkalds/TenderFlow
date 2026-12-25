@@ -20,9 +20,8 @@ _PIDE_MEJORAS = re.compile(
     re.IGNORECASE,
 )
 
-#: Codex coloca este contexto después del mensaje del usuario, como mensaje de
-#: developer, y un modelo puede tomarlo por la tarea (openai/codex#40680): por
-#: eso empieza diciendo que no lo es.
+#: Este contexto llega junto al mensaje del usuario y un modelo puede tomarlo por
+#: la tarea: por eso empieza diciendo que no lo es.
 AVISO = (
     "Nota sobre el mensaje del usuario de este turno, no una tarea nueva: responde a lo "
     "que pide. Antes de proponer o planificar mejoras (AGENTS.md §0), lee lo que queda con "

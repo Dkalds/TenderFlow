@@ -67,6 +67,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/auditoria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Acciones de administración de la plataforma
+         * @description Cuentas, accesos, claves, configuración, colas del dato e ingesta.
+         */
+        get: operations["listar_acciones_api_v1_admin_auditoria_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/dlq": {
         parameters: {
             query?: never;
@@ -197,6 +217,30 @@ export interface paths {
         put?: never;
         /** Fusionar una grafía con su candidato o separarla como órgano propio */
         post: operations["resolver_organo_api_v1_admin_revision_organos__revision_id__resolver_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/revision/reportes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lo que los usuarios han reportado como mal en un expediente
+         * @description Los reportes uno a uno, con su comentario. Sin quién lo envió.
+         *
+         *     No hay «resuelto»: ``ml_feedback`` no guarda ese estado (ver
+         *     ``FeedbackRepository.reportes_abiertos_por_tipo``), así que la lista es lo
+         *     recibido, no lo pendiente.
+         */
+        get: operations["listar_reportes_api_v1_admin_revision_reportes_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6402,6 +6446,31 @@ export interface components {
             updated_at: string;
             /** Value */
             value: string;
+        };
+        /**
+         * AccionAdministracion
+         * @description Una acción de administración, con el nombre de quien la hizo.
+         */
+        AccionAdministracion: {
+            /** Actor */
+            actor?: string | null;
+            /** Actor User Id */
+            actor_user_id?: number | null;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Event Type */
+            event_type: string;
+            /** Id */
+            id: number;
+            /** Outcome */
+            outcome: string;
+            /** Resource */
+            resource?: string | null;
+            /** Ts */
+            ts: string;
         };
         /**
          * AdjudicacionPropia
@@ -13011,6 +13080,19 @@ export interface components {
             /** Uri */
             uri?: string | null;
         };
+        /** PaginatedResponse[AccionAdministracion] */
+        PaginatedResponse_AccionAdministracion_: {
+            /** Deprecation Notice */
+            deprecation_notice?: string | null;
+            /** Items */
+            items: components["schemas"]["AccionAdministracion"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
         /** PaginatedResponse[AdjudicacionSummary] */
         PaginatedResponse_AdjudicacionSummary_: {
             /** Deprecation Notice */
@@ -15355,6 +15437,42 @@ export interface components {
             id_externo: string;
             /** Tipo */
             tipo: string;
+        };
+        /**
+         * ReporteRecibido
+         * @description Lo que un usuario dijo que estaba mal en un expediente.
+         */
+        ReporteRecibido: {
+            /** Comentario */
+            comentario?: string | null;
+            /** Creado En */
+            creado_en: string;
+            /** Fuente */
+            fuente?: string | null;
+            /** Id */
+            id: number;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /**
+             * Tipo
+             * @description Uno de `services.reportes_dato.TIPOS_REPORTE`.
+             */
+            tipo: string;
+            /**
+             * Titulo
+             * @description Null si el expediente ya no está en la base.
+             */
+            titulo?: string | null;
+        };
+        /** ReportesRecibidos */
+        ReportesRecibidos: {
+            /** Items */
+            items?: components["schemas"]["ReporteRecibido"][];
+            /**
+             * Total
+             * @description Reportes recibidos en total, no solo en esta página.
+             */
+            total: number;
         };
         /**
          * RequiredDocumentFact
@@ -18114,6 +18232,42 @@ export interface components {
             formatos: string[];
         };
         /**
+         * WebhookGlobalOut
+         * @description Webhook visto desde ``/ops``: de cualquier organización, con su nombre.
+         */
+        WebhookGlobalOut: {
+            /** Active */
+            active: boolean | null;
+            /** Created At */
+            created_at: string | null;
+            /** Created By */
+            created_by?: number | null;
+            /** Event Types */
+            event_types: string[];
+            /** Failure Count */
+            failure_count: number | null;
+            /**
+             * Formato
+             * @default json
+             * @enum {string}
+             */
+            formato: "json" | "slack_blocks" | "teams_adaptive_card";
+            /** Id */
+            id: number;
+            /** Last Status */
+            last_status: number | null;
+            /** Last Triggered At */
+            last_triggered_at: string | null;
+            /** Name */
+            name: string | null;
+            /** Organization Id */
+            organization_id?: number | null;
+            /** Organization Name */
+            organization_name?: string | null;
+            /** Url */
+            url: string;
+        };
+        /**
          * WebhookOut
          * @description Webhook sin secret (el secret solo viaja al crearlo).
          */
@@ -18377,6 +18531,62 @@ export interface operations {
             };
             /** @description La clave no existe */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listar_acciones_api_v1_admin_auditoria_get: {
+        parameters: {
+            query?: {
+                /** @description Tamaño de página (máx. 500). */
+                limit?: number;
+                /** @description Filas a saltar desde el inicio. */
+                offset?: number;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_AccionAdministracion_"];
+                };
+            };
+            /** @description Requiere permisos de administrador */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18782,6 +18992,50 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listar_reportes_api_v1_admin_revision_reportes_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportesRecibidos"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -34001,7 +34255,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebhookOut"][];
+                    "application/json": components["schemas"]["WebhookGlobalOut"][];
                 };
             };
             /** @description API key inválida */

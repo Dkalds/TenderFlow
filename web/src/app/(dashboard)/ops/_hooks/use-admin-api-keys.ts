@@ -50,6 +50,7 @@ export function useAdminApiKeys() {
     mutationFn: (keyId: number) => apiMutate<ClaveRevocada>("DELETE", `/api/v1/admin/api-keys/${keyId}`),
     onSuccess: (revocada) => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.apiKeys });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
       toast.success(`Clave «${revocada.name}» revocada: deja de valer al momento`);
     },
     // Un solo aviso: el global (`providers.tsx`) lo pinta con este título y el

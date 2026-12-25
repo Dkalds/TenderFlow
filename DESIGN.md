@@ -449,8 +449,7 @@ emojis ni Sparkles (D5).
 
 ## Skills de diseño: cuál usar y qué no aplica
 
-Las skills viven en `.claude/skills/` (Claude Code) y en su copia
-`.agents/skills/` (resto de herramientas); el inventario está en
+Las skills viven en `.claude/skills/`; el inventario está en
 [docs/skills-inventory.md](docs/skills-inventory.md). Son heurísticas
 generales: donde chocan con una decisión registrada, manda la decisión.
 
@@ -461,10 +460,11 @@ Motion, una fuente distinta en cada página) que contradice este fichero si se
 aplica a la consola. Se piden por nombre y para la portada.
 
 `impeccable` sí se invoca sola y lee este fichero y [PRODUCT.md](PRODUCT.md)
-antes de tocar nada; su regla «el brief manda» hace que respete lo de aquí. Su
-instalador compila una variante por herramienta (`.claude`, `.agents`,
-`.github`, `.opencode`), así que es la excepción a la copia idéntica (ver
-`harnessVariants` en `skills-lock.json`).
+antes de tocar nada; su regla «el brief manda» hace que respete lo de aquí.
+
+De `apple-design`, `find-animation-opportunities`, `animation-vocabulary` y
+`vercel-composition-patterns` Claude ve solo el nombre (`skillOverrides`): se
+cargan cuando la tarea es la de su fila.
 
 | Tarea | Skill | Cómo se carga |
 |---|---|---|
@@ -479,24 +479,11 @@ instalador compila una variante por herramienta (`.claude`, `.agents`,
 | Rediseño o pulido de la portada | `design-taste-frontend` (sus scripts lanzan Chrome y descargan imágenes), `frontend-design`, `minimalist-ui`, `redesign-existing-projects` | Por nombre |
 | SEO de la portada | `seo` (genérica; la de verdad es la Metadata API de Next) | Por nombre |
 
-`full-output-enforcement` se retiró el 2026-11-06: no era de diseño y pedía
-entregas completas y largas, lo contrario de `ponytail`.
-
-El 2026-10-18 se retiraron once skills tras contrastarlas con este fichero:
-
-- `design-taste-frontend-v1` y `-v2-experimental`: versiones antiguas que se
-  conservaban solo por compatibilidad.
-- `gpt-taste` y `high-end-visual-design`: GSAP obligatorio, un RNG de Python
-  simulado y una estética opuesta a la casa.
-- `stitch-design-taste` (Google Stitch) e `industrial-brutalist-ui`, que se
-  activaba con «data-heavy dashboards».
-- `brandkit`, `image-to-code`, `imagegen-frontend-web` e
-  `imagegen-frontend-mobile`: exigen generar imágenes, una herramienta que aquí
-  no hay, y no existe app móvil.
-- `ui-ux-pro-max`: sus `data/` y `scripts/` eran enlaces rotos y ordenaba
-  ejecutar un `search.py` inexistente.
-
-Antes de reinstalar alguna, mirá por qué salió.
+**No se reinstalan**, porque contradicen este fichero o piden herramientas que aquí
+no hay: `design-taste-frontend-v1` y `-v2-experimental`, `gpt-taste`,
+`high-end-visual-design`, `stitch-design-taste`, `industrial-brutalist-ui`,
+`brandkit`, `image-to-code`, `imagegen-frontend-web`, `imagegen-frontend-mobile`,
+`ui-ux-pro-max` y `full-output-enforcement`.
 
 | Regla de la skill | En TenderFlow |
 |---|---|

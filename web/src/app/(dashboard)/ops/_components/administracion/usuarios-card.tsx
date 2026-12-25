@@ -1,16 +1,20 @@
 "use client";
 
 /**
- * Usuarios de la instancia: rol, estado y último acceso, con las dos decisiones
- * que se pueden tomar sobre cada uno —el rol de administrador y el acceso.
+ * Usuarios de la instancia: cómo entran, rol, estado y último acceso, con las
+ * decisiones que se pueden tomar sobre cada uno —el rol de administrador, el
+ * acceso y, sobre una cuenta ya desactivada, borrar sus datos personales.
  *
- * Las dos piden confirmación en la propia fila. Dar el rol de administrador se
+ * Todas piden confirmación en la propia fila. Dar el rol de administrador se
  * ejecutaba al primer clic; es la acción con más alcance de la pantalla y era
- * la única sin segundo paso.
+ * la única sin segundo paso. Anonimizar no se deshace: solo aparece cuando la
+ * cuenta ya está desactivada —dos decisiones separadas— y su confirmación dice
+ * qué se pierde.
  *
  * Tu propia fila no ofrece ninguna: la API rechaza que alguien se quite el rol
  * o se desactive a sí mismo, y un botón que siempre responde con un error no es
- * una opción, es una trampa.
+ * una opción, es una trampa. Una cuenta anonimizada tampoco: no queda correo ni
+ * contraseña con los que volver a entrar.
  */
 
 import { useMemo, useState } from "react";
@@ -18,17 +22,30 @@ import { Panel, PanelError, PanelTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type DataTableColumnDef } from "@/components/ui/data-table";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/lib/auth";
-import { formatDate } from "@/lib/utils";
-import { useAdminUsers, type UserRow } from "../../_hooks/use-admin-users";
+import { formatDate, formatNumber } from "@/lib/utils";
+import { LIMITE_USUARIOS, useAdminUsers, type UserRow } from "../../_hooks/use-admin-users";
 
-type Accion = "rol" | "acceso";
+type Accion = "rol" | "acceso" | "anonimizar";
 
 /** El verbo de la acción sobre esta fila, que cambia con su estado actual. */
 function verbo(accion: Accion, usuario: UserRow): string {
+  if (accion === "anonimizar") return "Anonimizar";
   if (accion === "rol") return usuario.is_admin ? "Quitar administrador" : "Hacer administrador";
   return usuario.active ? "Desactivar" : "Reactivar";
+}
+
+/** Las acciones que tienen sentido sobre esta fila. */
+function accionesDe(usuario: UserRow): Accion[] {
+  return usuario.active ? ["rol", "acceso"] : ["acceso", "anonimizar"];
+}
+
+const PROVEEDOR: Record<string, string> = { google: "Google", microsoft: "Microsoft" };
+
+function Fecha({ valor }: { valor: string | null }) {
+  return <span className="tf-tnum text-muted-foreground">{valor ? formatDate(valor) : "—"}</span>;
 }
 
 export function UsuariosCard() {
@@ -36,25 +53,58 @@ export function UsuariosCard() {
   const { users, isLoading, error, refetch, toggleAdmin, cambiarAcceso } = useAdminUsers();
   // Una sola confirmación armada en toda la tabla.
   const [confirmando, setConfirmando] = useState<{ id: number; accion: Accion } | null>(null);
+  const [busqueda, setBusqueda] = useState("");
   const ocupado = toggleAdmin.isPending || cambiarAcceso.isPending;
   const miId = user?.user_id;
+
+  const visibles = useMemo(() => {
+    const buscado = busqueda.trim().toLowerCase();
+    if (!buscado) return users;
+    return users.filter((u) => `${u.email} ${u.display_name}`.toLowerCase().includes(buscado));
+  }, [users, busqueda]);
 
   const userColumns = useMemo<DataTableColumnDef<UserRow>[]>(() => {
     const ejecutar = (accion: Accion, usuario: UserRow) => {
       const alAcabar = { onSettled: () => setConfirmando(null) };
       if (accion === "rol") {
         toggleAdmin.mutate({ id: usuario.id, is_admin: !usuario.is_admin }, alAcabar);
-      } else {
-        cambiarAcceso.mutate(
-          { id: usuario.id, action: usuario.active ? "deactivate" : "reactivate" },
-          alAcabar,
-        );
+        return;
       }
+      const action =
+        accion === "anonimizar" ? "anonymize" : usuario.active ? "deactivate" : "reactivate";
+      cambiarAcceso.mutate({ id: usuario.id, action }, alAcabar);
     };
 
     return [
-      { accessorKey: "email", header: "Correo" },
-      { accessorKey: "display_name", header: "Nombre" },
+      {
+        accessorKey: "email",
+        header: "Persona",
+        cell: ({ row: { original: usuario } }) =>
+          usuario.anonimizada ? (
+            <span className="text-muted-foreground">Cuenta anonimizada #{usuario.id}</span>
+          ) : (
+            <div className="min-w-0">
+              <div>{usuario.email}</div>
+              {usuario.display_name ? (
+                <div className="text-tf-meta text-muted-foreground">{usuario.display_name}</div>
+              ) : null}
+            </div>
+          ),
+      },
+      {
+        id: "entrada",
+        accessorFn: (usuario) => usuario.oauth_provider ?? "",
+        header: "Entra con",
+        cell: ({ row: { original: usuario } }) => (
+          <span className="text-muted-foreground">
+            {usuario.anonimizada
+              ? "—"
+              : usuario.oauth_provider
+                ? (PROVEEDOR[usuario.oauth_provider] ?? usuario.oauth_provider)
+                : "Contraseña"}
+          </span>
+        ),
+      },
       {
         id: "rol",
         accessorKey: "is_admin",
@@ -84,18 +134,21 @@ export function UsuariosCard() {
         },
       },
       {
+        accessorKey: "created_at",
+        header: "Alta",
+        cell: ({ getValue }) => <Fecha valor={getValue<string | null>()} />,
+      },
+      {
         accessorKey: "last_login",
         header: "Último acceso",
-        cell: ({ getValue }) => {
-          const v = getValue<string | null>();
-          return <span className="text-muted-foreground">{v ? formatDate(v) : "—"}</span>;
-        },
+        cell: ({ getValue }) => <Fecha valor={getValue<string | null>()} />,
       },
       {
         id: "acciones",
-        header: "Acciones",
+        header: () => <span className="sr-only">Acciones</span>,
         cell: ({ row }) => {
           const usuario = row.original;
+          if (usuario.anonimizada) return null;
           if (usuario.id === miId) {
             return <div className="text-right text-tf-meta text-muted-foreground">Tu cuenta</div>;
           }
@@ -103,7 +156,12 @@ export function UsuariosCard() {
           if (armada) {
             const que = verbo(armada, usuario).toLowerCase();
             return (
-              <div className="flex items-center justify-end gap-1.5">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                {armada === "anonimizar" && (
+                  <span className="text-tf-meta text-destructive">
+                    Borra sus datos personales y no se puede deshacer.
+                  </span>
+                )}
                 <Button
                   variant="destructive"
                   size="sm"
@@ -121,7 +179,7 @@ export function UsuariosCard() {
           }
           return (
             <div className="flex items-center justify-end gap-1">
-              {(["rol", "acceso"] as const).map((accion) => (
+              {accionesDe(usuario).map((accion) => (
                 <Button
                   key={accion}
                   variant="ghost"
@@ -143,7 +201,7 @@ export function UsuariosCard() {
 
   return (
     <Panel>
-      <PanelTitle as="h2" title="Usuarios" hint="Rol, estado y último acceso de cada persona" />
+      <PanelTitle as="h2" title="Usuarios" hint="Cómo entra, rol, estado y último acceso de cada persona" />
       {isLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -154,14 +212,32 @@ export function UsuariosCard() {
         <PanelError variant="inline" title="No se pudieron cargar los usuarios" error={error} onRetry={refetch} />
       ) : (
         <>
+          <Input
+            type="search"
+            aria-label="Buscar usuarios por correo o nombre"
+            placeholder="Buscar por correo o nombre"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            className="mb-3 w-full sm:w-72"
+          />
           <DataTable
             columns={userColumns}
-            data={users}
+            data={visibles}
+            rowNoun="usuarios"
             initialSorting={[{ id: "email", desc: false }]}
-            emptyMessage="Aún no hay usuarios en esta instancia."
+            emptyMessage={
+              users.length === 0 ? "Aún no hay usuarios en esta instancia." : "Nadie coincide con la búsqueda."
+            }
           />
-          <p className="mt-3 text-tf-meta text-muted-foreground">
-            Desactivar a alguien revoca además sus sesiones abiertas y sus claves de API. Se puede reactivar.
+          {users.length >= LIMITE_USUARIOS && (
+            <p className="mt-3 text-tf-meta text-warning">
+              Se cargan {formatNumber(LIMITE_USUARIOS)} usuarios como mucho: puede haber más que no salgan aquí ni en
+              la búsqueda.
+            </p>
+          )}
+          <p className="mt-3 max-w-prose text-tf-meta text-muted-foreground">
+            Desactivar a alguien revoca además sus sesiones abiertas y sus claves de API, y se puede reactivar.
+            Anonimizar, solo sobre una cuenta desactivada, borra sus datos para siempre.
           </p>
         </>
       )}

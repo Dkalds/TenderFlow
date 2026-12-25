@@ -165,31 +165,31 @@ def test_una_fuente_congelada_se_degrada_aunque_sus_pasadas_vayan_bien():
 
 
 @pytest.mark.parametrize(
-    ("exito_hace_h", "cambios", "empieza_por"),
+    ("cambios", "exito_hace_h", "empieza_por"),
     [
         # El cursor también se queda quieto cuando la que falla es la ingesta.
         (
-            72,
             {"status": "failed"},
+            72,
             "La última ingesta exitosa fue hace 72.0 horas. Los datos llegan hasta el ",
         ),
-        (1, {"status": "failed"}, "Los datos llegan hasta el "),
+        ({"status": "failed"}, 1, "Los datos llegan hasta el "),
         (
-            1,
             {"status": "partial", "parsed": 120, "errors": 3},
+            1,
             "La última pasada terminó con 3 avisos sin leer. Los datos llegan hasta el ",
         ),
     ],
     ids=["atrasada", "fallida", "parcial"],
 )
 def test_con_la_pasada_mal_no_se_dice_que_va_bien(
-    exito_hace_h: float, cambios: dict[str, object], empieza_por: str
+    cambios: dict[str, object], exito_hace_h: float, empieza_por: str
 ):
     """La causa va delante y la fecha hasta la que hay datos, siempre."""
-    # Las fechas se calculan aquí: en los parámetros se fijarían al recolectar,
-    # y con la suite entera por delante «72.0 horas» ya son 72.1.
-    fila = _fila("placsp", "success", exito_hace_h) | {"last_seen_updated": _hace(72)} | cambios
-    placsp = _frescura([fila]).sources[0]
+    # La hora se calcula aquí y no en los parámetros, que se evalúan al recoger
+    # la suite: con minutos de por medio, «72.0 horas» pasaba a «72.1».
+    exito = {"last_success_at": _hace(exito_hace_h)}
+    placsp = _frescura([_con_dato("placsp", 72) | exito | cambios]).sources[0]
 
     assert placsp.is_degraded
     assert (placsp.warning or "").startswith(empieza_por)

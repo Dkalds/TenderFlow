@@ -50,7 +50,7 @@ export default function ObservabilidadView() {
         </Button>
       </div>
 
-      <SaludKpis estado={estado} componentes={componentes} lastCheck={lastCheck} />
+      <SaludKpis estado={estado} componentes={componentes} lastCheck={lastCheck} commit={health?.commit} />
 
       <ComponentesGrid componentes={componentes} />
 

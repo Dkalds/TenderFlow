@@ -67,9 +67,9 @@ Generado: 2026-12-25
 
 ## Superficie de la API
 
-**317 endpoints** expuestos.
+**319 endpoints** expuestos.
 
-Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **25** (`scripts/check_api_surface.py`).
+Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **27** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -82,6 +82,7 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/adjudicaciones` |
 | GET | `/api/v1/admin/api-keys` |
 | DELETE | `/api/v1/admin/api-keys/{key_id}` |
+| GET | `/api/v1/admin/auditoria` |
 | GET | `/api/v1/admin/dlq` |
 | POST | `/api/v1/admin/dlq/{failure_id}/descartar` |
 | POST | `/api/v1/admin/dlq/{failure_id}/reintentar` |
@@ -90,6 +91,7 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/admin/revision/duplicados/{id_externo:path}/resolver` |
 | GET | `/api/v1/admin/revision/organos` |
 | POST | `/api/v1/admin/revision/organos/{revision_id}/resolver` |
+| GET | `/api/v1/admin/revision/reportes` |
 | GET | `/api/v1/admin/revision/verdad` |
 | GET | `/api/v1/admin/solicitudes-acceso` |
 | GET | `/api/v1/admin/solicitudes-acceso/grants` |

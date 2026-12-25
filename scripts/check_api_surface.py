@@ -147,6 +147,18 @@ NUEVAS: dict[str, str] = {
         "que es de la ingesta. scripts/audit_domain_truth.py solo sale por correo y como "
         "artefacto de Actions: sin esta ruta la consola no puede enseñar sus violaciones."
     ),
+    "GET /api/v1/admin/revision/reportes": (
+        "Se miró GET /analytics/quality, que publica los reportes de dato solo contados "
+        "por tipo (reportes_por_tipo), y GET /feedback/queue, que los excluye a propósito. "
+        "Ninguna enseña el expediente ni el comentario, y sin ellos un reporte no se "
+        "puede atender: el usuario avisaba y nadie podía leer de qué."
+    ),
+    "GET /api/v1/admin/auditoria": (
+        "Se miró GET /organizations/{id}/audit, que filtra por organización "
+        "(resource=org:<id>) y por eso no devuelve cambios de rol, bajas, banderas ni "
+        "decisiones de las colas del dato, que no son de ninguna; y GET "
+        "/security/audit/verify, que comprueba la cadena de hashes pero no enseña filas."
+    ),
     "GET /api/v1/licitaciones/{id_externo:path}/checklist": (
         "Se miró GET /pursuits/{id}/checklist, que da el mismo contraste pero exige "
         "haber abierto ya la oportunidad: la ficha lo necesita antes, para decidir si "

@@ -219,6 +219,49 @@ def test_verdad_junta_secciones_y_violaciones(monkeypatch) -> None:
     assert res.medido_en
 
 
+def test_los_reportes_llegan_con_su_comentario_y_el_total(monkeypatch) -> None:
+    fila = {
+        "id": 9,
+        "expediente": "2026/LIC/1",
+        "tipo": "importe",
+        "nota": "",
+        "created_at": "2026-12-01T10:00:00+00:00",
+        "titulo": None,
+        "fuente": None,
+    }
+
+    class _Repo:
+        def reportes(self, *, prefijo: str, limit: int) -> list[dict[str, Any]]:
+            assert (prefijo, limit) == ("reporte:", 1)
+            return [fila]
+
+        def reportes_abiertos_por_tipo(self, *, prefijo: str) -> dict[str, int]:
+            return {"importe": 4, "otro": 2}
+
+    monkeypatch.setattr(ruta_mod, "_feedback", _Repo())
+
+    res = asyncio.run(ruta_mod.listar_reportes(limit=1, _admin=ADMIN))
+
+    assert res.total == 6
+    [item] = res.items
+    assert (item.licitacion_id, item.tipo, item.titulo) == ("2026/LIC/1", "importe", None)
+    # Una nota vacía es «no dejó comentario», no un comentario en blanco.
+    assert item.comentario is None
+
+
+def test_el_detalle_de_la_baja_se_redondea() -> None:
+    from services.verdad_dominio import resumir
+
+    baja = {
+        "delta_puntos": 1.5,
+        "baja_media_pct_por_adjudicacion": 4.707355816226784,
+        "baja_media_pct_por_licitacion": None,
+    }
+    [seccion] = [s for s in resumir({"baja": baja}) if s.clave == "baja"]
+
+    assert seccion.metricas[0].detalle == "por adjudicación 4,71 % · por licitación sin dato"
+
+
 def test_invalidar_calidad_usa_invalidate_function(monkeypatch) -> None:
     llamadas: list[tuple[str, str]] = []
     monkeypatch.setattr(

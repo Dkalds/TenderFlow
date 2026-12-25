@@ -110,6 +110,7 @@ htmlcov/
 # `scripts/impeccable` la primera vez, verificado contra su .sha256; no se
 # versiona. Los ajustes por persona y la caché del hook tampoco.
 .claude/skills/impeccable/scripts/bin/
+# Restos de los árboles retirados: siguen en disco en los checkouts anteriores.
 .agents/skills/impeccable/scripts/bin/
 .github/skills/impeccable/scripts/bin/
 .opencode/skills/impeccable/scripts/bin/

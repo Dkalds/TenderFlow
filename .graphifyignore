@@ -42,7 +42,6 @@ docs/codegraph/
 graphify-out/
 
 # Agent/skill directories (no son código del proyecto)
-.agents/
 .claude/
 
 # Frontend dependencies and build artifacts

@@ -87,6 +87,16 @@ class Webhook(TypedDict):
     formato: str
 
 
+class _WebhookDeInstanciaEnDisco(_WebhookEnDisco):
+    organization_name: str | None
+
+
+class WebhookDeInstancia(Webhook):
+    """Webhook con el nombre de su organización, para la vista global de ``/ops``."""
+
+    organization_name: str | None
+
+
 class _SuscriptorEnDisco(TypedDict):
     id: int
     url: str
@@ -215,7 +225,7 @@ class WebhookRepository:
 
         return webhook_id, secret
 
-    def list_all(self) -> list[Webhook]:
+    def list_all(self) -> list[WebhookDeInstancia]:
         """Todos los webhooks de la instancia. Solo lo usa la vista global de ``/ops``.
 
         Para lo que ve un equipo está ``list_for_organization``: desde S4.2 un
@@ -223,9 +233,13 @@ class WebhookRepository:
         predicado de ámbito— enseñaría también los de las demás.
         """
         with connect_read() as c:
-            cur = c.execute(f"SELECT {_COLUMNAS} FROM webhooks ORDER BY id")
-            rows = typed_rows(_WebhookEnDisco, rows_to_dicts(cur))
-        return [_webhook(row) for row in rows]
+            cur = c.execute(
+                f"SELECT {_COLUMNAS}, "
+                "(SELECT o.name FROM organizations o WHERE o.id = webhooks.organization_id) "
+                "AS organization_name FROM webhooks ORDER BY id"
+            )
+            rows = typed_rows(_WebhookDeInstanciaEnDisco, rows_to_dicts(cur))
+        return [{**_webhook(row), "organization_name": row["organization_name"]} for row in rows]
 
     def list_for_organization(self, organization_id: int) -> list[Webhook]:
         """Webhooks de una organización. Nunca los de otra, ni los globales.

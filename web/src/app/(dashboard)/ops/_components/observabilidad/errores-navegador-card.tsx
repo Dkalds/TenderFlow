@@ -49,7 +49,7 @@ export function ErroresNavegadorCard() {
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-tf-body">
+          <table className="w-full min-w-[640px] text-left text-tf-body">
             <caption className="sr-only">Errores de JavaScript del navegador, agrupados</caption>
             <thead className="border-y border-divider">
               <tr>
@@ -70,12 +70,25 @@ export function ErroresNavegadorCard() {
             <tbody>
               {filas.map((fila) => (
                 <tr key={fila.fingerprint} className="border-b border-divider last:border-0">
-                  <td className="max-w-0 px-3 py-2">
+                  {/* `w-full` con `max-w-0`: la columna se queda todo el ancho que
+                      sobra y el mensaje largo se recorta en vez de estirarla. */}
+                  <td className="w-full max-w-0 px-3 py-2">
                     <Pista contenido={fila.mensaje ?? undefined}>
                       <span className="block truncate">{fila.mensaje ?? "sin mensaje"}</span>
                     </Pista>
+                    {/* Desde cuándo y en qué versión: es lo que dice si lo trajo
+                        el último despliegue o si ya estaba. */}
+                    <span className="tf-tnum block truncate text-tf-meta text-muted-foreground">
+                      {fila.primera_vez ? `Desde el ${formatDateTime(fila.primera_vez)}` : "Sin fecha de inicio"}
+                      {fila.build ? (
+                        <>
+                          {" · versión "}
+                          <span className="font-mono">{fila.build.slice(0, 7)}</span>
+                        </>
+                      ) : null}
+                    </span>
                   </td>
-                  <td className="px-3 py-2 font-mono text-tf-meta text-muted-foreground">
+                  <td className="whitespace-nowrap px-3 py-2 font-mono text-tf-meta text-muted-foreground">
                     {fila.ruta ?? "—"}
                   </td>
                   <td className="tf-tnum px-3 py-2 text-right font-medium">

@@ -196,7 +196,10 @@ export function ModelPrediction({
         </div>
       )}
 
-      {!model && prob == null && (
+      {/* Con `modelo_dudoso` sí hubo puntuación, aunque no se enseñe por no estar
+          validada (lo dice el aviso de la cola): negarla aquí se contradiría con
+          el motivo de la tarjeta. */}
+      {!model && prob == null && item.motivo !== "modelo_dudoso" && (
         <p className="text-tf-meta text-muted-foreground">
           Sin predicción del modelo para esta licitación.
         </p>
