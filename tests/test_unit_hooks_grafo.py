@@ -257,12 +257,12 @@ def test_wsl_solo_cuenta_con_alguna_distro(
     assert hook["hay_distro_wsl"]() is hay
 
 
-def test_un_transcript_de_otro_cliente_no_bloquea(
+def test_un_transcript_con_otro_formato_no_bloquea(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Sin bloques ``tool_use`` (Codex) no se sabe si consultó el grafo: no se bloquea."""
-    codex = [{"type": "response_item", "payload": {"type": "function_call", "name": "shell"}}]
-    assert _buscar(repo, monkeypatch, codex)[0] == 0
+    """Sin bloques ``tool_use`` no se sabe si consultó el grafo: no se bloquea."""
+    ajeno = [{"type": "response_item", "payload": {"type": "function_call", "name": "shell"}}]
+    assert _buscar(repo, monkeypatch, ajeno)[0] == 0
 
 
 # ── Refresco al acabar el turno ─────────────────────────────────────────────

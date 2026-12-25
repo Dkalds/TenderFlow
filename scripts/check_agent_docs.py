@@ -1,33 +1,33 @@
 """Verifica que las instrucciones de agentes describan el repo real.
 
-Valida, sobre `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`,
-`docs/AGENT_PLAYBOOK.md` y las configs de cada
-herramienta (`.claude/`, `.agents/`, `.codex/`, `.opencode/`):
+Valida `AGENTS.md`, `CLAUDE.md`, `docs/AGENT_PLAYBOOK.md` y la configuración de
+Claude Code (`.claude/`):
 
 1. Todo `make <target>` citado existe en el Makefile.
 2. Todo slash-command citado existe en `.claude/commands/`.
 3. Los skills nombrados en CLAUDE.md existen en `.claude/skills/` y son
    invocables por el modelo.
-4. `.claude/skills/` y `.agents/skills/` contienen todo lo que declara
-   `skills-lock.json` (los dos árboles no divergen) y su `verifiedHash`
-   coincide con el contenido instalado (detecta tamperizado o un lock
-   desactualizado; ver `scripts/update_skills_lock_hashes.py`). Cada skill
-   también declara `trust` (`first-party`/`community`; ver
-   `scripts/classify_skill_trust.py`). Un skill compilado por herramienta
-   declara `harnessVariants` (un hash por árbol) en vez de `verifiedHash`.
-   Los ficheros ignorados por git no entran en el hash.
+4. `.claude/skills/` contiene todo lo que declara `skills-lock.json`, y nada
+   más, y su `verifiedHash` coincide con el contenido instalado (detecta
+   tamperizado o un lock desactualizado; ver
+   `scripts/update_skills_lock_hashes.py`). Cada skill también declara `trust`
+   (`first-party`/`community`; ver `scripts/classify_skill_trust.py`). Los
+   ficheros ignorados por git no entran en el hash.
 5. Toda ruta del repo citada entre backticks o como link markdown existe.
 6. Los hooks apuntan a scripts existentes y sin rutas absolutas de una máquina.
-7. Los comandos de `.claude/commands/` y sus copias
-   `.agents/skills/source-command-*/` no divergen.
+7. No vuelven los árboles de otras herramientas (`ARBOLES_RETIRADOS`): el
+   instalador de un skill los recrea por su cuenta.
 8. No hay wikilinks de Obsidian en el cuerpo de `docs/` ni de las
    instrucciones (GitHub no los renderiza; van como links markdown relativos),
    ni anidados dentro de links markdown. El frontmatter sí los admite: dentro
    de una propiedad es el único formato que Obsidian reconoce como link.
-9. Codex lanza los hooks de `.claude/hooks/` (no hay copia en `.codex/hooks/`)
-   y los plugins OpenCode existen.
-10. No se introducen markers pytest manuales de categoría —ni como decorador
-    ni vía `pytestmark`— fuera de las excepciones históricas congeladas.
+9. No se introducen markers pytest manuales de categoría —ni como decorador
+   ni vía `pytestmark`— fuera de las excepciones históricas congeladas.
+10. Cada regla de `.claude/rules/` declara `paths:` y todos sus patrones casan
+    con algún fichero (uno que no casa es una regla que no se carga nunca).
+11. Lo que se carga en cada sesión (`AGENTS.md` + `CLAUDE.md`) cabe en
+    `TOPE_SIEMPRE_CARGADO`.
+12. `skillOverrides` de `.claude/settings.json` nombra skills instalados.
 
 Uso: python scripts/check_agent_docs.py [--verbose]
 """
@@ -50,11 +50,8 @@ INSTRUCTION_FILES = [
     "AGENTS.md",
     "CLAUDE.md",
     "web/AGENTS.md",
-    ".github/copilot-instructions.md",
     "docs/AGENT_PLAYBOOK.md",
     "docs/windows-happy-path.md",
-    ".agents/rules/graphify.md",
-    ".agents/workflows/graphify.md",
 ]
 
 # Documentacion de arquitectura y contrato: no son instrucciones de agente, pero
@@ -66,12 +63,28 @@ DOCS_ARQUITECTURA = [
     "docs/c4-architecture.md",
 ]
 
+# Bytes. Se paga en el contexto de todas las sesiones, y una instrucción se pierde
+# en un fichero largo. Lo de un área va en `.claude/rules/`: el tope no se sube
+# para que quepa.
+TOPE_SIEMPRE_CARGADO = 16_000
+SIEMPRE_CARGADO = ("AGENTS.md", "CLAUDE.md")
+
 COMMANDS_DIR = ROOT / ".claude/commands"
 CLAUDE_SKILLS = ROOT / ".claude/skills"
-AGENTS_SKILLS = ROOT / ".agents/skills"
-AGENTS_SKILL_PREFIX_ALLOWLIST = ("source-command-",)
+
+# Configuración de Codex, OpenCode y Copilot: este repo solo se trabaja con Claude Code.
+ARBOLES_RETIRADOS = (
+    ".agents",
+    ".codex",
+    ".opencode",
+    ".github/agents",
+    ".github/hooks",
+    ".github/skills",
+    ".github/copilot-instructions.md",
+)
 
 VALID_TRUST_LEVELS = frozenset({"first-party", "community"})
+SKILL_VISIBILITIES = frozenset({"on", "name-only", "user-invocable-only", "off"})
 
 CATEGORY_MARKERS = frozenset({"unit", "integration", "e2e", "property", "load"})
 MANUAL_CATEGORY_MARKER_ALLOWLIST = frozenset(
@@ -124,7 +137,8 @@ WIKILINK = re.compile(
 FRONTMATTER_BLOCK = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.S)
 FENCED_CODE = re.compile(r"^(```|~~~).*?^\1[^\n]*$", re.S | re.M)
 MAKE_CALL = re.compile(r"\bmake\s+([a-z][a-z0-9-]*)(?![a-z0-9*-])")
-HOOK_SCRIPT = re.compile(r"(\.claude|\.codex)/hooks/([\w-]+\.py)")
+HOOK_SCRIPT = re.compile(r"\.claude/hooks/[\w-]+\.py")
+RULE_PATH = re.compile(r'^  - "([^"]+)"', re.MULTILINE)
 FRONTMATTER_NAME = re.compile(r"^name:\s*[\"']?([^\"'\n]+)[\"']?", re.MULTILINE)
 
 errors: list[str] = []
@@ -142,6 +156,10 @@ def warn(where: str, msg: str) -> None:
 def read(rel: str) -> str:
     p = ROOT / rel
     return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+def rule_files() -> list[str]:
+    return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / ".claude/rules").rglob("*.md"))
 
 
 def make_targets() -> set[str]:
@@ -171,6 +189,7 @@ def looks_like_path(token: str) -> bool:
 def check_make_targets(targets: set[str]) -> None:
     sources = [
         *INSTRUCTION_FILES,
+        *rule_files(),
         *(f".claude/commands/{p.name}" for p in sorted(COMMANDS_DIR.glob("*.md"))),
     ]
     for rel in sources:
@@ -181,7 +200,7 @@ def check_make_targets(targets: set[str]) -> None:
 
 def check_slash_commands() -> None:
     available = {f"/{p.stem}" for p in COMMANDS_DIR.glob("*.md")}
-    for rel in INSTRUCTION_FILES:
+    for rel in [*INSTRUCTION_FILES, *rule_files()]:
         for token in set(BACKTICK.findall(read(rel))):
             name = token.split()[0]
             if not re.fullmatch(r"/[a-z][a-z0-9-]*", name):
@@ -191,7 +210,49 @@ def check_slash_commands() -> None:
             fail(rel, f"cita el slash-command `{name}`, que no existe en .claude/commands/")
 
 
+def skill_overrides() -> dict[str, str]:
+    texto = read(".claude/settings.json")
+    overrides: dict[str, str] = json.loads(texto).get("skillOverrides", {}) if texto else {}
+    return overrides
+
+
+def check_skill_overrides() -> None:
+    for name, visibilidad in skill_overrides().items():
+        if visibilidad not in SKILL_VISIBILITIES:
+            fail(
+                ".claude/settings.json",
+                f"`{name}` tiene un `skillOverrides` inválido: {visibilidad!r}",
+            )
+        if not (CLAUDE_SKILLS / name / "SKILL.md").exists():
+            fail(
+                ".claude/settings.json", f"`skillOverrides` nombra `{name}`, que no está instalado"
+            )
+
+
+def check_rules() -> None:
+    for rel in rule_files():
+        cabecera = FRONTMATTER_BLOCK.match(read(rel))
+        patrones = RULE_PATH.findall(cabecera.group(0)) if cabecera else []
+        if not patrones:
+            fail(rel, "no declara `paths:`; sin él se carga en todas las sesiones")
+        for patron in patrones:
+            if next(ROOT.glob(patron), None) is None:
+                fail(rel, f"el patrón `{patron}` de `paths:` no casa con ningún fichero")
+
+
+def check_always_loaded_size() -> None:
+    total = sum(len(read(rel).encode("utf-8")) for rel in SIEMPRE_CARGADO)
+    if total > TOPE_SIEMPRE_CARGADO:
+        fail(
+            " + ".join(SIEMPRE_CARGADO),
+            f"{total} bytes, por encima del tope de {TOPE_SIEMPRE_CARGADO}: llevá lo que sea "
+            "de un área a .claude/rules/ y los procedimientos al playbook",
+        )
+
+
 def skill_is_model_invocable(skill_dir: Path) -> bool:
+    if skill_overrides().get(skill_dir.name) in {"user-invocable-only", "off"}:
+        return False
     text = (skill_dir / "SKILL.md").read_text(encoding="utf-8", errors="replace")
     head = text.split("---", 2)[1] if text.startswith("---") else ""
     return "disable-model-invocation: true" not in head
@@ -205,10 +266,8 @@ def contenido_normalizado(path: Path) -> bytes:
     eol=lf``, así que LF es la forma canónica del repo y es lo que hay en el
     índice (``git ls-files --eol`` da ``i/lf`` para los 325 ficheros de skills);
     pero una copia de trabajo en Windows puede quedarse con CRLF, y entonces
-    comparar bytes crudos reporta como «divergentes» ficheros que en git son
-    **el mismo blob** — verificado: ``.claude/hooks/pretooluse_edit_stale.py`` y
-    su gemelo de ``.codex`` tienen hashes de blob idénticos y sólo difieren en
-    los 31 bytes de sus retornos de carro.
+    el hash de los bytes crudos da por cambiado un fichero que en git es **el
+    mismo blob**.
 
     Que la comparación sea de bytes es correcto (un cambio real de contenido
     tiene que saltar); lo que no lo es, es que el resultado dependa de cómo
@@ -293,7 +352,8 @@ def check_claude_skills() -> None:
             elif not reference_only and not skill_is_model_invocable(skill):
                 fail(
                     "CLAUDE.md",
-                    f"presenta `{token}` como invocable, pero tiene disable-model-invocation: true",
+                    f"presenta `{token}` como invocable, pero tiene disable-model-invocation: true "
+                    "o `skillOverrides` se lo oculta al modelo",
                 )
 
 
@@ -312,110 +372,57 @@ def check_trust(name: str, entry: dict[str, object]) -> None:
         )
 
 
-def check_harness_variants(name: str, entry: dict[str, object]) -> None:
-    """Un skill que el instalador compila distinto para cada herramienta.
-
-    `impeccable` escribe en `.agents/skills/` otra variante que en
-    `.claude/skills/` (rutas, `$impeccable` en vez de `/impeccable`, la
-    herramienta de preguntas de Codex, subagentes `.toml`): igualarlas daría a
-    cada cliente instrucciones de otro. Para esos skills el lock guarda en
-    `harnessVariants` un hash por árbol, y lo que se verifica es que cada árbol
-    siga siendo el que se instaló; los dos árboles obligatorios siguen siéndolo.
-    """
-    variants = entry["harnessVariants"]
-    if not isinstance(variants, dict):
-        fail("skills-lock.json", f"`{name}`: `harnessVariants` debe ser un objeto árbol → hash")
-        return
-    for tree in (CLAUDE_SKILLS, AGENTS_SKILLS):
-        rel = tree.relative_to(ROOT).as_posix()
-        if rel not in variants:
-            fail("skills-lock.json", f"`{name}`: `harnessVariants` no incluye {rel}")
-    for rel, locked_hash in sorted(variants.items()):
-        skill_dir = ROOT / rel / name
-        if not (skill_dir / "SKILL.md").exists():
-            fail("skills-lock.json", f"declara `{name}` en {rel}/ pero no está instalado ahí")
-            continue
-        if combined_hash(tree_hashes(skill_dir)) != locked_hash:
-            fail(
-                "skills-lock.json",
-                f"`{name}` cambió de contenido en {rel}/ sin actualizar `harnessVariants` "
-                "(revisá el cambio y corré `python scripts/update_skills_lock_hashes.py`)",
-            )
-
-
 def check_skill_trees() -> None:
     lock_path = ROOT / "skills-lock.json"
     if not lock_path.exists():
         return
     lock = json.loads(lock_path.read_text(encoding="utf-8")).get("skills", {})
-    locked_names = set(lock)
     for name in sorted(lock):
-        if "harnessVariants" in lock[name]:
-            check_harness_variants(name, lock[name])
-            check_trust(name, lock[name])
+        skill_dir = CLAUDE_SKILLS / name
+        if not (skill_dir / "SKILL.md").exists():
+            fail("skills-lock.json", f"declara `{name}` pero falta en .claude/skills/")
             continue
-        skill_dirs = [tree / name for tree in (CLAUDE_SKILLS, AGENTS_SKILLS)]
-        for skill_dir in skill_dirs:
-            if not (skill_dir / "SKILL.md").exists():
-                fail(
-                    "skills-lock.json",
-                    f"declara `{name}` pero falta en {skill_dir.parent.relative_to(ROOT)}/ "
-                    "(los dos árboles deben coincidir)",
-                )
-        if all((skill_dir / "SKILL.md").exists() for skill_dir in skill_dirs):
-            claude_hashes, agents_hashes = (tree_hashes(skill_dir) for skill_dir in skill_dirs)
-            if claude_hashes != agents_hashes:
-                differing = sorted(
-                    path
-                    for path in claude_hashes.keys() | agents_hashes.keys()
-                    if claude_hashes.get(path) != agents_hashes.get(path)
-                )
-                fail(
-                    "skills-lock.json",
-                    f"el skill `{name}` diverge entre .claude/skills y .agents/skills "
-                    f"({len(differing)} archivo/s), p.ej.: {differing[0]}",
-                )
-            verified = combined_hash(claude_hashes)
-            locked_hash = lock[name].get("verifiedHash")
-            if locked_hash is None:
-                fail(
-                    "skills-lock.json",
-                    f"`{name}` no tiene `verifiedHash`; corré "
-                    "`python scripts/update_skills_lock_hashes.py`",
-                )
-            elif locked_hash != verified:
-                fail(
-                    "skills-lock.json",
-                    f"`{name}` cambió de contenido sin actualizar `verifiedHash` en el lock "
-                    "(revisá el cambio y corré `python scripts/update_skills_lock_hashes.py`)",
-                )
-            check_trust(name, lock[name])
-    for tree in (CLAUDE_SKILLS, AGENTS_SKILLS):
-        installed = {path.parent.name for path in tree.glob("*/SKILL.md")}
-        extras = installed - locked_names
-        if tree == AGENTS_SKILLS:
-            extras = {name for name in extras if not name.startswith(AGENTS_SKILL_PREFIX_ALLOWLIST)}
-        for name in sorted(extras):
+        locked_hash = lock[name].get("verifiedHash")
+        if locked_hash is None:
             fail(
                 "skills-lock.json",
-                f"{tree.relative_to(ROOT)}/{name} no está declarado en el lock "
-                "ni es un skill local permitido",
+                f"`{name}` no tiene `verifiedHash`; corré "
+                "`python scripts/update_skills_lock_hashes.py`",
             )
-    reported: set[str] = set()
-    for tree in (CLAUDE_SKILLS, AGENTS_SKILLS):
-        for skill in sorted(tree.glob("*/SKILL.md")):
-            declared = FRONTMATTER_NAME.search(skill.read_text(encoding="utf-8", errors="replace"))
-            name = declared.group(1).strip() if declared else skill.parent.name
-            if name != skill.parent.name and skill.parent.name not in reported:
-                reported.add(skill.parent.name)
-                warn(
-                    f"skills/{skill.parent.name}",
-                    f"frontmatter name '{name}' != directorio (vendored upstream; el modelo lo indexa por frontmatter)",
-                )
+        elif locked_hash != combined_hash(tree_hashes(skill_dir)):
+            fail(
+                "skills-lock.json",
+                f"`{name}` cambió de contenido sin actualizar `verifiedHash` en el lock "
+                "(revisá el cambio y corré `python scripts/update_skills_lock_hashes.py`)",
+            )
+        check_trust(name, lock[name])
+    for skill in sorted(CLAUDE_SKILLS.glob("*/SKILL.md")):
+        directorio = skill.parent.name
+        if directorio not in lock:
+            fail("skills-lock.json", f".claude/skills/{directorio} no está declarado en el lock")
+        declared = FRONTMATTER_NAME.search(skill.read_text(encoding="utf-8", errors="replace"))
+        name = declared.group(1).strip() if declared else directorio
+        if name != directorio:
+            warn(
+                f"skills/{directorio}",
+                f"frontmatter name '{name}' != directorio (vendored upstream; el modelo lo indexa por frontmatter)",
+            )
+
+
+def check_arboles_retirados() -> None:
+    """Un resto ignorado por git en un checkout viejo no cuenta: solo lo que se commitearía."""
+    for rel in ARBOLES_RETIRADOS:
+        ruta = ROOT / rel
+        if ruta.is_file() or (ruta.is_dir() and ficheros_versionables(ruta)):
+            fail(
+                rel,
+                "es configuración de otra herramienta y aquí solo se usa Claude Code: borralo "
+                "(si lo creó el instalador de un skill, quedate con la copia de .claude/)",
+            )
 
 
 def check_paths() -> None:
-    for rel in [*INSTRUCTION_FILES, *DOCS_ARQUITECTURA]:
+    for rel in [*INSTRUCTION_FILES, *rule_files(), *DOCS_ARQUITECTURA]:
         text = read(rel)
         base = (ROOT / rel).parent
         for token in set(BACKTICK.findall(text)):
@@ -435,9 +442,8 @@ def check_paths() -> None:
 def check_hooks_and_absolute_paths() -> None:
     configs = [
         ".claude/settings.json",
-        ".codex/hooks.json",
-        ".opencode/opencode.json",
         *INSTRUCTION_FILES,
+        *rule_files(),
     ]
     for rel in configs:
         text = read(rel)
@@ -450,64 +456,12 @@ def check_hooks_and_absolute_paths() -> None:
                     "contiene una ruta absoluta de una máquina concreta (usá la variable de proyecto)",
                 )
                 break
-        for tool_dir, script in set(HOOK_SCRIPT.findall(text)):
-            if not (ROOT / tool_dir / "hooks" / script).exists():
-                fail(rel, f"referencia el hook {tool_dir}/hooks/{script}, que no existe")
-    for rel in (".claude/settings.json", ".codex/hooks.json"):
-        text = read(rel)
-        if text and "python" in text and "hooks/" not in text:
-            warn(rel, "define hooks sin apuntar a .../hooks/*.py")
-
-
-def check_hook_parity() -> None:
-    """Un solo árbol de hooks: `.codex/hooks.json` apunta a `.claude/hooks/`."""
-    for copia in sorted((ROOT / ".codex/hooks").glob("*.py")):
-        fail("hooks", f"`.codex/hooks/{copia.name}` es una copia: el hook vive en .claude/hooks/")
-
-
-def check_opencode_plugins() -> None:
-    config_path = ROOT / ".opencode/opencode.json"
-    if not config_path.exists():
-        return
-    try:
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        fail(".opencode/opencode.json", f"JSON inválido: {exc.msg}")
-        return
-    plugins = config.get("plugin", [])
-    if not isinstance(plugins, list):
-        fail(".opencode/opencode.json", "`plugin` debe ser una lista")
-        return
-    for plugin in plugins:
-        if not isinstance(plugin, str) or not (ROOT / plugin).is_file():
-            fail(".opencode/opencode.json", f"referencia un plugin inexistente: {plugin!r}")
-
-
-def check_command_copies() -> None:
-    for command in sorted(COMMANDS_DIR.glob("*.md")):
-        copy = AGENTS_SKILLS / f"source-command-{command.stem}/SKILL.md"
-        if not copy.exists():
-            fail(
-                command.relative_to(ROOT).as_posix(),
-                f"falta la copia portable {copy.relative_to(ROOT).as_posix()}",
-            )
-            continue
-        body = command.read_text(encoding="utf-8").split("---", 2)[-1].strip()
-        copy_text = copy.read_text(encoding="utf-8")
-        marker = "## Command Template"
-        if marker not in copy_text:
-            fail(
-                copy.relative_to(ROOT).as_posix(),
-                f"no contiene la sección canónica `{marker}`",
-            )
-            continue
-        copy_body = copy_text.split(marker, 1)[1].strip()
-        if copy_body != body:
-            fail(
-                copy.relative_to(ROOT).as_posix(),
-                f"divergió de {command.relative_to(ROOT).as_posix()} "
-                "(el cuerpo debe coincidir exactamente)",
-            )
+        for script in set(HOOK_SCRIPT.findall(text)):
+            if not (ROOT / script).exists():
+                fail(rel, f"referencia el hook {script}, que no existe")
+    text = read(".claude/settings.json")
+    if "python" in text and "hooks/" not in text:
+        warn(".claude/settings.json", "define hooks sin apuntar a .../hooks/*.py")
 
 
 def docs_markdown() -> list[Path]:
@@ -544,7 +498,7 @@ def _sin_frontmatter_ni_codigo(text: str) -> str:
 
 
 def check_wikilinks() -> None:
-    files = [ROOT / rel for rel in INSTRUCTION_FILES] + docs_markdown()
+    files = [ROOT / rel for rel in [*INSTRUCTION_FILES, *rule_files()]] + docs_markdown()
     for path in files:
         if not path.exists():
             continue
@@ -729,13 +683,14 @@ def main() -> int:
     check_make_targets(targets)
     check_slash_commands()
     check_claude_skills()
+    check_skill_overrides()
+    check_rules()
+    check_always_loaded_size()
     check_skill_trees()
     check_paths()
     check_scopes_doc()
     check_hooks_and_absolute_paths()
-    check_hook_parity()
-    check_opencode_plugins()
-    check_command_copies()
+    check_arboles_retirados()
     check_wikilinks()
     check_manual_test_markers()
 

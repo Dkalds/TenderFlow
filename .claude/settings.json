@@ -4,6 +4,23 @@
     "pr": "",
     "sessionUrl": false
   },
+  "skillOverrides": {
+    "agent-browser": "name-only",
+    "animation-vocabulary": "name-only",
+    "apple-design": "name-only",
+    "bash-defensive-patterns": "name-only",
+    "deploy-to-vercel": "user-invocable-only",
+    "fastapi-python": "user-invocable-only",
+    "find-animation-opportunities": "name-only",
+    "find-skills": "user-invocable-only",
+    "pandas-pro": "name-only",
+    "python-patterns": "name-only",
+    "python-testing-patterns": "user-invocable-only",
+    "scikit-learn": "name-only",
+    "security-audit": "name-only",
+    "upstash-cli": "user-invocable-only",
+    "vercel-composition-patterns": "name-only"
+  },
   "permissions": {
     "allow": [
       "Bash(make lint)",
@@ -45,6 +62,20 @@
       "Bash(docker compose ps *)",
       "Bash(alembic history *)",
       "Bash(alembic current *)"
+    ],
+    "deny": [
+      "Bash(git commit --no-verify *)",
+      "Bash(git commit * --no-verify*)",
+      "Bash(git commit -n *)",
+      "mcp__Supabase__apply_migration",
+      "mcp__plugin_supabase_supabase__apply_migration"
+    ],
+    "ask": [
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * --force*)",
+      "Bash(git reset --hard*)",
+      "Bash(git branch -D *)"
     ]
   },
   "hooks": {
@@ -143,6 +174,10 @@
           {
             "type": "command",
             "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pretooluse_edit_skills.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'IFS=; h=${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/pretooluse_edit_migraciones.py; if command -v python >/dev/null 2>&1; then python $h; else python3 $h; fi'"
           }
         ]
       }

@@ -96,13 +96,8 @@
     "impeccable": {
       "source": "pbakaus/impeccable",
       "sourceType": "github",
-      "trust": "community",
-      "harnessVariants": {
-        ".agents/skills": "8b1639daf41b6882d82b7138a4569936e82425216f1e4a3b7a4bf2cd34a70ecf",
-        ".claude/skills": "13cf6968950955ffd4c43250508e2d550bb73ed495da51c3ed99d5927e8060c6",
-        ".github/skills": "3a1e0d5fc34411bdf45d320d4346330ab660a2f24252dbc3724e3526c53ff090",
-        ".opencode/skills": "0ac551962ba178392f551420a4955ab339917a331d7b0d9b125a58769d87ce4e"
-      }
+      "verifiedHash": "13cf6968950955ffd4c43250508e2d550bb73ed495da51c3ed99d5927e8060c6",
+      "trust": "community"
     },
     "improve-animations": {
       "source": "emilkowalski/skill",

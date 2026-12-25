@@ -13,7 +13,10 @@ Dos cosas que cada sesión redescubría a mano, y a veces mal:
   falló en todas las pasadas mientras se mergeaban una veintena de PR desde
   sesiones como esta; el aviso solo iba por correo, entre el ruido de cada
   día. Si la última pasada de un workflow de datos falló, se dice aquí con su
-  causa, por la API REST (``gh pr list`` es GraphQL y en remoto no responde).
+  causa.
+
+A GitHub se le pregunta siempre por la API REST: ``gh pr list`` es GraphQL y en
+una sesión remota no responde.
 
 Además siembra el grafo de graphify en un worktree nuevo copiándolo del
 checkout principal: ``graphify-out/`` no se versiona, y el hook ``post-checkout``
@@ -244,30 +247,13 @@ def prs_abiertos() -> list[str] | None:
     """Los PR abiertos que no son de un bot. ``None`` si no se pudo consultar."""
     if shutil.which("gh") is None:
         return None
-    crudo = run(
-        [
-            "gh",
-            "pr",
-            "list",
-            "--state",
-            "open",
-            "--limit",
-            "40",
-            "--json",
-            "number,title,headRefName,author",
-        ],
-        8,
-    )
-    if not crudo:
-        return None
-    try:
-        prs = json.loads(crudo)
-    except json.JSONDecodeError:
+    prs = _gh_api("pulls?state=open&per_page=40")
+    if not isinstance(prs, list):
         return None
     lineas = []
     for pr in prs:
-        autor = str((pr.get("author") or {}).get("login") or "")
-        rama = str(pr.get("headRefName") or "")
+        autor = str((pr.get("user") or {}).get("login") or "")
+        rama = str((pr.get("head") or {}).get("ref") or "")
         if any(bot in autor or rama.startswith(bot) for bot in BOTS):
             continue
         lineas.append(f"#{pr.get('number')} {pr.get('title')} ({rama})")
@@ -311,7 +297,7 @@ def trabajo_en_curso() -> list[str]:
     if prs is None:
         lineas.append(
             "PR abiertos: no se pudieron consultar con `gh`. Antes de empezar, listalos con "
-            "`gh pr list` o, en una sesión remota, con la herramienta MCP de GitHub."
+            "`gh api 'repos/{owner}/{repo}/pulls?state=open'` o con la herramienta MCP de GitHub."
         )
     elif prs:
         lineas.append("PR abiertos: " + "; ".join(prs) + ".")

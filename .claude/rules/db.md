@@ -1,0 +1,35 @@
+---
+paths:
+  - "db/**"
+---
+
+# Persistencia (`db/`)
+
+- `db/repositories/*` (clases) y `db/*.py` (funciones de módulo) son el mismo
+  estrato: ninguno se migra al otro por estilo. Los fragmentos SQL constantes
+  viven en `db/sql_fragments.py`; `services/` los importa de allí e interpola con
+  `# noqa: S608` justificado en la línea.
+- TID251 prohíbe abrir `db.connection.connect`/`connect_read` (también por los
+  alias de `db.database`) fuera de `db/` y `tests/`; no detecta un literal SQL
+  suelto, que tampoco va ahí (AGENTS.md §3.10). Su lista de
+  excepciones está vacía y así se queda.
+- Postgres es el único motor. El código es síncrono: un ejemplo `async` de un
+  skill no aplica.
+
+## Esquema y migraciones
+
+- Tocar `db/alembic/` requiere el OK del usuario (AGENTS.md §6). Un cambio
+  irreversible de schema necesita además un RFC (§5).
+- Una migración que ya está en `origin/master` no se edita: va una revisión nueva.
+  Un hook bloquea la edición.
+- **Tabla nueva**: se clasifica en `mcp_server/catalogo.py` (visible, con columnas
+  excluidas u oculta; con credenciales, oculta) y se regenera el SQL del rol con
+  `python scripts/gen_mcp_grants.py`. Ese SQL lo aplica el propietario a mano
+  ([runbook](../../docs/runbooks/mcp-interno.md)).
+- El MCP y la CLI de Supabase sirven para leer. El skill `supabase` propone DDL
+  con `execute_sql` o `supabase migration`: aquí el esquema cambia solo por
+  Alembic.
+
+Antes de tocar importes, órganos, identidad, `follows` o eventos, leé el ADR de
+AGENTS.md §7. Reparto de módulos: [ADR-022](../../docs/adr/ADR-022-frontera-de-persistencia.md).
+Esquema: [database-schema.md](../../docs/database-schema.md).
