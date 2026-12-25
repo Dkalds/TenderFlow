@@ -23,7 +23,7 @@ def _pdf(*bloques: BloqueFicha) -> bytes:
 
 
 def _texto(pdf: bytes) -> str:
-    """El texto que un lector ve, extraído con `pypdf` (ya es dependencia).
+    """El texto que un lector ve, extraído con `pypdf` (dependencia de desarrollo).
 
     Buscar literales en los bytes crudos no vale: reportlab comprime el stream
     de contenido, así que un `assert b"Sin estimación" in pdf` pasa o falla por

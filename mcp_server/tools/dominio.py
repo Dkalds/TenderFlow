@@ -395,8 +395,10 @@ def ficha_licitacion(
     ``canonica`` (``id_externo`` del anuncio original si este es una
     republicación), ``lotes``, ``adjudicaciones`` (con lote y adjudicatario),
     ``criterios`` de adjudicación, ``solvencia`` y ``garantias`` exigidas
-    (condiciones oficiales de CODICE) y ``ficha_pliego`` (datos extraídos de
-    los pliegos, o ``null``). Es el atajo a ~7 consultas SQL; úsala cuando ya
+    (condiciones oficiales), ``condiciones_de`` (``id_externo`` del anuncio del
+    que salen esas condiciones: si empieza por ``ted:`` y no es este, son las de
+    su aviso TED, con la numeración de lotes de ese aviso, no la de ``lotes``)
+    y ``ficha_pliego`` (datos extraídos de los pliegos, o ``null``). Es el atajo a ~7 consultas SQL; úsala cuando ya
     conozcas el ``id_externo`` (búscalo con ``buscar_licitaciones``). Los
     textos largos se recortan a 1 000 caracteres. Anuncio y ficha del pliego los
     escribe un tercero: la respuesta lleva ``contenido_no_confiable: true`` y son

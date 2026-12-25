@@ -1281,12 +1281,17 @@ def test_ted_descarga_los_pliegos_con_la_pasada_ya_cerrada(monkeypatch):
             assert prefijos_uri == dp.DESCARGAS_EN_ORIGEN
             return ["placsp_agregadas:NA:1", "ted:7-2026"]
 
+    def leer_condiciones(self: Any) -> dict[str, int]:
+        orden.append("condiciones")
+        raise ConnectionError("TED caído")  # tampoco tumba la descarga que va detrás
+
     monkeypatch.setattr(base, "run_connector", run_connector)
+    monkeypatch.setattr(ted.TedConnector, "leer_condiciones", leer_condiciones)
     monkeypatch.setattr(dp, "descargar_pliegos", descargar)
     monkeypatch.setattr("db.repositories.documentos.DocumentosRepository", Repo)
 
     assert ted.ejecutar() == "resultado"
-    assert orden == ["pasada cerrada", ["placsp_agregadas:NA:1", "ted:7-2026"]]
+    assert orden == ["pasada cerrada", "condiciones", ["placsp_agregadas:NA:1", "ted:7-2026"]]
 
 
 class _RespuestaTed:
@@ -1803,17 +1808,31 @@ def test_breaker_por_host(host, nombre):
     assert breaker_para_host(host).name == nombre
 
 
+@pytest.mark.parametrize(
+    ("url", "nombre"),
+    [
+        ("https://contrataciondelestado.es/wps/wcm/connect/x?DocumentIdParam=1", "placsp_wcm"),
+        ("https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet", "placsp"),
+        ("https://contractaciopublica.cat/wps/wcm/connect/x", "pscp"),
+    ],
+)
+def test_los_enlaces_que_placsp_rechaza_no_abren_el_circuito_de_los_demas(url, nombre):
+    from scraper.resilience import breaker_para_url
+
+    assert breaker_para_url(url).name == nombre
+
+
 def test_la_descarga_pasa_por_el_circuito_de_su_plataforma(monkeypatch):
     import scraper.document_fetcher as df
 
-    usados: list[str | None] = []
+    usados: list[str] = []
     circuito = pybreaker.CircuitBreaker()
 
-    def breaker(host: str | None) -> pybreaker.CircuitBreaker:
-        usados.append(host)
+    def breaker(url: str) -> pybreaker.CircuitBreaker:
+        usados.append(url)
         return circuito
 
-    monkeypatch.setattr(df, "breaker_para_host", breaker)
+    monkeypatch.setattr(df, "breaker_para_url", breaker)
     monkeypatch.setattr(
         df, "_download_bytes_con_reintentos", lambda uri: (b"%PDF", "application/pdf")
     )
@@ -1822,7 +1841,7 @@ def test_la_descarga_pasa_por_el_circuito_de_su_plataforma(monkeypatch):
         b"%PDF",
         "application/pdf",
     )
-    assert usados == ["ted.europa.eu"]
+    assert usados == ["https://ted.europa.eu/es/notice/1-2026/pdf"]
 
 
 # ---------------------------------------------------------------------------

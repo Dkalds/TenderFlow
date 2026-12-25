@@ -28,6 +28,10 @@ pareja pasada su ventana se releen en la API cada pasada
 (``TedConnector.reemparejar_vigentes``), para emparejarlas en cuanto llegue su
 expediente.
 
+Condiciones: la API no da los criterios con su peso, la solvencia por lote ni
+la garantía. Salen del XML del aviso, que se lee del paquete diario con la
+pasada cerrada (``TedConnector.leer_condiciones``).
+
 Cursor: ``last_seen_updated`` guarda el máximo ``publication-date`` visto, pero
 cada run consulta desde ``watermark - _OVERLAP_DAYS``. Sin ese solapamiento, lo
 que TED añada al índice con fecha anterior al watermark no se vuelve a
@@ -44,7 +48,7 @@ import re
 import time
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
-from typing import TYPE_CHECKING, TypedDict
+from typing import IO, TYPE_CHECKING, TypedDict, cast
 from urllib.parse import urlparse
 
 import requests
@@ -65,6 +69,7 @@ from shared.sistema_contratacion import SistemaContratacion
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
 
+    from db.upsert import CondicionesDeAviso
     from scraper.connectors.base import ConnectorRunResult
     from scraper.documentos_plataforma import ResumenDocumentos
 
@@ -170,6 +175,10 @@ _NOTICE_MODIFICACION = "can-modif"
 #: step de 10 minutos de ``scrape-daily.yml`` y lo que no pida lo pide la siguiente.
 _TIMEOUT_REFERENCIAS_S = 20
 _PRESUPUESTO_REEMPAREJO_S = 60.0
+
+#: Tope de ``leer_condiciones``. La primera pasada baja unos 28 paquetes a 2-4 s
+#: cada uno; después, el del día. Se mira entre paquetes, no dentro de uno.
+_PRESUPUESTO_CONDICIONES_S = 120.0
 
 #: Lo que ``reemparejar_vigentes`` relee de cada aviso: sus referencias al expediente.
 _FIELDS_REFERENCIAS = [
@@ -1209,6 +1218,79 @@ class TedConnector:
         except Exception as e:
             log.warning("ted_pliegos_descargados_failed", error=str(e))
 
+    # ── condiciones ──────────────────────────────────────────────────────
+
+    def leer_condiciones(
+        self,
+        *,
+        presupuesto_s: float = _PRESUPUESTO_CONDICIONES_S,
+        reloj: Callable[[], float] = time.monotonic,
+    ) -> dict[str, int]:
+        """Criterios, solvencia, garantía, lotes y procedimiento de las vigentes sin leer.
+
+        Están solo en el XML del aviso, y el XML solo se puede bajar en el
+        paquete diario (``scraper/ted_xml.py``). La API dice en qué número del
+        Diario Oficial salió cada uno, y se baja un paquete por número: en
+        régimen, el del día. Lo que no quepa en el presupuesto, o el paquete que
+        falle, lo lee la pasada siguiente, porque la cola es lo que sigue sin leer.
+        """
+        from db.cache_signal import signal_cache_invalidation
+        from db.repositories.condiciones_oficiales import ted_sin_condiciones_leidas
+        from db.upsert import guardar_condiciones_de_avisos
+        from scraper.documentos_plataforma import numero_publicacion_ted
+        from scraper.ted_xml import avisos_del_paquete, leer_aviso, url_paquete
+
+        inicio_s = reloj()
+        numeros = [n for i in ted_sin_condiciones_leidas() if (n := numero_publicacion_ted(i))]
+        paquetes: dict[str, list[str]] = {}
+        for notice in self._releer_avisos(
+            numeros,
+            ["publication-number", "ojs-number"],
+            presupuesto_s=presupuesto_s,
+            reloj=reloj,
+        ):
+            if url := url_paquete(str(notice.get("ojs-number") or "")):
+                paquetes.setdefault(url, []).append(str(notice.get("publication-number")))
+
+        resumen = {"pendientes": len(numeros), "leidos": 0, "paquetes": 0, "fallos": 0}
+        for url, pedidos in paquetes.items():
+            if reloj() - inicio_s >= presupuesto_s:
+                break
+            leidos: list[CondicionesDeAviso] = []
+            ausentes = set(pedidos)
+            try:
+                with self._session.get(url, stream=True, timeout=_TIMEOUT) as resp:
+                    resp.raise_for_status()
+                    # `raw` se lee como un fichero; los stubs de requests no lo declaran así.
+                    flujo = cast("IO[bytes]", resp.raw)
+                    for numero, xml in avisos_del_paquete(flujo, pedidos):
+                        ausentes.discard(numero)
+                        try:
+                            leidos.append(leer_aviso(f"{SOURCE_ID}:{numero}", xml))
+                        except Exception as e:
+                            resumen["fallos"] += 1
+                            log.warning("ted_xml_ilegible", aviso=numero, error=str(e))
+                resumen["paquetes"] += 1
+                if ausentes:
+                    resumen["fallos"] += len(ausentes)
+                    log.warning("ted_avisos_ausentes", url=url, avisos=sorted(ausentes))
+            except Exception as e:
+                # Lo que dio tiempo a leer del paquete se guarda igual.
+                resumen["fallos"] += 1
+                log.warning("ted_paquete_fallido", url=url, error=str(e))
+            try:
+                guardar_condiciones_de_avisos(leidos)
+                resumen["leidos"] += len(leidos)
+            except Exception as e:
+                # Sin esto, un aviso que la BD rechaza dejaría sin leer, pasada
+                # tras pasada, los paquetes que van detrás del suyo.
+                resumen["fallos"] += 1
+                log.warning("ted_condiciones_sin_guardar", url=url, error=str(e))
+        if resumen["leidos"]:
+            # La pasada ya avisó a las cachés al cerrar; esto se escribe después.
+            signal_cache_invalidation()
+        return resumen
+
     # ── cursor ───────────────────────────────────────────────────────────
 
     def new_cursor(self) -> dict[str, object] | None:
@@ -1226,8 +1308,10 @@ def ejecutar(
     (``scheduler/jobs/daily_atom.py``). No abre ni cierra la BD: el worker
     comparte el pool con la cola, y ``close_pool()`` se la llevaría por delante.
 
-    Con la pasada cerrada, descarga los pliegos que acaba de pedir al portal
-    del comprador (:meth:`TedConnector.descargar_pliegos_registrados`).
+    Con la pasada cerrada, lee el XML de las convocatorias nuevas
+    (:meth:`TedConnector.leer_condiciones`) y descarga los pliegos que acaba de
+    pedir al portal del comprador
+    (:meth:`TedConnector.descargar_pliegos_registrados`).
     """
     from scraper.connectors.base import run_connector
 
@@ -1235,6 +1319,10 @@ def ejecutar(
     if desde:
         connector._since = lambda cursor: desde  # type: ignore[method-assign]  # --desde sustituye _since por contrato (ver su docstring)
     result = run_connector(connector)
+    try:
+        log.info("ted_condiciones_leidas", **connector.leer_condiciones())
+    except Exception as e:
+        log.warning("ted_condiciones_leidas_failed", error=str(e))
     connector.descargar_pliegos_registrados()
     return result
 

@@ -17,8 +17,11 @@ Formatos soportados
 - ``application/pdf`` — texto por página real. Un PDF **sin** texto extraíble
   (escaneado) pasa por OCR (``ocrmypdf``) si el binario está disponible, y sus
   páginas quedan marcadas ``ocr = true`` en ``documento_pages``. Un PDF que sí
-  trae texto **nunca** pasa por OCR: el OCR sólo se invoca en la rama de fallo.
+  trae texto no pasa por OCR, salvo que más de la mitad de sus páginas estén
+  vacías (un escaneado con la hoja de firma electrónica): ahí se leen solo esas.
 - ``text/plain`` — una sola página.
+- Excel (``.xlsx``) — las hojas visibles, con ``openpyxl``; cada fila es una
+  línea y las líneas se agrupan en páginas lógicas como las del ODS.
 - Office Open XML (``.docx``) y OpenDocument (``.odt``, ``.ods``, ``.odp``),
   con la biblioteca estándar: ``zipfile`` + ``expat`` sobre ``word/document.xml``
   o ``content.xml``, rechazando cualquier DOCTYPE. No dependen de ningún extra,
@@ -72,8 +75,8 @@ Configuración del OCR (variables de entorno, leídas aquí y no en
                                    spa, cat, glg, eus y eng, ver _IDIOMAS_OCR)
     DOCUMENT_OCR_TIMEOUT_SECONDS   presupuesto por documento (defecto: 600)
 
-El tope de páginas del OCR es ``MAX_DOCUMENT_PAGES``, el mismo que el del
-extractor de texto.
+El tope de páginas del OCR es ``MAX_DOCUMENT_PAGES``. Un PDF con capa de texto
+no lo tiene.
 """
 
 from __future__ import annotations
@@ -85,6 +88,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import zipfile
 from collections.abc import Mapping
@@ -192,6 +196,9 @@ from scraper._document_extractors import (
     CONTENT_TYPE_TEXT as CONTENT_TYPE_TEXT,
 )
 from scraper._document_extractors import (
+    CONTENT_TYPE_XLSX as CONTENT_TYPE_XLSX,
+)
+from scraper._document_extractors import (
     CONTENT_TYPE_ZIP as CONTENT_TYPE_ZIP,
 )
 from scraper._document_extractors import (
@@ -217,6 +224,9 @@ from scraper._document_extractors import (
 )
 from scraper._document_extractors import (
     _extract_odf_paginas as _extract_odf_paginas,
+)
+from scraper._document_extractors import (
+    _extract_xlsx_paginas as _extract_xlsx_paginas,
 )
 from scraper._document_extractors import (
     _LectorDocx as _LectorDocx,
@@ -251,8 +261,19 @@ from scraper._document_extractors import (
 from scraper._document_extractors import (
     supported_content_types as supported_content_types,
 )
-from scraper.resilience import RecursoNoServidoError, breaker_para_host, http_retry, status_de
-from shared.letras_cambiadas import reparar_paginas
+from scraper._pdf import (
+    _MSG_PDF_SIN_TEXTO,
+    _extract_pdf_pages_local,
+    _pdf_extraction_worker,
+    _tiene_texto,
+)
+from scraper.resilience import (
+    RecursoNoServidoError,
+    breaker_para_url,
+    http_retry,
+    llamar_con_circuito,
+    status_de,
+)
 from shared.object_store import ObjectStoreError, document_blob_key, get_object_store
 from shared.outbound_http import PinnedHttpsResponse, pinned_https_request
 
@@ -260,16 +281,8 @@ log = get_logger(__name__)
 
 _MAX_ERROR_DETAIL_LEN = 2000
 
-#: Marca del fallo «este PDF no tiene texto». Se compara por texto y no por
-#: tipo de excepción porque el parser aislado (``_pdf_extraction_worker``)
-#: devuelve el error por un ``Pipe`` como cadena: el tipo no sobrevive al
-#: cruce de procesos, y es justo en producción donde ese camino se usa.
-_MSG_PDF_SIN_TEXTO = "PDF sin texto extraíble (posible escaneado sin OCR)"
-
-#: Letras mínimas para dar un PDF por «con capa de texto» (ver
-#: :func:`_tiene_texto`).
-_MIN_LETRAS_CON_TEXTO = 8
-
+_OCR_LOCK = threading.Lock()
+_OCR_ESPERA_SEGUNDOS = 30.0
 
 #: Servlet con el que PLACSP sirve los adjuntos de sus expedientes.
 _SERVLET_PLACSP = "/FileSystem/servlet/GetDocumentByIdServlet"
@@ -342,14 +355,13 @@ def _no_sirve_el_documento(uri: str, respuesta: PinnedHttpsResponse) -> bool:
 def _download_bytes(uri: str) -> tuple[bytes, str | None]:
     """Descarga ``uri`` en memoria con guardas SSRF + tamaño.
 
-    Detrás del circuito de la plataforma que la sirve (``breaker_para_host``):
+    Detrás del circuito de la plataforma que la sirve (``breaker_para_url``):
     PLACSP, TED y la plataforma catalana fallan por separado, y el lote de una
     no puede parar el de las otras. El circuito envuelve a los reintentos, como
     cuando era un decorador: cuenta un fallo por descarga, no por intento.
     """
-    breaker = breaker_para_host(urlparse(uri).hostname)
-    resultado: tuple[bytes, str | None] = breaker.call(_download_bytes_con_reintentos, uri)
-    return resultado
+    breaker = breaker_para_url(uri)
+    return llamar_con_circuito(breaker, _download_bytes_con_reintentos, uri)
 
 
 @http_retry
@@ -469,85 +481,6 @@ def _descargar_un_intento(uri: str) -> tuple[bytes, str | None]:
     return contenido, content_type
 
 
-def _extract_pdf_pages_local(content: bytes, *, max_pages: int, max_text_chars: int) -> list[str]:
-    """Extrae texto por página. Import diferido: pypdf solo se carga al extraer."""
-    try:
-        from pypdf import PdfReader
-    except ImportError as e:
-        raise DocumentFetchError("pypdf no está instalado") from e
-
-    try:
-        reader = PdfReader(io.BytesIO(content))
-        if reader.is_encrypted:
-            raise DocumentFetchError("PDF cifrado — extracción no soportada en v1")
-        if len(reader.pages) > max_pages:
-            raise DocumentFetchError(f"PDF excede el máximo de {max_pages} páginas")
-        pages_text: list[str] = []
-        total_chars = 0
-        for page in reader.pages:
-            page_text = page.extract_text() or ""
-            total_chars += len(page_text)
-            if total_chars > max_text_chars:
-                raise DocumentFetchError("PDF excede el máximo de texto extraíble permitido")
-            pages_text.append(page_text.strip())
-    except DocumentFetchError:
-        raise
-    except Exception as e:
-        # pypdf lanza tipos variados (PdfReadError y otros) ante PDFs corruptos;
-        # cualquier fallo aquí es "no se pudo extraer", no un bug de nuestro código.
-        raise DocumentFetchError(f"PDF corrupto o ilegible: {e}") from e
-
-    if not _tiene_texto(pages_text):
-        raise PdfSinTextoError(_MSG_PDF_SIN_TEXTO)
-    # Fuentes con la tabla de caracteres equivocada («ClÆusula»): ver el módulo.
-    return reparar_paginas(pages_text)
-
-
-def _tiene_texto(paginas: list[str]) -> bool:
-    """¿El PDF tiene capa de texto? Detección de escaneado.
-
-    No basta con «la cadena no está vacía»: un escaneado sale a menudo con
-    restos sin contenido —saltos de página, guiones o puntos de la máquina que
-    lo digitalizó, un número de página suelto en una cabecera estampada—. Se
-    exigen al menos :data:`_MIN_LETRAS_CON_TEXTO` **letras** en el
-    documento entero (las cifras no cuentan: la paginación estampada de un
-    escaneo de cien páginas son doscientas cifras y ninguna palabra).
-    """
-    letras = 0
-    for texto in paginas:
-        letras += sum(1 for letra in texto if letra.isalpha())
-        if letras >= _MIN_LETRAS_CON_TEXTO:
-            return True
-    return False
-
-
-def _pdf_extraction_worker(
-    content: bytes,
-    max_pages: int,
-    max_text_chars: int,
-    result_connection: Any,
-) -> None:
-    """Ejecuta el parser en un proceso aislado y devuelve solo texto o error.
-
-    pypdf procesa estructuras controladas por terceros. Aislarlo permite
-    terminar un parser bloqueado o excesivamente costoso sin comprometer al
-    worker que procesa el lote completo.
-    """
-    try:
-        result_connection.send(
-            (
-                "ok",
-                _extract_pdf_pages_local(
-                    content, max_pages=max_pages, max_text_chars=max_text_chars
-                ),
-            )
-        )
-    except Exception as exc:  # El padre convierte el error en DocumentFetchError.
-        result_connection.send(("error", str(exc)))
-    finally:
-        result_connection.close()
-
-
 def _extract_pdf_pages(content: bytes) -> list[str]:
     """Extrae páginas de PDF con límites de recursos también en tiempo.
 
@@ -584,7 +517,7 @@ def _extract_pdf_pages(content: bytes) -> list[str]:
             process.terminate()
             process.join(timeout=1)
             raise DocumentFetchError(
-                f"PDF excede el tiempo máximo de extracción ({timeout_seconds:g} segundos)"
+                f"PDFium agotó el tiempo máximo de extracción ({timeout_seconds:g} segundos)"
             )
 
         try:
@@ -693,9 +626,9 @@ def _ocr_pdf(content: bytes) -> bytes | None:
             "--optimize",
             "0",
             "--quiet",
-            # El mismo tope que el extractor de texto: el OCR es caro por
-            # página y un pliego de 400 páginas escaneadas se comería el
-            # presupuesto del lote entero.
+            # El OCR es caro por página y un pliego de 400 páginas escaneadas se
+            # comería el presupuesto del lote entero. El extractor ya no manda
+            # aquí los que se pasan; esto cubre a quien llame por otro camino.
             "--pages",
             f"1-{settings.MAX_DOCUMENT_PAGES}",
             "-l",
@@ -703,6 +636,14 @@ def _ocr_pdf(content: bytes) -> bytes | None:
             str(entrada),
             str(salida),
         ]
+        # De uno en uno: ``ocrmypdf`` ya usa todos los núcleos, y dos a la vez
+        # agotarían cada uno su tiempo. Quien no lo consigue deja la fila pendiente
+        # y sigue: esperar más pararía los hilos de su plataforma y alargaría la
+        # fase otro OCR entero por encima de su tope.
+        if not _OCR_LOCK.acquire(timeout=min(timeout, _OCR_ESPERA_SEGUNDOS)):
+            raise ExtractorAusenteError(
+                "El OCR está ocupado con otros documentos", content_type=CONTENT_TYPE_PDF
+            )
         try:
             # Comando fijo y ruta absoluta resuelta por ``shutil.which``: nada
             # de lo que va aquí lo controla el documento descargado.
@@ -715,6 +656,8 @@ def _ocr_pdf(content: bytes) -> bytes | None:
         except (subprocess.TimeoutExpired, OSError) as exc:
             log.warning("document_ocr_failed", error=str(exc))
             return None
+        finally:
+            _OCR_LOCK.release()
         if proceso.returncode != 0 or not salida.is_file():
             log.warning(
                 "document_ocr_failed",
@@ -730,34 +673,68 @@ def _es_pdf_sin_texto(exc: DocumentFetchError) -> bool:
 
 
 def _extract_pdf_paginas_con_ocr(content: bytes) -> list[PaginaExtraida]:
-    """Páginas de un PDF, cayendo al OCR **sólo** si no había texto.
+    """Páginas de un PDF, cayendo al OCR **sólo** si faltaba el texto.
 
-    El orden importa y es el criterio de aceptación de S8.3: un PDF con capa de
-    texto no pasa nunca por ``ocrmypdf``, porque el OCR sólo se intenta desde
-    la rama de excepción. Además de ahorrar minutos de CPU por documento, el
-    texto real del PDF es siempre mejor que su transcripción.
+    Una página con texto nunca se cambia por su transcripción (criterio de
+    S8.3): el texto real es siempre mejor. El OCR corre si no hay ninguna, o si
+    faltan más de la mitad (``_completar_escaneadas``).
     """
     try:
-        return [PaginaExtraida(texto=texto) for texto in _extract_pdf_pages(content)]
+        paginas = [PaginaExtraida(texto=texto) for texto in _extract_pdf_pages(content)]
     except DocumentFetchError as exc:
         if not _es_pdf_sin_texto(exc):
             raise
-        inicio = time.monotonic()
-        con_texto = _ocr_pdf(content)
-        if con_texto is None:
+        leidas = _paginas_por_ocr(content)
+        if leidas is None:
             if isinstance(exc, PdfSinTextoError):
                 raise
             raise PdfSinTextoError(str(exc)) from exc
-        paginas = _extract_pdf_pages(con_texto)
-        # El coste del OCR por página es la medida que decide si se amplía (S8.3).
-        segundos = time.monotonic() - inicio
-        log.info(
-            "document_ocr_extracted",
-            paginas=len(paginas),
-            segundos=round(segundos, 1),
-            segundos_por_pagina=round(segundos / max(1, len(paginas)), 2),
-        )
-        return [PaginaExtraida(texto=texto, ocr=True) for texto in paginas]
+        return leidas
+    return _completar_escaneadas(content, paginas)
+
+
+def _paginas_por_ocr(content: bytes) -> list[PaginaExtraida] | None:
+    """Las páginas que lee el OCR, o ``None`` si no se pudo hacer."""
+    inicio = time.monotonic()
+    con_texto = _ocr_pdf(content)
+    if con_texto is None:
+        return None
+    paginas = _extract_pdf_pages(con_texto)
+    # El coste del OCR por página es la medida que decide si se amplía (S8.3).
+    segundos = time.monotonic() - inicio
+    log.info(
+        "document_ocr_extracted",
+        paginas=len(paginas),
+        segundos=round(segundos, 1),
+        segundos_por_pagina=round(segundos / max(1, len(paginas)), 2),
+    )
+    return [PaginaExtraida(texto=texto, ocr=True) for texto in paginas]
+
+
+def _completar_escaneadas(content: bytes, paginas: list[PaginaExtraida]) -> list[PaginaExtraida]:
+    """Lee por OCR las páginas vacías de un escaneado con alguna página de texto.
+
+    El caso es el pliego escaneado con la hoja de firma electrónica al final: esa
+    hoja daba el documento por leído con las otras 43 páginas en blanco. Solo si
+    faltan más de la mitad, y sin tocar las que traían texto. Si el OCR no se
+    puede hacer, se queda lo que había.
+    """
+    vacias = sum(not _tiene_texto([p.texto]) for p in paginas)
+    if vacias * 2 <= len(paginas) or len(paginas) > settings.MAX_DOCUMENT_PAGES:
+        return paginas
+    try:
+        leidas = _paginas_por_ocr(content)
+    except ExtractorAusenteError:
+        raise
+    except DocumentFetchError as exc:
+        log.warning("document_ocr_failed", error=str(exc))
+        return paginas
+    if leidas is None or len(leidas) != len(paginas):
+        return paginas
+    return [
+        original if _tiene_texto([original.texto]) else leida
+        for original, leida in zip(paginas, leidas, strict=True)
+    ]
 
 
 # ── ZIP (S8.2) ─────────────────────────────────────────────────────────────
@@ -876,6 +853,8 @@ def _extraer_paginas_de_tipo(content: bytes, content_type: str) -> list[PaginaEx
             PaginaExtraida(texto=t)
             for t in _extract_docx_paginas(content, ratio_umbral_bytes=_ZIP_RATIO_UMBRAL_BYTES)
         ]
+    if content_type == CONTENT_TYPE_XLSX:
+        return [PaginaExtraida(texto=t) for t in _extract_xlsx_paginas(content)]
     if content_type in _ODF_TIPOS:
         return [
             PaginaExtraida(texto=t)

@@ -144,7 +144,7 @@ en un documento de SLO es peor que ninguna.
 | **SLI** | Segundos de CPU del runner por página pasada por OCR (`ocrmypdf` + `tesseract`) |
 | **SLO** | Por definir tras la primera medición |
 | **Medición** | Duración del step de extracción de `.github/workflows/pliegos.yml` dividida entre las páginas con `documento_pages.ocr = true` de esa corrida |
-| **Tope de gasto** | `MAX_DOCUMENT_PAGES` acota las páginas por documento; sin ese tope, un escaneado de 400 páginas se come la ventana del job entero |
+| **Tope de gasto** | `MAX_DOCUMENT_PAGES` acota las páginas de un documento escaneado (el que ya trae texto se lee entero, con su tope de tiempo y de caracteres); sin ese tope, un escaneado de 400 páginas se come la ventana del job entero |
 | **Alerta** | No aplica hasta tener línea base |
 
 Qué hay que hacer cuando el run ocurra: anotar aquí segundos por página y coste

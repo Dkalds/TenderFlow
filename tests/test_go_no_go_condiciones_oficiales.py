@@ -85,6 +85,33 @@ def _evaluar(
     )
 
 
+def test_la_solvencia_de_ted_no_desplaza_a_la_ficha_del_pliego() -> None:
+    # TED da el tipo de requisito sin umbral: en lugar de la ficha, que sí lo
+    # cita, la familia pasaría de contrastada a «sin dato».
+    ambito = CondicionesAmbito(solvencia=[_solvencia("economica", descripcion="Cifra anual")])
+    de_ted = _oficiales(ambito).model_copy(update={"fuente": "ted"})
+    ficha = _ficha(
+        {
+            "economic_solvency": [
+                {
+                    "description": "Volumen anual de 600.000 €",
+                    "amount_eur": 600_000,
+                    "confidence": 0.9,
+                    "evidence": [
+                        {"documento_id": 1, "page_number": 3, "quote": "Volumen anual de 600.000 €"}
+                    ],
+                }
+            ]
+        }
+    )
+
+    con_ted = _evaluar(de_ted, record=ficha)
+
+    assert con_ted == _evaluar(None, record=ficha)
+    assert _familia(con_ted, "economic_solvency").veredicto == "cumple"
+    assert con_ted.usa_condiciones_oficiales is False
+
+
 def test_solvencia_economica_oficial_con_umbral_cumple_sin_cita_del_pliego() -> None:
     oficiales = _oficiales(
         CondicionesAmbito(

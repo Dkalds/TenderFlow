@@ -2960,10 +2960,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Criterios, garantías y solvencia tal como los publica PLACSP
-         * @description Lo que el anuncio CODICE publica en ``cac:TenderingTerms`` (v148).
+         * Criterios, garantías y solvencia tal como los publica el anuncio oficial
+         * @description Lo que publica el anuncio CODICE de PLACSP o, sin él, el aviso TED (v148).
          *
-         *     Es la fuente primaria de criterios, garantías y solvencia; la ficha del
+         *     ``fuente`` dice cuál de los dos es. Es la fuente primaria de criterios, garantías y solvencia; la ficha del
          *     pliego (``/ficha-pliego``) es la extracción LLM que la complementa, y por
          *     eso se sirven por separado. Sin condiciones publicadas responde 200 con
          *     ``ambitos`` vacío: «no lo publica» es un estado, no un error.
@@ -8476,9 +8476,9 @@ export interface components {
             /**
              * Fuente
              * @default placsp
-             * @constant
+             * @enum {string}
              */
-            fuente: "placsp";
+            fuente: "placsp" | "ted";
             /** Indicios */
             indicios?: components["schemas"]["IndicioPliego"][];
             /** Licitacion Id */
@@ -17306,6 +17306,11 @@ export interface components {
          */
         TrendsResult: {
             /**
+             * Fuentes Comparadas
+             * @description Las únicas fuentes que cuentan en `variacion_*`: recogidas los dos años enteros, con un volumen del mismo orden y alguna licitación en el ámbito pedido. Vacía si no hay variación que dar.
+             */
+            fuentes_comparadas?: string[];
+            /**
              * Group By
              * @description Granularidad del roll-up con la que se construyó `series` (el `group_by` pedido). El formato de `period` depende de ella: `YYYY-MM` en month, `YYYY-Www` (p. ej. 2026-W10) en week y `YYYY-MM-DD` en day.
              * @default month
@@ -17327,25 +17332,25 @@ export interface components {
             series?: components["schemas"]["TrendPoint"][];
             /**
              * Variacion Importe
-             * @description % de importe de los últimos 365 días frente a los 365 anteriores.
+             * @description % de importe de los últimos 365 días frente a los 365 anteriores, contando solo `fuentes_comparadas`. Es una suma: unos pocos expedientes muy grandes la mueven.
              */
             variacion_importe?: number | null;
             /**
              * Variacion Licitaciones
-             * @description % de licitaciones de los últimos 365 días frente a los 365 anteriores.
+             * @description % de licitaciones de los últimos 365 días frente a los 365 anteriores, contando solo `fuentes_comparadas`.
              */
             variacion_licitaciones?: number | null;
             /** Waterfall */
             waterfall?: components["schemas"]["WaterfallPoint"][];
             /**
              * Yoy Count
-             * @description Obsoleto: da 0.0 también cuando no hay con qué comparar. Usá `variacion_licitaciones`.
+             * @description Obsoleto: `variacion_licitaciones` (solo `fuentes_comparadas`), con 0.0 cuando no hay con qué comparar.
              * @default 0
              */
             yoy_count: number;
             /**
              * Yoy Importe
-             * @description Obsoleto: da 0.0 también cuando no hay con qué comparar. Usá `variacion_importe`.
+             * @description Obsoleto: `variacion_importe` (solo `fuentes_comparadas`), con 0.0 cuando no hay con qué comparar.
              * @default 0
              */
             yoy_importe: number;

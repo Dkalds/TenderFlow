@@ -13,6 +13,7 @@ secuencia fija de lecturas. Lo que se prueba es el bucle de cada fase.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from types import SimpleNamespace
 from typing import Any
@@ -20,6 +21,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
+from psycopg_pool import PoolTimeout
 
 # Ligado antes de parchear el repositorio (ver tests/test_llm_tech_labeling.py).
 import services.tech_signal  # noqa: F401
@@ -75,7 +77,11 @@ def repo_fetch() -> Iterator[MagicMock]:
     # La fase revive descargas fallidas antes de elegir el lote; aquí no hay
     # ninguna. Sin fijarlo, el ``MagicMock`` que devuelve cuenta como 1.
     repo.revivir_descargas_fallidas.return_value = 0
-    with patch("db.repositories.documentos.DocumentosRepository", return_value=repo):
+    with (
+        patch("db.repositories.documentos.DocumentosRepository", return_value=repo),
+        # Un hilo por plataforma: el reloj de estos tests es una secuencia fija.
+        patch.object(settings, "PLIEGO_FETCH_HILOS", 1),
+    ):
         yield repo
 
 
@@ -114,6 +120,91 @@ class TestFetchConTope:
         assert counts["aplazados"] == 0
 
 
+class TestFetchPorPlataforma:
+    """Cada plataforma tiene su cola y sus hilos (2026-12-25)."""
+
+    @staticmethod
+    def _de(host: str, *ids: int) -> list[dict[str, Any]]:
+        return [{"id": i, "licitacion_id": f"EXP-{i}", "uri": f"https://{host}/{i}"} for i in ids]
+
+    def test_una_plataforma_parada_no_frena_a_la_otra(self, repo_fetch: MagicMock) -> None:
+        """El documento de PLACSP no acaba hasta que la catalana ha vaciado su cola:
+        en serie, o con una cola común de un hilo, esto se quedaría esperando."""
+        repo_fetch.list_pendientes.return_value = [
+            *self._de("contrataciondelestado.es", 1),
+            *self._de("contractaciopublica.cat", 2, 3),
+        ]
+        catalana_vacia = threading.Event()
+        orden: list[int] = []
+
+        def _descarga(doc: dict[str, Any]) -> str:
+            if doc["id"] == 1:
+                return "extracted" if catalana_vacia.wait(10) else "error"
+            orden.append(doc["id"])
+            if doc["id"] == 3:
+                catalana_vacia.set()
+            return "extracted"
+
+        with patch("scraper.document_fetcher.fetch_and_extract", side_effect=_descarga):
+            counts = _run_fetch_phase(limit=3)
+
+        assert (counts["extracted"], counts["error"], counts["aplazados"]) == (3, 0, 0)
+        assert orden == [2, 3]  # dentro de la plataforma manda el orden de la cola
+
+    def test_los_hilos_de_una_plataforma_se_solapan(
+        self, repo_fetch: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "PLIEGO_FETCH_HILOS", 2)
+        repo_fetch.list_pendientes.return_value = self._de("contrataciondelestado.es", 1, 2)
+        juntos = threading.Barrier(2, timeout=10)
+
+        def _descarga(_doc: dict[str, Any]) -> str:
+            juntos.wait()  # solo pasa si las dos descargas están en marcha a la vez
+            return "extracted"
+
+        with patch("scraper.document_fetcher.fetch_and_extract", side_effect=_descarga):
+            assert _run_fetch_phase(limit=2)["extracted"] == 2
+
+    def test_con_el_circuito_abierto_espera_y_a_la_tercera_lo_deja(
+        self, repo_fetch: MagicMock
+    ) -> None:
+        """Antes la cola entera se gastaba en saltos: cada uno cuesta milisegundos."""
+        repo_fetch.list_pendientes.return_value = self._de("ted.europa.eu", *range(1, 11))
+        circuito = MagicMock(current_state="open", reset_timeout=60)
+        circuito.name = "ted"
+        esperas: list[float] = []
+
+        with (
+            patch("scraper.resilience.breaker_para_url", return_value=circuito),
+            patch.object(documentos_embeddings.time, "sleep", esperas.append),
+            patch("scraper.document_fetcher.fetch_and_extract", return_value="skipped") as fetch,
+        ):
+            counts = _run_fetch_phase(limit=10)
+
+        assert fetch.call_count == 3
+        assert esperas == [60, 60]
+        assert (counts["skipped"], counts["aplazados"]) == (3, 7)
+
+    def test_la_espera_no_pasa_del_tope_de_la_fase(self, repo_fetch: MagicMock) -> None:
+        repo_fetch.list_pendientes.return_value = self._de("ted.europa.eu", 1, 2)
+        circuito = MagicMock(current_state="open", reset_timeout=300)
+        circuito.name = "ted"
+        esperas: list[float] = []
+        # Arranque, antes del primero, cálculo de la espera y antes del segundo.
+        reloj = _reloj(0.0, 0.0, 1100.0, 1200.0)
+        reloj.sleep = esperas.append
+
+        with (
+            patch("scraper.resilience.breaker_para_url", return_value=circuito),
+            patch.object(documentos_embeddings, "time", reloj),
+            patch("scraper.document_fetcher.fetch_and_extract", return_value="skipped"),
+        ):
+            counts = _run_fetch_phase(limit=2, max_seconds=1200)
+
+        assert esperas == [100.0]
+        assert counts["aplazados"] == 1
+
+
 class TestFalloInesperadoSaleDePending:
     def test_el_documento_se_marca_error_con_la_causa(self, repo_fetch: MagicMock) -> None:
         repo_fetch.list_pendientes.return_value = _docs(2)
@@ -126,6 +217,12 @@ class TestFalloInesperadoSaleDePending:
         repo_fetch.mark_error.assert_called_once()
         assert repo_fetch.mark_error.call_args.args == (1,)
         assert "NUL" in repo_fetch.mark_error.call_args.kwargs["error_detail"]
+
+    def test_sin_conexiones_libres_el_documento_sigue_pendiente(self, repo_fetch: MagicMock):
+        repo_fetch.list_pendientes.return_value = _docs(1)
+        with patch("scraper.document_fetcher.fetch_and_extract", side_effect=PoolTimeout("lleno")):
+            assert _run_fetch_phase(limit=1)["error"] == 1
+        repo_fetch.mark_error.assert_not_called()
 
     def test_si_marcar_el_error_tambien_falla_el_lote_sigue(self, repo_fetch: MagicMock) -> None:
         """Con la BD caída el UPDATE falla igual: el documento se queda

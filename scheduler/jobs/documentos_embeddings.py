@@ -43,16 +43,26 @@ modo que una fase lenta no deja sin turno a las que van detrás.
 
 from __future__ import annotations
 
+import contextvars
 import time
+from collections import Counter, deque
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
+
+import psycopg
+import pybreaker
 
 from observability.errores import ContadorDeErrores
 from observability.logging import get_logger
 from observability.runtime_metrics import documentos_embeddings_errores_total
 
 if TYPE_CHECKING:
-    from db.repositories.documentos import DocumentoPorTrocear, DocumentosRepository
+    from db.repositories.documentos import (
+        DocumentoPendiente,
+        DocumentoPorTrocear,
+        DocumentosRepository,
+    )
 
 log = get_logger(__name__)
 
@@ -67,6 +77,10 @@ _EMBED_BATCH_SIZE = 50
 _FACTS_BATCH_SIZE = 10
 _TECH_SIGNAL_BATCH_SIZE = 500
 _RESUMEN_PREGEN_BATCH_SIZE = 20
+
+#: Veces seguidas que un hilo encuentra abierto el circuito de su plataforma
+#: antes de dejarla para la noche siguiente.
+_INTENTOS_CON_CIRCUITO_ABIERTO = 3
 
 
 def _presupuesto_agotado(inicio: float, max_seconds: float | None) -> bool:
@@ -93,12 +107,12 @@ def _marcar_error_inesperado(
     extracción). Una excepción inesperada salía sin tocar la fila y la dejaba
     ``pending``: en septiembre de 2026, 64 documentos cuyo texto traía bytes NUL
     (Postgres los rechaza en ``mark_extracted``) se reintentaban cada noche y
-    ocupaban de 30 a 53 de los 300 huecos del lote. Si lo caído es la propia BD,
-    este UPDATE también falla y el documento se queda ``pending``, que es lo
-    correcto: lo reintenta el lote siguiente.
+    ocupaban de 30 a 53 de los 300 huecos del lote. Si lo que falló es la BD
+    (caída, o el pool sin conexiones libres), el documento se queda ``pending``:
+    no es culpa suya y lo reintenta el lote siguiente.
     """
     documento_id = doc.get("id")
-    if documento_id is None:
+    if documento_id is None or isinstance(exc, psycopg.OperationalError):
         return
     try:
         repo.mark_error(int(documento_id), error_detail=f"Error inesperado: {exc}")
@@ -127,13 +141,17 @@ def _run_fetch_phase(
 ) -> dict[str, int]:
     """Descarga + extrae texto de documentos ``pending``, por lotes.
 
+    Cada plataforma (las de ``breaker_para_url``) tiene su cola, en el orden de
+    ``list_pendientes``, y ``PLIEGO_FETCH_HILOS`` hilos: la que va lenta o
+    rechaza las peticiones no gasta el turno de las demás.
+
     ``max_seconds`` acota la fase por reloj además de por número (ver
     ``_presupuesto_agotado``): lo que no cabe sigue ``pending`` y se cuenta en
     ``aplazados``.
     """
+    from config import settings
     from db.repositories.documentos import DocumentosRepository
-    from observability.runtime_metrics import documentos_fetched_total
-    from scraper.document_fetcher import fetch_and_extract
+    from scraper.resilience import breaker_para_url
 
     repo = DocumentosRepository()
     revividos = _revivir_descargas_fallidas(repo)
@@ -154,32 +172,102 @@ def _run_fetch_phase(
         "aplazados": 0,
         "revividos": revividos,
     }
+    if not pendientes:
+        return counts
+    colas: dict[pybreaker.CircuitBreaker, deque[DocumentoPendiente]] = {}
+    for doc in pendientes:
+        colas.setdefault(breaker_para_url(str(doc["uri"])), deque()).append(doc)
+
+    hilos = max(1, settings.PLIEGO_FETCH_HILOS)
     inicio = time.monotonic()
-    for posicion, doc in enumerate(pendientes):
-        if _presupuesto_agotado(inicio, max_seconds):
-            counts["aplazados"] = len(pendientes) - posicion
-            log.info(
-                "documentos_fetch_budget_exhausted",
-                procesados=posicion,
-                aplazados=counts["aplazados"],
+    with ThreadPoolExecutor(max_workers=hilos * len(colas), thread_name_prefix="fetch") as pool:
+        tandas = [
+            # Con el contexto del job: sin él los logs de cada hilo perderían su run.
+            pool.submit(
+                contextvars.copy_context().run,
+                _vaciar_cola,
+                repo,
+                circuito,
+                cola,
+                inicio=inicio,
                 max_seconds=max_seconds,
             )
-            break
-        try:
-            status = fetch_and_extract(doc)
-        except Exception as e:
-            _contar_error("fetch")
-            log.warning(
-                "documentos_fetch_unexpected_error",
-                documento_id=doc.get("id"),
-                error=str(e),
-                exc_info=True,
-            )
-            _marcar_error_inesperado(repo, doc, e)
-            status = "error"
-        counts[status] = counts.get(status, 0) + 1
-        documentos_fetched_total.labels(status=status).inc()
+            for circuito, cola in colas.items()
+            for _ in range(hilos)
+        ]
+        for tanda in tandas:
+            for status, n in tanda.result().items():
+                counts[status] = counts.get(status, 0) + n
+
+    quedan = {str(circuito.name): len(cola) for circuito, cola in colas.items() if cola}
+    if quedan:
+        counts["aplazados"] = sum(quedan.values())
+        log.info(
+            "documentos_fetch_aplazados",
+            procesados=len(pendientes) - counts["aplazados"],
+            aplazados=counts["aplazados"],
+            por_plataforma=quedan,
+            max_seconds=max_seconds,
+        )
     return counts
+
+
+def _vaciar_cola(
+    repo: DocumentosRepository,
+    circuito: pybreaker.CircuitBreaker,
+    cola: deque[DocumentoPendiente],
+    *,
+    inicio: float,
+    max_seconds: float | None,
+) -> Counter[str]:
+    """Un hilo de una plataforma: procesa su cola hasta vaciarla o agotar el reloj.
+
+    Con el circuito abierto espera a que se pueda volver a probar en vez de
+    saltarse la cola entera, que se vaciaría en segundos. A la tercera vez
+    seguida lo deja: la plataforma no está para descargas esta noche.
+    """
+    counts: Counter[str] = Counter()
+    abierto = 0
+    while abierto < _INTENTOS_CON_CIRCUITO_ABIERTO and not _presupuesto_agotado(
+        inicio, max_seconds
+    ):
+        try:
+            doc = cola.popleft()
+        except IndexError:
+            break
+        status = _descargar_documento(repo, doc)
+        counts[status] += 1
+        if status != "skipped" or circuito.current_state != pybreaker.STATE_OPEN:
+            abierto = 0
+            continue
+        abierto += 1
+        if abierto < _INTENTOS_CON_CIRCUITO_ABIERTO:
+            espera = float(circuito.reset_timeout)
+            if max_seconds:
+                espera = min(espera, max(0.0, max_seconds - (time.monotonic() - inicio)))
+            time.sleep(espera)
+    return counts
+
+
+def _descargar_documento(repo: DocumentosRepository, doc: DocumentoPendiente) -> str:
+    """``fetch_and_extract`` sin que un fallo inesperado tumbe la fase."""
+    from observability.runtime_metrics import documentos_fetched_total
+    from scraper.document_fetcher import fetch_and_extract
+
+    try:
+        status = fetch_and_extract(doc)
+    except Exception as e:
+        _contar_error("fetch")
+        log.warning(
+            "documentos_fetch_unexpected_error",
+            documento_id=doc.get("id"),
+            error=str(e),
+            exc_info=True,
+        )
+        _marcar_error_inesperado(repo, doc, e)
+        status = "error"
+    documentos_fetched_total.labels(status=status).inc()
+    return status
 
 
 def _paginas_del_documento(repo: DocumentosRepository, documento_id: int) -> list[tuple[int, int]]:

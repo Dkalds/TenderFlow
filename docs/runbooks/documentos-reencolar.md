@@ -1,8 +1,7 @@
 # Reencolar documentos cuyo formato ya se lee
 
 Cuándo: cada vez que `scraper/document_fetcher.py` aprende un formato (la
-última, 2026-10-23: OpenDocument con la biblioteca estándar y el ZIP
-endurecido). **Lo ejecuta el propietario contra producción**: cambia el estado
+última, 2026-12-25: Excel `.xlsx`). **Lo ejecuta el propietario contra producción**: cambia el estado
 de filas de producción (AGENTS.md §6).
 
 ## Por qué hace falta
@@ -17,7 +16,8 @@ El caso grande es el DOCX que PLACSP mandaba con el tipo mal escrito
 (`application/vnd.openxmlformatsofficedocument…`, sin guion): ~2.140 filas
 medidas el 2026-10-23 (1.007 `unsupported` y 1.131 `error`), más 48 ODT, 2 ODS
 y 215 ZIP. Desde 2026-09-28 el formato lo decide la firma del contenido, así
-que esas filas ya se leen en cuanto vuelven a `pending`.
+que esas filas ya se leen en cuanto vuelven a `pending`. El 2026-12-25 seguían
+ahí unos 2.100 DOCX, 217 ZIP y 44 OpenDocument, y se suman 429 XLSX.
 
 ## Qué toca y qué no
 
@@ -30,8 +30,8 @@ SQL en `DocumentosRepository.reencolar_formatos_soportados`) devuelve a
 
 **solo** si su `content_type` es uno de los que el extractor declara
 (`supported_content_types()`), comparado sin guiones ni parámetros. No toca:
-XLSX, XML, HTML, RTF, `.doc`, RAR (siguen sin leerse), los PDF cifrados,
-escaneados o demasiado largos (su `error` no es de formato) ni las descargas
+XML, HTML, RTF, `.doc`, `.xls`, RAR (siguen sin leerse), los PDF que fallaron
+al leerse (su `error` no es de formato; ver más abajo) ni las descargas
 fallidas (esas las revive el propio lote, `revivir_descargas_fallidas`).
 
 ## Pasos
@@ -73,6 +73,40 @@ fallidas (esas las revive el propio lote, `revivir_descargas_fallidas`).
 - Un ZIP hostil (ratio de compresión, tamaño por entrada) termina en `error`,
   no en `unsupported`.
 
+## Reencolar los PDF que pypdf no supo leer
+
+Hasta el 2026-12-25 los PDF se leían con pypdf, que no abría los cifrados sin
+contraseña de apertura, paraba en 250 páginas y daba por malo el documento
+entero si fallaba una. pypdfium2 los lee. Lo que ya se extrajo bien no se toca.
+
+```bash
+make reencolar-documentos FALLOS_PYPDF=1            # cuenta, no escribe
+make reencolar-documentos FALLOS_PYPDF=1 APLICAR=1  # reencola
+```
+
+Medido el 2026-12-25: **375 filas** (177 cifrados, 73 corruptos, 64 por tiempo y
+61 por páginas). De 20 probados, 13 se leen, uno va al OCR y seis no eran PDF:
+esos vuelven a `error`.
+
+## Lanzar el lote a mano
+
+`pliegos.yml` programado usa el lote de 10.000 (`PLIEGO_FETCH_BATCH`). Lanzado a
+mano propone 300 en `fetch_batch`: para vaciar la cola hay que escribir 10000.
+
+## Lo que PLACSP no deja descargar
+
+PLACSP sirve los documentos por dos enlaces. Los de `/wps/wcm/` los rechaza su
+cortafuegos («Request Rejected»): el último extraído es del 2026-11-02. Medido
+el 2026-12-25: 17.856 `pending`, 6.217 de ellos pliegos, y solo dos tienen copia
+por el otro enlace. Tienen circuito propio (`placsp_wcm_breaker`) para no parar
+al resto; cada noche se prueban unos pocos, así que bajarán solos si PLACSP los
+abre. Contarlos:
+
+```sql
+SELECT status, count(*), max(fetched_at_ts) FROM documentos
+WHERE uri LIKE '%/wps/wcm/%' AND retirado_at IS NULL GROUP BY 1;
+```
+
 ## Fuera de alcance
 
 El OCR de escaneados no se amplía con esto: los PDF «sin texto extraíble» no
@@ -112,9 +146,10 @@ WAF siga retando al bot, ahora con reintento mientras el plazo esté abierto.
 
 ## Reparar el texto con las tildes cambiadas
 
-Algunos PDF salen de pypdf con «ClÆusula», «tambiØn» o «aæos»: una fuente con
+Algunos PDF salían de pypdf con «ClÆusula», «tambiØn» o «aæos»: una fuente con
 codificación propia decodificada con la tabla equivocada (`á→Æ`, `é→Ø`, `ú→œ`,
-`ñ→æ`, `Í→˝`). Desde el 2026-11-03 la extracción los repara al leerlos
+`ñ→æ`, `Í→˝`). pypdfium2 lee bien
+esa fuente, y desde el 2026-11-03 la extracción los repara al leerlos
 (`shared/letras_cambiadas.py`); lo extraído antes se repara con:
 
 ```bash

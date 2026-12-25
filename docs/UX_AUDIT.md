@@ -1375,8 +1375,8 @@ avisaban de nada. El dueño pidió implementarla entera. Lo que cambió:
   un ancho máximo.
 - **Un cero no lleva tono.** Las cifras de `StatCell` solo se pintan de
   aviso o de éxito cuando hay algo que avisar (`tablero-metricas.tsx`). La
-  variación interanual de `tendencias-kpis.tsx` va sin tono mientras mezcle
-  fuentes añadidas por el camino: subir no es buena noticia del mercado.
+  variación interanual de `tendencias-kpis.tsx` va sin tono: compara las
+  mismas fuentes los dos años, y que se licite más no es bueno ni malo.
 - **Resumen de arriba abajo.** Sin nada que cierre en 48 h, «Cierran en
   48 h» es una línea encima de «Tu día» y no un panel con un 0 de titular;
   «Tu día» sin nada pendiente es una frase con su enlace al Radar, sin

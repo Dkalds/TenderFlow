@@ -268,7 +268,7 @@ export function TenderFactSheetPanel({
         title="Ficha estructurada del pliego"
         hint={
           hayOficiales
-            ? "Primero lo que publica la Plataforma; después lo extraído del pliego, con la página que lo cita."
+            ? "Primero lo que publica el anuncio oficial; después lo extraído del pliego, con la página que lo cita."
             : "Requisitos que se pueden comprobar en una página concreta del documento."
         }
         actions={presentation ? <Badge variant={presentation.variant}>{presentation.label}</Badge> : undefined}
@@ -280,7 +280,7 @@ export function TenderFactSheetPanel({
       )}
       {oficiales.error != null && (
         <Aviso tone="warning" role="status" className="mb-4">
-          No se pudo leer la publicación oficial de PLACSP: lo que sigue es solo lo extraído del
+          No se pudo leer la publicación oficial: lo que sigue es solo lo extraído del
           pliego.
         </Aviso>
       )}
@@ -334,8 +334,8 @@ export function TenderFactSheetPanel({
             )}
             {record.status === "needs_review" && (
               <Aviso tone="warning" role="note">
-                Se han descartado campos sin una cita verificable, o que el pliego devolvió en un
-                formato que no encaja. Cada cita visible sigue vinculada a su documento y página.
+                Pueden faltar datos: la lectura del pliego quedó incompleta, o se descartaron muchos campos sin
+                una cita verificable. Cada cita visible sigue vinculada a su documento y página.
               </Aviso>
             )}
             <div className="tf-tnum flex flex-wrap gap-x-5 gap-y-1 text-tf-meta text-muted-foreground">

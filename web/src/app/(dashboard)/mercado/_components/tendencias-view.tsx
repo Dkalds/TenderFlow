@@ -24,7 +24,7 @@ import {
 import { TendenciasHeatmap } from "./tendencias-heatmap";
 import { TendenciasKpis } from "./tendencias-kpis";
 import { TitularVista } from "./titular-vista";
-import { titularTiempo } from "./titulares";
+import { detalleTiempo, titularTiempo } from "./titulares";
 
 export default function TendenciasView() {
   const {
@@ -39,6 +39,7 @@ export default function TendenciasView() {
     totalImporte,
     yoyCount,
     yoyImporte,
+    fuentesComparadas,
     forecast,
     forecastData,
     forecastLoading,
@@ -59,11 +60,7 @@ export default function TendenciasView() {
         nombre="Tendencias"
         titular={isLoading ? null : titularTiempo(yoyCount)}
         pregunta="Cuándo se licita en el ámbito actual"
-        detalle={
-          isLoading || yoyCount == null
-            ? undefined
-            : "Últimos 365 días frente a los 365 anteriores. Cuenta también las fuentes añadidas en ese tiempo, como TED: no mide solo el mercado."
-        }
+        detalle={isLoading || yoyCount == null ? undefined : detalleTiempo(fuentesComparadas)}
       />
 
       <TendenciasKpis

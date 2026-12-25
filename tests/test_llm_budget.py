@@ -303,9 +303,9 @@ def test_record_usage_alimenta_el_presupuesto(monkeypatch):
 
     g = _guard()
     monkeypatch.setattr(budget_mod, "_guard", g)
-    # gpt-4o-mini: (0.15, 0.60) USD/Mtok → 1M input + 1M output = 0.75 USD
-    _record_usage("gpt-4o-mini", "openai", {"input_tokens": 1_000_000, "output_tokens": 1_000_000})
-    assert g.spent("daily") == pytest.approx(0.75)
+    # gpt-6-luna: (0.10, 0.50) USD/Mtok → 1M input + 1M output = 0.60 USD
+    _record_usage("gpt-6-luna", "openai", {"input_tokens": 1_000_000, "output_tokens": 1_000_000})
+    assert g.spent("daily") == pytest.approx(0.60)
 
 
 def test_stream_llm_response_checkea_presupuesto(monkeypatch):
@@ -315,7 +315,7 @@ def test_stream_llm_response_checkea_presupuesto(monkeypatch):
     g = _guard(mode="enforce", daily=0.1)
     g.record(0.2)
     monkeypatch.setattr(budget_mod, "_guard", g)
-    gen = stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", [])
+    gen = stream_llm_response("pregunta de prueba", [], "gpt-6-luna", [])
     with pytest.raises(LLMBudgetExceeded):
         next(gen)
 

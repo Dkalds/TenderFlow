@@ -187,7 +187,7 @@ async def get_tender_fact_sheet(
 @router.get(
     "/licitaciones/{id_externo:path}/condiciones-oficiales",
     response_model=CondicionesOficiales,
-    summary="Criterios, garantías y solvencia tal como los publica PLACSP",
+    summary="Criterios, garantías y solvencia tal como los publica el anuncio oficial",
     responses={
         401: {"description": "Autenticación inválida"},
         404: {"description": "Licitación no encontrada"},
@@ -197,9 +197,9 @@ async def get_condiciones_oficiales(
     _ctx: Principal = Depends(require_any_auth),
     id_externo: str = Depends(resolver_id_externo),
 ) -> CondicionesOficiales:
-    """Lo que el anuncio CODICE publica en ``cac:TenderingTerms`` (v148).
+    """Lo que publica el anuncio CODICE de PLACSP o, sin él, el aviso TED (v148).
 
-    Es la fuente primaria de criterios, garantías y solvencia; la ficha del
+    ``fuente`` dice cuál de los dos es. Es la fuente primaria de criterios, garantías y solvencia; la ficha del
     pliego (``/ficha-pliego``) es la extracción LLM que la complementa, y por
     eso se sirven por separado. Sin condiciones publicadas responde 200 con
     ``ambitos`` vacío: «no lo publica» es un estado, no un error.

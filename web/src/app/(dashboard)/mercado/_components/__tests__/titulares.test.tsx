@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import {
+  detalleTiempo,
   titularCpv,
   titularGeografia,
   titularRenovaciones,
@@ -17,10 +18,15 @@ const comunidad = (ccaa: string) => ({ ccaa, count: 1, importe: 0, pct: 0, impor
 
 describe("titulares de Mercado", () => {
   it("dice el sentido de la variación, y no la afirma sin año anterior", () => {
-    expect(texto(titularTiempo(36.6))).toBe("TenderFlow recoge un 37% más de licitaciones que hace un año");
-    expect(texto(titularTiempo(-12.2))).toBe("TenderFlow recoge un 12% menos de licitaciones que hace un año");
-    expect(texto(titularTiempo(-0.3))).toBe("TenderFlow recoge tantas licitaciones como hace un año");
+    expect(texto(titularTiempo(7.7))).toBe("Las mismas fuentes publican un 8% más de licitaciones que hace un año");
+    expect(texto(titularTiempo(-12.2))).toBe("Las mismas fuentes publican un 12% menos de licitaciones que hace un año");
+    expect(texto(titularTiempo(-0.3))).toBe("Las mismas fuentes publican tantas licitaciones como hace un año");
     expect(titularTiempo(null)).toBeNull();
+  });
+
+  it("nombra las fuentes comparadas por su portal, una vez cada uno", () => {
+    expect(detalleTiempo(["placsp", "placsp_agregadas", "pscp"])).toMatch(/entonces: PLACSP y PSCP\.$/);
+    expect(detalleTiempo(["pscp"])).toMatch(/entonces: PSCP\.$/);
   });
 
   it("nombra las tres comunidades que suman la concentración", () => {

@@ -5,7 +5,7 @@
 - ``placsp_breaker``: circuit breaker que se abre tras 5 fallos consecutivos,
   evitando saturar la plataforma cuando está caída. ``ted_breaker`` y
   ``pscp_breaker`` son sus gemelos para los documentos de esas plataformas;
-  ``breaker_para_host`` elige el que toca.
+  ``breaker_para_url`` elige el que toca.
 
 El breaker ignora ``ValueError`` (validación de tamaño o URL) porque no son
 fallos del servidor — un payload malicioso no debería abrir el circuito. Y, por
@@ -16,10 +16,12 @@ de quien descarga.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import time
 from collections.abc import Callable, Mapping
+from urllib.parse import urlparse
 
 import pybreaker
 import requests
@@ -303,6 +305,10 @@ def _nuevo_breaker(nombre: str) -> pybreaker.CircuitBreaker:
 
 
 placsp_breaker = _nuevo_breaker("placsp")
+#: Los documentos que PLACSP enlaza por su gestor de contenidos (``/wps/wcm/``).
+#: Su cortafuegos los rechaza todos desde el 2026-11-02 mientras sirve los demás:
+#: con el circuito compartido, cinco seguidos paraban la descarga de PLACSP.
+placsp_wcm_breaker = _nuevo_breaker("placsp_wcm")
 
 #: Un circuito por plataforma de la que se descargan documentos. Con uno solo,
 #: cinco fallos seguidos de TED o de la plataforma catalana abrían el de PLACSP
@@ -329,6 +335,42 @@ _BREAKERS_POR_HOST: tuple[tuple[str, pybreaker.CircuitBreaker], ...] = (
     ("juntadeandalucia.es", andalucia_breaker),
     ("hacienda.navarra.es", navarra_breaker),
 )
+
+
+def _relanzar(exc: Exception) -> None:
+    raise exc
+
+
+def llamar_con_circuito[**P, T](
+    breaker: pybreaker.CircuitBreaker, func: Callable[P, T], *args: P.args, **kwargs: P.kwargs
+) -> T:
+    """Como ``breaker.call``, pero sin poner en fila a los demás hilos.
+
+    ``pybreaker`` tiene su cerrojo cogido mientras dura la llamada, así que dos
+    descargas de la misma plataforma no se solapaban nunca. Con el circuito
+    cerrado, ``func`` corre fuera y solo su resultado pasa por él. Abierto o a
+    medias sí va dentro: de esa llamada de prueba tiene que haber una.
+    """
+    if breaker.current_state != pybreaker.STATE_CLOSED:
+        return breaker.call(func, *args, **kwargs)
+    try:
+        resultado = func(*args, **kwargs)
+    except Exception as exc:
+        breaker.call(_relanzar, exc)
+        raise
+    # Si otro hilo lo abrió entretanto, esta descarga sigue valiendo.
+    with contextlib.suppress(pybreaker.CircuitBreakerError):
+        breaker.call(lambda: None)
+    return resultado
+
+
+def breaker_para_url(url: str) -> pybreaker.CircuitBreaker:
+    """El circuito de la plataforma que sirve *url* (ver ``placsp_wcm_breaker``)."""
+    partes = urlparse(url)
+    breaker = breaker_para_host(partes.hostname)
+    if breaker is placsp_breaker and partes.path.startswith("/wps/wcm/"):
+        return placsp_wcm_breaker
+    return breaker
 
 
 def breaker_para_host(host: str | None) -> pybreaker.CircuitBreaker:

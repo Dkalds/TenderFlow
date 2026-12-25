@@ -66,7 +66,7 @@ def _pdf_escaneado() -> bytes:
     imagen = Image.new("RGB", (1200, 200), "white")
     dibujo = ImageDraw.Draw(imagen)
     # Fuente por defecto de Pillow: pequeña, pero tesseract la reconoce y, lo
-    # importante para el test, pypdf no ve NINGUN texto en el PDF resultante.
+    # importante para el test, PDFium no ve NINGUN texto en el PDF resultante.
     dibujo.text((20, 80), FRASE, fill="black")
     escalada = imagen.resize((2400, 400))
 

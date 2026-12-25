@@ -18,7 +18,8 @@ import { urlHttp } from "@/lib/url-http";
 import { diaISO, formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
 
 /**
- * v148 — criterios, garantías y solvencia tal como los publica PLACSP.
+ * v148 — criterios, garantías y solvencia tal como los publica PLACSP o, si
+ * la plataforma de origen no los da, el anuncio del contrato en TED.
  *
  * Es la fuente primaria de esas familias y por eso va primero en la pestaña
  * Pliego, con su procedencia a la vista y el enlace para comprobarla. Todo lo
@@ -261,6 +262,7 @@ export function CondicionesOficialesBloque({
 }) {
   const ambitos = datos.ambitos ?? [];
   const publicacion = urlHttp(datos.url_publicacion);
+  const fuente = datos.fuente === "ted" ? "TED" : "PLACSP";
   if (ambitos.length === 0) return null;
   return (
     <div className="space-y-4">
@@ -268,7 +270,7 @@ export function CondicionesOficialesBloque({
         hint={datos.actualizado ? `Leída el ${formatDate(datos.actualizado)}` : undefined}
         className="mb-1"
       >
-        Publicación oficial (PLACSP)
+        Publicación oficial ({fuente})
       </SectionTitle>
       {publicacion && (
         <a
@@ -277,15 +279,16 @@ export function CondicionesOficialesBloque({
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 text-tf-meta font-medium text-primary hover:underline"
         >
-          Ver la publicación en PLACSP
+          Ver la publicación en {fuente}
           <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
           <AvisoPestanaNueva />
         </a>
       )}
       {datos.licitacion_id !== licitacionId && (
         <Aviso tone="info" role="note">
-          Es la publicación oficial del expediente original {datos.licitacion_id}: esta licitación
-          es su republicación.
+          {datos.fuente === "ted"
+            ? "Son las del anuncio de este contrato en el Diario Oficial de la UE: la plataforma de origen no las publica."
+            : `Es la publicación oficial del expediente original ${datos.licitacion_id}: esta licitación es su republicación.`}
         </Aviso>
       )}
       <Indicios indicios={datos.indicios ?? []} plazo={datos.plazo_recurso ?? null} />

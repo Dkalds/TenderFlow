@@ -50,11 +50,19 @@ class PliegosSettings(BaseSettings):
     # secret no está definido, el gate de presupuesto LLM arranca de 0 en cada
     # corrida y el tope real del batch de facts es este tamaño de lote, no un
     # presupuesto acumulado (documentado, no un bug).
-    PLIEGO_FETCH_BATCH: int = 300
-    # Documentos por noche que pasan a ser buscables por palabras. Entran unos
-    # 100-150 al día; el resto del lote drena los 13.600 acumulados desde el
-    # 2026-09-28.
-    PLIEGO_CHUNK_BATCH: int = 2000
+    #
+    # El de descarga es holgado a propósito: quien corta la fase es su tope de
+    # reloj. Con 300, el 2026-12-25 los anuncios de TED que su cortafuegos
+    # rechaza ocupaban hasta 175 huecos cada noche, se extraían unos 100
+    # documentos y entraban unos 300: la cola (162.000) no podía bajar.
+    PLIEGO_FETCH_BATCH: int = 10_000
+    # Descargas a la vez **por plataforma** (PLACSP, la catalana, TED…): cada una
+    # tiene su propia cola y su circuito. Bajo a propósito: el cortafuegos de
+    # PLACSP rechazó casi todo del 3 al 15 de noviembre de 2026.
+    PLIEGO_FETCH_HILOS: int = 3
+    # Documentos por noche que pasan a ser buscables por palabras: los que se
+    # descargan más los acumulados. También lo corta su tope de reloj.
+    PLIEGO_CHUNK_BATCH: int = 5000
     PLIEGO_EMBED_BATCH: int = 100
     PLIEGO_FACTS_BATCH: int = 25
     # Tope de reloj por fase del mismo job, en segundos (0 = sin tope). El lote

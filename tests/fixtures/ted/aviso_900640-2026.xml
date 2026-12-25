@@ -1,0 +1,345 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<ContractNotice xmlns="urn:oasis:names:specification:ubl:schema:xsd:ContractNotice-2" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:efac="http://data.europa.eu/p27/eforms-ubl-extension-aggregate-components/1" xmlns:efbc="http://data.europa.eu/p27/eforms-ubl-extension-basic-components/1" xmlns:efext="http://data.europa.eu/p27/eforms-ubl-extensions/1" xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2">
+  <cac:TenderingProcess>
+    <cbc:ProcedureCode listName="procurement-procedure-type">open</cbc:ProcedureCode>
+    <cac:ProcessJustification>
+      <cbc:ProcessReasonCode listName="accelerated-procedure">false</cbc:ProcessReasonCode>
+    </cac:ProcessJustification>
+  </cac:TenderingProcess>
+  <cac:ProcurementProjectLot>
+    <cbc:ID schemeName="Lot">LOT-0001</cbc:ID>
+    <cac:TenderingTerms>
+      <ext:UBLExtensions>
+        <ext:UBLExtension>
+          <ext:ExtensionContent>
+            <efext:EformsExtension>
+              <efac:SelectionCriteria>
+                <cbc:TendererRequirementTypeCode listName="selection-criterion">slc-suit-reg-prof</cbc:TendererRequirementTypeCode>
+                <cbc:Description languageID="SPA">Estar prerregistrado en el ROLECE, y declarar que no ha habido modificaciones en los datos registrados</cbc:Description>
+                <cbc:CalculationExpressionCode listName="usage">used</cbc:CalculationExpressionCode>
+              </efac:SelectionCriteria>
+              <efac:SelectionCriteria>
+                <cbc:TendererRequirementTypeCode listName="selection-criterion">slc-stand-to-gen</cbc:TendererRequirementTypeCode>
+                <cbc:Description languageID="SPA">Cifra anual de negocio</cbc:Description>
+                <cbc:CalculationExpressionCode listName="usage">used</cbc:CalculationExpressionCode>
+              </efac:SelectionCriteria>
+              <efac:SelectionCriteria>
+                <cbc:TendererRequirementTypeCode listName="selection-criterion">slc-abil-ref-services</cbc:TendererRequirementTypeCode>
+                <cbc:Description languageID="SPA">Trabajos realizados</cbc:Description>
+                <cbc:CalculationExpressionCode listName="usage">used</cbc:CalculationExpressionCode>
+              </efac:SelectionCriteria>
+            </efext:EformsExtension>
+          </ext:ExtensionContent>
+        </ext:UBLExtension>
+      </ext:UBLExtensions>
+      <cac:TendererQualificationRequest>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="selection-criteria-source">epo-notice</cbc:TendererRequirementTypeCode>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-misrepresent</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Culpable de tergiversación,ocultación de información, incapacidad de proporcionar documentación requerida y obtención de información confidencial de este procedimiento </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-pmt-bre-ssc</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Impago de las cotizaciones a la Seguridad Social </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-part</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por participación en una organización criminal</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-terror</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por terrorismo o delitos vinculados con actividades terroristas</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-corrpt</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por corrupción</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-bre-env-law</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por delitos en materia de legislación ambiental </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-partic-confl</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Conflicto de intereses debido a su participación en este procedimiento de licitación</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-bre-soc-law</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por incumplimiento de obligaciones en legislación social</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-sitn-bankr</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Declaración de quiebra del proveedor </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-prep-confl</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Participación directa o indirecta en la preparación de este procedimiento de contratación </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-sitn-insolvency</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">No Disponer de la solvencia solicitada en el pliego </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-natl-bre-nat-law</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Motivos de exclusión puramente nacionales</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-laund</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por blanqueo de capital o financiación del terrorismo</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-pmt-bre-tax</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Impago de impuestos a los que estuviera obligado </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-bre-lab-law</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por incumplimientos de las obligaciones de legislación laboral </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-traffick</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por trabajo infantil y otras formas de trata de seres humanos</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-fraud</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado en firme por fraude</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-grounds-source">epo-notice</cbc:TendererRequirementTypeCode>
+        </cac:SpecificTendererRequirement>
+      </cac:TendererQualificationRequest>
+      <cac:TendererQualificationRequest>
+        <cbc:CompanyLegalFormCode listName="required">false</cbc:CompanyLegalFormCode>
+      </cac:TendererQualificationRequest>
+      <cac:TendererQualificationRequest>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="reserved-procurement">none</cbc:TendererRequirementTypeCode>
+        </cac:SpecificTendererRequirement>
+      </cac:TendererQualificationRequest>
+      <cac:AwardingTerms>
+        <cac:AwardingCriterion>
+          <cac:SubordinateAwardingCriterion>
+            <ext:UBLExtensions>
+              <ext:UBLExtension>
+                <ext:ExtensionContent>
+                  <efext:EformsExtension>
+                    <efac:AwardCriterionParameter>
+                      <efbc:ParameterCode listName="number-weight">poi-exa</efbc:ParameterCode>
+                      <efbc:ParameterNumeric>30</efbc:ParameterNumeric>
+                    </efac:AwardCriterionParameter>
+                    <efac:AwardCriterionParameter>
+                      <efbc:ParameterCode listName="number-weight">poi-exa</efbc:ParameterCode>
+                      <efbc:ParameterNumeric>21</efbc:ParameterNumeric>
+                    </efac:AwardCriterionParameter>
+                  </efext:EformsExtension>
+                </ext:ExtensionContent>
+              </ext:UBLExtension>
+            </ext:UBLExtensions>
+            <cbc:AwardingCriterionTypeCode listName="award-criterion-type">quality</cbc:AwardingCriterionTypeCode>
+            <cbc:Description languageID="SPA">Experiencia del Equipo de Trabajo. . Mejora del plazo de ejecución / suministro (Excepto Lotes 6 y 7). </cbc:Description>
+          </cac:SubordinateAwardingCriterion>
+          <cac:SubordinateAwardingCriterion>
+            <ext:UBLExtensions>
+              <ext:UBLExtension>
+                <ext:ExtensionContent>
+                  <efext:EformsExtension>
+                    <efac:AwardCriterionParameter>
+                      <efbc:ParameterCode listName="number-weight">poi-exa</efbc:ParameterCode>
+                      <efbc:ParameterNumeric>49</efbc:ParameterNumeric>
+                    </efac:AwardCriterionParameter>
+                  </efext:EformsExtension>
+                </ext:ExtensionContent>
+              </ext:UBLExtension>
+            </ext:UBLExtensions>
+            <cbc:AwardingCriterionTypeCode listName="award-criterion-type">price</cbc:AwardingCriterionTypeCode>
+            <cbc:Description languageID="SPA">Precio de la oferta. </cbc:Description>
+          </cac:SubordinateAwardingCriterion>
+        </cac:AwardingCriterion>
+      </cac:AwardingTerms>
+    </cac:TenderingTerms>
+    <cac:TenderingProcess>
+      <cac:TenderSubmissionDeadlinePeriod>
+        <cbc:EndDate>2027-01-25+01:00</cbc:EndDate>
+        <cbc:EndTime>14:00:00+01:00</cbc:EndTime>
+      </cac:TenderSubmissionDeadlinePeriod>
+    </cac:TenderingProcess>
+    <cac:ProcurementProject>
+      <cbc:ID schemeName="ID_LOTE">1</cbc:ID>
+      <cbc:Name languageID="SPA">Lote 1. Elaboración de documentos técnicos y/o una o varias partes de los documentos que componen los proyectos correspondientes al área de estructuras.</cbc:Name>
+      <cac:RequestedTenderTotal>
+        <cbc:EstimatedOverallContractAmount currencyID="EUR">2560000</cbc:EstimatedOverallContractAmount>
+      </cac:RequestedTenderTotal>
+      <cac:MainCommodityClassification>
+        <cbc:ItemClassificationCode listName="cpv">71312000</cbc:ItemClassificationCode>
+      </cac:MainCommodityClassification>
+    </cac:ProcurementProject>
+  </cac:ProcurementProjectLot>
+  <cac:ProcurementProjectLot>
+    <cbc:ID schemeName="Lot">LOT-0002</cbc:ID>
+    <cac:TenderingTerms>
+      <ext:UBLExtensions>
+        <ext:UBLExtension>
+          <ext:ExtensionContent>
+            <efext:EformsExtension>
+              <efac:SelectionCriteria>
+                <cbc:TendererRequirementTypeCode listName="selection-criterion">slc-suit-reg-prof</cbc:TendererRequirementTypeCode>
+                <cbc:Description languageID="SPA">Estar prerregistrado en el ROLECE, y declarar que no ha habido modificaciones en los datos registrados</cbc:Description>
+                <cbc:CalculationExpressionCode listName="usage">used</cbc:CalculationExpressionCode>
+              </efac:SelectionCriteria>
+              <efac:SelectionCriteria>
+                <cbc:TendererRequirementTypeCode listName="selection-criterion">slc-stand-to-gen</cbc:TendererRequirementTypeCode>
+                <cbc:Description languageID="SPA">Cifra anual de negocio</cbc:Description>
+                <cbc:CalculationExpressionCode listName="usage">used</cbc:CalculationExpressionCode>
+              </efac:SelectionCriteria>
+              <efac:SelectionCriteria>
+                <cbc:TendererRequirementTypeCode listName="selection-criterion">slc-abil-ref-services</cbc:TendererRequirementTypeCode>
+                <cbc:Description languageID="SPA">Trabajos realizados</cbc:Description>
+                <cbc:CalculationExpressionCode listName="usage">used</cbc:CalculationExpressionCode>
+              </efac:SelectionCriteria>
+            </efext:EformsExtension>
+          </ext:ExtensionContent>
+        </ext:UBLExtension>
+      </ext:UBLExtensions>
+      <cac:TendererQualificationRequest>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="selection-criteria-source">epo-notice</cbc:TendererRequirementTypeCode>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-misrepresent</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Culpable de tergiversación,ocultación de información, incapacidad de proporcionar documentación requerida y obtención de información confidencial de este procedimiento </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-pmt-bre-ssc</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Impago de las cotizaciones a la Seguridad Social </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-part</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por participación en una organización criminal</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-terror</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por terrorismo o delitos vinculados con actividades terroristas</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-corrpt</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por corrupción</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-bre-env-law</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por delitos en materia de legislación ambiental </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-partic-confl</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Conflicto de intereses debido a su participación en este procedimiento de licitación</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-bre-soc-law</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por incumplimiento de obligaciones en legislación social</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-sitn-bankr</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Declaración de quiebra del proveedor </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-prep-confl</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Participación directa o indirecta en la preparación de este procedimiento de contratación </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-sitn-insolvency</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">No Disponer de la solvencia solicitada en el pliego </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-natl-bre-nat-law</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Motivos de exclusión puramente nacionales</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-laund</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por blanqueo de capital o financiación del terrorismo</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-pmt-bre-tax</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Impago de impuestos a los que estuviera obligado </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-mis-bre-lab-law</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por incumplimientos de las obligaciones de legislación laboral </cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-traffick</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado por trabajo infantil y otras formas de trata de seres humanos</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-ground">exg-crim-fraud</cbc:TendererRequirementTypeCode>
+          <cbc:Description languageID="SPA">Condenado en firme por fraude</cbc:Description>
+        </cac:SpecificTendererRequirement>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="exclusion-grounds-source">epo-notice</cbc:TendererRequirementTypeCode>
+        </cac:SpecificTendererRequirement>
+      </cac:TendererQualificationRequest>
+      <cac:TendererQualificationRequest>
+        <cbc:CompanyLegalFormCode listName="required">false</cbc:CompanyLegalFormCode>
+      </cac:TendererQualificationRequest>
+      <cac:TendererQualificationRequest>
+        <cac:SpecificTendererRequirement>
+          <cbc:TendererRequirementTypeCode listName="reserved-procurement">none</cbc:TendererRequirementTypeCode>
+        </cac:SpecificTendererRequirement>
+      </cac:TendererQualificationRequest>
+      <cac:AwardingTerms>
+        <cac:AwardingCriterion>
+          <cac:SubordinateAwardingCriterion>
+            <ext:UBLExtensions>
+              <ext:UBLExtension>
+                <ext:ExtensionContent>
+                  <efext:EformsExtension>
+                    <efac:AwardCriterionParameter>
+                      <efbc:ParameterCode listName="number-weight">poi-exa</efbc:ParameterCode>
+                      <efbc:ParameterNumeric>30</efbc:ParameterNumeric>
+                    </efac:AwardCriterionParameter>
+                    <efac:AwardCriterionParameter>
+                      <efbc:ParameterCode listName="number-weight">poi-exa</efbc:ParameterCode>
+                      <efbc:ParameterNumeric>21</efbc:ParameterNumeric>
+                    </efac:AwardCriterionParameter>
+                  </efext:EformsExtension>
+                </ext:ExtensionContent>
+              </ext:UBLExtension>
+            </ext:UBLExtensions>
+            <cbc:AwardingCriterionTypeCode listName="award-criterion-type">quality</cbc:AwardingCriterionTypeCode>
+            <cbc:Description languageID="SPA">Experiencia del Equipo de Trabajo. . Mejora del plazo de ejecución / suministro (Excepto Lotes 6 y 7). </cbc:Description>
+          </cac:SubordinateAwardingCriterion>
+          <cac:SubordinateAwardingCriterion>
+            <ext:UBLExtensions>
+              <ext:UBLExtension>
+                <ext:ExtensionContent>
+                  <efext:EformsExtension>
+                    <efac:AwardCriterionParameter>
+                      <efbc:ParameterCode listName="number-weight">poi-exa</efbc:ParameterCode>
+                      <efbc:ParameterNumeric>49</efbc:ParameterNumeric>
+                    </efac:AwardCriterionParameter>
+                  </efext:EformsExtension>
+                </ext:ExtensionContent>
+              </ext:UBLExtension>
+            </ext:UBLExtensions>
+            <cbc:AwardingCriterionTypeCode listName="award-criterion-type">price</cbc:AwardingCriterionTypeCode>
+            <cbc:Description languageID="SPA">Precio de la oferta. </cbc:Description>
+          </cac:SubordinateAwardingCriterion>
+        </cac:AwardingCriterion>
+      </cac:AwardingTerms>
+    </cac:TenderingTerms>
+    <cac:TenderingProcess>
+      <cac:TenderSubmissionDeadlinePeriod>
+        <cbc:EndDate>2027-01-25+01:00</cbc:EndDate>
+        <cbc:EndTime>14:00:00+01:00</cbc:EndTime>
+      </cac:TenderSubmissionDeadlinePeriod>
+    </cac:TenderingProcess>
+    <cac:ProcurementProject>
+      <cbc:ID schemeName="ID_LOTE">10</cbc:ID>
+      <cbc:Name languageID="SPA">Lote 10. El objeto de este lote es la elaboración de documentos técnicos a incluir en proyectos de infraestructuras de defensa contra incendios.</cbc:Name>
+      <cac:RequestedTenderTotal>
+        <cbc:EstimatedOverallContractAmount currencyID="EUR">412800</cbc:EstimatedOverallContractAmount>
+      </cac:RequestedTenderTotal>
+      <cac:MainCommodityClassification>
+        <cbc:ItemClassificationCode listName="cpv">71317100</cbc:ItemClassificationCode>
+      </cac:MainCommodityClassification>
+    </cac:ProcurementProject>
+  </cac:ProcurementProjectLot>
+</ContractNotice>

@@ -191,6 +191,45 @@ class TestOcr:
         assert all(p.ocr is True for p in paginas)
         assert FRASE in paginas[0].texto
 
+    @staticmethod
+    def _casi_todo_escaneado(monkeypatch, ocr) -> list[df.PaginaExtraida]:
+        """Tres páginas en blanco y la hoja de firma, que sí trae texto."""
+        lecturas = iter([["", "", "", "Firmado por el alcalde"], ocr])
+        monkeypatch.setattr(df, "_extract_pdf_pages", lambda _datos: next(lecturas))
+        monkeypatch.setattr(df, "_ocr_pdf", lambda _datos: None if ocr is None else b"%PDF-ocr")
+        return _extract_paginas(b"%PDF-1.4", CONTENT_TYPE_PDF)
+
+    def test_un_escaneado_con_hoja_de_firma_lee_por_ocr_solo_lo_vacio(self, monkeypatch):
+        paginas = self._casi_todo_escaneado(
+            monkeypatch, ["Clausula uno", "Clausula dos", "Clausula tres", "F1rmado p0r"]
+        )
+        assert [p.texto for p in paginas] == [
+            "Clausula uno",
+            "Clausula dos",
+            "Clausula tres",
+            "Firmado por el alcalde",
+        ]
+        assert [p.ocr for p in paginas] == [True, True, True, False]
+
+    @pytest.mark.parametrize("ocr", [None, ["solo una"]])
+    def test_si_ese_ocr_no_sirve_se_queda_lo_que_habia(self, monkeypatch, ocr):
+        """Sin OCR, o con otro número de páginas (descuadraría las citas)."""
+        paginas = self._casi_todo_escaneado(monkeypatch, ocr)
+        assert [p.texto for p in paginas] == ["", "", "", "Firmado por el alcalde"]
+
+    def test_unas_pocas_paginas_en_blanco_no_mandan_el_pdf_al_ocr(self, monkeypatch):
+        monkeypatch.setattr(df, "_extract_pdf_pages", lambda _datos: ["Portada del pliego", ""])
+        monkeypatch.setattr(df, "_ocr_pdf", lambda _datos: pytest.fail("no toca OCR"))
+        assert len(_extract_paginas(b"%PDF-1.4", CONTENT_TYPE_PDF)) == 2
+
+    def test_con_el_ocr_ocupado_la_fila_se_queda_pendiente(self, monkeypatch, tmp_path):
+        falso = tmp_path / "ocrmypdf-falso"
+        falso.write_text("")
+        monkeypatch.setattr(df.shutil, "which", lambda _nombre: str(falso))
+        monkeypatch.setenv("DOCUMENT_OCR_TIMEOUT_SECONDS", "0.01")
+        with df._OCR_LOCK, pytest.raises(df.ExtractorAusenteError, match="ocupado"):
+            df._ocr_pdf(b"%PDF-1.4")
+
     def test_sin_ocrmypdf_el_escaneado_degrada_al_error_de_siempre(self, monkeypatch):
         monkeypatch.setattr(df.shutil, "which", lambda _nombre: None)
         with pytest.raises(DocumentFetchError, match="sin texto extraíble"):
@@ -419,11 +458,11 @@ class TestExtractorAusente:
         )
         assert "CLAUSULAS ADMINISTRATIVAS" in texto  # el DOCX interno
 
-    def test_sin_pypdf_el_pdf_es_error_y_no_un_import_error(self, monkeypatch):
-        """pypdf se importa en diferido: si falta, quien extrae recibe el error
+    def test_sin_pypdfium2_el_pdf_es_error_y_no_un_import_error(self, monkeypatch):
+        """pypdfium2 se importa en diferido: si falta, quien extrae recibe el error
         del dominio (que ``fetch_and_extract`` sabe anotar), no un ImportError."""
-        _sin_dependencia(monkeypatch, "pypdf")
-        with pytest.raises(DocumentFetchError, match="pypdf no está instalado"):
+        _sin_dependencia(monkeypatch, "pypdfium2")
+        with pytest.raises(DocumentFetchError, match="pypdfium2 no está instalado"):
             df._extract_pdf_pages_local(b"%PDF-1.4", max_pages=1, max_text_chars=100)
 
     def test_un_extractor_ausente_sigue_siendo_unsupported(self):

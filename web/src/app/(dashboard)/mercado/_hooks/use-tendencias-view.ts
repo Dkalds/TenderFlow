@@ -112,8 +112,12 @@ export function useTendenciasView() {
   // La variación interanual la calcula el backend (365 días contra los 365
   // anteriores) y la deja en `null` cuando el año previo está incompleto. La
   // de aquí comparaba doce puntos contra una ventana más corta (ADR-014).
-  const yoyCount = trends?.variacion_licitaciones ?? null;
-  const yoyImporte = trends?.variacion_importe ?? null;
+  // Sin las fuentes comparadas tampoco se enseña: una API anterior a ese campo
+  // mezcla las que se añadieron por el camino, y la frase diría lo contrario.
+  const fuentesComparadas = trends?.fuentes_comparadas ?? [];
+  const hayComparacion = fuentesComparadas.length > 0;
+  const yoyCount = hayComparacion ? (trends?.variacion_licitaciones ?? null) : null;
+  const yoyImporte = hayComparacion ? (trends?.variacion_importe ?? null) : null;
 
   const cumulativeData = useMemo<CumulativePoint[]>(() => {
     const result: CumulativePoint[] = [];
@@ -151,6 +155,7 @@ export function useTendenciasView() {
     totalImporte,
     yoyCount,
     yoyImporte,
+    fuentesComparadas,
     forecast,
     forecastData,
     forecastLoading,

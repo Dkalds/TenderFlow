@@ -70,3 +70,11 @@ que envuelva pantallas o lo que importa la pantalla de login, leé
 [`.claude/rules/web-render.md`](../.claude/rules/web-render.md). Claude Code la
 carga sola al abrir los que enumera su cabecera; un contexto o un import nuevo en
 otro sitio pide leerla a mano.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
