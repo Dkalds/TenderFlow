@@ -27,6 +27,8 @@ export function TendenciasKpis({
   mesPico: MesPico | undefined;
   isLoading: boolean;
 }) {
+  // Mientras carga aún no se sabe si hay con qué comparar: no se da por perdido.
+  const sinComparar = (variacion: number | null) => variacion == null && !isLoading;
   return (
     <StatStrip columns={5}>
       <StatCell label="Licitaciones" value={formatNumber(totalCount)} loading={isLoading} />
@@ -34,14 +36,14 @@ export function TendenciasKpis({
       <StatCell
         label="Variación interanual (licitaciones)"
         value={yoyCount != null ? `${yoyCount >= 0 ? "+" : ""}${formatPercent(yoyCount)}` : EMPTY}
-        hint={yoyCount == null ? "Sin un año anterior comparable" : "Las mismas fuentes los dos años"}
+        hint={sinComparar(yoyCount) ?"Sin un año anterior comparable" : "Las mismas fuentes los dos años"}
         loading={isLoading}
       />
       <StatCell
         label="Variación interanual (importe)"
         value={yoyImporte != null ? `${yoyImporte >= 0 ? "+" : ""}${formatPercent(yoyImporte)}` : EMPTY}
         // Suma, no mediana: en 2026 veinte expedientes hacían un tercio del importe.
-        hint={yoyImporte == null ? "Sin un año anterior comparable" : "Un solo contrato puede moverla"}
+        hint={sinComparar(yoyImporte) ?"Sin un año anterior comparable" : "Un solo contrato puede moverla"}
         loading={isLoading}
       />
       <StatCell
