@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from datetime import datetime
 
 from observability.logging import get_logger
@@ -70,8 +71,24 @@ def _leer(ruta: str, token: str) -> bytes:
         return b"".join(response.iter_content())
 
 
-def ultimo_run(repo: str, workflow: str, *, token: str) -> datetime | None:
+#: Runs que mira :func:`ultimo_run` al buscar por job. Cada uno cuesta una
+#: petición, y se para en el primero que lo corrió.
+_RUNS_POR_JOB = 20
+
+
+def _corrio_job(repo: str, run_id: int, job: str, token: str) -> bool:
+    """Si ``job`` no se saltó en ese run. Un run en cola, aún sin jobs, cuenta."""
+    jobs = json.loads(_leer(f"repos/{repo}/actions/runs/{int(run_id)}/jobs", token))["jobs"]
+    return not jobs or any(j["name"] == job and j["conclusion"] != "skipped" for j in jobs)
+
+
+def ultimo_run(repo: str, workflow: str, *, token: str, job: str | None = None) -> datetime | None:
     """Cuándo se creó el run más reciente de ``workflow``, de cualquier evento y estado.
+
+    ``job`` (su ``name:``) busca el más reciente en el que ese job no se saltó,
+    para un workflow que elige uno por entrada: la API no dice con qué entradas
+    se lanzó un run. Si ninguno de los últimos ``_RUNS_POR_JOB`` lo corrió,
+    devuelve la fecha del más viejo de ellos: desde entonces, al menos, no corre.
 
     ``None`` si no se puede saber (sin token, argumentos que no encajan, fallo
     de red o un workflow sin ningún run). Nunca lanza, como :func:`dispatch_workflow`.
@@ -80,11 +97,17 @@ def ultimo_run(repo: str, workflow: str, *, token: str) -> datetime | None:
         log.warning("github_actions.ultimo_run_argumentos", repository=repo, workflow=workflow)
         return None
     try:
+        cuantos = _RUNS_POR_JOB if job else 1
         cuerpo = json.loads(
-            _leer(f"repos/{repo}/actions/workflows/{workflow}/runs?per_page=1", token)
+            _leer(f"repos/{repo}/actions/workflows/{workflow}/runs?per_page={cuantos}", token)
         )
         runs = cuerpo["workflow_runs"]
-        return datetime.fromisoformat(runs[0]["created_at"]) if runs else None
+        if not runs:
+            return None
+        elegido = runs[0]
+        if job:
+            elegido = next((r for r in runs if _corrio_job(repo, r["id"], job, token)), runs[-1])
+        return datetime.fromisoformat(elegido["created_at"])
     except Exception as exc:
         log.warning("github_actions.ultimo_run_failed", workflow=workflow, error=str(exc))
         return None
@@ -108,7 +131,9 @@ def workflow_activo(repo: str, workflow: str, *, token: str) -> bool | None:
     return str(estado) == "active"
 
 
-def dispatch_workflow(repo: str, workflow: str, *, ref: str, token: str) -> bool:
+def dispatch_workflow(
+    repo: str, workflow: str, *, ref: str, token: str, inputs: Mapping[str, str] | None = None
+) -> bool:
     """Encola ``workflow`` sobre ``ref``. ``True`` si GitHub aceptó la petición.
 
     Aceptar no es terminar: la API responde ``204`` en cuanto encola el run, y
@@ -122,6 +147,7 @@ def dispatch_workflow(repo: str, workflow: str, *, ref: str, token: str) -> bool
         workflow: Nombre del fichero dentro de ``.github/workflows/``.
         ref: Rama o tag cuyo YAML se ejecuta.
         token: Token con ``actions: write`` sobre ``repo``.
+        inputs: Entradas del ``workflow_dispatch``; sin ellas valen sus defaults.
     """
     if not token:
         log.info("github_actions.dispatch_sin_token", workflow=workflow)
@@ -141,7 +167,7 @@ def dispatch_workflow(repo: str, workflow: str, *, ref: str, token: str) -> bool
             "POST",
             f"repos/{repo}/actions/workflows/{workflow}/dispatches",
             headers={**_headers(token), "Content-Type": "application/json"},
-            body=json.dumps({"ref": ref}).encode(),
+            body=json.dumps({"ref": ref} | ({"inputs": dict(inputs)} if inputs else {})).encode(),
         ) as response:
             response.raise_for_status()
     except Exception as exc:
