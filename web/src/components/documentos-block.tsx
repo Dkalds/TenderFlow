@@ -2,6 +2,7 @@
 
 import { SectionTitle } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useFactSheetDocumentos } from "@/hooks/use-tender-fact-sheet";
 import type { DocumentoSummary } from "@/lib/api-types";
 import { documentosNuevos } from "@/lib/documento-nuevo";
@@ -103,7 +104,7 @@ export function DocumentosBlock({
   // Mismo hook que la ficha del expediente: compartían la clave
   // `["documentos", licitacionId]` con dos `queryFn` copiadas, que es la forma
   // en la que una de las dos deriva sin que nada avise.
-  const { data } = useFactSheetDocumentos(licitacionId);
+  const { data, isLoading } = useFactSheetDocumentos(licitacionId);
   // `licitacion.url` también la escribe quien publica: misma comprobación que los adjuntos.
   const fichaUrl = urlHttp(fichaCruda);
 
@@ -115,6 +116,21 @@ export function DocumentosBlock({
   // F5.1: el documento que llegó después del primer lote se marca «Nuevo»
   // siete días — es el que avisó la campana, y aquí es donde se busca.
   const nuevos = documentosNuevos(items);
+
+  // Sin la respuesta delante no se sabe si hay pliegos: no se niega que los haya.
+  if (!data && (isLoading || fichaUrl)) {
+    return (
+      <div className="mt-6 space-y-2">
+        <SectionTitle as="h3">Documentos</SectionTitle>
+        {isLoading ? (
+          <Skeleton className="h-5 w-2/3" />
+        ) : (
+          <p className="text-tf-meta text-muted-foreground">No se pudieron consultar los documentos.</p>
+        )}
+        {fichaUrl && <EnlaceFicha href={fichaUrl}>{textosFicha(fichaUrl).ver}</EnlaceFicha>}
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     if (!fichaUrl) {
@@ -139,6 +155,7 @@ export function DocumentosBlock({
   }
 
   const haySinPublicar = items.some((doc) => doc.sin_publicar);
+  const faltan = ["legal", "technical"].filter((tipo) => !items.some((doc) => doc.tipo === tipo));
 
   return (
     <div className="mt-6 space-y-3">
@@ -201,6 +218,12 @@ export function DocumentosBlock({
           );
         })}
       </ul>
+      {/* Puede estar entre los adicionales: se dice que no lo identificamos, no que falte. */}
+      {faltan.length > 0 && (
+        <p className="text-tf-meta text-muted-foreground">
+          Sin identificar entre los documentos: {faltan.map((tipo) => TIPO_LABELS[tipo]).join(" y ")}.
+        </p>
+      )}
       {fichaUrl && (
         <EnlaceFicha href={fichaUrl}>
           {/* Sin nada publicado todavía, «ver todos» prometería unos pliegos
