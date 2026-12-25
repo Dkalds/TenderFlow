@@ -59,6 +59,7 @@ function servir(listado: { items: unknown[]; total: number }) {
           prevision_trimestral: {},
           pursuits_won: 0,
           awarded_amount_eur: 0,
+          oportunidades_por_estado: [{ estado: "identified", n: 9, importe_eur: 4_000_000, sin_importe: 0 }],
         }),
       );
     }
@@ -117,6 +118,17 @@ describe("TableroView", () => {
         "1 oportunidad casa con los filtros; la tira de arriba es de toda la organización. El plazo solo cuenta las abiertas sin presentar.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("el importe de la fase es el de toda la organización: con filtros no se pinta", async () => {
+    servir({ items: [oportunidad(1, "Soporte SAP")], total: 1 });
+    montar(FILTROS_VACIOS);
+    expect((await screen.findByText(/en licitación/)).parentElement).toHaveTextContent(/^4/);
+    cleanup();
+
+    montar({ ...FILTROS_VACIOS, q: "SAP" });
+    await screen.findByText(/casa con los filtros/);
+    expect(screen.queryByText(/en licitación/)).not.toBeInTheDocument();
   });
 
   it("si el conjunto no cabe, lo dice en vez de presentar las que caben como todas", async () => {

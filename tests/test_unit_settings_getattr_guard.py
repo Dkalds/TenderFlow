@@ -58,9 +58,7 @@ _PAQUETES_DE_PRODUCCION: tuple[str, ...] = (
 # excluido a conciencia".
 _NO_PRODUCCION: frozenset[str] = frozenset(
     {
-        ".agents",
         ".claude",
-        ".codex",
         ".venv",
         "dashboard",
         "graphify-out",

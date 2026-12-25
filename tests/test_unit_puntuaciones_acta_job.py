@@ -108,6 +108,8 @@ def entorno() -> Iterator[_Entorno]:
             "services.rag.fact_sheet.ensure_documents_ready", return_value=dict(_ENSURE_OK)
         ) as ensure,
         patch("services.rag.fact_sheet._llamar_modelo", return_value=_respuesta()) as llamar,
+        # `_MODELO` no está en el catálogo: sin esto se relevaría si hay alguna key.
+        patch("llm.disponibilidad.modelo_servido", side_effect=lambda model: model),
     ):
         docs_cls.return_value.list_pages_by_licitacion.return_value = _paginas()
         docs_cls.return_value.list_by_licitacion.return_value = []
@@ -207,6 +209,14 @@ def test_encolar_sin_pendientes_no_hace_nada() -> None:
 
 
 # --- extraer_puntuaciones ----------------------------------------------------
+
+
+def test_extraer_usa_y_guarda_el_modelo_de_relevo(entorno: _Entorno) -> None:
+    with patch("llm.disponibilidad.modelo_servido", return_value="modelo-de-relevo"):
+        assert extraer_puntuaciones(_LIC, model=_MODELO) == "ok"
+
+    assert entorno.llamar.call_args.kwargs["model"] == "modelo-de-relevo"
+    assert _guardado(entorno)["model"] == "modelo-de-relevo"
 
 
 def test_extraer_ok_guarda_filas_con_cita(entorno: _Entorno) -> None:

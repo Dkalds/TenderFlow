@@ -182,13 +182,11 @@ def build_licitaciones_where(
     ``_base_filters`` aplica siempre al listado— para que lo que encabeza o
     abre una lista cuente lo que la lista enseña: el overview y sus tarjetas,
     el Resumen, el calendario de vencimientos y el Radar. Es **opt-in** y no la
-    base del constructor por dos razones. La primera es semántica: D23 dice
-    «presentación esconde; métrica cuenta», y las agregaciones de Mercado
-    (tendencias, geografía, órganos, tecnologías, CPV, forecast, tipos) y sus
-    drill-downs son métricas que siguen contando sobre el ámbito entero. La
-    segunda es física: esas agregaciones leen de ``idx_lic_analitica`` (v144)
-    por Index Only Scan, y el anti-join sobre ``id_externo`` —columna que el
-    índice no incluye— las devolvería al heap (``tests/test_v144_indices_analitica.py``).
+    base del constructor porque D23 dice «presentación esconde; métrica cuenta»:
+    las agregaciones de Mercado (tendencias, geografía, órganos, tecnologías,
+    CPV, forecast, tipos) y sus drill-downs son métricas que siguen contando
+    sobre el ámbito entero. El anti-join lee ``id_externo``, que
+    ``idx_lic_analitica`` incluye desde v199 (``tests/test_v144_indices_analitica.py``).
     """
 
     def col(name: str) -> str:

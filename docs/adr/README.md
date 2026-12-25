@@ -7,7 +7,7 @@ tags: [adr, indice, generado]
 
 Un ADR registra una decisión estructural que sigue rigiendo: qué se decidió, por
 qué y qué se descartó. Cuándo hace falta uno nuevo lo dice
-[AGENTS.md](../../AGENTS.md) §5 (post-flight, paso 3): cuando un cambio
+[AGENTS.md](../../AGENTS.md) §5 (paso 2): cuando un cambio
 contradice una decisión registrada aquí o un invariante de §3. Los RFC
 (propuestas que se discuten antes de implementarse) viven en
 [docs/rfc/](../rfc/README.md).

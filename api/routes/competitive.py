@@ -8,11 +8,12 @@ Caché de los agregados globales
 Renovaciones, bajas, cuota y HHI agregan ``adjudicaciones`` enteras y se
 recalculaban en cada petición, aunque su resultado no depende de quién
 pregunta: solo de los filtros. Se cachean igual que la analítica global de
-``/analytics/*`` (``/analytics/competitors`` es la hermana directa): 300 s,
-una entrada compartida por todos los usuarios (``user_scoped=False``) con los
-filtros en la clave, y sin invalidación explícita tras la ingesta — expiran
-por TTL, que es la política de ``shared/cache.py`` para las respuestas de
-endpoint. La autenticación (``_ctx``) se sigue resolviendo antes de mirar la
+``/analytics/*`` (``/analytics/competitors`` es la hermana directa): una
+entrada compartida por todos los usuarios (``user_scoped=False``) con los
+filtros en la clave, que vale hasta la siguiente ingesta (``hasta_ingesta``) y
+como mucho una hora. Las dos de renovaciones se quedan en 300 s: su riesgo de
+cambio lo escribe el scoring de ML, que no emite la señal de ingesta. La
+autenticación (``_ctx``) se sigue resolviendo antes de mirar la
 caché; solo queda fuera de la clave. Lo que depende del usuario (watchlist,
 batallas, socios) o de una empresa concreta (perfil, adjudicaciones) no se
 cachea aquí.
@@ -304,7 +305,7 @@ class WatchlistEmpresaStatus(BaseModel):
 
 
 @router.get("/bajas", summary="Baja media por empresa, órgano, CPV o CCAA")
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 async def get_bajas(
     group_by: str = Query("empresa", pattern="^(empresa|organo|cpv|ccaa)$"),
     min_contratos: int = Query(3, ge=1, le=100),
@@ -349,7 +350,7 @@ async def get_bajas(
 
 
 @router.get("/bajas/referencia", summary="Baja de referencia para un segmento")
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 async def get_baja_referencia(
     organo: str | None = Query(None, max_length=300),
     cpv: str | None = Query(None, max_length=8),
@@ -377,7 +378,7 @@ async def get_baja_referencia(
 
 
 @router.get("/cuota", summary="Cuota de mercado por empresa")
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 async def get_cuota(
     cpv: str | None = Query(None, max_length=8),
     ccaa: str | None = Query(None, max_length=50),
@@ -391,7 +392,7 @@ async def get_cuota(
 
 
 @router.get("/hhi", summary="Concentración HHI por segmento")
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 async def get_hhi(
     segment_by: str = Query("cpv", pattern="^(cpv|ccaa|organo|tecnologia)$"),
     min_contratos: int = Query(5, ge=1, le=100),

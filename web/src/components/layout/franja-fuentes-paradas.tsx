@@ -5,7 +5,8 @@ import type { Schemas } from "@/lib/api-types";
 import { formatDiaCorto } from "@/lib/utils";
 
 /**
- * Avisa de que una fuente ha dejado de publicar.
+ * Avisa de que una fuente lleva días sin datos nuevos. No dice que no publique:
+ * también pasa si la que falla es nuestra ingesta.
  *
  * «Actualizado hace…» es el máximo de todas las fuentes: con PLACSP congelado
  * y TED al día decía que todo iba bien. No se cierra: mientras dure, lo que se
@@ -23,7 +24,7 @@ export function FranjaFuentesParadas({ fuentes }: { fuentes: Schemas["FuentePara
       <p className="min-w-0 text-foreground">
         {fuentes.map((fuente) => (
           <span key={fuente.nombre} className="font-medium">
-            {fuente.nombre} no publica nada nuevo desde el {formatDiaCorto(new Date(fuente.ultimo_dato))}.{" "}
+            Los datos de {fuente.nombre} llegan hasta el {formatDiaCorto(new Date(fuente.ultimo_dato))}.{" "}
           </span>
         ))}
         <span className="text-muted-foreground">Pueden faltar licitaciones y cambios posteriores.</span>

@@ -37,12 +37,9 @@ testsuite/
 
 # ── Propias del repo ─────────────────────────────────────────────────────────
 # Skills de agentes: código de terceros fijado en `skills-lock.json` y copiado
-# byte a byte en cuatro árboles (`make check-agent-docs` exige la paridad), así
-# que no se puede anotar con `nosemgrep`. No forman parte del producto ni corren
+# byte a byte (`make check-agent-docs` verifica el hash), así que no se puede
+# anotar con `nosemgrep`. No forman parte del producto ni corren
 # en CI. El `live-browser.js` de impeccable dejaba 12 hallazgos bloqueantes
-# (`wildcard-postmessage-configuration`, 3 por copia) y `security.yml` en rojo
+# (`wildcard-postmessage-configuration`) y `security.yml` en rojo
 # (issue #470).
-.agents/skills/
 .claude/skills/
-.github/skills/
-.opencode/skills/

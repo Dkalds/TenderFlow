@@ -217,6 +217,11 @@ pasada de conector (`scraper/connectors/base.py`, `_post_ingestion`), antes del
 dedupe por referencia. En una fuente sin cursor arranca en el inicio de la
 pasada y no en el corpus entero, que habría encolado unas 9.300 marcas de golpe.
 
+*Nota del 2026-12-25.* Desde `v199`, `idx_lic_analitica` incluye `id_externo`,
+así que esconder duplicados ya no obliga a leer la tabla. La razón física de
+arriba deja de valer; la regla no cambia, porque se apoya en la semántica
+(«presentación esconde; métrica cuenta»).
+
 ### Por qué esta asimetría y no una regla única
 
 Porque los dos errores no cuestan lo mismo.

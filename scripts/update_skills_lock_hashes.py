@@ -1,9 +1,8 @@
 """Recalcula `verifiedHash` en skills-lock.json para cada skill instalado.
 
 Correlo tras instalar, actualizar o quitar deliberadamente un skill de
-`.agents/skills/` / `.claude/skills/`. `check_agent_docs.py::check_skill_trees`
-exige que ambos árboles sean idénticos y que el hash coincida con el contenido
-real — si cambiás un SKILL.md vendored y no corrés este script, el checker
+`.claude/skills/`. `check_agent_docs.py::check_skill_trees` exige que el hash
+coincida con el contenido real — si cambiás un SKILL.md vendored y no corrés este script, el checker
 falla con "cambió de contenido sin actualizar `verifiedHash`".
 
 No reproduce el `computedHash` que escribe la CLI externa `skills add` (algoritmo
@@ -21,7 +20,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-AGENTS_SKILLS = ROOT / ".agents/skills"
+SKILLS = ROOT / ".claude/skills"
 LOCK_PATH = ROOT / "skills-lock.json"
 
 
@@ -68,23 +67,9 @@ def main() -> int:
     skills = lock.get("skills", {})
     updated = 0
     for name in sorted(skills):
-        variants = skills[name].get("harnessVariants")
-        if isinstance(variants, dict):
-            # Variante por herramienta (ver check_agent_docs.check_harness_variants):
-            # un hash por árbol en vez de uno común.
-            for rel in sorted(variants):
-                variant_dir = ROOT / rel / name
-                if not (variant_dir / "SKILL.md").exists():
-                    print(f"WARN  {name}: no está instalado en {rel}/, se omite")
-                    continue
-                new_hash = combined_hash(tree_hashes(variant_dir))
-                if variants[rel] != new_hash:
-                    variants[rel] = new_hash
-                    updated += 1
-            continue
-        skill_dir = AGENTS_SKILLS / name
+        skill_dir = SKILLS / name
         if not (skill_dir / "SKILL.md").exists():
-            print(f"WARN  {name}: no está instalado en .agents/skills/, se omite")
+            print(f"WARN  {name}: no está instalado en .claude/skills/, se omite")
             continue
         new_hash = combined_hash(tree_hashes(skill_dir))
         if skills[name].get("verifiedHash") != new_hash:
