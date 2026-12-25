@@ -38,6 +38,17 @@ class LoteRow(TypedDict):
     importe: float | None
 
 
+class RetencionHistoricaRow(TypedDict):
+    """Una fila de :meth:`PrediccionesRepository.historico_retencion`."""
+
+    licitacion_id: str
+    empresa_id: int
+    #: 0 cuando sirvió la línea base.
+    model_version: int
+    prob_retencion: float
+    computed_at: str
+
+
 class PrediccionRow(TypedDict):
     """Una fila de ``predicciones_baja`` (:meth:`PrediccionesRepository.prediccion_materializada`)."""
 
@@ -313,6 +324,39 @@ class PrediccionesRepository:
             )
             purgadas = int(getattr(cur, "rowcount", 0) or 0)
         return {"escritas": len(filas), "purgadas": purgadas}
+
+    def registrar_retencion(
+        self, filas: list[tuple[str, int, float, float, int | None, str]]
+    ) -> None:
+        """Guarda en el histórico (v201) las predicciones que aún no están.
+
+        Recibe las mismas filas que :meth:`guardar_retencion`. Solo entra la
+        primera de cada expediente, empresa y versión, así que repetir la
+        corrida no cambia nada. El baseline va con versión 0.
+        """
+        if not filas:
+            return
+        with connect() as c:
+            c.executemany(
+                "INSERT INTO predicciones_retencion_historico "
+                "(licitacion_id, empresa_id, model_version, prob_retencion, computed_at) "
+                "VALUES (%s, %s, %s, %s, %s) "
+                "ON CONFLICT (licitacion_id, empresa_id, model_version) DO NOTHING",
+                [(lic, emp, version or 0, prob, en) for lic, emp, prob, _, version, en in filas],
+            )
+
+    def historico_retencion(self, licitacion_ids: list[str]) -> list[RetencionHistoricaRow]:
+        """Predicciones guardadas de esos expedientes, de la más antigua a la más reciente."""
+        if not licitacion_ids:
+            return []
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT licitacion_id, empresa_id, model_version, prob_retencion, computed_at "
+                "FROM predicciones_retencion_historico WHERE licitacion_id = ANY(%s) "
+                "ORDER BY computed_at",
+                (licitacion_ids,),
+            )
+            return typed_rows(RetencionHistoricaRow, rows_to_dicts(cur))
 
     # ── Lecturas por lote (S3.1) ─────────────────────────────────────────────
     # El expediente no es la unidad sobre la que se puja: el lote lo es

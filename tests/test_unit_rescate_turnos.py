@@ -48,7 +48,9 @@ def _rescatar(
     """Corre el rescate con 5 h de umbral por workflow; devuelve (ok, workflows relanzados)."""
     with (
         patch.object(rescate_turnos, "workflow_activo", return_value=activo),
-        patch.object(rescate_turnos, "ultimo_run", side_effect=lambda _r, wf, token: ultimos[wf]),
+        patch.object(
+            rescate_turnos, "ultimo_run", side_effect=lambda _r, wf, token, job: ultimos[wf]
+        ),
         patch.object(rescate_turnos, "dispatch_workflow", return_value=despacha) as dispatch,
     ):
         ok = rescate_turnos.rescatar(
@@ -124,9 +126,55 @@ def test_solo_rescata_workflows_programados() -> None:
     rescatados = [argumento.partition("=")[0] for argumento in _paso()["run"].split()[3:]]
 
     assert rescatados
-    for nombre in rescatados:
+    for turno in rescatados:
+        nombre = turno.partition(":")[0]
         disparadores = yaml.safe_load((_WORKFLOWS / nombre).read_text(encoding="utf-8"))[True]
         assert "schedule" in disparadores, nombre  # `True` es la clave `on:` en PyYAML
+
+
+def test_cada_entrenamiento_programado_se_rescata_por_su_modelo() -> None:
+    """Un cron por modelo en el mismo fichero: todos los que lo tienen están en
+    el comando, y el nombre de job con el que se buscan sus runs es el del YAML."""
+    entrenar = yaml.safe_load((_WORKFLOWS / "ml-entrenar.yml").read_text(encoding="utf-8"))
+    programados = {
+        modelo: job["name"]
+        for modelo, job in entrenar["jobs"].items()
+        if "github.event.schedule" in job["if"]
+    }
+
+    assert programados == rescate_turnos._JOB_POR_MODELO
+    assert {f"ml-entrenar.yml:{modelo}" for modelo in programados} <= {
+        argumento.partition("=")[0] for argumento in _paso()["run"].split()[3:]
+    }
+
+
+def test_relanza_solo_el_modelo_que_perdio_su_turno() -> None:
+    """Lo del 2026-12: `predictivos` se lanzó a mano y tapaba a `tecnologias`,
+    que comparte fichero y no corría desde noviembre."""
+    ultimos = {
+        rescate_turnos._JOB_POR_MODELO["predictivos"]: _AHORA - timedelta(days=2),
+        rescate_turnos._JOB_POR_MODELO["tecnologias"]: _AHORA - timedelta(days=35),
+    }
+    with (
+        patch.object(rescate_turnos, "workflow_activo", return_value=True),
+        patch.object(
+            rescate_turnos, "ultimo_run", side_effect=lambda _r, _wf, token, job: ultimos[job]
+        ),
+        patch.object(rescate_turnos, "dispatch_workflow", return_value=True) as dispatch,
+    ):
+        assert rescate_turnos.rescatar(
+            rescate_turnos._umbrales(
+                ["ml-entrenar.yml:predictivos=792", "ml-entrenar.yml:tecnologias=792"]
+            ),
+            repo="Dkalds/TenderFlow",
+            ref="master",
+            token="t0k3n",
+            ahora=lambda: _AHORA,
+        )
+
+    (llamada,) = dispatch.call_args_list
+    assert llamada.args == ("Dkalds/TenderFlow", "ml-entrenar.yml")
+    assert llamada.kwargs["inputs"] == {"modelo": "tecnologias"}
 
 
 def test_el_paso_del_workflow_arranca_con_solo_el_entorno_que_declara(tmp_path: Path) -> None:
@@ -181,7 +229,9 @@ def test_main_lee_los_umbrales_y_el_entorno_de_actions(monkeypatch) -> None:
     }
 
 
-@pytest.mark.parametrize("argumento", ["scrape-daily.yml", "=5", "scrape-daily.yml="])
+@pytest.mark.parametrize(
+    "argumento", ["scrape-daily.yml", "=5", "scrape-daily.yml=", "ml-entrenar.yml:otro=5"]
+)
 def test_un_argumento_sin_umbral_aborta(argumento: str) -> None:
     with pytest.raises(SystemExit):
         rescate_turnos.main([argumento])

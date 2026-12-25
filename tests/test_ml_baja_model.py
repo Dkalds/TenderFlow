@@ -27,11 +27,16 @@ def db(tmp_db):
 
 
 def _sembrar_historico(c, n_meses=14, por_mes=8):
-    """Histórico sintético: órgano A baja ~10%, órgano B ~25%, con ruido."""
+    """Histórico sintético: órgano A baja ~10%, órgano B ~25%, con ruido.
+
+    Se adjudica diez días después de publicar, como un expediente abierto: los
+    publicados ya adjudicados no cuentan para validar ni para calibrar.
+    """
     i = 0
     for mes in range(n_meses):
         yyyy, mm = divmod(mes, 12)
         fecha = f"{2025 + yyyy}-{mm + 1:02d}-15"
+        adjudicada = f"{2025 + yyyy}-{mm + 1:02d}-25"
         for k in range(por_mes):
             organo = "Organo A" if k % 2 == 0 else "Organo B"
             base = 0.10 if organo == "Organo A" else 0.25
@@ -48,7 +53,7 @@ def _sembrar_historico(c, n_meses=14, por_mes=8):
                 "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
                 " fecha_adjudicacion, n_ofertas_recibidas, fecha_extraccion) "
                 "VALUES (%s, 'Empresa X', %s, %s, 3, CURRENT_TIMESTAMP)",
-                (f"H{i}", importe * (1 - baja), fecha),
+                (f"H{i}", importe * (1 - baja), adjudicada),
             )
             i += 1
     return i
@@ -1401,10 +1406,33 @@ def test_artefacto_sin_offset_por_lado_usa_el_simetrico_en_los_dos():
 
 
 def test_el_candidato_se_compara_con_la_activa_sobre_el_mismo_valid(db, monkeypatch, tmp_path):
-    """Sobre el mismo dataset la huella coincide y la activa se mide en el
-    bloque de validación del candidato. Un candidato que no la mejora no pasa."""
+    """La activa se reajustó con todo lo adjudicado hasta su día, así que se
+    compara solo sobre lo posterior, y contra el candidato ajustado con lo mismo
+    que ella vio. Un candidato que no la mejora no pasa."""
     from db.database import connect
     from db.model_registry import activate_version
+
+    _entrenar_barato(monkeypatch)
+    with connect() as c:
+        _sembrar_historico(c)
+
+    primero = entrenar(hasta="2025-09-30", activar=False, model_path=tmp_path / "a.pkl")
+    activate_version(MODEL_NAME, primero["version"])
+    segundo = entrenar(activar=False, model_path=tmp_path / "b.pkl")
+
+    assert segundo["n_por_fuente"] == {"placsp": segundo["n_dataset"]}
+    assert segundo["version_activa"] == primero["version"]
+    # Octubre de 2025 a febrero de 2026, ocho por mes: lo que la activa no vio.
+    assert segundo["n_comparacion_activa"] == 40
+    # Mismo dato, mismo entrenamiento determinista: no mejora a la activa.
+    assert segundo["mejora_sobre_activa"] == pytest.approx(0.0, abs=1e-9)
+    assert segundo["cumple_criterios"] is False
+    assert "no mejora a la versión activa" in segundo["promotion_reason"]
+
+
+def test_sin_adjudicaciones_posteriores_a_la_activa_no_se_promociona(db, monkeypatch, tmp_path):
+    from db.database import connect
+    from db.model_registry import activate_version, list_versions
 
     _entrenar_barato(monkeypatch)
     with connect() as c:
@@ -1415,9 +1443,127 @@ def test_el_candidato_se_compara_con_la_activa_sobre_el_mismo_valid(db, monkeypa
     segundo = entrenar(activar=False, model_path=tmp_path / "b.pkl")
 
     assert segundo["dataset_sha256"] == primero["dataset_sha256"]
-    assert segundo["n_por_fuente"] == {"placsp": segundo["n_dataset"]}
-    assert segundo["version_activa"] == primero["version"]
-    # Mismo dato, mismo entrenamiento determinista: no mejora a la activa.
-    assert segundo["mejora_sobre_activa"] == pytest.approx(0.0, abs=1e-9)
-    assert segundo["cumple_criterios"] is False
-    assert "no mejora a la versión activa" in segundo["promotion_reason"]
+    assert "mejora_sobre_activa" not in segundo
+    notas = {v["version"]: v["notes"] for v in list_versions(MODEL_NAME)}
+    assert "sin comparar con la activa: solo 0 pares" in notas[segundo["version"]]
+    assert "no se pudo comparar con la versión activa" in segundo["promotion_reason"]
+
+
+@pytest.mark.parametrize("incompatible", [True, False])
+def test_no_poder_comparar_con_la_activa_se_ve_en_el_registro(
+    db, monkeypatch, tmp_path, incompatible
+):
+    """Un artefacto que esta instalación no sabe leer no se sirve: se anota y no
+    bloquea. Un fallo cualquiera bloquea, porque la activa puede estar sana.
+    Antes los dos acababan en un warning del log."""
+    from db.database import connect
+    from db.model_registry import activate_version, list_versions
+    from shared.model_integrity import ArtefactoIncompatible
+
+    _entrenar_barato(monkeypatch)
+    with connect() as c:
+        _sembrar_historico(c)
+    primero = entrenar(activar=False, model_path=tmp_path / "a.pkl")
+    activate_version(MODEL_NAME, primero["version"])
+
+    def _revienta(*_args, **_kwargs):
+        raise (ArtefactoIncompatible if incompatible else ValueError)("roto")
+
+    monkeypatch.setattr(BajaModel, "load", _revienta)
+    segundo = entrenar(activar=False, model_path=tmp_path / "b.pkl")
+
+    bloquea = "no se pudo comparar con la versión activa" in segundo["promotion_reason"]
+    assert bloquea is not incompatible
+    nota = {v["version"]: v["notes"] for v in list_versions(MODEL_NAME)}[segundo["version"]]
+    esperado = "artefacto_incompatible" if incompatible else "error: ValueError"
+    assert f"sin comparar con la activa: {esperado}" in nota
+
+
+# ---------------------------------------------------------------------------
+# Población servida: se valida y calibra con lo que estaba abierto al publicarse
+# ---------------------------------------------------------------------------
+
+
+def _mitad_ya_adjudicadas() -> tuple[list[FilaDataset], dict[str, str]]:
+    """Las filas de índice impar aparecen publicadas ya adjudicadas."""
+    filas, fechas_label = _dataset_publicacion_vs_adjudicacion(por_mes=20, retardo_meses=1)
+    for i, fila in enumerate(filas):
+        if i % 2:
+            fechas_label[fila.licitacion_id] = fila.fecha
+    return filas, fechas_label
+
+
+def test_los_folds_validan_solo_con_expedientes_abiertos_al_publicarse():
+    from services.ml.baja_model import _folds_rolling
+
+    filas, fechas_label = _mitad_ya_adjudicadas()
+    folds = _folds_rolling(filas, 6, 3, fechas_label)
+
+    assert len(folds) == 3
+    for train, valid in folds:
+        assert all(fechas_label[f.licitacion_id] > f.fecha for f in valid)
+        # El train sí las usa: quitarlas no mejoraba el error.
+        assert any(fechas_label[f.licitacion_id] == f.fecha for f in train)
+
+
+def test_la_calibracion_conformal_usa_la_misma_poblacion():
+    from services.ml.baja_model import _folds_rolling, _separar_calibracion
+
+    filas, fechas_label = _mitad_ya_adjudicadas()
+    train, valid = _folds_rolling(filas, 6, 3, fechas_label)[-1]
+    ajuste, calibracion = _separar_calibracion(
+        train, valid, valid_meses=6, fechas_label=fechas_label, usar_conformal=True
+    )
+
+    assert len(ajuste) < len(train)
+    assert calibracion
+    assert all(fechas_label[f.licitacion_id] > f.fecha for f in calibracion)
+
+
+def test_validar_fuera_de_la_poblacion_servida_no_promociona(db, monkeypatch, tmp_path):
+    from db.database import connect
+
+    _entrenar_barato(monkeypatch)
+    with connect() as c:
+        _sembrar_historico(c)
+        c.execute(
+            "UPDATE adjudicaciones SET fecha_adjudicacion = l.fecha_publicacion "
+            "FROM licitaciones l WHERE l.id_externo = licitacion_id"
+        )
+
+    resumen = entrenar(activar=False, model_path=tmp_path / "baja.pkl")
+
+    assert resumen["cumple_criterios"] is False
+    assert "validación fuera de la población servida" in resumen["promotion_reason"]
+
+
+def test_el_modelo_que_se_guarda_se_reajusta_con_todo_el_historico(db, monkeypatch, tmp_path):
+    """El bloque de validación y el de calibración —el año más reciente— no
+    entraban en el modelo servido."""
+    from pathlib import Path
+
+    from db.database import connect
+    from db.model_registry import list_versions
+
+    _entrenar_barato(monkeypatch)
+    with connect() as c:
+        _sembrar_historico(c)
+    ajustes: list[int] = []
+    original = baja_model_mod._ajustar
+
+    def _espia(filas, **kwargs):
+        ajustes.append(len(filas))
+        return original(filas, **kwargs)
+
+    monkeypatch.setattr(baja_model_mod, "_ajustar", _espia)
+    resumen = entrenar(activar=False, model_path=tmp_path / "baja.pkl")
+
+    assert resumen["n_train"] < resumen["n_dataset"]
+    assert ajustes == [resumen["n_train"], resumen["n_dataset"]]
+    assert resumen["n_train_servido"] == resumen["n_dataset"]
+    assert list_versions(MODEL_NAME)[0]["trained_on_n_samples"] == resumen["n_dataset"]
+    guardado = BajaModel.load(Path(resumen["path"]))
+    # Los offsets siguen siendo los aprendidos fuera de muestra.
+    assert guardado.offsets_conformal == pytest.approx(
+        (resumen["conformal_offset_inf"], resumen["conformal_offset_sup"]), abs=1e-5
+    )

@@ -440,6 +440,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _ML,
         "Probabilidad de retención de cada adjudicatario por licitación.",
     ),
+    (
+        "predicciones_retencion_historico",
+        _V,
+        _ML,
+        "Primera probabilidad de retención que dio cada versión del modelo (0 = línea base).",
+    ),
     ("asistente_feedback", _V, _ML, "Votos de utilidad sobre las respuestas del asistente."),
     ("tasas_anulacion_organo", _V, _ML, "Tasa de anulación de expedientes por órgano y CPV."),
     ("tecnologias_keywords", _V, _ML, "Palabras clave que definen cada tecnología."),

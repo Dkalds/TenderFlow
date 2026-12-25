@@ -300,7 +300,7 @@ def test_tech_signal_merge_deja_las_reparaciones_en_ops_events():
         "licitaciones_reparadas": 2,
     }
     with (
-        patch("services.tech_signal.deshacer_palabras_clave_vetadas", return_value=0),
+        patch("services.tech_signal.deshacer_etiquetas_vetadas", return_value=0),
         patch("services.tech_signal.merge_doc_signals", return_value=resultado) as merge,
         patch.object(pipeline_runs, "record_event") as record,
     ):
@@ -327,7 +327,7 @@ def test_tech_signal_merge_sigue_si_falla_deshacer_las_vetadas():
 
     with (
         patch(
-            "services.tech_signal.deshacer_palabras_clave_vetadas",
+            "services.tech_signal.deshacer_etiquetas_vetadas",
             side_effect=RuntimeError("statement timeout"),
         ),
         patch(
