@@ -186,7 +186,7 @@ actualiza.
 
 Al arrancar, el hook `session_start_contexto.py` dice qué le falta al checkout
 y qué PR y ramas hay vivos. Lo que sigue es el porqué de cada aviso, para quien
-no lo recibe (Codex sin hooks, un subagente) o quiere entenderlo.
+no lo recibe (un subagente) o quiere entenderlo.
 
 **Un worktree nuevo no trae nada instalado.** Ni `.venv`, ni `.env`, ni
 `web/node_modules`: los tres están fuera de git.

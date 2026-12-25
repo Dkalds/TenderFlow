@@ -32,9 +32,6 @@ AJENOS = (
     ".venv/",
     "node_modules/",
     ".claude/skills/",
-    ".agents/skills/",
-    ".github/skills/",
-    ".opencode/skills/",
     "graphify-out/",
 )
 _COMANDO = re.compile(r"<command-name>/?([\w:.-]+)</command-name>")

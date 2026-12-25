@@ -449,8 +449,7 @@ emojis ni Sparkles (D5).
 
 ## Skills de diseño: cuál usar y qué no aplica
 
-Las skills viven en `.claude/skills/` (Claude Code) y en su copia
-`.agents/skills/` (resto de herramientas); el inventario está en
+Las skills viven en `.claude/skills/`; el inventario está en
 [docs/skills-inventory.md](docs/skills-inventory.md). Son heurísticas
 generales: donde chocan con una decisión registrada, manda la decisión.
 
@@ -461,10 +460,7 @@ Motion, una fuente distinta en cada página) que contradice este fichero si se
 aplica a la consola. Se piden por nombre y para la portada.
 
 `impeccable` sí se invoca sola y lee este fichero y [PRODUCT.md](PRODUCT.md)
-antes de tocar nada; su regla «el brief manda» hace que respete lo de aquí. Su
-instalador compila una variante por herramienta (`.claude`, `.agents`,
-`.github`, `.opencode`), así que es la excepción a la copia idéntica (ver
-`harnessVariants` en `skills-lock.json`).
+antes de tocar nada; su regla «el brief manda» hace que respete lo de aquí.
 
 | Tarea | Skill | Cómo se carga |
 |---|---|---|

@@ -58,8 +58,7 @@ Tokens de easing, duraciones por tipo de elemento, primitivos enter/exit,
 qué no animar nunca y por qué `motion`/Framer Motion salió del bundle:
 [`docs/frontend-motion.md`](../docs/frontend-motion.md). Antes de tocar
 cualquier animación, revisar ese documento y las skills `emil-design-eng` /
-`review-animations` / `apple-design` (instaladas en los dos árboles: Claude Code
-las carga de `.claude/skills/`, el resto de herramientas de `.agents/skills/`).
+`review-animations` / `apple-design`.
 `review-animations` no se invoca sola: pedila por nombre o leé su `SKILL.md`.
 Qué skill de diseño usar para cada tarea, y qué reglas suyas no aplican aquí:
 el último apartado de [`DESIGN.md`](../DESIGN.md).

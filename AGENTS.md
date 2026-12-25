@@ -4,8 +4,7 @@ Instrucciones comunes a todo el repo. `CLAUDE.md` importa este fichero y añade 
 propio de Claude Code. Aquí va solo lo que hace falta en cualquier tarea:
 
 - Las reglas de un área viven en `.claude/rules/` y Claude Code las carga solas
-  al abrir un fichero de esa área. Con otra herramienta, leé la que toque antes
-  de editar.
+  al abrir un fichero de esa área.
 - Mapa de paquetes, comandos y procedimientos paso a paso:
   [docs/AGENT_PLAYBOOK.md](docs/AGENT_PLAYBOOK.md).
 - Cifras (tests, cobertura, ratchets, jobs, endpoints):

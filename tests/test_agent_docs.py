@@ -26,9 +26,8 @@ def _write(path: Path, content: str) -> None:
 def _install_locked_skill(root: Path) -> None:
     content = "---\nname: demo\ndescription: Demo skill\n---\n\n# Demo\n"
     _write(root / ".claude/skills/demo/SKILL.md", content)
-    _write(root / ".agents/skills/demo/SKILL.md", content)
     verified_hash = check_agent_docs.combined_hash(
-        check_agent_docs.tree_hashes(root / ".agents/skills/demo")
+        check_agent_docs.tree_hashes(root / ".claude/skills/demo")
     )
     _write(
         root / "skills-lock.json",
@@ -44,7 +43,6 @@ class AgentDocsCheckerTests(unittest.TestCase):
             patch.object(check_agent_docs, "ROOT", self.root),
             patch.object(check_agent_docs, "COMMANDS_DIR", self.root / ".claude/commands"),
             patch.object(check_agent_docs, "CLAUDE_SKILLS", self.root / ".claude/skills"),
-            patch.object(check_agent_docs, "AGENTS_SKILLS", self.root / ".agents/skills"),
         ]
         for patcher in self.patchers:
             patcher.start()
@@ -58,7 +56,7 @@ class AgentDocsCheckerTests(unittest.TestCase):
         check_agent_docs.warnings.clear()
         self.temp_dir.cleanup()
 
-    def test_skill_trees_accept_identical_locked_packages(self) -> None:
+    def test_skill_trees_accept_locked_package(self) -> None:
         _install_locked_skill(self.root)
 
         check_agent_docs.check_skill_trees()
@@ -67,12 +65,24 @@ class AgentDocsCheckerTests(unittest.TestCase):
 
     def test_skill_trees_reject_auxiliary_file_drift(self) -> None:
         _install_locked_skill(self.root)
-        _write(self.root / ".claude/skills/demo/reference.md", "canonical\n")
-        _write(self.root / ".agents/skills/demo/reference.md", "diverged\n")
+        _write(self.root / ".claude/skills/demo/reference.md", "nuevo\n")
 
         check_agent_docs.check_skill_trees()
 
-        self.assertTrue(any("`demo` diverge" in error for error in check_agent_docs.errors))
+        self.assertTrue(
+            any("cambió de contenido sin actualizar" in error for error in check_agent_docs.errors)
+        )
+
+    def test_skill_trees_reject_locked_skill_not_installed(self) -> None:
+        _install_locked_skill(self.root)
+        (self.root / ".claude/skills/demo/SKILL.md").unlink()
+
+        check_agent_docs.check_skill_trees()
+
+        self.assertEqual(
+            check_agent_docs.errors,
+            ["skills-lock.json: declara `demo` pero falta en .claude/skills/"],
+        )
 
     def test_skill_trees_reject_unlocked_claude_skill(self) -> None:
         _install_locked_skill(self.root)
@@ -90,7 +100,6 @@ class AgentDocsCheckerTests(unittest.TestCase):
     def test_skill_trees_reject_missing_verified_hash(self) -> None:
         content = "---\nname: demo\ndescription: Demo skill\n---\n\n# Demo\n"
         _write(self.root / ".claude/skills/demo/SKILL.md", content)
-        _write(self.root / ".agents/skills/demo/SKILL.md", content)
         _write(self.root / "skills-lock.json", json.dumps({"skills": {"demo": {}}}))
 
         check_agent_docs.check_skill_trees()
@@ -125,62 +134,11 @@ class AgentDocsCheckerTests(unittest.TestCase):
         _install_locked_skill(self.root)
         updated_content = "---\nname: demo\ndescription: Demo skill\n---\n\n# Demo v2\n"
         _write(self.root / ".claude/skills/demo/SKILL.md", updated_content)
-        _write(self.root / ".agents/skills/demo/SKILL.md", updated_content)
 
         check_agent_docs.check_skill_trees()
 
         self.assertTrue(
             any("cambió de contenido sin actualizar" in error for error in check_agent_docs.errors)
-        )
-
-    def _install_variant_skill(self) -> None:
-        for tree, body in ((".claude/skills", "/demo"), (".agents/skills", "$demo")):
-            _write(
-                self.root / tree / "demo/SKILL.md",
-                f"---\nname: demo\ndescription: Demo skill\n---\n\nRun {body}\n",
-            )
-        variants = {
-            tree: check_agent_docs.combined_hash(
-                check_agent_docs.tree_hashes(self.root / tree / "demo")
-            )
-            for tree in (".claude/skills", ".agents/skills")
-        }
-        _write(
-            self.root / "skills-lock.json",
-            json.dumps({"skills": {"demo": {"harnessVariants": variants, "trust": "community"}}}),
-        )
-
-    def test_skill_trees_accept_locked_harness_variants(self) -> None:
-        self._install_variant_skill()
-
-        check_agent_docs.check_skill_trees()
-
-        self.assertEqual(check_agent_docs.errors, [])
-
-    def test_skill_trees_reject_drifted_harness_variant(self) -> None:
-        self._install_variant_skill()
-        _write(self.root / ".agents/skills/demo/extra.md", "nuevo\n")
-
-        check_agent_docs.check_skill_trees()
-
-        self.assertTrue(
-            any(
-                "cambió de contenido en .agents/skills/" in error
-                for error in check_agent_docs.errors
-            )
-        )
-
-    def test_skill_trees_reject_harness_variants_without_required_tree(self) -> None:
-        self._install_variant_skill()
-        lock_path = self.root / "skills-lock.json"
-        lock = json.loads(lock_path.read_text(encoding="utf-8"))
-        del lock["skills"]["demo"]["harnessVariants"][".agents/skills"]
-        _write(lock_path, json.dumps(lock))
-
-        check_agent_docs.check_skill_trees()
-
-        self.assertTrue(
-            any("no incluye .agents/skills" in error for error in check_agent_docs.errors)
         )
 
     def test_tree_hashes_skip_git_ignored_files(self) -> None:
@@ -244,69 +202,32 @@ class AgentDocsCheckerTests(unittest.TestCase):
         check_agent_docs.check_always_loaded_size()
         self.assertEqual(len(check_agent_docs.errors), 1)
 
-    def test_command_copies_reject_missing_portable_adapter(self) -> None:
-        _write(
-            self.root / ".claude/commands/area.md",
-            "---\ndescription: Area\n---\n\nBody\n",
-        )
+    def test_la_configuracion_de_otra_herramienta_se_rechaza(self) -> None:
+        for fichero, arbol in (
+            (".agents/skills/demo/SKILL.md", ".agents"),
+            (".codex/hooks/demo.py", ".codex"),
+            (".opencode/opencode.json", ".opencode"),
+            (".github/skills/demo/SKILL.md", ".github/skills"),
+            (".github/copilot-instructions.md", ".github/copilot-instructions.md"),
+        ):
+            with self.subTest(arbol):
+                check_agent_docs.errors.clear()
+                _write(self.root / fichero, "x\n")
 
-        check_agent_docs.check_command_copies()
+                check_agent_docs.check_arboles_retirados()
 
-        self.assertEqual(
-            check_agent_docs.errors,
-            [
-                ".claude/commands/area.md: falta la copia portable "
-                ".agents/skills/source-command-area/SKILL.md"
-            ],
-        )
+                self.assertEqual(len(check_agent_docs.errors), 1)
+                self.assertTrue(check_agent_docs.errors[0].startswith(f"{arbol}: "))
+                (self.root / fichero).unlink()
 
-    def test_command_copies_reject_additional_content(self) -> None:
-        _write(
-            self.root / ".claude/commands/check.md",
-            "---\ndescription: Check\n---\n\nCanonical body\n",
-        )
-        _write(
-            self.root / ".agents/skills/source-command-check/SKILL.md",
-            "---\nname: source-command-check\ndescription: Check\n---\n\n"
-            "# source-command-check\n\n## Command Template\n\nCanonical body\nExtra\n",
-        )
+    def test_el_binario_que_queda_en_un_checkout_viejo_no_cuenta(self) -> None:
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        _write(self.root / ".gitignore", ".agents/skills/demo/bin/\n")
+        _write(self.root / ".agents/skills/demo/bin/tool.exe", "binario descargado\n")
 
-        check_agent_docs.check_command_copies()
+        check_agent_docs.check_arboles_retirados()
 
-        self.assertEqual(
-            check_agent_docs.errors,
-            [
-                ".agents/skills/source-command-check/SKILL.md: divergió de "
-                ".claude/commands/check.md (el cuerpo debe coincidir exactamente)"
-            ],
-        )
-
-    def test_una_copia_del_hook_en_codex_se_rechaza(self) -> None:
-        _write(self.root / ".claude/hooks/demo.py", "print('claude')\n")
-        _write(self.root / ".codex/hooks/demo.py", "print('claude')\n")
-
-        check_agent_docs.check_hook_parity()
-
-        self.assertEqual(
-            check_agent_docs.errors,
-            ["hooks: `.codex/hooks/demo.py` es una copia: el hook vive en .claude/hooks/"],
-        )
-
-    def test_opencode_plugins_reject_missing_file(self) -> None:
-        _write(
-            self.root / ".opencode/opencode.json",
-            '{"plugin": [".opencode/plugins/missing.js"]}',
-        )
-
-        check_agent_docs.check_opencode_plugins()
-
-        self.assertEqual(
-            check_agent_docs.errors,
-            [
-                ".opencode/opencode.json: referencia un plugin inexistente: "
-                "'.opencode/plugins/missing.js'"
-            ],
-        )
+        self.assertEqual(check_agent_docs.errors, [])
 
     def test_manual_markers_accept_frozen_exception(self) -> None:
         _write(

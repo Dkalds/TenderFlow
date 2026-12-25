@@ -5,7 +5,7 @@ Fuente: las 7 skills `emilkowalski/skill` (`skills-lock.json`) — `emil-design-
 `improve-animations`, `pick-ui-library`, `animation-vocabulary`. Este documento
 es la referencia rápida de lo que ya está implementado en el repo; para el
 catálogo completo de reglas, ver las skills directamente
-(`.claude/skills/<nombre>/SKILL.md` o su copia idéntica en `.agents/skills/`).
+(`.claude/skills/<nombre>/SKILL.md`).
 `review-animations`, `improve-animations` y `pick-ui-library` no se invocan
 solas (`disable-model-invocation: true`): se piden por nombre o se leen.
 
