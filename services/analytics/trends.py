@@ -130,14 +130,20 @@ class TrendsResult(BaseModel):
     heatmap: list[HeatmapCell] = Field(default_factory=list)
     yoy_count: float = Field(
         default=0.0,
-        description="Obsoleto: da 0.0 también cuando no hay con qué comparar. Usá `variacion_licitaciones`.",
+        description=(
+            "Obsoleto: `variacion_licitaciones` (solo `fuentes_comparadas`), con 0.0 "
+            "cuando no hay con qué comparar."
+        ),
     )
     yoy_importe: float = Field(
         default=0.0,
-        description="Obsoleto: da 0.0 también cuando no hay con qué comparar. Usá `variacion_importe`.",
+        description=(
+            "Obsoleto: `variacion_importe` (solo `fuentes_comparadas`), con 0.0 "
+            "cuando no hay con qué comparar."
+        ),
     )
-    # `None` cuando no hay un año previo completo con el que comparar (sin
-    # datos en él, o un «Fecha desde» que lo corta): `0.0` se leía «+0 %».
+    # `None` cuando no hay un año previo completo con el que comparar (sin datos
+    # en él, un «Fecha desde» que lo corta o un filtro de estado): `0.0` se leía «+0 %».
     # Campos nuevos en vez de anular `yoy_*`: cambiarles el tipo rompe el contrato.
     variacion_licitaciones: float | None = Field(
         default=None,
@@ -157,8 +163,9 @@ class TrendsResult(BaseModel):
     fuentes_comparadas: list[str] = Field(
         default_factory=list,
         description=(
-            "Fuentes con un volumen del mismo orden en los dos años, las únicas que "
-            "cuentan en `variacion_*`. Vacía si no hay variación que dar."
+            "Las únicas fuentes que cuentan en `variacion_*`: recogidas los dos años "
+            "enteros, con un volumen del mismo orden y alguna licitación en el "
+            "ámbito pedido. Vacía si no hay variación que dar."
         ),
     )
     waterfall: list[WaterfallPoint] = Field(default_factory=list)
@@ -258,19 +265,18 @@ def _yoy_from_repo(filters: LicitacionesFilters) -> tuple[float | None, float | 
 
     Las dos ventanas van ancladas en hoy: un ``fecha_desde`` posterior al
     inicio del año previo recorta esa ventana, y un ``fecha_hasta`` anterior a
-    hoy vacía la actual (daba -100 %). En los dos casos no hay variación que dar.
+    hoy vacía la actual (daba -100 %). Tampoco se compara por estado: lo de hace
+    un año ya está casi todo resuelto, y «en plazo» solo mediría esa edad. En
+    los tres casos no hay variación que dar.
     """
     hoy = datetime.now(UTC)
-    hace_730d = hoy - timedelta(days=730)
-    if filters.fecha_desde and filters.fecha_desde > hace_730d.date().isoformat():
+    if filters.estado or filters.solo_abiertas:
+        return None, None, []
+    if filters.fecha_desde and filters.fecha_desde > (hoy - timedelta(days=730)).date().isoformat():
         return None, None, []
     if filters.fecha_hasta and filters.fecha_hasta < hoy.date().isoformat():
         return None, None, []
-    vals = _repo.trends_yoy(
-        filters,
-        hace_365d_iso=(hoy - timedelta(days=365)).isoformat(),
-        hace_730d_iso=hace_730d.isoformat(),
-    )
+    vals = _repo.trends_yoy(filters, hoy=hoy)
     cnt_cur, cnt_prev = vals["cnt_cur"], vals["cnt_prev"]
     imp_cur, imp_prev = vals["imp_cur"], vals["imp_prev"]
     yoy_count = ((cnt_cur - cnt_prev) / cnt_prev * 100) if cnt_prev else None

@@ -21,7 +21,7 @@ export function TendenciasKpis({
 }: {
   totalCount: number;
   totalImporte: number;
-  /** `null` cuando la serie no cubre dos años completos: el YoY no es calculable. */
+  /** `null` cuando no hay un año anterior comparable: lo decide la API. */
   yoyCount: number | null;
   yoyImporte: number | null;
   mesPico: MesPico | undefined;
@@ -34,14 +34,14 @@ export function TendenciasKpis({
       <StatCell
         label="Variación interanual (licitaciones)"
         value={yoyCount != null ? `${yoyCount >= 0 ? "+" : ""}${formatPercent(yoyCount)}` : EMPTY}
-        hint={yoyCount == null ? "Hace falta el año anterior completo" : "Las mismas fuentes los dos años"}
+        hint={yoyCount == null ? "Sin un año anterior comparable" : "Las mismas fuentes los dos años"}
         loading={isLoading}
       />
       <StatCell
         label="Variación interanual (importe)"
         value={yoyImporte != null ? `${yoyImporte >= 0 ? "+" : ""}${formatPercent(yoyImporte)}` : EMPTY}
         // Suma, no mediana: en 2026 veinte expedientes hacían un tercio del importe.
-        hint={yoyImporte == null ? "Hace falta el año anterior completo" : "Un contrato muy grande la mueve"}
+        hint={yoyImporte == null ? "Sin un año anterior comparable" : "Un solo contrato puede moverla"}
         loading={isLoading}
       />
       <StatCell

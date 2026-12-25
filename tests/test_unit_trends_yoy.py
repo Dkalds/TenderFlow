@@ -43,11 +43,20 @@ def test_una_fecha_hasta_en_el_pasado_no_da_un_menos_cien(monkeypatch: pytest.Mo
     assert trends._yoy_from_repo(filtros) == (None, None, [])
 
 
-def test_una_fecha_desde_que_corta_el_ano_previo_no_compara(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(
+    "filtros",
+    [
+        LicitacionesFilters(fecha_desde="2099-01-01"),
+        # Lo de hace un año ya no está en plazo: medirían la edad, no el mercado.
+        LicitacionesFilters(estado="PUB"),
+        LicitacionesFilters(solo_abiertas=True),
+    ],
+    ids=["fecha_desde", "estado", "solo_abiertas"],
+)
+def test_un_ambito_que_corta_el_ano_previo_no_compara(
+    monkeypatch: pytest.MonkeyPatch, filtros: LicitacionesFilters
 ) -> None:
     llamadas = _con_ventanas(monkeypatch, cnt_cur=15.0, cnt_prev=10.0)
-    filtros = LicitacionesFilters(fecha_desde="2099-01-01")
     assert trends._yoy_from_repo(filtros) == (None, None, [])
     assert llamadas == []
 

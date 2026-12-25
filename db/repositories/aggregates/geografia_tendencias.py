@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import TypedDict
 
 from db.database import connect_read
@@ -60,7 +61,7 @@ class VentanasInteranuales(TypedDict):
     cnt_prev: float
     imp_cur: float
     imp_prev: float
-    #: Las fuentes que entran en las dos ventanas, sin los lotes mensuales.
+    #: Las fuentes comparadas con alguna fila en el ámbito, sin los lotes mensuales.
     fuentes: list[str]
 
 
@@ -69,6 +70,13 @@ class VentanasInteranuales(TypedDict):
 #: 1,1; las plataformas agregadas, por 14; TED no tenía año anterior.
 #: shortcut: una fuente que se doble de verdad queda fuera, afinar si ocurre.
 _PROPORCION_COMPARABLE = 2
+
+#: Y si se recogía los dos años enteros: los 90 primeros días del anterior y los
+#: 90 últimos del actual traen cada uno al menos 1/8 de su año, la mitad de lo
+#: que toca a ritmo constante. Sin esto, una que arrancó hace año y medio daría
+#: un +70 % que es solo recogida. PLACSP y PSCP van del 19 % al 28 %.
+#: shortcut: la que arranque dentro de esos 90 días aún puede inflar hasta ~16 %.
+_PARTE_MINIMA_EN_LOS_EXTREMOS = 8
 
 
 class GeografiaTendenciasMixin:
@@ -145,17 +153,17 @@ class GeografiaTendenciasMixin:
         self,
         filters: LicitacionesFilters,
         *,
-        hace_365d_iso: str,
-        hace_730d_iso: str,
+        hoy: datetime,
     ) -> VentanasInteranuales:
         """Conteos e importes de las ventanas [hoy-365d, ∞) y [hoy-730d, hoy-365d).
 
-        Solo entran las fuentes con un volumen del mismo orden en las dos. Una
-        que se añadió por el camino (TED, las plataformas agregadas) crece
-        porque se empezó a recoger, no porque se licite más. No basta con que
-        tenga alguna fila en el año anterior: las agregadas traen anuncios
-        viejos sueltos. Se decide sobre el corpus entero y no sobre lo
-        filtrado, donde un puñado de filas haría saltar la proporción.
+        Solo entran las fuentes que se recogían los dos años enteros, con un
+        volumen del mismo orden. Una que se añadió por el camino (TED, las
+        plataformas agregadas) crece porque se empezó a recoger, no porque se
+        licite más. No basta con que tenga alguna fila en el año anterior: las
+        agregadas traen anuncios viejos sueltos. Se decide sobre el corpus
+        entero y no sobre lo filtrado, donde un puñado de filas haría saltar la
+        proporción; ``fuentes`` sí trae solo las que aportan algo al ámbito.
 
         Los lotes mensuales cuentan con su fuente (``bulk_YYYYMM`` es PLACSP y
         ``<conector>_bulk_YYYYMM`` su conector): el upsert reescribe ``fuente``
@@ -164,50 +172,59 @@ class GeografiaTendenciasMixin:
         where, params = _build_where(filters)
         col = "fecha_publicacion"
         guard = iso_guard(col)
+        hace_365d = (hoy - timedelta(days=365)).isoformat()
+        hace_730d = (hoy - timedelta(days=730)).isoformat()
         sql = (
             "WITH por_fuente AS ("
             "  SELECT fuente, "
             "    COALESCE(NULLIF(regexp_replace(fuente, '(^|_)bulk_[0-9]{6}$', ''), ''), 'placsp')"
             "      AS origen, "
             f"    COUNT(*) FILTER (WHERE {col} >= %s) AS n_cur, "
-            f"    COUNT(*) FILTER (WHERE {col} < %s) AS n_prev "
+            f"    COUNT(*) FILTER (WHERE {col} < %s) AS n_prev, "
+            f"    COUNT(*) FILTER (WHERE {col} < %s) AS n_primeros, "
+            f"    COUNT(*) FILTER (WHERE {col} >= %s) AS n_ultimos "
             f"  FROM licitaciones WHERE {guard} AND {col} >= %s GROUP BY fuente"
             "), comparables AS ("
-            "  SELECT origen, array_agg(fuente) AS fuentes FROM por_fuente GROUP BY origen "
+            "  SELECT origen, array_agg(fuente) AS claves FROM por_fuente GROUP BY origen "
             "  HAVING SUM(n_prev) > 0 "
-            "    AND SUM(n_cur) BETWEEN SUM(n_prev) / %s AND SUM(n_prev) * %s"
-            ") SELECT "
+            "    AND SUM(n_cur) BETWEEN SUM(n_prev) / %s AND SUM(n_prev) * %s "
+            "    AND SUM(n_primeros) * %s >= SUM(n_prev) "
+            "    AND SUM(n_ultimos) * %s >= SUM(n_cur)"
+            ") SELECT origen, "
             f"  COUNT(*) FILTER (WHERE {col} >= %s), "
             f"  COUNT(*) FILTER (WHERE {col} < %s), "
             f"  COALESCE(SUM(importe) FILTER (WHERE {col} >= %s), 0), "
-            f"  COALESCE(SUM(importe) FILTER (WHERE {col} < %s), 0), "
-            "  (SELECT array_agg(origen ORDER BY origen) FROM comparables) "
-            f"FROM licitaciones WHERE {where} AND {guard} AND {col} >= %s "
-            "  AND fuente IN (SELECT unnest(fuentes) FROM comparables)"
+            f"  COALESCE(SUM(importe) FILTER (WHERE {col} < %s), 0) "
+            "FROM licitaciones "
+            "JOIN (SELECT origen, unnest(claves) AS clave FROM comparables) c ON c.clave = fuente "
+            f"WHERE {where} AND {guard} AND {col} >= %s "
+            "GROUP BY origen ORDER BY origen"
         )
         run_params = [
-            hace_365d_iso,
-            hace_365d_iso,
-            hace_730d_iso,
+            hace_365d,
+            hace_365d,
+            (hoy - timedelta(days=640)).isoformat(),
+            (hoy - timedelta(days=90)).isoformat(),
+            hace_730d,
             _PROPORCION_COMPARABLE,
             _PROPORCION_COMPARABLE,
-            hace_365d_iso,
-            hace_365d_iso,
-            hace_365d_iso,
-            hace_365d_iso,
+            _PARTE_MINIMA_EN_LOS_EXTREMOS,
+            _PARTE_MINIMA_EN_LOS_EXTREMOS,
+            hace_365d,
+            hace_365d,
+            hace_365d,
+            hace_365d,
             *params,
-            hace_730d_iso,
+            hace_730d,
         ]
         with connect_read() as c:
-            row = c.execute(sql, run_params).fetchone()
-        if row is None:
-            return {"cnt_cur": 0.0, "cnt_prev": 0.0, "imp_cur": 0.0, "imp_prev": 0.0, "fuentes": []}
+            filas = c.execute(sql, run_params).fetchall()
         return {
-            "cnt_cur": float(row[0] or 0),
-            "cnt_prev": float(row[1] or 0),
-            "imp_cur": float(row[2] or 0.0),
-            "imp_prev": float(row[3] or 0.0),
-            "fuentes": list(row[4] or []),
+            "cnt_cur": float(sum(f[1] for f in filas)),
+            "cnt_prev": float(sum(f[2] for f in filas)),
+            "imp_cur": float(sum(f[3] for f in filas)),
+            "imp_prev": float(sum(f[4] for f in filas)),
+            "fuentes": [str(f[0]) for f in filas],
         }
 
     # Bins del histograma de importe (mismos cortes que pd.cut right=False del

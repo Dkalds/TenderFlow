@@ -17189,7 +17189,7 @@ export interface components {
         TrendsResult: {
             /**
              * Fuentes Comparadas
-             * @description Fuentes con un volumen del mismo orden en los dos años, las únicas que cuentan en `variacion_*`. Vacía si no hay variación que dar.
+             * @description Las únicas fuentes que cuentan en `variacion_*`: recogidas los dos años enteros, con un volumen del mismo orden y alguna licitación en el ámbito pedido. Vacía si no hay variación que dar.
              */
             fuentes_comparadas?: string[];
             /**
@@ -17226,13 +17226,13 @@ export interface components {
             waterfall?: components["schemas"]["WaterfallPoint"][];
             /**
              * Yoy Count
-             * @description Obsoleto: da 0.0 también cuando no hay con qué comparar. Usá `variacion_licitaciones`.
+             * @description Obsoleto: `variacion_licitaciones` (solo `fuentes_comparadas`), con 0.0 cuando no hay con qué comparar.
              * @default 0
              */
             yoy_count: number;
             /**
              * Yoy Importe
-             * @description Obsoleto: da 0.0 también cuando no hay con qué comparar. Usá `variacion_importe`.
+             * @description Obsoleto: `variacion_importe` (solo `fuentes_comparadas`), con 0.0 cuando no hay con qué comparar.
              * @default 0
              */
             yoy_importe: number;

@@ -14,11 +14,18 @@ import pytest
 from db.upsert import Licitacion, upsert_licitaciones
 from services.analytics.trends import TrendsFilters, TrendsResult, get_trends
 
-ACTUAL, ANTERIOR = 100, 500  # días atrás
 _ids = count()
 
 
-def _sembrar(fuente: str, *, actual: int, anterior: int, ccaa: str = "Madrid") -> None:
+def _sembrar(
+    fuente: str,
+    *,
+    actual: int,
+    anterior: int,
+    ccaa: str = "Madrid",
+    dias_atras: tuple[int, int] = (45, 690),
+) -> None:
+    """``dias_atras``: por defecto, en los dos extremos: la fuente cubre los dos años."""
     ahora = datetime.now(UTC)
     upsert_licitaciones(
         [
@@ -30,7 +37,7 @@ def _sembrar(fuente: str, *, actual: int, anterior: int, ccaa: str = "Madrid") -
                 ccaa=ccaa,
                 fuente=fuente,
             )
-            for dias, n in ((ACTUAL, actual), (ANTERIOR, anterior))
+            for dias, n in zip(dias_atras, (actual, anterior), strict=True)
             for _ in range(n)
         ]
     )
@@ -72,6 +79,25 @@ def test_una_fuente_que_dejo_de_llegar_tampoco_cuenta_como_caida() -> None:
     assert _tendencias().variacion_licitaciones == pytest.approx(0.0)
 
 
+@pytest.mark.parametrize(
+    ("dias_atras", "actual", "anterior"),
+    [((45, 500), 12, 7), ((200, 690), 7, 12)],
+    ids=["arranco a mitad de ano", "se paro a mitad de ano"],
+)
+@pytest.mark.usefixtures("tmp_db")
+def test_una_fuente_recogida_a_medias_no_cuenta(
+    dias_atras: tuple[int, int], actual: int, anterior: int
+) -> None:
+    """A ritmo constante, 12 frente a 7 no llega a doblarse: es solo recogida."""
+    _sembrar("pscp", actual=4, anterior=4)
+    _sembrar("ted", actual=actual, anterior=anterior, dias_atras=dias_atras)
+
+    resultado = _tendencias()
+
+    assert resultado.fuentes_comparadas == ["pscp"]
+    assert resultado.variacion_licitaciones == pytest.approx(0.0)
+
+
 @pytest.mark.usefixtures("tmp_db")
 def test_los_lotes_mensuales_son_de_su_fuente() -> None:
     """El año anterior vive en ``bulk_*`` y lo reciente en ``placsp``: es la misma."""
@@ -92,8 +118,11 @@ def test_el_filtro_no_cambia_que_fuentes_se_comparan() -> None:
     """Con pocas filas en el ámbito la proporción salta sin que la fuente sea nueva."""
     _sembrar("pscp", actual=10, anterior=10)
     _sembrar("pscp", actual=3, anterior=1, ccaa="Galicia")
+    # Comparable, pero sin nada en Galicia: la pantalla no la nombra.
+    _sembrar("placsp", actual=5, anterior=5)
 
-    resultado = _tendencias(ccaa="Galicia")
+    hace_tres_anos = (datetime.now(UTC) - timedelta(days=1095)).date().isoformat()
+    resultado = _tendencias(ccaa="Galicia", fecha_desde=hace_tres_anos)
 
     assert resultado.fuentes_comparadas == ["pscp"]
     assert resultado.variacion_licitaciones == pytest.approx(200.0)

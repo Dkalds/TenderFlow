@@ -17,6 +17,7 @@ from __future__ import annotations
 import importlib
 import re
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -172,9 +173,7 @@ _AGREGACIONES: dict[str, Callable[[AggregateRepository], object]] = {
     "organos_treemap": lambda r: r.organos_treemap(_SIN_FILTROS, q_folded=None, top_organos=30),
     "trends_daily": lambda r: r.trends_daily(_SIN_FILTROS),
     "trends_heatmap": lambda r: r.trends_heatmap(_SIN_FILTROS),
-    "trends_yoy": lambda r: r.trends_yoy(
-        _SIN_FILTROS, hace_365d_iso="2025-09-25", hace_730d_iso="2024-09-25"
-    ),
+    "trends_yoy": lambda r: r.trends_yoy(_SIN_FILTROS, hoy=datetime(2026, 9, 25, tzinfo=UTC)),
     "trends_histogram": lambda r: r.trends_histogram(_SIN_FILTROS),
     "trends_cpv_ranking": lambda r: r.trends_cpv_ranking(_SIN_FILTROS, top_n=15),
     "trends_cpv_series": lambda r: r.trends_cpv_series(_SIN_FILTROS, cpvs=["72000000"]),
