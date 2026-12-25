@@ -13,8 +13,8 @@ No editas ficheros del repo, no publicas nada en GitHub y no ejecutas nada que e
 
 ## Cómo leer el log
 
-1. Trae el log con la herramienta MCP `mcp__github__get_job_logs` (si no la tienes cargada, `ToolSearch` con `select:mcp__github__get_job_logs`): `owner`, `repo`, `job_id`, `return_content: true` y `tail_lines: 7000`. No intentes descargarlo por URL: el proxy de las sesiones remotas lo bloquea. En una sesión local sin ese servidor MCP, el equivalente es `gh run view --job <job_id> --log-failed`, redirigido a un fichero del scratchpad.
-2. Si la respuesta es grande, trabaja sobre el fichero del scratchpad de la sesión (nunca en el repo) y búscalo con `grep -n`. Marcadores, por orden de utilidad:
+1. Descarga el log a un fichero del scratchpad: `gh api repos/<owner>/<repo>/actions/jobs/<job_id>/logs > <scratchpad>/job.log`. Funciona en local y en las sesiones remotas. Si `gh` falla y tienes la herramienta MCP `mcp__github__get_job_logs` (cárgala con `ToolSearch`, `select:mcp__github__get_job_logs`), úsala con `owner`, `repo`, `job_id`, `return_content: true` y `tail_lines: 7000`.
+2. Trabaja sobre ese fichero (nunca en el repo) con `grep -n`. Marcadores, por orden de utilidad:
    - `##[error]`: el step que cortó el job. El comando está en el `##[group]Run …` anterior.
    - pytest: `short test summary info`, `FAILED `, `ERROR `, líneas `E   `, y la línea final `N failed, M passed`.
    - vitest: ` FAIL `, ` × `, `Test Files`, `[web-test]`.

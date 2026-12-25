@@ -45,7 +45,7 @@ def test_avisa_cuando_se_piden_mejoras(
     contexto = salida["hookSpecificOutput"]
     assert contexto["hookEventName"] == "UserPromptSubmit"
     assert "make backlog-estado" in contexto["additionalContext"]
-    # Codex lo pone tras el mensaje del usuario: no puede leerse como la tarea.
+    # Llega junto al mensaje del usuario: no puede leerse como la tarea.
     assert contexto["additionalContext"].startswith("Nota sobre el mensaje del usuario")
 
 

@@ -4,7 +4,7 @@
 Misma regla que `scripts/gen_status.py`: si un hecho se puede calcular, no se
 escribe a mano. El inventario de skills (nombre, origen, nivel de confianza,
 descripción) se deriva de `skills-lock.json` y del frontmatter de cada
-`SKILL.md` en `.agents/skills/`, así que no puede desincronizarse del lock ni
+`SKILL.md` en `.claude/skills/`, así que no puede desincronizarse del lock ni
 de `scripts/classify_skill_trust.py`.
 
 Uso::
@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK = ROOT / "skills-lock.json"
-AGENTS_SKILLS = ROOT / ".agents/skills"
+SKILLS = ROOT / ".claude/skills"
 OUT = ROOT / "docs" / "skills-inventory.md"
 
 _MARKER = "<!-- generado por scripts/gen_skills_inventory.py — no editar a mano -->"
@@ -32,7 +32,7 @@ FRONTMATTER_DESCRIPTION = re.compile(r"^description:\s*[\"']?(.+?)[\"']?\s*$", r
 
 def _description(name: str) -> str:
     """Primera línea de `description:` del frontmatter de SKILL.md, si existe."""
-    skill_md = AGENTS_SKILLS / name / "SKILL.md"
+    skill_md = SKILLS / name / "SKILL.md"
     if not skill_md.exists():
         return "—"
     text = skill_md.read_text(encoding="utf-8", errors="replace")
@@ -70,7 +70,7 @@ def render() -> str:
         "# Inventario de skills",
         "",
         "Derivado de [`skills-lock.json`](../skills-lock.json) y el frontmatter de cada",
-        "`SKILL.md` en [`.agents/skills/`](../.agents/skills/). Regenerar con",
+        "`SKILL.md` en [`.claude/skills/`](../.claude/skills/). Regenerar con",
         "`python scripts/gen_skills_inventory.py` tras instalar/actualizar un skill.",
         "Ver AGENTS.md §7 para qué significa `trust`.",
         "",

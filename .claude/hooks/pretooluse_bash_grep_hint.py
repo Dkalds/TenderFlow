@@ -51,7 +51,7 @@ _PATRON = {"-e", "--regexp"}
 _FILTRO = {"-g", "--glob", "-t", "--type", "--include"}
 _CON_VALOR = {"-f", "-A", "-B", "-C", "-m", "-T", "--exclude", "--exclude-dir"}
 # Árboles del checkout sin código en el grafo (`.graphifyignore`; de docs/, solo títulos).
-SIN_CODIGO = {"docs", ".claude", ".agents", ".venv", "node_modules", "graphify-out"}
+SIN_CODIGO = {"docs", ".claude", ".venv", "node_modules", "graphify-out"}
 _CODIGO = re.compile(r"\b(py|tsx?)\b")
 
 CON_GRAFO = (
@@ -215,8 +215,8 @@ def grafo_consultado(transcript: pathlib.Path) -> bool | None:
     Solo mira las llamadas a herramientas (bloques ``tool_use`` del transcript de
     Claude Code), no el texto: este mismo hook y CLAUDE.md citan «graphify
     query», y contarlos daría por consultado lo que no se consultó. ``None`` si
-    el transcript no tiene ninguna llamada con esa forma (otro cliente, como
-    Codex): sin saber leerlo, no se bloquea.
+    el transcript no tiene ninguna llamada con esa forma: sin saber leerlo, no
+    se bloquea.
     """
     reconocido = False
     with transcript.open(encoding="utf-8", errors="replace") as fichero:

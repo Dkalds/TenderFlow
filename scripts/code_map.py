@@ -2,8 +2,7 @@
 """Mapa del código Python desde el AST: dónde se define algo y quién lo usa.
 
 Es el paso 2 de AGENTS.md §1: lo que consulta un agente que no tiene el CLI
-``graphify`` (todas las sesiones remotas, CI, Codex y OpenCode sin instalación
-local). Solo usa la biblioteca estándar, lee el árbol tal como está en disco
+``graphify`` (todas las sesiones remotas y CI). Solo usa la biblioteca estándar, lee el árbol tal como está en disco
 —no hay artefacto que pueda quedarse viejo— y tarda unos segundos.
 
 Sustituye a los artefactos de ``graphify-out/`` que se versionaban hasta
@@ -36,7 +35,7 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parents[1]
 
 #: Directorios que nunca son código del proyecto.
-_EXCLUIDOS = (".venv", "node_modules", "graphify-out", ".claude", ".agents", "build", "dist")
+_EXCLUIDOS = (".venv", "node_modules", "graphify-out", ".claude", "build", "dist")
 
 
 @dataclass(frozen=True)
