@@ -326,6 +326,9 @@ def send_pending_digests(frequency: str = "daily") -> int:
                 )
             )
 
+        # El cupo del correo se reparte por orden de bloque: la regla con algo que
+        # cierra pronto va antes, o el asunto anunciaría lo que el recorte tapa.
+        bloques.sort(key=lambda b: not cierra_pronto(b.licitaciones[0]))
         bloques.extend(bloques_de_avisos(avisos_de.get(recipient, [])))
         bloques = _con_pliegos(bloques)
 

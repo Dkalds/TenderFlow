@@ -61,6 +61,10 @@ function diasHasta(iso: string, hoy: Date): number | null {
 /**
  * ¿La organización no ha abierto nunca una oportunidad? Solo con el reparto en
  * la mano: cargando, con error o sin el campo, no se sabe y es que no.
+ *
+ * shortcut: una cuenta nueva ve cambiar el orden al llegar el dato; depende de
+ * la organización activa y no se puede pedir en servidor. Se quita cuando la
+ * organización viaje en una cookie.
  */
 export function useSinOportunidades(): boolean {
   const reparto = usePursuitMetrics().data?.oportunidades_por_estado ?? [];

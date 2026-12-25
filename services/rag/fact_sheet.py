@@ -661,6 +661,10 @@ class SinPaginasError(ValueError):
         self.reintentable = reintentable
 
 
+class RespuestaVaciaError(ValueError):
+    """El proveedor no devolvió nada tras sus reintentos: saturado o caído."""
+
+
 def extract_fact_sheet_on_demand(
     licitacion_id: str,
     *,
@@ -768,7 +772,7 @@ def _consumir_stream_con_tope(
         # El cliente devuelve stream vacío cuando el proveedor falló en
         # todos sus reintentos (saturación, 5xx). Dicho así, y no como «no
         # devolvió un objeto JSON», que mandaba a revisar el prompt.
-        raise ValueError(
+        raise RespuestaVaciaError(
             f"El modelo {model} devolvió una respuesta vacía "
             "(proveedor saturado o caído); se reintentará en el próximo lote."
         )

@@ -400,8 +400,13 @@ def _run_facts_phase(
         return counts
 
     from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+    from llm.disponibilidad import modelo_servido
     from llm.providers import LLMAuthError, LLMModelUnavailableError
-    from services.rag.fact_sheet import EXTRACTION_VERSION, extract_fact_sheet
+    from services.rag.fact_sheet import (
+        EXTRACTION_VERSION,
+        RespuestaVaciaError,
+        extract_fact_sheet,
+    )
     from services.tech_signal import ingest_llm_technologies
 
     repo = TenderFactSheetsRepository()
@@ -413,6 +418,8 @@ def _run_facts_phase(
         casan_regla=casan_regla,
         reintento_dias=settings.PLIEGO_FACTS_REINTENTO_DIAS,
     )
+    del_lote = len(pendientes)
+    sin_respuesta: list[str] = []
     inicio = time.monotonic()
     for posicion, licitacion_id in enumerate(pendientes):
         if _presupuesto_agotado(inicio, max_seconds):
@@ -465,6 +472,13 @@ def _run_facts_phase(
                 error=str(exc),
                 exc_info=True,
             )
+            # Las que gastaron las respuestas vacías hasta el relevo son las de
+            # más demanda: se repiten una vez, al final, con el modelo que sirve.
+            if isinstance(exc, RespuestaVaciaError) and posicion < del_lote:
+                sin_respuesta.append(licitacion_id)
+                if modelo_servido(settings.PLIEGO_FACTS_MODEL) != settings.PLIEGO_FACTS_MODEL:
+                    pendientes.extend(sin_respuesta)
+                    sin_respuesta.clear()
             continue
         counts["procesadas"] += 1
         if record.status == "needs_review":

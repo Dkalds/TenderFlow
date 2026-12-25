@@ -444,6 +444,47 @@ def test_send_pending_digests_multiple_recipients(tmp_db):
     assert {c.kwargs["to_addr"] for c in envio.call_args_list} == {"a@x.com", "b@x.com"}
 
 
+def test_lo_que_cierra_pronto_se_ve_aunque_su_regla_sea_la_ultima(tmp_db):
+    """El cupo del correo se reparte por regla: el asunto no anuncia lo que tapa."""
+    from datetime import timedelta
+
+    from db.database import connect
+    from shared.dates import hoy_peninsular
+
+    hoy = hoy_peninsular()
+    with connect() as c:
+        for regla, cuantas, dias in ((1, 10, 40), (2, 10, 40), (3, 10, 40), (4, 1, 2)):
+            c.execute(
+                "INSERT INTO watchlist_cpv (user_key, cpv_prefix, email, frequency, created_at) "
+                "VALUES ('uk1', %s, 'dest@example.com', 'daily', '2024-01-01')",
+                (f"4{regla}",),
+            )
+            entry_id = c.execute("SELECT MAX(id) FROM watchlist_cpv").fetchone()[0]
+            for i in range(cuantas):
+                lic = f"LIC-R{regla}-{i:02d}"
+                c.execute(
+                    "INSERT INTO licitaciones "
+                    "(id_externo, titulo, fuente, estado, fecha_limite, fecha_extraccion) "
+                    "VALUES (%s, %s, 'placsp', 'PUB', %s, '2024-01-01')",
+                    (lic, f"Servicio {lic}", (hoy + timedelta(days=dias)).isoformat()),
+                )
+                c.execute(
+                    "INSERT INTO pending_digests "
+                    "(user_key, recipient_email, entry_id, licitacion_id, frequency, matched_at) "
+                    "VALUES ('uk1', 'dest@example.com', %s, %s, 'daily', '2024-01-01')",
+                    (entry_id, lic),
+                )
+
+    from scheduler.watchlist_alerts import send_pending_digests
+
+    with patch("scheduler.watchlist_alerts.enviar_email_transaccional", return_value=True) as envio:
+        send_pending_digests("daily")
+
+    kwargs = envio.call_args.kwargs
+    assert "1 cierra esta semana" in kwargs["subject"]
+    assert "LIC-R4-00" in kwargs["texto"]
+
+
 def test_send_pending_digests_immediate_se_drena(tmp_db):
     """Las reglas «inmediatas» encolaban filas que ninguna frecuencia drenaba."""
     from db.database import connect

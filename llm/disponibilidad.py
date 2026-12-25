@@ -44,9 +44,12 @@ def anotar_respuesta(model: str, *, vacia: bool) -> None:
     if not vacia:
         _vacias_seguidas.pop(model, None)
         return
-    _vacias_seguidas[model] = _vacias_seguidas.get(model, 0) + 1
-    if _vacias_seguidas[model] >= _VACIAS_PARA_RELEVO:
-        log.error("llm_modelo_saturado", model=model, vacias=_vacias_seguidas.pop(model))
+    # En una local: otro hilo puede haber puesto la cuenta a cero entre medias.
+    vacias = _vacias_seguidas.get(model, 0) + 1
+    _vacias_seguidas[model] = vacias
+    if vacias >= _VACIAS_PARA_RELEVO:
+        _vacias_seguidas.pop(model, None)
+        log.error("llm_modelo_saturado", model=model, vacias=vacias)
         _sondeos[model] = (time.monotonic(), "saturado")
 
 

@@ -125,12 +125,12 @@ def ejecutar_embeddings_expediente(job: Job) -> dict[str, Any]:
     El cron nocturno (``scheduler/jobs/documentos_embeddings.py``) recorre la
     cola global por lotes; esto es lo mismo acotado al expediente que alguien
     tiene abierto ahora, que es el caso que el batch nocturno no cubre a tiempo.
-    Reutiliza los métodos que ya existen en ``DocumentosRepository`` (ADR-022:
-    no se escribe SQL nuevo fuera de ``db/``).
+    Trocea y embebe con la misma función que el cron: así los chunks guardan su
+    página y la versión del vector.
     """
     from db.repositories.documentos import TIPO_ACTA, DocumentosRepository
-    from services.embeddings import embeddings_masivos_disponibles, encode_texts
-    from services.rag.chunking import chunk_text
+    from scheduler.jobs.documentos_embeddings import _embeber_documentos
+    from services.embeddings import embeddings_masivos_disponibles
 
     # El worker corre en un hilo del proceso de la API: con solo el motor ONNX
     # (el de la consulta), embeber un pliego entero le quitaría la CPU a las
@@ -143,26 +143,28 @@ def ejecutar_embeddings_expediente(job: Job) -> dict[str, Any]:
 
     repo = DocumentosRepository()
     licitacion_id = str(job.payload["licitacion_id"])
-    documentos = 0
-    chunks_creados = 0
-    for meta in repo.list_by_licitacion(licitacion_id):
-        documento_id = int(meta["id"])
-        # El acta de la mesa no es pliego: ni chunks ni embeddings (spec §3.3).
-        if meta.get("tipo") == TIPO_ACTA:
-            continue
-        if meta.get("status") != "extracted" or repo.count_chunks(documento_id, con_vector=True):
-            continue
-        fila = repo.get(documento_id)
-        texto = (fila or {}).get("texto")
-        trozos = chunk_text(texto) if texto else []
-        if not trozos:
-            continue
-        chunks_creados += repo.replace_chunks(documento_id, trozos, encode_texts(trozos))
-        documentos += 1
+    counts = {"documentos_procesados": 0, "chunks_creados": 0, "sin_texto": 0, "error": 0}
+    _embeber_documentos(
+        repo,
+        [
+            {"id": int(meta["id"]), "licitacion_id": licitacion_id}
+            for meta in repo.list_by_licitacion(licitacion_id)
+            # El acta de la mesa no es pliego: ni chunks ni embeddings (spec §3.3).
+            if meta.get("tipo") != TIPO_ACTA
+            and meta.get("status") == "extracted"
+            and not repo.count_chunks(int(meta["id"]), con_vector=True)
+        ],
+        counts,
+    )
+    if counts["error"]:
+        # El lote cuenta el fallo y sigue; aquí la cola tiene que reintentarlo.
+        raise RuntimeError(
+            f"No se pudieron embeber {counts['error']} documentos de {licitacion_id!r}"
+        )
     return {
         "licitacion_id": licitacion_id,
-        "documentos": documentos,
-        "chunks": chunks_creados,
+        "documentos": counts["documentos_procesados"],
+        "chunks": counts["chunks_creados"],
     }
 
 
