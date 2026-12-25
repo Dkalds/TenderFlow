@@ -26,6 +26,7 @@ name: Operaciones manuales de datos
 # | backfill-adj-normalizado | (ninguna)                              |
 # | backfill-fechas-ts   | (ninguna)                                  |
 # | alertas-por-defecto  | aplicar                                    |
+# | reencolar-documentos | aplicar                                    |
 #
 # El tamaño de lote del backfill y el de borrado de la purga ya no son entradas:
 # corren con el default de su script (5000 y 500), que era también el de sus
@@ -52,8 +53,9 @@ on:
           - backfill-adj-normalizado
           - backfill-fechas-ts
           - alertas-por-defecto
+          - reencolar-documentos
       aplicar:
-        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios, reetiquetar, activar y alertas"
+        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios, reetiquetar, activar, alertas y reencolar"
         type: boolean
         default: false
       desde:
@@ -95,13 +97,14 @@ permissions:
 # Las que escriben licitaciones comparten el grupo de la ingesta (ADR-012):
 # nunca corren a la vez que un bulk o un tick diario contra la misma BD. El
 # rescore solo se excluye consigo mismo: dos a la vez escribirían las mismas
-# filas dos veces. Las alertas por defecto no tocan licitaciones: tampoco
-# esperan a la ingesta.
+# filas dos veces. Las alertas por defecto y el reencolado no tocan
+# licitaciones: tampoco esperan a la ingesta.
 concurrency:
   group: >-
     ${{ inputs.operacion == 'rescore-ml-proba' && 'rescore-ml-proba'
     || inputs.operacion == 'activar-predictivo' && 'activar-predictivo'
     || inputs.operacion == 'alertas-por-defecto' && 'alertas-por-defecto'
+    || inputs.operacion == 'reencolar-documentos' && 'reencolar-documentos'
     || 'scrape' }}
   cancel-in-progress: false
 
@@ -815,5 +818,52 @@ jobs:
               echo "::error::Falló: $(grep -oE '^[A-Za-z_.]+(Error|Exception|Violation)' "$RUNNER_TEMP/error.txt" | tail -n 1)"
               exit 1
             fi
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ── reencolar-documentos ──────────────────────────────────────
+  # Devuelve a la cola los documentos que el extractor no sabía leer y ahora sí:
+  # los de formato sin soporte y los PDF que pypdf no abría
+  # (`scripts/reencolar_documentos_no_soportados.py`, los dos comandos de
+  # `docs/runbooks/documentos-reencolar.md`). Sin `aplicar` solo cuenta.
+  # Idempotente: lo reencolado ya no casa. Los lee después `pliegos.yml`.
+  reencolar_documentos:
+    if: inputs.operacion == 'reencolar-documentos'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      SCHEDULER_PLANE: actions
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      LOG_FORMAT: json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Preflight de schema
+        timeout-minutes: 3
+        run: python -m db.schema_revision
+
+      - name: Reencolar documentos (solo cuenta salvo aplicar)
+        shell: bash
+        env:
+          APLICAR: ${{ inputs.aplicar }}
+        run: |
+          ARGS=()
+          if [ "$APLICAR" = "true" ]; then
+            ARGS+=(--aplicar)
+          fi
+          echo "Args: ${ARGS[*]}"
+          {
+            echo '```'
+            python -m scripts.reencolar_documentos_no_soportados "${ARGS[@]}"
+            python -m scripts.reencolar_documentos_no_soportados --fallos-pypdf "${ARGS[@]}"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
