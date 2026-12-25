@@ -21,6 +21,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
+from psycopg_pool import PoolTimeout
 
 # Ligado antes de parchear el repositorio (ver tests/test_llm_tech_labeling.py).
 import services.tech_signal  # noqa: F401
@@ -216,6 +217,12 @@ class TestFalloInesperadoSaleDePending:
         repo_fetch.mark_error.assert_called_once()
         assert repo_fetch.mark_error.call_args.args == (1,)
         assert "NUL" in repo_fetch.mark_error.call_args.kwargs["error_detail"]
+
+    def test_sin_conexiones_libres_el_documento_sigue_pendiente(self, repo_fetch: MagicMock):
+        repo_fetch.list_pendientes.return_value = _docs(1)
+        with patch("scraper.document_fetcher.fetch_and_extract", side_effect=PoolTimeout("lleno")):
+            assert _run_fetch_phase(limit=1)["error"] == 1
+        repo_fetch.mark_error.assert_not_called()
 
     def test_si_marcar_el_error_tambien_falla_el_lote_sigue(self, repo_fetch: MagicMock) -> None:
         """Con la BD caída el UPDATE falla igual: el documento se queda

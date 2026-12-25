@@ -142,6 +142,7 @@ def test_los_fallos_del_extractor_anterior_se_reencolan_una_vez(repo, capsys):
         "xls_unsupported": "PDF excede el tiempo máximo de extracción (30 segundos)",
         "docx_error_legacy": "PDF corrupto o ilegible: Failed to load (PDFium: Data format error).",
         "odt_error_legacy": "PDF cifrado: pide una contraseña para abrirlo",
+        "descarga_fallida": "PDF excede el máximo de texto extraíble permitido",
     }
     with connect() as c:
         for nombre, detalle in detalles.items():

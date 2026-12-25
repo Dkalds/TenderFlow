@@ -282,6 +282,7 @@ log = get_logger(__name__)
 _MAX_ERROR_DETAIL_LEN = 2000
 
 _OCR_LOCK = threading.Lock()
+_OCR_ESPERA_SEGUNDOS = 30.0
 
 #: Servlet con el que PLACSP sirve los adjuntos de sus expedientes.
 _SERVLET_PLACSP = "/FileSystem/servlet/GetDocumentByIdServlet"
@@ -636,8 +637,10 @@ def _ocr_pdf(content: bytes) -> bytes | None:
             str(salida),
         ]
         # De uno en uno: ``ocrmypdf`` ya usa todos los núcleos, y dos a la vez
-        # agotarían cada uno su tiempo. Quien espera de más deja la fila pendiente.
-        if not _OCR_LOCK.acquire(timeout=timeout):
+        # agotarían cada uno su tiempo. Quien no lo consigue deja la fila pendiente
+        # y sigue: esperar más pararía los hilos de su plataforma y alargaría la
+        # fase otro OCR entero por encima de su tope.
+        if not _OCR_LOCK.acquire(timeout=min(timeout, _OCR_ESPERA_SEGUNDOS)):
             raise ExtractorAusenteError(
                 "El OCR está ocupado con otros documentos", content_type=CONTENT_TYPE_PDF
             )

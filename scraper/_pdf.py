@@ -32,6 +32,10 @@ _MSG_PDF_SIN_TEXTO = "PDF sin texto extraíble (posible escaneado sin OCR)"
 #: :func:`_tiene_texto`).
 _MIN_LETRAS_CON_TEXTO = 8
 
+#: Tope para cualquier PDF: cada página acaba siendo una fila de
+#: ``documento_pages``, y uno de 18 MB puede traer 200.000 en blanco.
+_MAX_PAGINAS = 5_000
+
 #: PDFium no admite dos hilos a la vez, tampoco con documentos distintos. Solo
 #: cuenta donde se extrae en el propio proceso (fuera de prod y staging).
 _PDFIUM_LOCK = threading.Lock()
@@ -62,6 +66,8 @@ def _extract_pdf_pages_local(content: bytes, *, max_pages: int, max_text_chars: 
                 raise DocumentFetchError("PDF cifrado: pide una contraseña para abrirlo") from e
             raise DocumentFetchError(f"PDF corrupto o ilegible: {e}") from e
         with closing(pdf):
+            if len(pdf) > _MAX_PAGINAS:
+                raise DocumentFetchError(f"PDF excede el máximo de {_MAX_PAGINAS} páginas")
             total_chars = 0
             for indice in range(len(pdf)):
                 try:

@@ -115,6 +115,12 @@ def test_todas_danadas_es_un_error_y_no_un_escaneado(monkeypatch):
     assert not isinstance(exc.value, PdfSinTextoError)
 
 
+def test_hay_un_tope_de_paginas_tambien_con_texto(monkeypatch):
+    monkeypatch.setattr(_pdf, "_MAX_PAGINAS", 2)
+    with pytest.raises(DocumentFetchError, match="máximo de 2 páginas"):
+        _extraer(_pdf_de(3))
+
+
 def test_el_tope_de_texto_sigue_cortando():
     with pytest.raises(DocumentFetchError, match="máximo de texto"):
         _extraer(_pdf_de(3), max_chars=20)

@@ -510,7 +510,8 @@ def _extract_docx_paginas(content: bytes, *, ratio_umbral_bytes: int | None = No
 #: columna de Excel obliga a recorrer 16.384 por fila.
 _XLSX_MAX_COLUMNAS = 200
 
-#: Filas que se recorren de cada hoja, vacías incluidas.
+#: Filas que se recorren del libro entero, vacías incluidas: ``openpyxl`` rellena
+#: las que faltan, y un libro de 5 KB puede declarar 100.000 en cada hoja.
 _XLSX_MAX_FILAS = 100_000
 
 
@@ -529,12 +530,12 @@ def _validar_partes_xlsx(content: bytes) -> None:
     ``openpyxl`` abre el ZIP por su cuenta, así que los topes se comprueban antes
     con la misma lectura que usan los demás formatos. El ratio no se mira: una hoja
     con miles de celdas vacías con formato comprime legítimamente más de 100:1.
+    Se miran todas las entradas: qué parte es una hoja lo dicen las relaciones del
+    libro, no la extensión.
     """
     presupuesto = int(settings.MAX_DOCUMENT_SIZE_BYTES)
     with zipfile.ZipFile(io.BytesIO(content)) as archivo:
         for info in archivo.infolist():
-            if not info.filename.lower().endswith((".xml", ".rels")):
-                continue
             xml = _leer_entrada_acotada(
                 archivo,
                 info,
@@ -556,18 +557,32 @@ def _extract_xlsx_paginas(content: bytes) -> list[str]:
     import openpyxl
 
     parrafos: list[str] = []
+    quedan_filas = _XLSX_MAX_FILAS
+    caracteres = 0
     try:
         _validar_partes_xlsx(content)
         libro = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
         with closing(libro):
             for hoja in libro.worksheets:
-                if hoja.sheet_state != "visible":
+                if hoja.sheet_state != "visible" or not quedan_filas:
                     continue
                 filas = hoja.iter_rows(
-                    max_row=_XLSX_MAX_FILAS, max_col=_XLSX_MAX_COLUMNAS, values_only=True
+                    max_row=quedan_filas, max_col=_XLSX_MAX_COLUMNAS, values_only=True
                 )
-                lineas = [" | ".join(filter(None, map(_texto_de_celda, fila))) for fila in filas]
-                if any(lineas):
+                lineas: list[str] = []
+                for fila in filas:
+                    quedan_filas -= 1
+                    celdas = [texto for valor in fila if (texto := _texto_de_celda(valor))]
+                    # Antes de unirlas: una cadena de 1 MB guardada una vez puede
+                    # estar en miles de celdas, y cada una sería una copia.
+                    caracteres += sum(map(len, celdas))
+                    if caracteres > settings.MAX_DOCUMENT_TEXT_CHARS:
+                        raise DocumentFetchError(
+                            "XLSX excede el máximo de texto extraíble permitido"
+                        )
+                    if celdas:
+                        lineas.append(" | ".join(celdas))
+                if lineas:
                     parrafos += [_separador_de_entrada(hoja.title), *lineas]
     except DocumentFetchError:
         raise

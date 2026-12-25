@@ -196,7 +196,8 @@ _FORMATO_SIN_SOPORTE = "content-type no soportado:"
 _FALLOS_DE_PYPDF = (
     "PDF cifrado — extracción",
     "PDF corrupto o ilegible:",
-    "PDF excede el máximo de",
+    # Entero: «…el máximo de texto extraíble» lo sigue escribiendo el de ahora.
+    "PDF excede el máximo de 250 páginas",
     "PDF excede el tiempo máximo",
 )
 

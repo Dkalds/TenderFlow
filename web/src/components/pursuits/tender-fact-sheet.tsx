@@ -334,8 +334,8 @@ export function TenderFactSheetPanel({
             )}
             {record.status === "needs_review" && (
               <Aviso tone="warning" role="note">
-                Se han descartado campos sin una cita verificable, o que el pliego devolvió en un
-                formato que no encaja. Cada cita visible sigue vinculada a su documento y página.
+                Pueden faltar datos: la lectura del pliego quedó incompleta, o se descartaron muchos campos sin
+                una cita verificable. Cada cita visible sigue vinculada a su documento y página.
               </Aviso>
             )}
             <div className="tf-tnum flex flex-wrap gap-x-5 gap-y-1 text-tf-meta text-muted-foreground">

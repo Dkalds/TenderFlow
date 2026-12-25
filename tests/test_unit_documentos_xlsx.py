@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import tracemalloc
 import zipfile
 from datetime import date, datetime
 
@@ -10,6 +11,7 @@ import openpyxl
 import pytest
 
 from config import settings
+from scraper import _document_extractors
 from scraper.document_fetcher import (
     CONTENT_TYPE_PDF,
     CONTENT_TYPE_XLSX,
@@ -102,6 +104,58 @@ def test_lo_descomprimido_tiene_tope(monkeypatch):
     monkeypatch.setattr(settings, "MAX_DOCUMENT_SIZE_BYTES", 500)
     with pytest.raises(DocumentFetchError, match="XLSX"):
         _extract_paginas(_libro(), CONTENT_TYPE_XLSX)
+
+
+def test_una_hoja_con_otra_extension_no_esquiva_el_tope(monkeypatch):
+    """Qué parte es una hoja lo dicen las relaciones: ``openpyxl`` leería ``.dat``."""
+    salida = io.BytesIO()
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as destino:
+        destino.writestr("xl/worksheets/sheet1.dat", b"<c/>" * 50_000)
+    monkeypatch.setattr(settings, "MAX_DOCUMENT_SIZE_BYTES", 60_000)
+    with pytest.raises(DocumentFetchError, match=r"sheet1\.dat"):
+        _extract_paginas(salida.getvalue(), CONTENT_TYPE_XLSX)
+
+
+def test_una_cadena_repetida_en_muchas_celdas_no_se_copia_en_memoria():
+    """Medido antes del tope: un libro así de 6 KB ocupaba 3,5 GB."""
+    ns = b'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    fila = b"<row>" + b'<c t="s"><v>0</v></c>' * 200 + b"</row>"
+    hoja = b"<worksheet %s><sheetData>%s</sheetData></worksheet>" % (ns, fila * 3)
+    cadena = b"<sst %s><si><t>%s</t></si></sst>" % (ns, b"x" * 1_000_000)
+    tipo = b"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"
+    with zipfile.ZipFile(io.BytesIO(_libro())) as original:
+        tipos = original.read("[Content_Types].xml").replace(
+            b"</Types>",
+            b'<Override PartName="/xl/sharedStrings.xml" ContentType="%s"/></Types>' % tipo,
+        )
+    libro = _reescrito(_libro(), "xl/worksheets/sheet1.xml", hoja)
+    libro = _reescrito(libro, "[Content_Types].xml", tipos)
+    salida = io.BytesIO(libro)
+    with zipfile.ZipFile(salida, "a", zipfile.ZIP_DEFLATED) as destino:
+        destino.writestr("xl/sharedStrings.xml", cadena)
+    libro = salida.getvalue()
+
+    tracemalloc.start()
+    try:
+        with pytest.raises(DocumentFetchError, match="excede el máximo de texto"):
+            _extract_paginas(libro, CONTENT_TYPE_XLSX)
+        _, pico = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert pico < 50_000_000  # copiadas, las 600 celdas son 600 MB
+
+
+def test_el_tope_de_filas_es_del_libro_y_no_de_cada_hoja(monkeypatch):
+    monkeypatch.setattr(_document_extractors, "_XLSX_MAX_FILAS", 5)
+    libro = openpyxl.Workbook()
+    libro.active["A3"] = "primera"
+    libro.create_sheet()["A3"] = "fuera del tope"
+    salida = io.BytesIO()
+    libro.save(salida)
+
+    texto = _texto(salida.getvalue(), CONTENT_TYPE_XLSX)
+    assert "primera" in texto
+    assert "fuera del tope" not in texto
 
 
 @pytest.mark.parametrize(

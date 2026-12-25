@@ -50,6 +50,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
+import psycopg
 import pybreaker
 
 from observability.errores import ContadorDeErrores
@@ -106,12 +107,12 @@ def _marcar_error_inesperado(
     extracción). Una excepción inesperada salía sin tocar la fila y la dejaba
     ``pending``: en septiembre de 2026, 64 documentos cuyo texto traía bytes NUL
     (Postgres los rechaza en ``mark_extracted``) se reintentaban cada noche y
-    ocupaban de 30 a 53 de los 300 huecos del lote. Si lo caído es la propia BD,
-    este UPDATE también falla y el documento se queda ``pending``, que es lo
-    correcto: lo reintenta el lote siguiente.
+    ocupaban de 30 a 53 de los 300 huecos del lote. Si lo que falló es la BD
+    (caída, o el pool sin conexiones libres), el documento se queda ``pending``:
+    no es culpa suya y lo reintenta el lote siguiente.
     """
     documento_id = doc.get("id")
-    if documento_id is None:
+    if documento_id is None or isinstance(exc, psycopg.OperationalError):
         return
     try:
         repo.mark_error(int(documento_id), error_detail=f"Error inesperado: {exc}")

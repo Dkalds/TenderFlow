@@ -88,6 +88,11 @@ Medido el 2026-12-25: **375 filas** (177 cifrados, 73 corruptos, 64 por tiempo y
 61 por páginas). De 20 probados, 13 se leen, uno va al OCR y seis no eran PDF:
 esos vuelven a `error`.
 
+## Lanzar el lote a mano
+
+`pliegos.yml` programado usa el lote de 10.000 (`PLIEGO_FETCH_BATCH`). Lanzado a
+mano propone 300 en `fetch_batch`: para vaciar la cola hay que escribir 10000.
+
 ## Lo que PLACSP no deja descargar
 
 PLACSP sirve los documentos por dos enlaces. Los de `/wps/wcm/` los rechaza su
