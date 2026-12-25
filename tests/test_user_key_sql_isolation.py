@@ -188,6 +188,10 @@ def _string_value(node: ast.expr) -> str | None:
         derecha = _string_value(node.right)
         if izquierda is not None and derecha is not None:
             return izquierda + derecha
+    if isinstance(node, ast.JoinedStr):
+        # Un f-string que compone fragmentos (``_DEMANDA_SQL``): cuentan sus
+        # trozos literales; lo interpolado no se despliega (un solo nivel).
+        return "".join(_string_value(trozo) or "" for trozo in node.values)
     return None
 
 
@@ -328,7 +332,7 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         # empresas buscar en la fuente PLACSP durante la ingesta, no los
         # favoritos de un usuario concreto. Sin caller vía api/routes/*.py.
         "db/repositories/watched_companies.py::WatchedCompanyRepository.list_canonical_nifs",
-        # Priorización por demanda real de los dos lotes nocturnos de pliegos
+        # Priorización por demanda real de los lotes nocturnos de pliegos
         # (scheduler/jobs/documentos_embeddings.py). Miran `watchlist_items` y
         # `pursuits` de TODOS los usuarios a propósito: la pregunta que
         # responden es «¿este expediente le importa a alguien?», no «¿a quién?».
@@ -336,6 +340,8 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         # nombre de nadie -- y el resultado es un orden, no un dato que se
         # devuelva a un usuario.
         "db/repositories/documentos.py::DocumentosRepository.list_pendientes",
+        # El mismo orden (`_DEMANDA_SQL`) para la cola de trocear y embeber.
+        "db/repositories/documentos.py::DocumentosRepository._por_trocear",
         "db/repositories/tender_fact_sheets.py::"
         "TenderFactSheetsRepository.list_pending_licitaciones",
         # La misma pregunta para el tercer nivel de ese orden (D52 del plan
@@ -371,6 +377,9 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         # `scripts/borrar_colisiones_rekey_placsp.py` (`grep -rn
         # borrar_licitaciones_en_colision api/` vacío).
         "db/repositories/identidad.py::borrar_licitaciones_en_colision",
+        # Su lectura previa, del mismo script de operador. El escáner no la veía
+        # hasta el 2026-12-25: su SQL vive en una constante f-string.
+        "db/repositories/identidad.py::colisiones_del_rekey_placsp",
         # Fan-out del outbox (S4.5 del plan 2026-09 v2). A diferencia de las dos
         # de arriba, ésta SÍ contesta «¿a quién?»: es la consulta que, cuando un
         # expediente seguido cambia, dice a qué seguidores hay que avisar. Un
