@@ -13,7 +13,6 @@ import { ModelInfoCard } from "../model-info-card";
  */
 
 const BASE = {
-  stats: undefined,
   metric: null,
   metricTrend: null,
   feedbacksSinceTrain: 12,

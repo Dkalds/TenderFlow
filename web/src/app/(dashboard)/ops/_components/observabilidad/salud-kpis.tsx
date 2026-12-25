@@ -11,6 +11,10 @@
  * La tercera celda era «Versión de la API», que la respuesta no trae: salía
  * siempre con una raya. El esquema sí viaja, y es lo que de verdad se
  * desalinea tras un despliegue con la migración sin aplicar.
+ *
+ * La cuarta es el commit que corre: es lo primero que se pregunta cuando algo
+ * empieza a fallar, y con él se busca el PR. Fuera de un despliegue la API dice
+ * `unknown`, y eso se pinta como «sin dato».
  */
 
 import { StatCell, StatStrip } from "@/components/console/panel";
@@ -53,14 +57,17 @@ export interface SaludKpisProps {
   componentes: ComponenteSalud[];
   /** Momento del último health que llegó; `null` mientras no haya ninguno. */
   lastCheck: Date | null;
+  /** SHA del commit desplegado, o `unknown` fuera de un despliegue. */
+  commit: string | undefined;
 }
 
-export function SaludKpis({ estado, componentes, lastCheck }: SaludKpisProps) {
+export function SaludKpis({ estado, componentes, lastCheck, commit }: SaludKpisProps) {
   const cargando = estado === "comprobando";
   const esquema = componentes.find((c) => c.clave === "schema_revision");
+  const sha = commit && commit !== "unknown" ? commit : null;
 
   return (
-    <StatStrip columns={3}>
+    <StatStrip columns={4}>
       <StatCell
         label="Estado de la API"
         value={VALOR[estado]}
@@ -89,6 +96,12 @@ export function SaludKpis({ estado, componentes, lastCheck }: SaludKpisProps) {
             : (revision(esquema.detalle) ?? esquema.detalle)
         }
         tono={esquema && esquema.estado !== "ok" && esquema.estado !== "sin_dato" ? "warning" : undefined}
+        loading={cargando}
+      />
+      <StatCell
+        label="Versión desplegada"
+        value={sha ? <span className="font-mono">{sha.slice(0, 7)}</span> : "—"}
+        hint={sha ? "commit de la API" : "sin dato"}
         loading={cargando}
       />
     </StatStrip>

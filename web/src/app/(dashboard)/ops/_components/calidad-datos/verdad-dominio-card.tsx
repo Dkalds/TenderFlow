@@ -45,12 +45,12 @@ function FilaMetrica({ metrica }: { metrica: Metrica }) {
         {metrica.etiqueta}
         {metrica.detalle ? <span className="text-tf-meta text-muted-foreground block">{metrica.detalle}</span> : null}
       </th>
-      <td className={`tf-tnum py-1.5 pr-3 text-right font-medium ${metrica.supera ? "text-destructive" : ""}`}>
+      <td className={`tf-tnum w-28 py-1.5 pr-3 text-right align-top font-medium ${metrica.supera ? "text-destructive" : ""}`}>
         {cifra(metrica.valor, metrica.unidad)}
         {/* Que supera el límite no se dice solo con el rojo (WCAG 1.4.1). */}
         {metrica.supera ? <span className="text-tf-micro block font-normal">supera el límite</span> : null}
       </td>
-      <td className="tf-tnum text-muted-foreground py-1.5 text-right">
+      <td className="tf-tnum text-muted-foreground w-32 py-1.5 text-right align-top">
         {metrica.limite == null ? "sin límite" : `límite ${cifra(metrica.limite, metrica.unidad)}`}
       </td>
     </tr>
@@ -119,7 +119,9 @@ export function VerdadDominioCard() {
                   // El error en crudo va plegado, como en el resto de la consola.
                   <PanelError variant="inline" title="No se pudo medir" detail={s.error} />
                 ) : s.metricas && s.metricas.length > 0 ? (
-                  <table className="text-tf-body w-full max-w-2xl">
+                  // Anchos fijos: cada sección es su tabla, y así los valores y
+                  // los límites caen en la misma columna en todas.
+                  <table className="text-tf-body w-full max-w-2xl table-fixed">
                     <caption className="sr-only">{s.titulo}</caption>
                     <tbody>
                       {s.metricas.map((m) => (

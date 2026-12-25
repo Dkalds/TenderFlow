@@ -240,6 +240,14 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Ve las claves de API de toda la instancia —de quién es cada una, también las
   que no tienen dueño, cuándo caducan y cuándo se usaron— y revoca una, con
   confirmación.
+- Busca a una persona, le da o le quita el rol y el acceso, y anonimiza una
+  cuenta ya desactivada, con aviso de que no se deshace.
+- Lee qué han hecho los administradores —quién cambió qué y cuándo— y comprueba
+  que el registro no se ha alterado.
+- Ve los reportes de dato que mandan los usuarios con su comentario, y los votos
+  sobre las respuestas del asistente.
+- Añade o retira palabras del diccionario de tecnologías, viendo antes cuántos
+  expedientes habría traído cada una.
 
 ### CU-21 — Descubrir el producto en la web pública
 

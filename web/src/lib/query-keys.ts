@@ -622,7 +622,14 @@ export const adminKeys = {
     duplicados: ["admin", "revision", "duplicados"] as const,
     organos: ["admin", "revision", "organos"] as const,
     verdad: ["admin", "revision", "verdad"] as const,
+    reportes: ["admin", "revision", "reportes"] as const,
   },
+  /** Qué hicieron los administradores de la plataforma (`/admin/auditoria`). */
+  auditoria: ["admin", "auditoria"] as const,
+  /** Votos sobre las respuestas del asistente (`/feedback/asistente/*`). */
+  votosAsistente: (dias: number) => ["admin", "votos-asistente", dias] as const,
+  /** Diccionario de tecnologías con sus keywords (`/tecnologias/keywords`). */
+  diccionario: ["admin", "diccionario-tecnologias"] as const,
 };
 
 /**

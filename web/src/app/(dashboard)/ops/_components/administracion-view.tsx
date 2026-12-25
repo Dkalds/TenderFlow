@@ -33,6 +33,7 @@ import * as React from "react";
 import { Separator } from "@/components/ui/separator";
 import { AdminGuard } from "@/components/admin-guard";
 import { SolicitudesAccesoCard } from "./solicitudes-acceso-card";
+import { AuditoriaCard } from "./administracion/auditoria-card";
 import { ClavesInstanciaCard } from "./administracion/claves-instancia-card";
 import { FeatureFlagsCard } from "./administracion/feature-flags-card";
 import { UsuariosCard } from "./administracion/usuarios-card";
@@ -63,7 +64,7 @@ function AdministracionContent({ ancla }: { ancla?: string }) {
       <div>
         <h1 className="sr-only">Administración</h1>
         <p className="text-tf-meta text-muted-foreground">
-          Solicitudes de acceso, usuarios, claves de API, feature flags y webhooks de la instancia.
+          Solicitudes de acceso, usuarios, claves de API, actividad de administración, feature flags y webhooks.
         </p>
       </div>
 
@@ -75,6 +76,8 @@ function AdministracionContent({ ancla }: { ancla?: string }) {
       <UsuariosCard />
 
       <ClavesInstanciaCard />
+
+      <AuditoriaCard />
 
       <Separator />
 

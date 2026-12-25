@@ -110,7 +110,7 @@ describe("RevisionDuplicadosCard", () => {
 
     expect(await screen.findByText("Soporte SAP (TED)")).toBeInTheDocument();
     expect(screen.getByText("Soporte SAP")).toBeInTheDocument();
-    expect(screen.getByText("1 pendientes")).toBeInTheDocument();
+    expect(screen.getByText("1 pendiente")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Es el mismo: ted:123-2026" }));
     expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(false);
@@ -123,6 +123,13 @@ describe("RevisionDuplicadosCard", () => {
       expect(post && callUrl(post)).toBe("/api/v1/admin/revision/duplicados/ted%3A123-2026/resolver");
     });
     expect(cuerpoDelPost(fetchMock)).toEqual({ aceptar: true });
+  });
+
+  it("si la cola es más larga que la página, dice cuántos se enseñan", async () => {
+    montar(<RevisionDuplicadosCard />, { ...DUPLICADOS, total: 340 });
+
+    expect(await screen.findByText("340 pendientes")).toBeInTheDocument();
+    expect(screen.getByText(/Se enseñan 1 de 340\./)).toBeInTheDocument();
   });
 
   it("rechazar manda aceptar=false", async () => {

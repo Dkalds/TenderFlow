@@ -10,6 +10,7 @@ import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { VISTAS_FUSIONADAS } from "@/lib/space-views";
 import { formatNumber } from "@/lib/utils";
 import { OpsHealthStrip } from "./_components/health-strip";
+import { useQuality } from "./_hooks/use-calidad-datos";
 import { useEjecuciones } from "./_hooks/use-ejecuciones";
 import { usePendientesDeAcceso } from "./_hooks/use-solicitudes-acceso";
 
@@ -67,13 +68,19 @@ export default function OpsPage() {
   const View = VIEWS[effective] ?? VIEWS.observabilidad;
 
   // Lo que hay esperando dentro de cada vista se veía solo entrando en ella.
-  // Las dos consultas son de administrador y comparten caché con su vista.
+  // Las dos primeras consultas son de administrador; la tercera es la misma de
+  // la tira de salud. Todas comparten caché con su vista.
+  const calidad = useQuality({ staleTime: 60_000 });
   const ejecuciones = useEjecuciones({ enabled: isAdmin });
   const pendientes = usePendientesDeAcceso({ enabled: isAdmin });
   const viewBadges: Record<string, React.ReactNode> = {};
   const rotos = contador(ejecuciones.data?.pasos_en_error);
   const esperando = contador(pendientes.total, pendientes.truncado);
+  const porDecidir = contador(
+    (calidad.data?.duplicados_pendientes ?? 0) + (calidad.data?.organos_revision_pendiente ?? 0),
+  );
   if (rotos) viewBadges.ejecuciones = rotos;
+  if (porDecidir) viewBadges.calidad = porDecidir;
   if (esperando) viewBadges.administracion = esperando;
 
   return (

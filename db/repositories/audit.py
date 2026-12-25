@@ -11,8 +11,14 @@ from typing import TypedDict
 from db.database import connect_read, get_table_columns
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
+from shared.audit_events import API_KEY_REVOKED, FAMILIAS
 
 log = get_logger(__name__)
+
+#: Las familias que solo escriben las rutas de administración de la plataforma.
+EVENTOS_ADMINISTRACION: frozenset[str] = frozenset().union(
+    *(FAMILIAS[familia] for familia in ("user", "acceso", "configuracion", "operacion"))
+)
 
 #: Predicado de identidad dual (v129). Parámetros: ``(user_id, user_key, user_id)``.
 _IDENT = "(user_id = %s OR (user_key = %s AND (user_id IS NULL OR %s::int IS NULL)))"
@@ -85,6 +91,18 @@ class EntradaAudit(TypedDict):
     outcome: str
     resource: str | None
     detail: str
+
+
+class _FilaAuditAdministracion(_FilaAuditOrganizacion):
+    """El SELECT de :meth:`AuditRepository.list_administracion`."""
+
+    actor: str | None
+
+
+class EntradaAdministracion(EntradaAudit):
+    """Una entrada del rastro de administración, con el actor ya nombrado."""
+
+    actor: str | None
 
 
 def _actor_user_id(fila: _FilaAuditOrganizacion) -> int | None:
@@ -198,3 +216,38 @@ class AuditRepository:
             )
             filas = typed_rows(_FilaAuditOrganizacion, rows_to_dicts(cur))
         return [_proyectar_entrada(fila) for fila in filas]
+
+    def list_administracion(
+        self, *, limit: int = 50, offset: int = 0
+    ) -> tuple[list[EntradaAdministracion], int]:
+        """Lo que hicieron los administradores, lo último primero, y cuántas hay.
+
+        Barrido de toda la instancia a propósito: quién puede pedirlo lo decide
+        la ruta (``require_admin``). Solo entran los eventos de
+        :data:`EVENTOS_ADMINISTRACION` y las claves revocadas **desde
+        administración**: ``api_key.revoked`` lo escribe también quien revoca la
+        suya en Ajustes, y esa es actividad de una persona, no de la instancia.
+
+        El nombre del actor se lee de ``users`` al consultar: el registro guarda
+        el id (ADR-030 §D), así que una cuenta anonimizada vuelve sin nombre.
+        """
+        donde = "WHERE (a.action = ANY(%s) OR (a.action = %s AND a.detail LIKE %s))"
+        params: tuple[object, ...] = (
+            sorted(EVENTOS_ADMINISTRACION),
+            API_KEY_REVOKED,
+            '%"origen": "administracion"%',
+        )
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT a.id, a.user_key, a.user_id, a.action, a.detail, a.created_at, "
+                "       COALESCE(NULLIF(u.display_name, ''), u.email) AS actor "
+                "FROM audit_log a LEFT JOIN users u ON u.id = a.user_id "
+                f"{donde} ORDER BY a.created_at DESC, a.id DESC LIMIT %s OFFSET %s",
+                (*params, limit, offset),
+            )
+            filas = typed_rows(_FilaAuditAdministracion, rows_to_dicts(cur))
+            total = c.execute(f"SELECT COUNT(*) FROM audit_log a {donde}", params).fetchone()
+        return (
+            [{**_proyectar_entrada(fila), "actor": fila["actor"]} for fila in filas],
+            int(total[0]) if total else 0,
+        )

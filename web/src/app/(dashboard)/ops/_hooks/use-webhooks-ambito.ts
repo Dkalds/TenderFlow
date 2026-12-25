@@ -31,6 +31,8 @@ export type WebhookAmpliado = WebhookOut & {
   organization_id?: number | null;
   created_by?: number | null;
   formato?: string | null;
+  /** Solo en la lista global, que mezcla organizaciones. */
+  organization_name?: string | null;
 };
 
 /**

@@ -102,6 +102,8 @@ def test_un_paso_retirado_del_cierre_se_conserva_al_final_sin_tier():
     assert res.pasos[-1].paso == "paso_retirado"
     assert res.pasos[-1].tier is None
     assert res.pasos[-1].ultimo_estado == "error"
+    # Ya no puede volver a correr: contarlo dejaría el aviso encendido 90 días.
+    assert res.pasos_en_error == 0
 
 
 def test_las_fechas_viajan_en_iso_y_el_error_se_recorta():

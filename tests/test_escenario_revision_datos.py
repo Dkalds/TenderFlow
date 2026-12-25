@@ -140,9 +140,38 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     assert organo_id == dudosa["candidato_organo_id"]
     assert auditado == {"dedupe.review_resolved", "organo.review_resolved"}
 
+    # Y quedan en el rastro que ve cualquier administrador, con su nombre.
+    assert curiosa.get("/admin/auditoria").status_code == 403
+    rastro = admin.get("/admin/auditoria", params={"limit": 2}).json()
+    assert [e["event_type"] for e in rastro["items"]] == [
+        "organo.review_resolved",
+        "dedupe.review_resolved",
+    ]
+    assert {(e["actor_user_id"], e["actor"]) for e in rastro["items"]} == {
+        (admin.user_id, "admin-datos@example.com")
+    }
+    assert rastro["total"] == 3
+    # Lo anterior llega en la página siguiente, sin repetir ni saltarse nada.
+    resto = admin.get("/admin/auditoria", params={"limit": 2, "offset": 2}).json()
+    assert [e["event_type"] for e in resto["items"]] == ["dedupe.review_resolved"]
+
     calidad = admin.get("/analytics/quality").json()
     assert calidad["duplicados_pendientes"] == 0
     assert calidad["organos_revision_pendiente"] == 0
+
+    # Lo que un usuario marca como mal en una ficha llega con su comentario.
+    aviso = curiosa.post(
+        "/licitaciones/EXP-REV-A/reportes",
+        json={"tipo": "importe", "comentario": "El importe lleva IVA."},
+    )
+    assert aviso.status_code < 300, aviso.text
+    assert curiosa.get("/admin/revision/reportes").status_code == 403
+    reportes = admin.get("/admin/revision/reportes").json()
+    assert reportes["total"] == 1
+    [reporte] = reportes["items"]
+    assert (reporte["licitacion_id"], reporte["tipo"]) == ("EXP-REV-A", "importe")
+    assert reporte["comentario"] == "El importe lleva IVA."
+    assert reporte["titulo"] == "Soporte SAP del servicio de salud A"
 
     # El panel de verdad del dato dice qué sección está fuera de su umbral.
     verdad = admin.get("/admin/revision/verdad")
