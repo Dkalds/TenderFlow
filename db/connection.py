@@ -21,6 +21,7 @@ Paramstyle:
 
 from __future__ import annotations
 
+import atexit
 import os
 import re
 import threading
@@ -633,6 +634,11 @@ def _close_pg_pool() -> None:
                 # siempre es un pool que no suelta sus conexiones.
                 _contar_error("cerrar_pool")
                 log.warning("pg_pool_close_failed", pool=pool.name, exc_info=True)
+
+
+# Un pool sin cerrar retiene la salida del intérprete: psycopg_pool espera 5 s a
+# cada uno de sus 4 hilos, 40 s con los dos pools abiertos.
+atexit.register(_close_pg_pool)
 
 
 # ---------------------------------------------------------------------------

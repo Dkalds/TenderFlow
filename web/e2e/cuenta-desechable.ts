@@ -22,7 +22,7 @@
  * test no hereda lo que dejó a medias su intento anterior.
  *
  * El alta self-service la abre `ALLOW_SELF_REGISTRATION`, declarada en el job
- * `frontend-e2e` de `ci.yml`; el porqué de cada detalle del alta (el dominio,
+ * `frontend-e2e-partes` de `ci.yml`; el porqué de cada detalle del alta (el dominio,
  * el largo de la contraseña) está contado en el test del borrado RGPD de
  * `critical-workflows.spec.ts`, de donde sale este patrón.
  */

@@ -993,10 +993,8 @@ def activar_cli(args: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     """Despacha el subcomando y cierra el pool Postgres pase lo que pase.
 
-    Sin ``close_pool()`` el intérprete, al salir, espera a los hilos
-    trabajadores de psycopg_pool, 5 s por hilo: el 2026-09-24 fueron 40 s en el
-    scoring (8 hilos) y 20 s en el verify (4) de un job de 1.049 s con
-    ``timeout-minutes: 20``. Mismo patrón que ``scraper/connectors/euskadi.py``.
+    Lo cierra aquí para soltar las conexiones en cuanto acaba el subcomando;
+    al salir del proceso ya lo hace ``db/connection.py``.
 
     Returns:
         El código de salida del subcomando; 2 si no existe.

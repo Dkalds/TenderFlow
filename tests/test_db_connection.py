@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
@@ -110,6 +114,24 @@ def test_unit_close_pool_closes_pg_pool(tmp_db):
     # El pool se recrea de forma transparente en el siguiente uso.
     with db_mod.connect() as c:
         assert c.execute("SELECT 1").fetchone()[0] == 1
+
+
+def test_un_proceso_que_no_cierra_el_pool_sale_sin_esperar_a_sus_hilos(tmp_db):
+    """Sin el cierre al salir, psycopg_pool espera 5 s a cada hilo y lo avisa por stderr."""
+    from db import connection as conn_mod
+
+    codigo = "from db.connection import connect\nwith connect() as c: c.execute('SELECT 1')"
+    proceso = subprocess.run(
+        [sys.executable, "-c", codigo],
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "ENV": "dev", "DATABASE_URL": conn_mod._database_url()},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert proceso.returncode == 0, proceso.stderr
+    assert "couldn't stop thread" not in proceso.stderr
 
 
 # ── Convención de paramstyle (el shim qmark se retiró en 2026-08) ────────────
