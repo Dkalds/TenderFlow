@@ -375,6 +375,31 @@ def test_upsert_chunked_large_batch(db):
     assert nuevas == 600
 
 
+def test_upsert_sin_historial_cuenta_y_conserva_igual_entre_chunks(db):
+    """Un id repetido en otro chunk sigue contando como nuevo y no retrasa su publicación.
+
+    Y al cambiar un campo vigilado no se escribe historial: eso es solo de
+    ``upsert_licitaciones_with_history``.
+    """
+    from db.database import connect
+    from db.upsert import upsert_licitaciones
+
+    lics = [make_licitacion(id_externo=f"BULK-{i:04d}", titulo=f"Lic {i}") for i in range(500)]
+    repetida = make_licitacion(
+        id_externo="BULK-0000", titulo="Título corregido", fecha_publicacion="2024-06-01"
+    )
+    assert upsert_licitaciones([*lics, repetida]) == (501, 0)
+    assert upsert_licitaciones([repetida]) == (0, 1)
+
+    with connect() as c:
+        fila = c.execute(
+            "SELECT titulo, fecha_publicacion FROM licitaciones WHERE id_externo = 'BULK-0000'"
+        ).fetchone()
+        historial = c.execute("SELECT count(*) FROM licitaciones_history").fetchone()
+    assert tuple(fila) == ("Título corregido", "2024-01-15")
+    assert historial[0] == 0
+
+
 def test_count_licitaciones(db):
     from db.upsert import count_licitaciones, upsert_licitaciones
 

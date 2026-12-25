@@ -5,11 +5,13 @@ from __future__ import annotations
 from db.database import connect_read
 from db.repositories.base import ambito_busqueda_sql, csv_values, rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filas import ExportPdfRow, RecienteRow
-from db.repositories.licitaciones.filtros import _normaliza_codigo
+from db.repositories.licitaciones.filtros import _COLUMNAS_BUSQUEDA, _normaliza_codigo
 from db.sql_fragments import (
+    FOLD_TABLE,
     codigo_normalizado_sql,
     escape_like,
     exclude_duplicados_presentacion_sql,
+    fold_expr,
     instante_sql,
     param_instante_sql,
     tecnologia_en_csv_sql,
@@ -81,6 +83,12 @@ class ExportMixin:
         normalizado. Sin ellos el export bajaba el corpus entero mientras el
         listado de la misma pantalla estaba acotado.
 
+        ``q`` busca como ``_base_filters``: sin tildes ni mayúsculas, en las
+        cuatro columnas de ``_COLUMNAS_BUSQUEDA`` y con la expresión que indexan
+        los GIN de ``v143``. Buscaba en crudo y solo en título y descripción:
+        quien filtraba por un órgano o un expediente veía filas y descargaba
+        otras, o ninguna.
+
         Nace con la exclusión de presentación de duplicados (ADR-026 D23), la
         misma de ``_base_filters``: el export baja lo que el listado enseña, no
         las republicaciones ``pending`` y ``confirmed`` que la lista esconde.
@@ -121,13 +129,12 @@ class ExportMixin:
                 f"{codigo_normalizado_sql('procedimiento')} IN ({','.join('%s' for _ in codigos)})"
             )
             params.extend(codigos)
-        if q:
-            like_op = "ILIKE"
+        if q and q.strip():
+            patron = f"%{escape_like(q.strip().translate(FOLD_TABLE).lower())}%"
             conditions.append(
-                f"(titulo {like_op} %s ESCAPE '\\' OR descripcion {like_op} %s ESCAPE '\\')"
+                "(" + " OR ".join(f"{fold_expr(c.name)} LIKE %s" for c in _COLUMNAS_BUSQUEDA) + ")"
             )
-            eq = escape_like(q)
-            params.extend([f"%{eq}%", f"%{eq}%"])
+            params.extend([patron] * len(_COLUMNAS_BUSQUEDA))
         # «Solo abiertas» y la ventana de cierre de /detalle («Cierran en 48 h»),
         # con los mismos predicados que el listado: sin ellos la tabla tenía 12
         # filas y el fichero miles, cerradas incluidas.
