@@ -18,6 +18,7 @@ name: Operaciones manuales de datos
 # | historico-agregadas  | desde, hasta, ted_desde                    |
 # | purga-pscp           | aplicar, reingerir_desde                   |
 # | partir-adjudicatarios-pscp | aplicar                             |
+# | reetiquetar-sap      | aplicar                                    |
 # | reingesta-pscp       | reingerir_desde                            |
 # | backfill-empresas    | scope_fuente, time_budget, restart         |
 # | rescore-ml-proba     | (ninguna)                                  |
@@ -42,6 +43,7 @@ on:
           - historico-agregadas
           - purga-pscp
           - partir-adjudicatarios-pscp
+          - reetiquetar-sap
           - reingesta-pscp
           - backfill-empresas
           - rescore-ml-proba
@@ -49,7 +51,7 @@ on:
           - backfill-adj-normalizado
           - backfill-fechas-ts
       aplicar:
-        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios y activar"
+        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios, reetiquetar y activar"
         type: boolean
         default: false
       desde:
@@ -395,6 +397,53 @@ jobs:
           {
             echo '```'
             python -m scripts.partir_adjudicatarios_pscp "${ARGS[@]}"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ── reetiquetar-sap ────────────────────────────────────────────────────────
+  # Ejecuta `scripts/reetiquetar_sap.py` contra la BD de producción.
+  #
+  # Hasta el 2026-12-24 la ingesta quitaba la etiqueta `SAP` cuando el título
+  # casaba además otra tecnología («Licencias del ERP SAP» quedaba en `ERP`), y
+  # `tecnologia` no cambia en lo guardado hasta que su fuente lo vuelve a
+  # publicar. Esto añade `SAP` a esas filas con la regla vigente (CPV 48/72).
+  # Sin `aplicar` solo lista; el resumen del run guarda las etiquetas anteriores.
+  #
+  # Comparte `concurrency.group: scrape` con la ingesta: reescribe la fila
+  # entera por el upsert, así que no puede correr a la vez que un carril.
+  reetiquetar_sap:
+    if: inputs.operacion == 'reetiquetar-sap'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      SCHEDULER_PLANE: actions
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      LOG_FORMAT: json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Reetiquetar SAP (solo lista salvo aplicar)
+        shell: bash
+        env:
+          APLICAR: ${{ inputs.aplicar }}
+        run: |
+          ARGS=()
+          if [ "$APLICAR" = "true" ]; then
+            ARGS+=(--aplicar)
+          fi
+          echo "Args: ${ARGS[*]}"
+          {
+            echo '```'
+            python -m scripts.reetiquetar_sap "${ARGS[@]}"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
 

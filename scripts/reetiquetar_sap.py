@@ -49,10 +49,16 @@ def reetiquetada(lic: Licitacion) -> Licitacion | None:
     keywords = etiquetas_con_senal_firme(coincidencias, cpv_ti=True).get("SAP")
     if not keywords:
         return None
+    # Las columnas ML van a `None`, como en un conector: el upsert conserva las de
+    # la base, que `ml-scoring.yml` puede estar escribiendo a la vez.
     return replace(
         lic,
         tecnologia=_con(lic.tecnologia, ["SAP"]),
         raw_keywords=_con(lic.raw_keywords, list(keywords)),
+        ml_proba=None,
+        ml_tecnologias=None,
+        ml_proba_max=None,
+        ml_tech_principal=None,
     )
 
 
