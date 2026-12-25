@@ -38,6 +38,43 @@ def test_get_signal_timestamp_returns_mtime(tmp_path):
     assert ts > before
 
 
+def test_kpi_precompute_avisa_despues_de_persistir(monkeypatch):
+    """Antes de persistir, la API recargaría lo precalculado en la pasada anterior."""
+    import db.database
+    import scheduler.kpi_precompute as mod
+
+    orden: list[str] = []
+    monkeypatch.setattr(db.database, "init_db", lambda: None)
+    monkeypatch.setattr(
+        mod.kpi_db, "compute_and_persist_snapshots", lambda: orden.append("persistir") or 1
+    )
+    monkeypatch.setattr(mod, "signal_cache_invalidation", lambda: orden.append("avisar"))
+
+    mod.run_kpi_precompute()
+
+    assert orden == ["persistir", "avisar"]
+
+
+def test_aggregates_precompute_avisa_despues_de_refrescar(monkeypatch):
+    import db.repositories.empresas
+    import scheduler.aggregates_precompute as mod
+
+    orden: list[str] = []
+    monkeypatch.setattr(mod, "record_event", lambda *_a, **_kw: None)
+    monkeypatch.setattr(mod, "refrescar_vista_canonicas", lambda: orden.append("vista") or 1)
+    monkeypatch.setattr(
+        db.repositories.empresas,
+        "refrescar_agregados_empresas",
+        lambda: orden.append("empresas") or 1,
+    )
+    monkeypatch.setattr(mod, "_recalcular_tasas_anulacion", lambda: orden.append("tasas") or 1)
+    monkeypatch.setattr(mod, "signal_cache_invalidation", lambda: orden.append("avisar"))
+
+    mod.run_aggregates_precompute()
+
+    assert orden == ["vista", "empresas", "tasas", "avisar"]
+
+
 def test_signal_write_failure_no_crash(tmp_path):
     """Si falla la escritura (directorio de solo lectura), no explota."""
     signal_file = tmp_path / ".cache_invalidation"
@@ -84,3 +121,19 @@ def test_database_signal_is_visible_without_shared_filesystem(tmp_db, tmp_path):
         assert get_signal_timestamp() > 0.0
 
     _reset_signal_poll_cache()
+
+
+def test_un_sondeo_en_curso_no_hace_esperar_a_los_demas(monkeypatch):
+    """Con una base lenta, los aciertos de caché siguen con la última marca conocida."""
+    from db import cache_signal
+
+    monkeypatch.setattr(cache_signal, "_database_signal_enabled", lambda: True)
+    monkeypatch.setattr(cache_signal, "_shared_signal_ts", 42.0)
+    # Vencido: tocaría sondear, pero otro hilo ya tiene el lock.
+    monkeypatch.setattr(cache_signal, "_shared_last_poll", time.monotonic() - 60)
+    with (
+        cache_signal._shared_signal_lock,
+        patch("db.events.get_latest_cache_invalidation_timestamp") as consulta,
+    ):
+        assert cache_signal._get_shared_signal_timestamp() == 42.0
+    consulta.assert_not_called()
