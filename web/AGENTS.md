@@ -140,3 +140,11 @@ eso vive en `web/src/components/ui/indicador-orden.tsx`. Lo que una pantalla car
 formularios poco usados) lo fija `web/src/__tests__/first-load-diferido.test.ts`,
 que falla si un import estático lo devuelve al First Load; el techo y el
 objetivo por ruta están en `web/bundle-budget.json`.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
