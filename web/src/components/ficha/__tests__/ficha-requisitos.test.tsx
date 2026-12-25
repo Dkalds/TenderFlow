@@ -20,7 +20,7 @@ import { FichaDescripcion } from "@/components/ficha/ficha-secciones";
 import { ApiError } from "@/lib/api-client";
 
 const UN_CONTRATO = "Un solo contrato, sin división en lotes.";
-const FALTA_PLIEGO = "Sin datos del anuncio. Falta extraer el pliego, en la sección Pliegos.";
+const FALTA_PLIEGO = "Sin datos del anuncio, y el pliego aún no se ha leído.";
 
 const criterio = {
   orden: 1,
@@ -113,16 +113,47 @@ describe("FichaRequisitos", () => {
     ).toHaveLength(3);
   });
 
+  it("si la última lectura del pliego falló, lo dice", async () => {
+    pintar(<FichaRequisitos licitacion={lic()} />, { oficiales: oficiales([]), pliego: ficha("failed", null) });
+    expect(await screen.findAllByText("Sin datos del anuncio. La última lectura del pliego falló.")).toHaveLength(3);
+  });
+
+  it("si el pliego divide en lotes lo que el anuncio no, enseña los del pliego, también sin número", async () => {
+    pintar(<FichaRequisitos licitacion={lic({ fuente: "bulk_202612" })} />, {
+      oficiales: oficiales([]),
+      pliego: ficha("extracted", {
+        lots: [hecho({ lot_number: "1", name: "Soporte", description: "x" }), hecho({ lot_number: null, name: "Licencias", description: "x" })],
+      }),
+    });
+    const lotes = await apartado("Lotes");
+    expect(await within(lotes).findByText("Lote 1")).toBeInTheDocument();
+    expect(within(lotes).getByText("Licencias")).toBeInTheDocument();
+    expect(within(lotes).getByText("Extraído del pliego")).toBeInTheDocument();
+    expect(within(lotes).getAllByText(/^Lote /)).toHaveLength(1);
+    expect(screen.queryByText(UN_CONTRATO)).not.toBeInTheDocument();
+  });
+
+  it("un único lote en el pliego no contradice al anuncio", async () => {
+    pintar(<FichaRequisitos licitacion={lic()} />, {
+      oficiales: oficiales([]),
+      pliego: ficha("extracted", { lots: [hecho({ lot_number: null, name: "Objeto", description: "x" })] }),
+    });
+    expect(await screen.findByText(UN_CONTRATO)).toBeInTheDocument();
+  });
+
   it.each([
     ["pscp", null],
     ["ted", null],
+    ["placsp_watched_company_awards", null],
+    ["placsp_watched_company_awards_bulk_202612", null],
+    [null, null],
   ])("no dice que sea un solo contrato si los lotes de %s no se han leído", async (fuente, procedimiento) => {
     pintar(<FichaRequisitos licitacion={lic({ fuente, procedimiento })} />, {
       oficiales: oficiales([]),
       pliego: ficha("extracted", { lots: [hecho({ lot_number: "1", name: "Soporte", description: "Soporte" })] }),
     });
     const lotes = await apartado("Lotes");
-    expect(within(lotes).getByText("Soporte")).toBeInTheDocument();
+    expect(await within(lotes).findByText("Soporte")).toBeInTheDocument();
     expect(within(lotes).getByText("Extraído del pliego")).toBeInTheDocument();
     expect(screen.queryByText(UN_CONTRATO)).not.toBeInTheDocument();
   });
@@ -153,6 +184,19 @@ describe("FichaComoSeAdjudica", () => {
     pintar(<FichaComoSeAdjudica licitacionId="L" />, { oficiales: oficial, pliego });
     expect(within(await apartado("Cómo se adjudica")).queryByText("0%")).not.toBeInTheDocument();
     expect(await screen.findByText(texto)).toBeInTheDocument();
+  });
+
+  it("con la garantía en el expediente y los criterios en los lotes, resume el primer lote", async () => {
+    const garantia = { tipo: "definitiva", porcentaje: 5, importe: null, descripcion: null };
+    pintar(<FichaComoSeAdjudica licitacionId="L" />, {
+      oficiales: oficiales([
+        { lote_numero: null, criterios: [], garantias: [garantia], solvencia: [] },
+        { lote_numero: "1", criterios: [criterio], garantias: [], solvencia: [] },
+      ]),
+      pliego: SIN_FICHA,
+    });
+    const reparto = await apartado("Cómo se adjudica el lote 1");
+    expect(within(reparto).getByText("100%")).toBeInTheDocument();
   });
 
   it("mientras carga no afirma nada", () => {

@@ -35,6 +35,7 @@ vi.mock("@/components/seguir-boton", () => ({
 
 import { DetalleFichaCompleta } from "../_components/detalle-ficha-completa";
 import type { PasosDeFicha } from "../_hooks/use-ficha-completa";
+import { ApiError } from "@/lib/api-client";
 
 const LICITACION: LicitacionDetail = {
   id_externo: "PLACSP-1",
@@ -126,11 +127,11 @@ describe("DetalleFichaCompleta", () => {
   });
 
   it("dice que es un solo contrato cuando la publicación oficial no trae lotes", async () => {
-    fetchWithAuth.mockImplementation((url: string) =>
-      url.includes("/condiciones-oficiales")
-        ? Promise.resolve({ licitacion_id: "PLACSP-1", ambitos: [] })
-        : new Promise(() => {}),
-    );
+    fetchWithAuth.mockImplementation((url: string) => {
+      if (url.includes("/condiciones-oficiales")) return Promise.resolve({ licitacion_id: "PLACSP-1", ambitos: [] });
+      if (url.includes("/ficha-pliego")) return Promise.reject(new ApiError(404, "sin ficha"));
+      return new Promise(() => {});
+    });
     pintar();
     // Lista vacía de lotes = un solo contrato (C1.4), no «sin medir».
     expect(await screen.findByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();

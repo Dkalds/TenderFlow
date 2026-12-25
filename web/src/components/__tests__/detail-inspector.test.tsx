@@ -41,6 +41,7 @@ vi.mock("@/components/ficha/ficha-oportunidad", () => ({
 }));
 
 import { DetailInspector } from "@/components/detail-inspector";
+import { ApiError } from "@/lib/api-client";
 import { useAsistente } from "@/lib/asistente-store";
 
 const DIA = 86_400_000;
@@ -96,6 +97,7 @@ function responder(url: string): Promise<unknown> {
     });
   }
   if (url.includes("/resoluciones")) return Promise.resolve({ items: [] });
+  if (url.includes("/ficha-pliego")) return Promise.reject(new ApiError(404, "sin ficha"));
   if (url.includes("/condiciones-oficiales")) {
     return Promise.resolve({
       licitacion_id: "PLACSP-1",
@@ -253,7 +255,7 @@ describe("DetailInspector", () => {
     expect(within(resumen).getByText(/Acuerdos de nivel de servicio/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Requisitos" }));
-    expect(screen.getByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();
+    expect(await screen.findByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();
     expect(await screen.findByText("Relación de los principales servicios realizados")).toBeInTheDocument();
   });
 

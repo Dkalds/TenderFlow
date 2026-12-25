@@ -25,22 +25,36 @@ import { useLecturaDelPliego } from "./use-lectura-del-pliego";
 
 type Nivel = "h3" | "h4";
 
-type LoteVisible = { numero: string; titulo?: string | null; importe?: number | null; fecha_limite?: string | null };
-
-/** Conectores que no guardan lotes: ahí una lista vacía no dice que no los haya. */
-const FUENTES_SIN_LOTES = new Set(["pscp", "euskadi_rss", "galicia_rss"]);
+type LoteVisible = {
+  numero?: string | null;
+  titulo?: string | null;
+  importe?: number | null;
+  fecha_limite?: string | null;
+};
 
 /**
- * Si la lista vacía de lotes significa un solo contrato (C1.4). Un aviso TED
- * los trae cuando se ha leído su XML, que es también lo único que le pone el
- * procedimiento (`ted_sin_condiciones_leidas`).
+ * Si la lista vacía de lotes significa un solo contrato (C1.4): solo en los
+ * feeds de los que se guardan. Un aviso TED los trae cuando se ha leído su XML,
+ * que es también lo único que le pone el procedimiento
+ * (`ted_sin_condiciones_leidas`).
  */
-function lotesLeidos(l: LicitacionDetail): boolean {
-  if (l.fuente === "ted") return l.procedimiento != null;
-  return !FUENTES_SIN_LOTES.has(l.fuente ?? "");
+function lotesLeidos({ fuente, procedimiento }: LicitacionDetail): boolean {
+  if (fuente === "ted") return procedimiento != null;
+  return fuente === "placsp" || fuente === "placsp_agregadas" || (fuente ?? "").startsWith("bulk_");
 }
 
-function FichaLotes({ lotes, vacio, hint, as }: { lotes: LoteVisible[]; vacio: string; hint?: string; as: Nivel }) {
+/** `vacio` es lo que dice una lista vacía; `null` mientras no se sabe. */
+function FichaLotes({
+  lotes,
+  vacio,
+  hint,
+  as,
+}: {
+  lotes: LoteVisible[];
+  vacio: string | null;
+  hint?: string;
+  as: Nivel;
+}) {
   const id = React.useId();
   return (
     <section aria-labelledby={id}>
@@ -48,12 +62,18 @@ function FichaLotes({ lotes, vacio, hint, as }: { lotes: LoteVisible[]; vacio: s
         Lotes
       </SectionTitle>
       {lotes.length === 0 ? (
-        <p className="text-tf-body text-muted-foreground">{vacio}</p>
+        vacio == null ? (
+          <Skeleton className="h-5 w-2/3" />
+        ) : (
+          <p className="text-tf-body text-muted-foreground text-pretty">{vacio}</p>
+        )
       ) : (
         <ul className="divide-y divide-divider overflow-hidden rounded-xl border border-divider">
           {lotes.map((lote, i) => (
-            <li key={`${lote.numero}-${i}`}className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
-              <span className="font-mono text-tf-micro text-muted-foreground">Lote {lote.numero}</span>
+            <li key={`${lote.numero}-${i}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2">
+              {lote.numero && (
+                <span className="font-mono text-tf-micro text-muted-foreground">Lote {lote.numero}</span>
+              )}
               <span className="min-w-0 flex-[1_1_240px] text-tf-body">{lote.titulo ?? "Sin título publicado"}</span>
               {lote.importe != null && (
                 <span className="tf-tnum text-tf-meta font-semibold">{formatCurrency(lote.importe)}</span>
@@ -126,7 +146,7 @@ function ApartadoDelPliego({
       <SectionTitle as={as} id={id} hint={lineas.length > 0 ? pliego.origen : undefined}>
         {titulo}
       </SectionTitle>
-      {pliego.isLoading ? (
+      {pliego.isPending ? (
         <Skeleton className="h-5 w-2/3" />
       ) : lineas.length === 0 ? (
         <p className="text-tf-body text-muted-foreground text-pretty">{pliego.falta}</p>
@@ -154,7 +174,7 @@ function ApartadoDelPliego({
 }
 
 export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: LicitacionDetail; as?: Nivel }) {
-  const { data, isLoading, error, refetch } = useCondicionesOficiales(l.id_externo);
+  const { data, isPending, error, refetch } = useCondicionesOficiales(l.id_externo);
   const pliego = useLecturaDelPliego(l.id_externo);
   const ambitos = data?.ambitos ?? [];
   const propios: LoteVisible[] = l.lotes ?? [];
@@ -164,25 +184,34 @@ export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: Lici
   const delAnuncio: LoteVisible[] = ambitos.flatMap((a) =>
     a.lote_numero != null ? [{ numero: a.lote_numero, titulo: a.lote_titulo }] : [],
   );
-  // El pliego solo habla de lotes donde el anuncio no lo ha hecho: manda el dato publicado.
   const leidos = lotesLeidos(l);
-  const delPliego: LoteVisible[] = (leidos ? [] : (pliego.hechos?.lots ?? [])).flatMap((lote) =>
-    lote.lot_number ? [{ numero: lote.lot_number, titulo: lote.name ?? lote.description, importe: lote.amount_eur }] : [],
-  );
-  const lotes = [propios, delAnuncio, delPliego].find((lista) => lista.length > 0) ?? [];
+  const delPliego: LoteVisible[] = (pliego.hechos?.lots ?? []).map((lote) => ({
+    numero: lote.lot_number,
+    titulo: lote.name ?? lote.description,
+    importe: lote.amount_eur,
+  }));
+  // Donde el anuncio no trae división, un único «lote» del pliego es el contrato entero.
+  const divididoEnPliego = delPliego.length > (leidos ? 1 : 0);
+  const lotes = [propios, delAnuncio, divididoEnPliego ? delPliego : []].find((lista) => lista.length > 0) ?? [];
   return (
     <div className="flex flex-col gap-5">
       {/* «Sin división en lotes» solo se dice con las respuestas delante:
           mientras cargan o si fallan, no se sabe. */}
-      {(lotes.length > 0 || (data != null && (leidos || !pliego.isLoading))) && (
+      {(lotes.length > 0 || error == null) && (
         <FichaLotes
           lotes={lotes}
-          vacio={leidos ? "Un solo contrato, sin división en lotes." : pliego.falta}
+          vacio={
+            isPending || pliego.isPending
+              ? null
+              : leidos
+                ? "Un solo contrato, sin división en lotes."
+                : pliego.falta
+          }
           hint={lotes === delPliego ? pliego.origen : undefined}
           as={as}
         />
       )}
-      {isLoading ? (
+      {isPending ? (
         <div className="space-y-2" aria-hidden="true">
           <Skeleton className="h-4 w-1/3" />
           <Skeleton className="h-16 w-full" />

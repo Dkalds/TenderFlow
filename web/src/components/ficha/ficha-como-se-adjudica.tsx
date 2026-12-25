@@ -8,21 +8,23 @@ import { getSeriesTextClass } from "@/lib/chart-colors";
 import { cn, formatPercent } from "@/lib/utils";
 import { useLecturaDelPliego } from "./use-lectura-del-pliego";
 
-/** El ámbito que se resume: el del expediente o, si solo los hay por lote, el primer lote. */
-function ambitoDelReparto(datos: CondicionesOficiales | undefined) {
-  const ambitos = datos?.ambitos ?? [];
-  return ambitos.find((a) => a.lote_numero == null) ?? ambitos[0];
-}
-
 /**
- * Los criterios raíz del expediente que traen su peso sobre 100. Sin ninguno
- * así no hay reparto que dibujar: un peso en una escala que nadie publicó no
- * se convierte a porcentaje aquí (lo explica `condiciones-oficiales.tsx`).
+ * El reparto que se resume: el del expediente o, si solo los hay por lote, el
+ * del primer lote. Cuentan los criterios raíz con su peso sobre 100: uno en una
+ * escala que nadie publicó no se convierte a porcentaje aquí (lo explica
+ * `condiciones-oficiales.tsx`). El ámbito del expediente puede traer solo la
+ * garantía, con los criterios en los lotes.
  */
-function criteriosConPeso(datos: CondicionesOficiales | undefined) {
-  return (ambitoDelReparto(datos)?.criterios ?? []).filter(
-    (c): c is typeof c & { peso_pct: number } => c.padre_orden == null && c.peso_pct != null,
-  );
+function repartoPublicado(datos: CondicionesOficiales | undefined) {
+  const repartos = (datos?.ambitos ?? [])
+    .map((a) => ({
+      lote: a.lote_numero,
+      criterios: (a.criterios ?? []).filter(
+        (c): c is typeof c & { peso_pct: number } => c.padre_orden == null && c.peso_pct != null,
+      ),
+    }))
+    .filter((r) => r.criterios.length > 0);
+  return repartos.find((r) => r.lote == null) ?? repartos[0];
 }
 
 /**
@@ -34,19 +36,18 @@ function criteriosConPeso(datos: CondicionesOficiales | undefined) {
  */
 export function FichaComoSeAdjudica({ licitacionId, className }: { licitacionId: string; className?: string }) {
   const id = React.useId();
-  const { data, isLoading } = useCondicionesOficiales(licitacionId);
+  const { data, isPending } = useCondicionesOficiales(licitacionId);
   const pliego = useLecturaDelPliego(licitacionId);
-  const criterios = criteriosConPeso(data);
-  const lote = ambitoDelReparto(data)?.lote_numero;
+  const reparto = repartoPublicado(data);
   const marco = cn("rounded-xl border border-divider px-3.5 py-3", className);
-  if (criterios.length === 0) {
+  if (!reparto) {
     const publicados = (data?.ambitos ?? []).some((a) => (a.criterios ?? []).length > 0);
     return (
       <section aria-labelledby={id} className={marco}>
         <SectionTitle as="h3" id={id}>
           Cómo se adjudica
         </SectionTitle>
-        {isLoading || (data != null && !publicados && pliego.isLoading) ? (
+        {isPending || (data != null && !publicados && pliego.isPending) ? (
           <Skeleton className="h-5 w-2/3" />
         ) : (
           <p className="text-tf-body text-muted-foreground text-pretty">
@@ -62,6 +63,7 @@ export function FichaComoSeAdjudica({ licitacionId, className }: { licitacionId:
       </section>
     );
   }
+  const { lote, criterios } = reparto;
   // La barra es un SVG con anchos en atributos y no `div`s con estilo en
   // línea: los pesos son valores calculados, y un estilo en línea pintado en
   // servidor lo bloquea la CSP, que no lleva `'unsafe-inline'` en `style-src`
