@@ -117,19 +117,25 @@ def _texto(nodo: etree._Element, nombre: str) -> str | None:
 
 
 def _peso(criterio: etree._Element) -> float | None:
+    """El peso del criterio: la suma de los que publica, si comparten escala.
+
+    Un criterio con partes lleva uno por parte: en el 900640-2026 la calidad son
+    30 + 21 y el precio 49. Con el primero solo, el reparto no llega a 100.
+    """
+    pesos: list[float] = []
+    escalas: set[str | None] = set()
     for parametro in criterio.iterfind(".//{*}AwardCriterionParameter"):
         codigo = parametro.find("{*}ParameterCode")
-        if (
-            codigo is None
-            or codigo.get("listName") != "number-weight"
-            or codigo.text not in _PESOS_EXACTOS
-        ):
+        if codigo is None or codigo.get("listName") != "number-weight":
             continue
+        escalas.add(codigo.text)
         try:
-            return float(parametro.findtext("{*}ParameterNumeric") or "")
+            pesos.append(float(parametro.findtext("{*}ParameterNumeric") or ""))
         except ValueError:
             return None
-    return None
+    if len(escalas) != 1 or not escalas <= _PESOS_EXACTOS:
+        return None
+    return sum(pesos)
 
 
 def _criterios(terms: etree._Element, lote: str | None) -> list[CriterioAdjudicacion]:

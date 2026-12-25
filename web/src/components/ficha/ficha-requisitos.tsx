@@ -56,13 +56,16 @@ function FichaLotes({ licitacion: l, as }: { licitacion: LicitacionDetail; as: N
 export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: LicitacionDetail; as?: Nivel }) {
   const { data, isLoading, error, refetch } = useCondicionesOficiales(l.id_externo);
   const hayCondiciones = (data?.ambitos?.length ?? 0) > 0;
-  // Un expediente sin lotes propios puede enseñar los de su aviso TED: «sin
-  // división en lotes» encima de ellos sería falso, y cada uno ya lleva su título.
-  const lotesSoloEnElAviso =
-    (l.lotes ?? []).length === 0 && (data?.ambitos ?? []).some((a) => a.lote_numero != null);
+  // Un expediente sin lotes propios puede enseñar los de su aviso TED, y cada uno
+  // ya lleva su título. «Sin división en lotes» solo se dice con la respuesta
+  // delante: mientras carga o si falla, no se sabe.
+  // shortcut: un aviso con lotes que no publica condiciones no trae ámbitos, y
+  // aquí se lee como un solo contrato; subirlo si la API da los lotes del aviso.
+  const pintarLotes =
+    (l.lotes ?? []).length > 0 || (data != null && !(data.ambitos ?? []).some((a) => a.lote_numero != null));
   return (
     <div className="flex flex-col gap-5">
-      {!lotesSoloEnElAviso && <FichaLotes licitacion={l} as={as} />}
+      {pintarLotes && <FichaLotes licitacion={l} as={as} />}
       {isLoading ? (
         <div className="space-y-2" aria-hidden="true">
           <Skeleton className="h-4 w-1/3" />

@@ -350,7 +350,9 @@ def construir_condiciones(licitacion_id: str, datos: Mapping[str, Any]) -> Condi
         actualizado=datos.get("actualizado"),
         ambitos=ordenados,
         valor_estimado=valor_estimado,
-        indicios=indicios_de(ordenados, valor_estimado),
+        # De la solvencia TED da un rótulo, no el texto del requisito: que no
+        # mencione equivalentes no dice nada del pliego.
+        indicios=[] if aviso_ted else indicios_de(ordenados, valor_estimado),
         plazo_recurso=plazo_recurso_especial(
             datos.get("tipo_contrato"),
             valor_estimado,

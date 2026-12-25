@@ -68,8 +68,9 @@ def ted_sin_condiciones_leidas(limit: int = 500) -> list[str]:
     publicado —una corrección es otro aviso—, así que se lee una sola vez. Solo
     ``PUB``: un anuncio previo no publica condiciones.
 
-    shortcut: un aviso sin procedimiento en su XML se relee cada pasada hasta
-    que vence (0 de 291 el 2026-12-25); una columna de «leído» si aparecen.
+    shortcut: un aviso sin procedimiento, ilegible o ausente de su paquete se
+    relee cada pasada hasta que vence (0 de 291 el 2026-12-25; los dos últimos
+    cuentan en ``fallos``); una columna de «leído» si aparecen.
     """
     with connect_read() as c:
         return [

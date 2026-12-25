@@ -215,11 +215,11 @@ con la pasada cerrada y lo guarda en las tablas que ya usa PLACSP
   al vuelo, no se copian: las de PLACSP mandan siempre que existan, y nunca se
   mezclan las dos.
 - **Lo que TED no publica:** el umbral de la solvencia. Da el tipo y un rótulo
-  («Cifra anual de negocio»), así que el checklist de go/no-go no la usa y sigue
-  con la ficha del pliego. El importe de un lote es su valor estimado y no se
+  («Cifra anual de negocio»), así que ni el checklist de go/no-go ni los indicios
+  la usan, y el primero sigue con la ficha del pliego. El importe de un lote es su valor estimado y no se
   guarda como presupuesto base (ADR-032).
 
-Medido ese día con los 291 avisos vigentes: 237 traen criterios (205 con
+Medido ese día con los 291 avisos vigentes: 237 traen criterios (206 con
 porcentaje), 207 solvencia, 12 garantía y 49 varios lotes. Los 54 sin criterios
 no los publican en el aviso.
 

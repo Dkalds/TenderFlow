@@ -279,6 +279,18 @@ describe("DetailInspector", () => {
     expect(screen.queryByText("Un solo contrato, sin división en lotes.")).not.toBeInTheDocument();
   });
 
+  it("si no se pudo leer la publicación oficial, no afirma que no haya lotes", async () => {
+    const porDefecto = fetchWithAuth.getMockImplementation()!;
+    fetchWithAuth.mockImplementation((url: string, ...resto: unknown[]) =>
+      url.includes("/condiciones-oficiales") ? Promise.reject(new Error("caída")) : porDefecto(url, ...resto),
+    );
+    pintar({}, { lotes: [] });
+    fireEvent.click(screen.getByRole("tab", { name: "Requisitos" }));
+
+    expect(await screen.findByText("No se pudo leer la publicación oficial")).toBeInTheDocument();
+    expect(screen.queryByText("Un solo contrato, sin división en lotes.")).not.toBeInTheDocument();
+  });
+
   it("enseña la duración publicada cuando no hay fechas de inicio y fin", () => {
     pintar({}, { fecha_inicio: null, fecha_fin: null, duracion_valor: 3, duracion_unidad: "ANN", importe_tipo: "sin_iva", importe_con_iva: 1_510_080 });
     expect(screen.getByText(/^Sin IVA · 1\.510\.080\s€ con IVA · ejecución de 3 años$/)).toBeInTheDocument();

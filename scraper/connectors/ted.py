@@ -1257,18 +1257,23 @@ class TedConnector:
             if reloj() - inicio_s >= presupuesto_s:
                 break
             leidos: list[CondicionesDeAviso] = []
+            ausentes = set(pedidos)
             try:
                 with self._session.get(url, stream=True, timeout=_TIMEOUT) as resp:
                     resp.raise_for_status()
                     # `raw` se lee como un fichero; los stubs de requests no lo declaran así.
                     flujo = cast("IO[bytes]", resp.raw)
                     for numero, xml in avisos_del_paquete(flujo, pedidos):
+                        ausentes.discard(numero)
                         try:
                             leidos.append(leer_aviso(f"{SOURCE_ID}:{numero}", xml))
                         except Exception as e:
                             resumen["fallos"] += 1
                             log.warning("ted_xml_ilegible", aviso=numero, error=str(e))
                 resumen["paquetes"] += 1
+                if ausentes:
+                    resumen["fallos"] += len(ausentes)
+                    log.warning("ted_avisos_ausentes", url=url, avisos=sorted(ausentes))
             except Exception as e:
                 # Lo que dio tiempo a leer del paquete se guarda igual.
                 resumen["fallos"] += 1

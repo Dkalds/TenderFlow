@@ -58,7 +58,11 @@ def test_con_varios_lotes_cada_condicion_lleva_el_numero_del_organo() -> None:
 
     del_1 = [c for c in aviso.condiciones.criterios if c.lote_numero == "1"]
     assert [c.orden for c in del_1] == list(range(1, len(del_1) + 1))
-    assert [c.peso for c in del_1 if c.es_precio] == [49.0]
+    # La calidad se publica en dos partes (30 y 21): pesa la suma, no la primera.
+    assert [(c.peso, c.peso_pct, c.es_precio) for c in del_1] == [
+        (51.0, 51.0, False),
+        (49.0, 49.0, True),
+    ]
     assert {c.lote_numero for c in aviso.condiciones.criterios} == {"1", "10"}
 
 
@@ -255,6 +259,28 @@ def test_integration_un_paquete_que_falla_no_tapa_a_los_demas_y_se_reintenta(db:
 
     assert (resumen["leidos"], resumen["fallos"]) == (1, 1)
     assert ted_sin_condiciones_leidas() == [f"ted:{_LOTES}"]
+
+
+def test_integration_un_aviso_que_no_esta_en_su_paquete_cuenta_como_fallo(db: Any) -> None:
+    _sembrar(db, f"ted:{_UNICO}", "ted:700001-2026")
+    sesion = _Sesion(
+        {_UNICO: "250/2026", "700001-2026": "250/2026"}, {_PAQUETE_250: _paquete(_UNICO)}
+    )
+
+    resumen = TedConnector(session=sesion).leer_condiciones()  # type: ignore[arg-type]  # doble
+
+    assert (resumen["leidos"], resumen["fallos"]) == (1, 1)
+
+
+def test_un_rotulo_de_ted_no_da_un_indicio_de_certificado_sin_equivalente() -> None:
+    from services.condiciones_oficiales import construir_condiciones
+
+    fila = {"orden": 1, "clase": "tecnica", "descripcion": "Certificado ISO 9001"}
+
+    assert construir_condiciones("A", {"solvencia": [fila]}).indicios
+    assert (
+        construir_condiciones("A", {"solvencia": [fila], "aviso_ted": "ted:1-2026"}).indicios == []
+    )
 
 
 def test_integration_sin_presupuesto_no_baja_paquetes(db: Any) -> None:
