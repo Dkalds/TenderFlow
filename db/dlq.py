@@ -110,8 +110,10 @@ def record_failure(
     *,
     scope: str | None = None,
     payload_ref: str | None = None,
-) -> None:
+) -> bool:
     """Persiste un fallo en la DLQ. No lanza excepciones — best-effort.
+
+    Devuelve si quedó escrito, para quien no pueda seguir sin ese rastro.
 
     Si ya existe un fallo no resuelto con el mismo (fuente, scope, payload_ref),
     incrementa ``retry_count``, actualiza el mensaje y registra ``last_attempt_at``.
@@ -154,6 +156,8 @@ def record_failure(
                 )
     except Exception as e:
         log.warning("dlq_persist_failed", error=str(e), fuente=fuente)
+        return False
+    return True
 
 
 def list_unresolved(

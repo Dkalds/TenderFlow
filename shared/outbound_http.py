@@ -19,8 +19,8 @@ from shared.ssrf import ResolucionRechazada, resolve_pinned_https_target
 
 #: Reintento para hablar con un host fijo (GitHub): hasta 20 s de espera, así
 #: que no vale para URLs que escribe un usuario. Solo el DNS rechazado, que ocurre antes de enviar nada: repetir no duplica un POST.
-#: En los runners de Actions api.github.com resuelve a ratos a una IP no global
-#: (2026-12-22 y 12-23) y una segunda consulta inmediata da lo mismo.
+#: Cubre un DNS que no responde un momento. El proxy de algunos runners de
+#: Actions no se pasa esperando: lo resuelve ``shared.ssrf``.
 reintentar_dns = retry(
     retry=retry_if_exception_type(ResolucionRechazada),
     stop=stop_after_attempt(3),

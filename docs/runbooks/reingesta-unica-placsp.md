@@ -65,7 +65,8 @@ camino es la de la fase B (re-key), que es del RFC.
 
 ## El orden de los meses importa: `--backfill`, no `scrape-bulk.yml`
 
-El ZIP mensual no trae `<updated>` por aviso, así que entre dos apariciones del
+La carga mensual no compara el `<updated>` de cada aviso con el de la fila ya
+guardada (solo dentro del mismo ZIP), así que entre dos apariciones del
 mismo expediente en meses distintos **gana el último mes procesado**
 (`scheduler/pipeline_runs.py::meses_a_procesar`):
 

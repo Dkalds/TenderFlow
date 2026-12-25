@@ -33,6 +33,8 @@ from scraper.resilience import PlazoAgotadoError
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
 
+    from scraper.atom_live import PasadaAtom
+
 log = get_logger(__name__)
 
 SOURCE_ID = "placsp"
@@ -242,7 +244,9 @@ class PlacspAtomConnector:
 
     ``presupuesto_s`` acorta el recorrido del feed; ``None`` es el de
     ``scraper.atom_live``. ``plazo_agotado`` dice si se acabó sin completar ni la
-    primera página: la pasada falla, pero el feed no está caído.
+    primera página: la pasada falla, pero el feed no está caído. ``pasada`` es lo
+    descargado, antes del filtro de tecnología: lo lee también el carril de
+    empresas vigiladas (``watched_company_awards.compartir_pasada``).
     """
 
     source_id: str = SOURCE_ID
@@ -250,6 +254,7 @@ class PlacspAtomConnector:
     def __init__(self, *, presupuesto_s: float | None = None) -> None:
         self._presupuesto_s = presupuesto_s
         self.plazo_agotado = False
+        self.pasada: PasadaAtom | None = None
         self._meta: dict[str, Any] = {}
         self._last_seen_updated: str | None = None
         self._core = _PlacspParseCore()
@@ -261,7 +266,7 @@ class PlacspAtomConnector:
         ``(entry_lxml_elem, updated_str)`` para que ``parse`` pueda
         anotar ``fecha_actualizacion_fuente``.
         """
-        from scraper.atom_live import iter_live_entries
+        from scraper.atom_live import PasadaAtom, iter_live_entries
 
         last_seen_updated: str | None = None
         etag: str | None = None
@@ -285,6 +290,7 @@ class PlacspAtomConnector:
         except PlazoAgotadoError:
             self.plazo_agotado = True
             raise
+        self.pasada = PasadaAtom(entries, self._meta, last_seen_updated)
 
         for entry_elem, updated_str in entries:
             yield RawNotice(

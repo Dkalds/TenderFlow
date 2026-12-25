@@ -10,6 +10,7 @@ db.webhooks.entregar_firmado); este archivo cubre el módulo compartido directo.
 from __future__ import annotations
 
 import socket
+import subprocess
 from unittest.mock import MagicMock
 
 import pytest
@@ -91,10 +92,10 @@ class TestValidateOutboundUrl:
         )
 
         with pytest.raises(ResolucionRechazada, match=r"^Host resuelve a una dirección no global$"):
-            validar("https://api.github.com/x")
+            validar("https://example.com/x")
 
         registro.warning.assert_called_once_with(
-            "ssrf.direccion_no_global", host="api.github.com", direcciones=["10.0.0.7"]
+            "ssrf.direccion_no_global", host="example.com", direcciones=["10.0.0.7"]
         )
 
     def test_la_segunda_resolucion_tambien_se_valida(self, monkeypatch):
@@ -109,8 +110,64 @@ class TestValidateOutboundUrl:
         )
 
         with pytest.raises(ValueError, match=r"^Host resuelve a una dirección no global$"):
-            resolve_pinned_https_target("https://api.github.com/x")
+            resolve_pinned_https_target("https://example.com/x")
 
     def test_public_domain_keeps_hostname_for_tls_sni(self, dns_publico):
         url = "https://example.com/hook?x=1"
         assert validate_outbound_url(url) == url
+
+
+class TestProxyDelRunnerDeActions:
+    """Runners donde ``api.github.com`` resuelve a 127.0.0.2 (run 51463874180, 2026-12-23)."""
+
+    @pytest.fixture()
+    def resolvectl(self, monkeypatch):
+        """El DNS del proceso da el proxy; ``resolvectl`` responde lo que diga el test."""
+        monkeypatch.setattr(
+            socket,
+            "getaddrinfo",
+            lambda *_a, **_k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.2", 0))],
+        )
+        run = MagicMock()
+        monkeypatch.setattr(ssrf.subprocess, "run", run)
+        return run
+
+    def test_marca_la_direccion_publica_que_da_systemd_resolved(self, resolvectl):
+        # Formato de `man resolvectl`: la segunda dirección va en su propia línea.
+        resolvectl.return_value.stdout = (
+            "api.github.com: 140.82.121.6                  -- link: eth0\n"
+            "                140.82.121.5                  -- link: eth0\n"
+        )
+
+        destino = resolve_pinned_https_target("https://api.github.com/x")
+
+        assert (destino.address, destino.hostname) == ("140.82.121.6", "api.github.com")
+        assert resolvectl.call_args.args[0][-1] == "api.github.com"
+
+    @pytest.mark.parametrize(
+        "salida",
+        [
+            "",
+            "api.github.com: 127.0.0.2 -- link: lo\n",
+            "api.github.com: 140.82.121.6 -- link: eth0\n                10.0.0.7 -- link: eth0\n",
+        ],
+        ids=["sin_respuesta", "el_mismo_proxy", "una_interna_entre_publicas"],
+    )
+    def test_su_respuesta_pasa_el_mismo_filtro(self, resolvectl, salida):
+        resolvectl.return_value.stdout = salida
+
+        with pytest.raises(ResolucionRechazada):
+            resolve_pinned_https_target("https://api.github.com/x")
+
+    @pytest.mark.parametrize("fallo", [FileNotFoundError(), subprocess.TimeoutExpired("x", 5)])
+    def test_sin_resolvectl_se_rechaza_como_siempre(self, resolvectl, fallo):
+        resolvectl.side_effect = fallo
+
+        with pytest.raises(ResolucionRechazada, match=r"^Host resuelve a una dirección no global$"):
+            resolve_pinned_https_target("https://api.github.com/x")
+
+    def test_la_url_de_un_usuario_no_tiene_segunda_consulta(self, resolvectl):
+        with pytest.raises(ResolucionRechazada):
+            validate_outbound_url("https://example.com/hook")
+
+        resolvectl.assert_not_called()

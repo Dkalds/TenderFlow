@@ -8,10 +8,10 @@ Reutiliza el circuit breaker y retry de ``scraper.resilience``.
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import requests
 from lxml import etree
@@ -350,6 +350,20 @@ def iter_live_entries(
     )
 
     return collected, meta
+
+
+class PasadaAtom(NamedTuple):
+    """Una pasada de :func:`iter_live_entries` ya descargada, para que la lea otro carril."""
+
+    entradas: Sequence[tuple[etree._Element, str]]
+    meta: Mapping[str, object]
+    #: Cursor del que partió; ``None`` en la primera ejecución.
+    desde: str | None
+
+    @property
+    def incompleta(self) -> bool:
+        """No llegó a su cursor: quien la hizo no lo mueve y la próxima la relee."""
+        return self.desde is not None and self.meta.get("stopped_reason") in _SIN_LLEGAR_AL_CURSOR
 
 
 #: Evento de ``ops_events`` de una pasada que agotó un tope sin llegar al cursor.
