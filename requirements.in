@@ -98,6 +98,8 @@ redis>=5.0,<9
 statsmodels>=0.15.0,<1
 # Análisis de redes de proveedores (partners.py)
 networkx>=3.0,<4
+# Filtro previo del match fuzzy de empresas (services/entity_resolution.py)
+rapidfuzz>=4.0,<5
 # TTL cache para nonce store OAuth anti-replay (shared/auth_core.py)
 cachetools>=8,<9
 # Compresión Brotli para respuestas API (~20% mejor que GZip)
