@@ -53,8 +53,9 @@ def expediente_completo(id_externo: str) -> dict[str, Any] | None:
     ``canonica`` (``id_externo`` del
     anuncio original si este es una republicación, si no ``None``), ``lotes``,
     ``adjudicaciones``, ``criterios``, ``solvencia``, ``garantias`` (condiciones
-    oficiales; listas vacías si el anuncio no las publicó) y ``ficha_pliego``
-    (la ficha extraída de los pliegos, o ``None`` si aún no hay).
+    oficiales; listas vacías si el anuncio no las publicó), ``condiciones_de``
+    (el anuncio del que salen: este, o su aviso TED si no publicó ninguna y su
+    aviso sí, y entonces los lotes son los de ese aviso) y ``ficha_pliego`` (la ficha extraída de los pliegos, o ``None`` si aún no hay).
     """
     # Un id anterior a una re-key (`licitaciones_id_anterior`, v163) resuelve
     # a su fila vigente: el dict devuelto lleva el `id_externo` de hoy.
@@ -77,5 +78,6 @@ def expediente_completo(id_externo: str) -> dict[str, Any] | None:
             "criterios": condiciones["criterios"],
             "solvencia": condiciones["solvencia"],
             "garantias": condiciones["garantias"],
+            "condiciones_de": condiciones["aviso_ted"] or id_externo,
             "ficha_pliego": TenderFactSheetsRepository().get(id_externo),
         }

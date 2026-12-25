@@ -257,6 +257,28 @@ describe("DetailInspector", () => {
     expect(await screen.findByText("Relación de los principales servicios realizados")).toBeInTheDocument();
   });
 
+  it("si los lotes solo están en el anuncio de TED, dice de cuál es el reparto y no niega que los haya", async () => {
+    const porDefecto = fetchWithAuth.getMockImplementation()!;
+    const criterio = { orden: 1, padre_orden: null, descripcion: "Memoria del lote", peso: 100, peso_pct: 100, es_precio: false, tipo_codigo: "quality", subtipo_codigo: null, nota: null };
+    fetchWithAuth.mockImplementation((url: string, ...resto: unknown[]) =>
+      url.includes("/condiciones-oficiales")
+        ? Promise.resolve({
+            licitacion_id: "ted:893925-2026",
+            fuente: "ted",
+            url_publicacion: null,
+            actualizado: "2026-12-25",
+            ambitos: ["3", "4"].map((n) => ({ lote_numero: n, lote_titulo: `Título ${n}`, criterios: [criterio], garantias: [], solvencia: [] })),
+          })
+        : porDefecto(url, ...resto),
+    );
+    pintar({}, { lotes: [] });
+
+    expect(await screen.findByRole("heading", { name: "Cómo se adjudica el lote 3" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Requisitos" }));
+    expect(await screen.findByText("Lote 4 · Título 4")).toBeInTheDocument();
+    expect(screen.queryByText("Un solo contrato, sin división en lotes.")).not.toBeInTheDocument();
+  });
+
   it("enseña la duración publicada cuando no hay fechas de inicio y fin", () => {
     pintar({}, { fecha_inicio: null, fecha_fin: null, duracion_valor: 3, duracion_unidad: "ANN", importe_tipo: "sin_iva", importe_con_iva: 1_510_080 });
     expect(screen.getByText(/^Sin IVA · 1\.510\.080\s€ con IVA · ejecución de 3 años$/)).toBeInTheDocument();

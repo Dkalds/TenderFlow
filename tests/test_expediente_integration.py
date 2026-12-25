@@ -107,8 +107,10 @@ def test_expediente_completo_trae_lotes_y_adjudicaciones(
         "criterios",
         "solvencia",
         "garantias",
+        "condiciones_de",
         "ficha_pliego",
     }
+    assert exp["condiciones_de"] == licitacion_con_lote_y_adjudicacion
     assert exp["licitacion"]["titulo"] == "Soporte SAP S/4HANA"
     assert "search_vector" not in exp["licitacion"]
     # Ni trazas del pipeline, ni `ml_proba` (D55), ni sombras de fechas que ya van en texto.

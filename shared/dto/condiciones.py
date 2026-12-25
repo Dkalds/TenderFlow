@@ -143,10 +143,12 @@ class CondicionesOficiales(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     #: El expediente cuya publicación se lee. Una republicación confirmada
-    #: (TED de un expediente de PLACSP) devuelve la del original.
+    #: (TED de un expediente de PLACSP) devuelve la del original; un original
+    #: sin condiciones publicadas, la de su aviso TED.
     licitacion_id: str
-    fuente: Literal["placsp"] = "placsp"
-    #: Enlace a la publicación en la Plataforma, para comprobarla allí.
+    #: Dónde se publicaron. Las de `ted` no traen umbrales de solvencia.
+    fuente: Literal["placsp", "ted"] = "placsp"
+    #: Enlace a la publicación (la Plataforma o TED), para comprobarla allí.
     url_publicacion: str | None = None
     #: Última vez que la ingesta escribió estas filas (ISO 8601).
     actualizado: str | None = None

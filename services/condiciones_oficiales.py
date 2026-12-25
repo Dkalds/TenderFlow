@@ -1,8 +1,8 @@
-"""Condiciones oficiales de PLACSP de un expediente, agrupadas por ámbito (v148).
+"""Condiciones oficiales de un expediente, agrupadas por ámbito (v148).
 
-Lo que el anuncio CODICE publica en ``cac:TenderingTerms`` —criterios de
-adjudicación, garantías y solvencia— lo guarda la ingesta en tres tablas
-(``db/upsert.py``). Este módulo lo compone para servirlo: un ámbito por
+Lo que el anuncio publica —criterios de adjudicación, garantías y solvencia; en
+CODICE, ``cac:TenderingTerms``, y en TED, el XML del aviso— lo guarda la ingesta
+en tres tablas (``db/upsert.py``). Este módulo lo compone para servirlo: un ámbito por
 expediente y por lote, con el título del lote y la procedencia declarada.
 
 Es la **fuente primaria** de esos datos. La ficha LLM del pliego
@@ -338,9 +338,15 @@ def construir_condiciones(licitacion_id: str, datos: Mapping[str, Any]) -> Condi
 
     ordenados = [ambitos[clave] for clave in sorted(ambitos, key=_clave_lote)]
     valor_estimado = datos.get("valor_estimado")
+    aviso_ted: str | None = datos.get("aviso_ted")
     return CondicionesOficiales(
-        licitacion_id=licitacion_id,
-        url_publicacion=datos.get("url"),
+        licitacion_id=aviso_ted or licitacion_id,
+        fuente="ted" if aviso_ted else "placsp",
+        url_publicacion=(
+            f"https://ted.europa.eu/es/notice/{aviso_ted.removeprefix('ted:')}/pdf"
+            if aviso_ted
+            else datos.get("url")
+        ),
         actualizado=datos.get("actualizado"),
         ambitos=ordenados,
         valor_estimado=valor_estimado,
@@ -358,10 +364,11 @@ def construir_condiciones(licitacion_id: str, datos: Mapping[str, Any]) -> Condi
 def condiciones_oficiales(licitacion_id: str) -> CondicionesOficiales | None:
     """Las condiciones oficiales de un expediente, o ``None`` si no existe.
 
-    Una republicación confirmada no tiene anuncio CODICE propio —TED reenvía un
-    expediente que el órgano publicó en PLACSP—, así que se leen las del
-    original (``services.dedupe.expediente_del_pliego``, la misma regla que la
-    ficha del pliego) y el ``licitacion_id`` de la respuesta lo dice.
+    De una republicación confirmada —TED reenvía un expediente que el órgano
+    publicó en su plataforma— se leen las del original
+    (``services.dedupe.expediente_del_pliego``, la misma regla que la ficha del
+    pliego). Si el original no publica ninguna, el repositorio da las de su
+    aviso TED. ``licitacion_id`` y ``fuente`` dicen de qué anuncio salen.
     """
     from services.dedupe import expediente_del_pliego
 

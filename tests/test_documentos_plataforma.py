@@ -1281,12 +1281,17 @@ def test_ted_descarga_los_pliegos_con_la_pasada_ya_cerrada(monkeypatch):
             assert prefijos_uri == dp.DESCARGAS_EN_ORIGEN
             return ["placsp_agregadas:NA:1", "ted:7-2026"]
 
+    def leer_condiciones(self: Any) -> dict[str, int]:
+        orden.append("condiciones")
+        raise ConnectionError("TED caído")  # tampoco tumba la descarga que va detrás
+
     monkeypatch.setattr(base, "run_connector", run_connector)
+    monkeypatch.setattr(ted.TedConnector, "leer_condiciones", leer_condiciones)
     monkeypatch.setattr(dp, "descargar_pliegos", descargar)
     monkeypatch.setattr("db.repositories.documentos.DocumentosRepository", Repo)
 
     assert ted.ejecutar() == "resultado"
-    assert orden == ["pasada cerrada", ["placsp_agregadas:NA:1", "ted:7-2026"]]
+    assert orden == ["pasada cerrada", "condiciones", ["placsp_agregadas:NA:1", "ted:7-2026"]]
 
 
 class _RespuestaTed:
