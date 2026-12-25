@@ -38,6 +38,17 @@ def test_un_par_justo_en_el_umbral_no_se_pierde() -> None:
     assert _fuzzy_candidate(comun[:-1] + "222", caches) is None
 
 
+def test_un_empate_lo_decide_difflib_y_no_el_orden_de_los_alias() -> None:
+    # Quedarse con el primero de rapidfuzz (``limit=1``) propondría uno u otro.
+    for sufijos in ("AZ", "ZA"):
+        caches = _caches([f"SISTEMAS INFORMATICOS NORT{letra}" for letra in sufijos])
+
+        propuesta = _fuzzy_candidate("SISTEMAS INFORMATICOS NORTE", caches)
+
+        assert propuesta is not None
+        assert propuesta[0] == caches.alias["SISTEMAS INFORMATICOS NORTZ"]
+
+
 def test_propone_lo_mismo_que_difflib_sin_filtro() -> None:
     azar = random.Random(7)
     palabras = [
