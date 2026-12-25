@@ -18,19 +18,19 @@ def test_record_usage_increments_counters():
         patch("llm.client._llm_cost_counter", mock_cost),
     ):
         usage = {"input_tokens": 100, "output_tokens": 50, "source": 0}
-        _record_usage("gpt-4o-mini", "openai", usage)
+        _record_usage("gpt-6-luna", "openai", usage)
 
     # Tokens counter called for input and output
     calls = mock_tokens.labels.call_args_list
     assert len(calls) == 2
     assert calls[0].kwargs == {
-        "model": "gpt-4o-mini",
+        "model": "gpt-6-luna",
         "provider": "openai",
         "direction": "input",
         "source": "reported",
     }
     assert calls[1].kwargs == {
-        "model": "gpt-4o-mini",
+        "model": "gpt-6-luna",
         "provider": "openai",
         "direction": "output",
         "source": "reported",
@@ -38,8 +38,8 @@ def test_record_usage_increments_counters():
     mock_tokens.labels().inc.assert_called()
 
     # Cost counter called
-    mock_cost.labels.assert_called_once_with(model="gpt-4o-mini", provider="openai")
-    price_in, price_out = _PRICE_PER_MTOK["gpt-4o-mini"]
+    mock_cost.labels.assert_called_once_with(model="gpt-6-luna", provider="openai")
+    price_in, price_out = _PRICE_PER_MTOK["gpt-6-luna"]
     expected_cost = (100 * price_in + 50 * price_out) / 1_000_000
     mock_cost.labels().inc.assert_called_once_with(expected_cost)
 
@@ -56,7 +56,7 @@ def test_record_usage_estimated_source_label():
         patch("llm.client._llm_cost_counter", MagicMock()),
     ):
         usage = {"input_tokens": 200, "output_tokens": 0, "source": 1}
-        _record_usage("claude-haiku-4-5", "anthropic", usage)
+        _record_usage("claude-haiku-5-5", "anthropic", usage)
 
     call = mock_tokens.labels.call_args_list[0]
     assert call.kwargs["source"] == "estimated"
@@ -140,7 +140,7 @@ def test_anthropic_usage_sink_populated():
             stream(
                 "system prompt",
                 [{"role": "user", "content": "test?"}],
-                "claude-haiku-4-5",
+                "claude-haiku-5-5",
                 "key123",
                 usage_sink=usage,
             )
@@ -185,7 +185,7 @@ def test_openai_usage_sink_populated():
             stream(
                 "system prompt",
                 [{"role": "user", "content": "test?"}],
-                "gpt-4o-mini",
+                "gpt-6-luna",
                 "key123",
                 usage_sink=usage,
             )
@@ -219,7 +219,7 @@ def test_openai_usage_sink_estimation_fallback():
             stream(
                 "system prompt",
                 [{"role": "user", "content": "test?"}],
-                "gpt-4o-mini",
+                "gpt-6-luna",
                 "key123",
                 usage_sink=usage,
             )
@@ -272,7 +272,7 @@ def test_partial_consumption_does_not_record_tokens():
     ):
         from llm.client import stream_llm_response
 
-        gen = stream_llm_response("pregunta válida", [], model="gpt-4o-mini", keywords=[])
+        gen = stream_llm_response("pregunta válida", [], model="gpt-6-luna", keywords=[])
         first = next(gen)  # consumir solo el primer chunk
         gen.close()  # abandonar antes de agotar
 

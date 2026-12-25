@@ -16,11 +16,14 @@ from __future__ import annotations
 import sys
 import types
 from typing import Any, ClassVar
+from unittest.mock import MagicMock
 
 import pytest
 
 from llm import client as llm_client
 from llm.providers import openai_provider
+
+_DE_PAGO = {*llm_client.OPENAI_REASONING_EFFORT, *llm_client.ANTHROPIC_THINKING}
 
 
 class _ChunkVacio:
@@ -96,7 +99,7 @@ def test_los_nim_de_razonamiento_envian_chat_template_kwargs(
     }
 
 
-@pytest.mark.parametrize("model", sorted(llm_client.NON_REASONING_MODELS))
+@pytest.mark.parametrize("model", sorted(_DE_PAGO))
 def test_ningun_otro_modelo_lo_envia(cuerpo: dict[str, Any], model: str) -> None:
     """Mandarlo a OpenAI o Anthropic es un 400: la lista tiene que ser estricta."""
     assert llm_client.chat_template_kwargs_for(model) is None
@@ -104,23 +107,64 @@ def test_ningun_otro_modelo_lo_envia(cuerpo: dict[str, Any], model: str) -> None
     assert "extra_body" not in cuerpo
 
 
-def test_el_catalogo_no_tiene_modelos_sin_clasificar() -> None:
-    """Un modelo nuevo en AVAILABLE_MODELS obliga a decidir si razona o no.
+def test_openai_va_sin_razonar_y_con_los_parametros_que_acepta(
+    cuerpo: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Por el cliente entero: `max_tokens` y `temperature` serían un 400."""
+    monkeypatch.setattr(llm_client, "_get_key", lambda _var: "clave-de-prueba")
+    list(
+        llm_client._stream_single_model(
+            "gpt-6-luna", "system", [{"role": "user", "content": "hola"}], 700
+        )
+    )
+    assert cuerpo["reasoning_effort"] == "none"
+    assert cuerpo["max_completion_tokens"] == 700
+    assert not {"max_tokens", "temperature"} & cuerpo.keys()
 
-    Sin este test, añadir un NIM de razonamiento al catálogo lo dejaría fuera
+
+def test_un_nim_conserva_max_tokens_y_temperatura(cuerpo: dict[str, Any]) -> None:
+    _consumir(llm_client.DEFAULT_MODEL, max_tokens=700)
+    assert (cuerpo["max_tokens"], cuerpo["temperature"]) == (700, 0.2)
+    assert "reasoning_effort" not in cuerpo
+
+
+def test_anthropic_va_sin_razonar(monkeypatch: pytest.MonkeyPatch) -> None:
+    cliente = MagicMock()
+    respuesta = cliente.messages.stream.return_value.__enter__.return_value
+    respuesta.text_stream = iter(["ok"])
+    respuesta.get_final_message.return_value.usage = MagicMock(input_tokens=5, output_tokens=1)
+    modulo = MagicMock()
+    modulo.Anthropic.return_value = cliente
+    monkeypatch.setitem(sys.modules, "anthropic", modulo)
+    monkeypatch.setattr(llm_client, "_get_key", lambda _var: "clave-de-prueba")
+    list(
+        llm_client._stream_single_model(
+            "claude-haiku-5-5", "system", [{"role": "user", "content": "hola"}], 700
+        )
+    )
+    enviado = cliente.messages.stream.call_args.kwargs
+    assert enviado["thinking"] == {"type": "disabled"}
+    assert "temperature" not in enviado
+
+
+def test_el_catalogo_no_tiene_modelos_sin_clasificar() -> None:
+    """Un modelo nuevo en AVAILABLE_MODELS obliga a decidir cómo se le apaga el
+    razonamiento.
+
+    Sin este test, añadir un modelo de razonamiento al catálogo lo dejaría fuera
     del registro por omisión y el fallo sería un stream vacío intermitente —
     justo el modo de fallo que O0.6f cierra.
     """
-    clasificados = set(llm_client.REASONING_TEMPLATE_KWARGS) | set(llm_client.NON_REASONING_MODELS)
+    clasificados = set(llm_client.REASONING_TEMPLATE_KWARGS) | _DE_PAGO
     sin_clasificar = set(llm_client.AVAILABLE_MODELS) - clasificados
     assert not sin_clasificar, (
-        f"Modelos sin decidir si son de razonamiento: {sorted(sin_clasificar)}. "
-        "Añadilos a REASONING_TEMPLATE_KWARGS o a NON_REASONING_MODELS en llm/client.py."
+        f"Modelos sin decidir cómo se les apaga el razonamiento: {sorted(sin_clasificar)}. "
+        "Añadilos al registro de su proveedor en llm/client.py."
     )
 
 
 def test_los_dos_conjuntos_no_se_solapan() -> None:
-    assert not (set(llm_client.REASONING_TEMPLATE_KWARGS) & llm_client.NON_REASONING_MODELS)
+    assert not (set(llm_client.REASONING_TEMPLATE_KWARGS) & _DE_PAGO)
 
 
 def test_chat_template_kwargs_for_devuelve_una_copia() -> None:

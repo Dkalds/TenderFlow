@@ -191,7 +191,7 @@ def test_un_candidato_que_lanza_antes_del_primer_token_cuenta(
     ):
         from llm.client import stream_llm_response
 
-        assert list(stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", [])) == ["ok"]
+        assert list(stream_llm_response("pregunta de prueba", [], "gpt-6-luna", [])) == ["ok"]
 
     assert _valor("llm_client_errores_total", "modelo_fallido") == antes + 1
 

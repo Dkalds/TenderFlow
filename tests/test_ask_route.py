@@ -884,7 +884,7 @@ class TestStreamSseParada:
             def _stream() -> Iterator[str]:
                 try:
                     yield from stream_llm_response(
-                        "pregunta de prueba", [], "gpt-4o-mini", [], stop=stop
+                        "pregunta de prueba", [], "gpt-6-luna", [], stop=stop
                     )
                 finally:
                     hilo_terminado.set()
@@ -930,7 +930,7 @@ class TestStreamSseParada:
         assert '"reason": "timeout"' in "".join(eventos)
         assert eventos[-1] == "data: [DONE]\n\n"
         assert hilo_terminado.wait(5)
-        assert llamadas == ["gpt-4o-mini"]
+        assert llamadas == ["gpt-6-luna"]
 
     def test_desconexion_a_mitad_cierra_el_stream_del_proveedor(self, monkeypatch):
         from api.routes.ask import _stream_sse

@@ -1,7 +1,7 @@
 """Tests de scraper/document_fetcher.py (plan Pliegos+RAG, F7).
 
 ``_download_bytes`` pasa por el circuito de su plataforma
-(``breaker_para_host``; el de PLACSP es el singleton compartido con
+(``breaker_para_url``; el de PLACSP es el singleton compartido con
 ``scraper/bulk_downloader.py``) y por ``@http_retry``. Los tests que
 verifican lógica de negocio (extracción, persistencia) parchean
 ``document_fetcher._download_bytes`` completo — mismo patrón que
@@ -231,7 +231,7 @@ def circuito(monkeypatch):
     from scraper.resilience import _nuevo_breaker
 
     propio = _nuevo_breaker("placsp-test")
-    monkeypatch.setattr(document_fetcher, "breaker_para_host", lambda _host: propio)
+    monkeypatch.setattr(document_fetcher, "breaker_para_url", lambda _url: propio)
     # tenacity duerme entre intentos con el ``sleep`` del decorador: sin
     # anularlo, el caso que sí reintenta tardaría sus ~19 s de verdad.
     monkeypatch.setattr(

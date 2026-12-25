@@ -117,11 +117,12 @@ AVAILABLE_MODELS: list[str] = [
     # 30B / 3B activos: el respaldo rápido. Razonamiento.
     "nvidia/nemotron-3.5-lightning-30b-a3b",
     # ── Proveedores de pago (requieren OPENAI_API_KEY / ANTHROPIC_API_KEY) ────
-    "gpt-4o-mini",
-    "gpt-4o",
-    "gpt-3.5-turbo",
-    "claude-sonnet-4-5",
-    "claude-haiku-4-5",
+    # Los más baratos de cada uno. Los dos razonan por defecto y aquí van sin
+    # razonar (`OPENAI_REASONING_EFFORT`, `ANTHROPIC_THINKING`). Sustituyen desde
+    # el 2026-12-25 a gpt-3.5-turbo (retirado el 2026-10-23), claude-sonnet-4-5
+    # (el 2026-11-30), gpt-4o y gpt-4o-mini (se retiran el 2027-01-14).
+    "gpt-6-luna",
+    "claude-haiku-5-5",
 ]
 
 # Modelo por defecto cuando el cliente no especifica uno.
@@ -150,8 +151,8 @@ DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 FALLBACK_MODELS: list[str] = [
     DEFAULT_MODEL,
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "gpt-4o-mini",
-    "claude-haiku-4-5",
+    "gpt-6-luna",
+    "claude-haiku-5-5",
 ]
 
 _PROVIDER_KEY_ENV: dict[str, str] = {
@@ -183,17 +184,10 @@ REASONING_TEMPLATE_KWARGS: dict[str, dict[str, bool]] = {
     "nvidia/nemotron-3.5-lightning-30b-a3b": {"thinking": False},
 }
 
-# Modelos del catálogo que NO son de razonamiento. Existe para que el test de
-# cobertura pueda distinguir "decidido que no lo es" de "nadie lo miró".
-NON_REASONING_MODELS: frozenset[str] = frozenset(
-    {
-        "gpt-4o-mini",
-        "gpt-4o",
-        "gpt-3.5-turbo",
-        "claude-sonnet-4-5",
-        "claude-haiku-4-5",
-    }
-)
+# Lo mismo en los proveedores de pago, cada uno con su parámetro: razonan por
+# defecto y el razonamiento sale del mismo `max_tokens`.
+OPENAI_REASONING_EFFORT: dict[str, str] = {"gpt-6-luna": "none"}
+ANTHROPIC_THINKING: dict[str, dict[str, str]] = {"claude-haiku-5-5": {"type": "disabled"}}
 
 
 def chat_template_kwargs_for(model: str) -> dict[str, bool] | None:
@@ -237,11 +231,10 @@ _PRICE_PER_MTOK: dict[str, tuple[float, float]] = {
     # modelo, no tarifas publicadas: ajustar al plan real que se contrate.
     "nvidia/nemotron-3.5-super-vl-120b-a12b": (0.20, 0.80),
     "nvidia/nemotron-3.5-lightning-30b-a3b": (0.06, 0.24),
-    "gpt-4o-mini": (0.15, 0.60),
-    "gpt-4o": (2.50, 10.00),
-    "gpt-3.5-turbo": (0.50, 1.50),
-    "claude-sonnet-4-5": (3.00, 15.00),
-    "claude-haiku-4-5": (0.80, 4.00),
+    # Tarifas publicadas, consultadas el 2026-12-25. Claude Haiku 5.5 sube a
+    # (0.50, 2.50) con más de 100.000 tokens de entrada, que aquí no se alcanzan.
+    "gpt-6-luna": (0.10, 0.50),
+    "claude-haiku-5-5": (0.10, 0.50),
 }
 
 
@@ -499,6 +492,7 @@ def _stream_single_model(
                 _get_key("OPENAI_API_KEY"),
                 usage_sink=usage,
                 max_tokens=max_tokens,
+                reasoning_effort=OPENAI_REASONING_EFFORT.get(model),
                 stop=stop,
             )
         elif p == "anthropic":
@@ -511,6 +505,7 @@ def _stream_single_model(
                 _get_key("ANTHROPIC_API_KEY"),
                 usage_sink=usage,
                 max_tokens=max_tokens,
+                thinking=ANTHROPIC_THINKING.get(model),
                 stop=stop,
             )
         elif p == "nvidia":

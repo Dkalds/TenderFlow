@@ -28,7 +28,7 @@
 #   `GET /publico/cobertura` importa `scraper.connectors`, que importaba los
 #   conectores RSS/ATOM en el `__init__`. Ahora los carga en diferido y el
 #   inventario de fuentes se lee sin `lxml` (tests/test_unit_api_imagen_slim.py).
-# - `pypdf` lo necesita `POST /ficha-pliego/extract`, que descarga y extrae bajo
+# - `pypdfium2` lo necesita `POST /ficha-pliego/extract`, que descarga y extrae bajo
 #   demanda. Vivía en el extra `[pliegos]` y se subió a runtime por eso.
 # - `onnxruntime` y `tokenizers` **entraron** el 2026-10-23 (autorizado por el
 #   propietario, AGENTS.md §6) para que `POST /search/semantic` y `/ask`
@@ -94,7 +94,7 @@ typst>=0.15.2,<0.16
 openpyxl>=3.1.0,<4
 
 # ── Extracción de pliegos bajo demanda ───────────────────────────────────────
-pypdf>=7.2,<8
+pypdfium2>=5.16,<6
 # Reintentos y breaker de las descargas contra PLACSP (`scraper/resilience.py`,
 # que `scraper/document_fetcher.py` importa al cargar). Vivían en
 # requirements-pipeline.in, pero la API también descarga pliegos: el consumidor
