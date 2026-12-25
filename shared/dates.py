@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
@@ -170,6 +171,22 @@ def hoy_peninsular(ahora: datetime | None = None) -> date:
     if momento.tzinfo is None:
         momento = momento.replace(tzinfo=UTC)
     return momento.astimezone(_MADRID_TZ).date()
+
+
+def hace_meses(meses: int, *, ahora: datetime | None = None) -> datetime:
+    """Instante de hace ``meses`` meses de calendario.
+
+    Aritmética de calendario y no ``timedelta(days=meses * 30)``: con 30 días
+    por mes, una ventana de «24 meses» dura 720 días y se come casi un mes de
+    historia sin que nada lo diga.
+
+    ``ahora`` se inyecta en los tests para no depender del reloj.
+    """
+    momento = ahora if ahora is not None else datetime.now(tz=UTC)
+    year, month = divmod(momento.year * 12 + (momento.month - 1) - meses, 12)
+    month += 1
+    day = min(momento.day, monthrange(year, month)[1])
+    return momento.replace(year=year, month=month, day=day)
 
 
 def month_start(series: pd.Series) -> pd.Series:
