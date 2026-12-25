@@ -130,7 +130,7 @@ class OverviewMixin:
         }
 
     def overview_por_estado_y_embudo(
-        self, filters: LicitacionesFilters
+        self, filters: LicitacionesFilters, *, conn: _PgConnAdapter | None = None
     ) -> tuple[list[EstadoConteoFila], dict[str, int]]:
         """Reparto por estado y conteos del embudo, en una sola pasada.
 
@@ -143,7 +143,7 @@ class OverviewMixin:
             "SELECT estado, COUNT(*) AS n FROM licitaciones "
             "WHERE " + where + " GROUP BY estado ORDER BY n DESC, estado"
         )
-        with connect_read() as c:
+        with _lectura(conn) as c:
             filas = [(estado, int(n)) for estado, n in c.execute(sql, params).fetchall()]
         por_estado: list[EstadoConteoFila] = [
             {"estado": str(estado), "n": n} for estado, n in filas if estado is not None
@@ -154,7 +154,9 @@ class OverviewMixin:
                 conteos[estado] = n
         return por_estado, {**conteos, "total": sum(n for _, n in filas)}
 
-    def overview_por_mes(self, filters: LicitacionesFilters) -> list[MesImporteFila]:
+    def overview_por_mes(
+        self, filters: LicitacionesFilters, *, conn: _PgConnAdapter | None = None
+    ) -> list[MesImporteFila]:
         where, params = _build_where(filters, presentacion=True)
         sql = (
             "SELECT substr(fecha_publicacion, 1, 7) AS mes, "
@@ -164,11 +166,11 @@ class OverviewMixin:
             "WHERE " + where + " AND " + iso_guard("fecha_publicacion") + " "
             "GROUP BY mes ORDER BY mes"
         )
-        with connect_read() as c:
+        with _lectura(conn) as c:
             return typed_rows(MesImporteFila, rows_to_dicts(c.execute(sql, params)))
 
     def overview_top_organos(
-        self, filters: LicitacionesFilters, n: int = 15
+        self, filters: LicitacionesFilters, n: int = 15, *, conn: _PgConnAdapter | None = None
     ) -> list[OrganoTopFila]:
         where, params = _build_where(filters, presentacion=True)
         # C1.2 — la clave del ranking de órganos y el nombre del maestro. El
@@ -182,7 +184,7 @@ class OverviewMixin:
             "LEFT JOIN organos o ON o.organo_id = f.organo_id "
             f"GROUP BY {clave_organo_sql('f')} ORDER BY n DESC, 1 LIMIT %s"
         )
-        with connect_read() as c:
+        with _lectura(conn) as c:
             return typed_rows(OrganoTopFila, rows_to_dicts(c.execute(sql, [*params, n])))
 
     def overview_adjudicaciones_indicadores(
@@ -328,7 +330,11 @@ class OverviewMixin:
         }
 
     def overview_concentracion_organos(
-        self, filters: LicitacionesFilters, *, top_n: int = 10
+        self,
+        filters: LicitacionesFilters,
+        *,
+        top_n: int = 10,
+        conn: _PgConnAdapter | None = None,
     ) -> tuple[float, float]:
         """(top_n_importe, total_importe) agrupado por organo (dropna, min_count=1).
 
@@ -349,13 +355,15 @@ class OverviewMixin:
             f"      GROUP BY {clave_organo_sql('licitaciones')} "
             "      HAVING SUM(importe) IS NOT NULL) AS por_organo"
         )
-        with connect_read() as c:
+        with _lectura(conn) as c:
             row = c.execute(sql, [top_n, *params]).fetchone()
         if row is None:
             return 0.0, 0.0
         return float(row[0]), float(row[1])
 
-    def overview_por_ccaa(self, filters: LicitacionesFilters) -> list[CcaaConteoFila]:
+    def overview_por_ccaa(
+        self, filters: LicitacionesFilters, *, conn: _PgConnAdapter | None = None
+    ) -> list[CcaaConteoFila]:
         """(ccaa, n, importe) por comunidad, de más a menos expedientes.
 
         ``importe`` es ``SUM(importe)`` tal cual: ``NULL`` si ninguna fila de la
@@ -370,7 +378,7 @@ class OverviewMixin:
             "WHERE " + where + " AND ccaa IS NOT NULL "
             "GROUP BY ccaa ORDER BY n DESC, ccaa"
         )
-        with connect_read() as c:
+        with _lectura(conn) as c:
             return typed_rows(CcaaConteoFila, rows_to_dicts(c.execute(sql, params)))
 
     def overview_ccaa_cubiertas(self, filters: LicitacionesFilters) -> int:
