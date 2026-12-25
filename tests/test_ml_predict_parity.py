@@ -53,6 +53,11 @@ def clasificador() -> SAPClassifier:
     return clf
 
 
+def test_predict_proba_sin_textos_devuelve_la_matriz_vacia(clasificador: SAPClassifier) -> None:
+    """sklearn rechaza una lista vacía; la cola de etiquetado puede llegar así."""
+    assert clasificador.predict_proba([]).shape == (0, 2)
+
+
 _CASOS = [
     ("Servicio de soporte del ERP corporativo", "72000000", 500_000.0),
     ("Suministro de sillas de oficina", "39000000", 12_000.0),

@@ -104,8 +104,6 @@ from shared.dto import (
 from shared.events import tipos_de_cambio_pursuit
 from shared.tender_facts import RequiredDocumentFact
 
-_SIGNAL_ROWS_REAL = signal_rows
-_PREDICADO_DE_REGLA_REAL = predicado_de_regla
 _repo = PursuitRepository()
 _tareas_repo = PursuitTasksRepository()
 _adj_repo = AdjudicacionRepository()
@@ -1214,12 +1212,7 @@ def _agenda_senales(
         return [], False
 
     n_unicas = len({clave_predicado_regla(regla) for regla in elegibles})
-    usar_grupo = (
-        n_unicas > 1
-        and signal_rows is _SIGNAL_ROWS_REAL
-        and predicado_de_regla is _PREDICADO_DE_REGLA_REAL
-    )
-    contexto = lecturas_agrupadas() if usar_grupo else nullcontext()
+    contexto = lecturas_agrupadas() if n_unicas > 1 else nullcontext()
 
     recogidas: dict[str, PipelineAgendaItem] = {}
     claves_evaluadas: set[tuple[object, ...]] = set()

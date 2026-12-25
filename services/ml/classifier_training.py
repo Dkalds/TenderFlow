@@ -17,8 +17,6 @@ from typing import TYPE_CHECKING, Any
 from observability.logging import get_logger
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
-
     import pandas as pd
 
 log = get_logger(__name__)
@@ -315,15 +313,6 @@ def precompute_ml_proba(*, batch_size: int = 500, force: bool = False) -> dict[s
     }
 
 
-def _es_funcion_real(fn: object, modulo: str, nombre: str) -> bool:
-    """True si ``fn`` es la función original del módulo (no un mock de test)."""
-    return (
-        callable(fn)
-        and getattr(fn, "__module__", None) == modulo
-        and getattr(fn, "__qualname__", None) == nombre
-    )
-
-
 def _como_importe(valor: object) -> float | None:
     if not valor:
         return None
@@ -372,25 +361,8 @@ def precompute_ml_tecnologias(
     if licitacion_ids is not None:
         force = True
     tamano = max(1, int(batch_size))
-    # Compatibilidad con tests que parchean directamente la versión materializada
-    # `filas_pendientes_ml_tecnologias` sin parchear el iterador paginado.
-    usar_fallback_lista = _es_funcion_real(
-        ml_dataset.iter_filas_pendientes_ml_tecnologias,
-        ml_dataset.__name__,
-        "iter_filas_pendientes_ml_tecnologias",
-    ) and not _es_funcion_real(
-        ml_dataset.filas_pendientes_ml_tecnologias,
-        ml_dataset.__name__,
-        "filas_pendientes_ml_tecnologias",
-    )
-    filas_iter: Iterator[Mapping[str, object]] = (
-        iter(ml_dataset.filas_pendientes_ml_tecnologias(force=force, licitacion_ids=licitacion_ids))
-        if usar_fallback_lista
-        else ml_dataset.iter_filas_pendientes_ml_tecnologias(
-            force=force,
-            licitacion_ids=licitacion_ids,
-            batch_size=tamano,
-        )
+    filas_iter = ml_dataset.iter_filas_pendientes_ml_tecnologias(
+        force=force, licitacion_ids=licitacion_ids, batch_size=tamano
     )
 
     updated = 0

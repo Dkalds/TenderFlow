@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from unittest.mock import patch
 
 # Module-level _repo for patching (delegates to WatchlistRepository)
@@ -188,9 +189,12 @@ def test_generate_atom_feed_with_licitaciones_returns_entries():
         consultadas.append(regla.id)
         return [lic]
 
-    with patch("services.watchlist_rules.list_rules", return_value=reglas):
-        with patch("services.watchlist_rules.list_matches", side_effect=_matches):
-            xml = generate_atom_feed(7)
+    with (
+        patch("services.watchlist_rules.list_rules", return_value=reglas),
+        patch("services.watchlist_rules.list_matches", side_effect=_matches),
+        patch("db.connection.lecturas_agrupadas", nullcontext),
+    ):
+        xml = generate_atom_feed(7)
 
     assert xml.count("<entry>") == 1, "dos reglas que casan lo mismo no lo duplican"
     assert "LIC-001" in xml
