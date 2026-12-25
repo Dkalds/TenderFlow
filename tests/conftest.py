@@ -376,6 +376,23 @@ def _clear_service_data_caches():
 
 
 @pytest.fixture(autouse=True)
+def _sin_secretos_cacheados():
+    """La clave que lee un test es la que fija él, no la del vecino.
+
+    ``config.secrets`` cachea 300 s: un test que hace
+    ``monkeypatch.setenv("OPENAI_API_KEY", ...)`` deja ahí su valor y el
+    siguiente del mismo worker lo hereda. Visto en ``test_llm_client``
+    (2026-09-19, PR #320) y en ``test_unit_ficha_pliego_v6`` (2026-12-25,
+    PR #876), que con el ``sk-test`` de ``test_ask_route`` salía a OpenAI.
+    """
+    from config.secrets import clear_cache
+
+    clear_cache()
+    yield
+    clear_cache()
+
+
+@pytest.fixture(autouse=True)
 def _vacia_buffer_ops_events():
     """Empieza cada test con el buffer de ``ops_events`` vacío.
 

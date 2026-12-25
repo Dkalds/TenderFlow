@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates.calidad_forecast import PublicacionesMesFila
 from db.repositories.aggregates.filtros import (
     LicitacionesFilters,
     _build_where,
+    _lectura,
 )
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.tecnologia_pliego import SENTINELS
@@ -22,6 +23,9 @@ from db.sql_fragments import (
     iso_guard,
 )
 from shared.estados import ESTADOS_CERRADOS, abierta_sql_marcadores
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 
 class OrganoKpisFila(TypedDict):
@@ -243,7 +247,7 @@ class ScoringMixin:
     )
 
     def competencia_ofertas_por_cpv4(
-        self, *, cutoff_iso: str
+        self, *, cutoff_iso: str, conn: _PgConnAdapter | None = None
     ) -> tuple[list[CompetenciaCpv4Fila], float | None]:
         """(filas ``cpv4``/``media_ofertas``, media global) del universo del radar.
 
@@ -290,7 +294,7 @@ class ScoringMixin:
             "JOIN licitaciones l ON l.id_externo = sub.licitacion_id "
             f"WHERE {TECHNOLOGY_OBSERVED_SQL}"
         )
-        with connect_read() as c:
+        with _lectura(conn) as c:
             rows = rows_to_dicts(c.execute(por_cpv4, [cutoff_iso]))
             row_global = c.execute(global_sql, [cutoff_iso]).fetchone()
         media_global = (

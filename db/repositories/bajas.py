@@ -10,9 +10,10 @@ presupuesto o con un adjudicado que lo supera en más de un 50 %.
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from db.database import connect_read
+from db.repositories.aggregates.filtros import _lectura
 from db.repositories.base import rows_to_dicts
 from db.sql_fragments import (
     BAJA_PCT_SQL,
@@ -21,6 +22,9 @@ from db.sql_fragments import (
     exclude_duplicados_sql,
     round_sql,
 )
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 _GROUP_COLUMNS = {
     "empresa": ("a.empresa_id", "COALESCE(e.nombre_canonico, a.nombre)"),
@@ -134,7 +138,9 @@ def fila_baja_de_referencia(
     return rows[0] if rows else {}
 
 
-def bajas_medias_del_scoring(cutoff: str) -> tuple[dict[str, float], float | None]:
+def bajas_medias_del_scoring(
+    cutoff: str, *, conn: _PgConnAdapter | None = None
+) -> tuple[dict[str, float], float | None]:
     """Baja media (fracción 0-1) por CPV-4 y global, de adjudicaciones desde ``cutoff``.
 
     Alimenta la señal de margen del scoring (``services.analytics.scoring_signals``).
@@ -168,7 +174,7 @@ def bajas_medias_del_scoring(cutoff: str) -> tuple[dict[str, float], float | Non
           AND {VALID_PAIR_LOTE}
           AND {exclude_duplicados_sql()}
     """
-    with connect_read() as c:
+    with _lectura(conn) as c:
         por_cpv4 = {
             str(cpv4): float(media)
             for cpv4, media in c.execute(sql_cpv4, (cutoff,)).fetchall()

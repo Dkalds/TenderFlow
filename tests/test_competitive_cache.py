@@ -42,6 +42,9 @@ _RUTAS_CACHEADAS = {
     "get_hhi": "/hhi",
 }
 
+#: Su riesgo de cambio lo escribe el scoring de ML, que no emite la señal.
+_CON_DATOS_AJENOS_A_LA_INGESTA = {"get_renovaciones", "get_renovaciones_resumen"}
+
 
 @pytest.fixture(autouse=True)
 def _cache_vacia():
@@ -97,18 +100,48 @@ def test_los_agregados_globales_llevan_cache_compartida_bajo_el_router():
         assert _es_llamada_a(cache, "cache_response"), nombre
         # Sin `namespace`: el de la analítica global, el mismo que invalidan
         # y dimensionan los demás endpoints agregados.
-        assert _config_de_cache(funciones[nombre]) == {"ttl": 300, "user_scoped": False}, nombre
+        assert _config_de_cache(funciones[nombre]) == (
+            {"ttl": 300, "user_scoped": False}
+            if nombre in _CON_DATOS_AJENOS_A_LA_INGESTA
+            else {"ttl": 3600, "user_scoped": False, "hasta_ingesta": True}
+        ), nombre
 
 
 def test_el_ttl_es_el_de_la_analitica_global_hermana():
-    """Mismo TTL que ``/analytics/competitors``: dos vistas del mismo mercado."""
+    """Misma caducidad que ``/analytics/competitors``: dos vistas del mismo mercado."""
     competidores = _config_de_cache(_funciones(analytics_routes)["competitors"])
     assert competidores is not None
     assert competidores["user_scoped"] is False
-    for nombre in _RUTAS_CACHEADAS:
+    for nombre in set(_RUTAS_CACHEADAS) - _CON_DATOS_AJENOS_A_LA_INGESTA:
         config = _config_de_cache(_funciones(competitive)[nombre])
         assert config is not None
         assert config["ttl"] == competidores["ttl"], nombre
+        assert config["hasta_ingesta"] is competidores["hasta_ingesta"] is True, nombre
+
+
+def test_lo_que_depende_de_la_hora_o_del_usuario_no_espera_a_la_ingesta():
+    """Con la entrada viva una hora, «para hoy» o el score de otro perfil saldrían viejos."""
+    funciones = _funciones(analytics_routes)
+    for nombre in (
+        "overview",
+        "resumen_hoy",
+        "calendario_vencimientos",
+        "pipeline",
+        "scoring",
+        "source_freshness",
+        "forecast_retendering",
+    ):
+        config = _config_de_cache(funciones[nombre])
+        assert config is not None, nombre
+        assert "hasta_ingesta" not in config, nombre
+    con_senal = [
+        n for n, f in funciones.items() if (_config_de_cache(f) or {}).get("hasta_ingesta")
+    ]
+    assert con_senal
+    for nombre in con_senal:
+        config = _config_de_cache(funciones[nombre])
+        assert config is not None
+        assert config["user_scoped"] is False, nombre
 
 
 def test_lo_que_depende_del_usuario_o_de_una_empresa_no_se_cachea():

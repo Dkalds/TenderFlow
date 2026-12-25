@@ -602,6 +602,7 @@ def get_overview(filters: OverviewFilters) -> OverviewResult:
     snap_kpis = snap.kpis if snap is not None else None
     snap_tasa = snap.tasa_anulacion if snap is not None else None
     snap_adj = _adj_precalculado(snap)
+    desglose = snap.desglose if snap is not None else None
 
     hoy = datetime.now(UTC)
     hace_30d_iso = (hoy - timedelta(days=30)).isoformat()
@@ -659,11 +660,20 @@ def get_overview(filters: OverviewFilters) -> OverviewResult:
             hace_60d_iso=hace_60d_iso,
         )
     )
-    t_conc_organos = _Tarea(partial(_repo.overview_concentracion_organos, repo_filters, top_n=10))
-    t_por_ccaa = _Tarea(partial(_repo.overview_por_ccaa, repo_filters))
-    t_top_organos = _Tarea(partial(_repo.overview_top_organos, repo_filters))
-    t_por_mes = _Tarea(partial(_repo.overview_por_mes, repo_filters))
-    t_estados = _Tarea(partial(_repo.overview_por_estado_y_embudo, repo_filters))
+    if desglose is not None:
+        t_conc_organos = _Tarea.resuelta(desglose["concentracion_organos"])
+        t_por_ccaa = _Tarea.resuelta(desglose["por_ccaa"])
+        t_top_organos = _Tarea.resuelta(desglose["top_organos"])
+        t_por_mes = _Tarea.resuelta(desglose["por_mes"])
+        t_estados = _Tarea.resuelta((desglose["por_estado"], desglose["conteos_embudo"]))
+    else:
+        t_conc_organos = _Tarea(
+            partial(_repo.overview_concentracion_organos, repo_filters, top_n=10)
+        )
+        t_por_ccaa = _Tarea(partial(_repo.overview_por_ccaa, repo_filters))
+        t_top_organos = _Tarea(partial(_repo.overview_top_organos, repo_filters))
+        t_por_mes = _Tarea(partial(_repo.overview_por_mes, repo_filters))
+        t_estados = _Tarea(partial(_repo.overview_por_estado_y_embudo, repo_filters))
 
     _en_paralelo(
         [

@@ -24,7 +24,12 @@ agrega sin filtro de universo. Por eso se recalculan aquí llamando a
 camino en vivo — la paridad no depende de mantener dos SQL parecidos
 sincronizados a mano.
 
-Dos lecturas más, las dos sin tocar el esquema (2026-09):
+Más lecturas, todas sin tocar el esquema:
+
+- **El desglose del overview y las señales del scoring** (2026-12). Los repartos
+  sin filtros van en ``ov_desglose``; las medias de ofertas y de baja por CPV-4,
+  que son las mismas para cualquiera que abra el Radar, en ``sc_competencia`` y
+  ``sc_bajas``. Son prescindibles: si falta la fila, quien la lee calcula en vivo.
 
 - **Los indicadores de adjudicaciones valen para cualquier filtro.**
   ``overview_adjudicaciones_indicadores`` ignora los filtros a propósito, así
@@ -50,18 +55,28 @@ Dos lecturas más, las dos sin tocar el esquema (2026-09):
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, TypedDict
+
+from pydantic import TypeAdapter, ValidationError
 
 from db.database import connect_read
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
-from db.repositories.aggregates.overview import KpisOverview
+from db.repositories.aggregates.overview import (
+    CcaaConteoFila,
+    EstadoConteoFila,
+    KpisOverview,
+    MesImporteFila,
+    OrganoTopFila,
+)
+from db.repositories.aggregates.scoring import CompetenciaCpv4Fila
+from db.repositories.bajas import bajas_medias_del_scoring
 from db.repositories.base import csv_values, loose_distinct_strings
 from observability.logging import get_logger
-from shared.dates import instante_utc
+from shared.dates import hace_meses, instante_utc
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -77,7 +92,13 @@ OV_ADJ_INDICADORES: Final = "ov_adj_indicadores"
 OV_TASA_ANULACION: Final = "ov_tasa_anulacion"
 OV_IMPORTE_P75: Final = "ov_importe_p75"
 OV_TOTAL_ACTIVAS: Final = "ov_total_activas"
+OV_DESGLOSE: Final = "ov_desglose"
 META_CPV_VALUES: Final = "meta_cpv_values"
+SC_COMPETENCIA: Final = "sc_competencia"
+SC_BAJAS: Final = "sc_bajas"
+
+#: Meses de adjudicaciones que miran las dos señales del scoring (``sc_*``).
+VENTANA_SCORING_MESES: Final = 24
 
 _DIMENSION: Final = "global"
 
@@ -121,6 +142,31 @@ _KPIS_KEYS: Final = ("total", "importe_total", "importe_medio", "organos")
 _ADJ_KEYS: Final = ("hhi", "pct_oferta_unica", "lead_time_medio", "pct_pyme")
 
 
+class DesgloseOverview(TypedDict):
+    """Los repartos del overview sin filtros: lo que devuelve cada agregación, tal cual.
+
+    Quedan fuera los que cuentan contra el reloj de la petición (últimos 30
+    días, «para hoy»): precalculados dejarían de ser los de ese momento.
+    """
+
+    por_estado: list[EstadoConteoFila]
+    conteos_embudo: dict[str, int]
+    por_mes: list[MesImporteFila]
+    por_ccaa: list[CcaaConteoFila]
+    top_organos: list[OrganoTopFila]
+    concentracion_organos: tuple[float, float]
+
+
+#: Por CPV-4 y la media global: lo que devuelven, tal cual,
+#: ``competencia_ofertas_por_cpv4`` y ``bajas_medias_del_scoring``.
+MediasCompetencia = tuple[list[CompetenciaCpv4Fila], float | None]
+MediasBaja = tuple[dict[str, float], float | None]
+
+_DESGLOSE: Final = TypeAdapter(DesgloseOverview)
+_COMPETENCIA: Final[TypeAdapter[MediasCompetencia]] = TypeAdapter(MediasCompetencia)
+_BAJAS: Final[TypeAdapter[MediasBaja]] = TypeAdapter(MediasBaja)
+
+
 @dataclass(frozen=True)
 class OverviewSnapshot:
     """Agregados precalculados, ya validados.
@@ -129,9 +175,9 @@ class OverviewSnapshot:
     vivo solo esa pieza en vez de tirar el snapshot entero.
 
     ``dimension`` dice a qué pregunta responde: ``global`` (la tabla entera) o
-    una variante ``tecnologia:<código>``. En una variante ``importe_p75`` y
-    ``total_activas`` van siempre a ``None`` —solo describen la tabla entera y
-    el camino filtrado calcula su propio P75—, y ``adj_indicadores`` es el
+    una variante ``tecnologia:<código>``. En una variante ``importe_p75``,
+    ``total_activas`` y ``desglose`` van siempre a ``None`` —solo describen la
+    tabla entera y el camino filtrado calcula los suyos—, y ``adj_indicadores`` es el
     global, porque esa pieza nunca dependió del filtro.
     """
 
@@ -144,6 +190,7 @@ class OverviewSnapshot:
     importe_p75: float | None
     total_activas: int | None
     dimension: str = _DIMENSION
+    desglose: DesgloseOverview | None = None
 
 
 def dimension_tecnologia(codigo: str) -> str:
@@ -204,6 +251,38 @@ def _aislado(conn: _PgConnAdapter, nombre: str) -> Iterator[None]:
         conn.execute(f"RELEASE SAVEPOINT {nombre}")
         raise
     conn.execute(f"RELEASE SAVEPOINT {nombre}")
+
+
+def _fila_opcional(
+    conn: _PgConnAdapter, metrica: str, calcular: Callable[[], object]
+) -> list[FilaOverview]:
+    """La fila de una métrica prescindible, o ninguna si su cálculo falla.
+
+    Aislada como las variantes: quien la lee sabe calcularla en vivo, así que su
+    fallo no puede dejar la pasada sin las métricas globales.
+    """
+    try:
+        with _aislado(conn, "ov_opcional"):
+            valor = calcular()
+    except Exception:
+        log.warning("kpi_snapshot_opcional_fallida", metrica=metrica, exc_info=True)
+        return []
+    # `default=float`: un AVG de enteros llega como Decimal.
+    return [_fila(metrica, valor_text=json.dumps(valor, ensure_ascii=False, default=float))]
+
+
+def _desglose_overview(conn: _PgConnAdapter, repo: AggregateRepository) -> DesgloseOverview:
+    """Los repartos sin filtros, con las mismas llamadas que hace ``get_overview``."""
+    sin_filtros = LicitacionesFilters()
+    por_estado, conteos_embudo = repo.overview_por_estado_y_embudo(sin_filtros, conn=conn)
+    return {
+        "por_estado": por_estado,
+        "conteos_embudo": conteos_embudo,
+        "por_mes": repo.overview_por_mes(sin_filtros, conn=conn),
+        "por_ccaa": repo.overview_por_ccaa(sin_filtros, conn=conn),
+        "top_organos": repo.overview_top_organos(sin_filtros, conn=conn),
+        "concentracion_organos": repo.overview_concentracion_organos(sin_filtros, conn=conn),
+    }
 
 
 def _filas_variantes_tecnologia(
@@ -269,14 +348,16 @@ def compute_overview_snapshot_rows(conn: _PgConnAdapter) -> list[FilaOverview]:
     al de la petición. Son 365 días: que el borde se mueva unas horas no cambia
     el porcentaje de forma observable.
 
-    Las variantes por tecnología van **después** de las globales y aisladas en
-    puntos de guardado (:func:`_filas_variantes_tecnologia`): las globales
+    El desglose, las señales del scoring y las variantes por tecnología van
+    **después** de las globales y aislados en puntos de guardado
+    (:func:`_fila_opcional`, :func:`_filas_variantes_tecnologia`): las globales
     siguen fallando como siempre —si una no sale, el snapshot entero no se
-    escribe—, y una variante que falla solo se pierde a sí misma.
+    escribe—, y una pieza opcional que falla solo se pierde a sí misma.
     """
     repo = AggregateRepository()
     sin_filtros = LicitacionesFilters()
     hace_365d_iso = (datetime.now(UTC) - timedelta(days=365)).isoformat()
+    corte_scoring = hace_meses(VENTANA_SCORING_MESES).isoformat()
 
     kpis = repo.overview_kpis(sin_filtros, conn=conn)
     adj = repo.overview_adjudicaciones_indicadores(conn=conn)
@@ -294,14 +375,30 @@ def compute_overview_snapshot_rows(conn: _PgConnAdapter) -> list[FilaOverview]:
         _fila(OV_IMPORTE_P75, valor=p75),
         _fila(OV_TOTAL_ACTIVAS, valor=float(activas)),
         _fila(META_CPV_VALUES, valor_text=json.dumps(cpv, ensure_ascii=False)),
+        *_fila_opcional(conn, OV_DESGLOSE, lambda: _desglose_overview(conn, repo)),
+        # Las dos señales del scoring que no dependen de quién pide el Radar:
+        # ~5 s cada una en frío, y las pagaba el primero en abrirlo.
+        *_fila_opcional(
+            conn,
+            SC_COMPETENCIA,
+            lambda: repo.competencia_ofertas_por_cpv4(cutoff_iso=corte_scoring, conn=conn),
+        ),
+        *_fila_opcional(conn, SC_BAJAS, lambda: bajas_medias_del_scoring(corte_scoring, conn=conn)),
         *_filas_variantes_tecnologia(conn, repo, hace_365d_iso=hace_365d_iso),
     ]
 
 
 def _read_metricas(
-    metricas: tuple[str, ...], *, max_age_seconds: int, dimension: str = _DIMENSION
+    metricas: tuple[str, ...],
+    *,
+    max_age_seconds: int,
+    dimension: str = _DIMENSION,
+    opcionales: tuple[str, ...] = (),
 ) -> tuple[str, dict[str, tuple[float | None, str | None]]] | None:
     """Lee las métricas pedidas y su ``computed_at``, o ``None`` si no sirven.
+
+    Las ``opcionales`` se leen en el mismo viaje y pueden faltar: un snapshot
+    escrito por la versión anterior del código no las trae y sigue valiendo.
 
     ``DISTINCT ON`` porque la tabla no tiene unicidad por métrica: si un
     precálculo dejase filas de dos tandas, gana la más reciente.
@@ -314,7 +411,7 @@ def _read_metricas(
     )
     try:
         with connect_read() as c:
-            rows = c.execute(sql, (dimension, list(metricas))).fetchall()
+            rows = c.execute(sql, (dimension, [*metricas, *opcionales])).fetchall()
     except Exception:
         log.warning("kpi_snapshot_read_failed", exc_info=True)
         return None
@@ -324,11 +421,12 @@ def _read_metricas(
         # frecuentes la llevan—, no una anomalía del snapshot.
         log.debug("kpi_snapshot_sin_variante", dimension=dimension)
         return None
-    if len(rows) != len(metricas):
+    encontradas = sum(str(row[0]) in metricas for row in rows)
+    if encontradas != len(metricas):
         log.info(
             "kpi_snapshot_incompleto",
             dimension=dimension,
-            encontradas=len(rows),
+            encontradas=encontradas,
             esperadas=len(metricas),
         )
         return None
@@ -411,6 +509,17 @@ def _adj_tipado(raw: str | None) -> dict[str, float | None] | None:
     return {k: (float(v) if v is not None else None) for k, v in adj.items()}
 
 
+def _json_con_forma[T](raw: str | None, forma: TypeAdapter[T], *, metrica: str) -> T | None:
+    """``raw`` validado contra ``forma``, o ``None`` si falta o no la cumple."""
+    if raw is None:
+        return None
+    try:
+        return forma.validate_json(raw)
+    except ValidationError:
+        log.warning("kpi_snapshot_forma_ilegible", metrica=metrica)
+        return None
+
+
 def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> OverviewSnapshot | None:
     """Devuelve el snapshot del overview, o ``None`` si no hay uno utilizable.
 
@@ -419,7 +528,9 @@ def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> Over
     todavía no ha corrido, o falló— y ninguno justifica un 500 en un endpoint
     que sabe calcular lo mismo por sí solo.
     """
-    leido = _read_metricas(_OVERVIEW_METRICAS, max_age_seconds=max_age_seconds)
+    leido = _read_metricas(
+        _OVERVIEW_METRICAS, max_age_seconds=max_age_seconds, opcionales=(OV_DESGLOSE,)
+    )
     if leido is None:
         return None
     computed_at, valores = leido
@@ -434,6 +545,9 @@ def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> Over
         # como None para que el llamante no aplique umbral, no como 0.0.
         importe_p75=valores[OV_IMPORTE_P75][0],
         total_activas=int(activas_raw) if activas_raw is not None else None,
+        desglose=_json_con_forma(
+            valores.get(OV_DESGLOSE, (None, None))[1], _DESGLOSE, metrica=OV_DESGLOSE
+        ),
     )
 
 
@@ -516,6 +630,25 @@ def read_overview_snapshot_for(
     except Exception:
         log.warning("kpi_snapshot_overview_no_disponible", exc_info=True)
         return None
+
+
+def _leer_con_forma[T](metrica: str, forma: TypeAdapter[T], *, max_age_seconds: int) -> T | None:
+    leido = _read_metricas((metrica,), max_age_seconds=max_age_seconds)
+    if leido is None:
+        return None
+    return _json_con_forma(leido[1][metrica][1], forma, metrica=metrica)
+
+
+def read_competencia_snapshot(
+    *, max_age_seconds: int = _DEFAULT_MAX_AGE_S
+) -> MediasCompetencia | None:
+    """Media de ofertas por CPV-4 precalculada, o ``None`` para calcularla en vivo."""
+    return _leer_con_forma(SC_COMPETENCIA, _COMPETENCIA, max_age_seconds=max_age_seconds)
+
+
+def read_bajas_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> MediasBaja | None:
+    """Baja media por CPV-4 precalculada, o ``None`` para calcularla en vivo."""
+    return _leer_con_forma(SC_BAJAS, _BAJAS, max_age_seconds=max_age_seconds)
 
 
 def read_meta_cpv(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> list[str] | None:
