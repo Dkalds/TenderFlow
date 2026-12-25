@@ -34,6 +34,12 @@ XML, HTML, RTF, `.doc`, `.xls`, RAR (siguen sin leerse), los PDF que fallaron
 al leerse (su `error` no es de formato; ver más abajo) ni las descargas
 fallidas (esas las revive el propio lote, `revivir_descargas_fallidas`).
 
+## Desde GitHub
+
+`operaciones-datos.yml` con `operacion: reencolar-documentos` cuenta lo de los
+formatos y los fallos de pypdf; con `aplicar`, lo reencola. No hace falta tener
+el `DATABASE_URL` a mano.
+
 ## Pasos
 
 1. Con un `DATABASE_URL` de producción **con permiso de escritura**, contar

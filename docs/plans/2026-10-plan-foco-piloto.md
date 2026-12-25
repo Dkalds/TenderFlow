@@ -243,7 +243,7 @@ Añadidas al ejecutar (2026-10-26):
 
 - [ ] O0.2 generar `API_ORIGIN_SECRET`, ponerlo en Render y en Vercel, probar la regla de `web/vercel.json` en un preview y verificar con dos redes ([runbook](../runbooks/ip-del-cliente.md)).
 - [ ] Antes del despliegue de esta rama: aplicar `v164` (con la ingesta parada, según su runbook) y `v165` con `plan` → `apply`. El código nuevo necesita los índices de `v165`.
-- [ ] B1 `python scripts/crear_alertas_por_defecto.py` contra producción; si el recuento cuadra, `--aplicar`.
+- [x] B1 `python scripts/crear_alertas_por_defecto.py` contra producción; si el recuento cuadra, `--aplicar`. Hecho el 2026-12-25: 6 reglas en 2 organizaciones.
 - [x] V2 la reingesta ascendente, un mes por job: `gh workflow run scrape-bulk.yml -f backfill_desde=2025-01`, y así sucesivamente ([runbook](../runbooks/reingesta-unica-placsp.md)).
 - [ ] Antes de desplegar el triaje desde el resumen: aplicar `v169_radar_dismissals_desglose` (`migrate.yml`, `plan` → `apply`). Solo añade una columna nullable; sin ella el `INSERT` del descarte falla.
 - [ ] Tras el despliegue: confirmar en Prometheus que `http_requests_total` y `api_cost_estimate_total` siguen con el prefijo `/api/v1` (FastAPI 0.146 cambió `scope["route"].path`).
