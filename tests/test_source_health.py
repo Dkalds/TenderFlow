@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
+import pytest
+
 from services.source_health import fuentes_paradas, get_source_freshness
 
 
@@ -142,10 +144,13 @@ def test_cada_fuente_se_mide_contra_el_sla_de_su_registro():
     assert por_id["conector_sin_registrar"].is_degraded
 
 
+def _hace(horas: float) -> str:
+    return (datetime.now(UTC) - timedelta(hours=horas)).isoformat()
+
+
 def _con_dato(source: str, dato_hace_h: float) -> dict[str, object]:
     """Pasadas en verde hace un rato, con el último dato de hace ``dato_hace_h``."""
-    visto = datetime.now(UTC) - timedelta(hours=dato_hace_h)
-    return _fila(source, "success", 1) | {"last_seen_updated": visto.isoformat()}
+    return _fila(source, "success", 1) | {"last_seen_updated": _hace(dato_hace_h)}
 
 
 def test_una_fuente_congelada_se_degrada_aunque_sus_pasadas_vayan_bien():
@@ -155,19 +160,32 @@ def test_una_fuente_congelada_se_degrada_aunque_sus_pasadas_vayan_bien():
     }
 
     assert por_id["placsp"].is_degraded
-    assert "los datos llegan hasta el" in (por_id["placsp"].warning or "")
+    assert (por_id["placsp"].warning or "").startswith("Las pasadas van bien, pero los datos")
     assert not por_id["ted"].is_degraded
 
 
-def test_si_falla_nuestra_pasada_el_aviso_es_ese_y_no_el_dato_parado():
-    """El cursor también se queda quieto cuando la que falla es la ingesta."""
-    fila = _con_dato("placsp", 72) | {"status": "failed"}
-    fila["last_success_at"] = fila["last_seen_updated"]
-
-    placsp = _frescura([fila]).sources[0]
+@pytest.mark.parametrize(
+    ("cambios", "empieza_por"),
+    [
+        # El cursor también se queda quieto cuando la que falla es la ingesta.
+        (
+            {"status": "failed", "last_success_at": _hace(72)},
+            "La última ingesta exitosa fue hace 72.0 horas. Los datos llegan hasta el ",
+        ),
+        ({"status": "failed"}, "Los datos llegan hasta el "),
+        (
+            {"status": "partial", "parsed": 120, "errors": 3},
+            "La última pasada terminó con 3 avisos sin leer. Los datos llegan hasta el ",
+        ),
+    ],
+    ids=["atrasada", "fallida", "parcial"],
+)
+def test_con_la_pasada_mal_no_se_dice_que_va_bien(cambios: dict[str, object], empieza_por: str):
+    """La causa va delante y la fecha hasta la que hay datos, siempre."""
+    placsp = _frescura([_con_dato("placsp", 72) | cambios]).sources[0]
 
     assert placsp.is_degraded
-    assert placsp.warning == "La última ingesta exitosa fue hace 72.0 horas."
+    assert (placsp.warning or "").startswith(empieza_por)
 
 
 def test_fuentes_paradas_nombra_solo_las_del_corpus():

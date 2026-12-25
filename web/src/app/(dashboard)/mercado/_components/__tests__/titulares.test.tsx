@@ -19,7 +19,7 @@ describe("titulares de Mercado", () => {
   it("dice el sentido de la variación, y no la afirma sin año anterior", () => {
     expect(texto(titularTiempo(36.6))).toBe("TenderFlow recoge un 37% más de licitaciones que hace un año");
     expect(texto(titularTiempo(-12.2))).toBe("TenderFlow recoge un 12% menos de licitaciones que hace un año");
-    expect(texto(titularTiempo(-0.3))).toBe("TenderFlow recoge las mismas licitaciones que hace un año");
+    expect(texto(titularTiempo(-0.3))).toBe("TenderFlow recoge tantas licitaciones como hace un año");
     expect(titularTiempo(null)).toBeNull();
   });
 

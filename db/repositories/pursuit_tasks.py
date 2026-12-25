@@ -16,7 +16,11 @@ from typing import TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
-from db.repositories.pursuits import _ESTADOS_TERMINALES_SQL
+from db.repositories.pursuits import (
+    _ESTADOS_TERMINALES_SQL,
+    _IMPORTE_DEL_PURSUIT_SQL,
+    _LOTE_DEL_PURSUIT_JOIN,
+)
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -98,14 +102,15 @@ _AGENDA_TAREAS_SELECT = (
     "CASE WHEN p.lote_numero IS NULL THEN l.titulo "
     "     ELSE COALESCE(l.titulo, p.licitacion_id) || ' · Lote ' || p.lote_numero "
     "END AS titulo, "
-    "l.fecha_limite AS tender_deadline, l.importe AS importe_eur, "
+    "l.fecha_limite AS tender_deadline, " + _IMPORTE_DEL_PURSUIT_SQL + " AS importe_eur, "
     "l.organo_contratacion AS organo, l.ccaa, l.tecnologia, l.url, "
     "p.responsible_user_id, u.display_name AS responsible_name, "
     "p.status, p.decision, p.next_action, p.next_action_due, p.version "
     "FROM pursuit_tasks t "
     "JOIN pursuits p ON p.id = t.pursuit_id "
     "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-    "LEFT JOIN users u ON u.id = p.responsible_user_id "
+    + _LOTE_DEL_PURSUIT_JOIN
+    + "LEFT JOIN users u ON u.id = p.responsible_user_id "
 )
 
 

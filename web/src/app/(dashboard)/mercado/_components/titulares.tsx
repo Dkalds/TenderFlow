@@ -19,7 +19,7 @@ import { Dato } from "./titular-vista";
 export function titularTiempo(variacion: number | null): ReactNode | null {
   if (variacion == null) return null;
   const redondeada = Math.round(Math.abs(variacion));
-  if (redondeada === 0) return "TenderFlow recoge las mismas licitaciones que hace un año";
+  if (redondeada === 0) return "TenderFlow recoge tantas licitaciones como hace un año";
   return (
     <>
       TenderFlow recoge un <Dato>{formatPercent(redondeada, 0)}</Dato> {variacion > 0 ? "más" : "menos"} de

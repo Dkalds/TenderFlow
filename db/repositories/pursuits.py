@@ -105,6 +105,14 @@ _ADJUDICACION_DEL_PURSUIT_SQL = (
     "       AND la.numero = p.lote_numero))"
 )
 
+# Importe de una oportunidad: por lote, el de su lote. El del expediente se
+# sumaría una vez por cada uno. Si el pliego ya no publica el lote, no hay
+# importe. Va con ``_LOTE_DEL_PURSUIT_JOIN``.
+_IMPORTE_DEL_PURSUIT_SQL = "CASE WHEN p.lote_numero IS NULL THEN l.importe ELSE lo.importe END"
+_LOTE_DEL_PURSUIT_JOIN = (
+    "LEFT JOIN lotes lo ON lo.licitacion_id = p.licitacion_id AND lo.numero = p.lote_numero "
+)
+
 _AGENDA_SELECT = (
     "SELECT p.id AS pursuit_id, p.licitacion_id, "
     # Mismo criterio que ``calendar_rows``: dos lotes del mismo expediente son
@@ -112,7 +120,7 @@ _AGENDA_SELECT = (
     "CASE WHEN p.lote_numero IS NULL THEN l.titulo "
     "     ELSE COALESCE(l.titulo, p.licitacion_id) || ' · Lote ' || p.lote_numero "
     "END AS titulo, "
-    "l.fecha_limite AS tender_deadline, l.importe AS importe_eur, "
+    "l.fecha_limite AS tender_deadline, " + _IMPORTE_DEL_PURSUIT_SQL + " AS importe_eur, "
     "l.organo_contratacion AS organo, l.ccaa, l.tecnologia, l.url, "
     "p.responsible_user_id, u.display_name AS responsible_name, "
     "p.status, p.decision, p.next_action, p.next_action_due, p.version, "
@@ -123,7 +131,8 @@ _AGENDA_SELECT = (
     " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS adjudicatarios "
     "FROM pursuits p "
     "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-    "LEFT JOIN users u ON u.id = p.responsible_user_id "
+    + _LOTE_DEL_PURSUIT_JOIN
+    + "LEFT JOIN users u ON u.id = p.responsible_user_id "
 )
 
 
@@ -821,11 +830,9 @@ class PursuitRepository:
                 # F4.1: el importe y el plazo de la licitación son lo que
                 # convierte el conteo del embudo en euros y en trimestres.
                 # Vienen en la misma consulta porque el valor ponderado se
-                # calcula sobre exactamente estas filas. Por lote, el importe es
-                # el del lote: el del expediente se sumaría una vez por cada
-                # uno. Si el pliego ya no publica el lote, no hay importe.
-                "CASE WHEN p.lote_numero IS NULL THEN l.importe ELSE lo.importe END "
-                "AS tender_importe, l.fecha_limite AS tender_deadline, "
+                # calcula sobre exactamente estas filas.
+                + _IMPORTE_DEL_PURSUIT_SQL
+                + " AS tender_importe, l.fecha_limite AS tender_deadline, "
                 # F4.2: los cortes del cuadro de mando (tasa de éxito por
                 # tecnología, órgano, procedimiento y tramo de importe) salen
                 # de esta misma consulta.
@@ -842,9 +849,9 @@ class PursuitRepository:
                 "END AS titulo "
                 "FROM pursuits p "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-                "LEFT JOIN lotes lo ON lo.licitacion_id = p.licitacion_id "
-                "AND lo.numero = p.lote_numero "
-                "WHERE " + " AND ".join(clauses),
+                + _LOTE_DEL_PURSUIT_JOIN
+                + "WHERE "
+                + " AND ".join(clauses),
                 tuple(params),
             )
             return typed_rows(MetricRow, rows_to_dicts(cur))
@@ -1189,11 +1196,13 @@ class PursuitRepository:
                 # Importe y enlace del expediente: los pide el CSV para el CRM
                 # (F6.3, `services/exports_crm.py`). El export del tablero no
                 # los lista en `PURSUIT_COLUMNS` y no cambia.
-                "l.importe AS tender_importe, l.url AS tender_url, "
+                + _IMPORTE_DEL_PURSUIT_SQL
+                + " AS tender_importe, l.url AS tender_url, "
                 "%s AS organizacion_id, %s AS exportado_en "
                 "FROM pursuits p "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-                "LEFT JOIN users u ON u.id = p.responsible_user_id "
+                + _LOTE_DEL_PURSUIT_JOIN
+                + "LEFT JOIN users u ON u.id = p.responsible_user_id "
                 "WHERE " + " AND ".join(clauses) + " "
                 "ORDER BY p.updated_at DESC, p.id DESC LIMIT %s",
                 tuple([organization_id, ahora, *params, max(1, min(int(limit), 50_000))]),
