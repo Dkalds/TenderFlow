@@ -112,6 +112,29 @@ def test_el_digest_de_la_regla_usa_su_correo_y_su_frecuencia(
     assert kw == {"user_id": 9}
 
 
+def test_lo_que_cierra_pronto_no_espera_al_resumen_semanal(
+    monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
+) -> None:
+    from datetime import timedelta
+
+    from shared.dates import hoy_peninsular
+
+    plazos = {"L1": hoy_peninsular() + timedelta(days=2), "L2": hoy_peninsular() + timedelta(60)}
+    monkeypatch.setattr(
+        event_dispatch,
+        "_licitaciones",
+        lambda ids: {i: {"fecha_limite": plazos[i].isoformat()} for i in ids},
+    )
+    encolado: dict[str, list[str]] = {}
+    monkeypatch.setattr(
+        "services.watchlist.store_pending_digests",
+        lambda _k, _e, _id, lics, frecuencia, _ts, **_: encolado.update({frecuencia: lics}) or True,
+    )
+
+    assert _despachar("digest", _evento_regla()).digest == 2
+    assert encolado == {"daily": ["L1"], "weekly": ["L2"]}
+
+
 def test_un_digest_que_no_se_encola_libera_el_canal(
     monkeypatch: pytest.MonkeyPatch, regla: dict[str, Any]
 ) -> None:

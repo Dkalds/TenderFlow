@@ -257,8 +257,10 @@ def send_pending_digests(frequency: str = "daily") -> int:
         BloqueDigest,
         asunto_digest,
         bloques_de_avisos,
+        cierra_pronto,
         contar_avisos,
         etiqueta_de_regla,
+        primero_lo_que_cierra,
         render_digest,
         url_de_baja_alertas,
     )
@@ -300,25 +302,27 @@ def send_pending_digests(frequency: str = "daily") -> int:
                 BloqueDigest(
                     etiqueta=etiqueta,
                     organization_id=int(org_regla) if org_regla is not None else None,
-                    licitaciones=[
-                        {
-                            "id_externo": r["licitacion_id"],
-                            "titulo": r.get("titulo") or r["licitacion_id"],
-                            "organo_contratacion": r.get("organo_contratacion"),
-                            "cpv": r.get("cpv"),
-                            "importe": r.get("importe"),
-                            "importe_tipo": r.get("importe_tipo"),
-                            "importe_base_sin_iva": r.get("importe_base_sin_iva"),
-                            "importe_con_iva": r.get("importe_con_iva"),
-                            "ccaa": r.get("ccaa"),
-                            "tecnologia": r.get("tecnologia"),
-                            "estado": r.get("estado"),
-                            "fecha_publicacion": r.get("fecha_publicacion"),
-                            "fecha_limite": r.get("fecha_limite"),
-                            "url": r.get("url"),
-                        }
-                        for r in lics
-                    ],
+                    licitaciones=primero_lo_que_cierra(
+                        [
+                            {
+                                "id_externo": r["licitacion_id"],
+                                "titulo": r.get("titulo") or r["licitacion_id"],
+                                "organo_contratacion": r.get("organo_contratacion"),
+                                "cpv": r.get("cpv"),
+                                "importe": r.get("importe"),
+                                "importe_tipo": r.get("importe_tipo"),
+                                "importe_base_sin_iva": r.get("importe_base_sin_iva"),
+                                "importe_con_iva": r.get("importe_con_iva"),
+                                "ccaa": r.get("ccaa"),
+                                "tecnologia": r.get("tecnologia"),
+                                "estado": r.get("estado"),
+                                "fecha_publicacion": r.get("fecha_publicacion"),
+                                "fecha_limite": r.get("fecha_limite"),
+                                "url": r.get("url"),
+                            }
+                            for r in lics
+                        ]
+                    ),
                 )
             )
 
@@ -326,6 +330,9 @@ def send_pending_digests(frequency: str = "daily") -> int:
         bloques = _con_pliegos(bloques)
 
         n = sum(len(b.licitaciones) for b in bloques if not b.es_aviso)
+        urgentes = sum(
+            cierra_pronto(lic) for b in bloques if not b.es_aviso for lic in b.licitaciones
+        )
         n_avisos, n_otros = contar_avisos(bloques)
         baja_url = url_de_baja_alertas(user_key_de.get(recipient) or "", base_url)
         texto, html = render_digest(
@@ -341,7 +348,9 @@ def send_pending_digests(frequency: str = "daily") -> int:
         # el correo como spam.
         enviado = enviar_email_transaccional(
             to_addr=recipient,
-            subject=asunto_digest(frequency, n, avisos=n_avisos, otros_avisos=n_otros),
+            subject=asunto_digest(
+                frequency, n, avisos=n_avisos, otros_avisos=n_otros, urgentes=urgentes
+            ),
             texto=texto,
             html=html,
             unsubscribe_url=baja_url,
