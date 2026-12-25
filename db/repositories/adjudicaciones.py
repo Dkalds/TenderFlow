@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Any, TypedDict
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates import LicitacionesFilters, build_licitaciones_where
@@ -20,6 +21,9 @@ from db.sql_fragments import (
     organo_normalizado_sql,
     tecnologia_en_csv_sql,
 )
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -722,6 +726,14 @@ LEAD_TIME_N_MINIMO = 5
 #: la anterior.
 LEAD_TIME_MESES = 24
 
+#: La grafía del órgano sin mayúsculas ni espacios de borde, con sus acentos.
+_ORGANO_PLANO_SQL = "lower(btrim(l.organo_contratacion))"
+
+
+def lead_time_desde_iso() -> str:
+    """Primer día de la ventana de observación, la misma en vivo y precalculada."""
+    return (datetime.now(UTC) - timedelta(days=30 * LEAD_TIME_MESES)).date().isoformat()
+
 
 def lead_time_por_organo(
     organos: list[str], *, desde_iso: str, n_minimo: int = LEAD_TIME_N_MINIMO
@@ -756,23 +768,65 @@ def lead_time_por_organo(
     como `clave IN (...)`: así `l.organo_id` puede ir por `idx_lic_organo_id` y
     la grafía por `idx_lic_organo_norm` (v146). Con la clave como expresión, el
     2026-12-01 en producción, tres órganos tardaban 9 s en vez de 1,9 s.
+
+    Aun así lee del orden de mil bloques de disco por llamada (1,8 s de media y
+    16,9 s de máximo el 2026-12-25), así que una petición lee antes el
+    precálculo de :func:`lead_time_de_todos`.
     """
     if not organos:
         return {}
-    plano = "lower(btrim(l.organo_contratacion))"
+    sql = _lead_time_sql(
+        pedidos=(
+            "SELECT p.organo_contratacion AS nombre, "
+            "       lower(btrim(p.organo_contratacion)) AS plano, "
+            f"      {organo_normalizado_sql('p')} AS norm, r.organo_id "
+            "FROM unnest(%s::text[]) AS p(organo_contratacion) "
+            "LEFT JOIN LATERAL (SELECT DISTINCT l.organo_id FROM licitaciones l "
+            "                   WHERE l.organo_contratacion = p.organo_contratacion "
+            "                     AND l.organo_id IS NOT NULL) r ON true"
+        ),
+        filtro=(
+            "AND (l.organo_id = ANY(ARRAY(SELECT organo_id FROM pedidos)) "
+            "     OR (l.organo_id IS NULL "
+            f"        AND {organo_normalizado_sql('l')} = ANY(ARRAY(SELECT norm FROM pedidos)) "
+            f"        AND {_ORGANO_PLANO_SQL} = ANY(ARRAY(SELECT plano FROM pedidos)))) "
+        ),
+    )
+    with connect_read() as c:
+        return _lead_time_filas(c.execute(sql, (list(organos), desde_iso, n_minimo)))
+
+
+def lead_time_de_todos(
+    conn: _PgConnAdapter, *, desde_iso: str, n_minimo: int = LEAD_TIME_N_MINIMO
+) -> dict[str, LeadTimeOrgano]:
+    """:func:`lead_time_por_organo` de todas las grafías del corpus, de una pasada.
+
+    Para el precálculo de cada ingesta (``kpi_snapshots``): 1,7 s para las 1.051
+    grafías con muestra suficiente el 2026-12-25, menos que pedir las de una
+    sola cartera en frío. Sin filtro por órgano porque aquí se piden todos.
+    """
+    sql = _lead_time_sql(
+        pedidos=(
+            "SELECT DISTINCT l.organo_contratacion AS nombre, "
+            f"      {_ORGANO_PLANO_SQL} AS plano, l.organo_id "
+            f"FROM licitaciones l WHERE {organo_normalizado_sql('l')} IS NOT NULL"
+        ),
+        filtro="",
+    )
+    return _lead_time_filas(conn.execute(sql, (desde_iso, n_minimo)))
+
+
+def _lead_time_sql(*, pedidos: str, filtro: str) -> str:
+    """El cálculo del lead-time por grafía para las de la CTE ``pedidos``.
+
+    ``pedidos`` da ``nombre``, ``plano`` y ``organo_id``; ``filtro`` acota la
+    muestra a esos órganos. Los dos son SQL fijo de este módulo, nunca entrada.
+    """
     # `iso_guard` sobre las dos fechas: son TEXT y hay filas legacy
     # malformadas (v59). Sin él, el CAST revienta la consulta entera por una
     # fila de 2019 con la fecha en DD/MM/YYYY.
-    sql = (
-        "WITH pedidos AS ("
-        "  SELECT p.organo_contratacion AS nombre, "
-        "         lower(btrim(p.organo_contratacion)) AS plano, "
-        f"        {organo_normalizado_sql('p')} AS norm, r.organo_id "
-        "  FROM unnest(%s::text[]) AS p(organo_contratacion) "
-        "  LEFT JOIN LATERAL (SELECT DISTINCT l.organo_id FROM licitaciones l "
-        "                     WHERE l.organo_contratacion = p.organo_contratacion "
-        "                       AND l.organo_id IS NOT NULL) r ON true"
-        "), muestra AS ("
+    return (
+        f"WITH pedidos AS ({pedidos}), muestra AS ("
         # `DISTINCT ON (a.licitacion_id)`: una observación por expediente, no
         # por fila. `adjudicaciones` guarda una fila por lote y adjudicatario
         # (la unique de v65 incluye `lote_id`), así que un acuerdo marco de
@@ -780,17 +834,14 @@ def lead_time_por_organo(
         # `HAVING COUNT(*) >= 5` de ADR-014 y devolvía p25=p50=p75 con «n=6»
         # detrás, una confianza fabricada sobre un único expediente.
         "  SELECT DISTINCT ON (a.licitacion_id) a.licitacion_id, l.organo_id, "
-        f"        {plano} AS plano, "
+        f"        {_ORGANO_PLANO_SQL} AS plano, "
         "         (a.fecha_adjudicacion::date - l.fecha_publicacion::date) AS dias "
         "  FROM adjudicaciones a "
         "  JOIN licitaciones l ON l.id_externo = a.licitacion_id "
         f" WHERE {iso_guard('a.fecha_adjudicacion')} "
         f"   AND {iso_guard('l.fecha_publicacion')} "
         "    AND a.fecha_adjudicacion >= %s "
-        "    AND (l.organo_id = ANY(ARRAY(SELECT organo_id FROM pedidos)) "
-        "         OR (l.organo_id IS NULL "
-        f"            AND {organo_normalizado_sql('l')} = ANY(ARRAY(SELECT norm FROM pedidos)) "
-        f"            AND {plano} = ANY(ARRAY(SELECT plano FROM pedidos)))) "
+        f"   {filtro}"
         # Sin esto, un expediente que dos fuentes publican cuenta dos veces en
         # la muestra del órgano y desplaza su mediana. El guardrail de
         # `tests/test_dedup_guardrail.py` lo detectó antes de que llegara a
@@ -800,12 +851,17 @@ def lead_time_por_organo(
         # fecha más temprana es la adjudicación del primer lote, que es la que
         # mide el plazo del procedimiento.
         f"  ORDER BY a.licitacion_id, {instante_sql('adjudicaciones', 'fecha_adjudicacion', 'a')} "
-        # Un expediente por nombre: sin el DISTINCT, el de una fila sin resolver
-        # contaría una vez por cada `organo_id` del nombre en `pedidos`.
+        # Un expediente por nombre: `UNION` y no `UNION ALL`, porque el de una
+        # fila sin resolver casaría una vez por cada `organo_id` del nombre en
+        # `pedidos`. Dos joins de igualdad y no uno con `OR`: el `OR` obliga a
+        # comparar cada par, inviable con todas las grafías a la vez.
         "), por_nombre AS ("
-        "  SELECT DISTINCT p.nombre, m.licitacion_id, m.dias "
-        "  FROM muestra m JOIN pedidos p "
-        "    ON p.organo_id = m.organo_id OR (m.organo_id IS NULL AND p.plano = m.plano)"
+        "  SELECT p.nombre, m.licitacion_id, m.dias "
+        "  FROM muestra m JOIN pedidos p ON p.organo_id = m.organo_id "
+        "  UNION "
+        "  SELECT p.nombre, m.licitacion_id, m.dias "
+        "  FROM muestra m JOIN pedidos p ON p.plano = m.plano "
+        "  WHERE m.organo_id IS NULL"
         ") "
         "SELECT nombre AS organo, "
         "       COUNT(*) AS n, "
@@ -817,9 +873,9 @@ def lead_time_por_organo(
         "GROUP BY nombre "
         "HAVING COUNT(*) >= %s"
     )
-    with connect_read() as c:
-        cur = c.execute(sql, (list(organos), desde_iso, n_minimo))
-        filas = rows_to_dicts(cur)
+
+
+def _lead_time_filas(cur: _PgConnAdapter) -> dict[str, LeadTimeOrgano]:
     return {
         str(fila["organo"]): {
             "n": int(fila["n"]),
@@ -827,7 +883,7 @@ def lead_time_por_organo(
             "p50": float(fila["p50"]),
             "p75": float(fila["p75"]),
         }
-        for fila in filas
+        for fila in rows_to_dicts(cur)
     }
 
 
