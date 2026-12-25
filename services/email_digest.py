@@ -255,7 +255,7 @@ def cierra_pronto(licitacion: Mapping[str, object], hoy: date | None = None) -> 
     return dias is not None and 0 <= dias <= DIAS_CIERRE_PROXIMO
 
 
-def primero_lo_que_cierra(licitaciones: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def primero_lo_que_cierra[L: Mapping[str, object]](licitaciones: list[L]) -> list[L]:
     """Lo que cierra pronto delante, por fecha; el resto conserva su orden.
 
     El correo recorta por bloque: sin esto lo urgente podía quedar en el «y 12 más».
