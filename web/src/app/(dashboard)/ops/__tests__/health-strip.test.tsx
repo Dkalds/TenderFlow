@@ -50,6 +50,7 @@ const colgada = () => new Promise<Response>(() => {});
 
 function montar({
   admin = true,
+  fuentes = FUENTES as unknown,
   calidad = { dlq_count: 6, last_scrape_hours_ago: 30 } as unknown,
   calidadStatus = 200,
   calidadColgada = false,
@@ -63,7 +64,7 @@ function montar({
         jsonResponse({ ...respuestaDeContrato("/api/v1/auth/me"), is_admin: admin }),
       );
     }
-    if (url.startsWith("/api/v1/analytics/source-freshness")) return Promise.resolve(jsonResponse(FUENTES));
+    if (url.startsWith("/api/v1/analytics/source-freshness")) return Promise.resolve(jsonResponse(fuentes));
     if (url.startsWith("/api/v1/analytics/quality")) {
       if (calidadColgada) return colgada();
       return Promise.resolve(jsonResponse(calidad, calidadStatus));
@@ -103,6 +104,14 @@ describe("OpsHealthStrip", () => {
     expect(await celda("Última ingesta")).toHaveAttribute("href", "/ops?vista=calidad");
     expect(await celda("Cola de errores")).toHaveAttribute("href", "/ops?vista=ejecuciones");
     expect(await celda("Pasos del cierre")).toHaveAttribute("href", "/ops?vista=ejecuciones");
+  });
+
+  it("sin ninguna fuente registrada no dice «0 de 0»", async () => {
+    montar({ fuentes: { ...FUENTES, healthy_sources: 0, total_sources: 0, healthy_sources_pct: null } });
+
+    const fuentes = await celda("Fuentes al día");
+    expect(await within(fuentes).findByText("ninguna fuente registrada")).toBeInTheDocument();
+    expect(within(fuentes).queryByText(/0/)).not.toBeInTheDocument();
   });
 
   it("dice cuántos pasos del cierre están rotos", async () => {

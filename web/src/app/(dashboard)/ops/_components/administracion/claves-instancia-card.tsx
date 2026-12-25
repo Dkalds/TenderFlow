@@ -127,7 +127,9 @@ export function ClavesInstanciaCard() {
       },
       {
         id: "acciones",
-        header: "Acciones",
+        // Los botones ya se nombran: un rótulo a la izquierda sobre botones a la
+        // derecha solo desalineaba la columna.
+        header: () => <span className="sr-only">Acciones</span>,
         enableSorting: false,
         cell: ({ row }) => {
           const clave = row.original;

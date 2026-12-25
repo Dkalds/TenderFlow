@@ -450,6 +450,11 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         # sobre `detail` es la frontera; el día que la tenga, esta entrada sale
         # de aquí y pasa a ser un filtro normal.
         "db/repositories/audit.py::AuditRepository.list_for_organization",
+        # Rastro de administración (GET /admin/auditoria). Barrido de toda la
+        # instancia por diseño: un administrador pregunta qué hizo OTRO. La
+        # frontera es `require_admin` en `api/routes/admin_auditoria.py` y el
+        # filtro por `action`, que deja fuera la actividad de los usuarios.
+        "db/repositories/audit.py::AuditRepository.list_administracion",
         # Alerta por defecto (D53, B1 del plan 2026-10). Las dos preguntan
         # «¿tiene ESTA organización alguna regla, de quien sea?» —`SELECT 1 …
         # WHERE organization_id = %s LIMIT 1` y su `EXISTS` gemelo— porque la

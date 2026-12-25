@@ -21,7 +21,7 @@ const MOTIVO_LEGIBLE: Record<string, string> = {
   llm_no_cpv_si: "El CPV es de informática; el LLM dice que no es TI",
   familias_distintas: "El LLM y las reglas ven familias distintas",
   legado: "Etiqueta heredada: decía «es SAP», hay que revisarla como «es TI»",
-  modelo_dudoso: "El modelo no está seguro",
+  modelo_dudoso: "El clasificador le dio una puntuación intermedia",
 };
 
 function PropuestaLlm({

@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Usuarios de la instancia: la lista y las dos decisiones sobre cada uno —quién
- * es administrador y quién conserva el acceso.
+ * Usuarios de la instancia: la lista y las decisiones sobre cada uno —quién es
+ * administrador, quién conserva el acceso y a quién se le borran los datos.
  *
  * La lista se pide **con los desactivados**. Sin ellos la columna «Estado» no
  * podía decir otra cosa que «Activo», y a quien se daba de baja desaparecía de
@@ -31,14 +31,27 @@ export interface UserRow {
   is_admin: boolean;
   active: boolean;
   last_login: string | null;
+  created_at: string | null;
+  oauth_provider: string | null;
+  /** Sus datos personales ya se borraron: no queda correo ni nombre. */
+  anonimizada: boolean;
 }
 
+/** El máximo que sirve `GET /admin/users` (`MAX_PAGE_LIMIT`). */
+export const LIMITE_USUARIOS = 500;
+
 /** Lo que la API entiende en `POST /admin/users/{id}/deactivate`. */
-export type AccionAcceso = "deactivate" | "reactivate";
+export type AccionAcceso = "deactivate" | "reactivate" | "anonymize";
+
+const HECHO: Record<AccionAcceso, string> = {
+  deactivate: "Usuario desactivado: sus sesiones y sus claves de API quedan revocadas",
+  reactivate: "Usuario reactivado",
+  anonymize: "Cuenta anonimizada: sus datos personales se han borrado",
+};
 
 async function cargarUsuarios(): Promise<AdminUserOut[]> {
   try {
-    return await apiGet("/api/v1/admin/users", { params: { query: { include_deactivated: true } } });
+    return await apiGet("/api/v1/admin/users", { params: { query: { include_deactivated: true, limit: LIMITE_USUARIOS } } });
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) {
       throw new ApiError(403, "Hace falta ser administrador");
@@ -71,11 +84,17 @@ export function useAdminUsers() {
         is_admin: !!u.is_admin,
         active: !u.deactivated_at,
         last_login: u.last_access ?? null,
+        created_at: u.created_at ?? null,
+        oauth_provider: u.oauth_provider ?? null,
+        anonimizada: !!u.deactivated_at && !u.email,
       })),
     [usersData],
   );
 
-  const alTerminar = () => void queryClient.invalidateQueries({ queryKey: adminKeys.users });
+  const alTerminar = () => {
+    void queryClient.invalidateQueries({ queryKey: adminKeys.users });
+    void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
+  };
 
   const toggleAdmin = useMutation({
     mutationFn: (vars: { id: number; is_admin: boolean }) =>
@@ -97,11 +116,7 @@ export function useAdminUsers() {
       apiMutate("POST", `/api/v1/admin/users/${vars.id}/deactivate`, { action: vars.action }),
     onSuccess: (_data, vars) => {
       alTerminar();
-      toast.success(
-        vars.action === "deactivate"
-          ? "Usuario desactivado: sus sesiones y sus claves de API quedan revocadas"
-          : "Usuario reactivado",
-      );
+      toast.success(HECHO[vars.action]);
     },
     meta: { errorTitle: "No se pudo cambiar el acceso" },
   });

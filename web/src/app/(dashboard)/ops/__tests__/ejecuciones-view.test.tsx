@@ -144,6 +144,16 @@ describe("Ops › Ejecuciones", () => {
     expect(within(roto).queryByText(/Último fallo/)).not.toBeInTheDocument();
   });
 
+  it("un paso que ya no existe no se pinta como un fallo por arreglar", async () => {
+    montar({ resumen: { ...RESUMEN, pasos_en_error: 0, pasos: [{ ...RESUMEN.pasos[0], tier: null }] } });
+
+    await screen.findByText("ml_scoring");
+    const retirado = fila("ml_scoring");
+    expect(within(retirado).getByText(/[Rr]etirado/)).toBeInTheDocument();
+    // Ni la fila, ni la insignia, ni el recuento van en rojo.
+    expect(retirado.outerHTML).not.toContain("destructive");
+  });
+
   it("un paso que ya se recuperó dice de cuándo es el error que enseña", async () => {
     // El 2026-10-09 la fila de `ml_scoring` enseñaba el error de un incidente
     // cerrado el día 3 —seguía dentro de la ventana— junto a un «Bien», sin

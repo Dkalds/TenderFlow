@@ -22,10 +22,10 @@
 
 import { useState } from "react";
 import { Panel, PanelEmpty, PanelError, PanelTitle, Segmented } from "@/components/console/panel";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSolicitudesAcceso } from "../_hooks/use-solicitudes-acceso";
 import type { OpcionesSolicitudesAcceso } from "../_hooks/use-solicitudes-acceso";
+import { InsigniaPendientes } from "./cola";
 import { AccesosDinamicos } from "./solicitudes-acceso/accesos-dinamicos";
 import { ConfirmarConcesion } from "./solicitudes-acceso/confirmar-concesion";
 import type { AccionDeAcceso } from "./solicitudes-acceso/confirmar-concesion";
@@ -83,12 +83,7 @@ export function SolicitudesAccesoCard(opciones: OpcionesSolicitudesAcceso) {
         title={
           <span className="inline-flex items-center gap-2">
             Solicitudes de acceso
-            {pendientes !== undefined && pendientes > 0 && (
-              <Badge variant="warning" size="sm">
-                {pendientes}
-                {pendientesTruncado ? "+" : ""} pendientes
-              </Badge>
-            )}
+            {pendientes ? <InsigniaPendientes n={pendientes} truncado={pendientesTruncado} /> : null}
           </span>
         }
       />

@@ -129,6 +129,15 @@ describe("QueueItemCard — cola por desacuerdo", () => {
     expect(screen.getByText("Sin predicción del modelo para esta licitación.")).toBeInTheDocument();
   });
 
+  it("no niega la predicción de un expediente que está en la cola por ella", () => {
+    pintar({
+      item: { ...ITEM, motivo: "modelo_dudoso", confidence: 0.5, uncertainty: 0, sin_confianza: true },
+    });
+
+    expect(screen.getByText("El clasificador le dio una puntuación intermedia")).toBeInTheDocument();
+    expect(screen.queryByText(/Sin predicción del modelo/)).toBeNull();
+  });
+
   it("con ml_proba enseña la confianza del modelo", () => {
     pintar({ item: { ...ITEM, confidence: 0.97, uncertainty: 0.47, sin_confianza: false } });
 

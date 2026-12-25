@@ -52,7 +52,8 @@ export function OpsHealthStrip() {
   const horas = quality.data?.last_scrape_hours_ago ?? null;
   const frescura = freshnessInfo(horas);
 
-  const pasos = ejecuciones.data?.pasos;
+  // Los retirados (sin tier) se listan en Ejecuciones pero no son del cierre de hoy.
+  const pasos = ejecuciones.data?.pasos?.filter((paso) => paso.tier);
   const rotos = ejecuciones.data?.pasos_en_error;
 
   return (
@@ -60,13 +61,16 @@ export function OpsHealthStrip() {
       <StatCell
         href={DATOS}
         label="Fuentes al día"
-        value={healthy != null && total != null ? `${healthy} de ${total}` : "—"}
+        value={healthy != null && total ? `${healthy} de ${total}` : "—"}
         hint={
           sources.isLoading
             ? undefined
             : healthy == null || total == null
               ? "sin dato"
-              : sourcesDegraded
+              : total === 0
+                ? // «0 de 0, todas responden» daría por buena una ingesta sin registrar.
+                  "ninguna fuente registrada"
+                : sourcesDegraded
                 ? "alguna fuente degradada"
                 : "todas responden"
         }

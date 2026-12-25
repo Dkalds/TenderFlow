@@ -1,8 +1,14 @@
 "use client";
 
 /**
- * Etiquetado (active learning) — cola de etiquetado; por defecto, por
- * desacuerdo entre reglas, LLM y modelo.
+ * Etiquetado (active learning) — lo que enseña al producto a reconocer
+ * tecnología, en tres apartados: la cola de etiquetado, el diccionario de
+ * palabras y los votos sobre el asistente.
+ *
+ * Son apartados y no una pantalla seguida porque la cola llega a veinte
+ * tarjetas: lo que fuera debajo no lo vería nadie, y lo que fuera encima la
+ * empujaría fuera de la pantalla. El estado de la cola vive aquí arriba, así
+ * que cambiar de apartado no pierde lo marcado.
  *
  * Vista compartida por la ruta `/active-learning` y por `?vista=etiquetado` del
  * espacio Ops. La guarda de administrador viaja con la vista (ver la nota en
@@ -13,12 +19,23 @@
  * de la página y nada más.
  */
 
-import { Aviso } from "@/components/console/panel";
+import { useState } from "react";
+import { Aviso, Segmented } from "@/components/console/panel";
 import { AdminGuard } from "@/components/admin-guard";
-import { useActiveLearning } from "../_hooks/use-active-learning";
+import { useActiveLearning, type ActiveLearning } from "../_hooks/use-active-learning";
+import { DiccionarioCard } from "./active-learning/diccionario-card";
 import { LabelingStats } from "./active-learning/labeling-stats";
 import { LabelingQueue, TechQueueChips } from "./active-learning/labeling-queue";
 import { ModelInfoCard } from "./active-learning/model-info-card";
+import { VotosAsistenteCard } from "./active-learning/votos-asistente-card";
+
+type Apartado = "cola" | "diccionario" | "asistente";
+
+const APARTADOS: { value: Apartado; label: string }[] = [
+  { value: "cola", label: "Cola" },
+  { value: "diccionario", label: "Diccionario" },
+  { value: "asistente", label: "Asistente" },
+];
 
 export default function ActiveLearningView() {
   return (
@@ -30,16 +47,33 @@ export default function ActiveLearningView() {
 
 function ActiveLearningContent() {
   const estado = useActiveLearning();
+  const [apartado, setApartado] = useState<Apartado>("cola");
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="sr-only">Etiquetado</h1>
         <p className="text-tf-meta text-muted-foreground">
-          Revisión humana de si cada licitación es TI y de qué familia.
+          Qué licitaciones son de TI, qué palabras las identifican y si el asistente acierta.
         </p>
+        <Segmented
+          aria-label="Apartado de Etiquetado"
+          value={apartado}
+          options={APARTADOS}
+          onChange={setApartado}
+        />
       </div>
 
+      {apartado === "cola" && <Cola estado={estado} />}
+      {apartado === "diccionario" && <DiccionarioCard />}
+      {apartado === "asistente" && <VotosAsistenteCard />}
+    </div>
+  );
+}
+
+function Cola({ estado }: { estado: ActiveLearning }) {
+  return (
+    <>
       <Aviso tone="info" role="note">
         Por defecto la cola pone delante las licitaciones en las que reglas, LLM y modelo no coinciden
         (desacuerdo) y después las etiquetas heredadas que decían «es SAP», cada una con su motivo y la propuesta
@@ -57,7 +91,6 @@ function ActiveLearningContent() {
       />
 
       <ModelInfoCard
-        stats={estado.stats}
         activeModel={estado.activeModel}
         metric={estado.metric}
         metricTrend={estado.metricTrend}
@@ -68,6 +101,6 @@ function ActiveLearningContent() {
       {estado.hasTechData && <TechQueueChips techCounts={estado.techCounts} />}
 
       <LabelingQueue estado={estado} />
-    </div>
+    </>
   );
 }

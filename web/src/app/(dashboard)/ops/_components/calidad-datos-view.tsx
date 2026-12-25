@@ -25,6 +25,11 @@
  * que se llenaban solas y no tenían dónde vaciarse, y la auditoría de verdad
  * del dato, que solo llegaba por correo. Cada una trae su propia consulta y
  * no depende de `/analytics/quality`: si esa cae, se pueden seguir decidiendo.
+ *
+ * El orden es el del trabajo: primero si las fuentes llegan, luego lo que
+ * espera a una persona (las dos colas y lo que han reportado los usuarios) y
+ * después lo que solo se consulta. Las colas estaban al final, bajo cuatro
+ * bloques de medición, y para vaciarlas había que saber que existían.
  */
 
 import { PanelError } from "@/components/console/panel";
@@ -47,11 +52,17 @@ export default function CalidadDatosView() {
       <div>
         <h1 className="sr-only">Datos</h1>
         <p className="text-tf-meta text-muted-foreground">
-          Si cada fuente llega a tiempo y si lo que trae viene completo.
+          Si cada fuente llega a tiempo, qué espera una decisión y si lo que entra viene completo.
         </p>
       </div>
 
       <SourceFreshnessPanel />
+
+      <RevisionDuplicadosCard />
+
+      <RevisionOrganosCard />
+
+      <ReportesCard />
 
       {/* Con la consulta caída, los paneles de calidad no se pintan: sus ceros
           por defecto afirmarían algo que nadie midió. */}
@@ -68,14 +79,8 @@ export default function CalidadDatosView() {
           <TendenciaCompletitudCard serie={data?.tendencia_completitud} isLoading={isLoading} />
 
           <FormatoFechaCard pctIso={data?.pct_fecha_iso} fechasNoIso={fechasNoIso} isLoading={isLoading} />
-
-          <ReportesCard reportes={data?.reportes_por_tipo} isLoading={isLoading} />
         </>
       )}
-
-      <RevisionDuplicadosCard />
-
-      <RevisionOrganosCard />
 
       <VerdadDominioCard />
 

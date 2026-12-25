@@ -31,7 +31,7 @@ const WEBHOOK = {
   organization_id: 1,
 } as unknown as WebhookAmpliado;
 
-function montar(editable = true) {
+function montar(editable = true, webhook: WebhookAmpliado = WEBHOOK) {
   const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
     if (callMethod(call) === "DELETE") return Promise.resolve(new Response(null, { status: 204 }));
     return Promise.resolve(jsonResponse([]));
@@ -41,7 +41,7 @@ function montar(editable = true) {
   render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <WebhookRow webhook={WEBHOOK} editable={editable} />
+        <WebhookRow webhook={webhook} editable={editable} />
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -98,5 +98,12 @@ describe("WebhookRow — eliminar", () => {
   it("sin permiso de edición no hay papelera", () => {
     montar(false);
     expect(screen.queryByRole("button", { name: "Eliminar ERP de compras" })).toBeNull();
+  });
+
+  it("en lectura dice de qué organización es y si está activo", () => {
+    // La lista global mezcla organizaciones y no lleva interruptor.
+    montar(false, { ...WEBHOOK, active: false, organization_name: "Acme" });
+    expect(screen.getByText("Acme")).toBeInTheDocument();
+    expect(screen.getByText("Desactivado")).toBeInTheDocument();
   });
 });

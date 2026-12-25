@@ -125,6 +125,12 @@ describe("Ops › Estado", () => {
     expect(screen.queryByText("Versión de la API")).not.toBeInTheDocument();
   });
 
+  it("enseña el commit desplegado cuando la API lo manda", async () => {
+    montar({ ...SANO, commit: "aaaaaaa".repeat(5) });
+
+    expect(await screen.findByText("aaaaaaa")).toBeInTheDocument();
+  });
+
   it("con la API caída lo dice como caída", async () => {
     montar({ detail: "boom" }, { status: 500 });
 

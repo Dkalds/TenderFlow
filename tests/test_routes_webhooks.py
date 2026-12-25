@@ -374,7 +374,22 @@ def test_un_webhook_global_sin_dueno_no_entra_en_la_vista_de_ningun_equipo(clien
     assert client.delete(f"/api/v1/webhooks/{global_id}").status_code == 404
 
     # Y sigue estando donde tiene que estar: la vista de /ops.
-    assert [w["id"] for w in client.get("/api/v1/webhooks/global").json()] == [global_id]
+    [visto] = client.get("/api/v1/webhooks/global").json()
+    assert visto["id"] == global_id
+    assert visto["organization_name"] is None
+
+    # El de una organización dice de cuál es: un id suelto no le dice nada a nadie.
+    organizacion = client.get("/api/v1/organizations").json()[0]
+    WebhookRepository().create(
+        name="de-equipo",
+        url=_WEBHOOK_URL,
+        event_types=["*"],
+        organization_id=int(organizacion["id"]),
+    )
+    nombres = {
+        w["name"]: w["organization_name"] for w in client.get("/api/v1/webhooks/global").json()
+    }
+    assert nombres["de-equipo"] == organizacion["name"]
 
 
 def test_session_admin_can_list(client, api_db):

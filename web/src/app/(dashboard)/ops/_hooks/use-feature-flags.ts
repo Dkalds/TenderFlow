@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiMutate } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
-import { featureFlagKeys } from "@/lib/query-keys";
+import { adminKeys, featureFlagKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 
 export type FlagOut = Schemas["FlagOut"];
@@ -43,6 +43,7 @@ export function useGuardarFeatureFlags() {
         previas?.map((flag) => ({ ...flag, ...guardadas.get(flag.flag) })),
       );
       void queryClient.invalidateQueries({ queryKey: featureFlagKeys.all });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
       toast.success("Cambios guardados");
     },
   });

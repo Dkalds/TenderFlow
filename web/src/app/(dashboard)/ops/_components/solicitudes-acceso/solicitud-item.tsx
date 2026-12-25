@@ -47,7 +47,7 @@ export function SolicitudItem({ solicitud, ocupado, onCambiarEstado }: Solicitud
           </p>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Badge variant={pendiente ? "warning" : "outline"} size="sm">
           {ETIQUETA_ESTADO[solicitud.estado] ?? solicitud.estado}
         </Badge>
