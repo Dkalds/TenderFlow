@@ -1,10 +1,10 @@
 """Proveedor Anthropic (Claude) para el cliente LLM unificado.
 
-Usa la API de Messages con streaming. Soporta modelos claude-* incluyendo
-Claude Sonnet 4.5 (``claude-sonnet-4-5``) y Claude Haiku 4.5
-(``claude-haiku-4-5``).
+Usa la API de Messages con streaming. El catálogo está en ``llm/client.py``.
 
-Requiere ``pip install anthropic`` y la variable ``ANTHROPIC_API_KEY``.
+Requiere ``pip install anthropic`` y la variable ``ANTHROPIC_API_KEY``. El
+paquete no está en ``requirements.txt``: sin él, este proveedor no contesta
+aunque haya clave.
 
 Los prompts se montan en ``llm/prompts.py`` (fuente única): este módulo recibe
 ``(system, messages)`` ya construidos y solo gestiona la mecánica de streaming.
@@ -66,6 +66,7 @@ def stream(
     usage_sink: MutableMapping[str, int] | None = None,
     max_tokens: int | None = None,
     stop: threading.Event | None = None,
+    thinking: dict[str, str] | None = None,
 ) -> Iterator[str]:
     """Streaming Anthropic Messages API con retry y timeout.
 
@@ -79,6 +80,8 @@ def stream(
         max_tokens: Límite de tokens de salida; ``None`` usa el default del módulo.
         stop: Señal de parada del consumidor; mismo contrato que en
             ``openai_provider.stream``.
+        thinking: Parámetro ``thinking`` de la API (``ANTHROPIC_THINKING``);
+            ``None`` no lo manda.
 
     Yields:
         Fragmentos de texto del modelo.
@@ -128,6 +131,7 @@ def stream(
                 max_tokens=max_tokens or _MAX_TOKENS,
                 system=system,
                 messages=list(messages),
+                **({"thinking": thinking} if thinking else {}),
             ) as stream_obj:
                 output_chars = 0
                 try:

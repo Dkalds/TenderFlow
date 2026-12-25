@@ -3,7 +3,7 @@
 Uso:
     from llm.client import stream_llm_response
 
-    for chunk in stream_llm_response(question, docs, model="gpt-4o-mini", keywords=[...]):
+    for chunk in stream_llm_response(question, docs, model="gpt-6-luna", keywords=[...]):
         print(chunk, end="", flush=True)
 
 Proveedores soportados:

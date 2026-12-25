@@ -79,7 +79,7 @@ def test_extract_fact_sheet_validates_and_anchors_quote(tmp_db):
         "services.rag.fact_sheet.stream_llm_response",
         return_value=iter([_payload(doc_id, quote)]),
     ):
-        record = extract_fact_sheet("FACT-1", model="gpt-4o-mini")
+        record = extract_fact_sheet("FACT-1", model="gpt-6-luna")
 
     assert record.status == "extracted"
     assert record.field_count == 1
@@ -99,7 +99,7 @@ def test_unverifiable_llm_fact_is_removed_and_flagged(tmp_db):
         "services.rag.fact_sheet.stream_llm_response",
         return_value=iter([_payload(doc_id, "Esta cita no aparece en el pliego")]),
     ):
-        record = extract_fact_sheet("FACT-2", model="gpt-4o-mini")
+        record = extract_fact_sheet("FACT-2", model="gpt-6-luna")
 
     assert record.status == "needs_review"
     assert record.field_count == 0
@@ -166,7 +166,7 @@ def test_extract_fact_sheet_includes_technologies_with_valid_evidence(tmp_db):
             [_payload_with_technology(doc_id, quote, name="SAP S/4HANA", confidence=0.9)]
         ),
     ):
-        record = extract_fact_sheet("FACT-TECH-1", model="gpt-4o-mini")
+        record = extract_fact_sheet("FACT-TECH-1", model="gpt-6-luna")
 
     assert record.status == "extracted"
     assert record.facts is not None
@@ -211,7 +211,7 @@ def test_pre_v2_persisted_row_without_technologies_key_still_validates(tmp_db):
             "INSERT INTO tender_fact_sheets "
             "(licitacion_id, status, extraction_version, model, data_json, "
             "field_count, evidence_count, extracted_at, updated_at) "
-            "VALUES (%s, 'extracted', 'tender-facts-v1', 'gpt-4o-mini', %s, 0, 0, "
+            "VALUES (%s, 'extracted', 'tender-facts-v1', 'gpt-6-luna', %s, 0, 0, "
             "CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
             ("OLD-SHAPE-1", old_shape_data_json),
         )
@@ -241,7 +241,7 @@ def test_technology_mention_without_valid_evidence_is_dropped(tmp_db):
             ]
         ),
     ):
-        record = extract_fact_sheet("FACT-TECH-2", model="gpt-4o-mini")
+        record = extract_fact_sheet("FACT-TECH-2", model="gpt-6-luna")
 
     assert record.status == "needs_review"
     assert record.facts is not None
@@ -302,7 +302,7 @@ def test_extract_fact_sheet_v3_families_with_valid_evidence(tmp_db):
         "services.rag.fact_sheet.stream_llm_response",
         return_value=iter([_payload_v3(doc_id, quote)]),
     ):
-        record = extract_fact_sheet("FACT-V3-1", model="gpt-4o-mini")
+        record = extract_fact_sheet("FACT-V3-1", model="gpt-6-luna")
 
     assert record.status == "extracted"
     assert record.extraction_version == EXTRACTION_VERSION
@@ -429,7 +429,7 @@ class TestPartialPayloadSurvives:
             "services.rag.fact_sheet.stream_llm_response",
             return_value=iter([payload]),
         ):
-            record = extract_fact_sheet("FACT-PARTIAL", model="gpt-4o-mini")
+            record = extract_fact_sheet("FACT-PARTIAL", model="gpt-6-luna")
 
         assert record.status == "needs_review"
         assert record.facts is not None
@@ -440,7 +440,7 @@ class TestPartialPayloadSurvives:
         assert record.evidence_count == 1
 
     def test_family_over_its_cap_is_trimmed_so_the_row_can_be_read_back(self, tmp_db):
-        """``guarantees`` declara ``max_length=30``. Persistir 35 elementos
+        """``guarantees`` declara ``max_length=30``. Persistir 40 elementos
         escribe bien pero rompe la RELECTURA (``TenderFactSheetRecord`` valida
         el mismo modelo), así que el recorte tiene que pasar antes de guardar.
         """
@@ -456,7 +456,7 @@ class TestPartialPayloadSurvives:
                         "confidence": 0.5,
                         "evidence": evidence,
                     }
-                    for i in range(35)
+                    for i in range(40)
                 ]
             }
         )
@@ -465,11 +465,11 @@ class TestPartialPayloadSurvives:
             "services.rag.fact_sheet.stream_llm_response",
             return_value=iter([payload]),
         ):
-            record = extract_fact_sheet("FACT-CAP", model="gpt-4o-mini")
+            record = extract_fact_sheet("FACT-CAP", model="gpt-6-luna")
 
         assert record.facts is not None
         assert len(record.facts.guarantees) == 30
-        # Los 5 sobrantes cuentan como descarte, no desaparecen en silencio.
+        # Los 10 sobrantes cuentan como descarte, no desaparecen en silencio.
         assert record.status == "needs_review"
 
     def test_llm_payload_that_is_not_a_list_per_family_does_not_break(self, tmp_db):
@@ -494,7 +494,7 @@ class TestPartialPayloadSurvives:
             "services.rag.fact_sheet.stream_llm_response",
             return_value=iter([payload]),
         ):
-            record = extract_fact_sheet("FACT-SHAPE", model="gpt-4o-mini")
+            record = extract_fact_sheet("FACT-SHAPE", model="gpt-6-luna")
 
         assert record.status == "needs_review"
         assert record.facts is not None
@@ -553,7 +553,7 @@ class TestExtractFactSheetOnDemand:
                 return_value=iter([_payload(int(doc["id"]), self.QUOTE)]),
             ),
         ):
-            record = extract_fact_sheet_on_demand("OND-1", model="gpt-4o-mini")
+            record = extract_fact_sheet_on_demand("OND-1", model="gpt-6-luna")
 
         assert fetch_mock.call_count == 1
         assert record.status == "extracted"
@@ -564,10 +564,10 @@ class TestExtractFactSheetOnDemand:
         _seed_licitacion("OND-2")
 
         with pytest.raises(ValueError, match="no referencia ningún pliego"):
-            extract_fact_sheet_on_demand("OND-2", model="gpt-4o-mini")
+            extract_fact_sheet_on_demand("OND-2", model="gpt-6-luna")
 
     def test_without_pliegos_extra_skips_fetch_and_keeps_docs_pending(self, tmp_db):
-        """Sin pypdf el fetch no debe intentarse: marcaría el documento como
+        """Sin pypdfium2 el fetch no debe intentarse: marcaría el documento como
         ``error`` y esa fila dejaría de ser elegible para el cron nocturno."""
         _db_mod, _ = tmp_db
         _seed_licitacion("OND-3")
@@ -581,7 +581,7 @@ class TestExtractFactSheetOnDemand:
             patch("services.rag.fact_sheet._pdf_extraction_available", return_value=False),
             pytest.raises(ValueError, match="cola de procesado"),
         ):
-            extract_fact_sheet_on_demand("OND-3", model="gpt-4o-mini")
+            extract_fact_sheet_on_demand("OND-3", model="gpt-6-luna")
 
         assert repo.list_by_licitacion("OND-3")[0]["status"] == "pending"
 
@@ -602,7 +602,7 @@ class TestExtractFactSheetOnDemand:
             patch("scraper.document_fetcher.fetch_and_extract", side_effect=failing_fetch),
             pytest.raises(ValueError, match="descargas fallaron"),
         ):
-            extract_fact_sheet_on_demand("OND-4", model="gpt-4o-mini")
+            extract_fact_sheet_on_demand("OND-4", model="gpt-6-luna")
 
     def test_error_docs_are_retried_only_when_nothing_extracted(self, tmp_db):
         _db_mod, _ = tmp_db
@@ -625,7 +625,7 @@ class TestExtractFactSheetOnDemand:
                 return_value=iter([_payload(int(doc["id"]), self.QUOTE)]),
             ),
         ):
-            record = extract_fact_sheet_on_demand("OND-5", model="gpt-4o-mini")
+            record = extract_fact_sheet_on_demand("OND-5", model="gpt-6-luna")
 
         assert fetch_mock.call_count == 1  # el doc en error se reintentó
         assert record.status == "extracted"
@@ -657,7 +657,7 @@ class TestExtractFactSheetOnDemand:
             patch("scraper.document_fetcher.fetch_and_extract") as fetch_mock,
             pytest.raises(ValueError, match="todavía no ha publicado"),
         ):
-            extract_fact_sheet_on_demand("OND-6", model="gpt-4o-mini")
+            extract_fact_sheet_on_demand("OND-6", model="gpt-6-luna")
 
         assert fetch_mock.call_count == 0
         assert repo.list_by_licitacion("OND-6")[0]["status"] == "pending"
@@ -687,7 +687,7 @@ class TestExtractFactSheetOnDemand:
             patch("scraper.document_fetcher.fetch_and_extract") as fetch_mock,
             pytest.raises(ValueError, match="todavía no ha publicado"),
         ):
-            extract_fact_sheet_on_demand("OND-7", model="gpt-4o-mini")
+            extract_fact_sheet_on_demand("OND-7", model="gpt-6-luna")
 
         assert fetch_mock.call_count == 0
 
@@ -730,7 +730,7 @@ class TestListPendingLicitacionesSelector:
             licitacion_id="SEL-2",
             status="extracted",
             extraction_version="tender-facts-v1",
-            model="gpt-4o-mini",
+            model="gpt-6-luna",
             facts={},
             field_count=0,
             evidence_count=0,
@@ -747,7 +747,7 @@ class TestListPendingLicitacionesSelector:
             licitacion_id="SEL-3",
             status="extracted",
             extraction_version="tender-facts-v2",
-            model="gpt-4o-mini",
+            model="gpt-6-luna",
             facts={},
             field_count=0,
             evidence_count=0,
@@ -768,7 +768,7 @@ class TestListPendingLicitacionesSelector:
                 licitacion_id="SEL-RET",
                 status="extracted",
                 extraction_version="tender-facts-v2",
-                model="gpt-4o-mini",
+                model="gpt-6-luna",
                 facts={},
                 field_count=0,
                 evidence_count=0,
@@ -813,7 +813,7 @@ class TestListPendingLicitacionesSelector:
             licitacion_id="SEL-GOOD",
             status=estado_bueno,
             extraction_version="tender-facts-v2",
-            model="gpt-4o-mini",
+            model="gpt-6-luna",
             facts={"lots": []},
             field_count=3,
             evidence_count=2,
@@ -823,7 +823,7 @@ class TestListPendingLicitacionesSelector:
             licitacion_id="SEL-GOOD",
             status="failed",
             extraction_version="tender-facts-v2",
-            model="gpt-4o-mini",
+            model="gpt-6-luna",
             facts=None,
             field_count=0,
             evidence_count=0,
@@ -841,7 +841,7 @@ class TestListPendingLicitacionesSelector:
             licitacion_id="SEL-GOOD",
             status="extracted",
             extraction_version="tender-facts-v2",
-            model="gpt-4o-mini",
+            model="gpt-6-luna",
             facts={"lots": [1]},
             field_count=4,
             evidence_count=2,
@@ -859,7 +859,7 @@ class TestListPendingLicitacionesSelector:
             licitacion_id="SEL-4",
             status="failed",
             extraction_version="tender-facts-v1",
-            model="gpt-4o-mini",
+            model="gpt-6-luna",
             facts=None,
             field_count=0,
             evidence_count=0,
@@ -966,7 +966,7 @@ class TestIngestLlmTechnologies:
                 [_payload_with_technology(doc_id, quote, name="SAP S/4HANA", confidence=0.85)]
             ),
         ):
-            record = extract_fact_sheet("FACT-ING-1", model="gpt-4o-mini")
+            record = extract_fact_sheet("FACT-ING-1", model="gpt-6-luna")
 
         n = ingest_llm_technologies(record)
 
@@ -994,7 +994,7 @@ class TestIngestLlmTechnologies:
                 [_payload_with_technology(doc_id, quote, name="Zzyzx", confidence=0.7)]
             ),
         ):
-            record = extract_fact_sheet("FACT-ING-2", model="gpt-4o-mini")
+            record = extract_fact_sheet("FACT-ING-2", model="gpt-6-luna")
 
         assert ingest_llm_technologies(record) == 0
 
@@ -1133,7 +1133,7 @@ def test_background_extraction_never_raises_even_if_failed_upsert_fails():
             patch.object(fs, "TenderFactSheetsRepository", broken_repo),
         ):
             fs.try_mark_extraction_running("EXP-BG-FK")
-            fs.run_background_extraction("EXP-BG-FK", model="gpt-4o-mini")  # no lanza
+            fs.run_background_extraction("EXP-BG-FK", model="gpt-6-luna")  # no lanza
 
         broken_repo.return_value.upsert.assert_called_once()
         # El finally limpió el flag aunque el upsert fallara.
@@ -1154,7 +1154,7 @@ def test_background_extraction_swallows_unexpected_errors():
             fs, "extract_fact_sheet_on_demand", side_effect=RuntimeError("proveedor caído")
         ):
             fs.try_mark_extraction_running("EXP-BG-ERR")
-            fs.run_background_extraction("EXP-BG-ERR", model="gpt-4o-mini")  # no lanza
+            fs.run_background_extraction("EXP-BG-ERR", model="gpt-6-luna")  # no lanza
 
         assert fs.extraction_running("EXP-BG-ERR") is False
     finally:

@@ -134,6 +134,7 @@ from services.rag._fact_sheet_parsing import (
     normalizar_texto_cita as normalizar_texto_cita,
 )
 from shared.tender_facts import (
+    FactSheetStatus,
     RequiredDocumentFact,
     TenderFactSheet,
     TenderFactSheetRecord,
@@ -398,14 +399,14 @@ Lista vacía si el pliego no enumera documentos a presentar.
 
 
 def _pdf_extraction_available() -> bool:
-    """pypdf puede faltar en un entorno a medio instalar. Se comprueba ANTES
-    de intentar el fetch: sin pypdf,
+    """pypdfium2 puede faltar en un entorno a medio instalar. Se comprueba ANTES
+    de intentar el fetch: sin él,
     ``fetch_and_extract`` marcaría el documento como ``error`` y esa fila
     dejaría de ser elegible para el cron nocturno (que solo toma ``pending``).
     """
     import importlib.util
 
-    return importlib.util.find_spec("pypdf") is not None
+    return importlib.util.find_spec("pypdfium2") is not None
 
 
 _ONDEMAND_MAX_DOCUMENTS = 8
@@ -512,7 +513,7 @@ def ensure_documents_ready(
     # llegó a intentar la descarga y la fila sigue ``pending``.
     # ``skipped_no_extra``, cuando el formato se sabe leer pero no en este
     # proceso: también sigue ``pending``. Hoy ningún formato lo produce (DOCX y
-    # OpenDocument se leen con la biblioteca estándar); sin pypdf se sale antes.
+    # OpenDocument se leen con la biblioteca estándar); sin pypdfium2 se sale antes.
     # ``unsupported`` (S8.2) es un formato que no sabemos leer. Se declaran para
     # que el diagnóstico pueda distinguirlos de un fallo real.
     counts = {
@@ -574,7 +575,7 @@ def _missing_pages_detail(licitacion_id: str, fetched: dict[str, int]) -> str:
             "La ficha se podrá extraer cuando lo publique."
         )
     if fetched.get("skipped_no_extra"):
-        # Sin pypdf no se intenta nada y la fila sigue `pending` para el job
+        # Sin pypdfium2 no se intenta nada y la fila sigue `pending` para el job
         # nocturno, que sí lo tiene. DOCX y OpenDocument ya no pasan por aquí:
         # se leen con la biblioteca estándar en cualquier proceso.
         return (
@@ -712,6 +713,22 @@ class ExtraccionHechos:
     inverificables: int
     #: Las páginas que vio el modelo, en orden de documento y página.
     seleccionadas: list[PaginaConCita]
+    #: La respuesta llegó al tope de tokens: falta una parte que no se sabe.
+    cortada: bool = False
+
+
+#: Parte de los hechos descartados con la que una ficha pasa a «a revisar». Con
+#: uno solo, el 86 % de las v10 lo estaban y el aviso no distinguía nada. Medido
+#: en 44 de ellas (diciembre de 2026): se descarta el 9 % (mediana) y 5 pasan del
+#: 20 %. Los descartados no se enseñan en ningún caso.
+_DESCARTE_A_REVISAR = 0.20
+
+
+def _estado_de(extraccion: ExtraccionHechos, aceptados: int) -> FactSheetStatus:
+    descartados = extraccion.invalidos + extraccion.inverificables
+    if extraccion.cortada or descartados > _DESCARTE_A_REVISAR * (descartados + aceptados):
+        return "needs_review"
+    return "extracted"
 
 
 def _construir_docs_extraccion(
@@ -872,8 +889,8 @@ def _extraer_pasada_general(
     licitacion_id: str,
     model: str,
     indice: _IndicePaginas | None = None,
-) -> tuple[TenderFactSheet, int, int]:
-    """Pasada principal de extracción: LLM, parseo tolerante a corte y citas."""
+) -> tuple[TenderFactSheet, int, int, bool]:
+    """Pasada principal: hechos, inválidos, inverificables y si la salida se cortó."""
     raw = _llamar_modelo(
         _EXTRACTION_QUESTION,
         selected,
@@ -892,7 +909,7 @@ def _extraer_pasada_general(
     # Contra todas las páginas, no solo las seleccionadas: una cita que el
     # modelo atribuye a la página contigua se corrige si el texto está allí.
     facts, unverifiable = _validate_fact_evidence(facts, pages, indice=indice)
-    return facts, invalid, unverifiable
+    return facts, invalid, unverifiable, cortado
 
 
 def _extraer_de_seleccion(
@@ -904,7 +921,7 @@ def _extraer_de_seleccion(
 ) -> ExtraccionHechos:
     """De las páginas seleccionadas a hechos con cita validada. Sin persistencia."""
     indice = _indexar_paginas(pages)
-    facts, invalid, unverifiable = _extraer_pasada_general(
+    facts, invalid, unverifiable, cortada = _extraer_pasada_general(
         pages, selected, licitacion_id=licitacion_id, model=model, indice=indice
     )
     documentos, invalid_docs, unverifiable_docs = _extraer_documentos(
@@ -916,6 +933,7 @@ def _extraer_de_seleccion(
         invalidos=invalid + invalid_docs,
         inverificables=unverifiable + unverifiable_docs,
         seleccionadas=selected,
+        cortada=cortada,
     )
 
 
@@ -955,10 +973,9 @@ def _persistir_extraccion(
             unverifiable=extraccion.inverificables,
         )
     field_count, evidence_count = _counts(facts)
-    status = "needs_review" if rejected else "extracted"
     sheets.upsert(
         licitacion_id=licitacion_id,
-        status=status,
+        status=_estado_de(extraccion, field_count),
         extraction_version=EXTRACTION_VERSION,
         model=model,
         facts=facts.model_dump(mode="json"),

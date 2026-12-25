@@ -25,9 +25,8 @@ def test_provider_for_openai_models():
     """Modelos gpt-* son OpenAI."""
     from llm.client import provider_for
 
-    assert provider_for("gpt-4o-mini") == "openai"
-    assert provider_for("gpt-4o") == "openai"
-    assert provider_for("gpt-3.5-turbo") == "openai"
+    assert provider_for("gpt-6-luna") == "openai"
+    assert provider_for("gpt-5.6-terra") == "openai"
 
 
 def test_provider_for_openai_o_models():
@@ -42,8 +41,7 @@ def test_provider_for_anthropic_models():
     """Modelos claude-* son Anthropic."""
     from llm.client import provider_for
 
-    assert provider_for("claude-sonnet-4-5") == "anthropic"
-    assert provider_for("claude-haiku-4-5") == "anthropic"
+    assert provider_for("claude-haiku-5-5") == "anthropic"
     assert provider_for("claude-opus-3") == "anthropic"
 
 
@@ -230,7 +228,7 @@ def test_llm_model_settings_follow_default_model():
 
 
 def test_retired_models_are_not_offered():
-    """Ningún modelo que NVIDIA ya retiró vuelve a la oferta ni a un default.
+    """Ningún modelo que su proveedor ya retiró vuelve a la oferta ni a un default.
 
     Cada uno dejó algo roto en su día (ver el comentario de ``AVAILABLE_MODELS``).
     El canary lo detecta en producción al día siguiente; esto, en CI.
@@ -249,6 +247,11 @@ def test_retired_models_are_not_offered():
         "nvidia/nemotron-3-super-120b-a12b",
         # El mismo caso desde el 2026-12-20: listado y con 404 en el chat.
         "nvidia/nemotron-3-ultra-550b-a55b",
+        # Los de pago no los mira el canary: seguían ofrecidos ya retirados.
+        "gpt-3.5-turbo",
+        "claude-sonnet-4-5",
+        "gpt-4o",
+        "gpt-4o-mini",
     }
     en_uso = {
         *AVAILABLE_MODELS,
@@ -277,7 +280,7 @@ def test_stream_llm_response_dispatches_to_openai(monkeypatch):
         from llm.client import stream_llm_response
 
         result = list(
-            stream_llm_response("pregunta de prueba", [], model="gpt-4o-mini", keywords=[])
+            stream_llm_response("pregunta de prueba", [], model="gpt-6-luna", keywords=[])
         )
 
     assert result == chunks
@@ -294,7 +297,7 @@ def test_stream_llm_response_dispatches_to_anthropic(monkeypatch):
         from llm.client import stream_llm_response
 
         result = list(
-            stream_llm_response("pregunta de prueba", [], model="claude-sonnet-4-5", keywords=[])
+            stream_llm_response("pregunta de prueba", [], model="claude-haiku-5-5", keywords=[])
         )
 
     assert result == chunks
@@ -349,7 +352,7 @@ def test_stream_llm_response_passes_history_and_mode(monkeypatch):
             stream_llm_response(
                 "¿y el plazo de presentación?",
                 [],
-                model="gpt-4o-mini",
+                model="gpt-6-luna",
                 keywords=[],
                 history=history,  # type: ignore[arg-type]
                 mode="general",
@@ -380,7 +383,7 @@ def test_stream_llm_response_question_too_short_raises():
     from llm.client import stream_llm_response
 
     with pytest.raises(ValueError, match="al menos"):
-        list(stream_llm_response("ab", [], model="gpt-4o-mini", keywords=[]))
+        list(stream_llm_response("ab", [], model="gpt-6-luna", keywords=[]))
 
 
 def test_stream_llm_response_question_too_long_raises():
@@ -390,7 +393,7 @@ def test_stream_llm_response_question_too_long_raises():
     from llm.client import stream_llm_response
 
     with pytest.raises(ValueError, match="excede el máximo"):
-        list(stream_llm_response("x" * 2001, [], model="gpt-4o-mini", keywords=[]))
+        list(stream_llm_response("x" * 2001, [], model="gpt-6-luna", keywords=[]))
 
 
 def test_stream_llm_response_too_many_docs_raises():
@@ -401,7 +404,7 @@ def test_stream_llm_response_too_many_docs_raises():
 
     docs = [{"id_externo": f"L{i}"} for i in range(51)]
     with pytest.raises(ValueError, match="máximo"):
-        list(stream_llm_response("pregunta válida", docs, model="gpt-4o-mini", keywords=[]))
+        list(stream_llm_response("pregunta válida", docs, model="gpt-6-luna", keywords=[]))
 
 
 def test_stream_llm_response_history_too_long_raises():
@@ -416,7 +419,7 @@ def test_stream_llm_response_history_too_long_raises():
             stream_llm_response(
                 "pregunta válida",
                 [],
-                model="gpt-4o-mini",
+                model="gpt-6-luna",
                 keywords=[],
                 history=history,  # type: ignore[arg-type]
             )
@@ -435,7 +438,7 @@ def test_stream_llm_response_history_invalid_role_raises():
             stream_llm_response(
                 "pregunta válida",
                 [],
-                model="gpt-4o-mini",
+                model="gpt-6-luna",
                 keywords=[],
                 history=history,  # type: ignore[arg-type]
             )
@@ -454,7 +457,7 @@ def test_stream_llm_response_history_content_too_long_raises():
             stream_llm_response(
                 "pregunta válida",
                 [],
-                model="gpt-4o-mini",
+                model="gpt-6-luna",
                 keywords=[],
                 history=history,  # type: ignore[arg-type]
             )
@@ -490,7 +493,7 @@ def test_stream_llm_response_passes_api_key(monkeypatch):
     with patch("llm.providers.openai_provider.stream", fake_stream):
         from llm.client import stream_llm_response
 
-        list(stream_llm_response("pregunta de prueba", [], model="gpt-4o-mini", keywords=[]))
+        list(stream_llm_response("pregunta de prueba", [], model="gpt-6-luna", keywords=[]))
 
     assert received_key[0] == "test-openai-key"
 
@@ -509,15 +512,15 @@ def test_internal_modes_allow_template_length_questions():
 
     template = "x" * (MAX_QUESTION_LEN + 500)
     for mode in ("extraction", "clasificacion", "resumen"):
-        _validate_request(template, [], "gpt-4o-mini", mode=mode)  # no lanza
+        _validate_request(template, [], "gpt-6-luna", mode=mode)  # no lanza
 
     import pytest
 
     with pytest.raises(ValueError, match="excede el máximo"):
-        _validate_request(template, [], "gpt-4o-mini", mode="general")
+        _validate_request(template, [], "gpt-6-luna", mode="general")
     with pytest.raises(ValueError, match="excede el máximo"):
         _validate_request(
-            "x" * (MAX_INTERNAL_QUESTION_LEN + 1), [], "gpt-4o-mini", mode="extraction"
+            "x" * (MAX_INTERNAL_QUESTION_LEN + 1), [], "gpt-6-luna", mode="extraction"
         )
 
 
@@ -550,7 +553,7 @@ def test_fallback_on_provider_error_before_first_token(monkeypatch):
     ):
         from llm.client import stream_llm_response
 
-        result = list(stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", []))
+        result = list(stream_llm_response("pregunta de prueba", [], "gpt-6-luna", []))
 
     assert result == ["desde", " claude"]
 
@@ -572,7 +575,7 @@ def test_fallback_on_empty_stream(monkeypatch):
     ):
         from llm.client import stream_llm_response
 
-        result = list(stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", []))
+        result = list(stream_llm_response("pregunta de prueba", [], "gpt-6-luna", []))
 
     assert result == ["rescatado"]
 
@@ -599,7 +602,7 @@ def test_no_fallback_after_first_token(monkeypatch):
 
         received: list[str] = []
         with pytest.raises(RuntimeError, match="conexión cortada"):
-            stream = stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", [])
+            stream = stream_llm_response("pregunta de prueba", [], "gpt-6-luna", [])
             received.extend(stream)
 
     assert received == ["primer token"]
@@ -620,7 +623,7 @@ def test_fallback_disabled_propagates_error(monkeypatch):
         from llm.client import stream_llm_response
 
         with pytest.raises(RuntimeError, match="410 Gone"):
-            list(stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", [], fallback=False))
+            list(stream_llm_response("pregunta de prueba", [], "gpt-6-luna", [], fallback=False))
 
 
 def test_all_candidates_failed_raises_last_error(monkeypatch):
@@ -642,7 +645,7 @@ def test_all_candidates_failed_raises_last_error(monkeypatch):
         from llm.client import stream_llm_response
 
         with pytest.raises(RuntimeError, match="proveedor caído"):
-            list(stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", []))
+            list(stream_llm_response("pregunta de prueba", [], "gpt-6-luna", []))
 
 
 def _con_segundo_nim(monkeypatch) -> None:
@@ -657,7 +660,7 @@ def _con_segundo_nim(monkeypatch) -> None:
     monkeypatch.setattr(
         client,
         "FALLBACK_MODELS",
-        [client.DEFAULT_MODEL, "nvidia/segundo-nim-de-prueba", "gpt-4o-mini", "claude-haiku-4-5"],
+        [client.DEFAULT_MODEL, "nvidia/segundo-nim-de-prueba", "gpt-6-luna", "claude-haiku-5-5"],
     )
 
 
@@ -763,7 +766,7 @@ def test_stop_is_forwarded_to_provider():
     with patch("llm.providers.openai_provider.stream", fake_stream):
         from llm.client import stream_llm_response
 
-        result = list(stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", [], stop=stop))
+        result = list(stream_llm_response("pregunta de prueba", [], "gpt-6-luna", [], stop=stop))
 
     assert result == ["ok"]
     assert captured["stop"] is stop
@@ -798,7 +801,7 @@ def test_stop_prevents_fallback_candidates(monkeypatch):
     ):
         from llm.client import stream_llm_response
 
-        result = list(stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", [], stop=stop))
+        result = list(stream_llm_response("pregunta de prueba", [], "gpt-6-luna", [], stop=stop))
 
     assert result == []
     assert anthropic_calls == []
@@ -829,10 +832,10 @@ def test_stop_during_provider_read_makes_no_more_sdk_calls(monkeypatch):
     with patch.dict("sys.modules", {"openai": openai_mod, "anthropic": anthropic_mod}):
         from llm.client import stream_llm_response
 
-        result = list(stream_llm_response("pregunta de prueba", [], "gpt-4o-mini", [], stop=stop))
+        result = list(stream_llm_response("pregunta de prueba", [], "gpt-6-luna", [], stop=stop))
 
     assert result == []
-    assert sdk_calls == ["gpt-4o-mini"]
+    assert sdk_calls == ["gpt-6-luna"]
 
 
 def test_fallback_models_are_available_and_priced():

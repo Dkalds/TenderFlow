@@ -42,7 +42,7 @@ Uso::
 
     make eval-llm
     # o directamente, con un modelo concreto:
-    python scripts/eval_rag_generation.py --model gpt-4o-mini
+    python scripts/eval_rag_generation.py --model gpt-6-luna
     # exigiendo el umbral del plan (devuelve 1 si no se alcanza):
     python scripts/eval_rag_generation.py --min-citas 0.9
 """
