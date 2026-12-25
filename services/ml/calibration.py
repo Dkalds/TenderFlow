@@ -130,7 +130,7 @@ def _regimen_a_juzgar(
     return "total", cobertura_total
 
 
-def _motivos_sesgo(bloque: Mapping[str, Any]) -> dict[str, str]:
+def _motivos_sesgo(bloque: Mapping[str, float | None]) -> dict[str, str]:
     """Desvíos que la cobertura total no ve: mediana descentrada y cola superior.
 
     Un intervalo puede cubrir su 80 % y fallar siempre hacia el mismo lado: con
@@ -489,17 +489,17 @@ def calibracion_retencion(
 _EstadoPublico = Literal["ok", "degradado", "insuficiente"]
 
 
-def _estado_publico(resultado: Mapping[str, Any]) -> _EstadoPublico:
+def _estado_publico(cobertura_juzgada: float | None) -> _EstadoPublico:
     """Estado de la **cobertura**, que es lo que la pantalla explica.
 
     Un ``warn`` por mediana o cola superior (:func:`_motivos_sesgo`) es para el
     operador: con la cobertura en su sitio, «degradado» diría al usuario que el
     intervalo cubre menos de lo que indica, y no es verdad.
     """
-    if resultado.get("status") in ("ok", "warn", "crit"):
-        return "degradado" if resultado["cobertura_juzgada"] < _COBERTURA_WARN else "ok"
-    # "sin_datos" | "error" -- ambos son "no hay señal fiable todavía"
-    return "insuficiente"
+    # Sin cifra juzgada ("sin_datos" o "error") no hay señal fiable todavía.
+    if cobertura_juzgada is None:
+        return "insuficiente"
+    return "degradado" if cobertura_juzgada < _COBERTURA_WARN else "ok"
 
 
 class CalibracionRegimenDTO(BaseModel):
@@ -612,7 +612,7 @@ def calibracion_baja_dto(incluir_lote: bool = False) -> CalibracionBajaDTO:
     if incluir_lote:
         crudo_lote = comprobar_calibracion_baja("lote")
         por_lote = CalibracionPorLoteDTO(
-            estado=_estado_publico(crudo_lote),
+            estado=_estado_publico(crudo_lote.get("cobertura_juzgada")),
             cobertura=crudo_lote.get("cobertura"),
             mae_p50=crudo_lote.get("mae_p50"),
             sesgo_p50=crudo_lote.get("sesgo_p50"),
@@ -623,7 +623,7 @@ def calibracion_baja_dto(incluir_lote: bool = False) -> CalibracionBajaDTO:
     por_regimen = raw.get("por_regimen") or {}
     regimen = raw.get("regimen_servido")
     return CalibracionBajaDTO(
-        estado=_estado_publico(raw),
+        estado=_estado_publico(raw.get("cobertura_juzgada")),
         cobertura=raw.get("cobertura"),
         mae_p50=raw.get("mae_p50"),
         sesgo_p50=raw.get("sesgo_p50"),
