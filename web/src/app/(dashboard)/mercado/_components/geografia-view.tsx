@@ -47,15 +47,21 @@ export default function GeografiaView() {
     return <PanelError title="No se pudo cargar la geografía" error={error} onRetry={refetch} />;
   }
 
+  const hayElegida = activeCcaa.size > 0;
+
   return (
     <div className="space-y-4">
       <TitularVista
         nombre="Geografía"
         // La API reparte todas las comunidades aunque el ámbito tenga alguna:
         // con una elegida, la frase hablaría de otras.
-        titular={activeCcaa.size > 0 ? null : titularGeografia(items, top3Concentration)}
+        titular={hayElegida ? null : titularGeografia(items, top3Concentration)}
         pregunta="Dónde se licita en el ámbito actual"
-        detalle="Cuenta las licitaciones con comunidad publicada. Pulsa una en el mapa para quedarte con ella."
+        detalle={
+          hayElegida
+            ? "Las cifras cuentan todas las comunidades, no solo las elegidas, para poder compararlas."
+            : "Cuenta las licitaciones con comunidad publicada. Pulsa una en el mapa para quedarte con ella."
+        }
       >
         <ExportPopover extraParams={{ recurso: "geografia" }} label="Exportar geografía" />
       </TitularVista>

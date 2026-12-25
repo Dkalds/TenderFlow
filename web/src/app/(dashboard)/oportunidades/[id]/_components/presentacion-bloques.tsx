@@ -170,8 +170,8 @@ export function BloqueCompetencia({ pursuit }: { pursuit: Pursuit }) {
         <p className="text-tf-lede font-normal text-muted-foreground">{datos.ofertas.sin_datos}</p>
       ) : n != null && mediaGlobal ? (
         <p className="text-tf-lede font-normal text-muted-foreground">
-          El CPV no tiene muestra propia. La media de todo el mercado es de unas {formatNumber(n)}{" "}
-          {n === 1 ? "oferta" : "ofertas"}.
+          {datos?.cpv4 ? "El CPV no tiene muestra propia" : "El expediente no publica CPV"}. La media de todo el
+          mercado es de unas {formatNumber(n)} {n === 1 ? "oferta" : "ofertas"}.
         </p>
       ) : segmento ? (
         <div>

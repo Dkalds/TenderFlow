@@ -215,11 +215,14 @@ def _construir_freshness(
     )
     ultimo_dato = _dato_parado(row, now=now)
     if ultimo_dato is not None:
-        # Si la pasada ya falla, su aviso es la causa y este solo la consecuencia.
-        if not is_degraded:
-            warning = (
-                f"Las pasadas van bien, pero los datos llegan hasta el {ultimo_dato:%d/%m/%Y}."
-            )
+        # El aviso que hubiera va delante: si habla de la pasada, es la causa.
+        fecha = f"{ultimo_dato:%d/%m/%Y}"
+        if warning is not None:
+            warning = f"{warning} Los datos llegan hasta el {fecha}."
+        elif status == "success":
+            warning = f"Las pasadas van bien, pero los datos llegan hasta el {fecha}."
+        else:
+            warning = f"Los datos llegan hasta el {fecha}."
         is_degraded = True
     return SourceFreshness(
         source=source,

@@ -563,6 +563,8 @@ class PursuitMetrics(BaseModel):
     #: las retiradas anteriores a esa lista los llevan y la API los acepta.
     retiradas_por_motivo: list[PerdidaPorMotivo] = Field(default_factory=list)
     #: Campo ADITIVO (F4.1). Suma de importes por la probabilidad de su etapa.
+    #: Aquí y en los tres campos de importe que siguen, la oportunidad abierta
+    #: por lote cuenta con el importe de su lote, no con el del expediente.
     #: Sólo cuenta oportunidades **abiertas**: una ganada ya está en
     #: `awarded_amount_eur` y sumarla aquí la contaría dos veces.
     pipeline_value_eur: float = Field(default=0, ge=0)

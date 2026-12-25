@@ -150,14 +150,18 @@ describe("PresentacionComite", () => {
     expect(screen.getByText(/No se pudo leer el pliego/)).toBeInTheDocument();
   });
 
-  it("la media de todo el mercado no se presenta como lo que se espera aquí", () => {
+  it.each([
+    ["7226", /^El CPV no tiene muestra propia\. La media de todo el mercado es de unas 4 ofertas/],
+    [null, /^El expediente no publica CPV\. La media de todo el mercado/],
+  ])("la media de todo el mercado no se presenta como lo que se espera aquí (CPV %s)", (cpv4, aviso) => {
     h.competencia = listo({
       ...COMPETENCIA,
+      cpv4,
       ofertas: { estimacion: 4, estimacion_nivel: "global", media_global: 4.1, ventana_meses: 36 },
     });
     render(<Montada />);
     expect(titulares()[1]).toBe("No hay dato de cuántos se presentarán");
-    expect(screen.getByText(/La media de todo el mercado es de unas 4 ofertas/)).toBeInTheDocument();
+    expect(screen.getByText(aviso)).toBeInTheDocument();
   });
 
   it.each([

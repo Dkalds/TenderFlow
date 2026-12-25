@@ -12,7 +12,7 @@ import type { MesPico } from "../_hooks/use-tendencias-view";
 
 // shortcut: la variación mezcla fuentes con y sin año anterior, y por eso va sin
 // verde ni rojo; quitar el aviso cuando el backend compare solo las que lo tienen.
-const CON_FUENTES_NUEVAS = "Incluye las fuentes añadidas este año";
+const CON_FUENTES_NUEVAS = "Incluye las fuentes añadidas en los últimos 12 meses";
 
 export function TendenciasKpis({
   totalCount,
