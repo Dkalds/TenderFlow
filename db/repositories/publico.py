@@ -686,14 +686,10 @@ class PublicoRepository:
             # que una tilde distinta devolviera un hub vacío sin que fallara
             # nada (el mismo fallo que documenta `_ccaa_slug_sql`).
             #
-            # Sobre `l` y no sobre `c`: la vista canónica no proyecta
-            # `organo_contratacion`. Quien use este filtro tiene que unir
-            # `licitaciones` — `listar` ya lo hacía y `contar` lo hace ahora.
-            #
-            # La expresión es la de `idx_lic_organo_slug` (v195) carácter a
-            # carácter: si cambia, el índice deja de usarse sin que falle nada
-            # (`tests/test_v195_lic_organo_slug_indice_migration.py`).
-            condiciones.append(f"{_organo_slug_sql('l')} = %s")
+            # La vista lo trae ya calculado con `_organo_slug_sql` (v198), y su
+            # índice `(organo_slug, fecha_publicacion, id_externo)` da la página
+            # del órgano ya ordenada.
+            condiciones.append("c.organo_slug = %s")
             params.append(organo_slug)
         return condiciones, params
 
@@ -760,15 +756,12 @@ class PublicoRepository:
         """
         condiciones, params = self._filtros(ccaa_slug, cpv_prefijo, organo_slug)
 
-        # El mismo JOIN que `listar`, y por el mismo motivo: el filtro de órgano
-        # vive en `licitaciones`. Se une siempre para que las dos consultas
-        # recorran literalmente el mismo conjunto —que es lo que hace que
-        # `total` y las páginas no puedan discrepar—.
+        # Sin el JOIN de `listar`: filtros y universo salen de la vista, que es
+        # lo que hace que `total` y las páginas no discrepen. Una fila borrada
+        # de `licitaciones` se sigue contando hasta el siguiente refresco, igual
+        # que ya hacen los totales de los hubs.
         where = f" WHERE {' AND '.join(condiciones)}" if condiciones else ""
-        sql = (
-            f"SELECT COUNT(*) FROM {VISTA_CANONICAS} c "
-            f"JOIN licitaciones l ON l.id_externo = c.id_externo{where}"
-        )
+        sql = f"SELECT COUNT(*) FROM {VISTA_CANONICAS} c{where}"
 
         def _consultar(c: _Conexion) -> int:
             fila = c.execute(sql, tuple(params)).fetchone()
@@ -897,20 +890,15 @@ class PublicoRepository:
         pública (`_COLS_PUBLICAS`), así que agruparlo no amplía la superficie
         — que es lo que `scripts/check_public_surface.py` comprueba.
         """
-        # El órgano sale de `licitaciones`, no de la vista: `licitaciones_
-        # canonicas` proyecta `id_externo, titulo, ccaa, cpv, fecha_publicacion,
-        # fecha_extraccion` y nada más, así que `c.organo_contratacion` era un
-        # `UndefinedColumn` —un 500 en una ruta pública—. El JOIN va por la
-        # unique de la vista, que es su índice de refresco concurrente.
-        slug = _organo_slug_sql("l")
+        # El órgano y su slug están en la vista desde v198. Antes salían de un
+        # JOIN con `licitaciones` y dos regexp por fila: 3 s por petición.
         sql = (
-            f"SELECT {slug} AS slug, max(l.organo_contratacion) AS nombre, "
+            "SELECT c.organo_slug AS slug, max(c.organo_contratacion) AS nombre, "
             f"       COUNT(*) AS total, COUNT(*) >= {_MIN_POR_HUB} AS con_hub "
             f"FROM {VISTA_CANONICAS} c "
-            "JOIN licitaciones l ON l.id_externo = c.id_externo "
-            "WHERE l.organo_contratacion IS NOT NULL AND l.organo_contratacion <> '' "
-            "GROUP BY slug "
-            "ORDER BY total DESC"
+            "WHERE c.organo_contratacion IS NOT NULL AND c.organo_contratacion <> '' "
+            "GROUP BY c.organo_slug "
+            "ORDER BY total DESC, slug"
         )
 
         def _consultar(c: _Conexion) -> list[OrganoPublicoRow]:
