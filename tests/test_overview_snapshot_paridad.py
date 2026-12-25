@@ -309,6 +309,97 @@ def test_snapshot_no_aplica_con_filtros(snapshot_db):
     assert read_overview_snapshot_for(LicitacionesFilters(ccaa="Madrid")) is None
 
 
+_REPARTOS = (
+    "overview_por_estado_y_embudo",
+    "overview_por_mes",
+    "overview_por_ccaa",
+    "overview_top_organos",
+    "overview_concentracion_organos",
+)
+
+
+def test_el_desglose_precalculado_es_lo_que_devuelve_cada_reparto(snapshot_db):
+    """Ida y vuelta por JSON incluida: mismos valores y mismos tipos."""
+    from db.repositories.kpi_snapshots import read_overview_snapshot
+    from scheduler.kpi_precompute import run_kpi_precompute
+
+    run_kpi_precompute()
+    snap = read_overview_snapshot()
+
+    assert snap is not None
+    assert snap.desglose is not None
+    repo = AggregateRepository()
+    sin_filtros = LicitacionesFilters()
+    assert (
+        snap.desglose["por_estado"],
+        snap.desglose["conteos_embudo"],
+    ) == repo.overview_por_estado_y_embudo(sin_filtros)
+    assert snap.desglose["por_mes"] == repo.overview_por_mes(sin_filtros)
+    assert snap.desglose["por_ccaa"] == repo.overview_por_ccaa(sin_filtros)
+    assert snap.desglose["top_organos"] == repo.overview_top_organos(sin_filtros)
+    assert snap.desglose["concentracion_organos"] == repo.overview_concentracion_organos(
+        sin_filtros
+    )
+
+
+def test_con_desglose_los_repartos_no_se_recalculan(snapshot_db, monkeypatch):
+    from scheduler.kpi_precompute import run_kpi_precompute
+    from services.analytics.overview import OverviewFilters, get_overview
+
+    en_vivo = get_overview(OverviewFilters())
+    run_kpi_precompute()
+
+    def _recalculado(*_a, **_kw):
+        raise AssertionError("recalculado en vivo")
+
+    for metodo in _REPARTOS:
+        monkeypatch.setattr(AggregateRepository, metodo, _recalculado)
+
+    assert get_overview(OverviewFilters()).model_dump() == en_vivo.model_dump()
+
+
+@pytest.mark.parametrize("valor_text", [None, "{roto", '{"por_estado": []}'])
+def test_sin_desglose_utilizable_el_resto_del_snapshot_sirve(snapshot_db, valor_text):
+    """Lo que deja la versión anterior del código, o una fila ilegible, no tira el snapshot."""
+    from db.repositories.kpi_snapshots import OV_DESGLOSE, read_overview_snapshot
+    from scheduler.kpi_precompute import run_kpi_precompute
+    from services.analytics.overview import OverviewFilters, get_overview
+
+    en_vivo = get_overview(OverviewFilters())
+    run_kpi_precompute()
+    with snapshot_db.connect() as conn:
+        if valor_text is None:
+            conn.execute("DELETE FROM kpi_snapshots WHERE metrica = %s", (OV_DESGLOSE,))
+        else:
+            conn.execute(
+                "UPDATE kpi_snapshots SET valor_text = %s WHERE metrica = %s",
+                (valor_text, OV_DESGLOSE),
+            )
+
+    snap = read_overview_snapshot()
+    assert snap is not None
+    assert snap.desglose is None
+    assert snap.kpis is not None
+    assert get_overview(OverviewFilters()).model_dump() == en_vivo.model_dump()
+
+
+def test_un_desglose_que_falla_no_deja_la_pasada_sin_snapshot(snapshot_db, monkeypatch):
+    """El fallo es de SQL de verdad: sin punto de guardado abortaría la transacción."""
+    from db.repositories.kpi_snapshots import read_overview_snapshot
+    from scheduler.kpi_precompute import run_kpi_precompute
+
+    def _roto(_self, _filtros, *, conn):
+        conn.execute("SELECT 1 / 0")
+
+    monkeypatch.setattr(AggregateRepository, "overview_por_mes", _roto)
+    run_kpi_precompute()
+
+    snap = read_overview_snapshot()
+    assert snap is not None
+    assert snap.desglose is None
+    assert snap.kpis is not None
+
+
 def test_overview_da_el_mismo_resultado_con_y_sin_snapshot(snapshot_db):
     """El endpoint completo no cambia de respuesta por leer el precálculo."""
     from services.analytics.overview import OverviewFilters, get_overview

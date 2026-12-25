@@ -14,10 +14,10 @@ from unittest.mock import patch
 import services.analytics.scoring_signals as sig_mod
 from services.analytics.scoring_signals import (
     ImportePercentiles,
-    _months_ago,
     clear_scoring_signals_cache,
     load_importe_percentiles,
 )
+from shared.dates import hace_meses
 
 
 def _patch_repo(universo: tuple[float, float, int], glob: tuple[float, float] = (0.0, 0.0)):
@@ -86,15 +86,15 @@ def test_percentiles_se_cachean_entre_llamadas():
     clear_scoring_signals_cache()
 
 
-def test_months_ago_usa_meses_de_calendario_no_bloques_de_30_dias():
+def test_hace_meses_usa_meses_de_calendario_no_bloques_de_30_dias():
     """24 meses son dos años exactos, no 720 días (que se comían ~24 días de historia)."""
-    now = datetime(2026, 8, 12, 10, 30, tzinfo=UTC)
+    ahora = datetime(2026, 8, 12, 10, 30, tzinfo=UTC)
 
-    assert _months_ago(24, now=now) == datetime(2024, 8, 12, 10, 30, tzinfo=UTC)
+    assert hace_meses(24, ahora=ahora) == datetime(2024, 8, 12, 10, 30, tzinfo=UTC)
 
 
-def test_months_ago_recorta_el_dia_a_la_longitud_del_mes_destino():
+def test_hace_meses_recorta_el_dia_a_la_longitud_del_mes_destino():
     """31 de marzo menos un mes es el último día de febrero, no un 31 inexistente."""
-    now = datetime(2026, 3, 31, 0, 0, tzinfo=UTC)
+    ahora = datetime(2026, 3, 31, 0, 0, tzinfo=UTC)
 
-    assert _months_ago(1, now=now) == datetime(2026, 2, 28, 0, 0, tzinfo=UTC)
+    assert hace_meses(1, ahora=ahora) == datetime(2026, 2, 28, 0, 0, tzinfo=UTC)

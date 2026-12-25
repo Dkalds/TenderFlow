@@ -10524,7 +10524,10 @@ export interface components {
         };
         /**
          * FuenteParada
-         * @description Una fuente que ha dejado de publicar, dicha para quien mira los datos.
+         * @description Una fuente sin datos nuevos, dicha para quien mira los datos.
+         *
+         *     No dice de quién es la culpa: el cursor se queda igual si la fuente no
+         *     publica, si nuestra ingesta falla o si una pasada no llegó al final.
          */
         FuenteParada: {
             /** Nombre */

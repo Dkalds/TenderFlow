@@ -105,8 +105,7 @@ class TestSuperficies:
         "pipeline_window",
     )
 
-    #: Mercado y sus drill-downs: métricas que cuentan sobre el ámbito entero y
-    #: leen de ``idx_lic_analitica`` (v144), que no incluye ``id_externo``.
+    #: Mercado y sus drill-downs: métricas que cuentan sobre el ámbito entero.
     METRICA = (
         "trends_daily",
         "geography_by_ccaa",

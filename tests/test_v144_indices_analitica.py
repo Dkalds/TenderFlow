@@ -14,6 +14,7 @@ Dos bloques, los dos sin base de datos:
 
 from __future__ import annotations
 
+import importlib
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -30,8 +31,6 @@ _ESQUEMA = Path(__file__).resolve().parents[1] / "docs" / "database-schema.md"
 
 
 def _migracion() -> Any:
-    import importlib
-
     return importlib.import_module(_MIGRACION)
 
 
@@ -163,7 +162,7 @@ class _Conexion:
 
 _SIN_FILTROS = LicitacionesFilters()
 
-#: Las agregaciones que sirven las vistas de Mercado. Quedan fuera las que leen
+#: Las agregaciones que sirven las vistas de Mercado y el Resumen. Quedan fuera las que leen
 #: filas y no agregan (``tecnologia_detalle_items``, el clustering) y las de
 #: módulos SAP, que evalúan expresiones regulares sobre ``titulo``: una columna
 #: de ~67 bytes de media que doblaría el índice.
@@ -193,6 +192,10 @@ _AGREGACIONES: dict[str, Callable[[AggregateRepository], object]] = {
     ),
     "tecnologias_geo": lambda r: r.tecnologias_cross_geo(_SIN_FILTROS, top_ccaa=10, top_techs=8),
     "tecnologias_evolucion": lambda r: r.tecnologias_evolucion(_SIN_FILTROS, top_techs=8),
+    # Repartos del Resumen: esconden duplicados, así que leen también `id_externo`.
+    "overview_por_ccaa": lambda r: r.overview_por_ccaa(_SIN_FILTROS),
+    "overview_por_mes": lambda r: r.overview_por_mes(_SIN_FILTROS),
+    "overview_por_estado": lambda r: r.overview_por_estado_y_embudo(_SIN_FILTROS),
 }
 
 
@@ -204,7 +207,9 @@ def test_el_esquema_documentado_trae_las_columnas_de_licitaciones() -> None:
 
 @pytest.mark.parametrize("nombre", sorted(_AGREGACIONES))
 def test_las_agregaciones_de_mercado_solo_leen_columnas_del_indice(nombre: str) -> None:
-    cubiertas = {"fecha_publicacion", *_migracion().COLUMNAS_CUBIERTAS}
+    # `v199` rehízo el índice de `v144` con `id_externo`: esa es la lista vigente.
+    vigente = importlib.import_module("db.alembic.versions.v199_lic_analitica_id_externo")
+    cubiertas = {"fecha_publicacion", *vigente.COLUMNAS_CUBIERTAS}
     columnas = _columnas_de_licitaciones()
     conexion = _Conexion()
     with connect_read_de_aggregates(return_value=conexion):

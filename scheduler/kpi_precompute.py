@@ -32,6 +32,7 @@ from __future__ import annotations
 from typing import Any
 
 from db import kpi_precompute as kpi_db
+from db.cache_signal import signal_cache_invalidation
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -57,6 +58,9 @@ def run_kpi_precompute() -> dict[str, Any]:
     init_db()
 
     n = kpi_db.compute_and_persist_snapshots()
+    # Los conectores ya avisaron al cerrar, pero entonces lo precalculado aún era
+    # lo de la pasada anterior: sin este aviso la API lo serviría hasta el TTL.
+    signal_cache_invalidation()
 
     elapsed_ms = int((time.monotonic() - t0) * 1000)
     log.info("kpi_precompute.done", n_metricas=n, elapsed_ms=elapsed_ms)
