@@ -18,7 +18,7 @@ import { PublicacionesPanel } from "./publicaciones-panel";
 import { UltimasPublicaciones } from "./ultimas-publicaciones";
 import { AtajosAnalisis } from "./atajos-analisis";
 import { ParaTi } from "./para-ti";
-import { TusOportunidades } from "./tus-oportunidades";
+import { TusOportunidades, useSinOportunidades } from "./tus-oportunidades";
 
 /**
  * Resumen — la entrada del producto. Es la parte cliente de la pantalla; el
@@ -45,7 +45,8 @@ import { TusOportunidades } from "./tus-oportunidades";
  * (`GET /eventos`) se quedó sin pantalla.
  *
  * «Primeros pasos» va al pie, salvo en una cuenta sin ningún paso hecho, donde
- * sube arriba del todo (`posicionDe`).
+ * sube arriba del todo (`posicionDe`). Mientras la organización no tenga ninguna
+ * oportunidad, lo tuyo va antes que lo de hoy.
  *
  * Desde `xl` cada fila es una rejilla; por debajo las columnas se apilan en
  * ese mismo orden, así que en un teléfono la lectura sigue siendo lo de hoy,
@@ -62,6 +63,7 @@ const DESCRIPCION = CONSOLE_SPACES.find((space) => space.key === "resumen")?.des
 export function ResumenView() {
   const contenidoRef = useRef<HTMLDivElement>(null);
   const hayCierres = useHayCierres48h();
+  const sinOportunidades = useSinOportunidades();
 
   /**
    * Al ocultar «Primeros pasos» la sección se desmonta con el foco dentro, y un
@@ -72,6 +74,35 @@ export function ResumenView() {
   const recogerFoco = useCallback(() => {
     contenidoRef.current?.focus({ preventScroll: true });
   }, []);
+
+  // Fila 1: lo de hoy. Con algo que cierre en 48 h, las dos van a la par y se
+  // estiran al mismo alto (la cola crece con filas en vez de dejar un hueco).
+  // Sin nada que cierre, la cola es una línea encima de «Tu día»: un panel con
+  // un 0 de titular era el bloque más grande de la pantalla.
+  //
+  // Un solo árbol que cambia de clases: alternar entre rejilla y fragmento
+  // remontaba los dos paneles en cada carga del ámbito y perdía la semana
+  // desplegada y el foco.
+  const filaHoy = (
+    <div key="hoy" className={cn("grid grid-cols-1 gap-3", hayCierres && "xl:grid-cols-2")}>
+      <div className="flex min-w-0 flex-col [&>*]:flex-1">
+        <TuDia />
+      </div>
+      <div className={cn("flex min-w-0 flex-col [&>*]:flex-1", !hayCierres && "order-first")}>
+        <ColaCierreHoy />
+      </div>
+    </div>
+  );
+
+  // Fila 2: lo tuyo, la bandeja del Radar y el tablero. Mitades iguales: la
+  // pantalla se lee por filas, no como un mosaico. Sin oportunidades el tablero
+  // es una línea, y la bandeja va a todo el ancho.
+  const filaTuyo = (
+    <div key="tuyo" className={cn("grid grid-cols-1 gap-3", !sinOportunidades && "xl:grid-cols-2")}>
+      <ParaTi />
+      <TusOportunidades />
+    </div>
+  );
 
   // Borde de scroll y no `border-b` fijo (apple-design §12): quien scrollea es
   // el cuerpo de la pantalla, no `#main-content`, así que lleva su propio
@@ -107,29 +138,11 @@ export function ResumenView() {
           <div className="flex flex-col gap-3">
             <PrimerosPasos posicion="arriba" onDescartar={recogerFoco} />
 
-            {/* Fila 1: lo de hoy. Con algo que cierre en 48 h, las dos van a la
-                par y se estiran al mismo alto (la cola crece con filas en vez de
-                dejar un hueco). Sin nada que cierre, la cola es una línea encima
-                de «Tu día»: un panel con un 0 de titular era el bloque más
-                grande de la pantalla. */}
-            {/* Un solo árbol que cambia de clases: alternar entre rejilla y
-                fragmento remontaba los dos paneles en cada carga del ámbito y
-                perdía la semana desplegada y el foco. */}
-            <div className={cn("grid grid-cols-1 gap-3", hayCierres && "xl:grid-cols-2")}>
-              <div className="flex min-w-0 flex-col [&>*]:flex-1">
-                <TuDia />
-              </div>
-              <div className={cn("flex min-w-0 flex-col [&>*]:flex-1", !hayCierres && "order-first")}>
-                <ColaCierreHoy />
-              </div>
-            </div>
-
-            {/* Fila 2: lo tuyo, la bandeja del Radar y el tablero. Mitades
-                iguales: la pantalla se lee por filas, no como un mosaico. */}
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-              <ParaTi />
-              <TusOportunidades />
-            </div>
+            {/* Filas 1 y 2. Sin ninguna oportunidad abierta lo de hoy está
+                vacío por fuerza, y lo que hay que hacer es elegir una: «Para ti»
+                pasa delante. Cambia el orden del DOM y no solo el visual, para
+                que el teclado siga lo que se ve; con `key`, sin remontar. */}
+            {sinOportunidades ? [filaTuyo, filaHoy] : [filaHoy, filaTuyo]}
 
             {/* Fila 3: el mercado con el ámbito de la barra y lo que cambió en
                 lo que sigues. */}

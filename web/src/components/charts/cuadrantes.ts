@@ -17,6 +17,16 @@ export function ladosDe(cuadrante: Cuadrante, medianaX: number, medianaY: number
   };
 }
 
+/**
+ * Dominio de un eje logarítmico: un tercio de década a cada lado, para que el
+ * punto mayor y el menor no queden cortados por el borde ni encima del rótulo
+ * de su cuadrante.
+ */
+export const HOLGURA_LOG: [(min: number) => number, (max: number) => number] = [
+  (min) => min / 2,
+  (max) => max * 2,
+];
+
 interface PuntoConEtiqueta {
   etiqueta: string;
   seleccionado: boolean;

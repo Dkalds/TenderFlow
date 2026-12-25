@@ -137,7 +137,7 @@ export function DetalleFila({
           <span className="grid w-1.5 flex-none place-items-center">
             {row.isNew && (
               <Pista contenido="Publicada desde tu última visita">
-                <span className="block h-1.5 w-1.5 rounded-full bg-info">
+                <span className="block h-1.5 w-1.5 rounded-full bg-foreground">
                   <span className="sr-only">Publicada desde tu última visita</span>
                 </span>
               </Pista>
@@ -221,8 +221,11 @@ export function DetalleFila({
             activo={tecOn}
             onToggle={onToggleTecnologia}
             className={cn(
-              "block max-w-full truncate rounded-md border px-1.5 py-0.5 text-left text-tf-micro font-medium text-info transition-colors",
-              tecOn ? "border-info/50 bg-info/15" : "border-info/30 bg-info/10",
+              "block max-w-full truncate rounded-md border px-1.5 py-0.5 text-left text-tf-micro font-medium transition-colors",
+              // Los tonos del chip pulsable de la casa: gris en reposo, tinte al filtrar.
+              tecOn
+                ? "border-primary-line bg-primary-selected text-foreground"
+                : "border-divider text-muted-foreground hover:text-foreground",
             )}
           />
         ) : row.ml_tech_principal ? (
@@ -230,7 +233,7 @@ export function DetalleFila({
           // filtro cruzado: el filtro de tecnología busca en el diccionario y
           // con ella devolvería cero filas. El borde discontinuo la distingue.
           <Pista contenido="Tecnología estimada">
-            <span className="block max-w-full truncate rounded-md border border-dashed border-info/30 px-1.5 py-0.5 text-tf-micro font-medium text-info">
+            <span className="block max-w-full truncate rounded-md border border-dashed border-input px-1.5 py-0.5 text-tf-micro font-medium text-muted-foreground">
               {nombreTecnologia(row.ml_tech_principal)}
               <span className="sr-only"> (estimada)</span>
             </span>

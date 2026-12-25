@@ -6,7 +6,9 @@
  */
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const { fetchWithAuth } = vi.hoisted(() => ({ fetchWithAuth: vi.fn() }));
@@ -70,6 +72,27 @@ describe("CompetidoresResolucion", () => {
 
     await esperaCobertura(client, "success");
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("si el dato llegó antes de hidratar, casa con el HTML vacío del servidor y luego avisa", async () => {
+    const arbol = (client: QueryClient) => (
+      <QueryClientProvider client={client}>
+        <CompetidoresResolucion />
+      </QueryClientProvider>
+    );
+    const contenedor = document.createElement("div");
+    document.body.append(contenedor);
+    contenedor.innerHTML = renderToString(arbol(new QueryClient()));
+    const conDato = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    conDato.setQueryData(empresasKeys.stats, stats(91.8));
+    const alRecuperar = vi.fn();
+
+    const raiz = await act(async () => hydrateRoot(contenedor, arbol(conDato), { onRecoverableError: alRecuperar }));
+
+    expect(alRecuperar).not.toHaveBeenCalled();
+    expect(screen.getByRole("note")).toHaveTextContent("Cuotas aproximadas");
+    await act(async () => raiz.unmount());
+    contenedor.remove();
   });
 
   it("si la cobertura no llega, no inventa un aviso", async () => {

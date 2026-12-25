@@ -1,6 +1,14 @@
 "use client";
 
-import { EnlaceIr, Panel, PanelError, PanelTitle, StatCell, StatStrip } from "@/components/console/panel";
+import {
+  EnlaceIr,
+  Panel,
+  PanelError,
+  PanelTitle,
+  StatCell,
+  StatStrip,
+  SUPERFICIE_PANEL,
+} from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePursuitMetrics } from "@/hooks/use-pursuits";
 import type { PursuitMetrics } from "@/lib/api-types";
@@ -51,6 +59,19 @@ function diasHasta(iso: string, hoy: Date): number | null {
 }
 
 /**
+ * ¿La organización no ha abierto nunca una oportunidad? Solo con el reparto en
+ * la mano: cargando, con error o sin el campo, no se sabe y es que no.
+ *
+ * shortcut: una cuenta nueva ve cambiar el orden al llegar el dato; depende de
+ * la organización activa y no se puede pedir en servidor. Se quita cuando la
+ * organización viaje en una cookie.
+ */
+export function useSinOportunidades(): boolean {
+  const reparto = usePursuitMetrics().data?.oportunidades_por_estado ?? [];
+  return reparto.length > 0 && reparto.every((fila) => fila.n === 0);
+}
+
+/**
  * Tus oportunidades — el tablero de la organización, en una tarjeta.
  *
  * Las tres cifras son las de la tira del tablero (`tablero-metricas.tsx`), del
@@ -65,9 +86,13 @@ function diasHasta(iso: string, hoy: Date): number | null {
  * Sin el reparto —una API anterior al campo— no se pintan fases: seis ceros
  * se leerían como «no tienes ninguna oportunidad». El backend manda siempre
  * los ocho estados, así que una lista vacía no es un cero legítimo.
+ *
+ * Con todo a cero es una línea, como «Cierran en 48 h» sin cierres: en una
+ * cuenta nueva, seis fases a cero eran el bloque más alto de la pantalla.
  */
 export function TusOportunidades() {
   const metrics = usePursuitMetrics();
+  const sinOportunidades = useSinOportunidades();
   const data = metrics.data;
   // eslint-disable-next-line react-hooks/purity
   const hoy = new Date(Date.now());
@@ -75,6 +100,25 @@ export function TusOportunidades() {
   const prevision = trimestre ? data?.prevision_trimestral?.[trimestre] : undefined;
   const reparto = data?.oportunidades_por_estado ?? [];
   const fases = reparto.length > 0 ? filasDeFase(reparto, hoy) : [];
+
+  if (sinOportunidades) {
+    return (
+      <section
+        aria-labelledby="resumen-tus-oportunidades"
+        className={cn(SUPERFICIE_PANEL, "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5")}
+      >
+        <h2 id="resumen-tus-oportunidades" className="text-tf-body font-semibold">
+          Tus oportunidades
+        </h2>
+        <p className="min-w-0 text-tf-meta text-muted-foreground">
+          Tu organización aún no ha abierto ninguna. Aquí verás en qué fase va cada una y cuánto suman.
+        </p>
+        <EnlaceIr href="/oportunidades" className="ml-auto flex-none">
+          Abrir el tablero
+        </EnlaceIr>
+      </section>
+    );
+  }
 
   return (
     <Panel className="flex min-w-0 flex-col gap-3">

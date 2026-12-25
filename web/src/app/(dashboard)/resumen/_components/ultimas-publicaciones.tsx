@@ -165,7 +165,7 @@ export function UltimasPublicaciones() {
             />
             {ordenadas.length > FILAS_MOVIL && (
               <EnlaceIr href="/detalle" className="mt-2">
-                Ver todas en Detalle
+                Ver todas las licitaciones
               </EnlaceIr>
             )}
           </div>

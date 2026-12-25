@@ -28,7 +28,7 @@ import { ICONO_CONCEPTO, ICONO_ENTIDAD } from "@/lib/iconos";
 const GROUP_LABELS: Record<ConsoleGroup, string> = {
   trabajo: "Trabajo diario",
   analisis: "Análisis",
-  personal: "Mi seguimiento",
+  personal: "Tu cuenta",
   organizacion: "Organización",
 };
 import { useAsistente } from "@/lib/asistente-store";

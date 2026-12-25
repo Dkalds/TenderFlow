@@ -129,7 +129,7 @@ export const SECTIONS: NavSection[] = [
     label: "Licitaciones",
     pages: [
       {
-        label: "Detalle",
+        label: "Licitaciones",
         slug: "detalle",
         description: "Todas las licitaciones, con filtros y exportación a Excel o CSV.",
         // Consume `GET /licitaciones`, que sí filtra por ellos (F1.1).

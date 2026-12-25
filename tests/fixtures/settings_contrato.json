@@ -1168,6 +1168,22 @@
       "tipo": "<class 'str'>",
       "validation_alias": "None"
     },
+    "PLIEGO_CHUNK_BATCH": {
+      "alias": "None",
+      "default": "2000",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "PLIEGO_CHUNK_MAX_SECONDS": {
+      "alias": "None",
+      "default": "300",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "PLIEGO_EMBED_BATCH": {
       "alias": "None",
       "default": "100",
@@ -1178,7 +1194,7 @@
     },
     "PLIEGO_EMBED_MAX_SECONDS": {
       "alias": "None",
-      "default": "900",
+      "default": "600",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",
@@ -1234,7 +1250,7 @@
     },
     "PLIEGO_FACTS_REINTENTO_DIAS": {
       "alias": "None",
-      "default": "7",
+      "default": "3",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",

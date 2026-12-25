@@ -18,7 +18,7 @@ import {
 import { ALTO_MAPA_COMPETIDORES } from "@/components/charts/alturas";
 import { ChartErrorBoundary } from "@/components/charts/chart-error-boundary";
 import { CAJA_TOOLTIP } from "@/components/charts/chart-tooltip";
-import { ladosDe, sinChoques, type Cuadrante } from "@/components/charts/cuadrantes";
+import { HOLGURA_LOG, ladosDe, sinChoques, type Cuadrante } from "@/components/charts/cuadrantes";
 import { etiquetaBurbuja } from "@/components/charts/etiqueta-burbuja";
 import type { Schemas } from "@/lib/api-types";
 import { CHART_SERIES } from "@/lib/chart-colors";
@@ -175,7 +175,8 @@ export function CompetidoresMapaChart({
               dataKey="y"
               name="Importe medio"
               scale="log"
-              domain={["auto", "auto"]}
+              domain={HOLGURA_LOG}
+              allowDataOverflow
               tick={{ fontSize: 11 }}
               tickFormatter={(v: number) => formatCompactCurrency(v)}
               width={72}
@@ -185,7 +186,10 @@ export function CompetidoresMapaChart({
               type="number"
               dataKey="y"
               name="Peso del primer cliente"
-              domain={[0, 100]}
+              // Un cliente único es el 100 %: con el techo ahí, el punto salía
+              // cortado y encima del rótulo del cuadrante.
+              domain={[0, 112]}
+              ticks={[0, 25, 50, 75, 100]}
               tick={{ fontSize: 11 }}
               tickFormatter={(v: number) => formatPercent(v, 0)}
               width={72}

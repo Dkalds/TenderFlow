@@ -19,6 +19,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from config import settings
+from llm import disponibilidad
 from llm.providers import LLMAuthError, LLMModelUnavailableError
 from scheduler.jobs import documentos_embeddings
 from scheduler.jobs.documentos_embeddings import (
@@ -218,6 +219,63 @@ class TestElModeloRetiradoCortaElLote:
         assert "HTTP 410" in fichas.upsert.call_args.kwargs["error_detail"]
         ingest.assert_not_called()
         assert facts_failed_systemically(counts) is True
+
+
+@pytest.mark.usefixtures("fase_activada")
+class TestElModeloSaturadoSeReleva:
+    """Del 17 al 20-12-2026 el principal devolvió 77 vacías: cuatro noches sin fichas."""
+
+    def test_tras_tres_vacias_sigue_otro_modelo_y_repite_las_tres(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        principal = settings.PLIEGO_FACTS_MODEL
+        monkeypatch.setattr(disponibilidad, "_sondeos", {})
+        monkeypatch.setattr(disponibilidad, "_vacias_seguidas", {})
+        monkeypatch.setattr(disponibilidad, "sondear", lambda model: "ok")
+        monkeypatch.setattr("llm.client.provider_key_available", lambda provider: True)
+        pendientes = ["EXP-V1", "EXP-V2", "EXP-V3", "EXP-V4"]
+        fichas = MagicMock()
+        fichas.list_pending_licitaciones.return_value = list(pendientes)
+        fichas.get.side_effect = lambda licitacion_id: {
+            "licitacion_id": licitacion_id,
+            "status": "extracted",
+            "extraction_version": "v",
+            "model": "m",
+            "facts": {},
+            "field_count": 0,
+            "evidence_count": 0,
+            "extracted_at": "2026-12-25T00:00:00+00:00",
+            "updated_at": "2026-12-25T00:00:00+00:00",
+        }
+        documentos = MagicMock()
+        documentos.list_pages_by_licitacion.return_value = [_pagina()]
+
+        with (
+            patch(
+                "db.repositories.tender_fact_sheets.TenderFactSheetsRepository",
+                return_value=fichas,
+            ),
+            patch("services.rag.fact_sheet.TenderFactSheetsRepository", return_value=fichas),
+            patch("services.rag.fact_sheet.DocumentosRepository", return_value=documentos),
+            patch("llm.budget.get_budget_guard"),
+            patch(
+                "services.rag.fact_sheet.stream_llm_response",
+                side_effect=lambda *_, model, **__: iter([] if model == principal else ["{}"]),
+            ),
+            patch("services.tech_signal.ingest_llm_technologies"),
+        ):
+            counts = _run_facts_phase(limit=4)
+
+        guardadas = [
+            (c.kwargs["licitacion_id"], c.kwargs["status"], c.kwargs["model"] == principal)
+            for c in fichas.upsert.call_args_list
+        ]
+        assert guardadas[:3] == [(i, "failed", True) for i in pendientes[:3]]
+        assert guardadas[3:] == [
+            (i, "extracted", False) for i in ["EXP-V4", "EXP-V1", "EXP-V2", "EXP-V3"]
+        ]
+        assert counts["procesadas"] == 4
+        assert counts["error"] == 3
 
 
 @pytest.mark.usefixtures("fase_activada")
