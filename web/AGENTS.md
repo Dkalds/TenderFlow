@@ -68,4 +68,5 @@ el último apartado de [`DESIGN.md`](../DESIGN.md).
 Antes de tocar una `page.tsx` o un `layout.tsx`, un `_lib/prefetch`, un contexto
 que envuelva pantallas o lo que importa la pantalla de login, leé
 [`.claude/rules/web-render.md`](../.claude/rules/web-render.md). Claude Code la
-carga sola al abrir esos ficheros.
+carga sola al abrir los que enumera su cabecera; un contexto o un import nuevo en
+otro sitio pide leerla a mano.

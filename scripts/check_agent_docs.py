@@ -84,6 +84,7 @@ ARBOLES_RETIRADOS = (
 )
 
 VALID_TRUST_LEVELS = frozenset({"first-party", "community"})
+SKILL_VISIBILITIES = frozenset({"on", "name-only", "user-invocable-only", "off"})
 
 CATEGORY_MARKERS = frozenset({"unit", "integration", "e2e", "property", "load"})
 MANUAL_CATEGORY_MARKER_ALLOWLIST = frozenset(
@@ -216,7 +217,12 @@ def skill_overrides() -> dict[str, str]:
 
 
 def check_skill_overrides() -> None:
-    for name in skill_overrides():
+    for name, visibilidad in skill_overrides().items():
+        if visibilidad not in SKILL_VISIBILITIES:
+            fail(
+                ".claude/settings.json",
+                f"`{name}` tiene un `skillOverrides` inválido: {visibilidad!r}",
+            )
         if not (CLAUDE_SKILLS / name / "SKILL.md").exists():
             fail(
                 ".claude/settings.json", f"`skillOverrides` nombra `{name}`, que no está instalado"

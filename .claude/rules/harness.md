@@ -9,7 +9,7 @@ paths:
 
 # Instrucciones, skills y hooks
 
-`make check-agent-docs` valida todo lo de aquí.
+`make check-agent-docs` valida rutas, comandos, skills, reglas y tamaños.
 
 ## Dónde va cada cosa
 
@@ -37,6 +37,8 @@ paths:
   contexto en cada turno; `user-invocable-only` impide que el modelo lo cargue. Un
   skill que exige `CLAUDE.md` nunca va en esa segunda lista: el hook bloquearía
   una edición que nadie podría desbloquear.
+- `sqlalchemy`, `pydantic` y `supabase` son de consulta: llevan
+  `disable-model-invocation: true`, así que se lee su `SKILL.md` con Read.
 - `trust` en el lock lo asigna `scripts/classify_skill_trust.py`. Tras cambiar los
   skills: `make skills-inventory`.
 

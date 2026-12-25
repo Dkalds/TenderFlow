@@ -9,8 +9,9 @@ paths:
   estrato: ninguno se migra al otro por estilo. Los fragmentos SQL constantes
   viven en `db/sql_fragments.py`; `services/` los importa de allí e interpola con
   `# noqa: S608` justificado en la línea.
-- TID251 prohíbe el SQL y abrir `db.connection.connect`/`connect_read` (también
-  por los alias de `db.database`) fuera de `db/` y `tests/`. Su lista de
+- TID251 prohíbe abrir `db.connection.connect`/`connect_read` (también por los
+  alias de `db.database`) fuera de `db/` y `tests/`; no detecta un literal SQL
+  suelto, que tampoco va ahí (AGENTS.md §3.10). Su lista de
   excepciones está vacía y así se queda.
 - Postgres es el único motor. El código es síncrono: un ejemplo `async` de un
   skill no aplica.

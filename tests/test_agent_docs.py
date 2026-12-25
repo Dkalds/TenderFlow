@@ -178,6 +178,18 @@ class AgentDocsCheckerTests(unittest.TestCase):
 
         self.assertIn("`fantasma`, que no está instalado", check_agent_docs.errors[0])
 
+    def test_skill_overrides_rechaza_una_visibilidad_mal_escrita(self) -> None:
+        _install_locked_skill(self.root)
+        _write(
+            self.root / ".claude/settings.json",
+            json.dumps({"skillOverrides": {"demo": "user-invocable"}}),
+        )
+
+        check_agent_docs.check_skill_overrides()
+
+        self.assertEqual(len(check_agent_docs.errors), 1)
+        self.assertIn("inválido: 'user-invocable'", check_agent_docs.errors[0])
+
     def test_las_reglas_declaran_patrones_que_casan(self) -> None:
         _write(self.root / "db/upsert.py", "")
         _write(self.root / ".claude/rules/db.md", '---\npaths:\n  - "db/**"\n---\n\n# DB\n')

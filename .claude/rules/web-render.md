@@ -8,6 +8,14 @@ paths:
   - "web/src/components/prefetch-servidor.tsx"
   - "web/src/lib/server-prefetch.ts"
   - "web/src/lib/auth.tsx"
+  - "web/src/lib/query-keys.ts"
+  - "web/src/lib/claves-raiz.ts"
+  - "web/src/lib/organization-store.ts"
+  - "web/src/lib/forms/esquemas-acceso.ts"
+  - "web/src/app/login/**"
+  - "web/src/components/providers.tsx"
+  - "web/src/components/ui/data-table.tsx"
+  - "web/src/components/ui/indicador-orden.tsx"
   - "web/bundle-budget.json"
 ---
 

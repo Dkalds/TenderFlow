@@ -462,6 +462,10 @@ aplica a la consola. Se piden por nombre y para la portada.
 `impeccable` sí se invoca sola y lee este fichero y [PRODUCT.md](PRODUCT.md)
 antes de tocar nada; su regla «el brief manda» hace que respete lo de aquí.
 
+De `apple-design`, `find-animation-opportunities`, `animation-vocabulary` y
+`vercel-composition-patterns` Claude ve solo el nombre (`skillOverrides`): se
+cargan cuando la tarea es la de su fila.
+
 | Tarea | Skill | Cómo se carga |
 |---|---|---|
 | Pantalla o componente de la consola | Este fichero y las reglas de la casa de [docs/UX_AUDIT.md](docs/UX_AUDIT.md); `impeccable` para criticar, auditar o pulir sin salirse de ellos | Sola |

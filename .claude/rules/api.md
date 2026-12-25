@@ -22,7 +22,10 @@ paths:
   ([ADR-024](../../docs/adr/ADR-024-services-biblioteca-no-frontera.md)).
 - **Async**: `db/` es síncrono y producción corre un solo proceso, así que
   cualquier E/S síncrona dentro de un handler o middleware `async` para todas las
-  peticiones. Va a un hilo con `api.concurrency.run_db`.
+  peticiones. Va a un hilo con el helper de `api/concurrency.py` que le toque:
+  `run_db`, `run_io` (SMTP y HTTP saliente), `run_cpu` (pandas), `run_ml` o
+  `run_kdf` (contraseñas). Cada uno tiene su límite: pandas en `run_db` agota el
+  pool y tumba la API entera.
 - Auth con `Depends(get_api_key)` y scope si aplica; errores nuevos, con su
   handler en `api/errors.py`. Rate limit: `services/rate_limiting.py` o
   `services/rate_limit_redis.py`.

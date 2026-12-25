@@ -69,7 +69,7 @@ repos:
         entry: python scripts/check_agent_docs.py
         language: system
         pass_filenames: false
-        files: '^(AGENTS\.md|CLAUDE\.md|web/AGENTS\.md|Makefile|skills-lock\.json|docs/(AGENT_PLAYBOOK|windows-happy-path)\.md|\.claude/(settings\.json|commands/.*|skills/.*|hooks/.*|rules/.*))$'
+        files: '^(AGENTS\.md|CLAUDE\.md|web/AGENTS\.md|Makefile|skills-lock\.json|docs/(AGENT_PLAYBOOK|windows-happy-path)\.md|\.claude/(settings\.json|commands/.*|skills/.*|hooks/.*|rules/.*)|\.(agents|codex|opencode)/.*|\.github/(agents|hooks|skills)/.*|\.github/copilot-instructions\.md)$'
 
   - repo: local
     hooks:
@@ -95,12 +95,11 @@ repos:
     hooks:
       - id: detect-secrets
         args: ["--baseline", ".secrets.baseline"]
-        # Los skills (.claude/skills/) se excluyen por
-        # el mismo motivo que en codespell más arriba: es documentación vendored
+        # Los skills (.claude/skills/) se excluyen por el mismo motivo que en
+        # codespell más arriba: es documentación vendored
         # instalada desde skills-lock.json, no fuente del proyecto. Sus ejemplos
         # (`hashed_password="hashed"`, DSNs de tutorial) sólo generan falsos
         # positivos, y un `pragma` inline se perdería al reinstalar el skill.
-        # gitleaks sigue escaneando esas rutas sin exclusiones.
         exclude: "^(\\.secrets\\.baseline|tests/fixtures/.*|graphify-out/.*|web/public/locales/.*|skills-lock\\.json|\\.claude/skills/.*)$"
 
   - repo: https://github.com/gitleaks/gitleaks
