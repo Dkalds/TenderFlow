@@ -86,7 +86,9 @@ def test_en_la_base_migrada_queda_un_solo_indice_valido_con_la_columna() -> None
         filas = c.execute(
             "SELECT c.relname, i.indisvalid, pg_get_indexdef(i.indexrelid) FROM pg_index i "
             "JOIN pg_class c ON c.oid = i.indexrelid "
-            "WHERE c.relname LIKE 'idx_lic_analitica%'"
+            # Los tests en paralelo comparten catálogo: solo el schema de este.
+            "WHERE c.relname LIKE 'idx_lic_analitica%' "
+            "AND c.relnamespace = current_schema()::regnamespace"
         ).fetchall()
     [(nombre, valido, definicion)] = [tuple(f) for f in filas]
     assert nombre == "idx_lic_analitica"
