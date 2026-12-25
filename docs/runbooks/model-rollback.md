@@ -315,7 +315,8 @@ La decisión es humana (`ml-entrenar.yml` (modelo `predictivos`) no activa salvo
 | | con versión activa: `mejora_sobre_activa` > 0 en el mismo bloque de validación | `baja_model._comparar_con_activa` |
 | `retencion_model` | `pr_auc − pr_auc_baseline ≥ pr_auc_std_folds × 1.0` (baseline = prevalencia) | `evaluar_promocion_predictiva` |
 | | `pr_auc > prevalencia + 0,15` (`PR_AUC_MARGEN`) y `ece < 0,08` (`ECE_MAX`) | `retencion_model.py`, RFC 20260611-2 |
-| | Pares solo con la ventana de sucesión cerrada (`ventana_cerrada`, desde 2026-11): las versiones v2–v4 se entrenaron con etiquetas provisionales | `retencion_labels._emparejar` |
+| | Pares solo con la ventana de sucesión cerrada (`ventana_cerrada`): v2–v7 se entrenaron con etiquetas provisionales, las tres últimas porque una fecha de adjudicación de 2033 cerraba todas las ventanas (arreglado el 2026-12-25) | `retencion_labels._corte_de_datos` |
+| | Validación por vencimiento y solo con desenlaces que se sabían al empezar el tramo (desde 2026-12-25): su PR-AUC **no se compara** con el de v7 y anteriores, que salía inflado | `retencion_model._conocidos_antes` |
 | Los dos | Sin dispersión medida **no se activa**: una mejora sin error asociado no se distingue del ruido | `evaluar_promocion_predictiva` |
 
 Aplicado a lo registrado (backlog P2 «`baja_model` v2 y `retencion_model` v1
@@ -336,6 +337,12 @@ están entrenados…»):
   licitaciones que ya se adjudicaron, su `mae_p50`, la de lo servido en los
   mismos expedientes (`mejora`) y los motivos de cola. Con `n` ≥ 30 y sin
   motivos, la decisión tiene evidencia fuera de la validación.
+- **Después de activar una versión de retención, mirar si acierta.** La fila
+  «Calibración de retención» del resumen de `ml-scoring` compara la última
+  predicción anterior a cada renovación con quién se quedó el contrato
+  (`predicciones_retencion_historico`, v201). Con menos de 100 desenlaces sale
+  `sin_datos`. Avisa si la tasa prevista se aparta de la real o si el modelo no
+  ordena mejor que el azar.
 - `pr_auc_baseline_antiguedad` (ordenar por antigüedad de la relación) **no
   gatea**: si el modelo no lo supera, actívalo sabiendo que un `ORDER BY` hacía
   lo mismo.
