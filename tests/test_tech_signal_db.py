@@ -83,6 +83,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": True,
             "familias": ["DESARROLLO"],
+            "nombradas": ["DESARROLLO"],
         }
 
     def test_marcador_no_es_ti_y_sin_familias(self):
@@ -92,6 +93,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": False,
             "familias": [],
+            "nombradas": [],
         }
 
     def test_marcador_y_sin_evidencia_es_ti_none(self):
@@ -101,6 +103,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": None,
             "familias": [],
+            "nombradas": [],
         }
 
     def test_marcador_familia_y_sin_evidencia_es_ti_none_y_sin_familias(self):
@@ -113,6 +116,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": None,
             "familias": [],
+            "nombradas": [],
         }
 
     def test_familia_por_debajo_del_score_minimo_se_descarta(self):
@@ -122,6 +126,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": True,
             "familias": ["DESARROLLO"],
+            "nombradas": ["DESARROLLO", "ORACLE"],
         }
 
     def test_sin_marcador_es_ti_es_none(self):
@@ -132,6 +137,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": None,
             "familias": ["DESARROLLO"],
+            "nombradas": ["DESARROLLO"],
         }
 
 
@@ -1137,7 +1143,7 @@ class TestRespuestasLlmVigentes:
         )
 
         assert repo.respuestas_llm_vigentes(["RLV-1"]) == {
-            "RLV-1": {"es_ti": True, "familias": ["DESARROLLO"]}
+            "RLV-1": {"es_ti": True, "familias": ["DESARROLLO"], "nombradas": ["DESARROLLO"]}
         }
 
     def test_sin_evidencia_tapa_el_marcador_y_la_familia_de_su_misma_version(self, repo):
@@ -1165,7 +1171,9 @@ class TestRespuestasLlmVigentes:
             score=0.0,
         )
 
-        assert repo.respuestas_llm_vigentes(["RLV-2"]) == {"RLV-2": {"es_ti": None, "familias": []}}
+        assert repo.respuestas_llm_vigentes(["RLV-2"]) == {
+            "RLV-2": {"es_ti": None, "familias": [], "nombradas": []}
+        }
 
 
 def _keywords(licitacion_id: str, tecnologia: str = "CIBERSEGURIDAD") -> None:
@@ -1425,6 +1433,45 @@ class TestVetoDelLlmAlClasificador:
 
         assert _ml_tecnologias("VETO-CLF0") == "SAP,GIS"
         assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
+
+    def test_lo_que_el_llm_nombro_con_dudas_se_queda(self, repo):
+        """Con poca confianza no etiqueta, pero tampoco es no nombrarla."""
+        _insert_licitacion("VETO-CLF2")
+        repo.upsert_signals(
+            "VETO-CLF2",
+            method="llm_metadata",
+            signal_version="llm-meta-v4/m",
+            scores={
+                ES_TI_SENTINEL: TechSignal(score=0.0, evidence=[]),
+                "SAP": TechSignal(score=0.9, evidence=[]),
+                "GIS": TechSignal(score=0.3, evidence=[]),
+            },
+        )
+        self._puntuar("VETO-CLF2")
+
+        assert _ml_tecnologias("VETO-CLF2") == "SAP,GIS"
+        assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
+
+    @pytest.mark.parametrize(
+        ("tecnologia", "secundarias"), [("GIS", None), ("ORACLE", '["GIS", "BI"]')]
+    )
+    def test_lo_que_confirmo_una_persona_se_queda(self, repo, tecnologia, secundarias):
+        from db.database import connect
+
+        _insert_licitacion("VETO-CLF3")
+        self._puntuar("VETO-CLF3")
+        with connect() as c:
+            c.execute(
+                "INSERT INTO ml_feedback (expediente, relevante, tecnologia, "
+                "tecnologias_secundarias, source, created_at) "
+                "VALUES ('VETO-CLF3', 1, %s, %s, 'revision_ti', '2026-12-01T00:00:00+00:00')",
+                (tecnologia, secundarias),
+            )
+        self._responde("VETO-CLF3", ES_TI_SENTINEL, "SAP")
+
+        assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
+        self._puntuar("VETO-CLF3")
+        assert _ml_tecnologias("VETO-CLF3") == "SAP,GIS"
 
     def test_lo_que_sostiene_el_pliego_no_se_rehace(self, repo):
         """Las palabras clave del pliego ven un texto que el LLM no leyó: solo

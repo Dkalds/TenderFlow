@@ -408,10 +408,11 @@ def calibracion_sombra(puntuado: Mapping[str, object] | None = None) -> dict[str
 def calibracion_retencion(
     desenlaces: Collection[Desenlace], *, regimen: Literal["modelo", "baseline"]
 ) -> dict[str, object]:
-    """¿Acierta la retención que se sirvió? La última predicción frente al desenlace.
+    """¿Acierta la retención que se sirvió? Lo predicho frente al desenlace.
 
-    De cada contrato cuenta la última predicción guardada **antes** de
-    adjudicarse su sucesora: la de después ya la conocía. Solo entran las del
+    De cada contrato cuenta la última versión que lo puntuó **antes** de
+    adjudicarse su sucesora: la de después ya la conocía. El histórico guarda la
+    primera predicción de cada versión, no cómo se mueve de una noche a otra. Solo entran las del
     régimen que se sirve hoy, por lo mismo que en :func:`_regimen_a_juzgar`.
 
     Los desenlaces son los decididos, y una sucesión rápida se decide antes que

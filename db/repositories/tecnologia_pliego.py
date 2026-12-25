@@ -28,6 +28,7 @@ from typing import Any, NamedTuple, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.feedback import FUENTES_HUMANAS
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -118,10 +119,15 @@ class TechSignal(NamedTuple):
 class RespuestaLlmVigente(TypedDict):
     """La respuesta vigente del LLM para una licitación, tal como la lee
     :meth:`TecnologiaPliegoRepository.respuestas_llm_vigentes`: el nivel 1
-    (``None`` si no se pronunció) y las etiquetas afirmadas, ordenadas."""
+    (``None`` si no se pronunció) y las etiquetas afirmadas, ordenadas.
+
+    ``nombradas`` son todas las que mencionó, también con poca confianza o con
+    una cita que no se pudo verificar: no bastan para etiquetar, pero callarlas
+    y dudarlas no es lo mismo."""
 
     es_ti: bool | None
     familias: list[str]
+    nombradas: list[str]
 
 
 class SenalPliego(TypedDict):
@@ -277,7 +283,10 @@ def _filas_a_escribir(
 
 
 def etiqueta_vetada_por_llm(
-    tecnologia: str, respuesta: RespuestaLlmVigente | None, keywords: str | None
+    tecnologia: str,
+    respuesta: RespuestaLlmVigente | None,
+    keywords: str | None,
+    humana: str | None,
 ) -> bool:
     """¿Descarta la respuesta vigente del LLM una etiqueta del clasificador?
 
@@ -285,12 +294,14 @@ def etiqueta_vetada_por_llm(
     desacuerdo manda el LLM: en una «no TI» sobra toda etiqueta; en el resto, la
     que no nombró, salvo que también la vieran las palabras clave del anuncio
     (``keywords``, el CSV de ``licitaciones.tecnologia``), donde son dos fuentes
-    contra una. Sin respuesta, o con una sin evidencia, no veta nada. El
-    2026-12-25 eran 209 y 253 etiquetas vigentes.
+    contra una. Sin respuesta, o con una sin evidencia, no veta nada, y nunca lo
+    que confirmó una persona (``humana``, el CSV de
+    ``LicitacionRepository.familias_humanas``). El 2026-12-25 eran 209 y 253
+    etiquetas vigentes.
     """
     if respuesta is None or (respuesta["es_ti"] is None and not respuesta["familias"]):
         return False
-    if tecnologia in respuesta["familias"]:
+    if tecnologia in respuesta["nombradas"] or tecnologia in (humana or "").split(","):
         return False
     return respuesta["es_ti"] is False or tecnologia not in (keywords or "").split(",")
 
@@ -328,10 +339,11 @@ def _respuesta_desde_filas_vigentes(
     """
     tecnologias_presentes = {tecnologia for tecnologia, _score in filas}
     if SIN_EVIDENCIA_SENTINEL in tecnologias_presentes:
-        return {"es_ti": None, "familias": []}
+        return {"es_ti": None, "familias": [], "nombradas": []}
 
     es_ti: bool | None = None
     familias: list[str] = []
+    nombradas = sorted(tecnologias_presentes - set(SENTINELS))
     for tecnologia, score in filas:
         if tecnologia == ES_TI_SENTINEL:
             es_ti = True
@@ -339,7 +351,7 @@ def _respuesta_desde_filas_vigentes(
             es_ti = False
         elif tecnologia not in SENTINELS and score >= min_score:
             familias.append(tecnologia)
-    return {"es_ti": es_ti, "familias": sorted(familias)}
+    return {"es_ti": es_ti, "familias": sorted(familias), "nombradas": nombradas}
 
 
 def es_ti_de_version_vigente(tecnologias: Iterable[str]) -> bool | None:
@@ -728,7 +740,7 @@ class TecnologiaPliegoRepository:
                 "), respuesta AS ("
                 "  SELECT p.licitacion_id, bool_or(p.tecnologia = %s) AS no_ti,"
                 "         array_agg(p.tecnologia)"
-                "           FILTER (WHERE p.score >= %s AND p.tecnologia <> ALL(%s)) AS familias"
+                "           FILTER (WHERE p.tecnologia <> ALL(%s)) AS nombradas"
                 "  FROM vigente v JOIN licitacion_tecnologia_pliego p"
                 "    ON p.licitacion_id = v.licitacion_id AND p.method = 'llm_metadata'"
                 "   AND p.signal_version = v.signal_version"
@@ -740,22 +752,29 @@ class TecnologiaPliegoRepository:
                 "SELECT DISTINCT r.licitacion_id FROM respuesta r "
                 "JOIN licitaciones l ON l.id_externo = r.licitacion_id "
                 "CROSS JOIN LATERAL unnest(string_to_array(l.ml_tecnologias, ',')) AS t(tecnologia) "
-                "WHERE t.tecnologia <> ALL(COALESCE(r.familias, '{}')) "
+                "WHERE t.tecnologia <> ALL(COALESCE(r.nombradas, '{}')) "
                 "AND (r.no_ti"
                 "     OR t.tecnologia <> ALL(string_to_array(COALESCE(l.tecnologia, ''), ','))) "
                 "AND NOT EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego o "
                 "  WHERE o.licitacion_id = r.licitacion_id AND o.tecnologia = t.tecnologia "
                 "  AND o.score >= %s AND (o.method <> 'keywords' OR NOT r.no_ti)) "
+                # La última revisión humana, principal y secundarias (array JSON).
+                "AND NOT EXISTS (SELECT 1 FROM ("
+                "  SELECT f.tecnologia, f.tecnologias_secundarias FROM ml_feedback f"
+                "  WHERE f.expediente = r.licitacion_id AND f.source = ANY(%s)"
+                "  ORDER BY f.created_at DESC, f.id DESC LIMIT 1) h"
+                "  WHERE upper(h.tecnologia) = t.tecnologia"
+                "  OR strpos(upper(h.tecnologias_secundarias), '\"' || t.tecnologia || '\"') > 0) "
                 "ORDER BY r.licitacion_id",
                 (
                     NO_ES_TI_SENTINEL,
-                    min_score,
                     sentinels,
                     SIN_EVIDENCIA_SENTINEL,
                     [ES_TI_SENTINEL, NO_ES_TI_SENTINEL],
                     min_score,
                     sentinels,
                     min_score,
+                    list(FUENTES_HUMANAS),
                 ),
             )
             return [str(row[0]) for row in cur.fetchall()]

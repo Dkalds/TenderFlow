@@ -1430,7 +1430,7 @@ def test_el_candidato_se_compara_con_la_activa_sobre_el_mismo_valid(db, monkeypa
     assert "no mejora a la versión activa" in segundo["promotion_reason"]
 
 
-def test_sin_adjudicaciones_posteriores_a_la_activa_la_nota_lo_dice(db, monkeypatch, tmp_path):
+def test_sin_adjudicaciones_posteriores_a_la_activa_no_se_promociona(db, monkeypatch, tmp_path):
     from db.database import connect
     from db.model_registry import activate_version, list_versions
 
@@ -1446,6 +1446,7 @@ def test_sin_adjudicaciones_posteriores_a_la_activa_la_nota_lo_dice(db, monkeypa
     assert "mejora_sobre_activa" not in segundo
     notas = {v["version"]: v["notes"] for v in list_versions(MODEL_NAME)}
     assert "sin comparar con la activa: solo 0 pares" in notas[segundo["version"]]
+    assert "no se pudo comparar con la versión activa" in segundo["promotion_reason"]
 
 
 @pytest.mark.parametrize("incompatible", [True, False])

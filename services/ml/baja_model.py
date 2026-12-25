@@ -1347,7 +1347,7 @@ def _resumir_y_decidir(
             f"(mae_p50 {comparacion.get('mae_p50_candidato')} vs {mae_activa_fmt})"
         )
     sin_comparar = comparacion.get("comparacion_activa")
-    if isinstance(sin_comparar, str) and sin_comparar.startswith("error"):
+    if isinstance(sin_comparar, str) and sin_comparar.startswith(("error", "solo ")):
         motivos_rfc.append(f"no se pudo comparar con la versión activa ({sin_comparar})")
     if n_valid_servida < len(valid_final):
         motivos_rfc.append(
@@ -1607,8 +1607,9 @@ def _comparar_con_activa(
     Una activa que esta instalación no puede servir —sin artefacto, de otro
     layout de features o de otra versión de scikit-learn— no se compara y no
     bloquea: lo que se está sirviendo es el baseline, contra el que el gate ya
-    mide. Un fallo inesperado sí bloquea (``error: …``), porque la activa puede
-    estar sirviéndose bien.
+    mide. Un fallo inesperado (``error: …``) o muy pocas adjudicaciones nuevas
+    (``solo N pares…``) sí bloquean, porque la activa puede estar sirviéndose
+    bien: lo segundo se arregla solo al reentrenar más tarde.
     """
     from db.model_registry import get_active
     from services.ml.model_artifacts import resolve_active_artifact

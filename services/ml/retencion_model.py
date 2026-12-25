@@ -234,6 +234,10 @@ def _conocidos_antes(previos: list[ParRetencion], valid: list[ParRetencion]) -> 
     mismo desenlace está a los dos lados y la métrica sale inflada (2026-12-25,
     314 pares cerrados: PR-AUC 0,63 con ellos y 0,51 sin ellos; parte de la
     caída es entrenar con 192 pares en vez de 251).
+
+    Sigue siendo algo optimista: en producción se entrena con ventanas ya
+    cerradas, y aquí con desenlaces de hasta la víspera. Exigir también la
+    ventana cerrada dejaría el train casi vacío.
     """
     desde = valid[0].fecha_fin
     sucesoras = {p.sucesor_id for p in valid}

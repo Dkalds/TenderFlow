@@ -629,7 +629,9 @@ class TestSinEvidenciaEnElJob:
         )
         counts, repo, _ = self._run_with(raw, monkeypatch)
 
-        assert set(repo.upsert_signals.call_args.kwargs["scores"]) == {"DESARROLLO"}
+        scores = repo.upsert_signals.call_args.kwargs["scores"]
+        # SAP queda a 0: consta que la nombró, sin que etiquete.
+        assert {t: s.score for t, s in scores.items()} == {"DESARROLLO": 0.9, "SAP": 0.0}
         assert repo.upsert_signals.call_args.kwargs["sin_evidencia"] is False
         assert counts["scored"] == 1
         assert counts["sin_evidencia"] == 0

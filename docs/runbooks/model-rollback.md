@@ -338,8 +338,8 @@ están entrenados…»):
   mismos expedientes (`mejora`) y los motivos de cola. Con `n` ≥ 30 y sin
   motivos, la decisión tiene evidencia fuera de la validación.
 - **Después de activar una versión de retención, mirar si acierta.** La fila
-  «Calibración de retención» del resumen de `ml-scoring` compara la última
-  predicción anterior a cada renovación con quién se quedó el contrato
+  «Calibración de retención» del resumen de `ml-scoring` compara con quién se
+  quedó cada contrato lo que predijo la última versión anterior a la renovación
   (`predicciones_retencion_historico`, v201). Con menos de 100 desenlaces sale
   `sin_datos`. Avisa si la tasa prevista se aparta de la real o si el modelo no
   ordena mejor que el azar.

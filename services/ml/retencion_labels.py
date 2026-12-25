@@ -634,7 +634,8 @@ def _decidido(e: _Emparejamiento, corte: datetime) -> bool:
 
     La elegida es la más cercana al fin. En cuanto ha pasado del fin tanto
     tiempo como la separa de él, ninguna adjudicación futura puede quedar más
-    cerca. Con la ventana cerrada (18 meses) el primer resultado de una
+    cerca, salvo que se cargue con retraso: el desenlace se recalcula cada noche
+    y se corrige solo. Con la ventana cerrada (18 meses) el primer resultado de una
     predicción tardaría hasta 2028.
     """
     fin = _fecha_dt(e.fin)

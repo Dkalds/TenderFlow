@@ -371,6 +371,7 @@ def precompute_ml_tecnologias(
         return {"updated": 0, "scores_inserted": 0, "skipped_no_model": True}
 
     import db.repositories.ml_dataset as ml_dataset
+    from db.repositories.licitaciones import LicitacionRepository
     from db.repositories.tecnologia_pliego import (
         TecnologiaPliegoRepository,
         etiqueta_vetada_por_llm,
@@ -427,6 +428,7 @@ def precompute_ml_tecnologias(
         respuestas = TecnologiaPliegoRepository().respuestas_llm_vigentes(
             [str(r["id_externo"]) for r in batch]
         )
+        humanas = LicitacionRepository().familias_humanas(list(respuestas))
         score_params: list[tuple[str, str, float, float]] = []
         sin_score: list[tuple[float, str]] = []
         for row, pred in zip(batch, preds, strict=False):
@@ -438,7 +440,7 @@ def precompute_ml_tecnologias(
                     continue
                 thr = pred["thresholds"].get(label, 0.5)
                 if score >= thr and etiqueta_vetada_por_llm(
-                    label, respuestas.get(lic_id), keywords
+                    label, respuestas.get(lic_id), keywords, humanas.get(lic_id)
                 ):
                     continue
                 score_params.append((lic_id, label, float(score), float(thr)))

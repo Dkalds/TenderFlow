@@ -344,6 +344,11 @@ def run(
             # ``upsert_signals`` borra por ``method`` -- dos llamadas se
             # pisarían la una a la otra en vez de sumarse.
             filas: dict[str, TechSignal] = dict(clasificacion.scores)
+            if status == "scored":
+                # Nombradas con una cita que no se pudo verificar: a score 0 no
+                # etiquetan, pero evitan que ``etiqueta_vetada_por_llm`` lea el
+                # descarte como «no la nombró».
+                filas.update({t: TechSignal(score=0.0) for t in clasificacion.sin_evidencia})
             if clasificacion.es_ti is not None:
                 marcador = ES_TI_SENTINEL if clasificacion.es_ti else NO_ES_TI_SENTINEL
                 filas[marcador] = TechSignal(

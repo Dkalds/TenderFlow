@@ -187,7 +187,8 @@ predicho. Causas y reglas que las acotan, todas con test:
   de cámara.
 - **El LLM descarta** (2026-12-25, `etiqueta_vetada_por_llm`): si el LLM dice que
   una licitación no es de tecnología, el modelo no le pone ninguna etiqueta; si
-  dice que sí, solo las que nombró el LLM o las keywords del anuncio. El merge
+  dice que sí, solo las que nombró el LLM (aunque dudara) o las keywords del
+  anuncio. Lo que confirmó una persona no se quita nunca. El merge
   deshace las que ya estaban (`services.tech_signal.deshacer_etiquetas_vetadas`):
   ese día sobraban 209 y 253.
 - **Con qué se entrena** (2026-12-25): las filas que nadie etiquetó no cuentan
