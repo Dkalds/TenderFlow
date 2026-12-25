@@ -1,19 +1,23 @@
 """Parte la suite en N trozos por fichero para correrlos en máquinas distintas.
 
 Se carga con ``-p tests.particion`` y solo actúa si existe ``TF_PARTE=i/N``
-(1 ≤ i ≤ N): deja en la sesión los ficheros de la parte ``i`` y deselecciona
-el resto. Es lo que corre el job ``test-partes`` de ``.github/workflows/ci.yml``.
+(1 ≤ i ≤ N): la sesión no llega a importar los ficheros de las demás partes.
+Es lo que corre el job ``test-partes`` de ``.github/workflows/ci.yml``.
 
-El reparto va por fichero, no por test: los fixtures de módulo se montan una
-vez y un fichero no se reparte entre máquinas. Es un empaquetado voraz por
-peso (de más pesado a más ligero, cada fichero a la parte que menos lleva),
-con peso 1 por test ``unit`` y 30 por el resto: medido, ~10 ms frente a
-~0,35 s. Los markers los pone ``pytest_collection_modifyitems`` de
-``tests/conftest.py``; el hook de aquí es ``trylast`` para correr después.
+El reparto se decide leyendo el texto de los ficheros, antes de coleccionar:
+coleccionar la suite entera para descartar luego lo ajeno costaba en CI entre
+64 y 112 s por máquina, y cada worker de xdist lo repite.
 
-Solo depende de los nodeid y sus markers, no del orden de colección ni de
-``hash()``: cada worker de xdist colecciona por su cuenta y todos tienen que
-llegar a la misma selección.
+Va por fichero, no por test: los fixtures de módulo se montan una vez y un
+fichero no se reparte entre máquinas. Es un empaquetado voraz por peso (de más
+pesado a más ligero, cada fichero a la parte que menos lleva). El peso es el
+número de tests, por 30 si el fichero nombra un fixture que abre Postgres:
+medido, ~10 ms por test ``unit`` frente a ~0,35 s por el resto. Es aproximado
+(no ve los ``parametrize``), y solo mueve el equilibrio: un fichero que el
+reparto no conozca corre en todas las partes, nunca en ninguna.
+
+Solo depende de los ficheros, no de su orden ni de ``hash()``: cada worker de
+xdist decide por su cuenta y todos tienen que llegar a la misma selección.
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 
@@ -29,7 +34,9 @@ PESO_UNIT = 1
 PESO_RESTO = 30
 
 _FORMATO = re.compile(r"([0-9]+)/([0-9]+)")
-_PARTE = pytest.StashKey[tuple[int, int]]()
+_TEST = re.compile(r"^\s*(?:async )?def test_", re.MULTILINE)
+_USA_BD = re.compile(r"\b(?:tmp_db|api_db|client|api_key|auth)\b")
+_AJENOS = pytest.StashKey[frozenset[Path]]()
 
 
 def leer_parte(valor: str) -> tuple[int, int]:
@@ -38,6 +45,12 @@ def leer_parte(valor: str) -> tuple[int, int]:
     if casa is None or not 1 <= int(casa[1]) <= int(casa[2]):
         raise pytest.UsageError(f"{VARIABLE}={valor!r} no es válida: usa i/N con 1 <= i <= N")
     return int(casa[1]), int(casa[2])
+
+
+def pesar(codigo: str) -> int:
+    """Peso aproximado de un fichero de tests a partir de su texto."""
+    tests = len(_TEST.findall(codigo)) or 1
+    return tests * (PESO_RESTO if _USA_BD.search(codigo) else PESO_UNIT)
 
 
 def repartir(pesos: Mapping[str, int], partes: int) -> list[set[str]]:
@@ -52,29 +65,20 @@ def repartir(pesos: Mapping[str, int], partes: int) -> list[set[str]]:
     return grupos
 
 
-def _fichero(item: pytest.Item) -> str:
-    return item.nodeid.split("::", 1)[0]
-
-
 def pytest_configure(config: pytest.Config) -> None:
-    # Se valida aquí y no al coleccionar: con xdist el error saldría una vez
-    # por worker, y aquí sale una sola antes de arrancarlos.
     valor = os.environ.get(VARIABLE)
-    if valor is not None:
-        config.stash[_PARTE] = leer_parte(valor)
-
-
-@pytest.hookimpl(trylast=True)
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    if _PARTE not in config.stash:
+    if valor is None:
         return
-    parte, partes = config.stash[_PARTE]
-    pesos: dict[str, int] = {}
-    for item in items:
-        peso = PESO_UNIT if item.get_closest_marker("unit") else PESO_RESTO
-        pesos[_fichero(item)] = pesos.get(_fichero(item), 0) + peso
+    parte, partes = leer_parte(valor)
+    raiz = config.rootpath
+    pesos = {
+        fichero.relative_to(raiz).as_posix(): pesar(fichero.read_text(encoding="utf-8"))
+        for fichero in (raiz / "tests").rglob("test_*.py")
+    }
     mios = repartir(pesos, partes)[parte - 1]
-    fuera = [item for item in items if _fichero(item) not in mios]
-    if fuera:
-        config.hook.pytest_deselected(items=fuera)
-        items[:] = [item for item in items if _fichero(item) in mios]
+    config.stash[_AJENOS] = frozenset(raiz / fichero for fichero in pesos.keys() - mios)
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    # `None` y no `False`: deja decidir a `--ignore` y al resto de plugins.
+    return True if collection_path in config.stash.get(_AJENOS, frozenset()) else None

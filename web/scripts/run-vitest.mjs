@@ -11,7 +11,7 @@
  * con 43 errores y exit 0; con `--pool=forks`, 0 de 113 ficheros, 113 errores y
  * exit 0. Aquí lo dispara la contención de disco, pero la causa de fondo —el
  * runner no distingue un verde de un no-ejecutado— viaja igual a CI: un runner
- * lento allí deja el job `frontend` en verde sin haber probado nada. Es un gate
+ * lento allí deja los tests del frontend en verde sin haber probado nada. Es un gate
  * que miente en la dirección peligrosa, porque toda la garantía del frontend
  * cuelga de él.
  *
@@ -43,9 +43,10 @@ const WEB_DIR = resolve(__dirname, "..");
  * que solo puede subir**. Perder la mitad de la suite no puede pasar por verde,
  * así que el umbral vive aquí, visible, y no en una variable de entorno de CI.
  *
- * Medido 2026-08-27: 127 ficheros bajo web/src que casan con el patrón
+ * Medido 2026-12-25: 437 ficheros bajo web/src que casan con el patrón
  * `include` de vitest.config.ts. Se fija con un margen pequeño por debajo para
- * absorber un borrado legítimo puntual sin flapping.
+ * absorber un borrado legítimo puntual sin flapping. Por encima de la mitad: CI
+ * junta la suite de dos partes (`--merge-reports`) y una sola no puede valer.
  *
  * Cómo actualizarlo: al añadir tests, recontá con
  *   cd web && node scripts/run-vitest.mjs   (el gate imprime cuántos corrieron)
@@ -53,7 +54,7 @@ const WEB_DIR = resolve(__dirname, "..");
  * bajes: o borraste tests (justificalo en el PR y que lo revise un humano) o el
  * runner se está muriendo a medias, que es justo lo que este gate detecta.
  */
-const MIN_TEST_FILES = 120;
+const MIN_TEST_FILES = 428;
 
 /** Patrones de fallo de arranque del pool que vitest reporta con exit 0. */
 // Deliberadamente NO incluye "Vitest caught N unhandled error": eso sí sale con
