@@ -200,7 +200,7 @@ def overview(
 
 
 @router.get("/trends", response_model=TrendsResult)
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 def trends(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
@@ -314,7 +314,7 @@ def calendario_vencimientos(
 
 
 @router.get("/geography", response_model=GeoResult)
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 def geography(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
@@ -331,7 +331,7 @@ def geography(
 
 
 @router.get("/competitors", response_model=CompetitorResult)
-@cache_response(ttl=300, cpu_bound=True, user_scoped=False)
+@cache_response(ttl=3600, cpu_bound=True, user_scoped=False, hasta_ingesta=True)
 def competitors(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
@@ -455,7 +455,7 @@ def source_freshness(
 
 
 @router.get("/organos", response_model=OrganosResult)
-@cache_response(ttl=300, cpu_bound=True, user_scoped=False)
+@cache_response(ttl=3600, cpu_bound=True, user_scoped=False, hasta_ingesta=True)
 def organos(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
@@ -506,7 +506,7 @@ def organos(
 
 
 @router.get("/tecnologias", response_model=TecnologiasResult)
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 def tecnologias(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
@@ -523,7 +523,7 @@ def tecnologias(
 
 
 @router.get("/tecnologias/detail", response_model=TecnologiaDetalleResult)
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 def tecnologias_detail(
     tecnologia: str = Query(description="Technology label to filter by"),
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
@@ -543,7 +543,7 @@ def tecnologias_detail(
 
 
 @router.get("/proyectos-modulos", response_model=ProyectosModulosResult)
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 def proyectos_modulos(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
@@ -801,7 +801,7 @@ def resumen_hoy(
 
 
 @router.get("/resumen/timeline", response_model=TimelineScatterResult)
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 def resumen_timeline(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),
@@ -1029,7 +1029,7 @@ def forecast_retendering(
 
 
 @router.get("/trends-cpv", response_model=TrendsCpvResult)
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 def trends_cpv(
     cpv: str | None = Query(default=None, description="Specific CPV to focus"),
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
@@ -1070,7 +1070,7 @@ def trends_cpv(
 
 
 @router.get("/organos/{organo}", response_model=OrganoDetailResult)
-@cache_response(ttl=300, cpu_bound=True, user_scoped=False)
+@cache_response(ttl=3600, cpu_bound=True, user_scoped=False, hasta_ingesta=True)
 def organo_detail(
     organo: str,
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
@@ -1104,7 +1104,7 @@ def organo_detail(
 
 
 @router.get("/utes", response_model=UTEResult)
-@cache_response(ttl=300, user_scoped=False)
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 def utes(
     fecha_desde: date | None = Query(default=None, description="Start date (YYYY-MM-DD)"),
     fecha_hasta: date | None = Query(default=None, description="End date (YYYY-MM-DD)"),

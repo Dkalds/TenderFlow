@@ -38,6 +38,43 @@ def test_get_signal_timestamp_returns_mtime(tmp_path):
     assert ts > before
 
 
+def test_kpi_precompute_avisa_despues_de_persistir(monkeypatch):
+    """Antes de persistir, la API recargaría lo precalculado en la pasada anterior."""
+    import db.database
+    import scheduler.kpi_precompute as mod
+
+    orden: list[str] = []
+    monkeypatch.setattr(db.database, "init_db", lambda: None)
+    monkeypatch.setattr(
+        mod.kpi_db, "compute_and_persist_snapshots", lambda: orden.append("persistir") or 1
+    )
+    monkeypatch.setattr(mod, "signal_cache_invalidation", lambda: orden.append("avisar"))
+
+    mod.run_kpi_precompute()
+
+    assert orden == ["persistir", "avisar"]
+
+
+def test_aggregates_precompute_avisa_despues_de_refrescar(monkeypatch):
+    import db.repositories.empresas
+    import scheduler.aggregates_precompute as mod
+
+    orden: list[str] = []
+    monkeypatch.setattr(mod, "record_event", lambda *_a, **_kw: None)
+    monkeypatch.setattr(mod, "refrescar_vista_canonicas", lambda: orden.append("vista") or 1)
+    monkeypatch.setattr(
+        db.repositories.empresas,
+        "refrescar_agregados_empresas",
+        lambda: orden.append("empresas") or 1,
+    )
+    monkeypatch.setattr(mod, "_recalcular_tasas_anulacion", lambda: orden.append("tasas") or 1)
+    monkeypatch.setattr(mod, "signal_cache_invalidation", lambda: orden.append("avisar"))
+
+    mod.run_aggregates_precompute()
+
+    assert orden == ["vista", "empresas", "tasas", "avisar"]
+
+
 def test_signal_write_failure_no_crash(tmp_path):
     """Si falla la escritura (directorio de solo lectura), no explota."""
     signal_file = tmp_path / ".cache_invalidation"

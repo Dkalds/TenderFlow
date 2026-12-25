@@ -226,7 +226,10 @@ def test_invalidar_calidad_usa_invalidate_function(monkeypatch) -> None:
         "invalidate_function",
         lambda ns, fn: llamadas.append((ns, fn)) or 1,
     )
+    senales: list[bool] = []
+    monkeypatch.setattr(ruta_mod, "signal_cache_invalidation", lambda: senales.append(True))
 
     ruta_mod._invalidar_calidad()
 
     assert llamadas == [("analytics", "quality")]
+    assert senales == [True]

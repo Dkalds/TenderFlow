@@ -50,16 +50,17 @@ Capa                           Qué guarda                           Quién la i
 ``shared/cache`` (este)        Respuestas de endpoints por           **Nadie: expira por TTL.** Es la
                                namespace (``api``, ``analytics``,    decisión, no un olvido — la mayoría de
                                ``llm_resumen``…); las de             los namespaces tienen TTL de 60-300 s.
-                               ``cache_response``, ya serializadas
-                               y con su ``ETag``
+                               ``cache_response``, ya serializadas   Excepción: ``cache_response`` con
+                               y con su ``ETag``                     ``hasta_ingesta`` lleva la señal de
+                                                                     ingesta en la clave y un TTL de 1 h.
                                                                      Las invalidaciones puntuales por acción
                                                                      del usuario (no por ingesta) usan
                                                                      :func:`invalidate_user_scoped` y
                                                                      :func:`invalidate_organization_scoped`.
 ``services/_data_cache``       Agregados de solo lectura de la       La **señal de ingesta**: el scraper
 (``SignalAwareCache``)         capa de servicios (señales de          escribe la marca al terminar y la
-                               scoring)                              siguiente lectura recarga. Es la única
-                                                                     capa que se entera de la ingesta sola.
+                               scoring)                              siguiente lectura recarga. La marca se
+                                                                     repite al acabar los precálculos.
 ``db/cache_signal``        La marca de tiempo de esa señal       Se **escribe** en la ingesta (event log
                                (event log de Postgres + fichero      de Postgres); las lecturas se memoizan
                                centinela como fallback)              5 s.

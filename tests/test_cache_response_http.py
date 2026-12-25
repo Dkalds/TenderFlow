@@ -170,6 +170,44 @@ def test_en_un_acierto_el_wrapper_devuelve_una_response(cache_mod: Any) -> None:
     assert llamadas["n"] == 1
 
 
+def test_hasta_ingesta_recalcula_al_llegar_datos_y_no_antes(
+    cache_mod: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    senal = {"ts": 100.0}
+    hilos: set[int] = set()
+
+    def _leer() -> float:
+        hilos.add(threading.get_ident())
+        return senal["ts"]
+
+    monkeypatch.setattr(cache_mod, "get_signal_timestamp", _leer)
+    llamadas = {"con": 0, "sin": 0}
+
+    @cache_mod.cache_response(ttl=60, namespace="t-ingesta", hasta_ingesta=True)
+    def con_senal(*, _user: dict[str, Any]) -> _Resultado:
+        llamadas["con"] += 1
+        return _resultado()
+
+    @cache_mod.cache_response(ttl=60, namespace="t-ingesta")
+    def sin_senal(*, _user: dict[str, Any]) -> _Resultado:
+        llamadas["sin"] += 1
+        return _resultado()
+
+    async def _pedir_dos_veces() -> int:
+        for _ in range(2):
+            await con_senal(_user={"user_id": 1})
+            await sin_senal(_user={"user_id": 1})
+        return threading.get_ident()
+
+    loop = asyncio.run(_pedir_dos_veces())
+    assert llamadas == {"con": 1, "sin": 1}
+    assert loop not in hilos, "la señal puede leer Postgres: no va en el event loop"
+
+    senal["ts"] = 200.0
+    asyncio.run(_pedir_dos_veces())
+    assert llamadas == {"con": 2, "sin": 1}
+
+
 def test_llamada_directa_conserva_el_contrato_de_siempre(cache_mod: Any) -> None:
     """Sin respuesta temporal (tests, scripts): el modelo en el fallo, un dict en el acierto."""
 
