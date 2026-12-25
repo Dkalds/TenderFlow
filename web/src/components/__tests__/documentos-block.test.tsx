@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { DocumentosBlock } from "@/components/documentos-block";
 
@@ -186,6 +186,25 @@ describe("DocumentosBlock", () => {
     // Second item has no filename → falls back to the tipo label.
     const link2 = screen.getByRole("link", { name: /Pliego técnico/ });
     expect(link2).toHaveAttribute("href", "https://example.org/ppt.pdf");
+  });
+
+  it("mientras carga no niega que haya pliegos", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <DocumentosBlock licitacionId="L-carga" fichaUrl="https://contrataciondelestado.es/x" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText("Documentos")).toBeInTheDocument();
+    expect(screen.queryByText(/No hemos indexado/)).not.toBeInTheDocument();
+  });
+
+  it("dice qué pliego no está identificado entre los documentos", () => {
+    withData("L-falta", { items: [ITEMS.items[0]] }, <DocumentosBlock licitacionId="L-falta" />);
+    expect(screen.getByText("Sin identificar entre los documentos: Pliego técnico (PPT).")).toBeInTheDocument();
+    cleanup();
+    withData("L-completo", ITEMS, <DocumentosBlock licitacionId="L-completo" />);
+    expect(screen.queryByText(/Sin identificar/)).not.toBeInTheDocument();
   });
 
   it("escribe el tamaño con el formateador común, en castellano", () => {

@@ -247,8 +247,8 @@ describe("DetailInspector", () => {
 
   it("resume bajo las cifras cómo se adjudica y detalla los requisitos en su pestaña", async () => {
     pintar({}, { duracion_valor: 3, duracion_unidad: "ANN", lotes: [] });
-    const resumen = (await screen.findByRole("heading", { name: "Cómo se adjudica" })).closest("section")!;
-    expect(within(resumen).getByText("Oferta económica")).toBeInTheDocument();
+    const resumen = (await screen.findByText("Oferta económica")).closest("section")!;
+    expect(within(resumen).getByRole("heading", { name: "Cómo se adjudica" })).toBeInTheDocument();
     expect(within(resumen).getByText("80%")).toBeInTheDocument();
     expect(within(resumen).getByText(/Acuerdos de nivel de servicio/)).toBeInTheDocument();
 

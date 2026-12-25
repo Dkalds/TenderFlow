@@ -52,8 +52,7 @@ export function FichaDescripcion({
 }) {
   const id = React.useId();
   const [abierta, setAbierta] = React.useState(false);
-  if (!l.descripcion) return null;
-  const larga = recortar && l.descripcion.length > DESCRIPCION_LARGA;
+  const larga = recortar && (l.descripcion?.length ?? 0) > DESCRIPCION_LARGA;
   return (
     <section aria-labelledby={id}>
       <SectionTitle as={as} id={id}>
@@ -65,7 +64,7 @@ export function FichaDescripcion({
           larga && !abierta && "line-clamp-4",
         )}
       >
-        {l.descripcion}
+        {l.descripcion || "Sin descripción aparte del título."}
       </p>
       {larga && (
         <button

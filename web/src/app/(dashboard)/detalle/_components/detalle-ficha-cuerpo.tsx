@@ -12,7 +12,8 @@ import { FichaHistorialPropio } from "@/components/ficha/ficha-historial-propio"
 import { FichaMarco } from "@/components/ficha/ficha-marco";
 import { FichaModificaciones } from "@/components/ficha/ficha-modificaciones";
 import { FichaNovedades } from "@/components/ficha/ficha-novedades";
-import { FichaComoSeAdjudica, FichaRequisitos } from "@/components/ficha/ficha-requisitos";
+import { FichaComoSeAdjudica } from "@/components/ficha/ficha-como-se-adjudica";
+import { FichaRequisitos } from "@/components/ficha/ficha-requisitos";
 import { FichaSimilares } from "@/components/ficha/ficha-similares";
 import { FichaCalendario, FichaCampos } from "@/components/ficha/ficha-campos";
 import {
@@ -143,7 +144,7 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
               <FichaCumplo licitacion={l} />
             </Panel>
             <Panel>
-              <PanelTitle as="h3" title="Requisitos" hint="Lotes, criterios, garantías y solvencia del anuncio" />
+              <PanelTitle as="h3" title="Requisitos" hint="Lotes, criterios, garantías y solvencia" />
               <FichaRequisitos licitacion={l} as="h4" />
             </Panel>
           </section>
@@ -171,8 +172,8 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
                 <FichaPuntuacion licitacion={l} />
               </Panel>
             )}
-            {/* Con qué se gana, antes de contra quién. Calla sin pesos publicados. */}
-            <Panel className="empty:hidden">
+            {/* Con qué se gana, antes de contra quién. */}
+            <Panel>
               <FichaComoSeAdjudica licitacionId={l.id_externo} className="border-0 p-0" />
             </Panel>
             {/* Solo en un marco, un SDA o un contrato basado: ahí los que
