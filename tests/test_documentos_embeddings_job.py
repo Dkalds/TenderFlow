@@ -20,7 +20,12 @@ import observability.runtime_metrics  # noqa: F401  -- registra las series antes
 from db.database import DocumentoReferencia
 from db.repositories.documentos import DocumentosRepository
 from scheduler.jobs import documentos_embeddings
-from scheduler.jobs.documentos_embeddings import _run_embed_phase, _run_fetch_phase, run
+from scheduler.jobs.documentos_embeddings import (
+    _run_chunk_phase,
+    _run_embed_phase,
+    _run_fetch_phase,
+    run,
+)
 
 
 @pytest.fixture()
@@ -52,6 +57,13 @@ def _seed_extracted(repo, licitacion_id: str, texto: str = "contenido largo del 
     doc = _seed_pending(repo, licitacion_id)
     repo.mark_extracted(doc["id"], texto=texto, sha256="h")
     return repo.get(doc["id"])
+
+
+def _seed_troceado(repo, licitacion_id: str, texto: str = "contenido largo del pliego") -> dict:
+    """Extraído y con sus chunks de texto: lo que la fase de embed recoge."""
+    doc = _seed_extracted(repo, licitacion_id, texto)
+    assert _run_chunk_phase()["documentos_procesados"] == 1
+    return doc
 
 
 def _fake_embeddings(n: int, dim: int = 384) -> np.ndarray:
@@ -258,12 +270,48 @@ class TestRunFetchPhase:
         )
 
 
+# ── Fase chunk ────────────────────────────────────────────────────────────
+
+
+class TestRunChunkPhase:
+    def test_sin_motor_de_embeddings_el_pliego_ya_se_busca_por_palabras(self, repo):
+        """Lo que faltó del 28-09 al 25-12-2026: buscable sin esperar al vector."""
+        doc = _seed_extracted(repo, "EXP-T1", texto="mantenimiento de la plataforma SAP " * 100)
+
+        with (
+            patch("services.embeddings.embeddings_available", return_value=False),
+            patch("services.embeddings.encode_texts") as encode,
+        ):
+            counts = _run_chunk_phase()
+
+        encode.assert_not_called()
+        assert counts["documentos_procesados"] == 1
+        assert repo.count_chunks(doc["id"]) == counts["chunks_creados"] > 0
+        assert repo.count_chunks(doc["id"], con_vector=True) == 0
+        assert repo.search_chunks_fts("plataforma SAP")[0]["licitacion_id"] == "EXP-T1"
+
+    def test_la_segunda_pasada_no_rehace_nada(self, repo):
+        _seed_troceado(repo, "EXP-T2")
+
+        assert _run_chunk_phase()["documentos_procesados"] == 0
+
+    def test_document_with_empty_texto_is_skipped(self, repo):
+        doc = _seed_pending(repo, "EXP-E3")
+        repo.mark_extracted(doc["id"], texto="   ", sha256="h")  # solo whitespace
+
+        counts = _run_chunk_phase()
+
+        assert counts["sin_texto"] == 1
+        assert counts["documentos_procesados"] == 0
+
+
 # ── Fase embed ────────────────────────────────────────────────────────────
 
 
 class TestRunEmbedPhase:
-    def test_chunks_and_embeds_extracted_documents(self, repo):
-        doc = _seed_extracted(repo, "EXP-E1", texto="palabra " * 500)
+    def test_embeds_chunked_documents(self, repo):
+        doc = _seed_troceado(repo, "EXP-E1", texto="palabra " * 500)
+        assert [d["id"] for d in repo.list_chunks_sin_vector()] == [doc["id"]]
 
         with (
             _mock_ml_available(),
@@ -276,7 +324,9 @@ class TestRunEmbedPhase:
 
         assert counts["documentos_procesados"] == 1
         assert counts["chunks_creados"] > 0
+        assert repo.count_chunks(doc["id"], con_vector=True) == counts["chunks_creados"]
         assert repo.count_chunks(doc["id"]) == counts["chunks_creados"]
+        assert repo.list_chunks_sin_vector() == []
 
     def test_no_candidates_returns_zero_counts(self, repo):
         assert _run_embed_phase() == {
@@ -294,8 +344,8 @@ class TestRunEmbedPhase:
         }
 
     def test_second_run_is_idempotent_noop(self, repo):
-        """Un documento ya chunkeado no vuelve a aparecer como candidato."""
-        _seed_extracted(repo, "EXP-E2", texto="contenido de prueba " * 200)
+        """Un documento con vectores no vuelve a aparecer como candidato."""
+        _seed_troceado(repo, "EXP-E2", texto="contenido de prueba " * 200)
 
         with (
             _mock_ml_available(),
@@ -322,19 +372,9 @@ class TestRunEmbedPhase:
         }
         mock_encode.assert_called_once()  # la segunda corrida no reembebe nada
 
-    def test_document_with_empty_texto_is_skipped(self, repo):
-        doc = _seed_pending(repo, "EXP-E3")
-        repo.mark_extracted(doc["id"], texto="   ", sha256="h")  # solo whitespace
-
-        with _mock_ml_available():
-            counts = _run_embed_phase()
-
-        assert counts["sin_texto"] == 1
-        assert counts["documentos_procesados"] == 0
-
     def test_encode_texts_failure_marks_error_and_continues(self, repo):
-        _seed_extracted(repo, "EXP-E4", texto="pliego uno " * 100)
-        _seed_extracted(repo, "EXP-E5", texto="pliego dos " * 100)
+        _seed_troceado(repo, "EXP-E4", texto="pliego uno " * 100)
+        _seed_troceado(repo, "EXP-E5", texto="pliego dos " * 100)
 
         calls = {"n": 0}
 
@@ -356,7 +396,7 @@ class TestRunEmbedPhase:
     def test_missing_ml_extra_skips_gracefully(self, repo):
         """Sin sentence-transformers instalado, la fase se salta sin romper el
         job ni contar cada documento del lote como error individual."""
-        _seed_extracted(repo, "EXP-E6")
+        _seed_troceado(repo, "EXP-E6")
 
         with (
             patch("services.embeddings.embeddings_available", return_value=False),
@@ -370,7 +410,7 @@ class TestRunEmbedPhase:
 
     def test_increments_chunk_count_metric(self, repo):
         before = _metric_value("documento_chunks_total", {})
-        _seed_extracted(repo, "EXP-E7", texto="palabra " * 500)
+        _seed_troceado(repo, "EXP-E7", texto="palabra " * 500)
 
         with (
             _mock_ml_available(),
@@ -410,6 +450,8 @@ def test_run_combines_both_phases(repo):
         result = run()
 
     assert result["fetch"]["extracted"] == 1
+    # Trocear y embeber caben en la misma pasada: el vector no espera a mañana.
+    assert result["chunk"]["documentos_procesados"] == 1
     assert result["embed"]["documentos_procesados"] == 1
 
 
@@ -421,11 +463,13 @@ def test_run_passes_batch_sizes_from_settings(repo):
 
     with (
         patch.object(settings, "PLIEGO_FETCH_BATCH", 7),
+        patch.object(settings, "PLIEGO_CHUNK_BATCH", 5),
         patch.object(settings, "PLIEGO_EMBED_BATCH", 3),
         patch.object(settings, "PLIEGO_FACTS_BATCH", 2),
         patch.object(settings, "PLIEGO_TECH_SIGNAL_BATCH", 9),
         patch.object(settings, "RESUMEN_PREGEN_BATCH", 4),
         patch.object(documentos_embeddings, "_run_fetch_phase", return_value={}) as fetch,
+        patch.object(documentos_embeddings, "_run_chunk_phase", return_value={}) as chunk,
         patch.object(documentos_embeddings, "_run_embed_phase", return_value={}) as embed,
         patch.object(documentos_embeddings, "_run_facts_phase", return_value={}) as facts,
         patch.object(
@@ -443,6 +487,7 @@ def test_run_passes_batch_sizes_from_settings(repo):
     # Los topes de reloj también salen de settings (ver
     # test_unit_documentos_embeddings_presupuesto.py); aquí, sus defaults.
     fetch.assert_called_once_with(limit=7, max_seconds=settings.PLIEGO_FETCH_MAX_SECONDS)
+    chunk.assert_called_once_with(limit=5, max_seconds=settings.PLIEGO_CHUNK_MAX_SECONDS)
     embed.assert_called_once_with(limit=3, max_seconds=settings.PLIEGO_EMBED_MAX_SECONDS)
     facts.assert_called_once_with(limit=2, max_seconds=settings.PLIEGO_FACTS_MAX_SECONDS)
     tech_signal.assert_called_once_with(

@@ -51,6 +51,10 @@ class PliegosSettings(BaseSettings):
     # corrida y el tope real del batch de facts es este tamaño de lote, no un
     # presupuesto acumulado (documentado, no un bug).
     PLIEGO_FETCH_BATCH: int = 300
+    # Documentos por noche que pasan a ser buscables por palabras. Entran unos
+    # 100-150 al día; el resto del lote drena los 13.600 acumulados desde el
+    # 2026-09-28.
+    PLIEGO_CHUNK_BATCH: int = 2000
     PLIEGO_EMBED_BATCH: int = 100
     PLIEGO_FACTS_BATCH: int = 25
     # Tope de reloj por fase del mismo job, en segundos (0 = sin tope). El lote
@@ -62,7 +66,10 @@ class PliegosSettings(BaseSettings):
     # lote siguiente (`aplazados` en el resumen) y las fases de después corren
     # siempre.
     PLIEGO_FETCH_MAX_SECONDS: int = 1200
-    PLIEGO_EMBED_MAX_SECONDS: int = 900
+    # Trocear (solo texto) y embeber se repartieron el 2026-12-25 los 15 min
+    # que antes eran del embed: la suma de topes de pliegos.yml no cambia.
+    PLIEGO_CHUNK_MAX_SECONDS: int = 300
+    PLIEGO_EMBED_MAX_SECONDS: int = 600
     # 30 min desde tender-facts-v6 (2026-09-28): con contexto de ~16k tokens y
     # salida de hasta 8k, cada ficha tarda de 40 a 110 s, y los 10 min de antes
     # solo daban para 6-10 fichas por noche frente a un lote de 25.

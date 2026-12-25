@@ -28,6 +28,7 @@ from db.repositories.documentos import _texto_para_postgres
 from scheduler.jobs import documentos_embeddings
 from scheduler.jobs.documentos_embeddings import (
     _presupuesto_agotado,
+    _run_chunk_phase,
     _run_embed_phase,
     _run_fetch_phase,
     run,
@@ -51,7 +52,7 @@ def _docs(n: int) -> list[dict[str, Any]]:
 
 
 def _extraidos(*ids: int) -> list[dict[str, Any]]:
-    return [{"id": i, "licitacion_id": f"EXP-{i}", "texto": "palabra " * 500} for i in ids]
+    return [{"id": i, "licitacion_id": f"EXP-{i}"} for i in ids]
 
 
 class TestPresupuestoAgotado:
@@ -148,6 +149,7 @@ class TestFalloInesperadoSaleDePending:
 def repo_embed() -> Iterator[MagicMock]:
     repo = MagicMock()
     repo.list_pages.return_value = []
+    repo.get.return_value = {"texto": "palabra " * 500}
     repo.documentos_con_embedding_obsoleto.return_value = []
     repo.replace_chunks.side_effect = lambda _id, chunks, *_a, **_k: len(chunks)
     with (
@@ -165,7 +167,7 @@ class TestEmbedConTope:
     def test_agotado_el_tope_los_documentos_quedan_para_el_lote_siguiente(
         self, repo_embed: MagicMock
     ) -> None:
-        repo_embed.list_extracted_without_chunks.return_value = _extraidos(1, 2, 3)
+        repo_embed.list_chunks_sin_vector.return_value = _extraidos(1, 2, 3)
 
         with patch.object(documentos_embeddings, "time", _reloj(0.0, 0.0, 950.0)):
             counts = _run_embed_phase(limit=3, max_seconds=900)
@@ -177,9 +179,9 @@ class TestEmbedConTope:
     def test_el_reembedding_solo_usa_lo_que_sobra(
         self, repo_embed: MagicMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Los documentos sin índice van primero y comparten el mismo tope."""
+        """Los documentos sin vector van primero y comparten el mismo tope."""
         monkeypatch.setattr(settings, "EMBEDDING_VERSION", "v-test", raising=False)
-        repo_embed.list_extracted_without_chunks.return_value = _extraidos(1)
+        repo_embed.list_chunks_sin_vector.return_value = _extraidos(1)
         repo_embed.documentos_con_embedding_obsoleto.return_value = _extraidos(2, 3)
 
         with patch.object(documentos_embeddings, "time", _reloj(0.0, 0.0, 950.0)):
@@ -190,16 +192,31 @@ class TestEmbedConTope:
         assert counts["aplazados"] == 2
 
 
+class TestChunkConTope:
+    def test_un_documento_ilegible_no_corta_el_lote_y_el_tope_aplaza(
+        self, repo_embed: MagicMock
+    ) -> None:
+        repo_embed.list_extracted_without_chunks.return_value = _extraidos(1, 2, 3)
+        repo_embed.get.side_effect = [RuntimeError("fila rota"), {"texto": "palabra " * 500}]
+
+        with patch.object(documentos_embeddings, "time", _reloj(0.0, 0.0, 10.0, 301.0)):
+            counts = _run_chunk_phase(limit=3, max_seconds=300)
+
+        assert (counts["error"], counts["documentos_procesados"], counts["aplazados"]) == (1, 1, 1)
+
+
 # ── run() ─────────────────────────────────────────────────────────────────
 
 
 def test_run_pasa_a_cada_fase_su_tope_de_settings() -> None:
     with (
         patch.object(settings, "PLIEGO_FETCH_MAX_SECONDS", 11),
+        patch.object(settings, "PLIEGO_CHUNK_MAX_SECONDS", 15),
         patch.object(settings, "PLIEGO_EMBED_MAX_SECONDS", 22),
         patch.object(settings, "PLIEGO_FACTS_MAX_SECONDS", 33),
         patch.object(settings, "PLIEGO_TECH_SIGNAL_MAX_SECONDS", 44),
         patch.object(documentos_embeddings, "_run_fetch_phase", return_value={}) as fetch,
+        patch.object(documentos_embeddings, "_run_chunk_phase", return_value={}) as chunk,
         patch.object(documentos_embeddings, "_run_embed_phase", return_value={}) as embed,
         patch.object(documentos_embeddings, "_run_facts_phase", return_value={}) as facts,
         patch.object(documentos_embeddings, "_run_tech_signal_phase", return_value={}) as tech,
@@ -209,6 +226,7 @@ def test_run_pasa_a_cada_fase_su_tope_de_settings() -> None:
         run()
 
     assert fetch.call_args.kwargs["max_seconds"] == 11
+    assert chunk.call_args.kwargs["max_seconds"] == 15
     assert embed.call_args.kwargs["max_seconds"] == 22
     assert facts.call_args.kwargs["max_seconds"] == 33
     assert tech.call_args.kwargs["max_seconds"] == 44

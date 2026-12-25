@@ -14,8 +14,10 @@ resto del scraper):
    Antes de elegir el lote, las descargas fallidas a las que les toca otro
    intento vuelven a ``pending``
    (``DocumentosRepository.revivir_descargas_fallidas``).
-2. **Embed**: documentos ``extracted`` sin chunks → ``services.rag.chunking.chunk_text``
-   → ``services.embeddings.encode_texts`` → ``documento_chunks``.
+2. **Chunk**: documentos ``extracted`` sin chunks → ``services.rag.chunking`` →
+   ``documento_chunks``, solo el texto: con eso ya se buscan por palabras.
+   **Embed**: documentos troceados sin vector (o con uno viejo) →
+   ``services.embeddings.encode_texts`` → la misma tabla.
 3. **Facts**: licitaciones con páginas y sin ficha → extracción Pydantic
    verificable (solo cuando ``PLIEGO_FACTS_ENABLED=True``). Una credencial
    rechazada (``LLMAuthError``) o un modelo que el proveedor ya no sirve
@@ -32,7 +34,7 @@ resto del scraper):
    del presupuesto LLM.
 
 Si el extra ``[ml]`` no está instalado, la fase de embeddings se salta con un
-warning (no rompe la fase de fetch, que no lo necesita).
+warning (no rompe las de fetch y chunk, que no lo necesitan).
 
 Las fases 1-4 tienen además un tope de reloj (``PLIEGO_*_MAX_SECONDS``): lo
 que no cabe se cuenta como ``aplazados`` y queda para el lote siguiente, de
@@ -60,6 +62,7 @@ log = get_logger(__name__)
 _contar_error = ContadorDeErrores("documentos_embeddings", documentos_embeddings_errores_total)
 
 _FETCH_BATCH_SIZE = 50
+_CHUNK_BATCH_SIZE = 500
 _EMBED_BATCH_SIZE = 50
 _FACTS_BATCH_SIZE = 10
 _TECH_SIGNAL_BATCH_SIZE = 500
@@ -205,12 +208,13 @@ def _embeber_documentos(
     *,
     inicio: float | None = None,
     max_seconds: float | None = None,
+    con_vector: bool = True,
 ) -> None:
-    """Chunkea, embebe y persiste cada documento del lote, con su versión.
+    """Chunkea y persiste cada documento del lote, con su embedding y su versión.
 
     Con ``max_seconds``, deja de empezar documentos cuando el reloj de la fase
     (que arrancó en ``inicio``) se agota, y suma los que faltan a
-    ``counts["aplazados"]``.
+    ``counts["aplazados"]``. ``con_vector=False`` guarda solo el texto.
     """
     from config.settings import settings
     from observability.runtime_metrics import documento_chunks_total
@@ -222,23 +226,23 @@ def _embeber_documentos(
         if _presupuesto_agotado(arranque, max_seconds):
             counts["aplazados"] += len(candidatos) - posicion
             return
-        texto = doc.get("texto")
-        con_offset = chunk_text_with_offsets(texto) if texto else []
-        if not con_offset:
-            counts["sin_texto"] += 1
-            continue
-        chunks = [c for c, _ in con_offset]
-        inicios = _paginas_del_documento(repo, doc["id"])
-        paginas = [pagina_de_offset(off, inicios) if inicios else None for _, off in con_offset]
         try:
-            embeddings = encode_texts(chunks)
+            texto = (repo.get(doc["id"]) or {}).get("texto")
+            con_offset = chunk_text_with_offsets(texto) if texto else []
+            if not con_offset:
+                counts["sin_texto"] += 1
+                continue
+            chunks = [c for c, _ in con_offset]
+            inicios = _paginas_del_documento(repo, doc["id"])
             n = repo.replace_chunks(
                 doc["id"],
                 chunks,
-                embeddings,
-                embedding_model=settings.EMBEDDING_MODEL,
-                embedding_version=settings.EMBEDDING_VERSION,
-                paginas=paginas,
+                encode_texts(chunks) if con_vector else None,
+                embedding_model=settings.EMBEDDING_MODEL if con_vector else None,
+                embedding_version=settings.EMBEDDING_VERSION if con_vector else None,
+                paginas=[
+                    pagina_de_offset(off, inicios) if inicios else None for _, off in con_offset
+                ],
             )
         except Exception as e:
             _contar_error("embed")
@@ -249,17 +253,50 @@ def _embeber_documentos(
             continue
         counts["documentos_procesados"] += 1
         counts["chunks_creados"] += n
-        documento_chunks_total.inc(n)
+        if con_vector:
+            documento_chunks_total.inc(n)
+
+
+def _run_chunk_phase(
+    limit: int = _CHUNK_BATCH_SIZE, max_seconds: float | None = None
+) -> dict[str, int]:
+    """Trocea los documentos ``extracted`` y guarda el texto, sin su vector.
+
+    Es lo que hace buscable un pliego: el Investigador, ``/ask`` y el MCP
+    buscan por palabras sobre ``documento_chunks``. Iba en la fase de embed y
+    pagaba su ritmo —26 documentos en 15 minutos, unos 4 chunks por segundo, el
+    2026-12-24— con 100 documentos nuevos por noche: del 28 de septiembre al 25
+    de diciembre de 2026 no se hizo buscable ninguno de los que entraban. No
+    necesita el extra ``[ml]``.
+    """
+    from db.repositories.documentos import DocumentosRepository
+
+    repo = DocumentosRepository()
+    counts = {
+        "documentos_procesados": 0,
+        "chunks_creados": 0,
+        "sin_texto": 0,
+        "error": 0,
+        "aplazados": 0,
+    }
+    _embeber_documentos(
+        repo,
+        repo.list_extracted_without_chunks(limit=limit),
+        counts,
+        max_seconds=max_seconds,
+        con_vector=False,
+    )
+    return counts
 
 
 def _run_embed_phase(
     limit: int = _EMBED_BATCH_SIZE, max_seconds: float | None = None
 ) -> dict[str, int]:
-    """Chunkea + embebe documentos ``extracted`` sin chunks o con versión vieja.
+    """Pone el vector a los documentos troceados que no lo tienen o lo tienen viejo.
 
     El segundo grupo es el re-embedding de C5.7 y va **después** del primero: un
-    documento sin ningún chunk no tiene retrieval en absoluto, mientras que uno
-    con la versión anterior sí lo tiene (degradado, pero consistente). Poner el
+    documento sin vector no sale en la búsqueda por significado, mientras que uno
+    con la versión anterior sí lo hace (degradado, pero consistente). Poner el
     re-embedding delante dejaría a los documentos nuevos esperando detrás de una
     migración que puede durar días. Los dos grupos comparten el tope de reloj
     ``max_seconds``, así que el re-embedding solo usa lo que sobra.
@@ -277,7 +314,7 @@ def _run_embed_phase(
         "aplazados": 0,
     }
 
-    candidatos = repo.list_extracted_without_chunks(limit=limit)
+    candidatos = repo.list_chunks_sin_vector(limit=limit)
     obsoletos: list[DocumentoPorTrocear] = []
     if len(candidatos) < limit and settings.EMBEDDING_VERSION:
         try:
@@ -670,9 +707,10 @@ def run() -> dict[str, Any]:
     """Entry point del job.
 
     Los límites por fase vienen de ``config.settings`` (PLIEGO_FETCH_BATCH /
-    PLIEGO_EMBED_BATCH / PLIEGO_FACTS_BATCH / PLIEGO_TECH_SIGNAL_BATCH /
-    RESUMEN_PREGEN_BATCH), igual que los topes de reloj de las cuatro primeras
-    (PLIEGO_FETCH_MAX_SECONDS / PLIEGO_EMBED_MAX_SECONDS /
+    PLIEGO_CHUNK_BATCH / PLIEGO_EMBED_BATCH / PLIEGO_FACTS_BATCH /
+    PLIEGO_TECH_SIGNAL_BATCH / RESUMEN_PREGEN_BATCH), igual que los topes de
+    reloj de todas menos la última (PLIEGO_FETCH_MAX_SECONDS /
+    PLIEGO_CHUNK_MAX_SECONDS / PLIEGO_EMBED_MAX_SECONDS /
     PLIEGO_FACTS_MAX_SECONDS / PLIEGO_TECH_SIGNAL_MAX_SECONDS); las
     constantes de módulo ``_FETCH_BATCH_SIZE`` etc. quedan como default de
     cada función para quien las invoque directamente (tests, backfills
@@ -682,6 +720,9 @@ def run() -> dict[str, Any]:
 
     fetch_result = _run_fetch_phase(
         limit=settings.PLIEGO_FETCH_BATCH, max_seconds=settings.PLIEGO_FETCH_MAX_SECONDS
+    )
+    chunk_result = _run_chunk_phase(
+        limit=settings.PLIEGO_CHUNK_BATCH, max_seconds=settings.PLIEGO_CHUNK_MAX_SECONDS
     )
     embed_result = _run_embed_phase(
         limit=settings.PLIEGO_EMBED_BATCH, max_seconds=settings.PLIEGO_EMBED_MAX_SECONDS
@@ -698,6 +739,7 @@ def run() -> dict[str, Any]:
     log.info(
         "documentos_embeddings_job_done",
         fetch=fetch_result,
+        chunk=chunk_result,
         embed=embed_result,
         facts=facts_result,
         tech_signal=tech_signal_result,
@@ -706,6 +748,7 @@ def run() -> dict[str, Any]:
     )
     return {
         "fetch": fetch_result,
+        "chunk": chunk_result,
         "embed": embed_result,
         "facts": facts_result,
         "tech_signal": tech_signal_result,

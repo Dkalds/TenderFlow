@@ -150,7 +150,7 @@ def ejecutar_embeddings_expediente(job: Job) -> dict[str, Any]:
         # El acta de la mesa no es pliego: ni chunks ni embeddings (spec §3.3).
         if meta.get("tipo") == TIPO_ACTA:
             continue
-        if meta.get("status") != "extracted" or repo.count_chunks(documento_id) > 0:
+        if meta.get("status") != "extracted" or repo.count_chunks(documento_id, con_vector=True):
             continue
         fila = repo.get(documento_id)
         texto = (fila or {}).get("texto")
