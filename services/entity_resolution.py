@@ -23,6 +23,8 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from rapidfuzz import fuzz, process
+
 from db.database import get_cursor, set_cursor
 from db.empresas import (
     EmpresaCaches,
@@ -151,7 +153,15 @@ def _fuzzy_candidate(alias: str, caches: EmpresaCaches) -> tuple[int, float] | N
         if 2 * min(alias_length, length) / (alias_length + length) >= FUZZY_THRESHOLD
         for candidate in aliases
     ]
-    matches = difflib.get_close_matches(alias, candidates, n=1, cutoff=FUZZY_THRESHOLD)
+    # rapidfuzz solo descarta; decide difflib. Su ratio mide la subsecuencia común más
+    # larga, que nunca es menor que los bloques de difflib: no se pierde ningún casamiento.
+    plausibles = [
+        candidate
+        for candidate, _, _ in process.extract(
+            alias, candidates, scorer=fuzz.ratio, score_cutoff=FUZZY_THRESHOLD * 100, limit=None
+        )
+    ]
+    matches = difflib.get_close_matches(alias, plausibles, n=1, cutoff=FUZZY_THRESHOLD)
     if not matches:
         return None
     best = matches[0]
