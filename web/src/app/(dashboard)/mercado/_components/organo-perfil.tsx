@@ -140,7 +140,7 @@ export function OrganoPerfil({
               </StatStrip>
               <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1">
                 <EnlaceIr href={scopedHref(`/detalle?q=${encodeURIComponent(organo)}`)}>
-                  Ver sus {formatNumber(kpis.total_licitaciones)} licitaciones en Detalle
+                  Ver sus {formatNumber(kpis.total_licitaciones)} licitaciones
                 </EnlaceIr>
               </div>
             </>

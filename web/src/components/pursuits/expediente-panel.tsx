@@ -125,7 +125,7 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
                 <AvisoPestanaNueva />
               </a>
             )}
-            <EnlaceIr href={`/detalle?lic=${encodeURIComponent(licitacionId)}`}>Abrir en Detalle</EnlaceIr>
+            <EnlaceIr href={`/detalle?lic=${encodeURIComponent(licitacionId)}`}>Abrir la licitación</EnlaceIr>
           </div>
         </Panel>
 

@@ -22,7 +22,14 @@ import type { LucideIcon } from "lucide-react";
 import { ICONO_ESPACIO } from "@/lib/iconos";
 import { BUILT_SPACE_ROUTES, SPACE_VIEWS, VISTAS_FUSIONADAS, type SpaceView } from "@/lib/space-views";
 
-/** Agrupación visual del rail. Separadores, no navegación. */
+/**
+ * Agrupación visual del rail. Separadores, no navegación.
+ *
+ * `trabajo` es lo de cada mañana, Agenda y Watchlist incluidas; `personal` y
+ * `organizacion`, lo que se configura de vez en cuando, y el rail los lleva al
+ * pie (`GRUPOS_AL_PIE`). Hasta 2026-12 Agenda y Watchlist iban con Mi perfil y
+ * Ajustes, y las trece entradas pesaban lo mismo.
+ */
 export type ConsoleGroup = "trabajo" | "analisis" | "personal" | "organizacion";
 
 /** Quién ve un espacio; el detalle de cada nivel, en `ConsoleSpace.visibility`. */
@@ -107,10 +114,13 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
   },
   {
     key: "detalle",
-    label: "Detalle",
+    // Se llamó «Detalle» hasta 2026-12: el nombre no decía que aquí están
+    // todas, frente al Radar, que trae las que encajan. `key` y `slug` no
+    // cambian, como en Agenda: romperían enlaces y la serie de `espacio_abierto`.
+    label: "Licitaciones",
     slug: "detalle",
     description: "Todas las licitaciones, con filtros y exportación.",
-    terminos: "listado tabla buscar expediente excel csv",
+    terminos: "detalle listado tabla buscar expediente excel csv",
     icon: ICONO_ESPACIO.detalle,
     group: "trabajo",
   },
@@ -191,7 +201,7 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
     description: "Lo que vence pronto y lo que tienes pendiente.",
     terminos: "plazos agenda vencimientos",
     icon: ICONO_ESPACIO["mi-pipeline"],
-    group: "personal",
+    group: "trabajo",
     views: SPACE_VIEWS["mi-pipeline"],
   },
   {
@@ -201,7 +211,7 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
     description: "Avisos de las licitaciones que cumplen tus reglas.",
     terminos: "reglas alertas vigilancia CPV keywords",
     icon: ICONO_ESPACIO["mi-watchlist"],
-    group: "personal",
+    group: "trabajo",
   },
   {
     key: "mi-perfil",
@@ -292,6 +302,9 @@ export const CONSOLE_GROUP_ORDER: ConsoleGroup[] = [
   "personal",
   "organizacion",
 ];
+
+/** Lo que se configura, no lo que se trabaja: el rail lo pega al pie. */
+export const GRUPOS_AL_PIE: ReadonlySet<ConsoleGroup> = new Set(["personal", "organizacion"]);
 
 /** Primer segmento de una ruta, sin barras ni query. */
 export function routeSlug(pathname: string): string {

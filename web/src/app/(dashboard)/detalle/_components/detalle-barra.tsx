@@ -1,10 +1,11 @@
 "use client";
 
 import { ArrowDownUp, X } from "lucide-react";
-import { Segmented } from "@/components/console/panel";
+import { EnlaceIr, Segmented } from "@/components/console/panel";
 import { FiltroEtiquetaSelect } from "@/components/etiquetas/filtro-etiqueta";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useWithFilters } from "@/lib/filters";
 import { ORDENES } from "./detalle-columnas";
 
 /** Chip de un recorte activo, que se quita al pulsarlo. */
@@ -51,15 +52,18 @@ export function DetalleBarra({
   /** F1.6 — filtro por etiqueta de favorito, sobre el listado entero (CU-28). */
   etiqueta?: { filtro: string; setFiltro: (filtro: string) => void };
 }) {
+  const withFilters = useWithFilters();
   return (
     // `overflow-x-auto` y hijos `flex-none`: a 375 px, con los dos chips de
     // recorte puestos, la barra no cabe; antes empujaba el documento entero a
     // scroll horizontal y ahora se desplaza ella sola (móvil es consulta).
     <div className="flex h-11 flex-none items-center gap-2 overflow-x-auto border-b border-divider px-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:flex-none">
-      <span className="text-tf-body font-semibold">Detalle</span>
-      <span className="hidden text-tf-meta text-muted-foreground lg:inline">
-        Las licitaciones del ámbito, campo a campo
-      </span>
+      {/* El título de `SpaceShell`: era la única pantalla con el suyo en sans. */}
+      <h1 className="font-display text-tf-lede font-semibold">Licitaciones</h1>
+      <span className="hidden text-tf-meta text-muted-foreground lg:inline">Todas las del ámbito.</span>
+      <EnlaceIr href={withFilters("/radar")} className="hidden lg:inline-flex">
+        Las que encajan contigo
+      </EnlaceIr>
       <div className="flex-1" />
       {/* La «×» es decorativa: lo que el lector anuncia es la etiqueta más
           «quitar». Antes el `title` nativo era la única pista de que el chip

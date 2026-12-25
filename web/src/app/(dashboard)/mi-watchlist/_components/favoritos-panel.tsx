@@ -88,7 +88,7 @@ export function FavoritosPanel() {
           <>
             Pulsa la estrella de una fila en{" "}
             <Link href="/detalle" className="text-primary font-medium hover:underline">
-              Detalle
+              Licitaciones
             </Link>{" "}
             (o la tecla S sobre la fila activa) y la licitación aparecerá aquí.
           </>
