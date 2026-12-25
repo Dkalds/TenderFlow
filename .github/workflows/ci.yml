@@ -15,9 +15,10 @@ permissions:
 
 env:
   # `uv` instala los lockfiles en vez de `pip`: descarga en paralelo y no
-  # necesita la caché de pip. Ningún job de este workflow usa `cache: pip`: la
-  # clave sale de los requirements, la comparten los demás workflows, y un job
-  # que instala poco (bandit) la dejaría guardada casi vacía para todos.
+  # necesita la caché de pip. `cache: pip` queda solo en `audit`, porque
+  # `pip-audit` resuelve con pip. No se añade a un job con pocas dependencias
+  # (bandit): la clave sale de los requirements, la comparten los demás
+  # workflows, y la dejaría guardada casi vacía para todos.
   UV_VERSION: "0.11.32"
   # Instala en el Python de `setup-python`, sin entorno virtual.
   UV_SYSTEM_PYTHON: "1"
@@ -138,7 +139,7 @@ jobs:
   # con el Postgres sin esperar al disco (paso de abajo), 201 y 239 s. Detalle en
   # docs/runbooks/suite-schema-por-sesion.md.
   test-partes:
-    name: Tests (Postgres) · parte ${{ matrix.parte }}/4
+    name: Tests (Postgres) · parte ${{ matrix.parte }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     # Con dos partes, cada una tardaba entre 4,5 y 7 min de job. 25 min cubren
     # también la vuelta atrás a `TF_TEST_SCHEMA_STRATEGY=schema` (26 min en una
@@ -148,6 +149,8 @@ jobs:
     strategy:
       # Una parte en rojo no cancela la otra: se ven todos los fallos de una vez.
       fail-fast: false
+      # El total sale de `strategy.job-total`: escrito a mano, quitar una parte
+      # de esta lista dejaría sus tests sin correr y el check en verde.
       matrix:
         parte: [1, 2, 3, 4]
     # Postgres es el único motor desde ADR-021: la suite ya no tiene camino
@@ -214,11 +217,11 @@ jobs:
       # `-n auto`: cada worker de xdist trabaja en su propio schema de Postgres
       # (tests/conftest.py). Si el paralelo diera falsos rojos, quitar
       # `-n auto` restaura la ejecución en serie sin ningún otro cambio.
-      - name: Run tests with coverage (parte ${{ matrix.parte }}/4)
+      - name: Run tests with coverage (parte ${{ matrix.parte }}/${{ strategy.job-total }})
         env:
           ENV: dev
           TEST_DATABASE_URL: postgresql://tenderflow:tenderflow@localhost:5432/tenderflow_suite  # pragma: allowlist secret
-          TF_PARTE: ${{ matrix.parte }}/4
+          TF_PARTE: ${{ matrix.parte }}/${{ strategy.job-total }}
           COVERAGE_FILE: .coverage.parte-${{ matrix.parte }}
         run: >-
           python -m pytest -n auto -p tests.particion
@@ -382,9 +385,10 @@ jobs:
   # Bloqueante desde el día 1 con una allowlist que solo puede encoger — un
   # gate en "modo aviso" no lo ejecuta nadie (misma lección que ADR-014).
   # En dos máquinas: cada recurso va entero a una, así que lo que crea un POST
-  # lo siguen viendo las demás operaciones de ese recurso.
+  # lo siguen viendo las demás mutaciones de ese recurso (no las de los
+  # recursos de la otra máquina).
   api-fuzz:
-    name: API contract fuzzing (Schemathesis) · parte ${{ matrix.parte }}/2
+    name: API contract fuzzing (Schemathesis) · parte ${{ matrix.parte }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -448,9 +452,9 @@ jobs:
       - name: Seed deterministic data
         run: python scripts/seed_dev.py --with-predicciones
 
-      - name: Fuzz every operation (parte ${{ matrix.parte }}/2)
+      - name: Fuzz every operation (parte ${{ matrix.parte }}/${{ strategy.job-total }})
         env:
-          PARTE: ${{ matrix.parte }}/2
+          PARTE: ${{ matrix.parte }}/${{ strategy.job-total }}
         run: python scripts/fuzz_api_contract.py --max-examples 25 --parte "$PARTE"
 
   # ── Cola con dramatiq real ──────────────────────────────────────────
@@ -542,6 +546,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+          cache: pip
 
       - name: Install dependencies
         run: |
@@ -855,7 +860,7 @@ jobs:
   # `frontend-tests` los junta y aplica los umbrales de web/vitest.config.ts,
   # que solo tienen sentido sobre la suite entera.
   frontend-tests-partes:
-    name: Frontend tests · parte ${{ matrix.parte }}/2
+    name: Frontend tests · parte ${{ matrix.parte }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -879,11 +884,12 @@ jobs:
 
       # `--expect-min=1`: el mínimo de ficheros de run-vitest.mjs es el de la
       # suite entera, y se exige al juntar las partes.
-      - name: Unit tests + coverage (vitest, parte ${{ matrix.parte }}/2)
+      - name: Unit tests + coverage (vitest, parte ${{ matrix.parte }}/${{ strategy.job-total }})
         env:
           PARTE: ${{ matrix.parte }}
+          PARTES: ${{ strategy.job-total }}
         run: >-
-          npm run test:coverage -- --expect-min=1 --shard="$PARTE/2"
+          npm run test:coverage -- --expect-min=1 --shard="$PARTE/$PARTES"
           --reporter=blob --outputFile.blob="blob/parte-$PARTE.json"
 
       - name: Upload blob report

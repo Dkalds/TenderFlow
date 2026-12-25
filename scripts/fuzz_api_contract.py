@@ -251,8 +251,9 @@ def _recurso(label: str) -> str:
 def operaciones_de_la_parte(labels: list[str], parte: int, partes: int) -> set[str]:
     """Las operaciones que fuzzea la parte ``parte`` de ``partes``.
 
-    Un recurso va entero a la misma parte: así lo que crea un POST lo sigue
-    viendo el GET, el PATCH o el DELETE de ese recurso.
+    Un recurso va entero a la misma parte: así lo que crea un POST lo siguen
+    viendo el PATCH, el PUT o el DELETE de ese recurso. Lo que se pierde es el
+    cruce: una mutación ya no ve lo que dejaron las de recursos de otra parte.
     """
     cuantas = Counter(_recurso(label) for label in labels)
     recursos = sorted(cuantas, key=lambda recurso: (-cuantas[recurso], recurso))

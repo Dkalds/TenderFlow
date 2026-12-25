@@ -62,7 +62,7 @@ export default defineConfig({
       // con exit 0 y una cobertura falsa del 0-14%). Proyectar 40.2/30.4/37.5/41.6
       // + los 305/228/107/242 medidos da ~45/34/42/46, pero eso es aritmética, no
       // una medición: subir el piso a un número no medido es justo lo que deja
-      // CI en rojo. Súbanse los cuatro globales cuando el job `frontend` publique
+      // CI en rojo. Súbanse los cuatro globales cuando CI publique
       // su propio número, dejando el buffer de ~2-3 puntos de siempre.
       //
       // 2026-08-27: quinto intento, mismo desenlace. `vitest run --coverage`
@@ -86,7 +86,7 @@ export default defineConfig({
       // incluida la ficha) está en `web/e2e/accessibility.spec.ts`.
       // 2026-09-08 (C7.2 / S5.8): **el número apareció**, y no en esta máquina.
       // El séptimo intento local murió igual que los seis anteriores, pero el
-      // job `frontend` de CI sí corre la cobertura entera y publica su `lcov`
+      // job de CI (hoy `frontend-tests`) sí corre la cobertura entera y publica su `lcov`
       // como artefacto. Descargándolo y agregándolo por subárbol sale:
       //
       //   src/app/**   lines 35.06 (1489/4247) · functions 30.15 (572/1897)

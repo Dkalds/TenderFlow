@@ -11,7 +11,7 @@
  * con 43 errores y exit 0; con `--pool=forks`, 0 de 113 ficheros, 113 errores y
  * exit 0. Aquí lo dispara la contención de disco, pero la causa de fondo —el
  * runner no distingue un verde de un no-ejecutado— viaja igual a CI: un runner
- * lento allí deja el job `frontend` en verde sin haber probado nada. Es un gate
+ * lento allí deja los tests del frontend en verde sin haber probado nada. Es un gate
  * que miente en la dirección peligrosa, porque toda la garantía del frontend
  * cuelga de él.
  *
