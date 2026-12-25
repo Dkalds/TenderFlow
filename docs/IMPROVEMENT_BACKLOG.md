@@ -66,7 +66,7 @@ Lo que el código ya no puede adelantar: cada línea enlaza al ítem cuyo **Esta
 
 **Ejecutar en producción**
 
-- Alertas por defecto: `scripts/crear_alertas_por_defecto.py` (dry-run y luego `--aplicar`); hoy 16 organizaciones y 1 regla — [La organización no sabe quién es](#p1-ola-1--s2-la-organización-no-sabe-quién-es-nif-capacidad-y-gono-go-asistido)
+- Alertas por defecto: `scripts/crear_alertas_por_defecto.py` (dry-run y luego `--aplicar`), o `operaciones-datos.yml` con `alertas-por-defecto`; hoy 16 organizaciones y 1 regla — [La organización no sabe quién es](#p1-ola-1--s2-la-organización-no-sabe-quién-es-nif-capacidad-y-gono-go-asistido)
 - Reset de contraseña de extremo a extremo con un buzón real — [Recuperación de contraseña: comprobar la entrega en producción y decidir lo que la auditoría dejó fuera](#p1-recuperación-de-contraseña-comprobar-la-entrega-en-producción-y-decidir-lo-que-la-auditoría-dejó-fuera)
 - Checklist F3d de Supabase (rotación, `tenderflow_app`, Turso) — [Verificar checklist F3d post-cutover (hardening Supabase) — solo acciones manuales pendientes](#p1-verificar-checklist-f3d-post-cutover-hardening-supabase--solo-acciones-manuales-pendientes)
 - OK al nivel 1 del clasificador SAP con semana en sombra (el reentrenamiento del 2026-11-22 lo rechazó el gate por falta de golden) — [Cerrar el incidente de la v2 de `sap_classifier`: ver la pasada en verde y unificar los dos caminos de entrenamiento](#p1-cerrar-el-incidente-de-la-v2-de-sap_classifier-ver-la-pasada-en-verde-y-unificar-los-dos-caminos-de-entrenamiento)
