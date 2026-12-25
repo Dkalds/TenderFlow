@@ -255,7 +255,7 @@ _REPORTEROS = frozenset(
 #
 # ── Sexta tanda tras v181, 2026-11-23: 30 → 29 ────────────────────────────
 #
-# `db.events.seguidores_de_licitacion` devuelve `(organization_id, user_id)` y
+# `db.events.seguidores_de_licitaciones` devuelve `(organization_id, user_id)` y
 # resuelve en SQL el favorito legado sin id (`clave_legada_de_usuario`, el
 # patrón de `usuarios_con_favoritos`). Con eso `services/contract_events.py`
 # emite seguidores solo por id, que es lo que el despachador ya aceptaba de

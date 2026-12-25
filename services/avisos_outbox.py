@@ -26,12 +26,12 @@ Tres reglas comunes:
 
 from __future__ import annotations
 
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from db.database import get_cursor, set_cursor
-from db.events import append_domain_event, get_events, seguidores_de_licitacion
+from db.events import append_domain_event, get_events, seguidores_de_licitaciones
 from db.repositories.cuentas import CuentasRepository
 from db.repositories.novedades import AvisosSeguidosRepository, ResolucionSeguida
 from observability.logging import get_logger
@@ -106,10 +106,12 @@ class ResumenAvisos:
 # ── Seguidores ───────────────────────────────────────────────────────────────
 
 
-def _seguidores(id_externo: str) -> list[dict[str, Any]]:
-    """Quién sigue el expediente, listo para el payload.
+def _seguidores_por_expediente(
+    ids_externos: Collection[str],
+) -> dict[str, list[dict[str, int]]]:
+    """Quién sigue cada expediente del lote, listo para el payload.
 
-    Pasa las filas de ``seguidores_de_licitacion`` tal cual (organización e id
+    Pasa las filas de ``seguidores_de_licitaciones`` tal cual (organización e id
     de usuario, del favorito o del responsable de la oportunidad): el
     despachador resuelve el resto. Se descartan las que no tienen organización,
     que no tendrían bandeja donde caer, y las que no tienen id (un favorito
@@ -117,21 +119,20 @@ def _seguidores(id_externo: str) -> list[dict[str, Any]]:
     (``services/contract_events.py``): sin nadie a quien avisar, esa
     organización no recibe el evento ni su webhook.
     """
-    vistos: set[tuple[Any, ...]] = set()
-    filas: list[dict[str, Any]] = []
-    for fila in seguidores_de_licitacion(id_externo):
-        if not fila.get("organization_id") or fila.get("user_id") is None:
-            continue
-        clave = tuple(sorted((k, str(v)) for k, v in fila.items()))
-        if clave in vistos:
-            continue
-        vistos.add(clave)
-        filas.append(dict(fila))
-    return filas
+    # Sin deduplicar: el ``UNION`` de la consulta ya da una fila por persona y
+    # organización.
+    return {
+        id_externo: [
+            {"organization_id": fila["organization_id"], "user_id": fila["user_id"]}
+            for fila in filas
+            if fila["organization_id"] and fila["user_id"] is not None
+        ]
+        for id_externo, filas in seguidores_de_licitaciones(ids_externos).items()
+    }
 
 
-def _organizaciones(seguidores: list[dict[str, Any]]) -> list[int]:
-    return sorted({int(f["organization_id"]) for f in seguidores if f.get("organization_id")})
+def _organizaciones(seguidores: list[dict[str, int]]) -> list[int]:
+    return sorted({f["organization_id"] for f in seguidores})
 
 
 def _cursor_entero(fuente: str) -> int | None:
@@ -170,11 +171,12 @@ def emitir_documentos_nuevos() -> int:
     filas = _avisos.documentos_nuevos_seguidos(
         desde_id=desde, hasta_id=hasta, limit=LOTE_DOCUMENTOS
     )
+    por_expediente = _seguidores_por_expediente({str(f["licitacion_id"]) for f in filas})
     emitidos = 0
     for fila in filas:
         id_externo = str(fila["licitacion_id"])
         aviso = aviso_documento_nuevo(fila.get("tipo"))
-        seguidores = _seguidores(id_externo)
+        seguidores = por_expediente.get(id_externo, [])
         for organization_id in _organizaciones(seguidores):
             append_domain_event(
                 "licitacion.documento_nuevo",
@@ -192,7 +194,7 @@ def emitir_documentos_nuevos() -> int:
                     "aviso_detalle": aviso.detalle,
                     "organization_id": organization_id,
                     "seguidores": [
-                        f for f in seguidores if int(f["organization_id"]) == organization_id
+                        f for f in seguidores if f["organization_id"] == organization_id
                     ],
                 },
                 organization_id=organization_id,
@@ -224,7 +226,7 @@ def emitir_recursos() -> int:
         return 0
 
     filas = _avisos.recursos_seguidos(desde_id=desde, hasta_id=hasta, limit=LOTE_RECURSOS)
-    emitidos = sum(_emitir_recurso(fila) for fila in filas)
+    emitidos = _emitir_recursos(filas)
     nuevo = int(filas[-1]["resolucion_id"]) if len(filas) >= LOTE_RECURSOS else hasta
     set_cursor(CURSOR_RECURSOS, last_entry_id=str(nuevo))
     return emitidos
@@ -256,7 +258,7 @@ def emitir_recursos_vinculados_tarde(ahora: datetime | None = None) -> int:
     # Lo que el cursor por id aún no leyó lo avisará él, ya enlazado: si saliera
     # también por aquí, se repetiría, porque esa vía no mira los eventos previos.
     cursor_por_id = _cursor_entero(CURSOR_RECURSOS)
-    emitidos = 0
+    por_avisar: list[ResolucionSeguida] = []
     for fila in filas:
         resolucion_id = int(fila["resolucion_id"])
         if cursor_por_id is not None and resolucion_id > cursor_por_id:
@@ -266,7 +268,8 @@ def emitir_recursos_vinculados_tarde(ahora: datetime | None = None) -> int:
         )
         if any((ev.get("payload") or {}).get("resolucion_id") == resolucion_id for ev in previos):
             continue
-        emitidos += _emitir_recurso(fila)
+        por_avisar.append(fila)
+    emitidos = _emitir_recursos(por_avisar)
     if len(filas) >= LOTE_RECURSOS:
         ultima = filas[-1]
         set_cursor(
@@ -281,12 +284,19 @@ def emitir_recursos_vinculados_tarde(ahora: datetime | None = None) -> int:
     return emitidos
 
 
-def _emitir_recurso(fila: ResolucionSeguida) -> int:
+def _emitir_recursos(filas: Sequence[ResolucionSeguida]) -> int:
+    """Los ``licitacion.recurso`` de un lote, con sus seguidores en una consulta."""
+    por_expediente = _seguidores_por_expediente({str(f["licitacion_id"]) for f in filas})
+    return sum(
+        _emitir_recurso(fila, por_expediente.get(str(fila["licitacion_id"]), [])) for fila in filas
+    )
+
+
+def _emitir_recurso(fila: ResolucionSeguida, seguidores: list[dict[str, int]]) -> int:
     """Un ``licitacion.recurso`` por organización que sigue el expediente."""
     id_externo = str(fila["licitacion_id"])
     sentido = fila.get("sentido")
     aviso = aviso_recurso(sentido)
-    seguidores = _seguidores(id_externo)
     emitidos = 0
     for organization_id in _organizaciones(seguidores):
         append_domain_event(
@@ -306,9 +316,7 @@ def _emitir_recurso(fila: ResolucionSeguida) -> int:
                 "aviso_titulo": aviso.titulo,
                 "aviso_detalle": aviso.detalle,
                 "organization_id": organization_id,
-                "seguidores": [
-                    f for f in seguidores if int(f["organization_id"]) == organization_id
-                ],
+                "seguidores": [f for f in seguidores if f["organization_id"] == organization_id],
             },
             organization_id=organization_id,
         )

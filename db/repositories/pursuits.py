@@ -968,13 +968,24 @@ class PursuitRepository:
             )
 
     def open_with_award_rows(self, *, limit: int = 500) -> list[OpenWithAwardRow]:
-        """Pursuits abiertos cuyo expediente ya tiene adjudicación publicada.
+        """Pursuits abiertos con adjudicación publicada **y sin avisar todavía**.
 
         Es la materia prima del cierre asistido: la ingesta conoce quién se
         llevó el contrato antes de que nadie abra la ficha, y esta consulta es
         la que permite avisarlo. Trae al responsable con su email —si no lo
         tiene es una cuenta anonimizada y no se le avisa—; sin responsable, el
         servicio avisa a la organización.
+
+        Lo ya avisado (su ``adjudicacion.detectada`` en ``domain_events``) se
+        descarta aquí y no en el servicio: sigue abierto hasta que alguien lo
+        cierra, y filtrado después del ``LIMIT`` acababa llenándolo, de modo
+        que las oportunidades de ``id`` mayor no se avisaban nunca. Así el tope
+        es solo trabajo por pasada.
+
+        Va por el pool de lectura, a diferencia de ``db.events.get_events``:
+        los dos van a la misma base, sin réplica, y cada sentencia ve lo ya
+        confirmado. Con una réplica con retraso, esta lectura tendría que pasar
+        a ``connect``.
         """
         with connect_read() as conn:
             cur = conn.execute(
@@ -991,6 +1002,10 @@ class PursuitRepository:
                 "WHERE p.status NOT IN " + _ESTADOS_TERMINALES_SQL + " "
                 "AND EXISTS (SELECT 1 FROM adjudicaciones a "
                 "            WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") "
+                "AND NOT EXISTS (SELECT 1 FROM domain_events e "
+                "                WHERE e.aggregate_type = 'pursuit' "
+                "                  AND e.aggregate_id = p.id::text "
+                "                  AND e.event_type = 'adjudicacion.detectada') "
                 "ORDER BY p.id LIMIT %s",
                 (max(1, min(int(limit), 5000)),),
             )

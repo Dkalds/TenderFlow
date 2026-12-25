@@ -75,11 +75,6 @@ def test_licitacion_cambiada_sale_con_subtipo_y_titular(monkeypatch: pytest.Monk
     escritos: list[dict[str, Any]] = []
     monkeypatch.setattr(
         contract_events,
-        "seguidores_de_licitacion",
-        lambda _id: [{"user_key": "k", "organization_id": 1, "user_id": 5}],
-    )
-    monkeypatch.setattr(
-        contract_events,
         "append_domain_event",
         lambda tipo, _agg, _t, payload, **_k: escritos.append(payload) or 1,
     )
@@ -91,6 +86,7 @@ def test_licitacion_cambiada_sale_con_subtipo_y_titular(monkeypatch: pytest.Monk
         antes={"fecha_limite": "2026-10-01", "estado": "PUB"},
         despues={"fecha_limite": "2026-10-12", "estado": "PUB", "titulo": "SAP"},
         changed=["fecha_limite"],
+        seguidores=[{"organization_id": 1, "user_id": 5}],
     )
 
     assert emitido is True
@@ -111,11 +107,6 @@ def test_una_anulacion_gana_el_titular_aunque_cambie_el_importe(
     escritos: list[dict[str, Any]] = []
     monkeypatch.setattr(
         contract_events,
-        "seguidores_de_licitacion",
-        lambda _id: [{"user_key": "k", "organization_id": 1, "user_id": 5}],
-    )
-    monkeypatch.setattr(
-        contract_events,
         "append_domain_event",
         lambda tipo, _agg, _t, payload, **_k: escritos.append(payload) or 1,
     )
@@ -127,6 +118,7 @@ def test_una_anulacion_gana_el_titular_aunque_cambie_el_importe(
         antes={"estado": "PUB", "importe": 1000.0},
         despues={"estado": "ANUL", "importe": 1200.0},
         changed=["estado", "importe"],
+        seguidores=[{"organization_id": 1, "user_id": 5}],
     )
 
     assert escritos[0]["subtipo"] == "anulado"

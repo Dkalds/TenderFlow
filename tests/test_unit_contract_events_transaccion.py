@@ -60,18 +60,23 @@ def lote(monkeypatch: pytest.MonkeyPatch) -> _Lote:
         "set_cursor",
         lambda _source, *, last_entry_id: falso.cursores.append(last_entry_id),
     )
-    monkeypatch.setattr(contract_events, "seguidores_de_licitacion", lambda _id: [])
+    monkeypatch.setattr(contract_events, "seguidores_de_licitaciones", lambda _ids: {})
 
     def _historial(conn: object, after_id: int, limit: int) -> list[dict[str, Any]]:
         falso.usadas.append(("historial", conn))
         return [_FILA] if after_id == 10 else []
 
-    def _estado(conn: object, _id: str) -> dict[str, Any]:
+    def _post_lote(conn: object, _ultimos: dict[str, int]) -> dict[str, dict[str, Any]]:
+        falso.usadas.append(("post_lote", conn))
+        return {}
+
+    def _estados(conn: object, ids: list[str]) -> dict[str, dict[str, Any]]:
         falso.usadas.append(("estado", conn))
-        return {"importe": 150.0}
+        return {i: {"importe": 150.0} for i in ids}
 
     monkeypatch.setattr(contract_events, "historial_pendiente", _historial)
-    monkeypatch.setattr(contract_events, "estado_actual", _estado)
+    monkeypatch.setattr(contract_events, "siguientes_snapshots_post_lote", _post_lote)
+    monkeypatch.setattr(contract_events, "estados_actuales", _estados)
     return falso
 
 
@@ -80,15 +85,20 @@ def test_el_lote_usa_una_transaccion_y_avanza_el_cursor_al_final(
 ) -> None:
     monkeypatch.setattr(
         contract_events,
-        "insertar_evento",
-        lambda conn, **kw: lote.usadas.append((kw["tipo"], conn)),
+        "insertar_eventos",
+        lambda conn, eventos: lote.usadas.extend((ev["tipo"], conn) for ev in eventos),
     )
 
     assert contract_events.derive_new_events() == 1
 
     assert len(lote.conexiones) == 1
     assert lote.salidas == [None]
-    assert [nombre for nombre, _ in lote.usadas] == ["historial", "estado", "modificacion"]
+    assert [nombre for nombre, _ in lote.usadas] == [
+        "historial",
+        "post_lote",
+        "estado",
+        "modificacion",
+    ]
     assert {conn for _, conn in lote.usadas} == {lote.conexiones[0]}
     assert lote.cursores == ["11"]
 
@@ -96,10 +106,10 @@ def test_el_lote_usa_una_transaccion_y_avanza_el_cursor_al_final(
 def test_un_fallo_a_mitad_revierte_y_no_mueve_el_cursor(
     lote: _Lote, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def _falla(_conn: object, **_kw: object) -> None:
+    def _falla(_conn: object, _eventos: object) -> None:
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(contract_events, "insertar_evento", _falla)
+    monkeypatch.setattr(contract_events, "insertar_eventos", _falla)
 
     with pytest.raises(RuntimeError, match="boom"):
         contract_events.derive_new_events()

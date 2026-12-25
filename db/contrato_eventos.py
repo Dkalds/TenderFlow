@@ -98,21 +98,19 @@ def historial_pendiente(
     return cast("list[FilaHistorialPendiente]", filas)
 
 
-def estado_actual(conn: _PgConnAdapter, id_externo: str) -> dict[str, object] | None:
-    """:data:`COLUMNAS_ESTADO_ACTUAL` de la licitación, o ``None`` si ya no existe."""
-    fila = conn.execute(
-        "SELECT " + ", ".join(COLUMNAS_ESTADO_ACTUAL) + " FROM licitaciones WHERE id_externo = %s",
-        (id_externo,),
-    ).fetchone()
-    if fila is None:
-        return None
-    return dict(zip(COLUMNAS_ESTADO_ACTUAL, fila, strict=False))
+def contar_historial_pendiente(after_id: int) -> int:
+    """Cuántas filas de ``licitaciones_history`` quedan con ``id > after_id``."""
+    with connect_read() as conn:
+        fila = conn.execute(
+            "SELECT COUNT(*) FROM licitaciones_history WHERE id > %s", (after_id,)
+        ).fetchone()
+    return int(fila[0]) if fila else 0
 
 
 def estados_actuales(
     conn: _PgConnAdapter, ids_externos: Sequence[str]
 ) -> dict[str, dict[str, object]]:
-    """Precarga :data:`COLUMNAS_ESTADO_ACTUAL` de varias licitaciones en una sola consulta."""
+    """:data:`COLUMNAS_ESTADO_ACTUAL` de varias licitaciones; la que ya no existe no aparece."""
     ids = list(dict.fromkeys(ids_externos))
     if not ids:
         return {}
@@ -169,42 +167,12 @@ _INSERT_EVENTO_SQL = (
 )
 
 
-def insertar_evento(
-    conn: _PgConnAdapter,
-    *,
-    licitacion_id: str,
-    tipo: str,
-    fecha: str,
-    campo: str,
-    valor_antes: str | None,
-    valor_despues: str | None,
-    importe_delta: float | None,
-    detalle: str,
-    history_id: int,
-) -> None:
-    """Escribe un evento; idempotente por ``(history_id, tipo, campo)``.
+def insertar_eventos(conn: _PgConnAdapter, eventos: Sequence[EventoContratoPendiente]) -> None:
+    """Escribe un lote de eventos en bloque; idempotente por ``(history_id, tipo, campo)``.
 
     Re-procesar la misma fila de historial no duplica: el índice único
     ``idx_eventos_dedupe`` convierte el segundo ``INSERT`` en un no-op.
     """
-    conn.execute(
-        _INSERT_EVENTO_SQL,
-        (
-            licitacion_id,
-            tipo,
-            fecha,
-            campo,
-            valor_antes,
-            valor_despues,
-            importe_delta,
-            detalle,
-            history_id,
-        ),
-    )
-
-
-def insertar_eventos(conn: _PgConnAdapter, eventos: Sequence[EventoContratoPendiente]) -> None:
-    """Escribe un lote de eventos en bloque; idempotente por ``(history_id, tipo, campo)``."""
     if not eventos:
         return
     conn.executemany(

@@ -72,7 +72,7 @@ _LEASE_TOKENS: ContextVar[dict[tuple[int, str], str] | None] = ContextVar(
 
 
 class Seguidor(TypedDict):
-    """Quién sigue un expediente, en una organización (:func:`seguidores_de_licitacion`)."""
+    """Quién sigue un expediente, en una organización (:func:`seguidores_de_licitaciones`)."""
 
     organization_id: int | None
     #: ``None`` en un favorito legado cuya clave no es de ningún usuario.
@@ -430,7 +430,7 @@ def complete_channel(event_id: int, canal: Canal) -> None:
     _olvidar_lease_token(event_id, canal)
 
 
-def reabrir_reclamos_caducados(ahora_iso: str | None = None) -> int:
+def _reabrir_caducados(conn: _PgConnAdapter, ahora_iso: str) -> int:
     """Reabre eventos con algún canal cuyo lease caducó sin completarse (``v195``).
 
     Cubre el caso en que un proceso muere tras ``claim_channel`` mientras otra
@@ -438,21 +438,28 @@ def reabrir_reclamos_caducados(ahora_iso: str | None = None) -> int:
     caducar ``lease_until``, el evento vuelve a la cola y solo se reintenta el
     canal no completado.
     """
-    marca = ahora_iso or now_utc_iso()
+    cur = conn.execute(
+        "UPDATE domain_events "
+        "SET dispatched_at = NULL "
+        "WHERE dispatched_at IS NOT NULL "
+        "AND id IN ("
+        "  SELECT event_id FROM domain_event_dispatches "
+        "  WHERE completed_at IS NULL "
+        "  AND lease_until IS NOT NULL "
+        "  AND lease_until < %s"
+        ")",
+        (ahora_iso,),
+    )
+    return int(cur.rowcount or 0)
+
+
+def reabrir_reclamos_caducados(ahora_iso: str | None = None) -> int:
+    """:func:`_reabrir_caducados` en su propia transacción.
+
+    El despachador no pasa por aquí: reabre dentro de :func:`caducar_pendientes`.
+    """
     with connect() as c:
-        cur = c.execute(
-            "UPDATE domain_events "
-            "SET dispatched_at = NULL "
-            "WHERE dispatched_at IS NOT NULL "
-            "AND id IN ("
-            "  SELECT event_id FROM domain_event_dispatches "
-            "  WHERE completed_at IS NULL "
-            "  AND lease_until IS NOT NULL "
-            "  AND lease_until < %s"
-            ")",
-            (marca,),
-        )
-        return int(cur.rowcount or 0)
+        return _reabrir_caducados(c, ahora_iso or now_utc_iso())
 
 
 def release_channel(event_id: int, canal: Canal) -> None:
@@ -551,19 +558,11 @@ def caducar_pendientes(creados_antes_de: str, *, salvo: Collection[str] = ()) ->
     ahora = now_utc_iso()
     with connect() as c:
         # Antes de caducar viejos, reabrimos cualquier evento cuyo worker murió
-        # a mitad de entrega con un lease ya vencido (v195).
-        c.execute(
-            "UPDATE domain_events "
-            "SET dispatched_at = NULL "
-            "WHERE dispatched_at IS NOT NULL "
-            "AND id IN ("
-            "  SELECT event_id FROM domain_event_dispatches "
-            "  WHERE completed_at IS NULL "
-            "  AND lease_until IS NOT NULL "
-            "  AND lease_until < %s"
-            ")",
-            (ahora,),
-        )
+        # a mitad de entrega con un lease ya vencido (v195). Lo reabierto pasa
+        # por la misma antigüedad máxima: si ya la supera
+        # (``EVENT_DISPATCH_MAX_AGE_HOURS``) y su tipo no está en ``salvo``, la
+        # sentencia siguiente lo cierra otra vez sin entregarlo.
+        _reabrir_caducados(c, ahora)
         cur = c.execute(
             "UPDATE domain_events SET dispatched_at = %s "
             "WHERE dispatched_at IS NULL AND created_at < %s "
@@ -644,10 +643,14 @@ def registrar_metrica_pendientes() -> None:
     _metrica_pendientes_registrada = True
 
 
-def seguidores_de_licitacion(id_externo: str) -> list[Seguidor]:
-    """Quién sigue un expediente: favoritos y oportunidades abiertas.
+def seguidores_de_licitaciones(ids_externos: Collection[str]) -> dict[str, list[Seguidor]]:
+    """Quién sigue cada expediente: favoritos y oportunidades abiertas.
 
-    Devuelve filas ``{organization_id, user_id}``, una por persona y
+    Los productores trabajan por lotes, así que se pregunta por todos sus
+    expedientes en una consulta. Un expediente que no sigue nadie no aparece en
+    el resultado.
+
+    Por expediente, filas ``{organization_id, user_id}``, una por persona y
     organización: el ``UNION`` junta al que sigue el expediente como favorito y
     como responsable de la oportunidad. El favorito legado sin ``user_id`` se
     resuelve aquí por la clave que ``clave_legada_de_usuario`` da al correo
@@ -666,24 +669,29 @@ def seguidores_de_licitacion(id_externo: str) -> list[Seguidor]:
     expediente ya no se sigue, y avisar de que cambió el plazo de algo que se
     perdió hace un mes es ruido.
     """
+    ids = list(dict.fromkeys(ids_externos))
+    if not ids:
+        return {}
     with connect_read() as c:
-        cur = c.execute(
-            "SELECT w.organization_id, COALESCE(w.user_id, ("
+        filas = c.execute(
+            "SELECT w.id_externo, w.organization_id, COALESCE(w.user_id, ("
             "    SELECT u.id FROM users u "
             "     WHERE clave_legada_de_usuario(u.id) = w.user_key LIMIT 1)) AS user_id "
-            "  FROM watchlist_items w WHERE w.id_externo = %s "
+            "  FROM watchlist_items w WHERE w.id_externo = ANY(%s) "
             "UNION "
-            "SELECT p.organization_id, p.responsible_user_id "
+            "SELECT p.licitacion_id, p.organization_id, p.responsible_user_id "
             "  FROM pursuits p "
-            " WHERE p.licitacion_id = %s "
+            " WHERE p.licitacion_id = ANY(%s) "
             "   AND p.status NOT IN ('won', 'lost', 'withdrawn') "
             "   AND p.responsible_user_id IS NOT NULL",
-            (id_externo, id_externo),
+            (ids, ids),
+        ).fetchall()
+    seguidores: dict[str, list[Seguidor]] = {}
+    for id_externo, organization_id, user_id in filas:
+        seguidores.setdefault(str(id_externo), []).append(
+            {"organization_id": organization_id, "user_id": user_id}
         )
-        # Import diferido: ``db.repositories`` importa este módulo al cargarse.
-        from db.repositories.base import rows_to_dicts, typed_rows
-
-        return typed_rows(Seguidor, rows_to_dicts(cur))
+    return seguidores
 
 
 def append_cache_invalidation_event() -> int:
