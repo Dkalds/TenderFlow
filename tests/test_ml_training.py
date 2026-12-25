@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from typing import Any, ClassVar
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 
 class TestAppendToRegistry:
     def test_creates_file_when_missing(self, tmp_path: Path) -> None:
@@ -373,6 +375,14 @@ class TestPrecomputeMlProba:
 
 
 class TestPrecomputeMlTecnologias:
+    @pytest.fixture(autouse=True)
+    def _sin_respuesta_del_llm(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """El veto del LLM se prueba con su BD en ``test_tech_signal_db.py``."""
+        monkeypatch.setattr(
+            "db.repositories.tecnologia_pliego.TecnologiaPliegoRepository.respuestas_llm_vigentes",
+            lambda _self, _ids: {},
+        )
+
     @patch("services.ml.tech_classifier.TechnologyClassifier")
     def test_no_model(self, mock_cls: MagicMock) -> None:
         mock_cls.resolve_artifact.return_value = None
@@ -396,6 +406,7 @@ class TestPrecomputeMlTecnologias:
         "descripcion": "desc",
         "cpv": "48000000",
         "importe": 1000,
+        "tecnologia": None,
     }
 
     @patch("db.repositories.ml_dataset.guardar_scores_tecnologia")

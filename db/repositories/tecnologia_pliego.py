@@ -276,6 +276,25 @@ def _filas_a_escribir(
     return filas
 
 
+def etiqueta_vetada_por_llm(
+    tecnologia: str, respuesta: RespuestaLlmVigente | None, keywords: str | None
+) -> bool:
+    """¿Descarta la respuesta vigente del LLM una etiqueta del clasificador?
+
+    Los dos leen el mismo anuncio y el clasificador aprende del LLM, así que en
+    desacuerdo manda el LLM: en una «no TI» sobra toda etiqueta; en el resto, la
+    que no nombró, salvo que también la vieran las palabras clave del anuncio
+    (``keywords``, el CSV de ``licitaciones.tecnologia``), donde son dos fuentes
+    contra una. Sin respuesta, o con una sin evidencia, no veta nada. El
+    2026-12-25 eran 209 y 253 etiquetas vigentes.
+    """
+    if respuesta is None or (respuesta["es_ti"] is None and not respuesta["familias"]):
+        return False
+    if tecnologia in respuesta["familias"]:
+        return False
+    return respuesta["es_ti"] is False or tecnologia not in (keywords or "").split(",")
+
+
 def _respuesta_desde_filas_vigentes(
     filas: list[tuple[str, float]], *, min_score: float
 ) -> RespuestaLlmVigente:
@@ -638,7 +657,7 @@ class TecnologiaPliegoRepository:
         camino sin ids es lo que evita que la pasada de cada 4 h vea esa señal
         fuera del resumen y la «repare» sin fin; deshacer lo que ya se fundió
         antes de la respuesta es cosa de
-        :meth:`licitaciones_con_palabras_clave_vetadas`.
+        :meth:`licitaciones_con_etiquetas_vetadas`.
         """
         sentinels = list(SENTINELS)
         params: list[object] = [min_score, sentinels]
@@ -682,37 +701,62 @@ class TecnologiaPliegoRepository:
             )
             return typed_rows(SenalParaMerge, rows_to_dicts(cur))
 
-    def licitaciones_con_palabras_clave_vetadas(self, *, min_score: float) -> list[str]:
-        """Licitaciones «no TI» según el LLM que aún llevan en ``ml_tecnologias``
-        una tecnología que sus palabras clave fundieron antes de esa respuesta.
+    def licitaciones_con_etiquetas_vetadas(self, *, min_score: float) -> list[str]:
+        """Licitaciones que llevan en ``ml_tecnologias`` una tecnología que la
+        respuesta vigente del LLM descarta (:func:`etiqueta_vetada_por_llm`) y
+        que ninguna señal del pliego sostiene.
 
-        El merge no borra nunca, y lo habitual es que las palabras clave del
-        pliego lleguen antes que el LLM: el veto de :meth:`list_signals_for_merge`
-        impide fundirlas, no deshace lo fundido. Las que salen aquí hay que
-        volver a puntuarlas solo con el clasificador y fundir de nuevo
-        (``services.tech_signal.deshacer_palabras_clave_vetadas``).
+        El merge no borra nunca, y lo habitual es que el clasificador y las
+        palabras clave del pliego lleguen antes que el LLM. Las que salen aquí
+        hay que volver a puntuarlas (``precompute_ml_tecnologias`` aplica el
+        mismo veto) y fundir de nuevo
+        (``services.tech_signal.deshacer_etiquetas_vetadas``).
 
         Una tecnología que otra señal del pliego (la ficha, el propio LLM)
         también sostiene no cuenta: el merge la repone, y la licitación
-        volvería a salir en cada pasada.
-
-        shortcut: si el clasificador predice por sí solo la misma tecnología
-        que la palabra clave, la licitación sigue saliendo y se vuelve a puntuar
-        en cada pasada (barato: es local y por lotes); con una columna de origen
-        en ``licitacion_tecnologia_score`` se distinguiría.
+        volvería a salir en cada pasada. Las palabras clave del pliego la
+        sostienen salvo en una «no TI», igual que en
+        :meth:`list_signals_for_merge`.
         """
+        sentinels = list(SENTINELS)
         with connect_read() as c:
             cur = c.execute(
-                "SELECT DISTINCT p.licitacion_id FROM licitacion_tecnologia_pliego p "
-                "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-                "WHERE p.method = 'keywords' AND p.score >= %s AND p.tecnologia <> ALL(%s) "
-                "AND p.tecnologia = ANY(string_to_array(l.ml_tecnologias, ',')) "
+                "WITH vigente AS ("
+                "  SELECT DISTINCT ON (licitacion_id) licitacion_id, signal_version"
+                "  FROM licitacion_tecnologia_pliego WHERE method = 'llm_metadata'"
+                "  ORDER BY licitacion_id, computed_at DESC, signal_version DESC"
+                "), respuesta AS ("
+                "  SELECT p.licitacion_id, bool_or(p.tecnologia = %s) AS no_ti,"
+                "         array_agg(p.tecnologia)"
+                "           FILTER (WHERE p.score >= %s AND p.tecnologia <> ALL(%s)) AS familias"
+                "  FROM vigente v JOIN licitacion_tecnologia_pliego p"
+                "    ON p.licitacion_id = v.licitacion_id AND p.method = 'llm_metadata'"
+                "   AND p.signal_version = v.signal_version"
+                "  GROUP BY p.licitacion_id"
+                "  HAVING NOT bool_or(p.tecnologia = %s)"
+                "     AND bool_or(p.tecnologia = ANY(%s)"
+                "                 OR (p.score >= %s AND p.tecnologia <> ALL(%s)))"
+                ") "
+                "SELECT DISTINCT r.licitacion_id FROM respuesta r "
+                "JOIN licitaciones l ON l.id_externo = r.licitacion_id "
+                "CROSS JOIN LATERAL unnest(string_to_array(l.ml_tecnologias, ',')) AS t(tecnologia) "
+                "WHERE t.tecnologia <> ALL(COALESCE(r.familias, '{}')) "
+                "AND (r.no_ti"
+                "     OR t.tecnologia <> ALL(string_to_array(COALESCE(l.tecnologia, ''), ','))) "
                 "AND NOT EXISTS (SELECT 1 FROM licitacion_tecnologia_pliego o "
-                "  WHERE o.licitacion_id = p.licitacion_id AND o.tecnologia = p.tecnologia "
-                "  AND o.method <> 'keywords' AND o.score >= %s) "
-                "AND " + _vetada_por_llm_sql("p.licitacion_id") + " "
-                "ORDER BY p.licitacion_id",
-                (min_score, list(SENTINELS), min_score),
+                "  WHERE o.licitacion_id = r.licitacion_id AND o.tecnologia = t.tecnologia "
+                "  AND o.score >= %s AND (o.method <> 'keywords' OR NOT r.no_ti)) "
+                "ORDER BY r.licitacion_id",
+                (
+                    NO_ES_TI_SENTINEL,
+                    min_score,
+                    sentinels,
+                    SIN_EVIDENCIA_SENTINEL,
+                    [ES_TI_SENTINEL, NO_ES_TI_SENTINEL],
+                    min_score,
+                    sentinels,
+                    min_score,
+                ),
             )
             return [str(row[0]) for row in cur.fetchall()]
 

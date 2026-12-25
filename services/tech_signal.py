@@ -434,15 +434,16 @@ def merge_doc_signals(licitacion_ids: list[str] | None = None) -> dict[str, int]
     }
 
 
-def deshacer_palabras_clave_vetadas() -> int:
-    """Quita de ``ml_tecnologias`` lo que fundieron las palabras clave del
-    pliego en licitaciones que el LLM declaró después «no TI».
+def deshacer_etiquetas_vetadas() -> int:
+    """Quita de ``ml_tecnologias`` lo que pusieron el clasificador o las
+    palabras clave del pliego y la respuesta posterior del LLM descarta.
 
     El merge nunca borra, así que la única forma de sacar esa tecnología es
-    rehacer las filas de score de la licitación con el clasificador (que borra
-    también lo fundido) y volver a fundir: :func:`merge_doc_signals` ya no
-    recoge esas palabras clave (``TecnologiaPliegoRepository.list_signals_for_merge``)
-    y repone el resto de señales. Devuelve cuántas licitaciones rehízo; 0 si
+    rehacer las filas de score de la licitación (que borra también lo fundido)
+    y volver a fundir: ni ``precompute_ml_tecnologias`` escribe la etiqueta
+    vetada ni :func:`merge_doc_signals` recoge las palabras clave de una «no TI»
+    (``TecnologiaPliegoRepository.list_signals_for_merge``), y el merge repone
+    el resto de señales. Devuelve cuántas licitaciones rehízo; 0 si
     el clasificador está apagado (``ML_TECH_ENABLED``), porque rehacer las
     filas con un modelo desactivado cambiaría más de lo que quita.
     """
@@ -451,7 +452,7 @@ def deshacer_palabras_clave_vetadas() -> int:
 
     if not settings.ML_TECH_ENABLED:
         return 0
-    ids = TecnologiaPliegoRepository().licitaciones_con_palabras_clave_vetadas(
+    ids = TecnologiaPliegoRepository().licitaciones_con_etiquetas_vetadas(
         min_score=settings.PLIEGO_TECH_MIN_SCORE
     )
     if not ids:

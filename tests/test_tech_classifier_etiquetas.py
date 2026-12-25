@@ -21,12 +21,15 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import numpy as np
 import pandas as pd
 
+from services.ml import tech_classifier
 from services.ml.tech_classifier import (
     TechnologyClassifier,
     _es_circular,
     _resolver_label_column,
+    _split_indices,
     registrar_entrenamiento,
 )
 
@@ -229,6 +232,67 @@ class TestConflictoEsAbstencion:
         assert metrics["n_samples"] == 60
         assert metrics["label_sources"]["conflicto"] == 20
         assert metrics["label_source_counts"]["conflicto"] == 20
+
+
+class TestSoloMideLoJuzgado:
+    """Las keywords completan el entrenamiento; ni hacen de negativo lo que no
+    vieron ni deciden el umbral o la nota del modelo."""
+
+    def test_la_fila_sin_etiqueta_no_entrena_como_negativo(self) -> None:
+        df = pd.concat([_df(80, humanas=60), _df(30, tecnologia="")], ignore_index=True)
+        df.loc[80:, "tecnologia"] = None
+
+        resolucion = _resolver_label_column(df)
+
+        assert resolucion.counts["sin_etiqueta"] == 30
+        assert len(resolucion.df) == 80
+        assert resolucion.juzgadas == [True] * 60 + [False] * 20
+
+    def test_validacion_y_test_salen_solo_de_lo_juzgado(self) -> None:
+        y = np.zeros((300, 2), dtype=np.int8)
+        y[::3, 0] = 1
+        juzgadas = [i % 2 == 0 for i in range(300)]
+
+        split = _split_indices(y, juzgadas=juzgadas)
+
+        assert len(split.val) == len(split.test) == 30
+        assert not {*split.val, *split.test} & {i for i in range(300) if i % 2}
+        assert sorted([*split.train, *split.val, *split.test]) == list(range(300))
+
+    def test_con_pocas_juzgadas_se_reparte_todo(self) -> None:
+        split = _split_indices(np.zeros((300, 2), dtype=np.int8), juzgadas=[True] + [False] * 299)
+
+        assert len(split.val) == len(split.test) == 60
+
+    def test_lo_servido_aprende_tambien_de_validacion_y_test(self) -> None:
+        """``n_train`` es lo que midió; lo que se guarda vio las 200 filas."""
+        df = _df(200, humanas=200)
+        df["tecnologia_humana"] = ["ORACLE", "SAP"] * 100
+        df["titulo"] = [
+            f"base de datos {i}" if i % 2 == 0 else f"nómina {i}" for i in range(len(df))
+        ]
+        filas: list[int] = []
+        original = tech_classifier._make_tech_pipeline
+
+        def _espia(**kwargs: Any) -> Any:  # Any: el pipeline de sklearn no está tipado
+            pipe = original(**kwargs)
+            ajustar = pipe.fit
+
+            def _fit(x: list[str], y: Any) -> Any:  # Any: idem
+                filas.append(len(x))
+                return ajustar(x, y)
+
+            pipe.fit = _fit
+            return pipe
+
+        with (
+            patch.object(tech_classifier, "_make_tech_pipeline", _espia),
+            patch.object(TechnologyClassifier, "_cv_f1", return_value=(None, None)),
+        ):
+            metrics = TechnologyClassifier().train(df)
+
+        assert metrics["n_train"] == 120
+        assert filas == [120, 200, 120, 200]
 
 
 class TestLabelSources:

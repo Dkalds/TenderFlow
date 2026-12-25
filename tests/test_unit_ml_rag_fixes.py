@@ -377,6 +377,7 @@ def test_precompute_ml_tecnologias_consume_iter_por_lotes(monkeypatch: pytest.Mo
             "descripcion": "Implantación",
             "cpv": "72000000",
             "importe": 100_000.0,
+            "tecnologia": "SAP",
         }
         for i in range(1, 4)
     ]
@@ -420,6 +421,10 @@ def test_precompute_ml_tecnologias_consume_iter_por_lotes(monkeypatch: pytest.Mo
     monkeypatch.setattr(
         "db.repositories.ml_dataset.guardar_scores_tecnologia",
         lambda **kwargs: guardar_calls.append(kwargs),
+    )
+    monkeypatch.setattr(
+        "db.repositories.tecnologia_pliego.TecnologiaPliegoRepository.respuestas_llm_vigentes",
+        lambda _self, _ids: {},
     )
 
     res = precompute_ml_tecnologias(batch_size=2, force=False)
