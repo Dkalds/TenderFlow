@@ -98,13 +98,16 @@ function CifraOfertas({ licitacionId }: { licitacionId: string }) {
       value={estimacion != null ? `~${formatNumber(estimacion)}` : "—"}
       grafico={estimacion != null && segmento ? <RepartoOfertas segmento={segmento} /> : undefined}
       hint={
-        incumbente
-          ? `Contrato anterior: ${incumbente}`
-          : estimacion == null
-            ? "Sin muestra comparable"
-            : segmento
-              ? `${formatPercent(segmento.pct_oferta_unica, 0)} de parecidos, con oferta única`
-              : undefined
+        // Primero, porque cambia lo que significa la cifra: no es de parecidos.
+        estimacion != null && ofertas?.estimacion_nivel === "global"
+          ? "Media de todo el mercado"
+          : incumbente
+            ? `Contrato anterior: ${incumbente}`
+            : estimacion == null
+              ? "Sin muestra comparable"
+              : segmento
+                ? `${formatPercent(segmento.pct_oferta_unica, 0)} de parecidos, con oferta única`
+                : undefined
       }
     />
   );

@@ -1374,8 +1374,9 @@ avisaban de nada. El dueño pidió implementarla entera. Lo que cambió:
   meses del eje X salen cortos (`formatMonth(p, true)`) y las barras tienen
   un ancho máximo.
 - **Un cero no lleva tono.** Las cifras de `StatCell` solo se pintan de
-  aviso o de éxito cuando hay algo que avisar (`tablero-metricas.tsx`, y la
-  variación interanual de `tendencias-kpis.tsx`, que a 0 % no es éxito).
+  aviso o de éxito cuando hay algo que avisar (`tablero-metricas.tsx`). La
+  variación interanual de `tendencias-kpis.tsx` va sin tono mientras mezcle
+  fuentes añadidas por el camino: subir no es buena noticia del mercado.
 - **Resumen de arriba abajo.** Sin nada que cierre en 48 h, «Cierran en
   48 h» es una línea encima de «Tu día» y no un panel con un 0 de titular;
   «Tu día» sin nada pendiente es una frase con su enlace al Radar, sin
