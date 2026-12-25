@@ -396,4 +396,17 @@ describe("plazoDe", () => {
   it("el día del cierre sigue abierto hasta que acaba", () => {
     expect(plazoDe("2026-10-09", ahora)?.vencido).toBe(false);
   });
+
+  it("con la hora ya pasada, el día del cierre sigue abierto: la misma regla que la ficha pública", () => {
+    const tarde = new Date("2026-10-09T18:00:00Z");
+    expect(plazoDe("2026-10-09T12:00:00Z", tarde)).toEqual({ texto: "Plazo hasta el 9 oct 2026", vencido: false });
+    expect(plazoDe("2026-10-08T12:00:00Z", tarde)?.vencido).toBe(true);
+  });
+
+  it("el día es el de Madrid, no el de la zona del navegador", () => {
+    // Las 00:30 del 10 en Madrid son todavía las 22:30 del 9 en UTC.
+    expect(plazoDe("2026-10-09T22:30:00Z", new Date("2026-10-09T12:00:00Z"))?.texto).toBe(
+      "Plazo hasta el 10 oct 2026",
+    );
+  });
 });

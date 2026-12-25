@@ -37,8 +37,6 @@ export type NovedadesDeFicha = Schemas["NovedadesDeFicha"];
 export type TrendPoint = Schemas["TrendPoint"];
 export type TrendsResult = Schemas["TrendsResult"];
 export type HistogramBin = Schemas["HistogramBin"];
-/** El backend lo llama `OverviewResult`; el frontend histórico, `AnalyticsOverview`. */
-export type AnalyticsOverview = Schemas["OverviewResult"];
 export type ResumenHoyResult = Schemas["ResumenHoyResult"];
 export type ResumenNovedadesResult = Schemas["ResumenNovedadesResult"];
 export type TimelineScatterResult = Schemas["TimelineScatterResult"];

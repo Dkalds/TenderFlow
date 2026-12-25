@@ -21,7 +21,8 @@ import { Pencil, Trash2, X } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { PanelError, ROTULO_DATO } from "@/components/console/panel";
-import { EtiquetaChips, EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
+import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
+import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useFichaCuenta } from "@/hooks/use-cuentas";
 import { usePuedeEscribir } from "@/hooks/use-organization";

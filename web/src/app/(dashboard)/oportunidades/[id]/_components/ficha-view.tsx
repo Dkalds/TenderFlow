@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import { PursuitLoteBadge, loteEtiqueta } from "@/components/pursuits/pursuit-presenters";
 import { ChecklistGoNoGo } from "@/components/pursuits/checklist-go-no-go";
-import { EtiquetaChips, EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
+import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
+import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { Panel, PanelError, PanelLoading, PanelTabs, panelDePestana } from "@/components/console/panel";
 import {
   ScrollEdgeDelProveedor,

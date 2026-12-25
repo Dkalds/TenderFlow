@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "@/lib/api-client";
+import { apiGet, esAborto } from "@/lib/api-client";
 import type { CitaOrganizacion, OpcionesCorpus } from "@/lib/api-types";
 import {
   streamAsk,
@@ -207,7 +207,7 @@ export function useChat(opts?: { idExterno?: string; idsExternos?: string[] }): 
           sources: result.sources,
         });
       } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (esAborto(err)) return;
         if (abortRef.current !== abort) return; // superseded by a newer send
         setError(err instanceof Error ? err : new Error("Error desconocido"));
         // Drop the empty assistant placeholder so the thread stays consistent.
@@ -276,7 +276,7 @@ export function useChat(opts?: { idExterno?: string; idsExternos?: string[] }): 
         });
         actualizar({ content: result.answer, resumenMeta: result.resumenMeta, degraded: result.degraded });
       } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (esAborto(err)) return;
         if (abortRef.current !== abort) return;
         setError(err instanceof Error ? err : new Error("Error desconocido"));
         // Como en `send`: sin respuesta no queda un turno vacío. Si se estaba

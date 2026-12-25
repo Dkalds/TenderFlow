@@ -122,6 +122,27 @@ describe("SeguirBoton sobre un expediente", () => {
     );
     expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("con más de 500 favoritos, el más antiguo sigue saliendo como seguido", async () => {
+    // Como la API: del más reciente al más antiguo, 500 si no se pide `limit`.
+    const favoritos = Array.from({ length: 501 }, (_, i) => ({ id: 501 - i, id_externo: `LIC-${501 - i}` }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((...args: unknown[]) => {
+        const limit = Number(new URL(callUrl(args), "http://web").searchParams.get("limit") ?? 500);
+        return Promise.resolve(jsonResponse({ items: favoritos.slice(0, limit) }));
+      }),
+    );
+
+    render(
+      <QueryClientProvider client={crearCliente()}>
+        <SeguirBoton targetType="licitacion" targetId="LIC-1" etiqueta="Mantenimiento SAP" />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByRole("button")).not.toBeDisabled());
+    expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true");
+  });
 });
 
 describe("SeguirBoton sobre una empresa", () => {
