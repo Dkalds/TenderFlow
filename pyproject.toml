@@ -67,7 +67,7 @@ dependencies = { file = ["requirements.in"] }
 
 [tool.setuptools.packages.find]
 where = ["."]
-exclude = ["tests*", ".agents*"]
+exclude = ["tests*"]
 
 [tool.setuptools.package-data]
 shared = ["py.typed"]
@@ -78,8 +78,7 @@ services = ["plantillas_pdf/*.typ"]
 target-version = "py313"
 line-length = 100
 # Skills vendored desde skills-lock.json: código de terceros, no del proyecto.
-# `.claude/skills` y `.agents/skills` son el mismo contenido para dos herramientas.
-exclude = [".agents", ".claude/skills"]
+exclude = [".claude/skills"]
 
 [tool.ruff.lint]
 select = [
@@ -327,4 +326,4 @@ skips = [
     "B112",  # try-except-continue — aceptado en best-effort loops
     "B310",  # urllib urlopen — URLs controladas internamente
 ]
-exclude_dirs = ["tests", ".agents", ".venv"]
+exclude_dirs = ["tests", ".venv"]

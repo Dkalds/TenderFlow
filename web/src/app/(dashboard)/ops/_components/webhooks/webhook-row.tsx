@@ -69,6 +69,18 @@ export function WebhookRow({ webhook, editable }: { webhook: WebhookAmpliado; ed
           <h3 className="text-tf-body font-semibold">{webhook.name}</h3>
           <p className="text-muted-foreground mt-1 truncate font-mono text-tf-meta">{webhook.url}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {/* En lectura no hay interruptor que diga si está encendido, y la
+                lista global mezcla organizaciones: las dos cosas van escritas. */}
+            {!editable && (
+              <Badge variant={webhook.active ? "success" : "neutral"} size="sm">
+                {webhook.active ? "Activo" : "Desactivado"}
+              </Badge>
+            )}
+            {!editable && webhook.organization_name && (
+              <Badge variant="neutral" size="sm">
+                {webhook.organization_name}
+              </Badge>
+            )}
             <Badge variant="outline" size="sm">
               {FORMATO_LABEL[formato] ?? formato}
             </Badge>

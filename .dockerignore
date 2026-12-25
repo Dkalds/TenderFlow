@@ -46,8 +46,7 @@ docs/
 test_results.txt
 _test_summary.txt
 
-# OpenCode / agentes / secretos / dev containers
-.agents/
+# Caché de tests, secretos y tooling
 .hypothesis/
 .secrets.baseline
 Makefile
@@ -76,6 +75,4 @@ node_modules/
 # `.github/workflows/**` es justo donde viven los nombres de los secretos.
 .github/
 .claude/
-.codex/
-.opencode/
 .devcontainer/

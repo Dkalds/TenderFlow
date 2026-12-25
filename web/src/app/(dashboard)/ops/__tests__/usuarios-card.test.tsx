@@ -29,14 +29,14 @@ const USUARIOS = respuestaDeContrato("/api/v1/admin/users");
 // La sesión es la de yo@tf.es: `user_id` llega como número, igual que `id` en la lista.
 const YO = respuestaDeContrato("/api/v1/auth/me");
 
-function montar() {
+function montar(usuarios: unknown = USUARIOS) {
   const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
     const url = callUrl(call);
     if (url.startsWith("/api/v1/auth/me")) {
       return Promise.resolve(jsonResponse(YO));
     }
     if (callMethod(call) !== "GET") return Promise.resolve(jsonResponse({ status: "ok" }));
-    return Promise.resolve(jsonResponse(USUARIOS));
+    return Promise.resolve(jsonResponse(usuarios));
   });
   vi.stubGlobal("fetch", fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -137,5 +137,50 @@ describe("UsuariosCard", () => {
     expect(JSON.parse(String((escrituras(fetchMock)[0][1] as RequestInit).body))).toEqual({
       action: "reactivate",
     });
+  });
+
+  it("anonimizar solo se ofrece sobre una cuenta desactivada, y avisa de que no se deshace", async () => {
+    const fetchMock = montar();
+    const ana = await fila("ana@tf.es");
+    const baja = await fila("baja@tf.es");
+
+    expect(within(ana).queryByRole("button", { name: /Anonimizar/ })).not.toBeInTheDocument();
+    fireEvent.click(within(baja).getByRole("button", { name: "Anonimizar a baja@tf.es" }));
+    expect(within(baja).getByText(/no se puede deshacer/)).toBeInTheDocument();
+    expect(escrituras(fetchMock)).toHaveLength(0);
+
+    fireEvent.click(within(baja).getByRole("button", { name: "Confirmar: anonimizar a baja@tf.es" }));
+    await waitFor(() => expect(escrituras(fetchMock)).toHaveLength(1));
+    expect(JSON.parse(String((escrituras(fetchMock)[0][1] as RequestInit).body))).toEqual({
+      action: "anonymize",
+    });
+  });
+
+  it("una cuenta anonimizada se nombra por su número y no ofrece acciones", async () => {
+    montar([
+      { ...(USUARIOS as object[])[2], id: 8, email: null, display_name: null },
+    ]);
+
+    const anonima = await fila("Cuenta anonimizada #8");
+    expect(within(anonima).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("dice con qué entra cada persona", async () => {
+    montar();
+
+    expect(within(await fila("ana@tf.es")).getByText("Google")).toBeInTheDocument();
+    expect(within(await fila("yo@tf.es")).getByText("Contraseña")).toBeInTheDocument();
+  });
+
+  it("busca por correo o por nombre", async () => {
+    montar();
+    await fila("ana@tf.es");
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ANA" } });
+    expect(screen.getByText("ana@tf.es")).toBeInTheDocument();
+    expect(screen.queryByText("yo@tf.es")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nadie" } });
+    expect(screen.getByText("Nadie coincide con la búsqueda.")).toBeInTheDocument();
   });
 });

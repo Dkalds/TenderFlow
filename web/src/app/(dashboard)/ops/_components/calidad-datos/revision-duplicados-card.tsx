@@ -17,16 +17,17 @@
  * administradores.
  */
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
-import { formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
+import { formatCurrency, formatDate, formatPercent } from "@/lib/utils";
 import { useDuplicadosPendientes, useResolverDuplicado } from "../../_hooks/use-revision";
+import { AvisoRecorte, InsigniaPendientes } from "../cola";
 
 type Par = Schemas["DuplicadoPendiente"];
 type Decision = "mismo" | "distinto";
@@ -59,7 +60,14 @@ function Lado({
       <p className="text-tf-body font-medium">{titulo ?? "Sin título"}</p>
       <p className="truncate text-tf-meta text-muted-foreground">{organo ?? "Órgano sin informar"}</p>
       <p className="text-tf-meta text-muted-foreground">
-        <span className="font-mono">{id}</span> · {fuente ?? "fuente desconocida"} · {formatDate(fecha)} ·{" "}
+        {/* Las dos fichas, a un clic: es donde se ve si son el mismo contrato. */}
+        <Link
+          href={`/detalle?lic=${encodeURIComponent(id)}`}
+          className="font-mono break-all underline decoration-divider underline-offset-4 hover:text-foreground"
+        >
+          {id}
+        </Link>{" "}
+        · {fuente ?? "fuente desconocida"} · {formatDate(fecha)} ·{" "}
         {formatCurrency(importe)}
       </p>
     </div>
@@ -81,13 +89,7 @@ export function RevisionDuplicadosCard() {
       <PanelTitle
         as="h2"
         title="Duplicados por decidir"
-        actions={
-          data?.total != null ? (
-            <Badge variant={data.total > 0 ? "warning" : "neutral"} size="sm">
-              {formatNumber(data.total)} pendientes
-            </Badge>
-          ) : null
-        }
+        actions={<InsigniaPendientes n={data?.total} />}
       />
       <p className="mb-3 max-w-prose text-tf-meta text-muted-foreground">
         Pares que parecen el mismo contrato publicado dos veces. Mientras no se decide, el segundo no sale en los
@@ -174,6 +176,7 @@ export function RevisionDuplicadosCard() {
           })}
         </ul>
       )}
+      <AvisoRecorte mostrados={items.length} total={data?.total} nota="Al decidir, entran las siguientes." />
     </Panel>
   );
 }

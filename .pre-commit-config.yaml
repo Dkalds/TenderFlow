@@ -2,22 +2,22 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
-      # impeccable va vendored byte a byte en cuatro árboles y su hash vive en
-      # skills-lock.json (`harnessVariants`): reescribirlo rompería ese hash y
+      # impeccable va vendored byte a byte y su hash vive en
+      # skills-lock.json (`verifiedHash`): reescribirlo rompería ese hash y
       # divergiría del upstream en la próxima reinstalación.
       - id: trailing-whitespace
         args: ["--markdown-linebreak-ext=md"]
-        exclude: '^(graphify-out/|\.(claude|agents|github|opencode)/skills/impeccable/)'
+        exclude: '^(graphify-out/|\.claude/skills/impeccable/)'
       - id: end-of-file-fixer
-        exclude: '^(graphify-out/|\.(claude|agents|github|opencode)/skills/impeccable/)'
+        exclude: '^(graphify-out/|\.claude/skills/impeccable/)'
       - id: check-yaml
       - id: check-toml
       - id: check-merge-conflict
       - id: check-added-large-files
         args: ["--maxkb=1024"]
         # El índice de fuentes de impeccable (~1,1 MB) lo lee su binario y viene
-        # vendored tal cual en cada árbol de skills; el binario no se versiona.
-        exclude: '^\.(claude|agents|github|opencode)/skills/impeccable/scripts/data/font-index\.json$'
+        # vendored tal cual; el binario no se versiona.
+        exclude: '^\.claude/skills/impeccable/scripts/data/font-index\.json$'
       - id: detect-private-key
       - id: mixed-line-ending
         args: ["--fix=lf"]
@@ -69,7 +69,7 @@ repos:
         entry: python scripts/check_agent_docs.py
         language: system
         pass_filenames: false
-        files: '^(AGENTS\.md|CLAUDE\.md|web/AGENTS\.md|Makefile|skills-lock\.json|\.github/copilot-instructions\.md|docs/(AGENT_PLAYBOOK|windows-happy-path)\.md|\.claude/(settings\.json|commands/.*|skills/.*|hooks/.*)|\.agents/.*|\.codex/.*|\.opencode/.*)$'
+        files: '^(AGENTS\.md|CLAUDE\.md|web/AGENTS\.md|Makefile|skills-lock\.json|docs/(AGENT_PLAYBOOK|windows-happy-path)\.md|\.claude/(settings\.json|commands/.*|skills/.*|hooks/.*|rules/.*)|\.(agents|codex|opencode)/.*|\.github/(agents|hooks|skills)/.*|\.github/copilot-instructions\.md)$'
 
   - repo: local
     hooks:
@@ -88,20 +88,19 @@ repos:
         args:
           - "--ignore-words=.codespell-ignore-words.txt"
           - "--skip=*.lock,*.min.js,*.svg,.git,.venv,data,node_modules,.secrets.baseline,*.json,docs/adr/*,docs/rfc/*,db/alembic/versions/*,graphify-out/*"
-        exclude: '^(tests/fixtures/|\.agents/|\.claude/skills/|\.github/skills/|\.opencode/skills/|requirements.*\.txt$)'
+        exclude: '^(tests/fixtures/|\.claude/skills/|requirements.*\.txt$)'
 
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.5.0
     hooks:
       - id: detect-secrets
         args: ["--baseline", ".secrets.baseline"]
-        # Los árboles de skills (.claude/skills/, .agents/skills/) se excluyen por
-        # el mismo motivo que en codespell más arriba: es documentación vendored
+        # Los skills (.claude/skills/) se excluyen por el mismo motivo que en
+        # codespell más arriba: es documentación vendored
         # instalada desde skills-lock.json, no fuente del proyecto. Sus ejemplos
         # (`hashed_password="hashed"`, DSNs de tutorial) sólo generan falsos
         # positivos, y un `pragma` inline se perdería al reinstalar el skill.
-        # gitleaks sigue escaneando esas rutas sin exclusiones.
-        exclude: "^(\\.secrets\\.baseline|tests/fixtures/.*|graphify-out/.*|web/public/locales/.*|skills-lock\\.json|\\.claude/skills/.*|\\.agents/skills/.*)$"
+        exclude: "^(\\.secrets\\.baseline|tests/fixtures/.*|graphify-out/.*|web/public/locales/.*|skills-lock\\.json|\\.claude/skills/.*)$"
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1

@@ -19,13 +19,13 @@
 import { useState } from "react";
 
 import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
-import { formatNumber, formatPercent } from "@/lib/utils";
+import { formatPercent } from "@/lib/utils";
 import { useOrganosPendientes, useResolverOrgano } from "../../_hooks/use-revision";
+import { AvisoRecorte, InsigniaPendientes } from "../cola";
 
 type Pendiente = Schemas["OrganoPendiente"];
 type Decision = "fusionar" | "separar";
@@ -48,13 +48,7 @@ export function RevisionOrganosCard() {
       <PanelTitle
         as="h2"
         title="Órganos por decidir"
-        actions={
-          data?.total != null ? (
-            <Badge variant={data.total > 0 ? "warning" : "neutral"} size="sm">
-              {formatNumber(data.total)} pendientes
-            </Badge>
-          ) : null
-        }
+        actions={<InsigniaPendientes n={data?.total} />}
       />
       <p className="mb-3 max-w-prose text-tf-meta text-muted-foreground">
         Nombres de órgano que se parecen a uno conocido. Hasta que se decide, sus licitaciones se quedan sin órgano
@@ -130,6 +124,7 @@ export function RevisionOrganosCard() {
           })}
         </ul>
       )}
+      <AvisoRecorte mostrados={items.length} total={data?.total} nota="Al decidir, entran los siguientes." />
     </Panel>
   );
 }

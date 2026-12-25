@@ -87,6 +87,18 @@ export function useResolverOrgano() {
   });
 }
 
+/** Lo que los usuarios han marcado como mal desde una ficha, lo último primero. */
+export function useReportesRecibidos() {
+  return useQuery<Schemas["ReportesRecibidos"]>({
+    queryKey: adminKeys.revision.reportes,
+    queryFn: () =>
+      apiGet("/api/v1/admin/revision/reportes", {
+        params: { query: { limit: LIMITE_COLA } },
+      }) as Promise<Schemas["ReportesRecibidos"]>,
+    meta: META_ERROR_EN_LINEA,
+  });
+}
+
 export function useVerdadDominio() {
   return useQuery<VerdadDominio>({
     queryKey: adminKeys.revision.verdad,

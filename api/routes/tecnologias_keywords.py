@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from api.concurrency import run_db
-from api.routes.dual_auth import require_admin, require_any_auth
+from api.routes.dual_auth import id_del_actor, require_admin, require_any_auth
 from db.audit import log_event
 from db.repositories.tecnologias_keywords import (
     VENTANA_IMPACTO_DIAS,
@@ -143,6 +143,7 @@ async def put_keyword(
         log_event,
         event_type=TECNOLOGIAS_KEYWORD_ADDED,
         actor=str(admin.get("user_id", "")),
+        user_id=id_del_actor(admin),
         resource=f"tecnologia:{body.tecnologia}",
         detail={
             "keyword": str(body.keyword),
@@ -174,6 +175,7 @@ async def delete_keyword(
         log_event,
         event_type=TECNOLOGIAS_KEYWORD_REMOVED,
         actor=str(admin.get("user_id", "")),
+        user_id=id_del_actor(admin),
         resource=f"tecnologia:{tecnologia}",
         detail={
             "keyword": keyword,
@@ -199,6 +201,7 @@ async def post_sembrar(
         log_event,
         event_type=TECNOLOGIAS_KEYWORD_SEEDED,
         actor=str(admin.get("user_id", "")),
+        user_id=id_del_actor(admin),
         resource="tecnologias_keywords",
         detail={"insertadas": insertadas},
     )

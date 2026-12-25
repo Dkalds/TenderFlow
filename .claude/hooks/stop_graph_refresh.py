@@ -1,7 +1,7 @@
 """Stop: refresca el grafo de graphify en segundo plano si quedó marcado como viejo.
 
 `pretooluse_edit_stale.py` deja `graphify-out/.graph_stale` al editar un `.py`,
-y el paso de después de editar (AGENTS.md §5, «graphify update .») dependía de
+y el paso de después de editar (`graphify update .`) dependía de
 acordarse: en la sesión del PR #650 no se hizo y el grafo se quedó tres días por
 detrás. Ahora, al acabar cada turno con la marca puesta, este hook lanza
 `graphify update .` en un proceso aparte (tarda ~90 s y no puede retener el

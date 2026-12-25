@@ -486,6 +486,13 @@ class WebhookOut(BaseModel):
     formato: Formato = "json"
 
 
+class WebhookGlobalOut(WebhookOut):
+    """Webhook visto desde ``/ops``: de cualquier organización, con su nombre."""
+
+    #: ``None`` en los globales, que no tienen organización.
+    organization_name: str | None = None
+
+
 class WebhookPingResult(BaseModel):
     """Entrega de prueba; los campos son condicionales según el fallo."""
 
@@ -519,7 +526,7 @@ async def list_all(
 )
 async def list_global(
     _ctx: Principal = Depends(require_admin),
-) -> list[WebhookOut]:
+) -> list[WebhookGlobalOut]:
     """Todos los webhooks, de cualquier organización y sin dueño.
 
     Es la vista que se queda en ``/ops`` cuando la gestión por equipo se muda a
@@ -527,7 +534,7 @@ async def list_global(
     integraciones globales (las anteriores a ``v108``, que no tienen
     organización) y el estado agregado de entregas.
     """
-    return [WebhookOut.model_validate(row) for row in await run_db(_repo.list_all)]
+    return [WebhookGlobalOut.model_validate(row) for row in await run_db(_repo.list_all)]
 
 
 @router.get(
