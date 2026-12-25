@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
+
 import services.analytics.scoring_signals as sig_mod
 from services._data_cache import _DEFAULT_TTL, _DEGRADED_TTL, SignalAwareCache
 from services.analytics.scoring_signals import (
@@ -35,6 +37,12 @@ from services.analytics.scoring_signals import (
 # Forma de lo que devuelve ``AggregateRepository.competencia_ofertas_por_cpv4``:
 # (filas cpv4/media_ofertas, media global de fallback).
 _AGREGADO = ([{"cpv4": "7220", "media_ofertas": 4.5}, {"cpv4": "3020", "media_ofertas": 2.0}], 3.1)
+
+
+@pytest.fixture(autouse=True)
+def _sin_precalculo(monkeypatch):
+    """Estos tests son del camino en vivo: el precalculado se prueba contra la BD."""
+    monkeypatch.setattr(sig_mod, "read_competencia_snapshot", lambda: None)
 
 
 def _patch_agregado(**kwargs):

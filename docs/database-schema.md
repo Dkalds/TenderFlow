@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-02
+Generado: 2026-12-25
 
-Revisión Alembic aplicada: `v197_domain_event_dispatches_lease`.
+Revisión Alembic aplicada: `v199_lic_analitica_id_externo`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -2056,7 +2056,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, event_type)`
 | Vista materializada | Índices |
 |---|---|
 | `empresas_agregados` | `idx_empresas_agregados_contratos`, `idx_empresas_agregados_importe`, `uq_empresas_agregados_empresa` (único) |
-| `licitaciones_canonicas` | `idx_licitaciones_canonicas_ccaa`, `idx_licitaciones_canonicas_cpv`, `idx_licitaciones_canonicas_fecha_pub`, `uq_licitaciones_canonicas_id_externo` (único) |
+| `licitaciones_canonicas` | `idx_licitaciones_canonicas_ccaa`, `idx_licitaciones_canonicas_cpv`, `idx_licitaciones_canonicas_fecha_pub`, `idx_licitaciones_canonicas_organo`, `uq_licitaciones_canonicas_id_externo` (único) |
 
 ## Vistas
 
