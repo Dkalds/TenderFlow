@@ -27,6 +27,8 @@ fila entra, sale ni cambia de canónica.
 slug y devuelve ya ordenado por fecha. ``idx_lic_organo_slug`` (``v195``) servía
 eso mismo sobre la tabla; se conserva porque el código anterior lo sigue usando
 hasta que se despliega el nuevo.
+shortcut: ``idx_lic_organo_slug`` queda sin lecturas, retirarlo en una revisión
+posterior cuando el código nuevo esté en producción.
 
 Cómo: construir y permutar, idéntico a ``v196``. El código anterior funciona con
 la vista nueva, que solo tiene columnas de más.

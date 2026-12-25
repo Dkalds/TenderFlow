@@ -756,10 +756,11 @@ class PublicoRepository:
         """
         condiciones, params = self._filtros(ccaa_slug, cpv_prefijo, organo_slug)
 
-        # Sin el JOIN de `listar`: filtros y universo salen de la vista, que es
-        # lo que hace que `total` y las páginas no discrepen. Una fila borrada
-        # de `licitaciones` se sigue contando hasta el siguiente refresco, igual
-        # que ya hacen los totales de los hubs.
+        # Sin el JOIN de `listar`, que aquí solo costaría tiempo: filtros y
+        # universo salen de la vista. La única diferencia posible es una fila
+        # borrada de `licitaciones` (purga, re-key): `total` la cuenta y
+        # `listar` no la trae hasta el siguiente refresco, como ya pasaba con
+        # los totales de los hubs.
         where = f" WHERE {' AND '.join(condiciones)}" if condiciones else ""
         sql = f"SELECT COUNT(*) FROM {VISTA_CANONICAS} c{where}"
 

@@ -11,12 +11,12 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from db.database import connect
-from db.repositories.publico import VISTA_CANONICAS
+from db.repositories.publico import PublicoRepository
 
 _VERSIONES = Path(__file__).resolve().parents[1] / "db" / "alembic" / "versions"
 
@@ -79,15 +79,18 @@ def test_fuera_de_postgres_no_emite_nada() -> None:
 
 @pytest.mark.usefixtures("tmp_db")
 def test_la_pagina_de_un_organo_recorre_su_indice_ya_ordenada() -> None:
-    """Sin ``Sort``: el índice da el orden, y ``LIMIT`` corta en la primera página."""
-    sql = (
-        f"EXPLAIN SELECT c.id_externo FROM {VISTA_CANONICAS} c "  # noqa: S608
-        "WHERE c.organo_slug = %s "
-        "ORDER BY c.fecha_publicacion DESC NULLS LAST, c.id_externo LIMIT 25"
-    )
+    """Sin ``Sort``: el índice da el orden, y ``LIMIT`` corta en la primera página.
+
+    Se explica la consulta que emite ``listar``, no una copia. Con la base vacía
+    el planificador elegiría otra cosa; apagar las alternativas deja solo ver si
+    el filtro y el orden casan con el índice.
+    """
     with connect() as c:
-        c.execute("SET LOCAL enable_seqscan = off")
-        c.execute("SET LOCAL enable_bitmapscan = off")
-        plan = "\n".join(str(f[0]) for f in c.execute(sql, ("ayuntamiento-de-x",)).fetchall())
+        espia = MagicMock(wraps=c)
+        PublicoRepository().listar(organo_slug="ayuntamiento-de-x", limite=25, conn=espia)
+        sql, params = espia.execute.call_args.args
+        for camino in ("seqscan", "bitmapscan", "hashjoin", "mergejoin"):
+            c.execute(f"SET LOCAL enable_{camino} = off")
+        plan = "\n".join(str(f[0]) for f in c.execute("EXPLAIN " + sql, params).fetchall())
     assert "idx_licitaciones_canonicas_organo" in plan
     assert "Sort" not in plan

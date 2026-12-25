@@ -121,3 +121,19 @@ def test_database_signal_is_visible_without_shared_filesystem(tmp_db, tmp_path):
         assert get_signal_timestamp() > 0.0
 
     _reset_signal_poll_cache()
+
+
+def test_un_sondeo_en_curso_no_hace_esperar_a_los_demas(monkeypatch):
+    """Con una base lenta, los aciertos de caché siguen con la última marca conocida."""
+    from db import cache_signal
+
+    monkeypatch.setattr(cache_signal, "_database_signal_enabled", lambda: True)
+    monkeypatch.setattr(cache_signal, "_shared_signal_ts", 42.0)
+    # Vencido: tocaría sondear, pero otro hilo ya tiene el lock.
+    monkeypatch.setattr(cache_signal, "_shared_last_poll", time.monotonic() - 60)
+    with (
+        cache_signal._shared_signal_lock,
+        patch("db.events.get_latest_cache_invalidation_timestamp") as consulta,
+    ):
+        assert cache_signal._get_shared_signal_timestamp() == 42.0
+    consulta.assert_not_called()

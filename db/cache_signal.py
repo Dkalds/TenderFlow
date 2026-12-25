@@ -80,7 +80,12 @@ def _get_shared_signal_timestamp() -> float:
     if now - _shared_last_poll < _SHARED_POLL_INTERVAL_SECONDS:
         return _shared_signal_ts
 
-    with _shared_signal_lock:
+    # Si otro hilo ya está sondeando, basta la última marca conocida: esperarlo
+    # pondría en cola los aciertos de caché detrás de una base lenta. Solo se
+    # espera la primera vez, cuando aún no hay ninguna.
+    if not _shared_signal_lock.acquire(blocking=_shared_last_poll == float("-inf")):
+        return _shared_signal_ts
+    try:
         now = time.monotonic()
         if now - _shared_last_poll < _SHARED_POLL_INTERVAL_SECONDS:
             return _shared_signal_ts
@@ -93,6 +98,8 @@ def _get_shared_signal_timestamp() -> float:
         finally:
             _shared_last_poll = now
         return _shared_signal_ts
+    finally:
+        _shared_signal_lock.release()
 
 
 def _record_shared_signal(timestamp: float) -> None:

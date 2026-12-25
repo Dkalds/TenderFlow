@@ -35,7 +35,6 @@ from api.concurrency import run_db
 from api.identidad import id_vigente
 from api.routes.dual_auth import id_del_actor, require_admin
 from db.audit import log_event
-from db.cache_signal import signal_cache_invalidation
 from db.repositories.dedupe import pendientes_count, pendientes_de_revision, resolver_pendiente
 from db.repositories.organos import listar_pendientes, revision_pendiente_count
 from observability.logging import get_logger
@@ -188,12 +187,8 @@ def _invalidar_calidad() -> None:
     seguiría viendo el número de antes hasta que caducara la caché, y no
     sabría si su decisión se aplicó. Usa el índice secundario O(K) y respeta
     el cortacircuitos si Redis está caído.
-
-    La señal hace lo mismo con los agregados que se guardan hasta la siguiente
-    ingesta: confirmar un duplicado o fusionar un órgano cambia sus cifras.
     """
     invalidate_function("analytics", _FUNCION_CALIDAD)
-    signal_cache_invalidation()
 
 
 # ---------------------------------------------------------------------------
