@@ -49,6 +49,7 @@ despertar a alguien por un número que ningún usuario ve.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any, Literal
 
@@ -66,6 +67,9 @@ _MIN_EVALUADAS = 30
 # La cobertura empírica puede degradarse hasta estos puntos antes de alertar.
 _COBERTURA_WARN = 0.65  # < nominal - 0.15
 _COBERTURA_CRIT = 0.50  # < nominal - 0.30
+# Lo que la mediana y la cola superior pueden desviarse de su nominal antes de
+# avisar. Con pocos pares manda el ruido de muestreo (dos errores estándar).
+_TOLERANCIA_FRACCION = 0.05
 
 Granularidad = Literal["expediente", "lote"]
 
@@ -117,6 +121,34 @@ def _regimen_a_juzgar(
     if bloque.get("n", 0) >= _MIN_EVALUADAS and bloque.get("cobertura") is not None:
         return regimen or "total", float(bloque["cobertura"])
     return "total", cobertura_total
+
+
+def _motivos_sesgo(bloque: Mapping[str, Any]) -> dict[str, str]:
+    """Desvíos que la cobertura total no ve: mediana descentrada y cola superior.
+
+    Un intervalo puede cubrir su 80 % y fallar siempre hacia el mismo lado: con
+    masa en 0 por abajo sobra cobertura, y tapa que por arriba falte. Quien puja
+    con un p50 corto pierde, así que el aviso no puede esperar a que la
+    cobertura baje del umbral.
+
+    La mediana se juzga por la fracción de bajas a cada lado de p50, no por el
+    error medio firmado: la baja es asimétrica y ese error sale positivo incluso
+    con la mediana exacta.
+    """
+    n = int(bloque.get("n") or 0)
+    motivos: dict[str, str] = {}
+    if n < _MIN_EVALUADAS:
+        return motivos
+    for clave, medida, nominal, texto in (
+        ("p50_corto", "sobre_p50", 0.5, "bajas por encima de p50"),
+        ("p50_largo", "bajo_p50", 0.5, "bajas por debajo de p50"),
+        ("cola_superior", "fallo_superior", (1 - _COBERTURA_NOMINAL) / 2, "bajas sobre p90"),
+    ):
+        observado = bloque.get(medida)
+        tolerancia = max(_TOLERANCIA_FRACCION, 2 * math.sqrt(nominal * (1 - nominal) / n))
+        if observado is not None and observado > nominal + tolerancia:
+            motivos[clave] = f"{observado:.0%} de {texto} vs {nominal:.0%} nominal"
+    return motivos
 
 
 def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA) -> dict[str, Any]:
@@ -184,6 +216,9 @@ def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA
             severity = "warn"
         else:
             severity = "ok"
+        sesgos = _motivos_sesgo(medido if juzgado == "total" else por_regimen[juzgado])
+        if sesgos and severity == "ok":
+            severity = "warn"
 
         resultado: dict[str, Any] = {
             "status": severity,
@@ -195,6 +230,8 @@ def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA
             "granularidad": granularidad,
             "regimen_servido": regimen,
             "severidad_sobre": juzgado,
+            "cobertura_juzgada": cobertura_juzgada,
+            "motivos": list(sesgos.values()),
             "por_regimen": por_regimen,
         }
         if granularidad == "lote":
@@ -208,16 +245,23 @@ def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA
             try:
                 from observability.alerts import COOLDOWN_MONITOR_DIARIO_S, notify
 
+                detalle = "; ".join(
+                    [
+                        f"cubre {cobertura_juzgada:.0%} vs {_COBERTURA_NOMINAL:.0%} nominal",
+                        *sesgos.values(),
+                    ]
+                )
                 notify(
                     "warn" if severity == "warn" else "error",
-                    f"Calibración degradada: {_ETIQUETA_REGIMEN[juzgado]} cubre "
-                    f"{cobertura_juzgada:.0%} vs {_COBERTURA_NOMINAL:.0%} nominal",
+                    f"Calibración degradada: {_ETIQUETA_REGIMEN[juzgado]} {detalle}",
                     f"n={n} mae_p50={mae} sesgo_p50={sesgo} regimen_servido={regimen}",
                     # La misma cobertura baja de ayer era un WARN diario. La
                     # clave lleva lo que cambia el diagnóstico —severidad,
-                    # régimen servido y régimen juzgado— para que una escalada
-                    # o activar un modelo avisen al momento.
-                    dedup_key=f"ml_calibracion_baja:{severity}:{regimen or 'na'}:{juzgado}",
+                    # régimen servido, régimen juzgado y qué se desvió— para que
+                    # una escalada o activar un modelo avisen al momento.
+                    dedup_key=":".join(
+                        ["ml_calibracion_baja", severity, regimen or "na", juzgado, *sesgos]
+                    ),
                     cooldown_s=COOLDOWN_MONITOR_DIARIO_S,
                 )
             except Exception:  # canal de alertas opcional
@@ -362,11 +406,15 @@ def calibracion_sombra(puntuado: Mapping[str, object] | None = None) -> dict[str
 _EstadoPublico = Literal["ok", "degradado", "insuficiente"]
 
 
-def _estado_publico(status: object) -> _EstadoPublico:
-    if status == "ok":
-        return "ok"
-    if status in ("warn", "crit"):
-        return "degradado"
+def _estado_publico(resultado: Mapping[str, Any]) -> _EstadoPublico:
+    """Estado de la **cobertura**, que es lo que la pantalla explica.
+
+    Un ``warn`` por mediana o cola superior (:func:`_motivos_sesgo`) es para el
+    operador: con la cobertura en su sitio, «degradado» diría al usuario que el
+    intervalo cubre menos de lo que indica, y no es verdad.
+    """
+    if resultado.get("status") in ("ok", "warn", "crit"):
+        return "degradado" if resultado["cobertura_juzgada"] < _COBERTURA_WARN else "ok"
     # "sin_datos" | "error" -- ambos son "no hay señal fiable todavía"
     return "insuficiente"
 
@@ -481,7 +529,7 @@ def calibracion_baja_dto(incluir_lote: bool = False) -> CalibracionBajaDTO:
     if incluir_lote:
         crudo_lote = comprobar_calibracion_baja("lote")
         por_lote = CalibracionPorLoteDTO(
-            estado=_estado_publico(crudo_lote.get("status")),
+            estado=_estado_publico(crudo_lote),
             cobertura=crudo_lote.get("cobertura"),
             mae_p50=crudo_lote.get("mae_p50"),
             sesgo_p50=crudo_lote.get("sesgo_p50"),
@@ -492,7 +540,7 @@ def calibracion_baja_dto(incluir_lote: bool = False) -> CalibracionBajaDTO:
     por_regimen = raw.get("por_regimen") or {}
     regimen = raw.get("regimen_servido")
     return CalibracionBajaDTO(
-        estado=_estado_publico(raw.get("status")),
+        estado=_estado_publico(raw),
         cobertura=raw.get("cobertura"),
         mae_p50=raw.get("mae_p50"),
         sesgo_p50=raw.get("sesgo_p50"),

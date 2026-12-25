@@ -323,6 +323,13 @@ BASE_MIXTA = "mixta"
 #: 100 € hundió la baja media de una empresa a -1.692 %.
 TOLERANCIA_SOBRECOSTE = 1.5
 
+#: Fracción del presupuesto por debajo de la cual lo adjudicado no es un total
+#: sino un **precio unitario** (la tarifa por hora de un acuerdo marco contra el
+#: presupuesto de cuatro años): la «baja» sale del 95 % o más y no describe una
+#: puja. Entre el 80 % y el 95 % la distribución es rala y continua; el pico
+#: está pegado al 100 %.
+SUELO_PRECIO_UNITARIO = 0.05
+
 # Para comparar una fila de adjudicación contra su presupuesto real (el del
 # lote, no el del expediente completo). Antes de v65_lotes, comparar un lote
 # contra l.importe sobreestimaba sistemáticamente la baja de cualquier

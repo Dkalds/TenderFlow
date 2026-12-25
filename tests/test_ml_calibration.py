@@ -87,6 +87,49 @@ def test_intervalos_sobreconfiados_alertan(db, monkeypatch):
     assert alertas, "una calibración degradada debe disparar alerta"
 
 
+def test_un_p50_corto_con_buena_cobertura_tambien_alerta(db, monkeypatch):
+    """La cobertura total (87 %) está bien, pero el intervalo falla siempre por
+    arriba y casi todas las bajas superan p50: es lo que pasaba en producción."""
+    alertas = []
+    import observability.alerts as alerts_mod
+
+    monkeypatch.setattr(
+        alerts_mod,
+        "notify",
+        lambda level, title, body="", **kw: alertas.append((level, title, kw["dedup_key"])),
+    )
+    with db.connect() as c:
+        for i in range(160):
+            # 1 de cada 8 por encima de p90, 5 de 8 entre p50 y p90, 2 por debajo.
+            real = {0: 0.35, 1: 0.15, 2: 0.15}.get(i % 8, 0.25)
+            _sembrar_par(c, f"S{i}", 100_000.0, real, 0.10, 0.20, 0.30)
+
+    res = comprobar_calibracion_baja()
+
+    assert res["cobertura"] == pytest.approx(0.875)
+    assert res["status"] == "warn"
+    [(nivel, titulo, clave)] = alertas
+    assert nivel == "warn"
+    assert "75% de bajas por encima de p50" in titulo
+    # 12,5 % sobre p90 no pasa la tolerancia: solo se avisa de la mediana.
+    assert clave.endswith(":p50_corto")
+    # La pantalla explica «degradado» como falta de cobertura, y no falta.
+    assert calibracion_baja_dto().estado == "ok"
+
+
+def test_la_cola_superior_alerta_por_su_cuenta(db):
+    with db.connect() as c:
+        for i in range(160):
+            # Mediana centrada (mitad y mitad) y un 25 % por encima de p90.
+            real = 0.40 if i % 4 == 0 else (0.25 if i % 4 == 1 else 0.15)
+            _sembrar_par(c, f"C{i}", 100_000.0, real, 0.10, 0.20, 0.30)
+
+    res = comprobar_calibracion_baja()
+
+    assert res["status"] == "warn"
+    assert res["motivos"] == ["25% de bajas sobre p90 vs 10% nominal"]
+
+
 def test_multilote_no_infla_la_cobertura(db):
     """Un expediente multi-lote cuenta como UN par y usa la baja agregada.
 

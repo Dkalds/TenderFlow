@@ -26,6 +26,13 @@ en entrenamiento y en scoring—: son dos preguntas distintas. El ancla dice
 publicación respondía a la segunda con la primera y le daba al modelo bajas que
 todavía no habían ocurrido.
 
+Validación y calibración usan solo expedientes **abiertos al publicarse**
+(:func:`_abiertas_al_publicar`), que son los que se puntúan. El train los usa
+todos: los publicados ya adjudicados no describen lo que se sirve, pero quitarlos
+no mejora el error (medido el 2026-12-25 sobre una muestra del 37 % de los pares,
+igual que bajarles el peso o añadir más medias históricas de competencia; lo que
+sí ayudaría, el número de ofertas del propio expediente, no existe al predecir).
+
 **Criterio de honestidad del RFC**: si el MAE(p50) no mejora el baseline ≥10%
 relativo, la versión se registra pero NO se activa, y el serving sigue siendo
 el baseline.
@@ -66,8 +73,8 @@ import math
 import random
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -535,6 +542,21 @@ def _fecha_label(fila: FilaDataset, fechas_label: Mapping[str, str]) -> datetime
     return _fecha_dt(fechas_label.get(fila.licitacion_id) or fila.fecha)
 
 
+def _abiertas_al_publicar(
+    filas: list[FilaDataset], fechas_label: Mapping[str, str]
+) -> list[FilaDataset]:
+    """Las filas que el batch habría puntuado: aún sin adjudicar al publicarse.
+
+    Dos de cada tres expedientes del dataset aparecen publicados ya adjudicados
+    (negociados, menores, anuncios de formalización). Su baja media es la mitad
+    que la de los que se publican abiertos, y el scoring no los ve nunca. Sirven
+    para entrenar, pero medir o calibrar con ellos describe otra población: el
+    intervalo salía bien calibrado aquí y dejaba fuera por arriba un 16 % en
+    producción, con un 10 % nominal.
+    """
+    return [f for f in filas if _fecha_label(f, fechas_label) > _fecha_dt(f.fecha)]
+
+
 def filtrar_fechas_invalidas(filas: list[FilaDataset]) -> tuple[list[FilaDataset], int]:
     """Descarta las filas cuya fecha no es parseable. Devuelve ``(filas, n)``.
 
@@ -599,15 +621,17 @@ def _split_temporal(
 
     Mismo criterio asimétrico que :func:`_folds_rolling`: el train se filtra por
     la fecha en la que la etiqueta pasó a ser observable y el valid por el ancla
-    de features.
+    de features, solo con filas de la población servida.
     """
     corte = _fecha_dt(filas[-1].fecha) - timedelta(days=valid_meses * 30)
     train = [f for f in filas if _fecha_label(f, fechas_label) < corte]
-    valid = [f for f in filas if _fecha_dt(f.fecha) >= corte]
+    valid = _abiertas_al_publicar([f for f in filas if _fecha_dt(f.fecha) >= corte], fechas_label)
     if len(train) < MIN_TRAIN_SAMPLES // 2 or len(valid) < _MIN_VALID_SAMPLES:
         # Histórico corto: split temporal 80/20 manteniendo el orden, con el
         # mismo embargo sobre el train (las filas aún sin adjudicar en el corte
-        # no pueden entrenar). Si el embargo lo vacía —todas las etiquetas del
+        # no pueden entrenar). Valida con todas las filas, también las ya
+        # adjudicadas al publicarse: el gate lo ve y no promociona
+        # (`_resumir_y_decidir`). Si el embargo lo vacía —todas las etiquetas del
         # 80% inicial llegaron después del corte— se conserva el split sin
         # filtrar y se deja constancia: un train vacío no es un modelo peor,
         # es ningún modelo.
@@ -648,7 +672,9 @@ def _folds_rolling(
     Consecuencia buscada: las filas publicadas antes del corte pero adjudicadas
     después no caen en ningún lado de ese fold. No son train (su baja todavía no
     se conocía) ni test (ya estaban publicadas cuando empieza el bloque); son la
-    banda de embargo que el rolling origin necesita para ser honesto.
+    banda de embargo que el rolling origin necesita para ser honesto. Del valid
+    salen además las que se publicaron ya adjudicadas
+    (:func:`_abiertas_al_publicar`).
     """
     fin = _fecha_dt(filas[-1].fecha)
     ancho = timedelta(days=valid_meses * 30)
@@ -657,7 +683,9 @@ def _folds_rolling(
         inicio = fin - ancho * k
         limite = fin - ancho * (k - 1)
         train = [f for f in filas if _fecha_label(f, fechas_label) < inicio]
-        valid = [f for f in filas if inicio <= _fecha_dt(f.fecha) < limite]
+        valid = _abiertas_al_publicar(
+            [f for f in filas if inicio <= _fecha_dt(f.fecha) < limite], fechas_label
+        )
         if len(train) >= MIN_TRAIN_SAMPLES // 2 and len(valid) >= _MIN_VALID_SAMPLES:
             folds.append((train, valid))
     return folds or [_split_temporal(filas, valid_meses, fechas_label)]
@@ -1067,39 +1095,30 @@ def _separar_calibracion(
     El ajuste final no lo ve, así que el offset conformal y la cobertura
     reportada no se miden sobre los mismos datos. Usa el mismo criterio
     asimétrico que los folds (etiqueta observable < corte en ajuste;
-    publicación >= corte en calibración).
+    publicación >= corte en calibración) y la misma población servida.
     """
     if not usar_conformal or len(train_final) < MIN_TRAIN_SAMPLES:
         return train_final, []
     corte_cal = _fecha_dt(valid_final[0].fecha) - timedelta(days=valid_meses * 30)
     ajuste = [f for f in train_final if _fecha_label(f, fechas_label) < corte_cal]
-    candidata = [f for f in train_final if _fecha_dt(f.fecha) >= corte_cal]
+    candidata = _abiertas_al_publicar(
+        [f for f in train_final if _fecha_dt(f.fecha) >= corte_cal], fechas_label
+    )
     if len(ajuste) >= MIN_TRAIN_SAMPLES and len(candidata) >= _MIN_VALID_SAMPLES:
         return ajuste, candidata
     return train_final, []
 
 
-def _ajustar_y_calibrar(
-    train_final: list[FilaDataset],
-    valid_final: list[FilaDataset],
+def _ajustar(
+    train_ajuste: list[FilaDataset],
     *,
     cat_mask: list[bool],
     hiper: Mapping[str, object],
     halflife: float,
-    valid_meses: int,
-    fechas_label: Mapping[str, str],
-    usar_conformal: bool,
 ) -> _AjusteFinal:
-    """Ajusta los tres cuantiles, el clasificador auxiliar y los offsets conformales."""
+    """Ajusta los tres cuantiles y el clasificador auxiliar, sin conformalizar."""
     import numpy as np
 
-    train_ajuste, calibracion = _separar_calibracion(
-        train_final,
-        valid_final,
-        valid_meses=valid_meses,
-        fechas_label=fechas_label,
-        usar_conformal=usar_conformal,
-    )
     X_train_completa, categorias = _codificar(train_ajuste)
     # Cobertura de features: una columna sin un solo valor observado en el
     # train no se puede binear y tumbaba el ajuste entero. Se descarta aquí,
@@ -1124,31 +1143,55 @@ def _ajustar_y_calibrar(
     }
     clasificador = _fit_sin_baja(X_train, y_train, pesos, cat_mask_usadas)
 
-    offsets = (0.0, 0.0)
-    if calibracion:
-        X_cal_completa, _ = _codificar(calibracion, categorias)
-        X_cal = _aplicar_mascara(X_cal_completa, mask_features)
-        pred_cal = {q: np.clip(modelos[q].predict(X_cal), 0.0, _BAJA_MAX) for q in QUANTILES}
-        offsets = _offsets_conformal_por_lado(
-            np.minimum(pred_cal[0.10], pred_cal[0.50]),
-            np.maximum(pred_cal[0.90], pred_cal[0.50]),
-            _y_de(calibracion),
-        )
-
     return _AjusteFinal(
         train_final=train_ajuste,
-        calibracion=calibracion,
+        calibracion=[],
         modelos=modelos,
         clasificador=clasificador,
         categorias=categorias,
         mask_features=mask_features,
         features_usadas=features_usadas,
         features_descartadas=features_descartadas,
-        offsets=offsets,
+        offsets=(0.0, 0.0),
         media_global=float(y_train.mean()),
         mediana_train=float(np.median(y_train)),
         prevalencia_train=float(np.mean(y_train < UMBRAL_SIN_BAJA)),
     )
+
+
+def _ajustar_y_calibrar(
+    train_final: list[FilaDataset],
+    valid_final: list[FilaDataset],
+    *,
+    cat_mask: list[bool],
+    hiper: Mapping[str, object],
+    halflife: float,
+    valid_meses: int,
+    fechas_label: Mapping[str, str],
+    usar_conformal: bool,
+) -> _AjusteFinal:
+    """:func:`_ajustar` más los offsets conformales, sobre un bloque que no vio."""
+    import numpy as np
+
+    train_ajuste, calibracion = _separar_calibracion(
+        train_final,
+        valid_final,
+        valid_meses=valid_meses,
+        fechas_label=fechas_label,
+        usar_conformal=usar_conformal,
+    )
+    ajuste = _ajustar(train_ajuste, cat_mask=cat_mask, hiper=hiper, halflife=halflife)
+    if not calibracion:
+        return ajuste
+    X_cal_completa, _ = _codificar(calibracion, ajuste.categorias)
+    X_cal = _aplicar_mascara(X_cal_completa, ajuste.mask_features)
+    pred_cal = {q: np.clip(ajuste.modelos[q].predict(X_cal), 0.0, _BAJA_MAX) for q in QUANTILES}
+    offsets = _offsets_conformal_por_lado(
+        np.minimum(pred_cal[0.10], pred_cal[0.50]),
+        np.maximum(pred_cal[0.90], pred_cal[0.50]),
+        _y_de(calibracion),
+    )
+    return replace(ajuste, calibracion=calibracion, offsets=offsets)
 
 
 def _evaluar_folds(
@@ -1159,10 +1202,11 @@ def _evaluar_folds(
     hiper: Mapping[str, object],
     halflife: float,
 ) -> list[dict[str, float]]:
-    """Métricas rolling-origin por fold; el último usa el modelo que se serializa.
+    """Métricas rolling-origin por fold; el último usa el ajuste conformalizado.
 
-    Si el bloque de calibración se separó del train, reajustar sobre más datos
-    daría métricas de un modelo distinto del que se guarda.
+    Miden la receta (features, hiperparámetros, offsets), no el objeto que se
+    guarda: ese se reajusta después con todo lo adjudicado (:func:`entrenar`) y
+    ya no queda dato con el que medirlo.
     """
     import numpy as np
 
@@ -1207,7 +1251,6 @@ def _evaluar_folds(
 
 def _resumir_y_decidir(
     *,
-    nombre_modelo: str,
     prep: _DatasetPreparado,
     fechas_label_invalidas: int,
     ajuste: _AjusteFinal,
@@ -1216,8 +1259,10 @@ def _resumir_y_decidir(
     hiper: _Hiper,
     n_explorados: int,
     halflife: float,
+    comparacion: Mapping[str, float | int | str | None],
+    fechas_label: Mapping[str, str],
 ) -> tuple[dict[str, object], DecisionPredictiva, bool]:
-    """Agrega métricas entre folds, compara con la versión activa y aplica el gate."""
+    """Agrega métricas entre folds y aplica el gate, comparación con la activa incluida."""
     from services.ml.promotion import evaluar_promocion_predictiva
 
     def _media(clave: str) -> float:
@@ -1239,7 +1284,7 @@ def _resumir_y_decidir(
         ajuste.clasificador is not None
         and medias["brier_sin_baja"] < medias["brier_sin_baja_constante"]
     )
-    comparacion = _comparar_con_activa(nombre_modelo, valid_final, por_fold[-1]["mae_p50"])
+    n_valid_servida = len(_abiertas_al_publicar(valid_final, fechas_label))
     metricas: dict[str, object] = {
         **medias,
         "prob_sin_baja_util": prob_util,
@@ -1248,6 +1293,9 @@ def _resumir_y_decidir(
         "n_folds": len(por_fold),
         "n_train": len(ajuste.train_final),
         "n_valid": len(valid_final),
+        # Filas con las que se reajusta el modelo que se sirve; `n_train` es el
+        # train del ajuste que se midió.
+        "n_train_servido": len(prep.filas),
         "n_calibracion": len(ajuste.calibracion),
         "n_descartadas_negativas": prep.descartadas_negativas,
         # Filas que no entraron por tener una fecha que no parsea, y entradas
@@ -1295,8 +1343,16 @@ def _resumir_y_decidir(
             f"{mae_activa:.5f}" if isinstance(mae_activa, int | float) else str(mae_activa)
         )
         motivos_rfc.append(
-            f"no mejora a la versión activa en el mismo bloque de validación "
-            f"(mae_p50 {por_fold[-1]['mae_p50']:.5f} vs {mae_activa_fmt})"
+            f"no mejora a la versión activa sobre los mismos expedientes "
+            f"(mae_p50 {comparacion.get('mae_p50_candidato')} vs {mae_activa_fmt})"
+        )
+    sin_comparar = comparacion.get("comparacion_activa")
+    if isinstance(sin_comparar, str) and sin_comparar.startswith("error"):
+        motivos_rfc.append(f"no se pudo comparar con la versión activa ({sin_comparar})")
+    if n_valid_servida < len(valid_final):
+        motivos_rfc.append(
+            f"validación fuera de la población servida: solo {n_valid_servida} de "
+            f"{len(valid_final)} expedientes estaban abiertos al publicarse"
         )
     if mejora < MEJORA_MINIMA_RELATIVA:
         motivos_rfc.append(
@@ -1326,6 +1382,7 @@ def _guardar_y_registrar(
     decision: DecisionPredictiva,
     prob_util: bool,
     activar: bool,
+    entrenado_hasta: str,
 ) -> dict[str, object]:
     """Serializa el artefacto con nombre por contenido y registra la versión."""
     from db.model_registry import register_version
@@ -1348,6 +1405,9 @@ def _guardar_y_registrar(
             # Granularidad del target: un artefacto por lote servido como
             # agregado (o al revés) predeciría otra magnitud sin error visible.
             "granularidad": "lote" if por_lote else "expediente",
+            # Ninguna adjudicación hasta este día sirve para medir este
+            # artefacto: las vio todas (`_comparar_con_activa`).
+            "entrenado_hasta": entrenado_hasta,
         },
         clasificador_sin_baja=ajuste.clasificador,
     )
@@ -1366,7 +1426,14 @@ def _guardar_y_registrar(
         # La nota **es** el motivo, con su número. Antes decía "NO bate
         # baseline — no activar" para cualquier rechazo, así que quien miraba
         # `model_versions` tenía que recalcular a mano por qué.
-        notes=decision.promotion_reason,
+        # Si no hubo comparación con la activa también se dice: v8 pasó el gate
+        # sin compararse y nada en el registro lo delataba.
+        notes=decision.promotion_reason
+        + (
+            f"; sin comparar con la activa: {metricas['comparacion_activa']}"
+            if metricas.get("comparacion_activa")
+            else ""
+        ),
     )
     cumple = decision.promocionable
     log.info(
@@ -1400,6 +1467,10 @@ def entrenar(
     Secuencia: filtra el target, elige hiperparámetros y mide con
     rolling-origin, ajusta el modelo final, **conformaliza** el intervalo sobre
     un bloque que el ajuste no vio y reporta la media de métricas entre folds.
+    Lo que se guarda es esa misma receta **reajustada con todas las filas**: sin
+    ello el modelo servido no conocía el último año de adjudicaciones (el bloque
+    de validación más el de calibración). Los offsets se conservan, porque solo
+    se pueden aprender fuera de muestra.
 
     ``activar=None`` aplica la política del RFC: solo activa si
     ``ML_PRED_AUTO_ACTIVATE`` está encendido Y el modelo bate el baseline ≥10%
@@ -1462,8 +1533,17 @@ def entrenar(
         hiper=hiper,
         halflife=cfg.halflife,
     )
+    comparacion = _comparar_con_activa(
+        nombre_modelo,
+        valid_final,
+        por_fold[-1]["mae_p50"],
+        filas=prep.filas,
+        fechas_label=fechas_label,
+        cat_mask=cat_mask,
+        hiper=hiper,
+        halflife=cfg.halflife,
+    )
     metricas, decision, prob_util = _resumir_y_decidir(
-        nombre_modelo=nombre_modelo,
         prep=prep,
         fechas_label_invalidas=fechas_label_invalidas,
         ajuste=ajuste,
@@ -1472,36 +1552,67 @@ def entrenar(
         hiper=hiper,
         n_explorados=n_explorados,
         halflife=cfg.halflife,
+        comparacion=comparacion,
+        fechas_label=fechas_label,
     )
     if activar is None:
         activar = bool(getattr(settings, "ML_PRED_AUTO_ACTIVATE", False)) and decision.promocionable
 
+    servido = replace(
+        _ajustar(prep.filas, cat_mask=cat_mask, hiper=hiper, halflife=cfg.halflife),
+        offsets=ajuste.offsets,
+    )
     return _guardar_y_registrar(
         nombre_modelo=nombre_modelo,
         por_lote=por_lote,
         model_path=model_path,
-        ajuste=ajuste,
+        ajuste=servido,
         metricas=metricas,
         decision=decision,
         prob_util=prob_util,
         activar=bool(activar),
+        entrenado_hasta=(hasta or date.today().isoformat())[:10],
     )
 
 
+def _mae_p50(p50: list[float], filas: list[FilaDataset]) -> float:
+    """MAE de unos p50 (acotados como al servir) contra la baja realizada."""
+    acotados = (min(max(v, 0.0), _BAJA_MAX) for v in p50)
+    return sum(abs(p - float(y)) for p, y in zip(acotados, _y_de(filas), strict=True)) / len(filas)
+
+
 def _comparar_con_activa(
-    nombre_modelo: str, valid: list[FilaDataset], mae_candidato: float
+    nombre_modelo: str,
+    valid: list[FilaDataset],
+    mae_candidato: float,
+    *,
+    filas: list[FilaDataset],
+    fechas_label: Mapping[str, str],
+    cat_mask: list[bool],
+    hiper: Mapping[str, object],
+    halflife: float,
 ) -> dict[str, float | int | str | None]:
-    """MAE de la versión activa sobre el **mismo** bloque de validación del candidato.
+    """MAE de la versión activa y del candidato sobre los **mismos** expedientes.
 
     El gate comparaba cada versión contra el baseline, y cada una con sus
     propios folds: un candidato podía pasar siendo peor que lo que ya se sirve.
-    Aquí la activa predice exactamente las filas del último fold del
-    candidato. Sin versión activa, o si su artefacto no se puede resolver o es
-    de otro layout de features, no hay comparación (y no bloquea: el scoring
-    tampoco podría servirla).
+
+    Una activa que se reajustó con todo su histórico (``entrenado_hasta``) ya
+    vio casi todo el bloque de validación del candidato, así que ahí ganaría
+    siempre. Se mide entonces sobre lo adjudicado después de aquel día, y contra
+    el candidato ajustado con lo que se sabía hasta aquel día: con el mismo dato
+    a los dos lados, la diferencia es de receta. Las activas anteriores no
+    llevan la marca y se miden en el bloque de validación, que no vieron.
+
+    Una activa que esta instalación no puede servir —sin artefacto, de otro
+    layout de features o de otra versión de scikit-learn— no se compara y no
+    bloquea: lo que se está sirviendo es el baseline, contra el que el gate ya
+    mide. Un fallo inesperado sí bloquea (``error: …``), porque la activa puede
+    estar sirviéndose bien.
     """
     from db.model_registry import get_active
     from services.ml.model_artifacts import resolve_active_artifact
+    from shared.model_integrity import ArtefactoIncompatible
 
     try:
         activa = get_active(nombre_modelo)
@@ -1511,17 +1622,44 @@ def _comparar_con_activa(
         if artefacto is None:
             return {"comparacion_activa": "artefacto_irresoluble"}
         modelo = BajaModel.load(artefacto, por_lote=nombre_modelo == MODEL_NAME_LOTE)
-        preds = modelo.predict(valid)
+        modelo.verificar_features()
+        entrenado_hasta = str(modelo.metadata.get("entrenado_hasta") or "")
+        if entrenado_hasta:
+            corte = _fecha_dt(entrenado_hasta)
+            valid = [
+                f
+                for f in _abiertas_al_publicar(filas, fechas_label)
+                if _fecha_label(f, fechas_label) > corte
+            ]
+            if len(valid) < _MIN_VALID_SAMPLES:
+                return {
+                    "version_activa": int(activa["version"]),
+                    "comparacion_activa": f"solo {len(valid)} pares posteriores a la activa",
+                }
+            fold = _codificar_fold(
+                [f for f in filas if _fecha_label(f, fechas_label) <= corte],
+                valid,
+                cat_mask,
+                halflife,
+            )
+            est = _fit_quantil(
+                0.50, fold.X_train, fold.y_train, fold.pesos_train, fold.cat_mask, hiper
+            )
+            mae_candidato = _mae_p50(est.predict(fold.X_valid).tolist(), valid)
+        mae_activa = _mae_p50([p.p50 for p in modelo.predict(valid)], valid)
     except FeatureSchemaMismatch:
         return {"comparacion_activa": "otro_layout_de_features"}
-    except Exception as exc:  # comparar es informativo: no tumba el entrenamiento
+    except ArtefactoIncompatible as exc:
+        log.warning("baja_model_comparacion_activa_incompatible", error=str(exc))
+        return {"comparacion_activa": "artefacto_incompatible"}
+    except Exception as exc:  # no tumba el entrenamiento; bloquea la promoción
         log.warning("baja_model_comparacion_activa_error", error=str(exc))
         return {"comparacion_activa": f"error: {type(exc).__name__}"}
-    y = _y_de(valid)
-    mae_activa = sum(abs(p.p50 - float(v)) for p, v in zip(preds, y, strict=True)) / len(preds)
     return {
         "version_activa": int(activa["version"]),
+        "n_comparacion_activa": len(valid),
         "mae_p50_activa": round(mae_activa, 5),
+        "mae_p50_candidato": round(mae_candidato, 5),
         "mejora_sobre_activa": round(1.0 - mae_candidato / mae_activa, 5) if mae_activa else None,
     }
 
