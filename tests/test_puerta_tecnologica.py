@@ -121,6 +121,33 @@ class TestAmbiguasEnPlacsp:
         assert lic is not None
         assert lic.tecnologia == "RRHH_NOMINA"
 
+    @pytest.mark.parametrize(
+        ("titulo", "tecnologia"),
+        [
+            ("Servicios de Mantenimiento de las Licencias del ERP SAP", "ERP,SAP"),
+            ("Servicio tipo SaaS de SAP Business Data Cloud", "CLOUD_INFRA,SAP"),
+            ("Contratación de la asistencia técnica de SAP y Oracle", "ORACLE,SAP"),
+        ],
+    )
+    def test_sap_no_pierde_su_etiqueta_junto_a_otra_con_cpv_de_ti(
+        self, titulo: str, tecnologia: str
+    ) -> None:
+        """Títulos reales de 2026: `sap` a secas se caía al casar otra etiqueta."""
+        lic = parse_entry(_entry(titulo, ["79000000-4", "72267100-0"]))
+        assert lic is not None
+        assert lic.tecnologia == tecnologia
+
+    def test_el_codigo_de_material_sap_sigue_sin_ser_sap(self) -> None:
+        """Compra real de la FNMT: CPV de fibras, «Cod SAP» es una referencia."""
+        lic = parse_entry(
+            _entry(
+                "Suministro de fibra de pino Cod SAP 17301001 Expediente electrónico 2026/60162668",
+                ["03400000-4"],
+            )
+        )
+        assert lic is not None
+        assert lic.tecnologia == "ADMIN_ELECTRONICA"
+
     def test_mira_todos_los_cpv_no_solo_el_primero(self) -> None:
         lic = parse_entry(
             _entry(
