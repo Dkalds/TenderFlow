@@ -102,6 +102,18 @@ describe("TusOportunidades", () => {
     expect(screen.getByText("Valor del pipeline")).toBeInTheDocument();
   });
 
+  it("sin ninguna oportunidad es una línea, no seis fases a cero", () => {
+    metricsState.data = {
+      ...metricsState.data!,
+      oportunidades_por_estado: POR_ESTADO.map((fila) => ({ ...fila, n: 0, proximo_cierre: null })),
+    };
+    render(<TusOportunidades />);
+    expect(screen.getByText(/aún no ha abierto ninguna/)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Oportunidades por fase" })).toBeNull();
+    expect(screen.queryByText("Valor del pipeline")).toBeNull();
+    expect(screen.getByRole("link", { name: "Abrir el tablero" })).toHaveAttribute("href", "/oportunidades");
+  });
+
   it("sin previsión para este trimestre lo dice en vez de pintar un cero", () => {
     metricsState.data = { ...metricsState.data!, prevision_trimestral: {} };
     render(<TusOportunidades />);

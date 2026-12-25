@@ -67,7 +67,7 @@ export function AccionesCabecera({ pursuit }: { pursuit: Pursuit }) {
         href={`/detalle?lic=${encodeURIComponent(pursuit.licitacion_id)}`}
         className={buttonVariants({ variant: "outline", size: "sm" })}
       >
-        Ver en Detalle
+        Ver la licitación
       </Link>
       {/* `ml-auto`: bajo el título, el cierre queda en el extremo derecho
           de la fila; al lado del título el margen no mueve nada. */}

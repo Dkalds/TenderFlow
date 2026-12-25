@@ -600,6 +600,37 @@ def _incorporar_ted_esperando_placsp(
     checks.append({"name": "ted_con_expediente_placsp", "ok": not filas})
 
 
+#: Horas que un pliego extraído puede esperar a ser buscable: dos noches del lote
+#: (``pliegos.yml``), para que una pasada fallida no avise sola.
+PLIEGOS_SIN_TROCEAR_HORAS = 48
+
+
+def _incorporar_pliegos_sin_trocear(
+    checks: list[dict[str, object]],
+    warnings: list[str],
+    info: dict[str, object],
+) -> None:
+    """Avisa de los pliegos de expedientes abiertos que el buscador no ve.
+
+    Del 28 de septiembre al 25 de diciembre de 2026 nada de lo descargado llegó
+    a ``documento_chunks`` y todas las pasadas salieron en verde: el lote hacía
+    su cupo, siempre con lo más antiguo de la cola.
+    """
+    from db.repositories.documentos import DocumentosRepository
+
+    antes_de = (datetime.now(UTC) - timedelta(hours=PLIEGOS_SIN_TROCEAR_HORAS)).isoformat()
+    try:
+        total = DocumentosRepository().abiertos_sin_trocear(antes_de)
+    except Exception as exc:
+        info["pliegos_sin_trocear_error"] = str(exc)[:200]
+        warnings.append("pliegos_sin_trocear_no_medido")
+        checks.append({"name": "pliegos_abiertos_buscables", "ok": True})
+        return
+    if total:
+        warnings.append(f"pliegos_sin_trocear:{total}")
+    checks.append({"name": "pliegos_abiertos_buscables", "ok": not total})
+
+
 def _incorporar_infraestructura(
     c: _Conexion,
     checks: list[dict[str, object]],
@@ -1004,6 +1035,7 @@ def run_check(
         )
         _incorporar_cola_jobs(checks, warnings, info)
         _incorporar_ted_esperando_placsp(checks, warnings, info)
+        _incorporar_pliegos_sin_trocear(checks, warnings, info)
         _incorporar_locks(c, info)
         _incorporar_ops_events(c, checks, warnings, info, hay_corpus=hay_corpus)
 

@@ -1411,3 +1411,23 @@ tinta» sigue: lo que crece es el dato dibujado, no la paleta.
   dice en vez de enseñar una lista que parece al día.
 
 Se deja como estaba: los `<select>` nativos y la tira de cierres del Radar.
+
+## Retrabajar antes que añadir (2026-12-25)
+
+El dueño preguntó si tocaba retrabajar lo que hay o hacer cosas nuevas. La
+respuesta fue retrabajar, sin rediseño ni pantallas nuevas.
+
+- **«Detalle» se llama «Licitaciones».** El nombre no decía que ahí están todas,
+  frente al Radar, que trae las que encajan. Las dos pantallas se enlazan entre
+  sí. La ruta `/detalle`, la clave del espacio y el código conservan el nombre
+  antiguo: cambiarlos rompería enlaces y la serie de `espacio_abierto`.
+- **No se unieron Radar y Licitaciones.** Una ordena por encaje y se recorre
+  descartando; la otra filtra, compara y exporta sobre el conjunto entero.
+- **Menú en dos bloques.** Agenda y Watchlist suben con el trabajo diario;
+  perfil, ajustes y organización van al pie (`GRUPOS_AL_PIE`).
+- **Resumen de una cuenta nueva.** Sin ninguna oportunidad, «Para ti» pasa
+  delante de lo de hoy y «Tus oportunidades» es una línea, no seis fases a cero.
+- **Licitaciones entra en el sistema:** título en la display y `h1`, y los chips
+  y el punto de novedad pasan del azul a los neutros.
+- **Mapa de competidores:** la burbuja mayor ya no sale cortada ni encima del
+  rótulo de su cuadrante.

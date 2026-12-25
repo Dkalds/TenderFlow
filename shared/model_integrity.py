@@ -60,6 +60,29 @@ from observability.logging import get_logger
 log = get_logger(__name__)
 
 
+class ArtefactoIncompatible(RuntimeError):
+    """El artefacto es el registrado, pero las librerías instaladas no saben leerlo.
+
+    No es un fallo de integridad (ese sale de :func:`verify_model_integrity` como
+    ``RuntimeError`` a secas y tiene que propagar): quien sirve puede degradar a
+    su baseline hasta que se reentrene. Pasó el 2026-12-22 al subir scikit-learn
+    de 1.8 a 1.10 con los modelos activos entrenados en 1.8.
+    """
+
+
+def deserializar_verificado(target: Path) -> object:
+    """``joblib.load`` de un ``target`` que ya pasó :func:`verify_model_integrity`."""
+    import joblib
+
+    try:
+        return joblib.load(target)
+    except (OSError, MemoryError):
+        raise  # del disco o de la máquina, no del artefacto
+    except Exception as exc:
+        # Los bytes son los registrados: lo que falla es el código que los lee.
+        raise ArtefactoIncompatible(f"{target.name}: {type(exc).__name__}: {exc}") from exc
+
+
 def verify_model_integrity(
     target: Path,
     *,

@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
+import subprocess  # nosec B404
 import urllib.parse
 from collections.abc import Iterable
 from dataclasses import dataclass
+
+from observability.logging import get_logger
+
+log = get_logger(__name__)
 
 DNS_REBINDING_SUFFIXES = (
     ".nip.io",
@@ -16,6 +22,12 @@ DNS_REBINDING_SUFFIXES = (
     ".lvh.me",
     ".traefik.me",
 )
+
+#: En algunos runners de Actions el DNS del proceso da 127.0.0.2, un proxy de
+#: salida de GitHub (actions/runner-images#15583), y todos los intentos de ese
+#: run dan lo mismo. systemd-resolved, en la misma máquina, da la IP pública, que
+#: pasa el mismo filtro. Lista cerrada: ningún otro host tiene segunda consulta.
+_HOSTS_TRAS_EL_PROXY_DEL_RUNNER = frozenset({"api.github.com"})
 
 
 @dataclass(frozen=True)
@@ -37,6 +49,47 @@ def _is_public_address(raw: str) -> bool:
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
         address = address.ipv4_mapped
     return address.is_global
+
+
+class ResolucionRechazada(ValueError):
+    """El DNS no dio una dirección pública: a diferencia de una URL no permitida, puede pasarse."""
+
+
+def _direcciones_globales(host: str) -> tuple[str, ...]:
+    """Resuelve ``host``; una sola respuesta no global invalida todas."""
+    try:
+        respuestas = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ResolucionRechazada(f"DNS resolution failed for {host}") from exc
+    direcciones = tuple(dict.fromkeys(str(respuesta[4][0]) for respuesta in respuestas))
+    rechazadas = [d for d in direcciones if not _is_public_address(d)]
+    if rechazadas or not direcciones:
+        # La IP solo va al log: el mensaje puede llegar a quien escribió la URL.
+        log.warning("ssrf.direccion_no_global", host=host, direcciones=rechazadas)
+        if host in _HOSTS_TRAS_EL_PROXY_DEL_RUNNER:
+            alternativas = _segun_systemd_resolved(host)
+            if alternativas and all(map(_is_public_address, alternativas)):
+                log.info("ssrf.resuelto_por_systemd_resolved", host=host, direcciones=alternativas)
+                return alternativas
+        raise ResolucionRechazada("Host resuelve a una dirección no global")
+    return direcciones
+
+
+def _segun_systemd_resolved(host: str) -> tuple[str, ...]:
+    """Direcciones IPv4 de ``host`` sin pasar por ``/etc/resolv.conf``; vacío si no se pudo."""
+    try:
+        salida = subprocess.run(  # nosec B603 B607
+            ["resolvectl", "-4", "--legend=no", "query", host],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=5,
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("ssrf.systemd_resolved_no_disponible", host=host, error=str(exc))
+        return ()
+    # "<host>: 140.82.121.6   -- link: eth0", y una línea por dirección de más.
+    return tuple(re.findall(r"(?<!\S)\d+\.\d+\.\d+\.\d+(?!\S)", salida))
 
 
 def validate_outbound_url(
@@ -71,12 +124,7 @@ def validate_outbound_url(
     ):
         raise ValueError("Host no incluido en la allowlist")
 
-    try:
-        addrs = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise ValueError(f"DNS resolution failed for {host}") from exc
-    if not addrs or any(not _is_public_address(str(info[4][0])) for info in addrs):
-        raise ValueError("Host resuelve a una dirección no global")
+    _direcciones_globales(host)
     return url
 
 
@@ -97,13 +145,7 @@ def resolve_pinned_https_target(
     hostname = parsed.hostname
     if hostname is None:  # Defensive: validate_outbound_url already checks this.
         raise ValueError("URL sin hostname")
-    try:
-        answers = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        raise ValueError(f"DNS resolution failed for {hostname}") from exc
-    addresses = tuple(dict.fromkeys(str(answer[4][0]) for answer in answers))
-    if not addresses or any(not _is_public_address(address) for address in addresses):
-        raise ValueError("Host resuelve a una direcciÃ³n no global")
+    addresses = _direcciones_globales(hostname)
     request_uri = parsed.path or "/"
     if parsed.params:
         request_uri += f";{parsed.params}"

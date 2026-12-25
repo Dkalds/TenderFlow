@@ -558,10 +558,15 @@ jobs:
       # fijar (bandit en ci.yml y security.yml, mutmut en mutation-sample.yml,
       # detect-secrets en security.yml): no están en ningún lockfile.
       - name: Audit dev dependencies
+        # Ignorada solo aquí, además de las dos de arriba:
+        #   CVE-2026-137940 (pillow 13.0.0, vía reportlab y requirements-dev.in) —
+        #   sin versión corregida. Es una división en `ImageMath`, que el repo no
+        #   usa. Quitar en cuanto haya parche. Última revisión: 2026-12.
         run: >-
           pip-audit -r requirements-dev.txt
           --ignore-vuln PYSEC-2024-277
           --ignore-vuln PYSEC-2026-161
+          --ignore-vuln CVE-2026-137940
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

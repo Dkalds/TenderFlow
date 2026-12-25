@@ -13,10 +13,20 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+import requests
 
 from shared import github_actions
+from shared.ssrf import ResolucionRechazada
 
 _URL = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/ml-entrenar.yml/dispatches"
+
+
+@pytest.fixture
+def esperas(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Las pausas entre intentos, sin esperarlas."""
+    pausas: list[float] = []
+    monkeypatch.setattr("tenacity.nap.time.sleep", pausas.append)
+    return pausas
 
 
 class _Respuesta:
@@ -78,6 +88,36 @@ def test_un_fallo_de_red_devuelve_false() -> None:
     aceptado, _request = _lanzar(OSError("DNS caído"))
 
     assert aceptado is False
+
+
+# El rechazo del DNS ocurre antes de enviar nada: repetirlo no duplica un dispatch.
+_DNS_RARO = ResolucionRechazada("Host resuelve a una dirección no global")
+
+
+def test_un_dns_que_se_recupera_no_pierde_la_peticion(esperas: list[float]) -> None:
+    """Runs del 2026-12-22 (02:24 y 17:14): el rescate salió en rojo por una respuesta del DNS."""
+    aceptado, request = _lanzar([_DNS_RARO, _DNS_RARO, _Respuesta(204)])
+
+    assert aceptado is True
+    assert request.call_count == 3
+    assert len(esperas) == 2
+
+
+def test_un_dns_que_no_se_recupera_se_abandona(esperas: list[float]) -> None:
+    aceptado, request = _lanzar(_DNS_RARO)
+
+    assert aceptado is False
+    assert request.call_count == 3
+    assert sum(esperas) <= 60
+
+
+def test_un_fallo_tras_enviar_no_se_repite(esperas: list[float]) -> None:
+    """Sin respuesta no se sabe si GitHub encoló: un segundo POST lanzaría otro run."""
+    aceptado, request = _lanzar(requests.RequestException("Pinned HTTPS request failed"))
+
+    assert aceptado is False
+    request.assert_called_once()
+    assert esperas == []
 
 
 def test_sin_token_no_sale_a_la_red() -> None:

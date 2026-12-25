@@ -17,6 +17,8 @@ import db.model_registry as registro
 import scheduler.jobs.ml_predicciones as job
 import services.ml.baja_model as baja_model_mod
 import services.ml.model_artifacts as artefactos
+import services.ml.retencion_model as retencion_model_mod
+from shared.model_integrity import ArtefactoIncompatible
 
 
 def _version(version: int, *, promocionable: bool = True) -> dict[str, Any]:
@@ -77,6 +79,24 @@ def test_rechaza_un_artefacto_irresoluble(entorno: dict[str, Any]) -> None:
     entorno["artefacto"] = None
     with pytest.raises(job.ActivacionRechazada, match="no se puede resolver"):
         job.activar_predictivo("baja_model", 6, aplicar=True)
+    assert entorno["activada"] is None
+
+
+@pytest.mark.parametrize(
+    ("nombre", "clase"),
+    [
+        ("baja_model", baja_model_mod.BajaModel),
+        ("retencion_model", retencion_model_mod.RetencionModel),
+    ],
+)
+def test_rechaza_un_artefacto_de_otra_version_de_las_librerias(
+    entorno: dict[str, Any], monkeypatch: pytest.MonkeyPatch, nombre: str, clase: type
+) -> None:
+    monkeypatch.setattr(
+        clase, "load", MagicMock(side_effect=ArtefactoIncompatible("No module named '_loss'"))
+    )
+    with pytest.raises(job.ActivacionRechazada, match="_loss"):
+        job.activar_predictivo(nombre, 6, aplicar=True)
     assert entorno["activada"] is None
 
 

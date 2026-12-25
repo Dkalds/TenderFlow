@@ -21,7 +21,8 @@ repos:
       - id: detect-private-key
       - id: mixed-line-ending
         args: ["--fix=lf"]
-        exclude: '^graphify-out/'
+        # Los .cmd van en CRLF en el árbol de trabajo (.gitattributes).
+        exclude: '^graphify-out/|\.cmd$'
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6

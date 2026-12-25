@@ -39,6 +39,7 @@ from db.repositories.renovaciones import (
     HORIZONTE_RENOVACIONES_MAX_MESES,
     rango_vencimiento_sql,
 )
+from shared.model_integrity import ArtefactoIncompatible
 
 _HOY = "2026-09-24"
 
@@ -603,6 +604,25 @@ def test_modelo_activo_con_artefacto_irresoluble_degrada_al_baseline():
 
     assert resultado["status"] == "baseline"
     assert resultado["degradado"] == "artefacto_irresoluble"
+
+
+def test_modelo_activo_de_otra_version_degrada_al_baseline():
+    """Un .pkl que esta versión de scikit-learn no sabe leer no tumba el batch."""
+    resultado, repo, _ = _correr_batch(
+        activa={"version": 7},
+        extra=(
+            patch.object(
+                retencion_model_mod.RetencionModel,
+                "load",
+                side_effect=ArtefactoIncompatible("No module named '_loss'"),
+            ),
+        ),
+    )
+
+    assert resultado["serving"] == "baseline"
+    assert resultado["degradado"] == "artefacto_incompatible"
+    assert repo.llamadas[0][0]
+    assert all(fila[4] is None for fila in repo.llamadas[0][0])
 
 
 def test_guardar_retencion_recibe_el_computed_at_de_la_corrida():

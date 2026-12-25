@@ -193,7 +193,10 @@ const filtersStub = {
   setRangoB: vi.fn(),
   resetFilters: vi.fn(),
 };
-vi.mock("@/lib/filters", () => ({ useFilters: () => filtersStub }));
+vi.mock("@/lib/filters", () => ({
+  useFilters: () => filtersStub,
+  useWithFilters: () => (path: string) => `${path}?ambito`,
+}));
 
 // La pantalla es `RadarView`; `page.tsx` solo la envuelve en servidor con el
 // prefetch, que en jsdom no tiene cabeceras de petición que leer.
@@ -303,7 +306,9 @@ describe("RadarPage", () => {
     // `GET /analytics/scoring?limit=24`, el top-24 del corpus abierto.
     renderRadar();
 
-    expect(screen.getByText(/hasta 24 abiertas, las que mejor encajan con tu perfil/)).toBeInTheDocument();
+    expect(screen.getByText(/hasta 24 abiertas, las que mejor encajan/)).toBeInTheDocument();
+    // Y dónde están las demás, con el mismo ámbito.
+    expect(screen.getByRole("link", { name: "Todas en Licitaciones" })).toHaveAttribute("href", "/detalle?ambito");
   });
 
   it("renders the countdown to the deadline the API now returns", () => {

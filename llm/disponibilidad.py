@@ -24,9 +24,33 @@ _MAX_TOKENS = 8
 #: de fichas hace una petición extra, no una por expediente.
 _TTL_SEGUNDOS = 3600.0
 
-Sondeo = Literal["ok", "unserved", "inconclusive", "auth", "budget"]
+#: Respuestas vacías seguidas con las que un modelo deja de estar caído un rato.
+#: Del 17 al 20 de diciembre de 2026 el principal devolvió 77 seguidas: cuatro
+#: noches sin fichas, con el siguiente de la cadena disponible.
+_VACIAS_PARA_RELEVO = 3
+
+Sondeo = Literal["ok", "unserved", "inconclusive", "auth", "budget", "saturado"]
 
 _sondeos: dict[str, tuple[float, Sondeo]] = {}
+_vacias_seguidas: dict[str, int] = {}
+
+
+def anotar_respuesta(model: str, *, vacia: bool) -> None:
+    """Cuenta las respuestas vacías seguidas de ``model`` en llamadas reales.
+
+    Al llegar a ``_VACIAS_PARA_RELEVO``, ``modelo_servido`` lo salta hasta que
+    caduque el sondeo; entonces se le vuelve a preguntar.
+    """
+    if not vacia:
+        _vacias_seguidas.pop(model, None)
+        return
+    # En una local: otro hilo puede haber puesto la cuenta a cero entre medias.
+    vacias = _vacias_seguidas.get(model, 0) + 1
+    _vacias_seguidas[model] = vacias
+    if vacias >= _VACIAS_PARA_RELEVO:
+        _vacias_seguidas.pop(model, None)
+        log.error("llm_modelo_saturado", model=model, vacias=vacias)
+        _sondeos[model] = (time.monotonic(), "saturado")
 
 
 def sondear(model: str) -> Sondeo:
@@ -70,12 +94,13 @@ def sondear(model: str) -> Sondeo:
 def modelo_servido(model: str) -> str:
     """``model`` o, si su proveedor ya no lo sirve, el siguiente de la cadena.
 
-    Solo cambian de modelo un 404/410 y una credencial rechazada. Una caída
-    pasajera no: se reintenta con el mismo, y así un proveedor saturado un rato
-    no mezcla modelos en el corpus. Uno que ya no está en ``AVAILABLE_MODELS``
-    se releva sin preguntar: lo traen los jobs encolados antes de retirarlo y
-    las variables de entorno sin actualizar. Si nadie más está disponible
-    devuelve ``model``, y la llamada real falla con su error de siempre.
+    Cambian de modelo un 404/410, una credencial rechazada y varias respuestas
+    vacías seguidas (``anotar_respuesta``). Una caída pasajera no: se reintenta
+    con el mismo, y así un proveedor saturado un rato no mezcla modelos en el
+    corpus. Uno que ya no está en ``AVAILABLE_MODELS`` se releva sin preguntar:
+    lo traen los jobs encolados antes de retirarlo y las variables de entorno
+    sin actualizar. Si nadie más está disponible devuelve ``model``, y la
+    llamada real falla con su error de siempre.
     """
     from llm.client import (
         AVAILABLE_MODELS,
@@ -94,7 +119,7 @@ def modelo_servido(model: str) -> str:
         if previo is None or time.monotonic() - previo[0] >= _TTL_SEGUNDOS:
             previo = (time.monotonic(), sondear(candidato))
             _sondeos[candidato] = previo
-        if previo[1] in ("unserved", "auth"):
+        if previo[1] in ("unserved", "auth", "saturado"):
             continue
         if candidato != model:
             log.error("llm_modelo_sustituido", pedido=model, usado=candidato)

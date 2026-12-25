@@ -141,6 +141,24 @@ def _sin_publicar_sql(doc: str = "d", lic: str = "l") -> str:
     )
 
 
+#: Plazo de ofertas abierto: es cuando el pliego sirve para algo y cuando su
+#: enlace sigue vivo. Sin esto competía por ``created_at`` con el backfill
+#: histórico —el 2026-09-28 había 400 documentos de expedientes abiertos
+#: esperando detrás de 35k pendientes, muchos de un backfill reciente—.
+_PLAZO_ABIERTO_SQL: Final = "(l.fecha_limite_ts IS NOT NULL AND l.fecha_limite_ts > now())"
+
+#: Orden de las colas de documentos (alias ``d`` y ``l``). Demanda real por
+#: delante de la relevancia estimada: los pliegos de una oportunidad abierta o
+#: de un favorito son los que alguien va a leer hoy.
+_DEMANDA_SQL: Final = (
+    "EXISTS (SELECT 1 FROM pursuits p WHERE p.licitacion_id = d.licitacion_id "
+    "        AND p.status NOT IN ('won', 'lost', 'withdrawn')) DESC, "
+    "EXISTS (SELECT 1 FROM watchlist_items w "
+    "        WHERE w.id_externo = d.licitacion_id) DESC, "
+    f"{_PLAZO_ABIERTO_SQL} DESC"
+)
+
+
 def _vigente_sql() -> str:
     """«Convocatoria vigente» para quien completa documentos fuera del ATOM.
 
@@ -392,11 +410,14 @@ class TextoDocumento(TypedDict):
 
 
 class DocumentoPorTrocear(TypedDict):
-    """Documento extraído candidato a chunks (sin ellos, o con embedding obsoleto)."""
+    """Documento extraído candidato a chunks (sin ellos, sin vector o con uno obsoleto).
+
+    Sin ``texto``: un pliego pesa 100 KB de media y el lote son miles. Lo lee
+    uno a uno quien lo trocea (:meth:`DocumentosRepository.get`).
+    """
 
     id: int
     licitacion_id: str
-    texto: str | None
 
 
 class ChunksPorVersion(TypedDict):
@@ -1015,21 +1036,7 @@ class DocumentosRepository:
                 # lo que la fuente ya retiró.
                 "AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 f"AND NOT {_sin_publicar_sql()} "
-                "ORDER BY "
-                # Demanda real por delante de la relevancia estimada: los pliegos
-                # de una oportunidad abierta o de un favorito son los que alguien
-                # va a leer hoy, y la ficha estructurada no puede extraerse hasta
-                # que sus documentos estén descargados.
-                "EXISTS (SELECT 1 FROM pursuits p WHERE p.licitacion_id = d.licitacion_id "
-                "        AND p.status NOT IN ('won', 'lost', 'withdrawn')) DESC, "
-                "EXISTS (SELECT 1 FROM watchlist_items w "
-                "        WHERE w.id_externo = d.licitacion_id) DESC, "
-                # Plazo de ofertas abierto: es cuando el pliego sirve para algo
-                # y cuando su enlace sigue vivo. Sin esto competía por
-                # ``created_at`` con el backfill histórico —el 2026-09-28 había
-                # 400 documentos de expedientes abiertos esperando detrás de
-                # 35k pendientes, muchos insertados por un backfill reciente—.
-                "(l.fecha_limite_ts IS NOT NULL AND l.fecha_limite_ts > now()) DESC, "
+                f"ORDER BY {_DEMANDA_SQL}, "
                 # PCAP y PPT antes que anexos: a 300 documentos por noche, el
                 # 2026-11-09 esperaban 66.000 detrás de una cola que los
                 # mezclaba con 89.000 `additional` por fecha de alta.
@@ -1866,20 +1873,60 @@ class DocumentosRepository:
         (`NOT EXISTS`): un documento ya chunkeado nunca vuelve a aparecer
         aquí, así que el job nunca reprocesa trabajo ya hecho.
 
+        Primero lo que alguien mira o puede ofertar (:data:`_DEMANDA_SQL`) y,
+        dentro, lo más reciente. Hasta el 2026-12-25 salía por antigüedad, con
+        más entradas que salidas: nada descargado desde el 28 de septiembre
+        llegó a tener chunks.
+
         Quedan fuera las actas de la mesa (``tipo='acta'``): no son pliego y no
         se trocean ni se embeben (spec de las puntuaciones del acta, §3.3).
         """
+        return self._por_trocear(
+            "NOT EXISTS (SELECT 1 FROM documento_chunks dc WHERE dc.documento_id = d.id)", limit
+        )
+
+    def list_chunks_sin_vector(self, limit: int = 50) -> list[DocumentoPorTrocear]:
+        """Documentos ya troceados cuyos chunks esperan su embedding.
+
+        Mira solo el primer chunk: ``replace_chunks`` escribe el documento
+        entero con vectores o entero sin ellos, y así cada documento cuesta una
+        lectura por ``UNIQUE(documento_id, chunk_index)`` en vez de cientos.
+        """
+        return self._por_trocear(
+            "EXISTS (SELECT 1 FROM documento_chunks dc WHERE dc.documento_id = d.id "
+            "        AND dc.chunk_index = 0 AND dc.embedding IS NULL)",
+            limit,
+        )
+
+    def _por_trocear(self, condicion: str, limit: int) -> list[DocumentoPorTrocear]:
+        """Pliegos extraídos que cumplen *condicion* (SQL constante de esta clase)."""
         with connect_read() as c:
             cur = c.execute(
-                "SELECT id, licitacion_id, texto FROM documentos "
-                # Las actas no se trocean ni se embeben (spec §3.3).
-                "WHERE status = 'extracted' AND tipo <> 'acta' AND retirado_at IS NULL "
-                "AND NOT EXISTS (SELECT 1 FROM documento_chunks dc "
-                "                WHERE dc.documento_id = documentos.id) "
-                "ORDER BY updated_at LIMIT %s",
-                (max(1, min(int(limit), 1000)),),
+                "SELECT d.id, d.licitacion_id FROM documentos d "
+                "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+                "WHERE d.status = 'extracted' AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
+                f"AND {condicion} "
+                f"ORDER BY {_DEMANDA_SQL}, d.updated_at DESC, d.id DESC LIMIT %s",
+                (max(1, min(int(limit), 10_000)),),
             )
             return typed_rows(DocumentoPorTrocear, rows_to_dicts(cur))
+
+    def abiertos_sin_trocear(self, antes_de: str) -> int:
+        """Pliegos de expedientes con el plazo abierto, extraídos antes de
+        *antes_de* (ISO) y que el buscador en pliegos sigue sin ver.
+        """
+        with connect_read() as c:
+            row = c.execute(
+                "SELECT COUNT(*) FROM documentos d "
+                "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+                "WHERE d.status = 'extracted' AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
+                f"AND {_PLAZO_ABIERTO_SQL} AND d.updated_at < %s "
+                # Un documento en blanco no tendrá chunks nunca.
+                "AND btrim(d.texto, E' \\t\\r\\n\\f') <> '' "
+                "AND NOT EXISTS (SELECT 1 FROM documento_chunks dc WHERE dc.documento_id = d.id)",
+                (antes_de,),
+            ).fetchone()
+            return int(row[0] if row else 0)
 
     def replace_chunks(
         self,
@@ -1894,7 +1941,9 @@ class DocumentosRepository:
         """Reemplaza (delete+insert) los chunks+embeddings de un documento.
 
         ``embeddings`` es indexable fila a fila (``np.ndarray`` de shape
-        (n, dim) o lista de vectores), alineado 1:1 con ``chunks``.
+        (n, dim) o lista de vectores), alineado 1:1 con ``chunks``. ``None``
+        guarda solo el texto, que ya se puede buscar por palabras; el vector lo
+        pone después quien vacía :meth:`list_chunks_sin_vector`.
 
         ``embedding_model``/``embedding_version`` marcan de qué espacio vectorial
         es cada fila (C5.7): sin ellos, cambiar de modelo obliga a borrar todo el
@@ -1912,7 +1961,7 @@ class DocumentosRepository:
         a reintentos, cumple el mismo contrato que pedía comparar por sha256
         sin necesitar una columna nueva en el schema).
         """
-        if len(chunks) != len(embeddings):
+        if embeddings is not None and len(chunks) != len(embeddings):
             raise ValueError(
                 f"chunks ({len(chunks)}) y embeddings ({len(embeddings)}) "
                 "deben tener la misma longitud"
@@ -1931,12 +1980,12 @@ class DocumentosRepository:
                     documento_id,
                     i,
                     texto,
-                    _to_pg_vector_literal(emb),
+                    _to_pg_vector_literal(embeddings[i]) if embeddings is not None else None,
                     embedding_model,
                     embedding_version,
                     (paginas[i] if paginas is not None else None),
                 )
-                for i, (texto, emb) in enumerate(zip(chunks, embeddings, strict=True))
+                for i, texto in enumerate(chunks)
             ]
             c.executemany(
                 "INSERT INTO documento_chunks "
@@ -1963,7 +2012,7 @@ class DocumentosRepository:
         """
         with connect_read() as c:
             cur = c.execute(
-                "SELECT d.id, d.licitacion_id, d.texto FROM documentos d "
+                "SELECT d.id, d.licitacion_id FROM documentos d "
                 "WHERE d.status = 'extracted' AND EXISTS ("
                 "  SELECT 1 FROM documento_chunks dc "
                 "  WHERE dc.documento_id = d.id AND dc.embedding IS NOT NULL "
@@ -2164,10 +2213,11 @@ class DocumentosRepository:
             )
             return typed_rows(TextoDocumento, rows_to_dicts(cur))
 
-    def count_chunks(self, documento_id: int) -> int:
+    def count_chunks(self, documento_id: int, *, con_vector: bool = False) -> int:
         with connect_read() as c:
             row = c.execute(
-                "SELECT COUNT(*) FROM documento_chunks WHERE documento_id = %s",
+                "SELECT COUNT(*) FROM documento_chunks WHERE documento_id = %s"
+                + (" AND embedding IS NOT NULL" if con_vector else ""),
                 (documento_id,),
             ).fetchone()
             return int(row[0] if row else 0)

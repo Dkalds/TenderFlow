@@ -194,11 +194,12 @@ class RetencionModel:
         deserializar — ver ``shared.model_integrity`` para el razonamiento
         completo: joblib.load ejecuta código arbitrario, así que un .pkl
         manipulado es RCE.
-        """
-        import joblib
 
+        Lanza ``ArtefactoIncompatible`` si el fichero es íntegro pero esta
+        versión de las librerías no sabe leerlo.
+        """
         from config import settings
-        from shared.model_integrity import verify_model_integrity
+        from shared.model_integrity import deserializar_verificado, verify_model_integrity
 
         target = path or _MODEL_PATH
         if not target.exists():
@@ -212,7 +213,7 @@ class RetencionModel:
             env=str(getattr(settings, "ENV", "dev")),
         )
 
-        obj = joblib.load(target)
+        obj = deserializar_verificado(target)
         if not isinstance(obj, cls):
             raise TypeError(f"El archivo {target} no contiene un RetencionModel")
         return obj

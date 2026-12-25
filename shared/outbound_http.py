@@ -12,9 +12,21 @@ from collections.abc import Iterator, Mapping
 
 import requests
 import urllib3
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_fixed
 
 from observability.mailer import register_https_transport
-from shared.ssrf import resolve_pinned_https_target
+from shared.ssrf import ResolucionRechazada, resolve_pinned_https_target
+
+#: Reintento para hablar con un host fijo (GitHub): hasta 20 s de espera, así
+#: que no vale para URLs que escribe un usuario. Solo el DNS rechazado, que ocurre antes de enviar nada: repetir no duplica un POST.
+#: Cubre un DNS que no responde un momento. El proxy de algunos runners de
+#: Actions no se pasa esperando: lo resuelve ``shared.ssrf``.
+reintentar_dns = retry(
+    retry=retry_if_exception_type(ResolucionRechazada),
+    stop=stop_after_attempt(3),
+    wait=wait_fixed(10),
+    reraise=True,
+)
 
 
 class PinnedHttpsResponse:

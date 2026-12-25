@@ -16,7 +16,7 @@ export const NUMBER_SHORTCUTS: ReadonlyArray<{ key: string; href: string; label:
   { key: "1", href: "/radar", label: "Radar" },
   { key: "2", href: "/oportunidades", label: "Oportunidades" },
   { key: "3", href: "/resumen", label: "Resumen" },
-  { key: "4", href: "/detalle", label: "Detalle" },
+  { key: "4", href: "/detalle", label: "Licitaciones" },
   { key: "5", href: "/competencia", label: "Competencia" },
   { key: "6", href: "/investigador", label: "Investigador" },
 ];

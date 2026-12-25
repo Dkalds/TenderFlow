@@ -6,6 +6,7 @@ import {
   type ConsoleSpace,
   findConsoleSpace,
   gestionaOrganizacion,
+  GRUPOS_AL_PIE,
   isSpaceImplemented,
   isSpaceVisible,
   landingHref,
@@ -52,6 +53,16 @@ describe("CONSOLE_SPACES", () => {
       expect(space.label.length).toBeGreaterThan(0);
       expect(space.description.length).toBeGreaterThan(0);
     }
+  });
+
+  it("lo de cada día va arriba y lo que se configura, al pie", () => {
+    const enElPie = CONSOLE_SPACES.filter((space) => GRUPOS_AL_PIE.has(space.group)).map((space) => space.key);
+    expect(enElPie).toEqual(expect.arrayContaining(["ajustes", "ops"]));
+    expect(enElPie).not.toContain("mi-pipeline");
+    expect(enElPie).not.toContain("mi-watchlist");
+    // El pie es la cola del orden: un grupo diario detrás quedaría pegado abajo.
+    const primeroDelPie = CONSOLE_GROUP_ORDER.findIndex((group) => GRUPOS_AL_PIE.has(group));
+    expect(CONSOLE_GROUP_ORDER.slice(primeroDelPie).every((group) => GRUPOS_AL_PIE.has(group))).toBe(true);
   });
 
   it("no lleva códigos de tres letras: el rail pinta el nombre del espacio", () => {
