@@ -368,7 +368,6 @@ def test_stream_llm_response_passes_history_and_mode(monkeypatch):
 
 def test_stream_llm_response_unknown_model_raises_value_error():
     """Con modelo desconocido, lanza ValueError (B11 hardening)."""
-    import pytest
 
     from llm.client import stream_llm_response
 
@@ -378,7 +377,6 @@ def test_stream_llm_response_unknown_model_raises_value_error():
 
 def test_stream_llm_response_question_too_short_raises():
     """Pregunta demasiado corta lanza ValueError."""
-    import pytest
 
     from llm.client import stream_llm_response
 
@@ -388,7 +386,6 @@ def test_stream_llm_response_question_too_short_raises():
 
 def test_stream_llm_response_question_too_long_raises():
     """Pregunta demasiado larga lanza ValueError."""
-    import pytest
 
     from llm.client import stream_llm_response
 
@@ -398,7 +395,6 @@ def test_stream_llm_response_question_too_long_raises():
 
 def test_stream_llm_response_too_many_docs_raises():
     """Demasiados documentos de contexto lanza ValueError."""
-    import pytest
 
     from llm.client import stream_llm_response
 
@@ -409,7 +405,6 @@ def test_stream_llm_response_too_many_docs_raises():
 
 def test_stream_llm_response_history_too_long_raises():
     """Historial con más de 20 mensajes lanza ValueError."""
-    import pytest
 
     from llm.client import stream_llm_response
 
@@ -428,7 +423,6 @@ def test_stream_llm_response_history_too_long_raises():
 
 def test_stream_llm_response_history_invalid_role_raises():
     """Rol de historial distinto de user/assistant lanza ValueError."""
-    import pytest
 
     from llm.client import stream_llm_response
 
@@ -447,7 +441,6 @@ def test_stream_llm_response_history_invalid_role_raises():
 
 def test_stream_llm_response_history_content_too_long_raises():
     """Mensaje de historial de más de 4000 chars lanza ValueError."""
-    import pytest
 
     from llm.client import stream_llm_response
 
@@ -462,23 +455,6 @@ def test_stream_llm_response_history_content_too_long_raises():
                 history=history,  # type: ignore[arg-type]
             )
         )
-
-
-@pytest.fixture(autouse=True)
-def _sin_secretos_cacheados():
-    """La clave que lea este módulo es la que fija el test, no la del vecino.
-
-    ``config.secrets`` cachea 300 s: un test que hace
-    ``monkeypatch.setenv("OPENAI_API_KEY", ...)`` deja ahí su valor y el
-    siguiente del mismo worker lo hereda. Detectado en CI el 2026-09-19
-    (PR #320): este módulo recibía el ``sk-test`` de ``test_ask_route`` al
-    cambiar el reparto de xdist.
-    """
-    from config.secrets import clear_cache
-
-    clear_cache()
-    yield
-    clear_cache()
 
 
 def test_stream_llm_response_passes_api_key(monkeypatch):
@@ -513,8 +489,6 @@ def test_internal_modes_allow_template_length_questions():
     template = "x" * (MAX_QUESTION_LEN + 500)
     for mode in ("extraction", "clasificacion", "resumen"):
         _validate_request(template, [], "gpt-6-luna", mode=mode)  # no lanza
-
-    import pytest
 
     with pytest.raises(ValueError, match="excede el máximo"):
         _validate_request(template, [], "gpt-6-luna", mode="general")
@@ -582,7 +556,6 @@ def test_fallback_on_empty_stream(monkeypatch):
 
 def test_no_fallback_after_first_token(monkeypatch):
     """Con tokens ya emitidos no se cambia de modelo: el error se propaga."""
-    import pytest
 
     _sin_claves_nvidia_anthropic(monkeypatch)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")  # pragma: allowlist secret
@@ -610,7 +583,6 @@ def test_no_fallback_after_first_token(monkeypatch):
 
 def test_fallback_disabled_propagates_error(monkeypatch):
     """Con fallback=False el error del modelo pedido se propaga tal cual."""
-    import pytest
 
     _sin_claves_nvidia_anthropic(monkeypatch)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")  # pragma: allowlist secret
@@ -628,7 +600,6 @@ def test_fallback_disabled_propagates_error(monkeypatch):
 
 def test_all_candidates_failed_raises_last_error(monkeypatch):
     """Sin ningún candidato viable con key, se propaga el último error real."""
-    import pytest
 
     _sin_claves_nvidia_anthropic(monkeypatch)
 
@@ -737,7 +708,6 @@ def test_unavailable_model_falls_back_within_its_provider(monkeypatch):
 def test_unavailable_model_without_fallback_names_the_model(monkeypatch):
     """Sin fallback (ficha, etiquetado, guion), quien llama recibe el 410 con el
     nombre del modelo, no un stream vacío que acaba en «no devolvió JSON»."""
-    import pytest
 
     from llm.providers import LLMModelUnavailableError
 

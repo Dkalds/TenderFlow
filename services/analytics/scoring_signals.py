@@ -27,15 +27,20 @@ transitorio no congele la señal durante todo el TTL.
 from __future__ import annotations
 
 import time
-from calendar import monthrange
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from db.repositories.aggregates import AggregateRepository
 from db.repositories.bajas import bajas_medias_del_scoring
+from db.repositories.kpi_snapshots import (
+    VENTANA_SCORING_MESES,
+    read_bajas_snapshot,
+    read_competencia_snapshot,
+)
 from db.repositories.predicciones import PrediccionesRepository
 from observability.logging import get_logger
 from services._data_cache import SignalAwareCache
+from shared.dates import hace_meses
 
 log = get_logger(__name__)
 
@@ -154,47 +159,27 @@ _percentiles_cache: SignalAwareCache[ImportePercentiles] = SignalAwareCache()
 _MIN_IMPORTES_UNIVERSO = 50
 
 
-def _months_ago(months: int, *, now: datetime | None = None) -> datetime:
-    """Instante de hace ``months`` meses de calendario.
-
-    Aritmética de calendario y no ``timedelta(days=months * 30)``: con 30 días
-    por mes, la ventana "24 meses" duraba en realidad 720 días y se comía casi
-    un mes de historia de adjudicaciones sin que nada lo dijera.
-
-    ``now`` se inyecta en los tests (mismo motivo que el ``hoy_iso`` de
-    ``scoring_candidates``: el resultado no depende del reloj de quien lo corre).
-    """
-    ahora = now if now is not None else datetime.now(tz=UTC)
-    total = ahora.year * 12 + (ahora.month - 1) - months
-    year, month = divmod(total, 12)
-    month += 1
-    day = min(ahora.day, monthrange(year, month)[1])
-    return ahora.replace(year=year, month=month, day=day)
-
-
-def _cutoff_iso(months: int = 24) -> str:
-    """ISO 8601 en UTC del instante hace ``months`` meses."""
-    return _months_ago(months).isoformat()
-
-
 #: Ventana de la señal de competencia (media de ofertas por CPV-4), en meses de
 #: calendario sobre ``fecha_adjudicacion``. Pública porque la competencia
 #: esperada de la ficha (``services/competitive/competencia_esperada.py``) mide
 #: la misma media para el mismo CPV y no puede contradecir a la barra del score.
-VENTANA_COMPETENCIA_MESES = 24
+#: Es la del precálculo: la señal sale de él y solo a falta suya se calcula aquí.
+VENTANA_COMPETENCIA_MESES = VENTANA_SCORING_MESES
 
 
 def corte_ventana_competencia_iso(*, ahora: datetime | None = None) -> str:
     """Desde cuándo cuenta la señal de competencia: el corte de su ventana, en ISO UTC.
 
-    Es exactamente el corte que usa :func:`load_competencia_stats` (``ahora``
-    solo se inyecta en los tests).
+    ``ahora`` solo se inyecta en los tests.
     """
-    return _months_ago(VENTANA_COMPETENCIA_MESES, now=ahora).isoformat()
+    return hace_meses(VENTANA_COMPETENCIA_MESES, ahora=ahora).isoformat()
 
 
-def _load_competencia_stats_raw(cutoff_months: int = VENTANA_COMPETENCIA_MESES) -> CompetenciaStats:
+def _load_competencia_stats_raw() -> CompetenciaStats:
     """Carga sin caché — llamado solo por SignalAwareCache.get().
+
+    La sirve el precálculo de cada pasada (``read_competencia_snapshot``); la
+    consulta de abajo es para cuando falta o ha caducado.
 
     El SQL vive en ``AggregateRepository.competencia_ofertas_por_cpv4`` (ADR-022)
     desde que hubo que fijar el texto del predicado de universo: el índice
@@ -211,10 +196,12 @@ def _load_competencia_stats_raw(cutoff_months: int = VENTANA_COMPETENCIA_MESES) 
     texto del predicado deja de coincidir. Con el log, la siguiente medición no
     depende de reproducir el incidente: sale de mirar ``ms`` en producción.
     """
-    cutoff = _cutoff_iso(cutoff_months)
     inicio = time.perf_counter()
     try:
-        rows, media_global = _repo.competencia_ofertas_por_cpv4(cutoff_iso=cutoff)
+        precalculada = read_competencia_snapshot()
+        rows, media_global = precalculada or _repo.competencia_ofertas_por_cpv4(
+            cutoff_iso=corte_ventana_competencia_iso()
+        )
         media_por_cpv4 = {
             str(r["cpv4"]): float(r["media_ofertas"])
             for r in rows
@@ -225,6 +212,7 @@ def _load_competencia_stats_raw(cutoff_months: int = VENTANA_COMPETENCIA_MESES) 
             "scoring_signals_competencia_cargada",
             segmentos=len(media_por_cpv4),
             hay_media_global=media_global is not None,
+            precalculada=precalculada is not None,
             ms=round((time.perf_counter() - inicio) * 1000, 1),
             status=SIGNAL_OK if hay_datos else SIGNAL_VACIA,
         )
@@ -244,12 +232,12 @@ def _load_competencia_stats_raw(cutoff_months: int = VENTANA_COMPETENCIA_MESES) 
         return CompetenciaStats(status=SIGNAL_ERROR)
 
 
-def _load_margen_stats_raw(cutoff_months: int = 24) -> MargenStats:
+def _load_margen_stats_raw() -> MargenStats:
     """Carga sin caché — llamado solo por SignalAwareCache.get()."""
-    cutoff = _cutoff_iso(cutoff_months)
     # Baja media histórica por CPV-4 y global (adjudicaciones de 24 meses), como
     # fracción 0-1 para comparar con la fórmula del scoring. El SQL vive en
-    # ``db/repositories/bajas.py`` (ADR-022); allí se explica el denominador.
+    # ``db/repositories/bajas.py`` (ADR-022); allí se explica el denominador. Como
+    # la de competencia, sale del precálculo y solo a falta suya se consulta.
     inicio = time.perf_counter()
     try:
         # El SELECT de `predicciones_baja` vive en `db/repositories/predicciones.py`
@@ -261,13 +249,17 @@ def _load_margen_stats_raw(cutoff_months: int = 24) -> MargenStats:
         # Aquí solo se cuentan: el p50 de cada licitación se lee por request y
         # por ids en `con_p50_del_lote` (C3.2), en vez de cachear la tabla entera.
         n_modelo, n_baseline = _repo_predicciones.baja_conteo_por_origen()
-        baja_media_por_cpv4, baja_media_global = bajas_medias_del_scoring(cutoff)
+        precalculada = read_bajas_snapshot()
+        baja_media_por_cpv4, baja_media_global = precalculada or bajas_medias_del_scoring(
+            hace_meses(VENTANA_SCORING_MESES).isoformat()
+        )
         log.info(
             "scoring_signals_margen_cargada",
             predicciones=n_modelo + n_baseline,
             predicciones_modelo=n_modelo,
             predicciones_baseline=n_baseline,
             segmentos=len(baja_media_por_cpv4),
+            precalculada=precalculada is not None,
             ms=round((time.perf_counter() - inicio) * 1000, 1),
         )
         hay_datos = (

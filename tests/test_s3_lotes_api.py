@@ -281,6 +281,58 @@ def test_las_metricas_cuentan_por_oportunidad_y_lo_dicen(client, api_db):
         app.dependency_overrides.clear()
 
 
+def test_el_importe_de_una_fase_es_el_de_los_lotes_y_no_el_expediente_repetido(client, api_db):
+    """Un expediente de 1 M€ con dos lotes abiertos no son 2 M€ en licitación."""
+    from api.app import app
+    from db.database import connect
+    from db.repositories.pursuit_tasks import PursuitTasksRepository
+    from db.repositories.pursuits import PursuitRepository
+
+    user_id, organization_id, lotes = _seed(api_db)
+    with connect() as conn:
+        conn.execute(
+            "UPDATE licitaciones SET importe = 1000000 WHERE id_externo = %s", (_LICITACION,)
+        )
+        conn.execute("UPDATE lotes SET importe = 300000 WHERE id = %s", (lotes["1"],))
+    _autenticar(user_id)
+    try:
+        for numero in ("1", "2"):
+            client.post(
+                "/api/v1/pursuits",
+                json={
+                    "licitacion_id": _LICITACION,
+                    "organization_id": organization_id,
+                    "lote_id": lotes[numero],
+                },
+            )
+        metricas = client.get(
+            "/api/v1/pursuits/metrics", params={"organization_id": organization_id}
+        ).json()
+
+        fase = next(e for e in metricas["oportunidades_por_estado"] if e["estado"] == "identified")
+        # El lote 2 no publica importe: se declara, no se rellena con el total.
+        assert (fase["n"], fase["importe_eur"], fase["sin_importe"]) == (2, 300_000, 1)
+
+        # La agenda (oportunidades y tareas) y el CSV cuentan lo mismo que el tablero.
+        repo = PursuitRepository()
+        agenda, _ = repo.agenda_rows(organization_id)
+        por_lote = {str(f["titulo"])[-1]: (f["pursuit_id"], f["importe_eur"]) for f in agenda}
+        assert {lote: importe for lote, (_, importe) in por_lote.items()} == {
+            "1": 300_000,
+            "2": None,
+        }
+        exportadas = {f["id"]: f["tender_importe"] for f in repo.export_rows(organization_id)}
+        assert exportadas == dict(por_lote.values())
+        tareas = PursuitTasksRepository()
+        tareas.create(
+            pursuit_id=por_lote["1"][0], organization_id=organization_id, titulo="Pedir el aval"
+        )
+        [tarea], _ = tareas.agenda_rows(organization_id)
+        assert tarea["importe_eur"] == 300_000
+    finally:
+        app.dependency_overrides.clear()
+
+
 def _sellar_cierres(organization_id: int, ganadas: int, perdidas: int) -> None:
     """Inserta cierres con desglose sellado saltándose el workflow.
 

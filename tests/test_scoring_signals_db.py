@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+import services.analytics.scoring_signals as sig_mod
 from services.analytics.scoring_signals import (
     _load_competencia_stats_raw,
     _load_importe_percentiles_raw,
@@ -275,6 +276,58 @@ def test_margen_sin_datos_devuelve_stats_vacias_sin_reventar(tmp_db) -> None:
     assert stats.p50_por_licitacion == {}
     assert stats.baja_media_por_cpv4 == {}
     assert stats.baja_media_global is None
+
+
+# ---------------------------------------------------------------------------
+# Precálculo de las dos señales
+# ---------------------------------------------------------------------------
+
+
+def _sembrar_competencia_y_baja() -> None:
+    from db.database import connect
+
+    with connect() as c:
+        for i in range(3):
+            _insert_licitacion(c, f"PRE-{i}", importe=100_000.0)
+            # 1, 2 y 4 ofertas: una media periódica, que no cabe exacta en JSON.
+            _insert_adjudicacion(c, f"PRE-{i}", importe_adjudicado=77_777.0, n_ofertas=2**i)
+
+
+def test_las_senales_precalculadas_son_las_calculadas_en_vivo(tmp_db, monkeypatch) -> None:
+    """Mismo valor por los dos caminos, y con el snapshot no se lanza la consulta cara."""
+    from scheduler.kpi_precompute import run_kpi_precompute
+
+    _sembrar_competencia_y_baja()
+    en_vivo = _load_competencia_stats_raw(), _load_margen_stats_raw()
+    assert en_vivo[0].media_por_cpv4 and en_vivo[1].baja_media_por_cpv4
+
+    run_kpi_precompute()
+
+    def _recalculado(*_a: object, **_kw: object) -> None:
+        raise AssertionError("recalculada en vivo")
+
+    monkeypatch.setattr(sig_mod._repo, "competencia_ofertas_por_cpv4", _recalculado)
+    monkeypatch.setattr(sig_mod, "bajas_medias_del_scoring", _recalculado)
+
+    assert (_load_competencia_stats_raw(), _load_margen_stats_raw()) == en_vivo
+
+
+def test_con_el_precalculo_caducado_las_senales_salen_en_vivo(tmp_db) -> None:
+    from db.database import connect
+    from db.repositories.kpi_snapshots import read_bajas_snapshot, read_competencia_snapshot
+    from scheduler.kpi_precompute import run_kpi_precompute
+
+    run_kpi_precompute()  # BD vacía: si se sirviera, no habría segmentos
+    _sembrar_competencia_y_baja()
+    assert _load_competencia_stats_raw().media_por_cpv4 == {}
+
+    with connect() as c:
+        c.execute("UPDATE kpi_snapshots SET computed_at = '2020-01-01T00:00:00+00:00'")
+
+    assert read_competencia_snapshot() is None
+    assert read_bajas_snapshot() is None
+    assert "7200" in _load_competencia_stats_raw().media_por_cpv4
+    assert "7200" in _load_margen_stats_raw().baja_media_por_cpv4
 
 
 # ---------------------------------------------------------------------------

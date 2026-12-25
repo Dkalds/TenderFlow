@@ -766,14 +766,14 @@ describe("ScopeBar — una fuente que ha dejado de publicar", () => {
     for (const ruta of ["/mercado", "/mi-perfil"]) {
       pathnameRef.current = ruta;
       renderBar();
-      expect(screen.getByText(/PLACSP no publica nada nuevo desde el lun 14 dic/)).toBeInTheDocument();
+      expect(screen.getByText(/Los datos de PLACSP llegan hasta el lun 14 dic/)).toBeInTheDocument();
       cleanup();
     }
   });
 
   it("con todas al día no ocupa sitio", () => {
     renderBar();
-    expect(screen.queryByText(/no publica nada nuevo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/llegan hasta el/)).not.toBeInTheDocument();
   });
 });
 

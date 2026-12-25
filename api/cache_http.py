@@ -22,6 +22,7 @@ import anyio.to_thread
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from starlette.responses import Response
 
+from db.cache_signal import get_signal_timestamp
 from observability.logging import get_logger
 from shared.cache import (
     _get_cache_lock,
@@ -312,8 +313,16 @@ def cache_response(
     *,
     cpu_bound: bool = False,
     user_scoped: bool = True,
+    hasta_ingesta: bool = False,
 ) -> Callable[[Callable[P, object]], Callable[P, Awaitable[object]]]:
     """Decorador que cachea respuestas de endpoints FastAPI.
+
+    ``hasta_ingesta`` mete la señal de ingesta (``db.cache_signal``) en la
+    clave: en cuanto entran datos nuevos la entrada anterior deja de servirse,
+    y el ``ttl`` pasa a ser solo el tope de lo que cambia sin señal (una
+    corrección a mano en la BD, la fecha de hoy en una ventana de 12 meses).
+    Es para respuestas que dependen de lo ingerido y de nada más: ni del
+    usuario ni de la hora.
 
     Características:
       - **Anti-estampida**: ``asyncio.Lock`` por ``(namespace, clave)``.
@@ -343,6 +352,12 @@ def cache_response(
                 huella=await serializador.ahuella(),
                 modulo=modulo,
             )
+            if hasta_ingesta:
+                # Se lee antes de calcular: si la ingesta acaba a mitad, lo
+                # calculado queda en la clave vieja y no se vuelve a servir.
+                # En un hilo, porque puede consultar Postgres (ADR-035).
+                senal = await anyio.to_thread.run_sync(get_signal_timestamp)
+                cache_key = f"{cache_key}|{senal}"
 
             # --- Fast path (no lock) ---
             entrada = await cache.aget_respuesta(cache_key)

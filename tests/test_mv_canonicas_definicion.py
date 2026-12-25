@@ -5,8 +5,8 @@ vista ``licitaciones_canonicas`` (redefinida en ``v98`` para acotarla al univers
 tecnológico, en ``v99`` para admitir la señal de ML/LLM/pliego, en ``v102`` para
 agrupar por una clave que el upsert no reescribe, en ``v157`` para contar el bulk
 como PLACSP y poner TED al final, en ``v168`` para admitir lo que entra por su
-CPV, como el listado, y en ``v196`` para que un anuncio previo no tape a su
-licitación), y las seis superficies
+CPV, como el listado, en ``v196`` para que un anuncio previo no tape a su
+licitación, y en ``v198`` para llevar el órgano y su slug), y las seis superficies
 indexables se limitan a leer de ella. Eso resuelve el coste —de ~200 s por petición a ~10 s por pasada
 del pipeline— pero abre un modo de fallo nuevo: la vista congela su cuerpo en la
 migración, y si ese cuerpo se separa de los fragmentos que el repositorio
@@ -24,7 +24,7 @@ Si este fichero falla, la corrección **no** es editar la constante de la
 revisión vigente: esa migración ya corrió y describe la vista que existe en
 producción. Es escribir una revisión nueva que reconstruya la vista con la
 definición nueva y mover ``_RUTA_VISTA`` a ella (v94 → v98 fue la primera vez;
-v99, v102, v157, v168 y v196, las siguientes).
+v99, v102, v157, v168, v196 y v198, las siguientes).
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 
+from db.repositories.publico import _organo_slug_sql
 from db.sql_fragments import (
     clave_canonica_agrupable_sql,
     exclude_duplicados_sql,
@@ -44,7 +45,8 @@ from db.sql_fragments import (
 # ML/LLM/pliego; v102 cambió la componente temporal de la clave por una que el
 # upsert no reescribe; v157 cambió el primer criterio de orden (PLACSP con el
 # bulk → resto → TED); v168 admitió lo que entra por su CPV, el universo del
-# listado; v196 puso delante el criterio del anuncio previo. (v156 también la
+# listado; v196 puso delante el criterio del anuncio previo; v198 añadió dos
+# columnas, el órgano y su slug. (v156 también la
 # rehace, pero con el cuerpo de v102: solo cambia el tipo de `importe`.) Apuntar
 # a una revisión vieja haría pasar el test contra una vista que ya no existe en
 # producción.
@@ -53,15 +55,13 @@ _RUTA_VISTA = (
     / "db"
     / "alembic"
     / "versions"
-    / "v196_mv_canonicas_anuncio_previo_al_final.py"
+    / "v198_mv_canonicas_organo_slug.py"
 )
 
 
 def _cargar_revision_vigente() -> Any:
     """Carga la revisión por ruta: ``db/alembic/versions/`` no es un paquete."""
-    spec = importlib.util.spec_from_file_location(
-        "v196_mv_canonicas_anuncio_previo_al_final", _RUTA_VISTA
-    )
+    spec = importlib.util.spec_from_file_location("v198_mv_canonicas_organo_slug", _RUTA_VISTA)
     assert spec is not None and spec.loader is not None
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
@@ -92,7 +92,8 @@ def test_el_cuerpo_congelado_es_el_que_componen_los_fragmentos() -> None:
     # contra el congelado, y sus piezas son constantes del propio repositorio.
     esperado = (
         f"SELECT DISTINCT ON ({clave}) "  # noqa: S608
-        "l.id_externo, l.titulo, l.ccaa, l.cpv, l.fecha_publicacion, l.fecha_extraccion "
+        "l.id_externo, l.titulo, l.ccaa, l.cpv, l.fecha_publicacion, l.fecha_extraccion, "
+        f"l.organo_contratacion, {_organo_slug_sql('l')} AS organo_slug "
         f"FROM licitaciones l WHERE {_publicable_esperado()} "
         f"ORDER BY {clave}, {orden_canonico_sql('l')}"
     )

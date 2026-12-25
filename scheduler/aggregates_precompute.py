@@ -24,6 +24,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from db.cache_signal import signal_cache_invalidation
 from db.repositories.publico import refrescar_vista_canonicas
 from observability.logging import get_logger
 from observability.ops_events import record_event
@@ -103,6 +104,10 @@ def run_aggregates_precompute() -> dict[str, Any]:
         log.exception("aggregates_precompute.tasas_anulacion_failed", error=str(exc))
         resultado["error_tasas_anulacion"] = str(exc)
         fallos.append("tasas_anulacion")
+
+    # Como en `kpi_precompute`: lo que la API guardó desde el cierre de los
+    # conectores salió de la vista y las tasas de la pasada anterior.
+    signal_cache_invalidation()
 
     if not fallos:
         resultado["status"] = "ok"
