@@ -13,6 +13,7 @@ from db.repositories.documentos import TIPOS_PLIEGO, DocumentosRepository, Pagin
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from llm.budget import LLMBudgetExceeded
 from llm.client import DEFAULT_MODEL, stream_llm_response
+from llm.disponibilidad import anotar_respuesta
 from llm.json_utils import extract_json_object, extract_json_object_admitiendo_corte
 from observability.logging import get_logger
 from services.rag._fact_sheet_parsing import (
@@ -762,6 +763,7 @@ def _consumir_stream_con_tope(
             f"La llamada al modelo {model} superó el tope de "
             f"{_TOPE_LLAMADA_SEGUNDOS:.0f} s y se cortó; se reintentará."
         )
+    anotar_respuesta(model, vacia=not raw.strip())
     if not raw.strip():
         # El cliente devuelve stream vacío cuando el proveedor falló en
         # todos sus reintentos (saturación, 5xx). Dicho así, y no como «no

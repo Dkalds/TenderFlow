@@ -80,7 +80,9 @@ class PliegosSettings(BaseSettings):
     # versión anterior se reintentan una vez y los de los documentos cuando
     # estos cambian (`TenderFactSheetsRepository.list_pending_licitaciones`).
     # Los reintentos salen del mismo `PLIEGO_FACTS_BATCH`: no suben el gasto.
-    PLIEGO_FACTS_REINTENTO_DIAS: int = 7
+    # Tres días y no una semana: el plazo de una abierta no espera, y tras tres
+    # vacías seguidas el lote ya cambia de modelo (`llm/disponibilidad.py`).
+    PLIEGO_FACTS_REINTENTO_DIAS: int = 3
     # La ficha elige páginas por cercanía de sus chunks (pgvector) a consultas
     # fijas por familia, en vez de por los términos de `_TOPIC_TERMS`. Apagado
     # hasta medirlo contra el golden de fichas: cambia qué ve el LLM.

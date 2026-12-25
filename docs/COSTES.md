@@ -142,7 +142,7 @@ alguna organización** y después cualquier otra abierta con plazo, antes que lo
 cerrado; y una ficha `failed` solo vuelve al lote si su licitación sigue
 abierta (o tiene oportunidad o favorito) y el fallo puede no repetirse: una vez
 por versión del extractor, cuando cambian los documentos si el fallo era de
-ellos, o cada `PLIEGO_FACTS_REINTENTO_DIAS` (7) si era del proveedor. Cambia
+ellos, o cada `PLIEGO_FACTS_REINTENTO_DIAS` (3) si era del proveedor. Cambia
 qué fichas se pagan, no cuántas: el número lo sigue fijando `PLIEGO_FACTS_BATCH`.
 
 | Concepto | Valor |

@@ -1250,7 +1250,7 @@
     },
     "PLIEGO_FACTS_REINTENTO_DIAS": {
       "alias": "None",
-      "default": "7",
+      "default": "3",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",
