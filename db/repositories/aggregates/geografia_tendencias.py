@@ -55,6 +55,22 @@ class CpvMesFila(TypedDict):
     importe: float
 
 
+class VentanasInteranuales(TypedDict):
+    cnt_cur: float
+    cnt_prev: float
+    imp_cur: float
+    imp_prev: float
+    #: Las fuentes que entran en las dos ventanas, sin los lotes mensuales.
+    fuentes: list[str]
+
+
+#: Una fuente se compara consigo misma si entre un año y otro no llega a doblarse
+#: ni a quedarse en la mitad. En producción, el 2026-12-25, PLACSP y PSCP van por
+#: 1,1; las plataformas agregadas, por 14; TED no tenía año anterior.
+#: shortcut: una fuente que se doble de verdad queda fuera, afinar si ocurre.
+_PROPORCION_COMPARABLE = 2
+
+
 class GeografiaTendenciasMixin:
     """Geografía, tendencias (incluidas las de CPV) y calendario de vencimientos."""
 
@@ -131,38 +147,67 @@ class GeografiaTendenciasMixin:
         *,
         hace_365d_iso: str,
         hace_730d_iso: str,
-    ) -> dict[str, float]:
-        """Conteos e importes de las ventanas [hoy-365d, ∞) y [hoy-730d, hoy-365d)."""
+    ) -> VentanasInteranuales:
+        """Conteos e importes de las ventanas [hoy-365d, ∞) y [hoy-730d, hoy-365d).
+
+        Solo entran las fuentes con un volumen del mismo orden en las dos. Una
+        que se añadió por el camino (TED, las plataformas agregadas) crece
+        porque se empezó a recoger, no porque se licite más. No basta con que
+        tenga alguna fila en el año anterior: las agregadas traen anuncios
+        viejos sueltos. Se decide sobre el corpus entero y no sobre lo
+        filtrado, donde un puñado de filas haría saltar la proporción.
+
+        Los lotes mensuales cuentan con su fuente (``bulk_YYYYMM`` es PLACSP y
+        ``<conector>_bulk_YYYYMM`` su conector): el upsert reescribe ``fuente``
+        con la del carril que refrescó la fila.
+        """
         where, params = _build_where(filters)
         col = "fecha_publicacion"
         guard = iso_guard(col)
         sql = (
-            "SELECT "
-            f"  COUNT(*) FILTER (WHERE {guard} AND {col} >= %s) AS cnt_cur, "
-            f"  COUNT(*) FILTER (WHERE {guard} AND {col} < %s AND {col} >= %s) AS cnt_prev, "
-            f"  COALESCE(SUM(importe) FILTER (WHERE {guard} AND {col} >= %s), 0) AS imp_cur, "
-            f"  COALESCE(SUM(importe) FILTER (WHERE {guard} AND {col} < %s AND {col} >= %s), 0)"
-            "     AS imp_prev "
-            "FROM licitaciones WHERE " + where
+            "WITH por_fuente AS ("
+            "  SELECT fuente, "
+            "    COALESCE(NULLIF(regexp_replace(fuente, '(^|_)bulk_[0-9]{6}$', ''), ''), 'placsp')"
+            "      AS origen, "
+            f"    COUNT(*) FILTER (WHERE {col} >= %s) AS n_cur, "
+            f"    COUNT(*) FILTER (WHERE {col} < %s) AS n_prev "
+            f"  FROM licitaciones WHERE {guard} AND {col} >= %s GROUP BY fuente"
+            "), comparables AS ("
+            "  SELECT origen, array_agg(fuente) AS fuentes FROM por_fuente GROUP BY origen "
+            "  HAVING SUM(n_prev) > 0 "
+            "    AND SUM(n_cur) BETWEEN SUM(n_prev) / %s AND SUM(n_prev) * %s"
+            ") SELECT "
+            f"  COUNT(*) FILTER (WHERE {col} >= %s), "
+            f"  COUNT(*) FILTER (WHERE {col} < %s), "
+            f"  COALESCE(SUM(importe) FILTER (WHERE {col} >= %s), 0), "
+            f"  COALESCE(SUM(importe) FILTER (WHERE {col} < %s), 0), "
+            "  (SELECT array_agg(origen ORDER BY origen) FROM comparables) "
+            f"FROM licitaciones WHERE {where} AND {guard} AND {col} >= %s "
+            "  AND fuente IN (SELECT unnest(fuentes) FROM comparables)"
         )
         run_params = [
             hace_365d_iso,
             hace_365d_iso,
             hace_730d_iso,
+            _PROPORCION_COMPARABLE,
+            _PROPORCION_COMPARABLE,
             hace_365d_iso,
             hace_365d_iso,
-            hace_730d_iso,
+            hace_365d_iso,
+            hace_365d_iso,
             *params,
+            hace_730d_iso,
         ]
         with connect_read() as c:
             row = c.execute(sql, run_params).fetchone()
         if row is None:
-            return {"cnt_cur": 0.0, "cnt_prev": 0.0, "imp_cur": 0.0, "imp_prev": 0.0}
+            return {"cnt_cur": 0.0, "cnt_prev": 0.0, "imp_cur": 0.0, "imp_prev": 0.0, "fuentes": []}
         return {
             "cnt_cur": float(row[0] or 0),
             "cnt_prev": float(row[1] or 0),
             "imp_cur": float(row[2] or 0.0),
             "imp_prev": float(row[3] or 0.0),
+            "fuentes": list(row[4] or []),
         }
 
     # Bins del histograma de importe (mismos cortes que pd.cut right=False del

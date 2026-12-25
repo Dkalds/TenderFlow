@@ -207,8 +207,9 @@ def test_el_esquema_documentado_trae_las_columnas_de_licitaciones() -> None:
 
 @pytest.mark.parametrize("nombre", sorted(_AGREGACIONES))
 def test_las_agregaciones_de_mercado_solo_leen_columnas_del_indice(nombre: str) -> None:
-    # `v199` rehízo el índice de `v144` con `id_externo`: esa es la lista vigente.
-    vigente = importlib.import_module("db.alembic.versions.v199_lic_analitica_id_externo")
+    # `v199` rehízo el índice de `v144` con `id_externo` y `v200` con `fuente`:
+    # la lista vigente es la de la última.
+    vigente = importlib.import_module("db.alembic.versions.v200_lic_analitica_fuente")
     cubiertas = {"fecha_publicacion", *vigente.COLUMNAS_CUBIERTAS}
     columnas = _columnas_de_licitaciones()
     conexion = _Conexion()

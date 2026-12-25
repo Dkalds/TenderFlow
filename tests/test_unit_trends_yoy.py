@@ -17,9 +17,10 @@ from services.analytics import trends
 def _con_ventanas(monkeypatch: pytest.MonkeyPatch, **vals: float) -> list[Any]:
     llamadas: list[Any] = []
 
-    def falso(filtros: LicitacionesFilters, **kwargs: str) -> dict[str, float]:
+    def falso(filtros: LicitacionesFilters, **kwargs: str) -> dict[str, Any]:
         llamadas.append(filtros)
-        return {"cnt_cur": 0.0, "cnt_prev": 0.0, "imp_cur": 0.0, "imp_prev": 0.0, **vals}
+        ceros = {"cnt_cur": 0.0, "cnt_prev": 0.0, "imp_cur": 0.0, "imp_prev": 0.0}
+        return {**ceros, "fuentes": ["placsp"], **vals}
 
     monkeypatch.setattr(trends._repo, "trends_yoy", falso)
     return llamadas
@@ -27,25 +28,27 @@ def _con_ventanas(monkeypatch: pytest.MonkeyPatch, **vals: float) -> list[Any]:
 
 def test_sin_ano_previo_no_hay_variacion(monkeypatch: pytest.MonkeyPatch) -> None:
     _con_ventanas(monkeypatch, cnt_cur=10.0, imp_cur=500.0)
-    assert trends._yoy_from_repo(LicitacionesFilters()) == (None, None)
+    assert trends._yoy_from_repo(LicitacionesFilters()) == (None, None, [])
 
 
 def test_con_ano_previo_da_el_porcentaje(monkeypatch: pytest.MonkeyPatch) -> None:
     _con_ventanas(monkeypatch, cnt_cur=15.0, cnt_prev=10.0, imp_cur=50.0, imp_prev=100.0)
-    assert trends._yoy_from_repo(LicitacionesFilters()) == (50.0, -50.0)
+    assert trends._yoy_from_repo(LicitacionesFilters()) == (50.0, -50.0, ["placsp"])
 
 
 def test_una_fecha_hasta_en_el_pasado_no_da_un_menos_cien(monkeypatch: pytest.MonkeyPatch) -> None:
     """Con el rango acabado hace meses, la ventana actual sale vacía: no es un -100 %."""
     _con_ventanas(monkeypatch, cnt_prev=10.0, imp_prev=100.0)
-    assert trends._yoy_from_repo(LicitacionesFilters(fecha_hasta="2025-06-30")) == (None, None)
+    filtros = LicitacionesFilters(fecha_hasta="2025-06-30")
+    assert trends._yoy_from_repo(filtros) == (None, None, [])
 
 
 def test_una_fecha_desde_que_corta_el_ano_previo_no_compara(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     llamadas = _con_ventanas(monkeypatch, cnt_cur=15.0, cnt_prev=10.0)
-    assert trends._yoy_from_repo(LicitacionesFilters(fecha_desde="2099-01-01")) == (None, None)
+    filtros = LicitacionesFilters(fecha_desde="2099-01-01")
+    assert trends._yoy_from_repo(filtros) == (None, None, [])
     assert llamadas == []
 
 
