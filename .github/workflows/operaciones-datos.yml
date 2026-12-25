@@ -24,6 +24,7 @@ name: Operaciones manuales de datos
 # | activar-predictivo   | modelo_version, aplicar                    |
 # | backfill-adj-normalizado | (ninguna)                              |
 # | backfill-fechas-ts   | (ninguna)                                  |
+# | alertas-por-defecto  | aplicar                                    |
 #
 # El tamaño de lote del backfill y el de borrado de la purga ya no son entradas:
 # corren con el default de su script (5000 y 500), que era también el de sus
@@ -48,8 +49,9 @@ on:
           - activar-predictivo
           - backfill-adj-normalizado
           - backfill-fechas-ts
+          - alertas-por-defecto
       aplicar:
-        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios y activar"
+        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios, activar y alertas"
         type: boolean
         default: false
       desde:
@@ -91,11 +93,13 @@ permissions:
 # Las que escriben licitaciones comparten el grupo de la ingesta (ADR-012):
 # nunca corren a la vez que un bulk o un tick diario contra la misma BD. El
 # rescore solo se excluye consigo mismo: dos a la vez escribirían las mismas
-# filas dos veces.
+# filas dos veces. Las alertas por defecto no tocan licitaciones: tampoco
+# esperan a la ingesta.
 concurrency:
   group: >-
     ${{ inputs.operacion == 'rescore-ml-proba' && 'rescore-ml-proba'
     || inputs.operacion == 'activar-predictivo' && 'activar-predictivo'
+    || inputs.operacion == 'alertas-por-defecto' && 'alertas-por-defecto'
     || 'scrape' }}
   cancel-in-progress: false
 
@@ -706,3 +710,47 @@ jobs:
 
       - name: Verificar
         run: python -m scripts.backfill_fechas_ts --verificar
+
+  # ── alertas-por-defecto ───────────────────────────────────────
+  # Crea la alerta diaria de las organizaciones que configuraron su ámbito antes
+  # de que guardarlo la creara (`scripts/crear_alertas_por_defecto.py`, B1 del
+  # plan 2026-10). Idempotente: con alguna regla, o con la alerta ya creada
+  # alguna vez, la organización no se toca.
+  #
+  # El repo es público y su log también: el `grep` quita el detalle por
+  # organización (qué tecnologías vigila) y deja solo los recuentos.
+  alertas_por_defecto:
+    if: inputs.operacion == 'alertas-por-defecto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      SCHEDULER_PLANE: actions
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      LOG_FORMAT: json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Alertas por defecto (dry-run salvo aplicar)
+        shell: bash
+        env:
+          APLICAR: ${{ inputs.aplicar }}
+        run: |
+          ARGS=()
+          if [ "$APLICAR" = "true" ]; then
+            ARGS+=(--aplicar)
+          fi
+          echo "Args: ${ARGS[*]}"
+          {
+            echo '```'
+            python -m scripts.crear_alertas_por_defecto "${ARGS[@]}" | grep -v '^    org '
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
