@@ -52,6 +52,9 @@ function montar({ vista = null as string | null, admin = true } = {}) {
         }),
       );
     }
+    if (url.startsWith("/api/v1/analytics/quality")) {
+      return Promise.resolve(jsonResponse({ duplicados_pendientes: 4, organos_revision_pendiente: null }));
+    }
     if (url.startsWith("/api/v1/admin/solicitudes-acceso")) {
       return Promise.resolve(
         jsonResponse([
@@ -115,6 +118,8 @@ describe("OpsPage", () => {
     montar();
 
     expect(await screen.findByRole("tab", { name: "Ejecuciones 2" })).toBeInTheDocument();
+    // Duplicados y órganos por decidir; una cola sin medir no suma ni rompe la otra.
+    expect(await screen.findByRole("tab", { name: "Datos 4" })).toBeInTheDocument();
     expect(await screen.findByRole("tab", { name: "Administración 3" })).toBeInTheDocument();
     // Sin nada esperando, la pestaña va sin número.
     expect(screen.getByRole("tab", { name: "Estado" })).toBeInTheDocument();

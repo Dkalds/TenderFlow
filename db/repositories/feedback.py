@@ -47,6 +47,18 @@ class FilaRevisionTi(TypedDict):
     cpv: str | None
 
 
+class ReporteDato(TypedDict):
+    """Un reporte de dato de un usuario sobre un expediente."""
+
+    id: int
+    expediente: str
+    tipo: str
+    nota: str | None
+    created_at: str
+    titulo: str | None
+    fuente: str | None
+
+
 class FeedbackRepository:
     def insert(
         self,
@@ -242,3 +254,19 @@ class FeedbackRepository:
             return {
                 str(fila["source"])[len(prefijo) :]: int(fila["n"]) for fila in rows_to_dicts(cur)
             }
+
+    def reportes(self, *, prefijo: str, limit: int = 50) -> list[ReporteDato]:
+        """Los reportes de dato uno a uno, el más reciente primero.
+
+        ``LEFT JOIN``: un reporte cuyo expediente ya no está se enseña igual,
+        sin título, porque sigue siendo un aviso que alguien dejó.
+        """
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT f.id, f.expediente, substr(f.source, %s) AS tipo, f.nota, f.created_at, "
+                "       l.titulo, l.fuente "
+                "FROM ml_feedback f LEFT JOIN licitaciones l ON l.id_externo = f.expediente "
+                "WHERE f.source LIKE %s ORDER BY f.created_at DESC, f.id DESC LIMIT %s",
+                (len(prefijo) + 1, f"{prefijo}%", limit),
+            )
+            return typed_rows(ReporteDato, rows_to_dicts(cur))

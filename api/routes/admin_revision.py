@@ -11,9 +11,13 @@ Dos colas se llenaban solas y nadie podía vaciarlas desde el producto:
   órgano del maestro pero no lo bastante para fusionarla sola; sus
   licitaciones se quedan sin ``organo_id`` mientras tanto.
 
-Y un panel, ``GET /admin/revision/verdad``: lo que mide cada noche
-``scripts/audit_domain_truth.py`` contra sus umbrales calibrados, que hasta
-ahora solo llegaba por correo y como artefacto de GitHub Actions.
+Y dos lecturas:
+
+- ``GET /admin/revision/reportes``: lo que los usuarios marcaron como mal en una
+  ficha (F6.2), con su comentario. ``/analytics/quality`` solo los cuenta.
+- ``GET /admin/revision/verdad``: lo que mide cada noche
+  ``scripts/audit_domain_truth.py`` contra sus umbrales calibrados, que hasta
+  ahora solo llegaba por correo y como artefacto de GitHub Actions.
 
 Sólo administradores de la plataforma, como ``/admin/dlq``: el dato de
 licitaciones es común a todas las organizaciones, y no hay «owner» que pueda
@@ -36,9 +40,11 @@ from api.identidad import id_vigente
 from api.routes.dual_auth import id_del_actor, require_admin
 from db.audit import log_event
 from db.repositories.dedupe import pendientes_count, pendientes_de_revision, resolver_pendiente
+from db.repositories.feedback import FeedbackRepository
 from db.repositories.organos import listar_pendientes, revision_pendiente_count
 from observability.logging import get_logger
 from services.organos import decidir_revision
+from services.reportes_dato import PREFIJO_SOURCE
 from services.verdad_dominio import EstadoSeccion, evaluar, medir_bd, resumir
 from shared.audit_events import DEDUPE_REVIEW_RESOLVED, ORGANO_REVIEW_RESOLVED
 from shared.cache import invalidate_function
@@ -47,6 +53,8 @@ from shared.identity import Principal
 log = get_logger(__name__)
 
 router = APIRouter(prefix="/admin/revision", tags=["admin"])
+
+_feedback = FeedbackRepository()
 
 #: La auditoría hace una docena de agregados sobre las tablas núcleo. El dato
 #: cambia con cada ingesta (cada 4 h), y nadie decide nada mirando el minuto a
@@ -100,6 +108,25 @@ class OrganoPendiente(BaseModel):
 class OrganosPendientes(BaseModel):
     items: list[OrganoPendiente] = Field(default_factory=list)
     total: int = Field(description="Grafías pendientes en toda la cola, no solo en esta página.")
+
+
+class ReporteRecibido(BaseModel):
+    """Lo que un usuario dijo que estaba mal en un expediente."""
+
+    id: int
+    licitacion_id: str
+    tipo: str = Field(description="Uno de `services.reportes_dato.TIPOS_REPORTE`.")
+    comentario: str | None = None
+    creado_en: str
+    titulo: str | None = Field(
+        default=None, description="Null si el expediente ya no está en la base."
+    )
+    fuente: str | None = None
+
+
+class ReportesRecibidos(BaseModel):
+    items: list[ReporteRecibido] = Field(default_factory=list)
+    total: int = Field(description="Reportes recibidos en total, no solo en esta página.")
 
 
 class RevisionDecision(BaseModel):
@@ -387,6 +414,42 @@ def medir_verdad() -> VerdadDominio:
         ],
         violaciones=evaluar(datos),
     )
+
+
+@router.get(
+    "/reportes",
+    response_model=ReportesRecibidos,
+    summary="Lo que los usuarios han reportado como mal en un expediente",
+)
+async def listar_reportes(
+    limit: int = Query(50, ge=1, le=500),
+    _admin: Principal = Depends(require_admin),
+) -> ReportesRecibidos:
+    """Los reportes uno a uno, con su comentario. Sin quién lo envió.
+
+    No hay «resuelto»: ``ml_feedback`` no guarda ese estado (ver
+    ``FeedbackRepository.reportes_abiertos_por_tipo``), así que la lista es lo
+    recibido, no lo pendiente.
+    """
+
+    def _trabajo() -> ReportesRecibidos:
+        return ReportesRecibidos(
+            items=[
+                ReporteRecibido(
+                    id=f["id"],
+                    licitacion_id=f["expediente"],
+                    tipo=f["tipo"],
+                    comentario=f["nota"] or None,
+                    creado_en=str(f["created_at"]),
+                    titulo=f["titulo"],
+                    fuente=f["fuente"],
+                )
+                for f in _feedback.reportes(prefijo=PREFIJO_SOURCE, limit=limit)
+            ],
+            total=sum(_feedback.reportes_abiertos_por_tipo(prefijo=PREFIJO_SOURCE).values()),
+        )
+
+    return await run_db(_trabajo)
 
 
 @router.get(

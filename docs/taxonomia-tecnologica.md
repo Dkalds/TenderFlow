@@ -109,7 +109,8 @@ Dos particularidades:
 - **Euskera**: el sustantivo se declina («zibersegurtasun zerbitzuak» frente a
   «zibersegurtasuna»). Para los términos que encabezan compuestos se lista la
   forma determinada y la raíz. No se intenta cubrir toda la declinación; es un
-  suelo, y la tabla `tecnologias_keywords` admite añadir formas desde `/ops`.
+  suelo, y la tabla `tecnologias_keywords` admite añadir formas desde
+  `/ops` (Etiquetado › Diccionario).
 - **Catalán**: la ela geminada va con punto volado (`intel·ligència`). El filtro
   compila con `re.escape`, así que el punto es literal y los límites de palabra
   siguen funcionando.
@@ -231,7 +232,7 @@ fabricante esté en una familia o en la lista de transversales.
   después no son comparables (ADR-014; nota en
   `docs/frontend-data-invariants.md`).
 - **Añadir aquí no basta para producción**: hay que resembrar
-  (`POST /api/v1/tecnologias/keywords/sembrar` o desde `/ops`). La siembra es
+  (`POST /api/v1/tecnologias/keywords/sembrar` o, en `/ops`, Etiquetado › Diccionario). La siembra es
   idempotente y no reactiva lo que alguien desactivó a mano.
 - **Clasificador multi-etiqueta**: las categorías nacen sin positivos, así que
   `train` las deja en el tier `rules` (keywords con umbral propio) hasta que el

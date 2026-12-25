@@ -47,7 +47,10 @@ function fecha(valor: string | null | undefined): string {
 
 function FilaPaso({ paso }: { paso: PasoEjecucion }) {
   const insignia = INSIGNIA[paso.ultimo_estado];
-  const roto = paso.ultimo_estado === "error";
+  // Un paso retirado ya no va a correr: su último error es historia, no un
+  // fallo que atender, y por eso ni se pinta en rojo ni cuenta en el aviso.
+  const retirado = !paso.tier;
+  const roto = paso.ultimo_estado === "error" && !retirado;
 
   return (
     <tr className={cn("border-b border-divider last:border-0", roto && "bg-destructive/5")}>
@@ -78,8 +81,8 @@ function FilaPaso({ paso }: { paso: PasoEjecucion }) {
         {paso.tier ? (TIER[paso.tier] ?? paso.tier) : "Retirado"}
       </td>
       <td className={CELDA}>
-        <Pista contenido={PISTA_ESTADO[paso.ultimo_estado]}>
-          <Badge size="sm" variant={insignia.variant}>
+        <Pista contenido={retirado ? "El cierre ya no incluye este paso: es su último resultado." : PISTA_ESTADO[paso.ultimo_estado]}>
+          <Badge size="sm" variant={retirado ? "neutral" : insignia.variant}>
             {insignia.texto}
           </Badge>
         </Pista>
@@ -94,7 +97,7 @@ function FilaPaso({ paso }: { paso: PasoEjecucion }) {
         {paso.ejecuciones === 0 ? (
           <span className="text-muted-foreground">—</span>
         ) : (
-          <span className={cn("font-medium", paso.fallos > 0 && "text-destructive")}>
+          <span className={cn("font-medium", paso.fallos > 0 && !retirado && "text-destructive")}>
             {formatNumber(paso.fallos)} de {formatNumber(paso.ejecuciones)}
           </span>
         )}

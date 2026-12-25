@@ -30,6 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { useDescartarDlq, useDlq, useReencolarDlq, type EstadoDlq as Estado } from "../../_hooks/use-dlq";
+import { AvisoRecorte } from "../cola";
 
 type Accion = "reencolar" | "descartar";
 
@@ -179,6 +180,11 @@ export function DlqCard() {
             })}
           </ul>
         )}
+        <AvisoRecorte
+          mostrados={data?.items?.length ?? 0}
+          total={data ? (estado === "abiertas" ? abiertas : agotadas) : null}
+          nota="Al reencolar o descartar, entran las siguientes."
+        />
       </div>
     </Panel>
   );

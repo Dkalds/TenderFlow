@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from api.concurrency import run_db
 from api.pagination import PageParams, pagina
-from api.routes.dual_auth import require_any_auth
+from api.routes.dual_auth import id_del_actor, require_any_auth
 from db.audit import log_event
 from db.empresas import apply_review, list_pending_reviews, resolution_stats
 from db.repositories.empresas import (
@@ -213,6 +213,7 @@ async def resolve_review(
         log_event,
         event_type=EMPRESA_REVIEW_RESOLVED,
         actor=resolved_by[:8],
+        user_id=id_del_actor(ctx),
         resource=f"empresa_review:{review_id}",
         detail={"accept": body.accept, "empresa_id": empresa_id},
     )

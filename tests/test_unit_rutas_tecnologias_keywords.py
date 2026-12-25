@@ -162,6 +162,8 @@ class TestEscritura:
         assert detalle["expedientes_nuevos_estimados"] == 4200
         assert detalle["filter_version_antes"] == "antes"
         assert detalle["filter_version_despues"] == "despues"
+        # Con el id, el rastro de administración puede decir quién fue.
+        assert eventos[0]["user_id"] == 5
 
     def test_el_impacto_se_mide_antes_de_escribir(
         self, client: TestClient, monkeypatch: pytest.MonkeyPatch

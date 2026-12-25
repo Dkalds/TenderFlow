@@ -187,6 +187,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
     onSuccess: (respuesta) => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.solicitudes.all });
       void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
       // `notificado` distingue tres cosas y las tres importan: no se pidió
       // aviso (`null`), salió (`true`), o se pidió y NO salió (`false`). Sin
       // este reparto, un SMTP mal configurado dejaba al operador convencido de
@@ -213,6 +214,7 @@ export function useSolicitudesAcceso({ limite = LIMITE }: OpcionesSolicitudesAcc
       apiMutate("DELETE", `/api/v1/admin/solicitudes-acceso/grants/${grantId}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.accessGrants });
+      void queryClient.invalidateQueries({ queryKey: adminKeys.auditoria });
       toast.success("Acceso revocado para nuevos inicios de sesión");
     },
     meta: { errorTitle: "No se pudo revocar el acceso" },

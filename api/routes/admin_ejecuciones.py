@@ -76,7 +76,8 @@ class EjecucionesResumen(BaseModel):
     ventana_dias: int
     horizonte_dias: int
     pasos: list[PasoEjecucion] = Field(default_factory=list)
-    #: Pasos cuya última ejecución falló. Es el contador de la pestaña.
+    #: Pasos vigentes cuya última ejecución falló. Es el contador de la pestaña.
+    #: Uno retirado no cuenta: ya no puede volver a correr para salir del error.
     pasos_en_error: int = Field(default=0, ge=0)
     trabajos: list[TrabajoResumen] = Field(default_factory=list)
     generado_at: str
@@ -158,7 +159,7 @@ def componer_resumen(
         ventana_dias=ventana_dias,
         horizonte_dias=horizonte_dias,
         pasos=pasos,
-        pasos_en_error=sum(p.ultimo_estado == "error" for p in pasos),
+        pasos_en_error=sum(p.ultimo_estado == "error" for p in pasos if p.paso not in retirados),
         trabajos=[
             TrabajoResumen(
                 tipo=str(f["tipo"]),

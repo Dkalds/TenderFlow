@@ -548,6 +548,12 @@ def _num(valor: object) -> float | None:
         return None
 
 
+def _pct_texto(valor: object) -> str:
+    """``4,71 %``: el detalle se lee en la consola, no lo consume otra máquina."""
+    numero = _num(valor)
+    return "sin dato" if numero is None else f"{numero:.2f} %".replace(".", ",")
+
+
 def _metricas_fecha_limite(seccion: dict[str, Any]) -> list[MetricaVerdad]:
     metricas: list[MetricaVerdad] = []
     for fila in seccion.get("por_fuente", []):
@@ -577,8 +583,8 @@ def _metricas_ute(seccion: dict[str, Any]) -> list[MetricaVerdad]:
 def _metricas_baja(seccion: dict[str, Any]) -> list[MetricaVerdad]:
     delta = _num(seccion.get("delta_puntos"))
     detalle = (
-        f"por adjudicación {seccion.get('baja_media_pct_por_adjudicacion')} · "
-        f"por licitación {seccion.get('baja_media_pct_por_licitacion')}"
+        f"por adjudicación {_pct_texto(seccion.get('baja_media_pct_por_adjudicacion'))} · "
+        f"por licitación {_pct_texto(seccion.get('baja_media_pct_por_licitacion'))}"
     )
     supera = delta is not None and UMBRAL_DELTA_BAJA.supera(abs(delta))
     return [MetricaVerdad("Diferencia", delta, "puntos", UMBRAL_DELTA_BAJA.limite, supera, detalle)]
