@@ -298,6 +298,21 @@ def _isolate_database_url(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _sin_secretos_cacheados():
+    """La clave que lea un test es la que fija él, no la del vecino.
+
+    ``config.secrets`` cachea 300 s: un test que hace
+    ``monkeypatch.setenv("OPENAI_API_KEY", ...)`` deja ahí su valor y el
+    siguiente del mismo worker lo hereda. Con el ``sk-test`` de
+    ``test_ask_route``, ``modelo_servido`` sondeaba a OpenAI de verdad en un
+    test de la ficha en cuanto xdist los juntaba (PR #320 y #878).
+    """
+    from config.secrets import clear_cache
+
+    clear_cache()
+
+
+@pytest.fixture(autouse=True)
 def _isolate_dotenv_from_fresh_settings(monkeypatch):
     """Evita que el ``.env`` del desarrollador entre en un ``Settings(...)`` nuevo.
 
