@@ -98,10 +98,10 @@
       "sourceType": "github",
       "trust": "community",
       "harnessVariants": {
-        ".agents/skills": "cf7203682f88851d0e885af1af04cc159198fca24f9684f042bc197d92769e6c",
-        ".claude/skills": "203bdcce9000ce7bf4dd11285ad0d5ebda900911ed797aa69ba1d486e703d43e",
-        ".github/skills": "4b7014bb297d1c9234b7b6f728a323b966d1f38e52bad0bd1bac1a1df826dee1",
-        ".opencode/skills": "ccbe301eb5dfc0e6a64052395546b6feebd7fd8eaea5a4ff681aba8496948634"
+        ".agents/skills": "8b1639daf41b6882d82b7138a4569936e82425216f1e4a3b7a4bf2cd34a70ecf",
+        ".claude/skills": "13cf6968950955ffd4c43250508e2d550bb73ed495da51c3ed99d5927e8060c6",
+        ".github/skills": "3a1e0d5fc34411bdf45d320d4346330ab660a2f24252dbc3724e3526c53ff090",
+        ".opencode/skills": "0ac551962ba178392f551420a4955ab339917a331d7b0d9b125a58769d87ce4e"
       }
     },
     "improve-animations": {

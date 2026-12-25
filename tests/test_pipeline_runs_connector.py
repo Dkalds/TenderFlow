@@ -124,6 +124,53 @@ class TestDailyConnectorWrapper:
         assert result["ingestion_result"]["entries_error"] == 1
 
 
+class TestEmpresasVigiladas:
+    """La pasada de PLACSP sirve también al carril de empresas vigiladas."""
+
+    def test_recibe_la_pasada_entera_antes_del_zip_de_respaldo(self, tmp_db):
+        """El ZIP puede agotar el step: lo ya descargado se comparte primero."""
+        from scheduler.pipeline_carriles import _run_daily_pipeline_connector
+
+        orden = MagicMock()
+        with (
+            _patch_steps(),
+            patch("scraper.atom_live.iter_live_entries", return_value=([], _EMPTY_META)),
+            patch("scraper.connectors.watched_company_awards.compartir_pasada", orden.compartir),
+            patch("scheduler.respaldo_zip_placsp.tras_pasada_atom", orden.respaldo),
+        ):
+            _run_daily_pipeline_connector()
+
+        assert [c[0] for c in orden.mock_calls][:2] == ["compartir", "respaldo"]
+        (pasada,) = orden.compartir.call_args.args
+        assert (pasada.entradas, pasada.meta, pasada.desde) == ([], _EMPTY_META, None)
+
+    def test_una_pasada_fallida_no_se_comparte(self, tmp_db):
+        """PLACSP no mueve su cursor y la relee: este carril, tampoco."""
+        from scheduler.pipeline_carriles import _run_daily_pipeline_connector
+
+        with (
+            _patch_steps(),
+            patch("scraper.atom_live.iter_live_entries", side_effect=ConnectionError("caído")),
+            patch("observability.alerts.notify"),
+            patch("scraper.connectors.watched_company_awards.compartir_pasada") as compartir,
+        ):
+            _run_daily_pipeline_connector()
+
+        compartir.assert_not_called()
+
+    def test_el_reintento_de_la_dlq_tambien_la_comparte(self, tmp_db):
+        """Mueve el cursor de PLACSP: sin compartirla, abriría un hueco en el otro carril."""
+        from scheduler.dlq_retry import dispatch_retry
+
+        with (
+            patch("scraper.atom_live.iter_live_entries", return_value=([], _EMPTY_META)),
+            patch("scraper.connectors.watched_company_awards.compartir_pasada") as compartir,
+        ):
+            assert dispatch_retry("placsp", "fetch", "run-1") is True
+
+        compartir.assert_called_once()
+
+
 class TestAtomConnectorCursor:
     def test_sin_cursor_propio_no_hereda_el_del_carril_retirado(self, tmp_db):
         """El fallback one-time a ``place_live_atom`` se retiró: sin cursor, feed entero."""

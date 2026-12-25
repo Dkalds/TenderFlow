@@ -23,7 +23,7 @@ describe("GeografiaTablaProvincias", () => {
         isLoading={false}
       />,
     );
-    const enlace = screen.getByRole("link", { name: "Ver en Detalle las licitaciones de Sevilla" });
+    const enlace = screen.getByRole("link", { name: "Ver las licitaciones de Sevilla" });
     const href = new URL(enlace.getAttribute("href")!, "http://x");
     expect(href.pathname).toBe("/detalle");
     expect(href.searchParams.get("provincia")).toBe("Sevilla");

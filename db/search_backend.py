@@ -212,12 +212,13 @@ class PgTsBackend:
         # aplica sobre los `hnsw.ef_search` vecinos que devuelve: un ámbito muy
         # estrecho puede dejar menos de `candidate_k` fragmentos, nunca uno de
         # fuera.
+        # Los fragmentos sin vector todavía van fuera: ordenan los últimos, pero
+        # con un ámbito estrecho entrarían en el LIMIT sin parecerse a nada.
         vec_ambito = (
             "\n                JOIN licitaciones l ON l.id_externo = d.licitacion_id"
-            f"\n                WHERE {' AND '.join(ambito)}"
             if ambito
             else ""
-        )
+        ) + f"\n                WHERE {' AND '.join(['dc.embedding IS NOT NULL', *ambito])}"
         qvec = _to_pg_vector_literal(query_embedding)
 
         sql = f"""

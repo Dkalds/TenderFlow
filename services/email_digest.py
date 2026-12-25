@@ -30,6 +30,7 @@ import html
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import Any, TypedDict, cast
 
@@ -43,6 +44,7 @@ from services.email_html import (
     abrir_documento,
     contar,
 )
+from shared.dates import a_fecha, hoy_peninsular
 
 log = get_logger(__name__)
 
@@ -236,6 +238,52 @@ def _fecha(valor: object) -> str:
     return texto or "—"
 
 
+#: Con estos días o menos hasta la fecha límite el correo lo dice, lo pone el
+#: primero y no espera al resumen semanal. Cuando PLACSP se congela, lo que trae
+#: al volver entra ya casi vencido (62 de 451 altas el 2026-12-12).
+DIAS_CIERRE_PROXIMO = 7
+
+
+def dias_para_cerrar(fecha_limite: object, hoy: date | None = None) -> int | None:
+    """Días naturales hasta la fecha límite; negativo si ya venció."""
+    fecha = a_fecha(fecha_limite)
+    return None if fecha is None else (fecha - (hoy or hoy_peninsular())).days
+
+
+def cierra_pronto(licitacion: Mapping[str, object], hoy: date | None = None) -> bool:
+    dias = dias_para_cerrar(licitacion.get("fecha_limite"), hoy)
+    return dias is not None and 0 <= dias <= DIAS_CIERRE_PROXIMO
+
+
+def primero_lo_que_cierra[L: Mapping[str, object]](licitaciones: list[L]) -> list[L]:
+    """Lo que cierra pronto delante, por fecha; el resto conserva su orden.
+
+    El correo recorta por bloque: sin esto lo urgente podía quedar en el «y 12 más».
+    """
+    hoy = hoy_peninsular()
+    return sorted(
+        licitaciones,
+        key=lambda lic: (
+            (dias_para_cerrar(lic.get("fecha_limite"), hoy) or 0)
+            if cierra_pronto(lic, hoy)
+            else DIAS_CIERRE_PROXIMO + 1
+        ),
+    )
+
+
+def _plazo(fecha_limite: object) -> str:
+    """«2026-12-28 (cierra en 3 días)»; sin coletilla si aún queda tiempo."""
+    fecha = _fecha(fecha_limite)
+    dias = dias_para_cerrar(fecha_limite)
+    if dias is None or dias > DIAS_CIERRE_PROXIMO:
+        return fecha
+    if dias < 0:
+        return f"{fecha} (ya cerrada)"
+    if dias == 0:
+        return f"{fecha} (cierra hoy)"
+    return f"{fecha} (cierra en {contar(dias, 'día', 'días')})"
+
+
 def _positivo(valor: object) -> float | None:
     """``valor`` como número positivo, o ``None``. ``numeric`` llega como ``Decimal``."""
     if isinstance(valor, bool) or not isinstance(valor, int | float | str | Decimal):
@@ -395,8 +443,11 @@ def _frase_avisos(seguidos: int, otros: int, *, donde: str) -> str:
     return " y ".join(partes)
 
 
-def asunto_digest(frecuencia: str, total: int, *, avisos: int = 0, otros_avisos: int = 0) -> str:
+def asunto_digest(
+    frecuencia: str, total: int, *, avisos: int = 0, otros_avisos: int = 0, urgentes: int = 0
+) -> str:
     """Asunto del digest. ``total`` son las licitaciones nuevas de reglas,
+    ``urgentes`` cuántas de ellas cierran pronto (:data:`DIAS_CIERRE_PROXIMO`),
     ``avisos`` las novedades sobre lo seguido (F5.3) y ``otros_avisos`` los
     de :data:`TIPOS_FUERA_DE_LO_SEGUIDO`: se cuentan aparte porque un plazo
     ampliado no es una licitación nueva, y un certificado que caduca no es algo
@@ -404,13 +455,14 @@ def asunto_digest(frecuencia: str, total: int, *, avisos: int = 0, otros_avisos:
     cuando = _ETIQUETA_FRECUENCIA.get(frecuencia, "")
     plural = "licitación nueva" if total == 1 else "licitaciones nuevas"
     novedades = avisos + otros_avisos
+    cierran = f" · {contar(urgentes, 'cierra', 'cierran')} esta semana" if urgentes else ""
     if novedades and not total:
         return f"TenderFlow · {_frase_avisos(avisos, otros_avisos, donde='en lo que sigues')}"
     if novedades:
         return (
             f"TenderFlow · {total} {plural} {cuando} y {novedades} {_plural_avisos(novedades)}"
-        ).strip()
-    return f"TenderFlow · {total} {plural} {cuando}".strip()
+        ).strip() + cierran
+    return f"TenderFlow · {total} {plural} {cuando}".strip() + cierran
 
 
 def contar_avisos(bloques: list[BloqueDigest]) -> tuple[int, int]:
@@ -521,7 +573,7 @@ def _datos_tarjeta(
         titulo=str(lic.get("titulo") or lic.get("id_externo") or "Sin título"),
         organo=str(lic.get("organo_contratacion") or "Órgano no publicado"),
         importe=importe_base(lic),
-        plazo=_fecha(lic.get("fecha_limite")),
+        plazo=_plazo(lic.get("fecha_limite")),
         extras=" · ".join(str(x) for x in (lic.get("ccaa"), lic.get("tecnologia")) if x),
         enlace=enlace_ficha(lic, base_url),
         aviso=" — ".join(str(x) for x in (lic.get("aviso"), lic.get("aviso_detalle")) if x),

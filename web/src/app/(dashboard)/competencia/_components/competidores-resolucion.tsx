@@ -14,13 +14,21 @@
  * advertencia, no un indicador de estado.
  */
 
+import { useSyncExternalStore } from "react";
+
 import { Aviso, EnlaceIr } from "@/components/console/panel";
 import { UMBRAL_IMPORTE_RESUELTO, importeResueltoBajoUmbral, useEmpresasStats } from "@/hooks/use-empresas-stats";
 import { formatPercent } from "@/lib/utils";
 
+const sinSuscripcion = () => () => {};
+
 export function CompetidoresResolucion() {
   const { data } = useEmpresasStats();
-  if (!data || !importeResueltoBajoUmbral(data)) return null;
+  // La página pide la misma consulta para el contador de su pestaña, y esta
+  // vista llega diferida: puede hidratarse con el dato ya en caché, cuando el
+  // servidor no pintó nada. En ese primer render tampoco se pinta.
+  const hidratado = useSyncExternalStore(sinSuscripcion, () => true, () => false);
+  if (!hidratado || !data || !importeResueltoBajoUmbral(data)) return null;
 
   return (
     <Aviso

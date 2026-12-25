@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
+import subprocess  # nosec B404
 import urllib.parse
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -20,6 +22,12 @@ DNS_REBINDING_SUFFIXES = (
     ".lvh.me",
     ".traefik.me",
 )
+
+#: En algunos runners de Actions el DNS del proceso da 127.0.0.2, un proxy de
+#: salida de GitHub (actions/runner-images#15583), y todos los intentos de ese
+#: run dan lo mismo. systemd-resolved, en la misma máquina, da la IP pública, que
+#: pasa el mismo filtro. Lista cerrada: ningún otro host tiene segunda consulta.
+_HOSTS_TRAS_EL_PROXY_DEL_RUNNER = frozenset({"api.github.com"})
 
 
 @dataclass(frozen=True)
@@ -58,8 +66,30 @@ def _direcciones_globales(host: str) -> tuple[str, ...]:
     if rechazadas or not direcciones:
         # La IP solo va al log: el mensaje puede llegar a quien escribió la URL.
         log.warning("ssrf.direccion_no_global", host=host, direcciones=rechazadas)
+        if host in _HOSTS_TRAS_EL_PROXY_DEL_RUNNER:
+            alternativas = _segun_systemd_resolved(host)
+            if alternativas and all(map(_is_public_address, alternativas)):
+                log.info("ssrf.resuelto_por_systemd_resolved", host=host, direcciones=alternativas)
+                return alternativas
         raise ResolucionRechazada("Host resuelve a una dirección no global")
     return direcciones
+
+
+def _segun_systemd_resolved(host: str) -> tuple[str, ...]:
+    """Direcciones IPv4 de ``host`` sin pasar por ``/etc/resolv.conf``; vacío si no se pudo."""
+    try:
+        salida = subprocess.run(  # nosec B603 B607
+            ["resolvectl", "-4", "--legend=no", "query", host],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=5,
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("ssrf.systemd_resolved_no_disponible", host=host, error=str(exc))
+        return ()
+    # "<host>: 140.82.121.6   -- link: eth0", y una línea por dirección de más.
+    return tuple(re.findall(r"(?<!\S)\d+\.\d+\.\d+\.\d+(?!\S)", salida))
 
 
 def validate_outbound_url(

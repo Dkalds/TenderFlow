@@ -248,9 +248,9 @@ REGISTERED_SOURCES: tuple[RegisteredSource, ...] = (
         modulo="scraper.connectors.watched_company_awards",
         max_lag_hours=_LAG_DIARIO_TOLERANTE,
         motivo=(
-            "Carril de radar por NIF vigilado. Corre a diario, pero sin NIFs "
-            "canónicos vigilados el CLI termina antes de tocar la fuente y no "
-            "deja registro de salud — de ahí que sea opcional. Su dato se vigila "
+            "Carril de radar por NIF vigilado, sobre lo que descarga la pasada de "
+            "PLACSP. Opcional: sin NIFs canónicos vigilados no hay nada que "
+            "ingerir. Su dato se vigila "
             "como el de PLACSP (48 h): es el mismo feed, y una pasada que agota su "
             "tiempo sin llegar al cursor termina en 'success'."
         ),

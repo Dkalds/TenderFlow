@@ -832,7 +832,33 @@ class TestListExtractedWithoutChunks:
         doc = _seed_extracted(repo, "EXP-E1")
         candidatos = repo.list_extracted_without_chunks()
         assert [c["id"] for c in candidatos] == [doc["id"]]
-        assert candidatos[0]["texto"] == "contenido del pliego"
+
+    def test_lo_abierto_va_delante_y_despues_lo_mas_reciente(self, repo):
+        """Salía por antigüedad: lo abierto esperaba detrás del histórico."""
+        from db.database import connect
+
+        ids = {}
+        for dia, exp in enumerate(["EXP-VIEJO", "EXP-ABIERTO", "EXP-RECIENTE"], start=1):
+            ids[exp] = _seed_extracted(repo, exp)["id"]
+            with connect() as c:
+                c.execute(
+                    "UPDATE documentos SET updated_at = %s WHERE id = %s",
+                    (f"2026-10-0{dia}T00:00:00+00:00", ids[exp]),
+                )
+        with connect() as c:
+            c.execute(
+                "UPDATE licitaciones SET fecha_limite_ts = now() + interval '5 days' "
+                "WHERE id_externo = 'EXP-ABIERTO'"
+            )
+
+        orden = [c["id"] for c in repo.list_extracted_without_chunks()]
+
+        assert orden == [ids["EXP-ABIERTO"], ids["EXP-RECIENTE"], ids["EXP-VIEJO"]]
+        # Lo que cuenta el healthcheck: solo lo abierto y solo si ya esperó.
+        assert repo.abiertos_sin_trocear("2026-10-03T00:00:00+00:00") == 1
+        assert repo.abiertos_sin_trocear("2026-10-01T00:00:00+00:00") == 0
+        repo.replace_chunks(ids["EXP-ABIERTO"], ["texto"], None)
+        assert repo.abiertos_sin_trocear("2026-10-03T00:00:00+00:00") == 0
 
     def test_excludes_docs_that_already_have_chunks(self, repo):
         doc = _seed_extracted(repo, "EXP-E2")

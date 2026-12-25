@@ -24,6 +24,7 @@ PAQUETES_DEL_PIPELINE = frozenset(
         "patsy",
         "networkx",
         "lxml",
+        "rapidfuzz",
         "sentence_transformers",
         "torch",
     }

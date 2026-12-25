@@ -860,20 +860,34 @@ def _encolar_digest(entrada: JsonDict, licitaciones: list[str]) -> int:
     ``entry_id`` positivo es el id del origen, que es como ``load_pending_digests``
     recupera sus criterios. Idempotente por ``(entry_id, licitacion_id)``. La
     puerta no lanza: si no encola, se lanza aquí para que el canal se reintente.
+
+    De un resumen semanal, lo que cierra pronto sale en el diario: esperando al
+    semanal llegaría con el plazo vencido.
     """
+    from services.email_digest import cierra_pronto
     from services.watchlist import store_pending_digests
 
     raw_user_id = entrada.get("user_id")
-    if not store_pending_digests(
-        str(entrada["user_key"]),
-        str(entrada["email"]),
-        int(entrada["id"]),
-        licitaciones,
-        str(entrada.get("frequency") or "daily"),
-        now_utc_iso(),
-        user_id=int(raw_user_id) if raw_user_id is not None else None,
-    ):
-        raise RuntimeError(f"pending_digests no aceptó las coincidencias de {entrada['id']}")
+    frecuencia = str(entrada.get("frequency") or "daily")
+    lotes = {frecuencia: licitaciones}
+    if frecuencia == "weekly":
+        filas = _licitaciones(licitaciones)
+        urgentes = [i for i in licitaciones if cierra_pronto(filas.get(i, {}))]
+        lotes = {
+            "daily": urgentes,
+            "weekly": [i for i in licitaciones if i not in urgentes],
+        }
+    for destino, ids in lotes.items():
+        if ids and not store_pending_digests(
+            str(entrada["user_key"]),
+            str(entrada["email"]),
+            int(entrada["id"]),
+            ids,
+            destino,
+            now_utc_iso(),
+            user_id=int(raw_user_id) if raw_user_id is not None else None,
+        ):
+            raise RuntimeError(f"pending_digests no aceptó las coincidencias de {entrada['id']}")
     return len(licitaciones)
 
 

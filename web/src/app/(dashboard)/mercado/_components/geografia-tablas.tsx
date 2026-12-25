@@ -203,7 +203,7 @@ export function GeografiaTablaProvincias({
   const conAmbito = useScopedHref();
   return (
     <Panel>
-      <PanelTitle title="Provincias" hint="Pulsa una para ver sus licitaciones en Detalle" />
+      <PanelTitle title="Provincias" hint="Pulsa una para ver sus licitaciones" />
       {isLoading ? (
         <TablaSkeleton />
       ) : filas.length > 0 ? (
@@ -232,7 +232,7 @@ export function GeografiaTablaProvincias({
                       ámbito que ya estaba puesto. */}
                   <Link
                     href={conAmbito(`/detalle?provincia=${encodeURIComponent(item.provincia)}`)}
-                    aria-label={`Ver en Detalle las licitaciones de ${item.provincia}`}
+                    aria-label={`Ver las licitaciones de ${item.provincia}`}
                     className="inline-flex min-h-6 items-center transition-colors hover:text-primary"
                   >
                     {item.provincia}
