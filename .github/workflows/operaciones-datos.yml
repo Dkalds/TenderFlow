@@ -717,8 +717,10 @@ jobs:
   # plan 2026-10). Idempotente: con alguna regla, o con la alerta ya creada
   # alguna vez, la organización no se toca.
   #
-  # El repo es público y su log también: el `grep` quita el detalle por
-  # organización (qué tecnologías vigila) y deja solo los recuentos.
+  # El repo es público y su log también: el `grep` solo deja pasar las líneas de
+  # recuento (ni qué vigila cada organización ni los eventos de structlog, que
+  # pueden llevar ajustes), y de un error sale el tipo, no el mensaje, que en
+  # Postgres puede traer la fila con el correo del owner.
   alertas_por_defecto:
     if: inputs.operacion == 'alertas-por-defecto'
     runs-on: ubuntu-latest
@@ -739,6 +741,10 @@ jobs:
       - name: Preparar Python
         uses: ./.github/actions/preparar-python
 
+      - name: Preflight de schema
+        timeout-minutes: 3
+        run: python -m db.schema_revision
+
       - name: Alertas por defecto (dry-run salvo aplicar)
         shell: bash
         env:
@@ -751,6 +757,10 @@ jobs:
           echo "Args: ${ARGS[*]}"
           {
             echo '```'
-            python -m scripts.crear_alertas_por_defecto "${ARGS[@]}" | grep -v '^    org '
+            if ! python -m scripts.crear_alertas_por_defecto "${ARGS[@]}" 2>"$RUNNER_TEMP/error.txt" \
+              | grep -E '^(Organizaciones: [0-9]+$|  [^:]+: +[0-9]+$|Creadas [0-9]+ reglas|Sin escribir nada)'; then
+              echo "::error::Falló: $(grep -oE '^[A-Za-z_.]+(Error|Exception|Violation)' "$RUNNER_TEMP/error.txt" | tail -n 1)"
+              exit 1
+            fi
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
