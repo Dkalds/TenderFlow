@@ -136,7 +136,8 @@ def test_lead_time_de_una_grafia_a_medio_resolver_cuenta_tambien_sus_filas_sin_i
 ) -> None:
     """Una fila nueva con la grafía de un órgano ya resuelto, antes de que el
     paso `organos_resolve` le ponga `organo_id`, sigue siendo de ese órgano."""
-    from db.repositories.adjudicaciones import lead_time_por_organo
+    from db.database import connect_read
+    from db.repositories.adjudicaciones import lead_time_de_todos, lead_time_por_organo
     from db.upsert import (
         Adjudicacion,
         Licitacion,
@@ -172,6 +173,14 @@ def test_lead_time_de_una_grafia_a_medio_resolver_cuenta_tambien_sus_filas_sin_i
     stats = lead_time_por_organo(["Ayto. de Pruebas"], desde_iso="2025-01-01", n_minimo=4)
 
     assert stats == {"Ayto. de Pruebas": {"n": 4, "p25": 17.5, "p50": 25.0, "p75": 30.0}}
+
+    # El precálculo de todos los órganos da a cada grafía lo mismo que pedirla.
+    grafias = [*(f[1] for f in _FILAS), "AYTO. DE PRUEBAS "]
+    pedidas = lead_time_por_organo(grafias, desde_iso="2025-01-01", n_minimo=1)
+    with connect_read() as c:
+        todos = lead_time_de_todos(c, desde_iso="2025-01-01", n_minimo=1)
+    assert set(todos) == set(grafias)
+    assert todos == pedidas
 
 
 def test_lead_time_usa_la_muestra_del_organo_y_responde_por_el_nombre_pedido(
