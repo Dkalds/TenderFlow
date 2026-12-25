@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-25
 
-Revisión Alembic aplicada: `v199_lic_analitica_id_externo`.
+Revisión Alembic aplicada: `v200_lic_analitica_fuente`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas

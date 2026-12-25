@@ -5,27 +5,33 @@
 import type { ReactNode } from "react";
 
 import type { Schemas } from "@/lib/api-types";
+import { fuenteOrigen } from "@/lib/fuentes";
 import { formatCompactCurrency, formatNumber, formatPercent } from "@/lib/utils";
 
 import { Dato } from "./titular-vista";
 
 /**
- * «36,6» → «TenderFlow recoge un 37 % más de licitaciones que hace un año».
+ * «7,7» → «Las mismas fuentes publican un 8 % más de licitaciones que hace un año».
  *
- * El sujeto es TenderFlow y no el mercado: la variación cuenta también las
- * fuentes que se añadieron por el camino (TED, plataformas agregadas), así que
- * no se puede leer como «se licita más».
+ * El sujeto son las fuentes comparadas y no «el mercado»: las que entraron por
+ * el camino (TED, plataformas agregadas) no cuentan. `detalleTiempo` las nombra.
  */
 export function titularTiempo(variacion: number | null): ReactNode | null {
   if (variacion == null) return null;
   const redondeada = Math.round(Math.abs(variacion));
-  if (redondeada === 0) return "TenderFlow recoge tantas licitaciones como hace un año";
+  if (redondeada === 0) return "Las mismas fuentes publican tantas licitaciones como hace un año";
   return (
     <>
-      TenderFlow recoge un <Dato>{formatPercent(redondeada, 0)}</Dato> {variacion > 0 ? "más" : "menos"} de
-      licitaciones que hace un año
+      Las mismas fuentes publican un <Dato>{formatPercent(redondeada, 0)}</Dato>{" "}
+      {variacion > 0 ? "más" : "menos"} de licitaciones que hace un año
     </>
   );
+}
+
+/** Con qué se compara: varias fuentes de la API pueden ser un mismo portal. */
+export function detalleTiempo(fuentes: string[]): string {
+  const portales = [...new Set(fuentes.map((f) => fuenteOrigen(f)?.corta ?? f))];
+  return `Últimos 365 días frente a los 365 anteriores, solo con lo que ya se recogía entonces: ${new Intl.ListFormat("es").format(portales)}.`;
 }
 
 /** Las tres primeras son las que suma `concentracion_top3`: el orden es el de la API. */

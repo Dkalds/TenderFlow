@@ -10,10 +10,7 @@ import { EMPTY, formatCurrency, formatMonth, formatNumber, formatPercent } from 
 
 import type { MesPico } from "../_hooks/use-tendencias-view";
 
-// shortcut: la variación mezcla fuentes con y sin año anterior, y por eso va sin
-// verde ni rojo; quitar el aviso cuando el backend compare solo las que lo tienen.
-const CON_FUENTES_NUEVAS = "Incluye fuentes con menos de un año";
-
+/** Las variaciones van sin verde ni rojo: que se licite más no es bueno ni malo. */
 export function TendenciasKpis({
   totalCount,
   totalImporte,
@@ -37,13 +34,14 @@ export function TendenciasKpis({
       <StatCell
         label="Variación interanual (licitaciones)"
         value={yoyCount != null ? `${yoyCount >= 0 ? "+" : ""}${formatPercent(yoyCount)}` : EMPTY}
-        hint={yoyCount == null ? "Hace falta el año anterior completo" : CON_FUENTES_NUEVAS}
+        hint={yoyCount == null ? "Hace falta el año anterior completo" : "Las mismas fuentes los dos años"}
         loading={isLoading}
       />
       <StatCell
         label="Variación interanual (importe)"
         value={yoyImporte != null ? `${yoyImporte >= 0 ? "+" : ""}${formatPercent(yoyImporte)}` : EMPTY}
-        hint={yoyImporte == null ? "Hace falta el año anterior completo" : CON_FUENTES_NUEVAS}
+        // Suma, no mediana: en 2026 veinte expedientes hacían un tercio del importe.
+        hint={yoyImporte == null ? "Hace falta el año anterior completo" : "Un contrato muy grande la mueve"}
         loading={isLoading}
       />
       <StatCell

@@ -17188,6 +17188,11 @@ export interface components {
          */
         TrendsResult: {
             /**
+             * Fuentes Comparadas
+             * @description Fuentes con un volumen del mismo orden en los dos años, las únicas que cuentan en `variacion_*`. Vacía si no hay variación que dar.
+             */
+            fuentes_comparadas?: string[];
+            /**
              * Group By
              * @description Granularidad del roll-up con la que se construyó `series` (el `group_by` pedido). El formato de `period` depende de ella: `YYYY-MM` en month, `YYYY-Www` (p. ej. 2026-W10) en week y `YYYY-MM-DD` en day.
              * @default month
@@ -17209,12 +17214,12 @@ export interface components {
             series?: components["schemas"]["TrendPoint"][];
             /**
              * Variacion Importe
-             * @description % de importe de los últimos 365 días frente a los 365 anteriores.
+             * @description % de importe de los últimos 365 días frente a los 365 anteriores, contando solo `fuentes_comparadas`. Es una suma: unos pocos expedientes muy grandes la mueven.
              */
             variacion_importe?: number | null;
             /**
              * Variacion Licitaciones
-             * @description % de licitaciones de los últimos 365 días frente a los 365 anteriores.
+             * @description % de licitaciones de los últimos 365 días frente a los 365 anteriores, contando solo `fuentes_comparadas`.
              */
             variacion_licitaciones?: number | null;
             /** Waterfall */
