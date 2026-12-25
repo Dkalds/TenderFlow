@@ -50,13 +50,17 @@ despertar a alguien por un número que ningún usuario ve.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from typing import Any, Literal
+from collections.abc import Collection, Mapping
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel
 
 from db.repositories.ml_dataset import MlDatasetRepository
+from db.repositories.predicciones import PrediccionesRepository
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from services.ml.retencion_labels import Desenlace
 
 log = get_logger(__name__)
 
@@ -64,6 +68,9 @@ log = get_logger(__name__)
 _COBERTURA_NOMINAL = 0.80
 # Mínimo de pares resueltos para que la cobertura sea informativa.
 _MIN_EVALUADAS = 30
+# En retención el desenlace es un sí o un no y retiene ~1 de cada 7: con 30
+# pares habría cuatro positivos.
+_MIN_EVALUADAS_RETENCION = 100
 # La cobertura empírica puede degradarse hasta estos puntos antes de alertar.
 _COBERTURA_WARN = 0.65  # < nominal - 0.15
 _COBERTURA_CRIT = 0.50  # < nominal - 0.30
@@ -396,6 +403,82 @@ def calibracion_sombra(puntuado: Mapping[str, object] | None = None) -> dict[str
     resultado["status"] = "ok" if not resultado["motivos"] else "warn"
     log.info("ml_calibracion_sombra", **resultado)
     return resultado
+
+
+def calibracion_retencion(
+    desenlaces: Collection[Desenlace], *, regimen: Literal["modelo", "baseline"]
+) -> dict[str, object]:
+    """¿Acierta la retención que se sirvió? La última predicción frente al desenlace.
+
+    De cada contrato cuenta la última predicción guardada **antes** de
+    adjudicarse su sucesora: la de después ya la conocía. Solo entran las del
+    régimen que se sirve hoy, por lo mismo que en :func:`_regimen_a_juzgar`.
+
+    Los desenlaces son los decididos, y una sucesión rápida se decide antes que
+    una lenta: los primeros meses la muestra está cargada de las rápidas.
+
+    Avisa si la tasa prevista se aparta de la observada, o si el orden no
+    distingue a quien renueva de quien no. Fail-open como los demás monitores.
+    """
+    from sklearn.metrics import average_precision_score
+
+    try:
+        por_clave = {(d.licitacion_id, d.empresa_id): d for d in desenlaces}
+        servidas: dict[tuple[str, int], float] = {}
+        # De la más antigua a la más reciente: la última pisa a las anteriores.
+        for fila in PrediccionesRepository().historico_retencion(
+            sorted({lic for lic, _ in por_clave})
+        ):
+            clave = (fila["licitacion_id"], fila["empresa_id"])
+            desenlace = por_clave.get(clave)
+            if (
+                desenlace is not None
+                and (fila["model_version"] > 0) == (regimen == "modelo")
+                and fila["computed_at"][:10] < desenlace.fecha_sucesor
+            ):
+                servidas[clave] = fila["prob_retencion"]
+
+        n = len(servidas)
+        if n < _MIN_EVALUADAS_RETENCION:
+            return {"status": "sin_datos", "regimen": regimen, "n": n}
+        probas = list(servidas.values())
+        reales = [por_clave[clave].label for clave in servidas]
+        prevista, observada = sum(probas) / n, sum(reales) / n
+        # Sin las dos clases el PR-AUC no mide nada.
+        pr_auc = average_precision_score(reales, probas) if 0 < sum(reales) < n else None
+
+        motivos: list[str] = []
+        error_estandar = math.sqrt(sum(p * (1 - p) for p in probas)) / n
+        if abs(prevista - observada) > max(_TOLERANCIA_FRACCION, 2 * error_estandar):
+            motivos.append(f"retiene el {observada:.0%} y se predijo el {prevista:.0%}")
+        if pr_auc is not None and pr_auc <= observada:
+            motivos.append(f"PR-AUC {pr_auc:.2f}, no ordena mejor que el azar ({observada:.2f})")
+        resultado: dict[str, object] = {
+            "status": "warn" if motivos else "ok",
+            "regimen": regimen,
+            "n": n,
+            "prevista": round(prevista, 4),
+            "observada": round(observada, 4),
+            "pr_auc": None if pr_auc is None else round(float(pr_auc), 4),
+            "motivos": motivos,
+        }
+        if not motivos:
+            log.info("ml_calibracion_retencion", **resultado)
+            return resultado
+        log.warning("ml_calibracion_retencion_degradada", **resultado)
+        from observability.alerts import COOLDOWN_MONITOR_DIARIO_S, notify
+
+        notify(
+            "warn",
+            f"Retención: {'; '.join(motivos)}",
+            f"n={n} regimen={regimen}",
+            dedup_key=f"ml_calibracion_retencion:{regimen}",
+            cooldown_s=COOLDOWN_MONITOR_DIARIO_S,
+        )
+        return resultado
+    except Exception as e:  # fail-open: sin la tabla (v201) o sin conexión
+        log.warning("ml_calibracion_retencion_failed", error=str(e))
+        return {"status": "error", "regimen": regimen, "error": str(e)}
 
 
 # ---------------------------------------------------------------------------

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from datetime import date, timedelta
 
+import numpy as np
 import pytest
 
 import services.ml.retencion_labels as rl
@@ -286,6 +287,48 @@ def _sembrar_pares(c, n=120):
             )
             _contrato(c, f"G{i}-SIG", organo=organo, fecha_adj=sig, empresa_id=rival)
     return fiel, fragil
+
+
+def _par(lic: str, *, fin: str, sucesor: str, fecha_sucesor: str) -> rl.ParRetencion:
+    return rl.ParRetencion(
+        licitacion_id=lic,
+        sucesor_id=sucesor,
+        empresa_id=1,
+        organo="Organo A",
+        fecha_fin=fin,
+        fecha_sucesor=fecha_sucesor,
+        label=1,
+        features=dict.fromkeys(rl.FEATURE_COLUMNS_RETENCION, 1.0),
+    )
+
+
+def test_un_artefacto_anterior_se_sirve_con_sus_columnas():
+    """Añadir features no puede tumbar la versión activa hasta que se reentrene."""
+    recibidas = []
+
+    class _Clf:
+        def predict_proba(self, X):
+            recibidas.append(X.shape)
+            return np.array([[0.7, 0.3]] * len(X))
+
+    columnas = list(rl.FEATURE_COLUMNS_RETENCION[:8])
+    modelo = RetencionModel(clf=_Clf(), metadata={"feature_columns": columnas})
+    par = _par("C1", fin="2025-01-01", sucesor="S1", fecha_sucesor="2025-02-01")
+
+    assert modelo.predict_proba_retencion([par]) == [pytest.approx(0.3)]
+    assert recibidas == [(1, 8)]
+
+
+def test_la_validacion_no_entrena_con_desenlaces_que_aun_no_se_sabian():
+    valid = [_par("V", fin="2025-01-01", sucesor="SV", fecha_sucesor="2024-12-01")]
+    conocido = _par("OK", fin="2024-01-01", sucesor="S1", fecha_sucesor="2024-02-01")
+    # Venció antes, pero su sucesora llegó con la validación empezada.
+    tardio = _par("TARDE", fin="2024-06-01", sucesor="S2", fecha_sucesor="2025-03-01")
+    # Comparte sucesora con el de validación: es el mismo desenlace.
+    compartido = _par("MISMA", fin="2024-11-01", sucesor="SV", fecha_sucesor="2024-12-01")
+
+    previos = [conocido, tardio, compartido]
+    assert retencion_model_mod._conocidos_antes(previos, valid) == [conocido]
 
 
 def test_entrenar_sin_datos(db):

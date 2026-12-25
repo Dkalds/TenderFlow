@@ -66,6 +66,46 @@ def test_el_corte_es_la_ultima_adjudicacion_cargada():
     assert rl._corte_de_datos(_historico()).strftime("%Y-%m-%d") == "2025-06-01"
 
 
+def test_una_fecha_futura_no_cierra_las_ventanas():
+    """En producción había 6 filas de la PSCP con fecha futura, hasta 2033."""
+    historico = [*_historico(), _adj("ERRATA", 9, "2099-03-21")]
+    assert rl._corte_de_datos(historico).strftime("%Y-%m-%d") == "2025-06-01"
+    assert [p.licitacion_id for p in _construir(historico)] == ["VIEJO"]
+
+
+def test_un_desenlace_se_decide_cuando_ninguna_sucesora_puede_quedar_mas_cerca():
+    """RECIENTE venció el 2025-03-01 y su sucesora llegó 92 días después.
+
+    El mismo 2025-06-01 ya es definitiva, con la ventana abierta hasta 2026.
+    ADELANTADA se adjudicó 60 días **antes** de su fin: hasta 60 días después
+    puede aparecer una más cercana.
+    """
+    historico = [
+        *_historico(),
+        {**_adj("ADELANTADA", 4, "2023-04-01", "2025-05-15"), "cpv": "48000000"},
+        {**_adj("ADELANTADA-SIG", 4, "2025-03-16"), "cpv": "48000000"},
+    ]
+    historico.sort(key=lambda a: a["fecha_adjudicacion"])
+
+    def decididos(filas: list[dict[str, Any]]) -> dict[str, int]:
+        return {d.licitacion_id: d.label for d in rl.etiquetas_por_segmento(filas).desenlaces}
+
+    assert decididos(historico) == {"VIEJO": 1, "RECIENTE": 0}
+    con_mas_datos = [*historico, _adj("OTRO", 9, "2025-07-14")]
+    assert decididos(con_mas_datos) == {"VIEJO": 1, "RECIENTE": 0, "ADELANTADA": 1}
+
+
+def test_los_pares_van_por_vencimiento_y_no_por_sucesora():
+    historico = [
+        _adj("TARDIA", 1, "2020-01-01", "2022-01-01"),
+        {**_adj("RAPIDA", 1, "2020-01-01", "2022-02-01"), "cpv": "48000000"},
+        {**_adj("RAPIDA-SIG", 1, "2022-02-10"), "cpv": "48000000"},
+        _adj("TARDIA-SIG", 1, "2023-05-01"),
+        _adj("OTRO", 9, "2025-06-01"),
+    ]
+    assert [p.licitacion_id for p in _construir(historico)] == ["TARDIA", "RAPIDA"]
+
+
 def test_un_par_con_la_ventana_abierta_no_entrena():
     assert [p.licitacion_id for p in _construir(_historico())] == ["VIEJO"]
 

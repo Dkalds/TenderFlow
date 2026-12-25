@@ -28,6 +28,8 @@ temporal— así que se mide el PR-AUC por **bloques contiguos** de esa ventana
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -58,12 +60,14 @@ _BLOQUES_DISPERSION = 3
 _MIN_FILAS_BLOQUE = 20
 
 
-def _matriz(pares: list[ParRetencion]) -> npt.NDArray[np.float64]:
+def _matriz(
+    pares: list[ParRetencion], columnas: Sequence[str] = FEATURE_COLUMNS_RETENCION
+) -> npt.NDArray[np.float64]:
     import numpy as np
 
-    X = np.full((len(pares), len(FEATURE_COLUMNS_RETENCION)), np.nan, dtype=np.float64)
+    X = np.full((len(pares), len(columnas)), np.nan, dtype=np.float64)
     for i, par in enumerate(pares):
-        for j, col in enumerate(FEATURE_COLUMNS_RETENCION):
+        for j, col in enumerate(columnas):
             valor = par.features.get(col)
             if valor is not None:
                 X[i, j] = float(valor)
@@ -170,7 +174,10 @@ class RetencionModel:
     def predict_proba_retencion(self, pares: list[ParRetencion]) -> list[float]:
         if not pares:
             return []
-        proba = self.clf.predict_proba(_matriz(pares))[:, 1]
+        # Las columnas con las que se entrenó este artefacto, no las de hoy: al
+        # añadir features, la versión activa se sigue sirviendo hasta que se
+        # reentrene.
+        proba = self.clf.predict_proba(_matriz(pares, self.metadata["feature_columns"]))[:, 1]
         return [float(p) for p in proba]
 
     def save(self, path: Path | None = None) -> Path:
@@ -219,13 +226,32 @@ class RetencionModel:
         return obj
 
 
+def _conocidos_antes(previos: list[ParRetencion], valid: list[ParRetencion]) -> list[ParRetencion]:
+    """Los pares previos cuyo desenlace ya se sabía al empezar la validación.
+
+    Vencer antes no basta: la sucesora puede llegar 18 meses después, y varios
+    contratos del mismo órgano y CPV-4 comparten sucesora. Sin quitarlos, el
+    mismo desenlace está a los dos lados y la métrica sale inflada (2026-12-25,
+    314 pares cerrados: PR-AUC 0,63 con ellos y 0,51 sin ellos; parte de la
+    caída es entrenar con 192 pares en vez de 251).
+    """
+    desde = valid[0].fecha_fin
+    sucesoras = {p.sucesor_id for p in valid}
+    return [p for p in previos if p.fecha_sucesor < desde and p.sucesor_id not in sucesoras]
+
+
 def entrenar(
     *,
     valid_fraccion: float = 0.2,
     activar: bool | None = None,
     model_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Entrena, valida temporalmente (último 20% por fecha de sucesor) y registra.
+    """Entrena, valida temporalmente (último 20% por vencimiento) y registra.
+
+    La validación solo aprende de lo que se sabía al empezar su tramo
+    (:func:`_conocidos_antes`). Lo que se guarda es esa misma receta reajustada
+    con todos los pares, como en ``baja_model.entrenar``: si no, el modelo
+    servido ignoraría justo los más recientes.
 
     ``model_path`` fija el directorio y el prefijo del artefacto; el registrado
     (y ``resumen["path"]``) es ``<stem>-<sha256[:12]>.pkl``, como en
@@ -245,19 +271,21 @@ def entrenar(
         return {"status": "datos_insuficientes", "n": len(pares)}
 
     k = int(len(pares) * (1 - valid_fraccion))
-    train, valid = pares[:k], pares[k:]  # construir_pares ya ordena por fecha_sucesor
-    y_train = np.array([p.label for p in train])
+    valid = pares[k:]  # construir_pares ya ordena por fecha_fin
+    train = _conocidos_antes(pares[:k], valid)
     y_valid = np.array([float(p.label) for p in valid])
-    if len(set(y_train.tolist())) < 2 or len(valid) < 20:
+    # La calibración parte el train en 3: cada parte necesita las dos clases.
+    if min(Counter({0: 0, 1: 0} | Counter(p.label for p in train)).values()) < 3 or len(valid) < 20:
         return {"status": "datos_insuficientes", "n": len(pares)}
 
-    base = HistGradientBoostingClassifier(
-        max_iter=300, learning_rate=0.06, max_depth=6, min_samples_leaf=20, random_state=42
-    )
-    clf = CalibratedClassifierCV(base, method="isotonic", cv=3)
-    clf.fit(_matriz(train), y_train)
+    def ajustar(muestra: list[ParRetencion]) -> CalibratedClassifierCV:
+        base = HistGradientBoostingClassifier(
+            max_iter=300, learning_rate=0.06, max_depth=6, min_samples_leaf=20, random_state=42
+        )
+        clf = CalibratedClassifierCV(base, method="isotonic", cv=3)
+        return clf.fit(_matriz(muestra), np.array([p.label for p in muestra]))
 
-    proba = clf.predict_proba(_matriz(valid))[:, 1]
+    proba = ajustar(train).predict_proba(_matriz(valid))[:, 1]
     prevalencia = float(y_valid.mean())
     pr_auc = float(average_precision_score(y_valid, proba))
     ece = _ece(y_valid, proba)
@@ -281,8 +309,9 @@ def entrenar(
         "ece": round(ece, 5),
         "n_train": len(train),
         "n_valid": len(valid),
-        "valid_desde": valid[0].fecha_sucesor,
-        "valid_hasta": valid[-1].fecha_sucesor,
+        # Vencimientos, no fechas de sucesora.
+        "valid_desde": valid[0].fecha_fin,
+        "valid_hasta": valid[-1].fecha_fin,
         # Ver `services.ml.promotion.huella_dataset`: dos versiones solo se
         # comparan si vieron los mismos pares.
         "dataset_sha256": huella_dataset([(p.licitacion_id, p.sucesor_id, p.label) for p in pares]),
@@ -318,7 +347,8 @@ def entrenar(
         activar = bool(getattr(settings, "ML_PRED_AUTO_ACTIVATE", False)) and cumple
 
     modelo = RetencionModel(
-        clf, metadata={"feature_columns": list(FEATURE_COLUMNS_RETENCION), "metrics": metricas}
+        ajustar(pares),
+        metadata={"feature_columns": list(FEATURE_COLUMNS_RETENCION), "metrics": metricas},
     )
     # Nombre por contenido, por lo mismo que en `baja_model.entrenar`: el
     # asset de la versión activa no puede quedar pisado por el de la nueva.
@@ -333,7 +363,7 @@ def entrenar(
         path=str(path),
         sha256=sha256,
         metrics=metricas,
-        n_samples=len(train),
+        n_samples=len(pares),
         activate=bool(activar),
         # Mismo cambio que en `baja_model`: la nota lleva el número que decidió.
         notes=decision.promotion_reason,

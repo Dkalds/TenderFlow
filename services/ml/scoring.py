@@ -27,7 +27,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from db.database import now_utc_iso
 from db.repositories.adjudicaciones import AdjudicacionRetencionRow
@@ -490,6 +490,7 @@ def score_predicciones_retencion(
     from config import settings
     from db.model_registry import get_active
     from services.ml import retencion_labels
+    from services.ml.calibration import calibracion_retencion
     from services.ml.model_artifacts import resolve_active_artifact
 
     activa = get_active("retencion_model")
@@ -577,14 +578,19 @@ def score_predicciones_retencion(
             probas.append(min(max(tasa, 0.0), 1.0))
 
     computed_at = now_utc_iso()
-    guardado = PrediccionesRepository().guardar_retencion(
-        [
-            (f.licitacion_id, f.empresa_id, round(p, 5), round(1 - p, 5), version, computed_at)
-            for f, p in zip(filas, probas, strict=True)
-        ],
-        computed_at=computed_at,
-    )
-    serving = "modelo" if version is not None else "baseline"
+    predicciones = [
+        (f.licitacion_id, f.empresa_id, round(p, 5), round(1 - p, 5), version, computed_at)
+        for f, p in zip(filas, probas, strict=True)
+    ]
+    repo = PrediccionesRepository()
+    guardado = repo.guardar_retencion(predicciones, computed_at=computed_at)
+    # Aparte y fail-open: el histórico solo sirve para medir, y sin la tabla
+    # (v201 sin aplicar) lo servido tiene que salir igual.
+    try:
+        repo.registrar_retencion(predicciones)
+    except Exception as exc:
+        log.warning("retencion_historico_failed", error=str(exc))
+    serving: Literal["modelo", "baseline"] = "modelo" if version is not None else "baseline"
     resultado: dict[str, Any] = {
         "status": "ok" if version is not None else "baseline",
         "filas": len(filas),
@@ -599,6 +605,11 @@ def score_predicciones_retencion(
         "tasa_global": baseline.tasa_global if baseline is not None else None,
         "niveles_baseline": dict(niveles) if baseline is not None else None,
         "computed_at": computed_at,
+        # Aquí y no como fase suelta: los desenlaces salen del emparejamiento
+        # que esta corrida ya hizo.
+        "calibracion": calibracion_retencion(
+            etiquetas.desenlaces if etiquetas is not None else (), regimen=serving
+        ),
     }
     log.info(
         "retencion_scoring_done" if version is not None else "retencion_baseline_done",
