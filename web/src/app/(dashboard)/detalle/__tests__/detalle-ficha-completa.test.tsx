@@ -121,8 +121,19 @@ describe("DetalleFichaCompleta", () => {
     for (const nombre of ["Expediente", "Requisitos", "Pliegos", "Competencia", "Historia"]) {
       expect(screen.getByRole("region", { name: nombre })).toBeInTheDocument();
     }
+    // Con la publicación oficial sin leer no se sabe si su aviso TED tiene lotes.
+    expect(screen.queryByText("Un solo contrato, sin división en lotes.")).not.toBeInTheDocument();
+  });
+
+  it("dice que es un solo contrato cuando la publicación oficial no trae lotes", async () => {
+    fetchWithAuth.mockImplementation((url: string) =>
+      url.includes("/condiciones-oficiales")
+        ? Promise.resolve({ licitacion_id: "PLACSP-1", ambitos: [] })
+        : new Promise(() => {}),
+    );
+    pintar();
     // Lista vacía de lotes = un solo contrato (C1.4), no «sin medir».
-    expect(screen.getByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();
+    expect(await screen.findByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();
   });
 
   it("pasa a la anterior o la siguiente de la página, y dice dónde está", () => {
