@@ -13,8 +13,13 @@ Uso::
 
 Escribe por ``upsert_licitaciones``, con la fila tal como la leyó: no lo lances
 a la vez que la ingesta, que podría actualizar una de estas filas entre la
-lectura y la escritura. La lista lleva las etiquetas anteriores, que es lo que
+lectura y la escritura. El upsert recalcula ``importe_num`` y recorta a día
+``fecha_publicacion``; el 2026-12-25 eso no cambiaba nada en ninguna de las 84
+filas a reetiquetar. La lista lleva las etiquetas anteriores, que es lo que
 haría falta para deshacerlo. Una segunda pasada no encuentra nada.
+
+De TED solo se guarda el primer CPV del aviso: si el 48/72 era otro, la fila se
+queda sin la etiqueta hasta que TED la republique.
 """
 
 from __future__ import annotations
