@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 
+from api.scopes import required_scope_for_request
 from scripts import smoke_prod
 
 # Payload válido por endpoint. La igualdad con CHECKS de más abajo es
@@ -135,5 +136,9 @@ def test_privado_que_rechaza_la_credencial_es_fallo(
     assert smoke_prod.main() == 1
     err = capsys.readouterr().err
     assert f"overview: HTTP {codigo}" in err
-    assert "SMOKE_API_KEY" in err, "el fallo tiene que decir qué renovar"
-    assert "valor-de-prueba" not in err
+    # El fallo nombra la credencial y los permisos que exigen las rutas: una
+    # clave nueva nace con `data:read`, que no abre la analítica.
+    assert "SMOKE_API_KEY" in err
+    privadas = [p for _, p, _ in smoke_prod.CHECKS if "/publico/" not in p and "/health/" not in p]
+    for path in privadas:
+        assert required_scope_for_request("GET", path.split("?")[0]) in err

@@ -240,7 +240,8 @@ def main() -> int:
                 if con_credencial:
                     failures.append(
                         f"{name}: HTTP {exc.code} — la API rechaza la credencial del smoke; "
-                        "renová SMOKE_API_KEY (o SMOKE_SESSION_COOKIE)"
+                        "SMOKE_API_KEY tiene que estar vigente y llevar los scopes "
+                        "analytics:read y licitaciones:read"
                     )
                 else:
                     print(f"  ~ {name}: {exc.code} (sin credenciales; check omitido)")
