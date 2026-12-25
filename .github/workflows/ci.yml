@@ -13,6 +13,15 @@ on:
 permissions:
   contents: read
 
+env:
+  # `uv` instala los lockfiles en vez de `pip`: descarga en paralelo y no
+  # necesita la caché de pip. Ningún job de este workflow usa `cache: pip`: la
+  # clave sale de los requirements, la comparten los demás workflows, y un job
+  # que instala poco (bandit) la dejaría guardada casi vacía para todos.
+  UV_VERSION: "0.11.32"
+  # Instala en el Python de `setup-python`, sin entorno virtual.
+  UV_SYSTEM_PYTHON: "1"
+
 concurrency:
   # El evento entra en el grupo: sin él, un run de otro evento sobre la misma
   # ref (el cron semanal que hubo hasta 2026-10, un `push` y un `pull_request`)
@@ -55,15 +64,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          cache: pip
 
       - name: Install dev dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          python -m pip install "uv==$UV_VERSION"
+          uv pip install --require-hashes -r requirements-dev.txt
           # El paquete en modo editable. Sus dependencias ya las fijó el lock
           # (pypdf incluido, que mypy necesita para scraper/document_fetcher.py).
-          pip install -e .
+          uv pip install -e .
 
       - name: Lint (ruff)
         run: ruff check .
@@ -121,18 +129,18 @@ jobs:
   # real. Con SQLite retirado (ADR-021) eran el mismo job, así que se
   # consolidaron: esta es la única suite y corre contra Postgres.
   #
-  # Desde 2026-11 la suite corre partida en dos máquinas (`test-partes`) y el
-  # job `test` solo junta la cobertura y aplica los gates. A igual código, lo
-  # que más mueve el tiempo es la nube del runner (línea `Cloud:` del paso
-  # «Set up job»): en una sola máquina y con `truncate`, el paso de pytest
-  # tardaba ~800 s en Azure (#761, #763) y ~475 s en AWS (#764, #765). Partida
-  # (#768, 2026-11-20, siempre en Azure): 348 y 325 s de pytest; con el
-  # Postgres sin esperar al disco (paso de abajo), 201 y 239 s. Detalle en
+  # La suite corre partida en cuatro máquinas (`test-partes`; dos hasta el
+  # 2026-12-25) y el job `test` solo junta la cobertura y aplica los gates. A
+  # igual código, lo que más mueve el tiempo es la nube del runner (línea
+  # `Cloud:` del paso «Set up job»): en una sola máquina y con `truncate`, el
+  # paso de pytest tardaba ~800 s en Azure (#761, #763) y ~475 s en AWS (#764,
+  # #765). En dos (#768, 2026-11-20, siempre en Azure): 348 y 325 s de pytest;
+  # con el Postgres sin esperar al disco (paso de abajo), 201 y 239 s. Detalle en
   # docs/runbooks/suite-schema-por-sesion.md.
   test-partes:
-    name: Tests (Postgres) · parte ${{ matrix.parte }}/2
+    name: Tests (Postgres) · parte ${{ matrix.parte }}/4
     runs-on: ubuntu-latest
-    # Cada parte tardó entre 4,5 y 5,5 min de job en Azure (2026-11-20). 25 min cubren
+    # Con dos partes, cada una tardaba entre 4,5 y 7 min de job. 25 min cubren
     # también la vuelta atrás a `TF_TEST_SCHEMA_STRATEGY=schema` (26 min en una
     # máquina) con margen para un runner lento: un techo justo ya cortó la
     # suite al 99 % sin ningún test en rojo.
@@ -141,7 +149,7 @@ jobs:
       # Una parte en rojo no cancela la otra: se ven todos los fallos de una vez.
       fail-fast: false
       matrix:
-        parte: [1, 2]
+        parte: [1, 2, 3, 4]
     # Postgres es el único motor desde ADR-021: la suite ya no tiene camino
     # SQLite, así que este job necesita una instancia real. Imagen pgvector
     # porque la migración v56 hace `CREATE EXTENSION vector`.
@@ -167,15 +175,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          cache: pip
 
       - name: Install dev dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          python -m pip install "uv==$UV_VERSION"
+          uv pip install --require-hashes -r requirements-dev.txt
           # El paquete en modo editable. Sus dependencias ya las fijó el lock
           # (pypdf incluido: tests/test_document_fetcher.py extrae PDF de verdad).
-          pip install -e .
+          uv pip install -e .
 
       # El Postgres del job es un contenedor que muere con él: no hay nada que
       # proteger de una caída, así que no espera al disco. En local, con
@@ -196,31 +203,30 @@ jobs:
           psql "$URL_SUITE" -tAc "SELECT name || '=' || setting FROM pg_settings WHERE name IN ('fsync', 'full_page_writes', 'synchronous_commit')"
 
       # `-p tests.particion` reparte la suite por fichero con un empaquetado
-      # voraz por peso (1 por test `unit`, 30 por el resto) y deselecciona lo
-      # que no es de esta parte; el detalle está en tests/particion.py. Con la
-      # colección del 2026-11-19 (14.663 tests en 889 ficheros) las dos partes
-      # pesan lo mismo: 60.271.
+      # voraz por peso y ni siquiera importa los ficheros de las otras partes:
+      # coleccionar la suite entera para descartarla costaba 64-112 s por
+      # máquina. El detalle está en tests/particion.py.
       # `python -m pytest` y no `pytest`: el lanzador no pone la raíz del repo
       # en sys.path y `-p` no encontraría el paquete `tests`.
       # `--cov-fail-under=0`: pytest-cov aplica a cada parte el `fail_under`
       # de pyproject.toml, y una parte solo cubre lo suyo. El piso del 78 % se
-      # mide en el job `test`, sobre la cobertura de las dos.
+      # mide en el job `test`, sobre la cobertura de todas.
       # `-n auto`: cada worker de xdist trabaja en su propio schema de Postgres
       # (tests/conftest.py). Si el paralelo diera falsos rojos, quitar
       # `-n auto` restaura la ejecución en serie sin ningún otro cambio.
-      - name: Run tests with coverage (parte ${{ matrix.parte }}/2)
+      - name: Run tests with coverage (parte ${{ matrix.parte }}/4)
         env:
           ENV: dev
           TEST_DATABASE_URL: postgresql://tenderflow:tenderflow@localhost:5432/tenderflow_suite  # pragma: allowlist secret
-          TF_PARTE: ${{ matrix.parte }}/2
+          TF_PARTE: ${{ matrix.parte }}/4
           COVERAGE_FILE: .coverage.parte-${{ matrix.parte }}
         run: >-
           python -m pytest -n auto -p tests.particion
           --cov=. --cov-report= --cov-fail-under=0
 
       # upload-artifact v4+ deja fuera los ficheros ocultos si no se le pide, y
-      # `.coverage.parte-N` lo es. Sin el fichero, el job `test` combinaría una
-      # sola parte y daría una cobertura falsa: mejor fallar aquí.
+      # `.coverage.parte-N` lo es. Sin el fichero, el job `test` combinaría solo
+      # las demás y daría una cobertura falsa: mejor fallar aquí.
       - name: Upload coverage data
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -232,7 +238,7 @@ jobs:
   # Junta la cobertura de las partes y aplica los gates que necesitan la suite
   # entera: el piso global, los pisos por módulo y el del diff. Conserva el id
   # `test`, el nombre y la matriz: la protección de `master` exige el check
-  # `Tests (Postgres) (3.13)` y `docker-build` depende de `test`.
+  # `Tests (Postgres) (3.13)`.
   test:
     name: Tests (Postgres)
     needs: [test-partes]
@@ -375,10 +381,16 @@ jobs:
   # excepción sin manejar. Encontró cuatro en su primera ejecución.
   # Bloqueante desde el día 1 con una allowlist que solo puede encoger — un
   # gate en "modo aviso" no lo ejecuta nadie (misma lección que ADR-014).
+  # En dos máquinas: cada recurso va entero a una, así que lo que crea un POST
+  # lo siguen viendo las demás operaciones de ese recurso.
   api-fuzz:
-    name: API contract fuzzing (Schemathesis)
+    name: API contract fuzzing (Schemathesis) · parte ${{ matrix.parte }}/2
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -402,13 +414,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          cache: pip
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -e .
+          python -m pip install "uv==$UV_VERSION"
+          uv pip install --require-hashes -r requirements.txt
+          uv pip install -e .
           # Instalación inline: es tooling de un único job, no una
           # dependencia de la suite. Si
           # alguna vez se usa en local, mover a requirements-dev.in y recompilar
@@ -429,7 +440,7 @@ jobs:
           # AttributeError *generando* los casos — antes de tocar ninguna
           # ruta, y en todos los PRs a la vez. Comprobado que 0.49.9 expone
           # el método y 0.50.0 no.
-          pip install "schemathesis==4.24.3" "hypothesis==6.165.5" "jsonschema-rs==0.49.9"
+          uv pip install "schemathesis==4.24.3" "hypothesis==6.165.5" "jsonschema-rs==0.49.9"
 
       - name: Apply migrations
         run: alembic upgrade head
@@ -437,8 +448,10 @@ jobs:
       - name: Seed deterministic data
         run: python scripts/seed_dev.py --with-predicciones
 
-      - name: Fuzz every operation
-        run: python scripts/fuzz_api_contract.py --max-examples 25
+      - name: Fuzz every operation (parte ${{ matrix.parte }}/2)
+        env:
+          PARTE: ${{ matrix.parte }}/2
+        run: python scripts/fuzz_api_contract.py --max-examples 25 --parte "$PARTE"
 
   # ── Cola con dramatiq real ──────────────────────────────────────────
   # ── Schema: online apply real contra Postgres ──────────────────────
@@ -477,13 +490,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          cache: pip
 
       - name: Install dev dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
-          pip install -e .
+          python -m pip install "uv==$UV_VERSION"
+          uv pip install --require-hashes -r requirements-dev.txt
+          uv pip install -e .
 
       - name: Apply all migrations against real Postgres
         env:
@@ -530,13 +542,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          cache: pip
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install pip-audit
-          pip install -r requirements.txt
+          python -m pip install "uv==$UV_VERSION"
+          uv pip install pip-audit
+          uv pip install --require-hashes -r requirements.txt
 
       - name: Audit dependencies
         # CVEs ignoradas (re-evaluar trimestralmente):
@@ -599,7 +610,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          cache: pip
 
       - name: Install bandit
         run: pip install bandit[toml]
@@ -618,10 +628,11 @@ jobs:
           name: bandit-report
           path: bandit-report.json
 
-  # ── Docker: depende de tests (solo build si tests pasan) ───────────
+  # ── Docker ──────────────────────────────────────────────────────────
+  # Sin `needs`: esperar a la suite sumaba unos 5 min a cada PR, y la imagen no
+  # usa nada de los tests.
   docker-build:
     name: Docker build + Trivy scan
-    needs: [test]
     runs-on: ubuntu-latest
     # 20 min: se construyen tres variantes de la imagen (API, pipeline y MCP).
     timeout-minutes: 20
@@ -736,7 +747,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          cache: pip
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -746,9 +756,9 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -e .
+          python -m pip install "uv==$UV_VERSION"
+          uv pip install --require-hashes -r requirements.txt
+          uv pip install -e .
 
       - name: Install web dependencies
         run: npm ci
@@ -795,13 +805,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          cache: pip
 
       - name: Install Python dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -e .
+          python -m pip install "uv==$UV_VERSION"
+          uv pip install --require-hashes -r requirements.txt
+          uv pip install -e .
 
       - name: Export OpenAPI (PR)
         env:
@@ -841,9 +850,105 @@ jobs:
       - name: Frontend fixtures match the contract
         run: python scripts/check_contract_fixtures.py --openapi /tmp/openapi-head.json
 
-  # ── Frontend: typecheck, lint, unit tests, build ────────────────────
+  # ── Frontend: tests unitarios en dos máquinas ───────────────────────
+  # Cada parte deja un informe `blob` (resultados y cobertura) y
+  # `frontend-tests` los junta y aplica los umbrales de web/vitest.config.ts,
+  # que solo tienen sentido sobre la suite entera.
+  frontend-tests-partes:
+    name: Frontend tests · parte ${{ matrix.parte }}/2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # `--expect-min=1`: el mínimo de ficheros de run-vitest.mjs es el de la
+      # suite entera, y se exige al juntar las partes.
+      - name: Unit tests + coverage (vitest, parte ${{ matrix.parte }}/2)
+        env:
+          PARTE: ${{ matrix.parte }}
+        run: >-
+          npm run test:coverage -- --expect-min=1 --shard="$PARTE/2"
+          --reporter=blob --outputFile.blob="blob/parte-$PARTE.json"
+
+      - name: Upload blob report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-blob-parte-${{ matrix.parte }}
+          path: web/blob/
+          if-no-files-found: error
+
+  frontend-tests:
+    name: Frontend tests (cobertura)
+    needs: [frontend-tests-partes]
+    # `always()` y primer paso que falla, por lo mismo que en `test`: un check
+    # «skipped» cuenta como verde.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Las partes de la suite pasaron
+        working-directory: ${{ github.workspace }}
+        env:
+          RESULTADO: ${{ needs.frontend-tests-partes.result }}
+        run: |
+          if [ "$RESULTADO" != "success" ]; then
+            echo "::error::frontend-tests-partes acabó en «$RESULTADO»: la suite no está en verde"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download blob reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: web-blob-parte-*
+          merge-multiple: true
+          path: web/blob
+
+      # Los umbrales viven en web/vitest.config.ts. Falla el job si la cobertura
+      # baja o si entre las dos partes faltan ficheros de test.
+      - name: Merge reports + coverage floors
+        run: npm run test:coverage -- --merge-reports=blob
+
+      - name: Upload frontend coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-coverage-lcov
+          path: web/coverage/lcov.info
+          if-no-files-found: ignore
+
+  # ── Frontend: typecheck, lint, build ────────────────────────────────
   frontend:
-    name: Frontend (typecheck · lint · test · build)
+    name: Frontend (typecheck · lint · build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -866,19 +971,6 @@ jobs:
 
       - name: Lint
         run: npm run lint
-
-      - name: Unit tests + coverage (vitest)
-        # Los umbrales viven en web/vitest.config.ts (statements 68 %, lines 70 %,
-        # functions 68 %, branches 63 %). Falla el job si la cobertura baja.
-        run: npm run test:coverage
-
-      - name: Upload frontend coverage
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-coverage-lcov
-          path: web/coverage/lcov.info
-          if-no-files-found: ignore
 
       - name: Build
         run: npm run build
@@ -916,9 +1008,10 @@ jobs:
   # job aprovisiona Postgres, aplica migraciones, siembra datos deterministas,
   # levanta la API y sirve el build de producción, así que los specs pueden
   # exigir contenido concreto — y el job bloquea el merge.
+  # Sin `needs: [frontend]`: hace su propio build, y con él un fallo de
+  # `frontend` lo dejaba «skipped», que en un check requerido cuenta como verde.
   frontend-e2e:
     name: Frontend E2E (Playwright, backend real)
-    needs: [frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -954,7 +1047,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          cache: pip
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -964,9 +1056,9 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install -e .
+          python -m pip install "uv==$UV_VERSION"
+          uv pip install --require-hashes -r requirements.txt
+          uv pip install -e .
 
       - name: Apply migrations
         run: alembic upgrade head

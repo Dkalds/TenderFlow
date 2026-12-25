@@ -52,6 +52,7 @@ Uso::
 
     python scripts/fuzz_api_contract.py           # gate (exit 1 si hay 5xx nuevos)
     python scripts/fuzz_api_contract.py --list    # imprime lo que falla, exit 0
+    python scripts/fuzz_api_contract.py --parte 1/2   # la mitad de los recursos, como en CI
     python scripts/fuzz_api_contract.py --max-examples 50   # exploración manual
 """
 
@@ -60,6 +61,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -230,8 +232,36 @@ def _describir(case: Any) -> str:
     return ", ".join(partes) or "sin parámetros"
 
 
-def ejecutar_fuzzing(max_examples: int) -> Informe:
-    """Fuzzea todas las operaciones: primero lecturas, luego mutaciones.
+def leer_parte(valor: str) -> tuple[int, int]:
+    """``"i/N"`` → ``(i, N)``, con 1 ≤ i ≤ N."""
+    try:
+        parte, partes = (int(trozo) for trozo in valor.split("/"))
+    except ValueError:
+        parte, partes = 0, 0
+    if not 1 <= parte <= partes:
+        raise argparse.ArgumentTypeError(f"{valor!r} no es válida: usa i/N con 1 <= i <= N")
+    return parte, partes
+
+
+def _recurso(label: str) -> str:
+    """``"POST /api/v1/watchlist/{id}"`` → ``"watchlist"``."""
+    return label.split(" ", 1)[1].removeprefix("/api/v1").strip("/").split("/")[0]
+
+
+def operaciones_de_la_parte(labels: list[str], parte: int, partes: int) -> set[str]:
+    """Las operaciones que fuzzea la parte ``parte`` de ``partes``.
+
+    Un recurso va entero a la misma parte: así lo que crea un POST lo sigue
+    viendo el GET, el PATCH o el DELETE de ese recurso.
+    """
+    cuantas = Counter(_recurso(label) for label in labels)
+    recursos = sorted(cuantas, key=lambda recurso: (-cuantas[recurso], recurso))
+    mios = set(recursos[parte - 1 :: partes])
+    return {label for label in labels if _recurso(label) in mios}
+
+
+def ejecutar_fuzzing(max_examples: int, parte: int = 1, partes: int = 1) -> Informe:
+    """Fuzzea las operaciones de la parte: primero lecturas, luego mutaciones.
 
     El orden importa: las lecturas ven el seed intacto, que es cuando más
     cobertura real dan. Después van las mutaciones, cuyos efectos sobre la BD
@@ -251,6 +281,8 @@ def ejecutar_fuzzing(max_examples: int) -> Informe:
         operacion = resultado.ok()
         label = f"{operacion.method.upper()} {operacion.path}"
         operaciones.append((label, operacion))
+    mias = operaciones_de_la_parte([label for label, _ in operaciones], parte, partes)
+    operaciones = [(label, operacion) for label, operacion in operaciones if label in mias]
 
     informe = Informe()
     seguras = [(la, op) for la, op in operaciones if op.method.upper() in {"GET", "HEAD"}]
@@ -300,6 +332,13 @@ def main() -> int:
         action="store_true",
         help="Imprime las operaciones con 5xx y sale 0 (para poblar KNOWN_5XX)",
     )
+    parser.add_argument(
+        "--parte",
+        type=leer_parte,
+        default=(1, 1),
+        metavar="i/N",
+        help="Fuzzea solo la parte i de N; CI corre cada una en su máquina",
+    )
     args = parser.parse_args()
 
     _preparar_entorno()
@@ -308,7 +347,7 @@ def main() -> int:
 
     init_db()
 
-    informe = ejecutar_fuzzing(args.max_examples)
+    informe = ejecutar_fuzzing(args.max_examples, *args.parte)
     _imprimir_resumen(informe)
 
     fallando = informe.fallando
@@ -320,7 +359,8 @@ def main() -> int:
         return 0
 
     nuevas = sorted(fallando - KNOWN_5XX)
-    resueltas = sorted(KNOWN_5XX - fallando)
+    # Solo lo que se fuzzeó: con `--parte`, el resto lo mira otra máquina.
+    resueltas = sorted((KNOWN_5XX & informe.por_operacion.keys()) - fallando)
 
     if nuevas:
         print("\n[FALLO] Operación(es) que devuelven 5xx y no estaban en la allowlist:")

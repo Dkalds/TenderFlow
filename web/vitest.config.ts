@@ -34,7 +34,7 @@ export default defineConfig({
         "src/app/global-error.tsx",
         "src/middleware.ts",
       ],
-      // Piso de cobertura enforced en CI (job `frontend`). Se fija ~2-3 pts por
+      // Piso de cobertura enforced en CI (job `frontend-tests`). Se fija ~2-3 pts por
       // debajo del real medido para dejar buffer anti-flapping. Solo subir,
       // nunca bajar: si añadís tests, subí el piso; si lo bajás, algo se rompió.
       //
@@ -119,7 +119,10 @@ export default defineConfig({
       // traía y ahora sí está medido. Ningún piso por carpeta baja; el de
       // branches de `src/hooks/**` se queda en 66 porque lo medido (66.79) no
       // deja buffer para subirlo.
-      thresholds: {
+      // Con `--shard` corre un trozo de la suite, que no puede llegar a los pisos
+      // de la suite entera: se exigen al juntar las partes (`--merge-reports`,
+      // job `frontend-tests` de ci.yml).
+      thresholds: process.argv.some((arg) => arg.startsWith("--shard")) ? undefined : {
         statements: 54,
         branches: 46,
         functions: 49,
