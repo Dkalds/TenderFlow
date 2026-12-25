@@ -1803,17 +1803,31 @@ def test_breaker_por_host(host, nombre):
     assert breaker_para_host(host).name == nombre
 
 
+@pytest.mark.parametrize(
+    ("url", "nombre"),
+    [
+        ("https://contrataciondelestado.es/wps/wcm/connect/x?DocumentIdParam=1", "placsp_wcm"),
+        ("https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet", "placsp"),
+        ("https://contractaciopublica.cat/wps/wcm/connect/x", "pscp"),
+    ],
+)
+def test_los_enlaces_que_placsp_rechaza_no_abren_el_circuito_de_los_demas(url, nombre):
+    from scraper.resilience import breaker_para_url
+
+    assert breaker_para_url(url).name == nombre
+
+
 def test_la_descarga_pasa_por_el_circuito_de_su_plataforma(monkeypatch):
     import scraper.document_fetcher as df
 
-    usados: list[str | None] = []
+    usados: list[str] = []
     circuito = pybreaker.CircuitBreaker()
 
-    def breaker(host: str | None) -> pybreaker.CircuitBreaker:
-        usados.append(host)
+    def breaker(url: str) -> pybreaker.CircuitBreaker:
+        usados.append(url)
         return circuito
 
-    monkeypatch.setattr(df, "breaker_para_host", breaker)
+    monkeypatch.setattr(df, "breaker_para_url", breaker)
     monkeypatch.setattr(
         df, "_download_bytes_con_reintentos", lambda uri: (b"%PDF", "application/pdf")
     )
@@ -1822,7 +1836,7 @@ def test_la_descarga_pasa_por_el_circuito_de_su_plataforma(monkeypatch):
         b"%PDF",
         "application/pdf",
     )
-    assert usados == ["ted.europa.eu"]
+    assert usados == ["https://ted.europa.eu/es/notice/1-2026/pdf"]
 
 
 # ---------------------------------------------------------------------------

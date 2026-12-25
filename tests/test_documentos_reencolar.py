@@ -40,6 +40,7 @@ def _sembrar(repo) -> dict[str, int]:
         ),
         "zip_unsupported": ("unsupported", "application/zip", "ZIP sin PDF ni DOCX procesables"),
         "xlsx_unsupported": ("unsupported", _XLSX, "content-type no soportado: x"),
+        "xls_unsupported": ("unsupported", "application/vnd.ms-excel", "content-type no soportado"),
         "pdf_roto": ("error", "application/pdf", "PDF cifrado — extracción no soportada en v1"),
         "descarga_fallida": ("error", None, "descarga fallida: 500"),
         "extraido": ("extracted", "application/pdf", None),
@@ -74,7 +75,7 @@ def test_sin_aplicar_solo_cuenta(repo):
     ids = _sembrar(repo)
     filas = repo.reencolar_formatos_soportados(supported_content_types(), aplicar=False)
 
-    assert sum(f["total"] for f in filas) == 4
+    assert sum(f["total"] for f in filas) == 5
     assert {(f["content_type"], f["status"]) for f in filas} >= {
         (_DOCX_MAL_ESCRITO, "unsupported"),
         (_DOCX_MAL_ESCRITO, "error"),
@@ -86,13 +87,19 @@ def test_aplicar_reencola_solo_los_formatos_que_ya_se_leen(repo):
     ids = _sembrar(repo)
     filas = repo.reencolar_formatos_soportados(supported_content_types(), aplicar=True)
 
-    assert sum(f["total"] for f in filas) == 4
-    for nombre in ("docx_unsupported", "docx_error_legacy", "odt_error_legacy", "zip_unsupported"):
+    assert sum(f["total"] for f in filas) == 5
+    for nombre in (
+        "docx_unsupported",
+        "docx_error_legacy",
+        "odt_error_legacy",
+        "zip_unsupported",
+        "xlsx_unsupported",
+    ):
         assert _estado(repo, ids[nombre]) == "pending", nombre
         assert repo.get(ids[nombre])["error_detail"] is None
     # Lo que sigue sin leerse, los fallos que no son de formato y lo ya extraído
     # se quedan donde estaban.
-    assert _estado(repo, ids["xlsx_unsupported"]) == "unsupported"
+    assert _estado(repo, ids["xls_unsupported"]) == "unsupported"
     assert _estado(repo, ids["pdf_roto"]) == "error"
     assert _estado(repo, ids["descarga_fallida"]) == "error"
     assert _estado(repo, ids["extraido"]) == "extracted"
@@ -114,11 +121,47 @@ def test_el_script_por_defecto_no_escribe(repo, capsys):
     script = importlib.import_module("scripts.reencolar_documentos_no_soportados")
 
     assert script.main([]) == 0
-    assert "Se reencolarían 4 documentos" in capsys.readouterr().out
+    assert "Se reencolarían 5 documentos" in capsys.readouterr().out
     assert _estado(repo, ids["docx_unsupported"]) == "unsupported"
 
     assert script.main(["--aplicar"]) == 0
     assert _estado(repo, ids["docx_unsupported"]) == "pending"
+
+
+def test_los_fallos_del_extractor_anterior_se_reencolan_una_vez(repo, capsys):
+    """Los mensajes que dejaba pypdf vuelven a la cola; los de pypdfium2, no."""
+    import importlib
+
+    from db.database import connect
+
+    ids = _sembrar(repo)
+    detalles = {
+        "pdf_roto": "PDF cifrado — extracción no soportada en v1",
+        "docx_unsupported": "PDF corrupto o ilegible: Stream has ended unexpectedly",
+        "zip_unsupported": "PDF excede el máximo de 250 páginas",
+        "xls_unsupported": "PDF excede el tiempo máximo de extracción (30 segundos)",
+        "docx_error_legacy": "PDF corrupto o ilegible: Failed to load (PDFium: Data format error).",
+        "odt_error_legacy": "PDF cifrado: pide una contraseña para abrirlo",
+    }
+    with connect() as c:
+        for nombre, detalle in detalles.items():
+            c.execute(
+                "UPDATE documentos SET status = 'error', error_detail = %s WHERE id = %s",
+                (detalle, ids[nombre]),
+            )
+    script = importlib.import_module("scripts.reencolar_documentos_no_soportados")
+
+    assert script.main(["--fallos-pypdf"]) == 0
+    assert "Se reencolarían 4 PDF" in capsys.readouterr().out
+    assert _estado(repo, ids["pdf_roto"]) == "error"
+
+    assert script.main(["--fallos-pypdf", "--aplicar"]) == 0
+    assert "Reencolados 4 PDF" in capsys.readouterr().out
+    for nombre in ("pdf_roto", "docx_unsupported", "zip_unsupported", "xls_unsupported"):
+        assert _estado(repo, ids[nombre]) == "pending", nombre
+    for nombre in ("docx_error_legacy", "odt_error_legacy", "descarga_fallida"):
+        assert _estado(repo, ids[nombre]) == "error", nombre
+    assert repo.reencolar_fallos_de_pypdf(aplicar=False) == 0
 
 
 _HTML_NO_SOPORTADO = "content-type no soportado: 'text/html'"

@@ -51,7 +51,7 @@ crypto = [
     # arrastraría CVE-2026-69247/69248/69249 (ver nota allí).
     "cryptography>=50.0.0,<51",
 ]
-# No hay extra `pliegos` desde 2026-11-19: pypdf está en requirements.in, y DOCX
+# No hay extra `pliegos` desde 2026-11-19: el lector de PDF está en requirements.in, y DOCX
 # y OpenDocument se leen con la biblioteca estándar (scraper/document_fetcher.py).
 # El OCR (ocrmypdf) es un binario del sistema que instala pliegos.yml.
 
@@ -253,6 +253,10 @@ module = [
     "networkx.*",
     "openai",
     "openai.*",
+    "openpyxl",
+    "openpyxl.*",
+    "pypdfium2",
+    "pypdfium2.*",
 ]
 ignore_missing_imports = true
 

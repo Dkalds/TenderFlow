@@ -1170,7 +1170,7 @@
     },
     "PLIEGO_CHUNK_BATCH": {
       "alias": "None",
-      "default": "2000",
+      "default": "5000",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",
@@ -1258,7 +1258,15 @@
     },
     "PLIEGO_FETCH_BATCH": {
       "alias": "None",
-      "default": "300",
+      "default": "10000",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "PLIEGO_FETCH_HILOS": {
+      "alias": "None",
+      "default": "3",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",

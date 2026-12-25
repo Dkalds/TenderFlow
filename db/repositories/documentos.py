@@ -190,6 +190,16 @@ _FALLO_DE_DESCARGA = "descarga fallida:"
 #: escribe ``scraper/document_fetcher.py`` (``content-type no soportado: …``).
 _FORMATO_SIN_SOPORTE = "content-type no soportado:"
 
+#: Cómo empezaba el ``error_detail`` de los PDF que pypdf, el extractor hasta el
+#: 2026-12-25, no podía leer y pypdfium2 sí. Los fallos de pypdfium2 empiezan de
+#: otra forma o llevan «PDFium», que es lo que los distingue.
+_FALLOS_DE_PYPDF = (
+    "PDF cifrado — extracción",
+    "PDF corrupto o ilegible:",
+    "PDF excede el máximo de",
+    "PDF excede el tiempo máximo",
+)
+
 #: Lo que lleva el ``error_detail`` de una descarga que el cortafuegos de la
 #: plataforma rechazó con su página «Request Rejected» (un 200 con HTML). Lo
 #: escribe ``scraper/document_fetcher.py`` y lo busca la ficha para decirlo.
@@ -1026,7 +1036,7 @@ class DocumentosRepository:
                 # fetcher los necesita en el camino de fallo (recuperar el
                 # binario del almacén) y en el de éxito (calcular la clave), y
                 # una consulta extra por documento multiplicaría por dos los
-                # viajes del lote diario de 300.
+                # viajes del lote.
                 "SELECT d.id, d.licitacion_id, d.tipo, d.uri, d.filename, "
                 "d.content_type, d.size_bytes, d.source_hash, d.blob_key "
                 "FROM documentos d "
@@ -1037,7 +1047,7 @@ class DocumentosRepository:
                 "AND d.tipo <> 'acta' AND d.retirado_at IS NULL "
                 f"AND NOT {_sin_publicar_sql()} "
                 f"ORDER BY {_DEMANDA_SQL}, "
-                # PCAP y PPT antes que anexos: a 300 documentos por noche, el
+                # PCAP y PPT antes que anexos: con un lote por noche, el
                 # 2026-11-09 esperaban 66.000 detrás de una cola que los
                 # mezclaba con 89.000 `additional` por fecha de alta.
                 "(d.tipo IN ('legal', 'technical') "
@@ -1050,7 +1060,7 @@ class DocumentosRepository:
                 (
                     PREFIJO_HASH_ANUNCIO_TED,
                     PREFIJO_HASH_RESOLUCION_TACRC,
-                    max(1, min(int(limit), 1000)),
+                    max(1, min(int(limit), 10_000)),
                 ),
             )
             return typed_rows(DocumentoPendiente, rows_to_dicts(cur))
@@ -1677,6 +1687,34 @@ class DocumentosRepository:
             )
             total = int(cur.rowcount or 0)
         log.info("documentos_sin_texto_reencolados", total=total, antes_de=antes_de)
+        return total
+
+    def reencolar_fallos_de_pypdf(self, *, aplicar: bool) -> int:
+        """Devuelve a ``pending`` los PDF que pypdf no supo leer (:data:`_FALLOS_DE_PYPDF`).
+
+        Medido el 2026-12-25 sobre 20 de ellos: 13 se leen con pypdfium2, uno va al
+        OCR y los otros seis no eran PDF (RAR, 7z, OLE), que ahora acaban en
+        ``unsupported`` con su formato. Uno que vuelva a fallar no se repite: su
+        detalle nuevo ya no casa. Con ``aplicar=False`` solo cuenta.
+        """
+        filtro = (
+            "status = 'error' AND error_detail ^@ ANY(%s) AND strpos(error_detail, 'PDFium') = 0"
+        )
+        prefijos = list(_FALLOS_DE_PYPDF)
+        if not aplicar:
+            with connect_read() as c:
+                fila = c.execute(
+                    f"SELECT count(*) FROM documentos WHERE {filtro}", (prefijos,)
+                ).fetchone()
+            return int(fila[0]) if fila else 0
+        with connect() as c:
+            cur = c.execute(
+                "UPDATE documentos SET status = 'pending', error_detail = NULL, updated_at = %s "
+                f"WHERE {filtro}",
+                (now_utc_iso(), prefijos),
+            )
+            total = int(cur.rowcount or 0)
+        log.info("documentos_fallos_de_pypdf_reencolados", total=total)
         return total
 
     def reencolar_rechazos_del_cortafuegos(self, *, aplicar: bool) -> int:

@@ -1,11 +1,13 @@
-"""Extractores puros por formato (ODF, DOCX, ZIP acotado y detección por firma)."""
+"""Extractores puros por formato (ODF, DOCX, XLSX, ZIP acotado y detección por firma)."""
 
 from __future__ import annotations
 
 import io
 import zipfile
 import zlib
+from contextlib import closing
 from dataclasses import dataclass
+from datetime import datetime, time
 from pathlib import PurePosixPath
 from typing import NoReturn
 from xml.parsers import expat  # nosemgrep -- se rechaza el DOCTYPE, ver «OpenDocument»
@@ -15,6 +17,7 @@ from config import settings
 CONTENT_TYPE_PDF = "application/pdf"
 CONTENT_TYPE_TEXT = "text/plain"
 CONTENT_TYPE_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+CONTENT_TYPE_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 CONTENT_TYPE_ODT = "application/vnd.oasis.opendocument.text"
 CONTENT_TYPE_ODS = "application/vnd.oasis.opendocument.spreadsheet"
 CONTENT_TYPE_ODP = "application/vnd.oasis.opendocument.presentation"
@@ -34,6 +37,7 @@ _SUPPORTED_CONTENT_TYPES = frozenset(
         CONTENT_TYPE_PDF,
         CONTENT_TYPE_TEXT,
         CONTENT_TYPE_DOCX,
+        CONTENT_TYPE_XLSX,
         *_ODF_TIPOS,
         *_ZIP_ALIASES,
     }
@@ -41,7 +45,9 @@ _SUPPORTED_CONTENT_TYPES = frozenset(
 
 #: Formatos que se extraen de dentro de un ZIP. Sin ZIP (profundidad 1) ni
 #: ``text/plain`` (un ``léeme.txt`` no es un pliego).
-_TIPOS_DENTRO_DE_ZIP = frozenset({CONTENT_TYPE_PDF, CONTENT_TYPE_DOCX, *_ODF_TIPOS})
+_TIPOS_DENTRO_DE_ZIP = frozenset(
+    {CONTENT_TYPE_PDF, CONTENT_TYPE_DOCX, CONTENT_TYPE_XLSX, *_ODF_TIPOS}
+)
 
 
 def supported_content_types() -> frozenset[str]:
@@ -77,6 +83,8 @@ _ZIP_BLOQUE_LECTURA = 1024 * 1024
 _ZIP_EXTENSIONES = {
     ".pdf": CONTENT_TYPE_PDF,
     ".docx": CONTENT_TYPE_DOCX,
+    ".xlsx": CONTENT_TYPE_XLSX,
+    ".xlsm": CONTENT_TYPE_XLSX,
     ".odt": CONTENT_TYPE_ODT,
     ".ods": CONTENT_TYPE_ODS,
     ".odp": CONTENT_TYPE_ODP,
@@ -88,6 +96,14 @@ _ZIP_FLAG_UTF8 = 0x800
 #: Firma de un contenedor ZIP (``.zip``, ``.docx``, ``.odt``, ``.xlsx``…).
 _FIRMA_ZIP = b"PK\x03\x04"
 _FIRMA_PDF = b"%PDF-"
+
+#: Formatos sin extractor que llegan declarados como PDF: sin mirar la firma se
+#: contaban como «PDF corrupto». OLE es el contenedor de ``.doc`` y ``.xls``.
+_FIRMAS_SIN_EXTRACTOR = (
+    (b"Rar!\x1a\x07", "application/x-rar-compressed"),
+    (b"7z\xbc\xaf\x27\x1c", "application/x-7z-compressed"),
+    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "application/x-ole-storage"),
+)
 
 
 @dataclass(frozen=True)
@@ -488,6 +504,83 @@ def _extract_docx_paginas(content: bytes, *, ratio_umbral_bytes: int | None = No
     return paginas
 
 
+# ── Excel (XLSX) ───────────────────────────────────────────────────────────
+
+#: Columnas que se leen de cada fila. Sin tope, una sola celda en la última
+#: columna de Excel obliga a recorrer 16.384 por fila.
+_XLSX_MAX_COLUMNAS = 200
+
+#: Filas que se recorren de cada hoja, vacías incluidas.
+_XLSX_MAX_FILAS = 100_000
+
+
+def _texto_de_celda(valor: object) -> str:
+    """El valor de una celda sin el ruido con el que Excel guarda números y fechas."""
+    if isinstance(valor, datetime):
+        return valor.date().isoformat() if valor.time() == time() else valor.isoformat(" ")
+    if isinstance(valor, float):
+        return f"{valor:.6f}".rstrip("0").rstrip(".")
+    return "" if valor is None else str(valor).strip()
+
+
+def _validar_partes_xlsx(content: bytes) -> None:
+    """Acota lo que ``openpyxl`` va a descomprimir y rechaza el DOCTYPE.
+
+    ``openpyxl`` abre el ZIP por su cuenta, así que los topes se comprueban antes
+    con la misma lectura que usan los demás formatos. El ratio no se mira: una hoja
+    con miles de celdas vacías con formato comprime legítimamente más de 100:1.
+    """
+    presupuesto = int(settings.MAX_DOCUMENT_SIZE_BYTES)
+    with zipfile.ZipFile(io.BytesIO(content)) as archivo:
+        for info in archivo.infolist():
+            if not info.filename.lower().endswith((".xml", ".rels")):
+                continue
+            xml = _leer_entrada_acotada(
+                archivo,
+                info,
+                tope=presupuesto,
+                que=f"{info.filename} del XLSX",
+                ratio_umbral_bytes=presupuesto,
+            )
+            presupuesto -= len(xml)
+            if b"<!DOCTYPE" in xml or "<!DOCTYPE".encode("utf-16-le") in xml:
+                _rechazar_dtd()
+
+
+def _extract_xlsx_paginas(content: bytes) -> list[str]:
+    """Filas de las hojas visibles, agrupadas en páginas lógicas como las del ODS.
+
+    Cada hoja abre con una línea que dice su nombre. De una fórmula se lee el
+    resultado que guardó Excel, no la fórmula.
+    """
+    import openpyxl
+
+    parrafos: list[str] = []
+    try:
+        _validar_partes_xlsx(content)
+        libro = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        with closing(libro):
+            for hoja in libro.worksheets:
+                if hoja.sheet_state != "visible":
+                    continue
+                filas = hoja.iter_rows(
+                    max_row=_XLSX_MAX_FILAS, max_col=_XLSX_MAX_COLUMNAS, values_only=True
+                )
+                lineas = [" | ".join(filter(None, map(_texto_de_celda, fila))) for fila in filas]
+                if any(lineas):
+                    parrafos += [_separador_de_entrada(hoja.title), *lineas]
+    except DocumentFetchError:
+        raise
+    except Exception as exc:
+        # openpyxl lanza tipos variados ante un libro mal formado.
+        raise DocumentFetchError(f"XLSX corrupto o ilegible: {exc}") from exc
+
+    paginas = _agrupar_en_paginas_logicas(parrafos)
+    if not paginas:
+        raise DocumentFetchError("XLSX sin texto extraíble")
+    return paginas
+
+
 # ── Detección del formato por firma ────────────────────────────────────────
 
 
@@ -506,9 +599,15 @@ def _resolver_content_type(content: bytes, declarado: str | None) -> str | None:
                         mimetype = fh.read(100).decode("ascii", errors="replace").strip()
                     if mimetype in _ODF_TIPOS:
                         return mimetype
+                if "xl/workbook.xml" in nombres:
+                    return CONTENT_TYPE_XLSX
                 if any(nombre.startswith(("xl/", "ppt/")) for nombre in nombres):
                     return declarado
         except (zipfile.BadZipFile, OSError, KeyError):
             return CONTENT_TYPE_ZIP
         return CONTENT_TYPE_ZIP
+    if declarado is None or declarado in _SUPPORTED_CONTENT_TYPES:
+        for firma, tipo in _FIRMAS_SIN_EXTRACTOR:
+            if content.startswith(firma):
+                return tipo
     return declarado

@@ -54,7 +54,7 @@ grep -n "name:\|type:\|plan:\|sizeGB:" render.yaml
 | Concepto | Declarado | Comando |
 |---|---|---|
 | Instancia | fuera del repositorio (`DATABASE_URL`) | `make check-env-parity` |
-| Tamaño de la BD | 8.584 MB (2026-12-25, por el MCP); el atraso de pliegos por trocear sumará unos 2,5–3 GB, estimados | `SELECT pg_size_pretty(pg_database_size(current_database()))` |
+| Tamaño de la BD | 8.584 MB (2026-12-25, por el MCP); el atraso de pliegos por trocear sumará unos 2,5–3 GB y vaciar la cola de descarga entera, unos 30 GB (6–8 los pliegos con tecnología detectada), todo estimado | `SELECT pg_size_pretty(pg_database_size(current_database()))` |
 | Almacén de objetos ([ADR-029](adr/ADR-029-almacen-de-objetos.md)) | aún no provisionado | `/analytics/quality` cuando exista |
 
 **Facturado mensual: por medir.**
