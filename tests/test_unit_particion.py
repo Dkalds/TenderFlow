@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import random
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from tests import particion
-from tests.particion import leer_parte, repartir
+from tests.particion import leer_parte, pesar, repartir
 
 # Con la forma de la suite: muchos ficheros ligeros y unos pocos que pesan cientos.
 _AZAR = random.Random(20261119)
@@ -52,57 +53,69 @@ def test_leer_parte_rechaza_lo_mal_formado(valor: str) -> None:
         leer_parte(valor)
 
 
-class _Item:
-    def __init__(self, nodeid: str, *, unit: bool) -> None:
-        self.nodeid = nodeid
-        self._unit = unit
+@pytest.mark.parametrize(
+    ("codigo", "peso"),
+    [
+        ("def test_a(): ...\ndef test_b(): ...\n", 2),
+        ("class TestX:\n    async def test_a(self): ...\n", 1),
+        ("def test_a(client): ...\ndef test_b(): ...\n", 60),
+        ("def test_a(authority): ...\n", 1),
+        ("# sin tests a la vista\n", 1),
+    ],
+)
+def test_pesar_cuenta_tests_y_encarece_los_ficheros_con_bd(codigo: str, peso: int) -> None:
+    assert pesar(codigo) == peso
 
-    def get_closest_marker(self, nombre: str) -> object | None:
-        return pytest.mark.unit.mark if nombre == "unit" and self._unit else None
+
+# a: un test con BD (peso 30); b: 29 unitarios (29); c: uno unitario (1).
+# Si no se mirara el fixture, b pesaría más que nadie y se quedaría solo en la parte 1.
+_SUITE = {
+    "tests/test_a.py": "def test_bd(tmp_db): ...\n",
+    "tests/test_b.py": "".join(f"def test_{n}(): ...\n" for n in range(29)),
+    "tests/eval/test_c.py": "def test_solo(): ...\n",
+}
 
 
-def _coleccionar(monkeypatch: pytest.MonkeyPatch, valor: str | None, items: list[_Item]):
-    """Pasa ``items`` por los dos hooks del plugin; devuelve (seleccionados, deseleccionados)."""
+def _coleccionados(monkeypatch: pytest.MonkeyPatch, raiz: Path, valor: str | None) -> set[str]:
+    """Los ficheros de ``raiz`` que el plugin deja coleccionar con ``TF_PARTE=valor``."""
     if valor is None:
         monkeypatch.delenv(particion.VARIABLE, raising=False)
     else:
         monkeypatch.setenv(particion.VARIABLE, valor)
-    fuera: list[_Item] = []
-    config = SimpleNamespace(
-        stash=pytest.Stash(),
-        hook=SimpleNamespace(pytest_deselected=lambda items: fuera.extend(items)),
-    )
+    config = SimpleNamespace(stash=pytest.Stash(), rootpath=raiz)
     particion.pytest_configure(config)
-    seleccion = list(items)
-    particion.pytest_collection_modifyitems(config, seleccion)
-    return seleccion, fuera
+    return {
+        fichero.relative_to(raiz).as_posix()
+        for fichero in raiz.rglob("*.py")
+        if not particion.pytest_ignore_collect(fichero, config)
+    }
 
 
-# a: un test de integración (peso 30); b: 29 unitarios (29); c: uno unitario (1).
-# Si el hook no mirara el marker `unit`, b pesaría 870 y se quedaría solo en la parte 1.
-_A = [_Item("tests/test_a.py::test_bd", unit=False)]
-_B = [_Item(f"tests/test_b.py::test_{n}", unit=True) for n in range(29)]
-_C = [_Item("tests/test_c.py::test_solo", unit=True)]
+@pytest.fixture
+def suite(tmp_path: Path) -> Path:
+    for ruta, codigo in _SUITE.items():
+        (tmp_path / ruta).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / ruta).write_text(codigo, encoding="utf-8")
+    return tmp_path
 
 
-def test_el_hook_reparte_por_fichero_y_pesa_por_el_marker_unit(
-    monkeypatch: pytest.MonkeyPatch,
+def test_cada_parte_ignora_los_ficheros_de_las_demas(
+    monkeypatch: pytest.MonkeyPatch, suite: Path
 ) -> None:
-    items = _B + _A + _C
-
-    parte_1, fuera_1 = _coleccionar(monkeypatch, "1/2", items)
-    parte_2, fuera_2 = _coleccionar(monkeypatch, "2/2", items)
-
-    assert parte_1 == _A
-    assert parte_2 == _B + _C
-    assert fuera_1 == parte_2
-    assert fuera_2 == parte_1
+    assert _coleccionados(monkeypatch, suite, "1/2") == {"tests/test_a.py"}
+    assert _coleccionados(monkeypatch, suite, "2/2") == {"tests/test_b.py", "tests/eval/test_c.py"}
 
 
-def test_sin_tf_parte_el_hook_no_toca_la_coleccion(monkeypatch: pytest.MonkeyPatch) -> None:
-    items = _A + _B + _C
+def test_un_fichero_que_el_reparto_no_conoce_corre_en_todas_las_partes(
+    monkeypatch: pytest.MonkeyPatch, suite: Path
+) -> None:
+    (suite / "tests" / "otro_test.py").write_text("def test_x(): ...\n", encoding="utf-8")
 
-    seleccion, fuera = _coleccionar(monkeypatch, None, items)
+    for parte in ("1/2", "2/2"):
+        assert "tests/otro_test.py" in _coleccionados(monkeypatch, suite, parte)
 
-    assert seleccion == items
-    assert fuera == []
+
+def test_sin_tf_parte_no_se_ignora_ningun_fichero(
+    monkeypatch: pytest.MonkeyPatch, suite: Path
+) -> None:
+    assert _coleccionados(monkeypatch, suite, None) == set(_SUITE)

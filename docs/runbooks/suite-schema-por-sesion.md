@@ -139,6 +139,15 @@ arranque, que incluye las migraciones de la base hermana: de unos 106 s a
 comparar. Antes de comparar dos runs, mirar en qué
 nube cayó cada uno.
 
+### Cuatro partes que no importan lo ajeno (2026-12-25)
+
+Hasta esta fecha cada parte coleccionaba la suite entera y deseleccionaba lo que
+no era suyo: en 10 jobs de CI, entre 64 y 112 s antes del primer test. Ahora
+`tests/particion.py` reparte leyendo el texto de los ficheros y pytest ni importa
+los ajenos. En local (4 CPU, con cobertura, una tirada detrás de otra), las
+cuatro partes suman la suite entera y tardan 109, 101, 123 y 100 s; la cobertura
+combinada es del 92,36 %.
+
 ### Medido el 2026-11-06 (4 CPU, cluster cargado por otras suites)
 
 Coste por test de dejar la base limpia, en una base con el DDL de head
