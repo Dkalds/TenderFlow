@@ -2960,10 +2960,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Criterios, garantías y solvencia tal como los publica PLACSP
-         * @description Lo que el anuncio CODICE publica en ``cac:TenderingTerms`` (v148).
+         * Criterios, garantías y solvencia tal como los publica el anuncio oficial
+         * @description Lo que publica el anuncio CODICE de PLACSP o, sin él, el aviso TED (v148).
          *
-         *     Es la fuente primaria de criterios, garantías y solvencia; la ficha del
+         *     ``fuente`` dice cuál de los dos es. Es la fuente primaria de criterios, garantías y solvencia; la ficha del
          *     pliego (``/ficha-pliego``) es la extracción LLM que la complementa, y por
          *     eso se sirven por separado. Sin condiciones publicadas responde 200 con
          *     ``ambitos`` vacío: «no lo publica» es un estado, no un error.
@@ -8476,9 +8476,9 @@ export interface components {
             /**
              * Fuente
              * @default placsp
-             * @constant
+             * @enum {string}
              */
-            fuente: "placsp";
+            fuente: "placsp" | "ted";
             /** Indicios */
             indicios?: components["schemas"]["IndicioPliego"][];
             /** Licitacion Id */

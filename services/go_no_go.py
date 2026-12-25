@@ -772,8 +772,12 @@ def _requisitos_oficiales(
 
     Con lote, los del expediente y los de ese lote; sin lote, todos, con el
     número de lote delante para que no se lean como del expediente entero.
+
+    Las de un aviso TED no cuentan: dan el tipo de requisito («Cifra anual de
+    negocio») sin umbral, y sustituir con eso la ficha del pliego, que sí lo
+    trae y lo cita, dejaría sin contrastar lo que ya se contrastaba.
     """
-    if oficiales is None:
+    if oficiales is None or oficiales.fuente != "placsp":
         return []
     requisitos: list[_Requisito] = []
     for ambito in oficiales.ambitos:

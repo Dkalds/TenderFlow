@@ -56,9 +56,16 @@ function FichaLotes({ licitacion: l, as }: { licitacion: LicitacionDetail; as: N
 export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: LicitacionDetail; as?: Nivel }) {
   const { data, isLoading, error, refetch } = useCondicionesOficiales(l.id_externo);
   const hayCondiciones = (data?.ambitos?.length ?? 0) > 0;
+  // Un expediente sin lotes propios puede enseñar los de su aviso TED, y cada uno
+  // ya lleva su título. «Sin división en lotes» solo se dice con la respuesta
+  // delante: mientras carga o si falla, no se sabe.
+  // shortcut: un aviso con lotes que no publica condiciones no trae ámbitos, y
+  // aquí se lee como un solo contrato; subirlo si la API da los lotes del aviso.
+  const pintarLotes =
+    (l.lotes ?? []).length > 0 || (data != null && !(data.ambitos ?? []).some((a) => a.lote_numero != null));
   return (
     <div className="flex flex-col gap-5">
-      <FichaLotes licitacion={l} as={as} />
+      {pintarLotes && <FichaLotes licitacion={l} as={as} />}
       {isLoading ? (
         <div className="space-y-2" aria-hidden="true">
           <Skeleton className="h-4 w-1/3" />
@@ -85,15 +92,19 @@ export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: Lici
   );
 }
 
+/** El ámbito que se resume: el del expediente o, si solo los hay por lote, el primer lote. */
+function ambitoDelReparto(datos: CondicionesOficiales | undefined) {
+  const ambitos = datos?.ambitos ?? [];
+  return ambitos.find((a) => a.lote_numero == null) ?? ambitos[0];
+}
+
 /**
  * Los criterios raíz del expediente que traen su peso sobre 100. Sin ninguno
  * así no hay reparto que dibujar: un peso en una escala que nadie publicó no
  * se convierte a porcentaje aquí (lo explica `condiciones-oficiales.tsx`).
  */
 export function criteriosConPeso(datos: CondicionesOficiales | undefined) {
-  const ambitos = datos?.ambitos ?? [];
-  const ambito = ambitos.find((a) => a.lote_numero == null) ?? ambitos[0];
-  return (ambito?.criterios ?? []).filter(
+  return (ambitoDelReparto(datos)?.criterios ?? []).filter(
     (c): c is typeof c & { peso_pct: number } => c.padre_orden == null && c.peso_pct != null,
   );
 }
@@ -107,6 +118,7 @@ export function FichaComoSeAdjudica({ licitacionId, className }: { licitacionId:
   const id = React.useId();
   const { data } = useCondicionesOficiales(licitacionId);
   const criterios = criteriosConPeso(data);
+  const lote = ambitoDelReparto(data)?.lote_numero;
   if (criterios.length === 0) return null;
   // La barra es un SVG con anchos en atributos y no `div`s con estilo en
   // línea: los pesos son valores calculados, y un estilo en línea pintado en
@@ -121,7 +133,7 @@ export function FichaComoSeAdjudica({ licitacionId, className }: { licitacionId:
   return (
     <section aria-labelledby={id} className={cn("rounded-xl border border-divider px-3.5 py-3", className)}>
       <SectionTitle as="h3" id={id}>
-        Cómo se adjudica
+        {lote == null ? "Cómo se adjudica" : `Cómo se adjudica el lote ${lote}`}
       </SectionTitle>
       <div aria-hidden="true" className="mb-2.5 h-2 overflow-hidden rounded-full">
         <svg viewBox="0 0 100 2" preserveAspectRatio="none" className="block h-full w-full">

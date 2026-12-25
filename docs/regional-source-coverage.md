@@ -197,6 +197,32 @@ traerlos exigiría una petición por ficha, revisar su `robots.txt` y una fixtur
 real. Queda anotado en el backlog (P3 «Referencias a documentos desde Galicia,
 Euskadi y TACRC»).
 
+## Criterios, solvencia y lotes de TED (desde el 2026-12-25)
+
+La Search API de TED no da los criterios con su peso, la solvencia por lote ni
+la garantía; el XML eForms del aviso sí. `TedConnector.leer_condiciones` lo lee
+con la pasada cerrada y lo guarda en las tablas que ya usa PLACSP
+(`licitacion_criterios_adjudicacion`, `licitacion_solvencia`,
+`licitacion_garantias`, `lotes`) y en `licitaciones.procedimiento`.
+
+- **De dónde sale el XML.** La dirección de cada aviso (`/es/notice/<n>/xml`) la
+  contesta el WAF con un reto de JavaScript. Se baja el paquete diario que TED
+  publica para descarga masiva (`/packages/daily/<año><número del Diario>`, unos
+  25 MB), en flujo y sin tocar disco. `data.ted.europa.eu` no aporta más: es el
+  mismo aviso en RDF, y tampoco tiene los pliegos.
+- **Un expediente sin condiciones propias enseña las de su aviso TED**
+  emparejado, con su procedencia (`CondicionesOficiales.fuente = "ted"`). Se leen
+  al vuelo, no se copian: las de PLACSP mandan siempre que existan, y nunca se
+  mezclan las dos.
+- **Lo que TED no publica:** el umbral de la solvencia. Da el tipo y un rótulo
+  («Cifra anual de negocio»), así que ni el checklist de go/no-go ni los indicios
+  la usan, y el primero sigue con la ficha del pliego. El importe de un lote es su valor estimado y no se
+  guarda como presupuesto base (ADR-032).
+
+Medido ese día con los 291 avisos vigentes: 237 traen criterios (206 con
+porcentaje), 207 solvencia, 12 garantía y 49 varios lotes. Los 54 sin criterios
+no los publican en el aviso.
+
 ## El RSS de Euskadi (medido el 2026-12-01)
 
 Hasta esa fecha no ingirió ni una fila: el conector solo reconocía ids `?N=` o

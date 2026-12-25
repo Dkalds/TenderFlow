@@ -264,6 +264,18 @@ class CondicionesCodice:
 
 
 @dataclass
+class CondicionesDeAviso:
+    """Lo que se lee aparte de un aviso ya ingerido (``guardar_condiciones_de_avisos``)."""
+
+    id_externo: str
+    condiciones: CondicionesCodice
+    lotes: list[Lote] = field(default_factory=list)
+    #: Código CODICE, como `Licitacion.procedimiento`.
+    procedimiento: str | None = None
+    peso_precio_pct: float | None = None
+
+
+@dataclass
 class Licitacion:
     id_externo: str
     titulo: str
@@ -666,7 +678,9 @@ def _condiciones_disponibles(c: _PgConnAdapter) -> bool:
     return fila is not None and int(fila[0]) == len(tablas)
 
 
-def _replace_condiciones(c: _PgConnAdapter, lics: Iterable[Licitacion]) -> None:
+def _replace_condiciones(
+    c: _PgConnAdapter, lics: Iterable[Licitacion | CondicionesDeAviso]
+) -> None:
     """Reemplaza, por familia, las condiciones de las licitaciones que las traen.
 
     Va dentro de la transacción del upsert de licitaciones y **después** de su
@@ -1218,6 +1232,27 @@ def replace_lotes_batch(lotes_por_lic: dict[str, list[Lote]]) -> dict[str, dict[
             for licitacion_id, numero, lote_id in c.execute(sql, valores).fetchall():
                 mapping[str(licitacion_id)][str(numero)] = int(lote_id)
     return mapping
+
+
+def guardar_condiciones_de_avisos(avisos: list[CondicionesDeAviso]) -> None:
+    """Guarda lo leído del XML de avisos que ya están en ``licitaciones``. Idempotente.
+
+    Las mismas reglas que el upsert: cada familia se reemplaza entera si el
+    aviso la trae, y un campo que no trae no borra el guardado. Los lotes solo
+    se tocan si los hay. ``procedimiento`` se escribe el último: es la marca de
+    «ya leído» (:func:`db.repositories.condiciones_oficiales.ted_sin_condiciones_leidas`),
+    y un fallo a medias tiene que volver a intentarse.
+    """
+    if not avisos:
+        return
+    replace_lotes_batch({a.id_externo: a.lotes for a in avisos if a.lotes})
+    with connect() as c:
+        _replace_condiciones(c, avisos)
+        c.executemany(
+            "UPDATE licitaciones SET procedimiento = COALESCE(%s, procedimiento), "
+            "peso_precio_pct = COALESCE(%s, peso_precio_pct) WHERE id_externo = %s",
+            [(a.procedimiento, a.peso_precio_pct, a.id_externo) for a in avisos],
+        )
 
 
 def estimar_filas(c: _PgConnAdapter, tabla: str) -> int | None:

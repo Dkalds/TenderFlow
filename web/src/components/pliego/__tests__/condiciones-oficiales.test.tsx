@@ -176,6 +176,17 @@ describe("CondicionesOficialesBloque", () => {
     expect(screen.getByText(/publicación oficial del expediente original PLACSP-1/)).toBeInTheDocument();
   });
 
+  it("lo que sale de TED se rotula y se enlaza como TED, y no como republicación", () => {
+    const url = "https://ted.europa.eu/es/notice/893925-2026/pdf";
+    const deTed = datos({ fuente: "ted", licitacion_id: "ted:893925-2026", url_publicacion: url });
+    render(<CondicionesOficialesBloque datos={deTed} licitacionId="AGREGADA-1" />);
+
+    expect(screen.getByText("Publicación oficial (TED)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ver la publicación en TED/ })).toHaveAttribute("href", url);
+    expect(screen.getByRole("note")).toHaveTextContent(/la plataforma de origen no las publica/);
+    expect(screen.queryByText(/PLACSP|republicación/)).not.toBeInTheDocument();
+  });
+
   it("pinta los indicios con su ámbito, lo publicado y su artículo", () => {
     render(
       <CondicionesOficialesBloque
