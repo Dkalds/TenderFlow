@@ -83,7 +83,11 @@ describe("DiccionarioCard", () => {
     fireEvent.change(await screen.findByLabelText("Palabra nueva"), { target: { value: " fiori " } });
     fireEvent.click(screen.getByRole("button", { name: "Ver impacto" }));
 
-    expect(await screen.findByText(/«fiori» habría traído 42\.000 expedientes en 90 días/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/«fiori» aparece en 42\.000 expedientes guardados sin tecnología, de los últimos 90 días/),
+    ).toBeInTheDocument();
+    // La cifra no es el total de lo que entraría, y el aviso no lo calla.
+    expect(screen.getByText(/Faltan los que hoy se descartan al entrar/)).toBeInTheDocument();
     expect(escrituras(fetchMock)).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Añadir a SAP" }));

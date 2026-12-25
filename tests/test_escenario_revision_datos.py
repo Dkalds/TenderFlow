@@ -1,4 +1,4 @@
-"""Escenario de administración: vaciar las colas de revisión del dato.
+"""Escenarios de administración: colas de revisión del dato, cuentas y diccionario.
 
 Recorrido completo por la API con sesión real. Ver ``tests/escenarios.py`` y
 ``docs/casos-de-uso.md``. Las colas las llenan la ingesta y sus detectores, así
@@ -181,3 +181,91 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     assert all(
         s["estado"] in {"ok", "violacion", "error", "sin_datos"} for s in verdad.json()["secciones"]
     )
+
+
+@pytest.fixture
+def diccionario_limpio():
+    """El diccionario vigente se memoiza en proceso: no puede salir de este test."""
+    from services.tecnologias_diccionario import invalidar
+
+    invalidar()
+    yield
+    invalidar()
+
+
+def test_cu20_el_administrador_gobierna_cuentas_y_diccionario(client, api_db, diccionario_limpio):
+    """CU-20 — cambiar el diccionario y dar de baja a alguien, con todo en el rastro."""
+    from datetime import date
+
+    from db.audit import log_event
+    from db.database import connect
+    from db.empresas import create_empresa, enqueue_review
+
+    persona = abrir_sesion("se-va@example.com", client)
+    admin = abrir_sesion("admin-cuentas@example.com", client=None, nombre="Alba Admin")
+    with connect() as c:
+        c.execute("UPDATE users SET is_admin = 1 WHERE id = %s", (admin.user_id,))
+        enqueue_review(
+            c,
+            nombre_original="ACME SA",
+            alias_normalizado="acme sa",
+            nif=None,
+            candidato_empresa_id=create_empresa(c, nombre_canonico="Acme SL"),
+            score=0.9,
+        )
+        revision = c.execute("SELECT id FROM empresa_review_queue").fetchone()[0]
+
+    # Diccionario: se copia la lista de serie, se mide una palabra, se añade y se retira.
+    sembrar_licitacion(
+        "EXP-DIC-1", "Plataforma zyxelia corporativa", fecha_publicacion=date.today().isoformat()
+    )
+    assert persona.get("/tecnologias/keywords/impacto?keyword=zyxelia").status_code == 403
+    assert admin.post("/tecnologias/keywords/sembrar").status_code == 200
+    impacto = admin.get("/tecnologias/keywords/impacto", params={"keyword": "zyxelia"})
+    assert impacto.json()["expedientes_nuevos"] == 1
+    termino = {"tecnologia": "SAP", "keyword": "zyxelia"}
+    anadida = admin.put("/tecnologias/keywords", json=termino)
+    assert anadida.status_code == 200, anadida.text
+    assert "zyxelia" in {i["keyword"] for i in anadida.json()["items"]}
+    retirada = admin.delete("/tecnologias/keywords", params=termino)
+    assert "zyxelia" not in {i["keyword"] for i in retirada.json()["items"]}
+
+    # Una empresa dudosa de la cola de Competencia.
+    decision = admin.post(f"/empresas/reviews/{revision}", json={"accept": True})
+    assert decision.status_code == 200, decision.text
+
+    # La baja quita el acceso; anonimizar borra además el correo y el nombre.
+    for accion in ("deactivate", "anonymize"):
+        r = admin.post(f"/admin/users/{persona.user_id}/deactivate", json={"action": accion})
+        assert r.status_code == 200, r.text
+    assert persona.get("/auth/me").status_code == 401
+    baja = admin.get(f"/admin/users/{persona.user_id}").json()
+    assert (baja["email"], baja["display_name"]) == (None, None)
+
+    # Lo que firmó un script, y lo de antes de guardar el id en su columna,
+    # también dicen de quién es.
+    log_event(event_type="dlq.discarded", actor="script:descartar_dlq_agotadas")
+    log_event(event_type="dlq.discarded", actor=str(admin.user_id))
+    log_event(event_type="dlq.discarded", actor=str(persona.user_id))
+
+    rastro = admin.get("/admin/auditoria", params={"limit": 50}).json()["items"]
+    assert [(e["event_type"], e["actor"]) for e in rastro] == [
+        ("dlq.discarded", None),
+        ("dlq.discarded", "Alba Admin"),
+        ("dlq.discarded", "script:descartar_dlq_agotadas"),
+        ("user.anonymize", "Alba Admin"),
+        ("user.deactivate", "Alba Admin"),
+        ("empresa.review_resolved", "Alba Admin"),
+        ("tecnologias_keyword.removed", "Alba Admin"),
+        ("tecnologias_keyword.added", "Alba Admin"),
+        ("tecnologias_keyword.seeded", "Alba Admin"),
+    ]
+
+    # Y el registro, comprobado entero, no está alterado.
+    integridad = admin.get("/security/audit/verify")
+    assert integridad.status_code == 200, integridad.text
+    assert integridad.json()["valid"] is True
+
+    # Los votos del asistente se leen agregados, aunque aún no haya ninguno.
+    votos = admin.get("/feedback/asistente/resumen")
+    assert votos.status_code == 200, votos.text

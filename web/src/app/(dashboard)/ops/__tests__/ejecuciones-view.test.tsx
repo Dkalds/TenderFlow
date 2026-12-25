@@ -148,7 +148,10 @@ describe("Ops › Ejecuciones", () => {
     montar({ resumen: { ...RESUMEN, pasos_en_error: 0, pasos: [{ ...RESUMEN.pasos[0], tier: null }] } });
 
     await screen.findByText("ml_scoring");
-    expect(within(fila("ml_scoring")).getByText(/[Rr]etirado/)).toBeInTheDocument();
+    const retirado = fila("ml_scoring");
+    expect(within(retirado).getByText(/[Rr]etirado/)).toBeInTheDocument();
+    // Ni la fila, ni la insignia, ni el recuento van en rojo.
+    expect(retirado.outerHTML).not.toContain("destructive");
   });
 
   it("un paso que ya se recuperó dice de cuándo es el error que enseña", async () => {

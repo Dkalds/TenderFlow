@@ -29,7 +29,8 @@ _repo = AuditRepository()
 class AccionAdministracion(AuditEntryOut):
     """Una acción de administración, con el nombre de quien la hizo."""
 
-    #: Nombre o correo vigentes del actor, leídos al consultar. ``None`` si la
+    #: Nombre o correo vigentes del actor, leídos al consultar, o
+    #: ``script:<nombre>`` si lo hizo un script de operación. ``None`` si la
     #: cuenta se anonimizó o si actuó una clave sin dueño.
     actor: str | None = None
 

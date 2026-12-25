@@ -33,8 +33,8 @@ export function useDiccionario() {
 }
 
 /**
- * Cuántos expedientes sin tecnología traería una palabra. Es una lectura, pero
- * se pide con un botón y para una palabra concreta: nada que cachear.
+ * En cuántos expedientes ya guardados sin tecnología aparece una palabra. Es una
+ * lectura, pero se pide con un botón y para una palabra concreta: nada que cachear.
  */
 export function useImpactoTermino() {
   return useMutation({
@@ -76,7 +76,8 @@ export function useSembrarDiccionario() {
     mutationFn: () => apiMutate<Schemas["StatusOk"]>("POST", `${RUTA}/sembrar`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminKeys.diccionario });
-      toast.success("Palabras de serie añadidas");
+      // La API no dice cuántas faltaban: puede que ninguna.
+      toast.success("Lista de serie revisada");
     },
     meta: { errorTitle: "No se pudieron añadir las palabras de serie" },
   });

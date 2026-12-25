@@ -15,7 +15,8 @@ from shared.audit_events import API_KEY_REVOKED, FAMILIAS
 
 log = get_logger(__name__)
 
-#: Las familias que solo escriben las rutas de administración de la plataforma.
+#: Las familias que solo escriben las rutas de administración de la plataforma y
+#: los scripts de operación, que firman con ``script:<nombre>``.
 EVENTOS_ADMINISTRACION: frozenset[str] = frozenset().union(
     *(FAMILIAS[familia] for familia in ("user", "acceso", "configuracion", "operacion"))
 )
@@ -229,7 +230,10 @@ class AuditRepository:
         suya en Ajustes, y esa es actividad de una persona, no de la instancia.
 
         El nombre del actor se lee de ``users`` al consultar: el registro guarda
-        el id (ADR-030 §D), así que una cuenta anonimizada vuelve sin nombre.
+        el id (ADR-030 §D), así que una cuenta anonimizada vuelve sin nombre. Las
+        filas que solo llevan el id en ``user_key`` se resuelven igual que en
+        :func:`_actor_user_id`; sin eso, un administrador vigente saldría como
+        una cuenta anonimizada.
         """
         donde = "WHERE (a.action = ANY(%s) OR (a.action = %s AND a.detail LIKE %s))"
         params: tuple[object, ...] = (
@@ -240,8 +244,10 @@ class AuditRepository:
         with connect_read() as c:
             cur = c.execute(
                 "SELECT a.id, a.user_key, a.user_id, a.action, a.detail, a.created_at, "
-                "       COALESCE(NULLIF(u.display_name, ''), u.email) AS actor "
-                "FROM audit_log a LEFT JOIN users u ON u.id = a.user_id "
+                "       COALESCE(NULLIF(u.display_name, ''), u.email, "
+                "                substring(a.user_key FROM '^script:.+$')) AS actor "
+                "FROM audit_log a LEFT JOIN users u ON u.id = COALESCE("
+                "  a.user_id, substring(a.user_key FROM '^(?:user:)?([0-9]{1,9})$')::int) "
                 f"{donde} ORDER BY a.created_at DESC, a.id DESC LIMIT %s OFFSET %s",
                 (*params, limit, offset),
             )

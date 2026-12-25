@@ -6,8 +6,9 @@
  * pantalla lo ofrecía.
  *
  * - **Añadir pasa por el impacto.** Una palabra demasiado común mete miles de
- *   expedientes ajenos en el radar de todos: antes de guardar se enseña cuántos
- *   traería, y esa cifra es el segundo paso de la confirmación.
+ *   expedientes ajenos en el radar de todos: antes de guardar se enseña en
+ *   cuántos de los guardados aparece. Es una pista y no el total, porque lo que
+ *   hoy se descarta al entrar no está en la base; el aviso lo dice.
  * - **Retirar se confirma** y no borra: volver a añadirla la recupera.
  * - **Sin lista propia** rige la de serie. Añadir una sola palabra en ese
  *   estado dejaría esa palabra como diccionario entero, así que primero se
@@ -186,11 +187,14 @@ function Editor({
       {medido && (
         <Aviso
           tone="info"
-          title={`«${medido.keyword}» habría traído ${formatNumber(medido.expedientes_nuevos)} ${
-            medido.expedientes_nuevos === 1 ? "expediente" : "expedientes"
-          } en ${formatNumber(medido.dias)} días`}
+          title={`«${medido.keyword}» aparece en ${formatNumber(medido.expedientes_nuevos)} ${
+            medido.expedientes_nuevos === 1 ? "expediente guardado" : "expedientes guardados"
+          } sin tecnología, de los últimos ${formatNumber(medido.dias)} días`}
         >
-          <p className="mb-2">Cuenta los que hoy no tienen ninguna tecnología y mencionan esa palabra.</p>
+          <p className="mb-2">
+            Cuenta también cuando forma parte de otra palabra. Faltan los que hoy se descartan al
+            entrar: con una palabra común pueden ser muchos más.
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"

@@ -396,7 +396,7 @@ conservan: renombrarlos partiría el histórico y la etiqueta `event_type` de
 `GET /api/v1/admin/auditoria` (administración) devuelve, paginados y lo último
 primero, los eventos de las familias `user.*`, acceso, configuración y operación,
 más las claves revocadas desde administración, con el nombre vigente del actor (`null` si la cuenta está
-anonimizada). Lo enseña `/ops` › Administración, junto a la verificación de la
+anonimizada, `script:<nombre>` si lo hizo un script de operación). Lo enseña `/ops` › Administración, junto a la verificación de la
 cadena, que se lanza a mano porque recorre la tabla entera. La lista de eventos
 es `EVENTOS_ADMINISTRACION` (`db/repositories/audit.py`).
 

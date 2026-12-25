@@ -22,6 +22,9 @@ const PAGINA = 10;
 export function useAuditoriaAdministracion() {
   const consulta = useInfiniteQuery({
     queryKey: adminKeys.auditoria,
+    // Se escribe desde otras pestañas de `/ops`, desde `/competencia` y por
+    // otros administradores: al volver a la vista se pide siempre.
+    staleTime: 0,
     queryFn: ({ pageParam, signal }) =>
       apiGet("/api/v1/admin/auditoria", {
         params: { query: { limit: PAGINA, offset: pageParam } },
