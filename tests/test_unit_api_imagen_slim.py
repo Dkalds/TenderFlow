@@ -281,7 +281,7 @@ def test_la_api_arranca_solo_con_su_lockfile(sonda_api: dict[str, Any]) -> None:
 
 
 def test_el_lockfile_de_la_api_no_trae_el_pipeline() -> None:
-    fuera = {"scikit-learn", "scipy", "joblib", "statsmodels", "networkx", "lxml"}
+    fuera = {"scikit-learn", "scipy", "joblib", "statsmodels", "networkx", "lxml", "rapidfuzz"}
     colados = _pines(ROOT / "requirements-api.txt") & fuera
     assert not colados, f"requirements-api.txt vuelve a instalar {sorted(colados)}"
 

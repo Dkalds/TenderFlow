@@ -62,8 +62,11 @@ REQUIREMENTS_MCP_TXT = REPO_ROOT / "requirements-mcp.txt"
 #: descarga pliegos para la ficha bajo demanda, y sin ellos esa extracción
 #: moría en el import de `scraper/resilience.py`. joblib entró el 2026-10, al
 #: pasar `requirements.in` a ser también las dependencias del paquete: llega con
-#: scikit-learn y solo lo importan los modelos de `services/ml/`.
-SOLO_PIPELINE = frozenset({"lxml", "scikit-learn", "joblib", "statsmodels", "networkx"})
+#: scikit-learn y solo lo importan los modelos de `services/ml/`. rapidfuzz
+#: (2026-12-25) solo lo usa la resolución de empresas de la ingesta.
+SOLO_PIPELINE = frozenset(
+    {"lxml", "scikit-learn", "joblib", "statsmodels", "networkx", "rapidfuzz"}
+)
 
 #: Paquetes de `requirements.in` que solo instala el proceso MCP
 #: (`requirements-mcp.in`). Siguen en `requirements.in` para que el lock que
