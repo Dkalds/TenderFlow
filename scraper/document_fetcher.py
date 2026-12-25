@@ -91,9 +91,9 @@ import tempfile
 import threading
 import time
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlparse
 
 import pybreaker
@@ -276,6 +276,9 @@ from scraper.resilience import (
 )
 from shared.object_store import ObjectStoreError, document_blob_key, get_object_store
 from shared.outbound_http import PinnedHttpsResponse, pinned_https_request
+
+if TYPE_CHECKING:
+    from multiprocessing.context import SpawnContext
 
 log = get_logger(__name__)
 
@@ -481,13 +484,42 @@ def _descargar_un_intento(uri: str) -> tuple[bytes, str | None]:
     return contenido, content_type
 
 
+#: Cómo nace el proceso desechable de cada PDF. ``spawn`` arranca un intérprete
+#: entero cada vez (0,8-0,9 s de CPU para un parseo de milisegundos).
+_metodo_de_proceso = "spawn"
+
+#: Lo que importa :func:`_pdf_extraction_worker`. pdfium se importa al extraer,
+#: así que hay que nombrarlo para que el servidor de forks ya lo tenga cargado.
+_PRECARGA_PDF = ("scraper._pdf", "pypdfium2", "pypdfium2.raw")
+
+
+def usar_forkserver(precarga: Sequence[str] = ()) -> None:
+    """Los procesos de los PDF nacen por ``fork`` de un servidor con todo importado.
+
+    Sigue habiendo un proceso por PDF, con el mismo corte por tiempo; se ahorra
+    arrancar Python. Es para un lote: el servidor se queda residente (~75 MB),
+    así que la API no lo activa. Donde no hay ``forkserver`` (Windows) sigue
+    ``spawn``.
+
+    ``precarga`` son los módulos que importa el ``__main__`` de quien llama: con
+    ``python -m`` cada hijo lo vuelve a ejecutar. No incluyas el propio
+    ``__main__``: ``runpy`` avisaría en cada PDF de que ya estaba importado.
+    Ninguno puede arrancar hilos al importarse. Se llama antes del primer PDF.
+    """
+    global _metodo_de_proceso
+    if "forkserver" not in multiprocessing.get_all_start_methods():
+        return
+    multiprocessing.set_forkserver_preload([*_PRECARGA_PDF, *precarga])
+    _metodo_de_proceso = "forkserver"
+
+
 def _extract_pdf_pages(content: bytes) -> list[str]:
     """Extrae páginas de PDF con límites de recursos también en tiempo.
 
     En producción y staging se usa un proceso desechable: si un PDF malicioso
     bloquea el parser, se corta al vencer el presupuesto configurado. En local
     se conserva la ejecución directa para que el ciclo de desarrollo y los
-    tests no dependan del mecanismo spawn de cada sistema operativo.
+    tests no dependan de cómo arranca procesos cada sistema operativo.
     """
     max_pages = settings.MAX_DOCUMENT_PAGES
     max_text_chars = settings.MAX_DOCUMENT_TEXT_CHARS
@@ -500,7 +532,8 @@ def _extract_pdf_pages(content: bytes) -> list[str]:
             max_text_chars=max_text_chars,
         )
 
-    context = multiprocessing.get_context("spawn")
+    # Con un método variable typeshed da ``BaseContext``, que no declara ``Process``.
+    context = cast("SpawnContext", multiprocessing.get_context(_metodo_de_proceso))
     receive_connection, send_connection = context.Pipe(duplex=False)
     process = context.Process(
         target=_pdf_extraction_worker,
