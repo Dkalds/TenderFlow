@@ -458,6 +458,24 @@ def test_changed_fields_en_csv_o_en_json_dicen_lo_mismo(tmp_db, cambiados):
     assert (novedad.subtipo, novedad.detalle) == ("cambio", "organo_contratacion, url")
 
 
+def test_rellenar_un_hueco_no_es_novedad_y_corregir_un_dato_si(tmp_db):
+    """Que el conector empiece a leer la duración o la descripción no es algo
+    que haya hecho el órgano; que las cambie después, sí."""
+    _licitacion("NOV-HUECO")
+    _seguir(_UK_ANA, "NOV-HUECO")
+    vacio = {**_VIGENTE, "descripcion": None, "duracion_valor": None}
+    campos = "duracion_valor,descripcion"
+    _historial("NOV-HUECO", cuando=_iso(hours=3), snapshot=vacio, cambiados=campos)
+
+    assert desde_ultima_visita(user_id=_ana(), last_seen=_iso(days=1)).items == []
+
+    lleno = {**vacio, "descripcion": "Serveis", "duracion_valor": 12.0}
+    _historial("NOV-HUECO", cuando=_iso(hours=2), snapshot=lleno, cambiados="duracion_valor")
+
+    [novedad] = desde_ultima_visita(user_id=_ana(), last_seen=_iso(days=1)).items
+    assert (novedad.subtipo, novedad.detalle) == ("cambio", "duracion_valor")
+
+
 # ---------------------------------------------------------------------------
 # Corte por la última visita
 # ---------------------------------------------------------------------------

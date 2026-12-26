@@ -237,8 +237,13 @@ PLACSP y TED (`CondicionesOficiales.fuente = "pscp"`).
 - **Se reescriben solo cuando faltan o la fuente cambió la fila**
   (`condiciones_al_dia`): su fecha de lectura entra en el sellado del go/no-go.
 - **La solvencia de la PSCP no siempre trae el umbral.** Muchos órganos escriben
-  «consultar PCAP». El checklist de go/no-go la usa si trae cifra o si el pliego
-  no da nada de esa familia; si no, sigue con la ficha del pliego y su cita.
+  «consultar PCAP», y una cifra sin moneda por debajo de 3.000 no se toma por un
+  importe (son trabajos, veces el presupuesto o un año). El checklist de go/no-go
+  usa la económica si cifra el volumen de negocios; la técnica, y la económica sin
+  esa cifra, solo si el pliego no da nada de su familia.
+- **La adjudicación no lleva lote.** El dataset da una fila por lote y del
+  expediente se guarda una, así que la oportunidad abierta sobre un lote no se
+  entera por sí sola de que se adjudicó.
 - **El importe de un lote** es su presupuesto de licitación sin IVA. Los textos se
   guardan en catalán, como los publica el órgano.
 - **El atraso** (expedientes cerrados antes de esa fecha) lo leen dos pases que

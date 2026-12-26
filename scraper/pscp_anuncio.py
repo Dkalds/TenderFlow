@@ -74,7 +74,10 @@ _GARANTIAS = (
 )
 
 #: La cifra que abre un texto, sola o con su moneda.
-_CIFRA_INICIAL = re.compile(r"([\d.,]*\d)\s*(?:€|euros?\b|$)", re.IGNORECASE)
+_CIFRA_INICIAL = re.compile(r"([\d.,]*\d)\s*(€|euros?\b|eur\b|$)", re.IGNORECASE)
+#: Una cifra sin moneda solo es un importe a partir de aquí: el campo trae
+#: también «3.00» trabajos, «1,5» veces el presupuesto o un año.
+_MINIMO_SIN_MONEDA = 3_000
 _GRUPO = re.compile(r"Grup ([A-Z])\)")
 _SUBGRUPO = re.compile(r"Subgrup (\d+)")
 _CATEGORIA = re.compile(r"Categoria (\d)")
@@ -172,8 +175,12 @@ def _umbral(valor: str | None) -> float | None:
     abre el texto; la que va dentro de una frase se queda en la descripción.
     """
     cifra = _CIFRA_INICIAL.match(valor or "")
-    importes = importes_en_texto(f"{cifra[1]} €") if cifra else []
-    return (importes[0] or None) if importes else None
+    if cifra is None:
+        return None
+    importe = next(iter(importes_en_texto(f"{cifra[1]} €")), None)
+    if not importe or (not cifra[2] and importe < _MINIMO_SIN_MONEDA):
+        return None
+    return importe
 
 
 def _codigo_clasificacion(clasificacion: _Nodo) -> str | None:
@@ -197,7 +204,7 @@ def _solvencia(datos_lote: _Nodo, lote: str | None) -> list[RequisitoSolvencia]:
     for clave, clase in familias:
         for nodo in _lista(datos_lote, clave):
             minimo = _texto(nodo, "valorMinimExigit")
-            umbral = _umbral(minimo) if clase == "economica" else None
+            umbral = _umbral(minimo)
             detalle = [_texto(nodo, "descripcioCriteriSolvencia")]
             if umbral is None or not _CIFRA_INICIAL.fullmatch(minimo or ""):
                 detalle.append(minimo)

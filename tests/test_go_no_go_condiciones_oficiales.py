@@ -129,6 +129,24 @@ def test_la_solvencia_sin_cifra_de_la_pscp_no_desplaza_a_la_ficha_del_pliego() -
     assert {f.fuente for f in sin_ficha.familias if f.familia.endswith("_solvency")} == {"pscp"}
 
 
+def test_un_seguro_cifrado_o_un_lote_sin_volumen_no_desplazan_a_la_ficha() -> None:
+    ficha = _ficha({"economic_solvency": [_hecho("Volumen", amount_eur=600_000)]})
+    sin_cifra = _solvencia("economica", tipo_codigo="5", descripcion="Consultar PCAP")
+    seguro = _solvencia("economica", orden=2, tipo_codigo="3", umbral_importe=300_000)
+    volumen = _solvencia("economica", tipo_codigo="5", umbral_importe=1_000_000)
+    por_lotes = _oficiales(
+        CondicionesAmbito(lote_numero="1", solvencia=[volumen]),
+        CondicionesAmbito(lote_numero="2", solvencia=[sin_cifra]),
+    ).model_copy(update={"fuente": "pscp"})
+
+    for oficiales in (_de_la_pscp(sin_cifra, seguro), _de_la_pscp(seguro), por_lotes):
+        economica = _familia(_evaluar(oficiales, record=ficha), "economic_solvency")
+        assert (economica.fuente, economica.veredicto) == ("pliego", "cumple")
+
+    del_lote_1 = _familia(_evaluar(por_lotes, record=ficha, lote_numero="1"), "economic_solvency")
+    assert del_lote_1.fuente == "pscp"
+
+
 def test_la_solvencia_de_ted_no_desplaza_a_la_ficha_del_pliego() -> None:
     # TED da el tipo de requisito sin umbral: en lugar de la ficha, que sí lo
     # cita, la familia pasaría de contrastada a «sin dato».

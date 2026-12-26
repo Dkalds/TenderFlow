@@ -750,6 +750,9 @@ class PscpConnector:
             fuente=SOURCE_ID,
         )
 
+        # shortcut: la adjudicación no guarda su lote (una fila por lote, y del
+        # expediente sobrevive una); leerlas todas cuando se cierren
+        # oportunidades de un lote de la PSCP. Está en el backlog.
         adjudicaciones: list[Adjudicacion] = []
         repartidos = adjudicatarios_de_la_fila(
             _text(record, "adjudicatario"),

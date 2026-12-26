@@ -83,6 +83,20 @@ def test_bloque_checklist_da_veredicto_por_familia_y_no_confunde_sin_dato_con_cu
     assert bloque.procedencia.startswith("Ficha del pliego")
 
 
+def test_bloque_checklist_nombra_la_plataforma_de_las_condiciones():
+    economica = ChecklistFamiliaResultado(
+        familia="economic_solvency",
+        etiqueta="Solvencia económica",
+        veredicto="cumple",
+        items=[],
+        fuente="pscp",
+    )
+
+    bloque = _bloque_checklist(_checklist(familias=[economica], usa_condiciones_oficiales=True))
+
+    assert "condiciones oficiales (PSCP)" in bloque.procedencia
+
+
 def test_bloque_checklist_sin_requisitos_se_omite_con_nota():
     bloque = _bloque_checklist(_checklist(total_requisitos=0, familias=[]))
 

@@ -66,12 +66,53 @@ def test_con_lotes_cada_condicion_va_a_su_lote() -> None:
     condiciones = aviso.condiciones
     todas = [*condiciones.criterios, *condiciones.garantias, *condiciones.solvencia]
     assert {c.lote_numero for c in todas} == {"1", "2"}
-    # El volumen de negocios que el órgano escribe como una cifra suelta.
+    # El importe que el órgano escribe como una cifra suelta, en las dos solvencias.
     assert [
-        (s.lote_numero, s.umbral_importe, s.moneda)
-        for s in condiciones.solvencia
-        if s.clase == "economica"
-    ] == [("1", 19390.59, "EUR"), ("2", 31032.53, "EUR")]
+        (s.clase, s.lote_numero, s.umbral_importe, s.moneda) for s in condiciones.solvencia
+    ] == [
+        ("economica", "1", 19390.59, "EUR"),
+        ("tecnica", "1", 19390.59, "EUR"),
+        ("economica", "2", 31032.53, "EUR"),
+        ("tecnica", "2", 31032.53, "EUR"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("minimo", "umbral"),
+    [
+        ("132906.28", 132906.28),
+        ("100.000", 100_000.0),
+        ("45.000€", 45_000.0),
+        ("45.000 EUR", 45_000.0),
+        ("190.000 € IVA exclòs.", 190_000.0),
+        ("900 €", 900.0),
+        # Sin moneda y por debajo del mínimo no es dinero: veces, trabajos o un año.
+        ("1,5", None),
+        ("3.00", None),
+        ("2025", None),
+        ("0.00", None),
+        ("Consultar PCAP", None),
+    ],
+)
+def test_solo_un_importe_verosimil_es_umbral(minimo: str, umbral: float | None) -> None:
+    publicacion = {
+        "dadesPublicacioLot": [
+            {
+                "solvenciesEconomiques": [
+                    {
+                        "criteriSolvencia": {"id": 1008218, "text": "Volum anual de negocis"},
+                        "valorMinimExigit": minimo,
+                    }
+                ]
+            }
+        ]
+    }
+
+    (requisito,) = leer_anuncio(_ID, publicacion).condiciones.solvencia
+
+    assert requisito.umbral_importe == umbral
+    # Lo que no se lee como importe se queda a la vista en la descripción.
+    assert (minimo in (requisito.descripcion or "")) is (umbral is None or "IVA" in minimo)
 
 
 def test_un_anuncio_sin_datos_no_inventa_condiciones() -> None:

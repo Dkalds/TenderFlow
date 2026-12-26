@@ -27,8 +27,9 @@ trae requisitos de solvencia económica o técnica, se contrastan esos y no los
 de la ficha LLM de esa familia: mezclar las dos contaría el mismo requisito dos
 veces con dos redacciones. La familia sin dato oficial sigue con la ficha, y
 cada familia dice de cuál sale (``fuente``). El anuncio de la PSCP solo desplaza
-a la ficha si cifra el requisito: muchos órganos escriben en él «consultar
-PCAP», y la ficha trae el umbral con su cita. La clasificación empresarial no
+a la ficha en la económica y si cifra el volumen de negocios: muchos órganos
+escriben en él «consultar PCAP», y la ficha trae el umbral con su cita. La
+técnica del anuncio solo cuenta cuando no hay ficha. La clasificación empresarial no
 entra: el perfil de capacidad no la declara.
 
 El golden ``tests/fixtures/golden_go_no_go.jsonl`` fija el veredicto esperado
@@ -859,7 +860,9 @@ def evaluate(
     economica_ficha = _requisitos_de_la_ficha(list(facts.economic_solvency), con_importe=True)
     tecnica_ficha = _requisitos_de_la_ficha(list(facts.technical_solvency), con_importe=False)
     if oficiales is not None and oficiales.fuente == "pscp":
-        if economica_ficha and all(r.umbral is None for r in economica_oficial):
+        # Un seguro cifrado no suple el volumen que el anuncio deja en «consultar PCAP».
+        volumen = [r.umbral for r in economica_oficial if r.tipo_codigo == VOLUMEN_NEGOCIOS]
+        if economica_ficha and (not volumen or None in volumen):
             economica_oficial = []
         if tecnica_ficha:
             tecnica_oficial = []

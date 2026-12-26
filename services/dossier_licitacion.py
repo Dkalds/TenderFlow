@@ -78,8 +78,8 @@ def _bloque_checklist(checklist: GoNoGoChecklist | None) -> BloqueFicha:
     origenes = []
     if checklist.extraction_version:
         origenes.append(f"ficha del pliego ({checklist.extraction_version})")
-    if checklist.usa_condiciones_oficiales:
-        origenes.append("condiciones oficiales de PLACSP")
+    if oficiales := sorted({f.fuente.upper() for f in checklist.familias} - {"PLIEGO"}):
+        origenes.append(f"condiciones oficiales ({', '.join(oficiales)})")
     fuente = ", ".join(origenes) or "requisitos del expediente"
     return BloqueFicha(
         titulo=titulo,

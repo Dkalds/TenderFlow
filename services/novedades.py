@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import textwrap
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -33,7 +34,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from db.notifications import marcar_visita_ficha, ultima_visita_ficha
 from db.repositories.novedades import NovedadesRepository
 from observability.logging import get_logger
-from services.avisos import Aviso, aviso_documento_nuevo, aviso_recurso, clasificar_cambio
+from services.avisos import (
+    Aviso,
+    aviso_documento_nuevo,
+    aviso_recurso,
+    clasificar_cambio,
+    rellena_un_hueco,
+)
 from shared.dates import instante_utc as _instante
 
 log = get_logger(__name__)
@@ -161,6 +168,23 @@ def _campos(raw: Any) -> list[str]:
     return [p.strip() for p in texto.split(",") if p.strip()]
 
 
+def _aviso_de(fila: Mapping[str, object]) -> Aviso | None:
+    """El cambio de una fila del historial, o ``None`` si solo rellenó huecos."""
+    anterior = _snapshot(fila.get("snapshot_json"))
+    campos = _campos(fila.get("changed_fields"))
+    if campos and all(rellena_un_hueco(campo, anterior) for campo in campos):
+        return None
+    return clasificar_cambio(
+        anterior,
+        {
+            "estado": fila.get("estado"),
+            "fecha_limite": fila.get("fecha_limite"),
+            "importe": fila.get("importe"),
+        },
+        campos,
+    )
+
+
 def corte_ultima_visita(last_seen: str | None) -> tuple[datetime, bool]:
     """Desde cuándo mira el Resumen, y si ese corte se recortó al tope.
 
@@ -216,16 +240,10 @@ def desde_ultima_visita(
 
     try:
         for fila in _repo.cambios_en_seguidos(user_id=user_id, desde_iso=desde_iso, limit=limit):
-            aviso = clasificar_cambio(
-                _snapshot(fila.get("snapshot_json")),
-                {
-                    "estado": fila.get("estado"),
-                    "fecha_limite": fila.get("fecha_limite"),
-                    "importe": fila.get("importe"),
-                },
-                _campos(fila.get("changed_fields")),
-            )
-            items.append(_a_novedad(aviso, _texto(fila.get("id_externo")), fila.get("captured_at")))
+            if aviso := _aviso_de(fila):
+                items.append(
+                    _a_novedad(aviso, _texto(fila.get("id_externo")), fila.get("captured_at"))
+                )
     except Exception:
         log.warning("novedades_cambios_error", exc_info=True)
 
@@ -340,16 +358,8 @@ def _novedades_de_ficha(licitacion_id: str, *, desde_iso: str, limit: int) -> li
     items: list[Novedad] = []
     try:
         for fila in _repo.cambios_de(licitacion_id, desde_iso=desde_iso, limit=limit):
-            aviso = clasificar_cambio(
-                _snapshot(fila.get("snapshot_json")),
-                {
-                    "estado": fila.get("estado"),
-                    "fecha_limite": fila.get("fecha_limite"),
-                    "importe": fila.get("importe"),
-                },
-                _campos(fila.get("changed_fields")),
-            )
-            items.append(_a_novedad(aviso, licitacion_id, fila.get("captured_at")))
+            if aviso := _aviso_de(fila):
+                items.append(_a_novedad(aviso, licitacion_id, fila.get("captured_at")))
     except Exception:
         log.warning("novedades_ficha_cambios_error", exc_info=True)
     try:

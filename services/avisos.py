@@ -20,6 +20,7 @@ módulo resuelve.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final, Literal, get_args
@@ -33,6 +34,7 @@ __all__ = [
     "SubtipoAviso",
     "clasificar_cambio",
     "etiqueta_de",
+    "rellena_un_hueco",
 ]
 
 #: Vocabulario cerrado de avisos. Los cuatro primeros son los que F5.3 nombra;
@@ -110,6 +112,17 @@ def _euros(valor: object) -> str:
         return f"{float(valor):,.0f} €".replace(",", ".")
     except ValueError:
         return "—"
+
+
+#: Campos que una fuente empieza a dar cuando su conector aprende a leerlos.
+_CAMPOS_DE_RELLENO = frozenset(
+    {"descripcion", "fecha_inicio", "fecha_fin", "duracion_valor", "duracion_unidad"}
+)
+
+
+def rellena_un_hueco(campo: str, anterior: Mapping[str, object]) -> bool:
+    """¿El campo solo pasa de vacío a tener dato? Es ingesta nuestra, no un cambio del órgano."""
+    return campo in _CAMPOS_DE_RELLENO and campo in anterior and anterior[campo] in (None, "")
 
 
 def clasificar_cambio(
