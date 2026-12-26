@@ -114,8 +114,9 @@ class EventosFeedResult(BaseModel):
 
 _CURSOR_SOURCE = "contract_events"
 
-#: Tope de una llamada: corre dentro del step de cada conector, que tiene 5-10 min.
-PRESUPUESTO_EVENTOS_S = 60.0
+#: Tope de una llamada: corre dentro del step de cada conector (5-10 min), que ya
+#: reparte casi todo en otros topes. Un lote de 1.000 filas tarda unos 2 s.
+PRESUPUESTO_EVENTOS_S = 30.0
 
 _ESTADO_EVENTO = {
     "ADJ": "adjudicacion",
