@@ -32,6 +32,7 @@ from services.competitive.batallas import (
     corte_por_tramo,
 )
 from services.puntuaciones_acta import perfil_por_criterio
+from shared.dates import ANIO_MINIMO_PLAUSIBLE
 from shared.metric_scope import MetricScope
 
 AnalysisUniverse = mercado_repo.UniversoAnalisis
@@ -127,6 +128,12 @@ def _as_date(value: object) -> date | None:
         return date.fromisoformat(str(value)[:10])
     except ValueError:
         return None
+
+
+def _fecha_adjudicacion_plausible(row: mercado_repo.Fila) -> date | None:
+    """La fecha de adjudicación, o ``None`` si falta o su año es imposible («0025»)."""
+    fecha = _as_date(row.get("fecha_adjudicacion"))
+    return fecha if fecha is not None and fecha.year >= ANIO_MINIMO_PLAUSIBLE else None
 
 
 def _pct(value: float, total: float) -> float:
@@ -495,7 +502,7 @@ def _agregar_por_anio(scope_rows: list[mercado_repo.Fila]) -> list[dict[str, int
     """Agrupa contratos e importe adjudicado por año natural."""
     years: dict[int, dict[str, float | int]] = defaultdict(lambda: {"contratos": 0, "importe": 0.0})
     for row in scope_rows:
-        row_date = _as_date(row.get("fecha_adjudicacion"))
+        row_date = _fecha_adjudicacion_plausible(row)
         if row_date is None:
             continue
         years[row_date.year]["contratos"] = int(years[row_date.year]["contratos"]) + 1
@@ -545,9 +552,7 @@ def _agregar_metricas_perfil(scope_rows: list[mercado_repo.Fila]) -> _MetricasPe
     ]
     discounts = [baja for row in scope_rows if (baja := _baja_pct(row)) is not None]
     valid_dates = [
-        parsed
-        for row in scope_rows
-        if (parsed := _as_date(row.get("fecha_adjudicacion"))) is not None
+        parsed for row in scope_rows if (parsed := _fecha_adjudicacion_plausible(row)) is not None
     ]
 
     cpv_rows = _breakdown(scope_rows, key="cpv", code_prefix=True, limit=10)
