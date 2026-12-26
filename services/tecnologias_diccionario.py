@@ -11,6 +11,8 @@ Las tres reglas del módulo
    puede leer, se usa `config/keywords.py`. Un entorno nuevo, un test o una BD
    caída siguen teniendo diccionario: quedarse sin él no degradaría el filtro,
    lo apagaría — y un filtro apagado no descarta nada, mete el censo entero.
+   Los términos que añade `services.tecnologias_auto` (`origen='auto'`) no
+   cuentan como «la tabla tiene filas»: se suman a lo que mande.
 2. **La versión es el hash del contenido**, no un contador. Dos filas ingeridas
    con el mismo `filter_version` se filtraron con el mismo diccionario, viniera
    de donde viniera.
@@ -46,7 +48,13 @@ log = get_logger(__name__)
 TTL_SEGUNDOS = 60.0
 
 _lock = threading.Lock()
-_cache: dict[str, Any] = {"diccionario": None, "version": None, "leido_en": 0.0}
+_cache: dict[str, Any] = {
+    "diccionario": None,
+    "version": None,
+    "leido_en": 0.0,
+    #: `(tecnologia, keyword)` de `origen='auto'`, para :func:`sin_automaticos`.
+    "automaticos": frozenset(),
+}
 _patrones_cache: dict[str, dict[str, re.Pattern[str]]] = {}
 
 
@@ -82,8 +90,11 @@ def _hash_de(diccionario: dict[str, list[str]]) -> str:
 def _leer() -> tuple[dict[str, list[str]], str]:
     from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
 
+    repo = TecnologiasKeywordsRepository()
+    automaticos: dict[str, list[str]] = {}
     try:
-        de_bd = TecnologiasKeywordsRepository().diccionario_activo()
+        de_bd = repo.diccionario_activo()
+        automaticos = repo.terminos_automaticos()
     except Exception:
         # Caer a la semilla es la degradación correcta: que una BD caída deje el
         # filtro sin diccionario sería peor que servir uno de hace un minuto.
@@ -96,7 +107,27 @@ def _leer() -> tuple[dict[str, list[str]], str]:
         log.warning("tecnologias_diccionario_desde_semilla", exc_info=True)
         de_bd = {}
     efectivo = de_bd or semilla()
+    # Los automáticos se suman a lo que mande, tabla o semilla; nunca lo sustituyen.
+    for tecnologia, keywords in automaticos.items():
+        actuales = efectivo.setdefault(tecnologia, [])
+        actuales += [kw for kw in keywords if kw not in actuales]
+    _cache["automaticos"] = {(tec, kw.lower()) for tec, kws in automaticos.items() for kw in kws}
     return efectivo, _hash_de(efectivo)
+
+
+def sin_automaticos(coincidencias: dict[str, list[str]]) -> dict[str, list[str]]:
+    """La salida de :func:`matches_technology` sin los términos añadidos solos.
+
+    La puerta la usa cuando el CPV dice que el aviso es de otra cosa: un término
+    que nadie ha mirado puede etiquetar un contrato de TI, no meter uno que no lo
+    es (su precisión se midió solo sobre lo que ya había entrado).
+    """
+    autos = _cache["automaticos"]
+    firmes = {
+        tec: [kw for kw in kws if (tec, kw.lower()) not in autos]
+        for tec, kws in coincidencias.items()
+    }
+    return {tec: kws for tec, kws in firmes.items() if kws}
 
 
 def vigente(*, forzar: bool = False) -> tuple[dict[str, list[str]], str]:

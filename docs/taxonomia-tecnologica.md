@@ -147,6 +147,47 @@ Dos particularidades:
   social), «gestión documental» a secas (custodia física), «página web» a secas
   (aparece en descripciones como «consultar en la página web»).
 
+## Términos que se añaden y se retiran solos (2026-12-26)
+
+El paso `tecnologias_auto` del cierre (`services/tecnologias_auto.py`, una vez por
+semana, sin llamadas al LLM) amplía el diccionario con lo que el LLM vio y las
+palabras no. Se apaga con `TECNOLOGIAS_AUTO_ENABLED=false`.
+
+- **De dónde salen**: secuencias de una a tres palabras de los títulos que el LLM
+  etiquetó con una tecnología y las reglas no.
+- **Cómo se miden**: contra todos los títulos leídos, contando **órganos** y no
+  títulos, para que la plantilla repetida de un organismo no cuente treinta
+  veces. Si una persona revisó el expediente, manda ella.
+- **Cuándo entran** (`origen = 'auto'`): al menos 16 órganos, cota inferior del
+  IC95 de la precisión ≥ 0,80, al menos 5 expedientes que hoy nadie etiqueta y no
+  más de 300 en 90 días. Cinco altas por semana como mucho.
+- **Cuándo salen**: si la cota baja de 0,70.
+- **Lo demás** queda como fila `auto` inactiva, con su `medida` y la regla que lo
+  descartó (`auto:precision_insuficiente`, `auto:volumen_excesivo`).
+
+La precedencia de [ADR-026](adr/ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md)
+no cambia: un término automático es una keyword más. Con tres límites, porque su
+precisión se midió en títulos de anuncios ya admitidos: **se suma** a la semilla o
+a la tabla y nunca la sustituye, no admite un aviso cuyo CPV lo contradice (ni en
+los RSS o TED, que filtran por palabra), y no cuenta como término firme en el
+texto de los pliegos. Nunca toca una fila `semilla` o `manual`.
+
+**Revertir uno**: `DELETE /api/v1/tecnologias/keywords`, o «Retirar» en `/ops`
+(Etiquetado › Diccionario) cuando el diccionario ya es una copia editable. Pasa a
+ser `manual` inactivo y no vuelve a proponerse, ni solo ni dentro de una frase más
+larga. Quitarlo no borra la etiqueta de lo ya ingerido. El rastro está en
+`audit_log` con actor `auto`.
+
+```sql
+SELECT tecnologia, keyword, activa, medida FROM tecnologias_keywords
+ WHERE origen = 'auto' ORDER BY activa DESC, updated_at DESC;
+```
+
+*Medido en producción el 2026-12-26, antes de la primera pasada*: las palabras
+puestas a mano aciertan de media un 84 % contra la misma lectura. De los
+candidatos probados pasarían «microsoft» (178 de 184 órganos) y «fortinet» (16 de
+16); no «office» (31 de 37), «servidores» (54 de 67) ni «autocad» (14 de 17).
+
 ## Cuántas etiquetas lleva una licitación (2026-10-30)
 
 El detalle llegó a enseñar muchas más etiquetas de las que nadie había

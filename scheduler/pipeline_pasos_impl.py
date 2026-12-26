@@ -233,6 +233,42 @@ def _run_llm_tech_labeling() -> str:
     return _run_periodic("llm_tech_labeling", _SEGUNDOS_DIA, _run_and_check)
 
 
+def _run_llm_consenso() -> str:
+    """Dos lecturas LLM de la muestra de evaluación (una vez al día).
+
+    Va detrás de ``llm_tech_labeling`` porque comparten ``LLM_BUDGET_*``: si el
+    presupuesto del día no llega para los dos, espera este. Lanza si no pudo
+    leer nada, para que ``_run_periodic`` suelte la ventana y la pasada siguiente
+    lo reintente. Regla y calibración en ``services.consenso_llm``.
+    """
+    from config import settings as _settings
+    from services.consenso_llm import ejecutar
+
+    if not _settings.LLM_CONSENSO_ENABLED:
+        return STEP_SKIPPED
+
+    def _leer_y_comprobar() -> None:
+        counts = ejecutar(presupuesto_s=float(_settings.LLM_CONSENSO_BUDGET_S))
+        if counts["errores"] and not counts["leidos"]:
+            raise RuntimeError(f"El consenso LLM no pudo leer nada: {counts}")
+
+    return _run_periodic("llm_consenso", _SEGUNDOS_DIA, _leer_y_comprobar)
+
+
+def _run_tecnologias_auto() -> str:
+    """Añade y retira términos automáticos del diccionario (una vez por semana).
+
+    Semanal porque cada cambio cambia ``filter_version`` y vuelve a puntuar los
+    pliegos. Reglas en ``services.tecnologias_auto``.
+    """
+    from config import settings as _settings
+    from services.tecnologias_auto import ejecutar
+
+    if not _settings.TECNOLOGIAS_AUTO_ENABLED:
+        return STEP_SKIPPED
+    return _run_periodic("tecnologias_auto", _SEGUNDOS_SEMANA, ejecutar)
+
+
 def _run_organos_resolve() -> str:
     """Resuelve ``organo_id`` de las grafías nuevas (ADR-032 §C, 2026-09-14).
 

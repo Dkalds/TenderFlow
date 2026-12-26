@@ -159,7 +159,10 @@ criterio escrito es este, y no la intuición de quien mire el número:
 - **Clasificador SAP** (`sap_classifier`): lo decide `services/ml/promotion.py`
   contra el golden set humano. Bloquea por `recall_no_keyword` — un modelo que
   no pesca nada que las keywords no pesquen no aporta sobre `matches_sap()`,
-  que es gratis.
+  que es gratis. Si el holdout humano no llega a 60 ejemplos, lo completan las
+  etiquetas `llm_consenso` mientras reproduzcan las humanas; sus métricas van
+  aparte (`golden_consenso_*`) y lo que suspende la parte humana sigue
+  bloqueando ([etiquetado-ti.md](etiquetado-ti.md#cómo-funciona-solo)).
 - **Modelos predictivos** (`baja_model`, `retencion_model`): lo decide
   `services.ml.promotion.evaluar_promocion_predictiva`. Una versión solo se
   promociona si **su mejora sobre el baseline supera la dispersión de esa misma

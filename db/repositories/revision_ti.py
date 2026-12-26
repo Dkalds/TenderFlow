@@ -12,7 +12,8 @@ revise con `revision_ti` (spec §3.3), tengan o no señal del LLM.
 Dos consultas, porque una sola pasada recorría `licitaciones` entera (5,98 s
 medidos en producción el 2026-09-27) y esta es la vista por defecto:
 
-- **Fase A**, los cuatro motivos del LLM y `legado`: parte de las filas
+- **Fase A**, los cuatro motivos del LLM, `legado` y `lecturas_en_desacuerdo`
+  (las dos lecturas de `services.consenso_llm`, ~500 filas como mucho): parte de las filas
   `llm_metadata` de `licitacion_tecnologia_pliego` (~9k) y de las filas
   `human` de `ml_feedback` (59), y llega a `licitaciones` por su clave
   primaria.
@@ -43,6 +44,7 @@ from db.repositories.tecnologia_pliego import (
 
 #: En orden de gravedad: el de una licitación que casa con varios es el primero.
 MOTIVOS: tuple[str, ...] = (
+    "lecturas_en_desacuerdo",
     "llm_no_reglas_si",
     "llm_si_reglas_no",
     "llm_no_cpv_si",
@@ -84,12 +86,19 @@ WITH es_ti AS (
     SELECT DISTINCT expediente AS licitacion_id
     FROM ml_feedback
     WHERE source = %(legado)s
+), lecturas AS (
+    -- Las dos lecturas del consenso (v211) no contestan lo mismo.
+    SELECT ejemplo_id AS licitacion_id
+    FROM etiquetas_consenso
+    WHERE es_ti_a <> es_ti_b OR sap_a <> sap_b
 ), universo AS (
-    SELECT coalesce(s.licitacion_id, g.licitacion_id) AS licitacion_id,
+    SELECT coalesce(s.licitacion_id, g.licitacion_id, d.licitacion_id) AS licitacion_id,
            s.marcador, s.evidence_json, s.llm_familias,
-           g.licitacion_id IS NOT NULL AS es_legado
+           g.licitacion_id IS NOT NULL AS es_legado,
+           d.licitacion_id IS NOT NULL AS lecturas_discrepan
     FROM senal s
     FULL JOIN legado g ON g.licitacion_id = s.licitacion_id
+    FULL JOIN lecturas d ON d.licitacion_id = coalesce(s.licitacion_id, g.licitacion_id)
 ), candidatos AS (
     SELECT l.id_externo, l.titulo, l.descripcion, l.cpv, l.importe, l.organo_contratacion,
            l.ccaa, l.fecha_publicacion, l.url, l.tecnologia, l.ml_tecnologias,
@@ -97,6 +106,8 @@ WITH es_ti AS (
            u.marcador, u.evidence_json AS llm_evidencia, u.llm_familias,
            se.licitacion_id IS NOT NULL AS llm_sin_evidencia,
            CASE
+             WHEN u.lecturas_discrepan
+               THEN 'lecturas_en_desacuerdo'
              WHEN u.marcador = %(no_es_ti)s AND coalesce(l.tecnologia, '') <> ''
                THEN 'llm_no_reglas_si'
              WHEN u.marcador = %(es_ti)s AND coalesce(l.tecnologia, '') = '' AND NOT ({_CPV_TI_SQL})

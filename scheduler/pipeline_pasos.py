@@ -32,6 +32,8 @@ CANONICAL_STEPS: list[str] = [
     "ml_tecnologias",
     "tech_signal_merge",
     "llm_tech_labeling",
+    "llm_consenso",
+    "tecnologias_auto",
     "analytics_export",
     "organos_resolve",
     "kpi_precompute",
@@ -85,6 +87,12 @@ STEP_TIER: dict[str, StepTier] = {
     # siguiente. El 2026-12-20 la retirada de un modelo de NVIDIA puso en rojo
     # seis pasadas cuya ingesta había terminado bien. El email sale igual.
     "llm_tech_labeling": "advisory",
+    # advisory: etiqueta una muestra de evaluación; lo que no lea hoy sigue en la
+    # cola, y sin ella la promoción de modelos exige lo mismo que antes.
+    "llm_consenso": "advisory",
+    # advisory: añade y retira términos del diccionario una vez por semana. Si
+    # falla, el diccionario sigue como estaba.
+    "tecnologias_auto": "advisory",
     "analytics_export": "bloqueante",
     # advisory: el maestro de órganos (ADR-032) mejora la analítica pero no
     # produce nada que la pasada deba entregar; una grafía que no resuelve

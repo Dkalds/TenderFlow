@@ -29,6 +29,10 @@ from scheduler.pipeline_runs import (
 # que un fallo aquí no rompe el contrato de la pasada — a diferencia de
 # `dlq_retry`, cuyo fallo deja el corpus incompleto.
 PASOS_ADVISORY = {
+    # Etiqueta una muestra de evaluación y mantiene términos del diccionario: si
+    # fallan, la promoción y el diccionario se quedan como estaban.
+    "llm_consenso",
+    "tecnologias_auto",
     "organos_resolve",
     # T6: el informe semanal lo activa cada organización por su cuenta y su
     # ventana de envío dura un día entero, así que un ESP caído lo recupera la

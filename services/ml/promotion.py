@@ -46,7 +46,9 @@ del modelo activo. Dos problemas:
 Además se exige ``metrics_reliable``: con un test de diez filas, un f1 a cuatro
 decimales no es una medición y no puede decidir una promoción. Lo mismo vale
 para el golden: por debajo de ``services.ml_eval.MIN_HOLDOUT_EXAMPLES`` ejemplos
-en el holdout el gate rechaza.
+en el holdout el gate rechaza. Desde 2026-12-26 las etiquetas de consenso LLM
+(``services.consenso_llm``) pueden completar ese número mientras reproduzcan las
+humanas; se miden y se guardan aparte (``golden_consenso_*``).
 
 La comparación con el modelo activo **no se salta en silencio**: el artefacto
 activo se resuelve por el registro (``_golden_del_activo``: almacén de objetos o
@@ -95,6 +97,11 @@ TOLERANCIA_BRIER = 0.05
 MIN_RECALL_NO_KEYWORD = 0.05
 # Cuánto puede empeorar el recall incremental respecto al modelo activo.
 TOLERANCIA_RECALL_NO_KEYWORD = 0.05
+# La parte del holdout que etiquetó el consenso LLM (solo si está calibrado y el
+# holdout humano no llega al mínimo). La muestra trae pocos SAP: con menos de
+# diez positivos, precisión y recall los decide un ejemplo.
+MIN_POSITIVOS_CONSENSO = 10
+MIN_PRECISION_CONSENSO = 0.5
 
 # ── Gate de los modelos predictivos (S6.4) ────────────────────────────────
 #: Cuántas veces la dispersión entre folds tiene que caber en la mejora sobre
@@ -125,6 +132,8 @@ class ResultadoPromocion:
     version: int | None
     motivos_rechazo: list[str] = field(default_factory=list)
     golden: dict[str, Any] = field(default_factory=dict)
+    #: Lo mismo sobre las etiquetas de consenso LLM, si completaron el holdout.
+    golden_consenso: dict[str, object] = field(default_factory=dict)
     #: Pasó el gate y su artefacto está escrito, registrado e inactivo: falta
     #: publicarlo y comprobar que lo publicado es lo registrado
     #: (``scheduler.jobs.ml_training_run.activar_publicada``).
@@ -140,6 +149,7 @@ class ResultadoPromocion:
             "version": self.version,
             "motivos_rechazo": self.motivos_rechazo,
             **({"golden": self.golden} if self.golden else {}),
+            **({"golden_consenso": self.golden_consenso} if self.golden_consenso else {}),
             **({"pendiente_de_activar": True} if self.pendiente_de_activar else {}),
             **({"artefacto": self.artefacto} if self.artefacto else {}),
         }
@@ -189,6 +199,53 @@ def _golden_del_activo(name: str) -> tuple[GoldenEvalResult | None, str | None]:
         return None, f"no se pudo evaluar la versión activa ({type(exc).__name__})"
 
 
+def evaluar_en_consenso(clf: _ClasificadorEvaluable) -> GoldenEvalResult | None:
+    """Evalúa el clasificador sobre las etiquetas de consenso LLM (``llm_consenso``).
+
+    ``None`` si el consenso no está calibrado contra las etiquetas humanas o no
+    se pudo leer: entonces el holdout se queda en lo que etiquetaron personas.
+    """
+    from services.consenso_llm import holdout_sap
+    from services.ml_eval import evaluate_classifier
+
+    try:
+        ejemplos, calibracion = holdout_sap()
+    except Exception as exc:
+        log.warning("promotion.consenso_ilegible", error=str(exc))
+        return None
+    if not ejemplos:
+        log.info("promotion.consenso_no_cuenta", **calibracion.as_dict())
+        return None
+    return evaluate_classifier(clf, ejemplos, split=None)
+
+
+def _motivos_consenso(
+    golden: GoldenEvalResult,
+    consenso: GoldenEvalResult,
+    golden_activo: GoldenEvalResult | None,
+) -> list[str]:
+    """Lo que se exige de más cuando el holdout humano se completa con consenso."""
+    motivos: list[str] = []
+    if consenso.n_positive < MIN_POSITIVOS_CONSENSO:
+        motivos.append(f"consenso_sin_positivos: {consenso.n_positive} < {MIN_POSITIVOS_CONSENSO}")
+    if consenso.precision < MIN_PRECISION_CONSENSO:
+        motivos.append(
+            f"precision_consenso {consenso.precision:.4f} < {MIN_PRECISION_CONSENSO} "
+            "(la mayoría de lo que marca no es SAP)"
+        )
+    if consenso.n_no_keyword_positive and consenso.recall_no_keyword < MIN_RECALL_NO_KEYWORD:
+        motivos.append(
+            f"recall_no_keyword_consenso {consenso.recall_no_keyword:.4f} < {MIN_RECALL_NO_KEYWORD}"
+        )
+    # Con pocos ejemplos humanos cualquier caída suya manda, aunque el consenso
+    # diga lo contrario.
+    if golden_activo is not None and golden.f1 < golden_activo.f1 - TOLERANCIA_F1:
+        motivos.append(
+            f"f1_golden_humano {golden.f1:.4f} < {golden_activo.f1:.4f} - {TOLERANCIA_F1}"
+        )
+    return motivos
+
+
 def _motivos_regresion(
     nuevas: dict[str, Any],
     previas: dict[str, Any],
@@ -227,6 +284,7 @@ def evaluar_gate(
     golden: GoldenEvalResult | None,
     golden_activo: GoldenEvalResult | None = None,
     activo_no_evaluable: str | None = None,
+    golden_consenso: GoldenEvalResult | None = None,
 ) -> list[str]:
     """Devuelve la lista de motivos por los que NO se debe promocionar.
 
@@ -238,6 +296,11 @@ def evaluar_gate(
     un candidato que no se puede comparar con lo que se sirve no pasa por
     defecto, que es lo que hacía el gate cuando la comparación se saltaba en
     silencio.
+
+    ``golden_consenso`` es la medida sobre las etiquetas de ``llm_consenso``, ya
+    calibradas por quien llama. Solo **completa** un holdout humano que no llega
+    al mínimo, con condiciones propias (:func:`_motivos_consenso`); lo que se
+    exige de la parte humana no cambia.
     """
     from services.ml_eval import MIN_HOLDOUT_EXAMPLES
 
@@ -260,15 +323,24 @@ def evaluar_gate(
         # Con un holdout de pocas decenas, una diferencia de un ejemplo mueve el
         # recall varios puntos: el gate decidiría con ruido. Es el mismo mínimo
         # que ya exige la señal del clasificador (`senal_clasificador`).
-        if golden.n < MIN_HOLDOUT_EXAMPLES:
+        consenso = golden_consenso if golden.n < MIN_HOLDOUT_EXAMPLES else None
+        if consenso is not None:
+            if golden.n + consenso.n < MIN_HOLDOUT_EXAMPLES:
+                motivos.append(
+                    f"golden_holdout_insuficiente: {golden.n} ejemplos humanos + "
+                    f"{consenso.n} de consenso < {MIN_HOLDOUT_EXAMPLES}"
+                )
+            motivos.extend(_motivos_consenso(golden, consenso, golden_activo))
+        elif golden.n < MIN_HOLDOUT_EXAMPLES:
             motivos.append(
                 f"golden_holdout_insuficiente: {golden.n} ejemplos < {MIN_HOLDOUT_EXAMPLES}"
             )
         if golden.n_no_keyword_positive == 0:
-            motivos.append(
-                "golden_sin_zona_de_desacuerdo: no hay positivos humanos sin keyword "
-                "en el holdout, así que recall_no_keyword no mide nada"
-            )
+            if consenso is None or consenso.n_no_keyword_positive == 0:
+                motivos.append(
+                    "golden_sin_zona_de_desacuerdo: no hay positivos humanos sin keyword "
+                    "en el holdout, así que recall_no_keyword no mide nada"
+                )
         elif golden.recall_no_keyword < MIN_RECALL_NO_KEYWORD:
             motivos.append(
                 f"recall_no_keyword {golden.recall_no_keyword:.4f} < {MIN_RECALL_NO_KEYWORD} "
@@ -479,6 +551,7 @@ def promote_if_better(
             directorio, con su ``.sha256``; si no, no se escribe nada.
     """
     from db.model_registry import get_active, next_version, register_version
+    from services.ml_eval import MIN_HOLDOUT_EXAMPLES
 
     activa = get_active(name)
     # Se numera desde el máximo registrado, que es desde donde numera
@@ -495,6 +568,10 @@ def promote_if_better(
 
     golden = evaluar_en_golden(clf)
     golden_dict = golden.as_dict() if golden is not None else {}
+    golden_consenso: GoldenEvalResult | None = None
+    if golden is not None and golden.n < MIN_HOLDOUT_EXAMPLES:
+        golden_consenso = evaluar_en_consenso(clf)
+    consenso_dict = golden_consenso.as_dict() if golden_consenso is not None else {}
 
     golden_activo: GoldenEvalResult | None = None
     activo_no_evaluable: str | None = None
@@ -507,6 +584,7 @@ def promote_if_better(
         golden=golden,
         golden_activo=golden_activo,
         activo_no_evaluable=activo_no_evaluable,
+        golden_consenso=golden_consenso,
     )
     pasa_el_gate = not motivos
 
@@ -550,7 +628,12 @@ def promote_if_better(
         # ``golden_*`` con las métricas de la mitad "tune" (donde se eligió
         # el umbral). Mezclarlas sería volver a confundir el conjunto donde
         # se ajusta con el conjunto donde se reporta.
-        metrics={**metrics, **{f"golden_holdout_{k}": v for k, v in golden_dict.items()}},
+        # Lo humano y lo del consenso LLM van aparte: nunca una cifra mezclada.
+        metrics={
+            **metrics,
+            **{f"golden_holdout_{k}": v for k, v in golden_dict.items()},
+            **{f"golden_consenso_{k}": v for k, v in consenso_dict.items()},
+        },
         n_samples=n_samples,
         n_feedbacks=n_feedbacks,
         notes=notes,
@@ -592,6 +675,7 @@ def promote_if_better(
         version=version,
         motivos_rechazo=motivos,
         golden=golden_dict,
+        golden_consenso=consenso_dict,
         pendiente_de_activar=pasa_el_gate,
         artefacto=str(publicado) if publicado is not None else None,
     )

@@ -18,6 +18,7 @@ from api.concurrency import run_db
 from api.routes.dual_auth import id_del_actor, require_admin, require_any_auth
 from db.audit import log_event
 from db.repositories.tecnologias_keywords import (
+    ORIGEN_AUTO,
     VENTANA_IMPACTO_DIAS,
     TecnologiasKeywordsRepository,
 )
@@ -83,7 +84,9 @@ async def get_keywords(
     filas = await run_db(_repo.listar, incluir_inactivas=incluir_inactivas)
     return DiccionarioOut(
         version=version,
-        fuente=("tabla" if filas else "semilla"),
+        # Los términos automáticos se suman a la semilla, no la sustituyen: con
+        # solo esos, quien gobierna sigue siendo ella.
+        fuente=("tabla" if any(f["origen"] != ORIGEN_AUTO for f in filas) else "semilla"),
         tecnologias=len(diccionario),
         keywords=sum(len(v) for v in diccionario.values()),
         items=[

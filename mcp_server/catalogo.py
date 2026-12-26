@@ -420,6 +420,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Probabilidad de tecnología por licitación según el modelo.",
     ),
     ("ml_feedback", _V, _ML, "Feedback humano sobre la relevancia y tecnología de licitaciones."),
+    (
+        "etiquetas_consenso",
+        _V,
+        _ML,
+        "Muestra de evaluación leída por dos pasadas LLM: es_ti y sap solo si coinciden.",
+    ),
     ("model_versions", _V, _ML, "Versiones de modelos entrenados con sus métricas."),
     (
         "predicciones_baja",

@@ -21,6 +21,7 @@ from config import CPV_PREFIXES_TI, CPV_PREFIXES_UNIVERSO
 from config.keywords import KEYWORDS_AMBIGUAS as KEYWORDS_AMBIGUAS
 from config.keywords import etiquetas_con_senal_firme
 from scraper.filters import matches_technology
+from services.tecnologias_diccionario import sin_automaticos
 
 # ── Puerta tecnológica (C4.1 / D24, endurecida 2026-09-26) ──────────────────
 #
@@ -125,7 +126,9 @@ def senal_tecnologica(titulo: str | None, cpv: str | None) -> SenalTecnologica:
     Reglas, en orden:
 
     1. Si el título casa con el diccionario vigente (`matches_technology`, con
-       los apóstrofos tipográficos normalizados), entra con sus etiquetas…
+       los apóstrofos tipográficos normalizados), entra con sus etiquetas. Los
+       términos añadidos solos (`services.tecnologias_auto`) no cuentan si el
+       CPV los contradice: etiquetan, pero no meten avisos por su cuenta…
     2. …salvo que todo lo que casó esté en :data:`KEYWORDS_AMBIGUAS` y el CPV
        la contradiga (:func:`_cpv_contradice`).
     3. Si casó alguna keyword firme, las etiquetas sostenidas solo por
@@ -138,6 +141,8 @@ def senal_tecnologica(titulo: str | None, cpv: str | None) -> SenalTecnologica:
     """
     texto = (titulo or "").translate(_APOSTROFOS)
     _, coincidencias = matches_technology(texto, None)
+    if coincidencias and _cpv_contradice(cpv, ()):
+        coincidencias = sin_automaticos(coincidencias)
     if not coincidencias:
         if _algun_cpv_con(cpv, tuple(CPV_PREFIXES_UNIVERSO)):
             return SenalTecnologica(MOTIVO_CPV_TI)

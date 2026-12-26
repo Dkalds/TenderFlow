@@ -961,12 +961,19 @@ def filas_entrenamiento_sap() -> list[dict[str, Any]]:
     Devuelve las columnas que consume ``SAPClassifier.train`` (texto, CPV,
     importe, fecha para el split temporal) más las dos que forman la etiqueta
     base: ``raw_keywords`` y ``tecnologia``.
+
+    Sin la muestra de evaluación por consenso (``services.consenso_llm``): lo que
+    puede completar el holdout del gate no entrena.
     """
     sql = f"""
         SELECT l.id_externo, l.titulo, l.descripcion, l.raw_keywords, l.cpv,
                l.importe, l.fecha_publicacion, l.tecnologia
         FROM licitaciones l
         WHERE {poblacion_clasificador_sql()}
+          AND NOT EXISTS (
+              SELECT 1 FROM etiquetas_consenso e
+              WHERE e.ejemplo_id = l.id_externo AND e.procedencia IN ('sap', 'muestra')
+          )
     """  # Interpola solo el predicado constante del módulo.
     with connect_read() as c:
         return rows_to_dicts(c.execute(sql))
