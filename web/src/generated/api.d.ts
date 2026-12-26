@@ -7446,6 +7446,11 @@ export interface components {
              * @default 0
              */
             acciones_vencidas: number;
+            /**
+             * Importe En Preparacion Eur
+             * @default 0
+             */
+            importe_en_preparacion_eur: number;
             /** Nombre */
             nombre?: string | null;
             /**
@@ -7463,6 +7468,11 @@ export interface components {
              * @default 0
              */
             presentadas: number;
+            /**
+             * Sin Importe
+             * @default 0
+             */
+            sin_importe: number;
             /**
              * Sin Proxima Accion
              * @default 0
@@ -8582,6 +8592,20 @@ export interface components {
             tipo: string;
         };
         /**
+         * ContratoPublico
+         * @description Un expediente que la organización ganó, según las adjudicaciones publicadas.
+         */
+        ContratoPublico: {
+            /** Fecha */
+            fecha: string;
+            /** Importe Eur */
+            importe_eur?: number | null;
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Organo */
+            organo: string;
+        };
+        /**
          * CorteDireccion
          * @description Un corte entero: las filas con base y, aparte, las que no la tienen.
          */
@@ -8600,6 +8624,11 @@ export interface components {
             filas?: components["schemas"]["CorteMetrica"][];
             /** Filas Sin Base */
             filas_sin_base?: components["schemas"]["CorteMetrica"][];
+            /**
+             * Filas Solapadas
+             * @default false
+             */
+            filas_solapadas: boolean;
             /** Media */
             media?: number | null;
             /** Titulo */
@@ -8864,10 +8893,17 @@ export interface components {
             /** Cortes */
             cortes?: components["schemas"]["CorteDireccion"][];
             /**
+             * Desiertas
+             * @default 0
+             */
+            desiertas: number;
+            historial_publico?: components["schemas"]["HistorialPublico"] | null;
+            /**
              * N Minimo
              * @default 5
              */
             n_minimo: number;
+            objetivo?: components["schemas"]["ObjetivoAnual"] | null;
             /** Organization Id */
             organization_id: number;
             /**
@@ -8901,6 +8937,11 @@ export interface components {
             /** Periodo Hasta */
             periodo_hasta?: string | null;
             /**
+             * Pipeline Plazo Vencido
+             * @default 0
+             */
+            pipeline_plazo_vencido: number;
+            /**
              * Pipeline Sin Importe
              * @default 0
              */
@@ -8909,6 +8950,8 @@ export interface components {
             prevision_trimestral?: {
                 [key: string]: number;
             };
+            /** Probabilidades Etapa */
+            probabilidades_etapa?: components["schemas"]["ProbabilidadEtapa"][];
             /** Probabilidades Etapa Usadas */
             probabilidades_etapa_usadas?: {
                 [key: string]: number;
@@ -8916,6 +8959,13 @@ export interface components {
             /** Radar Ordena Bien */
             radar_ordena_bien?: boolean | null;
             radar_quality?: components["schemas"]["RadarQuality"] | null;
+            /**
+             * Retiradas
+             * @default 0
+             */
+            retiradas: number;
+            /** Retiradas Por Motivo */
+            retiradas_por_motivo?: components["schemas"]["PerdidaPorMotivo"][];
             /** Tarjetas */
             tarjetas?: components["schemas"]["TarjetaMetrica"][];
             /**
@@ -10867,6 +10917,34 @@ export interface components {
             /** Recientes */
             recientes?: components["schemas"]["AdjudicacionPropia"][];
         };
+        /**
+         * HistorialPublico
+         * @description Lo que se sabe de la organización por las adjudicaciones publicadas.
+         *
+         *     Sólo dice lo que **ganó**: las derrotas no se publican por licitador en la
+         *     mayoría de fuentes, así que de aquí no sale ninguna tasa de éxito.
+         */
+        HistorialPublico: {
+            /**
+             * Contratos
+             * @default 0
+             */
+            contratos: number;
+            /** Desde */
+            desde: string;
+            /**
+             * Importe Eur
+             * @default 0
+             */
+            importe_eur: number;
+            /** Muestra */
+            muestra?: components["schemas"]["ContratoPublico"][];
+            /**
+             * Nifs
+             * @default 0
+             */
+            nifs: number;
+        };
         /** HistoricalDistribution */
         HistoricalDistribution: {
             /** N */
@@ -12201,6 +12279,35 @@ export interface components {
             authorization_url: string;
         };
         /**
+         * ObjetivoAnual
+         * @description Lo ganado en el año natural frente al objetivo de la organización.
+         */
+        ObjetivoAnual: {
+            /** Anio */
+            anio: number;
+            /** Falta Eur */
+            falta_eur?: number | null;
+            /**
+             * Ganadas Sin Importe
+             * @default 0
+             */
+            ganadas_sin_importe: number;
+            /**
+             * Ganado Eur
+             * @default 0
+             */
+            ganado_eur: number;
+            /** Objetivo Eur */
+            objetivo_eur?: number | null;
+            /** Pct */
+            pct?: number | null;
+            /**
+             * Previsto Eur
+             * @default 0
+             */
+            previsto_eur: number;
+        };
+        /**
          * OfertasEsperadas
          * @description ¿Cuántos se presentarán?
          */
@@ -12669,6 +12776,8 @@ export interface components {
             importe_max?: number | null;
             /** Importe Min */
             importe_min?: number | null;
+            /** Objetivo Anual Eur */
+            objetivo_anual_eur?: number | null;
             /** Probabilidades Etapa */
             probabilidades_etapa?: {
                 [key: string]: number;
@@ -12693,6 +12802,8 @@ export interface components {
             importe_max?: number | null;
             /** Importe Min */
             importe_min?: number | null;
+            /** Objetivo Anual Eur */
+            objetivo_anual_eur?: number | null;
             /** Organization Id */
             organization_id: number;
             /** Probabilidades Etapa */
@@ -14003,6 +14114,33 @@ export interface components {
             win_probability_gate?: components["schemas"]["WinProbabilityGate"];
         };
         /**
+         * ProbabilidadEtapa
+         * @description La probabilidad que se usa en una etapa, frente a la que se observa.
+         */
+        ProbabilidadEtapa: {
+            /** Etapa */
+            etapa: string;
+            /**
+             * Ganadas
+             * @default 0
+             */
+            ganadas: number;
+            /**
+             * N
+             * @default 0
+             */
+            n: number;
+            /**
+             * N Minimo
+             * @default 10
+             */
+            n_minimo: number;
+            /** Observada */
+            observada?: number | null;
+            /** Usada */
+            usada: number;
+        };
+        /**
          * ProblemDetail
          * @description Cuerpo de **toda** respuesta de error de la API (RFC 9457).
          *
@@ -14300,6 +14438,8 @@ export interface components {
             cierre_pendiente: boolean;
             /** Estado Licitacion */
             estado_licitacion?: string | null;
+            /** Fecha Adjudicacion */
+            fecha_adjudicacion?: string | null;
             /** Importe Total */
             importe_total?: number | null;
             /** N Ofertas */
@@ -14667,6 +14807,11 @@ export interface components {
             /** Period To */
             period_to?: string | null;
             /**
+             * Pipeline Plazo Vencido
+             * @default 0
+             */
+            pipeline_plazo_vencido: number;
+            /**
              * Pipeline Sin Importe
              * @default 0
              */
@@ -14684,6 +14829,11 @@ export interface components {
             probabilidades_etapa_usadas?: {
                 [key: string]: number;
             };
+            /**
+             * Pursuits Desiertas
+             * @default 0
+             */
+            pursuits_desiertas: number;
             /** Pursuits Identified */
             pursuits_identified: number;
             /** Pursuits Lost */
@@ -14869,6 +15019,10 @@ export interface components {
             decision_reason?: string | null;
             /** Expected Version */
             expected_version?: number | null;
+            /** Fecha Cierre */
+            fecha_cierre?: string | null;
+            /** Fecha Presentacion */
+            fecha_presentacion?: string | null;
             fila_acta?: components["schemas"]["FilaActaRef"] | null;
             /** Next Action */
             next_action?: string | null;
@@ -16694,6 +16848,8 @@ export interface components {
             clave: string;
             /** Delta */
             delta?: number | null;
+            /** Delta Concluyente */
+            delta_concluyente?: boolean | null;
             /**
              * Depende Del Periodo
              * @default true
@@ -30431,8 +30587,12 @@ export interface operations {
                 q?: string | null;
                 /** @description Sólo oportunidades con esta etiqueta de la organización. */
                 etiqueta?: number | null;
-                /** @description Plazo de presentación del expediente, sobre oportunidades abiertas y sin presentar: `vencido` (el día ya pasó), `7d` o `30d` (vence de hoy a dentro de N días, inclusive). */
-                plazo?: ("vencido" | "7d" | "30d") | null;
+                /** @description Plazo de presentación del expediente, sobre oportunidades abiertas y sin presentar: `vencido` (el día ya pasó), `7d`, `14d` o `30d` (vence de hoy a dentro de N días, inclusive). */
+                plazo?: ("vencido" | "7d" | "14d" | "30d") | null;
+                /** @description Próxima acción, sobre oportunidades abiertas y sin presentar: `sin_accion` (nadie la ha puesto) o `vencida` (su fecha ya pasó). */
+                accion?: ("sin_accion" | "vencida") | null;
+                /** @description Sólo oportunidades sin responsable asignado. */
+                sin_responsable?: boolean;
                 /** @description Sólo las oportunidades de este expediente (igualdad exacta del `id_externo`). */
                 licitacion_id?: string | null;
                 /** @description Tamaño de página (máx. 500). */

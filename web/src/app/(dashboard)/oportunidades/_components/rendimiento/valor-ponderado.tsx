@@ -29,10 +29,13 @@ export function ValorPonderado({ metrics }: { metrics: PursuitMetrics }) {
         {formatCompactCurrency(metrics.pipeline_value_eur)}
       </p>
       <p className="mt-1.5 text-tf-micro leading-normal text-muted-foreground">
-        Importe de cada oportunidad abierta por la probabilidad de su etapa. Es un supuesto, no
-        una previsión de cobro.
+        Importe de cada oportunidad abierta por la probabilidad de su etapa: el precio ofertado si
+        lo hay y, si no, el de licitación. Es un supuesto, no una previsión de cobro.
         {metrics.pipeline_sin_importe > 0
           ? ` ${formatNumber(metrics.pipeline_sin_importe)} sin importe publicado no cuentan.`
+          : null}
+        {metrics.pipeline_plazo_vencido > 0
+          ? ` Tampoco ${formatNumber(metrics.pipeline_plazo_vencido)} sin presentar con el plazo ya pasado.`
           : null}
       </p>
       <SupuestosEtapas className="mt-3" supuestos={supuestosEtapas(metrics)} />

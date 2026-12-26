@@ -17,6 +17,7 @@ import type {
   PursuitCreate,
   PursuitDetail,
   PursuitMetrics as PursuitMetricsDTO,
+  PursuitAccion,
   PursuitPlazo,
   PursuitUpdate,
 } from "@/lib/api-types";
@@ -63,7 +64,7 @@ export type AgendaKind = PipelineAgendaItem["kind"];
 
 export { pursuitKeys } from "@/lib/query-keys";
 
-export type { PursuitPlazo };
+export type { PursuitAccion, PursuitPlazo };
 
 export interface PursuitFilters {
   status?: PursuitStatus;
@@ -73,6 +74,10 @@ export interface PursuitFilters {
   /** Id de una etiqueta de la organización. */
   etiqueta?: number;
   plazo?: PursuitPlazo;
+  /** Abiertas sin presentar que no tienen próxima acción, o la tienen vencida. */
+  accion?: PursuitAccion;
+  /** Las que no tienen a nadie asignado. */
+  sin_responsable?: boolean;
   /** Sólo las de este expediente (igualdad exacta del `id_externo`). */
   licitacion_id?: string;
   /** Tamaño de página; sin él, el de la API (50). */
@@ -90,6 +95,8 @@ function pursuitQuery(filters: PursuitFilters, organizationId: OrganizacionActiv
     q: filters.q || undefined,
     etiqueta: filters.etiqueta || undefined,
     plazo: filters.plazo,
+    accion: filters.accion,
+    sin_responsable: filters.sin_responsable || undefined,
     licitacion_id: filters.licitacion_id || undefined,
     limit: filters.limit,
     organization_id: organizationId ?? undefined,

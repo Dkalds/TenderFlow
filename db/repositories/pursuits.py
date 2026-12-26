@@ -240,8 +240,11 @@ class MetricRow(TypedDict):
     closed_at: str | None
     banda_al_abrir: str | None
     tender_importe: float | None
+    offer_price_eur: Decimal | None
     tender_deadline: str | None
     tender_organo: str | None
+    tender_organo_id: int | None
+    tender_organo_canonico: str | None
     tender_tecnologia: str | None
     tender_procedimiento: str | None
     pursuit_id: int
@@ -538,6 +541,9 @@ class PursuitRepository:
         plazo_desde: str | None = None,
         plazo_hasta: str | None = None,
         excluir_estados: Sequence[str] = (),
+        sin_responsable: bool = False,
+        sin_proxima_accion: bool = False,
+        accion_vencida_antes_de: str | None = None,
         licitacion_id: str | None = None,
         limit: int = 50,
         offset: int = 0,
@@ -557,6 +563,8 @@ class PursuitRepository:
           expedientes sin plazo publicado en cuanto se pide cualquiera de las
           dos cotas. Qué estados cuentan lo decide el servicio con
           ``excluir_estados``: aquí no hay regla de negocio.
+        - ``accion_vencida_antes_de`` (exclusivo): fecha ``YYYY-MM-DD`` contra
+          ``p.next_action_due``.
 
         El conteo lleva los mismos ``JOIN`` que la página porque los filtros de
         texto y plazo miran el expediente y el responsable; con el ``COUNT`` de
@@ -595,6 +603,14 @@ class PursuitRepository:
             if plazo_hasta is not None:
                 clauses.append("l.fecha_limite < %s")
                 params.append(plazo_hasta)
+        if sin_responsable:
+            clauses.append("p.responsible_user_id IS NULL")
+        if sin_proxima_accion:
+            clauses.append("BTRIM(COALESCE(p.next_action, '')) = ''")
+        if accion_vencida_antes_de is not None:
+            clauses.append(iso_guard("p.next_action_due"))
+            clauses.append("p.next_action_due < %s")
+            params.append(accion_vencida_antes_de)
         if excluir_estados:
             clauses.append("p.status NOT IN (" + ", ".join(["%s"] * len(excluir_estados)) + ")")
             params.extend(excluir_estados)
@@ -832,11 +848,14 @@ class PursuitRepository:
                 # Vienen en la misma consulta porque el valor ponderado se
                 # calcula sobre exactamente estas filas.
                 + _IMPORTE_DEL_PURSUIT_SQL
-                + " AS tender_importe, l.fecha_limite AS tender_deadline, "
+                + " AS tender_importe, p.offer_price_eur, l.fecha_limite AS tender_deadline, "
                 # F4.2: los cortes del cuadro de mando (tasa de éxito por
                 # tecnología, órgano, procedimiento y tramo de importe) salen
-                # de esta misma consulta.
+                # de esta misma consulta. El órgano viaja con su id del maestro:
+                # la fuente escribe el mismo de varias formas.
                 "l.organo_contratacion AS tender_organo, "
+                "l.organo_id AS tender_organo_id, "
+                "o.nombre_canonico AS tender_organo_canonico, "
                 "l.tecnologia AS tender_tecnologia, "
                 "l.procedimiento AS tender_procedimiento, "
                 # Y lo que Dirección enlaza: las presentadas sin resultado y
@@ -850,11 +869,50 @@ class PursuitRepository:
                 "FROM pursuits p "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
                 + _LOTE_DEL_PURSUIT_JOIN
+                + "LEFT JOIN organos o ON o.organo_id = l.organo_id "
                 + "WHERE "
                 + " AND ".join(clauses),
                 tuple(params),
             )
             return typed_rows(MetricRow, rows_to_dicts(cur))
+
+    def etapas_de_retirada(self, organization_id: int) -> dict[int, str]:
+        """Etapa desde la que se retiró cada oportunidad retirada, según el ledger.
+
+        La más reciente si hubiera varias. Las retiradas sin ese evento no
+        salen: quien llama decide qué hacer con lo que no se sabe.
+        """
+        with connect_read() as conn:
+            filas = conn.execute(
+                "SELECT DISTINCT ON (e.pursuit_id) e.pursuit_id, "
+                "       e.payload_json::jsonb #>> '{changes,status,from}' "
+                "FROM pursuit_events e "
+                "JOIN pursuits p ON p.id = e.pursuit_id AND p.organization_id = e.organization_id "
+                "WHERE e.organization_id = %s AND p.status = 'withdrawn' "
+                "  AND e.event_type = 'pursuit.updated' "
+                "  AND e.payload_json::jsonb #>> '{changes,status,to}' = 'withdrawn' "
+                "ORDER BY e.pursuit_id, e.id DESC",
+                (organization_id,),
+            ).fetchall()
+        return {int(fila[0]): str(fila[1]) for fila in filas if fila[1]}
+
+    def registro_de_cierres(self, organization_id: int) -> dict[int, str]:
+        """Cuándo se **registró** el cierre de cada oportunidad, según el ledger.
+
+        No es ``closed_at``, que es cuándo pasó y una persona puede fechar en el
+        pasado. Los cierres anteriores al ledger no salen.
+        """
+        with connect_read() as conn:
+            filas = conn.execute(
+                "SELECT DISTINCT ON (e.pursuit_id) e.pursuit_id, e.created_at "
+                "FROM pursuit_events e "
+                "WHERE e.organization_id = %s AND e.event_type = 'pursuit.updated' "
+                "  AND e.payload_json::jsonb #>> '{changes,status,to}' "
+                "      IN ('won', 'lost', 'withdrawn') "
+                "ORDER BY e.pursuit_id, e.id DESC",
+                (organization_id,),
+            ).fetchall()
+        return {int(fila[0]): str(fila[1]) for fila in filas}
 
     def closed_scored_rows(
         self,
@@ -864,7 +922,8 @@ class PursuitRepository:
     ) -> list[ClosedScoredRow]:
         """Oportunidades cerradas con desenlace y desglose sellado (S3.3).
 
-        Sólo ``won``/``lost``: una retirada no dice si el Radar puntuó bien.
+        Sólo ``won``/``lost``: una retirada no dice si el Radar puntuó bien, y
+        una desierta o anulada tampoco (no la ganó nadie).
         Sólo con ``desglose_al_abrir`` informado — las abiertas antes de la
         revisión ``v110`` tienen NULL y no se pueden reconstruir, así que el
         servicio declara sobre cuántas habla en vez de rellenarlas.
@@ -874,6 +933,7 @@ class PursuitRepository:
                 "SELECT id, outcome, desglose_al_abrir, banda_al_abrir, closed_at "
                 "FROM pursuits "
                 "WHERE organization_id = %s AND outcome IN ('won', 'lost') "
+                "AND COALESCE(outcome_reason_code, '') <> 'desierto_o_anulado' "
                 "AND desglose_al_abrir IS NOT NULL "
                 "ORDER BY closed_at DESC NULLS LAST, id DESC LIMIT %s",
                 (organization_id, max(1, min(int(limit), 20000))),

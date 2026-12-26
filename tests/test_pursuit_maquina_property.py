@@ -19,6 +19,7 @@ Casos de uso: CU-05 y CU-06 (``docs/casos-de-uso.md``).
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from hypothesis import settings
@@ -30,6 +31,7 @@ from services.pursuits import (
     PursuitValidationError,
     _normalize_and_validate_update,
 )
+from shared.dates import hoy_peninsular
 from shared.dto import PursuitUpdate
 
 #: El embudo, en su orden. Escrito aquí a mano, no importado del servicio.
@@ -138,7 +140,28 @@ class CicloDeVidaDeLaOportunidad(RuleBasedStateMachine):
         """De cualquier fase abierta se puede salir: nadie queda atrapado en el embudo."""
         assert self._aplicar({"status": "withdrawn"}), self.actual
 
+    @rule(
+        campo=st.sampled_from(["fecha_presentacion", "fecha_cierre"]),
+        dias=st.integers(min_value=-2, max_value=400),
+    )
+    def corregir_una_fecha(self, campo: str, dias: int) -> None:
+        """La persona puede mover una fecha ya sellada; nadie más."""
+        fecha = hoy_peninsular() - timedelta(days=dias)
+        columna, atributo = {
+            "fecha_presentacion": ("submitted_at", "presentada_en"),
+            "fecha_cierre": ("closed_at", "cerrada_en"),
+        }[campo]
+        if self._aplicar({campo: fecha}):
+            assert dias >= 0, self.actual
+            setattr(self, atributo, self.actual[columna])
+
     # ── Invariantes ─────────────────────────────────────────────────────────
+
+    @invariant()
+    def no_se_resuelve_antes_de_presentar(self) -> None:
+        presentada, cerrada = self.actual["submitted_at"], self.actual["closed_at"]
+        if presentada is not None and cerrada is not None:
+            assert str(cerrada)[:10] >= str(presentada)[:10], self.actual
 
     @invariant()
     def los_campos_de_estado_son_valores_del_contrato(self) -> None:

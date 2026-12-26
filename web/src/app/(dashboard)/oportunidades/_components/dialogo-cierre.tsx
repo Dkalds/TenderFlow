@@ -17,10 +17,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CamposFechasCierre } from "@/components/pursuits/campos-fechas-cierre";
+import {
+  cambiosDeFechas,
+  errorDeFechas,
+  fechasGuardadas,
+  fechasPropuestas,
+  type FechasCierre,
+} from "@/lib/fechas-cierre";
 import { numeroDeTexto } from "@/lib/forms/valores";
-import { cn } from "@/lib/utils";
+import { cn, diaISO } from "@/lib/utils";
 import { MOTIVOS_PERDIDA, MOTIVOS_RETIRADA } from "@/lib/motivos-perdida";
-import type { Pursuit, PursuitStatus, UpdatePursuitInput } from "@/hooks/use-pursuits";
+import { usePursuit, type Pursuit, type PursuitStatus, type UpdatePursuitInput } from "@/hooks/use-pursuits";
 import type { Resultado } from "../_lib/flujo";
 
 const RESULTADOS: { key: Resultado; etiqueta: string; clase: string }[] = [
@@ -30,6 +38,27 @@ const RESULTADOS: { key: Resultado; etiqueta: string; clase: string }[] = [
 ];
 
 const TODOS: readonly Resultado[] = ["won", "lost", "withdrawn"];
+
+/**
+ * El cierre desde el tablero. Sus tarjetas son filas del listado, que no traen
+ * la adjudicación publicada: se pide el detalle al abrir, o el cierre
+ * propondría hoy teniendo la fecha buena. Si el detalle falla se cierra igual,
+ * con la fecha a mano.
+ */
+export function DialogoCierreTablero(
+  props: Omit<React.ComponentProps<typeof DialogoCierre>, "pursuit" | "buscandoAdjudicacion"> & {
+    pursuit: Pursuit;
+  },
+) {
+  const detalle = usePursuit(String(props.pursuit.id));
+  return (
+    <DialogoCierre
+      {...props}
+      pursuit={{ ...props.pursuit, adjudicacion: detalle.data?.adjudicacion }}
+      buscandoAdjudicacion={detalle.isPending}
+    />
+  );
+}
 
 /**
  * Cerrar no es mover.
@@ -45,15 +74,22 @@ const TODOS: readonly Resultado[] = ["won", "lost", "withdrawn"];
  * desde cualquier otra fase lo único que se ofrece es retirarla. «Ganada» pide
  * el importe adjudicado y no un motivo: la API exige importe o
  * justificación. «Perdida» y «Retirada» eligen cada una de su lista de causas.
+ *
+ * Las dos primeras llevan también cuándo se presentó y cuándo se resolvió, con
+ * una propuesta: el resultado cuenta en Dirección el día en que pasó, no el día
+ * en que se registra.
  */
 export function DialogoCierre({
   pursuit,
   resultados = TODOS,
+  buscandoAdjudicacion = false,
   onCancelar,
   onConfirmar,
 }: {
   pursuit: Pursuit | null;
   resultados?: readonly Resultado[];
+  /** Todavía no se sabe si hay adjudicación publicada: la fecha propuesta puede cambiar. */
+  buscandoAdjudicacion?: boolean;
   onCancelar: () => void;
   onConfirmar: (cambios: UpdatePursuitInput & { status: PursuitStatus }) => void;
 }) {
@@ -66,14 +102,24 @@ export function DialogoCierre({
   );
   const [motivo, setMotivo] = React.useState<string>("");
   const [importe, setImporte] = React.useState<string>("");
+  const [fechasEditadas, setFechasEditadas] = React.useState<Partial<FechasCierre>>({});
   const importeId = React.useId();
 
   if (!pursuit) return null;
 
+  const hoy = diaISO();
+  const fechas = { ...fechasPropuestas(pursuit, hoy), ...fechasEditadas };
+  // Una retirada no tiene fecha que averiguar: se retira cuando se decide.
+  const conFechas = resultado === "won" || resultado === "lost";
+  const guardadas = fechasGuardadas(pursuit);
+  const errorFechas = conFechas ? errorDeFechas(fechas, guardadas, hoy) : null;
+  const cambiosFechas = conFechas ? cambiosDeFechas(fechas, { ...guardadas, cierre: hoy }) : {};
   const importeNumero = numeroDeTexto(importe);
   const importeValido = importeNumero != null && importeNumero > 0;
   const listo =
-    resultado === "won" ? importeValido : resultado != null && motivo !== "";
+    errorFechas === null &&
+    !(conFechas && buscandoAdjudicacion) &&
+    (resultado === "won" ? importeValido : resultado != null && motivo !== "");
   const soloRetirar = resultados.length === 1 && resultados[0] === "withdrawn";
   const opciones = RESULTADOS.filter((opcion) => resultados.includes(opcion.key));
   const motivos = resultado === "withdrawn" ? MOTIVOS_RETIRADA : MOTIVOS_PERDIDA;
@@ -90,6 +136,7 @@ export function DialogoCierre({
         status: "won",
         outcome: "won",
         awarded_amount_eur: importeNumero,
+        ...cambiosFechas,
         expected_version: pursuit.version,
       });
       return;
@@ -98,6 +145,7 @@ export function DialogoCierre({
       status: resultado as Resultado,
       outcome: resultado === "withdrawn" ? "cancelled" : "lost",
       outcome_reason_code: motivo as UpdatePursuitInput["outcome_reason_code"],
+      ...cambiosFechas,
       expected_version: pursuit.version,
     });
   };
@@ -173,13 +221,25 @@ export function DialogoCierre({
           </div>
         )}
 
+        {conFechas ? (
+          <CamposFechasCierre
+            className="mb-4"
+            fechas={fechas}
+            error={errorFechas}
+            publicada={pursuit.adjudicacion?.fecha_adjudicacion != null}
+            onCambiar={(cambio) => setFechasEditadas((previas) => ({ ...previas, ...cambio }))}
+          />
+        ) : null}
+
         <div className="flex items-center gap-2">
           <p className="text-muted-foreground flex-1 text-tf-meta">
-            {resultado === "won"
-              ? "Sin importe, lo ganado no suma en el valor adjudicado."
-              : resultado == null
-                ? "Elige cómo terminó."
-                : `Cuenta en ${resultado === "withdrawn" ? "«Retiradas» " : "«Pérdidas» "}por motivo, en Rendimiento.`}
+            {conFechas && buscandoAdjudicacion
+              ? "Buscando la adjudicación publicada…"
+              : resultado === "won"
+                ? "Sin importe, lo ganado no suma en el valor adjudicado."
+                : resultado == null
+                  ? "Elige cómo terminó."
+                  : `Cuenta en ${resultado === "withdrawn" ? "«Retiradas» " : "«Pérdidas» "}por motivo, en Rendimiento.`}
           </p>
           <Button variant="outline" size="sm" onClick={onCancelar}>
             Cancelar

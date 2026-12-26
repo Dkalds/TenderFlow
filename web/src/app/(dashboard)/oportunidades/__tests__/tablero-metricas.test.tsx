@@ -11,6 +11,7 @@ const METRICAS = {
   prevision_trimestral: { "2026-Q4": 340_000, "2027-Q2": 90_000 },
   pursuits_won: 2,
   pursuits_lost: 3,
+  pursuits_desiertas: 1,
   awarded_amount_eur: 120_000,
   oportunidades_por_estado: [
     { estado: "identified", n: 3, importe_eur: 400_000, sin_importe: 1 },
@@ -42,6 +43,11 @@ describe("TableroMetricas", () => {
   it("el hueco de importe se mide sobre las abiertas", () => {
     render(<TableroMetricas metrics={METRICAS} cargando={false} />);
     expect(screen.getByText("De 4 abiertas; quedan fuera de las dos cifras")).toBeInTheDocument();
+  });
+
+  it("una desierta no cuenta como perdida", () => {
+    render(<TableroMetricas metrics={METRICAS} cargando={false} />);
+    expect(screen.getByText("2 ganadas y 2 perdidas, histórico")).toBeInTheDocument();
   });
 });
 

@@ -18,8 +18,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("next/navigation", () => import("@/test/navegacion-superficial"));
 import { irA, router } from "@/test/navegacion-superficial";
 
-const { apiGet, ApiError, vista, rol } = vi.hoisted(() => ({
+const { apiGet, apiMutate, fetchWithAuth, ApiError, vista, rol } = vi.hoisted(() => ({
   apiGet: vi.fn(),
+  apiMutate: vi.fn(),
+  fetchWithAuth: vi.fn(),
   vista: { actual: "resultado" },
   rol: { actual: "owner" as string | undefined },
   ApiError: class ApiError extends Error {
@@ -32,7 +34,8 @@ const { apiGet, ApiError, vista, rol } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/api-client", () => ({ apiGet, ApiError }));
+vi.mock("@/lib/api-client", () => ({ apiGet, apiMutate, fetchWithAuth, ApiError }));
+vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/use-organization", () => ({
   // Réplica de la real: `undefined` es «todavía no se sabe»; `null`, «no hay
   // ninguna», que sí es una respuesta y deja pasar la consulta.
@@ -66,6 +69,8 @@ function cuadro(extra: Record<string, unknown> = {}) {
     perdidas_n_minimo: 5,
     perdidas_por_motivo: [],
     pendientes_resultado: 0,
+    desiertas: 0,
+    retiradas: 0,
     radar_quality: null,
     ...extra,
   };
@@ -87,6 +92,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   apiGet.mockReset();
+  apiMutate.mockReset();
+  fetchWithAuth.mockReset();
   vi.clearAllMocks();
   vista.actual = "resultado";
   rol.actual = "owner";
@@ -276,6 +283,105 @@ describe("Dirección › Resultado", () => {
     expect(screen.getByRole("link", { name: "Soporte SAP" }).getAttribute("href")).toBe("/oportunidades/7");
     expect(screen.getByText("presentada hace 160 días")).toBeTruthy();
     expect(screen.queryByText("Dónde ganamos")).toBeNull();
+    expect(screen.queryByText("Por qué perdemos")).toBeNull();
+  });
+
+  it("sin base, las desiertas y las retiradas del periodo no desaparecen", async () => {
+    apiGet.mockResolvedValue(cuadro({ cierres: 0, cierres_historico: 0, desiertas: 2, retiradas: 0 }));
+    renderPage();
+    expect(await screen.findByText(/Otras 2 quedaron desiertas/)).toBeTruthy();
+  });
+
+  it("sin base enseña lo que la empresa ya ganó según lo publicado, o cómo llegar a verlo", async () => {
+    const historial = { nifs: 1, desde: "2023-10-09", contratos: 7, importe_eur: 900000, muestra: [
+      { licitacion_id: "ES/7", organo: "Diputación de Soria", fecha: "2025-02-01", importe_eur: 400000 },
+    ] };
+    apiGet.mockResolvedValue(cuadro({ cierres: 0, cierres_historico: 0, historial_publico: historial }));
+    renderPage();
+    const contrato = await screen.findByRole("link", { name: "Diputación de Soria" });
+    expect(contrato.getAttribute("href")).toBe("/detalle?lic=ES%2F7");
+    expect(screen.getByText(/no sale una tasa de éxito/)).toBeTruthy();
+    cleanup();
+
+    apiGet.mockResolvedValue(
+      cuadro({ cierres: 0, cierres_historico: 0, historial_publico: { ...historial, nifs: 0, contratos: 0, muestra: [] } }),
+    );
+    renderPage();
+    const declarar = await screen.findByRole("link", { name: "Declarar el NIF en Equipo" });
+    expect(declarar.getAttribute("href")).toBe("/equipo?tab=organizacion");
+  });
+
+  it("el objetivo se fija desde la propia cifra, conservando el resto de los ajustes", async () => {
+    apiGet.mockResolvedValue(
+      cuadro({
+        objetivo: { anio: 2026, objetivo_eur: null, ganado_eur: 300000, ganadas_sin_importe: 0, previsto_eur: 0, falta_eur: null, pct: null },
+      }),
+    );
+    fetchWithAuth.mockResolvedValue({ organization_id: 21, tecnologias: ["SAP"], probabilidades_etapa: { submitted: 40 } });
+    apiMutate.mockResolvedValue({ organization_id: 21 });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Fijar el objetivo del año" }));
+    const campo = await screen.findByLabelText("Importe adjudicado que quieres ganar al año (€)");
+    fireEvent.change(campo, { target: { value: "1.500.000" } });
+    // Lo que se ha entendido, a la vista antes de guardar.
+    expect(screen.getByText(/1\.500\.000\s€ al año/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar objetivo" }));
+
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
+        tecnologias: ["SAP"],
+        probabilidades_etapa: { submitted: 40 },
+        objetivo_anual_eur: 1500000,
+      }),
+    );
+  });
+
+  it("las probabilidades observadas no se aplican solas, y al usarlas no se tocan las que no tienen base", async () => {
+    const etapa = (clave: string, usada: number, observada: number | null, n: number) => ({
+      etapa: clave, usada, observada, n, ganadas: 6, n_minimo: 10,
+    });
+    apiGet.mockResolvedValue(
+      cuadro({ probabilidades_etapa: [etapa("preparing", 35, 24, 25), etapa("submitted", 60, null, 8)] }),
+    );
+    fetchWithAuth.mockResolvedValue({ organization_id: 21, probabilidades_etapa: { identified: 5 } });
+    apiMutate.mockResolvedValue({ organization_id: 21 });
+    renderPage();
+
+    expect(await screen.findByText("Sin base (8/10)")).toBeTruthy();
+    expect(apiMutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Usar las de tu histórico" }));
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
+        probabilidades_etapa: { identified: 5, preparing: 24 },
+      }),
+    );
+  });
+
+  it("cuenta aparte lo que no ganó nadie y lo que se dejó a medias", async () => {
+    apiGet.mockResolvedValue(
+      cuadro({ perdidas: 2, desiertas: 3, retiradas: 6, retiradas_por_motivo: [{ motivo: "sin_capacidad", n: 6, pct: 1 }] }),
+    );
+    renderPage();
+
+    expect(await screen.findByText(/Otras 3 quedaron desiertas o se anularon/)).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Retiradas por motivo" }).textContent).toContain("Sin capacidad");
+  });
+
+  it("con dos bandas que no se distinguen no dice que falten cierres ni que ordene bien", async () => {
+    const banda = (nombre: string, ganadas: number) => ({
+      banda: nombre, abiertas: 10, resueltas: 10, ganadas, perdidas: 10 - ganadas, precision: ganadas / 10, suficiente: true,
+    });
+    apiGet.mockResolvedValue(
+      cuadro({
+        radar_ordena_bien: null,
+        radar_quality: { minimo_por_banda: 5, pursuits_con_banda: 20, pursuits_total: 20, bandas: [banda("Caliente", 6), banda("Tibia", 5)] },
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText(/puede ser azar/)).toBeTruthy();
+    expect(screen.queryByText(/hacen falta al menos dos bandas/)).toBeNull();
   });
 
   it("con base en el histórico pero no en el periodo ofrece el histórico", async () => {
@@ -325,15 +431,25 @@ describe("Dirección › otras vistas", () => {
       total_abiertas: 3,
       truncado: false,
       responsables: [
-        { user_id: 1, nombre: "Ana López", abiertas: 3, presentadas: 1, plazos_proximos: 1, plazos_vencidos: 0, sin_proxima_accion: 2, acciones_vencidas: 0 },
-        { user_id: 2, nombre: "Luis Pérez", abiertas: 0, presentadas: 0, plazos_proximos: 0, plazos_vencidos: 0, sin_proxima_accion: 0, acciones_vencidas: 0 },
+        { user_id: 1, nombre: "Ana López", abiertas: 3, presentadas: 1, importe_en_preparacion_eur: 250000, sin_importe: 1, plazos_proximos: 1, plazos_vencidos: 4, sin_proxima_accion: 2, acciones_vencidas: 0 },
+        { user_id: 2, nombre: "Luis Pérez", abiertas: 0, presentadas: 0, importe_en_preparacion_eur: 0, sin_importe: 0, plazos_proximos: 0, plazos_vencidos: 0, sin_proxima_accion: 0, acciones_vencidas: 0 },
+        { user_id: null, nombre: null, abiertas: 1, presentadas: 0, importe_en_preparacion_eur: 0, sin_importe: 1, plazos_proximos: 0, plazos_vencidos: 0, sin_proxima_accion: 1, acciones_vencidas: 1 },
       ],
     });
     renderPage();
 
     expect(await screen.findByText("Ana López")).toBeTruthy();
     expect(screen.getByText("Luis Pérez")).toBeTruthy();
-    expect(screen.getByText("Plazo en 14 días")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Plazo en 14 días" })).toBeTruthy();
+    // Cada aviso abre en el tablero las oportunidades que cuenta.
+    const enlace = (nombre: string) => screen.getByRole("link", { name: nombre }).getAttribute("href");
+    expect(enlace("Ana López")).toBe("/oportunidades?responsable=1");
+    expect(enlace("1: plazo en 14 días, Ana López")).toBe("/oportunidades?responsable=1&plazo=14d");
+    expect(enlace("4: plazo vencido, Ana López")).toBe("/oportunidades?responsable=1&plazo=vencido");
+    expect(enlace("2: sin próxima acción, Ana López")).toBe("/oportunidades?responsable=1&accion=sin_accion");
+    expect(enlace("1: acción vencida, Sin responsable")).toBe("/oportunidades?responsable=ninguno&accion=vencida");
+    // Y dice cuánto importe hay encima de la mesa, no sólo cuántas.
+    expect(screen.getByText(/250/)).toBeTruthy();
     expect(llamadasA("/api/v1/pursuits/direccion/carga")[0][1]).toEqual({
       params: { query: { organization_id: 21 } },
     });

@@ -1,0 +1,119 @@
+/**
+ * El cuadro de Dirección como CSV, para llevarlo a comité.
+ *
+ * Lleva **las cifras que ha mandado la API** para el periodo que se está viendo,
+ * con su `n` y su margen: no recalcula nada (ADR-014). Una fila por cifra, para
+ * que se pueda filtrar y pegar en una hoja. Los porcentajes van en puntos.
+ */
+import type { Schemas } from "@/lib/api-types";
+import { csvBlob, descargarBlob } from "@/lib/export";
+import { etiquetaMotivo } from "@/lib/motivos-perdida";
+import { etiquetaEtapa } from "@/lib/pipeline-ponderado";
+import { diaISO } from "@/lib/utils";
+
+type Cuadro = Schemas["CuadroDireccion"];
+type Celda = string | number | null | undefined;
+
+const CABECERA = [
+  "seccion",
+  "concepto",
+  "valor",
+  "unidad",
+  "n",
+  "valor_hace_un_año",
+  "n_hace_un_año",
+  "margen_bajo",
+  "margen_alto",
+  "nota",
+];
+
+const UNIDAD = { eur: "€", dias: "días", pct: "%" } as const;
+
+const puntos = (fraccion: number | null | undefined): number | null =>
+  fraccion == null ? null : Math.round(fraccion * 1000) / 10;
+
+/** Las filas del CSV, con la cabecera. */
+export function filasDelCuadro(cuadro: Cuadro): Celda[][] {
+  const filas: Celda[][] = [CABECERA];
+  const fila = (
+    seccion: string,
+    concepto: string,
+    valor: Celda,
+    unidad: string,
+    resto: { n?: number; antes?: Celda; nAntes?: Celda; bajo?: Celda; alto?: Celda; nota?: Celda } = {},
+  ) =>
+    filas.push([
+      seccion,
+      concepto,
+      valor,
+      unidad,
+      resto.n,
+      resto.antes,
+      resto.nAntes,
+      resto.bajo,
+      resto.alto,
+      resto.nota,
+    ]);
+
+  fila("Periodo", "Desde", cuadro.periodo_desde ? diaISO(new Date(cuadro.periodo_desde)) : "histórico", "fecha");
+  fila("Periodo", "Hasta", diaISO(cuadro.periodo_hasta ? new Date(cuadro.periodo_hasta) : undefined), "fecha");
+
+  for (const tarjeta of cuadro.tarjetas ?? []) {
+    const cifra = (valor: number | null | undefined) => (tarjeta.unidad === "pct" ? puntos(valor) : valor);
+    fila("Cifras", tarjeta.etiqueta, cifra(tarjeta.valor), UNIDAD[tarjeta.unidad], {
+      n: tarjeta.n,
+      antes: cifra(tarjeta.anterior),
+      nAntes: tarjeta.n_anterior,
+      nota: tarjeta.nota,
+    });
+  }
+
+  const { objetivo } = cuadro;
+  if (objetivo) {
+    const seccion = `Objetivo de ${objetivo.anio}`;
+    fila(seccion, "Objetivo", objetivo.objetivo_eur, "€");
+    fila(seccion, "Ganado", objetivo.ganado_eur, "€");
+    fila(seccion, "Previsto con el pipeline abierto, ponderado", objetivo.previsto_eur, "€");
+    fila(seccion, "Falta", objetivo.falta_eur, "€");
+  }
+
+  for (const corte of cuadro.cortes ?? []) {
+    for (const linea of [...(corte.filas ?? []), ...(corte.filas_sin_base ?? [])]) {
+      fila(`Tasa de éxito por ${corte.titulo.toLowerCase()}`, linea.etiqueta ?? linea.clave, puntos(linea.valor), "%", {
+        n: linea.n,
+        bajo: puntos(linea.intervalo_bajo),
+        alto: puntos(linea.intervalo_alto),
+        nota: linea.valor == null ? `Sin base: menos de ${cuadro.n_minimo} cierres` : null,
+      });
+    }
+  }
+
+  for (const motivo of cuadro.perdidas_por_motivo ?? []) {
+    fila("Pérdidas por motivo", etiquetaMotivo(motivo.motivo), puntos(motivo.pct), "%", { n: motivo.n });
+  }
+  for (const motivo of cuadro.retiradas_por_motivo ?? []) {
+    fila("Retiradas por motivo", etiquetaMotivo(motivo.motivo), puntos(motivo.pct), "%", { n: motivo.n });
+  }
+  fila("Cierres", "Pérdidas", cuadro.perdidas, "oportunidades");
+  fila("Cierres", "Desiertas o anuladas", cuadro.desiertas, "oportunidades");
+  fila("Cierres", "Retiradas", cuadro.retiradas, "oportunidades");
+  fila("Cierres", "Presentadas sin resultado, hoy", cuadro.pendientes_resultado, "oportunidades");
+
+  for (const banda of cuadro.radar_quality?.bandas ?? []) {
+    fila("Precisión del Radar", banda.banda, puntos(banda.precision), "%", {
+      n: banda.resueltas,
+      nota: banda.precision == null ? "Sin base" : null,
+    });
+  }
+  for (const etapa of cuadro.probabilidades_etapa ?? []) {
+    fila("Probabilidad por etapa", etiquetaEtapa(etapa.etapa), etapa.usada, "%", {
+      n: etapa.n,
+      nota: etapa.observada != null ? `Histórico: ${etapa.observada} %` : "Histórico sin base",
+    });
+  }
+  return filas;
+}
+
+export function exportarCuadro(cuadro: Cuadro): void {
+  descargarBlob(`direccion_${diaISO()}.csv`, csvBlob(filasDelCuadro(cuadro)), "direccion");
+}

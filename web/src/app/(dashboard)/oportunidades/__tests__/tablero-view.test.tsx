@@ -11,8 +11,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
+import type { Pursuit } from "@/hooks/use-pursuits";
+import { DialogoCierreTablero } from "../_components/dialogo-cierre";
 import TableroView from "../_components/tablero-view";
-import { FILTROS_VACIOS, TOPE_TABLERO, type FiltrosTablero } from "../_lib/filtros-tablero";
+import { FILTROS_VACIOS, SIN_RESPONSABLE, TOPE_TABLERO, type FiltrosTablero } from "../_lib/filtros-tablero";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/hooks/use-organization", async (importOriginal) => {
@@ -97,7 +99,7 @@ afterEach(() => {
 describe("TableroView", () => {
   it("pide los filtros al servidor en vez de filtrar la página en el navegador", async () => {
     const fetchMock = servir({ items: [oportunidad(1, "Soporte SAP de nóminas")], total: 1 });
-    montar({ q: "nóminas", etiqueta: "4", responsable: "5", plazo: "7d" });
+    montar({ q: "nóminas", etiqueta: "4", responsable: "5", plazo: "7d", accion: "vencida" });
 
     await waitFor(() => expect(peticionesDelListado(fetchMock).length).toBeGreaterThan(0));
     const params = peticionesDelListado(fetchMock).at(-1)!;
@@ -105,8 +107,19 @@ describe("TableroView", () => {
     expect(params.get("etiqueta")).toBe("4");
     expect(params.get("responsible_user_id")).toBe("5");
     expect(params.get("plazo")).toBe("7d");
+    expect(params.get("accion")).toBe("vencida");
     expect(params.get("limit")).toBe(String(TOPE_TABLERO));
     expect(params.get("organization_id")).toBe("7");
+  });
+
+  it("«sin responsable» se pide como tal, no como un usuario", async () => {
+    const fetchMock = servir({ items: [oportunidad(1, "Soporte SAP")], total: 1 });
+    montar({ ...FILTROS_VACIOS, responsable: SIN_RESPONSABLE });
+
+    await waitFor(() => expect(peticionesDelListado(fetchMock).length).toBeGreaterThan(0));
+    const params = peticionesDelListado(fetchMock).at(-1)!;
+    expect(params.get("sin_responsable")).toBe("true");
+    expect(params.has("responsible_user_id")).toBe(false);
   });
 
   it("con filtros dice cuántas casan, que la tira es de toda la organización y qué cuenta el plazo", async () => {
@@ -154,5 +167,40 @@ describe("TableroView", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Quitar filtros" }));
     expect(onLimpiar).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Todavía no hay oportunidades")).not.toBeInTheDocument();
+  });
+});
+
+describe("DialogoCierreTablero", () => {
+  const fila = {
+    ...oportunidad(9, "Gestión documental"),
+    status: "submitted",
+    submitted_at: "2026-05-04T10:00:00Z",
+  } as unknown as Pursuit;
+
+  function abrir(detalle: () => Promise<Response>) {
+    vi.stubGlobal("fetch", vi.fn(detalle));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <DialogoCierreTablero pursuit={fila} onCancelar={vi.fn()} onConfirmar={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ganada" }));
+    fireEvent.change(screen.getByLabelText("Importe adjudicado (€)"), { target: { value: "1000" } });
+  }
+
+  it("la fila del listado no trae la adjudicación: la busca y propone su fecha", async () => {
+    abrir(() =>
+      Promise.resolve(jsonResponse({ ...fila, adjudicacion: { fecha_adjudicacion: "2026-06-15" } })),
+    );
+    // Hasta saberlo no se confirma con la fecha de hoy.
+    expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();
+    await waitFor(() => expect(screen.getByLabelText("Resuelta el")).toHaveValue("2026-06-15"));
+    expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeEnabled();
+  });
+
+  it("si no se puede leer, deja cerrar con la fecha a mano", async () => {
+    abrir(() => Promise.reject(new Error("sin red")));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeEnabled());
   });
 });

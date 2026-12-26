@@ -165,6 +165,8 @@ export const probabilidadesEtapa = esquemaDeDto("OrganizationSettings")(
     "importe_max",
     "tipos_organo",
     "procedimientos_excluidos",
+    // Se fija en Dirección, junto a la cifra que se compara con él.
+    "objetivo_anual_eur",
   ],
 );
 
@@ -208,6 +210,10 @@ export const oportunidad = esquemaDeDto("PursuitUpdate")(
     // vive en `errorDeCierre` (lib/motivos-perdida.ts), que el editor aplica
     // al guardar.
     outcome_reason_code: z.union([z.enum(CODIGOS_MOTIVO_CIERRE), z.literal("")]),
+    // `AAAA-MM-DD` o vacío. Que no sean futuras ni estén cambiadas de orden cruza
+    // campos y vive en `errorDeFechas` (lib/fechas-cierre.ts).
+    fecha_presentacion: z.string(),
+    fecha_cierre: z.string(),
   },
   // `expected_version` sale de la versión cargada, no de un campo; la próxima
   // acción no se edita en este formulario, y la fila del acta se confirma en la

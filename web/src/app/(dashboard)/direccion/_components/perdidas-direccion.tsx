@@ -17,25 +17,37 @@ import { formatNumber } from "@/lib/utils";
 
 type Cuadro = Schemas["CuadroDireccion"];
 
-function RepartoMotivos({ cuadro }: { cuadro: Cuadro }) {
-  const filas = cuadro.perdidas_por_motivo ?? [];
+function RepartoMotivos({
+  filas,
+  total,
+  minimo,
+  unidad,
+  barra,
+}: {
+  filas: NonNullable<Cuadro["perdidas_por_motivo"]>;
+  total: number;
+  minimo: number;
+  unidad: "pérdidas" | "retiradas";
+  /** Clase del relleno de la barra. */
+  barra: string;
+}) {
   if (filas.length === 0) {
     return (
       <p role="status" className="text-tf-meta leading-normal text-muted-foreground">
-        El reparto se publica a partir de {cuadro.perdidas_n_minimo} pérdidas; en este periodo hay{" "}
-        {formatNumber(cuadro.perdidas ?? 0)}. Con menos, el porcentaje diría más del azar que del motivo.
+        El reparto se publica a partir de {minimo} {unidad}; en este periodo hay {formatNumber(total)}. Con
+        menos, el porcentaje diría más del azar que del motivo.
       </p>
     );
   }
   return (
-    <ul className="space-y-1.5" aria-label="Pérdidas por motivo">
+    <ul className="space-y-1.5" aria-label={unidad === "pérdidas" ? "Pérdidas por motivo" : "Retiradas por motivo"}>
       {filas.map((fila) => (
         <li key={fila.motivo} className="grid grid-cols-[minmax(0,9rem)_1fr_80px] items-center gap-3">
           <span className="truncate text-tf-meta">{etiquetaMotivo(fila.motivo)}</span>
           <svg className="h-3 w-full" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
             <rect className="fill-secondary/60" width="100" height="1" />
             <rect
-              className={fila.motivo === "sin_codificar" ? "fill-muted-foreground/40" : "fill-destructive/60"}
+              className={fila.motivo === "sin_codificar" ? "fill-muted-foreground/40" : barra}
               height="1"
               width={Math.max(1, fila.pct * 100)}
             />
@@ -73,12 +85,43 @@ function SinMotivo({ cuadro }: { cuadro: Cuadro }) {
   );
 }
 
+/** Las que se dejaron a medias: también son trabajo hecho, y no salen en la tasa de éxito. */
+function Retiradas({ cuadro }: { cuadro: Cuadro }) {
+  if (cuadro.retiradas === 0) return null;
+  return (
+    <div className="mt-4 border-t border-divider-subtle pt-3">
+      <SectionTitle hint={`${formatNumber(cuadro.retiradas)} en el periodo`}>Por qué nos retiramos</SectionTitle>
+      <RepartoMotivos
+        filas={cuadro.retiradas_por_motivo ?? []}
+        total={cuadro.retiradas}
+        minimo={cuadro.perdidas_n_minimo}
+        unidad="retiradas"
+        barra="fill-muted-foreground/60"
+      />
+    </div>
+  );
+}
+
 export function PerdidasDireccion({ cuadro }: { cuadro: Cuadro }) {
   return (
     <Panel>
       <PanelTitle as="h2" title="Por qué perdemos" hint="Pérdidas cerradas en el periodo" />
-      <RepartoMotivos cuadro={cuadro} />
+      <RepartoMotivos
+        filas={cuadro.perdidas_por_motivo ?? []}
+        total={cuadro.perdidas}
+        minimo={cuadro.perdidas_n_minimo}
+        unidad="pérdidas"
+        barra="fill-destructive/60"
+      />
+      {cuadro.desiertas > 0 ? (
+        <p className="mt-3 text-tf-meta text-muted-foreground">
+          {cuadro.desiertas === 1
+            ? "Otra quedó desierta o se anuló: no la ganó nadie, así que no cuenta como pérdida."
+            : `Otras ${formatNumber(cuadro.desiertas)} quedaron desiertas o se anularon: no las ganó nadie, así que no cuentan como pérdida.`}
+        </p>
+      ) : null}
       <SinMotivo cuadro={cuadro} />
+      <Retiradas cuadro={cuadro} />
     </Panel>
   );
 }

@@ -45,11 +45,17 @@ export function formatoDelta(unidad: Tarjeta["unidad"], delta: number): string {
 
 export type TonoDelta = "mejor" | "peor" | "igual";
 
-/** Si la diferencia es buena o mala lo dice `mejor_si`, no la clave de la tarjeta. */
-export function tonoDelta(tarjeta: Pick<Tarjeta, "delta" | "mejor_si">): TonoDelta | null {
+/**
+ * Si la diferencia es buena o mala lo dice `mejor_si`, no la clave de la
+ * tarjeta. Una que no se distingue del azar (`delta_concluyente: false`) no es
+ * ni lo uno ni lo otro: no lleva color.
+ */
+export function tonoDelta(
+  tarjeta: Pick<Tarjeta, "delta" | "mejor_si" | "delta_concluyente">,
+): TonoDelta | null {
   const delta = tarjeta.delta;
   if (delta == null) return null;
-  if (delta === 0) return "igual";
+  if (delta === 0 || tarjeta.delta_concluyente === false) return "igual";
   const sube = delta > 0;
   return sube === ((tarjeta.mejor_si ?? "sube") === "sube") ? "mejor" : "peor";
 }
@@ -65,7 +71,11 @@ export function lineaComparacion(tarjeta: Tarjeta): string | null {
     return `Hace un año, sin base (n = ${formatNumber(tarjeta.n_anterior)}).`;
   }
   const frente = `frente a ${formatoCorto(tarjeta.unidad, tarjeta.anterior)} hace un año`;
-  return tarjeta.delta != null ? `${formatoDelta(tarjeta.unidad, tarjeta.delta)} ${frente}` : frente;
+  if (tarjeta.delta == null) return frente;
+  const linea = `${formatoDelta(tarjeta.unidad, tarjeta.delta)} ${frente}`;
+  return tarjeta.delta_concluyente === false && tarjeta.delta !== 0
+    ? `${linea}; con estos cierres puede ser azar`
+    : linea;
 }
 
 /** `0,23–0,88` → «23–88 %». */

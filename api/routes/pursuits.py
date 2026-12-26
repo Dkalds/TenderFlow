@@ -202,6 +202,7 @@ from shared.dto import (
     PursuitCommentOut,
     PursuitCreate,
     PursuitDetail,
+    PursuitFiltroAccion,
     PursuitListResponse,
     PursuitMetrics,
     PursuitPlazo,
@@ -319,9 +320,19 @@ async def get_pursuits(
         default=None,
         description=(
             "Plazo de presentación del expediente, sobre oportunidades abiertas y "
-            "sin presentar: `vencido` (el día ya pasó), `7d` o `30d` (vence de hoy "
-            "a dentro de N días, inclusive)."
+            "sin presentar: `vencido` (el día ya pasó), `7d`, `14d` o `30d` (vence "
+            "de hoy a dentro de N días, inclusive)."
         ),
+    ),
+    accion: PursuitFiltroAccion | None = Query(
+        default=None,
+        description=(
+            "Próxima acción, sobre oportunidades abiertas y sin presentar: "
+            "`sin_accion` (nadie la ha puesto) o `vencida` (su fecha ya pasó)."
+        ),
+    ),
+    sin_responsable: bool = Query(
+        default=False, description="Sólo oportunidades sin responsable asignado."
     ),
     licitacion_id: str | None = Query(
         default=None,
@@ -347,6 +358,8 @@ async def get_pursuits(
             q=q,
             etiqueta_id=etiqueta,
             plazo=plazo,
+            accion=accion,
+            sin_responsable=sin_responsable,
             licitacion_id=licitacion_id,
             limit=page.limit,
             offset=page.offset,

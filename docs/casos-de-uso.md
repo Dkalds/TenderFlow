@@ -275,7 +275,12 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** dirección. **Dónde:** `/direccion`.
 - Ve la carga por persona y la actividad reciente de las oportunidades de la
-  organización.
+  organización; cada aviso de la carga abre en el tablero las que cuenta.
+- Ve el resultado del periodo sin contar como pérdida lo que no ganó nadie, y
+  se lo lleva en CSV.
+- Fija el objetivo del año y ve cuánto lleva, cuánto prevé el pipeline y cuánto
+  falta; decide si el valor ponderado usa las probabilidades de su histórico.
+- Con pocos cierres registrados ve los contratos publicados a su NIF.
 
 ### CU-25 — Proteger mi cuenta con la verificación en dos pasos
 
@@ -317,9 +322,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   `/oportunidades`.
 - Filtra los expedientes por una etiqueta de su organización y obtiene todos
   los etiquetados, con su total, no solo los de la página cargada.
-- En el tablero filtra por texto, etiqueta, responsable y plazo de
-  presentación —vencido, 7 días, 30 días— sobre todas las oportunidades.
-- El plazo cuenta solo en las oportunidades abiertas y sin presentar, igual
+- En el tablero filtra por texto, etiqueta, responsable —o sin él—, próxima
+  acción —sin ella o vencida— y plazo de presentación —vencido, 7, 14 o 30
+  días— sobre todas las oportunidades. Salvo el texto, los filtros van en la
+  URL y se comparten con ella.
+- El plazo y la próxima acción cuentan solo en las oportunidades abiertas y sin presentar, igual
   que en Dirección.
 
 ### CU-29 — Enterarme de lo que me concierne desde la campana
@@ -559,7 +566,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | — | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
 | **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) | — |
-| **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
+| **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
 | **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [seguridad-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/seguridad-view.test.tsx)<br>[space-views.test.ts](../web/src/lib/__tests__/space-views.test.ts) |
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |
 | **CU-27** Guardar la propuesta del equipo en la oportunidad | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) (x2) | — | [adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx) |

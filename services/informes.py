@@ -94,6 +94,8 @@ class InformeSemanal:
     nuevas: int = 0
     ganadas: int = 0
     perdidas: int = 0
+    #: Cerradas que no ganó nadie: el órgano las declaró desiertas o las anuló.
+    desiertas: int = 0
     importe_ganado: float = 0.0
     vencimientos: list[Vencimiento] = field(default_factory=list)
 
@@ -109,12 +111,16 @@ class InformeSemanal:
             and self.nuevas == 0
             and self.ganadas == 0
             and self.perdidas == 0
+            and self.desiertas == 0
             and not self.vencimientos
         )
 
     @property
     def universo(self) -> str:
-        return f"Oportunidades de la organización {self.organization_id}, todas las fuentes."
+        return (
+            f"Oportunidades de la organización {self.organization_id}, todas las fuentes. "
+            "Los cierres cuentan el día en que se registran."
+        )
 
     @property
     def ventana(self) -> str:
@@ -152,6 +158,7 @@ def construir(
 ) -> InformeSemanal:
     """Arma el informe leyendo las mismas consultas que la pantalla."""
     from db.repositories.pursuits import PursuitRepository
+    from services.pursuits import sin_adjudicatario
 
     instante = (ahora or datetime.now(UTC)).astimezone(UTC)
     # Días **completos**: la ventana acaba ayer, no hoy.
@@ -173,6 +180,7 @@ def construir(
     # `identified_at` contaría sólo las oportunidades nacidas esta semana y
     # daría un pipeline mucho menor del que el equipo tiene delante.
     filas = repo.metric_rows(organization_id)
+    registros = repo.registro_de_cierres(organization_id)
 
     informe = InformeSemanal(
         organization_id=organization_id,
@@ -191,13 +199,18 @@ def construir(
         if identificada is not None and desde <= identificada <= hasta:
             informe.nuevas += 1
 
-        cerrada = _fecha(fila.get("closed_at"))
+        # El día en que se registró, no el del cierre: una adjudicación de hace un
+        # mes apuntada ayer no estaba en el informe de entonces, y por su fecha
+        # tampoco entraría en este ni en ninguno.
+        cerrada = _fecha(registros.get(int(fila["pursuit_id"])) or fila.get("closed_at"))
         if cerrada is None or not (desde <= cerrada <= hasta):
             continue
         resultado = str(fila.get("outcome") or "")
         if resultado == "won":
             informe.ganadas += 1
             informe.importe_ganado += float(fila.get("awarded_amount_eur") or 0.0)
+        elif sin_adjudicatario(fila):
+            informe.desiertas += 1
         elif resultado == "lost":
             informe.perdidas += 1
 
@@ -327,6 +340,7 @@ def render_html(informe: InformeSemanal, *, url_baja: str | None = None) -> str:
         f"<p><b>{informe.abiertas}</b> oportunidades abiertas · "
         f"<b>{informe.nuevas}</b> nuevas esta semana · "
         f"<b>{informe.ganadas}</b> ganadas · <b>{informe.perdidas}</b> perdidas"
+        + (f" · <b>{informe.desiertas}</b> desiertas o anuladas" if informe.desiertas else "")
         + (
             # `_importe` de `email_digest`: separador de miles español, que
             # es la convención del resto del correo del producto. Tener aquí
@@ -361,7 +375,8 @@ def render_pdf(informe: InformeSemanal) -> bytes:
         subtitulo=f"{informe.universo} {informe.ventana} Dato a {informe.fecha_dato}.",
         pie=(
             f"Resumen: {informe.abiertas} abiertas · {informe.nuevas} nuevas · "
-            f"{informe.ganadas} ganadas · {informe.perdidas} perdidas."
+            f"{informe.ganadas} ganadas · {informe.perdidas} perdidas"
+            + (f" · {informe.desiertas} desiertas o anuladas." if informe.desiertas else ".")
         ),
     )
 

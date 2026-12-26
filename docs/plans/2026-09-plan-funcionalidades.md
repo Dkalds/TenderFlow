@@ -790,6 +790,23 @@ aceptación, que hasta ahora era siempre el histórico:
   enumerados del `payload_json`), agrupada por día y con la persona en
   `?persona=`. Ya no espera al cuadro ni cae con él.
 
+**Estado (2026-12-26, revisión de las cifras de Dirección).**
+
+- **Lo que no ganó nadie no es una pérdida**: desiertas y anuladas salen del
+  denominador de la tasa de éxito y se cuentan aparte (`desiertas`), igual que
+  las retiradas y su reparto por motivo.
+- **Cortes**: una licitación con varias tecnologías cuenta en cada una
+  (`filas_solapadas`) y los órganos se agrupan por su maestro.
+- **Valor ponderado**: precio ofertado si lo hay y, si no, el de licitación; no
+  entran las que siguen sin presentar con el plazo pasado
+  (`pipeline_plazo_vencido`).
+- **Azar**: `delta_concluyente` y `radar_ordena_bien` quedan en duda cuando los
+  cierres no bastan para distinguir la diferencia.
+- **Fechas reales**: el cierre propone la adjudicación publicada y las dos
+  fechas se corrigen también después de cerrar.
+- **Objetivo anual**, probabilidades observadas por etapa e historial público
+  por NIF (`services/direccion_prevision.py`).
+
 #### F4.3 Cartera de contratos en ejecución — P0
 
 **Para quién.** El incumbente que quiere seguir siéndolo. **Qué.** Las

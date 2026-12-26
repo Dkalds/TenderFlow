@@ -78,6 +78,9 @@ const CAMPO_LEGIBLE: Record<string, string> = {
   outcome_reason_code: "Motivo del cierre",
   next_action: "Próxima acción",
   next_action_due: "Fecha de la próxima acción",
+  // Solo están en el ledger cuando alguien las puso a mano.
+  submitted_at: "Presentada el",
+  closed_at: "Resuelta el",
 };
 
 const DECISIONES: readonly string[] = ["pending", "go", "no_go"];
@@ -129,6 +132,9 @@ function valorLegible(campo: string, valor: unknown, miembros: readonly ActorCon
   }
   if (campo === "responsible_user_id" && typeof valor === "number") {
     return nombreDe(valor, miembros);
+  }
+  if ((campo === "submitted_at" || campo === "closed_at") && typeof valor === "string") {
+    return formatDate(valor);
   }
   if (typeof valor === "number" || typeof valor === "string") return String(valor);
   return EMPTY;

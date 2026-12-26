@@ -46,19 +46,34 @@ from __future__ import annotations
 
 import json
 import math
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from itertools import pairwise
+from itertools import combinations
 from statistics import median
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from db.repositories.base import csv_values
+from db.repositories.competencia_esperada import adjudicaciones_propias_desde
+from db.repositories.organization_nifs import OrganizationNifRepository
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import MetricRow, PursuitRepository
+from db.sql_fragments import plegar_organo
 from observability.logging import get_logger
+from services.direccion_prevision import (
+    ANIOS_HISTORIAL,
+    MUESTRA_HISTORIAL,
+    HistorialPublico,
+    ObjetivoAnual,
+    ProbabilidadEtapa,
+    construir_historial,
+    objetivo_anual,
+    probabilidades_observadas,
+)
 from services.organizations import (
     OrganizationPermissionError,
     ajustes_guardados,
@@ -67,14 +82,22 @@ from services.organizations import (
 from services.pursuits import (
     MINIMO_PERDIDAS_POR_MOTIVO,
     SIN_CODIFICAR,
+    PipelinePonderado,
     PursuitValidationError,
     _perdidas_por_motivo,
     _valor_ponderado,
     calcular_radar_quality,
+    es_perdida,
+    sin_adjudicatario,
 )
-from shared.dates import a_fecha
+from shared.dates import a_fecha, hoy_peninsular
 from shared.dates import instante_utc as _utc
-from shared.dto import OrganizationSettings, PerdidaPorMotivo, RadarQuality
+from shared.dto import (
+    OrganizationSettings,
+    PerdidaPorMotivo,
+    RadarBandaCalidad,
+    RadarQuality,
+)
 from shared.procedimientos import etiqueta_procedimiento
 
 log = get_logger(__name__)
@@ -206,12 +229,14 @@ def _cerradas(filas: Sequence[MetricRow], ventana: Ventana) -> list[MetricRow]:
     """Ganadas y perdidas con el cierre dentro de la ventana.
 
     Las retiradas (``cancelled``) no son un resultado: no dicen quién habría
-    ganado, y en una tasa de éxito bajarían el denominador sin motivo.
+    ganado, y en una tasa de éxito bajarían el denominador sin motivo. Las
+    desiertas o anuladas tampoco: no las ganó nadie.
     """
     return [
         fila
         for fila in filas
-        if fila.get("outcome") in ("won", "lost") and ventana.contiene(_utc(fila.get("closed_at")))
+        if (fila.get("outcome") == "won" or es_perdida(fila))
+        and ventana.contiene(_utc(fila.get("closed_at")))
     ]
 
 
@@ -252,6 +277,10 @@ class TarjetaMetrica(BaseModel):
     #: `valor - anterior`, en la unidad de la tarjeta (en `pct`, en fracción:
     #: 0,05 son cinco puntos). Sólo cuando las dos cifras están publicadas.
     delta: float | None = None
+    #: ¿La diferencia se distingue del azar al 95 %? `False` = puede no ser
+    #: ninguna, y la pantalla no la pinta como mejora ni como retroceso. `None`
+    #: donde la pregunta no aplica: un importe es una suma, no una muestra.
+    delta_concluyente: bool | None = None
 
 
 class CorteMetrica(BaseModel):
@@ -286,8 +315,11 @@ class CorteDireccion(BaseModel):
     #: haya un órgano con tres cierres es información —dice dónde el equipo
     #: está empezando—, pero no es una tasa.
     filas_sin_base: list[CorteMetrica] = Field(default_factory=list)
-    #: Cierres que suman las filas sin base.
+    #: Cierres distintos que hay en las filas sin base.
     cierres_sin_base: int = Field(default=0, ge=0)
+    #: `True` cuando algún cierre cuenta en más de una fila (un contrato de SAP
+    #: y desarrollo está en las dos tecnologías): las filas no suman el total.
+    filas_solapadas: bool = False
     #: Tasa de éxito de la organización en la ventana: la línea de referencia.
     #: `None` por debajo del mínimo global.
     media: float | None = Field(default=None, ge=0, le=1)
@@ -348,6 +380,13 @@ class CuadroDireccion(BaseModel):
     perdidas: int = Field(default=0, ge=0)
     perdidas_sin_motivo: int = Field(default=0, ge=0)
     perdidas_sin_motivo_muestra: list[OportunidadPendiente] = Field(default_factory=list)
+    #: Cerradas en la ventana que no ganó nadie (desiertas o anuladas). Fuera
+    #: de `perdidas`, de la tasa, del ciclo y de los cortes.
+    desiertas: int = Field(default=0, ge=0)
+    #: Retiradas en la ventana y por qué, con el mismo mínimo que las pérdidas:
+    #: a qué se renuncia también es una decisión de dirección.
+    retiradas: int = Field(default=0, ge=0)
+    retiradas_por_motivo: list[PerdidaPorMotivo] = Field(default_factory=list)
     #: Presentadas hoy sin resultado registrado. Foto de hoy, sin ventana: es
     #: lo que hay que registrar para que esta pantalla tenga base.
     pendientes_resultado: int = Field(default=0, ge=0)
@@ -356,9 +395,10 @@ class CuadroDireccion(BaseModel):
     #: **abiertas** en la ventana (cohorte, como en Rendimiento). `None` cuando
     #: ninguna lleva banda sellada: no se midió, no «acierta el 0 %».
     radar_quality: RadarQuality | None = None
-    #: ¿La precisión baja de banda en banda? `True` si, entre las bandas con
-    #: base, ninguna supera a la que tiene por encima. `None` con menos de dos
-    #: bandas con base: con una sola no hay escalera que mirar.
+    #: ¿La precisión baja de banda en banda? `True` si la primera banda con base
+    #: gana más que la última; `False` si alguna de abajo gana más que una de
+    #: arriba, en los dos casos con una diferencia que no explica el azar.
+    #: `None` si no se distingue o si hay menos de dos bandas con base.
     radar_ordena_bien: bool | None = None
     #: Probabilidad por etapa con la que se ponderó el pipeline: son supuestos,
     #: y sin ellos la cifra no es reproducible (ADR-014).
@@ -368,6 +408,16 @@ class CuadroDireccion(BaseModel):
     prevision_trimestral: dict[str, float] = Field(default_factory=dict)
     #: Abiertas sin importe publicado: no entran en el valor ponderado.
     pipeline_sin_importe: int = Field(default=0, ge=0)
+    #: Sin presentar y con el plazo ya pasado: tampoco entran.
+    pipeline_plazo_vencido: int = Field(default=0, ge=0)
+    #: Año natural frente al objetivo. No depende del periodo de la pantalla.
+    objetivo: ObjetivoAnual | None = None
+    #: La probabilidad que se usa en cada etapa frente a la que se observa en
+    #: los cierres de la organización, en el orden del pipeline.
+    probabilidades_etapa: list[ProbabilidadEtapa] = Field(default_factory=list)
+    #: Lo que la organización ganó según las adjudicaciones publicadas. Sólo
+    #: mientras el histórico no llega a `n_minimo` cierres.
+    historial_publico: HistorialPublico | None = None
 
 
 @contextmanager
@@ -417,17 +467,113 @@ def intervalo_wilson(exitos: int, n: int, *, z: float = Z_INTERVALO) -> tuple[fl
     return max(0.0, centro - margen), min(1.0, centro + margen)
 
 
-def _clave_columna(columna: str) -> Callable[[MetricRow], str]:
-    def _clave(fila: MetricRow) -> str:
-        return str(fila.get(columna) or "").strip() or "sin clasificar"
+def diferencia_concluyente(exitos_a: int, n_a: int, exitos_b: int, n_b: int) -> bool:
+    """Si dos proporciones se distinguen al 95 % (intervalo de Newcombe sin el cero).
 
-    return _clave
+    Se construye con los dos intervalos de Wilson, así que hereda su buen
+    comportamiento con pocos casos. Comparar si los intervalos se solapan
+    sería más estricto de lo que dice el 95 %.
+    """
+    if n_a <= 0 or n_b <= 0:
+        return False
+    p_a, p_b = exitos_a / n_a, exitos_b / n_b
+    if p_a < p_b:
+        p_a, p_b = p_b, p_a
+        exitos_a, n_a, exitos_b, n_b = exitos_b, n_b, exitos_a, n_a
+    bajo_a, _ = intervalo_wilson(exitos_a, n_a)
+    _, alto_b = intervalo_wilson(exitos_b, n_b)
+    return (p_a - p_b) > math.hypot(p_a - bajo_a, alto_b - p_b)
+
+
+def desplazamiento_concluyente(a: Sequence[float], b: Sequence[float]) -> bool:
+    """Si dos muestras de duraciones se distinguen al 95 % (Mann-Whitney).
+
+    Por rangos y no por medias, por lo mismo que la tarjeta publica la
+    mediana: una oportunidad olvidada un año no puede decidir el resultado.
+    Aproximación normal con corrección de empates y de continuidad.
+    """
+    n, m = len(a), len(b)
+    if not n or not m:
+        return False
+    u = sum((x > y) + 0.5 * (x == y) for x in a for y in b)
+    total = n + m
+    empates = sum(t**3 - t for t in Counter([*a, *b]).values())
+    varianza = n * m / 12 * ((total + 1) - empates / (total * (total - 1)))
+    if varianza <= 0:
+        return False
+    return (abs(u - n * m / 2) - 0.5) / math.sqrt(varianza) > Z_INTERVALO
+
+
+SIN_CLASIFICAR = "sin clasificar"
+
+#: Cómo se clasifica una fila en un corte: una clave, o varias cuando el cierre
+#: cuenta en más de una fila.
+Clasificador = Callable[[MetricRow], str | Sequence[str]]
+
+
+def _claves_de(clave: str | Clasificador, fila: MetricRow) -> tuple[str, ...]:
+    if isinstance(clave, str):
+        return (str(fila.get(clave) or "").strip() or SIN_CLASIFICAR,)
+    resultado = clave(fila)
+    return (resultado,) if isinstance(resultado, str) else tuple(resultado)
+
+
+def _tecnologias(fila: MetricRow) -> tuple[str, ...]:
+    """Cada tecnología del expediente. La columna es una lista separada por comas.
+
+    Agrupar por el texto entero hacía de «SAP», «SAP,DESARROLLO» y
+    «DESARROLLO,SAP» tres filas, ninguna con base.
+    """
+    return tuple(dict.fromkeys(csv_values(fila.get("tender_tecnologia")))) or (SIN_CLASIFICAR,)
+
+
+def _clasificador_organo(filas: Sequence[MetricRow]) -> Clasificador:
+    """Agrupa por la identidad del órgano y la escribe con su nombre.
+
+    La identidad es ``organo_id`` del maestro (ADR-032) y, sin ella, el nombre
+    plegado. Una fila sin resolver que se escribe como otra resuelta es el
+    mismo órgano. Se publica el nombre canónico o, si no hay, la grafía más
+    repetida.
+    """
+    id_por_nombre: dict[str, int] = {}
+    for fila in filas:
+        plegado, organo_id = plegar_organo(fila.get("tender_organo")), fila.get("tender_organo_id")
+        if plegado and organo_id is not None:
+            id_por_nombre.setdefault(plegado, organo_id)
+
+    def identidad(fila: MetricRow) -> int | str | None:
+        organo_id = fila.get("tender_organo_id")
+        if organo_id is not None:
+            return organo_id
+        plegado = plegar_organo(fila.get("tender_organo"))
+        return id_por_nombre.get(plegado, plegado) if plegado else None
+
+    canonicos: dict[int | str, str] = {}
+    grafias: dict[int | str, Counter[str]] = {}
+    for fila in filas:
+        quien = identidad(fila)
+        if quien is None:
+            continue
+        if canonico := (fila.get("tender_organo_canonico") or "").strip():
+            canonicos[quien] = canonico
+        grafias.setdefault(quien, Counter())[(fila.get("tender_organo") or "").strip()] += 1
+
+    def clasificar(fila: MetricRow) -> str:
+        quien = identidad(fila)
+        if quien is None:
+            return SIN_CLASIFICAR
+        if quien in canonicos:
+            return canonicos[quien]
+        repetidas = grafias.get(quien) or Counter([str(quien)])
+        return min(repetidas, key=lambda g: (-repetidas[g], g)) or SIN_CLASIFICAR
+
+    return clasificar
 
 
 def corte_con_minimo(
     filas: Sequence[MetricRow],
     *,
-    clave: str | Callable[[MetricRow], str],
+    clave: str | Clasificador,
     ganadas: str = "won",
     perdidas: str = "lost",
     minimo: int = MINIMO_POR_CORTE,
@@ -436,7 +582,8 @@ def corte_con_minimo(
     """Win rate por ``clave``, con el mínimo aplicado **dentro**.
 
     ``clave`` es una columna de la fila o una función que la clasifica (el
-    tramo de importe no es una columna, es un rango sobre una).
+    tramo de importe no es una columna, es un rango sobre una). Si la función
+    devuelve varias claves, el cierre cuenta una vez en cada una.
 
     El corte se devuelve con ``valor=None`` en las celdas por debajo del
     mínimo, en vez de omitirlas. Omitirlas escondería que existe un órgano con
@@ -446,16 +593,16 @@ def corte_con_minimo(
     cuadro de mando, el informe semanal y el PDF, y un mínimo repartido entre
     tres consumidores es un mínimo que uno de los tres se salta.
     """
-    clasificar = _clave_columna(clave) if isinstance(clave, str) else clave
     agregados: dict[str, dict[str, int]] = {}
     for fila in filas:
         resultado = str(fila.get("outcome") or "")
         if resultado not in (ganadas, perdidas):
             continue
-        celda = agregados.setdefault(clasificar(fila), {"won": 0, "total": 0})
-        celda["total"] += 1
-        if resultado == ganadas:
-            celda["won"] += 1
+        for una in _claves_de(clave, fila):
+            celda = agregados.setdefault(una, {"won": 0, "total": 0})
+            celda["total"] += 1
+            if resultado == ganadas:
+                celda["won"] += 1
 
     cortes: list[CorteMetrica] = []
     for etiqueta, datos in agregados.items():
@@ -533,7 +680,7 @@ def corte_direccion(
     *,
     clave: ClaveCorte,
     titulo: str,
-    clasificar: str | Callable[[MetricRow], str],
+    clasificar: str | Clasificador,
     media: float | None,
     etiquetas: Mapping[str, str] | None = None,
     orden: Sequence[str] | None = None,
@@ -546,12 +693,15 @@ def corte_direccion(
         etiqueta = etiquetas.get(celda.clave) if etiquetas else None
         celda = celda.model_copy(update={"etiqueta": etiqueta, "posicion": _posicion(celda, media)})
         (con_base if celda.valor is not None else sin_base).append(celda)
+    escasas = {c.clave for c in sin_base}
+    claves = [_claves_de(clasificar, fila) for fila in filas]
     return CorteDireccion(
         clave=clave,
         titulo=titulo,
         filas=con_base,
         filas_sin_base=sin_base,
-        cierres_sin_base=sum(c.n for c in sin_base),
+        cierres_sin_base=sum(1 for propias in claves if escasas.intersection(propias)),
+        filas_solapadas=any(len(propias) > 1 for propias in claves),
         media=media,
     )
 
@@ -563,7 +713,7 @@ def cortes_de_direccion(cerradas: Sequence[MetricRow], media: float | None) -> l
             cerradas,
             clave="tecnologia",
             titulo="Tecnología",
-            clasificar="tender_tecnologia",
+            clasificar=_tecnologias,
             media=media,
         ),
         corte_direccion(
@@ -586,7 +736,7 @@ def cortes_de_direccion(cerradas: Sequence[MetricRow], media: float | None) -> l
             cerradas,
             clave="organo",
             titulo="Órgano",
-            clasificar="tender_organo",
+            clasificar=_clasificador_organo(cerradas),
             media=media,
         ),
     ]
@@ -595,39 +745,35 @@ def cortes_de_direccion(cerradas: Sequence[MetricRow], media: float | None) -> l
 # ── F4.2: tarjetas ──────────────────────────────────────────────────────────
 
 
-def _tarjeta_valor_ponderado(
-    filas: Sequence[MetricRow],
-    valor: float,
-    sin_importe: int,
-    probabilidades: Mapping[str, int],
-) -> TarjetaMetrica:
+def _tarjeta_valor_ponderado(pipeline: PipelinePonderado) -> TarjetaMetrica:
     """El pipeline abierto en euros, ponderado por etapa.
 
     Es la misma cifra que Oportunidades → Rendimiento (`pipeline_value_eur`),
     sacada de la misma función: dos pantallas con dos valores del pipeline
-    serían dos pipelines. `probabilidades` son las etapas con probabilidad > 0
-    que aparecieron, o sea, las abiertas.
+    serían dos pipelines.
     """
-    abiertas = sum(1 for fila in filas if str(fila.get("status") or "") in probabilidades)
-    con_importe = max(abiertas - sin_importe, 0)
-    nota: str | None = None
-    if con_importe == 0:
-        nota = (
-            "Sin base: no hay oportunidades abiertas con importe publicado."
-            if abiertas == 0
-            else f"Sin base: ninguna de las {abiertas} oportunidades abiertas tiene importe publicado."
-        )
-    elif sin_importe:
-        nota = f"{sin_importe} abierta(s) sin importe publicado no se cuentan, tampoco como cero."
+    fuera: list[str] = []
+    if pipeline.sin_importe:
+        fuera.append(f"{pipeline.sin_importe} abierta(s) sin importe publicado")
+    if pipeline.plazo_vencido:
+        fuera.append(f"{pipeline.plazo_vencido} sin presentar con el plazo ya pasado")
+    if pipeline.con_importe:
+        nota = f"No se cuentan: {' y '.join(fuera)}." if fuera else None
+    elif fuera:
+        nota = f"Sin base: sólo hay {' y '.join(fuera)}."
+    else:
+        nota = "Sin base: no hay oportunidades abiertas."
     return TarjetaMetrica(
         clave="valor_ponderado",
         etiqueta="Valor ponderado del pipeline",
-        valor=valor if con_importe > 0 else None,
+        valor=pipeline.valor if pipeline.con_importe else None,
         unidad="eur",
-        n=con_importe,
+        n=pipeline.con_importe,
         universo=(
-            "Oportunidades abiertas hoy con importe publicado, cada una por la "
+            "Oportunidades abiertas hoy que todavía se pueden ganar, cada una por la "
             "probabilidad de su etapa según la configuración de la organización. "
+            f"Con el precio ofertado en {pipeline.con_oferta} y el de licitación en "
+            f"{pipeline.con_importe - pipeline.con_oferta}. "
             "Foto del pipeline actual: no depende del periodo."
         ),
         nota=nota,
@@ -679,16 +825,26 @@ def _tarjeta_tasa(cerradas: Sequence[MetricRow], ventana: Ventana) -> TarjetaMet
         n=n,
         n_minimo=MINIMO_POR_CORTE,
         universo=(
-            "Ganadas sobre ganadas más perdidas; las retiradas no cuentan. "
-            f"{_frase_ventana(ventana)}"
+            "Ganadas sobre ganadas más perdidas; las retiradas, desiertas y anuladas "
+            f"no cuentan. {_frase_ventana(ventana)}"
         ),
         nota=None if suficiente else f"Sin base: {n} cierre(s); hacen falta {MINIMO_POR_CORTE}.",
     )
 
 
-def _tarjeta_ciclo(
-    cerradas: Sequence[MetricRow], minimo: int, ventana: Ventana | None = None
-) -> TarjetaMetrica:
+def _duraciones(cerradas: Sequence[MetricRow]) -> list[int]:
+    """Días de identificada a cerrada, de las que tienen las dos fechas."""
+    duraciones: list[int] = []
+    for fila in cerradas:
+        inicio = a_fecha(fila.get("identified_at"))
+        fin = a_fecha(fila.get("closed_at"))
+        if inicio is None or fin is None or fin < inicio:
+            continue
+        duraciones.append((fin - inicio).days)
+    return duraciones
+
+
+def _tarjeta_ciclo(cerradas: Sequence[MetricRow], ventana: Ventana) -> TarjetaMetrica:
     """Mediana de días entre identificar la oportunidad y cerrarla.
 
     Solo ganadas y perdidas: una retirada se cierra cuando alguien se acuerda
@@ -696,53 +852,44 @@ def _tarjeta_ciclo(
     Mediana y no media: una oportunidad que se quedó un año olvidada movería
     la media semanas enteras.
     """
-    duraciones: list[int] = []
-    for fila in cerradas:
-        if fila.get("outcome") not in ("won", "lost"):
-            continue
-        inicio = a_fecha(fila.get("identified_at"))
-        fin = a_fecha(fila.get("closed_at"))
-        if inicio is None or fin is None or fin < inicio:
-            continue
-        duraciones.append((fin - inicio).days)
+    duraciones = _duraciones(cerradas)
     n = len(duraciones)
-    suficiente = n >= minimo
+    suficiente = n >= MINIMO_CICLO
     return TarjetaMetrica(
         clave="ciclo_dias",
         etiqueta="Ciclo de identificada a cerrada (mediana)",
         valor=float(median(duraciones)) if suficiente else None,
         unidad="dias",
         n=n,
-        n_minimo=minimo,
+        n_minimo=MINIMO_CICLO,
         universo=(
             "Oportunidades ganadas o perdidas con fecha de identificación y de cierre. "
-            f"{_frase_ventana(ventana or Ventana())}"
+            f"{_frase_ventana(ventana)}"
         ),
-        nota=None if suficiente else f"Sin base: {n} cierre(s) con fechas; hacen falta {minimo}.",
+        nota=(
+            None
+            if suficiente
+            else f"Sin base: {n} cierre(s) con fechas; hacen falta {MINIMO_CICLO}."
+        ),
         mejor_si="baja",
     )
 
 
-def _comparada(actual: TarjetaMetrica, anterior: TarjetaMetrica | None) -> TarjetaMetrica:
-    """La tarjeta con su periodo anterior y la diferencia, si las dos tienen base."""
-    if anterior is None or not actual.depende_del_periodo:
-        return actual
-    delta = (
-        actual.valor - anterior.valor
-        if actual.valor is not None and anterior.valor is not None
-        else None
-    )
-    return actual.model_copy(
-        update={"anterior": anterior.valor, "n_anterior": anterior.n, "delta": delta}
-    )
+def _tasas_distintas(ahora: Sequence[MetricRow], antes: Sequence[MetricRow]) -> bool:
+    def ganadas(filas: Sequence[MetricRow]) -> int:
+        return sum(1 for fila in filas if fila.get("outcome") == "won")
+
+    return diferencia_concluyente(ganadas(ahora), len(ahora), ganadas(antes), len(antes))
+
+
+def _ciclos_distintos(ahora: Sequence[MetricRow], antes: Sequence[MetricRow]) -> bool:
+    return desplazamiento_concluyente(_duraciones(ahora), _duraciones(antes))
 
 
 def tarjetas_de_direccion(
     filas: Sequence[MetricRow],
     *,
-    valor: float,
-    sin_importe: int,
-    probabilidades: Mapping[str, int],
+    pipeline: PipelinePonderado,
     ventana: Ventana | None = None,
     anterior: Ventana | None = None,
 ) -> list[TarjetaMetrica]:
@@ -760,19 +907,25 @@ def tarjetas_de_direccion(
 
     def _par(
         construir: Callable[[Sequence[MetricRow], Ventana], TarjetaMetrica],
+        distintas: Callable[[Sequence[MetricRow], Sequence[MetricRow]], bool] | None = None,
     ) -> TarjetaMetrica:
-        previa = (
-            construir(cerradas_antes, anterior)
-            if cerradas_antes is not None and anterior is not None
-            else None
-        )
-        return _comparada(construir(cerradas, actual), previa)
+        """La tarjeta con su periodo anterior y la diferencia, si las dos tienen base."""
+        tarjeta = construir(cerradas, actual)
+        if cerradas_antes is None or anterior is None:
+            return tarjeta
+        previa = construir(cerradas_antes, anterior)
+        cambios: dict[str, object] = {"anterior": previa.valor, "n_anterior": previa.n}
+        if tarjeta.valor is not None and previa.valor is not None:
+            cambios["delta"] = tarjeta.valor - previa.valor
+            if distintas is not None:
+                cambios["delta_concluyente"] = distintas(cerradas, cerradas_antes)
+        return tarjeta.model_copy(update=cambios)
 
     return [
         _par(_tarjeta_importe),
-        _par(_tarjeta_tasa),
-        _tarjeta_valor_ponderado(filas, valor, sin_importe, probabilidades),
-        _par(lambda f, v: _tarjeta_ciclo(f, MINIMO_CICLO, v)),
+        _par(_tarjeta_tasa, _tasas_distintas),
+        _tarjeta_valor_ponderado(pipeline),
+        _par(_tarjeta_ciclo, _ciclos_distintos),
     ]
 
 
@@ -838,17 +991,26 @@ def _perdidas_sin_motivo(
 
 
 def _radar_ordena_bien(calidad: RadarQuality | None) -> bool | None:
-    """Si la precisión baja de banda en banda entre las que tienen base.
+    """Si lo que el Radar pone arriba se gana más, con una diferencia que no sea azar.
 
-    Es la promesa del Radar —lo que pone arriba se gana más— dicha como
-    escalera. Con menos de dos bandas con base no hay escalera.
+    Con diez cierres por banda, un 60 % arriba y un 50 % abajo no dicen que
+    ordene bien, ni al revés que ordene mal: sólo se afirma lo que se
+    distingue al 95 % (``diferencia_concluyente``).
     """
     if calidad is None:
         return None
-    precisiones = [b.precision for b in calidad.bandas if b.suficiente and b.precision is not None]
-    if len(precisiones) < 2:
+    bandas = [b for b in calidad.bandas if b.suficiente]
+    if len(bandas) < 2:
         return None
-    return all(arriba >= abajo for arriba, abajo in pairwise(precisiones))
+
+    def gana_mas(una: RadarBandaCalidad, otra: RadarBandaCalidad) -> bool:
+        return una.ganadas / una.resueltas > otra.ganadas / otra.resueltas and (
+            diferencia_concluyente(una.ganadas, una.resueltas, otra.ganadas, otra.resueltas)
+        )
+
+    if any(gana_mas(abajo, arriba) for arriba, abajo in combinations(bandas, 2)):
+        return False
+    return True if gana_mas(bandas[0], bandas[-1]) else None
 
 
 def _ajustes(organization_id: int) -> OrganizationSettings:
@@ -875,25 +1037,23 @@ def construir_cuadro(
     *,
     ventana: Ventana | None = None,
     ahora: datetime | None = None,
+    etapas_de_retirada: Mapping[int, str] | None = None,
+    historial: HistorialPublico | None = None,
 ) -> CuadroDireccion:
     """El cuadro entero a partir de las filas y la configuración."""
     momento = ahora or datetime.now(UTC)
-    hoy = momento.date()
+    hoy = hoy_peninsular(momento)
     actual = ventana or Ventana()
     anterior = ventana_anterior(actual, momento)
 
-    valor, prevision, sin_importe, probabilidades = _valor_ponderado(filas, ajustes)
-    tarjetas = tarjetas_de_direccion(
-        filas,
-        valor=valor,
-        sin_importe=sin_importe,
-        probabilidades=probabilidades,
-        ventana=actual,
-        anterior=anterior,
-    )
+    pipeline = _valor_ponderado(filas, ajustes, hoy)
+    tarjetas = tarjetas_de_direccion(filas, pipeline=pipeline, ventana=actual, anterior=anterior)
     tasa = next(t for t in tarjetas if t.clave == "tasa_exito")
 
     cerradas = _cerradas(filas, actual)
+    # Lo que se cerró en la ventana sin ser un resultado: se cuenta aparte.
+    en_ventana = [fila for fila in filas if actual.contiene(_utc(fila.get("closed_at")))]
+    retiradas = [dict(fila) for fila in en_ventana if fila.get("outcome") == "cancelled"]
     perdidas, sin_motivo, muestra_sin_motivo = _perdidas_sin_motivo(cerradas, hoy)
     pendientes, muestra_pendientes = _pendientes_de_resultado(filas, hoy)
 
@@ -913,20 +1073,59 @@ def construir_cuadro(
         cierres=len(cerradas),
         cierres_historico=len(_cerradas(filas, Ventana())),
         cortes=cortes_de_direccion(cerradas, tasa.valor),
-        win_rate_por_tecnologia=corte_con_minimo(cerradas, clave="tender_tecnologia"),
-        win_rate_por_organo=corte_con_minimo(cerradas, clave="tender_organo"),
+        win_rate_por_tecnologia=corte_con_minimo(cerradas, clave=_tecnologias),
+        win_rate_por_organo=corte_con_minimo(cerradas, clave=_clasificador_organo(cerradas)),
         perdidas_por_motivo=_perdidas_por_motivo([dict(f) for f in cerradas]),
         perdidas=perdidas,
         perdidas_sin_motivo=sin_motivo,
         perdidas_sin_motivo_muestra=muestra_sin_motivo,
+        desiertas=sum(1 for fila in en_ventana if sin_adjudicatario(fila)),
+        retiradas=len(retiradas),
+        retiradas_por_motivo=_perdidas_por_motivo(retiradas, outcome="cancelled"),
         pendientes_resultado=pendientes,
         pendientes_resultado_muestra=muestra_pendientes,
         radar_quality=calidad,
         radar_ordena_bien=_radar_ordena_bien(calidad),
-        probabilidades_etapa_usadas=probabilidades,
-        prevision_trimestral=prevision,
-        pipeline_sin_importe=sin_importe,
+        probabilidades_etapa_usadas=pipeline.probabilidades,
+        prevision_trimestral=pipeline.prevision,
+        pipeline_sin_importe=pipeline.sin_importe,
+        pipeline_plazo_vencido=pipeline.plazo_vencido,
+        objetivo=objetivo_anual(filas, ajustes, pipeline.prevision, hoy),
+        probabilidades_etapa=probabilidades_observadas(filas, etapas_de_retirada or {}, ajustes),
+        historial_publico=historial,
     )
+
+
+def _historial_publico(organization_id: int, hoy: date) -> HistorialPublico | None:
+    """El historial, o ``None`` si la consulta falla.
+
+    Es información añadida: quedarse sin el cuadro entero porque no se pudo leer
+    lo publicado sería un mal negocio.
+    """
+    try:
+        return _leer_historial_publico(organization_id, hoy)
+    except Exception as exc:
+        log.warning("direccion_historial_publico_error", error=str(exc)[:200])
+        return None
+
+
+def _leer_historial_publico(organization_id: int, hoy: date) -> HistorialPublico:
+    """Los contratos ganados según las adjudicaciones publicadas, por los NIF declarados."""
+    repo = OrganizationNifRepository()
+    nifs = repo.nifs(organization_id)
+    # Se compara como texto ISO: un 29 de febrero sin año bisiesto vale igual.
+    desde = f"{hoy.year - ANIOS_HISTORIAL:04d}{hoy.isoformat()[4:]}"
+    filas = (
+        adjudicaciones_propias_desde(
+            empresa_ids=repo.empresa_ids(organization_id),
+            nifs=nifs,
+            desde=desde,
+            limite=MUESTRA_HISTORIAL,
+        )
+        if nifs
+        else []
+    )
+    return construir_historial(filas, nifs=len(nifs), desde=desde)
 
 
 def cuadro_de_direccion(
@@ -951,8 +1150,19 @@ def cuadro_de_direccion(
     if desde and hasta and hasta <= desde:
         raise PursuitValidationError("period_to debe ser posterior a period_from.")
     with direccion_resuelta(user_id, organization_id) as resuelta:
-        filas = PursuitRepository().metric_rows(resuelta)
-        return construir_cuadro(resuelta, filas, _ajustes(resuelta), ventana=Ventana(desde, hasta))
+        repo = PursuitRepository()
+        filas = repo.metric_rows(resuelta)
+        # Sólo cuando la pantalla aún no tiene cierres propios que enseñar: la
+        # consulta recorre adjudicaciones y con base no aporta nada.
+        sin_base = len(_cerradas(filas, Ventana())) < MINIMO_POR_CORTE
+        return construir_cuadro(
+            resuelta,
+            filas,
+            _ajustes(resuelta),
+            ventana=Ventana(desde, hasta),
+            etapas_de_retirada=repo.etapas_de_retirada(resuelta),
+            historial=_historial_publico(resuelta, hoy_peninsular()) if sin_base else None,
+        )
 
 
 # ── F4.5: actividad de la organización ──────────────────────────────────────
