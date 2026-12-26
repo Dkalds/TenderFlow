@@ -40,6 +40,7 @@ que duplicar las dos cosas y habrían divergido.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, SupportsFloat
 
@@ -112,6 +113,9 @@ class EventosFeedResult(BaseModel):
 
 
 _CURSOR_SOURCE = "contract_events"
+
+#: Tope de una llamada: corre dentro del step de cada conector, que tiene 5-10 min.
+PRESUPUESTO_EVENTOS_S = 60.0
 
 _ESTADO_EVENTO = {
     "ADJ": "adjudicacion",
@@ -386,15 +390,37 @@ def _resolver_estados_posteriores(
     return parciales
 
 
-def derive_new_events(batch_size: int = 1000) -> int:
+def derive_new_events(
+    batch_size: int = 1000, *, presupuesto_s: float = PRESUPUESTO_EVENTOS_S
+) -> int:
     """Deriva eventos de las filas de historial aún no procesadas.
 
     Devuelve el número de eventos insertados. Pensado para ejecutarse tras
     cada ingesta (fail-open en los llamadores) o manualmente para backfill.
 
-    Procesa un solo lote: si se llena, el resto espera a la llamada siguiente y
+    Vacía la cola por lotes, cada uno en su transacción: una reingesta deja miles
+    de filas y el aviso de un cambio real espera detrás. Pasado *presupuesto_s* no
+    empieza otro lote; el resto queda para la llamada siguiente y
     ``contract_events_pendientes`` dice en el log cuántas filas son.
     """
+    fin = time.monotonic() + presupuesto_s
+    total = 0
+    while True:
+        inserted, lleno_hasta = _derivar_siguiente_lote(batch_size)
+        total += inserted
+        if lleno_hasta is None:
+            return total
+        if time.monotonic() >= fin:
+            break
+    if pendientes := contar_historial_pendiente(lleno_hasta):
+        log.warning(
+            "contract_events_pendientes", pendientes=pendientes, hasta_history_id=lleno_hasta
+        )
+    return total
+
+
+def _derivar_siguiente_lote(batch_size: int) -> tuple[int, int | None]:
+    """Procesa un lote desde el cursor: eventos insertados y, si se llenó, su último id."""
     cursor = get_cursor(_CURSOR_SOURCE)
     last_id = int((cursor or {}).get("last_entry_id") or 0)
 
@@ -508,7 +534,7 @@ def derive_new_events(batch_size: int = 1000) -> int:
 
     resultado = en_transaccion(_derivar_lote)
     if resultado is None:
-        return 0
+        return 0, None
     inserted, avisados, max_id, leidas = resultado
     set_cursor(_CURSOR_SOURCE, last_entry_id=str(max_id))
     if inserted or avisados:
@@ -518,6 +544,4 @@ def derive_new_events(batch_size: int = 1000) -> int:
             cambios_seguidos=avisados,
             hasta_history_id=max_id,
         )
-    if leidas >= batch_size and (pendientes := contar_historial_pendiente(max_id)):
-        log.warning("contract_events_pendientes", pendientes=pendientes, hasta_history_id=max_id)
-    return inserted
+    return inserted, max_id if leidas >= batch_size else None
