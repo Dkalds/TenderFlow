@@ -155,6 +155,10 @@ function cuerpoDe(regla: Regla, activa: boolean, organizationId: OrganizacionAct
     tipo_contrato: regla.tipo_contrato ?? null,
     banda_min: regla.banda_min ?? null,
     plazo_min_dias: regla.plazo_min_dias ?? null,
+    max_importe: regla.max_importe ?? null,
+    provincia: regla.provincia ?? null,
+    cierre_desde: regla.cierre_desde ?? null,
+    cierre_hasta: regla.cierre_hasta ?? null,
     active: activa,
     organization_id: organizationId ?? null,
   };

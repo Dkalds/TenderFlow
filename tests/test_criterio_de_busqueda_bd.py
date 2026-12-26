@@ -187,6 +187,54 @@ class TestEnPlazo:
         assert [m["id_externo"] for m in list_matches(regla)] == ["SAP-JUNTAS"]
 
 
+class TestLaAlertaGuardaLosFiltrosDeLaFrase:
+    """Importe máximo, provincia y cierre (v203): la alerta acota como la lista.
+
+    La lista enseña también lo que ya no admite oferta; de eso la alerta no
+    avisa, así que se compara con lo que sigue a tiempo.
+    """
+
+    @pytest.mark.parametrize(
+        ("frase", "criterios", "esperados"),
+        [
+            ("mantenimiento en Sevilla", {"provincia": "Sevilla"}, {"SAP-JUNTAS", "SOLO-UNA"}),
+            ("mantenimiento en Málaga", {"provincia": "Málaga"}, set()),
+            ("mantenimiento hasta 50.000 €", {"max_importe": 50_000.0}, {"SOLO-UNA"}),
+            # El tope entra: 100.000 € son «hasta 100.000 €».
+            (
+                "mantenimiento hasta 100.000 €",
+                {"max_importe": 100_000.0},
+                {"SAP-JUNTAS", "SOLO-UNA"},
+            ),
+        ],
+    )
+    def test_avisa_de_lo_que_la_lista_ensena(self, corpus, frase, criterios, esperados):
+        from services.watchlist_rules import WatchlistRule, count_matches, list_matches
+
+        regla = WatchlistRule(keyword="mantenimiento", **criterios)
+        ids = {str(m["id_externo"]) for m in list_matches(regla)}
+
+        assert ids == esperados
+        assert ids == set(_completos(_buscar(frase))) & {"SAP-JUNTAS", "SAP-ORGANO", "SOLO-UNA"}
+        assert count_matches(regla) == len(ids)
+
+    def test_la_ventana_de_cierre_incluye_sus_dos_dias(self, corpus):
+        from services.watchlist_rules import WatchlistRule, list_matches
+
+        def ids(desde: int | None, hasta: int | None) -> set[str]:
+            regla = WatchlistRule(
+                keyword="mantenimiento",
+                cierre_desde=None if desde is None else _HOY + timedelta(days=desde),
+                cierre_hasta=None if hasta is None else _HOY + timedelta(days=hasta),
+            )
+            return {str(m["id_externo"]) for m in list_matches(regla)}
+
+        # Cierran a los 20 días; SAP-ORGANO no publica plazo y no entra en ninguna.
+        assert ids(20, 20) == {"SAP-JUNTAS", "SOLO-UNA"}
+        assert ids(21, None) == set()
+        assert ids(None, 19) == set()
+
+
 class TestOrganoYProvincia:
     def test_la_provincia_mira_la_columna_y_si_falta_el_organo(self, corpus):
         """SOLO-UNA no publica provincia: la dice el nombre de su órgano."""

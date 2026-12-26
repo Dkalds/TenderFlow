@@ -16,16 +16,19 @@ export type Frequency = "immediate" | "daily" | "weekly";
 
 /** Una opción de lista controlada de `/meta/filters` (código + etiqueta). */
 export type OpcionCodificada = Schemas["OpcionCodificada"];
-/** Los catálogos CODICE que usan los criterios de una regla. */
-export type CatalogosCodificados = Record<"procedimiento" | "tipo_contrato", OpcionCodificada[]>;
+/** Una provincia de `/meta/filters`, con su comunidad. */
+export type ProvinciaDeFiltro = Schemas["ProvinciaDeFiltro"];
+/** Los catálogos de `/meta/filters` que usan los criterios de una regla. */
+export type CatalogosCodificados = Record<"procedimiento" | "tipo_contrato", OpcionCodificada[]> & {
+  provincia: ProvinciaDeFiltro[];
+};
 
 /** Banda comercial del Radar, de menor a mayor exigencia. */
 export type Banda = "Descarte" | "Tibia" | "Atractiva" | "Caliente";
 
 /**
- * Criterios de S4.4 que la API ya acepta y devuelve, y que el cliente generado
- * todavía no describe (`npm run codegen:file` los incorpora al regenerar desde
- * el OpenAPI de esta rama).
+ * Criterios que se afinan en el panel de edición: los seis de S4.4 y los cuatro
+ * de v203 (importe máximo, provincia y ventana de cierre).
  *
  * Se declaran opcionales encima de `WatchlistRuleOut` en vez de re-teclear el
  * DTO entero: la pantalla compila con el cliente viejo y con el nuevo, y no se
@@ -38,6 +41,11 @@ export interface RuleCriteriosS4 {
   tipo_contrato: string | null;
   banda_min: Banda | null;
   plazo_min_dias: number | null;
+  max_importe: number | null;
+  provincia: string | null;
+  /** Días `AAAA-MM-DD`, los dos incluidos. */
+  cierre_desde: string | null;
+  cierre_hasta: string | null;
 }
 
 export type ApiRule = WatchlistRuleOut & Partial<RuleCriteriosS4>;

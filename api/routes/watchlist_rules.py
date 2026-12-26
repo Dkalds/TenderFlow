@@ -11,11 +11,12 @@ crear/editar. Contextos API-key sin email quedan con email=NULL (solo in-app).
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import date
+from typing import Any, Self
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from api.concurrency import run_cpu, run_db
 from api.routes.dual_auth import require_any_auth
@@ -54,6 +55,7 @@ from shared.dto import (
     WatchlistRuleMatch,
     WatchlistRuleMatchesResult,
 )
+from shared.geo import PROVINCIAS
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -92,9 +94,10 @@ class WatchlistRuleBody(BaseModel):
     """Cuerpo de creacion/edicion de una regla (sin id, con limites de tamano).
 
     Los seis campos de S4.4 (`tecnologia`, `organo`, `procedimiento`,
-    `tipo_contrato`, `banda_min` y `plazo_min_dias`) son opcionales y `None`
-    significa «este criterio no filtra»: por eso una regla creada antes de esta
-    revisión sigue devolviendo exactamente lo mismo.
+    `tipo_contrato`, `banda_min` y `plazo_min_dias`) y los cuatro de v203
+    (`max_importe`, `provincia`, `cierre_desde` y `cierre_hasta`) son opcionales
+    y `None` significa «este criterio no filtra»: por eso una regla creada antes
+    de esas revisiones sigue devolviendo exactamente lo mismo.
     """
 
     nombre: str | None = Field(default=None, max_length=120)
@@ -116,6 +119,38 @@ class WatchlistRuleBody(BaseModel):
         "(abiertas y en plazo), que es el conjunto sobre el que el Radar puntúa.",
     )
     plazo_min_dias: int | None = Field(default=None, ge=0, le=365)
+    max_importe: float | None = Field(default=None, ge=0)
+    provincia: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Nombre de la provincia o isla, de los que da `GET /meta/filters`.",
+    )
+    cierre_desde: date | None = Field(
+        default=None, description="Primer día en que puede acabar el plazo de presentación."
+    )
+    cierre_hasta: date | None = Field(
+        default=None, description="Último día en que puede acabar el plazo, incluido."
+    )
+
+    @field_validator("provincia")
+    @classmethod
+    def _provincia_conocida(cls, valor: str | None) -> str | None:
+        if valor and valor not in PROVINCIAS:
+            raise ValueError("Provincia desconocida.")
+        return valor or None
+
+    @model_validator(mode="after")
+    def _rangos_del_derecho(self) -> Self:
+        """Un rango al revés no casa con nada: sería una alerta muda para siempre."""
+        if (
+            self.min_importe is not None
+            and self.max_importe is not None
+            and self.min_importe > self.max_importe
+        ):
+            raise ValueError("El importe máximo no puede ser menor que el mínimo.")
+        if self.cierre_desde and self.cierre_hasta and self.cierre_desde > self.cierre_hasta:
+            raise ValueError("El cierre no puede acabar antes de empezar.")
+        return self
 
     def to_rule(self) -> WatchlistRule:
         return WatchlistRule(**self.model_dump())
@@ -169,6 +204,10 @@ def _rules_with_counts(user_id: int, organization_id: int) -> list[WatchlistRule
             tipo_contrato=r.get("tipo_contrato"),
             banda_min=r.get("banda_min"),
             plazo_min_dias=r.get("plazo_min_dias"),
+            max_importe=r.get("max_importe"),
+            provincia=r.get("provincia"),
+            cierre_desde=r.get("cierre_desde"),
+            cierre_hasta=r.get("cierre_hasta"),
         )
         for r in rows_raw
     ]

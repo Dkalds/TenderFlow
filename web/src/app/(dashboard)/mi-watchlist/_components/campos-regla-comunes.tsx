@@ -3,7 +3,8 @@
 /**
  * Los seis campos base compartidos entre el alta rápida (`nueva-regla-card.tsx`)
  * y el panel de edición (`rule-form-fields.tsx`): palabra clave, tecnología,
- * CPV, importe mínimo, comunidad autónoma y frecuencia de notificación.
+ * CPV, importe mínimo, comunidad autónoma y frecuencia de notificación. Más las
+ * parejas de dos de ellos, importe máximo y provincia, que son solo del panel.
  *
  * Cada formulario conserva su rejilla y su mecanismo de estado (register /
  * Controller en el alta rápida; estado controlado en el panel de edición),
@@ -22,8 +23,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { nombreTecnologia } from "@/lib/tecnologias";
+import { foldText } from "@/lib/utils";
 import { FREQ_NOTE, FREQ_OPTIONS, ccaaLabel } from "../_hooks/watchlist-rule-options";
-import type { Frequency } from "../_hooks/watchlist-rule-types";
+import type { Frequency, ProvinciaDeFiltro } from "../_hooks/watchlist-rule-types";
 
 /** Valor centinela del selector de CCAA para «Todas» (Radix Select no admite `""`). */
 export const TODAS_CCAA = "__all__";
@@ -90,6 +92,57 @@ export function CampoImporteMinimo({ id, error, ...inputProps }: PropsCampoInput
   return (
     <Field label="Importe mínimo" htmlFor={id} error={error}>
       <Input id={id} type="number" placeholder="p. ej. 100000" {...inputProps} />
+    </Field>
+  );
+}
+
+export function CampoImporteMaximo({ id, error, ...inputProps }: PropsCampoInput) {
+  return (
+    <Field label="Importe máximo" htmlFor={id} error={error}>
+      <Input id={id} type="number" placeholder="p. ej. 500000" {...inputProps} />
+    </Field>
+  );
+}
+
+/** ¿La provincia puede ir con esa comunidad? Sin una de las dos, o si el catálogo no la trae, sí. */
+export function esDeLaComunidad(provincia: string, ccaa: string, provinciaList: ProvinciaDeFiltro[]): boolean {
+  const suya = provinciaList.find((p) => p.nombre === provincia)?.ccaa;
+  return !ccaa || !suya || foldText(suya) === foldText(ccaa);
+}
+
+export function CampoProvincia({
+  id,
+  value,
+  onValueChange,
+  ccaa,
+  provinciaList,
+}: {
+  id: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  /** La comunidad elegida: solo se ofrecen sus provincias. */
+  ccaa: string;
+  /** Catálogo de `/meta/filters`; vacío mientras carga o si la API falla. */
+  provinciaList: ProvinciaDeFiltro[];
+}) {
+  const opciones = provinciaList.map((p) => p.nombre).filter((p) => esDeLaComunidad(p, ccaa, provinciaList));
+  // Igual que en `CampoTecnologia`: el valor guardado se ofrece siempre.
+  if (value && !opciones.includes(value)) opciones.push(value);
+  return (
+    <Field label="Provincia" htmlFor={id}>
+      <Select value={value || SIN_FILTRO} onValueChange={(v) => onValueChange(v === SIN_FILTRO ? "" : v)}>
+        <SelectTrigger id={id}>
+          <SelectValue placeholder="Todas" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={SIN_FILTRO}>Todas</SelectItem>
+          {opciones.map((p) => (
+            <SelectItem key={p} value={p}>
+              {p}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </Field>
   );
 }

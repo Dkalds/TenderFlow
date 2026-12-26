@@ -16,7 +16,7 @@
  * rápida (S7.2): cada error sale debajo de su campo, enlazado a él (`Field`).
  * Ningún campo es obligatorio; hace falta un criterio, el que sea.
  *
- * Lo que el prefill trae sin campo aquí (órgano, procedimiento, plazo) se enseña
+ * Lo que el prefill trae sin campo aquí (`CriteriosDelPrefill`) se enseña
  * debajo, con «Quitar»: se guarda con la regla, y un filtro que no se ve es una
  * alerta que calla sin explicación.
  */
@@ -27,7 +27,8 @@ import { Controller, useWatch } from "react-hook-form";
 import { Panel } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { numeroDeTexto } from "@/lib/forms/valores";
+import { cn, formatCurrency, formatVentana } from "@/lib/utils";
 import type { NuevaReglaForm, NuevaReglaValores } from "../_hooks/use-mi-watchlist";
 import type { CatalogosCodificados, OpcionCodificada } from "../_hooks/watchlist-rule-types";
 import { type CriteriosDelPrefill, hayCriteriosDelPrefill, reglaDelAlta } from "../_hooks/use-preview-regla";
@@ -53,11 +54,16 @@ function CriteriosDelPrefillNota({
   onQuitar: () => void;
 }) {
   if (!hayCriteriosDelPrefill(criterios)) return null;
-  const { organo, procedimiento, plazo_min_dias: margen } = criterios;
+  const { organo, procedimiento, plazo_min_dias: margen, provincia } = criterios;
+  const importeMaximo = numeroDeTexto(criterios.max_importe);
+  const cierre = formatVentana(criterios.cierre_desde, criterios.cierre_hasta);
   const etiqueta = procedimientoList.find((o) => o.codigo === procedimiento)?.etiqueta ?? procedimiento;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta">
       <span className="text-muted-foreground">Además filtra por</span>
+      {provincia && <Badge size="sm" variant="outline">Provincia: {provincia}</Badge>}
+      {importeMaximo != null && <Badge size="sm" variant="outline">Hasta {formatCurrency(importeMaximo)}</Badge>}
+      {cierre && <Badge size="sm" variant="outline">Cierran {cierre}</Badge>}
       {organo.trim() && <Badge size="sm" variant="outline">Órgano: {organo.trim()}</Badge>}
       {procedimiento && <Badge size="sm" variant="outline">Procedimiento: {etiqueta}</Badge>}
       {margen && (

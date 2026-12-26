@@ -73,6 +73,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Prueba una regla antes de guardarla, y lo que después casa es lo que la vista
   previa contó.
 - Una regla necesita un criterio, el que sea: vale solo la tecnología.
+- La afina con importe mínimo y máximo, comunidad, provincia y ventana de cierre,
+  entre otros. Un rango al revés no se guarda, y una ventana de cierre que ya
+  pasó se dice en la regla: no volverá a avisar.
 - Una regla trae lo que sigue a tiempo: ni expedientes cerrados o vencidos ni
   el mismo expediente repetido por otra fuente. Lo que no publica fecha límite
   entra durante un año desde su publicación.
@@ -283,7 +286,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   sobre. Los anuncios que tienen todas sus palabras van aparte de los que solo
   tienen una parte.
 - Convierte la búsqueda en alerta: casa los mismos anuncios mientras estén a
-  tiempo, y si una regla no sabe guardar algún filtro, se lo dice antes.
+  tiempo, con los filtros de la frase. Una regla guarda un valor por filtro: si
+  la frase trae dos (Sevilla o Cádiz), se lo dice antes.
 - Si pregunta cuántos o cuánto suman, la cifra se cuenta en la base, no sobre
   los expedientes citados.
 

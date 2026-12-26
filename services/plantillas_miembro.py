@@ -137,7 +137,10 @@ class PlantillasMiembroOut(BaseModel):
 def _contenido(plantilla: PlantillaMiembroIn) -> dict[str, Any]:
     """Lo que se guarda en ``contenido_json``, en la forma que lee la copia."""
     if plantilla.tipo == "regla" and plantilla.regla is not None:
-        criterios = plantilla.regla.model_dump(exclude=_CAMPOS_DE_IDENTIDAD, exclude_none=True)
+        # `mode="json"`: la ventana de cierre son fechas, y esto va a un JSON.
+        criterios = plantilla.regla.model_dump(
+            mode="json", exclude=_CAMPOS_DE_IDENTIDAD, exclude_none=True
+        )
         return {**criterios, "nombre": plantilla.regla.nombre or plantilla.nombre.strip()}
     return {
         "nombre": plantilla.nombre.strip(),

@@ -15,7 +15,7 @@
  * con el esquema de `WatchlistRuleBody`, S7.2); aquí solo se pintan, junto al
  * error de cada campo enlazado por `aria-describedby` (`Field`).
  *
- * **Los demás criterios de S4.4 viven aquí y no en el alta rápida.** Crear una
+ * **Los demás criterios viven aquí y no en el alta rápida.** Crear una
  * regla es un gesto de dos campos —qué se busca y poco más— y afinarla es un
  * trabajo aparte que se hace sobre una regla que ya existe y ya tiene un
  * conteo de coincidencias con el que comparar. Meter diez controles en el alta
@@ -41,10 +41,13 @@ import {
   CampoCcaa,
   CampoCpv,
   CampoFrecuencia,
+  CampoImporteMaximo,
   CampoImporteMinimo,
   CampoPalabraClave,
+  CampoProvincia,
   CampoTecnologia,
   SIN_FILTRO,
+  esDeLaComunidad,
 } from "./campos-regla-comunes";
 
 /**
@@ -62,7 +65,7 @@ function opcionesCodificadas(catalogo: OpcionCodificada[], actual: string) {
   return [{ value: SIN_FILTRO, label: "Cualquiera" }, ...opciones];
 }
 
-const SIN_CATALOGOS: CatalogosCodificados = { procedimiento: [], tipo_contrato: [] };
+const SIN_CATALOGOS: CatalogosCodificados = { procedimiento: [], tipo_contrato: [], provincia: [] };
 
 /** Mensaje de error por campo, ya resuelto por el esquema. */
 export type RuleFormErrors = Partial<Record<keyof RuleFormState, string>>;
@@ -106,11 +109,27 @@ export function RuleFormFields({
         value={value.min_importe}
         onChange={(e) => onChange({ min_importe: e.target.value })}
       />
+      <CampoImporteMaximo
+        id={`${idPrefix}-importe-max`}
+        error={errores.max_importe}
+        value={value.max_importe}
+        onChange={(e) => onChange({ max_importe: e.target.value })}
+      />
       <CampoCcaa
         id={`${idPrefix}-ccaa`}
         value={value.ccaa}
-        onValueChange={(ccaa) => onChange({ ccaa })}
+        // Una provincia de otra comunidad no casaría con nada: se quita con ella.
+        onValueChange={(ccaa) =>
+          onChange(esDeLaComunidad(value.provincia, ccaa, catalogos.provincia) ? { ccaa } : { ccaa, provincia: "" })
+        }
         ccaaList={ccaaList}
+      />
+      <CampoProvincia
+        id={`${idPrefix}-provincia`}
+        value={value.provincia}
+        onValueChange={(provincia) => onChange({ provincia })}
+        ccaa={value.ccaa}
+        provinciaList={catalogos.provincia}
       />
 
       <CampoTecnologia
@@ -208,6 +227,25 @@ export function RuleFormFields({
           placeholder="p. ej. 15"
           value={value.plazo_min_dias}
           onChange={(e) => onChange({ plazo_min_dias: e.target.value })}
+        />
+      </Field>
+
+      <Field label="Cierra desde" htmlFor={`${idPrefix}-cierre-desde`}>
+        <Input
+          id={`${idPrefix}-cierre-desde`}
+          type="date"
+          max={value.cierre_hasta || undefined}
+          value={value.cierre_desde}
+          onChange={(e) => onChange({ cierre_desde: e.target.value })}
+        />
+      </Field>
+      <Field label="Cierra hasta" htmlFor={`${idPrefix}-cierre-hasta`} error={errores.cierre_hasta}>
+        <Input
+          id={`${idPrefix}-cierre-hasta`}
+          type="date"
+          min={value.cierre_desde || undefined}
+          value={value.cierre_hasta}
+          onChange={(e) => onChange({ cierre_hasta: e.target.value })}
         />
       </Field>
 

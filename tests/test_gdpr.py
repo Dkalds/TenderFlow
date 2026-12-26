@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from datetime import date
+
 from db.database import connect, now_utc_iso
 
 #: Caducidad de las claves sembradas: una clave activa sin ella viola v183.
@@ -159,10 +162,14 @@ def test_export_watchlist_rules(tmp_db):
 
     _, titular = _organizacion_y_owner("gdpr-export-reglas")
     _, otro = _organizacion_y_owner("gdpr-export-reglas-otro")
-    create_rule(titular, WatchlistRule(keyword="SAP", frequency="daily"))
+    create_rule(
+        titular, WatchlistRule(keyword="SAP", frequency="daily", cierre_hasta=date(2027, 3, 1))
+    )
     rows = export_watchlist_rules(titular)
     assert len(rows) == 1
     assert rows[0]["keyword"] == "SAP"
+    # El ZIP lo serializa sin `default`: una fecha sin convertir tumbaría el export.
+    assert json.loads(json.dumps(rows))[0]["cierre_hasta"] == "2027-03-01"
     assert export_watchlist_rules(otro) == []
 
 

@@ -15,7 +15,8 @@ import { useMutation } from "@tanstack/react-query";
 import { apiMutate } from "@/lib/api-client";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import type { Schemas } from "@/lib/api-types";
-import type { RuleBody, RuleFormState } from "./watchlist-rule-types";
+import { foldText } from "@/lib/utils";
+import type { ProvinciaDeFiltro, RuleBody, RuleFormState } from "./watchlist-rule-types";
 
 export type PreviewRegla = Schemas["PreviewResult"];
 
@@ -36,25 +37,53 @@ export type ValoresNuevaRegla = Pick<
   "keyword" | "tecnologia" | "cpv" | "min_importe" | "ccaa" | "frequency"
 >;
 
+export const SIN_CRITERIOS_DEL_PREFILL = {
+  organo: "",
+  procedimiento: "",
+  plazo_min_dias: "",
+  max_importe: "",
+  provincia: "",
+  cierre_desde: "",
+  cierre_hasta: "",
+};
+
 /**
- * Criterios que llegan en el prefill y el alta rápida no tiene como campo: el
- * órgano, el procedimiento (código CODICE) y el plazo («en plazo» son cero días
- * de margen) que el Investigador entendió de la frase. `NuevaReglaCard` los
- * enseña («Además filtra por») y deja quitarlos: un filtro que se guarda sin
- * verse es una alerta que no avisa sin explicación.
+ * Criterios que llegan en el prefill y el alta rápida no tiene como campo: lo
+ * que el Investigador entendió de la frase —el órgano, el procedimiento (código
+ * CODICE), el plazo («en plazo» son cero días de margen), el importe máximo, la
+ * provincia y la ventana de cierre—. `NuevaReglaCard` los enseña («Además filtra
+ * por») y deja quitarlos: un filtro que se guarda sin verse es una alerta que
+ * no avisa sin explicación.
  */
-export type CriteriosDelPrefill = Pick<RuleFormState, "organo" | "procedimiento" | "plazo_min_dias">;
+export type CriteriosDelPrefill = typeof SIN_CRITERIOS_DEL_PREFILL;
 
-export const SIN_CRITERIOS_DEL_PREFILL: CriteriosDelPrefill = { organo: "", procedimiento: "", plazo_min_dias: "" };
+const CLAVES_DEL_PREFILL = Object.keys(SIN_CRITERIOS_DEL_PREFILL) as (keyof CriteriosDelPrefill)[];
 
-/** Los criterios del prefill y cómo vaciarlos (al crear la regla o con «Quitar»). */
-export function useCriteriosDelPrefill({ organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill) {
-  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(() => ({ organo, procedimiento, plazo_min_dias }));
-  return [criterios, () => setCriterios(SIN_CRITERIOS_DEL_PREFILL)] as const;
+/**
+ * La provincia del prefill con el nombre del catálogo, o vacía si no está en él.
+ *
+ * El Investigador ya manda ese nombre. El ámbito del listado, en cambio, trae lo
+ * que se escribió a mano («sevilla») o varias juntas, y la API rechaza una
+ * provincia que no conoce. Sin catálogo (aún cargando, o sin red) va tal cual.
+ */
+function provinciaDelCatalogo(valor: string, catalogo: ProvinciaDeFiltro[]): string {
+  if (catalogo.length === 0) return valor;
+  return catalogo.find((p) => foldText(p.nombre) === foldText(valor.trim()))?.nombre ?? "";
 }
 
-export function hayCriteriosDelPrefill({ organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill): boolean {
-  return Boolean(organo.trim() || procedimiento || plazo_min_dias);
+/** Los criterios del prefill y cómo vaciarlos (al crear la regla o con «Quitar»). */
+export function useCriteriosDelPrefill(prefill: CriteriosDelPrefill, provincias: ProvinciaDeFiltro[]) {
+  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(
+    () => Object.fromEntries(CLAVES_DEL_PREFILL.map((clave) => [clave, prefill[clave]])) as CriteriosDelPrefill,
+  );
+  return [
+    { ...criterios, provincia: provinciaDelCatalogo(criterios.provincia, provincias) },
+    () => setCriterios(SIN_CRITERIOS_DEL_PREFILL),
+  ] as const;
+}
+
+export function hayCriteriosDelPrefill(criterios: CriteriosDelPrefill): boolean {
+  return CLAVES_DEL_PREFILL.some((clave) => criterios[clave].trim());
 }
 
 /**

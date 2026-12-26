@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date
 from typing import Any
 from unittest.mock import patch
 
@@ -122,16 +123,23 @@ def test_la_regla_guarda_criterios_y_no_identidad() -> None:
         tipo="regla",
         nombre="SAP en Madrid",
         regla=WatchlistRule(
-            id=99, keyword="SAP", ccaa="Madrid", organization_id=3, visibility="organization"
+            id=99,
+            keyword="SAP",
+            ccaa="Madrid",
+            organization_id=3,
+            visibility="organization",
+            cierre_hasta=date(2027, 3, 1),
         ),
     )
-    contenido = svc._contenido(plantilla)
+    # Se guarda como JSON: ida y vuelta, como la base.
+    contenido = json.loads(json.dumps(svc._contenido(plantilla)))
     assert "id" not in contenido
     assert "organization_id" not in contenido
     assert "visibility" not in contenido
     # Es lo que `_copiar_para_miembro` hace con él: tiene que volver a ser una regla.
     copia = WatchlistRule(**contenido)
     assert (copia.keyword, copia.ccaa, copia.nombre) == ("SAP", "Madrid", "SAP en Madrid")
+    assert copia.cierre_hasta == date(2027, 3, 1)
 
 
 def test_la_vista_guarda_el_criterio_que_lee_la_copia() -> None:

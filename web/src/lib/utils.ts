@@ -320,6 +320,19 @@ export function daysLeft(iso: string | null | undefined, ahora: number = Date.no
 }
 
 /**
+ * Una ventana de días en palabras («del 1 ene 2027 al 31 dic 2027», «hasta el
+ * 3 mar 2027»), o `null` si no acota por ningún lado.
+ */
+export function formatVentana(desde: string | null | undefined, hasta: string | null | undefined): string | null {
+  if (desde && hasta) {
+    return desde === hasta ? `el ${formatDate(desde)}` : `del ${formatDate(desde)} al ${formatDate(hasta)}`;
+  }
+  if (desde) return `desde el ${formatDate(desde)}`;
+  if (hasta) return `hasta el ${formatDate(hasta)}`;
+  return null;
+}
+
+/**
  * Fecha + hora ("12 ago 2026, 14:30").
  *
  * Faltaba en este módulo, y por eso media docena de componentes se escribían su
