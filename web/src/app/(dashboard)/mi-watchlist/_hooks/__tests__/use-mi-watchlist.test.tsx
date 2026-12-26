@@ -260,7 +260,7 @@ describe("useMiWatchlist", () => {
     );
 
     act(() => result.current.deleteRule(3));
-    await waitFor(() => expect(result.current.ruleCount).toBe(2));
+    await waitFor(() => expect(result.current.rules).toHaveLength(2));
     await waitFor(() => expect(result.current.reglasSinRespuesta).toBe(0));
     const pedidas = fetchMock.mock.calls.map((c) => callUrl(c)).filter((u) => u.includes("/matches"));
     expect(pedidas.filter((u) => u.includes("/rules/3/"))).toEqual([]);
