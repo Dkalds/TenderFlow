@@ -249,7 +249,7 @@ class PgTsBackend:
             FROM fused f
             JOIN licitaciones l ON l.id_externo = f.id_externo
             LEFT JOIN chunks_per_lic c ON c.licitacion_id = f.id_externo
-            {filtro_positivos}ORDER BY f.rrf_score DESC
+            {filtro_positivos}ORDER BY f.rrf_score DESC, l.id_externo
             LIMIT %s
         """
         exec_params = [
