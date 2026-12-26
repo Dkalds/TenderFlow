@@ -31,6 +31,10 @@ Más lecturas, todas sin tocar el esquema:
   que son las mismas para cualquiera que abra el Radar, en ``sc_competencia`` y
   ``sc_bajas``. Son prescindibles: si falta la fila, quien la lee calcula en vivo.
 
+- **El plazo por órgano de las oportunidades** (``lt_organos``, 2026-12). Un
+  objeto con los percentiles de todos los órganos con muestra suficiente; el
+  tablero y sus métricas leen solo los suyos (:func:`read_lead_time_snapshot`).
+
 - **Los indicadores de adjudicaciones valen para cualquier filtro.**
   ``overview_adjudicaciones_indicadores`` ignora los filtros a propósito, así
   que su fila ``global`` sirve también a una petición filtrada
@@ -64,6 +68,11 @@ from typing import TYPE_CHECKING, Any, Final, TypedDict
 from pydantic import TypeAdapter, ValidationError
 
 from db.database import connect_read
+from db.repositories.adjudicaciones import (
+    LeadTimeOrgano,
+    lead_time_de_todos,
+    lead_time_desde_iso,
+)
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from db.repositories.aggregates.overview import (
     CcaaConteoFila,
@@ -96,6 +105,7 @@ OV_DESGLOSE: Final = "ov_desglose"
 META_CPV_VALUES: Final = "meta_cpv_values"
 SC_COMPETENCIA: Final = "sc_competencia"
 SC_BAJAS: Final = "sc_bajas"
+LT_ORGANOS: Final = "lt_organos"
 
 #: Meses de adjudicaciones que miran las dos señales del scoring (``sc_*``).
 VENTANA_SCORING_MESES: Final = 24
@@ -165,6 +175,7 @@ MediasBaja = tuple[dict[str, float], float | None]
 _DESGLOSE: Final = TypeAdapter(DesgloseOverview)
 _COMPETENCIA: Final[TypeAdapter[MediasCompetencia]] = TypeAdapter(MediasCompetencia)
 _BAJAS: Final[TypeAdapter[MediasBaja]] = TypeAdapter(MediasBaja)
+_LEAD_TIME: Final = TypeAdapter(dict[str, LeadTimeOrgano])
 
 
 @dataclass(frozen=True)
@@ -348,8 +359,8 @@ def compute_overview_snapshot_rows(conn: _PgConnAdapter) -> list[FilaOverview]:
     al de la petición. Son 365 días: que el borde se mueva unas horas no cambia
     el porcentaje de forma observable.
 
-    El desglose, las señales del scoring y las variantes por tecnología van
-    **después** de las globales y aislados en puntos de guardado
+    El desglose, las señales del scoring, el plazo por órgano y las variantes por
+    tecnología van **después** de las globales y aislados en puntos de guardado
     (:func:`_fila_opcional`, :func:`_filas_variantes_tecnologia`): las globales
     siguen fallando como siempre —si una no sale, el snapshot entero no se
     escribe—, y una pieza opcional que falla solo se pierde a sí misma.
@@ -384,6 +395,9 @@ def compute_overview_snapshot_rows(conn: _PgConnAdapter) -> list[FilaOverview]:
             lambda: repo.competencia_ofertas_por_cpv4(cutoff_iso=corte_scoring, conn=conn),
         ),
         *_fila_opcional(conn, SC_BAJAS, lambda: bajas_medias_del_scoring(corte_scoring, conn=conn)),
+        *_fila_opcional(
+            conn, LT_ORGANOS, lambda: lead_time_de_todos(conn, desde_iso=lead_time_desde_iso())
+        ),
         *_filas_variantes_tecnologia(conn, repo, hace_365d_iso=hace_365d_iso),
     ]
 
@@ -440,15 +454,20 @@ def _read_metricas(
         )
         computed_at = max(computed_at, str(fila_computed_at))
 
+    return (computed_at, valores) if _vigente(computed_at, max_age_seconds) else None
+
+
+def _vigente(computed_at: str, max_age_seconds: int) -> bool:
+    """Si un snapshot de ``computed_at`` todavía se puede servir."""
     edad_marca = instante_utc(computed_at)
     if edad_marca is None:
         log.warning("kpi_snapshot_computed_at_ilegible", computed_at=computed_at)
-        return None
+        return False
     edad = (datetime.now(UTC) - edad_marca).total_seconds()
     if edad > max_age_seconds:
         log.info("kpi_snapshot_caducado", edad_s=int(edad), max_age_s=max_age_seconds)
-        return None
-    return computed_at, valores
+        return False
+    return True
 
 
 def _json_dict(raw: str | None, *, requiere: tuple[str, ...] = ()) -> dict[str, Any] | None:
@@ -649,6 +668,41 @@ def read_competencia_snapshot(
 def read_bajas_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> MediasBaja | None:
     """Baja media por CPV-4 precalculada, o ``None`` para calcularla en vivo."""
     return _leer_con_forma(SC_BAJAS, _BAJAS, max_age_seconds=max_age_seconds)
+
+
+def read_lead_time_snapshot(
+    organos: list[str], *, max_age_seconds: int = _DEFAULT_MAX_AGE_S
+) -> dict[str, LeadTimeOrgano] | None:
+    """Percentiles de plazo precalculados de ``organos``, o ``None`` para calcularlos en vivo.
+
+    Un órgano que no sale en el diccionario no tenía muestra suficiente en la
+    última pasada, que cubre todo el corpus: su ausencia ya es la respuesta y no
+    un motivo para volver al cálculo en vivo.
+
+    shortcut: una grafía que entra después de esa pasada sale sin estimación
+    hasta la siguiente, aunque su órgano tenga histórico; guardar también las
+    grafías sin muestra si se llega a ver en pantalla.
+
+    Las claves se eligen en la base, y no con :func:`_leer_con_forma`, porque el
+    objeto lleva más de mil órganos y una cartera pide unas decenas.
+    """
+    sql = (
+        "SELECT s.computed_at, "
+        "  (SELECT COALESCE(jsonb_object_agg(j.key, j.value), '{}'::jsonb)::text "
+        "   FROM jsonb_each(s.valor_text::jsonb) j WHERE j.key = ANY(%s)) "
+        "FROM kpi_snapshots s "
+        "WHERE s.metrica = %s AND s.dimension = %s AND s.valor_text IS NOT NULL "
+        "ORDER BY s.computed_at DESC LIMIT 1"
+    )
+    try:
+        with connect_read() as c:
+            fila = c.execute(sql, (organos, LT_ORGANOS, _DIMENSION)).fetchone()
+    except Exception:
+        log.warning("kpi_snapshot_read_failed", exc_info=True)
+        return None
+    if fila is None or not _vigente(str(fila[0]), max_age_seconds):
+        return None
+    return _json_con_forma(fila[1], _LEAD_TIME, metrica=LT_ORGANOS)
 
 
 def read_meta_cpv(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> list[str] | None:

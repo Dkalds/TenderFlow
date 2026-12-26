@@ -49,6 +49,10 @@ test("la ficha dice qué cambió, qué se cumple y qué revisar, y desde ella se
 
   // Y la condición publicada que conviene revisar, con lo publicado y su artículo.
   const requisitos = page.getByRole("region", { name: "Requisitos", exact: true });
+  // Lo que el anuncio no trae conserva su apartado y dice que falta.
+  for (const apartado of ["Lotes", "Criterios de adjudicación", "Garantías"]) {
+    await expect(requisitos.getByRole("heading", { name: apartado, exact: true })).toBeVisible();
+  }
   const indicio = requisitos.getByRole("note");
   await expect(indicio.getByText("Volumen de negocios por encima del tope legal")).toBeVisible();
   await expect(

@@ -414,6 +414,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   familia y con la cita del pliego, sin abrir la oportunidad; «desconocido»
   nunca cuenta como «cumple». Si algo no se cumple, ve con qué empresas del
   segmento podría ir en UTE.
+- En Requisitos ve siempre los mismos apartados —lotes, criterios de
+  adjudicación, garantías y solvencia—, venga el expediente de la fuente que
+  venga. Lo que el anuncio no trae sale del pliego y lo dice («Extraído del
+  pliego»); si tampoco está ahí, o aún no se ha extraído, el apartado lo dice
+  en vez de desaparecer.
 - En Requisitos ve también las condiciones publicadas que conviene revisar,
   cada una con lo publicado y su artículo: un volumen de negocios por encima
   de 1,5 veces el valor estimado, más de la mitad de los puntos por juicio de

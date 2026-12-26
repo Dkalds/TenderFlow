@@ -477,8 +477,8 @@ def test_resumen_markdown_tolera_monitores_sin_cifras():
 
 def test_resumen_markdown_de_un_resumen_vacio():
     filas = _filas_tabla(ml_job.resumen_markdown({}))
-    # Cabecera + las siete fases, todas sin dato.
-    assert len(filas) == 8
+    # Cabecera + las ocho fases, todas sin dato.
+    assert len(filas) == 9
 
 
 def test_resumen_markdown_marca_la_purga_que_fallo():
@@ -586,7 +586,10 @@ def fases(monkeypatch):
             "baja", {"status": "ok", "serving": "modelo", "filas": 2, "computed_at": _COMPUTED_AT}
         ),
         "por_lote": fase("por_lote", {"status": "desactivado"}),
-        "retencion": fase("retencion", {"status": "baseline"}),
+        "retencion": fase(
+            "retencion",
+            {"status": "baseline", "calibracion": {"status": "ok", "n": 120, "pr_auc": 0.31}},
+        ),
         "drift": fase("drift", {"status": "ok"}),
         "calibracion": fase("calibracion", {"status": "ok"}),
         "sombra": fase("sombra", {"status": "sin_candidato"}),
@@ -614,6 +617,13 @@ def test_run_scoring_construye_las_features_una_vez_y_las_comparte_con_drift(fas
     assert mocks["baja"].call_args.kwargs["filas"] is filas
     assert mocks["drift"].call_args.kwargs["scoring"] is filas
     assert mocks["drift"].call_args.kwargs["regimen"] == "modelo"
+
+
+def test_la_calibracion_de_retencion_llega_al_resumen(fases):
+    filas = _filas_tabla(ml_job.resumen_markdown(ml_job.run_scoring()))
+    assert filas["Calibración de retención"] == (
+        "| Calibración de retención | ok | n 120 · PR-AUC 0.31 | — |"
+    )
 
 
 def test_run_scoring_sin_abiertas_no_tiene_regimen(fases):

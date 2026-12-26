@@ -83,6 +83,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": True,
             "familias": ["DESARROLLO"],
+            "nombradas": ["DESARROLLO"],
         }
 
     def test_marcador_no_es_ti_y_sin_familias(self):
@@ -92,6 +93,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": False,
             "familias": [],
+            "nombradas": [],
         }
 
     def test_marcador_y_sin_evidencia_es_ti_none(self):
@@ -101,6 +103,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": None,
             "familias": [],
+            "nombradas": [],
         }
 
     def test_marcador_familia_y_sin_evidencia_es_ti_none_y_sin_familias(self):
@@ -113,6 +116,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": None,
             "familias": [],
+            "nombradas": [],
         }
 
     def test_familia_por_debajo_del_score_minimo_se_descarta(self):
@@ -122,6 +126,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": True,
             "familias": ["DESARROLLO"],
+            "nombradas": ["DESARROLLO", "ORACLE"],
         }
 
     def test_sin_marcador_es_ti_es_none(self):
@@ -132,6 +137,7 @@ class TestRespuestaDesdeFilasVigentes:
         assert _respuesta_desde_filas_vigentes(filas, min_score=0.5) == {
             "es_ti": None,
             "familias": ["DESARROLLO"],
+            "nombradas": ["DESARROLLO"],
         }
 
 
@@ -1137,7 +1143,7 @@ class TestRespuestasLlmVigentes:
         )
 
         assert repo.respuestas_llm_vigentes(["RLV-1"]) == {
-            "RLV-1": {"es_ti": True, "familias": ["DESARROLLO"]}
+            "RLV-1": {"es_ti": True, "familias": ["DESARROLLO"], "nombradas": ["DESARROLLO"]}
         }
 
     def test_sin_evidencia_tapa_el_marcador_y_la_familia_de_su_misma_version(self, repo):
@@ -1165,7 +1171,9 @@ class TestRespuestasLlmVigentes:
             score=0.0,
         )
 
-        assert repo.respuestas_llm_vigentes(["RLV-2"]) == {"RLV-2": {"es_ti": None, "familias": []}}
+        assert repo.respuestas_llm_vigentes(["RLV-2"]) == {
+            "RLV-2": {"es_ti": None, "familias": [], "nombradas": []}
+        }
 
 
 def _keywords(licitacion_id: str, tecnologia: str = "CIBERSEGURIDAD") -> None:
@@ -1283,7 +1291,7 @@ class TestVetoNoEsTi:
         merge_doc_signals(licitacion_ids=["VETO-DOBLE"])
         _respuesta_llm("VETO-DOBLE", NO_ES_TI_SENTINEL)
 
-        assert repo.licitaciones_con_palabras_clave_vetadas(min_score=0.5) == []
+        assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
 
     def test_deshace_lo_fundido_antes_de_la_respuesta_del_llm(self, repo, monkeypatch):
         from unittest.mock import MagicMock
@@ -1295,7 +1303,7 @@ class TestVetoNoEsTi:
         merge_doc_signals(licitacion_ids=["VETO-UNDO"])
         assert _ml_tecnologias("VETO-UNDO") == "CIBERSEGURIDAD"
         _respuesta_llm("VETO-UNDO", NO_ES_TI_SENTINEL)
-        assert repo.licitaciones_con_palabras_clave_vetadas(min_score=0.5) == ["VETO-UNDO"]
+        assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == ["VETO-UNDO"]
 
         clf = MagicMock()
         clf.predict_batch.side_effect = lambda items: [
@@ -1312,10 +1320,10 @@ class TestVetoNoEsTi:
         clasificador.load.return_value = clf
         monkeypatch.setattr("services.ml.tech_classifier.TechnologyClassifier", clasificador)
 
-        assert tech_signal.deshacer_palabras_clave_vetadas() == 1
+        assert tech_signal.deshacer_etiquetas_vetadas() == 1
         assert not _ml_tecnologias("VETO-UNDO")
         # Idempotente: rehecha, ya no vuelve a salir.
-        assert tech_signal.deshacer_palabras_clave_vetadas() == 0
+        assert tech_signal.deshacer_etiquetas_vetadas() == 0
 
     def test_sin_modelo_no_toca_nada(self, repo, monkeypatch):
         from unittest.mock import MagicMock
@@ -1330,7 +1338,7 @@ class TestVetoNoEsTi:
         clasificador.resolve_artifact.return_value = None
         monkeypatch.setattr("services.ml.tech_classifier.TechnologyClassifier", clasificador)
 
-        assert tech_signal.deshacer_palabras_clave_vetadas() == 0
+        assert tech_signal.deshacer_etiquetas_vetadas() == 0
         assert _ml_tecnologias("VETO-NOMOD") == "CIBERSEGURIDAD"
 
     def test_con_el_clasificador_apagado_no_toca_nada(self, repo, monkeypatch):
@@ -1343,5 +1351,136 @@ class TestVetoNoEsTi:
         _respuesta_llm("VETO-OFF", NO_ES_TI_SENTINEL)
         monkeypatch.setattr(settings, "ML_TECH_ENABLED", False)
 
-        assert tech_signal.deshacer_palabras_clave_vetadas() == 0
+        assert tech_signal.deshacer_etiquetas_vetadas() == 0
         assert _ml_tecnologias("VETO-OFF") == "CIBERSEGURIDAD"
+
+
+class TestVetoDelLlmAlClasificador:
+    """El clasificador lee el mismo anuncio que el LLM y aprende de él: una
+    etiqueta suya que el LLM descarta sale de ``ml_tecnologias`` y no vuelve al
+    puntuar de nuevo. El 2026-12-25 seguían vigentes 462."""
+
+    @pytest.fixture(autouse=True)
+    def _clasificador(self, monkeypatch):
+        """Predice siempre SAP y GIS, y deja ORACLE por debajo de su umbral."""
+        from unittest.mock import MagicMock
+
+        clf = MagicMock()
+        clf.predict_batch.side_effect = lambda items: [
+            {
+                "scores": {"SAP": 0.9, "GIS": 0.8, "ORACLE": 0.1},
+                "thresholds": dict.fromkeys(("SAP", "GIS", "ORACLE"), 0.5),
+            }
+            for _ in items
+        ]
+        clasificador = MagicMock()
+        clasificador.load.return_value = clf
+        monkeypatch.setattr("services.ml.tech_classifier.TechnologyClassifier", clasificador)
+
+    @staticmethod
+    def _puntuar(licitacion_id: str) -> None:
+        from services.ml.classifier_training import precompute_ml_tecnologias
+
+        precompute_ml_tecnologias(licitacion_ids=[licitacion_id])
+
+    @staticmethod
+    def _responde(licitacion_id: str, marcador: str, *familias: str) -> None:
+        senal = TechSignal(score=0.9, evidence=[])
+        TecnologiaPliegoRepository().upsert_signals(
+            licitacion_id,
+            method="llm_metadata",
+            signal_version="llm-meta-v4/m",
+            scores={marcador: TechSignal(score=0.0, evidence=[]), **dict.fromkeys(familias, senal)},
+        )
+
+    @pytest.mark.parametrize(
+        ("keywords", "marcador", "familias", "queda"),
+        [
+            # «No TI» quita todo, también lo que veían las palabras clave.
+            ("SAP", NO_ES_TI_SENTINEL, (), None),
+            # Otra familia: se va lo que solo decía el clasificador.
+            (None, ES_TI_SENTINEL, ("SAP",), "SAP"),
+            # Dos fuentes contra una: la que el anuncio nombra se queda.
+            ("GIS", ES_TI_SENTINEL, ("SAP",), "SAP,GIS"),
+            # Es TI sin familia: tampoco nombró ninguna de las dos.
+            (None, ES_TI_SENTINEL, (), None),
+        ],
+    )
+    def test_quita_lo_que_el_llm_descarta(self, repo, keywords, marcador, familias, queda):
+        from services import tech_signal
+
+        _insert_licitacion("VETO-CLF", tecnologia=keywords)
+        self._puntuar("VETO-CLF")
+        assert _ml_tecnologias("VETO-CLF") == "SAP,GIS"
+
+        self._responde("VETO-CLF", marcador, *familias)
+        merge_doc_signals(licitacion_ids=["VETO-CLF"])
+        tech_signal.deshacer_etiquetas_vetadas()
+
+        assert _ml_tecnologias("VETO-CLF") == queda
+        # Ni sale otra vez en la pasada siguiente ni vuelve al repuntuarla.
+        assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
+        self._puntuar("VETO-CLF")
+        merge_doc_signals(licitacion_ids=["VETO-CLF"])
+        assert _ml_tecnologias("VETO-CLF") == queda
+
+    @pytest.mark.parametrize("marcadores", [(), (SIN_EVIDENCIA_SENTINEL, ES_TI_SENTINEL)])
+    def test_sin_respuesta_no_quita_nada(self, repo, marcadores):
+        _insert_licitacion("VETO-CLF0")
+        if marcadores:
+            _respuesta_llm("VETO-CLF0", *marcadores)
+        self._puntuar("VETO-CLF0")
+
+        assert _ml_tecnologias("VETO-CLF0") == "SAP,GIS"
+        assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
+
+    def test_lo_que_el_llm_nombro_con_dudas_se_queda(self, repo):
+        """Con poca confianza no etiqueta, pero tampoco es no nombrarla."""
+        _insert_licitacion("VETO-CLF2")
+        repo.upsert_signals(
+            "VETO-CLF2",
+            method="llm_metadata",
+            signal_version="llm-meta-v4/m",
+            scores={
+                ES_TI_SENTINEL: TechSignal(score=0.0, evidence=[]),
+                "SAP": TechSignal(score=0.9, evidence=[]),
+                "GIS": TechSignal(score=0.3, evidence=[]),
+            },
+        )
+        self._puntuar("VETO-CLF2")
+
+        assert _ml_tecnologias("VETO-CLF2") == "SAP,GIS"
+        assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
+
+    @pytest.mark.parametrize(
+        ("tecnologia", "secundarias"), [("GIS", None), ("ORACLE", '["GIS", "BI"]')]
+    )
+    def test_lo_que_confirmo_una_persona_se_queda(self, repo, tecnologia, secundarias):
+        from db.database import connect
+
+        _insert_licitacion("VETO-CLF3")
+        self._puntuar("VETO-CLF3")
+        with connect() as c:
+            c.execute(
+                "INSERT INTO ml_feedback (expediente, relevante, tecnologia, "
+                "tecnologias_secundarias, source, created_at) "
+                "VALUES ('VETO-CLF3', 1, %s, %s, 'revision_ti', '2026-12-01T00:00:00+00:00')",
+                (tecnologia, secundarias),
+            )
+        self._responde("VETO-CLF3", ES_TI_SENTINEL, "SAP")
+
+        assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
+        self._puntuar("VETO-CLF3")
+        assert _ml_tecnologias("VETO-CLF3") == "SAP,GIS"
+
+    def test_lo_que_sostiene_el_pliego_no_se_rehace(self, repo):
+        """Las palabras clave del pliego ven un texto que el LLM no leyó: solo
+        las anula un «no TI»."""
+        _insert_licitacion("VETO-CLF1")
+        self._puntuar("VETO-CLF1")
+        _keywords("VETO-CLF1", "GIS")
+        self._responde("VETO-CLF1", ES_TI_SENTINEL, "SAP")
+        merge_doc_signals(licitacion_ids=["VETO-CLF1"])
+
+        assert repo.licitaciones_con_etiquetas_vetadas(min_score=0.5) == []
+        assert _ml_tecnologias("VETO-CLF1") == "GIS,SAP"

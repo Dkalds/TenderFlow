@@ -163,6 +163,8 @@ def run_scoring() -> dict[str, Any]:
         "retencion": retencion,
         "drift": drift,
         "calibracion": calibracion,
+        # La mide el propio scoring de retención; ver score_predicciones_retencion.
+        "calibracion_retencion": retencion.get("calibracion"),
         "sombra": sombra,
         "purga": purga,
         "duraciones_s": duraciones,
@@ -487,6 +489,7 @@ _FASES_RESUMEN: tuple[tuple[str, str], ...] = (
     ("retencion", "Retención"),
     ("drift", "Drift"),
     ("calibracion", "Calibración"),
+    ("calibracion_retencion", "Calibración de retención"),
     ("sombra", "Candidato en sombra"),
     ("purga", "Purgas"),
 )
@@ -521,6 +524,13 @@ _CAMPOS_RESUMEN: dict[str, tuple[tuple[str, str], ...]] = {
         ("n", "n {}"),
         ("mae_p50", "mae_p50 {}"),
         ("regimen_servido", "régimen {}"),
+    ),
+    "calibracion_retencion": (
+        ("n", "n {}"),
+        ("prevista", "prevista {}"),
+        ("observada", "observada {}"),
+        ("pr_auc", "PR-AUC {}"),
+        ("motivos", "motivos: {}"),
     ),
     "sombra": (
         ("version", "v{} puntuada"),

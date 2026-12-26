@@ -173,15 +173,15 @@ def _run_tech_signal_merge() -> None:
     import json
     import time as _time
 
-    from services.tech_signal import deshacer_palabras_clave_vetadas, merge_doc_signals
+    from services.tech_signal import deshacer_etiquetas_vetadas, merge_doc_signals
 
     t0 = _time.monotonic()
-    # Antes del merge: lo que el LLM declaró «no TI» después de que sus palabras
-    # clave se fundieran se rehace aquí, y no cuenta como reparación. No es
+    # Antes del merge: las etiquetas que el LLM descartó después de puestas se
+    # rehacen aquí, y no cuentan como reparación. No es
     # fail-open como el merge: un fallo suyo no puede dejar sin merge ni sin el
     # evento de reparaciones a toda la pasada.
     try:
-        vetadas = deshacer_palabras_clave_vetadas()
+        vetadas = deshacer_etiquetas_vetadas()
     except Exception:
         log.warning("pipeline_tech_signal_vetadas_failed", exc_info=True)
         vetadas = 0

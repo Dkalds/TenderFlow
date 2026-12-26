@@ -490,10 +490,17 @@ class _RepoRetencion:
     def __init__(self, purgadas: int = 0) -> None:
         self.llamadas: list[tuple[list[tuple[Any, ...]], str]] = []
         self.purgadas = purgadas
+        self.historico: list[tuple[Any, ...]] = []
 
     def guardar_retencion(self, filas, *, computed_at):
         self.llamadas.append((list(filas), computed_at))
         return {"escritas": len(filas), "purgadas": self.purgadas}
+
+    def registrar_retencion(self, filas):
+        self.historico += filas
+
+    def historico_retencion(self, licitacion_ids):
+        return []
 
 
 class _ModeloFalso:
@@ -527,6 +534,7 @@ def _correr_batch(
             return_value="retencion_model.pkl" if activa else None,
         ),
         patch.object(scoring, "PrediccionesRepository", return_value=repo),
+        patch("services.ml.calibration.PrediccionesRepository", return_value=repo),
     ):
         for parche in extra:
             parche.start()
@@ -639,6 +647,28 @@ def test_guardar_retencion_recibe_el_computed_at_de_la_corrida():
     assert {fila[5] for fila in filas} == {computed_at}
     assert resultado["purgadas"] == 440
     assert resultado["filas"] == len(filas) == 3
+
+
+def test_lo_servido_queda_en_el_historico():
+    _, repo, _ = _correr_batch()
+
+    assert repo.historico == repo.llamadas[0][0]
+
+
+def test_sin_la_tabla_del_historico_se_sirve_igual():
+    """El código puede llegar antes que la migración: v201 solo sirve para medir."""
+
+    class _SinTabla(_RepoRetencion):
+        def registrar_retencion(self, filas):
+            raise RuntimeError("relation does not exist")
+
+        historico_retencion = registrar_retencion
+
+    resultado, repo, _ = _correr_batch(repo=_SinTabla())
+
+    assert resultado["status"] == "baseline"
+    assert len(repo.llamadas[0][0]) == 3
+    assert resultado["calibracion"]["status"] == "error"
 
 
 def test_los_resueltos_se_cuentan_pero_no_se_excluyen_por_defecto():

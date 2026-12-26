@@ -118,6 +118,36 @@ class MlMixin:
             )
             return typed_rows(CandidatoEtiquetadoRow, rows_to_dicts(cur))
 
+    def familias_humanas(self, licitacion_ids: list[str] | None = None) -> dict[str, str]:
+        """Lo que dijo la última revisión humana de cada expediente
+        (:func:`etiqueta_humana`); falta quien no se pronunció. Sin ids, todos.
+
+        ``ml_feedback`` no tiene unique por expediente: sin el ``DISTINCT ON``
+        la etiqueta dependería del orden de filas.
+        """
+        if licitacion_ids is not None and not licitacion_ids:
+            return {}
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT DISTINCT ON (expediente) expediente, source, relevante, "
+                "tecnologia, tecnologias_secundarias "
+                "FROM ml_feedback WHERE source = ANY(%s) "
+                "AND (%s::text[] IS NULL OR expediente = ANY(%s)) "
+                "ORDER BY expediente, created_at DESC, id DESC",
+                (list(FUENTES_HUMANAS), licitacion_ids, licitacion_ids),
+            ).fetchall()
+        salida: dict[str, str] = {}
+        for expediente, source, relevante, tecnologia, secundarias in filas:
+            etiqueta = etiqueta_humana(
+                str(source),
+                relevante,
+                str(tecnologia) if tecnologia is not None else None,
+                str(secundarias) if secundarias is not None else None,
+            )
+            if etiqueta is not None:
+                salida[str(expediente)] = etiqueta
+        return salida
+
     def etiquetas_tecnologia_no_circulares(self) -> dict[str, dict[str, str | None]]:
         """Etiquetas de tecnología **independientes del regex de keywords**.
 
@@ -193,29 +223,11 @@ class MlMixin:
             SIN_EVIDENCIA_SENTINEL,
         )
 
-        salida: dict[str, dict[str, str | None]] = {}
+        salida: dict[str, dict[str, str | None]] = {
+            expediente: {"tecnologia_humana": etiqueta}
+            for expediente, etiqueta in self.familias_humanas().items()
+        }
         with connect_read() as c:
-            # Feedback humano: la fila más reciente por expediente. ml_feedback
-            # no tiene unique por expediente, así que sin el DISTINCT ON la
-            # etiqueta dependería del orden de filas — no determinista.
-            cur = c.execute(
-                "SELECT DISTINCT ON (expediente) expediente, source, relevante, "
-                "tecnologia, tecnologias_secundarias "
-                "FROM ml_feedback WHERE source = ANY(%s) "
-                "ORDER BY expediente, created_at DESC, id DESC",
-                (list(FUENTES_HUMANAS),),
-            )
-            for expediente, source, relevante, tecnologia, secundarias in cur.fetchall():
-                etiqueta = etiqueta_humana(
-                    str(source),
-                    relevante,
-                    str(tecnologia) if tecnologia is not None else None,
-                    str(secundarias) if secundarias is not None else None,
-                )
-                if etiqueta is None:
-                    continue
-                salida.setdefault(str(expediente), {})["tecnologia_humana"] = etiqueta
-
             # Señal LLM por pliego, con su score para que el consumidor filtre.
             # Sin JOIN: `licitacion_tecnologia_pliego.licitacion_id` ES el
             # `id_externo` (así lo declara su propia FK), y `licitaciones` no
