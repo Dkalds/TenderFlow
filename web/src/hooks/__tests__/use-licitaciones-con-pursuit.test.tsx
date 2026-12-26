@@ -27,7 +27,7 @@ function wrapper({ children }: { children: React.ReactNode }) {
 
 const pagina = (ids: string[], total: number) => ({
   organization_id: 7,
-  items: ids.map((licitacion_id) => ({ licitacion_id })),
+  items: ids.map((licitacion_id) => ({ id: `op-${licitacion_id}`, licitacion_id })),
   total,
   limit: 500,
   offset: 0,
@@ -39,13 +39,17 @@ afterEach(() => {
 });
 
 describe("useLicitacionesConPursuit", () => {
-  it("junta todas las páginas en un Set de licitacion_id", async () => {
+  it("junta todas las páginas, con el id de la oportunidad de cada expediente", async () => {
     apiGet.mockResolvedValueOnce(pagina(["A", "B"], 3)).mockResolvedValueOnce(pagina(["C"], 3));
 
     const { result } = renderHook(() => useLicitacionesConPursuit(), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(result.current.data).toEqual(new Set(["A", "B", "C"]));
+    expect([...(result.current.data ?? [])]).toEqual([
+      ["A", "op-A"],
+      ["B", "op-B"],
+      ["C", "op-C"],
+    ]);
     expect(apiGet).toHaveBeenCalledTimes(2);
     const consultas = apiGet.mock.calls.map(([ruta, opciones]) => [ruta, opciones.params.query]);
     expect(consultas).toEqual([
@@ -60,7 +64,7 @@ describe("useLicitacionesConPursuit", () => {
     const { result } = renderHook(() => useLicitacionesConPursuit(), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(result.current.data).toEqual(new Set(["A"]));
+    expect([...(result.current.data?.keys() ?? [])]).toEqual(["A"]);
     expect(apiGet).toHaveBeenCalledTimes(2);
   });
 });

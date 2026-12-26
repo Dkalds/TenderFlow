@@ -93,7 +93,7 @@ class TestLosFiltrosLleganAlRetrieval:
 
         args, kwargs = buscar.call_args
         assert args == ("soporte sap", req.top_k)
-        assert kwargs == {**_FILTROS, "interpretar": True, "semantica": False}
+        assert kwargs == {**_FILTROS, "interpretar": True, "omitir": [], "semantica": False}
 
     def test_la_flag_de_significado_llega_al_retrieval(self):
         """La misma flag que la lista: si la tiene quien pregunta, el asistente

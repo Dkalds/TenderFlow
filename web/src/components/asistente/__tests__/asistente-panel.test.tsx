@@ -179,6 +179,19 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
     });
   });
 
+  it("con el ámbito del Investigador aplicado no dice que responde sobre todas", () => {
+    act(() =>
+      useAsistente.getState().abrir({
+        contexto: { expedientes: [], origen: "investigador" },
+        opciones: { extras: { ccaa: ["Madrid"] } },
+      }),
+    );
+    render(<AsistentePanel />);
+
+    expect(screen.getByText("las licitaciones de tu ámbito")).toBeInTheDocument();
+    expect(screen.queryByText("todas las licitaciones")).toBeNull();
+  });
+
   it("quitar un expediente del alcance lo saca de la siguiente pregunta", () => {
     abrirCon([EXPEDIENTE]);
     render(<AsistentePanel />);

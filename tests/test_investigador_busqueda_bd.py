@@ -198,11 +198,12 @@ class TestElAmbitoVaEnLaConsulta:
 
 class TestSoloFiltros:
     def test_una_frase_que_son_solo_filtros_devuelve_lo_reciente_del_ambito(self, corpus):
-        resultado = _buscar("licitaciones abiertas en Madrid")
+        resultado = _buscar("licitaciones sin adjudicar en Madrid")
 
         assert resultado.fuente == FUENTE_FILTROS
         # Publicación descendente; la adjudicada no entra.
         assert _ids(resultado) == ["E-LIMPIEZA", "C-ORACLE"]
+        assert resultado.total == 2
         assert all(h["score"] == 0.0 and h["coincide_en"] == [] for h in resultado.hits)
 
     def test_las_mas_recientes_sin_ambito(self, corpus):

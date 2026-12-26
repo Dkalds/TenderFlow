@@ -39,20 +39,30 @@ TED de un expediente de PLACSP, y uno salía tres veces.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import NotRequired, TypedDict
+from datetime import date
+from typing import Literal, NotRequired, TypedDict
 
 from db.database import connect_read
 from db.repositories.base import ambito_busqueda_sql, rows_to_dicts, typed_rows
 from db.search_backend import TS_RANK_NORMALIZATION, TS_RANK_WEIGHTS
 from db.sql_fragments import (
-    FOLD_TABLE,
-    escape_like,
+    columna_nucleo_sql,
     exclude_duplicados_presentacion_sql,
+    fecha_valida_sql,
     fold_expr,
 )
+from db.terminos_busqueda import (
+    Terminos,
+    casa_con_todos_sql,
+    patron_de_organo,
+    patron_literal,
+    plegar,
+)
 from shared.estados import abierta_sql
+from shared.geo import PROVINCIAS
 
 __all__ = [
     "MARCA_FIN",
@@ -63,9 +73,11 @@ __all__ = [
     "anuncios_por_expresion",
     "anuncios_por_id",
     "anuncios_por_terminos",
+    "contar_del_ambito",
     "licitaciones_con_pasaje",
     "mejores_pasajes",
     "pasajes_de_contexto",
+    "resumen_de_coincidencias",
 ]
 
 #: Delimitadores que ``ts_headline`` pone alrededor de lo que casa. Dos
@@ -120,6 +132,7 @@ class AnuncioEncontrado(TypedDict):
     cobertura: NotRequired[int]
     n_terminos: NotRequired[int]
     ausentes: NotRequired[list[str]]
+    total: NotRequired[int]
     titulo_marcado: NotRequired[str]
     extracto: NotRequired[str]
 
@@ -140,6 +153,9 @@ class PasajePliego(TypedDict):
 
 _RANK = f"'{TS_RANK_WEIGHTS}'::float4[]"
 
+#: Cómo se ordena la lista. ``relevancia`` es el orden de la búsqueda.
+Orden = Literal["relevancia", "recientes", "plazo", "importe"]
+
 #: Términos que entran en el último recurso por subcadena, como mucho, y su
 #: longitud mínima: un patrón de menos de tres letras no puede usar el índice
 #: trigram y recorrería la tabla.
@@ -158,6 +174,9 @@ class Ambito:
     #: puede saber que al expediente de la Xunta le falta la columna, y un
     #: filtro que lo escondiera fallaría sin que nadie lo viera.
     ccaa_del_texto: tuple[str, ...] = ()
+    #: Provincias o islas de la frase (claves de ``shared.geo.PROVINCIAS``). En
+    #: OR con las comunidades de la frase: «en Madrid y Sevilla» son las dos.
+    provincia_del_texto: tuple[str, ...] = ()
     tecnologia: tuple[str, ...] = ()
     fecha_desde: str | None = None
     fecha_hasta: str | None = None
@@ -176,13 +195,19 @@ class Ambito:
         """``(cláusulas, parámetros)`` del ámbito sobre ``licitaciones``."""
         clausulas: list[str] = []
         valores: list[object] = []
-        if self.ccaa_del_texto:
-            una = (
+        lugares: list[str] = []
+        for nombre in self.ccaa_del_texto:
+            lugares.append(
                 f"({alias}.ccaa = %s OR (COALESCE({alias}.ccaa, '') = '' "
                 f"AND {alias}.search_vector @@ plainto_tsquery('spanish', %s)))"
             )
-            clausulas.append("(" + " OR ".join([una] * len(self.ccaa_del_texto)) + ")")
-            valores.extend(v for nombre in self.ccaa_del_texto for v in (nombre, nombre))
+            valores += [nombre, nombre]
+        for nombre in self.provincia_del_texto:
+            clausula, propios = _provincia_sql(alias, nombre)
+            lugares.append(clausula)
+            valores += propios
+        if lugares:
+            clausulas.append("(" + " OR ".join(lugares) + ")")
         resto, valores_resto = ambito_busqueda_sql(
             alias,
             ccaa=list(self.ccaa),
@@ -204,6 +229,51 @@ class Ambito:
         return not self.sql()[0]
 
 
+#: Lo que las fuentes escriben en ``provincia`` cuando solo saben la comunidad,
+#: además del propio nombre de la comunidad: no dice en qué provincia es.
+_SIN_PROVINCIA = ("", "illes balears")
+
+
+def _provincia_sql(alias: str, nombre: str) -> tuple[str, list[object]]:
+    """``(condición, parámetros)``: el expediente es de la provincia ``nombre``.
+
+    Tres de cada cuatro expedientes no traen provincia (103.776 de 140.965 el
+    2026-12-26). Esos pasan si su comunidad no lo contradice y el anuncio o el
+    órgano la nombran: el Ayuntamiento de Sevilla licita en Sevilla aunque
+    falte la columna. De una provincia cuyo nombre es ambiguo («cuenca»,
+    «León» dentro de «Castilla y León») solo vale el nombre del órgano, detrás
+    de la institución: «Ayuntamiento de León».
+    """
+    provincia = PROVINCIAS[nombre]
+    columna = f"COALESCE({fold_expr(f'{alias}.provincia')}, '')"
+    organo = fold_expr(f"{alias}.organo_contratacion")
+    formas = "|".join(re.escape(a) for a in provincia.alias)
+    comunidad = provincia.ccaa
+    if provincia.ambigua:
+        nombrada = f"{organo} ~ %s"
+        propios: list[object] = [
+            rf"\m(ayuntamiento|diputacion|provincial|provincia|universidad) (de|en) ({formas})\M"
+        ]
+    else:
+        nombrada = (
+            f"({alias}.search_vector @@ websearch_to_tsquery('spanish', %s) OR {organo} ~ %s)"
+        )
+        # El nombre con su grafía además de los alias: el diccionario quita las
+        # tildes pero no la eñe, y «coruna» no casa con «Coruña».
+        frases = " or ".join(f'"{f}"' for f in (nombre, *provincia.alias))
+        propios = [frases, rf"\m({formas})\M"]
+    condicion = (
+        f"({columna} = ANY(%s) OR ({columna} = ANY(%s) "
+        f"AND COALESCE({alias}.ccaa, '') IN ('', %s) AND {nombrada}))"
+    )
+    return condicion, [
+        [*provincia.alias, *provincia.columna],
+        [*_SIN_PROVINCIA, plegar(comunidad)],
+        comunidad,
+        *propios,
+    ]
+
+
 def _y(clausulas: Sequence[str]) -> str:
     """``AND a AND b`` para añadir a un WHERE que ya tiene condición, o ``""``."""
     return "".join(f" AND {c}" for c in clausulas)
@@ -219,12 +289,28 @@ def _visibles(ambito: Ambito, alias: str = "l") -> tuple[list[str], list[object]
     return [*clausulas, exclude_duplicados_presentacion_sql(f"{alias}.id_externo")], valores
 
 
+def _clave_de_orden(orden: Orden) -> tuple[str, str]:
+    """``(expresión sobre l, sentido)`` con que se ordena cada :data:`Orden`.
+
+    ``plazo`` es «lo que antes cierra de lo que aún no ha cerrado»: un plazo
+    vencido no tiene clave y va al final, no el primero por ser el más antiguo.
+    """
+    if orden == "plazo":
+        limite = columna_nucleo_sql("fecha_limite", "l")
+        hoy = date.today().isoformat()
+        vivo = f"{fecha_valida_sql('fecha_limite', 'l')} AND {limite} >= '{hoy}'"
+        return f"CASE WHEN {vivo} THEN {limite} END", "ASC"
+    if orden == "importe":
+        return columna_nucleo_sql("importe", "l"), "DESC"
+    return columna_nucleo_sql("fecha_publicacion", "l"), "DESC"
+
+
 def anuncios_por_terminos(
     terminos: Sequence[str],
     ambito: Ambito,
     *,
     limit: int,
-    recientes: bool = False,
+    orden: Orden = "relevancia",
     acentuadas: Sequence[str] = (),
 ) -> list[AnuncioEncontrado]:
     """Anuncios que casan con alguno de ``terminos``, los más completos primero.
@@ -232,6 +318,10 @@ def anuncios_por_terminos(
     Cada término se normaliza con el diccionario español en la propia consulta
     (``plainto_tsquery``): los que son palabras vacías desaparecen y dos formas
     de la misma palabra («licencia», «licencias») cuentan como una.
+
+    Un término casa en el texto del anuncio o en el nombre del órgano, por
+    palabra entera: es el criterio de ``db.terminos_busqueda``, el mismo con el
+    que una alerta decide si un expediente los tiene todos.
 
     El orden es la suma de los pesos de los términos que casan, y el peso de un
     término crece con lo raro que es **entre los candidatos** de esta misma
@@ -241,17 +331,18 @@ def anuncios_por_terminos(
     términos, lo abierto delante de lo cerrado, y después ``ts_rank_cd`` con
     los pesos de ``db.search_backend`` (título por delante de la descripción).
 
-    Con ``recientes`` van primero los que casan con todos y, dentro, los de
-    publicación más reciente.
+    Con otro ``orden`` (:data:`_CLAVE_DE_ORDEN`) van primero los que casan con
+    todos y, dentro, los que manda esa clave.
 
     ``acentuadas`` trae, alineada con ``terminos``, la forma con la tilde
     probable de cada uno (``""`` si no hay): el término casa con cualquiera de
     las dos, porque sin tilde el diccionario saca otra raíz
-    (``services.investigador.consulta.forma_acentuada``).
+    (``db.terminos_busqueda.forma_acentuada``).
 
     Cada fila trae ``cobertura`` (términos que casan), ``n_terminos``,
-    ``ausentes`` (los que no) y ``extracto`` (con :data:`MARCA_INICIO` y
-    :data:`MARCA_FIN` alrededor de lo que casa).
+    ``ausentes`` (los que no), ``total`` (cuántos expedientes del ámbito los
+    tienen todos, estén o no en esta página) y ``extracto`` (con
+    :data:`MARCA_INICIO` y :data:`MARCA_FIN` alrededor de lo que casa).
 
     Las CTE van ``MATERIALIZED`` a propósito. Postgres incrusta la que solo se
     usa en un sitio, y ``pesos`` se usa en una subconsulta **por candidato**:
@@ -262,22 +353,34 @@ def anuncios_por_terminos(
     if not terminos:
         return []
     clausulas, valores = _visibles(ambito)
-    orden = (
-        "(cardinality(c.casados) = (SELECT count(*) FROM terminos)) DESC, "
-        "c.fpub DESC NULLS LAST, c.id_externo"
-        if recientes
-        else "puntos DESC, c.abierta DESC, c.rank DESC, c.id_externo"
-    )
-    orden_final = (
-        "(cardinality(o.casados) = (SELECT count(*) FROM terminos)) DESC, "
-        "l.fecha_publicacion DESC NULLS LAST, o.id_externo"
-        if recientes
-        else "o.puntos DESC, o.abierta DESC, o.rank DESC, o.id_externo"
-    )
+    clave, sentido = _clave_de_orden(orden)
+
+    def _orden(alias: str) -> str:
+        """El ``ORDER BY``, igual al recortar (``c``) y al devolver (``o``)."""
+        if orden == "relevancia":
+            return (
+                f"{alias}.puntos DESC, {alias}.abierta DESC, {alias}.rank DESC, {alias}.id_externo"
+            )
+        return (
+            f"(cardinality({alias}.casados) = (SELECT count(*) FROM terminos)) DESC, "
+            f"{alias}.clave {sentido} NULLS LAST, {alias}.id_externo"
+        )
+
+    # El órgano no está en `search_vector`. El LIKE lo resuelve el índice
+    # trigram y descarta barato; la regex, sobre lo que pasa, exige la palabra
+    # entera. El nombre se pliega una vez por fila (`OFFSET 0` impide que
+    # Postgres repita la expresión por término): 546 ms frente a 790 en
+    # producción con «mantenimiento hospital», 16.000 candidatos.
+    patrones = [patron_de_organo(t) or ("", "") for t in terminos]
+    parecidos = [like for like, _ in patrones if like]
+    organo = fold_expr("l.organo_contratacion")
+    en_organo = "".join([f" OR {organo} LIKE %s"] * len(parecidos))
     sql = f"""
         WITH terminos AS MATERIALIZED (
-            SELECT min(u.o) AS ord, min(u.t) AS termino, lex::text AS lex_txt
-            FROM unnest(%s::text[], %s::text[]) WITH ORDINALITY AS u(t, a, o)
+            SELECT min(u.o) AS ord, min(u.t) AS termino, max(u.k) AS parecido,
+                   max(u.p) AS palabra, lex::text AS lex_txt
+            FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[])
+                WITH ORDINALITY AS u(t, a, k, p, o)
             CROSS JOIN LATERAL (
                 SELECT CASE WHEN u.a <> ''
                     THEN plainto_tsquery('spanish', u.t) || plainto_tsquery('spanish', u.a)
@@ -291,15 +394,17 @@ def anuncios_por_terminos(
             SELECT string_agg('(' || lex_txt || ')', ' | ')::tsquery AS q FROM terminos
         ),
         cand AS MATERIALIZED (
-            SELECT l.id_externo, l.fecha_publicacion AS fpub,
+            SELECT l.id_externo, {clave} AS clave,
                    {abierta_sql("l.estado")} AS abierta,
                    ARRAY(
                        SELECT t.ord FROM terminos t
                        WHERE l.search_vector @@ t.lex_txt::tsquery
+                          OR (o.plegado LIKE t.parecido AND o.plegado ~ t.palabra)
                    ) AS casados,
                    ts_rank_cd({_RANK}, l.search_vector, c.q, {TS_RANK_NORMALIZATION}) AS rank
             FROM consulta c
-            JOIN licitaciones l ON l.search_vector @@ c.q
+            JOIN licitaciones l ON (l.search_vector @@ c.q{en_organo})
+            CROSS JOIN LATERAL (SELECT {organo} AS plegado OFFSET 0) o
             WHERE TRUE{_y(clausulas)}
         ),
         frecuencia AS MATERIALIZED (
@@ -310,17 +415,25 @@ def anuncios_por_terminos(
             FROM frecuencia f
         ),
         ordenadas AS (
-            SELECT c.id_externo, c.casados, c.rank, c.abierta,
-                   (SELECT COALESCE(sum(p.peso), 0) FROM pesos p WHERE p.ord = ANY(c.casados))
-                       AS puntos
-            FROM cand c
-            ORDER BY {orden}
+            SELECT c.*
+            FROM (
+                SELECT cand.*,
+                       (SELECT COALESCE(sum(p.peso), 0) FROM pesos p
+                        WHERE p.ord = ANY(cand.casados)) AS puntos
+                FROM cand
+                -- El LIKE del órgano deja pasar «cuerpo» por «erp»: sin ningún
+                -- término casado, la fila no es un resultado.
+                WHERE cardinality(cand.casados) > 0
+            ) c
+            ORDER BY {_orden("c")}
             LIMIT %s
         )
         SELECT {_COLUMNAS},
                o.puntos, o.rank,
                cardinality(o.casados) AS cobertura,
                (SELECT count(*) FROM terminos) AS n_terminos,
+               (SELECT count(*) FROM cand
+                WHERE cardinality(cand.casados) = (SELECT count(*) FROM terminos)) AS total,
                ARRAY(
                    SELECT t.termino FROM terminos t
                    WHERE NOT (t.ord = ANY(o.casados)) ORDER BY t.ord
@@ -330,7 +443,7 @@ def anuncios_por_terminos(
                ts_headline('spanish', {_TEXTO_ANUNCIO}, (SELECT q FROM consulta), %s) AS extracto
         FROM ordenadas o
         JOIN licitaciones l ON l.id_externo = o.id_externo
-        ORDER BY {orden_final}
+        ORDER BY {_orden("o")}
     """
     with connect_read() as c:
         cur = c.execute(
@@ -338,6 +451,9 @@ def anuncios_por_terminos(
             [
                 list(terminos),
                 _alineadas(acentuadas, len(terminos)),
+                [like for like, _ in patrones],
+                [palabra for _, palabra in patrones],
+                *parecidos,
                 *valores,
                 limit,
                 _OPCIONES_TITULO,
@@ -352,7 +468,7 @@ def anuncios_por_expresion(
     ambito: Ambito,
     *,
     limit: int,
-    recientes: bool = False,
+    orden: Orden = "relevancia",
 ) -> list[AnuncioEncontrado]:
     """Anuncios que casan con ``expresion`` entera (``websearch_to_tsquery``).
 
@@ -364,31 +480,23 @@ def anuncios_por_expresion(
         return []
     clausulas, valores = _visibles(ambito)
     tsq = "websearch_to_tsquery('spanish', %s)"
-    orden = (
-        "l.fecha_publicacion DESC NULLS LAST, l.id_externo"
-        if recientes
-        else "rank DESC, l.id_externo"
-    )
-    orden_final = (
-        "l.fecha_publicacion DESC NULLS LAST, o.id_externo"
-        if recientes
-        else "o.rank DESC, o.id_externo"
-    )
+    clave, sentido = _clave_de_orden(orden)
+    por = "rank DESC" if orden == "relevancia" else f"clave {sentido} NULLS LAST"
     sql = f"""
         WITH ordenadas AS (
-            SELECT l.id_externo,
+            SELECT l.id_externo, {clave} AS clave, count(*) OVER () AS total,
                    ts_rank_cd({_RANK}, l.search_vector, {tsq}, {TS_RANK_NORMALIZATION}) AS rank
             FROM licitaciones l
             WHERE l.search_vector @@ {tsq}{_y(clausulas)}
-            ORDER BY {orden}
+            ORDER BY {por}, l.id_externo
             LIMIT %s
         )
-        SELECT {_COLUMNAS}, o.rank,
+        SELECT {_COLUMNAS}, o.rank, o.total,
                ts_headline('spanish', COALESCE(l.titulo, ''), {tsq}, %s) AS titulo_marcado,
                ts_headline('spanish', {_TEXTO_ANUNCIO}, {tsq}, %s) AS extracto
         FROM ordenadas o
         JOIN licitaciones l ON l.id_externo = o.id_externo
-        ORDER BY {orden_final}
+        ORDER BY o.{por}, o.id_externo
     """
     with connect_read() as c:
         cur = c.execute(
@@ -587,28 +695,24 @@ def pasajes_de_contexto(
     return {str(f["licitacion_id"]): f for f in filas}
 
 
-def anuncios_por_id(ids: Sequence[str]) -> dict[str, AnuncioEncontrado]:
+def anuncios_por_id(
+    ids: Sequence[str], ambito: Ambito | None = None
+) -> dict[str, AnuncioEncontrado]:
     """Las columnas de resultado de los expedientes de ``ids``, por ``id_externo``.
 
     Un duplicado marcado no vuelve: lo que llega por el pliego o por la fusión
     pasa por aquí, y no puede colarse lo que las búsquedas por el anuncio ya
-    esconden.
+    esconden. Con ``ambito``, tampoco lo que cae fuera de él.
     """
     if not ids:
         return {}
+    clausulas, valores = _visibles(ambito or Ambito())
     with connect_read() as c:
         cur = c.execute(
-            f"SELECT {_COLUMNAS} FROM licitaciones l WHERE l.id_externo = ANY(%s) "
-            f"AND {exclude_duplicados_presentacion_sql('l.id_externo')}",
-            [list(ids)],
+            f"SELECT {_COLUMNAS} FROM licitaciones l WHERE l.id_externo = ANY(%s){_y(clausulas)}",
+            [list(ids), *valores],
         )
         return {f["id_externo"]: f for f in typed_rows(AnuncioEncontrado, rows_to_dicts(cur))}
-
-
-def _patron(termino: str) -> str:
-    """``termino`` plegado, con sus comodines escapados, como subcadena."""
-    limpio = termino.strip().translate(FOLD_TABLE).lower()
-    return f"%{escape_like(limpio)}%"
 
 
 def anuncios_literales(
@@ -626,6 +730,8 @@ def anuncios_literales(
     Primero los que contienen más términos y, dentro, los más recientes: no hay
     relevancia que ordenar. ``cobertura`` y ``n_terminos`` cuentan sobre los
     términos que de verdad se buscaron (los de tres letras o más, hasta cuatro).
+    ``ausentes`` trae los que no están y los que no se buscaron: a este camino
+    se llega cuando ninguno casó como palabra.
     """
     utiles = [t for t in terminos if len(t.strip()) >= _MIN_LETRAS_LITERAL]
     utiles = utiles[:_MAX_TERMINOS_LITERALES]
@@ -635,21 +741,31 @@ def anuncios_literales(
     contiene = f"({fold_expr('l.titulo')} LIKE %s OR {fold_expr('l.descripcion')} LIKE %s)"
     cobertura = " + ".join([f"(CASE WHEN {contiene} THEN 1 ELSE 0 END)"] * len(utiles))
     alguno = " OR ".join([contiene] * len(utiles))
-    patrones = [p for t in utiles for p in (_patron(t), _patron(t))]
+    patrones = [p for t in utiles for p in [patron_literal(t)] * 2]
+    falta = ", ".join(
+        [f"CASE WHEN NOT COALESCE({contiene}, FALSE) THEN %s::text END"] * len(utiles)
+    )
+    ausentes = [p for t in utiles for p in (*[patron_literal(t)] * 2, t)]
+    sin_buscar = [t for t in terminos if t not in utiles]
     sql = f"""
-        SELECT {_COLUMNAS}, {cobertura} AS cobertura, {len(utiles)} AS n_terminos
+        SELECT {_COLUMNAS}, {cobertura} AS cobertura, {len(utiles)} AS n_terminos,
+               array_remove(ARRAY[{falta}], NULL) || %s::text[] AS ausentes
         FROM licitaciones l
         WHERE ({alguno}){_y(clausulas)}
         ORDER BY cobertura DESC, l.fecha_publicacion DESC NULLS LAST, l.id_externo
         LIMIT %s
     """
     with connect_read() as c:
-        cur = c.execute(sql, [*patrones, *patrones, *valores, limit])
+        cur = c.execute(sql, [*patrones, *ausentes, sin_buscar, *patrones, *valores, limit])
         return typed_rows(AnuncioEncontrado, rows_to_dicts(cur))
 
 
-def anuncios_del_ambito(ambito: Ambito, *, limit: int) -> list[AnuncioEncontrado]:
-    """Lo más reciente del ámbito, sin texto: «abiertas en Madrid», «las últimas».
+def anuncios_del_ambito(
+    ambito: Ambito, *, limit: int, orden: Orden = "recientes"
+) -> list[AnuncioEncontrado]:
+    """Lo del ámbito, sin texto que buscar: «abiertas en Madrid», «las últimas».
+
+    Por defecto, lo más reciente primero: sin términos no hay relevancia.
 
     Solo expedientes con fecha de publicación, y ordenados ``DESC`` a secas.
     No es un detalle: ``DESC NULLS LAST`` no es el orden de ningún recorrido de
@@ -660,11 +776,103 @@ def anuncios_del_ambito(ambito: Ambito, *, limit: int) -> list[AnuncioEncontrado
     de publicación no puede ser «lo más reciente» de nada.
     """
     clausulas, valores = _visibles(ambito)
-    donde = " AND ".join(["l.fecha_publicacion IS NOT NULL", *clausulas])
+    if orden in ("plazo", "importe"):
+        clave, sentido = _clave_de_orden(orden)
+        por = f"{clave} {sentido} NULLS LAST"
+    else:
+        clausulas = ["l.fecha_publicacion IS NOT NULL", *clausulas]
+        por = "l.fecha_publicacion DESC"
     sql = (
-        f"SELECT {_COLUMNAS} FROM licitaciones l WHERE {donde} "
-        "ORDER BY l.fecha_publicacion DESC, l.id_externo LIMIT %s"
+        f"SELECT {_COLUMNAS} FROM licitaciones l WHERE {' AND '.join(clausulas)} "
+        f"ORDER BY {por}, l.id_externo LIMIT %s"
     )
     with connect_read() as c:
         cur = c.execute(sql, [*valores, limit])
         return typed_rows(AnuncioEncontrado, rows_to_dicts(cur))
+
+
+def contar_del_ambito(ambito: Ambito) -> int:
+    """Cuántos expedientes tiene el ámbito."""
+    clausulas, valores = _visibles(ambito)
+    with connect_read() as c:
+        fila = c.execute(
+            f"SELECT count(*) FROM licitaciones l WHERE {' AND '.join(clausulas)}", valores
+        ).fetchone()
+    return int(fila[0]) if fila else 0
+
+
+class Reparto(TypedDict):
+    """Cuántas coincidencias tiene un valor de una columna, y cuánto suman."""
+
+    valor: str
+    n: int
+    importe: float
+
+
+class ResumenCoincidencias(TypedDict):
+    """Las cifras de lo que casa con una búsqueda, contadas en la base."""
+
+    total: int
+    en_plazo: int
+    con_importe: int
+    importe_total: float
+    por_estado: list[Reparto]
+    por_ccaa: list[Reparto]
+    por_organo: list[Reparto]
+
+
+#: Columna y techo de cada reparto de :func:`resumen_de_coincidencias`.
+_REPARTOS = {"estado": 10, "ccaa": 10, "organo_contratacion": 5}
+
+
+def resumen_de_coincidencias(terminos: Terminos, ambito: Ambito) -> ResumenCoincidencias:
+    """Cuántos expedientes del ámbito tienen **todos** los términos, y su reparto.
+
+    Es lo que contesta «¿cuántas hay?» o «¿qué órgano licita más?»: la lista que
+    ve el asistente son cinco expedientes, y contar sobre ella daba «cinco».
+    Consulta fija y tipada a propósito: el modelo recibe cifras, no escribe SQL.
+
+    ``importe_total`` suma ``importe`` tal como se publicó, que mezcla bases con
+    y sin IVA (ADR-032): quien lo enseñe tiene que decirlo.
+    """
+    clausulas, valores = _visibles(ambito)
+    if not terminos.vacio:
+        condicion, propios = casa_con_todos_sql("l", terminos)
+        clausulas, valores = [condicion, *clausulas], [*propios, *valores]
+    importe = columna_nucleo_sql("importe", "l")
+    clave_plazo, _ = _clave_de_orden("plazo")
+    repartos = " UNION ALL ".join(
+        f"(SELECT '{columna}', COALESCE(NULLIF({columna}, ''), 'sin dato') AS valor, count(*) AS n, "
+        "COALESCE(sum(importe), 0)::float8 AS suma, NULL::bigint, NULL::bigint "
+        f"FROM casan GROUP BY 2 ORDER BY n DESC, valor LIMIT {tope})"
+        for columna, tope in _REPARTOS.items()
+    )
+    sql = f"""
+        WITH casan AS MATERIALIZED (
+            SELECT l.estado, l.ccaa, l.organo_contratacion, {importe} AS importe,
+                   ({clave_plazo}) IS NOT NULL AND {abierta_sql("l.estado")} AS en_plazo
+            FROM licitaciones l
+            WHERE {" AND ".join(clausulas)}
+        )
+        SELECT 'total', '' AS valor, count(*) AS n, COALESCE(sum(importe), 0)::float8 AS suma,
+               count(*) FILTER (WHERE en_plazo), count(importe)
+        FROM casan
+        UNION ALL {repartos}
+    """
+    with connect_read() as c:
+        filas = c.execute(sql, valores).fetchall()
+    # Por su rótulo: un ``UNION ALL`` sin ``ORDER BY`` no promete la fila primera.
+    _, _, total, suma_total, en_plazo, con_importe = next(f for f in filas if f[0] == "total")
+    por: dict[str, list[Reparto]] = {columna: [] for columna in _REPARTOS}
+    for columna, valor, n, suma, *_ in filas:
+        if columna != "total":
+            por[str(columna)].append({"valor": str(valor), "n": int(n), "importe": float(suma)})
+    return {
+        "total": int(total),
+        "en_plazo": int(en_plazo),
+        "con_importe": int(con_importe),
+        "importe_total": float(suma_total),
+        "por_estado": por["estado"],
+        "por_ccaa": por["ccaa"],
+        "por_organo": por["organo_contratacion"],
+    }

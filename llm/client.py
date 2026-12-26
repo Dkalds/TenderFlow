@@ -564,6 +564,7 @@ def stream_llm_response(
     max_tokens: int | None = None,
     fallback: bool = True,
     stop: threading.Event | None = None,
+    datos_calculados: str = "",
 ) -> Iterator[str]:
     """Genera tokens LLM en streaming delegando al proveedor correcto.
 
@@ -596,6 +597,8 @@ def stream_llm_response(
             (30 s) después. No corta un stream que ya emite: para eso el
             consumidor deja de iterar y cierra el generador. ``None`` (jobs sin
             timeout) conserva el comportamiento de siempre.
+        datos_calculados: Cifras contadas en la base que acompañan a ``docs``
+            en modo general (``services.investigador.cifras``).
 
     Yields:
         Fragmentos de texto del modelo a medida que llegan.
@@ -622,7 +625,14 @@ def stream_llm_response(
 
     get_budget_guard().check()
 
-    system, messages = build_messages(question, docs, keywords, mode=mode, history=history)
+    system, messages = build_messages(
+        question,
+        docs,
+        keywords,
+        mode=mode,
+        history=history,
+        datos_calculados=datos_calculados,
+    )
 
     candidates = [model]
     if fallback:

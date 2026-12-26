@@ -11,17 +11,17 @@
 export const MAX_RESULTADOS = 100;
 
 /**
- * La clave previa de React Query es la misma búsqueda salvo `top_k`: mientras
- * llega la tanda siguiente se sigue viendo la lista que había. Cualquier otro
- * cambio (la frase, el ámbito, «tal cual») es otra búsqueda y no hereda nada.
+ * La clave previa de React Query es la misma búsqueda, con otro `top_k` u otro
+ * `orden`: mientras llega se sigue viendo la lista que había. Cualquier otro
+ * cambio (la frase, el ámbito, un filtro quitado) es otra búsqueda y no hereda
+ * nada.
  */
-export function mismaBusquedaSalvoTopK(
+export function mismaBusqueda(
   clave: readonly unknown[] | undefined,
   peticion: Readonly<Record<string, unknown>>,
 ): boolean {
   const previa = clave?.[2];
   if (!previa || typeof previa !== "object") return false;
-  const { top_k: _previo, ...resto } = previa as Record<string, unknown>;
-  const { top_k: _actual, ...actual } = peticion;
-  return JSON.stringify(resto) === JSON.stringify(actual);
+  const sinVista = (p: object) => JSON.stringify({ ...p, top_k: undefined, orden: undefined });
+  return sinVista(previa) === sinVista(peticion);
 }

@@ -14,8 +14,9 @@ import { render, screen } from "@testing-library/react";
 import { TextoResaltado } from "../_lib/highlight";
 import { DEFAULT_CONFIG, EJEMPLOS, loadConfig, loadHistory, saveConfig } from "../_lib/config-storage";
 import { exportCSV } from "../_lib/export-csv";
-import { chipsDeInterpretacion, enlaceDeAlerta, textoBuscado } from "../_lib/interpretacion";
-import { mismaBusquedaSalvoTopK } from "../_lib/paginas";
+import { agrupar, encabezado } from "../_lib/grupos";
+import { alertaDeBusqueda, avisoDeAmbito, chipsDeInterpretacion, textoBuscado } from "../_lib/interpretacion";
+import { mismaBusqueda } from "../_lib/paginas";
 import { plazoDe } from "../_lib/plazo";
 import { esPregunta } from "../_lib/pregunta";
 import type { Interpretacion, SearchResult } from "../_lib/types";
@@ -59,12 +60,17 @@ function interpretacion(extra: Partial<Interpretacion> = {}): Interpretacion {
     ccaa: [],
     importe_min: null,
     importe_max: null,
+    en_plazo: false,
     solo_abiertas: false,
     fecha_desde: null,
     fecha_hasta: null,
     orden: "relevancia",
     ...extra,
   };
+}
+
+function textos(i: Interpretacion): string[] {
+  return chipsDeInterpretacion(i).map((c) => c.texto);
 }
 
 describe("TextoResaltado", () => {
@@ -131,9 +137,19 @@ describe("loadConfig", () => {
   it("un valor fuera de rango se acota: guardado, era un 422 en cada búsqueda", () => {
     window.localStorage.setItem(
       "lsap:v1:investigador_config",
-      JSON.stringify({ topK: 500, alpha: -3, model: 7, useGlobalFilters: "si" }),
+      JSON.stringify({ topK: 500, alpha: -3, model: 7, aplicarAmbito: "si" }),
     );
     expect(loadConfig()).toEqual({ ...DEFAULT_CONFIG, topK: 50, alpha: 0 });
+  });
+
+  it("el ámbito se aplica de serie, también para quien tenía guardado el «no» de fábrica", () => {
+    // `useGlobalFilters: false` lo escribía la propia pantalla al guardar
+    // cualquier otro ajuste: no era una decisión de nadie.
+    window.localStorage.setItem("lsap:v1:investigador_config", JSON.stringify({ topK: 25, useGlobalFilters: false }));
+    expect(loadConfig().aplicarAmbito).toBe(true);
+
+    saveConfig({ ...DEFAULT_CONFIG, aplicarAmbito: false });
+    expect(loadConfig().aplicarAmbito).toBe(false);
   });
 
   it("un historial que no es una lista de textos no rompe la pantalla", () => {
@@ -236,25 +252,36 @@ describe("chipsDeInterpretacion", () => {
     expect(chipsDeInterpretacion(null)).toEqual([]);
   });
 
-  it("pone cada filtro en palabras", () => {
+  it("pone cada filtro en palabras, con la dimensión que quita su «×»", () => {
     const chips = chipsDeInterpretacion(
       interpretacion({
         ccaa: ["Madrid", "Cataluña"],
         importe_min: 500000,
-        solo_abiertas: true,
+        en_plazo: true,
         fecha_desde: "2025-01-01",
+        // El orden no es un filtro: lo enseña el selector de la lista.
         orden: "recientes",
       }),
     );
-    expect(chips.slice(0, 2)).toEqual(["Madrid", "Cataluña"]);
-    expect(chips[2]).toMatch(/^Más de 500\.000/);
-    expect(chips[3]).toBe("Abiertas");
-    expect(chips[4]).toMatch(/^Publicadas desde el 1 ene 2025$/);
-    expect(chips[5]).toBe("Más recientes primero");
+    expect(chips.map((c) => c.filtro)).toEqual(["lugar", "importe", "en_plazo", "publicacion"]);
+    expect(chips[0].texto).toBe("Madrid o Cataluña");
+    expect(chips[1].texto).toMatch(/^Más de 500\.000/);
+    expect(chips[2].texto).toBe("En plazo");
+    expect(chips[3].texto).toBe("Publicadas desde el 1 ene 2025");
+  });
+
+  it("«sin adjudicar» no es «en plazo»", () => {
+    expect(textos(interpretacion({ solo_abiertas: true }))).toEqual(["Sin adjudicar"]);
+  });
+
+  it("comunidad y provincia son un solo filtro de lugar", () => {
+    expect(chipsDeInterpretacion(interpretacion({ ccaa: ["Murcia"], provincia: ["Sevilla"] }))).toEqual([
+      { filtro: "lugar", texto: "Murcia o Sevilla" },
+    ]);
   });
 
   it("un rango de importe y un rango de fechas son un chip cada uno", () => {
-    const chips = chipsDeInterpretacion(
+    const chips = textos(
       interpretacion({
         importe_min: 100000,
         importe_max: 500000,
@@ -270,24 +297,81 @@ describe("chipsDeInterpretacion", () => {
 
 describe("chipsDeInterpretacion: plazo, procedimiento y órgano", () => {
   it("el plazo de cierre se dice como cierre, no como publicación", () => {
-    expect(
-      chipsDeInterpretacion(interpretacion({ cierre_desde: "2026-10-09", cierre_hasta: "2026-10-11" })),
-    ).toEqual(["Cierran del 9 oct 2026 al 11 oct 2026"]);
-    expect(
-      chipsDeInterpretacion(interpretacion({ cierre_desde: "2026-11-30", cierre_hasta: "2026-11-30" })),
-    ).toEqual(["Cierran el 30 nov 2026"]);
+    expect(textos(interpretacion({ cierre_desde: "2026-10-09", cierre_hasta: "2026-10-11" }))).toEqual([
+      "Cierran del 9 oct 2026 al 11 oct 2026",
+    ]);
+    expect(textos(interpretacion({ cierre_desde: "2026-11-30", cierre_hasta: "2026-11-30" }))).toEqual([
+      "Cierran el 30 nov 2026",
+    ]);
   });
 
   it("el procedimiento va con su nombre, no con su código", () => {
     expect(
-      chipsDeInterpretacion(interpretacion({ procedimiento: ["6"], procedimiento_etiquetas: ["Contrato menor"] })),
+      textos(interpretacion({ procedimiento: ["6"], procedimiento_etiquetas: ["Contrato menor"] })),
     ).toEqual(["Procedimiento: Contrato menor"]);
   });
 
   it("el órgano va con la grafía con que se escribió", () => {
-    expect(
-      chipsDeInterpretacion(interpretacion({ organo: ["Ayuntamiento de Valencia", "cabildo de tenerife"] })),
-    ).toEqual(["Órgano: Ayuntamiento de Valencia", "Órgano: cabildo de tenerife"]);
+    expect(textos(interpretacion({ organo: ["Ayuntamiento de Valencia", "cabildo de tenerife"] }))).toEqual([
+      "Órgano: Ayuntamiento de Valencia o cabildo de tenerife",
+    ]);
+  });
+});
+
+describe("avisoDeAmbito", () => {
+  it("dice lo que la frase pedía y el ámbito no dejó aplicar", () => {
+    expect(avisoDeAmbito(interpretacion({ ignorado_por_ambito: ["lugar", "publicacion"] }))).toBe(
+      "Tu frase también dice el lugar y las fechas, pero manda el ámbito.",
+    );
+  });
+
+  it("calla si no se ignoró nada", () => {
+    expect(avisoDeAmbito(interpretacion())).toBeNull();
+    expect(avisoDeAmbito(null)).toBeNull();
+  });
+});
+
+describe("agrupar", () => {
+  it("parte la lista por cuánto casa, en su orden, y sin grupos vacíos", () => {
+    const grupos = agrupar([
+      resultado({ id_externo: "anuncio" }),
+      resultado({ id_externo: "pliego", coincide_en: ["pliego", "significado"] }),
+      resultado({ id_externo: "parte", terminos_ausentes: ["hospital"] }),
+    ]);
+
+    expect(grupos.map((g) => [g.titulo, g.resultados.map((r) => r.id_externo)])).toEqual([
+      ["Con todas tus palabras", ["anuncio", "pliego"]],
+      ["Solo con parte de tus palabras", ["parte"]],
+    ]);
+  });
+
+  it("lo que solo se parece va aparte aunque le falten palabras", () => {
+    const [grupo, ...resto] = agrupar([resultado({ coincide_en: ["significado"], terminos_ausentes: ["sap"] })]);
+    expect(grupo.titulo).toBe("Parecidos por significado");
+    expect(resto).toEqual([]);
+  });
+});
+
+describe("encabezado", () => {
+  const base = { enPantalla: 10, hayMas: true, total: null, source: "fts", interpretacion: interpretacion() };
+
+  it("sin total dice cuántos se enseñan, sin inventar cuántos hay", () => {
+    expect(encabezado(base)).toBe("Los primeros 10 resultados");
+    expect(encabezado({ ...base, enPantalla: 1, hayMas: false })).toBe("1 resultado");
+  });
+
+  it("con total dice cuántos anuncios hay y qué tienen", () => {
+    expect(encabezado({ ...base, total: 522 })).toBe("522 anuncios con todas tus palabras");
+    expect(encabezado({ ...base, total: 1, interpretacion: interpretacion({ terminos: ["sap"] }) })).toBe(
+      "1 anuncio con «sap»",
+    );
+    // Cero anuncios y aun así hay lista: lo que casa solo en parte.
+    expect(encabezado({ ...base, total: 0 })).toBe("Ningún anuncio con todas tus palabras");
+  });
+
+  it("solo con filtros cuenta licitaciones", () => {
+    expect(encabezado({ ...base, source: "filtros", total: 12 })).toBe("12 licitaciones");
+    expect(encabezado({ ...base, source: "filtros", total: 0 })).toBe("Ninguna licitación");
   });
 });
 
@@ -305,74 +389,98 @@ describe("textoBuscado", () => {
   });
 });
 
-describe("mismaBusquedaSalvoTopK", () => {
+describe("mismaBusqueda", () => {
   const peticion = { q: "sap", top_k: 20, alpha: 0.7, interpretar: true };
+  const clave = (extra: object) => ["investigador", "busqueda", { ...peticion, ...extra }];
 
-  it("«Mostrar más» es la misma búsqueda con otro top_k", () => {
-    expect(mismaBusquedaSalvoTopK(["investigador", "busqueda", { ...peticion, top_k: 10 }], peticion)).toBe(true);
+  it("«Mostrar más» y reordenar son la misma búsqueda", () => {
+    expect(mismaBusqueda(clave({ top_k: 10 }), peticion)).toBe(true);
+    expect(mismaBusqueda(clave({ orden: "plazo" }), peticion)).toBe(true);
   });
 
-  it("otra frase, otro ámbito o «tal cual» es otra búsqueda", () => {
-    expect(mismaBusquedaSalvoTopK(["investigador", "busqueda", { ...peticion, q: "oracle" }], peticion)).toBe(false);
-    expect(mismaBusquedaSalvoTopK(["investigador", "busqueda", { ...peticion, ccaa: ["Madrid"] }], peticion)).toBe(
-      false,
-    );
-    expect(mismaBusquedaSalvoTopK(undefined, peticion)).toBe(false);
+  it("otra frase, otro ámbito o un filtro quitado es otra búsqueda", () => {
+    expect(mismaBusqueda(clave({ q: "oracle" }), peticion)).toBe(false);
+    expect(mismaBusqueda(clave({ ccaa: ["Madrid"] }), peticion)).toBe(false);
+    expect(mismaBusqueda(clave({ omitir: ["lugar"] }), peticion)).toBe(false);
+    expect(mismaBusqueda(undefined, peticion)).toBe(false);
   });
 });
 
-describe("enlaceDeAlerta", () => {
-  function prefill(enlace: string): Record<string, string> {
-    const url = new URL(enlace, "https://tenderflow.test");
+describe("alertaDeBusqueda", () => {
+  function alerta(datos: Partial<Parameters<typeof alertaDeBusqueda>[0]>) {
+    const { href, sinGuardar } = alertaDeBusqueda({
+      consulta: "",
+      ccaa: [],
+      tecnologia: [],
+      interpretacion: null,
+      ...datos,
+    });
+    const url = new URL(href, "https://tenderflow.test");
     expect(url.pathname).toBe("/mi-watchlist");
-    return JSON.parse(url.searchParams.get("prefill") ?? "{}") as Record<string, string>;
+    return { prefill: JSON.parse(url.searchParams.get("prefill") ?? "{}") as Record<string, string>, sinGuardar };
   }
 
   it("lleva la búsqueda con las claves que lee «Nueva regla»", () => {
-    // Las mismas que manda la paleta: `q`, `ccaa`, `tecnologia`, `importe_min`
-    // (`mi-watchlist/_hooks/use-watchlist-rules.ts::prefillToFormState`).
+    // `mi-watchlist/_hooks/use-watchlist-rules.ts::prefillToFormState`.
     expect(
-      prefill(
-        enlaceDeAlerta({
-          texto: "mantenimiento sap",
-          ccaa: ["Andalucía", "Madrid"],
-          tecnologia: ["SAP"],
-          importeMin: 500000,
+      alerta({
+        tecnologia: ["SAP"],
+        interpretacion: interpretacion({
+          ccaa: ["Andalucía"],
+          importe_min: 500000,
+          en_plazo: true,
+          organo: ["Ayuntamiento de Valencia, Distrito 3"],
+          procedimiento: ["6"],
+          procedimiento_etiquetas: ["Contrato menor"],
         }),
-      ),
-    ).toEqual({ q: "mantenimiento sap", ccaa: "Andalucía,Madrid", tecnologia: "SAP", importe_min: "500000" });
+      }),
+    ).toEqual({
+      prefill: {
+        q: "mantenimiento sap",
+        ccaa: "Andalucía",
+        tecnologia: "SAP",
+        importe_min: "500000",
+        plazo_min_dias: "0",
+        organo: "Ayuntamiento de Valencia, Distrito 3",
+        procedimiento: "6",
+      },
+      sinGuardar: [],
+    });
   });
 
   it("lo que no hay no viaja", () => {
-    expect(prefill(enlaceDeAlerta({ texto: " sap ", ccaa: [], tecnologia: [], importeMin: null }))).toEqual({
-      q: "sap",
-    });
+    expect(alerta({ consulta: " sap " })).toEqual({ prefill: { q: "sap" }, sinGuardar: [] });
   });
 
-  it("el órgano y el procedimiento entendidos van a la regla", () => {
+  it("dos valores de una dimensión no se recortan a uno: se avisa", () => {
+    // Una alerta solo de Andalucía callaría la mitad de «Andalucía o Madrid».
     expect(
-      prefill(
-        enlaceDeAlerta({
-          texto: "limpieza",
-          ccaa: [],
-          tecnologia: [],
-          importeMin: null,
-          organo: ["Ayuntamiento de Valencia, Distrito 3", "Cabildo de Tenerife"],
-          procedimiento: ["6"],
+      alerta({
+        ccaa: ["Andalucía", "Madrid"],
+        interpretacion: interpretacion({
+          procedimiento: ["3", "4"],
+          procedimiento_etiquetas: ["Negociado", "Abierto"],
         }),
-      ),
-    ).toEqual({ q: "limpieza", organo: "Ayuntamiento de Valencia, Distrito 3", procedimiento: "6" });
+      }),
+    ).toEqual({ prefill: { q: "mantenimiento sap" }, sinGuardar: ["Andalucía o Madrid", "Negociado o Abierto"] });
   });
 
-  it("con dos procedimientos no va ninguno: la alerta no puede ser más estrecha que la búsqueda", () => {
-    const enlace = enlaceDeAlerta({
-      texto: "obras",
-      ccaa: [],
-      tecnologia: [],
-      importeMin: null,
-      procedimiento: ["3", "4"],
+  it("lo que una regla no sabe guardar se dice", () => {
+    const { prefill, sinGuardar } = alerta({
+      interpretacion: interpretacion({
+        provincia: ["Sevilla"],
+        importe_max: 500000,
+        solo_abiertas: true,
+        cierre_desde: "2027-01-01",
+        cierre_hasta: "2027-12-31",
+      }),
     });
-    expect(prefill(enlace)).toEqual({ q: "obras" });
+    expect(prefill).toEqual({ q: "mantenimiento sap" });
+    expect(sinGuardar).toHaveLength(4);
+    expect(sinGuardar[0]).toBe("Sevilla");
+    expect(sinGuardar[1]).toMatch(/^Hasta 500\.000/);
+    expect(sinGuardar[2]).toBe("Sin adjudicar");
+    expect(sinGuardar[3]).toBe("Cierran del 1 ene 2027 al 31 dic 2027");
   });
 });
 

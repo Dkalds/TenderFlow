@@ -352,12 +352,17 @@ def _clear_service_data_caches():
     serviría datos obsoletos; limpiarla antes/después aísla cada test. (Las
     cachés full-table de licitaciones/adjudicaciones se retiraron con la
     migración ADR-023 — la analítica agrega en SQL y no cachea en proceso.)
+
+    El vector de cada consulta también se recuerda, y cada test pone el suyo.
     """
     from services.analytics.scoring_signals import clear_scoring_signals_cache
+    from services.investigador.search_engine import codificar_consulta
 
     clear_scoring_signals_cache()
+    codificar_consulta.cache_clear()
     yield
     clear_scoring_signals_cache()
+    codificar_consulta.cache_clear()
 
 
 @pytest.fixture(autouse=True)

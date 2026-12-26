@@ -886,7 +886,7 @@ Lo que hace cada entrada:
 | «Preguntar a la IA» de la ficha (inspector y ficha completa) | el expediente |
 | «Preguntar a la IA» de la oportunidad (nueva) | el expediente de la oportunidad |
 | Investigador: «Preguntar por este» y la barra del asistente | los marcados (hasta 3) o todas, con modelo, contexto, ámbito y «tal cual» |
-| Investigador: una pregunta en la caja | todas las licitaciones, en conversación nueva |
+| Investigador: una pregunta en la caja | las licitaciones del ámbito (todas si no hay), en conversación nueva |
 | Bandeja de comparación | sus expedientes (cierra el diálogo, que es modal) |
 | Barra del Resumen y ⌘K | todas las licitaciones / el contexto que tuviera |
 

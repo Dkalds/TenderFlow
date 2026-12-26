@@ -16,7 +16,7 @@
  * rápida (S7.2): cada error sale debajo de su campo, enlazado a él (`Field`).
  * Ningún campo es obligatorio; hace falta un criterio, el que sea.
  *
- * Lo que el prefill trae sin campo aquí (órgano, procedimiento) se enseña
+ * Lo que el prefill trae sin campo aquí (órgano, procedimiento, plazo) se enseña
  * debajo, con «Quitar»: se guarda con la regla, y un filtro que no se ve es una
  * alerta que calla sin explicación.
  */
@@ -53,13 +53,18 @@ function CriteriosDelPrefillNota({
   onQuitar: () => void;
 }) {
   if (!hayCriteriosDelPrefill(criterios)) return null;
-  const { organo, procedimiento } = criterios;
+  const { organo, procedimiento, plazo_min_dias: margen } = criterios;
   const etiqueta = procedimientoList.find((o) => o.codigo === procedimiento)?.etiqueta ?? procedimiento;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta">
       <span className="text-muted-foreground">Además filtra por</span>
       {organo.trim() && <Badge size="sm" variant="outline">Órgano: {organo.trim()}</Badge>}
       {procedimiento && <Badge size="sm" variant="outline">Procedimiento: {etiqueta}</Badge>}
+      {margen && (
+        <Badge size="sm" variant="outline">
+          {margen === "0" ? "En plazo" : `Plazo mínimo: ${margen} días`}
+        </Badge>
+      )}
       <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={onQuitar}>
         Quitar
       </Button>

@@ -25,20 +25,14 @@ from db.models import compile_query, licitaciones
 from db.repositories.base import ambito_busqueda_sql, rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filas import LicitacionResumenRow
 from db.repositories.licitaciones.filtros import (
-    _COLUMNAS_BUSQUEDA,
     _DATE_RE,
     _DEFAULT_ORDER,
     _SORT_MAP,
     _SUMMARY_COLS,
-    _plegado,
     _tecnologia_en_csv,
 )
-from db.sql_fragments import (
-    FOLD_TABLE,
-    escape_like,
-    exclude_duplicados_sql,
-    tecnologia_tokens_sql,
-)
+from db.sql_fragments import exclude_duplicados_sql, tecnologia_tokens_sql
+from db.terminos_busqueda import a_core, texto_libre_sql
 
 
 class BusquedaMixin:
@@ -150,8 +144,7 @@ class BusquedaMixin:
 
         clauses = list(base_clauses)
         if texto_q:
-            like = f"%{escape_like(texto_q.translate(FOLD_TABLE).lower())}%"
-            clauses.append(or_(*[_plegado(c).like(like) for c in _COLUMNAS_BUSQUEDA]))
+            clauses.append(a_core(*texto_libre_sql("licitaciones", texto_q)))
         return _ejecutar(clauses, order)
 
     def search_fts_docs(

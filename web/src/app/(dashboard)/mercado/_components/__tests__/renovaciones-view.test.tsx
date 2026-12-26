@@ -48,7 +48,7 @@ const propias = vi.hoisted(() => ({
 vi.mock("@/hooks/use-cartera", () => ({ useCartera: () => ({ data: propias.cartera }) }));
 vi.mock("@/hooks/use-pursuits", () => ({
   useLicitacionesConPursuit: () => ({
-    data: propias.pursuits && new Set(propias.pursuits.items?.map((p) => p.licitacion_id)),
+    data: propias.pursuits && new Map(propias.pursuits.items?.map((p, id) => [p.licitacion_id, id])),
   }),
   useCreatePursuit: () => ({ mutateAsync: vi.fn() }),
 }));

@@ -131,6 +131,16 @@ class TestImportes:
             ("sap entre 100.000 y 500.000 euros", 100_000.0, 500_000.0),
             ("sap entre 500k y 100k", 100_000.0, 500_000.0),
             ("sap de más de 100k y menos de 2M", 100_000.0, 2_000_000.0),
+            # Como se dice de viva voz (lo destapó el eval de preventa).
+            ("sap de más de un millón de euros", 1_000_000.0, None),
+            ("sap de más de medio millón", 500_000.0, None),
+            ("sap hasta un millón y medio de euros", None, 1_500_000.0),
+            ("sap de más de 2 millones de euros", 2_000_000.0, None),
+            # La unidad del final vale para las dos cifras.
+            ("sap entre 1 y 2 millones", 1_000_000.0, 2_000_000.0),
+            ("sap entre 100 y 500 mil euros", 100_000.0, 500_000.0),
+            ("sap entre 100.000 y 2 millones", 100_000.0, 2_000_000.0),
+            ("sap entre medio millón y un millón de euros", 500_000.0, 1_000_000.0),
         ],
     )
     def test_con_unidad_moneda_o_la_palabra_importe(
@@ -203,13 +213,18 @@ class TestAbiertasYOrden:
             "sap que sigan abiertas",
             "sap todavía abiertas",
             "sap en plazo",
-            "sap sin adjudicar",
         ],
     )
-    def test_abiertas(self, frase: str) -> None:
+    def test_abiertas_es_poder_presentarse(self, frase: str) -> None:
         r = _i(frase)
 
-        assert r.solo_abiertas is True
+        assert r.en_plazo is True
+        assert r.terminos == ("sap",)
+
+    def test_sin_adjudicar_es_solo_el_estado(self) -> None:
+        r = _i("sap sin adjudicar")
+
+        assert (r.solo_abiertas, r.en_plazo) == (True, False)
         assert r.terminos == ("sap",)
 
     @pytest.mark.parametrize("frase", ["portal de datos abiertos", "código abierto"])
@@ -217,13 +232,13 @@ class TestAbiertasYOrden:
         """«Datos abiertos» es un tema: tacharlo borraría justo lo que se busca."""
         r = _i(frase)
 
-        assert r.solo_abiertas is False
+        assert (r.solo_abiertas, r.en_plazo) == (False, False)
         assert any(t.startswith("abiert") for t in r.terminos)
 
     def test_procedimiento_abierto_es_un_procedimiento_no_el_estado(self) -> None:
         r = _i("procedimiento abierto")
 
-        assert r.solo_abiertas is False
+        assert (r.solo_abiertas, r.en_plazo) == (False, False)
         assert r.procedimiento == ("1",)
 
     @pytest.mark.parametrize(
@@ -249,6 +264,21 @@ class TestTerminos:
     def test_las_siglas_de_dos_letras_cuentan(self) -> None:
         """«IA» y «BI» son tecnologías; ``extract_keywords`` las tiraba por cortas."""
         assert _i("IA y BI").terminos == ("ia", "bi")
+
+    @pytest.mark.parametrize(
+        ("frase", "terminos"),
+        [
+            ("desarrollo C#", ("desarrollo", "c#")),
+            ("suministro lote 2", ("suministro", "lote", "2")),
+            # La cifra es de la petición, no de lo que se busca.
+            ("dame 5 licitaciones de sap", ("sap",)),
+            # «Contratos» nombra el corpus si abre la frase; dentro, es el tema.
+            ("contratos de limpieza", ("limpieza",)),
+            ("software de gestión de contratos", ("software", "gestión", "contratos")),
+        ],
+    )
+    def test_que_cuenta_como_termino(self, frase: str, terminos: tuple[str, ...]) -> None:
+        assert _i(frase).terminos == terminos
 
     def test_los_signos_de_fuera_se_quitan_y_los_de_dentro_no(self) -> None:
         assert _i("¿ISO-27001, (S/4HANA)?").terminos == ("iso-27001", "s/4hana")
@@ -308,9 +338,63 @@ class TestSinInterpretar:
             terminos=("soporte", "sap"),
             ccaa=("Madrid", "Cataluña"),
             importe_min=1_500_000.0,
-            solo_abiertas=True,
+            en_plazo=True,
             fecha_desde="2025-01-01",
         )
+
+    def test_sin_quita_solo_lo_que_se_pide(self) -> None:
+        """El aspa de un filtro entendido en la pantalla."""
+        r = _i("sap abiertas en Sevilla de más de 500K desde 2025")
+        quitado = r.sin(["lugar", "importe"])
+
+        assert (quitado.provincia, quitado.ccaa, quitado.importe_min) == ((), (), None)
+        assert (quitado.en_plazo, quitado.fecha_desde) == (True, "2025-01-01")
+        # La palabra no vuelve a la búsqueda: se quita el filtro, no se busca.
+        assert quitado.terminos == ("sap",)
+        assert r.sin([]) == r
+
+
+class TestProvincia:
+    @pytest.mark.parametrize(
+        ("frase", "provincia", "ccaa"),
+        [
+            ("sap en Sevilla", ("Sevilla",), ()),
+            ("sap en la provincia de Málaga", ("Málaga",), ()),
+            # Provincia y comunidad a la vez: manda la comunidad.
+            ("sap en Madrid", (), ("Madrid",)),
+        ],
+    )
+    def test_lugar(self, frase: str, provincia: tuple[str, ...], ccaa: tuple[str, ...]) -> None:
+        r = _i(frase)
+
+        assert (r.provincia, r.ccaa) == (provincia, ccaa)
+        assert r.terminos == ("sap",)
+
+    @pytest.mark.parametrize(
+        "frase",
+        [
+            "obras en la cuenca del Ebro",
+            "restauración en cuenca hidrográfica",
+            "limpieza en Palma del Río",
+            "limpieza en La Palma del Condado",
+        ],
+    )
+    def test_un_nombre_que_dice_otra_cosa_no_es_la_provincia(self, frase: str) -> None:
+        assert _i(frase).provincia == ()
+
+    @pytest.mark.parametrize(
+        ("frase", "provincia"),
+        [
+            ("obras en Cuenca", "Cuenca"),
+            ("obras en la provincia de Cuenca", "Cuenca"),
+            ("obras en La Palma", "La Palma"),
+            ("obras en Palma", "Mallorca"),
+        ],
+    )
+    def test_y_a_secas_si_lo_es(self, frase: str, provincia: str) -> None:
+        r = _i(frase)
+
+        assert (r.provincia, r.terminos) == ((provincia,), ("obras",))
 
 
 class TestFinDelPlazo:
@@ -336,6 +420,11 @@ class TestFinDelPlazo:
             ("sap que cierran en noviembre", "2026-11-01", "2026-11-30"),
             ("sap que cierran en enero", "2027-01-01", "2027-01-31"),
             ("sap que cierran en octubre", "2026-10-09", "2026-10-31"),
+            ("sap que vencen en 2027", "2027-01-01", "2027-12-31"),
+            ("sap que vencen este año", "2026-10-09", "2026-12-31"),
+            # Un año pasado dicho a propósito: se respeta como cierre, no pasa a
+            # ser la fecha de publicación.
+            ("sap que vencen en 2025", "2025-01-01", "2025-12-31"),
         ],
     )
     def test_ventanas(self, frase: str, desde: str, hasta: str) -> None:

@@ -13,6 +13,30 @@ import type { Interpretacion, SemanticHit, SemanticSearchResponse, TramoTexto } 
 export type SearchResult = SemanticHit;
 export type { Interpretacion, SemanticSearchResponse, TramoTexto };
 
+/** Una dimensión de la frase que se puede quitar por separado (`omitir`). */
+export type Filtro = NonNullable<Interpretacion["ignorado_por_ambito"]>[number];
+export type Orden = Interpretacion["orden"];
+
+/** Los valores que admite la URL; `satisfies` los ata al contrato. */
+export const FILTROS = [
+  "en_plazo",
+  "solo_abiertas",
+  "lugar",
+  "importe",
+  "publicacion",
+  "cierre",
+  "procedimiento",
+  "organo",
+] as const satisfies readonly Filtro[];
+
+/** Los órdenes de la lista, con el nombre que ve quien busca. */
+export const ORDENES = [
+  { value: "relevancia", label: "Relevancia" },
+  { value: "recientes", label: "Más recientes" },
+  { value: "plazo", label: "Cierran antes" },
+  { value: "importe", label: "Mayor importe" },
+] as const satisfies readonly { value: Orden; label: string }[];
+
 /** Ajustes que el usuario persiste en `localStorage`, no en el servidor. */
 export interface InvestigadorConfig {
   topK: number;
@@ -25,5 +49,11 @@ export interface InvestigadorConfig {
    */
   alpha: number;
   model: string;
-  useGlobalFilters: boolean;
+  /**
+   * La búsqueda aplica el ámbito de la barra. Por defecto sí, como en el resto
+   * de pantallas. Se llamó `useGlobalFilters` y arrancaba apagado: guardar
+   * cualquier otro ajuste dejaba escrito ese `false`, así que el valor viejo no
+   * es una decisión de nadie y no se lee.
+   */
+  aplicarAmbito: boolean;
 }

@@ -11,8 +11,9 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { DEFAULT_CONFIG } from "../_lib/config-storage";
+import type { ChipFiltro } from "../_lib/interpretacion";
 import type { SearchResult } from "../_lib/types";
 
 vi.mock("react-markdown", () => ({ default: ({ children }: { children: string }) => <p>{children}</p> }));
@@ -20,6 +21,23 @@ vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn() }));
 const descargarBlob = vi.hoisted(() => vi.fn());
 // El CSV se compone con el `csvBlob` de verdad; solo la descarga es un doble.
 vi.mock("@/lib/export", async (original) => ({ ...(await original<typeof import("@/lib/export")>()), descargarBlob }));
+// Seguir y abrir oportunidad tienen sus propios tests: aquí se fija que la
+// tarjeta los ofrece, y sobre qué expediente.
+const { conOportunidad, abrirOportunidad } = vi.hoisted(() => ({
+  conOportunidad: new Map<string, number>(),
+  abrirOportunidad: vi.fn(),
+}));
+vi.mock("@/hooks/use-pursuits", () => ({ useLicitacionesConPursuit: () => ({ data: conOportunidad }) }));
+vi.mock("@/hooks/use-abrir-oportunidad", () => ({
+  useAbrirOportunidad: (id: string) => ({ abrir: () => abrirOportunidad(id), abriendo: false }),
+}));
+vi.mock("@/components/seguir-boton", () => ({
+  SeguirBoton: ({ targetType, targetId }: { targetType: string; targetId: string }) => (
+    <button type="button" data-objetivo={`${targetType}:${targetId}`}>
+      Seguir
+    </button>
+  ),
+}));
 
 import { InvestigadorAsistente } from "../_components/investigador-asistente";
 import { InvestigadorConfigPanel } from "../_components/investigador-config-panel";
@@ -215,6 +233,23 @@ describe("InvestigadorResultCard", () => {
     expect(onAlternar).not.toHaveBeenCalled();
   });
 
+  it("se sigue y se abre su oportunidad sin salir de la lista", () => {
+    render(<InvestigadorResultCard result={resultado()} {...props} />);
+
+    expect(screen.getByRole("button", { name: "Seguir" })).toHaveAttribute("data-objetivo", "licitacion:EXP 1/2026");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir oportunidad" }));
+    expect(abrirOportunidad).toHaveBeenCalledWith("EXP 1/2026");
+  });
+
+  it("si ya tiene oportunidad, lleva a ella en vez de ofrecer crearla", () => {
+    conOportunidad.set("EXP 1/2026", 12);
+    render(<InvestigadorResultCard result={resultado()} {...props} />);
+
+    expect(screen.getByRole("link", { name: "Ver oportunidad" })).toHaveAttribute("href", "/oportunidades/12");
+    expect(screen.queryByRole("button", { name: "Abrir oportunidad" })).toBeNull();
+    conOportunidad.clear();
+  });
+
   it("lo que solo trae la búsqueda por significado lo dice, con su fragmento", () => {
     render(
       <InvestigadorResultCard
@@ -249,11 +284,16 @@ describe("InvestigadorResultCard", () => {
 
 describe("InvestigadorResults", () => {
   const base = {
+    total: null,
+    interpretacion: null,
     source: "fts",
-    enlaceAlerta: "/mi-watchlist?prefill=%7B%22q%22%3A%22sap%22%7D",
+    orden: "relevancia" as const,
+    onOrdenar: vi.fn(),
+    alerta: { href: "/mi-watchlist?prefill=%7B%22q%22%3A%22sap%22%7D", sinGuardar: [] as string[] },
     hayFiltrosEntendidos: false,
     hayAmbito: false,
     onBuscarTalCual: vi.fn(),
+    onBuscarSinAmbito: vi.fn(),
     seleccion: [],
     seleccionLlena: false,
     onAlternar: vi.fn(),
@@ -276,16 +316,83 @@ describe("InvestigadorResults", () => {
   it("«Crear alerta» lleva la búsqueda a Mi Watchlist", () => {
     render(<InvestigadorResults {...base} results={[resultado()]} />);
 
-    expect(screen.getByRole("link", { name: /Crear alerta/ })).toHaveAttribute("href", base.enlaceAlerta);
+    expect(screen.getByRole("link", { name: /Crear alerta/ })).toHaveAttribute("href", base.alerta.href);
+    expect(screen.queryByText(/Una alerta no guarda/)).toBeNull();
   });
 
-  it("exporta lo que hay en pantalla", () => {
+  it("dice qué filtros no se lleva la alerta antes de crearla", () => {
+    const alerta = { ...base.alerta, sinGuardar: ["Hasta 500.000 €", "Sevilla"] };
+    render(<InvestigadorResults {...base} results={[resultado()]} alerta={alerta} />);
+
+    expect(screen.getByText(/Una alerta no guarda «Hasta 500\.000 €», «Sevilla»/)).toBeInTheDocument();
+  });
+
+  it("con el total contado dice cuántos hay, no cuántos caben", () => {
+    render(<InvestigadorResults {...base} total={1396} hayMas results={[resultado(), resultado({ id_externo: "B" })]} />);
+
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("1396 anuncios con lo que buscas");
+    expect(screen.getByText("Se muestran los 2 primeros")).toBeInTheDocument();
+  });
+
+  it("separa lo que tiene todas tus palabras de lo que solo tiene una parte", () => {
+    render(
+      <InvestigadorResults
+        {...base}
+        results={[
+          resultado({ id_externo: "A" }),
+          resultado({ id_externo: "P", coincide_en: ["pliego"] }),
+          resultado({ id_externo: "S", coincide_en: ["significado"] }),
+          resultado({ id_externo: "F", terminos_ausentes: ["hospital"] }),
+        ]}
+      />,
+    );
+
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Con todas tus palabras",
+      "Parecidos por significado",
+      "Solo con parte de tus palabras",
+    ]);
+    // Los títulos de las tarjetas cuelgan del grupo.
+    expect(screen.getAllByRole("heading", { level: 4 })).toHaveLength(4);
+  });
+
+  it("con un solo grupo no pone rótulos", () => {
+    render(<InvestigadorResults {...base} results={[resultado(), resultado({ id_externo: "B" })]} />);
+
+    expect(screen.queryByText("Con todas tus palabras")).toBeNull();
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+  });
+
+  it("se reordena desde la lista", () => {
+    const onOrdenar = vi.fn();
+    render(
+      <InvestigadorResults {...base} results={[resultado(), resultado({ id_externo: "B" })]} onOrdenar={onOrdenar} />,
+    );
+    const grupo = within(screen.getByRole("group", { name: "Ordenar por" }));
+
+    expect(grupo.getByRole("button", { name: "Relevancia" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(grupo.getByRole("button", { name: "Cierran antes" }));
+    expect(onOrdenar).toHaveBeenCalledWith("plazo");
+  });
+
+  it("sin palabras no ofrece relevancia, y la coincidencia literal no se ordena", () => {
+    const dos = [resultado(), resultado({ id_externo: "B" })];
+    const { rerender } = render(<InvestigadorResults {...base} source="filtros" results={dos} />);
+    expect(screen.queryByRole("button", { name: "Relevancia" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Más recientes" })).toHaveAttribute("aria-pressed", "true");
+
+    rerender(<InvestigadorResults {...base} source="like" results={dos} />);
+    expect(screen.queryByRole("group", { name: "Ordenar por" })).toBeNull();
+  });
+
+  it("exporta lo que hay en pantalla", async () => {
     descargarBlob.mockClear();
     render(<InvestigadorResults {...base} results={[resultado()]} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Exportar CSV/ }));
 
-    expect(descargarBlob).toHaveBeenCalledTimes(1);
+    // El código del CSV llega al pedirlo, no con la pantalla.
+    await waitFor(() => expect(descargarBlob).toHaveBeenCalledTimes(1));
   });
 
   it("marca en la lista los resultados que ya son del asistente, y cierra el cupo al resto", () => {
@@ -314,7 +421,7 @@ describe("InvestigadorResults", () => {
   it("mientras llega la siguiente tanda, el botón lo dice y no se repite", () => {
     render(<InvestigadorResults {...base} results={[resultado()]} hayMas onMostrarMas={vi.fn()} cargandoMas />);
 
-    expect(screen.getByRole("button", { name: "Cargando más…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cargando…" })).toBeDisabled();
   });
 
   it("en el tope, pide afinar en vez de ofrecer más", () => {
@@ -338,10 +445,13 @@ describe("InvestigadorResults", () => {
     expect(screen.queryByRole("button", { name: /Exportar CSV/ })).toBeNull();
   });
 
-  it("sin resultados con el ámbito puesto, señala el ámbito", () => {
-    render(<InvestigadorResults {...base} results={[]} hayAmbito />);
+  it("sin resultados con el ámbito puesto, ofrece buscar sin él", () => {
+    const onBuscarSinAmbito = vi.fn();
+    render(<InvestigadorResults {...base} results={[]} hayAmbito onBuscarSinAmbito={onBuscarSinAmbito} />);
 
-    expect(screen.getByText(/quita el ámbito en «Opciones avanzadas»/)).toBeInTheDocument();
+    expect(screen.getByText(/El ámbito puede estar dejándolo todo fuera/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar sin el ámbito" }));
+    expect(onBuscarSinAmbito).toHaveBeenCalledTimes(1);
   });
 
   it("sin resultados con filtros entendidos, ofrece buscar el texto tal cual", () => {
@@ -361,11 +471,18 @@ describe("InvestigadorSearchBar", () => {
     onSubmit: vi.fn(),
     busy: false,
     history: [] as string[],
-    activeSearchFilters: [] as string[],
-    entendido: [] as string[],
+    ambito: [] as string[],
+    ambitoAplicado: true,
+    onAmbitoAplicadoChange: vi.fn(),
+    entendido: [] as ChipFiltro[],
+    onQuitarFiltro: vi.fn(),
+    hayQuitados: false,
     talCual: false,
-    onTalCualChange: vi.fn(),
+    onBuscarTalCual: vi.fn(),
+    onLeerFrase: vi.fn(),
   };
+  const ANDALUCIA: ChipFiltro = { filtro: "lugar", texto: "Andalucía" };
+  const EN_PLAZO: ChipFiltro = { filtro: "en_plazo", texto: "En plazo" };
 
   it("es una sola caja, sin selector de modo", () => {
     render(<InvestigadorSearchBar {...base} />);
@@ -411,12 +528,49 @@ describe("InvestigadorSearchBar", () => {
   });
 
   it("enseña el ámbito aplicado y lo entendido de la frase, por separado", () => {
-    render(<InvestigadorSearchBar {...base} activeSearchFilters={["Madrid"]} entendido={["Andalucía", "Abiertas"]} />);
+    render(<InvestigadorSearchBar {...base} ambito={["Madrid"]} entendido={[ANDALUCIA, EN_PLAZO]} />);
 
     expect(screen.getByText("Ámbito aplicado")).toBeInTheDocument();
     expect(screen.getByText("Madrid")).toBeInTheDocument();
     expect(screen.getByText("Entendido de tu frase")).toBeInTheDocument();
-    expect(screen.getByText("Abiertas")).toBeInTheDocument();
+    expect(screen.getByText("En plazo")).toBeInTheDocument();
+    // Un tercio de lo abierto no publica fecha límite: se dice que queda fuera.
+    expect(screen.getByText(/deja fuera lo que no publica su fecha límite/)).toBeInTheDocument();
+  });
+
+  it("cada filtro entendido se quita por separado", () => {
+    const onQuitarFiltro = vi.fn();
+    render(<InvestigadorSearchBar {...base} entendido={[ANDALUCIA, EN_PLAZO]} onQuitarFiltro={onQuitarFiltro} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Quitar el filtro «Andalucía»" }));
+
+    expect(onQuitarFiltro).toHaveBeenCalledTimes(1);
+    expect(onQuitarFiltro).toHaveBeenCalledWith("lugar");
+  });
+
+  it("lo quitado se recupera, también si ya no queda ningún filtro", () => {
+    const onLeerFrase = vi.fn();
+    render(<InvestigadorSearchBar {...base} hayQuitados onLeerFrase={onLeerFrase} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Recuperar los quitados" }));
+
+    expect(onLeerFrase).toHaveBeenCalledTimes(1);
+  });
+
+  it("el ámbito se deja de aplicar y se vuelve a aplicar desde su línea", () => {
+    const onAmbitoAplicadoChange = vi.fn();
+    const props = { ...base, ambito: ["Madrid"], onAmbitoAplicadoChange };
+    const { rerender } = render(<InvestigadorSearchBar {...props} avisoAmbito="Manda el ámbito." />);
+    expect(screen.getByText("Manda el ámbito.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Buscar sin el ámbito" }));
+    expect(onAmbitoAplicadoChange).toHaveBeenLastCalledWith(false);
+
+    rerender(<InvestigadorSearchBar {...props} ambitoAplicado={false} />);
+    // La barra lo sigue enseñando puesto: aquí se dice que no acota.
+    expect(screen.getByText("Ámbito sin aplicar")).toBeInTheDocument();
+    expect(screen.queryByText("Madrid")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Aplicarlo" }));
+    expect(onAmbitoAplicadoChange).toHaveBeenLastCalledWith(true);
   });
 
   it("dice con qué palabras se buscó si no son las escritas", () => {
@@ -434,17 +588,18 @@ describe("InvestigadorSearchBar", () => {
   });
 
   it("lo entendido se puede deshacer, y volver a pedir", () => {
-    const onTalCualChange = vi.fn();
+    const onBuscarTalCual = vi.fn();
+    const onLeerFrase = vi.fn();
     const { rerender } = render(
-      <InvestigadorSearchBar {...base} entendido={["Andalucía"]} onTalCualChange={onTalCualChange} />,
+      <InvestigadorSearchBar {...base} entendido={[ANDALUCIA]} onBuscarTalCual={onBuscarTalCual} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Buscar el texto tal cual" }));
-    expect(onTalCualChange).toHaveBeenLastCalledWith(true);
+    expect(onBuscarTalCual).toHaveBeenCalledTimes(1);
 
-    rerender(<InvestigadorSearchBar {...base} talCual onTalCualChange={onTalCualChange} />);
+    rerender(<InvestigadorSearchBar {...base} talCual onLeerFrase={onLeerFrase} />);
     expect(screen.getByText(/sin leer filtros en la frase/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Volver a leerlos" }));
-    expect(onTalCualChange).toHaveBeenLastCalledWith(false);
+    expect(onLeerFrase).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -499,20 +654,23 @@ describe("InvestigadorConfigPanel", () => {
     expect(screen.getByText(String(DEFAULT_CONFIG.topK + 1))).toBeInTheDocument();
   });
 
-  it("el ámbito se enciende con su casilla", async () => {
-    const onChange = vi.fn();
-    render(<InvestigadorConfigPanel {...base} onChange={onChange} fusionDisponible={false} />);
-    fireEvent.click(screen.getByRole("button", { name: "Opciones avanzadas" }));
+  it("comparte su línea con lo que se le ponga a la izquierda", () => {
+    render(
+      <InvestigadorConfigPanel {...base} fusionDisponible={false}>
+        <p>Asistente</p>
+      </InvestigadorConfigPanel>,
+    );
 
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Aplicar el ámbito/ }));
-
-    expect(onChange).toHaveBeenCalledWith({ useGlobalFilters: true });
+    expect(screen.getByText("Asistente").parentElement).toContainElement(
+      screen.getByRole("button", { name: "Opciones avanzadas" }),
+    );
   });
 });
 
 describe("InvestigadorAsistente", () => {
   const base = {
     consulta: "licencias sap",
+    filtros: {},
     seleccion: [],
     onPreguntar: vi.fn(),
     onQuitar: vi.fn(),
@@ -527,6 +685,12 @@ describe("InvestigadorAsistente", () => {
     fireEvent.click(screen.getByRole("button", { name: "Responder «licencias sap»" }));
 
     expect(onPreguntar).toHaveBeenCalledWith("licencias sap", { nueva: true });
+  });
+
+  it("con el ámbito aplicado dice que responde sobre él, no sobre todas", () => {
+    render(<InvestigadorAsistente {...base} filtros={{ tecnologia: ["SAP"] }} />);
+
+    expect(screen.getByText("las licitaciones de tu ámbito")).toBeInTheDocument();
   });
 
   it("siempre se puede volver al asistente, con la conversación donde estaba", () => {

@@ -55,6 +55,7 @@ from db.sql_fragments import (
     iso_guard,
     palabras_de_organo,
 )
+from db.terminos_busqueda import a_core, casa_con_todos_sql, es_literal, terminos_de
 from observability.logging import get_logger
 from services.dedupe import normalize_organo
 from shared.audit_events import WATCHLIST_RULE_CREATED
@@ -535,9 +536,9 @@ def _rule_clauses(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Cl
 def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Clausula]:
     """Traduce los filtros de la regla a condiciones SQLAlchemy.
 
-    Aplica TODOS los criterios: keyword (título/descripción), cpv (prefijo),
+    Aplica TODOS los criterios: keyword (todas sus palabras), cpv (prefijo),
     min_importe (>=), ccaa (=), tecnología (explode del CSV), órgano (plegado),
-    procedimiento, tipo de contrato, plazo mínimo y —vía el universo puntuable—
+    procedimiento, tipo de contrato, plazo mínimo (abierta y con plazo) y —vía el universo puntuable—
     banda mínima del Radar. El CPV deja de ser un control muerto.
 
     ``banda_min`` aporta **aquí** el universo puntuable y nada más: el score del
@@ -547,24 +548,28 @@ def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> 
     mitades las aplican por igual la vista previa y el detalle, que es lo que
     garantiza la paridad de sus totales.
 
-    La keyword usa ``ILIKE``, no ``LIKE``: en Postgres ``LIKE`` distingue caja,
-    así que una regla escrita "sap" o "erp" no casaba con un corpus donde el
-    acrónimo va en mayúsculas, y el fallo era mudo — badge a 0, pestaña vacía y,
-    sobre todo, ``matches_since`` (que comparte este predicado) nunca devolvía
-    nada, con lo que el job de alertas jamás disparaba. El resto del producto ya
-    buscaba con ``ILIKE`` (``db/repositories/aggregates.py``), así que esto
-    además alinea la regla con lo que el usuario ve en el buscador. El CPV se
-    queda con ``LIKE``: es un prefijo numérico y la caja no juega.
+    La keyword casa como el primer escalón del Investigador: el anuncio o su
+    órgano tienen **todas** las palabras, en cualquier orden
+    (``db.terminos_busqueda``). Buscaba la frase como subcadena, y una alerta
+    creada desde una búsqueda avisaba de otra cosa: «mantenimiento sap» eran 11
+    expedientes para la alerta y 522 en la lista (producción, 2026-12-26). Si
+    no queda ningún término («de la»), o la keyword trae ``\\``, ``_`` o un
+    ``%`` que no es de un porcentaje entre palabras, se busca lo escrito tal
+    cual.
     """
     clauses: list[Clausula] = []
     if rule.keyword:
-        like = f"%{escape_like(rule.keyword)}%"
-        clauses.append(
-            or_(
-                licitaciones.c.titulo.ilike(like),
-                licitaciones.c.descripcion.ilike(like),
+        terminos = terminos_de(rule.keyword)
+        if terminos.vacio or es_literal(rule.keyword):
+            like = f"%{escape_like(rule.keyword)}%"
+            clauses.append(
+                or_(
+                    licitaciones.c.titulo.ilike(like),
+                    licitaciones.c.descripcion.ilike(like),
+                )
             )
-        )
+        else:
+            clauses.append(a_core(*casa_con_todos_sql("licitaciones", terminos)))
     if rule.cpv:
         clauses.append(licitaciones.c.cpv.like(f"{escape_like(rule.cpv)}%"))
     if rule.min_importe is not None:
@@ -581,6 +586,9 @@ def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> 
     if rule.tipo_contrato:
         clauses.append(_clausula_tipo_contrato(rule.tipo_contrato))
     if rule.plazo_min_dias is not None:
+        # Un expediente adjudicado o anulado conserva su fecha límite: sin mirar
+        # el estado, «me queda plazo» avisaba de uno al que ya no se puede ir.
+        clauses.append(abierta_core(licitaciones.c.estado))
         corte = (_hoy(hoy_iso) + timedelta(days=int(rule.plazo_min_dias))).isoformat()
         clauses.append(text(iso_guard("licitaciones.fecha_limite")))
         clauses.append(licitaciones.c.fecha_limite >= corte)
@@ -689,8 +697,15 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     ADR-022: aquí se construyen las cláusulas; el SQL se ejecuta en ``db/``.
     """
     desde = (datetime.now(UTC) - timedelta(weeks=semanas)).date()
+    # «En plazo» (cero días, lo que manda el Investigador) también se mide al
+    # publicarse. shortcut: con más días de margen el criterio se sigue mirando
+    # hoy y la serie cuenta de menos; medirlo si esas reglas se usan.
+    en_plazo = rule.plazo_min_dias == 0
+    if en_plazo:
+        rule = rule.model_copy(update={"plazo_min_dias": None})
     clauses = [
         *_clausulas_criterios(rule),
+        *([licitaciones.c.fecha_limite >= licitaciones.c.fecha_publicacion] if en_plazo else []),
         # Lo que habría avisado **entonces**, no lo que sigue abierto hoy: con
         # el corte de `_rule_clauses`, las semanas viejas saldrían vacías.
         _sin_duplicadas(),

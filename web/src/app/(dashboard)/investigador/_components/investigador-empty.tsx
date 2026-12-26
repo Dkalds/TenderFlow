@@ -2,8 +2,8 @@
 
 /**
  * Los dos bloques que solo se ven cuando la consola está en blanco: las
- * consultas de ejemplo (arriba) y el vacío que explica qué hace la caja
- * (abajo).
+ * consultas de ejemplo (en la línea de «Opciones avanzadas», donde luego va el
+ * asistente) y el vacío que explica qué hace la caja (abajo).
  *
  * Sin adorno de «IA»: la función se nombra, no se decora. Los ejemplos son
  * botones de verdad (antes `Badge` con `role="button"`), y el vacío es el de la
@@ -15,7 +15,7 @@ import { EJEMPLOS } from "../_lib/config-storage";
 
 export function ConsultasDeEjemplo({ onPick }: { onPick: (consulta: string) => void }) {
   return (
-    <section aria-labelledby="investigador-ejemplos">
+    <section aria-labelledby="investigador-ejemplos" className="min-w-0 grow basis-64 py-1.5">
       <h2 id="investigador-ejemplos" className="mb-2 text-tf-meta font-semibold text-muted-foreground">
         Prueba con
       </h2>

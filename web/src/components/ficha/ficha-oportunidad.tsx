@@ -13,13 +13,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useActiveOrganizationId, useOrganizationStore } from "@/hooks/use-organization";
-import { useCreatePursuit, usePursuits } from "@/hooks/use-pursuits";
+import { useAbrirOportunidad } from "@/hooks/use-abrir-oportunidad";
+import { useActiveOrganizationId } from "@/hooks/use-organization";
+import { usePursuits } from "@/hooks/use-pursuits";
 import { useTenderFactSheet, useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
 import { triggerDownload } from "@/lib/export";
 import { ICONO_CONCEPTO, ICONO_ENTIDAD } from "@/lib/iconos";
@@ -29,10 +29,8 @@ const IconoExportar = ICONO_CONCEPTO.exportar;
 const IconoPliego = ICONO_CONCEPTO.investigar;
 
 export function OportunidadBoton({ licitacionId }: { licitacionId: string }) {
-  const router = useRouter();
   const existentes = usePursuits({ licitacion_id: licitacionId, limit: 1 });
-  const crear = useCreatePursuit({ errorTitle: "No se pudo abrir la oportunidad" });
-  const setActiveOrganizationId = useOrganizationStore((state) => state.setActiveOrganizationId);
+  const { abrir, abriendo } = useAbrirOportunidad(licitacionId);
   const existente = existentes.data?.items?.[0];
 
   if (existente) {
@@ -46,17 +44,6 @@ export function OportunidadBoton({ licitacionId }: { licitacionId: string }) {
     );
   }
 
-  const abrir = async () => {
-    try {
-      const pursuit = await crear.mutateAsync({ licitacion_id: licitacionId });
-      setActiveOrganizationId(pursuit.organization_id);
-      toast.success("Oportunidad abierta para el equipo");
-      router.push(`/oportunidades/${pursuit.id}`);
-    } catch {
-      // El aviso lo da el global de mutaciones, con el título del hook (D6).
-    }
-  };
-
   return (
     <Button
       type="button"
@@ -64,11 +51,11 @@ export function OportunidadBoton({ licitacionId }: { licitacionId: string }) {
       size="sm"
       onClick={() => void abrir()}
       // Mientras no se sabe si ya hay una, crearla podría duplicar la intención.
-      disabled={existentes.isPending || crear.isPending}
-      aria-busy={crear.isPending}
+      disabled={existentes.isPending || abriendo}
+      aria-busy={abriendo}
     >
       <IconoOportunidad aria-hidden="true" />
-      {crear.isPending ? "Abriendo…" : "Abrir oportunidad"}
+      {abriendo ? "Abriendo…" : "Abrir oportunidad"}
     </Button>
   );
 }

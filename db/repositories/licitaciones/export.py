@@ -5,17 +5,15 @@ from __future__ import annotations
 from db.database import connect_read
 from db.repositories.base import ambito_busqueda_sql, csv_values, rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filas import ExportPdfRow, RecienteRow
-from db.repositories.licitaciones.filtros import _COLUMNAS_BUSQUEDA, _normaliza_codigo
+from db.repositories.licitaciones.filtros import _normaliza_codigo
 from db.sql_fragments import (
-    FOLD_TABLE,
     codigo_normalizado_sql,
-    escape_like,
     exclude_duplicados_presentacion_sql,
-    fold_expr,
     instante_sql,
     param_instante_sql,
     tecnologia_en_csv_sql,
 )
+from db.terminos_busqueda import texto_libre_sql
 
 
 class ExportMixin:
@@ -83,9 +81,8 @@ class ExportMixin:
         normalizado. Sin ellos el export bajaba el corpus entero mientras el
         listado de la misma pantalla estaba acotado.
 
-        ``q`` busca como ``_base_filters``: sin tildes ni mayúsculas, en las
-        cuatro columnas de ``_COLUMNAS_BUSQUEDA`` y con la expresión que indexan
-        los GIN de ``v143``. Buscaba en crudo y solo en título y descripción:
+        ``q`` busca como ``_base_filters``, con la misma función
+        (``db.terminos_busqueda.texto_libre_sql``). Buscaba en crudo y solo en título y descripción:
         quien filtraba por un órgano o un expediente veía filas y descargaba
         otras, o ninguna.
 
@@ -130,11 +127,9 @@ class ExportMixin:
             )
             params.extend(codigos)
         if q and q.strip():
-            patron = f"%{escape_like(q.strip().translate(FOLD_TABLE).lower())}%"
-            conditions.append(
-                "(" + " OR ".join(f"{fold_expr(c.name)} LIKE %s" for c in _COLUMNAS_BUSQUEDA) + ")"
-            )
-            params.extend([patron] * len(_COLUMNAS_BUSQUEDA))
+            condicion, valores = texto_libre_sql("", q)
+            conditions.append(condicion)
+            params.extend(valores)
         # «Solo abiertas» y la ventana de cierre de /detalle («Cierran en 48 h»),
         # con los mismos predicados que el listado: sin ellos la tabla tenía 12
         # filas y el fichero miles, cerradas incluidas.

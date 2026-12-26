@@ -231,6 +231,8 @@ def test_la_serie_semanal_cuenta_lo_que_ya_cerro_si_admitio_oferta(corpus):
     """La serie dice cuántos avisos habría dado: si midiera lo abierto hoy, las
     semanas viejas saldrían vacías y una regla ruidosa parecería tranquila."""
     assert sum(s["n"] for s in serie_semanal(WatchlistRule(keyword="SAP"))) == 3
+    # «En plazo» es como llega una alerta creada desde el Investigador.
+    assert sum(s["n"] for s in serie_semanal(WatchlistRule(keyword="SAP", plazo_min_dias=0))) == 3
 
 
 def test_los_criterios_nuevos_a_none_no_estrechan_nada(corpus):

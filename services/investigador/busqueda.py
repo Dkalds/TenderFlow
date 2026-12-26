@@ -8,7 +8,8 @@ podía contradecirla.
 El orden de los resultados tiene tres escalones, y cada resultado dice en cuál
 está:
 
-1. **El anuncio casa con todos los términos** (título, descripción o CPV).
+1. **El anuncio casa con todos los términos** (título, descripción, CPV o
+   nombre del órgano).
 2. **Un pasaje del pliego contiene todos los términos**, aunque el anuncio no:
    «baja temeraria» no está en el título de casi ningún expediente y sí en el
    pliego de cláusulas de muchos.
@@ -36,7 +37,7 @@ from __future__ import annotations
 import dataclasses
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, TypedDict
@@ -48,10 +49,12 @@ from db.repositories.investigador import (
     MARCA_INICIO,
     Ambito,
     AnuncioEncontrado,
+    Orden,
     PasajePliego,
 )
 from observability.logging import get_logger
-from services.investigador.consulta import ConsultaInterpretada, interpretar
+from services.investigador.consulta import ConsultaInterpretada, Filtro, interpretar
+from shared.geo import PROVINCIAS
 
 log = get_logger(__name__)
 
@@ -70,8 +73,7 @@ FUENTES: tuple[str, ...] = (FUENTE_FUSION, FUENTE_TEXTO, FUENTE_LITERAL, FUENTE_
 # encendida está sirviendo significado o degradando, y por qué.
 #: La flag está apagada para quien busca (el valor por defecto).
 SEMANTICA_APAGADA = "apagada"
-#: La consulta no admite fusión: sin texto, con operadores, «las más
-#: recientes» o ``alpha=0``.
+#: La consulta no admite fusión (:func:`aplica_significado`).
 SEMANTICA_NO_APLICA = "no_aplica"
 #: No hay con qué codificar la consulta (ni sentence-transformers ni el modelo
 #: ONNX de ``EMBEDDINGS_ONNX_DIR``).
@@ -181,6 +183,9 @@ class Resultado:
     #: la consulta vectorial), ``None`` si no corrió. El presupuesto está en
     #: ``docs/sli-slo.md`` § «Búsqueda por significado».
     fusion_ms: int | None = None
+    #: Expedientes del ámbito cuyo anuncio tiene **todos** los términos, estén o
+    #: no en ``hits``; sin texto, los del ámbito. ``None`` si no se contó.
+    total: int | None = None
 
 
 def preparar(
@@ -191,34 +196,63 @@ def preparar(
     fecha_desde: str | None = None,
     fecha_hasta: str | None = None,
     interpretar_filtros: bool = True,
+    omitir: Collection[Filtro] = (),
+    orden: Orden | None = None,
     hoy: date | None = None,
 ) -> tuple[ConsultaInterpretada, Ambito]:
     """La consulta entendida y el ámbito con el que se va a buscar.
 
     Los filtros que llegan explícitos —los de la barra de ámbito— mandan sobre
     los que salen de la frase, dimensión a dimensión: con «Madrid» marcado en la
-    barra, un «en Andalucía» escrito no ensancha ni cambia el ámbito. La
-    consulta que se devuelve trae solo lo que **sí** se aplicó desde la frase,
-    que es lo que la pantalla enseña como «entendido».
+    barra, un «en Andalucía» escrito no ensancha ni cambia el ámbito. Una
+    comunidad marcada, o una provincia suya, sí se aplica, porque lo acota: «en
+    Sevilla» con «Andalucía» en la barra. La consulta que se devuelve trae solo
+    lo que **sí** se aplicó desde la frase, que es lo que la pantalla enseña
+    como «entendido», y en ``ignorado_por_ambito`` lo que la barra pisó.
+
+    ``omitir`` son los filtros de la frase que quien busca quitó de la pantalla,
+    y ``orden``, el que eligió en ella; ``None`` es el que diga la frase.
     """
-    consulta = interpretar(q, hoy=hoy, filtros=interpretar_filtros)
+    hoy = hoy or date.today()
+    consulta = interpretar(q, hoy=hoy, filtros=interpretar_filtros).sin(omitir)
+    if orden is not None:
+        consulta = dataclasses.replace(consulta, orden=orden)
     regiones = tuple(c.strip() for c in ccaa if c and c.strip())
     tecnologias = tuple(t.strip() for t in tecnologia if t and t.strip())
     con_fechas = bool(fecha_desde or fecha_hasta)
+    ignorado: list[Filtro] = []
     if regiones:
-        consulta = dataclasses.replace(consulta, ccaa=())
+        dentro = tuple(p for p in consulta.provincia if PROVINCIAS[p].ccaa in regiones)
+        comunes = tuple(c for c in consulta.ccaa if c in regiones)
+        if len(dentro) < len(consulta.provincia) or len(comunes) < len(consulta.ccaa):
+            ignorado.append("lugar")
+        # Una comunidad de la barra también la acota: con «Andalucía, Madrid»
+        # marcadas, «en Sevilla o Madrid» son las dos. Si las nombra todas, no.
+        if not dentro and set(comunes) == set(regiones):
+            comunes = ()
+        consulta = dataclasses.replace(consulta, ccaa=comunes, provincia=dentro)
     if con_fechas:
+        if consulta.fecha_desde or consulta.fecha_hasta:
+            ignorado.append("publicacion")
         consulta = dataclasses.replace(consulta, fecha_desde=None, fecha_hasta=None)
+    consulta = dataclasses.replace(consulta, ignorado_por_ambito=tuple(ignorado))
+    # «Abiertas» es poder presentarse: sin adjudicar **y** con el plazo sin
+    # vencer. Solo con el estado, 3.056 de las 5.718 tenían el plazo vencido y
+    # 1.901 no publicaban ninguno (producción, 2026-12-26).
+    cierre_desde = consulta.cierre_desde
+    if consulta.en_plazo:
+        cierre_desde = max(cierre_desde or "", hoy.isoformat())
     ambito = Ambito(
         ccaa=regiones,
         ccaa_del_texto=consulta.ccaa,
+        provincia_del_texto=consulta.provincia,
         tecnologia=tecnologias,
         fecha_desde=fecha_desde if con_fechas else consulta.fecha_desde,
         fecha_hasta=fecha_hasta if con_fechas else consulta.fecha_hasta,
         importe_min=consulta.importe_min,
         importe_max=consulta.importe_max,
-        solo_abiertas=consulta.solo_abiertas,
-        cierre_desde=consulta.cierre_desde,
+        solo_abiertas=consulta.solo_abiertas or consulta.en_plazo,
+        cierre_desde=cierre_desde,
         cierre_hasta=consulta.cierre_hasta,
         procedimiento=consulta.procedimiento,
         organo=consulta.organo,
@@ -230,10 +264,15 @@ def filtros_de_fusion(ambito: Ambito) -> dict[str, Any]:
     """El ámbito en la forma de ``hybrid_search_docs``, solo lo que acota.
 
     La fusión no distingue las comunidades de la barra de las de la frase: las
-    recibe juntas, como igualdad.
+    recibe juntas, como igualdad. De una provincia recibe su comunidad;
+    :func:`combinar` acota después con el ámbito exacto.
     """
     filtros: dict[str, Any] = {}
-    if regiones := [*ambito.ccaa, *ambito.ccaa_del_texto]:
+    # shortcut: la fusión trae candidatos de toda la comunidad y se quedan los
+    # de la provincia, pasarle la provincia si una búsqueda por significado en
+    # una provincia pequeña vuelve corta.
+    de_provincias = (PROVINCIAS[p].ccaa for p in ambito.provincia_del_texto)
+    if regiones := list(dict.fromkeys(ambito.ccaa or (*ambito.ccaa_del_texto, *de_provincias))):
         filtros["ccaa"] = regiones
     if ambito.tecnologia:
         filtros["tecnologia"] = list(ambito.tecnologia)
@@ -388,20 +427,36 @@ def _proporcion(fila: AnuncioEncontrado) -> float:
     return round(min(1.0, int(fila.get("cobertura") or 0) / total), 6)
 
 
+def _clave_de_orden(fila: AnuncioEncontrado, orden: Orden) -> tuple[bool, str | float]:
+    """La misma clave de ``repo._clave_de_orden``, para ordenar en ascendente."""
+    if orden == "importe":
+        importe = fila.get("importe")
+        return importe is None, -(importe or 0.0)
+    if orden == "plazo":
+        limite = fila.get("fecha_limite") or ""
+        return limite < date.today().isoformat(), limite
+    # De la más nueva a la más vieja: el ordinal negado de la fecha.
+    try:
+        dia = date.fromisoformat((fila.get("fecha_publicacion") or "")[:10])
+    except ValueError:
+        return True, 0.0
+    return False, float(-dia.toordinal())
+
+
 def _por_texto(
     consulta: ConsultaInterpretada, ambito: Ambito, top_k: int, *, con_pliegos: bool
-) -> list[Hit]:
-    recientes = consulta.orden == "recientes"
+) -> tuple[list[Hit], int]:
+    """``(resultados, total)``; ``total`` son los anuncios con todos los términos."""
     if consulta.con_operadores:
         anuncios = repo.anuncios_por_expresion(
-            consulta.texto, ambito, limit=top_k, recientes=recientes
+            consulta.texto, ambito, limit=top_k, orden=consulta.orden
         )
     else:
         anuncios = repo.anuncios_por_terminos(
             consulta.terminos,
             ambito,
             limit=top_k,
-            recientes=recientes,
+            orden=consulta.orden,
             acentuadas=consulta.acentuadas,
         )
     pasajes = _pasajes_seguro(consulta, ambito, top_k) if con_pliegos else []
@@ -412,19 +467,21 @@ def _por_texto(
     def _completo(fila: AnuncioEncontrado) -> bool:
         return consulta.con_operadores or fila.get("cobertura") == fila.get("n_terminos")
 
-    orden: dict[str, None] = {}
-    for a in anuncios:
-        if _completo(a):
-            orden.setdefault(str(a["id_externo"]), None)
-    for id_, _ in pasajes:
-        orden.setdefault(id_, None)
-    for a in anuncios:
-        orden.setdefault(str(a["id_externo"]), None)
-    ids = list(orden)[:top_k]
-
-    # Un expediente que solo llegó por su pliego no trae fila de anuncio.
-    if faltan := [i for i in ids if i not in por_id]:
+    completos = [str(a["id_externo"]) for a in anuncios if _completo(a)]
+    por_pliego = [id_ for id_, _ in pasajes if id_ not in completos]
+    por_relevancia = consulta.orden == "relevancia"
+    # Un expediente que solo llegó por su pliego no trae fila de anuncio. Con
+    # otro orden hacen falta todas, para ordenar el escalón antes de cortarlo.
+    a_la_vista = por_pliego[: max(0, top_k - len(completos))] if por_relevancia else por_pliego
+    if faltan := [i for i in a_la_vista if i not in por_id]:
         por_id.update(repo.anuncios_por_id(faltan))
+    if not por_relevancia:
+        por_pliego = sorted(
+            (i for i in por_pliego if i in por_id),
+            key=lambda i: _clave_de_orden(por_id[i], consulta.orden),
+        )
+    en_parte = [str(a["id_externo"]) for a in anuncios]
+    ids = list(dict.fromkeys([*completos, *por_pliego, *en_parte]))[:top_k]
     mejores = _mejores_seguro([i for i in ids if i in con_pasaje], consulta)
 
     hits: list[Hit] = []
@@ -451,7 +508,7 @@ def _por_texto(
                 chunks=[_chunk(fragmento)] if fragmento else [],
             )
         )
-    return hits
+    return hits, int(anuncios[0].get("total") or 0) if anuncios else 0
 
 
 def _simples(filas: list[AnuncioEncontrado], *, con_proporcion: bool) -> list[Hit]:
@@ -461,6 +518,7 @@ def _simples(filas: list[AnuncioEncontrado], *, con_proporcion: bool) -> list[Hi
             fila,
             coincide_en=[EN_ANUNCIO] if con_proporcion else [],
             score=_proporcion(fila) if con_proporcion else 0.0,
+            terminos_ausentes=list(fila.get("ausentes") or []),
         )
         for fila in filas
     ]
@@ -476,19 +534,25 @@ def buscar_por_texto(
     """Busca ``consulta`` dentro de ``ambito`` y dice por qué camino respondió.
 
     Sin texto que buscar —la frase eran solo filtros, o «las más recientes»—
-    devuelve lo más reciente del ámbito (``filtros``). Sin texto **ni** ámbito
-    no hay nada que preguntar a la base, y la lista sale vacía en vez de
-    devolver el corpus entero ordenado por fecha a quien escribió «de la».
+    devuelve lo del ámbito (``filtros``), lo más reciente primero si no se pide
+    otro orden. Sin texto **ni** ámbito no hay nada que preguntar a la base, y
+    la lista sale vacía en vez de devolver el corpus entero ordenado por fecha a
+    quien escribió «de la».
     """
     if not consulta.tiene_texto:
-        if ambito.vacio and consulta.orden != "recientes":
+        if ambito.vacio and consulta.orden == "relevancia":
             return Resultado([], FUENTE_TEXTO)
-        filas = repo.anuncios_del_ambito(ambito, limit=top_k)
-        return Resultado(_simples(filas, con_proporcion=False), FUENTE_FILTROS)
+        orden: Orden = "recientes" if consulta.orden == "relevancia" else consulta.orden
+        filas = repo.anuncios_del_ambito(ambito, limit=top_k, orden=orden)
+        return Resultado(
+            _simples(filas, con_proporcion=False),
+            FUENTE_FILTROS,
+            total=None if ambito.vacio else repo.contar_del_ambito(ambito),
+        )
 
-    hits = _por_texto(consulta, ambito, top_k, con_pliegos=con_pliegos)
+    hits, total = _por_texto(consulta, ambito, top_k, con_pliegos=con_pliegos)
     if hits or consulta.con_operadores:
-        return Resultado(hits, FUENTE_TEXTO)
+        return Resultado(hits, FUENTE_TEXTO, total=total)
 
     literales = repo.anuncios_literales(consulta.terminos, ambito, limit=top_k)
     return Resultado(_simples(literales, con_proporcion=True), FUENTE_LITERAL)
@@ -535,7 +599,12 @@ def _con_significado(hit: Hit) -> Hit:
     return nuevo
 
 
-def combinar(por_texto: Resultado, fusion: list[dict[str, Any]], top_k: int) -> Resultado:
+def combinar(
+    por_texto: Resultado,
+    fusion: list[dict[str, Any]],
+    top_k: int,
+    ambito: Ambito | None = None,
+) -> Resultado:
     """La lista del texto completada con lo que la fusión encontró por significado.
 
     La fusión **no sustituye** al motor de texto: hasta 2026-10 lo hacía, y una
@@ -553,7 +622,8 @@ def combinar(por_texto: Resultado, fusion: list[dict[str, Any]], top_k: int) -> 
     lista vectorial también trae suma ``significado`` a ``coincide_en``. El
     ``score`` de los que solo trae la fusión se escala contra el mejor de la
     fusión en esta respuesta. Sin nada que aportar, la fuente sigue siendo la
-    del texto.
+    del texto. ``ambito`` descarta lo que la fusión trajo de más: no sabe de
+    provincias (:func:`filtros_de_fusion`).
     """
     fusion = [d for d in fusion if d.get("chunks")]
     if not fusion:
@@ -561,7 +631,7 @@ def combinar(por_texto: Resultado, fusion: list[dict[str, Any]], top_k: int) -> 
     max_rrf = max(float(d.get("rrf_score") or 0.0) for d in fusion)
     vistos = {h["id_externo"] for h in por_texto.hits}
     nuevos = [d for d in fusion if str(d.get("id_externo")) not in vistos]
-    filas = repo.anuncios_por_id([str(d["id_externo"]) for d in nuevos]) if nuevos else {}
+    filas = repo.anuncios_por_id([str(d["id_externo"]) for d in nuevos], ambito) if nuevos else {}
     parecidos = [
         _parecido(
             d,
@@ -577,7 +647,7 @@ def combinar(por_texto: Resultado, fusion: list[dict[str, Any]], top_k: int) -> 
     debiles = [h for h in texto if not (por_texto.fuente == FUENTE_TEXTO and _fuerte(h))]
     if not parecidos and not any(EN_SIGNIFICADO in h["coincide_en"] for h in texto):
         return por_texto
-    return Resultado([*fuertes, *parecidos, *debiles][:top_k], FUENTE_FUSION)
+    return Resultado([*fuertes, *parecidos, *debiles][:top_k], FUENTE_FUSION, total=por_texto.total)
 
 
 def semantica_activa(user_email: str | None) -> bool:
@@ -607,12 +677,63 @@ def buscar(
 
     ``semantica`` dice si quien busca tiene encendida la búsqueda por
     significado (:func:`semantica_activa`); sin ella la respuesta es la del
-    texto. Con ella, la fusión (``search_engine.hybrid_search``) tampoco corre
-    cuando no aporta o contradiría lo pedido: sin texto que buscar, con
-    operadores (la lista vectorial no sabe excluir ``-palabra`` ni respetar
-    comillas), con «las más recientes» (su orden es de parecido, no de fecha)
-    y con ``alpha=0`` (el significado no pesa: la lista es la del texto).
+    texto. La ruta de la lista llama a los dos pasos por separado, porque cada
+    uno va a su pool de hilos.
+    """
+    por_texto = buscar_por_texto(consulta, ambito, top_k)
+    if not semantica:
+        return por_texto
+    if not aplica_significado(consulta, alpha):
+        return dataclasses.replace(por_texto, semantica=SEMANTICA_NO_APLICA)
+    return completar_con_significado(por_texto, consulta, ambito, top_k, alpha=alpha)
 
+
+def aplica_significado(consulta: ConsultaInterpretada, alpha: float | None) -> bool:
+    """Si la fusión puede aportar algo a ``consulta`` sin contradecirla.
+
+    No, sin texto que buscar; con operadores (la lista vectorial no sabe excluir
+    ``-palabra`` ni respetar comillas); con un orden pedido (el suyo es de
+    parecido, no de fecha ni de importe); ni con ``alpha=0`` (el significado no
+    pesa: la lista es la del texto).
+    """
+    return (
+        consulta.tiene_texto
+        and not consulta.con_operadores
+        and consulta.orden == "relevancia"
+        and (alpha is None or alpha > 0)
+    )
+
+
+def codificar_pregunta(
+    pregunta: str, *, interpretar_filtros: bool = True, omitir: Collection[Filtro] = ()
+) -> None:
+    """Deja codificada la frase con la que va a buscar :func:`buscar`.
+
+    Es el paso de ``/ask`` que va al pool de ML; un fallo no importa aquí,
+    porque la fusión lo vuelve a intentar y degrada al texto.
+    """
+    from services.embeddings import embeddings_available
+    from services.investigador.search_engine import codificar_consulta
+
+    try:
+        consulta, _ = preparar(pregunta, interpretar_filtros=interpretar_filtros, omitir=omitir)
+        if aplica_significado(consulta, None) and embeddings_available():
+            codificar_consulta(consulta.texto)
+    except Exception:
+        log.warning("busqueda.codificar_fallido", exc_info=True)
+
+
+def completar_con_significado(
+    por_texto: Resultado,
+    consulta: ConsultaInterpretada,
+    ambito: Ambito,
+    top_k: int,
+    *,
+    alpha: float | None = None,
+) -> Resultado:
+    """La fusión (``search_engine.hybrid_search``) sobre la lista del texto.
+
+    Codifica la consulta con el modelo de embeddings: es el paso que ocupa CPU.
     La degradación es limpia: sin modelo de embeddings, sin pgvector o sin
     fragmentos embebidos, o si la fusión falla, se devuelve la lista del texto
     tal cual y ``Resultado.semantica`` dice por qué. Una búsqueda que el texto
@@ -621,16 +742,6 @@ def buscar(
     from services.embeddings import embeddings_available
     from services.investigador.search_engine import hybrid_search
 
-    por_texto = buscar_por_texto(consulta, ambito, top_k)
-    if not semantica:
-        return por_texto
-    if (
-        not consulta.tiene_texto
-        or consulta.con_operadores
-        or consulta.orden == "recientes"
-        or (alpha is not None and alpha <= 0)
-    ):
-        return dataclasses.replace(por_texto, semantica=SEMANTICA_NO_APLICA)
     if not embeddings_available():
         return dataclasses.replace(por_texto, semantica=SEMANTICA_SIN_MOTOR)
     t0 = time.perf_counter()
@@ -638,7 +749,7 @@ def buscar(
         fusion = hybrid_search(
             consulta.texto, min(top_k * 2, 200), alpha=alpha, filtros=filtros_de_fusion(ambito)
         )
-        combinado = combinar(por_texto, fusion, top_k)
+        combinado = combinar(por_texto, fusion, top_k, ambito)
     except Exception:
         log.warning("busqueda.fusion_fallida", exc_info=True)
         return dataclasses.replace(

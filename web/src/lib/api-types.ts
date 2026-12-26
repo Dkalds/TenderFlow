@@ -193,11 +193,12 @@ export type TipoReporte = ReporteDatoBody["tipo"];
 type CampoFiltroCorpus = "ccaa" | "tecnologia" | "fecha_desde" | "fecha_hasta";
 export type FiltrosCorpus = Pick<Schemas["AskRequest"], CampoFiltroCorpus> &
   Pick<Schemas["SemanticSearchRequest"], CampoFiltroCorpus>;
-// Lo mismo más `interpretar`, que también comparten los dos contratos. Va
-// aparte y opcional: el generador marca como obligatorio un booleano con valor
-// por defecto, y quien no lo manda quiere justo ese valor.
+// Lo mismo más `interpretar` y `omitir`, que también comparten los dos
+// contratos. Van aparte y opcionales: el generador marca como obligatorio un
+// booleano con valor por defecto, y quien no lo manda quiere justo ese valor.
+type CampoLecturaCorpus = "interpretar" | "omitir";
 export type OpcionesCorpus = FiltrosCorpus &
-  Partial<Pick<Schemas["AskRequest"], "interpretar"> & Pick<Schemas["SemanticSearchRequest"], "interpretar">>;
+  Partial<Pick<Schemas["AskRequest"], CampoLecturaCorpus> & Pick<Schemas["SemanticSearchRequest"], CampoLecturaCorpus>>;
 
 // Búsqueda del Investigador (`POST /search/semantic`).
 export type SemanticSearchResponse = Schemas["SemanticSearchResponse"];

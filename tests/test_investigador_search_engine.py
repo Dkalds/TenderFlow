@@ -103,6 +103,37 @@ def test_hybrid_search_devuelve_la_fusion(hibrido: dict[str, Any]) -> None:
     }
 
 
+def test_lo_que_codifica_ask_ya_esta_hecho_al_fusionar(
+    hibrido: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``/ask`` codifica en el pool de modelos y consulta en el de la base: si
+    las dos frases no fueran la misma, el modelo correría en el de la base."""
+    import services.embeddings as embeddings
+    from services.investigador.busqueda import codificar_pregunta, preparar
+
+    codificados: list[list[str]] = []
+    original = embeddings.encode_texts
+
+    def _espia(textos: list[str]) -> Any:
+        codificados.append(textos)
+        return original(textos)
+
+    monkeypatch.setattr(embeddings, "encode_texts", _espia)
+    pregunta = "¿Qué hay de mantenimiento sap abierto en Madrid?"
+    codificar_pregunta(pregunta)
+    se.hybrid_search(preparar(pregunta)[0].texto, 5)
+
+    assert len(codificados) == 1
+
+
+def test_codificar_la_pregunta_no_tumba_la_respuesta(hibrido: dict[str, Any]) -> None:
+    from services.investigador.busqueda import codificar_pregunta
+
+    hibrido["encode"] = RuntimeError("modelo roto")
+
+    codificar_pregunta("mantenimiento sap")
+
+
 def test_hybrid_search_amplia_candidatos_por_encima_de_cincuenta(
     hibrido: dict[str, Any],
 ) -> None:

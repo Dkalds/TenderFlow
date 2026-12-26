@@ -35,7 +35,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
-from collections.abc import AsyncGenerator, Callable, Generator, Iterator, Mapping
+from collections.abc import AsyncGenerator, Callable, Collection, Generator, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
@@ -51,6 +51,7 @@ from api.tenancy import require_organization
 from config import settings
 from llm.prompts import ChatMessage, PromptMode
 from observability.logging import get_logger
+from services.investigador.consulta import Filtro
 from shared.identity import Principal, sujeto_del_principal
 
 log = get_logger(__name__)
@@ -155,6 +156,11 @@ class AskRequest(BaseModel):
             "«abiertas») al recuperar el contexto del corpus, igual que "
             "`/search/semantic`. Solo aplica sin id_externo/ids_externos."
         ),
+    )
+    omitir: list[Filtro] = Field(
+        default_factory=list,
+        max_length=8,
+        description="Filtros de la pregunta que no se aplican, como en `/search/semantic`.",
     )
     id_externo: str | None = Field(
         default=None,
@@ -328,6 +334,7 @@ def _retrieve_docs(
     fecha_desde: str | None,
     fecha_hasta: str | None,
     interpretar: bool = True,
+    omitir: Collection[Filtro] = (),
     semantica: bool = False,
 ) -> list[dict[str, Any]]:
     """Recupera los expedientes de contexto de una pregunta sobre el corpus.
@@ -351,6 +358,7 @@ def _retrieve_docs(
             fecha_desde=fecha_desde,
             fecha_hasta=fecha_hasta,
             interpretar=interpretar,
+            omitir=omitir,
             semantica=semantica,
         )
     except Exception as exc:
@@ -378,7 +386,12 @@ def _fuentes_documentos(docs: list[dict[str, Any]]) -> list[dict[str, object]]:
     ]
 
 
-def _huella_contexto(question: str, history: list[ChatMessage], docs: list[dict[str, Any]]) -> str:
+def _huella_contexto(
+    question: str,
+    history: list[ChatMessage],
+    docs: list[dict[str, Any]],
+    datos_calculados: str = "",
+) -> str:
     """Huella del contexto exacto que se le va a mandar al modelo (C5.5).
 
     Cubre la pregunta, el historial y **la identidad de cada fragmento**, no su
@@ -390,11 +403,13 @@ def _huella_contexto(question: str, history: list[ChatMessage], docs: list[dict[
     El historial entra completo: la misma última pregunta sobre dos
     conversaciones distintas es otra pregunta, y servirle a la segunda la
     respuesta de la primera es exactamente el fallo que una caché mal fechada
-    produce.
+    produce. Las cifras calculadas entran por lo mismo: cambian con cada carga
+    aunque los expedientes de la muestra sean los de ayer.
     """
     import hashlib
 
     payload = {
+        "c": datos_calculados,
         "q": " ".join((question or "").split()).casefold(),
         "h": [(m.get("role"), m.get("content")) for m in history],
         "d": [
@@ -680,6 +695,7 @@ def _prepare_ask_context(
                 fecha_desde=request.fecha_desde,
                 fecha_hasta=request.fecha_hasta,
                 interpretar=request.interpretar,
+                omitir=request.omitir,
                 semantica=semantica,
             )
         except _RecuperacionFallida:
@@ -707,6 +723,8 @@ class _ContextoPreparadoAsk:
     degraded_docs: list[_EventoAsk]
     pre_events: list[_EventoSse]
     recuperacion_fallida: bool
+    #: Cifras contadas en la base (modo general); ``""`` si no las hay.
+    datos_calculados: str = ""
 
 
 @dataclass(frozen=True)
@@ -725,11 +743,35 @@ async def _preparar_contexto_y_eventos_ask(
     organizacion_citas: int | None,
 ) -> _ContextoPreparadoAsk:
     """Fase 1 de ``_stream_ask``: recuperación del contexto y pre-eventos SSE."""
-    # Con la búsqueda por significado se codifica la pregunta: va al pool de
-    # modelos, como en ``/search/semantic``, para no ocupar el de la BD.
-    docs, mode, declarados, recuperacion_fallida = await (run_ml if semantica else run_db)(
+    # Con la búsqueda por significado, codificar la pregunta es lo único que va
+    # al pool de modelos (dos huecos); las consultas, al de la BD, como en
+    # ``/search/semantic``.
+    if semantica and not request.expedientes():
+        from services.investigador.busqueda import codificar_pregunta
+
+        await run_ml(
+            codificar_pregunta,
+            request.question,
+            interpretar_filtros=request.interpretar,
+            omitir=request.omitir,
+        )
+    docs, mode, declarados, recuperacion_fallida = await run_db(
         _prepare_ask_context, request, semantica
     )
+    datos_calculados = ""
+    if mode == "general" and docs:
+        from services.investigador.cifras import cifras_para_ask
+
+        datos_calculados = await run_db(
+            cifras_para_ask,
+            request.question,
+            ccaa=request.ccaa,
+            tecnologia=request.tecnologia,
+            fecha_desde=request.fecha_desde,
+            fecha_hasta=request.fecha_hasta,
+            interpretar=request.interpretar,
+            omitir=request.omitir,
+        )
 
     history: list[ChatMessage] = [
         {"role": m.role, "content": m.content} for m in request.messages or []
@@ -776,6 +818,7 @@ async def _preparar_contexto_y_eventos_ask(
         degraded_docs=degraded_docs,
         pre_events=pre_events,
         recuperacion_fallida=recuperacion_fallida,
+        datos_calculados=datos_calculados,
     )
 
 
@@ -804,7 +847,9 @@ async def _consultar_cache_ask(
         modo=contexto.mode,
         modelo=request.model,
         prompt_version=prompt_version(contexto.mode, has_corpus_context=bool(contexto.docs)),
-        contexto=_huella_contexto(request.question, contexto.history, contexto.docs),
+        contexto=_huella_contexto(
+            request.question, contexto.history, contexto.docs, contexto.datos_calculados
+        ),
     )
 
     cacheado: str | None = None
@@ -852,6 +897,7 @@ def _abrir_stream_llm_ask(
         history=contexto.history,
         mode=contexto.mode,
         stop=stop,
+        datos_calculados=contexto.datos_calculados,
     )
 
 

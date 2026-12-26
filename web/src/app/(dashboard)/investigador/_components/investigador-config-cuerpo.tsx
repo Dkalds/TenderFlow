@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * El cuerpo de «Opciones avanzadas»: los deslizadores, el modelo y la casilla
- * del ámbito.
+ * El cuerpo de «Opciones avanzadas»: los deslizadores y el modelo. El ámbito no
+ * está aquí: se aplica o se quita junto a la caja, donde se ve qué acota.
  *
  * Va en un módulo aparte porque `investigador-config-panel.tsx` lo carga solo
  * al desplegarse: el panel arranca plegado y casi nadie lo abre, así que Radix
@@ -10,7 +10,6 @@
  */
 
 import { useId, useState } from "react";
-import { Checkbox } from "@/components/ui/checkbox";
 import { AYUDA_CAMPO, ETIQUETA_CAMPO, Field } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
@@ -59,7 +58,7 @@ export function InvestigadorConfigCuerpo({ config, onChange, models, fusionDispo
   const idCoincidencia = useId();
 
   return (
-    <div className={cn("grid gap-4 sm:grid-cols-2", fusionDisponible ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+    <div className={cn("grid gap-4 sm:grid-cols-2", fusionDisponible && "lg:grid-cols-3")}>
       <div className="space-y-1.5">
         {/* El nombre del deslizador es solo «Resultados»: la cifra ya la
             anuncia su valor, y repetirla en el nombre la leería dos veces. */}
@@ -122,19 +121,6 @@ export function InvestigadorConfigCuerpo({ config, onChange, models, fusionDispo
           </SelectContent>
         </Select>
       </Field>
-      {/* El ámbito que viaja es CCAA, tecnología y fechas; búsqueda, estado e
-          importe no (`use-investigador.ts`). La etiqueta lo dice. */}
-      <div className="flex items-center gap-2 self-end pb-1">
-        <Checkbox
-          id="use-global-filters"
-          checked={config.useGlobalFilters}
-          onCheckedChange={(checked) => onChange({ useGlobalFilters: !!checked })}
-          className="h-5 w-5"
-        />
-        <label htmlFor="use-global-filters" className={cn(ETIQUETA_CAMPO, "cursor-pointer")}>
-          Aplicar el ámbito (CCAA, tecnología y fechas)
-        </label>
-      </div>
     </div>
   );
 }

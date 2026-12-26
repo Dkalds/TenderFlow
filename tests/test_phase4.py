@@ -193,7 +193,7 @@ class TestSemanticSearchEndpoint:
         data = resp.json()
         assert data["hits"] == []
         assert data["interpretacion"]["ccaa"] == ["Madrid"]
-        assert data["interpretacion"]["solo_abiertas"] is True
+        assert data["interpretacion"]["en_plazo"] is True
 
 
 # ─── GET /api/v1/licitaciones/stream (SSE) ────────────────────────────────────

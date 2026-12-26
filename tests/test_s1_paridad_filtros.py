@@ -85,11 +85,17 @@ def _plegados(sql: str) -> list[tuple[str, str, str]]:
 
 
 def test_q_pliega_las_mismas_cuatro_columnas_con_la_misma_cadena() -> None:
-    """Cada columna lleva exactamente ``fold_expr`` en los dos lados."""
+    """Cada columna lleva exactamente ``fold_expr`` en los dos lados.
+
+    Las cuatro de la frase tal cual y, por cada palabra, el órgano dos veces: el
+    ``LIKE`` que usa el índice y la regex que exige la palabra entera.
+    """
     sql_listado, _ = _listado(q="Murcía")
     sql_agregados, _ = _agregados(q="Murcía")
 
-    esperado = [fold_expr(f"licitaciones.{c}") for c in _COLUMNAS_Q]
+    esperado = [
+        fold_expr(f"licitaciones.{c}") for c in (*_COLUMNAS_Q, *["organo_contratacion"] * 2)
+    ]
     for sql in (sql_listado, sql_agregados):
         encontradas = [m.group(0) for m in _PLEGADO_RE.finditer(sql)]
         assert encontradas == esperado, sql
@@ -106,15 +112,17 @@ def test_q_sin_parametros_ligados_en_el_translate() -> None:
 
     for sql in (sql_listado, sql_agregados):
         plegados = _plegados(sql)
-        assert len(plegados) == len(_COLUMNAS_Q)
+        assert len(plegados) == len(_COLUMNAS_Q) + 2
         for _columna, origen, destino in plegados:
             assert (origen, destino) == (FOLD_SRC_SQL, FOLD_DST_SQL)
     assert "translate(licitaciones.titulo, %s" not in sql_listado
     assert FOLD_SRC not in params_listado
     assert FOLD_DST not in params_listado
-    # Lo único que viaja como parámetro es el término, ya plegado, una vez por
-    # columna y igual en los dos lados.
-    assert params_listado == params_agregados == ["%murcia%"] * len(_COLUMNAS_Q)
+    # Lo único que viaja como parámetro es lo que se busca, igual en los dos
+    # lados: la frase plegada una vez por columna, y después sus palabras.
+    assert params_listado == params_agregados
+    assert params_listado[: len(_COLUMNAS_Q)] == ["%murcia%"] * len(_COLUMNAS_Q)
+    assert set(params_listado[len(_COLUMNAS_Q) :]) == {"murcía", "%murcia%", r"\mmurciae?s?\M"}
 
 
 def test_q_sin_alias_es_la_expresion_del_indice_propuesto() -> None:

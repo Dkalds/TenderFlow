@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from datetime import date, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -87,8 +88,17 @@ def _sembrar(licitaciones: list[dict[str, Any]]) -> None:
     from db.database import connect
     from db.upsert import Licitacion, upsert_licitaciones
 
+    # «Abiertas» mira la fecha límite, no el estado (2026-12): lo que el corpus
+    # da por abierto cierra dentro de un mes, contado desde hoy para que no venza.
+    cierre = (date.today() + timedelta(days=30)).isoformat()
     upsert_licitaciones(
-        [Licitacion(**{k: v for k, v in lic.items() if k != "pliego"}) for lic in licitaciones]
+        [
+            Licitacion(
+                **{k: v for k, v in lic.items() if k != "pliego"},
+                fecha_limite=cierre if lic["estado"] == "PUB" else None,
+            )
+            for lic in licitaciones
+        ]
     )
     with connect() as c:
         for lic in licitaciones:

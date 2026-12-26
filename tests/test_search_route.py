@@ -29,16 +29,17 @@ def search_client(api_db, api_key):
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+_MOTOR = "services.investigador.busqueda.buscar_por_texto"
+
 
 def _patch_empty_search():
     """Parchea el motor para devolver resultados vacíos (fuerza LIKE path).
 
-    ``run_ml`` devuelve lo que devuelve el trabajo que se le pasa: el
-    ``Resultado`` de ``services.investigador.busqueda.buscar``.
+    La ruta pide el texto a ``buscar_por_texto``, que devuelve un ``Resultado``.
     """
     from services.investigador.busqueda import FUENTE_LITERAL, Resultado
 
-    return patch("api.routes.search.run_ml", return_value=Resultado([], FUENTE_LITERAL))
+    return patch(_MOTOR, return_value=Resultado([], FUENTE_LITERAL))
 
 
 def _patch_one_hit():
@@ -64,7 +65,7 @@ def _patch_one_hit():
     }
     from services.investigador.busqueda import FUENTE_TEXTO, Resultado
 
-    return patch("api.routes.search.run_ml", return_value=Resultado([hit], FUENTE_TEXTO))
+    return patch(_MOTOR, return_value=Resultado([hit], FUENTE_TEXTO))
 
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
@@ -138,7 +139,7 @@ class TestSearchResponse:
 
     def test_search_engine_error_returns_503(self, search_client):
         """Si el motor lanza excepción → 503."""
-        with patch("api.routes.search.run_ml", side_effect=RuntimeError("FAISS crashed")):
+        with patch(_MOTOR, side_effect=RuntimeError("bd caída")):
             resp = search_client.post("/api/v1/search/semantic", json={"q": "SAP"})
         assert resp.status_code == 503
 

@@ -38,22 +38,23 @@ export type ValoresNuevaRegla = Pick<
 
 /**
  * Criterios que llegan en el prefill y el alta rápida no tiene como campo: el
- * órgano y el procedimiento (código CODICE) que el Investigador entendió de la
- * frase. `NuevaReglaCard` los enseña («Además filtra por») y deja quitarlos: un
- * filtro que se guarda sin verse es una alerta que no avisa sin explicación.
+ * órgano, el procedimiento (código CODICE) y el plazo («en plazo» son cero días
+ * de margen) que el Investigador entendió de la frase. `NuevaReglaCard` los
+ * enseña («Además filtra por») y deja quitarlos: un filtro que se guarda sin
+ * verse es una alerta que no avisa sin explicación.
  */
-export type CriteriosDelPrefill = Pick<RuleFormState, "organo" | "procedimiento">;
+export type CriteriosDelPrefill = Pick<RuleFormState, "organo" | "procedimiento" | "plazo_min_dias">;
 
-export const SIN_CRITERIOS_DEL_PREFILL: CriteriosDelPrefill = { organo: "", procedimiento: "" };
+export const SIN_CRITERIOS_DEL_PREFILL: CriteriosDelPrefill = { organo: "", procedimiento: "", plazo_min_dias: "" };
 
 /** Los criterios del prefill y cómo vaciarlos (al crear la regla o con «Quitar»). */
-export function useCriteriosDelPrefill({ organo, procedimiento }: CriteriosDelPrefill) {
-  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(() => ({ organo, procedimiento }));
+export function useCriteriosDelPrefill({ organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill) {
+  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(() => ({ organo, procedimiento, plazo_min_dias }));
   return [criterios, () => setCriterios(SIN_CRITERIOS_DEL_PREFILL)] as const;
 }
 
-export function hayCriteriosDelPrefill({ organo, procedimiento }: CriteriosDelPrefill): boolean {
-  return Boolean(organo.trim() || procedimiento);
+export function hayCriteriosDelPrefill({ organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill): boolean {
+  return Boolean(organo.trim() || procedimiento || plazo_min_dias);
 }
 
 /**
@@ -64,7 +65,7 @@ export function hayCriteriosDelPrefill({ organo, procedimiento }: CriteriosDelPr
  * y si hay algún criterio: la previa mide la regla que se guarda.
  */
 export function reglaDelAlta(valores: ValoresNuevaRegla, prefill: CriteriosDelPrefill): RuleFormState {
-  return { ...valores, ...prefill, tipo_contrato: "", banda_min: "", plazo_min_dias: "" };
+  return { ...valores, ...prefill, tipo_contrato: "", banda_min: "" };
 }
 
 /**

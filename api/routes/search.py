@@ -30,7 +30,11 @@ Diseño
   sí casaba.
 * ``alpha`` pondera las dos listas de la fusión (0 = solo léxico, 1 = solo
   semántico) y no interviene en los demás caminos.
-* ``run_ml`` aísla la latencia en el pool de ML (bulkhead 2 slots).
+* El texto va al pool de la base (``run_db``) y solo la fusión, que codifica la
+  consulta con el modelo, al de ML (``run_ml``, bulkhead de 2 huecos).
+* ``total`` cuenta los expedientes con todos los términos en el anuncio.
+* ``omitir`` y ``orden`` son lo que quien busca cambia en la pantalla: quitar un
+  filtro entendido, u ordenar por plazo, importe o fecha.
 
 Ejemplo::
 
@@ -42,6 +46,7 @@ Ejemplo::
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -52,6 +57,7 @@ from api.routes.dual_auth import require_any_auth
 from api.tenancy import resolve_organization_ctx
 from observability.logging import get_logger
 from services.busqueda_global import BusquedaGlobal, buscar_global
+from services.investigador import busqueda
 from services.investigador.busqueda import (
     FUENTE_FILTROS,
     FUENTE_FUSION,
@@ -61,7 +67,7 @@ from services.investigador.busqueda import (
     Resultado,
 )
 from services.investigador.busqueda import preparar as preparar_consulta
-from services.investigador.consulta import ConsultaInterpretada
+from services.investigador.consulta import ConsultaInterpretada, Filtro, Orden
 from shared.identity import Principal
 from shared.procedimientos import etiqueta_procedimiento
 
@@ -142,6 +148,24 @@ class SemanticSearchRequest(BaseModel):
             "el de la frase en su misma dimensión."
         ),
     )
+    omitir: list[Filtro] = Field(
+        default_factory=list,
+        max_length=8,
+        description=(
+            "Filtros de la frase que no se aplican, aunque se entiendan: los que "
+            "quien busca quitó de la pantalla. Las palabras que los decían no "
+            "vuelven al texto que se busca."
+        ),
+    )
+    orden: Orden | None = Field(
+        default=None,
+        description=(
+            "Orden de la lista; sin él, el que diga la frase («las más recientes») o "
+            "relevancia. Con recientes, plazo (lo que antes cierra, lo vencido al "
+            "final) o importe van primero los resultados completos y dentro de cada "
+            "grupo manda el orden; la búsqueda por significado no se aplica."
+        ),
+    )
 
     @field_validator("q", "ccaa", "tecnologia", "fecha_desde", "fecha_hasta")
     @classmethod
@@ -205,7 +229,7 @@ class SemanticHit(BaseModel):
     )
     coincide_en: list[Literal["anuncio", "pliego", "significado"]] = Field(
         description=(
-            "Dónde casa la consulta: en el anuncio (título, descripción o CPV), en un "
+            "Dónde casa la consulta: en el anuncio (título, descripción, CPV u órgano), en un "
             "pasaje del pliego, y/o por significado (solo con source=rrf: la "
             "similitud vectorial lo trajo). Vacío con source=filtros."
         ),
@@ -239,7 +263,19 @@ class Interpretacion(BaseModel):
     ccaa: list[str]
     importe_min: float | None
     importe_max: float | None
-    solo_abiertas: bool
+    solo_abiertas: bool = Field(
+        description="No consta adjudicada, resuelta ni anulada («sin adjudicar»)."
+    )
+    en_plazo: bool = Field(
+        default=False,
+        description=(
+            "«Abiertas» o «en plazo»: sin adjudicar y con la fecha límite sin vencer. "
+            "Lo que no publica fecha límite no aparece."
+        ),
+    )
+    provincia: list[str] = Field(
+        default_factory=list, description="Provincias o islas nombradas en la frase."
+    )
     fecha_desde: str | None
     fecha_hasta: str | None
     cierre_desde: str | None = Field(
@@ -259,7 +295,14 @@ class Interpretacion(BaseModel):
         default_factory=list,
         description="Órganos de contratación nombrados en la frase, como se escribieron.",
     )
-    orden: Literal["relevancia", "recientes"]
+    orden: Orden
+    ignorado_por_ambito: list[Filtro] = Field(
+        default_factory=list,
+        description=(
+            "Filtros que la frase decía y no se aplicaron porque un filtro explícito "
+            "del cuerpo manda otra cosa en su dimensión."
+        ),
+    )
 
     @classmethod
     def de(cls, consulta: ConsultaInterpretada) -> Interpretacion:
@@ -270,6 +313,8 @@ class Interpretacion(BaseModel):
             importe_min=consulta.importe_min,
             importe_max=consulta.importe_max,
             solo_abiertas=consulta.solo_abiertas,
+            en_plazo=consulta.en_plazo,
+            provincia=list(consulta.provincia),
             fecha_desde=consulta.fecha_desde,
             fecha_hasta=consulta.fecha_hasta,
             cierre_desde=consulta.cierre_desde,
@@ -278,6 +323,7 @@ class Interpretacion(BaseModel):
             procedimiento_etiquetas=[etiqueta_procedimiento(c) for c in consulta.procedimiento],
             organo=list(consulta.organo),
             orden=consulta.orden,
+            ignorado_por_ambito=list(consulta.ignorado_por_ambito),
         )
 
 
@@ -302,8 +348,16 @@ class SemanticSearchResponse(BaseModel):
     hay_mas: bool = Field(
         default=False,
         description=(
-            "El motor tenía más resultados que top_k: pedir un top_k mayor trae "
-            "la siguiente tanda. No es un total; contarlo costaría la búsqueda entera."
+            "El motor tenía más resultados que top_k: pedir un top_k mayor trae la siguiente tanda."
+        ),
+    )
+    total: int | None = Field(
+        default=None,
+        description=(
+            "Expedientes cuyo anuncio (con su órgano) tiene todos los términos, dentro "
+            "del ámbito y estén o no en `hits`; con source=filtros, los del ámbito. No "
+            "cuenta los que solo casan en el pliego, en parte o por significado. Nulo "
+            "si no se contó."
         ),
     )
     elapsed_ms: int
@@ -325,8 +379,8 @@ class SemanticSearchResponse(BaseModel):
         "busqueda_semantica está encendida para quien busca y la instalación tiene "
         "embeddings con los que codificar la consulta, completa la lista con lo que "
         "la fusión (RRF, ponderada por alpha) encuentra por significado; si no, o si "
-        "la fusión falla, responde solo por texto, sin error. Si el texto no encuentra nada degrada a coincidencia literal; "
-        "el campo source de la respuesta dice cuál de los caminos se ejecutó."
+        "la fusión falla, responde solo por texto, sin error. Si el texto no "
+        "encuentra nada degrada a coincidencia literal; el campo source de la respuesta dice cuál de los caminos se ejecutó."
     ),
 )
 async def semantic_search(
@@ -346,27 +400,39 @@ async def semantic_search(
         fecha_desde=body.fecha_desde,
         fecha_hasta=body.fecha_hasta,
         interpretar_filtros=body.interpretar,
+        omitir=body.omitir,
+        orden=body.orden,
     )
+    # Uno de más: si llega, hay otra tanda que pedir.
+    pedidos = body.top_k + 1
 
-    def _run() -> Resultado:
-        from services.investigador.busqueda import buscar, semantica_activa
-
-        # Uno de más: si llega, hay otra tanda que pedir.
-        return buscar(
-            consulta,
-            ambito,
-            body.top_k + 1,
-            alpha=body.alpha,
-            semantica=semantica_activa(ctx.get("email")),
-        )
+    def _texto() -> tuple[Resultado, bool]:
+        """Lo que casa por texto, y si falta completarlo por significado."""
+        por_texto = busqueda.buscar_por_texto(consulta, ambito, pedidos)
+        if not busqueda.semantica_activa(ctx.get("email")):
+            return por_texto, False
+        if busqueda.aplica_significado(consulta, body.alpha):
+            return por_texto, True
+        return replace(por_texto, semantica=busqueda.SEMANTICA_NO_APLICA), False
 
     try:
-        resultado = await run_ml(_run)
+        # El texto es una consulta a la base y va a su pool. En el de ML, de dos
+        # huecos, dos búsquedas a la vez hacían esperar a la tercera.
+        resultado, falta_significado = await run_db(_texto)
+        if falta_significado:
+            resultado = await run_ml(
+                busqueda.completar_con_significado,
+                resultado,
+                consulta,
+                ambito,
+                pedidos,
+                alpha=body.alpha,
+            )
     except Exception as exc:
         log.error("semantic_search.failed", error=str(exc), q_len=len(body.q))
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="El servicio de búsqueda semántica no está disponible temporalmente.",
+            detail="La búsqueda no está disponible temporalmente. Inténtalo de nuevo.",
         ) from exc
     source = resultado.fuente
     hay_mas = len(resultado.hits) > body.top_k
@@ -406,6 +472,7 @@ async def semantic_search(
         # Lo que el DTO no declara (``chunks``, que es para ``/ask``) se descarta.
         hits=[SemanticHit.model_validate(h) for h in hits],
         hay_mas=hay_mas,
+        total=resultado.total,
         elapsed_ms=elapsed_ms,
         interpretacion=Interpretacion.de(consulta),
     )

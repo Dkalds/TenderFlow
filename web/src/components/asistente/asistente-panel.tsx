@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useChat } from "@/hooks/use-ask";
-import { useAsistente, type ContextoAsistente } from "@/lib/asistente-store";
+import { alcanceDelCorpus, useAsistente, type ContextoAsistente } from "@/lib/asistente-store";
 import { cn } from "@/lib/utils";
 
 // El hilo es lo único pesado del asistente: pinta Markdown con react-markdown y
@@ -229,7 +229,7 @@ export function AsistentePanel() {
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={ROTULO_DATO}>Sobre</span>
             {expedientes.length === 0 ? (
-              <span className="text-tf-meta text-muted-foreground">todas las licitaciones</span>
+              <span className="text-tf-meta text-muted-foreground">{alcanceDelCorpus(opciones?.extras)}</span>
             ) : (
               expedientes.map((e) => (
                 <Button
