@@ -567,5 +567,10 @@
       "Don't uses medios pasos de espaciado por encima de 2 (`gap-2.5`, `space-y-3.5`): 2, 3, 4 o 6.",
       "Don't pongas rejilla discontinua, línea de eje ni marcas en un gráfico: el estilo de Recharts vive en `globals.css`."
     ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "8145ce28f79c7034a18d590aca8c67f0cdf0492f42d937b0c1c6bf45f3b11797"
   }
 }
