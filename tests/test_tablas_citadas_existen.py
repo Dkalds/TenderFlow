@@ -64,6 +64,7 @@ _NO_SON_TABLAS: frozenset[str] = frozenset(
         "generate_series",
         "jsonb_array_elements",
         "jsonb_array_elements_text",
+        "jsonb_each",
         "unnest",
         # Catálogos del sistema.
         "information_schema",

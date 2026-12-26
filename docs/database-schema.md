@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-25
 
-Revisión Alembic aplicada: `v200_lic_analitica_fuente`.
+Revisión Alembic aplicada: `v201_pred_retencion_historico`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -30,10 +30,10 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Organizaciones y oportunidades | 16 | 156 | 35 |
 | Identidad, acceso y auditoría | 16 | 113 | 25 |
 | Seguimiento y notificaciones | 12 | 135 | 42 |
-| ML y predicciones | 8 | 63 | 14 |
+| ML y predicciones | 9 | 68 | 14 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 25 | 218 | 41 |
-| **Total** | **110** | **1044** | **263** |
+| **Total** | **111** | **1049** | **263** |
 
 ## Licitaciones y fuente
 
@@ -1517,6 +1517,18 @@ Claves: `PRIMARY KEY (licitacion_id, model_version)`
 Claves: `PRIMARY KEY (licitacion_id, empresa_id)`
 
 Índices: `idx_pred_ret_riesgo`
+
+### `predicciones_retencion_historico`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `licitacion_id` | `text` | no |
+| `empresa_id` | `integer` | no |
+| `model_version` | `integer` | no |
+| `prob_retencion` | `double precision` | no |
+| `computed_at` | `text` | no |
+
+Claves: `PRIMARY KEY (licitacion_id, empresa_id, model_version)`
 
 ## Operación y observabilidad
 

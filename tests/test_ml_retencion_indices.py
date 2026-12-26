@@ -79,6 +79,17 @@ def _features_viejo(
         "contratos_previos_organo": float(len(previos)),
         "cuota_segmento": importe_empresa / total_seg if total_seg > 0 else None,
         "hhi_segmento": hhi,
+        "contratos_ajenos_segmento": float(
+            sum(
+                1
+                for c in adjudicaciones
+                if _cpv4(c.get("cpv")) == cpv4
+                and normalize_organo(c.get("organo")) == organo_n
+                and c.get("empresa_id") != empresa_id
+                and str(c["fecha_adjudicacion"]) < ancla
+                and str(c["licitacion_id"]) not in excluir_licitaciones
+            )
+        ),
         **rl._features_del_contrato(adj, eventos),
     }
 

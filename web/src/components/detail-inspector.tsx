@@ -17,7 +17,8 @@ import { FichaCampos } from "@/components/ficha/ficha-campos";
 import { FichaAdjudicatarios } from "@/components/ficha/ficha-adjudicatarios";
 import { FichaMarco } from "@/components/ficha/ficha-marco";
 import { FichaModificaciones } from "@/components/ficha/ficha-modificaciones";
-import { FichaComoSeAdjudica, FichaRequisitos } from "@/components/ficha/ficha-requisitos";
+import { FichaComoSeAdjudica } from "@/components/ficha/ficha-como-se-adjudica";
+import { FichaRequisitos } from "@/components/ficha/ficha-requisitos";
 import { FichaSimilares } from "@/components/ficha/ficha-similares";
 import {
   FichaDescripcion,
@@ -41,7 +42,7 @@ import type { LicitacionDetail } from "@/lib/licitacion-detail";
  * de la pestaña Resumen.
  *
  * Bajo las cifras, «Cómo se adjudica»: el reparto de los criterios que publica
- * el anuncio, cuando trae sus pesos.
+ * el anuncio o, sin sus pesos, por qué no lo hay.
  *
  * Debajo, cinco pestañas con lo que antes se apilaba en una:
  *
@@ -49,8 +50,8 @@ import type { LicitacionDetail } from "@/lib/licitacion-detail";
  *   desglose de la puntuación, la descripción (recortada), las tecnologías, el
  *   enlace al portal, las modificaciones del contrato (las publicadas y cuánto
  *   amplía ese órgano los suyos) y los eventos.
- * - **Requisitos**: lotes, criterios, garantías y solvencia tal como los
- *   publica el anuncio. Antes iban dentro de la ficha de los pliegos, en la
+ * - **Requisitos**: lotes, criterios, garantías y solvencia, siempre los
+ *   cuatro: los del anuncio, los del pliego o qué falta para tenerlos. Antes iban dentro de la ficha de los pliegos, en la
  *   pestaña Pliegos, y eran lo último que se veía de lo que decide si te
  *   presentas.
  * - **Competencia**: los admitidos del acuerdo marco o el sistema dinámico

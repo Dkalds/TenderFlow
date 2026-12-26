@@ -260,7 +260,9 @@ máximo 35,9 h) y `healthcheck.yml` 2,06 de 4 (28,9 h). Desde ese día
 `rescate-turnos.yml` corre cada hora (minuto 41), mira cuándo arrancó el
 último run de cada uno y lo relanza por `workflow_dispatch` si pasa de 6 h
 (`scrape-daily`) o de 8 h (`healthcheck`), con la anotación «Turno perdido
-relanzado» (`scheduler/rescate_turnos.py`). Un workflow deshabilitado en la
+relanzado» (`scheduler/rescate_turnos.py`). Los dos entrenamientos mensuales de
+`ml-entrenar.yml` (`predictivos` y `tecnologias`) se miran por separado y se
+relanzan a los 33 días de su último run. Un workflow deshabilitado en la
 pestaña Actions no se relanza. Su propio cron también es un
 `schedule`: si GitHub lo descarta durante horas, lo que avisa es el latido de
 arriba.

@@ -49,6 +49,10 @@ jobs:
       # (scheduler/rescate_turnos.py). Sin DATABASE_URL: solo habla con la API
       # de GitHub. Solo se rescatan workflows con `schedule:` (lo comprueba
       # tests/test_unit_rescate_turnos.py).
+      #
+      # Los entrenamientos mensuales van por modelo y con 792 h (33 días): el mes
+      # más largo más dos días. En horas exactas de día, para que el rescate caiga
+      # a la hora de su cron, que evita las pasadas del scrape.
       - name: Relanzar los turnos perdidos
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -58,4 +62,6 @@ jobs:
           # de hablar con GitHub. Lo vigila tests/test_unit_rescate_turnos.py.
           ENV: prod
           APP_PROFILE: scraper
-        run: python -m scheduler.rescate_turnos scrape-daily.yml=6 healthcheck.yml=8
+        run: >-
+          python -m scheduler.rescate_turnos scrape-daily.yml=6 healthcheck.yml=8
+          ml-entrenar.yml:predictivos=792 ml-entrenar.yml:tecnologias=792

@@ -289,6 +289,7 @@ _POSTERIORES_A_V164: list[tuple[str, str, str]] = [
     ("acta_puntuaciones", "licitacion_id", ""),
     ("predicciones_baja_sombra", "licitacion_id", ""),
     ("contrato_modificaciones", "licitacion_id", ""),
+    ("predicciones_retencion_historico", "licitacion_id", ""),
 ]
 
 

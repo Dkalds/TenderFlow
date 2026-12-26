@@ -275,6 +275,12 @@ class _RepoRetencion:
         self.filas = list(filas)
         return {"escritas": len(filas), "purgadas": 0}
 
+    def registrar_retencion(self, filas):
+        pass
+
+    def historico_retencion(self, licitacion_ids):
+        return []
+
 
 def _filas_escritas(
     vencimientos: list[rl.ParRetencion],
@@ -289,6 +295,7 @@ def _filas_escritas(
         patch("db.model_registry.get_active", return_value=None),
         patch("services.ml.model_artifacts.resolve_active_artifact", return_value=None),
         patch.object(scoring, "PrediccionesRepository", return_value=repo),
+        patch("services.ml.calibration.PrediccionesRepository", return_value=repo),
     ):
         resultado = scoring.score_predicciones_retencion()
 

@@ -49,13 +49,18 @@ despertar a alguien por un número que ningún usuario ve.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Any, Literal
+import math
+from collections.abc import Collection, Mapping
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel
 
 from db.repositories.ml_dataset import MlDatasetRepository
+from db.repositories.predicciones import PrediccionesRepository
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from services.ml.retencion_labels import Desenlace
 
 log = get_logger(__name__)
 
@@ -63,9 +68,15 @@ log = get_logger(__name__)
 _COBERTURA_NOMINAL = 0.80
 # Mínimo de pares resueltos para que la cobertura sea informativa.
 _MIN_EVALUADAS = 30
+# En retención el desenlace es un sí o un no y retiene ~1 de cada 7: con 30
+# pares habría cuatro positivos.
+_MIN_EVALUADAS_RETENCION = 100
 # La cobertura empírica puede degradarse hasta estos puntos antes de alertar.
 _COBERTURA_WARN = 0.65  # < nominal - 0.15
 _COBERTURA_CRIT = 0.50  # < nominal - 0.30
+# Lo que la mediana y la cola superior pueden desviarse de su nominal antes de
+# avisar. Con pocos pares manda el ruido de muestreo (dos errores estándar).
+_TOLERANCIA_FRACCION = 0.05
 
 Granularidad = Literal["expediente", "lote"]
 
@@ -117,6 +128,34 @@ def _regimen_a_juzgar(
     if bloque.get("n", 0) >= _MIN_EVALUADAS and bloque.get("cobertura") is not None:
         return regimen or "total", float(bloque["cobertura"])
     return "total", cobertura_total
+
+
+def _motivos_sesgo(bloque: Mapping[str, float | None]) -> dict[str, str]:
+    """Desvíos que la cobertura total no ve: mediana descentrada y cola superior.
+
+    Un intervalo puede cubrir su 80 % y fallar siempre hacia el mismo lado: con
+    masa en 0 por abajo sobra cobertura, y tapa que por arriba falte. Quien puja
+    con un p50 corto pierde, así que el aviso no puede esperar a que la
+    cobertura baje del umbral.
+
+    La mediana se juzga por la fracción de bajas a cada lado de p50, no por el
+    error medio firmado: la baja es asimétrica y ese error sale positivo incluso
+    con la mediana exacta.
+    """
+    n = int(bloque.get("n") or 0)
+    motivos: dict[str, str] = {}
+    if n < _MIN_EVALUADAS:
+        return motivos
+    for clave, medida, nominal, texto in (
+        ("p50_corto", "sobre_p50", 0.5, "bajas por encima de p50"),
+        ("p50_largo", "bajo_p50", 0.5, "bajas por debajo de p50"),
+        ("cola_superior", "fallo_superior", (1 - _COBERTURA_NOMINAL) / 2, "bajas sobre p90"),
+    ):
+        observado = bloque.get(medida)
+        tolerancia = max(_TOLERANCIA_FRACCION, 2 * math.sqrt(nominal * (1 - nominal) / n))
+        if observado is not None and observado > nominal + tolerancia:
+            motivos[clave] = f"{observado:.0%} de {texto} vs {nominal:.0%} nominal"
+    return motivos
 
 
 def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA) -> dict[str, Any]:
@@ -184,6 +223,9 @@ def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA
             severity = "warn"
         else:
             severity = "ok"
+        sesgos = _motivos_sesgo(medido if juzgado == "total" else por_regimen[juzgado])
+        if sesgos and severity == "ok":
+            severity = "warn"
 
         resultado: dict[str, Any] = {
             "status": severity,
@@ -195,6 +237,8 @@ def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA
             "granularidad": granularidad,
             "regimen_servido": regimen,
             "severidad_sobre": juzgado,
+            "cobertura_juzgada": cobertura_juzgada,
+            "motivos": list(sesgos.values()),
             "por_regimen": por_regimen,
         }
         if granularidad == "lote":
@@ -208,16 +252,23 @@ def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA
             try:
                 from observability.alerts import COOLDOWN_MONITOR_DIARIO_S, notify
 
+                detalle = "; ".join(
+                    [
+                        f"cubre {cobertura_juzgada:.0%} vs {_COBERTURA_NOMINAL:.0%} nominal",
+                        *sesgos.values(),
+                    ]
+                )
                 notify(
                     "warn" if severity == "warn" else "error",
-                    f"Calibración degradada: {_ETIQUETA_REGIMEN[juzgado]} cubre "
-                    f"{cobertura_juzgada:.0%} vs {_COBERTURA_NOMINAL:.0%} nominal",
+                    f"Calibración degradada: {_ETIQUETA_REGIMEN[juzgado]} {detalle}",
                     f"n={n} mae_p50={mae} sesgo_p50={sesgo} regimen_servido={regimen}",
                     # La misma cobertura baja de ayer era un WARN diario. La
                     # clave lleva lo que cambia el diagnóstico —severidad,
-                    # régimen servido y régimen juzgado— para que una escalada
-                    # o activar un modelo avisen al momento.
-                    dedup_key=f"ml_calibracion_baja:{severity}:{regimen or 'na'}:{juzgado}",
+                    # régimen servido, régimen juzgado y qué se desvió— para que
+                    # una escalada o activar un modelo avisen al momento.
+                    dedup_key=":".join(
+                        ["ml_calibracion_baja", severity, regimen or "na", juzgado, *sesgos]
+                    ),
                     cooldown_s=COOLDOWN_MONITOR_DIARIO_S,
                 )
             except Exception:  # canal de alertas opcional
@@ -354,6 +405,83 @@ def calibracion_sombra(puntuado: Mapping[str, object] | None = None) -> dict[str
     return resultado
 
 
+def calibracion_retencion(
+    desenlaces: Collection[Desenlace], *, regimen: Literal["modelo", "baseline"]
+) -> dict[str, object]:
+    """¿Acierta la retención que se sirvió? Lo predicho frente al desenlace.
+
+    De cada contrato cuenta la última versión que lo puntuó **antes** de
+    adjudicarse su sucesora: la de después ya la conocía. El histórico guarda la
+    primera predicción de cada versión, no cómo se mueve de una noche a otra. Solo entran las del
+    régimen que se sirve hoy, por lo mismo que en :func:`_regimen_a_juzgar`.
+
+    Los desenlaces son los decididos, y una sucesión rápida se decide antes que
+    una lenta: los primeros meses la muestra está cargada de las rápidas.
+
+    Avisa si la tasa prevista se aparta de la observada, o si el orden no
+    distingue a quien renueva de quien no. Fail-open como los demás monitores.
+    """
+    from sklearn.metrics import average_precision_score
+
+    try:
+        por_clave = {(d.licitacion_id, d.empresa_id): d for d in desenlaces}
+        servidas: dict[tuple[str, int], float] = {}
+        # De la más antigua a la más reciente: la última pisa a las anteriores.
+        for fila in PrediccionesRepository().historico_retencion(
+            sorted({lic for lic, _ in por_clave})
+        ):
+            clave = (fila["licitacion_id"], fila["empresa_id"])
+            desenlace = por_clave.get(clave)
+            if (
+                desenlace is not None
+                and (fila["model_version"] > 0) == (regimen == "modelo")
+                and fila["computed_at"][:10] < desenlace.fecha_sucesor
+            ):
+                servidas[clave] = fila["prob_retencion"]
+
+        n = len(servidas)
+        if n < _MIN_EVALUADAS_RETENCION:
+            return {"status": "sin_datos", "regimen": regimen, "n": n}
+        probas = list(servidas.values())
+        reales = [por_clave[clave].label for clave in servidas]
+        prevista, observada = sum(probas) / n, sum(reales) / n
+        # Sin las dos clases el PR-AUC no mide nada.
+        pr_auc = average_precision_score(reales, probas) if 0 < sum(reales) < n else None
+
+        motivos: list[str] = []
+        error_estandar = math.sqrt(sum(p * (1 - p) for p in probas)) / n
+        if abs(prevista - observada) > max(_TOLERANCIA_FRACCION, 2 * error_estandar):
+            motivos.append(f"retiene el {observada:.0%} y se predijo el {prevista:.0%}")
+        if pr_auc is not None and pr_auc <= observada:
+            motivos.append(f"PR-AUC {pr_auc:.2f}, no ordena mejor que el azar ({observada:.2f})")
+        resultado: dict[str, object] = {
+            "status": "warn" if motivos else "ok",
+            "regimen": regimen,
+            "n": n,
+            "prevista": round(prevista, 4),
+            "observada": round(observada, 4),
+            "pr_auc": None if pr_auc is None else round(float(pr_auc), 4),
+            "motivos": motivos,
+        }
+        if not motivos:
+            log.info("ml_calibracion_retencion", **resultado)
+            return resultado
+        log.warning("ml_calibracion_retencion_degradada", **resultado)
+        from observability.alerts import COOLDOWN_MONITOR_DIARIO_S, notify
+
+        notify(
+            "warn",
+            f"Retención: {'; '.join(motivos)}",
+            f"n={n} regimen={regimen}",
+            dedup_key=f"ml_calibracion_retencion:{regimen}",
+            cooldown_s=COOLDOWN_MONITOR_DIARIO_S,
+        )
+        return resultado
+    except Exception as e:  # fail-open: sin la tabla (v201) o sin conexión
+        log.warning("ml_calibracion_retencion_failed", error=str(e))
+        return {"status": "error", "regimen": regimen, "error": str(e)}
+
+
 # ---------------------------------------------------------------------------
 # DTO para GET /predicciones/calibracion (plan Pliegos+RAG, F11)
 # ---------------------------------------------------------------------------
@@ -362,13 +490,17 @@ def calibracion_sombra(puntuado: Mapping[str, object] | None = None) -> dict[str
 _EstadoPublico = Literal["ok", "degradado", "insuficiente"]
 
 
-def _estado_publico(status: object) -> _EstadoPublico:
-    if status == "ok":
-        return "ok"
-    if status in ("warn", "crit"):
-        return "degradado"
-    # "sin_datos" | "error" -- ambos son "no hay señal fiable todavía"
-    return "insuficiente"
+def _estado_publico(cobertura_juzgada: float | None) -> _EstadoPublico:
+    """Estado de la **cobertura**, que es lo que la pantalla explica.
+
+    Un ``warn`` por mediana o cola superior (:func:`_motivos_sesgo`) es para el
+    operador: con la cobertura en su sitio, «degradado» diría al usuario que el
+    intervalo cubre menos de lo que indica, y no es verdad.
+    """
+    # Sin cifra juzgada ("sin_datos" o "error") no hay señal fiable todavía.
+    if cobertura_juzgada is None:
+        return "insuficiente"
+    return "degradado" if cobertura_juzgada < _COBERTURA_WARN else "ok"
 
 
 class CalibracionRegimenDTO(BaseModel):
@@ -481,7 +613,7 @@ def calibracion_baja_dto(incluir_lote: bool = False) -> CalibracionBajaDTO:
     if incluir_lote:
         crudo_lote = comprobar_calibracion_baja("lote")
         por_lote = CalibracionPorLoteDTO(
-            estado=_estado_publico(crudo_lote.get("status")),
+            estado=_estado_publico(crudo_lote.get("cobertura_juzgada")),
             cobertura=crudo_lote.get("cobertura"),
             mae_p50=crudo_lote.get("mae_p50"),
             sesgo_p50=crudo_lote.get("sesgo_p50"),
@@ -492,7 +624,7 @@ def calibracion_baja_dto(incluir_lote: bool = False) -> CalibracionBajaDTO:
     por_regimen = raw.get("por_regimen") or {}
     regimen = raw.get("regimen_servido")
     return CalibracionBajaDTO(
-        estado=_estado_publico(raw.get("status")),
+        estado=_estado_publico(raw.get("cobertura_juzgada")),
         cobertura=raw.get("cobertura"),
         mae_p50=raw.get("mae_p50"),
         sesgo_p50=raw.get("sesgo_p50"),

@@ -42,7 +42,16 @@ Para romperla, :meth:`TechnologyClassifier.train` prefiere una etiqueta
 
 Si quien decide es el LLM, no ve ninguna tecnología y las keywords de esa fila
 sí, la fila **no** entrena como negativo: se excluye y se cuenta como
-``conflicto`` (ver :func:`_resolver_label_column`).
+``conflicto`` (ver :func:`_resolver_label_column`). Tampoco entrena la fila sobre
+la que no se pronunció ninguna fuente (``sin_etiqueta``): que el regex no
+encuentre nada no es una respuesta.
+
+Las keywords completan el entrenamiento, no lo juzgan. Medido el 2026-12-25 con
+2.095 expedientes con respuesta del LLM, 978 solo con keywords y 1.014 sin
+etiqueta, 8 particiones y micro-F1 contra el LLM: quitar los ``sin_etiqueta`` y
+elegir el umbral solo sobre filas juzgadas sube de 0,518 a 0,539 (±0,003), y
+reajustar al final con todas las filas, a 0,547. Entrenar **solo** con lo
+juzgado baja a 0,48, y restar peso a las keywords no aporta.
 
 :func:`train_from_db` trae las tres: la base desde
 ``db.repositories.ml_dataset.filas_entrenamiento_tecnologia`` y las dos
@@ -66,9 +75,12 @@ Diseño (3 tiers según número de positivos en la etiqueta resuelta):
     umbral propio — ver :meth:`TechnologyClassifier._rules_threshold`.
 
 Split y umbrales: train / val / test = 60 / 20 / 20, **estratificado** por
-combinación de etiquetas siempre que se pueda. El umbral se elige en ``val`` y
-las métricas de ``per_tech`` se reportan en ``test`` **al umbral que se sirve
-de verdad** (el de ``_threshold_for``, overrides de settings incluidos).
+combinación de etiquetas siempre que se pueda. ``val`` y ``test`` salen solo de
+las filas que juzgó una fuente independiente (las de keywords van todas a
+``train``), salvo que no lleguen a ``_MIN_ROWS_FOR_SPLIT``. El umbral se elige en
+``val`` y las métricas de ``per_tech`` se reportan en ``test`` **al umbral que se
+sirve de verdad** (el de ``_threshold_for``, overrides de settings incluidos).
+El modelo que se sirve se reajusta después con las tres partes.
 
 ``SAPClassifier`` binario y la columna ``ml_proba`` se mantienen intactos por
 compatibilidad con el pipeline y dashboard existentes.
@@ -167,15 +179,20 @@ class LabelResolution(NamedTuple):
             "ninguna etiqueta independiente", es "ninguna cantidad de etiquetas
             independientes capaz de mover una tecnología al tier ``ml_ready``".
         counts: Filas resueltas por cada origen (``human``/``llm``/``keywords``/
-            ``sin_etiqueta``) más ``conflicto``: filas **excluidas** del
-            entrenamiento porque el LLM no vio ninguna tecnología y las keywords
-            sí (ver :func:`_resolver_label_column`). No están en ``df``.
+            ``sin_etiqueta``) más ``conflicto``: el LLM no vio ninguna
+            tecnología y las keywords sí. Con varias fuentes, ``sin_etiqueta``
+            y ``conflicto`` quedan **excluidas** del entrenamiento y no están en
+            ``df`` (ver :func:`_resolver_label_column`).
+        juzgadas: Por cada fila de ``df``, si la etiqueta es del humano o del
+            LLM: las únicas con las que se valida y se mide. ``None`` si el
+            DataFrame no distingue fuentes.
     """
 
     df: pd.DataFrame
     column: str
     circular: bool
     counts: dict[str, int]
+    juzgadas: list[bool] | None = None
 
 
 class _Split(NamedTuple):
@@ -322,6 +339,12 @@ def _resolver_label_column(df: pd.DataFrame) -> LabelResolution:
     que :func:`_es_circular` no la ve. Si el humano se pronunció, gana él y no
     hay conflicto; LLM vacío con keywords vacías sigue siendo un negativo.
 
+    **Sin etiqueta = fuera, no negativo.** Una fila sobre la que no se pronunció
+    ninguna fuente solo dice que el regex no encontró nada. El 2026-12-25 el LLM
+    veía alguna familia en el 70 % de las que juzgó sin keywords, y otras
+    ~26.000 entrenaban como negativas de todo. Los negativos salen de las filas
+    juzgadas y de las que llevan otra tecnología.
+
     Returns:
         :class:`LabelResolution`. ``column`` vacío si no hay ninguna fuente.
     """
@@ -366,8 +389,9 @@ def _resolver_label_column(df: pd.DataFrame) -> LabelResolution:
         "sin_etiqueta": 0,
         "conflicto": 0,
     }
-    # ``None`` = fila excluida por conflicto LLM/keywords (ver docstring).
+    # ``None`` = fila excluida: conflicto LLM/keywords o sin etiqueta (docstring).
     resueltas: list[str | None] = []
+    juzgadas: list[bool] = []
     for row in df.to_dict("records"):
         for col, origen in presentes:
             raw = row.get(col)
@@ -383,21 +407,17 @@ def _resolver_label_column(df: pd.DataFrame) -> LabelResolution:
                 counts["conflicto"] += 1
                 break
             resueltas.append(etiqueta)
+            juzgadas.append(col != _LABEL_COL_KEYWORDS)
             counts[origen] += 1
             break
         else:
-            resueltas.append("")
+            resueltas.append(None)
             counts["sin_etiqueta"] += 1
 
-    if counts["conflicto"]:
-        # Las filas en conflicto salen de verdad: ``_build_multilabel_dataset``
-        # convierte en fila de la matriz todo lo que reciba, y con la etiqueta
-        # vacía volverían a ser el negativo que esto evita.
-        out = df.loc[[r is not None for r in resueltas]].copy(deep=False)
-    else:
-        # Copia superficial: añadir una columna nueva no toca el DataFrame del
-        # llamador, y no se duplican los datos de las que ya existían.
-        out = df.copy(deep=False)
+    # Las excluidas salen de verdad: ``_build_multilabel_dataset`` convierte en
+    # fila de la matriz todo lo que reciba, y con la etiqueta vacía volverían a
+    # ser el negativo que esto evita.
+    out = df.loc[[r is not None for r in resueltas]].copy(deep=False)
     out[_LABEL_COL_RESOLVED] = [r for r in resueltas if r is not None]
 
     circular = _es_circular(counts)
@@ -418,12 +438,18 @@ def _resolver_label_column(df: pd.DataFrame) -> LabelResolution:
             "tech_classifier.partially_circular_labels",
             label_column=_LABEL_COL_RESOLVED,
             counts=counts,
-            # Sobre las filas que entrenan: las excluidas por conflicto no pesan.
+            # Sobre las filas que entrenan: las excluidas no pesan.
             pct_keywords=round(counts["keywords"] / max(len(out), 1) * 100, 1),
         )
     else:
         log.info("tech_classifier.labels_resolved", label_column=_LABEL_COL_RESOLVED, counts=counts)
-    return LabelResolution(df=out, column=_LABEL_COL_RESOLVED, circular=circular, counts=counts)
+    return LabelResolution(
+        df=out,
+        column=_LABEL_COL_RESOLVED,
+        circular=circular,
+        counts=counts,
+        juzgadas=juzgadas,
+    )
 
 
 # ── Split estratificado ───────────────────────────────────────────────────
@@ -449,8 +475,15 @@ def _collapse_rare(keys: list[str], min_count: int) -> list[str]:
     return [k if counts[k] >= min_count else "__rare__" for k in keys]
 
 
-def _split_indices(Y: _NDArray, *, random_state: int = 42) -> _Split:
+def _split_indices(
+    Y: _NDArray, *, juzgadas: list[bool] | None = None, random_state: int = 42
+) -> _Split:
     """Reparte las filas en train/val/test (60/20/20) estratificando si se puede.
+
+    Con ``juzgadas`` solo se reparten esas filas y el resto va entero a train:
+    elegir el umbral o medir contra una etiqueta de keywords premia imitar al
+    regex. Con menos de ``_MIN_ROWS_FOR_SPLIT`` no dan para medir y se reparten
+    todas (el gate de publicación ya rechaza ese modelo por circular).
 
     Tres conjuntos y no dos porque el umbral por etiqueta se **elige** en uno y
     se **reporta** en otro: elegirlo y medirlo en el mismo test set devuelve el
@@ -467,6 +500,12 @@ def _split_indices(Y: _NDArray, *, random_state: int = 42) -> _Split:
     from sklearn.model_selection import train_test_split
 
     n_rows = int(Y.shape[0])
+    if juzgadas is not None and _MIN_ROWS_FOR_SPLIT <= sum(juzgadas) < n_rows:
+        propias = np.flatnonzero(juzgadas)
+        resto = np.setdiff1d(np.arange(n_rows), propias)
+        s = _split_indices(Y[propias], random_state=random_state)
+        train = np.concatenate([resto, propias[s.train]])
+        return s._replace(train=train, val=propias[s.val], test=propias[s.test])
     idx = np.arange(n_rows)
     vacio = np.arange(0)
     if n_rows < _MIN_ROWS_FOR_SPLIT:
@@ -637,7 +676,7 @@ class TechnologyClassifier:
             return {"error": "insufficient_data", "n_samples": n_rows}
 
         cfg = _TrainConfig.desde_settings()
-        split = _split_indices(Y, random_state=42)
+        split = _split_indices(Y, juzgadas=resolution.juzgadas, random_state=42)
         X_train = [texts[i] for i in split.train]
         X_val = [texts[i] for i in split.val]
         X_test = [texts[i] for i in split.test]
@@ -656,6 +695,7 @@ class TechnologyClassifier:
                 n_pos=positives[j],
                 y=Y[:, j],
                 split=split,
+                X=texts,
                 X_train=X_train,
                 X_val=X_val,
                 X_test=X_test,
@@ -719,6 +759,7 @@ class TechnologyClassifier:
         n_pos: int,
         y: _NDArray,
         split: _Split,
+        X: list[str],
         X_train: list[str],
         X_val: list[str],
         X_test: list[str],
@@ -787,6 +828,11 @@ class TechnologyClassifier:
                     pr_auc = float(average_precision_score(y_test, proba_test))
                 except ValueError as exc:  # test degenerado
                     log.warning("tech_classifier.pr_auc_failed", label=label, error=str(exc))
+            # Lo servido aprende también de validación y test, que con
+            # ``juzgadas`` son el 40 % de las etiquetas del LLM. Umbral y
+            # métricas son los del ajuste de arriba, que no vio esas filas.
+            self._models[label] = _make_tech_pipeline(fragile=fragile, fragile_c=cfg.fragile_c)
+            self._models[label].fit(X, y)
 
         entry: dict[str, object] = {
             "tier": tier,

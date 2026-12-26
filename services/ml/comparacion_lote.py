@@ -218,11 +218,12 @@ def backtest_mae_p50_por_lote(*, hasta: str | None = None, valid_meses: int = 6)
     El corte es ``valid_meses`` antes de la última publicación del dataset por
     lote. Entrenan las filas cuya **etiqueta** ya era observable en el corte
     (adjudicadas antes, el mismo criterio asimétrico que ``_folds_rolling``) y
-    se evalúan las **publicadas** después: ninguna fila de evaluación puede
-    haber alimentado un ajuste.
+    se evalúan las **publicadas** después, y abiertas, como las que se sirven:
+    ninguna fila de evaluación puede haber alimentado un ajuste.
     """
     from config import settings
     from services.ml.baja_model import (
+        _abiertas_al_publicar,
         _fecha_label,
         _fechas_adjudicacion,
         filtrar_fechas_invalidas,
@@ -248,8 +249,12 @@ def backtest_mae_p50_por_lote(*, hasta: str | None = None, valid_meses: int = 6)
     resultado = comparar_sobre_pares(
         train_expediente=[f for f in expediente if _fecha_label(f, fechas_exp) < corte],
         train_lote=[f for f in lote if _fecha_label(f, fechas_lote) < corte],
-        eval_expediente=[f for f in expediente if _fecha_dt(f.fecha) >= corte],
-        eval_lote=[f for f in lote if _fecha_dt(f.fecha) >= corte],
+        eval_expediente=_abiertas_al_publicar(
+            [f for f in expediente if _fecha_dt(f.fecha) >= corte], fechas_exp
+        ),
+        eval_lote=_abiertas_al_publicar(
+            [f for f in lote if _fecha_dt(f.fecha) >= corte], fechas_lote
+        ),
         halflife=halflife,
     )
     resultado["corte"] = corte.date().isoformat()

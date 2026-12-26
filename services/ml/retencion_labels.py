@@ -14,7 +14,8 @@ sucesora (vía maestro) es la misma.
 
 Features anti-fuga: todas se calculan con adjudicaciones estrictamente
 anteriores al **ancla** del par (antigüedad de la relación órgano-empresa, nº
-de contratos previos, cuota en el segmento CPV-4, HHI del segmento, baja con
+de contratos previos, cuota en el segmento CPV-4, HHI del segmento, contratos de otras
+empresas en el mismo órgano y CPV-4, el propio CPV-4, baja con
 la que se ganó el original, y nº de modificaciones / prórrogas del original en
 ``contrato_eventos`` como proxy de satisfacción).
 
@@ -100,6 +101,12 @@ FEATURE_COLUMNS_RETENCION: tuple[str, ...] = (
     "n_modificaciones",
     "n_prorrogas",
     "importe_original",
+    # Medidas el 2026-12-25 sobre 870 pares (validación cruzada por órgano, 16
+    # repeticiones): las dos juntas suben el PR-AUC de 0,334 a 0,390. La
+    # similitud del título con los contratos previos no suma nada encima y con
+    # pares cerrados lo empeora, así que no está.
+    "cpv4",
+    "contratos_ajenos_segmento",
 )
 
 
@@ -233,14 +240,29 @@ def _features_historicas(
         and str(c["licitacion_id"]) not in excluir_licitaciones
         and (c.get("importe_adjudicado") or 0) > 0
     ]
+    organo_segmento_previo = [
+        c
+        for c in adjudicaciones
+        if _cpv4(c.get("cpv")) == cpv4
+        and normalize_organo(c.get("organo")) == organo_n
+        and str(c["fecha_adjudicacion"]) < ancla
+        and str(c["licitacion_id"]) not in excluir_licitaciones
+    ]
     return _agregar_historico(
-        previos, segmento_previo, adj=adj, eventos=eventos, ancla_dt=ancla_dt, empresa_id=empresa_id
+        previos,
+        segmento_previo,
+        organo_segmento_previo,
+        adj=adj,
+        eventos=eventos,
+        ancla_dt=ancla_dt,
+        empresa_id=empresa_id,
     )
 
 
 def _agregar_historico(
     previos: Sequence[AdjudicacionRetencionRow],
     segmento_previo: Sequence[AdjudicacionRetencionRow],
+    organo_segmento_previo: Sequence[AdjudicacionRetencionRow],
     *,
     adj: AdjudicacionRetencionRow,
     eventos: dict[str, dict[str, int]],
@@ -275,6 +297,9 @@ def _agregar_historico(
         "contratos_previos_organo": float(len(previos)),
         "cuota_segmento": importe_empresa / total_seg if total_seg > 0 else None,
         "hhi_segmento": hhi,
+        "contratos_ajenos_segmento": float(
+            sum(1 for c in organo_segmento_previo if c.get("empresa_id") != empresa_id)
+        ),
         **_features_del_contrato(adj, eventos),
     }
 
@@ -282,7 +307,10 @@ def _agregar_historico(
 def _features_del_contrato(
     adj: AdjudicacionRetencionRow, eventos: dict[str, dict[str, int]]
 ) -> dict[str, float | None]:
-    """Las features del propio contrato: baja, importe, modificaciones y prórrogas.
+    """Las features del propio contrato: CPV, baja, importe, modificaciones y prórrogas.
+
+    El CPV-4 va como número: el código es jerárquico, así que un corte del
+    árbol separa familias contiguas.
 
     No miran el histórico, así que no dependen del ancla: las comparten la
     referencia (:func:`_features_historicas`) y el índice de serving, que así
@@ -296,7 +324,9 @@ def _features_del_contrato(
         else None
     )
     ev = eventos.get(str(adj["licitacion_id"]), {})
+    cpv4 = _cpv4(adj.get("cpv"))
     return {
+        "cpv4": float(cpv4) if cpv4 else None,
         "baja_original": baja_original,
         "n_modificaciones": float(ev.get("modificacion", 0)),
         "n_prorrogas": float(ev.get("prorroga", 0)),
@@ -326,6 +356,7 @@ class _IndiceHistorico:
         fechas = [str(c["fecha_adjudicacion"]) for c in adjudicaciones]
         relaciones: defaultdict[tuple[object, str | None], list[int]] = defaultdict(list)
         segmentos: defaultdict[str, list[int]] = defaultdict(list)
+        organo_segmentos: defaultdict[tuple[str | None, str], list[int]] = defaultdict(list)
         # ``normalize_organo`` son varias pasadas de regex: una por texto crudo.
         organos: dict[object, str | None] = {}
         for i, c in enumerate(adjudicaciones):
@@ -336,10 +367,16 @@ class _IndiceHistorico:
             # entero del par iguala con el mismo ``==`` que la referencia.
             relaciones[(c.get("empresa_id"), organos[organo])].append(i)
             cpv4 = _cpv4(c.get("cpv"))
-            if cpv4 is not None and (c.get("importe_adjudicado") or 0) > 0:
+            if cpv4 is None:
+                continue
+            organo_segmentos[(organos[organo], cpv4)].append(i)
+            if (c.get("importe_adjudicado") or 0) > 0:
                 segmentos[cpv4].append(i)
         self._relaciones = {k: self._por_fecha(v, fechas) for k, v in relaciones.items()}
         self._segmentos = {k: self._por_fecha(v, fechas) for k, v in segmentos.items()}
+        self._organo_segmentos = {
+            k: self._por_fecha(v, fechas) for k, v in organo_segmentos.items()
+        }
 
     @staticmethod
     def _por_fecha(indices: list[int], fechas: list[str]) -> tuple[list[str], list[int]]:
@@ -380,6 +417,9 @@ class _IndiceHistorico:
                 self._relaciones.get((empresa_id, organo_n)), ancla, excluir_licitaciones
             ),
             self._anteriores(self._segmentos.get(cpv4), ancla, excluir_licitaciones),
+            self._anteriores(
+                self._organo_segmentos.get((organo_n, cpv4)), ancla, excluir_licitaciones
+            ),
             adj=adj,
             eventos=eventos,
             ancla_dt=ancla_dt,
@@ -388,16 +428,20 @@ class _IndiceHistorico:
 
 
 def _corte_de_datos(adjudicaciones: Sequence[Mapping[str, object]]) -> datetime:
-    """Último instante observado: la ``fecha_adjudicacion`` más reciente cargada.
+    """Último instante observado: la ``fecha_adjudicacion`` más reciente cargada, hasta hoy.
 
     Es el corte contra el que se decide si la ventana de sucesión de un
     vencimiento ya terminó. El dato, no el reloj: una carga atrasada no puede
     dar por cerrada una ventana que los datos aún no cubren.
+
+    Las fechas futuras no cuentan. La PSCP publica alguna con el año mal: una
+    sola fechada en 2033 daba por cerradas todas las ventanas, y las versiones
+    v5-v7 se entrenaron con dos de cada tres etiquetas provisionales.
     """
+    hoy = _hoy_iso()
     # Texto ISO: el máximo como cadena es el máximo como fecha.
-    return _fecha_dt(
-        max((str(a["fecha_adjudicacion"])[:10] for a in adjudicaciones), default="1990-01-01")
-    )
+    fechas = (str(a["fecha_adjudicacion"])[:10] for a in adjudicaciones)
+    return _fecha_dt(max((f for f in fechas if f <= hoy), default="1990-01-01"))
 
 
 def _emparejar(
@@ -562,13 +606,40 @@ def construir_pares(
         if e.ventana_cerrada
     ]
 
-    pares.sort(key=lambda p: p.fecha_sucesor)
+    # Por vencimiento y no por sucesora: con las ventanas cerradas, las
+    # sucesoras más recientes son las que más tardaron, y el último 20 % que
+    # valida el modelo no se parecía al resto (2026-12-25: demora mediana de 309
+    # días frente a 18).
+    pares.sort(key=lambda p: p.fecha_fin)
     log.info(
         "retencion_labels_built",
         pares=len(pares),
         positivos=sum(p.label for p in pares),
     )
     return pares
+
+
+@dataclass(frozen=True)
+class Desenlace:
+    """Quién se quedó un vencimiento, con lo justo para juzgar lo que se predijo."""
+
+    licitacion_id: str
+    empresa_id: int
+    fecha_sucesor: str
+    label: int  # 1 = el incumbente retuvo el contrato
+
+
+def _decidido(e: _Emparejamiento, corte: datetime) -> bool:
+    """¿Es definitiva la sucesora, aunque la ventana siga abierta?
+
+    La elegida es la más cercana al fin. En cuanto ha pasado del fin tanto
+    tiempo como la separa de él, ninguna adjudicación futura puede quedar más
+    cerca, salvo que se cargue con retraso: el desenlace se recalcula cada noche
+    y se corrige solo. Con la ventana cerrada (18 meses) el primer resultado de una
+    predicción tardaría hasta 2028.
+    """
+    fin = _fecha_dt(e.fin)
+    return fin + abs(_fecha_dt(str(e.sucesora["fecha_adjudicacion"])) - fin) <= corte
 
 
 @dataclass(frozen=True)
@@ -585,10 +656,14 @@ class EtiquetasPorSegmento:
     pasado: un contrato que vence dentro de tres meses y cuyo segmento ya se
     re-licitó hace uno aparece aquí, y es justo el caso que el scoring tiene
     que reconocer entre sus vencimientos.
+
+    ``desenlaces`` son los pares ya decididos (:func:`_decidido`): contra ellos
+    se mide lo que se predijo (``services.ml.calibration.calibracion_retencion``).
     """
 
     conteos: dict[tuple[str, str], tuple[int, int]]
     con_sucesora: frozenset[str]
+    desenlaces: tuple[Desenlace, ...] = ()
 
     @property
     def pares(self) -> int:
@@ -616,12 +691,23 @@ def etiquetas_por_segmento(
     retenidos: Counter[tuple[str, str]] = Counter()
     pares: Counter[tuple[str, str]] = Counter()
     con_sucesora: set[str] = set()
+    desenlaces: list[Desenlace] = []
+    corte = _corte_de_datos(adjudicaciones)
     for e in _emparejar(
         adjudicaciones,
         ventana_meses=ventana_meses,
         anticipacion_meses=anticipacion_meses,
     ):
         con_sucesora.add(e.licitacion_id)
+        if _decidido(e, corte):
+            desenlaces.append(
+                Desenlace(
+                    licitacion_id=e.licitacion_id,
+                    empresa_id=e.empresa_id,
+                    fecha_sucesor=str(e.sucesora["fecha_adjudicacion"])[:10],
+                    label=e.label,
+                )
+            )
         if not e.ventana_cerrada:
             continue
         clave = (e.organo_n, e.cpv4)
@@ -630,6 +716,7 @@ def etiquetas_por_segmento(
     return EtiquetasPorSegmento(
         conteos={clave: (retenidos[clave], n) for clave, n in pares.items()},
         con_sucesora=frozenset(con_sucesora),
+        desenlaces=tuple(desenlaces),
     )
 
 
@@ -795,12 +882,15 @@ class _IndiceServing:
         relaciones = {(v.empresa_id, v.organo_n) for v in vencimientos}
         segmentos = {v.cpv4 for v in vencimientos}
         cuotas = {(v.cpv4, v.empresa_id) for v in vencimientos}
+        organo_segmentos = {(v.organo_n, v.cpv4) for v in vencimientos}
 
         # Las claves llevan el ``empresa_id`` crudo de la fila —``object``: la
         # fila llega de la BD sin tipar— y así el lookup con el entero de la
         # población iguala con el mismo ``==`` que la referencia.
         self._primer_contrato: dict[tuple[object, str | None], str] = {}
         self._contratos_previos: Counter[tuple[object, str | None]] = Counter()
+        self._contratos_segmento: Counter[tuple[str | None, str]] = Counter()
+        self._contratos_segmento_empresa: Counter[tuple[str | None, str, object]] = Counter()
         self._importes: defaultdict[str, list[float]] = defaultdict(list)
         self._importes_empresa: defaultdict[tuple[str, object], list[float]] = defaultdict(list)
         self._acumulado_hhi: defaultdict[str, defaultdict[object, float]] = defaultdict(
@@ -812,22 +902,23 @@ class _IndiceServing:
         organos: dict[object, str | None] = {}
 
         for c in adjudicaciones:
+            if str(c["fecha_adjudicacion"]) >= ancla:
+                continue
             empresa = c.get("empresa_id")
-            if empresa in empresas:
+            cpv4 = _cpv4(c.get("cpv"))
+            if empresa in empresas or cpv4 in segmentos:
                 organo = c.get("organo")
                 if organo not in organos:
                     organos[organo] = normalize_organo(organo)
-                relacion = (empresa, organos[organo])
-                if relacion in relaciones and str(c["fecha_adjudicacion"]) < ancla:
+                organo_n = organos[organo]
+                relacion = (empresa, organo_n)
+                if relacion in relaciones:
                     self._primer_contrato.setdefault(relacion, str(c["fecha_adjudicacion"]))
                     self._contratos_previos[relacion] += 1
-            cpv4 = _cpv4(c.get("cpv"))
-            if (
-                cpv4 is not None
-                and cpv4 in segmentos
-                and str(c["fecha_adjudicacion"]) < ancla
-                and (c.get("importe_adjudicado") or 0) > 0
-            ):
+                if cpv4 is not None and (organo_n, cpv4) in organo_segmentos:
+                    self._contratos_segmento[(organo_n, cpv4)] += 1
+                    self._contratos_segmento_empresa[(organo_n, cpv4, empresa)] += 1
+            if cpv4 is not None and cpv4 in segmentos and (c.get("importe_adjudicado") or 0) > 0:
                 importe = float(c["importe_adjudicado"] or 0.0)
                 self._importes[cpv4].append(importe)
                 if (cpv4, empresa) in cuotas:
@@ -849,6 +940,10 @@ class _IndiceServing:
             "contratos_previos_organo": float(self._contratos_previos[relacion]),
             "cuota_segmento": importe_empresa / total_seg if total_seg > 0 else None,
             "hhi_segmento": hhi,
+            "contratos_ajenos_segmento": float(
+                self._contratos_segmento[(v.organo_n, v.cpv4)]
+                - self._contratos_segmento_empresa[(v.organo_n, v.cpv4, v.empresa_id)]
+            ),
             **_features_del_contrato(v.adj, eventos),
         }
 

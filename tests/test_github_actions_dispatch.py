@@ -193,6 +193,52 @@ def test_ultimo_run_no_lanza_ante_un_fallo(respuesta: Any) -> None:
     assert cuando is None
 
 
+def _ultimo_por_job(jobs_por_run: dict[int, list[dict[str, str | None]]]) -> datetime | None:
+    """Runs del más nuevo al más viejo, creados un día antes cada uno."""
+    runs = [
+        {"id": run_id, "created_at": f"2026-12-{20 - i:02d}T03:10:00Z"}
+        for i, run_id in enumerate(jobs_por_run)
+    ]
+    respuestas = [
+        _Respuesta(200, {"workflow_runs": runs}),
+        *(_Respuesta(200, {"jobs": jobs}) for jobs in jobs_por_run.values()),
+    ]
+    with patch.object(github_actions, "pinned_https_request", side_effect=respuestas):
+        return github_actions.ultimo_run(
+            "Dkalds/TenderFlow", "ml-entrenar.yml", token=_TOKEN, job="B"
+        )
+
+
+def _jobs(a: str | None, b: str | None) -> list[dict[str, str | None]]:
+    return [{"name": "A", "conclusion": a}, {"name": "B", "conclusion": b}]
+
+
+@pytest.mark.parametrize(
+    ("jobs_por_run", "dia"),
+    [
+        # El más reciente entrenó otro modelo: vale el anterior, aunque fallara.
+        ({1: _jobs("success", "skipped"), 2: _jobs("skipped", "failure")}, 19),
+        # En marcha (sin conclusión) y en cola (sin jobs todavía) cuentan.
+        ({1: _jobs("skipped", None), 2: _jobs("skipped", "success")}, 20),
+        ({1: [], 2: _jobs("skipped", "success")}, 20),
+        # Ninguno lo corrió: al menos desde el más viejo.
+        ({1: _jobs("success", "skipped"), 2: _jobs("success", "skipped")}, 19),
+    ],
+)
+def test_ultimo_run_por_job_ignora_los_runs_que_lo_saltaron(jobs_por_run: Any, dia: int) -> None:
+    assert _ultimo_por_job(jobs_por_run) == datetime(2026, 12, dia, 3, 10, tzinfo=UTC)
+
+
+def test_dispatch_manda_las_entradas_solo_si_las_hay() -> None:
+    aceptado, request = _lanzar([_Respuesta(204)], inputs={"modelo": "tecnologias"})
+
+    assert aceptado is True
+    assert json.loads(request.call_args.kwargs["body"]) == {
+        "ref": "master",
+        "inputs": {"modelo": "tecnologias"},
+    }
+
+
 def test_ultimo_run_sin_token_no_sale_a_la_red() -> None:
     cuando, request = _ultimo([_Respuesta(200, {"workflow_runs": []})], token="")
 

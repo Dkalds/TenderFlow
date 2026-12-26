@@ -24,13 +24,14 @@ from config.scoring_weights import (
 )
 from db.database import now_utc_iso
 from db.repositories.adjudicaciones import (
-    LEAD_TIME_MESES,
     AdjudicacionRepository,
     LeadTimeOrgano,
+    lead_time_desde_iso,
     lead_time_por_organo,
 )
 from db.repositories.agenda import signal_rows
 from db.repositories.base import csv_values
+from db.repositories.kpi_snapshots import read_lead_time_snapshot
 from db.repositories.licitaciones import LicitacionRepository
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository, TareaRow
@@ -379,6 +380,8 @@ def _detalle(row: PursuitRow, organization_id: int, pursuit_id: int) -> PursuitD
 def _lead_time_por_organo(organos: list[str]) -> dict[str, LeadTimeOrgano]:
     """Percentiles de lead-time de esos órganos, o ``{}`` si la consulta falla.
 
+    Salen del precálculo de la última ingesta; en vivo solo si no lo hay.
+
     Un fallo aquí **no** tumba a quien llama: la fecha prevista es información
     añadida, y quedarse sin tablero de pipeline —o sin ficha— porque una
     consulta de percentiles falló sería un mal negocio. Sin ella se enseña «sin
@@ -387,9 +390,11 @@ def _lead_time_por_organo(organos: list[str]) -> dict[str, LeadTimeOrgano]:
     """
     if not organos:
         return {}
-    desde = (datetime.now(UTC) - timedelta(days=30 * LEAD_TIME_MESES)).date().isoformat()
     try:
-        return lead_time_por_organo(organos, desde_iso=desde)
+        precalculados = read_lead_time_snapshot(organos)
+        if precalculados is not None:
+            return precalculados
+        return lead_time_por_organo(organos, desde_iso=lead_time_desde_iso())
     except Exception as exc:
         log.warning("pursuit_lead_time_error", error=str(exc)[:200])
         return {}

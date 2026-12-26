@@ -41,6 +41,7 @@ vi.mock("@/components/ficha/ficha-oportunidad", () => ({
 }));
 
 import { DetailInspector } from "@/components/detail-inspector";
+import { ApiError } from "@/lib/api-client";
 import { useAsistente } from "@/lib/asistente-store";
 
 const DIA = 86_400_000;
@@ -96,6 +97,7 @@ function responder(url: string): Promise<unknown> {
     });
   }
   if (url.includes("/resoluciones")) return Promise.resolve({ items: [] });
+  if (url.includes("/ficha-pliego")) return Promise.reject(new ApiError(404, "sin ficha"));
   if (url.includes("/condiciones-oficiales")) {
     return Promise.resolve({
       licitacion_id: "PLACSP-1",
@@ -247,13 +249,13 @@ describe("DetailInspector", () => {
 
   it("resume bajo las cifras cómo se adjudica y detalla los requisitos en su pestaña", async () => {
     pintar({}, { duracion_valor: 3, duracion_unidad: "ANN", lotes: [] });
-    const resumen = (await screen.findByRole("heading", { name: "Cómo se adjudica" })).closest("section")!;
-    expect(within(resumen).getByText("Oferta económica")).toBeInTheDocument();
+    const resumen = (await screen.findByText("Oferta económica")).closest("section")!;
+    expect(within(resumen).getByRole("heading", { name: "Cómo se adjudica" })).toBeInTheDocument();
     expect(within(resumen).getByText("80%")).toBeInTheDocument();
     expect(within(resumen).getByText(/Acuerdos de nivel de servicio/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Requisitos" }));
-    expect(screen.getByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();
+    expect(await screen.findByText("Un solo contrato, sin división en lotes.")).toBeInTheDocument();
     expect(await screen.findByText("Relación de los principales servicios realizados")).toBeInTheDocument();
   });
 

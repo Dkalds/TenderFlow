@@ -17,6 +17,10 @@ coste de runner, no de datos (el upsert es idempotente y ``scrape-daily.yml``
 las pone en cola con su ``concurrency``); por eso el umbral deja dos horas por
 encima del intervalo del cron, no una.
 
+``ml-entrenar.yml`` agrupa entrenamientos con un cron mensual cada uno: el turno
+se mira y se relanza por modelo (``ml-entrenar.yml:predictivos=792``). GitHub
+descartó los dos del 2026-12-01 y nadie se enteró en tres semanas.
+
 CLI (lo invoca ``rescate-turnos.yml``)::
 
     python -m scheduler.rescate_turnos scrape-daily.yml=6 healthcheck.yml=8
@@ -37,15 +41,23 @@ from shared.github_actions import dispatch_workflow, ultimo_run, workflow_activo
 
 log = get_logger(__name__)
 
+#: Entrada ``modelo`` de ``ml-entrenar.yml`` → ``name:`` de su job, que es por lo
+#: que la API deja saber qué modelo entrenó un run.
+_JOB_POR_MODELO = {
+    "predictivos": "Retrain baja/retención & upload to release",
+    "tecnologias": "Train tech classifier & upload to release",
+}
+
 
 def _umbrales(argumentos: Sequence[str]) -> dict[str, timedelta]:
     """``["scrape-daily.yml=5"]`` → ``{"scrape-daily.yml": 5 h}``."""
     umbrales: dict[str, timedelta] = {}
     for argumento in argumentos:
-        workflow, _, horas = argumento.partition("=")
-        if not workflow or not horas:
-            raise SystemExit(f"argumento sin forma <workflow>=<horas>: {argumento!r}")
-        umbrales[workflow] = timedelta(hours=float(horas))
+        turno, _, horas = argumento.partition("=")
+        workflow, _, modelo = turno.partition(":")
+        if not workflow or not horas or (modelo and modelo not in _JOB_POR_MODELO):
+            raise SystemExit(f"argumento sin forma <workflow>[:<modelo>]=<horas>: {argumento!r}")
+        umbrales[turno] = timedelta(hours=float(horas))
     return umbrales
 
 
@@ -59,36 +71,40 @@ def rescatar(
 ) -> bool:
     """Relanza los workflows cuyo último run supera su umbral. ``True`` si no hubo fallos."""
     sin_fallos = True
-    for workflow, umbral in umbrales.items():
+    for turno, umbral in umbrales.items():
+        workflow, _, modelo = turno.partition(":")
         activo = workflow_activo(repo, workflow, token=token)
         if activo is False:
             # Lo apagó una persona; el cutover al worker apaga así scrape-daily.yml (ADR-012).
-            log.info("rescate_turnos.deshabilitado", workflow=workflow)
+            log.info("rescate_turnos.deshabilitado", workflow=turno)
             continue
-        ultimo = ultimo_run(repo, workflow, token=token) if activo else None
+        ultimo = (
+            ultimo_run(repo, workflow, token=token, job=_JOB_POR_MODELO.get(modelo))
+            if activo
+            else None
+        )
         if ultimo is None:
             anotar(
                 "error",
                 "Turno sin comprobar",
-                f"No se pudo leer el estado o el último run de {workflow}.",
+                f"No se pudo leer el estado o el último run de {turno}.",
             )
             sin_fallos = False
             continue
         transcurrido = ahora() - ultimo
         horas = transcurrido.total_seconds() / 3600
         if transcurrido < umbral:
-            log.info("rescate_turnos.al_dia", workflow=workflow, horas=round(horas, 1))
+            log.info("rescate_turnos.al_dia", workflow=turno, horas=round(horas, 1))
             continue
-        if dispatch_workflow(repo, workflow, ref=ref, token=token):
+        inputs = {"modelo": modelo} if modelo else None
+        if dispatch_workflow(repo, workflow, ref=ref, token=token, inputs=inputs):
             anotar(
                 "warning",
                 "Turno perdido relanzado",
-                f"{workflow}: el último run arrancó hace {horas:.1f} h; encolado por workflow_dispatch.",
+                f"{turno}: el último run arrancó hace {horas:.1f} h; encolado por workflow_dispatch.",
             )
         else:
-            anotar(
-                "error", "Turno perdido sin relanzar", f"{workflow}: falló el workflow_dispatch."
-            )
+            anotar("error", "Turno perdido sin relanzar", f"{turno}: falló el workflow_dispatch.")
             sin_fallos = False
     return sin_fallos
 

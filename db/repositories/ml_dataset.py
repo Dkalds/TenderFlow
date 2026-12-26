@@ -67,6 +67,7 @@ from db.repositories.base import rows_to_dicts
 from db.repositories.feedback import FUENTE_REVISION_TI, FUENTES_HUMANAS
 from db.sql_fragments import (
     CON_PRESUPUESTO_BASE_SQL,
+    SUELO_PRECIO_UNITARIO,
     TECHNOLOGY_OBSERVED_SQL,
     TOLERANCIA_SOBRECOSTE,
     UNIVERSOS_TECNOLOGICOS,
@@ -88,6 +89,14 @@ _UNIVERSO = TECHNOLOGY_OBSERVED_SQL
 # TED no publica presupuesto base (ver el fragmento). Solo sale del target; el
 # scoring de abiertas no cambia.
 _CON_PRESUPUESTO = CON_PRESUPUESTO_BASE_SQL
+
+# Par presupuesto↔adjudicado que mide una baja de verdad. Lo comparten los dos
+# datasets, y con ellos el entrenamiento, el baseline y la calibración.
+_PAR_COMPARABLE = (
+    "t.presupuesto_efectivo > 0 "
+    f"AND t.total_adjudicado <= t.presupuesto_efectivo * {TOLERANCIA_SOBRECOSTE} "
+    f"AND t.total_adjudicado > t.presupuesto_efectivo * {SUELO_PRECIO_UNITARIO}"
+)
 
 # Primer día plausible de una ``fecha_adjudicacion`` (``shared.dates``, C4.4).
 # Desde C4.4 el conector de PSCP corta en origen el ``1899-12-30`` —el cero de
@@ -207,8 +216,7 @@ def _sql_agregado(hasta: str | None) -> tuple[str, list[Any]]:
             LEFT JOIN lotes_publicados lp ON lp.lic_id = adj.lic_id
             WHERE l.importe > 0 AND {_UNIVERSO} AND {_CON_PRESUPUESTO}
         ) t
-        WHERE t.presupuesto_efectivo > 0
-          AND t.total_adjudicado <= t.presupuesto_efectivo * {TOLERANCIA_SOBRECOSTE}
+        WHERE {_PAR_COMPARABLE}
     """  # Interpola solo fragmentos constantes del módulo; los valores van con %s.
     return sql, params
 
@@ -309,8 +317,7 @@ def _sql_por_lote(hasta: str | None) -> tuple[str, list[Any]]:
                       ))
               )
         ) t
-        WHERE t.presupuesto_efectivo > 0
-          AND t.total_adjudicado <= t.presupuesto_efectivo * {TOLERANCIA_SOBRECOSTE}
+        WHERE {_PAR_COMPARABLE}
     """  # Interpola solo fragmentos constantes del módulo; los valores van con %s.
     return sql, params
 
@@ -347,7 +354,10 @@ _AGREGADOS_CALIBRACION = """
     COUNT(*) AS n,
     AVG(CASE WHEN realizada BETWEEN p10 AND p90 THEN 1.0 ELSE 0.0 END) AS cobertura,
     AVG(ABS(realizada - p50)) AS mae,
-    AVG(realizada - p50) AS sesgo
+    AVG(realizada - p50) AS sesgo,
+    AVG(CASE WHEN realizada > p50 THEN 1.0 ELSE 0.0 END) AS sobre_p50,
+    AVG(CASE WHEN realizada < p50 THEN 1.0 ELSE 0.0 END) AS bajo_p50,
+    AVG(CASE WHEN realizada > p90 THEN 1.0 ELSE 0.0 END) AS fallo_superior
 """
 
 
@@ -367,7 +377,10 @@ class MedidaSombra(TypedDict):
     mae_servido: float | None
 
 
-_SIN_DATOS: dict[str, Any] = {"n": 0, "cobertura": None, "mae": None, "sesgo": None}
+# Medidas de ``_AGREGADOS_CALIBRACION``, en el orden en que salen tras las tres
+# primeras columnas (``es_total``, ``es_baseline``, ``n``).
+_MEDIDAS_CALIBRACION = ("cobertura", "mae", "sesgo", "sobre_p50", "bajo_p50", "fallo_superior")
+_SIN_DATOS: dict[str, Any] = {"n": 0, **dict.fromkeys(_MEDIDAS_CALIBRACION)}
 
 
 def _por_regimen(filas: list[Any], con_lote: bool = False) -> dict[str, Any]:
@@ -394,12 +407,13 @@ def _por_regimen(filas: list[Any], con_lote: bool = False) -> dict[str, Any]:
     for fila in filas:
         medido: dict[str, Any] = {
             "n": int(fila[2] or 0),
-            "cobertura": float(fila[3]) if fila[3] is not None else None,
-            "mae": float(fila[4]) if fila[4] is not None else None,
-            "sesgo": float(fila[5]) if fila[5] is not None else None,
+            **{
+                clave: float(fila[i]) if fila[i] is not None else None
+                for i, clave in enumerate(_MEDIDAS_CALIBRACION, start=3)
+            },
         }
         if con_lote:
-            medido["n_prediccion_por_lote"] = int(fila[6] or 0)
+            medido["n_prediccion_por_lote"] = int(fila[3 + len(_MEDIDAS_CALIBRACION)] or 0)
         if fila[0]:  # GROUPING(es_baseline) = 1 → la fila agregada
             total = medido
         else:
@@ -1197,7 +1211,7 @@ def filas_pendientes_ml_tecnologias(
     with connect_read() as c:
         return rows_to_dicts(
             c.execute(
-                "SELECT id_externo, titulo, descripcion, cpv, importe FROM licitaciones"
+                "SELECT id_externo, titulo, descripcion, cpv, importe, tecnologia FROM licitaciones"
                 + where
                 + tail,
                 params,
