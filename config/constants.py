@@ -24,9 +24,6 @@ CPV_PREFIXES_UNIVERSO = [
     "32",  # Equipos de radio, TV, comunicaciones y telecomunicaciones
 ]
 
-# URL base de la Plataforma de Contratación
-PLACE_BASE_URL = "https://contrataciondelestado.es"
-
 # User agent identificable (buena práctica scraping ético)
 USER_AGENT = "TenderflowBot/1.0"
 

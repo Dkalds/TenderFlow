@@ -1520,6 +1520,20 @@ class DocumentosRepository:
             )
             return typed_rows(PaginaDocumento, rows_to_dicts(cur))
 
+    def inicios_de_pagina(self, documento_id: int) -> list[tuple[int, int]]:
+        """``[(start_offset, page_number)]`` del documento, sin el texto.
+
+        Trocear ya lee ``documentos.texto``; con :meth:`list_pages` bajaba el
+        pliego entero por segunda vez para quedarse con dos enteros por página.
+        """
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT start_offset, page_number FROM documento_pages "
+                "WHERE documento_id = %s ORDER BY page_number",
+                (documento_id,),
+            ).fetchall()
+        return [(int(inicio), int(pagina)) for inicio, pagina in filas]
+
     def list_pages_by_licitacion(
         self, licitacion_id: str, *, tipos: frozenset[str] = TIPOS_PLIEGO
     ) -> list[PaginaConCita]:

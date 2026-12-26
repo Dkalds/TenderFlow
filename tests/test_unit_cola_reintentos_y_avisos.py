@@ -183,7 +183,6 @@ def _clasificar(error: Exception) -> bool:
     with (
         patch.object(fs, "extract_fact_sheet_on_demand", side_effect=error),
         patch.object(fs, "TenderFactSheetsRepository"),
-        patch.object(fs, "clear_extraction_running"),
     ):
         return fs.run_background_extraction("EXP-1", model="m")
 

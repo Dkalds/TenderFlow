@@ -85,7 +85,22 @@ def _escribir_fila_feedback(
     version: str,
     umbral: float,
 ) -> None:
-    """Inserta una fila ``llm_batch`` en ``ml_feedback`` para una clasificación con ``es_ti``."""
+    """Vuelca a ``ml_feedback`` la respuesta de nivel 1 (``es_ti``) de una clasificación.
+
+    Una fila de feedback saca la licitación de la cola humana para siempre (la
+    query es un anti-join), así que ``relevante`` tiene que ser una respuesta
+    real y no una inferencia: es ``clasificacion.es_ti`` tal cual (spec §3.3),
+    no si «SAP» está entre las familias confiadas, como en v2. El ``relevante``
+    de las filas ``llm_batch`` mezcla los significados de v2 y v3 y NO es una
+    etiqueta de entrenamiento.
+
+    Sin ``es_ti`` (``None``: el modelo no contestó el nivel 1) no se escribe
+    fila: es justo lo dudoso que merece un par de ojos humanos.
+
+    ``umbral`` solo decide la tecnología principal y las secundarias: con
+    ninguna familia por encima, ``tecnologia`` queda en ``None`` y la fila se
+    escribe igual.
+    """
     es_ti = clasificacion.es_ti
     if es_ti is None:
         return
@@ -99,63 +114,6 @@ def _escribir_fila_feedback(
         tecnologias_secundarias=sorted(t for t in seguras if t != principal),
         source=FEEDBACK_SOURCE,
     )
-
-
-def _write_feedback(clasificadas: dict[str, Clasificacion], *, version: str) -> dict[str, int]:
-    """Vuelca a ``ml_feedback`` la respuesta de nivel 1 (``es_ti``).
-
-    Una fila de feedback saca la licitación de la cola humana para siempre (la
-    query es un anti-join), así que ``relevante`` tiene que ser una respuesta
-    real y no una inferencia: es ``clasificacion.es_ti`` tal cual, que desde
-    esta tarea es lo único que ``relevante`` significa (spec §3.3) -- antes se
-    derivaba de si «SAP» estaba entre las familias confiadas. Así que el
-    ``relevante`` de las filas ``llm_batch`` mezcla los significados de v2 y v3
-    y NO es una etiqueta de entrenamiento.
-
-    Sin ``es_ti`` (``None``: el modelo no contestó el nivel 1, p. ej. una
-    respuesta que se quedó en el prompt v2) no se escribe fila: es justo lo
-    dudoso que merece un par de ojos humanos, no un ``relevante`` inventado.
-
-    La tecnología principal y las secundarias siguen saliendo de
-    ``clasificacion.scores`` con el mismo umbral de siempre
-    (``LLM_TECH_FEEDBACK_MIN_CONF``): con ``es_ti=False`` ``scores`` ya llega
-    vacío (nivel 1 lo fuerza en ``parse_labels``), y con familias por debajo
-    del umbral ``tecnologia`` queda en ``None`` sin que eso bloquee la fila --
-    a diferencia de antes, la confianza de la familia ya no decide si se
-    escribe, solo qué principal lleva.
-    """
-    from config import settings
-    from db.repositories.feedback import FeedbackRepository
-
-    counts = {"feedback_escrito": 0, "feedback_omitido": 0}
-    if not settings.LLM_TECH_FEEDBACK_ENABLED or not clasificadas:
-        return counts
-
-    repo = FeedbackRepository()
-    # ml_feedback no tiene unique sobre expediente: sin este filtro, una
-    # re-corrida (bump de signal_version) duplicaría filas contradictorias.
-    ya_etiquetadas = repo.existing_expedientes(list(clasificadas))
-    umbral = settings.LLM_TECH_FEEDBACK_MIN_CONF
-
-    for licitacion_id, clasificacion in clasificadas.items():
-        if licitacion_id in ya_etiquetadas:
-            counts["feedback_omitido"] += 1
-            continue
-        if clasificacion.es_ti is None:
-            counts["feedback_omitido"] += 1
-            continue
-        try:
-            _escribir_fila_feedback(
-                repo, licitacion_id, clasificacion, version=version, umbral=umbral
-            )
-        except Exception as exc:
-            counts["feedback_omitido"] += 1
-            log.warning(
-                "llm_tech_feedback_insert_failed", licitacion_id=licitacion_id, error=str(exc)
-            )
-            continue
-        counts["feedback_escrito"] += 1
-    return counts
 
 
 def batch_failed_systemically(counts: dict[str, Any]) -> bool:

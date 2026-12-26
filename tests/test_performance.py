@@ -233,18 +233,18 @@ class TestXMLParsingPerformance:
 
     La versión anterior cronometraba ``etree.parse`` de lxml sobre un fichero de
     0,4 MB: ni tocaba código del proyecto ni pesaba los 5 MB que anunciaba. Ahora
-    el feed los pesa y pasa por ``parse_atom_bytes``, con sus límites de
-    seguridad puestos (``huge_tree=False``, ``MAX_XML_SIZE_BYTES``): salen las
-    1000 licitaciones, en orden, y el texto largo de cada una llega sin recortar.
+    el feed los pesa y pasa por el lector de la ingesta, con su límite de
+    seguridad puesto (``huge_tree=False``): salen las 1000 licitaciones, en
+    orden, y el texto largo de cada una llega sin recortar.
     """
 
     def test_parse_large_xml(self):
         """Parsear un XML de ~5MB con 1000 entries no pierde ni recorta ninguna."""
-        from scraper.codice_parser import parse_atom_bytes
+        from tests.feeds import parse_feed
 
         xml_data = _generate_xml_entries(1000)
 
-        licitaciones = [lic for lic, _adjudicaciones in parse_atom_bytes(xml_data)]
+        licitaciones = [lic for lic, _adjudicaciones in parse_feed(xml_data)]
 
         assert len(xml_data) > 5_000_000
         assert [(lic.id_externo, lic.titulo, lic.descripcion) for lic in licitaciones] == [
@@ -255,7 +255,7 @@ class TestXMLParsingPerformance:
 class TestFTSPerformance:
     """La búsqueda de texto encuentra lo que escribió el upsert, y puede ir por su índice.
 
-    Se busca con ``LicitacionRepository.search_fts_ids``, la del producto; antes
+    Se busca con ``LicitacionRepository.search_advanced``, la del producto; antes
     el test llevaba su propia consulta. Que una búsqueda sobre muchas filas sea
     rápida depende de que pueda usar el índice GIN de ``search_vector``, y eso se
     le pregunta al planificador en vez de cronometrarlo.
@@ -280,14 +280,19 @@ class TestFTSPerformance:
         ]
         upsert_licitaciones(lics)
 
-        repo = LicitacionRepository()
-        pagina = repo.search_fts_ids("SAP HANA", limit=20) or []
-        todas = repo.search_fts_ids("SAP HANA", limit=20_000) or []
-        la_mitad = repo.search_fts_ids("finanzas", limit=20_000) or []
-        ninguna = repo.search_fts_ids("oracle", limit=20_000)
+        def buscar(q: str) -> tuple[int, int]:
+            filas, total = LicitacionRepository().search_advanced(
+                q=q, limit=20, solo_con_tecnologia=False, usar_fts=True
+            )
+            return len(filas), total
 
-        assert (len(pagina), len(todas), len(la_mitad), ninguna) == (20, 10_000, 5_000, [])
-        # El mismo predicado que usa `search_fts_ids`.
+        assert buscar("SAP HANA") == (20, 10_000)
+        assert buscar("finanzas") == (20, 5_000)
+        assert buscar("oracle") == (0, 0)
+        # Palabras sueltas y en otro orden: solo las encuentra ``search_vector``. Con
+        # cero resultados se cae a un LIKE, que con las consultas de arriba da lo mismo.
+        assert buscar("finanzas implantación") == (20, 5_000)
+        # El mismo predicado que usa `search_advanced` con `usar_fts`.
         assert "idx_licitaciones_search_vector" in _indices_del_plan(
             perf_db,
             "SELECT COUNT(*) FROM licitaciones "

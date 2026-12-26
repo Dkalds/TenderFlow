@@ -81,11 +81,6 @@ class PlacspWatchedCompanyAwardsConnector:
     def source_id(self) -> str:
         return self._source_id
 
-    @property
-    def watched_nif_count(self) -> int:
-        """Número de NIF distintos que delimitan la ingesta de esta ejecución."""
-        return len(self._watched_nifs)
-
     def fetch(self, cursor: dict[str, Any] | None) -> Iterator[RawNotice]:
         """Emite entradas nuevas del ATOM, sin descargar nada si no hay NIFs."""
         if not self._watched_nifs:

@@ -245,7 +245,7 @@ class TestFalloInesperadoSaleDePending:
 @pytest.fixture()
 def repo_embed() -> Iterator[MagicMock]:
     repo = MagicMock()
-    repo.list_pages.return_value = []
+    repo.inicios_de_pagina.return_value = []
     repo.get.return_value = {"texto": "palabra " * 500}
     repo.documentos_con_embedding_obsoleto.return_value = []
     repo.replace_chunks.side_effect = lambda _id, chunks, *_a, **_k: len(chunks)
@@ -296,10 +296,56 @@ class TestChunkConTope:
         repo_embed.list_extracted_without_chunks.return_value = _extraidos(1, 2, 3)
         repo_embed.get.side_effect = [RuntimeError("fila rota"), {"texto": "palabra " * 500}]
 
-        with patch.object(documentos_embeddings, "time", _reloj(0.0, 0.0, 10.0, 301.0)):
+        with (
+            patch.object(documentos_embeddings, "_CHUNK_HILOS", 1),
+            patch.object(documentos_embeddings, "time", _reloj(0.0, 0.0, 10.0, 301.0)),
+        ):
             counts = _run_chunk_phase(limit=3, max_seconds=300)
 
         assert (counts["error"], counts["documentos_procesados"], counts["aplazados"]) == (1, 1, 1)
+
+    def test_el_tope_es_el_mismo_reloj_para_todos_los_hilos(self, repo_embed: MagicMock) -> None:
+        """Con un reloj por hilo, cada uno empezaría de cero y trocearía el suyo."""
+        repo_embed.list_extracted_without_chunks.return_value = _extraidos(*range(20))
+        lecturas = [0.0]
+        reloj = SimpleNamespace(monotonic=lambda: lecturas.pop() if lecturas else 301.0)
+
+        with patch.object(documentos_embeddings, "time", reloj):
+            counts = _run_chunk_phase(limit=20, max_seconds=300)
+
+        assert counts["aplazados"] == 20
+        repo_embed.replace_chunks.assert_not_called()
+
+    def test_sin_conexiones_libres_el_documento_se_reintenta_entero(
+        self, repo_embed: MagicMock
+    ) -> None:
+        """Guardarlo sin páginas lo daría por hecho y sus citas no las tendrían nunca."""
+        repo_embed.list_extracted_without_chunks.return_value = _extraidos(1)
+        repo_embed.inicios_de_pagina.side_effect = PoolTimeout("sin conexiones")
+
+        counts = _run_chunk_phase(limit=1)
+
+        assert counts["error"] == 1
+        repo_embed.replace_chunks.assert_not_called()
+
+    def test_trocea_varios_documentos_a_la_vez_y_suma_todos(self, repo_embed: MagicMock) -> None:
+        """De uno en uno, la barrera no se llenaría y todos acabarían en error."""
+        hilos = documentos_embeddings._CHUNK_HILOS
+        barrera = threading.Barrier(hilos, timeout=5)
+
+        def leer(_id: int) -> dict[str, str]:
+            barrera.wait()
+            return {"texto": "corto"}
+
+        repo_embed.list_extracted_without_chunks.return_value = _extraidos(*range(2 * hilos))
+        repo_embed.get.side_effect = leer
+
+        counts = _run_chunk_phase(limit=2 * hilos)
+
+        assert counts["error"] == 0
+        assert counts["documentos_procesados"] == counts["chunks_creados"] == 2 * hilos
+        troceados = [llamada.args[0] for llamada in repo_embed.replace_chunks.call_args_list]
+        assert sorted(troceados) == list(range(2 * hilos))
 
 
 # ── run() ─────────────────────────────────────────────────────────────────

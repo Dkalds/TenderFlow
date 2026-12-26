@@ -23,7 +23,7 @@ def _ejecutar(filas: list[dict[str, Any]]) -> tuple[dict[str, object], MagicMock
     repo.count_chunks.return_value = 0
     repo.get.side_effect = lambda documento_id: {"texto": f"texto {documento_id}"}
     repo.replace_chunks.side_effect = lambda _documento_id, trozos, _embeddings, **_: len(trozos)
-    repo.list_pages.return_value = [{"start_offset": 0, "page_number": 7}]
+    repo.inicios_de_pagina.return_value = [(0, 7)]
     job = MagicMock()
     job.payload = {"licitacion_id": "EXP-1"}
     with (

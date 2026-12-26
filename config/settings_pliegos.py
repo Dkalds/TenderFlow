@@ -75,9 +75,12 @@ class PliegosSettings(BaseSettings):
     # siempre.
     PLIEGO_FETCH_MAX_SECONDS: int = 1200
     # Trocear (solo texto) y embeber se repartieron el 2026-12-25 los 15 min
-    # que antes eran del embed: la suma de topes de pliegos.yml no cambia.
-    PLIEGO_CHUNK_MAX_SECONDS: int = 300
-    PLIEGO_EMBED_MAX_SECONDS: int = 600
+    # que antes eran del embed: la suma de topes de pliegos.yml no cambia. El
+    # 2026-12-26 trocear pasó de 5 a 10: con 5 entraban en cola diez veces más
+    # documentos de los que salían, y los vectores no los usa la búsqueda
+    # mientras la flag `busqueda_semantica` siga apagada.
+    PLIEGO_CHUNK_MAX_SECONDS: int = 600
+    PLIEGO_EMBED_MAX_SECONDS: int = 300
     # 30 min desde tender-facts-v6 (2026-09-28): con contexto de ~16k tokens y
     # salida de hasta 8k, cada ficha tarda de 40 a 110 s, y los 10 min de antes
     # solo daban para 6-10 fichas por noche frente a un lote de 25.

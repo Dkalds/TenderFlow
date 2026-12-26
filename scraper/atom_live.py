@@ -131,8 +131,7 @@ def _parse_feed_links(root: etree._Element) -> str | None:
 
 # PLACE sirve el feed ATOM bajo el dominio .gob.es pero los links de
 # paginación rel="next" pueden apuntar al dominio histórico
-# contrataciondelestado.es (mismo usado como PLACE_BASE_URL en
-# config/constants.py) — ambos son dominios oficiales de la plataforma.
+# contrataciondelestado.es: ambos son dominios oficiales de la plataforma.
 _ALLOWED_HOSTS = ("contrataciondelsectorpublico.gob.es", "contrataciondelestado.es")
 
 

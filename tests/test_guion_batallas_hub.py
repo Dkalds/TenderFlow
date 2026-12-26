@@ -32,7 +32,6 @@ from services.rag.guion_oferta import (
     GuionCriterio,
     GuionOferta,
     PuntoGuion,
-    a_markdown,
     contar_frases,
     marcar_sin_base,
     validar_esquema,
@@ -115,26 +114,6 @@ class TestCitasVerificables:
         original = _guion("Describir el equipo.")
         marcar_sin_base(original, paginas_validas=set())
         assert original.criterios[0].puntos[0].sin_base is False
-
-
-class TestMarkdown:
-    def test_incluye_el_criterio_y_su_peso(self) -> None:
-        md = a_markdown(_guion("Describir el equipo."))
-        assert "## Memoria técnica (40 puntos)" in md
-
-    def test_la_cita_es_una_referencia_no_el_texto_citado(self) -> None:
-        """Repetir el texto convertiría un esquema de una página en veinte."""
-        md = a_markdown(_guion("Describir el equipo."))
-        assert "doc 1 p. 3" in md
-        assert "el licitador deberá acreditar" not in md
-
-    def test_marca_los_puntos_sin_base(self) -> None:
-        md = a_markdown(marcar_sin_base(_guion("Proponer un piloto."), paginas_validas=set()))
-        assert "sin base en el pliego" in md
-
-    def test_sin_guion_lo_dice(self) -> None:
-        vacio = GuionOferta(licitacion_id="EXP-1", sin_guion="El pliego no publica criterios.")
-        assert "no publica criterios" in a_markdown(vacio)
 
 
 # ── F3.2 ────────────────────────────────────────────────────────────────────

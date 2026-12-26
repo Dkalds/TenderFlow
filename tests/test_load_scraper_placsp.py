@@ -12,7 +12,8 @@ from contextlib import contextmanager
 
 import pytest
 
-from scraper.codice_parser import NS, parse_atom_bytes
+from scraper.codice_parser import NS
+from tests.feeds import parse_feed
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -64,7 +65,7 @@ def _feed(n: int) -> bytes:
 class TestFeedGrande:
     """Un feed de N entradas sale entero, y cada licitación con SUS datos.
 
-    Pasa por ``parse_atom_bytes``, el parser de verdad. La versión anterior
+    Pasa por el parser de verdad (``tests.feeds``). La versión anterior
     cronometraba ``Element.find`` de la librería estándar sobre un feed de
     juguete: no ejercía código del proyecto, así que su suelo de entradas por
     segundo solo medía el runner.
@@ -77,7 +78,7 @@ class TestFeedGrande:
 
     @pytest.mark.parametrize("n", [100, 500, 1000])
     def test_un_feed_de_n_entradas_sale_entero_y_cada_una_con_sus_datos(self, n: int) -> None:
-        licitaciones = [lic for lic, _adjudicaciones in parse_atom_bytes(_feed(n))]
+        licitaciones = [lic for lic, _adjudicaciones in parse_feed(_feed(n))]
 
         assert [
             (lic.id_externo, lic.titulo, lic.organo_contratacion, lic.importe)

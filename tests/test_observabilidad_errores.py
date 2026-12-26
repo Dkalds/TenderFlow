@@ -383,7 +383,7 @@ def test_las_fases_de_pliegos_cuentan_lo_que_capturan(paso: str, llamar: Any) ->
 
     repo = MagicMock()
     repo.revivir_descargas_fallidas.side_effect = RuntimeError("consulta caída")
-    repo.list_pages.side_effect = RuntimeError("consulta caída")
+    repo.inicios_de_pagina.side_effect = RuntimeError("consulta caída")
     repo.mark_error.side_effect = RuntimeError("consulta caída")
     antes = _valor("documentos_embeddings_errores_total", paso)
 

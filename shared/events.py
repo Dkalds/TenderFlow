@@ -528,11 +528,6 @@ def eventos_de_cambio_pursuit(
     ]
 
 
-def tipos_de_canal(canal: Canal) -> list[str]:
-    """Tipos del catálogo que salen por un canal, en orden estable."""
-    return sorted(t for t, spec in CATALOGO.items() if canal in spec.canales)
-
-
 def suscripciones_validas() -> list[str]:
     """Vocabulario que acepta un webhook: comodines + tipos del catálogo.
 
@@ -756,7 +751,6 @@ __all__ = [
     "renderizar",
     "suscripcion_cubre",
     "suscripciones_validas",
-    "tipos_de_canal",
     "validar_payload",
     "validar_tipo",
 ]

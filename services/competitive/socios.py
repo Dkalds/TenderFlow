@@ -1,10 +1,8 @@
 """F3.3 — con quién ir a una UTE, y por qué.
 
-``services/partners.py`` lleva meses con tres funciones sin un solo consumidor
-(``suggest_partners``, ``segment_winners``, ``company_profile``): sólo
-``build_partnership_graph`` se usa, desde el grafo de UTEs. Este módulo es el
-consumidor que faltaba, y añade lo que aquellas no dan y el usuario necesita:
-**por qué** se propone cada empresa.
+``services/partners.py`` da el grafo de UTEs y los rankings
+(``suggest_partners``, ``segment_winners``). Este módulo añade lo que aquellas
+no dan y el usuario necesita: **por qué** se propone cada empresa.
 
 Una lista de empresas ordenada por facturación no es una sugerencia de socio,
 es un ranking. Lo que convierte una en la otra es el motivo —«coincide contigo
