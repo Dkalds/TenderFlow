@@ -38,6 +38,13 @@ class ObservabilidadSettings(EntornoSettings):
     # fingir el latido.
     HEALTHCHECK_HEARTBEAT_URL: SecretStr = SecretStr("")
 
+    # ── Custodia (scheduler/custodia.py, scheduler/jobs/secretos_edad.py) ─
+    # Edad de los secretos: huella diaria por plano y aviso a los 80 y 90 días.
+    SECRETOS_EDAD_ENABLED: bool = True
+    # Verificación diaria de la cadena de auditoría y, si está íntegra, su purga
+    # de retención. Apagarla detiene también la purga de `audit_log`.
+    AUDITORIA_VERIFICACION_ENABLED: bool = True
+
     # ── Grafana ─────────────────────────────────────────────────────────
     GF_SECURITY_ADMIN_PASSWORD: SecretStr = SecretStr("")
 

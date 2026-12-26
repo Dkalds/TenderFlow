@@ -448,12 +448,16 @@ def notify(
     to_addr: str | None = None,
     dedup_key: str | None = None,
     cooldown_s: int | None = None,
+    cuerpo_en_log: bool = True,
     **context: object,
 ) -> ResultadoAlerta:
     """Envía una alerta. Seguro de llamar sin configuración (solo loguea).
 
     ``level`` puede ser un enum ``AlertLevel`` o cadena (``info``/``warn``/
     ``error``/``critical``).
+
+    ``cuerpo_en_log=False`` deja el cuerpo solo en el correo: los logs de Actions
+    son públicos.
 
     ``to_addr`` sobreescribe el destinatario de ``ALERT_EMAIL_TO`` del entorno.
 
@@ -519,7 +523,7 @@ def notify(
         }[level],
         "alert",
         alert_title=title,
-        alert_body=body,
+        alert_body=body if cuerpo_en_log else "(solo en el correo)",
         **context,
     )
 

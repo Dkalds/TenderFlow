@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from config.settings import settings
+from db import audit
 from db.retention import purgar_por_fecha
 from observability.logging import get_logger
 
@@ -114,7 +115,8 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "RETENTION_AUDIT_LOG_DAYS",
         "Trazabilidad de acciones de usuario para investigar un incidente. "
         "Encadenado por HMAC-SHA-256: se purga por el extremo antiguo, nunca por el "
-        "medio, y la purga firma un ancla para que la cadena siga verificando.",
+        "medio, y la purga firma un ancla para que la cadena siga verificando. En "
+        "producción la hace la API, la única que tiene la clave (`scheduler/custodia.py`).",
     ),
     ReglaRetencion(
         "failed_extractions",
@@ -315,6 +317,13 @@ def run_retention(
     solicitudes_acceso_days = (
         _plazo("solicitudes_acceso") if solicitudes_acceso_days is None else solicitudes_acceso_days
     )
+    if apply and audit_days and not audit.puede_firmar():
+        # Purgar la cadena exige firmar su ancla, y la clave solo la tiene la API:
+        # la purga ella, a diario y tras verificarla (`scheduler/custodia.py`).
+        # Intentarlo aquí pondría en rojo un paso bloqueante desde la primera
+        # fila que cumpla el plazo (hacia el 2027-01-16).
+        log.info("retention.audit_log_delegada_en_la_api", days=audit_days)
+        audit_days = 0
 
     rules = [
         (tabla, COLUMNA_FECHA[tabla], dias)

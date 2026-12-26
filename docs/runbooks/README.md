@@ -95,9 +95,14 @@ La fuente es [sli-slo.md](../sli-slo.md); estas son las cifras que hoy disparan 
 
 ## Rotaciones planificadas
 
-* `SIGNING_KEYS_JSON`: rotar la clave activa cada 180 días; mantener la
-  anterior en el mapa durante 30 días como grace period
-  (`shared/signing.py`).
+* Secretos a 90 días: la edad se mide sola y llega un correo a los 80 y a los 90
+  con el enlace al procedimiento de cada uno
+  ([SECURITY.md](../SECURITY.md#edad-de-los-secretos)).
+* `SMOKE_API_KEY`: se rota sola si se enciende
+  ([SECURITY.md](../SECURITY.md#clave-del-smoke-smoke_api_key)).
+* `SIGNING_KEYS_JSON`: **no** se rota por calendario, solo si se filtra: firma
+  enlaces sin caducidad (calendario, baja de correos) y retirar la clave vieja los
+  rompe ([incident-playbooks.md](incident-playbooks.md) §7).
 * API keys de cliente: rotación a demanda (`scripts/rotate_api_keys.py`).
 
 ## Procedimientos exprés
@@ -174,6 +179,9 @@ docker compose exec scheduler python -c \
 ## Verificaciones de salud manuales
 
 ### Cadena de auditoría íntegra
+La API la verifica a diario y el healthcheck enseña el resultado
+([SECURITY.md](../SECURITY.md#auditoría)). A mano, con `AUDIT_HMAC_KEY` en el
+entorno:
 ```bash
 python scripts/verify_audit_chain.py
 # Salida esperada: "Estado: ÍNTEGRA"; exit-code 0

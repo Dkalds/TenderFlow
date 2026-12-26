@@ -70,6 +70,13 @@ def _get_cols(c: _PgConnAdapter, table: str) -> frozenset[str]:
     return cols
 
 
+def puede_firmar() -> bool:
+    """¿Tiene este proceso la clave de la cadena? La API sí; Actions, a propósito, no."""
+    from config import settings
+
+    return bool(settings.AUDIT_HMAC_KEY.get_secret_value()) or settings.ENV == "dev"
+
+
 def _audit_hmac(value: str) -> str:
     """Firma la cadena con una clave fuera de la base de datos."""
     import hashlib

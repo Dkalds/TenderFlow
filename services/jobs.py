@@ -80,6 +80,13 @@ TIPO_PUNTUACIONES_ACTA = "puntuaciones_acta"
 #: Extracción, fragmentos y embeddings de UN adjunto que su organización marcó
 #: indexable (ADR-040). Lo encola ``services.pursuit_attachments.marcar_indexable``.
 TIPO_INDEXADO_ADJUNTO = "indexado_adjunto"
+#: Lo que solo puede hacer el proceso que tiene los secretos de Render: medir la
+#: edad de los suyos y verificar (y purgar) la cadena de auditoría. Lo encola a
+#: diario el cierre de la pasada, que es quien lleva el reloj (ADR-012).
+TIPO_CUSTODIA = "custodia"
+#: Emisión de la sustituta de la clave del smoke, cifrada para quien la pide
+#: (``scheduler/jobs/rotar_clave_smoke.py``).
+TIPO_EMITIR_CLAVE_SMOKE = "emitir_clave_smoke"
 
 
 @dataclass(frozen=True)
@@ -147,6 +154,20 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         # `services.pursuit_attachments._encolar_indexado`).
         clave_dedupe=None,
         descripcion="Indexa un adjunto propio que su organización marcó indexable.",
+    ),
+    TIPO_CUSTODIA: TipoJob(
+        nombre=TIPO_CUSTODIA,
+        handler="scheduler.custodia:ejecutar_custodia",
+        clave_dedupe="ambito",
+        descripcion="Edad de los secretos de la API y cadena de auditoría (diario).",
+    ),
+    # Sin deduplicar: cada petición trae su propia clave pública, y la respuesta
+    # de otra no se podría descifrar.
+    TIPO_EMITIR_CLAVE_SMOKE: TipoJob(
+        nombre=TIPO_EMITIR_CLAVE_SMOKE,
+        handler="scheduler.custodia:ejecutar_emitir_clave_smoke",
+        clave_dedupe=None,
+        descripcion="Emite, cifrada, la sustituta de la clave de API del smoke.",
     ),
 }
 

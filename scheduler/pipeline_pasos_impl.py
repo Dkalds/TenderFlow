@@ -647,3 +647,17 @@ def _run_model_artifacts_canary() -> str:
             )
 
     return _run_periodic("model_artifacts_canary", _SEGUNDOS_DIA, _check)
+
+
+def _run_custodia() -> str:
+    """Encola a diario lo que solo puede hacer la API: sus secretos y la auditoría.
+
+    El reloj es este cierre (ADR-012); la clave de la cadena y los secretos de
+    Render no están en Actions, así que el trabajo lo hace el consumidor de la
+    cola (``scheduler/custodia.py``).
+    """
+    from services.jobs import TIPO_CUSTODIA, enqueue
+
+    return _run_periodic(
+        "custodia", _SEGUNDOS_DIA, lambda: enqueue(TIPO_CUSTODIA, {"ambito": "diario"})
+    )

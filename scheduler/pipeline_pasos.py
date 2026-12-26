@@ -48,6 +48,7 @@ CANONICAL_STEPS: list[str] = [
     "follows_paridad",
     "llm_models_canary",
     "model_artifacts_canary",
+    "custodia",
     "retention_cleanup",
     "sap_active_learning",
     "drift_checks",
@@ -129,6 +130,10 @@ STEP_TIER: dict[str, StepTier] = {
     # rojo es `ml_scoring`, que es el que deja de entregar; este paso explica
     # por qué y cubre los modelos que la pasada no carga.
     "model_artifacts_canary": "advisory",
+    # advisory: solo encola un job para la API (edad de sus secretos y cadena de
+    # auditoría). Si no se encola hoy, lo hace la pasada siguiente, y el
+    # healthcheck avisa cuando la cadena lleva días sin verificarse.
+    "custodia": "advisory",
     "retention_cleanup": "bloqueante",
     "sap_active_learning": "advisory",
     "drift_checks": "advisory",

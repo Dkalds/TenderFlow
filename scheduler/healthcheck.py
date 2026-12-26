@@ -19,6 +19,8 @@ Comprueba:
        barrer.
     9. Ninguna convocatoria TED vigente que enlaza PLACSP lleva más de 72 h
        sin su expediente de PLACSP como pareja.
+    10. La última verificación de la cadena de auditoría (la hace la API a
+       diario, ``scheduler/custodia.py``) salió íntegra y es reciente.
 
 Salida:
   exit 0 → healthy
@@ -546,6 +548,65 @@ def _incorporar_cola_jobs(
     checks.append({"name": "jobs_cola_a_demanda_al_dia", "ok": not total})
 
 
+#: Días sin una verificación terminada de la cadena antes de avisar. La cadencia
+#: es diaria; tres dejan sitio a un día de Actions perdido y a los reintentos.
+AUDITORIA_SIN_VERIFICAR_DIAS = 3
+
+
+def _incorporar_auditoria(
+    checks: list[dict[str, object]],
+    warnings: list[str],
+    errors: list[str],
+    info: dict[str, object],
+) -> None:
+    """Enseña la última verificación de la cadena de auditoría (job ``custodia``).
+
+    Rota es crítico y lo sigue siendo en cada chequeo hasta que una verificación
+    la dé por íntegra. Sin ningún job encolado no se dice nada: es una instalación
+    que aún no ha hecho su primer cierre.
+    """
+    from db.repositories.jobs import JobsRepository
+    from services.jobs import TIPO_CUSTODIA
+
+    try:
+        jobs = JobsRepository().ultimos(TIPO_CUSTODIA)
+        ultimo = next((j for j in jobs if j["estado"] == "done"), None)
+        resultado = json.loads((ultimo["resultado_json"] if ultimo else None) or "{}")
+    except Exception as exc:
+        info["auditoria_error"] = redact_dsn(str(exc))[:200]
+        warnings.append("auditoria_no_medida")
+        checks.append({"name": "auditoria_integra", "ok": True})
+        return
+    if not jobs:
+        info["auditoria"] = "sin verificar todavía"
+        return
+
+    if "error" in (resultado.get("secretos") or {}):
+        warnings.append("secretos_edad_api_sin_medir")
+        info["secretos_edad_api_error"] = resultado["secretos"]["error"]
+    auditoria = resultado.get("auditoria") or {}
+    if auditoria.get("apagada"):
+        info["auditoria"] = "verificación apagada (AUDITORIA_VERIFICACION_ENABLED)"
+        return
+    if "purga_error" in auditoria:
+        warnings.append("auditoria_purga_fallida")
+        info["auditoria_purga_error"] = auditoria["purga_error"]
+
+    rota = auditoria.get("valid") is False
+    limite = datetime.now(UTC) - timedelta(days=AUDITORIA_SIN_VERIFICAR_DIAS)
+    if rota:
+        fila = auditoria.get("first_tampered_id")
+        errors.append(f"auditoria_rota:{fila if fila is not None else 'cabecera'}")
+    elif (ultimo["updated_at"] if ultimo else jobs[-1]["created_at"]) < limite:
+        warnings.append("auditoria_sin_verificar")
+    if ultimo:
+        info["auditoria"] = (
+            f"{'ROTA' if rota else 'íntegra'}, {auditoria.get('checked')} filas, "
+            f"{ultimo['updated_at'].isoformat(timespec='minutes')}"
+        )
+    checks.append({"name": "auditoria_integra", "ok": not rota})
+
+
 #: Horas que un aviso TED con enlace a PLACSP puede esperar su expediente. Del
 #: 2026-10-01 al 11-23, de 327 emparejados el que más tardó fueron 47 h.
 TED_ESPERA_PLACSP_HORAS = 72
@@ -1034,6 +1095,7 @@ def run_check(
             checks, warnings, info, horas=24, min_ocurrencias=client_errors_min_ocurrencias
         )
         _incorporar_cola_jobs(checks, warnings, info)
+        _incorporar_auditoria(checks, warnings, errors, info)
         _incorporar_ted_esperando_placsp(checks, warnings, info)
         _incorporar_pliegos_sin_trocear(checks, warnings, info)
         _incorporar_locks(c, info)
@@ -1092,6 +1154,7 @@ _CAUSA_CRITICA = {
     "schema_ahead": "schema por delante del código",
     "sin_runs_registrados": "ninguna ingesta registrada",
     "last_run_failed": "la última ingesta falló",
+    "auditoria_rota": "cadena de auditoría rota",
 }
 
 
