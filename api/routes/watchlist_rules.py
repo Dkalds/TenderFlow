@@ -16,7 +16,7 @@ from typing import Any, Self
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from api.concurrency import run_cpu, run_db
 from api.routes.dual_auth import require_any_auth
@@ -32,6 +32,7 @@ from services.watchlist_rules import (
     UMBRAL_RUIDO_SEMANAL,
     Frequency,
     WatchlistRule,
+    comprobar_criterios,
     count_matches,
     count_matches_bounded,
     create_rule,
@@ -55,7 +56,6 @@ from shared.dto import (
     WatchlistRuleMatch,
     WatchlistRuleMatchesResult,
 )
-from shared.geo import PROVINCIAS
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -132,24 +132,9 @@ class WatchlistRuleBody(BaseModel):
         default=None, description="Último día en que puede acabar el plazo, incluido."
     )
 
-    @field_validator("provincia")
-    @classmethod
-    def _provincia_conocida(cls, valor: str | None) -> str | None:
-        if valor and valor not in PROVINCIAS:
-            raise ValueError("Provincia desconocida.")
-        return valor or None
-
     @model_validator(mode="after")
-    def _rangos_del_derecho(self) -> Self:
-        """Un rango al revés no casa con nada: sería una alerta muda para siempre."""
-        if (
-            self.min_importe is not None
-            and self.max_importe is not None
-            and self.min_importe > self.max_importe
-        ):
-            raise ValueError("El importe máximo no puede ser menor que el mínimo.")
-        if self.cierre_desde and self.cierre_hasta and self.cierre_desde > self.cierre_hasta:
-            raise ValueError("El cierre no puede acabar antes de empezar.")
+    def _criterios_posibles(self) -> Self:
+        comprobar_criterios(self.to_rule())
         return self
 
     def to_rule(self) -> WatchlistRule:

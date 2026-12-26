@@ -16,6 +16,7 @@ import { apiMutate } from "@/lib/api-client";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import type { Schemas } from "@/lib/api-types";
 import { foldText } from "@/lib/utils";
+import { esDeLaComunidad } from "./watchlist-rule-options";
 import type { ProvinciaDeFiltro, RuleBody, RuleFormState } from "./watchlist-rule-types";
 
 export type PreviewRegla = Schemas["PreviewResult"];
@@ -60,26 +61,29 @@ export type CriteriosDelPrefill = typeof SIN_CRITERIOS_DEL_PREFILL;
 const CLAVES_DEL_PREFILL = Object.keys(SIN_CRITERIOS_DEL_PREFILL) as (keyof CriteriosDelPrefill)[];
 
 /**
- * La provincia del prefill con el nombre del catálogo, o vacía si no está en él.
+ * Los criterios del prefill, cómo vaciarlos (al crear la regla o con «Quitar») y
+ * la provincia que no se puede guardar, si la hay.
  *
- * El Investigador ya manda ese nombre. El ámbito del listado, en cambio, trae lo
- * que se escribió a mano («sevilla») o varias juntas, y la API rechaza una
- * provincia que no conoce. Sin catálogo (aún cargando, o sin red) va tal cual.
+ * El Investigador manda la provincia con el nombre del catálogo. El ámbito del
+ * listado trae lo que se escribió a mano («sevilla»), varias juntas o una que el
+ * catálogo no tiene (Madrid: su comunidad ya es ella), y la API rechaza lo que
+ * no conoce. Sin catálogo (aún cargando, o sin red) va tal cual. Con otra
+ * comunidad en el formulario se quita, igual que en el panel de edición: las dos
+ * juntas no casarían con nada.
  */
-function provinciaDelCatalogo(valor: string, catalogo: ProvinciaDeFiltro[]): string {
-  if (catalogo.length === 0) return valor;
-  return catalogo.find((p) => foldText(p.nombre) === foldText(valor.trim()))?.nombre ?? "";
-}
-
-/** Los criterios del prefill y cómo vaciarlos (al crear la regla o con «Quitar»). */
-export function useCriteriosDelPrefill(prefill: CriteriosDelPrefill, provincias: ProvinciaDeFiltro[]) {
+export function useCriteriosDelPrefill(prefill: CriteriosDelPrefill, catalogo: ProvinciaDeFiltro[], ccaa: string) {
   const [criterios, setCriterios] = useState<CriteriosDelPrefill>(
     () => Object.fromEntries(CLAVES_DEL_PREFILL.map((clave) => [clave, prefill[clave]])) as CriteriosDelPrefill,
   );
-  return [
-    { ...criterios, provincia: provinciaDelCatalogo(criterios.provincia, provincias) },
-    () => setCriterios(SIN_CRITERIOS_DEL_PREFILL),
-  ] as const;
+  const escrita = criterios.provincia.trim();
+  const conocida =
+    catalogo.length === 0 ? escrita : catalogo.find((p) => foldText(p.nombre) === foldText(escrita))?.nombre;
+  const provincia = conocida && esDeLaComunidad(conocida, ccaa, catalogo) ? conocida : "";
+  return {
+    criterios: { ...criterios, provincia },
+    vaciar: () => setCriterios(SIN_CRITERIOS_DEL_PREFILL),
+    provinciaSinGuardar: conocida == null ? escrita : "",
+  };
 }
 
 export function hayCriteriosDelPrefill(criterios: CriteriosDelPrefill): boolean {

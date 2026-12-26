@@ -80,3 +80,21 @@ test("una frase con órgano filtra, se puede buscar tal cual y se convierte en a
   await page.getByRole("button", { name: "Ver cuántas alertas daría" }).click();
   await expect(page.getByText("1 licitación(es) coincidirían hoy")).toBeVisible();
 });
+
+test("la provincia y el importe máximo de la frase viajan a la alerta", async ({ page }) => {
+  // CU-23
+  await page.goto("/investigador");
+  await buscar(page, "sistema ERP en Vizcaya hasta 900.000 euros");
+  await expect(page.getByRole("link", { name: DEL_ORGANO })).toBeVisible();
+  await expect(page.getByText(/Una alerta no guarda/)).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Crear alerta" }).click();
+  // Se escribe «Vizcaya» y se guarda el nombre del catálogo.
+  await expect(page.getByText("Provincia: Bizkaia")).toBeVisible();
+  await expect(page.getByText(/^Hasta 900\.000/)).toBeVisible();
+  // También abriendo el enlace de cero: el HTML del servidor trae el botón desactivado.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Añadir regla" })).toBeEnabled();
+  await page.getByRole("button", { name: "Ver cuántas alertas daría" }).click();
+  await expect(page.getByText("1 licitación(es) coincidirían hoy")).toBeVisible();
+});

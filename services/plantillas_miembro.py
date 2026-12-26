@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from db.repositories.cartera import PlantillasRepository
 from observability.logging import get_logger
 from services.organizations import OrganizationPermissionError, alcance_resuelto
-from services.watchlist_rules import WatchlistRule
+from services.watchlist_rules import WatchlistRule, comprobar_criterios
 
 log = get_logger(__name__)
 
@@ -95,6 +95,7 @@ class PlantillaMiembroIn(BaseModel):
                 raise ValueError("Una plantilla de regla necesita `regla`.")
             if self.filters_json is not None:
                 raise ValueError("Una plantilla de regla no lleva `filters_json`.")
+            comprobar_criterios(self.regla)
         else:
             if self.regla is not None:
                 raise ValueError("Una plantilla de vista no lleva `regla`.")

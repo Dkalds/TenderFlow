@@ -56,12 +56,13 @@ from db.sql_fragments import (
     iso_guard,
     palabras_de_organo,
 )
-from db.terminos_busqueda import a_core, casa_con_todos_sql, es_literal, terminos_de
+from db.terminos_busqueda import a_core, casa_con_todos_sql, es_literal, plegar, terminos_de
 from observability.logging import get_logger
 from services.dedupe import normalize_organo
 from shared.audit_events import WATCHLIST_RULE_CREATED
 from shared.dto import OrganizationSettings, RadarBanda
 from shared.estados import abierta_core
+from shared.geo import PROVINCIAS
 from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
 from shared.types import JsonDict
 
@@ -116,7 +117,7 @@ class WatchlistRule(BaseModel):
     plazo_min_dias: int | None = None
     # ── Criterios de v203: lo que el Investigador entiende y una regla perdía.
     max_importe: float | None = None
-    #: Clave de ``shared.geo.PROVINCIAS``; la valida quien la escribe (la API).
+    #: Clave de ``shared.geo.PROVINCIAS``; la valida :func:`comprobar_criterios`.
     provincia: str | None = None
     #: Días entre los que acaba el plazo de presentación, los dos incluidos.
     cierre_desde: date | None = None
@@ -132,6 +133,30 @@ class WatchlistRule(BaseModel):
         usar índice.
         """
         return normalize_organo(self.organo)
+
+
+def comprobar_criterios(rule: WatchlistRule) -> None:
+    """``ValueError`` si algún criterio no puede casar con nada.
+
+    Sería una alerta muda para siempre, y una provincia fuera del catálogo hace
+    fallar cada lectura de la regla. Lo llama quien recibe una regla de fuera
+    (el alta y la edición, y las plantillas de miembro); no es un validador del
+    modelo porque el modelo también lee lo ya guardado.
+    """
+    if rule.provincia:
+        provincia = PROVINCIAS.get(rule.provincia)
+        if provincia is None:
+            raise ValueError("Provincia desconocida.")
+        if rule.ccaa and plegar(rule.ccaa) != plegar(provincia.ccaa):
+            raise ValueError(f"{rule.provincia} no es de la comunidad elegida.")
+    if (
+        rule.min_importe is not None
+        and rule.max_importe is not None
+        and rule.min_importe > rule.max_importe
+    ):
+        raise ValueError("El importe máximo no puede ser menor que el mínimo.")
+    if rule.cierre_desde and rule.cierre_hasta and rule.cierre_desde > rule.cierre_hasta:
+        raise ValueError("El cierre no puede acabar antes de empezar.")
 
 
 def _valores(rule: WatchlistRule) -> ValoresRegla:
@@ -732,8 +757,9 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     """
     desde = (datetime.now(UTC) - timedelta(weeks=semanas)).date()
     # «En plazo» (cero días, lo que manda el Investigador) también se mide al
-    # publicarse. shortcut: con más días de margen el criterio se sigue mirando
-    # hoy y la serie cuenta de menos; medirlo si esas reglas se usan.
+    # publicarse. shortcut: con más días de margen o con ventana de cierre el
+    # criterio se sigue mirando contra las fechas de hoy y la serie cuenta de
+    # menos; medirlo si esas reglas se usan.
     en_plazo = rule.plazo_min_dias == 0
     if en_plazo:
         rule = rule.model_copy(update={"plazo_min_dias": None})

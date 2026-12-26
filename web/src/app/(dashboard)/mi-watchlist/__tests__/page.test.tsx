@@ -250,7 +250,22 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
     expect(onPost).not.toHaveBeenCalled();
   });
 
-  it("una provincia que el catálogo no conoce no se manda", async () => {
+  it("al elegir otra comunidad, la provincia que trae se quita: juntas no casan con nada", async () => {
+    busqueda.params = new URLSearchParams({ prefill: JSON.stringify(PREFILL) });
+    const onPost = vi.fn();
+    mockFetchRouter({ onPost, meta: META });
+    renderPage();
+
+    await screen.findByText("Provincia: Sevilla");
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Comunidad autónoma" }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "Madrid" }));
+    await waitFor(() => expect(screen.queryByText("Provincia: Sevilla")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
+    await waitFor(() => expect(onPost).toHaveBeenCalled());
+    expect(onPost.mock.calls[0][0]).toMatchObject({ ccaa: "Madrid", provincia: null });
+  });
+
+  it("una provincia que el catálogo no conoce no se manda, y se dice", async () => {
     // El ámbito del listado admite varias, y la API solo una y con su nombre.
     busqueda.params = new URLSearchParams({ prefill: JSON.stringify({ ...PREFILL, provincia: "Sevilla,Cádiz" }) });
     const onPost = vi.fn();
@@ -259,6 +274,7 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
 
     await screen.findByText("Procedimiento: Contrato menor");
     expect(screen.queryByText(/^Provincia:/)).toBeNull();
+    expect(screen.getByText(/«Sevilla,Cádiz»: una regla no puede guardarla/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
     await waitFor(() => expect(onPost).toHaveBeenCalled());
     expect(onPost.mock.calls[0][0]).toMatchObject({ keyword: "limpieza", provincia: null });

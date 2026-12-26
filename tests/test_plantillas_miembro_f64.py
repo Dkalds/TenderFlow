@@ -105,6 +105,22 @@ def test_una_regla_sin_criterios_no_se_acepta() -> None:
         PlantillaMiembroIn(tipo="regla", nombre="SAP en Madrid")
 
 
+@pytest.mark.parametrize(
+    "criterio",
+    [
+        {"provincia": "sevilla"},
+        {"provincia": "Sevilla", "ccaa": "Galicia"},
+        {"min_importe": 200, "max_importe": 100},
+        {"cierre_desde": "2027-02-01", "cierre_hasta": "2027-01-01"},
+    ],
+)
+def test_una_regla_que_no_casaria_con_nada_no_se_acepta(criterio: dict[str, object]) -> None:
+    """La recibiría cada miembro nuevo, y con una provincia que no existe su
+    lista de reglas dejaría de cargar."""
+    with pytest.raises(ValidationError):
+        PlantillaMiembroIn.model_validate({"tipo": "regla", "nombre": "x", "regla": criterio})
+
+
 def test_una_vista_necesita_un_objeto_json() -> None:
     with pytest.raises(ValidationError):
         PlantillaMiembroIn(tipo="vista", nombre="Mi vista", filters_json="[1, 2]")

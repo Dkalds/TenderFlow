@@ -185,6 +185,7 @@ def test_importe_maximo_provincia_y_cierre_van_y_vuelven(client, api_key):
     "cuerpo",
     [
         {"provincia": "Sebilla"},
+        {"provincia": "Sevilla", "ccaa": "Galicia"},
         {"min_importe": 200, "max_importe": 100},
         {"cierre_desde": "2027-02-01", "cierre_hasta": "2027-01-01"},
         {"cierre_desde": "mañana"},
@@ -202,9 +203,15 @@ def test_todas_las_provincias_del_catalogo_se_pueden_vigilar(client, api_key):
     assert {"nombre": "Sevilla", "ccaa": "Andalucía"} in provincias
     for provincia in provincias:
         r = client.post(
-            "/api/v1/watchlist/rules/preview", json={"provincia": provincia["nombre"]}, headers=h
+            "/api/v1/watchlist/rules/preview",
+            json={"provincia": provincia["nombre"], "ccaa": provincia["ccaa"]},
+            headers=h,
         )
         assert r.status_code == 200, provincia
+    # El selector sin red ofrece las comunidades sin tilde: es la misma.
+    sin_tilde = {"provincia": "Sevilla", "ccaa": "Andalucia"}
+    r = client.post("/api/v1/watchlist/rules/preview", json=sin_tilde, headers=h)
+    assert r.status_code == 200, r.text
 
 
 def test_preview_cuenta_matches(client, api_key):

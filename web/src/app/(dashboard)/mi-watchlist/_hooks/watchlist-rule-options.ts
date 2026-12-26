@@ -8,7 +8,8 @@
  * sí lo hace.
  */
 
-import type { Frequency } from "./watchlist-rule-types";
+import { diaISO, foldText, formatVentana } from "@/lib/utils";
+import type { Frequency, ProvinciaDeFiltro } from "./watchlist-rule-types";
 
 export const CCAA_FALLBACK = [
   "__all__",
@@ -50,6 +51,18 @@ const CCAA_ETIQUETA: Record<string, string> = {
 
 export function ccaaLabel(valor: string): string {
   return CCAA_ETIQUETA[valor] ?? valor;
+}
+
+/** ¿La provincia puede ir con esa comunidad? Sin una de las dos, o si el catálogo no la trae, sí. */
+export function esDeLaComunidad(provincia: string, ccaa: string, catalogo: ProvinciaDeFiltro[]): boolean {
+  const suya = catalogo.find((p) => p.nombre === provincia)?.ccaa;
+  return !ccaa || !suya || foldText(suya) === foldText(ccaa);
+}
+
+/** La ventana de cierre en palabras; si ya pasó lo dice, porque esa regla no volverá a avisar. */
+export function textoCierre(desde: string | null | undefined, hasta: string | null | undefined): string | null {
+  const ventana = formatVentana(desde, hasta);
+  return ventana && hasta && hasta < diaISO() ? `${ventana} (ya pasó)` : ventana;
 }
 
 /**

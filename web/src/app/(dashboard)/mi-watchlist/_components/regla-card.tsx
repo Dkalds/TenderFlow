@@ -25,10 +25,10 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { cn, diaISO, formatCurrency, formatVentana } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { nombreDeRegla, ruleToBody } from "../_hooks/use-watchlist-rules";
 import { formatMatchCount } from "../_hooks/watchlist-matches";
-import { BANDA_OPTIONS, FREQ_LABEL, ccaaLabel } from "../_hooks/watchlist-rule-options";
+import { BANDA_OPTIONS, FREQ_LABEL, ccaaLabel, textoCierre } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, CatalogosCodificados, OpcionCodificada, RuleBody } from "../_hooks/watchlist-rule-types";
 
 /** Un criterio de la regla: rótulo y valor, en la misma línea. */
@@ -72,7 +72,7 @@ export function ReglaCard({
     papelera.current?.focus();
   };
   const nombre = nombreDeRegla(rule) ?? "Regla";
-  const cierre = formatVentana(rule.cierre_desde, rule.cierre_hasta);
+  const cierre = textoCierre(rule.cierre_desde, rule.cierre_hasta);
   const alternar = () => onUpdate(rule.id, ruleToBody(rule, { active: !rule.active }));
   // Se apaga la regla pausada, no la tarjeta: la confirmación de borrado vive
   // dentro y al 50 % no llegaba al contraste AA.
@@ -212,8 +212,6 @@ export function ReglaCard({
         {cierre && (
           <Criterio label="Cierre">
             <span className="tf-tnum">{cierre}</span>
-            {/* Una ventana pasada no volverá a avisar, y nada más lo dice. */}
-            {rule.cierre_hasta && rule.cierre_hasta < diaISO() && " · ya pasó"}
           </Criterio>
         )}
         <Criterio label="Frecuencia">{FREQ_LABEL[rule.frequency]}</Criterio>

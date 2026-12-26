@@ -31,7 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { BANDA_OPTIONS } from "../_hooks/watchlist-rule-options";
+import { BANDA_OPTIONS, esDeLaComunidad } from "../_hooks/watchlist-rule-options";
 import type {
   CatalogosCodificados,
   OpcionCodificada,
@@ -47,7 +47,6 @@ import {
   CampoProvincia,
   CampoTecnologia,
   SIN_FILTRO,
-  esDeLaComunidad,
 } from "./campos-regla-comunes";
 
 /**

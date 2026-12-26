@@ -114,9 +114,8 @@ describe("ReglaCard · qué filtra", () => {
       "15 días",
       /^500\.000/,
       "Teruel",
-      "del 1 ene 2020 al 31 dic 2020",
       // Una ventana pasada no volverá a avisar.
-      /ya pasó/,
+      "del 1 ene 2020 al 31 dic 2020 (ya pasó)",
     ]) {
       expect(screen.getByText(valor)).toBeInTheDocument();
     }

@@ -28,11 +28,12 @@ import { Panel } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { numeroDeTexto } from "@/lib/forms/valores";
-import { cn, formatCurrency, formatVentana } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import type { NuevaReglaForm, NuevaReglaValores } from "../_hooks/use-mi-watchlist";
 import type { CatalogosCodificados, OpcionCodificada } from "../_hooks/watchlist-rule-types";
 import { type CriteriosDelPrefill, hayCriteriosDelPrefill, reglaDelAlta } from "../_hooks/use-preview-regla";
 import { tieneCriterio } from "../_hooks/use-watchlist-rules";
+import { textoCierre } from "../_hooks/watchlist-rule-options";
 import {
   CampoCcaa,
   CampoCpv,
@@ -42,6 +43,8 @@ import {
   CampoTecnologia,
 } from "./campos-regla-comunes";
 import { VistaPreviaRuido } from "./vista-previa-ruido";
+
+const sinSuscripcion = () => () => {};
 
 /** «Además filtra por…»: los criterios del prefill, con su etiqueta legible. */
 function CriteriosDelPrefillNota({
@@ -56,7 +59,7 @@ function CriteriosDelPrefillNota({
   if (!hayCriteriosDelPrefill(criterios)) return null;
   const { organo, procedimiento, plazo_min_dias: margen, provincia } = criterios;
   const importeMaximo = numeroDeTexto(criterios.max_importe);
-  const cierre = formatVentana(criterios.cierre_desde, criterios.cierre_hasta);
+  const cierre = textoCierre(criterios.cierre_desde, criterios.cierre_hasta);
   const etiqueta = procedimientoList.find((o) => o.codigo === procedimiento)?.etiqueta ?? procedimiento;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta">
@@ -100,6 +103,9 @@ export function NuevaReglaCard({
   const valores = useWatch({ control }) as NuevaReglaValores;
   const sinCriterio = !tieneCriterio(reglaDelAlta(valores, form.criteriosDelPrefill));
   const cuerpoId = React.useId();
+  // El HTML del servidor trae «Añadir regla» desactivado (no sabe la organización)
+  // y React no corrige atributos al hidratar: con todo ya en caché se quedaba así.
+  const hidratado = React.useSyncExternalStore(sinSuscripcion, () => true, () => false);
 
   return (
     <Panel className="p-0">
@@ -175,9 +181,20 @@ export function NuevaReglaCard({
             procedimientoList={catalogos.procedimiento}
             onQuitar={form.quitarCriteriosDelPrefill}
           />
+          {form.provinciaSinGuardar && (
+            <p className="mt-3 text-tf-meta text-muted-foreground">
+              Provincia «{form.provinciaSinGuardar}»: una regla no puede guardarla. Elige la comunidad o crea una regla
+              por provincia.
+            </p>
+          )}
           <div className="mt-4 space-y-2">
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="button" size="sm" onClick={form.submit} disabled={sinCriterio || form.creating}>
+              <Button
+                type="button"
+                size="sm"
+                onClick={form.submit}
+                disabled={sinCriterio || form.creating || !hidratado}
+              >
                 <Plus aria-hidden="true" />
                 Añadir regla
               </Button>

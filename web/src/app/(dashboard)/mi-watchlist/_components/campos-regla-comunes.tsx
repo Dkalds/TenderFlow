@@ -23,8 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { foldText } from "@/lib/utils";
-import { FREQ_NOTE, FREQ_OPTIONS, ccaaLabel } from "../_hooks/watchlist-rule-options";
+import { FREQ_NOTE, FREQ_OPTIONS, ccaaLabel, esDeLaComunidad } from "../_hooks/watchlist-rule-options";
 import type { Frequency, ProvinciaDeFiltro } from "../_hooks/watchlist-rule-types";
 
 /** Valor centinela del selector de CCAA para «Todas» (Radix Select no admite `""`). */
@@ -102,12 +101,6 @@ export function CampoImporteMaximo({ id, error, ...inputProps }: PropsCampoInput
       <Input id={id} type="number" placeholder="p. ej. 500000" {...inputProps} />
     </Field>
   );
-}
-
-/** ¿La provincia puede ir con esa comunidad? Sin una de las dos, o si el catálogo no la trae, sí. */
-export function esDeLaComunidad(provincia: string, ccaa: string, provinciaList: ProvinciaDeFiltro[]): boolean {
-  const suya = provinciaList.find((p) => p.nombre === provincia)?.ccaa;
-  return !ccaa || !suya || foldText(suya) === foldText(ccaa);
 }
 
 export function CampoProvincia({
