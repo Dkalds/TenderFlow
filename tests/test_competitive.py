@@ -363,6 +363,34 @@ def test_perfil_empresa_por_anio_traza_la_trayectoria(db):
     assert serie == [(2023, 1), (2024, 3)]  # orden cronológico, sin años nulos
 
 
+def test_perfil_empresa_con_un_anio_imposible_responde_sin_esa_fecha(db):
+    """PLACSP publicó una adjudicación con año «0025» y el perfil daba 500.
+
+    El contrato sigue contando en los totales; solo se ignora su fecha.
+    """
+    from db.database import connect_read
+    from services.competitive.mercado import perfil_empresa
+    from shared.dto import CompetitiveCompanyProfileDTO
+
+    insert_contract(db, "I-1", "Prórroga SL", nif="B12121224", fecha_adjudicacion="0025-07-18")
+    insert_contract(db, "I-2", "Prórroga SL", nif="B12121224", fecha_adjudicacion="2024-07-01")
+    resolve(db)
+
+    with connect_read() as c:
+        empresa_id = c.execute(
+            "SELECT empresa_id FROM empresas WHERE nif_canonico = 'B12121224'"
+        ).fetchone()[0]
+
+    perfil = perfil_empresa(empresa_id)
+    perfil.pop("_exists")
+    dto = CompetitiveCompanyProfileDTO.model_validate(perfil)  # lo que valida la ruta
+
+    assert [(a.anio, a.contratos) for a in dto.por_anio] == [(2024, 1)]
+    assert dto.totales.contratos == dto.actividad_historica.contratos == 2
+    assert dto.totales.primera_adjudicacion == "2024-07-01"
+    assert dto.actividad_historica.primera_adjudicacion == "2024-07-01"
+
+
 def test_resumen_renovaciones_agrega_por_empresa(db):
     from services.competitive.renovaciones import resumen_renovaciones
 

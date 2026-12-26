@@ -63,6 +63,7 @@ from db.sql_fragments import (
     technology_observed_sql,
     tecnologia_en_csv_sql,
 )
+from shared.dates import ANIO_MINIMO_PLAUSIBLE
 
 # Las tres tablas que traducen una elección del llamador a SQL son privadas y de
 # solo lectura: lo que contienen acaba dentro de la consulta, y congelarlas
@@ -477,18 +478,23 @@ def filas_perfil_empresa(
                 group_ids,
             )
         )
+        # Las fechas de año imposible («0025-07-18») no abren ni cierran la
+        # trayectoria; su contrato sí cuenta.
+        fecha_minima = f"{ANIO_MINIMO_PLAUSIBLE:04d}-01-01"
         history_rows = rows_to_dicts(
             c.execute(
                 f"""
                 SELECT COUNT(*) AS contratos,
                        COALESCE(SUM(a.importe_adjudicado), 0) AS importe_total,
-                       MIN(a.fecha_adjudicacion) AS primera_adjudicacion,
-                       MAX(a.fecha_adjudicacion) AS ultima_adjudicacion
+                       MIN(a.fecha_adjudicacion) FILTER (WHERE a.fecha_adjudicacion >= %s)
+                           AS primera_adjudicacion,
+                       MAX(a.fecha_adjudicacion) FILTER (WHERE a.fecha_adjudicacion >= %s)
+                           AS ultima_adjudicacion
                 FROM adjudicaciones a
                 JOIN licitaciones l ON l.id_externo = a.licitacion_id
                 WHERE {history_where}
                 """,
-                history_params,
+                [fecha_minima, fecha_minima, *history_params],
             )
         )
         scope_rows = rows_to_dicts(c.execute(activity_sql, scope_params))

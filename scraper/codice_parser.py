@@ -36,7 +36,7 @@ from db.repositories.modificaciones import ModificacionContrato
 from observability.logging import get_logger
 from scraper.puerta_tecnologica import MOTIVO_ADMITIDA, senal_tecnologica
 from services.normalization import fold_text
-from shared.dates import to_iso_date, to_iso_datetime
+from shared.dates import es_fecha_plausible, to_iso_date, to_iso_datetime
 from shared.geo import es_nuts_de_pais, es_nuts_supraprovincial, nuts_to_ccaa
 from shared.identidad_placsp import clave_placsp
 from shared.sistema_contratacion import SistemaContratacion, desde_codice
@@ -204,6 +204,15 @@ def parse_adjudicaciones(entry: etree._Element, licitacion_id: str) -> list[Adju
         # persistencia. Ver `_lote_del_resultado` para las formas que se leen.
         lote_numero = _lote_del_resultado(tr)
         award_date = to_iso_date(_text(tr, "./cbc:AwardDate"))
+        # Hay órganos que publican el año con dos cifras («0025-07-18»): se
+        # guarda como no informada, sin adivinar el siglo.
+        if award_date and not es_fecha_plausible(award_date):
+            log.warning(
+                "codice_fecha_adjudicacion_implausible",
+                licitacion_id=licitacion_id,
+                fecha=award_date,
+            )
+            award_date = None
         n_ofertas = _int(tr, "./cbc:ReceivedTenderQuantity")
         # Un 0 en cualquiera de los cuatro importes es «no publicado»: ver
         # `_importe_informado`.
