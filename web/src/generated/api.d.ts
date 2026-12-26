@@ -7588,7 +7588,7 @@ export interface components {
              * @default pliego
              * @enum {string}
              */
-            fuente: "pliego" | "placsp";
+            fuente: "pliego" | "placsp" | "pscp";
             /** Items */
             items?: components["schemas"]["ChecklistItem"][];
             /**
@@ -7621,7 +7621,7 @@ export interface components {
              * @default pliego
              * @enum {string}
              */
-            fuente: "pliego" | "placsp";
+            fuente: "pliego" | "placsp" | "pscp";
             /** Motivo */
             motivo: string;
             /** Requisito */
@@ -8478,7 +8478,7 @@ export interface components {
              * @default placsp
              * @enum {string}
              */
-            fuente: "placsp" | "ted";
+            fuente: "placsp" | "pscp" | "ted";
             /** Indicios */
             indicios?: components["schemas"]["IndicioPliego"][];
             /** Licitacion Id */

@@ -1,0 +1,210 @@
+{
+  "fase": 1000040,
+  "dades": {
+    "publicacio": {
+      "teLots": false,
+      "dadesBasiquesPublicacio": {
+        "codiExpedient": "UPF-2026-0065",
+        "denominacio": {
+          "text": "Servei de gestió de monitorització i operació dels sistemes d’informació remota a temps complet dels sistemes d’informació de la Universitat Pompeu Fabra"
+        },
+        "procedimentAdjudicacio": {
+          "id": 401,
+          "text": "Obert"
+        }
+      },
+      "dadesPublicacioLot": [
+        {
+          "numeroLot": null,
+          "titol": null,
+          "descripcio": null,
+          "cpvPrincipal": {
+            "codi": "72514000-1",
+            "text": "Serveis de gestió d'instal·lacions informàtiques"
+          },
+          "pressupostLicitacio": 80000,
+          "valorEstimat": 176000,
+          "criterisAdjudicacio": [
+            {
+              "index": 0,
+              "tipusCriteri": null,
+              "descripcioCriteri": null,
+              "tipusAvaluacio": null,
+              "criteri": {
+                "id": 1008427,
+                "text": "Preu"
+              },
+              "ponderacio": 69,
+              "observacions": null,
+              "desglossament": [
+                {
+                  "tipusCriteri": {
+                    "id": 1008359,
+                    "text": "Preu"
+                  },
+                  "puntuacio": 69,
+                  "descripcioCriteri": null,
+                  "identificador": "1704110028313014"
+                }
+              ]
+            },
+            {
+              "index": 1,
+              "tipusCriteri": null,
+              "descripcioCriteri": null,
+              "tipusAvaluacio": null,
+              "criteri": {
+                "id": 1008428,
+                "text": "Resta de criteris de valoració automàtica"
+              },
+              "ponderacio": 31,
+              "observacions": null,
+              "desglossament": [
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 5,
+                  "descripcioCriteri": {
+                    "text": "Temps de personació en les incidències fora de l’horari presencial"
+                  },
+                  "identificador": "1704110028315325"
+                },
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 10,
+                  "descripcioCriteri": {
+                    "text": "Compromís de millora dels temps de resposta i resolució"
+                  },
+                  "identificador": "1704110028315527"
+                },
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 5,
+                  "descripcioCriteri": {
+                    "text": "Centre d'operacions redundant"
+                  },
+                  "identificador": "1704110028315647"
+                },
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 5,
+                  "descripcioCriteri": {
+                    "text": "Entorns de monitorització"
+                  },
+                  "identificador": "1704110028315765"
+                },
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 5,
+                  "descripcioCriteri": {
+                    "text": "Anàlisi anual de software"
+                  },
+                  "identificador": "1704110028315864"
+                },
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 1,
+                  "descripcioCriteri": {
+                    "text": "Dedicació de 10 TB d’espai addicional a la custòdia de logs"
+                  },
+                  "identificador": "1704110028316021"
+                }
+              ]
+            },
+            {
+              "index": 2,
+              "tipusCriteri": null,
+              "descripcioCriteri": null,
+              "tipusAvaluacio": null,
+              "criteri": {
+                "id": 1008429,
+                "text": "Criteris de valoració sotmesos a judici de valor"
+              },
+              "ponderacio": 0,
+              "observacions": null,
+              "desglossament": []
+            }
+          ],
+          "garantiaDefinitiva": true,
+          "percentatgeGarantiaDefinitiva": 5,
+          "importGarantiaDefinitiva": null,
+          "garantiaComplementaria": false,
+          "percentatgeGarantiaComplementaria": null,
+          "garantiaProvisional": false,
+          "solvenciesEconomiques": [
+            {
+              "lotId": null,
+              "criteriSolvencia": {
+                "id": 1008218,
+                "text": "Volum anual de negocis"
+              },
+              "valorMinimExigit": {
+                "text": "Volum anual de negocis dels tres darrers conclosos en què l’any de més volum ha de ser igual o superior a 1,5 vegades el pressupost del contracte. "
+              },
+              "mitjaAcreditacio": {
+                "id": 1008226,
+                "text": "Comptes anuals"
+              },
+              "ponderacio": null,
+              "descripcioCriteriSolvencia": null,
+              "descripcioMitjaAcreditacio": null
+            }
+          ],
+          "solvenciesTecniques": [
+            {
+              "lotId": null,
+              "criteriSolvencia": {
+                "id": 1008242,
+                "text": "Relació serveis o treballs efectuats de la mateixa naturalesa en el curs de com a màxim els últims tres anys"
+              },
+              "valorMinimExigit": {
+                "text": "Principals contractes realitzats, els darrers tres anys, d’igual o similar naturalesa que els que constitueixen l’objecte del contracte en què l’import anual acumulat l’any de més volum d’execució ha de ser igual o superior al 70% del pressupost base del contracte. "
+              },
+              "mitjaAcreditacio": {
+                "id": 1008253,
+                "text": "Certificats o declaracions de bona execució"
+              },
+              "ponderacio": null,
+              "descripcioCriteriSolvencia": null,
+              "descripcioMitjaAcreditacio": null
+            }
+          ],
+          "classificacionsEmpresarials": [
+            {
+              "lotId": null,
+              "grupClassificacioEmpresarial": {
+                "id": 11375,
+                "text": "Grup V) Serveis de tecnologies de la informació i les comunicacions"
+              },
+              "subgrupClassificacioEmpresarial": {
+                "id": 11275,
+                "text": "Subgrup 5. Explotació i control de sistemes informàtics i infraestructures telemàtiques."
+              },
+              "categoriaClassificacioEmpresarial": {
+                "id": 11346,
+                "text": "Categoria 2, quan la quantia del contracte sigui igual o superior a 150.000 euros i inferior a 300.000 euros."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

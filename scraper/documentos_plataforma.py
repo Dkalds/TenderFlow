@@ -28,7 +28,9 @@ hueco sobre datos abiertos:
   ``plecsDePrescripcionsTecniques``…) y la descarga directa de cada uno. El JSON
   cita además el anuncio TED del mismo contrato (``publicacionsOficials``),
   que es la referencia exacta para emparejarlos: el BT-15 de esos avisos apunta
-  al perfil del comprador, no al expediente, y el BT-22 falta en muchos.
+  al perfil del comprador, no al expediente, y el BT-22 falta en muchos. Y trae
+  los criterios, la solvencia, la garantía y los lotes, que lee
+  ``scraper/pscp_anuncio.py``.
 
   El JSON es **por publicación**, no por expediente: cada fase (anuncio,
   evaluación, adjudicación, formalización, ejecución…) es otra publicación, y
@@ -97,8 +99,9 @@ from db.repositories.documentos import (
     DocumentoPendiente,
     Origen,
 )
-from db.upsert import DocumentoReferencia
+from db.upsert import CondicionesDeAviso, DocumentoReferencia, guardar_condiciones_de_avisos
 from observability import get_logger
+from scraper.pscp_anuncio import leer_anuncio
 from shared.outbound_http import pinned_https_request
 
 if TYPE_CHECKING:
@@ -256,6 +259,9 @@ class DetallePscp:
     documentos: list[DocumentoReferencia]
     #: ``publication-number`` de los anuncios TED del mismo contrato.
     anuncios_ted: list[str]
+    #: ``dades.publicacio`` del anuncio de licitación, de donde salen los criterios,
+    #: la solvencia, la garantía y los lotes (``scraper.pscp_anuncio.leer_anuncio``).
+    anuncio: dict[str, object] = field(default_factory=dict)
 
 
 def url_api_pscp(url_ficha: str | None) -> str | None:
@@ -319,7 +325,11 @@ def parse_detalle_pscp(datos: Any) -> DetallePscp:
                 recorrer(hijo, apartado)
 
     recorrer(publicacion, "")
-    return DetallePscp(documentos=documentos, anuncios_ted=numeros_ted_citados(publicacion))
+    return DetallePscp(
+        documentos=documentos,
+        anuncios_ted=numeros_ted_citados(publicacion),
+        anuncio=publicacion,
+    )
 
 
 def _es_anunci_pscp(datos: object) -> bool:
@@ -453,6 +463,7 @@ def documentos_de_pscp(
         detalle = DetallePscp(
             documentos=detalle.documentos + del_anunci.documentos,
             anuncios_ted=list(dict.fromkeys(detalle.anuncios_ted + del_anunci.anuncios_ted)),
+            anuncio=del_anunci.anuncio,
         )
     return detalle
 
@@ -811,6 +822,8 @@ class ResumenDocumentos:
     con_documentos: int = 0
     referencias: int = 0
     emparejadas: int = 0
+    #: Expedientes con criterios, solvencia, garantía o lotes escritos (solo la PSCP).
+    con_condiciones: int = 0
     fallidas: int = 0
     sin_presupuesto: bool = False
     errores: list[str] = field(default_factory=list)
@@ -1077,6 +1090,20 @@ def _es_zip(documento: Mapping[str, object]) -> bool:
     )
 
 
+def _volcar_condiciones(avisos: list[CondicionesDeAviso], resumen: ResumenDocumentos) -> None:
+    """Escribe las condiciones leídas de *avisos* y vacía la lista; un fallo no corta la pasada."""
+    if not avisos:
+        return
+    try:
+        guardar_condiciones_de_avisos(avisos)
+    except Exception as e:
+        resumen.fallidas += len(avisos)
+        resumen.errores.append(f"condiciones de {avisos[0].id_externo} y siguientes: {e}")
+    else:
+        resumen.con_condiciones += len(avisos)
+    avisos.clear()
+
+
 def completar_documentos_pscp(
     *,
     limite: int = 200,
@@ -1086,17 +1113,22 @@ def completar_documentos_pscp(
     obtener: Callable[[str], bytes] | None = None,
     reloj: Callable[[], float] = time.monotonic,
 ) -> ResumenDocumentos:
-    """Pliegos de los expedientes de la PSCP, y su anuncio TED.
+    """Pliegos y condiciones de los expedientes de la PSCP, y su anuncio TED.
 
     Las candidatas (``DocumentosRepository.pscp_para_documentos``) son las
-    vigentes que aún no tienen documentos y, entre las que sí, las publicadas
-    hace poco: una rectificación añade pliegos, y el anuncio TED que el JSON
-    cita llega días después de la publicación en la plataforma. Detrás, los
-    expedientes ya cerrados sin documentos que cambiaron en origen en los
-    últimos *dias_cambio* días; con ``None``, todos (es el backfill,
-    ``scripts/backfill_documentos_pscp.py``). Cada ficha es una petición, dos si
-    hay que saltar al anuncio; el presupuesto de tiempo y el corte por fallos
-    seguidos acotan la pasada.
+    vigentes a las que les faltan documentos o condiciones y, entre las demás,
+    las publicadas hace poco: una rectificación añade pliegos, y el anuncio TED
+    que el JSON cita llega días después de la publicación en la plataforma.
+    Detrás, los expedientes ya cerrados a los que les falta algo y que cambiaron
+    en origen en los últimos *dias_cambio* días; con ``None``, todos (es el
+    backfill, ``scripts/backfill_documentos_pscp.py``). Cada ficha es una
+    petición, dos si hay que saltar al anuncio; el presupuesto de tiempo y el
+    corte por fallos seguidos acotan la pasada.
+
+    Los criterios, la solvencia, la garantía y los lotes van en el mismo JSON
+    (``scraper.pscp_anuncio``). Solo se escriben si faltan o si el expediente
+    cambió en origen desde que se leyeron: su fecha de extracción identifica qué
+    versión contrastó un checklist (``services.go_no_go``).
 
     El presupuesto acota también **cada petición**: sin eso solo se miraba
     antes de pedir la ficha, y la que estaba en vuelo tenía el
@@ -1110,11 +1142,13 @@ def completar_documentos_pscp(
     publica; si no, recibe él los mismos pliegos
     (``services.dedupe.marcar_republicaciones_ted``).
     """
+    from db.cache_signal import signal_cache_invalidation
     from db.repositories.documentos import DocumentosRepository
     from services.dedupe import marcar_republicaciones_ted
 
     repo = DocumentosRepository()
     resumen = ResumenDocumentos()
+    leidas: list[CondicionesDeAviso] = []
     inicio = reloj()
     pedir = obtener or _obtener_pscp_con_tope(lambda: presupuesto_s - (reloj() - inicio))
     fallos_seguidos = 0
@@ -1139,6 +1173,17 @@ def completar_documentos_pscp(
         fallos_seguidos = 0
         if detalle is None:
             continue
+        if detalle.anuncio and not fila.get("condiciones_al_dia"):
+            try:
+                aviso = leer_anuncio(id_externo, detalle.anuncio)
+            except Exception as e:
+                resumen.errores.append(f"{id_externo}: {e}")
+            else:
+                familias = aviso.condiciones
+                if familias.criterios or familias.garantias or familias.solvencia or aviso.lotes:
+                    leidas.append(aviso)
+            if len(leidas) >= _LOTE_UPSERT_DOCS:
+                _volcar_condiciones(leidas, resumen)
         if detalle.documentos:
             try:
                 # Leída sin error, es la lista entera del anuncio: lo que ya no trae
@@ -1163,6 +1208,10 @@ def completar_documentos_pscp(
                         resumen.referencias += len(detalle.documentos)
             except Exception as e:
                 resumen.errores.append(f"{id_externo}: {e}")
+    _volcar_condiciones(leidas, resumen)
+    if resumen.con_condiciones:
+        # Sin filas nuevas en el dataset, el cierre del lote no avisa a las cachés.
+        signal_cache_invalidation()
     return resumen
 
 

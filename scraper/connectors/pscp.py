@@ -33,6 +33,7 @@ from config import settings
 from db.upsert import Adjudicacion, Licitacion
 from observability import get_logger
 from scraper.connectors.base import ParsedTender, RawNotice
+from scraper.pscp_anuncio import codigo_procedimiento
 
 # La puerta tecnológica vive en `scraper.puerta_tecnologica` desde que PLACSP la
 # usa también (2026-09-27). Se re-exporta aquí porque la purga del censo y los
@@ -129,7 +130,20 @@ _FIELD_CANDIDATES: dict[str, tuple[str, ...]] = {
     "n_ofertas": ("ofertes_rebudes",),
     # «Sistema de racionalització de la contractació». Ver _SISTEMA_CONTRATACION.
     "sistema": ("racionalitzacio_contractacio",),
+    "denominacion": ("denominacio",),
+    "procedimiento": ("procediment",),
+    "tramitacion": ("tipus_tramitacio",),
+    "duracion": ("durada_contracte",),
+    "lote": ("numero_lot",),
 }
+
+#: ``tipus_tramitacio`` → código CODICE (``shared.procedimientos.TRAMITACIONES``).
+_TRAMITACION = {"ordinària": "1", "urgència": "2", "emergència": "3"}
+
+#: ``durada_contracte`` es una duración («2 anys», «4 anys 9 mesos») o un
+#: periodo («01/01/2027 a 31/12/2027»).
+_DURADA = re.compile(r"(?:(\d{1,3}) anys?)? ?(?:(\d{1,3}) mes(?:os)?)? ?(?:(\d{1,4}) di(?:a|es))?")
+_PERIODE = re.compile(r"(\d{2})/(\d{2})/(\d{4}) a (\d{2})/(\d{2})/(\d{4})")
 
 # Los cuatro valores de ``racionalitzacio_contractacio`` en el dataset vivo
 # (2026-11-10: 474.829 filas con valor, 1.585.998 sin él), en minúscula. Sin
@@ -341,6 +355,49 @@ def _importes(record: dict[str, object]) -> _ImportesPSCP:
     if importe is None:
         return {"importe": None, "importe_tipo": None}
     return {"importe": importe, "importe_tipo": "desconocido"}
+
+
+class _Vigencia(TypedDict, total=False):
+    duracion_valor: float
+    duracion_unidad: str
+    fecha_inicio: str
+    fecha_fin: str
+
+
+def _vigencia(record: dict[str, object]) -> _Vigencia:
+    """Duración o periodo del contrato, en las columnas de ``Licitacion``.
+
+    El dataset trae una fila por lote y la licitación guarda una sola duración:
+    en 718 de 7.711 expedientes con lotes (2026-12-25) no coincide entre ellos,
+    y quedaría la de uno cualquiera. Por eso, con lote no se guarda ninguna.
+
+    shortcut: «8 mesos 7 dies» no cabe en una sola unidad sin redondear y se
+    queda sin duración; guardar las dos partes si alguien la echa en falta.
+    """
+    texto = _text(record, "duracion")
+    if texto is None or _text(record, "lote") is not None:
+        return {}
+    if periodo := _PERIODE.fullmatch(texto):
+        d1, m1, a1, d2, m2, a2 = periodo.groups()
+        inicio, fin = f"{a1}-{m1}-{d1}", f"{a2}-{m2}-{d2}"
+        if es_fecha_plausible(inicio) and inicio <= fin:
+            return {"fecha_inicio": inicio, "fecha_fin": fin}
+        return {}
+    durada = _DURADA.fullmatch(texto)
+    anys, mesos, dies = (int(n or 0) for n in durada.groups()) if durada else (0, 0, 0)
+    if dies and not (anys or mesos):
+        return {"duracion_valor": float(dies), "duracion_unidad": "DAY"}
+    if dies or not (anys or mesos):
+        return {}
+    if mesos:
+        return {"duracion_valor": float(anys * 12 + mesos), "duracion_unidad": "MON"}
+    return {"duracion_valor": float(anys), "duracion_unidad": "ANN"}
+
+
+def _denominacion(record: dict[str, object], titulo: str) -> str | None:
+    """El nombre del expediente, si dice algo distinto del objeto, que es el título."""
+    nombre = _text(record, "denominacion")
+    return nombre if nombre and nombre.casefold() != titulo.casefold() else None
 
 
 def _marca_actualizacion(record: dict[str, object]) -> str | None:
@@ -623,10 +680,10 @@ class PscpConnector:
         # acaba en `source_ingestion_health.discarded`, así que la decisión es
         # medible en el siguiente run en vez de invisible.
         #
-        # Se pasa `titulo` solo porque el dataset de la Generalitat no trae una
-        # descripción aparte: `descripcio` ya entra como el segundo candidato del
-        # concepto `titulo` en `_FIELD_CANDIDATES`. Si algún día trae una, va
-        # también a `senal_tecnologica`.
+        # Se pasa solo el objeto del contrato, no `denominacio`, que se guarda
+        # como descripción: medido el 2026-12-25 sobre 48.000 filas, sumarla
+        # admitiría 34 más, y la purga del censo
+        # (`scripts/purgar_pscp_sin_tecnologia.py`) decide con el título.
         #
         # La puerta recibe el CPV **crudo**, con todos sus códigos: la
         # corroboración de las keywords ambiguas mira si alguno es de TI, y
@@ -662,7 +719,7 @@ class PscpConnector:
         lic = Licitacion(
             id_externo=f"{SOURCE_ID}:{raw.natural_id}",
             titulo=titulo[:500],
-            descripcion=None,
+            descripcion=_denominacion(record, titulo),
             organo_contratacion=organo,
             importe=importes["importe"],
             importe_base_sin_iva=importes.get("importe_base_sin_iva"),
@@ -687,9 +744,15 @@ class PscpConnector:
             sistema_contratacion=_SISTEMA_CONTRATACION.get(
                 (_text(record, "sistema") or "").casefold()
             ),
+            procedimiento=codigo_procedimiento(_text(record, "procedimiento")),
+            tramitacion=_TRAMITACION.get((_text(record, "tramitacion") or "").casefold()),
+            **_vigencia(record),
             fuente=SOURCE_ID,
         )
 
+        # shortcut: la adjudicación no guarda su lote (una fila por lote, y del
+        # expediente sobrevive una); leerlas todas cuando se cierren
+        # oportunidades de un lote de la PSCP. Está en el backlog.
         adjudicaciones: list[Adjudicacion] = []
         repartidos = adjudicatarios_de_la_fila(
             _text(record, "adjudicatario"),
@@ -767,10 +830,11 @@ class PscpConnector:
     # ── documentos ───────────────────────────────────────────────────────
 
     def completar_documentos(self) -> None:
-        """Tras la ingesta: pliegos de los expedientes y su anuncio TED.
+        """Tras la ingesta: pliegos y condiciones de los expedientes, y su anuncio TED.
 
         Las convocatorias vigentes primero y, detrás, los expedientes cerrados
-        que cambiaron de fase. El dataset de Socrata no trae adjuntos; la ficha
+        que cambiaron de fase. El dataset de Socrata no trae adjuntos, criterios,
+        solvencia, garantía ni lotes; la ficha
         pública del anuncio de cada expediente sí
         (``scraper.documentos_plataforma.completar_documentos_pscp``).
         No depende del lote del run sino de la BD: así cubre también lo que se

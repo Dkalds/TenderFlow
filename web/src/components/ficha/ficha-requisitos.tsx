@@ -5,7 +5,11 @@ import { PanelError, SectionTitle } from "@/components/console/panel";
 import { CondicionesOficialesBloque } from "@/components/pliego/condiciones-oficiales";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useCondicionesOficiales, type CondicionesAmbito } from "@/hooks/use-condiciones-oficiales";
+import {
+  useCondicionesOficiales,
+  type CondicionesAmbito,
+  type CondicionesOficiales,
+} from "@/hooks/use-condiciones-oficiales";
 import type { TenderFactSheet } from "@/hooks/use-tender-fact-sheet";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { formatCurrency, formatDate, formatPercent } from "@/lib/utils";
@@ -36,9 +40,11 @@ type LoteVisible = {
  * Si la lista vacía de lotes significa un solo contrato (C1.4): solo en los
  * feeds de los que se guardan. Un aviso TED los trae cuando se ha leído su XML,
  * que es también lo único que le pone el procedimiento
- * (`ted_sin_condiciones_leidas`).
+ * (`ted_sin_condiciones_leidas`). Los de la PSCP salen de su anuncio con las
+ * condiciones: si hay unas, se ha leído.
  */
-function lotesLeidos({ fuente, procedimiento }: LicitacionDetail): boolean {
+function lotesLeidos({ fuente, procedimiento }: LicitacionDetail, datos?: CondicionesOficiales): boolean {
+  if (datos?.fuente === "pscp" && (datos.ambitos ?? []).length > 0) return true;
   if (fuente === "ted") return procedimiento != null;
   return fuente === "placsp" || fuente === "placsp_agregadas" || (fuente ?? "").startsWith("bulk_");
 }
@@ -184,7 +190,7 @@ export function FichaRequisitos({ licitacion: l, as = "h3" }: { licitacion: Lici
   const delAnuncio: LoteVisible[] = ambitos.flatMap((a) =>
     a.lote_numero != null ? [{ numero: a.lote_numero, titulo: a.lote_titulo }] : [],
   );
-  const leidos = lotesLeidos(l);
+  const leidos = lotesLeidos(l, data);
   const delPliego: LoteVisible[] = (pliego.hechos?.lots ?? []).map((lote) => ({
     numero: lote.lot_number,
     titulo: lote.name ?? lote.description,

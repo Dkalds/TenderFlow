@@ -146,9 +146,10 @@ class CondicionesOficiales(BaseModel):
     #: (TED de un expediente de PLACSP) devuelve la del original; un original
     #: sin condiciones publicadas, la de su aviso TED.
     licitacion_id: str
-    #: Dónde se publicaron. Las de `ted` no traen umbrales de solvencia.
-    fuente: Literal["placsp", "ted"] = "placsp"
-    #: Enlace a la publicación (la Plataforma o TED), para comprobarla allí.
+    #: Dónde se publicaron. Las de `ted` no traen umbrales de solvencia y las de
+    #: `pscp` (Catalunya) solo a veces, y sus textos están en catalán.
+    fuente: Literal["placsp", "pscp", "ted"] = "placsp"
+    #: Enlace a la publicación (la plataforma o TED), para comprobarla allí.
     url_publicacion: str | None = None
     #: Última vez que la ingesta escribió estas filas (ISO 8601).
     actualizado: str | None = None

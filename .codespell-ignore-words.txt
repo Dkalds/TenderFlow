@@ -163,4 +163,9 @@ vie
 visibles
 visuales
 millon
+instruccions
+directes
+mesures
+eficient
+grup
 compresor

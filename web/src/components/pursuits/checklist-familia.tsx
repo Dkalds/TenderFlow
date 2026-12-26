@@ -12,7 +12,7 @@
  * que el módulo de dominio hace con ese caso.
  *
  * La excepción es la misma que admite el backend (v148): un requisito con
- * `fuente: "placsp"` sale de la publicación oficial, no del pliego, y su
+ * `fuente: "placsp"` o `"pscp"` sale de la publicación oficial, no del pliego, y su
  * respaldo es esa publicación. No lleva cita y no se degrada; la familia lo
  * dice con su etiqueta de procedencia.
  */
@@ -49,12 +49,14 @@ const SIN_CITA =
  */
 const COMPLETAR_CAPACIDAD = "/equipo?tab=organizacion";
 
-/** Etiqueta de procedencia de lo que viene de la publicación oficial. */
-const PUBLICACION_OFICIAL = "Publicación oficial (PLACSP)";
+/** La plataforma de la publicación oficial de la que sale, o `null` si sale del pliego. */
+function plataforma(fuente: ChecklistItem["fuente"]): string | null {
+  return fuente === "placsp" || fuente === "pscp" ? fuente.toUpperCase() : null;
+}
 
 /** El veredicto que se puede defender con lo que trae el propio ítem. */
 function veredictoDeItem(item: ChecklistItem): ChecklistVeredicto {
-  const sinRespaldo = item.fuente !== "placsp" && (item.evidencia ?? []).length === 0;
+  const sinRespaldo = plataforma(item.fuente) == null && (item.evidencia ?? []).length === 0;
   if (item.veredicto === "cumple" && sinRespaldo) return "desconocido";
   return item.veredicto;
 }
@@ -169,9 +171,9 @@ function ChecklistItemRow({
             })}
           </ul>
         </details>
-      ) : item.fuente === "placsp" ? (
+      ) : plataforma(item.fuente) ? (
         <p className="mt-2 text-tf-meta leading-relaxed text-muted-foreground">
-          Requisito de la publicación oficial en PLACSP: no sale del pliego, así que no lleva
+          Requisito de la publicación oficial en {plataforma(item.fuente)}: no sale del pliego, así que no lleva
           cita de página.
         </p>
       ) : (
@@ -205,9 +207,9 @@ export function ChecklistFamilia({
     <details open={abierta} className="rounded-xl border border-divider bg-card px-3 py-2.5">
       <summary className="flex cursor-pointer flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 text-tf-body font-semibold">{familia.etiqueta}</span>
-        {familia.fuente === "placsp" && (
+        {plataforma(familia.fuente) && (
           <Badge variant="info" size="sm" className="flex-none">
-            {PUBLICACION_OFICIAL}
+            Publicación oficial ({plataforma(familia.fuente)})
           </Badge>
         )}
         <span className="tf-tnum flex-none text-tf-micro text-muted-foreground">

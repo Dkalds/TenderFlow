@@ -4,10 +4,11 @@ La escritura vive en ``db/upsert.py`` (``_replace_condiciones``), dentro de la
 transacción del upsert de licitaciones: es lo que la hace idempotente con la
 misma red que el resto de la ingesta. Aquí solo se lee.
 
-Las filas salen del anuncio CODICE o, en un aviso TED, de su XML
-(``scraper/ted_xml.py``). Un expediente sin ninguna propia enseña las de su
-aviso TED emparejado: las agregadas y la PSCP llegan sin condiciones, y el
-mismo contrato las publica en el Diario Oficial. Se leen, no se copian, así que
+Las filas salen del anuncio CODICE, del XML de un aviso TED
+(``scraper/ted_xml.py``) o de la ficha JSON de la PSCP
+(``scraper/pscp_anuncio.py``). Un expediente sin ninguna propia enseña las de su
+aviso TED emparejado: las agregadas llegan sin condiciones, y el mismo contrato
+las publica en el Diario Oficial. Se leen, no se copian, así que
 la procedencia no se pierde y las propias mandan en cuanto lleguen.
 """
 

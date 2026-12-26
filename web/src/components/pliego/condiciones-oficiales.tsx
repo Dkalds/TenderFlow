@@ -18,8 +18,8 @@ import { urlHttp } from "@/lib/url-http";
 import { diaISO, formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
 
 /**
- * v148 — criterios, garantías y solvencia tal como los publica PLACSP o, si
- * la plataforma de origen no los da, el anuncio del contrato en TED.
+ * v148 — criterios, garantías y solvencia tal como los publica PLACSP, la PSCP
+ * o, si la plataforma de origen no los da, el anuncio del contrato en TED.
  *
  * Es la fuente primaria de esas familias y por eso va primero en la pestaña
  * Pliego, con su procedencia a la vista y el enlace para comprobarla. Todo lo
@@ -262,7 +262,7 @@ export function CondicionesOficialesBloque({
 }) {
   const ambitos = datos.ambitos ?? [];
   const publicacion = urlHttp(datos.url_publicacion);
-  const fuente = datos.fuente === "ted" ? "TED" : "PLACSP";
+  const fuente = (datos.fuente ?? "placsp").toUpperCase();
   if (ambitos.length === 0) return null;
   return (
     <div className="space-y-4">

@@ -57,6 +57,7 @@ from db.contrato_eventos import (
 from db.database import get_cursor, set_cursor
 from db.events import append_domain_event, seguidores_de_licitaciones
 from observability.logging import get_logger
+from services.avisos import clasificar_cambio, rellena_un_hueco
 from shared.duracion import DIAS_POR_MES, meses_de
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
 
@@ -150,7 +151,7 @@ def _cambios_seguidos_reales(
     """Campos de :data:`_CAMPOS_SEGUIDOS` cuyo valor cambió de verdad."""
     valores: dict[str, dict[str, object]] = {}
     for campo in changed:
-        if campo not in _CAMPOS_SEGUIDOS:
+        if campo not in _CAMPOS_SEGUIDOS or rellena_un_hueco(campo, antes):
             continue
         valor_antes = antes.get(campo)
         valor_despues = despues.get(campo)
@@ -215,8 +216,6 @@ def _emitir_cambio_seguido(
     # el Resumen llaman igual a lo mismo. Se clasifica sobre los campos con
     # cambio real (`valores`), no sobre `changed`, para que un campo que la
     # fuente reescribió con el mismo valor no gane el titular.
-    from services.avisos import clasificar_cambio
-
     aviso = clasificar_cambio(antes, despues, sorted(valores))
     # Un evento por organización, con solo sus seguidores (como
     # `services/avisos_outbox`). Con uno solo y sin dueño, el webhook de cada

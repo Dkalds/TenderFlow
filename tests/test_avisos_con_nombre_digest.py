@@ -99,6 +99,38 @@ def test_licitacion_cambiada_sale_con_subtipo_y_titular(monkeypatch: pytest.Monk
     assert payload["history_id"] == 77
 
 
+def test_una_duracion_que_no_teniamos_no_avisa_a_quien_sigue(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # La PSCP empezó a dar la duración el 2026-12-26: rellenarla no es un cambio.
+    from services import contract_events
+
+    escritos: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        contract_events,
+        "append_domain_event",
+        lambda tipo, _agg, _t, payload, **_k: escritos.append(payload) or 1,
+    )
+
+    def emite(antes: dict[str, Any], despues: dict[str, Any]) -> bool:
+        return contract_events._emitir_cambio_seguido(
+            None,
+            id_externo="pscp:X",
+            history_id=78,
+            antes=antes,
+            despues=despues,
+            changed=["duracion_valor", "duracion_unidad", "descripcion"],
+            seguidores=[{"organization_id": 1, "user_id": 5}],
+        )
+
+    sin_dato = {"duracion_valor": None, "duracion_unidad": None, "descripcion": None}
+    con_dato = {"duracion_valor": 12.0, "duracion_unidad": "MON", "descripcion": "Serveis"}
+
+    assert emite(sin_dato, con_dato) is False
+    assert emite(con_dato, {**con_dato, "duracion_valor": 24.0}) is True
+    assert [p["changed_fields"] for p in escritos] == [["duracion_valor"]]
+
+
 def test_una_anulacion_gana_el_titular_aunque_cambie_el_importe(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

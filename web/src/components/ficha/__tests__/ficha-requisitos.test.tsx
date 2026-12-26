@@ -158,6 +158,12 @@ describe("FichaRequisitos", () => {
     expect(screen.queryByText(UN_CONTRATO)).not.toBeInTheDocument();
   });
 
+  it("un anuncio de la PSCP con condiciones y sin lotes sí es un solo contrato", async () => {
+    const propias = oficiales([{ lote_numero: null, lote_titulo: null, criterios: [criterio], garantias: [], solvencia: [] }]);
+    pintar(<FichaRequisitos licitacion={lic({ fuente: "pscp" })} />, { oficiales: { ...propias, fuente: "pscp" }, pliego: SIN_FICHA });
+    expect(await screen.findByText(UN_CONTRATO)).toBeInTheDocument();
+  });
+
   it("un aviso TED ya leído sin lotes sí es un solo contrato", async () => {
     pintar(<FichaRequisitos licitacion={lic({ fuente: "ted", procedimiento: "1" })} />, { oficiales: oficiales([]), pliego: SIN_FICHA });
     expect(await screen.findByText(UN_CONTRATO)).toBeInTheDocument();
