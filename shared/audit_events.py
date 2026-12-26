@@ -123,6 +123,7 @@ EMPRESA_REVIEW_RESOLVED: Final = "empresa.review_resolved"
 #: duplicados confirmado o rechazado, y una fusión dudosa de órganos decidida.
 DEDUPE_REVIEW_RESOLVED: Final = "dedupe.review_resolved"
 ORGANO_REVIEW_RESOLVED: Final = "organo.review_resolved"
+REPORTE_DATO_REVIEW_RESOLVED: Final = "reporte_dato.review_resolved"
 
 # ── operación — acciones sobre la ingesta (solo administración) ────────────
 DLQ_REQUEUED: Final = "dlq.requeued"
@@ -214,6 +215,7 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
             EMPRESA_REVIEW_RESOLVED,
             DEDUPE_REVIEW_RESOLVED,
             ORGANO_REVIEW_RESOLVED,
+            REPORTE_DATO_REVIEW_RESOLVED,
         }
     ),
     "operacion": frozenset({DLQ_REQUEUED, DLQ_DISCARDED, AUDIT_CHAIN_ACKNOWLEDGED}),

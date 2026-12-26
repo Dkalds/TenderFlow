@@ -362,6 +362,9 @@ def _tipo_notificacion(evento: EventoPendiente, spec: EspecificacionEvento) -> s
         return f"{base}:{payload.get('documento_id')}"
     if spec.tipo == "licitacion.recurso":
         return f"{base}:{payload.get('resolucion_id')}"
+    if spec.tipo == "licitacion.reporte_resuelto":
+        # Con el estado: si una persona corrige lo que cerró la regla, es otro aviso.
+        return f"{base}:{payload.get('reporte_id')}:{payload.get('estado')}"
     if spec.tipo == "competidor.adjudicacion_en_mi_segmento":
         return f"{base}:{payload.get('empresa_id')}"
     if spec.tipo == "cuenta.vencimiento_proximo":

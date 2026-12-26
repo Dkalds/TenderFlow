@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Cola de órganos por decidir (ADR-032 §C): grafías de un órgano de
- * contratación que se parecen a uno ya conocido, pero no lo bastante para
- * juntarlas sin que lo mire alguien.
+ * Órganos dudosos (ADR-032 §C): grafías de un órgano de contratación que se
+ * parecen a uno ya conocido, pero no lo bastante para juntarlas al vuelo.
  *
  * Juntar dos organismos distintos —los «Servicio de Salud» de dos
  * comunidades— mezcla dos historiales de contratación, y ese error no se ve en
- * la ficha. Por eso la decisión es de una persona:
+ * la ficha. Por eso `services/organos_revision.py` solo junta con evidencia, y
+ * aquí se ve con cuál y se puede cambiar:
  *
  * - **Es el mismo**: la grafía pasa a ser otro nombre del órgano conocido.
  * - **Es otro órgano**: queda como órgano propio.
@@ -19,24 +19,23 @@
 import { useState } from "react";
 
 import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { formatPercent } from "@/lib/utils";
 import { useOrganosPendientes, useResolverOrgano } from "../../_hooks/use-revision";
-import { AvisoRecorte, InsigniaPendientes } from "../cola";
+import { AvisoRecorte, BotonesDecision, InsigniaPendientes } from "../cola";
+import { motivoOrgano } from "./reglas";
 
 type Pendiente = Schemas["OrganoPendiente"];
-type Decision = "fusionar" | "separar";
 
-const ETIQUETA: Record<Decision, { pedir: string; confirmar: string }> = {
-  fusionar: { pedir: "Es el mismo", confirmar: "Sí, juntarlos" },
-  separar: { pedir: "Es otro órgano", confirmar: "Sí, separarlo" },
-};
+const OPCIONES = [
+  { aceptar: true, pedir: "Es el mismo", confirmar: "Sí, juntarlos" },
+  { aceptar: false, pedir: "Es otro órgano", confirmar: "Sí, separarlo" },
+];
 
 export function RevisionOrganosCard() {
-  const [confirmando, setConfirmando] = useState<{ id: number; decision: Decision } | null>(null);
+  const [confirmando, setConfirmando] = useState<{ id: number; aceptar: boolean } | null>(null);
   const { data, isLoading, error, refetch } = useOrganosPendientes();
   const resolver = useResolverOrgano();
 
@@ -47,12 +46,12 @@ export function RevisionOrganosCard() {
     <Panel>
       <PanelTitle
         as="h2"
-        title="Órganos por decidir"
+        title="Órganos dudosos"
         actions={<InsigniaPendientes n={data?.total} />}
       />
       <p className="mb-3 max-w-prose text-tf-meta text-muted-foreground">
-        Nombres de órgano que se parecen a uno conocido. Hasta que se decide, sus licitaciones se quedan sin órgano
-        asignado.
+        Nombres de órgano que se parecen a uno conocido. Se deciden solos con cada actualización de datos; si uno está
+        mal, cámbialo aquí y se queda como tú digas.
       </p>
       {sinPermiso ? (
         <Aviso tone="info">Sólo los administradores pueden revisar los órganos.</Aviso>
@@ -63,38 +62,16 @@ export function RevisionOrganosCard() {
       ) : items.length === 0 ? (
         <PanelEmpty size="sm" title="No hay nada pendiente" hint="Ningún nombre de órgano espera una decisión." />
       ) : (
-        <ul className="divide-y divide-divider rounded-md border border-divider" aria-label="Órganos por decidir">
+        <ul className="divide-y divide-divider rounded-md border border-divider" aria-label="Órganos dudosos">
           {items.map((item) => {
-            const armada = confirmando?.id === item.id ? confirmando.decision : null;
-            const boton = (decision: Decision) => {
-              const pidiendo = armada === decision;
-              return (
-                <Button
-                  size="sm"
-                  variant={pidiendo ? "destructive" : decision === "fusionar" ? "outline" : "ghost"}
-                  disabled={resolver.isPending}
-                  aria-label={
-                    pidiendo
-                      ? `Confirmar: ${ETIQUETA[decision].pedir.toLowerCase()} (${item.nombre_original})`
-                      : `${ETIQUETA[decision].pedir}: ${item.nombre_original}`
-                  }
-                  onClick={() => {
-                    if (!pidiendo) {
-                      setConfirmando({ id: item.id, decision });
-                      return;
-                    }
-                    resolver.mutate(
-                      { id: item.id, aceptar: decision === "fusionar" },
-                      { onSettled: () => setConfirmando(null) },
-                    );
-                  }}
-                >
-                  {pidiendo ? ETIQUETA[decision].confirmar : ETIQUETA[decision].pedir}
-                </Button>
-              );
-            };
+            const { id } = item;
+            const decidido = item.estado === "accepted" ? true : item.estado === "rejected" ? false : null;
+            // Sin candidato no hay con quién juntarla.
+            const opciones = OPCIONES.filter(
+              (o) => o.aceptar !== decidido && (!o.aceptar || item.candidato_organo_id != null),
+            );
             return (
-              <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+              <li key={id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                 <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
                   <div className="min-w-0">
                     <p className={ROTULO_DATO}>Nombre recibido</p>
@@ -105,20 +82,25 @@ export function RevisionOrganosCard() {
                     <p className={ROTULO_DATO}>Se parece a</p>
                     <p className="text-tf-body font-medium">{item.candidato_nombre ?? "Sin candidato"}</p>
                     <p className="text-tf-meta text-muted-foreground">
-                      Parecido {formatPercent((item.score ?? 0) * 100, 0)}
+                      {decidido === null || !item.regla ? (
+                        <>Parecido {formatPercent((item.score ?? 0) * 100, 0)}</>
+                      ) : (
+                        <>
+                          <span className="font-medium text-foreground">{decidido ? "Es el mismo" : "Es otro órgano"}</span>
+                          : {motivoOrgano(item.regla)}
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  {armada && <span className="text-tf-meta text-warning">¿Confirmar?</span>}
-                  {armada !== "separar" && item.candidato_organo_id != null && boton("fusionar")}
-                  {armada !== "fusionar" && boton("separar")}
-                  {armada && (
-                    <Button size="sm" variant="ghost" onClick={() => setConfirmando(null)}>
-                      Cancelar
-                    </Button>
-                  )}
-                </div>
+                <BotonesDecision
+                  opciones={opciones}
+                  sujeto={item.nombre_original}
+                  armada={confirmando?.id === id ? confirmando.aceptar : null}
+                  ocupado={resolver.isPending}
+                  onArmar={(aceptar) => setConfirmando(aceptar === null ? null : { id, aceptar })}
+                  onConfirmar={(aceptar) => resolver.mutate({ id, aceptar }, { onSettled: () => setConfirmando(null) })}
+                />
               </li>
             );
           })}

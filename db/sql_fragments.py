@@ -406,12 +406,16 @@ def exclude_ted_pendiente_sql(adj: str = "a", alias: str = "l") -> str:
     (ADR-026 §D23). Medido el 2026-12-01: 48 avisos TED adjudicados en
     ``pending`` con 67 pares, de los que la canónica repite el adjudicatario
     en 19.
+
+    Vale igual para el par que ``services.dedupe_revision`` separó sin evidencia:
+    la regla no dijo que fueran dos contratos, dijo que no lo sabía.
     """
     return (
         f"NOT ({alias}.fuente = 'ted' AND EXISTS ("
         "SELECT 1 FROM licitaciones_duplicados d "
         "JOIN adjudicaciones c ON c.licitacion_id = d.canonical_id "
-        f"WHERE d.licitacion_id = {alias}.id_externo AND d.status = 'pending' "
+        f"WHERE d.licitacion_id = {alias}.id_externo "
+        "AND (d.status = 'pending' OR d.resolved_by = 'auto:sin_evidencia') "
         f"AND (c.empresa_id = {adj}.empresa_id OR c.nombre = {adj}.nombre)))"
     )
 

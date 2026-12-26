@@ -46,7 +46,7 @@ from observability.errores import ContadorDeErrores
 from observability.runtime_metrics import scraper_conector_errores_total
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from db.repositories.modificaciones import ModificacionContrato
     from db.upsert import Adjudicacion, DocumentoReferencia, Licitacion, Lote
@@ -882,6 +882,21 @@ class _LoteDeIngesta:
             new_cursor = self.connector.new_cursor()
             if new_cursor:
                 set_cursor(source_id, **new_cursor)
+
+
+def escribir_relectura(connector: Connector, avisos: Iterable[ParsedTender]) -> ConnectorRunResult:
+    """Escribe avisos releídos uno a uno, con el mismo camino que la ingesta.
+
+    Licitación con historial, lotes, adjudicaciones y documentos, sin mover el
+    cursor de la fuente. El cierre del lote (empresas, dedupe, eventos) no corre:
+    lo hace la pasada siguiente de la fuente, que lee de la BD lo que falta.
+    """
+    result = ConnectorRunResult(source_id=connector.source_id)
+    lote = _LoteDeIngesta(connector, result, advances_incrementally=False)
+    for parsed in avisos:
+        lote.anadir(parsed)
+    lote.flush()
+    return result
 
 
 def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRunResult:

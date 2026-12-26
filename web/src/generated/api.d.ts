@@ -162,7 +162,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pares de duplicados sin decidir */
+        /**
+         * Pares de duplicados sin decidir o decididos por una regla
+         * @description ``total`` son los que cumplen el filtro; los que esperan decisión, en ``/analytics/quality``.
+         */
         get: operations["listar_duplicados_api_v1_admin_revision_duplicados_get"];
         put?: never;
         post?: never;
@@ -232,15 +235,30 @@ export interface paths {
         };
         /**
          * Lo que los usuarios han reportado como mal en un expediente
-         * @description Los reportes uno a uno, con su comentario. Sin quién lo envió.
+         * @description Los reportes uno a uno, con su comentario y en qué acabaron. Sin quién lo envió.
          *
-         *     No hay «resuelto»: ``ml_feedback`` no guarda ese estado (ver
-         *     ``FeedbackRepository.reportes_abiertos_por_tipo``), así que la lista es lo
-         *     recibido, no lo pendiente.
+         *     Primero los que aún no se han podido contrastar con la fuente.
          */
         get: operations["listar_reportes_api_v1_admin_revision_reportes_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/revision/reportes/{reporte_id}/resolver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cerrar un reporte de dato o cambiar lo que decidió la regla */
+        post: operations["resolver_reporte_api_v1_admin_revision_reportes__reporte_id__resolver_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9653,7 +9671,7 @@ export interface components {
         };
         /**
          * DuplicadoPendiente
-         * @description Un par sin decidir: la fila que se escondería y la canónica que se queda.
+         * @description Un par sin decidir, o que decidió una regla: la fila escondida y la canónica.
          */
         DuplicadoPendiente: {
             /**
@@ -9665,8 +9683,16 @@ export interface components {
             clave_match?: string | null;
             /** Confianza */
             confianza: number;
+            /** Decidido En */
+            decidido_en?: string | null;
             /** Detectado En */
             detectado_en?: string | null;
+            /**
+             * Estado
+             * @default pending
+             * @enum {string}
+             */
+            estado: "pending" | "confirmed" | "rejected";
             /** Fecha Publicacion */
             fecha_publicacion?: string | null;
             /** Fecha Publicacion Canonica */
@@ -9688,6 +9714,11 @@ export interface components {
             organo?: string | null;
             /** Organo Canonica */
             organo_canonica?: string | null;
+            /**
+             * Regla
+             * @description Qué regla lo decidió; null si está pendiente o lo decidió una persona.
+             */
+            regla?: string | null;
             /** Titulo */
             titulo?: string | null;
             /** Titulo Canonica */
@@ -9704,16 +9735,6 @@ export interface components {
             estado: "confirmed" | "rejected";
             /** Licitacion Id */
             licitacion_id: string;
-        };
-        /** DuplicadosPendientes */
-        DuplicadosPendientes: {
-            /** Items */
-            items?: components["schemas"]["DuplicadoPendiente"][];
-            /**
-             * Total
-             * @description Pares pendientes en toda la cola, no solo en esta página.
-             */
-            total: number;
         };
         /** EjecucionesResumen */
         EjecucionesResumen: {
@@ -13314,7 +13335,7 @@ export interface components {
         };
         /**
          * OrganoPendiente
-         * @description Una grafía que se parece a un órgano del maestro, a la espera de decisión.
+         * @description Una grafía que se parece a un órgano del maestro: sin decidir, o ya por una regla.
          */
         OrganoPendiente: {
             /** Alias Normalizado */
@@ -13325,12 +13346,25 @@ export interface components {
             candidato_organo_id?: number | null;
             /** Created At */
             created_at?: string | null;
+            /** Decidido En */
+            decidido_en?: string | null;
             /** Dir3 */
             dir3?: string | null;
+            /**
+             * Estado
+             * @default pending
+             * @enum {string}
+             */
+            estado: "pending" | "accepted" | "rejected";
             /** Id */
             id: number;
             /** Nombre Original */
             nombre_original: string;
+            /**
+             * Regla
+             * @description Qué regla lo decidió; null si está pendiente o lo decidió una persona.
+             */
+            regla?: string | null;
             /**
              * Score
              * @default 0
@@ -13562,6 +13596,19 @@ export interface components {
             deprecation_notice?: string | null;
             /** Items */
             items: components["schemas"]["AdjudicacionSummary"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PaginatedResponse[DuplicadoPendiente] */
+        PaginatedResponse_DuplicadoPendiente_: {
+            /** Deprecation Notice */
+            deprecation_notice?: string | null;
+            /** Items */
+            items: components["schemas"]["DuplicadoPendiente"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -15963,12 +16010,24 @@ export interface components {
             comentario?: string | null;
             /** Creado En */
             creado_en: string;
+            /**
+             * Estado
+             * @description Null mientras no se ha podido contrastar.
+             */
+            estado?: ("corregido" | "coincide_con_la_fuente" | "no_contrastable") | null;
             /** Fuente */
             fuente?: string | null;
             /** Id */
             id: number;
             /** Licitacion Id */
             licitacion_id: string;
+            /**
+             * Regla
+             * @description Qué regla lo decidió; null si está pendiente o lo decidió una persona.
+             */
+            regla?: string | null;
+            /** Resuelto En */
+            resuelto_en?: string | null;
             /**
              * Tipo
              * @description Uno de `services.reportes_dato.TIPOS_REPORTE`.
@@ -15980,8 +16039,25 @@ export interface components {
              */
             titulo?: string | null;
         };
+        /** ReporteResuelto */
+        ReporteResuelto: {
+            /** Detalle */
+            detalle: string;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "corregido" | "coincide_con_la_fuente" | "no_contrastable";
+            /** Id */
+            id: number;
+        };
         /** ReportesRecibidos */
         ReportesRecibidos: {
+            /**
+             * Abiertos
+             * @description Los que aún no se han podido contrastar.
+             */
+            abiertos: number;
             /** Items */
             items?: components["schemas"]["ReporteRecibido"][];
             /**
@@ -16265,7 +16341,7 @@ export interface components {
         RevisionDecision: {
             /**
              * Aceptar
-             * @description Duplicados: true confirma el par (la fila se esconde de listados y métricas), false lo rechaza (vuelve a contar). Órganos: true fusiona la grafía con el candidato, false crea un órgano propio.
+             * @description Duplicados: true confirma el par (la fila se esconde de listados y métricas), false lo rechaza (vuelve a contar). Órganos: true fusiona la grafía con el candidato, false crea un órgano propio. Reportes: true da la razón a quien reportó (el dato estaba mal y ya está corregido), false dice que el dato coincide con la fuente.
              */
             aceptar: boolean;
         };
@@ -19387,7 +19463,13 @@ export interface operations {
     listar_duplicados_api_v1_admin_revision_duplicados_get: {
         parameters: {
             query?: {
+                estado?: ("pending" | "confirmed" | "rejected") | null;
+                /** @description Parte del identificador o del título de una de las filas. */
+                q?: string | null;
+                /** @description Tamaño de página (máx. 500). */
                 limit?: number;
+                /** @description Filas a saltar desde el inicio. */
+                offset?: number;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -19405,7 +19487,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DuplicadosPendientes"];
+                    "application/json": components["schemas"]["PaginatedResponse_DuplicadoPendiente_"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -19609,6 +19691,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportesRecibidos"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    resolver_reporte_api_v1_admin_revision_reportes__reporte_id__resolver_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                reporte_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReporteResuelto"];
+                };
+            };
+            /** @description El reporte no existe o ya lo cerró una persona */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
