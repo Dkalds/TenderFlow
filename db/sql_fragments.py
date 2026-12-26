@@ -1160,29 +1160,59 @@ def anuncio_previo_sql(alias: str = "l") -> str:
     )
 
 
-def cerrada_en_placsp_sql(alias: str = "l") -> str:
-    """``1`` si la fila es un expediente de PLACSP ya cerrado; ``0`` si no.
+def codigo_pscp_sql(alias: str = "l") -> str:
+    """El ``codi_expedient`` de una fila PSCP (``pscp:{uuid}:{codi}``); ``NULL`` si no lo lleva.
 
-    Tercer criterio de canónica desde la revisión ``v205``, detrás del de
-    fuente: dentro de PLACSP, un expediente abierto gana al cerrado del mismo
-    órgano, CPV4, mes y título. Es el relanzamiento en plazo (Teguise,
-    2026/6486 resuelto y 2026/7738 relanzado el mismo mes): por antigüedad la
-    ficha pública era la del cerrado y la licitación viva no tenía ninguna.
+    Gemelo de ``services.dedupe._codigo_pscp``. Formato de la clave: ``v153``.
+    """
+    return f"substring({alias}.id_externo from '^pscp:[^:]+:(.*)$')"
 
-    Solo PLACSP, con sus dos etiquetas, porque ahí cada fila del grupo es un
-    expediente distinto y su estado se refresca. Entre fuentes del rango ``1``
-    una copia de otra fuente trae un estado que no siempre se refresca, y
-    pasaría por relanzamiento; TED ya va al final. Dentro de PLACSP la marca del
-    detector sigue esta misma regla (``services.dedupe._relanza_una_cerrada``),
-    para que el Radar no esconda la fila que el sitemap publica; fuera de
-    PLACSP el detector exime más que la vista, ver su ``shortcut:``.
+
+def cerrada_relanzada_sql(alias: str = "l") -> str:
+    """``1`` si la fila es un expediente cerrado que su relanzamiento sustituye; ``0`` si no.
+
+    Tercer criterio de canónica, detrás del de fuente: un expediente abierto
+    gana al cerrado del mismo órgano, CPV4, mes y título. Es el relanzamiento en
+    plazo (Teguise, 2026/6486 resuelto y 2026/7738 relanzado el mismo mes): por
+    antigüedad la ficha pública era la del cerrado y la licitación viva no
+    tenía ninguna.
+
+    **PLACSP (``v205``)**, con sus dos etiquetas: cualquier expediente cerrado,
+    porque ahí cada fila del grupo es un expediente distinto y su estado se
+    refresca.
+
+    **PSCP (``v206``)**: solo si el grupo tiene otra ficha PSCP con **otro
+    código**, abierta, publicada un día posterior y no marcada como duplicada.
+    PSCP abre una ficha por fase del mismo expediente y la de la fase anterior
+    se queda en ``PUB``: sin la condición del código, la ficha atrasada de
+    ``139/2023/CMSERV2`` taparía la adjudicada. Se busca la gemela por el índice
+    de :func:`clave_canonica_sql` (``idx_lic_clave_canonica``), y solo para las
+    filas PSCP cerradas.
+
+    El resto de fuentes del rango ``1`` no entran: una copia de otra fuente trae
+    un estado que no siempre se refresca y pasaría por relanzamiento; TED ya va
+    al final. La marca del detector sigue esta misma regla
+    (``services.dedupe._relanza_una_cerrada``), para que el Radar no esconda la
+    fila que el sitemap publica.
 
     shortcut: cuando el relanzamiento cierra, el grupo vuelve a elegir por
     antigüedad y la ficha vuelve al primer expediente; ordenar por la
-    publicación más reciente dentro de PLACSP si eso se ve en el sitemap.
+    publicación más reciente dentro de la fuente si eso se ve en el sitemap.
     """
-    estados = ", ".join(f"'{e}'" for e in ESTADOS_CERRADOS)
-    return f"CASE WHEN ({es_placsp_sql(alias)}) AND {alias}.estado IN ({estados}) THEN 1 ELSE 0 END"
+    cerrados = ", ".join(f"'{e}'" for e in ESTADOS_CERRADOS)
+    no_abiertos = ", ".join(f"'{e}'" for e in (*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION))
+    relanzamiento_pscp = (
+        f"EXISTS (SELECT 1 FROM licitaciones r WHERE {clave_canonica_sql('r')} = {clave_canonica_sql(alias)} "
+        f"AND r.fuente = 'pscp' AND {codigo_pscp_sql('r')} <> {codigo_pscp_sql(alias)} "
+        f"AND coalesce(r.estado, '') NOT IN ({no_abiertos}) "
+        f"AND left(nullif(r.fecha_publicacion, ''), 10) > left(nullif({alias}.fecha_publicacion, ''), 10) "
+        f"AND {exclude_duplicados_sql('r.id_externo')})"
+    )
+    return (
+        f"CASE WHEN ({es_placsp_sql(alias)}) AND {alias}.estado IN ({cerrados}) THEN 1 "
+        f"WHEN {alias}.fuente = 'pscp' AND {alias}.estado IN ({cerrados}) "
+        f"AND {relanzamiento_pscp} THEN 1 ELSE 0 END"
+    )
 
 
 def _criterios_canonicos_sql(alias: str) -> str:
@@ -1201,14 +1231,14 @@ def _criterios_canonicos_sql(alias: str) -> str:
 
     El primero es :func:`anuncio_previo_sql` desde la revisión ``v196``; el
     segundo, :func:`rango_de_fuente_sql` desde ``v157`` (hasta ``v102`` era
-    ``fuente <> 'placsp'``); el tercero, :func:`cerrada_en_placsp_sql` desde
-    ``v205``. La vista materializada congela este orden en su
+    ``fuente <> 'placsp'``); el tercero, :func:`cerrada_relanzada_sql` desde
+    ``v205`` (PSCP desde ``v206``). La vista materializada congela este orden en su
     cuerpo, así que cambiarlo exige una revisión que la reconstruya
     (``tests/test_mv_canonicas_definicion.py`` falla si no).
     """
     return (
         f"{anuncio_previo_sql(alias)}, "
-        f"{rango_de_fuente_sql(alias)}, {cerrada_en_placsp_sql(alias)}, "
+        f"{rango_de_fuente_sql(alias)}, {cerrada_relanzada_sql(alias)}, "
         f"coalesce({alias}.fecha_publicacion, '9999'), "
         f"coalesce({alias}.primera_extraccion, {alias}.fecha_extraccion, '9999'), "
         f"{alias}.id_externo"
@@ -1228,8 +1258,8 @@ def _rango_canonico_sql(alias: str) -> str:
     (:func:`anuncio_previo_sql`), que el detector no lleva a propósito. Luego los
     de ``_pick_canonical`` en ``services/dedupe.py``: PLACSP primero (lleva más
     detalle de adjudicación) y TED al final (republica con menos detalle), ver
-    :func:`rango_de_fuente_sql`; desde ``v205``, dentro de PLACSP el expediente
-    abierto antes que el cerrado (:func:`cerrada_en_placsp_sql`, que el detector
+    :func:`rango_de_fuente_sql`; desde ``v205``, el relanzamiento abierto antes
+    que el expediente cerrado (:func:`cerrada_relanzada_sql`, que el detector
     tampoco lleva); luego la publicación más antigua, luego la extracción más
     antigua. Preferir
     la más antigua y no la más reciente es lo que mantiene quieta la URL cuando

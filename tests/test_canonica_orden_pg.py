@@ -158,3 +158,36 @@ def test_la_vista_no_deja_que_un_expediente_cerrado_tape_a_su_relanzamiento(tmp_
             str(r[0]) for r in c.execute("SELECT id_externo FROM licitaciones_canonicas").fetchall()
         }
     assert en_vista == {"EXP-F2", "EXP-G", "EXP-H1"}
+
+
+def test_la_vista_deja_ver_el_relanzamiento_pscp_y_no_la_ficha_de_fase_atrasada(tmp_db) -> None:
+    """v206: en PSCP solo un expediente con otro código, abierto y posterior, relanza."""
+    with connect() as c:
+        # Collserola: X2026000761 anulado y relanzado como X2026000761.1.
+        _gemelas(
+            c, "I", [("pscp:u1:X1", "pscp", "2026-06-01"), ("pscp:u2:X1.1", "pscp", "2026-06-05")]
+        )
+        # Dos fichas de fase del mismo expediente: la de PUB se quedó atrasada.
+        _gemelas(
+            c, "J", [("pscp:u3:C1", "pscp", "2026-06-01"), ("pscp:u4:C1", "pscp", "2026-06-10")]
+        )
+        # Otro código pero publicado el mismo día: no hay orden que diga cuál relanza.
+        _gemelas(
+            c, "K", [("pscp:u5:K", "pscp", "2026-06-01"), ("pscp:u6:K.1", "pscp", "2026-06-01")]
+        )
+        c.execute(
+            "UPDATE licitaciones SET estado = 'ANUL' WHERE id_externo IN ('pscp:u1:X1', 'pscp:u5:K')"
+        )
+        c.execute("UPDATE licitaciones SET estado = 'AGR' WHERE id_externo = 'pscp:u3:C1'")
+        c.execute(
+            "UPDATE licitaciones SET estado = 'PUB' "
+            "WHERE id_externo IN ('pscp:u2:X1.1', 'pscp:u4:C1', 'pscp:u6:K.1')"
+        )
+
+    refrescar_vista_canonicas()
+
+    with connect() as c:
+        en_vista = {
+            str(r[0]) for r in c.execute("SELECT id_externo FROM licitaciones_canonicas").fetchall()
+        }
+    assert en_vista == {"pscp:u2:X1.1", "pscp:u3:C1", "pscp:u5:K"}

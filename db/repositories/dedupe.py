@@ -62,6 +62,7 @@ from db.sql_fragments import (
     # Privado a propósito: el orden con el que la vista de canónicas elige, no una copia.
     _rango_canonico_sql,
     anuncio_previo_sql,
+    codigo_pscp_sql,
     es_placsp_sql,
     exclude_duplicados_presentacion_sql,
     instante_sql,
@@ -755,17 +756,23 @@ def _lista_sql(valores: tuple[str, ...]) -> str:
 #: La marca de republicación esconde el relanzamiento en plazo detrás del expediente
 #: cerrado que sustituye, de la misma fuente. Gemelo SQL de
 #: ``services.dedupe._relanza_una_cerrada``: en PLACSP, cualquier estado que no esté
-#: cerrado ni anuncie (``NULL`` cuenta como abierto); fuera, ``PUB`` y un día
-#: posterior, con la fecha vacía como ausente.
+#: cerrado ni anuncie (``NULL`` cuenta como abierto); en PSCP, eso con otro
+#: ``codi_expedient`` y un día posterior; fuera, ``PUB`` y un día posterior. La
+#: fecha vacía cuenta como ausente.
+_ABIERTA = (
+    f"coalesce(dup.estado, '') NOT IN ({_lista_sql((*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION))})"
+)
+_POSTERIOR = (
+    "left(nullif(dup.fecha_publicacion, ''), 10) > left(nullif(c.fecha_publicacion, ''), 10)"
+)
 _RELANZA_UNA_CERRADA = (
     "d.status = 'pending' AND dup.fuente <> 'ted' "
     f"AND c.estado IN ({_lista_sql(ESTADOS_CERRADOS)}) "
     f"AND {_familia_de_fuente_sql('dup')} = {_familia_de_fuente_sql('c')} "
-    f"AND CASE WHEN {es_placsp_sql('c')} "
-    "THEN coalesce(dup.estado, '') NOT IN "
-    f"({_lista_sql((*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION))}) "
-    "ELSE dup.estado = 'PUB' AND left(nullif(dup.fecha_publicacion, ''), 10) "
-    "> left(nullif(c.fecha_publicacion, ''), 10) END"
+    f"AND CASE WHEN {es_placsp_sql('c')} THEN {_ABIERTA} "
+    f"WHEN c.fuente = 'pscp' THEN {_ABIERTA} AND {_POSTERIOR} "
+    f"AND {codigo_pscp_sql('dup')} <> {codigo_pscp_sql('c')} "
+    f"ELSE dup.estado = 'PUB' AND {_POSTERIOR} END"
 )
 
 _JOIN_PAR = (

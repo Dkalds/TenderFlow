@@ -7,7 +7,8 @@ agrupar por una clave que el upsert no reescribe, en ``v157`` para contar el bul
 como PLACSP y poner TED al final, en ``v168`` para admitir lo que entra por su
 CPV, como el listado, en ``v196`` para que un anuncio previo no tape a su
 licitación, en ``v198`` para llevar el órgano y su slug, y en ``v205`` para que
-un expediente cerrado no tape a su relanzamiento), y las seis superficies
+un expediente cerrado no tape a su relanzamiento, y en ``v206`` para lo mismo
+en PSCP), y las seis superficies
 indexables se limitan a leer de ella. Eso resuelve el coste —de ~200 s por petición a ~10 s por pasada
 del pipeline— pero abre un modo de fallo nuevo: la vista congela su cuerpo en la
 migración, y si ese cuerpo se separa de los fragmentos que el repositorio
@@ -25,7 +26,7 @@ Si este fichero falla, la corrección **no** es editar la constante de la
 revisión vigente: esa migración ya corrió y describe la vista que existe en
 producción. Es escribir una revisión nueva que reconstruya la vista con la
 definición nueva y mover ``_RUTA_VISTA`` a ella (v94 → v98 fue la primera vez;
-v99, v102, v157, v168, v196, v198 y v205, las siguientes).
+v99, v102, v157, v168, v196, v198, v205 y v206, las siguientes).
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ from db.sql_fragments import (
 # bulk → resto → TED); v168 admitió lo que entra por su CPV, el universo del
 # listado; v196 puso delante el criterio del anuncio previo; v198 añadió dos
 # columnas, el órgano y su slug; v205 puso el expediente cerrado de PLACSP detrás
-# del abierto. (v156 también la
+# del abierto; v206, el de PSCP que su relanzamiento sustituye. (v156 también la
 # rehace, pero con el cuerpo de v102: solo cambia el tipo de `importe`.) Apuntar
 # a una revisión vieja haría pasar el test contra una vista que ya no existe en
 # producción.
@@ -57,13 +58,15 @@ _RUTA_VISTA = (
     / "db"
     / "alembic"
     / "versions"
-    / "v205_mv_canonicas_relanzamiento.py"
+    / "v206_mv_canonicas_relanzamiento_pscp.py"
 )
 
 
 def _cargar_revision_vigente() -> Any:
     """Carga la revisión por ruta: ``db/alembic/versions/`` no es un paquete."""
-    spec = importlib.util.spec_from_file_location("v205_mv_canonicas_relanzamiento", _RUTA_VISTA)
+    spec = importlib.util.spec_from_file_location(
+        "v206_mv_canonicas_relanzamiento_pscp", _RUTA_VISTA
+    )
     assert spec is not None and spec.loader is not None
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
