@@ -113,8 +113,7 @@ def test_la_clave_es_la_misma_que_escribe_el_conector(tmp_db) -> None:
     with connect() as c:
         _como_en_v153(c)
         _licitacion(c, "pscp:Obert", url=_ficha(_CLINIC.upper()))
-        for sentencia in _cargar().sentencias_upgrade():
-            c.execute(sentencia)
+        _aplicar(c)
         ids = [r[0] for r in c.execute("SELECT id_externo FROM licitaciones").fetchall()]
     assert ids == [parsed.licitacion.id_externo]
 
@@ -155,6 +154,14 @@ def _como_en_v153(c: Any) -> None:
         ).fetchall()
         for (nombre,) in nombres:
             c.execute(f'ALTER TABLE "{tabla}" DROP CONSTRAINT "{nombre}"')
+
+
+def _aplicar(c: Any) -> None:
+    # v153 repunta `feature_store`, que v202 retiró: aquí, vacía y solo para esta
+    # transacción.
+    c.execute("CREATE TEMP TABLE feature_store (entity_type text, entity_id text) ON COMMIT DROP")
+    for sentencia in _cargar().sentencias_upgrade():
+        c.execute(sentencia)
 
 
 def _licitacion(c: Any, id_externo: str, *, url: str | None, fuente: str = "pscp") -> None:
@@ -228,8 +235,7 @@ def test_lleva_cada_fila_y_lo_que_cuelga_de_ella_a_la_clave_nueva(tmp_db) -> Non
     with connect() as c:
         _sembrar(c)
     with connect() as c:
-        for sentencia in _cargar().sentencias_upgrade():
-            c.execute(sentencia)
+        _aplicar(c)
 
         ids = {r[0] for r in c.execute("SELECT id_externo FROM licitaciones").fetchall()}
         assert ids == {
@@ -314,8 +320,7 @@ def test_con_el_rol_de_produccion_repunta_aunque_haya_organizacion(
     with connect() as c:
         c.execute(f'SET ROLE "{rol_como_produccion}"')
         c.execute("SELECT set_config('app.organization_id', %s, false)", (str(org + 1),))
-        for sentencia in _cargar().sentencias_upgrade():
-            c.execute(sentencia)
+        _aplicar(c)
         c.execute("RESET ROLE")
         assert _uno(c, "SELECT licitacion_id FROM pursuits") == f"pscp:{_CLINIC}:Obert"
         assert _uno(c, "SELECT licitacion_id FROM user_notifications") == f"pscp:{_UB}:2026/18"
@@ -335,8 +340,7 @@ def test_bajo_un_rol_sujeto_a_rls_aborta_en_vez_de_saltarse_filas(rol_sin_bypass
         # El rol ve lo que la política deja ver: el pursuit de `org` no.
         assert _uno(c, "SELECT count(*) FROM pursuits") == 0
         with pytest.raises(psycopg.errors.InsufficientPrivilege, match="row-level security"):
-            for sentencia in _cargar().sentencias_upgrade():
-                c.execute(sentencia)
+            _aplicar(c)
 
     with connect() as c:
         assert _uno(c, "SELECT licitacion_id FROM pursuits") == "pscp:Obert"
@@ -351,8 +355,7 @@ def test_si_el_conector_nuevo_ya_escribio_la_clave_aborta_sin_tocar_nada(tmp_db)
 
     with connect() as c:
         with pytest.raises(psycopg.errors.RaiseException, match="ya existen con la clave nueva"):
-            for sentencia in _cargar().sentencias_upgrade():
-                c.execute(sentencia)
+            _aplicar(c)
 
     with connect() as c:
         assert _uno(c, "SELECT count(*) FROM licitaciones WHERE id_externo = 'pscp:Obert'") == 1

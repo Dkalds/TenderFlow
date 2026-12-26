@@ -170,7 +170,7 @@ _FAMILIAS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ),
     (
         "ML y predicciones",
-        ("feature_store",),
+        (),
         ("ml_", "model_", "licitacion_tecnologia", "predicciones_"),
     ),
     (

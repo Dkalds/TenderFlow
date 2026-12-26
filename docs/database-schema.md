@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-25
+Generado: 2026-12-26
 
-Revisión Alembic aplicada: `v201_pred_retencion_historico`.
+Revisión Alembic aplicada: `v202_retirar_feature_store`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -24,16 +24,16 @@ migración que los declara— y, por supuesto, cualquier dato.
 
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
-| Licitaciones y fuente | 15 | 208 | 69 |
-| Documentos y pliegos | 6 | 71 | 14 |
+| Licitaciones y fuente | 15 | 208 | 68 |
+| Documentos y pliegos | 6 | 71 | 11 |
 | Empresas y mercado | 6 | 34 | 11 |
-| Organizaciones y oportunidades | 16 | 156 | 35 |
-| Identidad, acceso y auditoría | 16 | 113 | 25 |
-| Seguimiento y notificaciones | 12 | 135 | 42 |
-| ML y predicciones | 9 | 68 | 14 |
+| Organizaciones y oportunidades | 16 | 156 | 34 |
+| Identidad, acceso y auditoría | 16 | 113 | 22 |
+| Seguimiento y notificaciones | 12 | 135 | 37 |
+| ML y predicciones | 8 | 61 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 25 | 218 | 41 |
-| **Total** | **111** | **1049** | **263** |
+| Otras | 25 | 218 | 39 |
+| **Total** | **110** | **1042** | **246** |
 
 ## Licitaciones y fuente
 
@@ -333,8 +333,6 @@ Claves: `PRIMARY KEY (id_anterior)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, numero)`
 
-Índices: `idx_lotes_licitacion`
-
 ### `resoluciones_recurso`
 
 | Columna | Tipo | Nulo |
@@ -432,7 +430,7 @@ Claves: `PRIMARY KEY (id)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, chunk_index)`
 
-Índices: `idx_documento_chunks_documento`, `idx_documento_chunks_embedding_hnsw`, `idx_documento_chunks_search_vector`, `idx_documento_chunks_version`
+Índices: `idx_documento_chunks_embedding_hnsw`, `idx_documento_chunks_search_vector`, `idx_documento_chunks_version`
 
 ### `documento_pages`
 
@@ -447,8 +445,6 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, chunk_index)`
 | `ocr` | `boolean` | no |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, page_number)`
-
-Índices: `idx_documento_pages_document`
 
 ### `documentos`
 
@@ -479,7 +475,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (documento_id, page_number)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (licitacion_id, uri)`
 
-Índices: `idx_documentos_blob_key`, `idx_documentos_licitacion`, `idx_documentos_status`, `idx_documentos_status_created`, `uq_documentos_lic_tipo_hash` (único)
+Índices: `idx_documentos_blob_key`, `idx_documentos_licitacion`, `idx_documentos_status_created`, `uq_documentos_lic_tipo_hash` (único)
 
 ### `tender_fact_sheets`
 
@@ -708,8 +704,6 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (organization_id, tipo)`
 | `importe_eur` | `numeric` | no |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (organization_id, ejercicio)`
-
-Índices: `ix_organization_revenues_org`
 
 ### `organization_team_profiles`
 
@@ -1027,7 +1021,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (token_hash)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (idem_key, endpoint)`
 
-Índices: `idx_idem_created`, `idx_idem_key`
+Índices: `idx_idem_created`
 
 ### `password_reset_tokens`
 
@@ -1074,7 +1068,7 @@ Claves: `PRIMARY KEY (id)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (token_hash)`
 
-Índices: `idx_sessions_expires`, `idx_sessions_token`, `idx_sessions_user`
+Índices: `idx_sessions_expires`, `idx_sessions_user`
 
 ### `solicitudes_acceso`
 
@@ -1120,8 +1114,6 @@ Claves: `PRIMARY KEY (id)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (user_id)`
 
-Índices: `idx_totp_user`
-
 ### `users`
 
 | Columna | Tipo | Nulo |
@@ -1156,7 +1148,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (email)` · `UNIQUE (oauth_provider, oauth
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, notification_id)`
 
-Índices: `idx_notif_reads_user`, `idx_notification_reads_user_id`, `uq_notification_reads_user_id` (único)
+Índices: `idx_notification_reads_user_id`, `uq_notification_reads_user_id` (único)
 
 ### `pending_digests`
 
@@ -1193,7 +1185,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (entry_id, licitacion_id)`
 
 Claves: `PRIMARY KEY (user_id, id_externo)`
 
-Índices: `idx_radar_dismissals_user_hasta`, `idx_radar_dismissals_user_id`, `uq_radar_dismissals_user_key` (único)
+Índices: `idx_radar_dismissals_user_hasta`, `uq_radar_dismissals_user_key` (único)
 
 ### `saved_filters`
 
@@ -1210,7 +1202,7 @@ Claves: `PRIMARY KEY (user_id, id_externo)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, name)`
 
-Índices: `idx_saved_filters_organization`, `idx_saved_filters_user`, `idx_saved_filters_user_id`, `uq_saved_filters_user_id` (único)
+Índices: `idx_saved_filters_organization`, `idx_saved_filters_user_id`, `uq_saved_filters_user_id` (único)
 
 ### `user_notifications`
 
@@ -1252,7 +1244,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, licitacion_id, type)`
 
 Claves: `PRIMARY KEY (user_id)`
 
-Índices: `idx_user_profiles_organization`, `idx_user_profiles_user_id`, `uq_user_profiles_user_key` (único)
+Índices: `idx_user_profiles_organization`, `uq_user_profiles_user_key` (único)
 
 ### `watchlist_cpv`
 
@@ -1274,7 +1266,7 @@ Claves: `PRIMARY KEY (user_id)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, cpv_prefix, keyword, ccaa)`
 
-Índices: `idx_watchlist_cpv_organization`, `idx_wl_user`, `idx_wl_user_id`
+Índices: `idx_watchlist_cpv_organization`, `idx_wl_user_id`
 
 ### `watchlist_empresas`
 
@@ -1388,22 +1380,6 @@ Claves: `PRIMARY KEY (id)`
 Índices: `idx_webhooks_active`, `idx_webhooks_organizacion`
 
 ## ML y predicciones
-
-### `feature_store`
-
-| Columna | Tipo | Nulo |
-|---|---|---|
-| `id` | `integer` | no |
-| `entity_type` | `text` | no |
-| `entity_id` | `text` | no |
-| `feature_name` | `text` | no |
-| `value_json` | `text` | no |
-| `version` | `text` | no |
-| `computed_at` | `text` | no |
-
-Claves: `PRIMARY KEY (id)` · `UNIQUE (entity_type, entity_id, feature_name, version)`
-
-Índices: `idx_feature_store_entity`, `idx_feature_store_name`
 
 ### `licitacion_tecnologia_pliego`
 
@@ -1787,7 +1763,7 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (organization_id, organo_norm)`
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (event_id, canal)`
 
-Índices: `idx_domain_event_dispatches_evento`, `ix_domain_event_dispatches_en_vuelo`
+Índices: `ix_domain_event_dispatches_en_vuelo`
 
 ### `etiquetas`
 
@@ -1933,7 +1909,7 @@ Claves: `PRIMARY KEY (token_hash)`
 
 Claves: `PRIMARY KEY (id)`
 
-Índices: `idx_notif_pref_uniq` (único), `idx_notif_pref_user`
+Índices: `idx_notif_pref_uniq` (único)
 
 ### `organo_aliases`
 
