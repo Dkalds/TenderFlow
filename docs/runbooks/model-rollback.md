@@ -317,6 +317,7 @@ La decisión es humana (`ml-entrenar.yml` (modelo `predictivos`) no activa salvo
 | | `pr_auc > prevalencia + 0,15` (`PR_AUC_MARGEN`) y `ece < 0,08` (`ECE_MAX`) | `retencion_model.py`, RFC 20260611-2 |
 | | Pares solo con la ventana de sucesión cerrada (`ventana_cerrada`): v2–v7 se entrenaron con etiquetas provisionales, las tres últimas porque una fecha de adjudicación de 2033 cerraba todas las ventanas (arreglado el 2026-12-25) | `retencion_labels._corte_de_datos` |
 | | Validación por vencimiento y solo con desenlaces que se sabían al empezar el tramo (desde 2026-12-25): su PR-AUC **no se compara** con el de v7 y anteriores, que salía inflado | `retencion_model._conocidos_antes` |
+| | Sucesora reconocida por el título (desde 2026-12-26): cambian las etiquetas y la prevalencia, así que ninguna métrica **se compara** con las de v9 y anteriores. Con una prevalencia de 0,85 o más, `prevalencia + 0,15` es inalcanzable y el criterio hay que decidirlo de nuevo | `retencion_labels._emparejar` |
 | Los dos | Sin dispersión medida **no se activa**: una mejora sin error asociado no se distingue del ruido | `evaluar_promocion_predictiva` |
 
 Aplicado a lo registrado (backlog P2 «`baja_model` v2 y `retencion_model` v1

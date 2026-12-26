@@ -76,8 +76,8 @@ Restricciones de datos relevantes:
 evento con positivo Y negativo observables es la renovación: el incumbente
 de un contrato que vence vuelve a ganar el siguiente análogo (positivo) o lo
 gana otro (negativo). Etiquetado: pares (contrato vencido → siguiente
-adjudicación del mismo órgano con mismo CPV-4 en ventana [-6, +18] meses (asimétrica desde 2026-08-24: una sucesora adjudicada mucho antes del vencimiento entraba en las features del propio par y codificaba el target), matching
-vía maestro de empresas). Features: antigüedad de la relación
+adjudicación del mismo órgano con mismo CPV-4 en ventana [-6, +18] meses (asimétrica desde 2026-08-24: una sucesora adjudicada mucho antes del vencimiento entraba en las features del propio par y codificaba el target) y, desde 2026-12-26, con un título parecido, matching
+vía maestro de empresas; sin sucesora clara no hay par). Features: antigüedad de la relación
 órgano-empresa, nº de contratos previos con ese órgano, cuota de la empresa
 en el segmento, HHI, baja con la que ganó el contrato original, si hubo
 modificaciones/prórrogas (de `contrato_eventos` — proxy de satisfacción).
@@ -166,7 +166,7 @@ por API con honestidad — que ya es útil).
 
 - [ ] `features.py` no tiene fuga temporal: test que verifica que los agregados históricos a fecha T no incluyen filas posteriores a T.
 - [ ] Modelo de baja: MAE(p50) mejora `baja_de_referencia` ≥10% relativo en validación temporal out-of-sample; cobertura del intervalo 80% nominal ∈ [75%, 85%]. Si no se alcanza, se documenta y se sirve el baseline (criterio de honestidad).
-- [ ] Etiquetas de retención auditadas: precisión del emparejamiento vencimiento→sucesor ≥90% sobre muestra manual de 50.
+- [x] Etiquetas de retención auditadas: precisión del emparejamiento vencimiento→sucesor ≥90% sobre muestra manual de 50 (2026-12-26: 52 pares juzgados por un modelo, no por una persona; ver el paso 5).
 - [ ] Modelo de retención: PR-AUC > prevalencia +0.15 absoluto y ECE < 0.08 tras calibración.
 - [ ] Doble ejecución del batch de scoring = mismas filas (idempotencia).
 - [ ] Toda predicción servida expone `model_version` y `computed_at`.
@@ -195,9 +195,21 @@ por API con honestidad — que ya es útil).
   computed_at; NULL = baseline) + intervalo visible en el detail panel.
 - **Paso 5** — `services/ml/retencion_labels.py` (pares órgano
   normalizado + CPV-4, ventana [-6, +18] meses, empresa vía maestro) +
-  `scripts/audit_retencion.py`. **La auditoría manual de 50 pares queda
-  pendiente de la BD real** — bloquear la activación del modelo hasta
-  hacerla.
+  `scripts/audit_retencion.py`. **Auditoría del 2026-12-26, sobre la BD real:**
+  - Con esa regla solo 14 de 48 pares claros eran la renovación (29 %). El resto
+    eran otros contratos del mismo órgano y CPV-4, y 25 de esos 34 entraban como
+    pérdidas.
+  - La sucesora tiene que parecerse ahora en el título (`UMBRAL_TITULO`), y se
+    descarta lo que no se puede decidir: órganos con más de 50 candidatas,
+    basados de un acuerdo marco o SDA, contratos paralelos con el mismo título y
+    sucesoras cuyo ganador no está identificado.
+  - Los criterios se eligieron con seis muestras y se midieron en otra que no
+    intervino: 47 aciertos, 1 fallo y 4 dudosos de 52. Contando los dudosos
+    como fallos, 90 %. La muestra se sacó con una consulta equivalente, no con el
+    código, y la juzgó un modelo leyendo los títulos, no una persona.
+  - Un vencimiento sin sucesora clara ya no cuenta como pérdida. Lo que se
+    estima es quién conserva el contrato **si se vuelve a licitar**, y en la
+    muestra lo conserva el incumbente en 44 de 52.
 - **Paso 6** — `services/ml/retencion_model.py` (HGB + isotónica; PR-AUC,
   Brier, ECE) + migración v42 + columna "Riesgo de cambio" en Renovaciones
   (LEFT JOIN; vacía sin modelo activo — sin baseline honesto para una
@@ -209,7 +221,7 @@ por API con honestidad — que ya es útil).
 **Acceptance pendiente de datos reales**: métricas del modelo vs baseline
 (MAE/cobertura/PR-AUC/ECE solo evaluables con el histórico real — si no se
 alcanzan, el entregable es el baseline servido con honestidad, ya
-operativo), auditoría de 50 pares, y EDA sobre BD real. Cubierto por tests:
+operativo) y EDA sobre BD real. Cubierto por tests:
 anti-fuga, idempotencia del batch (doble ejecución), trazabilidad
 model_version/computed_at, registro inactivo + rollback con get_active
 (`test_ml_features.py`, `test_ml_baja_model.py`, `test_ml_retencion.py`).

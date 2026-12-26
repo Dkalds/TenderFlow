@@ -158,9 +158,9 @@ class MLSettings(BaseSettings):
     # Excluye del scoring de retención los vencimientos cuya sucesora ya está
     # adjudicada según la heurística del etiquetado (`retencion_labels._emparejar`).
     # Apagado por defecto: esos casos se detectan y se cuentan siempre
-    # (`resueltos_detectados`), pero la heurística da falsos positivos en
-    # segmentos con mucha actividad, y excluir un contrato lo deja sin riesgo y
-    # lo esconde del orden «score» de Renovaciones. Encenderlo exige auditar
+    # (`resueltos_detectados`), pero la heurística puede dar por sucesora otro
+    # contrato con el título casi igual, y excluir uno lo deja sin riesgo y lo
+    # esconde del orden «score» de Renovaciones. Encenderlo exige auditar
     # antes una muestra a mano: `scripts/audit_retencion.py --resueltos`.
     # Ver services.ml.scoring._separar_resueltos.
     ML_RETENCION_EXCLUIR_RESUELTOS: bool = False

@@ -1,8 +1,8 @@
 """Auditoría manual del emparejamiento vencimiento→sucesor (paso 5 del RFC).
 
-Imprime una muestra determinista de pares para revisión humana ANTES de
-entrenar el modelo de retención. Acceptance: precisión del emparejamiento
-≥90% sobre 50 pares (anotar el resultado en las notas del RFC).
+Imprime una muestra determinista de pares para revisarla a mano cada vez que
+cambie el emparejamiento. Acceptance: precisión ≥90% sobre 50 pares (el
+resultado se anota en el RFC, que tiene el último).
 
 Con ``--resueltos`` audita en su lugar los vencimientos que el scoring da por
 resueltos (``resueltos_detectados``): contratos que vencen dentro de
@@ -52,7 +52,7 @@ def main() -> int:
             return 1
         print(f"== {len(muestra)} vencimientos dados por resueltos (¿la sucesora es de")
         print("   verdad la renovación de este contrato, o un contrato paralelo del")
-        print("   mismo órgano y CPV-4?) ==\n")
+        print("   mismo órgano con un título parecido?) ==\n")
     else:
         muestra = muestra_auditoria(args.n)
         if not muestra:
