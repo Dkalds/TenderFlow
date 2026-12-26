@@ -1,5 +1,5 @@
 # ── Etapa 1: builder ──────────────────────────────────────────────────────────
-FROM python:3.13.18-slim-bookworm@sha256:a5a7017efc5969e00ae2b91c8eb0631049a569652aa4ffc4501769049ae45c72 AS builder
+FROM python:3.13.18-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS builder
 
 # Cache-bust: 2026-05-31 (force dep reinstall after httpx addition)
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -85,7 +85,7 @@ RUN pip install --upgrade "pip>=26.1" \
 
 
 # ── Etapa 2: imagen de producción — FastAPI / uvicorn ────────────────────────
-FROM python:3.13.18-slim-bookworm@sha256:a5a7017efc5969e00ae2b91c8eb0631049a569652aa4ffc4501769049ae45c72 AS runtime
+FROM python:3.13.18-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

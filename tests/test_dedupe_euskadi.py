@@ -140,6 +140,7 @@ def test_el_cierre_de_la_pasada_lanza_el_dedupe_de_euskadi_solo_en_sus_fuentes(
         "detect_republicaciones",
         "detect_duplicados_por_referencia",
         "retirar_marcas_que_tapan",
+        "retirar_marcas_reciprocas",
     ):
         monkeypatch.setattr(f"services.dedupe.{nombre}", lambda *a, **kw: None)
     monkeypatch.setattr(

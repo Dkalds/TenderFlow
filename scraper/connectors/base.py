@@ -651,6 +651,21 @@ def _post_ingestion(
             error=str(e),
             exc_info=True,
         )
+    try:
+        from services.dedupe import retirar_marcas_reciprocas
+
+        # Dos marcas inversas esconden las dos filas: queda la que sigue el orden de canónica.
+        with _cronometro(source_id, "dedupe_marcas_reciprocas"):
+            retirar_marcas_reciprocas()
+    except Exception as e:
+        _contar_dedupe_fallido(source_id)
+        _contar_error("dedupe_marcas_reciprocas")
+        log.warning(
+            "connector_dedupe_marcas_reciprocas_failed",
+            source=source_id,
+            error=str(e),
+            exc_info=True,
+        )
     _completar_documentos(source_id, completar_documentos)
     try:
         from services.contract_events import derive_new_events

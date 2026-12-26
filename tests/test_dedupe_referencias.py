@@ -951,6 +951,60 @@ def test_integration_se_retiran_solo_las_marcas_automaticas_que_tapan_una_licita
     assert marcas_que_tapan_una_licitacion() == []
 
 
+def test_integration_de_cada_par_reciproco_queda_la_marca_que_sigue_el_orden_de_canonica(
+    db,
+) -> None:
+    """Dos marcas inversas escondían las dos filas (716 pares el 2026-12-26)."""
+    from db.database import connect, connect_read
+    from db.repositories.dedupe import retirar_marcas_reciprocas
+
+    # Mismo rango de fuente: gana la publicación más antigua, la de «-A».
+    filas = [
+        _placsp(f"{prefijo}-{lado}", fuente=fuente, fecha_publicacion=fecha)
+        for prefijo in ("auto", "mixto", "humano", "rechazo", "suelta")
+        for lado, fuente, fecha in (
+            ("A", "placsp_agregadas", "2026-11-01"),
+            ("B", "pscp", "2026-11-02"),
+        )
+    ]
+    with connect() as c:
+        for fila in filas:
+            _insertar(c, fila)
+        for dup, canonica, status, resuelta in (
+            # Las dos automáticas: queda la que esconde a B.
+            ("auto-A", "auto-B", "confirmed", None),
+            ("auto-B", "auto-A", "confirmed", None),
+            # Las métricas solo excluyen confirmed: queda esa, aunque esconda a A.
+            ("mixto-A", "mixto-B", "confirmed", None),
+            ("mixto-B", "mixto-A", "pending", None),
+            # Un humano escondió a A, contra el orden: manda su decisión.
+            ("humano-A", "humano-B", "confirmed", "2026-12-01T00:00:00+00:00"),
+            ("humano-B", "humano-A", "pending", None),
+            # La inversa está rechazada: no esconde nada, el par no es recíproco.
+            ("rechazo-A", "rechazo-B", "pending", None),
+            ("rechazo-B", "rechazo-A", "rejected", "2026-12-01T00:00:00+00:00"),
+            ("suelta-A", "suelta-B", "confirmed", None),
+        ):
+            c.execute(
+                "INSERT INTO licitaciones_duplicados (licitacion_id, canonical_id, clave_match, "
+                " confianza, status, resolved_at) VALUES (%s, %s, 'x', 1.0, %s, %s)",
+                (dup, canonica, status, resuelta),
+            )
+
+    assert retirar_marcas_reciprocas() == 3
+    assert retirar_marcas_reciprocas() == 0
+    with connect_read() as c:
+        assert _marca(c, "auto-A") is None
+        assert _marca(c, "auto-B") == ("auto-A", "confirmed")
+        assert _marca(c, "mixto-A") == ("mixto-B", "confirmed")
+        assert _marca(c, "mixto-B") is None
+        assert _marca(c, "humano-A") == ("humano-B", "confirmed")
+        assert _marca(c, "humano-B") is None
+        assert _marca(c, "rechazo-A") == ("rechazo-B", "pending")
+        assert _marca(c, "rechazo-B") == ("rechazo-A", "rejected")
+        assert _marca(c, "suelta-A") == ("suelta-B", "confirmed")
+
+
 def test_integration_se_deshacen_solo_los_rechazos_de_quien_se_indica(db) -> None:
     from db.database import connect, connect_read
     from db.repositories.dedupe import borrar_marcas_rechazadas_por, marcas_rechazadas_por
