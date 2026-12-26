@@ -35,7 +35,8 @@ def _adj(
         "cpv": "72000000",
         "ccaa": "Madrid",
         "importe": 100_000.0,
-        "titulo": f"Servicio {lic_id}",
+        # La sucesora repite el título de su contrato y de ningún otro.
+        "titulo": f"Servicio {lic_id.removesuffix('-SIG')}",
         "fecha_fin_efectiva": fecha_fin,
     }
 

@@ -438,9 +438,9 @@ def _separar_resueltos(
     MISMA heurística que etiqueta los pares de entrenamiento
     (``retencion_labels._emparejar``): su riesgo ya no es una predicción. Se
     detectan y se cuentan siempre, y se excluyen solo con
-    ``ML_RETENCION_EXCLUIR_RESUELTOS``. La heurística da falsos positivos en
-    segmentos con mucha actividad (un contrato paralelo del mismo órgano y
-    CPV-4 pasa por sucesora), y excluir un contrato no es neutro: sin fila, su
+    ``ML_RETENCION_EXCLUIR_RESUELTOS``. La heurística puede fallar (dos
+    contratos del mismo órgano con el título casi igual), y excluir un contrato
+    no es neutro: sin fila, su
     ``riesgo_cambio`` es NULL y el orden «score» de Renovaciones lo manda al
     fondo con score 0. Encender el flag exige antes auditar una muestra de los
     resueltos a mano: ``scripts/audit_retencion.py --resueltos``

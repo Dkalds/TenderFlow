@@ -51,6 +51,7 @@ def _adj(
     cpv: str = _CPV,
     importe: float = 100_000.0,
     adjudicado: float = 90_000.0,
+    titulo: str | None = "Servicio de soporte",
 ) -> dict[str, Any]:
     """Fila tal y como la devuelve ``AdjudicacionRepository.load_para_retencion``."""
     return {
@@ -63,7 +64,7 @@ def _adj(
         "cpv": cpv,
         "ccaa": "Madrid",
         "importe": importe,
-        "titulo": f"Servicio {lic_id}",
+        "titulo": titulo,
         "fecha_fin_efectiva": fecha_fin,
     }
 
@@ -204,6 +205,119 @@ def test_los_margenes_de_la_ventana_son_configurables():
     ]
     pares = _construir(adjudicaciones, anticipacion_meses=18)
     assert [p.sucesor_id for p in pares] == ["PARALELO"]
+
+
+# ---------------------------------------------------------------------------
+# La sucesora se reconoce por el título
+# ---------------------------------------------------------------------------
+
+_GATEWAY = "Asistencia técnica para el mantenimiento de Gateway en entorno SAP"
+_GATEWAY_BREVE = "Asistencia técnica de mantenimiento de Gateway en entorno SAP"
+_ECC = "Asistencia técnica para el mantenimiento de ECC en entorno SAP"
+
+
+def _sucesoras(*filas: dict[str, Any]) -> list[tuple[str, str, int]]:
+    """``(contrato, sucesora, label)``, con otros títulos de fondo.
+
+    Los de fondo dan a cada palabra un peso parecido al real: «mantenimiento»
+    está en todas partes y «Gateway» en ninguna.
+    """
+    fondo = [
+        _adj(f"F{i}", empresa_id=50 + i, fecha_adj="2019-01-01", organo=f"Otro {i}", titulo=t)
+        for i, t in enumerate(
+            f"Asistencia técnica para el mantenimiento de {cosa} en entorno SAP"
+            for cosa in ("nóminas", "compras", "almacén", "contabilidad", "tesorería", "informes")
+        )
+    ]
+    adjudicaciones = sorted([*fondo, *filas], key=lambda a: str(a["fecha_adjudicacion"]))
+    return [(e.licitacion_id, e.sucesor_id, e.label) for e in rl._emparejar(adjudicaciones)]
+
+
+def test_otro_contrato_mas_cercano_no_le_quita_el_sitio_a_la_renovacion():
+    """Sin mirar el título ganaba ECC, de otra empresa: una pérdida que no hubo."""
+    assert _sucesoras(
+        _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10", titulo=_GATEWAY),
+        _adj("ECC", empresa_id=99, fecha_adj="2022-01-15", titulo=_ECC),
+        _adj("C2", empresa_id=7, fecha_adj="2022-04-01", titulo=_GATEWAY_BREVE.upper()),
+    ) == [("C1", "C2", 1)]
+
+
+@pytest.mark.parametrize("titulo", [_ECC, None, ""])
+def test_un_vencimiento_sin_sucesora_clara_queda_fuera_y_no_cuenta_como_perdida(titulo):
+    filas = (
+        _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10", titulo=_GATEWAY),
+        _adj("C2", empresa_id=99, fecha_adj="2022-01-15", titulo=titulo),
+    )
+    assert _sucesoras(*filas) == []
+
+
+def test_dos_titulos_vacios_no_se_parecen():
+    assert (
+        _sucesoras(
+            _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10", titulo=None),
+            _adj("C2", empresa_id=7, fecha_adj="2022-01-15", titulo=""),
+        )
+        == []
+    )
+
+
+def test_gana_la_renovacion_mas_cercana_y_no_la_de_titulo_identico():
+    """Un contrato anual: la de título calcado es la del año siguiente."""
+    assert _sucesoras(
+        _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2021-01-10", titulo=_GATEWAY),
+        _adj("C2", empresa_id=99, fecha_adj="2021-01-20", titulo=_GATEWAY_BREVE),
+        _adj("C3", empresa_id=7, fecha_adj="2022-01-20", titulo=_GATEWAY),
+    ) == [("C1", "C2", 0)]
+
+
+def test_en_una_renovacion_por_lotes_conserva_quien_repite_en_alguno():
+    c1 = _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10")
+    lotes = [_adj("C2", empresa_id=e, fecha_adj="2022-02-01") for e in (99, 7)]
+    assert _sucesoras(c1, *lotes) == [("C1", "C2", 1)]
+
+
+def test_los_contratos_paralelos_con_el_mismo_titulo_no_se_emparejan():
+    """Un lote por provincia: la sucesora de uno valdría igual para el otro."""
+    c1 = _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10")
+    sucesora = _adj("C2", empresa_id=99, fecha_adj="2022-02-01")
+    assert _sucesoras(c1, sucesora) == [("C1", "C2", 0)]
+
+    a_la_vez = _adj("OTRA-PROVINCIA", empresa_id=8, fecha_adj="2020-03-01")
+    assert _sucesoras(c1, a_la_vez, sucesora) == []
+    # El segundo lote del mismo expediente no es otro contrato.
+    assert _sucesoras(c1, {**a_la_vez, "licitacion_id": "C1"}, sucesora) == [("C1", "C2", 0)]
+
+
+@pytest.mark.parametrize(
+    ("titulo", "se_empareja"),
+    [
+        ("SDA Suministro material informático", False),
+        ("Sistema dinámico de adquisición de material informático", False),
+        ("Contrato basado nº 2 de suministro de material informático", False),
+        ("Pedido 44: Acuerdo Marco para el suministro de microinformática", False),
+        # «basadas en» una tecnología no es un contrato basado.
+        ("Mantenimiento de sistemas basados en tecnología ORACLE", True),
+    ],
+)
+def test_un_contrato_basado_no_tiene_sucesora(titulo, se_empareja):
+    pares = _sucesoras(
+        _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10", titulo=titulo),
+        _adj("C2", empresa_id=7, fecha_adj="2022-02-01", titulo=titulo),
+    )
+    assert pares == ([("C1", "C2", 1)] if se_empareja else [])
+
+
+@pytest.mark.parametrize("otros", [rl.MAX_CANDIDATAS - 1, rl.MAX_CANDIDATAS])
+def test_en_una_central_de_compras_no_se_empareja(otros):
+    pares = _sucesoras(
+        _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10"),
+        _adj("C2", empresa_id=7, fecha_adj="2022-02-01"),
+        *(
+            _adj(f"X{i}", empresa_id=9, fecha_adj="2022-03-01", titulo=f"Compra {i}")
+            for i in range(otros)
+        ),
+    )
+    assert pares == ([("C1", "C2", 1)] if otros < rl.MAX_CANDIDATAS else [])
 
 
 # ---------------------------------------------------------------------------

@@ -4,11 +4,12 @@
 ``_emparejar`` recorría el segmento entero por vencimiento. Los dos pasan a
 índices con ``bisect``. Lo que fija este fichero, sin Postgres:
 
-- **Paridad exacta** con las implementaciones anteriores, copiadas tal cual
-  como referencia aquí y en ``tests/referencia_retencion.py``: los mismos
+- **Paridad exacta** con las implementaciones sin índice, que quedan como
+  referencia aquí y en ``tests/referencia_retencion.py``: los mismos
   emparejamientos (misma sucesora, también en los empates de distancia) y las
   mismas features bit a bit, sobre históricos aleatorios con semilla fija,
-  también cargados fuera de orden.
+  también cargados fuera de orden. La regla del título se le añadió a la
+  referencia el 2026-12-26; con estos datos, parecerse es ser igual.
 - ``muestra_resueltos`` devuelve exactamente los vencimientos de la población
   de scoring que ``con_sucesora`` da por resueltos.
 """
@@ -29,7 +30,7 @@ from shared.cpv import cpv4 as _cpv4
 from tests.referencia_retencion import features_de_referencia
 
 # ---------------------------------------------------------------------------
-# El emparejamiento anterior, copiado como referencia
+# El emparejamiento sin índice, como referencia
 # ---------------------------------------------------------------------------
 
 
@@ -39,7 +40,8 @@ def _emparejar_viejo(
     ventana_meses: int = rl.VENTANA_MESES,
     anticipacion_meses: int = rl.VENTANA_ANTICIPACION_MESES,
 ) -> list[rl._Emparejamiento]:
-    """``_emparejar`` anterior al índice, tal cual."""
+    """``_emparejar`` recorriendo el segmento entero por vencimiento."""
+    paralelos = timedelta(days=rl.VENTANA_PARALELOS_DIAS)
     delta_post = timedelta(days=ventana_meses * 30)
     delta_pre = timedelta(days=anticipacion_meses * 30)
     corte = rl._corte_de_datos(adjudicaciones)
@@ -65,17 +67,29 @@ def _emparejar_viejo(
         if lic_id in vistos:
             continue
 
-        candidatas = [
+        adj_dt = rl._fecha_dt(str(adj["fecha_adjudicacion"]))
+        mismo_titulo = [
             c
             for c in por_segmento[(organo_n, cpv4)]
-            if c["licitacion_id"] != adj["licitacion_id"]
-            and str(c["fecha_adjudicacion"]) > str(adj["fecha_adjudicacion"])
+            if c["licitacion_id"] != adj["licitacion_id"] and c["titulo"] == adj["titulo"]
+        ]
+        candidatas = [
+            c
+            for c in mismo_titulo
+            if str(c["fecha_adjudicacion"]) > str(adj["fecha_adjudicacion"])
             and -delta_pre <= rl._fecha_dt(str(c["fecha_adjudicacion"])) - fin_dt <= delta_post
         ]
-        if not candidatas:
+        if not candidatas or any(
+            abs(rl._fecha_dt(str(c["fecha_adjudicacion"])) - adj_dt) <= paralelos
+            for c in mismo_titulo
+        ):
             continue
         sucesora = min(
-            candidatas, key=lambda c: abs(rl._fecha_dt(str(c["fecha_adjudicacion"])) - fin_dt)
+            candidatas,
+            key=lambda c: (
+                abs(rl._fecha_dt(str(c["fecha_adjudicacion"])) - fin_dt),
+                c.get("empresa_id") != empresa_id,
+            ),
         )
         vistos.add(lic_id)
 
@@ -109,6 +123,8 @@ _ORGANOS = ("Ayuntamiento de Madrid", "AYUNTAMIENTO DE MADRID", "Diputación de 
 _CPVS = ("72000000", "72200000", "48000000", "4500", "7", None)
 # ``empresa_id`` 0 es falsy: el HHI lo agrupa por nombre y la cuota por id.
 _EMPRESAS = (None, 0, 1, 2, 3)
+# Sin palabras en común: dos títulos se parecen del todo o nada.
+_TITULOS = ("soporte", "licencias", "servidores", "cartografía")
 # Fines que ``_fecha_opt`` descarta, y un centinela que desbordaría la ventana.
 _FINES_RAROS = ("no-fecha", "0019-12-10", "9999-12-31")
 
@@ -125,7 +141,7 @@ def _historico(semilla: int, n: int = 600, *, ordenado: bool = True) -> list[dic
     rnd = random.Random(semilla)
     inicio = date(2016, 1, 4)
     filas: list[dict[str, Any]] = []
-    for i in range(n):
+    for _ in range(n):
         dia = inicio + timedelta(weeks=rnd.randrange(0, 520))
         fecha = dia.isoformat()
         if rnd.random() < 0.15:
@@ -150,7 +166,7 @@ def _historico(semilla: int, n: int = 600, *, ordenado: bool = True) -> list[dic
                 "cpv": rnd.choice(_CPVS),
                 "ccaa": "Madrid",
                 "importe": rnd.choice((None, 0, rnd.uniform(1_000, 3_000_000))),
-                "titulo": f"Servicio {i}",
+                "titulo": rnd.choice(_TITULOS),
                 "fecha_fin_efectiva": fin,
             }
         )
@@ -199,7 +215,7 @@ def test_los_empates_de_distancia_se_resuelven_como_min():
     adjudicaciones = [
         _fila("ORIG", empresa_id=1, fecha="2020-01-06", fin="2022-01-03"),
         _fila("ANTES", empresa_id=2, fecha="2021-12-27"),  # 7 días antes del fin
-        _fila("DESPUES", empresa_id=1, fecha="2022-01-10"),  # 7 días después
+        _fila("DESPUES", empresa_id=3, fecha="2022-01-10"),  # 7 días después
     ]
     for orden in (adjudicaciones, [adjudicaciones[0], adjudicaciones[2], adjudicaciones[1]]):
         nuevo = rl._emparejar(orden)
@@ -338,7 +354,7 @@ def _fila(
         "cpv": cpv,
         "ccaa": "Madrid",
         "importe": 100_000.0,
-        "titulo": f"Servicio {lic_id}",
+        "titulo": "soporte",
         "fecha_fin_efectiva": fin,
     }
 

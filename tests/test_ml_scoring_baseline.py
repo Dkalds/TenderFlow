@@ -78,7 +78,7 @@ def _adj(
         "cpv": cpv,
         "ccaa": "Madrid",
         "importe": 100_000.0,
-        "titulo": f"Servicio {lic_id}",
+        "titulo": "Servicio de soporte",
         "fecha_fin_efectiva": fecha_fin,
     }
 

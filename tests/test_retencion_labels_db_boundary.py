@@ -55,7 +55,7 @@ def _adj(
         "cpv": cpv,
         "ccaa": "Madrid",
         "importe": importe,
-        "titulo": f"Servicio {lic_id}",
+        "titulo": "Servicio de soporte",
         "fecha_fin_efectiva": fecha_fin,
     }
 
@@ -269,10 +269,10 @@ class TestEtiquetadoConDatosInyectados:
         assert muestra == [
             {
                 "original": "LIC-1",
-                "titulo_original": "Servicio LIC-1",
+                "titulo_original": "Servicio de soporte",
                 "empresa_original": "Empresa 7",
                 "sucesor": "LIC-2",
-                "titulo_sucesor": "Servicio LIC-2",
+                "titulo_sucesor": "Servicio de soporte",
                 "empresa_sucesora": "Empresa 7",
                 "fecha_fin": "2024-01-10",
                 "fecha_sucesor": "2024-02-01",

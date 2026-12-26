@@ -61,7 +61,7 @@ def _contrato(
         "INSERT INTO licitaciones (id_externo, titulo, organo_contratacion, cpv, ccaa, "
         " importe, fecha_fin, fuente, fecha_publicacion, fecha_extraccion) "
         "VALUES (%s, %s, %s, %s, 'Madrid', %s, %s, 'placsp', %s, CURRENT_TIMESTAMP)",
-        (lic_id, f"Servicio mantenimiento {lic_id}", organo, cpv, importe, fecha_fin, fecha_adj),
+        (lic_id, "Servicio de mantenimiento", organo, cpv, importe, fecha_fin, fecha_adj),
     )
     c.execute(
         "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
