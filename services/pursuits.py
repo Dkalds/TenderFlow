@@ -1070,8 +1070,8 @@ def get_agenda(
         # quien mira, y hasta las 02:00 de verano el día UTC es todavía ayer.
         hoy = hoy_peninsular()
 
-        # Las señales quedan fuera del grupo: una regla con banda pasa por el
-        # scorer, y retendría la conexión mientras puntúa.
+        # Las señales no entran en este grupo: abren el suyo si hay varias reglas,
+        # y con una sola que lleve banda no se retiene la conexión al puntuar.
         with lecturas_agrupadas():
             pursuit_rows, pursuits_truncados = _repo.agenda_rows(
                 resolved_id,

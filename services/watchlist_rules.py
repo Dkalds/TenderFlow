@@ -520,7 +520,7 @@ def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> 
     """Traduce los filtros de la regla a condiciones SQLAlchemy.
 
     Aplica TODOS los criterios: keyword (todas sus palabras), cpv (prefijo),
-    min_importe (>=), ccaa (=), tecnología (explode del CSV), órgano (plegado),
+    min_importe (>=), ccaa (=), tecnología (código dentro del CSV), órgano (plegado),
     procedimiento, tipo de contrato, plazo mínimo (abierta y con plazo) y —vía el universo puntuable—
     banda mínima del Radar. El CPV deja de ser un control muerto.
 
