@@ -25,6 +25,8 @@ name: Operaciones manuales de datos
 # | activar-predictivo   | modelo_version, aplicar                    |
 # | backfill-adj-normalizado | (ninguna)                              |
 # | backfill-fechas-ts   | (ninguna)                                  |
+# | backfill-universo-negativos | aplicar                             |
+# | backfill-criterio-precio | aplicar                                |
 # | alertas-por-defecto  | aplicar                                    |
 # | reencolar-documentos | aplicar                                    |
 #
@@ -52,10 +54,12 @@ on:
           - activar-predictivo
           - backfill-adj-normalizado
           - backfill-fechas-ts
+          - backfill-universo-negativos
+          - backfill-criterio-precio
           - alertas-por-defecto
           - reencolar-documentos
       aplicar:
-        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios, reetiquetar, activar, alertas y reencolar"
+        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios, reetiquetar, activar, universo de negativos, criterio de precio, alertas y reencolar"
         type: boolean
         default: false
       desde:
@@ -766,6 +770,98 @@ jobs:
 
       - name: Verificar
         run: python -m scripts.backfill_fechas_ts --verificar
+
+  # ── backfill-universo-negativos ───────────────────────────────
+  # Pone su `analysis_universe` a los negativos que sembró el entrenamiento del
+  # clasificador SAP y borra sus predicciones de baja
+  # (`scripts/backfill_universo_negativos.py`). Sin universo cuentan como
+  # tecnología. Una transacción, idempotente; sin `aplicar` solo cuenta.
+  backfill_universo_negativos:
+    if: inputs.operacion == 'backfill-universo-negativos'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      SCHEDULER_PLANE: actions
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      LOG_FORMAT: json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Preflight de schema
+        timeout-minutes: 3
+        run: python -m db.schema_revision
+
+      - name: Declarar el universo (solo cuenta salvo aplicar)
+        shell: bash
+        env:
+          APLICAR: ${{ inputs.aplicar }}
+        run: |
+          ARGS=()
+          if [ "$APLICAR" = "true" ]; then
+            ARGS+=(--aplicar)
+          fi
+          python -m scripts.backfill_universo_negativos "${ARGS[@]}" | tee /dev/stderr \
+            | grep -E '^(Negativos|Corregidos|Sin --aplicar)' >> "$GITHUB_STEP_SUMMARY"
+
+  # ── backfill-criterio-precio ──────────────────────────────────
+  # Recalcula `es_precio` y `peso_precio_pct` de lo guardado con la regla vigente
+  # del parser (`scripts/backfill_criterio_precio.py`). Por lotes e idempotente:
+  # un corte se retoma lanzándolo otra vez. Sin `aplicar` solo cuenta.
+  #
+  # Contar va siempre y deja en el log, licitación a licitación, el peso anterior.
+  # El script sale con 1 si quedan cambios, igual que Python ante una excepción:
+  # por eso lo que decide si el paso falla es que haya llegado al recuento final.
+  # La verificación del final sí corta: en rojo, quedan filas por corregir.
+  backfill_criterio_precio:
+    if: inputs.operacion == 'backfill-criterio-precio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      SCHEDULER_PLANE: actions
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      LOG_FORMAT: json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Preflight de schema
+        timeout-minutes: 3
+        run: python -m db.schema_revision
+
+      - name: Contar
+        shell: bash
+        run: |
+          python -m scripts.backfill_criterio_precio --verificar --detalle | tee "$RUNNER_TEMP/recuento.txt" || true
+          {
+            echo '```'
+            grep -A2 'es_precio cambiarían' "$RUNNER_TEMP/recuento.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Corregir
+        if: inputs.aplicar
+        run: python -m scripts.backfill_criterio_precio
+
+      - name: Verificar
+        if: inputs.aplicar
+        run: python -m scripts.backfill_criterio_precio --verificar --detalle
 
   # ── alertas-por-defecto ───────────────────────────────────────
   # Crea la alerta diaria de las organizaciones que configuraron su ámbito antes
