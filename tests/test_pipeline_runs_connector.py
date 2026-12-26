@@ -166,7 +166,7 @@ class TestEmpresasVigiladas:
             patch("scraper.atom_live.iter_live_entries", return_value=([], _EMPTY_META)),
             patch("scraper.connectors.watched_company_awards.compartir_pasada") as compartir,
         ):
-            assert dispatch_retry("placsp", "fetch", "run-1") is True
+            assert dispatch_retry("placsp", "fetch") is True
 
         compartir.assert_called_once()
 

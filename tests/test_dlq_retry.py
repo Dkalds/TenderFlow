@@ -299,7 +299,7 @@ def test_las_etiquetas_del_carril_diario_retirado_van_por_el_conector_atom():
         with patch(
             "scraper.connectors.base.run_connector", return_value=SimpleNamespace(errores=0)
         ) as run_connector:
-            assert dispatch_retry(fuente, "fetch", "run-1") is True
+            assert dispatch_retry(fuente, "fetch") is True
         conector = run_connector.call_args.args[0]
         assert type(conector).__name__ == "PlacspAtomConnector"
         # Con el tope entero (35 min) el reintento se llevaría el step de cierre.
@@ -476,15 +476,15 @@ def test_dispatch_retry_sindicaciones_placsp(modulo):
 
     destino = f"scraper.connectors.{modulo}.ejecutar"
     with patch(destino, return_value=SimpleNamespace(errores=0)) as ejecutar:
-        assert dispatch_retry(modulo, "fetch", "run-1") is True
+        assert dispatch_retry(modulo, "fetch") is True
     ejecutar.assert_called_once_with()
     with patch(destino, return_value=SimpleNamespace(errores=2)):
-        assert dispatch_retry(modulo, "fetch", "run-1") is False
+        assert dispatch_retry(modulo, "fetch") is False
     # Fuente apagada (sin URL): no hay pasada que dé la entrada por buena.
     from scheduler.dlq_retry import FuenteApagadaError
 
     with patch(destino, return_value=None), pytest.raises(FuenteApagadaError):
-        dispatch_retry(modulo, "fetch", "run-1")
+        dispatch_retry(modulo, "fetch")
 
 
 def test_dispatch_retry_watched_awards_bulk_month():
@@ -501,7 +501,7 @@ def test_dispatch_retry_watched_awards_bulk_month():
             return_value=SimpleNamespace(fetch_failed=False, errores=3),
         ) as run_connector,
     ):
-        assert dispatch_retry("placsp_watched_company_awards_bulk_202601", "fetch", "r") is True
+        assert dispatch_retry("placsp_watched_company_awards_bulk_202601", "fetch") is True
 
     conector = run_connector.call_args.args[0]
     assert type(conector).__name__ == "PlacspWatchedCompanyAwardsBulkConnector"

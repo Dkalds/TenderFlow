@@ -50,19 +50,6 @@ describe("DataTable", () => {
     fireEvent.keyDown(header, { key: "Enter" });
     expect(header.getAttribute("aria-sort")).toBe("descending");
   });
-
-  it("applies getRowClassName and a custom className", () => {
-    const { container } = render(
-      <DataTable
-        columns={columns}
-        data={data}
-        className="tbl"
-        getRowClassName={(row) => (row.original.name === "Beta" ? "is-beta" : undefined)}
-      />,
-    );
-    expect(container.querySelector(".tbl")).not.toBeNull();
-    expect(container.querySelector(".is-beta")).not.toBeNull();
-  });
 });
 
 describe("IndicadorOrden", () => {

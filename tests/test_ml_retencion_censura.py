@@ -112,7 +112,7 @@ def test_un_par_con_la_ventana_abierta_no_entrena():
 
 def test_las_tasas_solo_cuentan_pares_cerrados_pero_los_resueltos_si_ven_los_abiertos():
     etiquetas = rl.etiquetas_por_segmento(_historico())
-    assert etiquetas.pares == 1
+    assert sum(n for _, n in etiquetas.conteos.values()) == 1
     assert etiquetas.con_sucesora == frozenset({"VIEJO", "RECIENTE"})
 
 

@@ -14,7 +14,6 @@ import { useFilterParams } from "@/lib/filters";
 import { buildExportUrl, triggerDownload } from "@/lib/export";
 
 interface ExportPopoverProps extends MontajeDiferido {
-  endpoint?: string;
   extraParams?: Record<string, string>;
   /**
    * Etiqueta del disparador. Por defecto «Exportar»; la barra de ámbito la
@@ -23,8 +22,6 @@ interface ExportPopoverProps extends MontajeDiferido {
    * distinguen.
    */
   label?: string;
-  /** Talla del disparador: `sm` (la de la consola, por defecto) o `default`. */
-  size?: "sm" | "default";
 }
 
 /**
@@ -32,13 +29,7 @@ interface ExportPopoverProps extends MontajeDiferido {
  * botón `outline` de la talla de la consola: mismo alto que el resto de la
  * barra en la que vive.
  */
-export function ExportPopover({
-  endpoint = "/api/v1/exports/download",
-  extraParams,
-  label = "Exportar",
-  size = "sm",
-  ...montaje
-}: ExportPopoverProps) {
+export function ExportPopover({ extraParams, label = "Exportar", ...montaje }: ExportPopoverProps) {
   const filterParams = useFilterParams();
   // El marco lo monta diferido (`components/layout/menus-diferidos.tsx`).
   const { disparador, abiertoAlMontar } = useMontajeDiferido(montaje);
@@ -46,13 +37,13 @@ export function ExportPopover({
   // `format` es el parámetro de la API, no la extensión: el Excel se pide como
   // `excel` y se recibe como `.xlsx`. Pedirlo como `xlsx` devolvía un 422.
   const handleExport = (format: "csv" | "excel") => {
-    const url = buildExportUrl(endpoint, format, filterParams, extraParams);
+    const url = buildExportUrl("/api/v1/exports/download", format, filterParams, extraParams);
     void triggerDownload(url);
   };
 
   return (
     <DropdownMenu defaultOpen={abiertoAlMontar}>
-      <DropdownMenuTrigger ref={disparador} className={buttonVariants({ variant: "outline", size })}>
+      <DropdownMenuTrigger ref={disparador} className={buttonVariants({ variant: "outline", size: "sm" })}>
         <Download aria-hidden="true" />
         {label}
       </DropdownMenuTrigger>

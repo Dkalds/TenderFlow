@@ -200,13 +200,4 @@ def _limpiar_miga(miga: Breadcrumb, _hint: BreadcrumbHint) -> Breadcrumb | None:
     return miga
 
 
-def set_user_context(user_id_hash: str, *, locale: str | None = None) -> None:
-    """Asocia el span/scope actual a un usuario opaco (hash)."""
-    try:
-        import sentry_sdk
-    except ImportError:
-        return
-    sentry_sdk.set_user({"id": user_id_hash, **({"locale": locale} if locale else {})})
-
-
-__all__ = ["configure_sentry", "set_user_context"]
+__all__ = ["configure_sentry"]

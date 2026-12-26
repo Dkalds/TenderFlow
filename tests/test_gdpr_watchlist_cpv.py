@@ -11,10 +11,10 @@ export y desaparecen tras anonimizar — no solo que la llamada no lanza.
 
 from __future__ import annotations
 
+from db.database import connect, now_utc_iso
 from db.repositories.base import rows_to_dicts
 from db.repositories.watchlist import WatchlistRepository
 from db.users import create_user
-from db.watchlist import WatchlistEntry, add_entry
 from shared.identity import user_key_from_email
 
 
@@ -24,14 +24,12 @@ def _seed(nombre: str) -> int:
         email=f"{nombre}@example.test",
         password_hash="test-hash",  # pragma: allowlist secret -- literal de test
     )
-    add_entry(
-        WatchlistEntry(
-            user_id=user_id,
-            cpv_prefix="72",
-            keyword="sap",
-            email="ana@example.com",
+    with connect() as c:
+        c.execute(
+            "INSERT INTO watchlist_cpv (user_key, cpv_prefix, keyword, email, user_id, created_at) "
+            "VALUES (clave_legada_de_usuario(%s), %s, %s, %s, %s, %s)",
+            (user_id, "72", "sap", "ana@example.com", user_id, now_utc_iso()),
         )
-    )
     return user_id
 
 

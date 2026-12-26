@@ -102,18 +102,6 @@ class ScoringSignalsHealth(BaseModel):
     perfil: str = Field(default="ok", description="ok | error")
     anulacion_organo: str = Field(default="ok", description="ok | apagada | error")
 
-    @property
-    def degradado(self) -> bool:
-        """True si alguna señal no está aportando lo que debería."""
-        return (
-            self.competencia != "ok"
-            or self.margen != "ok"
-            or self.senal_tecnica != "ok"
-            or self.perfil != "ok"
-            or self.anulacion_organo == "error"
-            or self.percentiles_fuente != "universo_vivo"
-        )
-
 
 class ScoringResult(BaseModel):
     """Combined scoring response."""

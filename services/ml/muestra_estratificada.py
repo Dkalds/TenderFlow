@@ -24,9 +24,6 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 
-#: Tamaño de la muestra estratificada que aprobó el propietario (spec §3.2, D3).
-MUESTRA_POR_DEFECTO = 4000
-
 #: Semilla fija de `md5(id_externo || semilla)`, el desempate determinista
 #: dentro de cada estrato en `TecnologiaPliegoRepository.
 #: list_muestra_pending_llm_signal`: con la misma semilla, relanzar el

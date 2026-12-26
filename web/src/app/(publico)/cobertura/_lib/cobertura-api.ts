@@ -39,7 +39,6 @@ import { origenApi } from "@/lib/runtime-config";
  */
 
 export type FuenteCobertura = Schemas["FuenteCobertura"];
-export type AmbitoFueraDeAlcance = Schemas["AmbitoFueraDeAlcance"];
 export type Cobertura = Schemas["Cobertura"];
 
 /** `activa | opcional | fuera_de_alcance`, tal como lo declara el esquema. */

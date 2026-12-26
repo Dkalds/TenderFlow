@@ -338,15 +338,12 @@ def test_las_features_nuevas_estan_en_el_contrato_del_modelo() -> None:
     from services.ml.features import (
         CATEGORICAL_COLUMNS,
         FEATURE_COLUMNS,
-        FEATURES_PENDIENTES_COBERTURA,
         _features_estaticas,
     )
 
     assert {"procedimiento", "tramitacion", "peso_precio_pct"} <= set(FEATURE_COLUMNS)
     assert {"procedimiento", "tramitacion"} <= set(CATEGORICAL_COLUMNS)
     assert "peso_precio_pct" not in CATEGORICAL_COLUMNS
-    assert FEATURES_PENDIENTES_COBERTURA == ()
-    assert not set(FEATURES_PENDIENTES_COBERTURA) & set(FEATURE_COLUMNS)
 
     estaticas = _features_estaticas(
         {

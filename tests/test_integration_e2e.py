@@ -337,7 +337,8 @@ class TestE2EKpiPrecompute:
         db_mod.upsert_licitaciones(licitaciones)
 
         # Ejecutar pre-cálculo
-        from scheduler.kpi_precompute import get_all_latest, run_kpi_precompute
+        from db.kpi_precompute import get_all_latest
+        from scheduler.kpi_precompute import run_kpi_precompute
 
         result = run_kpi_precompute()
         assert result["n_metricas"] > 0

@@ -1,10 +1,9 @@
 """Lecturas de los monitores del scheduler sobre ``licitaciones`` y ``adjudicaciones``.
 
 Las consultas de ``scheduler/anomaly_alerts.py`` (importe anómalo, baja
-temeraria, spike de publicaciones), ``scheduler/concept_drift.py`` (textos
-recientes) y la deriva de ``ml_proba`` de ``scheduler/drift_report.py``. El
-cálculo (medias, umbrales, tests estadísticos) se queda en el scheduler; aquí
-solo el SQL (ADR-022).
+temeraria, spike de publicaciones) y la deriva de ``ml_proba`` de
+``scheduler/drift_report.py``. El cálculo (medias, umbrales, tests
+estadísticos) se queda en el scheduler; aquí solo el SQL (ADR-022).
 
 Abren conexión de escritura (``connect``) como hacían en el scheduler, salvo
 la deriva de ``ml_proba``, que ya leía por ``connect_read``.
@@ -66,23 +65,6 @@ def publicadas_en_los_ultimos_dias(dias: int) -> int:
             (dias,),
         ).fetchone()
     return int(fila[0] or 0)
-
-
-def textos_recientes(desde_iso: str) -> list[tuple[str | None, str | None]]:
-    """``(titulo, descripcion)`` publicadas desde ``desde_iso``, sin el universo CPV sin señal.
-
-    Fuera el universo CPV sin señal (``cpv_ti_universe``): el detector de
-    deriva busca términos emergentes entre lo que el diccionario ya acepta, y
-    meter todo el CPV 48/72 sólo lo llenaría de vocabulario genérico de TI
-    («mantenimiento», «licencias») que no es deriva.
-    """
-    with connect() as c:
-        filas = c.execute(
-            "SELECT titulo, descripcion FROM licitaciones WHERE fecha_publicacion >= %s "
-            "AND COALESCE(inclusion_reason, '') <> 'cpv_ti_universe'",
-            (desde_iso,),
-        ).fetchall()
-    return [(row[0], row[1]) for row in filas]
 
 
 def ml_proba_por_ventana(reciente_desde: str, previa_desde: str) -> tuple[list[float], list[float]]:

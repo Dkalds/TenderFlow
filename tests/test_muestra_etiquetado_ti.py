@@ -53,7 +53,8 @@ def test_registro_sale_sin_etiqueta() -> None:
     assert registro["es_ti"] is None
     assert registro["tecnologia"] is None
     assert registro["tecnologias_secundarias"] == []
-    assert set(mod.CAMPOS_ETIQUETA) <= set(registro)
+    campos = {"es_ti", "tecnologia", "tecnologias_secundarias", "nota", "etiquetado_por"}
+    assert campos <= set(registro)
     # Ni la etiqueta de las reglas ni la probabilidad del modelo: se etiqueta leyendo.
     assert "tecnologia_reglas" not in registro and "ml_proba" not in registro
 

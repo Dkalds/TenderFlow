@@ -49,8 +49,6 @@ const COMMENTS_REFETCH_MS = 20_000;
  */
 export const COMMENTS_PAGE_SIZE = 200;
 
-export { pursuitCommentKeys } from "@/lib/query-keys";
-
 export interface AddPursuitCommentInput extends PursuitCommentCreate {
   /**
    * Clave de idempotencia del envío. La genera el compositor al empezar un
@@ -80,10 +78,7 @@ function threadUrl(
  * `usePursuit`. No saberla todavía sí la desactiva, también igual que allí: el
  * hilo de un expediente del equipo no existe en la personal.
  */
-export function usePursuitComments(
-  pursuitId: number | string | null,
-  options: { enabled?: boolean } = {},
-) {
+export function usePursuitComments(pursuitId: number | string | null) {
   const organizationId = useActiveOrganizationId();
   return useQuery({
     queryKey: [...pursuitCommentKeys.thread(pursuitId ?? ""), organizationId],
@@ -92,7 +87,7 @@ export function usePursuitComments(
         threadUrl(pursuitId!, organizationId, { limit: COMMENTS_PAGE_SIZE }),
         { signal },
       ),
-    enabled: pursuitId != null && (options.enabled ?? true) && organizacionResuelta(organizationId),
+    enabled: pursuitId != null && organizacionResuelta(organizationId),
     refetchInterval: COMMENTS_REFETCH_MS,
     staleTime: 5_000,
     meta: META_ERROR_EN_LINEA,

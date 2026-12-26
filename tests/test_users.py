@@ -99,7 +99,7 @@ class TestDeactivateUser:
             oauth_provider="google",
             oauth_sub="sub_del2",
         )
-        log_access(auth_method="google", user_id=uid, email="todelete2@example.com")
+        log_access(auth_method="google", user_id=uid)
         deactivate_user(uid)
 
         # access_log se conserva tras soft-delete
@@ -129,7 +129,7 @@ class TestAnonymizeUser:
             oauth_sub="sub_anon",
             display_name="Anon User",
         )
-        log_access(auth_method="google", user_id=uid, email="anon@example.com")
+        log_access(auth_method="google", user_id=uid)
 
         anonymize_user(uid)
 
@@ -157,7 +157,7 @@ class TestAnonymizeUser:
             oauth_provider="google",
             oauth_sub="sub_audit",
         )
-        log_access(auth_method="google", user_id=uid, email="audit@example.com")
+        log_access(auth_method="google", user_id=uid)
         anonymize_user(uid)
 
         with db_mod.connect() as c:
@@ -273,34 +273,30 @@ def test_existing_email_links_oauth(tmp_db):
 
 
 def test_watchlist_with_user_id(tmp_db):
-    """Las entradas de watchlist se pueden vincular a un user_id."""
+    """Quien lee por la clave literal, como el job de instancia, ve la fila del usuario.
+
+    La columna ``user_key`` la deriva la base del correo (v181).
+    """
     import db.users as users_mod
     import db.watchlist as wl_mod
+    from db.database import connect, now_utc_iso
+    from shared.identity import user_key_from_email
 
     uid = users_mod.get_or_create_oauth_user(
         email="wl@example.com",
         oauth_provider="google",
         oauth_sub="sub_wl",
     )
-    entry = wl_mod.WatchlistEntry(
-        user_id=uid,
-        cpv_prefix="72",
-        keyword="sap",
-    )
-    wl_mod.add_entry(entry)
+    with connect() as c:
+        c.execute(
+            "INSERT INTO watchlist_cpv (user_key, cpv_prefix, keyword, user_id, created_at) "
+            "VALUES (clave_legada_de_usuario(%s), %s, %s, %s, %s)",
+            (uid, "72", "sap", uid, now_utc_iso()),
+        )
 
-    # Buscar por user_id
-    items = wl_mod.list_entries(uid)
-    assert len(items) == 1
-    assert items[0]["user_id"] == uid
-    assert items[0]["cpv_prefix"] == "72"
+    items = wl_mod.list_entries_por_clave(user_key_from_email("wl@example.com", uid))
 
-    # La columna user_key la deriva la base del correo (v181): quien lee por la
-    # clave literal, como el job de instancia, encuentra la misma fila.
-    from shared.identity import user_key_from_email
-
-    items2 = wl_mod.list_entries_por_clave(user_key_from_email("wl@example.com", uid))
-    assert [i["id"] for i in items2] == [items[0]["id"]]
+    assert [(i["cpv_prefix"], i["keyword"]) for i in items] == [("72", "sap")]
 
 
 def test_log_access_oauth(tmp_db):
@@ -312,7 +308,7 @@ def test_log_access_oauth(tmp_db):
         oauth_provider="google",
         oauth_sub="sub_log",
     )
-    users_mod.log_access(auth_method="oauth", user_id=uid, email="log@example.com")
+    users_mod.log_access(auth_method="oauth", user_id=uid)
 
     from db.database import connect
 

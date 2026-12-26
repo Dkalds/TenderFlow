@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel
 
 from shared.dto.primitivas import PgDateTime
 
@@ -100,24 +100,6 @@ class FollowsResult(BaseModel):
 
     items: list[FollowItem]
     total: int
-
-
-class WatchlistEntry(BaseModel):
-    """Entrada de la watchlist de un usuario.
-
-    Contrato compartido entre `services/watchlist.py`, `api/routes/watchlist_feed.py`
-    y las vistas de watchlist de la aplicación.
-    """
-
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int | None = None
-    user_id: str
-    licitacion_id: str
-    note: str | None = Field(default=None, max_length=2000)
-    pinned: bool = False
-    created_at: PgDateTime | None = None
-    updated_at: PgDateTime | None = None
 
 
 # ── ANCLA S4 — eventos, webhooks y reglas de watchlist ─────────────────────

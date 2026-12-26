@@ -295,7 +295,7 @@ def test_el_dispatch_de_la_dlq_reprocesa_meses_por_el_conector() -> None:
             return_value=_resultado_falso("bulk_202601"),
         ) as runner,
     ):
-        assert dispatch_retry("bulk_202601", "download", "run-1") is True
+        assert dispatch_retry("bulk_202601", "download") is True
 
     assert construidos == [(2026, 1)]
     runner.assert_called_once()
@@ -315,4 +315,4 @@ def test_el_dispatch_de_la_dlq_falla_si_el_fetch_del_mes_falla() -> None:
         patch("scraper.connectors.placsp.PlacspBulkConnector", _FakeBulkConnector),
         patch("scraper.connectors.base.run_connector", return_value=fallido),
     ):
-        assert dispatch_retry("bulk_202601", "download", "run-1") is False
+        assert dispatch_retry("bulk_202601", "download") is False

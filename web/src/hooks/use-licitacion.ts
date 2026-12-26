@@ -27,7 +27,7 @@ import type {
 import { licitacionKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-export { licitacionKeys } from "@/lib/query-keys";
+const LIMITE_SIMILARES = 5;
 
 export function useLicitacion(id: string | null) {
   return useQuery({
@@ -66,13 +66,14 @@ export function useFichasLicitacion(ids: readonly string[]) {
  * ése ya lo enseña la competencia esperada como incumbente; aquí se usan los
  * parecidos, con el `metodo` y el `n` que dicen cómo leerlos.
  */
-export function useSimilares(id: string | null, limite = 5) {
+export function useSimilares(id: string | null) {
   return useQuery({
-    queryKey: licitacionKeys.similares(id ?? "", limite),
+    queryKey: licitacionKeys.similares(id ?? "", LIMITE_SIMILARES),
     queryFn: ({ signal }) =>
-      fetchWithAuth<SimilaresResult>(`/api/v1/licitaciones/${encodeURIComponent(id!)}/similares?limit=${limite}`, {
-        signal,
-      }),
+      fetchWithAuth<SimilaresResult>(
+        `/api/v1/licitaciones/${encodeURIComponent(id!)}/similares?limit=${LIMITE_SIMILARES}`,
+        { signal },
+      ),
     enabled: Boolean(id),
     staleTime: 5 * 60 * 1000,
     meta: META_ERROR_EN_LINEA,

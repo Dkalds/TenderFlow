@@ -35,9 +35,6 @@ export const SEED_LICITACION = {
   tituloRadar: "Implantación de sistema ERP para gestión municipal",
 } as const;
 
-/** Número de licitaciones que siembra `scripts/seed_dev.py`. */
-export const SEED_TOTAL_LICITACIONES = 15;
-
 /** Prefijo común a las 15 licitaciones sembradas. */
 export const SEED_PREFIX = "SEED-2026-";
 

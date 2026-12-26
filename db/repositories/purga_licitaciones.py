@@ -29,12 +29,9 @@ from typing import TYPE_CHECKING, TypedDict
 
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
-from observability.logging import get_logger
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
-
-log = get_logger(__name__)
 
 
 class FilaPurga(TypedDict):

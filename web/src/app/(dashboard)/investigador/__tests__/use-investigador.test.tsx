@@ -392,7 +392,7 @@ describe("el asistente", () => {
     await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
     const estado = useAsistente.getState();
     expect(estado.abierto).toBe(true);
-    expect(pedido()).toMatchObject({ tipo: "pregunta", texto: "¿Qué es un PCAP?", nueva: true });
+    expect(pedido()).toMatchObject({ texto: "¿Qué es un PCAP?", nueva: true });
     expect(estado.contexto).toEqual({ expedientes: [], origen: "investigador" });
     expect(estado.opciones).toEqual({ model: undefined, topK: 10, extras: {} });
   });

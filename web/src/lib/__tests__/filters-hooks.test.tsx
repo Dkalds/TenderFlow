@@ -32,8 +32,7 @@ afterEach(() => {
 
 const FULL_URL =
   "?q=obras&estado=PUB,ADJ&ccaa=MD&tecnologia=IA&importe_min=1000" +
-  "&comparar=true&fecha_desde=2024-01-01&fecha_hasta=2024-12-31" +
-  "&rango_b_desde=2023-01-01&rango_b_hasta=2023-12-31";
+  "&fecha_desde=2024-01-01&fecha_hasta=2024-12-31";
 
 describe("useFilters", () => {
   it("reads and derives all filter values from the URL", () => {
@@ -45,9 +44,7 @@ describe("useFilters", () => {
     expect(result.current.ccaas).toEqual(["MD"]);
     expect(result.current.tecnologias).toEqual(["IA"]);
     expect(result.current.importeMin).toBe(1000);
-    expect(result.current.comparar).toBe(true);
     expect(result.current.rango).toEqual({ desde: "2024-01-01", hasta: "2024-12-31" });
-    expect(result.current.rangoB).toEqual({ desde: "2023-01-01", hasta: "2023-12-31" });
   });
 
   it("defaults to empty values when the URL has no filters", () => {
@@ -57,7 +54,6 @@ describe("useFilters", () => {
     expect(result.current.q).toBe("");
     expect(result.current.estados).toEqual([]);
     expect(result.current.importeMin).toBeNull();
-    expect(result.current.comparar).toBe(false);
     expect(result.current.rango).toEqual({ desde: null, hasta: null });
   });
 });
@@ -121,11 +117,8 @@ describe("useFilters setters", () => {
       result.current.setTecnologias(["IA"]);
       result.current.setImporteMin(5000);
       result.current.setImporteMin(null);
-      result.current.setComparar(true);
-      result.current.setComparar(false);
       result.current.setRango({ desde: "2024-01-01", hasta: "2024-02-01" });
       result.current.setRango({ desde: null, hasta: null });
-      result.current.setRangoB({ desde: "2023-01-01", hasta: null });
       result.current.resetFilters();
     });
     await waitFor(() => expect(onUrlUpdate).toHaveBeenCalled());

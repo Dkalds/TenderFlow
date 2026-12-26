@@ -18,9 +18,9 @@ Cobertura, en cuatro capas independientes para que un fallo diga *dónde*:
   1. ``normalize_company`` traducido a SQL (acentos + sufijos societarios).
   2. ``normalize_nif`` traducido a SQL.
   3. tokens + componentes conexos, alimentados con un ``base`` literal.
-  4. la consulta entera contra ``adjudicaciones`` reales.
-El camino cableado lo cubren ``tests/test_analytics_competitors.py`` y
-``tests/test_analytics_competitors_sql_filters.py``.
+  4. el camino cableado entero (``_prepare_company_identity``), que cubren
+     además ``tests/test_analytics_competitors.py`` y
+     ``tests/test_analytics_competitors_sql_filters.py``.
 """
 
 from __future__ import annotations
@@ -313,53 +313,18 @@ def test_componentes_sql_reparten_como_el_union_find(escenario: str):
     assert _sql_particion(_ESCENARIOS[escenario]) == _ESPERADO[escenario]
 
 
-# ── 4. La consulta entera contra tablas reales ───────────────────────────────
-
-
-def _insertar(lic_id: str, nombre: str, nif: str | None) -> None:
-    from db.upsert import (
-        Adjudicacion,
-        Licitacion,
-        replace_adjudicaciones_batch,
-        upsert_licitaciones,
-    )
-
-    upsert_licitaciones([Licitacion(id_externo=lic_id, titulo=f"Contrato {lic_id}")])
-    adj = Adjudicacion(licitacion_id=lic_id, nombre=nombre, nif=nif, importe_adjudicado=1000.0)
-    _total, _dropped, failed = replace_adjudicaciones_batch({lic_id: [adj]})
-    assert failed == 0
-
+# ── 4. El camino cableado entero ─────────────────────────────────────────────
 
 _FILAS_E2E = (
-    ("CI-1", "INDRA SISTEMAS, S.A.", "A-28599033"),
-    ("CI-2", "MINSAIT BUSINESS CONSULTING, S.L.", "A28599033"),
-    ("CI-3", "Empresa Norte, S.L.", "N/A"),
-    ("CI-4", "Empresa Sur, S.L.", "N/A"),
+    ("INDRA SISTEMAS, S.A.", "A-28599033"),
+    ("MINSAIT BUSINESS CONSULTING, S.L.", "A28599033"),
+    ("Empresa Norte, S.L.", "N/A"),
+    ("Empresa Sur, S.L.", "N/A"),
 )
 
 
-def test_consulta_completa_reparte_como_prepare_company_identity(tmp_db):
-    from db.repositories.competitor_identity import load_competitor_identity
-    from services.analytics.competitors import _INVALID_NIF_KEYS
+def test_prepare_company_identity_une_por_nif_y_no_por_placeholder(tmp_db):
+    filas = [{"nombre": nombre, "nif": nif} for nombre, nif in _FILAS_E2E]
+    obtenido = _particion(_prepare_company_identity(pd.DataFrame(filas))[_GROUP_KEY].tolist())
 
-    for lic_id, nombre, nif in _FILAS_E2E:
-        _insertar(lic_id, nombre, nif)
-
-    filas = [{"nombre": nombre, "nif": nif} for _lic, nombre, nif in _FILAS_E2E]
-    esperado = _particion(_prepare_company_identity(pd.DataFrame(filas))[_GROUP_KEY].tolist())
-
-    sql_rows = load_competitor_identity(
-        placeholder_nifs=sorted(_INVALID_NIF_KEYS),
-        curated_groups={nif: key for nif, (key, _n) in _CURATED_GROUPS_BY_NIF.items()},
-    )
-    with connect_read() as c:
-        orden = {
-            int(row[0]): str(row[1])
-            for row in c.execute("SELECT id, licitacion_id FROM adjudicaciones").fetchall()
-        }
-    por_licitacion = {orden[int(r["row_id"])]: r["grupo_key"] for r in sql_rows}
-    obtenido = _particion([por_licitacion[lic_id] for lic_id, _n, _nif in _FILAS_E2E])
-
-    assert obtenido == esperado
-    # Y la propiedad de negocio, explícita: se unen por NIF, no por placeholder.
-    assert obtenido == frozenset({frozenset({0, 1}), frozenset({2}), frozenset({3})})
+    assert obtenido == _grupos({0, 1}, {2}, {3})

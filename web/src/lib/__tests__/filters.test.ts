@@ -251,9 +251,10 @@ const AMBITO_COMPLETO = (filtros: FiltersState): void => {
   filtros.setTecnologias(["IA", "Cloud"]);
   filtros.setImporteMin(150_000);
   filtros.setSoloAbiertas(true);
-  filtros.setComparar(true);
+  filtros.setProcedimientos(["1", "9"]);
+  filtros.setProvincias(["Madrid", "Toledo"]);
+  filtros.setImporteMax(900_000);
   filtros.setRango({ desde: "2026-01-01", hasta: "2026-06-30" });
-  filtros.setRangoB({ desde: "2025-01-01", hasta: "2025-06-30" });
 };
 
 describe("useFilters · ida y vuelta por la URL", () => {
@@ -267,9 +268,10 @@ describe("useFilters · ida y vuelta por la URL", () => {
     expect(vuelta.tecnologias).toEqual(["IA", "Cloud"]);
     expect(vuelta.importeMin).toBe(150_000);
     expect(vuelta.soloAbiertas).toBe(true);
-    expect(vuelta.comparar).toBe(true);
+    expect(vuelta.procedimientos).toEqual(["1", "9"]);
+    expect(vuelta.provincias).toEqual(["Madrid", "Toledo"]);
+    expect(vuelta.importeMax).toBe(900_000);
     expect(vuelta.rango).toEqual({ desde: "2026-01-01", hasta: "2026-06-30" });
-    expect(vuelta.rangoB).toEqual({ desde: "2025-01-01", hasta: "2025-06-30" });
   });
 
   it("un importe mínimo de 0 sobrevive y no se lee como «sin importe»", async () => {

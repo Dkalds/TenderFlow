@@ -18,7 +18,7 @@ import { KICKER, TITULO_PAGINA } from "./piel-publica";
  * y es la página que reparte autoridad hacia las fichas individuales.
  *
  * El segmento es un **slug** y la traducción al valor real de la columna la
- * hace Postgres (`_CCAA_SLUG_SQL` en `db/repositories/publico.py`). Aquí no hay
+ * hace Postgres (`_ccaa_slug_sql` en `db/repositories/publico.py`). Aquí no hay
  * tabla de nombres: el invariante 3 de `web/AGENTS.md` prohíbe hardcodear en el
  * cliente listas que el backend debe proveer, y una tabla escrita a mano
  * divergiría en cuanto la fuente publicara una grafía nueva.

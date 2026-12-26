@@ -7,28 +7,6 @@ import warnings
 import pytest
 
 # ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def make_settings(**kwargs):
-    """Instancia Settings con overrides de env vars."""
-    import os
-    from unittest.mock import patch
-
-    env = {
-        "ENV": "dev",
-        "SIGNING_KEY": "",
-        "API_HMAC_SECRET": "",
-        **kwargs,
-    }
-    with patch.dict(os.environ, env, clear=False):
-        import config.settings as _mod
-
-        return _mod.Settings(**kwargs)
-
-
-# ---------------------------------------------------------------------------
 # Valores por defecto y tipos básicos
 # ---------------------------------------------------------------------------
 

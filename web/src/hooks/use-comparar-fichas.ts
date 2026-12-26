@@ -6,7 +6,7 @@ import type { CeldaComparacion, ComparacionFichas, FilaComparacion } from "@/lib
 import { comparacionKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-export type { CeldaComparacion, ComparacionFichas, FilaComparacion };
+export type { CeldaComparacion, FilaComparacion };
 
 /** Tope de la API (`MAX_EXPEDIENTES_COMPARAR`): tres columnas se leen, cuatro no. */
 export const MAX_COMPARAR = 3;

@@ -250,7 +250,6 @@ from shared.dto.pursuits import (
 from shared.dto.watchlist import (
     FollowItem,
     FollowsResult,
-    WatchlistEntry,
     WatchlistFavoriteCreated,
     WatchlistFavoriteItem,
     WatchlistFavoritesResult,
@@ -440,7 +439,6 @@ __all__ = [
     "VencimientoCuenta",
     "VigenciaDocumento",
     "VigenciaMarco",
-    "WatchlistEntry",
     "WatchlistFavoriteCreated",
     "WatchlistFavoriteItem",
     "WatchlistFavoritesResult",

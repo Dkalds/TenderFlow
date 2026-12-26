@@ -56,7 +56,6 @@ describe("lib/procedimientos", () => {
     expect(glosarioDeCodigo("procedimiento", abierto)).toEqual({
       termino: "Abierto",
       definicion: "Cualquier empresa puede presentar oferta.",
-      ancla: "procedimientos",
     });
   });
 });

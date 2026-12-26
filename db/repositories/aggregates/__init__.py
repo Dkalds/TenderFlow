@@ -71,69 +71,21 @@ no surtir efecto.
 
 from __future__ import annotations
 
-from db.repositories.aggregates.calidad_forecast import (
-    AdjudicacionForecastFila,
-    CalidadForecastMixin,
-    ClusteringFila,
-    CompletitudGlobal,
-    CompletitudMesFila,
-    PublicacionesMesFila,
-    RetenderingFila,
-    SerieMensualFila,
-)
+from db.repositories.aggregates.calidad_forecast import CalidadForecastMixin
 from db.repositories.aggregates.filtros import (
     LicitacionesFilters,
     build_licitaciones_where,
 )
 from db.repositories.aggregates.geografia_tendencias import (
-    CcaaImporteFila,
-    CpvImporteTotalFila,
-    CpvMesFila,
     DiaImporteFila,
     GeografiaTendenciasMixin,
-    MesEstadoFila,
-    ProvinciaImporteFila,
 )
-from db.repositories.aggregates.organos import (
-    OrganoRankingFila,
-    OrganosMixin,
-    TreemapFila,
-)
-from db.repositories.aggregates.overview import (
-    CcaaConteoFila,
-    EstadoConteoFila,
-    KpisOverview,
-    MesImporteFila,
-    OrganoTopFila,
-    OverviewMixin,
-    ParaHoy,
-)
-from db.repositories.aggregates.proyectos import (
-    CpvConteoFila,
-    ProyectosMixin,
-    TipoContratoFila,
-    TipoEstadoConteoFila,
-)
-from db.repositories.aggregates.resumen import (
-    NovedadFila,
-    ResumenMixin,
-    TimelineItemFila,
-    TipoEstadoValorFila,
-    TopLicitacionFila,
-)
-from db.repositories.aggregates.scoring import (
-    CompetenciaCpv4Fila,
-    OrganoLicitacionFila,
-    ScoringMixin,
-)
-from db.repositories.aggregates.tecnologias import (
-    TecnologiaCcaaFila,
-    TecnologiaEntradaFila,
-    TecnologiaItemFila,
-    TecnologiaMesFila,
-    TecnologiaOrganoFila,
-    TecnologiasMixin,
-)
+from db.repositories.aggregates.organos import OrganosMixin
+from db.repositories.aggregates.overview import OverviewMixin
+from db.repositories.aggregates.proyectos import ProyectosMixin
+from db.repositories.aggregates.resumen import ResumenMixin
+from db.repositories.aggregates.scoring import OrganoLicitacionFila, ScoringMixin
+from db.repositories.aggregates.tecnologias import TecnologiaEntradaFila, TecnologiasMixin
 
 
 class AggregateRepository(
@@ -150,42 +102,10 @@ class AggregateRepository(
 
 
 __all__ = [
-    "AdjudicacionForecastFila",
     "AggregateRepository",
-    "CcaaConteoFila",
-    "CcaaImporteFila",
-    "ClusteringFila",
-    "CompetenciaCpv4Fila",
-    "CompletitudGlobal",
-    "CompletitudMesFila",
-    "CpvConteoFila",
-    "CpvImporteTotalFila",
-    "CpvMesFila",
     "DiaImporteFila",
-    "EstadoConteoFila",
-    "KpisOverview",
     "LicitacionesFilters",
-    "MesEstadoFila",
-    "MesImporteFila",
-    "NovedadFila",
     "OrganoLicitacionFila",
-    "OrganoRankingFila",
-    "OrganoTopFila",
-    "ParaHoy",
-    "ProvinciaImporteFila",
-    "PublicacionesMesFila",
-    "RetenderingFila",
-    "SerieMensualFila",
-    "TecnologiaCcaaFila",
     "TecnologiaEntradaFila",
-    "TecnologiaItemFila",
-    "TecnologiaMesFila",
-    "TecnologiaOrganoFila",
-    "TimelineItemFila",
-    "TipoContratoFila",
-    "TipoEstadoConteoFila",
-    "TipoEstadoValorFila",
-    "TopLicitacionFila",
-    "TreemapFila",
     "build_licitaciones_where",
 ]

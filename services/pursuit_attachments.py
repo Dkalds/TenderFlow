@@ -72,15 +72,13 @@ class IndexadoNoDisponible(AttachmentError):
 #: en `v127`, a propósito: una ruta nueva que olvide validar choca con la base.
 MAX_BYTES: Final = 25 * 1024 * 1024
 
-#: Tope por organización **por defecto**. Sin él, el coste del bucket lo fija un
-#: cliente. Se mide con `PursuitAttachmentsRepository.ocupacion`, que es una
-#: fila, no un listado del bucket. El vigente lo da
-#: :func:`max_bytes_por_organizacion`.
-MAX_BYTES_POR_ORGANIZACION: Final = 2 * 1024 * 1024 * 1024
-
 
 def max_bytes_por_organizacion() -> int:
     """Cuota de adjuntos por organización (``PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION``).
+
+    Sin ella, el coste del bucket lo fija un cliente. Se mide con
+    `PursuitAttachmentsRepository.ocupacion`, que es una fila, no un listado del
+    bucket.
 
     Configurable porque cuánto se ofrece es una decisión del propietario que
     sigue abierta (backlog, flecos de `funcionalidades-2026-10`); el valor por

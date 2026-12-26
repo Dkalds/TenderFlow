@@ -35,15 +35,8 @@ export type ModificacionPublicada = Schemas["ModificacionPublicada"];
 export type CosteDeContrato = Schemas["CosteDeContrato"];
 export type NovedadesDeFicha = Schemas["NovedadesDeFicha"];
 export type TrendPoint = Schemas["TrendPoint"];
-export type TrendsResult = Schemas["TrendsResult"];
 export type HistogramBin = Schemas["HistogramBin"];
-export type ResumenHoyResult = Schemas["ResumenHoyResult"];
-export type ResumenNovedadesResult = Schemas["ResumenNovedadesResult"];
-export type TimelineScatterResult = Schemas["TimelineScatterResult"];
 export type CalibracionBajaDTO = Schemas["CalibracionBajaDTO"];
-export type NotificationsResult = Schemas["NotificationsResult"];
-export type AlertItem = Schemas["AlertItem"];
-export type EventosFeedResult = Schemas["EventosFeedResult"];
 
 // Renovaciones — primera ola del tipado del contrato (ADR/backlog H2).
 // Estas páginas declaraban la forma a mano porque la ruta devolvía
@@ -67,8 +60,6 @@ export type CompetenciaEsperada = Schemas["CompetenciaEsperada"];
 export type RivalEsperado = Schemas["Rival"];
 export type OfertasSegmento = Schemas["OfertasSegmento"];
 
-export type EmpresaDetail = Schemas["EmpresaDetail"];
-export type EmpresasStats = Schemas["EmpresasStats"];
 export type MetaFilters = Schemas["MetaFilters"];
 
 // Superficies que los hooks declaraban a mano con su propia `interface`. Un
@@ -77,15 +68,12 @@ export type MetaFilters = Schemas["MetaFilters"];
 // backlog). Derivarlos del esquema hace que `npm run typecheck` delate la
 // divergencia en vez de la UI.
 export type SourceFreshness = Schemas["SourceFreshness"];
-export type SourceFreshnessResult = Schemas["SourceFreshnessResult"];
 export type PriceScenariosResult = Schemas["PriceScenariosResult"];
 export type PriceScenario = Schemas["PriceScenario"];
-export type HistoricalDistribution = Schemas["HistoricalDistribution"];
 export type OrganizationSummary = Schemas["OrganizationSummary"];
 export type OrganizationMembershipOut = Schemas["OrganizationMembershipOut"];
 export type OrganizationMemberInvite = Schemas["OrganizationMemberInvite"];
 export type OrganizationMembershipUpsert = Schemas["OrganizationMembershipUpsert"];
-export type AskModelInfo = Schemas["AskModelInfo"];
 export type TenderFactSheet = Schemas["TenderFactSheet"];
 export type TenderFactSheetRecord = Schemas["TenderFactSheetRecord"];
 export type EvidenceRef = Schemas["EvidenceRef"];
@@ -119,7 +107,6 @@ export type PrediccionBajaResult = Schemas["PrediccionBajaResult"];
 // esta capa: una regeneración que renombre un schema rompía los imports en
 // cada hook en vez de en este único fichero.
 export type PursuitDetail = Schemas["PursuitDetail"];
-export type PursuitListResponse = Schemas["PursuitListResponse"];
 export type PursuitMetrics = Schemas["PursuitMetrics"];
 export type PursuitCreate = Schemas["PursuitCreate"];
 export type PursuitUpdate = Schemas["PursuitUpdate"];
@@ -181,13 +168,10 @@ export type NotificationPreferencesResult = Schemas["NotificationPreferencesResu
 // guion de la oferta técnica (F2.6), comparador de fichas (F2.8) y reporte de
 // un dato incorrecto (F6.2).
 export type SimulacionPrecio = Schemas["SimulacionPrecio"];
-export type EscenarioPuntos = Schemas["EscenarioPuntos"];
 export type PaginaDocumento = Schemas["PaginaDocumento"];
 export type GuionOferta = Schemas["GuionOferta"];
 /** F4.3 — resultado de «preparar renovación» sobre un contrato en cartera. */
 export type RenovacionPreparada = Schemas["RenovacionPreparada"];
-export type GuionCriterio = Schemas["GuionCriterio"];
-export type PuntoGuion = Schemas["PuntoGuion"];
 /** Extracto literal de un documento que la organización permitió citar (ADR-040). */
 export type CitaOrganizacion = Schemas["CitaOrganizacion"];
 export type ComparacionFichas = Schemas["ComparacionFichas"];
@@ -212,9 +196,7 @@ export type OpcionesCorpus = FiltrosCorpus &
   Partial<Pick<Schemas["AskRequest"], "interpretar"> & Pick<Schemas["SemanticSearchRequest"], "interpretar">>;
 
 // Búsqueda del Investigador (`POST /search/semantic`).
-export type SemanticSearchRequest = Schemas["SemanticSearchRequest"];
 export type SemanticSearchResponse = Schemas["SemanticSearchResponse"];
 export type SemanticHit = Schemas["SemanticHit"];
 export type Interpretacion = Schemas["Interpretacion"];
 export type TramoTexto = Schemas["TramoTexto"];
-export type PasajePliego = Schemas["PasajePliego"];

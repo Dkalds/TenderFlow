@@ -40,7 +40,7 @@ export function hayRegla(reglas: readonly unknown[]): boolean {
   return reglas.length > 0;
 }
 
-/** El total lo cuenta el backend (`PursuitListResponse.total`), no el frontend. */
+/** El total lo cuenta el backend (`total` de `GET /pursuits`), no el frontend. */
 export function tienePursuits(listado: { total: number }): boolean {
   return listado.total > 0;
 }

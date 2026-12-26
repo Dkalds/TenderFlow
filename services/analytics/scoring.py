@@ -54,9 +54,6 @@ from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from observability.logging import get_logger
 from services.ambito_mercado import AmbitoMercado, resolver_ambito
 from services.analytics._scoring_core import (
-    _SUMA_COMPENSADA as _SUMA_COMPENSADA,
-)
-from services.analytics._scoring_core import (
     ANULACION_MINIMO_EXPEDIENTES as ANULACION_MINIMO_EXPEDIENTES,
 )
 from services.analytics._scoring_core import (
@@ -75,37 +72,10 @@ from services.analytics._scoring_core import (
     _acotar_01 as _acotar_01,
 )
 from services.analytics._scoring_core import (
-    _baja_esperada as _baja_esperada,
-)
-from services.analytics._scoring_core import (
     _band as _band,
 )
 from services.analytics._scoring_core import (
-    _Bools as _Bools,
-)
-from services.analytics._scoring_core import (
-    _columna_float as _columna_float,
-)
-from services.analytics._scoring_core import (
-    _dias_hasta_limite as _dias_hasta_limite,
-)
-from services.analytics._scoring_core import (
     _effective_weights as _effective_weights,
-)
-from services.analytics._scoring_core import (
-    _Floats as _Floats,
-)
-from services.analytics._scoring_core import (
-    _media_ofertas as _media_ofertas,
-)
-from services.analytics._scoring_core import (
-    _opcionales as _opcionales,
-)
-from services.analytics._scoring_core import (
-    _organo_anula as _organo_anula,
-)
-from services.analytics._scoring_core import (
-    _Puntuaciones as _Puntuaciones,
 )
 from services.analytics._scoring_core import (
     _puntuar as _puntuar,
@@ -124,9 +94,6 @@ from services.analytics._scoring_core import (
 )
 from services.analytics._scoring_core import (
     _sumar_como_python as _sumar_como_python,
-)
-from services.analytics._scoring_core import (
-    _valores as _valores,
 )
 from services.analytics._scoring_core import (
     tasa_anulacion as tasa_anulacion,
@@ -162,14 +129,11 @@ from services.analytics.scoring_signals import (
     load_importe_percentiles,
     load_margen_stats,
 )
-from shared.cpv import cpv4
 from shared.dto import OrganizationSettings
 
 log = get_logger(__name__)
 
 _repo = AggregateRepository()
-# Re-exportado para `tests/test_scoring_por_columnas.py`.
-_cpv4 = cpv4
 
 
 # ---------------------------------------------------------------------------

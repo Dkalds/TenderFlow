@@ -50,7 +50,7 @@ import { PURSUIT_STATUSES } from "@/hooks/use-pursuits";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import { Kbd } from "@/components/ui/kbd";
 
-/** Orden de los grupos de resultados: el de `TIPOS_RESULTADO` del backend. */
+/** Orden de los grupos de resultados: el de `TipoResultado` del backend. */
 const TIPOS_ORDEN: TipoResultado[] = ["expediente", "empresa", "organo", "oportunidad"];
 
 /** El icono de cada entidad es el de `lib/iconos.ts`: el mismo que en el rail y las fichas. */

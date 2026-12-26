@@ -15,7 +15,7 @@ function Menu({ align }: { align?: "start" | "center" | "end" }) {
       <DropdownMenuContent align={align} data-testid="content">
         <DropdownMenuItem>Editar</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem inset>Borrar</DropdownMenuItem>
+        <DropdownMenuItem>Borrar</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

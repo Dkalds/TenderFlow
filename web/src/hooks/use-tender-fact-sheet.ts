@@ -31,19 +31,7 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
  * por completo. Es exactamente el fallo que `api-types.ts` documenta: un tipo
  * a mano compila aunque la API nunca envíe ese campo.
  */
-export type {
-  CertificationRequirement,
-  DeadlineFact,
-  EvidenceRef,
-  FactItem,
-  LotFact,
-  MonetaryFact,
-  ServiceLevelFact,
-  TeamRequirement,
-  TenderFactSheet,
-  TenderFactSheetRecord,
-  WeightedCriterion,
-};
+export type { EvidenceRef, TenderFactSheet, TenderFactSheetRecord };
 
 export type FactSheetStatus = TenderFactSheetRecord["status"];
 

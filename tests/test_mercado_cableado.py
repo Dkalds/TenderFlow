@@ -27,9 +27,8 @@ from typing import Any
 
 import pytest
 
+from db.repositories.mercado import concentracion_hhi, cuota_mercado
 from services.competitive.mercado import (
-    concentracion_hhi,
-    cuota_mercado,
     listar_adjudicaciones_empresa,
     metric_scope,
     perfil_empresa,

@@ -2,7 +2,9 @@
 
 Las tres columnas se persisten desde v85 y ya entraron en ``FEATURE_COLUMNS``
 del modelo de baja tras superar el umbral del 50 % en la medición del
-2026-11-19 contra producción (``dataset_baja``: 89,6 %, 89,6 % y 71,8 %).
+2026-11-19 contra producción (``dataset_baja``: 89,6 %, 89,6 % y 71,8 %;
+``universo_abierto``: 67,0 %, 67,0 % y 49,1 %). Una columna nueva pide
+reentrenar antes de servir: si no, ``BajaModel.predict`` degrada a baseline.
 Este script se conserva como comprobación reproducible de cobertura (por
 población, fuente y año) para vigilar regresiones en la ingesta o en el
 universo abierto sin reescribir la query cada vez.
@@ -40,7 +42,7 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-#: Umbral del criterio de aceptación (backlog P3, ``FEATURES_PENDIENTES_COBERTURA``).
+#: Umbral del criterio de aceptación (backlog P3).
 UMBRAL_COBERTURA_PCT = 50.0
 
 CAMPOS: tuple[str, ...] = ("procedimiento", "tramitacion", "peso_precio_pct")

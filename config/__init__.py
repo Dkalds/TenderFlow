@@ -1,7 +1,7 @@
 """Configuración global del proyecto.
 
-Re-exporta todos los símbolos públicos para compatibilidad con consumidores
-que importan directamente desde ``config``:
+Re-exporta los símbolos que el resto del repo importa directamente desde
+``config``:
 
     from config import settings, SAP_KEYWORDS, USER_AGENT, ...
 
@@ -20,8 +20,8 @@ from config.constants import (
     PLACE_LIVE_ATOM_URL,
     USER_AGENT,
 )
-from config.keywords import SAP_KEYWORDS, TECHNOLOGY_KEYWORDS
-from config.settings import _ROOT, Settings, ensure_data_dirs, settings
+from config.keywords import SAP_KEYWORDS
+from config.settings import ensure_data_dirs, settings
 
 __all__ = [
     "CPV_PREFIXES_TI",
@@ -29,10 +29,7 @@ __all__ = [
     "HISTORY_TRACKED_FIELDS",
     "PLACE_LIVE_ATOM_URL",
     "SAP_KEYWORDS",
-    "TECHNOLOGY_KEYWORDS",
     "USER_AGENT",
-    "_ROOT",
-    "Settings",
     "ensure_data_dirs",
     "settings",
 ]

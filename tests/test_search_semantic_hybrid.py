@@ -239,6 +239,26 @@ class TestDefaultDelRag:
         for d, m in zip(default, medio, strict=True):
             assert float(m["rrf_score"]) == pytest.approx(float(d["rrf_score"]))
 
+    @pytest.mark.parametrize("alpha", [None, 0.5])
+    def test_un_empate_no_se_ordena_segun_el_plan(self, api_db, alpha):
+        """Los dos documentos empatan; con otro plan de Postgres salían al revés."""
+        from db.database import connect
+        from db.search_backend import PgTsBackend
+
+        _seed_licitaciones()
+        _seed_chunk("L-VEC", _vec(0))
+
+        ordenes = []
+        for ajuste in ("on", "off"):
+            with connect() as conn:
+                for opcion in ("enable_seqscan", "enable_sort"):
+                    conn.execute("SELECT set_config(%s, %s, true)", (opcion, ajuste))
+                assert conn.execute("SHOW enable_sort").fetchone()[0] == ajuste
+                docs = PgTsBackend().hybrid_search_docs(conn, "sap", _vec(0), limit=10, alpha=alpha)
+            ordenes.append([d["id_externo"] for d in docs])
+
+        assert ordenes == [["L-FTS", "L-VEC"], ["L-FTS", "L-VEC"]]
+
     def test_los_chunks_siguen_viajando_para_las_citas(self, api_db):
         """``chunks`` es lo que /ask cita; la ruta de búsqueda no lo usa, pero
         el contrato del backend no cambia."""

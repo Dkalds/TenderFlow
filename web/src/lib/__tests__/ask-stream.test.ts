@@ -141,7 +141,7 @@ describe("streamAsk", () => {
     expect(result.answer).toBe("");
   });
 
-  it("sends messages and id_externo in the request body", async () => {
+  it("sends messages and ids_externos in the request body", async () => {
     const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -151,7 +151,7 @@ describe("streamAsk", () => {
         { role: "user", content: "primera" },
         { role: "assistant", content: "respuesta" },
       ],
-      idExterno: "EXP-1",
+      idsExternos: ["EXP-1"],
       onToken: vi.fn(),
     });
 
@@ -160,11 +160,11 @@ describe("streamAsk", () => {
       { role: "user", content: "primera" },
       { role: "assistant", content: "respuesta" },
     ]);
-    expect(body.id_externo).toBe("EXP-1");
+    expect(body.ids_externos).toEqual(["EXP-1"]);
     expect(body.question).toBe("¿y el plazo?");
   });
 
-  it("omits messages and id_externo when not provided", async () => {
+  it("omits messages when not provided", async () => {
     const fetchMock = vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -172,7 +172,6 @@ describe("streamAsk", () => {
 
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).not.toHaveProperty("messages");
-    expect(body).not.toHaveProperty("id_externo");
   });
 
   it("sends the active organization so the spend hits its daily cap (C2.9)", async () => {
@@ -525,7 +524,7 @@ describe("telemetría asistente_usado", () => {
   it("preguntar sobre una licitación se distingue de preguntar al corpus", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(["data: [DONE]\n\n"])));
 
-    await streamAsk({ question: "q", idExterno: "EXP-1", onToken: vi.fn() });
+    await streamAsk({ question: "q", idsExternos: ["EXP-1"], onToken: vi.fn() });
 
     expect(registrarEvento).toHaveBeenCalledWith(
       "asistente_usado",
@@ -573,7 +572,7 @@ describe("telemetría asistente_usado", () => {
 
     await streamAsk({
       question: "¿cuánto paga el Ayuntamiento de X?",
-      idExterno: "EXP-SECRETO",
+      idsExternos: ["EXP-SECRETO"],
       onToken: vi.fn(),
     });
 
@@ -591,7 +590,6 @@ describe("telemetría asistente_usado", () => {
 
     const cuerpo = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(cuerpo.ids_externos).toEqual(["A", "B", "C"]);
-    expect(cuerpo).not.toHaveProperty("id_externo");
     expect(registrarEvento).toHaveBeenCalledWith("asistente_usado", {
       modo: "pregunta",
       ambito: "licitacion",
@@ -614,7 +612,7 @@ describe("telemetría asistente_usado", () => {
 
 describe("ask_meta y resumen cacheado", () => {
   it("parses ask_meta and exposes the effective scope", async () => {
-    // Con id_externo pedido pero contexto caído, el backend degrada al corpus
+    // Con un expediente pedido pero contexto caído, el backend degrada al corpus
     // y lo declara en ask_meta: la UI avisa en vez de fingir contexto.
     vi.stubGlobal(
       "fetch",
@@ -632,7 +630,7 @@ describe("ask_meta y resumen cacheado", () => {
     const onAskMeta = vi.fn();
     const result = await streamAsk({
       question: "q",
-      idExterno: "EXP-1",
+      idsExternos: ["EXP-1"],
       onToken: vi.fn(),
       onAskMeta,
     });

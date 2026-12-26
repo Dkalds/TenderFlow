@@ -37,12 +37,6 @@ from observability.logging import get_logger
 
 log = get_logger(__name__)
 
-# Reexportación, no costura: ni `run_kpi_precompute` ni el `--latest` de abajo
-# pasan por este nombre, así que parchearlo aquí no cambia lo que hace el job.
-# Existe solo porque `tests/test_integration_e2e.py` lo importa desde este
-# módulo; cuando lo importe de `db.kpi_precompute`, sobra.
-get_all_latest = kpi_db.get_all_latest
-
 
 def run_kpi_precompute() -> dict[str, Any]:
     """Ejecuta el pre-cálculo completo de KPIs y los persiste en la BD.

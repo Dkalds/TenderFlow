@@ -156,8 +156,8 @@ export function AsistentePanel() {
     [regenerarResumen, opciones.model],
   );
 
-  // Lo que pidió la entrada que lo abrió: una pregunta (la barra del Resumen,
-  // la caja del Investigador) o el resumen. Se atiende una vez, por su clave:
+  // La pregunta que pidió la entrada que lo abrió (la barra del Resumen, la
+  // caja del Investigador). Se atiende una vez, por su clave:
   // la referencia lo garantiza también cuando el efecto corre dos veces al
   // montar (el modo estricto de React en desarrollo), que si no mandaría la
   // pregunta dos veces.
@@ -166,9 +166,8 @@ export function AsistentePanel() {
     if (!pedido || pedido.clave === atendido.current) return;
     atendido.current = pedido.clave;
     atender(pedido.clave);
-    if (pedido.tipo === "pregunta") preguntar(pedido.texto, pedido.nueva);
-    else pedirResumen();
-  }, [pedido, atender, preguntar, pedirResumen]);
+    preguntar(pedido.texto, pedido.nueva);
+  }, [pedido, atender, preguntar]);
 
   const enviar = (evento?: React.FormEvent) => {
     evento?.preventDefault();

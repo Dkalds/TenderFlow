@@ -135,7 +135,7 @@ const restoreMutate = vi.fn((id: string) => setDismissed(dismissedIds.filter((cu
 // conjunto sintético para que el segmento siga siendo navegable en el test.
 function useDismissedTendersStub(ids: string[], enabled: boolean) {
   const items = enabled ? (radarState.data?.items ?? []).filter((t) => ids.includes(t.id_externo)) : [];
-  return { items, isLoading: false, truncadas: 0 };
+  return { items, isLoading: false };
 }
 
 vi.mock("@/hooks/use-radar", () => ({
@@ -181,16 +181,12 @@ const filtersStub = {
   ccaas: [] as string[],
   tecnologias: [] as string[],
   importeMin: null,
-  comparar: false,
-  rangoB: { desde: null, hasta: null },
   setQ: vi.fn(),
   setRango: vi.fn(),
   setEstados: vi.fn(),
   setCcaas: vi.fn(),
   setTecnologias: vi.fn(),
   setImporteMin: vi.fn(),
-  setComparar: vi.fn(),
-  setRangoB: vi.fn(),
   resetFilters: vi.fn(),
 };
 vi.mock("@/lib/filters", () => ({

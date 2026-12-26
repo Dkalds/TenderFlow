@@ -8,22 +8,17 @@ Uso típico:
     from observability.tracing import configure_tracing
     configure_tracing()
 
-    # En funciones a instrumentar:
-    from observability.tracing import traced
+    # En el código a instrumentar:
+    from observability.tracing import get_tracer
 
-    @traced("scraper.process_month")
-    def process_month(year: int, month: int) -> dict: ...
-
-El decorador ``@traced`` propaga automáticamente el ``run_id`` desde los
-contextvars de structlog como atributo del span.
+    with get_tracer(__name__).start_as_current_span("scraper.process_month"): ...
 """
 
 from __future__ import annotations
 
-import functools
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
-from typing import TYPE_CHECKING, Literal, ParamSpec, Protocol, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from observability.logging import get_logger
 
@@ -34,31 +29,6 @@ if TYPE_CHECKING:
 
 log = get_logger(__name__)
 
-
-def _redact_span_text(text: str) -> str:
-    """Redacta valores sensibles antes de enviarlos como atributo de span OTel.
-
-    Reutiliza el cache de valores sensibles ya calculado por configure_logging()
-    para evitar leer os.environ en cada excepción.
-    """
-    try:
-        from observability.logging import _cached_sensitive_values
-
-        result = text
-        for sv in _cached_sensitive_values:
-            if sv and sv in result:
-                result = result.replace(sv, "***REDACTED***")
-        return result
-    except Exception:
-        return text
-
-
-# ParamSpec conserva la firma de la función decorada y deja tipar `wrapper` con
-# ella. Con un `TypeVar` acotado a `Callable`, `wrapper` no es de ese tipo (solo
-# lo es la función original) y había que silenciar a mypy al devolverlo.
-P = ParamSpec("P")
-R = TypeVar("R")
-
 _configured = False
 _noop = False
 
@@ -67,8 +37,7 @@ def configure_tracing(service_name: str | None = None) -> None:
     """Configura el TracerProvider global.
 
     Si ``OTEL_EXPORTER_OTLP_ENDPOINT`` no está configurado, instala un
-    ``NoOpTracerProvider`` para que los decoradores ``@traced`` sean no-ops
-    con overhead mínimo.
+    ``NoOpTracerProvider`` para que los spans sean no-ops con overhead mínimo.
 
     Idempotente — puede llamarse varias veces sin efecto.
     """
@@ -225,68 +194,3 @@ class _NoOpSpan:
 
     def __exit__(self, *_: object) -> None:
         pass
-
-    def set_attribute(self, *_: object) -> None:
-        pass
-
-    def record_exception(self, *_: object) -> None:
-        pass
-
-    def set_status(self, *_: object) -> None:
-        pass
-
-
-def traced(span_name: str | None = None) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """Decorador que envuelve una función con un span OpenTelemetry.
-
-    Args:
-        span_name: Nombre del span. Si es None, usa ``module.function_name``.
-
-    Atributos automáticos añadidos al span:
-        - ``run_id``: desde los contextvars de structlog (si disponible).
-        - ``exception.type`` / ``exception.message``: en caso de excepción.
-
-    Ejemplo::
-
-        @traced("scraper.download_month")
-        def download_month(year: int, month: int) -> Path | None: ...
-    """
-
-    def decorator(fn: Callable[P, R]) -> Callable[P, R]:
-        name = span_name or f"{fn.__module__}.{fn.__qualname__}"
-
-        @functools.wraps(fn)
-        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            if not _configured or _noop:
-                # No se ha llamado configure_tracing(); ejecutar sin tracing
-                return fn(*args, **kwargs)
-
-            tracer = get_tracer(fn.__module__)
-            with tracer.start_as_current_span(name) as span:
-                # Propagar run_id desde structlog contextvars
-                try:
-                    from structlog.contextvars import get_contextvars
-
-                    ctx = get_contextvars()
-                    if "run_id" in ctx:
-                        span.set_attribute("run_id", str(ctx["run_id"]))
-                    if "session_hash" in ctx:
-                        span.set_attribute("session.hash", str(ctx["session_hash"]))
-                except Exception:
-                    log.debug("span_contextvars_propagation_failed", exc_info=True)
-
-                try:
-                    return fn(*args, **kwargs)
-                except Exception as exc:
-                    try:
-                        from opentelemetry.trace import StatusCode
-
-                        span.record_exception(exc)
-                        span.set_status(StatusCode.ERROR, _redact_span_text(str(exc)))
-                    except Exception:
-                        log.debug("span_record_exception_failed", exc_info=True)
-                    raise
-
-        return wrapper
-
-    return decorator

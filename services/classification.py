@@ -13,7 +13,6 @@ Exports principales:
     CPV_NAMES                →  dict[str, str]
     TECHNOLOGY_LABELS        →  dict[str, str]
     ESTADO_LABELS            →  dict[str, str]
-    TIPO_CONTRATO_LABELS     →  dict[str, str]
 """
 
 from __future__ import annotations
@@ -25,24 +24,18 @@ from services.normalization import fold_text
 
 # Re-export: vive en `shared` para que `db/` (el orden de canónica) también lo lea.
 from shared.estados import ESTADOS_PRE_LICITACION
-
-# Re-export geo helpers for convenience
-from shared.geo import NUTS3_TO_CCAA, nuts_to_ccaa
-from shared.procedimientos import TIPOS_CONTRATO, etiqueta_tipo_contrato
+from shared.procedimientos import etiqueta_tipo_contrato
 
 __all__ = [
     "CPV_NAMES",
     "ESTADOS_PRE_LICITACION",
     "ESTADO_LABELS",
-    "NUTS3_TO_CCAA",
     "PROJECT_TYPES",
     "TECHNOLOGY_LABELS",
-    "TIPO_CONTRATO_LABELS",
     "cpv_label",
     "detect_project_type",
     "estado_label",
     "normalizar_estado",
-    "nuts_to_ccaa",
     "tecnologia_label",
     "tipo_contrato_label",
 ]
@@ -268,18 +261,8 @@ def normalizar_estado(fase: str | None) -> str | None:
 #
 # El mapa vive en :mod:`shared.procedimientos`, junto al de procedimiento y
 # tramitación, porque los tres salen de listas controladas de la misma fuente y
-# los tres los sirve `GET /meta/filters`. Aquí solo queda el re-export, que es
-# la superficie que ya consumían `services/analytics/organo_detail.py` y los
-# tests.
-#
-# La copia que vivía aquí tenía **40 como «Patrimonial» y 50 como «Privado»**
-# cuando la codelist (`SyndicationContractCode-2.07.gc`) dice 40 =
-# colaboración público-privada, 50 = patrimonial y 8 = privado, y le faltaban
-# el 7, el 8, el 22 y el 32. Es justo el fallo contra el que avisaba v85 al
-# decidir guardar el código crudo: una etiqueta plausible y equivocada.
-TIPO_CONTRATO_LABELS: dict[str, str] = {
-    codigo: entrada.etiqueta for codigo, entrada in TIPOS_CONTRATO.items()
-}
+# los tres los sirve `GET /meta/filters`. La copia que vivía aquí tenía los
+# códigos 40 y 50 desplazados y le faltaban cuatro.
 
 
 def tipo_contrato_label(code: str | None) -> str:

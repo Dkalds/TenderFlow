@@ -142,11 +142,11 @@ def test_el_favorito_deja_fila_en_follows(tmp_db: tuple[ModuleType, Path]) -> No
     _licitacion(db_mod, "LIC-FAV")
 
     WatchlistRepository().add_item(user_id, "LIC-FAV", org_id, "private")
-    seguidos = repo.listar(user_id=user_id, organization_id=org_id)
+    seguidos = repo.listar_con_total(user_id=user_id, organization_id=org_id)[0]
     assert [(f["target_type"], f["target_id"]) for f in seguidos] == [("licitacion", "LIC-FAV")]
 
     WatchlistRepository().remove_item(user_id, "LIC-FAV", org_id)
-    assert repo.listar(user_id=user_id, organization_id=org_id) == []
+    assert repo.listar_con_total(user_id=user_id, organization_id=org_id)[0] == []
 
 
 def test_la_empresa_seguida_deja_fila_en_follows(tmp_db: tuple[ModuleType, Path]) -> None:
@@ -170,13 +170,18 @@ def test_la_empresa_seguida_deja_fila_en_follows(tmp_db: tuple[ModuleType, Path]
             organization_id=org_id,
         )
     )
-    seguidas = repo.listar(user_id=user_id, organization_id=org_id, target_type="empresa")
+    seguidas = repo.listar_con_total(
+        user_id=user_id, organization_id=org_id, target_type="empresa"
+    )[0]
     # `target_id` es texto aunque la empresa sea un entero: el objetivo es
     # polimórfico y por eso no puede llevar clave foránea (ADR-031 §Riesgo).
     assert [f["target_id"] for f in seguidas] == [str(empresa_id)]
 
     remove_entry(user_id, empresa_id, org_id)
-    assert repo.listar(user_id=user_id, organization_id=org_id, target_type="empresa") == []
+    assert (
+        repo.listar_con_total(user_id=user_id, organization_id=org_id, target_type="empresa")[0]
+        == []
+    )
 
 
 def test_el_descarte_del_radar_deja_fila_con_signo_negativo(
@@ -194,13 +199,13 @@ def test_el_descarte_del_radar_deja_fila_con_signo_negativo(
     )
 
     # No aparece entre lo seguido...
-    assert repo.listar(user_id=user_id, organization_id=org_id) == []
+    assert repo.listar_con_total(user_id=user_id, organization_id=org_id)[0] == []
     # ...sino entre lo descartado. Descartar es seguir con signo negativo.
-    descartes = repo.listar(user_id=user_id, organization_id=org_id, kind="descartar")
+    descartes = repo.listar_con_total(user_id=user_id, organization_id=org_id, kind="descartar")[0]
     assert [f["target_id"] for f in descartes] == ["LIC-DESC"]
 
     radar_dismissals.remove("LIC-DESC", user_id=user_id)
-    assert repo.listar(user_id=user_id, organization_id=org_id, kind="descartar") == []
+    assert repo.listar_con_total(user_id=user_id, organization_id=org_id, kind="descartar")[0] == []
 
 
 # ── 3. La copia no puede tumbar al original ─────────────────────────────────
@@ -246,7 +251,8 @@ def test_seguir_un_organo_y_un_cpv(tmp_db: tuple[ModuleType, Path]) -> None:
             is not None
         )
 
-    tipos = {f["target_type"] for f in repo.listar(user_id=user_id, organization_id=org_id)}
+    seguidos = repo.listar_con_total(user_id=user_id, organization_id=org_id)[0]
+    tipos = {f["target_type"] for f in seguidos}
     assert tipos == {"organo", "cpv"}
 
 
@@ -339,16 +345,16 @@ def test_un_descarte_caducado_deja_de_contar_sin_borrarse(tmp_db: tuple[ModuleTy
         hasta=ayer,
     )
 
-    vigentes = repo.listar(user_id=user_id, organization_id=org_id, kind="descartar")
+    vigentes = repo.listar_con_total(user_id=user_id, organization_id=org_id, kind="descartar")[0]
     assert vigentes == []
 
     # La fila sigue ahí: hace falta para poder decir «lo descartaste el día X».
-    todos = repo.listar(
+    todos = repo.listar_con_total(
         user_id=user_id,
         organization_id=org_id,
         kind="descartar",
         vigentes=False,
-    )
+    )[0]
     assert [f["target_id"] for f in todos] == ["LIC-VENCIDO"]
     # Y tampoco se lo lleva `seguidores`, que es lo que mira el despachador.
     assert repo.seguidores("licitacion", "LIC-VENCIDO", kind="descartar") == []

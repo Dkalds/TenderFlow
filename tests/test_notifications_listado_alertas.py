@@ -97,8 +97,7 @@ def test_filtra_por_leidas_y_cuenta_cada_universo(organizaciones):
 
 
 def test_pagina_sin_saltos_aunque_cambie_el_estado_de_lectura(organizaciones):
-    from db.notifications import listar_alertas
-    from services.notifications import mark_alerts_read
+    from db.notifications import listar_alertas, marcar_alertas_leidas
 
     org, _ = organizaciones
     ana = _persona("ana")
@@ -108,7 +107,7 @@ def test_pagina_sin_saltos_aunque_cambie_el_estado_de_lectura(organizaciones):
     assert [a["title"] for a in primera["items"]] == ["Aviso 5", "Aviso 4"]
 
     # Abrir uno de la primera página no reordena: la segunda sigue donde estaba.
-    mark_alerts_read([ids[5]], org, user_id=ana)
+    marcar_alertas_leidas([ids[5]], org, user_id=ana)
     segunda = listar_alertas(org, user_id=ana, estado="todas", limit=2, offset=2)
     assert [a["title"] for a in segunda["items"]] == ["Aviso 3", "Aviso 2"]
     assert segunda["total"] == 5

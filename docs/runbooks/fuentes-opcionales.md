@@ -1,7 +1,7 @@
 # Fuentes opcionales: cómo se encienden y cómo se comprueban
 
 Las fuentes con `estado="opcional"` en `REGISTERED_SOURCES`
-(`scraper/connectors/__init__.py`) pueden estar apagadas a propósito. Cada una
+(`shared/fuentes.py`) pueden estar apagadas a propósito. Cada una
 tiene una variable: sin ella, el conector escribe `disabled` en
 `source_ingestion_health`, termina en 0 y el healthcheck la cuenta como
 `apagada`, sin alertar. Corren en cada pasada de `scrape-daily.yml` (y en el

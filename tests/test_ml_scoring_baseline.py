@@ -160,7 +160,6 @@ def test_los_conteos_por_segmento_miden_la_retencion():
         (normalize_organo(_ORGANO_FIEL), _CPV4): (5, 5),
         (normalize_organo(_ORGANO_ROTATORIO), _CPV4): (0, 5),
     }
-    assert etiquetas.pares == 10
 
 
 def test_un_segmento_con_un_solo_par_cuenta():
@@ -186,7 +185,7 @@ def test_las_etiquetas_aceptan_el_historico_ya_cargado():
     with patch.object(rl, "_cargar_adjudicaciones", side_effect=AssertionError("recarga")):
         etiquetas = rl.etiquetas_por_segmento(_historico())
 
-    assert etiquetas.pares == 10
+    assert sum(n for _, n in etiquetas.conteos.values()) == 10
 
 
 # ---------------------------------------------------------------------------

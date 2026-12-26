@@ -1336,22 +1336,7 @@ def fila_canonica_sql(*, alias: str = "l", gemelo: str = "l2", filtro_gemelo: st
 # cuatro fragmentos y el detector con `republicacion_key`, que compone
 # `plegar_organo` + `_cpv4` (suyo) + `normalize_titulo` (suyo) + el año-mes.
 # El punto único son los cuatro fragmentos (`organo_normalizado_sql`,
-# `cpv4_sql`, `periodo_publicacion_sql`, `titulo_normalizado_sql`). Su gemela
-# Python (`componentes_republicacion`/`clave_republicacion`) solo la usaba
-# `scripts/detectar_republicaciones.py` y se retiró con él el 2026-09-28.
-
-
-def cpv4(valor: str | None) -> str:
-    """Gemelo Python de :func:`cpv4_sql`. Cadena vacía si no hay CPV utilizable.
-
-    Espeja el ancla del regex (``^[0-9]{4}``) y por tanto **no** hace ``strip``:
-    ``services.dedupe._cpv4`` sí lo hace, y por eso un CPV con espacio delante
-    (``' 72200000'``) le da ``'7220'`` mientras el SQL le da ``''``. Esa es la
-    única divergencia real entre las dos definiciones de clave que había, y se
-    resuelve aquí por el lado del SQL: es el que decide lo que se publica.
-    """
-    texto = valor or ""
-    return texto[:4] if texto[:4].isdigit() and texto[:4].isascii() else ""
+# `cpv4_sql`, `periodo_publicacion_sql`, `titulo_normalizado_sql`).
 
 
 def clave_organo_sql(alias: str = "f") -> str:

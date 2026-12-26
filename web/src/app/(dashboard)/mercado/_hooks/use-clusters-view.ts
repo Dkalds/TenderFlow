@@ -18,7 +18,6 @@ import { getSeriesColor } from "@/lib/chart-colors";
 import { truncate } from "@/lib/utils";
 
 // Las formas salen del esquema generado (`useFilteredQuery` las deriva de la ruta).
-export type ClusterItem = Schemas["ClusterItem"];
 export type ClusterEntry = Schemas["ClusterEntry"];
 export type ClustersResponse = Schemas["ClustersResult"];
 

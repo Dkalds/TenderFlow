@@ -20,10 +20,9 @@ import { ICONO_ADMIN } from "@/lib/iconos";
 
 interface AdminGuardProps {
   children: React.ReactNode;
-  fallback?: React.ReactNode;
 }
 
-export function AdminGuard({ children, fallback }: AdminGuardProps) {
+export function AdminGuard({ children }: AdminGuardProps) {
   const { isAdmin, isLoading, isAuthenticated, error, refresh } = useSession();
   const router = useRouter();
   const sinSesion = !isLoading && !isAuthenticated && !error;
@@ -48,7 +47,6 @@ export function AdminGuard({ children, fallback }: AdminGuardProps) {
   }
 
   if (!isAdmin) {
-    if (fallback) return <>{fallback}</>;
     return (
       <Panel>
         <PanelEmpty

@@ -124,21 +124,6 @@ FEATURE_COLUMNS: tuple[str, ...] = (
 )
 CATEGORICAL_COLUMNS: tuple[str, ...] = FEATURE_COLUMNS[:10]
 
-# Candidatas a feature persistidas pero todavía fuera de FEATURE_COLUMNS a la
-# espera de medir que su cobertura real supere el 50 %.
-#
-# Las tres columnas de v85 (`procedimiento`, `tramitacion`, `peso_precio_pct`)
-# ya superaron el gate: medidas el 2026-11-19 contra producción
-# (`scripts/medir_cobertura_features.py` sobre `_sql_agregado`):
-#   - `dataset_baja` (31.461 filas): `procedimiento` y `tramitacion` 89,6 %,
-#     `peso_precio_pct` 71,8 %.
-#   - `universo_abierto` (7.478 filas): 67,0 %, 67,0 % y 49,1 %.
-# Todas superan el 50 % donde se entrena y ya están cableadas en
-# `db.repositories.ml_dataset`, `FEATURE_COLUMNS` y `_features_estaticas`.
-# Reentrenar antes de servir: sin reentrenar, el guard de `BajaModel.predict`
-# degrada a baseline (por diseño).
-FEATURES_PENDIENTES_COBERTURA: tuple[str, ...] = ()
-
 
 @dataclass
 class FilaDataset:

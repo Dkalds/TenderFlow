@@ -12,7 +12,7 @@ permanente de siempre, que es lo que tienen todas las filas anteriores.
 **Todas** las consultas filtran por identidad. La tabla es user-scoped y el
 repositorio se defiende solo: no delega el control de propiedad en la ruta que
 lo llame, que es justo el hueco de aislamiento que
-``tests/test_user_key_sql_isolation.py`` audita en ``db/watchlist.py``.
+``tests/test_user_key_sql_isolation.py`` audita.
 
 Desde v129 (ADR-030 fase 2) la fila lleva ``user_id`` junto a ``user_key`` y
 la lectura es dual (ver ``db/repositories/watchlist.py``). Desde v135 (fase 3)
@@ -27,16 +27,12 @@ borrado GDPR, sigue aceptándola.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Final, Literal, TypedDict
+from typing import TYPE_CHECKING, Final, TypedDict
 
 from db.database import connect, connect_read
 
 if TYPE_CHECKING:
     from db.repositories.follows import DescarteVigente
-
-#: Qué puede pedir el usuario al quitar una señal de la bandeja. ``descartar``
-#: es el permanente de v76 y no escribe ``accion``; los otros dos caducan.
-AccionDescarte = Literal["descartar", "silenciar", "posponer"]
 
 #: Predicado «este descarte sigue en pie». Se escribe una sola vez porque lo
 #: comparten la lectura del Radar y la del recordatorio, y dos grafías del

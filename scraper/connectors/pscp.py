@@ -43,8 +43,6 @@ from scraper.puerta_tecnologica import MOTIVO_ADMITIDA as MOTIVO_ADMITIDA
 from scraper.puerta_tecnologica import MOTIVO_AMBIGUA_SIN_CPV_TI as MOTIVO_AMBIGUA_SIN_CPV_TI
 from scraper.puerta_tecnologica import MOTIVO_CPV_TI as MOTIVO_CPV_TI
 from scraper.puerta_tecnologica import MOTIVO_SIN_SENAL as MOTIVO_SIN_SENAL
-from scraper.puerta_tecnologica import SenalTecnologica as SenalTecnologica
-from scraper.puerta_tecnologica import codigos_cpv as codigos_cpv
 from scraper.puerta_tecnologica import senal_tecnologica as senal_tecnologica
 from scraper.resilience import http_retry
 from services.classification import normalizar_estado

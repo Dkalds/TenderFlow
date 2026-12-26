@@ -3,67 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-import sqlite3
-import tempfile
-from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import pytest
-
-# ─── helpers ─────────────────────────────────────────────────────────────────
-
-
-def _make_db():
-    """Returns a temporary SQLite file with a minimal schema."""
-    tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)  # noqa: SIM115
-    tmp.close()
-    con = sqlite3.connect(tmp.name)
-    con.execute(
-        """
-        CREATE TABLE model_versions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT NOT NULL,
-            version INTEGER NOT NULL,
-            path TEXT,
-            sha256 TEXT,
-            metrics_json TEXT,
-            trained_at TEXT,
-            trained_on_n_samples INTEGER,
-            trained_on_n_feedbacks INTEGER,
-            is_active INTEGER DEFAULT 0,
-            notes TEXT
-        )
-        """
-    )
-    con.execute(
-        """
-        CREATE TABLE ml_feedback (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            expediente TEXT,
-            relevante INTEGER,
-            created_at TEXT DEFAULT (CURRENT_TIMESTAMP)
-        )
-        """
-    )
-    con.commit()
-    con.close()
-    return tmp.name
-
-
-def _make_connect(db_path: str):
-    """Return a context-manager factory that opens the test DB."""
-
-    @contextmanager
-    def _connect():
-        con = sqlite3.connect(db_path)
-        try:
-            yield con
-            con.commit()
-        finally:
-            con.close()
-
-    return _connect
-
 
 # ─── model_registry tests ────────────────────────────────────────────────────
 

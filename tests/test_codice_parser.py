@@ -32,11 +32,6 @@ _NS = {
 }
 
 
-def _ns(prefix: str) -> str:
-    """Devuelve {namespace_uri} para usar en Clark notation."""
-    return "{" + _NS[prefix] + "}"
-
-
 # ─── helpers XML ─────────────────────────────────────────────────────────────
 
 

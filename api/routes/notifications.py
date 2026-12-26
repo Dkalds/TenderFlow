@@ -304,7 +304,7 @@ def _apagar_por_enlace(user_id: int, tipo: str, token: str) -> tuple[bool, str |
     if not verificar_token_de_baja_de_tipo(user_id, tipo, token):
         return False, None
     # Sólo el canal `email`: quien se da de baja del correo no está pidiendo
-    # dejar de verlo en la aplicación. Y `apagar_canal` y no `guardar`, porque
+    # dejar de verlo en la aplicación. Y `apagar_canal` y no `guardar_varias`, porque
     # la preferencia de una organización concreta gana sobre la global: apagar
     # sólo la global dejaba el enlace sin efecto para quien tuviera una.
     apagar_canal(user_id, tipo=tipo, canal="email")

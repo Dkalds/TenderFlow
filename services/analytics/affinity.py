@@ -93,26 +93,9 @@ def build_portfolio(
     *,
     keywords: list[str] | None = None,
     cpvs: list[str] | None = None,
-    contracts: list[Any] | None = None,
 ) -> AffinityPortfolio:
-    """Normaliza un perfil, aceptando contratos como texto o mappings tipados."""
-    contract_texts: list[str] = []
-    for contract in contracts or []:
-        if isinstance(contract, str):
-            contract_texts.append(contract)
-            continue
-        if isinstance(contract, dict):
-            parts = [
-                str(contract.get(key) or "").strip() for key in ("titulo", "descripcion", "cpv")
-            ]
-            text = " · ".join(part for part in parts if part)
-            if text:
-                contract_texts.append(text)
-    return AffinityPortfolio(
-        keywords=_clean_keywords(keywords),
-        cpvs=_clean(cpvs),
-        contracts=_clean(contract_texts),
-    )
+    """Normaliza las keywords y los CPVs de un perfil."""
+    return AffinityPortfolio(keywords=_clean_keywords(keywords), cpvs=_clean(cpvs))
 
 
 @dataclass(frozen=True)

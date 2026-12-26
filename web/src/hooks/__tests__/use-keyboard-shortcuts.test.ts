@@ -142,18 +142,6 @@ describe("useKeyboardShortcuts", () => {
     document.body.removeChild(wrapper);
   });
 
-  it("Escape clicks the close-panel button when present", () => {
-    renderHook(() => useKeyboardShortcuts());
-    const btn = document.createElement("button");
-    btn.setAttribute("data-close-panel", "");
-    document.body.appendChild(btn);
-    const clickSpy = vi.spyOn(btn, "click");
-
-    dispatchKey("Escape");
-    expect(clickSpy).toHaveBeenCalled();
-    document.body.removeChild(btn);
-  });
-
   it("does nothing for an unmapped key", () => {
     renderHook(() => useKeyboardShortcuts());
     dispatchKey("z");

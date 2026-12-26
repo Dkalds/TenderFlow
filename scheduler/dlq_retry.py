@@ -156,7 +156,7 @@ def _recayo(failure_id: int, desde: datetime) -> bool:
     return ultimo is not None and ultimo >= desde
 
 
-def dispatch_retry(fuente: str, scope: str, run_id: str) -> bool:
+def dispatch_retry(fuente: str, scope: str) -> bool:
     """Ejecuta el scraper correspondiente a *fuente*.
 
     Returns:
@@ -286,7 +286,7 @@ def dispatch_retry(fuente: str, scope: str, run_id: str) -> bool:
     raise ValueError(f"Unsupported DLQ source: {fuente!r}")
 
 
-def _retry_failure(failure: FalloAbierto, run_id: str) -> bool | str:
+def _retry_failure(failure: FalloAbierto) -> bool | str:
     """Intenta re-ejecutar la extracción correspondiente a *failure*.
 
     Returns:
@@ -300,7 +300,7 @@ def _retry_failure(failure: FalloAbierto, run_id: str) -> bool | str:
     scope: str = str(failure.get("scope") or "")
 
     try:
-        return dispatch_retry(fuente, scope, run_id)
+        return dispatch_retry(fuente, scope)
     except FuenteApagadaError:
         log.warning("dlq_retry_source_off", failure_id=failure["id"], fuente=fuente)
         return (
@@ -424,7 +424,7 @@ def retry_failed_extractions(
         total_unresolved=len(unresolved),
         include_bulk=include_bulk,
     )
-    run_id = bind_run_context(entrypoint="dlq_retry", batch=len(due))
+    bind_run_context(entrypoint="dlq_retry", batch=len(due))
 
     # ── Paso 3: reintentar ───────────────────────────────────────────────────
     sin_releer: dict[str, list[int]] = {}
@@ -458,7 +458,7 @@ def retry_failed_extractions(
         # Una pasada del conector cubre todas las entradas de su fuente.
         inicio = datetime.now(UTC)
         # Con el ámbito mayor: de varios tramos de un mes, el que acaba más tarde.
-        success = _retry_failure(max(entradas, key=lambda f: str(f.get("scope") or "")), run_id)
+        success = _retry_failure(max(entradas, key=lambda f: str(f.get("scope") or "")))
         ids = [int(f["id"]) for f in entradas]
         if isinstance(success, str):
             # Reintentar jamás va a funcionar: agotarla ya, con causa exacta,

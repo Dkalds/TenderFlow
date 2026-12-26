@@ -250,15 +250,3 @@ def run_analytics_export(output_dir: Path | str | None = None) -> dict[str, Any]
         "manifest_path": str(manifest_path),
         "elapsed_ms": elapsed_ms,
     }
-
-
-def close() -> None:
-    """Cierra la conexión singleton. Útil en tests/teardown."""
-    global _conn
-    with _lock:
-        if _conn is not None:
-            try:
-                _conn.close()
-            except Exception:
-                log.debug("duckdb_close_failed", exc_info=True)
-            _conn = None
