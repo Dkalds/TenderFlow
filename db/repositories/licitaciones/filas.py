@@ -78,19 +78,6 @@ class CandidatoEtiquetadoRow(TypedDict):
     ml_tech_principal: str | None
 
 
-class ZonaIncertidumbreRow(TypedDict):
-    """Un expediente con ``ml_proba`` en la zona de incertidumbre (no nula: la filtra)."""
-
-    id_externo: str
-    titulo: str
-    descripcion: str | None
-    organo_contratacion: str | None
-    importe: float | None
-    fecha_publicacion: str | None
-    cpv: str | None
-    ml_proba: float
-
-
 class DriftRow(TypedDict):
     """Una fila de la ventana de drift."""
 

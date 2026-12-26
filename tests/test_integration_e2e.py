@@ -142,10 +142,10 @@ class TestE2EPipelineToDatabase:
 
         feed_bytes = _make_atom_feed(_make_sap_entry("E2E-001"))
 
-        from scraper.codice_parser import parse_atom_bytes
+        from tests.feeds import parse_feed
 
         licitaciones = []
-        for lic, _ in parse_atom_bytes(feed_bytes):
+        for lic, _ in parse_feed(feed_bytes):
             licitaciones.append(lic)
 
         assert len(licitaciones) == 1
@@ -170,9 +170,9 @@ class TestE2EPipelineToDatabase:
         # sin keywords SAP no debería devolver ningún Licitacion.
         feed_bytes = _make_atom_feed(_make_non_sap_entry("E2E-999"))
 
-        from scraper.codice_parser import parse_atom_bytes
+        from tests.feeds import parse_feed
 
-        licitaciones = [lic for lic, _ in parse_atom_bytes(feed_bytes)]
+        licitaciones = [lic for lic, _ in parse_feed(feed_bytes)]
         # Las entries sin keywords SAP son filtradas por el parser
         assert len(licitaciones) == 0
 
@@ -184,9 +184,9 @@ class TestE2EPipelineToDatabase:
         db_mod, _ = tmp_db
 
         feed_bytes = _make_atom_feed(_make_sap_entry("E2E-IDEM"))
-        from scraper.codice_parser import parse_atom_bytes
+        from tests.feeds import parse_feed
 
-        licitaciones = [lic for lic, _ in parse_atom_bytes(feed_bytes)]
+        licitaciones = [lic for lic, _ in parse_feed(feed_bytes)]
         assert len(licitaciones) == 1
 
         nuevas1, act1 = db_mod.upsert_licitaciones(licitaciones)
@@ -208,9 +208,9 @@ class TestE2EPipelineToDatabase:
         )
         feed_bytes = _make_atom_feed(entries)
 
-        from scraper.codice_parser import parse_atom_bytes
+        from tests.feeds import parse_feed
 
-        licitaciones = [lic for lic, _ in parse_atom_bytes(feed_bytes)]
+        licitaciones = [lic for lic, _ in parse_feed(feed_bytes)]
         assert len(licitaciones) == 5
 
         nuevas, _ = db_mod.upsert_licitaciones(licitaciones)
@@ -228,14 +228,14 @@ class TestE2EHistoryTracking:
 
         # Insertar versión inicial
         feed_v1 = _make_atom_feed(_make_sap_entry("E2E-HIST", importe="100000.00"))
-        from scraper.codice_parser import parse_atom_bytes
+        from tests.feeds import parse_feed
 
-        v1 = [lic for lic, _ in parse_atom_bytes(feed_v1)]
+        v1 = [lic for lic, _ in parse_feed(feed_v1)]
         db_mod.upsert_licitaciones(v1)
 
         # Simular cambio de importe en la fuente
         feed_v2 = _make_atom_feed(_make_sap_entry("E2E-HIST", importe="150000.00"))
-        v2 = [lic for lic, _ in parse_atom_bytes(feed_v2)]
+        v2 = [lic for lic, _ in parse_feed(feed_v2)]
         result = db_mod.upsert_licitaciones_with_history(v2, source="test")
 
         # Debe haber una modificación
@@ -262,9 +262,9 @@ class TestE2EDataLoader:
             _make_sap_entry("E2E-DL-001", titulo="SAP S/4HANA Implementation")
             + _make_sap_entry("E2E-DL-002", titulo="SAP SuccessFactors")
         )
-        from scraper.codice_parser import parse_atom_bytes
+        from tests.feeds import parse_feed
 
-        licitaciones = [lic for lic, _ in parse_atom_bytes(feed_bytes)]
+        licitaciones = [lic for lic, _ in parse_feed(feed_bytes)]
         db_mod.upsert_licitaciones(licitaciones)
         assert db_mod.count_licitaciones() == 2
 
@@ -331,9 +331,9 @@ class TestE2EKpiPrecompute:
 
         # Poblar con datos
         feed_bytes = _make_atom_feed("".join(_make_sap_entry(f"E2E-KPI-{i}") for i in range(3)))
-        from scraper.codice_parser import parse_atom_bytes
+        from tests.feeds import parse_feed
 
-        licitaciones = [lic for lic, _ in parse_atom_bytes(feed_bytes)]
+        licitaciones = [lic for lic, _ in parse_feed(feed_bytes)]
         db_mod.upsert_licitaciones(licitaciones)
 
         # Ejecutar pre-cálculo

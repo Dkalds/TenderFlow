@@ -178,28 +178,6 @@ def update_last_notified(entry_id: int, ts: str) -> None:
         )
 
 
-def update_frequency(entry_id: int, frequency: str, user_id: int) -> bool:
-    """Actualiza la frecuencia de notificación de una entrada propia.
-
-    Args:
-        entry_id: ID de la entrada.
-        frequency: 'immediate' | 'daily' | 'weekly'
-        user_id: Dueño de la entrada. Obligatorio por el mismo motivo que en
-            :func:`remove_entry`.
-
-    Returns:
-        ``True`` si actualizó alguna fila.
-    """
-    if frequency not in ("immediate", "daily", "weekly"):
-        raise ValueError(f"frequency debe ser 'immediate', 'daily' o 'weekly', no {frequency!r}")
-    with connect() as c:
-        cur = c.execute(
-            f"UPDATE watchlist_cpv SET frequency = %s WHERE id = %s AND {_IDENT}",
-            (frequency, entry_id, user_id, user_id),
-        )
-        return bool(cur.rowcount > 0)
-
-
 def matches_licitacion(entry: dict[str, Any], licitacion: dict[str, Any]) -> bool:
     """True si la licitación encaja con la entrada de watchlist."""
     cpv = str(licitacion.get("cpv") or "")

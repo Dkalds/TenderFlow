@@ -266,40 +266,6 @@ def con_citas_de_organizacion(guion: GuionOferta, organization_id: int) -> Guion
     )
 
 
-def a_markdown(guion: GuionOferta) -> str:
-    """El guion en Markdown, para exportar.
-
-    La cita se imprime como referencia al documento y la página, no como el
-    texto citado: el texto ya está en el pliego, y repetirlo aquí convertiría
-    un esquema de una página en un documento de veinte. Las citas propias
-    (ADR-040) sí llevan el extracto: son pocas por criterio y salen de un
-    fichero de la organización que quien lee el guion no tiene delante.
-    """
-    lineas: list[str] = [f"# Guion de la oferta técnica — {guion.licitacion_id}", ""]
-    if guion.sin_guion:
-        lineas.append(f"_{guion.sin_guion}_")
-        return "\n".join(lineas)
-    if guion.citas_organizacion_fallidas:
-        lineas.extend([f"_{CITAS_FALLIDAS}_", ""])
-
-    for criterio in guion.criterios:
-        peso = f" ({criterio.peso_pct:g} puntos)" if criterio.peso_pct is not None else ""
-        lineas.append(f"## {criterio.criterio}{peso}")
-        lineas.append("")
-        for punto in criterio.puntos:
-            refs = referencias(punto, {})
-            marca = f" _[{SIN_BASE}]_" if punto.sin_base else (f" _({refs})_" if refs else "")
-            lineas.append(f"- {punto.texto}{marca}")
-        lineas.append("")
-        if criterio.citas_organizacion:
-            lineas.extend([f"### {DE_TUS_DOCUMENTOS}", ""])
-            lineas.extend(
-                f"- «{c.cita}» _({origen_de_cita(c)})_" for c in criterio.citas_organizacion
-            )
-            lineas.append("")
-    return "\n".join(lineas)
-
-
 def firma_de(
     ficha: object,
     documentos: Sequence[object],
@@ -683,12 +649,15 @@ def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes |
 
 
 def a_pdf(guion: GuionOferta, nombres: dict[int, str] | None = None) -> bytes:
-    """El guion en PDF, con la misma forma que :func:`a_markdown`.
+    """El guion en PDF.
 
-    ``nombres`` traduce ``documento_id`` a nombre de fichero cuando se conoce;
-    sin él la cita sale como «doc N». Las citas propias de cada criterio, si
-    el guion las trae, van en un bloque aparte con su extracto, fichero y
-    página. Sale de ``plantillas_pdf/guion.typ`` como PDF/UA-1, y el texto del
+    La cita se imprime como referencia al documento y la página, no como el
+    texto citado: el texto ya está en el pliego, y repetirlo aquí convertiría
+    un esquema de una página en un documento de veinte. ``nombres`` traduce
+    ``documento_id`` a nombre de fichero cuando se conoce; sin él la cita sale
+    como «doc N». Las citas propias de cada criterio (ADR-040), si el guion las
+    trae, van en un bloque aparte y sí llevan el extracto: son pocas y salen de
+    un fichero que quien lee el guion no tiene delante. Sale de ``plantillas_pdf/guion.typ`` como PDF/UA-1, y el texto del
     pliego viaja como dato: un ``<`` de la cita sale literal.
     """
     nombres = nombres or {}

@@ -20,7 +20,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, array
 
-from db.database import connect_read, fts_available
+from db.database import connect_read
 from db.models import compile_query, licitaciones
 from db.repositories.base import ambito_busqueda_sql, rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filas import LicitacionResumenRow
@@ -157,27 +157,6 @@ class BusquedaMixin:
             like = f"%{escape_like(texto_q.translate(FOLD_TABLE).lower())}%"
             clauses.append(or_(*[_plegado(c).like(like) for c in _COLUMNAS_BUSQUEDA]))
         return _ejecutar(clauses, order)
-
-    def search_fts_ids(self, query: str, limit: int = 1000) -> list[str] | None:
-        """Busca con FTS5/search_vector y devuelve id_externo ordenados por rank.
-
-        Returns ``None`` si FTS no está disponible o la query falla.
-        """
-        if not fts_available() or not query.strip():
-            return None
-        try:
-            with connect_read() as c:
-                cur = c.execute(
-                    "SELECT id_externo FROM licitaciones "
-                    "WHERE search_vector @@ websearch_to_tsquery('spanish', %s) "
-                    "ORDER BY ts_rank_cd(search_vector, websearch_to_tsquery('spanish', %s)) DESC "
-                    "LIMIT %s",
-                    [query, query, limit],
-                )
-                return [row[0] for row in cur.fetchall()]
-        except Exception:
-            log.warning("fts_ids_search_failed", exc_info=True)
-            return None
 
     def search_fts_docs(
         self,

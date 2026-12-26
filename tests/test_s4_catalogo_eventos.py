@@ -23,7 +23,6 @@ from shared.events import (
     especificacion,
     suscripcion_cubre,
     suscripciones_validas,
-    tipos_de_canal,
     validar_payload,
     validar_tipo,
 )
@@ -68,7 +67,9 @@ def test_toda_especificacion_declara_canales_conocidos():
 
 def test_los_eventos_in_app_declaran_su_tipo_de_notificacion():
     """Sin ``tipo_notificacion`` la alerta no tendría clave de deduplicación."""
-    for tipo in tipos_de_canal("in_app"):
+    in_app = [t for t in TIPOS if "in_app" in especificacion(t).canales]
+    assert in_app
+    for tipo in in_app:
         assert especificacion(tipo).tipo_notificacion, tipo
 
 

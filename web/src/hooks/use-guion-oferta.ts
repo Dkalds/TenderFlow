@@ -73,7 +73,7 @@ export type FicheroGuion = "guion.pdf" | "memoria.docx";
  * El guion en Markdown, para descargar.
  *
  * Es formato, no contenido: cada línea sale de un campo de la respuesta, con
- * la misma forma que `services/rag/guion_oferta.py::a_markdown` —la cita como
+ * la misma forma que `services/rag/guion_oferta.py::a_pdf` —la cita como
  * referencia a documento y página, no como el texto citado—. `nombreDoc`
  * resuelve el id del documento a su nombre de fichero cuando se conoce. Las
  * citas de documentos propios (ADR-040) sí llevan el extracto, en un bloque

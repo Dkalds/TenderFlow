@@ -32,9 +32,9 @@ Plataforma, no de memoria)
 Cómo se comporta ante un código que no está
 -------------------------------------------
 No se inventa etiqueta. :func:`etiqueta_procedimiento` devuelve el código tal
-cual y :func:`catalogado` dice que no, que es lo que la UI convierte en el
-aviso «código no catalogado» y lo que ``/analytics/quality`` cuenta. Un código
-nuevo se ve como código nuevo; nunca como el vecino más parecido.
+cual y :func:`no_catalogados` lo lista, que es lo que ``/analytics/quality``
+cuenta. Un código nuevo se ve como código nuevo; nunca como el vecino más
+parecido.
 """
 
 from __future__ import annotations
@@ -52,12 +52,10 @@ __all__ = [
     "TRAMITACIONES",
     "CodigoCatalogado",
     "Familia",
-    "catalogado",
     "catalogo",
     "codigo_tipo_contrato",
     "etiqueta_procedimiento",
     "etiqueta_tipo_contrato",
-    "etiqueta_tramitacion",
     "no_catalogados",
     "opciones",
     "textos_de_tipo_contrato",
@@ -352,27 +350,9 @@ def etiqueta_procedimiento(code: str | None, *, vacio: str = "—") -> str:
     return _etiqueta("procedimiento", code, vacio=vacio)
 
 
-def etiqueta_tramitacion(code: str | None, *, vacio: str = "—") -> str:
-    """Etiqueta legible de la tramitación. Sin catalogar → el código tal cual."""
-    return _etiqueta("tramitacion", code, vacio=vacio)
-
-
 def etiqueta_tipo_contrato(code: str | None, *, vacio: str = "—") -> str:
     """Etiqueta legible del tipo de contrato. Sin catalogar → el código tal cual."""
     return _etiqueta("tipo_contrato", code, vacio=vacio)
-
-
-def catalogado(familia: Familia, code: str | None) -> bool:
-    """``True`` si el código tiene etiqueta en esta familia.
-
-    Un código ausente (``None`` o vacío) **no** cuenta como no catalogado: es
-    un hueco de cobertura, que es otra métrica y ya la mide la completitud de
-    la columna. Aquí solo interesa el código presente que nadie sabe traducir.
-    """
-    normalizado = _normaliza(code)
-    if normalizado is None:
-        return True
-    return normalizado in _CATALOGOS[familia]
 
 
 def no_catalogados(familia: Familia, codes: list[str | None]) -> list[str]:
@@ -381,6 +361,9 @@ def no_catalogados(familia: Familia, codes: list[str | None]) -> list[str]:
     Lo consume ``/analytics/quality``: la vista de calidad del dato tiene que
     poder decir *cuál* es el código nuevo, no solo cuántos hay, porque el
     trabajo que abre es «añadir esta entrada al catálogo».
+
+    Un código ausente (``None`` o vacío) no cuenta: es un hueco de cobertura,
+    que es otra métrica y ya la mide la completitud de la columna.
     """
     vistos: dict[str, None] = {}
     for code in codes:

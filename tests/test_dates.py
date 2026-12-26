@@ -2,32 +2,9 @@
 
 from __future__ import annotations
 
-import warnings
 from datetime import UTC, date, datetime
 
-import pandas as pd
 import pytest
-
-
-def test_month_start_handles_aware_datetimes_without_warning():
-    from shared.dates import month_start
-
-    series = pd.Series(pd.to_datetime(["2026-01-15T10:00:00+00:00"], utc=True))
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        result = month_start(series)
-
-    assert result.iloc[0] == pd.Timestamp("2026-01-01")
-    assert not any("timezone" in str(w.message).lower() for w in caught)
-
-
-def test_month_start_naive_datetimes():
-    from shared.dates import month_start
-
-    series = pd.Series(pd.to_datetime(["2026-08-25"]))
-    result = month_start(series)
-    assert result.iloc[0] == pd.Timestamp("2026-08-01")
-
 
 # ─── to_iso_datetime (fecha_limite: EndDate + EndTime de CODICE) ────────────
 
@@ -207,15 +184,6 @@ def test_es_plausible_un_anio_sin_mes_ni_dia():
     from shared.dates import es_fecha_plausible
 
     assert es_fecha_plausible("2026") is True
-
-
-def test_month_start_admite_fuentes_con_offsets_distintos():
-    """Una fila con ``Z`` y otra con ``+01:00`` en la misma columna."""
-    from shared.dates import month_start
-
-    meses = month_start(pd.Series(["2026-03-10T10:00:00Z", "2026-03-10T10:00:00+01:00"]))
-
-    assert list(meses) == [pd.Timestamp("2026-03-01")] * 2
 
 
 @pytest.mark.parametrize("entrada", ["mcp_server.servidor", "scheduler.worker"])

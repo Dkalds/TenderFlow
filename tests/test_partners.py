@@ -6,7 +6,6 @@ import pandas as pd
 
 from services.partners import (
     build_partnership_graph,
-    company_profile,
     segment_winners,
     suggest_partners,
 )
@@ -237,27 +236,3 @@ class TestSegmentWinners:
         )
         result = segment_winners(df, top_n=10)
         assert result.iloc[0]["empresa_key"] == "big"
-
-
-# ── company_profile ──────────────────────────────────────────────────────────
-
-
-class TestCompanyProfile:
-    def test_correct_structure(self):
-        df = _make_df(
-            [
-                _normal_row(1, "ACME", 100_000, empresa_key="acme"),
-                _normal_row(2, "ACME", 200_000, empresa_key="acme", organo="ORGANO2"),
-            ]
-        )
-        profile = company_profile(df, "acme")
-        assert profile["nombre"] == "ACME"
-        assert profile["n_contratos"] == 2
-        assert profile["importe_total"] == 300_000.0
-        assert "top_organos" in profile
-        assert "ccaas" in profile
-
-    def test_nonexistent_key(self):
-        df = _make_df([_normal_row(1, "ACME", 100_000, empresa_key="acme")])
-        profile = company_profile(df, "no_existe")
-        assert profile == {}

@@ -16,7 +16,6 @@ from db.repositories.licitaciones.filas import (
     CandidatoEtiquetadoRow,
     DriftRow,
     TechScoreRow,
-    ZonaIncertidumbreRow,
 )
 from observability.logging import get_logger
 from shared.types import JsonDict
@@ -386,18 +385,6 @@ class MlMixin:
         sql, params = compile_query(stmt)
         with connect_read() as c:
             return typed_rows(TechScoreRow, rows_to_dicts(c.execute(sql, params)))
-
-    def load_uncertainty_zone(self, lo: float, hi: float, limit: int) -> list[ZonaIncertidumbreRow]:
-        """Licitaciones con ``ml_proba`` en zona de incertidumbre (active learning)."""
-        with connect_read() as c:
-            cur = c.execute(
-                "SELECT id_externo, titulo, descripcion, organo_contratacion, importe, "
-                "fecha_publicacion, cpv, ml_proba FROM licitaciones "
-                "WHERE ml_proba IS NOT NULL AND ml_proba BETWEEN %s AND %s "
-                "ORDER BY (importe IS NULL), importe DESC, ml_proba LIMIT %s",
-                (lo, hi, limit),
-            )
-            return typed_rows(ZonaIncertidumbreRow, rows_to_dicts(cur))
 
     def load_drift_window(self, start: str, end: str) -> list[DriftRow]:
         """Carga licitaciones de un rango de fechas para drift detection."""

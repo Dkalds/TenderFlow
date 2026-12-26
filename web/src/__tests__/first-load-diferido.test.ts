@@ -18,9 +18,9 @@
  * fina, por módulo y con su motivo. El desglose medido con `next analyze` del
  * 2026-10-25 está en `docs/IMPROVEMENT_BACKLOG.md`.
  *
- * Las librerías del backlog que ya iban diferidas (recharts, leaflet,
- * react-markdown y cmdk, detrás de los overlays y los gráficos) se fijan
- * también: que no vuelvan es la mitad del objetivo.
+ * Las librerías del backlog que ya iban diferidas (recharts, react-markdown y
+ * cmdk, detrás de los overlays y los gráficos) se fijan también: que no
+ * vuelvan es la mitad del objetivo.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,7 +42,6 @@ const VIGILADOS: ReadonlyArray<readonly [string, string]> = [
   ["react-hook-form", "react-hook-form"],
   ["@hookform/resolvers/zod", "@hookform/resolvers"],
   ["recharts", "recharts"],
-  ["leaflet", "leaflet"],
   ["react-markdown", "react-markdown"],
   ["cmdk", "cmdk"],
   ["sonner", "sonner"],
@@ -82,7 +81,7 @@ describe("First Load del dashboard: lo que se carga al usarse", LENTO, () => {
   it("el marco (rail, barra de ámbito, overlays) no carga Select, Sheet ni las librerías de los overlays", async () => {
     const cargados = await cargadosAlImportar(
       () => import("@/components/layout/console-frame"),
-      ["ui/select (Radix Select)", "ui/sheet (Radix Dialog)", "react-markdown", "cmdk", "leaflet", "recharts"],
+      ["ui/select (Radix Select)", "ui/sheet (Radix Dialog)", "react-markdown", "cmdk", "recharts"],
     );
     expect(cargados).toEqual([]);
   });
@@ -118,7 +117,7 @@ describe("First Load del dashboard: lo que se carga al usarse", LENTO, () => {
   it("/resumen no carga TanStack Table ni los gráficos", async () => {
     const cargados = await cargadosAlImportar(
       () => import("@/app/(dashboard)/resumen/_components/resumen-view"),
-      ["@tanstack/react-table", "ui/data-table", "recharts", "leaflet"],
+      ["@tanstack/react-table", "ui/data-table", "recharts"],
     );
     expect(cargados).toEqual([]);
   });

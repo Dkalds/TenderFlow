@@ -20,58 +20,16 @@ from db.repositories.licitaciones import (
     LicitacionRepository,
     LicitacionResumenRow,
     RecienteRow,
-    ZonaIncertidumbreRow,
 )
 from observability.histograms import timed_query
-from shared.dto import FiltrosLicitacion
 
 _repo = LicitacionRepository()
-
-
-# ── API paginada (usada por la REST API) ─────────────────────────────────
-
-
-def list_licitaciones(
-    *,
-    q: str | None = None,
-    estado: str | None = None,
-    ccaa: str | None = None,
-    tecnologia: str | None = None,
-    fecha_desde: str | None = None,
-    fecha_hasta: str | None = None,
-    limit: int = 50,
-    offset: int = 0,
-    sort: str | None = None,
-) -> tuple[list[LicitacionResumenRow], int]:
-    """Lista paginada de licitaciones para consumidores de la aplicación.
-
-    Returns:
-        (items, total) donde items son dicts con campos de resumen.
-    """
-    with timed_query("svc_list_licitaciones"):
-        filtros = FiltrosLicitacion(
-            q=q,
-            estado=estado,
-            ccaa=ccaa,
-            tecnologia=tecnologia,
-            fecha_desde=fecha_desde,
-            fecha_hasta=fecha_hasta,
-        )
-        return _repo.list_paginated(filtros, limit=limit, offset=offset, sort=sort)
 
 
 def get_licitacion_detail(id_externo: str) -> dict[str, Any] | None:
     """Las columnas de la ficha de una licitación por ID (``get_by_id``)."""
     with timed_query("svc_get_licitacion_detail"):
         return _repo.get_by_id(id_externo)
-
-
-# ── Búsquedas especializadas ─────────────────────────────────────────────
-
-
-def load_uncertainty_zone(lo: float, hi: float, limit: int) -> list[ZonaIncertidumbreRow]:
-    """Licitaciones con ``ml_proba`` en zona de incertidumbre (active learning)."""
-    return _repo.load_uncertainty_zone(lo, hi, limit)
 
 
 # ── Búsqueda avanzada (POST /licitaciones/search) ────────────────────────

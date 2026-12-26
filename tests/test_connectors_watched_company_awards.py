@@ -630,9 +630,9 @@ def test_bulk_connector_is_parameterized_and_has_no_cursor() -> None:
 def test_watched_nif_con_control_incorrecto_se_descarta_y_avisa() -> None:
     """Vigilar un CIF con la letra mal no casaría nunca: fuera, y dicho."""
     connector = PlacspWatchedCompanyAwardsConnector({"B12345678", "B12345674"})
-    assert connector.watched_nif_count == 1
+    assert connector._watched_nifs == {"B12345674"}
 
 
 def test_watched_identificador_extranjero_se_conserva() -> None:
     connector = PlacspWatchedCompanyAwardsConnector({"DE123456789"})
-    assert connector.watched_nif_count == 1
+    assert connector._watched_nifs == {"DE123456789"}  # pragma: allowlist secret

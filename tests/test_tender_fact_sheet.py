@@ -1097,33 +1097,7 @@ def test_facts_summary_text_empty_sheet_is_empty():
     assert facts_summary_text(TenderFactSheet()) == ""
 
 
-# ── Flag de extracción en curso (extract-async) ────────────────────────────
-
-
-def test_extraction_running_flag_lifecycle():
-    """try_mark → running → segundo try rechazado → clear → libre.
-
-    El flag vive en shared.cache (namespace propio), no en la tabla: añadir
-    'running' al CHECK de status exigiría migración y es estado de proceso.
-    """
-    from shared.cache import reset_cache
-
-    reset_cache("fact_sheet_jobs")
-    try:
-        from services.rag.fact_sheet import (
-            clear_extraction_running,
-            extraction_running,
-            try_mark_extraction_running,
-        )
-
-        assert extraction_running("EXP-BG-1") is False
-        assert try_mark_extraction_running("EXP-BG-1") is True
-        assert extraction_running("EXP-BG-1") is True
-        assert try_mark_extraction_running("EXP-BG-1") is False  # ya en curso
-        clear_extraction_running("EXP-BG-1")
-        assert extraction_running("EXP-BG-1") is False
-    finally:
-        reset_cache("fact_sheet_jobs")
+# ── Extracción en background (extract-async) ───────────────────────────────
 
 
 def test_background_extraction_never_raises_even_if_failed_upsert_fails():
@@ -1136,42 +1110,24 @@ def test_background_extraction_never_raises_even_if_failed_upsert_fails():
     """
     from unittest.mock import MagicMock
 
-    from shared.cache import reset_cache
+    from services.rag import fact_sheet as fs
 
-    reset_cache("fact_sheet_jobs")
-    try:
-        from services.rag import fact_sheet as fs
+    broken_repo = MagicMock()
+    broken_repo.return_value.upsert.side_effect = RuntimeError("FK violada")
+    with (
+        patch.object(fs, "extract_fact_sheet_on_demand", side_effect=ValueError("sin páginas")),
+        patch.object(fs, "TenderFactSheetsRepository", broken_repo),
+    ):
+        fs.run_background_extraction("EXP-BG-FK", model="gpt-6-luna")  # no lanza
 
-        broken_repo = MagicMock()
-        broken_repo.return_value.upsert.side_effect = RuntimeError("FK violada")
-        with (
-            patch.object(fs, "extract_fact_sheet_on_demand", side_effect=ValueError("sin páginas")),
-            patch.object(fs, "TenderFactSheetsRepository", broken_repo),
-        ):
-            fs.try_mark_extraction_running("EXP-BG-FK")
-            fs.run_background_extraction("EXP-BG-FK", model="gpt-6-luna")  # no lanza
-
-        broken_repo.return_value.upsert.assert_called_once()
-        # El finally limpió el flag aunque el upsert fallara.
-        assert fs.extraction_running("EXP-BG-FK") is False
-    finally:
-        reset_cache("fact_sheet_jobs")
+    broken_repo.return_value.upsert.assert_called_once()
 
 
 def test_background_extraction_swallows_unexpected_errors():
     """Un fallo inesperado del extractor tampoco revienta el BackgroundTask."""
-    from shared.cache import reset_cache
+    from services.rag import fact_sheet as fs
 
-    reset_cache("fact_sheet_jobs")
-    try:
-        from services.rag import fact_sheet as fs
-
-        with patch.object(
-            fs, "extract_fact_sheet_on_demand", side_effect=RuntimeError("proveedor caído")
-        ):
-            fs.try_mark_extraction_running("EXP-BG-ERR")
-            fs.run_background_extraction("EXP-BG-ERR", model="gpt-6-luna")  # no lanza
-
-        assert fs.extraction_running("EXP-BG-ERR") is False
-    finally:
-        reset_cache("fact_sheet_jobs")
+    with patch.object(
+        fs, "extract_fact_sheet_on_demand", side_effect=RuntimeError("proveedor caído")
+    ):
+        assert fs.run_background_extraction("EXP-BG-ERR", model="gpt-6-luna") is True

@@ -27,7 +27,6 @@ from services.rag.guion_oferta import (
     GuionCriterio,
     GuionOferta,
     PuntoGuion,
-    a_markdown,
     a_pdf,
     generar_guion,
     guion_generado,
@@ -87,6 +86,8 @@ class TestPdf:
         assert "Memoria técnica <b> (40 puntos)" in texto
         assert "Describir la metodología & el plan." in texto
         assert "pliego-tecnico.pdf p. 3" in texto
+        # La cita es una referencia, no el texto citado: el pliego ya lo tiene.
+        assert "metodología" not in texto.replace("Describir la metodología", "")
         assert "sin base en el pliego" in texto
 
     def test_sin_nombre_cita_el_id(self) -> None:
@@ -106,16 +107,10 @@ class TestPdf:
         assert "De tus documentos" not in _texto(a_pdf(_guion()))
 
     def test_si_fallo_la_busqueda_de_citas_lo_dice(self) -> None:
-        """Un fallo no es «no había nada»: el PDF y el Markdown lo avisan."""
+        """Un fallo no es «no había nada»: el PDF lo avisa."""
         fallido = _guion().model_copy(update={"citas_organizacion_fallidas": True})
         assert "No se pudieron consultar" in _texto(a_pdf(fallido))
-        assert "No se pudieron consultar" in a_markdown(fallido)
-        assert "No se pudieron consultar" not in a_markdown(_guion())
-
-    def test_el_markdown_lleva_las_mismas_citas_propias(self) -> None:
-        md = a_markdown(_con_propias(_guion()))
-        assert "### De tus documentos" in md
-        assert "- «Migramos el ERP <en> nueve meses.» _(Propuesta.pdf p. 3)_" in md
+        assert "No se pudieron consultar" not in _texto(a_pdf(_guion()))
 
 
 def _con_propias(guion: GuionOferta) -> GuionOferta:
