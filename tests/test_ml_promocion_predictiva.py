@@ -243,12 +243,12 @@ class TestCalibracionConPocasFilas:
         assert np.mean([e >= limite for e in eces]) < 0.12
 
     def test_un_modelo_muy_mal_calibrado_se_rechaza_aunque_haya_pocas_filas(self) -> None:
-        """Lo que le pasa a la v8 con las etiquetas nuevas: predice 15 %, retiene el 75 %."""
+        """Predice la tasa de retención de las etiquetas viejas y se mide con la nueva."""
         import numpy as np
 
         from services.ml.retencion_model import _ece, _ece_por_azar
 
-        proba = np.full(106, 0.15)
+        proba = np.full(106, 0.18)
         y = np.array([1.0] * 80 + [0.0] * 26)
         assert _ece(y, proba) > _ece_por_azar(proba)
 

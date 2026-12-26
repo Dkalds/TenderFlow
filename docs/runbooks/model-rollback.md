@@ -165,8 +165,8 @@ criterio escrito es este, y no la intuición de quien mire el número:
   promociona si **su mejora sobre el baseline supera la dispersión de esa misma
   métrica entre folds** (`MIN_IMPROVEMENT_OVER_FOLD_DISPERSION`, hoy 1.0). Los
   criterios del RFC 20260611-2 (mejora relativa ≥10% y colas del intervalo
-  calibradas para baja; PR-AUC > prevalencia + 0.15 y ECE < 0.08 para
-  retención) siguen siendo condición necesaria y entran en la misma decisión.
+  calibradas para baja; PR-AUC > prevalencia + 0.15 y ECE por debajo de
+  `ece_max` para retención, ver la tabla de más abajo) siguen siendo condición necesaria y entran en la misma decisión.
   Además, si hay versión activa, el candidato tiene que mejorarla en el
   **mismo** bloque de validación (`mejora_sobre_activa`, desde 2026-11).
 
@@ -347,6 +347,8 @@ están entrenados…»):
   0,7477 de la antigüedad sola: la mejora (0,060) no llega a la dispersión
   (0,080). En su fila pone que la rechazó el ECE (0,0846 ≥ 0,08), que con 106
   filas no distinguía un modelo malo de la mala suerte.
+- **`retencion_model` v9: no activar**, aunque en su fila ponga `promocionable`.
+  Aprendió de sucesoras mal emparejadas, como la v8.
 
 ## Incidente de la v2 de `sap_classifier` (2026-09-29): resumen
 

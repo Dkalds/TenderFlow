@@ -335,6 +335,31 @@ def test_entrenar_sin_datos(db):
     assert entrenar()["status"] == "datos_insuficientes"
 
 
+@pytest.mark.parametrize(
+    ("ece", "azar", "limite", "rechaza"),
+    [
+        (0.10, 0.20, 0.20, False),  # el azar lo explica
+        (0.25, 0.20, 0.20, True),
+        (0.10, 0.03, 0.08, True),  # con muchas filas manda el del RFC
+    ],
+)
+def test_entrenar_rechaza_por_calibracion_solo_lo_que_no_explica_el_azar(
+    db, monkeypatch, tmp_path, ece, azar, limite, rechaza
+):
+    from db.database import connect
+
+    monkeypatch.setattr(retencion_model_mod, "MIN_TRAIN_SAMPLES", 60)
+    monkeypatch.setattr(retencion_model_mod, "_ece", lambda *_: ece)
+    monkeypatch.setattr(retencion_model_mod, "_ece_por_azar", lambda *_: azar)
+    with connect() as c:
+        _sembrar_pares(c)
+
+    resumen = entrenar(activar=False, model_path=tmp_path / "ret.pkl")
+
+    assert resumen["ece_max"] == limite
+    assert ("no están calibradas" in resumen["promotion_reason"]) is rechaza
+
+
 def test_entrenar_y_puntuar_retencion(db, monkeypatch, tmp_path):
     from db.database import connect
     from db.model_registry import activate_version, list_versions
@@ -366,11 +391,6 @@ def test_entrenar_y_puntuar_retencion(db, monkeypatch, tmp_path):
     rival = max(resumen["prevalencia"], resumen["pr_auc_baseline_antiguedad"])
     assert resumen["pr_auc_baseline"] == rival
     assert resumen["mejora_sobre_baseline"] == pytest.approx(resumen["pr_auc"] - rival, abs=2e-4)
-    # Con tan pocas filas de validación el límite del ECE no puede ser el fijo.
-    assert resumen["ece_max"] >= retencion_model_mod.ECE_MAX
-    assert ("no están calibradas" in resumen["promotion_reason"]) == (
-        resumen["ece"] >= resumen["ece_max"]
-    )
 
     # Sin modelo activo el scoring usa baseline heuristico (Feature D)
     result = score_predicciones_retencion()

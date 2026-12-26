@@ -98,10 +98,11 @@ def _ece_por_azar(y_prob: npt.NDArray[np.float64], sorteos: int = 1000) -> float
     El ECE nunca baja de cero, así que con pocas filas el ruido de muestreo lo
     infla: con unas 100, un modelo perfecto pasa a menudo de :data:`ECE_MAX`. Se
     sortean desenlaces con las propias probabilidades predichas y se mide. Con
-    106 filas sale ~0,14, y desde unas 400 vuelve a mandar :data:`ECE_MAX`.
+    106 filas sale ~0,14, y desde unas 350 vuelve a mandar :data:`ECE_MAX`.
 
-    Con pocas filas eso también deja pasar una mala calibración moderada: no se
-    puede descartar, y por eso ``n_valid`` se registra al lado.
+    El precio es dejar pasar errores moderados: con 106 filas, a un modelo que
+    se pasa 10 puntos en todo lo rechaza menos de la mitad de las veces, y a uno
+    que se pasa 20, casi siempre (simulado).
     """
     import numpy as np
 
