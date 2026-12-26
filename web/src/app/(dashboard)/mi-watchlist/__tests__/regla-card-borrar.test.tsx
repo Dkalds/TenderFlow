@@ -69,6 +69,58 @@ describe("ReglaCard · eliminar", () => {
   });
 });
 
+describe("ReglaCard · qué filtra", () => {
+  it("enseña todos los criterios con su nombre, no con su código", () => {
+    render(
+      <TooltipProvider>
+        <ReglaCard
+          rule={{
+            ...RULE,
+            nombre: "Nube en Aragón",
+            keyword: null,
+            tecnologia: "CLOUD_INFRA",
+            organo: "Ayuntamiento de Alcañiz",
+            ccaa: "Aragon",
+            procedimiento: "6",
+            tipo_contrato: "2",
+            banda_min: "Atractiva",
+            plazo_min_dias: 15,
+            match_count: 1,
+          }}
+          catalogos={{
+            procedimiento: [{ codigo: "6", etiqueta: "Contrato menor", descripcion: "" }],
+            tipo_contrato: [{ codigo: "2", etiqueta: "Servicios", descripcion: "" }],
+          }}
+          onUpdate={vi.fn()}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+        />
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole("heading", { name: "Nube en Aragón" })).toBeInTheDocument();
+    expect(screen.getByText("1 abierta")).toBeInTheDocument();
+    for (const valor of [
+      "Infraestructura, cloud y redes",
+      "Ayuntamiento de Alcañiz",
+      "Aragón",
+      "Contrato menor",
+      "Servicios",
+      "Atractiva o mejor",
+      "15 días",
+    ]) {
+      expect(screen.getByText(valor)).toBeInTheDocument();
+    }
+  });
+
+  it("los avisos se pausan con un interruptor que dice su estado", () => {
+    const { onUpdate } = montar(false);
+    const interruptor = screen.getByRole("switch", { name: "Avisos de SAP" });
+    expect(interruptor).toBeChecked();
+    fireEvent.click(interruptor);
+    expect(onUpdate).toHaveBeenCalledWith(42, expect.objectContaining({ active: false }));
+  });
+});
+
 describe("ReglasLista · ninguna activa", () => {
   function lista(activas: boolean[]) {
     const rules = activas.map((active, i) => ({ ...RULE, id: i + 1, active }));

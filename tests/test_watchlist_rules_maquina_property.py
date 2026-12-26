@@ -130,8 +130,9 @@ def test_las_reglas_de_alerta_se_comportan_como_su_modelo(tmp_db):
         for fila in _CORPUS:
             conn.execute(
                 "INSERT INTO licitaciones (id_externo, titulo, descripcion, cpv, importe, ccaa, "
-                " tecnologia, fuente, fecha_publicacion, fecha_extraccion) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, 'placsp', '2026-09-01', CURRENT_TIMESTAMP)",
+                " tecnologia, fuente, fecha_publicacion, fecha_limite, fecha_extraccion) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, 'placsp', '2026-09-01', '2999-12-31', "
+                " CURRENT_TIMESTAMP)",
                 (
                     fila.id_externo,
                     fila.titulo,

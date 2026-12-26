@@ -14,6 +14,7 @@
 import { describe, it, expect } from "vitest";
 import {
   formStateToBody,
+  nombreDeRegla,
   parsePrefill,
   prefillToFormState,
   ruleToBody,
@@ -24,7 +25,10 @@ import {
   MATCH_COUNT_CAP,
   activeRulesOf,
   dedupeMatches,
+  esNueva,
   formatMatchCount,
+  porPlazo,
+  porPublicacion,
 } from "../_hooks/watchlist-matches";
 import {
   CCAA_FALLBACK,
@@ -140,6 +144,21 @@ describe("formStateToBody", () => {
 
   it("propaga el estado activo recibido", () => {
     expect(formStateToBody(EMPTY_FORM, false).active).toBe(false);
+  });
+});
+
+describe("nombreDeRegla", () => {
+  it("el nombre guardado manda, salvo que sea el código de su tecnología", () => {
+    expect(nombreDeRegla({ nombre: "Mi regla", keyword: "SAP" })).toBe("Mi regla");
+    expect(nombreDeRegla({ nombre: "CLOUD_INFRA", tecnologia: "CLOUD_INFRA" })).toBe("Infraestructura, cloud y redes");
+    // «ERP» escrita a mano es una palabra clave, no el código ERP.
+    expect(nombreDeRegla({ nombre: "ERP", keyword: "ERP" })).toBe("ERP");
+  });
+
+  it("sin nombre cae al primer criterio que se lea, o a nada", () => {
+    expect(nombreDeRegla({ cpv: "72" })).toBe("CPV 72");
+    expect(nombreDeRegla({ ccaa: "Aragon" })).toBe("Aragón");
+    expect(nombreDeRegla({})).toBeNull();
   });
 });
 
@@ -373,8 +392,35 @@ describe("dedupeMatches", () => {
     expect(result.map((m) => m.id_externo)).toEqual(["A", "B", "C"]);
   });
 
+  it("guarda todas las reglas que trajeron cada resultado", () => {
+    const [a, b] = [match({ id_externo: "A" }), match({ id_externo: "B" })];
+    expect(dedupeMatches([[a, b], [a]], [7, 9]).map((m) => m.reglas)).toEqual([[7, 9], [7]]);
+  });
+
   it("vacío sin reglas activas", () => {
     expect(dedupeMatches([])).toEqual([]);
     expect(dedupeMatches([[], []])).toEqual([]);
+  });
+});
+
+describe("orden y novedad de los resultados", () => {
+  const AHORA = new Date("2026-02-01T10:00:00Z").getTime();
+
+  it("por plazo: lo vivo, lo que no tiene fecha y lo vencido, cada uno por cercanía", () => {
+    const orden = ["2026-01-01", null, "2026-03-01", "2026-01-30", "2026-02-03"]
+      .map((fecha_limite) => ({ fecha_limite }))
+      .sort((a, b) => porPlazo(a, b, AHORA));
+    expect(orden.map((x) => x.fecha_limite)).toEqual(["2026-02-03", "2026-03-01", null, "2026-01-30", "2026-01-01"]);
+  });
+
+  it("por publicación: lo último primero y sin fecha al final", () => {
+    const orden = [null, "2026-01-01", "2026-01-09"].map((fecha_publicacion) => ({ fecha_publicacion }));
+    expect(orden.sort(porPublicacion).map((x) => x.fecha_publicacion)).toEqual(["2026-01-09", "2026-01-01", null]);
+  });
+
+  it("es nueva durante una semana; sin fecha de publicación no se sabe", () => {
+    expect(esNueva("2026-01-28", AHORA)).toBe(true);
+    expect(esNueva("2026-01-20", AHORA)).toBe(false);
+    expect(esNueva(null, AHORA)).toBe(false);
   });
 });

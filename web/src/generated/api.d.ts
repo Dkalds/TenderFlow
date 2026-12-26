@@ -6156,10 +6156,9 @@ export interface paths {
          * @description Cuántos expedientes casan hoy y cuántos casaron cada una de las últimas
          *     ocho semanas.
          *
-         *     El total sobre el corpus entero no responde a la pregunta que se hace quien
-         *     crea una regla —«¿cuánto correo me va a llegar?»—: para una regla ancha es
-         *     un número de cinco cifras que no distingue una regla que dispara cuarenta
-         *     veces por semana de una que disparó cuarenta veces en dos años.
+         *     `total` son los que siguen a tiempo, los mismos que listará el detalle. No
+         *     responde a la otra pregunta de quien crea una regla —«¿cuánto correo me va
+         *     a llegar?»—: esa es la serie, que cuenta por semana de publicación.
          */
         post: operations["preview_matches_api_v1_watchlist_rules_preview_post"];
         delete?: never;
@@ -18020,6 +18019,8 @@ export interface components {
             created_at: string | null;
             /** Estado */
             estado: string | null;
+            /** Fecha Limite */
+            fecha_limite: string | null;
             /** Fecha Publicacion */
             fecha_publicacion: string | null;
             /** Id */
@@ -18185,6 +18186,8 @@ export interface components {
             cpv: string | null;
             /** Estado */
             estado: string | null;
+            /** Fecha Limite */
+            fecha_limite: string | null;
             /** Fecha Publicacion */
             fecha_publicacion: string | null;
             /** Id Externo */

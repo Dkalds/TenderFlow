@@ -3,6 +3,7 @@
     {
       "created_at": null,
       "estado": null,
+      "fecha_limite": null,
       "fecha_publicacion": null,
       "id": 1,
       "id_externo": "texto",
