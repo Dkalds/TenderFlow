@@ -11,8 +11,13 @@ nombre con NIF enmascarado. Ahora decide :func:`decidir`, en este orden:
    coinciden por azar.
 3. Mismo nombre, NIF que no casa y las dos son sociedades: la misma. Una sociedad
    no se enmascara y su nombre es único en el Registro Mercantil.
-4. Todo lo demás, separadas. Separar de más se ve y se deshace; unir a dos
+4. Mismo nombre y falta un NIF: la misma. Salvo que quien llega traiga el de una
+   persona y la ficha no tenga ninguno: puede ser otra que se llama igual.
+5. Todo lo demás, separadas. Separar de más se ve y se deshace; unir a dos
    personas que se llaman igual no se nota.
+
+Por NIF que identifica se entiende el de ``shared.normalization.nif_identificador``.
+Un ``ORG0002`` o un ``US`` cuentan como si no trajera NIF.
 
 Una candidata cuya ficha ya mezcla nombres bajo un NIF enmascarado o de relleno no
 sirve para comparar: la decisión espera a que ``scripts/separar_empresas_mezcladas``
@@ -124,6 +129,13 @@ def _es_sociedad(nombre: str, nifs: Collection[str]) -> bool:
     return "cif" in tipos or tiene_forma_juridica(nombre)
 
 
+def _puede_ser_persona(nombre: str, nif: str) -> bool:
+    """DNI, NIE o NIF enmascarado sin forma jurídica en el nombre."""
+    return clasificar_nif(nif) in ("dni", "nie") or (
+        "*" in nif and not tiene_forma_juridica(nombre)
+    )
+
+
 def agrupar_nombres(nombres: Iterable[str]) -> list[set[str]]:
     """Agrupa nombres normalizados que son variantes de uno mismo.
 
@@ -181,11 +193,20 @@ def decidir(
     nombre: str, alias: str, nif: str | None, candidata: CandidataEmpresa
 ) -> Decision | None:
     """¿Es ``nombre``/``nif`` la empresa de ``candidata``? ``None``: aún no se puede saber."""
+    mezclada = ficha_mezclada(candidata)
+    clave = nif_identificador(nif)
+    if (
+        clave
+        and not mezclada
+        and clave in {candidata.nif_canonico, *(n for _, n in candidata.variantes)}
+    ):
+        # Con cualquier nombre: alguien, o un cambio de denominación, ya lo puso ahí.
+        return Decision(True, "mismo_nif")
     if alias != normalize_company(candidata.nombre) and alias not in {
         a for a, _ in candidata.variantes
     }:
         return Decision(False, "nombre_distinto")
-    if ficha_mezclada(candidata):
+    if mezclada:
         return None
 
     # Los NIF de la ficha que hablan de este nombre, enmascarados incluidos: tras
@@ -193,10 +214,12 @@ def decidir(
     conocidos = {n for a, n in candidata.variantes if a == alias and n}
     if candidata.nif_canonico:
         conocidos.add(candidata.nif_canonico)
-    conocidos = {_sin_prefijo_pais(n) for n in conocidos if "*" in n or not nif_de_relleno(n)}
+    conocidos = {_sin_prefijo_pais(n) for n in conocidos if "*" in n or nif_identificador(n)}
     visto = normalize_nif(nif)
-    if visto is None or not conocidos or ("*" not in visto and nif_de_relleno(visto)):
+    if visto is None or ("*" not in visto and clave is None):
         return Decision(True, "sin_nif")
+    if not conocidos:
+        return Decision(not _puede_ser_persona(nombre, visto), "sin_nif")
     visto = _sin_prefijo_pais(visto)
     if visto in conocidos:
         return Decision(True, "mismo_nif")

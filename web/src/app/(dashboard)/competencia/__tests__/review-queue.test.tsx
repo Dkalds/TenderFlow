@@ -78,6 +78,8 @@ const ITEMS: ReviewItem[] = [
   },
 ];
 
+const UNA_PAGINA = { total: ITEMS.length, pagina: 0, onPaginaChange: () => {} };
+
 function Wrapper({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // Los mismos proveedores que monta `components/providers.tsx` en la app.
@@ -95,6 +97,9 @@ function ColaEnVivo() {
   return (
     <ReviewQueue
       items={cola.items}
+      total={cola.total}
+      pagina={cola.pagina}
+      onPaginaChange={cola.setPagina}
       loading={cola.isLoading}
       error={cola.isError}
       onRetry={() => {}}
@@ -110,7 +115,7 @@ function ColaEnVivo() {
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   apiMutate.mockClear();
-  fetchWithAuth.mockResolvedValue({ items: ITEMS });
+  fetchWithAuth.mockResolvedValue({ items: ITEMS, total: ITEMS.length });
 });
 
 afterEach(() => {
@@ -189,6 +194,7 @@ describe("cola de revisión", () => {
     const { rerender } = render(
       <ReviewQueue
         items={ITEMS}
+        {...UNA_PAGINA}
         loading={false}
         error={false}
         onRetry={() => {}}
@@ -205,6 +211,7 @@ describe("cola de revisión", () => {
     rerender(
       <ReviewQueue
         items={ITEMS}
+        {...UNA_PAGINA}
         loading={false}
         error={false}
         onRetry={() => {}}
@@ -223,6 +230,7 @@ describe("cola de revisión", () => {
     render(
       <ReviewQueue
         items={ITEMS}
+        {...UNA_PAGINA}
         loading={false}
         error={false}
         onRetry={() => {}}
@@ -240,6 +248,8 @@ describe("cola de revisión", () => {
     render(
       <ReviewQueue
         items={[]}
+        {...UNA_PAGINA}
+        total={0}
         loading={false}
         error={false}
         onRetry={() => {}}
@@ -260,7 +270,7 @@ describe("cola de revisión", () => {
       { ...ITEMS[1], status: "rejected", regla: "nif_distinto" },
     ];
     fetchWithAuth.mockImplementation((url: string) =>
-      Promise.resolve({ items: url.includes("estado=automaticas") ? automaticas : [] }),
+      Promise.resolve(url.includes("estado=automaticas") ? { items: automaticas, total: 2 } : { items: [], total: 0 }),
     );
     render(<ColaEnVivo />, { wrapper: Wrapper });
     await screen.findByText("Cola vacía");
@@ -277,11 +287,49 @@ describe("cola de revisión", () => {
     expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/empresas/reviews/1", { accept: false });
   });
 
+  it("todas las decisiones automáticas se alcanzan: total real, páginas y solo lo que se unió", async () => {
+    const pedidas: string[] = [];
+    const fila = (id: number): ReviewItem => ({
+      ...ITEMS[0],
+      id,
+      nombre_original: `Empresa ${id}`,
+      status: "accepted",
+      regla: "sin_nif",
+    });
+    let total = 201;
+    fetchWithAuth.mockImplementation((url: string) => {
+      pedidas.push(url);
+      const pedido = new URL(url, "http://localhost").searchParams;
+      if (pedido.get("estado") === "pendientes") return Promise.resolve({ items: [], total: 0 });
+      const desde = Number(pedido.get("offset"));
+      const cuantas = Math.max(0, Math.min(100, total - desde));
+      return Promise.resolve({ items: Array.from({ length: cuantas }, (_, i) => fila(desde + i + 1)), total });
+    });
+    render(<ColaEnVivo />, { wrapper: Wrapper });
+    await screen.findByText("Cola vacía");
+    fireEvent.click(screen.getByRole("button", { name: "Automáticas" }));
+    expect(await screen.findByText("201 decisiones sin revisar")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "3" }));
+    expect(await screen.findByText("Empresa 201")).toBeInTheDocument();
+
+    // Al deshacer la única de la última página, se vuelve a la que queda.
+    total = 200;
+    fireEvent.click(screen.getByRole("button", { name: "Separar" }));
+    await vi.advanceTimersByTimeAsync(UNDO_MS + 10);
+    expect(await screen.findByText("Empresa 101")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Unidas" }));
+    await waitFor(() => expect(pedidas.at(-1)).toContain("offset=0&estado=unidas"));
+  });
+
   it("el error de la cola es del bloque y ofrece reintentar", () => {
     const onRetry = vi.fn();
     render(
       <ReviewQueue
         items={[]}
+        {...UNA_PAGINA}
+        total={0}
         loading={false}
         error={new ApiError(500, "Internal Server Error", undefined, "GET /api/v1/empresas/reviews")}
         onRetry={onRetry}

@@ -245,7 +245,9 @@ def _resolve_simple(
     if alias in caches.alias:
         elegida = fichas.elegir(nombre, alias, indicio) if indicio else None
         empresa_id, decision = elegida or (caches.alias[alias], Decision(True, "sin_nif"))
-        dudosa = decision is None or decision.regla not in ("sin_nif", "mismo_nif")
+        dudosa = (
+            decision is None or not decision.unir or decision.regla not in ("sin_nif", "mismo_nif")
+        )
         if nif_norm and dudosa and (decision is None or not automatico):
             encolar(empresa_id, 1.0)
             return None

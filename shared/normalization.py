@@ -228,10 +228,17 @@ NIF_TEXTOS_DE_RELLENO = frozenset(
     {"N/A", "NA", "NULL", "NONE", "NOCONSTA", "SINCIF", "DESCONOCIDO"}
 )
 _NIF_REPETIDO_RE = re.compile(r"0+|9+")
+#: Con menos cifras no es el identificador de nadie. TED repite ``ORG0002`` (el
+#: orden del licitador en el aviso), ``US`` o ``PIAI`` en empresas distintas: el
+#: 2026-12-26 un ``US`` juntaba diez nombres en una ficha. Un NIF español lleva
+#: siete cifras o más y un IVA europeo, salvo alguno rumano muy antiguo, cinco o más.
+_NIF_MIN_CIFRAS = 5
 
 
 def nif_de_relleno(nif: str | None) -> bool:
-    """``True`` si el campo trae algo que no identifica a nadie: relleno o enmascarado.
+    """``True`` si el campo trae algo que no identifica a nadie.
+
+    Relleno, enmascarado o un código con menos de :data:`_NIF_MIN_CIFRAS` cifras.
 
     El enmascarado (``*****0413**``, el 11 % de las adjudicaciones con NIF el
     2026-12-01) deja cuatro cifras de un DNI que comparten miles de personas.
@@ -242,7 +249,12 @@ def nif_de_relleno(nif: str | None) -> bool:
     s = normalize_nif(nif)
     if s is None:
         return False
-    return "*" in s or s in NIF_TEXTOS_DE_RELLENO or _NIF_REPETIDO_RE.fullmatch(s) is not None
+    return (
+        "*" in s
+        or s in NIF_TEXTOS_DE_RELLENO
+        or _NIF_REPETIDO_RE.fullmatch(s) is not None
+        or sum(c.isdigit() for c in s) < _NIF_MIN_CIFRAS
+    )
 
 
 def nif_identificador(nif: str | None) -> str | None:

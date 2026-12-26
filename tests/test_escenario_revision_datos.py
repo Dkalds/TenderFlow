@@ -234,6 +234,10 @@ def test_cu20_el_administrador_deshace_lo_que_decidio_una_regla(client, api_db):
     assert cola("pendientes") == []
     [separada] = cola("automaticas")
     assert (separada["status"], separada["regla"]) == ("rejected", "nif_distinto")
+    assert (cola("unidas"), cola("separadas")) == ([], [separada])
+    # El total es el de esa parte de la cola, no lo que cabe en la página.
+    pagina = admin.get("/empresas/reviews", params={"estado": "automaticas", "offset": 1})
+    assert (pagina.json()["items"], pagina.json()["total"]) == ([], 1)
     assert admin.get("/empresas/stats").json()["empresas"] == 2
 
     ruta = f"/empresas/reviews/{separada['id']}"

@@ -59,8 +59,8 @@ class RevisionEmpresa(TypedDict):
 
 
 #: Qué parte de la cola se lista: lo que espera, o lo que decidió una regla y
-#: nadie ha revisado todavía.
-EstadoRevision = Literal["pendientes", "automaticas"]
+#: nadie ha revisado todavía, todo junto o solo lo que unió o lo que separó.
+EstadoRevision = Literal["pendientes", "automaticas", "unidas", "separadas"]
 
 
 @dataclass
@@ -472,16 +472,28 @@ def normalizar_lote(*, desde_id: int, lote: int) -> tuple[int, int | None]:
 #: Decidida por una regla y sin que nadie la haya confirmado ni deshecho.
 _AUTOMATICA_SQL = f"starts_with(COALESCE(q.resolved_by, ''), '{AUTO}')"
 
-_REVISIONES_SQL: dict[EstadoRevision, str] = {
-    "pendientes": "WHERE q.status = 'pending' ORDER BY q.score DESC, q.id",
-    "automaticas": f"WHERE {_AUTOMATICA_SQL} ORDER BY q.resolved_at DESC, q.id DESC",
+_FILTRO_REVISIONES_SQL: dict[EstadoRevision, str] = {
+    "pendientes": "WHERE q.status = 'pending'",
+    "automaticas": f"WHERE {_AUTOMATICA_SQL}",
+    "unidas": f"WHERE {_AUTOMATICA_SQL} AND q.status = 'accepted'",
+    "separadas": f"WHERE {_AUTOMATICA_SQL} AND q.status = 'rejected'",
 }
 
 
+def contar_reviews(estado: EstadoRevision = "pendientes") -> int:
+    """Cuántas entradas tiene esa parte de la cola, quepan o no en una página."""
+    with connect() as c:
+        fila = c.execute(
+            f"SELECT COUNT(*) FROM empresa_review_queue q {_FILTRO_REVISIONES_SQL[estado]}"
+        ).fetchone()
+    return int(fila[0]) if fila else 0
+
+
 def list_reviews(
-    limit: int | None = 100, estado: EstadoRevision = "pendientes"
+    limit: int | None = 100, estado: EstadoRevision = "pendientes", offset: int = 0
 ) -> list[RevisionEmpresa]:
     """La cola: lo que espera, o lo que decidió una regla. ``limit=None`` la trae entera."""
+    orden = "q.score DESC, q.id" if estado == "pendientes" else "q.resolved_at DESC, q.id DESC"
     with connect() as c:
         cur = c.execute(
             "SELECT q.id, q.nombre_original, q.alias_normalizado, q.nif, q.score, "
@@ -491,8 +503,8 @@ def list_reviews(
             f"           THEN substr(q.resolved_by, {len(AUTO) + 1}) END AS regla "
             "FROM empresa_review_queue q "
             "LEFT JOIN empresas e ON e.empresa_id = q.candidato_empresa_id "
-            f"{_REVISIONES_SQL[estado]} LIMIT %s",
-            (limit,),
+            f"{_FILTRO_REVISIONES_SQL[estado]} ORDER BY {orden} LIMIT %s OFFSET %s",
+            (limit, offset),
         )
         return typed_rows(RevisionEmpresa, rows_to_dicts(cur))
 
@@ -573,18 +585,21 @@ def _ficha_propia(
 ) -> int:
     """Ficha para quien no es el candidato: la que ya tenga esa identidad, o una nueva.
 
-    El NIF que identifica a otra ficha manda aunque el nombre difiera: darlo de
-    alta otra vez chocaría con el índice único de ``nif_canonico``.
+    El NIF que identifica a otra ficha manda aunque el nombre difiera, también si
+    es una variante que alguien unió a mano: darlo de alta otra vez chocaría con
+    el índice único de ``nif_canonico`` o se lo quitaría a esa ficha.
     """
     clave = nif_identificador(nif)
     existente = conn.execute(
         "SELECT empresa_id FROM ("
         " SELECT empresa_id, 0 AS orden FROM empresas WHERE nif_canonico = %s "
         " UNION ALL "
-        " SELECT empresa_id, 1 FROM empresa_aliases "
+        " SELECT empresa_id, 1 FROM empresa_aliases WHERE nif_variante = %s "
+        " UNION ALL "
+        " SELECT empresa_id, 2 FROM empresa_aliases "
         "  WHERE alias_normalizado = %s AND COALESCE(nif_variante, '') = COALESCE(%s, '')"
         ") f WHERE empresa_id IS DISTINCT FROM %s ORDER BY orden, empresa_id LIMIT 1",
-        (clave, alias, nif, candidato_id),
+        (clave, clave, alias, nif, candidato_id),
     ).fetchone()
     if existente is not None:
         return int(existente[0])
@@ -645,22 +660,24 @@ def apply_review(
         nombre_original, alias, nif, candidato_guardado, status, resuelta_id = row
         candidato = candidato_id if candidato_id is not None else candidato_guardado
         nuevo_status = "accepted" if accept else "rejected"
+        clave = nif_identificador(nif)
+        # Un «ORG0002» no se guarda junto al nombre: no dice nada de nadie.
+        variante = nif if clave or (nif and "*" in nif) else None
 
         if status == nuevo_status and resuelta_id is not None:
             empresa_id = int(resuelta_id)
         else:
             origen = int(resuelta_id) if status != "pending" and resuelta_id is not None else None
             if origen is not None:
-                _soltar_identidad(c, origen, alias, nif)
+                _soltar_identidad(c, origen, alias, variante)
             empresa_id = (
                 int(candidato)
                 if accept and candidato is not None
                 else _ficha_propia(
-                    c, nombre=nombre_original, alias=alias, nif=nif, candidato_id=candidato
+                    c, nombre=nombre_original, alias=alias, nif=variante, candidato_id=candidato
                 )
             )
-            add_alias(c, empresa_id, alias, nif_variante=nif, fuente="review", confianza=1.0)
-            clave = nif_identificador(nif)
+            add_alias(c, empresa_id, alias, nif_variante=variante, fuente="review", confianza=1.0)
             if clave:
                 set_nif_canonico_if_null(c, empresa_id, clave)
 

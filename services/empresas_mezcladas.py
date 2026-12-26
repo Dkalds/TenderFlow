@@ -14,6 +14,7 @@ Cada ficha se reparte por nombre, con el criterio de similitud de la resolución
 - Los nombres sueltos sin contratos se retiran: no son de nadie que podamos nombrar.
 - El NIF falso deja de ser el canónico. La máscara se conserva como variante de
   su nombre, que es para lo que sirve.
+- Los socios de una UTE se rehacen a partir de los nombres con los que firma.
 
 Idempotente: una ficha separada ya no tiene NIF de relleno y no se vuelve a mirar.
 """
@@ -28,7 +29,6 @@ from typing import TYPE_CHECKING
 from db.empresas import (
     CandidataEmpresa,
     add_aliases,
-    add_ute_member,
     cargar_candidatas,
     create_empresa,
     en_transaccion,
@@ -38,10 +38,13 @@ from db.empresas import (
 from db.empresas_mezcladas import (
     ContratoDeFicha,
     TrasladoAlias,
+    alias_de_miembros,
     contratos_de_fichas,
     fichas_con_nif_de_relleno,
+    fijar_miembros,
     quitar_nif_canonico,
     trasladar_alias,
+    utes_por_revisar,
 )
 from observability.logging import get_logger
 from services.empresas_dudosas import Fichas, grupos_de_la_ficha
@@ -147,16 +150,11 @@ def _separar_lote(conn: _PgConnAdapter, ids: list[int], *, aplicar: bool) -> Res
         return resumen
 
     nombres = {a for g in salen if g.contratos for a in g.alias}
-    miembros = {m for g in salen if g.contratos for m in parse_ute_members(g.nombre())}
     en_el_lote = set(ids)
     maestro = Fichas(
         [
             *fichas,
-            *(
-                c
-                for c in cargar_candidatas(conn, alias=nombres | miembros)
-                if c.empresa_id not in en_el_lote
-            ),
+            *(c for c in cargar_candidatas(conn, alias=nombres) if c.empresa_id not in en_el_lote),
         ]
     )
     # Antes de dar de alta a nadie: el índice único es sobre este NIF.
@@ -187,7 +185,32 @@ def _separar_lote(conn: _PgConnAdapter, ids: list[int], *, aplicar: bool) -> Res
     trasladar_alias(conn, traslados)
     add_aliases(conn, variantes)
     mover_adjudicaciones(conn, movimientos)
+    tocadas = {f.empresa_id for f, _, otros in repartos if otros} | {d for _, d in movimientos}
+    _rehacer_miembros(conn, sorted(tocadas))
     return resumen
+
+
+def _rehacer_miembros(conn: _PgConnAdapter, tocadas: list[int]) -> None:
+    """Los socios de cada UTE, según los nombres con los que firma después del reparto.
+
+    La ficha de origen conservaba los de las UTE que salieron de ella, y una UTE
+    ajena seguía apuntando a la ficha mezclada de la que salió su socio.
+    """
+    if not tocadas:
+        return
+    esperados = {
+        ute: {m for nombre in nombres for m in parse_ute_members(nombre)}
+        for ute, nombres in utes_por_revisar(conn, tocadas).items()
+    }
+    actuales = alias_de_miembros(conn, list(esperados))
+    todos: set[str] = set().union(*esperados.values())
+    maestro = Fichas(cargar_candidatas(conn, alias=todos))
+    miembros: dict[int, set[int]] = {}
+    for ute, socios in esperados.items():
+        siguen = {m: alias & socios for m, alias in actuales.get(ute, {}).items() if alias & socios}
+        faltan = socios.difference(*siguen.values())
+        miembros[ute] = set(siguen) | {_miembro(conn, maestro, s) for s in sorted(faltan)}
+    fijar_miembros(conn, miembros)
 
 
 def _variantes(empresa_id: int, grupo: Grupo) -> list[tuple[int, str, str | None, str]]:
@@ -210,15 +233,11 @@ def _destino(conn: _PgConnAdapter, maestro: Fichas, origen: CandidataEmpresa, gr
     if elegida is not None and elegida[1] is not None and elegida[1].unir:
         destino = elegida[0]
     else:
-        miembros = parse_ute_members(nombre)
         destino = create_empresa(
             conn,
             nombre_canonico=nombre,
-            es_ute=bool(miembros),
             es_pyme=next((c.es_pyme for c in grupo.contratos if c.es_pyme is not None), None),
         )
-        for miembro in miembros:
-            add_ute_member(conn, destino, _miembro(conn, maestro, miembro))
     clave = nif_identificador(nif)
     if clave:
         set_nif_canonico_if_null(conn, destino, clave)

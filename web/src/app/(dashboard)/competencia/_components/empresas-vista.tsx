@@ -144,6 +144,9 @@ export default function EmpresasVista({ vista }: { vista: string }) {
     return isAdmin ? (
       <ReviewQueue
         items={revisiones.items}
+        total={revisiones.total}
+        pagina={revisiones.pagina}
+        onPaginaChange={revisiones.setPagina}
         loading={revisiones.isLoading}
         error={revisiones.error}
         onRetry={() => void revisiones.refetch()}

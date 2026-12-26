@@ -5,7 +5,11 @@ Todos los nombres y NIF son inventados.
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import pytest
+import yaml
 
 from db.empresas import CandidataEmpresa
 from services.empresas_dudosas import (
@@ -66,6 +70,16 @@ def decide(nombre: str, nif: str | None, candidata: CandidataEmpresa) -> tuple[b
         ("Acme SL", None, ficha("Acme SL", SL), (True, "sin_nif")),
         ("Acme SL", "0", ficha("Acme SL", SL), (True, "sin_nif")),
         ("Acme SL", SL, ficha("Acme SL"), (True, "sin_nif")),
+        # Un código que no es un NIF es como no traerlo, en cualquiera de los lados.
+        ("Acme SL", "ORG0002", ficha("Acme SL", SL), (True, "sin_nif")),
+        ("Acme SL", SL, ficha("Acme SL", "US"), (True, "sin_nif")),
+        # Una persona con NIF y una ficha que no tiene ninguno: puede ser otra.
+        (PERSONA, None, ficha(PERSONA), (True, "sin_nif")),
+        (PERSONA, DNI, ficha(PERSONA), (False, "sin_nif")),
+        (PERSONA, "***4567**", ficha(PERSONA), (False, "sin_nif")),
+        ("Acme SL", "***4567**", ficha("Acme SL"), (True, "sin_nif")),
+        # El NIF ya es variante de la ficha, con el nombre que sea.
+        ("Beta Dos SL", SL, ficha("Beta SL", OTRA_SL, ("BETA UNOS", SL)), (True, "mismo_nif")),
         # Otro nombre no se une nunca, ni con las cifras coincidiendo.
         ("Otra Persona Distinta", "***4567**", ficha(PERSONA, DNI), (False, "nombre_distinto")),
     ],
@@ -167,5 +181,33 @@ def test_forma_juridica(nombre: str | None, esperado: bool) -> None:
 def test_nif_identificador_solo_devuelve_claves() -> None:
     assert nif_identificador("b-12345674") == SL
     assert nif_identificador("PT123456789") == "PT123456789"
-    for no_es_clave in (None, "", "0", "***4567**", "G12345678"):
+    for no_es_clave in (None, "", "0", "***4567**", "G12345678", "ORG0002", "US2", "PIAI"):
         assert nif_identificador(no_es_clave) is None
+
+
+@pytest.mark.parametrize("workflow", ["scrape-daily", "scrape-bulk"])
+def test_el_interruptor_llega_a_la_ingesta_solo_si_la_variable_existe(workflow: str) -> None:
+    pasos = [
+        paso
+        for job in _workflow(workflow)["jobs"].values()
+        for paso in job.get("steps", [])
+        if paso.get("name") == "Exportar overrides de repositorio definidos"
+    ]
+    assert pasos
+    for paso in pasos:
+        for nombre in ("EMPRESAS_DUDOSAS_AUTO", "EMPRESAS_DUDOSAS_BUDGET_S"):
+            assert paso["env"][f"IN_{nombre}"] == f"${{{{ vars.{nombre} }}}}"
+            assert f'if [ -n "${{IN_{nombre}:-}}" ]; then' in paso["run"]
+            assert f'echo "{nombre}=$IN_{nombre}" >> "$GITHUB_ENV"' in paso["run"]
+
+
+def test_el_interruptor_llega_a_las_operaciones_manuales() -> None:
+    assert _workflow("operaciones-datos")["env"]["EMPRESAS_DUDOSAS_AUTO"] == (
+        "${{ vars.EMPRESAS_DUDOSAS_AUTO != 'false' }}"
+    )
+
+
+def _workflow(nombre: str) -> dict[str, Any]:
+    ruta = Path(__file__).parent.parent / ".github" / "workflows" / f"{nombre}.yml"
+    datos: dict[str, Any] = yaml.safe_load(ruta.read_text(encoding="utf-8"))
+    return datos

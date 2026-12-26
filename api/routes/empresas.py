@@ -14,7 +14,13 @@ from api.concurrency import run_db
 from api.pagination import PageParams, pagina
 from api.routes.dual_auth import id_del_actor, require_any_auth
 from db.audit import log_event
-from db.empresas import EstadoRevision, apply_review, list_reviews, resolution_stats
+from db.empresas import (
+    EstadoRevision,
+    apply_review,
+    contar_reviews,
+    list_reviews,
+    resolution_stats,
+)
 from db.repositories.empresas import (
     EmpresasOrderBy,
     EmpresasOrderDir,
@@ -23,6 +29,7 @@ from db.repositories.empresas import (
 from observability.logging import get_logger
 from shared.audit_events import EMPRESA_REVIEW_RESOLVED
 from shared.cache import invalidate_function
+from shared.dto import Pagina
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -88,10 +95,6 @@ class EmpresaReviewItem(BaseModel):
     resolved_at: str | None
     #: Regla de ``services.empresas_dudosas`` que la decidió; nula si está pendiente.
     regla: str | None
-
-
-class EmpresaReviewsResult(BaseModel):
-    items: list[EmpresaReviewItem]
 
 
 class ReviewResolved(BaseModel):
@@ -183,15 +186,23 @@ async def empresas_stats(_ctx: Principal = Depends(require_any_auth)) -> Empresa
 
 @router.get("/reviews", summary="Cola de empresas dudosas")
 async def pending_reviews(
-    limit: int = Query(100, ge=1, le=500),
+    page: PageParams = Depends(pagina(100)),
     estado: EstadoRevision = Query(
         "pendientes",
-        description="Las que esperan, o las que decidió una regla y nadie ha revisado",
+        description=(
+            "Las que esperan, o las que decidió una regla y nadie ha revisado "
+            "(`automaticas`; `unidas` y `separadas` son una parte de ellas)"
+        ),
     ),
     _ctx: Principal = Depends(_require_review_admin),
-) -> EmpresaReviewsResult:
-    items = await run_db(list_reviews, limit, estado)
-    return EmpresaReviewsResult(items=[EmpresaReviewItem(**item) for item in items])
+) -> Pagina[EmpresaReviewItem]:
+    items = await run_db(list_reviews, page.limit, estado, page.offset)
+    return Pagina[EmpresaReviewItem](
+        total=await run_db(contar_reviews, estado),
+        limit=page.limit,
+        offset=page.offset,
+        items=[EmpresaReviewItem(**item) for item in items],
+    )
 
 
 class ReviewDecision(BaseModel):

@@ -9826,11 +9826,6 @@ export interface components {
             /** Status */
             status: string;
         };
-        /** EmpresaReviewsResult */
-        EmpresaReviewsResult: {
-            /** Items */
-            items: components["schemas"]["EmpresaReviewItem"][];
-        };
         /**
          * EmpresaVigiladaActividad
          * @description Actividad de una empresa vigilada en la ventana (0 si no se ha movido).
@@ -13550,6 +13545,19 @@ export interface components {
             deprecation_notice?: string | null;
             /** Items */
             items: components["schemas"]["AdjudicacionSummary"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PaginatedResponse[EmpresaReviewItem] */
+        PaginatedResponse_EmpresaReviewItem_: {
+            /** Deprecation Notice */
+            deprecation_notice?: string | null;
+            /** Items */
+            items: components["schemas"]["EmpresaReviewItem"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -24006,9 +24014,12 @@ export interface operations {
     pending_reviews_api_v1_empresas_reviews_get: {
         parameters: {
             query?: {
+                /** @description Las que esperan, o las que decidió una regla y nadie ha revisado (`automaticas`; `unidas` y `separadas` son una parte de ellas) */
+                estado?: "pendientes" | "automaticas" | "unidas" | "separadas";
+                /** @description Tamaño de página (máx. 500). */
                 limit?: number;
-                /** @description Las que esperan, o las que decidió una regla y nadie ha revisado */
-                estado?: "pendientes" | "automaticas";
+                /** @description Filas a saltar desde el inicio. */
+                offset?: number;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -24026,7 +24037,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EmpresaReviewsResult"];
+                    "application/json": components["schemas"]["PaginatedResponse_EmpresaReviewItem_"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

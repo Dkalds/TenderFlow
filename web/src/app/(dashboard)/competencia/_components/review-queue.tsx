@@ -11,12 +11,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import {
   filtrarPorConfianza,
   nifEnConflicto,
+  REVISIONES_POR_PAGINA,
   SAFE_SCORE,
   type ConfidenceFilter,
   type EstadoRevision,
   type ReviewItem,
 } from "../_hooks/use-review-queue";
 import { DecisionAutomatica } from "./decision-automatica";
+import { DecisionPendiente } from "./decision-pendiente";
+import { Paginador } from "./paginador";
 
 // Por debajo de 680 px la tabla se desplaza en horizontal: encogida, sus columnas
 // se pisaban en el móvil.
@@ -29,6 +32,12 @@ const ESTADOS: { value: EstadoRevision; label: string }[] = [
   { value: "automaticas", label: "Automáticas" },
 ];
 
+const DECIDIDAS: { value: EstadoRevision; label: string }[] = [
+  { value: "automaticas", label: "Todas" },
+  { value: "unidas", label: "Unidas" },
+  { value: "separadas", label: "Separadas" },
+];
+
 const FILTROS: { value: ConfidenceFilter; label: string }[] = [
   { value: "all", label: "Todos" },
   { value: "safe", label: "≥ 90 %" },
@@ -36,7 +45,12 @@ const FILTROS: { value: ConfidenceFilter; label: string }[] = [
 ];
 
 export interface ReviewQueueProps {
+  /** Las de la página que se ve. */
   items: ReviewItem[];
+  /** Las que hay en esa parte de la cola, que manda la API. */
+  total: number;
+  pagina: number;
+  onPaginaChange: (pagina: number) => void;
   loading: boolean;
   /**
    * El fallo de la consulta, si lo hubo. Da el mensaje y el detalle técnico
@@ -53,6 +67,9 @@ export interface ReviewQueueProps {
 
 export function ReviewQueue({
   items,
+  total,
+  pagina,
+  onPaginaChange,
   loading,
   error,
   onRetry,
@@ -63,7 +80,8 @@ export function ReviewQueue({
   onDecidir,
 }: ReviewQueueProps) {
   const [confirmando, setConfirmando] = React.useState(false);
-  const automaticas = estado === "automaticas";
+  const automaticas = estado !== "pendientes";
+  const hayPaginas = total > REVISIONES_POR_PAGINA;
   const rejilla = automaticas ? GRID_AUTOMATICAS : GRID;
   // La similitud y el lote son para decidir; lo automático ya está decidido.
   const visibles = automaticas ? items : filtrarPorConfianza(items, filtro);
@@ -81,15 +99,20 @@ export function ReviewQueue({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-divider flex flex-none items-center gap-2 border-b px-5 py-3">
-        <Segmented aria-label="Qué parte de la cola" value={estado} onChange={onEstadoChange} options={ESTADOS} />
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="border-divider flex flex-none flex-wrap items-center gap-2 border-b px-5 py-3">
+        <Segmented
+          aria-label="Qué parte de la cola"
+          value={automaticas ? "automaticas" : "pendientes"}
+          onChange={onEstadoChange}
+          options={ESTADOS}
+        />
         <span className="text-tf-body text-muted-foreground">
           {automaticas
-            ? `${formatNumber(items.length)} decisiones más recientes sin revisar`
-            : items.length === 0
+            ? `${formatNumber(total)} decisiones sin revisar`
+            : total === 0
               ? "Sin coincidencias pendientes"
-              : `${formatNumber(visibles.length)} de ${formatNumber(items.length)} coincidencias dudosas`}
+              : `${formatNumber(visibles.length)} ${hayPaginas ? "en esta página, " : ""}de ${formatNumber(total)} coincidencias dudosas`}
         </span>
         {/* Un botón de verdad: el «?» era un `span` que solo abría con el
             ratón, y la explicación de qué hace cada botón tiene que llegar
@@ -111,7 +134,9 @@ export function ReviewQueue({
 
         <div className="flex-1" />
 
-        {!automaticas && (
+        {automaticas ? (
+          <Segmented aria-label="Qué se decidió" value={estado} onChange={onEstadoChange} options={DECIDIDAS} />
+        ) : (
           <Segmented aria-label="Filtrar por similitud" value={filtro} onChange={onFiltroChange} options={FILTROS} />
         )}
 
@@ -160,7 +185,8 @@ export function ReviewQueue({
         </Aviso>
       )}
 
-      <div className="relative min-h-0 flex-1 overflow-auto">
+      {/* Con clave: cada página empieza arriba, no donde se dejó la anterior. */}
+      <div key={`${estado}-${pagina}`} className="relative min-h-0 flex-1 overflow-auto">
         <div
           className={cn(rejilla, CABECERA_COLUMNA, "border-divider bg-background sticky top-0 z-10 h-[34px] border-b")}
         >
@@ -180,7 +206,11 @@ export function ReviewQueue({
           <PanelEmpty
             className="py-20"
             title={
-              automaticas ? "Ninguna decisión automática" : items.length === 0 ? "Cola vacía" : "Nada en este filtro"
+              estado === "automaticas"
+                ? "Ninguna decisión automática"
+                : !automaticas && items.length === 0
+                  ? "Cola vacía"
+                  : "Nada en este filtro"
             }
             hint={
               automaticas
@@ -195,7 +225,6 @@ export function ReviewQueue({
             // En lo automático el motivo ya dice qué pasa con el NIF: «coincide en lo
             // visible» junto a «NIF distinto» se contradecía.
             const conflicto = !automaticas && nifEnConflicto(item);
-            const score = Math.round((item.score ?? 0) * 100);
             return (
               <div
                 key={item.id}
@@ -226,61 +255,17 @@ export function ReviewQueue({
                 {automaticas ? (
                   <DecisionAutomatica item={item} onDecidir={onDecidir} />
                 ) : (
-                  <>
-                    {/* Barra neutra: la similitud informa, no alarma. */}
-                    <div className="flex items-center gap-2">
-                      <span className="bg-muted-foreground/15 block h-1 flex-1 overflow-hidden rounded-sm">
-                        <span className="bg-muted-foreground/60 block h-full" style={{ width: `${score}%` }} />
-                      </span>
-                      <span className="tf-tnum text-tf-meta text-muted-foreground w-8 text-right font-medium">
-                        {score}%
-                      </span>
-                    </div>
-                    <div className="flex justify-end gap-1.5">
-                      {/* Con texto y no con ✓/✕: en una cola donde cada clic
-                      reescribe el maestro, saber qué hace el botón no puede
-                      depender de dejar el ratón quieto encima. */}
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => onDecidir([item.id], true, `Unida a «${item.candidato_nombre ?? "—"}»`)}
-                          >
-                            Unir
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Misma empresa: unir al candidato</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="text-muted-foreground"
-                            onClick={() =>
-                              onDecidir(
-                                [item.id],
-                                false,
-                                `Creada como empresa nueva · «${item.nombre_original ?? "—"}»`,
-                              )
-                            }
-                          >
-                            Nueva
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Empresa distinta: crear nueva</TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </>
+                  <DecisionPendiente item={item} onDecidir={onDecidir} />
                 )}
               </div>
             );
           })
         )}
       </div>
+
+      {!loading && hayPaginas && (
+        <Paginador page={pagina} porPagina={REVISIONES_POR_PAGINA} total={total} onPageChange={onPaginaChange} />
+      )}
     </div>
   );
 }

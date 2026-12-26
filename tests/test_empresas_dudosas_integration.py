@@ -11,7 +11,14 @@ from typing import Any
 import pytest
 
 from db.database import connect
-from db.empresas import add_alias, apply_review, create_empresa, enqueue_review, list_reviews
+from db.empresas import (
+    add_alias,
+    apply_review,
+    contar_reviews,
+    create_empresa,
+    enqueue_review,
+    list_reviews,
+)
 from db.upsert import Adjudicacion, Licitacion, replace_adjudicaciones_batch, upsert_licitaciones
 from services.empresas_dudosas import resolver_cola
 from services.empresas_mezcladas import separar_empresas_mezcladas
@@ -363,6 +370,186 @@ def test_una_ute_separada_conserva_a_sus_miembros() -> None:
     assert (acme,) in miembros
     assert len(miembros) == 2
     assert filas("SELECT es_ute FROM empresas WHERE empresa_id = %s", ute) == [(1,)]
+
+
+def miembros_de(ute: int | None) -> set[str]:
+    return {
+        nombre
+        for (nombre,) in filas(
+            "SELECT m.nombre_canonico FROM ute_miembros u "
+            "JOIN empresas m ON m.empresa_id = u.miembro_empresa_id WHERE u.ute_empresa_id = %s",
+            ute,
+        )
+    }
+
+
+def test_al_separar_una_ute_la_ficha_de_origen_pierde_a_los_socios_ajenos() -> None:
+    adjudicar("L1", ("UTE Acme - Beta", "0"))
+    adjudicar("L2", ("UTE Gamma - Delta", "0"))
+    resolve_unlinked_adjudicaciones()
+    mezclada, otra = empresa_de("L1"), empresa_de("L2")
+    with connect() as c:
+        # Como quedaron en producción: las dos UTE, y sus socios, en la misma ficha.
+        c.execute("UPDATE empresas SET nif_canonico = '0' WHERE empresa_id = %s", (mezclada,))
+        c.execute("UPDATE adjudicaciones SET empresa_id = %s", (mezclada,))
+        c.execute(
+            "UPDATE empresa_aliases SET empresa_id = %s WHERE empresa_id = %s", (mezclada, otra)
+        )
+        c.execute(
+            "UPDATE ute_miembros SET ute_empresa_id = %s WHERE ute_empresa_id = %s",
+            (mezclada, otra),
+        )
+        c.execute("DELETE FROM empresas WHERE empresa_id = %s", (otra,))
+    assert miembros_de(mezclada) == {"ACME", "BETA", "GAMMA", "DELTA"}
+
+    separar_empresas_mezcladas(aplicar=True)
+    assert miembros_de(mezclada) == {"ACME", "BETA"}
+    assert miembros_de(empresa_de("L2")) == {"GAMMA", "DELTA"}
+    # Los socios son los que ya había, no fichas nuevas con su nombre.
+    assert filas("SELECT count(*) FROM empresas") == [(6,)]
+
+
+def test_una_persona_mezclada_con_una_ute_deja_de_figurar_como_ute() -> None:
+    adjudicar("L1", (LUCIA, "0"))
+    adjudicar("L2", ("UTE Acme - Beta", "0"))
+    mezclada = ficha(LUCIA, "LUCIA EJEMPLO PRUEBA", "0")
+    with connect() as c:
+        c.execute("UPDATE adjudicaciones SET empresa_id = %s", (mezclada,))
+        c.execute("UPDATE empresas SET es_ute = 1 WHERE empresa_id = %s", (mezclada,))
+        for socio in ("ACME", "BETA"):
+            socio_id = create_empresa(c, nombre_canonico=socio)
+            add_alias(c, socio_id, socio, fuente="test:ute_member")
+            c.execute("INSERT INTO ute_miembros VALUES (%s, %s)", (mezclada, socio_id))
+    separar_empresas_mezcladas(aplicar=True)
+
+    assert miembros_de(mezclada) == set()
+    assert filas("SELECT es_ute FROM empresas WHERE empresa_id = %s", mezclada) == [(0,)]
+    assert miembros_de(empresa_de("L2")) == {"ACME", "BETA"}
+
+
+def test_una_ute_ajena_sigue_a_su_socio_cuando_sale_de_la_ficha_mezclada() -> None:
+    adjudicar("L1", ("UTE Marcos Muestra García - Beta", None))
+    resolve_unlinked_adjudicaciones()
+    ute = empresa_de("L1")
+    adjudicar("L2", (LUCIA, "***4567**"))
+    adjudicar("L3", (MARCOS, "***4567**"))
+    mezclada = ficha(LUCIA, "LUCIA EJEMPLO PRUEBA", "***4567**")
+    with connect() as c:
+        # El socio es la ficha que además reúne a otra persona.
+        c.execute(
+            "UPDATE ute_miembros SET miembro_empresa_id = %s WHERE miembro_empresa_id = "
+            "(SELECT empresa_id FROM empresa_aliases WHERE alias_normalizado = %s)",
+            (mezclada, "MARCOS MUESTRA GARCIA"),
+        )
+        c.execute(
+            "UPDATE empresa_aliases SET empresa_id = %s WHERE alias_normalizado = %s",
+            (mezclada, "MARCOS MUESTRA GARCIA"),
+        )
+        c.execute(
+            "UPDATE adjudicaciones SET empresa_id = %s WHERE licitacion_id IN ('L2', 'L3')",
+            (mezclada,),
+        )
+    separar_empresas_mezcladas(aplicar=True)
+
+    assert empresa_de("L3") != mezclada
+    assert miembros_de(ute) == {MARCOS, "BETA"}
+
+
+# ── Códigos que no son un NIF ─────────────────────────────────────────────────
+
+
+def test_un_codigo_que_no_es_un_nif_no_junta_a_dos_empresas() -> None:
+    """TED numera a los licitadores: ``ORG0002`` llega con cualquiera."""
+    acme = ficha("Acme Soluciones SL", "ACME SOLUCIONES", SL)
+    adjudicar("L1", ("Acme Soluciones, S.L.", "ORG0002"))
+    # Una espera en la cola, como las que hay en producción; otra llega después.
+    encolar("Acme Soluciones, S.L.", "ACME SOLUCIONES", "ORG0002", acme)
+    assert resolver_cola().unidas == 1
+    assert empresa_de("L1") == acme
+
+    adjudicar("L2", ("Fontanería Inventada S.L.", "ORG0002"))
+    adjudicar("L3", ("Acme Soluciones, S.L.", "ORG0002"))
+    resolve_unlinked_adjudicaciones()
+    assert empresa_de("L2") not in {None, acme}
+    assert empresa_de("L3") == acme
+    assert nif_canonico(empresa_de("L2")) is None
+    assert filas("SELECT count(*) FROM empresa_aliases WHERE nif_variante = 'ORG0002'") == [(0,)]
+
+
+def test_deshacer_lo_que_unio_un_codigo_que_no_es_un_nif() -> None:
+    acme = ficha("Acme Soluciones SL", "ACME SOLUCIONES", SL)
+    adjudicar("L1", ("Acme Soluciones, S.L.", "ORG0002"))
+    revision = encolar("Acme Soluciones, S.L.", "ACME SOLUCIONES", "ORG0002", acme)
+    resolver_cola()
+    otra = apply_review(revision, accept=False, resolved_by="alguien")
+    assert otra not in {None, acme}
+    assert empresa_de("L1") == otra
+    assert nif_canonico(acme) == SL
+
+
+def test_las_fichas_juntadas_por_un_codigo_se_separan() -> None:
+    adjudicar("L1", ("Acme SL", "US"))
+    adjudicar("L2", ("Fontanería Inventada S.L.", "US"))
+    mezclada = ficha("Acme SL", "ACME", "US")
+    with connect() as c:
+        c.execute("UPDATE adjudicaciones SET empresa_id = %s", (mezclada,))
+    assert separar_empresas_mezcladas(aplicar=True).empresas_separadas == 1
+    assert empresa_de("L1") == mezclada != empresa_de("L2")
+    assert nif_canonico(mezclada) is None
+
+
+# ── Lo que ya decidió una persona ─────────────────────────────────────────────
+
+
+def test_un_nif_que_alguien_unio_a_una_ficha_no_se_le_quita() -> None:
+    """Es una variante de Beta: la regla no da de alta otra ficha con él."""
+    beta = ficha("Beta SL", "BETA", SL)
+    gamma = ficha("Gamma SL", "GAMMA", "B22222228")
+    adjudicar("L1", ("Beta Unos SL", OTRA_SL))
+    revision = encolar("Beta Unos SL", "BETA UNOS", OTRA_SL, beta)
+    apply_review(revision, accept=True, resolved_by="alguien")
+    adjudicar("L2", ("Gamma SL", OTRA_SL))
+    encolar("Gamma SL", "GAMMA", OTRA_SL, gamma)
+    # Y uno cuya candidata es la propia ficha que ya tiene el NIF con otro nombre.
+    adjudicar("L3", ("Beta SL", OTRA_SL))
+    encolar("Beta SL", "BETA", OTRA_SL, beta)
+    resolver_cola()
+
+    assert empresa_de("L1") == empresa_de("L2") == empresa_de("L3") == beta
+    adjudicar("L4", ("Beta Unos SL", OTRA_SL))
+    resolve_unlinked_adjudicaciones()
+    assert empresa_de("L4") == beta
+
+
+def test_una_persona_con_nif_no_hereda_la_ficha_sin_nif_de_su_homonima() -> None:
+    adjudicar("L1", (LUCIA, None))
+    resolve_unlinked_adjudicaciones()
+    adjudicar("L2", (LUCIA, DNI))
+    adjudicar("L3", (LUCIA, DNI))
+    resolve_unlinked_adjudicaciones()
+    assert empresa_de("L2") == empresa_de("L3") != empresa_de("L1")
+    assert nif_canonico(empresa_de("L1")) is None
+    assert decisiones() == [("rejected", "auto:sin_nif")]
+
+
+# ── Consultar la cola entera ──────────────────────────────────────────────────
+
+
+def test_la_cola_se_recorre_por_paginas_y_por_lo_que_se_hizo() -> None:
+    acme = ficha("Acme SL", "ACME", SL)
+    for n in range(3):
+        encolar(f"Acme {n} SL", f"ACME {n}", None, acme)
+    encolar("Acme SL", "ACME", None, acme)
+    resolver_cola()
+
+    assert contar_reviews() == 0
+    assert (contar_reviews("automaticas"), contar_reviews("unidas")) == (4, 1)
+    assert contar_reviews("separadas") == 3
+    vistas = [
+        r["id"] for salto in (0, 2) for r in list_reviews(2, estado="automaticas", offset=salto)
+    ]
+    assert len(set(vistas)) == 4
+    assert [r["regla"] for r in list_reviews(estado="unidas")] == ["sin_nif"]
 
 
 def test_el_script_cuenta_y_luego_separa_y_vacia_la_cola(
