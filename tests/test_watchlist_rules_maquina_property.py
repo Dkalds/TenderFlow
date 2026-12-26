@@ -17,6 +17,7 @@ escape (``%``, ``_``, ``\\``), importes nulos y expedientes multi-tecnología.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from hypothesis import settings
@@ -85,7 +86,12 @@ def _casa(regla: WatchlistRule, fila: _Expediente) -> bool:
     """Lo que la regla significa para quien la escribe. Sin SQL y sin comodines."""
     if regla.keyword:
         aguja = regla.keyword.lower()
-        if aguja not in fila.titulo.lower() and aguja not in (fila.descripcion or "").lower():
+        textos = (fila.titulo.lower(), (fila.descripcion or "").lower())
+        if re.search(r"[\\%_]", aguja):
+            if not any(aguja in t for t in textos):
+                return False
+        # Una palabra casa entera, como en la búsqueda: «sap» no es «sapiencia».
+        elif not any(aguja in re.split(r"[\s:_%\\]+", t) for t in textos):
             return False
     if regla.cpv and not (fila.cpv or "").startswith(regla.cpv):
         return False

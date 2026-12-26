@@ -66,9 +66,9 @@ def test_hay_un_trigram_por_cada_columna_de_la_busqueda() -> None:
     Si la búsqueda gana una columna, el índice que falte devuelve la consulta
     entera al escaneo secuencial aunque los otros cuatro existan.
     """
-    from db.repositories.licitaciones.filtros import _COLUMNAS_BUSQUEDA
+    from db.terminos_busqueda import COLUMNAS_LITERALES
 
-    columnas_buscadas = {columna.name for columna in _COLUMNAS_BUSQUEDA}
+    columnas_buscadas = set(COLUMNAS_LITERALES)
     columnas_indexadas = {
         expresion.split("translate(")[1].split(",")[0]
         for expresion in _V143._INDICES_PLEGADOS.values()

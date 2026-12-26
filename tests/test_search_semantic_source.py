@@ -254,7 +254,7 @@ class TestCombinarTextoYFusion:
 
         pedidas: list[list[str]] = []
 
-        def _por_id(ids: list[str]) -> dict[str, dict[str, object]]:
+        def _por_id(ids: list[str], _ambito: object = None) -> dict[str, dict[str, object]]:
             pedidas.append(list(ids))
             return {
                 i: {"id_externo": i, "titulo": f"Licitación {i}", "fecha_limite": "2026-12-01"}
@@ -339,7 +339,7 @@ class TestCombinarTextoYFusion:
     def test_un_id_que_ya_no_existe_no_se_inventa(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import services.investigador.busqueda as busqueda
 
-        monkeypatch.setattr(busqueda.repo, "anuncios_por_id", lambda ids: {})
+        monkeypatch.setattr(busqueda.repo, "anuncios_por_id", lambda ids, _ambito: {})
         res = self._combinar([self._hit("A")], [self._doc("X", 0.03)])
         assert [h["id_externo"] for h in res.hits] == ["A"]
         assert res.fuente == SOURCE_FTS
@@ -355,7 +355,7 @@ class TestCombinarTextoYFusion:
         monkeypatch.setattr(
             busqueda.repo,
             "anuncios_por_id",
-            lambda ids: {
+            lambda ids, _ambito: {
                 i: {
                     "id_externo": i,
                     "titulo": "T",

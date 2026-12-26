@@ -353,9 +353,38 @@ class TestAskStreaming:
             "fecha_desde": "2026-01-01",
             "fecha_hasta": None,
             "interpretar": True,
+            "omitir": [],
             # La flag ``busqueda_semantica``, apagada mientras no tenga fila.
             "semantica": False,
         }
+
+    def test_las_cifras_calculadas_llegan_al_modelo_y_a_la_huella(self, ask_client):
+        """Contar sobre los cinco expedientes de la muestra contestaba «cinco».
+
+        Entran en la huella de la caché: con la muestra igual y otra cuenta, la
+        respuesta de ayer ya no vale.
+        """
+        recibidas: list[str] = []
+
+        def _stream(*_args, datos_calculados: str = "", **_kwargs) -> Iterator[str]:
+            recibidas.append(datos_calculados)
+            yield "Hay las que dice la base."
+
+        with (
+            patch("api.routes.ask._retrieve_docs", return_value=_one_doc_retrieve()),
+            patch("llm.client.stream_llm_response", _stream),
+            patch("services.investigador.cifras.cifras_para_ask") as cifras,
+        ):
+            for valor in ("total: 7", "total: 7", "total: 8"):
+                cifras.return_value = valor
+                resp = ask_client.post(
+                    "/api/v1/ask",
+                    json={"question": "¿Cuántas licitaciones de SAP hay?", "ccaa": ["Madrid"]},
+                )
+                assert resp.status_code == 200
+
+        assert recibidas == ["total: 7", "total: 8"], "la segunda sale de la caché"
+        assert cifras.call_args.kwargs["ccaa"] == ["Madrid"]
 
     def test_ask_emits_fuentes_documentos_when_docs_carry_chunks(self, ask_client):
         """Plan Pliegos+RAG F9: cuando el retrieval devuelve docs con `chunks`

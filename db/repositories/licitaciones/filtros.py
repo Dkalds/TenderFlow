@@ -46,6 +46,7 @@ from db.sql_fragments import (
     tecnologia_tokens_sql,
     universo_producto_sql,
 )
+from db.terminos_busqueda import a_core, texto_libre_sql
 from shared.dto import FiltrosLicitacion
 from shared.estados import abierta_core
 from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
@@ -177,12 +178,6 @@ def _plegado(column: ColumnElement[str]) -> ColumnElement[str]:
     )
 
 
-#: Dónde busca ``q``. Es la misma lista que arma
-#: ``db/repositories/aggregates/filtros.py::build_licitaciones_where``, y tiene que
-#: serlo: el listado y los KPIs de la misma pantalla salen de las dos, y hasta
-#: 2026-09 buscaban en sitios distintos (aquí título + descripción, allí título
-#: + órgano + id) sin plegar acentos en este lado. El mismo texto en la misma
-#: caja daba dos recuentos. ``tests/test_s1_paridad_filtros.py`` los compara.
 #: Universo de presentación del listado (ADR-026 D23): fuera las
 #: republicaciones ``pending`` y ``confirmed``, como en el Radar. Es ``text()``
 #: y no una subconsulta SA Core para que el SQL emitido sea la misma cadena que
@@ -194,14 +189,6 @@ _SIN_REPUBLICACIONES = text(exclude_duplicados_presentacion_sql("licitaciones.id
 #: era ``tecnologia`` informada, y dejaba fuera lo que entra por su CPV o solo
 #: con la etiqueta del clasificador.
 _UNIVERSO_PRODUCTO = text(universo_producto_sql("licitaciones"))
-
-
-_COLUMNAS_BUSQUEDA = (
-    licitaciones.c.titulo,
-    licitaciones.c.descripcion,
-    licitaciones.c.organo_contratacion,
-    licitaciones.c.id_externo,
-)
 
 
 def _normaliza_codigo(code: str) -> str:
@@ -474,8 +461,9 @@ class FiltrosMixin:
             clauses.append(_UNIVERSO_PRODUCTO)
 
         if filtros.q and filtros.q.strip():
-            like = f"%{escape_like(filtros.q.strip().translate(FOLD_TABLE).lower())}%"
-            clauses.append(or_(*[_plegado(c).like(like) for c in _COLUMNAS_BUSQUEDA]))
+            # El mismo filtro que los KPIs de la pantalla, el export y la rama
+            # FTS: el mismo texto en la misma caja da un solo recuento.
+            clauses.append(a_core(*texto_libre_sql("licitaciones", filtros.q)))
         estados = csv_values(filtros.estado)
         if estados:
             clauses.append(_any_of(licitaciones.c.estado, estados))

@@ -203,13 +203,18 @@ class TestAbiertasYOrden:
             "sap que sigan abiertas",
             "sap todavía abiertas",
             "sap en plazo",
-            "sap sin adjudicar",
         ],
     )
-    def test_abiertas(self, frase: str) -> None:
+    def test_abiertas_es_poder_presentarse(self, frase: str) -> None:
         r = _i(frase)
 
-        assert r.solo_abiertas is True
+        assert r.en_plazo is True
+        assert r.terminos == ("sap",)
+
+    def test_sin_adjudicar_es_solo_el_estado(self) -> None:
+        r = _i("sap sin adjudicar")
+
+        assert (r.solo_abiertas, r.en_plazo) == (True, False)
         assert r.terminos == ("sap",)
 
     @pytest.mark.parametrize("frase", ["portal de datos abiertos", "código abierto"])
@@ -217,13 +222,13 @@ class TestAbiertasYOrden:
         """«Datos abiertos» es un tema: tacharlo borraría justo lo que se busca."""
         r = _i(frase)
 
-        assert r.solo_abiertas is False
+        assert (r.solo_abiertas, r.en_plazo) == (False, False)
         assert any(t.startswith("abiert") for t in r.terminos)
 
     def test_procedimiento_abierto_es_un_procedimiento_no_el_estado(self) -> None:
         r = _i("procedimiento abierto")
 
-        assert r.solo_abiertas is False
+        assert (r.solo_abiertas, r.en_plazo) == (False, False)
         assert r.procedimiento == ("1",)
 
     @pytest.mark.parametrize(
@@ -308,9 +313,37 @@ class TestSinInterpretar:
             terminos=("soporte", "sap"),
             ccaa=("Madrid", "Cataluña"),
             importe_min=1_500_000.0,
-            solo_abiertas=True,
+            en_plazo=True,
             fecha_desde="2025-01-01",
         )
+
+    def test_sin_quita_solo_lo_que_se_pide(self) -> None:
+        """El aspa de un filtro entendido en la pantalla."""
+        r = _i("sap abiertas en Sevilla de más de 500K desde 2025")
+        quitado = r.sin(["lugar", "importe"])
+
+        assert (quitado.provincia, quitado.ccaa, quitado.importe_min) == ((), (), None)
+        assert (quitado.en_plazo, quitado.fecha_desde) == (True, "2025-01-01")
+        # La palabra no vuelve a la búsqueda: se quita el filtro, no se busca.
+        assert quitado.terminos == ("sap",)
+        assert r.sin([]) == r
+
+
+class TestProvincia:
+    @pytest.mark.parametrize(
+        ("frase", "provincia", "ccaa"),
+        [
+            ("sap en Sevilla", ("Sevilla",), ()),
+            ("sap en la provincia de Málaga", ("Málaga",), ()),
+            # Provincia y comunidad a la vez: manda la comunidad.
+            ("sap en Madrid", (), ("Madrid",)),
+        ],
+    )
+    def test_lugar(self, frase: str, provincia: tuple[str, ...], ccaa: tuple[str, ...]) -> None:
+        r = _i(frase)
+
+        assert (r.provincia, r.ccaa) == (provincia, ccaa)
+        assert r.terminos == ("sap",)
 
 
 class TestFinDelPlazo:
@@ -336,6 +369,8 @@ class TestFinDelPlazo:
             ("sap que cierran en noviembre", "2026-11-01", "2026-11-30"),
             ("sap que cierran en enero", "2027-01-01", "2027-01-31"),
             ("sap que cierran en octubre", "2026-10-09", "2026-10-31"),
+            ("sap que vencen en 2027", "2027-01-01", "2027-12-31"),
+            ("sap que vencen este año", "2026-10-09", "2026-12-31"),
         ],
     )
     def test_ventanas(self, frase: str, desde: str, hasta: str) -> None:

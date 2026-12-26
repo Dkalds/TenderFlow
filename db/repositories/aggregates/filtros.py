@@ -10,15 +10,14 @@ from typing import TYPE_CHECKING
 from db.database import connect_read
 from db.repositories.base import csv_values
 from db.sql_fragments import (
-    FOLD_TABLE,
     codigo_normalizado_sql,
     columna_nucleo_sql,
     escape_like,
     exclude_duplicados_presentacion_sql,
-    fold_expr,
     normaliza_codigo,
     tecnologia_en_csv_sql,
 )
+from db.terminos_busqueda import texto_libre_sql
 from shared.estados import abierta_sql
 
 if TYPE_CHECKING:
@@ -227,14 +226,9 @@ def build_licitaciones_where(
         clauses.append(f"{col_nucleo('importe')} >= %s")
         params.append(filters.importe_min)
     if filters.q and filters.q.strip():
-        needle = f"%{escape_like(filters.q.strip().translate(FOLD_TABLE).lower())}%"
-        # ``descripcion`` entró el 2026-09-03 para casar con el listado, que
-        # siempre la había buscado. Un NULL en cualquiera de las cuatro da NULL
-        # en su ``LIKE`` y el ``OR`` lo absorbe, así que no hace falta coalesce.
-        columnas = ("titulo", "descripcion", "organo_contratacion", "id_externo")
-        disyuntos = " OR ".join(f"{fold_expr(col(c))} LIKE %s ESCAPE '\\'" for c in columnas)
-        clauses.append(f"({disyuntos})")
-        params.extend([needle] * len(columnas))
+        condicion, valores = texto_libre_sql(alias or "", filters.q)
+        clauses.append(condicion)
+        params.extend(valores)
     if filters.cpv:
         clauses.append(f"{col('cpv')} = %s")
         params.append(filters.cpv)

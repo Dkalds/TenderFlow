@@ -11,7 +11,7 @@ bloqueaba.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from db.repositories.licitaciones import (
@@ -22,6 +22,7 @@ from db.repositories.licitaciones import (
     RecienteRow,
 )
 from observability.histograms import timed_query
+from services.investigador.consulta import Filtro
 
 _repo = LicitacionRepository()
 
@@ -149,6 +150,7 @@ def search_for_ask(
     fecha_hasta: str | None = None,
     interpretar: bool = True,
     *,
+    omitir: Collection[Filtro] = (),
     semantica: bool = False,
 ) -> list[dict[str, Any]]:
     """Los expedientes de contexto de una pregunta de ``/ask`` sobre el corpus.
@@ -178,6 +180,7 @@ def search_for_ask(
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta,
         interpretar_filtros=interpretar,
+        omitir=omitir,
     )
     resultado = buscar(consulta, ambito, top_k, semantica=semantica)
     return documentos_de_contexto(resultado.hits, consulta)

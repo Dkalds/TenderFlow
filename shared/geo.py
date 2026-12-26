@@ -6,6 +6,8 @@ mapear códigos NUTS de licitaciones a su CCAA correspondiente.
 
 from __future__ import annotations
 
+from typing import NamedTuple
+
 # ── NUTS3 (provincia) → Comunidad Autónoma ─────────────────────────────
 # Códigos NUTS-2021 a 5 caracteres (ES + 3) para España.
 NUTS3_TO_CCAA: dict[str, str] = {}
@@ -43,6 +45,95 @@ _CCAA_BLOCKS = {
 for _ccaa, _codes in _CCAA_BLOCKS.items():
     for _c in _codes:
         NUTS3_TO_CCAA[_c] = _ccaa
+
+
+class Provincia(NamedTuple):
+    """Una provincia (o isla) y las formas en que se escribe."""
+
+    ccaa: str
+    #: Formas con que se nombra en una frase, plegadas (sin tildes, minúsculas).
+    alias: tuple[str, ...]
+    #: Valores plegados de ``licitaciones.provincia`` que la nombran, además de
+    #: los alias: cada fuente escribe el nombre a su manera.
+    columna: tuple[str, ...] = ()
+    #: El nombre es también una palabra corriente («la cuenca del Ebro») o
+    #: parte del de su comunidad («Castilla y León»): encontrarlo en el texto
+    #: de un anuncio no dice que sea de allí.
+    ambigua: bool = False
+
+
+#: Provincias e islas de las comunidades que tienen más de una, por el nombre
+#: que se enseña. Las uniprovinciales (Madrid, Murcia, Asturias…) no están: su
+#: comunidad es su provincia. «Valencia» tampoco: nombra también la comunidad,
+#: que es como se lee, y contiene la provincia.
+PROVINCIAS: dict[str, Provincia] = {
+    "A Coruña": Provincia("Galicia", ("a coruna", "la coruna", "coruna"), ("coruna, a",)),
+    "Lugo": Provincia("Galicia", ("lugo",)),
+    "Ourense": Provincia("Galicia", ("ourense", "orense"), ("ourense (orense)",)),
+    "Pontevedra": Provincia("Galicia", ("pontevedra",)),
+    "Álava": Provincia("País Vasco", ("alava", "araba"), ("araba/alava", "araba / alava")),
+    "Bizkaia": Provincia("País Vasco", ("bizkaia", "vizcaya")),
+    "Gipuzkoa": Provincia("País Vasco", ("gipuzkoa", "guipuzcoa")),
+    "Huesca": Provincia("Aragón", ("huesca",)),
+    "Teruel": Provincia("Aragón", ("teruel",)),
+    "Zaragoza": Provincia("Aragón", ("zaragoza",)),
+    "Ávila": Provincia("Castilla y León", ("avila",)),
+    "Burgos": Provincia("Castilla y León", ("burgos",)),
+    "León": Provincia("Castilla y León", ("leon",), ambigua=True),
+    "Palencia": Provincia("Castilla y León", ("palencia",)),
+    "Salamanca": Provincia("Castilla y León", ("salamanca",)),
+    "Segovia": Provincia("Castilla y León", ("segovia",)),
+    "Soria": Provincia("Castilla y León", ("soria",)),
+    "Valladolid": Provincia("Castilla y León", ("valladolid",)),
+    "Zamora": Provincia("Castilla y León", ("zamora",)),
+    "Albacete": Provincia("Castilla-La Mancha", ("albacete",)),
+    "Ciudad Real": Provincia("Castilla-La Mancha", ("ciudad real",), ("ciudadreal",)),
+    "Cuenca": Provincia("Castilla-La Mancha", ("cuenca",), ambigua=True),
+    "Guadalajara": Provincia("Castilla-La Mancha", ("guadalajara",)),
+    "Toledo": Provincia("Castilla-La Mancha", ("toledo",)),
+    "Badajoz": Provincia("Extremadura", ("badajoz",)),
+    "Cáceres": Provincia("Extremadura", ("caceres",)),
+    "Barcelona": Provincia("Cataluña", ("barcelona",)),
+    "Girona": Provincia("Cataluña", ("girona", "gerona")),
+    "Lleida": Provincia("Cataluña", ("lleida", "lerida")),
+    "Tarragona": Provincia("Cataluña", ("tarragona",)),
+    "Alicante": Provincia(
+        "Comunidad Valenciana",
+        ("alicante", "alacant"),
+        ("alicante/alacant", "alicante / alacant", "alacant/alicante", "alicante (alacant)"),
+    ),
+    "Castellón": Provincia(
+        "Comunidad Valenciana",
+        ("castellon", "castello"),
+        ("castellon/castello", "castello/castellon", "castellon / castello"),
+    ),
+    "Mallorca": Provincia("Baleares", ("mallorca", "palma de mallorca", "palma")),
+    "Menorca": Provincia("Baleares", ("menorca",)),
+    "Ibiza y Formentera": Provincia(
+        "Baleares", ("ibiza", "eivissa", "formentera"), ("eivissa y formentera",)
+    ),
+    "Almería": Provincia("Andalucía", ("almeria",)),
+    "Cádiz": Provincia("Andalucía", ("cadiz",)),
+    "Córdoba": Provincia("Andalucía", ("cordoba",)),
+    "Granada": Provincia("Andalucía", ("granada",)),
+    "Huelva": Provincia("Andalucía", ("huelva",)),
+    "Jaén": Provincia("Andalucía", ("jaen",)),
+    "Málaga": Provincia("Andalucía", ("malaga",)),
+    "Sevilla": Provincia("Andalucía", ("sevilla",)),
+    "Tenerife": Provincia("Canarias", ("tenerife", "santa cruz de tenerife")),
+    # Las fuentes escriben la isla, no la provincia.
+    "Las Palmas": Provincia(
+        "Canarias",
+        ("las palmas", "las palmas de gran canaria"),
+        ("gran canaria", "telde- gran canaria", "lanzarote", "fuerteventura"),
+    ),
+    "Gran Canaria": Provincia("Canarias", ("gran canaria",), ("telde- gran canaria",)),
+    "Lanzarote": Provincia("Canarias", ("lanzarote",)),
+    "Fuerteventura": Provincia("Canarias", ("fuerteventura",)),
+    "La Palma": Provincia("Canarias", ("la palma",)),
+    "La Gomera": Provincia("Canarias", ("la gomera",)),
+    "El Hierro": Provincia("Canarias", ("el hierro",)),
+}
 
 
 def es_nuts_de_pais(nuts: str | None) -> bool:

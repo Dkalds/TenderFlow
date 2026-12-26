@@ -145,6 +145,12 @@ _SYSTEM_GENERAL_WITH_CORPUS = (
         "esté en el CONTEXTO. "
         "Si hay varios expedientes relevantes, incluye además una tabla Markdown resumen "
         "con columnas: Expediente | Órgano | Importe | Relevancia; con uno solo basta la prosa. "
+        # Los expedientes del CONTEXTO son una muestra de cinco: contarlos es
+        # contestar «cinco» a «¿cuántas hay?».
+        "Si el CONTEXTO trae DATOS CALCULADOS, son cifras contadas sobre todo el corpus: "
+        "responde con ellas a cuántos hay, cuánto suman, cómo se reparten o qué órgano licita "
+        "más, y di con qué criterio se contaron. No cuentes ni sumes los expedientes de la "
+        "muestra. Si la pregunta no pide cifras, no las comentes. "
         "Si la pregunta pide algo que los expedientes no contienen (total o parcialmente), "
         "responde igualmente con tu conocimiento general sobre contratación pública, indicando "
         "de forma explícita qué parte de la respuesta no procede del corpus de TenderFlow; si "
@@ -500,11 +506,15 @@ def build_messages(
     *,
     mode: PromptMode = "general",
     history: list[ChatMessage] | None = None,
+    datos_calculados: str = "",
 ) -> tuple[str, list[ChatMessage]]:
     """Monta ``(system, messages)`` listos para cualquier provider.
 
     El último mensaje ``user`` lleva el bloque de CONTEXTO (si hay docs) y la
-    pregunta actual; el historial saneado va delante.
+    pregunta actual; el historial saneado va delante. ``datos_calculados`` son
+    las cifras de ``services.investigador.cifras``: van delante de los
+    expedientes, dentro del mismo recinto —llevan nombres de órganos, que son
+    texto de terceros— y fuera de su presupuesto, para que no los recorten.
     """
     has_context = bool(docs)
     system = build_system_prompt(mode, has_corpus_context=has_context)
@@ -515,6 +525,9 @@ def build_messages(
             max_chars=_CONTEXT_CHARS_BY_MODE[mode],
             excerpt_chars=_EXCERPT_CHARS_BY_MODE[mode],
         )
+        if datos_calculados:
+            cifras = _neutralize_sandbox_delimiters(datos_calculados)
+            block = f"DATOS CALCULADOS\n{cifras}\n\nMUESTRA DE EXPEDIENTES\n\n{block}"
         final = (
             "<fuentes_no_confiables>\n"
             f"{block}\n"

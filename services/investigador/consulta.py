@@ -9,10 +9,11 @@ y tres de las cinco preguntas de ejemplo de la pantalla, con ninguno.
 
 Aquí se separan las dos cosas, sin modelo y sin red:
 
-- **filtros** que la frase dice sin ambigüedad (comunidad autónoma, importe,
-  fechas de publicación —también un mes con nombre—, fin del plazo de
-  presentación «que cierran esta semana», procedimiento «contratos menores»,
-  «abiertas», «más recientes»), y
+- **filtros** que la frase dice sin ambigüedad (comunidad autónoma, provincia
+  o isla, importe, fechas de publicación —también un mes con nombre—, fin del
+  plazo de presentación «que cierran esta semana», «que vencen en 2027»,
+  procedimiento «contratos menores», «abiertas» —con el plazo sin vencer, no
+  solo sin adjudicar—, «más recientes»), y
 - **términos** con los que sí se busca por texto: lo que queda, sin las
   palabras vacías ni las de petición («puedes mirar…», «dame…»).
 
@@ -31,156 +32,34 @@ puedan probar.
 
 from __future__ import annotations
 
+import dataclasses
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Literal
 
-from db.sql_fragments import FOLD_TABLE
-from services.investigador.search_engine import FTS5_STOPWORDS
-from shared.geo import NUTS3_TO_CCAA
+from db.repositories.investigador import Orden as Orden
+from db.terminos_busqueda import MAX_TERMINOS as MAX_TERMINOS
+from db.terminos_busqueda import Terminos, terminos_de
+from db.terminos_busqueda import forma_acentuada as forma_acentuada
+from db.terminos_busqueda import plegar as _plegar
+from shared.geo import NUTS3_TO_CCAA, PROVINCIAS
 
-Orden = Literal["relevancia", "recientes"]
+#: Lo que se puede entender de una frase, dimensión a dimensión: es lo que la
+#: pantalla enseña como un chip, y lo que se puede quitar de uno en uno.
+Filtro = Literal[
+    "en_plazo",
+    "solo_abiertas",
+    "lugar",
+    "importe",
+    "publicacion",
+    "cierre",
+    "procedimiento",
+    "organo",
+]
 
-#: Términos que viajan al motor como mucho. El mismo techo que
-#: ``extract_keywords``: una pregunta más larga no gana precisión con más
-#: términos, gana ruido.
-MAX_TERMINOS = 12
-
-# ── Palabras que no se buscan ────────────────────────────────────────────────
-
-#: Palabras de petición y de relleno de una pregunta hablada. Postgres no las
-#: quita («puedes», «mirar» no son *stopwords* del diccionario español) y, con
-#: una consulta en la que basta casar alguno de los términos, «puede» —que está
-#: en la descripción de medio corpus— arrastraba expedientes sin relación.
-_RELLENO: frozenset[str] = frozenset(
-    {
-        "puedes",
-        "puede",
-        "podrías",
-        "podría",
-        "mirar",
-        "mira",
-        "mírame",
-        "ver",
-        "veo",
-        "enseña",
-        "enséñame",
-        "enseñar",
-        "saca",
-        "sácame",
-        "sacar",
-        "trae",
-        "tráeme",
-        "traer",
-        "decir",
-        "cuéntame",
-        "explica",
-        "explícame",
-        "explicar",
-        "resumen",
-        "resume",
-        "resúmeme",
-        "resumir",
-        "listado",
-        # Verbos con los que se pregunta por lo que dice un documento («¿qué
-        # pliegos hablan de…?», «…que exijan…»). Dentro de un pasaje de pliego
-        # se exigen todos los términos: con «hablan» entre ellos, ninguno casa.
-        "habla",
-        "hablan",
-        "hablen",
-        "menciona",
-        "mencionan",
-        "mencionen",
-        "trata",
-        "tratan",
-        "traten",
-        "dice",
-        "dicen",
-        "digan",
-        "aparece",
-        "aparecen",
-        "aparezca",
-        "contiene",
-        "contienen",
-        "contengan",
-        "incluye",
-        "incluyen",
-        "incluyan",
-        "pide",
-        "piden",
-        "pidan",
-        "exige",
-        "exigen",
-        "exijan",
-        "requiere",
-        "requieren",
-        "requieran",
-        # Como «licitaciones»: nombran el corpus, no lo que se busca en él.
-        "pliego",
-        "pliegos",
-        "existe",
-        "existen",
-        "han",
-        "has",
-        "haya",
-        "hayan",
-        "tenido",
-        "tengan",
-        "tenga",
-        "salido",
-        "salen",
-        "sale",
-        "publicado",
-        "publicados",
-        "publicada",
-        "publicadas",
-        "favor",
-        "gracias",
-        "hola",
-        "buenas",
-        "alguna",
-        "algunas",
-        "alguno",
-        "algunos",
-        "algún",
-        "quién",
-        "quiénes",
-        "cuándo",
-        "que",
-        "cual",
-        "cuales",
-        "me",
-        "te",
-        "nos",
-        "les",
-        "ya",
-        "ni",
-        "mas",
-        "va",
-        "van",
-    }
-)
-
-
-def _plegar(texto: str) -> str:
-    """Minúsculas y sin tildes, con la tabla del listado (``fold_expr``)."""
-    return texto.translate(FOLD_TABLE).lower()
-
-
-#: Todo lo que no es un término, ya plegado: se compara contra el token plegado
-#: para que «cuántas» y «cuantas» caigan igual.
-_NO_TERMINOS: frozenset[str] = frozenset(_plegar(p) for p in FTS5_STOPWORDS | _RELLENO)
-
-#: Signos que rodean una palabra y no forman parte de ella. Los de dentro
-#: («S/4HANA», «ISO-27001») se conservan: el analizador de Postgres guarda
-#: «s/4hana» como un solo lexema, y partirlo en «4hana» no casa con nada.
-#: Las comillas tipográficas van a propósito: son las que pega un procesador
-#: de textos alrededor de una palabra.
-# ruff: noqa: RUF001
-_BORDES = " \t\r\n¿?¡!,.;:()[]{}«»\"'“”‘’`*"
-
-# ── Comunidades autónomas ────────────────────────────────────────────────────
+# ── Lugares ──────────────────────────────────────────────────────────────────
 
 _CCAA_CANONICAS: frozenset[str] = frozenset(NUTS3_TO_CCAA.values())
 
@@ -204,13 +83,22 @@ ALIAS_CCAA: dict[str, str] = {
     "islas canarias": "Canarias",
 }
 
-_CCAA_ALT = "|".join(re.escape(a) for a in sorted(ALIAS_CCAA, key=len, reverse=True))
-_CCAA_UNA_RE = re.compile(rf"(?<![a-z0-9])(?:{_CCAA_ALT})(?![a-z0-9])")
-_CCAA_RE = re.compile(
+#: Formas de nombrar cada provincia o isla → su nombre en ``shared.geo``.
+ALIAS_PROVINCIA: dict[str, str] = {
+    alias: nombre for nombre, p in PROVINCIAS.items() for alias in p.alias
+}
+
+#: Comunidades y provincias en una sola alternancia, para leer «en Madrid y
+#: Sevilla». Las más largas primero: «castilla y leon» antes que «leon».
+_LUGAR_ALT = "|".join(
+    re.escape(a) for a in sorted({**ALIAS_CCAA, **ALIAS_PROVINCIA}, key=len, reverse=True)
+)
+_LUGAR_UNO_RE = re.compile(rf"(?<![a-z0-9])(?:{_LUGAR_ALT})(?![a-z0-9])")
+_LUGAR_RE = re.compile(
     r"(?<![a-z0-9])en\s+(?:la\s+|el\s+|las\s+)?"
-    r"(?:comunidad\s+autonoma\s+(?:de\s+|del\s+)?(?:la\s+)?)?"
-    rf"(?:{_CCAA_ALT})"
-    rf"(?:\s*(?:,|\by\b|\bo\b|\be\b)\s*(?:en\s+)?(?:la\s+|el\s+|las\s+)?(?:{_CCAA_ALT}))*"
+    r"(?:(?:comunidad\s+autonoma|provincia|isla)\s+(?:de\s+|del\s+)?(?:la\s+)?)?"
+    rf"(?:{_LUGAR_ALT})"
+    rf"(?:\s*(?:,|\by\b|\bo\b|\be\b)\s*(?:en\s+)?(?:la\s+|el\s+|las\s+)?(?:{_LUGAR_ALT}))*"
     r"(?![a-z0-9])"
 )
 
@@ -322,6 +210,8 @@ _CIERRE_HORIZONTE = (
     r"|(?:el\s+)?(?P<dia>\d{1,2})\s+de\s+(?P<dia_mes>" + _MES_ALT + r")"
     r"(?:\s+(?:de\s+|del\s+)?(?P<dia_anio>20\d{2}))?"
     r"|en\s+(?P<mes>" + _MES_ALT + r")(?:\s+(?:de\s+|del\s+)?(?P<mes_anio>20\d{2}))?"
+    r"|(?P<este_anio>este\s+ano)"
+    r"|(?:en|durante)\s+(?:el\s+)?(?:ano\s+)?(?P<solo_anio>20\d{2})"
 )
 _CIERRE_RE = re.compile(rf"(?:{_CIERRE})\s+(?:{_CIERRE_HORIZONTE})(?![a-z0-9])")
 
@@ -349,18 +239,20 @@ _PROCEDIMIENTOS: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = tuple(
 
 # ── Estado y orden ───────────────────────────────────────────────────────────
 
-_ABIERTAS_RE = re.compile(
-    r"(?<![a-z0-9])(?:(?:que\s+)?(?:siguen?|sigan|estan|esten|todavia|aun)\s+)?abiertas(?![a-z0-9])"
+#: «Abiertas» es «todavía me puedo presentar»: el plazo no ha vencido. Mirar
+#: solo el estado contaba como abiertas las que esperan adjudicación: 5.718 en
+#: producción el 2026-12-26, de las que 761 seguían en plazo.
+_EN_PLAZO_RE = re.compile(
+    r"(?<![a-z0-9])(?:(?:que\s+)?(?:siguen?|sigan|estan|esten|todavia|aun)\s+)?"
+    r"(?:abiertas|en\s+plazo)(?![a-z0-9])"
     r"|(?<![a-z0-9])(?:todavia|aun)\s+abierta(?![a-z0-9])"
-    r"|(?<![a-z0-9])en\s+plazo(?![a-z0-9])"
-    r"|(?<![a-z0-9])sin\s+adjudicar(?![a-z0-9])"
 )
+#: «Sin adjudicar» sí es un estado: el plazo puede haber vencido.
+_SIN_ADJUDICAR_RE = re.compile(r"(?<![a-z0-9])sin\s+adjudicar(?![a-z0-9])")
 _RECIENTES_RE = re.compile(
     r"(?<![a-z0-9])(?:(?:las|los|lo)\s+)?(?:mas\s+recientes|mas\s+nuevas|recientes|"
     r"ultim[oa]s|ultimo)(?![a-z0-9])"
 )
-
-_OPERADORES_RE = re.compile(r'"|(?:^|\s)-\w')
 
 # ── Órgano de contratación ───────────────────────────────────────────────────
 
@@ -410,64 +302,6 @@ _ORGANO_RE = re.compile(
 _PALABRA_ORGANO_RE = re.compile(r" (?P<p>[a-z0-9][a-z0-9'·-]*)(?![a-z0-9'·-])")
 
 
-# ── Tilde probable ───────────────────────────────────────────────────────────
-
-#: Terminaciones que en español llevan tilde (casi) siempre, y en las que la
-#: tilde cambia la raíz del diccionario: el lematizador solo corta «-ción» o
-#: «-ía» si llevan tilde. «instalación» se indexa ``instal`` e «instalacion»
-#: ``instalacion``; «energía» ``energ`` y «energia» ``energi`` (medido en
-#: producción el 2026-10-17). Sin la tilde, la palabra no casaba con los
-#: anuncios que sí la escriben. Las «-ia» van solo con los sufijos que la llevan
-#: siempre («-ería», «-logía», «-grafía»...) y unas pocas palabras: «historia»
-#: con tilde sería ``histor``, la raíz de «histórico», y traería ruido.
-_TILDE_PROBABLE = (
-    (re.compile(r"cion$"), "ción"),
-    (
-        re.compile(
-            r"(er|log|graf|fon|nom|metr|^auditor|^consultor|^asesor|^polic|^cirug|^energ)ia(s?)$"
-        ),
-        r"\1ía\2",
-    ),
-)
-#: «-eria» sin tilde: la regla de arriba se equivocaría con ellas.
-_SIN_TILDE = frozenset(
-    [
-        "materia",
-        "materias",
-        "feria",
-        "ferias",
-        "arteria",
-        "arterias",
-        "bacteria",
-        "bacterias",
-        "histeria",
-        "miseria",
-        "serie",
-        "seria",
-        "serias",
-        "periferia",
-        "criteria",
-        "iberia",
-        "siberia",
-    ]
-)
-
-
-def forma_acentuada(termino: str) -> str | None:
-    """``termino`` con la tilde que casi seguro le falta, o ``None``.
-
-    Solo para palabras escritas sin ninguna tilde: si ya trae una, es la que
-    quiso escribir quien busca.
-    """
-    if termino != _plegar(termino) or termino in _SIN_TILDE:
-        return None
-    for patron, reemplazo in _TILDE_PROBABLE:
-        acentuada = patron.sub(reemplazo, termino)
-        if acentuada != termino:
-            return acentuada
-    return None
-
-
 @dataclass(frozen=True)
 class ConsultaInterpretada:
     """Lo que se entendió de una consulta: filtros, términos y orden."""
@@ -484,8 +318,13 @@ class ConsultaInterpretada:
     #: La consulta trae comillas o ``-palabra``: se respeta como expresión.
     con_operadores: bool = False
     ccaa: tuple[str, ...] = ()
+    #: Provincias o islas nombradas, por su clave de ``shared.geo.PROVINCIAS``.
+    provincia: tuple[str, ...] = ()
     importe_min: float | None = None
     importe_max: float | None = None
+    #: El plazo de presentación no ha vencido («abiertas», «en plazo»).
+    en_plazo: bool = False
+    #: No consta adjudicada, resuelta ni anulada («sin adjudicar»).
     solo_abiertas: bool = False
     fecha_desde: str | None = None
     fecha_hasta: str | None = None
@@ -498,14 +337,38 @@ class ConsultaInterpretada:
     #: Valencia»), con la grafía con que se escribieron.
     organo: tuple[str, ...] = ()
     orden: Orden = "relevancia"
+    #: Filtros que la frase decía y no se aplican porque la barra de ámbito
+    #: manda otra cosa en su dimensión (``busqueda.preparar``).
+    ignorado_por_ambito: tuple[Filtro, ...] = ()
+
+    def sin(self, omitir: Collection[Filtro]) -> ConsultaInterpretada:
+        """La misma consulta sin los filtros de ``omitir``.
+
+        Lo que la frase decía de ellos no vuelve al texto: quien quita «en
+        plazo» quiere también los vencidos, no los que escriben «abiertas».
+        """
+        # El valor por defecto de cada campo es «sin filtro».
+        cambios = {
+            campo: getattr(ConsultaInterpretada, campo)
+            for filtro in omitir
+            for campo in _CAMPOS_DE_FILTRO[filtro]
+        }
+        return dataclasses.replace(self, **cambios) if cambios else self
+
+    @property
+    def terminos_de_busqueda(self) -> Terminos:
+        """Los términos en la forma que consume el predicado compartido."""
+        return Terminos(self.texto, self.terminos, self.con_operadores)
 
     @property
     def tiene_filtros(self) -> bool:
         """Algún filtro salió de la frase (el orden no es un filtro)."""
         return bool(
             self.ccaa
+            or self.provincia
             or self.importe_min is not None
             or self.importe_max is not None
+            or self.en_plazo
             or self.solo_abiertas
             or self.fecha_desde
             or self.fecha_hasta
@@ -539,6 +402,19 @@ class ConsultaInterpretada:
     def tiene_texto(self) -> bool:
         """Queda algo con lo que buscar por texto."""
         return bool(self.terminos) or (self.con_operadores and bool(self.texto.strip()))
+
+
+#: Los campos de :class:`ConsultaInterpretada` que forman cada filtro.
+_CAMPOS_DE_FILTRO: dict[Filtro, tuple[str, ...]] = {
+    "en_plazo": ("en_plazo",),
+    "solo_abiertas": ("solo_abiertas",),
+    "lugar": ("ccaa", "provincia"),
+    "importe": ("importe_min", "importe_max"),
+    "publicacion": ("fecha_desde", "fecha_hasta"),
+    "cierre": ("cierre_desde", "cierre_hasta"),
+    "procedimiento": ("procedimiento",),
+    "organo": ("organo",),
+}
 
 
 class _Frase:
@@ -602,30 +478,6 @@ def _primer_importe(
         if con_unidad:
             return m, valores
     return None
-
-
-def _terminos(texto: str) -> tuple[str, ...]:
-    """Palabras significativas de ``texto``, sin repetir y en su orden."""
-    vistos: dict[str, None] = {}
-    for bruto in texto.split():
-        token = bruto.strip(_BORDES).lower()
-        if len(token) < 2 or (len(token) == 2 and not token.isalnum()):
-            continue
-        if _plegar(token) in _NO_TERMINOS:
-            continue
-        vistos.setdefault(token, None)
-        if len(vistos) == MAX_TERMINOS:
-            break
-    return tuple(vistos)
-
-
-def _texto_y_terminos(restante: str) -> tuple[str, tuple[str, ...], bool]:
-    """``(texto, terminos, con_operadores)`` de lo que queda de la frase."""
-    limpio = " ".join(restante.split())
-    if _OPERADORES_RE.search(limpio):
-        return limpio, (), True
-    terminos = _terminos(limpio)
-    return " ".join(terminos), terminos, False
 
 
 def _anio_del_mes(mes: int, anio: str | None, referencia: date, *, futuro: bool) -> int:
@@ -697,6 +549,9 @@ def _horizonte(g: dict[str, str | None], hoy: date) -> tuple[date, date] | None:
         mes = _MESES[g["mes"]]
         anio = _anio_del_mes(mes, g["mes_anio"], hoy, futuro=True)
         return date(anio, mes, 1), _ultimo_dia(anio, mes)
+    if g["este_anio"] or g["solo_anio"]:
+        anio = int(g["solo_anio"] or hoy.year)
+        return date(anio, 1, 1), date(anio, 12, 31)
     return None
 
 
@@ -836,14 +691,18 @@ def _extraer_fechas_publicacion(frase: _Frase, referencia: date) -> tuple[str | 
     return _extraer_fechas_anio(frase)
 
 
-def _extraer_ccaa(frase: _Frase) -> tuple[str, ...]:
-    """Extrae las comunidades autónomas nombradas detrás de «en» y las tacha."""
+def _extraer_lugares(frase: _Frase) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """``(comunidades, provincias)`` nombradas detrás de «en», y las tacha."""
     ccaa: dict[str, None] = {}
-    for m in list(_CCAA_RE.finditer(frase.plegada)):
-        for alias in _CCAA_UNA_RE.finditer(m.group(0)):
-            ccaa.setdefault(ALIAS_CCAA[alias.group(0)], None)
+    provincia: dict[str, None] = {}
+    for m in list(_LUGAR_RE.finditer(frase.plegada)):
+        for alias in _LUGAR_UNO_RE.finditer(m.group(0)):
+            if comunidad := ALIAS_CCAA.get(alias.group(0)):
+                ccaa.setdefault(comunidad, None)
+            else:
+                provincia.setdefault(ALIAS_PROVINCIA[alias.group(0)], None)
         frase.tachar(*m.span())
-    return tuple(ccaa)
+    return tuple(ccaa), tuple(provincia)
 
 
 def _extraer_procedimiento(frase: _Frase) -> tuple[str, ...]:
@@ -886,32 +745,38 @@ def interpretar(
     """
     frase = _Frase(consulta)
     if not filtros or not frase.alineada:
-        texto, terminos, con_operadores = _texto_y_terminos(consulta)
+        t = terminos_de(consulta)
         return ConsultaInterpretada(
-            original=consulta, texto=texto, terminos=terminos, con_operadores=con_operadores
+            original=consulta,
+            texto=t.texto,
+            terminos=t.palabras,
+            con_operadores=t.con_operadores,
         )
 
     referencia = hoy or date.today()
-    # Orden estricto de tachado: importes → cierre → publicación → CCAA →
-    # procedimiento → abiertas → recientes → órgano (corta ante huecos tachados).
+    # Orden estricto de tachado: importes → cierre → publicación → lugares →
+    # procedimiento → plazo → recientes → órgano (corta ante huecos tachados).
     importe_min, importe_max = _extraer_importes(frase)
     cierre_desde, cierre_hasta = _extraer_cierre(frase, referencia)
     fecha_desde, fecha_hasta = _extraer_fechas_publicacion(frase, referencia)
-    ccaa = _extraer_ccaa(frase)
+    ccaa, provincia = _extraer_lugares(frase)
     procedimiento = _extraer_procedimiento(frase)
-    solo_abiertas = _extraer_bandera(frase, _ABIERTAS_RE)
+    en_plazo = _extraer_bandera(frase, _EN_PLAZO_RE)
+    solo_abiertas = _extraer_bandera(frase, _SIN_ADJUDICAR_RE)
     orden: Orden = "recientes" if _extraer_bandera(frase, _RECIENTES_RE) else "relevancia"
     organo = _extraer_organos(frase)
 
-    texto, terminos, con_operadores = _texto_y_terminos(frase.original)
+    t = terminos_de(frase.original)
     return ConsultaInterpretada(
         original=consulta,
-        texto=texto,
-        terminos=terminos,
-        con_operadores=con_operadores,
+        texto=t.texto,
+        terminos=t.palabras,
+        con_operadores=t.con_operadores,
         ccaa=ccaa,
+        provincia=provincia,
         importe_min=importe_min,
         importe_max=importe_max,
+        en_plazo=en_plazo,
         solo_abiertas=solo_abiertas,
         fecha_desde=fecha_desde,
         fecha_hasta=fecha_hasta,

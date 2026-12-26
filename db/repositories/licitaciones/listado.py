@@ -37,6 +37,7 @@ from db.sql_fragments import (
     tecnologia_en_csv_sql,
     universo_producto_sql,
 )
+from db.terminos_busqueda import texto_libre_sql
 from shared.dto import FiltrosLicitacion
 from shared.estados import ESTADOS_CERRADOS, abierta_sql, abierta_sql_marcadores
 
@@ -193,7 +194,7 @@ def _fts_order_sql(order: UnaryExpression[object]) -> str:
 
 
 def _ejecutar_fts(
-    q: str | None,
+    q: str,
     extra_conditions: list[str],
     extra_params: list[object],
     compiled_order: str,
@@ -205,21 +206,21 @@ def _ejecutar_fts(
     """Ejecuta el conteo opcional y la consulta paginada sobre ``search_vector``."""
     extra_where = " AND ".join(extra_conditions)
     col_list = _columnas_resumen_sql("l")
-    match_clause = "l.search_vector @@ websearch_to_tsquery('spanish', %s)"
+    match_clause, match_params = texto_libre_sql("l", q)
     base_sql = f"SELECT {col_list} FROM licitaciones l WHERE {match_clause} AND {extra_where}"
     count_sql = f"SELECT COUNT(*) FROM licitaciones l WHERE {match_clause} AND {extra_where}"
 
     with connect_read() as c:
         total = -1
         if with_total:
-            count_row = c.execute(count_sql, [q, *extra_params]).fetchone()
+            count_row = c.execute(count_sql, [*match_params, *extra_params]).fetchone()
             total = int(count_row[0]) if count_row else 0
         items = typed_rows(
             LicitacionResumenRow,
             rows_to_dicts(
                 c.execute(
                     base_sql + f" ORDER BY {compiled_order} LIMIT %s OFFSET %s",
-                    [q, *extra_params, limit, offset],
+                    [*match_params, *extra_params, limit, offset],
                 )
             ),
         )
@@ -257,8 +258,7 @@ class ListadoMixin(FiltrosMixin):
         order = _orden(sort)
         clauses = self._base_filters(filtros)
 
-        # Usar FTS5 para búsquedas de texto si disponible
-        if filtros.q and fts_available():
+        if filtros.q and filtros.q.strip() and fts_available():
             return self._list_fts(
                 filtros, limit=limit, offset=offset, order=order, with_total=with_total
             )
@@ -294,7 +294,7 @@ class ListadoMixin(FiltrosMixin):
         order: UnaryExpression[object],
         with_total: bool,
     ) -> tuple[list[LicitacionResumenRow], int]:
-        """Búsqueda FTS5: usa SQL directo porque FTS MATCH no tiene soporte SA.
+        """El listado con texto, en SQL directo.
 
         Solo se llega con ``filtros.q`` puesto (lo decide ``list_paginated``).
         Comparte la normalización de fechas, patrones y códigos con
@@ -311,7 +311,7 @@ class ListadoMixin(FiltrosMixin):
         _fts_filtros_fechas_e_importe(filtros, extra_conditions, extra_params)
         _fts_filtros_clasificacion(filtros, extra_conditions, extra_params)
         return _ejecutar_fts(
-            filtros.q,
+            filtros.q or "",
             extra_conditions,
             extra_params,
             _fts_order_sql(order),

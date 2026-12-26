@@ -17,6 +17,7 @@ Que ese SQL sea válido y devuelva lo que debe lo prueba, contra Postgres,
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import date
 from typing import Any
 
 import pytest
@@ -34,6 +35,8 @@ from services.investigador.busqueda import (
     preparar,
     tramos,
 )
+
+_HOY = date(2026, 10, 9)
 
 
 def _m(texto: str) -> str:
@@ -102,16 +105,16 @@ class _Repo:
         ambito: Ambito,
         *,
         limit: int,
-        recientes: bool = False,
+        orden: str = "relevancia",
         acentuadas: Any = (),
     ) -> list[dict[str, Any]]:
         self.llamadas.append(
-            ("terminos", {"terminos": tuple(terminos), "ambito": ambito, "recientes": recientes})
+            ("terminos", {"terminos": tuple(terminos), "ambito": ambito, "orden": orden})
         )
         return list(self.anuncios)[:limit]
 
     def anuncios_por_expresion(
-        self, expresion: str, ambito: Ambito, *, limit: int, recientes: bool = False
+        self, expresion: str, ambito: Ambito, *, limit: int, orden: str = "relevancia"
     ) -> list[dict[str, Any]]:
         self.llamadas.append(("expresion", {"expresion": expresion, "ambito": ambito}))
         return list(self.anuncios)[:limit]
@@ -147,7 +150,7 @@ class _Repo:
             raise RuntimeError("timeout")
         return {i: self.contexto[i] for i in ids if i in self.contexto}
 
-    def anuncios_por_id(self, ids: Any) -> dict[str, dict[str, Any]]:
+    def anuncios_por_id(self, ids: Any, ambito: Ambito | None = None) -> dict[str, dict[str, Any]]:
         self.llamadas.append(("por_id", {"ids": list(ids)}))
         return {i: self.por_id[i] for i in ids if i in self.por_id}
 
@@ -157,9 +160,14 @@ class _Repo:
         self.llamadas.append(("literales", {"terminos": tuple(terminos)}))
         return list(self.literales)[:limit]
 
-    def anuncios_del_ambito(self, ambito: Ambito, *, limit: int) -> list[dict[str, Any]]:
-        self.llamadas.append(("ambito", {"ambito": ambito}))
+    def anuncios_del_ambito(
+        self, ambito: Ambito, *, limit: int, orden: str = "recientes"
+    ) -> list[dict[str, Any]]:
+        self.llamadas.append(("ambito", {"ambito": ambito, "orden": orden}))
         return list(self.del_ambito)[:limit]
+
+    def contar_del_ambito(self, ambito: Ambito) -> int:
+        return 41
 
     def nombres(self) -> list[str]:
         return [n for n, _ in self.llamadas]
@@ -223,15 +231,52 @@ class TestTramos:
 
 class TestPreparar:
     def test_la_frase_rellena_lo_que_la_barra_no_trae(self) -> None:
-        consulta, ambito = preparar("sap abiertas en Madrid de más de 500K desde 2025")
+        consulta, ambito = preparar("sap abiertas en Madrid de más de 500K desde 2025", hoy=_HOY)
 
         assert ambito == Ambito(
             ccaa_del_texto=("Madrid",),
             fecha_desde="2025-01-01",
             importe_min=500_000.0,
             solo_abiertas=True,
+            cierre_desde="2026-10-09",
         )
         assert consulta.terminos == ("sap",)
+
+    def test_abiertas_no_adelanta_un_cierre_mas_lejano(self) -> None:
+        _, ambito = preparar("sap abiertas que vencen en 2027", hoy=_HOY)
+
+        assert (ambito.cierre_desde, ambito.cierre_hasta) == ("2027-01-01", "2027-12-31")
+
+    def test_sin_adjudicar_no_mira_el_plazo(self) -> None:
+        _, ambito = preparar("sap sin adjudicar", hoy=_HOY)
+
+        assert ambito.solo_abiertas
+        assert ambito.cierre_desde is None
+
+    def test_una_provincia_de_la_comunidad_marcada_la_acota(self) -> None:
+        consulta, ambito = preparar("sap en Sevilla", ccaa=["Andalucía"])
+
+        assert (ambito.ccaa, ambito.provincia_del_texto) == (("Andalucía",), ("Sevilla",))
+        assert consulta.ignorado_por_ambito == ()
+
+    def test_lo_que_pisa_la_barra_se_declara(self) -> None:
+        """Escribir «en Sevilla» con Madrid marcado y no ver por qué no sale nada."""
+        consulta, ambito = preparar(
+            "sap en Sevilla desde 2025", ccaa=["Madrid"], fecha_desde="2026-01-01"
+        )
+
+        assert ambito.provincia_del_texto == ()
+        assert consulta.ignorado_por_ambito == ("lugar", "publicacion")
+
+    def test_un_filtro_quitado_no_acota(self) -> None:
+        consulta, ambito = preparar("sap abiertas en Madrid", omitir=["en_plazo"], hoy=_HOY)
+
+        assert ambito == Ambito(ccaa_del_texto=("Madrid",))
+        assert not consulta.en_plazo
+
+    def test_el_orden_elegido_manda_sobre_el_de_la_frase(self) -> None:
+        assert preparar("últimas de sap", orden="importe")[0].orden == "importe"
+        assert preparar("últimas de sap")[0].orden == "recientes"
 
     def test_la_comunidad_de_la_barra_manda(self) -> None:
         consulta, ambito = preparar("sap en Andalucía", ccaa=["Madrid", " "])
@@ -265,10 +310,16 @@ class TestFiltrosDeFusion:
     def test_solo_lo_que_acota(self) -> None:
         assert filtros_de_fusion(Ambito()) == {}
 
-    def test_junta_las_comunidades_de_la_barra_y_de_la_frase(self) -> None:
+    def test_la_comunidad_de_la_barra_manda_sobre_la_de_la_frase(self) -> None:
         ambito = Ambito(ccaa=("Madrid",), ccaa_del_texto=("Galicia",), solo_abiertas=True)
 
-        assert filtros_de_fusion(ambito) == {"ccaa": ["Madrid", "Galicia"], "solo_abiertas": True}
+        # Con la barra puesta, `preparar` ya vació las de la frase: manda ella.
+        assert filtros_de_fusion(ambito) == {"ccaa": ["Madrid"], "solo_abiertas": True}
+
+    def test_de_una_provincia_recibe_su_comunidad(self) -> None:
+        ambito = Ambito(ccaa_del_texto=("Galicia",), provincia_del_texto=("Sevilla", "Málaga"))
+
+        assert filtros_de_fusion(ambito) == {"ccaa": ["Galicia", "Andalucía"]}
 
     def test_son_argumentos_validos_de_la_fusion(self) -> None:
         """Lo que sale de aquí se pasa como ``**kwargs`` a ``hybrid_search_docs``."""
@@ -482,8 +533,45 @@ class TestCaminos:
 
         assert fake.llamadas[0] == (
             "terminos",
-            {"terminos": ("oracle",), "ambito": Ambito(), "recientes": True},
+            {"terminos": ("oracle",), "ambito": Ambito(), "orden": "recientes"},
         )
+
+    def test_el_total_es_el_de_los_que_lo_tienen_todo(self, fake: _Repo) -> None:
+        fake.anuncios = [_anuncio("A", total=522), _anuncio("P", cobertura=1, total=522)]
+
+        assert _buscar("mantenimiento sap").total == 522
+
+    def test_solo_con_filtros_el_total_es_el_del_ambito(self, fake: _Repo) -> None:
+        assert _buscar("abiertas en Madrid").total == 41
+        assert _buscar("las más recientes").total is None, "sería contar el corpus entero"
+
+    @pytest.mark.parametrize(
+        ("orden", "esperado"),
+        [
+            ("importe", ["P-CARO", "P-BARATO", "P-SIN"]),
+            ("recientes", ["P-SIN", "P-BARATO", "P-CARO"]),
+            # Lo vencido, detrás de lo que aún se puede presentar.
+            ("plazo", ["P-BARATO", "P-CARO", "P-SIN"]),
+        ],
+    )
+    def test_otro_orden_ordena_tambien_lo_que_llega_por_el_pliego(
+        self, fake: _Repo, orden: Any, esperado: list[str]
+    ) -> None:
+        fake.anuncios = [_anuncio("A")]
+        fake.pasajes = [("P-SIN", 9), ("P-BARATO", 5), ("P-CARO", 1)]
+        filas = {
+            "P-CARO": (900.0, "2024-01-01", "2098-01-01"),
+            "P-BARATO": (100.0, "2025-01-01", "2097-01-01"),
+            "P-SIN": (None, "2026-01-01", "2020-01-01"),
+        }
+        fake.por_id = {
+            i: {"id_externo": i, "importe": imp, "fecha_publicacion": pub, "fecha_limite": lim}
+            for i, (imp, pub, lim) in filas.items()
+        }
+
+        hits = _buscar("baja temeraria", orden=orden).hits
+
+        assert [h["id_externo"] for h in hits] == ["A", *esperado]
 
     def test_sin_pliegos_no_se_miran(self, fake: _Repo) -> None:
         fake.anuncios = [_anuncio("A")]
@@ -676,9 +764,9 @@ class TestFormaDeLasConsultas:
         assert 7 in conexion.params
 
     def test_anuncios_por_terminos_recientes_ordena_por_fecha(self, conexion: _Conexion) -> None:
-        repo.anuncios_por_terminos(["oracle"], Ambito(), limit=5, recientes=True)
+        repo.anuncios_por_terminos(["oracle"], Ambito(), limit=5, orden="recientes")
 
-        assert "fpub DESC NULLS LAST" in conexion.sql
+        assert "clave DESC NULLS LAST" in conexion.sql
         assert conexion.sql.count("%s") == len(conexion.params)
 
     def test_anuncios_por_terminos_con_tilde_probable(self, conexion: _Conexion) -> None:
@@ -740,7 +828,7 @@ class TestFormaDeLasConsultas:
         assert "AS abierta" in conexion.sql
 
     def test_con_recientes_manda_la_fecha(self, conexion: _Conexion) -> None:
-        repo.anuncios_por_terminos(["licencias"], Ambito(), limit=5, recientes=True)
+        repo.anuncios_por_terminos(["licencias"], Ambito(), limit=5, orden="recientes")
 
         assert "abierta DESC" not in conexion.sql
 
