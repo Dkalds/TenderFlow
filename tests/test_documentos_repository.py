@@ -797,6 +797,9 @@ class TestMarkTransitions:
         assert [p["texto"] for p in guardadas] == ["Pliego", "importe � euros"]
         for pagina in guardadas:
             assert row["texto"][pagina["start_offset"] : pagina["end_offset"]] == pagina["texto"]
+        assert repo.inicios_de_pagina(doc_id) == [
+            (p["start_offset"], p["page_number"]) for p in guardadas
+        ]
 
     def test_mark_error_sets_detail_and_truncates(self, repo):
         _insert_licitacion("EXP-10")
