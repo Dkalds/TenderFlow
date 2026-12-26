@@ -3,7 +3,16 @@
 from __future__ import annotations
 
 from db.database import connect
-from db.semillas import borrar_semilla_dev, insertar_negativos, upsert_predicciones_demo
+from db.repositories.ml_dataset import filas_entrenamiento_sap
+from db.semillas import (
+    borrar_semilla_dev,
+    declarar_universo_negativos,
+    insertar_negativos,
+    upsert_predicciones_demo,
+)
+from db.sql_fragments import TECHNOLOGY_OBSERVED_SQL
+from db.upsert import Licitacion, upsert_licitaciones
+from scripts.backfill_universo_negativos import main as backfill_universo_negativos
 
 
 def _negativo(id_externo: str) -> tuple[object, ...]:
@@ -74,6 +83,71 @@ def test_insertar_negativos_escribe_las_sombras_como_el_upsert(tmp_db) -> None:
 
 def test_insertar_negativos_sin_filas_no_abre_conexion(tmp_db) -> None:
     assert insertar_negativos([]) == (0, 0)
+
+
+def _en_el_radar() -> set[str]:
+    sql = f"SELECT l.id_externo FROM licitaciones l WHERE {TECHNOLOGY_OBSERVED_SQL}"  # noqa: S608 — constante del módulo
+    with connect() as c:
+        return {str(f[0]) for f in c.execute(sql).fetchall()}
+
+
+def _con_prediccion() -> set[str]:
+    with connect() as c:
+        return {
+            str(f[0]) for f in c.execute("SELECT licitacion_id FROM predicciones_baja").fetchall()
+        }
+
+
+def test_un_negativo_entrena_el_clasificador_pero_no_cuenta_como_tecnologia(tmp_db) -> None:
+    # Sin universo propio, `COALESCE(NULL → technology_observed)` lo contaba como
+    # licitación del radar: 1.064 de las 4.347 que puntuó baja el 2026-12-26.
+    insertar_negativos([_negativo("NEG-1")])
+
+    assert _en_el_radar() == set()
+    assert [f["id_externo"] for f in filas_entrenamiento_sap()] == ["NEG-1"]
+
+
+def test_la_ingesta_reclama_un_expediente_sembrado(tmp_db) -> None:
+    insertar_negativos([_negativo("NEG-1")])
+
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo="NEG-1",
+                titulo="Mantenimiento SAP",
+                estado="PUB",
+                analysis_universe="technology_observed",
+            )
+        ]
+    )
+
+    assert _en_el_radar() == {"NEG-1"}
+
+
+def test_el_backfill_declara_los_negativos_ya_sembrados_y_nada_mas(tmp_db) -> None:
+    insertar_negativos([_negativo("NEG-1"), _negativo("NEG-2")])
+    upsert_licitaciones(
+        [
+            # Legado real del radar: sin universo, pero con su keyword.
+            Licitacion(id_externo="LEG-1", titulo="Licencias SAP", raw_keywords="sap"),
+            # Legado de otra fuente sin etiqueta: no lo sembró nadie.
+            Licitacion(id_externo="pscp:1", titulo="Programari", fuente="pscp"),
+        ]
+    )
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET analysis_universe = NULL")
+    upsert_predicciones_demo(
+        [(i, 0.1, 0.2, 0.3, 8, "2026-12-26T00:00:00Z") for i in ("NEG-1", "LEG-1")]
+    )
+
+    assert backfill_universo_negativos([]) == 0
+    assert _en_el_radar() == {"NEG-1", "NEG-2", "LEG-1", "pscp:1"}
+
+    assert backfill_universo_negativos(["--aplicar"]) == 0
+    assert _en_el_radar() == {"LEG-1", "pscp:1"}
+    # Fuera de la población nadie refrescaría esa predicción.
+    assert _con_prediccion() == {"LEG-1"}
+    assert declarar_universo_negativos(escribir=True) == (0, 0)
 
 
 def test_predicciones_demo_se_actualizan_y_el_reset_las_borra(tmp_db) -> None:
