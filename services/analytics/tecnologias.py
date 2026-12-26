@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.aggregates import (
     AggregateRepository,
@@ -22,6 +22,7 @@ from db.repositories.aggregates import (
 )
 from observability.logging import get_logger
 from services.classification import TECHNOLOGY_LABELS, estado_label, tecnologia_label
+from services.precalculo import Precalculo
 
 log = get_logger(__name__)
 
@@ -210,7 +211,13 @@ def _merge_entries_by_label(
 
 
 def get_tecnologias(filters: TecnologiasFilters) -> TecnologiasResult:
-    """Compute technology distribution, KPIs and cross-dimensional breakdowns."""
+    """Technology distribution, KPIs and breakdowns; sin filtros, lo que dejó la ingesta."""
+    if filters == TecnologiasFilters():
+        return TECNOLOGIAS.obtener()
+    return _calcular_tecnologias(filters)
+
+
+def _calcular_tecnologias(filters: TecnologiasFilters) -> TecnologiasResult:
     log.info("analytics_tecnologias_start", filters=filters.model_dump(exclude_none=True))
     repo_filters = _to_repo_filters(filters)
 
@@ -288,6 +295,13 @@ def get_tecnologias(filters: TecnologiasFilters) -> TecnologiasResult:
         sin_clasificar=sin_clasificar,
     )
     return result
+
+
+TECNOLOGIAS = Precalculo(
+    "cm_tecnologias",
+    TypeAdapter(TecnologiasResult),
+    lambda: _calcular_tecnologias(TecnologiasFilters()),
+)
 
 
 def get_tecnologia_detalle(

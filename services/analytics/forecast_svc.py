@@ -15,7 +15,7 @@ from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from observability.logging import get_logger
@@ -24,6 +24,7 @@ from services.analytics.forecast import (
     build_forecast_df,
     forecast_volume_from_monthly,
 )
+from services.precalculo import Precalculo
 
 log = get_logger(__name__)
 
@@ -217,7 +218,19 @@ def _mes_iso(ordinal: int) -> str:
 
 
 def get_forecast_volume(filters: ForecastFilters) -> ForecastVolumeResult:
-    """Forecast licitaciones volume using Holt-Winters / linear fallback."""
+    """Forecast licitaciones volume using Holt-Winters / linear fallback.
+
+    La de entrada (el mercado entero a seis meses) sale de lo que dejó la ingesta,
+    si es de este mes: el último mes cerrado es donde empieza la proyección.
+    """
+    if filters == ForecastFilters():
+        guardada = PREVISION.leer()
+        if guardada is not None and guardada[0][:7] == datetime.now(UTC).strftime("%Y-%m"):
+            return guardada[1]
+    return _calcular_prevision(filters)
+
+
+def _calcular_prevision(filters: ForecastFilters) -> ForecastVolumeResult:
     log.info("analytics_forecast_volume_start", filters=filters.model_dump(exclude_none=True))
     monthly = _repo.forecast_monthly(_to_repo_filters(filters), metric=filters.metric)
     if not monthly:
@@ -265,6 +278,13 @@ def get_forecast_volume(filters: ForecastFilters) -> ForecastVolumeResult:
 
     log.info("analytics_forecast_volume_done", points=len(series), modelo=modelo)
     return ForecastVolumeResult(series=series, modelo=modelo, cpv=filters.cpv)
+
+
+PREVISION = Precalculo(
+    "cm_prevision",
+    TypeAdapter(ForecastVolumeResult),
+    lambda: _calcular_prevision(ForecastFilters()),
+)
 
 
 def get_estacionalidad_organo(filters: EstacionalidadFilters) -> EstacionalidadOrganoResult:

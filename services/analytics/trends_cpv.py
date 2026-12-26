@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from observability.logging import get_logger
+from services.precalculo import Precalculo
 
 log = get_logger(__name__)
 
@@ -79,38 +80,36 @@ def _to_repo_filters(filters: TrendsCpvFilters) -> LicitacionesFilters:
 
 
 def get_trends_cpv(filters: TrendsCpvFilters) -> TrendsCpvResult:
-    """Per-CPV time series and rankings."""
-    log.info("analytics_trends_cpv_start", filters=filters.model_dump(exclude_none=True))
-    repo_filters = _to_repo_filters(filters)
+    """Per-CPV time series and rankings; sin filtros, lo que dejó la ingesta."""
+    if filters == TrendsCpvFilters():
+        return TENDENCIAS_CPV.obtener()
+    return _calcular_tendencias_cpv(filters)
 
-    total_cpvs, top, inicio, fin = _repo.trends_cpv_ranking(repo_filters, top_n=filters.top_n)
-    if total_cpvs == 0:
+
+def _calcular_tendencias_cpv(filters: TrendsCpvFilters) -> TrendsCpvResult:
+    log.info("analytics_trends_cpv_start", filters=filters.model_dump(exclude_none=True))
+    filas = _repo.trends_cpv_series(_to_repo_filters(filters), top_n=filters.top_n)
+    if not filas:
         return TrendsCpvResult()
 
-    top_cpv_by_importe = [
-        CpvImporteRank(
-            cpv=str(r["cpv"]),
-            importe_total=float(r["importe_total"] or 0),
-            count=int(r["count"]),
+    by_cpv: dict[str, CpvSeries] = {}
+    ranking: dict[str, CpvImporteRank] = {}
+    for r in filas:
+        cpv = r["cpv"]
+        by_cpv.setdefault(cpv, CpvSeries(cpv=cpv, label=cpv)).series.append(
+            CpvSeriesPoint(period=r["mes"], count=r["count"], importe=float(r["importe"]))
         )
-        for r in top
-    ]
-
-    series_rows = _repo.trends_cpv_series(repo_filters, cpvs=[str(r["cpv"]) for r in top])
-    by_cpv: dict[str, list[CpvSeriesPoint]] = {}
-    for r in series_rows:
-        by_cpv.setdefault(str(r["cpv"]), []).append(
-            CpvSeriesPoint(
-                period=str(r["mes"]),
-                count=int(r["count"]),
-                importe=float(r["importe"] or 0),
-            )
+        ranking[cpv] = CpvImporteRank(
+            cpv=cpv, importe_total=float(r["cpv_importe"]), count=int(r["cpv_count"])
         )
-    series_by_cpv = [
-        CpvSeries(cpv=cpv_val, label=cpv_val, series=points) for cpv_val, points in by_cpv.items()
-    ]
+    series_by_cpv = list(by_cpv.values())
+    top_cpv_by_importe = sorted(ranking.values(), key=lambda r: (-r.importe_total, r.cpv))
 
-    summary = CpvSummary(total_cpvs=total_cpvs, periodo_inicio=inicio, periodo_fin=fin)
+    summary = CpvSummary(
+        total_cpvs=filas[0]["n_cpv"],
+        periodo_inicio=filas[0]["mes_min"],
+        periodo_fin=filas[0]["mes_max"],
+    )
 
     log.info("analytics_trends_cpv_done", cpvs=len(series_by_cpv))
     return TrendsCpvResult(
@@ -118,3 +117,10 @@ def get_trends_cpv(filters: TrendsCpvFilters) -> TrendsCpvResult:
         top_cpv_by_importe=top_cpv_by_importe,
         summary=summary,
     )
+
+
+TENDENCIAS_CPV = Precalculo(
+    "cm_trends_cpv",
+    TypeAdapter(TrendsCpvResult),
+    lambda: _calcular_tendencias_cpv(TrendsCpvFilters()),
+)

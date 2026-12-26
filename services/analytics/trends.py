@@ -21,7 +21,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.aggregates import (
     AggregateRepository,
@@ -29,6 +29,7 @@ from db.repositories.aggregates import (
     LicitacionesFilters,
 )
 from observability.logging import get_logger
+from services.precalculo import PrecalculoPorDimension
 
 log = get_logger(__name__)
 
@@ -319,7 +320,18 @@ def _find_mes_pico(daily: list[DiaImporteFila]) -> MesPico | None:
 
 
 def get_trends(filters: TrendsFilters) -> TrendsResult:
-    """Compute time-series trends, heatmap, and YoY deltas."""
+    """Compute time-series trends, heatmap, and YoY deltas.
+
+    Sin filtros sale de lo que dejó la ingesta, con el interanual anclado en ella.
+    """
+    if filters == TrendsFilters(group_by=filters.group_by):
+        guardadas = TENDENCIAS.leer(filters.group_by)
+        if guardadas is not None:
+            return guardadas
+    return _calcular_tendencias(filters)
+
+
+def _calcular_tendencias(filters: TrendsFilters) -> TrendsResult:
     log.info("analytics_trends_start", filters=filters.model_dump(exclude_none=True))
     repo_filters = _to_repo_filters(filters)
 
@@ -355,3 +367,15 @@ def get_trends(filters: TrendsFilters) -> TrendsResult:
         truncada=serie_truncada,
     )
     return result
+
+
+#: Los dos agrupados con que abren las pantallas: Tiempo por mes y Calendario por día.
+_FRECUENCIAS_DE_ENTRADA: tuple[TrendsFreq, ...] = ("month", "day")
+
+TENDENCIAS = PrecalculoPorDimension(
+    "cm_tendencias",
+    TypeAdapter(TrendsResult),
+    lambda: {
+        freq: _calcular_tendencias(TrendsFilters(group_by=freq)) for freq in _FRECUENCIAS_DE_ENTRADA
+    },
+)

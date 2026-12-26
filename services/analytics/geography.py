@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from observability.logging import get_logger
+from services.precalculo import Precalculo
 
 log = get_logger(__name__)
 
@@ -74,7 +75,13 @@ def _to_repo_filters(filters: GeoFilters) -> LicitacionesFilters:
 
 
 def get_geography(filters: GeoFilters) -> GeoResult:
-    """Compute geographic distribution by CCAA (GROUP BY en Postgres)."""
+    """Compute geographic distribution by CCAA; sin filtros, lo que dejó la ingesta."""
+    if filters == GeoFilters():
+        return GEOGRAFIA.obtener()
+    return _calcular_geografia(filters)
+
+
+def _calcular_geografia(filters: GeoFilters) -> GeoResult:
     log.info("analytics_geography_start", filters=filters.model_dump(exclude_none=True))
     repo_filters = _to_repo_filters(filters)
 
@@ -117,3 +124,8 @@ def get_geography(filters: GeoFilters) -> GeoResult:
     )
     log.info("analytics_geography_done", entries=len(entries))
     return result
+
+
+GEOGRAFIA = Precalculo(
+    "cm_geografia", TypeAdapter(GeoResult), lambda: _calcular_geografia(GeoFilters())
+)

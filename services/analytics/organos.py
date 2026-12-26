@@ -12,11 +12,12 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from observability.logging import get_logger
 from services.normalization import fold_text
+from services.precalculo import Precalculo
 
 log = get_logger(__name__)
 
@@ -103,7 +104,13 @@ def _to_repo_filters(filters: OrganosFilters) -> LicitacionesFilters:
 
 
 def get_organos(filters: OrganosFilters) -> OrganosResult:
-    """Compute organo ranking with concentration metrics."""
+    """Compute organo ranking with concentration metrics; sin filtros, lo de la ingesta."""
+    if filters == OrganosFilters():
+        return ORGANOS.obtener()
+    return _calcular_organos(filters)
+
+
+def _calcular_organos(filters: OrganosFilters) -> OrganosResult:
     log.info("analytics_organos_start", filters=filters.model_dump(exclude_none=True))
     repo_filters = _to_repo_filters(filters)
     q_folded = fold_text(filters.organo_q) if filters.organo_q else None
@@ -151,3 +158,8 @@ def get_organos(filters: OrganosFilters) -> OrganosResult:
     )
     log.info("analytics_organos_done", total=total_organos)
     return result
+
+
+ORGANOS = Precalculo(
+    "cm_organos", TypeAdapter(OrganosResult), lambda: _calcular_organos(OrganosFilters())
+)
