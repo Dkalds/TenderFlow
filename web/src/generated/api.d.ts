@@ -4025,7 +4025,8 @@ export interface paths {
          *             ],
          *             "tramitacion": [...],
          *             "tipo_contrato": [...],
-         *             "cpv_nombres": [{"codigo": "72000000", "nombre": "Servicios TI: ..."}, ...]
+         *             "cpv_nombres": [{"codigo": "72000000", "nombre": "Servicios TI: ..."}, ...],
+         *             "provincia": [{"nombre": "Sevilla", "ccaa": "Andalucía"}, ...]
          *         }
          *
          *     Las cuatro primeras listas son valores presentes en la tabla; las tres
@@ -12012,6 +12013,8 @@ export interface components {
             estado: string[];
             /** Procedimiento */
             procedimiento?: components["schemas"]["OpcionCodificada"][];
+            /** Provincia */
+            provincia?: components["schemas"]["ProvinciaDeFiltro"][];
             /** Tecnologia */
             tecnologia: string[];
             /** Tipo Contrato */
@@ -14512,6 +14515,16 @@ export interface components {
              * @default about:blank
              */
             type: string;
+        };
+        /**
+         * ProvinciaDeFiltro
+         * @description Una provincia (o isla) y la comunidad a la que pertenece.
+         */
+        ProvinciaDeFiltro: {
+            /** Ccaa */
+            ccaa: string;
+            /** Nombre */
+            nombre: string;
         };
         /**
          * ProvinciaEntry
@@ -18432,6 +18445,10 @@ export interface components {
             banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
             /** Ccaa */
             ccaa?: string | null;
+            /** Cierre Desde */
+            cierre_desde?: string | null;
+            /** Cierre Hasta */
+            cierre_hasta?: string | null;
             /** Cpv */
             cpv?: string | null;
             /**
@@ -18444,6 +18461,8 @@ export interface components {
             id?: number | null;
             /** Keyword */
             keyword?: string | null;
+            /** Max Importe */
+            max_importe?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -18456,6 +18475,8 @@ export interface components {
             plazo_min_dias?: number | null;
             /** Procedimiento */
             procedimiento?: string | null;
+            /** Provincia */
+            provincia?: string | null;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tipo Contrato */
@@ -18472,9 +18493,10 @@ export interface components {
          * @description Cuerpo de creacion/edicion de una regla (sin id, con limites de tamano).
          *
          *     Los seis campos de S4.4 (`tecnologia`, `organo`, `procedimiento`,
-         *     `tipo_contrato`, `banda_min` y `plazo_min_dias`) son opcionales y `None`
-         *     significa «este criterio no filtra»: por eso una regla creada antes de esta
-         *     revisión sigue devolviendo exactamente lo mismo.
+         *     `tipo_contrato`, `banda_min` y `plazo_min_dias`) y los cuatro de v204
+         *     (`max_importe`, `provincia`, `cierre_desde` y `cierre_hasta`) son opcionales
+         *     y `None` significa «este criterio no filtra»: por eso una regla creada antes
+         *     de esas revisiones sigue devolviendo exactamente lo mismo.
          */
         WatchlistRuleBody: {
             /**
@@ -18489,6 +18511,16 @@ export interface components {
             banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
             /** Ccaa */
             ccaa?: string | null;
+            /**
+             * Cierre Desde
+             * @description Primer día en que puede acabar el plazo de presentación.
+             */
+            cierre_desde?: string | null;
+            /**
+             * Cierre Hasta
+             * @description Último día en que puede acabar el plazo, incluido.
+             */
+            cierre_hasta?: string | null;
             /** Cpv */
             cpv?: string | null;
             /**
@@ -18499,6 +18531,8 @@ export interface components {
             frequency: "immediate" | "daily" | "weekly";
             /** Keyword */
             keyword?: string | null;
+            /** Max Importe */
+            max_importe?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -18511,6 +18545,11 @@ export interface components {
             plazo_min_dias?: number | null;
             /** Procedimiento */
             procedimiento?: string | null;
+            /**
+             * Provincia
+             * @description Nombre de la provincia o isla, de los que da `GET /meta/filters`.
+             */
+            provincia?: string | null;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tipo Contrato */
@@ -18574,6 +18613,10 @@ export interface components {
             banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
             /** Ccaa */
             ccaa?: string | null;
+            /** Cierre Desde */
+            cierre_desde?: string | null;
+            /** Cierre Hasta */
+            cierre_hasta?: string | null;
             /** Cpv */
             cpv?: string | null;
             /** Email */
@@ -18590,6 +18633,8 @@ export interface components {
             keyword?: string | null;
             /** Match Count */
             match_count: number;
+            /** Max Importe */
+            max_importe?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -18602,6 +18647,8 @@ export interface components {
             plazo_min_dias?: number | null;
             /** Procedimiento */
             procedimiento?: string | null;
+            /** Provincia */
+            provincia?: string | null;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tipo Contrato */

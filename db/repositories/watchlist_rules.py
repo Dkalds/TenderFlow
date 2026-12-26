@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from datetime import date
 from typing import Any, TypedDict
 
 from psycopg import Connection
@@ -257,7 +258,8 @@ def matches_pendientes(
 _RULE_COLS = (
     "id, user_key, user_id, nombre, keyword, cpv, min_importe, ccaa, "
     "frequency, active, last_notified_at, email, organization_id, visibility, "
-    "tecnologia, organo, procedimiento, tipo_contrato, banda_min, plazo_min_dias"
+    "tecnologia, organo, procedimiento, tipo_contrato, banda_min, plazo_min_dias, "
+    "max_importe, provincia, cierre_desde, cierre_hasta"
 )
 
 #: Mismo SELECT sin las columnas de la revisión v47/v64. Existe para bases sin
@@ -354,6 +356,10 @@ class ValoresRegla(TypedDict):
     tipo_contrato: str | None
     banda_min: str | None
     plazo_min_dias: int | None
+    max_importe: float | None
+    provincia: str | None
+    cierre_desde: date | None
+    cierre_hasta: date | None
 
 
 #: Proyección de una regla para el modelo de dominio. Una sola constante para
@@ -363,7 +369,8 @@ class ValoresRegla(TypedDict):
 _COLS_REGLA = (
     "id, nombre, keyword, cpv, min_importe, ccaa, frequency, active, "
     "organization_id, visibility, tecnologia, organo, procedimiento, "
-    "tipo_contrato, banda_min, plazo_min_dias"
+    "tipo_contrato, banda_min, plazo_min_dias, "
+    "max_importe, provincia, cierre_desde, cierre_hasta"
 )
 
 
@@ -391,6 +398,10 @@ class FilaRegla(TypedDict):
     tipo_contrato: str | None
     banda_min: str | None
     plazo_min_dias: int | None
+    max_importe: float | None
+    provincia: str | None
+    cierre_desde: date | None
+    cierre_hasta: date | None
 
 
 #: Columnas que reescribe ``actualizar_regla``, en el orden de :func:`_valores_set`.
@@ -409,6 +420,10 @@ _CAMPOS_SET: tuple[str, ...] = (
     "tipo_contrato",
     "banda_min",
     "plazo_min_dias",
+    "max_importe",
+    "provincia",
+    "cierre_desde",
+    "cierre_hasta",
 )
 _SETS_REGLA = ", ".join(f"{campo} = %s" for campo in _CAMPOS_SET)
 
@@ -435,6 +450,10 @@ def _valores_set(valores: ValoresRegla) -> tuple[object, ...]:
         valores["tipo_contrato"],
         valores["banda_min"],
         valores["plazo_min_dias"],
+        valores["max_importe"],
+        valores["provincia"],
+        valores["cierre_desde"],
+        valores["cierre_hasta"],
     )
 
 
@@ -443,11 +462,12 @@ _INSERT_REGLA = (
     "(user_key, user_id, nombre, keyword, cpv, min_importe, ccaa, "
     " frequency, active, organization_id, visibility, "
     " tecnologia, organo, organo_norm, procedimiento, tipo_contrato, "
-    " banda_min, plazo_min_dias, email) "
+    " banda_min, plazo_min_dias, max_importe, provincia, "
+    " cierre_desde, cierre_hasta, email) "
     # La columna ``user_key`` sigue escribiéndose, derivada del ``user_id``
     # (v181): la leen el enlace de baja y el payload de ``watchlist_rule.matched``.
     "VALUES (clave_legada_de_usuario(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-    "        %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id"
+    "        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id"
 )
 
 
@@ -487,6 +507,10 @@ def _insertar_en(
             valores["tipo_contrato"],
             valores["banda_min"],
             valores["plazo_min_dias"],
+            valores["max_importe"],
+            valores["provincia"],
+            valores["cierre_desde"],
+            valores["cierre_hasta"],
             email,
         ),
     ).fetchone()

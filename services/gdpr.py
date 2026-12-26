@@ -91,7 +91,8 @@ def export_watchlist_rules(user_id: int) -> list[dict[str, Any]]:
     """Exporta las reglas de watchlist por criterio (mi-watchlist) del usuario."""
     from services.watchlist_rules import list_rules
 
-    return [r.model_dump() for r in list_rules(user_id)]
+    # `mode="json"`: la ventana de cierre son fechas, y esto va a un JSON.
+    return [r.model_dump(mode="json") for r in list_rules(user_id)]
 
 
 def export_saved_filters(user_id: int) -> list[dict[str, Any]]:

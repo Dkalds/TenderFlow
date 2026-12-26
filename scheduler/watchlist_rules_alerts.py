@@ -115,6 +115,10 @@ def _row_to_rule(row: dict[str, Any]) -> WatchlistRule:
         tipo_contrato=row.get("tipo_contrato"),
         banda_min=row.get("banda_min"),
         plazo_min_dias=row.get("plazo_min_dias"),
+        max_importe=row.get("max_importe"),
+        provincia=row.get("provincia"),
+        cierre_desde=row.get("cierre_desde"),
+        cierre_hasta=row.get("cierre_hasta"),
     )
 
 

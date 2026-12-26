@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from db.repositories.cartera import PlantillasRepository
 from observability.logging import get_logger
 from services.organizations import OrganizationPermissionError, alcance_resuelto
-from services.watchlist_rules import WatchlistRule
+from services.watchlist_rules import WatchlistRule, comprobar_criterios
 
 log = get_logger(__name__)
 
@@ -95,6 +95,7 @@ class PlantillaMiembroIn(BaseModel):
                 raise ValueError("Una plantilla de regla necesita `regla`.")
             if self.filters_json is not None:
                 raise ValueError("Una plantilla de regla no lleva `filters_json`.")
+            comprobar_criterios(self.regla)
         else:
             if self.regla is not None:
                 raise ValueError("Una plantilla de vista no lleva `regla`.")
@@ -137,7 +138,10 @@ class PlantillasMiembroOut(BaseModel):
 def _contenido(plantilla: PlantillaMiembroIn) -> dict[str, Any]:
     """Lo que se guarda en ``contenido_json``, en la forma que lee la copia."""
     if plantilla.tipo == "regla" and plantilla.regla is not None:
-        criterios = plantilla.regla.model_dump(exclude=_CAMPOS_DE_IDENTIDAD, exclude_none=True)
+        # `mode="json"`: la ventana de cierre son fechas, y esto va a un JSON.
+        criterios = plantilla.regla.model_dump(
+            mode="json", exclude=_CAMPOS_DE_IDENTIDAD, exclude_none=True
+        )
         return {**criterios, "nombre": plantilla.regla.nombre or plantilla.nombre.strip()}
     return {
         "nombre": plantilla.nombre.strip(),

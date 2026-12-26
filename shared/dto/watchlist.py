@@ -111,9 +111,10 @@ class FollowsResult(BaseModel):
 # - ``WebhookOut``, ``WebhookCreate``, ``WebhookUpdate``, ``WebhookDelivery``,
 #   ``WebhookPingResult``, ``WebhookEventTypes`` y ``WebhookSecretRotated`` los
 #   sirve una sola ruta (``api/routes/webhooks.py``) y ya vivían junto a ella.
-# - Los seis criterios nuevos de la regla (`tecnologia`, `organo`,
-#   `procedimiento`, `tipo_contrato`, `banda_min`, `plazo_min_dias`) son campos
-#   aditivos de ``WatchlistRuleBody``, que es de ``api/routes/watchlist_rules.py``.
+# - Los seis criterios que S4 añadió a la regla (`tecnologia`, `organo`,
+#   `procedimiento`, `tipo_contrato`, `banda_min`, `plazo_min_dias`), y los que
+#   vinieron después, son campos aditivos de ``WatchlistRuleBody``, que es de
+#   ``api/routes/watchlist_rules.py``.
 #   ``WatchlistRuleMatch``/``WatchlistRuleMatchesResult`` ya estaban aquí porque
 #   los comparten dos rutas, y no cambian de forma.
 # - El catálogo de eventos y sus plantillas NO son DTOs de HTTP: son el

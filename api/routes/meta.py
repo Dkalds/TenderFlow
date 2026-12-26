@@ -14,9 +14,11 @@ from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
 from db.repositories.kpi_snapshots import read_meta_cpv
 from db.repositories.licitaciones import LicitacionRepository
+from db.terminos_busqueda import plegar
 from services.classification import CPV_NAMES
 from services.source_health import FuenteParada, fuentes_paradas
 from shared.cache import API_NAMESPACE, aget_cache, cache_key, single_flight
+from shared.geo import PROVINCIAS
 from shared.identity import Principal
 from shared.procedimientos import Familia, opciones
 
@@ -51,6 +53,13 @@ class CpvNombre(BaseModel):
     nombre: str
 
 
+class ProvinciaDeFiltro(BaseModel):
+    """Una provincia (o isla) y la comunidad a la que pertenece."""
+
+    nombre: str
+    ccaa: str
+
+
 class MetaFilters(BaseModel):
     """Valores únicos disponibles para los selectores de filtros."""
 
@@ -74,6 +83,10 @@ class MetaFilters(BaseModel):
     # un formulario puede sugerir y rotular. Un código que no esté aquí sigue
     # siendo válido: solo se queda sin nombre.
     cpv_nombres: list[CpvNombre] = Field(default_factory=list)
+    # Campo ADITIVO: las provincias que una regla de alerta sabe filtrar
+    # (`shared.geo.PROVINCIAS`), con su comunidad. Sin las uniprovinciales: su
+    # comunidad es su provincia.
+    provincia: list[ProvinciaDeFiltro] = Field(default_factory=list)
 
 
 class LastExtraction(BaseModel):
@@ -129,6 +142,10 @@ def _con_catalogos(dinamicos: dict[str, Any]) -> MetaFilters:
         cpv_nombres=[
             CpvNombre(codigo=codigo, nombre=nombre) for codigo, nombre in sorted(CPV_NAMES.items())
         ],
+        provincia=[
+            ProvinciaDeFiltro(nombre=nombre, ccaa=p.ccaa)
+            for nombre, p in sorted(PROVINCIAS.items(), key=lambda par: plegar(par[0]))
+        ],
     )
 
 
@@ -159,7 +176,8 @@ async def get_filter_options(
             ],
             "tramitacion": [...],
             "tipo_contrato": [...],
-            "cpv_nombres": [{"codigo": "72000000", "nombre": "Servicios TI: ..."}, ...]
+            "cpv_nombres": [{"codigo": "72000000", "nombre": "Servicios TI: ..."}, ...],
+            "provincia": [{"nombre": "Sevilla", "ccaa": "Andalucía"}, ...]
         }
 
     Las cuatro primeras listas son valores presentes en la tabla; las tres

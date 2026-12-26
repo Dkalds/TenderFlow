@@ -14,7 +14,7 @@ cursor**, que es el estado normal de producción y no notificaba nunca.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from scheduler import watchlist_rules_alerts
 from services.watchlist_rules import WatchlistRule, create_rule
@@ -96,6 +96,43 @@ def test_regla_due_con_matches_nuevos_notifica(tmp_db):
             "SELECT COUNT(*) FROM user_notifications WHERE user_id IS NOT NULL AND type = 'rule_match'"
         ).fetchone()[0]
     assert count >= 1
+
+
+def test_el_job_aplica_importe_maximo_provincia_y_cierre(tmp_db):
+    """El job lee la fila campo a campo: un criterio olvidado aquí sería una
+    alerta que avisa de todo aunque la tarjeta diga otra cosa."""
+    from db.database import connect
+
+    en_plazo = datetime.now(UTC).date() + timedelta(days=20)
+    regla = WatchlistRule(
+        keyword="SAP",
+        frequency="daily",
+        max_importe=1000,
+        provincia="Sevilla",
+        cierre_desde=en_plazo,
+        cierre_hasta=en_plazo,
+    )
+    _regla("user-ambito", regla)
+
+    def sembrar(lic_id: str, importe: float, provincia: str, cierre: date) -> None:
+        _insert_lic(c, lic_id, titulo="Soporte SAP", importe=importe, fecha=_recent(1))
+        c.execute(
+            "UPDATE licitaciones SET provincia = %s, fecha_limite = %s WHERE id_externo = %s",
+            (provincia, cierre.isoformat(), lic_id),
+        )
+
+    with connect() as c:
+        sembrar("CASA", 1000, "Sevilla", en_plazo)
+        sembrar("CARA", 1001, "Sevilla", en_plazo)
+        sembrar("LEJOS", 1000, "Huelva", en_plazo)
+        sembrar("TARDE", 1000, "Sevilla", en_plazo + timedelta(days=1))
+
+    assert _pasada() == 1
+    with connect() as c:
+        avisadas = c.execute(
+            "SELECT licitacion_id FROM user_notifications WHERE type = 'rule_match'"
+        ).fetchall()
+    assert [f[0] for f in avisadas] == ["CASA"]
 
 
 def test_regla_inactiva_se_ignora(tmp_db):
