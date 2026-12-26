@@ -37,6 +37,7 @@ from db.sql_fragments import (
     SIN_IVA_CONOCIDO_SQL,
     TOLERANCIA_SOBRECOSTE,
     VALID_PAIR_LOTE,
+    cpv4_rango_sql,
     empresa_key_sql,
     exclude_duplicados_sql,
     iso_guard,
@@ -161,19 +162,20 @@ def _base_adjudicaciones(
 ) -> tuple[list[str], list[object]]:
     """``WHERE`` común: universo, CPV-4, ex ante y ventana sobre la adjudicación.
 
-    El CPV-4 se compara con ``substr(l.cpv, 1, 4)``, la misma expresión por la
-    que agrupa la señal de competencia del score
-    (``AggregateRepository.competencia_ofertas_por_cpv4``): las dos tienen que
-    contar el mismo segmento.
+    El segmento tiene que ser el que agrupa la señal de competencia del score
+    (``AggregateRepository.competencia_ofertas_por_cpv4``, por
+    ``substr(l.cpv, 1, 4)``); aquí va como rango, que da las mismas filas y usa
+    ``idx_lic_universo_cpv`` en vez de recorrer el universo.
     """
+    del_cpv, params_cpv = cpv4_rango_sql(segmento.cpv4)
     condiciones = [
         _UNIVERSO,
-        "substr(l.cpv, 1, 4) = %s",
+        del_cpv,
         "l.id_externo <> %s",
         "a.fecha_adjudicacion >= %s",
         iso_guard("a.fecha_adjudicacion"),
     ]
-    return condiciones, [segmento.cpv4, excluir, desde_iso]
+    return condiciones, [*params_cpv, excluir, desde_iso]
 
 
 def ofertas_del_segmento(segmento: Segmento, *, excluir: str, desde_iso: str) -> dict[str, Any]:

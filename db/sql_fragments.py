@@ -1382,6 +1382,19 @@ def fila_canonica_sql(*, alias: str = "l", gemelo: str = "l2", filtro_gemelo: st
 # `cpv4_sql`, `periodo_publicacion_sql`, `titulo_normalizado_sql`).
 
 
+def cpv4_rango_sql(cpv4: str, alias: str = "l") -> tuple[str, list[object]]:
+    """Condición «el CPV empieza por estos cuatro dígitos» que sí usa índice, y sus parámetros.
+
+    ``substr(cpv, 1, 4) = X`` no puede ser condición de índice y ``cpv LIKE
+    'X%'`` tampoco, porque la base ordena en ``en_US.UTF-8`` y no en ``C``. El
+    rango da las mismas filas: comprobado en producción sobre los 688 prefijos
+    (2026-12-26). ``cpv4`` son cuatro dígitos, como los que da ``shared.cpv``.
+    """
+    if cpv4 == "9999":
+        return f"{alias}.cpv >= %s", [cpv4]
+    return f"({alias}.cpv >= %s AND {alias}.cpv < %s)", [cpv4, f"{int(cpv4) + 1:04d}"]
+
+
 def clave_organo_sql(alias: str = "f") -> str:
     """Clave de agrupación de órgano, con lectura dual (C1.2, ADR-032 §C).
 

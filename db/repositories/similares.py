@@ -12,6 +12,7 @@ from typing import Any, TypedDict
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
+    cpv4_rango_sql,
     empresa_key_sql,
     exclude_duplicados_presentacion_sql,
     organo_normalizado_sql,
@@ -140,12 +141,29 @@ def candidatos_a_similar(
     """
     if not cpv4:
         return []
-    sql = (
-        f"SELECT {_COLS} FROM licitaciones l "
-        "WHERE l.id_externo <> %s AND l.cpv LIKE %s "
-        f"  AND {exclude_duplicados_presentacion_sql('l.id_externo')} "
-        "ORDER BY COALESCE(l.fecha_publicacion, l.fecha_extraccion) DESC "
-        "LIMIT %s"
+    del_cpv, params_cpv = cpv4_rango_sql(cpv4)
+    # Por fecha de publicación o, si falta, de extracción. En dos ramas y no con
+    # un COALESCE para que cada una lea su índice y pare en `limit`: con él se
+    # recorría la tabla entera. Las columnas anchas, solo de las que quedan.
+    comunes = (
+        f"{del_cpv} AND l.id_externo <> %s "
+        f"AND {exclude_duplicados_presentacion_sql('l.id_externo')}"
     )
+    sql = (
+        "WITH candidatas AS ("
+        "  (SELECT l.id_externo, l.fecha_publicacion AS fecha FROM licitaciones l "
+        f"   WHERE l.fecha_publicacion IS NOT NULL AND {comunes} "
+        "    ORDER BY l.fecha_publicacion DESC, l.id_externo LIMIT %s) "
+        "  UNION ALL "
+        "  (SELECT l.id_externo, l.fecha_extraccion FROM licitaciones l "
+        f"   WHERE l.fecha_publicacion IS NULL AND {comunes} "
+        "    ORDER BY l.fecha_extraccion DESC, l.id_externo LIMIT %s)"
+        "), ultimas AS ("
+        "  SELECT id_externo, fecha FROM candidatas ORDER BY fecha DESC, id_externo LIMIT %s"
+        ") "
+        f"SELECT {_COLS} FROM ultimas u JOIN licitaciones l ON l.id_externo = u.id_externo "
+        "ORDER BY u.fecha DESC, u.id_externo"
+    )
+    rama = [*params_cpv, id_externo, limit]
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, (id_externo, f"{cpv4}%", limit)))
+        return rows_to_dicts(c.execute(sql, [*rama, *rama, limit]))
