@@ -4130,6 +4130,9 @@ export interface paths {
          *     Invalida la caché de proceso del clasificador: sin esto, el cambio de
          *     ``is_active`` quedaba solo en la BD y el proceso seguía sirviendo el modelo
          *     anterior hasta reiniciar, así que el rollback no surtía efecto.
+         *
+         *     En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
+         *     una versión las lee cualquier usuario por los dos GET de arriba.
          */
         post: operations["activate_model_version_api_v1_models__name__activate__version__post"];
         delete?: never;
@@ -6117,6 +6120,9 @@ export interface paths {
          *     número dejaría de ser reconstruible. Es el dato que convierte el registro de
          *     auditoría en algo revisable — «se añadió `cloud` y trajo 4.200 expedientes»
          *     explica por sí solo una degradación posterior del radar.
+         *
+         *     Si todavía manda la semilla se copia antes a la tabla: sin eso, esta
+         *     keyword sería el diccionario entero.
          */
         put: operations["put_keyword_api_v1_tecnologias_keywords_put"];
         post?: never;
@@ -13613,6 +13619,19 @@ export interface components {
             deprecation_notice?: string | null;
             /** Items */
             items: components["schemas"]["DuplicadoPendiente"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PaginatedResponse[EmpresaReviewItem] */
+        PaginatedResponse_EmpresaReviewItem_: {
+            /** Deprecation Notice */
+            deprecation_notice?: string | null;
+            /** Items */
+            items: components["schemas"]["EmpresaReviewItem"][];
             /** Limit */
             limit: number;
             /** Offset */
