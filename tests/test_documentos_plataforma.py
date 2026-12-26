@@ -2298,25 +2298,41 @@ def test_integration_reempareja_los_ted_antiguos_por_id_evl(db) -> None:
 def test_integration_el_ted_que_enlaza_un_expediente_anulado_cuelga_de_su_republicacion(
     db,
 ) -> None:
-    """FUNDAE: su aviso TED enlaza la versión anulada; los pliegos están en la nueva."""
+    """FUNDAE: su aviso TED enlaza la versión anulada; los pliegos están en la nueva.
+
+    Solo tras confirmar la marca anulada → republicación: la ``pending`` de
+    republicaciones es una heurística que dos lotes también cumplen.
+    """
     from db.database import connect, connect_read
     from services.dedupe import reemparejar_ted_por_id_evl
 
     anulada = f"{_DEEPLINK}xtu3AOou8yMS7pcxhTeWOg%3D%3D"
+    marcas = (
+        ("2020/204", "2026/204", "pending"),
+        # La republicación también está escondida.
+        ("2020/300", "2026/300", "confirmed"),
+        ("2026/300", "2026/301", "confirmed"),
+        # No está anulada.
+        ("2020/400", "2026/400", "confirmed"),
+        # Un mismo idEvl lleva a dos canónicas.
+        ("2020/500", "2026/500", "confirmed"),
+        ("2020/501", "2026/501", "confirmed"),
+        # La canónica es otro aviso TED.
+        ("2020/600", "ted:600-2026", "confirmed"),
+    )
     with connect() as c:
         _insertar(c, "2020/204", url=anulada, estado="ANUL", organo_contratacion="FUNDAE")
         _insertar(c, "2026/204", url=f"{_DEEPLINK}NUEVA", organo_contratacion="FUNDAE")
         _insertar(c, "ted:829396-2026", url=anulada)
-        # Una anulada cuya republicación también está escondida no da pareja.
-        _insertar(c, "2020/300", url=f"{_DEEPLINK}OTRA", estado="ANUL")
-        _insertar(c, "2026/300")
-        _insertar(c, "2026/301")
-        _insertar(c, "ted:900000-2026", url=f"{_DEEPLINK}OTRA")
-        for dup, canonica, status in (
-            ("2020/204", "2026/204", "pending"),
-            ("2020/300", "2026/300", "pending"),
-            ("2026/300", "2026/301", "confirmed"),
-        ):
+        for numero, evl in ((300, "OCULTA"), (400, "PUB"), (500, "AMBIGUA"), (600, "HACIA-TED")):
+            _insertar(c, f"ted:{numero}000-2026", url=f"{_DEEPLINK}{evl}")
+        for anterior, evl in (("300", "OCULTA"), ("500", "AMBIGUA"), ("501", "AMBIGUA")):
+            _insertar(c, f"2020/{anterior}", url=f"{_DEEPLINK}{evl}", estado="ANUL")
+        _insertar(c, "2020/400", url=f"{_DEEPLINK}PUB")
+        _insertar(c, "2020/600", url=f"{_DEEPLINK}HACIA-TED", estado="ANUL")
+        for nueva in ("2026/300", "2026/301", "2026/400", "2026/500", "2026/501", "ted:600-2026"):
+            _insertar(c, nueva)
+        for dup, canonica, status in marcas:
             c.execute(
                 "INSERT INTO licitaciones_duplicados "
                 "(licitacion_id, canonical_id, clave_match, confianza, status) "
@@ -2324,10 +2340,20 @@ def test_integration_el_ted_que_enlaza_un_expediente_anulado_cuelga_de_su_republ
                 (dup, canonica, status),
             )
 
+    assert reemparejar_ted_por_id_evl().confirmados == 0
+
+    # Una persona confirma la republicación en la cola de revisión.
+    with connect() as c:
+        c.execute(
+            "UPDATE licitaciones_duplicados SET status = 'confirmed', resolved_at = now() "
+            "WHERE licitacion_id = '2020/204'"
+        )
+
     assert reemparejar_ted_por_id_evl().confirmados == 1
     with connect_read() as c:
         assert _marca(c, "ted:829396-2026") == ("2026/204", "confirmed")
-        assert _marca(c, "ted:900000-2026") is None
+        for numero in (300, 400, 500, 600):
+            assert _marca(c, f"ted:{numero}000-2026") is None
 
 
 def test_integration_la_ficha_pscp_empareja_su_anuncio_ted(db) -> None:

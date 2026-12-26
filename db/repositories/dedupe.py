@@ -381,15 +381,21 @@ def republicaciones_de_anuladas(fuente: str, id_evls: Sequence[str]) -> dict[str
     :func:`iter_candidatas_por_referencia` no devuelve la anulada porque ya
     está marcada detrás de la republicación; aquí se devuelve esa
     republicación, con el mismo filtro de visibilidad.
+
+    Solo cuenta una marca ``confirmed`` (la del detector o la que confirma una
+    persona en la cola de revisión): una ``pending`` de republicación es una coincidencia de órgano, CPV, mes y
+    título, que dos lotes también comparten, y el aviso TED se confirmaría
+    detrás del lote equivocado. Un ``idEvl`` que lleve a dos canónicas
+    distintas tampoco se empareja.
     """
     if not id_evls:
         return {}
     id_evl_anulada = _ID_EVL_SQL.replace("l.url", "a.url")
     with connect_read() as c:
         filas = c.execute(
-            f"SELECT {id_evl_anulada}, l.id_externo FROM licitaciones a "
+            f"SELECT DISTINCT {id_evl_anulada}, l.id_externo FROM licitaciones a "
             "JOIN licitaciones_duplicados d ON d.licitacion_id = a.id_externo "
-            "AND d.status IN ('pending', 'confirmed') "
+            "AND d.status = 'confirmed' "
             "JOIN licitaciones l ON l.id_externo = d.canonical_id "
             "WHERE a.estado = 'ANUL' AND a.fuente <> %s AND l.fuente <> %s "
             f"AND {id_evl_anulada} = ANY(%s) "
@@ -398,7 +404,10 @@ def republicaciones_de_anuladas(fuente: str, id_evls: Sequence[str]) -> dict[str
             "ORDER BY 1, 2",
             (fuente, fuente, list(id_evls)),
         ).fetchall()
-    pares = {str(evl): str(canonica) for evl, canonica in filas}
+    canonicas: dict[str, set[str]] = {}
+    for evl, canonica in filas:
+        canonicas.setdefault(str(evl), set()).add(str(canonica))
+    pares = {evl: ids.pop() for evl, ids in canonicas.items() if len(ids) == 1}
     if not pares:
         return {}
     republicadas = {
@@ -408,7 +417,8 @@ def republicaciones_de_anuladas(fuente: str, id_evls: Sequence[str]) -> dict[str
             (sorted(set(pares.values())),),
         )
     }
-    return {evl: republicadas[canonica] for evl, canonica in pares.items()}
+    # Releída en otra conexión: si desapareció entre medias, ese aviso espera a la próxima pasada.
+    return {evl: republicadas[c] for evl, c in pares.items() if c in republicadas}
 
 
 class GemelaEuskadi(TypedDict):
