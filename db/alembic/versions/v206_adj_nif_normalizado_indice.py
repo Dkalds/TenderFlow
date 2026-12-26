@@ -9,10 +9,11 @@ Qué falta
 Lo que una organización ganó se busca por empresa **o** por NIF normalizado
 (``db.repositories.competencia_esperada``). La rama de la empresa tiene índice;
 la del NIF, no, y con un ``OR`` basta una rama sin índice para recorrer la tabla
-entera. Lo paga cada carga de Dirección de una organización con menos de cinco
-resultados y la pantalla de capacidad: medido el 2026-12-26 en producción, 8.779
-bloques leídos de disco y 517 ms para llegar a 154 filas; 2,4 s de media en las
-143 llamadas anteriores.
+entera. Lo pagan, en organizaciones con NIF declarado, cada carga de Dirección
+con menos de cinco ganadas o perdidas y ``GET /organizations/{id}/capabilities``
+(Equipo y los primeros pasos de Resumen). Medido el 2026-12-26 en producción:
+unos 9.300 bloques y 517 ms para llegar a 154 filas; 2,4 s de media en las 143
+llamadas anteriores.
 
 La rama del NIF no sobra: ese día 349 adjudicaciones tenían el NIF de una
 empresa y el enlace a otra.

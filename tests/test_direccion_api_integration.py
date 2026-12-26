@@ -335,11 +335,13 @@ def test_el_cuadro_lee_todo_con_una_sola_conexion(
     assert pedidas == [True, True]
 
 
-def test_una_lectura_del_historial_que_falla_no_arrastra_a_las_demas(
+def test_si_falla_la_configuracion_las_lecturas_siguientes_salen_igual(
     direccion: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """El fallo es de SQL, dentro de la transacción que comparten las lecturas."""
+    """El fallo es de SQL, a mitad de la transacción que comparten las lecturas."""
     from db.database import connect_read
+    from db.repositories.organization_nifs import OrganizationNifRepository
+    from db.repositories.organizations import OrganizationRepository
     from services.direccion import cuadro_de_direccion
 
     def falla(*_: object) -> None:
@@ -347,11 +349,15 @@ def test_una_lectura_del_historial_que_falla_no_arrastra_a_las_demas(
             c.execute("SELECT 1 / 0")
 
     _, s = direccion
-    monkeypatch.setattr("services.direccion._leer_historial_publico", falla)
+    OrganizationNifRepository().replace_all(
+        s["org"], nifs=[{"nif": "B12345674", "principal": True}]
+    )
+    monkeypatch.setattr(OrganizationRepository, "get_settings", falla)
     cuadro = cuadro_de_direccion(s["owner"], s["org"])
 
-    assert cuadro.historial_publico is None
     assert cuadro.cierres_historico == 2
+    assert cuadro.historial_publico is not None
+    assert cuadro.historial_publico.nifs == 1
 
 
 def test_si_falla_el_historial_publico_el_cuadro_sale_igual(
