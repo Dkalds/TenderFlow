@@ -13,7 +13,7 @@ interface ShortcutRow {
 
 const GENERAL_SHORTCUTS: ShortcutRow[] = [
   { keys: ["Ctrl", "K"], description: "Abrir la paleta de comandos" },
-  { keys: ["/"], description: "Ir al buscador de la página" },
+  { keys: ["/"], description: "Buscar en la página o, si no, en la paleta" },
   { keys: ["Esc"], description: "Cerrar el panel abierto" },
   { keys: ["?"], description: "Abrir esta ayuda" },
 ];

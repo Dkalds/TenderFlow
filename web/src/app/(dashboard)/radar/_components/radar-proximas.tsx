@@ -6,7 +6,7 @@ import { PanelEmpty, PanelError, ROTULO_DATO } from "@/components/console/panel"
 import { Badge } from "@/components/ui/badge";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import { estadoLabel } from "@/lib/estados";
-import { formatCompactCurrency, formatDate, cn } from "@/lib/utils";
+import { formatCompactCurrency, formatFechaExpediente, cn } from "@/lib/utils";
 import type { RadarProxima, RadarProximasConsola } from "../_hooks/use-radar-proximas";
 import { RadarEsqueleto } from "./radar-esqueleto";
 
@@ -42,7 +42,7 @@ function FechaPrevista({ iso }: { iso: string | null | undefined }) {
   if (!iso) {
     return <span className="text-tf-micro font-medium text-muted-foreground">Sin fecha</span>;
   }
-  return <span className="tf-tnum text-tf-meta font-semibold text-foreground">{formatDate(iso)}</span>;
+  return <span className="tf-tnum text-tf-meta font-semibold text-foreground">{formatFechaExpediente(iso)}</span>;
 }
 
 function ProximaFila({ item }: { item: RadarProxima }) {

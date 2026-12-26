@@ -167,7 +167,9 @@ describe("UTE — el contrato de la API llega a pantalla", () => {
     expect(within(ranking).getByText("UTE ACME - BETA")).toBeInTheDocument();
     expect(screen.getByText(/^3 de 3 UTE\./)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Buscar UTE" }), { target: { value: "épsilon" } });
+    const buscador = screen.getByRole("combobox", { name: "Buscar UTE" });
+    expect(buscador.closest("[data-search-input]")).not.toBeNull(); // el que enfoca «/»
+    fireEvent.change(buscador, { target: { value: "épsilon" } });
 
     expect(within(ranking).getByText("UTE DELTA - EPSILON")).toBeInTheDocument();
     expect(within(ranking).queryByText("UTE ACME - BETA")).not.toBeInTheDocument();

@@ -13,6 +13,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { fetchWithAuth } from "@/lib/api-client";
 import type { MetaFilters } from "@/lib/api-types";
 import { metaKeys } from "@/lib/query-keys";
@@ -25,10 +26,14 @@ import { metaKeys } from "@/lib/query-keys";
 export type { MetaFilters };
 
 export function useMetaFilters(enabled = true) {
-  return useQuery<MetaFilters>({
+  // La barra puede haberlo pedido ya cuando la página hidrata un HTML que se
+  // pintó sin catálogo.
+  const hidratado = useHidratado();
+  const catalogo = useQuery<MetaFilters>({
     queryKey: metaKeys.filters,
     queryFn: () => fetchWithAuth<MetaFilters>("/api/v1/meta/filters"),
     staleTime: 5 * 60 * 1000,
     enabled,
   });
+  return hidratado ? catalogo : { ...catalogo, data: undefined };
 }

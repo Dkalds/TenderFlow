@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CABECERA_COLUMNA } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { type SourceFreshness, useSourceFreshness } from "@/hooks/use-source-freshness";
 import { cn, EMPTY, formatDateTime, formatNumber, formatPercent } from "@/lib/utils";
 
@@ -93,6 +94,9 @@ function LoteRow({ source }: { source: SourceFreshness }) {
  */
 export function SourceFreshnessPanel() {
   const freshness = useSourceFreshness();
+  // La tira de salud de Ops pide lo mismo y se hidrata antes que esta vista.
+  const hidratado = useHidratado();
+  const actualizando = !hidratado || freshness.isFetching;
   const data = freshness.data;
   const vivas = data?.sources.filter((source) => !source.is_backfill) ?? [];
   const lotes = data?.sources.filter((source) => source.is_backfill) ?? [];
@@ -110,17 +114,17 @@ export function SourceFreshnessPanel() {
                 variant="ghost"
                 size="icon-sm"
                 onClick={() => void freshness.refetch()}
-                disabled={freshness.isFetching}
+                disabled={actualizando}
                 aria-label="Actualizar estado de fuentes"
               >
-                <RefreshCw className={cn(freshness.isFetching && "animate-spin")} aria-hidden="true" />
+                <RefreshCw className={cn(actualizando && "animate-spin")} aria-hidden="true" />
               </Button>
             </TooltipTrigger>
             <TooltipContent>Actualizar</TooltipContent>
           </Tooltip>
         }
       />
-      {freshness.isLoading ? (
+      {!hidratado || freshness.isLoading ? (
         <div className="space-y-2">
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-14 w-full" />

@@ -137,6 +137,7 @@ export function CompanyAwards({ empresaId, scopeQuery }: CompanyAwardsProps) {
             />
             <Input
               id="company-awards-search"
+              data-search-input
               className="pl-8"
               value={search}
               onChange={(event) => updateSearch(event.target.value)}

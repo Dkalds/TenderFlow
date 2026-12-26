@@ -12,7 +12,7 @@ import {
 } from "@/hooks/use-condiciones-oficiales";
 import type { TenderFactSheet } from "@/hooks/use-tender-fact-sheet";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
-import { formatCurrency, formatDate, formatPercent } from "@/lib/utils";
+import { formatCurrency, formatFechaExpediente, formatPercent } from "@/lib/utils";
 import { useLecturaDelPliego } from "./use-lectura-del-pliego";
 
 /**
@@ -86,7 +86,7 @@ function FichaLotes({
               )}
               {lote.fecha_limite && (
                 <span className="tf-tnum text-tf-meta text-muted-foreground">
-                  Límite {formatDate(lote.fecha_limite)}
+                  Límite {formatFechaExpediente(lote.fecha_limite)}
                 </span>
               )}
             </li>

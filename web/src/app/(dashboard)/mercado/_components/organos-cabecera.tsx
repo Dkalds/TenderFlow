@@ -77,6 +77,7 @@ export function OrganosCabecera({
         aria-label="Medir por"
       />
       <SearchAutocomplete
+        data-search-input
         className="w-64 max-w-full"
         aria-label="Buscar órgano o comunidad autónoma"
         placeholder="Buscar órgano o CCAA…"

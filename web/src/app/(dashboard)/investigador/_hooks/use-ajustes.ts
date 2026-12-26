@@ -18,7 +18,8 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { apiGet, apiMutate } from "@/lib/api-client";
 import { useSession } from "@/lib/auth";
 import type { Schemas } from "@/lib/api-types";
@@ -58,18 +59,12 @@ function apuntar(consulta: string): Promise<ConsultasRecientes> {
   return apiMutate<ConsultasRecientes>("POST", RUTA, { consulta });
 }
 
-const suscripcionVacia = () => () => undefined;
-
 export function useAjustes(): AjustesInvestigador {
   const queryClient = useQueryClient();
   const { user } = useSession();
   const identidad = user?.user_id != null ? String(user.user_id) : (user?.email ?? null);
   const identidadRef = useRef<string | null>(identidad);
-  const lista = useSyncExternalStore(
-    suscripcionVacia,
-    () => true,
-    () => false,
-  );
+  const lista = useHidratado();
   const [configGuardada, setConfigGuardada] = useState<InvestigadorConfig | null>(null);
   const config = useMemo(
     () => configGuardada ?? (lista ? loadConfig() : DEFAULT_CONFIG),

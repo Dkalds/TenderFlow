@@ -84,6 +84,7 @@ export function InvestigadorSearchBar({
       <form role="search" onSubmit={enviar} className="flex gap-2">
         {/* El tope es el de la API: pasarlo era un 422 genérico. */}
         <Input
+          data-search-input
           aria-label="Busca o pregunta"
           placeholder="Busca o pregunta: mantenimiento SAP abiertas en Andalucía…"
           value={texto}

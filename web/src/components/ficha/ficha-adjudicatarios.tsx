@@ -4,7 +4,7 @@ import * as React from "react";
 import { PanelEmpty, SectionTitle } from "@/components/console/panel";
 import type { Adjudicatario } from "@/lib/api-types";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
-import { formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+import { formatCurrency, formatFechaExpediente, formatNumber } from "@/lib/utils";
 
 /** Estados en los que un expediente ya tiene desenlace: adjudicada y resuelta. */
 const ESTADOS_CON_ADJUDICACION = new Set(["ADJ", "RES"]);
@@ -62,6 +62,6 @@ function detalle(a: Adjudicatario): string {
       ? `${formatNumber(a.n_ofertas_recibidas)} ${a.n_ofertas_recibidas === 1 ? "oferta" : "ofertas"}`
       : "ofertas no publicadas",
   );
-  if (a.fecha_adjudicacion) partes.push(`adjudicado el ${formatDate(a.fecha_adjudicacion)}`);
+  if (a.fecha_adjudicacion) partes.push(`adjudicado el ${formatFechaExpediente(a.fecha_adjudicacion)}`);
   return partes.join(" · ");
 }

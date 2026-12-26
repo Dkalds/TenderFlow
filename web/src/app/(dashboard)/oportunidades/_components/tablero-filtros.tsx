@@ -79,6 +79,7 @@ export function TableroFiltros({
         <span className="sr-only">Buscar oportunidad</span>
         <Input
           id="pursuit-search"
+          data-search-input
           className="h-7 pl-8 text-tf-meta"
           placeholder="Título, referencia o responsable"
           value={filtros.q}

@@ -214,6 +214,7 @@ export function UsuariosCard() {
         <>
           <Input
             type="search"
+            data-search-input
             aria-label="Buscar usuarios por correo o nombre"
             placeholder="Buscar por correo o nombre"
             value={busqueda}
