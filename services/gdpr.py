@@ -33,7 +33,7 @@ from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuit_comments import PursuitCommentRepository
 from db.repositories.pursuit_tasks import PursuitTasksRepository
 from db.repositories.pursuits import PursuitRepository
-from db.repositories.user_profiles import delete_user_profile, get_own_user_profile
+from db.repositories.user_profiles import delete_user_profile, list_own_user_profiles
 from db.repositories.watchlist import WatchlistRepository
 from db.totp import delete_totp
 
@@ -91,7 +91,8 @@ def export_watchlist_rules(user_id: int) -> list[dict[str, Any]]:
     """Exporta las reglas de watchlist por criterio (mi-watchlist) del usuario."""
     from services.watchlist_rules import list_rules
 
-    return [r.model_dump() for r in list_rules(user_id)]
+    # `mode="json"`: la ventana de cierre son fechas, y esto va a un JSON.
+    return [r.model_dump(mode="json") for r in list_rules(user_id)]
 
 
 def export_saved_filters(user_id: int) -> list[dict[str, Any]]:
@@ -101,11 +102,11 @@ def export_saved_filters(user_id: int) -> list[dict[str, Any]]:
     return list_own_saved_filters(user_id=user_id)
 
 
-def export_user_profile(user_id: int) -> dict[str, Any] | None:
-    """Exporta el perfil de scoring personalizado del usuario, si existe."""
+def export_user_profiles(user_id: int) -> list[dict[str, Any]]:
+    """Exporta los perfiles de scoring del usuario, uno por organización."""
     # Export GDPR: la pregunta es qué guarda el sistema sobre esta persona,
     # no qué ve un equipo. Camino sin ámbito, pedido por su nombre.
-    return get_own_user_profile(user_id=user_id)
+    return list_own_user_profiles(user_id=user_id)
 
 
 def export_user_notifications(user_id: int) -> list[dict[str, Any]]:

@@ -28,7 +28,7 @@ import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, formatCurrency } from "@/lib/utils";
 import { nombreDeRegla, ruleToBody } from "../_hooks/use-watchlist-rules";
 import { formatMatchCount } from "../_hooks/watchlist-matches";
-import { BANDA_OPTIONS, FREQ_LABEL, ccaaLabel } from "../_hooks/watchlist-rule-options";
+import { BANDA_OPTIONS, FREQ_LABEL, ccaaLabel, textoCierre } from "../_hooks/watchlist-rule-options";
 import type { ApiRule, CatalogosCodificados, OpcionCodificada, RuleBody } from "../_hooks/watchlist-rule-types";
 
 /** Un criterio de la regla: rótulo y valor, en la misma línea. */
@@ -72,6 +72,7 @@ export function ReglaCard({
     papelera.current?.focus();
   };
   const nombre = nombreDeRegla(rule) ?? "Regla";
+  const cierre = textoCierre(rule.cierre_desde, rule.cierre_hasta);
   const alternar = () => onUpdate(rule.id, ruleToBody(rule, { active: !rule.active }));
   // Se apaga la regla pausada, no la tarjeta: la confirmación de borrado vive
   // dentro y al 50 % no llegaba al contraste AA.
@@ -185,7 +186,13 @@ export function ReglaCard({
             <span className="tf-tnum">{formatCurrency(rule.min_importe)}</span>
           </Criterio>
         )}
+        {rule.max_importe != null && (
+          <Criterio label="Importe máximo">
+            <span className="tf-tnum">{formatCurrency(rule.max_importe)}</span>
+          </Criterio>
+        )}
         {rule.ccaa && <Criterio label="Comunidad">{ccaaLabel(rule.ccaa)}</Criterio>}
+        {rule.provincia && <Criterio label="Provincia">{rule.provincia}</Criterio>}
         {rule.procedimiento && (
           <Criterio label="Procedimiento">{etiquetaDe(catalogos?.procedimiento, rule.procedimiento)}</Criterio>
         )}
@@ -200,6 +207,11 @@ export function ReglaCard({
         {rule.plazo_min_dias != null && (
           <Criterio label="Plazo mínimo">
             <span className="tf-tnum">{rule.plazo_min_dias} días</span>
+          </Criterio>
+        )}
+        {cierre && (
+          <Criterio label="Cierre">
+            <span className="tf-tnum">{cierre}</span>
           </Criterio>
         )}
         <Criterio label="Frecuencia">{FREQ_LABEL[rule.frequency]}</Criterio>

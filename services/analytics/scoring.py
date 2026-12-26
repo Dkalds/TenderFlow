@@ -459,21 +459,16 @@ def _sin_descartadas(df: pd.DataFrame, user_id: int) -> tuple[pd.DataFrame, int]
 def _perfil_guardado(
     organization_id: int | None, user_id: int
 ) -> tuple[ScoringProfile | None, str]:
-    """Perfil que aplica al usuario y el estado de su lectura (``ok`` | ``error``)."""
-    try:
-        from db.repositories.user_profiles import (
-            get_own_user_profile,
-            get_user_profile,
-        )
+    """Perfil que aplica al usuario y el estado de su lectura (``ok`` | ``error``).
 
-        # El repositorio ya no decide en silencio qué hacer sin
-        # organización: cada semántica tiene su función y aquí se
-        # elige de forma explícita.
-        raw_profile = (
-            get_user_profile(organization_id, user_id=user_id)
-            if organization_id is not None
-            else get_own_user_profile(user_id=user_id)
-        )
+    Un perfil es siempre de una organización (v203): sin ella no hay ninguno.
+    """
+    if organization_id is None:
+        return None, "ok"
+    try:
+        from db.repositories.user_profiles import get_user_profile
+
+        raw_profile = get_user_profile(organization_id, user_id=user_id)
     except Exception as exc:
         log.warning("scoring_profile_load_error", error=str(exc))
         return None, "error"

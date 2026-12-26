@@ -66,12 +66,16 @@ const EMPTY_FORM: RuleFormState = {
   tipo_contrato: "",
   banda_min: "",
   plazo_min_dias: "",
+  max_importe: "",
+  provincia: "",
+  cierre_desde: "",
+  cierre_hasta: "",
 };
 
 /**
- * Los seis criterios de S4.4, todos a `null`. Se declara una vez porque tres
- * aserciones distintas comparan un cuerpo completo, y repetirlos habría hecho
- * que añadir un criterio nuevo fallara en tres sitios con el mismo motivo.
+ * Los criterios del panel de edición, todos a `null`. Se declara una vez porque
+ * tres aserciones distintas comparan un cuerpo completo, y repetirlos habría
+ * hecho que añadir un criterio nuevo fallara en tres sitios con el mismo motivo.
  */
 const SIN_CRITERIOS_S4 = {
   tecnologia: null,
@@ -80,6 +84,10 @@ const SIN_CRITERIOS_S4 = {
   tipo_contrato: null,
   banda_min: null,
   plazo_min_dias: null,
+  max_importe: null,
+  provincia: null,
+  cierre_desde: null,
+  cierre_hasta: null,
 };
 
 /* ── Formulario ↔ contrato ──────────────────────────────────────────── */
@@ -158,6 +166,8 @@ describe("nombreDeRegla", () => {
   it("sin nombre cae al primer criterio que se lea, o a nada", () => {
     expect(nombreDeRegla({ cpv: "72" })).toBe("CPV 72");
     expect(nombreDeRegla({ ccaa: "Aragon" })).toBe("Aragón");
+    // La provincia dice más que su comunidad.
+    expect(nombreDeRegla({ ccaa: "Aragon", provincia: "Teruel" })).toBe("Teruel");
     expect(nombreDeRegla({})).toBeNull();
   });
 });
@@ -178,6 +188,18 @@ describe("ruleToBody", () => {
 
   it("los parches pisan al valor de la regla — es el toggle de activar", () => {
     expect(ruleToBody(rule({ id: 9 }), { active: false }).active).toBe(false);
+  });
+
+  it("ni pausar ni abrir y guardar pierden importe máximo, provincia o ventana", () => {
+    const criterios = {
+      max_importe: 500000,
+      provincia: "Sevilla",
+      cierre_desde: "2027-01-01",
+      cierre_hasta: "2027-12-31",
+    };
+    const regla = rule({ id: 9, ...criterios });
+    expect(ruleToBody(regla, { active: false })).toMatchObject(criterios);
+    expect(formStateToBody(ruleToFormState(regla), true)).toMatchObject(criterios);
   });
 
   it("rellena los defaults que el contrato deja opcionales", () => {
@@ -211,6 +233,10 @@ describe("tieneCriterio", () => {
     ["tipo_contrato", "2"],
     ["banda_min", "Caliente"],
     ["plazo_min_dias", "15"],
+    ["max_importe", "500000"],
+    ["provincia", "Sevilla"],
+    ["cierre_desde", "2027-01-01"],
+    ["cierre_hasta", "2027-12-31"],
   ] as [keyof RuleFormState, string][])(
     "basta con %s para que la regla filtre",
     (campo, valor) => {

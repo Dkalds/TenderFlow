@@ -156,6 +156,64 @@ def test_update_inexistente_404(client, api_key):
     assert r.status_code == 404
 
 
+def test_importe_maximo_provincia_y_cierre_van_y_vuelven(client, api_key):
+    """Lo que manda «Crear alerta» desde el Investigador, leído como lo lee la
+    tarjeta; al pausarla se reenvía la regla entera y no puede perder nada."""
+    h = _auth(api_key)
+    ambito = {
+        "max_importe": 500_000.0,
+        "provincia": "Sevilla",
+        "cierre_desde": "2027-01-01",
+        "cierre_hasta": "2027-12-31",
+    }
+    alta = client.post("/api/v1/watchlist/rules", json={"keyword": "SAP", **ambito}, headers=h)
+    assert alta.status_code == 201, alta.text
+
+    def leida() -> dict[str, object]:
+        (regla,) = client.get("/api/v1/watchlist/rules", headers=h).json()["items"]
+        return {campo: regla[campo] for campo in ambito}
+
+    assert leida() == ambito
+    url = f"/api/v1/watchlist/rules/{alta.json()['id']}"
+    client.put(url, json={"keyword": "SAP", **ambito, "active": False}, headers=h)
+    assert leida() == ambito
+    client.put(url, json={"keyword": "SAP"}, headers=h)
+    assert leida() == dict.fromkeys(ambito)
+
+
+@pytest.mark.parametrize(
+    "cuerpo",
+    [
+        {"provincia": "Sebilla"},
+        {"provincia": "Sevilla", "ccaa": "Galicia"},
+        {"min_importe": 200, "max_importe": 100},
+        {"cierre_desde": "2027-02-01", "cierre_hasta": "2027-01-01"},
+        {"cierre_desde": "mañana"},
+    ],
+)
+def test_un_criterio_que_no_casaria_con_nada_se_rechaza(client, api_key, cuerpo):
+    for ruta in ("/api/v1/watchlist/rules", "/api/v1/watchlist/rules/preview"):
+        r = client.post(ruta, json={"keyword": "SAP", **cuerpo}, headers=_auth(api_key))
+        assert r.status_code == 422, r.text
+
+
+def test_todas_las_provincias_del_catalogo_se_pueden_vigilar(client, api_key):
+    h = _auth(api_key)
+    provincias = client.get("/api/v1/meta/filters", headers=h).json()["provincia"]
+    assert {"nombre": "Sevilla", "ccaa": "Andalucía"} in provincias
+    for provincia in provincias:
+        r = client.post(
+            "/api/v1/watchlist/rules/preview",
+            json={"provincia": provincia["nombre"], "ccaa": provincia["ccaa"]},
+            headers=h,
+        )
+        assert r.status_code == 200, provincia
+    # El selector sin red ofrece las comunidades sin tilde: es la misma.
+    sin_tilde = {"provincia": "Sevilla", "ccaa": "Andalucia"}
+    r = client.post("/api/v1/watchlist/rules/preview", json=sin_tilde, headers=h)
+    assert r.status_code == 200, r.text
+
+
 def test_preview_cuenta_matches(client, api_key):
     _seed_licitaciones()
     r = client.post("/api/v1/watchlist/rules/preview", json={"cpv": "72"}, headers=_auth(api_key))

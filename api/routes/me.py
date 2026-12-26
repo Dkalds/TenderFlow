@@ -89,7 +89,7 @@ from services.gdpr import (
     export_user_notifications as export_user_notifications,
 )
 from services.gdpr import (
-    export_user_profile as export_user_profile,
+    export_user_profiles as export_user_profiles,
 )
 from services.gdpr import (
     export_watchlist as export_watchlist,
@@ -137,13 +137,6 @@ def _user_key(ctx: Principal) -> str:
 def _anonimizar_datos_cuenta(ctx: Principal, key_id: int | None, user_id: int) -> None:
     """Puente para ``_me_gdpr`` que mantiene la derivación heredada dentro de este módulo."""
     anonymize_user_data(_user_key(ctx), key_id, user_id=user_id)
-
-
-def _eliminar_perfil_usuario(ctx: Principal, user_id: int) -> None:
-    """Puente para ``_me_profile`` que mantiene la clave heredada dentro de este módulo."""
-    from db.repositories.user_profiles import delete_user_profile
-
-    delete_user_profile(_user_key(ctx), user_id=user_id)
 
 
 def _actor_key(ctx: Principal) -> str:
@@ -575,8 +568,8 @@ async def get_profile(
     raw = await run_db(get_user_profile, ctx["organization_id"], user_id=user_id)
     if raw is None:
         return UserProfileOut()
-    # «Heredado» = de otra persona. Por id, que es la PK desde v135: tras un
-    # cambio de correo el perfil propio lleva la clave antigua.
+    # «Heredado» = de otra persona. Por id: tras un cambio de correo el perfil
+    # propio lleva la clave antigua.
     propio = raw.get("user_id") == user_id
     return UserProfileOut(
         user_key=raw.get("user_key"),

@@ -373,14 +373,15 @@ def test_list_matches_batch_deduplica_predicados_y_feed_declara_truncado(
 def test_agenda_senales_deduplica_reglas_con_mismo_predicado(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import db.connection as conn_mod
     import services.pursuits as pursuits_svc
     from services.watchlist_rules import WatchlistRule
 
     consultas: list[object] = []
 
     grupos: list[int] = []
-    monkeypatch.setattr(conn_mod, "lecturas_agrupadas", lambda: grupos.append(1) or nullcontext())
+    monkeypatch.setattr(
+        pursuits_svc, "lecturas_agrupadas", lambda: grupos.append(1) or nullcontext()
+    )
     monkeypatch.setattr(pursuits_svc, "predicado_de_regla", lambda regla, **_k: [regla.cpv])
     monkeypatch.setattr(
         pursuits_svc,

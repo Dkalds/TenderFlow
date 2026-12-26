@@ -256,6 +256,50 @@ def test_el_export_y_la_agenda_emiten_el_mismo_fragmento(monkeypatch: pytest.Mon
     assert params == ["SAP"]
 
 
+def test_las_reglas_filtran_la_tecnologia_con_la_expresion_indexada() -> None:
+    """La alerta por defecto es solo tecnología: con ``unnest`` no usaba ningún índice."""
+    from services.watchlist_rules import WatchlistRule, predicado_de_regla
+
+    clausulas = predicado_de_regla(WatchlistRule(id=1, tecnologia="SAP"))
+    assert clausulas is not None
+    sql, params = compile_query(and_(*clausulas))
+    tokens = tecnologia_tokens_sql("licitaciones.tecnologia")
+    assert f"{tokens} && CAST(ARRAY[%s] AS TEXT[])" in sql
+    assert "unnest" not in sql
+    assert params[0] == "SAP"
+
+
+def test_las_senales_leen_licitaciones_una_sola_vez(monkeypatch: pytest.MonkeyPatch) -> None:
+    """La regla y el plazo vivo van en el mismo nivel, para que los índices se combinen."""
+    import db.repositories.agenda as repo_mod
+    from services.watchlist_rules import WatchlistRule, predicado_de_regla
+
+    capturado: dict[str, Any] = {}
+
+    class _Conexion:
+        def execute(self, sql: str, params: tuple[object, ...]) -> object:
+            capturado["sql"], capturado["params"] = sql, params
+            return object()
+
+    @contextmanager
+    def _connect_read() -> Any:
+        yield _Conexion()
+
+    monkeypatch.setattr(repo_mod, "connect_read", _connect_read)
+    monkeypatch.setattr(repo_mod, "rows_to_dicts", lambda _cur: [])
+    clausulas = predicado_de_regla(WatchlistRule(id=1, tecnologia="SAP"))
+    assert clausulas is not None
+    repo_mod.signal_rows(
+        clausulas, user_id=7, organization_id=21, tecnologias=["ORACLE"], ccaas=["Madrid"], limit=9
+    )
+
+    sql, params = capturado["sql"], capturado["params"]
+    assert len(re.findall(r"FROM licitaciones\b", sql)) == 1
+    assert sql.count("%s") == len(params)
+    assert params[:3] == (21, 7, "SAP")
+    assert params[-3:] == ("ORACLE", "Madrid", 9)
+
+
 def test_renovaciones_filtra_la_tecnologia_igual_en_el_listado_y_los_totales(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

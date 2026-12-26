@@ -16,6 +16,14 @@ export function numeroDeTexto(valor: string): number | null {
   return Number.isFinite(numero) ? numero : null;
 }
 
+/**
+ * ¿El rango va del derecho? Con un extremo vacío, siempre. Vale para importes y
+ * para días `AAAA-MM-DD`, que se ordenan como texto.
+ */
+export function rangoDelDerecho<T extends number | string>(minimo: T | null, maximo: T | null): boolean {
+  return minimo == null || maximo == null || minimo <= maximo;
+}
+
 /** Correo obligatorio (`EmailStr` en el backend). */
 export const correo = z.pipe(
   z.string().check(z.trim(), z.minLength(1, "Escribe un correo electrónico.")),

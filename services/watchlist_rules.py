@@ -28,7 +28,8 @@ from sqlalchemy import ColumnElement, and_, bindparam, func, literal_column, or_
 
 from db.audit import log_event
 from db.models import licitaciones
-from db.repositories.licitaciones.filtros import Clausula
+from db.repositories.investigador import Ambito
+from db.repositories.licitaciones.filtros import Clausula, tecnologia_en_csv
 from db.repositories.watchlist_rules import (
     FilaRegla,
     ValoresRegla,
@@ -55,12 +56,13 @@ from db.sql_fragments import (
     iso_guard,
     palabras_de_organo,
 )
-from db.terminos_busqueda import a_core, casa_con_todos_sql, es_literal, terminos_de
+from db.terminos_busqueda import a_core, casa_con_todos_sql, es_literal, plegar, terminos_de
 from observability.logging import get_logger
 from services.dedupe import normalize_organo
 from shared.audit_events import WATCHLIST_RULE_CREATED
 from shared.dto import OrganizationSettings, RadarBanda
 from shared.estados import abierta_core
+from shared.geo import PROVINCIAS
 from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
 from shared.types import JsonDict
 
@@ -113,6 +115,13 @@ class WatchlistRule(BaseModel):
     tipo_contrato: str | None = None
     banda_min: RadarBanda | None = None
     plazo_min_dias: int | None = None
+    # ── Criterios de v204: lo que el Investigador entiende y una regla perdía.
+    max_importe: float | None = None
+    #: Clave de ``shared.geo.PROVINCIAS``; la valida :func:`comprobar_criterios`.
+    provincia: str | None = None
+    #: Días entre los que acaba el plazo de presentación, los dos incluidos.
+    cierre_desde: date | None = None
+    cierre_hasta: date | None = None
 
     @property
     def organo_norm(self) -> str | None:
@@ -124,6 +133,30 @@ class WatchlistRule(BaseModel):
         usar índice.
         """
         return normalize_organo(self.organo)
+
+
+def comprobar_criterios(rule: WatchlistRule) -> None:
+    """``ValueError`` si algún criterio no puede casar con nada.
+
+    Sería una alerta muda para siempre, y una provincia fuera del catálogo hace
+    fallar cada lectura de la regla. Lo llama quien recibe una regla de fuera
+    (el alta y la edición, y las plantillas de miembro); no es un validador del
+    modelo porque el modelo también lee lo ya guardado.
+    """
+    if rule.provincia:
+        provincia = PROVINCIAS.get(rule.provincia)
+        if provincia is None:
+            raise ValueError("Provincia desconocida.")
+        if rule.ccaa and plegar(rule.ccaa) != plegar(provincia.ccaa):
+            raise ValueError(f"{rule.provincia} no es de la comunidad elegida.")
+    if (
+        rule.min_importe is not None
+        and rule.max_importe is not None
+        and rule.min_importe > rule.max_importe
+    ):
+        raise ValueError("El importe máximo no puede ser menor que el mínimo.")
+    if rule.cierre_desde and rule.cierre_hasta and rule.cierre_desde > rule.cierre_hasta:
+        raise ValueError("El cierre no puede acabar antes de empezar.")
 
 
 def _valores(rule: WatchlistRule) -> ValoresRegla:
@@ -143,6 +176,10 @@ def _valores(rule: WatchlistRule) -> ValoresRegla:
         tipo_contrato=rule.tipo_contrato,
         banda_min=rule.banda_min,
         plazo_min_dias=rule.plazo_min_dias,
+        max_importe=rule.max_importe,
+        provincia=rule.provincia,
+        cierre_desde=rule.cierre_desde,
+        cierre_hasta=rule.cierre_hasta,
     )
 
 
@@ -365,23 +402,6 @@ def _hoy(hoy_iso: str | None) -> date:
     return datetime.now(UTC).date()
 
 
-def _clausula_tecnologia(tecnologia: str) -> Clausula:
-    """«Esta tecnología está en el CSV de la fila», no ``tecnologia = %s``.
-
-    ``licitaciones.tecnologia`` guarda ``"SAP,SALESFORCE"``: la igualdad se
-    dejaba fuera todos los expedientes multi-tecnología, que es el defecto que
-    ``db.sql_fragments.tecnologia_en_csv_sql`` ya corrigió en el listado y los
-    agregados. Aquí se escribe con ``text()`` porque el resto de la regla se
-    compone con SA Core y el fragmento compartido emite texto; el valor viaja
-    como bind param, nunca interpolado.
-    """
-    return text(
-        "EXISTS (SELECT 1 FROM unnest(string_to_array("
-        "COALESCE(licitaciones.tecnologia, ''), ',')) AS _tec(code) "
-        "WHERE trim(_tec.code) = :wr_tecnologia)"
-    ).bindparams(wr_tecnologia=tecnologia)
-
-
 def _clausula_organo(organo_norm: str) -> Clausula:
     """Órgano por las palabras de su nombre, plegadas en los dos lados.
 
@@ -470,6 +490,24 @@ def _clausula_tipo_contrato(tipo_contrato: str) -> Clausula:
     )
 
 
+def _clausula_ambito(rule: WatchlistRule) -> Clausula | None:
+    """Importe máximo, provincia y ventana de cierre, con el SQL del Investigador.
+
+    Es ``Ambito`` y no una copia: de cada tres expedientes, dos no traen
+    provincia, y con qué se decide entonces —el órgano, el texto— tiene que ser
+    lo mismo en la lista desde la que se crea la alerta y en la alerta. ``None``
+    si la regla no usa ninguno de los tres.
+    """
+    ambito = Ambito(
+        provincia_del_texto=(rule.provincia,) if rule.provincia else (),
+        importe_max=rule.max_importe,
+        cierre_desde=rule.cierre_desde.isoformat() if rule.cierre_desde else None,
+        cierre_hasta=rule.cierre_hasta.isoformat() if rule.cierre_hasta else None,
+    )
+    clausulas, valores = ambito.sql("licitaciones")
+    return a_core(" AND ".join(clausulas), valores) if clausulas else None
+
+
 def _clausulas_universo_puntuable(hoy_iso: str | None) -> list[Clausula]:
     """El universo del Radar: estado no terminal **y** plazo vivo.
 
@@ -537,9 +575,11 @@ def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> 
     """Traduce los filtros de la regla a condiciones SQLAlchemy.
 
     Aplica TODOS los criterios: keyword (todas sus palabras), cpv (prefijo),
-    min_importe (>=), ccaa (=), tecnología (explode del CSV), órgano (plegado),
-    procedimiento, tipo de contrato, plazo mínimo (abierta y con plazo) y —vía el universo puntuable—
-    banda mínima del Radar. El CPV deja de ser un control muerto.
+    min_importe (>=), ccaa (=), tecnología (código dentro del CSV), órgano (plegado),
+    procedimiento, tipo de contrato, plazo mínimo (abierta y con plazo), importe
+    máximo, provincia y ventana de cierre (:func:`_clausula_ambito`) y —vía el
+    universo puntuable— banda mínima del Radar. El CPV deja de ser un control
+    muerto.
 
     ``banda_min`` aporta **aquí** el universo puntuable y nada más: el score del
     Radar se calcula en proceso (``services/analytics/scoring``) a partir de
@@ -577,7 +617,7 @@ def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> 
     if rule.ccaa:
         clauses.append(licitaciones.c.ccaa == rule.ccaa)
     if rule.tecnologia:
-        clauses.append(_clausula_tecnologia(rule.tecnologia))
+        clauses.append(tecnologia_en_csv([rule.tecnologia]))
     organo_norm = rule.organo_norm
     if organo_norm:
         clauses.append(_clausula_organo(organo_norm))
@@ -592,6 +632,8 @@ def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> 
         corte = (_hoy(hoy_iso) + timedelta(days=int(rule.plazo_min_dias))).isoformat()
         clauses.append(text(iso_guard("licitaciones.fecha_limite")))
         clauses.append(licitaciones.c.fecha_limite >= corte)
+    if (ambito := _clausula_ambito(rule)) is not None:
+        clauses.append(ambito)
     if rule.banda_min:
         clauses.extend(_clausulas_universo_puntuable(hoy_iso))
     return clauses
@@ -698,8 +740,9 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     """
     desde = (datetime.now(UTC) - timedelta(weeks=semanas)).date()
     # «En plazo» (cero días, lo que manda el Investigador) también se mide al
-    # publicarse. shortcut: con más días de margen el criterio se sigue mirando
-    # hoy y la serie cuenta de menos; medirlo si esas reglas se usan.
+    # publicarse. shortcut: con más días de margen o con ventana de cierre el
+    # criterio se sigue mirando contra las fechas de hoy y la serie cuenta de
+    # menos; medirlo si esas reglas se usan.
     en_plazo = rule.plazo_min_dias == 0
     if en_plazo:
         rule = rule.model_copy(update={"plazo_min_dias": None})
@@ -774,6 +817,10 @@ def clave_predicado_regla(rule: WatchlistRule) -> tuple[object, ...]:
         rule.tipo_contrato,
         rule.banda_min,
         rule.plazo_min_dias,
+        rule.max_importe,
+        rule.provincia,
+        rule.cierre_desde,
+        rule.cierre_hasta,
     )
 
 

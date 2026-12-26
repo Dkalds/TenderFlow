@@ -29,7 +29,7 @@ from db.repositories.licitaciones.filtros import (
     _DEFAULT_ORDER,
     _SORT_MAP,
     _SUMMARY_COLS,
-    _tecnologia_en_csv,
+    tecnologia_en_csv,
 )
 from db.sql_fragments import exclude_duplicados_sql, tecnologia_tokens_sql
 from db.terminos_busqueda import a_core, texto_libre_sql
@@ -64,7 +64,7 @@ class BusquedaMixin:
         Extiende ``list_paginated`` con soporte para listas de estado/ccaa
         (``IN``) y rangos de importe. ``tecnologia`` casa contra el CSV de
         códigos de cada fila, igual que en el resto del producto (ver
-        :func:`_tecnologia_en_csv`). Usada por POST /licitaciones/search (con
+        :func:`tecnologia_en_csv`). Usada por POST /licitaciones/search (con
         sus valores por defecto intactos) y por la tool MCP
         ``buscar_licitaciones`` (que desactiva ``solo_con_tecnologia`` y activa
         ``incluir_ml_tecnologia``, ``excluir_duplicados``, ``excluir_agregadas``
@@ -90,7 +90,7 @@ class BusquedaMixin:
         if ccaa:
             base_clauses.append(licitaciones.c.ccaa.in_(ccaa))
         if tecnologia:
-            por_kw = _tecnologia_en_csv(list(tecnologia))
+            por_kw = tecnologia_en_csv(list(tecnologia))
             if incluir_ml_tecnologia:
                 ml_tokens = literal_column(
                     tecnologia_tokens_sql("licitaciones.ml_tecnologias"), ARRAY(Text)

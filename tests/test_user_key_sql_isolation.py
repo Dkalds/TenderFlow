@@ -483,12 +483,17 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         # llamador es `services/novedades.py::visita_a_ficha`, con el
         # `user_id` del principal de la sesión.
         "db/notifications.py::ultima_visita_ficha",
-        # Perfil propio para el export RGPD y el Radar (2026-11-16): una sola
-        # fila, la de ese `user_id`, que es la PK de `user_profiles` desde v135
-        # —toda fila lo tiene, y la mitad por clave del predicado dual no
-        # encontraba nada más—. El predicado de aislamiento es `user_id = %s`;
-        # sus llamadores pasan el `user_id` del principal.
-        "db/repositories/user_profiles.py::get_own_user_profile",
+        # Todos los perfiles de la persona, para el export RGPD (2026-12-26):
+        # toda fila de `user_profiles` tiene `user_id` desde v135, y la mitad
+        # por clave del predicado dual no encontraba nada más. El predicado de
+        # aislamiento es `user_id = %s`; su llamador pasa el `user_id` del
+        # principal.
+        "db/repositories/user_profiles.py::list_own_user_profiles",
+        # El perfil de una persona en una organización: el predicado es la PK
+        # entera de v203, `organization_id = %s AND user_id = %s`, más estricto
+        # que la clave. Su llamador pasa el `user_id` del principal y la
+        # organización ya validada contra su membresía.
+        "db/repositories/user_profiles.py::delete_own_user_profile",
     }
 )
 

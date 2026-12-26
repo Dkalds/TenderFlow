@@ -637,7 +637,7 @@ def test_profile_uses_resolved_organization():
             user_id=11,
         )
 
-    # El perfil se lee por la identidad interna, la PK de `user_profiles`.
+    # El perfil se lee por la PK de `user_profiles`: organización y `user_id`.
     load.assert_called_once_with(7, user_id=11)
 
 

@@ -39,6 +39,10 @@ export function ruleToFormState(rule: ApiRule): RuleFormState {
     tipo_contrato: rule.tipo_contrato ?? "",
     banda_min: rule.banda_min ?? "",
     plazo_min_dias: rule.plazo_min_dias != null ? String(rule.plazo_min_dias) : "",
+    max_importe: rule.max_importe != null ? String(rule.max_importe) : "",
+    provincia: rule.provincia ?? "",
+    cierre_desde: rule.cierre_desde ?? "",
+    cierre_hasta: rule.cierre_hasta ?? "",
   };
 }
 
@@ -60,7 +64,11 @@ export function tieneCriterio(form: RuleFormState): boolean {
       form.procedimiento ||
       form.tipo_contrato ||
       form.banda_min ||
-      form.plazo_min_dias.trim(),
+      form.plazo_min_dias.trim() ||
+      form.max_importe.trim() ||
+      form.provincia ||
+      form.cierre_desde ||
+      form.cierre_hasta,
   );
 }
 
@@ -70,7 +78,7 @@ export function tieneCriterio(form: RuleFormState): boolean {
  * tecnología («CLOUD_INFRA»): ése no cuenta como nombre.
  */
 export function nombreDeRegla(
-  regla: Partial<Pick<ApiRule, "nombre" | "keyword" | "organo" | "tecnologia" | "cpv" | "ccaa">>,
+  regla: Partial<Pick<ApiRule, "nombre" | "keyword" | "organo" | "tecnologia" | "cpv" | "provincia" | "ccaa">>,
 ): string | null {
   return (
     (regla.nombre !== regla.tecnologia && regla.nombre) ||
@@ -78,6 +86,7 @@ export function nombreDeRegla(
     regla.organo ||
     nombreTecnologia(regla.tecnologia) ||
     (regla.cpv ? `CPV ${regla.cpv}` : null) ||
+    regla.provincia ||
     (regla.ccaa ? ccaaLabel(regla.ccaa) : null)
   );
 }
@@ -88,7 +97,7 @@ function enteroONulo(value: string): number | null {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
-/** Los seis criterios de S4.4 tal y como los espera el contrato. */
+/** Los criterios del panel de edición tal y como los espera el contrato. */
 function criteriosDeFormulario(form: RuleFormState): RuleCriteriosS4 {
   return {
     tecnologia: form.tecnologia || null,
@@ -97,6 +106,10 @@ function criteriosDeFormulario(form: RuleFormState): RuleCriteriosS4 {
     tipo_contrato: form.tipo_contrato || null,
     banda_min: form.banda_min || null,
     plazo_min_dias: enteroONulo(form.plazo_min_dias),
+    max_importe: numeroDeTexto(form.max_importe),
+    provincia: form.provincia || null,
+    cierre_desde: form.cierre_desde || null,
+    cierre_hasta: form.cierre_hasta || null,
   };
 }
 
@@ -115,6 +128,7 @@ export function formStateToBody(form: RuleFormState, active: boolean): RuleBody 
       organo: form.organo.trim(),
       tecnologia: form.tecnologia,
       cpv: form.cpv.trim(),
+      provincia: form.provincia,
       ccaa: form.ccaa,
     }),
     keyword: form.keyword.trim() || null,
@@ -138,7 +152,7 @@ export function ruleToBody(rule: ApiRule, overrides: Partial<RuleBody> = {}): Ru
     ccaa: rule.ccaa ?? null,
     frequency: rule.frequency ?? "daily",
     active: rule.active ?? true,
-    // Los criterios de S4.4 viajan en CADA cuerpo: un PUT que los omitiera los
+    // Todos los criterios viajan en CADA cuerpo: un PUT que los omitiera los
     // borraría, y el sitio donde eso pasa es el switch de activar/pausar, que
     // manda la regla entera con un `active` distinto.
     tecnologia: rule.tecnologia ?? null,
@@ -147,6 +161,10 @@ export function ruleToBody(rule: ApiRule, overrides: Partial<RuleBody> = {}): Ru
     tipo_contrato: rule.tipo_contrato ?? null,
     banda_min: rule.banda_min ?? null,
     plazo_min_dias: rule.plazo_min_dias ?? null,
+    max_importe: rule.max_importe ?? null,
+    provincia: rule.provincia ?? null,
+    cierre_desde: rule.cierre_desde ?? null,
+    cierre_hasta: rule.cierre_hasta ?? null,
     ...overrides,
   };
 }
@@ -180,7 +198,7 @@ export function prefillToFormState(
     // usa el resto de la consola, así que se prefija igual que la CCAA.
     tecnologia: prefill?.tecnologia?.split(",")[0] ?? "",
     // Del Investigador: el órgano y el procedimiento entendidos en la frase.
-    // Llegan ya de uno en uno (`enlaceDeAlerta`): un nombre de órgano puede
+    // Llegan ya de uno en uno (`alertaDeBusqueda`): un nombre de órgano puede
     // llevar comas, así que aquí no se trocea.
     organo: prefill?.organo ?? "",
     procedimiento: prefill?.procedimiento ?? "",
@@ -188,5 +206,10 @@ export function prefillToFormState(
     banda_min: "",
     // Del Investigador, «en plazo»: cero días de margen.
     plazo_min_dias: prefill?.plazo_min_dias ?? "",
+    // El importe máximo y la provincia los trae también el ámbito del listado.
+    max_importe: prefill?.importe_max ?? "",
+    provincia: prefill?.provincia ?? "",
+    cierre_desde: prefill?.cierre_desde ?? "",
+    cierre_hasta: prefill?.cierre_hasta ?? "",
   };
 }

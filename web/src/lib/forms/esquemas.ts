@@ -22,7 +22,7 @@ import type { components } from "@/generated/api";
 import { MOTIVOS_PERDIDA, MOTIVOS_RETIRADA, type MotivoCierre } from "@/lib/motivos-perdida";
 import { esquemaDeDto, type ContratoDto } from "./dto-schema";
 import { acceso, contrasenaConPolitica, registro } from "./esquemas-acceso";
-import { correo, enteroOpcional, importeOpcional, numeroDeTexto, textoOpcional } from "./valores";
+import { correo, enteroOpcional, importeOpcional, numeroDeTexto, rangoDelDerecho, textoOpcional } from "./valores";
 
 type Schemas = components["schemas"];
 
@@ -54,6 +54,11 @@ export const regla = esquemaDeDto("WatchlistRuleBody")(
     tipo_contrato: z.string(),
     banda_min: z.union([z.literal(""), z.enum(BANDAS)]),
     plazo_min_dias: enteroOpcional(0, 365),
+    max_importe: importeOpcional,
+    provincia: z.string(),
+    // `AAAA-MM-DD` o vacío, que es lo que da un `<input type="date">`.
+    cierre_desde: z.string(),
+    cierre_hasta: z.string(),
   },
   // `nombre` se deriva del primer criterio con texto; `active` lo decide el
   // switch de la tarjeta, no el formulario; organización y visibilidad son las
@@ -61,11 +66,23 @@ export const regla = esquemaDeDto("WatchlistRuleBody")(
   ["nombre", "active", "organization_id", "visibility"],
 );
 
+/** Con los rangos del derecho, como los exige `WatchlistRuleBody`: al revés, la regla no avisaría nunca. */
+export const reglaFormulario = regla.esquema.check(
+  z.refine((v) => rangoDelDerecho(numeroDeTexto(v.min_importe), numeroDeTexto(v.max_importe)), {
+    path: ["max_importe"],
+    message: "El máximo no puede ser menor que el mínimo.",
+  }),
+  z.refine((v) => rangoDelDerecho(v.cierre_desde || null, v.cierre_hasta || null), {
+    path: ["cierre_hasta"],
+    message: "La fecha final no puede ser anterior a la inicial.",
+  }),
+);
+
 /**
  * Alta rápida de «Nueva regla»: seis campos, ninguno obligatorio por sí solo.
  * Que haya al menos un criterio lo comprueba quien envía (`tieneCriterio`),
  * porque cuentan también los que trae el prefill sin campo aquí. El resto de
- * los criterios de S4.4 se afinan después en el panel de edición.
+ * los criterios se afinan después en el panel de edición.
  */
 export const nuevaRegla = esquemaDeDto("WatchlistRuleBody")(
   {
@@ -86,6 +103,10 @@ export const nuevaRegla = esquemaDeDto("WatchlistRuleBody")(
     "tipo_contrato",
     "banda_min",
     "plazo_min_dias",
+    "max_importe",
+    "provincia",
+    "cierre_desde",
+    "cierre_hasta",
   ],
 );
 
@@ -114,11 +135,7 @@ const perfil = esquemaDeDto("UserProfileBody")(
  */
 export const perfilFormulario = perfil.esquema.check(
   z.refine(
-    (valores) => {
-      const minimo = numeroDeTexto(valores.importe_min);
-      const maximo = numeroDeTexto(valores.importe_max);
-      return minimo == null || maximo == null || minimo <= maximo;
-    },
+    (valores) => rangoDelDerecho(numeroDeTexto(valores.importe_min), numeroDeTexto(valores.importe_max)),
     { path: ["importe_max"], message: "El máximo no puede ser menor que el mínimo." },
   ),
 );

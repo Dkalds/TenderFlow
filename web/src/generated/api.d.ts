@@ -3887,7 +3887,9 @@ export interface paths {
         get: operations["get_profile_api_v1_me_profile_get"];
         /**
          * Crear o actualizar el perfil de scoring
-         * @description Crea o actualiza el perfil de scoring personalizado.
+         * @description Crea o actualiza el perfil de scoring en la organización activa.
+         *
+         *     Hay un perfil por organización: guardar en una no toca los de las demás.
          *
          *     Los pesos, cuando se proporcionan, deben ser dimensiones conocidas, no
          *     negativas y sumar 100.
@@ -3900,7 +3902,10 @@ export interface paths {
         post?: never;
         /**
          * Eliminar el perfil de scoring
-         * @description Elimina el perfil de scoring. El scoring vuelve a los settings globales.
+         * @description Elimina el perfil de scoring de la organización activa.
+         *
+         *     El scoring vuelve al perfil compartido de esa organización o, si no lo hay,
+         *     a los settings globales. Los perfiles de otras organizaciones no se tocan.
          */
         delete: operations["delete_profile_api_v1_me_profile_delete"];
         options?: never;
@@ -4020,7 +4025,8 @@ export interface paths {
          *             ],
          *             "tramitacion": [...],
          *             "tipo_contrato": [...],
-         *             "cpv_nombres": [{"codigo": "72000000", "nombre": "Servicios TI: ..."}, ...]
+         *             "cpv_nombres": [{"codigo": "72000000", "nombre": "Servicios TI: ..."}, ...],
+         *             "provincia": [{"nombre": "Sevilla", "ccaa": "Andalucía"}, ...]
          *         }
          *
          *     Las cuatro primeras listas son valores presentes en la tabla; las tres
@@ -4471,8 +4477,9 @@ export interface paths {
          *     deshacer.
          *
          *     Qué cae con ella: **dato corporativo** — oportunidades, comentarios,
-         *     capacidades, claves de organización. Qué sobrevive: el dato personal de cada
-         *     miembro, que cuelga de su cuenta.
+         *     capacidades, claves de organización — y lo que cada miembro guardó en ella:
+         *     perfil de puntuación, favoritos, reglas. Lo de sus otras organizaciones no se
+         *     toca.
          */
         post: operations["post_delete_organization_api_v1_organizations__organization_id__delete_post"];
         delete?: never;
@@ -12006,6 +12013,8 @@ export interface components {
             estado: string[];
             /** Procedimiento */
             procedimiento?: components["schemas"]["OpcionCodificada"][];
+            /** Provincia */
+            provincia?: components["schemas"]["ProvinciaDeFiltro"][];
             /** Tecnologia */
             tecnologia: string[];
             /** Tipo Contrato */
@@ -14506,6 +14515,16 @@ export interface components {
              * @default about:blank
              */
             type: string;
+        };
+        /**
+         * ProvinciaDeFiltro
+         * @description Una provincia (o isla) y la comunidad a la que pertenece.
+         */
+        ProvinciaDeFiltro: {
+            /** Ccaa */
+            ccaa: string;
+            /** Nombre */
+            nombre: string;
         };
         /**
          * ProvinciaEntry
@@ -18426,6 +18445,10 @@ export interface components {
             banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
             /** Ccaa */
             ccaa?: string | null;
+            /** Cierre Desde */
+            cierre_desde?: string | null;
+            /** Cierre Hasta */
+            cierre_hasta?: string | null;
             /** Cpv */
             cpv?: string | null;
             /**
@@ -18438,6 +18461,8 @@ export interface components {
             id?: number | null;
             /** Keyword */
             keyword?: string | null;
+            /** Max Importe */
+            max_importe?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -18450,6 +18475,8 @@ export interface components {
             plazo_min_dias?: number | null;
             /** Procedimiento */
             procedimiento?: string | null;
+            /** Provincia */
+            provincia?: string | null;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tipo Contrato */
@@ -18466,9 +18493,10 @@ export interface components {
          * @description Cuerpo de creacion/edicion de una regla (sin id, con limites de tamano).
          *
          *     Los seis campos de S4.4 (`tecnologia`, `organo`, `procedimiento`,
-         *     `tipo_contrato`, `banda_min` y `plazo_min_dias`) son opcionales y `None`
-         *     significa «este criterio no filtra»: por eso una regla creada antes de esta
-         *     revisión sigue devolviendo exactamente lo mismo.
+         *     `tipo_contrato`, `banda_min` y `plazo_min_dias`) y los cuatro de v204
+         *     (`max_importe`, `provincia`, `cierre_desde` y `cierre_hasta`) son opcionales
+         *     y `None` significa «este criterio no filtra»: por eso una regla creada antes
+         *     de esas revisiones sigue devolviendo exactamente lo mismo.
          */
         WatchlistRuleBody: {
             /**
@@ -18483,6 +18511,16 @@ export interface components {
             banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
             /** Ccaa */
             ccaa?: string | null;
+            /**
+             * Cierre Desde
+             * @description Primer día en que puede acabar el plazo de presentación.
+             */
+            cierre_desde?: string | null;
+            /**
+             * Cierre Hasta
+             * @description Último día en que puede acabar el plazo, incluido.
+             */
+            cierre_hasta?: string | null;
             /** Cpv */
             cpv?: string | null;
             /**
@@ -18493,6 +18531,8 @@ export interface components {
             frequency: "immediate" | "daily" | "weekly";
             /** Keyword */
             keyword?: string | null;
+            /** Max Importe */
+            max_importe?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -18505,6 +18545,11 @@ export interface components {
             plazo_min_dias?: number | null;
             /** Procedimiento */
             procedimiento?: string | null;
+            /**
+             * Provincia
+             * @description Nombre de la provincia o isla, de los que da `GET /meta/filters`.
+             */
+            provincia?: string | null;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tipo Contrato */
@@ -18568,6 +18613,10 @@ export interface components {
             banda_min?: ("Caliente" | "Atractiva" | "Tibia" | "Descarte") | null;
             /** Ccaa */
             ccaa?: string | null;
+            /** Cierre Desde */
+            cierre_desde?: string | null;
+            /** Cierre Hasta */
+            cierre_hasta?: string | null;
             /** Cpv */
             cpv?: string | null;
             /** Email */
@@ -18584,6 +18633,8 @@ export interface components {
             keyword?: string | null;
             /** Match Count */
             match_count: number;
+            /** Max Importe */
+            max_importe?: number | null;
             /** Min Importe */
             min_importe?: number | null;
             /** Nombre */
@@ -18596,6 +18647,8 @@ export interface components {
             plazo_min_dias?: number | null;
             /** Procedimiento */
             procedimiento?: string | null;
+            /** Provincia */
+            provincia?: string | null;
             /** Tecnologia */
             tecnologia?: string | null;
             /** Tipo Contrato */
@@ -28631,7 +28684,10 @@ export interface operations {
     };
     delete_profile_api_v1_me_profile_delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
             header?: {
                 "X-CSRF-Token"?: string | null;
             };
