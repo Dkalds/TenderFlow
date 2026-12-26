@@ -82,6 +82,14 @@ UNIVERSOS_TECNOLOGICOS: tuple[str, ...] = (
     "euskadi_rss_recent_technology_observed",
 )
 
+#: Universo de los negativos que siembra ``db.semillas.insertar_negativos`` para
+#: entrenar el clasificador SAP: sobre todo hidrantes, obras o vehículos, y TI que
+#: la ingesta aún no ha visto (le pone su universo cuando la ve). No está en
+#: :data:`UNIVERSOS_TECNOLOGICOS`: por universo solo lo admite
+#: ``db.repositories.ml_dataset.poblacion_clasificador_sql``. Una etiqueta
+#: ``ml_tecnologias`` sí mete la fila en :func:`universo_tecnologico_sql`.
+UNIVERSO_NEGATIVOS_SEMBRADOS = "sap_training_negatives"
+
 
 def universo_tecnologico_sql(alias: str = "l") -> str:
     """Predicado «esta fila es tecnología», escrito para un alias.

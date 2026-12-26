@@ -36,7 +36,7 @@ from db.repositories.modificaciones import ModificacionContrato
 from observability.logging import get_logger
 from scraper.puerta_tecnologica import MOTIVO_ADMITIDA, senal_tecnologica
 from services.normalization import fold_text
-from shared.dates import to_iso_date, to_iso_datetime
+from shared.dates import es_fecha_plausible, to_iso_date, to_iso_datetime
 from shared.geo import es_nuts_de_pais, es_nuts_supraprovincial, nuts_to_ccaa
 from shared.identidad_placsp import clave_placsp
 from shared.sistema_contratacion import SistemaContratacion, desde_codice
@@ -204,6 +204,15 @@ def parse_adjudicaciones(entry: etree._Element, licitacion_id: str) -> list[Adju
         # persistencia. Ver `_lote_del_resultado` para las formas que se leen.
         lote_numero = _lote_del_resultado(tr)
         award_date = to_iso_date(_text(tr, "./cbc:AwardDate"))
+        # Hay órganos que publican el año con dos cifras («0025-07-18»): se
+        # guarda como no informada, sin adivinar el siglo.
+        if award_date and not es_fecha_plausible(award_date):
+            log.warning(
+                "codice_fecha_adjudicacion_implausible",
+                licitacion_id=licitacion_id,
+                fecha=award_date,
+            )
+            award_date = None
         n_ofertas = _int(tr, "./cbc:ReceivedTenderQuantity")
         # Un 0 en cualquiera de los cuatro importes es «no publicado»: ver
         # `_importe_informado`.
@@ -907,6 +916,12 @@ _MENCION_NEGADA_PRECIO = re.compile(
 # «Herramienta de gestión de costes» son módulos del software que se valora.
 _PRECIO_EXPLICITO = re.compile(r"\b(?:oferta|propuesta|proposicion)\s+economica|\bprecios?\b")
 
+# «Si existen criterios … están definidos en el documento de licitación, junto a
+# su peso»: la Junta de Contratación Centralizada publica así dos criterios con
+# peso 50 (o 0) que no son los del contrato. Se corta antes de la tilde porque
+# parte del feed la trae mal codificada.
+_REMITE_AL_PLIEGO = "definidos en el documento de licitaci"
+
 # Bandas en las que la suma de TODOS los pesos publicados declara su escala:
 # ~100 son porcentajes, ~1 son fracciones. Fuera de ambas no se puede afirmar
 # la escala (típico: el expediente publica solo algunos criterios, o los
@@ -1009,6 +1024,11 @@ def criterio_es_precio(tipo: str | None, subtipo: str | None, texto: str | None)
     return tipo == _TIPO_CRITERIO_FORMULA and subtipo == _SUBTIPO_CRITERIO_PRECIO
 
 
+def peso_publicado(peso: float | None, texto: str | None) -> float | None:
+    """El peso del criterio, o ``None`` si el texto dice que el real está en el pliego."""
+    return None if _REMITE_AL_PLIEGO in _sin_acentos(texto or "") else peso
+
+
 def peso_precio_de_criterios(criterios: Iterable[tuple[float | None, bool]]) -> float | None:
     """Peso del precio en % sobre 100 a partir de los criterios raíz.
 
@@ -1035,9 +1055,12 @@ def _codigos_criterio(nodo: etree._Element) -> tuple[str | None, str | None]:
     return _text(nodo, _CRITERIO_TIPO_XPATH), _text(nodo, _CRITERIO_SUBTIPO_XPATH)
 
 
+def _texto_criterio(nodo: etree._Element) -> str:
+    return " ".join(str(t) for t in nodo.xpath(_CRITERIO_TEXTO_XPATH, namespaces=NS))
+
+
 def _es_criterio_precio(nodo: etree._Element) -> bool:
-    textos = nodo.xpath(_CRITERIO_TEXTO_XPATH, namespaces=NS)
-    return criterio_es_precio(*_codigos_criterio(nodo), " ".join(str(t) for t in textos))
+    return criterio_es_precio(*_codigos_criterio(nodo), _texto_criterio(nodo))
 
 
 def parse_peso_precio(entry: etree._Element) -> float | None:
@@ -1059,11 +1082,15 @@ def parse_peso_precio(entry: etree._Element) -> float | None:
 
     Un expediente cuyos criterios suman bien y no incluyen ninguno económico
     devuelve ``0.0``, que es información real (adjudicación solo por calidad),
-    no ausencia de dato.
+    no ausencia de dato. Un criterio que remite al pliego no cuenta como peso
+    publicado (:func:`peso_publicado`).
     """
     cfs = "./cacext:ContractFolderStatus"
     return peso_precio_de_criterios(
-        (_float(nodo, _CRITERIO_PESO_XPATH), _es_criterio_precio(nodo))
+        (
+            peso_publicado(_float(nodo, _CRITERIO_PESO_XPATH), _texto_criterio(nodo)),
+            _es_criterio_precio(nodo),
+        )
         for nodo in _criterios_raiz(entry, cfs)
     )
 

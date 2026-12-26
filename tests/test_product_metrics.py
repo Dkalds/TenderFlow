@@ -39,6 +39,27 @@ def test_product_status_uses_resolved_outcomes_for_win_rate():
     assert result.totals.median_decision_time_hours == 24
 
 
+def test_lo_que_no_gano_nadie_no_baja_la_tasa_de_exito():
+    """Desierto o anulado se cierra como perdida, pero no la ganó otro."""
+    base: dict[str, Any] = {
+        "organization_id": 7,
+        "organization_name": "Equipo",
+        "submitted_at": None,
+        "awarded_amount_eur": None,
+        "identified_at": "2026-06-29T00:00:00+00:00",
+        "decision_at": None,
+    }
+    rows = [
+        {**base, "id": 1, "outcome": "won", "outcome_reason_code": None},
+        {**base, "id": 2, "outcome": "lost", "outcome_reason_code": "precio"},
+        {**base, "id": 3, "outcome": "lost", "outcome_reason_code": "desierto_o_anulado"},
+    ]
+
+    result = build_product_status(rows)
+
+    assert result.totals.win_rate == 0.5
+
+
 # ── El periodo no puede convertir el LEFT JOIN en INNER JOIN ─────────────────
 #
 # La organización que no abrió ni un pursuit en el trimestre es la señal que se

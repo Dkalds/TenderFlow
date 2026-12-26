@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
-from typing import Any, Literal, SupportsInt, get_args
+from typing import Any, Literal, NamedTuple, SupportsInt, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -79,6 +79,7 @@ from shared.audit_events import PURSUIT_WEIGHTS_PROPOSAL_APPLIED
 from shared.dates import a_fecha, hora_local_de_plazo, hoy_peninsular
 from shared.dates import instante_utc as _parse_iso_datetime
 from shared.dto import (
+    PROBABILIDADES_ETAPA_DEFAULT,
     EstadoDelPipeline,
     FilaActaRef,
     OrganizationSettings,
@@ -90,6 +91,7 @@ from shared.dto import (
     PursuitAdjudicatario,
     PursuitCreate,
     PursuitDetail,
+    PursuitFiltroAccion,
     PursuitListResponse,
     PursuitMetrics,
     PursuitOutcome,
@@ -344,8 +346,20 @@ def _adjudicacion_detectada(
         )
         for f in filas
     ]
+    hoy = hoy_peninsular()
+    # Si se persigue un lote, la fecha es la de ese lote: los demás pueden
+    # haberse adjudicado meses antes o después.
+    lote = row.get("lote_numero")
+    fechas = [
+        fecha
+        for f in filas
+        if (lote is None or f.get("lote_numero") == lote)
+        and (fecha := a_fecha(f.get("fecha_adjudicacion"))) is not None
+        and fecha <= hoy
+    ]
     return PursuitAdjudicacionDetectada(
         estado_licitacion=licitacion.get("estado"),
+        fecha_adjudicacion=max(fechas, default=None),
         adjudicatarios=adjudicatarios,
         importe_total=sum(importes) if importes else None,
         n_ofertas=max(ofertas) if ofertas else None,
@@ -439,7 +453,7 @@ def ventana_de_plazo(plazo: PursuitPlazo | None, *, hoy: date) -> tuple[str | No
 
     ``vencido`` es «el día ya pasó» (``fecha_limite < hoy``): el plazo que cierra
     hoy a las 14:00 sigue siendo de hoy toda la jornada, igual que lo cuenta
-    Dirección. ``7d``/``30d`` van de hoy al día N inclusive, y por eso el techo
+    Dirección. ``7d``, ``14d`` y ``30d`` van de hoy al día N inclusive, y por eso el techo
     exclusivo es N+1. El día es el peninsular, que es en el que se publica un
     plazo (`shared.dates.hoy_peninsular`).
     """
@@ -447,7 +461,7 @@ def ventana_de_plazo(plazo: PursuitPlazo | None, *, hoy: date) -> tuple[str | No
         return None, None
     if plazo == "vencido":
         return None, hoy.isoformat()
-    dias = 7 if plazo == "7d" else 30
+    dias = int(plazo.removesuffix("d"))
     return hoy.isoformat(), (hoy + timedelta(days=dias + 1)).isoformat()
 
 
@@ -460,11 +474,14 @@ def list_pursuits(
     q: str | None = None,
     etiqueta_id: int | None = None,
     plazo: PursuitPlazo | None = None,
+    accion: PursuitFiltroAccion | None = None,
+    sin_responsable: bool = False,
     licitacion_id: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> PursuitListResponse:
-    desde, hasta = ventana_de_plazo(plazo, hoy=hoy_peninsular())
+    hoy = hoy_peninsular()
+    desde, hasta = ventana_de_plazo(plazo, hoy=hoy)
     with alcance_resuelto(user_id, organization_id) as (resolved_id, _):
         rows, total = _repo.list_scoped(
             resolved_id,
@@ -475,7 +492,10 @@ def list_pursuits(
             etiqueta_id=etiqueta_id,
             plazo_desde=desde,
             plazo_hasta=hasta,
-            excluir_estados=ESTADOS_SIN_PLAZO_PENDIENTE if plazo else (),
+            excluir_estados=ESTADOS_SIN_PLAZO_PENDIENTE if plazo or accion else (),
+            sin_responsable=sin_responsable,
+            sin_proxima_accion=accion == "sin_accion",
+            accion_vencida_antes_de=hoy.isoformat() if accion == "vencida" else None,
             limit=limit,
             offset=offset,
         )
@@ -523,6 +543,11 @@ def update_pursuit(
             str(current["licitacion_id"]), fila_acta
         ):
             raise PursuitValidationError("Esa fila no está en el acta leída de este expediente.")
+        # El sello automático no es un cambio de nadie y no se anota; una fecha
+        # corregida a mano mueve un resultado de periodo, y sí.
+        sellos = {"decision_at"} | {
+            columna for campo, columna in _FECHAS_REALES.items() if requested.get(campo) is None
+        }
         changes = _normalize_and_validate_update(current, requested, resolved_id)
         if fila_acta is not None and not changes:
             # Solo se confirmó la fila: nada que actualizar, así que la versión no sube.
@@ -532,7 +557,7 @@ def update_pursuit(
             "changes": {
                 field: {"from": current.get(field), "to": value}
                 for field, value in changes.items()
-                if field not in {"decision_at", "submitted_at", "closed_at"}
+                if field not in sellos
             },
             "from_version": expected_version,
             "to_version": expected_version + (1 if changes else 0),
@@ -657,6 +682,20 @@ MINIMO_PERDIDAS_POR_MOTIVO = 5
 SIN_CODIFICAR = "sin_codificar"
 
 
+def sin_adjudicatario(row: Mapping[str, object]) -> bool:
+    """Cerrada en ``lost`` porque el órgano declaró desierto o anuló el contrato.
+
+    No es una derrota: no la ganó nadie. Contarla como pérdida baja la tasa de
+    éxito, el ciclo y la precisión del Radar por algo que decidió el órgano.
+    """
+    return row.get("outcome") == "lost" and row.get("outcome_reason_code") == "desierto_o_anulado"
+
+
+def es_perdida(row: Mapping[str, object]) -> bool:
+    """Perdida frente a otro licitador (sin las desiertas o anuladas)."""
+    return row.get("outcome") == "lost" and not sin_adjudicatario(row)
+
+
 def _perdidas_por_motivo(
     rows: Sequence[Mapping[str, object]], *, outcome: PursuitOutcome = "lost"
 ) -> list[PerdidaPorMotivo]:
@@ -665,9 +704,13 @@ def _perdidas_por_motivo(
     Por debajo de `MINIMO_PERDIDAS_POR_MOTIVO` devuelve **vacío**, no los
     conteos crudos: si los devolviera, cada consumidor tendría que acordarse
     de aplicar el mínimo y el primero que se olvidara publicaría un porcentaje
-    sobre dos casos.
+    sobre dos casos. Las desiertas o anuladas no son pérdidas y no entran.
     """
-    perdidas = [row for row in rows if row.get("outcome") == outcome]
+    perdidas = [
+        row
+        for row in rows
+        if (es_perdida(row) if outcome == "lost" else row.get("outcome") == outcome)
+    ]
     if len(perdidas) < MINIMO_PERDIDAS_POR_MOTIVO:
         return []
     conteo: dict[str, int] = {}
@@ -730,11 +773,37 @@ def _trimestre(iso: object) -> str | None:
     return f"{fecha.year}-Q{(fecha.month - 1) // 3 + 1}" if fecha is not None else None
 
 
+class PipelinePonderado(NamedTuple):
+    """El pipeline abierto en euros, con lo que entró y lo que se quedó fuera."""
+
+    valor: float
+    #: Reparto por trimestre de adjudicación prevista.
+    prevision: dict[str, float]
+    #: Abiertas que cuentan, y de ellas cuántas con el precio ofertado propio.
+    con_importe: int
+    con_oferta: int
+    #: Fuera de la cifra: sin importe publicado ni oferta, y sin presentar con
+    #: el plazo ya pasado.
+    sin_importe: int
+    plazo_vencido: int
+    #: Probabilidad aplicada a cada etapa presente.
+    probabilidades: dict[str, int]
+
+
 def _valor_ponderado(
     rows: Sequence[Mapping[str, Any]],
     ajustes: OrganizationSettings,
-) -> tuple[float, dict[str, float], int, dict[str, int]]:
-    """``(valor, previsión por trimestre, sin importe, probabilidades usadas)``.
+    hoy: date | None = None,
+) -> PipelinePonderado:
+    """El valor ponderado del pipeline abierto y su previsión por trimestre.
+
+    El importe es el **precio ofertado** cuando la oportunidad lo tiene y, si
+    no, el de licitación: es lo que se facturaría, y con una oferta un 20 % a
+    la baja el presupuesto infla la previsión en ese 20 %.
+
+    Una oportunidad **sin presentar con el plazo ya pasado** no puede ganarse:
+    no suma, se cuenta aparte (``plazo_vencido``) para que alguien la retire o
+    registre que se presentó.
 
     Sólo cuenta oportunidades **abiertas**: una ganada ya está contada en
     `awarded_amount_eur` y sumarla aquí la contaría dos veces; una perdida no
@@ -753,9 +822,10 @@ def _valor_ponderado(
     adjudicar hay una mediana de dos o tres meses, así que una oferta que cierra
     el 20 de diciembre se cobraba en Q4 cuando el ingreso llega en Q1.
     """
+    corte = hoy or hoy_peninsular()
     valor = 0.0
     prevision: dict[str, float] = {}
-    sin_importe = 0
+    con_importe = con_oferta = sin_importe = plazo_vencido = 0
     usadas: dict[str, int] = {}
 
     # Una consulta de percentiles para todos los órganos de la página, no una
@@ -766,14 +836,23 @@ def _valor_ponderado(
 
     for row in rows:
         etapa = str(row.get("status") or "")
-        probabilidad = ajustes.probabilidad_de(etapa)
-        if probabilidad == 0:
+        # Por la etapa y no por un 0 %: una probabilidad de cero es un supuesto
+        # válido, y la oportunidad sigue abierta y se cuenta.
+        if etapa not in PROBABILIDADES_ETAPA_DEFAULT:
             continue  # etapa terminal o desconocida: fuera del pipeline
+        probabilidad = ajustes.probabilidad_de(etapa)
+        plazo = a_fecha(row.get("tender_deadline"))
+        if etapa in _ESTADOS_CON_PLAZO and plazo is not None and plazo < corte:
+            plazo_vencido += 1
+            continue
         usadas[etapa] = probabilidad
-        importe = row.get("tender_importe")
+        ofertado = row.get("offer_price_eur")
+        importe = ofertado if ofertado is not None else row.get("tender_importe")
         if importe is None:
             sin_importe += 1
             continue
+        con_importe += 1
+        con_oferta += ofertado is not None
         aporte = float(importe) * probabilidad / 100
         valor += aporte
         prevista = estimar_adjudicacion(
@@ -783,7 +862,15 @@ def _valor_ponderado(
         if trimestre is not None:
             prevision[trimestre] = round(prevision.get(trimestre, 0.0) + aporte, 2)
 
-    return round(valor, 2), dict(sorted(prevision.items())), sin_importe, usadas
+    return PipelinePonderado(
+        valor=round(valor, 2),
+        prevision=dict(sorted(prevision.items())),
+        con_importe=con_importe,
+        con_oferta=con_oferta,
+        sin_importe=sin_importe,
+        plazo_vencido=plazo_vencido,
+        probabilidades=usadas,
+    )
 
 
 def get_metrics(
@@ -803,7 +890,9 @@ def get_metrics(
         )
         won = sum(1 for row in rows if row["outcome"] == "won")
         lost = sum(1 for row in rows if row["outcome"] == "lost")
-        resolved = won + lost
+        desiertas = sum(1 for row in rows if sin_adjudicatario(row))
+        resolved = won + lost - desiertas
+        hoy = hoy_peninsular()
         decision_hours = [
             hours
             for row in rows
@@ -823,7 +912,7 @@ def get_metrics(
         except Exception as exc:
             log.warning("pursuit_metrics_settings_error", error=str(exc)[:200])
             ajustes = OrganizationSettings()
-        valor, prevision, sin_importe, probabilidades = _valor_ponderado(rows, ajustes)
+        pipeline = _valor_ponderado(rows, ajustes, hoy)
 
         return PursuitMetrics(
             organization_id=resolved_id,
@@ -833,6 +922,7 @@ def get_metrics(
             pursuits_submitted=sum(1 for row in rows if row.get("submitted_at") is not None),
             pursuits_won=won,
             pursuits_lost=lost,
+            pursuits_desiertas=desiertas,
             win_rate=(won / resolved) if resolved else None,
             awarded_amount_eur=sum(
                 float(row["awarded_amount_eur"] or 0) for row in rows if row["outcome"] == "won"
@@ -846,11 +936,12 @@ def get_metrics(
             perdidas_por_motivo=_perdidas_por_motivo(rows),
             perdidas_n_minimo=MINIMO_PERDIDAS_POR_MOTIVO,
             retiradas_por_motivo=_perdidas_por_motivo(rows, outcome="cancelled"),
-            pipeline_value_eur=valor,
-            probabilidades_etapa_usadas=probabilidades,
-            prevision_trimestral=prevision,
-            pipeline_sin_importe=sin_importe,
-            oportunidades_por_estado=_por_estado(rows, hoy_peninsular()),
+            pipeline_value_eur=pipeline.valor,
+            probabilidades_etapa_usadas=pipeline.probabilidades,
+            prevision_trimestral=pipeline.prevision,
+            pipeline_sin_importe=pipeline.sin_importe,
+            pipeline_plazo_vencido=pipeline.plazo_vencido,
+            oportunidades_por_estado=_por_estado(rows, hoy),
         )
 
 
@@ -887,7 +978,7 @@ def calcular_radar_quality(
             # nada que decir de ella (ADR-014).
             continue
         ganadas = sum(1 for row in propias if row.get("outcome") == "won")
-        perdidas = sum(1 for row in propias if row.get("outcome") == "lost")
+        perdidas = sum(1 for row in propias if es_perdida(row))
         resueltas = ganadas + perdidas
         # "Cerrada" incluye la retirada: dejó de consumir trabajo del equipo.
         # No entra en la precisión —una retirada no dice quién habría ganado—
@@ -1140,11 +1231,11 @@ def _validar_cierre(
 ) -> None:
     """Sella ``submitted_at``/``closed_at`` y valida coherencia de cierre."""
     if next_status == "submitted" and current.get("submitted_at") is None:
-        changes["submitted_at"] = now
+        changes.setdefault("submitted_at", now)
     if next_status in {"won", "lost"} and current.get("submitted_at") is None:
         raise PursuitValidationError("Ganar o perder exige una oferta presentada.")
     if next_status in _TERMINAL_OUTCOME and current.get("closed_at") is None:
-        changes["closed_at"] = now
+        changes.setdefault("closed_at", now)
 
     next_outcome = str(changes.get("outcome", current["outcome"]))
     expected_outcome = _TERMINAL_OUTCOME.get(next_status)
@@ -1155,12 +1246,68 @@ def _validar_cierre(
     _validar_justificacion_cierre(current, changes, next_outcome)
 
 
+#: Fecha que manda la persona → columna que sella el servicio.
+_FECHAS_REALES = {"fecha_presentacion": "submitted_at", "fecha_cierre": "closed_at"}
+
+
+def _dia(instante: object) -> date | None:
+    """Día peninsular de un instante guardado, que es el que se ve en la ficha."""
+    momento = _parse_iso_datetime(instante)
+    return hoy_peninsular(momento) if momento is not None else None
+
+
+def _aplicar_fechas_reales(
+    current: PursuitRow, changes: dict[str, object], fechas: Mapping[str, object]
+) -> None:
+    """Pone en ``changes`` las fechas que la persona corrige, si cambian el día.
+
+    Se guardan a mediodía UTC: el mismo día en la península en cualquier época
+    del año. Hoy es «ahora», para no sellar un instante que aún no ha llegado.
+    """
+    hoy = hoy_peninsular()
+    for campo, columna in _FECHAS_REALES.items():
+        fecha = fechas.get(campo)
+        if not isinstance(fecha, date) or fecha == _dia(current.get(columna)):
+            continue
+        if fecha > hoy:
+            raise PursuitValidationError(
+                "La fecha de presentación o de cierre no puede ser futura."
+            )
+        changes[columna] = now_utc_iso() if fecha == hoy else f"{fecha.isoformat()}T12:00:00+00:00"
+
+
+def _validar_fechas_reales(
+    current: PursuitRow, changes: Mapping[str, object], next_status: str
+) -> None:
+    """Sólo tiene fecha lo que ya pasó, y no se resuelve antes de presentar."""
+    presentada = changes.get("submitted_at", current.get("submitted_at"))
+    cerrada = changes.get("closed_at", current.get("closed_at"))
+    if (
+        "submitted_at" in changes
+        and next_status not in {"submitted", "won", "lost"}
+        and current.get("submitted_at") is None
+    ):
+        raise PursuitValidationError("Sólo una oferta presentada tiene fecha de presentación.")
+    if "closed_at" in changes and next_status not in _TERMINAL_OUTCOME:
+        raise PursuitValidationError("Sólo una oportunidad cerrada tiene fecha de cierre.")
+    dia_presentada, dia_cerrada = _dia(presentada), _dia(cerrada)
+    if (
+        {"submitted_at", "closed_at"} & changes.keys()
+        and dia_presentada is not None
+        and dia_cerrada is not None
+        and dia_cerrada < dia_presentada
+    ):
+        raise PursuitValidationError("El cierre no puede ser anterior a la presentación.")
+
+
 def _normalize_and_validate_update(
     current: PursuitRow,
     requested: dict[str, Any],
     organization_id: int,
 ) -> dict[str, Any]:
+    fechas = {campo: requested.pop(campo, None) for campo in _FECHAS_REALES}
     changes = _normalizar_patch_update(current, requested)
+    _aplicar_fechas_reales(current, changes, fechas)
     if not changes:
         return {}
 
@@ -1171,6 +1318,7 @@ def _normalize_and_validate_update(
     _sincronizar_status_y_outcome(changes)
     next_status, now = _validar_transicion_y_decision(current, changes)
     _validar_cierre(current, changes, next_status=next_status, now=now)
+    _validar_fechas_reales(current, changes, next_status)
     return changes
 
 

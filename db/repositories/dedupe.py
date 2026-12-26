@@ -67,6 +67,7 @@ from db.sql_fragments import (
     organo_normalizado_sql,
     param_instante_sql,
 )
+from shared.estados import ESTADOS_CERRADOS
 from shared.identidad_placsp import (
     CARPETA_EUSKADI_EN_URL_RE,
     FUENTE_AGREGADAS,
@@ -740,6 +741,26 @@ _MARCA_AUTOMATICA_VIGENTE = "d.status IN ('pending', 'confirmed') AND d.resolved
 #: gemelo SQL de ``services.dedupe._tapa_a_una_licitacion``.
 _TAPA_A_UNA_LICITACION = f"{anuncio_previo_sql('c')} = 1 AND {anuncio_previo_sql('dup')} = 0"
 
+
+def _familia_de_fuente_sql(alias: str) -> str:
+    """Gemelo de ``services.dedupe._familia_de_fuente``: PLACSP con sus dos etiquetas."""
+    return (
+        f"CASE WHEN {alias}.fuente = 'placsp' OR left({alias}.fuente, 5) = 'bulk_' "
+        f"THEN 'placsp' ELSE {alias}.fuente END"
+    )
+
+
+#: La marca de republicación esconde el relanzamiento en plazo detrás del expediente
+#: cerrado que sustituye, de la misma fuente. Gemelo SQL de
+#: ``services.dedupe._relanza_una_cerrada``, fechas incluidas: por día y la vacía
+#: como ausente.
+_RELANZA_UNA_CERRADA = (
+    "d.status = 'pending' AND dup.estado = 'PUB' AND dup.fuente <> 'ted' "
+    f"AND c.estado IN ({', '.join(repr(e) for e in ESTADOS_CERRADOS)}) "
+    f"AND {_familia_de_fuente_sql('dup')} = {_familia_de_fuente_sql('c')} "
+    "AND left(nullif(dup.fecha_publicacion, ''), 10) > left(nullif(c.fecha_publicacion, ''), 10)"
+)
+
 _JOIN_PAR = (
     "JOIN licitaciones c ON c.id_externo = d.canonical_id "
     "JOIN licitaciones dup ON dup.id_externo = d.licitacion_id "
@@ -789,12 +810,18 @@ def retirar_marcas_que_tapan_una_licitacion() -> int:
     detector vuelve a emparejar el par cuando el anuncio pase también a
     licitación; ``rejected`` lo impediría para siempre y el contrato contaría
     dos veces en las métricas. Una marca que decidió un humano no se toca.
+
+    También borra la ``pending`` de republicación que esconde un relanzamiento
+    en plazo detrás del expediente cerrado que sustituye (``_RELANZA_UNA_CERRADA``):
+    el 2026-12-26 eran tres, entre ellas la de Teguise, cuyo aviso TED quedaba
+    además sin poder emparejarse con la licitación viva.
     """
     with connect() as c:
         cur = c.execute(
             "DELETE FROM licitaciones_duplicados d USING licitaciones c, licitaciones dup "
             "WHERE c.id_externo = d.canonical_id AND dup.id_externo = d.licitacion_id "
-            f"AND {_MARCA_AUTOMATICA_VIGENTE} AND {_TAPA_A_UNA_LICITACION}"
+            f"AND {_MARCA_AUTOMATICA_VIGENTE} "
+            f"AND (({_TAPA_A_UNA_LICITACION}) OR ({_RELANZA_UNA_CERRADA}))"
         )
         return int(cur.rowcount or 0)
 

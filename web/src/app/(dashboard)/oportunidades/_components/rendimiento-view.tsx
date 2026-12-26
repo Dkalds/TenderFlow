@@ -12,6 +12,7 @@ import {
 } from "@/components/console/panel";
 import { RadarQualityTabla } from "@/components/pursuits/radar-quality";
 import type { PursuitMetrics } from "@/hooks/use-pursuits";
+import { perdidasAnteOtro } from "@/lib/motivos-perdida";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { useMetricasPeriodo } from "../_hooks/use-metricas-periodo";
 import {
@@ -130,8 +131,12 @@ export default function RendimientoView() {
         <StatCell
           label="Perdidas"
           loading={isPending}
-          value={data ? formatNumber(data.pursuits_lost) : EMPTY}
-          hint="Con resultado final conocido"
+          value={data ? formatNumber(perdidasAnteOtro(data)) : EMPTY}
+          hint={
+            data?.pursuits_desiertas
+              ? `Aparte, ${formatNumber(data.pursuits_desiertas)} desiertas o anuladas`
+              : "Con resultado final conocido"
+          }
         />
       </StatStrip>
 

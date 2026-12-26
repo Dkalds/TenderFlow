@@ -27,9 +27,12 @@ PursuitOutcome = Literal["pending", "won", "lost", "cancelled"]
 
 #: Filtro de plazo del tablero (`GET /pursuits?plazo=`): el de presentación del
 #: expediente, sobre oportunidades abiertas y sin presentar. `vencido` es «el
-#: día ya pasó»; `7d` y `30d`, «vence de hoy a dentro de N días», ambos
+#: día ya pasó»; `7d`, `14d` y `30d`, «vence de hoy a dentro de N días», ambos
 #: inclusive. Mismo criterio que `services/carga_equipo.py` en Dirección.
-PursuitPlazo = Literal["vencido", "7d", "30d"]
+PursuitPlazo = Literal["vencido", "7d", "14d", "30d"]
+#: Próxima acción de las que siguen sin presentar: nadie dijo qué toca, o lo que
+#: tocaba ya venció. Son los dos avisos de la carga del equipo en Dirección.
+PursuitFiltroAccion = Literal["sin_accion", "vencida"]
 
 #: Vocabulario de bandas del Radar, y **la declaración canónica de este
 #: enumerado**. Lo fija ``_band()`` en ``services/analytics/scoring.py``; la
@@ -263,6 +266,13 @@ class PursuitUpdate(BaseModel):
     outcome_reason_code: PursuitOutcomeReasonCode | PursuitWithdrawalReasonCode | None = None
     next_action: str | None = Field(default=None, max_length=300)
     next_action_due: date | None = None
+    #: Cuándo se presentó y cuándo se resolvió **de verdad**, para cuando se
+    #: registra después: Dirección cuenta los resultados por esta fecha, no por
+    #: el día en que alguien los apuntó. Sin ellas se sella el momento de la
+    #: petición; `null` equivale a no mandarlas. Sirven también para corregir
+    #: una ya cerrada.
+    fecha_presentacion: date | None = None
+    fecha_cierre: date | None = None
     #: La fila del acta que la persona confirma como la de su empresa. No toca
     #: ninguna columna de la oportunidad: se anota en el ledger
     #: (``fila_acta_confirmada``) y un PATCH que solo la lleva no sube la versión.
@@ -392,6 +402,9 @@ class PursuitAdjudicacionDetectada(BaseModel):
     adjudicatarios: list[PursuitAdjudicatario] = Field(default_factory=list)
     importe_total: float | None = Field(default=None, ge=0)
     n_ofertas: int | None = Field(default=None, ge=0)
+    #: La última fecha de adjudicación publicada (hay una por lote). Es la que
+    #: se propone como fecha de cierre; `None` si no se publicó o es futura.
+    fecha_adjudicacion: date | None = None
     #: Resultado que el sistema propone preseleccionar, cruzando los NIFs de
     #: ``organization_nifs`` con los de los adjudicatarios publicados (S2.1).
     #: ``None`` es «no lo sé» y no «no ganó»: sale así cuando la organización
@@ -543,6 +556,11 @@ class PursuitMetrics(BaseModel):
     pursuits_submitted: int = Field(ge=0)
     pursuits_won: int = Field(ge=0)
     pursuits_lost: int = Field(ge=0)
+    #: Campo ADITIVO. De ``pursuits_lost``, las que no ganó nadie (desiertas o
+    #: anuladas): no son una derrota y no entran en ``win_rate``, en la
+    #: precisión del Radar ni en ``perdidas_por_motivo``.
+    pursuits_desiertas: int = Field(default=0, ge=0)
+    #: Ganadas sobre ganadas + perdidas, sin las desiertas o anuladas.
     win_rate: float | None = Field(default=None, ge=0, le=1)
     awarded_amount_eur: float = Field(default=0, ge=0)
     median_decision_time_hours: float | None = Field(default=None, ge=0)
@@ -564,7 +582,8 @@ class PursuitMetrics(BaseModel):
     retiradas_por_motivo: list[PerdidaPorMotivo] = Field(default_factory=list)
     #: Campo ADITIVO (F4.1). Suma de importes por la probabilidad de su etapa.
     #: Aquí y en los tres campos de importe que siguen, la oportunidad abierta
-    #: por lote cuenta con el importe de su lote, no con el del expediente.
+    #: por lote cuenta con el importe de su lote, no con el del expediente. Con
+    #: precio ofertado, el importe es ese y no el de licitación.
     #: Sólo cuenta oportunidades **abiertas**: una ganada ya está en
     #: `awarded_amount_eur` y sumarla aquí la contaría dos veces.
     pipeline_value_eur: float = Field(default=0, ge=0)
@@ -580,6 +599,9 @@ class PursuitMetrics(BaseModel):
     #: importe ausente como cero: un pipeline que ignora en silencio la mitad
     #: de su cartera es peor que uno que dice cuánta no pudo valorar.
     pipeline_sin_importe: int = Field(default=0, ge=0)
+    #: Campo ADITIVO. Sin presentar y con el plazo ya pasado: no se pueden
+    #: ganar, así que tampoco entran en el valor ponderado.
+    pipeline_plazo_vencido: int = Field(default=0, ge=0)
     #: Campo ADITIVO. Reparto por estado **actual**, uno por cada valor de
     #: ``PursuitStatus`` y en su orden, con ceros incluidos: el Resumen pinta
     #: las fases del tablero sin contar oportunidades en el navegador. Sale de

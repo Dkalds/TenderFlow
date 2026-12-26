@@ -98,9 +98,30 @@ def test_el_peso_sale_solo_de_los_criterios_raiz_del_expediente() -> None:
     assert recalculo.peso_despues == 70.0
 
 
+# Lo que publica la Junta de Contratación Centralizada: dos pesos de plantilla y
+# la remisión al pliego. El XML real trae los dos con WeightNumeric 50.
+_PLANTILLA_FORMULAS = (
+    "Si existen criterios cuantificables automáticamente están definidos en el "
+    "documento de licitación, junto a su peso"
+)
+_PLANTILLA_JUICIO = (
+    "Si existen criterios de juicios de valor están definidos en el documento de "
+    "licitación, junto a su peso"
+)
+
+
 @pytest.mark.parametrize(
     "terminos",
     [
+        pytest.param(
+            _terminos(
+                _criterios(
+                    _criterio(_PLANTILLA_JUICIO, "50", tipo="SUBJ", subtipo="99"),
+                    _criterio(_PLANTILLA_FORMULAS, "50", tipo="OBJ", subtipo="2"),
+                )
+            ),
+            id="plantilla-que-remite-al-pliego",
+        ),
         pytest.param(
             _terminos(
                 _criterios(
@@ -162,6 +183,24 @@ def test_paridad_con_el_parser(terminos: str) -> None:
         c.es_precio for c in parseados
     ]
     assert recalculo.peso_despues == parse_peso_precio(entry)
+
+
+def test_un_peso_de_plantilla_no_es_un_peso_publicado() -> None:
+    plantilla = _entry(
+        terminos=_terminos(
+            _criterios(
+                _criterio(_PLANTILLA_JUICIO, "50", tipo="SUBJ", subtipo="99"),
+                _criterio(_PLANTILLA_FORMULAS, "50", tipo="OBJ", subtipo="2"),
+            )
+        )
+    )
+    solo_calidad = _entry(
+        terminos=_terminos(_criterios(_criterio("Memoria técnica", "100", tipo="SUBJ")))
+    )
+
+    assert parse_peso_precio(plantilla) is None
+    # El 0 de verdad (se adjudica solo por calidad) sigue siendo un dato.
+    assert parse_peso_precio(solo_calidad) == 0.0
 
 
 # ─── Contra Postgres ─────────────────────────────────────────────────────────
@@ -262,6 +301,45 @@ def test_un_peso_que_no_salio_de_las_filas_no_se_pisa(db: Any) -> None:
     assert (lote.pesos_reescritos, lote.desalineadas) == (0, 1)
     assert lote.cambios[0].peso == "desalineada"
     assert _estado("20/2026") == (50.0, [False, False, True])
+
+
+def _guardar_plantilla(id_externo: str, peso_precio_pct: float | None) -> None:
+    criterios = [
+        CriterioAdjudicacion(orden=i, descripcion=d, peso=50.0, tipo_codigo=t, subtipo_codigo=s)
+        for i, (d, t, s) in enumerate(
+            [(_PLANTILLA_JUICIO, "SUBJ", "99"), (_PLANTILLA_FORMULAS, "OBJ", "2")], start=1
+        )
+    ]
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo=id_externo,
+                titulo="Suministro de equipamiento de comunicaciones",
+                peso_precio_pct=peso_precio_pct,
+                condiciones=CondicionesCodice(criterios=criterios),
+            )
+        ]
+    )
+
+
+def test_una_plantilla_desalineada_no_deja_la_verificacion_en_rojo(db: Any) -> None:
+    """El 70 no salió de estas filas: no se pisa, y no es trabajo pendiente."""
+    _guardar_plantilla("087/2026", 70.0)
+
+    assert main(["--pausa", "0"]) == 0
+    assert _estado("087/2026") == (70.0, [False, False])
+    assert main(["--verificar", "--pausa", "0"]) == 0
+
+
+def test_el_peso_de_plantilla_pasa_de_cero_a_desconocido(db: Any) -> None:
+    """Un 0 aquí decía «el precio no puntúa» de contratos que no lo publican."""
+    _guardar_plantilla("087/2026", 0.0)
+
+    assert main(["--verificar", "--pausa", "0"]) == 1
+    assert main(["--pausa", "0"]) == 0
+    assert _estado("087/2026") == (None, [False, False])
+    # Las marcas no cambian, así que la idempotencia la da la columna.
+    assert main(["--verificar", "--pausa", "0"]) == 0
 
 
 def test_recorre_por_lotes_y_reanuda_desde_la_ultima_clave(db: Any) -> None:

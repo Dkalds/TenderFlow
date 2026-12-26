@@ -168,6 +168,20 @@ def test_adjudicacion_con_importes_informados_los_conserva() -> None:
     assert adj.oferta_maxima == 55000.0
 
 
+@pytest.mark.parametrize(
+    ("publicada", "guardada"), [("0025-07-18", None), ("2025-07-18", "2025-07-18")]
+)
+def test_adjudicacion_con_anio_imposible_queda_sin_fecha(
+    publicada: str, guardada: str | None
+) -> None:
+    """«0025-07-18» es real (una prórroga de 2025) y tumbaba el perfil de la empresa."""
+    resultado = _tender_result(importe="1", pagable="1", minima="1", maxima="1").replace(
+        "<cac:TenderResult>", f"<cac:TenderResult><cbc:AwardDate>{publicada}</cbc:AwardDate>"
+    )
+    [adj] = parse_adjudicaciones(_entry(cfs_extra=resultado), "NI-001")
+    assert adj.fecha_adjudicacion == guardada
+
+
 def test_garantia_a_cero_queda_sin_porcentaje_ni_importe() -> None:
     terms = (
         "<cac:TenderingTerms>"

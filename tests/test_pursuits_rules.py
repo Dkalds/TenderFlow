@@ -9,7 +9,7 @@ acumula datos que ninguna métrica puede interpretar después.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -26,6 +26,7 @@ from services.pursuits import (
     get_pursuit,
     update_pursuit,
 )
+from shared.dates import hoy_peninsular
 from shared.dto import PursuitCreate, PursuitUpdate
 
 
@@ -651,3 +652,78 @@ def test_the_jump_does_not_reach_past_preparing(tmp_db):
             PursuitUpdate(status="submitted", decision="go", decision_reason="Encaje"),
             organization_id=organization_id,
         )
+
+
+# ── Fechas reales de presentación y cierre ───────────────────────────────
+
+
+def _hace(dias: int) -> date:
+    return hoy_peninsular() - timedelta(days=dias)
+
+
+def test_a_result_recorded_late_counts_on_the_day_it_happened(tmp_db):
+    """CU-24: registrarla hoy no la mete en el trimestre de hoy."""
+    db_mod, _ = tmp_db
+    owner, organization_id = _org(db_mod)
+    pursuit_id = _open(owner, organization_id)
+    _advance(
+        owner,
+        organization_id,
+        pursuit_id,
+        status="preparing",
+        decision="go",
+        decision_reason="Encaje",
+    )
+    _advance(owner, organization_id, pursuit_id, status="submitted", fecha_presentacion=_hace(300))
+    _advance(
+        owner,
+        organization_id,
+        pursuit_id,
+        status="won",
+        awarded_amount_eur=900,
+        fecha_cierre=_hace(200),
+    )
+
+    detail = get_pursuit(owner, pursuit_id, organization_id=organization_id)
+    assert hoy_peninsular(detail.submitted_at) == _hace(300)
+    assert hoy_peninsular(detail.closed_at) == _hace(200)
+
+    # Y se corrige después de cerrada, dejando rastro de qué cambió.
+    _advance(owner, organization_id, pursuit_id, fecha_cierre=_hace(100))
+    detail = get_pursuit(owner, pursuit_id, organization_id=organization_id)
+    assert hoy_peninsular(detail.closed_at) == _hace(100)
+    cambio = detail.events[-1].payload["changes"]["closed_at"]
+    assert cambio["from"].startswith(_hace(200).isoformat())
+    assert cambio["to"].startswith(_hace(100).isoformat())
+
+
+@pytest.mark.parametrize(
+    ("fields", "motivo"),
+    [
+        ({"fecha_cierre": -1}, "futura"),
+        ({"fecha_cierre": 400}, "anterior a la presentación"),
+        ({"fecha_presentacion": -1}, "futura"),
+    ],
+)
+def test_impossible_dates_are_rejected(tmp_db, fields, motivo):
+    db_mod, _ = tmp_db
+    owner, organization_id = _org(db_mod)
+    pursuit_id = _open(owner, organization_id)
+    _reach_submitted(owner, organization_id, pursuit_id)
+    _advance(owner, organization_id, pursuit_id, status="won", awarded_amount_eur=900)
+
+    with pytest.raises(PursuitValidationError, match=motivo):
+        _advance(
+            owner, organization_id, pursuit_id, **{campo: _hace(d) for campo, d in fields.items()}
+        )
+
+
+def test_an_open_pursuit_has_no_closing_or_submission_date(tmp_db):
+    db_mod, _ = tmp_db
+    owner, organization_id = _org(db_mod)
+    pursuit_id = _open(owner, organization_id)
+
+    with pytest.raises(PursuitValidationError, match="oportunidad cerrada"):
+        _advance(owner, organization_id, pursuit_id, fecha_cierre=_hace(3))
+    with pytest.raises(PursuitValidationError, match="oferta presentada"):
+        _advance(owner, organization_id, pursuit_id, fecha_presentacion=_hace(3))

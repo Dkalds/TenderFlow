@@ -132,6 +132,34 @@ describe("PursuitEditor — solo lo que la fase admite", () => {
     expect(screen.getByText(/la decisión es GO\. Para abandonarla, retírala\./)).toBeInTheDocument();
   });
 
+  it("cerrada, deja corregir cuándo se resolvió y manda solo esa fecha", async () => {
+    render(
+      <PursuitEditor
+        pursuit={{
+          ...basePursuit,
+          status: "won",
+          decision: "go",
+          outcome: "won",
+          submitted_at: "2026-05-04T10:00:00Z",
+          closed_at: "2026-07-30T10:00:00Z",
+        }}
+        decisiones={["go"]}
+      />,
+    );
+    const cierre = screen.getByLabelText("Resuelta el");
+    expect(cierre).toHaveValue("2026-07-30");
+
+    fireEvent.change(cierre, { target: { value: "2026-04-01" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(/antes de presentarla/);
+
+    fireEvent.change(cierre, { target: { value: "2026-06-15" } });
+    fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
+    await vi.waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ fecha_cierre: "2026-06-15" })),
+    );
+    expect(mutateAsync.mock.calls[0][0]).not.toHaveProperty("fecha_presentacion");
+  });
+
   it("cerrada, enseña el resultado fijo y deja completar el cierre", () => {
     render(
       <PursuitEditor

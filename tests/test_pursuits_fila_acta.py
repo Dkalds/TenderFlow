@@ -236,6 +236,35 @@ def test_repetir_el_patch_con_la_misma_clave_no_anota_otra_fila(client, api_db):
     assert tipos.count("pursuit.updated") == 1
 
 
+def test_con_lote_la_fecha_publicada_es_la_de_ese_lote(client, api_db):
+    sembrar_licitacion("EXP-ESC-LOTES", "Con dos lotes")
+    sesion = abrir_sesion("fila-lotes@example.com", client)
+    pursuit_id = _abrir_oportunidad(sesion, "EXP-ESC-LOTES")
+    with connect() as c:
+        for numero, fecha in (("1", "2026-03-01"), ("2", "2026-06-15")):
+            lote_id = c.execute(
+                "INSERT INTO lotes (licitacion_id, numero, titulo, fecha_extraccion) "
+                "VALUES (%s, %s, %s, %s) RETURNING id",
+                ("EXP-ESC-LOTES", numero, f"Lote {numero}", _AHORA),
+            ).fetchone()[0]
+            c.execute(
+                "INSERT INTO adjudicaciones "
+                "(licitacion_id, lote_id, nombre, fecha_adjudicacion, fecha_extraccion) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                ("EXP-ESC-LOTES", lote_id, _ASAP, fecha, _AHORA),
+            )
+
+    def fecha_publicada() -> str:
+        cuerpo = sesion.get(f"/pursuits/{pursuit_id}").json()
+        return cuerpo["adjudicacion"]["fecha_adjudicacion"]
+
+    # Del expediente entero, la última; de un lote, la suya.
+    assert fecha_publicada() == "2026-06-15"
+    with connect() as c:
+        c.execute("UPDATE pursuits SET lote_numero = '1' WHERE id = %s", (pursuit_id,))
+    assert fecha_publicada() == "2026-03-01"
+
+
 def test_la_ficha_distingue_acta_sin_leer_de_expediente_sin_acta(client, api_db):
     sembrar_licitacion("EXP-ESC-ACTA-PENDIENTE", "Con acta, sin leer")
     sembrar_licitacion("EXP-ESC-SIN-ACTA", "Sin acta")

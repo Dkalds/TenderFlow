@@ -21,6 +21,7 @@ vi.mock("@/hooks/use-organization", () => ({
   organizacionResuelta: (id: unknown) => id !== undefined,
 }));
 
+import { hydrateWeights } from "../../_lib/pesos";
 import { cuerpoDePerfil, usePerfilScoring, type PerfilValores } from "../use-perfil-scoring";
 
 const PERFIL: Schemas["UserProfileOut"] = {
@@ -32,6 +33,7 @@ const PERFIL: Schemas["UserProfileOut"] = {
   inherited: false,
   organization_id: 5,
   visibility: "organization",
+  updated_at: "2026-09-06T16:57:21+00:00",
 };
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -61,7 +63,7 @@ afterEach(() => {
 
 describe("cuerpoDePerfil", () => {
   const base: PerfilValores = {
-    weights: { importe: 20, plazo: 15, competencia: 20, margen: 20, afinidad: 15, senal_tecnica: 10 },
+    weights: { importe: 30, plazo: 5, competencia: 20, margen: 20, afinidad: 15, senal_tecnica: 10 },
     afinidad_keywords: [],
     cpvs: [],
     importe_min: "",
@@ -83,6 +85,14 @@ describe("cuerpoDePerfil", () => {
     expect(cuerpoDePerfil(base, null).weights).toEqual(base.weights);
     expect(cuerpoDePerfil({ ...base, weights: { ...base.weights, importe: 21 } }, null).weights).toBeNull();
   });
+
+  it("los pesos globales no se guardan como propios: el perfil sigue a los que haya", () => {
+    const globales = hydrateWeights(null);
+    expect(cuerpoDePerfil({ ...base, weights: globales }, null).weights).toBeNull();
+    // Apagar la penalización sí es una elección propia, aunque el 100 no cambie.
+    const sinPenalizar = { ...globales, organo_anula_frecuente: 0 };
+    expect(cuerpoDePerfil({ ...base, weights: sinPenalizar }, null).weights).toEqual(sinPenalizar);
+  });
 });
 
 describe("usePerfilScoring", () => {
@@ -103,6 +113,17 @@ describe("usePerfilScoring", () => {
     const { result } = montar();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(result.current.isLoading).toBe(true);
+  });
+
+  it("un perfil guardado con todo a null existe; uno que no está guardado, no", async () => {
+    responder({ inherited: false, visibility: "private", updated_at: PERFIL.updated_at });
+    const guardado = montar();
+    await waitFor(() => expect(guardado.result.current.hasProfile).toBe(true));
+
+    responder({ inherited: false, visibility: "private" });
+    const sinGuardar = montar();
+    await waitFor(() => expect(sinGuardar.result.current.data).toBeDefined());
+    expect(sinGuardar.result.current.hasProfile).toBe(false);
   });
 
   it("un perfil heredado se edita como propio y privado", async () => {

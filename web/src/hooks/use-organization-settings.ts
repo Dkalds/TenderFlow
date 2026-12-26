@@ -60,7 +60,15 @@ export function useUpdateOrganizationSettings(organizationId: OrganizacionActiva
   const queryClient = useQueryClient();
   return useMutation({
     meta: { errorTitle: "No se pudo guardar la configuración de la organización" },
-    mutationFn: async (cambio: Partial<OrganizationSettings>) => {
+    /**
+     * `cambio` puede ser una función de lo guardado, para la clave que se
+     * completa en vez de sustituirse entera (una probabilidad de cinco).
+     */
+    mutationFn: async (
+      cambio:
+        | Partial<OrganizationSettings>
+        | ((guardados: OrganizationSettingsOut) => Partial<OrganizationSettings>),
+    ) => {
       const url = `/api/v1/organizations/${organizationId}/settings`;
       // Lo guardado sale de la caché de la pantalla; si no está (nadie la ha
       // pintado), se pide: sin ello el PUT borraría lo que no se ve.
@@ -68,7 +76,7 @@ export function useUpdateOrganizationSettings(organizationId: OrganizacionActiva
         queryClient.getQueryData<OrganizationSettingsOut>(
           organizationSettingsKeys.detail(organizationId),
         ) ?? (await fetchWithAuth<OrganizationSettingsOut>(url));
-      return apiMutate<OrganizationSettingsOut>("PUT", url, cuerpoDeAjustes(guardados, cambio));
+      return apiMutate<OrganizationSettingsOut>("PUT", url, cuerpoDeAjustes(guardados, typeof cambio === "function" ? cambio(guardados) : cambio));
     },
     onSuccess: (settings) => {
       queryClient.setQueryData(organizationSettingsKeys.detail(organizationId), settings);
@@ -79,6 +87,8 @@ export function useUpdateOrganizationSettings(organizationId: OrganizacionActiva
         queryClient.invalidateQueries({ queryKey: organizationKeys.all }),
         queryClient.invalidateQueries({ queryKey: radarKeys.scoring }),
         queryClient.invalidateQueries({ queryKey: pursuitKeys.metrics }),
+        // El objetivo anual y las probabilidades se leen en Dirección.
+        queryClient.invalidateQueries({ queryKey: pursuitKeys.direccionTodos }),
       ]);
     },
   });

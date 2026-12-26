@@ -524,6 +524,9 @@ class FilaAdjudicacionPropiaReferencia(TypedDict):
     fecha_adjudicacion: str
     importe_adjudicado: float | None
     tecnologia: str | None
+    #: Del conjunto entero, no de la página: van repetidos en cada fila.
+    total_expedientes: int
+    total_importe: float | None
 
 
 def adjudicaciones_propias_desde(
@@ -557,7 +560,9 @@ def adjudicaciones_propias_desde(
         "SELECT p.licitacion_id, "
         "       COALESCE(o.nombre_canonico, l.organo_contratacion) AS organo, "
         "       MIN(p.fecha) AS fecha_adjudicacion, SUM(p.importe) AS importe_adjudicado, "
-        "       NULLIF(split_part(replace(COALESCE(l.tecnologia, ''), ' ', ''), ',', 1), '') AS tecnologia "
+        "       NULLIF(split_part(replace(COALESCE(l.tecnologia, ''), ' ', ''), ',', 1), '') AS tecnologia, "
+        "       COUNT(*) OVER () AS total_expedientes, "
+        "       SUM(SUM(p.importe)) OVER () AS total_importe "
         "FROM por_lote p "
         "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
         "LEFT JOIN organos o ON o.organo_id = l.organo_id "

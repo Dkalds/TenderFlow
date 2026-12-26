@@ -2,12 +2,19 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { SpaceShell, useSpaceView } from "@/components/layout/space-shell";
 import { VistaEsqueleto } from "@/components/layout/space-shell-esqueleto";
 import { CONSOLE_SPACES } from "@/lib/console-spaces";
 import { TableroFiltros } from "./_components/tablero-filtros";
 import TableroView from "./_components/tablero-view";
-import { FILTROS_VACIOS, type FiltrosTablero } from "./_lib/filtros-tablero";
+import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
+import {
+  escribirFiltros,
+  FILTROS_VACIOS,
+  filtrosDeUrl,
+  type FiltrosTablero,
+} from "./_lib/filtros-tablero";
 
 /**
  * Oportunidades — el espacio de ejecución, con las tres preguntas sobre las
@@ -26,10 +33,12 @@ import { FILTROS_VACIOS, type FiltrosTablero } from "./_lib/filtros-tablero";
  * viejos los reenvía aquella página. Se cargan bajo demanda, como en Mercado:
  * quien entra al tablero no paga las tablas de la cartera.
  *
- * Los filtros del tablero (texto, etiqueta, responsable y plazo) son estado de
- * esta página y no del tablero porque sus controles van en la cabecera del
- * espacio (`actions`), que sólo se monta en esa vista. Un `useState` sin
- * efectos no cuesta nada en las otras dos; lo que sí cuesta —las consultas, ya
+ * Los filtros del tablero son de esta página y no del tablero porque sus
+ * controles van en la cabecera del espacio (`actions`), que sólo se monta en esa
+ * vista. Etiqueta, responsable, plazo y próxima acción viven en la URL, sin
+ * navegar (`lib/url-superficial.ts`): así Dirección › Carga abre las
+ * oportunidades que cuenta cada cifra. El texto se queda en el estado: escribir
+ * la URL en cada tecla no aporta nada. Lo que sí cuesta —las consultas, ya
  * filtradas en servidor— vive en `TableroView`, que sólo se monta cuando el
  * tablero es la vista activa.
  */
@@ -47,11 +56,13 @@ const SPACE = CONSOLE_SPACES.find((space) => space.key === "oportunidades")!;
 
 export default function OportunidadesPage() {
   const { view, setView } = useSpaceView(SPACE);
-  const [filtros, setFiltros] = React.useState<FiltrosTablero>(FILTROS_VACIOS);
-  const cambiarFiltros = React.useCallback(
-    (cambio: Partial<FiltrosTablero>) => setFiltros((actuales) => ({ ...actuales, ...cambio })),
-    [],
-  );
+  const params = useSearchParams();
+  const [q, setQ] = React.useState("");
+  const filtros: FiltrosTablero = { ...filtrosDeUrl(params), q };
+  const cambiarFiltros = React.useCallback(({ q: texto, ...enUrl }: Partial<FiltrosTablero>) => {
+    if (texto !== undefined) setQ(texto);
+    reemplazarQuery(escribirFiltros(queryActual(), enUrl));
+  }, []);
 
   // `useSpaceView` ya cae a la primera vista (`tablero`) ante un `?vista=`
   // desconocido; el `?? null` es sólo para que el tablero sea también el
@@ -73,7 +84,7 @@ export default function OportunidadesPage() {
       // su propio scroll. Cartera y Rendimiento son paneles normales.
       bleed={esTablero}
     >
-      {View ? <View /> : <TableroView filtros={filtros} onLimpiar={() => setFiltros(FILTROS_VACIOS)} />}
+      {View ? <View /> : <TableroView filtros={filtros} onLimpiar={() => cambiarFiltros(FILTROS_VACIOS)} />}
     </SpaceShell>
   );
 }

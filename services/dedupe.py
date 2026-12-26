@@ -75,7 +75,7 @@ from observability.logging import get_logger
 from observability.runtime_metrics import dedupe_marked_total, dedupe_match_rate
 from services.normalization import normalize_company
 from shared.cpv import cpv4 as _cpv4
-from shared.estados import ESTADOS_PRE_LICITACION
+from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import (
     FUENTE_AGREGADAS,
     FUENTE_CONSULTAS,
@@ -347,6 +347,46 @@ def _tapa_a_una_licitacion(canonica: Mapping[str, object], duplicada: Mapping[st
     return _anuncia(canonica) and not _anuncia(duplicada)
 
 
+def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str, object]) -> bool:
+    """La duplicada, en plazo y publicada después, relanza la canónica ya cerrada.
+
+    Teguise resolvió ``2026/6486`` y lo volvió a licitar como ``2026/7738``, con el
+    mismo título e importe: la marca de republicación escondía la licitación viva
+    detrás de la cerrada. Como :func:`_tapa_a_una_licitacion`, decide **si** se
+    escribe la marca, no cuál es la canónica.
+
+    Solo dentro de la misma fuente (PLACSP con ``bulk_*``): una copia de otra
+    fuente trae su propia fecha, posterior, y un estado que no siempre se
+    refresca (TED lo deja en ``PUB``, el RSS autonómico lo lee una vez), así
+    que pasaría por relanzamiento. Las fechas se comparan por día, con la
+    vacía como ausente. Gemelo de ``_RELANZA_UNA_CERRADA`` en
+    :mod:`db.repositories.dedupe`.
+
+    shortcut: la proyección pública (``fila_canonica_sql``) colapsa el mismo
+    órgano, CPV4, mes y título sin mirar el estado, así que si las dos caen en
+    el mismo mes el sitemap y los hubs siguen enseñando la cerrada; subirlo con
+    un criterio de estado en ``_criterios_canonicos_sql``, que pide una revisión
+    que reconstruya la vista de canónicas.
+    """
+    fecha_dup = str(duplicada.get("fecha_publicacion") or "")[:10]
+    fecha_can = str(canonica.get("fecha_publicacion") or "")[:10]
+    return (
+        duplicada.get("estado") == "PUB"
+        and duplicada.get("fuente") != FUENTE_TED
+        and canonica.get("estado") in ESTADOS_CERRADOS
+        and _familia_de_fuente(duplicada.get("fuente"))
+        == _familia_de_fuente(canonica.get("fuente"))
+        and bool(fecha_can)
+        and fecha_dup > fecha_can
+    )
+
+
+def _familia_de_fuente(fuente: object) -> str:
+    """``placsp`` para PLACSP con sus dos etiquetas (:func:`_es_placsp`); si no, la fuente."""
+    valor = str(fuente or "")
+    return "placsp" if _es_placsp(valor) else valor
+
+
 def retirar_marcas_que_tapan() -> int:
     """Borra las marcas automáticas que esconden una licitación detrás de su anuncio.
 
@@ -566,7 +606,9 @@ def detect_republicaciones(*, fuente: str, sin_cursor_desde: str = "") -> Dedupe
         grupo = [
             g
             for g in por_clave.get(clave, [])
-            if _es_consulta(g) == _es_consulta(row) and not _tapa_a_una_licitacion(g, row)
+            if _es_consulta(g) == _es_consulta(row)
+            and not _tapa_a_una_licitacion(g, row)
+            and not _relanza_una_cerrada(g, row)
         ]
         # Se compara contra el grupo *menos la propia fila*, y no con
         # `len(grupo) < 2`: la fila nueva puede no ser publicable y por tanto no

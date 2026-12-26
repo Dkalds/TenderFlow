@@ -25,6 +25,7 @@ from db.repositories.ml_dataset import (
     TRAIN_POPULATION_SAP,
     poblacion_clasificador_sql,
 )
+from db.sql_fragments import UNIVERSO_NEGATIVOS_SEMBRADOS
 from scripts.audit_domain_truth import (
     MAX_PCT_ML_PROBA_ALTA,
     UMBRAL_ML_PROBA_ALTA,
@@ -43,12 +44,12 @@ class TestPredicadoDePoblacion:
         for universo in POBLACION_SAP_UNIVERSOS:
             assert f"'{universo}'" in sql
 
-    def test_las_filas_sin_universo_cuentan_como_technology_observed(self) -> None:
-        """Los negativos de ``seed_negatives`` se insertan sin universo.
+    def test_incluye_los_negativos_sembrados(self) -> None:
+        """Sin ellos el dataset perdería la clase negativa que se siembra para tenerla."""
+        assert f"'{UNIVERSO_NEGATIVOS_SEMBRADOS}'" in poblacion_clasificador_sql()
 
-        Si el ``COALESCE`` no estuviera, el dataset perdería exactamente los
-        ejemplos negativos que el entrenamiento necesita para tener dos clases.
-        """
+    def test_las_filas_sin_universo_cuentan_como_technology_observed(self) -> None:
+        """El legado del radar no tiene universo, y su linaje era el filtro histórico."""
         assert "COALESCE(l.analysis_universe, 'technology_observed')" in (
             poblacion_clasificador_sql()
         )

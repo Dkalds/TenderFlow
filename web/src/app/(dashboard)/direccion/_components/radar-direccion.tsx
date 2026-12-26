@@ -19,11 +19,19 @@ import { formatNumber } from "@/lib/utils";
 
 type Cuadro = Schemas["CuadroDireccion"];
 
-function Veredicto({ ordena }: { ordena: boolean | null | undefined }) {
+function Veredicto({
+  ordena,
+  bandasConBase,
+}: {
+  ordena: boolean | null | undefined;
+  bandasConBase: number;
+}) {
   if (ordena == null) {
     return (
       <p className="mb-3 text-tf-meta text-muted-foreground">
-        Para ver la escalera hacen falta al menos dos bandas con base.
+        {bandasConBase < 2
+          ? "Para ver la escalera hacen falta al menos dos bandas con base."
+          : "Todavía no se sabe: con estos cierres, la diferencia entre bandas puede ser azar."}
       </p>
     );
   }
@@ -48,7 +56,10 @@ export function RadarDireccion({ cuadro }: { cuadro: Cuadro }) {
         <SinBandaSellada />
       ) : (
         <>
-          <Veredicto ordena={cuadro.radar_ordena_bien} />
+          <Veredicto
+            ordena={cuadro.radar_ordena_bien}
+            bandasConBase={bandas.filter((banda) => banda.suficiente).length}
+          />
           <ul className="space-y-1.5" aria-label="Precisión por banda">
             {bandas.map((banda) => (
               <li key={banda.banda} className="grid grid-cols-[5.5rem_1fr_7.5rem] items-center gap-3">

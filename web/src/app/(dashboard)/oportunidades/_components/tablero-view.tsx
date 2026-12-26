@@ -18,7 +18,7 @@ import { formatNumber } from "@/lib/utils";
  * sólo importado así: un `dynamic` que se renderiza siempre carga igual.
  */
 const DialogoCierre = dynamic(
-  () => import("./dialogo-cierre").then((modulo) => modulo.DialogoCierre),
+  () => import("./dialogo-cierre").then((modulo) => modulo.DialogoCierreTablero),
   { ssr: false },
 );
 import { TableroColumna } from "./tablero-columna";
@@ -117,7 +117,7 @@ export default function TableroView({
           <div className="grid flex-1 place-items-center p-10">
             <PanelEmpty
               title="Ninguna oportunidad con estos filtros"
-              hint="Prueba con otro plazo, otra etiqueta u otro responsable, o quita los filtros."
+              hint="Prueba con otro plazo, otra acción, otra etiqueta u otro responsable, o quita los filtros."
               action={
                 <Button type="button" size="sm" variant="outline" onClick={onLimpiar}>
                   Quitar filtros
@@ -201,7 +201,13 @@ function AvisoDelTablero({
       {hayFiltros(filtros)
         ? `${formatNumber(total)} ${total === 1 ? "oportunidad casa" : "oportunidades casan"} con los filtros; la tira de arriba es de toda la organización.`
         : `Hay ${formatNumber(total)} oportunidades.`}
-      {filtros.plazo !== "todos" && " El plazo solo cuenta las abiertas sin presentar."}
+      {filtros.plazo !== "todos" && filtros.accion !== "todas"
+        ? " El plazo y la acción solo cuentan las abiertas sin presentar."
+        : filtros.plazo !== "todos"
+          ? " El plazo solo cuenta las abiertas sin presentar."
+          : filtros.accion !== "todas"
+            ? " La próxima acción solo cuenta las abiertas sin presentar."
+            : null}
       {parcial && ` Se ven las ${formatNumber(cargadas)} con actividad más reciente: acota con los filtros para ver el resto.`}
     </Aviso>
   );

@@ -31,6 +31,8 @@ const METRICS: PursuitMetrics = {
   pipeline_value_eur: 0,
   pursuits_identified: 10,
   pursuits_lost: 3,
+  pursuits_desiertas: 0,
+  pipeline_plazo_vencido: 0,
   pursuits_submitted: 4,
   pursuits_won: 1,
   unidad_de_conteo: "oportunidad",
@@ -71,6 +73,8 @@ describe("F3.1 — motivos de pérdida", () => {
 
   it("por debajo del mínimo dice cuántas hay en vez de pintar porcentajes", () => {
     expect(repartoPerdidas(METRICS)).toEqual({ estado: "insuficiente", perdidas: 3, minimo: 5 });
+    // Las que no ganó nadie van dentro de `pursuits_lost`, pero no son pérdidas.
+    expect(repartoPerdidas({ ...METRICS, pursuits_desiertas: 2 })).toMatchObject({ perdidas: 1 });
     const filas = [{ motivo: "precio", n: 4, pct: 0.8 }, { motivo: "sin_codificar", n: 1, pct: 0.2 }];
     expect(repartoPerdidas({ ...METRICS, perdidas_por_motivo: filas })).toEqual({
       estado: "publicable",

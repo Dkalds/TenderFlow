@@ -10,7 +10,9 @@ que cada anuncio se re-ingiera.
 
 Medido en producción el 2026-10-18, antes del primer pase: 283 licitaciones con
 algún ``es_precio`` distinto (390 criterios) y 247 con ``peso_precio_pct``
-distinto.
+distinto. Desde el 2026-12-26 el mismo pase deja en ``NULL`` el peso 0 que salía
+de una plantilla que remite al pliego (``scraper.codice_parser.peso_publicado``):
+2.324 licitaciones, todas de la Junta de Contratación Centralizada.
 
 Recalcula desde ``licitacion_criterios_adjudicacion``, sin leer el feed: la
 regla solo necesita tipo, subtipo, descripción, peso, padre y lote, y todo eso
@@ -27,9 +29,9 @@ regla.
 nueva. Antes, cada ingesta volvería a escribir las marcas viejas en lo que
 toque, y habría que repetir el pase.
 
-**Fuera de alcance.** ``ml_proba`` usa ``peso_precio_pct`` como feature: las
-licitaciones corregidas conservan la probabilidad calculada con el peso viejo
-hasta el siguiente scoring.
+**Fuera de alcance.** El modelo de baja usa ``peso_precio_pct`` como feature: la
+predicción de una licitación corregida cambia en el siguiente scoring, y el
+modelo aprende del dato corregido en el siguiente reentrenamiento.
 
 Uso::
 
@@ -55,7 +57,11 @@ from db.criterios_precio import (
     recalcular_lote,
 )
 from observability.logging import get_logger
-from scraper.codice_parser import criterio_es_precio, peso_precio_de_criterios
+from scraper.codice_parser import (
+    criterio_es_precio,
+    peso_precio_de_criterios,
+    peso_publicado,
+)
 
 log = get_logger(__name__)
 
@@ -76,7 +82,9 @@ def recalcular(lic: CriteriosDeLicitacion) -> Recalculo:
     return Recalculo(
         es_precio=nuevas,
         peso_antes=peso_precio_de_criterios((c.peso, c.es_precio) for c in raiz),
-        peso_despues=peso_precio_de_criterios((c.peso, nuevas[c.id]) for c in raiz),
+        peso_despues=peso_precio_de_criterios(
+            (peso_publicado(c.peso, c.descripcion), nuevas[c.id]) for c in raiz
+        ),
     )
 
 
@@ -190,7 +198,8 @@ def main(argv: list[str] | None = None) -> int:
         desalineadas=desalineadas,
     )
     if args.verificar:
-        return 1 if cambiadas else 0
+        # Las desalineadas no cuentan: ningún pase las cambia.
+        return 1 if criterios or pesos else 0
     return 0
 
 

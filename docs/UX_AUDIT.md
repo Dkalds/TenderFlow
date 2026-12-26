@@ -825,8 +825,9 @@ endpoints). Se queda en **Rendimiento** y Dirección enlaza allí:
   («Reparto por trimestre en Rendimiento») va sin `periodo`, así que aterriza
   en el mismo universo de oportunidades abiertas.
 - Dirección › Resultado se reordena sin el panel «Lo que viene»: las cifras,
-  dónde ganamos, por qué perdemos junto a si el Radar ordena bien, y lo que
-  falta por registrar. Sin base en el histórico, la tarjeta del pipeline lleva
+  el objetivo del año, dónde ganamos, por qué perdemos y nos retiramos junto a
+  si aciertan el Radar y las probabilidades por etapa, y lo que falta por
+  registrar. Sin base en el histórico, la tarjeta del pipeline lleva
   el mismo enlace.
 - `prevision_trimestral` sigue viajando en `CuadroDireccion`: retirarlo es un
   cambio de contrato que esta pantalla no necesita para dejar de pintarlo.

@@ -156,6 +156,20 @@ describe("AdjudicacionDetectada", () => {
     });
   });
 
+  it("cierra con la fecha publicada de la adjudicación, y se puede corregir", () => {
+    const conFecha = {
+      ...base,
+      adjudicacion: { ...base.adjudicacion!, fecha_adjudicacion: "2026-08-20" },
+    } as Pursuit;
+    render(<AdjudicacionDetectada pursuit={conFecha} />);
+    const cierre = screen.getByLabelText("Resuelta el");
+    expect(cierre).toHaveValue("2026-08-20");
+    fireEvent.change(cierre, { target: { value: "2026-08-25" } });
+    fireEvent.click(screen.getByRole("button", { name: /Cerrar como ganada/ }));
+
+    expect(mutateAsync.mock.calls[0][0]).toMatchObject({ outcome: "won", fecha_cierre: "2026-08-25" });
+  });
+
   it("no manda el importe del contrato al cerrar como perdida", () => {
     render(<AdjudicacionDetectada pursuit={base} />);
     fireEvent.click(screen.getByRole("button", { name: /Cerrar como perdida/ }));
