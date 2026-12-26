@@ -397,6 +397,22 @@ def _send_smtp(
     )
 
 
+def _abrir_ventanas(locks: _CooldownLocks, nombres: Sequence[str], cooldown_s: int) -> list[str]:
+    """Las ventanas que quedan abiertas a nombre de esta alerta; vacía si se calla."""
+
+    def abrir(nombre: str) -> bool:
+        return locks.acquire(nombre, ttl_seconds=cooldown_s, holder=_COOLDOWN_HOLDER)
+
+    en_ventana = [n for n in nombres if not abrir(n)]
+    if len(en_ventana) == len(nombres):
+        return []
+    if en_ventana:
+        locks.release_many(en_ventana, holder=_COOLDOWN_HOLDER)
+        for nombre in en_ventana:
+            abrir(nombre)
+    return list(nombres)
+
+
 def _soltar_ventana(nombre: str) -> None:
     """Devuelve la ventana de cooldown de una alerta cuyo correo no salió.
 
@@ -446,7 +462,7 @@ def notify(
     body: str = "",
     *,
     to_addr: str | None = None,
-    dedup_key: str | None = None,
+    dedup_key: str | Sequence[str] | None = None,
     cooldown_s: int | None = None,
     cuerpo_en_log: bool = True,
     **context: object,
@@ -471,6 +487,9 @@ def notify(
     destinatario: si ``to_addr`` varía, va en la clave. Sin alguno de los dos,
     el comportamiento de siempre.
 
+    Con **varias** claves —un correo que resume varios asuntos— sale si alguno no
+    está en ventana, y al salir las renueva todas: que la lista encoja no es noticia.
+
     La ventana se abre **después** del filtro de ``ALERT_MIN_LEVEL``: una
     alerta que no iba a salir no puede gastar la ventana de la que sí. Se
     suelta si el correo no llega a salir (:func:`_soltar_ventana`); sin correo
@@ -488,9 +507,9 @@ def notify(
     if level < _min_level():
         return "suprimida_nivel"
 
-    ventana: str | None = None
-    if dedup_key and cooldown_s:
-        nombre = f"{_COOLDOWN_PREFIJO}{dedup_key}"
+    claves = [dedup_key] if isinstance(dedup_key, str) else list(dedup_key or ())
+    ventanas: list[str] = []
+    if claves and cooldown_s:
         locks = _cooldown_locks
         if locks is None:
             log.warning(
@@ -499,12 +518,13 @@ def notify(
                 error="cooldown locks not registered",
             )
         else:
+            nombres = [f"{_COOLDOWN_PREFIJO}{clave}" for clave in claves]
             try:
-                abierta = locks.acquire(nombre, ttl_seconds=cooldown_s, holder=_COOLDOWN_HOLDER)
+                ventanas = _abrir_ventanas(locks, nombres, cooldown_s)
             except Exception as exc:
                 log.warning("alert_cooldown_unavailable", dedup_key=dedup_key, error=str(exc))
             else:
-                if not abierta:
+                if not ventanas:
                     log.info(
                         "alert_suppressed_cooldown",
                         dedup_key=dedup_key,
@@ -512,7 +532,6 @@ def notify(
                         alert_title=title,
                     )
                     return "suprimida_cooldown"
-                ventana = nombre
 
     log.log(
         {
@@ -528,6 +547,7 @@ def notify(
     )
 
     entregada = _send_smtp(level, title, body, context, to_addr=to_addr)
-    if ventana is not None and not entregada:
-        _soltar_ventana(ventana)
+    if not entregada:
+        for ventana in ventanas:
+            _soltar_ventana(ventana)
     return "enviada"

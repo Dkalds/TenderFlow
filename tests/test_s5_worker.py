@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import check_job_parity
 
 from services.jobs import (
+    TIPO_CERRAR_ROTACION_SMOKE,
     TIPO_CUSTODIA,
     TIPO_DESPACHO_EVENTOS,
     TIPO_EMBEDDINGS_EXPEDIENTE,
@@ -165,6 +166,7 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
         TIPO_INDEXADO_ADJUNTO,
         TIPO_CUSTODIA,
         TIPO_EMITIR_CLAVE_SMOKE,
+        TIPO_CERRAR_ROTACION_SMOKE,
     }
 
 

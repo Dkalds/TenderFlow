@@ -22,10 +22,11 @@ se mide sola: ver [Edad de los secretos](#edad-de-los-secretos).
 | Variable | Alcance | Dónde vive | Procedimiento |
 |---|---|---|---|
 | `DATABASE_URL` | Credenciales Postgres/Supabase (user:pass embebidos) | GitHub Secrets + Render env + `.env` | [Postgres / Supabase](#postgres--supabase-database_url) |
-| `DATABASE_ADMIN_URL` | DSN del rol DUEÑO del schema: el único con DDL y el único que bypassa la RLS de `v52` | **Solo** GitHub Secrets (lo usa `migrate.yml`). Nunca en Render ni en el `.env` de la API | [Rol administrador](#rol-administrador-database_admin_url) |
+| `DATABASE_ADMIN_URL` | DSN del rol DUEÑO del schema: el único con DDL y el único que bypassa la RLS de `v52` | **Solo** GitHub Secrets (lo usa `migrate.yml`). Nunca en Render ni en el `.env` de la API. **No la mide nadie**: con DDL, no se lleva a otro workflow para saber su edad | [Rol administrador](#rol-administrador-database_admin_url) |
 | `ALERT_SMTP_PASSWORD` | App Password de Gmail (16 chars) | GitHub Secrets + Render env + `.env` | [Correo](#correo-alert_smtp_password-y-email_api_key) |
 | `EMAIL_API_KEY` | Clave del ESP (Resend / Postmark) cuando `EMAIL_BACKEND` no es `smtp`; sólo permiso de envío | Render env (dashboard) + `.env`; si el healthcheck de GitHub Actions cambia de backend, también GitHub Secrets | [Correo](#correo-alert_smtp_password-y-email_api_key) |
 | `GOOGLE_CLIENT_SECRET` | Login con Google | Render env (API y MCP) | [Google OAuth](#google-oauth-google_client_secret) |
+| `OAUTH_MICROSOFT_CLIENT_SECRET` | Login con Microsoft, si se activa ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md)) | Render env (API) | [Microsoft Entra ID](#microsoft-entra-id-oauth_microsoft_client_secret) |
 | `API_ORIGIN_SECRET` | Acredita al proxy de Vercel ante la API (IP del cliente) | Render env + Vercel | [ip-del-cliente.md](runbooks/ip-del-cliente.md#rotar-el-secreto) |
 | `REDIS_URL` | Conexión a Redis, con la contraseña embebida | GitHub Secrets + Render env | [Redis](#redis-redis_password-y-redis_url) |
 | `REDIS_PASSWORD` | Contraseña de Redis cuando no va en la URL | GitHub Secrets + Render env | [Redis](#redis-redis_password-y-redis_url) |
@@ -33,6 +34,7 @@ se mide sola: ver [Edad de los secretos](#edad-de-los-secretos).
 | `OPENAI_API_KEY` | Proveedor de LLM alternativo | GitHub Secrets | [Proveedores de LLM](#proveedores-de-llm) |
 | `ANTHROPIC_API_KEY` | Proveedor de LLM alternativo | GitHub Secrets | [Proveedores de LLM](#proveedores-de-llm) |
 | `DOCUMENT_BLOB_SECRET_ACCESS_KEY` | Escritura en el almacén de pliegos ([ADR-029](adr/ADR-029-almacen-de-objetos.md)) | GitHub Secrets | [Almacén de objetos](#almacén-de-objetos-document_blob_) |
+| `DOCUMENT_BLOB_SUPABASE_KEY` | Clave de servidor de Supabase, si el almacén de pliegos usa ese backend | Donde se configure el almacén; en Actions hay que añadirla a `secretos.yml` para medirla | [Almacén de objetos](#almacén-de-objetos-document_blob_) |
 | `SMOKE_API_KEY` | Clave de API de solo lectura con la que `smoke.yml` sondea producción | GitHub Secrets | [Clave del smoke](#clave-del-smoke-smoke_api_key) |
 | `TEST_PYPI_TOKEN` | Publicación del SDK en TestPyPI | GitHub Secrets | [TestPyPI](#testpypi-test_pypi_token) |
 | `ROTACION_GITHUB_TOKEN` | Opcional: escribe `SMOKE_API_KEY` al rotarla. **No la mide nadie** (solo la ve el trabajo que rota); caduca sola y GitHub avisa | Entorno `rotacion-secretos` de GitHub | [Clave del smoke](#clave-del-smoke-smoke_api_key) |
@@ -132,6 +134,12 @@ En Google Cloud Console → APIs y servicios → Credenciales → el cliente OAu
 añadir un secreto nuevo (los dos valen a la vez), guardarlo en Render en **todos**
 los servicios que lo usan, redesplegar, comprobar el login y desactivar el viejo.
 
+### Microsoft Entra ID (`OAUTH_MICROSOFT_CLIENT_SECRET`)
+
+En Entra → Registros de aplicaciones → la aplicación → Certificados y secretos:
+añadir un secreto nuevo (los dos valen a la vez), guardarlo en Render, redesplegar,
+comprobar el login y borrar el viejo.
+
 ### Redis (`REDIS_PASSWORD` y `REDIS_URL`)
 
 Cambiar la contraseña en el panel del proveedor y actualizar la variable en Render
@@ -149,6 +157,10 @@ Render y revocar la anterior. Si uno ya no se usa, borrar el secret: deja de avi
 Crear un par de claves nuevo limitado al bucket, cambiar **a la vez**
 `DOCUMENT_BLOB_ACCESS_KEY_ID` y `DOCUMENT_BLOB_SECRET_ACCESS_KEY` en GitHub
 Secrets, y borrar el par anterior tras una pasada en verde.
+
+Con el backend `supabase`, `DOCUMENT_BLOB_SUPABASE_KEY`: crear otra clave secreta en
+Supabase Dashboard → Settings → API Keys, cambiarla donde esté configurada y borrar la
+anterior tras una pasada en verde.
 
 ### Clave del smoke (`SMOKE_API_KEY`)
 
@@ -173,7 +185,9 @@ Qué hace a los 60 días de la clave, o si le quedan menos de 21: pide la sustit
 a la API por la cola —solo ella tiene `API_HMAC_SECRET`; vuelve cifrada con una
 clave de un solo uso—, la prueba contra producción, la guarda en el secret y deja
 la anterior viva dos días. Si algo falla, el smoke sigue con la clave de antes, el
-run queda en rojo con aviso, y el lunes siguiente se revoca la que quedó a medias.
+run queda en rojo con aviso, y el lunes siguiente se revoca la que quedó a medias. Las
+claves solo las toca la API, y cada emisión, revocación o acortado queda en
+`audit_log` con `auto:rotacion_smoke`.
 
 A mano: crear en Ajustes → API una clave con esos dos scopes, guardarla en el
 secret, lanzar `smoke.yml` y revocar la anterior.
@@ -292,7 +306,9 @@ De una URL cuenta solo la contraseña: cambiar el puerto no es rotar.
 
 El correo llega al cruzar los **80 días** (aviso) y los **90** (error), con el
 nombre, el plano, la edad y el enlace al procedimiento, y se repite cada semana
-mientras siga igual. Los runs son públicos: ahí solo salen recuentos.
+mientras siga igual; rotar uno no manda otro. Los runs son públicos: ahí solo salen
+recuentos. Los que nadie puede medir van nombrados al final de ese mismo correo, para
+revisarlos a la vez: ningún aviso sale solo por ellos.
 
 **La edad empieza a contar el día que se estrena la vigilancia**, no el día en que
 se creó el secreto, que no se conoce. Hasta la primera rotación el correo dice «al
@@ -485,8 +501,9 @@ borrado por la cola. Se verifica con `scripts/verify_audit_chain.py` o con
 (`scheduler/custodia.py`): `AUDIT_HMAC_KEY` vive solo en Render, y no se lleva a Actions
 porque quien la tiene puede reescribir la cadena. Si está rota sale una alerta
 crítica con el id de la fila, sin su contenido, y el healthcheck queda en crítico
-(`auditoria_rota:<id>`) hasta que una verificación la dé por íntegra; más de tres
-días sin verificar es un aviso (`auditoria_sin_verificar`). Qué hacer:
+(`auditoria_rota:<id>`, un recordatorio al día) hasta que una verificación la dé por
+íntegra; más de tres días sin verificar es un aviso (`auditoria_sin_verificar`). Qué
+hacer, y cómo dar una rotura por investigada para seguir verificando desde ahí:
 [playbook §8](runbooks/incident-playbooks.md#8-cadena-de-auditoría-rota). El mismo
 job aplica la retención de `audit_log`, y solo si la cadena está íntegra; la purga
 de Actions se la salta por no poder firmar el ancla. Se apaga, purga incluida, con
@@ -519,7 +536,7 @@ en el log — es un bug del llamante, no un motivo para perder el rastro.
 | acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked` | `db/access_grants.py`, en la misma transacción que la concesión o la revocación ([ADR-039](adr/ADR-039-auditoria-como-condicion-del-control-de-acceso.md)); un cambio de estado sin concesión, `api/routes/admin_solicitudes.py` |
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` | `api/routes/webhooks.py` |
 | configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved` | rutas de administración; las dos colas del dato en `api/routes/admin_revision.py` |
-| operación | `dlq.requeued`, `dlq.discarded` | `api/routes/admin_dlq.py` |
+| operación | `dlq.requeued`, `dlq.discarded`, `audit_chain.acknowledged` | `api/routes/admin_dlq.py`; el último, `db/audit.py` (`scripts/verify_audit_chain.py --reconocer-hasta`), en la misma transacción que el reconocimiento |
 | producto | `feedback.submitted`, `pursuit.weights_proposal_applied`, `go_no_go.weights_updated`, `pursuit_attachment.indexing_changed` (quién permitió o dejó de permitir que un adjunto se cite, con `resource=org:<id>`; [ADR-040](adr/ADR-040-memoria-de-la-organizacion.md)) | `api/routes/feedback.py`, `services/pursuits.py`, `services/go_no_go_puntuacion.py`; el del adjunto, `db/repositories/pursuit_attachments.py`, en la misma transacción que el permiso |
 | `watchlist_rule.*` | `created`, `updated`, `deleted`, `paused_all` (la baja del enlace del correo, sin recurso) | `api/routes/watchlist_rules.py`; la alerta por defecto, en `services/watchlist_rules.py` |
 

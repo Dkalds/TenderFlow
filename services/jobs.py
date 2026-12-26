@@ -87,6 +87,8 @@ TIPO_CUSTODIA = "custodia"
 #: Emisión de la sustituta de la clave del smoke, cifrada para quien la pide
 #: (``scheduler/jobs/rotar_clave_smoke.py``).
 TIPO_EMITIR_CLAVE_SMOKE = "emitir_clave_smoke"
+#: Final de esa rotación: la clave sustituida pasa a caducar en unos días.
+TIPO_CERRAR_ROTACION_SMOKE = "cerrar_rotacion_smoke"
 
 
 @dataclass(frozen=True)
@@ -168,6 +170,12 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         handler="scheduler.custodia:ejecutar_emitir_clave_smoke",
         clave_dedupe=None,
         descripcion="Emite, cifrada, la sustituta de la clave de API del smoke.",
+    ),
+    TIPO_CERRAR_ROTACION_SMOKE: TipoJob(
+        nombre=TIPO_CERRAR_ROTACION_SMOKE,
+        handler="scheduler.custodia:ejecutar_cerrar_rotacion_smoke",
+        clave_dedupe="clave_id",
+        descripcion="Acorta la clave del smoke que la nueva ya sustituye.",
     ),
 }
 

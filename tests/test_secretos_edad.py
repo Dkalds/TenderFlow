@@ -54,6 +54,10 @@ _CONFIGURACION = {
     "JOBS_CONSUMIDOR_EN_API",
     "MCP_GOOGLE_REDIRECT_URI",
     "MCP_PUBLIC_URL",
+    "OAUTH_ADMIN_EMAILS",
+    "OAUTH_ALLOWED_DOMAINS",
+    "OAUTH_ALLOWED_EMAILS",
+    "OAUTH_REDIRECT_URI",
     "WEBHOOK_ALLOWED_HOSTS",
 }
 
@@ -65,14 +69,30 @@ def test_ningun_secreto_de_actions_ni_de_render_queda_sin_clasificar() -> None:
         de_actions |= set(re.findall(r"secrets\.([A-Z0-9_]+)", fichero.read_text(encoding="utf-8")))
     render = yaml.safe_load((_RAIZ / "render.yaml").read_text(encoding="utf-8"))
     de_render = {
-        e["key"]
-        for s in render["services"]
-        for e in s.get("envVars", [])
-        if e.get("sync") is False and not e["key"].startswith("OAUTH_")
+        e["key"] for s in render["services"] for e in s.get("envVars", []) if e.get("sync") is False
     }
+    # Los que el código sabe leer aunque hoy nadie los tenga puestos.
+    codigo = "\n".join(f.read_text(encoding="utf-8") for f in (_RAIZ / "config").glob("*.py"))
+    de_config = set(re.findall(r"^\s+([A-Z0-9_]+): SecretStr\b", codigo, re.MULTILINE))
+    de_config |= {
+        nombre
+        for nombre in re.findall(r"environ(?:\.get\(|\[)\s*\"([A-Z0-9_]+)\"", codigo)
+        if re.search(r"(SECRET|PASSWORD|TOKEN|KEY)$", nombre)
+    }
+    assert {"OAUTH_MICROSOFT_CLIENT_SECRET", "DOCUMENT_BLOB_SUPABASE_KEY"} <= de_config
     declarados = set(VIGILADOS) | set(NO_MEDIBLES) | set(NO_ROTAN)
     assert de_actions - declarados == set()
     assert de_render - declarados - _CONFIGURACION == set()
+    assert de_config - declarados == set()
+
+
+def test_el_rol_con_ddl_no_sale_de_migrate() -> None:
+    con_admin = {
+        f.name
+        for f in (_RAIZ / ".github" / "workflows").glob("*.yml")
+        if "secrets.DATABASE_ADMIN_URL" in f.read_text(encoding="utf-8")
+    }
+    assert "secretos.yml" not in con_admin
 
 
 def test_el_workflow_mide_todo_lo_vigilado_que_vive_en_actions() -> None:
@@ -146,6 +166,8 @@ def test_el_correo_dice_nombre_plano_edad_y_enlace_y_el_log_no() -> None:
     assert "- DATABASE_URL (actions): 91 días, pasó los 90. https://" in cuerpo
     assert "SECURITY.md#postgres--supabase-database_url" in cuerpo
     assert "al menos" not in cuerpo
+    # De los que nadie puede medir, que se acuerde este correo.
+    assert all(nombre in cuerpo for nombre in NO_MEDIBLES)
     # Los logs de Actions son públicos.
     assert "91 días" not in str(log.mock_calls)
 
@@ -188,6 +210,42 @@ def test_recuerda_cada_semana_y_no_cada_dia_pero_la_escalada_sale_ya() -> None:
         assert [v[0] for v in ventanas] == [timedelta(days=7)]
         avisar(_AHORA)
         assert correo.call_count == 3
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_rotar_uno_cada_dia_no_manda_un_correo_cada_dia(capfd: pytest.CaptureFixture[str]) -> None:
+    """La lista encoge porque el propietario está haciendo lo que se le pidió."""
+    nombres = sorted(VIGILADOS)[:6]
+    filas = [_fila(80, nombre=n) for n in nombres]
+    with (
+        patch.object(secretos_edad.secretos_huellas, "edades", side_effect=lambda: filas),
+        patch("observability.alerts._send_smtp", return_value=True) as correo,
+    ):
+        while filas:
+            avisar(_AHORA)
+            filas.pop()
+        assert correo.call_count == 1
+
+        # Uno nuevo sale ya, y renueva los demás: no llega otro correo por separado.
+        filas[:] = [_fila(80, nombre=nombres[0]), _fila(80, nombre="SMOKE_API_KEY")]
+        avisar(_AHORA)
+        avisar(_AHORA)
+        assert correo.call_count == 2
+    # El nombre del lock va a un log público.
+    salida = "".join(capfd.readouterr())
+    assert not any(nombre in salida for nombre in nombres)
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_un_correo_que_no_salio_no_gasta_la_ventana_de_ningun_secreto() -> None:
+    filas = [_fila(80), _fila(90, nombre="SMOKE_API_KEY")]
+    with (
+        patch.object(secretos_edad.secretos_huellas, "edades", return_value=filas),
+        patch("observability.alerts._send_smtp", side_effect=[False, True]) as correo,
+    ):
+        for _ in range(3):
+            avisar(_AHORA)
+    assert correo.call_count == 2
 
 
 # ── La medición, contra Postgres ─────────────────────────────────────────────

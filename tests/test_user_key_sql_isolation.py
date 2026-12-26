@@ -426,6 +426,10 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         # verificaría) y firma el ancla. Solo la llama `db/retention.py`, el
         # job `retention_cleanup`; no tiene ruta HTTP.
         "db/audit.py::purgar_extremo_antiguo",
+        # Reconocer una rotura de esa misma cadena global: lee la fila hasta la
+        # que se investigó, la cola y el recuento para volver a firmar la
+        # cabecera. Solo la llama `scripts/verify_audit_chain.py`; sin ruta HTTP.
+        "db/audit.py::reconocer_rotura",
         # log_action() repite inline la misma lectura de la cola de la cadena
         # que _assert_or_bootstrap_chain_state() (rama de fallback cuando
         # `audit_chain_state` todavía no existe, p. ej. BD pre-migración de

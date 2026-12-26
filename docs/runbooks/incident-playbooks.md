@@ -254,7 +254,27 @@ un ancla, y se detiene sola mientras la cadena no esté íntegra.
    filas: son la prueba. Sacar una copia de la tabla, mirar las filas alrededor de
    N, comparar con un backup de Supabase anterior y con los logs de Postgres, y rotar
    las credenciales con escritura (`DATABASE_URL`, `DATABASE_ADMIN_URL`).
-4. El healthcheck vuelve a verde cuando una verificación diaria sale íntegra.
+4. **Darla por investigada.** Una fila alterada no vuelve a casar nunca, así que el
+   healthcheck sigue en crítico, sin latido y sin purga, hasta que se diga que ya se
+   ha mirado. Con la copia hecha, en la shell de la API en Render, que es donde está
+   la clave de verdad:
+
+   ```bash
+   python scripts/verify_audit_chain.py --reconocer-hasta N --motivo "qué pasó"
+   ```
+
+   - No toca ninguna fila. Firma hasta cuál se investigó, vuelve a firmar la cabecera
+     y deja el motivo en la propia cadena (`audit_chain.acknowledged`).
+   - **Las filas hasta N dejan de verificarse**; desde ahí sigue igual y una rotura
+     posterior vuelve a avisar. Si hay varias, N es la última investigada.
+   - Con `auditoria_rota:cabecera`, o si `AUDIT_HMAC_KEY` se perdió, N es el id de la
+     última fila; `0` si la tabla quedó vacía.
+   - Pide otra verificación a la API: el healthcheck vuelve a verde en minutos.
+
+**Cuánto avisa:** la custodia, una vez por rotura y luego cada semana; el healthcheck,
+una vez al día. Para callarlo sin reconocerla, `AUDITORIA_VERIFICACION_ENABLED=false`
+en la API de Render apaga la verificación, **y con ella la retención** de `audit_log`:
+el healthcheck lo refleja tras la siguiente custodia. Es provisional.
 
 ---
 

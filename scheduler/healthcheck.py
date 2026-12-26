@@ -562,8 +562,9 @@ def _incorporar_auditoria(
     """Enseña la última verificación de la cadena de auditoría (job ``custodia``).
 
     Rota es crítico y lo sigue siendo en cada chequeo hasta que una verificación
-    la dé por íntegra. Sin ningún job encolado no se dice nada: es una instalación
-    que aún no ha hecho su primer cierre.
+    la dé por íntegra; una alterada de verdad no se arregla sola, y se sale
+    reconociéndola (``db.audit.reconocer_rotura``, playbook §8). Sin ningún job
+    encolado no se dice nada: es una instalación que aún no ha hecho su primer cierre.
     """
     from db.repositories.jobs import JobsRepository
     from services.jobs import TIPO_CUSTODIA
@@ -600,9 +601,11 @@ def _incorporar_auditoria(
     elif (ultimo["updated_at"] if ultimo else jobs[-1]["created_at"]) < limite:
         warnings.append("auditoria_sin_verificar")
     if ultimo:
+        desde = auditoria.get("reconocida_hasta")
         info["auditoria"] = (
             f"{'ROTA' if rota else 'íntegra'}, {auditoria.get('checked')} filas, "
             f"{ultimo['updated_at'].isoformat(timespec='minutes')}"
+            + (f", desde la rotura reconocida en la fila {desde}" if desde is not None else "")
         )
     checks.append({"name": "auditoria_integra", "ok": not rota})
 
@@ -1170,15 +1173,21 @@ def alertar(result: dict[str, Any]) -> None:
         return
     critico = result["status"] == "critical"
     accion = result["info"].get("schema_accion")
+    # Un estado crítico no se calla nunca, salvo que lo único crítico sea la
+    # cadena de auditoría: la fila rota no vuelve a casar sola y su alerta con el
+    # detalle ya la manda `scheduler/custodia.py`. Eso, y uno degradado que no
+    # cambia, sale una vez y luego recuerda a diario: este check corre tras cada
+    # pasada y cada seis horas, diez veces al día con los mismos avisos.
+    clave: str | None = _clave_aviso_degradado(result["warnings"])
+    if critico:
+        rotura = all(e.startswith("auditoria_rota:") for e in result["errors"])
+        clave = f"{clave}:{','.join(result['errors'])}" if rotura and result["errors"] else None
     notify(
         AlertLevel.CRITICAL if critico else AlertLevel.WARN,
         _titulo_critico(result["errors"]) if critico else "Healthcheck tenderflow",
         body=f"Estado: {result['status']}" + (f"\n\n{accion}" if accion else ""),
-        # Un estado crítico no se calla nunca. Uno degradado que no cambia
-        # sale una vez y luego recuerda a diario: este check corre tras cada
-        # pasada y cada seis horas, diez veces al día con los mismos avisos.
-        dedup_key=None if critico else _clave_aviso_degradado(result["warnings"]),
-        cooldown_s=None if critico else COOLDOWN_RECORDATORIO_DIARIO_S,
+        dedup_key=clave,
+        cooldown_s=COOLDOWN_RECORDATORIO_DIARIO_S if clave else None,
         warnings=result["warnings"],
         errors=result["errors"],
         **{k: v for k, v in result["info"].items() if not isinstance(v, dict)},

@@ -73,6 +73,197 @@ def test_una_rotura_avisa_con_el_id_sin_contenido_y_no_purga(avisos: MagicMock) 
     assert fila is not None and fila[0] == 6
 
 
+# ── Una rotura avisa sin bucle y tiene salida ───────────────────────────────
+
+
+def _alterar(fila: int) -> None:
+    from db.database import connect
+
+    with connect() as c:
+        c.execute("UPDATE audit_log SET detail = 'cambiado-a-mano' WHERE id = %s", (fila,))
+
+
+def _custodia_y_salud() -> dict[str, Any]:
+    """Lo que hace un día: la custodia deja su resultado y el healthcheck avisa."""
+    from scheduler.healthcheck import alertar
+
+    _terminado(custodia.verificar_auditoria())
+    warnings, errors, info, _ = _salud()
+    resultado: dict[str, Any] = {
+        "status": "critical" if errors else "healthy",
+        "warnings": warnings,
+        "errors": errors,
+        "info": info,
+    }
+    for _ in range(10):  # tras cada pasada y cada seis horas
+        alertar(resultado)
+    return resultado
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_una_rotura_que_persiste_no_avisa_en_bucle() -> None:
+    """Salían 11 correos CRITICAL al día, sin fin: diez del healthcheck y uno de la custodia."""
+    from db.database import connect
+
+    ids = _sembrar(5)
+    _alterar(ids[2])
+    with patch("observability.alerts._send_smtp", return_value=True) as correo:
+        for _ in range(3):
+            _custodia_y_salud()
+        assert correo.call_count == 2
+        # Al día siguiente, solo el recordatorio del healthcheck.
+        with connect() as c:
+            c.execute(
+                "UPDATE job_locks SET expires_at = "
+                "(expires_at::timestamptz - INTERVAL '1 day')::text "
+                "WHERE name LIKE 'alert:%%'"
+            )
+        _custodia_y_salud()
+        assert correo.call_count == 3
+        # Otra rotura, antes que esa, es otra noticia.
+        _alterar(ids[1])
+        _custodia_y_salud()
+        assert correo.call_count == 5
+
+
+def test_un_critico_que_no_es_solo_la_cadena_no_se_calla() -> None:
+    from scheduler.healthcheck import alertar
+
+    for errores in (["schema_behind"], ["auditoria_rota:3", "schema_behind"], []):
+        with patch("scheduler.healthcheck.notify") as aviso:
+            alertar({"status": "critical", "warnings": [], "errors": errores, "info": {}})
+        assert aviso.call_args.kwargs["dedup_key"] is None
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_reconocer_una_rotura_la_cierra_deja_rastro_y_reanuda_la_purga(
+    avisos: MagicMock,
+) -> None:
+    from db.audit import reconocer_rotura, verify_hash_chain
+    from db.database import connect
+
+    ids = _sembrar(6, antiguas=4)
+    _alterar(ids[1])
+    assert _custodia_y_salud()["errors"] == [f"auditoria_rota:{ids[1]}"]
+
+    assert reconocer_rotura(ids[1], "restauración de prueba")["valid"] is True
+
+    despues = _custodia_y_salud()
+    assert (despues["status"], despues["errors"]) == ("healthy", [])
+    with connect() as c:
+        vivas = [
+            tuple(f)
+            for f in c.execute("SELECT id, action, detail FROM audit_log ORDER BY id").fetchall()
+        ]
+    # La retención que estaba parada se llevó las cuatro antiguas.
+    assert [f[0] for f in vivas[:2]] == ids[4:]
+    assert vivas[-1][1] == "audit_chain.acknowledged"
+    assert "restauración de prueba" in vivas[-1][2] and "cambiado-a-mano" not in vivas[-1][2]
+    assert verify_hash_chain()["valid"] is True
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_tras_reconocer_una_rotura_posterior_vuelve_a_avisar() -> None:
+    from db.audit import reconocer_rotura, verify_hash_chain
+
+    ids = _sembrar(5)
+    _alterar(ids[1])
+    resultado = reconocer_rotura(ids[2], "motivo")
+    assert (resultado["valid"], resultado["reconocida_hasta"]) == (True, ids[2])
+    _alterar(ids[3])
+    assert verify_hash_chain()["first_tampered_id"] == ids[3]
+
+
+@pytest.mark.usefixtures("tmp_db")
+@pytest.mark.parametrize("borrado", ["medio", "cola", "todo"])
+def test_reconocer_cierra_tambien_un_borrado(borrado: str) -> None:
+    """Una cola borrada además impide escribir: sin salida, tampoco se podría conceder acceso."""
+    from db.audit import log_action, reconocer_rotura, verify_hash_chain
+    from db.database import connect
+
+    ids = _sembrar(5)
+    victimas = {"medio": [ids[2]], "cola": [ids[4]], "todo": ids}[borrado]
+    with connect() as c:
+        c.execute("DELETE FROM audit_log WHERE id = ANY(%s)", (victimas,))
+    assert verify_hash_chain()["valid"] is False
+
+    hasta = {"medio": ids[3], "cola": ids[3], "todo": 0}[borrado]
+    assert reconocer_rotura(hasta, "motivo")["valid"] is True
+    log_action("u", "s", "despues")
+    assert verify_hash_chain()["valid"] is True
+    with connect() as c:
+        fila = c.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'despues'").fetchone()
+    assert fila is not None and fila[0] == 1
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_reconocer_cierra_un_cambio_de_clave_y_un_ancla_de_purga_falsa(
+    monkeypatch: pytest.MonkeyPatch, avisos: MagicMock
+) -> None:
+    from pydantic import SecretStr
+
+    from config.settings import settings
+    from db.audit import reconocer_rotura, verify_hash_chain
+
+    ids = _sembrar(6, antiguas=2)
+    assert custodia.verificar_auditoria()["purgadas"] == 2
+    monkeypatch.setattr(settings, "AUDIT_HMAC_KEY", SecretStr("otra-clave-sintetica"))
+    assert "ancla de purga" in str(verify_hash_chain()["error"])
+    assert reconocer_rotura(ids[-1], "clave perdida")["valid"] is True
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_no_se_reconoce_lo_que_no_esta_roto_ni_a_medias() -> None:
+    from db.audit import reconocer_rotura, verify_hash_chain
+    from db.database import connect
+
+    ids = _sembrar(4)
+    with pytest.raises(ValueError, match="no consta como rota"):
+        reconocer_rotura(ids[0], "motivo")
+    _alterar(ids[2])
+    for hasta, motivo in (
+        (ids[1], "motivo"),
+        (ids[3] + 99, "motivo"),
+        (0, "motivo"),
+        (ids[2], " "),
+    ):
+        with pytest.raises(ValueError):
+            reconocer_rotura(hasta, motivo)
+    assert verify_hash_chain()["first_tampered_id"] == ids[2]
+
+    # Desde la base, sin la clave, no se puede tapar una rotura.
+    with connect() as c:
+        c.execute(
+            "INSERT INTO audit_chain_state (chain_name, head_hash, entry_count, state_hmac, "
+            "updated_at) SELECT 'audit_log.reconocida', this_hash, id, 'falsa', created_at "
+            "FROM audit_log WHERE id = %s",
+            (ids[2],),
+        )
+    assert verify_hash_chain()["valid"] is False
+
+
+@pytest.mark.usefixtures("tmp_db")
+def test_el_comando_reconoce_y_pide_otra_verificacion(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from pydantic import SecretStr
+
+    from config.settings import settings
+    from db.repositories.jobs import JobsRepository
+    from scripts.verify_audit_chain import reconocer
+
+    monkeypatch.setattr(settings, "AUDIT_HMAC_KEY", SecretStr(""))
+    ids = _sembrar(3)
+    _alterar(ids[1])
+    assert reconocer(ids[1], "motivo") == 2
+    assert "AUDIT_HMAC_KEY" in capsys.readouterr().out
+
+    monkeypatch.setattr(settings, "AUDIT_HMAC_KEY", SecretStr("development-only-audit-key"))
+    assert reconocer(ids[1], "motivo") == 0
+    assert "ÍNTEGRA" in capsys.readouterr().out
+    assert [j["estado"] for j in JobsRepository().ultimos(TIPO_CUSTODIA)] == ["pending"]
+
+
 def test_no_poder_leer_la_cadena_no_es_una_rotura(avisos: MagicMock) -> None:
     sin_leer = {"valid": None, "checked": 0, "first_tampered_id": None, "error": "BD caída"}
     with (

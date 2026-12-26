@@ -13,7 +13,8 @@ guarda ni se registra el valor, su longitud ni un prefijo.
 
 Lo que se vigila y lo que no se declara aquí y en la tabla de
 ``docs/SECURITY.md``; ``tests/test_secretos_edad.py`` exige que coincidan y que
-no quede sin clasificar ningún secreto de los workflows ni de ``render.yaml``.
+no quede sin clasificar ningún secreto de los workflows, de ``render.yaml`` ni de
+``config/``.
 """
 
 from __future__ import annotations
@@ -50,10 +51,10 @@ _SECURITY = "SECURITY.md#"
 #: Secretos que rotan a 90 días → dónde está escrito cómo se rota cada uno.
 VIGILADOS: Mapping[str, str] = {
     "DATABASE_URL": f"{_SECURITY}postgres--supabase-database_url",
-    "DATABASE_ADMIN_URL": f"{_SECURITY}rol-administrador-database_admin_url",
     "ALERT_SMTP_PASSWORD": f"{_SECURITY}correo-alert_smtp_password-y-email_api_key",
     "EMAIL_API_KEY": f"{_SECURITY}correo-alert_smtp_password-y-email_api_key",
     "GOOGLE_CLIENT_SECRET": f"{_SECURITY}google-oauth-google_client_secret",
+    "OAUTH_MICROSOFT_CLIENT_SECRET": f"{_SECURITY}microsoft-entra-id-oauth_microsoft_client_secret",
     # pragma: allowlist nextline secret -- enlace al procedimiento
     "API_ORIGIN_SECRET": "runbooks/ip-del-cliente.md#rotar-el-secreto",
     "REDIS_PASSWORD": f"{_SECURITY}redis-redis_password-y-redis_url",
@@ -62,12 +63,14 @@ VIGILADOS: Mapping[str, str] = {
     "OPENAI_API_KEY": f"{_SECURITY}proveedores-de-llm",
     "ANTHROPIC_API_KEY": f"{_SECURITY}proveedores-de-llm",
     "DOCUMENT_BLOB_SECRET_ACCESS_KEY": f"{_SECURITY}almacén-de-objetos-document_blob_",
+    "DOCUMENT_BLOB_SUPABASE_KEY": f"{_SECURITY}almacén-de-objetos-document_blob_",
     "SMOKE_API_KEY": f"{_SECURITY}clave-del-smoke-smoke_api_key",
     "TEST_PYPI_TOKEN": f"{_SECURITY}testpypi-test_pypi_token",
 }
 
 #: Rotan a 90 días, pero ningún proceso de los que miden los ve.
 NO_MEDIBLES: Mapping[str, str] = {
+    "DATABASE_ADMIN_URL": "tiene DDL y salta la RLS: no sale de migrate.yml para medirle la edad",
     "ROTACION_GITHUB_TOKEN": "solo la ve el trabajo que rota; caduca sola y GitHub avisa",
     "MCP_DATABASE_URL": "solo la tiene el servidor MCP, cuyo rol de BD es de solo lectura",
     # pragma: allowlist nextline secret -- motivo
@@ -106,12 +109,23 @@ class SecretoViejo:
     nombre: str
     plano: str
     dias: int
+    desde: datetime
     #: La edad se cuenta desde que se empezó a mirar: la real es mayor.
     al_menos: bool
 
     @property
     def tramo(self) -> Tramo:
         return "vencido" if self.dias >= VENCIDO_DIAS else "pronto"
+
+    @property
+    def clave_aviso(self) -> str:
+        """Su ventana de aviso: otra al cambiar de tramo o de valor.
+
+        Resumida porque el nombre del lock sale en los logs, que son públicos; la
+        fecha exacta impide adivinar el secreto probando la lista de nombres.
+        """
+        dato = f"{self.plano}:{self.nombre}:{self.tramo}:{self.desde.isoformat()}"
+        return f"secretos_edad:{hashlib.sha256(dato.encode()).hexdigest()[:16]}"
 
 
 def _material(valor: str) -> str | None:
@@ -162,6 +176,7 @@ def viejos(edades: Iterable[EdadSecreto], ahora: datetime | None = None) -> list
             nombre=e["nombre"],
             plano=e["plano"],
             dias=(ahora - e["vista_desde"]).days,
+            desde=e["vista_desde"],
             al_menos=e["estrenada"],
         )
         for e in edades
@@ -173,14 +188,13 @@ def viejos(edades: Iterable[EdadSecreto], ahora: datetime | None = None) -> list
 def avisar(ahora: datetime | None = None) -> list[SecretoViejo]:
     """Un correo con todos los que tocan; se repite a la semana si siguen igual.
 
-    La clave lleva qué secretos y en qué tramo: el que pasa de 80 a 90 días, o uno
-    nuevo en la lista, sale al momento sin esperar al recordatorio.
+    Una ventana por secreto y tramo: el que pasa de 80 a 90 días, o uno nuevo en la
+    lista, sale al momento; que la lista encoja porque alguien está rotando, no.
     """
     lista = viejos(secretos_huellas.edades(), ahora)
     if not lista:
         return lista
     vencidos = any(s.tramo == "vencido" for s in lista)
-    clave = "|".join(sorted(f"{s.plano}:{s.nombre}:{s.tramo}" for s in lista))
     lineas = []
     for s in lista:
         edad = f"al menos {s.dias} días" if s.al_menos else f"{s.dias} días"
@@ -192,11 +206,15 @@ def avisar(ahora: datetime | None = None) -> list[SecretoViejo]:
             "fecha la edad no se conoce, así que la real es mayor."
         )
     lineas.append("\nAl cambiar el valor la cuenta se reinicia sola: no hay que apuntar nada.")
+    lineas.append(
+        "\nTambién rotan cada 90 días, pero su edad no se puede medir; revísalos a la vez: "
+        f"{', '.join(NO_MEDIBLES)}. {_DOC}{_SECURITY}rotan-cada-90-días"
+    )
     notify(
         AlertLevel.ERROR if vencidos else AlertLevel.WARN,
         f"Secretos por rotar: {len(lista)}",
         body="\n".join(lineas),
-        dedup_key=f"secretos_edad:{hashlib.sha256(clave.encode()).hexdigest()[:16]}",
+        dedup_key=[s.clave_aviso for s in lista],
         cooldown_s=COOLDOWN_MONITOR_DIARIO_S,
         cuerpo_en_log=False,
     )

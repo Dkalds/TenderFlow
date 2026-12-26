@@ -526,6 +526,20 @@ class ApiKeyRepository:
             )
             return bool(cur.rowcount)
 
+    def revocar_sustitutas(self, key_id: int, desde: str) -> list[int]:
+        """Revoca las copias de una clave emitidas después de ella y de ``desde``.
+
+        Copia: mismo dueño, nombre y scopes. Devuelve los ids revocados.
+        """
+        with connect() as c:
+            filas = c.execute(
+                "UPDATE api_keys n SET is_active = 0 FROM api_keys v WHERE v.id = %s "
+                "AND n.user_id = v.user_id AND n.name = v.name AND n.scopes = v.scopes "
+                "AND n.id > v.id AND n.is_active = 1 AND n.created_at >= %s RETURNING n.id",
+                (key_id, desde),
+            ).fetchall()
+        return [int(f[0]) for f in filas]
+
     def expirar_por_nombre(
         self, name: str, user_id: int, expires_at: str
     ) -> tuple[str | None, int] | None:

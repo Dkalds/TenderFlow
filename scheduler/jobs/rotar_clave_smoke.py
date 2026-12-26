@@ -6,14 +6,17 @@ exista ``ROTACION_GITHUB_TOKEN`` (escritura de secrets de este repositorio): sin
 
 Orden, pensado para que morir en cualquier punto deje el smoke funcionando:
 
-1. **Reconciliar** la rotación anterior mirando qué clave está de verdad en el
-   secret: si la nueva llegó, se acorta la vieja; si no llegó, se revoca la nueva,
-   que nadie tiene.
+1. **Cerrar** la rotación anterior si se quedó a medias: la clave que está de verdad
+   en el secret acorta la que sustituyó.
 2. Pedir la sustituta a la API por la cola (solo ella tiene ``API_HMAC_SECRET``).
-   Vuelve cifrada con una clave de un solo uso.
+   Vuelve cifrada con una clave de un solo uso. Antes de emitir, la API revoca las
+   que se emitieran para esta misma clave y no llegaron al secret.
 3. Probar la nueva contra la API.
 4. Escribirla en el secret con ``gh``, por la entrada estándar.
-5. Acortar la vieja a :data:`GRACIA_DIAS`. Hasta aquí seguía intacta.
+5. Cerrar: la vieja caduca en ``GRACIA_SMOKE_DIAS``. Hasta aquí seguía intacta.
+
+Las claves solo las toca la API (``scheduler/custodia.py``), que es quien puede
+dejarlo escrito en la auditoría: Actions no tiene ``AUDIT_HMAC_KEY``.
 
 Nada de esto imprime un valor ni un prefijo.
 """
@@ -34,20 +37,16 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from db.repositories.api_keys import ApiKeyRepository
 from db.repositories.jobs import JobsRepository
 from observability.acciones_github import anotar
-from observability.logging import configure_logging, get_logger
-from services.jobs import TIPO_EMITIR_CLAVE_SMOKE, enqueue
+from observability.logging import configure_logging
+from services.jobs import TIPO_CERRAR_ROTACION_SMOKE, TIPO_EMITIR_CLAVE_SMOKE, enqueue
 from shared.dates import instante_utc
 from shared.outbound_http import pinned_https_request
-
-log = get_logger(__name__)
 
 #: Se rota a los 60 días, no a los 90: la clave caduca a los 90 y el cron es
 #: semanal, así que quedan cuatro intentos antes de que el smoke se quede sin ella.
 ROTAR_A_LOS_DIAS = 60
 #: Y, tenga la edad que tenga, si le queda menos que esto.
 ROTAR_SI_CADUCA_EN_DIAS = 21
-#: Lo que sigue viva la vieja: el smoke corre cada 15 minutos.
-GRACIA_DIAS = 2
 #: Espera a que la API consuma la petición. Sondea cada 5 s; el resto es la cola.
 ESPERA_SEGUNDOS = 300
 
@@ -57,27 +56,6 @@ _TITULO = "Rotación de SMOKE_API_KEY"
 
 class RotacionFallida(RuntimeError):
     """La rotación no se completó. La clave que usa el smoke sigue siendo válida."""
-
-
-def reconciliar(actual: int) -> None:
-    """Remata las rotaciones que quedaron a medias, según la clave del secret.
-
-    Idempotente. Solo toca claves que emitió esta rotación, o la que una de ellas
-    sustituyó: una clave que alguien haya creado a mano no aparece aquí.
-    """
-    repo = ApiKeyRepository()
-    gracia = (datetime.now(UTC) + timedelta(days=GRACIA_DIAS)).isoformat()
-    for job in JobsRepository().ultimos(TIPO_EMITIR_CLAVE_SMOKE):
-        if job["estado"] != "done":
-            continue
-        nueva = int(json.loads(job["resultado_json"] or "{}")["clave_id"])
-        if nueva == actual:
-            sustituida = int(json.loads(job["payload_json"])["clave_id"])
-            if repo.acortar_caducidad(sustituida, gracia):
-                log.info("rotacion_smoke_vieja_acortada", clave_id=sustituida)
-        elif nueva > actual:
-            repo.deactivate_by_id(nueva)
-            log.info("rotacion_smoke_huerfana_revocada", clave_id=nueva)
 
 
 def toca(clave_id: int, ahora: datetime | None = None) -> bool:
@@ -93,8 +71,8 @@ def toca(clave_id: int, ahora: datetime | None = None) -> bool:
     )
 
 
-def _emitir(clave_id: int) -> str:
-    """Pide la sustituta a la API y devuelve el token descifrado."""
+def _emitir(clave_id: int) -> tuple[int, str]:
+    """Pide la sustituta a la API y devuelve su id y el token descifrado."""
     privada = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     publica = privada.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
@@ -106,13 +84,14 @@ def _emitir(clave_id: int) -> str:
         if job is not None and job["estado"] == "failed":
             raise RotacionFallida(f"la API no emitió la clave: {job['error_detail']}")
         if job is not None and job["estado"] == "done":
-            cifrado = base64.b64decode(json.loads(job["resultado_json"] or "{}")["token"])
-            return privada.decrypt(
-                cifrado,
+            resultado = json.loads(job["resultado_json"] or "{}")
+            token = privada.decrypt(
+                base64.b64decode(resultado["token"]),
                 padding.OAEP(
                     mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None
                 ),
             ).decode()
+            return int(resultado["clave_id"]), token
         time.sleep(5)
     raise RotacionFallida(f"la API no respondió en {ESPERA_SEGUNDOS} s")
 
@@ -166,17 +145,15 @@ def rotar(entorno: dict[str, str]) -> str:
             "la clave del secret SMOKE_API_KEY no está viva en la base: hay que crear una a mano"
         )
     actual = vivas[0]
-    reconciliar(actual)
+    enqueue(TIPO_CERRAR_ROTACION_SMOKE, {"clave_id": actual})
     if not toca(actual):
         return "No toca todavía."
 
-    nueva = _emitir(actual)
+    nueva_id, nueva = _emitir(actual)
     _probar(base_url, nueva)
     _escribir_secret(repo, nueva, admin)
-    ApiKeyRepository().acortar_caducidad(
-        actual, (datetime.now(UTC) + timedelta(days=GRACIA_DIAS)).isoformat()
-    )
-    return f"Rotada. La anterior caduca en {GRACIA_DIAS} días."
+    enqueue(TIPO_CERRAR_ROTACION_SMOKE, {"clave_id": nueva_id})
+    return "Rotada. La anterior caduca en unos días."
 
 
 def main() -> int:

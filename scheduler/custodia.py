@@ -1,6 +1,6 @@
 """Lo que solo puede hacer el proceso que tiene los secretos de Render.
 
-Dos handlers de la cola (ADR-028) que consume la API, en su hilo de fondo y nunca
+Tres handlers de la cola (ADR-028) que consume la API, en su hilo de fondo y nunca
 en el event loop:
 
 - :func:`ejecutar_custodia`, a diario: mide la edad de los secretos de la API
@@ -8,9 +8,10 @@ en el event loop:
   íntegra, aplica su retención. Actions lleva el reloj (paso ``custodia`` del
   cierre) pero no tiene ni esos secretos ni ``AUDIT_HMAC_KEY``, y así se queda:
   quien tiene la clave puede reescribir la cadena.
-- :func:`ejecutar_emitir_clave_smoke`: la mitad de la rotación de
-  ``SMOKE_API_KEY`` que necesita ``API_HMAC_SECRET``
-  (``scheduler/jobs/rotar_clave_smoke.py`` es la otra).
+- :func:`ejecutar_emitir_clave_smoke` y :func:`ejecutar_cerrar_rotacion_smoke`: la
+  mitad de la rotación de ``SMOKE_API_KEY`` que necesita ``API_HMAC_SECRET``, y
+  ``AUDIT_HMAC_KEY`` para dejar rastro (``scheduler/jobs/rotar_clave_smoke.py`` es
+  la otra).
 
 El resultado de la custodia se queda en ``jobs.resultado_json``: de ahí lo lee el
 healthcheck.
@@ -19,13 +20,15 @@ healthcheck.
 from __future__ import annotations
 
 import base64
+import json
 import secrets
 from datetime import UTC, datetime, timedelta
 
 from config.settings import settings
-from observability.alerts import AlertLevel, notify
+from db import job_locks  # noqa: F401 — registra las ventanas de cooldown del aviso
+from observability.alerts import COOLDOWN_MONITOR_DIARIO_S, AlertLevel, notify
 from observability.logging import get_logger, redact_dsn
-from services.jobs import Job, JobSinReintento
+from services.jobs import TIPO_EMITIR_CLAVE_SMOKE, Job, JobSinReintento
 
 log = get_logger(__name__)
 
@@ -85,8 +88,12 @@ def verificar_auditoria() -> dict[str, object]:
                 f"{resultado['error']}. Verificadas antes de la rotura: {resultado['checked']}.\n\n"
                 "Alguien ha cambiado o borrado filas de audit_log por fuera de la aplicación, "
                 "o la clave que firma no es la de siempre. No se purga nada mientras siga así.\n\n"
-                "Qué hacer: docs/runbooks/incident-playbooks.md, «Cadena de auditoría rota»."
+                "Qué hacer, y cómo darla por investigada para que deje de avisar: "
+                "docs/runbooks/incident-playbooks.md, «Cadena de auditoría rota»."
             ),
+            # La misma rotura saldría cada día; a diario ya la recuerda el healthcheck.
+            dedup_key=f"auditoria_rota:{fila if fila is not None else 'cabecera'}",
+            cooldown_s=COOLDOWN_MONITOR_DIARIO_S,
         )
         return resultado
 
@@ -110,12 +117,79 @@ def verificar_auditoria() -> dict[str, object]:
 #: escribir en la cola no obtiene más que lectura de datos de mercado.
 SCOPES_SMOKE = frozenset({"analytics:read", "licitaciones:read"})
 
+#: Lo que sigue viva la clave sustituida: el smoke corre cada 15 minutos.
+GRACIA_SMOKE_DIAS = 2
+
+_REGLA_SMOKE = "auto:rotacion_smoke"
+
+
+def _revocar_a_medias(clave_id: int, job_id: int) -> None:
+    """Revoca las sustitutas de ``clave_id`` que se emitieron y nadie llegó a guardar.
+
+    Si ``clave_id`` sigue en el secret, ninguna sustituta llegó. Se buscan por la
+    hora de la primera petición y no por el resultado del job: el proceso pudo
+    morir entre emitir y anotarlo. Una petición que ya tiene otra detrás no sigue:
+    nadie espera su respuesta, y la clave que revocaría puede ser la que se guardó.
+    """
+    from db.audit import log_event
+    from db.repositories.api_keys import ApiKeyRepository
+    from db.repositories.jobs import JobsRepository
+    from shared.audit_events import API_KEY_REVOKED
+
+    peticiones = {
+        j["id"]: j["created_at"]
+        for j in JobsRepository().ultimos(TIPO_EMITIR_CLAVE_SMOKE)
+        if int(json.loads(j["payload_json"])["clave_id"]) == clave_id
+    }
+    if max(peticiones) != job_id:
+        raise JobSinReintento("hay una petición de rotación posterior")
+    # Un minuto de margen: la hora del job es la de la BD y la de la clave, la de la API.
+    desde = (min(peticiones.values()).astimezone(UTC) - timedelta(minutes=1)).isoformat()
+    for revocada in ApiKeyRepository().revocar_sustitutas(clave_id, desde):
+        log_event(
+            event_type=API_KEY_REVOKED,
+            actor="system",
+            resource=f"api_key:{revocada}",
+            detail={"sustituia_a": clave_id, "motivo": f"{_REGLA_SMOKE}:sin_terminar"},
+        )
+
+
+def ejecutar_cerrar_rotacion_smoke(job: Job) -> dict[str, object]:
+    """La clave del payload ya está en el secret: acorta la que sustituyó.
+
+    Idempotente, y solo toca una clave que sustituyera una emitida por aquí.
+    """
+    from db.audit import log_event
+    from db.repositories.api_keys import ApiKeyRepository
+    from db.repositories.jobs import JobsRepository
+    from shared.audit_events import API_KEY_ROTATED
+
+    en_uso = int(job.payload["clave_id"])
+    hasta = (datetime.now(UTC) + timedelta(days=GRACIA_SMOKE_DIAS)).isoformat()
+    acortadas = []
+    for peticion in JobsRepository().ultimos(TIPO_EMITIR_CLAVE_SMOKE):
+        resultado = json.loads(peticion["resultado_json"] or "{}")
+        if peticion["estado"] != "done" or int(resultado["clave_id"]) != en_uso:
+            continue
+        vieja = int(json.loads(peticion["payload_json"])["clave_id"])
+        if ApiKeyRepository().acortar_caducidad(vieja, hasta):
+            acortadas.append(vieja)
+            log_event(
+                event_type=API_KEY_ROTATED,
+                actor="system",
+                resource=f"api_key:{vieja}",
+                detail={"sustituta": en_uso, "caduca": hasta, "motivo": _REGLA_SMOKE},
+            )
+    return {"acortadas": acortadas}
+
 
 def ejecutar_emitir_clave_smoke(job: Job) -> dict[str, object]:
     """Emite la sustituta de la clave del smoke, cifrada para quien la pidió.
 
     El token no pasa en claro por la BD: se cifra con la clave pública de un solo
     uso que trae el payload, cuya privada solo existe en el runner que espera.
+
+    Repetible: cada intento revoca antes lo que dejara a medias el anterior.
     """
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -136,6 +210,7 @@ def ejecutar_emitir_clave_smoke(job: Job) -> dict[str, object]:
     publica = load_pem_public_key(str(job.payload["publica"]).encode())
     if not isinstance(publica, rsa.RSAPublicKey):
         raise JobSinReintento("la clave pública de la petición no es RSA")
+    _revocar_a_medias(clave_id, job.id)
 
     token = secrets.token_urlsafe(32)
     cifrado = publica.encrypt(
@@ -162,6 +237,6 @@ def ejecutar_emitir_clave_smoke(job: Job) -> dict[str, object]:
         event_type=API_KEY_ROTATED,
         actor="system",
         resource=f"api_key:{clave_id}",
-        detail={"sustituta": int(nueva["id"]), "motivo": "rotacion_smoke"},
+        detail={"sustituta": int(nueva["id"]), "motivo": _REGLA_SMOKE},
     )
     return {"clave_id": int(nueva["id"]), "token": base64.b64encode(cifrado).decode()}
