@@ -71,6 +71,29 @@ def current_organization() -> int | None:
     return _organization_id.get()
 
 
+#: Organización a la que está atada la credencial de la petición, si lo está.
+_organizacion_credencial: ContextVar[int | None] = ContextVar(
+    "credencial_organization_id", default=None
+)
+
+
+def limitar_a_organizacion(organization_id: int | None) -> None:
+    """Ata lo que quede de petición a la organización de su clave de API.
+
+    Una clave de organización actúa con el ``user_id`` de un responsable, que
+    puede pertenecer a varias. Quien resuelve la organización activa
+    (``services.organizations.resolve_organization``) lee este límite, así que
+    la clave no alcanza ninguna otra. ``None`` es «sin límite»: una sesión o una
+    clave personal.
+    """
+    _organizacion_credencial.set(_validar(organization_id))
+
+
+def organizacion_de_la_credencial() -> int | None:
+    """La organización a la que está atada la clave de API, o ``None``."""
+    return _organizacion_credencial.get()
+
+
 @contextmanager
 def tenant_scope(organization_id: int | None) -> Iterator[None]:
     """Acota un bloque a ``organization_id`` y restaura el ámbito anterior al salir.
@@ -89,6 +112,8 @@ def tenant_scope(organization_id: int | None) -> Iterator[None]:
 
 __all__ = [
     "current_organization",
+    "limitar_a_organizacion",
+    "organizacion_de_la_credencial",
     "reset_organization",
     "set_organization",
     "tenant_scope",

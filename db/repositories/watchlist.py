@@ -260,7 +260,7 @@ class WatchlistRepository:
         with connect_read() as c:
             cur = c.execute(
                 "SELECT pd.id, pd.recipient_email, pd.entry_id, pd.licitacion_id, pd.user_key, "
-                "       l.titulo, l.descripcion, l.organo_contratacion, "
+                "       pd.user_id, l.titulo, l.descripcion, l.organo_contratacion, "
                 "       l.cpv, l.importe, l.ccaa, l.estado, l.fecha_publicacion, "
                 "       l.fecha_limite, l.tecnologia, l.url, "
                 # Base del importe (ADR-032): el correo dice «sin IVA» o

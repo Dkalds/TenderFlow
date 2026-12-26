@@ -26,7 +26,7 @@ from shared.dto import (
     OrganizationSummary,
 )
 from shared.signing import sign, verify
-from shared.tenant_context import tenant_scope
+from shared.tenant_context import organizacion_de_la_credencial, tenant_scope
 
 log = get_logger(__name__)
 
@@ -86,7 +86,16 @@ def resolve_organization(
 
     Quien necesite el respaldo lo abre con :func:`alcance_resuelto`, que es un
     context manager y por tanto lo cierra.
+
+    Con una clave de organización, la única que se resuelve es la suya: por
+    defecto si no se pide ninguna, y cualquier otra se rechaza aunque el
+    responsable de la clave pertenezca a ella. Y su rol es siempre ``member``.
     """
+    de_la_clave = organizacion_de_la_credencial()
+    if de_la_clave is not None:
+        if organization_id not in (None, de_la_clave):
+            raise OrganizationAccessError("Esta clave de API es de otra organización.")
+        organization_id = de_la_clave
     if organization_id is None:
         # Camino rápido de solo lectura dentro del repositorio: un viaje si la
         # personal ya existe, que es casi siempre (ver
@@ -100,6 +109,9 @@ def resolve_organization(
     role = str(membership["role"])
     if write and role == "viewer":
         raise OrganizationPermissionError("El rol viewer es de solo lectura.")
+    if de_la_clave is not None:
+        # La clave no hereda el rol de su responsable: trabaja como un miembro.
+        role = "member"
     return organization_id, role
 
 
@@ -152,6 +164,9 @@ def list_organizations(user_id: int) -> list[OrganizationSummary]:
     if not tiene_personal:
         _repo.ensure_personal_organization(user_id)
         filas, _ = _repo.list_for_user_con_personal(user_id)
+    de_la_clave = organizacion_de_la_credencial()
+    if de_la_clave is not None:
+        filas = [fila for fila in filas if fila["id"] == de_la_clave]
     return [OrganizationSummary.model_validate(row) for row in filas]
 
 
@@ -814,8 +829,11 @@ def resumen_de_borrado(*, organization_id: int, actor_user_id: int) -> dict[str,
     «Vas a borrar 14 oportunidades y 37 comentarios» es una advertencia;
     «¿seguro?» no es nada.
     """
-    membresia = _repo.get_active_membership(organization_id, actor_user_id)
-    if membresia is None or str(membresia["role"]) != "owner":
+    try:
+        _, rol = resolve_organization(actor_user_id, organization_id)
+    except OrganizationAccessError:
+        rol = ""
+    if rol != "owner":
         raise OrganizationPermissionError("Solo el propietario puede borrar la organización.")
     return _repo.contar_dato_corporativo(organization_id)
 

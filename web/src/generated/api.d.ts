@@ -1401,6 +1401,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password/first": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request First Password
+         * @description Manda a la persona un enlace para ponerse su primera contraseña.
+         *
+         *     Por correo y no con un formulario en Ajustes: una sesión dejada abierta no
+         *     basta para estrenar otra forma de entrar en la cuenta. El enlace es el de
+         *     restablecer, así que al usarlo se cierran todas las sesiones.
+         */
+        post: operations["request_first_password_api_v1_auth_password_first_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -3597,6 +3621,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mi cuenta: nombre, correo y formas de entrar
+         * @description Nombre, correo y si la cuenta tiene contraseña, un proveedor o ambos.
+         */
+        get: operations["get_my_account_api_v1_me_account_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Cambiar mi nombre
+         * @description Cambia el nombre con el que el equipo ve a la persona.
+         *
+         *     Entrar después con Google o Microsoft no lo pisa: el proveedor solo rellena
+         *     el nombre de una cuenta que no lo tiene.
+         */
+        patch: operations["update_my_account_api_v1_me_account_patch"];
+        trace?: never;
+    };
     "/api/v1/me/consultas-recientes": {
         parameters: {
             query?: never;
@@ -3746,6 +3797,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/mcp-clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Clientes MCP conectados a mi cuenta
+         * @description Los clientes que pueden consultar TenderFlow en nombre de la persona.
+         *
+         *     Hasta 2026-12 solo los veía el operador, con ``scripts/mcp_revocar.py``.
+         */
+        get: operations["list_my_mcp_clients_api_v1_me_mcp_clients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/mcp-clients/{client_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Desconectar UN cliente MCP
+         * @description Corta el acceso de un cliente al momento. Los demás siguen conectados.
+         */
+        delete: operations["revoke_my_mcp_client_api_v1_me_mcp_clients__client_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/notification-preferences": {
         parameters: {
             query?: never;
@@ -3863,7 +3956,14 @@ export interface paths {
         get: operations["list_my_sessions_api_v1_me_sessions_get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Cerrar todas mis sesiones menos esta
+         * @description Cierra las demás sesiones y deja abierta la que lo pide.
+         *
+         *     ``POST /auth/logout-all`` cierra también la propia: quien quería echar a los
+         *     demás dispositivos tenía que salir y volver a entrar.
+         */
+        delete: operations["delete_my_other_sessions_api_v1_me_sessions_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4229,6 +4329,70 @@ export interface paths {
          *     envió.
          */
         post: operations["post_accept_organization_invitation_api_v1_organizations_invitations_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Claves de API de la organización (owner/admin)
+         * @description Todas, también las revocadas y caducadas. Nunca el secreto.
+         */
+        get: operations["list_organization_api_keys_api_v1_organizations__organization_id__api_keys_get"];
+        put?: never;
+        /**
+         * Crear una clave de API de la organización
+         * @description Acuña una clave que es del equipo: no se apaga cuando su autor se va.
+         */
+        post: operations["create_organization_api_key_api_v1_organizations__organization_id__api_keys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/api-keys/{key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revocar una clave de API de la organización
+         * @description Apaga la clave al momento, la creara quien la creara.
+         */
+        delete: operations["revoke_organization_api_key_api_v1_organizations__organization_id__api_keys__key_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/api-keys/{key_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotar una clave de API de la organización
+         * @description Emite otra con los mismos permisos; la anterior sigue viva `grace_days` días.
+         */
+        post: operations["rotate_organization_api_key_api_v1_organizations__organization_id__api_keys__key_id__rotate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11776,6 +11940,31 @@ export interface components {
             ids?: string[];
         };
         /**
+         * McpClientOut
+         * @description Un cliente MCP (Claude, un IDE…) con acceso vivo a la cuenta.
+         */
+        McpClientOut: {
+            /** Client Name */
+            client_name?: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Id */
+            id: string;
+            /**
+             * Renewed At
+             * Format: date-time
+             */
+            renewed_at: string;
+        };
+        /** McpClientsResult */
+        McpClientsResult: {
+            /** Items */
+            items?: components["schemas"]["McpClientOut"][];
+        };
+        /**
          * MesAggregate
          * @description Monthly aggregate.
          */
@@ -12084,6 +12273,34 @@ export interface components {
             senales_truncadas: boolean;
         };
         /**
+         * MyAccountOut
+         * @description Los datos de la cuenta que se enseñan y editan en Ajustes, pestaña Cuenta.
+         */
+        MyAccountOut: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Email */
+            email?: string | null;
+            /**
+             * Has Password
+             * @description Si puede entrar con correo y contraseña
+             */
+            has_password: boolean;
+            /**
+             * Oauth Provider
+             * @description Proveedor vinculado (`google`, `microsoft`); `null` si ninguno
+             */
+            oauth_provider?: string | null;
+        };
+        /**
+         * MyAccountUpdate
+         * @description Lo editable de la cuenta. El correo no: es con lo que se entra.
+         */
+        MyAccountUpdate: {
+            /** Display Name */
+            display_name: string;
+        };
+        /**
          * MyApiKeyOut
          * @description Una API key del usuario, sin secreto.
          *
@@ -12132,6 +12349,27 @@ export interface components {
         MyApiKeysResult: {
             /** Items */
             items?: components["schemas"]["MyApiKeyOut"][];
+        };
+        /**
+         * NotificationChannelOut
+         * @description Un canal por el que sale un aviso y lo que se puede elegir en él.
+         *
+         *     `frecuencias` solo trae las que cambian algo, y `defecto` es lo que pasa
+         *     hoy con quien no ha tocado nada: Ajustes no puede ofrecer un valor sin efecto.
+         */
+        NotificationChannelOut: {
+            /**
+             * Canal
+             * @enum {string}
+             */
+            canal: "email" | "in_app" | "webhook";
+            /**
+             * Defecto
+             * @enum {string}
+             */
+            defecto: "immediate" | "daily" | "off";
+            /** Frecuencias */
+            frecuencias: ("immediate" | "daily" | "off")[];
         };
         /** NotificationItem */
         NotificationItem: {
@@ -12197,9 +12435,13 @@ export interface components {
         };
         /**
          * NotificationTypeOut
-         * @description Un tipo de aviso configurable, con su etiqueta legible.
+         * @description Un tipo de aviso configurable, con su etiqueta, su grupo y sus canales.
          */
         NotificationTypeOut: {
+            /** Canales */
+            canales: components["schemas"]["NotificationChannelOut"][];
+            /** Grupo */
+            grupo: string;
             /** Label */
             label: string;
             /** Tipo */
@@ -12438,6 +12680,63 @@ export interface components {
             presentadas: number;
             /** Total */
             total: number;
+        };
+        /** OrganizationApiKeyCreate */
+        OrganizationApiKeyCreate: {
+            /** Expires Days */
+            expires_days?: number | null;
+            /** Name */
+            name: string;
+            /** Scopes */
+            scopes: ("analytics:read" | "competitive:read" | "data:read" | "empresas:read" | "exports:read" | "licitaciones:read" | "pursuits:read" | "pursuits:write")[];
+        };
+        /**
+         * OrganizationApiKeyOut
+         * @description Una clave de la organización, sin secreto.
+         */
+        OrganizationApiKeyOut: {
+            /** Created At */
+            created_at?: string | null;
+            /**
+             * Created By Name
+             * @description Quien la creó; `null` si su cuenta ya no existe
+             */
+            created_by_name?: string | null;
+            /**
+             * Creator Left
+             * @description Quien la creó ya no gestiona la organización: conviene rotarla
+             * @default false
+             */
+            creator_left: boolean;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Last Used
+             * @description Última petición autenticada con ella; `null` si nunca se usó
+             */
+            last_used?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Scopes */
+            scopes?: string[];
+            /**
+             * Tier
+             * @description Tier de rate limit aplicado (C2.3)
+             * @default standard
+             */
+            tier: string;
+        };
+        /** OrganizationApiKeysResult */
+        OrganizationApiKeysResult: {
+            /** Items */
+            items?: components["schemas"]["OrganizationApiKeyOut"][];
         };
         /**
          * OrganizationCapabilities
@@ -16595,6 +16894,8 @@ export interface components {
             id: string;
             /** Ip */
             ip?: string | null;
+            /** Last Seen At */
+            last_seen_at?: string | null;
             /** User Agent */
             user_agent?: string | null;
         };
@@ -21832,6 +22133,66 @@ export interface operations {
                 };
             };
             /** @description Demasiadas contraseñas actuales erróneas seguidas. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    request_first_password_api_v1_auth_password_first_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DetailMessage"];
+                };
+            };
+            /** @description La cuenta ya tiene contraseña: se cambia, no se crea. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Demasiados enlaces pedidos seguidos. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -27509,6 +27870,112 @@ export interface operations {
             };
         };
     };
+    get_my_account_api_v1_me_account_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAccountOut"];
+                };
+            };
+            /** @description La cuenta no existe o está dada de baja */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    update_my_account_api_v1_me_account_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyAccountUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAccountOut"];
+                };
+            };
+            /** @description La cuenta no existe o está dada de baja */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_consultas_recientes_api_v1_me_consultas_recientes_get: {
         parameters: {
             query?: never;
@@ -27878,6 +28345,108 @@ export interface operations {
             };
         };
     };
+    list_my_mcp_clients_api_v1_me_mcp_clients_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpClientsResult"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    revoke_my_mcp_client_api_v1_me_mcp_clients__client_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                client_id: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Requiere una sesión de navegador reciente */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El cliente no existe o no es tuyo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_notification_preferences_api_v1_me_notification_preferences_get: {
         parameters: {
             query?: {
@@ -28175,6 +28744,57 @@ export interface operations {
             };
             /** @description No autenticado */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_my_other_sessions_api_v1_me_sessions_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionsRevoked"];
+                };
+            };
+            /** @description Requiere una sesión de navegador reciente */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29039,6 +29659,242 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrganizationSummary"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_organization_api_keys_api_v1_organizations__organization_id__api_keys_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationApiKeysResult"];
+                };
+            };
+            /** @description No sos miembro, o no sos owner/admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    create_organization_api_key_api_v1_organizations__organization_id__api_keys_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationApiKeyCreate"];
+            };
+        };
+        responses: {
+            /** @description Clave creada. El secreto solo se muestra aquí. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedKey"];
+                };
+            };
+            /** @description Sesión no reciente, sin rol owner/admin u organización personal */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Permiso desconocido o caducidad fuera del rango permitido */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    revoke_organization_api_key_api_v1_organizations__organization_id__api_keys__key_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+                key_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sesión no reciente, o sin rol owner/admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La clave no existe o no es de esta organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    rotate_organization_api_key_api_v1_organizations__organization_id__api_keys__key_id__rotate_post: {
+        parameters: {
+            query?: {
+                grace_days?: number;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+                key_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RotatedKey"];
+                };
+            };
+            /** @description Sesión no reciente, o sin rol owner/admin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La clave no existe, no está viva o no es de esta organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

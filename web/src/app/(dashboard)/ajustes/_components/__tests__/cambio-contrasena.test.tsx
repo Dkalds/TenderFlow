@@ -68,7 +68,7 @@ describe("CambioContrasena", () => {
   it("avisa de lo que pasa fuera de esta pantalla antes de enviar", () => {
     renderVista();
 
-    expect(screen.getByText(/se cierran las demás y tus claves de API dejan de valer/)).toBeInTheDocument();
+    expect(screen.getByText(/se cierran las demás y tus claves de API personales dejan de valer/)).toBeInTheDocument();
   });
 
   it("envía la actual y la nueva, sin la confirmación, y vacía el formulario", async () => {

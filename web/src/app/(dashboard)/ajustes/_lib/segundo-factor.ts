@@ -1,10 +1,8 @@
 /**
  * Piezas puras del alta y la baja del segundo factor (Ajustes › Seguridad).
  *
- * Sin QR: no hay librería de QR en el proyecto, y meter una para esto no
- * compensa. La app del móvil acepta la clave tecleada, y en el propio móvil el
- * enlace `otpauth://` la abre directamente; las dos salen del URI que entrega
- * `POST /auth/totp/setup`, que es lo único que trae.
+ * El QR, la clave tecleada y el enlace `otpauth://` salen del mismo URI, que es
+ * lo único que entrega `POST /auth/totp/setup`.
  */
 import { ApiError } from "@/lib/api-client";
 import { getErrorMessage } from "@/lib/query-feedback";

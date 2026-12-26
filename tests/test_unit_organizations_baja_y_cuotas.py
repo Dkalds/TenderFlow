@@ -339,6 +339,7 @@ def test_salir_desactiva_webhooks_revoca_invitaciones_y_retira_el_perfil_compart
 
     assert _tablas_tocadas(sqls) == [
         "organization_memberships",
+        "api_keys",
         "webhooks",
         "organization_invitations",
         "user_profiles",

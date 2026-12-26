@@ -9,6 +9,7 @@ from typing import Any, TypeAlias, TypedDict
 from psycopg import Connection
 
 from db.database import connect, connect_read, now_utc, now_utc_iso
+from db.repositories.api_keys import traspasar_claves_de_organizacion
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
@@ -443,7 +444,7 @@ class OrganizationRepository:
     ) -> list[Invitacion]:
         aceptadas: list[Invitacion] = []
         for invitacion in pendientes:
-            conn.execute(
+            cur = conn.execute(
                 "INSERT INTO organization_memberships "
                 "(organization_id, user_id, role, status, invited_by_user_id, "
                 " created_at, updated_at) VALUES (%s, %s, %s, 'active', %s, %s, %s) "
@@ -460,6 +461,11 @@ class OrganizationRepository:
                     now_utc_iso(),
                 ),
             )
+            # Una invitación vieja puede bajar de rol a quien ya era admin.
+            if cur.rowcount and invitacion["role"] != "admin":
+                OrganizationRepository._retirar_huellas_de_gestor(
+                    conn, invitacion["organization_id"], user_id
+                )
             cur = conn.execute(
                 "UPDATE organization_invitations "
                 "SET accepted_at = %s, accepted_user_id = %s WHERE id = %s "
@@ -718,13 +724,14 @@ class OrganizationRepository:
                 "WHERE personal_owner_user_id = %s AND is_personal",
                 (NOMBRE_ORGANIZACION_ELIMINADA, now_utc_iso(), user_id),
             )
+            traspasar_claves_de_organizacion(conn, user_id)
             conn.execute(
                 "DELETE FROM organization_memberships WHERE user_id = %s",
                 (user_id,),
             )
 
-    def organizaciones_con_unico_owner(self, user_id: int) -> list[int]:
-        """Organizaciones compartidas que se quedarían sin owner si ``user_id`` se va.
+    def organizaciones_con_unico_owner(self, user_id: int) -> list[str]:
+        """Nombres de las organizaciones compartidas que se quedarían sin owner.
 
         Las personales no cuentan: son suyas y desaparecen con él. Borrar la
         cuenta de quien es el único owner de un espacio compartido deja ese
@@ -732,7 +739,7 @@ class OrganizationRepository:
         """
         with connect_read() as conn:
             cur = conn.execute(
-                "SELECT m.organization_id FROM organization_memberships m "
+                "SELECT o.name FROM organization_memberships m "
                 "JOIN organizations o ON o.id = m.organization_id "
                 "WHERE m.user_id = %s AND m.role = 'owner' AND m.status = 'active' "
                 "AND NOT o.is_personal "
@@ -743,7 +750,7 @@ class OrganizationRepository:
                 "ORDER BY m.organization_id",
                 (user_id,),
             )
-            return [int(row[0]) for row in cur.fetchall()]
+            return [str(row[0]) for row in cur.fetchall()]
 
     @staticmethod
     def _personal_for_user(conn: _Conexion, user_id: int) -> int | None:
@@ -851,7 +858,12 @@ class OrganizationRepository:
 
     @staticmethod
     def _retirar_huellas_de_gestor(conn: _Conexion, organization_id: int, user_id: int) -> None:
-        """Retira lo que exige rol `owner`/`admin` (webhooks e invitaciones pendientes)."""
+        """Retira lo que exige rol `owner`/`admin` (webhooks e invitaciones pendientes).
+
+        Las claves de API de la organización no se retiran: pasan a otro
+        responsable (ADR-030 §D).
+        """
+        traspasar_claves_de_organizacion(conn, user_id, organization_id)
         conn.execute(
             "UPDATE webhooks SET active = 0 "
             "WHERE organization_id = %s AND created_by = %s AND active = 1",

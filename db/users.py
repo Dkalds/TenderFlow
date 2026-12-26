@@ -341,6 +341,15 @@ def set_admin(user_id: int, is_admin_value: bool, granted_by: str | None = None)
         )
 
 
+def set_display_name(user_id: int, display_name: str) -> None:
+    """Cambia el nombre visible de una cuenta activa."""
+    with connect() as c:
+        c.execute(
+            "UPDATE users SET display_name = %s WHERE id = %s AND deactivated_at IS NULL",
+            (display_name, user_id),
+        )
+
+
 def set_admin_by_email(email: str, *, is_admin: bool) -> None:
     """Promueve o degrada un usuario por email."""
     with connect() as c:

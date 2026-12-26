@@ -30,12 +30,17 @@ from fastapi import BackgroundTasks, Depends, HTTPException, Request, Security, 
 from fastapi.security import APIKeyHeader
 
 from api.concurrency import run_db
-from api.scopes import has_scope, required_scope_for_request
+from api.scopes import (
+    abierta_a_clave_de_organizacion,
+    has_scope,
+    required_scope_for_request,
+)
 from db.database import now_utc_iso
 from db.repositories.api_keys import ApiKeyRepository
 from db.users import get_user_by_id
 from observability.logging import get_logger
 from services import auth as auth_service
+from shared.tenant_context import limitar_a_organizacion
 
 log = get_logger(__name__)
 
@@ -54,12 +59,14 @@ class AuthContext:
         key_hash: Hash de la API key (para auditoría — nunca el token en bruto).
         key_id: ID en la tabla api_keys.
         scopes: Conjunto de scopes autorizados (``{'*'}`` = todos).
+        organization_id: Organización dueña de la clave; ``None`` si es personal.
     """
 
     key_hash: str
     key_id: int
     scopes: frozenset[str]
     user_id: int | None = None
+    organization_id: int | None = None
     # Fila del propietario tal como la leyó la validación (``None`` sin dueño).
     owner: Mapping[str, object] | None = field(default=None, compare=False, hash=False, repr=False)
 
@@ -133,6 +140,9 @@ async def validate_api_key_credential(
         HTTPException 401/403/503 según credencial, scope o error de BD.
     """
     ctx = await run_db(_validar_credencial, api_key_raw, method, path)
+    # Aquí y no dentro de `_validar_credencial`: corre en un hilo con una copia
+    # del contexto, y lo que fijara allí moriría con ella.
+    limitar_a_organizacion(ctx.organization_id)
     if background_tasks is not None and _toca_apuntar_last_used(ctx.key_hash):
         background_tasks.add_task(_update_last_used, ctx.key_id)
     return ctx
@@ -204,6 +214,7 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
         user_id = fila["user_id"]
         expires_at = fila["expires_at"]
         scopes_str = fila["scopes"]
+        organization_id = fila["organization_id"]
         stored_hash: str | None = fila["key_hash"]
         owner = fila["owner"]
         owner_ya_resuelto = True
@@ -225,6 +236,7 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
         user_id = record.user_id
         expires_at = record.expires_at
         scopes_str = record.scopes
+        organization_id = None  # este camino solo lo recorren los tests que lo parchean
         stored_hash = None
 
     if user_id is None and settings.ENV in ("prod", "staging"):
@@ -274,11 +286,17 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
                 available=sorted(scopes),
             )
             raise _FORBIDDEN
+        if organization_id is not None and not abierta_a_clave_de_organizacion(path):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Esta ruta es personal: no admite una clave de organización.",
+            )
     return AuthContext(
         key_hash=key_hash,
         key_id=key_id,
         scopes=scopes,
         user_id=user_id,
+        organization_id=organization_id,
         owner=owner,
     )
 
@@ -355,6 +373,8 @@ def create_api_key(
     user_id: int,
     scopes: str | None = None,
     expires_days: int | None = None,
+    tier: str | None = None,
+    organization_id: int | None = None,
 ) -> str:
     """Genera una nueva API Key segura, la persiste y devuelve el token en bruto.
 
@@ -375,6 +395,10 @@ def create_api_key(
             mínimo ``API_KEY_DEFAULT_SCOPES`` configurado.
         expires_days: Si se omite, ``API_KEY_DEFAULT_TTL_DAYS`` (90). Nunca
             más de ``API_KEY_MAX_TTL_DAYS`` (365): no hay claves perpetuas.
+        tier: Límite de peticiones (``api_key_tiers``). Si se omite, el de la
+            tabla. La rotación pasa el de la clave que sustituye.
+        organization_id: Hace la clave de esa organización; ``user_id`` es
+            entonces su responsable (ADR-030 §D), no su dueño.
 
     Raises:
         ValueError: sin dueño, o con una caducidad fuera del rango permitido.
@@ -404,6 +428,8 @@ def create_api_key(
         prefix=prefix,
         user_id=user_id,
         expires_at=expires_at,
+        tier=tier,
+        organization_id=organization_id,
     )
     log.info("api_key_created", name=name, user_id=user_id, prefix=prefix)
     return raw

@@ -3,7 +3,8 @@
 import * as React from "react";
 import { Aviso } from "@/components/console/aviso";
 import { Button } from "@/components/ui/button";
-import { volverAEntrar } from "@/lib/reautenticacion";
+import { getErrorMessage } from "@/lib/query-feedback";
+import { pideReautenticacion, volverAEntrar } from "@/lib/reautenticacion";
 
 /**
  * Lo que se enseña en lugar del error cuando una acción sensible pide volver a
@@ -43,4 +44,14 @@ export function AvisoReautenticacion({
       pantalla para repetirlo.
     </Aviso>
   );
+}
+
+/**
+ * El fallo de una acción sensible, junto al botón que la lanzó: volver a entrar
+ * si eso lo arregla, y si no, lo que dijo la API.
+ */
+export function ErrorDeAccion({ error, accion }: { error: unknown; accion: string }) {
+  if (!error) return null;
+  if (pideReautenticacion(error)) return <AvisoReautenticacion accion={accion} />;
+  return <Aviso tone="danger">{getErrorMessage(error, "accion")}</Aviso>;
 }

@@ -223,6 +223,29 @@ export const oportunidad = esquemaDeDto("PursuitUpdate")(
   ["expected_version", "fila_acta", "next_action", "next_action_due"],
 );
 
+/* -------------------------------------------- Claves de API de la organización */
+
+const PERMISOS_DE_CLAVE = [
+  "analytics:read",
+  "competitive:read",
+  "data:read",
+  "empresas:read",
+  "exports:read",
+  "licitaciones:read",
+  "pursuits:read",
+  "pursuits:write",
+] as const satisfies readonly Schemas["OrganizationApiKeyCreate"]["scopes"][number][];
+
+/** `api/routes/organization_api_keys.py::OrganizationApiKeyCreate`. */
+export const claveDeOrganizacion = esquemaDeDto("OrganizationApiKeyCreate")(
+  {
+    name: z.string().check(z.trim(), z.minLength(1, "Escribe un nombre."), z.maxLength(100, "Máximo 100 caracteres.")),
+    scopes: z.array(z.enum(PERMISOS_DE_CLAVE)).check(z.minLength(1, "Elige al menos un permiso.")),
+    expires_days: z.number(),
+  },
+  [],
+);
+
 /* ---------------------------------------------------------------- Webhooks */
 
 const FORMATOS = ["json", "slack_blocks", "teams_adaptive_card"] as const satisfies readonly NonNullable<
@@ -246,6 +269,18 @@ export const webhook = esquemaDeDto("WebhookCreate")(
   },
   // La organización es la que se está mirando en la consola.
   ["organization_id"],
+);
+
+/* ------------------------------------------------------------------ Cuenta */
+
+/** `api/routes/_me_cuenta.py::MyAccountUpdate`. */
+export const miNombre = esquemaDeDto("MyAccountUpdate")(
+  {
+    display_name: z
+      .string()
+      .check(z.trim(), z.minLength(1, "Escribe tu nombre."), z.maxLength(100, "Máximo 100 caracteres.")),
+  },
+  [],
 );
 
 /* ---------------------------------------------------- Cambio de contraseña */
@@ -281,6 +316,8 @@ export const CONTRATOS_DE_FORMULARIO: Readonly<Record<string, ContratoDto>> = {
   nuevaRegla: nuevaRegla.contrato,
   perfil: perfil.contrato,
   organizacion: organizacion.contrato,
+  miNombre: miNombre.contrato,
+  claveDeOrganizacion: claveDeOrganizacion.contrato,
   invitacion: invitacion.contrato,
   probabilidadesEtapa: probabilidadesEtapa.contrato,
   oportunidad: oportunidad.contrato,

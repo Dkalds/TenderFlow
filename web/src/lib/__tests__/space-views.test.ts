@@ -19,9 +19,8 @@ describe("SPACE_VIEWS", () => {
   it("cubre los espacios multivista con su recuento", () => {
     // Los recuentos son el contrato de `docs/archive/redesign/README.md`. Si uno cambia
     // sin actualizar el doc, la tabla del README miente. `ajustes` entró con
-    // C7.5: cuatro vistas, de las que solo `cuenta` absorbe una ruta heredada
-    // (`/mi-cuenta`) — las otras tres no existían en ninguna parte. La quinta,
-    // `seguridad`, es el alta del segundo factor (CU-25).
+    // C7.5; de sus cinco vistas solo `privacidad` absorbe una ruta heredada
+    // (`/mi-cuenta`), y `sesiones` es una sección de `seguridad` desde 2026-12.
     //
     // Reestructura 2026-09-20 («un espacio, una pregunta»): `mi-pipeline` se
     // queda con la agenda; su embudo y su cartera son las vistas `rendimiento`
@@ -67,11 +66,11 @@ describe("SPACE_VIEWS", () => {
     expect(SPACE_VIEWS.cuentas).toHaveLength(2);
     expect(SPACE_VIEWS.direccion.map((view) => view.key)).toEqual(["resultado", "carga", "actividad"]);
     expect(SPACE_VIEWS.ajustes.map((view) => view.key)).toEqual([
-      "sesiones",
-      "seguridad",
-      "claves",
-      "notificaciones",
       "cuenta",
+      "seguridad",
+      "notificaciones",
+      "claves",
+      "privacidad",
     ]);
   });
 
@@ -227,10 +226,11 @@ describe("legacyRedirects", () => {
       source: "/active-learning",
       destination: "/ops?vista=etiquetado",
     });
-    // C7.5: `/mi-cuenta` sigue viva y lleva a su vista dentro de Ajustes.
+    // C7.5: `/mi-cuenta` sigue viva y lleva a exportar y borrar, que es lo que
+    // tenía, no a la pestaña que hoy se llama «Cuenta».
     expect(redirects).toContainEqual({
       source: "/mi-cuenta",
-      destination: "/ajustes?vista=cuenta",
+      destination: "/ajustes?vista=privacidad",
     });
     // Reestructura 2026-09-20: `/pipeline-alertas` sigue entrando en la agenda
     // y `/renovaciones` cambia de destino —de Mi Pipeline a Mercado— sin dejar

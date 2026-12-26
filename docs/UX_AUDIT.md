@@ -1067,11 +1067,10 @@ señal de sobra por sí solo.
 | `mi-watchlist` | — | pendiente de exportar | — | — |
 | `mi-perfil` | — | pendiente de exportar | — | — |
 | `ajustes` | — | pendiente de exportar | — | — |
-| `ajustes` | `sesiones` | pendiente de exportar | — | — |
 | `ajustes` | `seguridad` | pendiente de exportar | — | — |
 | `ajustes` | `claves` | pendiente de exportar | — | — |
 | `ajustes` | `notificaciones` | pendiente de exportar | — | — |
-| `ajustes` | `cuenta` | pendiente de exportar | — | — |
+| `ajustes` | `privacidad` | pendiente de exportar | — | — |
 | `equipo` | — | pendiente de exportar | — | — |
 | `ops` | — | pendiente de exportar | — | — |
 | `ops` | `observabilidad` | pendiente de exportar | — | — |

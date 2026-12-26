@@ -242,6 +242,28 @@ def test_el_digest_con_avisos_no_los_cuenta_como_licitaciones_nuevas() -> None:
     assert "Plazo ampliado al 12/10/2026" in html
 
 
+def test_cada_aviso_del_digest_trae_su_propia_baja() -> None:
+    """El enlace del pie pausa las reglas y no apaga ningún aviso."""
+    base = "https://app.example"
+    fila = {**_fila("licitacion.recurso", {"subtipo": "recurso"}, "A"), "user_id": 7}
+    avisos = bloques_de_avisos([fila], base)
+    pie = f"{base}/api/v1/watchlist/rules/baja?k=u&t=firma"
+
+    solo_avisos, html = render_digest(
+        bloques=avisos, frecuencia="daily", base_url=base, baja_url=pie
+    )
+    assert f"{base}/api/v1/notifications/baja?u=7&tipo=licitacion.recurso&t=" in solo_avisos
+    assert "Dejar de recibir este aviso por correo</a>" in html
+    assert f"{base}/ajustes?vista=notificaciones" in solo_avisos
+    assert pie not in solo_avisos
+
+    regla = BloqueDigest(etiqueta="SAP", licitaciones=[{"id_externo": "N1", "titulo": "X"}])
+    con_regla, _ = render_digest(
+        bloques=[regla, *avisos], frecuencia="daily", base_url=base, baja_url=pie
+    )
+    assert pie in con_regla
+
+
 def test_un_digest_solo_de_avisos_no_habla_de_licitaciones_nuevas() -> None:
     bloques = bloques_de_avisos([_fila("licitacion.recurso", {"subtipo": "recurso"}, "A")])
     texto, _ = render_digest(bloques=bloques, frecuencia="daily", base_url=None, baja_url=None)

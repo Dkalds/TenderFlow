@@ -308,7 +308,7 @@ def _apagar_por_enlace(user_id: int, tipo: str, token: str) -> tuple[bool, str |
     # la preferencia de una organización concreta gana sobre la global: apagar
     # sólo la global dejaba el enlace sin efecto para quien tuviera una.
     apagar_canal(user_id, tipo=tipo, canal="email")
-    return True, url_absoluta("/ajustes?baja=1")
+    return True, url_absoluta("/ajustes?vista=notificaciones&baja=1")
 
 
 @router.get(

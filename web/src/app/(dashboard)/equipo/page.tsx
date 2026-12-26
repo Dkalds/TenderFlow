@@ -20,7 +20,8 @@
  * Sólo la ven el propietario y los administradores: son quienes pueden crear
  * un webhook que manda datos del equipo fuera del producto, y enseñarle a un
  * miembro un formulario que el backend le va a rechazar es prometer un permiso
- * que no tiene.
+ * que no tiene. Debajo van las claves de API del equipo (CU-41); una organización
+ * personal no las tiene, porque ahí la clave personal ya es suya.
  *
  * La pestaña «Actividad» (F4.5) es para **todos** los roles: el feed vivía
  * sólo en Dirección, que es de propietarios y administradores, y un miembro no
@@ -58,6 +59,10 @@ const OrganizacionTab = dynamic(
 );
 const WebhooksEquipoView = dynamic(
   () => import("../ops/_components/webhooks-view").then((modulo) => modulo.WebhooksEquipoView),
+  { loading },
+);
+const ClavesOrganizacionCard = dynamic(
+  () => import("./_components/claves-organizacion-card").then((modulo) => modulo.ClavesOrganizacionCard),
   { loading },
 );
 const AuditoriaOrganizacionCard = dynamic(
@@ -148,8 +153,13 @@ export default function EquipoPage() {
           </TabsContent>
 
           {canManage && (
-            <TabsContent value="integraciones">
+            <TabsContent value="integraciones" className="space-y-4">
               <WebhooksEquipoView />
+              {/* `key`: el secreto recién creado no puede seguir en pantalla al
+                  cambiar de organización. */}
+              {!isPersonal && activeOrganizationId != null && (
+                <ClavesOrganizacionCard key={activeOrganizationId} organizationId={activeOrganizationId} />
+              )}
             </TabsContent>
           )}
         </Tabs>

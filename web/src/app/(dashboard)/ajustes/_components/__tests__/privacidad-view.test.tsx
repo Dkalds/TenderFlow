@@ -11,12 +11,12 @@ vi.mock("@/lib/toast", () => ({
 const session = { user: { email: "ana@example.test" }, isLoading: false };
 vi.mock("@/lib/auth", () => ({ useSession: () => session }));
 
-import CuentaView from "@/app/(dashboard)/ajustes/_components/cuenta-view";
+import PrivacidadView from "@/app/(dashboard)/ajustes/_components/privacidad-view";
 
 function renderVista() {
   return render(
     <QueryClientProvider client={crearQueryClientDePrueba()}>
-      <CuentaView />
+      <PrivacidadView />
     </QueryClientProvider>,
   );
 }
@@ -26,14 +26,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/**
- * C7.5: `/mi-cuenta` la absorbió el espacio Ajustes como `?vista=cuenta`, así
- * que su `page.tsx` desapareció —un `page.tsx` bajo una ruta con 308 se compila
- * y no se ejecuta nunca, y el propio repo lo prohíbe (`titulos-de-pagina.test`)—.
- * Este test **no se borra**: cambia de sujeto al componente que ahora sí se
- * monta, y con él sigue cubriendo lo mismo.
- */
-describe("Datos y cuenta", () => {
+/** Lo que tenía `/mi-cuenta`, que redirige a `/ajustes?vista=privacidad` (C7.5). */
+describe("Privacidad", () => {
+  it.each([
+    [
+      "ofrece volver a entrar si la sesión es antigua",
+      403,
+      { type: "https://licitaciones-sap/errors/reauthentication-required", detail: "Reauthenticate" },
+      /Vuelve a entrar para eliminar tu cuenta/,
+    ],
+    [
+      "nombra la organización que se quedaría sin dueño",
+      409,
+      { detail: "Eres la única persona propietaria de «Norte». Traspasa la propiedad antes." },
+      /Eres la única persona propietaria de «Norte»/,
+    ],
+  ])("el borrado rechazado %s", async (_caso, status, cuerpo, esperado) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(cuerpo), { status, headers: { "Content-Type": "application/json" } }),
+      ),
+    );
+    renderVista();
+    fireEvent.change(screen.getByLabelText(/para confirmar/), { target: { value: "ana@example.test" } });
+    fireEvent.click(screen.getByRole("button", { name: /Eliminar mi cuenta definitivamente/ }));
+
+    expect(await screen.findByText(esperado)).toBeInTheDocument();
+  });
+
   it("ofrece el export de datos, que antes solo se alcanzaba con curl", () => {
     renderVista();
     expect(screen.getByRole("button", { name: /Descargar mis datos/ })).toBeInTheDocument();
