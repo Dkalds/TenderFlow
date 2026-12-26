@@ -375,10 +375,14 @@ function absorbedPages(slug: string, vista?: string | null): NavPage[] {
 }
 
 /**
- * Whether the page at `pathname` consumes the global filter state.
- * Rutas desconocidas devuelven `true` (comportamiento histórico). `vista` es
- * el `?vista=` de un espacio: ver `absorbedPages`.
+ * ¿La pantalla es de la persona y no del mercado? En Ajustes no hay ningún dato
+ * que exportar, filtrar ni actualizar: la barra de ámbito deja solo Buscar y la
+ * campana.
  */
+export function esPantallaDeCuenta(pathname: string): boolean {
+  return pathname.replace(/^\//, "").split("/")[0] === "ajustes";
+}
+
 /**
  * Espacios que no leen el ámbito y no absorben ninguna ruta que lo declare: sin
  * esto caían en «ruta desconocida = todos» y la barra ofrecía filtros que no
@@ -387,6 +391,11 @@ function absorbedPages(slug: string, vista?: string | null): NavPage[] {
  */
 const ESPACIOS_SIN_AMBITO: ReadonlySet<string> = new Set(["direccion", "ajustes"]);
 
+/**
+ * Whether the page at `pathname` consumes the global filter state.
+ * Rutas desconocidas devuelven `true` (comportamiento histórico). `vista` es
+ * el `?vista=` de un espacio: ver `absorbedPages`.
+ */
 export function pathUsesGlobalFilters(pathname: string, vista?: string | null): boolean {
   const slug = pathname.replace(/^\//, "").split("/")[0];
   if (ESPACIOS_SIN_AMBITO.has(slug)) return false;

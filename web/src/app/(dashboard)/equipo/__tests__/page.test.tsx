@@ -38,6 +38,11 @@ vi.mock("../_components/organizacion-tab", () => ({
 vi.mock("../../ops/_components/webhooks-view", () => ({
   WebhooksEquipoView: () => <p>webhooks del equipo</p>,
 }));
+vi.mock("../_components/claves-organizacion-card", () => ({
+  ClavesOrganizacionCard: ({ organizationId }: { organizationId: number }) => (
+    <p>claves de la organización {organizationId}</p>
+  ),
+}));
 vi.mock("../../direccion/_components/actividad-equipo", () => ({
   ActividadEquipo: ({ organizationId }: { organizationId: number | null }) => (
     <p>feed de la organización {organizationId}</p>
@@ -90,8 +95,18 @@ describe("EquipoPage — pestaña Integraciones", () => {
       // `findBy`: la vista entra por `next/dynamic`, así que no está montada en
       // el mismo tick que el cambio de pestaña.
       expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
+      expect(await screen.findByText("claves de la organización 21")).toBeInTheDocument();
     },
   );
+
+  it("una organización personal no ofrece claves de equipo: la API las rechaza", async () => {
+    organizaciones.data = [{ id: 21, name: "Personal", role: "owner", is_personal: true }];
+    render(<EquipoPage />);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Integraciones" }));
+    expect(await screen.findByText("webhooks del equipo")).toBeInTheDocument();
+    expect(screen.queryByText(/claves de la organización/)).not.toBeInTheDocument();
+  });
 
   it.each(["member", "viewer"])("un %s no ve la pestaña", (role) => {
     fijarRol(role);

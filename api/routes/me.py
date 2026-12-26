@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from api.auth import create_api_key as create_api_key
 from api.concurrency import run_db
-from api.routes import _me_gdpr, _me_keys, _me_profile
+from api.routes import _me_cuenta, _me_gdpr, _me_keys, _me_profile
 from api.routes._me_gdpr import (
     DeleteMyDataRequest as DeleteMyDataRequest,
 )
@@ -56,6 +56,7 @@ from db.mcp_oauth import revocar_de_usuario as revocar_de_usuario
 from db.repositories.api_keys import ApiKeyRepository as ApiKeyRepository
 from db.sessions import (
     list_active_sessions,
+    revoke_other_sessions,
     revoke_session_by_public_id,
     session_public_id,
 )
@@ -109,7 +110,7 @@ from services.gdpr import (
     set_key_expiry as set_key_expiry,
 )
 from shared.audit_events import AUTH_SESSION_REVOKED
-from shared.dto import StatusOk
+from shared.dto import SessionsRevoked, StatusOk
 from shared.identity import Principal, actor_del_principal, user_key_from_email
 
 log = get_logger(__name__)
@@ -148,6 +149,7 @@ def _actor_key(ctx: Principal) -> str:
 
 
 router.include_router(_me_gdpr.router)
+router.include_router(_me_cuenta.router)
 
 
 class SessionOut(BaseModel):
@@ -160,6 +162,8 @@ class SessionOut(BaseModel):
 
     id: str
     created_at: str | None = None
+    #: Última petición de esa sesión; se escribe como mucho cada pocos minutos.
+    last_seen_at: str | None = None
     expires_at: str | None = None
     ip: str | None = None
     user_agent: str | None = None
@@ -199,6 +203,7 @@ async def list_my_sessions(
             SessionOut(
                 id=session_public_id(str(fila["token_hash"])),
                 created_at=fila.get("created_at"),
+                last_seen_at=fila.get("last_seen_at"),
                 expires_at=fila.get("expires_at"),
                 ip=fila.get("ip"),
                 user_agent=fila.get("user_agent"),
@@ -207,6 +212,34 @@ async def list_my_sessions(
             for fila in filas
         ]
     )
+
+
+@router.delete(
+    "/me/sessions",
+    summary="Cerrar todas mis sesiones menos esta",
+    responses={403: {"description": "Requiere una sesión de navegador reciente"}},
+)
+async def delete_my_other_sessions(
+    request: Request,
+    ctx: Principal = Depends(require_recent_session()),
+) -> SessionsRevoked:
+    """Cierra las demás sesiones y deja abierta la que lo pide.
+
+    ``POST /auth/logout-all`` cierra también la propia: quien quería echar a los
+    demás dispositivos tenía que salir y volver a entrar.
+    """
+    user_id = int(ctx["user_id"])
+    # `require_recent_session` ya exige cookie: el hash siempre está.
+    n = await run_db(revoke_other_sessions, user_id, _hash_de_la_sesion_actual(request) or "")
+    await run_db(
+        log_event,
+        event_type=AUTH_SESSION_REVOKED,
+        actor=_actor_key(ctx),
+        resource=f"user:{user_id}",
+        detail={"menos_la_actual": True, "revoked": n},
+    )
+    log.info("other_sessions_revoked", user_id=user_id, n=n)
+    return SessionsRevoked(status="ok", sessions_revoked=n)
 
 
 @router.delete(
@@ -307,11 +340,25 @@ class _CanalYFrecuencia(BaseModel):
     frecuencia: FrecuenciaNotificacion
 
 
+class NotificationChannelOut(BaseModel):
+    """Un canal por el que sale un aviso y lo que se puede elegir en él.
+
+    `frecuencias` solo trae las que cambian algo, y `defecto` es lo que pasa
+    hoy con quien no ha tocado nada: Ajustes no puede ofrecer un valor sin efecto.
+    """
+
+    canal: CanalNotificacion
+    frecuencias: list[FrecuenciaNotificacion]
+    defecto: FrecuenciaNotificacion
+
+
 class NotificationTypeOut(BaseModel):
-    """Un tipo de aviso configurable, con su etiqueta legible."""
+    """Un tipo de aviso configurable, con su etiqueta, su grupo y sus canales."""
 
     tipo: str
     label: str
+    grupo: str
+    canales: list[NotificationChannelOut]
 
 
 class NotificationPreferencesResult(BaseModel):
@@ -329,6 +376,23 @@ class NotificationPreferencesResult(BaseModel):
     items: list[NotificationPreference] = Field(default_factory=list)
     defaults: dict[str, str] = Field(default_factory=dict)
     tipos: list[NotificationTypeOut] = Field(default_factory=list)
+
+
+def _tipos_configurables() -> list[NotificationTypeOut]:
+    from db.repositories.notification_preferences import AVISOS
+
+    return [
+        NotificationTypeOut(
+            tipo=aviso.tipo,
+            label=aviso.etiqueta,
+            grupo=aviso.grupo,
+            canales=[
+                NotificationChannelOut.model_validate(canal, from_attributes=True)
+                for canal in aviso.canales
+            ],
+        )
+        for aviso in AVISOS
+    ]
 
 
 @router.get(
@@ -350,7 +414,7 @@ async def get_notification_preferences(
     if not user_id:
         return NotificationPreferencesResult(
             defaults=dict(prefs.DEFECTOS),
-            tipos=[NotificationTypeOut(tipo=t, label=e) for t, e in prefs.TIPOS],
+            tipos=_tipos_configurables(),
         )
 
     filas = await run_db(prefs.listar, user_id, organization_id=organization_id)
@@ -368,7 +432,7 @@ async def get_notification_preferences(
     return NotificationPreferencesResult(
         items=items,
         defaults=dict(prefs.DEFECTOS),
-        tipos=[NotificationTypeOut(tipo=t, label=e) for t, e in prefs.TIPOS],
+        tipos=_tipos_configurables(),
     )
 
 

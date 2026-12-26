@@ -123,6 +123,11 @@ sin ella no tiene dueño.
 > cambia la FK o la regla. Quien solo **sale** de la organización no pierde el
 > perfil: queda privado y lo recupera si vuelve.
 
+> **Implementado para las API keys de organización (2026-12-26):** toda clave
+> activa necesita un `user_id` (v183), así que la de una organización lleva el de
+> un responsable, que pasa a otra persona cuando sale. Semántica completa en su
+> [RFC](../rfc/2026-12-26-rfc-claves-de-organizacion.md).
+
 `audit_log` registra actor y objetivo **sin copiar emails**: guarda ids. Un log
 de auditoría que replica el dato personal que el borrado eliminó no es un log,
 es una copia.

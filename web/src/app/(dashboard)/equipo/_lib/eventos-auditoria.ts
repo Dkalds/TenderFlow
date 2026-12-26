@@ -2,8 +2,8 @@
  * Nombres en castellano de los eventos del rastro de la organización.
  *
  * Son los del catálogo cerrado `shared/audit_events.py` que se escriben con la
- * organización como recurso (familia `org.*`, el export del ámbito y los pesos
- * de decisión). Un tipo que no esté aquí —anterior al catálogo, o uno nuevo
+ * organización como recurso (familia `org.*`, sus claves de API, el export del
+ * ámbito y los pesos de decisión). Un tipo que no esté aquí —anterior al catálogo, o uno nuevo
  * que aún no tiene nombre— se enseña tal cual: inventarle una etiqueta sería
  * peor que el identificador técnico.
  */
@@ -23,6 +23,9 @@ const ETIQUETAS: Record<string, string> = {
   "org.invitation_resent": "Reenvió una invitación",
   "org.invitation_revoked": "Revocó una invitación",
   "org.invitation_accepted": "Aceptó una invitación",
+  "api_key.created": "Creó una clave de API",
+  "api_key.rotated": "Rotó una clave de API",
+  "api_key.revoked": "Revocó una clave de API",
   "export.downloaded": "Descargó una exportación",
   "go_no_go.weights_updated": "Cambió los pesos del go/no-go",
   "pursuit.weights_proposal_applied": "Aplicó la propuesta de pesos",

@@ -42,7 +42,7 @@ def test_la_clave_de_ajustes_existe_en_la_pantalla_de_ajustes() -> None:
     for spec in CATALOGO.values():
         if spec.clave_ajustes is not None:
             assert spec.clave_ajustes in en_ajustes, spec.tipo
-            assert "digest" in spec.canales, spec.tipo
+            assert {"in_app", "digest"} & set(spec.canales), spec.tipo
 
 
 # ── C6.1: productor de tareas que vencen ─────────────────────────────────────
@@ -602,8 +602,9 @@ def test_webhook_preferencias_ilegibles_no_silencian(webhook_org: dict[str, Any]
 
 
 def test_webhook_de_evento_sin_clave_ajustes_no_cambia(webhook_org: dict[str, Any]) -> None:
-    """`pursuit.assigned` no se gobierna desde Ajustes: sale por suscripción y no
-    consulta preferencias, aunque haya una fila `off` con su nombre."""
+    """El webhook de `pursuit.assigned` no se gobierna desde Ajustes: sale por
+    suscripción y no consulta preferencias, aunque haya una fila `off`. Tiene un
+    solo destinatario: su preferencia no puede cortar la integración del equipo."""
     mod = webhook_org["mod"]
     webhook_org["frecuencias"][("pursuit.assigned", "webhook")] = "off"
     evento = {

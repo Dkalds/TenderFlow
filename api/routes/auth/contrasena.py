@@ -146,13 +146,52 @@ _CAMBIO_MAX_FALLOS = 5
 _CAMBIO_VENTANA_SEGUNDOS = 900.0
 _CAMBIO_ACTUAL_ERRONEA = "La contraseña actual no es correcta."
 #: El reset público solo sirve a cuentas con contraseña; quien entra solo con
-#: un proveedor crea la primera repitiendo el alta con su correo, que le manda
-#: «ya tienes cuenta» con un enlace para elegirla (`services/email_verification.py`).
+#: un proveedor pide la primera con `POST /auth/password/first`.
 _CAMBIO_SIN_CONTRASENA = (
-    "Tu cuenta no tiene contraseña: entras con Google o Microsoft. Para crear una, "
-    "usa «Crear cuenta» en la pantalla de acceso con este mismo correo y te llegará "
-    "un enlace para elegirla."
+    "Tu cuenta no tiene contraseña: entras con Google o Microsoft. Pide en "
+    "Ajustes, pestaña Seguridad, un enlace para crearla."
 )
+
+
+@router.post(
+    "/password/first",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=DetailMessage,
+    responses={
+        409: {"description": "La cuenta ya tiene contraseña: se cambia, no se crea."},
+        429: {"description": "Demasiados enlaces pedidos seguidos."},
+    },
+)
+async def request_first_password(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    user: Principal = Depends(require_csrf),
+) -> DetailMessage:
+    """Manda a la persona un enlace para ponerse su primera contraseña.
+
+    Por correo y no con un formulario en Ajustes: una sesión dejada abierta no
+    basta para estrenar otra forma de entrar en la cuenta. El enlace es el de
+    restablecer, así que al usarlo se cierran todas las sesiones.
+    """
+    user_id = int(user["user_id"])
+    cuenta = await run_db(get_user_by_id, user_id)
+    if cuenta is None or not cuenta["email"]:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
+    if cuenta["password_hash"]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Tu cuenta ya tiene contraseña. Cámbiala en Ajustes, pestaña Seguridad.",
+        )
+    if not await _password_reset_rate_allowed(request, cuenta["email"]):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Has pedido varios enlaces seguidos. Inténtalo más tarde.",
+            headers={"Retry-After": str(_RESET_IP_WINDOW_SECONDS)},
+        )
+    from services.password_reset import enviar_enlace_primera_contrasena
+
+    background_tasks.add_task(enviar_enlace_primera_contrasena, user_id, cuenta["email"])
+    return DetailMessage(detail="Te hemos enviado un enlace para crear tu contraseña.")
 
 
 @router.post(

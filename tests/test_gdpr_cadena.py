@@ -85,12 +85,12 @@ def test_solo_el_unico_owner_de_una_compartida_cuenta_como_huerfana(tmp_db):
     repo = OrganizationRepository()
     owner = _user("owner@example.test")
     otro = _user("otro@example.test")
-    solo = int(repo.create_organization("Solo", owner)["id"])
+    repo.create_organization("Solo", owner)
     repo.ensure_personal_organization(owner)  # la personal no cuenta
     compartida = int(repo.create_organization("Compartida", owner)["id"])
     repo.add_membership(compartida, otro, "owner")
 
-    assert repo.organizaciones_con_unico_owner(owner) == [solo]
+    assert repo.organizaciones_con_unico_owner(owner) == ["Solo"]
     assert repo.organizaciones_con_unico_owner(otro) == []
 
 

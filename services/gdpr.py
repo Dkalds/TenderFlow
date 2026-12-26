@@ -187,8 +187,8 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
     }
 
 
-def organizaciones_con_unico_owner(user_id: int) -> list[int]:
-    """Organizaciones compartidas que quedarían sin owner si esta cuenta se borra."""
+def organizaciones_con_unico_owner(user_id: int) -> list[str]:
+    """Nombres de las organizaciones compartidas que quedarían sin owner si esta cuenta se borra."""
     return _organization_repo.organizaciones_con_unico_owner(user_id)
 
 

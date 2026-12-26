@@ -114,17 +114,17 @@ export const SPACE_VIEWS: Record<string, SpaceView[]> = {
   // plan lo secuenció **después** de C2.1 (sesiones), C2.3 (claves) y C2.7
   // (preferencias) — sin ellos habría sido una pestaña con el tema y poco más.
   //
-  // `cuenta` absorbe `/mi-cuenta` con la regla de siempre: consolidar no
-  // elimina. La ruta antigua redirige y su cuerpo pasa a ser una vista que las
-  // dos entradas montan, igual que hicieron las seis de Ops.
+  // Reordenado en 2026-12: se entra por quién eres y no por la lista de
+  // sesiones, que pasa a ser una sección de Seguridad (`VISTAS_FUSIONADAS`).
+  // `privacidad` absorbe `/mi-cuenta`, cuyo cuerpo eran las dos cosas que tiene
+  // hoy: descargar los datos y borrar la cuenta. `?vista=cuenta` sigue viva y
+  // enlaza allí.
   ajustes: [
-    { key: "sesiones", label: "Sesiones" },
-    // El segundo factor tenía login y endpoints de alta y baja, pero ninguna
-    // pantalla para activarlo (CU-25).
+    { key: "cuenta", label: "Cuenta" },
     { key: "seguridad", label: "Seguridad" },
-    { key: "claves", label: "Claves de API" },
     { key: "notificaciones", label: "Notificaciones" },
-    { key: "cuenta", label: "Datos y cuenta", from: "mi-cuenta" },
+    { key: "claves", label: "Claves de API" },
+    { key: "privacidad", label: "Privacidad", from: "mi-cuenta" },
   ],
   // Reagrupación 2026-10: el orden es el del turno de guardia —¿responde?,
   // ¿corrió?, ¿llegó bien el dato?— y al final lo que no es vigilancia sino
@@ -174,6 +174,7 @@ export const VISTAS_FUSIONADAS: Record<string, VistaFusionada[]> = {
     { key: "flags", from: "feature-flags", en: "administracion", ancla: "feature-flags" },
     { key: "webhooks", from: "webhooks", en: "administracion", ancla: "webhooks" },
   ],
+  ajustes: [{ key: "sesiones", en: "seguridad", ancla: "sesiones" }],
 };
 
 /** Un espacio entero que pasó a ser vistas de otro. */

@@ -225,13 +225,14 @@ export const CONSOLE_SPACES: ConsoleSpace[] = [
   {
     // C7.5 — un solo sitio para lo que era de uno mismo y estaba repartido.
     // Sesiones, claves y preferencias de notificación no tenían pantalla
-    // ninguna (el backend de C2 las expuso y nadie las consumía); «datos y
-    // cuenta» vivía en `/mi-cuenta`, que este espacio absorbe.
+    // ninguna (el backend de C2 las expuso y nadie las consumía); exportar y
+    // borrar vivían en `/mi-cuenta`, que este espacio absorbe.
     key: "ajustes",
     label: "Ajustes",
     slug: "ajustes",
-    description: "Tus sesiones, la verificación en dos pasos, claves de API, avisos y datos de cuenta.",
-    terminos: "API keys webhooks notificaciones cuenta 2FA TOTP MFA segundo factor autenticador",
+    description: "Tu nombre, cómo entras, qué te avisa, tus claves de API y tus datos.",
+    terminos:
+      "API keys webhooks notificaciones cuenta 2FA TOTP MFA segundo factor autenticador sesiones contraseña privacidad borrar cuenta",
     icon: ICONO_ESPACIO.ajustes,
     group: "personal",
     views: SPACE_VIEWS.ajustes,

@@ -67,8 +67,18 @@ def correos(monkeypatch):
     """Captura los envíos en vez de tocar SMTP."""
     enviados: list[dict[str, str]] = []
 
-    def _enviar(*, to_addr: str, subject: str, texto: str, html: str) -> bool:
-        enviados.append({"to": to_addr, "subject": subject, "texto": texto, "html": html})
+    def _enviar(
+        *, to_addr: str, subject: str, texto: str, html: str, unsubscribe_url: str | None
+    ) -> bool:
+        enviados.append(
+            {
+                "to": to_addr,
+                "subject": subject,
+                "texto": texto,
+                "html": html,
+                "baja": unsubscribe_url or "",
+            }
+        )
         return True
 
     monkeypatch.setattr("observability.alerts.enviar_email_transaccional", _enviar)
@@ -139,6 +149,23 @@ def test_immediate_sale_en_la_siguiente_pasada_del_despachador(tmp_db, correos):
     assert correos[0]["to"] == "s4-responsable@example.test"
     assert "Migración SAP" in correos[0]["texto"]
     assert _digests_pendientes() == []
+
+
+def test_el_correo_del_aviso_lleva_su_enlace_de_baja(tmp_db, correos, monkeypatch):
+    """Quien recibe el aviso puede dejar de recibirlo desde el propio correo."""
+    from scheduler.jobs import event_dispatch
+
+    monkeypatch.setattr("services.app_urls.frontend_base_url", lambda: "https://app.example.test")
+    actor, org_id, _ = _usuario("s4-actor-baja@example.test")
+    responsable, _, _ = _usuario("s4-responsable-baja@example.test")
+    _evento_asignacion(org_id=org_id, responsable=responsable, actor=actor)
+
+    event_dispatch.dispatch_pending()
+
+    (correo,) = correos
+    assert f"u={responsable}&tipo=pursuit.assigned&t=" in correo["baja"]
+    assert correo["baja"] in correo["texto"]
+    assert "/ajustes?vista=notificaciones" in correo["texto"]
 
 
 def test_daily_se_agrupa_en_el_digest_y_no_manda_correo_ya(tmp_db, correos):

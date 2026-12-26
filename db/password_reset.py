@@ -53,7 +53,8 @@ def create_reset_token_for_user(user_id: int, token_hash: str, expires_at: str) 
     """Emite un token para una cuenta activa **tenga o no contraseña**.
 
     No lo usa ``POST /auth/password-reset/request``, que sigue limitado a
-    cuentas locales: lo usa el alta cerrada cuando el correo ya tiene una cuenta
+    cuentas locales: lo usan ``POST /auth/password/first`` (la propia persona,
+    con su sesión) y el alta cerrada cuando el correo ya tiene una cuenta
     verificada (``services/email_verification.py``). Ahí el enlace llega al
     buzón que la persona acaba de escribir, y para quien entró solo por Google
     es la forma de ponerse su primera contraseña sin que el endpoint público
@@ -198,8 +199,9 @@ def _revocar_credenciales(
     dejaría vivas las claves de quien tuviera la cuenta mientras el titular
     cree que la ha recuperado.
 
-    Las claves que se desactivan son las del ``user_id``: las personales. Las
-    de organización no tienen dueño individual (ADR-030 §D).
+    Las claves que se desactivan son las personales. Las de organización llevan
+    el ``user_id`` de su responsable, pero no son suyas (ADR-030 §D): siguen
+    vivas, y owner y admin las ven y las revocan en Equipo, pestaña Integraciones.
 
     Devuelve cuántas claves activas se desactivaron.
     """
@@ -220,7 +222,8 @@ def _revocar_credenciales(
     # El rowcount se lee ya: la conexión reutiliza el cursor en cada `execute`.
     claves = int(
         connection.execute(
-            "UPDATE api_keys SET is_active = 0 WHERE user_id = %s AND is_active = 1",
+            "UPDATE api_keys SET is_active = 0 "
+            "WHERE user_id = %s AND organization_id IS NULL AND is_active = 1",
             (user_id,),
         ).rowcount
         or 0

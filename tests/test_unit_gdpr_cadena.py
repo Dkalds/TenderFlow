@@ -105,7 +105,7 @@ def _ctx(user_id: int = 42) -> dict[str, Any]:
 def test_no_se_borra_la_cuenta_del_unico_owner_de_una_organizacion_compartida(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(me, "organizaciones_con_unico_owner", lambda uid: [12, 31])
+    monkeypatch.setattr(me, "organizaciones_con_unico_owner", lambda uid: ["Norte", "Sur"])
     borrado: list[str] = []
     monkeypatch.setattr(me, "anonymize_user_data", lambda *a, **k: borrado.append("datos"))
 
@@ -113,7 +113,8 @@ def test_no_se_borra_la_cuenta_del_unico_owner_de_una_organizacion_compartida(
         me.delete_my_data(me.DeleteMyDataRequest(confirmation="DELETE"), _ctx())
 
     assert exc.value.status_code == 409
-    assert "12, 31" in str(exc.value.detail)
+    # Por su nombre: un «12, 31» no le dice a nadie a qué organización ir.
+    assert "«Norte», «Sur»" in str(exc.value.detail)
     assert borrado == []
 
 

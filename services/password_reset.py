@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 from db.audit import log_event
-from db.password_reset import create_reset_token_for_email
+from db.password_reset import create_reset_token_for_email, create_reset_token_for_user
 from observability.alerts import enviar_email_transaccional
 from observability.logging import get_logger
 from services.app_urls import url_absoluta
@@ -69,7 +69,35 @@ def process_password_reset_request(email: str) -> None:
         log.error("password_reset_request_failed", exc_info=True)
 
 
-def send_password_reset_email(email: str, token: str) -> bool:
+def enviar_enlace_primera_contrasena(user_id: int, email: str) -> None:
+    """Manda el enlace para ponerse la primera contraseña a quien entra con un proveedor.
+
+    Lo pide la propia persona desde Ajustes. Corre en segundo plano y **nunca
+    lanza**, como :func:`process_password_reset_request`.
+    """
+    try:
+        raw = secrets.token_urlsafe(32)
+        expires_at = (datetime.now(UTC) + timedelta(minutes=_RESET_TTL_MINUTES)).isoformat()
+        if create_reset_token_for_user(user_id, token_hash(raw), expires_at):
+            send_password_reset_email(
+                email,
+                raw,
+                asunto="Crea tu contraseña de TenderFlow",
+                motivo="Has pedido crear una contraseña para tu cuenta de TenderFlow.",
+                accion="Crear contraseña",
+            )
+    except Exception:
+        log.error("first_password_link_failed", exc_info=True)
+
+
+def send_password_reset_email(
+    email: str,
+    token: str,
+    *,
+    asunto: str = _SUBJECT,
+    motivo: str = "Se ha solicitado restablecer la contraseña de tu cuenta local de TenderFlow.",
+    accion: str = "Restablecer contraseña",
+) -> bool:
     """Envía el token sin escribirlo en logs ni persistencia."""
     login_url = url_de_login()
     reset_url = None
@@ -81,7 +109,7 @@ def send_password_reset_email(email: str, token: str) -> bool:
         return False
 
     text_lines = [
-        "Se ha solicitado restablecer la contraseña de tu cuenta local de TenderFlow.",
+        motivo,
         "",
         "El enlace caduca en 30 minutos y sólo puede usarse una vez.",
     ]
@@ -91,19 +119,18 @@ def send_password_reset_email(email: str, token: str) -> bool:
     text = "\n".join(text_lines)
     link = (
         f'<p><a href="{html.escape(reset_url)}" style="{ESTILO_ENLACE}">'
-        "Restablecer contraseña</a></p>"
+        f"{html.escape(accion)}</a></p>"
         if reset_url
         else ""
     )
     html_body = (
-        abrir_documento(max_ancho=600)
-        + "<p>Se ha solicitado restablecer la contraseña de tu cuenta local de TenderFlow.</p>"
+        abrir_documento(max_ancho=600) + f"<p>{html.escape(motivo)}</p>"
         "<p>El enlace caduca en 30 minutos y sólo puede usarse una vez.</p>"
         f"{link}<p>Si no lo solicitaste, ignora este correo.</p>" + CERRAR_DOCUMENTO
     )
     sent = enviar_email_transaccional(
         to_addr=email,
-        subject=_SUBJECT,
+        subject=asunto,
         texto=text,
         html=html_body,
     )

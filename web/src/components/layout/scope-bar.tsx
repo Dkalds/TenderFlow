@@ -11,7 +11,7 @@ import { BarraConAmbito, BarraSinAmbito } from "@/components/layout/scope-barras
 import { BarraAmbitoMovil } from "@/components/layout/scope-movil";
 import { chipsDelAmbito } from "@/components/layout/scope-chips";
 import { ScrollEdge, useScrollEdgeState } from "@/components/layout/scroll-edge";
-import { CampanaDiferida, ExportarDiferido } from "@/components/layout/menus-diferidos";
+import { BarraDeCuenta, UtilidadesBarra } from "@/components/layout/scope-utilidades";
 import { useAnnounceOnChange } from "@/components/live-region";
 import { useValorDiferido } from "@/hooks/use-valor-diferido";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
@@ -20,6 +20,7 @@ import { useFilters, useFilterParams } from "@/lib/filters";
 import { useScopeHistory } from "@/lib/scope-history";
 import { useUiStore } from "@/lib/ui-store";
 import {
+  esPantallaDeCuenta,
   FILTROS_OPT_IN,
   pageGlobalFilterKeys,
   pageOptInFilterKeys,
@@ -129,6 +130,7 @@ export function ScopeBar() {
   const singleValueKeys = pageSingleValueFilterKeys(pathname);
   const optInKeys = React.useMemo(() => pageOptInFilterKeys(pathname, vista), [pathname, vista]);
   const filtersApply = pathUsesGlobalFilters(pathname, vista) || (subsetKeys?.length ?? 0) > 0;
+  const deCuenta = esPantallaDeCuenta(pathname);
   // Los filtros opt-in (F1.1) sólo se ven donde la página los declara; el
   // resto sigue el contrato de siempre (ausente = todos).
   const shows = React.useCallback(
@@ -239,7 +241,7 @@ export function ScopeBar() {
         className={cn(
           CABECERA,
           !filtersApply && "max-md:desvanecer-derecha max-md:pr-8",
-          !filtersApply && activeCount === 0 && "max-md:hidden",
+          !filtersApply && (activeCount === 0 || deCuenta) && "max-md:hidden",
         )}
       >
         {filtersApply ? (
@@ -270,6 +272,8 @@ export function ScopeBar() {
               />
             </div>
           </>
+        ) : deCuenta ? (
+          <BarraDeCuenta onSearch={() => setCommandOpen(true)} />
         ) : (
           <BarraSinAmbito
             activeCount={activeCount}
@@ -278,16 +282,7 @@ export function ScopeBar() {
             onSearch={() => setCommandOpen(true)}
           />
         )}
-        {/* En móvil, «Exportar» va en la hoja del ámbito; la campana, arriba. */}
-        <div className="border-divider flex flex-none items-center gap-1 border-l pl-2.5 max-md:hidden">
-          {/* «Exportar ámbito», no «Exportar» a secas: varias pantallas tienen su
-              propia exportación con el corte de esa sección, y dos botones con la
-              misma etiqueta a cuatro dedos de distancia no se distinguen. Este
-              saca lo que gobierna esta barra, el ámbito activo; sin ámbito no
-              está, porque bajaba licitaciones que esa pantalla no enseña. */}
-          {filtersApply && <ExportarDiferido label="Exportar ámbito" extraParams={cierreExport} />}
-          <CampanaDiferida />
-        </div>
+        <UtilidadesBarra filtersApply={filtersApply} extraParams={cierreExport} />
       </header>
       <FranjaFuentesParadas fuentes={fuentesParadas} />
       {/* Primer uso: qué es esta barra. Se cierra una vez por navegador. */}
