@@ -12,6 +12,7 @@ from types import ModuleType
 from typing import Any
 
 from db.repositories.similares import candidatos_a_predecesor, candidatos_a_similar, objetivo
+from db.sql_fragments import cpv4_rango_sql
 
 _AHORA = "2026-10-01T00:00:00+00:00"
 _ORGANO = "Ayuntamiento de Ávila"
@@ -153,3 +154,48 @@ def test_los_similares_esconden_las_republicaciones_pendientes(
     ids = [f["id_externo"] for f in candidatos_a_similar(id_externo="OBJ", cpv4="7226")]
 
     assert ids == ["ORIGINAL"]
+
+
+def test_un_similar_sin_publicacion_se_ordena_por_su_extraccion(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    """Y el corte se aplica al conjunto, no a cada rama por separado."""
+    db_mod, _ = tmp_db
+    with db_mod.connect() as c:
+        _licitacion(c, "ANTES", publicada="2026-09-01")
+        _licitacion(c, "SIN-FECHA")  # Extraído el 2026-10-01.
+        _licitacion(c, "DESPUES", publicada="2026-11-01")
+        c.execute("UPDATE licitaciones SET fecha_publicacion = NULL WHERE id_externo = 'SIN-FECHA'")
+
+    def _similares(limit: int) -> list[str]:
+        filas = candidatos_a_similar(id_externo="OBJ", cpv4="7226", limit=limit)
+        return [f["id_externo"] for f in filas]
+
+    assert _similares(10) == ["DESPUES", "SIN-FECHA", "ANTES"]
+    assert _similares(2) == ["DESPUES", "SIN-FECHA"]
+
+
+def test_el_rango_del_cpv4_da_las_filas_del_prefijo(tmp_db: tuple[ModuleType, Path]) -> None:
+    db_mod, _ = tmp_db
+    cpvs = [
+        "72259999",
+        "72260000",
+        "72260000-5",
+        "72269999-9",
+        "72270000",
+        "7226",
+        "722",
+        "99991000",
+    ]
+    with db_mod.connect() as c:
+        for i, cpv in enumerate(cpvs):
+            _licitacion(c, f"L{i}", cpv=cpv)
+
+        for prefijo in ("7226", "9999"):
+            rango, params = cpv4_rango_sql(prefijo)
+            en_rango = c.execute(
+                f"SELECT l.cpv FROM licitaciones l WHERE {rango}",  # noqa: S608 — fragmento fijo.
+                params,
+            ).fetchall()
+            por_prefijo = [cpv for cpv in cpvs if cpv[:4] == prefijo]
+            assert sorted(fila[0] for fila in en_rango) == sorted(por_prefijo)

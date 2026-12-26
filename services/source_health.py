@@ -6,14 +6,24 @@ import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.source_health import SourceHealthRepository
+from services.precalculo import Precalculo
 from shared.dates import instante_utc as _parse_datetime
 
 #: Referencia original para detectar si un test parchea ``latency_samples``
 #: en lugar de ``latency_summary``.
 _DEFAULT_LATENCY_SAMPLES = SourceHealthRepository.latency_samples
+
+#: Cuánto tarda en detectarse lo de cada fuente: ordena la tabla entera (2,0 s
+#: en producción, 2026-12-25) y solo cambia con la ingesta. El estado de cada
+#: fuente no va aquí: se escribe durante la pasada y se lee en vivo.
+LATENCIA = Precalculo(
+    "sh_latencia",
+    TypeAdapter(dict[str, tuple[int, int]]),
+    lambda: SourceHealthRepository().latency_summary(),
+)
 
 #: Lotes de carga histórica: ``bulk_YYYYMM`` (PLACSP) y ``<conector>_bulk_YYYYMM``.
 #: Son efímeros por diseño —uno por mes reprocesado— y no tienen frescura que
@@ -129,7 +139,7 @@ def _resumen_latencia(repo: SourceHealthRepository) -> dict[str, tuple[int, int]
     """Usa el agregado en SQL salvo si un test parcheó ``latency_samples``."""
     if type(repo).latency_samples is not _DEFAULT_LATENCY_SAMPLES:
         return _agregar_muestras_latencia(repo.latency_samples())
-    return repo.latency_summary()
+    return LATENCIA.obtener()
 
 
 def _evaluar_estado_y_aviso(

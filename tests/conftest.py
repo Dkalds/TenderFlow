@@ -357,11 +357,14 @@ def _clear_service_data_caches():
     """
     from services.analytics.scoring_signals import clear_scoring_signals_cache
     from services.investigador.search_engine import codificar_consulta
+    from services.ml.pricing_scenarios import clear_historico_cache
 
     clear_scoring_signals_cache()
+    clear_historico_cache()
     codificar_consulta.cache_clear()
     yield
     clear_scoring_signals_cache()
+    clear_historico_cache()
     codificar_consulta.cache_clear()
 
 
@@ -544,6 +547,12 @@ def _materialize_schema_ddl(url: str) -> str:
             capture_output=True,
         )
         dump = _volcar_public(url_ddl)
+        if conn.info.server_version < 170000:
+            # Para quien siga en local con una mayor anterior a la de producción y CI:
+            # su bloque EXCEPTION abre una subtransacción, y hasta Postgres 17 eso
+            # falla dentro de un plan paralelo. El planner elige uno solo si la tabla
+            # ha engordado con los tests anteriores: fallaba al azar.
+            dump += "\nALTER FUNCTION nucleo_iso_a_timestamptz(text) PARALLEL UNSAFE;"
 
         # El dump descarta los CREATE EXTENSION: las que crean las migraciones
         # (pg_trgm, vector, unaccent) tienen que existir también en la base de

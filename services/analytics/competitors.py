@@ -7,13 +7,14 @@ from dataclasses import dataclass, field
 from datetime import date
 
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.adjudicaciones import LIMITE_COMPETIDORES
 from db.sql_fragments import TOLERANCIA_SOBRECOSTE
 from observability.logging import get_logger
 from services.adjudicaciones import load_for_competitors
 from services.normalization import nif_de_relleno, normalize_nif, parse_ute_members
+from services.precalculo import Precalculo
 from shared.normalization import NIF_TEXTOS_DE_RELLENO
 
 log = get_logger(__name__)
@@ -788,6 +789,14 @@ def get_competitors(
     «con quién ir» y «contra quién se va» —``services/competitive/socios.py``,
     que sí la aplica— y no a la fotografía del mercado.
     """
+    if incluir_graficos and filters == _FILTROS_DE_ENTRADA:
+        return COMPETIDORES.obtener()
+    return _calcular_competidores(filters, incluir_graficos=incluir_graficos)
+
+
+def _calcular_competidores(
+    filters: CompetitorFilters, *, incluir_graficos: bool = True
+) -> CompetitorResult:
     log.info("analytics_competitors_start", filters=filters.model_dump(exclude_none=True))
     df, truncado = _load_df(filters)
 
@@ -825,3 +834,13 @@ def get_competitors(
     )
     log.info("analytics_competitors_done", total=total, hhi=hhi, truncado=truncado)
     return result
+
+
+#: Lo que pide la pantalla al abrirse: el mercado entero, sin filtros.
+_FILTROS_DE_ENTRADA = CompetitorFilters(limit=100)
+
+COMPETIDORES = Precalculo(
+    "cm_competidores",
+    TypeAdapter(CompetitorResult),
+    lambda: _calcular_competidores(_FILTROS_DE_ENTRADA),
+)

@@ -278,6 +278,7 @@ def get_resumen_hoy(filters: ResumenHoyFilters) -> ResumenHoyResult:
         hace_24h_iso=(hoy - timedelta(hours=24)).isoformat(),
         p75=snap.importe_p75 if snap is not None else None,
         total_activas=snap.total_activas if snap is not None else None,
+        vivos=snap.vivos if snap is not None else None,
     )
 
     result = ResumenHoyResult(

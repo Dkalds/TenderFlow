@@ -40,6 +40,7 @@ _RUTAS_CACHEADAS = {
     "get_baja_referencia": "/bajas/referencia",
     "get_cuota": "/cuota",
     "get_hhi": "/hhi",
+    "get_perfil": "/empresas/{empresa_id}/perfil",
 }
 
 #: Su riesgo de cambio lo escribe el scoring de ML, que no emite la señal.
@@ -144,14 +145,17 @@ def test_lo_que_depende_de_la_hora_o_del_usuario_no_espera_a_la_ingesta():
         assert config["user_scoped"] is False, nombre
 
 
-def test_lo_que_depende_del_usuario_o_de_una_empresa_no_se_cachea():
+def test_lo_que_depende_del_usuario_no_se_comparte():
     """Watchlist, batallas o socios con una clave sin identidad se mezclarían."""
     cacheadas = {
         nombre
         for nombre, nodo in _funciones(competitive).items()
         if _config_de_cache(nodo) is not None
     }
-    assert cacheadas == set(_RUTAS_CACHEADAS)
+    assert cacheadas == {*_RUTAS_CACHEADAS, "get_watchlist_movimientos"}
+    movimientos = _config_de_cache(_funciones(competitive)["get_watchlist_movimientos"])
+    # Sin `user_scoped`: vale el de por defecto, con la identidad en la clave.
+    assert movimientos == {"ttl": 300, "hasta_ingesta": True}
 
 
 # ---------------------------------------------------------------------------
@@ -225,6 +229,28 @@ _PARAMETROS: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
         {"segment_by": "cpv", "min_contratos": 5},
         {"segment_by": "ccaa", "min_contratos": 6},
     ),
+    "get_perfil": (
+        {
+            "empresa_id": 7,
+            "empresa_ids": None,
+            "fecha_desde": None,
+            "fecha_hasta": None,
+            "cpv": None,
+            "ccaa": None,
+            "tecnologia": None,
+            "importe_min": None,
+        },
+        {
+            "empresa_id": 8,
+            "empresa_ids": "9",
+            "fecha_desde": date(2025, 1, 1),
+            "fecha_hasta": date(2025, 12, 31),
+            "cpv": "72",
+            "ccaa": "Madrid",
+            "tecnologia": "SAP",
+            "importe_min": 1_000.0,
+        },
+    ),
 }
 
 
@@ -243,6 +269,24 @@ def _scope(**_kwargs: object) -> MetricScope:
     )
 
 
+def _dossier(empresa_id: int) -> dict[str, object]:
+    return {
+        "_exists": True,
+        "empresa": {"empresa_id": empresa_id, "nombre": "Empresa SL"},
+        "scope": {},
+        "actividad_historica": {},
+        "totales": {},
+        "posicion_mercado": {},
+        "comparacion": {
+            "desde": "2025-01-01",
+            "hasta": "2025-12-31",
+            "anterior_desde": "2024-01-01",
+            "anterior_hasta": "2024-12-31",
+        },
+        "concentracion_clientes": {},
+    }
+
+
 @pytest.fixture
 def servicios(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Sustituye los servicios de las rutas por dobles que anotan cada llamada."""
@@ -256,15 +300,22 @@ def servicios(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return _doble
 
     dobles: dict[str, Callable[..., Any]] = {
-        "proximas_renovaciones": lambda **_k: [],
-        "enriquecer_renovaciones": lambda filas: filas,
-        "resumen_renovaciones": lambda **_k: [],
-        "totales_renovaciones": lambda **_k: {
-            "contratos_venciendo": 0,
-            "importe_en_juego": 0,
-            "importe_alto_riesgo": 0,
-            "calientes": 0,
-        },
+        "listado_renovaciones": lambda filtros: competitive.RenovacionesResult(
+            months_ahead=filtros.months
+        ),
+        "cartera_en_juego": lambda *, months, **_k: (
+            competitive.RenovacionesResumenResult.model_validate(
+                {
+                    "months_ahead": months,
+                    "totales": {
+                        "contratos_venciendo": 0,
+                        "importe_en_juego": 0,
+                        "importe_alto_riesgo": 0,
+                        "calientes": 0,
+                    },
+                }
+            )
+        ),
         "bajas_agregadas": lambda **_k: (
             [
                 {
@@ -286,8 +337,9 @@ def servicios(monkeypatch: pytest.MonkeyPatch) -> list[str]:
             "base": "mixta",
         },
         "cuota_mercado": lambda **_k: [],
-        "concentracion_hhi": lambda **_k: [],
+        "hhi_por_segmento": lambda **_k: ([], _scope()),
         "metric_scope": _scope,
+        "perfil_empresa": lambda empresa_id, **_k: _dossier(empresa_id),
     }
     for nombre, resultado in dobles.items():
         monkeypatch.setattr(competitive, nombre, contador(nombre, resultado))
@@ -346,3 +398,62 @@ def test_cada_parametro_entra_en_la_clave(nombre: str, servicios: list[str]):
     antes = len(servicios)
     _pedir(nombre, (base, _CTX_B))
     assert len(servicios) == antes
+
+
+# ---------------------------------------------------------------------------
+# Movimientos de las vigiladas: por cuenta, y al día con lo que se vigila
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def movimientos(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, int]]:
+    """Dobles de la lectura y de las dos escrituras; anota quién recalcula."""
+    calculos: list[tuple[int, int]] = []
+
+    def _leer(user_id: int, organization_id: int, **_kw: object) -> dict[str, list[object]]:
+        calculos.append((user_id, organization_id))
+        return {"resumen": [], "adjudicaciones": []}
+
+    async def _resolver(ctx: dict[str, Any], *_a: object, **_kw: object) -> dict[str, Any]:
+        return ctx
+
+    monkeypatch.setattr(competitive, "movimientos_vigiladas", _leer)
+    monkeypatch.setattr(competitive, "resolve_organization_ctx", _resolver)
+    monkeypatch.setattr(competitive, "add_entry", lambda _entry: 1)
+    monkeypatch.setattr(competitive, "remove_entry", lambda *_a: True)
+    monkeypatch.setattr(competitive, "cached_response", lambda *_a: None)
+    monkeypatch.setattr(competitive, "store_response", lambda *_a: None)
+    return calculos
+
+
+def test_cada_cuenta_tiene_sus_movimientos(movimientos: list[tuple[int, int]]):
+    async def _pedir_todos() -> None:
+        for ctx in (_CTX_A, _CTX_B, _CTX_A):
+            await competitive.get_watchlist_movimientos(dias=30, ctx=ctx)
+
+    anyio.run(_pedir_todos)
+    assert movimientos == [(1, 1), (2, 2)]
+
+
+@pytest.mark.parametrize("accion", ["vigilar", "dejar"])
+def test_cambiar_lo_vigilado_recalcula_a_toda_la_organizacion(
+    accion: str, movimientos: list[tuple[int, int]]
+):
+    companero = {**_CTX_A, "user_id": 3, "user_key": "usuario-c"}
+
+    async def _secuencia() -> None:
+        async def leer_todos() -> None:
+            for ctx in (_CTX_A, companero, _CTX_B):
+                await competitive.get_watchlist_movimientos(dias=30, ctx=ctx)
+
+        await leer_todos()
+        if accion == "vigilar":
+            cuerpo = competitive.WatchlistEmpresaRequest(empresa_id=7)
+            await competitive.post_watchlist(cuerpo, idempotency_key=None, ctx=_CTX_A)
+        else:
+            await competitive.delete_watchlist(7, ctx=_CTX_A)
+        await leer_todos()
+
+    anyio.run(_secuencia)
+    # La otra organización conserva su entrada.
+    assert movimientos == [(1, 1), (3, 1), (2, 2), (1, 1), (3, 1)]

@@ -383,7 +383,12 @@ _MEDIDAS_CALIBRACION = ("cobertura", "mae", "sesgo", "sobre_p50", "bajo_p50", "f
 _SIN_DATOS: dict[str, Any] = {"n": 0, **dict.fromkeys(_MEDIDAS_CALIBRACION)}
 
 
-def _por_regimen(filas: list[Any], con_lote: bool = False) -> dict[str, Any]:
+#: Medidas del total más ``por_regimen``, con un bloque igual por régimen.
+#: ``Any``: mezcla cifras y bloques anidados; el DTO de la ruta los valida.
+MedidaCalibracion = dict[str, Any]
+
+
+def _por_regimen(filas: list[Any], con_lote: bool = False) -> MedidaCalibracion:
     """Descompone un GROUPING SET en total + un bloque por régimen de serving.
 
     Un solo número que promedie los intervalos que sirvió el modelo con los que
@@ -663,7 +668,7 @@ class MlDatasetRepository:
             if p50 is not None and realizada is not None
         ]
 
-    def calibracion_baja(self) -> dict[str, Any]:
+    def calibracion_baja(self) -> MedidaCalibracion:
         """Cobertura empírica, MAE y sesgo de ``predicciones_baja`` vs la realidad.
 
         La baja realizada se calcula con la **misma** regla que el target de
@@ -738,7 +743,7 @@ class MlDatasetRepository:
             filas = rows_to_dicts(c.execute(envuelto, params))
         return [cast(MedidaSombra, fila) for fila in filas]
 
-    def calibracion_baja_por_lote(self) -> dict[str, Any]:
+    def calibracion_baja_por_lote(self) -> MedidaCalibracion:
         """Lo mismo que :meth:`calibracion_baja`, pero un par por **lote**.
 
         Existe para poder responder a la única pregunta que decide si el modelo

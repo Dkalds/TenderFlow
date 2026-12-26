@@ -46,8 +46,11 @@ def test_kpi_precompute_avisa_despues_de_persistir(monkeypatch):
     orden: list[str] = []
     monkeypatch.setattr(db.database, "init_db", lambda: None)
     monkeypatch.setattr(
-        mod.kpi_db, "compute_and_persist_snapshots", lambda: orden.append("persistir") or 1
+        mod.kpi_db,
+        "compute_and_persist_snapshots",
+        lambda _filas, **_kw: orden.append("persistir") or 1,
     )
+    monkeypatch.setattr(mod, "_filas_de_servicios", list)
     monkeypatch.setattr(mod, "signal_cache_invalidation", lambda: orden.append("avisar"))
 
     mod.run_kpi_precompute()

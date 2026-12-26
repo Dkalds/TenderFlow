@@ -650,6 +650,7 @@ def get_overview(filters: OverviewFilters) -> OverviewResult:
             hace_24h_iso=hace_24h_iso,
             p75=snap.importe_p75 if snap is not None else None,
             total_activas=snap.total_activas if snap is not None else None,
+            vivos=snap.vivos if snap is not None else None,
         )
     )
     t_yoy = _Tarea(

@@ -8,6 +8,7 @@ los pesos sí es gobernar cómo decide el equipo.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from typing import Any
 
 import pytest
@@ -60,6 +61,7 @@ def mod(monkeypatch: pytest.MonkeyPatch):
             return 7, rol
 
         monkeypatch.setattr(modulo, "alcance_resuelto", alcance_doble(_resolve))
+        monkeypatch.setattr(modulo, "lecturas_agrupadas", nullcontext)
         return modulo
 
     modulo.con_rol = _hacer  # type: ignore[attr-defined]

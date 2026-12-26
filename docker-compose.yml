@@ -127,7 +127,13 @@ services:
   # ── Postgres (motor único — ADR-021) ─────────────────────────────────────
   # SQLite dejó de ser un backend soportado: dev, CI y producción corren sobre
   # Postgres. Imagen pgvector/pgvector porque la migración v56 hace
-  # `CREATE EXTENSION vector` (misma imagen que los jobs de CI).
+  # `CREATE EXTENSION vector` (misma imagen que los jobs de CI, y la misma mayor
+  # que producción: `tests/test_unit_version_postgres.py`).
+  #
+  # El volumen lleva la mayor en el nombre porque un servidor no arranca con los
+  # ficheros de otra. El de la 16 sigue en el disco: `tenderflow_pg_data` si se
+  # arrancó con el override (lo normal con `docker compose up`), `postgres_data`
+  # si no. Para traer sus datos, `pg_dump` desde un contenedor pg16 que lo monte.
   #
   #   docker compose up -d postgres && make migrate-alembic && make seed
   #
@@ -137,7 +143,7 @@ services:
   # red externa que interceptar; config/settings.py rechaza sslmode inseguro
   # contra cualquier host remoto, independientemente de ENV.
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg17
     container_name: tenderflow-postgres
     restart: unless-stopped
     environment:
@@ -151,7 +157,7 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres17_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tenderflow} -d ${POSTGRES_DB:-tenderflow}"]
       interval: 10s
@@ -239,7 +245,7 @@ services:
         condition: service_healthy
 
 volumes:
-  postgres_data:
+  postgres17_data:
     driver: local
   redis_data:
     driver: local

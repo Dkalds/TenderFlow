@@ -64,10 +64,19 @@ def _ids_listados(sesion) -> set[str]:
     return {i["id_externo"] for i in r.json()["items"]}
 
 
+def _total_del_listado(sesion) -> int:
+    r = sesion.get("/licitaciones/cursor", params={"with_total": "true"})
+    assert r.status_code == 200, r.text
+    return r.json()["total"]
+
+
 def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     """CU-20 — de las colas de revisión del dato a un listado que cuenta cada contrato una vez."""
     _sembrar_colas()
     from db.database import connect
+    from db.kpi_precompute import compute_and_persist_snapshots
+    from services.licitaciones import TOTAL_LISTADO
+    from services.precalculo import filas_precalculadas
 
     curiosa = abrir_sesion("curiosa@example.com", client)
     admin = abrir_sesion("admin-datos@example.com", client=None)
@@ -98,6 +107,10 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     assert par["canonical_id"] == "EXP-REV-A"
     assert (par["fuente"], par["fuente_canonica"]) == ("pscp", "placsp")
 
+    # El total del listado lo dejó contado la ingesta.
+    compute_and_persist_snapshots(filas_precalculadas([TOTAL_LISTADO]))
+    assert _total_del_listado(admin) == 3
+
     # Confirmar uno lo deja fuera para siempre; rechazar el otro lo devuelve.
     confirmado = admin.post(
         "/admin/revision/duplicados/pscp:EXP-REV-A/resolver", json={"aceptar": True}
@@ -109,6 +122,7 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     )
     assert rechazado.json()["estado"] == "rejected"
     assert _ids_listados(admin) == {"EXP-REV-A", "EXP-REV-B", "pscp:EXP-REV-B", "EXP-REV-ORG"}
+    assert _total_del_listado(admin) == 4
     # Una decisión tomada no se reabre.
     otra = admin.post("/admin/revision/duplicados/pscp:EXP-REV-A/resolver", json={"aceptar": False})
     assert otra.status_code == 404
@@ -205,12 +219,13 @@ def test_cu20_el_administrador_gobierna_cuentas_y_diccionario(client, api_db, di
     admin = abrir_sesion("admin-cuentas@example.com", client=None, nombre="Alba Admin")
     with connect() as c:
         c.execute("UPDATE users SET is_admin = 1 WHERE id = %s", (admin.user_id,))
+        acme = create_empresa(c, nombre_canonico="Acme SL")
         enqueue_review(
             c,
             nombre_original="ACME SA",
             alias_normalizado="acme sa",
             nif=None,
-            candidato_empresa_id=create_empresa(c, nombre_canonico="Acme SL"),
+            candidato_empresa_id=acme,
             score=0.9,
         )
         revision = c.execute("SELECT id FROM empresa_review_queue").fetchone()[0]
@@ -230,9 +245,23 @@ def test_cu20_el_administrador_gobierna_cuentas_y_diccionario(client, api_db, di
     retirada = admin.delete("/tecnologias/keywords", params=termino)
     assert "zyxelia" not in {i["keyword"] for i in retirada.json()["items"]}
 
-    # Una empresa dudosa de la cola de Competencia.
+    # Una empresa dudosa de la cola de Competencia: al aceptarla, su perfil ya
+    # enseña el contrato, aunque se acabara de abrir sin él.
+    with connect() as c:
+        c.execute(
+            "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
+            "fecha_adjudicacion, fecha_extraccion) "
+            "VALUES ('EXP-DIC-1', 'ACME SA', 1000, '2026-01-10', '2026-01-10')"
+        )
+
+    def contratos() -> int:
+        perfil = admin.get(f"/competitive/empresas/{acme}/perfil").json()
+        return int(perfil["totales"]["contratos"])
+
+    assert contratos() == 0
     decision = admin.post(f"/empresas/reviews/{revision}", json={"accept": True})
     assert decision.status_code == 200, decision.text
+    assert contratos() == 1
 
     # La baja quita el acceso; anonimizar borra además el correo y el nombre.
     for accion in ("deactivate", "anonymize"):

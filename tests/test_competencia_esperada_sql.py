@@ -18,7 +18,8 @@ la rompería si faltara:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
@@ -369,6 +370,115 @@ def test_servicio_expediente_inexistente(tmp_db: tuple[ModuleType, Path]) -> Non
     from services.competitive.competencia_esperada import competencia_esperada
 
     assert competencia_esperada("NO-EXISTE", ahora=AHORA) is None
+
+
+# ── Con el segmento precalculado ────────────────────────────────────────────
+
+#: Expedientes sin adjudicar del mismo CPV-4, uno por cada nivel que se rankea.
+_ABIERTOS = {
+    "OBJ2": "organo_cpv4",
+    "AB-CCAA": "cpv4_ccaa",
+    "AB-CPV": "cpv4",
+}
+
+
+def _abrir_y_precalcular(monkeypatch: pytest.MonkeyPatch) -> Callable[[], None]:
+    """Siembra los expedientes abiertos y devuelve la función que precalcula en ``AHORA``."""
+    from functools import partial
+
+    from db.database import connect
+    from db.kpi_precompute import compute_and_persist_snapshots
+    from db.upsert import Licitacion, upsert_licitaciones
+    from services.competitive import competencia_esperada as ce
+    from services.precalculo import filas_precalculadas
+
+    _sembrar()
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo=id_externo,
+                titulo=f"Abierto de {ccaa}",
+                organo_contratacion=f"Órgano nuevo de {ccaa}",
+                cpv="72261000",
+                ccaa=ccaa,
+                fecha_publicacion="2026-09-20",
+                importe=100_000.0,
+                estado="PUB",
+            )
+            for id_externo, ccaa in (("AB-CCAA", "Madrid"), ("AB-CPV", "Asturias"))
+        ]
+    )
+    with connect() as c:
+        # La fuente también publica NIF sin normalizar: la parte propia los cuenta.
+        c.execute(
+            "UPDATE adjudicaciones SET nif = 'b-9999999.9', empresa_id = NULL "
+            "WHERE licitacion_id = 'H4'"
+        )
+
+    monkeypatch.setattr(ce, "MIN_ADJUDICACIONES_SEGMENTO_GRANDE", 2)
+    segmentos = replace(ce.SEGMENTOS, calcular=partial(ce._calcular_segmentos, ahora=AHORA))
+    monkeypatch.setattr(ce, "SEGMENTOS", segmentos)
+    return lambda: compute_and_persist_snapshots(adicionales=filas_precalculadas([segmentos]))
+
+
+@pytest.mark.parametrize("con_identidad", [True, False])
+def test_precalculado_da_lo_mismo_que_en_vivo(
+    tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch, con_identidad: bool
+) -> None:
+    from services.competitive import competencia_esperada as ce
+
+    precalcular = _abrir_y_precalcular(monkeypatch)
+    organizacion = _organizacion_con_nif() if con_identidad else None
+
+    def _respuestas() -> dict[str, Any]:
+        return {
+            i: ce.competencia_esperada(i, organization_id=organizacion, ahora=AHORA)
+            for i in _ABIERTOS
+        }
+
+    en_vivo = _respuestas()
+    assert {i: r.rivales.nivel for i, r in en_vivo.items()} == _ABIERTOS
+    assert all((r.rivales.propia is not None) is con_identidad for r in en_vivo.values())
+
+    precalcular()
+    assert ce.SEGMENTOS.leer("7226") is not None
+    niveles_en_vivo: list[str] = []
+    original = ce.repo.rivales_del_segmento
+
+    def _espia(segmento: Any, nivel: Any, **kwargs: Any) -> Any:
+        niveles_en_vivo.append(nivel)
+        return original(segmento, nivel, **kwargs)
+
+    monkeypatch.setattr(ce.repo, "rivales_del_segmento", _espia)
+    assert _respuestas() == en_vivo
+    # El segmento entero ya no se recorre: solo el órgano.
+    assert niveles_en_vivo == ["organo_cpv4"]
+
+
+def test_un_expediente_adjudicado_no_lee_el_precalculo(
+    tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lo precalculado incluye su propio resultado, y la competencia es ex ante."""
+    from services.competitive import competencia_esperada as ce
+
+    precalcular = _abrir_y_precalcular(monkeypatch)
+    en_vivo = ce.competencia_esperada("OBJ", ahora=AHORA)
+    precalcular()
+
+    guardado = ce.SEGMENTOS.leer("7226")
+    assert guardado is not None and guardado["ofertas"]["cpv4_expedientes"] == 9
+    assert ce.competencia_esperada("OBJ", ahora=AHORA) == en_vivo
+
+
+def test_los_segmentos_pequenos_no_se_precalculan(
+    tmp_db: tuple[ModuleType, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from services.competitive import competencia_esperada as ce
+
+    _abrir_y_precalcular(monkeypatch)()
+
+    assert ce.SEGMENTOS.leer("7226") is not None
+    assert ce.SEGMENTOS.leer("7951") is None  # Una sola adjudicación.
 
 
 # ── La ruta ─────────────────────────────────────────────────────────────────

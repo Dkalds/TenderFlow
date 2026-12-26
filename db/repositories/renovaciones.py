@@ -29,7 +29,7 @@ from typing import Literal, TypedDict
 from db.database import connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
-    TECHNOLOGY_OBSERVED_SQL,
+    CON_FECHA_FIN_SQL,
     exclude_duplicados_sql,
     exclude_ted_pendiente_sql,
     fecha_fin_origen_sql,
@@ -265,7 +265,7 @@ def proximas_renovaciones(
                                            AND pr.empresa_id = a.empresa_id
         {ficha_join}
         WHERE {fecha_fin} {rango_vencimiento_sql()}
-          AND {TECHNOLOGY_OBSERVED_SQL}
+          AND {CON_FECHA_FIN_SQL}
           AND {exclude_duplicados_sql()}
           AND {exclude_ted_pendiente_sql()}
     """
@@ -326,7 +326,7 @@ def resumen_por_empresa(
         JOIN licitaciones l ON l.id_externo = a.licitacion_id
         LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
         WHERE {fecha_fin} {rango_vencimiento_sql()}
-          AND {TECHNOLOGY_OBSERVED_SQL}
+          AND {CON_FECHA_FIN_SQL}
           AND {exclude_duplicados_sql()}
           AND {exclude_ted_pendiente_sql()}
     """
@@ -375,7 +375,7 @@ def totales_ventana(
         LEFT JOIN predicciones_retencion pr ON pr.licitacion_id = a.licitacion_id
                                            AND pr.empresa_id = a.empresa_id
         WHERE {fecha_fin} {rango_vencimiento_sql()}
-          AND {TECHNOLOGY_OBSERVED_SQL}
+          AND {CON_FECHA_FIN_SQL}
           AND {exclude_duplicados_sql()}
           AND {exclude_ted_pendiente_sql()}
     """

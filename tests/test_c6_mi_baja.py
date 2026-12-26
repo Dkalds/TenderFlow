@@ -11,9 +11,9 @@ fijar, y las cuatro son las que el ítem pide:
 2. Un segmento cuya referencia de mercado falla **sale igual**, con la baja del
    mercado a `null`. Perder mi propia cifra porque la del mercado no se pudo
    calcular es esconder el dato que sí tengo.
-3. El tope de `MAX_SEGMENTOS` acota las consultas al mercado, y se aplica sobre
-   una lista **ordenada por población**: el corte se lleva los segmentos con
-   menos ofertas, que son justo los que menos se pueden interpretar.
+3. El tope de `MAX_SEGMENTOS` se aplica sobre una lista **ordenada por
+   población**: el corte se lleva los segmentos con menos ofertas, que son justo
+   los que menos se pueden interpretar.
 4. Cada segmento declara su `n` y si llega al mínimo del ítem (cinco ofertas).
    Los que no llegan salen igual **con su `n`**: saber que solo hay dos es
    información; no saberlo es lo que engaña.
@@ -53,16 +53,13 @@ def _correr(ofertas: list[dict[str, Any]], referencia: Any = None) -> dict[str, 
     """Ejecuta `mi_baja` con la organización, el repo y el mercado simulados."""
     import services.mi_baja as mod
 
-    if referencia is None:
-        referencia = {"baja_media_pct": 15.0, "n": 40}
+    def _mercado(_eje: str, claves: list[str]) -> dict[str, Any]:
+        return {clave: {"baja_media_pct": 15.0, "contratos": 40} for clave in claves}
 
     with (
         patch.object(mod, "alcance_resuelto", alcance_fijo()),
         patch.object(mod._pursuits, "ofertas_presentadas", return_value=ofertas),
-        patch(
-            "services.competitive.bajas.baja_de_referencia",
-            side_effect=(referencia if callable(referencia) else lambda **_kw: referencia),
-        ),
+        patch("services.competitive.bajas.bajas_de_mercado", side_effect=referencia or _mercado),
     ):
         return mod.mi_baja(1, organization_id=None)
 
@@ -76,24 +73,34 @@ class TestMiBaja:
         assert resultado["organization_id"] == 7
 
     def test_pide_la_referencia_solo_con_base_declarada(self) -> None:
-        """`solo_base_declarada=True`: mezclar bases daría una baja que es el IVA."""
-        import services.mi_baja as mod
-
-        vistos: list[dict[str, Any]] = []
-
-        def _referencia(**kwargs: Any) -> dict[str, Any]:
-            vistos.append(kwargs)
-            return {"baja_media_pct": 15.0}
+        """Mezclar bases daría una baja que es el IVA."""
+        from db.sql_fragments import BASE_DECLARADA_SQL
+        from services.competitive import bajas
 
         with (
-            patch.object(mod, "alcance_resuelto", alcance_fijo()),
-            patch.object(mod._pursuits, "ofertas_presentadas", return_value=[_oferta()]),
-            patch("services.competitive.bajas.baja_de_referencia", side_effect=_referencia),
+            patch.object(bajas, "referencias_de_baja", return_value={}) as consulta,
+            patch.object(type(bajas.REFERENCIA_CPV4), "leer", return_value=None),
         ):
-            mod.mi_baja(1)
+            bajas.bajas_de_mercado("cpv4", ["7222"])
+            bajas.bajas_de_mercado("organo", ["Ayto"])
+            bajas.REFERENCIA_CPV4.calcular()
 
-        assert vistos, "no se consultó la referencia de mercado"
-        assert all(k.get("solo_base_declarada") is True for k in vistos)
+        assert [c.kwargs["filtro_base"] for c in consulta.call_args_list] == [
+            BASE_DECLARADA_SQL
+        ] * 3
+
+    def test_una_lectura_del_mercado_por_eje(self) -> None:
+        """Veinte segmentos no son veinte consultas."""
+        pedidos: list[tuple[str, list[str]]] = []
+
+        def _mercado(eje: str, claves: list[str]) -> dict[str, Any]:
+            pedidos.append((eje, claves))
+            return {}
+
+        _correr([_oferta(organo=f"Órgano {i}") for i in range(6)], referencia=_mercado)
+
+        assert [eje for eje, _ in pedidos] == ["cpv4", "organo"]
+        assert len(pedidos[1][1]) == 6
 
     def test_los_dos_ejes_salen_por_separado(self) -> None:
         """CPV4 y órgano no se combinan: cruzarlos daría casi siempre `n = 1`."""
@@ -106,7 +113,7 @@ class TestMiBaja:
     def test_un_segmento_sin_referencia_sale_igual(self) -> None:
         """Perder mi cifra porque falló la del mercado sería esconder lo que sé."""
 
-        def _revienta(**_kwargs: object) -> dict[str, Any]:
+        def _revienta(*_args: object) -> dict[str, Any]:
             raise RuntimeError("la consulta de mercado se cayó")
 
         resultado = _correr([_oferta()], referencia=_revienta)

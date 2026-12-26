@@ -222,6 +222,7 @@ class SimilaresResult(BaseModel):
     response_model=SimilaresResult,
     summary="Predecesor y expedientes similares",
 )
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 async def get_similares(
     _ctx: Principal = Depends(require_any_auth),
     id_externo: str = Depends(resolver_id_externo),

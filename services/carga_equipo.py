@@ -23,6 +23,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from db.connection import lecturas_agrupadas
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
 from services.direccion import direccion_resuelta
@@ -164,7 +165,7 @@ def carga_del_equipo(user_id: int, organization_id: int | None) -> CargaEquipo:
     El ``with`` envuelve las dos lecturas: el ámbito de tenencia (ADR-034)
     tiene que seguir abierto donde están las consultas.
     """
-    with direccion_resuelta(user_id, organization_id) as resuelta:
+    with direccion_resuelta(user_id, organization_id) as resuelta, lecturas_agrupadas():
         filas, truncado = PursuitRepository().agenda_rows(resuelta, limit=CARGA_MAX_OPORTUNIDADES)
         miembros = OrganizationRepository().list_members(resuelta)
         # El día peninsular, como el filtro del tablero: cada cifra enlaza allí.

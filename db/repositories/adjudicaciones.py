@@ -368,14 +368,6 @@ class AdjudicacionRepository:
         Devolver exactamente ``limit`` filas es la señal de que el corte mordió:
         el servicio la lee así y lo declara en su resultado.
         """
-        sql = (
-            "SELECT " + self._COMPETITOR_COLS + " "
-            "FROM adjudicaciones a "
-            "LEFT JOIN licitaciones l ON l.id_externo = a.licitacion_id "
-            "LEFT JOIN lotes lo ON lo.id = a.lote_id "
-            "LEFT JOIN empresas e ON e.empresa_id = a.empresa_id "
-            "LEFT JOIN grupos_empresariales g ON g.grupo_id = e.grupo_id "
-        )
         # Dedupe cross-fuente: NO es opcional. Sin esta condición un contrato
         # publicado a la vez en PSCP y PLACSP cuenta dos veces en la cuota de
         # mercado y en el HHI que calcula `services/analytics/competitors.py`,
@@ -390,9 +382,10 @@ class AdjudicacionRepository:
             excluir_contratos_menores_sql("a.licitacion_id"),
         ]
         params: list[object] = []
-        if ccaa:
-            conditions.append("a.ccaa = %s")
-            params.append(ccaa)
+        ccaas = csv_values(ccaa)
+        if ccaas:
+            conditions.append("a.ccaa IN (" + ", ".join("%s" for _ in ccaas) + ")")
+            params.extend(ccaas)
         tecnologias = csv_values(tecnologia)
         if tecnologias:
             # Explode del CSV y no igualdad: `l.tecnologia` guarda
@@ -418,9 +411,24 @@ class AdjudicacionRepository:
         if cpv_prefijo:
             conditions.append("l.cpv LIKE %s")
             params.append(f"{escape_like(cpv_prefijo)}%")
-        if conditions:
-            sql += "WHERE " + " AND ".join(conditions) + " "
-        sql += "ORDER BY a.fecha_adjudicacion DESC NULLS LAST, a.id DESC LIMIT %s"
+        # Primero se eligen las más recientes por su clave y después se les unen
+        # las columnas anchas: ordenar la fila completa de todas no cabía en
+        # `work_mem` y se iba a disco para quedarse con `limit`.
+        sql = (
+            "WITH recientes AS MATERIALIZED ("
+            "SELECT a.id, a.fecha_adjudicacion FROM adjudicaciones a "
+            "LEFT JOIN licitaciones l ON l.id_externo = a.licitacion_id "
+            "WHERE " + " AND ".join(conditions) + " "
+            "ORDER BY a.fecha_adjudicacion DESC NULLS LAST, a.id DESC LIMIT %s) "
+            "SELECT " + self._COMPETITOR_COLS + " "
+            "FROM recientes r "
+            "JOIN adjudicaciones a ON a.id = r.id "
+            "LEFT JOIN licitaciones l ON l.id_externo = a.licitacion_id "
+            "LEFT JOIN lotes lo ON lo.id = a.lote_id "
+            "LEFT JOIN empresas e ON e.empresa_id = a.empresa_id "
+            "LEFT JOIN grupos_empresariales g ON g.grupo_id = e.grupo_id "
+            "ORDER BY r.fecha_adjudicacion DESC NULLS LAST, r.id DESC"
+        )
         with connect_read() as c:
             return rows_to_dicts(c.execute(sql, [*params, max(1, int(limit))]))
 

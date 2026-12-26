@@ -24,6 +24,8 @@ from datetime import UTC, date, datetime, timedelta
 from statistics import median
 from typing import NotRequired, TypedDict
 
+from pydantic import TypeAdapter
+
 from db.repositories import mercado as mercado_repo
 from db.sql_fragments import TOLERANCIA_SOBRECOSTE
 from services.competitive.batallas import (
@@ -31,11 +33,44 @@ from services.competitive.batallas import (
     corte_por_procedimiento,
     corte_por_tramo,
 )
+from services.precalculo import Precalculo, PrecalculoPorDimension
 from services.puntuaciones_acta import perfil_por_criterio
 from shared.dates import ANIO_MINIMO_PLAUSIBLE
 from shared.metric_scope import MetricScope
 
 AnalysisUniverse = mercado_repo.UniversoAnalisis
+
+
+#: Los cortes del HHI y la masa mínima con que los pide la pantalla.
+SEGMENTACIONES_HHI = ("cpv", "ccaa", "organo", "tecnologia")
+MIN_CONTRATOS_HHI = 5
+
+HHI = PrecalculoPorDimension(
+    "cm_hhi",
+    TypeAdapter(list[mercado_repo.FilaHhi]),
+    lambda: {
+        corte: mercado_repo.concentracion_hhi(segment_by=corte, min_contratos=MIN_CONTRATOS_HHI)
+        for corte in SEGMENTACIONES_HHI
+    },
+)
+
+
+def hhi_por_segmento(
+    *, segment_by: str, min_contratos: int
+) -> tuple[list[mercado_repo.FilaHhi], MetricScope]:
+    """:func:`concentracion_hhi` con el alcance sobre el que se midió.
+
+    Las dos cosas salen de la última ingesta, o las dos se calculan ahora:
+    mezclarlas daría un denominador que no es el de esas cuotas.
+    """
+    if min_contratos == MIN_CONTRATOS_HHI:
+        guardado = HHI.leer(segment_by)
+        alcance = SCOPE_GLOBAL.leer()
+        if guardado is not None and alcance is not None:
+            hoy = date.today().isoformat()
+            return guardado, alcance[1].model_copy(update={"window_to": hoy})
+    items = mercado_repo.concentracion_hhi(segment_by=segment_by, min_contratos=min_contratos)
+    return items, metric_scope()
 
 
 def metric_scope(
@@ -85,6 +120,10 @@ def metric_scope(
             "vigentes. Versiones vacías corresponden a filas históricas anteriores al linaje."
         ),
     )
+
+
+#: El alcance sin filtros, que acompaña a los HHI guardados.
+SCOPE_GLOBAL = Precalculo("cm_scope", TypeAdapter(MetricScope), metric_scope)
 
 
 def _scope_sql(
@@ -393,6 +432,42 @@ class _MetricasPerfil:
     por_anio: list[dict[str, int | float]]
     pct_oferta_unica: float | None
     cobertura_ofertas_count: int
+
+
+#: Lo adjudicado a cada empresa en el mercado entero: con ello, la posición de
+#: cualquier competidor sale sin volver a recorrerlo.
+IMPORTE_POR_EMPRESA = Precalculo(
+    "cm_importe_empresas",
+    TypeAdapter(dict[int, float]),
+    lambda: mercado_repo.importe_por_empresa(_scope_sql()),
+)
+
+
+def _posicion(
+    group_ids: list[int], importes: Mapping[int, float]
+) -> list[mercado_repo.Fila] | None:
+    """La fila ``posicion`` del dossier, a partir de los importes ya sumados.
+
+    Como en la consulta en vivo: las identidades del grupo cuentan como un solo
+    competidor y un empate comparte puesto. ``None`` si alguna no está: puede no
+    tener adjudicaciones o ser posterior a la última ingesta, y solo la consulta
+    lo sabe. Lo enlazado desde entonces a una que sí está tarda un ciclo en verse.
+    """
+    propias = [importes[i] for i in group_ids if i in importes]
+    if len(propias) < len(group_ids):
+        return None
+    propio = sum(propias)
+    del_grupo = set(group_ids)
+    resto = [importe for i, importe in importes.items() if i not in del_grupo]
+    total = propio + sum(resto)
+    return [
+        {
+            "rank": 1 + sum(importe > propio for importe in resto),
+            "empresas": 1 + len(resto),
+            "importe_segmento": total,
+            "cuota_pct": propio * 100.0 / total if total else None,
+        }
+    ]
 
 
 def _resolver_alcances_perfil(
@@ -752,8 +827,11 @@ def perfil_empresa(
         importe_min=importe_min,
         analysis_universe=analysis_universe,
     )
+    mercado_entero = alcances.mercado == _scope_sql()
+    importes = IMPORTE_POR_EMPRESA.leer() if mercado_entero else None
     filas = mercado_repo.filas_perfil_empresa(
         group_ids,
+        posicion=None if importes is None else _posicion(group_ids, importes[1]),
         alcance=alcances.actividad,
         alcance_base=alcances.base,
         alcance_mercado=alcances.mercado,

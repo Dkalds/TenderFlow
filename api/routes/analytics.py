@@ -907,7 +907,7 @@ def resumen_top(
 
 
 @router.get("/forecast/volume", response_model=ForecastVolumeResult)
-@cache_response(ttl=600, cpu_bound=True, user_scoped=False)
+@cache_response(ttl=3600, cpu_bound=True, user_scoped=False, hasta_ingesta=True)
 def forecast_volume_endpoint(
     months_ahead: int = Query(default=6, ge=1, le=24, description="Months to forecast"),
     metric: str = Query(default="count", description="Metric: count or sum"),

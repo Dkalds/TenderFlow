@@ -57,6 +57,7 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from db.connection import lecturas_agrupadas
 from db.repositories.base import csv_values
 from db.repositories.competencia_esperada import adjudicaciones_propias_desde
 from db.repositories.organization_nifs import OrganizationNifRepository
@@ -1149,7 +1150,7 @@ def cuadro_de_direccion(
     desde, hasta = _utc(period_from), _utc(period_to)
     if desde and hasta and hasta <= desde:
         raise PursuitValidationError("period_to debe ser posterior a period_from.")
-    with direccion_resuelta(user_id, organization_id) as resuelta:
+    with direccion_resuelta(user_id, organization_id) as resuelta, lecturas_agrupadas():
         repo = PursuitRepository()
         filas = repo.metric_rows(resuelta)
         # Sólo cuando la pantalla aún no tiene cierres propios que enseñar: la

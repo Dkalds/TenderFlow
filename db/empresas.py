@@ -423,13 +423,9 @@ def apply_review(review_id: int, *, accept: bool, resolved_by: str = "") -> int 
 def resolution_stats() -> EstadisticasResolucion:
     """Métricas de cobertura del maestro: filas e importe enlazados."""
     with connect() as c:
-        total, linked = c.execute(
-            "SELECT COUNT(*), SUM(CASE WHEN empresa_id IS NOT NULL THEN 1 ELSE 0 END) "
-            "FROM adjudicaciones"
-        ).fetchone()
-        imp_total, imp_linked = c.execute(
-            "SELECT COALESCE(SUM(importe_adjudicado), 0), "
-            "       COALESCE(SUM(CASE WHEN empresa_id IS NOT NULL THEN importe_adjudicado ELSE 0 END), 0) "
+        total, linked, imp_total, imp_linked = c.execute(
+            "SELECT COUNT(*), COUNT(empresa_id), COALESCE(SUM(importe_adjudicado), 0), "
+            "       COALESCE(SUM(importe_adjudicado) FILTER (WHERE empresa_id IS NOT NULL), 0) "
             "FROM adjudicaciones"
         ).fetchone()
         n_empresas = c.execute("SELECT COUNT(*) FROM empresas").fetchone()[0]

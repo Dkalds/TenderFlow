@@ -42,6 +42,7 @@ from api.routes.licitaciones.modelos import (
 from api.tenancy import resolve_organization_ctx
 from db.repositories.licitaciones import LicitacionResumenRow
 from observability.logging import get_logger
+from services.licitaciones import total_del_listado
 from shared.dto import (
     MAX_PAGE_LIMIT,
     CursorPaginatedResponseWithTotal,
@@ -438,7 +439,7 @@ async def list_licitaciones_cursor(
             cursor_orden=cursor_orden,
             limit=limit,
         )
-        total = _lic_repo.count_cursor(filtros) if orden.with_total else None
+        total = total_del_listado(filtros) if orden.with_total else None
 
         has_more = len(filas) > limit
         if has_more:

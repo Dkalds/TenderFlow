@@ -14,9 +14,9 @@ Uso:
 
 Dónde está el SQL
 -----------------
-En :mod:`db.kpi_precompute` (ADR-022): las consultas de métricas, el reemplazo
-del snapshot, sus lecturas y las consultas materializadas, junto con la decisión
-del 2026-09-03 sobre **qué universo miden** estos KPIs. Este módulo se queda con
+En :mod:`db.kpi_precompute` (ADR-022): el reemplazo del snapshot, su lectura y
+las consultas materializadas, junto con la decisión del 2026-09-03 sobre **qué
+universo mide** el Parquet. Este módulo se queda con
 la orquestación —cronometrar, elegir motor para el Parquet, escribir los
 ficheros y loguear— y no abre conexiones. Los logs salen de aquí y no de ``db/``
 para que sigan firmados por el logger ``scheduler.kpi_precompute``.
@@ -29,6 +29,7 @@ queda ningún alias del SQL por el que pase el job.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from db import kpi_precompute as kpi_db
@@ -36,6 +37,60 @@ from db.cache_signal import signal_cache_invalidation
 from observability.logging import get_logger
 
 log = get_logger(__name__)
+
+
+def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
+    """Las piezas de ``services/precalculo.py`` que las pantallas leen ya hechas.
+
+    Con import diferido por lo mismo que en ``db.kpi_precompute``: importar este
+    módulo no puede arrastrar todo lo que esas piezas usan.
+    """
+    from services.analytics.competitors import COMPETIDORES
+    from services.analytics.forecast_svc import PREVISION
+    from services.analytics.geography import GEOGRAFIA
+    from services.analytics.organos import ORGANOS
+    from services.analytics.proyectos_modulos import PROYECTOS
+    from services.analytics.quality import PRECALCULOS_CALIDAD
+    from services.analytics.tecnologias import TECNOLOGIAS
+    from services.analytics.trends import TENDENCIAS
+    from services.analytics.trends_cpv import TENDENCIAS_CPV
+    from services.competitive.bajas import BAJAS, REFERENCIA_CPV4
+    from services.competitive.competencia_esperada import SEGMENTOS
+    from services.competitive.mercado import HHI, IMPORTE_POR_EMPRESA, SCOPE_GLOBAL
+    from services.competitive.renovaciones import CARTERA, RENOVACIONES
+    from services.licitaciones import TOTAL_LISTADO
+    from services.ml.calibration import CALIBRACION_BAJA
+    from services.ml.pricing_scenarios import HISTORICO
+    from services.precalculo import filas_precalculadas
+    from services.source_health import LATENCIA
+    from services.verdad_dominio import VERDAD
+
+    return filas_precalculadas(
+        (
+            VERDAD,
+            *PRECALCULOS_CALIDAD,
+            LATENCIA,
+            CALIBRACION_BAJA,
+            SEGMENTOS,
+            COMPETIDORES,
+            HHI,
+            SCOPE_GLOBAL,
+            IMPORTE_POR_EMPRESA,
+            BAJAS,
+            REFERENCIA_CPV4,
+            HISTORICO,
+            GEOGRAFIA,
+            ORGANOS,
+            PROYECTOS,
+            TECNOLOGIAS,
+            TENDENCIAS,
+            TENDENCIAS_CPV,
+            PREVISION,
+            RENOVACIONES,
+            CARTERA,
+            TOTAL_LISTADO,
+        )
+    )
 
 
 def run_kpi_precompute() -> dict[str, Any]:
@@ -51,7 +106,8 @@ def run_kpi_precompute() -> dict[str, Any]:
     t0 = time.monotonic()
     init_db()
 
-    n = kpi_db.compute_and_persist_snapshots()
+    empezada = datetime.now(UTC).isoformat()
+    n = kpi_db.compute_and_persist_snapshots(_filas_de_servicios(), computed_at=empezada)
     # Los conectores ya avisaron al cerrar, pero entonces lo precalculado aún era
     # lo de la pasada anterior: sin este aviso la API lo serviría hasta el TTL.
     signal_cache_invalidation()

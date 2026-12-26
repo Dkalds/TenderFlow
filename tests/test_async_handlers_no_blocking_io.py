@@ -110,6 +110,7 @@ _PURE_CALLS: frozenset[str] = frozenset(
         "EventoFeedItem",
         "EventosFeedResult",
         "EventosPorTipo",
+        "FiltrosRenovaciones",
         "LicitacionesFilters",
         "RenovacionesResult",
         "RenovacionesResumenResult",

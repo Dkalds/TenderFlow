@@ -10,13 +10,13 @@
 #
 # Es idempotente: volver a ejecutarlo no rompe nada y repara lo que falte.
 #
-# Postgres 16 y no el de la distro, por paridad con CI (`pgvector/pgvector:pg16`
-# en `.github/workflows/ci.yml`) y con el hook de las sesiones remotas
-# (`.claude/hooks/session_start_pg.py`). Sale del repositorio PGDG, que es de
-# donde Ubuntu deja instalar una versión mayor distinta de la suya.
+# Postgres 17 y no el de la distro, por paridad con producción, con CI
+# (`pgvector/pgvector:pg17` en `.github/workflows/ci.yml`) y con el hook de las
+# sesiones remotas (`.claude/hooks/session_start_pg.py`). Sale del repositorio
+# PGDG, que es de donde Ubuntu deja instalar una mayor distinta de la suya.
 set -euo pipefail
 
-PG_MAJOR="${PG_MAJOR:-16}"
+PG_MAJOR="${PG_MAJOR:-17}"
 # Mismo par que docker-compose.yml, CI y el hook de sesión: un cluster local
 # que solo escucha en loopback, no una credencial real.
 DB_USER="tenderflow"
@@ -59,6 +59,22 @@ hay_candidato "postgresql-${PG_MAJOR}" ||
 echo "wsl_setup: postgresql-${PG_MAJOR} + pgvector"
 apt-get install -y -qq --no-install-recommends \
     "postgresql-${PG_MAJOR}" "postgresql-client-${PG_MAJOR}" "postgresql-${PG_MAJOR}-pgvector" >/dev/null
+
+# El 5432 es para esta mayor: ahí van `wsl_run.sh` y el `pg_dump` de la suite. Un
+# cluster de otra (una distro preparada antes) se para y pasa a otro puerto, con
+# sus datos intactos; parado, porque dos en marcha se disputarían la memoria.
+if [[ "$(pg_conftool -s "${PG_MAJOR}" main show port)" != "5432" ]]; then
+    while read -r otra nombre puerto _; do
+        [[ "$puerto" == "5432" ]] || continue
+        echo "wsl_setup: el cluster ${otra}/${nombre} deja el puerto 5432 y queda parado"
+        pg_ctlcluster "$otra" "$nombre" stop || true
+        pg_conftool "$otra" "$nombre" set port "$(pg_conftool -s "${PG_MAJOR}" main show port)"
+        echo manual >"/etc/postgresql/${otra}/${nombre}/start.conf"
+    done < <(pg_lsclusters -h)
+    pg_ctlcluster "${PG_MAJOR}" main stop || true
+    pg_conftool "${PG_MAJOR}" main set port 5432
+    echo auto >"/etc/postgresql/${PG_MAJOR}/main/start.conf"
+fi
 
 pg_isready -q || pg_ctlcluster "${PG_MAJOR}" main start || true
 for _ in 1 2 3 4 5 6 7 8 9 10; do

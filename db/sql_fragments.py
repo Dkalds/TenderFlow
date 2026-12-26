@@ -211,6 +211,18 @@ def fecha_fin_sql() -> str:
     return FECHA_FIN_SQL
 
 
+#: Universo tecnológico y con de qué calcular :data:`FECHA_FIN_SQL`, para las
+#: consultas que filtran por ella. Da las mismas filas que
+#: :data:`TECHNOLOGY_OBSERVED_SQL` —la fecha es ``NULL`` en las demás— y se escribe
+#: en su lugar, no además: el ``OR`` entra por ``idx_licitaciones_analysis_lineage``
+#: y lee la tabla en orden, y con el ``COALESCE`` al lado Postgres vuelve al índice
+#: parcial de ``v84`` y a saltar fila a fila.
+CON_FECHA_FIN_SQL = (
+    "(l.analysis_universe = 'technology_observed' OR l.analysis_universe IS NULL) "
+    "AND (l.fecha_fin IS NOT NULL OR l.duracion_unidad IN ('ANN', 'MON', 'DAY'))"
+)
+
+
 # De dónde sale la fecha de fin que :data:`FECHA_FIN_SQL` devuelve. Mismas
 # ramas y en el mismo orden: si una cambia allí, cambia aquí. El valor viaja
 # hasta la UI, que rotula «estimada» todo lo que no sea ``real`` — el ~94% del
@@ -1380,6 +1392,19 @@ def fila_canonica_sql(*, alias: str = "l", gemelo: str = "l2", filtro_gemelo: st
 # `plegar_organo` + `_cpv4` (suyo) + `normalize_titulo` (suyo) + el año-mes.
 # El punto único son los cuatro fragmentos (`organo_normalizado_sql`,
 # `cpv4_sql`, `periodo_publicacion_sql`, `titulo_normalizado_sql`).
+
+
+def cpv4_rango_sql(cpv4: str, alias: str = "l") -> tuple[str, list[object]]:
+    """Condición «el CPV empieza por estos cuatro dígitos» que sí usa índice, y sus parámetros.
+
+    ``substr(cpv, 1, 4) = X`` no puede ser condición de índice y ``cpv LIKE
+    'X%'`` tampoco, porque la base ordena en ``en_US.UTF-8`` y no en ``C``. El
+    rango da las mismas filas: comprobado en producción sobre los 688 prefijos
+    (2026-12-26). ``cpv4`` son cuatro dígitos, como los que da ``shared.cpv``.
+    """
+    if cpv4 == "9999":
+        return f"{alias}.cpv >= %s", [cpv4]
+    return f"({alias}.cpv >= %s AND {alias}.cpv < %s)", [cpv4, f"{int(cpv4) + 1:04d}"]
 
 
 def clave_organo_sql(alias: str = "f") -> str:

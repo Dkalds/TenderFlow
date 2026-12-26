@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, date, datetime, timedelta
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from config.keywords import (
     FAMILIA_DE_FABRICANTE,
@@ -34,6 +34,7 @@ from config.keywords import (
 from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from observability.logging import get_logger
 from services.classification import cpv_label, estado_label
+from services.precalculo import Precalculo
 
 log = get_logger(__name__)
 
@@ -352,7 +353,16 @@ def _familias(repo_filters: LicitacionesFilters) -> tuple[list[FamiliaEntry], in
 
 
 def get_proyectos_modulos(filters: ProyectosModulosFilters) -> ProyectosModulosResult:
-    """Familias tecnológicas, módulos SAP (desglose de ERP), tipos de contrato y CPV."""
+    """Familias tecnológicas, módulos SAP (desglose de ERP), tipos de contrato y CPV.
+
+    Sin filtros sale de lo que dejó la ingesta, con el interanual anclado en ella.
+    """
+    if filters == ProyectosModulosFilters():
+        return PROYECTOS.obtener()
+    return _calcular_proyectos_modulos(filters)
+
+
+def _calcular_proyectos_modulos(filters: ProyectosModulosFilters) -> ProyectosModulosResult:
     log.info("analytics_proyectos_modulos_start", filters=filters.model_dump(exclude_none=True))
     repo_filters = _to_repo_filters(filters)
 
@@ -450,3 +460,10 @@ def get_proyectos_modulos(filters: ProyectosModulosFilters) -> ProyectosModulosR
         cpv=len(result.cpv),
     )
     return result
+
+
+PROYECTOS = Precalculo(
+    "cm_proyectos_modulos",
+    TypeAdapter(ProyectosModulosResult),
+    lambda: _calcular_proyectos_modulos(ProyectosModulosFilters()),
+)

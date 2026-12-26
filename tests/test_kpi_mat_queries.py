@@ -21,7 +21,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from db.database import connect
+from db.database import Adjudicacion, Licitacion, connect
 from db.kpi_precompute import MAT_QUERIES
 
 
@@ -45,6 +45,35 @@ def test_ninguna_consulta_usa_funciones_de_sqlite():
     """`strftime` es la que se coló; el motor de producción es Postgres."""
     for nombre, sql in MAT_QUERIES.items():
         assert "strftime" not in sql, f"{nombre} usa strftime, que Postgres no tiene"
+
+
+def test_no_cuentan_lo_que_solo_entro_por_una_empresa_vigilada(tmp_db):
+    """Ni en las licitaciones ni en las adjudicaciones."""
+    db_mod, _ = tmp_db
+    db_mod.upsert_licitaciones(
+        [
+            Licitacion(id_externo="TECH", titulo="Radar TI", estado="ADJ"),
+            Licitacion(
+                id_externo="WATCHED",
+                titulo="Solo empresa vigilada",
+                estado="ADJ",
+                analysis_universe="watched_company_awards_observed",
+            ),
+        ]
+    )
+    db_mod.replace_adjudicaciones_batch(
+        {
+            "TECH": [Adjudicacion(licitacion_id="TECH", nombre="A", importe_adjudicado=1.0)],
+            "WATCHED": [Adjudicacion(licitacion_id="WATCHED", nombre="B", importe_adjudicado=1.0)],
+        }
+    )
+
+    with connect() as conn:
+        estados = conn.execute(MAT_QUERIES["mat_licitaciones_por_estado"]).fetchall()
+        empresas = conn.execute(MAT_QUERIES["mat_top_adjudicatarios"]).fetchall()
+
+    assert [(e[0], e[1]) for e in estados] == [("ADJ", 1)]
+    assert [e[0] for e in empresas] == ["A"]
 
 
 def test_el_mes_sale_del_texto_iso(tmp_db):
