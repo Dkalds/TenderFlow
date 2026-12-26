@@ -300,15 +300,22 @@ def servicios(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return _doble
 
     dobles: dict[str, Callable[..., Any]] = {
-        "proximas_renovaciones": lambda **_k: [],
-        "enriquecer_renovaciones": lambda filas: filas,
-        "resumen_renovaciones": lambda **_k: [],
-        "totales_renovaciones": lambda **_k: {
-            "contratos_venciendo": 0,
-            "importe_en_juego": 0,
-            "importe_alto_riesgo": 0,
-            "calientes": 0,
-        },
+        "listado_renovaciones": lambda filtros: competitive.RenovacionesResult(
+            months_ahead=filtros.months
+        ),
+        "cartera_en_juego": lambda *, months, **_k: (
+            competitive.RenovacionesResumenResult.model_validate(
+                {
+                    "months_ahead": months,
+                    "totales": {
+                        "contratos_venciendo": 0,
+                        "importe_en_juego": 0,
+                        "importe_alto_riesgo": 0,
+                        "calientes": 0,
+                    },
+                }
+            )
+        ),
         "bajas_agregadas": lambda **_k: (
             [
                 {

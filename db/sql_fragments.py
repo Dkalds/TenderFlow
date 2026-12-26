@@ -211,6 +211,18 @@ def fecha_fin_sql() -> str:
     return FECHA_FIN_SQL
 
 
+#: Universo tecnológico y con de qué calcular :data:`FECHA_FIN_SQL`, para las
+#: consultas que filtran por ella. Da las mismas filas que
+#: :data:`TECHNOLOGY_OBSERVED_SQL` —la fecha es ``NULL`` en las demás— y se escribe
+#: en su lugar, no además: el ``OR`` entra por ``idx_licitaciones_analysis_lineage``
+#: y lee la tabla en orden, y con el ``COALESCE`` al lado Postgres vuelve al índice
+#: parcial de ``v84`` y a saltar fila a fila.
+CON_FECHA_FIN_SQL = (
+    "(l.analysis_universe = 'technology_observed' OR l.analysis_universe IS NULL) "
+    "AND (l.fecha_fin IS NOT NULL OR l.duracion_unidad IN ('ANN', 'MON', 'DAY'))"
+)
+
+
 # De dónde sale la fecha de fin que :data:`FECHA_FIN_SQL` devuelve. Mismas
 # ramas y en el mismo orden: si una cambia allí, cambia aquí. El valor viaja
 # hasta la UI, que rotula «estimada» todo lo que no sea ``real`` — el ~94% del
