@@ -285,6 +285,20 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Texto indexado de los adjuntos que una organización marcó indexables (v179): "
         "es el contenido de sus propuestas y solo lo lee esa organización (ADR-040).",
     ),
+    (
+        "pursuit_cost_lines",
+        _O,
+        _ORG,
+        "Lo que le cuesta a una organización ejecutar una oferta (v209): su margen es "
+        "información reservada de la empresa y solo la lee ella.",
+    ),
+    (
+        "organization_documents",
+        _O,
+        _ORG,
+        "Biblioteca de documentos de una organización (v209): puede llevar currículos, y sus "
+        "títulos y nombres de fichero identifican a personas.",
+    ),
     ("pursuit_comments", _V, _ORG, "Comentarios del equipo sobre una oportunidad."),
     (
         "pursuit_comment_mentions",

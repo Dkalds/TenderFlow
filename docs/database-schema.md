@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-26
 
-Revisión Alembic aplicada: `v207_adj_nif_normalizado_indice`.
+Revisión Alembic aplicada: `v209_costes_y_biblioteca`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -27,13 +27,13 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Licitaciones y fuente | 15 | 208 | 69 |
 | Documentos y pliegos | 6 | 71 | 11 |
 | Empresas y mercado | 6 | 34 | 11 |
-| Organizaciones y oportunidades | 16 | 156 | 34 |
+| Organizaciones y oportunidades | 18 | 179 | 37 |
 | Identidad, acceso y auditoría | 16 | 113 | 22 |
 | Seguimiento y notificaciones | 12 | 139 | 37 |
 | ML y predicciones | 8 | 61 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 25 | 218 | 39 |
-| **Total** | **110** | **1046** | **247** |
+| **Total** | **112** | **1069** | **250** |
 
 ## Licitaciones y fuente
 
@@ -601,6 +601,27 @@ Claves: `PRIMARY KEY (id)`
 
 Índices: `ix_organization_certifications_org`
 
+### `organization_documents`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `integer` | no |
+| `organization_id` | `integer` | no |
+| `tipo` | `text` | no |
+| `titulo` | `text` | no |
+| `vigente_hasta` | `date` | sí |
+| `blob_key` | `text` | no |
+| `filename` | `text` | no |
+| `content_type` | `text` | no |
+| `size_bytes` | `bigint` | no |
+| `sha256` | `text` | no |
+| `uploaded_by_user_id` | `integer` | sí |
+| `created_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (id)` · `UNIQUE (blob_key)`
+
+Índices: `idx_organization_documents_org`
+
 ### `organization_invitations`
 
 | Columna | Tipo | Nulo |
@@ -807,6 +828,26 @@ Claves: `PRIMARY KEY (id)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_pursuit_comments_author`, `idx_pursuit_comments_pursuit_id`, `idx_pursuit_comments_vivas`, `uq_pursuit_comments_idempotency` (único)
+
+### `pursuit_cost_lines`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `integer` | no |
+| `pursuit_id` | `integer` | no |
+| `organization_id` | `integer` | no |
+| `posicion` | `integer` | no |
+| `categoria` | `text` | no |
+| `concepto` | `text` | no |
+| `cantidad` | `numeric` | sí |
+| `coste_unitario_eur` | `numeric` | sí |
+| `porcentaje` | `numeric` | sí |
+| `updated_by_user_id` | `integer` | sí |
+| `updated_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (id)`
+
+Índices: `idx_pursuit_cost_lines_org`, `idx_pursuit_cost_lines_pursuit`
 
 ### `pursuit_events`
 
