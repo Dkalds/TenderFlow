@@ -67,11 +67,11 @@ _PAGE_PAUSE_S = 0.5  # cortesía con la API pública
 #: ``scrape-daily.yml``. Corre antes que la resolución de empresas y los dedupes
 #: (ver ``completar_documentos_primero``), así que esto es lo que les resta:
 #: con 120 s quedan unos ocho minutos para el resto si el fetch fue corto, que
-#: es lo habitual (el dataset se actualiza una vez al día). La pasada en seco
-#: del 2026-10-03 leyó las 120 candidatas vigentes en 52 s, así que cabe entero
-#: con margen; el de cada petición lo acota `completar_documentos_pscp`. Los
-#: expedientes cerrados que cambiaron de fase van detrás y se llevan lo que sobre
-#: (67 el 2026-11-09, dos peticiones cada uno de ~0,1-0,2 s).
+#: es lo habitual (el dataset se actualiza una vez al día). No cabe todo: el
+#: 2026-12-26 leyó 74 de 138 vigentes (1,6 s cada una), así que manda el orden de
+#: ``DocumentosRepository.pscp_para_documentos``. El tope de cada petición lo pone
+#: `completar_documentos_pscp`. Los expedientes cerrados que cambiaron de fase van
+#: detrás y se llevan lo que sobre.
 PRESUPUESTO_DOCUMENTOS_S = 120.0
 # Toda la PSCP es contratación catalana: NUTS2 Cataluña (fallback si la
 # fila no trae codi_nuts).

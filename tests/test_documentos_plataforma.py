@@ -2361,6 +2361,25 @@ def test_integration_pscp_relee_lo_que_no_tiene_condiciones_al_dia(db) -> None:
     assert {f["condiciones_al_dia"] for f in filas} == {False}
 
 
+def test_integration_pscp_lee_antes_lo_que_no_tiene_condiciones(db) -> None:
+    """El 2026-12-26 la pasada leyó 74 de 138 y la siguiente iba a repetir 66 de ellas."""
+    from db.database import connect
+    from db.repositories.documentos import DocumentosRepository
+
+    tic = {"analysis_universe": "pscp_observed", "tecnologia": "SAP"}
+    with connect() as c:
+        for id_externo, dias in (("pscp:YA-LEIDA", -1), ("pscp:SIN-LEER", -30)):
+            _insertar(
+                c, id_externo, **tic, fecha_actualizacion_fuente=f"{_dia(dias)}T09:00:15.740Z"
+            )
+            _documento(c, id_externo)
+        _condicion(c, "pscp:YA-LEIDA")
+
+    filas = DocumentosRepository().pscp_para_documentos()
+
+    assert [f["id_externo"] for f in filas] == ["pscp:SIN-LEER", "pscp:YA-LEIDA"]
+
+
 def test_integration_las_condiciones_de_la_pscp_se_sirven_y_sobreviven_a_la_reingesta(db) -> None:
     from db.database import connect
     from db.upsert import (
