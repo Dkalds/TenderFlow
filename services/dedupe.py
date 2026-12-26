@@ -264,8 +264,8 @@ def _rango_canonico(row: Mapping[str, object]) -> tuple[int, str, str, str]:
     Espeja ``db.sql_fragments._rango_canonico_sql`` campo a campo, salvo dos
     criterios que aquí faltan a propósito porque dependen del estado: el
     primero (``anuncio_previo_sql``, desde ``v196``; ver
-    :func:`_tapa_a_una_licitacion`) y el tercero (``cerrada_en_placsp_sql``,
-    desde ``v205``; ver :func:`_relanza_una_cerrada`). Termina en
+    :func:`_tapa_a_una_licitacion`) y el tercero (``cerrada_relanzada_sql``,
+    desde ``v205`` y ``v208``; ver :func:`_relanza_una_cerrada`). Termina en
     ``id_externo`` —la clave primaria— para que el orden sea **total**: sin ese
     desempate, dos filas con las mismas fechas quedaban decididas por el orden
     de los argumentos, o sea por el orden en que la consulta devolvió las filas.
@@ -349,7 +349,11 @@ def _tapa_a_una_licitacion(canonica: Mapping[str, object], duplicada: Mapping[st
     return _anuncia(canonica) and not _anuncia(duplicada)
 
 
-def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str, object]) -> bool:
+def _relanza_una_cerrada(
+    canonica: Mapping[str, object],
+    duplicada: Mapping[str, object],
+    grupo: Sequence[Mapping[str, object]],
+) -> bool:
     """La duplicada, todavía abierta, relanza la canónica ya cerrada.
 
     Teguise resolvió ``2026/6486`` y lo volvió a licitar como ``2026/7738``, con el
@@ -363,16 +367,23 @@ def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str,
     que pasaría por relanzamiento. Gemelo de ``_RELANZA_UNA_CERRADA`` en
     :mod:`db.repositories.dedupe`.
 
-    **En PLACSP**, la misma regla que la vista de canónicas desde ``v205``
-    (:func:`db.sql_fragments.cerrada_en_placsp_sql`): cualquier estado que no
-    esté cerrado ni anuncie, sin mirar fechas. Si la regla fuera más estrecha,
-    en un empate de fecha o con el relanzamiento en ``EV`` el Radar escondería
-    la fila que el sitemap publica. **En el resto de fuentes**, en ``PUB`` y
-    publicada un día posterior, con la fecha vacía como ausente.
+    La misma regla que la vista de canónicas
+    (:func:`db.sql_fragments.cerrada_relanzada_sql`), para que el Radar no
+    esconda la fila que el sitemap publica. **En PLACSP** (``v205``), cualquier
+    estado que no esté cerrado ni anuncie, sin mirar fechas. **En PSCP**
+    (``v208``), lo mismo pero con otro ``codi_expedient``, publicada un día
+    posterior y sin otra ficha cerrada de su código en ``grupo``: PSCP abre una
+    ficha por fase del mismo expediente, y la de la fase anterior se queda en
+    ``PUB``. **En el resto de fuentes**, en ``PUB`` y publicada un día
+    posterior. La fecha vacía cuenta como ausente.
 
-    shortcut: fuera de PLACSP la vista sigue eligiendo por antigüedad, así que
-    sitemap y hubs enseñan el cerrado (1 grupo PSCP el 2026-12-26); subirlo con
-    un criterio por familia de fuente en la vista si crece.
+    shortcut: ``grupo`` solo trae las filas publicables del grupo, y la vista y
+    ``_RELANZA_UNA_CERRADA`` miran todas; si una ficha cerrada sin sustancia
+    hace divergir el Radar del sitemap, pedir aquí el grupo entero.
+
+    shortcut: fuera de PLACSP y PSCP la vista sigue eligiendo por antigüedad, así
+    que sitemap y hubs enseñan el cerrado (ningún grupo el 2026-12-26); subirlo
+    con un criterio para esa fuente en la vista si aparece.
     """
     if (
         duplicada.get("fuente") == FUENTE_TED
@@ -380,11 +391,29 @@ def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str,
         or _familia_de_fuente(duplicada.get("fuente")) != _familia_de_fuente(canonica.get("fuente"))
     ):
         return False
+    abierta = duplicada.get("estado") not in (*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION)
     if _es_placsp(str(canonica.get("fuente") or "")):
-        return duplicada.get("estado") not in (*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION)
+        return abierta
     fecha_dup = str(duplicada.get("fecha_publicacion") or "")[:10]
     fecha_can = str(canonica.get("fecha_publicacion") or "")[:10]
-    return duplicada.get("estado") == "PUB" and bool(fecha_can) and fecha_dup > fecha_can
+    posterior = bool(fecha_can) and fecha_dup > fecha_can
+    if canonica.get("fuente") == "pscp":
+        codigo_dup, codigo_can = _codigo_pscp(duplicada), _codigo_pscp(canonica)
+        otro_codigo = codigo_dup is not None and codigo_can is not None and codigo_dup != codigo_can
+        fase_atrasada = any(
+            g.get("fuente") == "pscp"
+            and g.get("estado") in ESTADOS_CERRADOS
+            and _codigo_pscp(g) == codigo_dup
+            for g in grupo
+        )
+        return abierta and posterior and otro_codigo and not fase_atrasada
+    return duplicada.get("estado") == "PUB" and posterior
+
+
+def _codigo_pscp(fila: Mapping[str, object]) -> str | None:
+    """El ``codi_expedient`` de ``pscp:{uuid}:{codi}``; gemelo de ``db.sql_fragments.codigo_pscp_sql``."""
+    partes = str(fila.get("id_externo") or "").split(":", 2)
+    return partes[2] if len(partes) == 3 and partes[0] == "pscp" else None
 
 
 def _familia_de_fuente(fuente: object) -> str:
@@ -609,12 +638,13 @@ def detect_republicaciones(*, fuente: str, sin_cursor_desde: str = "") -> Dedupe
             continue
         # Una consulta solo se empareja con otra consulta (ver `_es_consulta`), y
         # una licitación no se compara con anuncios previos (`_tapa_a_una_licitacion`).
+        candidatas = por_clave.get(clave, [])
         grupo = [
             g
-            for g in por_clave.get(clave, [])
+            for g in candidatas
             if _es_consulta(g) == _es_consulta(row)
             and not _tapa_a_una_licitacion(g, row)
-            and not _relanza_una_cerrada(g, row)
+            and not _relanza_una_cerrada(g, row, candidatas)
         ]
         # Se compara contra el grupo *menos la propia fila*, y no con
         # `len(grupo) < 2`: la fila nueva puede no ser publicable y por tanto no

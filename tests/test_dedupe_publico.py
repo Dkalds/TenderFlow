@@ -947,6 +947,8 @@ def test_que_marca_tapa_a_una_licitacion(
 
 _CERRADA = {"estado": "RES", "fuente": "placsp", "fecha_publicacion": "2026-11-10"}
 _VIVA = {"estado": "PUB", "fuente": "placsp", "fecha_publicacion": "2026-11-26"}
+_PSCP_CERRADA = {**_CERRADA, "estado": "ANUL", "fuente": "pscp", "id_externo": "pscp:u1:X1"}
+_PSCP_VIVA = {**_VIVA, "fuente": "pscp", "id_externo": "pscp:u2:X1.1"}
 
 
 @pytest.mark.parametrize(
@@ -961,36 +963,36 @@ _VIVA = {"estado": "PUB", "fuente": "placsp", "fecha_publicacion": "2026-11-26"}
         # PLACSP entra como `placsp` y como `bulk_*`: es la misma fuente.
         ({**_CERRADA, "fuente": "bulk_202611"}, {**_VIVA, "fuente": "bulk_202612"}, True),
         (_CERRADA, {**_VIVA, "fuente": "bulk_202612"}, True),
-        # En PLACSP, la regla de la vista de canónicas (`cerrada_en_placsp_sql`): las
+        # En PLACSP, la regla de la vista de canónicas (`cerrada_relanzada_sql`): las
         # fechas no cuentan y vale cualquier estado que no cierre ni anuncie.
         (_CERRADA, {**_VIVA, "fecha_publicacion": "2026-11-10"}, True),
         ({**_CERRADA, "fecha_publicacion": None}, _VIVA, True),
         (_CERRADA, {**_VIVA, "estado": "EV"}, True),
         (_CERRADA, {**_VIVA, "estado": None}, True),
         (_CERRADA, {**_VIVA, "estado": "PRE"}, False),
-        # Fuera de PLACSP, en PUB y un día posterior.
-        ({**_CERRADA, "fuente": "pscp"}, {**_VIVA, "fuente": "pscp"}, True),
-        ({**_CERRADA, "fuente": "pscp"}, {**_VIVA, "fuente": "pscp", "estado": "EV"}, False),
+        # En PSCP, la regla de la vista desde v208: abierta, otro código y un día
+        # posterior (Collserola: X2026000761 anulado, X2026000761.1 relanzado).
+        (_PSCP_CERRADA, _PSCP_VIVA, True),
+        (_PSCP_CERRADA, {**_PSCP_VIVA, "estado": "EV"}, True),
+        (_PSCP_CERRADA, {**_PSCP_VIVA, "estado": "PRE"}, False),
+        # Mismo código: otra ficha de fase del mismo expediente, no un relanzamiento.
+        (_PSCP_CERRADA, {**_PSCP_VIVA, "id_externo": "pscp:u2:X1"}, False),
+        (_PSCP_CERRADA, {**_PSCP_VIVA, "id_externo": "pscp:u2"}, False),
         # Publicada el mismo día, también con la hora completa.
-        (
-            {**_CERRADA, "fuente": "pscp"},
-            {**_VIVA, "fuente": "pscp", "fecha_publicacion": "2026-11-10"},
-            False,
-        ),
-        (
-            {**_CERRADA, "fuente": "pscp"},
-            {**_VIVA, "fuente": "pscp", "fecha_publicacion": "2026-11-10T10:11:12+01:00"},
-            False,
-        ),
+        (_PSCP_CERRADA, {**_PSCP_VIVA, "fecha_publicacion": "2026-11-10"}, False),
+        (_PSCP_CERRADA, {**_PSCP_VIVA, "fecha_publicacion": "2026-11-10T10:11:12+01:00"}, False),
         # Sin fecha en la canónica, nula o vacía, no hay orden que comparar.
+        ({**_PSCP_CERRADA, "fecha_publicacion": None}, _PSCP_VIVA, False),
+        ({**_PSCP_CERRADA, "fecha_publicacion": ""}, _PSCP_VIVA, False),
+        # En el resto de fuentes, en PUB y un día posterior.
         (
-            {**_CERRADA, "fuente": "pscp", "fecha_publicacion": None},
-            {**_VIVA, "fuente": "pscp"},
-            False,
+            {**_CERRADA, "fuente": "placsp_agregadas"},
+            {**_VIVA, "fuente": "placsp_agregadas"},
+            True,
         ),
         (
-            {**_CERRADA, "fuente": "pscp", "fecha_publicacion": ""},
-            {**_VIVA, "fuente": "pscp"},
+            {**_CERRADA, "fuente": "placsp_agregadas"},
+            {**_VIVA, "fuente": "placsp_agregadas", "estado": "EV"},
             False,
         ),
         # Copia de otra fuente: su fecha es la suya y su estado puede ir atrasado.
@@ -1005,4 +1007,17 @@ def test_que_marca_esconde_un_relanzamiento_tras_la_cerrada(
 ) -> None:
     from services.dedupe import _relanza_una_cerrada
 
-    assert _relanza_una_cerrada(canonica, duplicada) is relanza
+    assert _relanza_una_cerrada(canonica, duplicada, [canonica, duplicada]) is relanza
+
+
+def test_la_ficha_de_fase_atrasada_de_otro_expediente_no_relanza() -> None:
+    """La ficha en PUB de un expediente ya adjudicado es una fase atrasada (v208)."""
+    from services.dedupe import _relanza_una_cerrada
+
+    adjudicada = {**_PSCP_VIVA, "id_externo": "pscp:u3:X1.1", "estado": "ADJ"}
+    assert not _relanza_una_cerrada(
+        _PSCP_CERRADA, _PSCP_VIVA, [_PSCP_CERRADA, _PSCP_VIVA, adjudicada]
+    )
+    # Otra fuente con el mismo código no cuenta: la regla es dentro de PSCP.
+    copia = {**adjudicada, "fuente": "placsp_agregadas"}
+    assert _relanza_una_cerrada(_PSCP_CERRADA, _PSCP_VIVA, [_PSCP_CERRADA, _PSCP_VIVA, copia])
