@@ -7,6 +7,7 @@ artefacto resuelto con su sha256 y, en baja, el layout de features actual. Sin
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -122,6 +123,49 @@ def test_el_cli_devuelve_1_y_lo_resume_al_rechazar(
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(resumen))
     assert job.activar_cli(["baja_model:5", "--aplicar"]) == 1
     assert "Versión NO activada" in resumen.read_text(encoding="utf-8")
+
+
+def test_el_cli_retira_la_version_activa_solo_con_aplicar(
+    tmp_db: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """``modelo:base`` deja el modelo sin versión activa, y se puede volver a ella."""
+    for nombre in ("retencion_model", "baja_model"):
+        registro.register_version(
+            name=nombre, path="x.pkl", sha256="0" * 64, metrics={}, n_samples=1, activate=True
+        )
+    resumen = tmp_path / "resumen.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(resumen))
+
+    assert job.activar_cli(["retencion_model:base"]) == 0
+    assert registro.get_active("retencion_model") is not None
+
+    assert job.activar_cli(["retencion_model:base", "--aplicar"]) == 0
+    assert registro.get_active("retencion_model") is None
+    assert registro.get_active("baja_model") is not None
+    assert len(registro.list_versions("retencion_model")) == 1
+    assert "Versión retirada" in resumen.read_text(encoding="utf-8")
+
+    # Repetirlo no es un éxito mudo: dice que ya no hay nada que retirar.
+    assert job.activar_cli(["retencion_model:base", "--aplicar"]) == 1
+    assert job.activar_cli(["sap_classifier:base", "--aplicar"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("objetivo", "valido"),
+    [
+        ("retencion_model:8", True),
+        ("retencion_model:base", True),
+        ("retencion_model", False),
+        ("retencion_model:", False),
+        ("retencion_model:basex", False),
+        ("retencion_model:8; rm", False),
+    ],
+)
+def test_el_workflow_acepta_lo_mismo_que_el_cli(objetivo: str, valido: bool) -> None:
+    yml = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "operaciones-datos.yml"
+    patron = re.search(r'"\$OBJETIVO" =~ (\S+) \]\]', yml.read_text(encoding="utf-8"))
+    assert patron is not None
+    assert (re.search(patron.group(1), objetivo) is not None) is valido
 
 
 def test_el_cli_exige_modelo_y_version(entorno: dict[str, Any]) -> None:

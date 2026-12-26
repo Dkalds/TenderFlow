@@ -527,6 +527,10 @@ gh workflow run operaciones-datos.yml -f operacion=activar-predictivo \
   -f modelo_version=retencion_model:5 -f aplicar=true
 ```
 
+Para **retirar** la versión activa sin poner otra, la misma operación con
+`modelo_version` = `modelo:base` (p. ej. `retencion_model:base`): el scoring
+siguiente sirve el baseline. La fila se conserva y se puede volver a activar.
+
 Solo activa una versión que su gate dio por promocionable, cuyo artefacto se
 resuelve con el sha256 registrado y que carga con el layout de features del
 código actual (`scheduler.jobs.ml_predicciones.activar_predictivo`). El resumen
