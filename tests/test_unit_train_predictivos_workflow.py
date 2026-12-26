@@ -67,6 +67,13 @@ def test_sube_con_clobber_y_verifica_nombre_a_nombre() -> None:
     assert 'grep -Fqx "$nombre"' in script
 
 
+def test_el_reentreno_puede_bajar_la_version_activa() -> None:
+    """Sin token, la descarga anónima dio 403 y baja v11 no se comparó con la activa."""
+    env = _step("Retrain predictive models")["env"]
+
+    assert env["GITHUB_TOKEN"] == "${{ github.token }}"
+
+
 def test_alert_min_level_solo_se_exporta_si_la_variable_existe() -> None:
     step = _step("Exportar overrides de repositorio definidos")
 

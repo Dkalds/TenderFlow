@@ -6,7 +6,8 @@ Output de negocio: "riesgo de cambio de manos" (= 1 - P(retención)) en la
 vista Renovaciones.
 
 Métricas de validación temporal: PR-AUC, Brier score y ECE. Criterios de
-activación del RFC: PR-AUC > prevalencia + 0.15 absoluto y ECE < 0.08.
+activación del RFC: PR-AUC > prevalencia + 0.15 absoluto y ECE < 0.08, o por
+debajo de lo que daría el azar si la muestra es pequeña (:func:`_ece_por_azar`).
 Como en el modelo de baja, la versión se registra siempre y la activación
 es manual salvo ``ML_PRED_AUTO_ACTIVATE`` con criterios cumplidos.
 
@@ -14,10 +15,11 @@ Baseline y dispersión (S6.4)
 ----------------------------
 v1 se registró sin **ninguna** métrica de baseline: ``pr_auc`` 0.2453 sobre
 prevalencia 0.1099 y nadie podía decir si eso era bueno (backlog P2). Aquí el
-baseline es explícito y es el del **ranking trivial**: el PR-AUC esperado de
-ordenar al azar es la prevalencia de la clase positiva, así que un modelo con
-PR-AUC igual a la prevalencia no ordena nada. Se registra como
-``pr_auc_baseline``.
+baseline es explícito, ``pr_auc_baseline``, y es el mejor de dos rankings sin
+modelo: al azar, cuyo PR-AUC esperado es la prevalencia, y por antigüedad de la
+relación (:func:`_pr_auc_ranking_antiguedad`). El segundo gatea desde el
+2026-12-26: la v10 sacaba 0,808 frente a 0,642 al azar, pero la antigüedad sola
+ya daba 0,748.
 
 Y como el gate compara la mejora contra su propio error de medición, hace
 falta una dispersión. El modelo no hace folds —valida sobre el último tramo
@@ -90,6 +92,27 @@ def _ece(y_true: npt.NDArray[np.float64], y_prob: npt.NDArray[np.float64], bins:
     return ece
 
 
+def _ece_por_azar(y_prob: npt.NDArray[np.float64], sorteos: int = 1000) -> float:
+    """El ECE que un modelo **bien calibrado** solo supera 1 de cada 20 veces.
+
+    El ECE nunca baja de cero, así que con pocas filas el ruido de muestreo lo
+    infla: con unas 100, un modelo perfecto pasa a menudo de :data:`ECE_MAX`. Se
+    sortean desenlaces con las propias probabilidades predichas y se mide. Con
+    106 filas sale ~0,14, y desde unas 350 vuelve a mandar :data:`ECE_MAX`.
+
+    El precio es dejar pasar errores moderados: con 106 filas, a un modelo que
+    se pasa 10 puntos en todo lo rechaza menos de la mitad de las veces, y a uno
+    que se pasa 20, casi siempre (simulado).
+    """
+    import numpy as np
+
+    rng = np.random.default_rng(42)
+    simulados = [
+        _ece((rng.random(len(y_prob)) < y_prob).astype(np.float64), y_prob) for _ in range(sorteos)
+    ]
+    return float(np.quantile(simulados, 0.95))
+
+
 def _pr_auc_por_bloques(
     y_true: npt.NDArray[np.float64],
     y_prob: npt.NDArray[np.float64],
@@ -141,10 +164,8 @@ def _pr_auc_ranking_antiguedad(
     órgano-empresa, más probable que la renueve». Un modelo que no la supera no
     aporta nada que no se pueda servir con un ``ORDER BY``.
 
-    Es **informativa**: se registra (``pr_auc_baseline_antiguedad``) para que
-    quien decide la activación la vea junto al baseline del gate, pero no entra
-    en :func:`~services.ml.promotion.evaluar_promocion_predictiva`. Cambiar
-    contra qué rival se gatea es una decisión de criterio, no de código.
+    Gatea cuando supera a la prevalencia (``pr_auc_baseline`` es el mejor de los
+    dos). Hasta el 2026-12-26 solo se registraba.
 
     Las filas sin antigüedad van al fondo del ranking (el rival no sabe nada
     de ellas). Sin ninguna antigüedad en la ventana, o sin las dos clases,
@@ -293,17 +314,15 @@ def entrenar(
     prevalencia = float(y_valid.mean())
     pr_auc = float(average_precision_score(y_valid, proba))
     ece = _ece(y_valid, proba)
+    ece_max = max(ECE_MAX, _ece_por_azar(proba))
     dispersion, pr_auc_bloques = _pr_auc_por_bloques(y_valid, proba)
     pr_auc_antiguedad = _pr_auc_ranking_antiguedad(valid, y_valid)
+    baseline = max(prevalencia, pr_auc_antiguedad or 0.0)
     metricas: dict[str, Any] = {
         "pr_auc": round(pr_auc, 4),
         "prevalencia": round(prevalencia, 4),
-        # Baseline explícito: el PR-AUC del ranking trivial es la prevalencia.
-        # Duplica el valor a propósito — `prevalencia` describe los datos y
-        # `pr_auc_baseline` describe el rival, y quien lea el registro tiene
-        # que poder comparar dos números con el mismo nombre de métrica.
-        "pr_auc_baseline": round(prevalencia, 4),
-        # Rival informativo más exigente (no gatea): ver `_pr_auc_ranking_antiguedad`.
+        # El rival del gate: el mejor de `prevalencia` y el de abajo.
+        "pr_auc_baseline": round(baseline, 4),
         "pr_auc_baseline_antiguedad": (
             round(pr_auc_antiguedad, 4) if pr_auc_antiguedad is not None else None
         ),
@@ -311,6 +330,7 @@ def entrenar(
         "pr_auc_por_bloque": [round(v, 4) for v in pr_auc_bloques],
         "brier": round(float(brier_score_loss(y_valid, proba)), 5),
         "ece": round(ece, 5),
+        "ece_max": round(ece_max, 5),
         "n_train": len(train),
         "n_valid": len(valid),
         # Vencimientos, no fechas de sucesora.
@@ -332,12 +352,14 @@ def entrenar(
             f"pr_auc {pr_auc:.4f} <= prevalencia {prevalencia:.4f} + {PR_AUC_MARGEN} "
             "(criterio RFC 20260611-2)"
         )
-    if ece >= ECE_MAX:
-        motivos_rfc.append(f"ece {ece:.5f} >= {ECE_MAX}: las probabilidades no están calibradas")
+    if ece >= ece_max:
+        motivos_rfc.append(
+            f"ece {ece:.5f} >= {ece_max:.5f}: las probabilidades no están calibradas"
+        )
 
     decision = evaluar_promocion_predictiva(
         metrica=pr_auc,
-        baseline=prevalencia,
+        baseline=baseline,
         dispersion=dispersion,
         nombre_metrica="pr_auc",
         mejor_es_mayor=True,

@@ -382,6 +382,9 @@ jobs:
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
           ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
           ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          # Para bajar la versión activa de baja y comparar la nueva con ella:
+          # sin token, GitHub respondió 403 y se registró sin comparar.
+          GITHUB_TOKEN: ${{ github.token }}
         run: python -m scheduler.jobs.ml_predicciones retrain
 
       - name: Upload artifacts to release
