@@ -304,10 +304,10 @@ o con el LLM: el golden juzga a esas fuentes.
 
 ### `baja_model` v2 y `retencion_model` v1: qué hace falta para decidir
 
-La decisión es humana (`ml-entrenar.yml` (modelo `predictivos`) no activa salvo
-`ML_PRED_AUTO_ACTIVATE`), pero no a ojo: se activa una versión cuando
-**todas** estas condiciones se cumplen con los números de su fila de
-`model_versions` delante, y se anota el número que lo justifica en `notes`.
+La toma la revisión automática («Activar un modelo predictivo», más abajo) con
+los números de la fila de `model_versions`, y deja escrito el que lo justifica.
+Se activa una versión cuando se cumplen **todas** estas condiciones; activar a
+mano pide las mismas.
 
 | Modelo | Condición (todas) | De dónde sale |
 | --- | --- | --- |
@@ -518,6 +518,60 @@ EOF
 
 ## Activar un modelo predictivo
 
+**Se hace solo** (desde 2026-12-26, `scheduler.jobs.ml_vigilancia`).
+`baja_model` y `retencion_model` se revisan al empezar cada `ml-scoring`, una vez
+al día, y al publicar el reentrenamiento mensual. Lo que se cambie al empezar el
+scoring se sirve en esa misma pasada; lo que se cambie tras entrenar, en la
+siguiente (menos de 24 h). Hay como mucho un cambio por modelo y revisión:
+
+| Qué hace | Cuándo | Firma |
+| --- | --- | --- |
+| Activa la versión más nueva | Pasó su gate; se comparó con la activa y no es peor; la Release publica su sha256; carga con el código actual; es posterior a la activa y a toda versión retirada | `auto:gate_superado` |
+| Vuelve atrás: falla más | En ≥ 100 desenlaces reales, el baseline o la versión anterior habrían fallado menos: más de 3 errores estándar y más de un 5 % | `auto:empeora` |
+| Vuelve atrás: aprendió otra cosa | Su prevalencia de validación dista más de 0,20 (y de 3 errores estándar) de la última entrenada, que tiene ≥ 100 pares: la etiqueta cambió | `auto:objetivo_cambiado` |
+| Vuelve atrás: no se puede servir | Layout de features distinto, librerías incompatibles, o la Release se lee y no publica su artefacto | `auto:no_servible` |
+
+- **A dónde vuelve.** A la versión anterior que pasó su gate y está publicada; si
+  no hay, al baseline. Cuando la retira por fallar más, solo a la que ganó la
+  comparación: si esa no se puede servir y el baseline falla más que la activa,
+  sigue la activa y avisa.
+- **Con GitHub caído no cambia nada.** Si no puede comprobar la versión a la que
+  volvería, avisa y lo reintenta en la pasada siguiente.
+- **No oscila.** Una versión retirada por fallar más no se reactiva sola: de ahí se
+  sale con una entrenada después. Las otras dos retiradas sí se deshacen, sin
+  volver a compararla: la que no se podía servir, cuando se puede; la que aprendió
+  otra cosa, si el entrenamiento siguiente vuelve a coincidir con ella (el que la
+  retiró era el anómalo).
+- **Manda la persona.** Lo que alguien retira a mano no se reactiva solo, y lo que
+  alguien activa a mano no se retira: se avisa a diario mientras haya motivo. Solo
+  lo sustituye una versión más nueva que supere las condiciones de la primera fila.
+- **Cuánto tarda la realidad.** Baja: semanas (450-640 adjudicaciones al mes entre
+  lo puntuado, octubre a diciembre de 2026). Retención: meses, porque el desenlace
+  es la siguiente licitación del contrato; hasta reunir 100 solo actúan las dos
+  últimas reglas. El drift (PSI) avisa y no revierte: dice que cambió la entrada, no
+  que otra versión acertaría más con ella.
+- **Contra qué compara.** El scoring guarda, sin servirlo, lo que habrían dicho el
+  baseline (versión 0) y la versión anterior: baja en `predicciones_baja_sombra`,
+  retención en `predicciones_retencion_historico`. Sin `ML_BAJA_SOMBRA` no hay
+  comparación de baja. La última medida está en `metrics_json`, `vigilancia`.
+- **Dónde se ve.** Fila «Versiones servidas» del resumen de `ml-scoring`, un aviso
+  por cada cambio, y la regla (o `manual`) y el motivo en `metrics_json`,
+  `activaciones`. Qué administrador activó algo por la API está en `audit_log`
+  (`model.activated`):
+
+```sql
+SELECT version, is_active, metrics_json::jsonb -> 'activaciones' AS cambios
+FROM model_versions WHERE name = 'retencion_model' ORDER BY version DESC;
+```
+
+- **Apagarlo**: variable de repositorio `ML_PRED_AUTO_ACTIVATE=false`. Se sigue
+  midiendo y no se cambia nada.
+- **Lo que no cubre.** `sap_classifier` lo activa su propio entrenamiento, que lo
+  compara con la activa en el golden set y recalcula `ml_proba`; volver atrás sigue
+  siendo manual (sección anterior). `baja_model_lote` no se entrena solo ni se revisa.
+
+### A mano
+
 `baja_model`, `baja_model_lote` y `retencion_model` se activan (o se revierten
 a una versión anterior) desde **Actions → «Operaciones manuales de datos»**,
 operación `activar-predictivo`, con `modelo_version` = `modelo:versión`
@@ -530,12 +584,13 @@ gh workflow run operaciones-datos.yml -f operacion=activar-predictivo \
   -f modelo_version=retencion_model:5 -f aplicar=true
 ```
 
-Solo activa una versión que su gate dio por promocionable, cuyo artefacto se
-resuelve con el sha256 registrado y que carga con el layout de features del
+Solo activa una versión que su gate dio por promocionable, cuyo artefacto publica
+la Release con el sha256 registrado y que carga con el layout de features del
 código actual (`scheduler.jobs.ml_predicciones.activar_predictivo`). El resumen
 del run dice la versión anterior: el rollback es la misma operación con ella.
-La pasada siguiente de `ml-scoring.yml` ya sirve la versión nueva. Activar
-fuera de criterio sigue siendo `activate_version` a mano, como en la sección
+La pasada siguiente de `ml-scoring.yml` ya sirve la versión nueva, y la revisión
+automática no la retira: a partir de ahí, vigilarla es cosa de quien la activó.
+Activar fuera de criterio sigue siendo `activate_version` a mano, como en la sección
 de abajo, y queda fuera de este camino a propósito.
 
 ## De dónde sale `$ADMIN_API_KEY`

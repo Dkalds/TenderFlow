@@ -62,9 +62,9 @@ predicción↔realidad que él mismo generó en producción — ver
 garantía de cobertura pese a servirse como "p10-p90"; medido sobre 406 pares
 cubría el 24%, no el 80%.
 
-Registro en ``model_versions`` (name="baja_model") con métricas completas;
-activación manual vía ``db.model_registry.activate_version`` o automática si
-``ML_PRED_AUTO_ACTIVATE=true`` y se cumplen los criterios.
+Registro en ``model_versions`` (name="baja_model") con métricas completas. La
+activa ``scheduler.jobs.ml_vigilancia``, cuando su artefacto está publicado, si
+pasó el gate y no es peor que la que se sirve.
 """
 
 from __future__ import annotations
@@ -1458,7 +1458,7 @@ def entrenar(
     *,
     hasta: str | None = None,
     valid_meses: int = 6,
-    activar: bool | None = None,
+    activar: bool = False,
     model_path: Path | None = None,
     por_lote: bool = False,
 ) -> dict[str, Any]:
@@ -1472,11 +1472,11 @@ def entrenar(
     de validación más el de calibración). Los offsets se conservan, porque solo
     se pueden aprender fuera de muestra.
 
-    ``activar=None`` aplica la política del RFC: solo activa si
-    ``ML_PRED_AUTO_ACTIVATE`` está encendido Y el modelo bate el baseline ≥10%
-    relativo en MAE Y cada extremo del intervalo deja fuera su 10 % con ±5
-    puntos de tolerancia (:func:`motivos_cobertura`).
-    Devuelve el resumen con métricas (clave ``activado``).
+    El gate (``promocionable``) pide batir el baseline ≥10% relativo en MAE y que
+    cada extremo del intervalo deje fuera su 10 % con ±5 puntos de tolerancia
+    (:func:`motivos_cobertura`). Pasarlo no activa: el artefacto aún no está
+    publicado, y sin publicar el scoring no lo encuentra. ``activar=True`` lo
+    fuerza, para uso local. Devuelve el resumen con métricas (clave ``activado``).
 
     ``por_lote=True`` entrena el modelo **por lote** sobre
     ``construir_dataset_baja(por_lote=True)`` y lo registra como
@@ -1555,8 +1555,6 @@ def entrenar(
         comparacion=comparacion,
         fechas_label=fechas_label,
     )
-    if activar is None:
-        activar = bool(getattr(settings, "ML_PRED_AUTO_ACTIVATE", False)) and decision.promocionable
 
     servido = replace(
         _ajustar(prep.filas, cat_mask=cat_mask, hiper=hiper, halflife=cfg.halflife),
@@ -1570,7 +1568,7 @@ def entrenar(
         metricas=metricas,
         decision=decision,
         prob_util=prob_util,
-        activar=bool(activar),
+        activar=activar,
         entrenado_hasta=(hasta or date.today().isoformat())[:10],
     )
 

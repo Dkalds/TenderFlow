@@ -124,6 +124,9 @@ EMPRESA_REVIEW_RESOLVED: Final = "empresa.review_resolved"
 DEDUPE_REVIEW_RESOLVED: Final = "dedupe.review_resolved"
 ORGANO_REVIEW_RESOLVED: Final = "organo.review_resolved"
 REPORTE_DATO_REVIEW_RESOLVED: Final = "reporte_dato.review_resolved"
+#: Un administrador cambió por la API la versión servida de un modelo. Lo que
+#: cambia la revisión automática queda en ``model_versions``.
+MODEL_ACTIVATED: Final = "model.activated"
 
 # ── operación — acciones sobre la ingesta (solo administración) ────────────
 DLQ_REQUEUED: Final = "dlq.requeued"
@@ -216,6 +219,7 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
             DEDUPE_REVIEW_RESOLVED,
             ORGANO_REVIEW_RESOLVED,
             REPORTE_DATO_REVIEW_RESOLVED,
+            MODEL_ACTIVATED,
         }
     ),
     "operacion": frozenset({DLQ_REQUEUED, DLQ_DISCARDED, AUDIT_CHAIN_ACKNOWLEDGED}),

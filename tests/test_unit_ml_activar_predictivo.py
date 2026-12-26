@@ -20,6 +20,15 @@ import services.ml.model_artifacts as artefactos
 import services.ml.retencion_model as retencion_model_mod
 from shared.model_integrity import ArtefactoIncompatible
 
+_SHA = "ab" * 32
+_ASSET = "baja_model-abc123.pkl"
+
+
+def _release(sha256: str) -> list[dict[str, Any]]:
+    """La Release `ml-models` tal como la devuelve la API de GitHub."""
+    asset = {"id": 11, "name": _ASSET, "digest": f"sha256:{sha256}"}
+    return [{"id": 1, "tag_name": "ml-models", "assets": [asset]}]
+
 
 def _version(version: int, *, promocionable: bool = True) -> dict[str, Any]:
     return {
@@ -29,6 +38,8 @@ def _version(version: int, *, promocionable: bool = True) -> dict[str, Any]:
             "promotion_reason": f"razón v{version}",
         },
         "notes": "",
+        "path": f"data/models/{_ASSET}",
+        "sha256": _SHA,
     }
 
 
@@ -40,12 +51,16 @@ def entorno(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
         "activada": None,
         "artefacto": pkl,
         "modelo": MagicMock(),
+        "releases": _release(_SHA),
     }
+    monkeypatch.setattr(artefactos, "fetch_model_releases", lambda: estado["releases"])
+    monkeypatch.setattr("scheduler.jobs.ml_training_run._ESPERA_VERIFICACION_SEGUNDOS", 0.0)
     monkeypatch.setattr(registro, "list_versions", lambda _n: estado["versiones"])
     monkeypatch.setattr(registro, "get_active", lambda _n: {"version": 4})
 
-    def activar(nombre: str, version: int) -> bool:
+    def activar(nombre: str, version: int, *, por: str, motivo: str, esperada: int | None) -> bool:
         estado["activada"] = (nombre, version)
+        estado["firma"] = (por, motivo)
         return True
 
     monkeypatch.setattr(registro, "activate_version", activar)
@@ -67,6 +82,22 @@ def test_sin_aplicar_comprueba_y_no_activa(entorno: dict[str, Any]) -> None:
 def test_con_aplicar_activa_la_version(entorno: dict[str, Any]) -> None:
     assert job.activar_predictivo("baja_model", 6, aplicar=True)["activada"] is True
     assert entorno["activada"] == ("baja_model", 6)
+    assert entorno["firma"] == ("manual", "razón v6")
+
+
+@pytest.mark.parametrize(
+    ("releases", "estado"),
+    [([], "sin_publicar"), (_release("cd" * 32), "divergente")],
+    ids=["sin publicar", "otro contenido"],
+)
+def test_rechaza_lo_que_la_release_no_publica(
+    entorno: dict[str, Any], releases: list[dict[str, Any]], estado: str
+) -> None:
+    """El fichero está en este disco, pero el runner del scoring no lo encontraría."""
+    entorno["releases"] = releases
+    with pytest.raises(job.ActivacionRechazada, match=estado):
+        job.activar_predictivo("baja_model", 6, aplicar=True)
+    assert entorno["activada"] is None
 
 
 def test_rechaza_una_version_que_no_paso_el_gate(entorno: dict[str, Any]) -> None:

@@ -106,6 +106,16 @@ def test_solo_cuenta_la_ultima_prediccion_anterior_a_la_sucesora(db, alertas):
     assert calibracion_retencion(_desenlaces(20), regimen="baseline")["prevista"] == 0.5
 
 
+def test_lo_que_predijo_una_version_retirada_o_en_sombra_no_cuenta(db, alertas):
+    ids = [f"L{i}" for i in range(100)]
+    _licitaciones(db, ids)
+    _registrar(dict.fromkeys(ids, 0.9), version=9, dia="2027-01-01")  # retirada
+    _registrar(dict.fromkeys(ids, 0.2), version=8, dia="2027-02-01")  # servida
+    _registrar(dict.fromkeys(ids, 0.7), version=7, dia="2027-03-01")  # la anterior, en sombra
+
+    assert calibracion_retencion(_desenlaces(20), regimen="modelo", version=8)["prevista"] == 0.2
+
+
 def test_con_pocos_desenlaces_no_se_juzga(db):
     _licitaciones(db, ["L0"])
     _registrar({"L0": 0.2}, version=8, dia="2027-01-01")

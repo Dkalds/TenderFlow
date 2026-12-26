@@ -954,7 +954,7 @@
     },
     "ML_PRED_AUTO_ACTIVATE": {
       "alias": "None",
-      "default": "False",
+      "default": "True",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'bool'>",

@@ -128,10 +128,12 @@ class MLSettings(BaseSettings):
     ML_RETENCION_MODEL_SHA256: str = ""
 
     # ── Modelos predictivos (Fase 6, RFC 20260611-2) ─────────────────────
-    # Si True, el re-entrenamiento mensual activa la versión nueva
-    # automáticamente cuando bate todas las métricas vs la activa (criterios
-    # del RFC). Por defecto la activación es manual (model_registry).
-    ML_PRED_AUTO_ACTIVATE: bool = False
+    # Al empezar cada scoring y al publicar un reentrenamiento, activa la versión
+    # de baja o retención que pasó su gate y no es peor que la activa, y vuelve
+    # atrás si la activa falla más que la anterior o que el baseline
+    # (scheduler.jobs.ml_vigilancia). False: solo se activa y se retira a mano
+    # (docs/runbooks/model-rollback.md).
+    ML_PRED_AUTO_ACTIVATE: bool = True
 
     # Conformaliza el intervalo p10-p90 del modelo de baja (split-CQR) sobre un
     # bloque temporal que el ajuste no vio: la cobertura del 80% se cumple por
