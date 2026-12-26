@@ -84,6 +84,9 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
       LOG_FORMAT: json
+      # En el job y no en un step: resuelven empresas los dos, el reproceso y la
+      # relectura de un mes.
+      EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO != 'false' }}
 
     steps:
       # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
@@ -137,12 +140,11 @@ jobs:
           ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
           GITHUB_TOKEN: ${{ github.token }}
           REHACER: ${{ inputs.rehacer }}
-          # Vacía si nadie la definió: entonces vale el default de settings.
-          IN_EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO }}
         run: |
           set -euo pipefail
-          if [ -n "$IN_EMPRESAS_DUDOSAS_AUTO" ]; then
-            export EMPRESAS_DUDOSAS_AUTO="$IN_EMPRESAS_DUDOSAS_AUTO"
+          if [ ! -f scheduler/reprocesos.py ]; then
+            echo "::notice title=Sin reprocesos::El commit compatible con la BD aún no los trae: falta migrar."
+            exit 0
           fi
           python -m scheduler.reprocesos --presupuesto 3000 --rehacer "$REHACER"
 

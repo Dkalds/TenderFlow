@@ -45,6 +45,9 @@ jobs:
           POSTGRES_USER: simulacro
           POSTGRES_PASSWORD: simulacro # pragma: allowlist secret
           POSTGRES_DB: simulacro
+          # Al fallar un COPY, el servidor escribe la fila en su log, que acaba en
+          # el del job, y el repositorio es público.
+          POSTGRES_INITDB_ARGS: "--set log_min_messages=fatal"
         ports:
           - 5432:5432
         options: >-

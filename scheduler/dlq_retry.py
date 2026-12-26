@@ -54,7 +54,8 @@ _DEFAULT_BATCH_SIZE = 10
 _MIN_SCAN_LIMIT = 200
 _MAX_SCAN_LIMIT = 5_000
 #: Segundos para releer el ATOM al reintentarlo. Corre en el step de cierre de
-#: ``scrape-daily.yml`` (35 min), que sin reintentos tarda 18 (2026-12-01) y
+#: ``scrape-daily.yml`` (45 min), que sin reintentos tarda 18 (2026-12-01), más
+#: 9 de presupuesto de los pasos que deciden solos, y
 #: puede reintentar además ``watched_company_awards`` y las agregadas, que leen
 #: del mismo host y caen con él (2026-12-13).
 PRESUPUESTO_ATOM_S = 5 * 60.0

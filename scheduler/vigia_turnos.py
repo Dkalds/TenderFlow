@@ -116,7 +116,8 @@ def arrancar_en_hilo() -> VigiaTurnos | None:
         except Exception as exc:
             log.warning("vigia_turnos_marca_sin_borrar", error=str(exc)[:200])
         return None
-    token = settings.VIGIA_TURNOS_GITHUB_TOKEN.get_secret_value()
+    # Pegado con un salto de línea, `http.client` lo imprimiría entero en su error.
+    token = settings.VIGIA_TURNOS_GITHUB_TOKEN.get_secret_value().strip()
     if not token:
         log.warning(
             "vigia_turnos_sin_token",

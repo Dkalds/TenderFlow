@@ -178,13 +178,18 @@ class _Corpus:
 
 
 def _registrar(evento: str, tecnologia: str, keyword: str, medida: dict[str, object]) -> None:
-    from db.audit import log_event
+    """Un evento por término: son como mucho ``MAX_ALTAS`` a la semana."""
+    from services.auditoria_automatica import EventoAutomatico, registrar
 
-    log_event(
-        event_type=evento,
-        actor="auto",
-        resource=f"tecnologia:{tecnologia}",
-        detail={"keyword": keyword, **medida},
+    registrar(
+        [
+            EventoAutomatico(
+                event_type=evento,
+                regla=str(medida["regla"]).removeprefix("auto:"),
+                resource=f"tecnologia:{tecnologia}",
+                detail={"keyword": keyword, **medida},
+            )
+        ]
     )
 
 

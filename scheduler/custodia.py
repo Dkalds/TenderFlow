@@ -1,6 +1,6 @@
 """Lo que solo puede hacer el proceso que tiene los secretos de Render.
 
-Tres handlers de la cola (ADR-028) que consume la API, en su hilo de fondo y nunca
+Cuatro handlers de la cola (ADR-028) que consume la API, en su hilo de fondo y nunca
 en el event loop:
 
 - :func:`ejecutar_custodia`, a diario: mide la edad de los secretos de la API
@@ -12,6 +12,8 @@ en el event loop:
   mitad de la rotación de ``SMOKE_API_KEY`` que necesita ``API_HMAC_SECRET``, y
   ``AUDIT_HMAC_KEY`` para dejar rastro (``scheduler/jobs/rotar_clave_smoke.py`` es
   la otra).
+- :func:`ejecutar_auditar_automaticas`: firma lo que decidió solo el cierre, que
+  corre en Actions sin la clave (``services/auditoria_automatica.py``).
 
 El resultado de la custodia se queda en ``jobs.resultado_json``: de ahí lo lee el
 healthcheck.
@@ -41,6 +43,16 @@ def ejecutar_custodia(job: Job) -> dict[str, object]:
     la arregla.
     """
     return {"secretos": _medir_secretos(), "auditoria": verificar_auditoria()}
+
+
+def ejecutar_auditar_automaticas(job: Job) -> dict[str, object]:
+    """Escribe en la cadena los eventos del payload."""
+    from db.audit import puede_firmar
+    from services.auditoria_automatica import firmar
+
+    if not puede_firmar():
+        raise RuntimeError("este proceso no tiene AUDIT_HMAC_KEY")
+    return {"escritos": firmar(job.payload["eventos"])}
 
 
 def _medir_secretos() -> dict[str, object]:

@@ -93,6 +93,9 @@ TIPO_CUSTODIA = "custodia"
 TIPO_EMITIR_CLAVE_SMOKE = "emitir_clave_smoke"
 #: Final de esa rotación: la clave sustituida pasa a caducar en unos días.
 TIPO_CERRAR_ROTACION_SMOKE = "cerrar_rotacion_smoke"
+#: Eventos de auditoría de lo que decidió solo el cierre en Actions, que no tiene
+#: la clave de la cadena (``services/auditoria_automatica.py``).
+TIPO_AUDITAR_AUTOMATICAS = "auditar_automaticas"
 
 
 @dataclass(frozen=True)
@@ -186,6 +189,12 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         handler="scheduler.custodia:ejecutar_cerrar_rotacion_smoke",
         clave_dedupe="clave_id",
         descripcion="Acorta la clave del smoke que la nueva ya sustituye.",
+    ),
+    TIPO_AUDITAR_AUTOMATICAS: TipoJob(
+        nombre=TIPO_AUDITAR_AUTOMATICAS,
+        handler="scheduler.custodia:ejecutar_auditar_automaticas",
+        clave_dedupe=None,
+        descripcion="Firma en la auditoría lo que decidió solo el cierre de la pasada.",
     ),
 }
 

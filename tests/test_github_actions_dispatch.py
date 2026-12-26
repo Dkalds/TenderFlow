@@ -351,3 +351,12 @@ def test_workflow_activo_sin_token_no_sale_a_la_red() -> None:
 
     assert activo is None
     request.assert_not_called()
+
+
+def test_un_token_con_salto_de_linea_no_llega_a_la_cabecera() -> None:
+    """``http.client`` cita la cabecera entera en su error, y ese error se registra."""
+    with patch.object(
+        github_actions, "pinned_https_request", side_effect=[_Respuesta(200, {"state": "active"})]
+    ) as peticion:
+        assert github_actions.workflow_activo("Dkalds/TenderFlow", "ci.yml", token="t0k3n\n")
+    assert peticion.call_args.kwargs["headers"]["Authorization"] == "Bearer t0k3n"

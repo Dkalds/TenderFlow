@@ -29,7 +29,8 @@ tiene que contestar: si cambia lo que se escribe, sube también `version`.
 | `reproceso-ted` | cambia el enlace TED-PLACSP; además se repite solo, como mucho cada semana, si hay avisos de TED con más de 72 h sin su expediente |
 
 Al estrenarse, todos cuentan como hechos: ya se habían corrido a mano en
-producción. La excepción es `importe-tipo-pscp`.
+producción. Hay dos excepciones, que lanza una vez el propietario:
+`importe-tipo-pscp` y la versión 2 de `empresas`.
 
 ## Una vez, el propietario
 
@@ -41,6 +42,9 @@ Al ser la primera reparación masiva, la escritura la lanza una persona:
    `rehacer: importe-tipo-pscp`.
 
 Si no termina en esa pasada, sigue sola las noches siguientes.
+
+`empresas` va después de separar las fichas mezcladas: es el último paso de
+[empresas-dudosas.md](empresas-dudosas.md#una-sola-vez-separar-las-fichas-mezcladas).
 
 ## Volver a pasar uno sin cambiar el código
 

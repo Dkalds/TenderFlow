@@ -41,6 +41,10 @@ _SENSITIVE_ENV_VARS = (
     "SIGNING_KEY",
     "REDIS_PASSWORD",
     "GF_SECURITY_ADMIN_PASSWORD",
+    "VIGIA_TURNOS_GITHUB_TOKEN",
+    "ROTACION_GITHUB_TOKEN",
+    "SUPABASE_ACCESS_TOKEN",
+    "VERCEL_TOKEN",
 )
 
 # Password embebida en un DSN Postgres/Supabase (el tramo entre el ':' del usuario
@@ -119,7 +123,7 @@ def _load_sensitive_values() -> set[str]:
 
     values: set[str] = set()
     for var in _SENSITIVE_ENV_VARS:
-        v = os.environ.get(var, "")
+        v = os.environ.get(var, "").strip()
         if v and len(v) >= 4:  # evita redactar strings triviales
             values.add(v)
     return values

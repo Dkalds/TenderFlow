@@ -37,9 +37,10 @@ Generado: 2026-12-26
 | `custodia` | cola | tenderflow-api (ADR-028 §G) |
 | `emitir_clave_smoke` | cola | tenderflow-api (ADR-028 §G) |
 | `cerrar_rotacion_smoke` | cola | tenderflow-api (ADR-028 §G) |
+| `auditar_automaticas` | cola | tenderflow-api (ADR-028 §G) |
 | `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
 
-**26 jobs, todos con plano verificado.**
+**27 jobs, todos con plano verificado.**
 
 ## Ratchet TID251 — acceso directo a BD fuera de repositories
 

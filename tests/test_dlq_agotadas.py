@@ -278,3 +278,34 @@ def test_de_noche_se_relee_un_solo_mes_y_el_intento_cuenta_antes_de_empezar(
 
     assert [f for f, _ in vistos] == ["bulk_202605"]
     assert vistos[0][1] == {"bulk_202605": 1, "bulk_202606": 0, "pscp": 0}
+
+
+def test_en_actions_el_rastro_lo_firma_la_api(dlq, monkeypatch: pytest.MonkeyPatch) -> None:
+    """El cierre corre sin ``AUDIT_HMAC_KEY``: la decisión viaja por la cola."""
+    from pydantic import SecretStr
+
+    from config import settings
+    from scheduler.dlq_agotadas import atender_agotadas
+    from services.jobs import TIPO_AUDITAR_AUTOMATICAS, procesar_uno
+
+    fid = dlq.agotada(creada=_hace(days=40))
+    monkeypatch.setattr(settings, "ENV", "prod")
+    monkeypatch.setattr(settings, "AUDIT_HMAC_KEY", SecretStr(""))
+    with patch("scheduler.dlq_agotadas.notify"):
+        assert atender_agotadas() == {"irrecuperable": 1}
+    assert dlq.estado(fid) == (True, True, None)
+
+    monkeypatch.setattr(settings, "AUDIT_HMAC_KEY", SecretStr("clave-de-prueba"))
+    assert procesar_uno("api", tipos=(TIPO_AUDITAR_AUTOMATICAS,)) is not None
+    assert dlq.estado(fid) == (True, True, "auto:irrecuperable")
+
+
+def test_la_cola_no_firma_eventos_de_otra_clase() -> None:
+    from services import auditoria_automatica as mod
+
+    with patch.object(mod, "log_event") as firma:
+        escritos = mod.firmar(
+            [{"event_type": "user.admin_changed", "regla": "x", "resource": "user:1", "detail": ""}]
+        )
+    assert escritos == 0
+    firma.assert_not_called()

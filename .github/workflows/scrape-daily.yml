@@ -90,7 +90,9 @@ jobs:
     # sindicaciones de PLACSP (2026-10): apagados tardan segundos, pero el
     # presupuesto se cuenta para cuando estén encendidos. Pasó de 140 a 155
     # cuando el cierre subió de 20 a 35 (2026-11-07, ver ese step), y a 165 con
-    # el conector de consultas preliminares (2026-12-01).
+    # el conector de consultas preliminares (2026-12-01). El cierre subió luego a 45
+    # sin mover este tope: con 175, los cron de ml-entrenar.yml y ml-scoring.yml
+    # caerían dentro de una pasada, y la más larga medida duró 80 min.
     timeout-minutes: 165
 
     env:
@@ -413,8 +415,10 @@ jobs:
         if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
         # 20 min no bastaban: `llm_tech_labeling` sola puede gastar sus 10
         # (`LLM_TECH_LABELING_BUDGET_S`) y el 2026-10-26, el 10-28 y el 11-07 el
-        # step se cortó a mitad, con los pasos de detrás sin correr.
-        timeout-minutes: 35
+        # step se cortó a mitad, con los pasos de detrás sin correr. Con 35 no
+        # cabían los pasos que deciden solos: suman 9 min de presupuesto y la
+        # pasada más larga de noviembre y diciembre de 2026 ya gastó 26.
+        timeout-minutes: 45
         env:
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
           ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}

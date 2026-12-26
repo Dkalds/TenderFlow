@@ -36,14 +36,17 @@ if str(_REPO_ROOT) not in sys.path:
 from observability.acciones_github import anotar  # noqa: E402
 from scripts.entregas import motivo_de_retirada, salida  # noqa: E402
 
-#: Los workflows que escriben en la BD de producción.
+#: Los workflows que escriben en la BD de producción, y la copia mensual, cuya
+#: transacción larga haría caducar el `lock_timeout` de la migración.
 PLANO_DE_DATOS = (
     "scrape-daily.yml",
     "scrape-bulk.yml",
     "operaciones-datos.yml",
+    "rekey-placsp.yml",
     "reprocesos.yml",
     "ml-scoring.yml",
     "pliegos.yml",
+    "mantenimiento-mensual.yml",
 )
 
 _PAUSA_SEGUNDOS = 60.0

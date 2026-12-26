@@ -42,7 +42,7 @@ AVISO_DIAS = 80
 VENCIDO_DIAS = 90
 
 #: Una fila que nadie comprueba desde hace tanto es de un secreto retirado de ese
-#: entorno (o de un plano parado, que tiene su propio aviso): no se reclama.
+#: entorno (o de un plano parado, del que avisa el healthcheck): no se reclama.
 SIN_COMPROBAR_DIAS = 30
 
 _DOC = "https://github.com/Dkalds/TenderFlow/blob/master/docs/"
@@ -70,7 +70,7 @@ VIGILADOS: Mapping[str, str] = {
 
 #: Rotan a 90 días, pero ningún proceso de los que miden los ve.
 NO_MEDIBLES: Mapping[str, str] = {
-    "DATABASE_ADMIN_URL": "tiene DDL y salta la RLS: no sale de migrate.yml para medirle la edad",
+    "DATABASE_ADMIN_URL": "tiene DDL y salta la RLS: no se lleva a otro workflow para medirla",
     "ROTACION_GITHUB_TOKEN": "solo la ve el trabajo que rota; caduca sola y GitHub avisa",
     "MCP_DATABASE_URL": "solo la tiene el servidor MCP, cuyo rol de BD es de solo lectura",
     # pragma: allowlist nextline secret -- motivo

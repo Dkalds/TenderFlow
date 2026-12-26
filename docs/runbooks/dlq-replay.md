@@ -78,8 +78,8 @@ decide cada una en cada pasada, por este orden:
 | `causa_pasajera` | error de red o de BD, o tramo del feed saltado, un día después de agotarse | la devuelve a la cola |
 
 Las demás esperan a que se corrija el código o se cumpla el plazo. Cada decisión
-deja en `audit_log` un `dlq.discarded` o `dlq.requeued` con actor `auto:<regla>`.
-Solo se cierra el registro del fallo, nunca un dato: si el fallo vuelve, entra una
+deja en `audit_log` un `dlq.discarded` o `dlq.requeued` con actor `auto:<regla>`,
+que firma la API unos minutos después. Solo se cierra el registro del fallo, nunca un dato: si el fallo vuelve, entra una
 entrada nueva. Una cerrada no se reabre; para traer su dato, reprocesá el mes.
 
 De las 62 agotadas del 2026-12-26, a las 62 les corresponde `pasada_posterior`: se

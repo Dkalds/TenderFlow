@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+import yaml
 from pydantic import SecretStr
 
 from config import settings
@@ -22,6 +24,7 @@ from scheduler.jobs.informe_mensual import Metrica
 from scripts import simulacro_restauracion as simulacro
 
 _AHORA = datetime(2026, 12, 2, 2, 41, tzinfo=UTC)
+_WORKFLOW = Path(__file__).parents[1] / ".github/workflows/mantenimiento-mensual.yml"
 
 
 # ── registros_mantenimiento ─────────────────────────────────────────────────
@@ -492,3 +495,21 @@ def test_un_fallo_corta_el_simulacro_y_queda_anotado_sin_su_mensaje() -> None:
 
     assert fallos == ["leer_origen: ValueError"]
     assert "leer_origen" in datos["fases_s"]  # type: ignore[operator]
+
+
+def test_el_postgres_del_simulacro_no_escribe_filas_en_el_log_del_job() -> None:
+    servicio = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["simulacro"]
+    args = servicio["services"]["postgres"]["env"]["POSTGRES_INITDB_ARGS"]
+    assert "log_min_messages=fatal" in args
+
+
+def test_sin_donde_anotarlo_no_copia_nada(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "DATABASE_URL", SecretStr("postgresql://u:p@db.example/prod"))
+    monkeypatch.setenv("SIMULACRO_DATABASE_URL", "postgresql://u:p@localhost:5432/simulacro")
+    with (
+        patch.object(registros, "ultimo", side_effect=RuntimeError("falta la tabla")),
+        patch.object(simulacro, "simular") as simular,
+        pytest.raises(RuntimeError, match="falta la tabla"),
+    ):
+        simulacro.main()
+    simular.assert_not_called()

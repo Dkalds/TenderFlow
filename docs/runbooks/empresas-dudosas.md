@@ -53,6 +53,8 @@ producción.
 2. `operaciones-datos.yml` con `operacion: separar-empresas-mezcladas`, sin
    `aplicar`. Cuenta las fichas, las empresas que saldrían y sus adjudicaciones.
 3. La misma, con `aplicar`. Separa por lotes y, al acabar, vacía la cola.
+4. `reprocesos.yml` con `rehacer: empresas`. Da ficha a las adjudicaciones que
+   seguían sin empresa (unas 1.338 el 2026-12-26).
 
 Es idempotente: si se corta, se vuelve a lanzar y sigue por lo que quede.
 
@@ -81,7 +83,7 @@ cierre. Borrarla lo vuelve a encender. `EMPRESAS_DUDOSAS_BUDGET_S` (60) es el ti
 máximo del paso, en segundos.
 
 Los dos ajustes viven en `config/settings_scraper.py`. Los reciben `scrape-daily.yml`
-y `scrape-bulk.yml`; `operaciones-datos.yml` recibe solo el primero. Un cambio en
+y `scrape-bulk.yml`; `operaciones-datos.yml` y `reprocesos.yml`, solo el primero. Un cambio en
 Render no afecta: allí no corre la ingesta.
 
 ## Comprobar que funciona

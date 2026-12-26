@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from scheduler import reprocesos
 from scripts import avisar_entrega, esperar_plano_de_datos, plan_entrega, smoke_prod
 from scripts.clasificar_migracion import Veredicto
 
@@ -217,6 +218,8 @@ def test_una_pasada_retenida_por_concurrency_cuenta(monkeypatch: pytest.MonkeyPa
 def test_el_plano_de_datos_vigilado_existe() -> None:
     for workflow in esperar_plano_de_datos.PLANO_DE_DATOS:
         assert (_REPO / ".github" / "workflows" / workflow).is_file()
+    ingesta = {*reprocesos.WORKFLOWS_DE_INGESTA, "reprocesos.yml"}
+    assert ingesta <= set(esperar_plano_de_datos.PLANO_DE_DATOS)
 
 
 # ── El aviso ─────────────────────────────────────────────────────────────────

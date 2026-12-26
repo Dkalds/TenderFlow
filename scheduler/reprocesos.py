@@ -283,7 +283,10 @@ REPROCESOS: tuple[Reproceso, ...] = (
     Reproceso(
         nombre="empresas",
         version=2,
-        hecha_al_estrenar=1,
+        # La versión 2 no se ha corrido en producción: cuenta como hecha porque
+        # la lanza el propietario con `rehacer`, después de separar las fichas
+        # mezcladas (docs/runbooks/empresas-dudosas.md).
+        hecha_al_estrenar=2,
         trozo=_empresas,
         regla=("services.entity_resolution:resolve_unlinked_adjudicaciones",),
         huella="055a010e009eda23",  # pragma: allowlist secret

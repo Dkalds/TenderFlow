@@ -44,6 +44,7 @@ depends_on: str | Sequence[str] | None = None
 
 _TABLA = "etiquetas_consenso"
 _CHECK_ORIGEN = "ck_tecnologias_keywords_origen"
+_AHORA_ISO = "to_char(NOW() AT TIME ZONE 'utc', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') || '+00:00'"
 
 
 def _is_postgres() -> bool:
@@ -86,7 +87,8 @@ def upgrade() -> None:
             sa.Computed("CASE WHEN sap_a = sap_b THEN sap_a END", persisted=True),
         ),
         sa.Column("intentos", sa.Integer, nullable=False, server_default=sa.text("0")),
-        sa.Column("created_at", sa.Text, nullable=False, server_default=sa.text("NOW()")),
+        # El formato ISO de la aplicación, como el resto de fechas de texto (v151).
+        sa.Column("created_at", sa.Text, nullable=False, server_default=sa.text(_AHORA_ISO)),
         sa.Column("computed_at", sa.Text, nullable=True),
         sa.CheckConstraint("origen = 'llm_consenso'", name="ck_etiquetas_consenso_origen"),
         sa.CheckConstraint(

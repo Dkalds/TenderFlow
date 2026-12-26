@@ -222,10 +222,12 @@ def test_el_interruptor_llega_a_la_ingesta_solo_si_la_variable_existe(workflow: 
         assert salida.stdout == "EMPRESAS_DUDOSAS_AUTO=false\n"
 
 
-def test_el_interruptor_llega_a_las_operaciones_manuales() -> None:
-    assert _workflow("operaciones-datos")["env"]["EMPRESAS_DUDOSAS_AUTO"] == (
-        "${{ vars.EMPRESAS_DUDOSAS_AUTO != 'false' }}"
-    )
+def test_el_interruptor_llega_a_las_operaciones_manuales_y_a_los_reprocesos() -> None:
+    for env in (
+        _workflow("operaciones-datos")["env"],
+        _workflow("reprocesos")["jobs"]["reprocesos"]["env"],
+    ):
+        assert env["EMPRESAS_DUDOSAS_AUTO"] == "${{ vars.EMPRESAS_DUDOSAS_AUTO != 'false' }}"
 
 
 def _workflow(nombre: str) -> dict[str, Any]:

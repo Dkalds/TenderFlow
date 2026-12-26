@@ -179,7 +179,8 @@ la lista de serie o con la copia editable, o `DELETE /api/v1/tecnologias/keyword
 Pasa a ser `manual` inactivo y no vuelve a proponerse, ni solo ni dentro de una
 frase más larga. Quitarlo no borra la etiqueta de lo ya ingerido. Recuperarlo a
 mano (`PUT`) copia antes la semilla a la tabla si aún no se había sembrado. El
-rastro está en `audit_log` con actor `auto`.
+rastro está en `audit_log` con actor `auto:<regla>`, unos
+minutos después: lo firma la API, que tiene la clave.
 
 ```sql
 SELECT tecnologia, keyword, activa, medida FROM tecnologias_keywords

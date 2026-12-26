@@ -35,7 +35,6 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
 from config import settings
-from db.audit import log_event
 from db.dlq import AgotadaPorCerrar, agotadas_por_cerrar, discard, requeue, ultimas_extracciones
 from db.repositories.source_health import SourceHealthRepository
 from db.schema_revision import diagnosticar
@@ -48,6 +47,7 @@ from scheduler.dlq_retry import (
     clave_de_pasada,
 )
 from scraper.connectors.watched_company_awards import AMBITO_HUECO
+from services.auditoria_automatica import EventoAutomatico, registrar
 from shared.audit_events import DLQ_DISCARDED, DLQ_REQUEUED
 from shared.dates import instante_utc
 from shared.identidad_placsp import PREFIJOS_ACOTADOS_POR_ORGANO
@@ -113,13 +113,13 @@ def _regla(
     return None
 
 
-def _auditar(evento: str, regla: str, fila: AgotadaPorCerrar, motivo: str) -> None:
-    log_event(
-        event_type=evento,
-        actor=f"auto:{regla}",
+def _evento(tipo: str, regla: str, fila: AgotadaPorCerrar) -> EventoAutomatico:
+    return EventoAutomatico(
+        event_type=tipo,
+        regla=regla,
         resource=f"failed_extraction:{fila['id']}",
         detail=(
-            f"{motivo} fuente={fila['fuente']} scope={fila.get('scope')} "
+            f"{_MOTIVOS[regla]} fuente={fila['fuente']} scope={fila.get('scope')} "
             f"error={fila.get('error_type')}"
         ),
     )
@@ -154,32 +154,37 @@ def atender_agotadas() -> dict[str, int]:
 
     hechas: Counter[str] = Counter()
     descartadas: list[AgotadaPorCerrar] = []
-    for fila in filas:
-        if time.monotonic() - inicio >= PRESUPUESTO_S:
-            break
-        regla = _regla(
-            fila,
-            ahora=ahora,
-            exitos=exitos,
-            extracciones=extracciones,
-            esquema_al_dia=esquema_al_dia,
-        )
-        if regla is None:
-            hechas["en_espera"] += 1
-            continue
-        if regla in ("esquema_al_dia", "causa_pasajera"):
-            estado = requeue(fila["id"])
-            if estado == "agotada":
-                _auditar(DLQ_REQUEUED, regla, fila, _MOTIVOS[regla])
-                hechas[regla] += 1
-            if estado != "duplicada":
+    rastro: list[EventoAutomatico] = []
+    try:
+        for fila in filas:
+            if time.monotonic() - inicio >= PRESUPUESTO_S:
+                break
+            regla = _regla(
+                fila,
+                ahora=ahora,
+                exitos=exitos,
+                extracciones=extracciones,
+                esquema_al_dia=esquema_al_dia,
+            )
+            if regla is None:
+                hechas["en_espera"] += 1
                 continue
-            regla = "duplicada"
-        if discard(fila["id"]) in ("agotada", "abierta"):
-            _auditar(DLQ_DISCARDED, regla, fila, _MOTIVOS[regla])
-            hechas[regla] += 1
-            if regla == "irrecuperable":
-                descartadas.append(fila)
+            if regla in ("esquema_al_dia", "causa_pasajera"):
+                estado = requeue(fila["id"])
+                if estado == "agotada":
+                    rastro.append(_evento(DLQ_REQUEUED, regla, fila))
+                    hechas[regla] += 1
+                if estado != "duplicada":
+                    continue
+                regla = "duplicada"
+            if discard(fila["id"]) in ("agotada", "abierta"):
+                rastro.append(_evento(DLQ_DISCARDED, regla, fila))
+                hechas[regla] += 1
+                if regla == "irrecuperable":
+                    descartadas.append(fila)
+    finally:
+        # También si una entrada falla: las anteriores ya están decididas.
+        registrar(rastro)
 
     if descartadas:
         por_causa = Counter(

@@ -410,3 +410,23 @@ def test_avisa_si_se_encola_y_nadie_la_termina() -> None:
     with connect() as c:
         c.execute("UPDATE jobs SET created_at = NOW() - INTERVAL '4 days'")
     assert _salud()[0] == ["auditoria_sin_verificar"]
+
+
+@pytest.mark.parametrize(("dias", "avisa"), [(1, False), (4, True)])
+def test_avisa_si_actions_deja_de_medir_sus_secretos(dias: int, avisa: bool) -> None:
+    from db.repositories.secretos_huellas import EdadSecreto
+    from scheduler import healthcheck
+
+    hace = datetime.now(UTC) - timedelta(days=dias)
+    actions = EdadSecreto(
+        plano="actions",
+        nombre="DATABASE_URL",
+        vista_desde=hace,
+        estrenada=False,
+        comprobada_en=hace,
+    )
+    api = EdadSecreto(**{**actions, "plano": "api", "comprobada_en": datetime.now(UTC)})
+    avisos: list[str] = []
+    with patch("db.repositories.secretos_huellas.edades", return_value=[api, actions]):
+        healthcheck._incorporar_secretos_de_actions(avisos, {})
+    assert avisos == (["secretos_edad_actions_sin_medir"] if avisa else [])

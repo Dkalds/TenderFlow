@@ -86,13 +86,13 @@ def test_ningun_secreto_de_actions_ni_de_render_queda_sin_clasificar() -> None:
     assert de_config - declarados == set()
 
 
-def test_el_rol_con_ddl_no_sale_de_migrate() -> None:
+def test_el_rol_con_ddl_solo_lo_ven_los_workflows_que_lo_usan() -> None:
     con_admin = {
         f.name
         for f in (_RAIZ / ".github" / "workflows").glob("*.yml")
         if "secrets.DATABASE_ADMIN_URL" in f.read_text(encoding="utf-8")
     }
-    assert "secretos.yml" not in con_admin
+    assert con_admin == {"migrate.yml", "entrega.yml", "mantenimiento-mensual.yml"}
 
 
 def test_el_workflow_mide_todo_lo_vigilado_que_vive_en_actions() -> None:

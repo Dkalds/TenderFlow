@@ -411,6 +411,9 @@ def main() -> int:
         # Es una ruta y no va en la URL: sin ella, `verify-full` no conecta.
         origen = make_conninfo(origen, sslrootcert=settings.DATABASE_SSL_ROOT_CERT)
 
+    # Sin la tabla no se podría anotar el resultado: que falle antes de copiar nada.
+    registros.ultimo(registros.SIMULACRO)
+
     empezo = datetime.now(UTC)
     inicio = time.monotonic()
     fallos, datos = simular(origen, destino)

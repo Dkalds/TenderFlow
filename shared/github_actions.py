@@ -46,7 +46,8 @@ _TIMEOUT_SEGUNDOS = 15.0
 def _headers(token: str) -> dict[str, str]:
     return {
         "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {token}",
+        # Un token pegado con un salto de línea sale entero en el error de la cabecera.
+        "Authorization": f"Bearer {token.strip()}",
         "User-Agent": "tenderflow",
     }
 

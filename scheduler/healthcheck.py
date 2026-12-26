@@ -654,6 +654,26 @@ def _incorporar_auditoria(
     checks.append({"name": "auditoria_integra", "ok": not rota})
 
 
+def _incorporar_secretos_de_actions(warnings: list[str], info: dict[str, object]) -> None:
+    """Avisa si ``secretos.yml`` dejó de correr: es quien avisa de lo vencido y rota el smoke.
+
+    Sin ninguna medida no dice nada: aún no ha corrido o falta la migración.
+    """
+    from config import settings
+    from db.repositories.secretos_huellas import edades
+
+    if not settings.SECRETOS_EDAD_ENABLED:
+        return
+    try:
+        vistas = [e["comprobada_en"] for e in edades() if e["plano"] == "actions"]
+    except Exception as exc:
+        info["secretos_edad_actions_error"] = redact_dsn(str(exc))[:200]
+        return
+    if vistas and max(vistas) < datetime.now(UTC) - timedelta(days=AUDITORIA_SIN_VERIFICAR_DIAS):
+        warnings.append("secretos_edad_actions_sin_medir")
+        info["secretos_edad_actions_medida"] = max(vistas).isoformat(timespec="minutes")
+
+
 #: Horas que un aviso TED con enlace a PLACSP puede esperar su expediente. Del
 #: 2026-10-01 al 11-23, de 327 emparejados el que más tardó fueron 47 h.
 TED_ESPERA_PLACSP_HORAS = 72
@@ -1213,6 +1233,7 @@ def run_check(
         _incorporar_cola_jobs(checks, warnings, info)
         _incorporar_rebotes_de_correo(checks, warnings, info)
         _incorporar_auditoria(checks, warnings, errors, info)
+        _incorporar_secretos_de_actions(warnings, info)
         _incorporar_ted_esperando_placsp(checks, warnings, info)
         _incorporar_pliegos_sin_trocear(checks, warnings, info)
         _incorporar_locks(c, info)

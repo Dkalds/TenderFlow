@@ -111,6 +111,18 @@ jobs:
       - name: Preparar Python
         uses: ./.github/actions/preparar-python
 
+      # Corre el código de master aunque la BD vaya por detrás: sin esto fallaría a
+      # mitad, con los negativos ya sembrados. Los otros dos modelos no leen tablas
+      # nuevas y no lo llevan, para no perder su turno del día 1.
+      - name: Preflight de schema
+        timeout-minutes: 3
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+        run: python -m db.schema_revision
+
       # Entrena y pasa el gate, pero NO activa: el candidato que lo supera queda
       # registrado sin activar (`promoted=true`) hasta «Activar la versión
       # publicada», y emite `artefactos` (su `.pkl` con el sha256 en el nombre
