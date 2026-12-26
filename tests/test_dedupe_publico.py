@@ -1007,4 +1007,17 @@ def test_que_marca_esconde_un_relanzamiento_tras_la_cerrada(
 ) -> None:
     from services.dedupe import _relanza_una_cerrada
 
-    assert _relanza_una_cerrada(canonica, duplicada) is relanza
+    assert _relanza_una_cerrada(canonica, duplicada, [canonica, duplicada]) is relanza
+
+
+def test_la_ficha_de_fase_atrasada_de_otro_expediente_no_relanza() -> None:
+    """La ficha en PUB de un expediente ya adjudicado es una fase atrasada (v206)."""
+    from services.dedupe import _relanza_una_cerrada
+
+    adjudicada = {**_PSCP_VIVA, "id_externo": "pscp:u3:X1.1", "estado": "ADJ"}
+    assert not _relanza_una_cerrada(
+        _PSCP_CERRADA, _PSCP_VIVA, [_PSCP_CERRADA, _PSCP_VIVA, adjudicada]
+    )
+    # Otra fuente con el mismo código no cuenta: la regla es dentro de PSCP.
+    copia = {**adjudicada, "fuente": "placsp_agregadas"}
+    assert _relanza_una_cerrada(_PSCP_CERRADA, _PSCP_VIVA, [_PSCP_CERRADA, _PSCP_VIVA, copia])

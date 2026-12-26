@@ -58,7 +58,7 @@ def test_solo_cambia_el_tercer_criterio() -> None:
 
 
 def test_la_gemela_se_busca_por_la_expresion_del_indice() -> None:
-    """Sin la expresión exacta de ``idx_lic_clave_canonica``, el EXISTS recorre la tabla."""
+    """Sin la expresión exacta de ``idx_lic_clave_canonica_v101``, el EXISTS recorre la tabla."""
     assert _cargar()._huella("licitaciones") == clave_canonica_sql("licitaciones")
 
 

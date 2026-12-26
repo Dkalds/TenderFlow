@@ -20,8 +20,10 @@ Qué hace
 Reconstruye la vista con el tercer criterio ampliado
 (:func:`db.sql_fragments.cerrada_relanzada_sql`): una fila PSCP cerrada va
 detrás solo si su grupo tiene otra ficha PSCP con **otro** ``codi_expedient``,
-abierta, publicada un día posterior y no confirmada como duplicada. La gemela
-se busca por ``idx_lic_clave_canonica`` y solo para las filas PSCP cerradas. La
+abierta, publicada un día posterior, no confirmada como duplicada y cuyo
+expediente no tenga ya otra ficha cerrada (si la tiene, es una ficha de fase
+atrasada, no un relanzamiento). La gemela se busca por
+``idx_lic_clave_canonica_v101`` y solo para las filas PSCP cerradas. La
 clave del grupo, el ``WHERE`` y el resto del orden son los de ``v205``.
 
 Cómo: construir y permutar, idéntico a ``v205``.
@@ -85,7 +87,7 @@ _CERRADA_EN_PLACSP = (
 
 
 def _huella(a: str) -> str:
-    """La expresión de ``idx_lic_clave_canonica`` sobre el alias ``a``."""
+    """La expresión de ``idx_lic_clave_canonica_v101`` sobre el alias ``a``."""
     return (
         f"md5(nullif(lower(translate(btrim(coalesce({a}.organo_contratacion, '')), "
         "'áàäâéèëêíìïîóòöôúùüûñçÁÀÄÂÉÈËÊÍÌÏÎÓÒÖÔÚÙÜÛÑÇ', "
@@ -106,7 +108,11 @@ _CERRADA_RELANZADA = (
     "AND coalesce(r.estado, '') NOT IN ('RES', 'ADJ', 'ANUL', 'AGR', 'EJEC', 'PRE', 'CPM') "
     "AND left(nullif(r.fecha_publicacion, ''), 10) > left(nullif(l.fecha_publicacion, ''), 10) "
     "AND r.id_externo NOT IN (SELECT licitacion_id FROM licitaciones_duplicados "
-    "WHERE status = 'confirmed')) THEN 1 ELSE 0 END"
+    "WHERE status = 'confirmed') "
+    f"AND NOT EXISTS (SELECT 1 FROM licitaciones s WHERE {_huella('s')} = {_huella('r')} "
+    "AND s.fuente = 'pscp' AND substring(s.id_externo from '^pscp:[^:]+:(.*)$') "
+    "= substring(r.id_externo from '^pscp:[^:]+:(.*)$') "
+    "AND s.estado IN ('RES', 'ADJ', 'ANUL', 'AGR', 'EJEC'))) THEN 1 ELSE 0 END"
 )
 _ANTIGUEDAD = (
     "coalesce(l.fecha_publicacion, '9999'), "

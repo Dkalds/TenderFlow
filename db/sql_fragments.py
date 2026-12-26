@@ -1168,6 +1168,20 @@ def codigo_pscp_sql(alias: str = "l") -> str:
     return f"substring({alias}.id_externo from '^pscp:[^:]+:(.*)$')"
 
 
+def expediente_pscp_cerrado_sql(alias: str) -> str:
+    """El grupo de la ficha PSCP ``alias`` tiene otra ficha cerrada de su mismo código.
+
+    Es lo que distingue la ficha de fase que se quedó en ``PUB`` de un
+    expediente vivo. Gemelo de la comprobación de ``services.dedupe._relanza_una_cerrada``.
+    """
+    cerrados = ", ".join(f"'{e}'" for e in ESTADOS_CERRADOS)
+    return (
+        f"EXISTS (SELECT 1 FROM licitaciones s WHERE {clave_canonica_sql('s')} = {clave_canonica_sql(alias)} "
+        f"AND s.fuente = 'pscp' AND {codigo_pscp_sql('s')} = {codigo_pscp_sql(alias)} "
+        f"AND s.estado IN ({cerrados}))"
+    )
+
+
 def cerrada_relanzada_sql(alias: str = "l") -> str:
     """``1`` si la fila es un expediente cerrado que su relanzamiento sustituye; ``0`` si no.
 
@@ -1182,12 +1196,16 @@ def cerrada_relanzada_sql(alias: str = "l") -> str:
     refresca.
 
     **PSCP (``v206``)**: solo si el grupo tiene otra ficha PSCP con **otro
-    código**, abierta, publicada un día posterior y no marcada como duplicada.
-    PSCP abre una ficha por fase del mismo expediente y la de la fase anterior
-    se queda en ``PUB``: sin la condición del código, la ficha atrasada de
-    ``139/2023/CMSERV2`` taparía la adjudicada. Se busca la gemela por el índice
-    de :func:`clave_canonica_sql` (``idx_lic_clave_canonica``), y solo para las
-    filas PSCP cerradas.
+    código**, abierta, publicada un día posterior, no marcada como duplicada y
+    cuyo expediente no tenga ya otra ficha cerrada en el grupo
+    (:func:`expediente_pscp_cerrado_sql`). PSCP abre una ficha por fase del
+    mismo expediente y la de la fase anterior se queda en ``PUB``: sin la
+    condición del código, la ficha atrasada de ``139/2023/CMSERV2`` taparía la
+    adjudicada; sin la del expediente, la ficha atrasada de otro expediente ya
+    adjudicado pasaría por relanzamiento. Se busca la gemela por el índice de
+    :func:`clave_canonica_sql` (``idx_lic_clave_canonica_v101``), y solo para
+    las filas PSCP cerradas. La gemela no tiene que ser publicable: si no lo
+    es, el cerrado cede el puesto a otra fila del grupo, si la hay.
 
     El resto de fuentes del rango ``1`` no entran: una copia de otra fuente trae
     un estado que no siempre se refresca y pasaría por relanzamiento; TED ya va
@@ -1198,6 +1216,11 @@ def cerrada_relanzada_sql(alias: str = "l") -> str:
     shortcut: cuando el relanzamiento cierra, el grupo vuelve a elegir por
     antigüedad y la ficha vuelve al primer expediente; ordenar por la
     publicación más reciente dentro de la fuente si eso se ve en el sitemap.
+
+    shortcut: un expediente PSCP que también entra por ``placsp_agregadas``
+    puede representar al grupo con la copia de agregadas, que no va detrás
+    (ningún par cerrado/abierto entre las dos fuentes el 2026-12-26); tratar
+    las dos como una familia, como PLACSP con ``bulk_*``, si aparece.
     """
     cerrados = ", ".join(f"'{e}'" for e in ESTADOS_CERRADOS)
     no_abiertos = ", ".join(f"'{e}'" for e in (*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION))
@@ -1206,7 +1229,7 @@ def cerrada_relanzada_sql(alias: str = "l") -> str:
         f"AND r.fuente = 'pscp' AND {codigo_pscp_sql('r')} <> {codigo_pscp_sql(alias)} "
         f"AND coalesce(r.estado, '') NOT IN ({no_abiertos}) "
         f"AND left(nullif(r.fecha_publicacion, ''), 10) > left(nullif({alias}.fecha_publicacion, ''), 10) "
-        f"AND {exclude_duplicados_sql('r.id_externo')})"
+        f"AND {exclude_duplicados_sql('r.id_externo')} AND NOT {expediente_pscp_cerrado_sql('r')})"
     )
     return (
         f"CASE WHEN ({es_placsp_sql(alias)}) AND {alias}.estado IN ({cerrados}) THEN 1 "

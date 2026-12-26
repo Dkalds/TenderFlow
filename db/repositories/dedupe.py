@@ -65,6 +65,7 @@ from db.sql_fragments import (
     codigo_pscp_sql,
     es_placsp_sql,
     exclude_duplicados_presentacion_sql,
+    expediente_pscp_cerrado_sql,
     instante_sql,
     organo_normalizado_sql,
     param_instante_sql,
@@ -757,8 +758,8 @@ def _lista_sql(valores: tuple[str, ...]) -> str:
 #: cerrado que sustituye, de la misma fuente. Gemelo SQL de
 #: ``services.dedupe._relanza_una_cerrada``: en PLACSP, cualquier estado que no esté
 #: cerrado ni anuncie (``NULL`` cuenta como abierto); en PSCP, eso con otro
-#: ``codi_expedient`` y un día posterior; fuera, ``PUB`` y un día posterior. La
-#: fecha vacía cuenta como ausente.
+#: ``codi_expedient``, un día posterior y sin otra ficha cerrada de su código;
+#: fuera, ``PUB`` y un día posterior. La fecha vacía cuenta como ausente.
 _ABIERTA = (
     f"coalesce(dup.estado, '') NOT IN ({_lista_sql((*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION))})"
 )
@@ -772,6 +773,7 @@ _RELANZA_UNA_CERRADA = (
     f"AND CASE WHEN {es_placsp_sql('c')} THEN {_ABIERTA} "
     f"WHEN c.fuente = 'pscp' THEN {_ABIERTA} AND {_POSTERIOR} "
     f"AND {codigo_pscp_sql('dup')} <> {codigo_pscp_sql('c')} "
+    f"AND NOT {expediente_pscp_cerrado_sql('dup')} "
     f"ELSE dup.estado = 'PUB' AND {_POSTERIOR} END"
 )
 

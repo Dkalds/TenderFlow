@@ -175,13 +175,26 @@ def test_la_vista_deja_ver_el_relanzamiento_pscp_y_no_la_ficha_de_fase_atrasada(
         _gemelas(
             c, "K", [("pscp:u5:K", "pscp", "2026-06-01"), ("pscp:u6:K.1", "pscp", "2026-06-01")]
         )
+        # La ficha en PUB de otro código cuyo expediente ya está adjudicado es una
+        # fase atrasada, no un relanzamiento: el anulado sigue representando al grupo.
+        _gemelas(
+            c,
+            "L",
+            [
+                ("pscp:u7:A", "pscp", "2026-06-01"),
+                ("pscp:u8:B", "pscp", "2026-06-05"),
+                ("pscp:u9:B", "pscp", "2026-06-05"),
+            ],
+        )
         c.execute(
-            "UPDATE licitaciones SET estado = 'ANUL' WHERE id_externo IN ('pscp:u1:X1', 'pscp:u5:K')"
+            "UPDATE licitaciones SET estado = 'ANUL' "
+            "WHERE id_externo IN ('pscp:u1:X1', 'pscp:u5:K', 'pscp:u7:A')"
         )
         c.execute("UPDATE licitaciones SET estado = 'AGR' WHERE id_externo = 'pscp:u3:C1'")
+        c.execute("UPDATE licitaciones SET estado = 'ADJ' WHERE id_externo = 'pscp:u9:B'")
         c.execute(
             "UPDATE licitaciones SET estado = 'PUB' "
-            "WHERE id_externo IN ('pscp:u2:X1.1', 'pscp:u4:C1', 'pscp:u6:K.1')"
+            "WHERE id_externo IN ('pscp:u2:X1.1', 'pscp:u4:C1', 'pscp:u6:K.1', 'pscp:u8:B')"
         )
 
     refrescar_vista_canonicas()
@@ -190,4 +203,4 @@ def test_la_vista_deja_ver_el_relanzamiento_pscp_y_no_la_ficha_de_fase_atrasada(
         en_vista = {
             str(r[0]) for r in c.execute("SELECT id_externo FROM licitaciones_canonicas").fetchall()
         }
-    assert en_vista == {"pscp:u2:X1.1", "pscp:u3:C1", "pscp:u5:K"}
+    assert en_vista == {"pscp:u2:X1.1", "pscp:u3:C1", "pscp:u5:K", "pscp:u7:A"}

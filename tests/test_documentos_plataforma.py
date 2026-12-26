@@ -2547,6 +2547,9 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
         _insertar(c, "pscp:u1:X1", estado="ANUL", fecha_publicacion="2026-11-12")
         _insertar(c, "pscp:u2:X1.1", fecha_publicacion="2026-11-16")
         _insertar(c, "pscp:u3:X1", fecha_publicacion="2026-11-16")
+        # Otro código en PUB, pero su expediente ya está adjudicado: fase atrasada.
+        _insertar(c, "pscp:u4:Z", fecha_publicacion="2026-11-16")
+        _insertar(c, "pscp:u5:Z", estado="ADJ", fecha_publicacion="2026-11-16")
         for dup, canonica, resuelta in (
             ("2026/7738", "2026/6486", None),
             ("ted:823496-2026", "2026/6486", None),
@@ -2558,6 +2561,7 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
             ("pscp:mismo-dia", "pscp:cerrada", None),
             ("pscp:u2:X1.1", "pscp:u1:X1", None),
             ("pscp:u3:X1", "pscp:u1:X1", None),
+            ("pscp:u4:Z", "pscp:u1:X1", None),
         ):
             c.execute(
                 "INSERT INTO licitaciones_duplicados "
@@ -2579,6 +2583,7 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
             ("2026/9003", "2026/6486"),
             ("pscp:mismo-dia", "pscp:cerrada"),
             ("pscp:u3:X1", "pscp:u1:X1"),
+            ("pscp:u4:Z", "pscp:u1:X1"),
         ):
             assert _marca(c, queda) == (canonica, "pending")
 

@@ -349,7 +349,11 @@ def _tapa_a_una_licitacion(canonica: Mapping[str, object], duplicada: Mapping[st
     return _anuncia(canonica) and not _anuncia(duplicada)
 
 
-def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str, object]) -> bool:
+def _relanza_una_cerrada(
+    canonica: Mapping[str, object],
+    duplicada: Mapping[str, object],
+    grupo: Sequence[Mapping[str, object]],
+) -> bool:
     """La duplicada, todavía abierta, relanza la canónica ya cerrada.
 
     Teguise resolvió ``2026/6486`` y lo volvió a licitar como ``2026/7738``, con el
@@ -367,10 +371,15 @@ def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str,
     (:func:`db.sql_fragments.cerrada_relanzada_sql`), para que el Radar no
     esconda la fila que el sitemap publica. **En PLACSP** (``v205``), cualquier
     estado que no esté cerrado ni anuncie, sin mirar fechas. **En PSCP**
-    (``v206``), lo mismo pero con otro ``codi_expedient`` y publicada un día
-    posterior: PSCP abre una ficha por fase del mismo expediente, y la de la
-    fase anterior se queda en ``PUB``. **En el resto de fuentes**, en ``PUB`` y
-    publicada un día posterior. La fecha vacía cuenta como ausente.
+    (``v206``), lo mismo pero con otro ``codi_expedient``, publicada un día
+    posterior y sin otra ficha cerrada de su código en ``grupo``: PSCP abre una
+    ficha por fase del mismo expediente, y la de la fase anterior se queda en
+    ``PUB``. **En el resto de fuentes**, en ``PUB`` y publicada un día
+    posterior. La fecha vacía cuenta como ausente.
+
+    shortcut: ``grupo`` solo trae las filas publicables del grupo, y la vista y
+    ``_RELANZA_UNA_CERRADA`` miran todas; si una ficha cerrada sin sustancia
+    hace divergir el Radar del sitemap, pedir aquí el grupo entero.
 
     shortcut: fuera de PLACSP y PSCP la vista sigue eligiendo por antigüedad, así
     que sitemap y hubs enseñan el cerrado (ningún grupo el 2026-12-26); subirlo
@@ -391,7 +400,13 @@ def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str,
     if canonica.get("fuente") == "pscp":
         codigo_dup, codigo_can = _codigo_pscp(duplicada), _codigo_pscp(canonica)
         otro_codigo = codigo_dup is not None and codigo_can is not None and codigo_dup != codigo_can
-        return abierta and posterior and otro_codigo
+        fase_atrasada = any(
+            g.get("fuente") == "pscp"
+            and g.get("estado") in ESTADOS_CERRADOS
+            and _codigo_pscp(g) == codigo_dup
+            for g in grupo
+        )
+        return abierta and posterior and otro_codigo and not fase_atrasada
     return duplicada.get("estado") == "PUB" and posterior
 
 
@@ -623,12 +638,13 @@ def detect_republicaciones(*, fuente: str, sin_cursor_desde: str = "") -> Dedupe
             continue
         # Una consulta solo se empareja con otra consulta (ver `_es_consulta`), y
         # una licitación no se compara con anuncios previos (`_tapa_a_una_licitacion`).
+        candidatas = por_clave.get(clave, [])
         grupo = [
             g
-            for g in por_clave.get(clave, [])
+            for g in candidatas
             if _es_consulta(g) == _es_consulta(row)
             and not _tapa_a_una_licitacion(g, row)
-            and not _relanza_una_cerrada(g, row)
+            and not _relanza_una_cerrada(g, row, candidatas)
         ]
         # Se compara contra el grupo *menos la propia fila*, y no con
         # `len(grupo) < 2`: la fila nueva puede no ser publicable y por tanto no
