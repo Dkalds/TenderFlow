@@ -43,6 +43,9 @@ PASOS_ADVISORY = {
     # falta es el del clasificador SAP, quien pone la pasada en rojo es
     # `ml_scoring`, que es el que deja de entregar.
     "model_artifacts_canary",
+    # Solo encola el trabajo diario que hace la API. Si deja de hacerse, lo dice el
+    # healthcheck (`auditoria_sin_verificar`), que mira el resultado y no el encolado.
+    "custodia",
     "anomaly_checks",
     # Mide la paridad de `follows` (ADR-031 §B) y no repara nada: que esté rota
     # no rompe la pasada ni lo nota ningún cliente. Lo que bloquea es la

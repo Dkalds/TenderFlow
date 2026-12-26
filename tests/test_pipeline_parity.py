@@ -140,6 +140,7 @@ class TestCanonicalPipelineSteps:
             "scheduler.pipeline_pasos_impl._run_model_artifacts_canary": _make_mock(
                 "model_artifacts_canary"
             ),
+            "scheduler.pipeline_pasos_impl._run_custodia": _make_mock("custodia"),
             "scheduler.pipeline_pasos_impl._run_retention_cleanup": _make_mock("retention_cleanup"),
             "scheduler.pipeline_pasos_impl._run_sap_active_learning": _make_mock(
                 "sap_active_learning"

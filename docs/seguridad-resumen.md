@@ -72,8 +72,9 @@ Dos capas ([ADR-034](adr/ADR-034-rls-por-tenant.md)):
 
 ## 5. Auditoría
 
-- `audit_log` encadenado con SHA-256/HMAC por entrada (`db/audit.py`), verificable
-  con `scripts/verify_audit_chain.py` y `GET /api/v1/security/audit/verify`.
+- `audit_log` encadenado con SHA-256/HMAC por entrada (`db/audit.py`), verificado
+  entero a diario con alerta crítica si se rompe (`scheduler/custodia.py`), y a
+  demanda con `scripts/verify_audit_chain.py` y `GET /api/v1/security/audit/verify`.
 - Catálogo cerrado de eventos (`shared/audit_events.py`): organización,
   miembros, invitaciones, capacidad y NIF, autenticación, sesiones, claves API,
   exportaciones, GDPR, webhooks.

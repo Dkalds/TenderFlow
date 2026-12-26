@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from db.database import connect, get_table_columns, now_utc_iso
 from observability.logging import get_logger
-from shared.audit_events import es_evento_conocido
+from shared.audit_events import AUDIT_CHAIN_ACKNOWLEDGED, es_evento_conocido
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -37,6 +37,11 @@ _CHAIN_NAME = "audit_log"
 #: que ancla el extremo antiguo de la cadena tras una purga de retención: el
 #: ``this_hash`` de la última fila borrada y cuántas filas se han purgado en total.
 _PURGE_CHAIN_NAME = "audit_log.purge"
+
+#: Fila de ``audit_chain_state`` con la última rotura reconocida: ``entry_count``
+#: es el id de la fila hasta la que se investigó y ``head_hash`` su ``this_hash``.
+#: La verificación sigue desde ahí (:func:`reconocer_rotura`).
+_RECONOCIDA_CHAIN_NAME = "audit_log.reconocida"
 
 #: Cuánto espera un escritor al candado que serializa la cadena antes de rendirse.
 #: Sin techo, cada espera retiene un hilo y una conexión de escritura hasta el
@@ -68,6 +73,13 @@ def _get_cols(c: _PgConnAdapter, table: str) -> frozenset[str]:
             # ya están en toda base. Si una migración nueva toca estas tablas, reiniciar.
             _COLUMNAS[table] = cols
     return cols
+
+
+def puede_firmar() -> bool:
+    """¿Tiene este proceso la clave de la cadena? La API sí; Actions, a propósito, no."""
+    from config import settings
+
+    return bool(settings.AUDIT_HMAC_KEY.get_secret_value()) or settings.ENV == "dev"
 
 
 def _audit_hmac(value: str) -> str:
@@ -124,6 +136,42 @@ def _read_purge_anchor(connection: _PgConnAdapter, *, for_update: bool = False) 
     if not hmac.compare_digest(signature, _purge_hmac(anchor_hash, purged)):
         raise RuntimeError("audit purge anchor signature mismatch")
     return anchor_hash, purged
+
+
+def _reconocida_hmac(fila_hash: str, fila_id: int) -> str:
+    """Firma el reconocimiento de una rotura (dominio propio)."""
+    return _audit_hmac(f"audit-chain-ack-v1:{fila_hash}:{fila_id}")
+
+
+def _leer_reconocida(connection: _PgConnAdapter) -> tuple[int, str] | None:
+    """``(id, hash)`` de la fila hasta la que se reconoció la última rotura, si la hubo.
+
+    Raises:
+        RuntimeError: si la firma no coincide (reconocimiento falsificado).
+    """
+    row = connection.execute(
+        "SELECT head_hash, entry_count, state_hmac FROM audit_chain_state WHERE chain_name = %s",
+        (_RECONOCIDA_CHAIN_NAME,),
+    ).fetchone()
+    if row is None:
+        return None
+    fila_hash, fila_id, firma = str(row[0]), int(row[1]), str(row[2])
+    if not hmac.compare_digest(firma, _reconocida_hmac(fila_hash, fila_id)):
+        raise RuntimeError("audit acknowledgement signature mismatch")
+    return fila_id, fila_hash
+
+
+def _guardar_estado(
+    connection: _PgConnAdapter, nombre: str, hash_: str, numero: int, firma: str
+) -> None:
+    """Escribe una fila firmada de ``audit_chain_state``, exista o no."""
+    connection.execute(
+        "INSERT INTO audit_chain_state (chain_name, head_hash, entry_count, state_hmac, "
+        "updated_at) VALUES (%s, %s, %s, %s, %s) ON CONFLICT (chain_name) DO UPDATE SET "
+        "head_hash = EXCLUDED.head_hash, entry_count = EXCLUDED.entry_count, "
+        "state_hmac = EXCLUDED.state_hmac, updated_at = EXCLUDED.updated_at",
+        (nombre, hash_, numero, firma, now_utc_iso()),
+    )
 
 
 def _assert_or_bootstrap_chain_state(connection: _PgConnAdapter) -> tuple[str, int, bool]:
@@ -485,11 +533,13 @@ def verify_hash_chain() -> dict[str, object]:
 
     Tras una purga de retención la cadena no arranca en ``genesis`` sino en el
     ancla firmada (``_PURGE_CHAIN_NAME``), y la cardinalidad firmada es
-    ``filas vivas + filas purgadas``.
+    ``filas vivas + filas purgadas``. Tras una rotura reconocida arranca en la
+    fila hasta la que se investigó (:func:`reconocer_rotura`).
 
     Returns:
         dict con ``valid`` (bool), ``checked`` (int filas), ``first_tampered_id``
-        (int o None) y ``error`` (str o None).
+        (int o None) y ``error`` (str o None); íntegra a partir de una rotura
+        reconocida, además ``reconocida_hasta`` (int).
     """
     import json
 
@@ -512,6 +562,7 @@ def verify_hash_chain() -> dict[str, object]:
                 has_chain_state = bool(_get_cols(c, "audit_chain_state"))
                 version_column = ", hash_version" if has_hash_version else ""
                 state_row = None
+                reconocida: tuple[int, str] | None = None
                 expected_prev, purged_count = "genesis", 0
                 if has_chain_state:
                     state_row = c.execute(
@@ -528,11 +579,29 @@ def verify_hash_chain() -> dict[str, object]:
                             "first_tampered_id": None,
                             "error": "Firma del ancla de purga de la cadena no coincide",
                         }
+                    try:
+                        reconocida = _leer_reconocida(c)
+                    except RuntimeError:
+                        return {
+                            "valid": False,
+                            "checked": 0,
+                            "first_tampered_id": None,
+                            "error": "Firma del reconocimiento de una rotura no coincide",
+                        }
                 total_row = c.execute("SELECT COUNT(*) FROM audit_log").fetchone()
                 total_count = int(total_row[0]) if total_row else 0
 
                 checked = 0
                 last_id = 0
+                if reconocida is not None:
+                    # Si la retención ya se llevó ese tramo manda el ancla de
+                    # purga, que es posterior.
+                    if c.execute(
+                        "SELECT 1 FROM audit_log WHERE id <= %s LIMIT 1", (reconocida[0],)
+                    ).fetchone():
+                        last_id, expected_prev = reconocida
+                    else:
+                        reconocida = None
                 while True:
                     rows = c.execute(
                         "SELECT id, user_key, session_hash, action, detail, created_at, "
@@ -619,7 +688,15 @@ def verify_hash_chain() -> dict[str, object]:
                     "error": "La cabecera anclada no coincide con audit_log",
                 }
 
-        return {"valid": True, "checked": checked, "first_tampered_id": None, "error": None}
+        integra: dict[str, object] = {
+            "valid": True,
+            "checked": checked,
+            "first_tampered_id": None,
+            "error": None,
+        }
+        if reconocida is not None:
+            integra["reconocida_hasta"] = reconocida[0]
+        return integra
 
     except Exception as exc:
         # `valid: None` viaja hasta /security/audit/verify como "no se pudo
@@ -687,7 +764,11 @@ def purgar_extremo_antiguo(cutoff: str, *, apply: bool) -> int:
             "ORDER BY id ASC LIMIT 1",
             (cut_id,),
         ).fetchone()
-        if survivor is None or str(survivor[0] or "genesis") != new_anchor:
+        reconocida = _leer_reconocida(c)
+        # Dentro de un tramo reconocido la cadena ya consta como rota: la
+        # verificación no arranca en este ancla sino al final de ese tramo.
+        en_reconocida = reconocida is not None and cut_id <= reconocida[0]
+        if not en_reconocida and (survivor is None or str(survivor[0] or "genesis") != new_anchor):
             raise RuntimeError("audit chain is not continuous at the purge boundary")
 
         c.execute("DELETE FROM audit_log WHERE id < %s", (cut_id,))
@@ -703,17 +784,65 @@ def purgar_extremo_antiguo(cutoff: str, *, apply: bool) -> int:
             if state_exists
             else already_purged + count
         )
-        c.execute(
-            "INSERT INTO audit_chain_state (chain_name, head_hash, entry_count, state_hmac, "
-            "updated_at) VALUES (%s, %s, %s, %s, %s) ON CONFLICT (chain_name) DO UPDATE SET "
-            "head_hash = EXCLUDED.head_hash, entry_count = EXCLUDED.entry_count, "
-            "state_hmac = EXCLUDED.state_hmac, updated_at = EXCLUDED.updated_at",
-            (
-                _PURGE_CHAIN_NAME,
-                new_anchor,
-                purged_total,
-                _purge_hmac(new_anchor, purged_total),
-                now_utc_iso(),
-            ),
+        _guardar_estado(
+            c, _PURGE_CHAIN_NAME, new_anchor, purged_total, _purge_hmac(new_anchor, purged_total)
         )
         return count
+
+
+def reconocer_rotura(hasta: int, motivo: str) -> dict[str, object]:
+    """Da por investigada una rotura de la cadena: se sigue verificando desde ``hasta``.
+
+    Una fila alterada no vuelve a casar nunca y corregirla borraría la prueba, así
+    que sin esto la alerta, el healthcheck en crítico y la retención parada serían
+    para siempre. No toca ninguna fila: firma hasta cuál se investigó, vuelve a
+    firmar la cabecera con lo que hay y deja el evento en la propia cadena, todo
+    en una transacción. Las filas hasta ``hasta`` dejan de verificarse; una rotura
+    posterior vuelve a avisar.
+
+    ``hasta`` es el id de una fila viva, igual o posterior a la rota; ``0`` solo
+    si la tabla está vacía. Necesita ``AUDIT_HMAC_KEY``: sin ella nadie puede
+    tapar una rotura desde la base de datos.
+
+    Raises:
+        ValueError: si la cadena no está rota, falta el motivo o ``hasta`` no vale.
+    """
+    if not motivo.strip():
+        raise ValueError("hace falta el motivo: qué se investigó y qué se concluyó")
+    previa = verify_hash_chain()
+    if previa["valid"] is not False:
+        raise ValueError("la cadena no consta como rota: no hay nada que reconocer")
+    rota = previa["first_tampered_id"]
+    if isinstance(rota, int) and hasta < rota:
+        raise ValueError(f"la rotura está en la fila {rota}: hay que reconocer hasta ella o más")
+
+    with connect() as c:
+        _serialize_audit_chain_write(c)
+        fila = c.execute("SELECT this_hash FROM audit_log WHERE id = %s", (hasta,)).fetchone()
+        cola = c.execute("SELECT this_hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
+        if fila is None and (cola is not None or hasta != 0):
+            raise ValueError(f"no hay ninguna fila con id={hasta}")
+        vivas = c.execute("SELECT COUNT(*) FROM audit_log").fetchone()
+        try:
+            purgadas = _read_purge_anchor(c)[1] if cola is not None else 0
+        except RuntimeError:
+            purgadas = 0  # ancla alterada: lo que decía haber purgado ya no se sabe
+        if purgadas == 0:
+            c.execute("DELETE FROM audit_chain_state WHERE chain_name = %s", (_PURGE_CHAIN_NAME,))
+        if fila is not None:
+            fila_hash = str(fila[0] or "genesis")
+            _guardar_estado(
+                c, _RECONOCIDA_CHAIN_NAME, fila_hash, hasta, _reconocida_hmac(fila_hash, hasta)
+            )
+        cabeza = str(cola[0] or "genesis") if cola is not None else "genesis"
+        total = (int(vivas[0]) if vivas else 0) + purgadas
+        _guardar_estado(c, _CHAIN_NAME, cabeza, total, _state_hmac(cabeza, total))
+        registrar_evento(
+            c,
+            event_type=AUDIT_CHAIN_ACKNOWLEDGED,
+            user_id=None,
+            resource=f"audit_log:{rota if rota is not None else 'cabecera'}",
+            detail={"hasta": hasta, "rotura": str(previa["error"]), "motivo": motivo.strip()},
+        )
+    log.warning("auditoria_rotura_reconocida", rota=rota, hasta=hasta)
+    return verify_hash_chain()

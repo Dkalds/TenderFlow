@@ -338,6 +338,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _IDE,
         "Cabeza y HMAC de la cadena de auditoría: material de integridad.",
     ),
+    (
+        "secretos_huellas",
+        _O,
+        _IDE,
+        "Huellas de los secretos del servicio (v214): permiten probar valores sin límite.",
+    ),
     ("idempotency_keys", _O, _IDE, "Claves de idempotencia con respuestas cacheadas de la API."),
     ("password_reset_tokens", _O, _IDE, "Tokens de restablecimiento de contraseña: credencial."),
     (

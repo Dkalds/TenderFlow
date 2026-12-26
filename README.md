@@ -360,8 +360,8 @@ Schemathesis; migraciones online; auditoría de dependencias y bandit; build de
 Docker + Trivy; drift de codegen; compatibilidad del contrato API; y el frontend
 (typecheck, lint, tests, build y E2E de Playwright contra un backend real).
 `security.yml` no corre en cada PR: lo hace cada lunes (05:00 UTC) y a demanda, y
-añade Semgrep, detect-secrets, el barrido semanal con subida de SARIF, el
-recordatorio de rotación de secretos y un aviso por email si falla.
+añade Semgrep, detect-secrets, el barrido semanal con subida de SARIF y un aviso
+por email si falla. `secretos.yml` mide a diario la edad de los secretos.
 
 Cómo se trabaja en el repo (instrucciones para personas y agentes) en
 [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md).

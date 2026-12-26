@@ -153,6 +153,7 @@ _FAMILIAS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             "idempotency_keys",
             "rate_limits",
             "csp_violations",
+            "secretos_huellas",
         ),
         ("api_key", "access_", "audit_", "totp_", "oauth_"),
     ),

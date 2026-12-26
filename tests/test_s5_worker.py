@@ -18,8 +18,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import check_job_parity
 
 from services.jobs import (
+    TIPO_CERRAR_ROTACION_SMOKE,
+    TIPO_CUSTODIA,
     TIPO_DESPACHO_EVENTOS,
     TIPO_EMBEDDINGS_EXPEDIENTE,
+    TIPO_EMITIR_CLAVE_SMOKE,
     TIPO_EXPORT_PDF,
     TIPO_FICHA_PLIEGO,
     TIPO_INDEXADO_ADJUNTO,
@@ -154,7 +157,9 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
     # cierre de la pasada encola por expediente y consume la misma cola. Y el
     # indexado de un adjunto que su organización permitió citar (ADR-040). Y la
     # revisión de una solicitud de acceso, que encola el formulario público
-    # (RFC 2026-12-26-conceder-acceso-automatico).
+    # (RFC 2026-12-26-conceder-acceso-automatico). Y lo que necesita los secretos
+    # de Render: la custodia diaria y la emisión de la clave del smoke
+    # (scheduler/custodia.py).
     assert set(TIPOS_A_DEMANDA) == {
         TIPO_FICHA_PLIEGO,
         TIPO_EMBEDDINGS_EXPEDIENTE,
@@ -163,6 +168,9 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
         TIPO_PUNTUACIONES_ACTA,
         TIPO_INDEXADO_ADJUNTO,
         TIPO_SOLICITUD_ACCESO,
+        TIPO_CUSTODIA,
+        TIPO_EMITIR_CLAVE_SMOKE,
+        TIPO_CERRAR_ROTACION_SMOKE,
     }
 
 

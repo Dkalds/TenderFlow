@@ -127,6 +127,9 @@ ORGANO_REVIEW_RESOLVED: Final = "organo.review_resolved"
 # ── operación — acciones sobre la ingesta (solo administración) ────────────
 DLQ_REQUEUED: Final = "dlq.requeued"
 DLQ_DISCARDED: Final = "dlq.discarded"
+#: Una rotura de la cadena de auditoría dada por investigada
+#: (``db.audit.reconocer_rotura``): desde qué fila se sigue verificando y por qué.
+AUDIT_CHAIN_ACKNOWLEDGED: Final = "audit_chain.acknowledged"
 
 # ── producto — acciones de negocio que dejan rastro ────────────────────────
 FEEDBACK_SUBMITTED: Final = "feedback.submitted"
@@ -213,7 +216,7 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
             ORGANO_REVIEW_RESOLVED,
         }
     ),
-    "operacion": frozenset({DLQ_REQUEUED, DLQ_DISCARDED}),
+    "operacion": frozenset({DLQ_REQUEUED, DLQ_DISCARDED, AUDIT_CHAIN_ACKNOWLEDGED}),
     "producto": frozenset(
         {
             FEEDBACK_SUBMITTED,

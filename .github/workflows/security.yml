@@ -167,17 +167,6 @@ jobs:
           sarif_file: "trivy-${{ matrix.image.tag }}.sarif"
           category: "trivy-${{ matrix.image.tag }}"
 
-  secrets-rotation-reminder:
-    name: Secrets rotation reminder
-    runs-on: ubuntu-latest
-    if: github.event_name == 'schedule'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Remind about credential rotation
-        run: |
-          echo "::notice title=Rotación de credenciales::Recuerda rotar la password del rol de BD y API_HMAC_SECRET cada 90 días. Última verificación: $(date -u +%Y-%m-%d). Doc: docs/SECURITY.md"
-
   # ── Aviso real cuando el barrido semanal falla ─────────────────────────────
   # Este workflow no tenía ningún canal: un fallo del cron de los lunes solo
   # producía el correo por defecto de GitHub al dueño del repo, que se pierde
