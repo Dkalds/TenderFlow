@@ -6,7 +6,7 @@ tags: [status, generado]
 
 <!-- generado por scripts/gen_status.py — no editar a mano -->
 
-Generado: 2026-12-25
+Generado: 2026-12-26
 
 ## Paridad de planos de orquestación (ADR-012)
 
