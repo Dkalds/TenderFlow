@@ -73,6 +73,10 @@ _contar_error = ContadorDeErrores("documentos_embeddings", documentos_embeddings
 
 _FETCH_BATCH_SIZE = 50
 _CHUNK_BATCH_SIZE = 500
+#: Documentos que se trocean a la vez. En serie, el 2026-12-25 cupieron 249 en
+#: 5 min mientras la descarga traía 2.156. Más hilos apenas ayudan: cada pool
+#: tiene 5 conexiones (``DB_POOL_SIZE``).
+_CHUNK_HILOS = 8
 _EMBED_BATCH_SIZE = 50
 _FACTS_BATCH_SIZE = 10
 _TECH_SIGNAL_BATCH_SIZE = 500
@@ -285,18 +289,17 @@ def _paginas_del_documento(repo: DocumentosRepository, documento_id: int) -> lis
 
     Un fallo leyendo las páginas no puede tumbar el embedding: sin páginas los
     chunks se guardan igual y la cita apunta al documento en vez de a la página.
+    Si lo que falla es la BD (caída, o el pool sin conexiones libres) sí se
+    propaga: el documento se reintenta entero en vez de quedar sin páginas.
     """
     try:
-        paginas = repo.list_pages(documento_id)
+        return repo.inicios_de_pagina(documento_id)
+    except psycopg.OperationalError:
+        raise
     except Exception:
         _contar_error("embed_paginas")
         log.warning("documentos_embed_paginas_failed", documento_id=documento_id, exc_info=True)
         return []
-    return [
-        (int(p.get("start_offset") or 0), int(p["page_number"]))
-        for p in paginas
-        if p.get("page_number") is not None
-    ]
 
 
 def _embeber_documentos(
@@ -366,25 +369,44 @@ def _run_chunk_phase(
     2026-12-24— con 100 documentos nuevos por noche: del 28 de septiembre al 25
     de diciembre de 2026 no se hizo buscable ninguno de los que entraban. No
     necesita el extra ``[ml]``.
+
+    Con :data:`_CHUNK_HILOS` hilos: casi todo el tiempo es esperar a la BD.
     """
     from db.repositories.documentos import DocumentosRepository
 
     repo = DocumentosRepository()
-    counts = {
-        "documentos_procesados": 0,
-        "chunks_creados": 0,
-        "sin_texto": 0,
-        "error": 0,
-        "aplazados": 0,
-    }
-    _embeber_documentos(
-        repo,
-        repo.list_extracted_without_chunks(limit=limit),
-        counts,
-        max_seconds=max_seconds,
-        con_vector=False,
-    )
-    return counts
+    candidatos = repo.list_extracted_without_chunks(limit=limit)
+    inicio = time.monotonic()
+    # Uno de cada N por hilo: todos empiezan por lo más pedido. Cada hilo lleva
+    # su cuenta, porque ``+=`` sobre un dict compartido pierde sumas.
+    partes = [
+        {
+            "documentos_procesados": 0,
+            "chunks_creados": 0,
+            "sin_texto": 0,
+            "error": 0,
+            "aplazados": 0,
+        }
+        for _ in range(_CHUNK_HILOS)
+    ]
+    with ThreadPoolExecutor(max_workers=_CHUNK_HILOS, thread_name_prefix="chunk") as pool:
+        tandas = [
+            # Con el contexto del job: sin él los logs de cada hilo perderían su run.
+            pool.submit(
+                contextvars.copy_context().run,
+                _embeber_documentos,
+                repo,
+                candidatos[i::_CHUNK_HILOS],
+                parte,
+                inicio=inicio,
+                max_seconds=max_seconds,
+                con_vector=False,
+            )
+            for i, parte in enumerate(partes)
+        ]
+        for tanda in tandas:
+            tanda.result()
+    return {clave: sum(parte[clave] for parte in partes) for clave in partes[0]}
 
 
 def _run_embed_phase(

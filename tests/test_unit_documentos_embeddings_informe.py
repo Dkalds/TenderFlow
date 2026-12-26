@@ -27,7 +27,7 @@ class _RepoDoble:
         self._paginas = paginas if paginas is not None else []
         self._por_version = por_version if por_version is not None else []
 
-    def list_pages(self, documento_id: int) -> Any:
+    def inicios_de_pagina(self, documento_id: int) -> Any:
         if isinstance(self._paginas, Exception):
             raise self._paginas
         return self._paginas
@@ -48,19 +48,14 @@ class TestMapaDePaginas:
     def test_las_paginas_se_ordenan_como_offsets(self) -> None:
         from scheduler.jobs.documentos_embeddings import _paginas_del_documento
 
-        repo = _RepoDoble(
-            paginas=[
-                {"start_offset": 0, "page_number": 1},
-                {"start_offset": 1800, "page_number": 2},
-            ]
-        )
+        repo = _RepoDoble(paginas=[(0, 1), (1800, 2)])
         assert _paginas_del_documento(repo, 7) == [(0, 1), (1800, 2)]
 
-    def test_un_offset_ausente_cuenta_como_cero(self) -> None:
-        """Un documento de una sola página no tiene por qué declararlo."""
+    def test_un_documento_de_una_sola_pagina(self) -> None:
+        """Su offset es 0: la columna es ``NOT NULL`` y no llega sin declarar."""
         from scheduler.jobs.documentos_embeddings import _paginas_del_documento
 
-        repo = _RepoDoble(paginas=[{"start_offset": None, "page_number": 1}])
+        repo = _RepoDoble(paginas=[(0, 1)])
         assert _paginas_del_documento(repo, 7) == [(0, 1)]
 
     def test_un_fallo_leyendo_paginas_no_tumba_el_embedding(self) -> None:
