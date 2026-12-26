@@ -297,8 +297,9 @@ async def post_delete_organization(
     deshacer.
 
     Qué cae con ella: **dato corporativo** — oportunidades, comentarios,
-    capacidades, claves de organización. Qué sobrevive: el dato personal de cada
-    miembro, que cuelga de su cuenta.
+    capacidades, claves de organización — y lo que cada miembro guardó en ella:
+    perfil de puntuación, favoritos, reglas. Lo de sus otras organizaciones no se
+    toca.
     """
     try:
         conteos = await run_db(

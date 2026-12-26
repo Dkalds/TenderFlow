@@ -94,7 +94,8 @@ export default function MiPerfilPage() {
           <div>
             <p className="text-tf-meta text-muted-foreground">
               Personaliza cómo se puntúan las oportunidades en Resumen, Radar, Licitaciones y Mercado. Las alertas por
-              banda de Mi Watchlist y las fichas de órgano usan la puntuación general, igual para todos.
+              banda de Mi Watchlist y las fichas de órgano usan la puntuación general, igual para todos. Tienes un perfil
+              distinto en cada organización.
             </p>
             {perfil.hasProfile && (
               <p className="mt-1 text-tf-meta text-muted-foreground">

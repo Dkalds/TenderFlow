@@ -87,14 +87,13 @@ export function cuerpoDePerfil(v: PerfilValores, organizationId: number | null |
 export function usePerfilScoring() {
   const queryClient = useQueryClient();
   const activeOrganizationId = useActiveOrganizationId();
+  // Hay un perfil por organización: sin el parámetro, la API responde por la personal.
+  const url = `/api/v1/me/profile${activeOrganizationId ? `?organization_id=${activeOrganizationId}` : ""}`;
 
   // Carga del perfil actual
   const { data, isPending, error, refetch } = useQuery<UserProfile>({
     queryKey: [...PROFILE_KEY, activeOrganizationId],
-    queryFn: () =>
-      fetchWithAuth<UserProfile>(
-        `/api/v1/me/profile${activeOrganizationId ? `?organization_id=${activeOrganizationId}` : ""}`,
-      ),
+    queryFn: () => fetchWithAuth<UserProfile>(url),
     // El perfil de scoring es el de la organización activa: pedirlo antes de
     // saber cuál es trae el de la personal, y el formulario se rellenaría con
     // unos pesos que no son los que se están editando.
@@ -153,7 +152,7 @@ export function usePerfilScoring() {
   });
 
   const deleteMut = useMutation({
-    mutationFn: () => apiMutate("DELETE", "/api/v1/me/profile"),
+    mutationFn: () => apiMutate("DELETE", url),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
       form.reset(VACIO);

@@ -1757,7 +1757,7 @@ def apply_weights_proposal(
     nunca hizo. Recalcula, aplica lo que acaba de calcular y lo deja escrito.
     """
     from db.audit import log_event
-    from db.repositories.user_profiles import get_own_user_profile, upsert_user_profile
+    from db.repositories.user_profiles import get_user_profile, upsert_user_profile
     from shared.cache import invalidate_organization_scoped, invalidate_user_scoped
 
     with alcance_resuelto(user_id, organization_id, write=True) as (resolved_id, _):
@@ -1777,50 +1777,37 @@ def apply_weights_proposal(
         # ver el corpus entero en banda Descarte.
         validate_scoring_weights(pesos)
 
-    # A partir de aquí, **fuera** del ámbito de tenencia, a propósito.
-    #
-    # `get_own_user_profile` es el camino sin organización —lo dice su
-    # docstring— y este bloque cuenta con que el perfil pueda vivir en otra: el
-    # `anterior` de más abajo invalida la caché de la organización que lo
-    # tuviera antes. Con el ámbito puesto, `user_profiles` (tabla corporativa
-    # de v128) filtraría ese perfil, `previo` sería `None`, y el upsert —que
-    # reemplaza la fila entera— lo pisaría con nulos y publicaría como
-    # `organization` un perfil que era `private`.
-    previo = get_own_user_profile(user_id=user_id)
-    anterior = (previo or {}).get("organization_id")
-    misma_org = previo is not None and (anterior is None or int(anterior) == resolved_id)
-    base_org = previo if misma_org else {}
+    # Sin perfil propio la lectura devuelve el compartido de otra persona, y sus
+    # keywords no se copian al que se crea aquí.
+    vigente = get_user_profile(resolved_id, user_id=user_id)
+    previo = vigente if vigente is not None and vigente["user_id"] == user_id else {}
     # La propuesta reparte dimensiones; las penalizaciones (F1.4) no son
     # dimensiones y no las toca. Si el perfil tenía una en esta organización
     # —p. ej. la de anulación a cero—, sigue igual tras aplicar.
-    previos_pesos = (base_org or {}).get("weights")
+    previos_pesos = previo.get("weights")
     if isinstance(previos_pesos, dict):
         pesos = {**pesos, **penalty_weights(previos_pesos)}
     visibility: Literal["private", "organization"] = (
-        "private" if str((base_org or {}).get("visibility") or "") == "private" else "organization"
+        "private" if previo.get("visibility") == "private" else "organization"
     )
-    # El upsert reemplaza el perfil entero (ver su docstring), así que el resto
-    # de los campos de la misma organización se reenvían tal cual: aplicar los
-    # pesos no puede borrar las keywords de afinidad ni los CPV de quien lo
-    # aplica, ni arrastrar a otra organización los de un equipo distinto.
+    # El upsert reemplaza el perfil entero, así que el resto de los campos se
+    # reenvían tal cual: aplicar los pesos no puede borrar las keywords de
+    # afinidad ni los CPV de quien lo aplica.
     upsert_user_profile(
         {
             "weights": pesos,
-            "afinidad_keywords": (base_org or {}).get("afinidad_keywords"),
-            "cpvs": (base_org or {}).get("cpvs"),
-            "importe_min": (base_org or {}).get("importe_min"),
-            "importe_max": (base_org or {}).get("importe_max"),
+            "afinidad_keywords": previo.get("afinidad_keywords"),
+            "cpvs": previo.get("cpvs"),
+            "importe_min": previo.get("importe_min"),
+            "importe_max": previo.get("importe_max"),
         },
         resolved_id,
         visibility,
         user_id=user_id,
     )
-    # El ranking cacheado se calculó con los pesos viejos, en el scope propio y
-    # en el de la organización que tuviera antes el perfil.
+    # El ranking cacheado se calculó con los pesos viejos.
     invalidate_user_scoped("analytics", "scoring", user_id)
-    for afectada in {resolved_id, int(anterior) if anterior is not None else None}:
-        if afectada is not None:
-            invalidate_organization_scoped("analytics", "scoring", afectada)
+    invalidate_organization_scoped("analytics", "scoring", resolved_id)
     log_event(
         event_type=PURSUIT_WEIGHTS_PROPOSAL_APPLIED,
         # El autor va por id (ADR-030 §D): `log_event` lo escribe en texto.

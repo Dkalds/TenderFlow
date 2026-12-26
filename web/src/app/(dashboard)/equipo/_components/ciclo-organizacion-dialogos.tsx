@@ -156,8 +156,8 @@ export function BorrarDialog({ organizacion, open, onOpenChange }: DialogoProps)
       <DialogContent className={ANCHO}>
         <DialogTitle>¿Borrar {organizacion.name}?</DialogTitle>
         <DialogDescription className="mt-1">
-          Se borra para todo el equipo y no se puede deshacer. Lo personal de cada miembro —perfil, favoritos, reglas—
-          se queda en su cuenta.
+          Se borra para todo el equipo y no se puede deshacer. También se borra lo que cada miembro guardó en ella: perfil
+          de puntuación, favoritos y reglas.
         </DialogDescription>
         <ConfirmarBorrado organizacion={organizacion} onHecho={() => onOpenChange(false)} />
       </DialogContent>

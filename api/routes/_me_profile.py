@@ -11,7 +11,7 @@ from pydantic import BaseModel, field_validator
 from api.concurrency import run_cpu, run_db
 from api.routes.dual_auth import require_any_auth
 from api.techo_analitica import techo_sentencia_analitica
-from api.tenancy import resolve_organization_ctx
+from api.tenancy import require_organization, resolve_organization_ctx
 from config.scoring_weights import validate_scoring_weights
 from services.analytics.affinity import MAX_KEYWORDS_AFINIDAD, MAX_LONGITUD_KEYWORD
 from services.analytics.scoring import ScoringPreview, ScoringProfile, previsualizar_scoring
@@ -25,15 +25,14 @@ _CPV_RE = re.compile(r"^\d{4,8}$")
 _MAX_CPVS = 50
 
 
-async def _invalidate_profile_scoring(user_id: int, *organization_ids: int | None) -> None:
-    """Invalida el ranking propio y el de las organizaciones afectadas.
+async def _invalidate_profile_scoring(user_id: int, organization_id: int) -> None:
+    """Invalida el ranking propio y el de la organización del perfil.
 
     Con Redis cada invalidación hace E/S por índice ``O(K)``: va a un hilo
     porque quien la llama es un handler ``async``.
     """
     await ainvalidate_user_scoped("analytics", "scoring", user_id)
-    for organization_id in {value for value in organization_ids if value is not None}:
-        await ainvalidate_organization_scoped("analytics", "scoring", organization_id)
+    await ainvalidate_organization_scoped("analytics", "scoring", organization_id)
 
 
 class UserProfileBody(BaseModel):
@@ -110,7 +109,9 @@ async def put_profile(
     body: UserProfileBody,
     ctx: Principal = Depends(require_any_auth),
 ) -> StatusOk:
-    """Crea o actualiza el perfil de scoring personalizado.
+    """Crea o actualiza el perfil de scoring en la organización activa.
+
+    Hay un perfil por organización: guardar en una no toca los de las demás.
 
     Los pesos, cuando se proporcionan, deben ser dimensiones conocidas, no
     negativas y sumar 100.
@@ -119,17 +120,11 @@ async def put_profile(
     que un campo omitido (o `null`) se guarda como `null`, no conserva el valor
     anterior. Enviá siempre el estado íntegro.
     """
-    from db.repositories.user_profiles import (
-        get_own_user_profile,
-        upsert_user_profile,
-    )
+    from db.repositories.user_profiles import upsert_user_profile
 
     body.validate_weights()
     ctx = await resolve_organization_ctx(ctx, body.organization_id, write=True)
     user_id = int(ctx["user_id"])
-    # Sin ámbito a propósito: hace falta la organización que tenía ANTES
-    # para invalidar su caché, y esa es justo la que no se conoce aquí.
-    previous = await run_db(get_own_user_profile, user_id=user_id)
     await run_db(
         upsert_user_profile,
         {
@@ -143,31 +138,25 @@ async def put_profile(
         body.visibility,
         user_id=user_id,
     )
-    await _invalidate_profile_scoring(
-        user_id,
-        previous.get("organization_id") if previous else None,
-        int(ctx["organization_id"]),
-    )
+    await _invalidate_profile_scoring(user_id, int(ctx["organization_id"]))
     return StatusOk(status="ok")
 
 
 @router.delete("/me/profile", summary="Eliminar el perfil de scoring")
 async def delete_profile(
-    ctx: Principal = Depends(require_any_auth),
+    ctx: Principal = Depends(require_organization()),
 ) -> StatusOk:
-    """Elimina el perfil de scoring. El scoring vuelve a los settings globales."""
-    from api.routes import me as _me
-    from db.repositories.user_profiles import get_own_user_profile
+    """Elimina el perfil de scoring de la organización activa.
+
+    El scoring vuelve al perfil compartido de esa organización o, si no lo hay,
+    a los settings globales. Los perfiles de otras organizaciones no se tocan.
+    """
+    from db.repositories.user_profiles import delete_own_user_profile
 
     user_id = int(ctx["user_id"])
-    # Sin ámbito a propósito: hace falta la organización que tenía ANTES
-    # para invalidar su caché, y esa es justo la que no se conoce aquí.
-    previous = await run_db(get_own_user_profile, user_id=user_id)
-    await run_db(_me._eliminar_perfil_usuario, ctx, user_id)
-    await _invalidate_profile_scoring(
-        user_id,
-        previous.get("organization_id") if previous else None,
-    )
+    organization_id = int(ctx["organization_id"])
+    await run_db(delete_own_user_profile, organization_id, user_id=user_id)
+    await _invalidate_profile_scoring(user_id, organization_id)
     return StatusOk(status="ok")
 
 
