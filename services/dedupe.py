@@ -362,11 +362,10 @@ def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str,
     vacía como ausente. Gemelo de ``_RELANZA_UNA_CERRADA`` en
     :mod:`db.repositories.dedupe`.
 
-    shortcut: la proyección pública (``fila_canonica_sql``) colapsa el mismo
-    órgano, CPV4, mes y título sin mirar el estado, así que si las dos caen en
-    el mismo mes el sitemap y los hubs siguen enseñando la cerrada; subirlo con
-    un criterio de estado en ``_criterios_canonicos_sql``, que pide una revisión
-    que reconstruya la vista de canónicas.
+    La proyección pública, que colapsa el mismo órgano, CPV4, mes y título,
+    pone el cerrado detrás desde ``v203``
+    (:func:`db.sql_fragments.cerrada_en_placsp_sql`), con el mismo límite de
+    fuente salvo PSCP: ahí sigue mandando la antigüedad.
     """
     fecha_dup = str(duplicada.get("fecha_publicacion") or "")[:10]
     fecha_can = str(canonica.get("fecha_publicacion") or "")[:10]
