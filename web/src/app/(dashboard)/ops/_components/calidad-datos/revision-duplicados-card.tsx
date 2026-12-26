@@ -88,7 +88,8 @@ function Lado({
   );
 }
 
-export function RevisionDuplicadosCard() {
+/** `pendientes`: los que esperan a una persona en toda la cola, de la calidad del dato. */
+export function RevisionDuplicadosCard({ pendientes }: { pendientes?: number | null }) {
   const [confirmando, setConfirmando] = useState<{ id: string; aceptar: boolean } | null>(null);
   const [estado, setEstado] = useState<FiltroDuplicados["estado"]>();
   const [busqueda, setBusqueda] = useState("");
@@ -98,7 +99,7 @@ export function RevisionDuplicadosCard() {
   const resolver = useResolverDuplicado();
 
   const items: Par[] = data?.items ?? [];
-  const coincidencias = data?.coincidencias ?? 0;
+  const coincidencias = data?.total ?? 0;
   const filtrado = estado !== undefined || q !== undefined;
   const hayPaginas = offset > 0 || coincidencias > items.length;
   const sinPermiso = error instanceof ApiError && error.status === 403;
@@ -108,7 +109,7 @@ export function RevisionDuplicadosCard() {
       <PanelTitle
         as="h2"
         title="Duplicados dudosos"
-        actions={<InsigniaPendientes n={data?.total} />}
+        actions={<InsigniaPendientes n={pendientes} />}
       />
       <p className="mb-3 max-w-prose text-tf-meta text-muted-foreground">
         Pares que parecen el mismo contrato publicado dos veces. Se deciden solos con cada actualización de datos; si uno

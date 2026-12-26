@@ -19,7 +19,7 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { adminKeys, analyticsKeys } from "@/lib/query-keys";
 import { toast } from "@/lib/toast";
 
-type DuplicadosPendientes = Schemas["DuplicadosPendientes"];
+type DuplicadosPendientes = Schemas["PaginatedResponse_DuplicadoPendiente_"];
 type OrganosPendientes = Schemas["OrganosPendientes"];
 type VerdadDominio = Schemas["VerdadDominio"];
 

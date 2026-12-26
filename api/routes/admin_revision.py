@@ -39,11 +39,11 @@ from pydantic import BaseModel, Field
 from api.cache_http import cache_response
 from api.concurrency import run_db
 from api.identidad import id_vigente
+from api.pagination import PageParams, pagina
 from api.routes.dual_auth import id_del_actor, require_admin
 from db.audit import log_event
 from db.repositories.base import PREFIJO_AUTO
 from db.repositories.dedupe import (
-    pendientes_count,
     pendientes_de_revision,
     resolver_pendiente,
     revisables_count,
@@ -61,6 +61,7 @@ from shared.audit_events import (
     REPORTE_DATO_REVIEW_RESOLVED,
 )
 from shared.cache import invalidate_function
+from shared.dto import Pagina
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -111,14 +112,6 @@ class DuplicadoPendiente(BaseModel):
     estado: EstadoDuplicado = "pending"
     regla: str | None = Field(default=None, description=_REGLA)
     decidido_en: str | None = None
-
-
-class DuplicadosPendientes(BaseModel):
-    items: list[DuplicadoPendiente] = Field(default_factory=list)
-    total: int = Field(description="Pares pendientes en toda la cola, no solo en esta página.")
-    coincidencias: int = Field(
-        description="Pares que cumplen los filtros, pendientes o decididos por una regla."
-    )
 
 
 class OrganoPendiente(BaseModel):
@@ -295,12 +288,11 @@ def _invalidar_tras_duplicado() -> None:
 
 @router.get(
     "/duplicados",
-    response_model=DuplicadosPendientes,
+    response_model=Pagina[DuplicadoPendiente],
     summary="Pares de duplicados sin decidir o decididos por una regla",
 )
 async def listar_duplicados(
-    limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0),
+    page: PageParams = Depends(pagina(50)),
     estado: EstadoDuplicado | None = Query(None),
     q: str | None = Query(
         None,
@@ -308,9 +300,14 @@ async def listar_duplicados(
         description="Parte del identificador o del título de una de las filas.",
     ),
     _admin: Principal = Depends(require_admin),
-) -> DuplicadosPendientes:
-    def _trabajo() -> DuplicadosPendientes:
-        return DuplicadosPendientes(
+) -> Pagina[DuplicadoPendiente]:
+    """``total`` son los que cumplen el filtro; los que esperan decisión, en ``/analytics/quality``."""
+
+    def _trabajo() -> Pagina[DuplicadoPendiente]:
+        return Pagina[DuplicadoPendiente](
+            total=revisables_count(estado=estado, buscar=q),
+            limit=page.limit,
+            offset=page.offset,
             items=[
                 DuplicadoPendiente(
                     licitacion_id=str(f["licitacion_id"]),
@@ -332,10 +329,10 @@ async def listar_duplicados(
                     regla=_regla(f.get("resolved_by")),
                     decidido_en=_txt(f.get("resolved_at")),
                 )
-                for f in pendientes_de_revision(limit, offset=offset, estado=estado, buscar=q)
+                for f in pendientes_de_revision(
+                    page.limit, offset=page.offset, estado=estado, buscar=q
+                )
             ],
-            total=pendientes_count(),
-            coincidencias=revisables_count(estado=estado, buscar=q),
         )
 
     return await run_db(_trabajo)

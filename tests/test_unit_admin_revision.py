@@ -15,6 +15,7 @@ import pytest
 from fastapi import HTTPException, Response
 
 import api.routes.admin_revision as ruta_mod
+from api.pagination import PageParams
 from services.organos import DecisionRevision
 from services.precalculo import Precalculo
 from services.verdad_dominio import MetricaVerdad, SeccionVerdad
@@ -59,14 +60,15 @@ def test_listado_de_duplicados_mapea_las_dos_filas(monkeypatch) -> None:
         return [fila]
 
     monkeypatch.setattr(ruta_mod, "pendientes_de_revision", _pendientes)
-    monkeypatch.setattr(ruta_mod, "pendientes_count", lambda: 7)
     monkeypatch.setattr(ruta_mod, "revisables_count", lambda **_kw: 140)
 
     res = asyncio.run(
-        ruta_mod.listar_duplicados(limit=50, offset=100, estado="rejected", q="EXP", _admin=ADMIN)
+        ruta_mod.listar_duplicados(
+            page=PageParams(limit=50, offset=100), estado="rejected", q="EXP", _admin=ADMIN
+        )
     )
 
-    assert (res.total, res.coincidencias) == (7, 140)
+    assert (res.total, res.limit, res.offset) == (140, 50, 100)
     assert pedido == [(50, {"offset": 100, "estado": "rejected", "buscar": "EXP"})]
     [item] = res.items
     assert item.licitacion_id == "pscp:EXP-1" and item.canonical_id == "EXP-1"

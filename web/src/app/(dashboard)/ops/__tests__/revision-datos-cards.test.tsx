@@ -101,7 +101,7 @@ afterEach(() => {
 
 describe("RevisionDuplicadosCard", () => {
   it("enseña las dos filas del par y lo confirma sólo tras pedir confirmación", async () => {
-    const fetchMock = montar(<RevisionDuplicadosCard />, DUPLICADOS, 200, {
+    const fetchMock = montar(<RevisionDuplicadosCard pendientes={1} />, DUPLICADOS, 200, {
       licitacion_id: "ted:123-2026",
       estado: "confirmed",
       detalle: "Confirmado",
@@ -127,7 +127,7 @@ describe("RevisionDuplicadosCard", () => {
   it("de lo que decidió una regla dice el motivo y solo ofrece lo contrario", async () => {
     const [par] = DUPLICADOS.items;
     montar(<RevisionDuplicadosCard />, {
-      total: 0,
+      total: 3,
       items: [
         { ...par, estado: "confirmed", regla: "importe+adjudicatario+fecha_limite" },
         { ...par, licitacion_id: "pscp:2", estado: "rejected", regla: "relanzamiento" },
@@ -148,10 +148,10 @@ describe("RevisionDuplicadosCard", () => {
 
   it("si la cola es más larga que la página, lo dice y deja llegar al resto", async () => {
     // Todo decidido por la regla: sin pendientes sigue habiendo páginas que recorrer.
-    const fetchMock = montar(<RevisionDuplicadosCard />, { ...DUPLICADOS, total: 0, coincidencias: 1360 });
+    const fetchMock = montar(<RevisionDuplicadosCard pendientes={0} />, { ...DUPLICADOS, total: 1360 });
 
-    expect(await screen.findByText("0 pendientes")).toBeInTheDocument();
-    expect(screen.getByText("Se enseñan 1–1 de 1360.")).toBeInTheDocument();
+    expect(await screen.findByText("Se enseñan 1–1 de 1360.")).toBeInTheDocument();
+    expect(screen.getByText("0 pendientes")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Anteriores" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Siguientes" }));
@@ -168,8 +168,7 @@ describe("RevisionDuplicadosCard", () => {
 
   it("lo que espera a la fuente dice por qué y deja decidir las dos cosas", async () => {
     montar(<RevisionDuplicadosCard />, {
-      total: 0,
-      coincidencias: 1,
+      total: 1,
       items: [{ ...DUPLICADOS.items[0], estado: "pending", regla: "adjudicada_solo_la_duplicada" }],
     });
 
@@ -179,9 +178,9 @@ describe("RevisionDuplicadosCard", () => {
   });
 
   it("si la búsqueda no encuentra nada, no dice que la cola está vacía", async () => {
-    const fetchMock = montar(<RevisionDuplicadosCard />, { ...DUPLICADOS, coincidencias: 1 });
+    const fetchMock = montar(<RevisionDuplicadosCard />, DUPLICADOS);
     await screen.findByText("Soporte SAP (TED)");
-    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ total: 1, coincidencias: 0, items: [] })));
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ total: 0, items: [] })));
 
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nada" } });
 

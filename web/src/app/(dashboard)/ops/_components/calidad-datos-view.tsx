@@ -58,7 +58,7 @@ export default function CalidadDatosView() {
 
       <SourceFreshnessPanel />
 
-      <RevisionDuplicadosCard />
+      <RevisionDuplicadosCard pendientes={data?.duplicados_pendientes} />
 
       <RevisionOrganosCard />
 

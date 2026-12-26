@@ -162,7 +162,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pares de duplicados sin decidir o decididos por una regla */
+        /**
+         * Pares de duplicados sin decidir o decididos por una regla
+         * @description ``total`` son los que cumplen el filtro; los que esperan decisión, en ``/analytics/quality``.
+         */
         get: operations["listar_duplicados_api_v1_admin_revision_duplicados_get"];
         put?: never;
         post?: never;
@@ -9712,21 +9715,6 @@ export interface components {
             /** Licitacion Id */
             licitacion_id: string;
         };
-        /** DuplicadosPendientes */
-        DuplicadosPendientes: {
-            /**
-             * Coincidencias
-             * @description Pares que cumplen los filtros, pendientes o decididos por una regla.
-             */
-            coincidencias: number;
-            /** Items */
-            items?: components["schemas"]["DuplicadoPendiente"][];
-            /**
-             * Total
-             * @description Pares pendientes en toda la cola, no solo en esta página.
-             */
-            total: number;
-        };
         /** EjecucionesResumen */
         EjecucionesResumen: {
             /** Generado At */
@@ -13587,6 +13575,19 @@ export interface components {
             deprecation_notice?: string | null;
             /** Items */
             items: components["schemas"]["AdjudicacionSummary"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PaginatedResponse[DuplicadoPendiente] */
+        PaginatedResponse_DuplicadoPendiente_: {
+            /** Deprecation Notice */
+            deprecation_notice?: string | null;
+            /** Items */
+            items: components["schemas"]["DuplicadoPendiente"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -19441,11 +19442,13 @@ export interface operations {
     listar_duplicados_api_v1_admin_revision_duplicados_get: {
         parameters: {
             query?: {
-                limit?: number;
-                offset?: number;
                 estado?: ("pending" | "confirmed" | "rejected") | null;
                 /** @description Parte del identificador o del título de una de las filas. */
                 q?: string | null;
+                /** @description Tamaño de página (máx. 500). */
+                limit?: number;
+                /** @description Filas a saltar desde el inicio. */
+                offset?: number;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -19463,7 +19466,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DuplicadosPendientes"];
+                    "application/json": components["schemas"]["PaginatedResponse_DuplicadoPendiente_"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
