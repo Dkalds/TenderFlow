@@ -1016,10 +1016,16 @@ jobs:
   # exigir contenido concreto — y el job bloquea el merge.
   # Sin `needs: [frontend]`: hace su propio build, y con él un fallo de
   # `frontend` lo dejaba «skipped», que en un check requerido cuenta como verde.
-  frontend-e2e:
-    name: Frontend E2E (Playwright, backend real)
+  # En dos máquinas, cada una con su base sembrada: los specs comparten datos, y
+  # por eso dentro de cada una corre un solo worker.
+  frontend-e2e-partes:
+    name: Frontend E2E · parte ${{ matrix.parte }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -1111,13 +1117,16 @@ jobs:
 
       - name: Run Playwright tests
         working-directory: web
-        run: npx playwright test --project=chromium
+        env:
+          PARTE: ${{ matrix.parte }}
+          PARTES: ${{ strategy.job-total }}
+        run: npx playwright test --project=chromium --shard="$PARTE/$PARTES"
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-parte-${{ matrix.parte }}
           path: web/playwright-report/
           if-no-files-found: ignore
 
@@ -1126,9 +1135,27 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-api-log
+          name: e2e-api-log-parte-${{ matrix.parte }}
           path: /tmp/uvicorn.log
           if-no-files-found: ignore
+
+  # El check requerido en `master` lleva este nombre: no se cambia. `always()`
+  # porque un check requerido que acaba «skipped» cuenta como verde.
+  frontend-e2e:
+    name: Frontend E2E (Playwright, backend real)
+    needs: [frontend-e2e-partes]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Las partes del E2E pasaron
+        env:
+          RESULTADO: ${{ needs.frontend-e2e-partes.result }}
+        run: |
+          if [ "$RESULTADO" != "success" ]; then
+            echo "::error::frontend-e2e-partes acabó en «$RESULTADO»: el E2E no está en verde"
+            exit 1
+          fi
 
   # El check `Commitlint (PR titles)` no está aquí: vive en pr-title.yml porque
   # necesita el evento `edited` (corregir el título de un PR debe volver a
