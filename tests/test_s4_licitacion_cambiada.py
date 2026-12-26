@@ -233,8 +233,20 @@ def test_los_seguidores_del_lote_salen_de_una_sola_consulta(
     }
 
 
+def test_una_reingesta_no_retrasa_el_aviso_que_llega_detras(org_seguidora):
+    """Una llamada vacía la cola aunque ocupe varios lotes."""
+    _seguir(_ID, org_seguidora)
+    for _ in range(3):
+        _historial(_ID_NO_SEGUIDO, snapshot={"descripcion": None}, changed="descripcion")
+    _historial(_ID, snapshot={"fecha_limite": "2026-11-01"}, changed="fecha_limite")
+
+    derive_new_events(batch_size=1)
+
+    assert [e["aggregate_id"] for e in _eventos_de_cambio()] == [_ID]
+
+
 def test_un_lote_lleno_deja_en_el_log_lo_que_queda_pendiente(base, monkeypatch: pytest.MonkeyPatch):
-    """Una llamada procesa un lote: tras una reingesta, el resto espera a la
+    """Sin presupuesto se procesa un solo lote: el resto espera a la llamada
     siguiente y tiene que verse cuánto es."""
     from structlog.testing import capture_logs
 
@@ -243,7 +255,7 @@ def test_un_lote_lleno_deja_en_el_log_lo_que_queda_pendiente(base, monkeypatch: 
 
     def _pendientes(batch_size: int) -> list[int]:
         with capture_logs() as logs:
-            derive_new_events(batch_size=batch_size)
+            derive_new_events(batch_size=batch_size, presupuesto_s=0)
         return [e["pendientes"] for e in logs if e["event"] == "contract_events_pendientes"]
 
     assert _pendientes(1) == [2]
