@@ -2533,7 +2533,7 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
         _insertar(c, "pscp:copia", fecha_publicacion="2026-11-12")
         # Decidida por una persona: se queda.
         _insertar(c, "2026/9000", fecha_publicacion="2026-11-30")
-        # En PLACSP las fechas no cuentan, como en la vista de canónicas (v203): el
+        # En PLACSP las fechas no cuentan, como en la vista de canónicas (v205): el
         # mismo día, en evaluación o con la canónica sin fecha, se va.
         _insertar(c, "2026/9001", fecha_publicacion="2026-11-10T10:11:12+01:00", estado="EV")
         _insertar(c, "2026/sin-fecha", estado="RES", fecha_publicacion=None)

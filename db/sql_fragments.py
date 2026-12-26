@@ -1163,7 +1163,7 @@ def anuncio_previo_sql(alias: str = "l") -> str:
 def cerrada_en_placsp_sql(alias: str = "l") -> str:
     """``1`` si la fila es un expediente de PLACSP ya cerrado; ``0`` si no.
 
-    Tercer criterio de canónica desde la revisión ``v203``, detrás del de
+    Tercer criterio de canónica desde la revisión ``v205``, detrás del de
     fuente: dentro de PLACSP, un expediente abierto gana al cerrado del mismo
     órgano, CPV4, mes y título. Es el relanzamiento en plazo (Teguise,
     2026/6486 resuelto y 2026/7738 relanzado el mismo mes): por antigüedad la
@@ -1202,7 +1202,7 @@ def _criterios_canonicos_sql(alias: str) -> str:
     El primero es :func:`anuncio_previo_sql` desde la revisión ``v196``; el
     segundo, :func:`rango_de_fuente_sql` desde ``v157`` (hasta ``v102`` era
     ``fuente <> 'placsp'``); el tercero, :func:`cerrada_en_placsp_sql` desde
-    ``v203``. La vista materializada congela este orden en su
+    ``v205``. La vista materializada congela este orden en su
     cuerpo, así que cambiarlo exige una revisión que la reconstruya
     (``tests/test_mv_canonicas_definicion.py`` falla si no).
     """
@@ -1228,7 +1228,7 @@ def _rango_canonico_sql(alias: str) -> str:
     (:func:`anuncio_previo_sql`), que el detector no lleva a propósito. Luego los
     de ``_pick_canonical`` en ``services/dedupe.py``: PLACSP primero (lleva más
     detalle de adjudicación) y TED al final (republica con menos detalle), ver
-    :func:`rango_de_fuente_sql`; desde ``v203``, dentro de PLACSP el expediente
+    :func:`rango_de_fuente_sql`; desde ``v205``, dentro de PLACSP el expediente
     abierto antes que el cerrado (:func:`cerrada_en_placsp_sql`, que el detector
     tampoco lleva); luego la publicación más antigua, luego la extracción más
     antigua. Preferir

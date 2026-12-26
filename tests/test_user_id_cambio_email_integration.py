@@ -384,7 +384,8 @@ def test_cambiar_de_email_conserva_todo(sesion):
     assert export.status_code == 200, export.text
     with zipfile.ZipFile(io.BytesIO(export.content)) as zf:
         assert [i["id_externo"] for i in json.loads(zf.read("watchlist_items.json"))] == ["LIC-1"]
-        assert json.loads(zf.read("perfil_scoring.json"))["importe_min"] is None
+        (perfil_exportado,) = json.loads(zf.read("perfiles_scoring.json"))
+        assert perfil_exportado["importe_min"] is None
         assert len(json.loads(zf.read("notificaciones.json"))) == 1
 
 
@@ -393,8 +394,8 @@ def test_escribir_tras_el_cambio_no_duplica(sesion):
 
     En las tablas tecleadas todavía por ``user_key`` lo garantiza el
     repositorio (localiza la fila por identidad dual antes de insertar); en
-    ``user_profiles`` y ``radar_dismissals`` lo garantiza la PK por
-    ``user_id`` de v135.
+    ``user_profiles`` y ``radar_dismissals`` lo garantiza la PK, que empieza
+    por ``user_id``.
     """
     client, csrf, user_id = sesion
     cab = {"X-CSRF-Token": csrf}

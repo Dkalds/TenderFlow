@@ -223,13 +223,64 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
     organo: "Ayuntamiento de Valencia",
     procedimiento: "6",
     plazo_min_dias: "0",
+    importe_max: "500000",
+    provincia: "sevilla",
+    cierre_hasta: "2027-12-31",
   };
   const META = {
     ccaa: ["Madrid"],
     procedimiento: [{ codigo: "6", etiqueta: "Contrato menor", descripcion: "" }],
+    provincia: [{ nombre: "Sevilla", ccaa: "Andalucía" }],
   };
 
-  it("enseña el órgano y el procedimiento que trae, y los guarda con la regla", async () => {
+  it("un mínimo por encima del máximo que trae se explica en el campo y no crea nada", async () => {
+    busqueda.params = new URLSearchParams({ prefill: JSON.stringify(PREFILL) });
+    const onPost = vi.fn();
+    mockFetchRouter({ onPost, meta: META });
+    renderPage();
+
+    fireEvent.change(await screen.findByLabelText("Importe mínimo"), { target: { value: "600000" } });
+    const anadir = screen.getByRole("button", { name: /Añadir regla/ });
+    await waitFor(() => expect(anadir).toBeEnabled());
+    fireEvent.click(anadir);
+    expect(await screen.findByText("El mínimo no puede ser mayor que el máximo.")).toHaveAttribute(
+      "id",
+      "wl-importe-error",
+    );
+    expect(onPost).not.toHaveBeenCalled();
+  });
+
+  it("al elegir otra comunidad, la provincia que trae se quita: juntas no casan con nada", async () => {
+    busqueda.params = new URLSearchParams({ prefill: JSON.stringify(PREFILL) });
+    const onPost = vi.fn();
+    mockFetchRouter({ onPost, meta: META });
+    renderPage();
+
+    await screen.findByText("Provincia: Sevilla");
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Comunidad autónoma" }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: "Madrid" }));
+    await waitFor(() => expect(screen.queryByText("Provincia: Sevilla")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
+    await waitFor(() => expect(onPost).toHaveBeenCalled());
+    expect(onPost.mock.calls[0][0]).toMatchObject({ ccaa: "Madrid", provincia: null });
+  });
+
+  it("una provincia que el catálogo no conoce no se manda, y se dice", async () => {
+    // El ámbito del listado admite varias, y la API solo una y con su nombre.
+    busqueda.params = new URLSearchParams({ prefill: JSON.stringify({ ...PREFILL, provincia: "Sevilla,Cádiz" }) });
+    const onPost = vi.fn();
+    mockFetchRouter({ onPost, meta: META });
+    renderPage();
+
+    await screen.findByText("Procedimiento: Contrato menor");
+    expect(screen.queryByText(/^Provincia:/)).toBeNull();
+    expect(screen.getByText(/«Sevilla,Cádiz»: una regla no puede guardarla/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
+    await waitFor(() => expect(onPost).toHaveBeenCalled());
+    expect(onPost.mock.calls[0][0]).toMatchObject({ keyword: "limpieza", provincia: null });
+  });
+
+  it("enseña los criterios que trae sin campo propio, y los guarda con la regla", async () => {
     busqueda.params = new URLSearchParams({ prefill: JSON.stringify(PREFILL) });
     const onPost = vi.fn();
     mockFetchRouter({ onPost, meta: META });
@@ -238,6 +289,9 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
     expect(await screen.findByText("Órgano: Ayuntamiento de Valencia")).toBeInTheDocument();
     expect(await screen.findByText("Procedimiento: Contrato menor")).toBeInTheDocument();
     expect(screen.getByText("En plazo")).toBeInTheDocument();
+    expect(screen.getByText("Provincia: Sevilla")).toBeInTheDocument();
+    expect(screen.getByText(/^Hasta 500\.000/)).toBeInTheDocument();
+    expect(screen.getByText("Cierran hasta el 31 dic 2027")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
     await waitFor(() => expect(onPost).toHaveBeenCalled());
@@ -246,6 +300,10 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
       organo: "Ayuntamiento de Valencia",
       procedimiento: "6",
       plazo_min_dias: 0,
+      max_importe: 500000,
+      provincia: "Sevilla",
+      cierre_desde: null,
+      cierre_hasta: "2027-12-31",
     });
     // La siguiente regla no los hereda.
     await waitFor(() => expect(screen.queryByText(/Además filtra por/)).toBeNull());
@@ -277,6 +335,9 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
       organo: null,
       procedimiento: null,
       plazo_min_dias: null,
+      max_importe: null,
+      provincia: null,
+      cierre_hasta: null,
     });
   });
 });

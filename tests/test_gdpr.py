@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from datetime import date
+
 from db.database import connect, now_utc_iso
 
 #: Caducidad de las claves sembradas: una clave activa sin ella viola v183.
@@ -159,34 +162,36 @@ def test_export_watchlist_rules(tmp_db):
 
     _, titular = _organizacion_y_owner("gdpr-export-reglas")
     _, otro = _organizacion_y_owner("gdpr-export-reglas-otro")
-    create_rule(titular, WatchlistRule(keyword="SAP", frequency="daily"))
+    create_rule(
+        titular, WatchlistRule(keyword="SAP", frequency="daily", cierre_hasta=date(2027, 3, 1))
+    )
     rows = export_watchlist_rules(titular)
     assert len(rows) == 1
     assert rows[0]["keyword"] == "SAP"
+    # El ZIP lo serializa sin `default`: una fecha sin convertir tumbaría el export.
+    assert json.loads(json.dumps(rows))[0]["cierre_hasta"] == "2027-03-01"
     assert export_watchlist_rules(otro) == []
 
 
-def test_export_user_profile(tmp_db):
+def test_export_user_profiles(tmp_db):
     """El export encuentra el perfil aunque viva dentro de una organización.
 
     ``upsert_user_profile`` dejó de aceptar ``organization_id=None`` (S4.3):
     escribir sin ámbito dejaba la fila invisible para la lectura con ámbito.
     El export, en cambio, sigue siendo ciego a la organización a propósito
-    (``get_own_user_profile``): la pregunta del Art. 15 es «qué guarda el
+    (``list_own_user_profiles``): la pregunta del Art. 15 es «qué guarda el
     sistema sobre esta persona», no «qué ve este equipo». Este test fija esa
     asimetría: se escribe CON organización y se exporta SIN pedirla.
     """
     _db_mod, _ = tmp_db
     from db.repositories.user_profiles import upsert_user_profile
-    from services.gdpr import export_user_profile
+    from services.gdpr import export_user_profiles
 
     organizacion, owner = _organizacion_y_owner("gdpr-export")
 
-    # Desde v135 el perfil es de un ``user_id`` (PK): el export se pide por él.
-    assert export_user_profile(owner) is None
+    assert export_user_profiles(owner) == []
     upsert_user_profile({"weights": {"importe": 100}}, organizacion, user_id=owner)
-    profile = export_user_profile(owner)
-    assert profile is not None
+    (profile,) = export_user_profiles(owner)
     assert profile["weights"] == {"importe": 100}
     assert profile["organization_id"] == organizacion
 

@@ -15,7 +15,9 @@ import { useMutation } from "@tanstack/react-query";
 import { apiMutate } from "@/lib/api-client";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import type { Schemas } from "@/lib/api-types";
-import type { RuleBody, RuleFormState } from "./watchlist-rule-types";
+import { foldText } from "@/lib/utils";
+import { esDeLaComunidad } from "./watchlist-rule-options";
+import type { ProvinciaDeFiltro, RuleBody, RuleFormState } from "./watchlist-rule-types";
 
 export type PreviewRegla = Schemas["PreviewResult"];
 
@@ -36,25 +38,56 @@ export type ValoresNuevaRegla = Pick<
   "keyword" | "tecnologia" | "cpv" | "min_importe" | "ccaa" | "frequency"
 >;
 
+export const SIN_CRITERIOS_DEL_PREFILL = {
+  organo: "",
+  procedimiento: "",
+  plazo_min_dias: "",
+  max_importe: "",
+  provincia: "",
+  cierre_desde: "",
+  cierre_hasta: "",
+};
+
 /**
- * Criterios que llegan en el prefill y el alta rápida no tiene como campo: el
- * órgano, el procedimiento (código CODICE) y el plazo («en plazo» son cero días
- * de margen) que el Investigador entendió de la frase. `NuevaReglaCard` los
- * enseña («Además filtra por») y deja quitarlos: un filtro que se guarda sin
- * verse es una alerta que no avisa sin explicación.
+ * Criterios que llegan en el prefill y el alta rápida no tiene como campo: lo
+ * que el Investigador entendió de la frase —el órgano, el procedimiento (código
+ * CODICE), el plazo («en plazo» son cero días de margen), el importe máximo, la
+ * provincia y la ventana de cierre—. `NuevaReglaCard` los enseña («Además filtra
+ * por») y deja quitarlos: un filtro que se guarda sin verse es una alerta que
+ * no avisa sin explicación.
  */
-export type CriteriosDelPrefill = Pick<RuleFormState, "organo" | "procedimiento" | "plazo_min_dias">;
+export type CriteriosDelPrefill = typeof SIN_CRITERIOS_DEL_PREFILL;
 
-export const SIN_CRITERIOS_DEL_PREFILL: CriteriosDelPrefill = { organo: "", procedimiento: "", plazo_min_dias: "" };
+const CLAVES_DEL_PREFILL = Object.keys(SIN_CRITERIOS_DEL_PREFILL) as (keyof CriteriosDelPrefill)[];
 
-/** Los criterios del prefill y cómo vaciarlos (al crear la regla o con «Quitar»). */
-export function useCriteriosDelPrefill({ organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill) {
-  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(() => ({ organo, procedimiento, plazo_min_dias }));
-  return [criterios, () => setCriterios(SIN_CRITERIOS_DEL_PREFILL)] as const;
+/**
+ * Los criterios del prefill, cómo vaciarlos (al crear la regla o con «Quitar») y
+ * la provincia que no se puede guardar, si la hay.
+ *
+ * El Investigador manda la provincia con el nombre del catálogo. El ámbito del
+ * listado trae lo que se escribió a mano («sevilla»), varias juntas o una que el
+ * catálogo no tiene (Madrid: su comunidad ya es ella), y la API rechaza lo que
+ * no conoce. Sin catálogo (aún cargando, o sin red) va tal cual. Con otra
+ * comunidad en el formulario se quita, igual que en el panel de edición: las dos
+ * juntas no casarían con nada.
+ */
+export function useCriteriosDelPrefill(prefill: CriteriosDelPrefill, catalogo: ProvinciaDeFiltro[], ccaa: string) {
+  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(
+    () => Object.fromEntries(CLAVES_DEL_PREFILL.map((clave) => [clave, prefill[clave]])) as CriteriosDelPrefill,
+  );
+  const escrita = criterios.provincia.trim();
+  const conocida =
+    catalogo.length === 0 ? escrita : catalogo.find((p) => foldText(p.nombre) === foldText(escrita))?.nombre;
+  const provincia = conocida && esDeLaComunidad(conocida, ccaa, catalogo) ? conocida : "";
+  return {
+    criterios: { ...criterios, provincia },
+    vaciar: () => setCriterios(SIN_CRITERIOS_DEL_PREFILL),
+    provinciaSinGuardar: conocida == null ? escrita : "",
+  };
 }
 
-export function hayCriteriosDelPrefill({ organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill): boolean {
-  return Boolean(organo.trim() || procedimiento || plazo_min_dias);
+export function hayCriteriosDelPrefill(criterios: CriteriosDelPrefill): boolean {
+  return CLAVES_DEL_PREFILL.some((clave) => criterios[clave].trim());
 }
 
 /**

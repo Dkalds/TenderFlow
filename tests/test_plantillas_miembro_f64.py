@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import date
 from typing import Any
 from unittest.mock import patch
 
@@ -104,6 +105,22 @@ def test_una_regla_sin_criterios_no_se_acepta() -> None:
         PlantillaMiembroIn(tipo="regla", nombre="SAP en Madrid")
 
 
+@pytest.mark.parametrize(
+    "criterio",
+    [
+        {"provincia": "sevilla"},
+        {"provincia": "Sevilla", "ccaa": "Galicia"},
+        {"min_importe": 200, "max_importe": 100},
+        {"cierre_desde": "2027-02-01", "cierre_hasta": "2027-01-01"},
+    ],
+)
+def test_una_regla_que_no_casaria_con_nada_no_se_acepta(criterio: dict[str, object]) -> None:
+    """La recibiría cada miembro nuevo, y con una provincia que no existe su
+    lista de reglas dejaría de cargar."""
+    with pytest.raises(ValidationError):
+        PlantillaMiembroIn.model_validate({"tipo": "regla", "nombre": "x", "regla": criterio})
+
+
 def test_una_vista_necesita_un_objeto_json() -> None:
     with pytest.raises(ValidationError):
         PlantillaMiembroIn(tipo="vista", nombre="Mi vista", filters_json="[1, 2]")
@@ -122,16 +139,23 @@ def test_la_regla_guarda_criterios_y_no_identidad() -> None:
         tipo="regla",
         nombre="SAP en Madrid",
         regla=WatchlistRule(
-            id=99, keyword="SAP", ccaa="Madrid", organization_id=3, visibility="organization"
+            id=99,
+            keyword="SAP",
+            ccaa="Madrid",
+            organization_id=3,
+            visibility="organization",
+            cierre_hasta=date(2027, 3, 1),
         ),
     )
-    contenido = svc._contenido(plantilla)
+    # Se guarda como JSON: ida y vuelta, como la base.
+    contenido = json.loads(json.dumps(svc._contenido(plantilla)))
     assert "id" not in contenido
     assert "organization_id" not in contenido
     assert "visibility" not in contenido
     # Es lo que `_copiar_para_miembro` hace con él: tiene que volver a ser una regla.
     copia = WatchlistRule(**contenido)
     assert (copia.keyword, copia.ccaa, copia.nombre) == ("SAP", "Madrid", "SAP en Madrid")
+    assert copia.cierre_hasta == date(2027, 3, 1)
 
 
 def test_la_vista_guarda_el_criterio_que_lee_la_copia() -> None:

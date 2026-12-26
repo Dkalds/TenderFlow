@@ -10,7 +10,7 @@
  * `interpretacion`. Este módulo solo los pone en palabras.
  */
 
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatVentana } from "@/lib/utils";
 import type { Filtro, Interpretacion } from "./types";
 
 /** Un filtro entendido: qué dice, y qué dimensión se quita con su «×». */
@@ -29,14 +29,8 @@ function textoImporte({ importe_min: minimo, importe_max: maximo }: Interpretaci
 
 /** Una ventana de fechas en palabras, con su verbo («Publicadas», «Cierran»). */
 function textoFechas(verbo: string, desde: string | null | undefined, hasta: string | null | undefined): string | null {
-  if (desde && hasta) {
-    return desde === hasta
-      ? `${verbo} el ${formatDate(desde)}`
-      : `${verbo} del ${formatDate(desde)} al ${formatDate(hasta)}`;
-  }
-  if (desde) return `${verbo} desde el ${formatDate(desde)}`;
-  if (hasta) return `${verbo} hasta el ${formatDate(hasta)}`;
-  return null;
+  const ventana = formatVentana(desde, hasta);
+  return ventana && `${verbo} ${ventana}`;
 }
 
 /**
@@ -115,15 +109,12 @@ export interface AlertaDeBusqueda {
  * avisaría antes de guardar nada. El texto casa igual que aquí —mismo criterio
  * en la base—, así que la alerta trae lo que esta lista enseña y sigue a tiempo.
  *
- * Una regla guarda una comunidad, una tecnología, un órgano y un
- * procedimiento, y no sabe de provincia, importe máximo ni ventana de cierre.
- * Lo que no cabe no se recorta en silencio: una alerta de «Andalucía» para
- * quien buscó «Andalucía o Murcia» callaría la mitad, así que no se pone
- * ninguna y `sinGuardar` lo dice antes de pulsar. Las fechas de publicación no
- * cuentan: una alerta solo mira lo que se publica desde que existe.
- *
- * shortcut: importe máximo, provincia y ventana de cierre se avisan en vez de
- * guardarse; subirlo pide columnas nuevas en `watchlist_rules`.
+ * Una regla guarda un solo valor por dimensión: una comunidad, una provincia,
+ * una tecnología, un órgano y un procedimiento. Lo que no cabe no se recorta en
+ * silencio: una alerta de «Andalucía» para quien buscó «Andalucía o Murcia»
+ * callaría la mitad, así que no se pone ninguna y `sinGuardar` lo dice antes de
+ * pulsar. Ni las fechas de publicación ni «sin adjudicar» cuentan: una alerta
+ * solo mira lo que se publica desde que existe y admite ofertas.
  */
 export function alertaDeBusqueda({
   consulta,
@@ -148,21 +139,25 @@ export function alertaDeBusqueda({
   const i = interpretacion;
   const texto = (i?.texto ?? consulta).trim();
   if (texto) prefill.q = texto;
+  unico("ccaa", ccaa);
+  // Con comunidad en la barra, la de la frase no se aplicó; su provincia sí,
+  // dentro de ella. Dos lugares de la frase son una alternativa y no caben.
+  const ccaaDeLaFrase = ccaa.length > 0 ? [] : (i?.ccaa ?? []);
   const provincias = i?.provincia ?? [];
-  // Con provincia en la frase, la comunidad de la barra sigue siendo cierta
-  // (la contiene); dos lugares de la frase son una alternativa y no caben.
-  if (ccaa.length > 0) unico("ccaa", ccaa);
-  else if (provincias.length === 0) unico("ccaa", i?.ccaa ?? []);
-  if (provincias.length > 0) sinGuardar.push([...(ccaa.length > 0 ? [] : (i?.ccaa ?? [])), ...provincias].join(" o "));
+  if (ccaaDeLaFrase.length > 0 && provincias.length > 0) {
+    sinGuardar.push([...ccaaDeLaFrase, ...provincias].join(" o "));
+  } else {
+    unico("ccaa", ccaaDeLaFrase);
+    unico("provincia", provincias);
+  }
   unico("tecnologia", tecnologia);
   if (i) {
     if (i.importe_min != null) prefill.importe_min = String(i.importe_min);
-    if (i.importe_max != null) sinGuardar.push(`Hasta ${formatCurrency(i.importe_max)}`);
+    if (i.importe_max != null) prefill.importe_max = String(i.importe_max);
     // Cero días de margen mínimo es, para la regla, sin adjudicar y sin vencer.
     if (i.en_plazo) prefill.plazo_min_dias = "0";
-    else if (i.solo_abiertas) sinGuardar.push("Sin adjudicar");
-    const cierre = textoFechas("Cierran", i.cierre_desde, i.cierre_hasta);
-    if (cierre) sinGuardar.push(cierre);
+    if (i.cierre_desde) prefill.cierre_desde = i.cierre_desde;
+    if (i.cierre_hasta) prefill.cierre_hasta = i.cierre_hasta;
     unico("procedimiento", i.procedimiento ?? [], i.procedimiento_etiquetas);
     unico("organo", i.organo ?? []);
   }

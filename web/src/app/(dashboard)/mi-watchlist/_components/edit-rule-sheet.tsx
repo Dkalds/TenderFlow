@@ -26,7 +26,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { regla } from "@/lib/forms/esquemas";
+import { reglaFormulario } from "@/lib/forms/esquemas";
 import { usePreviewRegla } from "../_hooks/use-preview-regla";
 import {
   formStateToBody,
@@ -59,10 +59,10 @@ export function EditRuleSheet({
   // `key={rule?.id}` cuando cambia la regla en edición, así que no hace
   // falta sincronizar con un efecto (evita cascading renders).
   const formulario = useForm<RuleFormState>({
-    resolver: zodResolver(regla.esquema),
+    resolver: zodResolver(reglaFormulario),
     defaultValues: ruleToFormState(rule),
   });
-  // `defaultValues` trae las once claves, así que lo observado está completo
+  // `defaultValues` trae todas las claves, así que lo observado está completo
   // aunque el tipo de `useWatch` lo declare parcial.
   const form = useWatch({ control: formulario.control }) as RuleFormState;
   const { errors, isSubmitted } = formulario.formState;

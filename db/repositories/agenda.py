@@ -19,10 +19,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_
 
 from db.database import connect_read
-from db.models import compile_query, licitaciones
+from db.models import compile_query
 from db.radar_dismissals import VIGENTE_SQL
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts
 from db.sql_fragments import ISO_MAX
@@ -36,14 +36,15 @@ from shared.estados import abierta_sql
 # esto solo excluye legado malformado sin recurrir a un regex, que no podría
 # usar el btree de la columna.
 _FECHA_LIMITE_VIVA_SQL = (
-    "l.fecha_limite IS NOT NULL "
-    "AND l.fecha_limite >= to_char(CURRENT_DATE, 'YYYY-MM-DD') "
-    f"AND l.fecha_limite < '{ISO_MAX}'"
+    "licitaciones.fecha_limite IS NOT NULL "
+    "AND licitaciones.fecha_limite >= to_char(CURRENT_DATE, 'YYYY-MM-DD') "
+    f"AND licitaciones.fecha_limite < '{ISO_MAX}'"
 )
 
 _SIGNAL_COLS = (
-    "l.id_externo, l.titulo, l.organo_contratacion AS organo, "
-    "l.importe AS importe_eur, l.ccaa, l.tecnologia, l.fecha_limite, l.url"
+    "licitaciones.id_externo, licitaciones.titulo, "
+    "licitaciones.organo_contratacion AS organo, licitaciones.importe AS importe_eur, "
+    "licitaciones.ccaa, licitaciones.tecnologia, licitaciones.fecha_limite, licitaciones.url"
 )
 
 
@@ -62,18 +63,21 @@ def signal_rows(
     v135: los hechos bajo la clave de un correo anterior siguen fuera.
 
     ``match_clauses`` es el predicado de la regla sobre ``licitaciones``
-    (``services.watchlist_rules.predicado_de_regla``); entra como subconsulta
-    por ``id_externo`` porque aquí la tabla va con alias.
+    (``services.watchlist_rules.predicado_de_regla``). Va en el mismo nivel que
+    el plazo vivo, y por eso la tabla no lleva alias: como subconsulta por
+    ``id_externo`` Postgres no podía cruzar el índice de la regla con el del
+    plazo (5.652 bloques frente a 253 para una regla de solo SAP; producción,
+    2026-12-26).
 
     ``tecnologias``/``ccaas`` son el ámbito de la agenda (OR dentro de cada
     lista, mismo criterio que los pursuits: ``ambito_agenda_sql``). La CCAA de
     la **regla** es otra cosa —forma parte del match— y se aplica aparte.
     """
     clauses = [
-        abierta_sql("l.estado"),
+        abierta_sql("licitaciones.estado"),
         _FECHA_LIMITE_VIVA_SQL,
         "NOT EXISTS (SELECT 1 FROM pursuits p "
-        "WHERE p.organization_id = %s AND p.licitacion_id = l.id_externo)",
+        "WHERE p.organization_id = %s AND p.licitacion_id = licitaciones.id_externo)",
         # `VIGENTE_SQL` y no la mera existencia de la fila: desde v103 un
         # descarte puede caducar (`posponer`, `silenciar`). Sin el predicado,
         # posponer siete días escondía el expediente de la Agenda para
@@ -82,25 +86,23 @@ def signal_rows(
         # enseñar. Es el tercer lector del mismo juicio, y por eso comparte
         # la grafía con los otros dos.
         "NOT EXISTS (SELECT 1 FROM radar_dismissals rd "
-        f"WHERE rd.user_id = %s AND rd.id_externo = l.id_externo AND {VIGENTE_SQL})",
+        f"WHERE rd.user_id = %s AND rd.id_externo = licitaciones.id_externo AND {VIGENTE_SQL})",
     ]
     params: list[object] = [organization_id, user_id]
     if match_clauses:
-        sub_sql, sub_params = compile_query(
-            select(licitaciones.c.id_externo).where(and_(*match_clauses))
-        )
-        clauses.append(f"l.id_externo IN ({sub_sql})")
-        params.extend(sub_params)
-    ambito, valores = ambito_agenda_sql("l", tecnologias=tecnologias, ccaas=ccaas)
+        regla_sql, regla_params = compile_query(and_(*match_clauses))
+        clauses.append(f"({regla_sql})")
+        params.extend(regla_params)
+    ambito, valores = ambito_agenda_sql("licitaciones", tecnologias=tecnologias, ccaas=ccaas)
     clauses.extend(ambito)
     params.extend(valores)
 
     sql = (
         "SELECT "
         + _SIGNAL_COLS
-        + " FROM licitaciones l WHERE "
+        + " FROM licitaciones WHERE "
         + " AND ".join(clauses)
-        + " ORDER BY l.fecha_limite ASC, l.id_externo LIMIT %s"
+        + " ORDER BY licitaciones.fecha_limite ASC, licitaciones.id_externo LIMIT %s"
     )
     with connect_read() as conn:
         return rows_to_dicts(conn.execute(sql, tuple([*params, limit])))

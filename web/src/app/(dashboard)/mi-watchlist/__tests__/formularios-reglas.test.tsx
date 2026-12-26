@@ -153,6 +153,36 @@ describe("Editar regla", { timeout: 20_000 }, () => {
     expect(peticiones[0]).toMatchObject({ method: "PUT", body: { keyword: "SAP", plazo_min_dias: 15 } });
   });
 
+  it("un rango al revés no se guarda y se explica en su extremo final", async () => {
+    const dialogo = await abrirEdicion();
+    const escribe = (campo: string, value: string) =>
+      fireEvent.change(dialogo.getByLabelText(campo), { target: { value } });
+    escribe("Importe mínimo", "500000");
+    escribe("Importe máximo", "100000");
+    escribe("Cierra desde", "2027-12-31");
+    escribe("Cierra hasta", "2027-01-01");
+    fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(await dialogo.findByText("El máximo no puede ser menor que el mínimo.")).toHaveAttribute(
+      "id",
+      "edit-wl-importe-max-error",
+    );
+    expect(dialogo.getByText("La fecha final no puede ser anterior a la inicial.")).toHaveAttribute(
+      "id",
+      "edit-wl-cierre-hasta-error",
+    );
+    expect(peticiones).toEqual([]);
+
+    escribe("Importe máximo", "900000");
+    escribe("Cierra hasta", "2028-01-31");
+    fireEvent.click(dialogo.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(peticiones).toHaveLength(1));
+    expect(peticiones[0]).toMatchObject({
+      method: "PUT",
+      body: { min_importe: 500000, max_importe: 900000, cierre_desde: "2027-12-31", cierre_hasta: "2028-01-31" },
+    });
+  });
+
   it("al cerrar, el foco vuelve al botón que abrió la hoja", async () => {
     montar();
     const editar = await screen.findByRole("button", { name: "Editar regla" });

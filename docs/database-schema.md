@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-26
 
-Revisión Alembic aplicada: `v203_mv_canonicas_relanzamiento`.
+Revisión Alembic aplicada: `v205_mv_canonicas_relanzamiento`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -29,11 +29,11 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Empresas y mercado | 6 | 34 | 11 |
 | Organizaciones y oportunidades | 16 | 156 | 34 |
 | Identidad, acceso y auditoría | 16 | 113 | 22 |
-| Seguimiento y notificaciones | 12 | 135 | 37 |
+| Seguimiento y notificaciones | 12 | 139 | 37 |
 | ML y predicciones | 8 | 61 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 25 | 218 | 39 |
-| **Total** | **110** | **1042** | **246** |
+| **Total** | **110** | **1046** | **246** |
 
 ## Licitaciones y fuente
 
@@ -1238,11 +1238,11 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, licitacion_id, type)`
 | `importe_min` | `double precision` | sí |
 | `importe_max` | `double precision` | sí |
 | `updated_at` | `text` | no |
-| `organization_id` | `integer` | sí |
+| `organization_id` | `integer` | no |
 | `visibility` | `text` | no |
 | `user_id` | `integer` | no |
 
-Claves: `PRIMARY KEY (user_id)`
+Claves: `PRIMARY KEY (user_id, organization_id)`
 
 Índices: `idx_user_profiles_organization`, `uq_user_profiles_user_key` (único)
 
@@ -1330,6 +1330,10 @@ Claves: `PRIMARY KEY (id)`
 | `tipo_contrato` | `text` | sí |
 | `banda_min` | `text` | sí |
 | `plazo_min_dias` | `integer` | sí |
+| `max_importe` | `double precision` | sí |
+| `provincia` | `text` | sí |
+| `cierre_desde` | `date` | sí |
+| `cierre_hasta` | `date` | sí |
 
 Claves: `PRIMARY KEY (id)`
 

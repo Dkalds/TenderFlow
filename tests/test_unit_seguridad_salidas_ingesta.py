@@ -555,8 +555,13 @@ def test_pursuit_tasks_acota_por_pursuit_id_y_enmascara_export_rgpd() -> None:
     borrar.assert_called_once_with(5, 12, pursuit_id=99)
 
 
-def test_apply_weights_proposal_no_arrastra_afinidad_de_otra_organizacion() -> None:
-    """TF-SEC-05: aplicar pesos en Org B no copia afinidad_keywords ni cpvs de Org A."""
+@pytest.mark.parametrize(
+    ("dueno", "visibilidad"), [(99, "organization"), (7, "private")], ids=["ajeno", "propio"]
+)
+def test_apply_weights_proposal_conserva_lo_propio_y_no_arrastra_lo_ajeno(
+    dueno: int, visibilidad: str
+) -> None:
+    """TF-SEC-05: aplicar pesos no copia el perfil que comparte otra persona ni vacía el propio."""
     from contextlib import contextmanager
     from types import SimpleNamespace
 
@@ -578,16 +583,15 @@ def test_apply_weights_proposal_no_arrastra_afinidad_de_otra_organizacion() -> N
         pesos_actuales={"afinidad": 25, "competencia": 25, "importe": 25, "plazo": 25},
         pesos_propuestos={"afinidad": 40, "competencia": 20, "importe": 20, "plazo": 20},
     )
-    previo_otra_org = {
-        "organization_id": 10,
-        "visibility": "organization",
-        "weights": {"afinidad": 25, "competencia": 25, "importe": 25, "plazo": 25},
-        "afinidad_keywords": ["secreto-org-10"],
-        "cpvs": ["72000000"],
-        "importe_min": 1000.0,
-        "importe_max": 5000.0,
-    }
     capturado: dict[str, object] = {}
+
+    vigente = {
+        "user_id": dueno,
+        "visibility": visibilidad,
+        "weights": {"afinidad": 50, "importe": 50, "organo_anula_frecuente": 0},
+        "afinidad_keywords": ["sap"],
+        "cpvs": ["72000000"],
+    }
 
     def _upsert(profile: dict[str, object], org_id: int, vis: str, *, user_id: int) -> None:
         capturado.update({"profile": profile, "org_id": org_id, "vis": vis, "user_id": user_id})
@@ -595,7 +599,7 @@ def test_apply_weights_proposal_no_arrastra_afinidad_de_otra_organizacion() -> N
     with (
         patch.object(svc, "alcance_resuelto", _alcance),
         patch.object(svc, "get_weights_proposal", return_value=propuesta),
-        patch("db.repositories.user_profiles.get_own_user_profile", return_value=previo_otra_org),
+        patch("db.repositories.user_profiles.get_user_profile", return_value=vigente) as leer,
         patch("db.repositories.user_profiles.upsert_user_profile", side_effect=_upsert),
         patch("shared.cache.invalidate_user_scoped"),
         patch("shared.cache.invalidate_organization_scoped"),
@@ -605,8 +609,13 @@ def test_apply_weights_proposal_no_arrastra_afinidad_de_otra_organizacion() -> N
 
     perfil = capturado["profile"]
     assert isinstance(perfil, dict)
-    assert perfil["afinidad_keywords"] is None
-    assert perfil["cpvs"] is None
+    leer.assert_called_once_with(20, user_id=7)
+    propio = dueno == 7
+    assert perfil["afinidad_keywords"] == (["sap"] if propio else None)
+    assert perfil["cpvs"] == (["72000000"] if propio else None)
+    assert ("organo_anula_frecuente" in perfil["weights"]) is propio
+    assert perfil["weights"]["afinidad"] == 40
+    assert capturado["vis"] == ("private" if propio else "organization")
     # El autor del evento es el id, no una clave derivada del correo (ADR-030 §D).
     assert auditoria.call_args.kwargs["user_id"] == 7
     assert "user_key" not in auditoria.call_args.kwargs

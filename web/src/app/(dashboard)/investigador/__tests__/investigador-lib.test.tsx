@@ -465,22 +465,47 @@ describe("alertaDeBusqueda", () => {
     ).toEqual({ prefill: { q: "mantenimiento sap" }, sinGuardar: ["Andalucía o Madrid", "Negociado o Abierto"] });
   });
 
-  it("lo que una regla no sabe guardar se dice", () => {
-    const { prefill, sinGuardar } = alerta({
-      interpretacion: interpretacion({
-        provincia: ["Sevilla"],
-        importe_max: 500000,
-        solo_abiertas: true,
+  it("la provincia, el importe máximo y la ventana de cierre se guardan con la regla", () => {
+    expect(
+      alerta({
+        interpretacion: interpretacion({
+          provincia: ["Sevilla"],
+          importe_max: 500000,
+          // Una regla ya solo trae lo que admite ofertas: no hay nada que avisar.
+          solo_abiertas: true,
+          cierre_desde: "2027-01-01",
+          cierre_hasta: "2027-12-31",
+        }),
+      }),
+    ).toEqual({
+      prefill: {
+        q: "mantenimiento sap",
+        provincia: "Sevilla",
+        importe_max: "500000",
         cierre_desde: "2027-01-01",
         cierre_hasta: "2027-12-31",
-      }),
+      },
+      sinGuardar: [],
     });
-    expect(prefill).toEqual({ q: "mantenimiento sap" });
-    expect(sinGuardar).toHaveLength(4);
-    expect(sinGuardar[0]).toBe("Sevilla");
-    expect(sinGuardar[1]).toMatch(/^Hasta 500\.000/);
-    expect(sinGuardar[2]).toBe("Sin adjudicar");
-    expect(sinGuardar[3]).toBe("Cierran del 1 ene 2027 al 31 dic 2027");
+  });
+
+  it("dos lugares de la frase son una alternativa y no caben", () => {
+    // «En Sevilla o Madrid»: guardar los dos pediría que se cumplieran a la vez.
+    expect(alerta({ interpretacion: interpretacion({ provincia: ["Sevilla", "Cádiz"] }) })).toEqual({
+      prefill: { q: "mantenimiento sap" },
+      sinGuardar: ["Sevilla o Cádiz"],
+    });
+    expect(alerta({ interpretacion: interpretacion({ ccaa: ["Madrid"], provincia: ["Sevilla"] }) })).toEqual({
+      prefill: { q: "mantenimiento sap" },
+      sinGuardar: ["Madrid o Sevilla"],
+    });
+  });
+
+  it("la comunidad de la barra y la provincia de la frase se guardan juntas", () => {
+    expect(alerta({ ccaa: ["Andalucia"], interpretacion: interpretacion({ provincia: ["Sevilla"] }) })).toEqual({
+      prefill: { q: "mantenimiento sap", ccaa: "Andalucia", provincia: "Sevilla" },
+      sinGuardar: [],
+    });
   });
 });
 

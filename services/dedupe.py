@@ -265,7 +265,7 @@ def _rango_canonico(row: Mapping[str, object]) -> tuple[int, str, str, str]:
     criterios que aquí faltan a propósito porque dependen del estado: el
     primero (``anuncio_previo_sql``, desde ``v196``; ver
     :func:`_tapa_a_una_licitacion`) y el tercero (``cerrada_en_placsp_sql``,
-    desde ``v203``; ver :func:`_relanza_una_cerrada`). Termina en
+    desde ``v205``; ver :func:`_relanza_una_cerrada`). Termina en
     ``id_externo`` —la clave primaria— para que el orden sea **total**: sin ese
     desempate, dos filas con las mismas fechas quedaban decididas por el orden
     de los argumentos, o sea por el orden en que la consulta devolvió las filas.
@@ -363,7 +363,7 @@ def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str,
     que pasaría por relanzamiento. Gemelo de ``_RELANZA_UNA_CERRADA`` en
     :mod:`db.repositories.dedupe`.
 
-    **En PLACSP**, la misma regla que la vista de canónicas desde ``v203``
+    **En PLACSP**, la misma regla que la vista de canónicas desde ``v205``
     (:func:`db.sql_fragments.cerrada_en_placsp_sql`): cualquier estado que no
     esté cerrado ni anuncie, sin mirar fechas. Si la regla fuera más estrecha,
     en un empate de fecha o con el relanzamiento en ``EV`` el Radar escondería

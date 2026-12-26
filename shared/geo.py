@@ -65,7 +65,8 @@ class Provincia(NamedTuple):
 #: Provincias e islas de las comunidades que tienen más de una, por el nombre
 #: que se enseña. Las uniprovinciales (Madrid, Murcia, Asturias…) no están: su
 #: comunidad es su provincia. «Valencia» tampoco: nombra también la comunidad,
-#: que es como se lee, y contiene la provincia.
+#: que es como se lee, y contiene la provincia. Una clave no se renombra ni se
+#: quita sin migrar ``watchlist_rules.provincia``, que las guarda.
 PROVINCIAS: dict[str, Provincia] = {
     "A Coruña": Provincia("Galicia", ("a coruna", "la coruna", "coruna"), ("coruna, a",)),
     "Lugo": Provincia("Galicia", ("lugo",)),

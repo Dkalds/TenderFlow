@@ -85,11 +85,16 @@ describe("ReglaCard · qué filtra", () => {
             tipo_contrato: "2",
             banda_min: "Atractiva",
             plazo_min_dias: 15,
+            max_importe: 500000,
+            provincia: "Teruel",
+            cierre_desde: "2020-01-01",
+            cierre_hasta: "2020-12-31",
             match_count: 1,
           }}
           catalogos={{
             procedimiento: [{ codigo: "6", etiqueta: "Contrato menor", descripcion: "" }],
             tipo_contrato: [{ codigo: "2", etiqueta: "Servicios", descripcion: "" }],
+            provincia: [],
           }}
           onUpdate={vi.fn()}
           onEdit={vi.fn()}
@@ -107,6 +112,10 @@ describe("ReglaCard · qué filtra", () => {
       "Servicios",
       "Atractiva o mejor",
       "15 días",
+      /^500\.000/,
+      "Teruel",
+      // Una ventana pasada no volverá a avisar.
+      "del 1 ene 2020 al 31 dic 2020 (ya pasó)",
     ]) {
       expect(screen.getByText(valor)).toBeInTheDocument();
     }

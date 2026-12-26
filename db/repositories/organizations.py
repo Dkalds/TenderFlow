@@ -975,9 +975,9 @@ class OrganizationRepository:
         """Borra la organización. El `ON DELETE CASCADE` se lleva lo suyo.
 
         Lo que cae con ella es **dato corporativo** (ADR-030 §D): oportunidades,
-        comentarios, capacidades, claves de organización. Lo personal de cada
-        miembro —perfil, favoritos, reglas, notas privadas— cuelga del usuario y
-        sobrevive.
+        comentarios, capacidades, claves de organización. También cae lo que cada
+        miembro guardó en ella —perfil de scoring, favoritos, reglas—, por la
+        misma FK.
         """
         with connect() as c:
             cur = c.execute("DELETE FROM organizations WHERE id = %s", (organization_id,))

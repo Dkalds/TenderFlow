@@ -1,4 +1,4 @@
-"""v203: en la vista de canónicas, un expediente cerrado no tapa a su relanzamiento.
+"""v205: en la vista de canónicas, un expediente cerrado no tapa a su relanzamiento.
 
 Que el cuerpo nuevo sea el que componen los fragmentos lo fija
 ``tests/test_mv_canonicas_definicion.py``, y que la vista elija el relanzamiento,
@@ -16,7 +16,7 @@ from unittest.mock import patch
 _VERSIONES = Path(__file__).resolve().parents[1] / "db" / "alembic" / "versions"
 
 
-def _cargar(nombre: str = "v203_mv_canonicas_relanzamiento") -> Any:
+def _cargar(nombre: str = "v205_mv_canonicas_relanzamiento") -> Any:
     spec = importlib.util.spec_from_file_location(nombre, _VERSIONES / f"{nombre}.py")
     assert spec is not None and spec.loader is not None
     modulo = importlib.util.module_from_spec(spec)
@@ -34,10 +34,10 @@ def _emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
     return emitido
 
 
-def test_encadena_con_v202() -> None:
+def test_encadena_con_v204() -> None:
     modulo = _cargar()
-    assert modulo.revision == "v203_mv_canonicas_relanzamiento"
-    assert modulo.down_revision == "v202_retirar_feature_store"
+    assert modulo.revision == "v205_mv_canonicas_relanzamiento"
+    assert modulo.down_revision == "v204_watchlist_rules_ambito"
 
 
 def test_el_downgrade_restaura_el_cuerpo_de_v198() -> None:

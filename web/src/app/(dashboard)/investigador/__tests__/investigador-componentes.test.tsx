@@ -321,10 +321,10 @@ describe("InvestigadorResults", () => {
   });
 
   it("dice qué filtros no se lleva la alerta antes de crearla", () => {
-    const alerta = { ...base.alerta, sinGuardar: ["Hasta 500.000 €", "Sevilla"] };
+    const alerta = { ...base.alerta, sinGuardar: ["Sevilla o Cádiz", "Negociado o Abierto"] };
     render(<InvestigadorResults {...base} results={[resultado()]} alerta={alerta} />);
 
-    expect(screen.getByText(/Una alerta no guarda «Hasta 500\.000 €», «Sevilla»/)).toBeInTheDocument();
+    expect(screen.getByText(/Una alerta no guarda «Sevilla o Cádiz», «Negociado o Abierto»/)).toBeInTheDocument();
   });
 
   it("con el total contado dice cuántos hay, no cuántos caben", () => {

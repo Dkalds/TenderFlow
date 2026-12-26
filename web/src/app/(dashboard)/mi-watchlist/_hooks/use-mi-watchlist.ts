@@ -16,10 +16,11 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useForm, type UseFormReturn } from "react-hook-form";
+import { useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type * as z from "zod/mini";
 import { nuevaRegla } from "@/lib/forms/esquemas";
+import { numeroDeTexto, rangoDelDerecho } from "@/lib/forms/valores";
 import { apiMutate } from "@/lib/api-client";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
@@ -66,6 +67,8 @@ export interface NuevaReglaForm {
   /** Lo que trajo el prefill sin campo en el alta rápida; se guarda con la regla. */
   criteriosDelPrefill: CriteriosDelPrefill;
   quitarCriteriosDelPrefill: () => void;
+  /** La provincia del prefill que una regla no puede guardar, para decirlo. */
+  provinciaSinGuardar: string;
 }
 
 export interface MiWatchlistState {
@@ -133,8 +136,6 @@ export function useMiWatchlist(): MiWatchlistState {
       frequency: prefilled.frequency,
     },
   });
-  // Se vacían al crear la regla: la siguiente que se escriba no los hereda.
-  const [criteriosDelPrefill, vaciarCriteriosDelPrefill] = useCriteriosDelPrefill(prefilled);
 
   /* ---- Reglas (server-side), de la organización activa ---- */
   const { organizationId, reglas, enLaOrganizacion } = useReglasDeLaOrganizacion();
@@ -161,7 +162,14 @@ export function useMiWatchlist(): MiWatchlistState {
   const { data: meta } = useMetaFilters();
   const ccaaList = ccaaOptions(meta?.ccaa);
   const tecnologiaList = meta?.tecnologia ?? [];
-  const catalogos = { procedimiento: meta?.procedimiento ?? [], tipo_contrato: meta?.tipo_contrato ?? [] };
+  const catalogos = {
+    procedimiento: meta?.procedimiento ?? [],
+    tipo_contrato: meta?.tipo_contrato ?? [],
+    provincia: meta?.provincia ?? [],
+  };
+  // Se vacían al crear la regla: la siguiente que se escriba no los hereda.
+  const ccaa = useWatch({ control: nuevaForm.control, name: "ccaa" });
+  const delPrefill = useCriteriosDelPrefill(prefilled, catalogos.provincia, ccaa);
 
   /* ---- Mutations ---- */
   const invalidate = () => qc.invalidateQueries({ queryKey: watchlistKeys.rules });
@@ -210,9 +218,13 @@ export function useMiWatchlist(): MiWatchlistState {
   /** Valida y entrega el cuerpo; una regla sin criterios avisaría de todo el mercado. */
   const conCuerpo = (usar: (body: RuleBody) => void) =>
     void nuevaForm.handleSubmit((valores) => {
-      const regla = reglaDelAlta(valores, criteriosDelPrefill);
-      if (tieneCriterio(regla)) usar(formStateToBody(regla, true));
-      else nuevaForm.setError("keyword", { message: "Escribe una palabra clave o elige otro criterio." });
+      const regla = reglaDelAlta(valores, delPrefill.criterios);
+      if (!tieneCriterio(regla))
+        nuevaForm.setError("keyword", { message: "Escribe una palabra clave o elige otro criterio." });
+      // El máximo llega en el prefill, sin campo propio: se avisa en el mínimo.
+      else if (!rangoDelDerecho(numeroDeTexto(regla.min_importe), numeroDeTexto(regla.max_importe)))
+        nuevaForm.setError("min_importe", { message: "El mínimo no puede ser mayor que el máximo." });
+      else usar(formStateToBody(regla, true));
     })();
   const crear = (body: RuleBody) => {
     // Sin la organización resuelta el alta iría a la personal: se espera.
@@ -223,7 +235,7 @@ export function useMiWatchlist(): MiWatchlistState {
       {
         onSuccess: () => {
           nuevaForm.reset(NUEVA_VACIA);
-          vaciarCriteriosDelPrefill();
+          delPrefill.vaciar();
           previewNueva.reset();
           // Sigue abierto aunque ya haya reglas: plegarlo se llevaría el foco.
           setFormOpen(true);
@@ -255,8 +267,9 @@ export function useMiWatchlist(): MiWatchlistState {
       creating: createMut.isPending || !organizacionResuelta(organizationId),
       probar: () => conCuerpo((body) => previewNueva.mutate(body)),
       preview: previewNueva,
-      criteriosDelPrefill,
-      quitarCriteriosDelPrefill: () => (vaciarCriteriosDelPrefill(), previewNueva.reset()),
+      criteriosDelPrefill: delPrefill.criterios,
+      quitarCriteriosDelPrefill: () => (delPrefill.vaciar(), previewNueva.reset()),
+      provinciaSinGuardar: delPrefill.provinciaSinGuardar,
     },
     formOpen,
     setFormOpen,

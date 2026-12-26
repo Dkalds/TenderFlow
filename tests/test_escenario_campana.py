@@ -112,6 +112,7 @@ def test_cu29_la_campana_ensena_solo_lo_tuyo_y_lo_marca_al_abrirlo(client, api_d
     criterios = (
         "nombre", "keyword", "cpv", "min_importe", "ccaa", "frequency", "tecnologia",
         "organo", "procedimiento", "tipo_contrato", "banda_min", "plazo_min_dias",
+        "max_importe", "provincia", "cierre_desde", "cierre_hasta",
     )  # fmt: skip
     pausada = ana.put(
         f"/watchlist/rules/{rule_id}",

@@ -291,15 +291,12 @@ def _get_scoring_por_filas(
     profile_status = "ok"
     if user_key is not None:
         try:
-            from db.repositories.user_profiles import (
-                get_own_user_profile,
-                get_user_profile,
-            )
+            from db.repositories.user_profiles import get_user_profile
 
             raw_profile = (
                 get_user_profile(user_key, organization_id, user_id=user_id)
                 if organization_id is not None
-                else get_own_user_profile(user_key, user_id=user_id)
+                else None
             )
             if raw_profile is not None:
                 profile = ScoringProfile(
@@ -962,9 +959,6 @@ def _entorno(
             patch("db.repositories.user_profiles.get_user_profile", return_value=perfil)
         )
         stack.enter_context(
-            patch("db.repositories.user_profiles.get_own_user_profile", return_value=perfil)
-        )
-        stack.enter_context(
             patch.object(af_mod, "build_organization_portfolio", return_value=AffinityPortfolio())
         )
         stack.enter_context(patch("services.embeddings.embeddings_available", return_value=False))
@@ -1071,8 +1065,8 @@ def test_get_scoring_con_otros_perfiles_y_senales(perfil, tecnica, tasas):
     filas = _filas_lejos_de_medianoche(150, semilla=33)
     filtros = ScoringFilters(limit=40)
     with _entorno(filas, perfil=perfil, tecnica=tecnica, tasas=tasas, semilla=2):
-        nuevo = sc_mod.get_scoring(filtros, organization_id=None, user_id=3)
-        antes = _oraculo(filtros, user_key="u-2", organization_id=None, user_id=3)
+        nuevo = sc_mod.get_scoring(filtros, organization_id=4, user_id=3)
+        antes = _oraculo(filtros, user_key="u-2", organization_id=4, user_id=3)
     assert nuevo.model_dump_json() == antes.model_dump_json()
 
 

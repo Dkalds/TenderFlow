@@ -135,7 +135,7 @@ def test_la_vista_no_deja_que_un_anuncio_previo_tape_a_su_licitacion(tmp_db) -> 
 
 
 def test_la_vista_no_deja_que_un_expediente_cerrado_tape_a_su_relanzamiento(tmp_db) -> None:
-    """v203: dentro de PLACSP, el cerrado va detrás del que sigue abierto."""
+    """v205: dentro de PLACSP, el cerrado va detrás del que sigue abierto."""
     with connect() as c:
         # El caso de Teguise: resuelto y relanzado el mismo mes, los dos de PLACSP.
         _gemelas(

@@ -1,7 +1,7 @@
-"""v203: en la vista de canónicas, un expediente cerrado no tapa a su relanzamiento.
+"""v205: en la vista de canónicas, un expediente cerrado no tapa a su relanzamiento.
 
-Revision ID: v203_mv_canonicas_relanzamiento
-Revises: v202_retirar_feature_store
+Revision ID: v205_mv_canonicas_relanzamiento
+Revises: v204_watchlist_rules_ambito
 Create Date: 2026-12-26
 
 Qué falla hoy
@@ -44,14 +44,14 @@ from __future__ import annotations
 
 from alembic import op
 
-revision: str = "v203_mv_canonicas_relanzamiento"
-down_revision: str | None = "v202_retirar_feature_store"
+revision: str = "v205_mv_canonicas_relanzamiento"
+down_revision: str | None = "v204_watchlist_rules_ambito"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 
 VISTA = "licitaciones_canonicas"
 #: Nombre transitorio mientras se construye la vista nueva junto a la vieja.
-VISTA_NUEVA = f"{VISTA}_v203"
+VISTA_NUEVA = f"{VISTA}_v205"
 INDICE_ORGANO = f"idx_{VISTA}_organo"
 
 # Piezas congeladas, copiadas de ``v198``. Entre las dos versiones solo cambia
