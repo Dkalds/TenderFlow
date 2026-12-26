@@ -16,17 +16,16 @@ al proveedor por petición— pero sin ninguno de sus frenos:
 
 Los tests de tope viven aquí y no en ``test_unit_security_review_middleware.py``
 porque lo que fijan es la decisión de producto sobre estas dos rutas, no el
-mecanismo genérico de ``_effective_max_calls`` (que aquel ya cubre).
+mecanismo genérico de ``_regla_pesada`` (que aquel ya cubre).
 """
 
 from __future__ import annotations
 
 import pytest
 
-from api.middleware import _effective_max_calls
+from api.middleware import _regla_pesada
 
 _ASK_LIMIT = 10
-_DEFAULT_LIMIT = 120
 
 
 @pytest.mark.parametrize(
@@ -42,7 +41,9 @@ _DEFAULT_LIMIT = 120
     ],
 )
 def test_rutas_llm_de_licitaciones_comparten_el_tope_de_ask(path: str) -> None:
-    assert _effective_max_calls(path, _DEFAULT_LIMIT) == _ASK_LIMIT
+    regla = _regla_pesada(path)
+    assert regla is not None
+    assert regla[1] == _ASK_LIMIT
 
 
 @pytest.mark.parametrize(
@@ -55,7 +56,7 @@ def test_rutas_llm_de_licitaciones_comparten_el_tope_de_ask(path: str) -> None:
     ],
 )
 def test_las_rutas_vecinas_baratas_no_heredan_el_tope(path: str) -> None:
-    assert _effective_max_calls(path, _DEFAULT_LIMIT) == _DEFAULT_LIMIT
+    assert _regla_pesada(path) is None
 
 
 class TestExtractRechazaClavesDeSoloLectura:

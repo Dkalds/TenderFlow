@@ -5,6 +5,8 @@ import { Clock, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 
+const MAX_SUGERENCIAS = 8;
+
 interface SearchAutocompleteProps {
   value: string;
   onChange: (value: string) => void;
@@ -17,10 +19,7 @@ interface SearchAutocompleteProps {
   /** className forwarded to the inner Input element */
   inputClassName?: string;
   "aria-label"?: string;
-  id?: string;
-  maxSuggestions?: number;
   leftIcon?: React.ReactNode;
-  rightElement?: React.ReactNode;
   /** Marks this container as the global search input for keyboard shortcuts */
   "data-search-input"?: boolean | string;
 }
@@ -35,10 +34,7 @@ export function SearchAutocomplete({
   className,
   inputClassName,
   "aria-label": ariaLabel,
-  id,
-  maxSuggestions = 8,
   leftIcon,
-  rightElement,
   "data-search-input": dataSearchInput,
 }: SearchAutocompleteProps) {
   const [open, setOpen] = React.useState(false);
@@ -51,8 +47,8 @@ export function SearchAutocomplete({
     const q = value.toLowerCase();
     return suggestions
       .filter((s) => s.toLowerCase().includes(q) && s.toLowerCase() !== q)
-      .slice(0, maxSuggestions);
-  }, [value, suggestions, maxSuggestions]);
+      .slice(0, MAX_SUGERENCIAS);
+  }, [value, suggestions]);
 
   const recentFiltered = React.useMemo(() => {
     if (value) {
@@ -61,8 +57,8 @@ export function SearchAutocomplete({
         .filter((s) => s.toLowerCase().includes(q) && s !== value)
         .slice(0, 4);
     }
-    return recentSearches.slice(0, maxSuggestions);
-  }, [value, recentSearches, maxSuggestions]);
+    return recentSearches.slice(0, MAX_SUGERENCIAS);
+  }, [value, recentSearches]);
 
   const items = React.useMemo(() => {
     const seen = new Set<string>();
@@ -79,8 +75,8 @@ export function SearchAutocomplete({
         result.push({ label: s, isRecent: false });
       }
     }
-    return result.slice(0, maxSuggestions);
-  }, [recentFiltered, matchedSuggestions, maxSuggestions]);
+    return result.slice(0, MAX_SUGERENCIAS);
+  }, [recentFiltered, matchedSuggestions]);
 
   const shouldShow = open && items.length > 0;
 
@@ -139,7 +135,6 @@ export function SearchAutocomplete({
         </span>
       )}
       <Input
-        id={id}
         aria-label={ariaLabel}
         aria-autocomplete="list"
         aria-expanded={shouldShow}
@@ -164,11 +159,6 @@ export function SearchAutocomplete({
         }}
         onKeyDown={handleKeyDown}
       />
-      {rightElement && (
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-          {rightElement}
-        </span>
-      )}
       {shouldShow && (
         <div
           id={listId}

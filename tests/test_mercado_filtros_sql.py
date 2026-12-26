@@ -22,6 +22,7 @@ from datetime import date
 import pytest
 
 import services.competitive.mercado as mercado
+from db.repositories.mercado import cuota_mercado
 
 
 def _placeholders(sql: str) -> int:
@@ -87,7 +88,7 @@ def test_importe_min_negativo_se_normaliza_a_cero():
 
 def test_cuota_mercado_acepta_sus_tres_filtros_en_postgres(tmp_db):
     """Ejecuta de verdad: valida la sentencia, no sólo su forma."""
-    filas = mercado.cuota_mercado(cpv_prefix="7220", ccaa="Madrid", desde="2026-01-01")
+    filas = cuota_mercado(cpv_prefix="7220", ccaa="Madrid", desde="2026-01-01")
 
     assert filas == []
 

@@ -17,7 +17,6 @@ import type { Schemas } from "@/lib/api-types";
 import { cpvFamilyLabel } from "@/components/competitors/company-profile-types";
 
 export type HhiSegmento = Schemas["HhiSegmento"];
-export type CuotaEmpresa = Schemas["CuotaEmpresa"];
 export type BajaAgregada = Schemas["BajaAgregada"];
 
 /* ── HHI ──────────────────────────────────────────────────────────────── */

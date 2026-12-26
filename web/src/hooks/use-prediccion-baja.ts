@@ -6,8 +6,6 @@ import type { CalibracionBajaDTO, PrediccionBajaResult } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { prediccionKeys } from "@/lib/query-keys";
 
-export type { PrediccionBajaResult };
-
 /**
  * Intervalo de baja esperada (p10/p50/p90) del batch nocturno.
  *

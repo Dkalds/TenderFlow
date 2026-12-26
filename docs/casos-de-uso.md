@@ -282,8 +282,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Ve qué filtros se leyeron de la frase, además del ámbito, y quita el que
   sobre. Los anuncios que tienen todas sus palabras van aparte de los que solo
   tienen una parte.
-- Convierte la búsqueda en alerta: casa los mismos anuncios, y si una regla no
-  sabe guardar algún filtro, se lo dice antes.
+- Convierte la búsqueda en alerta: casa los mismos anuncios mientras estén a
+  tiempo, y si una regla no sabe guardar algún filtro, se lo dice antes.
 - Si pregunta cuántos o cuánto suman, la cifra se cuenta en la base, no sobre
   los expedientes citados.
 

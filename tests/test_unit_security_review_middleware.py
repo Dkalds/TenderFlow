@@ -26,7 +26,7 @@ from starlette.testclient import TestClient
 from api.middleware import (
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
-    _effective_max_calls,
+    _regla_pesada,
 )
 
 _ORIGIN = "https://app.example.test"
@@ -109,11 +109,11 @@ class TestHeavyEndpointMatching:
         ],
     )
     def test_rutas_vecinas_no_heredan_el_limite_bajo(self, path: str) -> None:
-        assert _effective_max_calls(path, 120) == 120
+        assert _regla_pesada(path) is None
 
     def test_gana_el_limite_mas_restrictivo(self) -> None:
-        assert _effective_max_calls("/api/v1/exports/download", 120) == 10
-        assert _effective_max_calls("/api/v1/exports", 120) == 20
+        assert _regla_pesada("/api/v1/exports/download") == ("/api/v1/exports/download", 10)
+        assert _regla_pesada("/api/v1/exports") == ("/api/v1/exports", 20)
 
 
 # ── C2: orden del stack de middlewares ──────────────────────────────────────

@@ -167,7 +167,6 @@ describe("useDetalleRows", () => {
 
   it("selectedItems son filas reales, no ids sueltos", () => {
     const { hook } = setup({ A: true, fantasma: true });
-    expect(hook.result.current.selectedIds).toEqual(["A", "fantasma"]);
     expect(hook.result.current.selectedItems.map((r) => r.id_externo)).toEqual(["A"]);
   });
 

@@ -62,7 +62,7 @@ describe("ExportPopover", () => {
   });
 
   it("triggers a download with format + non-empty filter params on CSV", async () => {
-    render(<ExportPopover endpoint="/api/v1/exports/download" extraParams={{ scope: "all" }} />);
+    render(<ExportPopover extraParams={{ scope: "all" }} />);
     openMenu(screen.getByText("Exportar"));
     fireEvent.click(screen.getByText("Exportar CSV"));
 
@@ -104,10 +104,5 @@ describe("ExportPopover — disparador", () => {
     render(<ExportPopover label="Exportar órganos" />);
     const boton = screen.getByRole("button", { name: "Exportar órganos" });
     expect(boton).toHaveClass("h-8", "md:h-7", "text-tf-meta");
-  });
-
-  it("admite la talla default", () => {
-    render(<ExportPopover size="default" />);
-    expect(screen.getByRole("button", { name: "Exportar" })).toHaveClass("h-9");
   });
 });

@@ -54,10 +54,6 @@ class BloqueFicha:
     #: Por qué está vacío, cuando lo está. Se imprime en lugar de las filas.
     nota_vacio: str = ""
 
-    @property
-    def vacio(self) -> bool:
-        return not self.filas
-
 
 @dataclass(frozen=True, slots=True)
 class FichaOportunidad:

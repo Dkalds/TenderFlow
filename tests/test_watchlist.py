@@ -1,52 +1,8 @@
-"""Tests para db.watchlist (CRUD + matching)."""
+"""Tests para db.watchlist (matching)."""
 
 from __future__ import annotations
 
 import pandas as pd
-
-
-def _usuario(nombre: str) -> int:
-    """Usuario real: ``watchlist_cpv`` se identifica por ``user_id`` (v181)."""
-    from db.users import create_user
-
-    return create_user(
-        email=f"{nombre}@example.test",
-        password_hash="test-hash",  # pragma: allowlist secret -- literal de test
-        display_name=nombre,
-    )
-
-
-def test_crud_lifecycle(tmp_db):
-    from db.watchlist import (
-        WatchlistEntry,
-        add_entry,
-        list_entries,
-        remove_entry,
-    )
-
-    alice = _usuario("alice")
-    e = WatchlistEntry(
-        user_id=alice, cpv_prefix="72", keyword="sap", min_importe=10000.0, ccaa="Madrid"
-    )
-    add_entry(e)
-    items = list_entries(alice)
-    assert len(items) == 1
-    assert items[0]["cpv_prefix"] == "72"
-    assert items[0]["keyword"] == "sap"
-    assert items[0]["ccaa"] == "Madrid"
-
-    assert remove_entry(int(items[0]["id"]), alice) is True
-    assert list_entries(alice) == []
-
-
-def test_add_entry_is_idempotent(tmp_db):
-    from db.watchlist import WatchlistEntry, add_entry, list_entries
-
-    u = _usuario("u")
-    entry = WatchlistEntry(user_id=u, cpv_prefix="72")
-    add_entry(entry)
-    add_entry(entry)
-    assert len(list_entries(u)) == 1
 
 
 def test_matches_licitacion_cpv_prefix():
@@ -145,24 +101,3 @@ def test_watchlist_matching_with_categorical_columns():
     matches = df[combined_mask]
     assert len(matches) == 1
     assert matches.iloc[0]["cpv"] == "72000000"
-
-
-def test_remove_entry_no_borra_la_entrada_de_otro_usuario(tmp_db):
-    """IDOR cerrado: un id adivinado no alcanza para borrar lo ajeno.
-
-    Antes ``remove_entry`` hacía ``DELETE ... WHERE id = %s`` sin predicado de
-    dueño; estaba allowlisted en ``tests/test_user_key_sql_isolation.py`` como
-    hueco pendiente porque ninguna ruta lo llamaba todavía.
-    """
-    from db.watchlist import WatchlistEntry, add_entry, list_entries, remove_entry
-
-    alice = _usuario("alice")
-    mallory = _usuario("mallory")
-    add_entry(WatchlistEntry(user_id=alice, cpv_prefix="72", keyword="sap"))
-    entry_id = int(list_entries(alice)[0]["id"])
-
-    assert remove_entry(entry_id, mallory) is False
-    assert len(list_entries(alice)) == 1
-
-    assert remove_entry(entry_id, alice) is True
-    assert list_entries(alice) == []

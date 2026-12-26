@@ -88,10 +88,6 @@ def _fake_stream(*_args, **_kwargs) -> Iterator[str]:
     yield " con datos."
 
 
-def _empty_docs_retrieve(*_args, **_kwargs):
-    return []
-
-
 def _one_doc_retrieve(*_args, **_kwargs):
     return [
         {

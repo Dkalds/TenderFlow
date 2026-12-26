@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -38,7 +38,6 @@ class RunMetrics:
     errores_parseo: int = 0
     errores_descarga: int = 0
     notas: str = ""
-    extras: dict[str, object] = field(default_factory=dict)
 
 
 @contextmanager
@@ -72,10 +71,6 @@ def record_run(run_id: str) -> Iterator[RunMetrics]:
             errores_descarga=m.errores_descarga,
             notas=m.notas,
         )
-
-
-def to_dict(m: RunMetrics) -> dict[str, object]:
-    return asdict(m)
 
 
 def load_runs(limit: int = 200) -> list[dict[str, Any]]:

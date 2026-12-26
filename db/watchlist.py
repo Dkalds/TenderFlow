@@ -1,104 +1,21 @@
-"""CRUD ligero sobre ``watchlist_cpv`` para alertas personalizadas por usuario.
+"""Lectura y matching de ``watchlist_cpv`` para las alertas por CPV.
 
-Desde v181 (ADR-030 fase 3) el usuario se identifica por ``user_id``. La fila
-es suya por ese id o, si el backfill no pudo resolverlo, por la clave legada
-que ``clave_legada_de_usuario(user_id)`` calcula en la base con su correo
-actual: ningún llamador conoce ya la clave. Es lo que hace que cambiar de
-correo no pierda la watchlist. La columna ``user_key`` se sigue escribiendo
-(opaca, hash del correo: no almacenamos PII directa); retirarla va por RFC.
+Ningún endpoint escribe la tabla: aquí están las lecturas del job de instancia
+y del despachador, la marca de última notificación y el matching. Desde v181
+(ADR-030 fase 3) la fila es de un ``user_id`` o, si el backfill no pudo
+resolverlo, de la clave legada ``user_key`` (opaca, hash del correo: no
+almacenamos PII directa); retirar esa columna va por RFC.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import Any
 
-from db.database import connect, connect_read, now_utc_iso
+from db.database import connect
 from shared.types import JsonDict
 
-#: Predicado de identidad. Parámetros: ``(user_id, user_id)``. Una fila con OTRO
-#: id y la misma clave no es tuya; ver ``db/repositories/watchlist.py``.
-_IDENT = "(user_id = %s OR (user_id IS NULL AND user_key = clave_legada_de_usuario(%s)))"
-
-
-@dataclass
-class WatchlistEntry:
-    user_id: int
-    cpv_prefix: str
-    keyword: str | None = None
-    min_importe: float | None = None
-    ccaa: str | None = None
-    email: str | None = None
-    frequency: str = "daily"  # 'immediate' | 'daily' | 'weekly'
-    organization_id: int | None = None
-    visibility: str = "private"
-
-
-def add_entry(entry: WatchlistEntry) -> None:
-    # SQLite considera que dos NULL son distintos a efectos de UNIQUE, así que
-    # la deduplicación por constraint no funciona cuando hay campos nulos.
-    # Hacemos un SELECT explícito usando COALESCE para tratar NULL == NULL.
-    # La identidad del SELECT incluye la clave legada: tras un cambio de correo,
-    # la misma entrada bajo la clave antigua sigue contando como «ya existe».
-    with connect() as c:
-        cur = c.execute(
-            "SELECT id FROM watchlist_cpv WHERE "
-            f"{_IDENT} AND cpv_prefix = %s "
-            "AND COALESCE(keyword,'') = COALESCE(%s, '') "
-            "AND COALESCE(ccaa,'') = COALESCE(%s, '') "
-            "AND COALESCE(min_importe, -1) = COALESCE(%s, -1) "
-            "LIMIT 1",
-            (
-                entry.user_id,
-                entry.user_id,
-                entry.cpv_prefix,
-                entry.keyword,
-                entry.ccaa,
-                entry.min_importe,
-            ),
-        )
-        if cur.fetchone() is not None:
-            return
-        c.execute(
-            "INSERT INTO watchlist_cpv "
-            "(user_key, cpv_prefix, keyword, min_importe, ccaa, email, user_id, "
-            " frequency, created_at, organization_id, visibility) "
-            "VALUES (clave_legada_de_usuario(%s), %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (
-                entry.user_id,
-                entry.cpv_prefix,
-                entry.keyword,
-                entry.min_importe,
-                entry.ccaa,
-                entry.email,
-                entry.user_id,
-                entry.frequency,
-                now_utc_iso(),
-                entry.organization_id,
-                entry.visibility,
-            ),
-        )
-
-
-def remove_entry(entry_id: int, user_id: int) -> bool:
-    """Elimina una entrada propia. ``True`` si borró algo.
-
-    ``user_id`` no es opcional a propósito: sin él, un ``id`` adivinado
-    borraría la entrada de cualquier otro usuario. La ruta que llame puede
-    validar propiedad por su cuenta, pero el repositorio no delega esa
-    comprobación — es la clase de IDOR latente que
-    ``tests/test_user_key_sql_isolation.py`` audita.
-    """
-    with connect() as c:
-        cur = c.execute(
-            f"DELETE FROM watchlist_cpv WHERE id = %s AND {_IDENT}",
-            (entry_id, user_id, user_id),
-        )
-        return bool(cur.rowcount > 0)
-
-
-#: Columnas que ``list_entries`` y ``list_entries_por_clave`` devuelven.
+#: Columnas que ``list_entries_por_clave`` devuelve.
 _COLS_PROPIAS = (
     "id, cpv_prefix, keyword, min_importe, ccaa, email, "
     "created_at, last_notified_at, user_id, "
@@ -112,8 +29,7 @@ def list_entries_por_clave(user_key: str) -> list[JsonDict]:
     Solo para el job de alertas de instancia (``scheduler/watchlist_alerts.py``),
     que corre sin sesión ni ``user_id``: su dueño es la clave de
     ``shared.user_key.user_key()`` (una sola persona, derivada de la
-    configuración local) y no pertenece a ninguna fila de ``users``. Cualquier
-    otro llamador tiene un ``user_id`` y usa :func:`list_entries`.
+    configuración local) y no pertenece a ninguna fila de ``users``.
     """
     with connect() as c:
         cur = c.execute(
@@ -121,31 +37,6 @@ def list_entries_por_clave(user_key: str) -> list[JsonDict]:
             "ORDER BY created_at DESC",
             (user_key,),
         )
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
-
-
-def list_entries(
-    user_id: int,
-    *,
-    organization_id: int | None = None,
-) -> list[dict[str, Any]]:
-    with connect_read() as c:
-        if organization_id is not None:
-            cur = c.execute(
-                f"SELECT {_COLS_PROPIAS}, organization_id, visibility "
-                "FROM watchlist_cpv WHERE organization_id = %s "
-                f"AND (visibility = 'organization' OR {_IDENT}) "
-                "ORDER BY created_at DESC",
-                (organization_id, user_id, user_id),
-            )
-        else:
-            cur = c.execute(
-                f"SELECT {_COLS_PROPIAS} "
-                f"FROM watchlist_cpv WHERE {_IDENT} "
-                "ORDER BY created_at DESC",
-                (user_id, user_id),
-            )
         cols = [d[0] for d in cur.description]
         return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
 

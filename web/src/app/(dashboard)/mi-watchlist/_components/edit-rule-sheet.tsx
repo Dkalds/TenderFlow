@@ -70,7 +70,7 @@ export function EditRuleSheet({
     Object.entries(errors).map(([campo, error]) => [campo, error?.message]),
   );
   const previewMut = usePreviewRegla();
-  // La abre un estado de la página y no un `SheetTrigger`: Radix no sabe a quién
+  // La abre un estado de la página y no un disparador: Radix no sabe a quién
   // devolver el foco al cerrar y lo dejaba en `body`. Vuelve al botón «Editar».
   const [abridor] = useState(() => document.activeElement);
 

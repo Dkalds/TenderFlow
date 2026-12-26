@@ -88,12 +88,9 @@ def resolve(db):
 
 def test_market_aggregates_exclude_watched_company_awards_universe(db):
     """El namespace de observación NIF no duplica el corpus tecnológico."""
+    from db.repositories.mercado import cuota_mercado
     from services.competitive.bajas import bajas_agregadas
-    from services.competitive.mercado import (
-        cuota_mercado,
-        listar_adjudicaciones_empresa,
-        metric_scope,
-    )
+    from services.competitive.mercado import listar_adjudicaciones_empresa, metric_scope
 
     insert_contract(db, "TECH-ONE", "Tecnológica S.L.", adjudicado=100.0)
     insert_contract(
@@ -363,6 +360,34 @@ def test_perfil_empresa_por_anio_traza_la_trayectoria(db):
     assert serie == [(2023, 1), (2024, 3)]  # orden cronológico, sin años nulos
 
 
+def test_perfil_empresa_con_un_anio_imposible_responde_sin_esa_fecha(db):
+    """PLACSP publicó una adjudicación con año «0025» y el perfil daba 500.
+
+    El contrato sigue contando en los totales; solo se ignora su fecha.
+    """
+    from db.database import connect_read
+    from services.competitive.mercado import perfil_empresa
+    from shared.dto import CompetitiveCompanyProfileDTO
+
+    insert_contract(db, "I-1", "Prórroga SL", nif="B12121224", fecha_adjudicacion="0025-07-18")
+    insert_contract(db, "I-2", "Prórroga SL", nif="B12121224", fecha_adjudicacion="2024-07-01")
+    resolve(db)
+
+    with connect_read() as c:
+        empresa_id = c.execute(
+            "SELECT empresa_id FROM empresas WHERE nif_canonico = 'B12121224'"
+        ).fetchone()[0]
+
+    perfil = perfil_empresa(empresa_id)
+    perfil.pop("_exists")
+    dto = CompetitiveCompanyProfileDTO.model_validate(perfil)  # lo que valida la ruta
+
+    assert [(a.anio, a.contratos) for a in dto.por_anio] == [(2024, 1)]
+    assert dto.totales.contratos == dto.actividad_historica.contratos == 2
+    assert dto.totales.primera_adjudicacion == "2024-07-01"
+    assert dto.actividad_historica.primera_adjudicacion == "2024-07-01"
+
+
 def test_resumen_renovaciones_agrega_por_empresa(db):
     from services.competitive.renovaciones import resumen_renovaciones
 
@@ -576,7 +601,7 @@ def test_bajas_sin_lote_sigue_usando_presupuesto_del_expediente(db):
 
 
 def test_cuota_mercado_suma_100(db):
-    from services.competitive.mercado import cuota_mercado
+    from db.repositories.mercado import cuota_mercado
 
     insert_contract(db, "M-01", "Big Corp", nif="B55555551", adjudicado=750000)
     insert_contract(db, "M-02", "Small SL", nif="B66666660", adjudicado=250000)
@@ -805,7 +830,7 @@ def test_alcance_de_mercado_encuentra_los_multi_tecnologia(db):
 
 
 def test_hhi_monopolio_es_10000(db):
-    from services.competitive.mercado import concentracion_hhi
+    from db.repositories.mercado import concentracion_hhi
 
     for i in range(5):
         insert_contract(db, f"M-1{i}", "Monopolist SA", nif="B77777779", cpv="48000000")

@@ -285,12 +285,6 @@ export interface ChatThreadProps {
   error: Error | null;
   className?: string;
   /**
-   * True cuando este hilo pidió contexto de una licitación concreta
-   * (`idExterno`): habilita el aviso de fallback si la respuesta salió del
-   * resto de licitaciones en su lugar.
-   */
-  expectLicitacionContext?: boolean;
-  /**
    * «Regenerar» de un turno de resumen: rehace el de ese índice ignorando el
    * caché del servidor. Sin él, el resumen no ofrece regenerarse. Tiene que
    * ser estable: los turnos van memorizados.
@@ -322,7 +316,6 @@ interface TurnoAsistenteProps {
   /** La pregunta que lo originó: la hashea el voto de los pulgares. */
   pregunta: string | undefined;
   fase: FaseTurno;
-  expectLicitacionContext?: boolean;
   onRegenerarResumen?: (indice: number) => void;
 }
 
@@ -338,14 +331,12 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
   indice,
   pregunta,
   fase,
-  expectLicitacionContext,
   onRegenerarResumen,
 }: TurnoAsistenteProps) {
   const esResumen = turno.modo === "resumen";
-  // El hilo entero es de un expediente (la ficha), o este turno se pidió sobre
-  // uno concreto (el Investigador, donde el alcance cambia de un turno a otro).
-  // Con varios pedidos, lo que faltó lo dice `ComparacionNotice`.
-  const esperaExpediente = expectLicitacionContext || turno.expedientesPedidos?.length === 1;
+  // Este turno se pidió sobre un expediente concreto: el alcance cambia de un
+  // turno a otro. Con varios pedidos, lo que faltó lo dice `ComparacionNotice`.
+  const esperaExpediente = turno.expedientesPedidos?.length === 1;
   return (
     <div className="text-tf-body">
       {esResumen && turno.resumenMeta && !turno.resumenMeta.has_pliego_text ? (
@@ -430,7 +421,6 @@ export function ChatThread({
   loading,
   error,
   className,
-  expectLicitacionContext,
   onRegenerarResumen,
 }: ChatThreadProps) {
   const bottomRef = React.useRef<HTMLDivElement>(null);
@@ -484,7 +474,6 @@ export function ChatThread({
             turno={m}
             pregunta={messages[i - 1]?.content}
             fase={i === messages.length - 1 ? faseUltimo : "terminado"}
-            expectLicitacionContext={expectLicitacionContext}
             onRegenerarResumen={onRegenerarResumen}
           />
         );

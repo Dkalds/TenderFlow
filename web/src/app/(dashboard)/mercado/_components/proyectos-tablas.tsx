@@ -27,10 +27,10 @@ import { cn, formatCurrency, formatNumber } from "@/lib/utils";
 import type { Schemas } from "@/lib/api-types";
 import type { FilaCategoria, TipoProyectoRow } from "../_hooks/use-proyectos-modulos-view";
 
-function FilasCargando({ rows = 5 }: { rows?: number }) {
+function FilasCargando() {
   return (
     <div className="space-y-2">
-      {Array.from({ length: rows }).map((_, i) => (
+      {Array.from({ length: 5 }).map((_, i) => (
         <Skeleton key={i} className="h-9 w-full" />
       ))}
     </div>

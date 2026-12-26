@@ -3,8 +3,6 @@ meta/filters, licitaciones/search, webhooks PATCH/ping/deliveries."""
 
 from __future__ import annotations
 
-from typing import ClassVar
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -35,14 +33,6 @@ def admin_auth(api_db) -> dict[str, str]:
 
 class TestWebhookSSRFValidation:
     """Los URLs privados/localhost deben rechazarse con 422."""
-
-    _SSRF_URLS: ClassVar[list[str]] = [
-        "http://127.0.0.1/steal-secrets",
-        "http://localhost/steal-secrets",
-        "http://192.168.1.1/internal",
-        "http://10.0.0.1/internal",
-        "http://169.254.169.254/latest/meta-data",  # AWS metadata
-    ]
 
     def test_reject_localhost(self, client, admin_auth):
         resp = client.post(

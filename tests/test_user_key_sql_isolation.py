@@ -492,9 +492,7 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
     }
 )
 
-# Vaciado: ``remove_entry`` de ``db/watchlist.py`` ya exige el dueño y lo lleva
-# en su predicado. Era un IDOR latente —sin caller HTTP, pero a un endpoint de
-# distancia— y el grupo no admite entradas nuevas: un hueco de aislamiento se
+# Vacío, y el grupo no admite entradas nuevas: un hueco de aislamiento se
 # corrige, no se documenta.
 _KNOWN_GAPS_PENDING_FIX: frozenset[str] = frozenset()
 

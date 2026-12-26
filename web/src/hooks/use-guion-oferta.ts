@@ -3,11 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
 import { apiMutate, fetchBlobWithAuth } from "@/lib/api-client";
-import type { GuionCriterio, GuionOferta, PuntoGuion } from "@/lib/api-types";
+import type { GuionOferta } from "@/lib/api-types";
 import { registrarEvento, tramoDeCriterios } from "@/lib/analytics";
 import { guionKeys } from "@/lib/query-keys";
 
-export type { GuionCriterio, GuionOferta, PuntoGuion };
+export type { GuionOferta };
 
 /**
  * F2.6 — guion de la oferta técnica por criterio (D33: esquema, no prosa).

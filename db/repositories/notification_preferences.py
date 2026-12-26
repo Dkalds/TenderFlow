@@ -15,9 +15,6 @@ from typing import Any
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
-from observability.logging import get_logger
-
-log = get_logger(__name__)
 
 #: Vocabulario cerrado, espejo del `CHECK` de `v118`.
 FRECUENCIAS = ("immediate", "daily", "off")
@@ -166,22 +163,10 @@ def _validar(canal: str, frecuencia: str) -> None:
         raise ValueError(f"canal inválido: {canal!r} (válidos: {CANALES})")
 
 
-def guardar(
-    user_id: int,
-    *,
-    tipo: str,
-    canal: str,
-    frecuencia: str,
-    organization_id: int | None = None,
-) -> None:
-    """Fija una preferencia. Idempotente por `(usuario, org, tipo, canal)`."""
-    guardar_varias(user_id, [(tipo, canal, frecuencia, organization_id)])
-
-
 def guardar_varias(user_id: int, preferencias: Sequence[tuple[str, str, str, int | None]]) -> None:
     """Fija varias preferencias ``(tipo, canal, frecuencia, organization_id)`` de golpe.
 
-    Todas o ninguna: se validan antes de escribir y van en una transacción. El
+    Idempotente por `(usuario, org, tipo, canal)`. Todas o ninguna: se validan antes de escribir y van en una transacción. El
     `PUT` de Ajustes las guardaba de una en una —hasta 24 transacciones— y una
     inválida a mitad dejaba guardadas las anteriores.
     """

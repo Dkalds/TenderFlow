@@ -108,7 +108,7 @@ variable a `''` (a lo que vuelve un GUC placeholder al cerrar la transacción
 en la que se fijó), se ve todo. El `NULLIF` va dentro del cast porque el orden
 de evaluación de `OR` no está garantizado y `''::integer` revienta. El segundo
 término conserva visibles las filas legadas sin organización que
-`db/tenancy_backfill.py` inventaría.
+`OrganizationRepository.scope_coverage` cuenta.
 
 Quedan fuera `organizations`, `organization_memberships` y
 `organization_invitations` (resolver una membresía exige verlas todas),

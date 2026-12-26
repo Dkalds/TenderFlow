@@ -113,7 +113,7 @@ export interface AlertaDeBusqueda {
  * Reutiliza el `?prefill=` que ya usa la paleta («Crear regla con estos
  * filtros»): mismas claves, mismo formulario, y la vista previa de cuánto
  * avisaría antes de guardar nada. El texto casa igual que aquí —mismo criterio
- * en la base—, así que la alerta trae lo que esta lista enseña.
+ * en la base—, así que la alerta trae lo que esta lista enseña y sigue a tiempo.
  *
  * Una regla guarda una comunidad, una tecnología, un órgano y un
  * procedimiento, y no sabe de provincia, importe máximo ni ventana de cierre.

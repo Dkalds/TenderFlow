@@ -64,9 +64,7 @@ export function alcanceDelCorpus({ ccaa, tecnologia, fecha_desde, fecha_hasta }:
 }
 
 /** Lo que se pidió al abrir; el panel lo atiende una vez (`clave`). */
-export type PedidoAsistente =
-  | { tipo: "pregunta"; texto: string; nueva: boolean; clave: number }
-  | { tipo: "resumen"; clave: number };
+export type PedidoAsistente = { texto: string; nueva: boolean; clave: number };
 
 export interface AbrirAsistente {
   /** Ausente: se queda el que había (volver a la conversación). */
@@ -75,8 +73,6 @@ export interface AbrirAsistente {
   pregunta?: string;
   /** Con `pregunta`: en una conversación nueva. */
   nueva?: boolean;
-  /** Resumir el expediente del contexto (solo con uno). */
-  resumir?: boolean;
 }
 
 interface EstadoAsistente {
@@ -85,7 +81,6 @@ interface EstadoAsistente {
   opciones: OpcionesAsistente;
   pedido: PedidoAsistente | null;
   abrir: (args?: AbrirAsistente) => void;
-  cerrar: () => void;
   setAbierto: (abierto: boolean) => void;
   /** Marca o desmarca un expediente; `false` si no cabe. */
   alternarExpediente: (expediente: ExpedienteContexto, origen: OrigenContexto) => boolean;
@@ -114,15 +109,13 @@ export const useAsistente = create<EstadoAsistente>((set, get) => ({
   opciones: {},
   pedido: null,
 
-  abrir: ({ contexto, opciones, pregunta, nueva = false, resumir = false } = {}) => {
+  abrir: ({ contexto, opciones, pregunta, nueva = false } = {}) => {
     const siguiente = contexto
       ? { ...contexto, expedientes: contexto.expedientes.slice(0, MAX_EXPEDIENTES_ASISTENTE) }
       : get().contexto;
     let pedido = get().pedido;
     if (pregunta?.trim()) {
-      pedido = { tipo: "pregunta", texto: pregunta.trim(), nueva, clave: ++ultimaClave };
-    } else if (resumir && siguiente.expedientes.length === 1) {
-      pedido = { tipo: "resumen", clave: ++ultimaClave };
+      pedido = { texto: pregunta.trim(), nueva, clave: ++ultimaClave };
     }
     // El asistente y la paleta no conviven: abrirlo desde ella la cierra.
     useUiStore.getState().setCommandOpen(false);
@@ -136,7 +129,6 @@ export const useAsistente = create<EstadoAsistente>((set, get) => ({
     });
   },
 
-  cerrar: () => set({ abierto: false }),
   setAbierto: (abierto) => set({ abierto }),
 
   alternarExpediente: (expediente, origen) => {

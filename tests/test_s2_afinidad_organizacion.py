@@ -260,9 +260,8 @@ def test_afinidad_origen_no_marca_el_score_como_degradado(
 ) -> None:
     """`afinidad_origen` es aditivo: describe, no denuncia.
 
-    ``degradado`` gobierna el aviso del Radar. Si `ninguno` contase como
-    avería, cualquier instalación sin perfiles ni capacidad enseñaría un aviso
-    permanente por algo que no está roto.
+    `ninguno` no es una avería: una instalación sin perfiles ni capacidad no
+    tiene nada roto, y las señales que sí denuncian un fallo siguen en ``ok``.
     """
     salud = sc_mod.ScoringSignalsHealth(
         competencia="ok",
@@ -271,7 +270,7 @@ def test_afinidad_origen_no_marca_el_score_como_degradado(
         afinidad_metodo="unavailable",
         afinidad_origen="ninguno",
     )
-    assert salud.degradado is False
+    assert (salud.perfil, salud.senal_tecnica, salud.anulacion_organo) == ("ok", "ok", "ok")
     # Y el campo tiene default, así que un cliente que no lo conoce no rompe.
     sin_campo = sc_mod.ScoringSignalsHealth(
         competencia="ok",

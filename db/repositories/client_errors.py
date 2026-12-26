@@ -130,13 +130,3 @@ def activos_desde(
     for fila in filas:
         del fila["total"]
     return total, filas
-
-
-def purgar(*, antes_de: str) -> int:
-    """Borra los errores cuya última ocurrencia es anterior a *antes_de*.
-
-    Lo llama `retention_cleanup` con el plazo de `RETENTION_CLIENT_ERRORS_DAYS`.
-    """
-    with connect() as c:
-        cur = c.execute("DELETE FROM client_errors WHERE ultima_vez < %s", (antes_de,))
-        return int(getattr(cur, "rowcount", 0) or 0)

@@ -153,10 +153,6 @@ class RedisCircuitBreaker:
         self._saltar_hasta: float = 0.0
         self._lock = threading.Lock()
 
-    @property
-    def cooldown_s(self) -> float:
-        return self._cooldown_s
-
     def esta_activo(self) -> bool:
         return time.monotonic() >= self._saltar_hasta
 
@@ -179,7 +175,3 @@ class RedisCircuitBreaker:
         if recuperado:
             log.info("redis_circuit_breaker_recuperado", componente=self._componente)
         return recuperado
-
-    def reset(self) -> None:
-        with self._lock:
-            self._saltar_hasta = 0.0

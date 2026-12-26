@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   GLOSARIO,
-  estadosSinGlosario,
   glosario,
 } from "@/lib/glosario";
 import { ESTADO_LABELS } from "@/lib/estados";
@@ -10,7 +9,7 @@ describe("glosario", () => {
   it("explica todos los estados que la consola sabe etiquetar", () => {
     // Criterio de aceptación de F1.8. Un estado nuevo en `estados.ts` sin
     // definición falla aquí, que es el único sitio donde el fallo es barato.
-    expect(estadosSinGlosario()).toEqual([]);
+    expect(Object.keys(ESTADO_LABELS).filter((codigo) => !(codigo in GLOSARIO))).toEqual([]);
   });
 
   it("cubre el vocabulario que el plan enumera", () => {

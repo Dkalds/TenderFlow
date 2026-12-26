@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import sentry_sdk
 
@@ -172,31 +172,6 @@ class TestSentry:
         miga_redis = {"type": "redis", "category": "redis", "data": {"redis.key": "rl:1.2.3.4"}}
         assert self._mod._limpiar_miga(miga_redis, {}) is None
         assert self._mod._limpiar_miga({"category": "query", "message": "SELECT 1"}, {}) is None
-
-    def test_set_user_context_no_sdk(self):
-        import builtins
-
-        real_import = builtins.__import__
-
-        def fake_import(name, *args, **kwargs):
-            if "sentry_sdk" in name:
-                raise ImportError
-            return real_import(name, *args, **kwargs)
-
-        with patch("builtins.__import__", side_effect=fake_import):
-            self._mod.set_user_context("hash123")  # should not raise
-
-    def test_set_user_context_with_sdk(self):
-        mock_sdk = MagicMock()
-        with patch.dict("sys.modules", {"sentry_sdk": mock_sdk}):
-            self._mod.set_user_context("hash123", locale="en")
-        mock_sdk.set_user.assert_called_once_with({"id": "hash123", "locale": "en"})
-
-    def test_set_user_context_no_locale(self):
-        mock_sdk = MagicMock()
-        with patch.dict("sys.modules", {"sentry_sdk": mock_sdk}):
-            self._mod.set_user_context("hash456")
-        mock_sdk.set_user.assert_called_once_with({"id": "hash456"})
 
 
 # Una app mínima con los manejadores de error de producción, el SDK real y un

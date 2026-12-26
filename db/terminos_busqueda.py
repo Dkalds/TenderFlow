@@ -250,7 +250,9 @@ def _palabras(texto: str) -> tuple[str, ...]:
     vistos: dict[str, None] = {}
     for bruto in texto.split():
         token = bruto.strip(_BORDES).lower()
-        if len(token) < 2 or (len(token) == 2 and not token.isalnum()):
+        # Una letra suelta acota («lote B», «programación en R»); una cifra suelta
+        # suele ser de la petición («dame 5 licitaciones de…»).
+        if (len(token) < 2 and not token.isalpha()) or (len(token) == 2 and not token.isalnum()):
             continue
         if plegar(token) in _NO_TERMINOS:
             continue
@@ -338,6 +340,7 @@ COLUMNAS_LITERALES = ("titulo", "descripcion", "organo_contratacion", "id_extern
 
 
 _SIGNOS_LITERALES_RE = re.compile(r"[\\%_]")
+_CIFRA_SUELTA_RE = re.compile(r"(?:^|\s)\d(?:\s|$)")
 
 
 def es_literal(frase: str) -> bool:
@@ -367,7 +370,8 @@ def texto_libre_sql(alias: str, frase: str) -> tuple[str, list[object]]:
     opciones = [f"{fold_expr(prefijo + c)} LIKE %s" for c in COLUMNAS_LITERALES]
     params: list[object] = [patron] * len(COLUMNAS_LITERALES)
     terminos = terminos_de(frase)
-    if not (terminos.vacio or es_literal(frase)):
+    # Por palabras se pierde la cifra suelta, y «lote 2» traería todos los lotes.
+    if not (terminos.vacio or es_literal(frase) or _CIFRA_SUELTA_RE.search(frase)):
         condicion, valores = casa_con_todos_sql(alias, terminos)
         opciones.append(condicion)
         params += valores

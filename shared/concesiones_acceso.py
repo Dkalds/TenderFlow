@@ -1,10 +1,9 @@
 """Qué concesión dinámica de acceso OAuth se puede escribir (RFC 242).
 
-El criterio lo consultan dos capas: ``db/access_grants.py``, que lo aplica en
-las dos funciones que escriben para que ningún llamador pueda saltárselo, y
-``services/access_grants.py``, que lo publica junto a la regla de quién puede
-entrar. La persistencia no puede importar de la capa de dominio (AGENTS.md §2),
-así que la pieza que ambas comparten baja aquí. Solo biblioteca estándar.
+El criterio lo aplica ``db/access_grants.py`` en las dos funciones que escriben,
+para que ningún llamador pueda saltárselo. La persistencia no puede importar de
+la capa de dominio (AGENTS.md §2), así que la regla vive aquí y no en
+``services/access_grants.py``. Solo biblioteca estándar.
 
 Hoy la regla es una: el dominio de un proveedor de correo público no se concede
 como dominio. El formulario de solicitud es público y anónimo

@@ -35,7 +35,6 @@ from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.idempotency import cached_response, store_response
 from db.idempotency import scope as idem_scope
-from db.repositories.adjudicaciones import AdjudicacionRepository
 from db.repositories.mercado import concentracion_hhi, cuota_mercado
 from db.repositories.renovaciones import HORIZONTE_RENOVACIONES_MAX_MESES, proximas_renovaciones
 from db.watchlist_empresas import (
@@ -80,8 +79,6 @@ router = APIRouter(
     tags=["competitive"],
     dependencies=[Depends(techo_sentencia_analitica)],
 )
-
-_adj_repo = AdjudicacionRepository()
 
 
 def _split_filter(value: str | None) -> list[str] | None:

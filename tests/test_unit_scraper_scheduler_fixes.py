@@ -417,7 +417,7 @@ def test_retry_failed_extractions_no_sufre_inanicion_tras_filas_en_backoff(
     monkeypatch.setattr(
         dlq_retry,
         "dispatch_retry",
-        lambda fuente, _scope, _run_id: despachadas.append(fuente) or True,
+        lambda fuente, _scope: despachadas.append(fuente) or True,
     )
     monkeypatch.setattr(dlq_retry, "get_failure", lambda _fid: None)
     monkeypatch.setattr(dlq_retry, "mark_resolved", lambda fid: resueltas.append(fid))

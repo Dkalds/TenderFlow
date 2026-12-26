@@ -694,7 +694,7 @@ def test_upsert_with_history_inserts(db):
     lic = make_licitacion()
     result = upsert_licitaciones_with_history([lic], source="test")
     assert lic.id_externo in result.inserted
-    assert result.nuevas == 1
+    assert len(result.inserted) == 1
 
 
 def test_upsert_with_history_tracks_changes(db):
@@ -734,8 +734,9 @@ def test_upsert_result_properties(db):
 
     lics = [make_licitacion(id_externo=f"H-{i}", titulo=f"T{i}") for i in range(3)]
     result = upsert_licitaciones_with_history(lics, source="test")
-    assert result.nuevas == 3
-    assert result.actualizadas == 0
+    assert len(result.inserted) == 3
+    assert result.modified == []
+    assert result.unchanged == []
 
 
 # ---------------------------------------------------------------------------
@@ -963,8 +964,6 @@ def test_upsert_result_merge():
     assert a.inserted == ["A", "D"]
     assert a.modified == ["B"]
     assert a.unchanged == ["C", "E", "F"]
-    assert a.nuevas == 2
-    assert a.actualizadas == 4
 
 
 def test_upsert_with_history_chunking(db):
@@ -975,9 +974,9 @@ def test_upsert_with_history_chunking(db):
     result = upsert_licitaciones_with_history(lics, source="test", chunk_size=3)
 
     # 7 items con chunk_size=3 → 3 chunks (3+3+1)
-    assert result.nuevas == 7
     assert len(result.inserted) == 7
-    assert result.actualizadas == 0
+    assert result.modified == []
+    assert result.unchanged == []
 
 
 def test_upsert_with_history_chunking_idempotent(db):
@@ -989,7 +988,7 @@ def test_upsert_with_history_chunking_idempotent(db):
     upsert_licitaciones_with_history(lics, source="first", chunk_size=2)
     result = upsert_licitaciones_with_history(lics, source="second", chunk_size=2)
 
-    assert result.nuevas == 0
+    assert result.inserted == []
     assert len(result.unchanged) == 5
 
     with connect() as c:

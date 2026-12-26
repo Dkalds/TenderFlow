@@ -161,33 +161,6 @@ def _to_repo_filters(filters: OrganoDetailFilters) -> LicitacionesFilters:
     )
 
 
-def _lead_time_median(adj_df: pd.DataFrame) -> float | None:
-    """Mediana de días entre publicación y adjudicación.
-
-    **Referencia de semántica**, no el camino de producción: desde C3.2 el
-    drill-down la pide agregada en SQL
-    (``AdjudicacionRepository.lead_time_mediano_por_organo``), y
-    ``tests/test_organo_detail_sql_paridad.py`` compara las dos sobre la misma
-    muestra. Se conserva porque es la definición legible de lo que el SQL
-    tiene que devolver.
-
-    Espera un DataFrame de adjudicaciones con columnas ``fecha_publicacion``
-    (de la licitación asociada) y ``fecha_adjudicacion``. Solo cuenta diferencias
-    positivas. Devuelve ``None`` si no hay pares válidos.
-    """
-    if adj_df.empty:
-        return None
-    if "fecha_publicacion" not in adj_df.columns or "fecha_adjudicacion" not in adj_df.columns:
-        return None
-    fp = pd.to_datetime(adj_df["fecha_publicacion"], errors="coerce", utc=True)
-    fa = pd.to_datetime(adj_df["fecha_adjudicacion"], errors="coerce", utc=True)
-    diff = (fa - fp).dt.days
-    valid = diff[diff > 0]
-    if valid.empty:
-        return None
-    return float(valid.median())
-
-
 def _numero(valor: object) -> float | None:
     """``float`` de un importe, o ``None`` si falta o no es numérico (``to_numeric`` coerce)."""
     if valor is None:

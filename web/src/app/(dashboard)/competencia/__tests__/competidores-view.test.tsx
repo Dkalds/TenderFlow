@@ -48,7 +48,6 @@ vi.mock("@/components/export-popover", () => ({ ExportPopover: () => null }));
 // El mapa es recharts: en jsdom solo añade ruido y tiempo. Las empresas se
 // abren desde el ranking, que tiene un botón real por fila.
 vi.mock("@/components/charts/competitors-charts", () => ({
-  ALTO_MAPA_COMPETIDORES: 380,
   CompetidoresMapaChart: () => null,
 }));
 

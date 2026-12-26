@@ -55,8 +55,6 @@ _LECTURAS: list[tuple[str, str, Callable[[Any], Any]]] = [
     ("db.dlq", "get_failure", lambda f: f(1)),
     ("db.dlq", "unresolved_summary", lambda f: f()),
     ("db.dlq", "unresolved_error_summary", lambda f: f()),
-    ("db.watchlist", "list_entries", lambda f: f(7)),
-    ("db.watchlist", "list_entries", lambda f: f(7, organization_id=3)),
     ("db.saved_filters", "list_own_saved_filters", lambda f: f(user_id=7)),
 ]
 

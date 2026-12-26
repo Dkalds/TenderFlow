@@ -91,6 +91,7 @@ def _completos(resultado: Resultado) -> list[str]:
 
 
 _CON_TODO = {"SAP-JUNTAS", "SAP-SEPARADAS", "SAP-ORGANO", "ADJUDICADA"}
+_A_TIEMPO = {"SAP-JUNTAS", "SAP-ORGANO"}
 
 
 class TestUnSoloCriterio:
@@ -106,15 +107,23 @@ class TestUnSoloCriterio:
         listado, total = LicitacionRepository().list_paginated(FiltrosLicitacion(q=frase))
 
         assert set(_completos(resultado)) == _CON_TODO
-        assert {str(m["id_externo"]) for m in list_matches(regla)} == _CON_TODO
         assert {str(f["id_externo"]) for f in listado} == _CON_TODO
+        # La alerta casa las mismas y calla las que ya no están a tiempo (#908).
+        assert {str(m["id_externo"]) for m in list_matches(regla)} == _A_TIEMPO
+        assert count_matches(regla) == len(_A_TIEMPO)
         assert (
             resultado.total
-            == count_matches(regla)
             == total
             == repo.resumen_de_coincidencias(consulta.terminos_de_busqueda, ambito)["total"]
             == 4
         )
+
+    @pytest.mark.parametrize("frase", ["sap b", "sap 2"])
+    def test_un_caracter_suelto_no_ensancha_el_listado(self, corpus, frase):
+        from db.repositories.licitaciones import LicitacionRepository
+        from shared.dto import FiltrosLicitacion
+
+        assert LicitacionRepository().list_paginated(FiltrosLicitacion(q=frase))[1] == 0
 
     @pytest.mark.parametrize("keyword", ["erp", "cuerp"])
     def test_el_organo_casa_por_palabra_entera(self, corpus, keyword):

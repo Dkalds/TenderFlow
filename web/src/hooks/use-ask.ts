@@ -20,7 +20,7 @@ import { useActiveOrganizationId } from "@/hooks/use-organization";
 /**
  * Available LLM models for the copilot (shared cache key with /investigador).
  *
- * La forma de la respuesta (`AskModelInfo`) sale del esquema: antes se leía
+ * La forma de la respuesta sale del esquema: antes se leía
  * `data.models` sobre un `any`, con una rama que además aceptaba un array
  * pelado que la API nunca ha devuelto.
  *
@@ -94,8 +94,7 @@ export interface SendOptions {
   /** Filtros globales sobre el corpus (CCAA, tecnología, rango de publicación). */
   extras?: OpcionesCorpus;
   /**
-   * Expedientes de **esta** pregunta; manda sobre los del hook. Una lista vacía
-   * es «sobre todo el corpus», no «los del hook».
+   * Expedientes de **esta** pregunta. Una lista vacía es «sobre todo el corpus».
    */
   idsExternos?: string[];
 }
@@ -123,11 +122,7 @@ export interface UseChatResult {
  * state (never persisted); each `send` posts the previous turns as `messages`
  * so the model keeps the conversation context.
  */
-export function useChat(opts?: { idExterno?: string; idsExternos?: string[] }): UseChatResult {
-  const idExterno = opts?.idExterno;
-  // F2.8: la lista entra en las dependencias como clave estable; un array
-  // nuevo en cada render de la bandeja rehacería `send` sin motivo.
-  const idsClave = (opts?.idsExternos ?? []).join("\0");
+export function useChat(): UseChatResult {
   // El gasto LLM cuenta contra el tope diario de la organización activa (C2.9).
   const organizationId = useActiveOrganizationId();
   const [messages, setMessages] = useState<ChatTurn[]>([]);
@@ -166,11 +161,8 @@ export function useChat(opts?: { idExterno?: string; idsExternos?: string[] }): 
         .slice(-MAX_HISTORY_TURNS)
         .map(({ role, content }) => ({ role, content }));
 
-      const idsDelHook = idsClave ? idsClave.split("\0") : undefined;
-      const idsExternos = sendOpts?.idsExternos ?? idsDelHook;
-      // Solo los que se pidieron **para esta pregunta**. Los del hook describen
-      // el hilo entero, y quien lo monta ya le dice a `ChatThread` qué esperar.
-      const pedidos = sendOpts?.idsExternos ?? [];
+      const idsExternos = sendOpts?.idsExternos;
+      const pedidos = idsExternos ?? [];
 
       setMessages((prev) => [
         ...prev,
@@ -185,7 +177,6 @@ export function useChat(opts?: { idExterno?: string; idsExternos?: string[] }): 
         const result = await streamAsk({
           question: q,
           messages: history,
-          idExterno,
           idsExternos,
           model: sendOpts?.model,
           topK: sendOpts?.topK,
@@ -224,7 +215,7 @@ export function useChat(opts?: { idExterno?: string; idsExternos?: string[] }): 
         }
       }
     },
-    [idExterno, idsClave, organizationId, updateLastAssistant],
+    [organizationId, updateLastAssistant],
   );
 
   const resumir = useCallback(

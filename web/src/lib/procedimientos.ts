@@ -88,9 +88,8 @@ export function glosarioDeCodigo(
     return {
       termino: `Código ${resuelto.codigo}`,
       definicion: `Código de ${NOMBRE_FAMILIA[familia]} que la fuente publicó y todavía no está en el catálogo CODICE que usa TenderFlow. Se muestra tal cual en vez de adivinar su significado.`,
-      ancla: "procedimientos",
     };
   }
   if (!resuelto.descripcion) return undefined;
-  return { termino: resuelto.etiqueta, definicion: resuelto.descripcion, ancla: "procedimientos" };
+  return { termino: resuelto.etiqueta, definicion: resuelto.descripcion };
 }

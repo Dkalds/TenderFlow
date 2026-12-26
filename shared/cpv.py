@@ -1,8 +1,8 @@
 """El segmento CPV-4 de un código CPV, en un solo sitio.
 
-Había siete copias en ``services/``. ``db.sql_fragments.cpv4`` es otra cosa a
-propósito: gemela de ``cpv4_sql``, no hace ``strip`` y devuelve cadena vacía,
-porque decide la clave de duplicados que se publica.
+Había siete copias en ``services/``. ``db.sql_fragments.cpv4_sql`` es otra cosa a
+propósito: no hace ``strip`` (``' 72200000'`` da ``''`` y aquí ``'7220'``) y
+devuelve cadena vacía, porque decide la clave de duplicados que se publica.
 """
 
 from __future__ import annotations

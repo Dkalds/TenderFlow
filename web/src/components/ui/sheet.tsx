@@ -6,8 +6,6 @@ import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const Sheet = DialogPrimitive.Root
-const SheetTrigger = DialogPrimitive.Trigger
-const SheetClose = DialogPrimitive.Close
 const SheetPortal = DialogPrimitive.Portal
 
 function SheetOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
@@ -95,4 +93,4 @@ function SheetDescription({ className, ...props }: React.ComponentProps<typeof D
   return <DialogPrimitive.Description className={cn("text-sm text-muted-foreground", className)} {...props} />
 }
 
-export { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetClose }
+export { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription }

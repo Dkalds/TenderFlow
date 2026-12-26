@@ -72,8 +72,6 @@ __all__ = [
     "JSONValue",
     "ResultadoConsulta",
     "cerrar_pool_mcp",
-    "claves_foraneas_de",
-    "columnas_de",
     "comprobar_pool_mcp",
     "ejecutar_select",
     "ejemplo_de",
@@ -1148,22 +1146,6 @@ def _leer(sql: str, params: Sequence[object]) -> list[tuple[object, ...]]:
             return conn.execute(sql, params).fetchall()
     except psycopg.Error as exc:
         raise _traducir(exc) from None
-
-
-def columnas_de(tabla: str) -> list[dict[str, str | bool]]:
-    """Columnas legibles por el rol de ``tabla``: ``nombre``, ``tipo`` y ``nulo``."""
-    return [
-        {"nombre": str(n), "tipo": str(t), "nulo": bool(nulo)}
-        for n, t, nulo in _leer(_SQL_COLUMNAS, (tabla,))
-    ]
-
-
-def claves_foraneas_de(tabla: str) -> list[dict[str, str]]:
-    """Claves foráneas de ``tabla``: ``columna``, ``tabla_destino``, ``columna_destino``."""
-    return [
-        {"columna": str(c), "tabla_destino": str(d), "columna_destino": str(r)}
-        for c, d, r in _leer(_SQL_CLAVES_FORANEAS, (tabla,))
-    ]
 
 
 def filas_aproximadas(tablas: Sequence[str]) -> dict[str, int]:

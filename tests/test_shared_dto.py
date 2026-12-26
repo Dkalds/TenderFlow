@@ -121,13 +121,6 @@ def test_paginated_response_total_desconocido():
     assert resp.total == -1
 
 
-def test_watchlist_entry():
-    from shared.dto import WatchlistEntry
-
-    entry = WatchlistEntry(user_id="user1", licitacion_id="TEST-001")
-    assert entry.licitacion_id == "TEST-001"
-
-
 def test_from_attributes_orm_compat():
     """``from_attributes=True`` permite inicializar desde objetos con atributos.
 

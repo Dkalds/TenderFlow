@@ -28,18 +28,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 export function Pista({
   contenido,
   children,
-  side,
 }: {
   contenido: React.ReactNode
   /** Un único elemento; recibe los manejadores de puntero del disparador. */
   children: React.ReactElement
-  side?: React.ComponentProps<typeof TooltipContent>["side"]
 }) {
   if (contenido == null || contenido === "" || contenido === false) return children
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side} className="max-w-[22rem] text-pretty">
+      <TooltipContent className="max-w-[22rem] text-pretty">
         {contenido}
       </TooltipContent>
     </Tooltip>

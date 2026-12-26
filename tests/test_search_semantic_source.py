@@ -28,7 +28,6 @@ from services.investigador.busqueda import Resultado, combinar
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _INVESTIGADOR = _REPO_ROOT / "web" / "src" / "app" / "(dashboard)" / "investigador"
 _SOURCE_LABEL_TS = _INVESTIGADOR / "_lib" / "source-label.ts"
-_PAGE_TSX = _INVESTIGADOR / "page.tsx"
 
 
 def _codigo_del_investigador() -> str:

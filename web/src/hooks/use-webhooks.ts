@@ -27,7 +27,7 @@ import type {
 import { webhookKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-export type { WebhookCreateResponse, WebhookDelivery, WebhookOut, WebhookPingResult };
+export type { WebhookDelivery, WebhookOut };
 export type WebhookSecretRotated = Schemas["WebhookSecretRotated"];
 
 const WEBHOOKS_KEY = webhookKeys.all;

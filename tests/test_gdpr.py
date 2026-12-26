@@ -36,11 +36,6 @@ def _seed_user_and_key(db_mod, *, user_id: int = 1, key_id: int = 1, key_hash: s
         c.execute(base, vals)
 
 
-def _organizacion_de_pruebas(nombre: str) -> int:
-    """Crea una organización real (con su owner) y devuelve su id."""
-    return _organizacion_y_owner(nombre)[0]
-
-
 def _organizacion_y_owner(nombre: str) -> tuple[int, int]:
     """Crea una organización real y devuelve ``(organization_id, owner_id)``.
 

@@ -32,13 +32,6 @@ from shared.dates import instante_utc
 
 log = get_logger(__name__)
 
-#: Espejo del `CHECK` de v132.
-TIPOS: frozenset[str] = frozenset({"pipeline_semanal"})
-
-#: **0 = lunes**, como `EXTRACT(ISODOW) - 1` y como `datetime.weekday()`. No es
-#: el `DOW` de Postgres (0 = domingo): mezclarlos desplaza el informe seis días.
-DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-
 _COLS = (
     "id, organization_id, tipo, activo, dia_semana, hora_utc, destinatarios_json, "
     "ultimo_envio_at, ultimo_estado, created_at, updated_at"
@@ -117,6 +110,10 @@ def inicio_de_ventana(ahora: datetime, *, dia_semana: int, hora_utc: int) -> dat
     Si todavía no ha llegado esta semana, devuelve la de la **semana pasada**:
     así el llamante compara siempre contra una ventana ya abierta y no tiene
     que distinguir «aún no toca» de «ya se envió».
+
+    ``dia_semana``: **0 = lunes**, como `EXTRACT(ISODOW) - 1` y como
+    `datetime.weekday()`. No es el `DOW` de Postgres (0 = domingo): mezclarlos
+    desplaza el informe seis días.
     """
     candidato = (ahora - timedelta(days=(ahora.weekday() - dia_semana) % 7)).replace(
         hour=hora_utc, minute=0, second=0, microsecond=0

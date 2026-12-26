@@ -37,13 +37,11 @@ export function SelectorOrganos({
   seleccionados,
   onChange,
   cuentaId,
-  etiqueta = "Órganos de contratación",
 }: {
   seleccionados: readonly string[];
   onChange: (siguientes: string[]) => void;
   /** La cuenta que se edita: sus órganos no cuentan como «de otra cuenta». */
   cuentaId?: number;
-  etiqueta?: string;
 }) {
   const [texto, setTexto] = React.useState("");
   const id = React.useId();
@@ -107,7 +105,7 @@ export function SelectorOrganos({
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor={`${id}-campo`} className={ETIQUETA_CAMPO}>
-        {etiqueta}
+        Órganos de contratación
       </label>
 
       {seleccionados.length > 0 && (

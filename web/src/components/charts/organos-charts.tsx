@@ -53,8 +53,6 @@ const MONTH_LABELS = [
 
 /* ── Mapa de compradores ───────────────────────────────────────── */
 
-export { ALTO_MAPA };
-
 const ETIQUETA_CUADRANTE = { fontSize: 11, className: "fill-muted-foreground" } as const;
 
 /**

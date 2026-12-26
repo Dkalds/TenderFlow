@@ -47,9 +47,6 @@ import {
 
 type NivelSegmento = NonNullable<CompetenciaEsperada["rivales"]["nivel"]>;
 
-/** Nivel de los subtítulos: uno por debajo del título del bloque. */
-type Subtitulo = "h4" | "h5";
-
 type Banda = NonNullable<OfertasSegmento["bandas"]>[number]["banda"];
 
 const ETIQUETA_BANDA: Record<Banda, string> = {
@@ -94,12 +91,12 @@ function NombreEmpresa({ nombre, empresaId }: { nombre: string; empresaId: numbe
   );
 }
 
-function Ofertas({ data, Sub }: { data: CompetenciaEsperada; Sub: Subtitulo }) {
+function Ofertas({ data }: { data: CompetenciaEsperada }) {
   const { ofertas, cpv4 } = data;
   const segmento = ofertas.estimacion_nivel === "organo_cpv4" ? ofertas.organo_cpv4 : ofertas.cpv4;
   return (
     <div>
-      <Sub className={ROTULO_DATO}>Cuántos se presentarán</Sub>
+      <h4 className={ROTULO_DATO}>Cuántos se presentarán</h4>
       {ofertas.estimacion == null ? (
         <p className="mt-1 text-tf-meta text-muted-foreground">
           {ofertas.sin_datos ?? "Ningún expediente comparable publica cuántas ofertas recibió."}
@@ -152,11 +149,11 @@ function Ofertas({ data, Sub }: { data: CompetenciaEsperada; Sub: Subtitulo }) {
   );
 }
 
-function Incumbente({ data, Sub }: { data: CompetenciaEsperada; Sub: Subtitulo }) {
+function Incumbente({ data }: { data: CompetenciaEsperada }) {
   const incumbente = data.incumbente;
   return (
     <div>
-      <Sub className={ROTULO_DATO}>Quién lo tiene hoy</Sub>
+      <h4 className={ROTULO_DATO}>Quién lo tiene hoy</h4>
       {incumbente ? (
         <div className="mt-1 rounded-md border border-divider bg-card px-2.5 py-2">
           <div className="flex flex-wrap items-center gap-1.5 text-tf-meta">
@@ -239,17 +236,15 @@ function FilaRival({ rival, vigilada }: { rival: RivalEsperado; vigilada: boolea
 function Rivales({
   data,
   vigiladas,
-  Sub,
 }: {
   data: CompetenciaEsperada;
   vigiladas: ReadonlySet<number>;
-  Sub: Subtitulo;
 }) {
   const { rivales } = data;
   const items = rivales.items ?? [];
   return (
     <div>
-      <Sub className={ROTULO_DATO}>Contra quién</Sub>
+      <h4 className={ROTULO_DATO}>Contra quién</h4>
       {items.length === 0 ? (
         <p className="mt-1 text-tf-meta text-muted-foreground">
           {rivales.sin_datos ?? "Ninguna empresa gana en este segmento."}
@@ -291,14 +286,14 @@ function Rivales({
   );
 }
 
-function Puja({ data, Sub }: { data: CompetenciaEsperada; Sub: Subtitulo }) {
+function Puja({ data }: { data: CompetenciaEsperada }) {
   const { puja } = data;
   if (!puja || (puja.baja_ganadora_mediana_pct == null && puja.baja_oferta_minima_mediana_pct == null)) {
     return null;
   }
   return (
     <div>
-      <Sub className={ROTULO_DATO}>Cómo se puja</Sub>
+      <h4 className={ROTULO_DATO}>Cómo se puja</h4>
       <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-tf-meta">
         {puja.baja_ganadora_mediana_pct != null && (
           <>
@@ -325,29 +320,24 @@ function Puja({ data, Sub }: { data: CompetenciaEsperada; Sub: Subtitulo }) {
 }
 
 /**
- * El bloque, con su título. `as` es el nivel del título: `h3` en los
- * inspectores, donde va bajo el título de la ficha. Trae su margen inferior
- * (`pb-5`) para ir suelto entre secciones; dentro de un `Panel` se quita con
- * `className="pb-0"`.
+ * El bloque, con su título. Trae su margen inferior (`pb-5`) para ir suelto
+ * entre secciones; dentro de un `Panel` se quita con `className="pb-0"`.
  */
 export function CompetenciaEsperadaBlock({
   licitacionId,
-  as = "h3",
   className,
 }: {
   licitacionId: string;
-  as?: "h3" | "h4";
   className?: string;
 }) {
   const { data, isPending, error, refetch } = useCompetenciaEsperada(licitacionId);
   // Solo con datos: el listado de vigiladas no hace falta para esperar.
   const { watchedIds } = useEmpresasWatchlist({ enabled: Boolean(data?.rivales.items?.length) });
   const idTitulo = React.useId();
-  const Sub: Subtitulo = as === "h3" ? "h4" : "h5";
 
   return (
     <section aria-labelledby={idTitulo} className={cn("pb-5", className)}>
-      <SectionTitle as={as} id={idTitulo} hint={<GlosarioHint termino="competencia_esperada" />}>
+      <SectionTitle as="h3" id={idTitulo} hint={<GlosarioHint termino="competencia_esperada" />}>
         Competencia esperada
       </SectionTitle>
       {error ? (
@@ -367,10 +357,10 @@ export function CompetenciaEsperadaBlock({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <Ofertas data={data} Sub={Sub} />
-          <Incumbente data={data} Sub={Sub} />
-          <Rivales data={data} vigiladas={watchedIds} Sub={Sub} />
-          <Puja data={data} Sub={Sub} />
+          <Ofertas data={data} />
+          <Incumbente data={data} />
+          <Rivales data={data} vigiladas={watchedIds} />
+          <Puja data={data} />
         </div>
       )}
     </section>

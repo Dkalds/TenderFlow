@@ -170,7 +170,7 @@ class TestSubir:
         import services.pursuit_attachments as mod
 
         almacen = _AlmacenFalso()
-        repo = _RepoFalso(ocupado=mod.MAX_BYTES_POR_ORGANIZACION)
+        repo = _RepoFalso(ocupado=mod.max_bytes_por_organizacion())
         with (a := _entorno(mod, almacen, repo))[0], a[1], a[2], a[3]:
             with pytest.raises(mod.AttachmentTooLarge):
                 mod.subir(1, 42, filename="p.pdf", content_type="application/pdf", data=PDF)

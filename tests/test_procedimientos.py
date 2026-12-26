@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from services.classification import TIPO_CONTRATO_LABELS, tipo_contrato_label
+from services.classification import tipo_contrato_label
 from shared.procedimientos import (
     PROCEDIMIENTOS,
     TIPOS_CONTRATO,
@@ -114,8 +114,6 @@ class TestTipoContratoCorregido:
         assert codigo in TIPOS_CONTRATO
 
     def test_classification_delega_en_el_catalogo(self) -> None:
-        """Una sola fuente: el re-export no puede divergir del catálogo."""
-        assert {c: e.etiqueta for c, e in TIPOS_CONTRATO.items()} == TIPO_CONTRATO_LABELS
         assert tipo_contrato_label("2") == "Servicios"
         assert tipo_contrato_label(None) == "—"
         assert tipo_contrato_label("99") == "99"

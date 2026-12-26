@@ -52,13 +52,6 @@ class Resolucion:
     #: Textos que resolvieron a más de una persona.
     ambiguos: list[str]
 
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "user_ids": self.user_ids,
-            "sin_resolver": self.sin_resolver,
-            "ambiguos": self.ambiguos,
-        }
-
 
 def extraer(texto: str) -> list[str]:
     """Textos mencionados, en orden y sin repetir."""

@@ -10,14 +10,16 @@ scheduler), así que su contrato se comprueba sin Postgres.
 
 from __future__ import annotations
 
+from typing import get_args
+
 import pytest
 
 from shared.events import (
-    CANALES,
     CATALOGO,
     FAMILIAS,
     FORMATOS,
     TIPOS,
+    Canal,
     PayloadIncompleto,
     TipoDeEventoDesconocido,
     especificacion,
@@ -62,7 +64,7 @@ def test_toda_especificacion_declara_canales_conocidos():
         spec = especificacion(tipo)
         assert spec.canales, f"{tipo} no sale por ningún canal"
         for canal in spec.canales:
-            assert canal in CANALES
+            assert canal in get_args(Canal)
 
 
 def test_los_eventos_in_app_declaran_su_tipo_de_notificacion():
