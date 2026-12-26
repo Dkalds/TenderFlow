@@ -45,12 +45,15 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     módulo no puede arrastrar todo lo que esas piezas usan.
     """
     from services.analytics.quality import PRECALCULOS_CALIDAD
+    from services.competitive.competencia_esperada import SEGMENTOS
     from services.ml.calibration import CALIBRACION_BAJA
     from services.precalculo import filas_precalculadas
     from services.source_health import LATENCIA
     from services.verdad_dominio import VERDAD
 
-    return filas_precalculadas((VERDAD, *PRECALCULOS_CALIDAD, LATENCIA, CALIBRACION_BAJA))
+    return filas_precalculadas(
+        (VERDAD, *PRECALCULOS_CALIDAD, LATENCIA, CALIBRACION_BAJA, SEGMENTOS)
+    )
 
 
 def run_kpi_precompute() -> dict[str, Any]:

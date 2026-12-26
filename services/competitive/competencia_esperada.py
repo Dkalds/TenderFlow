@@ -43,7 +43,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, Literal, SupportsFloat
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from db.repositories import competencia_esperada as repo
 from db.repositories.competencia_esperada import NivelSegmento, Segmento
@@ -55,6 +55,8 @@ from services.analytics.scoring_signals import (
     load_competencia_stats,
 )
 from services.ficha_pdf import BloqueFicha
+from services.normalization import normalize_nif
+from services.precalculo import PrecalculoPorDimension
 from services.pursuit_awards import IdentidadFiscal, identidad_fiscal
 from services.renovaciones_prorroga import sumar_meses
 from services.similares import Candidato, Metodo, predecesor_de
@@ -98,6 +100,15 @@ MIN_EXPEDIENTES_RIVALES = 5
 
 #: Rivales que se devuelven: los que se leen en una columna lateral.
 MAX_RIVALES = 5
+
+#: Los que se piden: holgura para descartar a la propia organización sin
+#: quedarse corto, porque puede ocupar más de una clave (NIF y maestro).
+_LIMITE_RIVALES = MAX_RIVALES + 3
+
+#: Adjudicaciones en la ventana para que un CPV-4 se precalcule. Con menos, en
+#: vivo son decenas de filas por índice. En producción pasan 70 de 400
+#: segmentos, con más del 90 % de las adjudicaciones (2026-12-26).
+MIN_ADJUDICACIONES_SEGMENTO_GRANDE = 50
 
 #: Observaciones mínimas para publicar una mediana de bajas del segmento.
 MIN_BAJAS = 3
@@ -389,7 +400,7 @@ def _cuota(importe: float, total: float) -> float:
 
 
 def construir_rivales(
-    datos: dict[str, Any],
+    datos: repo.DatosRivales,
     *,
     nivel: NivelSegmento,
     suficiente: bool,
@@ -397,9 +408,9 @@ def construir_rivales(
     incumbente_clave: str | None,
 ) -> RivalesEsperados:
     """Rivales a partir de :func:`repo.rivales_del_segmento`, sin la propia organización."""
-    total = datos.get("total") or {}
+    total = datos["total"]
     importe_total = float(total.get("importe_total") or 0.0)
-    filas = datos.get("rivales") or []
+    filas = datos["rivales"]
     items: list[Rival] = []
     for fila in filas:
         empresa_id = fila.get("empresa_id")
@@ -456,9 +467,9 @@ def construir_rivales(
     )
 
 
-def construir_puja(datos: dict[str, Any], *, nivel: NivelSegmento) -> PujaSegmento:
+def construir_puja(datos: repo.DatosRivales, *, nivel: NivelSegmento) -> PujaSegmento:
     """Las bajas de referencia del segmento, con su ``n`` y sin publicar medianas de dos casos."""
-    total = datos.get("total") or {}
+    total = datos["total"]
     bajas_n = int(total.get("bajas_n") or 0)
     minimas_n = int(total.get("ofertas_minimas_n") or 0)
     baja = _numero(total.get("baja_mediana_pct"))
@@ -525,6 +536,54 @@ def _media_global() -> float | None:
     return stats.media_global
 
 
+def _desde_rivales(ahora: datetime) -> str:
+    hoy = ahora.date().isoformat()
+    return sumar_meses(hoy, -VENTANA_RIVALES_MESES) or hoy
+
+
+def _calcular_segmentos(*, ahora: datetime | None = None) -> dict[str, repo.SegmentoGrande]:
+    ahora = ahora or datetime.now(UTC)
+    return repo.segmentos_grandes(
+        desde_ofertas=corte_ventana_competencia_iso(ahora=ahora),
+        desde_rivales=_desde_rivales(ahora),
+        limite=_LIMITE_RIVALES,
+        min_adjudicaciones=MIN_ADJUDICACIONES_SEGMENTO_GRANDE,
+    )
+
+
+#: Lo del CPV-4 que es igual para cualquier expediente sin adjudicar: en vivo,
+#: la ficha recorría el segmento tres veces (1,4 s de media y hasta 12 s en
+#: producción, 2026-12-25). Lo del órgano y la parte propia siguen en vivo.
+SEGMENTOS = PrecalculoPorDimension(
+    "ce_segmento", TypeAdapter(repo.SegmentoGrande), _calcular_segmentos
+)
+
+
+def _rivales_precalculados(
+    guardado: repo.SegmentoGrande,
+    segmento: Segmento,
+    nivel: Literal["cpv4", "cpv4_ccaa"],
+    *,
+    excluir: str,
+    desde_iso: str,
+    identidad: IdentidadFiscal,
+) -> repo.DatosRivales:
+    """Lo mismo que ``repo.rivales_del_segmento``, leyendo en vivo solo la parte propia."""
+    datos = guardado["cpv4"] if nivel == "cpv4" else guardado["por_ccaa"][segmento.ccaa or ""]
+    propia = repo.PartePropia(propia_expedientes=0, propia_importe=0.0)
+    if identidad.conocida or identidad.empresa_ids:
+        variantes = [n for n in guardado["nif_variantes"] if normalize_nif(n) in identidad.nifs]
+        propia = repo.propia_del_segmento(
+            segmento,
+            nivel,
+            excluir=excluir,
+            desde_iso=desde_iso,
+            empresa_ids=sorted(identidad.empresa_ids),
+            nifs=[*sorted(identidad.nifs), *variantes],
+        )
+    return repo.DatosRivales(total={**datos["total"], **propia}, rivales=datos["rivales"])
+
+
 def competencia_esperada(
     id_externo: str,
     *,
@@ -557,14 +616,23 @@ def competencia_esperada(
         else None
     )
 
+    # Un expediente ya adjudicado está dentro de lo precalculado, y su propio
+    # resultado no puede contar (ex ante): ese se calcula entero en vivo.
+    guardado = SEGMENTOS.leer(segmento.cpv4) if segmento and not objetivo["adjudicado"] else None
+
     # ── ¿Cuántos? ──
     fila_ofertas = (
         repo.ofertas_del_segmento(
-            segmento, excluir=id_externo, desde_iso=corte_ventana_competencia_iso(ahora=ahora)
+            segmento,
+            excluir=id_externo,
+            desde_iso=corte_ventana_competencia_iso(ahora=ahora),
+            solo_organo=guardado is not None,
         )
         if segmento
         else None
     )
+    if fila_ofertas is not None and guardado is not None:
+        fila_ofertas |= guardado["ofertas"]
     cpv_con_muestra = int((fila_ofertas or {}).get("cpv4_expedientes") or 0) >= MIN_EXPEDIENTES_CPV
     ofertas = construir_ofertas(
         fila_ofertas,
@@ -593,11 +661,17 @@ def competencia_esperada(
             sin_datos="El expediente no publica CPV: sin segmento no hay rivales comparables.",
         )
     else:
-        hoy = ahora.date().isoformat()
-        desde_rivales = sumar_meses(hoy, -VENTANA_RIVALES_MESES) or hoy
+        desde_rivales = _desde_rivales(ahora)
         por_nivel = repo.expedientes_por_nivel(
-            segmento, excluir=id_externo, desde_iso=desde_rivales
+            segmento,
+            excluir=id_externo,
+            desde_iso=desde_rivales,
+            solo_organo=guardado is not None,
         )
+        if guardado is not None:
+            por_nivel["cpv4"] = guardado["cpv4"]["total"]["expedientes"]
+            de_la_ccaa = guardado["por_ccaa"].get(segmento.ccaa or "")
+            por_nivel["cpv4_ccaa"] = de_la_ccaa["total"]["expedientes"] if de_la_ccaa else 0
         nivel, suficiente = elegir_nivel(
             por_nivel, con_organo=segmento.tiene_organo, con_ccaa=segmento.ccaa is not None
         )
@@ -611,17 +685,25 @@ def competencia_esperada(
                 ),
             )
         else:
-            datos = repo.rivales_del_segmento(
-                segmento,
-                nivel,
-                excluir=id_externo,
-                desde_iso=desde_rivales,
-                # Holgura para descartar a la propia organización sin quedarse
-                # corto: puede ocupar más de una clave (NIF y maestro).
-                limite=MAX_RIVALES + 3,
-                propias_empresa_ids=sorted(identidad.empresa_ids),
-                propios_nifs=sorted(identidad.nifs),
-            )
+            if guardado is not None and nivel != "organo_cpv4":
+                datos = _rivales_precalculados(
+                    guardado,
+                    segmento,
+                    nivel,
+                    excluir=id_externo,
+                    desde_iso=desde_rivales,
+                    identidad=identidad,
+                )
+            else:
+                datos = repo.rivales_del_segmento(
+                    segmento,
+                    nivel,
+                    excluir=id_externo,
+                    desde_iso=desde_rivales,
+                    limite=_LIMITE_RIVALES,
+                    propias_empresa_ids=sorted(identidad.empresa_ids),
+                    propios_nifs=sorted(identidad.nifs),
+                )
             rivales = construir_rivales(
                 datos,
                 nivel=nivel,

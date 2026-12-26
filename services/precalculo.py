@@ -19,7 +19,7 @@ en ``scheduler/kpi_precompute.py``.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -52,17 +52,38 @@ class Precalculo[T]:
         leido = self.leer()
         return self.calcular() if leido is None else leido[1]
 
-    def fila(self) -> FilaOverview:
+    def filas(self) -> list[FilaOverview]:
         """La fila de ``kpi_snapshots`` con el valor calculado ahora."""
-        return fila_json(self.metrica, self.calcular())
+        return [fila_json(self.metrica, self.calcular())]
+
+
+@dataclass(frozen=True)
+class PrecalculoPorDimension[T]:
+    """Como :class:`Precalculo`, con un valor por clave y una fila para cada uno.
+
+    Para lo que se pide de uno en uno —el segmento de un CPV— y junto pesaría
+    demasiado para leerlo en cada petición.
+    """
+
+    metrica: str
+    forma: TypeAdapter[T]
+    calcular: Callable[[], Mapping[str, T]]
+
+    def leer(self, dimension: str) -> T | None:
+        """El valor de ``dimension`` en el último ciclo, o ``None`` si no lo hay."""
+        leido: tuple[str, T] | None = leer_con_fecha(self.metrica, self.forma, dimension=dimension)
+        return None if leido is None else leido[1]
+
+    def filas(self) -> list[FilaOverview]:
+        return [fila_json(self.metrica, valor, dimension=d) for d, valor in self.calcular().items()]
 
 
 class _Pieza(Protocol):
-    """Un :class:`Precalculo` de la forma que sea."""
+    """Un precálculo de la forma que sea."""
 
     @property
     def metrica(self) -> str: ...
-    def fila(self) -> FilaOverview: ...
+    def filas(self) -> list[FilaOverview]: ...
 
 
 def filas_precalculadas(precalculos: Iterable[_Pieza]) -> list[FilaOverview]:
@@ -74,7 +95,7 @@ def filas_precalculadas(precalculos: Iterable[_Pieza]) -> list[FilaOverview]:
     filas: list[FilaOverview] = []
     for precalculo in precalculos:
         try:
-            filas.append(precalculo.fila())
+            filas.extend(precalculo.filas())
         except Exception:
             log.warning("precalculo_fallido", metrica=precalculo.metrica, exc_info=True)
     return filas

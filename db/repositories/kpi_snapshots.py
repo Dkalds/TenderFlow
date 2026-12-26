@@ -244,10 +244,11 @@ def _fila(
     }
 
 
-def fila_json(metrica: str, valor: object) -> FilaOverview:
-    """La fila ``global`` de ``metrica`` con ``valor`` serializado en ``valor_text``."""
+def fila_json(metrica: str, valor: object, *, dimension: str = _DIMENSION) -> FilaOverview:
+    """La fila de ``metrica`` con ``valor`` serializado en ``valor_text``."""
     # `default=float`: un AVG de enteros llega como Decimal.
-    return _fila(metrica, valor_text=json.dumps(valor, ensure_ascii=False, default=float))
+    texto = json.dumps(valor, ensure_ascii=False, default=float)
+    return _fila(metrica, valor_text=texto, dimension=dimension)
 
 
 @contextmanager
@@ -657,10 +658,14 @@ def read_overview_snapshot_for(
 
 
 def leer_con_fecha[T](
-    metrica: str, forma: TypeAdapter[T], *, max_age_seconds: int = _DEFAULT_MAX_AGE_S
+    metrica: str,
+    forma: TypeAdapter[T],
+    *,
+    dimension: str = _DIMENSION,
+    max_age_seconds: int = _DEFAULT_MAX_AGE_S,
 ) -> tuple[str, T] | None:
-    """``(computed_at, valor)`` de una métrica ``global``, o ``None`` para calcularla en vivo."""
-    leido = _read_metricas((metrica,), max_age_seconds=max_age_seconds)
+    """``(computed_at, valor)`` de una métrica JSON, o ``None`` para calcularla en vivo."""
+    leido = _read_metricas((metrica,), max_age_seconds=max_age_seconds, dimension=dimension)
     if leido is None:
         return None
     computed_at, valores = leido
