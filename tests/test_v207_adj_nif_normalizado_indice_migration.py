@@ -1,10 +1,10 @@
-"""v206: ``idx_adj_nif_norm`` sobre el NIF normalizado de ``adjudicaciones``.
+"""v207: ``idx_adj_nif_norm`` sobre el NIF normalizado de ``adjudicaciones``.
 
 Como con ``v195``, un índice de expresión solo se usa si la consulta repite su
 expresión; si divergen no falla nada, la búsqueda de lo propio vuelve a recorrer
 la tabla entera. La migración congela su copia, así que aquí se fija que es la de
 ``db.repositories.competencia_esperada`` y que el filtro la recorre. Si diverge,
-la corrección es una revisión nueva, no editar ``v206``.
+la corrección es una revisión nueva, no editar ``v207``.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import pytest
 from db.database import connect
 from db.repositories.competencia_esperada import _NIF_NORMALIZADO
 
-_REVISION = "v206_adj_nif_normalizado_indice"
+_REVISION = "v207_adj_nif_normalizado_indice"
 _RUTA = Path(__file__).resolve().parents[1] / "db" / "alembic" / "versions" / f"{_REVISION}.py"
 
 
@@ -44,10 +44,10 @@ def _emitido(
     return emitido
 
 
-def test_encadena_con_v205_y_copia_la_expresion_del_filtro() -> None:
+def test_encadena_con_v206_y_copia_la_expresion_del_filtro() -> None:
     modulo = _cargar()
     assert modulo.revision == _REVISION
-    assert modulo.down_revision == "v205_mv_canonicas_relanzamiento"
+    assert modulo.down_revision == "v206_autovacuum_adjudicaciones"
     assert _NIF_NORMALIZADO.replace("a.nif", "nif") == modulo.NIF_NORMALIZADO_SQL
 
 

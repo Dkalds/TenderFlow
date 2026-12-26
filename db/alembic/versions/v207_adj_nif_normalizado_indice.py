@@ -1,7 +1,7 @@
-r"""v206: índice de expresión del NIF normalizado de ``adjudicaciones``.
+r"""v207: índice de expresión del NIF normalizado de ``adjudicaciones``.
 
-Revision ID: v206_adj_nif_normalizado_indice
-Revises: v205_mv_canonicas_relanzamiento
+Revision ID: v207_adj_nif_normalizado_indice
+Revises: v206_autovacuum_adjudicaciones
 Create Date: 2026-12-26
 
 Qué falta
@@ -26,7 +26,7 @@ las perdería sin avisar.
 
 El índice solo se usa si la expresión de la consulta coincide con la de aquí, y
 una migración no importa código de la app: lo comprueba
-``tests/test_v206_adj_nif_normalizado_indice_migration.py``. Si divergen, la
+``tests/test_v207_adj_nif_normalizado_indice_migration.py``. Si divergen, la
 corrección es una revisión nueva, no editar esta.
 
 ``CONCURRENTLY``, el descarte del índice ``INVALID`` y el ``ANALYZE``, como en
@@ -42,8 +42,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "v206_adj_nif_normalizado_indice"
-down_revision: str | Sequence[str] | None = "v205_mv_canonicas_relanzamiento"
+revision: str = "v207_adj_nif_normalizado_indice"
+down_revision: str | Sequence[str] | None = "v206_autovacuum_adjudicaciones"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

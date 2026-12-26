@@ -64,7 +64,7 @@ _UNIVERSO = technology_observed_sql("l")
 #: NIF normalizado en SQL con la misma regla que ``services.normalization.
 #: normalize_nif`` (sin espacios, guiones ni puntos, en mayúsculas): es contra
 #: lo que se comparan los NIF declarados por la organización. Es la expresión de
-#: ``idx_adj_nif_norm`` (``v206``): cambiarla aquí sin reconstruirlo lo deja sin uso.
+#: ``idx_adj_nif_norm`` (``v207``): cambiarla aquí sin reconstruirlo lo deja sin uso.
 _NIF_NORMALIZADO = r"upper(regexp_replace(a.nif, '[\s.-]', '', 'g'))"
 
 
