@@ -72,7 +72,7 @@ export function RevisionOrganosCard() {
             );
             return (
               <li key={id} className="flex flex-wrap items-center justify-between gap-3 p-3">
-                <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+                <div className="grid min-w-0 grow basis-full gap-2 sm:basis-0 sm:grid-cols-2">
                   <div className="min-w-0">
                     <p className={ROTULO_DATO}>Nombre recibido</p>
                     <p className="text-tf-body font-medium">{item.nombre_original}</p>
