@@ -92,6 +92,13 @@ def _emparejar_viejo(
             ),
         )
         vistos.add(lic_id)
+        ganadoras = [
+            c.get("empresa_id")
+            for c in candidatas
+            if c["licitacion_id"] == sucesora["licitacion_id"]
+        ]
+        if empresa_id not in ganadoras and None in ganadoras:
+            continue
 
         ancla_dt = min(fin_dt, rl._fecha_dt(str(sucesora["fecha_adjudicacion"])))
         emparejados.append(
@@ -106,7 +113,7 @@ def _emparejar_viejo(
                 fin=str(fin),
                 ancla=ancla_dt.strftime("%Y-%m-%d"),
                 ancla_dt=ancla_dt,
-                label=1 if sucesora.get("empresa_id") == empresa_id else 0,
+                label=1 if empresa_id in ganadoras else 0,
                 ventana_cerrada=fin_dt + delta_post <= corte,
             )
         )
@@ -194,7 +201,7 @@ _SEMILLAS = [1, 2, 3, 5, 8]
 
 @pytest.mark.parametrize("ordenado", [True, False], ids=["en-orden", "desordenado"])
 @pytest.mark.parametrize("semilla", _SEMILLAS)
-def test_el_emparejamiento_por_ventana_es_el_de_antes(semilla, ordenado):
+def test_el_emparejamiento_por_ventana_es_el_de_la_referencia(semilla, ordenado):
     adjudicaciones = _historico(semilla, ordenado=ordenado)
 
     nuevo = rl._emparejar(adjudicaciones)

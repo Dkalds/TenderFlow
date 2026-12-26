@@ -88,8 +88,8 @@ VENTANA_MESES = 18
 VENTANA_ANTICIPACION_MESES = 6
 
 # Parecido mínimo del título (coseno TF-IDF por palabras, :class:`_Titulos`) para
-# que una candidata sea la sucesora. Sin mirar el título, solo 14 de 48 pares
-# revisados a mano lo eran. Con el umbral y los tres descartes de abajo lo son 47
+# que una candidata sea la sucesora. Sin mirar el título, solo lo eran 14 de 48
+# pares revisados (quién y cómo, en el RFC). Con el umbral y los tres descartes de abajo lo son 47
 # de 48 en una muestra que no se usó para elegirlos (otros 4 pares, dudosos;
 # 2026-12-26). El coseno pesa la palabra rara: «soporte SAP ECC» y «soporte SAP
 # Gateway» casi empatan por trigramas y no son el mismo contrato.
@@ -102,12 +102,13 @@ MAX_CANDIDATAS = 50
 # Días a cada lado de la adjudicación en los que otro expediente del segmento con
 # el mismo título es un contrato **paralelo**: un lote por provincia, una compra
 # repetida. La sucesora de uno valdría igual para el otro, así que no se empareja.
+# Se lleva por delante los contratos que se renuevan cada tres meses o menos.
 VENTANA_PARALELOS_DIAS = 90
 
 # Los basados de un acuerdo marco o un SDA se titulan igual entre sí y ninguno
 # sucede a otro. shortcut: se reconocen por el título porque
-# ``sistema_contratacion`` está vacío en el histórico; usar la columna cuando
-# tenga dato.
+# ``sistema_contratacion`` está vacío en el histórico, y eso descarta también la
+# renovación del propio acuerdo marco; usar la columna cuando tenga dato.
 _BASADO = re.compile(
     r"\bsda\b|sistema dinamico|acuerdo marco|\bcontratos? (?:basado|derivado)|\bcbam\b"
 )
@@ -132,9 +133,9 @@ FEATURE_COLUMNS_RETENCION: tuple[str, ...] = (
     "n_prorrogas",
     "importe_original",
     # Medidas el 2026-12-25 sobre 870 pares emparejados sin mirar el título
-    # (validación cruzada por órgano, 16 repeticiones): las dos juntas suben el PR-AUC de 0,334 a 0,390. La
-    # similitud del título con los contratos previos no suma nada encima y con
-    # pares cerrados lo empeora, así que no está.
+    # (validación cruzada por órgano, 16 repeticiones): las dos juntas suben el
+    # PR-AUC de 0,334 a 0,390. La similitud del título con los contratos previos
+    # no suma nada encima y con pares cerrados lo empeora, así que no está.
     "cpv4",
     "contratos_ajenos_segmento",
 )
@@ -424,8 +425,8 @@ class _Titulos:
     """
 
     def __init__(self, adjudicaciones: Sequence[AdjudicacionRetencionRow]) -> None:
-        # Sin sklearn: se comparan unos pocos títulos cada vez, y con sus matrices
-        # dispersas el emparejamiento tardaba varias veces más.
+        # Sin sklearn: se comparan unos pocos títulos cada vez, y para eso sus
+        # matrices dispersas salen más lentas que intersecar conjuntos.
         self._palabras = {
             titulo: frozenset(re.findall(r"\w+", fold_text(titulo)))
             for titulo in {a.get("titulo") or "" for a in adjudicaciones}
@@ -458,13 +459,15 @@ def _emparejar(
     (:data:`UMBRAL_TITULO`), la más cercana al fin. No la de título más parecido:
     cuando un contrato se renueva cada año, esa puede ser la de dentro de dos.
     A igual distancia, la de título más parecido, y después la que ganó el
-    incumbente: de una renovación por lotes, conserva el contrato quien repite
-    en alguno.
+    incumbente. De una renovación por lotes conserva el contrato quien repite en
+    alguno, aunque se adjudicaran en días distintos.
 
     No se empareja, y por tanto no cuenta como pérdida, un vencimiento sin
     candidata parecida, con más de :data:`MAX_CANDIDATAS`, basado en un acuerdo
-    marco o un SDA (:data:`_BASADO`), o adjudicado a la vez que otro expediente
-    con el mismo título (:data:`VENTANA_PARALELOS_DIAS`).
+    marco o un SDA (:data:`_BASADO`), adjudicado a la vez que otro expediente
+    con el mismo título (:data:`VENTANA_PARALELOS_DIAS`), o cuya sucesora tiene
+    un ganador sin identificar: suele ser una grafía pendiente de revisar, y
+    puede ser el propio incumbente.
 
     Marca ``ventana_cerrada`` contra el último ``fecha_adjudicacion`` cargado
     (el corte de los datos, no hoy). Un par con la ventana abierta tiene una
@@ -482,9 +485,9 @@ def _emparejar(
     ``bisect`` sobre las fechas del segmento ya parseadas y ordenadas: antes se
     recorría el segmento entero por vencimiento, O(Σ n²) por segmento. La
     elegida es la misma que recorriéndolo, y el último desempate es el orden de
-    la carga (lo fija ``tests/test_ml_retencion_indices.py``). Se parsean todas las fechas de un segmento con vencimientos y no solo las que
-    pasaban los otros filtros: una fecha imposible lanza aunque no fuese
-    candidata. La carga (:func:`_cargar_adjudicaciones`) ya las descarta.
+    la carga (lo fija ``tests/test_ml_retencion_indices.py``). Se parsean todas
+    las fechas de un segmento con vencimientos y no solo las que pasaban los otros
+    filtros: una fecha imposible lanza aunque no fuese candidata. La carga (:func:`_cargar_adjudicaciones`) ya las descarta.
     """
     delta_post = timedelta(days=ventana_meses * 30)
     delta_pre = timedelta(days=anticipacion_meses * 30)
@@ -562,7 +565,16 @@ def _emparejar(
         ):
             continue
         sucesora = segmento[min(claras)[-1]]
+        ganadoras = {
+            segmento[i].get("empresa_id")
+            for *_, i in claras
+            if segmento[i]["licitacion_id"] == sucesora["licitacion_id"]
+        }
+        # Antes del descarte: si no, otro lote del contrato lo reintentaría y solo
+        # entraría cuando saliera retención.
         vistos.add(lic_id)
+        if empresa_id not in ganadoras and None in ganadoras:
+            continue
 
         # Ancla anti-fuga: en cuanto la sucesora existe, el pasado se corta ahí.
         ancla_dt = min(fin_dt, _fecha_dt(str(sucesora["fecha_adjudicacion"])))
@@ -578,7 +590,7 @@ def _emparejar(
                 fin=str(fin),
                 ancla=ancla_dt.strftime("%Y-%m-%d"),
                 ancla_dt=ancla_dt,
-                label=1 if sucesora.get("empresa_id") == empresa_id else 0,
+                label=int(empresa_id in ganadoras),
                 ventana_cerrada=fin_dt + delta_post <= corte,
             )
         )
@@ -661,9 +673,10 @@ def _decidido(e: _Emparejamiento, corte: datetime) -> bool:
 
     La elegida es la más cercana al fin. En cuanto ha pasado del fin tanto
     tiempo como la separa de él, ninguna adjudicación futura puede quedar más
-    cerca, salvo que se cargue con retraso: el desenlace se recalcula cada noche
-    y se corrige solo. Con la ventana cerrada (18 meses) el primer resultado de una
-    predicción tardaría hasta 2028.
+    cerca, salvo que se cargue con retraso. Sí puede desaparecer el par, si el
+    segmento pasa de :data:`MAX_CANDIDATAS` antes de que la ventana se cierre. El
+    desenlace se recalcula cada noche y se corrige solo. Con la ventana cerrada
+    (18 meses) el primer resultado de una predicción tardaría hasta 2028.
     """
     fin = _fecha_dt(e.fin)
     return fin + abs(_fecha_dt(str(e.sucesora["fecha_adjudicacion"])) - fin) <= corte
@@ -680,9 +693,9 @@ class EtiquetasPorSegmento:
 
     ``con_sucesora`` son los expedientes cuyo vencimiento ya tiene sucesora
     adjudicada según la misma heurística (:func:`_emparejar`). No se limita al
-    pasado: un contrato que vence dentro de tres meses y cuyo segmento ya se
-    re-licitó hace uno aparece aquí, y es justo el caso que el scoring tiene
-    que reconocer entre sus vencimientos.
+    pasado: un contrato que vence dentro de tres meses y que ya se re-licitó hace
+    uno, con un título parecido, aparece aquí, y es justo el caso que el scoring
+    tiene que reconocer entre sus vencimientos.
 
     ``desenlaces`` son los pares ya decididos (:func:`_decidido`): contra ellos
     se mide lo que se predijo (``services.ml.calibration.calibracion_retencion``).

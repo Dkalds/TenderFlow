@@ -270,10 +270,34 @@ def test_gana_la_renovacion_mas_cercana_y_no_la_de_titulo_identico():
     ) == [("C1", "C2", 0)]
 
 
-def test_en_una_renovacion_por_lotes_conserva_quien_repite_en_alguno():
+def test_a_igual_distancia_gana_el_titulo_mas_parecido():
+    assert _sucesoras(
+        _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10", titulo=_GATEWAY),
+        _adj("BREVE", empresa_id=7, fecha_adj="2022-02-01", titulo=_GATEWAY_BREVE),
+        _adj("IGUAL", empresa_id=99, fecha_adj="2022-02-01", titulo=_GATEWAY),
+    ) == [("C1", "IGUAL", 0)]
+
+
+@pytest.mark.parametrize("segundo_lote", ["2022-02-01", "2022-02-03"])
+def test_en_una_renovacion_por_lotes_conserva_quien_repite_en_alguno(segundo_lote):
+    assert _sucesoras(
+        _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10"),
+        _adj("C2", empresa_id=99, fecha_adj="2022-02-01"),
+        _adj("C2", empresa_id=7, fecha_adj=segundo_lote),
+    ) == [("C1", "C2", 1)]
+
+
+def test_un_ganador_sin_identificar_no_cuenta_como_perdida():
+    """Puede ser el propio incumbente con otra grafía, pendiente de revisar."""
     c1 = _adj("C1", empresa_id=7, fecha_adj="2020-01-10", fecha_fin="2022-01-10")
-    lotes = [_adj("C2", empresa_id=e, fecha_adj="2022-02-01") for e in (99, 7)]
-    assert _sucesoras(c1, *lotes) == [("C1", "C2", 1)]
+    sin_identificar = {**_adj("C2", empresa_id=0, fecha_adj="2022-02-01"), "empresa_id": None}
+    assert _sucesoras(c1, sin_identificar) == []
+    # Tampoco lo reintenta otro lote del contrato: entraría solo si retiene.
+    otro_lote = _adj("C1", empresa_id=8, fecha_adj="2020-01-10", fecha_fin="2022-01-10")
+    repite = _adj("C2", empresa_id=8, fecha_adj="2022-02-01")
+    assert _sucesoras(c1, otro_lote, sin_identificar, repite) == []
+    # Si el incumbente está en otro lote de la sucesora, no hay duda.
+    assert _sucesoras(c1, sin_identificar, {**repite, "empresa_id": 7}) == [("C1", "C2", 1)]
 
 
 def test_los_contratos_paralelos_con_el_mismo_titulo_no_se_emparejan():

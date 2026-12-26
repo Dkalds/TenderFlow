@@ -166,7 +166,7 @@ por API con honestidad — que ya es útil).
 
 - [ ] `features.py` no tiene fuga temporal: test que verifica que los agregados históricos a fecha T no incluyen filas posteriores a T.
 - [ ] Modelo de baja: MAE(p50) mejora `baja_de_referencia` ≥10% relativo en validación temporal out-of-sample; cobertura del intervalo 80% nominal ∈ [75%, 85%]. Si no se alcanza, se documenta y se sirve el baseline (criterio de honestidad).
-- [x] Etiquetas de retención auditadas: precisión del emparejamiento vencimiento→sucesor ≥90% sobre muestra manual de 50 (2026-12-26, ver el paso 5).
+- [x] Etiquetas de retención auditadas: precisión del emparejamiento vencimiento→sucesor ≥90% sobre muestra manual de 50 (2026-12-26: 52 pares juzgados por un modelo, no por una persona; ver el paso 5).
 - [ ] Modelo de retención: PR-AUC > prevalencia +0.15 absoluto y ECE < 0.08 tras calibración.
 - [ ] Doble ejecución del batch de scoring = mismas filas (idempotencia).
 - [ ] Toda predicción servida expone `model_version` y `computed_at`.
@@ -201,7 +201,8 @@ por API con honestidad — que ya es útil).
     pérdidas.
   - La sucesora tiene que parecerse ahora en el título (`UMBRAL_TITULO`), y se
     descarta lo que no se puede decidir: órganos con más de 50 candidatas,
-    basados de un acuerdo marco o SDA, y contratos paralelos con el mismo título.
+    basados de un acuerdo marco o SDA, contratos paralelos con el mismo título y
+    sucesoras cuyo ganador no está identificado.
   - Los criterios se eligieron con seis muestras y se midieron en otra que no
     intervino: 47 aciertos, 1 fallo y 4 dudosos de 52. Contando los dudosos
     como fallos, 90 %. La muestra se sacó con una consulta equivalente, no con el
@@ -220,7 +221,7 @@ por API con honestidad — que ya es útil).
 **Acceptance pendiente de datos reales**: métricas del modelo vs baseline
 (MAE/cobertura/PR-AUC/ECE solo evaluables con el histórico real — si no se
 alcanzan, el entregable es el baseline servido con honestidad, ya
-operativo), auditoría de 50 pares, y EDA sobre BD real. Cubierto por tests:
+operativo) y EDA sobre BD real. Cubierto por tests:
 anti-fuga, idempotencia del batch (doble ejecución), trazabilidad
 model_version/computed_at, registro inactivo + rollback con get_active
 (`test_ml_features.py`, `test_ml_baja_model.py`, `test_ml_retencion.py`).

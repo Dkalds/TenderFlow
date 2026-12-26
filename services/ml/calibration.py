@@ -69,8 +69,8 @@ log = get_logger(__name__)
 _COBERTURA_NOMINAL = 0.80
 # Mínimo de pares resueltos para que la cobertura sea informativa.
 _MIN_EVALUADAS = 30
-# En retención el desenlace es un sí o un no y retiene ~1 de cada 7: con 30
-# pares habría cuatro positivos.
+# En retención el desenlace es un sí o un no y cambia de manos ~1 de cada 7 (44
+# de 52 retenidos, 2026-12-26): con 30 pares habría cuatro o cinco pérdidas.
 _MIN_EVALUADAS_RETENCION = 100
 # La cobertura empírica puede degradarse hasta estos puntos antes de alertar.
 _COBERTURA_WARN = 0.65  # < nominal - 0.15
