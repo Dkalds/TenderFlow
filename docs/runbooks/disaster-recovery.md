@@ -137,12 +137,19 @@ Un push a `master` que deja la API en 5xx o sin arrancar.
 
 ```bash
 # 4.1 `entrega.yml` ya vuelve sola al commit anterior si la verificación falla (ADR-042).
-#     Si no lo hizo, a mano, sin esperar a un arreglo. Primero se apaga la entrega, o el
-#     siguiente merge vuelve a desplegar por encima:
+#     Si no lo hizo, a mano, sin esperar a un arreglo. Primero se apaga la entrega:
 gh variable set ENTREGA_AUTOMATICA --body off
+#     Apagarla no para la que ya está en curso, que puede llevar horas esperando para
+#     migrar. Se cancela aparte (si su job «Migrar» está en `alembic upgrade`, esperá a
+#     que acabe: cortarlo puede dejar un índice a medias):
+gh run list --workflow entrega.yml --limit 5
+gh run cancel <id del que siga en curso>
 gh workflow run deploy.yml -f commit=<sha completo del bueno> -f vuelta_atras=true
 #     Con GitHub caído: dashboard de Render → tenderflow-api → Deploys → "Rollback".
-#     Con el arreglo ya en master: gh variable delete ENTREGA_AUTOMATICA
+#     Con el arreglo ya en master, el primer deploy lo lanza una persona. Mientras no lo
+#     haga, la entrega ve que alguien volvió atrás a mano y se para en cada push:
+gh workflow run deploy.yml
+gh variable delete ENTREGA_AUTOMATICA
 
 # 4.2 `schema: ahead` tras volver es lo normal: una migración aditiva no molesta al código
 #     anterior y no se deshace. Solo si se migró a mano algo que ese código no entiende:
@@ -164,7 +171,8 @@ deploy: el camino es rollback + fix + PR.
 No es un desastre, pero aparece en todos los demás. `entrega.yml` aplica solas las
 migraciones aditivas ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)); si hay
 alguna que no lo es, o no encuentra hueco, su run queda en rojo, manda un correo
-con el motivo y no toca nada. A mano, el orden es **primero `migrate.yml`,
+con el motivo y no toca nada. Los push siguientes también quedan en rojo, sin otro
+correo mientras el motivo sea el mismo. A mano, el orden es **primero `migrate.yml`,
 después `deploy.yml`**: `deploy.yml` corre `python -m db.schema_revision` antes de
 llamar a Render y no despliega si la BD va por detrás (o por delante) del commit
 elegido; un rollback consciente a código más viejo que el schema pasa con

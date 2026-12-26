@@ -205,7 +205,7 @@ def test_una_pasada_retenida_por_concurrency_cuenta(monkeypatch: pytest.MonkeyPa
     """Está en ``pending``, que un filtro ``queued``/``in_progress`` no devuelve."""
     monkeypatch.setattr(
         esperar_plano_de_datos,
-        "_salida",
+        "salida",
         lambda *_o: (
             '{"workflow_runs": [{"name": "p", "status": "pending", "html_url": "u"},'
             ' {"name": "p", "status": "completed", "html_url": "v"}]}'
@@ -222,12 +222,14 @@ def test_el_plano_de_datos_vigilado_existe() -> None:
 # ── El aviso ─────────────────────────────────────────────────────────────────
 
 
-def _needs(**resultados: str) -> dict[str, Any]:
+def _needs(*, servida: str = "false", retirada: str = "", **resultados: str) -> dict[str, Any]:
     base = {"plan": "success", "migrar": "skipped", "desplegar": "skipped", "volver": "skipped"}
     needs: dict[str, Any] = {
         k: {"result": v, "outputs": {}} for k, v in (base | resultados).items()
     }
     needs["plan"]["outputs"] = {"accion": "entregar", "anterior": _SERVIDO}
+    needs["desplegar"]["outputs"] = {"servida": servida}
+    needs["volver"]["outputs"] = {"retirada": retirada}
     return needs
 
 
@@ -235,7 +237,13 @@ def _needs(**resultados: str) -> dict[str, Any]:
     ("needs", "titulo"),
     [
         (_needs(migrar="failure"), "falló la migración"),
-        (_needs(desplegar="failure", volver="success"), "volvió al commit anterior"),
+        (
+            _needs(desplegar="failure", volver="success", servida="true"),
+            "volvió al commit anterior",
+        ),
+        # La API nunca dejó de servir el anterior: comprobarlo no prueba que se volviera.
+        (_needs(desplegar="failure", volver="success"), "no llegó a servir"),
+        (_needs(desplegar="failure", volver="success", retirada="true"), "desplegó a mano"),
         (_needs(desplegar="failure", volver="failure"), "URGENTE"),
         (_needs(desplegar="failure"), "no se volvió atrás"),
     ],

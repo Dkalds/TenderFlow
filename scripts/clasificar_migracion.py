@@ -273,6 +273,7 @@ _LEXICO = re.compile(
     re.S | re.X,
 )
 _ID = r"(?:public\.)?([a-z_][a-z0-9_]*)"
+_ANTES_DE_LOCK = re.compile(r"\block_timeout\s*(?:=|\bto\b)\s*\Z", re.I)
 
 
 def _reemplazo(m: re.Match[str]) -> str:
@@ -281,6 +282,8 @@ def _reemplazo(m: re.Match[str]) -> str:
     if m["cadena"] is not None:
         if m["cuerpo"] is not None and re.search(r"\bdo\s*$", m.string[: m.start()], re.I):
             return _LEXICO.sub(_reemplazo, m["cuerpo"])
+        if _ANTES_DE_LOCK.search(m.string, 0, m.start()):
+            return m[0].strip("'")  # el valor decide: `_espera_de_bloqueo` lo lee
         return "§"
     # Un identificador entrecomillado que no es una palabra simple no casará con nada.
     return m["ident"]
@@ -325,12 +328,18 @@ def _por_comas(texto: str) -> list[str]:
 
 _INOCUA = re.compile(
     r"begin|commit|end(?: if)?"
-    r"|(?:set|reset)(?: local| session)? (?:statement_timeout|lock_timeout|work_mem"
+    r"|(?:set|reset)(?: local| session)? (?:statement_timeout|work_mem"
     r"|maintenance_work_mem|max_parallel_maintenance_workers"
     r"|idle_in_transaction_session_timeout)(?: ?(?:=|to) ?\S+)?"
+    r"|reset lock_timeout"
     rf"|analyze {_ID}"
     r"|comment on .*"
 )
+_LOCK_TIMEOUT = re.compile(
+    r"set(?: local| session)? lock_timeout ?(?:=|to) ?(?:(\d+)(?: ?(ms|s))?|.*)"
+)
+#: El de migrate.yml (``PGOPTIONS``): más espera encola las lecturas de la API.
+_LOCK_MAXIMO_MS = 30_000
 _CREA_TABLA = re.compile(rf"create table (?:if not exists )?{_ID} ?\(.*\)")
 _CREA_VISTA = re.compile(
     rf"create (?:materialized view(?: if not exists)?|view) {_ID} as (?:\( ?)?select .*"
@@ -411,6 +420,45 @@ _LLAMADAS_DE_LECTURA = frozenset(
         "values",
     ]
 )
+#: Las que además admite lo que se ejecuta al crear una vista o llenar una tabla
+#: nueva. Ninguna escribe; ``setval`` o una función propia no están.
+_LLAMADAS_DE_CONSULTA = _LLAMADAS_DE_LECTURA | {
+    "avg",
+    "btrim",
+    "chr",
+    "conflict",
+    "filter",
+    "md5",
+    "now",
+    "nullif",
+    "over",
+    "regexp_replace",
+    "replace",
+    "round",
+    "row_number",
+    "substr",
+    "sum",
+    "translate",
+    "trim",
+}
+#: Funciones que no fallan con ningún texto. Un índice se recalcula en cada escritura:
+#: si su expresión rechaza un valor, el INSERT del código en servicio falla.
+_LLAMADAS_DE_INDICE = {
+    "btrim",
+    "coalesce",
+    "length",
+    "lower",
+    "md5",
+    "nullif",
+    "regexp_replace",
+    "replace",
+    "string_to_array",
+    "translate",
+    "trim",
+    "upper",
+}
+_PARECEN_LLAMADAS = {"and", "in", "include", "not", "or", "where", "with"}
+_LLAMADA_INTERIOR = re.compile(r"(?:\b([a-z_][\w.]*) ?)?\(([^()]*)\)")
 
 #: Por qué se para, en el orden en que se busca. Solo cambia el mensaje: lo que
 #: no casa con la lista de admitidas se para igual.
@@ -435,7 +483,40 @@ def _es_lectura(s: str) -> bool:
         return False
     if _OTRA_ESCRITURA.search(s):
         return False
-    return set(re.findall(r"([a-z_][\w.]*) ?\(", s)) <= _LLAMADAS_DE_LECTURA
+    return _llamadas(s) <= _LLAMADAS_DE_LECTURA
+
+
+def _llamadas(s: str) -> set[str]:
+    """Las funciones que llama, más las palabras que se escriben igual (``in (``)."""
+    return set(re.findall(r"([a-z_][\w.]*) ?\(", s))
+
+
+def _espera_de_bloqueo(m: re.Match[str]) -> str | None:
+    """Reparo a un ``SET lock_timeout``: 0 es esperar sin límite."""
+    ms = int(m[1] or 0) * (1000 if m[2] == "s" else 1)
+    return None if 0 < ms <= _LOCK_MAXIMO_MS else "un lock_timeout que no está entre 1 ms y 30 s"
+
+
+def _indice_que_puede_fallar(definicion: str) -> bool:
+    """Si lo que va tras ``ON tabla`` calcula algo que un valor puede hacer fallar.
+
+    Se admiten columnas, comparaciones y ``_LLAMADAS_DE_INDICE``. Nada de
+    aritmética (``1/importe``), casts salvo a texto, ni otras funciones:
+    ``to_tsvector`` rechaza un texto largo y una propia puede hacer cualquier cosa.
+    """
+    # shortcut: no mide el tamaño: un btree sobre un texto de más de 2,7 kB también
+    # rechaza el INSERT. Mirar el tipo de la columna si algún día pasa.
+    s = re.sub(r"^ using \w+", "", re.sub(r":: ?text\b", "", definicion))
+    if re.search(r"[^\w\s(),.=<>§]", s):
+        return True
+    while m := _LLAMADA_INTERIOR.search(s):
+        if m[1] and m[1] not in _LLAMADAS_DE_INDICE | _PARECEN_LLAMADAS:
+            return True
+        # Un patrón que sale de una columna puede no ser una expresión regular válida.
+        if m[1] == "regexp_replace" and set(_por_comas(m[2])[1:]) != {"§"}:
+            return True
+        s = f"{s[: m.start()]} _ {s[m.end() :]}"
+    return False
 
 
 def _reparo_de_accion(accion: str) -> str | None:
@@ -462,19 +543,28 @@ def _reparo(s: str, nuevas: set[str], recreados: set[str]) -> str | None:
         return "no se puede leer entera"
     if _INOCUA.fullmatch(s) or _es_lectura(s):
         return None
-    if creada := _CREA_TABLA.fullmatch(s) or _CREA_VISTA.fullmatch(s):
+    if espera := _LOCK_TIMEOUT.fullmatch(s):
+        return _espera_de_bloqueo(espera)
+    if vista := _CREA_VISTA.fullmatch(s):
+        if not _llamadas(s) <= _LLAMADAS_DE_CONSULTA:
+            return "llama a una función que no está entre las de solo lectura"
+        return None if vista[1] in nuevas else "crea algo que una migración anterior ya nombra"
+    if creada := _CREA_TABLA.fullmatch(s):
         return None if creada[1] in nuevas else "crea algo que una migración anterior ya nombra"
     if sobre := _SOBRE_TABLA.fullmatch(s):
         verbo_quitado = s.split(" ", 2)[2]
         if next(g for g in sobre.groups() if g) in nuevas and not _OTRA_ESCRITURA.search(
             verbo_quitado
         ):
+            llena = re.match(rf"(?:insert into|update(?: only)?|delete from(?: only)?) {_ID}", s)
+            if llena and not _llamadas(s[llena.end() :]) <= _LLAMADAS_DE_CONSULTA:
+                return "llama a una función que no está entre las de solo lectura"
             return None
     if indice := _CREA_INDICE.fullmatch(s):
         if indice[1]:
             return "un índice único puede rechazar lo que escribe el código en servicio"
-        if re.search(r"::(?! ?text\b)|\bcast ?\(", s):
-            return "un índice que convierte tipos rechaza los valores que no se convierten"
+        if _indice_que_puede_fallar(s[indice.end(4) :]):
+            return "un índice cuya expresión puede fallar rechaza lo que se escribe"
         return None if indice[2] else "un índice sin CONCURRENTLY bloquea las escrituras"
     if tirado := _TIRA_INDICE.fullmatch(s):
         return None if tirado[1] in recreados else "borra un índice"

@@ -311,4 +311,8 @@ def test_deploy_yml_comprueba_el_schema_antes_de_disparar_el_deploy() -> None:
     assert preflight["env"]["DATABASE_URL"] == "${{ secrets.DATABASE_URL }}"
     # Un rollback consciente (código más viejo que la BD) pasa con vuelta_atras, que
     # verifica todo lo demás, o con skip_smoke.
-    assert preflight["if"] == "${{ !inputs.skip_smoke && !inputs.vuelta_atras }}"
+    # Retirada = no se despliega nada, así que no hay esquema que comprobar.
+    assert preflight["if"] == (
+        "${{ !inputs.skip_smoke && !inputs.vuelta_atras"
+        " && steps.vigente.outputs.retirada != 'true' }}"
+    )

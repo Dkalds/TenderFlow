@@ -16,6 +16,8 @@ from typing import Any
 import pytest
 import yaml
 
+from scripts import entregas
+
 _REPO = Path(__file__).resolve().parents[1]
 _WORKFLOWS = _REPO / ".github" / "workflows"
 _HEAD_SHA = "${{ github.event.workflow_run.head_sha }}"
@@ -75,7 +77,16 @@ def test_ningun_job_se_salta_el_plan() -> None:
 def test_permisos_minimos() -> None:
     assert ENTREGA["permissions"] == {"contents": "read"}
     con_permisos = {n: j["permissions"] for n, j in JOBS.items() if "permissions" in j}
-    assert con_permisos == {"migrar": {"contents": "read", "actions": "read"}}
+    lectura = {"contents": "read", "actions": "read"}
+    assert con_permisos == {
+        "plan": lectura,
+        "migrar": lectura,
+        "desplegar": lectura,
+        "volver": lectura,
+        "avisar": lectura | {"checks": "read"},
+    }
+    # Un reutilizable que pide más de lo que le da quien lo llama no arranca.
+    assert DEPLOY["permissions"] == lectura
 
 
 def test_los_secretos_se_pasan_uno_a_uno() -> None:
@@ -149,7 +160,43 @@ def test_se_vuelve_solo_si_el_commit_nuevo_es_el_culpable() -> None:
     assert volver["with"] == {
         "commit": "${{ needs.plan.outputs.anterior }}",
         "vuelta_atras": True,
+        "planificada": "${{ needs.plan.outputs.hora }}",
     }
+
+
+# ── Lo que decide una persona manda ──────────────────────────────────────────
+
+
+def test_se_comprueba_que_el_plan_sigue_valiendo_antes_de_desplegar() -> None:
+    pasos = DEPLOY["jobs"]["deploy"]["steps"]
+    nombres = [p["name"] for p in pasos]
+    vigente = nombres.index("Comprobar que lo planeado sigue valiendo")
+    assert pasos[vigente]["id"] == "vigente"
+    assert vigente < nombres.index(entregas.PASO_DEPLOY)
+    for paso in pasos[vigente + 1 :]:
+        if paso["name"] != "Resumen":
+            assert "steps.vigente.outputs.retirada != 'true'" in paso["if"], paso["name"]
+    assert JOBS["desplegar"]["with"] == {
+        "commit": _HEAD_SHA,
+        "planificada": "${{ needs.plan.outputs.hora }}",
+        "servido": "${{ needs.plan.outputs.servido }}",
+    }
+    assert JOBS["migrar"]["with"]["planificada"] == "${{ needs.plan.outputs.hora }}"
+    # Obligatorio al llamarlo: sin él la comprobación se saltaría en silencio.
+    assert DEPLOY[True]["workflow_call"]["inputs"]["planificada"]["required"] is True
+
+
+def test_el_historial_se_lee_por_los_nombres_que_tienen_los_workflows() -> None:
+    assert JOBS["plan"]["name"] == entregas.JOB_PLAN
+    assert JOBS["volver"]["name"] == entregas.JOB_VOLVER
+    _paso(DEPLOY, "deploy", entregas.PASO_DEPLOY)
+    _paso(DEPLOY, "deploy", entregas.PASO_SMOKE)
+    sha = "a" * 40
+    titulo = DEPLOY["run-name"].replace("${{ inputs.commit || github.sha }}", sha)
+    sufijo = "${{ inputs.vuelta_atras && ' (vuelta atrás)' || '' }}"
+    for texto, vuelta in (("", None), (" (vuelta atrás)", " (vuelta atrás)")):
+        m = entregas._TITULO_DEPLOY.fullmatch(titulo.replace(sufijo, texto))
+        assert m is not None and m.groups() == (sha, vuelta)
 
 
 def test_la_vuelta_atras_no_toca_la_bd() -> None:

@@ -106,7 +106,27 @@ def test_las_que_cambian_o_borran_esperan_a_una_persona(
         "CREATE UNIQUE INDEX CONCURRENTLY uq ON licitaciones (titulo)",
         "CREATE INDEX i ON licitaciones (titulo)",
         "CREATE INDEX CONCURRENTLY i ON licitaciones ((titulo::int))",
+        # Un índice se recalcula en cada INSERT: si la expresión falla, para la ingesta.
+        "CREATE INDEX CONCURRENTLY i ON licitaciones ((1/importe))",
+        "CREATE INDEX CONCURRENTLY i ON licitaciones (titulo) WHERE 1/importe > 0",
+        "CREATE INDEX CONCURRENTLY i ON licitaciones ((funcion_propia(titulo)))",
+        "CREATE INDEX CONCURRENTLY i ON licitaciones ((lower(funcion_propia (titulo))))",
+        "CREATE INDEX CONCURRENTLY i ON licitaciones USING gin (to_tsvector('spanish', titulo))",
+        "CREATE INDEX CONCURRENTLY i ON licitaciones ((regexp_replace(titulo, organo, '')))",
+        "CREATE INDEX CONCURRENTLY i ON licitaciones (titulo) WHERE CAST(titulo AS int) = 1",
         "DROP INDEX CONCURRENTLY idx_en_uso",
+        # Llenar una tabla nueva no puede ser la excusa para tocar otra cosa.
+        "CREATE TABLE n (id int); INSERT INTO n SELECT setval('users_id_seq', 1)",
+        "CREATE TABLE n (id int); INSERT INTO n (id) VALUES (funcion_propia(1))",
+        "CREATE TABLE n (id int); UPDATE n SET id = pg_catalog.setval('users_id_seq', 1)",
+        "CREATE MATERIALIZED VIEW mv AS SELECT setval('users_id_seq', 1)",
+        # Sin límite de espera, el ALTER encola todas las lecturas de la API.
+        "SET lock_timeout = 0; ALTER TABLE licitaciones ADD COLUMN x text",
+        "SET LOCAL lock_timeout TO '0'",
+        "SET lock_timeout = '10min'",
+        "SET lock_timeout = '31s'",
+        "SET lock_timeout = 30001",
+        "SET lock_timeout TO DEFAULT",
         "DELETE FROM licitaciones",
         "TRUNCATE licitaciones",
         "UPDATE licitaciones SET titulo = ''",
@@ -144,6 +164,13 @@ def test_trampas_en_sql(sql: str) -> None:
         "ALTER TABLE licitaciones ADD COLUMN IF NOT EXISTS a integer NOT NULL DEFAULT 0, "
         "ADD COLUMN b varchar(20) DEFAULT 'x; DROP TABLE y'",
         "SET lock_timeout = '5s'; CREATE INDEX CONCURRENTLY i ON licitaciones (titulo)",
+        "SET LOCAL lock_timeout TO '30 s'; RESET lock_timeout; SET statement_timeout = 0",
+        "CREATE INDEX CONCURRENTLY i ON licitaciones USING gin (lower(titulo) gin_trgm_ops)",
+        "CREATE INDEX CONCURRENTLY i ON licitaciones ((upper(regexp_replace(nif, '[^0-9]', '', 'g'))),"
+        " fecha DESC NULLS LAST) INCLUDE (importe) WITH (fillfactor = 90)"
+        " WHERE coalesce(titulo::text, '') <> '' AND estado IN ('a', 'b')",
+        "CREATE MATERIALIZED VIEW mv AS SELECT organo, sum(importe) FROM licitaciones GROUP BY 1",
+        "CREATE TABLE n (id int); INSERT INTO n (id) SELECT max(id) FROM licitaciones",
         "COMMENT ON TABLE licitaciones IS 'DROP TABLE; no es una sentencia'",
         "CREATE TABLE n (id int PRIMARY KEY, lic text REFERENCES licitaciones ON UPDATE CASCADE);"
         " CREATE UNIQUE INDEX uq_n ON n (lic); INSERT INTO n (id) VALUES (1);"

@@ -57,6 +57,10 @@ name: Deploy a producción (Render)
 # el código queda por detrás del esquema (`ahead`): se tolera eso y solo eso, el
 # resto se verifica igual.
 
+# El título dice qué commit desplegó un run a mano: `scripts/entregas.py` lo lee para
+# que la entrega automática no vuelva a desplegar uno que se quitó.
+run-name: "Deploy de ${{ inputs.commit || github.sha }}${{ inputs.vuelta_atras && ' (vuelta atrás)' || '' }}"
+
 on:
   workflow_dispatch:
     inputs:
@@ -80,6 +84,14 @@ on:
       vuelta_atras:
         type: boolean
         default: false
+      planificada:
+        description: "Cuándo se decidió (ISO 8601): se retira si alguien desplegó a mano después"
+        type: string
+        required: true
+      servido:
+        description: "Lo que servía la API al decidirlo: se retira si ya es otro"
+        type: string
+        default: ""
     secrets:
       RENDER_DEPLOY_HOOK_URL:
         required: true
@@ -95,12 +107,20 @@ on:
       disparado:
         description: "«true» si Render aceptó el deploy de la API"
         value: ${{ jobs.deploy.outputs.disparado }}
+      retirada:
+        description: "«true» si no se desplegó porque lo planeado ya no valía"
+        value: ${{ jobs.deploy.outputs.retirada }}
+      servida:
+        description: "«true» si la API llegó a servir el commit, pasara o no el smoke"
+        value: ${{ jobs.deploy.outputs.servida }}
       api_verificada:
         description: "«true» si la API sirve el commit y pasó el smoke (el MCP va después)"
         value: ${{ jobs.deploy.outputs.api_verificada }}
 
+# `actions: read` para el paso «Comprobar que lo planeado sigue valiendo».
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: deploy-production
@@ -115,6 +135,8 @@ jobs:
     timeout-minutes: 45
     outputs:
       disparado: ${{ steps.disparar.outputs.disparado || steps.config.outputs.disparado }}
+      retirada: ${{ steps.vigente.outputs.retirada }}
+      servida: ${{ steps.espera.outcome == 'success' }}
       api_verificada: ${{ steps.smoke.outputs.verificada }}
     env:
       COMMIT_SHA: ${{ inputs.commit || github.sha }}
@@ -167,8 +189,30 @@ jobs:
         with:
           requirements: requirements-api.txt
 
+      # Solo desde `entrega.yml`. Entre su plan y este paso puede haber horas (la
+      # espera de un hueco para migrar) o días («Re-run failed jobs» usa el plan
+      # viejo). Si master avanzó, la API ya sirve otra cosa o alguien desplegó a
+      # mano, no se despliega nada y el run acaba en verde con un aviso. Una vuelta
+      # atrás solo cede ante un deploy a mano.
+      - name: Comprobar que lo planeado sigue valiendo
+        id: vigente
+        if: ${{ inputs.planificada != '' }}
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
+          PLANIFICADA: ${{ inputs.planificada }}
+          SERVIDO: ${{ inputs.servido }}
+        run: |
+          set -euo pipefail
+          opciones=(--desde "$PLANIFICADA")
+          if [ "$VUELTA_ATRAS" != "true" ]; then
+            opciones+=(--commit "$COMMIT_SHA" --servido "$SERVIDO")
+          fi
+          python scripts/entregas.py "${opciones[@]}" >> "$GITHUB_OUTPUT"
+
       - name: Preflight de schema (antes de desplegar)
-        if: ${{ !inputs.skip_smoke && !inputs.vuelta_atras }}
+        if: ${{ !inputs.skip_smoke && !inputs.vuelta_atras && steps.vigente.outputs.retirada != 'true' }}
         timeout-minutes: 3
         env:
           # Mismo entorno que el preflight de `ml-scoring.yml`: validators de
@@ -184,6 +228,7 @@ jobs:
       # (https://render.com/docs/deploy-hooks). La URL del hook ya trae `?key=`.
       - name: Disparar deploy en Render
         id: disparar
+        if: ${{ steps.vigente.outputs.retirada != 'true' }}
         env:
           DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
@@ -209,7 +254,8 @@ jobs:
       # spin-down: el servicio corre en `standard` desde antes del 2026-08-28
       # (render.yaml).
       - name: Esperar a que la API sirva el commit desplegado
-        if: ${{ !inputs.skip_smoke }}
+        id: espera
+        if: ${{ !inputs.skip_smoke && steps.vigente.outputs.retirada != 'true' }}
         timeout-minutes: 20
         env:
           SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
@@ -225,7 +271,7 @@ jobs:
       # Lee el payload que el paso anterior verificó, no uno nuevo: así el
       # veredicto es el de la instancia que sirve el commit pedido.
       - name: Verificar alineación del schema
-        if: ${{ !inputs.skip_smoke }}
+        if: ${{ !inputs.skip_smoke && steps.vigente.outputs.retirada != 'true' }}
         run: |
           set -uo pipefail
           payload=$(cat "$RUNNER_TEMP/health-ready.json" 2>/dev/null || echo '{}')
@@ -256,7 +302,7 @@ jobs:
       # desharía un deploy bueno.
       - name: Chequeo sintético post-deploy
         id: smoke
-        if: ${{ !inputs.skip_smoke }}
+        if: ${{ !inputs.skip_smoke && steps.vigente.outputs.retirada != 'true' }}
         timeout-minutes: 10
         env:
           SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
@@ -287,6 +333,7 @@ jobs:
       # atrás.
       - name: Disparar deploy del MCP
         id: mcp
+        if: ${{ steps.vigente.outputs.retirada != 'true' }}
         env:
           MCP_DEPLOY_HOOK: ${{ secrets.RENDER_MCP_DEPLOY_HOOK_URL }}
         run: |
@@ -319,7 +366,16 @@ jobs:
           JOB_STATUS: ${{ job.status }}
           MCP_OUTCOME: ${{ steps.mcp.outcome }}
           MCP_OMITIDO: ${{ steps.mcp.outputs.omitido }}
+          RETIRADA: ${{ steps.vigente.outputs.retirada }}
         run: |
+          if [ "$RETIRADA" = "true" ]; then
+            {
+              echo "### Deploy retirado"
+              echo ""
+              echo "No se desplegó \`$COMMIT_SHA\`: lo planeado ya no valía (el motivo, en las anotaciones)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ "$SKIP_SMOKE" = "true" ]; then
             verificacion="omitida (skip_smoke)"
           else

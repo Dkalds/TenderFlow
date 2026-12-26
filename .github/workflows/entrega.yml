@@ -16,7 +16,13 @@ name: Entrega continua (migrar y desplegar)
 #
 # Apagarla: variable de repo `ENTREGA_AUTOMATICA` = `off` (Settings → Secrets and
 # variables → Actions → Variables). Sin definir está encendida. Apagada, migrar y
-# desplegar vuelven a ser `migrate.yml` y `deploy.yml` a mano.
+# desplegar vuelven a ser `migrate.yml` y `deploy.yml` a mano. Solo se mira al
+# empezar: un run en curso hay que cancelarlo aparte (`gh run cancel`).
+#
+# Lo que decide una persona manda sobre la entrega. Si alguien lanza `deploy.yml`
+# mientras corre, se retira; y si alguien vuelve atrás a mano desde un commit que
+# había pasado la verificación, no entrega nada hasta que una persona despliegue
+# (`scripts/entregas.py`).
 #
 # `workflow_run` corre siempre con el YAML de `master` y con sus secretos, venga de
 # donde venga la CI que lo dispara, también la del PR de un fork. Por eso `plan`
@@ -55,11 +61,17 @@ jobs:
       && vars.ENTREGA_AUTOMATICA != 'off'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # `actions: read`: qué se desplegó en los runs anteriores.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       accion: ${{ steps.plan.outputs.accion }}
       modo_bd: ${{ steps.plan.outputs.modo_bd }}
       anterior: ${{ steps.plan.outputs.anterior }}
       motivo: ${{ steps.plan.outputs.motivo }}
+      servido: ${{ steps.plan.outputs.servido }}
+      hora: ${{ steps.plan.outputs.hora }}
       smoke_previo: ${{ steps.smoke_previo.outcome }}
     env:
       COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -86,6 +98,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
           TIENE_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+          GH_TOKEN: ${{ github.token }}
           LOG_FORMAT: json
         run: python scripts/plan_entrega.py --commit "$COMMIT_SHA" >> "$GITHUB_OUTPUT"
 
@@ -116,6 +129,7 @@ jobs:
       commit: ${{ github.event.workflow_run.head_sha }}
       # Más que una pasada entera de scrape (165 min de tope).
       esperar_min: 240
+      planificada: ${{ needs.plan.outputs.hora }}
     secrets:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
@@ -130,9 +144,14 @@ jobs:
       && needs.plan.outputs.accion == 'entregar'
       && (needs.migrar.result == 'success' || needs.migrar.result == 'skipped')
       && needs.migrar.outputs.superada != 'true'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/deploy.yml
     with:
       commit: ${{ github.event.workflow_run.head_sha }}
+      planificada: ${{ needs.plan.outputs.hora }}
+      servido: ${{ needs.plan.outputs.servido }}
     secrets:
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
       RENDER_MCP_DEPLOY_HOOK_URL: ${{ secrets.RENDER_MCP_DEPLOY_HOOK_URL }}
@@ -152,10 +171,14 @@ jobs:
       && needs.desplegar.outputs.api_verificada != 'true'
       && needs.plan.outputs.anterior != ''
       && needs.plan.outputs.smoke_previo == 'success'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/deploy.yml
     with:
       commit: ${{ needs.plan.outputs.anterior }}
       vuelta_atras: true
+      planificada: ${{ needs.plan.outputs.hora }}
     secrets:
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
       RENDER_MCP_DEPLOY_HOOK_URL: ${{ secrets.RENDER_MCP_DEPLOY_HOOK_URL }}
@@ -171,6 +194,12 @@ jobs:
       && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Para no repetir el correo: la entrega anterior (`actions`) y la anotación con
+    # el motivo por el que se paró (`checks`).
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -188,6 +217,7 @@ jobs:
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
           ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
           ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
           RESULTADOS: ${{ toJSON(needs) }}
           COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

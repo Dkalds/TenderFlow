@@ -21,7 +21,8 @@ tags: [adr]
   que descartó por ese motivo. Lo demás de ADR-041 sigue vigente: mientras haya
   una migración pendiente, el plano de datos corre el último commit compatible.
 - **Implementa:** `.github/workflows/entrega.yml`, `scripts/plan_entrega.py`,
-  `scripts/clasificar_migracion.py`, `scripts/esperar_plano_de_datos.py`,
+  `scripts/entregas.py`, `scripts/clasificar_migracion.py`,
+  `scripts/esperar_plano_de_datos.py`,
   `scripts/avisar_entrega.py`, y las entradas `workflow_call` de `migrate.yml` y
   `deploy.yml`.
 
@@ -55,7 +56,8 @@ punta, `entrega.yml` lo lleva a producción:
    hook de Render), y verificarlo como siempre: commit servido, esquema y smoke.
 4. **Volver** al commit que servía antes si la verificación falla. La BD no se
    toca nunca: no hay *downgrade* automático.
-5. **Avisar** por correo si algo se para o falla.
+5. **Avisar** por correo si algo se para o falla. Si se para otra vez por lo mismo,
+   el run queda en rojo pero no se repite el correo.
 
 ### Qué es una migración aditiva
 
@@ -66,7 +68,10 @@ caminos que puede tomar y lo compara con una **lista de sentencias admitidas**:
 
 - tabla o vista nueva, y cualquier cosa sobre una tabla creada en esa migración;
 - columna nueva que admite nulos o con un *default* constante;
-- índice no único `CONCURRENTLY`; ajustes de *autovacuum*; `ANALYZE`, comentarios.
+- índice no único `CONCURRENTLY` sobre columnas o sobre funciones que no fallan con
+  ningún valor (`lower`, `coalesce`…): un índice sobre `1/importe` tumbaría cada
+  `INSERT` con importe 0, con el código viejo y con el nuevo;
+- ajustes de *autovacuum*; `ANALYZE`; comentarios; `lock_timeout` de 30 s o menos.
 
 Todo lo demás espera a una persona, también lo que no se entiende: `DROP`,
 renombrados, cambios de tipo, `NOT NULL`, restricciones e índices únicos sobre
@@ -75,7 +80,7 @@ ese caso no se migra ni se despliega, el run queda en rojo y el correo trae los
 comandos. Se puede excluir una migración que pasaría el filtro (necesita una
 ventana o un paso previo) con `ENTREGA_AUTOMATICA = False` en su módulo.
 
-Medido sobre las 200 migraciones del repo: 76 se habrían aplicado solas. Entre
+Medido sobre las 200 migraciones del repo: 75 se habrían aplicado solas. Entre
 las 34 últimas (`v174` a `v207`), 13.
 
 ### Cuándo no se vuelve atrás
@@ -86,10 +91,33 @@ las 34 últimas (`v174` a `v207`), 13.
 - Entre el commit que servía y el nuevo hay una migración no aditiva, aplicada a
   mano: el código viejo no funcionaría con ese esquema.
 
+### Qué pasa después de una vuelta atrás
+
+El plan compara el commit con lo que sirve la API, y tras una vuelta atrás eso
+incluye el código que se quitó. Por eso mira también, en los runs de Actions, cuál
+fue el último commit que se desplegó y si pasó la verificación:
+
+- **Lo quitó la verificación**: un push que desde entonces no cambia nada de la
+  imagen no despliega. Uno que sí la cambia se intenta, porque puede ser el
+  arreglo; si no lo es, el mismo smoke lo vuelve a quitar.
+- **Lo quitó una persona**: el smoke no ve lo que falla, así que no hay red. La
+  entrega se para y avisa una vez, hasta que alguien lance `deploy.yml` con el
+  arreglo.
+
+### Lo que decide una persona manda
+
+Entre el plan y el deploy pueden pasar horas. Justo antes de migrar y de desplegar
+se comprueba que el commit sigue siendo la punta y que nadie ha lanzado `deploy.yml`
+mientras tanto; antes de desplegar, también que la API sirve lo que el plan vio. Si
+algo cambió, la entrega se retira en verde, con un aviso en el run. Lo mismo cubre
+un «Re-run failed jobs» de una entrega vieja.
+
 ### Apagarla
 
 Variable de repo `ENTREGA_AUTOMATICA=off`. `migrate.yml` y `deploy.yml` se siguen
-pudiendo lanzar a mano, con la entrega encendida o apagada.
+pudiendo lanzar a mano, con la entrega encendida o apagada. Se mira al empezar: una
+entrega en curso no se entera, porque el `GITHUB_TOKEN` no puede leer las variables
+del repo. Esa se cancela con `gh run cancel`.
 
 ### Dependencias
 
@@ -128,7 +156,13 @@ código nuevo haya escrito. Con migraciones aditivas no hace falta.
   una ruta nueva la espera unos minutos, y más si la entrega se para. Ya pasaba.
 - Si CI del commit más nuevo sale en rojo, el anterior, ya superado, tampoco se
   entrega: producción espera al arreglo.
-- Mientras una migración no aditiva siga sin aplicar, cada push a `master` vuelve
-  a parar la entrega y a avisar.
+- Mientras una migración no aditiva siga sin aplicar, cada push a `master` deja un
+  run en rojo. El correo sale solo la primera vez; el desfase lo sigue
+  señalando `healthcheck.yml` (`schema_behind`, crítico).
+- Tras una vuelta atrás automática, un cambio de código que no sea el arreglo vuelve
+  a servir el código malo mientras corre el smoke, unos minutos.
+- Si la versión nueva no llegó a servir, la vuelta atrás no se puede dar por
+  comprobada: su build puede seguir en marcha y entrar después. El correo lo dice y
+  pide mirar los Events de Render.
 - El clasificador no mide tiempos: un índice `CONCURRENTLY` sobre una tabla enorme
   es aditivo aunque tarde. El paso de Alembic corta a los 80 minutos.

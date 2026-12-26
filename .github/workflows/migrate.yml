@@ -50,6 +50,10 @@ on:
         description: "Minutos que esperar un hueco entre pasadas del plano de datos"
         type: number
         default: 0
+      planificada:
+        description: "Cuándo se decidió (ISO 8601): se retira si alguien desplegó a mano después"
+        type: string
+        required: true
     secrets:
       DATABASE_URL:
         required: true
@@ -59,7 +63,7 @@ on:
         required: false
     outputs:
       superada:
-        description: "«true» si se retiró sin migrar porque llegó un commit más nuevo"
+        description: "«true» si se retiró sin migrar: llegó un commit más nuevo o alguien desplegó a mano"
         value: ${{ jobs.migrate.outputs.superada }}
 
 permissions:
@@ -284,7 +288,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ESPERAR_MIN: ${{ inputs.esperar_min }}
           COMMIT_ENTREGA: ${{ inputs.commit }}
-        run: python scripts/esperar_plano_de_datos.py --minutos "${ESPERAR_MIN:-0}" --commit "$COMMIT_ENTREGA" >> "$GITHUB_OUTPUT"
+          PLANIFICADA: ${{ inputs.planificada }}
+        run: >-
+          python scripts/esperar_plano_de_datos.py --minutos "${ESPERAR_MIN:-0}"
+          --commit "$COMMIT_ENTREGA" --desde "$PLANIFICADA" >> "$GITHUB_OUTPUT"
 
       # statement_timeout=0: una reescritura de tabla no puede morir a mitad
       # por el timeout por defecto del rol (el rollback sería limpio, pero
