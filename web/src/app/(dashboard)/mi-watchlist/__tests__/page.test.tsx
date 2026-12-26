@@ -97,13 +97,15 @@ function renderPage() {
   // Las acciones de regla (activar / editar / eliminar) llevan `Tooltip`, y
   // `Tooltip.Root` de Radix revienta sin un `TooltipProvider` por encima: en la
   // app lo pone `components/providers.tsx`, aquí hay que ponerlo a mano.
-  return render(
+  const pagina = () => (
     <QueryClientProvider client={qc}>
       <TooltipProvider>
         <MiWatchlistPage />
       </TooltipProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const vista = render(pagina());
+  return { ...vista, repintar: () => vista.rerender(pagina()) };
 }
 
 afterEach(() => {
@@ -240,6 +242,17 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
     });
     // La siguiente regla no los hereda.
     await waitFor(() => expect(screen.queryByText(/Además filtra por/)).toBeNull());
+  });
+
+  it("si el prefill llega con la pantalla ya abierta, el alta se abre con él", async () => {
+    mockFetchRouter({ meta: META });
+    const { repintar } = renderPage();
+    await screen.findByText("Reglas (2)");
+    expect(screen.queryByLabelText(/Palabra clave/)).toBeNull();
+
+    busqueda.params = new URLSearchParams({ prefill: JSON.stringify(PREFILL) });
+    repintar();
+    expect(await screen.findByLabelText(/Palabra clave/)).toHaveValue("limpieza");
   });
 
   it("«Quitar» los deja fuera de la regla", async () => {

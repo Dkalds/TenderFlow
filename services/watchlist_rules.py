@@ -498,7 +498,8 @@ def _clausulas_a_tiempo(hoy_iso: str | None) -> list[Clausula]:
     anteriores, 63 eran de un duplicado ya marcado y 28 de un plazo vencido.
 
     Sin fecha límite no se descarta: el anuncio previo, la consulta preliminar
-    y algunas fuentes no la traen (65 de esas 156). Se le piden dos cosas para
+    y algunas fuentes no la traen (65 de esas 156, 38 de ellas también
+    duplicadas; los grupos se solapan). Se le piden dos cosas para
     no arrastrar lo que nadie cerró en origen: que no esté en evaluación (``EV``
     es plazo acabado) y que se publicara hace menos de
     :data:`DIAS_VIGENCIA_SIN_PLAZO`.
@@ -732,8 +733,13 @@ def count_matches_bounded(rules: Sequence[WatchlistRule]) -> list[int]:
     conteo con techo de ``db.repositories.watchlist_rules``, que además resuelve
     todas las reglas con una única conexión en vez de una por regla. Un valor
     igual a ``MATCH_COUNT_CAP`` quiere decir «al menos tantas».
+
+    Una regla con ``banda_min`` paga aquí su pasada por el scorer: sin ella, la
+    tarjeta contaba el universo puntuable y los resultados listaban la banda.
     """
-    return bounded_match_counts([_rule_clauses(rule) for rule in rules])
+    predicados = [predicado_de_regla(rule) for rule in rules]
+    conteos = iter(bounded_match_counts([p for p in predicados if p is not None]))
+    return [0 if p is None else next(conteos) for p in predicados]
 
 
 def clave_predicado_regla(rule: WatchlistRule) -> tuple[object, ...]:

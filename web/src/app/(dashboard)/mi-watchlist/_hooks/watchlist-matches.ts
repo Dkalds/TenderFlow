@@ -7,6 +7,7 @@
  * resultado que devuelve el servidor.
  */
 
+import { estaCerrada } from "@/lib/estados";
 import { daysLeft } from "@/lib/utils";
 import type { ApiRule, MatchItem } from "./watchlist-rule-types";
 
@@ -61,17 +62,21 @@ export function esNueva(fechaPublicacion: string | null | undefined, ahora: numb
 
 /**
  * Orden por plazo: primero lo que vence antes, después lo que no publica fecha
- * límite y al final lo vencido (en Favoritos), con lo más reciente delante.
+ * límite, luego lo vencido, con lo más reciente delante, y al final lo que se
+ * cerró o anuló aunque su plazo siga corriendo (los dos últimos, en Favoritos).
  */
 export function porPlazo(
-  a: { fecha_limite?: string | null },
-  b: { fecha_limite?: string | null },
+  a: { fecha_limite?: string | null; estado?: string | null },
+  b: { fecha_limite?: string | null; estado?: string | null },
   ahora: number = Date.now(),
 ): number {
   const [da, db] = [daysLeft(a.fecha_limite, ahora), daysLeft(b.fecha_limite, ahora)];
-  const grupo = (dias: number | null) => (dias === null ? 1 : dias >= 0 ? 0 : 2);
-  if (grupo(da) !== grupo(db)) return grupo(da) - grupo(db);
-  if (da === null || db === null) return 0;
+  const grupo = (dias: number | null, estado?: string | null) =>
+    dias !== null && dias < 0 ? 2 : estaCerrada(estado) ? 3 : dias === null ? 1 : 0;
+  const [ga, gb] = [grupo(da, a.estado), grupo(db, b.estado)];
+  if (ga !== gb) return ga - gb;
+  // Sin fecha, o ya cerrada: la fecha no ordena y se queda como venía.
+  if (ga === 3 || da === null || db === null) return 0;
   return da >= 0 ? da - db : db - da;
 }
 

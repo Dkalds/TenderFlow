@@ -85,6 +85,18 @@ describe("Lista de favoritos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Últimos marcados" }));
     expect(titulos()).toEqual(["Vencida", "Lejana", "Cercana"]);
   });
+
+  it("lo anulado con el plazo corriendo va al final y sin cuenta atrás", () => {
+    const dentroDe = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString();
+    items.lista = [
+      favorito({ id_externo: "A", titulo: "Anulada en plazo", fecha_limite: dentroDe(2), estado: "ANUL" }),
+      favorito({ id_externo: "L", titulo: "Lejana", fecha_limite: dentroDe(30) }),
+    ];
+    pintar();
+    expect(screen.getAllByRole("link").map((enlace) => enlace.textContent)).toEqual(["Lejana", "Anulada en plazo"]);
+    expect(screen.queryByText("2 d para cierre")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sin fecha límite")).not.toBeInTheDocument();
+  });
 });
 
 describe("Nota del favorito", () => {

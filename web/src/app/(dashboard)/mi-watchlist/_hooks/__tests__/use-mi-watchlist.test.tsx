@@ -248,6 +248,25 @@ describe("useMiWatchlist", () => {
     expect(montar().result.current.formOpen).toBe(true);
   });
 
+  it("borrar una regla no vuelve a pedir sus coincidencias: su 404 salía como fallo", async () => {
+    const { result } = montar();
+    await waitFor(() => expect(result.current.combined).toBeDefined());
+    const responder = fetchMock.getMockImplementation() as (...call: unknown[]) => Promise<unknown>;
+    fetchMock.mockClear();
+    fetchMock.mockImplementation((...call: unknown[]) =>
+      callUrl(call) === "/api/v1/watchlist/rules"
+        ? Promise.resolve(jsonResponse({ items: [regla(1, true), regla(2, false)] }))
+        : responder(...call),
+    );
+
+    act(() => result.current.deleteRule(3));
+    await waitFor(() => expect(result.current.ruleCount).toBe(2));
+    await waitFor(() => expect(result.current.reglasSinRespuesta).toBe(0));
+    const pedidas = fetchMock.mock.calls.map((c) => callUrl(c)).filter((u) => u.includes("/matches"));
+    expect(pedidas.filter((u) => u.includes("/rules/3/"))).toEqual([]);
+    expect(pedidas).toHaveLength(1);
+  });
+
   it("lo descartado no vuelve a salir, y se dice cuánto falta", async () => {
     const comoSiempre = fetchMock.getMockImplementation() as (...call: unknown[]) => Promise<Response>;
     fetchMock.mockImplementation((...call: unknown[]) =>

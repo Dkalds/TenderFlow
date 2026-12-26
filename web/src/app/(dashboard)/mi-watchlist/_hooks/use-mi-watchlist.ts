@@ -165,12 +165,7 @@ export function useMiWatchlist(): MiWatchlistState {
   const catalogos = { procedimiento: meta?.procedimiento ?? [], tipo_contrato: meta?.tipo_contrato ?? [] };
 
   /* ---- Mutations ---- */
-  const invalidate = () => {
-    // Los resultados no cuelgan de la lista de reglas: su clave son los ids, que
-    // no cambian al editar un criterio.
-    void qc.invalidateQueries({ queryKey: watchlistKeys.combinados });
-    return qc.invalidateQueries({ queryKey: watchlistKeys.rules });
-  };
+  const invalidate = () => qc.invalidateQueries({ queryKey: watchlistKeys.rules });
 
   const createMut = useMutation({
     meta: { errorTitle: "No se pudo crear la regla" },
@@ -196,7 +191,13 @@ export function useMiWatchlist(): MiWatchlistState {
     meta: { errorTitle: "No se pudo guardar la regla" },
     mutationFn: ({ id, body }: { id: number; body: RuleBody }) =>
       apiMutate("PUT", `${RULES_KEY}/${id}`, enLaOrganizacion(body)),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      // La clave de los resultados son los ids de las reglas, que no cambian al
+      // editar un criterio. Crear y borrar sí la cambian: invalidarlos allí
+      // volvía a pedir la regla recién borrada, y su 404 salía como fallo.
+      void qc.invalidateQueries({ queryKey: watchlistKeys.combinados });
+      return invalidate();
+    },
   });
   const deleteMut = useMutation({
     meta: { errorTitle: "No se pudo borrar la regla" },

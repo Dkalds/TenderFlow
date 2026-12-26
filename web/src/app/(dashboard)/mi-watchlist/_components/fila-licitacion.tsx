@@ -15,6 +15,7 @@
 import type { ReactNode } from "react";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { plazoVisual } from "@/components/pursuits/pursuit-presenters";
+import { estaCerrada } from "@/lib/estados";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 
 export interface LicitacionDeFila {
@@ -22,6 +23,7 @@ export interface LicitacionDeFila {
   titulo?: string | null;
   importe?: number | null;
   fecha_limite?: string | null;
+  estado?: string | null;
 }
 
 export function FilaLicitacion({
@@ -37,7 +39,10 @@ export function FilaLicitacion({
   /** Bajo el título: órgano, etiquetas, nota… */
   children?: ReactNode;
 }) {
-  const plazo = plazoVisual(licitacion.fecha_limite);
+  const visual = plazoVisual(licitacion.fecha_limite);
+  // Anulada o adjudicada antes de plazo: queda la fecha, no una cuenta atrás.
+  const sinCuenta = visual !== null && visual.dias >= 0 && estaCerrada(licitacion.estado);
+  const plazo = sinCuenta ? null : visual;
   return (
     <li className="flex flex-col gap-1.5 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4">
       <div className="min-w-0 flex-1">
@@ -57,7 +62,7 @@ export function FilaLicitacion({
           )}
           <span className="tf-tnum sm:w-32 sm:text-right">
             <span className={cn("font-medium", plazo?.clases.texto ?? "text-muted-foreground")}>
-              {plazo?.texto ?? "Sin fecha límite"}
+              {plazo?.texto ?? (sinCuenta ? formatDate(licitacion.fecha_limite) : "Sin fecha límite")}
             </span>
             {plazo && (
               <span className="hidden text-tf-micro text-muted-foreground sm:block">

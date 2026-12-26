@@ -274,8 +274,18 @@ def test_preview_y_matches_dan_el_mismo_total(corpus, regla):
 def test_el_conteo_acotado_del_badge_coincide_con_el_exacto_cuando_cabe(corpus):
     """Por debajo del techo, «al menos tantas» y «exactamente tantas» son lo
     mismo; si divergen es que las dos rutas construyen predicados distintos."""
-    reglas = [WatchlistRule(keyword="SAP"), WatchlistRule(tecnologia="SAP")]
-    assert count_matches_bounded(reglas) == [count_matches(r) for r in reglas]
+    reglas = [
+        WatchlistRule(keyword="SAP"),
+        # Con banda: la que nadie alcanza va en medio para que un 0 no desplace
+        # el conteo de las siguientes.
+        WatchlistRule(keyword="SAP", banda_min="Caliente"),
+        WatchlistRule(keyword="SAP", banda_min="Descarte"),
+        WatchlistRule(tecnologia="SAP"),
+    ]
+    conteos = count_matches_bounded(reglas)
+    assert conteos == [count_matches(r) for r in reglas]
+    assert conteos[1] == 0
+    assert conteos[2] > 0
 
 
 # ── Cada criterio, por separado ──────────────────────────────────────────────

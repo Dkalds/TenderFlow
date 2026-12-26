@@ -16,6 +16,7 @@
  */
 
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { PanelTabs, PanelTitle, panelDePestana } from "@/components/console/panel";
 import { SpaceShell } from "@/components/layout/space-shell";
 import { ListaCargando } from "./_components/lista-cargando";
@@ -57,7 +58,15 @@ const TABS: { key: WatchlistTab; label: string }[] = [
   { key: "favoritos", label: "Favoritos" },
 ];
 
+/**
+ * El alta lee `?prefill=` al montarse. «Crear regla con estos filtros» desde la
+ * paleta, ya en esta pantalla, solo cambia la URL: la `key` la vuelve a montar.
+ */
 export default function MiWatchlistPage() {
+  return <MiWatchlist key={useSearchParams().get("prefill")} />;
+}
+
+function MiWatchlist() {
   const w = useMiWatchlist();
 
   return (
