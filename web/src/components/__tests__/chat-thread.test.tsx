@@ -103,10 +103,8 @@ describe("ChatThread mientras se emite una respuesta", () => {
     rerender(hilo(turnos, false));
     expect(screen.getAllByText("Generado automáticamente · revisa los pliegos citados")).toHaveLength(2);
 
-    // Con el contexto de una licitación hay un pliego concreto al que remitir.
-    rerender(
-      <ChatThread messages={turnos} streaming={false} loading={false} error={null} expectLicitacionContext />,
-    );
+    // Pedidos sobre un expediente hay un pliego concreto al que remitir.
+    rerender(hilo(turnos.map((t) => ({ ...t, expedientesPedidos: ["EXP-1"] })), false));
     expect(screen.getAllByText("Generado automáticamente · revisa el pliego")).toHaveLength(2);
   });
 

@@ -12,7 +12,6 @@ nada). Las columnas se filtran dos veces: el rol solo ve las que tienen
 
 from __future__ import annotations
 
-import re
 import threading
 import time
 from functools import cache
@@ -43,7 +42,6 @@ __all__ = [
     "SalidaDescribirTabla",
     "describir_esquema",
     "describir_tabla",
-    "ejemplos_sql_del_glosario",
     "glosario",
     "limpiar_cache_esquema",
 ]
@@ -114,7 +112,6 @@ class SalidaDescribirTabla(TypedDict):
 
 
 _RUTA_GLOSARIO = Path(__file__).resolve().parent.parent / "glosario.md"
-_BLOQUE_SQL = re.compile(r"^```sql\n(.*?)^```", re.DOTALL | re.MULTILINE)
 #: Tope del nombre que se repite en el mensaje de error (un nombre hostil puede ser enorme).
 _MAX_ECO = 60
 
@@ -123,11 +120,6 @@ _MAX_ECO = 60
 def glosario() -> str:
     """Texto del glosario de negocio; se lee una sola vez."""
     return _RUTA_GLOSARIO.read_text(encoding="utf-8")
-
-
-def ejemplos_sql_del_glosario() -> list[str]:
-    """Los bloques ```sql del glosario, para comprobar que siguen siendo válidos."""
-    return [m.group(1).strip() for m in _BLOQUE_SQL.finditer(glosario())]
 
 
 def describir_esquema(

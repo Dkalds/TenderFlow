@@ -39,10 +39,6 @@ from db.sql_fragments import (
     exclude_duplicados_sql,
     tecnologia_tokens_sql,
 )
-from observability.logging import get_logger
-
-# El nombre de antes de partir el módulo: `logger` sale en cada línea de log.
-log = get_logger("db.repositories.licitaciones")
 
 
 class BusquedaMixin:

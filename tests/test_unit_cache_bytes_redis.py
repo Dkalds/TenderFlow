@@ -215,7 +215,7 @@ def test_sin_redis_url_sigue_devolviendo_memory_backend() -> None:
         reset_cache()
 
 
-def test_delete_y_delete_many_con_circuito_abierto_purgan_redis_al_recuperarse() -> None:
+def test_delete_con_circuito_abierto_purgan_redis_al_recuperarse() -> None:
     cliente = _FakeRedis()
     backend = _crear_backend(cliente)
 
@@ -231,7 +231,8 @@ def test_delete_y_delete_many_con_circuito_abierto_purgan_redis_al_recuperarse()
     llamadas_con_circuito_abierto = len(cliente.llamadas)
 
     backend.delete("k1")
-    backend.delete_many(["k2", "k3"])
+    for k in ("k2", "k3"):
+        backend.delete(k)
 
     # Mientras el circuito está abierto no se toca Redis y el respaldo se limpia.
     assert len(cliente.llamadas) == llamadas_con_circuito_abierto
@@ -294,7 +295,8 @@ def test_pendientes_acotadas_escalan_a_clear_del_namespace() -> None:
 
     backend._saltar_hasta = time.monotonic() + 60.0
     claves = [f"k{i}" for i in range(_MAX_INVALIDACIONES_PENDIENTES + 5)]
-    backend.delete_many(claves)
+    for k in claves:
+        backend.delete(k)
 
     assert backend._clear_pendiente is True
     assert not backend._pendientes_borrar

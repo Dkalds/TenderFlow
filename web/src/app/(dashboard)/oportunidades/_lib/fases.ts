@@ -12,10 +12,8 @@
  * diálogo de cierre en vez de parchear el estado a ciegas.
  */
 
-import { ESTADOS_TERMINALES, esTerminal } from "@/hooks/use-pursuits";
+import { esTerminal } from "@/hooks/use-pursuits";
 import type { EstadoTerminal, Pursuit, PursuitMetrics, PursuitStatus } from "@/hooks/use-pursuits";
-
-export { ESTADOS_TERMINALES, esTerminal };
 
 export type FaseKey = Exclude<PursuitStatus, EstadoTerminal> | "cerrada";
 

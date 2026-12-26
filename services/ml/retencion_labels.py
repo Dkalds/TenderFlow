@@ -35,9 +35,8 @@ La población que se puntúa —contratos con empresa que vencen dentro del
 horizonte— y sus features son dos pasos. El baseline solo necesita la población
 y su clave de segmento. Hasta 2026-09 las features se calculaban igual y se
 tiraban, y eran el grueso del batch (~10 min 40 s de un step de 1.049 s el
-2026-09-24): 3.003 contratos, y cada uno pasaba por
-:func:`_features_historicas`, que recorre las ~698K adjudicaciones dos veces.
-Ahora solo se calculan con modelo activo, desde un índice que se construye una
+2026-09-24): 3.003 contratos, y cada uno recorría las ~698K adjudicaciones dos
+veces. Ahora solo se calculan con modelo activo, desde un índice que se construye una
 vez (:class:`_IndiceServing`).
 
 Antes de entrenar nada: auditar una muestra manual con
@@ -190,75 +189,6 @@ def _eventos_por_licitacion() -> dict[str, dict[str, int]]:
     return contar_por_licitacion_y_tipo()
 
 
-def _features_historicas(
-    adjudicaciones: list[AdjudicacionRetencionRow],
-    eventos: dict[str, dict[str, int]],
-    *,
-    adj: AdjudicacionRetencionRow,
-    ancla: str,
-    ancla_dt: datetime,
-    organo_n: str,
-    cpv4: str,
-    empresa_id: int,
-    excluir_licitaciones: frozenset[str] = frozenset(),
-) -> dict[str, float | None]:
-    """Features con histórico estrictamente anterior al ancla (anti-fuga).
-
-    ``ancla`` es el instante desde el que se mira el pasado, en formato
-    ``YYYY-MM-DD``: ``min(fin, adjudicación de la sucesora)`` al entrenar y
-    "hoy" al servir. Se compara como texto contra ``fecha_adjudicacion``, que
-    es TEXT y puede traer hora; recortar el ancla a la fecha hace que un
-    contrato adjudicado **el mismo día** quede fuera (``"2025-06-01 09:00" <
-    "2025-06-01"`` es falso). Es deliberado: el orden dentro del día no es
-    observable, así que contarlo sería adivinar a favor del modelo.
-
-    ``excluir_licitaciones`` saca del histórico expedientes concretos por id.
-    Es la defensa en profundidad contra la fuga que motiva el ancla: la
-    sucesora se excluye siempre, porque un expediente multi-lote tiene varias
-    filas en ``adjudicaciones`` y a alguna podría corresponderle una fecha
-    anterior al ancla.
-
-    Es la implementación de **referencia**, y ya no la llama el código de
-    producción: recorre el histórico entero dos veces por llamada. Los dos
-    índices tienen que reproducir sus valores exactos: el de entrenamiento
-    (:class:`_IndiceHistorico`, cada par con su ancla y su sucesora excluida) y
-    el de serving (:class:`_IndiceServing`, ``ancla = hoy`` y sin exclusiones).
-    """
-    previos = [
-        c
-        for c in adjudicaciones
-        if c.get("empresa_id") == empresa_id
-        and normalize_organo(c.get("organo")) == organo_n
-        and str(c["fecha_adjudicacion"]) < ancla
-        and str(c["licitacion_id"]) not in excluir_licitaciones
-    ]
-    segmento_previo = [
-        c
-        for c in adjudicaciones
-        if _cpv4(c.get("cpv")) == cpv4
-        and str(c["fecha_adjudicacion"]) < ancla
-        and str(c["licitacion_id"]) not in excluir_licitaciones
-        and (c.get("importe_adjudicado") or 0) > 0
-    ]
-    organo_segmento_previo = [
-        c
-        for c in adjudicaciones
-        if _cpv4(c.get("cpv")) == cpv4
-        and normalize_organo(c.get("organo")) == organo_n
-        and str(c["fecha_adjudicacion"]) < ancla
-        and str(c["licitacion_id"]) not in excluir_licitaciones
-    ]
-    return _agregar_historico(
-        previos,
-        segmento_previo,
-        organo_segmento_previo,
-        adj=adj,
-        eventos=eventos,
-        ancla_dt=ancla_dt,
-        empresa_id=empresa_id,
-    )
-
-
 def _agregar_historico(
     previos: Sequence[AdjudicacionRetencionRow],
     segmento_previo: Sequence[AdjudicacionRetencionRow],
@@ -271,10 +201,8 @@ def _agregar_historico(
 ) -> dict[str, float | None]:
     """Las features a partir del histórico ya filtrado, en el orden de la carga.
 
-    La comparten la referencia y :class:`_IndiceHistorico`: lo único que
-    cambia entre las dos es cómo se filtra, así que las sumas (``sum()`` de
-    floats es compensada desde Python 3.12 y depende del orden) recorren la
-    misma secuencia y dan el mismo último bit.
+    El orden importa: ``sum()`` de floats es compensada desde Python 3.12 y
+    depende de la secuencia, así que otro orden daría otro último bit.
     """
     total_seg = sum(float(c["importe_adjudicado"] or 0.0) for c in segmento_previo)
     importe_empresa = sum(
@@ -312,9 +240,8 @@ def _features_del_contrato(
     El CPV-4 va como número: el código es jerárquico, así que un corte del
     árbol separa familias contiguas.
 
-    No miran el histórico, así que no dependen del ancla: las comparten la
-    referencia (:func:`_features_historicas`) y el índice de serving, que así
-    no pueden divergir en ellas.
+    No miran el histórico, así que no dependen del ancla: las comparten el
+    índice de entrenamiento y el de serving, que así no pueden divergir en ellas.
     """
     importe = adj.get("importe")
     adjudicado = adj.get("importe_adjudicado")
@@ -337,17 +264,17 @@ def _features_del_contrato(
 class _IndiceHistorico:
     """El histórico indexado una vez para las features de **entrenamiento**.
 
-    :func:`construir_pares` llamaba a :func:`_features_historicas` por par
-    (~5,5K pares por ~698K adjudicaciones, dos pasadas). Al entrenar, a diferencia
+    :func:`construir_pares` recorría el histórico entero por par (~5,5K pares
+    por ~698K adjudicaciones, dos pasadas). Al entrenar, a diferencia
     del serving, cada par tiene su propia ancla y su sucesora excluida, así que
     no basta con agregar una vez: aquí se indexan las filas por ``(empresa,
     órgano normalizado)`` y por CPV-4, cada clave con sus fechas ordenadas para
     cortar por ``bisect_left`` lo anterior al ancla.
 
-    Del prefijo se vuelve al orden de la carga antes de agregar, y la agregación
-    es la misma función que usa la referencia (:func:`_agregar_historico`): las
-    filas que entran, su orden y las sumas son los de la referencia, bit a bit
-    (lo fija ``tests/test_ml_retencion_indices.py``). No hay sumas prefijas a
+    Del prefijo se vuelve al orden de la carga antes de agregar
+    (:func:`_agregar_historico`): las filas que entran, su orden y las sumas son
+    los de recorrer el histórico entero, bit a bit (lo fija
+    ``tests/test_ml_retencion_indices.py``). No hay sumas prefijas a
     propósito: cambiarían el último bit.
     """
 
@@ -364,7 +291,7 @@ class _IndiceHistorico:
             if organo not in organos:
                 organos[organo] = normalize_organo(organo)
             # La clave lleva el ``empresa_id`` crudo de la fila: el lookup con el
-            # entero del par iguala con el mismo ``==`` que la referencia.
+            # entero del par iguala con ``==``.
             relaciones[(c.get("empresa_id"), organos[organo])].append(i)
             cpv4 = _cpv4(c.get("cpv"))
             if cpv4 is None:
@@ -411,7 +338,21 @@ class _IndiceHistorico:
         empresa_id: int,
         excluir_licitaciones: frozenset[str] = frozenset(),
     ) -> dict[str, float | None]:
-        """Lo mismo que :func:`_features_historicas` con los mismos argumentos."""
+        """Features con histórico estrictamente anterior al ancla (anti-fuga).
+
+        ``ancla`` es ``min(fin, adjudicación de la sucesora)`` en formato
+        ``YYYY-MM-DD``. Se compara como texto contra ``fecha_adjudicacion``, que
+        es TEXT y puede traer hora: un contrato adjudicado **el mismo día** queda
+        fuera (``"2025-06-01 09:00" < "2025-06-01"`` es falso). Es deliberado: el
+        orden dentro del día no es observable, así que contarlo sería adivinar a
+        favor del modelo.
+
+        ``excluir_licitaciones`` saca del histórico expedientes concretos por id.
+        Es la defensa en profundidad contra la fuga que motiva el ancla: la
+        sucesora se excluye siempre, porque un expediente multi-lote tiene varias
+        filas en ``adjudicaciones`` y a alguna podría corresponderle una fecha
+        anterior al ancla.
+        """
         return _agregar_historico(
             self._anteriores(
                 self._relaciones.get((empresa_id, organo_n)), ancla, excluir_licitaciones
@@ -463,8 +404,7 @@ def _emparejar(
     existe es un hecho, aunque falte ver si llega otra más cercana).
 
     No toca las features: quien solo necesita etiquetas (el baseline de
-    ``services.ml.scoring``) no puede pagar el coste de
-    :func:`_features_historicas`, que recorre el histórico entero por par.
+    ``services.ml.scoring``) no paga su coste.
 
     Las candidatas de un vencimiento se buscan solo dentro de su ventana, por
     ``bisect`` sobre las fechas del segmento ya parseadas y ordenadas: antes se
@@ -665,11 +605,6 @@ class EtiquetasPorSegmento:
     con_sucesora: frozenset[str]
     desenlaces: tuple[Desenlace, ...] = ()
 
-    @property
-    def pares(self) -> int:
-        """Pares etiquetados en total, sumando todos los segmentos."""
-        return sum(n for _, n in self.conteos.values())
-
 
 def etiquetas_por_segmento(
     adjudicaciones: list[AdjudicacionRetencionRow] | None = None,
@@ -852,22 +787,21 @@ def _acumulado_vacio() -> defaultdict[object, float]:
 class _IndiceServing:
     """El histórico anterior al ancla, indexado una vez para toda la población.
 
-    :func:`_features_historicas` filtra el histórico entero dos veces por
-    contrato. Al servir no hace falta: todas las filas comparten el ancla (hoy)
-    y no excluyen nada, así que «lo anterior al ancla» es lo mismo para todas.
+    Al servir, todas las filas comparten el ancla (hoy) y no excluyen nada, así
+    que «lo anterior al ancla» es lo mismo para todas.
     Aquí se recorre una vez y se guarda solo lo que la población va a pedir:
     por ``(empresa, órgano normalizado)``, el primer contrato previo y cuántos
     hay; por CPV-4, los importes previos (el total, y los de cada empresa para
     la cuota) y el acumulado por empresa con el que se calcula el HHI.
 
-    Tiene que dar EXACTAMENTE los valores de la referencia, y lo fija
-    ``tests/test_ml_retencion_serving.py``: la misma comparación de texto
+    Tiene que dar EXACTAMENTE los valores de recorrer el histórico contrato a
+    contrato, y lo fija ``tests/test_ml_retencion_serving.py``: la misma comparación de texto
     contra el ancla, las filas en el mismo orden y la misma ``sum()`` sobre la
     misma secuencia de importes. Lo último no es pedantería: desde Python 3.12
     ``sum()`` de floats es compensada, así que acumular a mano con ``+=`` daría
     otro último bit, y el modelo recibiría features distintas de las que se
-    validaron. El acumulado del HHI sí es un ``+=`` porque así lo hace la
-    referencia.
+    validaron. El acumulado del HHI sí es un ``+=`` porque así lo hace
+    :func:`_agregar_historico`.
     """
 
     def __init__(
@@ -886,7 +820,7 @@ class _IndiceServing:
 
         # Las claves llevan el ``empresa_id`` crudo de la fila —``object``: la
         # fila llega de la BD sin tipar— y así el lookup con el entero de la
-        # población iguala con el mismo ``==`` que la referencia.
+        # población iguala con ``==``.
         self._primer_contrato: dict[tuple[object, str | None], str] = {}
         self._contratos_previos: Counter[tuple[object, str | None]] = Counter()
         self._contratos_segmento: Counter[tuple[str | None, str]] = Counter()
@@ -928,7 +862,7 @@ class _IndiceServing:
     def features(
         self, v: _Vencimiento, eventos: dict[str, dict[str, int]]
     ) -> dict[str, float | None]:
-        """Lo que daría :func:`_features_historicas` con ``ancla = hoy`` y sin exclusiones."""
+        """Lo que daría :meth:`_IndiceHistorico.features` con ``ancla = hoy`` y sin exclusiones."""
         relacion = (v.empresa_id, v.organo_n)
         primero = self._primer_contrato.get(relacion)
         total_seg, hhi = self._segmento(v.cpv4)
@@ -984,9 +918,8 @@ def vencimientos_con_features(
     """La población de :func:`vencimientos_proximos` con las features del modelo.
 
     Mismas features que el entrenamiento, con el histórico anterior a hoy (al
-    servir no hay fuga: la sucesora aún no existe), y los mismos valores
-    exactos que daría :func:`_features_historicas`, pero desde un índice que
-    recorre el histórico una sola vez (:class:`_IndiceServing`). ``eventos``
+    servir no hay fuga: la sucesora aún no existe), desde un índice que recorre
+    el histórico una sola vez (:class:`_IndiceServing`). ``eventos``
     se carga aquí si no se pasa, y solo si hay algún vencimiento que puntuar.
     """
     ancla = _hoy_iso(hoy)

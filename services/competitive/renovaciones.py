@@ -38,18 +38,9 @@ from db.repositories.renovaciones import (
 # el nombre sigue importándose desde aquí en `services/pursuits_agenda.py`,
 # `scheduler/competitor_alerts.py` y la suite. Es un alias, no una capa
 # passthrough (ADR-024): los llamadores nuevos deben ir al repository.
-from db.repositories.renovaciones import dias_restantes_sql as dias_restantes_sql
 from db.repositories.renovaciones import (
     proximas_renovaciones as proximas_renovaciones,
 )
-from db.repositories.renovaciones import (
-    rango_vencimiento_sql as rango_vencimiento_sql,
-)
-
-# FECHA_FIN_SQL se re-exporta por compatibilidad con imports externos.
-from db.sql_fragments import FECHA_FIN_SQL as FECHA_FIN_SQL
-from db.sql_fragments import TECHNOLOGY_OBSERVED_SQL as TECHNOLOGY_OBSERVED_SQL
-from db.sql_fragments import fecha_fin_sql as fecha_fin_sql
 from shared.sistema_contratacion import SistemaContratacion
 
 # ── Umbrales de "contrato caliente" ───────────────────────────────────────

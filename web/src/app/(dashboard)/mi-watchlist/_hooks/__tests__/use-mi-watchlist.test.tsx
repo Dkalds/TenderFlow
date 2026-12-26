@@ -116,7 +116,7 @@ describe("useMiWatchlist", () => {
     const { result } = montar();
     await waitFor(() => expect(result.current.combined).toBeDefined());
 
-    expect(result.current.ruleCount).toBe(3);
+    expect(result.current.rules?.length).toBe(3);
     expect(result.current.activeRules.map((r) => r.id)).toEqual([1, 3]);
     const pedidas = fetchMock.mock.calls.map((c) => callUrl(c)).filter((u) => u.includes("/matches"));
     expect(pedidas.some((u) => u.includes("/rules/2/"))).toBe(false);
@@ -160,7 +160,7 @@ describe("useMiWatchlist", () => {
       return comoSiempre(...call);
     });
     const { result } = montar();
-    await waitFor(() => expect(result.current.ruleCount).toBe(1));
+    await waitFor(() => expect(result.current.rules?.length).toBe(1));
 
     act(() => result.current.updateRule(1, { ...regla(1, true) } as never));
     act(() => result.current.deleteRule(1));

@@ -83,10 +83,6 @@ _REVISIONES_CON_TABLAS: tuple[str, ...] = (
 )
 
 
-def _migracion() -> Any:
-    return importlib.import_module("db.alembic.versions.v128_rls_tenant_policies")
-
-
 def _tablas_corporativas() -> set[str]:
     """Unión de las tablas corporativas declaradas por todas las revisiones."""
     tablas: set[str] = set()
@@ -211,8 +207,8 @@ def _sembrar(db_mod: Any) -> dict[str, int]:
             [
                 ("rls-a", user_a, "LIC-RLS-A", org_a, "private"),
                 ("rls-b", user_b, "LIC-RLS-B", org_b, "private"),
-                # Fila legada sin organización (db/tenancy_backfill.py): debe
-                # seguir visible desde cualquier ámbito.
+                # Fila legada sin organización: debe seguir visible desde
+                # cualquier ámbito.
                 ("rls-legacy", user_a, "LIC-RLS-B", None, "private"),
             ],
         )

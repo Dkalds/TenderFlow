@@ -601,7 +601,6 @@ def test_signals_reporta_de_que_esta_hecho_el_score():
     assert res.signals.competencia == "ok"
     assert res.signals.margen == "error"
     assert res.signals.percentiles_fuente == "universo_vivo"
-    assert res.signals.degradado is True
 
 
 def test_signals_no_degradado_con_todas_las_senales_sanas():
@@ -613,7 +612,12 @@ def test_signals_no_degradado_con_todas_las_senales_sanas():
         res = sc_mod.get_scoring(sc_mod.ScoringFilters(limit=5))
 
     assert res.signals is not None
-    assert res.signals.degradado is False
+    assert res.signals.competencia == "ok"
+    assert res.signals.margen == "ok"
+    assert res.signals.senal_tecnica == "ok"
+    assert res.signals.perfil == "ok"
+    assert res.signals.anulacion_organo != "error"
+    assert res.signals.percentiles_fuente == "universo_vivo"
 
 
 def test_profile_uses_resolved_organization():
@@ -659,7 +663,6 @@ def test_profile_load_failure_is_visible_in_signal_health():
 
     assert res.signals is not None
     assert res.signals.perfil == "error"
-    assert res.signals.degradado is True
 
 
 def test_total_scored_cuenta_antes_del_truncado():

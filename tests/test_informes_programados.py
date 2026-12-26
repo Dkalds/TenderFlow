@@ -224,7 +224,7 @@ def test_quien_apago_el_informe_no_lo_recibe(tmp_db: tuple[ModuleType, Path]) ->
     admin_id, _ = _organizacion(db_mod, "apagado@example.test", "Suya")
     OrganizationRepository().add_membership(org_id, admin_id, "admin")
 
-    prefs.guardar(admin_id, tipo=TIPO_AVISO, canal="email", frecuencia="off")
+    prefs.guardar_varias(admin_id, [(TIPO_AVISO, "email", "off", None)])
 
     correos = {c for _, c in _destinatarios({"organization_id": org_id, "destinatarios": None})}
     assert correos == {"recibe@example.test"}
@@ -254,7 +254,7 @@ def test_un_miembro_en_la_lista_explicita_conserva_su_baja(tmp_db: tuple[ModuleT
     owner_id, org_id = _organizacion(db_mod, "jefa@example.test")
     apagado_id, _ = _organizacion(db_mod, "apagado-lista@example.test", "Suya")
     OrganizationRepository().add_membership(org_id, apagado_id, "member")
-    prefs.guardar(apagado_id, tipo=TIPO_AVISO, canal="email", frecuencia="off")
+    prefs.guardar_varias(apagado_id, [(TIPO_AVISO, "email", "off", None)])
 
     destinos = _destinatarios(
         {
@@ -934,13 +934,7 @@ def test_la_baja_apaga_tambien_la_preferencia_de_una_organizacion(
     from services.email_digest import token_de_baja_de_tipo
 
     user_id, org_id = _organizacion(db_mod, "baja-org@example.test")
-    prefs.guardar(
-        user_id,
-        tipo="informe_semanal",
-        canal="email",
-        frecuencia="daily",
-        organization_id=org_id,
-    )
+    prefs.guardar_varias(user_id, [("informe_semanal", "email", "daily", org_id)])
     assert (
         prefs.resolver(user_id, tipo="informe_semanal", canal="email", organization_id=org_id)
         == "daily"

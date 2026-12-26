@@ -14,7 +14,7 @@ idempotente, DLQ por aviso y estado de salud/frescura en
 
 ## Dónde vive el alcance de cada fuente
 
-En `scraper/connectors/__init__.py`, dentro de `REGISTERED_SOURCES`. Cada
+En `shared/fuentes.py`, dentro de `REGISTERED_SOURCES`. Cada
 `RegisteredSource` declara su `nombre`, su `alcance` (qué universo cubre y qué
 no), su `estado` (`activa` | `opcional` | `fuera_de_alcance`) y el
 `max_lag_hours` a partir del cual se considera atrasada.
@@ -29,7 +29,7 @@ inventario que el healthcheck ya consume, y de ahí sale por dos caminos:
 
 ## Lo que queda fuera (D16, 2026-09-06)
 
-También se declara en `scraper/connectors/__init__.py`, en `FUERA_DE_ALCANCE`:
+También se declara en `shared/fuentes.py`, en `FUERA_DE_ALCANCE`:
 contratos menores, BOE y los portales autonómicos no integrados. Cada entrada
 lleva su motivo, la decisión que lo fijó y la fecha, y la vía de entrada es una
 petición escrita — no un descubrimiento propio ni una fecha comprometida.

@@ -154,17 +154,6 @@ class TestBuildPartnershipGraph:
 
 
 class TestSuggestPartners:
-    def test_keyword_filter(self):
-        df = _make_df(
-            [
-                _normal_row(1, "ACME", 100_000, titulo="Limpieza de edificios"),
-                _normal_row(2, "BETA", 200_000, titulo="Construcción de puente"),
-            ]
-        )
-        result = suggest_partners(df, keywords=["limpieza"])
-        assert len(result) == 1
-        assert result.iloc[0]["empresa"] == "ACME"
-
     def test_ccaa_filter(self):
         df = _make_df(
             [
@@ -178,21 +167,11 @@ class TestSuggestPartners:
     def test_no_matches_returns_empty(self):
         df = _make_df(
             [
-                _normal_row(1, "ACME", 100_000, titulo="Obra civil"),
+                _normal_row(1, "ACME", 100_000, ccaa="Madrid"),
             ]
         )
-        result = suggest_partners(df, keywords=["inexistente"])
+        result = suggest_partners(df, ccaa="Cataluña")
         assert result.empty
-
-    def test_una_keyword_con_metacaracteres_no_revienta(self):
-        """La keyword llega de la query y se escapa antes de componer el patrón.
-
-        Sin escapar, un `(` levantaba `re.error` dentro del handler —un 500 sin
-        capturar— y un `.*` casaba con todas las adjudicaciones del corpus.
-        """
-        df = _make_df([_normal_row(1, "ACME", 100_000, titulo="Obra civil")])
-        assert suggest_partners(df, keywords=["("]).empty
-        assert suggest_partners(df, keywords=[".*"]).empty
 
     def test_el_cpv_filtra_por_prefijo_de_columna_y_no_por_el_titulo(self):
         """Un CPV no es texto libre.

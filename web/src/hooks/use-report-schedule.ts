@@ -22,8 +22,6 @@ import type { Schemas } from "@/lib/api-types";
 import { type OrganizacionActiva } from "@/hooks/use-organization";
 import { reportScheduleKeys } from "@/lib/query-keys";
 
-export { reportScheduleKeys } from "@/lib/query-keys";
-
 /** Programación leída del servidor (`dia_semana`: 0 = lunes, ver `DIAS`). */
 export type ReportSchedule = Schemas["ReportScheduleOut"];
 

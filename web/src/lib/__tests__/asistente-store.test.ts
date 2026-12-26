@@ -38,7 +38,7 @@ describe("asistente — abrir con contexto", () => {
 
   it("abrir sin contexto conserva el que había: es volver a la conversación", () => {
     useAsistente.getState().abrir({ contexto: { expedientes: [A], origen: "oportunidad" } });
-    useAsistente.getState().cerrar();
+    useAsistente.getState().setAbierto(false);
     useAsistente.getState().abrir();
     expect(useAsistente.getState().contexto.expedientes).toEqual([A]);
   });
@@ -59,16 +59,8 @@ describe("asistente — abrir con contexto", () => {
     const primero = useAsistente.getState().pedido;
     useAsistente.getState().abrir({ pregunta: "¿Qué vence?" });
     const segundo = useAsistente.getState().pedido;
-    expect(primero).toMatchObject({ tipo: "pregunta", texto: "¿Qué vence?", nueva: false });
+    expect(primero).toMatchObject({ texto: "¿Qué vence?", nueva: false });
     expect(segundo?.clave).toBeGreaterThan(primero!.clave);
-  });
-
-  it("pedir el resumen exige un solo expediente", () => {
-    useAsistente.getState().abrir({ contexto: { expedientes: [A], origen: "ficha" }, resumir: true });
-    expect(useAsistente.getState().pedido).toMatchObject({ tipo: "resumen" });
-    useAsistente.getState().reiniciar();
-    useAsistente.getState().abrir({ contexto: { expedientes: [A, B], origen: "comparacion" }, resumir: true });
-    expect(useAsistente.getState().pedido).toBeNull();
   });
 
   it("atender un pedido lo retira, salvo que ya haya otro más nuevo", () => {

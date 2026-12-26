@@ -1,6 +1,6 @@
 """Repository para watchlist y pending_digests: ítems de seguimiento y digests.
 
-El CRUD por CPV y su matching viven en ``db/watchlist.py`` (ADR-022,
+La lectura por CPV y su matching viven en ``db/watchlist.py`` (ADR-022,
 «Entidades con las dos caras»).
 """
 

@@ -2,53 +2,17 @@
 
 ``PgTsBackend.hybrid_search_docs`` requiere Postgres+pgvector real para un
 test de integración genuino (no disponible en este entorno); aquí se
-verifica la fórmula RRF de forma unitaria (sin BD) y la construcción de la
-query con una conexión falsa que captura SQL/params — mismo patrón que los
-tests de migraciones dialect-guarded (``op.execute`` mockeado).
+verifica la construcción de la query con una conexión falsa que captura
+SQL/params — mismo patrón que los tests de migraciones dialect-guarded
+(``op.execute`` mockeado).
 """
 
 from __future__ import annotations
 
 import json
 
-import pytest
-
-from db.search_backend import RRF_K, PgTsBackend, _to_pg_vector_literal, rrf_score
+from db.search_backend import RRF_K, PgTsBackend, _to_pg_vector_literal
 from db.sql_fragments import tecnologia_en_csv_sql
-
-# ── RRF: fórmula pura ────────────────────────────────────────────────────
-
-
-class TestRrfScore:
-    def test_matches_formula_for_known_ranks(self):
-        assert rrf_score(1) == pytest.approx(1.0 / 61)
-        assert rrf_score(2) == pytest.approx(1.0 / 62)
-        assert rrf_score(10) == pytest.approx(1.0 / 70)
-
-    def test_uses_default_k_of_60(self):
-        assert RRF_K == 60
-        assert rrf_score(1) == pytest.approx(1.0 / (60 + 1))
-
-    def test_custom_k(self):
-        assert rrf_score(1, k=10) == pytest.approx(1.0 / 11)
-
-    def test_monotonically_decreasing_with_rank(self):
-        scores = [rrf_score(r) for r in range(1, 20)]
-        assert all(scores[i] > scores[i + 1] for i in range(len(scores) - 1))
-
-    def test_rank_below_one_raises(self):
-        with pytest.raises(ValueError, match="rank"):
-            rrf_score(0)
-        with pytest.raises(ValueError, match="rank"):
-            rrf_score(-1)
-
-    def test_document_in_both_lists_scores_higher_than_single_list(self):
-        """El caso de uso central de RRF: rankear alto en FTS *y* vectorial
-        debe superar a rankear alto en una sola lista."""
-        only_fts_rank1 = rrf_score(1)
-        both_lists_rank5_each = rrf_score(5) + rrf_score(5)
-        assert both_lists_rank5_each > only_fts_rank1
-
 
 # ── _to_pg_vector_literal ────────────────────────────────────────────────
 
@@ -90,22 +54,6 @@ class _FakeConn:
         if self.raises:
             raise self.raises
         return _FakeCursor(self.rows)
-
-
-_COLS = (
-    "id_externo",
-    "titulo",
-    "organo_contratacion",
-    "importe",
-    "descripcion",
-    "url",
-    "fecha_publicacion",
-    "ccaa",
-    "estado",
-    "tecnologia",
-    "rrf_score",
-    "chunks",
-)
 
 
 def _row(id_externo: str, rrf: float, chunks) -> tuple:

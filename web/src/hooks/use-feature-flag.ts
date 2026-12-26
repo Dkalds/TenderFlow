@@ -57,8 +57,6 @@ export interface FeatureFlagState {
   /** `false` sólo cuando el backend dice explícitamente que no. */
   enabled: boolean;
   estado: EstadoFlag;
-  /** La primera petición sigue en vuelo. La vista ya es visible (fail-open). */
-  isLoading: boolean;
 }
 
 /**
@@ -91,19 +89,18 @@ export function useFeatureFlag(name: string): FeatureFlagState {
   const { data, isLoading, isError } = useFeatureFlags();
 
   if (isLoading || isError || data == null) {
-    return { enabled: true, estado: "sin_respuesta", isLoading };
+    return { enabled: true, estado: "sin_respuesta" };
   }
 
   const flag = data.find((candidate) => candidate.flag === name);
   if (flag == null) {
     // El backend respondió y no conoce el nombre: sigue siendo "no sé", no un
     // "no". La fila se crea desde `/ops` cuando alguien quiera apagarla.
-    return { enabled: true, estado: "sin_respuesta", isLoading: false };
+    return { enabled: true, estado: "sin_respuesta" };
   }
 
   return {
     enabled: flag.enabled,
     estado: flag.enabled ? "activo" : "inactivo",
-    isLoading: false,
   };
 }

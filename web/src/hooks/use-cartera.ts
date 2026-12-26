@@ -16,7 +16,6 @@ import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organ
 import { pursuitKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-export type { RenovacionPreparada };
 export type CarteraResumen = Schemas["CarteraResumen"];
 export type ContratoEvento = Schemas["ContratoEvento"];
 

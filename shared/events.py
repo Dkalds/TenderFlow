@@ -42,8 +42,6 @@ from typing import Literal, TypedDict
 #: ``cache``   → la señal de invalidación compartida entre procesos.
 Canal = Literal["in_app", "digest", "webhook", "cache"]
 
-CANALES: tuple[Canal, ...] = ("in_app", "digest", "webhook", "cache")
-
 #: Formato del cuerpo que recibe un webhook. D13 del plan: se resuelve con
 #: plantillas sobre el webhook genérico que ya existía, no con una integración
 #: OAuth por plataforma (que habría añadido dos proveedores de identidad para
@@ -114,10 +112,6 @@ class EspecificacionEvento:
     tipo_notificacion: str | None = None
     preferencia_email: bool = False
     clave_ajustes: str | None = None
-
-    @property
-    def familia(self) -> str:
-        return self.tipo.split(".", 1)[0]
 
 
 def _spec(
@@ -734,7 +728,6 @@ def normalizar_formato(valor: str | None) -> Formato:
 
 
 __all__ = [
-    "CANALES",
     "CATALOGO",
     "FAMILIAS",
     "FORMATOS",

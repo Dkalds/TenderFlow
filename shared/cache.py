@@ -330,12 +330,6 @@ class _MemoryBackend:
             self._store.pop(key, None)
             self._desregistrar_clave(key)
 
-    def delete_many(self, keys: list[str]) -> None:
-        with self._lock:
-            for key in keys:
-                self._store.pop(key, None)
-                self._desregistrar_clave(key)
-
     def clear(self) -> None:
         with self._lock:
             self._store.clear()
@@ -900,23 +894,6 @@ class _RedisBackend:
             self._r.delete(self._k(key))
         except Exception as exc:
             self._encolar_borrado((key,))
-            self._registrar_fallo("delete", exc)
-            return
-        self._registrar_exito()
-
-    def delete_many(self, keys: list[str]) -> None:
-        """Borra varias claves con un ``DEL`` por tanda, no uno por clave."""
-        self._memoria().delete_many(keys)
-        if not keys:
-            return
-        if not self._preparar_redis():
-            self._encolar_borrado(keys)
-            return
-        try:
-            for inicio in range(0, len(keys), _TANDA_SCAN):
-                self._r.delete(*(self._k(k) for k in keys[inicio : inicio + _TANDA_SCAN]))
-        except Exception as exc:
-            self._encolar_borrado(keys)
             self._registrar_fallo("delete", exc)
             return
         self._registrar_exito()

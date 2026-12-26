@@ -13,9 +13,6 @@ from typing import TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
-from observability.logging import get_logger
-
-log = get_logger(__name__)
 
 
 class OrganoClave(TypedDict):

@@ -17,22 +17,10 @@ from llm.disponibilidad import anotar_respuesta
 from llm.json_utils import extract_json_object, extract_json_object_admitiendo_corte
 from observability.logging import get_logger
 from services.rag._fact_sheet_parsing import (
-    _DEFAULT_FAMILY_LIMIT as _DEFAULT_FAMILY_LIMIT,
-)
-from services.rag._fact_sheet_parsing import (
     _DOC_MAX_CONTEXT_CHARS as _DOC_MAX_CONTEXT_CHARS,
 )
 from services.rag._fact_sheet_parsing import (
-    _DOC_MAX_PAGES as _DOC_MAX_PAGES,
-)
-from services.rag._fact_sheet_parsing import (
     _DOC_TERMS as _DOC_TERMS,
-)
-from services.rag._fact_sheet_parsing import (
-    _ELIPSIS_RE as _ELIPSIS_RE,
-)
-from services.rag._fact_sheet_parsing import (
-    _LETRAS_CAMBIADAS as _LETRAS_CAMBIADAS,
 )
 from services.rag._fact_sheet_parsing import (
     _MAX_QUOTE_CHARS as _MAX_QUOTE_CHARS,
@@ -41,43 +29,10 @@ from services.rag._fact_sheet_parsing import (
     _MIN_FRAGMENTO_CHARS as _MIN_FRAGMENTO_CHARS,
 )
 from services.rag._fact_sheet_parsing import (
-    _PORTADA_SIEMPRE as _PORTADA_SIEMPRE,
-)
-from services.rag._fact_sheet_parsing import (
-    _SIN_CONTENIDO as _SIN_CONTENIDO,
-)
-from services.rag._fact_sheet_parsing import (
-    _SUMMARY_FAMILY_LABELS as _SUMMARY_FAMILY_LABELS,
-)
-from services.rag._fact_sheet_parsing import (
-    _SUMMARY_MAX_ITEMS_PER_FAMILY as _SUMMARY_MAX_ITEMS_PER_FAMILY,
-)
-from services.rag._fact_sheet_parsing import (
-    _TECH_TERMS as _TECH_TERMS,
-)
-from services.rag._fact_sheet_parsing import (
     _TOPIC_TERMS as _TOPIC_TERMS,
 )
 from services.rag._fact_sheet_parsing import (
-    _aplicar_offsets_y_origen as _aplicar_offsets_y_origen,
-)
-from services.rag._fact_sheet_parsing import (
-    _candidatas_por_cercania as _candidatas_por_cercania,
-)
-from services.rag._fact_sheet_parsing import (
-    _cita_en_texto as _cita_en_texto,
-)
-from services.rag._fact_sheet_parsing import (
     _counts as _counts,
-)
-from services.rag._fact_sheet_parsing import (
-    _family_limit as _family_limit,
-)
-from services.rag._fact_sheet_parsing import (
-    _fragmentos_de_cita as _fragmentos_de_cita,
-)
-from services.rag._fact_sheet_parsing import (
-    _fragmentos_validos as _fragmentos_validos,
 )
 from services.rag._fact_sheet_parsing import (
     _fusionar_documentos as _fusionar_documentos,
@@ -89,12 +44,6 @@ from services.rag._fact_sheet_parsing import (
     _IndicePaginas as _IndicePaginas,
 )
 from services.rag._fact_sheet_parsing import (
-    _nombre_documento as _nombre_documento,
-)
-from services.rag._fact_sheet_parsing import (
-    _normalizar_item as _normalizar_item,
-)
-from services.rag._fact_sheet_parsing import (
     _normalize_quote as _normalize_quote,
 )
 from services.rag._fact_sheet_parsing import (
@@ -104,9 +53,6 @@ from services.rag._fact_sheet_parsing import (
     _Pagina as _Pagina,
 )
 from services.rag._fact_sheet_parsing import (
-    _params_numericos as _params_numericos,
-)
-from services.rag._fact_sheet_parsing import (
     _parse_facts as _parse_facts_impl,
 )
 from services.rag._fact_sheet_parsing import (
@@ -114,9 +60,6 @@ from services.rag._fact_sheet_parsing import (
 )
 from services.rag._fact_sheet_parsing import (
     _select_pages as _select_pages,
-)
-from services.rag._fact_sheet_parsing import (
-    _summary_item_line as _summary_item_line,
 )
 from services.rag._fact_sheet_parsing import (
     _validate_fact_evidence as _validate_fact_evidence_impl,
@@ -309,8 +252,9 @@ no haya evidencia.
 
 
 #: Consultas por familia de la ficha para puntuar páginas con pgvector. Son la
-#: versión semántica de ``_TOPIC_TERMS`` + ``_TECH_TERMS``: cada página puntúa
-#: con la mejor cercanía de sus chunks a cualquiera de ellas.
+#: versión semántica de ``_TOPIC_TERMS`` + ``_TECH_TERMS``
+#: (:mod:`services.rag._fact_sheet_parsing`): cada página puntúa con la mejor
+#: cercanía de sus chunks a cualquiera de ellas.
 _CONSULTAS_FAMILIA = (
     "criterios de adjudicación y su ponderación, fórmula de valoración del precio",
     "solvencia económica y financiera, solvencia técnica exigida al licitador",

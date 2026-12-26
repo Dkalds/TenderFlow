@@ -9,7 +9,8 @@ import pytest
 
 from mcp_server.catalogo import tablas_visibles
 from mcp_server.tools import ErrorHerramienta
-from mcp_server.tools.esquema import describir_tabla, ejemplos_sql_del_glosario, glosario
+from mcp_server.tools.esquema import describir_tabla, glosario
+from tests.glosario import ejemplos_sql_del_glosario
 
 
 @pytest.mark.parametrize(

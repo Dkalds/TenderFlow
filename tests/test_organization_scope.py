@@ -9,7 +9,6 @@ import pytest
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.watchlist import WatchlistRepository
 from db.saved_filters import list_saved_filters, save_filter
-from db.tenancy_backfill import contar_huerfanos
 from services.organizations import (
     OrganizationAccessError,
     claim_legacy_scope,
@@ -61,9 +60,8 @@ def test_legacy_rows_are_claimed_by_personal_organization(tmp_db):
     ``organization_id`` desde S4.3. Pero las que se escribieron cuando era
     opcional siguen en la base y son **invisibles** para la consulta con
     ámbito — para su dueño, sus vistas guardadas simplemente no están. Ese
-    estado es el que inventaría ``db/tenancy_backfill.contar_huerfanos`` y el
-    que reparaba el backfill de tenencia (retirado) (dry-run por
-    defecto) reutilizando este mismo ``claim_legacy_scope``.
+    estado es el que cuenta ``OrganizationRepository.scope_coverage`` y el
+    que repara ``claim_legacy_scope``.
 
     Por eso la fila legacy se siembra por SQL directo: es la única forma que
     queda de reproducir el pasado. Lo que el test protege no ha cambiado —
@@ -86,7 +84,7 @@ def test_legacy_rows_are_claimed_by_personal_organization(tmp_db):
 
     # Antes del claim la fila existe pero nadie la ve: es el síntoma exacto.
     assert list_saved_filters(personal_id, user_id=user_id) == []
-    assert contar_huerfanos()["saved_filters"] == 1
+    assert organizations.scope_coverage()["sin_organizacion"] == 1
 
     claim_legacy_scope(user_id)
 
@@ -95,7 +93,7 @@ def test_legacy_rows_are_claimed_by_personal_organization(tmp_db):
     assert len(rows) == 1
     assert rows[0]["organization_id"] == personal_id
     assert rows[0]["visibility"] == "private"
-    assert contar_huerfanos()["saved_filters"] == 0
+    assert organizations.scope_coverage()["sin_organizacion"] == 0
 
 
 def test_claim_legacy_scope_no_toca_filas_ya_compartidas(tmp_db):

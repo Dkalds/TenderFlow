@@ -42,11 +42,9 @@ if TYPE_CHECKING:
 
 log = get_logger(__name__)
 
-__all__ = ["TIPOS_RESULTADO", "ResultadoBusqueda", "TipoResultado", "buscar_global"]
+__all__ = ["ResultadoBusqueda", "TipoResultado", "buscar_global"]
 
 TipoResultado = Literal["expediente", "empresa", "organo", "oportunidad"]
-
-TIPOS_RESULTADO: tuple[str, ...] = ("expediente", "empresa", "organo", "oportunidad")
 
 #: NIF/CIF español: letra o dígito, siete dígitos, letra o dígito de control.
 #: Se usa para **detectar la intención**, no para validar: un NIF con letra de

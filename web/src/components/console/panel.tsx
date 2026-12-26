@@ -247,14 +247,11 @@ export function StatCell({
   hint,
   grafico,
   trend,
-  trendAlert,
   badge,
   loading,
-  onClick,
   href,
   tono,
   className,
-  "aria-label": ariaLabel,
 }: {
   label: React.ReactNode;
   value: React.ReactNode;
@@ -266,16 +263,8 @@ export function StatCell({
    */
   grafico?: React.ReactNode;
   trend?: number;
-  /**
-   * Sube el delta al cuerpo del valor y lo pinta en ámbar. Es para la celda que
-   * ya viene marcada como anómala: con el delta pequeño, la desviación que la
-   * etiqueta anunciaba había que ir a buscarla — el ojo aterrizaba en el valor
-   * absoluto, que es justo el número que **no** ha cambiado.
-   */
-  trendAlert?: boolean;
   badge?: React.ReactNode;
   loading?: boolean;
-  onClick?: () => void;
   /**
    * Destino de la celda, cuando lo tiene. Ancla de verdad y no un `onClick` con
    * `router.push`: la celda que lo estrena venía de ser una tarjeta enlazada, y
@@ -286,8 +275,6 @@ export function StatCell({
   /** Color semántico de la cifra (un estado, no decoración). */
   tono?: "success" | "destructive" | "warning";
   className?: string;
-  /** Nombre accesible del enlace o botón, cuando el contenido no basta. */
-  "aria-label"?: string;
 }) {
   const up = (trend ?? 0) >= 0;
   const body = (
@@ -308,10 +295,8 @@ export function StatCell({
           {trend != null && (
             <span
               className={cn(
-                "tf-tnum flex-none",
-                trendAlert
-                  ? "text-tf-title font-semibold text-warning"
-                  : cn("text-tf-meta font-medium", up ? "text-success" : "text-destructive"),
+                "tf-tnum flex-none text-tf-meta font-medium",
+                up ? "text-success" : "text-destructive",
               )}
             >
               {/* `formatPercent` y no `toFixed`: éste emite siempre el punto
@@ -333,22 +318,9 @@ export function StatCell({
 
   if (href) {
     return (
-      <Link href={href} data-slot="stat-cell" aria-label={ariaLabel} className={cn(pulsable, base)}>
+      <Link href={href} data-slot="stat-cell" className={cn(pulsable, base)}>
         {body}
       </Link>
-    );
-  }
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        data-slot="stat-cell"
-        aria-label={ariaLabel}
-        onClick={onClick}
-        className={cn(pulsable, base)}
-      >
-        {body}
-      </button>
     );
   }
   return (
@@ -709,8 +681,6 @@ export interface OpcionSegmented<T extends string> {
   label: React.ReactNode;
   /** Recuento junto a la etiqueta; forma parte del nombre accesible. */
   count?: number | string;
-  icon?: LucideIcon;
-  disabled?: boolean;
 }
 
 /**
@@ -739,17 +709,14 @@ export function Segmented<T extends string>({
     <div role="group" aria-label={ariaLabel} className={cn("inline-flex flex-wrap items-center gap-0.5", className)}>
       {options.map((opcion) => {
         const on = opcion.value === value;
-        const Icono = opcion.icon;
         return (
           <button
             key={opcion.value}
             type="button"
             aria-pressed={on}
-            disabled={opcion.disabled}
             onClick={() => onChange(opcion.value)}
             className={cn(clasePestana(on), size === "xs" && "h-6 px-2 text-tf-micro md:h-6")}
           >
-            {Icono && <Icono aria-hidden="true" />}
             {opcion.label}
             {opcion.count != null && (
               <>

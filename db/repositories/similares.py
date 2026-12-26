@@ -17,9 +17,6 @@ from db.sql_fragments import (
     organo_normalizado_sql,
     plegar_organo,
 )
-from observability.logging import get_logger
-
-log = get_logger(__name__)
 
 #: Columnas que describen un candidato. Deliberadamente cortas: la ficha de
 #: similares no es un listado completo, es una pista para abrir el expediente.

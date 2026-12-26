@@ -225,7 +225,7 @@ def test_la_cuota_de_adjuntos_es_configurable_y_conserva_su_valor(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION", raising=False)
-    assert adjuntos.max_bytes_por_organizacion() == adjuntos.MAX_BYTES_POR_ORGANIZACION
+    assert adjuntos.max_bytes_por_organizacion() == 2 * 1024**3
 
     monkeypatch.setenv("PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION", "1000")
     assert adjuntos.max_bytes_por_organizacion() == 1000

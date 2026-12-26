@@ -88,9 +88,6 @@ export function useKeyboardShortcuts() {
             .querySelector<HTMLInputElement>("[data-search-input] input, input[data-search-input]")
             ?.focus();
           return;
-        case "Escape":
-          document.querySelector<HTMLButtonElement>("[data-close-panel]")?.click();
-          return;
       }
 
       const shortcut = NUMBER_SHORTCUTS.find((item) => item.key === e.key);

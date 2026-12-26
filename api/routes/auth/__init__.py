@@ -25,31 +25,19 @@ from fastapi import APIRouter
 
 from api.routes.auth import contrasena, dev_login, login, oauth, registro, sesion, totp
 from api.routes.auth.comun import (
-    ACCESS_NOT_GRANTED,
-    EMAIL_NOT_VERIFIED,
-    OAUTH_OTRO_PROVEEDOR,
     SESSION_COOKIE,
     UserInfo,
     get_current_session_user,
     get_session_user_pending_mfa,
-    require_csrf,
-    require_csrf_pending_mfa,
 )
 from api.routes.auth.oauth import OAUTH_PROVIDERS
-from api.routes.auth.totp import require_recent_session_auth
 
 __all__ = [
-    "ACCESS_NOT_GRANTED",
-    "EMAIL_NOT_VERIFIED",
-    "OAUTH_OTRO_PROVEEDOR",
     "OAUTH_PROVIDERS",
     "SESSION_COOKIE",
     "UserInfo",
     "get_current_session_user",
     "get_session_user_pending_mfa",
-    "require_csrf",
-    "require_csrf_pending_mfa",
-    "require_recent_session_auth",
     "router",
 ]
 

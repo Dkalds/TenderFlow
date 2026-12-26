@@ -76,7 +76,7 @@ bootstrap de emergencia y no se editan para altas normales.
 **El dominio de un proveedor de correo público no se concede.** Si la solicitud
 viene de `gmail.com`, `outlook.com`, `hotmail.com`, `yahoo.com`, `icloud.com` o
 cualquier otro de la lista `DOMINIOS_DE_CORREO_PUBLICO`
-(`services/access_grants.py`), `"conceder":"domain"` responde **422** con el
+(`shared/concesiones_acceso.py`), `"conceder":"domain"` responde **422** con el
 motivo y no cambia nada: ni concesión ni estado. Conceder ese dominio dejaría
 entrar a cualquiera con una cuenta ahí, y el formulario de solicitud es público.
 Para esas solicitudes se usa `"conceder":"email"`, que sigue funcionando.
@@ -151,7 +151,7 @@ peor que el silencio.
 - `api/routes/admin_solicitudes.py` — la cola, el cambio de estado, conceder y revocar.
 - `db/access_grants.py` — las concesiones: conceder (con la solicitud, en una
   transacción), revocar, listar y la consulta que hace el login.
-- `services/access_grants.py` — qué no se puede conceder (proveedores de correo público).
+- `shared/concesiones_acceso.py` — qué no se puede conceder (proveedores de correo público).
 - `services/solicitudes_acceso.py` — qué dicen los avisos y a quién.
 - `api/routes/publico_solicitudes.py` — la entrada del formulario y los dos avisos.
 - `db/solicitudes_acceso.py` — la persistencia de la cola.

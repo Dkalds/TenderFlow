@@ -134,9 +134,7 @@ export interface AskParams extends StreamCallbacks {
   question: string;
   /** Previous conversation turns (multi-turn chat). Not persisted server-side. */
   messages?: ChatMessage[];
-  /** Scope the context to one licitación (metadatos + fragmentos de pliegos). */
-  idExterno?: string;
-  /** F2.8 — pregunta cruzada sobre hasta tres licitaciones (la bandeja de comparación). */
+  /** Las licitaciones sobre las que se pregunta, hasta tres (F2.8). */
   idsExternos?: string[];
   model?: string;
   topK?: number;
@@ -358,7 +356,6 @@ async function rechazo(res: Response, url: string, signal?: AbortSignal): Promis
 export async function streamAsk({
   question,
   messages,
-  idExterno,
   idsExternos,
   model,
   topK = 10,
@@ -380,7 +377,6 @@ export async function streamAsk({
     body: JSON.stringify({
       question,
       messages: messages && messages.length > 0 ? messages : undefined,
-      id_externo: idExterno || undefined,
       ids_externos: varios,
       model: model || undefined,
       top_k: topK,
@@ -388,10 +384,10 @@ export async function streamAsk({
     }),
     signal,
   });
-  const ambito = idExterno || varios ? "licitacion" : "corpus";
+  const ambito = varios ? "licitacion" : "corpus";
   // F2.8: cuántos expedientes entraron (1-3, acotado por el endpoint). Solo
   // viaja en preguntas con expediente: en el corpus no hay nada que contar.
-  const n = new Set([idExterno, ...(varios ?? [])].filter(Boolean)).size;
+  const n = new Set(varios).size;
   const conteo = n >= 1 && n <= 3 ? { n_expedientes: String(n) as "1" | "2" | "3" } : {};
   if (!res.ok) {
     registrarEvento("asistente_usado", { modo: "pregunta", ambito, resultado: "error", ...conteo });

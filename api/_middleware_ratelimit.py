@@ -160,7 +160,7 @@ def reset_tier_cache() -> None:
         _tier_cache.clear()
 
 
-def _tier_bucket(request: HTTPConnection, client: str) -> tuple[str, int | None] | None:
+def _tier_bucket(request: HTTPConnection) -> tuple[str, int | None] | None:
     """Bucket y tope de una request con una API key **viva**, o `None`.
 
     El bucket va por **clave**, no por IP: dos claves detrás del mismo NAT no
@@ -227,12 +227,6 @@ def _regla_pesada(path: str) -> tuple[str, int] | None:
     return min(reglas, key=lambda r: r[1]) if reglas else None
 
 
-def _effective_max_calls(path: str, default: int) -> int:
-    """Límite de requests por ventana aplicable a ``path``."""
-    regla = _regla_pesada(path)
-    return regla[1] if regla else default
-
-
 def _limitador_de_hilos_cuota() -> CapacityLimiter:
     """``CapacityLimiter`` propio de la comprobación de cuota (lazy singleton)."""
     import api.middleware as _mw
@@ -252,7 +246,7 @@ class RateLimitMiddleware:
     Excluye paths configurables (e.g. ``/api/v1/health``) para no bloquear LBs.
 
     Los endpoints pesados (inferencia ML, exports) tienen un límite inferior;
-    ver :func:`_effective_max_calls`.
+    ver :func:`_regla_pesada`.
 
     **La comprobación corre en un hilo, nunca en el event loop.** ``check()`` es
     síncrono: con Redis es un viaje de red; con la BD, un checkout del pool de
@@ -352,7 +346,7 @@ class RateLimitMiddleware:
         # clave que no existe no cuenta (ver `_tier_bucket`): va por la IP.
         # El formulario público no: es anónimo, y una clave viva le cambiaba
         # los 5/min por IP por el tope de su tier.
-        por_clave = None if path == SOLICITUDES_PATH else _tier_bucket(conexion, client)
+        por_clave = None if path == SOLICITUDES_PATH else _tier_bucket(conexion)
         rate_key, tope_propio = por_clave or _rate_bucket(path, client)
         # Endpoints pesados (ML inference, exports): límite inferior **y cubo
         # propio**.

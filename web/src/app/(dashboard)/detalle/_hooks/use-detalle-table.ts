@@ -61,16 +61,14 @@ export interface DetalleTableState {
 export function useDetalleTableState({
   filterParams,
   q,
-  pageSize = PAGE_SIZE,
 }: {
   filterParams: Record<string, string>;
   q: string;
-  pageSize?: number;
 }): DetalleTableState {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
-    pageSize,
+    pageSize: PAGE_SIZE,
   });
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
 
@@ -159,7 +157,6 @@ export interface DetalleRows {
   mergedRows: MergedRow[];
   totalPages: number;
   pageWindow: number[];
-  selectedIds: string[];
   selectedItems: MergedRow[];
   allPageSelected: boolean;
   toggleAllPage: () => void;
@@ -288,7 +285,6 @@ export function useDetalleRows({
     mergedRows,
     totalPages,
     pageWindow,
-    selectedIds,
     selectedItems,
     allPageSelected,
     toggleAllPage,

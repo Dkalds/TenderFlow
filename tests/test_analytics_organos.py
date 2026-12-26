@@ -13,14 +13,9 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-import pandas as pd
 import pytest
 
-from services.analytics.organo_detail import (
-    OrganoDetailFilters,
-    _lead_time_median,
-    get_organo_detail,
-)
+from services.analytics.organo_detail import OrganoDetailFilters, get_organo_detail
 from services.analytics.organos import OrganosFilters, get_organos
 from services.analytics.overview import OverviewFilters, get_overview
 
@@ -119,30 +114,6 @@ def _lic_rows() -> list[dict]:
     ]
 
 
-def _adj_rows() -> list[dict]:
-    # ORG A: L1 → 10 días, L2 → 20 días → mediana 15
-    return [
-        {
-            "licitacion_id": "L1",
-            "organo_contratacion": "ORG A",
-            "nombre_canonico": "EMPRESA UNO",
-            "importe_adjudicado": 900_000.0,
-            "fecha_publicacion": "2025-01-01",
-            "fecha_adjudicacion": "2025-01-11",
-            "baja_pct": 10.0,
-        },
-        {
-            "licitacion_id": "L2",
-            "organo_contratacion": "ORG A",
-            "nombre_canonico": "EMPRESA DOS",
-            "importe_adjudicado": 450_000.0,
-            "fecha_publicacion": "2025-01-01",
-            "fecha_adjudicacion": "2025-01-21",
-            "baja_pct": None,
-        },
-    ]
-
-
 def _seed_adjudicaciones(rows: list[dict]) -> None:
     """Siembra adjudicaciones reales (las licitaciones deben existir ya)."""
     from db.upsert import Adjudicacion, replace_adjudicaciones_batch
@@ -159,31 +130,6 @@ def _seed_adjudicaciones(rows: list[dict]) -> None:
         )
     _total, _dropped, failed = replace_adjudicaciones_batch(grouped)
     assert failed == 0
-
-
-# ── _lead_time_median ───────────────────────────────────────────────────────
-
-
-def test_lead_time_median_basic():
-    df = pd.DataFrame(_adj_rows())
-    assert _lead_time_median(df) == 15.0
-
-
-def test_lead_time_median_empty():
-    assert _lead_time_median(pd.DataFrame()) is None
-
-
-def test_lead_time_median_missing_columns():
-    df = pd.DataFrame([{"foo": 1}])
-    assert _lead_time_median(df) is None
-
-
-def test_lead_time_median_ignores_negative_diffs():
-    rows = [
-        {"fecha_publicacion": "2025-01-20", "fecha_adjudicacion": "2025-01-10"},  # negativo
-        {"fecha_publicacion": "2025-01-01", "fecha_adjudicacion": "2025-01-09"},  # 8 días
-    ]
-    assert _lead_time_median(pd.DataFrame(rows)) == 8.0
 
 
 # ── get_organos (caracterización pandas -> SQL, ADR-023: siembra tmp_db) ────

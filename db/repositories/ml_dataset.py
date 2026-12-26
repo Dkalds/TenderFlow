@@ -372,7 +372,6 @@ class MedidaSombra(TypedDict):
     fallo_superior: float | None
     fallo_superior_con_empates: float | None
     mae: float | None
-    n_con_servido: int
     mae_mismos_pares: float | None
     mae_servido: float | None
 
@@ -727,7 +726,6 @@ class MlDatasetRepository:
                    AVG(CASE WHEN realizada >= p90 THEN 1.0 ELSE 0.0 END)
                        AS fallo_superior_con_empates,
                    AVG(ABS(realizada - p50)) AS mae,
-                   COUNT(p50_servido) AS n_con_servido,
                    AVG(ABS(realizada - p50)) FILTER (WHERE p50_servido IS NOT NULL)
                        AS mae_mismos_pares,
                    AVG(ABS(realizada - p50_servido)) AS mae_servido

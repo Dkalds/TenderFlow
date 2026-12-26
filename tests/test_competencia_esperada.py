@@ -371,7 +371,7 @@ def _competencia(**extra: Any) -> ce.CompetenciaEsperada:
 class TestBloquePdf:
     def test_sin_nada_que_decir_se_omite_con_nota(self) -> None:
         bloque = ce.bloque_ficha(_competencia())
-        assert bloque.vacio
+        assert not bloque.filas
         assert "Sin histórico comparable" in bloque.nota_vacio
 
     def test_con_datos_declara_universo_ventana_n_y_fecha(self) -> None:
@@ -425,5 +425,5 @@ class TestBloquePdf:
 
         monkeypatch.setattr(ce, "competencia_esperada", _revienta)
         bloque = pursuits._bloque_competencia("EXP-1", 1)
-        assert bloque.vacio
+        assert not bloque.filas
         assert "No se pudo calcular" in bloque.nota_vacio

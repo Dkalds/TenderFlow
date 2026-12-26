@@ -10,15 +10,12 @@ from typing import Any, Literal
 import pandas as pd
 from pydantic import BaseModel
 
-from observability.logging import get_logger
 from services.analytics.competitors import CompetitorFilters, get_competitors
 from services.analytics.geography import GeoFilters, get_geography
 from services.analytics.organos import OrganosFilters, get_organos
 from services.analytics.tecnologias import TecnologiasFilters, get_tecnologias
 from services.analytics.utes import UTEFilters, get_utes
 from shared.export_safety import sanitize_spreadsheet_record
-
-logger = get_logger(__name__)
 
 ExportFormat = Literal["csv", "excel", "pdf"]
 

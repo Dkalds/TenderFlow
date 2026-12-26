@@ -132,14 +132,4 @@ def verify(payload: bytes, token: str) -> bool:
     return hmac.compare_digest(expected, provided)
 
 
-def active_kid() -> str:
-    _, active = _load_keys()
-    return active
-
-
-def known_kids() -> tuple[str, ...]:
-    keys, _ = _load_keys()
-    return tuple(keys.keys())
-
-
-__all__ = ["active_kid", "known_kids", "reload_keys", "sign", "verify"]
+__all__ = ["reload_keys", "sign", "verify"]

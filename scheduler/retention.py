@@ -36,7 +36,6 @@ log = get_logger(__name__)
 #: `tests/test_retention_solicitudes.py`, porque una divergencia aquí convierte
 #: el aviso en una promesa falsa sin que falle nada.
 SOLICITUDES_ACCESO_RETENTION_MESES = settings.RETENTION_SOLICITUDES_ACCESO_MESES
-SOLICITUDES_ACCESO_RETENTION_DAYS = SOLICITUDES_ACCESO_RETENTION_MESES * 30
 
 # Columna de fecha por la que se purga cada tabla. Vive fuera de
 # ``run_retention`` para que un test la pueda cotejar contra el schema real,

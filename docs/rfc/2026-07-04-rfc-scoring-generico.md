@@ -184,7 +184,8 @@ Tres cosas la tenían desactivada de facto:
 Se elimina el campo `contracts` del perfil de scoring: `get_user_profile` nunca
 lo devolvía (no hay tal columna), así que la rama de referencias contractuales
 era inalcanzable. `build_portfolio` conserva el parámetro para cuando haya de
-dónde sacarlas.
+dónde sacarlas. (Nota 2026-12-26: el parámetro se retiró; las referencias de la
+organización llegan por `build_portfolio_from_capabilities`.)
 
 ## Addendum 2026-08-12 — el ranking mira los descartes
 

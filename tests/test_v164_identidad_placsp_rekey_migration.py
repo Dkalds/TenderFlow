@@ -313,7 +313,7 @@ def test_lleva_cada_fila_y_lo_que_cuelga_de_ella_a_la_clave_nueva(
     tmp_db: tuple[ModuleType, Path],
 ) -> None:
     from db.database import connect
-    from db.repositories.identidad import ids_anteriores_de, resolver_id_licitacion
+    from db.repositories.identidad import resolver_id_licitacion
 
     exp_a = _nuevo(_ORG_A, _EXP)
     with connect() as c:
@@ -382,7 +382,6 @@ def test_lleva_cada_fila_y_lo_que_cuelga_de_ella_a_la_clave_nueva(
     # Un alias por fila re-escrita: la API y la ficha pública resuelven el viejo.
     assert resolver_id_licitacion(_EXP) == (exp_a, True)
     assert resolver_id_licitacion(exp_a) == (exp_a, False)
-    assert ids_anteriores_de(exp_a) == [_EXP]
 
 
 def test_la_clave_es_la_misma_que_escribe_el_conector(tmp_db: tuple[ModuleType, Path]) -> None:

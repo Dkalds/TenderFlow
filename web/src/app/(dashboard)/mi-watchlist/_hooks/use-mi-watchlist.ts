@@ -113,7 +113,6 @@ export interface MiWatchlistState {
   /** Catálogos CODICE de `/meta/filters`; vacíos si meta falla. */
   catalogos: CatalogosCodificados;
   rules: ApiRule[] | undefined;
-  ruleCount: number;
   rulesLoading: boolean;
   /**
    * Fallo al leer las reglas. La lista lo pinta en su sitio: sin él, una carga
@@ -276,7 +275,6 @@ export function useMiWatchlist(): MiWatchlistState {
     tecnologiaList,
     catalogos,
     rules,
-    ruleCount: rules?.length ?? 0,
     rulesLoading,
     rulesError,
     refetchRules: () => void refetchRulesQuery(),

@@ -31,9 +31,6 @@ interface MultiSelectProps {
   "aria-label": string;
   /** Un solo valor: seleccionar reemplaza y cierra el popover. */
   single?: boolean;
-  className?: string;
-  /** Texto cuando la búsqueda no encuentra nada. */
-  emptyMessage?: string;
   /**
    * Cómo mostrar un valor. Por defecto se muestra tal cual, que es lo correcto
    * para CCAA o tecnología: el valor almacenado ya es legible. El filtro de
@@ -50,8 +47,6 @@ export function MultiSelect({
   onChange,
   placeholder,
   single = false,
-  className,
-  emptyMessage = "Sin coincidencias",
   optionLabel,
   ...props
 }: MultiSelectProps) {
@@ -103,7 +98,6 @@ export function MultiSelect({
           "bg-background text-foreground px-2 text-tf-meta outline-none",
           "focus-visible:ring-ring focus-visible:ring-2",
           !selected.length && "text-muted-foreground",
-          className,
         )}
       >
         <span className="truncate">{triggerLabel}</span>
@@ -135,7 +129,7 @@ export function MultiSelect({
           className="max-h-[min(14rem,calc(var(--radix-popover-content-available-height)-3.5rem))] overflow-y-auto p-1"
         >
           {filtered.length === 0 && (
-            <p className="text-muted-foreground px-2 py-3 text-center text-tf-meta">{emptyMessage}</p>
+            <p className="text-muted-foreground px-2 py-3 text-center text-tf-meta">Sin coincidencias</p>
           )}
           {filtered.map((option) => {
             const isSelected = selected.includes(option);

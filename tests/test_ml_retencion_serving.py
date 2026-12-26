@@ -9,8 +9,8 @@ leer; y luego las tasas del baseline volvían a cargar las mismas 697.876 filas.
 Lo que fija este fichero, todo sin Postgres:
 
 - **Paridad exacta** de las features del índice de serving
-  (``_IndiceServing``) con la referencia (``_features_historicas``): el modelo
-  tiene que recibir los mismos floats, bit a bit, que se validaron.
+  (``_IndiceServing``) con la referencia
+  (``tests/referencia_retencion.py``): el modelo tiene que recibir los mismos floats, bit a bit, que se validaron.
 - La **población** es la de antes (mismo filtro) y sin features.
 - El **baseline no calcula features**, y el histórico se **carga una vez**.
 - Los **resueltos** (sucesora ya adjudicada) se cuentan siempre y se excluyen
@@ -40,6 +40,7 @@ from db.repositories.renovaciones import (
     rango_vencimiento_sql,
 )
 from shared.model_integrity import ArtefactoIncompatible
+from tests.referencia_retencion import features_de_referencia
 
 _HOY = "2026-09-24"
 
@@ -148,7 +149,7 @@ def _referencia(
     hoy: str = _HOY,
 ) -> dict[str, float | None]:
     """Lo que calculaba ``features_para_vencimientos`` para una fila, por la referencia."""
-    return rl._features_historicas(
+    return features_de_referencia(
         adjudicaciones,
         eventos,
         adj=vencimiento.adj,
@@ -216,7 +217,7 @@ def test_las_features_de_serving_son_exactamente_las_de_la_referencia(semilla, m
 
     ``sum()`` de floats es compensada desde Python 3.12, así que un índice que
     acumulara con ``+=`` o en otro orden daría otro último bit. Aquí se exige
-    el mismo valor que ``_features_historicas(..., ancla=hoy)`` sin
+    el mismo valor que ``features_de_referencia(..., ancla=hoy)`` sin
     exclusiones, que es lo que el serving calculaba fila a fila.
     """
     adjudicaciones = _historico_raro(semilla)
@@ -551,7 +552,6 @@ def test_el_baseline_no_calcula_features():
     prohibido = AssertionError("el baseline no debe calcular features")
     resultado, repo, _ = _correr_batch(
         extra=(
-            patch.object(rl, "_features_historicas", side_effect=prohibido),
             patch.object(rl, "_IndiceServing", side_effect=prohibido),
             patch.object(rl, "vencimientos_con_features", side_effect=prohibido),
             patch.object(rl, "_eventos_por_licitacion", side_effect=prohibido),

@@ -1,6 +1,6 @@
 """SQL de los monitores del scheduler contra Postgres (``db/monitorizacion.py``).
 
-Las reglas (umbrales, KS, TF-IDF) tienen sus tests con las lecturas
+Las reglas (umbrales, KS) tienen sus tests con las lecturas
 parcheadas; estos fijan que cada lectura filtra lo que su docstring dice.
 """
 
@@ -87,23 +87,6 @@ def test_adjudicaciones_ultimas_24h_trae_el_importe_de_la_licitacion(tmp_db):
     filas = adjudicaciones_ultimas_24h()
 
     assert [(f["licitacion_id"], f["importe_licitacion"]) for f in filas] == [("L1", 1000.0)]
-
-
-def test_textos_recientes_excluye_el_universo_cpv_sin_senal(tmp_db):
-    from db.monitorizacion import textos_recientes
-
-    _sembrar_licitaciones(
-        [
-            ("SI", "Ayto", 1.0, _dia(-1), None, "keyword"),
-            ("NULO", "Ayto", 1.0, _dia(-1), None, None),
-            ("UNIVERSO", "Ayto", 1.0, _dia(-1), None, "cpv_ti_universe"),
-            ("VIEJA", "Ayto", 1.0, _dia(-90), None, "keyword"),
-        ]
-    )
-
-    titulos = sorted(t for t, _ in textos_recientes(_dia(-30)))
-
-    assert titulos == ["titulo NULO", "titulo SI"]
 
 
 def test_ml_proba_por_ventana_separa_las_dos_ventanas(tmp_db):

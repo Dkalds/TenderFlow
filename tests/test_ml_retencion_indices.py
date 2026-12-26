@@ -1,14 +1,14 @@
 """Entrenamiento de retención sin coste cuadrático, y la muestra de resueltos.
 
-``construir_pares`` llamaba a ``_features_historicas`` por par, y cada llamada
-recorría el histórico entero dos veces; ``_emparejar`` recorría el segmento
-entero por vencimiento. Los dos pasan a índices con ``bisect``. Lo que fija
-este fichero, sin Postgres:
+``construir_pares`` recorría el histórico entero dos veces por par;
+``_emparejar`` recorría el segmento entero por vencimiento. Los dos pasan a
+índices con ``bisect``. Lo que fija este fichero, sin Postgres:
 
-- **Paridad exacta** con las implementaciones anteriores, copiadas aquí tal
-  cual como referencia: los mismos emparejamientos (misma sucesora, también en
-  los empates de distancia) y las mismas features bit a bit, sobre históricos
-  aleatorios con semilla fija, también cargados fuera de orden.
+- **Paridad exacta** con las implementaciones anteriores, copiadas tal cual
+  como referencia aquí y en ``tests/referencia_retencion.py``: los mismos
+  emparejamientos (misma sucesora, también en los empates de distancia) y las
+  mismas features bit a bit, sobre históricos aleatorios con semilla fija,
+  también cargados fuera de orden.
 - ``muestra_resueltos`` devuelve exactamente los vencimientos de la población
   de scoring que ``con_sucesora`` da por resueltos.
 """
@@ -17,81 +17,20 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
 import services.ml.retencion_labels as rl
 from services.dedupe import normalize_organo
 from shared.cpv import cpv4 as _cpv4
+from tests.referencia_retencion import features_de_referencia
 
 # ---------------------------------------------------------------------------
-# Las implementaciones anteriores, copiadas como referencia
+# El emparejamiento anterior, copiado como referencia
 # ---------------------------------------------------------------------------
-
-
-def _features_viejo(
-    adjudicaciones: list[dict[str, Any]],
-    eventos: dict[str, dict[str, int]],
-    *,
-    adj: dict[str, Any],
-    ancla: str,
-    ancla_dt: datetime,
-    organo_n: str,
-    cpv4: str,
-    empresa_id: int,
-    excluir_licitaciones: frozenset[str] = frozenset(),
-) -> dict[str, float | None]:
-    """``_features_historicas`` anterior al índice, tal cual."""
-    previos = [
-        c
-        for c in adjudicaciones
-        if c.get("empresa_id") == empresa_id
-        and normalize_organo(c.get("organo")) == organo_n
-        and str(c["fecha_adjudicacion"]) < ancla
-        and str(c["licitacion_id"]) not in excluir_licitaciones
-    ]
-    segmento_previo = [
-        c
-        for c in adjudicaciones
-        if _cpv4(c.get("cpv")) == cpv4
-        and str(c["fecha_adjudicacion"]) < ancla
-        and str(c["licitacion_id"]) not in excluir_licitaciones
-        and (c.get("importe_adjudicado") or 0) > 0
-    ]
-    total_seg = sum(float(c["importe_adjudicado"]) for c in segmento_previo)
-    importe_empresa = sum(
-        float(c["importe_adjudicado"]) for c in segmento_previo if c.get("empresa_id") == empresa_id
-    )
-    por_empresa: dict[Any, float] = defaultdict(float)
-    for c in segmento_previo:
-        por_empresa[c.get("empresa_id") or c.get("nombre")] += float(c["importe_adjudicado"])
-    hhi = sum((v * 100.0 / total_seg) ** 2 for v in por_empresa.values()) if total_seg > 0 else None
-
-    antiguedad = (
-        (ancla_dt - rl._fecha_dt(str(previos[0]["fecha_adjudicacion"]))).days / 30.0
-        if previos
-        else None
-    )
-    return {
-        "antiguedad_relacion_meses": antiguedad,
-        "contratos_previos_organo": float(len(previos)),
-        "cuota_segmento": importe_empresa / total_seg if total_seg > 0 else None,
-        "hhi_segmento": hhi,
-        "contratos_ajenos_segmento": float(
-            sum(
-                1
-                for c in adjudicaciones
-                if _cpv4(c.get("cpv")) == cpv4
-                and normalize_organo(c.get("organo")) == organo_n
-                and c.get("empresa_id") != empresa_id
-                and str(c["fecha_adjudicacion"]) < ancla
-                and str(c["licitacion_id"]) not in excluir_licitaciones
-            )
-        ),
-        **rl._features_del_contrato(adj, eventos),
-    }
 
 
 def _emparejar_viejo(
@@ -304,7 +243,9 @@ def test_las_features_del_indice_son_exactamente_las_de_antes(semilla, ordenado)
                 "excluir_licitaciones": excluir,
             }
             nuevo = indice.features(eventos, **argumentos)
-            assert nuevo == _features_viejo(adjudicaciones, eventos, **argumentos), e.licitacion_id
+            assert nuevo == features_de_referencia(adjudicaciones, eventos, **argumentos), (
+                e.licitacion_id
+            )
             vistos.append(nuevo)
 
     # Que la igualdad no sea la de dos diccionarios llenos de None.
@@ -335,7 +276,7 @@ def test_la_paridad_vale_con_anclas_que_empatan_con_fechas_del_historico(semilla
             "empresa_id": rnd.choice((0, 1, 2, 3)),
             "excluir_licitaciones": frozenset({str(adj["licitacion_id"])}),
         }
-        assert indice.features(eventos, **argumentos) == _features_viejo(
+        assert indice.features(eventos, **argumentos) == features_de_referencia(
             adjudicaciones, eventos, **argumentos
         )
 
@@ -345,16 +286,15 @@ def test_construir_pares_usa_el_indice_y_da_las_features_de_antes(monkeypatch):
     eventos = _eventos(adjudicaciones)
     monkeypatch.setattr(rl, "_cargar_adjudicaciones", lambda: adjudicaciones)
     monkeypatch.setattr(rl, "_eventos_por_licitacion", lambda: eventos)
-
-    def prohibido(*_a: object, **_k: object) -> None:
-        raise AssertionError("construir_pares no debe recorrer el histórico por par")
-
-    monkeypatch.setattr(rl, "_features_historicas", prohibido)
+    indexado = Mock(wraps=rl._IndiceHistorico)
+    monkeypatch.setattr(rl, "_IndiceHistorico", indexado)
 
     pares = rl.construir_pares()
 
+    # Una vez por entrenamiento, no una por par.
+    indexado.assert_called_once_with(adjudicaciones)
     esperados = {
-        e.licitacion_id: _features_viejo(
+        e.licitacion_id: features_de_referencia(
             adjudicaciones,
             eventos,
             adj=e.adj,

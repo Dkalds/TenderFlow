@@ -38,11 +38,9 @@ export function SupuestosEtapas({
 
 export function PrevisionTrimestral({
   prevision,
-  titulo = "Previsión por trimestre",
   ahora = new Date(),
 }: {
   prevision: TrimestrePrevision[];
-  titulo?: string;
   /** Para decir qué trimestres ya pasaron; inyectable en los tests. */
   ahora?: Date;
 }) {
@@ -53,7 +51,7 @@ export function PrevisionTrimestral({
   const actual = trimestreDe(ahora);
   return (
     <>
-      <SectionTitle className="mt-4 mb-2">{titulo}</SectionTitle>
+      <SectionTitle className="mt-4 mb-2">Previsión por trimestre</SectionTitle>
       {prevision.length === 0 ? (
         <p className="text-tf-meta text-muted-foreground">
           Sin oportunidades abiertas con importe y fecha para repartir.

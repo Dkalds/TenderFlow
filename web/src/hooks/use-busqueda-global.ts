@@ -99,11 +99,9 @@ export function useBusquedaGlobal(termino: string) {
   return {
     /** Término con el que se hizo la búsqueda vigente (ya con debounce). */
     q,
-    activa,
     /** El término tecleado aún no ha llegado al debounce. */
     pendiente: termino.trim() !== q,
     data: activa ? query.data : undefined,
-    isFetching: activa && query.isFetching,
     isError: activa && query.isError,
   };
 }

@@ -76,22 +76,6 @@ def fusion_weights(alpha: float | None) -> tuple[float, float]:
     return (2.0 * (1.0 - alpha), 2.0 * alpha)
 
 
-def rrf_score(rank: int, k: int = RRF_K) -> float:
-    """Score de Reciprocal Rank Fusion para una posición ``rank`` (1-indexado).
-
-    ``Σ 1/(k+rank)`` sobre todas las listas rankeadas en las que aparece un
-    documento — un documento que rankea alto en FTS *y* en similitud
-    vectorial acumula la suma de ambos scores, superando a uno que solo
-    aparece en una lista. Función pura: la fusión real (agregación por
-    documento) ocurre en SQL (``PgTsBackend.hybrid_search_docs``), pero la
-    fórmula en sí es la misma — se expone aquí para poder testearla
-    unitariamente sin una BD.
-    """
-    if rank < 1:
-        raise ValueError(f"rank debe ser >= 1 (1-indexado), recibido {rank}")
-    return 1.0 / (k + rank)
-
-
 # ---------------------------------------------------------------------------
 # Backend PgTs (Postgres — único desde ADR-021)
 # ---------------------------------------------------------------------------

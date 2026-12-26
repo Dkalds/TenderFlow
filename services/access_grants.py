@@ -1,10 +1,10 @@
 """Criterio de las concesiones dinámicas de acceso OAuth (RFC 242).
 
-Aquí vive **quién puede entrar por OAuth** (:func:`acceso_oauth_permitido`) y
-**qué no se puede conceder** (:func:`validar_concesion`, que se define en
-``shared/concesiones_acceso.py`` porque ``db/access_grants.py`` la consulta
-antes de escribir y la persistencia no importa de esta capa). El SQL y la
-transacción están en ``db/access_grants.py``.
+Aquí vive **quién puede entrar por OAuth** (:func:`acceso_oauth_permitido`).
+**Qué no se puede conceder** lo dice
+:func:`shared.concesiones_acceso.validar_concesion`: está en ``shared/`` porque
+``db/access_grants.py`` la consulta antes de escribir y la persistencia no
+importa de esta capa. El SQL y la transacción están en ``db/access_grants.py``.
 
 Hoy la regla es una: el dominio de un proveedor de correo público no se concede
 como dominio. El formulario de solicitud es público y anónimo
@@ -20,9 +20,8 @@ from __future__ import annotations
 from db import access_grants as _concesiones
 from observability.logging import get_logger
 from shared.auth_core import oauth_email_allowed
-from shared.concesiones_acceso import DOMINIOS_DE_CORREO_PUBLICO, validar_concesion
 
-__all__ = ["DOMINIOS_DE_CORREO_PUBLICO", "acceso_oauth_permitido", "validar_concesion"]
+__all__ = ["acceso_oauth_permitido"]
 
 log = get_logger(__name__)
 

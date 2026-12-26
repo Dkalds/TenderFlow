@@ -51,7 +51,6 @@ log = get_logger(__name__)
 _repo = PursuitRepository()
 
 __all__ = [
-    "EVENTO_KIT",
     "EstadoFicha",
     "ItemKit",
     "KitPresentacion",
@@ -60,12 +59,6 @@ __all__ = [
     "marcar_item",
     "reducir_eventos",
 ]
-
-#: Tipo de evento en el ledger. Se re-exporta del repositorio —donde vive el
-#: SQL que lo escribe y lo lee (ADR-022)— para que el escritor y el lector no
-#: puedan usar dos cadenas distintas: un typo ahí daría un kit que se marca y
-#: no se recuerda.
-EVENTO_KIT = PursuitRepository.KIT_EVENT_TYPE
 
 #: Orden de los sobres tal como se preparan. El A se hace una vez y se
 #: reutiliza; el C se escribe para cada licitación. Presentarlos en otro orden
@@ -124,10 +117,6 @@ class KitPresentacion(BaseModel):
     #: «extraída» sin documentos es que el pliego no los dijo donde se leyó, y
     #: hay que mirarlo a mano. Con un solo booleano la UI no podía distinguirlos.
     estado_ficha: EstadoFicha = "extraida"
-
-    @property
-    def listos(self) -> int:
-        return sum(1 for item in self.items if item.listo)
 
 
 def clave_de(indice: int, documento: RequiredDocumentFact) -> str:
