@@ -293,7 +293,7 @@ def _any_of(column: ColumnElement[str], values: list[str]) -> ColumnElement[bool
     return column == values[0] if len(values) == 1 else column.in_(values)
 
 
-def _tecnologia_en_csv(codes: list[str]) -> ColumnElement[bool]:
+def tecnologia_en_csv(codes: list[str]) -> ColumnElement[bool]:
     """Casa ``codes`` contra el CSV de códigos que guarda cada fila.
 
     ``licitaciones.tecnologia`` no es un código, es ``"SAP,SALESFORCE"``: la
@@ -478,7 +478,7 @@ class FiltrosMixin:
             clauses.append(_any_of(licitaciones.c.ccaa, ccaas))
         tecnologias = csv_values(filtros.tecnologia)
         if tecnologias:
-            clauses.append(_tecnologia_en_csv(tecnologias))
+            clauses.append(tecnologia_en_csv(tecnologias))
 
         if filtros.tecnologia_predicha:
             if filtros.min_proba_tech is not None:

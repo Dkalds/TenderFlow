@@ -421,6 +421,28 @@ def test_el_cierre_asistido_sin_lote_sigue_viendo_todo_el_expediente(
     assert fila["adjudicatarios"] == "Accenture, Indra"
 
 
+def test_la_agenda_lee_lo_propio_con_una_sola_conexion(
+    escenario: _Escenario, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cada lectura suelta con ámbito cuesta tres viajes a la base: van agrupadas."""
+    import db.connection as conn_mod
+    from services.pursuits import get_agenda
+
+    pedidas: list[bool] = []
+    get_conn = conn_mod._get_conn
+
+    def _contar(*args: Any, **kwargs: Any) -> Any:
+        pedidas.append(bool(kwargs.get("read_only")))
+        return get_conn(*args, **kwargs)
+
+    monkeypatch.setattr(conn_mod, "_get_conn", _contar)
+    respuesta = get_agenda(escenario.owner, organization_id=escenario.organizacion)
+
+    assert respuesta.reglas_activas == 0
+    # La membresía, que va antes de abrir el ámbito, y el grupo.
+    assert pedidas == [True, True]
+
+
 # ── Señales: la regla entera, no solo keyword/CPV/importe/CCAA ────────────
 
 
