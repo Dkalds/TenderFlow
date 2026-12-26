@@ -1,7 +1,7 @@
 """v217: rastro duradero del mantenimiento automático (simulacro, informe, vigía).
 
 Revision ID: v217_registros_mantenimiento
-Revises: v207_adj_nif_normalizado_indice
+Revises: v216_access_grants_regla
 Create Date: 2026-12-26
 
 ``ops_events`` se purga a los 30 días y el simulacro de restauración es mensual:
@@ -23,7 +23,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "v217_registros_mantenimiento"
-down_revision: str | Sequence[str] | None = "v207_adj_nif_normalizado_indice"
+down_revision: str | Sequence[str] | None = "v216_access_grants_regla"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

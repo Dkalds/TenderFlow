@@ -1,8 +1,9 @@
 """Licitaciones guardadas que dicen «SAP» y no llevan la etiqueta ``SAP``.
 
 Solo la lectura: qué filas merecen la etiqueta lo decide
-``scripts/reetiquetar_sap.py``, que las escribe por el upsert de la ingesta, el
-único escritor de ``licitaciones.tecnologia``.
+``scraper.reglas_guardadas.reetiquetada``. Las escriben ``scripts/reetiquetar_sap.py``
+y ``scheduler/reprocesos.py`` por el upsert de la ingesta, el único escritor de
+``licitaciones.tecnologia``.
 """
 
 from __future__ import annotations

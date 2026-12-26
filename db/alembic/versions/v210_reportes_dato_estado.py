@@ -1,7 +1,7 @@
 """v210: estado de los reportes «este dato está mal» de ``ml_feedback``.
 
 Revision ID: v210_reportes_dato_estado
-Revises: v207_adj_nif_normalizado_indice
+Revises: v209_revision_empresa_resuelta
 Create Date: 2026-12-26
 
 Los reportes de los usuarios son filas de ``ml_feedback`` con
@@ -33,7 +33,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "v210_reportes_dato_estado"
-down_revision: str | Sequence[str] | None = "v207_adj_nif_normalizado_indice"
+down_revision: str | Sequence[str] | None = "v209_revision_empresa_resuelta"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

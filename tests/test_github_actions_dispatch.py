@@ -156,6 +156,29 @@ def test_una_rama_con_barra_es_un_ref_valido() -> None:
     assert json.loads(request.call_args.kwargs["body"]) == {"ref": "claude/una-rama"}
 
 
+# --- runs_sin_terminar: si hay otro run en curso o en cola ------------------
+
+
+def _sin_terminar(respuesta: Any) -> int | None:
+    with patch.object(github_actions, "pinned_https_request", side_effect=respuesta):
+        return github_actions.runs_sin_terminar(
+            "Dkalds/TenderFlow", "scrape-daily.yml", token="t0k3n"
+        )
+
+
+def test_un_run_que_espera_su_grupo_de_concurrencia_cuenta() -> None:
+    """Está en ``pending``: preguntar solo por ``in_progress`` y ``queued`` no lo ve."""
+    estados = ["pending", "in_progress", "completed", "completed"]
+    cuerpo = {"workflow_runs": [{"status": e} for e in estados]}
+
+    assert _sin_terminar([_Respuesta(200, cuerpo)]) == 2
+    assert _sin_terminar([_Respuesta(200, {"workflow_runs": []})]) == 0
+
+
+def test_sin_poder_leer_los_runs_no_dice_cero() -> None:
+    assert _sin_terminar([_Respuesta(403)]) is None
+
+
 # --- ultimo_run: cuándo corrió un workflow por última vez -------------------
 
 _URL_RUNS = "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/scrape-daily.yml/runs?per_page=1"

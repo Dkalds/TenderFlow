@@ -140,6 +140,7 @@ jobs:
           IN_LLM_TECH_FEEDBACK_ENABLED: ${{ vars.LLM_TECH_FEEDBACK_ENABLED }}
           IN_EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO }}
           IN_EMPRESAS_DUDOSAS_BUDGET_S: ${{ vars.EMPRESAS_DUDOSAS_BUDGET_S }}
+          IN_DLQ_DESCARTE_DIAS: ${{ vars.DLQ_DESCARTE_DIAS }}
         run: |
           set -u
           if [ -n "${IN_EMPRESAS_DUDOSAS_AUTO:-}" ]; then
@@ -162,6 +163,9 @@ jobs:
           fi
           if [ -n "${IN_LLM_TECH_FEEDBACK_ENABLED:-}" ]; then
             echo "LLM_TECH_FEEDBACK_ENABLED=$IN_LLM_TECH_FEEDBACK_ENABLED" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${IN_DLQ_DESCARTE_DIAS:-}" ]; then
+            echo "DLQ_DESCARTE_DIAS=$IN_DLQ_DESCARTE_DIAS" >> "$GITHUB_ENV"
           fi
 
       # Antes de PLACSP para que los pasos post-ingesta del bulk (vista pública,

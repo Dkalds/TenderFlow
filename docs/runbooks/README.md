@@ -56,7 +56,8 @@ sí valen `docker logs tenderflow-api` y los `docker compose` de más abajo.
 ### Operación y procedimientos puntuales
 
 - **Fuentes opcionales** (encender PSCP, TACRC completo, agregadas y contratos menores de PLACSP; respaldo ZIP del ATOM) — [fuentes-opcionales.md](fuentes-opcionales.md)
-- **Reencolar documentos** cuyo formato ya se lee (`unsupported` → `pending`; lo ejecuta el propietario) — [documentos-reencolar.md](documentos-reencolar.md)
+- **Reprocesos nocturnos** (una regla mejorada se aplica sola a lo guardado) — [reprocesos.md](reprocesos.md)
+- **Reencolar documentos** cuyo formato ya se lee (`unsupported` → `pending`; automático al subir su versión) — [documentos-reencolar.md](documentos-reencolar.md)
 - **Empresas dudosas** (qué regla une o separa, cómo se deshace, y la separación de fichas mezcladas, que lanza una vez el propietario) — [empresas-dudosas.md](empresas-dudosas.md)
 - **Conceder acceso** a quien lo solicita — [conceder-acceso.md](conceder-acceso.md)
 - **Etiquetado humano de «¿es TI?»** (muestra estratificada, instrucciones, volcado al golden) — [etiquetado-ti.md](etiquetado-ti.md)

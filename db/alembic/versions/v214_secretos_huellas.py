@@ -28,7 +28,7 @@ Sin retención por fecha: hay como mucho una fila por secreto declarado y plano.
 DIALECT-GUARDED: solo actúa en Postgres.
 
 Revision ID: v214_secretos_huellas
-Revises: v207_adj_nif_normalizado_indice
+Revises: v211_consenso_y_diccionario_auto
 Create Date: 2026-12-26
 """
 
@@ -39,7 +39,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "v214_secretos_huellas"
-down_revision: str | Sequence[str] | None = "v207_adj_nif_normalizado_indice"
+down_revision: str | Sequence[str] | None = "v211_consenso_y_diccionario_auto"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

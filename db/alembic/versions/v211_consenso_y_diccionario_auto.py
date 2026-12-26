@@ -25,7 +25,7 @@ inactiva con su medida; las filas ``semilla`` y ``manual`` no la llevan.
 RLS y permisos como ``v201``. DIALECT-GUARDED: solo actúa en Postgres.
 
 Revision ID: v211_consenso_y_diccionario_auto
-Revises: v207_adj_nif_normalizado_indice
+Revises: v210_reportes_dato_estado
 Create Date: 2026-12-26
 """
 
@@ -38,7 +38,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision: str = "v211_consenso_y_diccionario_auto"
-down_revision: str | Sequence[str] | None = "v207_adj_nif_normalizado_indice"
+down_revision: str | Sequence[str] | None = "v210_reportes_dato_estado"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

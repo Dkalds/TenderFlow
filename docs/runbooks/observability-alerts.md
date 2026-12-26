@@ -477,7 +477,7 @@ with connect() as c:
         print(f'  {r[0]:20s} n={r[1]:4d}  ref={r[2]}')
 "
 
-python -m scheduler.dlq_retry
+python -c "from scheduler.dlq_retry import retry_failed_extractions as r; print(r(include_bulk=False))"
 ```
 
 ### 7.2 Scheduler job timeout
@@ -542,7 +542,10 @@ criterios (ni pliegos, salvo los que se copiaban a la fila TED antes del
 
 **`ted_esperando_placsp:<n>`: el expediente no está en la BD.** PLACSP lo
 re-emitió antes de que existiera el aviso y el cursor ya lo dejó atrás: no
-vuelve solo. `info.ted_esperando_placsp` lista los avisos e
+vuelve por el ATOM. **No hace falta lanzar nada**: la pasada nocturna de
+[reprocesos](reprocesos.md) lo busca en los ZIP mensuales de los últimos seis
+meses, como mucho una vez por semana. Si el aviso sigue pasada una semana, o no
+querés esperar, `info.ted_esperando_placsp` lista los avisos e
 `info.ted_esperando_placsp_reproceso` trae el comando con el rango de meses ya
 calculado (del mes anterior al aviso más antiguo hasta el actual):
 

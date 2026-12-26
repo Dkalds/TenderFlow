@@ -41,6 +41,7 @@ PLANO_DE_DATOS = (
     "scrape-daily.yml",
     "scrape-bulk.yml",
     "operaciones-datos.yml",
+    "reprocesos.yml",
     "ml-scoring.yml",
     "pliegos.yml",
 )

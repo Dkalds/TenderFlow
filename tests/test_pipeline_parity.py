@@ -141,6 +141,7 @@ class TestCanonicalPipelineSteps:
             ),
             "scheduler.pipeline_pasos_impl._run_digests": _make_mock("digests"),
             "scheduler.pipeline_pasos_impl._run_dlq_retry": _make_mock("dlq_retry"),
+            "scheduler.pipeline_pasos_impl._run_dlq_agotadas": _make_mock("dlq_agotadas"),
             "scheduler.pipeline_pasos_impl._run_webhook_reintentos": _make_mock(
                 "webhook_reintentos"
             ),

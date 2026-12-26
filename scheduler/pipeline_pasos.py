@@ -49,6 +49,7 @@ CANONICAL_STEPS: list[str] = [
     "digests",
     "informes_programados",
     "dlq_retry",
+    "dlq_agotadas",
     "webhook_reintentos",
     "anomaly_checks",
     "follows_paridad",
@@ -140,6 +141,9 @@ STEP_TIER: dict[str, StepTier] = {
     # la pasada siguiente lo recupera sola.
     "informes_programados": "advisory",
     "dlq_retry": "bloqueante",
+    # advisory: cierra o reencola registros de fallos, no ingiere nada. Lo que
+    # no decida hoy lo decide la pasada siguiente con los mismos datos.
+    "dlq_agotadas": "advisory",
     # advisory: un receptor externo caído no es un fallo de la pasada. Que
     # el reenvío no salga significa que el endpoint del cliente sigue sin
     # responder, y sacar la pasada en rojo por eso enseña a ignorar el rojo.

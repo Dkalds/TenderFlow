@@ -47,6 +47,7 @@ _WORKFLOWS_CARGADOS = (
     "ml-scoring.yml",
     "ml-entrenar.yml",
     "healthcheck.yml",
+    "reprocesos.yml",
 )
 _MAX_PAGINAS_DE_RUNS = 5
 

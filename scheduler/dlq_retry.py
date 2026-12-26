@@ -9,7 +9,11 @@ cada intento fallido resetea el reloj del backoff.
 
 Cuando una entrada alcanza ``max_retries``:
   1. Se marca como ``exhausted_at = now()`` (sin más reintentos automáticos).
-  2. Se lanza una alerta via ``observability.alerts.notify()``.
+  2. Si su error no es de los que ``scheduler.dlq_agotadas`` cierra o devuelve a
+     la cola sin ayuda, se lanza una alerta ERROR.
+
+``python -m scheduler.dlq_retry`` relee UN mes de los pendientes: es el último
+paso de ``.github/workflows/reprocesos.yml``.
 
 Configuración vía variables de entorno:
   - ``DLQ_MAX_RETRIES``  — máx. reintentos (default 5)
@@ -23,6 +27,7 @@ import re as _re
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from config import settings
 from db.dlq import (
     FalloAbierto,
     get_failure,
@@ -33,7 +38,7 @@ from db.dlq import (
     sweep_exhausted,
 )
 from observability.alerts import AlertLevel, notify
-from observability.logging import bind_run_context, get_logger
+from observability.logging import bind_run_context, configure_logging, get_logger
 from shared.dates import instante_utc
 
 if TYPE_CHECKING:
@@ -96,30 +101,58 @@ def _is_due(failure: FalloAbierto) -> bool:
 # Shared dispatch — única fuente de verdad para mapear fuente → scraper
 # ---------------------------------------------------------------------------
 
-_BULK_SOURCE_RE = _re.compile(r"^bulk_(?P<year>\d{4})(?P<month>\d{2})$")
+# Con ``ted_`` o ``cpv_…_`` delante, la pasada solo leyó una parte del mes
+# (``pasada_id`` de ``scraper.reproceso_ted`` y de ``PlacspBulkConnector``).
+_BULK_SOURCE_RE = _re.compile(r"^(?P<parte>ted_|cpv_[\d_]+_)?bulk_(?P<year>\d{4})(?P<month>\d{2})$")
 _WATCHED_BULK_SOURCE_RE = _re.compile(
     r"^placsp_watched_company_awards_bulk_(?P<year>\d{4})(?P<month>\d{2})$"
 )
 
 # Prefijos de las fuentes de un mes (``bulk_YYYYMM`` y el backfill mensual de
 # empresas vigiladas). Reintentarlas significa descargar y reprocesar el mes
-# entero, que es trabajo de horas: el carril diario las excluye y las cubre el
-# workflow manual `scrape-bulk.yml`.
-_BULK_SOURCE_PREFIXES = ("bulk_", "placsp_watched_company_awards_bulk_")
+# entero, que es trabajo de horas: el carril diario las excluye y las cubren
+# `reprocesos.yml` (un mes por noche) y el workflow manual `scrape-bulk.yml`.
+_BULK_SOURCE_PREFIXES = ("bulk_", "ted_bulk_", "cpv_", "placsp_watched_company_awards_bulk_")
 
 # Ámbitos que apuntan a UN aviso ya leído (``payload_ref``), no a la pasada:
 # un parseo fallido (``run_connector``) o una adjudicación rechazada al
 # persistir (``db.upsert``). Solo un reproceso de mes vuelve a leer ese aviso;
 # las fuentes incrementales lo dejaron detrás de su cursor.
-_AMBITOS_DE_AVISO = frozenset({"parse", "adjudicacion"})
+AMBITOS_DE_AVISO = frozenset({"parse", "adjudicacion"})
+
+# Errores que no piden código (``error_type`` es el nombre de la excepción). Los
+# de esquema son una pasada con el código por delante de la BD; los pasajeros, de
+# red o de la BD. ``scheduler.dlq_agotadas`` los cierra o los devuelve a la cola.
+ERRORES_DE_ESQUEMA = frozenset({"UndefinedColumn", "UndefinedTable"})
+ERRORES_PASAJEROS = frozenset(
+    {
+        "AdminShutdown",
+        "ChunkedEncodingError",
+        "CircuitOpenError",
+        "ConnectError",
+        "ConnectTimeout",
+        "ConnectionError",
+        "DeadlockDetected",
+        "LockNotAvailable",
+        "OperationalError",
+        "PoolTimeout",
+        "QueryCanceled",
+        "ReadTimeout",
+        "RemoteProtocolError",
+    }
+)
+
+
+def _pide_codigo(error_type: object) -> bool:
+    return settings.DLQ_DESCARTE_DIAS == 0 or (
+        error_type not in ERRORES_DE_ESQUEMA and error_type not in ERRORES_PASAJEROS
+    )
 
 
 def _reintento_no_relee(failure: FalloAbierto) -> bool:
     """¿Reintentar esta entrada correría el conector sin volver a leer su aviso?"""
     fuente = str(failure.get("fuente") or "")
-    return failure.get("scope") in _AMBITOS_DE_AVISO and not fuente.startswith(
-        _BULK_SOURCE_PREFIXES
-    )
+    return failure.get("scope") in AMBITOS_DE_AVISO and not fuente.startswith(_BULK_SOURCE_PREFIXES)
 
 
 def _es_feed_atom(fuente: str) -> bool:
@@ -129,7 +162,7 @@ def _es_feed_atom(fuente: str) -> bool:
     return fuente in ("placsp", "place_live_atom") or fuente.startswith("atom")
 
 
-def _clave_de_pasada(fuente: str) -> str:
+def clave_de_pasada(fuente: str) -> str:
     """Fuentes que despachan al mismo conector comparten una sola pasada."""
     return "placsp" if _es_feed_atom(fuente) else fuente
 
@@ -170,6 +203,12 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
     if bulk_match:
         year = int(bulk_match.group("year"))
         month = int(bulk_match.group("month"))
+        if bulk_match.group("parte") == "ted_":
+            from scraper.reproceso_ted import reprocesar
+
+            solo_mes = f"{year}-{month:02d}"
+            reprocesar(solo_mes, solo_mes, aplicar=True)  # lanza si no pudo leer el ZIP
+            return True
         # Reprocesar un mes va por el conector, como el resto de fuentes de
         # esta función (S2.1, 2026-09). Hasta ahora llamaba a
         # ``scraper.pipeline.process_month``, el pipeline legacy: reintentar
@@ -338,6 +377,7 @@ def retry_failed_extractions(
     batch_size: int | None = None,
     *,
     include_bulk: bool = True,
+    un_solo_mes: bool = False,
 ) -> int:
     """Reintenta extracciones fallidas pendientes en la DLQ.
 
@@ -357,6 +397,9 @@ def retry_failed_extractions(
             carril diario se comía su propio timeout drenando meses bulk:
             ``sweep_exhausted`` sigue corriendo igual, sólo se acota **qué**
             se reintenta.
+        un_solo_mes: Reintenta solo el mes vencido más antiguo, con todas sus
+            entradas. El intento se cuenta antes de empezar: si el tope del job
+            corta la relectura a mitad, no se repite sin límite noche tras noche.
 
     Returns:
         Número de fallos que se han resuelto exitosamente.
@@ -370,6 +413,14 @@ def retry_failed_extractions(
     exhausted = sweep_exhausted(max_retries)
     if exhausted:
         for entry in exhausted:
+            if not _pide_codigo(entry.get("error_type")):
+                log.warning(
+                    "dlq_agotada_sin_aviso",
+                    failure_id=entry["id"],
+                    fuente=entry["fuente"],
+                    error_type=entry.get("error_type"),
+                )
+                continue
             notify(
                 AlertLevel.ERROR,
                 "DLQ: entrada agotada sin resolver",
@@ -394,7 +445,12 @@ def retry_failed_extractions(
     scan_limit = min(max(batch_size * 10, _MIN_SCAN_LIMIT), _MAX_SCAN_LIMIT)
     while True:
         unresolved = list_unresolved(limit=scan_limit, exclude_fuente_prefixes=exclude)
-        due_all = [f for f in unresolved if _is_due(f)]
+        due_all = [
+            f
+            for f in unresolved
+            if _is_due(f)
+            and (not un_solo_mes or str(f.get("fuente") or "").startswith(_BULK_SOURCE_PREFIXES))
+        ]
         if (
             len(unresolved) < scan_limit
             or len(due_all) >= batch_size
@@ -413,6 +469,10 @@ def retry_failed_extractions(
         key=lambda f: instante_utc(f.get("last_attempt_at") or f.get("created_at")) or epoch
     )
     due = due_all[:batch_size]
+    if un_solo_mes and due:
+        due = [f for f in due_all if f.get("fuente") == due[0].get("fuente")]
+        for failure in due:
+            increment_retry(int(failure["id"]))
 
     if not due:
         log.debug("dlq_retry_all_in_backoff", total_unresolved=len(unresolved))
@@ -434,7 +494,7 @@ def retry_failed_extractions(
         if _reintento_no_relee(failure):
             sin_releer.setdefault(fuente, []).append(int(failure["id"]))
         else:
-            por_fuente.setdefault(_clave_de_pasada(fuente), []).append(failure)
+            por_fuente.setdefault(clave_de_pasada(fuente), []).append(failure)
 
     for fuente, ids in sin_releer.items():
         # Correr el conector daría la entrada por resuelta sin haber vuelto a
@@ -448,7 +508,9 @@ def retry_failed_extractions(
                 f"{len(ids)} entrada(s) de la fuente {fuente!r} señalan un aviso que "
                 "no se pudo parsear o persistir, y la fuente solo lee hacia delante "
                 f"desde su cursor: reintentarla no lo relee. Entradas {ids} marcadas "
-                "agotadas; descartarlas desde la consola o reprocesar su mes."
+                "agotadas: se cierran solas cuando el expediente vuelva a entrar, si el "
+                "aviso dejó leer su clave. Si el error es de un formato nuevo, hay que "
+                "corregir el lector."
             ),
             fuente=fuente,
         )
@@ -484,7 +546,7 @@ def retry_failed_extractions(
                 # ya contó el intento). Un aviso que no parsea o no persiste al
                 # releerlo es determinista: se agota en vez de reprocesar el mes
                 # otra vez; cualquier otro ámbito sigue en su ciclo.
-                if failure.get("scope") in _AMBITOS_DE_AVISO:
+                if failure.get("scope") in AMBITOS_DE_AVISO:
                     mark_exhausted(fid)
                     recaidas.append(fid)
                 log.warning("dlq_retry_relapsed", failure_id=fid, fuente=fuente)
@@ -493,7 +555,8 @@ def retry_failed_extractions(
                 resolved += 1
                 log.info("dlq_retry_resolved", failure_id=fid, fuente=fuente)
             else:
-                increment_retry(fid)
+                if not un_solo_mes:
+                    increment_retry(fid)
                 log.warning(
                     "dlq_retry_still_failing",
                     failure_id=fid,
@@ -509,11 +572,21 @@ def retry_failed_extractions(
                 (
                     f"El reproceso de {fuente!r} volvió a registrar el mismo fallo de "
                     f"parseo o persistencia en las entradas {recaidas}: reintentarlo no "
-                    "lo arregla. Marcadas agotadas; descartarlas desde la consola o "
-                    "reencolarlas tras corregir el parser o el dato."
+                    "lo arregla. Marcadas agotadas: hay que corregir el lector y "
+                    "reencolarlas desde la consola."
                 ),
                 fuente=fuente,
             )
 
     log.info("dlq_retry_done", resolved=resolved, attempted=len(due))
     return resolved
+
+
+if __name__ == "__main__":
+    from scheduler.reprocesos import ingesta_a_la_espera
+
+    configure_logging()
+    if ingesta_a_la_espera():
+        log.info("dlq_retry_mes_cede_a_la_ingesta")
+    else:
+        retry_failed_extractions(un_solo_mes=True)

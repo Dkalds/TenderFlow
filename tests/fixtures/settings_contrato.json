@@ -392,6 +392,14 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "DLQ_DESCARTE_DIAS": {
+      "alias": "None",
+      "default": "30",
+      "default_factory": "None",
+      "metadata": "[Ge(ge=0)]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "DOCUMENT_ALLOWED_HOSTS": {
       "alias": "None",
       "default": "'contrataciondelestado.es,*.contrataciondelestado.es,ted.europa.eu,contractaciopublica.cat,www.hacienda.gob.es,www.contratacion.euskadi.eus,contratos-publicos.comunidad.madrid,www.juntadeandalucia.es,hacienda.navarra.es'",

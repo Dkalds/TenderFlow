@@ -1,7 +1,7 @@
 """v215: lista de supresión del correo y registro de envíos e incidencias.
 
 Revision ID: v215_supresion_de_correo
-Revises: v207_adj_nif_normalizado_indice
+Revises: v214_secretos_huellas
 Create Date: 2026-12-26
 
 Los rebotes y las quejas se quedaban en el panel del proveedor (o en el buzón
@@ -26,7 +26,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "v215_supresion_de_correo"
-down_revision: str | Sequence[str] | None = "v207_adj_nif_normalizado_indice"
+down_revision: str | Sequence[str] | None = "v214_secretos_huellas"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

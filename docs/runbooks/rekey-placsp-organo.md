@@ -112,6 +112,7 @@ cuando la base tiene la clave nueva y la ingesta vuelve a correr.
    gh workflow disable ml-scoring.yml        # tecnologia_score, predicciones
    gh workflow disable pliegos.yml           # documentos, fichas del pliego
    gh workflow disable operaciones-datos.yml # reprocesos, purga, backfill, rescore
+   gh workflow disable reprocesos.yml        # reprocesos nocturnos, un mes de la DLQ
    ```
 
    `scrape-bulk.yml` es manual: no lanzarlo. No hay

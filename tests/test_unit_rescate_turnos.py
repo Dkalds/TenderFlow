@@ -168,6 +168,10 @@ def test_los_turnos_del_vigia_son_los_cron_del_yaml() -> None:
         crones = _crones(turno.workflow)
         if turno.cada_horas:
             assert crones == [f"{turno.minuto} */{turno.cada_horas} * * *"], turno.clave
+        elif turno.umbral_horas < 48:
+            # Diario: dos horas más que su cron, como el resto.
+            assert (len(crones), turno.umbral_horas) == (1, 26), turno.clave
+            assert crones[0].split()[2:] == ["*", "*", "*"], turno.clave
         else:
             assert all(cron.split()[2] != "*" for cron in crones), f"{turno.clave} no es mensual"
 
@@ -242,6 +246,11 @@ def test_el_paso_del_workflow_arranca_con_solo_el_entorno_que_declara(tmp_path: 
     )
 
     assert resultado.returncode == 0, resultado.stderr[-2000:]
+
+
+def test_los_reprocesos_nocturnos_se_rescatan_si_pierden_su_turno() -> None:
+    umbrales = rescate_turnos.umbrales_del_rescate()
+    assert umbrales["reprocesos.yml"] == timedelta(hours=26)
 
 
 def test_un_dispatch_rechazado_deja_el_run_en_rojo() -> None:

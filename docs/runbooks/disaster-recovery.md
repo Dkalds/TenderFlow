@@ -201,8 +201,8 @@ log del paso «Elegir la generación compatible con la BD» (`generacion_elegida
 campo `motivo`).
 
 Orden para salir del estado: `migrate.yml` (`plan`, luego `apply`) **cuando no
-haya ninguna pasada de `scrape-daily`, `scrape-bulk`, `operaciones-datos` ni
-`ml-scoring` en curso o en cola**: si la hay, el `apply` falla en su primer paso
+haya ninguna pasada de `scrape-daily`, `scrape-bulk`, `operaciones-datos`,
+`reprocesos`, `pliegos` ni `ml-scoring` en curso o en cola**: si la hay, el `apply` falla en su primer paso
 y dice cuál esperar, porque migrar a mitad dejaría código viejo escribiendo
 sobre el esquema nuevo. La siguiente pasada vuelve sola a la punta de `master`;
 después `deploy.yml`.

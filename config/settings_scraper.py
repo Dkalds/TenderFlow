@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from config.settings_entorno import EntornoSettings
 
@@ -148,6 +148,10 @@ class ScraperSettings(EntornoSettings):
     # `empresas_dudosas_resolve` del cierre.
     EMPRESAS_DUDOSAS_AUTO: bool = True
     EMPRESAS_DUDOSAS_BUDGET_S: int = 60
+    # ── Cola de ingestas fallidas (scheduler/dlq_agotadas.py) ──────────────
+    # Días que una entrada agotada espera a que el dato entre por otra vía antes
+    # de descartarse sola. 0 apaga todo el cierre automático de agotadas.
+    DLQ_DESCARTE_DIAS: int = Field(default=30, ge=0)
 
     @field_validator("REQUEST_TIMEOUT", mode="before")
     @classmethod

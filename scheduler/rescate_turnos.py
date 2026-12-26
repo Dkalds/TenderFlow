@@ -76,7 +76,7 @@ class Turno:
 
     ``umbral_horas`` es lo que tolera el rescate horario desde el último run.
     ``cada_horas`` y ``minuto`` describen un cron ``M */N * * *`` y permiten al
-    vigía mirar turno a turno; sin ellos (los mensuales) usa el mismo umbral. Que
+    vigía mirar turno a turno; sin ellos (el nocturno y los mensuales) usa el mismo umbral. Que
     coincidan con el YAML lo comprueba ``tests/test_unit_rescate_turnos.py``.
     """
 
@@ -104,6 +104,7 @@ class Turno:
 TURNOS: tuple[Turno, ...] = (
     Turno("scrape-daily.yml", umbral_horas=6, cada_horas=4, minuto=23),
     Turno("healthcheck.yml", umbral_horas=8, cada_horas=6, minuto=47),
+    Turno("reprocesos.yml", umbral_horas=26),
     Turno("ml-entrenar.yml", umbral_horas=792, modelo="predictivos"),
     Turno("ml-entrenar.yml", umbral_horas=792, modelo="tecnologias"),
     Turno("mantenimiento-mensual.yml", umbral_horas=792),
