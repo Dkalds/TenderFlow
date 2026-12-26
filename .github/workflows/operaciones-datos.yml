@@ -776,6 +776,10 @@ jobs:
   # clasificador SAP y borra sus predicciones de baja
   # (`scripts/backfill_universo_negativos.py`). Sin universo cuentan como
   # tecnología. Una transacción, idempotente; sin `aplicar` solo cuenta.
+  #
+  # No aplicarlo con `ml-scoring.yml` en curso (otro grupo de concurrencia): un
+  # scoring que ya leyó esas filas volvería a escribir sus predicciones, y
+  # repetir esto no las borra, porque las filas ya tienen universo.
   backfill_universo_negativos:
     if: inputs.operacion == 'backfill-universo-negativos'
     runs-on: ubuntu-latest
@@ -849,11 +853,8 @@ jobs:
         shell: bash
         run: |
           python -m scripts.backfill_criterio_precio --verificar --detalle | tee "$RUNNER_TEMP/recuento.txt" || true
-          {
-            echo '```'
-            grep -A2 'es_precio cambiarían' "$RUNNER_TEMP/recuento.txt"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          RECUENTO=$(grep -A2 'es_precio cambiarían' "$RUNNER_TEMP/recuento.txt")
+          printf '```\n%s\n```\n' "$RECUENTO" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Corregir
         if: inputs.aplicar
