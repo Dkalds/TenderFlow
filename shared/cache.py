@@ -1206,11 +1206,6 @@ def invalidate_organization_scoped(namespace: str, func_name: str, organization_
     return borradas
 
 
-async def ainvalidate_function(namespace: str, func_name: str) -> int:
-    """:func:`invalidate_function` para ``async def``: la E/S va a un hilo."""
-    return await anyio.to_thread.run_sync(invalidate_function, namespace, func_name)
-
-
 async def ainvalidate_user_scoped(namespace: str, func_name: str, user_id: int) -> int:
     """:func:`invalidate_user_scoped` para ``async def``: la E/S va a un hilo."""
     return await anyio.to_thread.run_sync(invalidate_user_scoped, namespace, func_name, user_id)

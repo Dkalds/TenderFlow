@@ -162,20 +162,6 @@ def _webhook(fila: _WebhookEnDisco) -> Webhook:
     )
 
 
-def resolve_stored_secret(webhook_id: int, stored: str) -> str:
-    """Secret efectivo a partir del valor almacenado, sin volver a la BD.
-
-    ``WebhookRepository.get_secret`` hace lo mismo con una consulta propia; el
-    despachador ya trae la columna en la fila del abanico y hacer N consultas
-    más para re-leer lo que tiene delante sería una llamada por entrega.
-    """
-    if is_derived_secret(stored):
-        master_key = _get_webhook_master_key()
-        if master_key:
-            return resolve_derived_secret(master_key, webhook_id, stored)
-    return stored
-
-
 class WebhookRepository:
     def create(
         self,

@@ -17,7 +17,6 @@ from typing import Any
 from db.repositories.licitaciones import (
     DriftRow,
     ExportPdfRow,
-    HistorialRow,
     LicitacionRepository,
     LicitacionResumenRow,
     RecienteRow,
@@ -73,14 +72,6 @@ def get_licitacion_detail(id_externo: str) -> dict[str, Any] | None:
 def load_uncertainty_zone(lo: float, hi: float, limit: int) -> list[ZonaIncertidumbreRow]:
     """Licitaciones con ``ml_proba`` en zona de incertidumbre (active learning)."""
     return _repo.load_uncertainty_zone(lo, hi, limit)
-
-
-def search_fts_ids(query: str, limit: int = 1000) -> list[str] | None:
-    """Busca con FTS5 y devuelve id_externo ordenados por bm25 rank.
-
-    Returns ``None`` si FTS no está disponible o la query falla (fallback a str.contains).
-    """
-    return _repo.search_fts_ids(query, limit)
 
 
 # ── Búsqueda avanzada (POST /licitaciones/search) ────────────────────────
@@ -144,11 +135,6 @@ def load_drift_window(days: int, offset_days: int = 0) -> list[DriftRow]:
     cutoff = (datetime.now(UTC) - timedelta(days=offset_days + days)).isoformat()[:10]
     end = (datetime.now(UTC) - timedelta(days=offset_days)).isoformat()[:10]
     return _repo.load_drift_window(cutoff, end)
-
-
-def get_history(id_externo: str, limit: int = 50) -> list[HistorialRow]:
-    """Devuelve el historial de cambios de una licitación."""
-    return _repo.get_history(id_externo, limit)
 
 
 def fetch_recent(since_iso: str, limit: int = 20) -> list[RecienteRow]:

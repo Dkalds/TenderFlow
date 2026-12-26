@@ -336,10 +336,12 @@ def test_get_unlabelled_random_usa_tablesample_en_tabla_grande_y_fallback_en_peq
 def test_list_matches_batch_deduplica_predicados_y_feed_declara_truncado(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import db.connection as conn_mod
     import services.watchlist as wl_svc
     import services.watchlist_rules as wr_svc
     from services.watchlist_rules import WatchlistRule
 
+    monkeypatch.setattr(conn_mod, "lecturas_agrupadas", nullcontext)
     llamadas: list[int | None] = []
 
     def _fake_list_matches(rule: WatchlistRule, *, limit: int = 50) -> list[dict[str, Any]]:
@@ -371,11 +373,14 @@ def test_list_matches_batch_deduplica_predicados_y_feed_declara_truncado(
 def test_agenda_senales_deduplica_reglas_con_mismo_predicado(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import db.connection as conn_mod
     import services.pursuits as pursuits_svc
     from services.watchlist_rules import WatchlistRule
 
     consultas: list[object] = []
 
+    grupos: list[int] = []
+    monkeypatch.setattr(conn_mod, "lecturas_agrupadas", lambda: grupos.append(1) or nullcontext())
     monkeypatch.setattr(pursuits_svc, "predicado_de_regla", lambda regla, **_k: [regla.cpv])
     monkeypatch.setattr(
         pursuits_svc,
@@ -401,6 +406,7 @@ def test_agenda_senales_deduplica_reglas_con_mismo_predicado(
         reglas, 1, 7, date(2026, 11, 20), tecnologias=[], ccaas=[]
     )
     assert len(consultas) == 2
+    assert grupos == [1]  # las dos consultas comparten conexión
     assert {s.licitacion_id for s in senales} == {"SEN-72", "SEN-45"}
 
 

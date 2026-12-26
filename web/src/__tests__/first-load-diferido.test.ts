@@ -51,6 +51,7 @@ const VIGILADOS: ReadonlyArray<readonly [string, string]> = [
   ["@/components/layout/scope-editor", "layout/scope-editor"],
   ["@radix-ui/react-dialog", "Radix Dialog"],
   ["@/components/pursuits/adjudicacion-detectada", "adjudicacion-detectada"],
+  ["@/components/etiquetas/etiquetas-objeto", "editor de etiquetas"],
 ];
 
 // Cada prueba registra los mocks de nuevo. `vi.resetModules()` vacía el
@@ -157,6 +158,22 @@ describe("First Load del dashboard: lo que se carga al usarse", LENTO, () => {
         "adjudicacion-detectada",
         "Radix Dialog",
       ],
+    );
+    expect(cargados).toEqual([]);
+  });
+
+  it("/oportunidades no carga el editor de etiquetas: las tarjetas solo pintan los chips", async () => {
+    const cargados = await cargadosAlImportar(
+      () => import("@/app/(dashboard)/oportunidades/_components/tablero-view"),
+      ["editor de etiquetas"],
+    );
+    expect(cargados).toEqual([]);
+  });
+
+  it("/mi-watchlist no carga la pestaña Favoritos ni la hoja de edición: llegan al abrirlas", async () => {
+    const cargados = await cargadosAlImportar(
+      () => import("@/app/(dashboard)/mi-watchlist/page"),
+      ["editor de etiquetas", "ui/sheet (Radix Dialog)", "Radix Dialog"],
     );
     expect(cargados).toEqual([]);
   });

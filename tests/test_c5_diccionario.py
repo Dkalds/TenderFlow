@@ -247,6 +247,36 @@ class TestRetiradaYAuditoria:
 
         assert "tecnologia IS NULL" in inspect.getsource(TecnologiasKeywordsRepository.impacto)
 
+    @pytest.mark.parametrize(
+        ("keyword", "esperado"),
+        [("gestion", 2), ("GESTIÓN", 2), ("100% nube", 1), ("a_b", 0)],
+    )
+    def test_el_impacto_pliega_tildes_y_no_usa_comodines(
+        self, tmp_db, keyword: str, esperado: int
+    ) -> None:
+        """Con y sin tilde, la misma cifra; `%` y `_` son texto."""
+        from datetime import UTC, datetime
+
+        from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
+
+        db_mod, _ = tmp_db
+        hoy = datetime.now(UTC).date().isoformat()
+        with db_mod.connect() as c:
+            for id_externo, titulo, descripcion in (
+                ("IMP-1", "Gestión documental", None),
+                ("IMP-2", "Servicio", "gestion de archivos"),
+                ("IMP-3", "Correo 100% nube", None),
+                ("IMP-4", "Correo 100 buzones en la nube, axb", None),
+            ):
+                c.execute(
+                    "INSERT INTO licitaciones (id_externo, titulo, descripcion, "
+                    "fecha_publicacion, fecha_extraccion) VALUES (%s, %s, %s, %s, %s)",
+                    (id_externo, titulo, descripcion, hoy, hoy),
+                )
+
+        impacto = TecnologiasKeywordsRepository().impacto(keyword)
+        assert impacto["expedientes_nuevos"] == esperado
+
     def test_el_impacto_se_mide_antes_de_escribir(self) -> None:
         """Después, la siguiente ingesta ya habría asignado tecnología."""
         import api.routes.tecnologias_keywords as mod

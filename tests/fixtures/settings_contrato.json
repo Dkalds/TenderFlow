@@ -216,14 +216,6 @@
       "tipo": "<class 'pydantic.types.SecretStr'>",
       "validation_alias": "None"
     },
-    "BACKFILL_MAX_WORKERS": {
-      "alias": "None",
-      "default": "3",
-      "default_factory": "None",
-      "metadata": "[]",
-      "tipo": "<class 'int'>",
-      "validation_alias": "None"
-    },
     "BREAKER_BASE_TIMEOUT": {
       "alias": "None",
       "default": "60",

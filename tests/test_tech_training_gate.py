@@ -85,10 +85,21 @@ def test_no_publica_si_no_se_llego_a_entrenar() -> None:
     assert "no se entrenó" in motivo_rechazo(saltado)
 
 
+def _etiquetas(n: int) -> dict[str, dict[str, str | None]]:
+    """Lo que devuelve la lectura: ``n`` pronunciamientos y una fila sin ninguno."""
+    externas: dict[str, dict[str, str | None]] = {
+        f"LIC-{i}": {"tecnologia_humana": "SAP", "tecnologia_llm": None} for i in range(n)
+    }
+    externas["SIN-VOTO"] = {"tecnologia_humana": None, "tecnologia_llm": None}
+    return externas
+
+
 def test_run_no_entrena_por_debajo_del_suelo() -> None:
     """Entrenar sobre ~700k filas para tirar el resultado cuesta media hora."""
     with (
-        patch.object(tech_training_run, "contar_etiquetas_independientes", return_value=33),
+        patch.object(
+            tech_training_run, "_cargar_etiquetas_independientes", return_value=_etiquetas(33)
+        ),
         patch.object(tech_training_run, "umbral_etiquetas_independientes", return_value=50),
         patch("services.ml.tech_classifier.train_from_db") as entrenar,
     ):
@@ -100,14 +111,15 @@ def test_run_no_entrena_por_debajo_del_suelo() -> None:
 
 
 def test_run_entrena_cuando_hay_etiquetas() -> None:
+    externas = _etiquetas(700)
     with (
-        patch.object(tech_training_run, "contar_etiquetas_independientes", return_value=700),
+        patch.object(tech_training_run, "_cargar_etiquetas_independientes", return_value=externas),
         patch.object(tech_training_run, "umbral_etiquetas_independientes", return_value=50),
         patch("services.ml.tech_classifier.train_from_db", return_value=_metrics()) as entrenar,
     ):
         resultado = run()
 
-    entrenar.assert_called_once()
+    entrenar.assert_called_once_with(etiquetas_precargadas=externas)
     assert resultado["n_etiquetas_independientes"] == 700
 
 
@@ -117,7 +129,9 @@ def test_el_log_de_metricas_lleva_los_conflictos_llm_keywords() -> None:
     cuántas etiquetas se perdieron y por qué."""
     counts = {"human": 400, "llm": 300, "keywords": 300, "sin_etiqueta": 0, "conflicto": 42}
     with (
-        patch.object(tech_training_run, "contar_etiquetas_independientes", return_value=700),
+        patch.object(
+            tech_training_run, "_cargar_etiquetas_independientes", return_value=_etiquetas(700)
+        ),
         patch.object(tech_training_run, "umbral_etiquetas_independientes", return_value=50),
         patch(
             "services.ml.tech_classifier.train_from_db",

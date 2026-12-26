@@ -190,6 +190,68 @@ def test_dos_organizaciones_que_siguen_el_expediente_reciben_cada_una_su_evento(
         assert organizaciones == {evento["organization_id"]}
 
 
+def test_los_seguidores_del_lote_salen_de_una_sola_consulta(
+    org_seguidora, monkeypatch: pytest.MonkeyPatch
+):
+    """Uno sigue como favorito, otro como oportunidad: cada evento lleva los
+    suyos, y la base se consulta una vez y solo por lo que cambió de verdad."""
+    from db.database import connect
+    from services import contract_events
+
+    en_pursuit = "S4-CAMBIO-PURSUIT"
+    sin_cambio_real = "S4-CAMBIO-IGUAL"
+    for id_externo in (en_pursuit, sin_cambio_real):
+        _lic(id_externo, fecha_limite="2026-12-01")
+    user_id = _uid(_EMAIL_SEGUIDORA)
+    _seguir(_ID, org_seguidora)
+    _seguir(sin_cambio_real, org_seguidora)
+    with connect() as c:
+        c.execute(
+            "INSERT INTO pursuits (organization_id, licitacion_id, responsible_user_id, "
+            " status, created_at, updated_at, version) "
+            "VALUES (%s, %s, %s, 'identified', '2026-09-01', '2026-09-01', 1)",
+            (org_seguidora, en_pursuit, user_id),
+        )
+    for id_externo in (_ID, _ID_NO_SEGUIDO, en_pursuit):
+        _historial(id_externo, snapshot={"fecha_limite": "2026-11-01"}, changed="fecha_limite")
+    _historial(sin_cambio_real, snapshot={"fecha_limite": "2026-12-01"}, changed="fecha_limite")
+
+    consultas: list[set[str]] = []
+    real = contract_events.seguidores_de_licitaciones
+    monkeypatch.setattr(
+        contract_events,
+        "seguidores_de_licitaciones",
+        lambda ids: consultas.append(set(ids)) or real(ids),
+    )
+
+    derive_new_events()
+
+    assert consultas == [{_ID, _ID_NO_SEGUIDO, en_pursuit}]
+    assert {e["aggregate_id"]: e["payload"]["seguidores"] for e in _eventos_de_cambio()} == {
+        _ID: [{"organization_id": org_seguidora, "user_id": user_id}],
+        en_pursuit: [{"organization_id": org_seguidora, "user_id": user_id}],
+    }
+
+
+def test_un_lote_lleno_deja_en_el_log_lo_que_queda_pendiente(base, monkeypatch: pytest.MonkeyPatch):
+    """Una llamada procesa un lote: tras una reingesta, el resto espera a la
+    siguiente y tiene que verse cuánto es."""
+    from structlog.testing import capture_logs
+
+    for _ in range(3):
+        _historial(_ID, snapshot={"fecha_limite": "2026-11-01"}, changed="fecha_limite")
+
+    def _pendientes(batch_size: int) -> list[int]:
+        with capture_logs() as logs:
+            derive_new_events(batch_size=batch_size)
+        return [e["pendientes"] for e in logs if e["event"] == "contract_events_pendientes"]
+
+    assert _pendientes(1) == [2]
+    # El lote que se llena justo con lo último no avisa: no queda nada.
+    assert _pendientes(2) == []
+    assert _pendientes(2) == []
+
+
 def test_un_cambio_en_expediente_no_seguido_no_genera_evento(base):
     _historial(_ID_NO_SEGUIDO, snapshot={"fecha_limite": "2026-11-01"}, changed="fecha_limite")
 

@@ -256,20 +256,12 @@ def resolver_pendientes(
             resumen.creadas += 1
         if not aplicar or resolucion.organo_id is None:
             continue
-        # La asignación va por lotes sobre la grafía cruda, que es como está en
-        # la tabla: `lower(btrim(...))` es el mismo predicado que la descubrió.
-        plano = str(fila.get("nombre_plano") or "")
+        # Por lotes y sobre la grafía cruda, que tiene índice; cada variante de
+        # caja o de espacios es otra fila de este bucle.
         while True:
-            n = repo_organos.asignar_a_licitaciones(
-                resolucion.organo_id, nombre_normalizado=plano, limit=batch
-            )
-            if n <= 0:
-                break
+            n = repo_organos.asignar_grafia_exacta(resolucion.organo_id, grafia=nombre, limit=batch)
             resumen.filas_actualizadas += n
-            # Un lote incompleto es el último: sin índice sobre
-            # `lower(btrim(...))` cada llamada recorre la tabla entera, y la
-            # que confirmaba el cero era un recorrido más por grafía.
-            if n < batch:
+            if n < batch:  # lote incompleto: no queda nada que asignar
                 break
     if resumen.grafias_vistas:
         log.info("organos_resolver_pendientes", **resumen.as_dict())

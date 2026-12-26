@@ -47,7 +47,6 @@ vi.mock("@/hooks/use-organization", () => ({
 }));
 vi.mock("@/hooks/use-etiquetas", () => ({ useEtiquetasDe: () => ({ data: {} }) }));
 vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
-  EtiquetaChips: () => null,
   EtiquetasEditor: ({ descripcion }: { descripcion: string }) => (
     <button type="button">Etiquetas de {descripcion}</button>
   ),

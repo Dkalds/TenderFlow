@@ -13,6 +13,7 @@
  * y un importe o un plazo imposibles se explican debajo de su campo.
  */
 
+import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Mail } from "lucide-react";
@@ -36,20 +37,6 @@ import type { ApiRule, CatalogosCodificados, RuleBody, RuleFormState } from "../
 import { RuleFormFields, type RuleFormErrors } from "./rule-form-fields";
 import { VistaPreviaRuido } from "./vista-previa-ruido";
 
-const VACIA: RuleFormState = {
-  keyword: "",
-  cpv: "",
-  min_importe: "",
-  ccaa: "",
-  frequency: "daily",
-  tecnologia: "",
-  organo: "",
-  procedimiento: "",
-  tipo_contrato: "",
-  banda_min: "",
-  plazo_min_dias: "",
-};
-
 export function EditRuleSheet({
   rule,
   ccaaList,
@@ -59,7 +46,8 @@ export function EditRuleSheet({
   onSave,
   saving,
 }: {
-  rule: ApiRule | null;
+  /** La regla en edición: la hoja se monta para abrirla y se desmonta al cerrar. */
+  rule: ApiRule;
   ccaaList: string[];
   tecnologiaList?: string[];
   catalogos?: CatalogosCodificados;
@@ -72,7 +60,7 @@ export function EditRuleSheet({
   // falta sincronizar con un efecto (evita cascading renders).
   const formulario = useForm<RuleFormState>({
     resolver: zodResolver(regla.esquema),
-    defaultValues: rule ? ruleToFormState(rule) : VACIA,
+    defaultValues: ruleToFormState(rule),
   });
   // `defaultValues` trae las once claves, así que lo observado está completo
   // aunque el tipo de `useWatch` lo declare parcial.
@@ -82,6 +70,9 @@ export function EditRuleSheet({
     Object.entries(errors).map(([campo, error]) => [campo, error?.message]),
   );
   const previewMut = usePreviewRegla();
+  // La abre un estado de la página y no un `SheetTrigger`: Radix no sabe a quién
+  // devolver el foco al cerrar y lo dejaba en `body`. Vuelve al botón «Editar».
+  const [abridor] = useState(() => document.activeElement);
 
   /** Aplica el parche; tras el primer intento, revalida al escribir. */
   const cambiar = (patch: Partial<RuleFormState>) => {
@@ -90,13 +81,20 @@ export function EditRuleSheet({
     }
   };
   const probar = () =>
-    formulario.handleSubmit((valores) => rule && previewMut.mutate(formStateToBody(valores, rule.active)))();
+    formulario.handleSubmit((valores) => previewMut.mutate(formStateToBody(valores, rule.active)))();
   const guardar = () =>
-    formulario.handleSubmit((valores) => rule && onSave(rule.id, formStateToBody(valores, rule.active)))();
+    formulario.handleSubmit((valores) => onSave(rule.id, formStateToBody(valores, rule.active)))();
 
   return (
-    <Sheet open={rule != null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        side="right"
+        className="w-full overflow-y-auto sm:max-w-lg"
+        onCloseAutoFocus={(evento) => {
+          evento.preventDefault();
+          if (abridor instanceof HTMLElement) abridor.focus();
+        }}
+      >
         <SheetHeader>
           <SheetTitle>Editar regla</SheetTitle>
           <SheetDescription>
@@ -104,61 +102,59 @@ export function EditRuleSheet({
             coinciden antes de guardar.
           </SheetDescription>
         </SheetHeader>
-        {rule && (
-          <div className="mt-6 space-y-4">
-            <Aviso tone="info" icon={Mail} role="note">
-              {rule.email ? (
-                <>
-                  Entrega por email a <span className="font-medium">{rule.email}</span>
-                </>
-              ) : (
-                "Sin email de entrega: solo notificaciones en TenderFlow."
-              )}
-            </Aviso>
+        <div className="mt-6 space-y-4">
+          <Aviso tone="info" icon={Mail} role="note">
+            {rule.email ? (
+              <>
+                Entrega por email a <span className="font-medium">{rule.email}</span>
+              </>
+            ) : (
+              "Sin email de entrega: solo notificaciones en TenderFlow."
+            )}
+          </Aviso>
 
-            <RuleFormFields
-              value={form}
-              onChange={cambiar}
-              errores={errores}
-              ccaaList={ccaaList}
-              tecnologiaList={tecnologiaList}
-              catalogos={catalogos}
-              idPrefix="edit-wl"
-            />
+          <RuleFormFields
+            value={form}
+            onChange={cambiar}
+            errores={errores}
+            ccaaList={ccaaList}
+            tecnologiaList={tecnologiaList}
+            catalogos={catalogos}
+            idPrefix="edit-wl"
+          />
 
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={probar}
-                disabled={!tieneCriterio(form) || previewMut.isPending}
-              >
-                Probar regla
-              </Button>
-              {previewMut.isPending && <span className="text-tf-meta text-muted-foreground">Calculando…</span>}
-              {previewMut.isError && (
-                <span className="text-tf-meta text-destructive">No se pudo probar la regla.</span>
-              )}
-            </div>
-            {/* F5.5 — el conteo de hoy y la serie de las últimas semanas, con
-                el aviso de ruido que decide la API. */}
-            {previewMut.isSuccess && <VistaPreviaRuido preview={previewMut.data} />}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={onClose}>
-                Cancelar
-              </Button>
-              <Button
-                type="button"
-                disabled={!tieneCriterio(form) || saving}
-                onClick={guardar}
-              >
-                Guardar cambios
-              </Button>
-            </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={probar}
+              disabled={!tieneCriterio(form) || previewMut.isPending}
+            >
+              Probar regla
+            </Button>
+            {previewMut.isPending && <span className="text-tf-meta text-muted-foreground">Calculando…</span>}
+            {previewMut.isError && (
+              <span className="text-tf-meta text-destructive">No se pudo probar la regla.</span>
+            )}
           </div>
-        )}
+          {/* F5.5 — el conteo de hoy y la serie de las últimas semanas, con
+              el aviso de ruido que decide la API. */}
+          {previewMut.isSuccess && <VistaPreviaRuido preview={previewMut.data} />}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={!tieneCriterio(form) || saving}
+              onClick={guardar}
+            >
+              Guardar cambios
+            </Button>
+          </div>
+        </div>
       </SheetContent>
     </Sheet>
   );

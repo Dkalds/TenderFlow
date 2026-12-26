@@ -77,6 +77,29 @@ describe("etiquetas (F1.6)", () => {
     });
   });
 
+  it("con más de 200 objetos parte la petición y junta las respuestas: ninguno se queda sin etiquetas", async () => {
+    useOrganizationStore.setState({ activeOrganizationId: 7 });
+    const lotes: string[][] = [];
+    const fetchMock = vi.fn().mockImplementation((...call: unknown[]) => {
+      if (callUrl(call).startsWith("/api/v1/organizations")) return Promise.resolve(jsonResponse([ORG]));
+      const { objeto_ids } = JSON.parse(String((call[1] as RequestInit).body)) as { objeto_ids: string[] };
+      lotes.push(objeto_ids);
+      const por_objeto = Object.fromEntries(objeto_ids.map((id) => [id, [{ id: 1, nombre: `E-${id}`, color: "#000" }]]));
+      return Promise.resolve(jsonResponse({ por_objeto }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { wrapper } = clienteYWrapper();
+    const ids = Array.from({ length: 450 }, (_, i) => `L${i}`);
+
+    const { result } = renderHook(() => useEtiquetasDe("favorito", ids), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    // El servidor rechaza más de 200 por petición.
+    expect(lotes.map((lote) => lote.length)).toEqual([200, 200, 50]);
+    expect(Object.keys(result.current.data ?? {})).toHaveLength(450);
+    expect(result.current.data?.["L449"]?.[0].nombre).toBe("E-L449");
+  });
+
   it("sin objetos no pide nada", async () => {
     const fetchMock = stub(() => ({}));
     const { wrapper } = clienteYWrapper();

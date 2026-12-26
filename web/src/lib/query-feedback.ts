@@ -14,7 +14,7 @@
  */
 import { MutationCache } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
-import { ApiError, MENSAJE_SIN_CONEXION, mensajePorEstado } from "@/lib/api-client";
+import { ApiError, esAborto, MENSAJE_SIN_CONEXION, mensajePorEstado } from "@/lib/api-client";
 
 /** Meta flags recognized by the global query/mutation feedback handlers. */
 export interface QueryFeedbackMeta extends Record<string, unknown> {
@@ -166,13 +166,9 @@ export function esErrorTransitorio(error: unknown): boolean {
     // "menos peticiones", y reintentar es lo contrario de obedecerlo.
     return error.status === 408 || error.status >= 500;
   }
-  if (error instanceof Error) {
-    // Una petición cancelada (cambio de filtro, desmontaje) no es un fallo.
-    if (error.name === "AbortError") return false;
-    const mensaje = error.message.toLowerCase();
-    return MENSAJES_DE_RED.some((fragmento) => mensaje.includes(fragmento));
-  }
-  return false;
+  // Una petición cancelada (cambio de filtro, desmontaje) no es un fallo.
+  if (esAborto(error)) return false;
+  return error instanceof Error && esFalloDeRed(error);
 }
 
 /** Reintentos máximos para un error transitorio (5 intentos en total). */

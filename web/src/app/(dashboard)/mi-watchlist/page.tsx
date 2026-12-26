@@ -14,15 +14,27 @@
  * el teclado del patrón de pestañas y el cuerpo como su `tabpanel`.
  */
 
+import dynamic from "next/dynamic";
 import { PanelTabs, panelDePestana } from "@/components/console/panel";
 import { SpaceShell } from "@/components/layout/space-shell";
 import { Separator } from "@/components/ui/separator";
-import { EditRuleSheet } from "./_components/edit-rule-sheet";
-import { FavoritosPanel } from "./_components/favoritos-panel";
+import { FavoritosCargando } from "./_components/favoritos-cargando";
 import { NuevaReglaCard } from "./_components/nueva-regla-card";
 import { ReglasLista } from "./_components/reglas-lista";
 import { ResultadosCombinados } from "./_components/resultados-combinados";
 import { useMiWatchlist, type WatchlistTab } from "./_hooks/use-mi-watchlist";
+
+/**
+ * Lo que no se ve al entrar llega al usarse: la otra pestaña (con el editor de
+ * etiquetas y la bandeja de comparación) y la hoja de edición (Radix Dialog).
+ */
+const FavoritosPanel = dynamic(() => import("./_components/favoritos-panel").then((m) => m.FavoritosPanel), {
+  ssr: false,
+  loading: FavoritosCargando,
+});
+const EditRuleSheet = dynamic(() => import("./_components/edit-rule-sheet").then((m) => m.EditRuleSheet), {
+  ssr: false,
+});
 
 const TABS: { key: WatchlistTab; label: string }[] = [
   { key: "reglas", label: "Reglas" },
@@ -63,16 +75,20 @@ export default function MiWatchlistPage() {
                 onDelete={w.deleteRule}
               />
 
-              <EditRuleSheet
-                key={w.editingRule?.id ?? "none"}
-                rule={w.editingRule}
-                ccaaList={w.ccaaList}
-                tecnologiaList={w.tecnologiaList}
-                catalogos={w.catalogos}
-                onClose={() => w.setEditingRule(null)}
-                onSave={w.saveEdit}
-                saving={w.savingEdit}
-              />
+              {/* Montada bajo condición: un `dynamic` que se pinta siempre se
+                  descarga siempre. La `key` reinicia el formulario por regla. */}
+              {w.editingRule && (
+                <EditRuleSheet
+                  key={w.editingRule.id}
+                  rule={w.editingRule}
+                  ccaaList={w.ccaaList}
+                  tecnologiaList={w.tecnologiaList}
+                  catalogos={w.catalogos}
+                  onClose={() => w.setEditingRule(null)}
+                  onSave={w.saveEdit}
+                  saving={w.savingEdit}
+                />
+              )}
 
               {w.activeRules.length > 0 && <ResultadosCombinados
                   combined={w.combined}

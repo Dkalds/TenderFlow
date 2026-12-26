@@ -751,6 +751,7 @@ class TestStack:
         """El orden no es cosmético (docstring de ``register_middlewares``)."""
         from fastapi.middleware.cors import CORSMiddleware
 
+        from api._middleware_compresion import CompresionMiddleware
         from api.app import register_middlewares
         from api.middleware import _MaxBodyMiddleware, _RejectNulMiddleware
 
@@ -758,14 +759,14 @@ class TestStack:
         register_middlewares(target, cors_origins=["https://app.example.test"])
         clases = [m.cls for m in target.user_middleware]
 
-        compresion = clases[4]
-        assert compresion.__name__ in {"BrotliMiddleware", "GZipMiddleware"}
+        compresor = target.user_middleware[4].kwargs["compresor"]
+        assert compresor.func.__name__ in {"BrotliMiddleware", "GZipMiddleware"}
         assert clases == [
             CORSMiddleware,
             SecurityHeadersMiddleware,
             ObservabilityMiddleware,
             RateLimitMiddleware,
-            compresion,
+            CompresionMiddleware,
             _MaxBodyMiddleware,
             _RejectNulMiddleware,
             ETagMiddleware,
@@ -835,3 +836,37 @@ class TestStack:
         assert resp.status_code == 200
         assert "content-encoding" not in resp.headers
         assert resp.headers["content-length"] == str(len(resp.content))
+
+    @pytest.mark.parametrize("aceptada", ["br", "gzip"])
+    def test_lo_ya_comprimido_no_se_vuelve_a_comprimir(
+        self, aceptada: str, limitador: _Limitador
+    ) -> None:
+        """Comprimir un XLSX o un ZIP ocupa el event loop y no lo hace más pequeño.
+        El texto sigue saliendo comprimido, también el que sirve la misma ruta."""
+        from services.pursuit_attachments import TIPOS_PERMITIDOS
+
+        cuerpo = b"Ayuntamiento;mantenimiento SAP;1.000,00\n" * 200
+
+        async def fichero(tipo: str) -> Response:
+            return Response(cuerpo, media_type=tipo)
+
+        client = TestClient(_app_completa(fichero))
+        codificacion = {}
+        for tipo in [*TIPOS_PERMITIDOS, "application/octet-stream", "application/json"]:
+            resp = client.get(
+                "/api/v1/stream", params={"tipo": tipo}, headers={"Accept-Encoding": aceptada}
+            )
+            assert resp.content == cuerpo, tipo  # httpx ya lo entrega descomprimido
+            codificacion[tipo] = resp.headers.get("content-encoding")
+            if codificacion[tipo] is None:
+                assert resp.headers["content-length"] == str(len(cuerpo))
+
+        assert {tipo for tipo, codigo in codificacion.items() if codigo} == {
+            "application/json",
+            "application/msword",
+            "application/vnd.ms-excel",
+            "application/vnd.ms-powerpoint",
+            "text/csv",
+            "text/plain",
+        }
+        assert set(codificacion.values()) == {aceptada, None}

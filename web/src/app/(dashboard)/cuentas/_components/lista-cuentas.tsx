@@ -21,7 +21,8 @@ import { PanelEmpty, PanelError } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { EtiquetaChips, EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
+import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
+import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import {
   useCuentas,

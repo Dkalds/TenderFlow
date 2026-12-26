@@ -24,12 +24,14 @@ Lo que fija este módulo:
 
 from __future__ import annotations
 
+import itertools
+import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 import pytest
 
-from config.keywords import patron_de_keywords
+from config.keywords import TECHNOLOGY_KEYWORDS, con_limites, patron_de_keywords, plegar
 from scraper.filters import matches_sap, matches_technology
 
 
@@ -130,6 +132,49 @@ class TestPatron:
         self, keyword: str, texto: str
     ) -> None:
         assert patron_de_keywords([keyword]).search(texto), (keyword, texto)
+
+
+def _alternancia_plana(keywords: Iterable[str]) -> re.Pattern[str]:
+    """El patrón sin agrupar, de la keyword más larga a la más corta: la referencia."""
+    ordenadas = sorted(dict.fromkeys(keywords), key=lambda k: len(plegar(k)), reverse=True)
+    return re.compile("|".join(con_limites(k) for k in ordenadas), re.IGNORECASE)
+
+
+class TestAgrupadoPorInicial:
+    """Agrupar por inicial es solo velocidad: tiene que casar lo mismo, donde lo mismo."""
+
+    def test_casa_en_las_mismas_posiciones_que_la_alternancia_plana(self) -> None:
+        # Cada keyword de la semilla, tal cual, en mayúsculas sin tildes, en
+        # plural y pegada a caracteres que tensan el límite de palabra o que
+        # ``IGNORECASE`` iguala a una letra: la s larga, el signo kelvin y las
+        # íes turcas con y sin punto.
+        raros = "\u017f\u212a\u0130\u0131"
+        semilla = [k for kws in TECHNOLOGY_KEYWORDS.values() for k in kws]
+        texto = "".join(
+            f"{k} {plegar(k).upper()}s, {k}{pegado}{k}{pegado}\n{k.replace(' ', chr(10))}."
+            for k, pegado in zip(semilla, itertools.cycle(raros + "ñç_-./'"), strict=False)
+        )
+        texto += " \u017fap \u212aubernetes \u0130nteligencia artificial \u0131dm .NET asp.net"
+        for label, keywords in TECHNOLOGY_KEYWORDS.items():
+            esperado = [m.span() for m in _alternancia_plana(keywords).finditer(texto)]
+            assert esperado, label
+            assert [m.span() for m in patron_de_keywords(keywords).finditer(texto)] == esperado
+
+    def test_mezcla_las_que_no_empiezan_por_letra(self) -> None:
+        keywords = [".net", "asp.net", "c#", "ñandú", "nube", "çiutat", "365"]
+        texto = "ASP.NET .NET x.net C# Nandu ÑANDÚ nubes Ciutat (365) c#a 365.net"
+        spans = [m.span() for m in patron_de_keywords(keywords).finditer(texto)]
+        assert spans == [m.span() for m in _alternancia_plana(keywords).finditer(texto)]
+        assert len(spans) == 9  # todas menos `x.net` y `c#a`
+
+    def test_respeta_la_caja_si_no_se_pide_ignorarla(self) -> None:
+        patron = patron_de_keywords(["SQL", "sql server"], flags=0)
+        assert patron.findall("SQL sql server sql Sql") == ["SQL", "sql server"]
+
+    def test_un_solo_limite_de_palabra_para_todas(self) -> None:
+        """Con un ``\\b`` por rama, puntuar un pliego costaba casi cinco veces más."""
+        patron = patron_de_keywords(["sap", "hana", "oracle"]).pattern
+        assert patron.count(r"\b") == 4  # el de apertura y el cierre de cada una
 
 
 # ── 2. Lo que devuelven los consumidores ────────────────────────────────────

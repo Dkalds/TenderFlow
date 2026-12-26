@@ -52,22 +52,36 @@ export function useEtiquetas() {
   });
 }
 
+/** Tope de `objeto_ids` por petición en `POST /etiquetas/por-objeto`: con más responde 422. */
+const MAX_OBJETOS_POR_PETICION = 200;
+
 /**
- * Etiquetas de una página de objetos, en una sola petición. `ids` vacío no
- * pide nada: la respuesta sería un mapa vacío y la petición, ruido.
+ * Etiquetas de una lista de objetos, en una sola consulta: una petición por
+ * cada 200. `ids` vacío no pide nada: la respuesta sería un mapa vacío y la
+ * petición, ruido.
  */
 export function useEtiquetasDe(objetoTipo: ObjetoEtiquetable, ids: readonly string[]) {
   const organizationId = useActiveOrganizationId();
-  const unicos = [...new Set(ids)].slice(0, 200);
+  const unicos = [...new Set(ids)];
   return useQuery({
     queryKey: etiquetaKeys.porObjeto(organizationId, objetoTipo, unicos),
     queryFn: async () => {
-      const respuesta = await apiMutate<Schemas["EtiquetasPorObjeto"]>(
-        "POST",
-        conOrganizacion("/api/v1/etiquetas/por-objeto", organizationId),
-        { objeto_tipo: objetoTipo, objeto_ids: unicos },
+      const lotes: string[][] = [];
+      for (let i = 0; i < unicos.length; i += MAX_OBJETOS_POR_PETICION) {
+        lotes.push(unicos.slice(i, i + MAX_OBJETOS_POR_PETICION));
+      }
+      const respuestas = await Promise.all(
+        lotes.map((lote) =>
+          apiMutate<Schemas["EtiquetasPorObjeto"]>(
+            "POST",
+            conOrganizacion("/api/v1/etiquetas/por-objeto", organizationId),
+            { objeto_tipo: objetoTipo, objeto_ids: lote },
+          ),
+        ),
       );
-      return respuesta.por_objeto ?? {};
+      const porObjeto: NonNullable<Schemas["EtiquetasPorObjeto"]["por_objeto"]> = {};
+      for (const respuesta of respuestas) Object.assign(porObjeto, respuesta.por_objeto);
+      return porObjeto;
     },
     enabled: unicos.length > 0 && organizacionResuelta(organizationId),
     staleTime: 30_000,

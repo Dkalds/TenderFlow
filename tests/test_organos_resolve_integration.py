@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -69,10 +71,126 @@ def test_segunda_pasada_no_hace_nada(corpus) -> None:
 def test_respeta_la_cuenta_y_deja_el_resto_para_la_siguiente(corpus) -> None:
     primera = resolver_pendientes(max_grafias=1, presupuesto_s=60)
     assert primera.grafias_vistas == 1
-    # Una grafía resuelta puede asignar más de una fila (la comparación es
-    # case-insensitive), pero nunca todas: quedan pendientes para la siguiente.
+    # Cada grafía asigna solo sus filas: las otras tres quedan para la siguiente.
     sin_resolver = sum(1 for v in _organo_ids().values() if v is None)
-    assert 1 <= sin_resolver <= 3
+    assert sin_resolver == 3
+
+
+def test_la_grafia_se_asigna_por_lotes_hasta_agotarla(corpus) -> None:
+    upsert_licitaciones([_lic(f"M-{i}", "Ayuntamiento de Madrid") for i in range(4)])
+    resumen = resolver_pendientes(max_grafias=1, presupuesto_s=60, batch=2)
+    assert resumen.filas_actualizadas == 5  # L-1 y las cuatro nuevas
+    ids = _organo_ids()
+    assert ids["L-1"] is not None
+    assert ids["L-2"] is None  # otra caja: es otra grafía y la resuelve su propia fila
+
+
+def test_la_asignacion_de_la_pasada_usa_el_indice_del_organo(
+    corpus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Igualar por ``lower(btrim(...))`` recorría la tabla entera en cada grafía."""
+    from db.database import connect
+    from db.repositories import organos as repo
+
+    asignaciones: list[tuple[str, tuple[object, ...]]] = []
+
+    @contextmanager
+    def _connect():
+        with connect() as c:
+
+            def _execute(sql, params=()):
+                if sql.startswith("UPDATE licitaciones"):
+                    asignaciones.append((sql, params))
+                return c.execute(sql, params)
+
+            yield SimpleNamespace(execute=_execute)
+
+    monkeypatch.setattr(repo, "connect", _connect)
+    resolver_pendientes(max_grafias=50, presupuesto_s=60)
+
+    sql, params = asignaciones[0]
+    with connect() as c:
+        c.execute("SET LOCAL enable_seqscan = off")
+        plan = "\n".join(str(f[0]) for f in c.execute(f"EXPLAIN {sql}", params).fetchall())
+    # Sin recorridos secuenciales, un predicado sin índice saldría como `Filter`.
+    assert "Index Cond: (organo_contratacion = " in plan
+
+
+#: Se parecen a 0,91 (10 de 11 palabras): sospecha, no fusión.
+_DIRECCION = "Dirección General de Economía y Hacienda del Mando de Apoyo Logístico"
+_DIRECCION_LARGA = f"{_DIRECCION} Militar"
+
+
+def test_lo_que_espera_revision_no_vuelve_a_salir(corpus) -> None:
+    from db.repositories import organos as repo
+
+    upsert_licitaciones([_lic("D-1", _DIRECCION)])
+    resolver_pendientes(max_grafias=50, presupuesto_s=60)
+    # Dos formas de escribir la misma grafía dudosa.
+    upsert_licitaciones([_lic("D-2", _DIRECCION_LARGA), _lic("D-3", _DIRECCION_LARGA.upper())])
+
+    primera = resolver_pendientes(max_grafias=50, presupuesto_s=60)
+    assert primera.encoladas_revision == 2
+    assert repo.revision_pendiente_count() == 1
+
+    segunda = resolver_pendientes(max_grafias=50, presupuesto_s=60)
+    assert segunda.grafias_vistas == 0
+
+    # Al decidir se asignan las dos, y lo que llegue después resuelve solo.
+    from services.organos import decidir_revision
+
+    [pendiente] = repo.listar_pendientes()
+    decision = decidir_revision(pendiente["id"], aceptar=True)
+    assert decision is not None and decision.filas_asignadas == 2
+    upsert_licitaciones([_lic("D-4", _DIRECCION_LARGA)])
+    assert resolver_pendientes(max_grafias=50, presupuesto_s=60).por_nombre == 1
+
+
+def test_una_revision_hermana_no_retiene_lo_ya_decidido(tmp_db) -> None:
+    """La cola guarda una fila por candidato: decidir una deja las demás pendientes."""
+    from db.repositories import organos as repo
+    from services.organos import decidir_revision, normalizar
+
+    alias = str(normalizar(_DIRECCION_LARGA))
+    sin_tildes = "Direccion General de Economia y Hacienda del Mando de Apoyo Logistico Militar"
+    assert normalizar(sin_tildes) == alias
+    candidatos = [
+        repo.crear(nombre_canonico=n, nombre_normalizado=str(normalizar(n)))
+        for n in (_DIRECCION, "Otro órgano")
+    ]
+    for candidato, grafia in zip(candidatos, (_DIRECCION_LARGA, sin_tildes), strict=True):
+        repo.encolar_revision(
+            nombre_original=grafia,
+            alias_normalizado=alias,
+            dir3=None,
+            candidato_organo_id=candidato,
+            score=0.9,
+        )
+    upsert_licitaciones([_lic("H-1", _DIRECCION_LARGA), _lic("H-2", sin_tildes)])
+    assert resolver_pendientes(max_grafias=50, presupuesto_s=60).grafias_vistas == 0
+
+    [primera] = [p for p in repo.listar_pendientes() if p["candidato_organo_id"] == candidatos[0]]
+    decidir_revision(primera["id"], aceptar=True)
+
+    assert repo.revision_pendiente_count() == 1
+    assert resolver_pendientes(max_grafias=50, presupuesto_s=60).por_nombre == 1
+    assert _organo_ids() == {"H-1": candidatos[0], "H-2": candidatos[0]}
+
+
+def test_el_gemelo_entra_entre_los_candidatos_aunque_haya_cientos(tmp_db) -> None:
+    """Sin orden, el ``LIMIT`` dejaba fuera al gemelo y se creaba un duplicado."""
+    from db.repositories import organos as repo
+    from services.organos import normalizar, resolver
+
+    for i in range(80):
+        nombre = f"Dirección General número {i}"
+        repo.crear(nombre_canonico=nombre, nombre_normalizado=str(normalizar(nombre)))
+    gemelo = repo.crear(nombre_canonico=_DIRECCION, nombre_normalizado=str(normalizar(_DIRECCION)))
+
+    resolucion = resolver(_DIRECCION_LARGA)
+
+    assert resolucion is not None
+    assert (resolucion.via, resolucion.candidato_id) == ("revision", gemelo)
 
 
 def test_presupuesto_agotado_se_declara(corpus) -> None:

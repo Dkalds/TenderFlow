@@ -202,7 +202,6 @@ class GrafiaSinResolver(TypedDict):
     """Una fila de :func:`grafias_sin_resolver`."""
 
     nombre: str
-    nombre_plano: str
     expedientes: int
     ccaa: str | None
 
@@ -281,10 +280,14 @@ def resolver_revision(
 
 
 def asignar_a_licitaciones(organo_id: int, *, nombre_normalizado: str, limit: int) -> int:
-    """Asigna `organo_id` a un lote de licitaciones con esa grafía.
+    """Asigna `organo_id` a un lote de licitaciones con esa grafía y sus variantes.
 
     Por lotes porque la tabla tiene ~706k filas: un `UPDATE` de una sola pasada
     mantiene un lock largo sobre la tabla núcleo y bloquea la ingesta en curso.
+
+    Iguala por `lower(btrim(...))`, que ningún índice acota: mira todas las
+    filas. Es para una decisión humana suelta, que solo tiene el nombre
+    encolado; quien resuelve grafías en bucle usa :func:`asignar_grafia_exacta`.
     """
     with connect() as c:
         cur = c.execute(
@@ -300,12 +303,40 @@ def asignar_a_licitaciones(organo_id: int, *, nombre_normalizado: str, limit: in
         return int(cur.rowcount) if hasattr(cur, "rowcount") else 0
 
 
+def asignar_grafia_exacta(organo_id: int, *, grafia: str, limit: int) -> int:
+    """Asigna `organo_id` a un lote de licitaciones con esa grafía, tal cual está escrita.
+
+    Iguala por el texto crudo para usar `idx_organo`. No deja variantes atrás:
+    :func:`grafias_sin_resolver` devuelve cada forma de escribirlo en su fila.
+    """
+    with connect() as c:
+        cur = c.execute(
+            "UPDATE licitaciones SET organo_id = %s "
+            "WHERE id_externo IN ("
+            "  SELECT id_externo FROM licitaciones "
+            "  WHERE organo_id IS NULL AND organo_contratacion = %s "
+            "  LIMIT %s"
+            ")",
+            (organo_id, grafia, limit),
+        )
+        return int(cur.rowcount)
+
+
 def grafias_sin_resolver(*, limit: int = 5_000) -> list[GrafiaSinResolver]:
     """Grafías distintas de `organo_contratacion` que aún no tienen `organo_id`.
 
     Ordenadas por volumen: resolver primero las que más expedientes arrastran
     hace que la cobertura suba rápido y que el delta sea visible desde el primer
     lote.
+
+    Las que ya esperan una decisión humana no salen: siguen sin `organo_id`
+    hasta que alguien decide, y volver a mirarlas en cada pasada solo gastaba
+    hueco del ``LIMIT``. Al decidir, ``services.organos.decidir_revision`` las
+    asigna con este mismo ``lower(btrim(...))``.
+
+    La cola admite varias filas de un nombre, una por candidato, y decidir una
+    no cierra las otras: si el nombre ya está en el maestro o en sus alias (lo
+    que mira :func:`get_by_nombre_normalizado`), la grafía sale y se resuelve.
     """
     with connect_read() as c:
         return typed_rows(
@@ -313,12 +344,20 @@ def grafias_sin_resolver(*, limit: int = 5_000) -> list[GrafiaSinResolver]:
             rows_to_dicts(
                 c.execute(
                     "SELECT organo_contratacion AS nombre, "
-                    "       lower(btrim(organo_contratacion)) AS nombre_plano, "
                     "       COUNT(*) AS expedientes, "
                     "       MAX(ccaa) AS ccaa "
                     "FROM licitaciones "
                     "WHERE organo_id IS NULL AND organo_contratacion IS NOT NULL "
                     "  AND btrim(organo_contratacion) <> '' "
+                    "  AND NOT EXISTS ("
+                    "    SELECT 1 FROM organo_review_queue q "
+                    "    WHERE q.status = 'pending' "
+                    "      AND lower(btrim(q.nombre_original)) = lower(btrim(organo_contratacion)) "
+                    "      AND NOT EXISTS (SELECT 1 FROM organos o "
+                    "                      WHERE o.nombre_normalizado = q.alias_normalizado) "
+                    "      AND NOT EXISTS (SELECT 1 FROM organo_aliases a "
+                    "                      WHERE a.alias_normalizado = q.alias_normalizado)"
+                    "  ) "
                     "GROUP BY organo_contratacion "
                     "ORDER BY COUNT(*) DESC LIMIT %s",
                     (limit,),
@@ -362,18 +401,23 @@ def candidatos_por_palabras(palabras: list[str], *, limit: int = 50) -> list[Can
     comparar contra el maestro entero en cada grafía sería O(n) por resolución y
     el backfill no terminaría. Perder un candidato que no comparte ninguna
     palabra larga no cuesta nada — su similitud Jaccard sería 0 de todos modos.
+
+    Primero los que comparten más: «general» o «servicio» casan con miles, y sin
+    orden el ``LIMIT`` podía dejar fuera justo al gemelo.
     """
     if not palabras:
         return []
     condiciones = " OR ".join(["nombre_normalizado LIKE %s"] * len(palabras))
-    params: list[object] = [f"%{p}%" for p in palabras]
-    params.append(limit)
+    coincidencias = " + ".join(["(nombre_normalizado LIKE %s)::int"] * len(palabras))
+    patrones = [f"%{p}%" for p in palabras]
+    params: list[object] = [*patrones, *patrones, limit]
     with connect_read() as c:
         return typed_rows(
             CandidatoOrgano,
             rows_to_dicts(
                 c.execute(
-                    f"SELECT organo_id, nombre_normalizado FROM organos WHERE {condiciones} LIMIT %s",
+                    f"SELECT organo_id, nombre_normalizado FROM organos WHERE {condiciones} "
+                    f"ORDER BY {coincidencias} DESC, organo_id LIMIT %s",
                     params,
                 )
             ),

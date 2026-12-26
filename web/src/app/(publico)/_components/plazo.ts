@@ -1,4 +1,4 @@
-import { EMPTY, formatDate, ZONA_ES } from "@/lib/utils";
+import { diaISO, EMPTY, formatDate, ZONA_ES } from "@/lib/utils";
 
 /**
  * Cómo se presenta la fecha límite de un anuncio: abierta o ya cerrada.
@@ -30,38 +30,11 @@ export type Plazo = {
 };
 
 /**
- * Día civil (`YYYY-MM-DD`) que corresponde a un instante en España.
- *
- * Este `Intl` no es un formateador para pantalla —lo que la regla de ESLint
- * persigue, y con razón: hubo cinco formatos de euro distintos— sino el único
- * modo de resolver el desfase horario sin escribirse a mano las reglas de
- * cambio de hora de la UE. Lo que produce es una **clave ordenable** que no se
- * pinta en ningún sitio; la fecha visible sigue saliendo de `formatDate`. El
- * helper que lo evitaría —«día civil de un instante en una zona»— tendría que
- * vivir en `lib/utils`, fuera del alcance de este arreglo; promoverlo allí y
- * borrar esta excepción es un trabajo de una línea el día que se toque ese
- * módulo.
- */
-function diaEnEspana(instante: Date): string {
-  // eslint-disable-next-line no-restricted-syntax -- ver el bloque de arriba: clave de comparación, no formato.
-  const partes = new Intl.DateTimeFormat("es-ES", {
-    timeZone: ZONA_ES,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(instante);
-  const parte = (tipo: Intl.DateTimeFormatPartTypes): string => partes.find((p) => p.type === tipo)?.value ?? "";
-  // Se recompone por partes en vez de fiarse del orden de un locale: `es-ES`
-  // formatea `DD/MM/YYYY` y lo que hace falta comparar es una cadena ordenable.
-  return `${parte("year")}-${parte("month")}-${parte("day")}`;
-}
-
-/**
  * Día civil español del valor que da la API, o `null` si no es una fecha.
  *
  * Repite el arreglo del formato heredado `DD/MM/YYYY` que ya hace `formatDate`
- * —no lo exporta, y `lib/utils` es de otra área— porque aquí no basta con
- * pintar la fecha: hay que compararla. Ver la nota temporal de `formatDate`:
+ * (`daysLeft` no lo trata) porque aquí no basta con pintar la fecha: hay que
+ * compararla. Ver la nota temporal de `formatDate`:
  * ese formato sólo sobrevive en filas anteriores a la migración v22.
  */
 function diaLimite(valor: string): string | null {
@@ -70,7 +43,7 @@ function diaLimite(valor: string): string | null {
   if (isNaN(instante.getTime())) return null;
   // Una fecha sin hora la interpreta el motor como medianoche UTC, que en
   // España es la madrugada del mismo día: convertirla no la corre de fecha.
-  return diaEnEspana(instante);
+  return diaISO(instante);
 }
 
 /**
@@ -94,5 +67,5 @@ export function plazoPresentacion(valor: string | null | undefined, ahora: Date 
   const fecha = formatDate(valor, "es-ES", ZONA_ES);
   if (!valor || fecha === EMPTY) return null;
   const dia = diaLimite(valor);
-  return { fecha, vencido: dia !== null && dia < diaEnEspana(ahora) };
+  return { fecha, vencido: dia !== null && dia < diaISO(ahora) };
 }

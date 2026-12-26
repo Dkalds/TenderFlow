@@ -47,16 +47,15 @@ from pydantic import BaseModel
 
 from db.contrato_eventos import (
     EventoContratoPendiente,
+    contar_historial_pendiente,
     en_transaccion,
-    estado_actual,
     estados_actuales,
     historial_pendiente,
-    insertar_evento,
     insertar_eventos,
     siguientes_snapshots_post_lote,
 )
 from db.database import get_cursor, set_cursor
-from db.events import Seguidor, append_domain_event, seguidores_de_licitacion
+from db.events import append_domain_event, seguidores_de_licitaciones
 from observability.logging import get_logger
 from shared.duracion import DIAS_POR_MES, meses_de
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
@@ -64,16 +63,9 @@ from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
 if TYPE_CHECKING:
     # Solo la anotación de la conexión que `en_transaccion` presta al lote.
     from db.connection import _PgConnAdapter
+    from db.events import Seguidor
 
 log = get_logger(__name__)
-
-# Referencias originales para detectar monkeypatches en tests unitarios que
-# sustituyen las funciones fila-a-fila heredadas.
-_DB_ESTADO_ACTUAL = estado_actual
-_DB_ESTADOS_ACTUALES = estados_actuales
-_DB_INSERTAR_EVENTO = insertar_evento
-_DB_INSERTAR_EVENTOS = insertar_eventos
-_DB_SIGUIENTES_SNAPSHOTS = siguientes_snapshots_post_lote
 
 
 # ---------------------------------------------------------------------------
@@ -176,17 +168,16 @@ def _emitir_cambio_seguido(
     antes: dict[str, Any],
     despues: dict[str, Any],
     changed: list[str],
-    seguidores_precargados: Sequence[Mapping[str, object]] | None = None,
+    seguidores: Sequence[Seguidor],
 ) -> bool:
     """Escribe ``licitacion.cambiada`` si el expediente lo sigue alguien.
 
     Devuelve ``True`` si emitió. Tres cortes, y los tres importan:
 
-    1. Sin campos con cambio **real** (``values_equal``), no hay evento: una
+    1. Sin seguidores, no hay evento: es el caso del 99% de las filas de
+       historial. Quien llama los trae ya consultados para todo el lote.
+    2. Sin campos con cambio **real** (``values_equal``), no hay evento: una
        re-ingesta que reescribe los mismos valores no despierta a nadie.
-    2. Sin seguidores, no hay evento. La consulta es lo último que se hace, no
-       lo primero, porque el 99% de las filas de historial son de expedientes
-       que no sigue nadie y descartarlas por los campos es más barato.
     3. El evento va en la transacción del cursor (``conn``): si la pasada se
        revierte, el aviso se va con ella. Es el outbox, no un efecto lateral.
 
@@ -194,16 +185,10 @@ def _emitir_cambio_seguido(
     los seguidores de esa organización: el webhook de una organización no
     puede enterarse de quién sigue qué en las demás.
     """
+    if not seguidores:
+        return False
     valores = _cambios_seguidos_reales(antes, despues, changed)
     if not valores:
-        return False
-
-    seguidores = (
-        seguidores_de_licitacion(id_externo)
-        if seguidores_precargados is None
-        else seguidores_precargados
-    )
-    if not seguidores:
         return False
 
     # Solo el id (ADR-030): el despachador resuelve el correo y lo que la
@@ -212,12 +197,10 @@ def _emitir_cambio_seguido(
     resueltos: list[dict[str, int]] = []
     vistos: set[tuple[int, int]] = set()
     for fila in seguidores:
-        org_raw = fila.get("organization_id")
-        organization_id = int(org_raw) if isinstance(org_raw, int | str) and org_raw else 0
-        bruto = fila.get("user_id")
-        if not organization_id or not isinstance(bruto, int | str):
+        organization_id = fila["organization_id"]
+        user_id = fila["user_id"]
+        if not organization_id or user_id is None:
             continue
-        user_id = int(bruto)
         clave = (user_id, organization_id)
         if clave in vistos:
             continue
@@ -381,15 +364,10 @@ def _resolver_estados_posteriores(
         if snapshots[i] is not None and siguiente[i] is None:
             ultimos_por_expediente[str(row["id_externo"])] = int(str(row["id"]))
 
-    post_lote: dict[str, dict[str, object]] = {}
-    if ultimos_por_expediente and (
-        siguientes_snapshots_post_lote is not _DB_SIGUIENTES_SNAPSHOTS or hasattr(conn, "execute")
-    ):
-        post_lote = siguientes_snapshots_post_lote(conn, ultimos_por_expediente)
+    post_lote = siguientes_snapshots_post_lote(conn, ultimos_por_expediente)
 
     parciales: list[dict[str, object] | None] = [None] * len(rows)
     ids_actuales: list[str] = []
-    vistos_actuales: set[str] = set()
     for i, row in enumerate(rows):
         if snapshots[i] is None:
             continue
@@ -398,17 +376,10 @@ def _resolver_estados_posteriores(
         despues = snapshots[j] if j is not None else post_lote.get(ext_id)
         if despues is not None:
             parciales[i] = despues
-        elif ext_id not in vistos_actuales:
-            vistos_actuales.add(ext_id)
+        else:
             ids_actuales.append(ext_id)
 
-    actuales: dict[str, dict[str, object] | None] = {}
-    if ids_actuales:
-        if estado_actual is _DB_ESTADO_ACTUAL or estados_actuales is not _DB_ESTADOS_ACTUALES:
-            actuales.update(estados_actuales(conn, ids_actuales))
-        else:
-            for ext_id in ids_actuales:
-                actuales[ext_id] = estado_actual(conn, ext_id)
+    actuales = estados_actuales(conn, ids_actuales) if ids_actuales else {}
 
     for i, row in enumerate(rows):
         if snapshots[i] is not None and parciales[i] is None:
@@ -421,13 +392,16 @@ def derive_new_events(batch_size: int = 1000) -> int:
 
     Devuelve el número de eventos insertados. Pensado para ejecutarse tras
     cada ingesta (fail-open en los llamadores) o manualmente para backfill.
+
+    Procesa un solo lote: si se llena, el resto espera a la llamada siguiente y
+    ``contract_events_pendientes`` dice en el log cuántas filas son.
     """
     cursor = get_cursor(_CURSOR_SOURCE)
     last_id = int((cursor or {}).get("last_entry_id") or 0)
 
     # El lote entero —eventos y avisos del outbox— va en una transacción, que
     # abre `db/` (ADR-022); el cursor avanza después, solo si hubo commit.
-    def _derivar_lote(c: _PgConnAdapter) -> tuple[int, int, int] | None:
+    def _derivar_lote(c: _PgConnAdapter) -> tuple[int, int, int, int] | None:
         rows = historial_pendiente(c, last_id, batch_size)
         if not rows:
             return None
@@ -459,9 +433,23 @@ def derive_new_events(batch_size: int = 1000) -> int:
             siguiente,
         )
 
-        # Memoizamos los seguidores por expediente en el lote solo para las
-        # filas que tienen cambios reales en campos seguidos.
-        seguidores_cache: dict[str, list[Seguidor]] = {}
+        campos_por_fila = [
+            [f.strip() for f in (row["changed_fields"] or "").split(",")] for row in rows
+        ]
+        # Una sola consulta de seguidores para el lote, y solo por los
+        # expedientes con cambio real: por fila, cada una era un viaje a la
+        # base con la transacción abierta.
+        seguidores = seguidores_de_licitaciones(
+            {
+                str(row["id_externo"])
+                for row, antes, despues, campos in zip(
+                    rows, snapshots, despues_por_fila, campos_por_fila, strict=True
+                )
+                if antes is not None
+                and despues is not None
+                and _cambios_seguidos_reales(antes, despues, campos)
+            }
+        )
         eventos_pendientes: list[EventoContratoPendiente] = []
 
         for i, row in enumerate(rows):
@@ -472,20 +460,17 @@ def derive_new_events(batch_size: int = 1000) -> int:
                 continue
 
             ext_id = str(row["id_externo"])
-            changed = [f.strip() for f in (row["changed_fields"] or "").split(",")]
-            if _cambios_seguidos_reales(snapshot, despues_state, changed):
-                if ext_id not in seguidores_cache:
-                    seguidores_cache[ext_id] = seguidores_de_licitacion(ext_id)
-                if _emitir_cambio_seguido(
-                    c,
-                    id_externo=ext_id,
-                    history_id=int(row["id"]),
-                    antes=snapshot,
-                    despues=despues_state,
-                    changed=changed,
-                    seguidores_precargados=seguidores_cache[ext_id],
-                ):
-                    avisados += 1
+            changed = campos_por_fila[i]
+            if _emitir_cambio_seguido(
+                c,
+                id_externo=ext_id,
+                history_id=int(row["id"]),
+                antes=snapshot,
+                despues=despues_state,
+                changed=changed,
+                seguidores=seguidores.get(ext_id, []),
+            ):
+                avisados += 1
             for campo in changed:
                 if campo not in _CAMPOS_EVENTO:
                     continue
@@ -519,21 +504,13 @@ def derive_new_events(batch_size: int = 1000) -> int:
                     )
                 )
 
-        if eventos_pendientes:
-            if (
-                insertar_evento is _DB_INSERTAR_EVENTO
-                or insertar_eventos is not _DB_INSERTAR_EVENTOS
-            ):
-                insertar_eventos(c, eventos_pendientes)
-            else:
-                for ev in eventos_pendientes:
-                    insertar_evento(c, **ev)
-        return len(eventos_pendientes), avisados, max_id
+        insertar_eventos(c, eventos_pendientes)
+        return len(eventos_pendientes), avisados, max_id, len(rows)
 
     resultado = en_transaccion(_derivar_lote)
     if resultado is None:
         return 0
-    inserted, avisados, max_id = resultado
+    inserted, avisados, max_id, leidas = resultado
     set_cursor(_CURSOR_SOURCE, last_entry_id=str(max_id))
     if inserted or avisados:
         log.info(
@@ -542,4 +519,6 @@ def derive_new_events(batch_size: int = 1000) -> int:
             cambios_seguidos=avisados,
             hasta_history_id=max_id,
         )
+    if leidas >= batch_size and (pendientes := contar_historial_pendiente(max_id)):
+        log.warning("contract_events_pendientes", pendientes=pendientes, hasta_history_id=max_id)
     return inserted

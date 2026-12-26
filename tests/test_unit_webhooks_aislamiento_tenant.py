@@ -45,7 +45,6 @@ def _emitir(
         escritos.append({"event_type": event_type, "payload": payload, **kw})
         return len(escritos)
 
-    monkeypatch.setattr(mod, "seguidores_de_licitacion", lambda _id: seguidores)
     monkeypatch.setattr(mod, "append_domain_event", _append)
     emitido = mod._emitir_cambio_seguido(
         object(),
@@ -54,6 +53,7 @@ def _emitir(
         antes={"fecha_limite": "2026-11-01"},
         despues={"fecha_limite": "2026-12-01"},
         changed=["fecha_limite"],
+        seguidores=seguidores,
     )
     assert emitido is True
     return escritos
@@ -80,7 +80,6 @@ def test_un_cambio_seguido_por_dos_organizaciones_escribe_un_evento_por_cada_una
 def test_un_seguidor_sin_organizacion_no_genera_evento(monkeypatch: pytest.MonkeyPatch) -> None:
     import services.contract_events as mod
 
-    monkeypatch.setattr(mod, "seguidores_de_licitacion", lambda _id: [_seguidor(0, 9)])
     monkeypatch.setattr(mod, "append_domain_event", lambda *a, **k: pytest.fail("no debe escribir"))
 
     assert (
@@ -91,6 +90,7 @@ def test_un_seguidor_sin_organizacion_no_genera_evento(monkeypatch: pytest.Monke
             antes={"fecha_limite": "2026-11-01"},
             despues={"fecha_limite": "2026-12-01"},
             changed=["fecha_limite"],
+            seguidores=[_seguidor(0, 9)],
         )
         is False
     )

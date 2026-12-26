@@ -245,9 +245,9 @@ def run_backfill_pipeline(
     linaje, ni salud de fuente, y que además llamaba a la resolución de
     empresas con ámbito global tras cada mes.
 
-    Se pierde el paralelismo por meses (``BACKFILL_MAX_WORKERS``) a cambio de
-    que el backfill escriba lo mismo que la ingesta viva. Un backfill es una
-    operación manual y rara; una tabla con linaje a medias no lo es.
+    Se pierde el paralelismo por meses a cambio de que el backfill escriba lo
+    mismo que la ingesta viva. Un backfill es una operación manual y rara; una
+    tabla con linaje a medias no lo es.
 
     Args:
         year: Año de inicio del backfill.

@@ -78,6 +78,16 @@ _FACTS_BATCH_SIZE = 10
 _TECH_SIGNAL_BATCH_SIZE = 500
 _RESUMEN_PREGEN_BATCH_SIZE = 20
 
+#: Los imports de arriba. Cada PDF del lote abre un proceso que vuelve a
+#: ejecutar este módulo (``python -m``), y precargados no cuestan nada.
+_PRECARGA_FORKSERVER = (
+    "scheduler.jobs",
+    "psycopg",
+    "pybreaker",
+    "observability.errores",
+    "observability.runtime_metrics",
+)
+
 #: Veces seguidas que un hilo encuentra abierto el circuito de su plataforma
 #: antes de dejarla para la noche siguiente.
 _INTENTOS_CON_CIRCUITO_ABIERTO = 3
@@ -927,7 +937,11 @@ def run_cli() -> int:
     noche con el fetch y las fichas rotos tiene que avisar de las dos cosas.
     """
     from db.database import init_db
+    from scraper.document_fetcher import usar_forkserver
 
+    # Aquí y no en ``run()``: este proceso muere con el lote. El worker, que
+    # también llama a ``run()``, se quedaría con el servidor de forks residente.
+    usar_forkserver(_PRECARGA_FORKSERVER)
     init_db()
     resumen = run()
     fallo = False
