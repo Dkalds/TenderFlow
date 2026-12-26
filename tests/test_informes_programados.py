@@ -61,6 +61,7 @@ def _pursuit(
     identified_at: str = "2026-09-10T00:00:00+00:00",
     closed_at: str | None = None,
     fecha_limite: str | None = None,
+    motivo: str | None = None,
 ) -> int:
     with db_mod.connect() as c:
         c.execute(
@@ -71,8 +72,9 @@ def _pursuit(
         )
         fila = c.execute(
             "INSERT INTO pursuits (licitacion_id, organization_id, responsible_user_id, "
-            " status, outcome, identified_at, closed_at, created_at, updated_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+            " status, outcome, identified_at, closed_at, outcome_reason_code, "
+            " created_at, updated_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
             (
                 id_externo,
                 organization_id,
@@ -81,6 +83,7 @@ def _pursuit(
                 outcome,
                 identified_at,
                 closed_at,
+                motivo,
                 "2026-09-01T00:00:00+00:00",
                 "2026-09-01T00:00:00+00:00",
             ),
@@ -141,6 +144,64 @@ def test_el_informe_cuenta_el_embudo_los_cierres_y_los_vencimientos(
     # Las cuatro identificadas dentro de la ventana; la de julio queda fuera.
     assert informe.nuevas == 4
     assert informe.vacio is False
+
+
+def test_una_desierta_se_cuenta_aparte_y_no_como_perdida(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    db_mod, _ = tmp_db
+    from services.informes import construir, render_html
+
+    user_id, org_id = _organizacion(db_mod, "desierta@example.test")
+    _pursuit(
+        db_mod,
+        org_id,
+        user_id,
+        id_externo="DES-1",
+        status="lost",
+        outcome="lost",
+        identified_at="2026-07-01T00:00:00+00:00",
+        closed_at="2026-09-11T00:00:00+00:00",
+        motivo="desierto_o_anulado",
+    )
+
+    informe = construir(org_id, organizacion="ACME", ahora=AHORA)
+    assert (informe.perdidas, informe.desiertas) == (0, 1)
+    # Una semana en la que sólo pasó eso no es una semana vacía.
+    assert informe.vacio is False
+    assert "<b>1</b> desiertas o anuladas" in render_html(informe)
+
+
+def test_un_cierre_fechado_en_el_pasado_sale_la_semana_en_que_se_registra(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    """Por su fecha no entraba en este informe, y el de entonces ya había salido."""
+    db_mod, _ = tmp_db
+    from services.informes import construir
+    from services.pursuits import update_pursuit
+    from shared.dto import PursuitUpdate
+
+    user_id, org_id = _organizacion(db_mod, "tarde@example.test")
+    pursuit_id = _pursuit(db_mod, org_id, user_id, id_externo="TAR-1", status="submitted")
+    with db_mod.connect() as c:
+        c.execute(
+            "UPDATE pursuits SET decision = 'go', decision_reason = 'Encaja', "
+            "submitted_at = '2026-09-11T10:00:00+00:00' WHERE id = %s",
+            (pursuit_id,),
+        )
+    ahora = datetime.now(UTC)
+    # Sin `status`, como cierra la tarjeta de adjudicación detectada.
+    cierre = PursuitUpdate(
+        outcome="lost",
+        outcome_reason_code="precio",
+        fecha_cierre=(ahora - timedelta(days=60)).date(),
+        expected_version=1,
+    )
+    update_pursuit(user_id, pursuit_id, cierre, organization_id=org_id)
+
+    semana = construir(org_id, organizacion="ACME", ahora=ahora + timedelta(days=1))
+    siguiente = construir(org_id, organizacion="ACME", ahora=ahora + timedelta(days=8))
+    assert (semana.perdidas, siguiente.perdidas) == (1, 0)
 
 
 def test_el_informe_declara_universo_ventana_y_fecha_del_dato(

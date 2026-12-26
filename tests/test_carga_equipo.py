@@ -81,6 +81,15 @@ class TestCarga:
         assert carga.sin_proxima_accion == 0
         assert carga.acciones_vencidas == 0
 
+    def test_importe_de_lo_que_esta_sin_presentar(self) -> None:
+        filas = [
+            {**_abierta(1), "importe_eur": 1_000_000},
+            {**_abierta(1), "importe_eur": None},
+            {**_abierta(1, status="submitted"), "importe_eur": 500_000},
+        ]
+        carga = _carga(filas, [_miembro(1, "Ana")]).responsables[0]
+        assert (carga.importe_en_preparacion_eur, carga.sin_importe) == (1_000_000, 1)
+
     def test_sin_accion_y_accion_vencida(self) -> None:
         filas = [
             _abierta(1, accion="  "),

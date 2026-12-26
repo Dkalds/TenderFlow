@@ -35,6 +35,25 @@ describe("tonoDelta", () => {
   });
 });
 
+describe("una diferencia que no se distingue del azar", () => {
+  const dudosa = { delta: 0.1, mejor_si: "sube", delta_concluyente: false } as const;
+
+  it("no se pinta como mejora", () => {
+    expect(tonoDelta(dudosa)).toBe("igual");
+    expect(tonoDelta({ ...dudosa, delta_concluyente: true })).toBe("mejor");
+  });
+
+  it("y se dice con palabras, no sólo con el color", () => {
+    const cifras = { valor: 0.4, anterior: 0.3, n_anterior: 9 };
+    expect(lineaComparacion(tarjeta({ ...dudosa, ...cifras }))).toBe(
+      "+10 pp frente a 30 % hace un año; con estos cierres puede ser azar",
+    );
+    expect(lineaComparacion(tarjeta({ ...dudosa, ...cifras, delta_concluyente: true }))).toBe(
+      "+10 pp frente a 30 % hace un año",
+    );
+  });
+});
+
 describe("lineaComparacion", () => {
   it("sin ventana no compara; sin base el año pasado, lo dice", () => {
     expect(lineaComparacion(tarjeta({ valor: 0.4 }))).toBeNull();

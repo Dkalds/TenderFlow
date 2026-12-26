@@ -35,7 +35,15 @@ import { Button } from "@/components/ui/button";
 import { AYUDA_CAMPO, ETIQUETA_CAMPO } from "@/components/ui/field";
 import { useUpdatePursuit, type Pursuit } from "@/hooks/use-pursuits";
 import { MOTIVOS_PERDIDA, type MotivoPerdida } from "@/lib/motivos-perdida";
-import { cn, EMPTY, formatCurrency } from "@/lib/utils";
+import { CamposFechasCierre } from "@/components/pursuits/campos-fechas-cierre";
+import {
+  cambiosDeFechas,
+  errorDeFechas,
+  fechasGuardadas,
+  fechasPropuestas,
+  type FechasCierre,
+} from "@/lib/fechas-cierre";
+import { cn, diaISO, EMPTY, formatCurrency } from "@/lib/utils";
 import { formatDate } from "@/components/pursuits/pursuit-presenters";
 import {
   motivoSugeridoDe,
@@ -76,6 +84,9 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
     null,
   );
   const [perdidaAbierta, setPerdidaAbierta] = useState<number | null>(null);
+  const [fechasEditadas, setFechasEditadas] = useState<{ id: number; valor: Partial<FechasCierre> } | null>(
+    null,
+  );
 
   // Sin adjudicación publicada no hay nada que proponer. Es el caso normal de
   // una oportunidad viva, no un estado de error.
@@ -90,9 +101,13 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
   const codigo: MotivoPerdida | "" =
     (motivoElegido?.id === pursuit.id ? motivoElegido.valor : null) ?? motivoSugerido ?? "";
   const pidiendoMotivo = puedeCerrar && perdidaAbierta === pursuit.id;
+  const hoy = diaISO();
+  const edicion = fechasEditadas?.id === pursuit.id ? fechasEditadas.valor : {};
+  const fechas = { ...fechasPropuestas(pursuit, hoy), ...edicion };
+  const errorFechas = errorDeFechas(fechas, fechasGuardadas(pursuit), hoy);
 
   const cerrar = async (outcome: Resultado) => {
-    if (outcome === "lost" && !codigo) return;
+    if (errorFechas || (outcome === "lost" && !codigo)) return;
     try {
       await update.mutateAsync({
         outcome,
@@ -102,6 +117,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
           ? { awarded_amount_eur: adjudicacion.importe_total ?? null }
           : { outcome_reason_code: codigo || null }),
         outcome_reason: motivo,
+        ...cambiosDeFechas(fechas, { ...fechasGuardadas(pursuit), cierre: hoy }),
         expected_version: pursuit.version,
       });
       toast.success(outcome === "won" ? "Oportunidad cerrada como ganada" : "Oportunidad cerrada como perdida");
@@ -165,6 +181,17 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
         </p>
       )}
     </div>
+  );
+
+  const camposFechas = (
+    <CamposFechasCierre
+      className="max-w-md"
+      fechas={fechas}
+      error={errorFechas}
+      publicada={adjudicacion.fecha_adjudicacion != null}
+      disabled={update.isPending}
+      onCambiar={(cambio) => setFechasEditadas({ id: pursuit.id, valor: { ...edicion, ...cambio } })}
+    />
   );
 
   return (
@@ -245,18 +272,24 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
             </div>
           </fieldset>
           {seleccion === "lost" && selectorMotivo}
+          {camposFechas}
           <Button
             size="sm"
-            disabled={update.isPending || (seleccion === "lost" && !codigo)}
+            disabled={update.isPending || errorFechas !== null || (seleccion === "lost" && !codigo)}
             onClick={() => void cerrar(seleccion)}
           >
             {seleccion === "won" ? "Confirmar como ganada" : "Confirmar como perdida"}
           </Button>
         </div>
       ) : puedeCerrar ? (
-        <div className="space-y-2">
+        <div className="space-y-3">
+          {camposFechas}
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" disabled={update.isPending} onClick={() => void cerrar("won")}>
+            <Button
+              size="sm"
+              disabled={update.isPending || errorFechas !== null}
+              onClick={() => void cerrar("won")}
+            >
               Cerrar como ganada
             </Button>
             {/* Abre el motivo debajo en vez de cerrar: una pérdida sin motivo
@@ -278,7 +311,11 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
           {pidiendoMotivo && (
             <div id={`${motivoId}-perdida`} className="space-y-2">
               {selectorMotivo}
-              <Button size="sm" disabled={update.isPending || !codigo} onClick={() => void cerrar("lost")}>
+              <Button
+                size="sm"
+                disabled={update.isPending || errorFechas !== null || !codigo}
+                onClick={() => void cerrar("lost")}
+              >
                 Confirmar como perdida
               </Button>
             </div>

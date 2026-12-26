@@ -2,6 +2,7 @@
 
 import { BarraPct, BarraTramos } from "@/components/console/dibujos";
 import { StatCell } from "@/components/console/panel";
+import { perdidasAnteOtro } from "@/lib/motivos-perdida";
 import { etiquetaTrimestre, previsionOrdenada } from "@/lib/pipeline-ponderado";
 import { EMPTY, formatCompactCurrency, formatNumber, trimestreDe } from "@/lib/utils";
 import { esTerminal, type PursuitMetrics } from "@/hooks/use-pursuits";
@@ -57,7 +58,8 @@ export function TableroMetricas({
   const abiertas = (metrics?.oportunidades_por_estado ?? [])
     .filter((fila) => !esTerminal(fila.estado))
     .reduce((suma, fila) => suma + fila.n, 0);
-  const resueltas = metrics ? metrics.pursuits_won + metrics.pursuits_lost : 0;
+  const perdidas = metrics ? perdidasAnteOtro(metrics) : 0;
+  const resueltas = metrics ? metrics.pursuits_won + perdidas : 0;
 
   return (
     <section
@@ -66,7 +68,7 @@ export function TableroMetricas({
     >
       <StatCell
         label="Valor del pipeline"
-        hint="Importe de licitación ponderado por fase"
+        hint="Oferta o licitación, ponderada por fase"
         value={metrics ? formatCompactCurrency(metrics.pipeline_value_eur) : EMPTY}
         loading={cargando}
       />
@@ -114,7 +116,7 @@ export function TableroMetricas({
         label="Ganadas · adjudicado"
         hint={
           resueltas > 0 && metrics
-            ? `${formatNumber(metrics.pursuits_won)} ganadas y ${formatNumber(metrics.pursuits_lost)} perdidas, histórico`
+            ? `${formatNumber(metrics.pursuits_won)} ganadas y ${formatNumber(perdidas)} perdidas, histórico`
             : "Acumulado histórico de la organización"
         }
         value={
@@ -129,7 +131,7 @@ export function TableroMetricas({
             <BarraTramos
               tramos={[
                 { clave: "won", pct: (metrics.pursuits_won / resueltas) * 100, color: "hsl(var(--success))" },
-                { clave: "lost", pct: (metrics.pursuits_lost / resueltas) * 100, color: "hsl(var(--muted-foreground) / 0.45)" },
+                { clave: "lost", pct: (perdidas / resueltas) * 100, color: "hsl(var(--muted-foreground) / 0.45)" },
               ]}
             />
           ) : undefined

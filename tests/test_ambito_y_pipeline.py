@@ -10,6 +10,7 @@ porcentaje sobre tres casos.
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -20,6 +21,7 @@ from services.pursuits import (
     MINIMO_PERDIDAS_POR_MOTIVO,
     MOTIVOS_PERDIDA,
     SIN_CODIFICAR,
+    PipelinePonderado,
     _perdidas_por_motivo,
     _por_estado,
     _trimestre,
@@ -157,52 +159,79 @@ class TestValorPonderado:
             _fila("lost", 900_000),
             _fila("withdrawn", 900_000),
         ]
-        valor, _prevision, sin_importe, _usadas = _valor_ponderado(rows, OrganizationSettings())
-        assert valor == 640_000.0
-        assert sin_importe == 0
+        pipeline = _valor_ponderado(rows, OrganizationSettings())
+        assert pipeline.valor == 640_000.0
+        assert pipeline.sin_importe == 0
+        assert pipeline.con_importe == 5
 
     def test_publica_las_probabilidades_usadas(self) -> None:
         """Sin los supuestos, «640.000 € de pipeline» no es reproducible."""
-        _valor, _prev, _sin, usadas = _valor_ponderado(
-            [_fila("submitted", 100_000)], OrganizationSettings()
-        )
-        assert usadas == {"submitted": PROBABILIDADES_ETAPA_DEFAULT["submitted"]}
+        pipeline = _valor_ponderado([_fila("submitted", 100_000)], OrganizationSettings())
+        assert pipeline.probabilidades == {"submitted": PROBABILIDADES_ETAPA_DEFAULT["submitted"]}
 
     def test_respeta_la_configuracion_de_la_organizacion(self) -> None:
         ajustes = OrganizationSettings(probabilidades_etapa={"submitted": 100})
-        valor, _p, _s, usadas = _valor_ponderado([_fila("submitted", 100_000)], ajustes)
-        assert valor == 100_000.0
-        assert usadas == {"submitted": 100}
+        pipeline = _valor_ponderado([_fila("submitted", 100_000)], ajustes)
+        assert pipeline.valor == 100_000.0
+        assert pipeline.probabilidades == {"submitted": 100}
+
+    def test_una_etapa_al_cero_por_ciento_sigue_abierta(self) -> None:
+        """Sin contarla, la pantalla decía que no había oportunidades abiertas."""
+        ajustes = OrganizationSettings(probabilidades_etapa={"submitted": 0})
+        pipeline = _valor_ponderado([_fila("submitted", 100_000)], ajustes)
+        assert (pipeline.valor, pipeline.con_importe) == (0.0, 1)
+        assert pipeline.probabilidades == {"submitted": 0}
 
     def test_sin_importe_se_cuenta_aparte_y_no_como_cero(self) -> None:
         """Tratarlo como cero baja el pipeline en silencio."""
-        valor, _p, sin_importe, _u = _valor_ponderado(
+        pipeline = _valor_ponderado(
             [_fila("submitted", None), _fila("submitted", 100_000)], OrganizationSettings()
         )
-        assert valor == 60_000.0
-        assert sin_importe == 1
+        assert pipeline.valor == 60_000.0
+        assert pipeline.sin_importe == 1
+
+    def test_con_precio_ofertado_cuenta_la_oferta_y_no_el_presupuesto(self) -> None:
+        """Ofertar un 20 % a la baja no puede dejar la previsión en el presupuesto."""
+        ofertada = {**_fila("submitted", 100_000), "offer_price_eur": Decimal("80000")}
+        # Con oferta y sin importe publicado también hay cifra.
+        solo_oferta = {**_fila("submitted", None), "offer_price_eur": Decimal("10000")}
+        pipeline = _valor_ponderado([ofertada, solo_oferta], OrganizationSettings())
+        assert pipeline.valor == 54_000.0
+        assert (pipeline.con_importe, pipeline.con_oferta, pipeline.sin_importe) == (2, 2, 0)
+
+    def test_sin_presentar_con_el_plazo_pasado_no_se_puede_ganar(self) -> None:
+        """Una identificada vencida de 1 M€ sumaba 100.000 € para siempre."""
+        hoy = date(2026, 12, 26)
+        rows = [
+            _fila("identified", 1_000_000, "2026-12-25"),
+            _fila("identified", 1_000_000, "2026-12-26"),  # hoy todavía se presenta
+            _fila("submitted", 100_000, "2026-11-01"),  # presentada: el plazo ya no cuenta
+        ]
+        pipeline = _valor_ponderado(rows, OrganizationSettings(), hoy)
+        assert pipeline.valor == 160_000.0
+        assert pipeline.plazo_vencido == 1
 
     def test_prevision_por_trimestre(self) -> None:
-        valor, prevision, _s, _u = _valor_ponderado(
+        pipeline = _valor_ponderado(
             [
                 _fila("submitted", 100_000, "2026-11-15"),
                 _fila("submitted", 200_000, "2027-02-01"),
             ],
             OrganizationSettings(),
         )
-        assert prevision == {"2026-Q4": 60_000.0, "2027-Q1": 120_000.0}
-        assert round(sum(prevision.values()), 2) == valor
+        assert pipeline.prevision == {"2026-Q4": 60_000.0, "2027-Q1": 120_000.0}
+        assert round(sum(pipeline.prevision.values()), 2) == pipeline.valor
 
     def test_sin_fecha_no_entra_en_la_prevision_pero_si_en_el_valor(self) -> None:
         """La oportunidad existe aunque no se sepa cuándo se resolverá."""
-        valor, prevision, _s, _u = _valor_ponderado(
-            [_fila("submitted", 100_000, None)], OrganizationSettings()
-        )
-        assert valor == 60_000.0
-        assert prevision == {}
+        pipeline = _valor_ponderado([_fila("submitted", 100_000, None)], OrganizationSettings())
+        assert pipeline.valor == 60_000.0
+        assert pipeline.prevision == {}
 
     def test_pipeline_vacio(self) -> None:
-        assert _valor_ponderado([], OrganizationSettings()) == (0.0, {}, 0, {})
+        assert _valor_ponderado([], OrganizationSettings()) == PipelinePonderado(
+            0.0, {}, 0, 0, 0, 0, {}
+        )
 
     @pytest.mark.parametrize(
         ("fecha", "esperado"),
@@ -324,6 +353,12 @@ class TestPerdidasPorMotivo:
         rows = [_perdida("precio")] * 5 + [{"outcome": "won", "outcome_reason_code": None}] * 10
         reparto = _perdidas_por_motivo(rows)
         assert sum(r.n for r in reparto) == 5
+
+    def test_una_desierta_no_es_una_perdida(self) -> None:
+        """No la ganó nadie: repartirla entre los motivos la contaba como derrota."""
+        rows = [_perdida("precio")] * 5 + [_perdida("desierto_o_anulado")] * 5
+        reparto = _perdidas_por_motivo(rows)
+        assert [(r.motivo, r.n, r.pct) for r in reparto] == [("precio", 5, 1.0)]
 
     def test_las_retiradas_llevan_su_propio_reparto(self) -> None:
         """Retirarse no es perder: ninguno de los dos repartos cuenta al otro."""

@@ -28,11 +28,20 @@ describe("BarraGuardado", () => {
     fireEvent.click(screen.getByRole("button", { name: "Eliminar perfil" }));
     expect(props.onEliminar).not.toHaveBeenCalled();
     expect(screen.getByRole("group", { name: "Confirmar eliminación del perfil" })).toHaveTextContent(
-      /El Radar vuelve a los pesos globales/,
+      /El Radar usará el compartido de tu organización o, si no lo hay, los pesos globales/,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar" }));
     expect(props.onEliminar).toHaveBeenCalledTimes(1);
+  });
+
+  it("borrar un perfil compartido avisa de que se lo quita al equipo", () => {
+    renderBarra({ compartido: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar perfil" }));
+    expect(screen.getByRole("group", { name: "Confirmar eliminación del perfil" })).toHaveTextContent(
+      "¿Eliminar tu perfil? Quien lo usa en tu organización también dejará de tenerlo. El Radar usará otro compartido",
+    );
   });
 
   it("cancelar la confirmación no borra nada", () => {

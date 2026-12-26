@@ -18,14 +18,14 @@ Por lotes de ``licitacion_id``, una transacción por lote:
    expediente no cambia entre que se lee y se reescribe; si una ingesta lo
    tiene cogido, el lote falla rápido y el script lo reintenta.
 2. Reescribe ``es_precio`` solo donde difiere del recalculado.
-3. Reescribe ``peso_precio_pct`` solo si las marcas nuevas lo cambian **y** la
+3. Reescribe ``peso_precio_pct`` solo si la regla nueva lo cambia **y** la
    columna tiene hoy exactamente el valor que derivaban las marcas guardadas.
-   Si no lo tiene, la columna no salió de estas filas (la escribió otra
+   Si ya tiene el nuevo, no hay nada que hacer. Si no tiene ninguno, la columna no salió de estas filas (la escribió otra
    versión del anuncio, o el upsert la conservó con ``COALESCE``), y el
    backfill no tiene base para pisarla: cuenta la licitación como
    «desalineada» y la deja para la re-ingesta.
 
-Es idempotente: tras un pase las marcas guardadas ya son las nuevas y el
+Es idempotente: tras un pase las marcas y la columna ya son las nuevas y el
 recálculo no encuentra nada que cambiar.
 """
 
@@ -68,7 +68,7 @@ class Recalculo:
 
     #: ``id`` de criterio → ``es_precio`` nuevo, para todos sus criterios.
     es_precio: dict[int, bool]
-    #: ``peso_precio_pct`` que derivan las marcas guardadas y las nuevas.
+    #: ``peso_precio_pct`` que derivan las marcas guardadas y la regla nueva.
     peso_antes: float | None
     peso_despues: float | None
 
@@ -79,7 +79,7 @@ class CambioLicitacion:
     criterios: int
     peso_antes: float | None
     peso_despues: float | None
-    #: ``igual`` (las marcas nuevas no lo cambian), ``reescrito`` o
+    #: ``igual`` (la regla nueva no lo cambia, o ya está), ``reescrito`` o
     #: ``desalineada`` (cambia, pero la columna no tenía ``peso_antes``).
     peso: Literal["igual", "reescrito", "desalineada"]
 
@@ -193,7 +193,10 @@ def recalcular_lote(
                 for crit in lic.criterios
                 if recalculo.es_precio.get(crit.id, crit.es_precio) != crit.es_precio
             ]
-            cambia_peso = not _mismo_peso(recalculo.peso_antes, recalculo.peso_despues)
+            cambia_peso = not (
+                _mismo_peso(recalculo.peso_antes, recalculo.peso_despues)
+                or _mismo_peso(lic.peso_precio_pct, recalculo.peso_despues)
+            )
             if not cambian and not cambia_peso:
                 continue
             reescribe_peso = cambia_peso and _mismo_peso(lic.peso_precio_pct, recalculo.peso_antes)

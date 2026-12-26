@@ -142,6 +142,45 @@ def test_responsable_y_plazo_se_combinan(client, api_db) -> None:
     assert _sin_sufijo(de_ana, "combina") == {"EXP-TB-SEMANA"}
 
 
+def test_cada_cifra_de_la_carga_abre_en_el_tablero_las_mismas(client, api_db) -> None:
+    """CU-24: «3 plazos vencidos» enlaza al tablero, y allí tienen que salir tres."""
+    eq = _equipo(client, "carga")
+    from db.database import connect
+
+    with connect() as conn:
+        conn.execute(
+            "UPDATE pursuits SET responsible_user_id = NULL WHERE id = %s",
+            (eq.pursuits["EXP-TB-LEJOS"],),
+        )
+        conn.execute(
+            "UPDATE pursuits SET next_action = 'Pedir visita', next_action_due = %s WHERE id = %s",
+            (_dia(-1)[:10], eq.pursuits["EXP-TB-SEMANA"]),
+        )
+    respuesta = eq.ana.get("/pursuits/direccion/carga", params={"organization_id": eq.oid})
+    assert respuesta.status_code == 200, respuesta.text
+    responsables = respuesta.json()["responsables"]
+    assert {r["user_id"] for r in responsables} == {eq.ana.user_id, eq.luis.user_id, None}
+
+    for persona in responsables:
+        quien = (
+            {"sin_responsable": True}
+            if persona["user_id"] is None
+            else {"responsible_user_id": persona["user_id"]}
+        )
+        for cifra, filtro in (
+            ("abiertas", {}),
+            ("presentadas", {"status": "submitted"}),
+            ("plazos_proximos", {"plazo": "14d"}),
+            ("plazos_vencidos", {"plazo": "vencido"}),
+            ("sin_proxima_accion", {"accion": "sin_accion"}),
+            ("acciones_vencidas", {"accion": "vencida"}),
+        ):
+            _, total = _tablero(eq.ana, eq.oid, **quien, **filtro)
+            assert total == persona[cifra], (persona["nombre"], cifra)
+    ana = next(r for r in responsables if r["user_id"] == eq.ana.user_id)
+    assert (ana["plazos_vencidos"], ana["plazos_proximos"], ana["acciones_vencidas"]) == (1, 1, 1)
+
+
 def test_etiqueta_de_la_organizacion(client, api_db) -> None:
     eq = _equipo(client, "etq")
     creada = eq.ana.post(

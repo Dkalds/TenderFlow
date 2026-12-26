@@ -8,7 +8,7 @@ import type * as z from "zod/mini";
 import { toast } from "@/lib/toast";
 import { Aviso } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { AYUDA_CAMPO, ETIQUETA_CAMPO } from "@/components/ui/field";
+import { AYUDA_CAMPO, ETIQUETA_CAMPO, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,10 +16,11 @@ import { esTerminal, type Pursuit, type PursuitDecision, useUpdatePursuit } from
 import { useOrganizationMembers } from "@/hooks/use-organization";
 import { decisionLabel, outcomeLabel } from "@/components/pursuits/pursuit-presenters";
 import { MOTIVOS_PERDIDA, errorDeCierre, esMotivoPerdida, pideCodificar } from "@/lib/motivos-perdida";
+import { cambiosDeFechas, errorDeFechas, fechasGuardadas } from "@/lib/fechas-cierre";
 import { ariaCampo, CampoError } from "@/lib/forms/campo";
 import { oportunidad } from "@/lib/forms/esquemas";
 import { numeroDeTexto } from "@/lib/forms/valores";
-import { cn } from "@/lib/utils";
+import { cn, diaISO } from "@/lib/utils";
 
 /** Valores del formulario: claves de `PursuitUpdate`, del esquema de S7.2. */
 type FormState = z.input<typeof oportunidad.esquema>;
@@ -27,6 +28,7 @@ type FormState = z.input<typeof oportunidad.esquema>;
 const TODAS: readonly PursuitDecision[] = ["pending", "go", "no_go"];
 
 function formFrom(pursuit: Pursuit): FormState {
+  const fechas = fechasGuardadas(pursuit);
   return {
     status: pursuit.status,
     responsible_user_id: pursuit.responsible_user_id?.toString() ?? "",
@@ -37,6 +39,8 @@ function formFrom(pursuit: Pursuit): FormState {
     awarded_amount_eur: pursuit.awarded_amount_eur?.toString() ?? "",
     outcome_reason: pursuit.outcome_reason ?? "",
     outcome_reason_code: pursuit.outcome_reason_code ?? "",
+    fecha_presentacion: fechas.presentacion,
+    fecha_cierre: fechas.cierre,
   };
 }
 
@@ -87,13 +91,22 @@ function PursuitEditorForm({
   const intentado = formulario.formState.isSubmitted;
   const errorMotivo = errorDeCierre(form.outcome, form.outcome_reason_code, form.outcome_reason);
   const cerrada = esTerminal(pursuit.status);
+  const guardadas = fechasGuardadas(pursuit);
+  const fechas = { presentacion: form.fecha_presentacion, cierre: form.fecha_cierre };
+  // Solo se comprueban si se han tocado: una fila antigua con las fechas
+  // cruzadas no puede impedir que se corrija otro campo.
+  const fechasTocadas =
+    fechas.presentacion !== guardadas.presentacion || fechas.cierre !== guardadas.cierre;
+  const errorFechas = !fechasTocadas
+    ? null
+    : errorDeFechas(cerrada ? fechas : { ...fechas, cierre: diaISO() }, guardadas);
   // La que tiene siempre se enseña, aunque la regla ya no la admita: el
   // desplegable no puede mostrar vacío el dato guardado.
   const opcionesDecision = TODAS.filter((opcion) => decisiones.includes(opcion) || opcion === pursuit.decision);
   const decisionFija = decisiones.length === 1;
 
   const guardar = async (form: FormState) => {
-    const error = errorDeCierre(form.outcome, form.outcome_reason_code, form.outcome_reason);
+    const error = errorDeCierre(form.outcome, form.outcome_reason_code, form.outcome_reason) ?? errorFechas;
     if (error) {
       toast.error(error);
       return;
@@ -116,6 +129,10 @@ function PursuitEditorForm({
         ...(form.outcome === "lost" && form.outcome_reason_code
           ? { outcome_reason_code: form.outcome_reason_code }
           : {}),
+        ...cambiosDeFechas(
+          { presentacion: form.fecha_presentacion, cierre: form.fecha_cierre },
+          guardadas,
+        ),
         expected_version: pursuit.version,
       });
       toast.success("Oportunidad actualizada");
@@ -227,6 +244,40 @@ function PursuitEditorForm({
               <p className="text-tf-body font-semibold">{outcomeLabel(pursuit.outcome)}</p>
               <span className={ayuda}>Una oportunidad cerrada ya no cambia de resultado.</span>
             </div>
+          ) : null}
+
+          {guardadas.presentacion ? (
+            <Field label="Presentada el" htmlFor={inputId("submitted-on")}>
+              <Input
+                id={inputId("submitted-on")}
+                type="date"
+                max={diaISO()}
+                value={form.fecha_presentacion}
+                onChange={(event) => set("fecha_presentacion", event.target.value)}
+              />
+            </Field>
+          ) : null}
+
+          {cerrada ? (
+            <Field
+              label={pursuit.outcome === "cancelled" ? "Retirada el" : "Resuelta el"}
+              htmlFor={inputId("closed-on")}
+              hint="Dirección cuenta el resultado en esta fecha."
+            >
+              <Input
+                id={inputId("closed-on")}
+                type="date"
+                max={diaISO()}
+                value={form.fecha_cierre}
+                onChange={(event) => set("fecha_cierre", event.target.value)}
+              />
+            </Field>
+          ) : null}
+
+          {errorFechas ? (
+            <p role="alert" className="text-tf-meta text-destructive sm:col-span-2">
+              {errorFechas}
+            </p>
           ) : null}
 
           {cerrada && pursuit.outcome === "won" ? (

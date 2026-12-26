@@ -70,6 +70,7 @@ from db.sql_fragments import (
     SUELO_PRECIO_UNITARIO,
     TECHNOLOGY_OBSERVED_SQL,
     TOLERANCIA_SOBRECOSTE,
+    UNIVERSO_NEGATIVOS_SEMBRADOS,
     UNIVERSOS_TECNOLOGICOS,
     exclude_duplicados_sql,
     fecha_referencia_abierta_sql,
@@ -912,8 +913,9 @@ TRAIN_POPULATION_SAP = "universos_filtrados_en_ingesta"
 #: Universos cuyo conector filtró por señal tecnológica antes de persistir.
 #: Es :data:`db.sql_fragments.UNIVERSOS_TECNOLOGICOS` sin reinterpretarlo: la
 #: lista de universos "estrechos" ya está definida allí y duplicarla aquí sería
-#: la tercera copia del mismo criterio.
-POBLACION_SAP_UNIVERSOS: tuple[str, ...] = UNIVERSOS_TECNOLOGICOS
+#: la tercera copia del mismo criterio. Más los negativos sembrados, que se
+#: insertan solo para esto.
+POBLACION_SAP_UNIVERSOS: tuple[str, ...] = (*UNIVERSOS_TECNOLOGICOS, UNIVERSO_NEGATIVOS_SEMBRADOS)
 
 
 def poblacion_clasificador_sql(alias: str = "l") -> str:
@@ -921,8 +923,7 @@ def poblacion_clasificador_sql(alias: str = "l") -> str:
 
     ``COALESCE`` a ``technology_observed`` por el mismo motivo que en
     :data:`db.sql_fragments.TECHNOLOGY_OBSERVED_SQL`: las filas anteriores al
-    linaje (incluidos los negativos que siembra ``seed_negatives``, que se
-    insertan sin universo) solo pudieron entrar por el filtro histórico.
+    linaje solo pudieron entrar por el filtro histórico.
 
     No reutiliza el literal de ``TECHNOLOGY_OBSERVED_SQL`` porque aquí hacen
     falta también los universos regionales, así que el índice parcial de

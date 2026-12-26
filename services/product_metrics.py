@@ -10,7 +10,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from db.repositories.product_metrics import ProductMetricsRepository
-from services.pursuits import calcular_radar_quality
+from services.pursuits import calcular_radar_quality, es_perdida
 from shared.dates import instante_utc
 from shared.dto import RadarQuality
 
@@ -73,7 +73,7 @@ def _aggregate(
     pursuits = [row for row in rows if row.get("id") is not None]
     won = sum(row.get("outcome") == "won" for row in pursuits)
     lost = sum(row.get("outcome") == "lost" for row in pursuits)
-    resolved = won + lost
+    resolved = won + sum(es_perdida(row) for row in pursuits)
     decision_hours = [
         elapsed
         for row in pursuits

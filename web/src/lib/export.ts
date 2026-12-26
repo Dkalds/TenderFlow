@@ -175,6 +175,8 @@ export type RecursoDescargaLocal =
   | "detalle"
   | "investigador"
   | "adjudicaciones-empresa"
+  // El cuadro de Dirección del periodo que se está viendo.
+  | "direccion"
   // Las dos listas de Mi Watchlist, tal como se ven.
   | "favoritos"
   | "resultados-reglas"

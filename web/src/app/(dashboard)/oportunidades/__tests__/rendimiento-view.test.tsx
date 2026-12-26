@@ -53,6 +53,8 @@ const METRICS: PursuitMetrics = {
   pursuits_submitted: 5,
   pursuits_won: 2,
   pursuits_lost: 3,
+  pursuits_desiertas: 2,
+  pipeline_plazo_vencido: 0,
   win_rate: 0.4,
   awarded_amount_eur: 250000,
   median_decision_time_hours: 72,

@@ -212,3 +212,129 @@ def test_las_ventanas_extremas_no_son_un_500(direccion: Any, params: dict[str, s
     cliente, s = direccion
     resp = cliente.get("/api/v1/pursuits/direccion", params={"organization_id": s["org"], **params})
     assert resp.status_code == 200, resp.text
+
+
+def test_retiradas_organo_y_objetivo_salen_de_la_base(
+    direccion: Any, tmp_db: tuple[ModuleType, Path]
+) -> None:
+    """El órgano del maestro, la etapa desde la que se retiró y el objetivo guardado."""
+    cliente, s = direccion
+    db_mod, _ = tmp_db
+    with db_mod.connect() as c:
+        c.execute(
+            "INSERT INTO organos (organo_id, nombre_canonico, nombre_normalizado, "
+            "created_at, updated_at) VALUES (9, 'Ayuntamiento de Málaga', "
+            "'ayuntamiento de malaga', '2026-01-01', '2026-01-01')"
+        )
+        c.execute(
+            "UPDATE licitaciones SET organo_id = 9, organo_contratacion = 'AYTO. MALAGA' "
+            "WHERE id_externo LIKE 'DIR-%'"
+        )
+        c.execute(
+            "UPDATE pursuits SET status = 'withdrawn', outcome = 'cancelled', "
+            "closed_at = '2026-10-02T09:00:00+00:00', outcome_reason_code = 'sin_capacidad' "
+            "WHERE licitacion_id = 'DIR-2'"
+        )
+        c.execute(
+            "INSERT INTO pursuit_events (pursuit_id, organization_id, event_type, "
+            " actor_user_id, payload_json, created_at) "
+            "SELECT id, organization_id, 'pursuit.updated', %s, %s, '2026-10-02T09:00:00+00:00' "
+            "FROM pursuits WHERE licitacion_id = 'DIR-2'",
+            (
+                s["owner"],
+                json.dumps({"changes": {"status": {"from": "preparing", "to": "withdrawn"}}}),
+            ),
+        )
+    guardado = cliente.put(
+        f"/api/v1/organizations/{s['org']}/settings", json={"objetivo_anual_eur": 2_000_000}
+    )
+    assert guardado.status_code == 200, guardado.text
+
+    respuesta = cliente.get("/api/v1/pursuits/direccion", params={"organization_id": s["org"]})
+    assert respuesta.status_code == 200, respuesta.text
+    cuadro = respuesta.json()
+    organo = next(c for c in cuadro["cortes"] if c["clave"] == "organo")
+    assert [f["clave"] for f in organo["filas_sin_base"]] == ["Ayuntamiento de Málaga"]
+    assert cuadro["retiradas"] == 1
+    assert {p["etapa"]: p["n"] for p in cuadro["probabilidades_etapa"]} == {
+        "identified": 3,
+        "qualifying": 3,
+        "go_no_go": 3,
+        "preparing": 3,
+        "submitted": 2,
+    }
+    assert cuadro["objetivo"]["objetivo_eur"] == 2_000_000
+
+
+def test_sin_cierres_suficientes_ensena_lo_que_publican_las_adjudicaciones(
+    direccion: Any, tmp_db: tuple[ModuleType, Path]
+) -> None:
+    from db.repositories.organization_nifs import OrganizationNifRepository
+
+    cliente, s = direccion
+    db_mod, _ = tmp_db
+
+    def historial() -> dict[str, Any]:
+        cuerpo = cliente.get(
+            "/api/v1/pursuits/direccion", params={"organization_id": s["org"]}
+        ).json()
+        return cuerpo["historial_publico"]
+
+    # Sin NIF no hay nada que buscar, y la pantalla lo pide.
+    assert (historial()["nifs"], historial()["contratos"]) == (0, 0)
+
+    OrganizationNifRepository().replace_all(
+        s["org"], nifs=[{"nif": "B12345674", "principal": True}]
+    )
+    hace_un_anio = f"{datetime.now(UTC).year - 1}-06-01"
+    with db_mod.connect() as c:
+        c.execute("UPDATE licitaciones SET organo_contratacion = 'Ayuntamiento de Málaga'")
+        for i, importe in enumerate((100_000, 50_000)):
+            c.execute(
+                "INSERT INTO adjudicaciones (licitacion_id, nombre, nif, fecha_adjudicacion, "
+                " importe_adjudicado, fecha_extraccion) "
+                "VALUES (%s, 'Acme', 'B-12345674', %s, %s, %s)",
+                (f"DIR-{i}", hace_un_anio, importe, hace_un_anio),
+            )
+    publicado = historial()
+    assert (publicado["nifs"], publicado["contratos"], publicado["importe_eur"]) == (1, 2, 150_000)
+    assert publicado["muestra"][0] == {
+        "licitacion_id": "DIR-0",
+        "organo": "Ayuntamiento de Málaga",
+        "fecha": hace_un_anio,
+        "importe_eur": 100_000,
+    }
+
+
+def test_si_falla_el_historial_publico_el_cuadro_sale_igual(
+    direccion: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cliente, s = direccion
+
+    def falla(*_: object) -> None:
+        raise RuntimeError("timeout")
+
+    monkeypatch.setattr("services.direccion._leer_historial_publico", falla)
+    respuesta = cliente.get("/api/v1/pursuits/direccion", params={"organization_id": s["org"]})
+    assert respuesta.status_code == 200
+    assert respuesta.json()["historial_publico"] is None
+
+
+def test_el_radar_no_aprende_de_una_desierta(
+    direccion: Any, tmp_db: tuple[ModuleType, Path]
+) -> None:
+    from db.repositories.pursuits import PursuitRepository
+
+    _, s = direccion
+    db_mod, _ = tmp_db
+    with db_mod.connect() as c:
+        c.execute(
+            "UPDATE pursuits SET desglose_al_abrir = '{}' WHERE organization_id = %s", (s["org"],)
+        )
+    assert len(PursuitRepository().closed_scored_rows(s["org"])) == 2
+    with db_mod.connect() as c:
+        c.execute(
+            "UPDATE pursuits SET outcome_reason_code = 'desierto_o_anulado' "
+            "WHERE licitacion_id = 'DIR-1'"
+        )
+    assert len(PursuitRepository().closed_scored_rows(s["org"])) == 1
