@@ -180,3 +180,10 @@ sabiéndolo.
   pantalla enseña lo que entendió de la frase y deja buscar el texto tal cual.
 - **Pantalla.** Una sola caja en vez de dos modos, la consulta en la URL, y el
   asistente junto a la lista con su propia entrada.
+
+*Estado (2026-12-26):* sigue **parcial** por el feedback sobre los resultados.
+- **El punto 2 del contexto ya no es cierto.** El ámbito de la barra se aplica de
+  serie, se ve sobre la lista y se quita con «Buscar sin el ámbito»; si la frase
+  dice otro lugar, manda el ámbito y se avisa.
+- **Los filtros leídos de la frase se quitan uno a uno**, y la búsqueda, la alerta
+  y el listado casan con el mismo predicado (`db/terminos_busqueda.py`).
