@@ -442,6 +442,7 @@ def _correr(
             sd.dedupe_repo, "iter_candidatas_por_referencia", return_value=iter(candidatas)
         ) as candidatas_mock,
         patch.object(sd.dedupe_repo, "marcar_duplicados_por_referencia", side_effect=marcas.extend),
+        patch.object(sd.dedupe_repo, "republicaciones_de_anuladas", return_value={}),
     ):
         resultado = sd.detect_duplicados_por_referencia(fuente="ted", referencias=referencias)
     filas_por_id.assert_called_once()

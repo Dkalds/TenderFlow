@@ -45,6 +45,8 @@ class _Repo:
         self.confirmadas: dict[str, str] = {}
         self.pendientes: dict[str, str] = {}
         self.visibles: set[str] = set()
+        self.anuladas: dict[str, dict[str, Any]] = {}
+        self.anuladas_pedidas: list[list[str]] = []
         self.marcas: list[tuple[str, str, str, float, str]] = []
         self.cursores: dict[str, str] = {}
         self.pedido_desde: list[str] = []
@@ -60,6 +62,7 @@ class _Repo:
             "canonicas_de": self._canonicas,
             "marcar_duplicados": self.marcas.extend,
             "marcar_duplicados_por_referencia": self.marcas.extend,
+            "republicaciones_de_anuladas": self._anuladas,
         }
         for nombre, funcion in parches.items():
             monkeypatch.setattr(dedupe_repo, nombre, funcion)
@@ -83,6 +86,10 @@ class _Repo:
             (fuente, list(expedientes), list(id_evls), list(procedimientos))
         )
         return self.candidatas
+
+    def _anuladas(self, _fuente: str, id_evls: Sequence[str]) -> dict[str, dict[str, Any]]:
+        self.anuladas_pedidas.append(list(id_evls))
+        return {e: c for e, c in self.anuladas.items() if e in id_evls}
 
     def _publicables(self, organos: Sequence[str]) -> list[dict[str, Any]]:
         return [f for f in self.otras if plegar_organo(f.get("organo_contratacion")) in organos]
@@ -339,6 +346,32 @@ def test_detect_duplicados_por_referencia_confirma_y_cuenta_cada_par(repo: _Repo
         "status": "confirmed",
     }
     assert _marcadas("placsp|ted", "confirmed") - antes == 1
+
+
+def test_un_id_evl_anulado_y_republicado_empareja_con_la_republicacion(repo: _Repo) -> None:
+    """FUNDAE anuló el expediente que enlazaba su aviso TED y lo publicó de nuevo."""
+    repo.candidatas = _candidatas_de_referencia()
+    repo.anuladas = {
+        "EVL-ANULADO": {"id_externo": "EXP-2026", "fuente": "placsp", "estado": "PUB"},
+        "EVL1": {"id_externo": "NO-DEBE-USARSE", "fuente": "placsp", "estado": "PUB"},
+    }
+    repo.por_id = {"ted:0": _ted("0"), "ted:1": _ted("1")}
+
+    resultado = sd.detect_duplicados_por_referencia(
+        fuente="ted",
+        referencias={
+            "ted:0": sd.ReferenciaCruzada(id_evl="EVL-ANULADO"),
+            "ted:1": sd.ReferenciaCruzada(id_evl="EVL1"),
+        },
+    )
+
+    assert resultado.confirmados == 2
+    assert repo.marcas == [
+        ("ted:0", "EXP-2026", "idEvl:EVL-ANULADO", 1.0, "confirmed"),
+        ("ted:1", "EXP-1", "idEvl:EVL1", 1.0, "confirmed"),
+    ]
+    # Solo se pregunta por el idEvl que ninguna fila visible lleva.
+    assert repo.anuladas_pedidas == [["EVL-ANULADO"]]
 
 
 # ── detect_duplicados_euskadi: el RSS vasco que reenvían las agregadas ──────

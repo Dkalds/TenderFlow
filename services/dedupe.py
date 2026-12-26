@@ -903,6 +903,11 @@ def detect_duplicados_por_referencia(
             por_procedimiento.setdefault(ficha, []).append(candidata)
         for clave in _claves_de_candidata(candidata):
             por_expediente.setdefault(clave, []).append(candidata)
+    # Un idEvl sin fila visible puede ser el de un expediente anulado y republicado:
+    # su pareja es la republicación. Nunca desplaza a una fila que lo lleve ella misma.
+    sueltos = [evl for evl in id_evls if evl not in por_id_evl]
+    for evl, republicacion in dedupe_repo.republicaciones_de_anuladas(fuente, sueltos).items():
+        por_id_evl[evl] = [republicacion]
 
     marcas: list[tuple[str, str, str, float, str]] = []
     for fila in filas:
