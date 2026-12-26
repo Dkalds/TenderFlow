@@ -46,7 +46,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, cast
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.base import decision_automatica_sql, rows_to_dicts, typed_rows
 
 # Privado a propósito, como `_publicable_sql` abajo: es la definición de
 # «convocatoria vigente» con la que se completan los documentos de TED.
@@ -139,6 +139,12 @@ for _escape, _decodificado in (("2F", "/"), ("2B", "+"), ("3D", "=")):
 #: UUID de la ficha de ``contractaciopublica.cat`` en ``l.url``. Gemelo SQL de
 #: ``services.dedupe.uuid_ficha_de_url``: el mismo patrón de ``shared``.
 _UUID_FICHA_SQL = f"substring(l.url from '{UUID_FICHA_EN_URL_RE}')"
+
+
+#: Un par que una referencia explícita (``idEvl``, BT-22) ya no puede mover: una
+#: marca ``confirmed`` o la decisión de una persona. El rechazo de una regla
+#: (``services.dedupe_revision``) no cuenta: se tomó sin ver esa referencia.
+_DECIDIDA = f"(d.status = 'confirmed' OR (d.resolved_at IS NOT NULL AND NOT {decision_automatica_sql('d')}))"
 
 
 class FilaDedupe(TypedDict):
@@ -442,9 +448,9 @@ def gemelas_euskadi_en_agregadas() -> list[GemelaEuskadi]:
 
     La canónica tiene que seguir visible, como en
     :func:`iter_candidatas_por_referencia`: publicable y sin marca. Fuera quedan
-    las filas del RSS con una marca que ya no se reescribe (``confirmed`` o
-    resuelta por alguien); una ``pending`` sin resolver sí sale, y
-    :func:`marcar_duplicados_por_referencia` la promueve.
+    las filas del RSS con una marca que ya no se reescribe (``_DECIDIDA``); una
+    ``pending`` sin resolver sí sale, y :func:`marcar_duplicados_por_referencia`
+    la promueve.
 
     Coste: ``idx_lic_fuente`` acota los dos lados; la carpeta se extrae solo de
     las agregadas (3.220 filas el 2026-12-01).
@@ -458,8 +464,7 @@ def gemelas_euskadi_en_agregadas() -> list[GemelaEuskadi]:
         f"WHERE e.fuente = %s AND {_publicable_sql('a')} "
         f"AND {exclude_duplicados_presentacion_sql('a.id_externo')} "
         "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
-        "WHERE d.licitacion_id = e.id_externo "
-        "AND (d.status <> 'pending' OR d.resolved_at IS NOT NULL)) "
+        f"WHERE d.licitacion_id = e.id_externo AND {_DECIDIDA}) "
         "ORDER BY e.id_externo, a.id_externo"
     )
     with connect_read() as c:
@@ -474,9 +479,10 @@ def ted_sin_pareja_con_id_evl() -> list[TedConDeeplink]:
     """Filas TED con deeplink de PLACSP (``idEvl`` en ``url``) y sin pareja decidida.
 
     «Decidida» es una marca ``confirmed`` o una que alguien resolvió a mano
-    (``resolved_at``): las dos son definitivas para
+    (``_DECIDIDA``): las dos son definitivas para
     :func:`marcar_duplicados_por_referencia`, así que no tiene sentido volver a
-    evaluarlas. Una ``pending`` sí entra: la referencia exacta la promueve.
+    evaluarlas. Una ``pending`` o una que rechazó una regla sí entran: la
+    referencia exacta las promueve.
 
     Alimenta el re-emparejamiento del histórico
     (``services.dedupe.reemparejar_ted_por_id_evl``), que la detección por
@@ -491,8 +497,7 @@ def ted_sin_pareja_con_id_evl() -> list[TedConDeeplink]:
                     "SELECT l.id_externo, l.url FROM licitaciones l "
                     "WHERE l.fuente = 'ted' AND l.url ILIKE %s "
                     "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
-                    "    WHERE d.licitacion_id = l.id_externo "
-                    "    AND (d.status = 'confirmed' OR d.resolved_at IS NOT NULL)) "
+                    f"    WHERE d.licitacion_id = l.id_externo AND {_DECIDIDA}) "
                     "ORDER BY l.id_externo",
                     ("%idevl=%",),
                 )
@@ -522,8 +527,7 @@ def ted_vigentes_sin_pareja(limit: int = 300, *, excluir: Sequence[str] = ()) ->
                 f"AND {_vigente_sql()} "
                 "AND NOT (l.id_externo = ANY(%s)) "
                 "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
-                "    WHERE d.licitacion_id = l.id_externo "
-                "    AND (d.status = 'confirmed' OR d.resolved_at IS NOT NULL)) "
+                f"    WHERE d.licitacion_id = l.id_externo AND {_DECIDIDA}) "
                 "ORDER BY l.fecha_pub_d DESC NULLS LAST, l.id_externo "
                 "LIMIT %s",
                 (list(excluir), max(1, min(int(limit), 1000))),
@@ -566,8 +570,7 @@ def ted_esperando_placsp(antes_de: str) -> list[TedEsperandoPlacsp]:
                 f"AND {_vigente_sql()} "
                 f"AND l.url ILIKE %s AND {primera} < {param_instante_sql()} "
                 "AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados d "
-                "    WHERE d.licitacion_id = l.id_externo "
-                "    AND (d.status = 'confirmed' OR d.resolved_at IS NOT NULL)) "
+                f"    WHERE d.licitacion_id = l.id_externo AND {_DECIDIDA}) "
                 f"ORDER BY {primera}, l.id_externo",
                 ("%idevl=%", antes_de),
             )
@@ -633,7 +636,8 @@ def marcar_duplicados_por_referencia(marcas: Sequence[tuple[str, str, str, float
     """Como :func:`marcar_duplicados`, pero promueve una marca ``pending`` sin resolver.
 
     La referencia explícita (``idEvl``, BT-22) es más fuerte que la clave de
-    reemisión que deja las marcas ``pending``, así que las sustituye. Lo que
+    reemisión que deja las marcas ``pending``, así que las sustituye, y también
+    al rechazo de una regla (``auto:…``), que se decidió sin ella. Lo que
     **no** se toca es lo que alguien ya resolvió —``resolved_at`` puesto, sea
     ``confirmed`` o ``rejected``— ni una marca ``confirmed`` automática: la
     primera evidencia fuerte sigue mandando, y reejecutar no reescribe nada.
@@ -647,9 +651,12 @@ def marcar_duplicados_por_referencia(marcas: Sequence[tuple[str, str, str, float
             "VALUES (%s, %s, %s, %s, %s) "
             "ON CONFLICT(licitacion_id) DO UPDATE SET "
             "canonical_id = excluded.canonical_id, clave_match = excluded.clave_match, "
-            "confianza = excluded.confianza, status = excluded.status "
+            "confianza = excluded.confianza, status = excluded.status, "
+            "resolved_at = NULL, resolved_by = NULL "
             "WHERE licitaciones_duplicados.status = 'pending' "
-            "AND licitaciones_duplicados.resolved_at IS NULL",
+            "AND licitaciones_duplicados.resolved_at IS NULL "
+            "OR licitaciones_duplicados.status = 'rejected' "
+            f"AND {decision_automatica_sql('licitaciones_duplicados')}",
             list(marcas),
         )
     return len(marcas)
@@ -670,18 +677,21 @@ MAX_PENDIENTES = 500
 
 
 def pendientes_de_revision(limit: int = 100) -> list[dict[str, Any]]:
-    """Pares ``pending`` con las dos filas a la vista, el más antiguo primero.
+    """Lo que una persona puede decidir: los pares ``pending`` y los que decidió una regla.
 
-    Trae de cada lado lo que hace falta para decidir sin abrir dos fichas:
+    Los ``pending`` primero, el más antiguo delante; detrás, los de
+    ``services.dedupe_revision`` (``status``, ``resolved_by`` y ``resolved_at``
+    dicen qué decidió y por qué), con los ``confirmed`` por delante, que son los
+    que esconden una fila. Trae de cada lado lo que hace falta para decidir sin abrir dos fichas:
     título, fuente, órgano, fecha e importe. Un par cuya fila ya no existe no
     sale (``JOIN``): no hay nada que comparar.
     """
     with connect_read() as c:
         return rows_to_dicts(
             c.execute(
-                """
+                f"""
                 SELECT d.licitacion_id, d.canonical_id, d.clave_match, d.confianza,
-                       d.detectado_en,
+                       d.detectado_en, d.status, d.resolved_by, d.resolved_at,
                        l.titulo, l.fuente, l.organo_contratacion AS organo,
                        l.fecha_publicacion, l.importe,
                        lc.titulo AS titulo_canonica, lc.fuente AS fuente_canonica,
@@ -691,8 +701,9 @@ def pendientes_de_revision(limit: int = 100) -> list[dict[str, Any]]:
                 FROM licitaciones_duplicados d
                 JOIN licitaciones l  ON l.id_externo  = d.licitacion_id
                 JOIN licitaciones lc ON lc.id_externo = d.canonical_id
-                WHERE d.status = 'pending'
-                ORDER BY d.detectado_en, d.licitacion_id LIMIT %s
+                WHERE d.status = 'pending' OR {decision_automatica_sql("d")}
+                ORDER BY d.status = 'pending' DESC, d.status = 'confirmed' DESC,
+                         d.resolved_at DESC, d.detectado_en, d.licitacion_id LIMIT %s
                 """,
                 (max(1, min(int(limit), MAX_PENDIENTES)),),
             )
@@ -715,8 +726,9 @@ def pendientes_count() -> int:
 def resolver_pendiente(licitacion_id: str, *, accept: bool, resolved_by: str = "") -> bool:
     """Resuelve un par pendiente: aceptar lo confirma, rechazarlo lo descarta.
 
-    Devuelve ``False`` si el par no existe o ya no estaba ``pending``: una
-    decisión tomada no se reabre desde aquí. ``confirmed`` esconde la fila de
+    Devuelve ``False`` si el par no existe o ya lo decidió una persona: esa
+    decisión no se reabre desde aquí. La de una regla (``auto:…``) sí: queda a
+    nombre de quien la corrige y ninguna pasada la vuelve a tocar. ``confirmed`` esconde la fila de
     listados **y** métricas; ``rejected`` la devuelve a los dos, y ningún
     detector vuelve a marcarla: :func:`marcar_duplicados` no pisa una marca
     existente y :func:`marcar_duplicados_por_referencia` solo promueve las
@@ -728,14 +740,18 @@ def resolver_pendiente(licitacion_id: str, *, accept: bool, resolved_by: str = "
         cur = c.execute(
             "UPDATE licitaciones_duplicados "
             "SET status = %s, resolved_at = %s, resolved_by = %s "
-            "WHERE licitacion_id = %s AND status = 'pending'",
+            f"WHERE licitacion_id = %s AND (status = 'pending' OR {decision_automatica_sql()})",
             ("confirmed" if accept else "rejected", now_utc_iso(), resolved_by, licitacion_id),
         )
         return bool(cur.rowcount)
 
 
-#: Marcas que ningún humano ha decidido: ``resolver_pendiente`` rellena ``resolved_at``.
-_MARCA_AUTOMATICA_VIGENTE = "d.status IN ('pending', 'confirmed') AND d.resolved_at IS NULL"
+#: Marcas que ningún humano ha decidido: ``resolver_pendiente`` rellena
+#: ``resolved_at``, y las de una regla llevan además ``resolved_by = 'auto:…'``.
+_MARCA_AUTOMATICA_VIGENTE = (
+    "d.status IN ('pending', 'confirmed') "
+    f"AND (d.resolved_at IS NULL OR {decision_automatica_sql('d')})"
+)
 
 #: La marca esconde una licitación detrás de un anuncio: la canónica anuncia y la
 #: duplicada no. Mismo fragmento que ordena la vista de canónicas (``v196``), y
@@ -860,7 +876,7 @@ def retirar_marcas_reciprocas() -> int:
             "AND r.status IN ('pending', 'confirmed') "
             "AND c.id_externo = d.canonical_id AND dup.id_externo = d.licitacion_id "
             f"AND {_MARCA_AUTOMATICA_VIGENTE} "
-            "AND (r.resolved_at IS NOT NULL "
+            f"AND ((r.resolved_at IS NOT NULL AND NOT {decision_automatica_sql('r')}) "
             "OR (d.status = 'pending' AND r.status = 'confirmed') "
             f"OR (d.status = r.status AND {_rango_canonico_sql('dup')} < {_rango_canonico_sql('c')}))"
         )

@@ -135,6 +135,14 @@ class ScraperSettings(EntornoSettings):
     ORGANOS_RESOLVE_MAX_GRAFIAS: int = 500
     ORGANOS_RESOLVE_BUDGET_S: int = 120
 
+    # ── Colas de revisión que se resuelven solas en el cierre ──────────────
+    # Segundos que cada pasada dedica a cada cola; 0 la apaga y lo dudoso vuelve
+    # a esperar a una persona en /ops/datos. Duplicados (ADR-026), grafías de
+    # órgano (ADR-032) y reportes «este dato está mal» de los usuarios.
+    DEDUPE_REVISION_BUDGET_S: int = 60
+    ORGANOS_REVISION_BUDGET_S: int = 30
+    REPORTES_DATO_BUDGET_S: int = 60
+
     @field_validator("REQUEST_TIMEOUT", mode="before")
     @classmethod
     def _validate_request_timeout(cls, v: object) -> int:

@@ -22,6 +22,14 @@ de dedupe, ``adjudicatario`` a ``empresa_review_queue``— se distinguen por su
 ``source`` y se recogen desde ahí. La alternativa era una tabla nueva por
 tipo, que es tres colas más que mantener para el mismo trabajo.
 
+Qué pasa después
+----------------
+Los resuelve solos el paso ``reportes_dato`` del cierre (``scraper.reportes_dato``):
+relee la fuente, la escribe por el upsert de siempre y compara (:func:`contrastar`).
+El estado, la regla y la fecha quedan en la fila (v210), quien lo envió recibe un
+aviso en la campana y un administrador puede cambiar lo que decidió la regla desde
+``/ops``. Medido el 2026-12-26: dos reportes en total, los dos sobre avisos de TED.
+
 ``relevante`` se guarda a 0 porque la columna es NOT NULL y porque es lo que
 un reporte significa: una señal negativa sobre esta fila. Ningún consumidor la
 lee para estos registros.
@@ -29,10 +37,14 @@ lee para estos registros.
 
 from __future__ import annotations
 
-from typing import Final, Literal, get_args
+import hashlib
+import json
+from typing import Final, Literal, NamedTuple, get_args
 
-from db.repositories.feedback import FeedbackRepository
+from db.events import append_domain_event
+from db.repositories.feedback import DatosReportables, FeedbackRepository, ReporteAbierto
 from db.repositories.licitaciones import PREFIJO_REPORTE
+from db.repositories.organizations import OrganizationRepository
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -71,6 +83,32 @@ COLA_POR_TIPO: Final[dict[str, str]] = {
 }
 
 
+#: En qué acaba un reporte (``ml_feedback.reporte_estado``, v210). NULL = abierto.
+EstadoReporte = Literal["corregido", "coincide_con_la_fuente", "no_contrastable"]
+CORREGIDO: Final = "corregido"
+COINCIDE: Final = "coincide_con_la_fuente"
+NO_CONTRASTABLE: Final = "no_contrastable"
+
+EVENTO_RESUELTO: Final = "licitacion.reporte_resuelto"
+
+#: Lo que lee en la campana quien envió el reporte.
+_DETALLE_POR_ESTADO: Final[dict[EstadoReporte, str]] = {
+    "corregido": "Tenías razón: el dato ya está corregido.",
+    "coincide_con_la_fuente": (
+        "Lo hemos contrastado con la fuente oficial y publica lo mismo que mostramos."
+    ),
+    "no_contrastable": (
+        "No hemos podido contrastarlo con la fuente oficial. Hemos avisado a quien "
+        "administra los datos."
+    ),
+}
+
+
+class Resolucion(NamedTuple):
+    estado: EstadoReporte
+    regla: str
+
+
 def source_de(tipo: str) -> str:
     """El ``source`` con el que se guarda un reporte de este tipo."""
     return f"{PREFIJO_SOURCE}{tipo}"
@@ -89,12 +127,131 @@ def registrar_reporte(
     sobre un expediente concreto, así que **no** viaja a la telemetría (sólo
     el ``tipo``, que es categórico) y no se usa para nada automático.
     """
+    datos = _repo.datos_reportables([id_externo]).get(id_externo)
     creado = _repo.insert(
         expediente=id_externo,
         relevante=False,
         nota=(comentario or "").strip()[:2000],
         source=source_de(tipo),
         user_id=user_id,
+        reporte_huella=huella(tipo, datos),
     )
     log.info("dato_reportado", tipo=tipo, cola=COLA_POR_TIPO[tipo])
     return creado
+
+
+# ---------------------------------------------------------------------------
+# Resolución (paso `reportes_dato` del cierre, `scraper.reportes_dato`)
+# ---------------------------------------------------------------------------
+
+
+def huella(tipo: str, datos: DatosReportables | None) -> str | None:
+    """SHA-256 de lo que se reporta, o ``None`` si no es un dato de la fuente.
+
+    La huella y no el valor: basta para saber si cambió, y no copia el NIF de un
+    adjudicatario que puede ser una persona física.
+    """
+    if datos is None:
+        return None
+    if tipo == "importe":
+        importes = (
+            datos["importe"],
+            datos["importe_base_sin_iva"],
+            datos["importe_con_iva"],
+            datos["valor_estimado"],
+        )
+        # Seis cifras: una fila antigua guarda el `real` de antes de v156 y
+        # releerla movería los decimales sin que el importe haya cambiado.
+        valor: list[str | None] = [None if i is None else f"{i:.6g}" for i in importes]
+    elif tipo == "ccaa":
+        valor = [datos["ccaa"], datos["provincia"]]
+    elif tipo == "adjudicatario":
+        valor = list(datos["adjudicatarios"])
+    else:
+        return None
+    return hashlib.sha256(json.dumps(valor).encode()).hexdigest()
+
+
+def contrastar(
+    tipo: str,
+    *,
+    creado_en: str,
+    huella_reportada: str | None,
+    datos: DatosReportables | None,
+) -> Resolucion | None:
+    """El veredicto sobre un reporte, o ``None`` si todavía no se puede dar. Pura.
+
+    La fuente ha hablado si la fila se volvió a leer de ella **después** del
+    reporte: por la relectura dirigida del paso (TED y PSCP) o porque la ingesta
+    normal la trajo otra vez (el resto). Entonces basta mirar si el dato es otro.
+    """
+    if datos is None:
+        return Resolucion(NO_CONTRASTABLE, "expediente_retirado")
+    if tipo == "duplicado":
+        # Lo decide `services.dedupe_revision` (o una persona), no la fuente.
+        if "confirmed" in datos["marcas_duplicado"]:
+            return Resolucion(CORREGIDO, "duplicado_confirmado")
+        if "pending" not in datos["marcas_duplicado"] and "rejected" in datos["marcas_duplicado"]:
+            return Resolucion(COINCIDE, "duplicado_descartado")
+        return None
+    actual = huella(tipo, datos)
+    if actual is None:
+        # `tecnologia` la pone nuestra clasificación y `otro` no dice qué dato es.
+        return Resolucion(NO_CONTRASTABLE, "la_fuente_no_lo_publica")
+    if huella_reportada is not None and actual != huella_reportada:
+        return Resolucion(CORREGIDO, "la_fuente_dice_otra_cosa")
+    if (datos["fecha_extraccion"] or "") > creado_en:
+        return Resolucion(COINCIDE, "la_fuente_dice_lo_mismo")
+    return None
+
+
+def cerrar(reporte_id: int, *, estado: EstadoReporte, resuelto_por: str) -> bool:
+    """Cierra un reporte y avisa en la campana a quien lo envió.
+
+    ``resuelto_por`` es ``auto:<regla>`` o el id de quien decide en la consola
+    (ver ``FeedbackRepository.cerrar_reporte``). ``False`` si ya no se podía.
+    """
+    reporte = _repo.cerrar_reporte(
+        reporte_id, prefijo=PREFIJO_SOURCE, estado=estado, resuelto_por=resuelto_por
+    )
+    if reporte is None:
+        return False
+    log.info(
+        "reporte_dato_resuelto", tipo=reporte["tipo"], estado=estado, resuelto_por=resuelto_por
+    )
+    try:
+        _avisar_a_quien_reporto(reporte, estado)
+    except Exception:
+        # El reporte ya está cerrado: sin aviso, pero no se vuelve a abrir por eso.
+        log.warning("reporte_dato_aviso_fallido", reporte_id=reporte_id, exc_info=True)
+    return True
+
+
+def _avisar_a_quien_reporto(reporte: ReporteAbierto, estado: EstadoReporte) -> None:
+    user_id = reporte["user_id"]
+    if user_id is None:  # lo envió una API key
+        return
+    # El reporte no guarda desde qué organización se envió. Van las personales
+    # primero: la última es la del equipo, si la hay, que es donde trabaja.
+    # shortcut: con varios equipos avisa en uno solo, guardar la organización del
+    # reporte si alguien echa en falta el aviso en otro.
+    organizaciones, _ = OrganizationRepository().list_for_user_con_personal(user_id)
+    if not organizaciones:
+        return
+    organization_id = int(organizaciones[-1]["id"])
+    append_domain_event(
+        EVENTO_RESUELTO,
+        reporte["expediente"],
+        "licitacion",
+        {
+            "id_externo": reporte["expediente"],
+            "licitacion_id": reporte["expediente"],
+            "titulo": reporte["titulo"],
+            "reporte_id": reporte["id"],
+            "tipo": reporte["tipo"],
+            "estado": estado,
+            "aviso_detalle": _DETALLE_POR_ESTADO[estado],
+            "seguidores": [{"organization_id": organization_id, "user_id": user_id}],
+        },
+        organization_id=organization_id,
+    )

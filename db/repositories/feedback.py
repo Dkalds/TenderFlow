@@ -5,10 +5,15 @@ from __future__ import annotations
 from typing import Any, TypedDict, cast
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.base import PREFIJO_AUTO, rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
 log = get_logger(__name__)
+
+#: Un reporte que cerró ``scraper.reportes_dato`` y no una persona.
+_CERRADO_POR_REGLA = (
+    f"left(coalesce(f.reporte_resuelto_por, ''), {len(PREFIJO_AUTO)}) = '{PREFIJO_AUTO}'"
+)
 
 #: Etiqueta de la revisión humana desde el plan de clasificación en tres
 #: niveles (2026-09-27): `relevante` = «es TI». Las filas `human` anteriores
@@ -57,6 +62,42 @@ class ReporteDato(TypedDict):
     created_at: str
     titulo: str | None
     fuente: str | None
+    #: ``None`` mientras está abierto (v210).
+    estado: str | None
+    #: ``auto:<regla>``, o el id de la persona que lo cerró.
+    resuelto_por: str | None
+    resuelto_en: str | None
+
+
+class ReporteAbierto(TypedDict):
+    """Un reporte por contrastar, con lo que hace falta para avisar del resultado."""
+
+    id: int
+    expediente: str
+    tipo: str
+    created_at: str
+    user_id: int | None
+    intentos: int
+    huella: str | None
+    titulo: str | None
+
+
+class DatosReportables(TypedDict):
+    """Lo que un usuario puede reportar como mal, tal como está hoy en la base."""
+
+    id_externo: str
+    fuente: str | None
+    fecha_extraccion: str | None
+    importe: float | None
+    importe_base_sin_iva: float | None
+    importe_con_iva: float | None
+    valor_estimado: float | None
+    ccaa: str | None
+    provincia: str | None
+    #: Un ``nif`` (o el nombre, si la fuente no lo da) por adjudicación, ordenados.
+    adjudicatarios: list[str]
+    #: Estado de sus marcas de duplicado, en cualquiera de los dos lados del par.
+    marcas_duplicado: list[str]
 
 
 class FeedbackRepository:
@@ -71,6 +112,7 @@ class FeedbackRepository:
         model_version: int | None = None,
         user_id: int | None = None,
         source: str = "human",
+        reporte_huella: str | None = None,
     ) -> str:
         """Inserta feedback y devuelve el timestamp de creación.
 
@@ -95,8 +137,8 @@ class FeedbackRepository:
             c.execute(
                 "INSERT INTO ml_feedback "
                 "(expediente, relevante, nota, tecnologia, tecnologias_secundarias, "
-                "model_version, user_id, source, created_at) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "model_version, user_id, source, created_at, reporte_huella) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (
                     expediente,
                     1 if relevante else 0,
@@ -107,6 +149,7 @@ class FeedbackRepository:
                     user_id,
                     source,
                     now,
+                    reporte_huella,
                 ),
             )
         return now
@@ -237,26 +280,30 @@ class FeedbackRepository:
             ).fetchall()
 
     def reportes_abiertos_por_tipo(self, *, prefijo: str) -> dict[str, int]:
-        """``{tipo: nº de reportes}`` de los reportes de dato de F6.2.
-
-        «Abiertos» hoy es «todos»: la tabla no tiene estado de resolución y
-        añadírselo era una migración que F6.2 no tiene autorizada. Lo que la
-        vista de Calidad puede afirmar con esto es cuántos ha recibido, que es
-        el número que abre el trabajo; cuando exista el estado, esta consulta
-        gana el filtro y la vista no cambia.
-        """
+        """``{tipo: nº de reportes}`` de los reportes de dato aún sin contrastar (v210)."""
         with connect_read() as c:
             cur = c.execute(
                 "SELECT source, COUNT(*) AS n FROM ml_feedback "
-                "WHERE source LIKE %s GROUP BY source ORDER BY n DESC",
+                "WHERE source LIKE %s AND reporte_estado IS NULL "
+                "GROUP BY source ORDER BY n DESC",
                 (f"{prefijo}%",),
             )
             return {
                 str(fila["source"])[len(prefijo) :]: int(fila["n"]) for fila in rows_to_dicts(cur)
             }
 
+    def contar_reportes(self, *, prefijo: str) -> tuple[int, int]:
+        """``(recibidos, aún sin contrastar)`` de los reportes de dato."""
+        with connect_read() as c:
+            fila = c.execute(
+                "SELECT COUNT(*), COUNT(*) FILTER (WHERE reporte_estado IS NULL) "
+                "FROM ml_feedback WHERE source LIKE %s",
+                (f"{prefijo}%",),
+            ).fetchone()
+        return (int(fila[0]), int(fila[1])) if fila else (0, 0)
+
     def reportes(self, *, prefijo: str, limit: int = 50) -> list[ReporteDato]:
-        """Los reportes de dato uno a uno, el más reciente primero.
+        """Los reportes de dato uno a uno: los abiertos primero y, dentro, el más reciente.
 
         ``LEFT JOIN``: un reporte cuyo expediente ya no está se enseña igual,
         sin título, porque sigue siendo un aviso que alguien dejó.
@@ -264,9 +311,99 @@ class FeedbackRepository:
         with connect_read() as c:
             cur = c.execute(
                 "SELECT f.id, f.expediente, substr(f.source, %s) AS tipo, f.nota, f.created_at, "
-                "       l.titulo, l.fuente "
+                "       l.titulo, l.fuente, f.reporte_estado AS estado, "
+                "       f.reporte_resuelto_por AS resuelto_por, "
+                "       f.reporte_resuelto_en AS resuelto_en "
                 "FROM ml_feedback f LEFT JOIN licitaciones l ON l.id_externo = f.expediente "
-                "WHERE f.source LIKE %s ORDER BY f.created_at DESC, f.id DESC LIMIT %s",
+                "WHERE f.source LIKE %s "
+                "ORDER BY f.reporte_estado IS NULL DESC, f.created_at DESC, f.id DESC LIMIT %s",
                 (len(prefijo) + 1, f"{prefijo}%", limit),
             )
             return typed_rows(ReporteDato, rows_to_dicts(cur))
+
+    def reportes_por_contrastar(self, *, prefijo: str, limit: int) -> list[ReporteAbierto]:
+        """Los reportes abiertos, primero los que menos se han intentado."""
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT f.id, f.expediente, substr(f.source, %s) AS tipo, f.created_at, "
+                "       f.user_id, f.reporte_intentos AS intentos, f.reporte_huella AS huella, "
+                "       l.titulo "
+                "FROM ml_feedback f LEFT JOIN licitaciones l ON l.id_externo = f.expediente "
+                "WHERE f.source LIKE %s AND f.reporte_estado IS NULL "
+                "ORDER BY f.reporte_intentos, f.created_at, f.id LIMIT %s",
+                (len(prefijo) + 1, f"{prefijo}%", limit),
+            )
+            return typed_rows(ReporteAbierto, rows_to_dicts(cur))
+
+    def datos_reportables(self, expedientes: list[str]) -> dict[str, DatosReportables]:
+        """El estado actual de lo que se puede reportar, por expediente."""
+        if not expedientes:
+            return {}
+        # Por el pool de escritura: el que contrasta acaba de escribir la relectura.
+        with connect() as c:
+            cur = c.execute(
+                "SELECT l.id_externo, l.fuente, l.fecha_extraccion, l.importe, "
+                "       l.importe_base_sin_iva, l.importe_con_iva, l.valor_estimado, "
+                "       l.ccaa, l.provincia, "
+                "       ARRAY(SELECT COALESCE(a.nif_normalizado, a.nif, a.nombre_normalizado, "
+                "                             a.nombre, '') "
+                "             FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo "
+                "             ORDER BY 1) AS adjudicatarios, "
+                "       ARRAY(SELECT DISTINCT d.status FROM licitaciones_duplicados d "
+                "             WHERE d.licitacion_id = l.id_externo "
+                "                OR d.canonical_id = l.id_externo) AS marcas_duplicado "
+                "FROM licitaciones l WHERE l.id_externo = ANY(%s)",
+                (expedientes,),
+            )
+            filas = typed_rows(DatosReportables, rows_to_dicts(cur))
+        return {fila["id_externo"]: fila for fila in filas}
+
+    def fijar_huella(self, reporte_id: int, huella: str) -> None:
+        """La huella de un reporte que se envió antes de guardarla (v210)."""
+        with connect() as c:
+            c.execute(
+                "UPDATE ml_feedback SET reporte_huella = %s "
+                "WHERE id = %s AND reporte_huella IS NULL",
+                (huella, reporte_id),
+            )
+
+    def anotar_intento(self, reporte_id: int) -> None:
+        """Se intentó contrastar y la fuente aún no dice nada."""
+        with connect() as c:
+            c.execute(
+                "UPDATE ml_feedback SET reporte_intentos = reporte_intentos + 1 WHERE id = %s",
+                (reporte_id,),
+            )
+
+    def cerrar_reporte(
+        self, reporte_id: int, *, prefijo: str, estado: str, resuelto_por: str
+    ) -> ReporteAbierto | None:
+        """Cierra un reporte y lo devuelve, o ``None`` si no se podía.
+
+        Una regla (``resuelto_por='auto:…'``) solo cierra lo que está abierto;
+        una persona, además, cambia lo que cerró una regla. Lo que decidió otra
+        persona no se reabre.
+        """
+        cambiable = "f.reporte_estado IS NULL"
+        if not resuelto_por.startswith(PREFIJO_AUTO):
+            cambiable = f"({cambiable} OR {_CERRADO_POR_REGLA})"
+        with connect() as c:
+            cur = c.execute(
+                "UPDATE ml_feedback f SET reporte_estado = %s, reporte_resuelto_por = %s, "
+                " reporte_resuelto_en = %s "
+                f"WHERE f.id = %s AND f.source LIKE %s AND {cambiable} "
+                "RETURNING f.id, f.expediente, substr(f.source, %s) AS tipo, f.created_at, "
+                " f.user_id, f.reporte_intentos AS intentos, f.reporte_huella AS huella, "
+                " (SELECT l.titulo FROM licitaciones l WHERE l.id_externo = f.expediente) "
+                "   AS titulo",
+                (
+                    estado,
+                    resuelto_por,
+                    now_utc_iso(),
+                    reporte_id,
+                    f"{prefijo}%",
+                    len(prefijo) + 1,
+                ),
+            )
+            filas = typed_rows(ReporteAbierto, rows_to_dicts(cur))
+        return filas[0] if filas else None

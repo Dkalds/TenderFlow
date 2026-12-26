@@ -33,7 +33,10 @@ CANONICAL_STEPS: list[str] = [
     "tech_signal_merge",
     "llm_tech_labeling",
     "analytics_export",
+    "reportes_dato",
     "organos_resolve",
+    "organos_revision",
+    "duplicados_revision",
     "kpi_precompute",
     "aggregates_precompute",
     "watchlist_notify",
@@ -86,11 +89,20 @@ STEP_TIER: dict[str, StepTier] = {
     # seis pasadas cuya ingesta había terminado bien. El email sale igual.
     "llm_tech_labeling": "advisory",
     "analytics_export": "bloqueante",
+    # advisory: un reporte que no se contraste hoy sigue abierto y se reintenta
+    # mañana. Va antes de resolver órganos y de los precomputes porque puede
+    # corregir la fila.
+    "reportes_dato": "advisory",
     # advisory: el maestro de órganos (ADR-032) mejora la analítica pero no
     # produce nada que la pasada deba entregar; una grafía que no resuelve
     # sigue agregándose por texto. Va antes de los precomputes para que estos
     # agrupen por los ids recién asignados.
     "organos_resolve": "advisory",
+    # advisory: lo que no se decida sigue en su cola, escondido o sin órgano
+    # como estaba, y lo recoge la pasada siguiente. Las dos van antes de los
+    # precomputes para que estos cuenten ya con lo decidido.
+    "organos_revision": "advisory",
+    "duplicados_revision": "advisory",
     "kpi_precompute": "bloqueante",
     "aggregates_precompute": "bloqueante",
     "watchlist_notify": "bloqueante",

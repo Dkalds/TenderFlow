@@ -352,6 +352,14 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "DEDUPE_REVISION_BUDGET_S": {
+      "alias": "None",
+      "default": "60",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "DOCUMENT_ALLOWED_HOSTS": {
       "alias": "None",
       "default": "'contrataciondelestado.es,*.contrataciondelestado.es,ted.europa.eu,contractaciopublica.cat,www.hacienda.gob.es,www.contratacion.euskadi.eus,contratos-publicos.comunidad.madrid,www.juntadeandalucia.es,hacienda.navarra.es'",
@@ -1104,6 +1112,14 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "ORGANOS_REVISION_BUDGET_S": {
+      "alias": "None",
+      "default": "30",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "OTEL_EXPORTER_OTLP_ENDPOINT": {
       "alias": "None",
       "default": "''",
@@ -1342,6 +1358,14 @@
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'str'>",
+      "validation_alias": "None"
+    },
+    "REPORTES_DATO_BUDGET_S": {
+      "alias": "None",
+      "default": "60",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
     "REQUEST_DELAY_SECONDS": {

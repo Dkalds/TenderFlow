@@ -233,6 +233,21 @@ def _run_llm_tech_labeling() -> str:
     return _run_periodic("llm_tech_labeling", _SEGUNDOS_DIA, _run_and_check)
 
 
+def _run_reportes_dato() -> str:
+    """Contrasta con la fuente los reportes «este dato está mal», una vez al día (F6.2)."""
+    from config import settings as _settings
+    from scraper.reportes_dato import resolver_reportes
+
+    presupuesto_s = float(_settings.REPORTES_DATO_BUDGET_S)
+    if not presupuesto_s:
+        return STEP_SKIPPED
+    return _run_periodic(
+        "reportes_dato",
+        _SEGUNDOS_DIA - _MARGEN_VENTANA_SEGUNDOS,
+        lambda: resolver_reportes(presupuesto_s=presupuesto_s),
+    )
+
+
 def _run_organos_resolve() -> str:
     """Resuelve ``organo_id`` de las grafías nuevas (ADR-032 §C, 2026-09-14).
 
@@ -250,6 +265,28 @@ def _run_organos_resolve() -> str:
     )
     log.info("pipeline_organos_resolve_completed", **resumen.as_dict())
     return STEP_OK if resumen.grafias_vistas else STEP_SKIPPED
+
+
+def _run_organos_revision() -> str:
+    """Decide las grafías dudosas que ``organos_resolve`` acaba de encolar (ADR-032 §C)."""
+    from config import settings as _settings
+    from services.organos_revision import resolver_cola
+
+    if not _settings.ORGANOS_REVISION_BUDGET_S:
+        return STEP_SKIPPED
+    resumen = resolver_cola(presupuesto_s=float(_settings.ORGANOS_REVISION_BUDGET_S))
+    return STEP_OK if resumen.evaluados else STEP_SKIPPED
+
+
+def _run_duplicados_revision() -> str:
+    """Decide los pares de duplicados que los detectores dejaron ``pending`` (ADR-026)."""
+    from config import settings as _settings
+    from services.dedupe_revision import resolver_cola
+
+    if not _settings.DEDUPE_REVISION_BUDGET_S:
+        return STEP_SKIPPED
+    resumen = resolver_cola(presupuesto_s=float(_settings.DEDUPE_REVISION_BUDGET_S))
+    return STEP_OK if resumen.evaluados else STEP_SKIPPED
 
 
 def _run_analytics_export() -> None:

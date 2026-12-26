@@ -1,35 +1,37 @@
-"""Admin — revisión humana del dato: duplicados, órganos y verdad del dominio.
+"""Admin — revisión del dato: duplicados, órganos, reportes y verdad del dominio.
 
-Dos colas se llenaban solas y nadie podía vaciarlas desde el producto:
+Tres colas que el cierre de cada pasada resuelve solo. Aquí se ve lo que decidió
+cada regla y una persona puede cambiarlo; lo que decide una persona no lo vuelve a
+tocar ninguna regla.
 
-- **Duplicados** (ADR-026). El detector marca ``pending`` el par que no puede
-  confirmar (mismo órgano y expediente, CPV distinto; una republicación TED
-  sin referencia explícita). Un ``pending`` se esconde de los listados pero
-  cuenta en las métricas: hasta que alguien decide, el mismo contrato pesa dos
-  veces en la cuota de mercado o desaparece de un listado sin ser duplicado.
-- **Órganos** (ADR-032 §C). El resolver encola la grafía que se parece a un
-  órgano del maestro pero no lo bastante para fusionarla sola; sus
-  licitaciones se quedan sin ``organo_id`` mientras tanto.
+- **Duplicados** (ADR-026, ``services.dedupe_revision``). El detector marca
+  ``pending`` el par que no puede confirmar (mismo órgano y expediente, CPV
+  distinto; una republicación TED sin referencia explícita). Un ``pending`` se
+  esconde de los listados pero cuenta en las métricas hasta que se decide.
+- **Órganos** (ADR-032 §C, ``services.organos_revision``). El resolver encola la
+  grafía que se parece a un órgano del maestro pero no lo bastante para
+  fusionarla; sus licitaciones se quedan sin ``organo_id`` hasta que se decide.
+- **Reportes** (F6.2, ``scraper.reportes_dato``): lo que los usuarios marcaron como
+  mal en una ficha, con su comentario y en qué acabó al contrastarlo con la fuente.
 
-Y dos lecturas:
+Y una lectura:
 
-- ``GET /admin/revision/reportes``: lo que los usuarios marcaron como mal en una
-  ficha (F6.2), con su comentario. ``/analytics/quality`` solo los cuenta.
 - ``GET /admin/revision/verdad``: lo que mide cada noche
   ``scripts/audit_domain_truth.py`` contra sus umbrales calibrados, que hasta
   ahora solo llegaba por correo y como artefacto de GitHub Actions.
 
 Sólo administradores de la plataforma, como ``/admin/dlq``: el dato de
 licitaciones es común a todas las organizaciones, y no hay «owner» que pueda
-decidir por las demás si dos expedientes son el mismo. Cada decisión queda en
-``audit_log`` (``dedupe.review_resolved``, ``organo.review_resolved``) con el
-id del administrador, nunca su correo (ADR-030 §D).
+decidir por las demás si dos expedientes son el mismo. Cada decisión de una persona
+queda en ``audit_log`` (``dedupe.review_resolved``, ``organo.review_resolved``,
+``reporte_dato.review_resolved``) con el id del administrador, nunca su correo
+(ADR-030 §D); la de una regla, en la propia fila (``auto:<regla>``).
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal, SupportsFloat
+from typing import Literal, SupportsFloat, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 from pydantic import BaseModel, Field
@@ -39,15 +41,20 @@ from api.concurrency import run_db
 from api.identidad import id_vigente
 from api.routes.dual_auth import id_del_actor, require_admin
 from db.audit import log_event
+from db.repositories.base import PREFIJO_AUTO
 from db.repositories.dedupe import pendientes_count, pendientes_de_revision, resolver_pendiente
 from db.repositories.feedback import FeedbackRepository
 from db.repositories.organos import listar_pendientes, revision_pendiente_count
 from observability.logging import get_logger
 from services.licitaciones import TOTAL_LISTADO
 from services.organos import decidir_revision
-from services.reportes_dato import PREFIJO_SOURCE
+from services.reportes_dato import COINCIDE, CORREGIDO, PREFIJO_SOURCE, EstadoReporte, cerrar
 from services.verdad_dominio import EstadoSeccion, evaluar, medir_bd_precalculado, resumir
-from shared.audit_events import DEDUPE_REVIEW_RESOLVED, ORGANO_REVIEW_RESOLVED
+from shared.audit_events import (
+    DEDUPE_REVIEW_RESOLVED,
+    ORGANO_REVIEW_RESOLVED,
+    REPORTE_DATO_REVIEW_RESOLVED,
+)
 from shared.cache import invalidate_function
 from shared.identity import Principal
 
@@ -68,8 +75,18 @@ VERDAD_CACHE_TTL_S = 3600
 # ---------------------------------------------------------------------------
 
 
+_REGLA = "Qué regla lo decidió; null si está pendiente o lo decidió una persona."
+
+EstadoDuplicado = Literal["pending", "confirmed", "rejected"]
+EstadoOrgano = Literal["pending", "accepted", "rejected"]
+
+_ESTADO_DUPLICADO: dict[str, EstadoDuplicado] = {e: e for e in get_args(EstadoDuplicado)}
+_ESTADO_ORGANO: dict[str, EstadoOrgano] = {e: e for e in get_args(EstadoOrgano)}
+_ESTADO_REPORTE: dict[str, EstadoReporte] = {e: e for e in get_args(EstadoReporte)}
+
+
 class DuplicadoPendiente(BaseModel):
-    """Un par sin decidir: la fila que se escondería y la canónica que se queda."""
+    """Un par sin decidir, o que decidió una regla: la fila escondida y la canónica."""
 
     licitacion_id: str = Field(description="La fila marcada como duplicada.")
     canonical_id: str = Field(description="La fila canónica que se queda.")
@@ -86,6 +103,9 @@ class DuplicadoPendiente(BaseModel):
     organo_canonica: str | None = None
     fecha_publicacion_canonica: str | None = None
     importe_canonica: float | None = None
+    estado: EstadoDuplicado = "pending"
+    regla: str | None = Field(default=None, description=_REGLA)
+    decidido_en: str | None = None
 
 
 class DuplicadosPendientes(BaseModel):
@@ -94,7 +114,7 @@ class DuplicadosPendientes(BaseModel):
 
 
 class OrganoPendiente(BaseModel):
-    """Una grafía que se parece a un órgano del maestro, a la espera de decisión."""
+    """Una grafía que se parece a un órgano del maestro: sin decidir, o ya por una regla."""
 
     id: int
     nombre_original: str
@@ -104,6 +124,9 @@ class OrganoPendiente(BaseModel):
     candidato_nombre: str | None = None
     score: float = 0.0
     created_at: str | None = None
+    estado: EstadoOrgano = "pending"
+    regla: str | None = Field(default=None, description=_REGLA)
+    decidido_en: str | None = None
 
 
 class OrganosPendientes(BaseModel):
@@ -123,11 +146,23 @@ class ReporteRecibido(BaseModel):
         default=None, description="Null si el expediente ya no está en la base."
     )
     fuente: str | None = None
+    estado: EstadoReporte | None = Field(
+        default=None, description="Null mientras no se ha podido contrastar."
+    )
+    regla: str | None = Field(default=None, description=_REGLA)
+    resuelto_en: str | None = None
 
 
 class ReportesRecibidos(BaseModel):
     items: list[ReporteRecibido] = Field(default_factory=list)
     total: int = Field(description="Reportes recibidos en total, no solo en esta página.")
+    abiertos: int = Field(description="Los que aún no se han podido contrastar.")
+
+
+class ReporteResuelto(BaseModel):
+    id: int
+    estado: EstadoReporte
+    detalle: str
 
 
 class RevisionDecision(BaseModel):
@@ -136,7 +171,9 @@ class RevisionDecision(BaseModel):
         description=(
             "Duplicados: true confirma el par (la fila se esconde de listados y "
             "métricas), false lo rechaza (vuelve a contar). Órganos: true fusiona "
-            "la grafía con el candidato, false crea un órgano propio."
+            "la grafía con el candidato, false crea un órgano propio. Reportes: true "
+            "da la razón a quien reportó (el dato estaba mal y ya está corregido), "
+            "false dice que el dato coincide con la fuente."
         ),
     )
 
@@ -196,6 +233,12 @@ def _txt(valor: object) -> str | None:
 
 def _num(valor: SupportsFloat | None) -> float | None:
     return None if valor is None else float(valor)
+
+
+def _regla(decidido_por: object) -> str | None:
+    """``auto:<regla>`` sin el prefijo. El id de una persona no sale: es solo «no fue una regla»."""
+    texto = str(decidido_por or "")
+    return texto.removeprefix(PREFIJO_AUTO) if texto.startswith(PREFIJO_AUTO) else None
 
 
 def _actor(admin: Principal) -> str:
@@ -268,6 +311,9 @@ async def listar_duplicados(
                     organo_canonica=_txt(f.get("organo_canonica")),
                     fecha_publicacion_canonica=_txt(f.get("fecha_publicacion_canonica")),
                     importe_canonica=_num(f.get("importe_canonica")),
+                    estado=_ESTADO_DUPLICADO[str(f.get("status") or "pending")],
+                    regla=_regla(f.get("resolved_by")),
+                    decidido_en=_txt(f.get("resolved_at")),
                 )
                 for f in pendientes_de_revision(limit)
             ],
@@ -357,6 +403,9 @@ async def listar_organos(
                     candidato_nombre=_txt(f.get("candidato_nombre")),
                     score=float(f.get("score") or 0.0),
                     created_at=_txt(f.get("created_at")),
+                    estado=_ESTADO_ORGANO[f["status"]],
+                    regla=_regla(f["resolved_by"]),
+                    decidido_en=f["resolved_at"],
                 )
                 for f in listar_pendientes(limit=limit)
             ],
@@ -450,14 +499,13 @@ async def listar_reportes(
     limit: int = Query(50, ge=1, le=500),
     _admin: Principal = Depends(require_admin),
 ) -> ReportesRecibidos:
-    """Los reportes uno a uno, con su comentario. Sin quién lo envió.
+    """Los reportes uno a uno, con su comentario y en qué acabaron. Sin quién lo envió.
 
-    No hay «resuelto»: ``ml_feedback`` no guarda ese estado (ver
-    ``FeedbackRepository.reportes_abiertos_por_tipo``), así que la lista es lo
-    recibido, no lo pendiente.
+    Primero los que aún no se han podido contrastar con la fuente.
     """
 
     def _trabajo() -> ReportesRecibidos:
+        total, abiertos = _feedback.contar_reportes(prefijo=PREFIJO_SOURCE)
         return ReportesRecibidos(
             items=[
                 ReporteRecibido(
@@ -468,13 +516,52 @@ async def listar_reportes(
                     creado_en=str(f["created_at"]),
                     titulo=f["titulo"],
                     fuente=f["fuente"],
+                    estado=_ESTADO_REPORTE[f["estado"]] if f["estado"] else None,
+                    regla=_regla(f["resuelto_por"]),
+                    resuelto_en=f["resuelto_en"],
                 )
                 for f in _feedback.reportes(prefijo=PREFIJO_SOURCE, limit=limit)
             ],
-            total=sum(_feedback.reportes_abiertos_por_tipo(prefijo=PREFIJO_SOURCE).values()),
+            total=total,
+            abiertos=abiertos,
         )
 
     return await run_db(_trabajo)
+
+
+@router.post(
+    "/reportes/{reporte_id}/resolver",
+    response_model=ReporteResuelto,
+    summary="Cerrar un reporte de dato o cambiar lo que decidió la regla",
+    responses={404: {"description": "El reporte no existe o ya lo cerró una persona"}},
+)
+async def resolver_reporte(
+    body: RevisionDecision,
+    reporte_id: int = Path(ge=1),
+    admin: Principal = Depends(require_admin),
+) -> ReporteResuelto:
+    actor = _actor(admin)
+    estado: EstadoReporte = CORREGIDO if body.aceptar else COINCIDE
+    if not await run_db(cerrar, reporte_id, estado=estado, resuelto_por=actor):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Reporte inexistente o ya cerrado por una persona.",
+        )
+    await run_db(
+        log_event,
+        event_type=REPORTE_DATO_REVIEW_RESOLVED,
+        actor=actor,
+        user_id=id_del_actor(admin),
+        resource=f"reporte_dato:{reporte_id}",
+        detail=f"estado={estado}",
+    )
+    await run_db(_invalidar_calidad)
+    veredicto = "el dato estaba mal" if body.aceptar else "el dato coincide con la fuente"
+    return ReporteResuelto(
+        id=reporte_id,
+        estado=estado,
+        detalle=f"Cerrado: {veredicto}. Quien lo envió recibe el aviso.",
+    )
 
 
 @router.get(

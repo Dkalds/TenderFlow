@@ -153,6 +153,13 @@ NUEVAS: dict[str, str] = {
         "Ninguna enseña el expediente ni el comentario, y sin ellos un reporte no se "
         "puede atender: el usuario avisaba y nadie podía leer de qué."
     ),
+    "POST /api/v1/admin/revision/reportes/{reporte_id}/resolver": (
+        "Se miró POST /licitaciones/{id}/reportes, que solo envía el reporte, y los dos "
+        "/admin/revision/*/resolver, que escriben en licitaciones_duplicados y en "
+        "organo_review_queue. Los reportes los cierra solo el paso reportes_dato; los que "
+        "la fuente no deja contrastar, y los que cerró mal, necesitan que una persona "
+        "pueda decidirlos, y ninguna ruta cambiaba su estado."
+    ),
     "GET /api/v1/admin/auditoria": (
         "Se miró GET /organizations/{id}/audit, que filtra por organización "
         "(resource=org:<id>) y por eso no devuelve cambios de rol, bajas, banderas ni "
