@@ -176,7 +176,7 @@ def activar_publicada(
     if fila is None:
         raise RuntimeError(f"No existe la versión {version} de {_MODELO} en model_versions")
 
-    estado = _verificar_publicacion(fila, sleep)
+    estado = verificar_publicacion(fila, sleep)
     if estado.estado != "ok":
         raise RuntimeError(
             f"{_MODELO} v{version} no se activa: la Release no publica su artefacto "
@@ -185,7 +185,8 @@ def activar_publicada(
             "la versión que estuviera activa; ver docs/runbooks/model-rollback.md."
         )
 
-    if not activate_version(_MODELO, version):
+    motivo = str(fila.get("notes") or "pasó el gate y la Release publica su artefacto")
+    if not activate_version(_MODELO, version, por="auto:gate_superado", motivo=motivo):
         raise RuntimeError(f"No se pudo activar {_MODELO} v{version}")
     log.info(
         "ml_training_version_activada",
@@ -202,10 +203,14 @@ def activar_publicada(
     }
 
 
-def _verificar_publicacion(
-    fila: VersionModelo, sleep: Callable[[float], None]
+def verificar_publicacion(
+    fila: VersionModelo, sleep: Callable[[float], None] = time.sleep
 ) -> ArtefactoPublicado:
-    """Coteja ``fila`` con la Release, reintentando si todavía no cuadra."""
+    """Coteja ``fila`` con la Release, reintentando si todavía no cuadra.
+
+    También la usa ``scheduler.jobs.ml_predicciones.activar_predictivo``: ningún
+    modelo se activa sin un artefacto publicado que lo respalde.
+    """
     from services.ml.model_artifacts import check_published_artifact, fetch_model_releases
 
     intento = 1

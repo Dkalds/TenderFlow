@@ -7,8 +7,8 @@ vista Renovaciones.
 
 Métricas de validación temporal: PR-AUC, Brier score y ECE. Criterios de
 activación del RFC: PR-AUC > prevalencia + 0.15 absoluto y ECE < 0.08.
-Como en el modelo de baja, la versión se registra siempre y la activación
-es manual salvo ``ML_PRED_AUTO_ACTIVATE`` con criterios cumplidos.
+Como en el modelo de baja, la versión se registra siempre y la activa
+``scheduler.jobs.ml_vigilancia`` con el artefacto ya publicado.
 
 Baseline y dispersión (S6.4)
 ----------------------------
@@ -244,10 +244,52 @@ def _conocidos_antes(previos: list[ParRetencion], valid: list[ParRetencion]) -> 
     return [p for p in previos if p.fecha_sucesor < desde and p.sucesor_id not in sucesoras]
 
 
+def _comparar_con_activa(
+    train: list[ParRetencion], valid: list[ParRetencion], pr_auc: float
+) -> dict[str, float | int | str | None]:
+    """PR-AUC del candidato frente a la receta activa, sobre los mismos pares.
+
+    La versión activa se guardó reajustada con todos los pares que había, así que
+    ya vio casi toda esta validación y ganaría siempre. Se compara su receta:
+    hiperparámetros y columnas, ajustada con el mismo ``train``. Una mejora de 0
+    es la misma receta con pares más recientes, y vale para sustituirla.
+    """
+    from sklearn.base import clone
+    from sklearn.metrics import average_precision_score
+
+    from db.model_registry import get_active
+    from services.ml.model_artifacts import resolve_active_artifact
+    from shared.model_integrity import ArtefactoIncompatible
+
+    try:
+        activa = get_active(MODEL_NAME)
+        if not activa:
+            return {}
+        artefacto = resolve_active_artifact(MODEL_NAME)
+        if artefacto is None:
+            return {"comparacion_activa": "artefacto_irresoluble"}
+        modelo = RetencionModel.load(artefacto)
+        columnas = modelo.metadata["feature_columns"]
+        receta = clone(modelo.clf).fit(_matriz(train, columnas), [p.label for p in train])
+        proba = receta.predict_proba(_matriz(valid, columnas))[:, 1]
+        pr_auc_activa = float(average_precision_score([p.label for p in valid], proba))
+    except ArtefactoIncompatible as exc:
+        log.warning("retencion_model_comparacion_activa_incompatible", error=str(exc))
+        return {"comparacion_activa": "artefacto_incompatible"}
+    except Exception as exc:  # no tumba el entrenamiento; sin comparación no se activa
+        log.warning("retencion_model_comparacion_activa_error", error=str(exc))
+        return {"comparacion_activa": f"error: {type(exc).__name__}"}
+    return {
+        "version_activa": int(activa["version"]),
+        "pr_auc_activa": round(pr_auc_activa, 4),
+        "mejora_sobre_activa": round(pr_auc - pr_auc_activa, 5),
+    }
+
+
 def entrenar(
     *,
     valid_fraccion: float = 0.2,
-    activar: bool | None = None,
+    activar: bool = False,
     model_path: Path | None = None,
 ) -> dict[str, Any]:
     """Entrena, valida temporalmente (último 20% por vencimiento) y registra.
@@ -256,6 +298,8 @@ def entrenar(
     (:func:`_conocidos_antes`). Lo que se guarda es esa misma receta reajustada
     con todos los pares, como en ``baja_model.entrenar``: si no, el modelo
     servido ignoraría justo los más recientes.
+
+    No activa nada salvo que se pida con ``activar``: ver ``baja_model.entrenar``.
 
     ``model_path`` fija el directorio y el prefijo del artefacto; el registrado
     (y ``resumen["path"]``) es ``<stem>-<sha256[:12]>.pkl``, como en
@@ -321,12 +365,19 @@ def entrenar(
         "dataset_sha256": huella_dataset([(p.licitacion_id, p.sucesor_id, p.label) for p in pares]),
         "n_pares": len(pares),
     }
+    comparacion = _comparar_con_activa(train, valid, pr_auc)
+    metricas.update(comparacion)
 
     # Gate de promoción (S6.4): los dos criterios del RFC entran como motivos
     # extra y el gate añade la comparación contra la dispersión.
     from services.ml.promotion import evaluar_promocion_predictiva
 
     motivos_rfc: list[str] = []
+    if float(comparacion.get("mejora_sobre_activa") or 0.0) < 0:
+        motivos_rfc.append(
+            f"pr_auc {pr_auc:.4f} peor que la receta activa "
+            f"v{comparacion['version_activa']} ({comparacion['pr_auc_activa']})"
+        )
     if pr_auc <= prevalencia + PR_AUC_MARGEN:
         motivos_rfc.append(
             f"pr_auc {pr_auc:.4f} <= prevalencia {prevalencia:.4f} + {PR_AUC_MARGEN} "
@@ -345,10 +396,6 @@ def entrenar(
     )
     metricas.update(decision.as_dict())
     cumple = decision.promocionable
-    if activar is None:
-        from config import settings
-
-        activar = bool(getattr(settings, "ML_PRED_AUTO_ACTIVATE", False)) and cumple
 
     modelo = RetencionModel(
         ajustar(pares),
@@ -368,15 +415,15 @@ def entrenar(
         sha256=sha256,
         metrics=metricas,
         n_samples=len(pares),
-        activate=bool(activar),
+        activate=activar,
         # Mismo cambio que en `baja_model`: la nota lleva el número que decidió.
         notes=decision.promotion_reason,
     )
-    log.info("retencion_model_trained", version=version, activado=bool(activar), **metricas)
+    log.info("retencion_model_trained", version=version, activado=activar, **metricas)
     return {
         "status": "ok",
         "version": version,
-        "activado": bool(activar),
+        "activado": activar,
         "cumple_criterios": cumple,
         "path": str(path),
         **metricas,

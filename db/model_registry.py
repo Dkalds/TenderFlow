@@ -28,12 +28,16 @@ Ejemplo::
 from __future__ import annotations
 
 import json
-from typing import Any, TypedDict
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 from db.database import connect, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.feedback import FUENTES_HUMANAS
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from db.connection import _PgConnAdapter
 
 log = get_logger(__name__)
 
@@ -206,28 +210,100 @@ def list_versions(name: str, *, limit: int = 50) -> list[VersionModelo]:
     return [_version(fila) for fila in filas]
 
 
-def activate_version(name: str, version: int) -> bool:
+class CambioDeEstado(TypedDict):
+    """Un apunte de ``metrics["activaciones"]``: quién cambió la versión y por qué."""
+
+    en: str
+    #: ``activada``, ``sustituida`` (por una más nueva) o ``retirada`` (se volvió
+    #: a una anterior, o al baseline).
+    accion: str
+    #: ``manual``, ``user:<id>`` o ``auto:<regla>``.
+    por: str
+    motivo: str
+
+
+def historial(version: VersionModelo) -> list[CambioDeEstado]:
+    """Cambios de estado anotados en la versión, del más antiguo al más reciente.
+
+    Solo hay desde 2026-12-26, y solo de lo hecho por :func:`activate_version` y
+    :func:`deactivate`: un ``UPDATE`` a mano no deja rastro.
+    """
+    return list(version["metrics"].get("activaciones") or [])
+
+
+def _leer_para_anotar(
+    c: _PgConnAdapter, name: str, *, version: int | None = None
+) -> list[tuple[int, int, dict[str, object]]]:
+    """``(version, is_active, métricas)`` de la activa y de ``version``, bloqueadas."""
+    cur = c.execute(
+        "SELECT version, is_active, metrics_json FROM model_versions "
+        "WHERE name = %s AND (is_active = 1 OR version = %s) ORDER BY version FOR UPDATE",
+        (name, version),
+    )
+    return [(int(v), int(a), json.loads(m or "{}")) for v, a, m in cur.fetchall()]
+
+
+def _guardar_metricas(
+    c: _PgConnAdapter, name: str, version: int, metricas: dict[str, object]
+) -> None:
+    c.execute(
+        "UPDATE model_versions SET metrics_json = %s WHERE name = %s AND version = %s",
+        (json.dumps(metricas, ensure_ascii=False), name, version),
+    )
+
+
+def _anotar_cambio(
+    c: _PgConnAdapter,
+    name: str,
+    version: int,
+    metricas: dict[str, object],
+    *,
+    accion: str,
+    por: str,
+    motivo: str,
+) -> None:
+    previos = cast("list[CambioDeEstado]", metricas.get("activaciones") or [])
+    apunte = CambioDeEstado(en=now_utc_iso(), accion=accion, por=por, motivo=motivo)
+    _guardar_metricas(c, name, version, {**metricas, "activaciones": [*previos, apunte]})
+
+
+def activate_version(name: str, version: int, *, por: str = "manual", motivo: str = "") -> bool:
     """Activa la versión ``version`` del modelo ``name`` (rollback / A/B switch).
+
+    Anota ``por`` y ``motivo`` en la versión que entra y en la que sale
+    (:func:`historial`). La que sale queda ``retirada`` si se vuelve a una
+    anterior: lo que decide aquí una persona tampoco lo deshace la revisión
+    automática (``scheduler.jobs.ml_vigilancia``).
 
     Devuelve True si la versión existía y se activó.
     """
     with connect() as c:
-        cur = c.execute(
-            "SELECT 1 FROM model_versions WHERE name = %s AND version = %s",
-            (name, version),
-        )
-        if not cur.fetchone():
+        filas = _leer_para_anotar(c, name, version=version)
+        if version not in {v for v, _, _ in filas}:
             return False
         c.execute(
             "UPDATE model_versions SET is_active = "
             "CASE WHEN version = %s THEN 1 ELSE 0 END WHERE name = %s",
             (version, name),
         )
-    log.info("model_activated", name=name, version=version)
+        for v, activa, metricas in filas:
+            if v == version and activa:
+                continue
+            accion = "activada" if v == version else "retirada" if v > version else "sustituida"
+            _anotar_cambio(c, name, v, metricas, accion=accion, por=por, motivo=motivo)
+    log.info("model_activated", name=name, version=version, por=por, motivo=motivo)
     return True
 
 
-def deactivate(name: str) -> int:
+def anotar_vigilancia(name: str, version: int, medida: Mapping[str, object]) -> None:
+    """Guarda en ``metrics["vigilancia"]`` la última medición de la versión en producción."""
+    with connect() as c:
+        for v, _, metricas in _leer_para_anotar(c, name, version=version):
+            if v == version:
+                _guardar_metricas(c, name, v, {**metricas, "vigilancia": medida})
+
+
+def deactivate(name: str, *, por: str = "manual", motivo: str = "") -> int:
     """Deja el modelo ``name`` **sin** versión activa. Devuelve las filas tocadas.
 
     Sin versión activa cada consumidor cae a su alternativa documentada (el
@@ -235,15 +311,18 @@ def deactivate(name: str) -> int:
     Release en los clasificadores). Es la salida cuando la versión activa no
     tiene un artefacto que nadie pueda bajar y tampoco hay otra versión
     publicada a la que volver con :func:`activate_version`; ver
-    ``docs/runbooks/model-rollback.md``. Las filas se conservan.
+    ``docs/runbooks/model-rollback.md``. Las filas se conservan, y la que
+    estaba activa queda ``retirada`` (:func:`historial`).
     """
     with connect() as c:
+        for v, _, metricas in _leer_para_anotar(c, name):
+            _anotar_cambio(c, name, v, metricas, accion="retirada", por=por, motivo=motivo)
         cur = c.execute(
             "UPDATE model_versions SET is_active = 0 WHERE name = %s AND is_active = 1",
             (name,),
         )
         desactivadas = int(cur.rowcount or 0)
-    log.info("model_deactivated", name=name, versions=desactivadas)
+    log.info("model_deactivated", name=name, versions=desactivadas, por=por, motivo=motivo)
     return desactivadas
 
 

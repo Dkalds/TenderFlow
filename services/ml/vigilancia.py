@@ -1,0 +1,320 @@
+"""Cuándo se activa un modelo predictivo y cuándo se vuelve atrás: solo las reglas.
+
+``scheduler.jobs.ml_vigilancia`` las aplica al empezar cada scoring. Aquí no se
+activa nada: cada función contesta con el motivo, para que quede escrito.
+
+La realidad llega por dos caminos y a dos ritmos:
+
+- **Baja**: la adjudicación, en semanas. Error absoluto de la mediana.
+- **Retención**: quién se queda el contrato al renovarse, en **meses** (y hacen
+  falta :data:`MIN_PARES`). Brier. Hasta entonces solo hay señales tempranas: la
+  versión no se puede servir, o aprendió otra cosa (:func:`objetivo_distinto`).
+
+Para comparar sobre los mismos expedientes, el batch puntúa en sombra lo que
+habrían dicho el baseline y la versión anterior (:func:`version_anterior`).
+
+El drift de features (PSI) **no** revierte: dice que la entrada ha cambiado, no
+que otra versión lo haría mejor, y todas leen la misma entrada. Sigue avisando.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Collection, Sequence
+from datetime import date, timedelta
+from typing import TYPE_CHECKING
+
+from db.model_registry import (
+    VersionModelo,
+    anotar_vigilancia,
+    get_active,
+    historial,
+)
+from db.repositories.ml_dataset import ComparacionServida, MlDatasetRepository
+from db.repositories.predicciones import PrediccionesRepository
+from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from services.ml.retencion_labels import Desenlace
+
+log = get_logger(__name__)
+
+#: Versión con la que se guardan las predicciones del baseline.
+BASELINE = 0
+#: Desenlaces emparejados que hacen falta para juzgar a la versión activa.
+MIN_PARES = 100
+#: Errores estándar que tiene que superar el empeoramiento. Tres y no dos porque
+#: se mira cada noche: con dos, algún día saltaría por azar.
+ERRORES_ESTANDAR = 3.0
+#: Y además tiene que notarse: con miles de pares, una diferencia sin importancia
+#: también pasa de tres errores estándar.
+EMPEORAMIENTO_MINIMO = 0.05
+#: Diferencia de prevalencia a partir de la cual dos entrenamientos no aprendieron
+#: lo mismo. Entre v1 y v9 de retención osciló entre 0,11 y 0,19; al corregir la
+#: etiqueta pasó a 0,64.
+DISTANCIA_OBJETIVO = 0.20
+#: Una medición más vieja que esto no cuenta: el scoring lleva días sin medir.
+DIAS_VIGENCIA_MEDIDA = 7
+
+
+def _numero(valor: object) -> float | None:
+    return float(valor) if isinstance(valor, int | float) and not isinstance(valor, bool) else None
+
+
+# ── Señal temprana: aprendió otra cosa ───────────────────────────────────────
+
+
+def objetivo_distinto(version: VersionModelo, ultima: VersionModelo) -> str | None:
+    """Motivo si ``version`` aprendió un evento distinto del que se etiqueta hoy.
+
+    Se ve en la prevalencia: la última versión registrada, la activaran o no,
+    dice con qué frecuencia pasa hoy lo que se predice. Si la de ``version`` está
+    muy lejos, sus probabilidades son de otra cosa y ninguna métrica suya se
+    compara con las nuevas. Solo la registra ``retencion_model``.
+    """
+    m, u = version["metrics"], ultima["metrics"]
+    p, n = _numero(m.get("prevalencia")), _numero(m.get("n_valid"))
+    q, n_ultima = _numero(u.get("prevalencia")), _numero(u.get("n_valid"))
+    if p is None or q is None or not n or not n_ultima:
+        return None
+    error = math.sqrt(p * (1 - p) / n + q * (1 - q) / n_ultima)
+    if abs(p - q) <= max(DISTANCIA_OBJETIVO, ERRORES_ESTANDAR * error):
+        return None
+    return (
+        f"aprendió otro objetivo: prevalencia {p:.2f} en su validación y {q:.2f} en la de la "
+        f"v{ultima['version']}"
+    )
+
+
+# ── Activar ──────────────────────────────────────────────────────────────────
+
+#: Regla con la que se retira una versión que esta instalación no puede servir.
+NO_SERVIBLE = "auto:no_servible"
+
+
+def retirada(version: VersionModelo) -> bool:
+    """¿Se volvió atrás desde esta versión? No se reactiva sola.
+
+    Salvo si se retiró por no poder servirse: eso depende del código y no del
+    modelo. Con una migración pendiente, el scoring corre un commit anterior
+    (ADR-041) que puede no conocer las features de la activa.
+    """
+    apuntes = historial(version)
+    return (
+        bool(apuntes) and apuntes[-1]["accion"] == "retirada" and apuntes[-1]["por"] != NO_SERVIBLE
+    )
+
+
+def candidata(versiones: Sequence[VersionModelo]) -> VersionModelo | None:
+    """La más nueva de las que pasaron su gate y llegaron después de todo lo servido.
+
+    Solo cuentan las posteriores a la activa y a cualquier retirada. Así la
+    secuencia no puede oscilar: de una versión retirada solo se sale hacia una
+    entrenada más tarde.
+    """
+    suelo = max((v["version"] for v in versiones if v["is_active"] or retirada(v)), default=0)
+    aptas = [
+        v for v in versiones if v["version"] > suelo and v["metrics"].get("promocionable") is True
+    ]
+    return max(aptas, key=lambda v: v["version"], default=None)
+
+
+def motivo_para_no_activar(
+    version: VersionModelo, activa: VersionModelo | None, ultima: VersionModelo
+) -> str | None:
+    """``None`` si ``version`` puede sustituir a ``activa``; si no, por qué no.
+
+    El gate ya la comparó con el baseline. Falta que no sea peor que lo que se
+    sirve, y sin esa comparación **no** se activa: la v11 de baja se registró sin
+    ella porque no se pudo bajar el artefacto de la activa.
+    """
+    if motivo := objetivo_distinto(version, ultima):
+        return motivo
+    metricas = version["metrics"]
+    mejora = _numero(metricas.get("mejora_sobre_activa"))
+    if mejora is not None and mejora < 0:
+        return f"es peor que la v{metricas.get('version_activa')} (mejora {mejora})"
+    if activa is None:
+        return None
+    if mejora is not None:
+        if metricas.get("version_activa") == activa["version"]:
+            return None
+        return (
+            f"se comparó con la v{metricas.get('version_activa')} y la activa es la "
+            f"v{activa['version']}: se decide en el próximo entrenamiento"
+        )
+    return _peor_en_el_registro(version, activa, sin_comparar=metricas.get("comparacion_activa"))
+
+
+def _peor_en_el_registro(
+    version: VersionModelo, activa: VersionModelo, *, sin_comparar: object
+) -> str | None:
+    """Para versiones que no se compararon al entrenar: sus métricas registradas.
+
+    Solo valen si las dos se midieron en la misma ventana. Las muestras no son
+    idénticas, así que la ventaja tiene que superar la dispersión de la métrica.
+    """
+    m, a = version["metrics"], activa["metrics"]
+    pr_auc, pr_auc_activa = _numero(m.get("pr_auc")), _numero(a.get("pr_auc"))
+    ventana, ventana_activa = ((x.get("valid_desde"), x.get("valid_hasta")) for x in (m, a))
+    if pr_auc is None or pr_auc_activa is None or ventana != ventana_activa or None in ventana:
+        return f"sin comparar con la activa v{activa['version']}: {sin_comparar or 'no se midió'}"
+    dispersion = max(_numero(x.get("pr_auc_std_folds")) or 1.0 for x in (m, a))
+    if pr_auc - pr_auc_activa > dispersion:
+        return None
+    return (
+        f"PR-AUC {pr_auc} frente a {pr_auc_activa} de la activa v{activa['version']}: la "
+        f"ventaja no supera la dispersión ({dispersion})"
+    )
+
+
+# ── Volver atrás ─────────────────────────────────────────────────────────────
+
+
+def version_anterior(versiones: Sequence[VersionModelo]) -> VersionModelo | None:
+    """A cuál se volvería desde la activa: la más nueva de las anteriores que valga.
+
+    Tiene que haber pasado su gate, no estar retirada y predecir lo mismo que se
+    etiqueta hoy. ``None``: se vuelve al baseline.
+    """
+    activa = next((v for v in versiones if v["is_active"]), None)
+    if activa is None:
+        return None
+    ultima = max(versiones, key=lambda v: v["version"])
+    aptas = [
+        v
+        for v in versiones
+        if v["version"] < activa["version"]
+        and v["metrics"].get("promocionable") is True
+        and not retirada(v)
+        and objetivo_distinto(v, ultima) is None
+    ]
+    return max(aptas, key=lambda v: v["version"], default=None)
+
+
+def fijada_a_mano(version: VersionModelo) -> bool:
+    """¿La reactivó una persona después de que la automatización la retirara?
+
+    Esa decisión manda: se avisa, no se vuelve a retirar.
+    """
+    apuntes = historial(version)
+    return (
+        bool(apuntes)
+        and not apuntes[-1]["por"].startswith("auto:")
+        and any(a["accion"] == "retirada" and a["por"].startswith("auto:") for a in apuntes)
+    )
+
+
+def mejor_alternativa(
+    comparaciones: Collection[ComparacionServida],
+) -> ComparacionServida | None:
+    """La alternativa que habría acertado claramente más que la activa, o ``None``."""
+    claras = [
+        c
+        for c in comparaciones
+        if c["n"] >= MIN_PARES
+        and (peor := c["perdida_activa"] - c["perdida_alternativa"])
+        > ERRORES_ESTANDAR * c["error_estandar"]
+        and peor > EMPEORAMIENTO_MINIMO * c["perdida_alternativa"]
+    ]
+    return min(claras, key=lambda c: c["perdida_alternativa"], default=None)
+
+
+def medida_vigente(version: VersionModelo, *, hoy: date | None = None) -> list[ComparacionServida]:
+    """Las comparaciones que dejó el último scoring, si es reciente."""
+    medida = version["metrics"].get("vigilancia") or {}
+    desde = (hoy or date.today()) - timedelta(days=DIAS_VIGENCIA_MEDIDA)
+    if str(medida.get("en") or "") < desde.isoformat():
+        return []
+    return list(medida.get("comparaciones") or [])
+
+
+# ── Medir (lo hace el scoring) ───────────────────────────────────────────────
+
+
+def _guardar(
+    nombre: str, version: int, comparaciones: list[ComparacionServida]
+) -> dict[str, object]:
+    anotar_vigilancia(
+        nombre, version, {"en": date.today().isoformat(), "comparaciones": comparaciones}
+    )
+    log.info("ml_vigilancia_medida", modelo=nombre, version=version, comparaciones=comparaciones)
+    n = max((c["n"] for c in comparaciones), default=0)
+    peor = mejor_alternativa(comparaciones)
+    return {
+        "status": "sin_datos" if n < MIN_PARES else "warn" if peor else "ok",
+        "version": version,
+        "n": n,
+    }
+
+
+def medir_baja() -> dict[str, object]:
+    """Compara la versión de baja activa con sus alternativas sobre lo ya adjudicado.
+
+    Fail-open, como el resto de monitores: medir no puede tumbar el scoring.
+    """
+    from services.ml.baja_model import MODEL_NAME
+
+    try:
+        activa = get_active(MODEL_NAME)
+        if activa is None:
+            return {"status": "sin_modelo_activo"}
+        version = activa["version"]
+        return _guardar(
+            MODEL_NAME, version, MlDatasetRepository().comparacion_baja_servida(version)
+        )
+    except Exception as exc:
+        log.warning("ml_vigilancia_baja_failed", error=str(exc))
+        return {"status": "error", "error": str(exc)}
+
+
+def comparar_retencion(version: int, desenlaces: Collection[Desenlace]) -> list[ComparacionServida]:
+    """La versión de retención activa frente a sus alternativas, por Brier.
+
+    De cada contrato cuenta lo que se predijo **antes** de adjudicarse su
+    sucesora, y solo los que predijeron las dos partes. Varios contratos pueden
+    compartir sucesora, así que el error estándar sale algo corto: parte del
+    margen de :data:`ERRORES_ESTANDAR` es para eso.
+    """
+    reales = {(d.licitacion_id, d.empresa_id): d for d in desenlaces}
+    predicho: dict[int, dict[tuple[str, int], float]] = {}
+    for fila in PrediccionesRepository().historico_retencion(sorted({lic for lic, _ in reales})):
+        clave = (fila["licitacion_id"], fila["empresa_id"])
+        d = reales.get(clave)
+        if d is not None and fila["computed_at"][:10] < d.fecha_sucesor:
+            predicho.setdefault(fila["model_version"], {})[clave] = fila["prob_retencion"]
+    servida = predicho.get(version, {})
+    salida: list[ComparacionServida] = []
+    for alternativa in sorted(v for v in predicho if v < version):
+        otra = predicho[alternativa]
+        pares = [
+            ((servida[c] - reales[c].label) ** 2, (otra[c] - reales[c].label) ** 2)
+            for c in servida.keys() & otra.keys()
+        ]
+        n = len(pares)
+        if n < 2:
+            continue
+        diferencias = [a - b for a, b in pares]
+        media = sum(diferencias) / n
+        varianza = sum((x - media) ** 2 for x in diferencias) / (n - 1)
+        salida.append(
+            ComparacionServida(
+                alternativa=alternativa,
+                n=n,
+                perdida_activa=sum(a for a, _ in pares) / n,
+                perdida_alternativa=sum(b for _, b in pares) / n,
+                error_estandar=math.sqrt(varianza / n),
+            )
+        )
+    return salida
+
+
+def medir_retencion(version: int, desenlaces: Collection[Desenlace]) -> dict[str, object]:
+    """Lo mismo que :func:`medir_baja`, con los desenlaces que el batch ya emparejó."""
+    from services.ml.retencion_model import MODEL_NAME
+
+    try:
+        return _guardar(MODEL_NAME, version, comparar_retencion(version, desenlaces))
+    except Exception as exc:
+        log.warning("ml_vigilancia_retencion_failed", error=str(exc))
+        return {"status": "error", "error": str(exc)}

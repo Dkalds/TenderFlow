@@ -503,7 +503,9 @@ def _activar(releases, *, versiones=None, version: int = 3):
     llamadas: list[str] = []
     esperas: list[float] = []
 
-    def _activate(_name, _version):
+    def _activate(_name, _version, *, por, motivo):
+        assert por == "auto:gate_superado"
+        assert motivo
         llamadas.append("activar")
         return True
 

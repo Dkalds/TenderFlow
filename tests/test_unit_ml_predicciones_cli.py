@@ -477,8 +477,8 @@ def test_resumen_markdown_tolera_monitores_sin_cifras():
 
 def test_resumen_markdown_de_un_resumen_vacio():
     filas = _filas_tabla(ml_job.resumen_markdown({}))
-    # Cabecera + las nueve fases, todas sin dato.
-    assert len(filas) == 10
+    # Cabecera + las doce fases, todas sin dato.
+    assert len(filas) == 13
 
 
 def test_resumen_markdown_marca_la_purga_que_fallo():
@@ -580,6 +580,8 @@ def fases(monkeypatch):
         return MagicMock(side_effect=ejecutar)
 
     mocks = {
+        "modelos": fase("modelos", {"status": "ok", "baja_model": "sin_cambios: al día"}),
+        "vigilancia": fase("vigilancia", {"status": "ok", "version": 8, "n": 439}),
         "corte": fase("corte", _CORTE_VIVAS),
         "features": fase("features", filas),
         "baja": fase(
@@ -597,6 +599,8 @@ def fases(monkeypatch):
         "sin_adjudicar": fase("sin_adjudicar", {"status": "ok", "borradas": 2}),
         "precalculo": fase("precalculo", {"n_metricas": 40, "elapsed_ms": 900}),
     }
+    monkeypatch.setattr("scheduler.jobs.ml_vigilancia.revisar_modelos", mocks["modelos"])
+    monkeypatch.setattr("services.ml.vigilancia.medir_baja", mocks["vigilancia"])
     monkeypatch.setattr("scheduler.kpi_precompute.run_kpi_precompute", mocks["precalculo"])
     monkeypatch.setattr("services.ml.features.corte_abiertas_vivas", mocks["corte"])
     monkeypatch.setattr("services.ml.features.features_licitaciones_abiertas", mocks["features"])
@@ -641,6 +645,8 @@ def test_run_scoring_purga_despues_de_escribir_con_el_corte_del_inicio(fases):
     resumen = ml_job.run_scoring()
     assert orden == [
         "corte",
+        # Antes de puntuar: lo que se active o se retire se sirve en esta pasada.
+        "modelos",
         "features",
         "baja",
         "por_lote",
@@ -648,6 +654,7 @@ def test_run_scoring_purga_despues_de_escribir_con_el_corte_del_inicio(fases):
         "drift",
         "calibracion",
         "sombra",
+        "vigilancia",
         "cerradas",
         "sin_adjudicar",
         "precalculo",
@@ -684,16 +691,18 @@ def test_run_scoring_cronometra_cada_fase_con_un_decimal(fases, monkeypatch):
     monkeypatch.setattr(ml_job, "time", _Reloj())
     resumen = ml_job.run_scoring()
     fases_esperadas = (
+        "modelos",
         "baja",
         "baja_por_lote",
         "retencion",
         "drift",
         "calibracion",
         "sombra",
+        "vigilancia",
         "purga",
         "precalculo",
     )
-    assert resumen["duraciones_s"] == {**dict.fromkeys(fases_esperadas, 0.3), "total": 5.8}
+    assert resumen["duraciones_s"] == {**dict.fromkeys(fases_esperadas, 0.3), "total": 7.1}
 
 
 def test_cronometrar_anota_la_fase_aunque_el_bloque_lance():

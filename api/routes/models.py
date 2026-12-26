@@ -68,7 +68,7 @@ def list_model_versions(
 def activate_model_version(
     name: str,
     version: int,
-    _ctx: Principal = Depends(require_admin),
+    ctx: Principal = Depends(require_admin),
 ) -> ModelActivated:
     """Activa la ``version`` indicada. Requiere ser administrador.
 
@@ -82,7 +82,7 @@ def activate_model_version(
     ``is_active`` quedaba solo en la BD y el proceso seguía sirviendo el modelo
     anterior hasta reiniciar, así que el rollback no surtía efecto.
     """
-    ok = activate_version(name, version)
+    ok = activate_version(name, version, por=f"user:{ctx['user_id']}")
     if not ok:
         raise HTTPException(status_code=404, detail=f"Versión {version} no existe para '{name}'")
 

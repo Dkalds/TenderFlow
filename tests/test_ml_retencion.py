@@ -380,6 +380,22 @@ def test_entrenar_y_puntuar_retencion(db, monkeypatch, tmp_path):
     assert fila[0] + fila[1] == pytest.approx(1.0)
     assert fila[2] == 1
 
+    # Lo que habría dicho el baseline queda anotado junto a lo servido: es contra
+    # lo que se juzga a la activa cuando se renueve el contrato.
+    with connect() as c:
+        anotadas = c.execute(
+            "SELECT model_version FROM predicciones_retencion_historico "
+            "WHERE licitacion_id = 'FUTURO' ORDER BY model_version"
+        ).fetchall()
+    assert [f[0] for f in anotadas] == [0, 1]
+    assert stats["vigilancia"]["status"] == "sin_datos"
+
+    # Un reentrenamiento se compara con la receta activa sobre los mismos pares.
+    segundo = entrenar(model_path=tmp_path / "ret2.pkl")
+    assert segundo["activado"] is False
+    assert (segundo["version_activa"], segundo["mejora_sobre_activa"]) == (1, 0.0)
+    assert segundo["pr_auc_activa"] == segundo["pr_auc"]
+
     # Idempotencia del batch
     stats2 = score_predicciones_retencion()
     assert stats2["filas"] == stats["filas"]

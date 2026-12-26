@@ -6,8 +6,9 @@
   ya nadie va a refrescar: expedientes cerrados hace tiempo y abiertas muertas
   sin adjudicar.
 - ``run_retrain``: re-entrenamiento mensual; registra la versión nueva en
-  ``model_versions`` SIN activar (salvo ``ML_PRED_AUTO_ACTIVATE`` y criterios
-  del RFC cumplidos). La activación es decisión humana vía model_registry.
+  ``model_versions`` SIN activar. Activa o retira versiones
+  ``scheduler.jobs.ml_vigilancia``, con el artefacto ya publicado; a mano,
+  :func:`activar_predictivo`.
 
 :func:`main` es el CLI que ejecutan ``.github/workflows/ml-scoring.yml`` y
 ``ml-entrenar.yml`` (modelo ``predictivos``); sus subcomandos están descritos en la sección CLI.
@@ -27,6 +28,8 @@ from observability.logging import get_logger
 from shared.dates import instante_utc as _instante_utc
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from db.repositories.predicciones import PrediccionesRepository
 
 log = get_logger(__name__)
@@ -111,7 +114,9 @@ def _cronometrar(duraciones: dict[str, float], fase: str) -> Iterator[None]:
 
 
 def run_scoring() -> dict[str, Any]:
-    """Batch diario: baja, baja por lote, retención, monitores, purgas y precálculo.
+    """Batch diario: modelos, baja, baja por lote, retención, monitores, purgas y precálculo.
+
+    Empieza por revisar qué versión se sirve (``scheduler.jobs.ml_vigilancia``).
 
     Las features de las licitaciones abiertas se construyen **una vez** y las
     comparten el batch de baja y el monitor de drift. El drift las recalculaba
@@ -122,10 +127,12 @@ def run_scoring() -> dict[str, Any]:
     el siguiente acercamiento al timeout en el resumen del job, antes de que
     lo toque. ``baja`` incluye construir las features.
     """
+    from scheduler.jobs.ml_vigilancia import revisar_modelos
     from services.ml.calibration import calibracion_sombra, comprobar_calibracion_baja
     from services.ml.drift import comprobar_drift_baja
     from services.ml.features import corte_abiertas_vivas, features_licitaciones_abiertas
     from services.ml.scoring import score_predicciones_baja, score_predicciones_retencion
+    from services.ml.vigilancia import medir_baja
 
     inicio = time.monotonic()
     duraciones: dict[str, float] = {}
@@ -133,6 +140,9 @@ def run_scoring() -> dict[str, Any]:
     # purgar_predicciones_sin_adjudicar.
     corte_vivas = corte_abiertas_vivas()
 
+    # Antes de puntuar: lo que se active o se retire se sirve en esta pasada.
+    with _cronometrar(duraciones, "modelos"):
+        modelos = revisar_modelos()
     with _cronometrar(duraciones, "baja"):
         filas = features_licitaciones_abiertas()
         baja = score_predicciones_baja(filas=filas)
@@ -149,6 +159,9 @@ def run_scoring() -> dict[str, Any]:
         calibracion = comprobar_calibracion_baja()
     with _cronometrar(duraciones, "sombra"):
         sombra = calibracion_sombra(baja.get("sombra"))
+    # Lo lee la revisión de la pasada siguiente.
+    with _cronometrar(duraciones, "vigilancia"):
+        vigilancia = medir_baja()
     # Después de escribir, nunca antes: si el batch se cae a mitad, lo último
     # que conviene es haber borrado ya filas que iba a refrescar.
     with _cronometrar(duraciones, "purga"):
@@ -160,6 +173,7 @@ def run_scoring() -> dict[str, Any]:
         precalculo = _rehacer_precalculo()
     duraciones["total"] = round(time.monotonic() - inicio, 1)
     return {
+        "modelos": modelos,
         "baja": baja,
         "baja_por_lote": baja_por_lote,
         "retencion": retencion,
@@ -168,6 +182,8 @@ def run_scoring() -> dict[str, Any]:
         # La mide el propio scoring de retención; ver score_predicciones_retencion.
         "calibracion_retencion": retencion.get("calibracion"),
         "sombra": sombra,
+        "vigilancia": vigilancia,
+        "vigilancia_retencion": retencion.get("vigilancia"),
         "purga": purga,
         "precalculo": precalculo,
         "duraciones_s": duraciones,
@@ -242,12 +258,13 @@ def run_retrain() -> dict[str, Any]:
 # - `verify`: lee `ML_VERIFY_COMPUTED_AT` y `ML_VERIFY_FILAS` (los outputs de
 #   `scoring`) y comprueba que esas filas están en la BD.
 # - `retrain` (ml-entrenar.yml (modelo predictivos)): escribe `artefactos` en $GITHUB_OUTPUT.
+# - `revisar` (ídem, tras subirlos): activa o retira versiones. Sale con 1 si falla.
 #
 # Todos cierran el pool Postgres al salir (`main`).
 
 _USO = (
     "python -m scheduler.jobs.ml_predicciones "
-    "[scoring|verify|retrain|debe-correr|activar <modelo>:<version> [--aplicar]]"
+    "[scoring|verify|retrain|revisar|debe-correr|activar <modelo>:<version> [--aplicar]]"
 )
 
 #: Modelos que se activan por :func:`activar_predictivo`. El clasificador SAP
@@ -503,6 +520,7 @@ def _salidas_scoring(baja: dict[str, Any]) -> dict[str, str]:
 
 # Filas del resumen del job, en el orden en que corren las fases.
 _FASES_RESUMEN: tuple[tuple[str, str], ...] = (
+    ("modelos", "Versiones servidas"),
     ("baja", "Baja (agregada)"),
     ("baja_por_lote", "Baja por lote"),
     ("retencion", "Retención"),
@@ -510,6 +528,8 @@ _FASES_RESUMEN: tuple[tuple[str, str], ...] = (
     ("calibracion", "Calibración"),
     ("calibracion_retencion", "Calibración de retención"),
     ("sombra", "Candidato en sombra"),
+    ("vigilancia", "Baja activa frente a las demás"),
+    ("vigilancia_retencion", "Retención activa frente a las demás"),
     ("purga", "Purgas"),
     ("precalculo", "Precálculo"),
 )
@@ -517,6 +537,9 @@ _FASES_RESUMEN: tuple[tuple[str, str], ...] = (
 # Cifras de cada fase que se pintan si vienen: ``(clave, plantilla)``. Solo se
 # omiten las ausentes o nulas; un 0 es una cifra.
 _CAMPOS_RESUMEN: dict[str, tuple[tuple[str, str], ...]] = {
+    "modelos": (("baja_model", "baja {}"), ("retencion_model", "retención {}")),
+    "vigilancia": (("version", "v{}"), ("n", "n {}")),
+    "vigilancia_retencion": (("version", "v{}"), ("n", "n {}")),
     "baja": (
         ("filas", "{} filas"),
         ("serving", "serving {}"),
@@ -873,9 +896,8 @@ def run_retrain_cli() -> int:
     siempre). Aquí un fallo al escribir el output sí se propaga: sin él no se
     sube nada.
 
-    La activación de la versión nueva sigue siendo decisión humana salvo
-    ``ML_PRED_AUTO_ACTIVATE``: :func:`activar_predictivo`, que lanza
-    ``operaciones-datos.yml`` (operación ``activar-predictivo``).
+    No activa nada: el artefacto aún no está publicado. Lo hace :func:`revisar_cli`,
+    después de la subida.
     """
     from pathlib import Path
 
@@ -918,7 +940,42 @@ class ActivacionRechazada(RuntimeError):
     """La versión no se puede activar; el mensaje dice por qué, con su número."""
 
 
-def activar_predictivo(nombre: str, version: int, *, aplicar: bool) -> dict[str, object]:
+class ArtefactoNoResuelto(ActivacionRechazada):
+    """No se encontró el artefacto registrado. Puede ser un fallo de red."""
+
+
+def cargar_version(nombre: str, version: int) -> Path:
+    """Comprueba que la versión se puede servir y devuelve su artefacto.
+
+    El fichero tiene el sha256 registrado, esta instalación lo sabe leer y, en
+    baja, su layout de features es el del código actual. Lanza
+    :class:`ArtefactoNoResuelto` si no se encuentra y :class:`ActivacionRechazada`
+    si se encuentra y no sirve.
+    """
+    from services.ml.baja_model import BajaModel, FeatureSchemaMismatch
+    from services.ml.model_artifacts import ModelArtifactError, resolve_version_artifact
+    from services.ml.retencion_model import RetencionModel
+    from shared.model_integrity import ArtefactoIncompatible
+
+    try:
+        artefacto = resolve_version_artifact(nombre, version)
+    except ModelArtifactError as exc:
+        raise ArtefactoNoResuelto(f"artefacto de {nombre} v{version}: {exc}") from exc
+    if artefacto is None:
+        raise ArtefactoNoResuelto(f"el artefacto de {nombre} v{version} no se puede resolver")
+    try:
+        if nombre == "retencion_model":
+            RetencionModel.load(artefacto)
+        else:
+            BajaModel.load(artefacto, por_lote=nombre == "baja_model_lote").verificar_features()
+    except (FeatureSchemaMismatch, ArtefactoIncompatible) as exc:
+        raise ActivacionRechazada(str(exc)) from exc
+    return artefacto
+
+
+def activar_predictivo(
+    nombre: str, version: int, *, aplicar: bool, por: str = "manual", motivo: str = ""
+) -> dict[str, object]:
     """Comprueba que ``nombre`` v``version`` se puede servir y, con ``aplicar``, la activa.
 
     Hasta 2026-11 activar un predictivo exigía escribir en ``model_versions``
@@ -930,15 +987,20 @@ def activar_predictivo(nombre: str, version: int, *, aplicar: bool) -> dict[str,
        (``promotion_reason`` en sus métricas). No hay forma de saltarse el
        gate desde aquí: una activación fuera de criterio sigue siendo
        ``db.model_registry.activate_version`` a mano, y queda a la vista.
-    2. Su artefacto se resuelve y coincide con el sha256 registrado
-       (:func:`services.ml.model_artifacts.resolve_version_artifact`).
-    3. Se carga, y en baja su layout de features es el del código actual: lo
-       que ``score_predicciones_baja`` degradaría a baseline no se activa.
+    2. La Release publica un artefacto con el sha256 registrado, la misma
+       condición que el clasificador SAP
+       (:func:`scheduler.jobs.ml_training_run.verificar_publicacion`).
+    3. Se resuelve, se carga, y en baja su layout de features es el del código
+       actual (:func:`cargar_version`): lo que ``score_predicciones_baja``
+       degradaría a baseline no se activa.
 
-    Sin ``aplicar`` solo comprueba. Lanza :class:`ActivacionRechazada`.
+    La usan la operación manual y la revisión automática
+    (``scheduler.jobs.ml_vigilancia``), que además decide **cuál** y firma con
+    ``por`` y ``motivo``. Sin ``aplicar`` solo comprueba. Lanza
+    :class:`ActivacionRechazada`.
     """
     from db.model_registry import activate_version, get_active, list_versions
-    from services.ml.model_artifacts import ModelArtifactError, resolve_version_artifact
+    from scheduler.jobs.ml_training_run import verificar_publicacion
 
     if nombre not in MODELOS_PREDICTIVOS:
         raise ActivacionRechazada(f"modelo desconocido: {nombre} (uno de {MODELOS_PREDICTIVOS})")
@@ -950,26 +1012,17 @@ def activar_predictivo(nombre: str, version: int, *, aplicar: bool) -> dict[str,
     if metricas.get("promocionable") is not True:
         raise ActivacionRechazada(f"{nombre} v{version} no pasó el gate: {razon}")
 
-    try:
-        artefacto = resolve_version_artifact(nombre, version)
-    except ModelArtifactError as exc:
-        raise ActivacionRechazada(f"artefacto de {nombre} v{version}: {exc}") from exc
-    if artefacto is None:
-        raise ActivacionRechazada(f"el artefacto de {nombre} v{version} no se puede resolver")
-    from services.ml.baja_model import BajaModel, FeatureSchemaMismatch
-    from services.ml.retencion_model import RetencionModel
-    from shared.model_integrity import ArtefactoIncompatible
-
-    try:
-        if nombre == "retencion_model":
-            RetencionModel.load(artefacto)
-        else:
-            BajaModel.load(artefacto, por_lote=nombre == "baja_model_lote").verificar_features()
-    except (FeatureSchemaMismatch, ArtefactoIncompatible) as exc:
-        raise ActivacionRechazada(str(exc)) from exc
+    publicado = verificar_publicacion(fila)
+    if publicado.estado != "ok":
+        raise ActivacionRechazada(
+            f"la Release no publica el artefacto de {nombre} v{version} ({publicado.estado}; "
+            f"asset {publicado.asset}, registrado {publicado.registrado}, publicado "
+            f"{publicado.publicado})"
+        )
+    artefacto = cargar_version(nombre, version)
 
     anterior = get_active(nombre)
-    if aplicar and not activate_version(nombre, version):
+    if aplicar and not activate_version(nombre, version, por=por, motivo=motivo or razon):
         raise ActivacionRechazada(f"{nombre} v{version} desapareció del registro al activar")
     return {
         "modelo": nombre,
@@ -1021,6 +1074,24 @@ def activar_cli(args: list[str]) -> int:
     return codigo
 
 
+def revisar_cli() -> int:
+    """``revisar``: activa o retira versiones según lo publicado y lo medido.
+
+    Lo llama ``ml-entrenar.yml`` después de subir los artefactos. El scoring
+    diario hace la misma revisión antes de puntuar, así que si esto falla lo
+    recoge la pasada siguiente.
+    """
+    from db.database import init_db
+    from scheduler.jobs.ml_vigilancia import revisar_modelos
+
+    init_db()
+    resultado = revisar_modelos()
+    _escribir_step_summary(
+        "\n".join(["## Versiones servidas", "", *(f"- `{k}`: {v}" for k, v in resultado.items())])
+    )
+    return 1 if resultado["status"] == "error" else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Despacha el subcomando y cierra el pool Postgres pase lo que pase.
 
@@ -1038,6 +1109,7 @@ def main(argv: list[str] | None = None) -> int:
         "retrain": run_retrain_cli,
         "debe-correr": debe_correr_cli,
         "activar": lambda: activar_cli(args[1:]),
+        "revisar": revisar_cli,
     }
     ejecutar = subcomandos.get(cmd)
     if ejecutar is None:
