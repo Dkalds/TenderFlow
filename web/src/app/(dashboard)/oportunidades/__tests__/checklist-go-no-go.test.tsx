@@ -386,8 +386,8 @@ describe("checklist go/no-go — familias de las que la ficha no sacó nada", ()
 });
 
 describe("checklist go/no-go — solvencia de la publicación oficial (v148)", () => {
-  /** Sin ficha del pliego, con la solvencia económica que publica PLACSP. */
-  function soloOficial(): GoNoGoChecklist {
+  /** Sin ficha del pliego, con la solvencia económica de la publicación oficial. */
+  function soloOficial(fuente: "placsp" | "pscp" = "placsp"): GoNoGoChecklist {
     const base = checklist();
     const [certificaciones, , tecnica, equipo] = base.familias ?? [];
     return checklist({
@@ -403,7 +403,7 @@ describe("checklist go/no-go — solvencia de la publicación oficial (v148)", (
           etiqueta: "Solvencia económica",
           veredicto: "cumple",
           sin_hechos: false,
-          fuente: "placsp",
+          fuente,
           items: [
             {
               familia: "economic_solvency",
@@ -413,7 +413,7 @@ describe("checklist go/no-go — solvencia de la publicación oficial (v148)", (
                 "El mejor ejercicio declarado (1.200.000 € en 2025) alcanza el umbral de 1.000.000 € que fija la publicación oficial.",
               evidencia: [],
               dato_organizacion: "1.200.000 € en 2025",
-              fuente: "placsp",
+              fuente,
             },
           ],
         },
@@ -438,14 +438,17 @@ describe("checklist go/no-go — solvencia de la publicación oficial (v148)", (
     expect(screen.getByText(/Esto no decide el Go\/No-Go: lo propone/)).toBeInTheDocument();
   });
 
-  it("un «cumple» de la publicación oficial no se degrada por no tener cita del pliego", async () => {
-    renderChecklist(soloOficial());
+  it.each([
+    ["placsp", "PLACSP"],
+    ["pscp", "PSCP"],
+  ] as const)("un «cumple» de la publicación oficial (%s) no se degrada por no tener cita del pliego", async (fuente, nombre) => {
+    renderChecklist(soloOficial(fuente));
 
     const cabecera = (await screen.findByText("Solvencia económica")).closest("summary");
     expect(cabecera).toHaveTextContent("Cumple");
-    expect(cabecera).toHaveTextContent("Publicación oficial (PLACSP)");
+    expect(cabecera).toHaveTextContent(`Publicación oficial (${nombre})`);
     expect(screen.queryByText(/sin ninguna cita del pliego que lo respalde/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Requisito de la publicación oficial en PLACSP/)).toBeInTheDocument();
+    expect(screen.getByText(`Requisito de la publicación oficial en ${nombre}`, { exact: false })).toBeInTheDocument();
   });
 
   it("declara la fecha de la publicación oficial evaluada", async () => {

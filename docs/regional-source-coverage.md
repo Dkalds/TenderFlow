@@ -223,6 +223,35 @@ Medido ese día con los 291 avisos vigentes: 237 traen criterios (206 con
 porcentaje), 207 solvencia, 12 garantía y 49 varios lotes. Los 54 sin criterios
 no los publican en el aviso.
 
+## Criterios, solvencia y lotes de la PSCP (desde el 2026-12-26)
+
+El dataset de Socrata no los da; la ficha JSON que ya se pide para los pliegos,
+sí. `scraper.pscp_anuncio.leer_anuncio` los lee de la fase del anuncio, sin otra
+petición, y `completar_documentos_pscp` los guarda en las mismas tablas que
+PLACSP y TED (`CondicionesOficiales.fuente = "pscp"`).
+
+- **Del dataset** salen además `procediment` y `tipus_tramitacio`, traducidos a
+  su código CODICE, `denominacio` como descripción y `durada_contracte` como
+  duración o fechas. El dataset trae una fila por lote y la licitación guarda una
+  sola duración, así que con lotes no se guarda ninguna.
+- **Se reescriben solo cuando faltan o la fuente cambió la fila**
+  (`condiciones_al_dia`): su fecha de lectura entra en el sellado del go/no-go.
+- **La solvencia de la PSCP no siempre trae el umbral.** Muchos órganos escriben
+  «consultar PCAP». El checklist de go/no-go la usa si trae cifra o si el pliego
+  no da nada de esa familia; si no, sigue con la ficha del pliego y su cita.
+- **El importe de un lote** es su presupuesto de licitación sin IVA. Los textos se
+  guardan en catalán, como los publica el órgano.
+- **El atraso** (expedientes cerrados antes de esa fecha) lo leen dos pases que
+  lanza el propietario: `python -m scripts.backfill_documentos_pscp --aplicar`
+  para las condiciones y `python -m scraper.connectors.pscp --desde 2000-01-01
+  --solo-cpv 72` para los campos del dataset, solo de las filas con ese CPV: sin
+  filtro recorre el dataset entero, más de 2 h. Las convocatorias vigentes no los
+  necesitan para las condiciones: entran en la pasada diaria.
+
+Medido el 2026-12-25 con 66 fichas reales: 59 traen criterios (50 con el peso del
+precio), 59 solvencia (16 con el volumen de negocios cifrado), 55 garantía y 9
+varios lotes.
+
 ## El RSS de Euskadi (medido el 2026-12-01)
 
 Hasta esa fecha no ingirió ni una fila: el conector solo reconocía ids `?N=` o

@@ -1,0 +1,282 @@
+{
+  "fase": 1000040,
+  "dades": {
+    "publicacio": {
+      "teLots": true,
+      "dadesBasiquesPublicacio": {
+        "codiExpedient": "EMO-2027-25",
+        "denominacio": {
+          "text": "2.6.11 Planificació, organització i exec. Premis iFest 2027"
+        },
+        "procedimentAdjudicacio": {
+          "id": 419,
+          "text": "Obert simplificat"
+        }
+      },
+      "dadesPublicacioLot": [
+        {
+          "numeroLot": "1",
+          "titol": "Premi d'acceleració categoria júnior ",
+          "descripcio": {
+            "text": "Premi d'acceleració categoria júnior "
+          },
+          "cpvPrincipal": {
+            "codi": "72224000-1",
+            "text": "Serveis d'assessorament en gestió de projectes"
+          },
+          "pressupostLicitacio": 16025.28,
+          "valorEstimat": 16025.28,
+          "criterisAdjudicacio": [
+            {
+              "index": 2,
+              "tipusCriteri": null,
+              "descripcioCriteri": null,
+              "tipusAvaluacio": null,
+              "criteri": {
+                "id": 1008427,
+                "text": "Preu"
+              },
+              "ponderacio": 75,
+              "observacions": null,
+              "desglossament": [
+                {
+                  "tipusCriteri": {
+                    "id": 1008359,
+                    "text": "Preu"
+                  },
+                  "puntuacio": 75,
+                  "descripcioCriteri": null,
+                  "identificador": "1022525655151928"
+                }
+              ]
+            },
+            {
+              "index": 1,
+              "tipusCriteri": null,
+              "descripcioCriteri": null,
+              "tipusAvaluacio": null,
+              "criteri": {
+                "id": 1008428,
+                "text": "Resta de criteris de valoració automàtica"
+              },
+              "ponderacio": 0,
+              "observacions": null,
+              "desglossament": []
+            },
+            {
+              "index": 0,
+              "tipusCriteri": null,
+              "descripcioCriteri": null,
+              "tipusAvaluacio": null,
+              "criteri": {
+                "id": 1008429,
+                "text": "Criteris de valoració sotmesos a judici de valor"
+              },
+              "ponderacio": 25,
+              "observacions": {
+                "text": "Veure PCAP"
+              },
+              "desglossament": [
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 20,
+                  "descripcioCriteri": {
+                    "text": "Oferta"
+                  },
+                  "identificador": "1022525655145160"
+                },
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 5,
+                  "descripcioCriteri": {
+                    "text": "Millores"
+                  },
+                  "identificador": "1022525655146762"
+                }
+              ]
+            }
+          ],
+          "garantiaDefinitiva": true,
+          "percentatgeGarantiaDefinitiva": 5,
+          "importGarantiaDefinitiva": null,
+          "garantiaComplementaria": false,
+          "percentatgeGarantiaComplementaria": null,
+          "garantiaProvisional": false,
+          "solvenciesEconomiques": [
+            {
+              "lotId": 1195667,
+              "criteriSolvencia": {
+                "id": 1008218,
+                "text": "Volum anual de negocis"
+              },
+              "valorMinimExigit": {
+                "text": "19390.59"
+              },
+              "mitjaAcreditacio": {
+                "id": 1008227,
+                "text": "Declaració responsable del volum de negocis global de l’empresa"
+              },
+              "ponderacio": null,
+              "descripcioCriteriSolvencia": null,
+              "descripcioMitjaAcreditacio": null
+            }
+          ],
+          "solvenciesTecniques": [
+            {
+              "lotId": 1195667,
+              "criteriSolvencia": {
+                "id": 1008242,
+                "text": "Relació serveis o treballs efectuats de la mateixa naturalesa en el curs de com a màxim els últims tres anys"
+              },
+              "valorMinimExigit": {
+                "text": "19390.59"
+              },
+              "mitjaAcreditacio": null,
+              "ponderacio": null,
+              "descripcioCriteriSolvencia": null,
+              "descripcioMitjaAcreditacio": null
+            }
+          ],
+          "classificacionsEmpresarials": []
+        },
+        {
+          "numeroLot": "2",
+          "titol": "Premi d'acceleració categoria sènior",
+          "descripcio": {
+            "text": "Premi d'acceleració categoria sènior"
+          },
+          "cpvPrincipal": {
+            "codi": "72224000-1",
+            "text": "Serveis d'assessorament en gestió de projectes"
+          },
+          "pressupostLicitacio": 25646.72,
+          "valorEstimat": 25646.72,
+          "criterisAdjudicacio": [
+            {
+              "index": 0,
+              "tipusCriteri": null,
+              "descripcioCriteri": null,
+              "tipusAvaluacio": null,
+              "criteri": {
+                "id": 1008427,
+                "text": "Preu"
+              },
+              "ponderacio": 75,
+              "observacions": null,
+              "desglossament": [
+                {
+                  "tipusCriteri": {
+                    "id": 1008359,
+                    "text": "Preu"
+                  },
+                  "puntuacio": 75,
+                  "descripcioCriteri": null,
+                  "identificador": "1022525655211433"
+                }
+              ]
+            },
+            {
+              "index": 1,
+              "tipusCriteri": null,
+              "descripcioCriteri": null,
+              "tipusAvaluacio": null,
+              "criteri": {
+                "id": 1008428,
+                "text": "Resta de criteris de valoració automàtica"
+              },
+              "ponderacio": 0,
+              "observacions": null,
+              "desglossament": []
+            },
+            {
+              "index": 2,
+              "tipusCriteri": null,
+              "descripcioCriteri": null,
+              "tipusAvaluacio": null,
+              "criteri": {
+                "id": 1008429,
+                "text": "Criteris de valoració sotmesos a judici de valor"
+              },
+              "ponderacio": 25,
+              "observacions": {
+                "text": "Veure PCAP"
+              },
+              "desglossament": [
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 20,
+                  "descripcioCriteri": {
+                    "text": "Oferta tècnica"
+                  },
+                  "identificador": "1022525655216000"
+                },
+                {
+                  "tipusCriteri": {
+                    "id": 1008373,
+                    "text": "Altres criteris qualitatius"
+                  },
+                  "puntuacio": 5,
+                  "descripcioCriteri": {
+                    "text": "Millores"
+                  },
+                  "identificador": "1022525655216312"
+                }
+              ]
+            }
+          ],
+          "garantiaDefinitiva": true,
+          "percentatgeGarantiaDefinitiva": 5,
+          "importGarantiaDefinitiva": null,
+          "garantiaComplementaria": false,
+          "percentatgeGarantiaComplementaria": null,
+          "garantiaProvisional": false,
+          "solvenciesEconomiques": [
+            {
+              "lotId": 1195668,
+              "criteriSolvencia": {
+                "id": 1008218,
+                "text": "Volum anual de negocis"
+              },
+              "valorMinimExigit": {
+                "text": "31032.53"
+              },
+              "mitjaAcreditacio": {
+                "id": 1008227,
+                "text": "Declaració responsable del volum de negocis global de l’empresa"
+              },
+              "ponderacio": null,
+              "descripcioCriteriSolvencia": null,
+              "descripcioMitjaAcreditacio": null
+            }
+          ],
+          "solvenciesTecniques": [
+            {
+              "lotId": 1195668,
+              "criteriSolvencia": {
+                "id": 1008242,
+                "text": "Relació serveis o treballs efectuats de la mateixa naturalesa en el curs de com a màxim els últims tres anys"
+              },
+              "valorMinimExigit": {
+                "text": "31032.53"
+              },
+              "mitjaAcreditacio": null,
+              "ponderacio": null,
+              "descripcioCriteriSolvencia": null,
+              "descripcioMitjaAcreditacio": null
+            }
+          ],
+          "classificacionsEmpresarials": []
+        }
+      ]
+    }
+  }
+}

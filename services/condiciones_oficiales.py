@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
 from observability.logging import get_logger
@@ -339,9 +339,10 @@ def construir_condiciones(licitacion_id: str, datos: Mapping[str, Any]) -> Condi
     ordenados = [ambitos[clave] for clave in sorted(ambitos, key=_clave_lote)]
     valor_estimado = datos.get("valor_estimado")
     aviso_ted: str | None = datos.get("aviso_ted")
+    propia: Literal["placsp", "pscp"] = "pscp" if licitacion_id.startswith("pscp:") else "placsp"
     return CondicionesOficiales(
         licitacion_id=aviso_ted or licitacion_id,
-        fuente="ted" if aviso_ted else "placsp",
+        fuente="ted" if aviso_ted else propia,
         url_publicacion=(
             f"https://ted.europa.eu/es/notice/{aviso_ted.removeprefix('ted:')}/pdf"
             if aviso_ted

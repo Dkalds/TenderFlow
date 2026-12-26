@@ -66,6 +66,60 @@ def test_pscp_parse_anuncio_licitacion():
     assert parsed.adjudicaciones == []
 
 
+def _licitacion(**campos):
+    record = {**_pscp_record(), **campos}
+    return (
+        PscpConnector(dataset_id="test-test")
+        .parse(RawNotice(natural_id="CTTI-2026-00123", payload=record))
+        .licitacion
+    )
+
+
+def test_pscp_parse_procedimiento_tramitacion_y_descripcion():
+    lic = _licitacion(
+        procediment="Obert simplificat",
+        tipus_tramitacio="Urgència",
+        denominacio="Contracte de serveis TIC 2026",
+    )
+    assert (lic.procedimiento, lic.tramitacion) == ("9", "2")
+    assert lic.descripcion == "Contracte de serveis TIC 2026"
+
+    # Muchos órganos repiten el objeto en la denominación: no es otra descripción.
+    assert _licitacion(denominacio=_pscp_record()["objecte_contracte"]).descripcion is None
+    vacia = _licitacion()
+    assert (vacia.procedimiento, vacia.tramitacion, vacia.duracion_valor) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("durada", "esperado"),
+    [
+        ("1 any", (1, "ANN", None, None)),
+        ("2 anys", (2, "ANN", None, None)),
+        ("4 anys 9 mesos", (57, "MON", None, None)),
+        ("8 mesos", (8, "MON", None, None)),
+        ("45 dies", (45, "DAY", None, None)),
+        ("01/01/2027 a 31/12/2027", (None, None, "2027-01-01", "2027-12-31")),
+        # No caben en una unidad sin redondear, o no son una duración.
+        ("8 mesos 7 dies", (None, None, None, None)),
+        ("31/12/2027 a 01/01/2027", (None, None, None, None)),
+        ("Segons plec", (None, None, None, None)),
+    ],
+)
+def test_pscp_parse_duracion(durada, esperado):
+    lic = _licitacion(durada_contracte=durada)
+    assert (
+        lic.duracion_valor,
+        lic.duracion_unidad,
+        lic.fecha_inicio,
+        lic.fecha_fin,
+    ) == esperado
+
+
+def test_pscp_la_duracion_de_un_lote_no_es_la_del_expediente():
+    lic = _licitacion(durada_contracte="2 anys", numero_lot="1")
+    assert (lic.duracion_valor, lic.duracion_unidad) == (None, None)
+
+
 def test_pscp_parse_adjudicacion_crea_adjudicacion():
     record = _pscp_record()
     record["fase_publicacio"] = "Adjudicació"

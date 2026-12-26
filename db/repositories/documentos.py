@@ -474,6 +474,7 @@ class ConvocatoriaPscp(TypedDict):
 
     id_externo: str
     url: str | None
+    condiciones_al_dia: bool
 
 
 class ConvocatoriaAndalucia(TypedDict):
@@ -1266,15 +1267,21 @@ class DocumentosRepository:
     ) -> list[ConvocatoriaPscp]:
         """Expedientes tecnológicos de la PSCP cuya ficha toca leer.
 
-        Vigentes (``PUB`` con plazo, :func:`_vigente_sql`): las que aún no tienen
-        documentos y, de las que sí, las publicadas en los últimos
-        *dias_refresco* días: en ese margen llegan las rectificaciones de
-        pliegos y el anuncio TED que la ficha cita, que es con lo que se
-        empareja el aviso TED (``services.dedupe.marcar_republicaciones_ted``).
+        ``condiciones_al_dia`` dice si sus criterios, solvencia o garantía, que
+        salen de la misma ficha, se leyeron después del último cambio en origen.
+        De un expediente cerrado basta con que estén: lo que cambia es su fase,
+        no lo que pedía el anuncio.
+
+        Vigentes (``PUB`` con plazo, :func:`_vigente_sql`): las que no tienen
+        documentos o no tienen las condiciones al día y, de las demás, las
+        publicadas en los últimos *dias_refresco* días: en ese margen llegan las
+        rectificaciones de pliegos y el anuncio TED que la ficha cita, que es
+        con lo que se empareja el aviso TED
+        (``services.dedupe.marcar_republicaciones_ted``).
 
         El resto (plazo vencido, evaluación, adjudicación, formalización,
-        ejecución, anulación), solo sin ningún documento y sin pareja
-        ``confirmed``, cuya ficha lee los pliegos de la canónica
+        ejecución, anulación), solo si le falta una de las dos cosas y no tiene
+        pareja ``confirmed``, cuya ficha lee los pliegos de la canónica
         (``services.dedupe.expediente_del_pliego``). Hasta el 2026-11-09 no se
         leían: de lo publicado en 2026 tenían documentos el 0,2 % de los
         resueltos y el 0,7 % de los adjudicados, frente al 71 % y el 49 % de
@@ -1305,28 +1312,43 @@ class DocumentosRepository:
         reciente = "TRUE"
         desde: tuple[str, ...] = ()
         if dias_cambio is not None:
-            # shortcut: una cerrada sin anuncio se relee en cada pasada (cada 4 h)
-            # durante dias_cambio días; cambiarlo por una marca de fase leída
-            # cuando se guarden también las actas de PSCP.
+            # shortcut: una cerrada sin anuncio, o cuyo anuncio no trae condiciones,
+            # se relee en cada pasada (cada 4 h) durante dias_cambio días; cambiarlo
+            # por una marca de fase leída cuando se guarden también las actas de PSCP.
             cambio = instante_sql("licitaciones", "fecha_actualizacion_fuente", "l")
             reciente = f"COALESCE({cambio} >= {param_instante_sql()}, FALSE)"
             desde = ((datetime.now(UTC) - timedelta(days=max(0, int(dias_cambio)))).isoformat(),)
+        # Sin plazo ni fecha, `_vigente_sql` es NULL: la fila se perdería de las dos ramas.
+        vigente = f"COALESCE(l.estado = 'PUB' AND {_vigente_sql()}, FALSE)"
+        # Las dos fechas son ISO en UTC, así que se comparan como texto.
+        al_dia = " OR ".join(
+            f"EXISTS (SELECT 1 FROM {tabla} k WHERE k.licitacion_id = l.id_externo "
+            f"AND (NOT {vigente} "
+            "     OR k.fecha_extraccion >= COALESCE(l.fecha_actualizacion_fuente, '')))"
+            for tabla in (
+                "licitacion_criterios_adjudicacion",
+                "licitacion_solvencia",
+                "licitacion_garantias",
+            )
+        )
         with connect_read() as c:
             cur = c.execute(
-                "SELECT l.id_externo, l.url FROM ("
+                "SELECT l.id_externo, l.url, l.condiciones_al_dia FROM ("
                 "  SELECT l.id_externo, l.url, l.fecha_pub_d, l.fecha_actualizacion_fuente, "
-                # Sin plazo ni fecha, `_vigente_sql` es NULL: la fila se perdería de las dos ramas.
-                f"  COALESCE(l.estado = 'PUB' AND {_vigente_sql()}, FALSE) AS vigente, "
+                f"  {vigente} AS vigente, "
                 f"  {reciente} AS reciente, "
                 "  NOT EXISTS (SELECT 1 FROM documentos d "
-                "      WHERE d.licitacion_id = l.id_externo) AS sin_documentos "
+                "      WHERE d.licitacion_id = l.id_externo) AS sin_documentos, "
+                f"  ({al_dia}) AS condiciones_al_dia "
                 "  FROM licitaciones l "
                 # Sin COALESCE, `NULL NOT IN (…)` dejaría fuera una fila sin estado.
                 "  WHERE l.fuente = 'pscp' AND COALESCE(l.estado, '') NOT IN ('AGR', 'PRE', 'CPM') "
                 f"  AND {universo_producto_sql('l')}"
                 ") l "
-                "WHERE (l.vigente AND (l.sin_documentos OR l.fecha_pub_d >= current_date - %s::int)) "
-                "OR (NOT l.vigente AND l.sin_documentos AND l.reciente "
+                "WHERE (l.vigente AND (l.sin_documentos OR NOT l.condiciones_al_dia "
+                "    OR l.fecha_pub_d >= current_date - %s::int)) "
+                "OR (NOT l.vigente AND l.reciente "
+                "    AND (l.sin_documentos OR NOT l.condiciones_al_dia) "
                 "    AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados x "
                 "        WHERE x.licitacion_id = l.id_externo AND x.status = 'confirmed')) "
                 "ORDER BY l.vigente DESC, l.sin_documentos DESC, "

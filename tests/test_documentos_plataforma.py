@@ -1030,6 +1030,68 @@ def test_completar_pscp_escribe_pliegos_y_empareja_el_anuncio_ted(repo_falso, mo
     assert (resumen.candidatas, resumen.con_documentos, resumen.emparejadas) == (1, 1, 1)
 
 
+@pytest.fixture()
+def guardadas(monkeypatch) -> list[Any]:
+    """Los avisos cuyas condiciones se mandan a la BD."""
+    avisos: list[Any] = []
+
+    def guardar(lote: list[Any]) -> int:
+        avisos.extend(lote)
+        return len(lote)
+
+    monkeypatch.setattr(dp, "guardar_condiciones_de_avisos", guardar)
+    monkeypatch.setattr("db.cache_signal.signal_cache_invalidation", lambda: None)
+    return avisos
+
+
+def _anuncio_con_lotes() -> bytes:
+    return _FIXTURE_PSCP.with_name("anunci_lots.json").read_bytes()
+
+
+def test_completar_pscp_guarda_las_condiciones_del_anuncio(repo_falso, guardadas):
+    repo_falso([{"id_externo": "pscp:A", "url": _FICHA_PSCP, "condiciones_al_dia": False}])
+
+    resumen = dp.completar_documentos_pscp(pausa_s=0, obtener=lambda url: _anuncio_con_lotes())
+
+    assert [a.id_externo for a in guardadas] == ["pscp:A"]
+    assert [lote.numero for lote in guardadas[0].lotes] == ["1", "2"]
+    assert resumen.con_condiciones == 1
+
+
+def test_completar_pscp_no_reescribe_las_condiciones_al_dia(repo_falso, guardadas):
+    """La fecha de lectura entra en el sellado del Go/No-Go: reescribir lo mismo lo caducaría."""
+    repo_falso([{"id_externo": "pscp:A", "url": _FICHA_PSCP, "condiciones_al_dia": True}])
+
+    resumen = dp.completar_documentos_pscp(pausa_s=0, obtener=lambda url: _anuncio_con_lotes())
+
+    assert guardadas == []
+    assert (resumen.candidatas, resumen.con_condiciones) == (1, 0)
+
+
+def test_si_fallan_las_condiciones_los_documentos_se_escriben_igual(
+    repo_falso, guardadas, monkeypatch
+):
+    repo = repo_falso([{"id_externo": "pscp:2026/6150/1428", "url": _FICHA_PSCP}])
+
+    def roto(lote: list[Any]) -> int:
+        raise RuntimeError("caída")
+
+    monkeypatch.setattr(dp, "guardar_condiciones_de_avisos", roto)
+    monkeypatch.setattr(
+        "services.dedupe.marcar_republicaciones_ted", lambda *_a: RepublicacionesTed(marcadas=[])
+    )
+    detalle = _detalle_pscp()
+    lotes = json.loads(_anuncio_con_lotes())["dades"]["publicacio"]["dadesPublicacioLot"]
+    detalle["dades"]["publicacio"]["dadesPublicacioLot"] = lotes
+
+    resumen = dp.completar_documentos_pscp(
+        pausa_s=0, obtener=lambda url: json.dumps(detalle).encode()
+    )
+
+    assert len(repo.escritos["pscp:2026/6150/1428"]) == 5
+    assert resumen.con_condiciones == 0
+
+
 def test_si_la_ficha_pscp_no_se_publica_sus_pliegos_van_al_anuncio_ted(repo_falso, monkeypatch):
     """PSCP guarda sin etiqueta lo que entra solo por CPV; TED lo publica igual."""
     repo = repo_falso([{"id_externo": "pscp:2026/6150/1428", "url": _FICHA_PSCP}])
@@ -1892,6 +1954,14 @@ def _documento(c: Any, licitacion_id: str) -> None:
     )
 
 
+def _condicion(c: Any, licitacion_id: str, *, leida: str | None = None) -> None:
+    c.execute(
+        "INSERT INTO licitacion_solvencia (licitacion_id, orden, clase, fecha_extraccion) "
+        "VALUES (%s, 1, 'economica', %s)",
+        (licitacion_id, leida or f"{_dia(0)}T12:00:00+00:00"),
+    )
+
+
 def _marca(c: Any, licitacion_id: str) -> tuple[Any, ...] | None:
     fila = c.execute(
         "SELECT canonical_id, status FROM licitaciones_duplicados WHERE licitacion_id = %s",
@@ -2203,6 +2273,7 @@ def _sembrar_pscp() -> None:
         _documento(c, "pscp:RECIENTE")
         _insertar(c, "pscp:YA-LEIDA", **tic, fecha_publicacion=_dia(-40))
         _documento(c, "pscp:YA-LEIDA")
+        _condicion(c, "pscp:YA-LEIDA")
         _insertar(c, "pscp:LIMPIEZA", analysis_universe="pscp_observed", tecnologia=None)
         # Solo por CPV 48/72: no se publica, pero su anuncio TED sí.
         _insertar(
@@ -2223,6 +2294,7 @@ def _sembrar_pscp() -> None:
         )
         _insertar(c, "pscp:LEIDA", **tic, estado="RES", fecha_actualizacion_fuente=cambio(-1))
         _documento(c, "pscp:LEIDA")
+        _condicion(c, "pscp:LEIDA")
         _insertar(c, "pscp:AGREGADA", **tic, estado="AGR", fecha_actualizacion_fuente=cambio(-1))
         _insertar(c, "pscp:VIEJA", **tic, estado="RES", fecha_actualizacion_fuente=cambio(-30))
         _insertar(c, "pscp:SIN-ESTADO", **tic, estado=None, fecha_actualizacion_fuente=cambio(-3))
@@ -2254,6 +2326,73 @@ def test_integration_pscp_para_documentos(db) -> None:
         "pscp:VENCIDA",
         "pscp:SIN-ESTADO",
     ]
+
+
+def test_integration_pscp_relee_lo_que_no_tiene_condiciones_al_dia(db) -> None:
+    from db.database import connect
+    from db.repositories.documentos import DocumentosRepository
+
+    tic = {
+        "analysis_universe": "pscp_observed",
+        "tecnologia": "SAP",
+        "fecha_publicacion": _dia(-40),
+    }
+    with connect() as c:
+        for id_externo in ("pscp:SIN-CONDICIONES", "pscp:AL-DIA", "pscp:CAMBIADA"):
+            _insertar(c, id_externo, **tic, fecha_actualizacion_fuente=f"{_dia(-1)}T09:00:15.740Z")
+            _documento(c, id_externo)
+        _condicion(c, "pscp:AL-DIA")
+        # Leída antes de que la fuente la cambiara.
+        _condicion(c, "pscp:CAMBIADA", leida=f"{_dia(-5)}T12:00:00+00:00")
+        # Cerrada: cambia de fase, no lo que pedía el anuncio.
+        _insertar(
+            c,
+            "pscp:RESUELTA",
+            **tic,
+            estado="RES",
+            fecha_actualizacion_fuente=f"{_dia(-1)}T09:00:15.740Z",
+        )
+        _documento(c, "pscp:RESUELTA")
+        _condicion(c, "pscp:RESUELTA", leida=f"{_dia(-5)}T12:00:00+00:00")
+
+    filas = DocumentosRepository().pscp_para_documentos()
+
+    assert {f["id_externo"] for f in filas} == {"pscp:SIN-CONDICIONES", "pscp:CAMBIADA"}
+    assert {f["condiciones_al_dia"] for f in filas} == {False}
+
+
+def test_integration_las_condiciones_de_la_pscp_se_sirven_y_sobreviven_a_la_reingesta(db) -> None:
+    from db.database import connect
+    from db.upsert import (
+        Licitacion,
+        guardar_condiciones_de_avisos,
+        upsert_licitaciones_with_history,
+    )
+    from scraper.pscp_anuncio import leer_anuncio
+    from services.condiciones_oficiales import condiciones_oficiales
+
+    ident = "pscp:LOTS"
+    with connect() as c:
+        _insertar(c, ident, analysis_universe="pscp_observed", tecnologia="SAP")
+    aviso = leer_anuncio(ident, json.loads(_anuncio_con_lotes())["dades"]["publicacio"])
+    guardar_condiciones_de_avisos([aviso])
+    guardar_condiciones_de_avisos([aviso])
+
+    leidas = condiciones_oficiales(ident)
+    assert leidas is not None
+    assert (leidas.fuente, leidas.licitacion_id) == ("pscp", ident)
+    assert [(a.lote_numero, len(a.criterios), len(a.garantias)) for a in leidas.ambitos] == [
+        ("1", 4, 1),
+        ("2", 4, 1),
+    ]
+    assert leidas.ambitos[0].lote_titulo == "Premi d'acceleració categoria júnior"
+
+    # El dataset vuelve a traer la fila cada día, sin nada de esto.
+    upsert_licitaciones_with_history(
+        [Licitacion(id_externo=ident, titulo="Premis", estado="PUB", fuente="pscp")],
+        source="pscp",
+    )
+    assert condiciones_oficiales(ident) == leidas
 
 
 def test_integration_el_barrido_lee_todas_las_cerradas_sin_documentos(db) -> None:

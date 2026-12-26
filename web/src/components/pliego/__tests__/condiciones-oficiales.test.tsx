@@ -187,6 +187,15 @@ describe("CondicionesOficialesBloque", () => {
     expect(screen.queryByText(/PLACSP|republicación/)).not.toBeInTheDocument();
   });
 
+  it("lo que publica la PSCP se rotula y se enlaza como PSCP", () => {
+    const deLaPscp = datos({ fuente: "pscp", licitacion_id: "pscp:X", url_publicacion: "https://contractaciopublica.cat/x" });
+    render(<CondicionesOficialesBloque datos={deLaPscp} licitacionId="pscp:X" />);
+
+    expect(screen.getByText("Publicación oficial (PSCP)")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ver la publicación en PSCP/ })).toBeInTheDocument();
+    expect(screen.queryByText(/PLACSP|TED/)).not.toBeInTheDocument();
+  });
+
   it("pinta los indicios con su ámbito, lo publicado y su artículo", () => {
     render(
       <CondicionesOficialesBloque

@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api-client";
 /**
  * Lo extraído del pliego, para los apartados que el anuncio no trae, y la frase
  * que explica por qué falta uno. «Sin datos del anuncio» y no «el anuncio no lo
- * publica»: la PSCP publica criterios y solvencia que la ingesta no lee.
+ * publica»: puede que la ingesta todavía no lo haya leído.
  *
  * `isPending` y no `isLoading`: sin conexión la consulta queda en pausa, sin
  * datos ni error, y tampoco entonces se sabe qué falta.

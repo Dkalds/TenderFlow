@@ -13,9 +13,9 @@ y decidir por alguien:
    ``desconocido`` aunque el dato de la organización encaje: afirmar que se
    cumple un requisito que nadie puede ir a leer al PDF es exactamente el tipo
    de dato fabricado que este producto no publica. La otra fuente admitida es
-   la **publicación oficial** de PLACSP (v148): el requisito sale del anuncio
-   CODICE, que es público y está enlazado, y el ítem lo declara con
-   ``fuente="placsp"``.
+   la **publicación oficial** (v148): el requisito sale del anuncio de PLACSP
+   o de la PSCP, que es público y está enlazado, y el ítem lo declara con
+   ``fuente="placsp"`` o ``"pscp"``.
 2. **``desconocido`` es una respuesta de primera.** Se contesta cuando la ficha
    no extrajo el hecho *o* cuando la organización no rellenó el campo. No hay
    valor por defecto optimista ni pesimista: no saber se dice.
@@ -26,7 +26,9 @@ y decidir por alguien:
 trae requisitos de solvencia económica o técnica, se contrastan esos y no los
 de la ficha LLM de esa familia: mezclar las dos contaría el mismo requisito dos
 veces con dos redacciones. La familia sin dato oficial sigue con la ficha, y
-cada familia dice de cuál sale (``fuente``). La clasificación empresarial no
+cada familia dice de cuál sale (``fuente``). El anuncio de la PSCP solo desplaza
+a la ficha si cifra el requisito: muchos órganos escriben en él «consultar
+PCAP», y la ficha trae el umbral con su cita. La clasificación empresarial no
 entra: el perfil de capacidad no la declara.
 
 El golden ``tests/fixtures/golden_go_no_go.jsonl`` fija el veredicto esperado
@@ -78,8 +80,8 @@ _fact_sheets_repo = TenderFactSheetsRepository()
 ChecklistVeredicto = Literal["cumple", "no_cumple", "desconocido"]
 
 #: De dónde sale un requisito: la ficha LLM del pliego (con citas) o la
-#: publicación oficial de PLACSP (v148, `shared.dto.CondicionesOficiales`).
-ChecklistFuente = Literal["pliego", "placsp"]
+#: publicación oficial de PLACSP o de la PSCP (v148, `shared.dto.CondicionesOficiales`).
+ChecklistFuente = Literal["pliego", "placsp", "pscp"]
 
 #: Las cuatro familias de ``TenderFactSheet`` que el perfil de capacidad puede
 #: contrastar. Las demás (lotes, criterios, plazos…) describen el expediente,
@@ -260,7 +262,7 @@ def _con_evidencia(
 
     Una cita del pliego o la publicación oficial (regla 1 del módulo).
     """
-    if not evidencia and fuente != "placsp":
+    if not evidencia and fuente == "pliego":
         return ChecklistItem(
             familia=familia,
             requisito=requisito,
@@ -777,7 +779,7 @@ def _requisitos_oficiales(
     negocio») sin umbral, y sustituir con eso la ficha del pliego, que sí lo
     trae y lo cita, dejaría sin contrastar lo que ya se contrastaba.
     """
-    if oficiales is None or oficiales.fuente != "placsp":
+    if oficiales is None or oficiales.fuente == "ted":
         return []
     requisitos: list[_Requisito] = []
     for ambito in oficiales.ambitos:
@@ -797,7 +799,7 @@ def _requisitos_oficiales(
                     texto=f"{prefijo}{texto}",
                     umbral=oficial.umbral_importe,
                     evidencia=[],
-                    fuente="placsp",
+                    fuente=oficiales.fuente,
                     tipo_codigo=oficial.tipo_codigo,
                 )
             )
@@ -854,18 +856,21 @@ def evaluate(
 
     economica_oficial = _requisitos_oficiales(oficiales, "economica", lote_numero)
     tecnica_oficial = _requisitos_oficiales(oficiales, "tecnica", lote_numero)
+    economica_ficha = _requisitos_de_la_ficha(list(facts.economic_solvency), con_importe=True)
+    tecnica_ficha = _requisitos_de_la_ficha(list(facts.technical_solvency), con_importe=False)
+    if oficiales is not None and oficiales.fuente == "pscp":
+        if economica_ficha and all(r.umbral is None for r in economica_oficial):
+            economica_oficial = []
+        if tecnica_ficha:
+            tecnica_oficial = []
+    economica = economica_oficial or economica_ficha
+    tecnica = tecnica_oficial or tecnica_ficha
     fuentes: dict[ChecklistFamilia, ChecklistFuente] = {
         "certifications": "pliego",
-        "economic_solvency": "placsp" if economica_oficial else "pliego",
-        "technical_solvency": "placsp" if tecnica_oficial else "pliego",
+        "economic_solvency": economica[0].fuente if economica else "pliego",
+        "technical_solvency": tecnica[0].fuente if tecnica else "pliego",
         "team_requirements": "pliego",
     }
-    economica = economica_oficial or _requisitos_de_la_ficha(
-        list(facts.economic_solvency), con_importe=True
-    )
-    tecnica = tecnica_oficial or _requisitos_de_la_ficha(
-        list(facts.technical_solvency), con_importe=False
-    )
 
     por_familia: dict[ChecklistFamilia, list[ChecklistItem]] = {
         "certifications": _evaluar_certificaciones(facts, capabilities, hoy, fecha_presentacion),

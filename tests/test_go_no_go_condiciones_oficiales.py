@@ -85,6 +85,50 @@ def _evaluar(
     )
 
 
+def _de_la_pscp(*solvencia: RequisitoSolvenciaOficial) -> CondicionesOficiales:
+    ambito = CondicionesAmbito(solvencia=list(solvencia))
+    return _oficiales(ambito).model_copy(update={"fuente": "pscp"})
+
+
+def _hecho(descripcion: str, **campos: Any) -> dict[str, Any]:
+    cita = {"documento_id": 1, "page_number": 3, "quote": descripcion}
+    return {"description": descripcion, "confidence": 0.9, "evidence": [cita], **campos}
+
+
+def test_la_solvencia_cifrada_de_la_pscp_se_contrasta_como_oficial() -> None:
+    volumen = _solvencia(
+        "economica", tipo_codigo="5", descripcion="Volum anual de negocis", umbral_importe=1_000_000
+    )
+    ficha = _ficha({"economic_solvency": [_hecho("Volumen", amount_eur=600_000)]})
+
+    checklist = _evaluar(_de_la_pscp(volumen), record=ficha)
+
+    economica = _familia(checklist, "economic_solvency")
+    assert (economica.veredicto, economica.fuente) == ("cumple", "pscp")
+    assert [i.fuente for i in economica.items] == ["pscp"]
+    assert checklist.usa_condiciones_oficiales is True
+
+
+def test_la_solvencia_sin_cifra_de_la_pscp_no_desplaza_a_la_ficha_del_pliego() -> None:
+    # «Consultar PCAP»: el pliego trae el umbral y su cita.
+    oficiales = _de_la_pscp(
+        _solvencia("economica", tipo_codigo="5", descripcion="Consultar PCAP"),
+        _solvencia("tecnica", orden=2, descripcion="Consultar PCAP"),
+    )
+    ficha = _ficha(
+        {
+            "economic_solvency": [_hecho("Volumen", amount_eur=600_000)],
+            "technical_solvency": [_hecho("Servicios SAP")],
+        }
+    )
+
+    assert _evaluar(oficiales, record=ficha) == _evaluar(None, record=ficha)
+
+    # Sin ficha, lo que publica la PSCP es lo único que hay.
+    sin_ficha = _evaluar(oficiales)
+    assert {f.fuente for f in sin_ficha.familias if f.familia.endswith("_solvency")} == {"pscp"}
+
+
 def test_la_solvencia_de_ted_no_desplaza_a_la_ficha_del_pliego() -> None:
     # TED da el tipo de requisito sin umbral: en lugar de la ficha, que sí lo
     # cita, la familia pasaría de contrastada a «sin dato».

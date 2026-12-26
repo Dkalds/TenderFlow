@@ -31,7 +31,7 @@
  * capacidad, que no arregla nada: lo que falta ahí es el pliego, no el perfil.
  * Esas familias van en una línea (`sin_hechos`).
  *
- * **La publicación oficial también cuenta (v148).** Cuando PLACSP publica la
+ * **La publicación oficial también cuenta (v148).** Cuando la plataforma publica la
  * solvencia en el propio anuncio, el backend contrasta esa y no la de la
  * ficha (`usa_condiciones_oficiales`). Entonces hay veredictos aunque no haya
  * ficha extraída, y la procedencia declara también la fecha de la publicación
@@ -130,7 +130,7 @@ export function ChecklistGoNoGo({
     ? `${n === 1 ? "requisito extraído" : "requisitos extraídos"} del pliego`
     : `${n === 1 ? "requisito contrastado" : "requisitos contrastados"} con ${
         data.ficha_estado == null ? "" : "el pliego y "
-      }la publicación oficial de PLACSP`;
+      }la publicación oficial`;
   const conHechos = familias.filter((familia) => !familia.sin_hechos);
   const sinHechos = familias.filter((familia) => familia.sin_hechos).map((familia) => familia.etiqueta);
   const irAPliego = onAbrirPliego ? (
