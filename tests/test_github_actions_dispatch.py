@@ -281,6 +281,32 @@ def test_workflow_activo_no_lanza_ante_un_fallo(respuesta: Any) -> None:
     assert activo is None
 
 
+def test_listar_runs_filtra_y_distingue_ninguno_de_no_se_sabe() -> None:
+    def listar(respuesta: Any, **filtros: Any) -> tuple[object, Any]:
+        with patch.object(github_actions, "pinned_https_request", side_effect=respuesta) as request:
+            runs = github_actions.listar_runs(
+                "Dkalds/TenderFlow", "smoke.yml", token="t0k3n", cuantos=1, **filtros
+            )
+        return runs, request
+
+    run = {"id": 7, "conclusion": "success"}
+    leido, request = listar(
+        [_Respuesta(200, {"total_count": 42, "workflow_runs": [run]})],
+        desde=datetime(2026, 12, 1, tzinfo=UTC),
+        conclusion="success",
+    )
+    assert leido == (42, [run])
+    assert request.call_args.args[1] == (
+        "https://api.github.com/repos/Dkalds/TenderFlow/actions/workflows/smoke.yml/runs"
+        "?per_page=1&page=1&created=%3E%3D2026-12-01T00%3A00%3A00Z&status=success"
+    )
+
+    assert listar([_Respuesta(200, {"total_count": 0, "workflow_runs": []})])[0] == (0, [])
+    assert listar([_Respuesta(404)])[0] is None
+    assert listar(OSError("DNS caído"))[0] is None
+    assert github_actions.listar_runs("no-es-un-repo", "smoke.yml", token="t0k3n") is None
+
+
 def test_workflow_activo_sin_token_no_sale_a_la_red() -> None:
     activo, request = _activo([_Respuesta(200, {"state": "active"})], token="")
 

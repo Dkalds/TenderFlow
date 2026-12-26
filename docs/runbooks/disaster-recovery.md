@@ -9,7 +9,7 @@ roto en Render, plano de cron parado o credenciales comprometidas.
 
 | Objetivo | Valor declarado | Estado |
 |---|---|---|
-| RTO (tiempo de recuperación) | < 2 h | **afirmado, no ensayado de extremo a extremo** — ver §8 |
+| RTO (tiempo de recuperación) | < 2 h | **medido solo en parte**: el simulacro mensual cronometra copiar, restaurar, comprobar y servir los datos de mercado; lo demás sigue afirmado — ver §8 |
 | RPO (pérdida máxima de datos) | < 24 h (backup diario gestionado por Supabase; menor con PITR si el plan lo incluye) | depende del plan de Supabase, no de este repo |
 
 **Reescrito el 2026-09-14.** La versión anterior de este runbook abría
@@ -66,7 +66,8 @@ psql "$DATABASE_ADMIN_URL" -c "SELECT MAX(fecha_extraccion) FROM licitaciones;"
 Las copias las hace Supabase (backups diarios del proyecto y, según el plan,
 Point-in-Time Recovery). El repo ya no mantiene dumps propios: `backup.yml`,
 `restore-drill.yml` y `scripts/backup_db.py` se retiraron el 2026-09-28 por
-duplicar lo que el proveedor ya hace. Aquí solo el orden y las comprobaciones
+duplicar lo que el proveedor ya hace. El simulacro mensual (§8) no los
+reintroduce: su copia vive en el disco del runner y se destruye con él. Aquí solo el orden y las comprobaciones
 que un incidente exige.
 
 ```bash
@@ -248,10 +249,52 @@ Tras seguir la tabla de rotación de [SECURITY.md](../SECURITY.md):
 
 ---
 
-## 8. Ensayo (game day)
+## 8. Ensayo
 
-El RTO de la cabecera es una afirmación hasta que esta tabla tenga una fila:
-nada prueba §2 entero con cron apagado, cursores retomando y usuarios avisados.
+### 8.1 Simulacro automático, cada mes
+
+`mantenimiento-mensual.yml` (día 2, 02:41 UTC; también a mano) corre
+`scripts/simulacro_restauracion.py`:
+
+1. Copia con `pg_dump` el esquema `public` entero y los datos de las tablas de
+   mercado. De usuarios, organizaciones, credenciales y operación solo viaja la
+   definición, así que ningún dato personal sale de la base. Tampoco los
+   fragmentos, las páginas de los pliegos ni las puntuaciones por tecnología: son
+   derivados y ocupan 9,1 de los 12,6 GB (2026-12-26).
+2. Restaura en un Postgres 17 del propio runner.
+3. Comprueba la revisión de Alembic, los recuentos tabla a tabla (con un 2 % de
+   tolerancia, porque la ingesta puede escribir entre medias) y la última
+   extracción, y refresca las vistas materializadas.
+4. Arranca la API contra esa base y le pasa `scripts/smoke_prod.py`.
+5. Guarda fecha, duración de cada fase y resultado en `registros_mantenimiento`.
+   La copia desaparece con el runner: no hay artefactos.
+
+**Dónde se lee**: en el log del run, en el informe mensual y en
+`registros_mantenimiento` con `tipo = 'simulacro_restauracion'`. El healthcheck
+avisa con `simulacro_restauracion_nunca`, `_fallido` o `_viejo:<días>` (más de 45
+días sin uno bueno).
+
+**Qué demuestra**: que el esquema y los datos de mercado se pueden volcar,
+restaurar y servir, y cuánto tarda.
+
+**Qué no demuestra**:
+
+- Que la copia de Supabase sirva. Con el secret opcional `SUPABASE_ACCESS_TOKEN`
+  el simulacro mira en su API que exista una de las últimas 48 h, y falla si no;
+  sin él, sale «sin medir». Restaurarla de verdad es §8.2.
+- Que se recuperen los datos de los usuarios: esas tablas se restauran vacías.
+- El tiempo de las derivadas, ni el de apagar el cron, avisar y volver a abrir.
+
+**Si falla**, el log dice la fase. `copiar`: conexión, versión de `pg_dump` o una
+migración en curso (espera 30 s por el bloqueo). `restaurar`: el esquema no se
+sostiene solo; el objeto sale en el log. `comprobar`: faltan filas.
+`refrescar_vistas` o `servir`: el código no arranca con lo restaurado. Se relanza
+con `gh workflow run mantenimiento-mensual.yml`.
+
+### 8.2 Ensayo completo, a mano
+
+Nada automático prueba §2 entero, con la copia de Supabase, el cron apagado, los
+cursores retomando y los usuarios avisados.
 
 Cómo ensayar sin tocar producción: restaurar un backup de Supabase en un
 proyecto nuevo ("Restore to new project" en el dashboard), apuntar un

@@ -1,0 +1,138 @@
+name: Mantenimiento mensual (simulacro e informe)
+
+# Dos trabajos que antes esperaban a una persona:
+#
+# 1. **Simulacro de restauración** (scripts/simulacro_restauracion.py): copia los
+#    datos de mercado de producción a un Postgres de este mismo runner, los
+#    restaura, los comprueba y arranca la API contra ellos. No guarda ninguna
+#    copia: todo está en el disco del runner, que se destruye al acabar. Las
+#    copias de verdad las hace Supabase (docs/runbooks/disaster-recovery.md §2).
+# 2. **Informe de costes y SLO** (scheduler/jobs/informe_mensual.py): mide el mes,
+#    lo compara con el anterior y lo manda por correo.
+#
+# El repositorio es público: ni artefactos, ni filas en el log, ni el informe en el
+# resumen del run.
+
+on:
+  schedule:
+    # Día 2, 02:41 UTC: pasada la ingesta de las 00:23 y antes de la de las 04:23,
+    # y sin los entrenamientos del día 1. `pg_dump` mantiene una transacción de
+    # lectura los minutos que tarda: no bloquea escrituras, pero retrasa el vacuum
+    # y hace esperar a una migración, así que va en la hora con menos de las dos.
+    # Si GitHub descarta el turno, lo relanza el vigía o el rescate
+    # (scheduler/rescate_turnos.py).
+    - cron: "41 2 2 * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mantenimiento-mensual
+  cancel-in-progress: false
+
+jobs:
+  simulacro:
+    name: Simulacro de restauración
+    # A mano desde otra rama leería producción con código sin revisar.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: simulacro
+          POSTGRES_PASSWORD: simulacro # pragma: allowlist secret
+          POSTGRES_DB: simulacro
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U simulacro"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+          --shm-size 1g
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # `pg_dump` se niega a copiar un servidor de una versión mayor que la suya,
+      # y producción es Postgres 17. `ubuntu-latest` trae el 16; el repositorio
+      # oficial de PostgreSQL lo configura el script de `postgresql-common`.
+      - name: Cliente de Postgres 17
+        run: |
+          set -euo pipefail
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -q postgresql-client-17
+          fi
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      # El rol dueño si existe, igual que `migrate.yml`; si no, el de la app.
+      - name: Copiar, restaurar, comprobar y servir
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          DATABASE_URL: ${{ secrets.DATABASE_ADMIN_URL || secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          SIMULACRO_DATABASE_URL: postgresql://simulacro:simulacro@localhost:5432/simulacro # pragma: allowlist secret
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: python scripts/simulacro_restauracion.py
+
+  informe:
+    name: Informe de costes y SLO
+    needs: simulacro
+    # También si el simulacro falla: el informe es donde se lee que falló.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Contar pasadas, sondeos y minutos de runner del mes.
+      actions: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Medir, comparar y enviar
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          # El acumulado del gasto LLM lo comparten la API y `pliegos.yml` en Redis.
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+        run: python -m scheduler.jobs.informe_mensual

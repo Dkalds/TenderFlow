@@ -82,3 +82,17 @@ coordinación entre ellos:
 **Negativas:**
 * Nueva tabla `job_locks` → migración alembic append-only.
 * Requiere documentar qué plano gobierna cada topología.
+
+## Revisión 2026-12-26: la API relanza turnos perdidos
+
+GitHub descarta parte de los `schedule` y el rescate horario, que es otro
+`schedule`, también se pierde. Desde esta fecha un hilo de la API de producción
+(`scheduler/vigia_turnos.py`) encola por `workflow_dispatch` el turno que falta.
+
+No es un segundo plano: no ejecuta ningún job, no abre la ingesta y no tiene
+horario propio. Pregunta a GitHub por los turnos de Actions y pide a Actions que los
+corra, así que el dueño del cron sigue siendo `SCHEDULER_PLANE=actions`. Si un día
+el cron pasa a otro plano, se deshabilitan los workflows, y un workflow
+deshabilitado no lo relanzan ni el vigía ni el rescate. Dos procesos de la API a la
+vez se excluyen con `job_locks`, y la concurrencia de cada workflow impide dos
+pasadas simultáneas.

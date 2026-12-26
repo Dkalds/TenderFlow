@@ -260,12 +260,32 @@ máximo 35,9 h) y `healthcheck.yml` 2,06 de 4 (28,9 h). Desde ese día
 `rescate-turnos.yml` corre cada hora (minuto 41), mira cuándo arrancó el
 último run de cada uno y lo relanza por `workflow_dispatch` si pasa de 6 h
 (`scrape-daily`) o de 8 h (`healthcheck`), con la anotación «Turno perdido
-relanzado» (`scheduler/rescate_turnos.py`). Los dos entrenamientos mensuales de
-`ml-entrenar.yml` (`predictivos` y `tecnologias`) se miran por separado y se
-relanzan a los 33 días de su último run. Un workflow deshabilitado en la
-pestaña Actions no se relanza. Su propio cron también es un
-`schedule`: si GitHub lo descarta durante horas, lo que avisa es el latido de
-arriba.
+relanzado» (`scheduler/rescate_turnos.py`). Los mensuales
+(`mantenimiento-mensual.yml` y los dos modelos de `ml-entrenar.yml`) se relanzan a
+los 33 días de su último run. Un workflow deshabilitado en la pestaña Actions no
+se relanza.
+
+### 3.2 El vigía de turnos
+
+El rescate también es un `schedule`, y GitHub le descarta casi todas las horas. Por
+eso hace lo mismo, cada 12 minutos, un hilo de la API de producción
+(`scheduler/vigia_turnos.py`), con la misma lista de turnos: si a los 20 minutos de
+su hora un turno no tiene run, lo encola. Un `schedule` de `scrape-daily` que llega
+después ve que su turno está cubierto y termina sin repetir la pasada.
+
+**Puesta en marcha (una vez, el propietario).** Crear en GitHub un token fino solo
+para este repositorio, con **Actions: Read and write** y ningún otro permiso, y
+guardarlo en Render, en `tenderflow-api`, como `VIGIA_TURNOS_GITHUB_TOKEN`. Sin él,
+la API lo dice una vez en el log al arrancar (`vigia_turnos_sin_token`) y manda el
+rescate.
+
+**Cómo se sabe que funciona.** El healthcheck lleva en `info.vigia_turnos` la hora
+de la última ronda buena, y avisa con `vigia_turnos_parado:<horas>` si pasa de 2 h:
+token caducado o revocado, GitHub sin responder o la API parada. El informe mensual
+cuenta los turnos relanzados.
+
+**Apagarlo**: `VIGIA_TURNOS_MINUTOS=0` en Render. Para que no relance un workflow
+concreto basta con deshabilitarlo en Actions.
 
 ---
 

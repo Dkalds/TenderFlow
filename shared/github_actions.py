@@ -22,7 +22,9 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import TypedDict
+from urllib.parse import urlencode
 
 from observability.logging import get_logger
 from shared.outbound_http import PinnedHttpsResponse, pinned_https_request, reintentar_dns
@@ -110,6 +112,50 @@ def ultimo_run(repo: str, workflow: str, *, token: str, job: str | None = None) 
         return datetime.fromisoformat(elegido["created_at"])
     except Exception as exc:
         log.warning("github_actions.ultimo_run_failed", workflow=workflow, error=str(exc))
+        return None
+
+
+class RunDeWorkflow(TypedDict):
+    """Los campos que se leen de un run en la API de GitHub."""
+
+    id: int
+    status: str
+    conclusion: str | None
+    created_at: str
+    run_started_at: str | None
+    updated_at: str
+
+
+def listar_runs(
+    repo: str,
+    workflow: str,
+    *,
+    token: str,
+    cuantos: int = 20,
+    pagina: int = 1,
+    desde: datetime | None = None,
+    conclusion: str | None = None,
+) -> tuple[int, list[RunDeWorkflow]] | None:
+    """``(total que casan, los de esta página)``, del más reciente al más viejo.
+
+    ``None`` si no se puede saber; con ``(0, [])`` GitHub contestó que no hay
+    ninguno, que es lo que :func:`ultimo_run` no distingue. Nunca lanza.
+    """
+    if not token or not _REPO_RE.fullmatch(repo) or not _WORKFLOW_RE.fullmatch(workflow):
+        log.warning("github_actions.listar_runs_argumentos", repository=repo, workflow=workflow)
+        return None
+    filtros: dict[str, str | int] = {"per_page": cuantos, "page": pagina}
+    if desde is not None:
+        filtros["created"] = f">={desde.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}"
+    if conclusion is not None:
+        filtros["status"] = conclusion
+    try:
+        cuerpo = json.loads(
+            _leer(f"repos/{repo}/actions/workflows/{workflow}/runs?{urlencode(filtros)}", token)
+        )
+        return int(cuerpo["total_count"]), list(cuerpo["workflow_runs"])
+    except Exception as exc:
+        log.warning("github_actions.listar_runs_failed", workflow=workflow, error=str(exc))
         return None
 
 
