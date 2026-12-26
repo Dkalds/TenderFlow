@@ -89,8 +89,8 @@ congela el plano de datos en código viejo y bloquea `deploy.yml`
 error del run, para que el agente se lo diga al usuario antes de empezar: en ese
 incidente se mergearon una veintena de PR desde sesiones que no lo sabían. Si además una medición falla, por ejemplo por una columna que
 la migración aún no creó, el aviso sale igual y el fallo va en
-`medicion_error`. Con `behind`, lanzá `migrate.yml` con `mode=apply`. Con
-`ahead`, migrar no lo arregla: revisá qué se desplegó o si hubo un rollback.
+`medicion_error`. Con `behind`, `entrega.yml` no aplicó la migración sola: su último
+run dice por qué; revisala y lanzá `migrate.yml` con `mode=apply`. Con `ahead`, migrar no lo arregla: revisá qué se desplegó o si hubo un rollback.
 
 - **Si quieres que vuelva a avisar ya**: borra el lock con
   `db.job_locks.release("alert:<clave>", holder="observability.alerts")`. Los

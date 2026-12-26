@@ -1,0 +1,194 @@
+name: Entrega continua (migrar y desplegar)
+
+# De un merge en `master` a producción sin que nadie lance nada (ADR-042):
+#
+#   CI en verde → plan → migrar (si hace falta) → desplegar → volver (si sale mal)
+#
+# - **plan** decide con `scripts/plan_entrega.py`. Un push que solo toca docs, tests
+#   o `web/` no despliega. Si alguna migración pendiente no es aditiva
+#   (`scripts/clasificar_migracion.py`) no se migra ni se despliega nada: el run
+#   queda en rojo, con los comandos a lanzar a mano.
+# - **migrar** es `migrate.yml` y **desplegar** es `deploy.yml`, los mismos que se
+#   lanzan a mano: credenciales, timeouts y verificación viven allí.
+# - **volver** redespliega el commit que servía antes. La BD no se toca: por eso
+#   solo se migra sola una migración que el código anterior aguanta.
+# - **avisar** manda el correo cuando algo de lo anterior falla.
+#
+# Apagarla: variable de repo `ENTREGA_AUTOMATICA` = `off` (Settings → Secrets and
+# variables → Actions → Variables). Sin definir está encendida. Apagada, migrar y
+# desplegar vuelven a ser `migrate.yml` y `deploy.yml` a mano.
+#
+# `workflow_run` corre siempre con el YAML de `master` y con sus secretos, venga de
+# donde venga la CI que lo dispara, también la del PR de un fork. Por eso `plan`
+# exige que la CI sea la de un push a `master` de este mismo repo, y el resto
+# depende de él.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+# Nunca dos entregas a la vez. Si llega otra mientras una corre, espera; si llega
+# una tercera, sustituye a la que esperaba: la que sobra es la vieja. Un run que no
+# va a entregar (CI en rojo, el PR de un fork cuya rama se llama `master`) se queda
+# en un grupo propio, para no echar de la cola a uno que sí.
+concurrency:
+  group: >-
+    ${{ github.event.workflow_run.conclusion == 'success'
+    && github.event.workflow_run.event == 'push'
+    && github.event.workflow_run.head_repository.full_name == github.repository
+    && 'entrega' || format('entrega-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Decidir qué se entrega
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'master'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && vars.ENTREGA_AUTOMATICA != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      accion: ${{ steps.plan.outputs.accion }}
+      modo_bd: ${{ steps.plan.outputs.modo_bd }}
+      anterior: ${{ steps.plan.outputs.anterior }}
+      motivo: ${{ steps.plan.outputs.motivo }}
+      smoke_previo: ${{ steps.smoke_previo.outcome }}
+    env:
+      COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+      SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
+    steps:
+      # Sin `ref`: la punta de `master` al dispararse, nunca un commit que nombre el
+      # evento. Si no es el que pasó CI, `plan_entrega.py` se retira.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+        with:
+          requirements: requirements-api.txt
+
+      - name: Plan
+        id: plan
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+          TIENE_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+          LOG_FORMAT: json
+        run: python scripts/plan_entrega.py --commit "$COMMIT_SHA" >> "$GITHUB_OUTPUT"
+
+      # Línea base: si el smoke ya falla con lo que hay (una clave caducada, un
+      # tercero caído), que falle después no dice nada del commit nuevo y volver
+      # atrás no lo arreglaría.
+      - name: Smoke de lo que sirve ahora
+        id: smoke_previo
+        if: steps.plan.outputs.accion == 'entregar'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          SMOKE_API_KEY: ${{ secrets.SMOKE_API_KEY }}
+          # Tras una vuelta atrás la BD va por delante de lo que sirve: no es un fallo.
+          SMOKE_ESQUEMA_ADELANTADO: "true"
+        run: python scripts/smoke_prod.py
+
+  migrar:
+    name: Migrar
+    needs: plan
+    if: needs.plan.outputs.accion == 'entregar' && needs.plan.outputs.modo_bd != ''
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/migrate.yml
+    with:
+      mode: ${{ needs.plan.outputs.modo_bd }}
+      commit: ${{ github.event.workflow_run.head_sha }}
+      # Más que una pasada entera de scrape (165 min de tope).
+      esperar_min: 240
+    secrets:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+
+  desplegar:
+    name: Desplegar
+    needs: [plan, migrar]
+    if: >-
+      !cancelled()
+      && needs.plan.result == 'success'
+      && needs.plan.outputs.accion == 'entregar'
+      && (needs.migrar.result == 'success' || needs.migrar.result == 'skipped')
+      && needs.migrar.outputs.superada != 'true'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      commit: ${{ github.event.workflow_run.head_sha }}
+    secrets:
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      RENDER_MCP_DEPLOY_HOOK_URL: ${{ secrets.RENDER_MCP_DEPLOY_HOOK_URL }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      SMOKE_API_KEY: ${{ secrets.SMOKE_API_KEY }}
+
+  # `api_verificada` y `disparado` se comparan con el valor que descarta la vuelta
+  # atrás: si el output no llegara, se vuelve, que es lo seguro.
+  volver:
+    name: Volver al commit anterior
+    needs: [plan, desplegar]
+    if: >-
+      !cancelled()
+      && needs.desplegar.result == 'failure'
+      && needs.desplegar.outputs.disparado != 'false'
+      && needs.desplegar.outputs.api_verificada != 'true'
+      && needs.plan.outputs.anterior != ''
+      && needs.plan.outputs.smoke_previo == 'success'
+    uses: ./.github/workflows/deploy.yml
+    with:
+      commit: ${{ needs.plan.outputs.anterior }}
+      vuelta_atras: true
+    secrets:
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      RENDER_MCP_DEPLOY_HOOK_URL: ${{ secrets.RENDER_MCP_DEPLOY_HOOK_URL }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      SMOKE_API_KEY: ${{ secrets.SMOKE_API_KEY }}
+
+  avisar:
+    name: Avisar por correo
+    needs: [plan, migrar, desplegar, volver]
+    if: >-
+      !cancelled()
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+        with:
+          requirements: requirements-api.txt
+
+      - name: Enviar aviso
+        env:
+          # ENV=dev, como el aviso de `security.yml`: no toca la BD ni sirve HTTP.
+          ENV: dev
+          APP_PROFILE: scraper
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          RESULTADOS: ${{ toJSON(needs) }}
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python scripts/avisar_entrega.py

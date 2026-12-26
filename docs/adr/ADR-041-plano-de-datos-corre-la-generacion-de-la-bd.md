@@ -4,6 +4,7 @@ title: "El plano de datos programado corre la generación de código que casa co
 status: accepted
 date: 2026-12-01
 deciders: "Daniel Kalitovics"
+superseded_parcialmente_por: "[[ADR-042-entrega-automatica-tras-ci]]"
 related:
   - "[[ADR-012-plano-unico-orquestacion]]"
   - "[[ADR-016-destino-persistencia-supabase]]"

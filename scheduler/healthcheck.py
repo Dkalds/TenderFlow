@@ -929,8 +929,9 @@ _ACCION_SCHEMA = {
         "La BD no tiene las migraciones que exige el código de master. La ingesta y el "
         "scoring siguen con el último commit compatible con la BD (ADR-041), pero lo "
         "mergeado desde la primera migración pendiente no corre y deploy.yml no "
-        "despliega: lanzá Actions > 'Apply DB migrations (alembic)' (migrate.yml) con "
-        "mode=apply y después deploy.yml."
+        "despliega. entrega.yml no la aplicó sola: mirá por qué en su último run, y "
+        "lanzá Actions > 'Apply DB migrations (alembic)' (migrate.yml) con mode=apply y "
+        "después deploy.yml."
     ),
     "ahead": (
         "La BD tiene revisiones que el código no conoce: revisá qué se desplegó o si "

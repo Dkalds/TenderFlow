@@ -21,7 +21,7 @@ lock exclusivo largo. Es la misma receta que el
 | `user_notifications` | `created_at`, `read_at` | trigger |
 
 **Quién lo ejecuta:** una persona con acceso de escritura a producción, por
-`migrate.yml` (manual) para las migraciones; el backfill, con
+`migrate.yml` a mano (`v159` no es aditiva: `entrega.yml` no la aplica) para las migraciones; el backfill, con
 `operaciones-datos.yml` (operación `backfill-fechas-ts`: línea base, relleno y
 verificación, en rojo si queda algo divergente) o desde una máquina con
 `DATABASE_URL` de producción.

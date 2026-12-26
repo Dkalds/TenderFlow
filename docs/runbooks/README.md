@@ -27,10 +27,11 @@ servicio desplegado — son workflows de GitHub Actions
 > `tenderflow-api.onrender.com` resuelve pero no responde. Verificado el
 > 2026-08-28 contra la API de Render.
 
-> **Un merge con migración no llega solo a la BD.**
-> `migrate.yml` es `workflow_dispatch` deliberadamente (migrar producción es una
-> decisión explícita). Mientras no se lanza, `deploy.yml` no despliega y la
-> ingesta y el scoring corren el último commit de `master` compatible con la BD
+> **Una migración que no es aditiva no llega sola a la BD.**
+> `entrega.yml` aplica las aditivas y despliega tras CI
+> ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)); con cualquier otra se
+> para y avisa por correo. Mientras no se migra a mano, `deploy.yml` no despliega
+> y la ingesta y el scoring corren el último commit de `master` compatible con la BD
 > ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md);
 > anotación «Migración pendiente» en sus runs). Comprobalo con
 > `gh run list --workflow=migrate.yml` y leé el `alembic current` del step
