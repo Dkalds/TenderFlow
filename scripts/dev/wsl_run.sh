@@ -50,7 +50,7 @@ for herramienta in uv psql pg_dump make; do
         morir "falta ${herramienta}: wsl.exe -u root … -e bash scripts/dev/wsl_setup.sh"
 done
 pg_isready -q -h localhost ||
-    morir "Postgres no responde en localhost:5432: sudo pg_ctlcluster 17 main start"
+    morir "Postgres no responde en localhost:5432: pg_lsclusters y sudo pg_ctlcluster <versión> main start"
 
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/tenderflow"
 HUELLA_LOCK="$(cat requirements-dev.txt pyproject.toml | sha256sum | cut -c1-12)"

@@ -92,5 +92,6 @@ services:
     mem_limit: "0"
 
 volumes:
-  # Con la mayor en el nombre, como en docker-compose.yml.
+  # Con la mayor en el nombre, como en docker-compose.yml. El de la 16 era
+  # `tenderflow_pg_data`.
   tenderflow_pg17_data:

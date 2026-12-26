@@ -457,6 +457,7 @@ class AgentHookTests(unittest.TestCase):
         respuestas = iter(red)
         ordenes: list[str] = []
         self.plazos_red: list[float] = []
+        self.paquetes: list[str] = []
         instaladas, sirviendo = ["16"], [en_marcha] if en_marcha else []
 
         def run(
@@ -469,7 +470,9 @@ class AgentHookTests(unittest.TestCase):
                 if not isinstance(respuesta, int):
                     raise respuesta(cmd, 300)
                 codigo = respuesta
-                if cmd[0] == "apt-get" and codigo == 0:
+                if codigo == 0:
+                    self.paquetes += cmd[3:]
+                if "postgresql-17" in cmd and codigo == 0:
                     instaladas.append("17")
             elif cmd[0] == "pg_isready":
                 codigo = 0 if sirviendo else 2
@@ -487,6 +490,11 @@ class AgentHookTests(unittest.TestCase):
         with (
             patch("subprocess.run", run),
             patch("shutil.which", return_value="/usr/bin/x"),
+            # `vector.control`: está si se instaló el pgvector de esa mayor.
+            patch(
+                "pathlib.Path.exists",
+                lambda ruta: f"postgresql-{ruta.parts[-3]}-pgvector" in self.paquetes,
+            ),
             redirect_stdout(salida),
         ):
             runpy.run_path(str(hook), run_name="__main__")
@@ -505,23 +513,31 @@ class AgentHookTests(unittest.TestCase):
             ],
         )
         self.assertNotIn("Avisos", contexto)
+
+    def test_sin_red_sirve_la_instalada_y_lo_dice(self) -> None:
+        colgado = subprocess.TimeoutExpired
+        contexto, ordenes = self._arrancar_postgres([0, colgado, colgado])
+
+        self.assertEqual(ordenes[-1], "pg_ctlcluster 16 main start")
+        self.assertIn("no se pudo instalar postgresql-17", contexto)
+        self.assertIn("no se pudo instalar postgresql-16-pgvector", contexto)
+        self.assertIn("el servidor es Postgres 16.9, no el 17", contexto)
+        self.assertIn("TEST_DATABASE_URL=", (self.root / ".env").read_text(encoding="utf-8"))
         # Claude Code cancela a los 600 s un hook sin `timeout` y descarta su
         # salida: el peor caso de red tiene que caber con margen para el resto.
         self.assertLess(sum(self.plazos_red), 450)
 
-    def test_sin_red_sirve_la_instalada_y_lo_dice(self) -> None:
-        contexto, ordenes = self._arrancar_postgres([0, subprocess.TimeoutExpired])
+    def test_sin_pgdg_la_16_recibe_su_pgvector_del_mirror_de_ubuntu(self) -> None:
+        self._arrancar_postgres([1, 0])
 
-        self.assertEqual(ordenes[-1], "pg_ctlcluster 16 main start")
-        self.assertIn("no se pudo instalar postgresql-17", contexto)
-        self.assertIn("el servidor es Postgres 16.9, no el 17", contexto)
-        self.assertIn("TEST_DATABASE_URL=", (self.root / ".env").read_text(encoding="utf-8"))
+        self.assertEqual(self.paquetes, ["postgresql-16-pgvector"])
 
     def test_un_servidor_en_marcha_no_se_toca(self) -> None:
         # El hook corre también al compactar, con una suite quizá a medias.
-        contexto, ordenes = self._arrancar_postgres([], en_marcha="16")
+        contexto, ordenes = self._arrancar_postgres([0], en_marcha="16")
 
         self.assertEqual(ordenes, [])
+        self.assertEqual(self.paquetes, ["postgresql-16-pgvector"])
         self.assertIn("no el 17 de CI y producción", contexto)
 
     def _otro_checkout(self) -> Path:

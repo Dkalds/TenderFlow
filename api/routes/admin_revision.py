@@ -226,10 +226,15 @@ def _invalidar_tras_duplicado() -> None:
     """
     # shortcut: las demás piezas de `kpi_snapshots` cuentan la fila como antes hasta
     # la pasada siguiente (4 h); borrarlas también si alguien vacía la cola a menudo
-    # y necesita ver el mercado al momento.
+    # y necesita ver el mercado al momento. Una pasada a medias puede reponer también
+    # el total anterior a la decisión: la siguiente lo corrige.
     _invalidar_calidad()
     invalidate_function("analytics", "get_perfil")
-    TOTAL_LISTADO.olvidar()
+    try:
+        TOTAL_LISTADO.olvidar()
+    except Exception as exc:
+        # La decisión ya está guardada: un 500 haría reintentar algo ya resuelto.
+        log.warning("total_listado_no_olvidado", error=str(exc))
 
 
 # ---------------------------------------------------------------------------

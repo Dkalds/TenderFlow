@@ -68,6 +68,29 @@ async def _sin_alias(id_licitacion: str, _response: object) -> str:
     return id_licitacion
 
 
+def test_un_fallo_al_olvidar_el_total_no_tira_la_decision(monkeypatch, auditoria) -> None:
+    """Un 500 aquí haría reintentar una decisión ya guardada, que respondería 404."""
+
+    def _sin_bd(_self: object) -> None:
+        raise ConnectionError("sin base")
+
+    monkeypatch.setattr(ruta_mod, "invalidate_function", lambda _ns, _nombre: None)
+    monkeypatch.setattr(Precalculo, "olvidar", _sin_bd)
+    monkeypatch.setattr(ruta_mod, "resolver_pendiente", lambda *_a, **_kw: True)
+    monkeypatch.setattr(ruta_mod, "id_vigente", _sin_alias)
+
+    res = asyncio.run(
+        ruta_mod.resolver_duplicado(
+            id_externo="ted:1-2026",
+            body=ruta_mod.RevisionDecision(aceptar=True),
+            response=Response(),
+            admin=ADMIN,
+        )
+    )
+
+    assert res.estado == "confirmed"
+
+
 @pytest.mark.parametrize(("aceptar", "estado"), [(True, "confirmed"), (False, "rejected")])
 def test_resolver_duplicado_audita_con_el_id_del_admin(
     monkeypatch, auditoria, aceptar: bool, estado: str

@@ -56,10 +56,10 @@ def run(cmd: list[str], timeout: float = 300, **kwargs: object) -> subprocess.Co
 
 
 # Claude Code cancela un hook `command` sin `timeout` a los 600 s y descarta su
-# salida. Las dos llamadas a la red (unos 12 s entre las dos) caben con este
+# salida. Las tres llamadas a la red (lo normal son dos, unos 12 s) caben con este
 # plazo, y el hook llega a escribir `TEST_DATABASE_URL` aunque un mirror no
 # conteste.
-PLAZO_APT_S = 200
+PLAZO_APT_S = 140
 
 
 def psql_as_superuser(sql: str) -> subprocess.CompletedProcess[str]:
@@ -132,12 +132,21 @@ def ensure_role_and_db(notes: list[str]) -> bool:
     return True
 
 
-def ensure_extensions(notes: list[str]) -> None:
-    """Habilita pg_trgm y vector.
+def ensure_extensions(major: str, notes: list[str]) -> None:
+    """Habilita pg_trgm y vector; instala el pgvector de ``major`` si falta.
 
-    ``_materialize_schema_ddl`` filtra los ``CREATE EXTENSION`` del dump a
-    propósito, así que las extensiones tienen que existir ya en la base.
+    Falta cuando el servidor no lo instaló este hook: venía en la imagen o ya
+    estaba en marcha. ``_materialize_schema_ddl`` filtra los ``CREATE EXTENSION``
+    del dump a propósito, así que las extensiones tienen que existir en la base.
     """
+    if not pathlib.Path(f"/usr/share/postgresql/{major}/extension/vector.control").exists():
+        paquete = f"postgresql-{major}-pgvector"
+        try:
+            instalado = run(["apt-get", "install", "-y", paquete], PLAZO_APT_S).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            instalado = False
+        if not instalado:
+            notes.append(f"no se pudo instalar {paquete} (¿sin red?)")
     env = {**os.environ, "PGPASSWORD": DB_PASSWORD}
     for ext in REQUIRED_EXTENSIONS:
         created = run(
@@ -196,9 +205,10 @@ def main() -> None:
             "`make test-unit` no abre Postgres y sí corre."
         )
         return
-    ensure_extensions(notes)
     version = psql_as_superuser("SHOW server_version").stdout.strip()
-    if version.split(".")[0] != PG_MAJOR:
+    major = version.split(".")[0]
+    ensure_extensions(major, notes)
+    if major != PG_MAJOR:
         notes.append(f"el servidor es Postgres {version}, no el {PG_MAJOR} de CI y producción")
     persist_test_url()
     message = (

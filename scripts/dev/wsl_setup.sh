@@ -73,6 +73,7 @@ if [[ "$(pg_conftool -s "${PG_MAJOR}" main show port)" != "5432" ]]; then
     done < <(pg_lsclusters -h)
     pg_ctlcluster "${PG_MAJOR}" main stop || true
     pg_conftool "${PG_MAJOR}" main set port 5432
+    echo auto >"/etc/postgresql/${PG_MAJOR}/main/start.conf"
 fi
 
 pg_isready -q || pg_ctlcluster "${PG_MAJOR}" main start || true

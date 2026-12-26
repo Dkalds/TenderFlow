@@ -131,8 +131,9 @@ services:
   # que producción: `tests/test_unit_version_postgres.py`).
   #
   # El volumen lleva la mayor en el nombre porque un servidor no arranca con los
-  # ficheros de otra. El de la 16, `postgres_data`, sigue en el disco: para traer
-  # sus datos, `pg_dump` desde un contenedor pg16 que lo monte.
+  # ficheros de otra. El de la 16 sigue en el disco: `tenderflow_pg_data` si se
+  # arrancó con el override (lo normal con `docker compose up`), `postgres_data`
+  # si no. Para traer sus datos, `pg_dump` desde un contenedor pg16 que lo monte.
   #
   #   docker compose up -d postgres && make migrate-alembic && make seed
   #
