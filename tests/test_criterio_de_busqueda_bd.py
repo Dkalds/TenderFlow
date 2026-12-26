@@ -188,7 +188,7 @@ class TestEnPlazo:
 
 
 class TestLaAlertaGuardaLosFiltrosDeLaFrase:
-    """Importe máximo, provincia y cierre (v203): la alerta acota como la lista.
+    """Importe máximo, provincia y cierre (v204): la alerta acota como la lista.
 
     La lista enseña también lo que ya no admite oferta; de eso la alerta no
     avisa, así que se compara con lo que sigue a tiempo.

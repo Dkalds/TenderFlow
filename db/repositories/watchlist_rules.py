@@ -619,7 +619,7 @@ def filas_de_reglas(user_id: int, organization_id: int | None = None) -> list[Fi
     Sin ``organization_id``: las del usuario. Con él: las de esa organización
     que son del usuario o se compartieron con ella (``visibility``).
     """
-    with connect() as c:
+    with connect_read() as c:
         if organization_id is None:
             cur = c.execute(
                 f"SELECT {_COLS_REGLA} FROM watchlist_rules WHERE {_IDENT} "

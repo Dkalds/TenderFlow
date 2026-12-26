@@ -1,6 +1,6 @@
-"""v203: importe máximo, provincia y ventana de cierre en ``watchlist_rules``.
+"""v204: importe máximo, provincia y ventana de cierre en ``watchlist_rules``.
 
-Lo que se fija: encadena con ``v202``, en la base migrada las cuatro columnas
+Lo que se fija: encadena con ``v203``, en la base migrada las cuatro columnas
 existen con su tipo y admiten ``NULL``, y bajar y volver a subir conserva las
 reglas que había.
 """
@@ -22,7 +22,7 @@ _TIPOS = {
 
 
 def _migracion() -> Any:
-    return importlib.import_module("db.alembic.versions.v203_watchlist_rules_ambito")
+    return importlib.import_module("db.alembic.versions.v204_watchlist_rules_ambito")
 
 
 def _columnas(c: Any) -> dict[str, str]:
@@ -35,10 +35,10 @@ def _columnas(c: Any) -> dict[str, str]:
     return {str(f[0]): str(f[1]) for f in filas}
 
 
-def test_encadena_con_v202() -> None:
+def test_encadena_con_v203() -> None:
     modulo = _migracion()
-    assert modulo.revision == "v203_watchlist_rules_ambito"
-    assert modulo.down_revision == "v202_retirar_feature_store"
+    assert modulo.revision == "v204_watchlist_rules_ambito"
+    assert modulo.down_revision == "v203_perfil_por_organizacion"
 
 
 def test_baja_y_sube_sin_perder_las_reglas(tmp_db: object) -> None:

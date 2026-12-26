@@ -28,7 +28,7 @@ export type Banda = "Descarte" | "Tibia" | "Atractiva" | "Caliente";
 
 /**
  * Criterios que se afinan en el panel de edición: los seis de S4.4 y los cuatro
- * de v203 (importe máximo, provincia y ventana de cierre).
+ * de v204 (importe máximo, provincia y ventana de cierre).
  *
  * Se declaran opcionales encima de `WatchlistRuleOut` en vez de re-teclear el
  * DTO entero: la pantalla compila con el cliente viejo y con el nuevo, y no se

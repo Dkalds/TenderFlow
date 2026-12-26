@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-26
 
-Revisión Alembic aplicada: `v203_watchlist_rules_ambito`.
+Revisión Alembic aplicada: `v204_watchlist_rules_ambito`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -1238,11 +1238,11 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (user_key, licitacion_id, type)`
 | `importe_min` | `double precision` | sí |
 | `importe_max` | `double precision` | sí |
 | `updated_at` | `text` | no |
-| `organization_id` | `integer` | sí |
+| `organization_id` | `integer` | no |
 | `visibility` | `text` | no |
 | `user_id` | `integer` | no |
 
-Claves: `PRIMARY KEY (user_id)`
+Claves: `PRIMARY KEY (user_id, organization_id)`
 
 Índices: `idx_user_profiles_organization`, `uq_user_profiles_user_key` (único)
 

@@ -57,7 +57,7 @@ def export_my_data(ctx: Principal = Depends(require_any_auth)) -> Response:
         watchlist_items = _me.export_watchlist_items(uid)
         seguimientos = _me.export_follows(uid)
         watchlist_rules = _me.export_watchlist_rules(uid)
-        profile = _me.export_user_profile(uid)
+        perfiles = _me.export_user_profiles(uid)
         vistas = _me.export_saved_filters(uid)
         notifications = _me.export_user_notifications(uid)
         feedback = _me.export_feedback(uid)
@@ -86,7 +86,7 @@ def export_my_data(ctx: Principal = Depends(require_any_auth)) -> Response:
         zf.writestr(
             "watchlist_rules.json", json.dumps(watchlist_rules, ensure_ascii=False, indent=2)
         )
-        zf.writestr("perfil_scoring.json", json.dumps(profile, ensure_ascii=False, indent=2))
+        zf.writestr("perfiles_scoring.json", json.dumps(perfiles, ensure_ascii=False, indent=2))
         zf.writestr("vistas_guardadas.json", json.dumps(vistas, ensure_ascii=False, indent=2))
         zf.writestr("notificaciones.json", json.dumps(notifications, ensure_ascii=False, indent=2))
         zf.writestr("feedback.json", json.dumps(feedback, ensure_ascii=False, indent=2))

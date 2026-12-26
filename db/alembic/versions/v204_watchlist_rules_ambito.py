@@ -1,7 +1,7 @@
-"""v203: una regla de alerta guarda importe máximo, provincia y ventana de cierre.
+"""v204: una regla de alerta guarda importe máximo, provincia y ventana de cierre.
 
-Revision ID: v203_watchlist_rules_ambito
-Revises: v202_retirar_feature_store
+Revision ID: v204_watchlist_rules_ambito
+Revises: v203_perfil_por_organizacion
 Create Date: 2026-12-26
 
 «Crear alerta» desde el Investigador lleva la búsqueda a una regla, y estos tres
@@ -35,8 +35,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "v203_watchlist_rules_ambito"
-down_revision: str | Sequence[str] | None = "v202_retirar_feature_store"
+revision: str = "v204_watchlist_rules_ambito"
+down_revision: str | Sequence[str] | None = "v203_perfil_por_organizacion"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

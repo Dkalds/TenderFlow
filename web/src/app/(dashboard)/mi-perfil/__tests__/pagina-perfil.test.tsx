@@ -289,7 +289,7 @@ describe("Mi perfil · nada se pierde ni se borra sin avisar", () => {
     expect(mutar).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar" }));
-    await waitFor(() => expect(mutar).toHaveBeenCalledWith("DELETE", "/api/v1/me/profile"));
+    await waitFor(() => expect(mutar).toHaveBeenCalledWith("DELETE", "/api/v1/me/profile?organization_id=7"));
   });
 
   it("con cambios sin guardar no se puede aplicar la propuesta de pesos", async () => {

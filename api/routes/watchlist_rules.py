@@ -94,7 +94,7 @@ class WatchlistRuleBody(BaseModel):
     """Cuerpo de creacion/edicion de una regla (sin id, con limites de tamano).
 
     Los seis campos de S4.4 (`tecnologia`, `organo`, `procedimiento`,
-    `tipo_contrato`, `banda_min` y `plazo_min_dias`) y los cuatro de v203
+    `tipo_contrato`, `banda_min` y `plazo_min_dias`) y los cuatro de v204
     (`max_importe`, `provincia`, `cierre_desde` y `cierre_hasta`) son opcionales
     y `None` significa «este criterio no filtra»: por eso una regla creada antes
     de esas revisiones sigue devolviendo exactamente lo mismo.

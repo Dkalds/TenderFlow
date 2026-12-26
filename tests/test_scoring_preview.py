@@ -29,9 +29,10 @@ def _previa(perfil: ScoringProfile, *, guardado: dict | None = None, filas: int 
         comp,
         marg,
         _patch_dismissals(kwargs.pop("descartadas", [])),
-        patch("db.repositories.user_profiles.get_own_user_profile", return_value=guardado),
+        patch.object(sc_mod, "_ambito_como_filtros", return_value=sc_mod.LicitacionesFilters()),
+        patch("db.repositories.user_profiles.get_user_profile", return_value=guardado),
     ):
-        return previsualizar_scoring(perfil, user_id=1, **kwargs)
+        return previsualizar_scoring(perfil, user_id=1, organization_id=4, **kwargs)
 
 
 def test_sin_cambios_cada_fila_conserva_su_puesto_y_su_score():

@@ -177,7 +177,7 @@ def test_el_upsert_del_perfil_es_uno_por_usuario_y_no_escribe_clave(
     tmp_db: tuple[ModuleType, Path],
 ) -> None:
     from db.database import connect
-    from db.repositories.user_profiles import get_own_user_profile, upsert_user_profile
+    from db.repositories.user_profiles import get_user_profile, upsert_user_profile
 
     user_id = _crear_usuario("perfil@v135.test")
     organizacion = _organizacion_personal(user_id)
@@ -190,8 +190,7 @@ def test_el_upsert_del_perfil_es_uno_por_usuario_y_no_escribe_clave(
             "SELECT user_key, importe_min FROM user_profiles WHERE user_id = %s", (user_id,)
         ).fetchall()
     assert [(f[0], f[1]) for f in filas] == [(None, 2)]
-    # Se lee solo por el id, que es la PK.
-    perfil = get_own_user_profile(user_id=user_id)
+    perfil = get_user_profile(organizacion, user_id=user_id)
     assert perfil is not None and perfil["importe_min"] == 2
 
 
