@@ -21,19 +21,26 @@ El paso `llm_consenso` del cierre (`services/consenso_llm.py`, una vez al día):
 2. **Lee cada anuncio dos veces**: con dos preguntas distintas y, si hay más de
    un modelo servido, con dos modelos, de proveedores distintos si se puede.
    Ninguna lectura recibe `ml_proba`, la tecnología de las reglas ni las keywords
-   que casaron: es lo que se evalúa.
+   que casaron: es lo que se evalúa. Tampoco el identificador, porque los del
+   golden dicen la respuesta (`g-no-ti-04`).
 3. **Si coinciden**, hay etiqueta con origen `llm_consenso` en
    `etiquetas_consenso`. Nunca en `ml_feedback`, nunca `human`, y no entrena.
-   **Si no**, la fila no cuenta y el expediente entra en la cola de
-   `/ops?vista=etiquetado` como «Dos lecturas del LLM no coinciden». Nadie está
-   obligado a vaciarla.
+   **Si no**, la fila no completa nada y el expediente entra en la cola de
+   `/ops?vista=etiquetado` como «Dos lecturas del LLM no coinciden», detrás de los
+   demás motivos. Nadie está obligado a vaciarla.
 4. **Mide el consenso contra las etiquetas humanas** y lo deja en `ops_events`
    (`event_type = 'consenso_llm'`).
 
 Son unas 520 lecturas una sola vez (60 al día, unos 9 días); después el paso solo
 lee lo que etiquete alguien y recalcula la calibración. Respeta `LLM_BUDGET_*` y
-corta a los `LLM_CONSENSO_BUDGET_S` segundos. Se apaga con
-`LLM_CONSENSO_ENABLED=false`.
+corta a los `LLM_CONSENSO_BUDGET_S` segundos. Si un modelo deja de contestar pasa
+al siguiente servido, y si no hay otro deja la pasada sin gastar intentos.
+
+El interruptor es el setting `LLM_CONSENSO_ENABLED`. Hoy crear una variable de
+repositorio con ese nombre **no lo apaga**: `scrape-daily.yml` y `scrape-bulk.yml`
+solo pasan al proceso las que enumera su step «Exportar overrides de repositorio
+definidos», y faltan `LLM_CONSENSO_ENABLED`, `LLM_CONSENSO_LOTE`,
+`LLM_CONSENSO_BUDGET_S` y `TECNOLOGIAS_AUTO_ENABLED`.
 
 ### Cuándo cuenta el consenso
 
@@ -46,6 +53,11 @@ Por pregunta (`sap`, `es_ti`), las dos condiciones a la vez:
 Se mira la cota y no el porcentaje porque 9 de 9 es un 100 % y no descarta un
 70 %. El 16 sale de ahí: 16 de 16 es el primer pleno con la cota por encima de
 0,80, el listón que `medir_acuerdo_llm.py` ya usaba.
+
+Un «sí» humano en el que las dos lecturas discrepan cuenta como **no recuperado**:
+si no, un consenso que solo acierta los casos fáciles saldría perfecto. Un «no»
+humano sin consenso no suma ni resta; cuántos hay se ve en la diferencia entre
+`humanas` y `comparables`.
 
 Se recalcula cada vez que se consulta el gate. Si las etiquetas nuevas lo
 desmienten deja de contar, y si una versión activa se apoyaba en él, su señal se
@@ -67,12 +79,18 @@ Medido en producción el 2026-12-26:
 
 | Pregunta | Etiquetas humanas | Situación |
 | --- | --- | --- |
-| `sap` | hasta 23 sí (golden y revisiones) y más de 40 no | Puede calibrar sin trabajo nuevo. Depende de cómo lean las dos pasadas. |
+| `sap` | hasta 23 sí (golden y revisiones) y más de 40 no | Puede calibrar sin trabajo nuevo, pero solo con pleno: un único «sí» sin recuperar ya deja 22 de 23 (cota 0,79). |
 | `es_ti` | 0 sí y 12 no | **No puede calibrar**: faltan al menos 16 «sí» y 4 «no». |
 
-Para `es_ti`, el propietario etiqueta **una vez** unos 20 anuncios que sí sean TI
-y 5 que no en `/ops?vista=etiquetado` (veinte minutos). Con pleno acierto bastan
-16 de cada; con algún fallo hacen falta más (con uno, 23).
+Para `es_ti`, el propietario etiqueta **una vez** en `/ops?vista=etiquetado` los
+expedientes con el motivo «Muestra al azar», en el orden en que salen y sin
+saltarse los difíciles, hasta tener unos 25 que sí son TI y 5 que no (entre media
+hora y una hora). Con pleno acierto bastan 16 «sí»; con un fallo o una discrepancia
+hacen falta 25, con dos 33 y con tres 40.
+
+Esa muestra va la primera de la cola desde la primera pasada del consenso y hasta
+que haya 60 revisiones. El resto de la cola también calibra, pero está elegida por
+dudosa y mide peor de lo que el consenso acierta de verdad.
 
 ```sql
 -- La última calibración, con el motivo si no cuenta.

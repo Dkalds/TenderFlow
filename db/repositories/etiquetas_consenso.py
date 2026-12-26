@@ -145,13 +145,17 @@ def encolar_refuerzo_sap(*, limite: int, semilla: str) -> int:
 
 
 def pendientes(*, version: str, limite: int, max_intentos: int) -> list[EjemploPendiente]:
-    """Lo que falta por leer con ``version``, primero lo que sirve para calibrar."""
+    """Lo que falta por leer con ``version``, primero lo que sirve para calibrar.
+
+    ``intentos`` cuenta los fallos con la ``version`` de la fila (lo pone
+    :func:`anotar_fallo`): con otra pregunta, la fila vuelve a tener todos.
+    """
     with connect_read() as c:
         cur = c.execute(
             "SELECT e.ejemplo_id, e.procedencia, l.titulo, l.descripcion, l.cpv, l.importe, "
             "l.organo_contratacion, l.estado, l.fecha_publicacion "
             "FROM etiquetas_consenso e LEFT JOIN licitaciones l ON l.id_externo = e.ejemplo_id "
-            "WHERE e.version IS DISTINCT FROM %s AND e.intentos < %s "
+            "WHERE (e.version IS DISTINCT FROM %s OR (e.intentos > 0 AND e.intentos < %s)) "
             "AND (l.id_externo IS NOT NULL OR e.procedencia = 'golden') "
             "ORDER BY e.intentos, array_position(%s::text[], e.procedencia), md5(e.ejemplo_id) "
             "LIMIT %s",
@@ -176,12 +180,17 @@ def guardar(
         )
 
 
-def anotar_fallo(ejemplo_id: str) -> None:
-    """Cuenta un intento fallido, para que un anuncio ilegible no bloquee la cola."""
+def anotar_fallo(ejemplo_id: str, *, version: str) -> None:
+    """Cuenta un intento fallido con ``version``: un anuncio ilegible no bloquea la cola.
+
+    El primero con una versión nueva empieza la cuenta en 1.
+    """
     with connect() as c:
         c.execute(
-            "UPDATE etiquetas_consenso SET intentos = intentos + 1 WHERE ejemplo_id = %s",
-            (ejemplo_id,),
+            "UPDATE etiquetas_consenso SET version = %s, intentos = CASE "
+            "WHEN version IS DISTINCT FROM %s THEN 1 ELSE intentos + 1 END "
+            "WHERE ejemplo_id = %s",
+            (version, version, ejemplo_id),
         )
 
 

@@ -12,8 +12,9 @@ revise con `revision_ti` (spec §3.3), tengan o no señal del LLM.
 Dos consultas, porque una sola pasada recorría `licitaciones` entera (5,98 s
 medidos en producción el 2026-09-27) y esta es la vista por defecto:
 
-- **Fase A**, los cuatro motivos del LLM, `legado` y `lecturas_en_desacuerdo`
-  (las dos lecturas de `services.consenso_llm`, ~500 filas como mucho): parte de las filas
+- **Fase A**, los cuatro motivos del LLM, `legado` y lo que viene de
+  `services.consenso_llm` (`muestra_evaluacion`, la muestra de evaluación, y
+  `lecturas_en_desacuerdo`; ~500 filas como mucho): parte de las filas
   `llm_metadata` de `licitacion_tecnologia_pliego` (~9k) y de las filas
   `human` de `ml_feedback` (59), y llega a `licitaciones` por su clave
   primaria.
@@ -43,15 +44,23 @@ from db.repositories.tecnologia_pliego import (
 )
 
 #: En orden de gravedad: el de una licitación que casa con varios es el primero.
+#: ``muestra_evaluacion`` va delante mientras falten etiquetas: es lo único de la
+#: cola elegido sin mirar ninguna señal, y lo que calibra ``services.consenso_llm``.
+#: Los desacuerdos de esas lecturas van detrás: elegidos por difíciles, medirían mal.
 MOTIVOS: tuple[str, ...] = (
-    "lecturas_en_desacuerdo",
+    "muestra_evaluacion",
     "llm_no_reglas_si",
     "llm_si_reglas_no",
     "llm_no_cpv_si",
     "familias_distintas",
     "legado",
+    "lecturas_en_desacuerdo",
     "modelo_dudoso",
 )
+
+#: Hasta aquí va delante la muestra. Calibrar pide 16 «sí» y 16 «no»: 60 revisiones
+#: los dan aunque una clase sea solo una de cada tres.
+REVISIONES_PARA_EVALUAR = 60
 
 #: Heap de 872 MB: recorrer `licitaciones` entera cuesta ~6 s; la fase B se queda en lo reciente.
 VENTANA_DUDOSO_DIAS = 90
@@ -87,18 +96,23 @@ WITH es_ti AS (
     FROM ml_feedback
     WHERE source = %(legado)s
 ), lecturas AS (
-    -- Las dos lecturas del consenso (v211) no contestan lo mismo.
-    SELECT ejemplo_id AS licitacion_id
+    -- Del consenso (v211): donde las dos lecturas no contestan lo mismo y,
+    -- mientras falten revisiones, la muestra entera (coincidan o no).
+    SELECT ejemplo_id AS licitacion_id,
+           coalesce(es_ti_a <> es_ti_b, false) OR coalesce(sap_a <> sap_b, false) AS discrepan,
+           procedencia = 'muestra' AND (
+               SELECT count(DISTINCT expediente) FROM ml_feedback WHERE source = %(revision)s
+           ) < %(revisiones)s AS evalua
     FROM etiquetas_consenso
-    WHERE es_ti_a <> es_ti_b OR sap_a <> sap_b
 ), universo AS (
     SELECT coalesce(s.licitacion_id, g.licitacion_id, d.licitacion_id) AS licitacion_id,
            s.marcador, s.evidence_json, s.llm_familias,
            g.licitacion_id IS NOT NULL AS es_legado,
-           d.licitacion_id IS NOT NULL AS lecturas_discrepan
+           d.discrepan, d.evalua
     FROM senal s
     FULL JOIN legado g ON g.licitacion_id = s.licitacion_id
-    FULL JOIN lecturas d ON d.licitacion_id = coalesce(s.licitacion_id, g.licitacion_id)
+    FULL JOIN (SELECT * FROM lecturas WHERE discrepan OR evalua) d
+           ON d.licitacion_id = coalesce(s.licitacion_id, g.licitacion_id)
 ), candidatos AS (
     SELECT l.id_externo, l.titulo, l.descripcion, l.cpv, l.importe, l.organo_contratacion,
            l.ccaa, l.fecha_publicacion, l.url, l.tecnologia, l.ml_tecnologias,
@@ -106,8 +120,8 @@ WITH es_ti AS (
            u.marcador, u.evidence_json AS llm_evidencia, u.llm_familias,
            se.licitacion_id IS NOT NULL AS llm_sin_evidencia,
            CASE
-             WHEN u.lecturas_discrepan
-               THEN 'lecturas_en_desacuerdo'
+             WHEN u.evalua
+               THEN 'muestra_evaluacion'
              WHEN u.marcador = %(no_es_ti)s AND coalesce(l.tecnologia, '') <> ''
                THEN 'llm_no_reglas_si'
              WHEN u.marcador = %(es_ti)s AND coalesce(l.tecnologia, '') = '' AND NOT ({_CPV_TI_SQL})
@@ -119,6 +133,8 @@ WITH es_ti AS (
                THEN 'familias_distintas'
              WHEN u.es_legado
                THEN 'legado'
+             WHEN u.discrepan
+               THEN 'lecturas_en_desacuerdo'
            END AS motivo
     FROM universo u
     -- Una sonda por clave primaria por licitación con señal o heredada. El
@@ -135,7 +151,10 @@ WITH es_ti AS (
 )
 SELECT * FROM candidatos
 WHERE motivo IS NOT NULL
-ORDER BY array_position(%(motivos)s::text[], motivo), fecha_publicacion DESC NULLS LAST
+-- La muestra sale en orden arbitrario: por fecha, las primeras serían todas recientes.
+ORDER BY array_position(%(motivos)s::text[], motivo),
+         CASE WHEN motivo = 'muestra_evaluacion' THEN md5(id_externo) END,
+         fecha_publicacion DESC NULLS LAST
 LIMIT %(limit)s
 """  # Interpola solo el predicado constante del módulo.
 
@@ -199,7 +218,13 @@ def candidatos_desacuerdo(limit: int) -> list[dict[str, Any]]:
         filas = rows_to_dicts(
             c.execute(
                 _SQL_DESACUERDO_LLM,
-                {**comunes, "legado": FUENTE_LEGADO, "motivos": list(MOTIVOS), "limit": tope},
+                {
+                    **comunes,
+                    "legado": FUENTE_LEGADO,
+                    "motivos": list(MOTIVOS),
+                    "revisiones": REVISIONES_PARA_EVALUAR,
+                    "limit": tope,
+                },
             )
         )
         faltan = tope - len(filas)

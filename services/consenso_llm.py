@@ -23,7 +23,8 @@ nuevas lo desmienten deja de contar sin que nadie toque nada.
 Sin circularidad
 ----------------
 Las dos lecturas reciben :func:`services.llm_tech_labeling.build_docs`: el
-anuncio, sin ``ml_proba``, ``tecnologia`` ni las keywords que casaron. La muestra
+anuncio, sin ``ml_proba``, ``tecnologia`` ni las keywords que casaron. Tampoco
+el identificador: los del golden llevan escrita la etiqueta humana. La muestra
 es la estratificada de ``db.repositories.muestra_etiquetado`` y sus filas no
 entrenan (``services.ml.classifier_training``).
 """
@@ -34,7 +35,7 @@ import json
 import time
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
-from typing import NotRequired, TypedDict
+from typing import NotRequired, Protocol, TypedDict
 
 from pydantic import BaseModel, ValidationError
 
@@ -45,7 +46,7 @@ from llm.json_utils import extract_json_object
 from observability.logging import get_logger
 from services.direccion import intervalo_wilson
 from services.llm_tech_labeling import PROMPT_VERSION as PROMPT_VERSION_A
-from services.llm_tech_labeling import build_docs, classify_licitacion
+from services.llm_tech_labeling import RespuestaVaciaError, build_docs, classify_licitacion
 from services.ml.golden_ti import EjemploGoldenTi
 from services.ml_eval import GoldenExample
 
@@ -67,6 +68,10 @@ REFUERZO_SAP = 60
 
 #: Un anuncio que falla tres veces no se vuelve a intentar con este prompt.
 MAX_INTENTOS = 3
+#: Las mismas respuestas vacías seguidas con las que ``llm.disponibilidad`` releva un modelo.
+VACIAS_SEGUIDAS = 3
+#: Lo que se manda como identificador. Los del golden dicen la respuesta («g-no-ti-04»).
+ID_NEUTRO = "anuncio"
 _MAX_TOKENS_B = 300
 
 PREGUNTA_B = """
@@ -117,7 +122,7 @@ def lectura_b(lic: Mapping[str, object], *, model: str) -> Lectura:
         )
     )
     if not raw.strip():
-        raise RuntimeError("El LLM devolvió una respuesta vacía")
+        raise RespuestaVaciaError
     try:
         r = _RespuestaB.model_validate(extract_json_object(raw))
     except ValidationError as exc:
@@ -161,7 +166,9 @@ class Calibracion:
     #: Etiquetas humanas ya leídas; ``comparables`` son las que tienen consenso.
     humanas: int
     comparables: int
+    #: Todos los «sí» humanos leídos: uno sin consenso es uno no recuperado.
     positivos: int
+    #: Los «no» humanos con consenso: los demás no dicen nada de la precisión.
     negativos: int
     precision: float | None
     exhaustividad: float | None
@@ -182,20 +189,24 @@ class Calibracion:
 
 
 def calibrar(pregunta: Pregunta, pares: Iterable[ParCalibracion]) -> Calibracion:
-    """Mide el consenso contra las etiquetas humanas de ``pregunta``. Pura."""
+    """Mide el consenso contra las etiquetas humanas de ``pregunta``. Pura.
+
+    La exhaustividad cuenta también los «sí» humanos en los que las lecturas
+    discrepan. Sin ellos, un consenso que solo acierta los casos fáciles saldría
+    perfecto, y el holdout se completaría con esos.
+    """
     propios = [p for p in pares if p["pregunta"] == pregunta]
-    leidos = [(p["humana"], p["consenso"]) for p in propios if p["consenso"] is not None]
-    tp = sum(1 for h, c in leidos if h and c)
-    fp = sum(1 for h, c in leidos if not h and c)
-    positivos = sum(1 for h, _ in leidos if h)
-    negativos = len(leidos) - positivos
+    tp = sum(1 for p in propios if p["humana"] and p["consenso"])
+    fp = sum(1 for p in propios if not p["humana"] and p["consenso"])
+    positivos = sum(1 for p in propios if p["humana"])
+    negativos = sum(1 for p in propios if not p["humana"] and p["consenso"] is not None)
     cota_p, _ = intervalo_wilson(tp, tp + fp)
     cota_e, _ = intervalo_wilson(tp, positivos)
     motivos: list[str] = []
     if positivos < MIN_POR_CLASE or negativos < MIN_POR_CLASE:
         motivos.append(
             f"faltan etiquetas humanas: {positivos} positivas y {negativos} negativas "
-            f"(mínimo {MIN_POR_CLASE} de cada)"
+            f"con consenso (mínimo {MIN_POR_CLASE} de cada)"
         )
     if cota_p < COTA_MINIMA:
         motivos.append(f"precisión: cota IC95 {cota_p:.2f} < {COTA_MINIMA:.2f}")
@@ -204,7 +215,7 @@ def calibrar(pregunta: Pregunta, pares: Iterable[ParCalibracion]) -> Calibracion
     return Calibracion(
         pregunta=pregunta,
         humanas=len(propios),
-        comparables=len(leidos),
+        comparables=sum(1 for p in propios if p["consenso"] is not None),
         positivos=positivos,
         negativos=negativos,
         precision=tp / (tp + fp) if tp + fp else None,
@@ -277,6 +288,10 @@ def holdout_es_ti() -> tuple[list[EjemploGoldenTi], Calibracion]:
 # ── El paso diario ──────────────────────────────────────────────────────────
 
 
+class _LecturaLlm(Protocol):
+    def __call__(self, lic: Mapping[str, object], *, model: str) -> Lectura: ...
+
+
 class ResumenPasada(TypedDict):
     """Lo que hizo una pasada; es el ``detail`` del evento ``consenso_llm``."""
 
@@ -319,7 +334,7 @@ def _anuncios(filas: list[repo.EjemploPendiente]) -> list[tuple[str, dict[str, o
         golden = {repo.PREFIJO_GOLDEN + e.id: e for e in load_golden_set()}
     anuncios: list[tuple[str, dict[str, object]]] = []
     for f in filas:
-        anuncio: dict[str, object] = {**f, "id_externo": f["ejemplo_id"]}
+        anuncio: dict[str, object] = {**f, "id_externo": ID_NEUTRO}
         if f["procedencia"] == "golden":
             ejemplo = golden.get(f["ejemplo_id"])
             if ejemplo is None:
@@ -334,13 +349,48 @@ def _anuncios(filas: list[repo.EjemploPendiente]) -> list[tuple[str, dict[str, o
     return anuncios
 
 
+def _leer(lectura: _LecturaLlm, anuncio: Mapping[str, object], model: str) -> Lectura:
+    """Una lectura, anotando si ``model`` responde para que se le pueda relevar."""
+    from llm.disponibilidad import anotar_respuesta
+
+    try:
+        leida = lectura(anuncio, model=model)
+    except RespuestaVaciaError:
+        anotar_respuesta(model, vacia=True)
+        raise
+    anotar_respuesta(model, vacia=False)
+    return leida
+
+
+def _anotar_vacias(vacias: list[str], modelos: tuple[str, ...]) -> bool:
+    """Gasta un intento de los anuncios de ``vacias`` si ``modelos`` contestan.
+
+    Si no contestan, el vacío es del proveedor y no se anota nada: una caída de
+    un día dejaría fuera para siempre las pocas etiquetas humanas, que se leen
+    primero. Sin ``modelos`` que sondear es que acaban de contestar.
+    """
+    from llm.disponibilidad import sondear
+
+    if any(sondear(m) != "ok" for m in sorted(set(modelos))):
+        return False
+    for ejemplo_id in vacias:
+        repo.anotar_fallo(ejemplo_id, version=VERSION)
+    vacias.clear()
+    return True
+
+
 def _leer_lote(counts: ResumenPasada, modelos: tuple[str, str], presupuesto_s: float) -> None:
-    """Lee pendientes hasta agotar el lote, el reloj o el presupuesto de gasto."""
+    """Lee pendientes hasta agotar el lote, el reloj o el presupuesto de gasto.
+
+    Con varias respuestas vacías seguidas se cambia de modelo; si no hay otro y
+    el proveedor no contesta, se deja la pasada.
+    """
     from config import settings
     from llm.budget import LLMBudgetExceeded, get_budget_guard
     from llm.providers import LLMAuthError, LLMModelUnavailableError
 
-    modelo_a, modelo_b = modelos
+    counts["modelos"] = list(modelos)
+    vacias: list[str] = []
     guard = get_budget_guard()
     inicio = time.monotonic()
     filas = repo.pendientes(
@@ -352,8 +402,8 @@ def _leer_lote(counts: ResumenPasada, modelos: tuple[str, str], presupuesto_s: f
             return
         try:
             guard.check()
-            a = lectura_a(anuncio, model=modelo_a)
-            b = lectura_b(anuncio, model=modelo_b)
+            a = _leer(lectura_a, anuncio, modelos[0])
+            b = _leer(lectura_b, anuncio, modelos[1])
         except LLMBudgetExceeded as exc:
             counts["corte"] = f"presupuesto {exc.window}"
             return
@@ -362,14 +412,31 @@ def _leer_lote(counts: ResumenPasada, modelos: tuple[str, str], presupuesto_s: f
             counts["errores"] += 1
             counts["corte"] = str(exc)
             return
+        except RespuestaVaciaError:
+            counts["errores"] += 1
+            vacias.append(ejemplo_id)
+            if len(vacias) < VACIAS_SEGUIDAS:
+                continue
+            relevo = elegir_modelos()
+            if relevo is not None and relevo != modelos:
+                modelos = relevo
+                counts["modelos"] = list(modelos)
+                vacias.clear()
+            elif not _anotar_vacias(vacias, modelos):
+                counts["corte"] = f"{len(vacias)} respuestas vacías seguidas"
+                return
+            continue
         except Exception as exc:
             counts["errores"] += 1
-            repo.anotar_fallo(ejemplo_id)
+            repo.anotar_fallo(ejemplo_id, version=VERSION)
             log.warning("consenso_llm_fallo", ejemplo_id=ejemplo_id, error=str(exc))
             continue
-        repo.guardar(ejemplo_id, a, b, modelo_a=modelo_a, modelo_b=modelo_b, version=VERSION)
+        repo.guardar(ejemplo_id, a, b, modelo_a=modelos[0], modelo_b=modelos[1], version=VERSION)
         counts["leidos"] += 1
         counts["desacuerdos"] += int(None not in (a.es_ti, b.es_ti) and a.es_ti != b.es_ti)
+        _anotar_vacias(vacias, ())
+    if vacias:
+        _anotar_vacias(vacias, modelos)
 
 
 def ejecutar(*, presupuesto_s: float) -> ResumenPasada:
@@ -387,7 +454,6 @@ def ejecutar(*, presupuesto_s: float) -> ResumenPasada:
         counts["corte"] = "sin credencial de ningún proveedor LLM"
         log.warning("consenso_llm_sin_credencial")
     else:
-        counts["modelos"] = list(modelos)
         _leer_lote(counts, modelos, presupuesto_s)
 
     pares = repo.pares_calibracion()

@@ -23,7 +23,12 @@ from db.repositories.tecnologias_keywords import (
     TecnologiasKeywordsRepository,
 )
 from observability.logging import get_logger
-from services.tecnologias_diccionario import invalidar, sembrar_desde_semilla, vigente
+from services.tecnologias_diccionario import (
+    asegurar_copia_editable,
+    invalidar,
+    sembrar_desde_semilla,
+    vigente,
+)
 from shared.audit_events import (
     TECNOLOGIAS_KEYWORD_ADDED,
     TECNOLOGIAS_KEYWORD_REMOVED,
@@ -85,8 +90,10 @@ async def get_keywords(
     return DiccionarioOut(
         version=version,
         # Los términos automáticos se suman a la semilla, no la sustituyen: con
-        # solo esos, quien gobierna sigue siendo ella.
-        fuente=("tabla" if any(f["origen"] != ORIGEN_AUTO for f in filas) else "semilla"),
+        # solo esos, o con filas retiradas, quien gobierna sigue siendo ella.
+        fuente=(
+            "tabla" if any(f["activa"] and f["origen"] != ORIGEN_AUTO for f in filas) else "semilla"
+        ),
         tecnologias=len(diccionario),
         keywords=sum(len(v) for v in diccionario.values()),
         items=[
@@ -129,9 +136,13 @@ async def put_keyword(
     número dejaría de ser reconstruible. Es el dato que convierte el registro de
     auditoría en algo revisable — «se añadió `cloud` y trajo 4.200 expedientes»
     explica por sí solo una degradación posterior del radar.
+
+    Si todavía manda la semilla se copia antes a la tabla: sin eso, esta
+    keyword sería el diccionario entero.
     """
     impacto = await run_db(_repo.impacto, body.keyword)
     version_antes = (await run_db(vigente))[1]
+    await run_db(asegurar_copia_editable)
     await run_db(
         _repo.upsert,
         tecnologia=str(body.tecnologia),

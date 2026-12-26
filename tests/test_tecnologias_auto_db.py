@@ -219,6 +219,78 @@ class TestLoPuestoAMano:
         assert (filas["otra"]["origen"], filas["otra"]["activa"]) == ("manual", False)
 
 
+def _con_automatico(tecnologia: str, keyword: str) -> None:
+    TecnologiasKeywordsRepository().guardar_auto(
+        tecnologia=tecnologia, keyword=keyword, activa=True, medida={}
+    )
+    dicc.invalidar()
+
+
+class TestUnAutomaticoSoloSuma:
+    @pytest.mark.parametrize("cpv", [None, "30200000", "72000000"])
+    def test_no_tira_una_etiqueta_puesta_a_mano_que_es_ambigua(self, cpv: str | None) -> None:
+        """«sap» a secas es ambigua: cualquier término firme al lado la tiraba."""
+        titulo = "Soporte de SAP y Zetadesk"
+        antes = senal_tecnologica(titulo, cpv)
+        _con_automatico("MICROSOFT", "zetadesk")
+        despues = senal_tecnologica(titulo, cpv)
+        assert despues.admitida == antes.admitida
+        assert set(despues.tecnologias) >= set(antes.tecnologias)
+        if antes.admitida:
+            assert despues.tecnologias == ("MICROSOFT", "SAP")
+
+    def test_no_cambia_ni_la_version_ni_la_puntuacion_de_los_pliegos(self) -> None:
+        """Con la versión entera, cada alta volvía a puntuar miles de pliegos para nada."""
+        from scraper.lineage import current_filter_version
+        from services.tech_signal import score_documents
+
+        paginas: list[Any] = [
+            {"texto": "Microsoft Azure y Zetadesk. " * 3, "tipo": "technical"},
+        ]
+        pliegos = current_filter_version(automaticos=False)
+        titulos = current_filter_version()
+        puntuado = score_documents(paginas)
+        assert pliegos == titulos and puntuado
+
+        _con_automatico("MICROSOFT", "zetadesk")
+        assert current_filter_version() != titulos
+        assert current_filter_version(automaticos=False) == pliegos
+        assert score_documents(paginas) == puntuado
+
+
+def test_recuperar_a_mano_uno_retirado_no_deja_el_diccionario_en_esa_palabra(
+    client: Any, auth: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from api.app import app
+    from api.routes.dual_auth import require_admin
+
+    monkeypatch.setitem(app.dependency_overrides, require_admin, lambda: {"user_id": None})
+    ruta = "/api/v1/tecnologias/keywords"
+    _con_automatico("MICROSOFT", "zetadesk")
+    completo = client.get(ruta, headers=auth).json()
+
+    retirado = client.delete(
+        ruta, params={"tecnologia": "MICROSOFT", "keyword": "zetadesk"}, headers=auth
+    ).json()
+    assert retirado["keywords"] == completo["keywords"] - 1
+    con_inactivas = client.get(ruta, params={"incluir_inactivas": True}, headers=auth).json()
+    assert con_inactivas["fuente"] == "semilla"
+
+    repuesto = client.put(
+        ruta, json={"tecnologia": "MICROSOFT", "keyword": "zetadesk"}, headers=auth
+    ).json()
+    assert repuesto["fuente"] == "tabla"
+    assert repuesto["tecnologias"] == completo["tecnologias"]
+    assert repuesto["keywords"] == completo["keywords"]
+    assert _tecnologias("Licencias Oracle Database", None) != ()
+
+
+def test_un_automatico_que_la_semilla_ya_trae_cuenta_como_puesto_a_mano() -> None:
+    propio = dicc.semilla()["SAP"][0]
+    _con_automatico("SAP", propio.upper())
+    assert dicc.sin_automaticos({"SAP": [propio]}) == {"SAP": [propio]}
+
+
 def test_no_propone_variantes_que_no_anaden_nada() -> None:
     """«renovación zetadesk» casa lo mismo que «zetadesk»: entra solo el corto."""
     _sembrar("zetadesk", 20)

@@ -660,7 +660,7 @@ def _run_tech_signal_phase(
 
     doc_repo = DocumentosRepository()
     signal_repo = TecnologiaPliegoRepository()
-    signal_version = current_filter_version()
+    signal_version = current_filter_version(automaticos=False)
     counts = {"scored": 0, "no_signal": 0, "error": 0, "aplazados": 0}
 
     pendientes = (

@@ -92,15 +92,27 @@ class TestCalibracion:
         assert mod.calibrar("sap", _pares(17, 0, 30)).apta
         assert not mod.calibrar("sap", _pares(17, 2, 30)).apta
 
-    def test_lo_que_no_tiene_consenso_no_es_acierto_ni_fallo(self) -> None:
-        pares = [
-            *_pares(16, 0, 16),
-            ParCalibracion(pregunta="sap", humana=True, consenso=None),
-            ParCalibracion(pregunta="es_ti", humana=True, consenso=False),
-        ]
-        c = mod.calibrar("sap", pares)
+    def test_un_si_humano_sin_consenso_es_uno_no_recuperado(self) -> None:
+        """16 aciertos fáciles y 40 discrepancias recuperan 16 de 56, no 16 de 16."""
+        c = mod.calibrar(
+            "sap",
+            [
+                *_pares(16, 0, 16),
+                *[ParCalibracion(pregunta="sap", humana=True, consenso=None)] * 40,
+            ],
+        )
+        assert (c.humanas, c.comparables, c.positivos) == (72, 32, 56)
+        assert c.exhaustividad == pytest.approx(16 / 56)
+        assert not c.apta
+        assert any(m.startswith("exhaustividad") for m in c.motivos)
+
+    def test_un_no_humano_sin_consenso_no_suma_ni_resta(self) -> None:
+        sin_consenso = ParCalibracion(pregunta="sap", humana=False, consenso=None)
+        otra_pregunta = ParCalibracion(pregunta="es_ti", humana=True, consenso=False)
+        c = mod.calibrar("sap", [*_pares(16, 0, 16), sin_consenso, otra_pregunta])
         assert (c.humanas, c.comparables) == (33, 32)
         assert c.apta
+        assert not mod.calibrar("sap", [*_pares(16, 0, 15), sin_consenso]).apta
 
 
 class TestLecturas:
@@ -139,6 +151,44 @@ class TestLecturas:
                 assert prohibido not in enviado
             assert llamada["fallback"] is False
         assert llamadas[0]["question"] != llamadas_a[0]["question"]
+
+    def test_el_identificador_del_golden_no_llega_al_modelo(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Los del repo llevan la etiqueta y la keyword: «g-sap-nokw-01», «g-no-ti-04»."""
+        from db.repositories.etiquetas_consenso import PREFIJO_GOLDEN, EjemploPendiente
+        from services.ml_eval import load_golden_set
+
+        golden = load_golden_set()
+        filas = [
+            EjemploPendiente(
+                ejemplo_id=PREFIJO_GOLDEN + e.id,
+                procedencia="golden",
+                titulo=None,
+                descripcion=None,
+                cpv=None,
+                importe=None,
+                organo_contratacion=None,
+                estado=None,
+                fecha_publicacion=None,
+            )
+            for e in golden
+        ]
+        anuncios = mod._anuncios(filas)
+        assert [id_ for id_, _ in anuncios] == [f["ejemplo_id"] for f in filas]
+        llamadas = self._responder(monkeypatch, {"es_ti": True, "sap": False})
+        for _, anuncio in anuncios:
+            mod.lectura_b(anuncio, model="m")
+        llamadas_a = self._responder(monkeypatch, _respuesta_a(es_ti=True))
+        for _, anuncio in anuncios:
+            mod.lectura_a(anuncio, model="m")
+        for lote in (llamadas, llamadas_a):
+            assert len(lote) == len(golden) > 0
+            for ejemplo, llamada in zip(golden, lote, strict=True):
+                enviado = str(llamada["docs"])
+                assert ejemplo.titulo in enviado
+                assert ejemplo.id not in enviado
+                assert PREFIJO_GOLDEN not in enviado
 
     @pytest.mark.parametrize(
         ("respuesta", "esperada"),

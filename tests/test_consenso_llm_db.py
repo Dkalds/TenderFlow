@@ -217,11 +217,92 @@ class TestPasada:
             assert mod.ejecutar(presupuesto_s=60)["errores"] == 1
         assert mod.ejecutar(presupuesto_s=60)["errores"] == 0
 
+    def test_una_pregunta_nueva_devuelve_los_intentos(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _licitacion("L1")
+        repo.encolar_muestra(["L1"])
+        for _ in range(3):
+            repo.anotar_fallo("L1", version=mod.VERSION)
+        assert repo.pendientes(version=mod.VERSION, limite=5, max_intentos=3) == []
+        assert len(repo.pendientes(version="NUEVA", limite=5, max_intentos=3)) == 1
+        repo.anotar_fallo("L1", version="NUEVA")
+        assert _fila("L1")[4] == 1
+        assert len(repo.pendientes(version="NUEVA", limite=5, max_intentos=3)) == 1
+
+    @staticmethod
+    def _proveedor(monkeypatch: pytest.MonkeyPatch, vacio: Any) -> list[str]:
+        """El modelo B no emite nada cuando ``vacio(modelo, título)``."""
+        llamadas: list[str] = []
+
+        def _fake(**kwargs: Any) -> list[str]:
+            modelo, titulo = kwargs["model"], kwargs["docs"][0]["titulo"]
+            llamadas.append(modelo)
+            if vacio(modelo, titulo):
+                return []
+            if modelo == "a":
+                return ['{"es_ti": true, "confianza_es_ti": 0.9, "tecnologias": []}']
+            return ['{"es_ti": true, "sap": false}']
+
+        monkeypatch.setattr(mod, "stream_llm_response", _fake)
+        monkeypatch.setattr("services.llm_tech_labeling.stream_llm_response", _fake)
+        monkeypatch.setattr("llm.disponibilidad._vacias_seguidas", {})
+        monkeypatch.setattr("llm.disponibilidad._sondeos", {})
+        monkeypatch.setattr(
+            "llm.disponibilidad.sondear",
+            lambda modelo: "inconclusive" if vacio(modelo, "sondeo") else "ok",
+        )
+        return llamadas
+
+    def test_una_caida_del_proveedor_no_gasta_intentos_y_corta(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        for i in range(6):
+            _licitacion(f"L{i}")
+        llamadas = self._proveedor(monkeypatch, lambda *_: True)
+        for _ in range(4):
+            counts = mod.ejecutar(presupuesto_s=60)
+            assert counts["leidos"] == 0 and counts["errores"] == 3
+            assert "vacías seguidas" in counts["corte"]
+        assert len(llamadas) == 12
+        assert [_fila(f"L{i}")[4] for i in range(6)] == [0] * 6
+
+    @pytest.mark.parametrize("mudos", [1, 4])
+    def test_lo_que_nunca_contesta_con_el_proveedor_vivo_se_abandona(
+        self, monkeypatch: pytest.MonkeyPatch, mudos: int
+    ) -> None:
+        """Solos en la cola, o delante de todo, tampoco la bloquean."""
+        for i in range(mudos):
+            _licitacion(f"MUDO-{i}", "Anuncio mudo")
+        for i in range(4):
+            _licitacion(f"L{i}")
+        self._proveedor(monkeypatch, lambda _m, titulo: titulo == "Anuncio mudo")
+        assert mod.ejecutar(presupuesto_s=60)["leidos"] == 4
+        for _ in range(2):
+            assert mod.ejecutar(presupuesto_s=60)["errores"] == mudos
+        assert [_fila(f"MUDO-{i}")[4] for i in range(mudos)] == [3] * mudos
+        assert mod.ejecutar(presupuesto_s=60)["errores"] == 0
+
+    def test_un_modelo_saturado_se_releva_en_la_misma_pasada(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        for i in range(6):
+            _licitacion(f"L{i}")
+        self._proveedor(monkeypatch, lambda modelo, _t: modelo == "b")
+        pares = iter([("a", "b"), ("a", "c")])
+        monkeypatch.setattr(mod, "elegir_modelos", lambda: next(pares))
+        counts = mod.ejecutar(presupuesto_s=60)
+        assert (counts["leidos"], counts["errores"]) == (3, 3)
+        assert counts["modelos"] == ["a", "c"]
+        assert sum(_fila(f"L{i}")[4] for i in range(6)) == 0
+
     def test_un_desacuerdo_entra_en_la_cola_y_no_cuenta(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from db.repositories.revision_ti import candidatos_desacuerdo
 
+        # Con las revisiones que calibran ya hechas: antes manda la muestra.
+        monkeypatch.setattr("db.repositories.revision_ti.REVISIONES_PARA_EVALUAR", 0)
         _licitacion("L1")
         self._llm(monkeypatch, segunda_es_ti=False)
         assert mod.ejecutar(presupuesto_s=60)["desacuerdos"] == 1
@@ -230,6 +311,48 @@ class TestPasada:
         assert cola == {"L1": "lecturas_en_desacuerdo"}
         _humana("L1", True, FUENTE_REVISION_TI)
         assert candidatos_desacuerdo(10) == []
+
+
+def test_lo_primero_de_la_cola_calibra_es_ti(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lo que el runbook pide etiquetar: con 30 desacuerdos delante no calibraba nada."""
+    from db.repositories.revision_ti import candidatos_desacuerdo
+
+    # Los desacuerdos son lo más reciente; el refuerzo SAP no es muestra al azar.
+    for i in range(30):
+        _licitacion(f"DUDA-{i}")
+        with connect() as c:
+            c.execute(
+                "INSERT INTO etiquetas_consenso (ejemplo_id, procedencia) VALUES (%s, 'sap')",
+                (f"DUDA-{i}",),
+            )
+        _guardar(f"DUDA-{i}", Lectura(True, True), Lectura(False, False))
+    muestra = [f"M-{i}" for i in range(40)]
+    for i, id_ in enumerate(muestra):
+        _licitacion(id_)
+        with connect() as c:
+            c.execute(
+                "UPDATE licitaciones SET fecha_publicacion = '2024-01-01' WHERE id_externo = %s",
+                (id_,),
+            )
+        repo.encolar_muestra([id_])
+        _guardar(id_, Lectura(i < 20, False), Lectura(i < 20, False))
+
+    cola = candidatos_desacuerdo(60)
+    assert [f["motivo"] for f in cola] == ["muestra_evaluacion"] * 40 + [
+        "lecturas_en_desacuerdo"
+    ] * 20
+    for f in cola[:40]:
+        _humana(str(f["id_externo"]), int(str(f["id_externo"])[2:]) < 20, FUENTE_REVISION_TI)
+    repo.encolar_humanas()
+    calibracion = mod.calibracion_vigente("es_ti")
+    assert (calibracion.positivos, calibracion.negativos) == (20, 20)
+    assert calibracion.apta, calibracion.motivos
+
+    # Con revisiones de sobra, la muestra que quede deja de ir delante.
+    monkeypatch.setattr("db.repositories.revision_ti.REVISIONES_PARA_EVALUAR", 40)
+    _licitacion("M-99")
+    repo.encolar_muestra(["M-99"])
+    assert {f["motivo"] for f in candidatos_desacuerdo(30)} == {"lecturas_en_desacuerdo"}
 
 
 def test_el_holdout_solo_se_abre_calibrado_y_su_muestra_no_entrena() -> None:

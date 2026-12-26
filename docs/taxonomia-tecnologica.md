@@ -151,7 +151,10 @@ Dos particularidades:
 
 El paso `tecnologias_auto` del cierre (`services/tecnologias_auto.py`, una vez por
 semana, sin llamadas al LLM) amplía el diccionario con lo que el LLM vio y las
-palabras no. Se apaga con `TECNOLOGIAS_AUTO_ENABLED=false`.
+palabras no. El interruptor es el setting `TECNOLOGIAS_AUTO_ENABLED`, pero
+`scrape-daily.yml` y `scrape-bulk.yml` todavía no lo leen de las variables del
+repositorio: crear la variable no lo apaga hasta que se añada a su step «Exportar
+overrides». Mientras tanto se para término a término (abajo).
 
 - **De dónde salen**: secuencias de una a tres palabras de los títulos que el LLM
   etiquetó con una tecnología y las reglas no.
@@ -168,15 +171,17 @@ palabras no. Se apaga con `TECNOLOGIAS_AUTO_ENABLED=false`.
 La precedencia de [ADR-026](adr/ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md)
 no cambia: un término automático es una keyword más. Con tres límites, porque su
 precisión se midió en títulos de anuncios ya admitidos: **se suma** a la semilla o
-a la tabla y nunca la sustituye, no admite un aviso cuyo CPV lo contradice (ni en
-los RSS o TED, que filtran por palabra), y no cuenta como término firme en el
-texto de los pliegos. Nunca toca una fila `semilla` o `manual`.
+a la tabla y nunca la sustituye, ni quita una etiqueta que sostiene una palabra
+puesta a mano; no admite un aviso cuyo CPV lo contradice (ni en los RSS o TED, que
+filtran por palabra); y no puntúa el texto de los pliegos, así que un alta tampoco
+obliga a volver a puntuarlos. Nunca toca una fila `semilla` o `manual`.
 
-**Revertir uno**: `DELETE /api/v1/tecnologias/keywords`, o «Retirar» en `/ops`
-(Etiquetado › Diccionario) cuando el diccionario ya es una copia editable. Pasa a
-ser `manual` inactivo y no vuelve a proponerse, ni solo ni dentro de una frase más
-larga. Quitarlo no borra la etiqueta de lo ya ingerido. El rastro está en
-`audit_log` con actor `auto`.
+**Revertir uno**: la ficha de la palabra en `/ops` (Etiquetado › Diccionario), con
+la lista de serie o con la copia editable, o `DELETE /api/v1/tecnologias/keywords`.
+Pasa a ser `manual` inactivo y no vuelve a proponerse, ni solo ni dentro de una
+frase más larga. Quitarlo no borra la etiqueta de lo ya ingerido. Recuperarlo a
+mano (`PUT`) copia antes la semilla a la tabla si aún no se había sembrado. El
+rastro está en `audit_log` con actor `auto`.
 
 ```sql
 SELECT tecnologia, keyword, activa, medida FROM tecnologias_keywords

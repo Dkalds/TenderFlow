@@ -52,17 +52,20 @@ def _tech_patterns() -> dict[str, re.Pattern[str]]:
     podrían tener versiones distintas cacheadas. Ahora los dos piden a
     `services.tecnologias_diccionario`, que memoiza por versión — así que
     comparten contenido *y* momento.
+
+    Sin los términos añadidos solos: su precisión se midió en títulos, y un
+    pliego dice «formato Microsoft Word» en cualquier contrato.
     """
     from services.tecnologias_diccionario import patrones
 
-    return patrones()
+    return patrones(automaticos=False)
 
 
 def _tech_keywords() -> dict[str, list[str]]:
-    """Keywords del diccionario vigente, para contar por término canónico."""
-    from services.tecnologias_diccionario import vigente
+    """Las keywords de esos patrones, para contar por término canónico."""
+    from services.tecnologias_diccionario import vigente_sin_automaticos
 
-    return vigente()[0]
+    return vigente_sin_automaticos()[0]
 
 
 # Un pliego técnico que menciona una tecnología es señal más fuerte que una
@@ -118,8 +121,6 @@ def score_documents(pages: list[PaginaConCita]) -> dict[str, TechSignal]:
     # tecnología nueva hacía saltar `KeyError`. Los patrones solo descartan
     # rápido las tecnologías que no aparecen; si su versión no coincidiera con
     # la del diccionario, una tecnología sin keywords simplemente no puntúa.
-    from services.tecnologias_diccionario import sin_automaticos
-
     patrones = _tech_patterns()
     diccionario = _tech_keywords()
     por_termino: dict[str, dict[str, float]] = {tech: {} for tech in patrones}
@@ -153,18 +154,12 @@ def score_documents(pages: list[PaginaConCita]) -> dict[str, TechSignal]:
     for tech, terminos in por_termino.items():
         if not terminos or tech not in fuera_del_legal:
             continue
-        # Los añadidos solos van como las ambiguas: su precisión se midió en
-        # títulos, y un pliego dice «formato Microsoft Word» en cualquier contrato.
-        firmes = [
-            t
-            for t in sin_automaticos({tech: list(terminos)}).get(tech, [])
-            if not _ambigua_en_pliego(t)
-        ]
-        if not firmes:
+        if all(_ambigua_en_pliego(t) for t in terminos):
             continue
         if (
             TECH_LABEL_TIPO.get(tech) == "categoria"
-            and _terminos_distintos(firmes) < _MIN_TERMINOS_CATEGORIA
+            and _terminos_distintos(t for t in terminos if not _ambigua_en_pliego(t))
+            < _MIN_TERMINOS_CATEGORIA
         ):
             continue
         weighted = sum(min(v, _TOPE_POR_TERMINO) for v in terminos.values())

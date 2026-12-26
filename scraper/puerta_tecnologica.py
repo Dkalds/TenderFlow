@@ -128,7 +128,8 @@ def senal_tecnologica(titulo: str | None, cpv: str | None) -> SenalTecnologica:
     1. Si el título casa con el diccionario vigente (`matches_technology`, con
        los apóstrofos tipográficos normalizados), entra con sus etiquetas. Los
        términos añadidos solos (`services.tecnologias_auto`) no cuentan si el
-       CPV los contradice: etiquetan, pero no meten avisos por su cuenta…
+       CPV los contradice, y las reglas 2 y 3 no los miran: suman su etiqueta,
+       pero ni salvan un aviso ni tiran una etiqueta puesta a mano…
     2. …salvo que todo lo que casó esté en :data:`KEYWORDS_AMBIGUAS` y el CPV
        la contradiga (:func:`_cpv_contradice`).
     3. Si casó alguna keyword firme, las etiquetas sostenidas solo por
@@ -140,16 +141,24 @@ def senal_tecnologica(titulo: str | None, cpv: str | None) -> SenalTecnologica:
        descarta.
     """
     texto = (titulo or "").translate(_APOSTROFOS)
-    _, coincidencias = matches_technology(texto, None)
-    if coincidencias and _cpv_contradice(cpv, ()):
-        coincidencias = sin_automaticos(coincidencias)
-    if not coincidencias:
+    _, todas = matches_technology(texto, None)
+    puestas = sin_automaticos(todas)
+    automaticas: dict[str, set[str]] = {}
+    if not _cpv_contradice(cpv, ()):
+        resto = {tec: set(kws) - set(puestas.get(tec, ())) for tec, kws in todas.items()}
+        automaticas = {tec: kws for tec, kws in resto.items() if kws}
+    if not puestas and not automaticas:
         if _algun_cpv_con(cpv, tuple(CPV_PREFIXES_UNIVERSO)):
             return SenalTecnologica(MOTIVO_CPV_TI)
         return SenalTecnologica(MOTIVO_SIN_SENAL)
-    coincidencias = etiquetas_con_senal_firme(coincidencias, cpv_ti=tiene_cpv_ti(cpv))
-    keywords = tuple(sorted({kw for kws in coincidencias.values() for kw in kws}))
+    # Las puestas a mano se deciden como si las automáticas no estuvieran.
+    puestas = etiquetas_con_senal_firme(puestas, cpv_ti=tiene_cpv_ti(cpv))
+    keywords = tuple(sorted({kw for kws in puestas.values() for kw in kws}))
     solo_ambiguas = all(kw.casefold() in KEYWORDS_AMBIGUAS for kw in keywords)
-    if solo_ambiguas and _cpv_contradice(cpv, keywords):
+    if puestas and solo_ambiguas and _cpv_contradice(cpv, keywords):
         return SenalTecnologica(MOTIVO_AMBIGUA_SIN_CPV_TI, keywords=keywords)
-    return SenalTecnologica(MOTIVO_ADMITIDA, tuple(sorted(coincidencias)), keywords)
+    return SenalTecnologica(
+        MOTIVO_ADMITIDA,
+        tuple(sorted({*puestas, *automaticas})),
+        tuple(sorted({*keywords, *(kw for kws in automaticas.values() for kw in kws)})),
+    )

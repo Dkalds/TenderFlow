@@ -52,6 +52,13 @@ from services.normalization import fold_text
 log = get_logger(__name__)
 
 
+class RespuestaVaciaError(RuntimeError):
+    """El LLM no emitió nada: apunta al proveedor (caído, sin clave), no al anuncio."""
+
+    def __init__(self) -> None:
+        super().__init__("El LLM devolvió una respuesta vacía")
+
+
 class _LlmTechLabel(BaseModel):
     """Una tecnología tal como la devuelve el LLM (antes de validar vocabulario)."""
 
@@ -423,7 +430,7 @@ def classify_licitacion(lic: Mapping[str, object], *, model: str) -> Clasificaci
         )
     )
     if not raw.strip():
-        raise RuntimeError("El LLM devolvió una respuesta vacía")
+        raise RespuestaVaciaError
     return parse_labels(
         raw, texto=texto_enviado(docs), licitacion_id=str(lic.get("id_externo") or "")
     )

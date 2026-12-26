@@ -81,6 +81,7 @@ def _montar(
     monkeypatch.setattr(rutas, "_repo", repo)
     monkeypatch.setattr(rutas, "vigente", _vigente)
     monkeypatch.setattr(rutas, "invalidar", lambda: None)
+    monkeypatch.setattr(rutas, "asegurar_copia_editable", lambda: 0)
     monkeypatch.setattr(rutas, "log_event", lambda **kw: eventos.append(kw))
     return eventos
 

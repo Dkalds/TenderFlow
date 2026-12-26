@@ -61,7 +61,7 @@ MIN_ORGANOS = 16
 MIN_NUEVOS = 5
 #: Expedientes sin tecnología que tocaría en 90 días (de ~9.000, el 2026-12-26).
 MAX_VOLUMEN = 300
-#: Cada cambio cambia ``filter_version`` y vuelve a puntuar los pliegos: pocos y juntos.
+#: Cada cambio cambia el ``filter_version`` de lo que se ingiere: pocos y juntos.
 MAX_ALTAS = 5
 MAX_DESCARTES = 50
 #: Un candidato por debajo no es una propuesta, es una palabra corriente.

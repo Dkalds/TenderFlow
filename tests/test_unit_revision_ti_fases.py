@@ -170,12 +170,13 @@ def test_el_legado_va_tras_los_motivos_del_llm_y_antes_de_la_zona_dudosa(
     fase_a = bd.parametros[0]
     assert fase_a["legado"] == FUENTE_LEGADO == "human"
     assert fase_a["motivos"] == [
-        "lecturas_en_desacuerdo",
+        "muestra_evaluacion",
         "llm_no_reglas_si",
         "llm_si_reglas_no",
         "llm_no_cpv_si",
         "familias_distintas",
         "legado",
+        "lecturas_en_desacuerdo",
         "modelo_dudoso",
     ]
     assert bd.parametros[1]["excluir"] == ["A", "H"]

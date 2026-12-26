@@ -258,8 +258,8 @@ def _run_llm_consenso() -> str:
 def _run_tecnologias_auto() -> str:
     """Añade y retira términos automáticos del diccionario (una vez por semana).
 
-    Semanal porque cada cambio cambia ``filter_version`` y vuelve a puntuar los
-    pliegos. Reglas en ``services.tecnologias_auto``.
+    Semanal porque cada cambio cambia el ``filter_version`` de lo que se ingiere.
+    Reglas en ``services.tecnologias_auto``.
     """
     from config import settings as _settings
     from services.tecnologias_auto import ejecutar
