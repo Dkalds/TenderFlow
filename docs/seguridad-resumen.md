@@ -48,7 +48,9 @@ Lista completa de subencargados y mecanismos de transferencia:
 - **Autorización:** roles por organización (`owner`, `admin`, `member`,
   `viewer`), scopes por operación centralizados en `api/scopes.py` y
   verificados en CI contra `docs/api-design.md`.
-- **Acceso al producto:** por invitación o solicitud aprobada; sin alta libre
+- **Acceso al producto:** por invitación o solicitud aprobada, a mano o por la
+  regla del correo corporativo, que concede solo esa dirección
+  ([RFC](rfc/2026-12-26-rfc-conceder-acceso-automatico.md)); sin alta libre
   (`ALLOW_SELF_REGISTRATION=false`). Quien tiene el acceso concedido se da de
   alta con correo y contraseña, y la cuenta no entra hasta verificar el correo
   con un enlace de un solo uso; cada login con contraseña vuelve a comprobar la
