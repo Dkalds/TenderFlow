@@ -1028,7 +1028,8 @@ def activar_cli(args: list[str]) -> int:
             lineas = [
                 f"## {titulo}",
                 "",
-                f"- Modelo: `{nombre}` v{retirada}. Sin ella, el scoring sirve el baseline.",
+                f"- Modelo: `{nombre}` v{retirada}. Sin ella se sirve el baseline.",
+                "- Sus cifras siguen a la vista hasta el próximo scoring (`ml-scoring.yml`).",
             ]
         else:
             r = activar_predictivo(nombre, int(version), aplicar=parsed.aplicar)

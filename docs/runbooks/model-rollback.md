@@ -528,8 +528,10 @@ gh workflow run operaciones-datos.yml -f operacion=activar-predictivo \
 ```
 
 Para **retirar** la versión activa sin poner otra, la misma operación con
-`modelo_version` = `modelo:base` (p. ej. `retencion_model:base`): el scoring
-siguiente sirve el baseline. La fila se conserva y se puede volver a activar.
+`modelo_version` = `modelo:base` (p. ej. `retencion_model:base`). Lo que ya
+puntuó sigue a la vista hasta el scoring siguiente, que sirve el baseline: para
+no esperar al de mañana, `gh workflow run ml-scoring.yml`. La fila se conserva y
+se puede volver a activar si pasa las comprobaciones de abajo.
 
 Solo activa una versión que su gate dio por promocionable, cuyo artefacto se
 resuelve con el sha256 registrado y que carga con el layout de features del

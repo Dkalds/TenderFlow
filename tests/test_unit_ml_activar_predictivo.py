@@ -161,7 +161,12 @@ def test_el_cli_retira_la_version_activa_solo_con_aplicar(
         ("retencion_model:8; rm", False),
     ],
 )
-def test_el_workflow_acepta_lo_mismo_que_el_cli(objetivo: str, valido: bool) -> None:
+def test_el_workflow_acepta_lo_mismo_que_el_cli(
+    entorno: dict[str, Any], objetivo: str, valido: bool
+) -> None:
+    # 2 es «no entiendo el argumento»; una versión inexistente da 1.
+    assert (job.activar_cli([objetivo]) != 2) is valido
+
     yml = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "operaciones-datos.yml"
     patron = re.search(r'"\$OBJETIVO" =~ (\S+) \]\]', yml.read_text(encoding="utf-8"))
     assert patron is not None
