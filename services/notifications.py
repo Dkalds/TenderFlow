@@ -4,14 +4,11 @@ ADR-022: todo el SQL (lecturas de novedades, alertas in-app y preferencias de
 correo) vive en ``db/notifications.py``. Aquí queda la regla: el modo de correo
 por defecto de cada evento y el fail-safe de la lectura de preferencias.
 
-Desde S4.6 del plan 2026-09 v2 este modulo lee ademas la **preferencia de
-correo por usuario y tipo de evento** (``immediate | daily | off``), que es lo
-que consulta el despachador antes de mandar un aviso de asignacion o de
-comentario. Ninguna pantalla ni ruta la escribe: el escritor
-(``set_modo_email``) se retiró sin llamadores el 2026-11-16 y la tabla
-``user_event_prefs`` sigue en el esquema, vacía, así que hoy manda siempre el
-modo por defecto. Quitar la tabla es una migración aparte; darle una pantalla,
-volver a escribir la fila.
+La preferencia de correo que la persona elige en Ajustes vive en
+``notification_preferences`` y el despachador la mira primero. Lo de aquí es su
+respaldo para los eventos con ``preferencia_email`` (S4.6): la tabla
+``user_event_prefs``, que ya nadie escribe desde el 2026-11-16, y si no hay fila
+el modo por defecto del catálogo. Quitar la tabla es una migración aparte.
 
 Desde v129 (ADR-030 fase 2) ``user_notifications`` y ``user_event_prefs``
 llevan ``user_id`` además de la clave legada. Aquí todo se pide por
@@ -33,6 +30,7 @@ from db.notifications import contar_alertas_sin_leer as get_alerts_unread_count
 from db.notifications import leer_modo_email as _leer_modo_email
 from db.notifications import marcar_alertas_leidas as mark_alerts_read
 from observability.logging import get_logger
+from shared.events import CATALOGO
 
 log = get_logger(__name__)
 
@@ -50,21 +48,11 @@ __all__ = [
     "modo_email_de",
 ]
 
-#: Qué se hace cuando el usuario no ha elegido nada.
-#:
-#: ``immediate`` para la asignación y ``daily`` para los comentarios, y la
-#: asimetría es deliberada: que te asignen una oportunidad es una acción
-#: pendiente con fecha límite, y un comentario es contexto. El correo por
-#: comentario que llega al instante es el que hace que la gente desactive
-#: TODOS los avisos del producto.
-_MODO_POR_DEFECTO: dict[str, ModoEmail] = {
-    "pursuit.assigned": "immediate",
-    "pursuit.commented": "daily",
-}
-
 
 def _modo_por_defecto(event_type: str) -> ModoEmail:
-    return _MODO_POR_DEFECTO.get(event_type, "daily")
+    """El del catálogo, que es también el que pinta Ajustes."""
+    spec = CATALOGO.get(event_type)
+    return spec.email_por_defecto if spec else "daily"
 
 
 def _normalizar_modo(valor: object) -> ModoEmail | None:

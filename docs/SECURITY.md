@@ -323,9 +323,11 @@ transacción cambia el hash, gasta los enlaces de recuperación pendientes,
 revoca **las demás** sesiones —la que hace el cambio sigue— y las claves de API
 personales. Cinco contraseñas actuales erróneas por cuenta en 15 minutos
 bloquean el cambio (429); solo cuentan los fallos. Una cuenta que entra solo
-con un proveedor no tiene contraseña que cambiar (409): crea la primera
-repitiendo el alta con su correo, que le manda un enlace para elegirla. Queda `auth.password_changed` en el audit log, con el
-número de claves revocadas.
+con un proveedor no tiene contraseña que cambiar (409): desde la misma pantalla
+pide un enlace a su correo para crear la primera. No hay formulario ahí a
+propósito: una sesión dejada abierta no debe bastar para estrenar otra forma de
+entrar. Queda `auth.password_changed` en el audit log, con el número de claves
+revocadas.
 
 Tras el cambio y tras un reset, al titular le llega «Tu contraseña de
 TenderFlow ha cambiado» (`services/password_reset.py::send_password_changed_email`),
@@ -360,8 +362,8 @@ en el log — es un bug del llamante, no un motivo para perder el rastro.
 | Familia | Eventos | Dónde se escriben |
 |---|---|---|
 | `org.*` | `created`, `deleted`, `settings_updated`, `nifs_updated`, `capabilities_updated`, `member_added`, `member_role_changed`, `member_removed`, `ownership_transferred`, `left`, `invitation_sent`, `invitation_resent`, `invitation_revoked`, `invitation_accepted` | `api/routes/pursuits.py`, `organization_settings.py`, `organizations_capacidad.py` |
-| `auth.*` | `login_success`, `login_failed`, `logout`, `logout_all`, `password_reset_requested`, `password_reset_completed`, `password_changed`, `totp_enabled`, `totp_disabled`, `totp_recovery_codes_regenerated`, `session_revoked` | `api/routes/auth.py`, `api/routes/me.py` y `services/password_reset.py` (la solicitud de recuperación, que se registra después de responder) |
-| `api_key.*` | `created`, `rotated`, `revoked` | `api/routes/me.py`; `revoked` lo emite la revocación por Secret Scanning de GitHub (`api/routes/security.py`) |
+| `auth.*` | `login_success`, `login_failed`, `logout`, `logout_all`, `password_reset_requested`, `password_reset_completed`, `password_changed`, `totp_enabled`, `totp_disabled`, `totp_recovery_codes_regenerated`, `session_revoked`, `mcp_client_revoked` | `api/routes/auth.py`, `api/routes/me.py`, `api/routes/_me_cuenta.py` y `services/password_reset.py` (la solicitud de recuperación, que se registra después de responder) |
+| `api_key.*` | `created`, `rotated`, `revoked` | `api/routes/_me_keys.py` las personales y `api/routes/organization_api_keys.py` las de organización (con `resource=org:<id>`); `revoked` también lo emite la revocación por Secret Scanning de GitHub (`api/routes/security.py`) |
 | `export.*` | `downloaded`, `calendar_link_created` | `api/routes/exports.py` |
 | `gdpr.*` | `export`, `delete` | `api/routes/me.py` |
 | `user.*` | `admin_changed`, `deactivate`, `reactivate`, `anonymize` | `api/routes/admin_users.py` |

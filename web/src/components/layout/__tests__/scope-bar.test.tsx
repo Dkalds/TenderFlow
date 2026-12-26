@@ -372,6 +372,17 @@ describe("ScopeBar — recuento y sincronía", () => {
 });
 
 describe("ScopeBar — contrato de filtros por página", () => {
+  it("en Ajustes solo quedan Buscar y la campana: no hay datos del mercado que acotar", () => {
+    pathnameRef.current = "/ajustes";
+    filterParamsRef.current = { q: "sap" };
+    renderBar();
+
+    expect(screen.getByRole("button", { name: /Buscar/ })).toBeInTheDocument();
+    expect(screen.queryByText(/no aplica en esta pantalla/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Actualizado/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Exportar/ })).not.toBeInTheDocument();
+  });
+
   it("en una pantalla sin ámbito no pinta chips inertes", () => {
     // `/mi-perfil` declara `usesGlobalFilters: false` en lib/navigation.
     pathnameRef.current = "/mi-perfil";

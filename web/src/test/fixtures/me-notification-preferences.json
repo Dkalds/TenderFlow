@@ -1,25 +1,42 @@
 {
   "items": [
     {
-      "tipo": "watchlist_match",
+      "tipo": "pursuit.mention",
       "canal": "email",
-      "frecuencia": "daily",
+      "frecuencia": "off",
       "organization_id": null
     }
   ],
   "defaults": {
     "in_app": "immediate",
     "email": "daily",
-    "webhook": "off"
+    "webhook": "immediate"
   },
   "tipos": [
     {
-      "tipo": "watchlist_match",
-      "label": "Una licitación encaja con mi watchlist"
+      "tipo": "pursuit.assigned",
+      "label": "Te asignan una oportunidad",
+      "grupo": "Tus oportunidades",
+      "canales": [
+        { "canal": "in_app", "frecuencias": ["immediate", "off"], "defecto": "immediate" },
+        { "canal": "email", "frecuencias": ["immediate", "daily", "off"], "defecto": "immediate" }
+      ]
     },
     {
-      "tipo": "daily_summary",
-      "label": "Resumen diario"
+      "tipo": "pursuit.mention",
+      "label": "Te mencionan en un comentario",
+      "grupo": "Tus oportunidades",
+      "canales": [
+        { "canal": "in_app", "frecuencias": ["immediate", "off"], "defecto": "immediate" },
+        { "canal": "email", "frecuencias": ["immediate", "daily", "off"], "defecto": "daily" },
+        { "canal": "webhook", "frecuencias": ["immediate", "off"], "defecto": "immediate" }
+      ]
+    },
+    {
+      "tipo": "informe_semanal",
+      "label": "Informe semanal de oportunidades",
+      "grupo": "Tu organización",
+      "canales": [{ "canal": "email", "frecuencias": ["daily", "off"], "defecto": "daily" }]
     }
   ]
 }

@@ -1,9 +1,9 @@
 /**
- * Los dos derechos GDPR de Ajustes › Datos y cuenta: exportar (`GET /me/data`)
+ * Los dos derechos GDPR de Ajustes › Privacidad: exportar (`GET /me/data`)
  * y borrar la cuenta (`DELETE /me`).
  *
- * Sin aviso global (`META_ERROR_EN_LINEA`): la vista dice el resultado con su
- * propio toast, de éxito y de fallo, y el global lo repetiría. Tampoco hay
+ * Sin aviso global (`META_ERROR_EN_LINEA`): la vista enseña el fallo junto al
+ * botón, con su arreglo cuando lo tiene, y el global lo repetiría. Tampoco hay
  * caché que invalidar: el export no cambia nada y el borrado termina en una
  * recarga completa hacia /login.
  */

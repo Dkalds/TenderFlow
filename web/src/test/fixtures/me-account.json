@@ -1,0 +1,6 @@
+{
+  "email": "ana@example.test",
+  "display_name": "Ana",
+  "has_password": true,
+  "oauth_provider": "google"
+}

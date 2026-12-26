@@ -249,6 +249,55 @@ NUEVAS: dict[str, str] = {
         "escribir. No es un formato más de guion.pdf porque el contenido cambia (guía "
         "borrable, título del contrato, párrafos en blanco) y la ruta lleva la extensión."
     ),
+    "DELETE /api/v1/me/sessions": (
+        "Se miró POST /auth/logout-all, que cierra también la sesión que lo pide, y DELETE "
+        "/me/sessions/{session_id}, que va de una en una. Echar a los demás dispositivos "
+        "sin salir del propio no se podía hacer de una vez."
+    ),
+    "GET /api/v1/me/account": (
+        "Se miró GET /auth/me, que da nombre y correo pero no dice si la cuenta tiene "
+        "contraseña ni qué proveedor está vinculado, y es la lectura más caliente de la "
+        "sesión: la pide el marco en cada carga. Eso solo lo necesita Ajustes."
+    ),
+    "PATCH /api/v1/me/account": (
+        "Se miró PATCH /me/profile, que edita el perfil comercial (CPV, regiones, "
+        "importes), no el nombre de la persona. El nombre salía del alta y no había "
+        "forma de corregirlo, aunque es lo que ve el equipo en comentarios y tareas."
+    ),
+    "GET /api/v1/me/mcp-clients": (
+        "Se miró GET /me/sessions, que lee user_sessions (navegadores). Los clientes MCP "
+        "conectados por OAuth viven en mcp_oauth_tokens y ninguna pantalla los "
+        "enseñaba: se podía autorizar un cliente y no volver a verlo."
+    ),
+    "DELETE /api/v1/me/mcp-clients/{client_id}": (
+        "Se miró DELETE /me/sessions/{session_id}, que solo cierra sesiones de navegador, y "
+        "la revocación OAuth del servidor MCP, que exige tener el token: la persona no lo "
+        "tiene. Sin esta, retirar el acceso obligaba a cerrar todas las sesiones."
+    ),
+    "POST /api/v1/auth/password/first": (
+        "Se miró POST /auth/password, que exige la contraseña actual, y POST "
+        "/auth/password-reset/request, que a propósito no sirve a cuentas sin contraseña "
+        "(es público). Quien entra con Google o Microsoft solo podía crear una fingiendo "
+        "darse de alta otra vez."
+    ),
+    "GET /api/v1/organizations/{organization_id}/api-keys": (
+        "Se miró GET /me/keys, que lista las claves de la persona, y GET /admin/api-keys, "
+        "que es de la instancia. Una clave de la organización la gestionan todos sus owner "
+        "y admin (RFC 2026-12-26 de claves de organización)."
+    ),
+    "POST /api/v1/organizations/{organization_id}/api-keys": (
+        "Se miró POST /me/keys: la clave que crea es de la persona y se apaga cuando cambia "
+        "la contraseña o borra la cuenta, así que la integración del equipo moría con ella. No es un "
+        "campo más de esa ruta porque cambian quién puede (owner/admin) y qué permisos caben."
+    ),
+    "DELETE /api/v1/organizations/{organization_id}/api-keys/{key_id}": (
+        "Se miró DELETE /me/keys/{key_id}, que solo revoca las propias: esta la puede "
+        "revocar cualquier owner o admin, la creara quien la creara."
+    ),
+    "POST /api/v1/organizations/{organization_id}/api-keys/{key_id}/rotate": (
+        "Se miró POST /me/keys/rotate, que exige ser el dueño de la clave. Rotar la de la "
+        "organización es lo que toca justo cuando quien la creó ya no está."
+    ),
 }
 
 

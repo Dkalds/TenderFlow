@@ -19,6 +19,14 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
 export type CambioContrasena = Schemas["PasswordChangeRequest"];
 
+/** El enlace para estrenar contraseña de quien solo entra con un proveedor. */
+export function usePedirPrimeraContrasena() {
+  return useMutation({
+    mutationFn: () => apiMutate<Schemas["DetailMessage"]>("POST", "/api/v1/auth/password/first"),
+    meta: META_ERROR_EN_LINEA,
+  });
+}
+
 export function useCambiarContrasena() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -28,6 +36,7 @@ export function useCambiarContrasena() {
       toast.success("Contraseña cambiada");
       void queryClient.invalidateQueries({ queryKey: ajustesKeys.sesiones });
       void queryClient.invalidateQueries({ queryKey: ajustesKeys.claves });
+      void queryClient.invalidateQueries({ queryKey: ajustesKeys.clientes });
     },
     meta: META_ERROR_EN_LINEA,
   });

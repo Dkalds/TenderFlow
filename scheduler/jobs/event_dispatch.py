@@ -401,8 +401,8 @@ def _frecuencia_en_ajustes(
     es el modo de fallo que nadie detecta.
 
     Es la lectura de los canales **personales** (``in_app``, ``email``). El
-    canal ``webhook`` no puede usarla porque su defecto es ``off`` y el
-    destino es de la organización: usa :func:`_frecuencia_explicita_en_ajustes`.
+    destino del ``webhook`` es de la organización y ahí solo cuenta lo que cada
+    persona fijó: usa :func:`_frecuencia_explicita_en_ajustes`.
     """
     if spec.clave_ajustes is None or destinatario.user_id is None:
         return None
@@ -417,7 +417,7 @@ def _frecuencia_en_ajustes(
         )
     except Exception:
         log.warning("event_dispatch_prefs_ilegibles", tipo=spec.tipo, canal=canal, exc_info=True)
-        return prefs.frecuencia_por_defecto(canal)
+        return prefs.frecuencia_por_defecto(canal, spec.clave_ajustes)
 
 
 def _frecuencia_explicita_en_ajustes(
@@ -458,7 +458,7 @@ def _webhook_apagado_por_todos(evento: EventoPendiente, spec: EspecificacionEven
     destinatarios a quienes preguntar, o cuando al menos uno no lo apagó
     explícitamente (fila ``immediate``/``daily`` o ninguna fila).
     """
-    if spec.clave_ajustes is None:
+    if not spec.webhook_en_ajustes:
         return False
     destinatarios = _destinatarios_de_evento(evento)
     if not destinatarios:
@@ -505,13 +505,15 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     - ``off`` no escribe nada: es la única forma de que «desactivado» signifique
       lo que dice, porque una fila encolada acaba entregándose.
 
-    Los eventos con ``clave_ajustes`` (C6.1, C6.2) leen el modo del canal
-    ``email`` de Ajustes; el resto, de ``user_event_prefs`` (S4.6).
+    El modo es el del canal ``email`` de Ajustes. Los eventos con
+    ``preferencia_email`` (S4.6), si nadie lo fijó ahí, caen a
+    ``services.notifications.modo_email_de``.
     """
     if not spec.preferencia_email and spec.clave_ajustes is None:
         return 0, 0
 
-    from services.email_digest import asunto_evento, render_evento
+    from services.app_urls import frontend_base_url
+    from services.email_digest import asunto_evento, render_evento, url_de_baja_de_tipo
     from services.notifications import modo_email_de
 
     payload = evento.get("payload") or {}
@@ -519,9 +521,14 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     encoladas = 0
     enviados = 0
     for posicion, destinatario in enumerate(_destinatarios_de_evento(evento)):
-        modo = _frecuencia_en_ajustes(destinatario, spec, "email") or modo_email_de(
-            spec.tipo, user_id=destinatario.user_id
-        )
+        if spec.preferencia_email:
+            # Con su propio respaldo (`user_event_prefs` y el defecto del
+            # evento): la asignación sale al momento aunque nadie lo haya elegido.
+            modo = _frecuencia_explicita_en_ajustes(destinatario, spec, "email") or modo_email_de(
+                spec.tipo, user_id=destinatario.user_id
+            )
+        else:
+            modo = _frecuencia_en_ajustes(destinatario, spec, "email") or spec.email_por_defecto
         if modo == "off":
             continue
         email = destinatario.email or _email_de(destinatario)
@@ -550,7 +557,17 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             encoladas += 1
             continue
         titulo, cuerpo = _titulo_y_cuerpo(evento, spec)
-        texto, html = render_evento(titulo=titulo, cuerpo=cuerpo, licitacion_id=licitacion_id)
+        base_url = frontend_base_url()
+        url_baja = url_de_baja_de_tipo(
+            destinatario.user_id, spec.clave_ajustes or spec.tipo, base_url
+        )
+        texto, html = render_evento(
+            titulo=titulo,
+            cuerpo=cuerpo,
+            licitacion_id=licitacion_id,
+            base_url=base_url,
+            url_baja=url_baja,
+        )
         from observability.alerts import enviar_email_transaccional
 
         enviado = enviar_email_transaccional(
@@ -558,6 +575,7 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             subject=asunto_evento(str(payload.get("aviso_titulo") or spec.titulo), licitacion_id),
             texto=texto,
             html=html,
+            unsubscribe_url=url_baja,
         )
         if enviado is False:
             raise RuntimeError("digest_delivery_failed")
@@ -665,14 +683,12 @@ def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     preferencia de Ajustes es de cada persona, así que el canal no puede
     filtrar destinatario a destinatario como ``in_app`` o ``email``: el aviso
     sale entero o no sale. La regla es la del opt-out unánime: para los
-    eventos con ``clave_ajustes``, el webhook **no** recibe el aviso solo si
-    **todos** sus destinatarios lo apagaron explícitamente para el canal
+    eventos con ``webhook_en_ajustes``, el webhook **no** recibe el aviso solo
+    si **todos** sus destinatarios lo apagaron explícitamente para el canal
     ``webhook``; basta uno que lo tenga en ``immediate``/``daily`` o que no
-    haya dicho nada para que salga. Los eventos sin ``clave_ajustes`` no
-    cambian.
+    haya dicho nada para que salga. Los demás eventos no lo consultan.
 
-    Por qué «sin fila» cuenta como «que salga» y no como el defecto ``off`` del
-    canal: aplicar el defecto habría cortado de golpe los ``pursuit.*`` de
+    Por qué «sin fila» cuenta como «que salga»: tratarla como apagado habría cortado de golpe los ``pursuit.*`` de
     todos los webhooks ya dados de alta (Slack, Teams) hasta que cada
     destinatario entrara en Ajustes a encenderlo, y ninguno de ellos habría
     pedido silencio. Lo que la persona no dijo lo decide la suscripción de la

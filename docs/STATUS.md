@@ -67,9 +67,9 @@ Generado: 2026-12-26
 
 ## Superficie de la API
 
-**319 endpoints** expuestos.
+**329 endpoints** expuestos.
 
-Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **27** (`scripts/check_api_surface.py`).
+Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **37** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -143,6 +143,7 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/auth/password-reset/confirm` |
 | POST | `/api/v1/auth/password-reset/request` |
 | POST | `/api/v1/auth/password/change` |
+| POST | `/api/v1/auth/password/first` |
 | POST | `/api/v1/auth/register` |
 | DELETE | `/api/v1/auth/totp` |
 | POST | `/api/v1/auth/totp/confirm` |
@@ -243,6 +244,8 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/licitaciones/{licitacion_id:path}/eventos` |
 | GET | `/api/v1/licitaciones/{licitacion_id:path}/prediccion-baja` |
 | DELETE | `/api/v1/me` |
+| GET | `/api/v1/me/account` |
+| PATCH | `/api/v1/me/account` |
 | GET | `/api/v1/me/consultas-recientes` |
 | POST | `/api/v1/me/consultas-recientes` |
 | GET | `/api/v1/me/data` |
@@ -250,12 +253,15 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/me/keys` |
 | POST | `/api/v1/me/keys/rotate` |
 | DELETE | `/api/v1/me/keys/{key_id}` |
+| GET | `/api/v1/me/mcp-clients` |
+| DELETE | `/api/v1/me/mcp-clients/{client_id}` |
 | GET | `/api/v1/me/notification-preferences` |
 | PUT | `/api/v1/me/notification-preferences` |
 | DELETE | `/api/v1/me/profile` |
 | GET | `/api/v1/me/profile` |
 | PUT | `/api/v1/me/profile` |
 | POST | `/api/v1/me/profile/preview` |
+| DELETE | `/api/v1/me/sessions` |
 | GET | `/api/v1/me/sessions` |
 | DELETE | `/api/v1/me/sessions/{session_id}` |
 | GET | `/api/v1/meta/filters` |
@@ -275,6 +281,10 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/organizations/go-no-go/weights` |
 | PUT | `/api/v1/organizations/go-no-go/weights` |
 | POST | `/api/v1/organizations/invitations/accept` |
+| GET | `/api/v1/organizations/{organization_id}/api-keys` |
+| POST | `/api/v1/organizations/{organization_id}/api-keys` |
+| DELETE | `/api/v1/organizations/{organization_id}/api-keys/{key_id}` |
+| POST | `/api/v1/organizations/{organization_id}/api-keys/{key_id}/rotate` |
 | GET | `/api/v1/organizations/{organization_id}/audit` |
 | GET | `/api/v1/organizations/{organization_id}/capabilities` |
 | PUT | `/api/v1/organizations/{organization_id}/capabilities` |

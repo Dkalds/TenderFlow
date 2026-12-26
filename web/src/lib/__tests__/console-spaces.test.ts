@@ -297,7 +297,7 @@ describe("legacyRedirects frente a los espacios", () => {
     // `page.tsx` bajo un 308 se compila y no se ejecuta nunca.
     expect(LEGACY_REDIRECTS).toContainEqual({
       from: "/mi-cuenta",
-      to: "/ajustes?vista=cuenta",
+      to: "/ajustes?vista=privacidad",
     });
     expect(LEGACY_REDIRECTS).toContainEqual({
       from: "/pipeline-alertas",

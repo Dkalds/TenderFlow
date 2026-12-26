@@ -23,8 +23,8 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
-import { AvisoReautenticacion } from "@/components/console/aviso-reautenticacion";
+import { EnlaceIr, Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
+import { ErrorDeAccion } from "@/components/console/aviso-reautenticacion";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
@@ -32,8 +32,6 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClaves, useCrearClave } from "@/hooks/use-ajustes";
 import { useActiveOrganizationId } from "@/hooks/use-organization";
-import { getErrorMessage } from "@/lib/query-feedback";
-import { pideReautenticacion } from "@/lib/reautenticacion";
 import { ClaveFila } from "./clave-fila";
 import { FeedAlertas, SCOPE_FEED_ALERTAS } from "./feed-alertas";
 import { SecretoNuevo } from "./secreto-nuevo";
@@ -91,7 +89,11 @@ export default function ClavesView() {
       {reciente?.conFeed ? <FeedAlertas token={reciente.token} organizationId={organizationId ?? null} /> : null}
 
       <Panel>
-        <PanelTitle title="Nueva clave" />
+        <PanelTitle title="Nueva clave" as="h2" />
+        <p className="mb-3 text-tf-meta text-muted-foreground">
+          Una clave personal actúa en tu nombre y deja de valer si cambias la contraseña. Para una integración del
+          equipo, quien administra la organización puede crear una clave que no depende de nadie.
+        </p>
         <div className="flex flex-wrap items-end gap-2">
           <Field label="Nombre" htmlFor="nombre-clave" className="min-w-[220px] flex-1">
             <Input
@@ -124,17 +126,13 @@ export default function ClavesView() {
         </div>
         {crear.error ? (
           <div className="mt-3">
-            {pideReautenticacion(crear.error) ? (
-              <AvisoReautenticacion accion="crear la clave" />
-            ) : (
-              <Aviso tone="danger">{getErrorMessage(crear.error, "accion")}</Aviso>
-            )}
+            <ErrorDeAccion error={crear.error} accion="crear la clave" />
           </div>
         ) : null}
       </Panel>
 
       <Panel>
-        <PanelTitle title={`Tus claves (${claves.length})`} />
+        <PanelTitle title={data ? `Tus claves (${claves.length})` : "Tus claves"} as="h2" />
         {isLoading ? (
           <Skeleton className="h-20 w-full rounded-md" />
         ) : error ? (
@@ -151,13 +149,14 @@ export default function ClavesView() {
             hint="Con una clave de API, tus sistemas consultan TenderFlow sin pasar por el navegador."
           />
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-divider">
             {claves.map((clave) => (
               <ClaveFila key={clave.id} clave={clave} onRotada={(token, nota) => setReciente({ token, nota })} />
             ))}
           </ul>
         )}
       </Panel>
+      <EnlaceIr href="/equipo">Las claves de tu organización, en Equipo › Integraciones</EnlaceIr>
     </div>
   );
 }

@@ -72,6 +72,8 @@ AUTH_TOTP_RECOVERY_REGENERATED: Final = "auth.totp_recovery_codes_regenerated"
 #: Revocación de UNA sesión propia (``DELETE /me/sessions/{id}``). Ya se
 #: persistía con este nombre antes del catálogo (ver docstring del módulo).
 AUTH_SESSION_REVOKED: Final = "auth.session_revoked"
+#: La persona desconectó un cliente MCP suyo (``DELETE /me/mcp-clients/{id}``).
+AUTH_MCP_CLIENT_REVOKED: Final = "auth.mcp_client_revoked"
 
 # ── api_key.* — credenciales de máquina ────────────────────────────────────
 API_KEY_CREATED: Final = "api_key.created"
@@ -175,6 +177,7 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
             AUTH_TOTP_DISABLED,
             AUTH_TOTP_RECOVERY_REGENERATED,
             AUTH_SESSION_REVOKED,
+            AUTH_MCP_CLIENT_REVOKED,
         }
     ),
     "api_key": frozenset({API_KEY_CREATED, API_KEY_ROTATED, API_KEY_REVOKED}),

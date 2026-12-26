@@ -335,6 +335,19 @@ def revoke_all_sessions(user_id: int) -> int:
         return cur.rowcount if hasattr(cur, "rowcount") else 0
 
 
+def revoke_other_sessions(user_id: int, token_hash_actual: str) -> int:
+    """Revoca las sesiones del usuario menos la de ``token_hash_actual``. Devuelve N."""
+    now = now_utc_iso()
+    with connect() as c:
+        return int(
+            c.execute(
+                "UPDATE sessions SET revoked = 1, revoked_at = %s "
+                "WHERE user_id = %s AND revoked = 0 AND expires_at > %s AND token_hash <> %s",
+                (now, user_id, now, token_hash_actual),
+            ).rowcount
+        )
+
+
 def purge_expired_sessions() -> int:
     """Elimina sesiones expiradas/revocadas. Llamar en mantenimiento periódico.
 
@@ -401,7 +414,7 @@ def list_active_sessions(user_id: int) -> list[dict[str, Any]]:
     now = datetime.now(UTC).isoformat()
     with connect_read() as c:
         cur = c.execute(
-            "SELECT token_hash, created_at, expires_at, ip, user_agent "
+            "SELECT token_hash, created_at, last_seen_at, expires_at, ip, user_agent "
             "FROM sessions "
             "WHERE user_id = %s AND revoked = 0 AND expires_at > %s "
             "ORDER BY created_at DESC",

@@ -155,15 +155,38 @@ class TestPreferenciasDeNotificacion:
         assert DEFECTOS["in_app"] == "immediate"
         assert DEFECTOS["email"] == "daily"
 
-    def test_el_webhook_si_nace_apagado(self) -> None:
-        """Mandar a un endpoint no configurado no es notificar.
-
-        Es el valor que pinta Ajustes; el despachador **no** lo aplica al canal
-        webhook (suscripción de organización): ahí solo cuentan las filas
-        explícitas (`resolver_explicita`), ver `tests/test_unit_c6_*`."""
+    def test_el_webhook_dice_lo_que_hace(self) -> None:
+        """Es el valor que pinta Ajustes, y el despachador entrega mientras no lo
+        apaguen todos los destinatarios (`resolver_explicita`, ver
+        `tests/test_unit_c6_*`): enseñar «no avisar» ahí era mentira."""
         from db.repositories.notification_preferences import frecuencia_por_defecto
 
-        assert frecuencia_por_defecto("webhook") == "off"
+        assert frecuencia_por_defecto("webhook") == "immediate"
+
+    def test_ajustes_ofrece_todo_lo_que_llega_y_nada_mas(self) -> None:
+        """Un control sin lector no hace nada; un aviso sin control no se puede callar."""
+        from db.repositories.notification_preferences import AVISOS, INFORME_SEMANAL
+        from shared.events import CATALOGO
+
+        # Sus frecuencias son de cada regla o entrada, en Mi Watchlist.
+        por_regla = {"watchlist_rule.matched", "watchlist_match"}
+        personales = {
+            spec.tipo: spec
+            for spec in CATALOGO.values()
+            if {"in_app", "digest"} & set(spec.canales) and spec.tipo not in por_regla
+        }
+        assert all(spec.clave_ajustes for spec in personales.values())
+        claves = {spec.clave_ajustes: spec for spec in personales.values()}
+        ofrecidos = {aviso.tipo: aviso for aviso in AVISOS}
+        assert set(ofrecidos) == set(claves) | {INFORME_SEMANAL}
+
+        for clave, spec in claves.items():
+            canales = {canal.canal: canal for canal in ofrecidos[str(clave)].canales}
+            assert ("in_app" in canales) == ("in_app" in spec.canales), clave
+            assert ("email" in canales) == ("digest" in spec.canales), clave
+            assert ("webhook" in canales) == spec.webhook_en_ajustes, clave
+            for canal in canales.values():
+                assert canal.defecto in canal.frecuencias, clave
 
     def test_un_canal_desconocido_no_notifica(self) -> None:
         from db.repositories.notification_preferences import frecuencia_por_defecto

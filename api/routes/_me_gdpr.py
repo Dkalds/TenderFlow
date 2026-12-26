@@ -167,9 +167,8 @@ def delete_my_data(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
-                "Eres el único owner de las organizaciones "
-                f"{', '.join(str(i) for i in huerfanas)}: traspasa la propiedad o "
-                "elimínalas antes de borrar tu cuenta."
+                f"Eres la única persona propietaria de {', '.join(f'«{n}»' for n in huerfanas)}. "
+                "Traspasa la propiedad o borra la organización antes de eliminar tu cuenta."
             ),
         )
     _me._anonimizar_datos_cuenta(ctx, key_id, user_id)

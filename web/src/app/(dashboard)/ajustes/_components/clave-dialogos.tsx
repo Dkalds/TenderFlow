@@ -9,13 +9,11 @@
  */
 
 import * as React from "react";
-import { Aviso, Segmented } from "@/components/console/panel";
-import { AvisoReautenticacion } from "@/components/console/aviso-reautenticacion";
+import { Segmented } from "@/components/console/panel";
+import { ErrorDeAccion } from "@/components/console/aviso-reautenticacion";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { type MiClave, useRevocarClave, useRotarClave } from "@/hooks/use-ajustes";
-import { getErrorMessage } from "@/lib/query-feedback";
-import { pideReautenticacion } from "@/lib/reautenticacion";
 import { formatDateTime } from "@/lib/utils";
 
 /** Días que la clave anterior sigue valiendo tras rotar. La API acepta de 0 a 30. */
@@ -27,20 +25,18 @@ const GRACIAS = [
 ] as const;
 type Gracia = (typeof GRACIAS)[number]["value"];
 
-function ErrorDeClave({ error, accion }: { error: unknown; accion: string }) {
-  if (pideReautenticacion(error)) return <AvisoReautenticacion accion={accion} />;
-  return <Aviso tone="danger">{getErrorMessage(error, "accion")}</Aviso>;
-}
-
 const nombreDe = (clave: MiClave) => clave.name || `Clave ${clave.id}`;
 
 export function RotarClaveDialog({
   clave,
+  organizationId,
   open,
   onOpenChange,
   onRotada,
 }: {
   clave: MiClave;
+  /** Solo si la clave es de una organización. */
+  organizationId?: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** El token nuevo y lo que hay que saber de la anterior. */
@@ -54,7 +50,12 @@ export function RotarClaveDialog({
           Se crea otra clave con los mismos permisos. Elige cuánto tiempo sigue valiendo la anterior, para cambiarla
           en tu integración sin cortes.
         </DialogDescription>
-        <FormularioRotar clave={clave} onRotada={onRotada} onHecho={() => onOpenChange(false)} />
+        <FormularioRotar
+          clave={clave}
+          organizationId={organizationId}
+          onRotada={onRotada}
+          onHecho={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -62,14 +63,16 @@ export function RotarClaveDialog({
 
 function FormularioRotar({
   clave,
+  organizationId,
   onRotada,
   onHecho,
 }: {
   clave: MiClave;
+  organizationId?: number;
   onRotada: (token: string, nota: string) => void;
   onHecho: () => void;
 }) {
-  const rotar = useRotarClave();
+  const rotar = useRotarClave(organizationId);
   const [gracia, setGracia] = React.useState<Gracia>("7");
 
   const confirmar = () => {
@@ -103,7 +106,7 @@ function FormularioRotar({
           options={GRACIAS}
         />
       </div>
-      {rotar.error ? <ErrorDeClave error={rotar.error} accion="rotar la clave" /> : null}
+      <ErrorDeAccion error={rotar.error} accion="rotar la clave" />
       <div className="flex justify-end gap-2">
         <DialogClose asChild>
           <Button type="button" variant="ghost" size="sm">
@@ -120,10 +123,12 @@ function FormularioRotar({
 
 export function RevocarClaveDialog({
   clave,
+  organizationId,
   open,
   onOpenChange,
 }: {
   clave: MiClave;
+  organizationId?: number;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -135,17 +140,25 @@ export function RevocarClaveDialog({
           Lo que use esta clave dejará de entrar al momento. No se puede deshacer: si vuelves a necesitarla, crea
           otra.
         </DialogDescription>
-        <FormularioRevocar clave={clave} onHecho={() => onOpenChange(false)} />
+        <FormularioRevocar clave={clave} organizationId={organizationId} onHecho={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function FormularioRevocar({ clave, onHecho }: { clave: MiClave; onHecho: () => void }) {
-  const revocar = useRevocarClave();
+function FormularioRevocar({
+  clave,
+  organizationId,
+  onHecho,
+}: {
+  clave: MiClave;
+  organizationId?: number;
+  onHecho: () => void;
+}) {
+  const revocar = useRevocarClave(organizationId);
   return (
     <div className="mt-4 flex flex-col gap-4">
-      {revocar.error ? <ErrorDeClave error={revocar.error} accion="revocar la clave" /> : null}
+      <ErrorDeAccion error={revocar.error} accion="revocar la clave" />
       <div className="flex justify-end gap-2">
         <DialogClose asChild>
           <Button type="button" variant="ghost" size="sm">

@@ -11,11 +11,13 @@ El esquema lo crea ``v118``.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
 from observability.logging import get_logger
+from shared.events import CATALOGO, GRUPOS_AJUSTES, EspecificacionEvento
 
 log = get_logger(__name__)
 
@@ -30,71 +32,100 @@ CANALES = ("email", "in_app", "webhook")
 #: sepa por qué. Un usuario que no quiere correos lo dice; uno que nunca entró
 #: en Ajustes no está pidiendo silencio.
 #:
-#: `webhook` sí nace apagado, pero por otro motivo: mandar un evento a un
-#: endpoint que el usuario no ha configurado no es una notificación, es tráfico
-#: contra un sitio que no lo espera.
-#:
-#: Ese `off` es el valor que ve la pantalla de Ajustes cuando nadie ha tocado
-#: el canal; **no** es lo que aplica el despachador. Los webhooks son
-#: suscripciones de la organización (tabla `webhooks`, sin `user_id`), así que
-#: para ese canal el despachador solo mira las filas explícitas
-#: (:func:`resolver_explicita`) y trata la ausencia de fila como «sin
-#: opinión»: ver `scheduler.jobs.event_dispatch._canal_webhook`. Si el defecto
-#: mandara ahí, todo webhook de organización dejaría de recibir los eventos con
-#: `clave_ajustes` hasta que cada destinatario entrara en Ajustes a encenderlo.
+#: `webhook` también: el webhook es una suscripción de la organización (tabla
+#: `webhooks`, sin `user_id`) y sale mientras no lo apaguen **todos** los
+#: destinatarios del aviso (`scheduler.jobs.event_dispatch._canal_webhook`).
+#: Hasta 2026-12 aquí ponía `off`, y Ajustes enseñaba «No avisar» en un canal
+#: que sí entregaba.
 DEFECTOS: dict[str, str] = {
     "in_app": "immediate",
     "email": "daily",
-    "webhook": "off",
+    "webhook": "immediate",
 }
 
-#: Tipos de aviso sobre los que se puede expresar una preferencia.
-#:
-#: Es el catálogo que la pantalla de Ajustes necesita para pintar los
-#: interruptores. Vive aquí, junto a los canales y los defectos, y **no** en el
-#: frontend: una lista de tipos hardcodeada en la UI se queda atrás en cuanto
-#: nace un aviso nuevo, y el usuario deja de poder configurarlo sin que nada
-#: falle (ADR-014: nada de hardcode que el backend debe proveer).
-#:
-#: Cuando exista el catálogo de eventos de dominio de ADR-027
-#: (`shared/events.py`, v2), esta tupla pasa a derivarse de él. Mientras tanto
-#: son los avisos que el producto emite de verdad.
-TIPOS: tuple[tuple[str, str], ...] = (
-    ("watchlist_match", "Una licitación encaja con mi watchlist"),
-    ("watchlist_rule.matched", "Una regla guardada encuentra algo"),
-    ("daily_summary", "Resumen diario"),
-    ("pursuit.task_due", "Vence una tarea de una oportunidad"),
-    ("pursuit.mention", "Me mencionan en un comentario"),
-    # T6. Es el opt-out del informe semanal: la programación (día, hora,
-    # destinatarios) es de la organización, pero decir «a mí no» es de cada
-    # persona, y su sitio es éste y no una segunda pantalla. Con el defecto
-    # `daily` del canal email, quien no diga nada lo recibe — que es lo que su
-    # owner activó al programarlo.
-    ("informe_semanal", "Informe semanal de pipeline de mi organización"),
-    # F4.3. Avisos a seis, tres y un mes del fin de un contrato ganado. Es el
-    # opt-out que pide el plan: apagarlo aquí lo apaga en campana y correo.
-    ("pursuit.cartera_vence", "Se acerca el fin de un contrato de mi cartera"),
-    # Caducidad de la documentación acreditativa (certificaciones, AEAT,
-    # Seguridad Social, ROLECE, clasificación). Llega a owner y admin; apagarlo
-    # aquí lo apaga en campana y correo para esa persona.
-    (
-        "organizacion.documento_caduca",
-        "Va a caducar un documento acreditativo de mi organización",
-    ),
+
+@dataclass(frozen=True)
+class CanalDeAviso:
+    """Un canal por el que sale un aviso, con lo que se puede elegir en él."""
+
+    canal: str
+    #: Solo las que cambian algo: la campana y el webhook no tienen resumen, así
+    #: que ofrecer `daily` ahí sería un control sin efecto.
+    frecuencias: tuple[str, ...]
+    defecto: str
+
+
+@dataclass(frozen=True)
+class AvisoConfigurable:
+    """Un aviso que Ajustes deja configurar, y los canales que de verdad tiene."""
+
+    tipo: str
+    etiqueta: str
+    grupo: str
+    canales: tuple[CanalDeAviso, ...]
+
+
+#: El opt-out del informe semanal (T6). No es un evento de dominio: lo programa
+#: la organización (día, hora, destinatarios) y decir «a mí no» es de cada
+#: persona. Lo lee `scheduler.jobs.informes_programados`, y solo sale por correo.
+INFORME_SEMANAL = "informe_semanal"
+
+_ENCENDIDO_APAGADO = ("immediate", "off")
+
+
+def _canales_de(spec: EspecificacionEvento) -> tuple[CanalDeAviso, ...]:
+    canales: list[CanalDeAviso] = []
+    if "in_app" in spec.canales:
+        canales.append(CanalDeAviso("in_app", _ENCENDIDO_APAGADO, DEFECTOS["in_app"]))
+    if "digest" in spec.canales:
+        canales.append(CanalDeAviso("email", FRECUENCIAS, spec.email_por_defecto))
+    if spec.webhook_en_ajustes:
+        canales.append(CanalDeAviso("webhook", _ENCENDIDO_APAGADO, DEFECTOS["webhook"]))
+    return tuple(canales)
+
+
+#: Los avisos sobre los que se puede expresar una preferencia, **derivados del
+#: catálogo de eventos** (ADR-027): los que llevan `clave_ajustes`, con los
+#: canales por los que salen. Escrita a mano, la lista ofrecía avisos que nadie
+#: lee y callaba once que sí llegan. Lo que avisa una regla de seguimiento no
+#: está: su frecuencia es de cada regla, en Mi Watchlist.
+AVISOS: tuple[AvisoConfigurable, ...] = tuple(
+    sorted(
+        (
+            *(
+                AvisoConfigurable(
+                    spec.clave_ajustes, spec.etiqueta_ajustes, spec.grupo_ajustes, _canales_de(spec)
+                )
+                for spec in CATALOGO.values()
+                if spec.clave_ajustes is not None
+            ),
+            AvisoConfigurable(
+                INFORME_SEMANAL,
+                "Informe semanal de oportunidades",
+                GRUPOS_AJUSTES[-1],
+                (CanalDeAviso("email", ("daily", "off"), DEFECTOS["email"]),),
+            ),
+        ),
+        key=lambda aviso: GRUPOS_AJUSTES.index(aviso.grupo),
+    )
 )
 
+#: `(tipo, etiqueta)` de cada aviso.
+TIPOS: tuple[tuple[str, str], ...] = tuple((a.tipo, a.etiqueta) for a in AVISOS)
 
-def frecuencia_por_defecto(canal: str) -> str:
-    """Frecuencia cuando no hay fila. Ver :data:`DEFECTOS`."""
-    return DEFECTOS.get(canal, "off")
+_DEFECTO_DE_AVISO = {(a.tipo, c.canal): c.defecto for a in AVISOS for c in a.canales}
+
+
+def frecuencia_por_defecto(canal: str, tipo: str | None = None) -> str:
+    """Frecuencia cuando no hay fila: la del aviso o, sin él, la del canal."""
+    return _DEFECTO_DE_AVISO.get((tipo or "", canal)) or DEFECTOS.get(canal, "off")
 
 
 def listar(user_id: int, *, organization_id: int | None = None) -> list[dict[str, Any]]:
     """Preferencias explícitas del usuario.
 
-    Devuelve **solo las que existen**: las que faltan valen su defecto, y
-    materializarlas aquí obligaría a conocer el catálogo de tipos —que vive en
-    `shared/events.py` (ADR-027)— desde la capa de persistencia.
+    Devuelve **solo las que existen**: las que faltan valen su defecto
+    (:data:`AVISOS`), y rellenarlas confundiría «lo eligió» con «no dijo nada».
     """
     condiciones = ["user_id = %s"]
     params: list[object] = [user_id]
@@ -120,10 +151,9 @@ def resolver_explicita(
     """Frecuencia que el usuario **fijó** para `(tipo, canal)`, o `None` si no hay fila.
 
     Precedencia: la preferencia **de esa organización** gana sobre la global.
-    A diferencia de :func:`resolver`, no rellena con el defecto del canal: el
-    llamador que necesita distinguir «lo apagó» de «nunca dijo nada» es el
-    canal `webhook` del despachador, donde el defecto del canal no puede
-    decidir por toda una organización (ver :data:`DEFECTOS`).
+    A diferencia de :func:`resolver`, no rellena con el defecto: lo necesita
+    quien tiene que distinguir «lo apagó» de «nunca dijo nada», como el canal
+    `webhook` del despachador, donde solo cuenta lo que cada persona fijó.
     """
     with connect_read() as c:
         fila = c.execute(
@@ -147,7 +177,7 @@ def resolver(user_id: int, *, tipo: str, canal: str, organization_id: int | None
     consultora y nada de su cooperativa necesita justamente eso.
     """
     explicita = resolver_explicita(user_id, tipo=tipo, canal=canal, organization_id=organization_id)
-    return explicita if explicita is not None else frecuencia_por_defecto(canal)
+    return explicita if explicita is not None else frecuencia_por_defecto(canal, tipo)
 
 
 _SQL_GUARDAR = (

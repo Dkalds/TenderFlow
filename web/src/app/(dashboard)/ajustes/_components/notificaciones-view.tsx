@@ -3,13 +3,11 @@
 /**
  * Preferencias de notificación (C2.7).
  *
- * Ninguna tabla las modelaba (hecho 13 del plan) y el despachador de eventos las
- * necesita para saber a quién avisar y por dónde. `v118` creó la tabla; esta es
- * su pantalla.
- *
- * **El catálogo de tipos lo sirve el backend**, no esta pantalla. Una lista de
- * avisos hardcodeada aquí se queda atrás en cuanto nace uno nuevo: el usuario
- * deja de poder configurarlo y nada falla (ADR-014, invariante 3).
+ * **El catálogo lo sirve el backend entero**: qué avisos hay, en qué grupo van,
+ * por qué canales salen y con qué frecuencias. Una lista escrita aquí se queda
+ * atrás en cuanto nace un aviso (ADR-014, invariante 3) y fue peor que eso:
+ * ofrecía las tres frecuencias en los tres canales de cualquier aviso, y la
+ * mayoría de las combinaciones no las miraba nadie al enviar.
  *
  * Un ajuste que nadie ha tocado se pinta con el **defecto de su canal**, que
  * también viene del backend. Pintarlo como «off» sería mentir: el aviso sí
@@ -17,75 +15,106 @@
  */
 
 import * as React from "react";
-import { Panel, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
-import { Field } from "@/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { useSearchParams } from "next/navigation";
+import { Aviso, EnlaceIr, Panel, PanelEmpty, PanelError, PanelTitle, SectionTitle } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  type NotificationPreference,
-  useGuardarPreferencias,
-  usePreferencias,
-} from "@/hooks/use-ajustes";
+import { type NotificationPreference, useGuardarPreferencias, usePreferencias } from "@/hooks/use-ajustes";
+import type { NotificationPreferencesResult } from "@/lib/api-types";
+import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
+import { type Canal, type Frecuencia, PreferenciaControl } from "./preferencia-control";
 
-const CANALES = [
+type Tipo = NonNullable<NotificationPreferencesResult["tipos"]>[number];
+type Cambiar = (tipo: string, canal: Canal["canal"], frecuencia: Frecuencia) => void;
+
+/** Los dos que son de cada persona; el webhook va aparte, porque es del equipo. */
+const COLUMNAS = [
   { canal: "in_app", label: "En la aplicación" },
   { canal: "email", label: "Correo" },
-  { canal: "webhook", label: "Webhook" },
 ] as const;
 
-const FRECUENCIAS = [
-  { value: "immediate", label: "Al momento" },
-  { value: "daily", label: "Resumen diario" },
-  { value: "off", label: "No avisar" },
-] as const;
+const REJILLA = "sm:grid sm:grid-cols-[minmax(0,1fr)_7rem_10rem] sm:items-center sm:gap-x-4";
 
-export default function NotificacionesView() {
-  const { data, isLoading, error, refetch } = usePreferencias();
-  const guardar = useGuardarPreferencias();
+function porGrupo(tipos: Tipo[]): [string, Tipo[]][] {
+  const grupos = new Map<string, Tipo[]>();
+  for (const tipo of tipos) grupos.set(tipo.grupo, [...(grupos.get(tipo.grupo) ?? []), tipo]);
+  return [...grupos];
+}
 
-  const tipos = data?.tipos ?? [];
-
-  /**
-   * Frecuencia efectiva: la fijada, o el defecto del canal.
-   *
-   * `data` entero como dependencia y no `items`/`defaults` por separado: un
-   * `?? []` crea un array nuevo en cada render, así que dependencias derivadas
-   * cambiarían siempre y la memoización no memoizaría nada.
-   */
-  const frecuenciaDe = React.useCallback(
-    (tipo: string, canal: string): string => {
-      const fijada = data?.items?.find((p) => p.tipo === tipo && p.canal === canal);
-      return fijada?.frecuencia ?? data?.defaults?.[canal] ?? "off";
-    },
-    [data],
+/** El aviso de quien llega desde el enlace de baja de un correo. Sale una vez. */
+function AvisoDeBaja() {
+  const params = useSearchParams();
+  const [baja] = React.useState(() => params.get("baja") === "1");
+  React.useEffect(() => {
+    if (!baja) return;
+    const query = queryActual();
+    query.delete("baja");
+    reemplazarQuery(query);
+  }, [baja]);
+  if (!baja) return null;
+  return (
+    <Aviso tone="success" title="Ya no recibirás ese correo">
+      Hemos apagado el correo de ese aviso. Los demás siguen como estaban; aquí puedes cambiarlos.
+    </Aviso>
   );
+}
 
-  const cambiar = (tipo: string, canal: string, frecuencia: string) => {
+function Fila({ tipo, valorDe, onCambiar }: { tipo: Tipo; valorDe: ValorDe; onCambiar: Cambiar }) {
+  return (
+    <li className={`py-3 last:pb-0 ${REJILLA}`}>
+      <p className="text-tf-body">{tipo.label}</p>
+      {COLUMNAS.map(({ canal, label }) => {
+        const opcion = tipo.canales.find((c) => c.canal === canal);
+        if (!opcion) {
+          return (
+            <span key={canal} className="text-tf-meta text-muted-foreground max-sm:hidden">
+              <span aria-hidden="true">—</span>
+              <span className="sr-only">{label}: no disponible</span>
+            </span>
+          );
+        }
+        return (
+          <div key={canal} className="flex items-center justify-between gap-3 max-sm:mt-2">
+            <span className="text-tf-meta text-muted-foreground sm:hidden" aria-hidden="true">
+              {label}
+            </span>
+            <PreferenciaControl
+              nombre={`${tipo.label}: ${label.toLowerCase()}`}
+              canal={opcion}
+              valor={valorDe(tipo.tipo, opcion)}
+              onCambiar={(valor) => onCambiar(tipo.tipo, canal, valor)}
+            />
+          </div>
+        );
+      })}
+    </li>
+  );
+}
+
+type ValorDe = (tipo: string, canal: Canal) => Frecuencia;
+
+function Preferencias({ data }: { data: NotificationPreferencesResult }) {
+  const guardar = useGuardarPreferencias();
+  const tipos = data.tipos ?? [];
+
+  /** La fijada en Ajustes, o el defecto de ese aviso en ese canal. */
+  const valorDe: ValorDe = (tipo, canal) =>
+    data.items?.find((p) => p.tipo === tipo && p.canal === canal.canal && p.organization_id == null)?.frecuencia ??
+    canal.defecto;
+
+  const cambiar: Cambiar = (tipo, canal, frecuencia) => {
     // Se manda **solo lo que el usuario tocó**: el PUT del backend añade o
     // pisa, no reemplaza el conjunto, así que enviar la tabla entera
     // materializaría como decisión explícita cada defecto que nadie eligió.
-    guardar.mutate([
-      { tipo, canal, frecuencia, organization_id: null } as NotificationPreference,
-    ]);
+    guardar.mutate([{ tipo, canal, frecuencia, organization_id: null } satisfies NotificationPreference]);
   };
 
-  if (isLoading) return <Skeleton className="h-64 w-full rounded-xl" />;
-  if (error) {
-    return (
-      <PanelError
-        title="No se pudieron cargar tus preferencias"
-        error={error}
-        onRetry={() => void refetch()}
-      />
-    );
-  }
-  if (tipos.length === 0) {
+  const personales = tipos.filter((t) => t.canales.some((c) => c.canal !== "webhook"));
+  const deWebhook = tipos.flatMap((t) => {
+    const canal = t.canales.find((c) => c.canal === "webhook");
+    return canal ? [{ tipo: t, canal }] : [];
+  });
+
+  if (personales.length === 0) {
     return (
       <PanelEmpty
         title="No hay avisos configurables"
@@ -95,40 +124,78 @@ export default function NotificacionesView() {
   }
 
   return (
-    <Panel>
-      <PanelTitle title="Qué avisos quieres recibir" />
-      <ul className="space-y-3">
-        {tipos.map((t) => (
-          <li key={t.tipo} className="rounded-md border border-divider p-3">
-            <p className="text-tf-body font-medium">{t.label}</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
-              {CANALES.map(({ canal, label }) => {
-                const id = `${t.tipo}-${canal}`;
-                return (
-                  <Field key={canal} label={label} htmlFor={id}>
-                    <Select
-                      value={frecuenciaDe(t.tipo, canal)}
-                      disabled={guardar.isPending}
-                      onValueChange={(valor) => cambiar(t.tipo, canal, valor)}
-                    >
-                      <SelectTrigger id={id} className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {FRECUENCIAS.map((f) => (
-                          <SelectItem key={f.value} value={f.value}>
-                            {f.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                );
-              })}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Panel>
+    <>
+      <Panel>
+        <PanelTitle title="Qué avisos quieres recibir" as="h2" />
+        <div className="space-y-6">
+          {porGrupo(personales).map(([grupo, avisos], indice) => (
+            <section key={grupo} aria-label={grupo}>
+              <div className={REJILLA}>
+                <SectionTitle as="h3" className="mb-0">
+                  {grupo}
+                </SectionTitle>
+                {/* Los rótulos de columna, una vez: se repetían en cada aviso. */}
+                {indice === 0 &&
+                  COLUMNAS.map(({ canal, label }) => (
+                    <span key={canal} className="text-tf-meta text-muted-foreground max-sm:hidden" aria-hidden="true">
+                      {label}
+                    </span>
+                  ))}
+              </div>
+              <ul className="divide-y divide-divider">
+                {avisos.map((tipo) => (
+                  <Fila key={tipo.tipo} tipo={tipo} valorDe={valorDe} onCambiar={cambiar} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </Panel>
+
+      {deWebhook.length > 0 && (
+        <Panel>
+          <PanelTitle title="Webhooks de tu organización" as="h2" />
+          <p className="text-tf-meta text-muted-foreground">
+            Si tu organización envía estos avisos a Slack, Teams u otro sistema, el envío es de todo el equipo: solo se
+            detiene cuando lo apagan todas las personas a las que avisa.
+          </p>
+          <ul className="mt-1 divide-y divide-divider">
+            {deWebhook.map(({ tipo, canal }) => (
+              <li key={tipo.tipo} className="flex items-center justify-between gap-4 py-3 last:pb-0">
+                <span className="text-tf-body">{tipo.label}</span>
+                <PreferenciaControl
+                  nombre={`${tipo.label}: webhook`}
+                  canal={canal}
+                  valor={valorDe(tipo.tipo, canal)}
+                  onCambiar={(valor) => cambiar(tipo.tipo, "webhook", valor)}
+                />
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+    </>
+  );
+}
+
+export default function NotificacionesView() {
+  const { data, isPending, error, refetch } = usePreferencias();
+
+  return (
+    <div className="space-y-4">
+      <AvisoDeBaja />
+      {isPending ? (
+        <Skeleton className="h-64 w-full rounded-xl" />
+      ) : error ? (
+        <PanelError
+          title="No se pudieron cargar tus preferencias"
+          error={error}
+          onRetry={() => void refetch()}
+        />
+      ) : (
+        <Preferencias data={data} />
+      )}
+      <EnlaceIr href="/mi-watchlist">Las alertas de tus búsquedas se configuran en Mi Watchlist</EnlaceIr>
+    </div>
   );
 }

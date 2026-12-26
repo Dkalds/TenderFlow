@@ -151,7 +151,7 @@ export default function MiPerfilPage() {
             />
             <AmbitoOrganizacion />
             <p className="text-tf-meta text-muted-foreground">
-              <EnlaceIr href="/ajustes?vista=cuenta">Exportar o eliminar tus datos, en Ajustes › Datos y cuenta</EnlaceIr>
+              <EnlaceIr href="/ajustes?vista=privacidad">Exportar o eliminar tus datos, en Ajustes › Privacidad</EnlaceIr>
             </p>
           </section>
 
