@@ -260,7 +260,48 @@ def test_una_cuenta_sin_contrasena_recibe_409(client):
     )
 
     assert respuesta.status_code == 409
-    assert "Crear cuenta" in respuesta.json()["detail"]
+    assert "Pide en Ajustes" in respuesta.json()["detail"]
+
+
+def test_quien_entra_con_un_proveedor_pide_por_correo_su_primera_contrasena(client):
+    """El enlace llega al correo de la cuenta y sirve para elegirla y entrar."""
+    from api.routes.auth.comun import _csrf_for_session
+    from db.sessions import create_session
+    from db.users import get_or_create_oauth_user
+
+    correo = "primera-clave@example.com"
+    user_id = get_or_create_oauth_user(
+        email=correo, oauth_provider="google", oauth_sub="sub-primera-clave"
+    )
+    token = create_session(user_id)
+    client.cookies.set("session", token)
+    cab = {"X-CSRF-Token": _csrf_for_session(token)}
+
+    with patch("services.password_reset.send_password_reset_email") as enviar:
+        respuesta = client.post("/api/v1/auth/password/first", headers=cab)
+
+    assert respuesta.status_code == 202, respuesta.text
+    destinatario, secreto = enviar.call_args.args
+    assert destinatario == correo
+    assert secreto not in respuesta.text
+
+    canje = client.post(
+        "/api/v1/auth/password-reset/confirm", json={"token": secreto, "password": _NUEVA}
+    )
+    assert canje.status_code == 200, canje.text
+    # Estrenar una forma de entrar cierra lo que hubiera abierto.
+    assert client.get("/api/v1/me/account").status_code == 401
+    entra = client.post("/api/v1/auth/login", json={"email": correo, "password": _NUEVA})
+    assert entra.status_code == 200, entra.text
+    cuenta = client.get("/api/v1/me/account").json()
+    assert cuenta["has_password"] is True
+    assert cuenta["oauth_provider"] == "google"
+
+    otra_vez = client.post(
+        "/api/v1/auth/password/first",
+        headers={"X-CSRF-Token": client.cookies["csrf_token"]},
+    )
+    assert otra_vez.status_code == 409
 
 
 # ---------------------------------------------------------------------------

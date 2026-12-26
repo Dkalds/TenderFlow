@@ -1,0 +1,112 @@
+"""Lo que Ajustes deja hacer con la cuenta propia: nombre, sesiones y clientes MCP."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from tests.escenarios import PASSWORD, abrir_sesion
+
+
+def _otra_sesion_de(email: str):
+    from fastapi.testclient import TestClient
+
+    from api.app import app
+
+    otro = TestClient(app, raise_server_exceptions=True)
+    entra = otro.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+    assert entra.status_code == 200, entra.text
+    return otro
+
+
+def test_cerrar_las_demas_deja_abierta_la_propia(client, api_db):
+    sesion = abrir_sesion("demas-sesiones@example.com", client)
+    ajena = abrir_sesion("no-es-suya@example.com")
+    movil, portatil = _otra_sesion_de(sesion.email), _otra_sesion_de(sesion.email)
+    abiertas = len(sesion.get("/me/sessions").json()["items"])
+    assert abiertas >= 3
+
+    cerradas = sesion.delete("/me/sessions")
+
+    assert cerradas.status_code == 200, cerradas.text
+    assert cerradas.json()["sessions_revoked"] == abiertas - 1
+    for otro in (movil, portatil):
+        assert otro.get("/api/v1/me/sessions").status_code == 401
+    (queda,) = sesion.get("/me/sessions").json()["items"]
+    assert queda["actual"] is True
+    assert queda["last_seen_at"]
+    assert ajena.get("/me/sessions").status_code == 200
+
+
+def test_cambiar_el_nombre(client, api_db):
+    sesion = abrir_sesion("mi-nombre@example.com", client)
+
+    cambiada = sesion.patch("/me/account", json={"display_name": "  Ana   Pérez "})
+
+    assert cambiada.status_code == 200, cambiada.text
+    assert cambiada.json() == {
+        "email": "mi-nombre@example.com",
+        "display_name": "Ana Pérez",
+        "has_password": True,
+        "oauth_provider": None,
+    }
+    assert sesion.get("/me/account").json()["display_name"] == "Ana Pérez"
+    for malo in ("   ", "x" * 101):
+        assert sesion.patch("/me/account", json={"display_name": malo}).status_code == 422
+
+
+def _conectar_cliente(user_id: int, familia: str, nombre: str) -> str:
+    from db.mcp_oauth import guardar_cliente, guardar_token
+
+    cliente = f"cliente-{familia}"
+    guardar_cliente(cliente, nombre, ["https://cliente.example/cb"], {})
+    token = f"refresh-{familia}"
+    guardar_token(
+        token,
+        kind="refresh",
+        client_id=cliente,
+        user_id=user_id,
+        family_id=familia,
+        scopes=[],
+        datos=None,
+        expires_at=datetime.now(UTC) + timedelta(days=30),
+    )
+    return token
+
+
+def test_ver_y_desconectar_un_cliente_mcp(client, api_db):
+    from db.mcp_oauth import obtener_token
+
+    duena = abrir_sesion("mcp-duena@example.com", client)
+    otra = abrir_sesion("mcp-otra@example.com")
+    uno = _conectar_cliente(duena.user_id, "familia-uno", "Claude")
+    dos = _conectar_cliente(duena.user_id, "familia-dos", "Un IDE")
+
+    vistos = duena.get("/me/mcp-clients").json()["items"]
+    assert {c["client_name"] for c in vistos} == {"Claude", "Un IDE"}
+    assert uno not in str(vistos)
+    assert otra.get("/me/mcp-clients").json()["items"] == []
+
+    # Quien no es su dueño recibe lo mismo que ante un id inventado.
+    assert otra.delete("/me/mcp-clients/familia-uno").status_code == 404
+    assert obtener_token(uno, "refresh") is not None
+
+    assert duena.delete("/me/mcp-clients/familia-uno").status_code == 204
+    assert obtener_token(uno, "refresh") is None
+    assert obtener_token(dos, "refresh") is not None
+    (queda,) = duena.get("/me/mcp-clients").json()["items"]
+    assert queda["id"] == "familia-dos"
+
+
+def test_rotar_conserva_el_limite_de_la_clave(client, api_db):
+    """Rotar una clave `pro` la dejaba en el límite de serie sin avisar."""
+    from db.database import connect
+
+    sesion = abrir_sesion("tier-rotado@example.com", client)
+    key_id = sesion.post("/me/keys", json={"name": "Volcado"}).json()["id"]
+    with connect() as c:
+        c.execute("UPDATE api_keys SET tier = 'pro' WHERE id = %s", (key_id,))
+
+    assert sesion.post("/me/keys/rotate", params={"key_id": key_id}).status_code == 201
+
+    nueva = next(c for c in sesion.get("/me/keys").json()["items"] if c["id"] != key_id)
+    assert nueva["tier"] == "pro"

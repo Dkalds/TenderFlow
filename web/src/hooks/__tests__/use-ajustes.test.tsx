@@ -212,4 +212,38 @@ describe("preferencias de notificación", () => {
     await expect(result.current.mutateAsync([] as never)).rejects.toThrow();
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
   });
+
+  it("cambia al pulsar y vuelve atrás si el guardado falla", async () => {
+    const { client, wrapper } = crearEntorno();
+    const antes = { items: [], defaults: {}, tipos: [] };
+    client.setQueryData(ajustesKeys.notificaciones, antes);
+    let rechazar: (motivo: Error) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((_, reject) => (rechazar = reject))));
+    const nueva = { tipo: "pursuit.mention", canal: "email", frecuencia: "off", organization_id: null } as const;
+
+    const { result } = renderHook(() => useGuardarPreferencias(), { wrapper });
+    result.current.mutate([nueva]);
+    await waitFor(() =>
+      expect(client.getQueryData(ajustesKeys.notificaciones)).toEqual({ ...antes, items: [nueva] }),
+    );
+
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    rechazar(new Error("500"));
+    await waitFor(() => expect(client.getQueryData(ajustesKeys.notificaciones)).toEqual(antes));
+  });
+});
+
+describe("claves de la organización", () => {
+  it("rotar y revocar van a la ruta de la organización, no a la personal", async () => {
+    const fetchMock = stub({ new_token: "tf_nueva", message: "", old_key_expires_at: "2026-10-19" });
+    const { wrapper } = crearEntorno();
+
+    const { result } = renderHook(() => ({ rotar: useRotarClave(21), revocar: useRevocarClave(21) }), { wrapper });
+    await result.current.rotar.mutateAsync({ keyId: 7, diasDeGracia: 1 });
+    await result.current.revocar.mutateAsync(7);
+
+    expect(callUrl(fetchMock.mock.calls[0])).toBe("/api/v1/organizations/21/api-keys/7/rotate?grace_days=1");
+    expect(callUrl(fetchMock.mock.calls[1])).toBe("/api/v1/organizations/21/api-keys/7");
+    expect(callMethod(fetchMock.mock.calls[1])).toBe("DELETE");
+  });
 });

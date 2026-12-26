@@ -42,6 +42,9 @@ from typing import Literal, TypedDict
 #: ``cache``   → la señal de invalidación compartida entre procesos.
 Canal = Literal["in_app", "digest", "webhook", "cache"]
 
+#: Cuándo sale el correo de un evento personal.
+FrecuenciaEmail = Literal["immediate", "daily", "off"]
+
 #: Formato del cuerpo que recibe un webhook. D13 del plan: se resuelve con
 #: plantillas sobre el webhook genérico que ya existía, no con una integración
 #: OAuth por plataforma (que habría añadido dos proveedores de identidad para
@@ -94,15 +97,22 @@ class EspecificacionEvento:
             (``immediate``/``daily``/``off``) si este evento le llega por
             correo. Solo lo tienen los eventos personales (S4.6).
         clave_ajustes: Tipo de ``notification_preferences`` (C2.7) que
-            gobierna este evento, cuando su interruptor vive en la pantalla de
-            Ajustes y no en ``user_event_prefs``. Con clave, el despachador lee
-            ahí la frecuencia de los canales ``in_app`` y ``email``: un aviso
+            gobierna este evento. La lleva todo evento que sale por ``in_app``
+            salvo ``watchlist_rule.matched``, cuya frecuencia es de cada regla:
+            Ajustes pinta exactamente los que la llevan. Con clave, el
+            despachador lee ahí la frecuencia de ``in_app`` y ``email``: un aviso
             que el usuario apagó en Ajustes no puede seguir llegando porque el
-            despachador mire otra tabla. El canal ``webhook`` también la lee,
-            pero con otra regla, porque el destino es de la organización y no
-            de la persona: el webhook deja de recibir el aviso solo si
-            **todos** sus destinatarios lo apagaron explícitamente
-            (``scheduler.jobs.event_dispatch._canal_webhook``).
+            despachador mire otra tabla.
+        grupo_ajustes: Epígrafe bajo el que Ajustes pinta el aviso.
+        etiqueta_ajustes: Cómo lo llama Ajustes, desde quien lo recibe.
+        email_por_defecto: Frecuencia del correo de quien no ha elegido nada.
+        webhook_en_ajustes: El canal ``webhook`` también lee ``clave_ajustes``,
+            con otra regla porque el destino es de la organización: deja de
+            recibir el aviso solo si **todos** sus destinatarios lo apagaron
+            (``scheduler.jobs.event_dispatch._canal_webhook``). Lo tienen los
+            cuatro avisos que nacieron así (R7.2) y ninguno más: muchos avisos
+            tienen un solo destinatario, y su preferencia no puede cortar la
+            integración del equipo.
     """
 
     tipo: str
@@ -112,6 +122,10 @@ class EspecificacionEvento:
     tipo_notificacion: str | None = None
     preferencia_email: bool = False
     clave_ajustes: str | None = None
+    grupo_ajustes: str = ""
+    etiqueta_ajustes: str = ""
+    email_por_defecto: FrecuenciaEmail = "daily"
+    webhook_en_ajustes: bool = False
 
 
 def _spec(
@@ -123,6 +137,10 @@ def _spec(
     tipo_notificacion: str | None = None,
     preferencia_email: bool = False,
     clave_ajustes: str | None = None,
+    grupo_ajustes: str = "",
+    etiqueta_ajustes: str = "",
+    email_por_defecto: FrecuenciaEmail = "daily",
+    webhook_en_ajustes: bool = False,
 ) -> tuple[str, EspecificacionEvento]:
     return tipo, EspecificacionEvento(
         tipo=tipo,
@@ -132,7 +150,19 @@ def _spec(
         tipo_notificacion=tipo_notificacion,
         preferencia_email=preferencia_email,
         clave_ajustes=clave_ajustes,
+        grupo_ajustes=grupo_ajustes,
+        etiqueta_ajustes=etiqueta_ajustes,
+        email_por_defecto=email_por_defecto,
+        webhook_en_ajustes=webhook_en_ajustes,
     )
+
+
+# Epígrafes de la pestaña Notificaciones de Ajustes, en el orden en que se pintan.
+_OPORTUNIDADES = "Tus oportunidades"
+_SEGUIDOS = "Expedientes que sigues"
+_MERCADO = "Cuentas y competidores"
+_ORGANIZACION = "Tu organización"
+GRUPOS_AJUSTES: tuple[str, ...] = (_OPORTUNIDADES, _SEGUIDOS, _MERCADO, _ORGANIZACION)
 
 
 #: El catálogo. Añadir un tipo aquí es lo único que hace falta para que el
@@ -166,6 +196,13 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="pursuit_asignada",
             preferencia_email=True,
+            clave_ajustes="pursuit.assigned",
+            grupo_ajustes=_OPORTUNIDADES,
+            etiqueta_ajustes="Te asignan una oportunidad",
+            # Una acción pendiente con fecha límite; el resto es contexto y
+            # espera al resumen. Un correo al instante por cada comentario es
+            # lo que hace que la gente apague todos los avisos.
+            email_por_defecto="immediate",
         ),
         _spec(
             "pursuit.commented",
@@ -174,6 +211,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="pursuit_comentada",
             preferencia_email=True,
+            clave_ajustes="pursuit.commented",
+            grupo_ajustes=_OPORTUNIDADES,
+            etiqueta_ajustes="Comentan en una oportunidad tuya",
         ),
         # C6.1. Lo emite `services/pursuit_tasks.emitir_tareas_que_vencen` el
         # día del vencimiento, una vez por `(tarea, fecha)`. El destinatario es
@@ -185,6 +225,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="pursuit_tarea_vence",
             clave_ajustes="pursuit.task_due",
+            grupo_ajustes=_OPORTUNIDADES,
+            etiqueta_ajustes="Vence una tarea tuya",
+            webhook_en_ajustes=True,
         ),
         # C6.2. Lo emite `services/pursuit_comments.add_comment` con los ids
         # que resolvió contra los miembros activos de la organización: nadie de
@@ -198,6 +241,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="pursuit_mencion",
             clave_ajustes="pursuit.mention",
+            grupo_ajustes=_OPORTUNIDADES,
+            etiqueta_ajustes="Te mencionan en un comentario",
+            webhook_en_ajustes=True,
         ),
         # F5.3: el productor (`services/contract_events`) añade al payload el
         # `subtipo` y el texto del aviso (`aviso_titulo`, `aviso_detalle`) que
@@ -212,6 +258,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="licitacion_cambiada",
             preferencia_email=True,
+            clave_ajustes="licitacion.cambiada",
+            grupo_ajustes=_SEGUIDOS,
+            etiqueta_ajustes="Cambian el plazo, el importe u otro dato",
         ),
         # F5.1. Lo emite `services/avisos_outbox.emitir_documentos_nuevos` con
         # el cursor de `documentos.id`; `tipo` es el del adjunto (`legal`,
@@ -223,6 +272,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="licitacion_documento_nuevo",
             preferencia_email=True,
+            clave_ajustes="licitacion.documento_nuevo",
+            grupo_ajustes=_SEGUIDOS,
+            etiqueta_ajustes="Publican un documento nuevo",
         ),
         # F5.2. Lo emite `services/avisos_outbox.emitir_recursos` con el cursor
         # de `resoluciones_recurso.id`. `sentido` puede llegar `None` cuando el
@@ -234,6 +286,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="licitacion_recurso",
             preferencia_email=True,
+            clave_ajustes="licitacion.recurso",
+            grupo_ajustes=_SEGUIDOS,
+            etiqueta_ajustes="Se resuelve un recurso",
         ),
         _spec(
             "adjudicacion.detectada",
@@ -241,6 +296,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("id_externo",),
             ("in_app", "webhook"),
             tipo_notificacion="adjudicacion_detectada",
+            clave_ajustes="adjudicacion.detectada",
+            grupo_ajustes=_OPORTUNIDADES,
+            etiqueta_ajustes="Se publica la adjudicación de una oportunidad abierta",
         ),
         # Los emite `services/deadline_reminders` a 30, 7 y 1 día del fin de un
         # contrato en favoritos. `aviso` es el `type` de la campana
@@ -251,6 +309,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("id_externo", "fecha_fin", "aviso"),
             ("in_app", "webhook"),
             tipo_notificacion="renovacion_en_ventana",
+            clave_ajustes="renovacion.en_ventana",
+            grupo_ajustes=_SEGUIDOS,
+            etiqueta_ajustes="Se acerca el fin de un contrato en favoritos",
         ),
         # Los emite `services/deadline_reminders`: plazo de presentación de un
         # favorito o de una oportunidad (`deadline_<n>`), próxima acción de una
@@ -263,6 +324,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("id_externo", "aviso"),
             ("in_app", "webhook"),
             tipo_notificacion="plazo_recordatorio",
+            clave_ajustes="plazo.recordatorio",
+            grupo_ajustes=_OPORTUNIDADES,
+            etiqueta_ajustes="Recordatorios de plazos y próximas acciones",
         ),
         _spec(
             "ficha.extraida",
@@ -320,6 +384,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("id_externo", "empresa_id", "motivo"),
             ("in_app", "webhook"),
             tipo_notificacion="competidor_en_mi_segmento",
+            clave_ajustes="competidor.adjudicacion_en_mi_segmento",
+            grupo_ajustes=_MERCADO,
+            etiqueta_ajustes="Un competidor vigilado gana en tu terreno",
         ),
         # F1.5. Los emite `services/avisos_outbox.emitir_avisos_de_cuentas`
         # para cada órgano de `cuentas_objetivo`; los `seguidores` son los
@@ -330,6 +397,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("id_externo", "organo", "cuenta_id"),
             ("in_app", "webhook"),
             tipo_notificacion="cuenta_publicacion_nueva",
+            clave_ajustes="cuenta.publicacion_nueva",
+            grupo_ajustes=_MERCADO,
+            etiqueta_ajustes="Una cuenta que sigues publica una licitación",
         ),
         _spec(
             "cuenta.vencimiento_proximo",
@@ -337,6 +407,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("id_externo", "organo", "cuenta_id", "fecha_fin"),
             ("in_app", "webhook"),
             tipo_notificacion="cuenta_vencimiento_proximo",
+            clave_ajustes="cuenta.vencimiento_proximo",
+            grupo_ajustes=_MERCADO,
+            etiqueta_ajustes="Un contrato de una cuenta que sigues vence en seis meses",
         ),
         # F4.3. Lo emite `services/cartera.emitir_avisos_de_fin` a seis, tres
         # y un mes del fin efectivo de un contrato ganado, una vez por
@@ -349,6 +422,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="cartera_vence",
             clave_ajustes="pursuit.cartera_vence",
+            grupo_ajustes=_OPORTUNIDADES,
+            etiqueta_ajustes="Se acerca el fin de un contrato ganado",
+            webhook_en_ajustes=True,
         ),
         # Lo emite `services/documentacion_caducidad.emitir_avisos_de_caducidad`
         # desde el paso `documentacion_avisos` del cierre: 60, 30 y 7 días antes
@@ -363,6 +439,9 @@ CATALOGO: dict[str, EspecificacionEvento] = dict(
             ("in_app", "digest", "webhook"),
             tipo_notificacion="documentacion_caduca",
             clave_ajustes="organizacion.documento_caduca",
+            grupo_ajustes=_ORGANIZACION,
+            etiqueta_ajustes="Caduca un documento acreditativo",
+            webhook_en_ajustes=True,
         ),
     )
 )
@@ -732,11 +811,13 @@ __all__ = [
     "FAMILIAS",
     "FORMATOS",
     "FORMATO_POR_DEFECTO",
+    "GRUPOS_AJUSTES",
     "TIPOS",
     "TIPOS_SIN_CADUCIDAD",
     "Canal",
     "EspecificacionEvento",
     "Formato",
+    "FrecuenciaEmail",
     "PayloadIncompleto",
     "TipoDeEventoDesconocido",
     "especificacion",

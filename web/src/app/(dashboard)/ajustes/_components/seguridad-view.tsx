@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Seguridad — la contraseña (CU-19) y la verificación en dos pasos (CU-25).
+ * Seguridad — todo lo que abre tu cuenta: la contraseña (CU-19), la verificación
+ * en dos pasos (CU-25), las sesiones y las aplicaciones conectadas.
  *
  * El login ya pedía el código a quien lo tenía activo (`/auth/totp/verify`),
  * pero no había pantalla para activarlo: los endpoints de alta, confirmación y
@@ -20,15 +21,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
+import { useMiCuenta } from "@/hooks/use-ajustes";
 import { useSession } from "@/lib/auth";
 import { pideReautenticacion } from "@/lib/reautenticacion";
 import { useIniciarAlta } from "../_hooks/use-segundo-factor";
 import { mensajeDelSegundoFactor } from "../_lib/segundo-factor";
+import { AplicacionesCard } from "./aplicaciones-card";
 import { CambioContrasena } from "./cambio-contrasena";
+import { PrimeraContrasena } from "./primera-contrasena";
 import { SegundoFactorAlta } from "./segundo-factor-alta";
 import { SegundoFactorCodigos } from "./segundo-factor-codigos";
 import { SegundoFactorQuitar } from "./segundo-factor-quitar";
 import { SegundoFactorRegenerar } from "./segundo-factor-regenerar";
+import { SesionesCard } from "./sesiones-card";
 
 const TITULO = "Verificación en dos pasos";
 
@@ -73,17 +78,30 @@ function SinSegundoFactor({ onAlta }: { onAlta: (uri: string) => void }) {
   );
 }
 
-export default function SeguridadView() {
+/** Cambiarla, o crearla si la cuenta solo entra con Google o Microsoft. */
+function Contrasena() {
+  const { data: cuenta, isPending } = useMiCuenta();
+  if (isPending) return <Skeleton className="h-40 w-full rounded-xl" />;
+  // Si `/me/account` falla, el formulario de siempre: es el caso de casi todos,
+  // y a quien no tenga contraseña la API se lo dice al enviarlo.
+  return cuenta?.has_password === false ? <PrimeraContrasena cuenta={cuenta} /> : <CambioContrasena />;
+}
+
+export default function SeguridadView({ ancla }: { ancla?: string }) {
   const { user, isLoading } = useSession();
   const [uri, setUri] = React.useState<string | null>(null);
   const [codigos, setCodigos] = React.useState<string[] | null>(null);
   const [regenerados, setRegenerados] = React.useState(false);
   const activa = user?.mfa_required === true;
 
-  if (isLoading) return <Skeleton className="h-40 w-full max-w-2xl rounded-xl" />;
+  React.useEffect(() => {
+    if (ancla && !isLoading) document.getElementById(ancla)?.scrollIntoView?.({ block: "start" });
+  }, [ancla, isLoading]);
+
+  if (isLoading) return <Skeleton className="h-40 w-full rounded-xl" />;
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-4">
+    <div className="space-y-4">
       {codigos && (
         <SegundoFactorCodigos codigos={codigos} regenerados={regenerados} onGuardados={() => setCodigos(null)} />
       )}
@@ -130,7 +148,9 @@ export default function SeguridadView() {
         <SinSegundoFactor onAlta={setUri} />
       )}
 
-      <CambioContrasena />
+      <Contrasena />
+      <SesionesCard />
+      <AplicacionesCard />
     </div>
   );
 }

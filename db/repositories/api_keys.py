@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any, TypedDict
 
+from psycopg import Connection
+
+from db.connection import _PgConnAdapter
 from db.database import connect, connect_read, get_table_columns, now_utc_iso
 from db.repositories.base import rows_to_dicts
 from observability.logging import get_logger
@@ -27,7 +30,10 @@ class ClaveRotable(TypedDict):
     user_id: int | None
     name: str
     scopes: str
+    created_at: str | None
     expires_at: str | None
+    tier: str | None
+    organization_id: int | None
 
 
 class ClaveRevocada(TypedDict):
@@ -53,7 +59,43 @@ class FilaAuthApiKey(TypedDict):
     expires_at: str | None
     user_id: int | None
     scopes: str
+    #: Organización dueña; ``None`` en una clave personal.
+    organization_id: int | None
     owner: dict[str, object] | None
+
+
+def traspasar_claves_de_organizacion(
+    conn: _PgConnAdapter | Connection[tuple[object, ...]],
+    user_id: int,
+    organization_id: int | None = None,
+) -> int:
+    """Pasa las claves de organización de ``user_id`` a otra persona que las gestione.
+
+    Una clave de organización es dato corporativo y sobrevive a quien la creó
+    (ADR-030 §D), pero toda clave activa necesita un ``user_id`` (v183): el de su
+    responsable. Cuando esa persona sale, pierde el rol o se da de baja, el
+    responsable pasa a ser otro owner —o admin, si no queda ninguno— activo. Si
+    no hay nadie, la clave se apaga: nadie podría revocarla.
+
+    Corre en la transacción de quien llama. ``organization_id`` acota a una; sin
+    él, todas. ``created_by`` no cambia. Devuelve cuántas se traspasaron o apagaron.
+    """
+    return int(
+        conn.execute(
+            "UPDATE api_keys k SET user_id = COALESCE(s.relevo, k.user_id), "
+            "is_active = CASE WHEN s.relevo IS NULL THEN 0 ELSE 1 END "
+            "FROM (SELECT a.id, (SELECT m.user_id FROM organization_memberships m "
+            "        JOIN users u ON u.id = m.user_id AND u.deactivated_at IS NULL "
+            "        WHERE m.organization_id = a.organization_id AND m.user_id <> a.user_id "
+            "        AND m.status = 'active' AND m.role IN ('owner', 'admin') "
+            "        ORDER BY (m.role = 'owner') DESC, m.created_at, m.user_id LIMIT 1) AS relevo "
+            "      FROM api_keys a WHERE a.user_id = %s AND a.is_active = 1 "
+            "      AND a.organization_id IS NOT NULL "
+            "      AND (%s::integer IS NULL OR a.organization_id = %s)) s "
+            "WHERE k.id = s.id",
+            (user_id, organization_id, organization_id),
+        ).rowcount
+    )
 
 
 class ApiKeyRepository:
@@ -82,6 +124,7 @@ class ApiKeyRepository:
                 "k.expires_at" if "expires_at" in cols_info else "NULL AS expires_at",
                 "k.user_id" if tiene_user_id else "NULL AS user_id",
                 "k.scopes" if "scopes" in cols_info else "'*' AS scopes",
+                "k.organization_id" if "organization_id" in cols_info else "NULL",
             ]
             if tiene_user_id:
                 select_parts.extend(["u.id", "u.email", "u.display_name", "u.is_admin"])
@@ -100,12 +143,12 @@ class ApiKeyRepository:
         if row is None:
             return None
         owner: dict[str, object] | None = None
-        if row[5] is not None:
+        if row[6] is not None:
             owner = {
-                "id": int(row[5]),
-                "email": row[6],
-                "display_name": row[7],
-                "is_admin": row[8],
+                "id": int(row[6]),
+                "email": row[7],
+                "display_name": row[8],
+                "is_admin": row[9],
             }
         return {
             "id": int(row[0]),
@@ -113,6 +156,7 @@ class ApiKeyRepository:
             "expires_at": str(row[2]) if row[2] is not None else None,
             "user_id": int(row[3]) if row[3] is not None else None,
             "scopes": str(row[4] or "*"),
+            "organization_id": int(row[5]) if row[5] is not None else None,
             "owner": owner,
         }
 
@@ -167,7 +211,8 @@ class ApiKeyRepository:
         """
         with connect_read() as c:
             row = c.execute(
-                "SELECT user_id, name, scopes, expires_at FROM api_keys "
+                "SELECT user_id, name, scopes, expires_at, tier, organization_id, created_at "
+                "FROM api_keys "
                 "WHERE id = %s AND is_active = 1 "
                 "AND (expires_at IS NULL OR expires_at > %s)",
                 (key_id, now_utc_iso()),
@@ -179,10 +224,35 @@ class ApiKeyRepository:
             "name": str(row[1]),
             "scopes": str(row[2] or "*"),
             "expires_at": str(row[3]) if row[3] is not None else None,
+            "tier": str(row[4]) if row[4] is not None else None,
+            "organization_id": int(row[5]) if row[5] is not None else None,
+            "created_at": str(row[6]) if row[6] is not None else None,
         }
 
+    def list_for_organization(self, organization_id: int) -> list[dict[str, object]]:
+        """Las claves de una organización, sin hash ni token; la más reciente primero.
+
+        ``autor_fuera`` dice que quien la creó ya no gestiona la organización:
+        pudo quedarse con el secreto, así que toca rotarla.
+        """
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT k.id, k.name, k.scopes, k.created_at, k.expires_at, k.last_used, "
+                "k.is_active, COALESCE(k.tier, 'standard') AS tier, "
+                "u.display_name AS creada_por, "
+                "NOT EXISTS (SELECT 1 FROM organization_memberships m "
+                "            JOIN users mu ON mu.id = m.user_id AND mu.deactivated_at IS NULL "
+                "            WHERE m.organization_id = k.organization_id "
+                "            AND m.user_id = k.created_by AND m.status = 'active' "
+                "            AND m.role IN ('owner', 'admin')) AS autor_fuera "
+                "FROM api_keys k LEFT JOIN users u ON u.id = k.created_by "
+                "WHERE k.organization_id = %s ORDER BY k.created_at DESC, k.id DESC",
+                (organization_id,),
+            )
+            return rows_to_dicts(cur)
+
     def get_all_for_user(self, user_id: int) -> list[dict[str, Any]]:
-        """Lista las keys del usuario. Nunca incluye el hash ni el token.
+        """Lista las keys **personales** del usuario. Nunca incluye el hash ni el token.
 
         Devuelve ``id`` porque es el único identificador con el que el dueño
         puede señalar qué key rotar: ``POST /me/keys/rotate`` lo exige desde
@@ -200,7 +270,7 @@ class ApiKeyRepository:
                     # rotar, la nueva queda arriba.
                     "SELECT id, name, created_at, expires_at, last_used, is_active, "
                     "COALESCE(tier, 'standard') AS tier "
-                    "FROM api_keys WHERE user_id = %s "
+                    "FROM api_keys WHERE user_id = %s AND organization_id IS NULL "
                     "ORDER BY created_at DESC, id DESC",
                     (user_id,),
                 )
@@ -295,6 +365,8 @@ class ApiKeyRepository:
         prefix: str,
         user_id: int,
         expires_at: str,
+        tier: str | None = None,
+        organization_id: int | None = None,
     ) -> None:
         """Inserta una API key pre-hasheada respetando columnas presentes.
 
@@ -328,6 +400,12 @@ class ApiKeyRepository:
             if "expires_at" in cols:
                 fields.append("expires_at")
                 values.append(expires_at)
+            if tier is not None:
+                fields.append("tier")
+                values.append(tier)
+            if organization_id is not None:
+                fields.extend(["organization_id", "created_by"])
+                values.extend([organization_id, user_id])
 
             placeholders = ",".join(["%s"] * len(fields))
             c.execute(
@@ -350,8 +428,18 @@ class ApiKeyRepository:
         """
         with connect() as c:
             cur = c.execute(
-                "UPDATE api_keys SET is_active = 0 WHERE id = %s AND user_id = %s",
+                "UPDATE api_keys SET is_active = 0 "
+                "WHERE id = %s AND user_id = %s AND organization_id IS NULL",
                 (key_id, user_id),
+            )
+            return bool(cur.rowcount)
+
+    def revoke_for_organization(self, key_id: int, organization_id: int) -> bool:
+        """Como :meth:`revoke_for_user`, para una clave de la organización."""
+        with connect() as c:
+            cur = c.execute(
+                "UPDATE api_keys SET is_active = 0 WHERE id = %s AND organization_id = %s",
+                (key_id, organization_id),
             )
             return bool(cur.rowcount)
 
@@ -385,11 +473,16 @@ class ApiKeyRepository:
             )
 
     def deactivate_all_for_user(self, user_id: int) -> int:
-        """Desactiva todas las keys del usuario (GDPR, borrado de cuenta por sesión)."""
+        """Desactiva todas las keys personales del usuario (GDPR y baja de la cuenta).
+
+        Las de organización no son suyas: pasan antes a otro responsable.
+        """
         with connect() as c:
             try:
+                traspasar_claves_de_organizacion(c, user_id)
                 cur = c.execute(
-                    "UPDATE api_keys SET is_active = 0, last_used = %s WHERE user_id = %s",
+                    "UPDATE api_keys SET is_active = 0, last_used = %s "
+                    "WHERE user_id = %s AND organization_id IS NULL",
                     (now_utc_iso(), user_id),
                 )
                 return int(cur.rowcount)
@@ -417,14 +510,16 @@ class ApiKeyRepository:
         Es la mitad de BD de ``scripts/rotate_api_keys.py`` (bajó aquí el
         2026-10-25, ADR-022): devuelve ``(scopes de la clave viva más reciente
         o None, claves marcadas)``, o ``None`` si a la tabla le faltan las
-        columnas de seguridad (BD sin migrar).
+        columnas de seguridad (BD sin migrar). Solo las personales: la sustituta
+        que crea el script lo es, y no reemplaza a una de organización.
         """
         with connect() as c:
             cols = get_table_columns(c, "api_keys")
-            if not {"expires_at", "user_id", "scopes"}.issubset(cols):
+            if not {"expires_at", "user_id", "scopes", "organization_id"}.issubset(cols):
                 return None
             existing = c.execute(
                 "SELECT scopes FROM api_keys WHERE name = %s AND user_id = %s AND is_active = 1 "
+                "AND organization_id IS NULL "
                 "AND (expires_at IS NULL OR expires_at > %s) ORDER BY id DESC LIMIT 1",
                 (name, user_id, expires_at),
             ).fetchone()
@@ -432,6 +527,7 @@ class ApiKeyRepository:
             cur = c.execute(
                 "UPDATE api_keys SET expires_at = %s "
                 "WHERE name = %s AND user_id = %s AND is_active = 1 "
+                "AND organization_id IS NULL "
                 "AND (expires_at IS NULL OR expires_at > %s)",
                 (expires_at, name, user_id, expires_at),
             )

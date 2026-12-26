@@ -329,7 +329,7 @@ def send_pending_digests(frequency: str = "daily") -> int:
         # El cupo del correo se reparte por orden de bloque: la regla con algo que
         # cierra pronto va antes, o el asunto anunciaría lo que el recorte tapa.
         bloques.sort(key=lambda b: not cierra_pronto(b.licitaciones[0]))
-        bloques.extend(bloques_de_avisos(avisos_de.get(recipient, [])))
+        bloques.extend(bloques_de_avisos(avisos_de.get(recipient, []), base_url))
         bloques = _con_pliegos(bloques)
 
         n = sum(len(b.licitaciones) for b in bloques if not b.es_aviso)
@@ -356,7 +356,9 @@ def send_pending_digests(frequency: str = "daily") -> int:
             ),
             texto=texto,
             html=html,
-            unsubscribe_url=baja_url,
+            # Sin reglas en el correo, la baja del cliente apaga el primer aviso:
+            # la cabecera admite una sola, y pausar las reglas no apagaría ninguno.
+            unsubscribe_url=baja_url if by_entry else bloques[0].url_baja,
             tags=["watchlist-digest"],
         )
         log.info(

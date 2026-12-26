@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -155,6 +156,49 @@ _PREFIX_SCOPE_RULES: tuple[_ReglaPrefijo, ...] = (
 )
 
 
+# Las claves de API de una organización se gestionan y se listan con el mismo
+# permiso: el listado dice qué integraciones tiene el equipo y qué abre cada una,
+# y `pursuits:read` lo lleva cualquier clave que lea oportunidades.
+_ORGANIZATION_KEYS_PATTERN: re.Pattern[str] = re.compile(
+    r"^/api/v1/organizations/[^/]+/api-keys(?:/|$)"
+)
+
+#: Lo que puede conceder una clave de organización (RFC 2026-12-26): el dato y el
+#: trabajo del equipo. Nada de la cuenta de su responsable (``account:*``,
+#: ``watchlist:*``, ``notifications:*``…) ni de administración.
+ScopeDeOrganizacion = Literal[
+    "analytics:read",
+    "competitive:read",
+    "data:read",
+    "empresas:read",
+    "exports:read",
+    "licitaciones:read",
+    "pursuits:read",
+    "pursuits:write",
+]
+
+#: Rutas personales que caen bajo un scope de los de arriba. Leen por persona, en
+#: todas sus organizaciones, así que atar la clave a una no las acota.
+_RUTAS_PERSONALES: tuple[str, ...] = (
+    "/api/v1/exports/calendario",
+    "/api/v1/analytics/resumen/desde-mi-ultima-visita",
+    "/api/v1/analytics/resumen/novedades",
+    # Puntúa con el perfil y los descartes de una persona: con la clave del
+    # equipo, el ranking cambiaría cada vez que cambiara su responsable.
+    "/api/v1/analytics/scoring",
+    # Lee y reescribe el perfil de scoring, que es uno por persona.
+    "/api/v1/pursuits/weights-proposal",
+    # Incluye lo que cada uno vigila en privado, con su correo.
+    "/api/v1/competitive/watchlist",
+    "/api/v1/radar/dismissals",
+)
+
+
+def abierta_a_clave_de_organizacion(path: str) -> bool:
+    """¿Puede llamar a esta ruta una clave de organización?"""
+    return not path.startswith(_RUTAS_PERSONALES)
+
+
 def _es_post_de_lectura_de_licitaciones(path: str) -> bool:
     """¿Este POST bajo /licitaciones sólo lee?
 
@@ -197,6 +241,8 @@ def required_scope_for_request(method: str, path: str) -> str:
         return exacto
     if _ORGANIZATION_AUDIT_PATTERN.match(normalized_path):
         return "audit:read"
+    if _ORGANIZATION_KEYS_PATTERN.match(normalized_path):
+        return "organizations:manage"
     if normalized_path.startswith("/api/v1/licitaciones"):
         return _scope_licitaciones(normalized_path, is_read=is_read)
 

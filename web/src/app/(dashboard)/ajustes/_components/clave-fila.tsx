@@ -20,6 +20,14 @@ import { RevocarClaveDialog, RotarClaveDialog } from "./clave-dialogos";
 
 type EstadoClave = "viva" | "caducada" | "revocada";
 
+/** Los tiers de `api_key_tiers`; uno nuevo sale con su identificador. */
+const LIMITES: Record<string, string> = {
+  free: "Límite básico",
+  standard: "Límite estándar",
+  pro: "Límite ampliado",
+  enterprise: "Sin límite de peticiones",
+};
+
 function fecha(valor: string | null | undefined): Date | null {
   if (!valor) return null;
   const d = new Date(valor);
@@ -47,10 +55,16 @@ function detalle(clave: MiClave, estado: EstadoClave): string {
 
 export function ClaveFila({
   clave,
+  organizationId,
   onRotada,
+  children,
 }: {
   clave: MiClave;
+  /** Solo si la clave es de una organización: cambia a quién se le pide rotarla. */
+  organizationId?: number;
   onRotada: (token: string, nota: string) => void;
+  /** Lo que solo tienen las de organización: permisos y quién la creó. */
+  children?: React.ReactNode;
 }) {
   const [dialogo, setDialogo] = React.useState<"rotar" | "revocar" | null>(null);
   const estado = estadoDe(clave, new Date());
@@ -59,12 +73,12 @@ export function ClaveFila({
   };
 
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-divider p-3">
+    <li className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-2 text-tf-body font-medium">
           {clave.name || `Clave ${clave.id}`}
           <Badge variant="secondary" size="sm">
-            {clave.tier}
+            {LIMITES[clave.tier] ?? clave.tier}
           </Badge>
           {estado !== "viva" && (
             <Badge variant="outline" size="sm">
@@ -73,6 +87,7 @@ export function ClaveFila({
           )}
         </p>
         <p className="mt-1 text-tf-meta text-muted-foreground">{detalle(clave, estado)}</p>
+        {children}
       </div>
       {estado === "viva" && (
         <div className="flex shrink-0 gap-2">
@@ -82,8 +97,19 @@ export function ClaveFila({
           <Button size="sm" variant="ghost" onClick={() => setDialogo("revocar")}>
             Revocar
           </Button>
-          <RotarClaveDialog clave={clave} open={dialogo === "rotar"} onOpenChange={cerrar} onRotada={onRotada} />
-          <RevocarClaveDialog clave={clave} open={dialogo === "revocar"} onOpenChange={cerrar} />
+          <RotarClaveDialog
+            clave={clave}
+            organizationId={organizationId}
+            open={dialogo === "rotar"}
+            onOpenChange={cerrar}
+            onRotada={onRotada}
+          />
+          <RevocarClaveDialog
+            clave={clave}
+            organizationId={organizationId}
+            open={dialogo === "revocar"}
+            onOpenChange={cerrar}
+          />
         </div>
       )}
     </li>

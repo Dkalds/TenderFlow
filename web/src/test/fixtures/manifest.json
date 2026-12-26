@@ -240,6 +240,27 @@
       "status": "200"
     },
     {
+      "fixture": "me-account.json",
+      "method": "GET",
+      "path": "/api/v1/me/account",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "me-mcp-clients.json",
+      "method": "GET",
+      "path": "/api/v1/me/mcp-clients",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "organization-api-keys.json",
+      "method": "GET",
+      "path": "/api/v1/organizations/{organization_id}/api-keys",
+      "kind": "response",
+      "status": "200"
+    },
+    {
       "fixture": "me-sessions.json",
       "method": "GET",
       "path": "/api/v1/me/sessions",

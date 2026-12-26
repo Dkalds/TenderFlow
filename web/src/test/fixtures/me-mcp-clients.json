@@ -1,0 +1,10 @@
+{
+  "items": [
+    {
+      "id": "cliente-claude",
+      "client_name": "Claude",
+      "renewed_at": "2026-09-05T08:14:00Z",
+      "expires_at": "2026-10-05T08:14:00Z"
+    }
+  ]
+}

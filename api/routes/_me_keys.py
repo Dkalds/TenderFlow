@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth, require_recent_session
 from api.routes.metrics import SCOPE_METRICAS
-from db.repositories.api_keys import ClaveActiva
+from config import settings
+from db.repositories.api_keys import ClaveActiva, ClaveRotable
 from observability.logging import get_logger
 from shared.audit_events import API_KEY_CREATED, API_KEY_REVOKED, API_KEY_ROTATED
 from shared.dates import instante_utc
@@ -113,6 +114,52 @@ def _validar_scopes(pedidos: str | None, ctx: Principal) -> str | None:
             ),
         )
     return ",".join(sorted(solicitados)) or None
+
+
+def rotar_clave(
+    key_id: int, clave: ClaveRotable, *, scopes: str | None, user_id: int, grace_days: int
+) -> RotatedKey:
+    """Emite la sustituta de ``clave`` y acorta la vida de la actual.
+
+    Lo comparten la rotación personal y la de una organización: quien llama ya
+    comprobó que la clave es suya. La sustituta conserva tier y organización.
+    """
+    from api.routes import me as _me
+
+    # La gracia acorta la vida de la key actual, nunca la alarga: una que
+    # caducaba mañana no gana `grace_days` más (ni otros tantos en cada rotación).
+    grace = datetime.now(UTC) + timedelta(days=grace_days)
+    actual = instante_utc(clave.get("expires_at"))
+    grace_expires = (min(grace, actual) if actual else grace).isoformat()
+
+    # La nueva se crea antes de acortar la vieja: si la creación falla, la
+    # integración sigue con la que tenía. El sufijo se pone una vez: rotar una ya
+    # rotada no la llama «X (rotada) (rotada)». «(rotated)» es el que ponía antes,
+    # en inglés, y se reconoce para no arrastrarlo.
+    base = clave["name"].removesuffix(_SUFIJO_ROTADA).removesuffix(" (rotated)")
+    # Dura lo que la que sustituye: una de un año no puede volver con 90 días sin
+    # que nadie lo diga. Nunca menos del valor por defecto, porque la de una clave
+    # ya en gracia está acortada.
+    creada = instante_utc(clave.get("created_at"))
+    dias = round((actual - creada) / timedelta(days=1)) if actual and creada else 0
+    new_raw = _me.create_api_key(
+        name=f"{base}{_SUFIJO_ROTADA}",
+        scopes=scopes,
+        user_id=user_id,
+        expires_days=min(
+            max(dias, settings.API_KEY_DEFAULT_TTL_DAYS), settings.API_KEY_MAX_TTL_DAYS
+        ),
+        tier=clave.get("tier"),
+        organization_id=clave.get("organization_id"),
+    )
+    _me.set_key_expiry(key_id, grace_expires)
+    return RotatedKey(
+        new_token=new_raw,
+        message=(
+            f"Guarda el token — no es recuperable. La key anterior expira el {grace_expires[:10]}."
+        ),
+        old_key_expires_at=grace_expires,
+    )
 
 
 @router.get(
@@ -304,26 +351,21 @@ def rotate_my_key(
     # *quién* pide la rotación, no que la key siga siendo legítima ni que sea
     # suya. Ambas cosas se comprueban aquí.
     rotatable = _me._key_repo.get_rotatable(key_id)
-    if rotatable is None or rotatable["user_id"] != user_id:
+    # Una clave de organización lleva el id de su responsable pero se rota en
+    # `/organizations/{id}/api-keys`.
+    if (
+        rotatable is None
+        or rotatable["user_id"] != user_id
+        or rotatable.get("organization_id") is not None
+    ):
         raise HTTPException(status_code=404, detail="API key no encontrada.")
 
-    name, scopes = rotatable["name"], _validar_scopes(rotatable["scopes"], ctx)
-
-    # La gracia acorta la vida de la key actual, nunca la alarga: una que
-    # caducaba mañana no gana `grace_days` más (ni otros tantos en cada rotación).
-    grace = datetime.now(UTC) + timedelta(days=grace_days)
-    actual = instante_utc(rotatable.get("expires_at"))
-    grace_expires = (min(grace, actual) if actual else grace).isoformat()
-    _me.set_key_expiry(key_id, grace_expires)
-
-    # Crear la nueva key. El sufijo se pone una vez: rotar una ya rotada no
-    # la llama «X (rotada) (rotada)». «(rotated)» es el que ponía antes, en
-    # inglés, y se reconoce para no arrastrarlo.
-    base = name.removesuffix(_SUFIJO_ROTADA).removesuffix(" (rotated)")
-    new_raw = _me.create_api_key(
-        name=f"{base}{_SUFIJO_ROTADA}",
-        scopes=scopes,
+    rotada = rotar_clave(
+        key_id,
+        rotatable,
+        scopes=_validar_scopes(rotatable["scopes"], ctx),
         user_id=user_id,
+        grace_days=grace_days,
     )
 
     _me.log_event(
@@ -331,14 +373,7 @@ def rotate_my_key(
         actor=_me._actor_key(ctx),
         user_id=user_id,
         resource=f"api_key:{key_id}",
-        detail={"grace_days": grace_days, "old_expires_at": grace_expires},
+        detail={"grace_days": grace_days, "old_expires_at": rotada.old_key_expires_at},
     )
     log.info("api_key_rotated", key_id=key_id, grace_days=grace_days)
-
-    return RotatedKey(
-        new_token=new_raw,
-        message=(
-            f"Guarda el token — no es recuperable. La key anterior expira el {grace_expires[:10]}."
-        ),
-        old_key_expires_at=grace_expires,
-    )
+    return rotada

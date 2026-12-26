@@ -51,7 +51,7 @@ const NAV_BUTTON = "grid size-8 place-items-center rounded-md border transition-
  */
 // Acepta `ref` y el resto de props: va dentro de un `TooltipTrigger asChild`,
 // que le pasa su ref y sus manejadores. En React 19 `ref` es una prop más.
-function BotonBuscar({
+export function BotonBuscar({
   onSearch,
   onClick,
   className,

@@ -111,6 +111,8 @@ class BloqueDigest:
     #: oportunidad). ``False`` para :data:`TIPOS_FUERA_DE_LO_SEGUIDO`: la
     #: cabecera no puede llamarlos «novedades en los expedientes que sigues».
     sobre_lo_seguido: bool = True
+    #: Apaga el correo de este aviso, y solo de este (:func:`url_de_baja_de_tipo`).
+    url_baja: str | None = None
 
 
 #: Avisos del digest que no tratan de un expediente seguido.
@@ -153,7 +155,9 @@ def clave_de_aviso(evento_tipo: str | None, payload: dict[str, Any]) -> tuple[st
     return tipo or "evento", spec.titulo if spec else "Aviso"
 
 
-def bloques_de_avisos(filas: list[dict[str, Any]]) -> list[BloqueDigest]:
+def bloques_de_avisos(
+    filas: list[dict[str, Any]], base_url: str | None = None
+) -> list[BloqueDigest]:
     """Agrupa por subtipo las filas del digest que vienen de eventos (F5.3).
 
     ``filas`` son las de ``load_pending_digests`` con ``evento_tipo``. El
@@ -163,12 +167,17 @@ def bloques_de_avisos(filas: list[dict[str, Any]]) -> list[BloqueDigest]:
     al 12/10»), que es lo que ``render_digest`` pinta bajo el título.
     """
     from services.avisos import SUBTIPOS
+    from shared.events import CATALOGO
 
     grupos: dict[str, tuple[str, list[dict[str, Any]]]] = {}
     fuera_de_lo_seguido: set[str] = set()
+    bajas: dict[str, str | None] = {}
     for fila in filas:
         payload = _payload(fila.get("evento_payload"))
         clave, etiqueta = clave_de_aviso(fila.get("evento_tipo"), payload)
+        spec = CATALOGO.get(str(fila.get("evento_tipo") or ""))
+        if clave not in bajas and spec and spec.clave_ajustes:
+            bajas[clave] = url_de_baja_de_tipo(fila.get("user_id"), spec.clave_ajustes, base_url)
         if fila.get("evento_tipo") in TIPOS_FUERA_DE_LO_SEGUIDO:
             fuera_de_lo_seguido.add(clave)
         licitacion = {
@@ -195,6 +204,7 @@ def bloques_de_avisos(filas: list[dict[str, Any]]) -> list[BloqueDigest]:
             licitaciones=lics,
             es_aviso=True,
             sobre_lo_seguido=clave not in fuera_de_lo_seguido,
+            url_baja=bajas.get(clave),
         )
         for clave, (etiqueta, lics) in sorted(grupos.items(), key=lambda kv: _orden(kv[0]))
     ]
@@ -522,6 +532,13 @@ def render_digest(
         if resto > 0:
             texto.append(f"  … y {resto} más.")
             partes_html.append(f'<p style="color:{SECUNDARIO}">… y {resto} más en la consola.</p>')
+        if bloque.url_baja:
+            texto.append(f"  Dejar de recibir este aviso por correo: {bloque.url_baja}")
+            partes_html.append(
+                f'<p style="{ESTILO_PIE}">'
+                f'<a href="{html.escape(bloque.url_baja, quote=True)}" style="color:{SECUNDARIO}">'
+                "Dejar de recibir este aviso por correo</a></p>"
+            )
         texto.append("")
 
     if base_url:
@@ -530,7 +547,16 @@ def render_digest(
             f'<p><a href="{html.escape(base_url, quote=True)}/mi-watchlist" '
             f'style="{ESTILO_ENLACE}">Gestionar mis reglas</a></p>'
         )
-    if baja_url:
+        if any(b.es_aviso for b in bloques):
+            ajustes = f"{base_url}/ajustes?vista=notificaciones"
+            texto.append(f"Elegir qué avisos recibo: {ajustes}")
+            partes_html.append(
+                f'<p><a href="{html.escape(ajustes, quote=True)}" '
+                f'style="{ESTILO_ENLACE}">Elegir qué avisos recibo</a></p>'
+            )
+    # La baja del pie pausa las reglas: sin ninguna en el correo, apagaría otra
+    # cosa y los avisos seguirían llegando.
+    if baja_url and any(not b.es_aviso for b in bloques):
         texto.append(f"Dejar de recibir estos correos: {baja_url}")
         partes_html.append(
             f'<p style="{ESTILO_PIE};margin-top:24px">'
@@ -668,8 +694,12 @@ def render_evento(
     cuerpo: str,
     licitacion_id: str | None,
     base_url: str | None = None,
+    url_baja: str | None = None,
 ) -> tuple[str, str]:
     """Devuelve ``(texto_plano, html)`` del correo de un evento.
+
+    ``url_baja`` apaga este tipo de aviso sin iniciar sesión
+    (:func:`url_de_baja_de_tipo`); sin ella, el pie solo dice dónde se gestiona.
 
     Sin motor de plantillas, igual que el digest y el correo de acceso
     concedido: el proyecto no tiene Jinja y añadir una dependencia para un
@@ -684,7 +714,21 @@ def render_evento(
     texto = [titulo, "", cuerpo]
     if enlace:
         texto.extend(["", enlace])
-    texto.extend(["", "Gestiona qué avisos recibes por correo en tu perfil de TenderFlow."])
+    donde = "Ajustes, pestaña Notificaciones"
+    ajustes = f"{base_url}/ajustes?vista=notificaciones" if base_url else None
+    texto.extend(["", f"Elige qué avisos recibes en {donde}{f': {ajustes}' if ajustes else ''}."])
+    if url_baja:
+        texto.append(f"Dejar de recibir este aviso por correo: {url_baja}")
+
+    def _enlace_pie(url: str, rotulo: str) -> str:
+        return (
+            f'<a href="{html.escape(url, quote=True)}" style="color:{SECUNDARIO}">'
+            f"{html.escape(rotulo)}</a>"
+        )
+
+    pie = f"Elige qué avisos recibes en {_enlace_pie(ajustes, donde) if ajustes else donde}."
+    if url_baja:
+        pie += f" {_enlace_pie(url_baja, 'Dejar de recibir este aviso por correo')}."
 
     titulo_html = html.escape(titulo)
     if enlace:
@@ -696,8 +740,7 @@ def render_evento(
         abrir_documento(),
         f'<p style="font-size:15px;font-weight:600">{titulo_html}</p>',
         f'<p style="color:{SECUNDARIO}">{html.escape(cuerpo)}</p>',
-        f'<p style="{ESTILO_PIE};margin-top:24px">TenderFlow · '
-        "gestiona qué avisos recibes por correo en tu perfil.</p>" + CERRAR_DOCUMENTO,
+        f'<p style="{ESTILO_PIE};margin-top:24px">TenderFlow · {pie}</p>' + CERRAR_DOCUMENTO,
     ]
     return "\n".join(texto).rstrip() + "\n", "".join(partes)
 

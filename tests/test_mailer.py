@@ -561,6 +561,40 @@ def test_entregar_email_cuenta_el_motivo_del_fallo_del_proveedor() -> None:
     assert log.warning.call_args.kwargs["motivo"] == "provider"
 
 
+def test_un_digest_solo_de_avisos_no_ofrece_pausar_las_reglas(tmp_db, monkeypatch) -> None:
+    """La baja del cliente de correo es un POST automático: tiene que apagar el aviso."""
+    from db.database import connect
+
+    with connect() as c:
+        user_id = c.execute(
+            "INSERT INTO users (email, created_at) VALUES ('avisos@example.com', '2024-01-01') "
+            "RETURNING id"
+        ).fetchone()[0]
+        evento = c.execute(
+            "INSERT INTO domain_events "
+            "(event_type, aggregate_type, aggregate_id, payload_json, created_at) VALUES "
+            "('licitacion.recurso', 'licitacion', 'LIC-AV-1', '{\"subtipo\": \"recurso\"}', "
+            "'2024-01-01') "
+            "RETURNING id"
+        ).fetchone()[0]
+        c.execute(
+            "INSERT INTO pending_digests (user_key, user_id, recipient_email, entry_id, "
+            "licitacion_id, frequency, matched_at) "
+            "VALUES ('uk-av', %s, 'avisos@example.com', %s, 'LIC-AV-1', 'daily', '2024-01-01')",
+            (user_id, -(evento * 100)),
+        )
+
+    monkeypatch.setattr("services.app_urls.frontend_base_url", lambda: "https://app.example")
+    from scheduler.watchlist_alerts import send_pending_digests
+
+    with patch("scheduler.watchlist_alerts.enviar_email_transaccional", return_value=True) as envio:
+        assert send_pending_digests("daily") == 1
+
+    url = envio.call_args.kwargs["unsubscribe_url"]
+    assert url.startswith(f"https://app.example/api/v1/notifications/baja?u={user_id}&tipo=")
+    assert "watchlist/rules/baja" not in envio.call_args.kwargs["texto"]
+
+
 def test_el_digest_sale_con_su_url_de_baja_en_list_unsubscribe(tmp_db, monkeypatch) -> None:
     """La URL del pie del digest es la misma que va en el encabezado RFC 8058."""
     from db.database import connect

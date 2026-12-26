@@ -259,22 +259,20 @@ canal)`. Como el aviso sale entero o no sale, el canal `webhook` no puede
 filtrar destinatario a destinatario como hacen la campana y el correo; la regla
 es el **opt-out unánime**:
 
-- Solo afecta a los eventos gobernados desde Ajustes (los que tienen
-  `clave_ajustes` en `shared/events.py`: hoy `pursuit.task_due`,
-  `pursuit.mentioned`, `pursuit.cartera_vence` y
-  `organizacion.documento_caduca`). El resto sale por la suscripción sin mirar
-  preferencias.
+- Solo afecta a los eventos con `webhook_en_ajustes` en `shared/events.py`: hoy
+  `pursuit.task_due`, `pursuit.mentioned`, `pursuit.cartera_vence` y
+  `organizacion.documento_caduca`. El resto sale por la suscripción sin mirar
+  preferencias, aunque su campana y su correo sí se elijan en Ajustes: muchos
+  tienen un solo destinatario, y lo que esa persona prefiera no puede cortar la
+  integración del equipo.
 - El webhook **no** recibe el aviso solo si **todos** sus destinatarios lo
-  pusieron en «No avisar» para el canal Webhook. Basta uno con «Al momento» o
-  «Resumen diario», o uno que nunca haya tocado el ajuste, para que salga.
-- Quien no ha dicho nada no cuenta como «No avisar», aunque ese sea el valor
-  que pinta la pantalla por defecto. El defecto del canal es un valor de
-  presentación: si el despachador lo aplicara, todos los webhooks ya dados de
-  alta dejarían de recibir estos eventos hasta que cada destinatario entrara
-  en Ajustes a encenderlos, y ninguno de ellos habría pedido silencio. Lo que
-  la persona no dijo lo decide la suscripción de la organización, que sí lo
-  pidió.
-- «Resumen diario» equivale a «Al momento»: un webhook no tiene digest.
+  apagaron para el canal Webhook. Basta uno que lo tenga encendido, o que nunca
+  haya tocado el ajuste, para que salga.
+- Quien no ha dicho nada cuenta como encendido, que es también lo que pinta la
+  pantalla. Lo que la persona no dijo lo decide la suscripción de la
+  organización, que sí lo pidió.
+- El webhook no tiene digest, así que Ajustes solo ofrece encenderlo o
+  apagarlo. Una preferencia antigua de «Resumen diario» vale como encendido.
 - Un fallo al leer las preferencias no silencia: el aviso sale, como si nadie
   hubiera dicho nada, y queda un aviso en el log.
 - Un aviso bloqueado no deja fila en `webhook_deliveries` (no hubo intento de
@@ -294,7 +292,7 @@ no recibirá nunca un aviso de hace una semana.
 
 Los destinatarios (`seguidores`, que no viajan en el cuerpo) son el propietario y los administradores activos: quienes
 pueden renovar el documento y cambiar el perfil. Es un evento con
-`clave_ajustes`, así que le aplica el opt-out unánime de arriba.
+`webhook_en_ajustes`, así que le aplica el opt-out unánime de arriba.
 
 ## Ciclo de vida de una oportunidad
 

@@ -194,6 +194,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - La usa sin sesión, y al rotarla recibe una nueva que funciona mientras la
   vieja aguanta la gracia.
 - Revoca la que ya no usa, y deja de abrir la API al momento.
+- Es personal: deja de valer si cambia la contraseña. Para una integración del
+  equipo, CU-41.
 
 ### CU-15 — Exportar mis datos y borrar mi cuenta
 
@@ -236,11 +238,19 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-19 — Gobernar mi cuenta: preferencias, sesiones y contraseña
 
 - **Quién:** cualquier usuario. **Dónde:** `/ajustes`.
-- Una preferencia cambiada sigue ahí tras recargar.
-- Ve sus sesiones abiertas, con la actual marcada, y cierra las demás.
+- En Cuenta ve con qué correo y proveedor entra, y cambia su nombre.
+- En Notificaciones elige qué le avisa y por dónde. Están todos los avisos que
+  le pueden llegar, y solo los canales por los que salen. Lo cambiado sigue ahí
+  tras recargar.
+- Cada aviso que llega por correo, suelto o dentro del resumen diario, trae un
+  enlace que apaga ese aviso y ningún otro, sin iniciar sesión.
+- Ve sus sesiones abiertas, con la actual marcada, y cierra una o todas las
+  demás sin salir de la suya.
+- Ve las aplicaciones que consultan TenderFlow en su nombre y desconecta la que
+  quiera.
 - Cambia su contraseña dando la actual (Ajustes › Seguridad): sigue dentro,
-  sus otras sesiones y sus claves de API dejan de valer, y le llega un aviso al
-  correo. Con una actual equivocada no cambia nada.
+  sus otras sesiones y sus claves de API personales dejan de valer, y le llega
+  un aviso al correo. Con una actual equivocada no cambia nada.
 - Si la olvidó, la recupera con el enlace que le llega al correo, con el mismo
   efecto sobre sesiones y claves y el mismo aviso.
 
@@ -305,7 +315,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 ### CU-25 — Proteger mi cuenta con la verificación en dos pasos
 
 - **Quién:** cualquier usuario. **Dónde:** Ajustes › Seguridad.
-- La activa con la clave de su app de autenticación y el primer código, y ve
+- La activa escaneando un código QR con su app de autenticación, o escribiendo
+  la clave, y confirmando con el primer código. Ve
   sus códigos de recuperación una sola vez. Un alta a medias se reempieza.
 - Desde entonces, entrar pide el código además de la contraseña; un código de
   recuperación sirve una vez.
@@ -557,6 +568,19 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - No tiene datos propios: son los de la ficha. Lo que falta dice por qué falta,
   y lo que no se pudo cargar no se presenta como ausente.
 
+### CU-41 — Integrar los sistemas del equipo con una clave que no es de nadie
+
+- **Quién:** propietario o administrador de la organización. **Dónde:** Equipo ›
+  Integraciones.
+- Crea una clave eligiendo qué puede hacer y cuándo caduca. Se enseña una sola
+  vez.
+- La clave sigue valiendo si quien la creó cambia de contraseña, pierde el rol o
+  se va. La lista avisa de que esa persona ya no gestiona el equipo, para
+  rotarla.
+- Solo alcanza el trabajo de esa organización, y nada de la cuenta de nadie.
+- Cualquier propietario o administrador la rota o la revoca. Si no queda nadie
+  que la gestione, se apaga.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -581,13 +605,13 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-16** Exportar el ámbito a CSV | — | [critical-workflows.spec.ts](../web/e2e/critical-workflows.spec.ts) | — |
 | **CU-17** Ajustar mi perfil de puntuación | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-perfil.spec.ts](../web/e2e/recorrido-perfil.spec.ts) | [test_me_profile_routes.py](../tests/test_me_profile_routes.py)<br>[pesos-propuestos-card.test.tsx](../web/src/app/(dashboard)/mi-perfil/__tests__/pesos-propuestos-card.test.tsx) |
 | **CU-18** Estudiar a la competencia | [test_escenario_competencia.py](../tests/test_escenario_competencia.py) (x2) | [recorrido-competencia.spec.ts](../web/e2e/recorrido-competencia.spec.ts) | — |
-| **CU-19** Gobernar mi cuenta: preferencias, sesiones y contraseña | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [ajustes.spec.ts](../web/e2e/ajustes.spec.ts) | [cambio-contrasena.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/cambio-contrasena.test.tsx) |
+| **CU-19** Gobernar mi cuenta: preferencias, sesiones y contraseña | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | [ajustes.spec.ts](../web/e2e/ajustes.spec.ts) | [cambio-contrasena.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/cambio-contrasena.test.tsx)<br>[cuenta-y-accesos.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/cuenta-y-accesos.test.tsx)<br>[notificaciones-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/notificaciones-view.test.tsx) |
 | **CU-20** Gestionar la plataforma como administrador | [test_escenario_revision_datos.py](../tests/test_escenario_revision_datos.py) (x2) | [admin-guard.spec.ts](../web/e2e/admin-guard.spec.ts) | [test_admin_api_keys_route.py](../tests/test_admin_api_keys_route.py)<br>[claves-instancia-card.test.tsx](../web/src/app/(dashboard)/ops/_components/__tests__/claves-instancia-card.test.tsx) |
 | **CU-21** Descubrir el producto en la web pública | — | [seo.spec.ts](../web/e2e/seo.spec.ts) | — |
 | **CU-22** Leer el pliego con la cita delante | — | [pagina-cita.spec.ts](../web/e2e/pagina-cita.spec.ts) | — |
 | **CU-23** Preguntar al Investigador en lenguaje natural | [test_escenario_seguimiento.py](../tests/test_escenario_seguimiento.py) | [recorrido-investigador.spec.ts](../web/e2e/recorrido-investigador.spec.ts) | — |
 | **CU-24** Ver el trabajo del equipo desde Dirección | [test_escenario_equipo_y_cuentas.py](../tests/test_escenario_equipo_y_cuentas.py) | [recorrido-direccion.spec.ts](../web/e2e/recorrido-direccion.spec.ts) | [test_pursuits_filtros_tablero.py](../tests/test_pursuits_filtros_tablero.py)<br>[test_pursuits_rules.py](../tests/test_pursuits_rules.py)<br>[use-cuadro-direccion.test.tsx](../web/src/app/(dashboard)/direccion/_hooks/__tests__/use-cuadro-direccion.test.tsx) |
-| **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [seguridad-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/seguridad-view.test.tsx)<br>[space-views.test.ts](../web/src/lib/__tests__/space-views.test.ts) |
+| **CU-25** Proteger mi cuenta con la verificación en dos pasos | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [seguridad-view.test.tsx](../web/src/app/(dashboard)/ajustes/_components/__tests__/seguridad-view.test.tsx) |
 | **CU-26** Salir, traspasar o borrar una organización | [test_escenario_cuenta_y_acceso.py](../tests/test_escenario_cuenta_y_acceso.py) | — | [ciclo-organizacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/ciclo-organizacion.test.tsx) |
 | **CU-27** Guardar la propuesta del equipo en la oportunidad | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py) (x2) | — | [adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx) |
 | **CU-28** Acotar Licitaciones y el tablero por etiqueta, responsable y plazo | [test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py) | [recorrido-etiquetas-y-plazos.spec.ts](../web/e2e/recorrido-etiquetas-y-plazos.spec.ts) | [use-etiqueta-listado.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/use-etiqueta-listado.test.tsx)<br>[tablero-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/tablero-view.test.tsx) |
@@ -603,7 +627,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-38** Ver lo que un contrato ha acabado costando y si su órgano suele ampliarlos | [test_escenario_modificaciones.py](../tests/test_escenario_modificaciones.py) | — | [test_connectors_modificaciones_ted.py](../tests/test_connectors_modificaciones_ted.py)<br>[test_unit_modificaciones_contrato.py](../tests/test_unit_modificaciones_contrato.py)<br>[test_v180_contrato_modificaciones_migration.py](../tests/test_v180_contrato_modificaciones_migration.py)<br>[ficha-modificaciones.test.tsx](../web/src/components/ficha/__tests__/ficha-modificaciones.test.tsx) |
 | **CU-39** Empezar la memoria técnica en Word desde el guion | [test_escenario_memoria_tecnica.py](../tests/test_escenario_memoria_tecnica.py) | — | [test_unit_memoria_docx.py](../tests/test_unit_memoria_docx.py)<br>[guion-oferta.test.tsx](../web/src/components/pliego/__tests__/guion-oferta.test.tsx) |
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
+| **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
 
-**40 casos**, 40 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**41 casos**, 41 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

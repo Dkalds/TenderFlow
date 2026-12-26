@@ -141,6 +141,8 @@ def insert_api_key(
     prefix: str,
     user_id: int,
     expires_at: str,
+    tier: str | None = None,
+    organization_id: int | None = None,
 ) -> None:
     """Inserta una nueva API key respetando las columnas presentes.
 
@@ -153,6 +155,8 @@ def insert_api_key(
         prefix=prefix,
         user_id=user_id,
         expires_at=expires_at,
+        tier=tier,
+        organization_id=organization_id,
     )
 
 

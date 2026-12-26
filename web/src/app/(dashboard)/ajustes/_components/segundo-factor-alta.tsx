@@ -4,14 +4,17 @@
  * Los dos pasos del alta: añadir la cuenta a la app del móvil y confirmar con
  * el primer código que da.
  *
- * Sin QR (no hay librería en el proyecto y meter una no compensa): la clave en
- * bloques de cuatro para teclearla, y en el propio móvil el enlace `otpauth://`
- * abre la app con la cuenta ya rellena. El URI entero se puede copiar también,
- * porque varios gestores de contraseñas lo aceptan tal cual.
+ * El QR es el camino normal desde un ordenador y se dibuja en el navegador: la
+ * clave no sale a ningún servicio de imágenes. En el móvil no se pinta —no se
+ * puede escanear la pantalla que se tiene en la mano— y el enlace `otpauth://`
+ * abre la app con la cuenta ya rellena. La clave en bloques de cuatro sirve para
+ * teclearla, y el URI entero se puede copiar porque varios gestores de
+ * contraseñas lo aceptan tal cual.
  */
 
 import * as React from "react";
 import { Copy } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import { Aviso, Panel, PanelTitle } from "@/components/console/panel";
 import { AvisoReautenticacion } from "@/components/console/aviso-reautenticacion";
 import { Button } from "@/components/ui/button";
@@ -56,9 +59,21 @@ export function SegundoFactorAlta({
         <li>
           <p className="font-medium">1. Añade TenderFlow a tu app de autenticación</p>
           <p className="mt-1 text-tf-meta text-muted-foreground">
-            En la app, elige añadir una cuenta con clave de configuración y escribe esta clave. Es basada en tiempo
-            y de seis cifras.
+            <span className="max-md:hidden">Escanea este código con la app. Si no puedes, elige</span>
+            <span className="md:hidden">Abre la app con el botón de abajo, o elige en ella</span> añadir una cuenta con
+            clave de configuración y escribe la clave. Es basada en tiempo y de seis cifras.
           </p>
+          {secreto && (
+            // Con su zona de silencio y siempre en negro sobre blanco, también en
+            // tema oscuro: invertido, varias apps no lo leen.
+            <QRCodeSVG
+              value={uri}
+              size={176}
+              marginSize={4}
+              title="Código QR para tu app de autenticación"
+              className="mt-3 rounded-md border border-divider max-md:hidden"
+            />
+          )}
           {secreto ? (
             <code className="mt-2 block rounded-md bg-muted p-2 font-mono text-tf-body break-all">
               {agruparSecreto(secreto)}
