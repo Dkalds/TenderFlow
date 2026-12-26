@@ -2509,21 +2509,29 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
         )
         _insertar(c, "2026/7738", url=viva, fecha_publicacion="2026-11-26")
         _insertar(c, "ted:823496-2026", url=viva, fecha_publicacion="2026-11-26")
-        # Copia de otra fuente con el estado atrasado, publicada el mismo día: se queda.
-        _insertar(c, "pscp:copia", estado="PUB", fecha_publicacion="2026-11-10")
+        # Copia de otra fuente, posterior y con el estado atrasado (la `pending` del
+        # mismo expediente sin CPV que escribe `detect_duplicates`): se queda.
+        _insertar(c, "pscp:copia", fecha_publicacion="2026-11-12")
         # Decidida por una persona: se queda.
         _insertar(c, "2026/9000", fecha_publicacion="2026-11-30")
-        for dup, resuelta in (
-            ("2026/7738", None),
-            ("ted:823496-2026", None),
-            ("pscp:copia", None),
-            ("2026/9000", "2026-12-01T00:00:00+00:00"),
+        # Publicada el mismo día, con la hora completa: se queda.
+        _insertar(c, "2026/9001", fecha_publicacion="2026-11-10T10:11:12+01:00")
+        # La canónica no tiene fecha: se queda.
+        _insertar(c, "2026/sin-fecha", estado="RES", fecha_publicacion=None)
+        _insertar(c, "2026/9002", fecha_publicacion="2026-11-30")
+        for dup, canonica, resuelta in (
+            ("2026/7738", "2026/6486", None),
+            ("ted:823496-2026", "2026/6486", None),
+            ("pscp:copia", "2026/6486", None),
+            ("2026/9000", "2026/6486", "2026-12-01T00:00:00+00:00"),
+            ("2026/9001", "2026/6486", None),
+            ("2026/9002", "2026/sin-fecha", None),
         ):
             c.execute(
                 "INSERT INTO licitaciones_duplicados "
                 "(licitacion_id, canonical_id, clave_match, confianza, status, resolved_at) "
-                "VALUES (%s, '2026/6486', 'republicacion', 0.8, 'pending', %s)",
-                (dup, resuelta),
+                "VALUES (%s, %s, 'republicacion', 0.8, 'pending', %s)",
+                (dup, canonica, resuelta),
             )
 
     assert retirar_marcas_que_tapan() == 1
@@ -2532,8 +2540,13 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
     with connect_read() as c:
         assert _marca(c, "2026/7738") is None
         assert _marca(c, "ted:823496-2026") == ("2026/7738", "confirmed")
-        assert _marca(c, "pscp:copia") == ("2026/6486", "pending")
-        assert _marca(c, "2026/9000") == ("2026/6486", "pending")
+        for queda, canonica in (
+            ("pscp:copia", "2026/6486"),
+            ("2026/9000", "2026/6486"),
+            ("2026/9001", "2026/6486"),
+            ("2026/9002", "2026/sin-fecha"),
+        ):
+            assert _marca(c, queda) == (canonica, "pending")
 
 
 def test_integration_la_ficha_pscp_empareja_su_anuncio_ted(db) -> None:

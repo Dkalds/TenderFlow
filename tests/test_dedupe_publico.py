@@ -958,12 +958,21 @@ _VIVA = {"estado": "PUB", "fuente": "placsp", "fecha_publicacion": "2026-11-26"}
         ({**_CERRADA, "estado": "PUB"}, _VIVA, False),
         # La duplicada también está cerrada.
         (_CERRADA, {**_VIVA, "estado": "ADJ"}, False),
-        # Publicada antes o el mismo día: copia de otra fuente con el estado atrasado.
+        # PLACSP entra como `placsp` y como `bulk_*`: es la misma fuente.
+        ({**_CERRADA, "fuente": "bulk_202611"}, {**_VIVA, "fuente": "bulk_202612"}, True),
+        (_CERRADA, {**_VIVA, "fuente": "bulk_202612"}, True),
+        ({**_CERRADA, "fuente": "pscp"}, {**_VIVA, "fuente": "pscp"}, True),
+        # Publicada el mismo día, también con la hora completa.
         (_CERRADA, {**_VIVA, "fecha_publicacion": "2026-11-10"}, False),
-        # Sin fecha en la canónica no hay orden que comparar.
+        (_CERRADA, {**_VIVA, "fecha_publicacion": "2026-11-10T10:11:12+01:00"}, False),
+        # Sin fecha en la canónica, nula o vacía, no hay orden que comparar.
         ({**_CERRADA, "fecha_publicacion": None}, _VIVA, False),
+        ({**_CERRADA, "fecha_publicacion": ""}, _VIVA, False),
+        # Copia de otra fuente: su fecha es la suya y su estado puede ir atrasado.
+        (_CERRADA, {**_VIVA, "fuente": "regional_rss_andalucia"}, False),
         # TED deja el estado en PUB aunque el contrato esté adjudicado.
         (_CERRADA, {**_VIVA, "fuente": "ted"}, False),
+        ({**_CERRADA, "fuente": "ted"}, {**_VIVA, "fuente": "ted"}, False),
     ],
 )
 def test_que_marca_esconde_un_relanzamiento_tras_la_cerrada(

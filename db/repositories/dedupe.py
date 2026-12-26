@@ -741,12 +741,24 @@ _MARCA_AUTOMATICA_VIGENTE = "d.status IN ('pending', 'confirmed') AND d.resolved
 #: gemelo SQL de ``services.dedupe._tapa_a_una_licitacion``.
 _TAPA_A_UNA_LICITACION = f"{anuncio_previo_sql('c')} = 1 AND {anuncio_previo_sql('dup')} = 0"
 
+
+def _familia_de_fuente_sql(alias: str) -> str:
+    """Gemelo de ``services.dedupe._familia_de_fuente``: PLACSP con sus dos etiquetas."""
+    return (
+        f"CASE WHEN {alias}.fuente = 'placsp' OR left({alias}.fuente, 5) = 'bulk_' "
+        f"THEN 'placsp' ELSE {alias}.fuente END"
+    )
+
+
 #: La marca de republicación esconde el relanzamiento en plazo detrás del expediente
-#: cerrado que sustituye. Gemelo SQL de ``services.dedupe._relanza_una_cerrada``.
+#: cerrado que sustituye, de la misma fuente. Gemelo SQL de
+#: ``services.dedupe._relanza_una_cerrada``, fechas incluidas: por día y la vacía
+#: como ausente.
 _RELANZA_UNA_CERRADA = (
     "d.status = 'pending' AND dup.estado = 'PUB' AND dup.fuente <> 'ted' "
     f"AND c.estado IN ({', '.join(repr(e) for e in ESTADOS_CERRADOS)}) "
-    "AND dup.fecha_publicacion > c.fecha_publicacion"
+    f"AND {_familia_de_fuente_sql('dup')} = {_familia_de_fuente_sql('c')} "
+    "AND left(nullif(dup.fecha_publicacion, ''), 10) > left(nullif(c.fecha_publicacion, ''), 10)"
 )
 
 _JOIN_PAR = (
