@@ -10,7 +10,7 @@ presupuesto o con un adjudicado que lo supera en más de un 50 %.
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates.filtros import _lectura
@@ -19,6 +19,7 @@ from db.sql_fragments import (
     BAJA_PCT_SQL,
     TECHNOLOGY_OBSERVED_SQL,
     VALID_PAIR_LOTE,
+    cpv4_rango_sql,
     exclude_duplicados_sql,
     round_sql,
 )
@@ -143,12 +144,56 @@ def fila_baja_de_referencia(
         sql += " AND l.organo_contratacion = %s"
         params.append(organo)
     if cpv_prefix:
-        sql += " AND l.cpv LIKE %s"
-        params.append(f"{cpv_prefix}%")
+        if len(cpv_prefix) == 4 and cpv_prefix.isdigit():
+            rango, valores = cpv4_rango_sql(cpv_prefix)
+            sql += f" AND {rango}"
+            params.extend(valores)
+        else:
+            sql += " AND l.cpv LIKE %s"
+            params.append(f"{cpv_prefix}%")
 
     with connect_read() as c:
         rows = rows_to_dicts(c.execute(sql, params))
     return rows[0] if rows else {}
+
+
+class ReferenciaBaja(TypedDict):
+    """La baja del mercado en un segmento: cuántos contratos y su media."""
+
+    contratos: int
+    baja_media_pct: float | None
+
+
+_CLAVE_SEGMENTO = {"cpv4": "substr(l.cpv, 1, 4)", "organo": "l.organo_contratacion"}
+
+
+def referencias_de_baja(
+    eje: Literal["cpv4", "organo"], *, filtro_base: str, claves: list[str] | None = None
+) -> dict[str, ReferenciaBaja]:
+    """:func:`fila_baja_de_referencia` de muchos segmentos en una consulta, por clave.
+
+    Con ``claves`` solo esos segmentos; sin ellas, todos. El que no tiene
+    contratos comparables no aparece.
+    """
+    clave = _CLAVE_SEGMENTO[eje]
+    sql = f"""
+        SELECT {clave} AS clave,
+               COUNT(*) AS contratos,
+               {round_sql(f"AVG({BAJA_PCT_SQL})", 2)} AS baja_media_pct
+        FROM adjudicaciones a
+        JOIN licitaciones l ON l.id_externo = a.licitacion_id
+        LEFT JOIN lotes lo ON lo.id = a.lote_id
+        WHERE {VALID_PAIR_LOTE} AND {TECHNOLOGY_OBSERVED_SQL} AND {exclude_duplicados_sql()}
+          AND {filtro_base}
+          AND {"" if claves is None else f"{clave} = ANY(%s) AND "}{clave} IS NOT NULL
+        GROUP BY 1
+    """
+    with connect_read() as c:
+        filas = c.execute(sql, [] if claves is None else [claves]).fetchall()
+    return {
+        str(k): {"contratos": int(n), "baja_media_pct": None if media is None else float(media)}
+        for k, n, media in filas
+    }
 
 
 def bajas_medias_del_scoring(

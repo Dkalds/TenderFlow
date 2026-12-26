@@ -16,14 +16,16 @@ de qué base se compara.
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import TypeAdapter
 
 from db.repositories.bajas import (
     FilaBajas,
+    ReferenciaBaja,
     fila_baja_de_referencia,
     filas_bajas_agregadas,
+    referencias_de_baja,
 )
 from db.sql_fragments import (
     BASE_DECLARADA_SQL,
@@ -31,7 +33,7 @@ from db.sql_fragments import (
     BASE_SIN_IVA,
     SIN_IVA_CONOCIDO_SQL,
 )
-from services.precalculo import PrecalculoPorDimension
+from services.precalculo import Precalculo, PrecalculoPorDimension
 
 _GRUPOS = ("empresa", "organo", "cpv", "ccaa")
 
@@ -162,3 +164,24 @@ def baja_de_referencia(
     result["cpv_prefix"] = cpv_prefix
     result["base"] = base
     return result
+
+
+#: La baja del mercado de cada CPV-4 con base declarada, para «Mi baja».
+REFERENCIA_CPV4 = Precalculo(
+    "mb_referencia_cpv4",
+    TypeAdapter(dict[str, ReferenciaBaja]),
+    lambda: referencias_de_baja("cpv4", filtro_base=BASE_DECLARADA_SQL),
+)
+
+
+def bajas_de_mercado(
+    eje: Literal["cpv4", "organo"], claves: list[str]
+) -> dict[str, ReferenciaBaja]:
+    """La baja del mercado de esos CPV-4 u órganos, solo con base sin IVA declarada.
+
+    El que no tiene contratos comparables no aparece. Los CPV-4 los deja hechos la
+    ingesta; los órganos, que son miles, se consultan todos de una vez.
+    """
+    if eje == "cpv4" and (guardadas := REFERENCIA_CPV4.leer()) is not None:
+        return guardadas[1]
+    return referencias_de_baja(eje, filtro_base=BASE_DECLARADA_SQL, claves=claves)
