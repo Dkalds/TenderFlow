@@ -45,10 +45,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from types import MappingProxyType
-from typing import Any, Final, Literal, NamedTuple
+from typing import Any, Final, Literal, NamedTuple, TypedDict
 
 from db.database import connect_read
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     BAJA_PCT_SQL,
     BASE_COMPARABLE_SQL,
@@ -60,7 +60,6 @@ from db.sql_fragments import (
     exclude_duplicados_sql,
     fold_expr,
     round_sql,
-    technology_observed_sql,
     tecnologia_en_csv_sql,
 )
 from shared.dates import ANIO_MINIMO_PLAUSIBLE
@@ -113,11 +112,6 @@ ParamsSql = list[Any]
 #: Una fila de ``rows_to_dicts``. ``Any`` porque cada columna trae su propio
 #: tipo: ids, textos, importes, fechas ISO o ``NULL``.
 Fila = dict[str, Any]
-
-# La grafía ``l2`` del universo, para la subconsulta del HHI. Sale del helper
-# canónico por la misma razón que el original: el índice parcial de v84 solo
-# sirve el texto literal del predicado.
-_TECHNOLOGY_OBSERVED_L2_SQL = technology_observed_sql("l2")
 
 
 class Alcance(NamedTuple):
@@ -273,11 +267,21 @@ def cuota_mercado(
         return rows_to_dicts(c.execute(sql, params))
 
 
+class FilaHhi(TypedDict):
+    """Un segmento de :func:`concentracion_hhi`."""
+
+    segmento: str
+    empresas: int
+    importe_total: float
+    contratos: int
+    hhi: float | None
+
+
 def concentracion_hhi(
     *,
     segment_by: str = "cpv",
     min_contratos: int = 5,
-) -> list[Fila]:
+) -> list[FilaHhi]:
     """HHI por segmento sobre el universo observado y sin duplicados.
 
     ``segment_by`` llega del cliente y se valida contra la whitelist
@@ -303,7 +307,8 @@ def concentracion_hhi(
         WITH por_empresa AS (
             SELECT {seg_col} AS segmento,
                    a.empresa_id,
-                   SUM(a.importe_adjudicado) AS importe
+                   SUM(a.importe_adjudicado) AS importe,
+                   COUNT(*) AS contratos
             FROM adjudicaciones a
             JOIN licitaciones l ON l.id_externo = a.licitacion_id
             WHERE a.importe_adjudicado > 0 AND {seg_col} IS NOT NULL
@@ -314,30 +319,24 @@ def concentracion_hhi(
         totales AS (
             SELECT segmento,
                    SUM(importe) AS total,
-                   COUNT(*) AS empresas
+                   COUNT(*) AS empresas,
+                   CAST(SUM(contratos) AS BIGINT) AS contratos
             FROM por_empresa GROUP BY segmento
         )
-        SELECT * FROM (
-            SELECT p.segmento,
-                   t.empresas,
-                   t.total AS importe_total,
-                   (SELECT COUNT(*) FROM adjudicaciones a2
-                    JOIN licitaciones l2 ON l2.id_externo = a2.licitacion_id
-                    WHERE {seg_col.replace("l.", "l2.")} = p.segmento
-                      AND a2.importe_adjudicado > 0
-                      AND {_TECHNOLOGY_OBSERVED_L2_SQL}
-                      AND {exclude_duplicados_sql("l2.id_externo")}) AS contratos,
-                   {round_sql("SUM((p.importe * 100.0 / t.total) * (p.importe * 100.0 / t.total))", 0)}
-                       AS hhi
-            FROM por_empresa p
-            JOIN totales t ON t.segmento = p.segmento
-            GROUP BY p.segmento, t.empresas, t.total
-        ) seg
-        WHERE contratos >= %s
+        SELECT p.segmento,
+               t.empresas,
+               t.total AS importe_total,
+               t.contratos,
+               {round_sql("SUM((p.importe * 100.0 / t.total) * (p.importe * 100.0 / t.total))", 0)}
+                   AS hhi
+        FROM por_empresa p
+        JOIN totales t ON t.segmento = p.segmento
+        WHERE t.contratos >= %s
+        GROUP BY p.segmento, t.empresas, t.total, t.contratos
         ORDER BY hhi DESC
     """
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, [max(1, int(min_contratos))]))
+        return typed_rows(FilaHhi, rows_to_dicts(c.execute(sql, [max(1, int(min_contratos))])))
 
 
 def alcance_sql(
@@ -418,6 +417,19 @@ def _exigir_dedupe(*alcances: Alcance | None) -> None:
             )
 
 
+#: La licitación de cada adjudicación, entrando por la adjudicación. ``OFFSET 0``
+#: es deliberado: impide que el planificador funda la subconsulta y dé la vuelta
+#: al JOIN. Con las empresas grandes estima mal cuántas filas trae y recorre el
+#: universo entero para quedarse con las suyas (medido, 1.640 adjudicaciones:
+#: 3,8 s -> 0,6 s). Expone lo que piden :func:`alcance_sql` y el dossier.
+_LICITACION_DE_CADA_ADJUDICACION: Final = """CROSS JOIN LATERAL (
+            SELECT li.id_externo, li.titulo, li.importe, li.importe_base_sin_iva,
+                   li.organo_contratacion, li.ccaa, li.cpv, li.procedimiento,
+                   li.tecnologia, li.analysis_universe
+            FROM licitaciones li WHERE li.id_externo = a.licitacion_id OFFSET 0
+        ) l"""
+
+
 def filas_perfil_empresa(
     group_ids: list[int],
     *,
@@ -425,13 +437,15 @@ def filas_perfil_empresa(
     alcance_base: Alcance | None,
     alcance_mercado: Alcance,
     alcance_historia: Alcance,
+    posicion: list[Fila] | None = None,
 ) -> FilasPerfil:
     """Todas las lecturas del dossier competitivo, en una conexión de lectura.
 
     Los cuatro alcances llegan construidos por :func:`alcance_sql`; qué filtros
     lleva cada uno es decisión del servicio. ``alcance_base`` es ``None`` cuando
     no hay ventana de fechas: la base coincide entonces con la actividad y se
-    reutilizan sus filas en vez de repetir la consulta.
+    reutilizan sus filas en vez de repetir la consulta. ``posicion`` se pasa
+    cuando ya se conoce: es la única lectura que recorre el mercado entero.
     """
     _exigir_dedupe(alcance, alcance_base, alcance_mercado, alcance_historia)
     scope_where, scope_params = alcance
@@ -460,7 +474,7 @@ def filas_perfil_empresa(
                l.cpv,
                l.procedimiento
         FROM adjudicaciones a
-        JOIN licitaciones l ON l.id_externo = a.licitacion_id
+        {_LICITACION_DE_CADA_ADJUDICACION}
         LEFT JOIN lotes lo ON lo.id = a.lote_id
         WHERE {scope_where}
         ORDER BY {orden_recientes}
@@ -491,7 +505,7 @@ def filas_perfil_empresa(
                        MAX(a.fecha_adjudicacion) FILTER (WHERE a.fecha_adjudicacion >= %s)
                            AS ultima_adjudicacion
                 FROM adjudicaciones a
-                JOIN licitaciones l ON l.id_externo = a.licitacion_id
+                {_LICITACION_DE_CADA_ADJUDICACION}
                 WHERE {history_where}
                 """,
                 [fecha_minima, fecha_minima, *history_params],
@@ -512,7 +526,7 @@ def filas_perfil_empresa(
                            COUNT(*) AS contratos,
                            COALESCE(SUM(a.importe_adjudicado), 0) AS importe_adjudicado
                     FROM adjudicaciones a
-                    JOIN licitaciones l ON l.id_externo = a.licitacion_id
+                    {_LICITACION_DE_CADA_ADJUDICACION}
                     WHERE {alcance_base.where}
                     GROUP BY a.fecha_adjudicacion, l.ccaa
                     """,
@@ -524,43 +538,44 @@ def filas_perfil_empresa(
         # competidor antes de rankear frente al resto (que siguen sueltos por
         # empresa_id) — así la cuota/posición reflejan al competidor real, no
         # a una de sus identidades sueltas.
-        position_rows = rows_to_dicts(
-            c.execute(
-                f"""
-                WITH segmento AS (
-                    SELECT a.empresa_id,
-                           COALESCE(SUM(a.importe_adjudicado), 0) AS importe
-                    FROM adjudicaciones a
-                    JOIN licitaciones l ON l.id_externo = a.licitacion_id
-                    WHERE a.empresa_id IS NOT NULL AND {market_where}
-                    GROUP BY a.empresa_id
-                ),
-                agrupado AS (
-                    SELECT CASE WHEN empresa_id IN ({id_placeholders}) THEN -1 ELSE empresa_id END
-                               AS gid,
-                           importe
-                    FROM segmento
-                ),
-                sumado AS (
-                    SELECT gid, SUM(importe) AS importe
-                    FROM agrupado
-                    GROUP BY gid
-                ),
-                ranked AS (
-                    SELECT gid,
-                           importe,
-                           RANK() OVER (ORDER BY importe DESC) AS rank,
-                           COUNT(*) OVER () AS empresas,
-                           SUM(importe) OVER () AS importe_segmento
-                    FROM sumado
+        if posicion is None:
+            posicion = rows_to_dicts(
+                c.execute(
+                    f"""
+                    WITH segmento AS (
+                        SELECT a.empresa_id,
+                               COALESCE(SUM(a.importe_adjudicado), 0) AS importe
+                        FROM adjudicaciones a
+                        JOIN licitaciones l ON l.id_externo = a.licitacion_id
+                        WHERE a.empresa_id IS NOT NULL AND {market_where}
+                        GROUP BY a.empresa_id
+                    ),
+                    agrupado AS (
+                        SELECT CASE WHEN empresa_id IN ({id_placeholders}) THEN -1 ELSE empresa_id END
+                                   AS gid,
+                               importe
+                        FROM segmento
+                    ),
+                    sumado AS (
+                        SELECT gid, SUM(importe) AS importe
+                        FROM agrupado
+                        GROUP BY gid
+                    ),
+                    ranked AS (
+                        SELECT gid,
+                               importe,
+                               RANK() OVER (ORDER BY importe DESC) AS rank,
+                               COUNT(*) OVER () AS empresas,
+                               SUM(importe) OVER () AS importe_segmento
+                        FROM sumado
+                    )
+                    SELECT gid AS empresa_id, rank, empresas, importe_segmento,
+                           importe * 100.0 / NULLIF(importe_segmento, 0) AS cuota_pct
+                    FROM ranked WHERE gid = -1
+                    """,
+                    [*market_params, *group_ids],
                 )
-                SELECT gid AS empresa_id, rank, empresas, importe_segmento,
-                       importe * 100.0 / NULLIF(importe_segmento, 0) AS cuota_pct
-                FROM ranked WHERE gid = -1
-                """,
-                [*market_params, *group_ids],
             )
-        )
         # UTEs en las que participa como miembro (v35, ute_miembros) -- no
         # como entidad propia. cuota_mercado()/concentracion_hhi() ya tratan
         # a la UTE como participante independiente para no contar dos veces
@@ -586,7 +601,7 @@ def filas_perfil_empresa(
                            COUNT(*) AS contratos,
                            COALESCE(SUM(a.importe_adjudicado), 0) AS importe_total
                     FROM adjudicaciones a
-                    JOIN licitaciones l ON l.id_externo = a.licitacion_id
+                    {_LICITACION_DE_CADA_ADJUDICACION}
                     WHERE a.empresa_id IN ({ute_placeholders}) AND {market_where}
                     GROUP BY a.empresa_id
                     """,
@@ -607,11 +622,28 @@ def filas_perfil_empresa(
         historia=history_rows,
         actividad=scope_rows,
         base=baseline_rows,
-        posicion=position_rows,
+        posicion=posicion,
         utes=ute_identity_rows,
         actividad_utes=ute_activity_rows,
         miembros_utes=ute_miembros_rows,
     )
+
+
+def importe_por_empresa(alcance: Alcance) -> dict[int, float]:
+    """Lo adjudicado a cada empresa del maestro dentro de ``alcance``."""
+    _exigir_dedupe(alcance)
+    with connect_read() as c:
+        filas = c.execute(
+            f"""
+            SELECT a.empresa_id, COALESCE(SUM(a.importe_adjudicado), 0)
+            FROM adjudicaciones a
+            JOIN licitaciones l ON l.id_externo = a.licitacion_id
+            WHERE a.empresa_id IS NOT NULL AND {alcance.where}
+            GROUP BY a.empresa_id
+            """,
+            alcance.params,
+        ).fetchall()
+    return {int(empresa_id): float(importe) for empresa_id, importe in filas}
 
 
 def _patron_plegado(texto: str) -> str:

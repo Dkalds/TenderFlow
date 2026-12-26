@@ -10,11 +10,11 @@ presupuesto o con un adjudicado que lo supera en más de un 50 %.
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
 from db.database import connect_read
 from db.repositories.aggregates.filtros import _lectura
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
 from db.sql_fragments import (
     BAJA_PCT_SQL,
     TECHNOLOGY_OBSERVED_SQL,
@@ -34,6 +34,19 @@ _GROUP_COLUMNS = {
 }
 
 
+class FilaBajas(TypedDict):
+    """Un grupo de :func:`filas_bajas_agregadas`; el id, solo al agrupar por empresa."""
+
+    grupo_id: NotRequired[int | None]
+    grupo: str
+    contratos: int
+    baja_media_pct: float | None
+    baja_min_pct: float | None
+    baja_max_pct: float | None
+    importe_total: float
+    ofertas_medias: float | None
+
+
 def filas_bajas_agregadas(
     *,
     group_by: str,
@@ -45,7 +58,7 @@ def filas_bajas_agregadas(
     fecha_desde: date | None,
     fecha_hasta: date | None,
     importe_min: float | None,
-) -> list[dict[str, Any]]:
+) -> list[FilaBajas]:
     """Baja media, mínima y máxima, contratos e importe por grupo.
 
     ``filtro_base`` es un predicado SQL constante de ``db.sql_fragments``.
@@ -100,13 +113,13 @@ def filas_bajas_agregadas(
     sql += f"""
         GROUP BY {group_cols}
         HAVING COUNT(*) >= %s AND {label_col} IS NOT NULL
-        ORDER BY contratos DESC
+        ORDER BY contratos DESC, grupo{", grupo_id" if id_col else ""}
         LIMIT %s
     """
     params.extend([max(1, int(min_contratos)), max(1, min(int(limit), 500))])
 
     with connect_read() as c:
-        return rows_to_dicts(c.execute(sql, params))
+        return typed_rows(FilaBajas, rows_to_dicts(c.execute(sql, params)))
 
 
 def fila_baja_de_referencia(

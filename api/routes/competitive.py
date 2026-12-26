@@ -14,9 +14,13 @@ filtros en la clave, que vale hasta la siguiente ingesta (``hasta_ingesta``) y
 como mucho una hora. Las dos de renovaciones se quedan en 300 s: su riesgo de
 cambio lo escribe el scoring de ML, que no emite la señal de ingesta. La
 autenticación (``_ctx``) se sigue resolviendo antes de mirar la
-caché; solo queda fuera de la clave. Lo que depende del usuario (watchlist,
-batallas, socios) o de una empresa concreta (perfil, adjudicaciones) no se
-cachea aquí.
+caché; solo queda fuera de la clave. El perfil de una empresa tampoco depende
+de quién pregunta y se cachea igual.
+
+Los movimientos de las vigiladas sí dependen de la cuenta: su entrada lleva el
+usuario y la organización en la clave, y vigilar o dejar de vigilar borra las
+de toda la organización. El resto de lo que depende del usuario (watchlist,
+batallas, socios) no se cachea aquí.
 """
 
 from __future__ import annotations
@@ -35,7 +39,7 @@ from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.idempotency import cached_response, store_response
 from db.idempotency import scope as idem_scope
-from db.repositories.mercado import concentracion_hhi, cuota_mercado
+from db.repositories.mercado import cuota_mercado
 from db.repositories.renovaciones import HORIZONTE_RENOVACIONES_MAX_MESES, proximas_renovaciones
 from db.watchlist_empresas import (
     WatchlistEmpresaEntry,
@@ -48,6 +52,7 @@ from observability.logging import get_logger
 from services.competitive.bajas import baja_de_referencia, bajas_agregadas
 from services.competitive.batallas import BatallasContraMi, batallas_de_usuario
 from services.competitive.mercado import (
+    hhi_por_segmento,
     listar_adjudicaciones_empresa,
     metric_scope,
     perfil_empresa,
@@ -62,6 +67,7 @@ from services.competitive.renovaciones import (
 )
 from services.competitive.socios import SugerenciaSocios, socios_del_segmento
 from services.organizations import OrganizationAccessError
+from shared.cache import ainvalidate_organization_scoped
 from shared.dto import (
     MAX_PAGE_LIMIT,
     CompetitiveCompanyAwardsDTO,
@@ -395,8 +401,9 @@ async def get_hhi(
     min_contratos: int = Query(5, ge=1, le=100),
     _ctx: Principal = Depends(require_any_auth),
 ) -> HhiResult:
-    items = await run_db(concentracion_hhi, segment_by=segment_by, min_contratos=min_contratos)
-    scope = await run_db(metric_scope)
+    items, scope = await run_db(
+        hhi_por_segmento, segment_by=segment_by, min_contratos=min_contratos
+    )
     return HhiResult(
         items=[HhiSegmento(**item) for item in items], segment_by=segment_by, scope=scope
     )
@@ -407,6 +414,7 @@ async def get_hhi(
     response_model=CompetitiveCompanyProfileDTO,
     summary="Dossier competitivo de una empresa",
 )
+@cache_response(ttl=3600, user_scoped=False, hasta_ingesta=True)
 async def get_perfil(
     empresa_id: int,
     empresa_ids: str | None = Query(
@@ -421,7 +429,7 @@ async def get_perfil(
     tecnologia: str | None = Query(None, max_length=500),
     importe_min: float | None = Query(None, ge=0),
     _ctx: Principal = Depends(require_any_auth),
-) -> dict[str, object]:
+) -> CompetitiveCompanyProfileDTO:
     perfil = await run_db(
         perfil_empresa,
         empresa_id,
@@ -438,7 +446,7 @@ async def get_perfil(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Empresa no encontrada.",
         )
-    return perfil
+    return CompetitiveCompanyProfileDTO.model_validate(perfil)
 
 
 @router.get(
@@ -607,6 +615,9 @@ async def get_watchlist(
     response_model=MovimientosVigiladasResult,
     summary="Señales recientes de las empresas vigiladas",
 )
+# TTL corto: si vigilas una empresa mientras se calcula la respuesta anterior, esa
+# se guarda después de la invalidación y vale hasta que caduca.
+@cache_response(ttl=300, hasta_ingesta=True)
 async def get_watchlist_movimientos(
     dias: int = Query(30, ge=1, le=180, description="Ventana hacia atrás, en días"),
     ctx: Principal = Depends(require_organization()),
@@ -627,6 +638,14 @@ async def get_watchlist_movimientos(
         return construir_movimientos(datos, dias=dias, desde=desde)
 
     return await run_db(_trabajo)
+
+
+async def _invalidar_movimientos(organization_id: int | None) -> None:
+    """Las señales de toda la organización: una vigilancia compartida las cambia a todos."""
+    if organization_id is not None:
+        await ainvalidate_organization_scoped(
+            "analytics", "get_watchlist_movimientos", organization_id
+        )
 
 
 @router.post("/watchlist", status_code=status.HTTP_201_CREATED, summary="Vigilar una empresa")
@@ -688,6 +707,7 @@ async def post_watchlist(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Empresa no encontrada en el maestro.",
         ) from exc
+    await _invalidar_movimientos(ctx["organization_id"])
     if resultado.get("id") is not None:
         log.info("watchlist_empresa_added", empresa_id=body.empresa_id)
     return WatchlistEmpresaStatus(**resultado)
@@ -704,4 +724,5 @@ async def delete_watchlist(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="La empresa no estaba en tu watchlist.",
         )
+    await _invalidar_movimientos(ctx["organization_id"])
     return WatchlistEmpresaStatus(status="ok", empresa_id=empresa_id)

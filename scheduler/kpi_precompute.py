@@ -44,15 +44,29 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     Con import diferido por lo mismo que en ``db.kpi_precompute``: importar este
     módulo no puede arrastrar todo lo que esas piezas usan.
     """
+    from services.analytics.competitors import COMPETIDORES
     from services.analytics.quality import PRECALCULOS_CALIDAD
+    from services.competitive.bajas import BAJAS
     from services.competitive.competencia_esperada import SEGMENTOS
+    from services.competitive.mercado import HHI, IMPORTE_POR_EMPRESA, SCOPE_GLOBAL
     from services.ml.calibration import CALIBRACION_BAJA
     from services.precalculo import filas_precalculadas
     from services.source_health import LATENCIA
     from services.verdad_dominio import VERDAD
 
     return filas_precalculadas(
-        (VERDAD, *PRECALCULOS_CALIDAD, LATENCIA, CALIBRACION_BAJA, SEGMENTOS)
+        (
+            VERDAD,
+            *PRECALCULOS_CALIDAD,
+            LATENCIA,
+            CALIBRACION_BAJA,
+            SEGMENTOS,
+            COMPETIDORES,
+            HHI,
+            SCOPE_GLOBAL,
+            IMPORTE_POR_EMPRESA,
+            BAJAS,
+        )
     )
 
 

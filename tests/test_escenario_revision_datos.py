@@ -205,12 +205,13 @@ def test_cu20_el_administrador_gobierna_cuentas_y_diccionario(client, api_db, di
     admin = abrir_sesion("admin-cuentas@example.com", client=None, nombre="Alba Admin")
     with connect() as c:
         c.execute("UPDATE users SET is_admin = 1 WHERE id = %s", (admin.user_id,))
+        acme = create_empresa(c, nombre_canonico="Acme SL")
         enqueue_review(
             c,
             nombre_original="ACME SA",
             alias_normalizado="acme sa",
             nif=None,
-            candidato_empresa_id=create_empresa(c, nombre_canonico="Acme SL"),
+            candidato_empresa_id=acme,
             score=0.9,
         )
         revision = c.execute("SELECT id FROM empresa_review_queue").fetchone()[0]
@@ -230,9 +231,23 @@ def test_cu20_el_administrador_gobierna_cuentas_y_diccionario(client, api_db, di
     retirada = admin.delete("/tecnologias/keywords", params=termino)
     assert "zyxelia" not in {i["keyword"] for i in retirada.json()["items"]}
 
-    # Una empresa dudosa de la cola de Competencia.
+    # Una empresa dudosa de la cola de Competencia: al aceptarla, su perfil ya
+    # enseña el contrato, aunque se acabara de abrir sin él.
+    with connect() as c:
+        c.execute(
+            "INSERT INTO adjudicaciones (licitacion_id, nombre, importe_adjudicado, "
+            "fecha_adjudicacion, fecha_extraccion) "
+            "VALUES ('EXP-DIC-1', 'ACME SA', 1000, '2026-01-10', '2026-01-10')"
+        )
+
+    def contratos() -> int:
+        perfil = admin.get(f"/competitive/empresas/{acme}/perfil").json()
+        return int(perfil["totales"]["contratos"])
+
+    assert contratos() == 0
     decision = admin.post(f"/empresas/reviews/{revision}", json={"accept": True})
     assert decision.status_code == 200, decision.text
+    assert contratos() == 1
 
     # La baja quita el acceso; anonimizar borra además el correo y el nombre.
     for accion in ("deactivate", "anonymize"):

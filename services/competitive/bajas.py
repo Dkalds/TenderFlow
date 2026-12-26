@@ -18,13 +18,27 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
-from db.repositories.bajas import fila_baja_de_referencia, filas_bajas_agregadas
+from pydantic import TypeAdapter
+
+from db.repositories.bajas import (
+    FilaBajas,
+    fila_baja_de_referencia,
+    filas_bajas_agregadas,
+)
 from db.sql_fragments import (
     BASE_DECLARADA_SQL,
     BASE_MIXTA,
     BASE_SIN_IVA,
     SIN_IVA_CONOCIDO_SQL,
 )
+from services.precalculo import PrecalculoPorDimension
+
+_GRUPOS = ("empresa", "organo", "cpv", "ccaa")
+
+#: Con qué masa mínima abre la pantalla, y hasta cuántos grupos se guardan: el
+#: tope por defecto de la API. Vienen ordenados, así que uno menor es un corte.
+_MIN_CONTRATOS = 3
+_LIMITE_GUARDADO = 100
 
 
 def _filtro_de_base(solo_base_declarada: bool) -> tuple[str, str]:
@@ -58,7 +72,7 @@ def bajas_agregadas(
     fecha_desde: date | None = None,
     fecha_hasta: date | None = None,
     importe_min: float | None = None,
-) -> tuple[list[dict[str, Any]], str]:
+) -> tuple[list[FilaBajas], str]:
     """Baja media/mediana-aproximada por dimensión.
 
     ``baja_pct`` = (presupuesto - adjudicado) / presupuesto * 100, con
@@ -81,6 +95,16 @@ def bajas_agregadas(
       se comparaba el CSV entero por igualdad y con dos CCAA no casaba nada.
     """
     filtro_base, base = _filtro_de_base(solo_base_declarada)
+    sin_filtros = not (cpv_prefix or ccaa or fecha_desde or fecha_hasta or solo_base_declarada)
+    if (
+        sin_filtros
+        and importe_min is None
+        and min_contratos == _MIN_CONTRATOS
+        and 1 <= limit <= _LIMITE_GUARDADO
+    ):
+        guardadas = BAJAS.leer(group_by)
+        if guardadas is not None:
+            return guardadas[:limit], base
     filas = filas_bajas_agregadas(
         group_by=group_by,
         filtro_base=filtro_base,
@@ -93,6 +117,28 @@ def bajas_agregadas(
         importe_min=importe_min,
     )
     return filas, base
+
+
+def _calcular_bajas() -> dict[str, list[FilaBajas]]:
+    filtro_base, _base = _filtro_de_base(solo_base_declarada=False)
+    return {
+        grupo: filas_bajas_agregadas(
+            group_by=grupo,
+            filtro_base=filtro_base,
+            min_contratos=_MIN_CONTRATOS,
+            cpv_prefix=None,
+            ccaa=None,
+            limit=_LIMITE_GUARDADO,
+            fecha_desde=None,
+            fecha_hasta=None,
+            importe_min=None,
+        )
+        for grupo in _GRUPOS
+    }
+
+
+#: Las bajas del mercado entero, sin filtros: así abre la pantalla.
+BAJAS = PrecalculoPorDimension("cm_bajas", TypeAdapter(list[FilaBajas]), _calcular_bajas)
 
 
 def baja_de_referencia(

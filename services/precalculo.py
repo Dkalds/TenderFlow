@@ -14,7 +14,9 @@ nada que dependa de quién pregunta ni de una acción del usuario: eso cambia si
 que haya ingesta.
 
 Añadir una es declararla junto a su cálculo y sumarla a ``_filas_de_servicios``
-en ``scheduler/kpi_precompute.py``.
+en ``scheduler/kpi_precompute.py``. Si cambia **cómo** se calcula y no la forma del
+resultado, hay que cambiarle el nombre a la métrica: nada más distingue la fila
+que escribió el código anterior, y se serviría hasta la siguiente ingesta.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 
 from db.repositories.kpi_snapshots import FilaOverview, fila_json, leer_con_fecha
 from observability.logging import get_logger
@@ -36,7 +38,8 @@ class Precalculo[T]:
     """Una pieza cara: cómo se llama en ``kpi_snapshots``, su forma y su cálculo.
 
     ``forma`` valida lo leído: una fila escrita por otra versión del código que
-    ya no encaja cuenta como ausente y se vuelve al cálculo en vivo.
+    ya no encaja cuenta como ausente y se vuelve al cálculo en vivo. Protege lo
+    que la forma declare: con un ``dict`` suelto, cualquier objeto encaja.
     """
 
     metrica: str
@@ -54,7 +57,7 @@ class Precalculo[T]:
 
     def filas(self) -> list[FilaOverview]:
         """La fila de ``kpi_snapshots`` con el valor calculado ahora."""
-        return [fila_json(self.metrica, self.calcular())]
+        return [_fila(self.metrica, self.calcular())]
 
 
 @dataclass(frozen=True)
@@ -75,7 +78,13 @@ class PrecalculoPorDimension[T]:
         return None if leido is None else leido[1]
 
     def filas(self) -> list[FilaOverview]:
-        return [fila_json(self.metrica, valor, dimension=d) for d, valor in self.calcular().items()]
+        return [_fila(self.metrica, valor, dimension=d) for d, valor in self.calcular().items()]
+
+
+def _fila(metrica: str, valor: object, *, dimension: str = "global") -> FilaOverview:
+    if isinstance(valor, BaseModel):
+        valor = valor.model_dump(mode="json")
+    return fila_json(metrica, valor, dimension=dimension)
 
 
 class _Pieza(Protocol):

@@ -238,3 +238,26 @@ def test_presupuesto_efectivo_prefiere_la_base_sin_iva(tmp_db):
 
     (fila,) = AdjudicacionRepository().load_for_competitors()
     assert fila["presupuesto_efectivo"] == pytest.approx(100_000.0)
+
+
+def test_varias_ccaa_separadas_por_comas(tmp_db) -> None:
+    """La barra manda «Madrid,Galicia»: comparado entero no casaba ninguna."""
+    from db.repositories.adjudicaciones import AdjudicacionRepository
+
+    db_mod, _ = tmp_db
+    for i, ccaa in enumerate(("Madrid", "Galicia", "Aragón")):
+        _insert(
+            db_mod,
+            f"CC-{i}",
+            f"Empresa {ccaa}",
+            tecnologia="SAP",
+            estado="ADJ",
+            importe_licitacion=100.0,
+            importe_adjudicado=90.0,
+            fecha_adjudicacion=_iso(-i),
+            ccaa=ccaa,
+        )
+
+    filas = AdjudicacionRepository().load_for_competitors(ccaa="Madrid,Galicia")
+
+    assert [f["ccaa"] for f in filas] == ["Madrid", "Galicia"]

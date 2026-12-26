@@ -177,6 +177,8 @@ def test_movimientos_vigiladas_marca_territorio_nuevo(db):
     assert set(por_lic) == {"M-2", "M-3"}
     assert por_lic["M-2"]["ccaa_nueva"] is True  # Galicia: primera vez
     assert por_lic["M-3"]["ccaa_nueva"] is False  # Madrid: ya tenía historial
+    # Las tres comparten familia CPV, que ya tenía antes de la ventana.
+    assert {f["cpv_nuevo"] for f in por_lic.values()} == {False}
 
     # Otra organización no ve la watchlist ajena.
     otra = _organizacion_de_pruebas("movimientos-otro")
