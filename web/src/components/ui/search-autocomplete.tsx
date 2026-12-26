@@ -20,7 +20,7 @@ interface SearchAutocompleteProps {
   inputClassName?: string;
   "aria-label"?: string;
   leftIcon?: React.ReactNode;
-  /** Marks this container as the global search input for keyboard shortcuts */
+  /** Es el buscador de la página: el que recibe el foco con «/». */
   "data-search-input"?: boolean | string;
 }
 

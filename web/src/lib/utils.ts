@@ -276,6 +276,16 @@ export function formatDate(
 export const ZONA_ES = "Europe/Madrid";
 
 /**
+ * El día de una fecha del expediente, en Madrid. Las de licitación que el
+ * servidor pinta en la consola van con esta: con `formatDate` a secas, un plazo
+ * a medianoche de Madrid sale con un día en el HTML y con otro en el navegador
+ * (React #418), y no cuadra con los días que cuenta `daysLeft`.
+ */
+export function formatFechaExpediente(date: string | Date | null | undefined): string {
+  return formatDate(date, "es-ES", ZONA_ES);
+}
+
+/**
  * El día (`AAAA-MM-DD`) de un instante en Madrid. `toISOString().slice(0, 10)`
  * da el día UTC: entre las 00:00 y las 01:00 o 02:00 de Madrid es todavía
  * ayer, y «cierran hoy» o «vencen en 48 h» se calculaban con un día de menos.

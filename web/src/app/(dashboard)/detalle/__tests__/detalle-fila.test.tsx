@@ -138,6 +138,11 @@ describe("DetalleFila", () => {
     expect(within(fila).getByText("24 d para cierre")).toBeInTheDocument();
   });
 
+  it("pinta el día de Madrid, no el del servidor: si difieren, la página no hidrata", () => {
+    const fila = pintar({}, { ...FILA, fecha_limite: "2027-01-09T23:00:00+00:00" });
+    expect(within(fila).getByText("10 ene 2027")).toBeInTheDocument();
+  });
+
   it("los filtros cruzados filtran sin abrir la ficha", () => {
     const onOpen = vi.fn<(index: number, id: string) => void>();
     const onToggleCcaa = vi.fn<(ccaa: string) => void>();

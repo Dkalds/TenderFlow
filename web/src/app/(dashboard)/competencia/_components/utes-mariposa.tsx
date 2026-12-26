@@ -48,6 +48,7 @@ export function UtesMariposa({
         hint="ordenadas por adjudicaciones"
         actions={
           <SearchAutocomplete
+            data-search-input
             className="w-56 max-w-full"
             aria-label="Buscar UTE"
             placeholder="Buscar UTE…"

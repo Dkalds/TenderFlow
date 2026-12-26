@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { type FiltroEtiqueta, useFiltroEtiqueta } from "@/components/etiquetas/filtro-etiqueta";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { useCreatePursuit } from "@/hooks/use-pursuits";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import { useOrganizationStore } from "@/hooks/use-organization";
@@ -93,7 +94,9 @@ export function useRadarConsola(): RadarConsola {
   // «Nueva» = publicada después de la última vez que se abrió el Radar. El
   // sello se lee una vez al montar y se reescribe al salir, así que la marca
   // sobrevive a la sesión y no se apaga mientras estás mirando la lista.
-  const [lastVisit] = React.useState<number>(() => getJSON<number>(LAST_VISIT_KEY, 0));
+  // El servidor no lo conoce: mientras hidrata, como si no hubiera visita previa.
+  const [visitaGuardada] = React.useState<number>(() => getJSON<number>(LAST_VISIT_KEY, 0));
+  const lastVisit = useHidratado() ? visitaGuardada : 0;
   React.useEffect(() => {
     return () => {
       setJSON(LAST_VISIT_KEY, Date.now());

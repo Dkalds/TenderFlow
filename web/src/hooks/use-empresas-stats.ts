@@ -10,6 +10,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { empresasKeys } from "@/lib/query-keys";
@@ -25,11 +26,16 @@ export type EmpresasStats = Schemas["EmpresasStats"];
 export const UMBRAL_IMPORTE_RESUELTO = 95;
 
 export function useEmpresasStats() {
-  return useQuery<EmpresasStats>({
+  // La página de Competencia lo pide para el contador de su pestaña, y sus
+  // vistas llegan diferidas: pueden hidratarse con el dato ya en caché, cuando
+  // el servidor pintó sin él.
+  const hidratado = useHidratado();
+  const { data } = useQuery<EmpresasStats>({
     queryKey: empresasKeys.stats,
     queryFn: () => fetchWithAuth<EmpresasStats>("/api/v1/empresas/stats"),
     staleTime: 5 * 60 * 1000,
   });
+  return { data: hidratado ? data : undefined };
 }
 
 /** ¿La cobertura está medida y por debajo del umbral? Sin dato, no se avisa. */

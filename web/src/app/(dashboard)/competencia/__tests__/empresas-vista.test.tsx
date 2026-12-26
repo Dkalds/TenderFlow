@@ -325,6 +325,8 @@ describe("Empresas", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Grupo Indra" }));
     expect(screen.getByLabelText("Buscar empresa")).toHaveValue("Indra");
+    // Sin esta marca, «/» no encuentra el buscador y abre la paleta.
+    expect(screen.getByLabelText("Buscar empresa")).toHaveAttribute("data-search-input");
   });
 
   it("la línea de contexto avisa del importe resuelto bajo umbral y lleva a la cola", async () => {

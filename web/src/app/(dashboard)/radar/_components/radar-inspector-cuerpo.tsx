@@ -8,7 +8,7 @@ import { ScoreDesglose } from "@/components/score-desglose";
 import { GlosarioHint } from "@/components/ui/glosario-hint";
 import type { RadarTender } from "@/hooks/use-radar";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { daysLeft,formatCurrency, formatDate } from "@/lib/utils";
+import { daysLeft, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import { urgency } from "./radar-shared";
 
 /**
@@ -53,7 +53,7 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
             days != null ? (
               <span className={urg.texto}>{days} días</span>
             ) : tender.fecha_limite ? (
-              formatDate(tender.fecha_limite)
+              formatFechaExpediente(tender.fecha_limite)
             ) : null
           }
           variant="cifra"
@@ -96,7 +96,7 @@ export function InspectorCuerpo({ tender }: { tender: RadarTender }) {
         ) : (
           <p className="text-tf-meta text-muted-foreground">
             {tender.fecha_publicacion
-              ? `Publicada el ${formatDate(tender.fecha_publicacion)}. El anuncio no trae fecha de cierre.`
+              ? `Publicada el ${formatFechaExpediente(tender.fecha_publicacion)}. El anuncio no trae fecha de cierre.`
               : "El anuncio no trae fecha de publicación."}
           </p>
         )}

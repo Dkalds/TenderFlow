@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { apiGet, apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type {
   OrganizationMemberInvite,
@@ -25,13 +26,22 @@ export type UpdateOrganizationMemberInput = OrganizationMembershipUpsert;
 export type OrganizationRole = OrganizationSummary["role"];
 export type OrganizationMembershipStatus = OrganizationMembershipOut["status"];
 
+/** El estado con el que pinta el servidor, que no espera este listado. */
+const LISTADO_PENDIENTE = { data: undefined, isPending: true, isLoading: true, isError: false };
+
+/**
+ * El listado lo pide el marco, que se hidrata antes que la página: mientras una
+ * pantalla hidrata su HTML recibe lo mismo que vio el servidor (`useHidratado`).
+ */
 export function useOrganizations() {
-  return useQuery({
+  const hidratado = useHidratado();
+  const { data, isPending, isLoading, isError } = useQuery({
     queryKey: organizationKeys.all,
     queryFn: ({ signal }) => apiGet("/api/v1/organizations", { signal }),
     select: (organizations) => (Array.isArray(organizations) ? organizations : []),
     staleTime: 5 * 60_000,
   });
+  return hidratado ? { data, isPending, isLoading, isError } : LISTADO_PENDIENTE;
 }
 
 /**

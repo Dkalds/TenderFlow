@@ -20,7 +20,7 @@ import type { CosteDeContrato, ModificacionPublicada, ModificacionesDeLicitacion
 import { fuenteOrigen } from "@/lib/fuentes";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { urlHttp } from "@/lib/url-http";
-import { formatCurrency, formatDate, formatPercent } from "@/lib/utils";
+import { formatCurrency, formatFechaExpediente, formatPercent } from "@/lib/utils";
 
 /** Motivo de eForms (BT-200) en castellano; uno que no esté aquí se enseña con su código. */
 const MOTIVOS_EFORMS: Record<string, string> = {
@@ -114,7 +114,7 @@ function Modificacion({ m }: { m: ModificacionPublicada }) {
   const cabecera = [
     m.numero ? `Modificación ${m.numero}` : "Modificación",
     m.lote_numero ? `Lote ${m.lote_numero}` : null,
-    m.fecha_publicacion ? formatDate(m.fecha_publicacion) : "fecha no publicada",
+    m.fecha_publicacion ? formatFechaExpediente(m.fecha_publicacion) : "fecha no publicada",
   ]
     .filter(Boolean)
     .join(" · ");

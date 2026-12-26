@@ -45,6 +45,11 @@ servidor envuelve la vista cliente en `PrefetchServidor`. Referencias: `resumen`
    en el DOM, con los IDs duplicados. Lo que cambia tras hidratar va en un almacén
    leído con `useSyncExternalStore` (patrón: `web/src/lib/auth.tsx`; test:
    `web/src/lib/__tests__/auth-streaming.test.tsx`).
+6. **Lo que el navegador sabe y el servidor no, tras `useHidratado`**
+   (`web/src/hooks/use-hidratado.ts`): `localStorage` y las consultas que la página
+   comparte con el marco sin prefetchearlas. El marco se hidrata antes, así que el
+   dato puede estar ya en caché y el HTML no casa (error #418). Test:
+   `web/src/__tests__/hidratacion-con-dato-en-cache.test.tsx`.
 
 Una ruta nueva necesita su módulo `_lib/prefetch`, la página envuelta y su test de
 paridad. **En la página, no en el layout**: `loading.tsx` envuelve la página pero

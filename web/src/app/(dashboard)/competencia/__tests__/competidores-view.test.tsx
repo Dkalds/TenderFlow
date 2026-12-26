@@ -290,9 +290,9 @@ describe("Competidores — la vista contra el contrato", () => {
     renderVista();
 
     const tabla = await ranking();
-    fireEvent.change(screen.getByRole("combobox", { name: "Buscar empresa o NIF" }), {
-      target: { value: "beta" },
-    });
+    const buscador = screen.getByRole("combobox", { name: "Buscar empresa o NIF" });
+    expect(buscador.closest("[data-search-input]")).not.toBeNull(); // el que enfoca «/»
+    fireEvent.change(buscador, { target: { value: "beta" } });
 
     await waitFor(() =>
       expect(within(tabla).queryByRole("button", { name: "Acme Sistemas" })).not.toBeInTheDocument(),

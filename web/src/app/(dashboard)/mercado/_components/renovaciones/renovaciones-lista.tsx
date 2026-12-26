@@ -112,6 +112,7 @@ export function RenovacionesLista({
             <Search className="h-3.5 w-3.5 flex-none text-muted-foreground" aria-hidden="true" />
             <input
               type="search"
+              data-search-input
               value={empresaSearch}
               onChange={(e) => onEmpresaSearchChange(e.target.value)}
               placeholder="Empresa, órgano o título…"

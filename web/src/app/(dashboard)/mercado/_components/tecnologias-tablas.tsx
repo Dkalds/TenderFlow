@@ -40,6 +40,7 @@ export function TecnologiasTabla({
           aria-hidden="true"
         />
         <Input
+          data-search-input
           placeholder="Buscar tecnología…"
           aria-label="Buscar tecnología"
           value={filter}

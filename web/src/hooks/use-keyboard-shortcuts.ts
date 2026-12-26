@@ -82,12 +82,16 @@ export function useKeyboardShortcuts() {
           e.preventDefault();
           useUiStore.getState().toggleShortcutsHelp();
           return;
-        case "/":
+        case "/": {
           e.preventDefault();
-          document
-            .querySelector<HTMLInputElement>("[data-search-input] input, input[data-search-input]")
-            ?.focus();
+          const buscador = document.querySelector<HTMLInputElement>(
+            "[data-search-input] input, input[data-search-input]",
+          );
+          buscador?.focus();
+          // Sin buscador en la página, o con uno que no admite foco, la paleta.
+          if (!buscador || document.activeElement !== buscador) useUiStore.getState().setCommandOpen(true);
           return;
+        }
       }
 
       const shortcut = NUMBER_SHORTCUTS.find((item) => item.key === e.key);

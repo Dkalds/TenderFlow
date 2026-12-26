@@ -80,7 +80,7 @@ export function MaestroList({
         <div className="border-divider bg-background focus-within:border-ring focus-within:ring-ring flex h-8 flex-1 items-center gap-2 rounded-md border px-2.5 transition-colors focus-within:ring-1">
           <Search className="text-muted-foreground h-3.5 w-3.5 flex-none" aria-hidden="true" />
           <input
-            type="text"
+            data-search-input
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Nombre, alias o NIF"
