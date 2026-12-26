@@ -26,45 +26,15 @@ from __future__ import annotations
 
 import argparse
 import sys
-from dataclasses import replace
 from pathlib import Path
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
-from config.keywords import etiquetas_con_senal_firme  # noqa: E402
 from db.etiquetas_sap import candidatas_sap  # noqa: E402
 from db.upsert import Licitacion, upsert_licitaciones  # noqa: E402
-from scraper.filters import matches_technology  # noqa: E402
-from scraper.puerta_tecnologica import tiene_cpv_ti  # noqa: E402
-
-
-def _con(csv: str | None, nuevos: list[str]) -> str:
-    """El CSV con ``nuevos`` añadidos, ordenado como lo escribe la ingesta."""
-    return ",".join(sorted({v.strip() for v in (csv or "").split(",") if v.strip()} | set(nuevos)))
-
-
-def reetiquetada(lic: Licitacion) -> Licitacion | None:
-    """La fila con ``SAP``, o ``None`` si la regla de la ingesta no se la da."""
-    if not tiene_cpv_ti(lic.cpv):
-        return None
-    descripcion = lic.descripcion if lic.fuente == "ted" else None
-    _, coincidencias = matches_technology(lic.titulo, descripcion)
-    keywords = etiquetas_con_senal_firme(coincidencias, cpv_ti=True).get("SAP")
-    if not keywords:
-        return None
-    # Las columnas ML van a `None`, como en un conector: el upsert conserva las de
-    # la base, que `ml-scoring.yml` puede estar escribiendo a la vez.
-    return replace(
-        lic,
-        tecnologia=_con(lic.tecnologia, ["SAP"]),
-        raw_keywords=_con(lic.raw_keywords, list(keywords)),
-        ml_proba=None,
-        ml_tecnologias=None,
-        ml_proba_max=None,
-        ml_tech_principal=None,
-    )
+from scraper.reglas_guardadas import reetiquetada  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:

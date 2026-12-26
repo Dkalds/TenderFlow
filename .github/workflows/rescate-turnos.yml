@@ -43,7 +43,7 @@ jobs:
           pip install -r requirements.txt
 
       # Umbral en horas desde el último run, de cualquier evento y estado: dos
-      # horas más que el intervalo del cron de cada uno (4 h y 6 h), para no
+      # horas más que el intervalo del cron de cada uno (4, 6 y 24 h), para no
       # adelantarse a un turno que GitHub solo ha retrasado. Si aun así llega
       # tarde, corren dos pasadas seguidas: coste de runner, no de datos
       # (scheduler/rescate_turnos.py). Sin DATABASE_URL: solo habla con la API
@@ -64,4 +64,5 @@ jobs:
           APP_PROFILE: scraper
         run: >-
           python -m scheduler.rescate_turnos scrape-daily.yml=6 healthcheck.yml=8
+          reprocesos.yml=26
           ml-entrenar.yml:predictivos=792 ml-entrenar.yml:tecnologias=792

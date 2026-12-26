@@ -6,6 +6,11 @@ name: Operaciones manuales de datos
 # `purga-pscp.yml`, `backfill-empresas.yml` y `rescore-ml-proba.yml`), cada uno
 # con el mismo arranque; el porqué de cada operación sigue encima de su job.
 #
+# Las que se repetían al mejorar una regla corren solas desde el 2026-12-26 en
+# `reprocesos.yml` (docs/runbooks/reprocesos.md): los dos reprocesos, reetiquetar
+# SAP, empresas, criterio de precio, universo de negativos y reencolar documentos.
+# Aquí quedan para contar antes o para acotar los meses a mano.
+#
 # **Sin `schedule` a propósito**: todas se lanzan a mano y, salvo el histórico
 # y el rescore, sin `aplicar` solo cuentan lo que harían.
 #

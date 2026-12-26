@@ -131,6 +131,25 @@ def workflow_activo(repo: str, workflow: str, *, token: str) -> bool | None:
     return str(estado) == "active"
 
 
+def runs_sin_terminar(repo: str, workflow: str, *, token: str) -> int | None:
+    """Cuántos de los últimos 20 runs de ``workflow`` están en curso o en cola.
+
+    Cuenta todo lo que no es ``completed``: un run que espera su grupo de
+    ``concurrency`` está en ``pending``, no en ``queued``. ``None`` si no se
+    puede saber. Nunca lanza.
+    """
+    if not token or not _REPO_RE.fullmatch(repo) or not _WORKFLOW_RE.fullmatch(workflow):
+        log.warning("github_actions.runs_argumentos", repository=repo, workflow=workflow)
+        return None
+    try:
+        ruta = f"repos/{repo}/actions/workflows/{workflow}/runs?per_page=20"
+        runs = json.loads(_leer(ruta, token))["workflow_runs"]
+        return len([r for r in runs if r["status"] != "completed"])
+    except Exception as exc:
+        log.warning("github_actions.runs_failed", workflow=workflow, error=str(exc))
+        return None
+
+
 def dispatch_workflow(
     repo: str, workflow: str, *, ref: str, token: str, inputs: Mapping[str, str] | None = None
 ) -> bool:

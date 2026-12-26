@@ -1,0 +1,129 @@
+"""Registro de reprocesos y su workflow, sin BD (scheduler/reprocesos.py)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from scheduler import reprocesos
+
+_WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+
+
+def _doc(nombre: str) -> dict[Any, Any]:
+    doc: dict[Any, Any] = yaml.safe_load((_WORKFLOWS / nombre).read_text(encoding="utf-8"))
+    return doc
+
+
+@pytest.mark.parametrize("reproceso", reprocesos.REPROCESOS, ids=lambda r: r.nombre)
+def test_quien_cambia_una_regla_decide_si_sube_la_version(reproceso: reprocesos.Reproceso) -> None:
+    actual = reprocesos.huella_de(reproceso)
+    assert actual == reproceso.huella, (
+        f"Cambió la regla de «{reproceso.nombre}» ({', '.join(reproceso.regla)}).\n"
+        f'En scheduler/reprocesos.py, poné huella="{actual}". Si el cambio altera lo que '
+        f"se escribe, subí además version a {reproceso.version + 1}: el workflow nocturno "
+        "aplicará la regla nueva a lo ya guardado. Si no lo altera (un renombrado, por "
+        "ejemplo), dejá la versión."
+    )
+
+
+def _una_regla(x: int) -> int:
+    return x + 1
+
+
+def _la_misma_regla_comentada(x: int) -> int:
+    """Con docstring."""
+    # y con un comentario
+    return x + 1
+
+
+def _otra_regla(x: int) -> int:
+    return x + 2
+
+
+def test_la_huella_ignora_comentarios_y_ve_el_codigo() -> None:
+    def texto(nombre: str) -> str:
+        return reprocesos._texto_de(f"{__name__}:{nombre}").replace(nombre, "f")
+
+    assert texto("_una_regla") == texto("_la_misma_regla_comentada")
+    assert texto("_una_regla") != texto("_otra_regla")
+
+
+def test_los_reprocesos_no_repiten_nombre_y_se_estrenan_hechos() -> None:
+    nombres = [r.nombre for r in reprocesos.REPROCESOS]
+    assert len(nombres) == len(set(nombres))
+    assert all(r.hecha_al_estrenar <= r.version for r in reprocesos.REPROCESOS)
+
+
+def test_el_desplegable_del_workflow_ofrece_todos_los_reprocesos() -> None:
+    entradas = _doc("reprocesos.yml")[True]["workflow_dispatch"]["inputs"]
+    assert entradas["rehacer"]["options"] == ["", *(r.nombre for r in reprocesos.REPROCESOS)]
+
+
+def test_la_puerta_mira_todos_los_workflows_del_grupo_scrape() -> None:
+    """Uno que falte en la lista perdería su turno en cola cuando entre este."""
+
+    def grupos(nodo: Any) -> list[str]:
+        if isinstance(nodo, dict):
+            propio = nodo.get("concurrency")
+            grupo = propio.get("group", "") if isinstance(propio, dict) else propio or ""
+            return [str(grupo), *(g for v in nodo.values() for g in grupos(v))]
+        return []
+
+    del_grupo = {
+        f.name
+        for f in _WORKFLOWS.glob("*.yml")
+        if any(re.search(r"(?<![\w-])scrape(?![\w-])", g) for g in grupos(_doc(f.name)))
+    }
+    assert del_grupo - {"reprocesos.yml"} == set(reprocesos.WORKFLOWS_DE_INGESTA)
+
+    puerta = _doc("reprocesos.yml")["jobs"]["puerta"]
+    (bucle,) = re.findall(r"for wf in (.+?); do", puerta["steps"][0]["run"])
+    assert bucle.split() == list(reprocesos.WORKFLOWS_DE_INGESTA)
+
+
+def test_solo_entra_en_el_grupo_de_la_ingesta_despues_de_la_puerta() -> None:
+    doc = _doc("reprocesos.yml")
+    assert "concurrency" not in doc
+    assert "concurrency" not in doc["jobs"]["puerta"]
+    job = doc["jobs"]["reprocesos"]
+    assert job["needs"] == "puerta"
+    assert job["if"] == "needs.puerta.outputs.libre == 'true'"
+    assert job["concurrency"] == {"group": "scrape", "cancel-in-progress": False}
+
+
+def test_con_el_techo_entero_acaba_antes_de_la_pasada_siguiente() -> None:
+    (entrada,) = _doc("reprocesos.yml")[True]["schedule"]
+    minuto, hora = (int(x) for x in entrada["cron"].split()[:2])
+    assert minuto % 30 >= 5  # lejos del pico de carga de GitHub
+    inicio = hora * 60 + minuto
+    job = _doc("reprocesos.yml")["jobs"]["reprocesos"]
+    pasadas = [h * 60 + 23 for h in range(0, 24, 4)]
+    assert all((p - inicio) % 1440 > job["timeout-minutes"] for p in pasadas)
+    # El tope del paso deja margen sobre el presupuesto que recibe el módulo.
+    paso = next(s for s in job["steps"] if "scheduler.reprocesos" in str(s.get("run", "")))
+    presupuesto = int(re.search(r"--presupuesto (\d+)", paso["run"])[1])
+    assert presupuesto < paso["timeout-minutes"] * 60
+
+
+@pytest.mark.parametrize(
+    ("pendientes", "cede"),
+    [({}, False), ({"scrape-daily.yml": 1}, True), ({"rekey-placsp.yml": None}, True)],
+)
+def test_cede_si_hay_ingesta_o_no_se_puede_saber(
+    monkeypatch: pytest.MonkeyPatch, pendientes: dict[str, int | None], cede: bool
+) -> None:
+    monkeypatch.setattr(
+        reprocesos, "runs_sin_terminar", lambda _repo, wf, token: pendientes.get(wf, 0)
+    )
+    assert reprocesos.ingesta_a_la_espera() is cede
+
+
+def test_sumar_meses() -> None:
+    assert reprocesos._mes_mas("2025-12", 1) == "2026-01"
+    assert reprocesos._mes_mas("2026-01", -1) == "2025-12"
+    assert reprocesos._mes_mas("2026-03", -6) == "2025-09"

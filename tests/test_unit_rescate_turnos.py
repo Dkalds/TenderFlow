@@ -204,6 +204,11 @@ def test_el_paso_del_workflow_arranca_con_solo_el_entorno_que_declara(tmp_path: 
     assert resultado.returncode == 0, resultado.stderr[-2000:]
 
 
+def test_los_reprocesos_nocturnos_se_rescatan_si_pierden_su_turno() -> None:
+    umbrales = rescate_turnos._umbrales(_paso()["run"].split()[3:])
+    assert umbrales["reprocesos.yml"] == timedelta(hours=26)
+
+
 def test_un_dispatch_rechazado_deja_el_run_en_rojo() -> None:
     ok, relanzados = _rescatar({"scrape-daily.yml": _AHORA - timedelta(hours=8)}, despacha=False)
 

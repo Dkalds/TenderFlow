@@ -1,0 +1,152 @@
+name: Reprocesos nocturnos (reglas nuevas sobre datos guardados)
+
+# Cuando una regla o un lector mejora, su versión sube en
+# `scheduler/reprocesos.py` y este workflow la aplica a lo ya guardado, por
+# trozos, hasta terminar (docs/runbooks/reprocesos.md). Después relee un mes de
+# los que la cola de fallos tiene pendientes (docs/runbooks/dlq-replay.md).
+#
+# Se apaga con la variable de repo `REPROCESOS_ENABLED=false`.
+
+on:
+  schedule:
+    # Entre las pasadas de las 00:23 y las 04:23 de `scrape-daily.yml`, que en
+    # diciembre de 2026 duraron de 9 a 67 min. GitHub las arranca a veces horas
+    # tarde: la noche que coincidan, el job `puerta` cede el turno. Lejos del
+    # minuto 0, que es el pico de carga de GitHub.
+    - cron: "52 1 * * *"
+  workflow_dispatch:
+    inputs:
+      rehacer:
+        description: "Volver a pasar uno entero sin subir su versión (vacío = solo lo pendiente)"
+        type: choice
+        default: ""
+        options:
+          - ""
+          - criterio-precio
+          - universo-negativos
+          - reetiquetar-sap
+          - reencolar-documentos
+          - importe-tipo-pscp
+          - empresas
+          - reproceso-lotes
+          - reproceso-ted
+
+permissions:
+  contents: read
+  # Para saber si hay ingesta en curso o en cola.
+  actions: read
+
+jobs:
+  # Fuera del grupo `scrape` a propósito: en un grupo de concurrency solo espera
+  # uno, y el que llega reemplaza al que esperaba. Si este workflow entrara en el
+  # grupo con una pasada de ingesta en cola, la cancelaría. Los nombres son los
+  # de `WORKFLOWS_DE_INGESTA` (lo comprueba tests/test_unit_reprocesos.py).
+  puerta:
+    if: vars.REPROCESOS_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      libre: ${{ steps.mirar.outputs.libre }}
+    steps:
+      - name: Mirar si hay ingesta en curso o en cola
+        id: mirar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml rekey-placsp.yml; do
+            n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=20" \
+              --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            if [ "$n" != "0" ]; then
+              echo "::warning title=Turno cedido a la ingesta::$wf está en curso o en cola. Lo pendiente sigue la próxima noche; si lo lanzaste a mano, repetilo cuando termine."
+              echo "libre=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "libre=true" >> "$GITHUB_OUTPUT"
+
+  reprocesos:
+    needs: puerta
+    if: needs.puerta.outputs.libre == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: scrape
+      cancel-in-progress: false
+    # Preparación (~3) + generación (2 + 5) + preflight (3) + reprocesos (60) +
+    # el mes de la cola (65) = 138. Desde la 01:52 acaba antes de las 04:23.
+    timeout-minutes: 140
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      SCHEDULER_PLANE: actions
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      LOG_FORMAT: json
+
+    steps:
+      # Historia entera sin blobs: `scheduler.generacion_compatible` busca en
+      # ella el commit que trajo cada migración pendiente.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # Los tres pasos que siguen son los de `scrape-daily.yml` (ADR-041). Con un
+      # commit anterior las versiones son menores que las guardadas: no reprocesa.
+      - name: Elegir la generación compatible con la BD
+        id: generacion
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python -m scheduler.generacion_compatible --workflow .github/workflows/reprocesos.yml >> "$GITHUB_OUTPUT"
+
+      - name: Pasar al commit compatible
+        if: steps.generacion.outputs.cambia == 'true'
+        timeout-minutes: 5
+        env:
+          SHA: ${{ steps.generacion.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout --quiet --detach "$SHA"
+          pip install -r requirements.txt
+
+      - name: Preflight de schema
+        id: schema
+        timeout-minutes: 3
+        run: python -m db.schema_revision
+
+      # 50 min de trabajo; el resto es el margen del último trozo (un ZIP mensual).
+      - name: Reprocesar lo pendiente
+        timeout-minutes: 60
+        env:
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REHACER: ${{ inputs.rehacer }}
+        run: python -m scheduler.reprocesos --presupuesto 3000 --rehacer "$REHACER"
+
+      # Un mes por noche: releerlo entero tarda de 20 a 60 min. El intento se
+      # cuenta antes de empezar, así que un corte por tiempo también gasta uno.
+      - name: Releer un mes de la cola de fallos
+        if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
+        timeout-minutes: 65
+        env:
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m scheduler.dlq_retry

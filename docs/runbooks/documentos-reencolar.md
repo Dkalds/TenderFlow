@@ -1,8 +1,13 @@
 # Reencolar documentos cuyo formato ya se lee
 
 Cuándo: cada vez que `scraper/document_fetcher.py` aprende un formato (la
-última, 2026-12-25: Excel `.xlsx`). **Lo ejecuta el propietario contra producción**: cambia el estado
-de filas de producción (AGENTS.md §6).
+última, 2026-12-25: Excel `.xlsx`). Desde el 2026-12-26 es automático: quien
+añade el formato sube la versión de `reencolar-documentos` en
+`scheduler/reprocesos.py` (un test lo exige) y la pasada nocturna reencola los
+formatos, los fallos de pypdf y los rechazos del cortafuegos
+([reprocesos.md](reprocesos.md)). Lo de abajo sirve para contar antes o para no
+esperar a la noche; con `--aplicar` escribe en producción y lo lanza el
+propietario (AGENTS.md §6).
 
 ## Por qué hace falta
 
