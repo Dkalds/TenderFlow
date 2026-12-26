@@ -9,9 +9,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from db.connection import now_utc_iso
-from db.database import connect, get_table_columns
+from db.database import connect, connect_read, get_table_columns
 from db.fechas_ts import LIC_COLUMNAS_UPSERT, sombra, sombras_presentes, valores_lic
 from db.nucleo_tipado import COLUMNAS_SOMBRA, sombras_disponibles, valores_sombra
+from db.sql_fragments import UNIVERSO_NEGATIVOS_SEMBRADOS
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -61,8 +62,10 @@ def insertar_negativos(filas: Sequence[Sequence[object]]) -> tuple[int, int]:
     se escriben las sombras de ``v133`` y ``v159`` si existen: en
     ``licitaciones`` no las mantiene un trigger, y sin ellas la fila salta en el
     healthcheck (``licitaciones_sin_sombra_fecha``). ``raw_keywords`` y
-    ``tecnologia`` van a ``NULL``: un negativo no tiene tecnología. Una conexión
-    por fila: un fallo no deshace las anteriores.
+    ``tecnologia`` van a ``NULL``: un negativo no tiene tecnología. El universo
+    se declara: con ``NULL`` la fila contaría como licitación del radar
+    (``TECHNOLOGY_OBSERVED_SQL``). Si la ingesta la admite después, el upsert le
+    pone el suyo. Una conexión por fila: un fallo no deshace las anteriores.
     """
     if not filas:
         return 0, 0
@@ -74,7 +77,12 @@ def insertar_negativos(filas: Sequence[Sequence[object]]) -> tuple[int, int]:
     insertados = existentes = 0
     for fila in filas:
         data: dict[str, object] = dict(zip(_CAMPOS_NEGATIVO, fila, strict=True))
-        data.update(fecha_extraccion=ahora, primera_extraccion=ahora, raw_keywords=None)
+        data.update(
+            fecha_extraccion=ahora,
+            primera_extraccion=ahora,
+            raw_keywords=None,
+            analysis_universe=UNIVERSO_NEGATIVOS_SEMBRADOS,
+        )
         if "tecnologia" in columnas:
             data["tecnologia"] = None
         valores = {k: v for k, v in data.items() if k in columnas}
@@ -94,6 +102,46 @@ def insertar_negativos(filas: Sequence[Sequence[object]]) -> tuple[int, int]:
             else:
                 existentes += 1
     return insertados, existentes
+
+
+#: Huella de lo que :func:`insertar_negativos` escribió antes de declarar el
+#: universo. El legado real de PLACSP trae siempre ``raw_keywords``: era la
+#: condición para entrar.
+_NEGATIVO_SIN_UNIVERSO_SQL = (
+    "analysis_universe IS NULL AND fuente = 'placsp' "
+    "AND raw_keywords IS NULL AND tecnologia IS NULL AND inclusion_reason IS NULL"
+)
+
+
+def declarar_universo_negativos(*, escribir: bool) -> tuple[int, int]:
+    """Pone su universo a los negativos ya sembrados; ``(licitaciones, predicciones)``.
+
+    Borra además sus filas de ``predicciones_baja``: fuera de la población del
+    batch nadie las refrescaría. Con ``escribir=False`` solo cuenta. Idempotente.
+    """
+    if not escribir:
+        with connect_read() as c:
+            fila = c.execute(
+                "SELECT (SELECT COUNT(*) FROM licitaciones "
+                f"WHERE {_NEGATIVO_SIN_UNIVERSO_SQL}), "
+                "(SELECT COUNT(*) FROM predicciones_baja WHERE licitacion_id IN "
+                f"(SELECT id_externo FROM licitaciones WHERE {_NEGATIVO_SIN_UNIVERSO_SQL}))"
+            ).fetchone()
+        return int(fila[0]), int(fila[1])
+    with connect() as c:
+        c.execute("SET LOCAL lock_timeout = '5s'")
+        ids = [
+            str(f[0])
+            for f in c.execute(
+                f"UPDATE licitaciones SET analysis_universe = %s WHERE {_NEGATIVO_SIN_UNIVERSO_SQL} "
+                "RETURNING id_externo",
+                (UNIVERSO_NEGATIVOS_SEMBRADOS,),
+            ).fetchall()
+        ]
+        borradas = c.execute(
+            "DELETE FROM predicciones_baja WHERE licitacion_id = ANY(%s)", (ids,)
+        ).rowcount
+    return len(ids), borradas
 
 
 def borrar_semilla_dev() -> None:
