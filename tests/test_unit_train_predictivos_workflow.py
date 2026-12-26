@@ -68,6 +68,18 @@ def test_sube_con_clobber_y_verifica_nombre_a_nombre() -> None:
     assert 'grep -Fqx "$nombre"' in script
 
 
+def test_alert_min_level_solo_se_exporta_si_la_variable_existe() -> None:
+    step = _step("Exportar overrides de repositorio definidos")
+
+    assert step["env"]["IN_ALERT_MIN_LEVEL"] == "${{ vars.ALERT_MIN_LEVEL }}"
+    assert 'if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then' in step["run"]
+    assert 'echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"' in step["run"]
+    assert "ALERT_MIN_LEVEL" not in _step("Retrain predictive models")["env"]
+    for paso in _steps():
+        for valor in (paso.get("env") or {}).values():
+            assert "||" not in str(valor)
+
+
 def test_las_versiones_se_revisan_despues_de_publicar() -> None:
     """Antes de la subida, activar dejaría servida una versión que nadie encuentra."""
     nombres = [step.get("name") for step in _steps()]
@@ -89,15 +101,3 @@ def test_la_activacion_automatica_se_apaga_con_una_variable_de_repositorio() -> 
         assert (
             'echo "ML_PRED_AUTO_ACTIVATE=$IN_ML_PRED_AUTO_ACTIVATE" >> "$GITHUB_ENV"' in paso["run"]
         )
-
-
-def test_alert_min_level_solo_se_exporta_si_la_variable_existe() -> None:
-    step = _step("Exportar overrides de repositorio definidos")
-
-    assert step["env"]["IN_ALERT_MIN_LEVEL"] == "${{ vars.ALERT_MIN_LEVEL }}"
-    assert 'if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then' in step["run"]
-    assert 'echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"' in step["run"]
-    assert "ALERT_MIN_LEVEL" not in _step("Retrain predictive models")["env"]
-    for paso in _steps():
-        for valor in (paso.get("env") or {}).values():
-            assert "||" not in str(valor)
