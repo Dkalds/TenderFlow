@@ -35,18 +35,21 @@ export interface UserRow {
   oauth_provider: string | null;
   /** Sus datos personales ya se borraron: no queda correo ni nombre. */
   anonimizada: boolean;
+  /** Por qué no se le escribe: su dirección rebotó o marcó un correo como no deseado. */
+  correo_suspendido: "rebote" | "queja" | null;
 }
 
 /** El máximo que sirve `GET /admin/users` (`MAX_PAGE_LIMIT`). */
 export const LIMITE_USUARIOS = 500;
 
 /** Lo que la API entiende en `POST /admin/users/{id}/deactivate`. */
-export type AccionAcceso = "deactivate" | "reactivate" | "anonymize";
+export type AccionAcceso = "deactivate" | "reactivate" | "anonymize" | "restore_email";
 
 const HECHO: Record<AccionAcceso, string> = {
   deactivate: "Usuario desactivado: sus sesiones y sus claves de API quedan revocadas",
   reactivate: "Usuario reactivado",
   anonymize: "Cuenta anonimizada: sus datos personales se han borrado",
+  restore_email: "Se le vuelve a escribir. Sus avisos los reactiva esa persona desde Mi Watchlist",
 };
 
 async function cargarUsuarios(): Promise<AdminUserOut[]> {
@@ -87,6 +90,7 @@ export function useAdminUsers() {
         created_at: u.created_at ?? null,
         oauth_provider: u.oauth_provider ?? null,
         anonimizada: !!u.deactivated_at && !u.email,
+        correo_suspendido: u.correo_suspendido ?? null,
       })),
     [usersData],
   );

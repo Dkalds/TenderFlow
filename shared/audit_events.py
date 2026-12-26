@@ -99,6 +99,13 @@ SOLICITUD_ACCESO_ESTADO: Final = "solicitud_acceso.estado"
 ACCESS_GRANT_GRANTED: Final = "access_grant.granted"
 ACCESS_GRANT_REVOKED: Final = "access_grant.revoked"
 
+# ── email.* — la lista de supresión del correo ─────────────────────────────
+#: Un rebote permanente o una queja paró el correo a una dirección. Actor
+#: ``auto:correo_<proveedor>``; ``resource="user:<id>"`` si es de una cuenta, y
+#: nunca la dirección. ``suppression_lifted`` es la vuelta atrás desde Ops.
+EMAIL_SUPPRESSED: Final = "email.suppressed"
+EMAIL_SUPPRESSION_LIFTED: Final = "email.suppression_lifted"
+
 # ── webhook.* ──────────────────────────────────────────────────────────────
 WEBHOOK_CREATED: Final = "webhook.created"
 WEBHOOK_UPDATED: Final = "webhook.updated"
@@ -185,6 +192,7 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
     "gdpr": frozenset({GDPR_EXPORT, GDPR_DELETE}),
     "user": frozenset({USER_ADMIN_CHANGED, USER_DEACTIVATE, USER_REACTIVATE, USER_ANONYMIZE}),
     "acceso": frozenset({SOLICITUD_ACCESO_ESTADO, ACCESS_GRANT_GRANTED, ACCESS_GRANT_REVOKED}),
+    "email": frozenset({EMAIL_SUPPRESSED, EMAIL_SUPPRESSION_LIFTED}),
     "webhook": frozenset(
         {
             WEBHOOK_CREATED,

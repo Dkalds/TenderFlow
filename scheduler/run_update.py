@@ -97,6 +97,7 @@ def main() -> int:
         p.error("--solo-cpv solo se usa con --backfill")
 
     import db.connection
+    import db.email_supresion
     import db.job_locks  # noqa: F401
     import shared.outbound_http
     from observability import mailer

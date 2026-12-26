@@ -80,6 +80,10 @@ TIPO_PUNTUACIONES_ACTA = "puntuaciones_acta"
 #: Extracción, fragmentos y embeddings de UN adjunto que su organización marcó
 #: indexable (ADR-040). Lo encola ``services.pursuit_attachments.marcar_indexable``.
 TIPO_INDEXADO_ADJUNTO = "indexado_adjunto"
+#: Revisión de UNA solicitud de acceso con la regla del correo corporativo
+#: (``services.concesion_automatica``). La encola el formulario público después
+#: de responder; el payload lleva solo el id, nunca la dirección.
+TIPO_SOLICITUD_ACCESO = "solicitud_acceso"
 
 
 @dataclass(frozen=True)
@@ -147,6 +151,12 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         # `services.pursuit_attachments._encolar_indexado`).
         clave_dedupe=None,
         descripcion="Indexa un adjunto propio que su organización marcó indexable.",
+    ),
+    TIPO_SOLICITUD_ACCESO: TipoJob(
+        nombre=TIPO_SOLICITUD_ACCESO,
+        handler="scheduler.worker:ejecutar_solicitud_acceso",
+        clave_dedupe="solicitud_id",
+        descripcion="Concede sola la solicitud de acceso de un correo corporativo.",
     ),
 }
 

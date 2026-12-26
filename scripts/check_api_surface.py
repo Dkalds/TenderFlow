@@ -226,6 +226,13 @@ NUEVAS: dict[str, str] = {
         "de ofrecer la subida si el entorno tiene almacén, el tope y la lista blanca, "
         "sin llevar su propia copia de las constantes del servidor."
     ),
+    "POST /api/v1/webhooks/email/{proveedor}": (
+        "Se miró POST /webhooks y sus hijas, que gestionan suscripciones de SALIDA con "
+        "sesión; POST /security/leaked-key, el único webhook entrante, que revoca claves de "
+        "API con su propia firma; y POST /publico/alertas/baja, que da de baja a quien abre "
+        "su enlace. Ninguna recibe del proveedor de correo que una dirección rebotó o se "
+        "quejó, y sin eso se le seguía escribiendo (runbook correo-transaccional §5)."
+    ),
     "POST /api/v1/telemetria/eventos": (
         "Se miró POST /feedback, que guarda texto libre de una persona en BD (lo "
         "contrario de esto), GET /metrics, que solo lee, y los pageviews de Vercel, que "

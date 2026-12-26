@@ -22,6 +22,8 @@ __all__ = [
     "DOMINIOS_DE_CORREO_PUBLICO",
     "AccessGrantKind",
     "ConcesionInvalida",
+    "dominio_abierto",
+    "servidor_abierto",
     "validar_concesion",
 ]
 
@@ -73,6 +75,101 @@ DOMINIOS_DE_CORREO_PUBLICO: Final[frozenset[str]] = frozenset(
         "ono.com",
     }
 )
+
+
+#: Más correo público. No va en la lista de arriba porque esta no prohíbe nada a
+#: un administrador: solo deja la solicitud en la cola en vez de concederla sola
+#: (RFC 2026-12-26).
+_OTRO_CORREO_PUBLICO: Final[frozenset[str]] = frozenset(
+    {
+        "ymail.com",
+        "rocketmail.com",
+        "mac.com",
+        "pm.me",
+        "tuta.com",
+        "tuta.io",
+        "tutanota.com",
+        "fastmail.com",
+        "hushmail.com",
+        "gmx.net",
+        "gmx.de",
+        "web.de",
+        "mail.ru",
+        "yandex.ru",
+        "qq.com",
+        "163.com",
+        "terra.es",
+        "ya.com",
+        "wanadoo.es",
+        "jazztel.es",
+        "vodafone.es",
+        "euskaltel.net",
+        "telecable.es",
+    }
+)
+
+#: Servidores de correo (MX) de los proveedores públicos. Recogen sus dominios
+#: de país (hotmail.fr, yahoo.co.uk) sin listarlos uno a uno. Van aparte de los
+#: dominios porque no son lo mismo: el correo de **empresa** de Microsoft está en
+#: ``*.mail.protection.outlook.com`` y el de Google en ``aspmx.l.google.com``.
+_SERVIDORES_PUBLICOS: Final[frozenset[str]] = frozenset(
+    {
+        "gmail-smtp-in.l.google.com",
+        "olc.protection.outlook.com",
+        "yahoodns.net",
+        "mail.icloud.com",
+    }
+)
+
+#: Buzones desechables; valen como dominio y como servidor.
+#:
+#: shortcut: lista a mano de los más usados, sin seguir a los que nacen cada
+#: semana. Cambiarla por una mantenida si se cuela uno: hoy lo acotan los topes
+#: diarios y se ve en Ops.
+_DESECHABLES: Final[frozenset[str]] = frozenset(
+    {
+        "mailinator.com",
+        "guerrillamail.com",
+        "sharklasers.com",
+        "10minutemail.com",
+        "temp-mail.org",
+        "tempmail.com",
+        "yopmail.com",
+        "maildrop.cc",
+        "trashmail.com",
+        "getnada.com",
+        "dispostable.com",
+        "mailnesia.com",
+        "mohmal.com",
+        "moakt.com",
+        "throwawaymail.com",
+        "mail.tm",
+        "emailondeck.com",
+        "fakeinbox.com",
+        "spamgourmet.com",
+        "mailcatch.com",
+    }
+)
+
+
+def dominio_abierto(dominio: str) -> bool:
+    """¿Puede cualquiera hacerse un buzón en ``dominio``? Correo público o desechable.
+
+    Cuentan los subdominios: ``x.yopmail.com`` es tan desechable como su padre.
+    """
+    return not _con_sus_padres(dominio).isdisjoint(
+        DOMINIOS_DE_CORREO_PUBLICO | _OTRO_CORREO_PUBLICO | _DESECHABLES
+    )
+
+
+def servidor_abierto(servidor: str) -> bool:
+    """Lo mismo mirando el servidor MX al que el dominio manda su correo."""
+    return not _con_sus_padres(servidor).isdisjoint(_SERVIDORES_PUBLICOS | _DESECHABLES)
+
+
+def _con_sus_padres(nombre: str) -> set[str]:
+    etiquetas = nombre.strip().rstrip(".").lower().split(".")
+    return {".".join(etiquetas[i:]) for i in range(len(etiquetas))}
 
 
 def validar_concesion(kind: AccessGrantKind, value: str) -> None:

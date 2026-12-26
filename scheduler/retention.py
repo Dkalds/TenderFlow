@@ -69,6 +69,9 @@ COLUMNA_FECHA: dict[str, str] = {
     # Por fecha de caducidad y no de creación: una invitación vive hasta que
     # caduca y solo entonces empieza a contar el plazo.
     "organization_invitations": "expires_at",
+    # Por el último rebote o queja, no por el primero.
+    "email_supresiones": "updated_at",
+    "email_eventos": "created_at",
     "domain_events": "created_at",
     # Por la fecha en que el job terminó, no por la de encolado.
     "jobs": "updated_at",
@@ -194,6 +197,18 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "RETENTION_ORG_INVITATIONS_DAYS",
         "Invitaciones a una organización, desde que **caducan**. Guardan el correo de "
         "quien aún puede no tener cuenta; el hecho de la invitación queda en el audit log.",
+    ),
+    ReglaRetencion(
+        "email_supresiones",
+        "RETENTION_EMAIL_SUPRESIONES_DAYS",
+        "Direcciones a las que no se escribe porque rebotaron o se quejaron, como hash. "
+        "Al caducar se vuelve a probar.",
+    ),
+    ReglaRetencion(
+        "email_eventos",
+        "RETENTION_EMAIL_EVENTOS_DAYS",
+        "Envíos, rebotes y quejas del correo, sin dirección. Hacen idempotente el "
+        "webhook del proveedor y dan la tasa de rebote.",
     ),
     ReglaRetencion(
         "domain_events",
@@ -345,6 +360,8 @@ def run_retention(
             ("csp_violations", _plazo("csp_violations")),
             ("asistente_feedback", _plazo("asistente_feedback")),
             ("organization_invitations", _plazo("organization_invitations")),
+            ("email_supresiones", _plazo("email_supresiones")),
+            ("email_eventos", _plazo("email_eventos")),
             ("domain_events", _plazo("domain_events")),
             ("jobs", _plazo("jobs")),
         )

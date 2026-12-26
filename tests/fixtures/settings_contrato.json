@@ -1,5 +1,29 @@
 {
   "campos": {
+    "ACCESO_AUTO_CONCEDER": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
+    "ACCESO_AUTO_MAX_DIARIAS": {
+      "alias": "None",
+      "default": "10",
+      "default_factory": "None",
+      "metadata": "[Ge(ge=0)]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "ACCESO_AUTO_MAX_POR_DOMINIO": {
+      "alias": "None",
+      "default": "3",
+      "default_factory": "None",
+      "metadata": "[Ge(ge=0)]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "ALERT_EMAIL_TO": {
       "alias": "None",
       "default": "''",
@@ -478,6 +502,14 @@
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'str'>",
+      "validation_alias": "None"
+    },
+    "EMAIL_WEBHOOK_SECRET": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
       "validation_alias": "None"
     },
     "EMBEDDINGS_ONNX_DIR": {
@@ -1433,6 +1465,22 @@
       "validation_alias": "None"
     },
     "RETENTION_DOMAIN_EVENTS_DAYS": {
+      "alias": "None",
+      "default": "365",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "RETENTION_EMAIL_EVENTOS_DAYS": {
+      "alias": "None",
+      "default": "30",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "RETENTION_EMAIL_SUPRESIONES_DAYS": {
       "alias": "None",
       "default": "365",
       "default_factory": "None",

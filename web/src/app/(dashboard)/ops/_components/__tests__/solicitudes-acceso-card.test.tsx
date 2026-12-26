@@ -281,6 +281,14 @@ describe("SolicitudesAccesoCard", () => {
       expect(screen.getByText(/Concedido por autor no registrado · revocado el /)).toBeInTheDocument();
     });
 
+    it("distingue lo que concedió la regla automática de lo que concedió una persona", async () => {
+      concesiones.push({ ...viva, granted_by: null, granted_by_name: null, granted_by_rule: "auto:correo_corporativo" });
+      renderCard();
+
+      expect(await screen.findByText(/Concedido por la regla automática el /)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Revocar acceso de alguien-1@empresa.es" })).toBeInTheDocument();
+    });
+
     it("lista las revocadas aparte y no les ofrece «Revocar»", async () => {
       concesiones.push(viva, revocada);
       renderCard();

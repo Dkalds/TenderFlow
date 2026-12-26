@@ -398,10 +398,15 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** una persona sin cuenta, y quien administra los accesos. **Dónde:**
   la portada, el panel de solicitudes y `/login`.
-- Pide acceso desde la portada; la operadora lo concede desde el panel y a la
-  persona le llega un correo con el enlace para crearse la cuenta.
+- Pide acceso desde la portada. Con un correo de empresa se le concede solo a
+  esa dirección, sin esperar a nadie; con uno público (Gmail…) lo concede la
+  operadora desde el panel. En los dos casos le llega un correo con el enlace
+  para crearse la cuenta, y la operadora ve quién concedió —ella o la regla— y
+  lo puede revocar.
 - Se da de alta con ese correo y la contraseña que elige; hasta que no pulsa
-  el enlace de activación que le llega, la contraseña no le deja entrar.
+  el enlace de activación que le llega, la contraseña no le deja entrar. Si el
+  acceso se concedió solo, la contraseña la elige desde un enlace que llega a su
+  buzón.
 - Sin el acceso concedido, el alta lo dice y no crea nada. Si se revoca, deja
   de poder entrar con su contraseña (también con Google).
 
@@ -621,7 +626,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-28** Acotar Licitaciones y el tablero por etiqueta, responsable y plazo | [test_escenario_ficha_y_filtros.py](../tests/test_escenario_ficha_y_filtros.py) | [recorrido-etiquetas-y-plazos.spec.ts](../web/e2e/recorrido-etiquetas-y-plazos.spec.ts) | [use-etiqueta-listado.test.tsx](../web/src/app/(dashboard)/detalle/__tests__/use-etiqueta-listado.test.tsx)<br>[tablero-view.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/tablero-view.test.tsx) |
 | **CU-29** Enterarme de lo que me concierne desde la campana | [test_escenario_campana.py](../tests/test_escenario_campana.py) | [recorrido-campana.spec.ts](../web/e2e/recorrido-campana.spec.ts) | [use-mi-watchlist.test.tsx](../web/src/app/(dashboard)/mi-watchlist/_hooks/__tests__/use-mi-watchlist.test.tsx)<br>[notification-bell.test.tsx](../web/src/components/__tests__/notification-bell.test.tsx)<br>[ver-todas-sheet.test.tsx](../web/src/components/campana/__tests__/ver-todas-sheet.test.tsx) |
 | **CU-30** Tener al día la documentación acreditativa | [test_escenario_documentacion.py](../tests/test_escenario_documentacion.py) | — | [test_unit_referencias_sugeridas.py](../tests/test_unit_referencias_sugeridas.py)<br>[page.test.tsx](../web/src/app/(dashboard)/equipo/__tests__/page.test.tsx)<br>[organizacion-documentacion.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-documentacion.test.tsx)<br>[organizacion-referencias-sugeridas.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-referencias-sugeridas.test.tsx) |
-| **CU-31** Pedir acceso, recibirlo y crearme la cuenta | [test_escenario_alta_tras_concesion.py](../tests/test_escenario_alta_tras_concesion.py) | — | — |
+| **CU-31** Pedir acceso, recibirlo y crearme la cuenta | [test_escenario_acceso_automatico.py](../tests/test_escenario_acceso_automatico.py)<br>[test_escenario_alta_tras_concesion.py](../tests/test_escenario_alta_tras_concesion.py) | — | — |
 | **CU-32** Revisar y exportar lo que cambió en la organización | [test_escenario_adjuntos.py](../tests/test_escenario_adjuntos.py)<br>[test_escenario_gobierno_organizacion.py](../tests/test_escenario_gobierno_organizacion.py) | — | [auditoria-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/auditoria-organizacion-card.test.tsx) |
 | **CU-33** Mantener la integración del equipo por webhook | [test_escenario_webhooks.py](../tests/test_escenario_webhooks.py) (x2) | — | [webhook-row.test.tsx](../web/src/app/(dashboard)/ops/_components/webhooks/__tests__/webhook-row.test.tsx) |
 | **CU-34** Arrancar por lo que da valor | — | [recorrido-primeros-pasos.spec.ts](../web/e2e/recorrido-primeros-pasos.spec.ts) | [primeros-pasos.test.tsx](../web/src/app/(dashboard)/resumen/_components/__tests__/primeros-pasos.test.tsx) |

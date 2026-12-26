@@ -25,6 +25,7 @@ from services.jobs import (
     TIPO_INDEXADO_ADJUNTO,
     TIPO_PASO_PIPELINE,
     TIPO_PUNTUACIONES_ACTA,
+    TIPO_SOLICITUD_ACCESO,
     TIPOS_A_DEMANDA,
     TIPOS_PROGRAMADOS,
     Job,
@@ -151,7 +152,9 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
     # escribe un evento que alguien espera ya pide una pasada sin esperar al
     # cierre de la siguiente ingesta. Y la lectura del acta de la mesa, que el
     # cierre de la pasada encola por expediente y consume la misma cola. Y el
-    # indexado de un adjunto que su organización permitió citar (ADR-040).
+    # indexado de un adjunto que su organización permitió citar (ADR-040). Y la
+    # revisión de una solicitud de acceso, que encola el formulario público
+    # (RFC 2026-12-26-conceder-acceso-automatico).
     assert set(TIPOS_A_DEMANDA) == {
         TIPO_FICHA_PLIEGO,
         TIPO_EMBEDDINGS_EXPEDIENTE,
@@ -159,6 +162,7 @@ def test_los_tipos_a_demanda_son_los_declarados() -> None:
         TIPO_DESPACHO_EVENTOS,
         TIPO_PUNTUACIONES_ACTA,
         TIPO_INDEXADO_ADJUNTO,
+        TIPO_SOLICITUD_ACCESO,
     }
 
 

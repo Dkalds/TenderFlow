@@ -391,11 +391,14 @@ def registrar_evento(
     *,
     event_type: str,
     user_id: int | None,
+    actor: str = "",
     resource: str | None = None,
     detail: _Detalle = "",
     outcome: str = "success",
 ) -> None:
     """Escribe un evento de auditoría **en la transacción de quien llama**.
+
+    ``actor`` solo hace falta cuando no actúa una persona (p. ej. una regla).
 
     Para las operaciones cuya auditoría es condición de la operación (ADR-039:
     conceder y revocar acceso). A diferencia de :func:`log_event`, no se traga
@@ -405,7 +408,7 @@ def registrar_evento(
     """
     _escribir(
         connection,
-        _actor("", user_id),
+        _actor(actor, user_id),
         "-",
         event_type,
         _detalle(event_type, outcome, None, resource, detail),

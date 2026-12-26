@@ -346,6 +346,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _IDE,
         "Tokens de verificación del correo en el alta (v154): credencial.",
     ),
+    (
+        "email_supresiones",
+        _O,
+        _IDE,
+        "Direcciones con rebote o queja (hash): dato personal seudonimizado.",
+    ),
+    ("email_eventos", _O, _IDE, "Envíos, rebotes y quejas del correo, para idempotencia y tasa."),
     ("rate_limits", _O, _IDE, "Contadores del limitador de tasa (claves de cliente)."),
     ("sessions", _O, _IDE, "Sesiones de usuario (hash del token): credencial."),
     ("totp_recovery_codes", _O, _IDE, "Códigos de recuperación TOTP: credencial."),

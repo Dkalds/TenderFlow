@@ -5,13 +5,16 @@ modo cerrado responde siempre lo mismo y deja aquí, en segundo plano, todo lo
 que depende de si la cuenta existe: crearla o reemplazarla sin verificar, y
 mandar el correo que toca.
 
-Dos correos:
+Tres correos:
 
 - **Verificar**: a una cuenta nueva o aún sin verificar. Lleva el enlace a
   ``/verificar-correo#token=…`` (24 h, un uso).
 - **Ya tienes cuenta**: a una cuenta verificada. No cambia nada; lleva un enlace
   de restablecer contraseña (el de RFC 243, 30 min), que para quien entró solo
   por Google sirve para crear su primera contraseña.
+
+A quien concedió el acceso una regla no le llega el primero sino el de elegir su
+primera contraseña (:func:`process_registration`).
 
 El token va en el fragmento de la URL, como el del reset: el navegador no lo
 manda al servidor ni lo deja en un ``Referer``, y el redactor de
@@ -25,6 +28,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
+from db.access_grants import concedido_por_regla
 from db.audit import log_event
 from db.email_verification import register_unverified
 from db.password_reset import create_reset_token_for_user
@@ -39,7 +43,7 @@ from services.email_html import (
     SECUNDARIO,
     abrir_documento,
 )
-from services.password_reset import token_hash
+from services.password_reset import enviar_enlace_primera_contrasena, token_hash
 from shared.audit_events import AUTH_SIGNUP_REQUESTED
 from shared.auth_core import hash_password
 
@@ -111,6 +115,9 @@ def send_verification_email(email: str, token: str) -> bool:
         texto=texto,
         html=_documento(parrafos, _boton(enlace, "Activar mi cuenta"), pie),
         tags=("verificacion-alta",),
+        # Pulsar este enlace es la forma de salir de la lista de supresión: si
+        # la lista lo cortara, un buzón arreglado no podría demostrarlo nunca.
+        supresion="nada",
     )
     _registrar_envio("email_verification_email", email, enviado)
     return enviado
@@ -138,6 +145,7 @@ def send_existing_account_email(email: str, reset_token: str) -> bool:
         texto=texto,
         html=_documento(parrafos, _boton(enlace, "Elegir contraseña"), pie),
         tags=("verificacion-alta",),
+        supresion="rebote",
     )
     _registrar_envio("email_verification_existing_email", email, enviado)
     return enviado
@@ -162,13 +170,20 @@ def process_registration(email: str, password: str, display_name: str | None) ->
     cuesta lo mismo en todas las ramas, pero hacerlo en línea alargaría la
     respuesta sin necesidad.
 
+    **Si el acceso lo concedió una regla, la contraseña de este formulario no
+    vale** (RFC 2026-12-26): el correo lleva el enlace para elegirla. Nadie ha
+    mirado quién lo pidió, y cualquiera puede haber mandado la solicitud y esta
+    alta con la dirección de otro; con el enlace de activación, al pulsarlo el
+    titular activaría una cuenta cuya contraseña conoce un tercero.
+
     **Nunca lanza.** La respuesta ya salió y no hay a quién devolver el error.
     """
     try:
+        por_regla = concedido_por_regla(email)
         raw, digest, expires_at = issue_verification_token()
         estado, user_id = register_unverified(
             email=email,
-            password_hash=hash_password(password),
+            password_hash=None if por_regla else hash_password(password),
             display_name=display_name,
             token_hash=digest,
             expires_at=expires_at,
@@ -181,7 +196,10 @@ def process_registration(email: str, password: str, display_name: str | None) ->
         )
         log.info("register_closed_processed", estado=estado, user_id=user_id)
         if estado in ("created", "replaced"):
-            send_verification_email(email, raw)
+            if por_regla and user_id is not None:
+                enviar_enlace_primera_contrasena(user_id, email)
+            else:
+                send_verification_email(email, raw)
         elif estado == "verified" and user_id is not None:
             reset_raw = secrets.token_urlsafe(32)
             reset_expires = (datetime.now(UTC) + timedelta(minutes=_RESET_TTL_MINUTOS)).isoformat()

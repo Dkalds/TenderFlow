@@ -39,6 +39,10 @@ class CorreoSettings(EntornoSettings):
     # Clave del ESP (Resend: API key; Postmark: Server API token). Solo se usa
     # con esos backends; observability/logging.py redacta su valor en los logs.
     EMAIL_API_KEY: SecretStr = SecretStr("")
+    # Autentica los webhooks de rebote y queja (`/webhooks/email/{proveedor}`):
+    # `whsec_…` con Resend, `usuario:contraseña` con Postmark. Vacío, la ruta
+    # contesta 404. No hace falta con `smtp`, que no tiene webhook.
+    EMAIL_WEBHOOK_SECRET: SecretStr = SecretStr("")
     # Reply-To opcional para todo el correo (p. ej. un buzón de soporte).
     EMAIL_REPLY_TO: str = ""
 

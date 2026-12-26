@@ -133,6 +133,7 @@ def send_password_reset_email(
         subject=asunto,
         texto=text,
         html=html_body,
+        supresion="rebote",
     )
     domain = email.rpartition("@")[2] or "desconocido"
     if sent:
@@ -183,6 +184,8 @@ def send_password_changed_email(email: str) -> bool:
         texto=texto,
         html=html_body,
         tags=("contrasena-cambiada",),
+        # Aviso de seguridad: una queja no puede ocultarle que le cambiaron la clave.
+        supresion="rebote",
     )
     domain = email.rpartition("@")[2] or "desconocido"
     if enviado:

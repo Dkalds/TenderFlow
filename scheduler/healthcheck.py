@@ -546,6 +546,46 @@ def _incorporar_cola_jobs(
     checks.append({"name": "jobs_cola_a_demanda_al_dia", "ok": not total})
 
 
+#: Tasa de rebotes permanentes y quejas en 24 h que avisa. Es el umbral con el
+#: que un ESP empieza a revisar la cuenta (Postmark la suspende por encima).
+CORREO_TASA_MAX = 0.02
+#: Y cuántos hacen falta para mirarla: con decenas de correos al día, un solo
+#: rebote ya pasa del 2 % y no dice nada de la reputación del remitente.
+CORREO_MIN_INCIDENCIAS = 3
+
+
+def _incorporar_rebotes_de_correo(
+    checks: list[dict[str, object]],
+    warnings: list[str],
+    info: dict[str, object],
+) -> None:
+    """Avisa si rebota o se queja demasiada gente (``email_eventos``, v215).
+
+    Se mide en la base y no con ``email_bounces_total``: los resúmenes salen de
+    jobs de GitHub Actions, cuyo proceso muere sin que Prometheus lo vea.
+    """
+    from db.email_supresion import recuento_de_eventos
+
+    try:
+        n = recuento_de_eventos(24)
+    except Exception as exc:
+        info["correo_rebotes_error"] = str(exc)[:200]
+        warnings.append("correo_rebotes_no_medido")
+        checks.append({"name": "correo_rebotes_bajo_umbral", "ok": True})
+        return
+    malos = n.get("rebote", 0) + n.get("queja", 0)
+    # `max`: un rebote que llega hoy de un envío de ayer no puede dar más del 100 %.
+    tasa = malos / max(n.get("enviado", 0), malos, 1)
+    alta = malos >= CORREO_MIN_INCIDENCIAS and tasa > CORREO_TASA_MAX
+    if alta:
+        warnings.append("correo_rebotes_altos")
+        info["correo_rebotes"] = (
+            f"{n.get('rebote', 0)} rebotes y {n.get('queja', 0)} quejas "
+            f"sobre {n.get('enviado', 0)} envíos en 24 h"
+        )
+    checks.append({"name": "correo_rebotes_bajo_umbral", "ok": not alta})
+
+
 #: Horas que un aviso TED con enlace a PLACSP puede esperar su expediente. Del
 #: 2026-10-01 al 11-23, de 327 emparejados el que más tardó fueron 47 h.
 TED_ESPERA_PLACSP_HORAS = 72
@@ -1034,6 +1074,7 @@ def run_check(
             checks, warnings, info, horas=24, min_ocurrencias=client_errors_min_ocurrencias
         )
         _incorporar_cola_jobs(checks, warnings, info)
+        _incorporar_rebotes_de_correo(checks, warnings, info)
         _incorporar_ted_esperando_placsp(checks, warnings, info)
         _incorporar_pliegos_sin_trocear(checks, warnings, info)
         _incorporar_locks(c, info)

@@ -7,9 +7,10 @@ Conceder y revocar escriben su fila de ``audit_log`` en la misma transacción
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TypedDict, cast
+from typing import Literal, TypedDict, cast
 
 from db.audit import registrar_evento
+from db.connection import _PgConnAdapter
 from db.database import connect, connect_read
 from shared.audit_events import (
     ACCESS_GRANT_GRANTED,
@@ -28,6 +29,8 @@ class AccessGrant(TypedDict):
     value: str
     active: bool
     granted_by: int | None
+    #: ``auto:<regla>`` si la concedió una regla y no una persona (v216).
+    granted_by_rule: str | None
     created_at: str
     updated_at: str
     revoked_at: str | None
@@ -44,6 +47,17 @@ class GrantedAccessRequest(TypedDict):
     email: str
     empresa: str | None
     previous_state: str
+
+
+#: Qué hizo :func:`resolver_por_regla` con la solicitud. Las dos primeras la
+#: atienden; ``no_pendiente`` es que otro la resolvió antes; las demás la dejan
+#: en la cola.
+ResolucionPorRegla = Literal["concedida", "ya_entraba", "no_pendiente", "decision_previa", "tope"]
+
+#: Orden que espera :func:`_row_to_grant`.
+_COLUMNAS = (
+    "id, kind, value, active, granted_by, created_at, updated_at, revoked_at, granted_by_rule"
+)
 
 
 def normalize_grant(kind: AccessGrantKind, value: str) -> str:
@@ -87,6 +101,20 @@ def is_access_granted(email: str) -> bool:
     return row is not None
 
 
+def concedido_por_regla(email: str) -> bool:
+    """¿Esta dirección entra porque la concedió una regla y no una persona?"""
+    partes = oauth_email_parts(email)
+    if partes is None:
+        return False
+    with connect_read() as connection:
+        fila = connection.execute(
+            "SELECT 1 FROM access_grants WHERE kind = 'email' AND value = %s "
+            "AND active = TRUE AND granted_by_rule IS NOT NULL",
+            (partes[0],),
+        ).fetchone()
+    return fila is not None
+
+
 def grant_access_request(
     solicitud_id: int,
     kind: AccessGrantKind,
@@ -116,42 +144,136 @@ def grant_access_request(
             # saca ninguno («lo que va tras el último @» sería el de otro).
             raise ConcesionInvalida("El email de la solicitud no es una dirección válida.")
         value = _valor_concedible(kind, partes[0] if kind == "email" else partes[1])
-        grant_row = connection.execute(
-            "INSERT INTO access_grants (kind, value, active, granted_by) "
-            "VALUES (%s, %s, TRUE, %s) "
-            "ON CONFLICT(kind, value) DO UPDATE SET "
-            "active = TRUE, granted_by = excluded.granted_by, "
-            "updated_at = NOW(), revoked_at = NULL "
-            "RETURNING id, kind, value, active, granted_by, created_at, updated_at, revoked_at",
-            (kind, value, granted_by),
-        ).fetchone()
-        if grant_row is None:
-            raise RuntimeError("No se pudo persistir la concesión")
-        connection.execute(
-            "UPDATE solicitudes_acceso SET estado = 'atendida' WHERE id = %s",
-            (solicitud_id,),
-        )
-        grant = _row_to_grant(grant_row)
-        registrar_evento(
-            connection,
-            event_type=SOLICITUD_ACCESO_ESTADO,
-            user_id=granted_by,
-            resource=f"solicitud_acceso:{solicitud_id}",
-            detail="atendida",
-        )
-        registrar_evento(
-            connection,
-            event_type=ACCESS_GRANT_GRANTED,
-            user_id=granted_by,
-            resource=f"access_grant:{grant['id']}",
-            detail={"kind": grant["kind"]},
-        )
+        grant = _conceder(connection, solicitud_id, kind, value, granted_by=granted_by)
     return GrantedAccessRequest(
         grant=grant,
         email=email,
         empresa=empresa,
         previous_state=previous_state,
     )
+
+
+def _conceder(
+    connection: _PgConnAdapter,
+    solicitud_id: int,
+    kind: AccessGrantKind,
+    value: str,
+    *,
+    granted_by: int | None = None,
+    regla: str | None = None,
+) -> AccessGrant:
+    """Escribe la concesión, atiende la solicitud y audita las dos cosas.
+
+    El único camino de concesión, sea de una persona (``granted_by``) o de una
+    regla (``regla``, ``auto:<nombre>``). Volver a conceder a mano lo que
+    concedió una regla la deja a nombre de la persona.
+    """
+    grant_row = connection.execute(
+        "INSERT INTO access_grants (kind, value, active, granted_by, granted_by_rule) "
+        "VALUES (%s, %s, TRUE, %s, %s) "
+        "ON CONFLICT(kind, value) DO UPDATE SET "
+        "active = TRUE, granted_by = excluded.granted_by, "
+        "granted_by_rule = excluded.granted_by_rule, "
+        "updated_at = NOW(), revoked_at = NULL "
+        f"RETURNING {_COLUMNAS}",
+        (kind, value, granted_by, regla),
+    ).fetchone()
+    if grant_row is None:
+        raise RuntimeError("No se pudo persistir la concesión")
+    grant = _row_to_grant(grant_row)
+    _atender(connection, solicitud_id, granted_by=granted_by, regla=regla)
+    registrar_evento(
+        connection,
+        event_type=ACCESS_GRANT_GRANTED,
+        user_id=granted_by,
+        actor=regla or "",
+        resource=f"access_grant:{grant['id']}",
+        detail={"kind": grant["kind"]},
+    )
+    return grant
+
+
+def _atender(
+    connection: _PgConnAdapter, solicitud_id: int, *, granted_by: int | None, regla: str | None
+) -> None:
+    connection.execute(
+        "UPDATE solicitudes_acceso SET estado = 'atendida' WHERE id = %s", (solicitud_id,)
+    )
+    registrar_evento(
+        connection,
+        event_type=SOLICITUD_ACCESO_ESTADO,
+        user_id=granted_by,
+        actor=regla or "",
+        resource=f"solicitud_acceso:{solicitud_id}",
+        detail="atendida",
+    )
+
+
+def resolver_por_regla(
+    solicitud_id: int,
+    *,
+    regla: str,
+    ya_entra: bool,
+    max_diarias: int,
+    max_por_dominio: int,
+) -> ResolucionPorRegla:
+    """Concede **solo la dirección** de una solicitud pendiente, sin persona delante.
+
+    La regla de quién la merece la aplica ``services/concesion_automatica.py``;
+    aquí va lo que tiene que ser atómico con la escritura:
+
+    - una decisión humana anterior en contra (concesión revocada, solicitud
+      descartada o cuenta desactivada) no se deshace nunca;
+    - ``ya_entra`` (dominio concedido, lista estática) solo atiende la solicitud;
+    - los topes de 24 horas, contados y escritos bajo el mismo advisory lock,
+      para que dos consumidores no los pasen a la vez.
+    """
+    with connect() as connection:
+        connection.execute("SELECT pg_advisory_xact_lock(hashtext('acceso_por_regla'))")
+        fila = connection.execute(
+            "SELECT email FROM solicitudes_acceso "
+            "WHERE id = %s AND estado = 'pendiente' FOR UPDATE",
+            (solicitud_id,),
+        ).fetchone()
+        partes = oauth_email_parts(str(fila[0])) if fila is not None else None
+        if partes is None:
+            return "no_pendiente"
+        email, dominio = partes
+        if _hay_decision_en_contra(connection, email, dominio):
+            return "decision_previa"
+        if ya_entra:
+            _atender(connection, solicitud_id, granted_by=None, regla=regla)
+            return "ya_entraba"
+        recuento = connection.execute(
+            "SELECT count(*), count(*) FILTER (WHERE split_part(value, '@', 2) = %s) "
+            "FROM access_grants WHERE granted_by_rule IS NOT NULL "
+            "AND created_at >= NOW() - INTERVAL '24 hours'",
+            (dominio,),
+        ).fetchone()
+        if recuento is None or recuento[0] >= max_diarias or recuento[1] >= max_por_dominio:
+            return "tope"
+        _conceder(
+            connection,
+            solicitud_id,
+            "email",
+            _valor_concedible("email", email),
+            regla=regla,
+        )
+    return "concedida"
+
+
+def _hay_decision_en_contra(connection: _PgConnAdapter, email: str, dominio: str) -> bool:
+    fila = connection.execute(
+        "SELECT EXISTS (SELECT 1 FROM access_grants WHERE active = FALSE "
+        "  AND ((kind = 'email' AND value = %(email)s) "
+        "    OR (kind = 'domain' AND value = %(dominio)s))) "
+        "OR EXISTS (SELECT 1 FROM solicitudes_acceso "
+        "  WHERE lower(email) = %(email)s AND estado = 'descartada') "
+        "OR EXISTS (SELECT 1 FROM users "
+        "  WHERE lower(email) = %(email)s AND deactivated_at IS NOT NULL)",
+        {"email": email, "dominio": dominio},
+    ).fetchone()
+    return fila is None or bool(fila[0])
 
 
 def revoke_access(grant_id: int, *, revoked_by: int | None = None) -> AccessGrant | None:
@@ -165,7 +287,7 @@ def revoke_access(grant_id: int, *, revoked_by: int | None = None) -> AccessGran
             "UPDATE access_grants SET active = FALSE, revoked_at = NOW(), updated_at = NOW(), "
             "revoked_by = %s "
             "WHERE id = %s AND active = TRUE "
-            "RETURNING id, kind, value, active, granted_by, created_at, updated_at, revoked_at",
+            f"RETURNING {_COLUMNAS}",
             (revoked_by, grant_id),
         )
         row = cursor.fetchone()
@@ -193,14 +315,14 @@ def list_access_grants(*, include_inactive: bool = False) -> list[AccessGrantLis
     with connect_read() as connection:
         rows = connection.execute(
             "SELECT g.id, g.kind, g.value, g.active, g.granted_by, g.created_at, "
-            "g.updated_at, g.revoked_at, COALESCE(u.display_name, u.email) "
+            "g.updated_at, g.revoked_at, g.granted_by_rule, COALESCE(u.display_name, u.email) "
             "FROM access_grants g LEFT JOIN users u ON u.id = g.granted_by "
             f"{where} ORDER BY g.active DESC, g.updated_at DESC, g.id DESC"
         ).fetchall()
     return [
         AccessGrantListado(
             **_row_to_grant(row),
-            granted_by_name=str(row[8]) if row[8] is not None else None,
+            granted_by_name=str(row[9]) if row[9] is not None else None,
         )
         for row in rows
     ]
@@ -216,4 +338,5 @@ def _row_to_grant(row: Sequence[object]) -> AccessGrant:
         created_at=str(row[5]),
         updated_at=str(row[6]),
         revoked_at=str(row[7]) if row[7] is not None else None,
+        granted_by_rule=str(row[8]) if row[8] is not None else None,
     )

@@ -34,9 +34,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from html import escape as _escape_html
-from typing import Final, Literal, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from observability.mailer import RespetoSupresion
 
 log = get_logger(__name__)
 
@@ -235,6 +238,7 @@ def _entregar_email(
     destino_log: str | None = None,
     unsubscribe_url: str | None = None,
     tags: Sequence[str] = (),
+    supresion: RespetoSupresion = "nada",
 ) -> bool:
     """Entrega un email por el backend configurado. Devuelve si salió de aquí.
 
@@ -273,6 +277,10 @@ def _entregar_email(
     ``services/solicitudes_acceso.py::notificar_acceso_concedido`` cumple en el
     suyo ("se registra si salió y a qué dominio, NUNCA la dirección completa"),
     y ningún test lo veía porque el del servicio mockea el transporte entero.
+
+    ``supresion`` es la parte de la lista de supresión que corta el correo
+    (:data:`observability.mailer.RespetoSupresion`). Las alertas no la miran:
+    callar el único canal de operación por un rebote sería perderlas todas.
     """
     from observability.mailer import Mensaje, enviar
 
@@ -290,8 +298,12 @@ def _entregar_email(
             html=html,
             tags=list(tags),
             unsubscribe_url=unsubscribe_url,
+            supresion=supresion,
         )
     )
+    if resultado.motivo == "suppressed":
+        # No es un fallo de entrega: el mailer ya dejó `mailer_suppressed`.
+        return False
     if resultado.ok:
         log.info(
             f"{evento}_sent",
@@ -326,8 +338,13 @@ def enviar_email_transaccional(
     html: str,
     unsubscribe_url: str | None = None,
     tags: Sequence[str] = (),
+    supresion: RespetoSupresion = "todo",
 ) -> bool:
     """Envía un email **de producto** a una persona, no una alerta de operación.
+
+    Por defecto lo corta toda la lista de supresión. Quien manda algo que la
+    persona acaba de pedir pasa ``supresion="rebote"``, y el correo que verifica
+    el buzón, ``"nada"`` (ver :data:`observability.mailer.RespetoSupresion`).
 
     ``unsubscribe_url`` es la URL de baja del correo (la del pie del digest):
     cuando viene, el mensaje sale con ``List-Unsubscribe`` y
@@ -363,6 +380,7 @@ def enviar_email_transaccional(
         destino_log=to_addr.rpartition("@")[2] or "desconocido",
         unsubscribe_url=unsubscribe_url,
         tags=tags,
+        supresion=supresion,
     )
 
 
