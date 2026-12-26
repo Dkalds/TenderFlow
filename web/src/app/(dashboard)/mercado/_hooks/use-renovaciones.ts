@@ -192,7 +192,7 @@ export function useRenovaciones() {
   const conPursuit = useLicitacionesConPursuit();
   const marcasPropias = useMemo(() => {
     const marcas = new Map<string, MarcaPropia>();
-    for (const licitacionId of conPursuit.data ?? []) marcas.set(licitacionId, "anticipada");
+    for (const licitacionId of conPursuit.data?.keys() ?? []) marcas.set(licitacionId, "anticipada");
     // La cartera pisa a la oportunidad a propósito: si el contrato es tuyo, su
     // renovación se prepara desde `Oportunidades → Cartera` (con la ventana de
     // relicitación delante), no con el «Anticipar» de esta tabla.

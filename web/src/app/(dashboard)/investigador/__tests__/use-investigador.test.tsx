@@ -105,6 +105,7 @@ function respuesta(extra: Partial<SemanticSearchResponse> = {}): SemanticSearchR
       ccaa: [],
       importe_min: null,
       importe_max: null,
+      en_plazo: false,
       solo_abiertas: false,
       fecha_desde: null,
       fecha_hasta: null,
@@ -301,29 +302,31 @@ describe("el ámbito", () => {
     ambito.rango = { desde: "2026-01-01", hasta: null };
   });
 
-  it("apagado, no viaja ni se enseña", async () => {
+  it("se aplica de serie: viajan todos los valores y se ven como chips", async () => {
     const { result } = montar("?consulta=sap");
 
     await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
-    expect(cuerpo()).not.toHaveProperty("ccaa");
-    expect(result.current.activeSearchFilters).toEqual([]);
-  });
-
-  it("encendido, viajan todos los valores y se ven como chips", async () => {
-    const { result } = montar("?consulta=sap");
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
-
-    act(() => result.current.updateConfig({ useGlobalFilters: true }));
-
-    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
     expect(cuerpo()).toMatchObject({
       ccaa: ["Madrid", "Cataluña"],
       tecnologia: ["SAP"],
       fecha_desde: "2026-01-01",
     });
     expect(cuerpo()).not.toHaveProperty("fecha_hasta");
-    expect(result.current.activeSearchFilters).toEqual(["Madrid", "Cataluña", "SAP", "1 ene 2026 → …"]);
+    expect(result.current.ambito).toEqual(["Madrid", "Cataluña", "SAP", "1 ene 2026 → …"]);
     expect(result.current.filtros.ccaa).toEqual(["Madrid", "Cataluña"]);
+  });
+
+  it("sin aplicarlo no viaja, pero se sigue sabiendo que la barra lo tiene puesto", async () => {
+    const { result } = montar("?consulta=sap");
+    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+
+    act(() => result.current.updateConfig({ aplicarAmbito: false }));
+
+    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
+    expect(cuerpo()).not.toHaveProperty("ccaa");
+    expect(cuerpo()).not.toHaveProperty("fecha_desde");
+    expect(result.current.filtros).toEqual({});
+    expect(result.current.ambito).toContain("Madrid");
   });
 });
 
@@ -342,16 +345,46 @@ describe("lo entendido de la frase", () => {
     const { result, urls } = montar("?consulta=sap+en+Andalucía");
     await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
 
-    act(() => result.current.setTalCual(true));
+    act(() => result.current.buscarTalCual());
 
     await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
     expect(cuerpo().interpretar).toBe(false);
     expect(urls.at(-1)?.searchParams.get("tal_cual")).toBe("1");
     expect(result.current.talCual).toBe(true);
+
+    act(() => result.current.leerFrase());
+    await waitFor(() => expect(result.current.talCual).toBe(false));
+    expect(urls.at(-1)?.searchParams.has("tal_cual")).toBe(false);
+  });
+
+  it("cada filtro se quita por separado, se acumula en la URL y se recupera", async () => {
+    const { result, urls } = montar("?consulta=sap+en+Andalucía+en+plazo");
+    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+    expect(cuerpo()).not.toHaveProperty("omitir");
+
+    act(() => result.current.quitarFiltro("lugar"));
+    await waitFor(() => expect(cuerpo().omitir).toEqual(["lugar"]));
+    act(() => result.current.quitarFiltro("en_plazo"));
+    await waitFor(() => expect(cuerpo().omitir).toEqual(["lugar", "en_plazo"]));
+
+    expect(cuerpo().interpretar).toBe(true);
+    expect(urls.at(-1)?.searchParams.get("sin")).toBe("lugar,en_plazo");
+    expect(result.current.hayQuitados).toBe(true);
+
+    act(() => result.current.leerFrase());
+    await waitFor(() => expect(result.current.hayQuitados).toBe(false));
+  });
+
+  it("un filtro inventado en la URL no llega a la API", async () => {
+    montar("?consulta=sap&sin=lugar,loquesea&orden=azar");
+
+    await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
+    expect(cuerpo().omitir).toEqual(["lugar"]);
+    expect(cuerpo()).not.toHaveProperty("orden");
   });
 
   it("una consulta nueva vuelve a leer la frase", async () => {
-    const { result, urls } = montar("?consulta=sap&tal_cual=1");
+    const { result, urls } = montar("?consulta=sap&tal_cual=1&sin=lugar&orden=plazo");
     await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(1));
     expect(cuerpo().interpretar).toBe(false);
 
@@ -359,7 +392,43 @@ describe("lo entendido de la frase", () => {
 
     await waitFor(() => expect(fetchWithAuth).toHaveBeenCalledTimes(2));
     expect(cuerpo().interpretar).toBe(true);
-    expect(urls.at(-1)?.searchParams.has("tal_cual")).toBe(false);
+    expect(cuerpo()).not.toHaveProperty("omitir");
+    expect(cuerpo()).not.toHaveProperty("orden");
+    for (const p of ["tal_cual", "sin", "orden"]) expect(urls.at(-1)?.searchParams.has(p)).toBe(false);
+  });
+});
+
+describe("el orden y el total", () => {
+  it("reordenar pide la búsqueda entera, con la lista a la vista y sin contar como otra", async () => {
+    fetchWithAuth.mockResolvedValue(respuesta({ total: 522 }));
+    const { result, urls } = montar("?consulta=sap");
+    await waitFor(() => expect(result.current.total).toBe(522));
+    expect(result.current.orden).toBe("relevancia");
+
+    act(() => result.current.ordenar("plazo"));
+
+    await waitFor(() => expect(cuerpo().orden).toBe("plazo"));
+    expect(result.current.searchResults).toHaveLength(2);
+    expect(result.current.orden).toBe("plazo");
+    expect(urls.at(-1)?.searchParams.get("orden")).toBe("plazo");
+    expect(registrarEvento).toHaveBeenCalledTimes(1);
+  });
+
+  it("sin elegir, el orden es el que decía la frase", async () => {
+    fetchWithAuth.mockResolvedValue(
+      respuesta({ interpretacion: { ...respuesta().interpretacion, orden: "recientes" } }),
+    );
+    const { result } = montar("?consulta=últimas+de+sap");
+
+    await waitFor(() => expect(result.current.orden).toBe("recientes"));
+    expect(cuerpo()).not.toHaveProperty("orden");
+  });
+
+  it("si la API no contó, no hay total que enseñar", async () => {
+    const { result } = montar("?consulta=sap");
+
+    await waitFor(() => expect(result.current.searchResults).toHaveLength(2));
+    expect(result.current.total).toBeNull();
   });
 });
 
@@ -421,11 +490,18 @@ describe("el asistente", () => {
   it("el ámbito y «tal cual» viajan también al asistente", async () => {
     ambito.ccaas = ["Madrid"];
     const { result } = montar("?consulta=sap&tal_cual=1");
-    act(() => result.current.updateConfig({ useGlobalFilters: true }));
 
     act(() => result.current.preguntar("¿cuál es la mayor?"));
 
     expect(useAsistente.getState().opciones).toMatchObject({ extras: { ccaa: ["Madrid"], interpretar: false } });
+  });
+
+  it("los filtros quitados tampoco se le aplican al asistente", async () => {
+    const { result } = montar("?consulta=sap+en+Madrid&sin=lugar");
+
+    act(() => result.current.preguntar("¿cuál es la mayor?"));
+
+    expect(useAsistente.getState().opciones).toMatchObject({ extras: { omitir: ["lugar"] } });
   });
 
   it("una pregunta nueva desde la caja no hereda el «tal cual» de la consulta anterior", async () => {
@@ -535,7 +611,7 @@ describe("el asistente", () => {
     expect(useAsistente.getState().opciones).toMatchObject({ model: undefined });
 
     act(() => result.current.updateConfig({ model: "modelo-a" }));
-    act(() => result.current.setTalCual(true));
+    act(() => result.current.buscarTalCual());
 
     await waitFor(() =>
       expect(useAsistente.getState().opciones).toMatchObject({

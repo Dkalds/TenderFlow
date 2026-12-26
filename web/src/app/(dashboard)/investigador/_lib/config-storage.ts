@@ -48,7 +48,7 @@ export const DEFAULT_CONFIG: InvestigadorConfig = {
   topK: 10,
   model: "",
   alpha: 0.7,
-  useGlobalFilters: false,
+  aplicarAmbito: true,
 };
 
 /**
@@ -85,8 +85,7 @@ export function loadConfig(): InvestigadorConfig {
     topK: Math.round(enRango(raw.topK, MIN_TOP_K, MAX_TOP_K, DEFAULT_CONFIG.topK)),
     alpha: enRango(raw.alpha, 0, 1, DEFAULT_CONFIG.alpha),
     model: typeof raw.model === "string" ? raw.model : DEFAULT_CONFIG.model,
-    useGlobalFilters:
-      typeof raw.useGlobalFilters === "boolean" ? raw.useGlobalFilters : DEFAULT_CONFIG.useGlobalFilters,
+    aplicarAmbito: typeof raw.aplicarAmbito === "boolean" ? raw.aplicarAmbito : DEFAULT_CONFIG.aplicarAmbito,
   };
 }
 

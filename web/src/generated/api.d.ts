@@ -6945,6 +6945,11 @@ export interface components {
              */
             model: string;
             /**
+             * Omitir
+             * @description Filtros de la pregunta que no se aplican, como en `/search/semantic`.
+             */
+            omitir?: ("en_plazo" | "solo_abiertas" | "lugar" | "importe" | "publicacion" | "cierre" | "procedimiento" | "organo")[];
+            /**
              * Question
              * @description Pregunta en lenguaje natural
              */
@@ -11068,10 +11073,21 @@ export interface components {
              * @description Fin del plazo de presentación hasta (YYYY-MM-DD, incluido).
              */
             cierre_hasta?: string | null;
+            /**
+             * En Plazo
+             * @description «Abiertas» o «en plazo»: sin adjudicar y con la fecha límite sin vencer. Lo que no publica fecha límite no aparece.
+             * @default false
+             */
+            en_plazo: boolean;
             /** Fecha Desde */
             fecha_desde: string | null;
             /** Fecha Hasta */
             fecha_hasta: string | null;
+            /**
+             * Ignorado Por Ambito
+             * @description Filtros que la frase decía y no se aplicaron porque un filtro explícito del cuerpo manda otra cosa en su dimensión.
+             */
+            ignorado_por_ambito?: ("en_plazo" | "solo_abiertas" | "lugar" | "importe" | "publicacion" | "cierre" | "procedimiento" | "organo")[];
             /** Importe Max */
             importe_max: number | null;
             /** Importe Min */
@@ -11080,7 +11096,7 @@ export interface components {
              * Orden
              * @enum {string}
              */
-            orden: "relevancia" | "recientes";
+            orden: "relevancia" | "recientes" | "plazo" | "importe";
             /**
              * Organo
              * @description Órganos de contratación nombrados en la frase, como se escribieron.
@@ -11096,7 +11112,15 @@ export interface components {
              * @description Las etiquetas legibles de `procedimiento`, en el mismo orden.
              */
             procedimiento_etiquetas?: string[];
-            /** Solo Abiertas */
+            /**
+             * Provincia
+             * @description Provincias o islas nombradas en la frase.
+             */
+            provincia?: string[];
+            /**
+             * Solo Abiertas
+             * @description No consta adjudicada, resuelta ni anulada («sin adjudicar»).
+             */
             solo_abiertas: boolean;
             /** Terminos */
             terminos: string[];
@@ -16173,7 +16197,7 @@ export interface components {
             ccaa: string | null;
             /**
              * Coincide En
-             * @description Dónde casa la consulta: en el anuncio (título, descripción o CPV), en un pasaje del pliego, y/o por significado (solo con source=rrf: la similitud vectorial lo trajo). Vacío con source=filtros.
+             * @description Dónde casa la consulta: en el anuncio (título, descripción, CPV u órgano), en un pasaje del pliego, y/o por significado (solo con source=rrf: la similitud vectorial lo trajo). Vacío con source=filtros.
              */
             coincide_en: ("anuncio" | "pliego" | "significado")[];
             /** Descripcion */
@@ -16264,6 +16288,16 @@ export interface components {
              */
             interpretar: boolean;
             /**
+             * Omitir
+             * @description Filtros de la frase que no se aplican, aunque se entiendan: los que quien busca quitó de la pantalla. Las palabras que los decían no vuelven al texto que se busca.
+             */
+            omitir?: ("en_plazo" | "solo_abiertas" | "lugar" | "importe" | "publicacion" | "cierre" | "procedimiento" | "organo")[];
+            /**
+             * Orden
+             * @description Orden de la lista; sin él, el que diga la frase («las más recientes») o relevancia. Con recientes, plazo (lo que antes cierra, lo vencido al final) o importe van primero los resultados completos y dentro de cada grupo manda el orden; la búsqueda por significado no se aplica.
+             */
+            orden?: ("relevancia" | "recientes" | "plazo" | "importe") | null;
+            /**
              * Q
              * @description Consulta en lenguaje natural
              */
@@ -16289,7 +16323,7 @@ export interface components {
             elapsed_ms: number;
             /**
              * Hay Mas
-             * @description El motor tenía más resultados que top_k: pedir un top_k mayor trae la siguiente tanda. No es un total; contarlo costaría la búsqueda entera.
+             * @description El motor tenía más resultados que top_k: pedir un top_k mayor trae la siguiente tanda.
              * @default false
              */
             hay_mas: boolean;
@@ -16306,6 +16340,11 @@ export interface components {
             source: string;
             /** Top K */
             top_k: number;
+            /**
+             * Total
+             * @description Expedientes cuyo anuncio (con su órgano) tiene todos los términos, dentro del ámbito y estén o no en `hits`; con source=filtros, los del ámbito. No cuenta los que solo casan en el pliego, en parte o por significado. Nulo si no se contó.
+             */
+            total?: number | null;
         };
         /**
          * SenalClasificadorDTO

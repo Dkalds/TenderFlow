@@ -2,7 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 
 /**
  * El Investigador de punta a punta: una frase escrita como se habla, lo que se
- * entendió de ella, la vuelta a «el texto tal cual» y la alerta con lo mismo.
+ * entendió de ella, quitar un filtro sin perder el resto, la vuelta a «el texto
+ * tal cual» y la alerta, que tiene que avisar de lo mismo que la lista enseña.
  *
  * Solo lee: la regla se deja en el formulario sin guardar, así que basta con
  * la sesión de demo (guardarla es `recorrido-alerta.spec.ts`).
@@ -41,6 +42,18 @@ test("una frase con órgano filtra, se puede buscar tal cual y se convierte en a
   // accesible del enlace, que los une.
   await expect(page.getByRole("link", { name: DEL_ORGANO })).toBeVisible();
   await expect(page.getByRole("link", { name: DE_OTRO_ORGANO })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "1 anuncio con todas tus palabras" })).toBeVisible();
+
+  // ── Quitar un filtro no quita la frase ───────────────────────────────────
+  const [sinOrgano] = await Promise.all([
+    page.waitForResponse((candidata) => candidata.url().includes("/api/v1/search/semantic")),
+    page.getByRole("button", { name: "Quitar el filtro «Órgano: Ayuntamiento de Madrid»" }).click(),
+  ]);
+  expect(sinOrgano.status()).toBe(200);
+  await expect(page.getByRole("link", { name: DE_OTRO_ORGANO })).toBeVisible();
+  await expect(page).toHaveURL(/sin=organo/);
+  await page.getByRole("button", { name: "Recuperar los quitados" }).click();
+  await expect(page.getByRole("link", { name: DE_OTRO_ORGANO })).toHaveCount(0);
 
   // ── El texto tal cual: sin el filtro, sale el del otro órgano ───────────
   const [talCual] = await Promise.all([
@@ -61,4 +74,8 @@ test("una frase con órgano filtra, se puede buscar tal cual y se convierte en a
   await expect(page.getByRole("textbox", { name: "Palabra clave *" })).toHaveValue("auditoria sistemas");
   await expect(page.getByText("Además filtra por")).toBeVisible();
   await expect(page.getByText("Órgano: Ayuntamiento de Madrid")).toBeVisible();
+  // «auditoria sistemas» no aparece seguido en ningún anuncio: cuando la alerta
+  // buscaba la frase literal y la lista las palabras, se creaba muda.
+  await page.getByRole("button", { name: "Ver cuántas alertas daría" }).click();
+  await expect(page.getByText("1 licitación(es) coincidirían hoy")).toBeVisible();
 });

@@ -56,6 +56,13 @@ export interface OpcionesAsistente {
   extras?: OpcionesCorpus;
 }
 
+/** Sobre qué responde sin expedientes elegidos: decir «todas» con el ámbito aplicado sería falso. */
+export function alcanceDelCorpus({ ccaa, tecnologia, fecha_desde, fecha_hasta }: OpcionesCorpus = {}): string {
+  return ccaa?.length || tecnologia?.length || fecha_desde || fecha_hasta
+    ? "las licitaciones de tu ámbito"
+    : "todas las licitaciones";
+}
+
 /** Lo que se pidió al abrir; el panel lo atiende una vez (`clave`). */
 export type PedidoAsistente =
   | { tipo: "pregunta"; texto: string; nueva: boolean; clave: number }

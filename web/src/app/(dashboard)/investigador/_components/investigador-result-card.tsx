@@ -15,16 +15,21 @@
  */
 
 import { useId } from "react";
+import Link from "next/link";
 import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
-import { ExternalLink, MessageSquareText } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { Panel, ROTULO_DATO } from "@/components/console/panel";
+import { SeguirBoton } from "@/components/seguir-boton";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useAbrirOportunidad } from "@/hooks/use-abrir-oportunidad";
+import { useLicitacionesConPursuit } from "@/hooks/use-pursuits";
 import { urlHttp } from "@/lib/url-http";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { TextoResaltado } from "../_lib/highlight";
 import { plazoDe } from "../_lib/plazo";
+import { soloPorSignificado as esSoloPorSignificado } from "../_lib/grupos";
 import type { SearchResult } from "../_lib/types";
 
 /** Nombre legible de la clase de documento de un pasaje. */
@@ -48,8 +53,38 @@ function origenDelPasaje(pasaje: NonNullable<SearchResult["pasaje"]>, soloPorSig
 
 const MOTIVO_SIN_HUECO = "El asistente lee como mucho tres expedientes a la vez";
 
+/** «Seguir» con la piel de las demás acciones de la tarjeta. */
+const CLASES_SEGUIR = {
+  base: buttonVariants({ variant: "ghost", size: "sm" }),
+  activo: "text-primary",
+  inactivo: "",
+};
+
+/** Lo que se hace con lo encontrado: llevarlo al equipo, o ir a la oportunidad que ya tiene. */
+function OportunidadAccion({ licitacionId }: { licitacionId: string }) {
+  // Una sola consulta para toda la lista: la clave es la misma en cada tarjeta.
+  const { data: conOportunidad } = useLicitacionesConPursuit();
+  const { abrir, abriendo } = useAbrirOportunidad(licitacionId);
+  const existente = conOportunidad?.get(licitacionId);
+
+  if (existente != null) {
+    return (
+      <Button asChild variant="ghost" size="sm">
+        <Link href={`/oportunidades/${existente}`}>Ver oportunidad</Link>
+      </Button>
+    );
+  }
+  return (
+    <Button type="button" variant="ghost" size="sm" onClick={() => void abrir()} disabled={abriendo} aria-busy={abriendo}>
+      {abriendo ? "Abriendo…" : "Abrir oportunidad"}
+    </Button>
+  );
+}
+
 interface Props {
   result: SearchResult;
+  /** Nivel del título: `h4` cuando la lista va partida en grupos con su `h3`. */
+  nivel?: "h3" | "h4";
   /** Marcado para preguntarle al asistente por él. */
   marcado: boolean;
   /** Ya hay tres marcados y este no es uno de ellos. */
@@ -57,7 +92,7 @@ interface Props {
   onAlternar: (result: SearchResult) => void;
 }
 
-export function InvestigadorResultCard({ result, marcado, sinHueco, onAlternar }: Props) {
+export function InvestigadorResultCard({ result, nivel: Titulo = "h3", marcado, sinHueco, onAlternar }: Props) {
   const plazo = plazoDe(result.fecha_limite);
   const fuente = urlHttp(result.url);
   const tecnologias = (result.tecnologia ?? "")
@@ -67,7 +102,7 @@ export function InvestigadorResultCard({ result, marcado, sinHueco, onAlternar }
   const enAnuncio = result.coincide_en.includes("anuncio");
   const soloEnPliego = result.coincide_en.includes("pliego") && !enAnuncio;
   const porSignificado = result.coincide_en.includes("significado");
-  const soloPorSignificado = porSignificado && !enAnuncio && !result.coincide_en.includes("pliego");
+  const soloPorSignificado = esSoloPorSignificado(result);
   const idMotivo = useId();
 
   return (
@@ -75,11 +110,11 @@ export function InvestigadorResultCard({ result, marcado, sinHueco, onAlternar }
       <div className="flex items-start justify-between gap-3">
         {/* Tres líneas como mucho: hay anuncios cuyo «título» es el objeto del
             contrato entero, con sus seis lotes, y uno solo ocupaba la pantalla. */}
-        <h3 className="line-clamp-3 min-w-0 text-tf-body font-semibold">
+        <Titulo className="line-clamp-3 min-w-0 text-tf-body font-semibold">
           <EnlaceFicha idExterno={result.id_externo} className="hover:underline">
             <TextoResaltado tramos={result.titulo_tramos} alternativa={result.titulo ?? "Sin título"} />
           </EnlaceFicha>
-        </h3>
+        </Titulo>
         {result.estado && <StatusBadge value={result.estado} className="flex-none" />}
       </div>
 
@@ -131,15 +166,15 @@ export function InvestigadorResultCard({ result, marcado, sinHueco, onAlternar }
             Falta: {result.terminos_ausentes.map((t) => `«${t}»`).join(", ")}
           </span>
         )}
-        <div className="ml-auto flex flex-none items-center gap-1">
-          {fuente && (
-            <Button asChild variant="ghost" size="sm">
-              <a href={fuente} target="_blank" rel="noopener noreferrer">
-                <ExternalLink aria-hidden="true" />
-                Ver en la fuente
-              </a>
-            </Button>
-          )}
+        <div className="ml-auto flex flex-wrap items-center gap-1">
+          {/* El mismo control de la ficha y del Radar (ADR-031 §C). */}
+          <SeguirBoton
+            targetType="licitacion"
+            targetId={result.id_externo}
+            nombreAccesible="visible"
+            clases={CLASES_SEGUIR}
+          />
+          <OportunidadAccion licitacionId={result.id_externo} />
           {/* Sin hueco no se deshabilita con `disabled`: un botón deshabilitado
               no recibe foco, y con teclado o lector de pantalla no se llegaba
               al porqué. `aria-disabled` lo deja enfocable y el motivo va
@@ -157,13 +192,20 @@ export function InvestigadorResultCard({ result, marcado, sinHueco, onAlternar }
               if (!sinHueco) onAlternar(result);
             }}
           >
-            <MessageSquareText aria-hidden="true" />
             {marcado ? "Quitar del asistente" : "Preguntar por este"}
           </Button>
           {sinHueco && (
             <span id={idMotivo} className="sr-only">
               {MOTIVO_SIN_HUECO}
             </span>
+          )}
+          {fuente && (
+            <Button asChild variant="ghost" size="sm">
+              <a href={fuente} target="_blank" rel="noopener noreferrer">
+                Ver en la fuente
+                <ExternalLink aria-hidden="true" />
+              </a>
+            </Button>
           )}
         </div>
       </div>

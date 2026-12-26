@@ -1,15 +1,16 @@
 "use client";
 
 /**
- * «Opciones avanzadas» de la consola: cuántos resultados traer, con qué modelo
- * responde el asistente, si la búsqueda aplica el ámbito y —solo cuando
- * gobierna algo— qué tipo de coincidencia pesa más.
+ * La línea entre la caja y la lista: a la izquierda, el asistente (cuando hay
+ * una búsqueda hecha); a la derecha, «Opciones avanzadas» —cuántos resultados
+ * traer, con qué modelo responde el asistente y, solo cuando gobierna algo, qué
+ * tipo de coincidencia pesa más.
  *
- * Plegado por defecto y debajo del buscador: la primera pantalla es la caja de
- * texto, no unos controles que casi nadie toca. Los nombres son los de quien
- * busca, no los del motor: «Resultados» y no `top_k`, «Tipo de coincidencia» y
- * no un peso numérico de la fusión. La API sigue recibiendo `top_k` y `alpha`
- * tal cual (`use-investigador.ts`).
+ * Una línea y no dos paneles: entre los dos empujaban el primer resultado fuera
+ * de la pantalla. Las opciones van plegadas porque casi nadie las toca, con los
+ * nombres de quien busca, no los del motor: «Resultados» y no `top_k`, «Tipo de
+ * coincidencia» y no un peso numérico de la fusión. La API sigue recibiendo
+ * `top_k` y `alpha` tal cual (`use-investigador.ts`).
  *
  * El plegado es estado de esta pieza: no lo mira nadie más. El cuerpo
  * (`investigador-config-cuerpo.tsx`) solo se monta desplegado y llega en un
@@ -17,9 +18,10 @@
  * First Load para un panel que arranca cerrado.
  */
 
-import { lazy, Suspense, useId, useState } from "react";
+import { lazy, Suspense, useId, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { Panel } from "@/components/console/panel";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { InvestigadorConfigCuerpoProps } from "./investigador-config-cuerpo";
@@ -28,31 +30,39 @@ const InvestigadorConfigCuerpo = lazy(() =>
   import("./investigador-config-cuerpo").then((modulo) => ({ default: modulo.InvestigadorConfigCuerpo })),
 );
 
-export function InvestigadorConfigPanel(props: InvestigadorConfigCuerpoProps) {
+interface Props extends InvestigadorConfigCuerpoProps {
+  /** Lo que va a la izquierda de la línea. */
+  children?: ReactNode;
+}
+
+export function InvestigadorConfigPanel({ children, ...props }: Props) {
   const [abierto, setAbierto] = useState(false);
   const idPanel = useId();
 
   return (
-    <Panel className="py-2.5">
-      <h2 className="text-tf-body font-semibold">
-        <button
+    <Panel className="py-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {children}
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => setAbierto((previo) => !previo)}
           aria-expanded={abierto}
           aria-controls={idPanel}
-          className="flex w-full items-center justify-between gap-2 rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="ml-auto"
         >
           Opciones avanzadas
           {/* `rotate-*` escribe `rotate:`, no `transform:`: la transición tiene
               que nombrarlo o no anima. */}
           <ChevronDown
-            className={cn("h-4 w-4 flex-none text-muted-foreground transition-[rotate]", abierto && "rotate-180")}
+            className={cn("text-muted-foreground transition-[rotate]", abierto && "rotate-180")}
             aria-hidden="true"
           />
-        </button>
-      </h2>
+        </Button>
+      </div>
       {/* El contenedor existe siempre para que `aria-controls` apunte a algo. */}
-      <div id={idPanel} hidden={!abierto} className="mt-3 pb-1">
+      <div id={idPanel} hidden={!abierto} className="mt-2 border-t border-divider pt-3 pb-1.5">
         {abierto && (
           <Suspense fallback={<Skeleton className="h-14 w-full" />}>
             <InvestigadorConfigCuerpo {...props} />

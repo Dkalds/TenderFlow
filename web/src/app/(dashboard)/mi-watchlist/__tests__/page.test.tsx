@@ -213,7 +213,12 @@ describe("MiWatchlistPage — alta con vista previa de ruido (F5.5)", () => {
 });
 
 describe("MiWatchlistPage — alta desde el Investigador", () => {
-  const PREFILL = { q: "limpieza", organo: "Ayuntamiento de Valencia", procedimiento: "6" };
+  const PREFILL = {
+    q: "limpieza",
+    organo: "Ayuntamiento de Valencia",
+    procedimiento: "6",
+    plazo_min_dias: "0",
+  };
   const META = {
     ccaa: ["Madrid"],
     procedimiento: [{ codigo: "6", etiqueta: "Contrato menor", descripcion: "" }],
@@ -227,6 +232,7 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
 
     expect(await screen.findByText("Órgano: Ayuntamiento de Valencia")).toBeInTheDocument();
     expect(await screen.findByText("Procedimiento: Contrato menor")).toBeInTheDocument();
+    expect(screen.getByText("En plazo")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
     await waitFor(() => expect(onPost).toHaveBeenCalled());
@@ -234,6 +240,7 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
       keyword: "limpieza",
       organo: "Ayuntamiento de Valencia",
       procedimiento: "6",
+      plazo_min_dias: 0,
     });
     // La siguiente regla no los hereda.
     await waitFor(() => expect(screen.queryByText(/Además filtra por/)).toBeNull());
@@ -249,6 +256,11 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
     expect(screen.queryByText(/Además filtra por/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
     await waitFor(() => expect(onPost).toHaveBeenCalled());
-    expect(onPost.mock.calls[0][0]).toMatchObject({ keyword: "limpieza", organo: null, procedimiento: null });
+    expect(onPost.mock.calls[0][0]).toMatchObject({
+      keyword: "limpieza",
+      organo: null,
+      procedimiento: null,
+      plazo_min_dias: null,
+    });
   });
 });

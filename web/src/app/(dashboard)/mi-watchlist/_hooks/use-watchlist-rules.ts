@@ -158,6 +158,7 @@ export function prefillToFormState(
     procedimiento: prefill?.procedimiento ?? "",
     tipo_contrato: "",
     banda_min: "",
-    plazo_min_dias: "",
+    // Del Investigador, «en plazo»: cero días de margen.
+    plazo_min_dias: prefill?.plazo_min_dias ?? "",
   };
 }

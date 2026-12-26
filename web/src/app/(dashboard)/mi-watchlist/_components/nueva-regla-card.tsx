@@ -52,7 +52,7 @@ function CriteriosDelPrefillNota({
   onQuitar: () => void;
 }) {
   if (!hayCriteriosDelPrefill(criterios)) return null;
-  const { tecnologia, organo, procedimiento } = criterios;
+  const { tecnologia, organo, procedimiento, plazo_min_dias: margen } = criterios;
   const etiqueta = procedimientoList.find((o) => o.codigo === procedimiento)?.etiqueta ?? procedimiento;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta">
@@ -60,6 +60,11 @@ function CriteriosDelPrefillNota({
       {tecnologia && <Badge size="sm" variant="outline">Tecnología: {nombreTecnologia(tecnologia)}</Badge>}
       {organo.trim() && <Badge size="sm" variant="outline">Órgano: {organo.trim()}</Badge>}
       {procedimiento && <Badge size="sm" variant="outline">Procedimiento: {etiqueta}</Badge>}
+      {margen && (
+        <Badge size="sm" variant="outline">
+          {margen === "0" ? "En plazo" : `Plazo mínimo: ${margen} días`}
+        </Badge>
+      )}
       <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={onQuitar}>
         Quitar
       </Button>

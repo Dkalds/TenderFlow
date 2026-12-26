@@ -271,6 +271,9 @@ export const SECTIONS: NavSection[] = [
         label: "Investigador",
         slug: "investigador",
         description: "Pregunta o busca dentro de las licitaciones y sus pliegos.",
+        // Lo que aceptan `POST /search/semantic` y `POST /ask`. El estado y el
+        // importe se escriben en la frase («abiertas», «más de 500.000 €»).
+        globalFilterKeys: ["fecha", "ccaa", "tecnologia"],
       },
     ],
   },

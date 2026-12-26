@@ -7,8 +7,8 @@
  * su conversación. Hoy abre el asistente de toda la consola
  * (`lib/asistente-store.ts`) con su contexto: todas las licitaciones, o hasta
  * tres resultados marcados en la lista (el asistente lee entonces sus pliegos
- * y cita de dónde saca cada dato), y sus ajustes —modelo, contexto, ámbito y
- * «tal cual»—. El alcance es de cada pregunta, así que marcar o desmarcar no
+ * y cita de dónde saca cada dato), y sus ajustes —modelo, contexto, ámbito,
+ * «tal cual» y los filtros quitados—. El alcance es de cada pregunta, así que marcar o desmarcar no
  * reinicia la conversación; y como el panel no es modal, se marca con él
  * abierto y la siguiente pregunta ya va sobre lo marcado.
  */
@@ -37,6 +37,10 @@ export type ExpedienteMarcado = ExpedienteContexto;
 
 const SIN_MARCAR: ExpedienteMarcado[] = [];
 
+/** Lo que cambia la lectura de la frase; vacío, se lee entera. */
+export type LecturaDeFrase = Pick<OpcionesCorpus, "interpretar" | "omitir">;
+const LEER_ENTERA: LecturaDeFrase = {};
+
 export interface AsistenteInvestigador {
   /** Pregunta sobre lo marcado (o sobre todo, si no hay nada). Con `nueva`, en una conversación nueva. */
   preguntar: (pregunta: string, opciones?: { nueva?: boolean }) => void;
@@ -55,11 +59,12 @@ export interface AsistenteInvestigador {
 export function useAsistenteInvestigador({
   config,
   filtros,
-  talCual,
+  lectura,
 }: {
   config: InvestigadorConfig;
   filtros: FiltrosCorpus;
-  talCual: boolean;
+  /** Cómo se lee la frase de la consulta actual: «tal cual» y lo que se quitó. Estable. */
+  lectura: LecturaDeFrase;
 }): AsistenteInvestigador {
   const contexto = useAsistente((s) => s.contexto);
   const abrirAsistente = useAsistente((s) => s.abrir);
@@ -73,14 +78,11 @@ export function useAsistenteInvestigador({
   const seleccion = contexto.origen === "investigador" ? contexto.expedientes : SIN_MARCAR;
 
   const opcionesCon = useCallback(
-    (sinInterpretar: boolean): OpcionesAsistente => {
-      const extras: OpcionesCorpus = sinInterpretar ? { ...filtros, interpretar: false } : filtros;
-      return {
-        model: config.model || undefined,
-        topK: Math.min(config.topK, MAX_CONTEXTO_ASISTENTE),
-        extras,
-      };
-    },
+    (como: LecturaDeFrase): OpcionesAsistente => ({
+      model: config.model || undefined,
+      topK: Math.min(config.topK, MAX_CONTEXTO_ASISTENTE),
+      extras: { ...filtros, ...como },
+    }),
     [config.model, config.topK, filtros],
   );
 
@@ -90,15 +92,15 @@ export function useAsistenteInvestigador({
   // el «tal cual» de antes de cambiarlos. `fijarOpciones` no hace nada si el
   // contexto es de otra pantalla.
   useEffect(() => {
-    fijarOpciones("investigador", opcionesCon(talCual));
-  }, [fijarOpciones, opcionesCon, talCual]);
+    fijarOpciones("investigador", opcionesCon(lectura));
+  }, [fijarOpciones, opcionesCon, lectura]);
 
   const enviar = useCallback(
-    (pregunta: string, expedientes: ExpedienteMarcado[], nueva: boolean, sinInterpretar: boolean) => {
+    (pregunta: string, expedientes: ExpedienteMarcado[], nueva: boolean, como: LecturaDeFrase) => {
       if (!pregunta.trim()) return;
       abrirAsistente({
         contexto: { expedientes, origen: "investigador" },
-        opciones: opcionesCon(sinInterpretar),
+        opciones: opcionesCon(como),
         pregunta,
         nueva,
       });
@@ -108,23 +110,23 @@ export function useAsistenteInvestigador({
 
   const preguntar = useCallback(
     (pregunta: string, opcionesDeEnvio?: { nueva?: boolean }) =>
-      enviar(pregunta, seleccion, Boolean(opcionesDeEnvio?.nueva), talCual),
-    [enviar, seleccion, talCual],
+      enviar(pregunta, seleccion, Boolean(opcionesDeEnvio?.nueva), lectura),
+    [enviar, seleccion, lectura],
   );
 
   // La pregunta que llega de la caja de arriba es una consulta nueva, y una
-  // consulta nueva se vuelve a leer: «tal cual» era una decisión sobre la
-  // anterior. Si heredara ese ajuste, la lista se buscaría leyendo los filtros
-  // de la frase y la respuesta, sin leerlos.
-  const preguntarSobreTodo = useCallback((pregunta: string) => enviar(pregunta, [], true, false), [enviar]);
+  // consulta nueva se vuelve a leer: «tal cual» y los filtros quitados eran
+  // decisiones sobre la anterior. Si las heredara, la lista se buscaría leyendo
+  // los filtros de la frase y la respuesta, sin leerlos.
+  const preguntarSobreTodo = useCallback((pregunta: string) => enviar(pregunta, [], true, LEER_ENTERA), [enviar]);
 
   const abrir = useCallback(
     () =>
       abrirAsistente({
         contexto: { expedientes: seleccion, origen: "investigador" },
-        opciones: opcionesCon(talCual),
+        opciones: opcionesCon(lectura),
       }),
-    [abrirAsistente, seleccion, opcionesCon, talCual],
+    [abrirAsistente, seleccion, opcionesCon, lectura],
   );
 
   const alternarSeleccion = useCallback(
@@ -134,9 +136,9 @@ export function useAsistenteInvestigador({
         "investigador",
       );
       // Marcar no pasa por `abrir`: los ajustes tienen que viajar igual.
-      fijarOpciones("investigador", opcionesCon(talCual));
+      fijarOpciones("investigador", opcionesCon(lectura));
     },
-    [alternarExpediente, fijarOpciones, opcionesCon, talCual],
+    [alternarExpediente, fijarOpciones, opcionesCon, lectura],
   );
 
   const quitarSeleccion = useCallback(

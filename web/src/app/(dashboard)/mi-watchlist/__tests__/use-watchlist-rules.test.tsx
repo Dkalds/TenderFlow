@@ -247,6 +247,12 @@ describe("prefillToFormState", () => {
     expect(prefillToFormState({ tecnologia: "SAP,SALESFORCE" }).tecnologia).toBe("SAP");
   });
 
+  it("«en plazo» llega como cero días de margen, que no es un campo vacío", () => {
+    const form = prefillToFormState({ q: "SAP", plazo_min_dias: "0" });
+    expect(form.plazo_min_dias).toBe("0");
+    expect(formStateToBody(form, true).plazo_min_dias).toBe(0);
+  });
+
   it("el órgano y el procedimiento del Investigador llegan sin trocear", () => {
     // Un nombre de órgano puede llevar comas: el Investigador ya manda uno solo.
     const form = prefillToFormState({ organo: "Ayuntamiento de Valencia, Distrito 3", procedimiento: "6" });

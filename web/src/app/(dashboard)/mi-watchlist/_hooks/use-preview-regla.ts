@@ -42,27 +42,40 @@ export interface ValoresNuevaRegla {
 
 /**
  * Criterios que llegan en el prefill y el alta rápida no tiene como campo: la
- * tecnología del ámbito de la paleta, y el órgano y el procedimiento (código
- * CODICE) que el Investigador entendió de la frase. `NuevaReglaCard` los
- * enseña («Además filtra por») y deja quitarlos: un filtro que se guarda sin
- * verse es una alerta que no avisa sin explicación.
+ * tecnología del ámbito de la paleta, y el órgano, el procedimiento (código
+ * CODICE) y el plazo («en plazo» son cero días de margen) que el Investigador
+ * entendió de la frase. `NuevaReglaCard` los enseña («Además filtra por») y
+ * deja quitarlos: un filtro que se guarda sin verse es una alerta que no avisa
+ * sin explicación.
  */
 export interface CriteriosDelPrefill {
   tecnologia: string;
   organo: string;
   procedimiento: string;
+  plazo_min_dias: string;
 }
 
-export const SIN_CRITERIOS_DEL_PREFILL: CriteriosDelPrefill = { tecnologia: "", organo: "", procedimiento: "" };
+export const SIN_CRITERIOS_DEL_PREFILL: CriteriosDelPrefill = {
+  tecnologia: "",
+  organo: "",
+  procedimiento: "",
+  plazo_min_dias: "",
+};
 
 /** Los criterios del prefill y cómo vaciarlos (al crear la regla o con «Quitar»). */
-export function useCriteriosDelPrefill({ tecnologia, organo, procedimiento }: CriteriosDelPrefill) {
-  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(() => ({ tecnologia, organo, procedimiento }));
+export function useCriteriosDelPrefill({ tecnologia, organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill) {
+  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(() => ({
+    tecnologia,
+    organo,
+    procedimiento,
+    plazo_min_dias,
+  }));
   return [criterios, () => setCriterios(SIN_CRITERIOS_DEL_PREFILL)] as const;
 }
 
-export function hayCriteriosDelPrefill({ tecnologia, organo, procedimiento }: CriteriosDelPrefill): boolean {
-  return Boolean(tecnologia || organo.trim() || procedimiento);
+export function hayCriteriosDelPrefill(criterios: CriteriosDelPrefill): boolean {
+  const { tecnologia, organo, procedimiento, plazo_min_dias } = criterios;
+  return Boolean(tecnologia || organo.trim() || procedimiento || plazo_min_dias);
 }
 
 /**
@@ -93,7 +106,7 @@ export function cuerpoDeNuevaRegla(
     procedimiento: prefill.procedimiento || null,
     tipo_contrato: null,
     banda_min: null,
-    plazo_min_dias: null,
+    plazo_min_dias: numeroDeTexto(prefill.plazo_min_dias),
   };
 }
 
