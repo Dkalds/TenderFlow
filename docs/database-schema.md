@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-26
 
-Revisión Alembic aplicada: `v206_autovacuum_adjudicaciones`.
+Revisión Alembic aplicada: `v207_adj_nif_normalizado_indice`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -24,7 +24,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 
 | Familia | Tablas | Columnas | Índices |
 |---|---:|---:|---:|
-| Licitaciones y fuente | 15 | 208 | 68 |
+| Licitaciones y fuente | 15 | 208 | 69 |
 | Documentos y pliegos | 6 | 71 | 11 |
 | Empresas y mercado | 6 | 34 | 11 |
 | Organizaciones y oportunidades | 16 | 156 | 34 |
@@ -33,7 +33,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 | ML y predicciones | 8 | 61 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 25 | 218 | 39 |
-| **Total** | **110** | **1046** | **246** |
+| **Total** | **110** | **1046** | **247** |
 
 ## Licitaciones y fuente
 
@@ -67,7 +67,7 @@ migración que los declara— y, por supuesto, cualquier dato.
 
 Claves: `PRIMARY KEY (id)`
 
-Índices: `idx_adj_ccaa`, `idx_adj_ccaa_nombre`, `idx_adj_empresa`, `idx_adj_fecha`, `idx_adj_lic`, `idx_adj_nif`, `idx_adj_nombre_importe`, `idx_adjudicaciones_lote`, `uq_adjudicaciones_lic_lote_nif_importe` (único), `uq_adjudicaciones_lic_nif_importe_sin_lote` (único)
+Índices: `idx_adj_ccaa`, `idx_adj_ccaa_nombre`, `idx_adj_empresa`, `idx_adj_fecha`, `idx_adj_lic`, `idx_adj_nif`, `idx_adj_nif_norm`, `idx_adj_nombre_importe`, `idx_adjudicaciones_lote`, `uq_adjudicaciones_lic_lote_nif_importe` (único), `uq_adjudicaciones_lic_nif_importe_sin_lote` (único)
 
 ### `contrato_eventos`
 

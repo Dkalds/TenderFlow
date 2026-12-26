@@ -1152,17 +1152,21 @@ def cuadro_de_direccion(
         raise PursuitValidationError("period_to debe ser posterior a period_from.")
     with direccion_resuelta(user_id, organization_id) as resuelta, lecturas_agrupadas():
         repo = PursuitRepository()
-        filas = repo.metric_rows(resuelta)
-        # Sólo cuando la pantalla aún no tiene cierres propios que enseñar: la
-        # consulta recorre adjudicaciones y con base no aporta nada.
-        sin_base = len(_cerradas(filas, Ventana())) < MINIMO_POR_CORTE
+        with lecturas_agrupadas():
+            filas = repo.metric_rows(resuelta)
+            ajustes = _ajustes(resuelta)
+            etapas = repo.etapas_de_retirada(resuelta)
+            # Sólo cuando la pantalla aún no tiene cierres propios que enseñar:
+            # con base, lo publicado no aporta nada.
+            sin_base = len(_cerradas(filas, Ventana())) < MINIMO_POR_CORTE
+            historial = _historial_publico(resuelta, hoy_peninsular()) if sin_base else None
         return construir_cuadro(
             resuelta,
             filas,
-            _ajustes(resuelta),
+            ajustes,
             ventana=Ventana(desde, hasta),
-            etapas_de_retirada=repo.etapas_de_retirada(resuelta),
-            historial=_historial_publico(resuelta, hoy_peninsular()) if sin_base else None,
+            etapas_de_retirada=etapas,
+            historial=historial,
         )
 
 
