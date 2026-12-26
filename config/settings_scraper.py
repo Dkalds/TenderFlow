@@ -36,7 +36,6 @@ class ScraperSettings(EntornoSettings):
     # lo que tarda el ZIP en regenerarse: caer antes reprocesaría el mismo
     # fichero. 0 apaga el respaldo.
     PLACSP_ATOM_PASADAS_SIN_AVANCE_ZIP: int = 6
-    BACKFILL_MAX_WORKERS: int = 3
     # Límite de tamaño para un adjunto individual (pliego), plan Pliegos+RAG F7.
     # Mucho más chico que MAX_DOWNLOAD_SIZE_BYTES (pensado para ZIPs mensuales
     # con miles de entries) — un PDF de pliego legítimo rara vez supera 50 MB.

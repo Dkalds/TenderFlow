@@ -71,7 +71,16 @@ def umbral_etiquetas_independientes() -> int:
 
 
 def _contar_en_etiquetas(externas: Mapping[str, Mapping[str, str | None]]) -> int:
-    """Cuenta licitaciones sobre las que se pronunció una fuente no circular."""
+    """Licitaciones sobre las que se pronunció una fuente **no** circular.
+
+    Cuenta como ``_resolver_label_column``: una cadena vacía es un
+    pronunciamiento ("ninguna tecnología"); solo ``None`` significa que la
+    fuente no se pronunció. Es una **cota superior**: aquí no se ve la columna
+    de keywords, así que un «ninguna» del LLM que el entrenamiento acabe
+    excluyendo por conflicto con las keywords todavía cuenta. El gate que
+    decide la publicación (:func:`publicable`) lee el conteo ya resuelto, donde
+    esas filas van aparte (``conflicto``).
+    """
     return sum(
         1
         for fuentes in externas.values()
@@ -84,23 +93,6 @@ def _cargar_etiquetas_independientes() -> dict[str, dict[str, str | None]]:
     from db.repositories.licitaciones import LicitacionRepository
 
     return LicitacionRepository().etiquetas_tecnologia_no_circulares()
-
-
-def contar_etiquetas_independientes() -> int:
-    """Licitaciones sobre las que se pronunció una fuente **no** circular.
-
-    Cuenta como ``_resolver_label_column``: una cadena vacía es un
-    pronunciamiento ("ninguna tecnología"); solo ``None`` significa que la
-    fuente no se pronunció. Es una **cota superior**: aquí no se ve la columna
-    de keywords, así que un «ninguna» del LLM que el entrenamiento acabe
-    excluyendo por conflicto con las keywords todavía cuenta. El gate que
-    decide la publicación (:func:`publicable`) lee el conteo ya resuelto, donde
-    esas filas van aparte (``conflicto``).
-    """
-    return _contar_en_etiquetas(_cargar_etiquetas_independientes())
-
-
-_CONTAR_ETIQUETAS_REAL = contar_etiquetas_independientes
 
 
 def run() -> dict[str, Any]:
@@ -119,12 +111,8 @@ def run() -> dict[str, Any]:
     from services.ml.tech_classifier import train_from_db
 
     umbral = umbral_etiquetas_independientes()
-    externas: dict[str, dict[str, str | None]] | None = None
-    if contar_etiquetas_independientes is _CONTAR_ETIQUETAS_REAL:
-        externas = _cargar_etiquetas_independientes()
-        n_independientes = _contar_en_etiquetas(externas)
-    else:
-        n_independientes = contar_etiquetas_independientes()
+    externas = _cargar_etiquetas_independientes()
+    n_independientes = _contar_en_etiquetas(externas)
     if n_independientes < umbral:
         log.warning(
             "tech_training_sin_etiquetas_independientes",
@@ -137,9 +125,7 @@ def run() -> dict[str, Any]:
             "umbral_etiquetas_independientes": umbral,
         }
 
-    metrics = (
-        train_from_db(etiquetas_precargadas=externas) if externas is not None else train_from_db()
-    )
+    metrics = train_from_db(etiquetas_precargadas=externas)
     metrics["n_etiquetas_independientes"] = n_independientes
     metrics["umbral_etiquetas_independientes"] = umbral
     log.info(

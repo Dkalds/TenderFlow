@@ -141,6 +141,19 @@ describe("Editar regla", { timeout: 20_000 }, () => {
     expect(peticiones[0]).toMatchObject({ method: "PUT", body: { keyword: "SAP", plazo_min_dias: 15 } });
   });
 
+  it("al cerrar, el foco vuelve al botón que abrió la hoja", async () => {
+    montar();
+    const editar = await screen.findByRole("button", { name: "Editar regla" });
+    editar.focus();
+    fireEvent.click(editar);
+    const dialogo = within(await screen.findByRole("dialog"));
+    expect(editar).not.toHaveFocus();
+
+    fireEvent.click(dialogo.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(editar).toHaveFocus());
+  });
+
   it("«Probar regla» también valida antes de preguntar", async () => {
     const dialogo = await abrirEdicion();
     // `type="number"`: el navegador ya descarta lo que no es un número, así

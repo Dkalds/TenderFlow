@@ -24,10 +24,7 @@ vi.mock("@/hooks/use-watchlist-items", () => ({
   useSetWatchlistNota: () => ({ mutate, isPending: false }),
 }));
 vi.mock("@/hooks/use-etiquetas", () => ({ useEtiquetasDe: () => ({ data: {} }) }));
-vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
-  EtiquetaChips: () => null,
-  EtiquetasEditor: () => null,
-}));
+vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({ EtiquetasEditor: () => null }));
 vi.mock("@/components/pliego/comparacion-bandeja", () => ({ CompararBoton: () => null }));
 
 import { FavoritosPanel } from "../_components/favoritos-panel";

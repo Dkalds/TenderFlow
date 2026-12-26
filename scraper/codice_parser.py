@@ -591,7 +591,6 @@ def _tipos_anuncio(entry: etree._Element, cfs: str) -> str | None:
 #: Vocabulario de `licitaciones.importe_tipo` (ADR-032, D21).
 TIPO_SIN_IVA = "sin_iva"
 TIPO_CON_IVA = "con_iva"
-TIPO_DESCONOCIDO = "desconocido"
 
 
 class ImportesProyecto(NamedTuple):

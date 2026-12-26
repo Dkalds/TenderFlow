@@ -57,7 +57,6 @@ from shared.procedimientos import codigo_tipo_contrato, textos_de_tipo_contrato
 from shared.types import JsonDict
 
 log = get_logger(__name__)
-_LISTAR_MATCHES_REAL = listar_matches
 
 Frequency = Literal["immediate", "daily", "weekly"]
 
@@ -707,9 +706,6 @@ def list_matches(
     return listar_matches(clauses, _MATCH_COLS, limit=limit)
 
 
-_LIST_MATCHES_REAL = list_matches
-
-
 def list_matches_batch(
     rules: Sequence[WatchlistRule],
     *,
@@ -728,15 +724,8 @@ def list_matches_batch(
     from db.connection import lecturas_agrupadas
 
     claves = [clave_predicado_regla(rule) for rule in rules]
-    n_unicas = len(set(claves))
-    # Solo abre grupo de lectura cuando hay más de una consulta real a BD;
-    # evita tocar el pool en tests unitarios que doblan `list_matches`.
-    usar_grupo = (
-        n_unicas > 1
-        and list_matches is _LIST_MATCHES_REAL
-        and listar_matches is _LISTAR_MATCHES_REAL
-    )
-    contexto = lecturas_agrupadas() if usar_grupo else nullcontext()
+    # Con una sola consulta no hay nada que agrupar.
+    contexto = lecturas_agrupadas() if len(set(claves)) > 1 else nullcontext()
     cache: dict[tuple[object, ...], list[JsonDict]] = {}
     resultados: list[list[JsonDict]] = []
     with contexto:
@@ -774,11 +763,19 @@ def ids_abiertas_que_casan(
     Fail-open por regla: una regla que no se puede evaluar (un criterio
     corrupto, el scorer caído) se registra y se salta. Lo que está en juego es
     un orden, y perderlo para todas por una regla rota sería peor.
+
+    Un predicado repetido (la alerta por defecto, en cada usuario de la
+    organización) se evalúa una sola vez: el resultado no depende de quién sea
+    la regla.
     """
     if reglas is None:
         reglas = reglas_activas()
     vistos: dict[str, None] = {}
+    evaluadas: set[tuple[object, ...]] = set()
     for regla in reglas:
+        clave = clave_predicado_regla(regla)
+        if clave in evaluadas:
+            continue
         try:
             if regla.banda_min:
                 ids = _ids_desde_banda(regla, hoy_iso=hoy_iso)
@@ -798,6 +795,7 @@ def ids_abiertas_que_casan(
                 exc_info=True,
             )
             continue
+        evaluadas.add(clave)
         vistos.update(dict.fromkeys(ids))
     return list(vistos)
 

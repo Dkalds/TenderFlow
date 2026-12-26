@@ -12,8 +12,8 @@ Quién ganó lo confirma una persona: el sistema no conoce el NIF de la
 organización y adivinarlo sería fabricar el dato que las métricas de producto
 existen para medir.
 
-Idempotente: un evento por oportunidad (la pasada siguiente lo encuentra en
-``domain_events`` y no lo repite), y la campana deduplica además por
+Idempotente: un evento por oportunidad (``open_with_award_rows`` descarta las que
+ya lo tienen en ``domain_events``), y la campana deduplica además por
 ``(user_id, licitacion_id, type)`` (v162), así que lo avisado antes de pasar al
 outbox no se vuelve a avisar.
 
@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 
-from db.events import append_domain_event, get_events
+from db.events import append_domain_event
 from db.repositories.organization_nifs import OrganizationNifRepository
 from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import OpenWithAwardRow, PursuitRepository
@@ -42,6 +42,7 @@ from shared.dto import PursuitAdjudicatario
 
 log = get_logger(__name__)
 
+# Tipo y agregado van también, literales, en el SQL de `open_with_award_rows`.
 EVENTO = "adjudicacion.detectada"
 _AGREGADO = "pursuit"
 _AVISO_TITULO = "Adjudicación publicada"
@@ -180,8 +181,6 @@ def notify_detected_awards(*, limit: int = 500) -> int:
         pursuit_id = int(row["pursuit_id"])
         organization_id = int(row["organization_id"])
         try:
-            if get_events(_AGREGADO, pursuit_id, event_type=EVENTO, limit=1):
-                continue
             _titulo, cuerpo = build_notification(row)
             append_domain_event(
                 EVENTO,

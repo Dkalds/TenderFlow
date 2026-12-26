@@ -26,10 +26,6 @@ CPV_PREFIXES_UNIVERSO = [
 
 # URL base de la Plataforma de Contratación
 PLACE_BASE_URL = "https://contrataciondelestado.es"
-PLACE_SYNDICATION_BASE = f"{PLACE_BASE_URL}/sindicacion"
-
-# Endpoint de búsqueda (form-based)
-PLACE_SEARCH_URL = f"{PLACE_BASE_URL}/wps/portal/plataforma/buscadores/busqueda/"
 
 # User agent identificable (buena práctica scraping ético)
 USER_AGENT = "TenderflowBot/1.0"

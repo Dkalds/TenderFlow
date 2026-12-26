@@ -219,6 +219,7 @@ def main() -> int:
         print("SMOKE_BASE_URL no definida", file=sys.stderr)
         return 2
 
+    con_credencial = bool(os.environ.get("SMOKE_API_KEY") or os.environ.get("SMOKE_SESSION_COOKIE"))
     failures: list[str] = []
     for name, path, validate in CHECKS:
         try:
@@ -227,14 +228,23 @@ def main() -> int:
             if exc.code in (401, 403) and not path.startswith(_PREFIJO_PUBLICO):
                 # Sin credenciales el endpoint exige auth: se reporta pero no
                 # se considera fallo de datos (el check de datos exige correr
-                # con SMOKE_API_KEY o SMOKE_SESSION_COOKIE).
+                # con SMOKE_API_KEY o SMOKE_SESSION_COOKIE). Con una credencial
+                # puesta, el rechazo sí es fallo: omitirlo deja sin vigilar las
+                # rutas privadas con el smoke en verde.
                 #
                 # La excepción son las rutas de `_PREFIJO_PUBLICO`: ahí nadie
                 # tiene que autenticarse, así que un 401/403 cae al camino de
                 # fallo de abajo en vez de convertirse en un check omitido —
                 # que es como esta indulgencia habría tragado en silencio el
                 # incidente que motivó añadirlos.
-                print(f"  ~ {name}: {exc.code} (sin credenciales; check omitido)")
+                if con_credencial:
+                    failures.append(
+                        f"{name}: HTTP {exc.code} — la API rechaza la credencial del smoke; "
+                        "SMOKE_API_KEY tiene que estar vigente y llevar los scopes "
+                        "analytics:read y licitaciones:read"
+                    )
+                else:
+                    print(f"  ~ {name}: {exc.code} (sin credenciales; check omitido)")
                 continue
             failures.append(f"{name}: HTTP {exc.code}")
             continue

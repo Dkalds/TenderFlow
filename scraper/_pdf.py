@@ -1,8 +1,9 @@
 """Texto de un PDF, página a página, con pypdfium2.
 
 Aparte de ``scraper/document_fetcher.py`` por el proceso aislado: cada PDF de
-producción arranca uno que importa el módulo de su función, y este no arrastra
-ni ``requests`` ni los circuitos ni el almacén de objetos.
+producción tiene el suyo, que importa el módulo de su función (con ``spawn``,
+entero en cada PDF; con ``forkserver``, una vez por lote), y este no arrastra ni
+``requests`` ni los circuitos ni el almacén de objetos.
 """
 
 from __future__ import annotations

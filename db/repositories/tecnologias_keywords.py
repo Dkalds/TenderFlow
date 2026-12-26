@@ -11,6 +11,7 @@ from typing import Any
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
+from db.sql_fragments import FOLD_TABLE, escape_like, fold_expr
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -135,17 +136,19 @@ class TecnologiasKeywordsRepository:
         aparece en miles de expedientes que ya están dentro—, y quien decide
         necesita saber qué *añade*, no qué toca.
 
-        Se usa `ILIKE '% keyword %'` con separadores en vez de `~*` con
-        `\\y`: el operador de regex de Postgres no puede usar el índice de
-        trigramas de `pg_trgm`, y esta consulta la dispara una pantalla.
+        Es una estimación, no el filtro: busca la keyword como subcadena, sin
+        tildes ni mayúsculas, y la ingesta la casa con límites de palabra y
+        plurales (`config.keywords.patron_de_keywords`). Suele contar de más —con
+        «sap» cuenta también «desaparecer»—. La expresión plegada es la que
+        indexan los GIN de trigramas de `v143`.
         """
-        patron = f"%{keyword.strip()}%"
+        patron = f"%{escape_like(keyword.strip().translate(FOLD_TABLE).lower())}%"
         with connect_read() as c:
             fila = c.execute(
                 "SELECT COUNT(*) AS nuevos FROM licitaciones "
                 "WHERE fecha_publicacion >= (CURRENT_DATE - CAST(%s AS INTEGER))::text "
                 "  AND tecnologia IS NULL "
-                "  AND (titulo ILIKE %s OR descripcion ILIKE %s)",
+                f"  AND ({fold_expr('titulo')} LIKE %s OR {fold_expr('descripcion')} LIKE %s)",
                 (int(dias), patron, patron),
             ).fetchone()
         return {

@@ -15,7 +15,14 @@ from typing import Any
 import pytest
 
 from db.database import connect, get_cursor, set_cursor
-from db.events import append_domain_event, caducar_pendientes, count_pending_events
+from db.events import (
+    append_domain_event,
+    caducar_pendientes,
+    claim_channel,
+    count_pending_events,
+    mark_dispatched,
+    pending_events,
+)
 from scheduler.jobs import event_dispatch
 from services import avisos_outbox
 
@@ -134,6 +141,25 @@ def test_caducar_pendientes_solo_toca_lo_anterior_al_corte(tmp_db):
     assert count_pending_events() == 1
     # Idempotente: lo ya caducado no vuelve a contar.
     assert caducar_pendientes(corte) == {}
+
+
+def test_caducar_reabre_el_lease_vencido_salvo_que_ya_sea_viejo(tmp_db):
+    """Lo que un proceso muerto dejó a medias vuelve a la cola en la pasada del
+    despachador, pero sujeto a la misma antigüedad máxima que el resto."""
+    reciente, viejo = _creada(1), _creada(2)
+    _envejecer(viejo, 72)
+    for event_id in (reciente, viejo):
+        assert claim_channel(event_id, "webhook")
+        assert mark_dispatched(event_id)
+    vencido = (datetime.now(UTC) - timedelta(minutes=10)).isoformat()
+    with connect() as c:
+        c.execute("UPDATE domain_event_dispatches SET lease_until = %s", (vencido,))
+    assert count_pending_events() == 0
+
+    corte = (datetime.now(UTC) - timedelta(hours=48)).isoformat()
+    assert caducar_pendientes(corte) == {"pursuit.created": 1}
+
+    assert [e["id"] for e in pending_events()] == [reciente]
 
 
 def test_la_cola_acumulada_no_se_entrega_y_lo_reciente_si(

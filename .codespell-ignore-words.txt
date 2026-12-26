@@ -168,3 +168,4 @@ directes
 mesures
 eficient
 grup
+compresor

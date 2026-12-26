@@ -11,15 +11,12 @@ import path from "node:path";
  * API los lanzan igual, a mano y en el orden del cierre.
  *
  * Hereda el entorno del runner: en CI, `DATABASE_URL` y `ENV` van declaradas en
- * el job `frontend-e2e` y `python` es el del paso que instaló el proyecto; en
+ * el job `frontend-e2e-partes` y `python` es el del paso que instaló el proyecto; en
  * local, lanzar Playwright con el `.venv` activado y la `DATABASE_URL` de la API.
  */
 export function enElBackend(codigo: string, ...args: string[]): void {
   try {
-    // Sin cerrar el pool, el proceso espera 5 s por cada hilo suyo al salir:
-    // 40 s en vez de 2 por llamada.
-    const conCierre = `${codigo}\nfrom db.connection import close_pool\nclose_pool()\n`;
-    execFileSync("python", ["-c", conCierre, ...args], {
+    execFileSync("python", ["-c", codigo, ...args], {
       cwd: path.resolve(__dirname, "..", ".."),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],

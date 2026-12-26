@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Landmark } from "lucide-react";
-import { EtiquetaChips } from "@/components/etiquetas/etiquetas-objeto";
+import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { PursuitCommentsButton } from "@/components/pursuits/pursuit-comments";
 import {
   PursuitLoteBadge,

@@ -49,7 +49,7 @@ vi.mock("@/components/pursuits/checklist-go-no-go", () => ({ ChecklistGoNoGo: ()
 vi.mock("@/components/pursuits/adjudicacion-detectada", () => ({ AdjudicacionDetectada: () => null }));
 vi.mock("@/components/pursuits/pursuit-activity", () => ({ PursuitActivity: () => null }));
 vi.mock("@/components/pursuits/kit-presentacion", () => ({ KitPresentacionPanel: () => null }));
-vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({ EtiquetaChips: () => null, EtiquetasEditor: () => null }));
+vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({ EtiquetasEditor: () => null }));
 vi.mock("../_components/decision-comite", () => ({ DecisionComite: () => <p>decisión del comité</p> }));
 vi.mock("../_components/ficha-datos", () => ({ FichaDatos: () => null }));
 vi.mock("../_components/path-fases", () => ({ PathFases: () => null }));

@@ -132,10 +132,9 @@ def material_de_secreto(stored: str) -> str | None:
 def resolve_derived_secret(master_key: str, webhook_id: int, stored: str) -> str:
     """Secreto efectivo a partir del sentinel almacenado (v1 o v2).
 
-    Es el único sitio que sabe leer el sentinel: los tres resolutores de
-    ``db/`` (``_resolve_secret``, ``resolve_stored_secret`` y
-    ``WebhookRepository.get_secret``) delegan aquí para que una rotación no
-    pueda quedar reconocida en un despachador y no en otro.
+    Es el único sitio que sabe leer el sentinel: los dos resolutores de ``db/``
+    (``_resolve_secret`` y ``WebhookRepository.get_secret``) delegan aquí para
+    que una rotación no pueda quedar reconocida en uno y no en el otro.
     """
     return derive_webhook_secret(master_key, webhook_id, material_de_secreto(stored))
 

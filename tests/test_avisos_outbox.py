@@ -109,8 +109,11 @@ _SEGUIDORES = {
 
 @pytest.fixture()
 def seguidores(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Como la consulta real: el expediente que no sigue nadie no aparece."""
     monkeypatch.setattr(
-        avisos_outbox, "seguidores_de_licitacion", lambda id_externo: _SEGUIDORES[id_externo]
+        avisos_outbox,
+        "seguidores_de_licitaciones",
+        lambda ids: {i: _SEGUIDORES[i] for i in ids if _SEGUIDORES[i]},
     )
 
 
@@ -155,6 +158,43 @@ def test_un_documento_nuevo_avisa_una_vez_por_organizacion_seguidora(
     assert {s["user_id"] for s in de_org1["payload"]["seguidores"]} == {10, 11}
     # El expediente sin seguidores no emite, pero el cursor sí lo deja atrás.
     assert cursores.filas[avisos_outbox.CURSOR_DOCUMENTOS]["last_entry_id"] == "7"
+
+
+def test_los_seguidores_se_piden_una_vez_por_lote(
+    monkeypatch: pytest.MonkeyPatch, eventos: list[dict[str, Any]]
+) -> None:
+    """Varios documentos y resoluciones de varios expedientes, una consulta por productor."""
+    consultas: list[set[str]] = []
+    monkeypatch.setattr(
+        avisos_outbox,
+        "seguidores_de_licitaciones",
+        lambda ids: consultas.append(set(ids)) or {},
+    )
+    repo = _AvisosRepo(
+        [
+            {"documento_id": 6, "licitacion_id": "EXP-1", "tipo": "technical"},
+            {"documento_id": 7, "licitacion_id": "EXP-1", "tipo": "legal"},
+            {"documento_id": 8, "licitacion_id": "EXP-2", "tipo": "legal"},
+        ],
+        [
+            {"resolucion_id": 3, "licitacion_id": "EXP-1", "sentido": "estimado"},
+            {"resolucion_id": 4, "licitacion_id": "EXP-2", "sentido": "estimado"},
+        ],
+    )
+    monkeypatch.setattr(avisos_outbox, "_avisos", repo)
+    _cursores(
+        monkeypatch,
+        {
+            avisos_outbox.CURSOR_DOCUMENTOS: {"last_entry_id": "5"},
+            avisos_outbox.CURSOR_RECURSOS: {"last_entry_id": "2"},
+        },
+    )
+
+    avisos_outbox.emitir_documentos_nuevos()
+    avisos_outbox.emitir_recursos()
+
+    assert consultas == [{"EXP-1", "EXP-2"}, {"EXP-1", "EXP-2"}]
+    assert eventos == []
 
 
 def test_una_pasada_sin_documentos_nuevos_no_toca_nada(

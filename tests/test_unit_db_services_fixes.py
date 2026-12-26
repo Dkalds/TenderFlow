@@ -92,7 +92,12 @@ def test_derive_new_events_cadena_pub_adj_res_en_dos_lotes_no_pierde_adj(
         "set_cursor",
         lambda _source, *, last_entry_id: cursor_actual.update({"last_entry_id": last_entry_id}),
     )
-    monkeypatch.setattr(contract_events, "seguidores_de_licitacion", lambda _ext_id: [])
+    monkeypatch.setattr(contract_events, "seguidores_de_licitaciones", lambda _ids: {})
+    monkeypatch.setattr(
+        contract_events,
+        "contar_historial_pendiente",
+        lambda after_id: sum(int(fila["id"]) > after_id for fila in historial),
+    )
     monkeypatch.setattr(contract_events, "historial_pendiente", _fake_historial)
     monkeypatch.setattr(contract_events, "siguientes_snapshots_post_lote", _fake_post_lote)
     monkeypatch.setattr(contract_events, "estados_actuales", _fake_estados_actuales)

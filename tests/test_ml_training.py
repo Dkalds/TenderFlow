@@ -410,7 +410,7 @@ class TestPrecomputeMlTecnologias:
     }
 
     @patch("db.repositories.ml_dataset.guardar_scores_tecnologia")
-    @patch("db.repositories.ml_dataset.filas_pendientes_ml_tecnologias", return_value=[])
+    @patch("db.repositories.ml_dataset.iter_filas_pendientes_ml_tecnologias", return_value=[])
     @patch("services.ml.tech_classifier.TechnologyClassifier")
     def test_no_rows(
         self, mock_cls: MagicMock, _pendientes: MagicMock, mock_guardar: MagicMock
@@ -425,7 +425,7 @@ class TestPrecomputeMlTecnologias:
         mock_guardar.assert_not_called()
 
     @patch("db.repositories.ml_dataset.guardar_scores_tecnologia")
-    @patch("db.repositories.ml_dataset.filas_pendientes_ml_tecnologias")
+    @patch("db.repositories.ml_dataset.iter_filas_pendientes_ml_tecnologias")
     @patch("services.ml.tech_classifier.TechnologyClassifier")
     def test_updates_rows_force(
         self, mock_cls: MagicMock, mock_pendientes: MagicMock, mock_guardar: MagicMock
@@ -450,7 +450,7 @@ class TestPrecomputeMlTecnologias:
         result = precompute_ml_tecnologias(force=True, batch_size=10)
         assert result["updated"] == 1
         assert result["scores_inserted"] == 2
-        mock_pendientes.assert_called_once_with(force=True, licitacion_ids=None)
+        mock_pendientes.assert_called_once_with(force=True, licitacion_ids=None, batch_size=10)
         # Una sola fuente (T3): solo filas de score, y con force se sustituyen.
         mock_guardar.assert_called_once_with(
             scores=[("ext1", "SAP", 0.9, 0.5), ("ext1", "ORACLE", 0.7, 0.5)],
@@ -459,7 +459,7 @@ class TestPrecomputeMlTecnologias:
         )
 
     @patch("db.repositories.ml_dataset.guardar_scores_tecnologia")
-    @patch("db.repositories.ml_dataset.filas_pendientes_ml_tecnologias")
+    @patch("db.repositories.ml_dataset.iter_filas_pendientes_ml_tecnologias")
     @patch("services.ml.tech_classifier.TechnologyClassifier")
     def test_all_zero_scores_mark_ml_proba_max_without_labels(
         self, mock_cls: MagicMock, mock_pendientes: MagicMock, mock_guardar: MagicMock
@@ -488,7 +488,7 @@ class TestPrecomputeMlTecnologias:
         mock_guardar.assert_called_once_with(scores=[], sin_score=[(0.0, "ext1")], reemplazar=None)
 
     @patch("db.repositories.ml_dataset.guardar_scores_tecnologia")
-    @patch("db.repositories.ml_dataset.filas_pendientes_ml_tecnologias")
+    @patch("db.repositories.ml_dataset.iter_filas_pendientes_ml_tecnologias")
     @patch("services.ml.tech_classifier.TechnologyClassifier")
     def test_predict_batch_failure(
         self, mock_cls: MagicMock, mock_pendientes: MagicMock, mock_guardar: MagicMock

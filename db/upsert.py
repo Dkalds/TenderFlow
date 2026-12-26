@@ -744,62 +744,21 @@ def _replace_condiciones(
 
 
 def upsert_licitaciones(items: Iterable[Licitacion]) -> tuple[int, int]:
-    """Inserta o actualiza licitaciones. Devuelve (nuevas, actualizadas)."""
+    """Inserta o actualiza licitaciones **sin historial**. Devuelve (nuevas, actualizadas).
+
+    La ingesta va por :func:`upsert_licitaciones_with_history`; esto escribe por
+    el mismo :func:`_upsert_chunk`, sin tocar ``licitaciones_history``. Como
+    allí, cada 500 filas son una transacción: un lote mayor no es atómico y, si
+    falla a medias, se repara volviendo a ejecutarlo.
+    """
     batch = list(items)
-    if not batch:
-        return 0, 0
-
-    with connect() as c:
-        # Bulk SELECT para determinar qué IDs ya existen — evita N+1.
-        # Particionado en grupos de 500 para respetar SQLITE_MAX_VARIABLE_NUMBER.
-        existing_pub: dict[str, str | None] = {}
-        existing_organo: dict[str, str | None] = {}
-        _CHUNK = 500
-        for i in range(0, len(batch), _CHUNK):
-            chunk = batch[i : i + _CHUNK]
-            placeholders = ", ".join("%s" for _ in chunk)
-            chunk_ids = [lic.id_externo for lic in chunk]
-            rows = c.execute(
-                f"SELECT id_externo, fecha_publicacion, organo_ref_fuente FROM licitaciones "
-                f"WHERE id_externo IN ({placeholders})",
-                chunk_ids,
-            ).fetchall()
-            existing_pub.update((row[0], row[1]) for row in rows)
-            existing_organo.update((row[0], row[2]) for row in rows)
-
-        con_sombras = _con_sombras(c)
-        con_fechas_ts = _con_fechas_ts(c)
-        lic_rows: list[list[Any]] = []
-        ahora = now_utc_iso()
-        for lic in batch:
-            data = asdict(lic)
-            data["primera_extraccion"] = data["primera_extraccion"] or ahora
-            if lic.id_externo in existing_pub:
-                # No sobrescribir con una fecha de publicación posterior (fase
-                # de adjudicación/formalización): conservar el primer anuncio.
-                data["fecha_publicacion"] = _earliest_iso_date(
-                    existing_pub[lic.id_externo], data["fecha_publicacion"]
-                )
-                _detectar_colision_de_organo(lic, existing_organo.get(lic.id_externo))
-            lic_rows.append(
-                _fila_licitacion(data, con_sombras=con_sombras, con_fechas_ts=con_fechas_ts)
-            )
-
-        # Un único executemany en vez de un execute por fila: contra una BD
-        # remota lo que domina es el round trip, no el coste del INSERT
-        # (psycopg3 agrupa el executemany en un solo viaje). Column names come
-        # from dataclass fields (controlled code) — safe.
-        if lic_rows:
-            c.executemany(
-                _sql_upsert_licitaciones(con_sombras=con_sombras, con_fechas_ts=con_fechas_ts),
-                lic_rows,
-            )
-        _replace_condiciones(c, batch)
-
-    existing_ids = set(existing_pub)
-    nuevas = sum(1 for lic in batch if lic.id_externo not in existing_ids)
-    actualizadas = len(batch) - nuevas
-    return nuevas, actualizadas
+    insertadas: set[str] = set()
+    for i in range(0, len(batch), 500):
+        insertadas.update(_upsert_chunk(batch[i : i + 500], source=None).inserted)
+    # Se cuenta sobre el lote entero: un id nuevo que se repite en otro chunk
+    # sigue siendo nuevo, aunque allí ya se lea como existente.
+    nuevas = sum(1 for lic in batch if lic.id_externo in insertadas)
+    return nuevas, len(batch) - nuevas
 
 
 def _detectar_colision_de_organo(lic: Licitacion, organo_guardado: str | None) -> None:
@@ -1375,9 +1334,13 @@ class UpsertResult:
 
 def _upsert_chunk(
     chunk: list[Licitacion],
-    source: str,
+    source: str | None,
 ) -> UpsertResult:
-    """Procesa un chunk de licitaciones en una sola transacción."""
+    """Procesa un chunk de licitaciones en una sola transacción.
+
+    ``source`` es el origen que se apunta en ``licitaciones_history``; con
+    ``None`` el cambio se detecta igual pero no se escribe historial.
+    """
     result = UpsertResult(inserted=[], modified=[], unchanged=[])
 
     col_names = [c.strip() for c in _HISTORY_SELECT_COLS.split(",")]
@@ -1435,18 +1398,19 @@ def _upsert_chunk(
                 ]
 
                 if changed:
-                    snapshot = json.dumps(old_record, ensure_ascii=False, default=str)
-                    if len(snapshot) > 50_000:
-                        snapshot = snapshot[:50_000] + "...(truncado)"
-                    history_rows.append(
-                        (
-                            lic.id_externo,
-                            now_utc_iso(),
-                            source,
-                            snapshot,
-                            ",".join(changed),
+                    if source is not None:
+                        snapshot = json.dumps(old_record, ensure_ascii=False, default=str)
+                        if len(snapshot) > 50_000:
+                            snapshot = snapshot[:50_000] + "...(truncado)"
+                        history_rows.append(
+                            (
+                                lic.id_externo,
+                                now_utc_iso(),
+                                source,
+                                snapshot,
+                                ",".join(changed),
+                            )
                         )
-                    )
                     result.modified.append(lic.id_externo)
                 else:
                     result.unchanged.append(lic.id_externo)

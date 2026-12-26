@@ -201,15 +201,10 @@ def _create_limiter() -> RateLimiter:
     return DbRateLimiter()
 
 
-# Alias histórico: el motor es Postgres desde ADR-021, pero el nombre viejo
-# pudo quedar importado en código externo o en configuración.
-SqliteRateLimiter = DbRateLimiter
-
 __all__ = [
     "DbRateLimiter",
     "RateLimiter",
     "RedisRateLimiter",
-    "SqliteRateLimiter",
     "get_rate_limiter",
     "ip_de_cuota",
     "reset_rate_limiter",

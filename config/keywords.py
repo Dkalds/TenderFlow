@@ -1855,12 +1855,34 @@ def patron_de_keywords(keywords: Iterable[str], *, flags: int = re.IGNORECASE) -
     y no `sap` (que es lo que devuelve `findall`, p. ej. para la señal de
     pliegos). Qué keywords **están** en un texto lo dice
     :func:`keywords_presentes`, que no depende de ese orden.
+
+    Las que abren con ``\\b`` se agrupan por su primera letra, detrás de un solo
+    ``\\b`` y de una mirada a todas las iniciales: con un ``\\b`` por rama, `re`
+    las probaba todas en cada carácter del texto. Dos iniciales distintas no
+    casan en la misma posición, así que casa lo mismo que la alternancia plana
+    —lo fija ``TestAgrupadoPorInicial``— y por eso ``VERSION_MATCHER`` no cambia.
     """
     unicas = [k for k in dict.fromkeys(keywords) if k]
     if not unicas:
         return re.compile(_NUNCA)
-    ordenadas = sorted(unicas, key=lambda k: len(plegar(k)), reverse=True)
-    return re.compile("|".join(con_limites(k) for k in ordenadas), flags=flags)
+    # Clase con las variantes de la inicial → ramas que empiezan por ella.
+    por_inicial: dict[str, list[str]] = {}
+    sueltas: list[str] = []
+    for keyword in sorted(unicas, key=lambda k: len(plegar(k)), reverse=True):
+        rama = con_limites(keyword)
+        if rama.startswith(r"\b"):
+            inicial = plegar(keyword)[0]
+            if flags & re.IGNORECASE:
+                inicial = inicial.lower()
+            clase = _VARIANTES.get(inicial.lower(), f"[{inicial}]")
+            por_inicial.setdefault(clase, []).append(rama.removeprefix(r"\b"))
+        else:
+            sueltas.append(rama)
+    if por_inicial:
+        todas = "".join(clase[1:-1] for clase in por_inicial)
+        grupos = "|".join(f"(?={c})(?:{'|'.join(ramas)})" for c, ramas in por_inicial.items())
+        sueltas.insert(0, rf"\b(?=[{todas}])(?:{grupos})")
+    return re.compile("|".join(sueltas), flags=flags)
 
 
 @functools.lru_cache(maxsize=8192)

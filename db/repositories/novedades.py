@@ -238,7 +238,7 @@ class NovedadesRepository:
 
 #: Un expediente «seguido» a efectos de los avisos del outbox: favorito de
 #: alguien u oportunidad abierta de alguna organización. Es el mismo criterio
-#: que ``db.events.seguidores_de_licitacion``, expresado como ``EXISTS`` para
+#: que ``db.events.seguidores_de_licitaciones``, expresado como ``EXISTS`` para
 #: poder filtrar en la consulta de candidatos en vez de preguntar fila a fila.
 _SEGUIDO = (
     "(EXISTS (SELECT 1 FROM watchlist_items w WHERE w.id_externo = {col}) "

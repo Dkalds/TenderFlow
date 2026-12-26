@@ -348,4 +348,7 @@ def test_listado_y_agregados_cuentan_lo_mismo(
 
     total_listado = LicitacionRepository().count_cursor(FiltrosLicitacion(**filtros))
     total_agregados = AggregateRepository().overview_kpis(LicitacionesFilters(**filtros))["total"]
-    assert total_listado == total_agregados == esperado
+    # El fichero que se descarga desde esa pantalla: buscaba en crudo y sin
+    # mirar el órgano ni el id.
+    total_export = len(LicitacionRepository().fetch_for_pdf(**filtros))
+    assert total_listado == total_agregados == total_export == esperado

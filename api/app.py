@@ -35,17 +35,20 @@ así que cualquier E/S síncrona dentro de un middleware o de un handler
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator as _PFI
+from starlette.types import ASGIApp
 
 import db.connection  # registra ops_events y métricas de pool en observability
 import db.job_locks  # noqa: F401  # registra cooldown locks en observability.alerts
 import shared.outbound_http  # noqa: F401  # registra transporte HTTPS en observability.mailer
+from api._middleware_compresion import CompresionMiddleware
 from api.errors import instalar_openapi_con_errores, register_exception_handlers
 from api.middleware import (
     ETagMiddleware,
@@ -437,16 +440,18 @@ def register_middlewares(target: FastAPI, *, cors_origins: list[str]) -> None:
         log.warning("max_body_middleware_unavailable", exc_info=True)
 
     # Compresión Brotli / GZip
+    compresor: Callable[[ASGIApp], ASGIApp]
     try:
         from brotli_asgi import BrotliMiddleware
 
-        target.add_middleware(BrotliMiddleware, quality=4, minimum_size=1024)
+        compresor = partial(BrotliMiddleware, quality=4, minimum_size=1024)
         log.info("brotli_compression_enabled")
     except ImportError:
         from fastapi.middleware.gzip import GZipMiddleware
 
-        target.add_middleware(GZipMiddleware, minimum_size=1024)
+        compresor = partial(GZipMiddleware, minimum_size=1024)
         log.info("gzip_compression_enabled_brotli_unavailable")
+    target.add_middleware(CompresionMiddleware, compresor=compresor)
 
     # Rate limiting por IP (o por API key). La comprobación va a un hilo.
     target.add_middleware(

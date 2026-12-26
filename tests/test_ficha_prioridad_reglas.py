@@ -84,6 +84,34 @@ def test_varias_reglas_se_unen_sin_repetir(corpus):
     assert ids == ["PRI-REGLA"]
 
 
+def test_un_predicado_repetido_se_evalua_una_vez(monkeypatch):
+    """La alerta por defecto es la misma para cada usuario de la organización."""
+    from services import watchlist_rules as mod
+
+    llamadas: list[object] = []
+
+    def _ids(clausulas, *, limit):
+        llamadas.append(clausulas)
+        if len(llamadas) == 1:
+            raise RuntimeError("la primera lectura falla")
+        return [f"PRI-{len(llamadas)}"]
+
+    monkeypatch.setattr(mod, "ids_que_casan", _ids)
+
+    ids = ids_abiertas_que_casan(
+        [
+            WatchlistRule(id=1, keyword="Backup"),
+            WatchlistRule(id=2, keyword="backup"),
+            WatchlistRule(id=3, keyword="BACKUP"),
+            WatchlistRule(id=4, keyword="cloud"),
+        ]
+    )
+
+    # El fallo de la primera no descarta a su gemela; la tercera ya no consulta.
+    assert ids == ["PRI-2", "PRI-3"]
+    assert len(llamadas) == 3
+
+
 def test_lo_que_casa_va_tras_el_favorito_y_antes_del_resto(corpus):
     casan = ids_abiertas_que_casan([WatchlistRule(keyword="backup")])
 

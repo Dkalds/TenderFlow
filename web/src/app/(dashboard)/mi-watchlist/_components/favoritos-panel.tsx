@@ -20,13 +20,14 @@ import { NotebookPen, Trash2 } from "lucide-react";
 import { PanelEmpty, PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CompararBoton } from "@/components/pliego/comparacion-bandeja";
-import { EtiquetaChips, EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
+import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
+import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useRemoveWatchlistItem, useWatchlistItems } from "@/hooks/use-watchlist-items";
 import { cn, formatCurrency, formatDate, truncate } from "@/lib/utils";
+import { FavoritosCargando } from "./favoritos-cargando";
 import { NotaFavorito } from "./nota-favorito";
 
 export function FavoritosPanel() {
@@ -48,7 +49,7 @@ export function FavoritosPanel() {
   // compiten por el mismo foco.
   const [editando, setEditando] = React.useState<string | null>(null);
   const botonesNota = React.useRef(new Map<string, HTMLButtonElement>());
-  // F1.6 — el favorito se etiqueta por su `id_externo`; una sola petición
+  // F1.6 — el favorito se etiqueta por su `id_externo`; una sola consulta
   // para toda la lista.
   const etiquetas =
     useEtiquetasDe(
@@ -56,15 +57,7 @@ export function FavoritosPanel() {
       (items ?? []).map((item) => item.id_externo),
     ).data ?? {};
 
-  if (isLoading) {
-    return (
-      <div className="space-y-2">
-        {[1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-14 w-full rounded-md" />
-        ))}
-      </div>
-    );
-  }
+  if (isLoading) return <FavoritosCargando />;
 
   // La consulta es silenciosa (también la usa «Seguir» en otras pantallas):
   // el fallo se pinta aquí. Sin esto caía en «No tienes favoritos», un vacío

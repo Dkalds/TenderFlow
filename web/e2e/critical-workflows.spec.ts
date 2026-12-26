@@ -124,7 +124,7 @@ test.describe("Flujos de trabajo críticos", () => {
     // sin autenticación al resto de la suite.
     //
     // El alta self-service la abre `ALLOW_SELF_REGISTRATION`, declarada en el
-    // job `frontend-e2e` de `ci.yml`. La primera versión de este test daba por
+    // job `frontend-e2e-partes` de `ci.yml`. La primera versión de este test daba por
     // hecho que bastaba `ENV=dev` y fallaba con un mensaje que culpaba al sitio
     // equivocado; `web/e2e/login.spec.ts` ya documentaba que en producción la
     // bandera está apagada y `register` responde 403.

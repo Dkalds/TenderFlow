@@ -777,15 +777,6 @@ def purge_keys(keys: list[str]) -> int:
     return borradas
 
 
-def disk_usage_bytes(path: Path) -> int:
-    """Bytes ocupados por ``path`` (utilidad para el backend de ficheros)."""
-    if path.is_file():
-        return path.stat().st_size
-    if not path.exists():
-        return 0
-    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
-
-
 __all__ = [
     "DEFAULT_MODEL_PREFIX",
     "DEFAULT_PREFIX",
@@ -800,7 +791,6 @@ __all__ = [
     "TransporteHttp",
     "blob_prefix",
     "build_object_store",
-    "disk_usage_bytes",
     "document_blob_key",
     "get_object_store",
     "load_config",

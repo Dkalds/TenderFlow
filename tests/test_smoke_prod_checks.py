@@ -23,6 +23,9 @@ from __future__ import annotations
 import urllib.error
 from typing import Any
 
+import pytest
+
+from api.scopes import required_scope_for_request
 from scripts import smoke_prod
 
 # Payload válido por endpoint. La igualdad con CHECKS de más abajo es
@@ -50,6 +53,8 @@ def _instalar_fetch(monkeypatch, respuestas: dict[str, Any]) -> None:
         return 200, payload
 
     monkeypatch.setenv("SMOKE_BASE_URL", "https://api.example.test")
+    monkeypatch.delenv("SMOKE_API_KEY", raising=False)
+    monkeypatch.delenv("SMOKE_SESSION_COOKIE", raising=False)
     monkeypatch.setattr(smoke_prod, "_fetch", _fake)
 
 
@@ -113,3 +118,27 @@ def test_publico_401_es_fallo_y_privado_401_se_omite(monkeypatch, capsys) -> Non
     )
     _instalar_fetch(monkeypatch, respuestas)
     assert smoke_prod.main() == 0
+
+
+@pytest.mark.parametrize("credencial", ["SMOKE_API_KEY", "SMOKE_SESSION_COOKIE"])
+@pytest.mark.parametrize("codigo", [401, 403])
+def test_privado_que_rechaza_la_credencial_es_fallo(
+    monkeypatch, capsys, credencial: str, codigo: int
+) -> None:
+    """En diciembre de 2026 la API rechazaba la clave del smoke y este salía verde."""
+    respuestas = dict(_PAYLOADS)
+    respuestas["/api/v1/analytics/overview"] = urllib.error.HTTPError(
+        "https://api.example.test/api/v1/analytics/overview", codigo, "err", None, None
+    )
+    _instalar_fetch(monkeypatch, respuestas)
+    monkeypatch.setenv(credencial, "valor-de-prueba")
+
+    assert smoke_prod.main() == 1
+    err = capsys.readouterr().err
+    assert f"overview: HTTP {codigo}" in err
+    # El fallo nombra la credencial y los permisos que exigen las rutas: una
+    # clave nueva nace con `data:read`, que no abre la analítica.
+    assert "SMOKE_API_KEY" in err
+    privadas = [p for _, p, _ in smoke_prod.CHECKS if "/publico/" not in p and "/health/" not in p]
+    for path in privadas:
+        assert required_scope_for_request("GET", path.split("?")[0]) in err

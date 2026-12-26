@@ -579,7 +579,6 @@ class SAPClassifier:
         self,
         texts: list[str],
         *,
-        entity_ids: list[str] | None = None,
         cpvs: list[str | None] | None = None,
         importes: list[float | None] | None = None,
         organos: list[str | None] | None = None,
@@ -599,77 +598,25 @@ class SAPClassifier:
             ordenaba con una probabilidad calculada sin las señales más
             discriminantes, y además contradecía el ``ml_proba`` guardado en
             BD para la misma licitación.
-
-        Si se pasa ``entity_ids`` (misma longitud que ``texts``), los
-        resultados se cachean en el feature store por entity_id y versión de
-        modelo, y se devuelven sin recomputar cuando la versión coincide.
         """
         if not self._trained:
             raise RuntimeError("Clasificador no entrenado.")
 
-        model_version = self.metadata.get("trained_at", "unknown")
-
-        # ── Feature store cache: lookup ────────────────────────────────
-        cached_indices: dict[int, list[float]] = {}
-        if entity_ids is not None and len(entity_ids) == len(texts):
-            try:
-                from db import feature_store
-
-                cached = feature_store.get_features_bulk(
-                    "licitacion",
-                    entity_ids,
-                    "ml_proba",
-                    version=model_version,
-                )
-                for i, eid in enumerate(entity_ids):
-                    if eid in cached:
-                        cached_indices[i] = cached[eid]
-            except Exception as _fs_exc:
-                log.warning("ml_classifier.feature_store_lookup_failed", error=str(_fs_exc))
-
-        # ── Compute only uncached texts ────────────────────────────────
         import numpy as np
 
-        uncached_indices = [i for i in range(len(texts)) if i not in cached_indices]
-
-        if uncached_indices:
-            uncached_texts = [
-                _augment_text(
-                    texts[i],
-                    cpv=cpvs[i] if cpvs and i < len(cpvs) else None,
-                    importe=importes[i] if importes and i < len(importes) else None,
-                    organo=organos[i] if organos and i < len(organos) else None,
-                )
-                for i in uncached_indices
-            ]
-            computed = self.pipeline.predict_proba(uncached_texts)
-        else:
-            computed = np.empty((0, 2))
-
-        # ── Assemble full result matrix ────────────────────────────────
-        result = np.zeros((len(texts), 2))
-        for j, idx in enumerate(uncached_indices):
-            result[idx] = computed[j]
-        for idx, val in cached_indices.items():
-            result[idx] = val
-
-        # ── Feature store cache: store new results ─────────────────────
-        if entity_ids is not None and len(entity_ids) == len(texts) and uncached_indices:
-            try:
-                from db import feature_store
-
-                for idx in uncached_indices:
-                    feature_store.set_feature(
-                        "licitacion",
-                        entity_ids[idx],
-                        "ml_proba",
-                        result[idx].tolist(),
-                        version=model_version,
-                    )
-            except Exception as _fs_exc:
-                log.warning("ml_classifier.feature_store_write_failed", error=str(_fs_exc))
-
-        return result
+        # sklearn rechaza una lista vacía.
+        if not texts:
+            return np.zeros((0, 2))
+        aumentados = [
+            _augment_text(
+                texto,
+                cpv=cpvs[i] if cpvs and i < len(cpvs) else None,
+                importe=importes[i] if importes and i < len(importes) else None,
+                organo=organos[i] if organos and i < len(organos) else None,
+            )
+            for i, texto in enumerate(texts)
+        ]
+        return np.asarray(self.pipeline.predict_proba(aumentados))
 
     # ── Explicabilidad ────────────────────────────────────────────────────
 

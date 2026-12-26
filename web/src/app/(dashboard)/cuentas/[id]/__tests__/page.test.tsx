@@ -30,7 +30,6 @@ vi.mock("@/lib/toast", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), 
 vi.mock("@/hooks/use-organization", () => ({ usePuedeEscribir: () => estado.puedeEscribir }));
 vi.mock("@/hooks/use-etiquetas", () => ({ useEtiquetasDe: () => ({ data: {} }) }));
 vi.mock("@/components/etiquetas/etiquetas-objeto", () => ({
-  EtiquetaChips: () => null,
   EtiquetasEditor: () => <button type="button">Etiquetas</button>,
 }));
 // El análisis por órgano pide Mercado por su cuenta; aquí no es el sujeto.

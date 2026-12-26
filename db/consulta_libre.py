@@ -82,7 +82,6 @@ __all__ = [
     "es_estructurada",
     "explicar_select",
     "filas_aproximadas",
-    "indices_de",
     "inspeccionar_tabla",
     "normalizar_sql",
     "pool_stats_mcp",
@@ -759,23 +758,18 @@ def _reiniciar_sesion(conn: psycopg.Connection[tuple[object, ...]]) -> None:
     )
 
 
-def _fijar_precision(conn: psycopg.Connection[tuple[object, ...]]) -> None:
-    """Deja ``extra_float_digits`` en :data:`~db.connection.EXTRA_FLOAT_DIGITS` para la sesión.
-
-    Supabase fija ``0`` en su configuración y, con ``0``, los ``real``
-    (``adjudicaciones.importe_adjudicado``, ``licitaciones.importe``…) llegan
-    con 6 cifras significativas: 11 782 155 como 11 782 200. Va en el
-    ``configure`` del pool (conexión nueva) y tras cada ``RESET ALL``; no
-    depende de que el rol tenga su ``ALTER ROLE … SET`` ni de que el pooler
-    deje pasar los ``options`` de arranque. El SQL del LLM no puede deshacerlo
-    para la siguiente consulta: ``set_config`` está vetado y el reinicio lo
-    restaura. El pool es *autocommit*: el ajuste de sesión no espera commit.
-    """
-    conn.execute("SELECT set_config('extra_float_digits', %s, false)", (EXTRA_FLOAT_DIGITS,))
-
-
 def _configure_conexion(conn: psycopg.Connection[tuple[object, ...]]) -> None:
-    """Configura una conexión nueva del pool en 1 viaje: precisión, timeout y OIDs de arrays propios."""
+    """Configura una conexión nueva del pool en 1 viaje: precisión, timeout y OIDs de arrays propios.
+
+    La precisión es ``extra_float_digits``: Supabase fija ``0`` en su
+    configuración y, con ``0``, los ``real`` llegan con 6 cifras significativas
+    (11 782 155 como 11 782 200). Se fija aquí y tras cada ``RESET ALL``
+    (:func:`_reiniciar_sesion`) para no depender de que el rol tenga su
+    ``ALTER ROLE … SET`` ni de que el pooler deje pasar los ``options`` de
+    arranque. El SQL del LLM no puede deshacerlo para la siguiente consulta:
+    ``set_config`` está vetado y el reinicio lo restaura. El pool es
+    *autocommit*: el ajuste de sesión no espera commit.
+    """
     global _oids_arrays_propios
     fila = conn.execute(
         "SELECT set_config('extra_float_digits', %s, false), "
@@ -1141,25 +1135,6 @@ def _filtrar_indices(
             }
         )
     return salida
-
-
-def indices_de(
-    tabla: str,
-    *,
-    columnas_visibles: set[str] | None = None,
-    columnas_excluidas: Sequence[str] = (),
-) -> list[dict[str, object]]:
-    """Índices válidos de ``tabla`` (método, columnas y definición), filtrados por visibilidad."""
-    visibles = (
-        columnas_visibles
-        if columnas_visibles is not None
-        else {str(c["nombre"]) for c in columnas_de(tabla)}
-    )
-    return _filtrar_indices(
-        _leer(_SQL_INDICES, (tabla,)),
-        columnas_visibles=visibles,
-        columnas_excluidas=columnas_excluidas,
-    )
 
 
 def _leer(sql: str, params: Sequence[object]) -> list[tuple[object, ...]]:

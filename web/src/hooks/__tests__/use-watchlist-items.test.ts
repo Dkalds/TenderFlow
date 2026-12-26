@@ -103,7 +103,7 @@ describe("useWatchlistItems", () => {
 
     expect(result.current.data).toEqual(ITEMS);
     const call = fetchMock.mock.calls[0];
-    expect(callUrl(call)).toBe("/api/v1/watchlist/items");
+    expect(callUrl(call)).toBe("/api/v1/watchlist/items?limit=2000");
     expect(callMethod(call)).toBe("GET");
     // La cookie de sesión es la única credencial: sin `include` la petición
     // sale anónima y la lista vuelve vacía en vez de fallar.

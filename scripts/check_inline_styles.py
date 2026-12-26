@@ -58,7 +58,7 @@ cambia con cada prefetch (S7.1). Los que quedan hoy se pintan en el cliente
 
 Para repetir la medición: en ``web/src/proxy.ts``, ``style-src 'self'
 'report-sample'`` más ``'nonce-${nonce}'`` cuando haya nonce; ``npm run build``
-y ``npm run start`` con la API y la BD sembrada (como el job ``frontend-e2e``);
+y ``npm run start`` con la API y la BD sembrada (como el job ``frontend-e2e-partes``);
 y en Playwright un ``addInitScript`` que guarde los ``securitypolicyviolation``
 de ``document``. ``'report-sample'`` da los 40 primeros caracteres de cada
 estilo bloqueado, que es lo que identifica el componente.

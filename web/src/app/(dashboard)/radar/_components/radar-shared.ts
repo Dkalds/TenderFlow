@@ -61,21 +61,6 @@ export const RADAR_GRID =
   "lg:grid-cols-[52px_1fr_138px_132px_100px_96px_148px] xl:grid-cols-[52px_1fr_150px_100px_96px_116px] lg:gap-3 lg:px-3.5";
 
 /** Banda de scoring que devuelve el backend (`Caliente|Atractiva|Tibia|Descarte`). */
-const BAND_TOKEN: Record<string, string> = {
-  Caliente: "var(--score-hot)",
-  Atractiva: "var(--score-warm)",
-  Tibia: "var(--score-cold)",
-  Descarte: "var(--score-skip)",
-};
-
-/**
- * Color de la banda, con caída al gris de «sin puntuar». Para quien necesita
- * el color como valor (un gráfico); en JSX, `claseTextoBanda`/`claseFondoBanda`.
- */
-export function bandColor(band: string | null | undefined): string {
-  return `hsl(${BAND_TOKEN[band ?? ""] ?? "var(--score-skip)"})`;
-}
-
 const TEXTO_BANDA: Record<string, string> = {
   Caliente: "text-[hsl(var(--score-hot))]",
   Atractiva: "text-[hsl(var(--score-warm))]",

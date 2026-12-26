@@ -218,6 +218,28 @@ def test_month_start_admite_fuentes_con_offsets_distintos():
     assert list(meses) == [pd.Timestamp("2026-03-01")] * 2
 
 
+@pytest.mark.parametrize("entrada", ["mcp_server.servidor", "scheduler.worker"])
+def test_el_mcp_y_el_worker_arrancan_sin_pandas(entrada: str):
+    """Son 40 MB por proceso, y el MCP corre en una instancia de 512. En un
+    proceso aparte: el de pytest ya tiene pandas cargado."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    proc = subprocess.run(
+        [sys.executable, "-c", f"import sys, {entrada}; print('pandas' in sys.modules)"],
+        cwd=Path(__file__).resolve().parent.parent,
+        env={**os.environ, "ENV": "dev", "DATABASE_URL": ""},
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr[-4000:]
+    assert proc.stdout.splitlines()[-1] == "False"
+
+
 @pytest.fixture
 def servidor_en_nueva_york():
     """Hora local de la máquina fuera de UTC: lo que no trae offset tiene que

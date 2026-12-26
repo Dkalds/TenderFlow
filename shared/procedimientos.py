@@ -47,8 +47,6 @@ from typing import Final, Literal
 from shared.texto import sin_tildes
 
 __all__ = [
-    "CODICE_PROCEDIMIENTO_LIST_URI",
-    "CODICE_TIPO_CONTRATO_LIST_URI",
     "PROCEDIMIENTOS",
     "TIPOS_CONTRATO",
     "TRAMITACIONES",
@@ -68,13 +66,6 @@ __all__ = [
 # Familias que este módulo cataloga. Es un `Literal` y no un `str` libre para
 # que un typo en un llamante lo pare mypy y no la respuesta vacía de un dict.
 Familia = Literal["procedimiento", "tramitacion", "tipo_contrato"]
-
-CODICE_PROCEDIMIENTO_LIST_URI: Final = (
-    "https://contrataciondelestado.es/codice/cl/latest/SyndicationTenderingProcessCode-2.07.gc"
-)
-CODICE_TIPO_CONTRATO_LIST_URI: Final = (
-    "https://contrataciondelestado.es/codice/cl/latest/SyndicationContractCode-2.07.gc"
-)
 
 
 @dataclass(frozen=True, slots=True)

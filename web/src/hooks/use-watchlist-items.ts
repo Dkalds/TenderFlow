@@ -46,13 +46,23 @@ async function cancelAndSnapshot(qc: QueryClient): Promise<WatchlistItem[] | und
 }
 
 /**
+ * Máximo que admite la ruta. Con su defecto (500) los favoritos más antiguos
+ * no llegaban: su estrella salía apagada y la pestaña Favoritos los omitía.
+ *
+ * shortcut: a partir de 2000 favoritos vuelve a pasar; el arreglo de fondo es
+ * leer de `/follows`, que trae `total` (ADR-031).
+ */
+const MAX_FAVORITOS = 2000;
+
+/**
  * `enabled` existe para `useSeguimiento`: el control «Seguir» instancia las
  * tres fuentes y sólo pide la que corresponde a su tipo de objetivo.
  */
 export function useWatchlistItems({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: WATCHLIST_ITEMS_KEY,
-    queryFn: () => apiGet("/api/v1/watchlist/items").then((r) => r.items),
+    queryFn: () =>
+      apiGet("/api/v1/watchlist/items", { params: { query: { limit: MAX_FAVORITOS } } }).then((r) => r.items),
     meta: { silent: true },
     enabled,
   });

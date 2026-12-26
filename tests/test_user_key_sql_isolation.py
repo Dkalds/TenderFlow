@@ -398,13 +398,13 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         #
         # Si algún día una ruta HTTP la llama, esta entrada deja de ser cierta
         # y hay que quitarla: la comprobación es el grep de (2).
-        "db/events.py::seguidores_de_licitacion",
+        "db/events.py::seguidores_de_licitaciones",
         # Candidatos de los avisos F5.1/F5.2 del outbox (2026-09-19). Tocan
         # `watchlist_items` sólo en un `EXISTS` que pregunta «¿este expediente
         # lo sigue alguien?» —el mismo barrido que `list_pendientes` de arriba—
         # y devuelven filas de `documentos`/`resoluciones_recurso`, nunca
         # contenido de la watchlist ni identidades. A quién se avisa lo decide
-        # después `seguidores_de_licitacion`. Su único llamador es
+        # después `seguidores_de_licitaciones`. Su único llamador es
         # `services/avisos_outbox.py`, dentro del paso `event_dispatch` del
         # cierre; ninguna ruta de `api/routes/` las alcanza (`grep -rn
         # AvisosSeguidosRepository api/` vacío). `recursos_vinculados_tarde`
