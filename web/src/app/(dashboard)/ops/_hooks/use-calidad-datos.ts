@@ -10,6 +10,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { fetchWithAuth } from "@/lib/api-client";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { analyticsKeys } from "@/lib/query-keys";
@@ -44,12 +45,17 @@ export function useQuality({ staleTime }: { staleTime?: number } = {}) {
 }
 
 export function useCalidadDatos(): CalidadDatos {
-  const { data, isLoading, error, refetch } = useQuality();
+  const quality = useQuality();
+  const { refetch } = quality;
+  // La página y la tira de salud piden la misma consulta y se hidratan antes
+  // que esta vista: hasta hidratar, «cargando», como el servidor.
+  const hidratado = useHidratado();
+  const data = hidratado ? quality.data : undefined;
 
   return {
     data,
-    isLoading,
-    error,
+    isLoading: !hidratado || quality.isLoading,
+    error: hidratado ? quality.error : null,
     refetch: () => void refetch(),
     chartData: completitudSeries(data),
     fechasNoIso: data?.fechas_no_iso ?? 0,

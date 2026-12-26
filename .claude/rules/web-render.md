@@ -46,10 +46,12 @@ servidor envuelve la vista cliente en `PrefetchServidor`. Referencias: `resumen`
    leído con `useSyncExternalStore` (patrón: `web/src/lib/auth.tsx`; test:
    `web/src/lib/__tests__/auth-streaming.test.tsx`).
 6. **Lo que el navegador sabe y el servidor no, tras `useHidratado`**
-   (`web/src/hooks/use-hidratado.ts`): `localStorage` y las consultas que la página
-   comparte con el marco sin prefetchearlas. El marco se hidrata antes, así que el
-   dato puede estar ya en caché y el HTML no casa (error #418). Test:
-   `web/src/__tests__/hidratacion-con-dato-en-cache.test.tsx`.
+   (`web/src/hooks/use-hidratado.ts`): `localStorage` y las consultas sin prefetch
+   que la página comparte con el marco, o una vista diferida (`next/dynamic`) con
+   su página. Lo de fuera se hidrata antes, así que el dato puede estar ya en caché
+   y el HTML no casa (error #418). Las fechas de licitación que pinta el servidor
+   van con `formatFechaExpediente` y el día de hoy con `diaISO`: su zona es UTC.
+   Test: `web/src/__tests__/hidratacion-con-dato-en-cache.test.tsx`.
 
 Una ruta nueva necesita su módulo `_lib/prefetch`, la página envuelta y su test de
 paridad. **En la página, no en el layout**: `loading.tsx` envuelve la página pero

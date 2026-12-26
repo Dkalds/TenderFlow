@@ -8,7 +8,7 @@
  * vacías decían «libre» siete veces y empujaban lo urgente fuera de la vista.
  */
 
-import { formatDiaSemana } from "@/lib/utils";
+import { diaISOEnDias, formatDiaSemana } from "@/lib/utils";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 
 /** Días por delante que caben en la banda: los de la urgencia `semana`. */
@@ -26,8 +26,14 @@ export type TramoSemana =
     }
   | { tipo: "libre"; clave: string; etiqueta: string };
 
+/**
+ * El día de Madrid, como el `dias_restantes` del backend. El del runtime es UTC
+ * en el servidor: de madrugada la tira saldría con otros días que en el
+ * navegador y React descartaría la página (error #418).
+ */
 function diaDentroDe(hoy: Date, dias: number): Date {
-  return new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + dias);
+  const [anio, mes, dia] = diaISOEnDias(dias, hoy).split("-").map(Number);
+  return new Date(anio, mes - 1, dia);
 }
 
 export function semanaEnCarriles(
