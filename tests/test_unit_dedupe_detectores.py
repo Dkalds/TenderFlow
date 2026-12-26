@@ -246,6 +246,25 @@ def test_las_reemisiones_van_a_revision_contadas_y_con_su_canonica(repo: _Repo) 
     assert repo.cursores == {"republicacion_pscp": "2026-05-06T00:00:00"}
 
 
+def test_el_relanzamiento_en_plazo_no_se_esconde_tras_el_expediente_cerrado(
+    repo: _Repo,
+) -> None:
+    """Teguise resolvió 2026/6486 y lo relanzó como 2026/7738: la viva queda visible.
+
+    El aviso TED del relanzamiento sí se marca: su estado no dice si sigue en plazo.
+    """
+    cerrada = _fila("placsp:6486", fuente="placsp", estado="RES", fecha_publicacion="2026-11-10")
+    viva = _fila("placsp:7738", fuente="placsp", estado="PUB", fecha_publicacion="2026-11-26")
+    aviso = _fila("ted:823496-2026", fuente="ted", estado="PUB", fecha_publicacion="2026-11-26")
+    repo.nuevas = [viva, aviso]
+    repo.otras = [cerrada, viva, aviso]
+
+    resultado = sd.detect_republicaciones(fuente="placsp")
+
+    assert resultado.pendientes == 1
+    assert [(m[0], m[1]) for m in repo.marcas] == [("ted:823496-2026", "placsp:6486")]
+
+
 def test_sin_cursor_las_reemisiones_empiezan_donde_se_les_dice(repo: _Repo) -> None:
     sd.detect_republicaciones(fuente="pscp", sin_cursor_desde="2026-05-01")
     repo.cursores["republicacion_pscp"] = "2026-06-01"
