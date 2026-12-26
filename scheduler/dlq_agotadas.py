@@ -18,9 +18,9 @@ qué hacer con cada una, por este orden:
 El resto espera: necesita código, y ya avisó al agotarse.
 
 shortcut: un aviso suelto de una fuente incremental no se relee, espera a que su
-expediente se vuelva a publicar. Reprocesar su mes con el ZIP pisaría filas que el
-ATOM ya trajo más nuevas. Con más de unos pocos al mes (ninguno de julio a diciembre
-de 2026), releer solo ese aviso del ZIP, como ``scraper/reproceso_ted.py``.
+expediente se vuelva a publicar. Releer su mes entero son hasta 60 min por un aviso.
+Con más de unos pocos al mes (ninguno de julio a diciembre de 2026), releer solo ese
+aviso del ZIP, como ``scraper/reproceso_ted.py``.
 
 Cada decisión queda en ``audit_log`` (``dlq.discarded`` o ``dlq.requeued``) con
 actor ``auto:<regla>``. Solo se cierra el registro del fallo: no se toca ningún
@@ -50,6 +50,7 @@ from scheduler.dlq_retry import (
 from scraper.connectors.watched_company_awards import AMBITO_HUECO
 from shared.audit_events import DLQ_DISCARDED, DLQ_REQUEUED
 from shared.dates import instante_utc
+from shared.identidad_placsp import PREFIJOS_ACOTADOS_POR_ORGANO
 
 log = get_logger(__name__)
 
@@ -68,7 +69,11 @@ def _expediente(fila: AgotadaPorCerrar) -> str | None:
         partes = ref.rsplit(":", 2)
         return partes[0] if len(partes) == 3 else None
     if fila.get("scope") == "parse" and ref:
-        return f"{fila['fuente']}:{ref}"
+        # PLACSP deja la clave entera (``clave_de_aviso`` del conector), o el
+        # ``<updated>`` o el fichero si no la pudo leer: esos no casan con ninguna
+        # fila y la entrada espera al plazo. PSCP y TED dejan el id sin prefijo.
+        es_clave = ref.split(":", 1)[0] in PREFIJOS_ACOTADOS_POR_ORGANO
+        return ref if es_clave else f"{fila['fuente']}:{ref}"
     return None
 
 
@@ -123,7 +128,7 @@ def _auditar(evento: str, regla: str, fila: AgotadaPorCerrar, motivo: str) -> No
 _MOTIVOS = {
     "expediente_presente": "su expediente se volvió a escribir después del fallo.",
     "pasada_posterior": "una pasada posterior de la fuente fue bien.",
-    "irrecuperable": "agotó el plazo sin que el dato entrara.",
+    "irrecuperable": "agotó el plazo sin que conste que el dato entrara.",
     "esquema_al_dia": "la BD ya tiene la revisión del código.",
     "causa_pasajera": "error de red o de BD, o tramo saltado: se vuelve a intentar.",
     "duplicada": "ya hay otra entrada abierta para el mismo fallo.",
@@ -186,12 +191,12 @@ def atender_agotadas() -> dict[str, int]:
             "DLQ: entradas descartadas sin recuperar el dato",
             (
                 f"{len(descartadas)} entrada(s) llevaban {settings.DLQ_DESCARTE_DIAS} días o "
-                "más sin que el dato entrara por ninguna vía. Se descartan solas:\n"
+                "más sin que conste que el dato entrara por otra vía. Se descartan solas:\n"
                 + "\n".join(
                     f"- {fuente} · {scope} · {error}: {n}"
                     for (fuente, scope, error), n in por_causa.most_common(20)
                 )
-                + "\nQué se perdió, en docs/runbooks/dlq-replay.md."
+                + "\nCómo mirar si falta algo, en docs/runbooks/dlq-replay.md."
             ),
         )
     log.info("dlq_agotadas", agotadas=len(filas), **hechas)

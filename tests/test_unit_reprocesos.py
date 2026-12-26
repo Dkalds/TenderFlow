@@ -53,6 +53,30 @@ def test_la_huella_ignora_comentarios_y_ve_el_codigo() -> None:
     assert texto("_una_regla") != texto("_otra_regla")
 
 
+@pytest.mark.parametrize(
+    ("nombre", "pieza", "nuevo"),
+    [
+        ("empresas", "shared.normalization._normalize_company", _una_regla),
+        ("empresas", "shared.normalization.clasificar_nif", _una_regla),
+        ("empresas", "shared.normalization.NIF_TEXTOS_DE_RELLENO", frozenset({"X"})),
+        ("empresas", "shared.normalization._UTE_SPLIT_RE", re.compile("x")),
+        ("criterio-precio", "scraper.codice_parser._SUBTIPO_CRITERIO_PRECIO", "9"),
+        ("criterio-precio", "scraper.codice_parser._sin_acentos", _una_regla),
+        ("reetiquetar-sap", "scraper.puerta_tecnologica.CPV_PREFIXES_TI", ("99",)),
+        ("reetiquetar-sap", "config.keywords.es_ambigua", _una_regla),
+        ("reetiquetar-sap", "services.tecnologias_diccionario.matches_technology", _una_regla),
+    ],
+)
+def test_la_huella_ve_lo_que_la_regla_usa_por_dentro(
+    monkeypatch: pytest.MonkeyPatch, nombre: str, pieza: str, nuevo: object
+) -> None:
+    (reproceso,) = (r for r in reprocesos.REPROCESOS if r.nombre == nombre)
+    modulo, _, objeto = pieza.rpartition(".")
+    assert f"{modulo}:{objeto}" in reprocesos.piezas_de(reproceso)
+    monkeypatch.setattr(pieza, nuevo)
+    assert reprocesos.huella_de(reproceso) != reproceso.huella
+
+
 def test_los_reprocesos_no_repiten_nombre_y_se_estrenan_hechos() -> None:
     nombres = [r.nombre for r in reprocesos.REPROCESOS]
     assert len(nombres) == len(set(nombres))

@@ -12,8 +12,9 @@ Cada reproceso lleva una `version`. La última completada se guarda en
 pasada nocturna aplica la regla a lo guardado por trozos, guarda por dónde va y
 sigue la noche siguiente hasta terminar. Sin nada pendiente, acaba en segundos.
 
-`tests/test_unit_reprocesos.py` guarda una huella del código de cada regla. Quien
-la cambie verá fallar el test, con el valor nuevo de la huella y la pregunta que
+Cada regla lleva una huella de su código: el de las funciones por las que se entra
+y todo lo que estas usan de `scraper`, `services`, `shared` y `config`, constantes
+incluidas. Quien la cambie verá fallar `tests/test_unit_reprocesos.py`, con el valor nuevo de la huella y la pregunta que
 tiene que contestar: si cambia lo que se escribe, sube también `version`.
 
 | Reproceso | Cuándo se sube su versión |
@@ -68,7 +69,7 @@ quitarla. Apaga también la relectura nocturna de la cola de fallos.
 
 ## Si llega «Reproceso automático interrumpido»
 
-Un trozo lanzó una excepción; los demás reprocesos siguieron. La noche siguiente
+Un trozo lanzó una excepción o no pudo bajar su ZIP; los demás reprocesos siguieron. La noche siguiente
 lo reintenta desde el mismo punto. Un bloqueo de la BD se arregla así; si el
 correo se repite, el error va en el correo y necesita código.
 
@@ -82,5 +83,5 @@ En `operaciones-datos.yml`, salvo el último:
 - `reingesta-pscp` relee la fuente entera, no lo guardado, y tarda más de dos
   horas. El dataset trae una fila por fase: cortada a mitad, deja fases viejas a
   la vista y el cursor de la fuente atrás.
-- `scrape-bulk.yml` reescribe meses con el ZIP de PLACSP, que puede ser más viejo
-  que lo que ya trajo el ATOM.
+- `scrape-bulk.yml` relee meses enteros de PLACSP, no lo guardado: de 20 min a dos
+  horas por mes. No pisa lo que el ATOM ya trajo más nuevo.

@@ -28,7 +28,15 @@ EOF
 de cada carril y como job del scheduler. El carril diario excluye los meses
 `bulk_YYYYMM` y `placsp_watched_company_awards_bulk_YYYYMM`, que tardan de 20 a
 60 min cada uno: de esos, `reprocesos.yml` relee uno por noche
-([reprocesos.md](reprocesos.md)). Para lanzarlo a mano:
+([reprocesos.md](reprocesos.md)), sin escribir sobre un expediente cuya versión
+guardada sea posterior a la del ZIP.
+
+Una pasada que solo lee una parte del mes se apunta aparte, para que su verde no
+cierre el fallo del mes entero: `ted_bulk_YYYYMM` (los expedientes que espera TED;
+al reintentarla se buscan solo esos) y `cpv_<prefijos>_bulk_YYYYMM` (el backfill de
+una familia de CPV; se relee el mes entero).
+
+Para lanzarlo a mano:
 
 ```bash
 python -c "from scheduler.dlq_retry import retry_failed_extractions as r; print(r())"
@@ -84,8 +92,10 @@ sin escribir si no se pasa `--aplicar`).
 
 ### Si llega «entradas descartadas sin recuperar el dato»
 
-El correo dice fuente, ámbito y error. Con ámbito `parse` o `adjudicacion` falta un
-aviso o una de sus adjudicaciones: seguí la sección siguiente. Con ámbito `fetch`,
+El correo dice fuente, ámbito y error. Con ámbito `parse` o `adjudicacion` puede
+faltar un aviso o una de sus adjudicaciones: seguí la sección siguiente. Si el
+`payload_ref` es una fecha o un fichero, no se pudo leer la clave del expediente ni
+comprobar si entró después: buscalo antes de reprocesar nada. Con ámbito `fetch`,
 la fuente lleva un mes sin una sola pasada buena, y el healthcheck ya lo dice.
 
 ## Avisos que no parsearon o no persistieron (`scope="parse"` / `"adjudicacion"`)
@@ -94,7 +104,9 @@ la fuente lleva un mes sin una sola pasada buena, y el healthcheck ya lo dice.
 enruta una adjudicación que viola un constraint (CHECK de fecha, FK a
 `licitaciones`, NOT NULL) con `scope="adjudicacion"` (RFC
 dlq-violaciones-integridad-upsert). En ambos casos `payload_ref` localiza el
-aviso; para adjudicaciones, `licitacion_id:nif:importe_adjudicado`.
+aviso: la clave de su expediente si se pudo leer (en contratos menores y consultas
+de PLACSP, siempre el `<updated>`); para adjudicaciones,
+`licitacion_id:nif:importe_adjudicado`.
 
 Su reintento depende de la fuente:
 
@@ -102,7 +114,8 @@ Su reintento depende de la fuente:
   delante desde su cursor, que ya dejó atrás el aviso. Reintentarlas no lo
   relee, así que la entrada **se agota en su primer ciclo** con la alerta
   «avisos que el reintento no vuelve a leer». Reencolarla desde la consola la
-  vuelve a agotar. Se cierra sola cuando el expediente vuelve a entrar.
+  vuelve a agotar. Se cierra sola cuando el expediente vuelve a entrar, si su
+  `payload_ref` es la clave del expediente.
 - **Meses** (`bulk_YYYYMM`, `placsp_watched_company_awards_bulk_YYYYMM`): el
   reproceso relee el mes entero. Si el aviso entra, la entrada se resuelve; si
   vuelve a fallar, se agota con «avisos que vuelven a fallar al releerlos».

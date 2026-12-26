@@ -63,21 +63,18 @@ camino es la de la fase B (re-key), que es del RFC.
 
 ---
 
-## El orden de los meses importa: `--backfill`, no `scrape-bulk.yml`
+## Con `--backfill`, no con `scrape-bulk.yml months=N`
 
-La carga mensual no compara el `<updated>` de cada aviso con el de la fila ya
-guardada (solo dentro del mismo ZIP), así que entre dos apariciones del
-mismo expediente en meses distintos **gana el último mes procesado**
-(`scheduler/pipeline_runs.py::meses_a_procesar`):
+Desde el 2026-12-26 la carga mensual compara el `<updated>` de cada aviso con el
+de la fila guardada y no escribe sobre una versión posterior
+(`PlacspBulkConnector.conserva_version_mas_nueva`), así que el orden de los meses
+ya no decide qué versión queda. Una fila se reescribe con el parser nuevo al llegar
+al mes de su última versión.
 
 - `python -m scheduler.run_update --backfill 2025 1` recorre de enero de 2025 a
-  hoy en orden **ascendente**: el último mes escrito es el más reciente, que es
-  la versión buena.
-- `scrape-bulk.yml` (`--months N`) recorre del más nuevo al más antiguo: con
-  `months=22` el último mes escrito sería enero de 2025 y cada expediente
-  quedaría con su versión **más vieja** (estado, importe, plazo y condiciones
-  regresados). Además no cabe: más de 2 h por mes medidas, contra un
-  `timeout-minutes: 240`.
+  hoy en orden **ascendente**, y el historial de cambios se escribe en su orden.
+- `scrape-bulk.yml` (`--months N`) recorre del más nuevo al más antiguo y no cabe:
+  más de 2 h por mes medidas, contra un `timeout-minutes: 240`.
 
 **La reingesta se lanza con `--backfill`.** El workflow no expone ese modo; las
 dos opciones están en «Pasos», paso 3.
@@ -132,11 +129,11 @@ Anotar las cifras con fecha en el ítem V2 del plan.
 ### 2. Pausar el carril diario
 
 Deshabilitar `scrape-daily.yml` (Actions → *Disable workflow*) mientras dure la
-reingesta. Con la ingesta en marcha, un mes reingerido puede escribir sobre un
-expediente una versión más vieja que la que acaba de traer el ATOM, y el ATOM
-no la vuelve a leer porque su cursor ya pasó. Con el diario parado, el cursor
-se queda en el momento de la pausa y al reanudar aplica todo lo posterior, que
-es más reciente que cualquier ZIP.
+reingesta. Un mes reingerido no pisa una versión posterior, pero lo comprueba al
+escribir cada lote: si el ATOM escribe el mismo expediente en ese instante, puede
+quedar la vieja, y el ATOM no la vuelve a leer porque su cursor ya pasó. Con el
+diario parado, el cursor se queda en el momento de la pausa y al reanudar aplica
+todo lo posterior.
 
 ### 3. Lanzar la reingesta
 

@@ -189,6 +189,33 @@ def test_cada_reproceso_registrado_corre_hasta_terminar(bd, reproceso: Reproceso
     assert (fila["last_modified"], fila["etag"]) == (str(reproceso.version), None)
 
 
+def test_ted_con_el_zip_caido_conserva_el_cursor_y_avisa(bd) -> None:
+    """``run_connector`` captura el fallo de descarga: contaba como mes leído."""
+    from db.dlq import list_unresolved
+
+    with bd.connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fuente, url, fecha_extraccion) "
+            "VALUES ('ted:1', 'x', 'ted', "
+            "'https://contrataciondelestado.es/wps/poc?uri=deeplink:detalle_licitacion"
+            "&idEvl=ABC%%3D%%3D', %s)",
+            (datetime.now(UTC).isoformat(),),
+        )
+    registro = tuple(r for r in REPROCESOS if r.nombre == "reproceso-ted")
+    with (
+        patch("scraper.bulk_downloader.download_month", side_effect=ConnectionError("503")),
+        patch("scheduler.reprocesos.notify") as notify,
+    ):
+        assert not _correr(registro, rehacer="reproceso-ted")
+
+    assert notify.called
+    fila = bd.get_cursor("reproceso_reproceso-ted")
+    assert (fila["last_modified"], fila["etag"]) == ("0", "1")  # sigue en curso
+    # El fallo es de esta lectura parcial, no del mes entero.
+    mes = datetime.now(UTC).strftime("%Y%m")
+    assert [f["fuente"] for f in list_unresolved()] == [f"ted_bulk_{mes}"]
+
+
 def test_rehacer_el_importe_de_pscp_corrige_lo_guardado(bd) -> None:
     """El único que se estrena con trabajo pendiente en producción."""
     from db.importe_tipo import contar_candidatas

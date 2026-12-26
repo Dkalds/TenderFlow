@@ -101,7 +101,9 @@ def _is_due(failure: FalloAbierto) -> bool:
 # Shared dispatch — única fuente de verdad para mapear fuente → scraper
 # ---------------------------------------------------------------------------
 
-_BULK_SOURCE_RE = _re.compile(r"^bulk_(?P<year>\d{4})(?P<month>\d{2})$")
+# Con ``ted_`` o ``cpv_…_`` delante, la pasada solo leyó una parte del mes
+# (``pasada_id`` de ``scraper.reproceso_ted`` y de ``PlacspBulkConnector``).
+_BULK_SOURCE_RE = _re.compile(r"^(?P<parte>ted_|cpv_[\d_]+_)?bulk_(?P<year>\d{4})(?P<month>\d{2})$")
 _WATCHED_BULK_SOURCE_RE = _re.compile(
     r"^placsp_watched_company_awards_bulk_(?P<year>\d{4})(?P<month>\d{2})$"
 )
@@ -110,7 +112,7 @@ _WATCHED_BULK_SOURCE_RE = _re.compile(
 # empresas vigiladas). Reintentarlas significa descargar y reprocesar el mes
 # entero, que es trabajo de horas: el carril diario las excluye y las cubren
 # `reprocesos.yml` (un mes por noche) y el workflow manual `scrape-bulk.yml`.
-_BULK_SOURCE_PREFIXES = ("bulk_", "placsp_watched_company_awards_bulk_")
+_BULK_SOURCE_PREFIXES = ("bulk_", "ted_bulk_", "cpv_", "placsp_watched_company_awards_bulk_")
 
 # Ámbitos que apuntan a UN aviso ya leído (``payload_ref``), no a la pasada:
 # un parseo fallido (``run_connector``) o una adjudicación rechazada al
@@ -201,6 +203,12 @@ def dispatch_retry(fuente: str, scope: str) -> bool:
     if bulk_match:
         year = int(bulk_match.group("year"))
         month = int(bulk_match.group("month"))
+        if bulk_match.group("parte") == "ted_":
+            from scraper.reproceso_ted import reprocesar
+
+            solo_mes = f"{year}-{month:02d}"
+            reprocesar(solo_mes, solo_mes, aplicar=True)  # lanza si no pudo leer el ZIP
+            return True
         # Reprocesar un mes va por el conector, como el resto de fuentes de
         # esta función (S2.1, 2026-09). Hasta ahora llamaba a
         # ``scraper.pipeline.process_month``, el pipeline legacy: reintentar
@@ -500,8 +508,9 @@ def retry_failed_extractions(
                 f"{len(ids)} entrada(s) de la fuente {fuente!r} señalan un aviso que "
                 "no se pudo parsear o persistir, y la fuente solo lee hacia delante "
                 f"desde su cursor: reintentarla no lo relee. Entradas {ids} marcadas "
-                "agotadas: se cierran solas cuando el expediente vuelva a entrar. Si el "
-                "error es de un formato nuevo, hay que corregir el lector."
+                "agotadas: se cierran solas cuando el expediente vuelva a entrar, si el "
+                "aviso dejó leer su clave. Si el error es de un formato nuevo, hay que "
+                "corregir el lector."
             ),
             fuente=fuente,
         )

@@ -112,6 +112,7 @@ from db.upsert import (
     set_cursor,
     upsert_licitaciones,
     upsert_licitaciones_with_history,
+    versiones_guardadas,
 )
 
 __all__ = [
@@ -149,4 +150,5 @@ __all__ = [
     "set_cursor",
     "upsert_licitaciones",
     "upsert_licitaciones_with_history",
+    "versiones_guardadas",
 ]

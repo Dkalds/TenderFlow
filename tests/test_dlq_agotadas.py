@@ -115,6 +115,40 @@ def test_un_aviso_no_se_cierra_por_una_pasada_verde_sino_por_su_expediente(dlq) 
         assert dlq.estado(fid) == (False, True, None)
 
 
+def test_un_aviso_de_placsp_se_reconoce_por_la_clave_de_su_expediente(dlq) -> None:
+    dlq.licitacion("placsp:10000000000001:EXP/1", _hace(hours=1))
+    con_clave = dlq.agotada(fuente="placsp", scope="parse", ref="placsp:10000000000001:EXP/1")
+    del_zip = dlq.agotada(fuente="bulk_202611", scope="parse", ref="placsp:10000000000001:EXP/1")
+    sin_clave = dlq.agotada(fuente="placsp", scope="parse", ref="2026-12-20T10:00:00+01:00")
+
+    _atender()
+
+    assert dlq.estado(con_clave) == (True, True, "auto:expediente_presente")
+    assert dlq.estado(del_zip) == (True, True, "auto:expediente_presente")
+    assert dlq.estado(sin_clave) == (False, True, None)
+
+
+@pytest.mark.parametrize("parcial", ["ted", "cpv"])
+def test_leer_una_parte_del_mes_no_cierra_el_fallo_del_mes_entero(dlq, parcial: str) -> None:
+    from scraper.connectors.base import run_connector
+    from scraper.connectors.placsp import PlacspBulkConnector
+    from scraper.reproceso_ted import BulkEsperadasPorTed
+
+    mes = dlq.agotada(fuente="bulk_202611")
+    conector = {
+        "ted": lambda: BulkEsperadasPorTed(2026, 11, frozenset({"ABC=="})),
+        "cpv": lambda: PlacspBulkConnector(2026, 11, solo_cpv=("32", "324")),
+    }[parcial]()
+    with patch("scraper.bulk_downloader.download_month", return_value=None):
+        run_connector(conector)
+        _atender()
+        assert dlq.estado(mes) == (False, True, None)
+
+        run_connector(PlacspBulkConnector(2026, 11))
+        _atender()
+    assert dlq.estado(mes) == (True, True, "auto:pasada_posterior")
+
+
 def test_un_error_de_esquema_vuelve_a_la_cola_cuando_la_bd_ya_migro(dlq) -> None:
     fid = dlq.agotada(error="UndefinedColumn")
 

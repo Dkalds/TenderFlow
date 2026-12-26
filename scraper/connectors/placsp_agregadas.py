@@ -152,6 +152,9 @@ class PlacspAgregadasConnector(FeedSindicacionPlacsp):
         self._documentos_de_otro_host += len(parsed.documentos) - len(documentos)
         return replace(parsed, documentos=documentos)
 
+    def clave_de_aviso(self, raw: RawNotice) -> str | None:
+        return self._core.clave_de_aviso(raw)
+
     def contadores_de_descarte(self) -> dict[str, int]:
         return {
             "placsp_agregadas_fuera_de_universo": self._fuera_de_universo,

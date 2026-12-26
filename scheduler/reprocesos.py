@@ -29,8 +29,8 @@ Una vez terminada, ``--rehacer <nombre>`` la vuelve a pasar sin subir versión.
 - ``reingesta-pscp`` relee la fuente entera, no lo guardado. El dataset trae una
   fila por fase y cortarla a mitad deja fases viejas y el cursor de la fuente
   atrás; entera tarda más de dos horas.
-- El bulk de PLACSP reescribe meses con el ZIP, que puede ser más viejo que lo
-  que trajo el ATOM.
+- El bulk de PLACSP relee meses enteros, no lo guardado: de 20 min a dos horas
+  por mes.
 - Activar y repuntuar modelos es de ``ml-entrenar.yml`` y ``ml-scoring.yml``.
 """
 
@@ -46,7 +46,7 @@ import re
 import sys
 import textwrap
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -97,7 +97,8 @@ class Reproceso:
     hecha_al_estrenar: int
     #: Procesa un trozo desde el cursor (``""`` = principio). Idempotente.
     trozo: Callable[[str], Avance]
-    #: ``modulo:objeto`` del código y las constantes que deciden qué se escribe.
+    #: ``modulo:objeto`` por donde se entra a la regla. Lo que usan esos objetos se
+    #: sigue solo (:func:`piezas_de`).
     regla: tuple[str, ...]
     #: :func:`huella_de` de ``regla`` con esta versión. No es un secreto: el
     #: ``pragma`` de su línea es para detect-secrets, que ve hexadecimal.
@@ -232,21 +233,8 @@ REPROCESOS: tuple[Reproceso, ...] = (
         version=1,
         hecha_al_estrenar=1,
         trozo=_criterio_precio,
-        regla=(
-            "scraper.reglas_guardadas:recalcular",
-            "scraper.codice_parser:criterio_es_precio",
-            "scraper.codice_parser:_codigos_normalizados",
-            "scraper.codice_parser:_TIPOS_CRITERIO_PRECIO",
-            "scraper.codice_parser:_MENCION_NEGADA_PRECIO",
-            "scraper.codice_parser:_PRECIO_EXPLICITO",
-            "scraper.codice_parser:_TOKENS_CRITERIO_PRECIO",
-            "scraper.codice_parser:peso_publicado",
-            "scraper.codice_parser:_REMITE_AL_PLIEGO",
-            "scraper.codice_parser:peso_precio_de_criterios",
-            "scraper.codice_parser:_PESO_TOTAL_PORCENTAJE",
-            "scraper.codice_parser:_PESO_TOTAL_FRACCION",
-        ),
-        huella="a298f6912318b00f",  # pragma: allowlist secret
+        regla=("scraper.reglas_guardadas:recalcular",),
+        huella="ad1a6ae7bdcd3723",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="universo-negativos",
@@ -257,7 +245,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "db.semillas:_NEGATIVO_SIN_UNIVERSO_SQL",
             "db.semillas:UNIVERSO_NEGATIVOS_SEMBRADOS",
         ),
-        huella="f1da02596915e806",  # pragma: allowlist secret
+        huella="56edf3314275f0de",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reetiquetar-sap",
@@ -266,12 +254,9 @@ REPROCESOS: tuple[Reproceso, ...] = (
         trozo=_reetiquetar_sap,
         regla=(
             "scraper.reglas_guardadas:reetiquetada",
-            "scraper.puerta_tecnologica:tiene_cpv_ti",
-            "config.keywords:etiquetas_con_senal_firme",
-            "config.keywords:_FIRMES_CON_CPV_TI",
             "db.etiquetas_sap:candidatas_sap",
         ),
-        huella="0a27606e6b1b58e8",  # pragma: allowlist secret
+        huella="869c6badfc96fb2b",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reencolar-documentos",
@@ -282,7 +267,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
             "scraper._document_extractors:_SUPPORTED_CONTENT_TYPES",
             "db.repositories.documentos:_FALLOS_DE_PYPDF",
         ),
-        huella="fe75fbea3a083082",  # pragma: allowlist secret
+        huella="994f3364d7ab38e5",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="importe-tipo-pscp",
@@ -300,31 +285,16 @@ REPROCESOS: tuple[Reproceso, ...] = (
         version=1,
         hecha_al_estrenar=1,
         trozo=_empresas,
-        regla=(
-            "services.entity_resolution:resolve_unlinked_adjudicaciones",
-            "services.entity_resolution:_resolve_simple",
-            "services.entity_resolution:_resolve_ute",
-            "services.entity_resolution:_fuzzy_candidate",
-            "services.entity_resolution:FUZZY_THRESHOLD",
-            "shared.normalization:normalize_company",
-            "shared.normalization:normalize_nif",
-            "shared.normalization:nif_de_relleno",
-            "shared.normalization:nif_espanol_malformado",
-            "shared.normalization:parse_ute_members",
-        ),
-        huella="18f3d157f86baf83",  # pragma: allowlist secret
+        regla=("services.entity_resolution:resolve_unlinked_adjudicaciones",),
+        huella="f254012fd702c801",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reproceso-lotes",
         version=1,
         hecha_al_estrenar=1,
         trozo=_lotes,
-        regla=(
-            "scraper.reproceso_lotes:asignaciones_de_entry",
-            "scraper.codice_parser:_lote_del_resultado",
-            "scraper.codice_parser:_XPATHS_LOTE_RESULTADO",
-        ),
-        huella="fba4ba068a08ddbe",  # pragma: allowlist secret
+        regla=("scraper.reproceso_lotes:asignaciones_de_entry",),
+        huella="bdf9f12c35d03052",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reproceso-ted",
@@ -334,9 +304,8 @@ REPROCESOS: tuple[Reproceso, ...] = (
         regla=(
             "scraper.reproceso_ted:BulkEsperadasPorTed",
             "scraper.reproceso_ted:id_evls_esperados",
-            "services.dedupe:id_evl_de_url",
         ),
-        huella="0d03e61014b955db",  # pragma: allowlist secret
+        huella="8bb0ddaca0a199cc",  # pragma: allowlist secret
         repetir_si=_hay_ted_sin_expediente,
     ),
 )
@@ -345,26 +314,103 @@ REPROCESOS: tuple[Reproceso, ...] = (
 # ── Huella ───────────────────────────────────────────────────────────────────
 
 
-def _texto_de(referencia: str) -> str:
+#: Paquetes cuyas funciones y constantes se siguen desde la regla. ``db`` no: leer
+#: y escribir no es la regla; el SQL que sí decide va escrito en ``regla``.
+_PAQUETES_DE_REGLA = frozenset({"config", "scraper", "services", "shared"})
+#: Donde se deja de seguir. El lector de PLACSP entero no decide a quién busca el
+#: reproceso de TED, y con él dentro cada arreglo del parser movería su huella.
+_FUERA_DE_LA_HUELLA = frozenset({"scraper.connectors.placsp:PlacspBulkConnector"})
+
+
+def _objeto(referencia: str) -> object:
     modulo, _, nombre = referencia.partition(":")
     objeto: object = getattr(importlib.import_module(modulo), nombre)
-    if inspect.isfunction(objeto) or inspect.isclass(objeto):
-        # Por el árbol y sin docstrings: ni un comentario ni el formato mueven la huella.
-        arbol = ast.parse(textwrap.dedent(inspect.getsource(objeto)))
-        for nodo in ast.walk(arbol):
-            if isinstance(nodo, ast.FunctionDef | ast.ClassDef) and ast.get_docstring(nodo):
-                nodo.body = nodo.body[1:] or [ast.Pass()]
-        return ast.unparse(arbol)
+    # `unwrap`: una función con `lru_cache` no es una función para `inspect`.
+    return inspect.unwrap(objeto) if callable(objeto) else objeto
+
+
+def _arbol(objeto: object) -> ast.Module | None:
+    """El código de una función o clase, sin docstrings; ``None`` para lo demás.
+
+    Por el árbol: ni un comentario ni el formato mueven la huella.
+    """
+    if not (inspect.isfunction(objeto) or inspect.isclass(objeto)):
+        return None
+    arbol = ast.parse(textwrap.dedent(inspect.getsource(objeto)))
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.FunctionDef | ast.ClassDef) and ast.get_docstring(nodo):
+            nodo.body = nodo.body[1:] or [ast.Pass()]
+    return arbol
+
+
+def _valor(objeto: object) -> str:
+    """``repr`` que no depende del orden de un conjunto ni recorta una regex larga."""
     if isinstance(objeto, re.Pattern):
         return f"{objeto.pattern!r} {objeto.flags}"
-    if isinstance(objeto, frozenset | set | dict):
-        return repr(sorted(objeto.items() if isinstance(objeto, dict) else objeto))
+    if isinstance(objeto, Mapping):
+        return f"{{{', '.join(sorted(f'{_valor(k)}: {_valor(v)}' for k, v in objeto.items()))}}}"
+    if isinstance(objeto, Set):
+        return f"{{{', '.join(sorted(_valor(x) for x in objeto))}}}"
+    if isinstance(objeto, list | tuple):
+        return f"[{', '.join(_valor(x) for x in objeto)}]"
     return repr(objeto)
+
+
+def _texto_de(referencia: str) -> str:
+    objeto = _objeto(referencia)
+    arbol = _arbol(objeto)
+    return ast.unparse(arbol) if arbol is not None else _valor(objeto)
+
+
+def _usa(referencia: str) -> set[str]:
+    """Funciones, clases y CONSTANTES del repo que nombra el código de ``referencia``."""
+    objeto = _objeto(referencia)
+    arbol = _arbol(objeto)
+    if arbol is None:
+        return set()
+    propio = inspect.getmodule(objeto)
+    nombrados: set[tuple[str, str]] = set()
+    for nodo in ast.walk(arbol):
+        if isinstance(nodo, ast.ImportFrom) and nodo.module:
+            nombrados |= {(nodo.module, alias.name) for alias in nodo.names}
+        elif isinstance(nodo, ast.Name):
+            nombrados.add((propio.__name__ if propio else "", nodo.id))
+        elif isinstance(nodo, ast.Attribute) and isinstance(nodo.value, ast.Name):
+            modulo = getattr(propio, nodo.value.id, None)
+            if inspect.ismodule(modulo):
+                nombrados.add((modulo.__name__, nodo.attr))
+    usadas: set[str] = set()
+    for modulo_, nombre in nombrados:
+        if modulo_.partition(".")[0] not in _PAQUETES_DE_REGLA:
+            continue
+        if not hasattr(importlib.import_module(modulo_), nombre):
+            continue  # un parámetro o una variable local
+        pieza = _objeto(f"{modulo_}:{nombre}")
+        if inspect.isfunction(pieza) or inspect.isclass(pieza):
+            # Por donde se define y no por donde se importa.
+            if pieza.__module__.partition(".")[0] in _PAQUETES_DE_REGLA:
+                usadas.add(f"{pieza.__module__}:{pieza.__qualname__}")
+        elif nombre.isupper() and isinstance(
+            pieza, str | int | float | tuple | list | Mapping | Set | re.Pattern
+        ):
+            usadas.add(f"{modulo_}:{nombre}")
+    return usadas - _FUERA_DE_LA_HUELLA
+
+
+def piezas_de(reproceso: Reproceso) -> set[str]:
+    """Todo lo que decide la regla: sus entradas y lo que estas usan, hasta el final."""
+    piezas: set[str] = set()
+    pendientes = set(reproceso.regla)
+    while pendientes:
+        pieza = pendientes.pop()
+        piezas.add(pieza)
+        pendientes |= _usa(pieza) - piezas
+    return piezas
 
 
 def huella_de(reproceso: Reproceso) -> str:
     """Resumen del código y las constantes de la regla."""
-    texto = "\n".join(f"{ref}\n{_texto_de(ref)}" for ref in reproceso.regla)
+    texto = "\n".join(f"{ref}\n{_texto_de(ref)}" for ref in sorted(piezas_de(reproceso)))
     return hashlib.sha256(texto.encode()).hexdigest()[:16]
 
 
