@@ -282,7 +282,7 @@ export function ScopeBar() {
             onSearch={() => setCommandOpen(true)}
           />
         )}
-        <UtilidadesBarra filtersApply={filtersApply} deCuenta={deCuenta} extraParams={cierreExport} />
+        <UtilidadesBarra filtersApply={filtersApply} extraParams={cierreExport} />
       </header>
       <FranjaFuentesParadas fuentes={fuentesParadas} />
       {/* Primer uso: qué es esta barra. Se cierra una vez por navegador. */}

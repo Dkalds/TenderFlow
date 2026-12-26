@@ -267,6 +267,8 @@ export const watchlistKeys = {
   rules: ["watchlist-rules"] as const,
   /** Las reglas de la organización activa (`GET /watchlist/rules?organization_id=`). */
   reglasDe: (organizationId: OrganizacionDeClave) => ["watchlist-rules", organizationId] as const,
+  /** Prefijo de los resultados combinados: editar una regla no cambia sus ids, pero sí lo que casa. */
+  combinados: ["watchlist-combined"] as const,
   combined: (organizationId: OrganizacionDeClave, ruleIds: string) =>
     ["watchlist-combined", organizationId, ruleIds] as const,
   /** Empresas seguidas (`GET /competitive/watchlist`). */

@@ -109,8 +109,8 @@ def _insert_lic(c, lic_id, *, titulo="Lic", descripcion=None, cpv=None, importe=
     c.execute(
         "INSERT INTO licitaciones "
         "(id_externo, titulo, descripcion, cpv, importe, ccaa, fuente, "
-        " fecha_publicacion, fecha_extraccion) "
-        "VALUES (%s, %s, %s, %s, %s, %s, 'placsp', '2026-01-01', CURRENT_TIMESTAMP)",
+        " fecha_publicacion, fecha_limite, fecha_extraccion) "
+        "VALUES (%s, %s, %s, %s, %s, %s, 'placsp', '2026-01-01', '2999-12-31', CURRENT_TIMESTAMP)",
         (lic_id, titulo, descripcion, cpv, importe, ccaa),
     )
 

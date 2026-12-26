@@ -131,7 +131,7 @@ vi.mock("@/components/layout/menus-diferidos", async () => {
   const React = await import("react");
   return {
     VistasDiferidas: () => null,
-    ExportarDiferido: () => null,
+    ExportarDiferido: ({ label }: { label: string }) => React.createElement("button", { type: "button" }, label),
     CampanaDiferida: () => {
       React.useEffect(() => {
         campanaRef.montajes += 1;
@@ -239,6 +239,19 @@ describe("ScopeBar — filtros del listado (F1.1)", () => {
     expect(filtersRef.current.setProcedimientos).toHaveBeenCalledWith([]);
     expect(filtersRef.current.setImporteMax).toHaveBeenCalledWith(null);
     expect(filtersRef.current.setCcaas).not.toHaveBeenCalled();
+  });
+});
+
+describe("ScopeBar — exportar", () => {
+  it("exporta el ámbito donde se aplica y no aparece donde no", () => {
+    renderBar();
+    expect(screen.getByRole("button", { name: "Exportar ámbito" })).toBeInTheDocument();
+    cleanup();
+
+    // Bajaba licitaciones generales desde una pantalla de reglas y favoritos.
+    pathnameRef.current = "/mi-watchlist";
+    renderBar();
+    expect(screen.queryByRole("button", { name: /Exportar/ })).toBeNull();
   });
 });
 

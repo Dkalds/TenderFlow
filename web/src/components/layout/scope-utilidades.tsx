@@ -24,11 +24,9 @@ export function BarraDeCuenta({ onSearch }: { onSearch: () => void }) {
  */
 export function UtilidadesBarra({
   filtersApply,
-  deCuenta,
   extraParams,
 }: {
   filtersApply: boolean;
-  deCuenta: boolean;
   extraParams: React.ComponentProps<typeof ExportarDiferido>["extraParams"];
 }) {
   return (
@@ -36,11 +34,9 @@ export function UtilidadesBarra({
       {/* «Exportar ámbito», no «Exportar» a secas: varias pantallas tienen su
           propia exportación con el corte de esa sección, y dos botones con la
           misma etiqueta a cuatro dedos de distancia no se distinguen. Este
-          saca lo que gobierna esta barra — el ámbito activo. Sin ámbito, el
-          rótulo de siempre. */}
-      {!deCuenta && (
-        <ExportarDiferido label={filtersApply ? "Exportar ámbito" : undefined} extraParams={extraParams} />
-      )}
+          saca lo que gobierna esta barra, el ámbito activo; sin ámbito no
+          está, porque bajaba licitaciones que esa pantalla no enseña. */}
+      {filtersApply && <ExportarDiferido label="Exportar ámbito" extraParams={extraParams} />}
       <CampanaDiferida />
     </div>
   );

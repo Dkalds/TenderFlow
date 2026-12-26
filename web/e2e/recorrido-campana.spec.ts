@@ -37,7 +37,7 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   // Con el equipo ya formado, que la consola elige como organización activa.
   const oid = await formarEquipo(page.request, companera, "Equipo CU-29");
   await page.goto("/mi-watchlist");
-  await page.getByRole("textbox", { name: "Palabra clave *" }).fill(REGLA);
+  await page.getByRole("textbox", { name: "Palabra clave" }).fill(REGLA);
   const [alta] = await Promise.all([
     page.waitForResponse(
       (respuesta) =>
@@ -127,7 +127,7 @@ test("la campana enseña solo lo tuyo, lo marca al abrirlo y pausa la regla sin 
   // ── Y así sigue al volver: leída y con la regla en pausa ─────────────────
   await page.goto("/mi-watchlist");
   await expect(page.getByText("Ninguna regla activa")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Avisos de esta regla" })).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByRole("switch", { name: `Avisos de ${REGLA}` })).not.toBeChecked();
   await expect(campana(page, 0)).toBeVisible();
 });
 

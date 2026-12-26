@@ -62,12 +62,15 @@ export const regla = esquemaDeDto("WatchlistRuleBody")(
 );
 
 /**
- * Alta rápida de «Nueva regla»: cinco campos y la palabra clave obligatoria.
- * Los seis criterios de S4.4 se afinan después en el panel de edición.
+ * Alta rápida de «Nueva regla»: seis campos, ninguno obligatorio por sí solo.
+ * Que haya al menos un criterio lo comprueba quien envía (`tieneCriterio`),
+ * porque cuentan también los que trae el prefill sin campo aquí. El resto de
+ * los criterios de S4.4 se afinan después en el panel de edición.
  */
 export const nuevaRegla = esquemaDeDto("WatchlistRuleBody")(
   {
-    keyword: textoOpcional(200).check(z.refine((valor) => valor.trim() !== "", "Escribe una palabra clave.")),
+    keyword: textoOpcional(200),
+    tecnologia: z.string(),
     cpv: textoOpcional(20),
     min_importe: importeOpcional,
     ccaa: z.string(),
@@ -78,7 +81,6 @@ export const nuevaRegla = esquemaDeDto("WatchlistRuleBody")(
     "active",
     "organization_id",
     "visibility",
-    "tecnologia",
     "organo",
     "procedimiento",
     "tipo_contrato",
