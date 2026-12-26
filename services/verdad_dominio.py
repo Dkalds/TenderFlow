@@ -331,6 +331,7 @@ def _medir_fechas_iso() -> dict[str, Any]:
 
 
 #: Una sección tal como la mide ``db/``, o ``{"error": ...}`` si no se pudo.
+#: ``Any``: cada auditoría devuelve sus propias claves, y las interpreta ``evaluar``.
 Seccion = dict[str, Any]
 #: Clave de cada sección y la función que la mide.
 _Secciones = tuple[tuple[str, Callable[[], Seccion]], ...]

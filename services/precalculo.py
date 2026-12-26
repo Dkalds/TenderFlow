@@ -27,7 +27,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, TypeAdapter
 
-from db.repositories.kpi_snapshots import FilaOverview, fila_json, leer_con_fecha
+from db.repositories.kpi_snapshots import FilaOverview, fila_json, leer_con_fecha, olvidar
 from observability.logging import get_logger
 
 log = get_logger(__name__)
@@ -54,6 +54,10 @@ class Precalculo[T]:
         """El valor precalculado o, si no hay uno utilizable, el calculado ahora."""
         leido = self.leer()
         return self.calcular() if leido is None else leido[1]
+
+    def olvidar(self) -> None:
+        """Tira lo guardado, que dejó de ser cierto sin que hubiera ingesta."""
+        olvidar(self.metrica)
 
     def filas(self) -> list[FilaOverview]:
         """La fila de ``kpi_snapshots`` con el valor calculado ahora."""

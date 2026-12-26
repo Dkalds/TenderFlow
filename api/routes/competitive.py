@@ -11,9 +11,9 @@ pregunta: solo de los filtros. Se cachean igual que la analítica global de
 ``/analytics/*`` (``/analytics/competitors`` es la hermana directa): una
 entrada compartida por todos los usuarios (``user_scoped=False``) con los
 filtros en la clave, que vale hasta la siguiente ingesta (``hasta_ingesta``) y
-como mucho una hora. Las dos de renovaciones se quedan en 300 s: su riesgo de
-cambio lo escribe el scoring de ML, que no emite la señal de ingesta. La
-autenticación (``_ctx``) se sigue resolviendo antes de mirar la
+como mucho una hora. Las dos de renovaciones se quedan en 300 s: cuentan los
+días que faltan desde hoy, y con una hora enseñarían los de ayer pasada la
+medianoche. La autenticación (``_ctx``) se sigue resolviendo antes de mirar la
 caché; solo queda fuera de la clave. El perfil de una empresa tampoco depende
 de quién pregunta y se cachea igual.
 

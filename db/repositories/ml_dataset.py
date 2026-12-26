@@ -384,6 +384,7 @@ _SIN_DATOS: dict[str, Any] = {"n": 0, **dict.fromkeys(_MEDIDAS_CALIBRACION)}
 
 
 #: Medidas del total más ``por_regimen``, con un bloque igual por régimen.
+#: ``Any``: mezcla cifras y bloques anidados; el DTO de la ruta los valida.
 MedidaCalibracion = dict[str, Any]
 
 

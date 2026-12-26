@@ -16,6 +16,7 @@ from fastapi import HTTPException, Response
 
 import api.routes.admin_revision as ruta_mod
 from services.organos import DecisionRevision
+from services.precalculo import Precalculo
 from services.verdad_dominio import MetricaVerdad, SeccionVerdad
 
 ADMIN = {"user_id": 3, "email": "admin@example.com", "is_admin": True}
@@ -77,6 +78,10 @@ def test_resolver_duplicado_audita_con_el_id_del_admin(
         llamadas.append((lid, accept, resolved_by))
         return True
 
+    # Lo cacheado que enseña la fila decidida; el total, contra la BD, en CU-20.
+    tirado: list[str] = []
+    monkeypatch.setattr(ruta_mod, "invalidate_function", lambda _ns, nombre: tirado.append(nombre))
+    monkeypatch.setattr(Precalculo, "olvidar", lambda self: tirado.append(self.metrica))
     monkeypatch.setattr(ruta_mod, "resolver_pendiente", _resolver)
     monkeypatch.setattr(ruta_mod, "id_vigente", _sin_alias)
 
@@ -92,6 +97,7 @@ def test_resolver_duplicado_audita_con_el_id_del_admin(
     assert res.estado == estado
     assert res.detalle
     assert llamadas == [("ted:1-2026", aceptar, "3")]
+    assert tirado == ["quality", "get_perfil", "ls_total"]
     assert auditoria == [
         {
             "event_type": "dedupe.review_resolved",

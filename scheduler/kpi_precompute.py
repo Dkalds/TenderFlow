@@ -29,6 +29,7 @@ queda ningún alias del SQL por el que pase el job.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from db import kpi_precompute as kpi_db
@@ -105,7 +106,8 @@ def run_kpi_precompute() -> dict[str, Any]:
     t0 = time.monotonic()
     init_db()
 
-    n = kpi_db.compute_and_persist_snapshots(_filas_de_servicios())
+    empezada = datetime.now(UTC).isoformat()
+    n = kpi_db.compute_and_persist_snapshots(_filas_de_servicios(), computed_at=empezada)
     # Los conectores ya avisaron al cerrar, pero entonces lo precalculado aún era
     # lo de la pasada anterior: sin este aviso la API lo serviría hasta el TTL.
     signal_cache_invalidation()

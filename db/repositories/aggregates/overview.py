@@ -471,7 +471,9 @@ class OverviewMixin:
         filas (producción, 2026-12-26).
         """
         sql = (
-            "SELECT fecha_limite, importe FROM licitaciones "
+            # `importe_sql`: el Radar compara estos importes con los de
+            # `scoring_candidates`, que salen de esa misma columna.
+            f"SELECT fecha_limite, {importe_sql(None)} FROM licitaciones "
             f"WHERE {abierta_sql()} AND {iso_guard('fecha_limite')} AND fecha_limite >= %s "
             "ORDER BY fecha_limite, id_externo"
         )

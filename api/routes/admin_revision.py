@@ -43,6 +43,7 @@ from db.repositories.dedupe import pendientes_count, pendientes_de_revision, res
 from db.repositories.feedback import FeedbackRepository
 from db.repositories.organos import listar_pendientes, revision_pendiente_count
 from observability.logging import get_logger
+from services.licitaciones import TOTAL_LISTADO
 from services.organos import decidir_revision
 from services.reportes_dato import PREFIJO_SOURCE
 from services.verdad_dominio import EstadoSeccion, evaluar, medir_bd_precalculado, resumir
@@ -218,6 +219,19 @@ def _invalidar_calidad() -> None:
     invalidate_function("analytics", _FUNCION_CALIDAD)
 
 
+def _invalidar_tras_duplicado() -> None:
+    """Lo que enseña la fila decidida: las colas, el total del listado y los perfiles.
+
+    El listado ya la esconde o la enseña, y su total no puede decir otra cosa.
+    """
+    # shortcut: las demás piezas de `kpi_snapshots` cuentan la fila como antes hasta
+    # la pasada siguiente (4 h); borrarlas también si alguien vacía la cola a menudo
+    # y necesita ver el mercado al momento.
+    _invalidar_calidad()
+    invalidate_function("analytics", "get_perfil")
+    TOTAL_LISTADO.olvidar()
+
+
 # ---------------------------------------------------------------------------
 # Duplicados
 # ---------------------------------------------------------------------------
@@ -259,8 +273,14 @@ async def listar_duplicados(
 
 
 _DETALLE_DUPLICADO = {
-    "confirmed": "Confirmado: la fila sale de listados y métricas; su ficha sigue respondiendo.",
-    "rejected": "Rechazado: no es el mismo contrato, y la fila vuelve a contar en todo.",
+    "confirmed": (
+        "Confirmado: la fila sale de los listados y, con la próxima ingesta, de las métricas; "
+        "su ficha sigue respondiendo."
+    ),
+    "rejected": (
+        "Rechazado: no es el mismo contrato. La fila vuelve a los listados y, con la próxima "
+        "ingesta, a las métricas."
+    ),
 }
 
 
@@ -301,7 +321,7 @@ async def resolver_duplicado(
         resource=f"licitacion_duplicada:{licitacion_id}",
         detail=f"estado={estado}",
     )
-    await run_db(_invalidar_calidad)
+    await run_db(_invalidar_tras_duplicado)
     log.info("dedupe_review_resolved", licitacion_id=licitacion_id, estado=estado)
     return DuplicadoResuelto(
         licitacion_id=licitacion_id, estado=estado, detalle=_DETALLE_DUPLICADO[estado]

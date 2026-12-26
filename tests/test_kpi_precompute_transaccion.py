@@ -1,6 +1,6 @@
 """El reemplazo de ``kpi_snapshots`` es atómico visto desde otra conexión.
 
-``db.kpi_precompute.persist_snapshots`` borra la tabla entera y vuelve a
+``db.kpi_precompute.persist_snapshots`` borra lo anterior y vuelve a
 insertar el snapshot completo. El código confía en que el ``DELETE`` y el
 ``INSERT`` vayan en la misma transacción, la del ``connect()`` de
 ``compute_and_persist_snapshots``, para que eso no deje a nadie sin datos. No
@@ -10,7 +10,8 @@ borrado a su propia conexión, para que el overview de
 ``INSERT`` —y volviese al cálculo en vivo— o para que un ``INSERT`` fallido la
 dejase vacía hasta el ciclo siguiente.
 
-Los tres tests ejecutan ``run_kpi_precompute`` contra Postgres:
+Tres tests ejecutan ``run_kpi_precompute`` contra Postgres para fijarlo (los
+otros dos, de qué hora es una pasada y cuál manda si se solapan):
 
 - el primero comprueba la transacción compartida directamente, comparando
   ``pg_current_xact_id()`` en la conexión que ejecuta cada sentencia;
@@ -29,6 +30,7 @@ reemplazar deja la tabla igual, y ningún lector lo distingue.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
@@ -138,6 +140,41 @@ def test_otra_conexion_sigue_viendo_el_snapshot_anterior_durante_el_insert(tmp_d
     assert "anterior_a" not in despues
     assert "anterior_b" not in despues
     assert "ov_total_activas" in despues
+
+
+def test_la_pasada_se_fecha_cuando_empieza(tmp_db, monkeypatch):
+    """Lo calculado antes de medianoche no puede quedar fechado al día siguiente."""
+    import scheduler.kpi_precompute as job
+    from db.kpi_precompute import get_all_latest
+
+    calculado: list[str] = []
+    monkeypatch.setattr(
+        job, "_filas_de_servicios", lambda: calculado.append(datetime.now(UTC).isoformat()) or []
+    )
+
+    job.run_kpi_precompute()
+
+    assert get_all_latest()["_computed_at"] <= calculado[0]
+
+
+def test_una_pasada_mas_vieja_que_acaba_despues_no_tapa_a_la_nueva(tmp_db):
+    """Ingesta y scoring pueden solaparse: manda la que empezó después."""
+    db_mod, _ = tmp_db
+    from db.kpi_precompute import get_all_latest, persist_snapshots
+
+    def pasada(computed_at: str, valor: int) -> None:
+        fila = {"metrica": "m", "dimension": "global", "valor": valor, "computed_at": computed_at}
+        with db_mod.connect() as c:
+            persist_snapshots(c, [fila])
+
+    pasada("2026-01-01T10:05:00+00:00", 2)
+    pasada("2026-01-01T10:00:00+00:00", 1)
+    assert get_all_latest()["m"] == 2
+
+    # La siguiente barre las dos.
+    pasada("2026-01-01T14:00:00+00:00", 3)
+    with db_mod.connect() as c:
+        assert c.execute("SELECT COUNT(*) FROM kpi_snapshots").fetchone()[0] == 1
 
 
 def test_si_postgres_rechaza_el_insert_queda_el_snapshot_anterior(tmp_db, monkeypatch):

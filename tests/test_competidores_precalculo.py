@@ -163,7 +163,13 @@ def test_la_posicion_del_perfil_sale_de_los_importes_guardados(corpus, monkeypat
     en_vivo = perfil()
     assert en_vivo["posicion_mercado"]["empresas"] == (1 if juntas else 2)
     _precalcular()
+    servidas = []
+    de_lo_guardado = mercado._posicion
+    monkeypatch.setattr(
+        mercado, "_posicion", lambda *a: servidas.append(de_lo_guardado(*a)) or servidas[-1]
+    )
     assert perfil() == en_vivo
+    assert [s is not None for s in servidas] == [True], "la posición se volvió a consultar"
 
     # Con un filtro de mercado la posición es otra y se consulta.
     monkeypatch.setattr(mercado, "_posicion", lambda *_a: pytest.fail("posición sin filtrar"))

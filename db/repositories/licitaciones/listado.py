@@ -464,7 +464,8 @@ class ListadoMixin(FiltrosMixin):
         """``COUNT(*)`` del universo que recorre :meth:`list_cursor` con esos filtros.
 
         Mismo constructor de cláusulas (:meth:`_base_filters`), así que el total
-        y las páginas no pueden discrepar. Lo pide el listado por cursor sólo
+        y las páginas miden lo mismo. Sin filtros, la API sirve el que contó la
+        ingesta (``services.licitaciones.TOTAL_LISTADO``). Lo pide el listado por cursor sólo
         con ``with_total=true``: el cursor existe para no pagar este conteo en
         cada página, y quien lo quiere lo pide una vez.
         """

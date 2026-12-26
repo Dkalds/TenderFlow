@@ -88,12 +88,18 @@ def compute_all_kpis(conn: _PgConnAdapter) -> list[FilaSnapshot]:
 
 
 def persist_snapshots(conn: _PgConnAdapter, snapshots: list[FilaSnapshot]) -> int:
-    """Inserta los snapshots en la BD. Devuelve el número de filas insertadas."""
-    conn.execute(
-        "DELETE FROM kpi_snapshots"  # Limpiar todos antes de insertar nuevo snapshot completo
-    )
+    """Reemplaza el snapshot anterior. Devuelve el número de filas insertadas.
+
+    Lo de una pasada que empezó después no se toca: la ingesta y el scoring de ML
+    precalculan por su cuenta, y si se solapan la que acaba última puede ser la de
+    los datos más viejos. Los lectores toman la fila más reciente.
+    """
     if not snapshots:
+        conn.execute("DELETE FROM kpi_snapshots")
         return 0
+    conn.execute(
+        "DELETE FROM kpi_snapshots WHERE computed_at <= %s", (snapshots[0]["computed_at"],)
+    )
     rows = [
         (s["computed_at"], s["metrica"], s["dimension"], s.get("valor"), s.get("valor_text"))
         for s in snapshots
@@ -107,8 +113,15 @@ def persist_snapshots(conn: _PgConnAdapter, snapshots: list[FilaSnapshot]) -> in
     return len(rows)
 
 
-def compute_and_persist_snapshots(adicionales: Sequence[FilaSnapshot] = ()) -> int:
+def compute_and_persist_snapshots(
+    adicionales: Sequence[FilaSnapshot] = (), *, computed_at: str | None = None
+) -> int:
     """Calcula el snapshot completo y reemplaza el anterior en una transacción.
+
+    ``computed_at`` es la hora a la que empezó la pasada, **antes** de calcular
+    ``adicionales``. Con la de después, lo calculado justo antes de medianoche
+    quedaría fechado al día siguiente, y las piezas que cuentan días desde hoy lo
+    darían por bueno.
 
     ``adicionales`` son las filas que trae ya calculadas el job —las piezas de
     ``services/precalculo.py``, que ``db/`` no puede importar—: entran en el
@@ -136,10 +149,11 @@ def compute_and_persist_snapshots(adicionales: Sequence[FilaSnapshot] = ()) -> i
     from db.database import connect
 
     with connect() as c:
-        snapshots = compute_all_kpis(c)
-        computed_at = snapshots[0]["computed_at"]
-        snapshots.extend({**fila, "computed_at": computed_at} for fila in adicionales)
-        return persist_snapshots(c, snapshots)
+        propias = compute_all_kpis(c)
+        marca = computed_at or propias[0]["computed_at"]
+        return persist_snapshots(
+            c, [{**fila, "computed_at": marca} for fila in (*propias, *adicionales)]
+        )
 
 
 # ── Consultas materializadas del export Parquet (F2) ──────────────────────────

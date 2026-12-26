@@ -64,10 +64,19 @@ def _ids_listados(sesion) -> set[str]:
     return {i["id_externo"] for i in r.json()["items"]}
 
 
+def _total_del_listado(sesion) -> int:
+    r = sesion.get("/licitaciones/cursor", params={"with_total": "true"})
+    assert r.status_code == 200, r.text
+    return r.json()["total"]
+
+
 def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     """CU-20 — de las colas de revisión del dato a un listado que cuenta cada contrato una vez."""
     _sembrar_colas()
     from db.database import connect
+    from db.kpi_precompute import compute_and_persist_snapshots
+    from services.licitaciones import TOTAL_LISTADO
+    from services.precalculo import filas_precalculadas
 
     curiosa = abrir_sesion("curiosa@example.com", client)
     admin = abrir_sesion("admin-datos@example.com", client=None)
@@ -98,6 +107,10 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     assert par["canonical_id"] == "EXP-REV-A"
     assert (par["fuente"], par["fuente_canonica"]) == ("pscp", "placsp")
 
+    # El total del listado lo dejó contado la ingesta.
+    compute_and_persist_snapshots(filas_precalculadas([TOTAL_LISTADO]))
+    assert _total_del_listado(admin) == 3
+
     # Confirmar uno lo deja fuera para siempre; rechazar el otro lo devuelve.
     confirmado = admin.post(
         "/admin/revision/duplicados/pscp:EXP-REV-A/resolver", json={"aceptar": True}
@@ -109,6 +122,7 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     )
     assert rechazado.json()["estado"] == "rejected"
     assert _ids_listados(admin) == {"EXP-REV-A", "EXP-REV-B", "pscp:EXP-REV-B", "EXP-REV-ORG"}
+    assert _total_del_listado(admin) == 4
     # Una decisión tomada no se reabre.
     otra = admin.post("/admin/revision/duplicados/pscp:EXP-REV-A/resolver", json={"aceptar": False})
     assert otra.status_code == 404

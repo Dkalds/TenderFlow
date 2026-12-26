@@ -680,6 +680,14 @@ def leer_con_fecha[T](
     return None if valor is None else (computed_at, valor)
 
 
+def olvidar(metrica: str) -> None:
+    """Borra una métrica del snapshot: hasta la pasada siguiente se calcula en vivo."""
+    from db.database import connect
+
+    with connect() as c:
+        c.execute("DELETE FROM kpi_snapshots WHERE metrica = %s", (metrica,))
+
+
 def _leer_con_forma[T](metrica: str, forma: TypeAdapter[T], *, max_age_seconds: int) -> T | None:
     leido: tuple[str, T] | None = leer_con_fecha(metrica, forma, max_age_seconds=max_age_seconds)
     return None if leido is None else leido[1]
