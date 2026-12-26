@@ -517,7 +517,7 @@ class MlDatasetRepository:
                    l.procedimiento, l.tramitacion, l.peso_precio_pct,
                    -- Subquery correlada, no un GROUP BY de toda `lotes`: esta
                    -- query devuelve como mucho `limit` filas y hay índice
-                   -- (idx_lotes_licitacion, v66), así que cuesta N búsquedas
+                   -- (uq_lotes_licitacion_numero), así que cuesta N búsquedas
                    -- indexadas en vez de agregar la tabla entera.
                    (SELECT COUNT(*) FROM lotes lo WHERE lo.licitacion_id = l.id_externo)
                        AS n_lotes

@@ -296,6 +296,9 @@ _POSTERIORES_A_V164: list[tuple[str, str, str]] = [
 def _aplicar(c: Any) -> None:
     modulo = _cargar()
     modulo._REFERENCIAS = [*modulo._REFERENCIAS, *_POSTERIORES_A_V164]
+    # v164 repunta `feature_store`, que v202 retiró: aquí, vacía y solo para esta
+    # transacción.
+    c.execute("CREATE TEMP TABLE feature_store (entity_type text, entity_id text) ON COMMIT DROP")
     for sentencia in modulo.sentencias_upgrade():
         c.execute(sentencia)
 

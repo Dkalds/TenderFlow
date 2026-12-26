@@ -407,7 +407,6 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ("webhooks", _C, _SEG, "Webhooks de salida configurados (sin URL ni secreto de firma)."),
     ("webhook_deliveries", _V, _SEG, "Entregas de webhooks con estado, reintentos y carga."),
     # ── ML y predicciones ──────────────────────────────────────────────────
-    ("feature_store", _V, _ML, "Features calculadas por entidad para los modelos."),
     (
         "licitacion_tecnologia_pliego",
         _V,
