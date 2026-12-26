@@ -44,6 +44,11 @@ export const ESTADO_LABELS: Record<string, string> = {
   OTROS: "Otros / sin clasificar",
 };
 
+/** Ya no admite oferta, diga lo que diga su fecha límite. Espejo de `ESTADOS_CERRADOS` en `shared/estados.py`. */
+export function estaCerrada(estado: string | null | undefined): boolean {
+  return ["RES", "ADJ", "ANUL", "AGR", "EJEC"].includes(estado ?? "");
+}
+
 /**
  * Etiqueta legible de un estado. Un código desconocido se devuelve tal cual:
  * enseñar el código crudo es peor que enseñar la etiqueta, pero mucho mejor que

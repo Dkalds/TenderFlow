@@ -71,7 +71,7 @@ test("una frase con órgano filtra, se puede buscar tal cual y se convierte en a
   await expect(page.getByRole("link", { name: DE_OTRO_ORGANO })).toHaveCount(0);
   await page.getByRole("link", { name: "Crear alerta" }).click();
   await expect(page).toHaveURL(/\/mi-watchlist\?prefill=/);
-  await expect(page.getByRole("textbox", { name: "Palabra clave *" })).toHaveValue("auditoria sistemas");
+  await expect(page.getByRole("textbox", { name: "Palabra clave" })).toHaveValue("auditoria sistemas");
   await expect(page.getByText("Además filtra por")).toBeVisible();
   await expect(page.getByText("Órgano: Ayuntamiento de Madrid")).toBeVisible();
   // «auditoria sistemas» no aparece seguido en ningún anuncio: cuando la alerta

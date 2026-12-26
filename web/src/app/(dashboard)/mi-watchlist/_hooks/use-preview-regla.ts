@@ -15,8 +15,7 @@ import { useMutation } from "@tanstack/react-query";
 import { apiMutate } from "@/lib/api-client";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import type { Schemas } from "@/lib/api-types";
-import { numeroDeTexto } from "@/lib/forms/valores";
-import type { RuleBody } from "./watchlist-rule-types";
+import type { RuleBody, RuleFormState } from "./watchlist-rule-types";
 
 export type PreviewRegla = Schemas["PreviewResult"];
 
@@ -31,83 +30,42 @@ export function usePreviewRegla() {
   });
 }
 
-/** Los cinco campos del alta rápida (`nuevaRegla` en `lib/forms/esquemas.ts`). */
-export interface ValoresNuevaRegla {
-  keyword: string;
-  cpv: string;
-  min_importe: string;
-  ccaa: string;
-  frequency: RuleBody["frequency"];
-}
+/** Los seis campos del alta rápida (`nuevaRegla` en `lib/forms/esquemas.ts`). */
+export type ValoresNuevaRegla = Pick<
+  RuleFormState,
+  "keyword" | "tecnologia" | "cpv" | "min_importe" | "ccaa" | "frequency"
+>;
 
 /**
- * Criterios que llegan en el prefill y el alta rápida no tiene como campo: la
- * tecnología del ámbito de la paleta, y el órgano, el procedimiento (código
- * CODICE) y el plazo («en plazo» son cero días de margen) que el Investigador
- * entendió de la frase. `NuevaReglaCard` los enseña («Además filtra por») y
- * deja quitarlos: un filtro que se guarda sin verse es una alerta que no avisa
- * sin explicación.
+ * Criterios que llegan en el prefill y el alta rápida no tiene como campo: el
+ * órgano, el procedimiento (código CODICE) y el plazo («en plazo» son cero días
+ * de margen) que el Investigador entendió de la frase. `NuevaReglaCard` los
+ * enseña («Además filtra por») y deja quitarlos: un filtro que se guarda sin
+ * verse es una alerta que no avisa sin explicación.
  */
-export interface CriteriosDelPrefill {
-  tecnologia: string;
-  organo: string;
-  procedimiento: string;
-  plazo_min_dias: string;
-}
+export type CriteriosDelPrefill = Pick<RuleFormState, "organo" | "procedimiento" | "plazo_min_dias">;
 
-export const SIN_CRITERIOS_DEL_PREFILL: CriteriosDelPrefill = {
-  tecnologia: "",
-  organo: "",
-  procedimiento: "",
-  plazo_min_dias: "",
-};
+export const SIN_CRITERIOS_DEL_PREFILL: CriteriosDelPrefill = { organo: "", procedimiento: "", plazo_min_dias: "" };
 
 /** Los criterios del prefill y cómo vaciarlos (al crear la regla o con «Quitar»). */
-export function useCriteriosDelPrefill({ tecnologia, organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill) {
-  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(() => ({
-    tecnologia,
-    organo,
-    procedimiento,
-    plazo_min_dias,
-  }));
+export function useCriteriosDelPrefill({ organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill) {
+  const [criterios, setCriterios] = useState<CriteriosDelPrefill>(() => ({ organo, procedimiento, plazo_min_dias }));
   return [criterios, () => setCriterios(SIN_CRITERIOS_DEL_PREFILL)] as const;
 }
 
-export function hayCriteriosDelPrefill(criterios: CriteriosDelPrefill): boolean {
-  const { tecnologia, organo, procedimiento, plazo_min_dias } = criterios;
-  return Boolean(tecnologia || organo.trim() || procedimiento || plazo_min_dias);
+export function hayCriteriosDelPrefill({ organo, procedimiento, plazo_min_dias }: CriteriosDelPrefill): boolean {
+  return Boolean(organo.trim() || procedimiento || plazo_min_dias);
 }
 
 /**
- * El cuerpo de una regla del alta rápida. Lo usan el alta y su vista previa:
- * si cada una lo armara por su cuenta, la previa mediría una regla distinta de
- * la que se guarda.
+ * El alta rápida como regla entera: sus campos, lo que trajo el prefill —venía
+ * en la búsqueda desde la que se pulsó «crear regla», y perderlo la haría nacer
+ * más ancha de lo que se estaba mirando— y el resto de criterios sin filtrar,
+ * que se afinan en el panel de edición. De aquí salen el alta, su vista previa
+ * y si hay algún criterio: la previa mide la regla que se guarda.
  */
-export function cuerpoDeNuevaRegla(
-  { keyword, cpv, min_importe, ccaa, frequency }: ValoresNuevaRegla,
-  prefill: CriteriosDelPrefill,
-): RuleBody {
-  return {
-    nombre: keyword.trim(),
-    keyword: keyword.trim(),
-    cpv: cpv.trim() || null,
-    min_importe: numeroDeTexto(min_importe),
-    ccaa: ccaa || null,
-    frequency,
-    active: true,
-    // El alta rápida no expone los criterios de S4.4 —se afinan en el panel
-    // de edición, sobre una regla que ya tiene conteo con el que comparar—
-    // así que viajan a `null`, que es «este criterio no filtra». La excepción
-    // es lo que trae el prefill (`CriteriosDelPrefill`): venía en la búsqueda
-    // desde la que se pulsó «crear regla», y perderlo haría que la regla
-    // naciera más ancha de lo que el usuario estaba mirando.
-    tecnologia: prefill.tecnologia || null,
-    organo: prefill.organo.trim() || null,
-    procedimiento: prefill.procedimiento || null,
-    tipo_contrato: null,
-    banda_min: null,
-    plazo_min_dias: numeroDeTexto(prefill.plazo_min_dias),
-  };
+export function reglaDelAlta(valores: ValoresNuevaRegla, prefill: CriteriosDelPrefill): RuleFormState {
+  return { ...valores, ...prefill, tipo_contrato: "", banda_min: "" };
 }
 
 /**

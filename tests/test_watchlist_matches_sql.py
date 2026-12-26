@@ -53,7 +53,8 @@ def test_el_corte_temporal_es_inclusivo():
 
 
 def test_sin_fecha_no_hay_corte_temporal():
-    sql, _ = _compilar(WatchlistRule(), None, None)
+    # Sin las cláusulas de la regla: las suyas acotan lo publicado sin plazo.
+    sql, _ = compile_query(_stmt_matches([], _MATCH_COLS, desde=None, limit=50, user_id=None))
     assert "fecha_publicacion >" not in sql
 
 

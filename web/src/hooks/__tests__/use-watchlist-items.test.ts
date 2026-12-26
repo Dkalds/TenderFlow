@@ -45,6 +45,7 @@ const ITEMS: WatchlistItem[] = [
     importe: 1000,
     estado: "PUB",
     fecha_publicacion: "2024-01-01",
+    fecha_limite: "2024-02-01",
   },
   {
     id: 2,
@@ -56,6 +57,7 @@ const ITEMS: WatchlistItem[] = [
     importe: 2000,
     estado: "PUB",
     fecha_publicacion: "2024-01-02",
+    fecha_limite: null,
   },
 ];
 
@@ -147,6 +149,7 @@ describe("useAddWatchlistItem", () => {
       importe: null,
       estado: null,
       fecha_publicacion: null,
+      fecha_limite: null,
     };
     resolvePost(makeResponse(created, 201));
 

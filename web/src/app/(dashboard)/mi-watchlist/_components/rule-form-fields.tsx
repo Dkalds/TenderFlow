@@ -3,9 +3,9 @@
 /**
  * Campos de una regla en el panel de edición.
  *
- * Comparte los cinco campos base con el formulario «Nueva regla» vía
+ * Comparte los seis campos base con el formulario «Nueva regla» vía
  * `campos-regla-comunes.tsx`, conservando su rejilla de dos columnas (aquél usa
- * tres columnas con el botón de alta como sexta celda).
+ * tres).
  *
  * `idPrefix` existe porque los dos formularios pueden estar montados a la vez
  * (el Sheet se abre encima de la página) y dos `<label for>` con el mismo `id`
@@ -15,8 +15,8 @@
  * con el esquema de `WatchlistRuleBody`, S7.2); aquí solo se pintan, junto al
  * error de cada campo enlazado por `aria-describedby` (`Field`).
  *
- * **Los seis criterios de S4.4 viven aquí y no en el alta rápida.** Crear una
- * regla es un gesto de dos campos —palabra clave y poco más— y afinarla es un
+ * **Los demás criterios de S4.4 viven aquí y no en el alta rápida.** Crear una
+ * regla es un gesto de dos campos —qué se busca y poco más— y afinarla es un
  * trabajo aparte que se hace sobre una regla que ya existe y ya tiene un
  * conteo de coincidencias con el que comparar. Meter diez controles en el alta
  * habría convertido el gesto de activación del producto en un formulario.
@@ -31,7 +31,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { nombreTecnologia } from "@/lib/tecnologias";
 import { BANDA_OPTIONS } from "../_hooks/watchlist-rule-options";
 import type {
   CatalogosCodificados,
@@ -44,17 +43,9 @@ import {
   CampoFrecuencia,
   CampoImporteMinimo,
   CampoPalabraClave,
+  CampoTecnologia,
+  SIN_FILTRO,
 } from "./campos-regla-comunes";
-
-/** Valor del `Select` que significa «sin filtro». Radix no admite `""`. */
-const SIN_FILTRO = "__any__";
-
-function opcionesConVacio(valores: string[]): { value: string; label: string }[] {
-  return [
-    { value: SIN_FILTRO, label: "Cualquiera" },
-    ...valores.map((v) => ({ value: v, label: nombreTecnologia(v) })),
-  ];
-}
 
 /**
  * Las opciones de una lista CODICE (procedimiento, tipo de contrato): código
@@ -122,23 +113,12 @@ export function RuleFormFields({
         ccaaList={ccaaList}
       />
 
-      <Field label="Tecnología" htmlFor={`${idPrefix}-tecnologia`}>
-        <Select
-          value={value.tecnologia || SIN_FILTRO}
-          onValueChange={(v) => onChange({ tecnologia: v === SIN_FILTRO ? "" : v })}
-        >
-          <SelectTrigger id={`${idPrefix}-tecnologia`}>
-            <SelectValue placeholder="Cualquiera" />
-          </SelectTrigger>
-          <SelectContent>
-            {opcionesConVacio(tecnologiaList).map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
+      <CampoTecnologia
+        id={`${idPrefix}-tecnologia`}
+        value={value.tecnologia}
+        onValueChange={(tecnologia) => onChange({ tecnologia })}
+        tecnologiaList={tecnologiaList}
+      />
 
       <Field
         label="Órgano de contratación"
