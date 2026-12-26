@@ -68,7 +68,7 @@ módulo habría capturado antes del parche.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -294,8 +294,13 @@ def persist_snapshots(conn: _PgConnAdapter, snapshots: list[FilaSnapshot]) -> in
     return len(rows)
 
 
-def compute_and_persist_snapshots() -> int:
+def compute_and_persist_snapshots(adicionales: Sequence[FilaSnapshot] = ()) -> int:
     """Calcula el snapshot completo y reemplaza el anterior en una transacción.
+
+    ``adicionales`` son las filas que trae ya calculadas el job —las piezas de
+    ``services/precalculo.py``, que ``db/`` no puede importar—: entran en el
+    mismo reemplazo y con el mismo ``computed_at``, porque lo que escribiera
+    otro paso lo borraría el ``DELETE`` de la pasada siguiente.
 
     El ``DELETE`` y el ``INSERT`` de :func:`persist_snapshots` van en la misma
     transacción, cuyo commit llega al salir de ``connect()``: otra conexión no
@@ -319,6 +324,8 @@ def compute_and_persist_snapshots() -> int:
 
     with connect() as c:
         snapshots = compute_all_kpis(c)
+        computed_at = snapshots[0]["computed_at"]
+        snapshots.extend({**fila, "computed_at": computed_at} for fila in adicionales)
         return persist_snapshots(c, snapshots)
 
 

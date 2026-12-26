@@ -69,10 +69,13 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal
 
+from pydantic import TypeAdapter
+
 from db import domain_truth_audit as auditoria
 from db.domain_truth_audit import FollowsPorTipo
 from db.repositories.ml_dataset import distribucion_ml_proba
 from observability.logging import get_logger
+from services.precalculo import Precalculo
 
 log = get_logger(__name__)
 
@@ -327,10 +330,13 @@ def _medir_fechas_iso() -> dict[str, Any]:
     return auditoria.fechas_no_iso()
 
 
-#: Secciones que se miden contra la BD, en el orden del informe. La (b),
-#: multi-lote, no está: lee ZIP en disco con el parser de ``scraper/`` y la
-#: añade ``scripts/audit_domain_truth.py``.
-SECCIONES_BD: tuple[tuple[str, Callable[[], dict[str, Any]]], ...] = (
+#: Una sección tal como la mide ``db/``, o ``{"error": ...}`` si no se pudo.
+Seccion = dict[str, Any]
+#: Clave de cada sección y la función que la mide.
+_Secciones = tuple[tuple[str, Callable[[], Seccion]], ...]
+
+#: Secciones que solo cambian cuando entran datos: van en :data:`VERDAD`.
+_SECCIONES_DE_INGESTA: _Secciones = (
     ("fecha_limite", _medir_fecha_limite),
     ("ute", _medir_ute),
     ("baja", _medir_baja),
@@ -338,18 +344,55 @@ SECCIONES_BD: tuple[tuple[str, Callable[[], dict[str, Any]]], ...] = (
     ("fechas_imposibles", _medir_fechas_imposibles),
     ("importe_tipo", _medir_importe_sin_tipo),
     ("fechas_iso", _medir_fechas_iso),
+)
+
+#: Secciones que se miden contra la BD, en el orden del informe. La (b),
+#: multi-lote, no está: lee ZIP en disco con el parser de ``scraper/`` y la
+#: añade ``scripts/audit_domain_truth.py``.
+SECCIONES_BD: _Secciones = (
+    *_SECCIONES_DE_INGESTA,
+    # Los seguimientos los crean y borran los usuarios: no esperan a la ingesta.
     ("follows_huerfanos", auditoria.follows_huerfanos),
 )
 
 
-def medir_bd() -> dict[str, Any]:
+def _medir_lo_ingerido() -> dict[str, Seccion]:
+    """Las secciones de ingesta que se dejaron medir.
+
+    La que falla no se guarda: al leer falta, se mide en vivo y el error —si
+    sigue— sale entonces, en vez de quedarse fijado hasta la ingesta siguiente.
+    """
+    medidas = medir_bd(secciones_bd=_SECCIONES_DE_INGESTA)
+    return {clave: seccion for clave, seccion in medidas.items() if "error" not in seccion}
+
+
+#: 8,1 s en vivo (producción, 2026-12-25): recorren ``licitaciones`` varias veces.
+VERDAD = Precalculo("vd_secciones", TypeAdapter(dict[str, Seccion]), _medir_lo_ingerido)
+
+
+def medir_bd_precalculado() -> tuple[str | None, dict[str, Seccion]]:
+    """Como :func:`medir_bd`, con las secciones de ingesta ya medidas si las hay.
+
+    Devuelve además cuándo se midieron, o ``None`` si todo se midió ahora. Es
+    para la consola; el script de auditoría mide siempre en vivo.
+    """
+    leido = VERDAD.leer()
+    if leido is None:
+        return None, medir_bd()
+    medido_en, guardadas = leido
+    pendientes = tuple((clave, fn) for clave, fn in SECCIONES_BD if clave not in guardadas)
+    medidas = {**guardadas, **medir_bd(secciones_bd=pendientes)}
+    return medido_en, {clave: medidas[clave] for clave, _ in SECCIONES_BD}
+
+
+def medir_bd(secciones_bd: _Secciones = SECCIONES_BD) -> dict[str, Seccion]:
     """Mide las secciones de BD aislando el fallo de cada una.
 
     Una sección que revienta deja ``{"error": ...}`` en su hueco y no impide
     medir el resto: la auditoría es más útil parcial que ausente.
     """
-    secciones: dict[str, Any] = {}
-    for clave, fn in SECCIONES_BD:
+    secciones: dict[str, Seccion] = {}
+    for clave, fn in secciones_bd:
         try:
             secciones[clave] = fn()
         except Exception as exc:

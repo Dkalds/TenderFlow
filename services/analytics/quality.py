@@ -12,15 +12,39 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pandas as pd
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
+from db.repositories import adjudicaciones as repo_adjudicaciones
 from db.repositories.aggregates import AggregateRepository
+from db.repositories.aggregates.calidad_forecast import CompletitudGlobal, CompletitudMesFila
 from observability.logging import get_logger
+from services.precalculo import Precalculo
 from shared.procedimientos import Familia, no_catalogados
 
 log = get_logger(__name__)
 
 _repo = AggregateRepository()
+
+# Lo que recorre ``licitaciones`` entera y solo cambia con la ingesta, medido en
+# producción el 2026-12-25: 5,7 s la pantalla en frío. El resto —colas de
+# revisión, DLQ, reportes, documentos— cambia sin ingesta y se lee en vivo.
+_COMPLETITUD = Precalculo(
+    "q_completitud", TypeAdapter(CompletitudGlobal), lambda: _repo.quality_completitud()
+)
+_CODELIST = Precalculo(
+    "q_codelist", TypeAdapter(dict[str, dict[str, int]]), lambda: _repo.codigos_codelist()
+)
+_ADJ_POR_FUENTE = Precalculo(
+    "q_adj_fuente",
+    TypeAdapter(list[repo_adjudicaciones.CompletitudFuenteRow]),
+    lambda: repo_adjudicaciones.completitud_por_fuente(),
+)
+_COMPLETITUD_MENSUAL = Precalculo(
+    "q_completitud_mensual",
+    TypeAdapter(list[CompletitudMesFila]),
+    lambda: _repo.quality_completitud_mensual(desde_iso=inicio_ventana_tendencia()),
+)
+PRECALCULOS_CALIDAD = (_COMPLETITUD, _CODELIST, _ADJ_POR_FUENTE, _COMPLETITUD_MENSUAL)
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +263,7 @@ def _codigos_no_catalogados() -> list[CodigoNoCatalogado]:
     rastro.
     """
     try:
-        por_familia = _repo.codigos_codelist()
+        por_familia = _CODELIST.obtener()
     except Exception:
         log.debug("quality_codelist_unavailable")
         return []
@@ -347,10 +371,8 @@ def _adjudicaciones_por_fuente() -> list[AdjudicacionesPorFuente]:
     devuelve la lista vacía y el resto de métricas se sirve igual, que es el
     mismo criterio que `_dlq_count`.
     """
-    from db.repositories.adjudicaciones import completitud_por_fuente
-
     try:
-        filas = completitud_por_fuente()
+        filas = _ADJ_POR_FUENTE.obtener()
     except Exception:
         log.warning("analytics_quality_adjudicaciones_por_fuente_fallo", exc_info=True)
         return []
@@ -377,18 +399,23 @@ def _adjudicaciones_por_fuente() -> list[AdjudicacionesPorFuente]:
     return salida
 
 
-def inicio_ventana_tendencia(hoy: datetime, meses: int = MESES_TENDENCIA) -> str:
+def inicio_ventana_tendencia(hoy: datetime | None = None, meses: int = MESES_TENDENCIA) -> str:
     """Día 1 del mes que abre una ventana de ``meses`` meses terminada en el actual."""
+    hoy = hoy or datetime.now(UTC)
     indice = hoy.year * 12 + (hoy.month - 1) - (meses - 1)
     return f"{indice // 12:04d}-{indice % 12 + 1:02d}-01"
 
 
 def _tendencia_completitud(hoy: datetime | None = None) -> list[CompletitudMes]:
     """Serie mensual de completitud (best-effort, como sus vecinas)."""
+    desde = inicio_ventana_tendencia(hoy)
     try:
-        filas = _repo.quality_completitud_mensual(
-            desde_iso=inicio_ventana_tendencia(hoy or datetime.now(UTC))
-        )
+        leido = _COMPLETITUD_MENSUAL.leer()
+        # Lo calculado antes de cambiar de mes mide la ventana anterior.
+        if leido and inicio_ventana_tendencia(datetime.fromisoformat(leido[0])) == desde:
+            filas = leido[1]
+        else:
+            filas = _repo.quality_completitud_mensual(desde_iso=desde)
     except Exception:
         log.debug("quality_tendencia_unavailable")
         return []
@@ -418,7 +445,7 @@ def _tendencia_completitud(hoy: datetime | None = None) -> list[CompletitudMes]:
 def get_quality() -> QualityResult:
     """Compute data quality metrics (agregación SQL, ADR-023)."""
     log.info("analytics_quality_start")
-    stats = _repo.quality_completitud()
+    stats = _COMPLETITUD.obtener()
     pct_organization_scoped, filas_sin_organizacion = _organization_scope_coverage()
     documentos_por_formato = _documentos_por_formato()
     blob_objetos, blob_bytes = _blob_store_ocupacion()

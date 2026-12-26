@@ -53,11 +53,12 @@ import math
 from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
-from db.repositories.ml_dataset import MlDatasetRepository
+from db.repositories.ml_dataset import MedidaCalibracion, MlDatasetRepository
 from db.repositories.predicciones import PrediccionesRepository
 from observability.logging import get_logger
+from services.precalculo import Precalculo
 
 if TYPE_CHECKING:
     from services.ml.retencion_labels import Desenlace
@@ -84,6 +85,15 @@ Granularidad = Literal["expediente", "lote"]
 # condiciona a que `comparar_mae_p50()` muestre mejora: no se toca sin esa
 # medida sobre datos reales.
 GRANULARIDAD_SERVIDA: Granularidad = "expediente"
+
+# La medición que enseña la pantalla: cruza cada predicción con su adjudicación
+# (3,6 s en producción, 2026-12-25). Qué régimen se sirve hoy no va aquí: cambia
+# al activar un modelo, sin ingesta de por medio.
+CALIBRACION_BAJA = Precalculo(
+    "ml_calibracion_baja",
+    TypeAdapter(MedidaCalibracion),
+    lambda: MlDatasetRepository().calibracion_baja(),
+)
 
 # Cómo se nombra en una alerta el régimen al que se atribuye la degradación.
 # La redacción importa: "el modelo de baja degradado" mandaba a reentrenar a
@@ -158,7 +168,11 @@ def _motivos_sesgo(bloque: Mapping[str, float | None]) -> dict[str, str]:
     return motivos
 
 
-def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA) -> dict[str, Any]:
+def comprobar_calibracion_baja(
+    granularidad: Granularidad = GRANULARIDAD_SERVIDA,
+    *,
+    medido: MedidaCalibracion | None = None,
+) -> dict[str, Any]:
     """Cobertura empírica del intervalo p10-p90 vs bajas realizadas.
 
     Devuelve cobertura (fracción dentro de [p10, p90]), MAE de p50 y sesgo
@@ -172,6 +186,9 @@ def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA
             contra una predicción propia del lote en vez de contra la del
             expediente. Mientras el serving sea agregado ese contador es 0 y lo
             medido es "el modelo actual visto a granularidad de lote".
+        medido: la medición ya hecha (:data:`CALIBRACION_BAJA`), para no
+            repetirla en una pantalla. Sin ella se mide ahora, que es lo que
+            hace el job diario: es el que alerta.
     """
     try:
         # La baja realizada se calcula con la MISMA regla de denominador que el
@@ -181,11 +198,12 @@ def comprobar_calibracion_baja(granularidad: Granularidad = GRANULARIDAD_SERVIDA
         # presupuesto del lote, se medía una magnitud distinta de la entrenada y
         # la cobertura no significaba nada.
         repo = MlDatasetRepository()
-        medido = (
-            repo.calibracion_baja()
-            if granularidad == "expediente"
-            else repo.calibracion_baja_por_lote()
-        )
+        if medido is None:
+            medido = (
+                repo.calibracion_baja()
+                if granularidad == "expediente"
+                else repo.calibracion_baja_por_lote()
+            )
         # Se consulta también sin datos suficientes: "aún no hay señal, y lo que
         # se está sirviendo mientras tanto es el baseline" es más útil que un
         # "sin_datos" pelado.
@@ -607,7 +625,8 @@ def calibracion_baja_dto(incluir_lote: bool = False) -> CalibracionBajaDTO:
             diagnóstico: el usuario de calidad-datos decide sobre lo que se
             sirve, y lo que se sirve es el agregado.
     """
-    raw = comprobar_calibracion_baja()
+    leido = CALIBRACION_BAJA.leer()
+    raw = comprobar_calibracion_baja(medido=leido[1] if leido else None)
 
     por_lote: CalibracionPorLoteDTO | None = None
     if incluir_lote:

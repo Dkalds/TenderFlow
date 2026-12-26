@@ -45,7 +45,7 @@ from db.repositories.organos import listar_pendientes, revision_pendiente_count
 from observability.logging import get_logger
 from services.organos import decidir_revision
 from services.reportes_dato import PREFIJO_SOURCE
-from services.verdad_dominio import EstadoSeccion, evaluar, medir_bd, resumir
+from services.verdad_dominio import EstadoSeccion, evaluar, medir_bd_precalculado, resumir
 from shared.audit_events import DEDUPE_REVIEW_RESOLVED, ORGANO_REVIEW_RESOLVED
 from shared.cache import invalidate_function
 from shared.identity import Principal
@@ -56,9 +56,9 @@ router = APIRouter(prefix="/admin/revision", tags=["admin"])
 
 _feedback = FeedbackRepository()
 
-#: La auditoría hace una docena de agregados sobre las tablas núcleo. El dato
-#: cambia con cada ingesta (cada 4 h), y nadie decide nada mirando el minuto a
-#: minuto: una hora de caché compartida entre administradores basta.
+#: El dato cambia con cada ingesta (cada 4 h), que ya deja medido lo caro
+#: (``services.verdad_dominio.VERDAD``), y nadie decide nada mirando el minuto
+#: a minuto: una hora de caché compartida entre administradores basta.
 VERDAD_CACHE_TTL_S = 3600
 
 
@@ -389,9 +389,9 @@ async def resolver_organo(
 
 def medir_verdad() -> VerdadDominio:
     """Mide, evalúa y resume. Síncrono: corre en el hilo de la caché."""
-    datos = medir_bd()
+    medido_en, datos = medir_bd_precalculado()
     return VerdadDominio(
-        medido_en=datetime.now(UTC).isoformat(timespec="seconds"),
+        medido_en=medido_en or datetime.now(UTC).isoformat(timespec="seconds"),
         secciones=[
             VerdadSeccion(
                 clave=s.clave,
@@ -457,7 +457,7 @@ async def listar_reportes(
     response_model=VerdadDominio,
     summary="Auditoría de verdad del dato contra sus umbrales calibrados",
 )
-@cache_response(ttl=VERDAD_CACHE_TTL_S, namespace="admin", user_scoped=False)
+@cache_response(ttl=VERDAD_CACHE_TTL_S, namespace="admin", user_scoped=False, hasta_ingesta=True)
 def verdad_dominio(_admin: Principal = Depends(require_admin)) -> VerdadDominio:
     """Las secciones de BD de ``scripts/audit_domain_truth.py``, cacheadas una hora.
 

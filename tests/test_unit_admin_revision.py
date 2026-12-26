@@ -198,7 +198,8 @@ def test_organo_ya_resuelto_es_404(monkeypatch, auditoria) -> None:
 
 def test_verdad_junta_secciones_y_violaciones(monkeypatch) -> None:
     datos = {"ute": {"pct_filas_afectadas": 9.0}}
-    monkeypatch.setattr(ruta_mod, "medir_bd", lambda: datos)
+    medido_en = "2026-12-26T00:28:00+00:00"
+    monkeypatch.setattr(ruta_mod, "medir_bd_precalculado", lambda: (medido_en, datos))
     monkeypatch.setattr(ruta_mod, "evaluar", lambda d: ["UTE: demasiado"] if d is datos else [])
     monkeypatch.setattr(
         ruta_mod,
@@ -216,7 +217,8 @@ def test_verdad_junta_secciones_y_violaciones(monkeypatch) -> None:
     [seccion] = res.secciones
     assert seccion.estado == "violacion"
     assert seccion.metricas[0].supera is True and seccion.metricas[0].detalle == "9 de 10"
-    assert res.medido_en
+    # La hora de la medición guardada, no la de la petición.
+    assert res.medido_en == medido_en
 
 
 def test_los_reportes_llegan_con_su_comentario_y_el_total(monkeypatch) -> None:

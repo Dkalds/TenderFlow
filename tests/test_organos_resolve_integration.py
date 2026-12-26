@@ -233,3 +233,26 @@ def test_quality_publica_cobertura_y_cola(corpus) -> None:
     despues = get_quality()
     assert despues.organos_cobertura_pct == 100.0
     assert despues.organos_revision_pendiente == 0
+
+
+def test_la_cobertura_usa_la_extraccion_cuando_falta_la_publicacion(corpus) -> None:
+    """Sin fecha de publicación cuenta por la de extracción; con ella, solo por ella."""
+    from db.database import connect
+    from db.repositories.organos import cobertura
+
+    hace_un_ano = (date.today() - timedelta(days=365)).isoformat()
+    with connect() as c:
+        c.execute("UPDATE licitaciones SET fecha_publicacion = NULL WHERE id_externo = 'L-1'")
+        c.execute(
+            "UPDATE licitaciones SET fecha_publicacion = NULL, fecha_extraccion = %s "
+            "WHERE id_externo = 'L-2'",
+            (hace_un_ano,),
+        )
+        c.execute(
+            "UPDATE licitaciones SET fecha_publicacion = %s WHERE id_externo = 'L-3'",
+            (hace_un_ano,),
+        )
+
+    desde = (date.today() - timedelta(days=90)).isoformat()
+
+    assert cobertura(desde=desde) == {"total": 2, "resueltos": 0, "sin_resolver": 2}

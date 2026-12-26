@@ -38,6 +38,21 @@ from observability.logging import get_logger
 log = get_logger(__name__)
 
 
+def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
+    """Las piezas de ``services/precalculo.py`` que las pantallas leen ya hechas.
+
+    Con import diferido por lo mismo que en ``db.kpi_precompute``: importar este
+    módulo no puede arrastrar todo lo que esas piezas usan.
+    """
+    from services.analytics.quality import PRECALCULOS_CALIDAD
+    from services.ml.calibration import CALIBRACION_BAJA
+    from services.precalculo import filas_precalculadas
+    from services.source_health import LATENCIA
+    from services.verdad_dominio import VERDAD
+
+    return filas_precalculadas((VERDAD, *PRECALCULOS_CALIDAD, LATENCIA, CALIBRACION_BAJA))
+
+
 def run_kpi_precompute() -> dict[str, Any]:
     """Ejecuta el pre-cálculo completo de KPIs y los persiste en la BD.
 
@@ -51,7 +66,7 @@ def run_kpi_precompute() -> dict[str, Any]:
     t0 = time.monotonic()
     init_db()
 
-    n = kpi_db.compute_and_persist_snapshots()
+    n = kpi_db.compute_and_persist_snapshots(_filas_de_servicios())
     # Los conectores ya avisaron al cerrar, pero entonces lo precalculado aún era
     # lo de la pasada anterior: sin este aviso la API lo serviría hasta el TTL.
     signal_cache_invalidation()

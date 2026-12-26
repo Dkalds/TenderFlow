@@ -1,0 +1,80 @@
+"""Resultados de ``services/`` que solo cambian con la ingesta, hechos al acabarla.
+
+Una pantalla que recorre ``licitaciones`` entera para dar cifras que solo se
+mueven cuando entran datos hacía pagar ese recorrido al primero que la abría
+después de cada ingesta: 8,1 s «Verdad del dato», 5,7 s «Calidad»
+(producción, 2026-12-25). :class:`Precalculo` declara una de esas piezas: el
+paso ``kpi_precompute`` la calcula una vez por ciclo con **la misma función**
+que la calcula en vivo y la guarda en ``kpi_snapshots``; quien la pide la lee de
+ahí y, si no está o caducó, la calcula como siempre.
+
+Es la misma idea que las métricas de ``db/repositories/kpi_snapshots.py``, para
+piezas que son de ``services/`` y que ``db/`` no puede importar. No sirve para
+nada que dependa de quién pregunta ni de una acción del usuario: eso cambia sin
+que haya ingesta.
+
+Añadir una es declararla junto a su cálculo y sumarla a ``_filas_de_servicios``
+en ``scheduler/kpi_precompute.py``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from typing import Protocol
+
+from pydantic import TypeAdapter
+
+from db.repositories.kpi_snapshots import FilaOverview, fila_json, leer_con_fecha
+from observability.logging import get_logger
+
+log = get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class Precalculo[T]:
+    """Una pieza cara: cómo se llama en ``kpi_snapshots``, su forma y su cálculo.
+
+    ``forma`` valida lo leído: una fila escrita por otra versión del código que
+    ya no encaja cuenta como ausente y se vuelve al cálculo en vivo.
+    """
+
+    metrica: str
+    forma: TypeAdapter[T]
+    calcular: Callable[[], T]
+
+    def leer(self) -> tuple[str, T] | None:
+        """``(cuándo se calculó, valor)`` del último ciclo, o ``None`` si no sirve."""
+        return leer_con_fecha(self.metrica, self.forma)
+
+    def obtener(self) -> T:
+        """El valor precalculado o, si no hay uno utilizable, el calculado ahora."""
+        leido = self.leer()
+        return self.calcular() if leido is None else leido[1]
+
+    def fila(self) -> FilaOverview:
+        """La fila de ``kpi_snapshots`` con el valor calculado ahora."""
+        return fila_json(self.metrica, self.calcular())
+
+
+class _Pieza(Protocol):
+    """Un :class:`Precalculo` de la forma que sea."""
+
+    @property
+    def metrica(self) -> str: ...
+    def fila(self) -> FilaOverview: ...
+
+
+def filas_precalculadas(precalculos: Iterable[_Pieza]) -> list[FilaOverview]:
+    """Calcula cada pieza y devuelve sus filas, listas para ``kpi_snapshots``.
+
+    La que falla se registra y se omite: quien la lee sabe calcularla en vivo, y
+    un extra no puede dejar la pasada sin sus métricas globales.
+    """
+    filas: list[FilaOverview] = []
+    for precalculo in precalculos:
+        try:
+            filas.append(precalculo.fila())
+        except Exception:
+            log.warning("precalculo_fallido", metrica=precalculo.metrica, exc_info=True)
+    return filas

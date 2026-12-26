@@ -244,6 +244,12 @@ def _fila(
     }
 
 
+def fila_json(metrica: str, valor: object) -> FilaOverview:
+    """La fila ``global`` de ``metrica`` con ``valor`` serializado en ``valor_text``."""
+    # `default=float`: un AVG de enteros llega como Decimal.
+    return _fila(metrica, valor_text=json.dumps(valor, ensure_ascii=False, default=float))
+
+
 @contextmanager
 def _aislado(conn: _PgConnAdapter, nombre: str) -> Iterator[None]:
     """Punto de guardado: un fallo dentro no aborta la transacción del precálculo.
@@ -278,8 +284,7 @@ def _fila_opcional(
     except Exception:
         log.warning("kpi_snapshot_opcional_fallida", metrica=metrica, exc_info=True)
         return []
-    # `default=float`: un AVG de enteros llega como Decimal.
-    return [_fila(metrica, valor_text=json.dumps(valor, ensure_ascii=False, default=float))]
+    return [fila_json(metrica, valor)]
 
 
 def _desglose_overview(conn: _PgConnAdapter, repo: AggregateRepository) -> DesgloseOverview:
@@ -651,11 +656,21 @@ def read_overview_snapshot_for(
         return None
 
 
-def _leer_con_forma[T](metrica: str, forma: TypeAdapter[T], *, max_age_seconds: int) -> T | None:
+def leer_con_fecha[T](
+    metrica: str, forma: TypeAdapter[T], *, max_age_seconds: int = _DEFAULT_MAX_AGE_S
+) -> tuple[str, T] | None:
+    """``(computed_at, valor)`` de una métrica ``global``, o ``None`` para calcularla en vivo."""
     leido = _read_metricas((metrica,), max_age_seconds=max_age_seconds)
     if leido is None:
         return None
-    return _json_con_forma(leido[1][metrica][1], forma, metrica=metrica)
+    computed_at, valores = leido
+    valor = _json_con_forma(valores[metrica][1], forma, metrica=metrica)
+    return None if valor is None else (computed_at, valor)
+
+
+def _leer_con_forma[T](metrica: str, forma: TypeAdapter[T], *, max_age_seconds: int) -> T | None:
+    leido: tuple[str, T] | None = leer_con_fecha(metrica, forma, max_age_seconds=max_age_seconds)
+    return None if leido is None else leido[1]
 
 
 def read_competencia_snapshot(
