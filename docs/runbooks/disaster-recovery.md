@@ -137,10 +137,23 @@ Solo si el proyecto no vuelve (borrado, región caída sin ETA, cuenta bloqueada
 Un push a `master` que deja la API en 5xx o sin arrancar.
 
 ```bash
-# 4.1 Rollback del servicio: dashboard de Render → tenderflow-api → Deploys → "Rollback".
-#     (Con el Blueprint vinculado y autoDeploy apagado, deploy.yml es el único disparador.)
+# 4.1 `entrega.yml` ya vuelve sola al commit anterior si la verificación falla (ADR-042).
+#     Si no lo hizo, a mano, sin esperar a un arreglo. Primero se apaga la entrega:
+gh variable set ENTREGA_AUTOMATICA --body off
+#     Apagarla no para la que ya está en curso, que puede llevar horas esperando para
+#     migrar. Se cancela aparte (si su job «Migrar» está en `alembic upgrade`, esperá a
+#     que acabe: cortarlo puede dejar un índice a medias):
+gh run list --workflow entrega.yml --limit 5
+gh run cancel <id del que siga en curso>
+gh workflow run deploy.yml -f commit=<sha completo del bueno> -f vuelta_atras=true
+#     Con GitHub caído: dashboard de Render → tenderflow-api → Deploys → "Rollback".
+#     Con el arreglo ya en master, el primer deploy lo lanza una persona. Mientras no lo
+#     haga, la entrega ve que alguien volvió atrás a mano y se para en cada push:
+gh workflow run deploy.yml
+gh variable delete ENTREGA_AUTOMATICA
 
-# 4.2 Si el push llevaba migración y el código antiguo no la entiende (`schema: ahead`):
+# 4.2 `schema: ahead` tras volver es lo normal: una migración aditiva no molesta al código
+#     anterior y no se deshace. Solo si se migró a mano algo que ese código no entiende:
 DATABASE_URL="$DATABASE_ADMIN_URL" ENV=prod APP_PROFILE=scraper python -m alembic downgrade -1
 #     Las revisiones son append-only y todas tienen downgrade (AGENTS.md §3.3);
 #     `plan` primero: alembic history -r current:head para ver qué se deshace.
@@ -156,12 +169,15 @@ deploy: el camino es rollback + fix + PR.
 
 ## 5. Migraciones pendientes (`schema: behind`)
 
-No es un desastre, pero aparece en todos los demás. `migrate.yml` es manual a
-propósito: producción no migra sola. Por eso el orden es **primero
-`migrate.yml`, después `deploy.yml`**: desde el 2026-11-07 `deploy.yml` corre
-`python -m db.schema_revision` antes de llamar a Render y no despliega si la BD
-va por detrás (o por delante) del commit elegido; un rollback consciente a
-código más viejo que el schema pasa con `skip_smoke`.
+No es un desastre, pero aparece en todos los demás. `entrega.yml` aplica solas las
+migraciones aditivas ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)); si hay
+alguna que no lo es, o no encuentra hueco, su run queda en rojo, manda un correo
+con el motivo y no toca nada. Los push siguientes también quedan en rojo, sin otro
+correo mientras el motivo sea el mismo. A mano, el orden es **primero `migrate.yml`,
+después `deploy.yml`**: `deploy.yml` corre `python -m db.schema_revision` antes de
+llamar a Render y no despliega si la BD va por detrás (o por delante) del commit
+elegido; un rollback consciente a código más viejo que el schema pasa con
+`vuelta_atras`.
 
 **Qué pasa mientras no se migra** (desde el 2026-12-01, [ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)).
 La ingesta y el scoring **no se paran**: `scrape-daily.yml` y `ml-scoring.yml`

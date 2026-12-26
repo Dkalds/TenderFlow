@@ -1,17 +1,19 @@
 name: Deploy a producción (Render)
 
-# Despliegue manual con verificación encadenada. **Este workflow es el ÚNICO
-# disparador de despliegues a producción** (O0.2 del plan de arquitectura v2,
-# decisión del 2026-09-06 que cierra D4).
+# Despliegue con verificación encadenada. Lo llama `entrega.yml` cuando CI
+# termina en verde sobre la punta de `master` (ADR-042) y se puede lanzar a mano:
+# para desplegar otro commit, volver a uno anterior o saltarse la verificación.
+# **Este workflow es el ÚNICO disparador de despliegues a producción** (O0.2 del
+# plan de arquitectura v2, decisión del 2026-09-06 que cierra D4).
 #
 # Por qué único y no uno de dos: con `autoDeploy` activo en Render, un push a
 # `master` despliega por su cuenta el commit que sea, con CI en rojo o sin CI, y
 # además compite con este workflow — un mismo push llega a producir dos deploys.
 # Todo el aparato de gates (jobs de CI, ratchets, fuzzing, E2E) queda entonces como
 # advisory: informa, no impide. Con `autoDeploy: false` en `render.yaml` el
-# único camino es este, que se lanza a mano sobre un commit elegido, comprueba
-# antes de desplegar que la BD ya tiene sus migraciones (preflight de schema) y
-# verifica el resultado en tres pasos (healthcheck, alineación de schema, smoke).
+# único camino es este, que corre sobre un commit elegido, comprueba antes de
+# desplegar que la BD ya tiene sus migraciones (preflight de schema) y verifica el
+# resultado en tres pasos (healthcheck, alineación de schema, smoke).
 #
 # Alcance exacto de «único»: gobierna `tenderflow-api`, que es el servicio que
 # atiende internet (y consume la cola a demanda, ADR-028 §G), y
@@ -51,16 +53,74 @@ name: Deploy a producción (Render)
 #   - secrets.DATABASE_URL (+ DATABASE_SSL_ROOT_CERT), los mismos que usan los
 #     workflows de datos, para el preflight de schema.
 
+# Volver a un commit anterior: `vuelta_atras`. No hay downgrade de la BD, así que
+# el código queda por detrás del esquema (`ahead`): se tolera eso y solo eso, el
+# resto se verifica igual.
+
+# El título dice qué commit desplegó un run a mano: `scripts/entregas.py` lo lee para
+# que la entrega automática no vuelva a desplegar uno que se quitó.
+run-name: "Deploy de ${{ inputs.commit || github.sha }}${{ inputs.vuelta_atras && ' (vuelta atrás)' || '' }}"
+
 on:
   workflow_dispatch:
     inputs:
+      commit:
+        description: "SHA completo de master a desplegar (vacío = la punta de la rama elegida)"
+        type: string
+        default: ""
+      vuelta_atras:
+        description: "Es un commit anterior: tolerar que la BD vaya por delante del código"
+        type: boolean
+        default: false
       skip_smoke:
         description: "Desplegar sin preflight de schema ni chequeo posterior (solo para rollbacks urgentes)"
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
+      vuelta_atras:
+        type: boolean
+        default: false
+      planificada:
+        description: "Cuándo se decidió (ISO 8601): se retira si alguien desplegó a mano después"
+        type: string
+        required: true
+      servido:
+        description: "Lo que servía la API al decidirlo: se retira si ya es otro"
+        type: string
+        default: ""
+    secrets:
+      RENDER_DEPLOY_HOOK_URL:
+        required: true
+      RENDER_MCP_DEPLOY_HOOK_URL:
+        required: false
+      DATABASE_URL:
+        required: true
+      DATABASE_SSL_ROOT_CERT:
+        required: false
+      SMOKE_API_KEY:
+        required: false
+    outputs:
+      disparado:
+        description: "«true» si Render aceptó el deploy de la API"
+        value: ${{ jobs.deploy.outputs.disparado }}
+      retirada:
+        description: "«true» si no se desplegó porque lo planeado ya no valía"
+        value: ${{ jobs.deploy.outputs.retirada }}
+      servida:
+        description: "«true» si la API llegó a servir el commit, pasara o no el smoke"
+        value: ${{ jobs.deploy.outputs.servida }}
+      api_verificada:
+        description: "«true» si la API sirve el commit y pasó el smoke (el MCP va después)"
+        value: ${{ jobs.deploy.outputs.api_verificada }}
 
+# `actions: read` para el paso «Comprobar que lo planeado sigue valiendo».
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: deploy-production
@@ -70,22 +130,48 @@ jobs:
   deploy:
     name: Disparar deploy y verificar
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Más que la suma de sus esperas: si una vence tiene que fallar ese paso, no
+    # cancelarse el job, porque la vuelta atrás de `entrega.yml` mira ese fallo.
+    timeout-minutes: 45
+    outputs:
+      disparado: ${{ steps.disparar.outputs.disparado || steps.config.outputs.disparado }}
+      retirada: ${{ steps.vigente.outputs.retirada }}
+      servida: ${{ steps.espera.outcome == 'success' }}
+      api_verificada: ${{ steps.smoke.outputs.verificada }}
+    env:
+      COMMIT_SHA: ${{ inputs.commit || github.sha }}
+      VUELTA_ATRAS: ${{ inputs.vuelta_atras }}
     steps:
+      # En una vuelta atrás los scripts son los de ahora: los del commit viejo
+      # pueden no saber tolerar un esquema más nuevo.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ !inputs.vuelta_atras && inputs.commit || github.sha }}
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Verificar configuración
+        id: config
         env:
           DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
           SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
         run: |
+          set -euo pipefail
+          echo "disparado=false" >> "$GITHUB_OUTPUT"
           if [ -z "$DEPLOY_HOOK" ]; then
             echo "::error title=Falta el deploy hook::Definí el secret RENDER_DEPLOY_HOOK_URL con la URL del Deploy Hook de tenderflow-api."
             exit 1
           fi
           if [ -z "$SMOKE_BASE_URL" ]; then
             echo "::error title=Falta SMOKE_BASE_URL::Sin la URL pública no se puede verificar el deploy."
+            exit 1
+          fi
+          # Render despliega cualquier commit del repo, también el de una rama sin
+          # CI: aquí solo pasa lo que ya está en la historia de master.
+          if ! printf '%s' "$COMMIT_SHA" | grep -qE '^[0-9a-f]{40}$' \
+            || ! git merge-base --is-ancestor "$COMMIT_SHA" origin/master; then
+            echo "::error title=Commit no desplegable::Hace falta el SHA completo (40 hex) de un commit que esté en master."
             exit 1
           fi
 
@@ -95,16 +181,38 @@ jobs:
       # mismo criterio (`db/schema_revision.py`, el preflight de los workflows
       # de datos) y las cabezas de este checkout, que es el commit a desplegar:
       # `behind` para el deploy y dice que toca `migrate.yml` (mode=apply).
-      # `ahead` también para (un código más viejo que la BD): un rollback
-      # consciente pasa con `skip_smoke`, como el resto de verificaciones.
+      # `ahead` también para (un código más viejo que la BD), salvo en una vuelta
+      # atrás, donde es lo esperado.
       - name: Preparar Python
         if: ${{ !inputs.skip_smoke }}
         uses: ./.github/actions/preparar-python
         with:
           requirements: requirements-api.txt
 
+      # Solo desde `entrega.yml`. Entre su plan y este paso puede haber horas (la
+      # espera de un hueco para migrar) o días («Re-run failed jobs» usa el plan
+      # viejo). Si master avanzó, la API ya sirve otra cosa o alguien desplegó a
+      # mano, no se despliega nada y el run acaba en verde con un aviso. Una vuelta
+      # atrás solo cede ante un deploy a mano.
+      - name: Comprobar que lo planeado sigue valiendo
+        id: vigente
+        if: ${{ inputs.planificada != '' }}
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
+          PLANIFICADA: ${{ inputs.planificada }}
+          SERVIDO: ${{ inputs.servido }}
+        run: |
+          set -euo pipefail
+          opciones=(--desde "$PLANIFICADA")
+          if [ "$VUELTA_ATRAS" != "true" ]; then
+            opciones+=(--commit "$COMMIT_SHA" --servido "$SERVIDO")
+          fi
+          python scripts/entregas.py "${opciones[@]}" >> "$GITHUB_OUTPUT"
+
       - name: Preflight de schema (antes de desplegar)
-        if: ${{ !inputs.skip_smoke }}
+        if: ${{ !inputs.skip_smoke && !inputs.vuelta_atras && steps.vigente.outputs.retirada != 'true' }}
         timeout-minutes: 3
         env:
           # Mismo entorno que el preflight de `ml-scoring.yml`: validators de
@@ -116,18 +224,23 @@ jobs:
           LOG_FORMAT: json
         run: python -m db.schema_revision
 
+      # `&ref=` despliega ese commit y no la punta de master del momento
+      # (https://render.com/docs/deploy-hooks). La URL del hook ya trae `?key=`.
       - name: Disparar deploy en Render
+        id: disparar
+        if: ${{ steps.vigente.outputs.retirada != 'true' }}
         env:
           DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
           set -euo pipefail
-          codigo=$(curl -sS -o /tmp/deploy.json -w "%{http_code}" -X POST "$DEPLOY_HOOK")
+          codigo=$(curl -sS -o /tmp/deploy.json -w "%{http_code}" -X POST "${DEPLOY_HOOK}&ref=${COMMIT_SHA}")
           if [ "$codigo" -ge 300 ]; then
             echo "::error title=Deploy rechazado::Render devolvió HTTP $codigo"
             cat /tmp/deploy.json || true
             exit 1
           fi
-          echo "Deploy encolado (HTTP $codigo)."
+          echo "disparado=true" >> "$GITHUB_OUTPUT"
+          echo "Deploy de $COMMIT_SHA encolado (HTTP $codigo)."
 
       # Render no expone el fin del despliegue por el deploy hook, así que se
       # sondea el healthcheck hasta que responde la instancia nueva. Un 200 a
@@ -135,21 +248,17 @@ jobs:
       # respondiendo 200 hasta que la nueva está viva. Hasta el 2026-10-17 esta
       # espera salía al primer intento contra la vieja, y el gate de schema y el
       # smoke la verificaban a ella (run 38766484577). Ahora se espera a que
-      # `/health/ready` diga que sirve `github.sha` (campo `commit`), y su
+      # `/health/ready` diga que sirve el commit pedido (campo `commit`), y su
       # payload queda en un fichero para que el gate de schema juzgue esa misma
       # respuesta. Los 15 minutos de margen cubren el build de la imagen, no un
       # spin-down: el servicio corre en `standard` desde antes del 2026-08-28
       # (render.yaml).
-      #
-      # El deploy hook despliega la punta de `master` del momento, no
-      # `github.sha`: si entra otro push entre lanzar el workflow y el hook,
-      # esta espera vence y lo dice («sirve X, no Y»), en vez de dar por bueno
-      # un commit que no es el elegido.
       - name: Esperar a que la API sirva el commit desplegado
-        if: ${{ !inputs.skip_smoke }}
+        id: espera
+        if: ${{ !inputs.skip_smoke && steps.vigente.outputs.retirada != 'true' }}
+        timeout-minutes: 20
         env:
           SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
-          COMMIT_SHA: ${{ github.sha }}
         run: python scripts/esperar_deploy.py --commit "$COMMIT_SHA" --salida "$RUNNER_TEMP/health-ready.json"
 
       # Gate de alineación código ↔ schema (S6.2). Va ANTES del smoke y por
@@ -160,20 +269,23 @@ jobs:
       # "adjudicaciones" does not exist`), que hasta ahora ningún gate veía.
       #
       # Lee el payload que el paso anterior verificó, no uno nuevo: así el
-      # veredicto es el de la instancia que sirve `github.sha`.
+      # veredicto es el de la instancia que sirve el commit pedido.
       - name: Verificar alineación del schema
-        if: ${{ !inputs.skip_smoke }}
+        if: ${{ !inputs.skip_smoke && steps.vigente.outputs.retirada != 'true' }}
         run: |
           set -uo pipefail
           payload=$(cat "$RUNNER_TEMP/health-ready.json" 2>/dev/null || echo '{}')
           schema=$(printf '%s' "$payload" | python -c "import json,sys; print(json.load(sys.stdin).get('schema_revision','unknown'))" 2>/dev/null || echo unknown)
           echo "schema_revision = $schema"
-          case "$schema" in
-            behind*|ahead*)
+          case "$VUELTA_ATRAS:$schema" in
+            true:ahead*)
+              echo "La BD va por delante del código: es lo esperado en una vuelta atrás."
+              ;;
+            *:behind*|*:ahead*)
               echo "::error title=Schema desalineado::/health/ready dice '$schema'. El código desplegado y la BD no son la misma generación: aplicá Actions → 'Apply DB migrations (alembic)' con mode=apply (si es 'behind') o desplegá el commit correcto (si es 'ahead')."
               exit 1
               ;;
-            unknown|unconfigured)
+            *:unknown|*:unconfigured)
               echo "::warning title=Alineación de schema sin verificar::/health/ready devolvió '$schema'. El sondeo no pudo leer alembic_version; el deploy continúa, pero este gate no cubrió nada."
               ;;
             *)
@@ -185,12 +297,28 @@ jobs:
       # nació justo de dos incidentes en los que producción respondía 200 con
       # payloads vacíos y nadie se enteró. Desde S6.2 también falla si
       # `schema_revision` viene desalineado (scripts/smoke_prod.py::_status_ok).
+      #
+      # Tres intentos: con la entrega automática un fallo suelto de red
+      # desharía un deploy bueno.
       - name: Chequeo sintético post-deploy
-        if: ${{ !inputs.skip_smoke }}
+        id: smoke
+        if: ${{ !inputs.skip_smoke && steps.vigente.outputs.retirada != 'true' }}
+        timeout-minutes: 10
         env:
           SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
           SMOKE_API_KEY: ${{ secrets.SMOKE_API_KEY }}
-        run: python scripts/smoke_prod.py
+          SMOKE_ESQUEMA_ADELANTADO: ${{ inputs.vuelta_atras }}
+        run: |
+          set -uo pipefail
+          for intento in 1 2 3; do
+            if python scripts/smoke_prod.py; then
+              echo "verificada=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Smoke: intento $intento de 3 fallido."
+            if [ "$intento" -lt 3 ]; then sleep 30; fi
+          done
+          exit 1
 
       # El servidor MCP va después de que la API haya pasado su verificación:
       # mismo commit, y solo si es bueno. Con `skip_smoke` se despliega igual,
@@ -205,6 +333,7 @@ jobs:
       # atrás.
       - name: Disparar deploy del MCP
         id: mcp
+        if: ${{ steps.vigente.outputs.retirada != 'true' }}
         env:
           MCP_DEPLOY_HOOK: ${{ secrets.RENDER_MCP_DEPLOY_HOOK_URL }}
         run: |
@@ -214,7 +343,7 @@ jobs:
             echo "omitido=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          codigo=$(curl -sS -o /tmp/deploy-mcp.json -w "%{http_code}" -X POST "$MCP_DEPLOY_HOOK")
+          codigo=$(curl -sS -o /tmp/deploy-mcp.json -w "%{http_code}" -X POST "${MCP_DEPLOY_HOOK}&ref=${COMMIT_SHA}")
           if [ "$codigo" -ge 300 ]; then
             echo "::error title=Deploy del MCP rechazado::Render devolvió HTTP $codigo"
             cat /tmp/deploy-mcp.json || true
@@ -233,12 +362,20 @@ jobs:
       - name: Resumen
         if: always()
         env:
-          COMMIT_SHA: ${{ github.sha }}
           SKIP_SMOKE: ${{ inputs.skip_smoke }}
           JOB_STATUS: ${{ job.status }}
           MCP_OUTCOME: ${{ steps.mcp.outcome }}
           MCP_OMITIDO: ${{ steps.mcp.outputs.omitido }}
+          RETIRADA: ${{ steps.vigente.outputs.retirada }}
         run: |
+          if [ "$RETIRADA" = "true" ]; then
+            {
+              echo "### Deploy retirado"
+              echo ""
+              echo "No se desplegó \`$COMMIT_SHA\`: lo planeado ya no valía (el motivo, en las anotaciones)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ "$SKIP_SMOKE" = "true" ]; then
             verificacion="omitida (skip_smoke)"
           else
@@ -259,6 +396,7 @@ jobs:
             echo "### Deploy a producción"
             echo ""
             echo "- Commit: \`$COMMIT_SHA\`"
+            if [ "$VUELTA_ATRAS" = "true" ]; then echo "- Vuelta atrás: la BD no se toca"; fi
             echo "- Verificación posterior: $verificacion"
             echo "- MCP: $mcp"
             echo "- Resultado: $JOB_STATUS"

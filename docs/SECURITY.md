@@ -335,7 +335,10 @@ en GitHub (que además corta el aviso) y como variable de la API en Render.
   `scripts/check_npm_audit.py`: falla con avisos `high` o `critical`, también
   en dependencias de desarrollo.
 - **Dependabot** para actualizaciones de seguridad; las de versión las abre
-  **Renovate** (semanal, `renovate.json`), sin automerge.
+  **Renovate** (semanal, `renovate.json`). Se fusionan solas, con todos los checks
+  en verde y 7 días de antigüedad, las menores y los parches; a mano quedan las
+  mayores, las menores de una 0.x, los modelos entrenados, credenciales y cifrado,
+  la capa de BD, las herramientas de lint y las acciones de terceros.
 - **SARIF upload** de Semgrep a GitHub Security tab.
 
 ## Protección de endpoints
