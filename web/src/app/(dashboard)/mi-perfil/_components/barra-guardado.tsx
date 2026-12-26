@@ -24,6 +24,7 @@ export function BarraGuardado({
   onGuardar,
   onDescartar,
   puedeEliminar,
+  compartido = false,
   eliminando,
   onEliminar,
 }: {
@@ -35,6 +36,8 @@ export function BarraGuardado({
   onDescartar: () => void;
   /** Hay un perfil propio que borrar (uno heredado no es de quien lo ve). */
   puedeEliminar: boolean;
+  /** Lo usan también los miembros sin perfil propio: borrarlo se lo quita. */
+  compartido?: boolean;
   eliminando: boolean;
   onEliminar: () => void;
 }) {
@@ -64,8 +67,9 @@ export function BarraGuardado({
         (confirmando ? (
           <div role="group" aria-label="Confirmar eliminación del perfil" className="flex flex-wrap items-center gap-2">
             <span className="text-tf-meta text-muted-foreground">
-              ¿Eliminar tu perfil? El Radar usará el compartido de tu organización o, si no lo hay, los pesos
-              globales.
+              ¿Eliminar tu perfil?
+              {compartido && " Quien lo usa en tu organización también dejará de tenerlo."} El Radar usará{" "}
+              {compartido ? "otro" : "el"} compartido de tu organización o, si no lo hay, los pesos globales.
             </span>
             <Button
               size="sm"

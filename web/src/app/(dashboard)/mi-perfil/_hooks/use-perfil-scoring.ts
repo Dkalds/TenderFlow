@@ -189,8 +189,8 @@ export function usePerfilScoring() {
 
   return {
     data,
-    /** No hay perfil que enseñar porque su carga falló; un refresco fallido no cuenta. */
-    errorDeCarga: data === undefined ? error : null,
+    /** Falló la carga (sin `data`) o un refresco: lo que se ve puede no ser lo guardado. */
+    errorDeCarga: error,
     reintentarCarga: () => void refetch(),
     // `isPending` y no `isLoading`: con la organización aún sin resolver la
     // consulta está retenida, y `isLoading` —que exige un fetch en vuelo— diría

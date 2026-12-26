@@ -32,6 +32,20 @@ const PROPUESTA_INSUFICIENTE = {
   dimensiones: [],
 };
 
+const PROPUESTA_LISTA = {
+  ...PROPUESTA_INSUFICIENTE,
+  estado: "propuesta",
+  n_cierres: 24,
+  n_ganadas: 14,
+  n_perdidas: 10,
+  origen_pesos_actuales: "perfil",
+  pesos_actuales: { importe: 20 },
+  pesos_propuestos: { importe: 24 },
+  dimensiones: [
+    { dimension: "importe", peso_actual: 20, peso_propuesto: 24, media_ganadas: 71, media_perdidas: 52, delta: 19 },
+  ],
+};
+
 vi.mock("@/lib/api-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api-client")>()),
   fetchWithAuth: vi.fn(),
@@ -49,6 +63,7 @@ vi.mock("@/hooks/use-organization", () => ({
 }));
 
 import MiPerfilPage from "@/app/(dashboard)/mi-perfil/page";
+import { RETRASO_VISTA_PREVIA_MS } from "@/app/(dashboard)/mi-perfil/_hooks/use-vista-previa";
 import { ApiError, apiGet, apiMutate, fetchWithAuth } from "@/lib/api-client";
 import { irA } from "@/test/navegacion-superficial";
 
@@ -213,7 +228,9 @@ describe("Mi perfil · nada se pierde ni se borra sin avisar", () => {
     expect(await screen.findByText("No se pudo cargar tu perfil")).toBeInTheDocument();
     expect(screen.queryByText("Guardar perfil")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Nueva palabra clave de afinidad")).not.toBeInTheDocument();
-    // Tampoco se previsualiza un perfil que no es el suyo.
+    // Tampoco se previsualiza un perfil que no es el suyo; la vista previa
+    // espera antes de pedir, así que se comprueba pasado ese retraso.
+    await new Promise((resolver) => setTimeout(resolver, RETRASO_VISTA_PREVIA_MS + 200));
     expect(pedir.mock.calls.some(([url]) => String(url).includes("/preview"))).toBe(false);
 
     pedir.mockImplementation(respuestas);
@@ -221,6 +238,32 @@ describe("Mi perfil · nada se pierde ni se borra sin avisar", () => {
 
     await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue(1000));
     expect(await guardarBoton()).toBeDisabled();
+  });
+
+  it("si falla el refresco tras aplicar una propuesta, no se guarda sobre los pesos viejos", async () => {
+    propuesta.mockResolvedValue(PROPUESTA_LISTA);
+    servir(PERFIL_PROPIO);
+    const respuestas = pedir.getMockImplementation()!;
+    renderPagina();
+    const aplicar = await screen.findByRole("button", { name: "Aplicar la propuesta" });
+
+    // La propuesta se escribe en el servidor, pero el GET que la traería falla.
+    pedir.mockImplementation(async (url: string, ...resto) => {
+      if (url === "/api/v1/me/profile?organization_id=7") throw new ApiError(503, "caída");
+      return respuestas(url, ...resto);
+    });
+    fireEvent.click(aplicar);
+    fireEvent.click(await screen.findByRole("button", { name: /¿Aplicar estos pesos/ }));
+
+    expect(await screen.findByText("No se pudo actualizar tu perfil")).toBeInTheDocument();
+    ensuciar();
+    expect(await screen.findByText("Vuelve a cargar tu perfil para poder guardar.")).toBeInTheDocument();
+    expect(await guardarBoton()).toBeDisabled();
+
+    pedir.mockImplementation(respuestas);
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(screen.queryByText("No se pudo actualizar tu perfil")).not.toBeInTheDocument());
+    expect(await guardarBoton()).toBeEnabled();
   });
 
   it("guardar sin tocar los pesos no los copia al perfil", async () => {
@@ -250,19 +293,7 @@ describe("Mi perfil · nada se pierde ni se borra sin avisar", () => {
   });
 
   it("con cambios sin guardar no se puede aplicar la propuesta de pesos", async () => {
-    propuesta.mockResolvedValue({
-      ...PROPUESTA_INSUFICIENTE,
-      estado: "propuesta",
-      n_cierres: 24,
-      n_ganadas: 14,
-      n_perdidas: 10,
-      origen_pesos_actuales: "perfil",
-      pesos_actuales: { importe: 20 },
-      pesos_propuestos: { importe: 24 },
-      dimensiones: [
-        { dimension: "importe", peso_actual: 20, peso_propuesto: 24, media_ganadas: 71, media_perdidas: 52, delta: 19 },
-      ],
-    });
+    propuesta.mockResolvedValue(PROPUESTA_LISTA);
     renderPagina();
 
     const aplicar = await screen.findByRole("button", { name: "Aplicar la propuesta" });

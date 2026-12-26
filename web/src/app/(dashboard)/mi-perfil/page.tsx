@@ -64,7 +64,7 @@ export default function MiPerfilPage() {
     );
   }
 
-  if (perfil.errorDeCarga) {
+  if (perfil.errorDeCarga && data === undefined) {
     return (
       <SpaceShell spaceKey="mi-perfil">
         <PanelError
@@ -76,11 +76,15 @@ export default function MiPerfilPage() {
     );
   }
 
-  const motivoBloqueo = perfil.weightsValid
-    ? null
-    : (perfil.weights.afinidad ?? 0) >= 100
-      ? "La afinidad no puede quedarse con los 100 puntos: deja algo a otra dimensión."
-      : "Los pesos deben sumar 100 para guardar.";
+  // Guardar reemplaza el perfil entero: sobre uno desactualizado desharía lo
+  // último que se guardó, p. ej. los pesos de una propuesta recién aplicada.
+  const motivoBloqueo = perfil.errorDeCarga
+    ? "Vuelve a cargar tu perfil para poder guardar."
+    : perfil.weightsValid
+      ? null
+      : (perfil.weights.afinidad ?? 0) >= 100
+        ? "La afinidad no puede quedarse con los 100 puntos: deja algo a otra dimensión."
+        : "Los pesos deben sumar 100 para guardar.";
 
   return (
     <SpaceShell spaceKey="mi-perfil">
@@ -89,8 +93,8 @@ export default function MiPerfilPage() {
         <div className="space-y-6">
           <div>
             <p className="text-tf-meta text-muted-foreground">
-              Personaliza cómo se puntúan las oportunidades en el Radar y en Licitaciones. Las alertas por banda de
-              Mi Watchlist y las fichas de órgano usan la puntuación general, igual para todos.
+              Personaliza cómo se puntúan las oportunidades en Resumen, Radar, Licitaciones y Mercado. Las alertas por
+              banda de Mi Watchlist y las fichas de órgano usan la puntuación general, igual para todos.
             </p>
             {perfil.hasProfile && (
               <p className="mt-1 text-tf-meta text-muted-foreground">
@@ -98,6 +102,15 @@ export default function MiPerfilPage() {
               </p>
             )}
           </div>
+
+          {perfil.errorDeCarga && (
+            <PanelError
+              title="No se pudo actualizar tu perfil"
+              error={perfil.errorDeCarga}
+              message="Lo que ves puede no ser lo último que guardaste. Al reintentar se carga lo guardado, y los cambios sin guardar pueden perderse."
+              onRetry={perfil.reintentarCarga}
+            />
+          )}
 
           {/* Arriba, antes del primer campo: una etiqueta de «heredado» al final
               de la página no contaba que todo lo de encima era de otra persona,
@@ -174,6 +187,7 @@ export default function MiPerfilPage() {
             onGuardar={perfil.guardar}
             onDescartar={perfil.descartar}
             puedeEliminar={perfil.hasProfile && !perfil.inherited}
+            compartido={data?.visibility === "organization"}
             eliminando={deleteMut.isPending}
             onEliminar={() => deleteMut.mutate()}
           />
