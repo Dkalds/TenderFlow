@@ -162,7 +162,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pares de duplicados sin decidir */
+        /** Pares de duplicados sin decidir o decididos por una regla */
         get: operations["listar_duplicados_api_v1_admin_revision_duplicados_get"];
         put?: never;
         post?: never;
@@ -9714,6 +9714,11 @@ export interface components {
         };
         /** DuplicadosPendientes */
         DuplicadosPendientes: {
+            /**
+             * Coincidencias
+             * @description Pares que cumplen los filtros, pendientes o decididos por una regla.
+             */
+            coincidencias: number;
             /** Items */
             items?: components["schemas"]["DuplicadoPendiente"][];
             /**
@@ -19437,6 +19442,10 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                offset?: number;
+                estado?: ("pending" | "confirmed" | "rejected") | null;
+                /** @description Parte del identificador o del título de una de las filas. */
+                q?: string | null;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;

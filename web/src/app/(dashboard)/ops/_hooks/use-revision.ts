@@ -24,15 +24,25 @@ type OrganosPendientes = Schemas["OrganosPendientes"];
 type VerdadDominio = Schemas["VerdadDominio"];
 
 /** Lo que se pide de cada cola: cabe de sobra en un turno de revisión. */
-const LIMITE_COLA = 50;
+export const LIMITE_COLA = 50;
 
-export function useDuplicadosPendientes() {
+export interface FiltroDuplicados {
+  /** Sin estado, todos. */
+  estado?: Schemas["DuplicadoPendiente"]["estado"];
+  q?: string;
+  offset: number;
+}
+
+/** Con filtros y páginas: la regla decide cientos en una pasada y hay que poder llegar a cualquiera. */
+export function useDuplicadosPendientes(filtro: FiltroDuplicados) {
   return useQuery<DuplicadosPendientes>({
-    queryKey: adminKeys.revision.duplicados,
+    queryKey: [...adminKeys.revision.duplicados, filtro],
     queryFn: () =>
       apiGet("/api/v1/admin/revision/duplicados", {
-        params: { query: { limit: LIMITE_COLA } },
+        params: { query: { limit: LIMITE_COLA, ...filtro } },
       }) as Promise<DuplicadosPendientes>,
+    // Al pasar de página o teclear, la lista de antes sigue ahí hasta que llega la nueva.
+    placeholderData: (anterior) => anterior,
     meta: META_ERROR_EN_LINEA,
   });
 }

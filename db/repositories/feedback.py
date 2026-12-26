@@ -94,9 +94,9 @@ class DatosReportables(TypedDict):
     valor_estimado: float | None
     ccaa: str | None
     provincia: str | None
-    #: Un ``nif`` (o el nombre, si la fuente no lo da) por adjudicación, ordenados.
-    adjudicatarios: list[str]
-    #: Estado de sus marcas de duplicado, en cualquiera de los dos lados del par.
+    #: ``[nif, nombre]`` por adjudicación.
+    adjudicatarios: list[list[str | None]]
+    #: ``"<estado> <duplicada> <canónica>"`` por marca, en cualquiera de los dos lados.
     marcas_duplicado: list[str]
 
 
@@ -345,11 +345,12 @@ class FeedbackRepository:
                 "SELECT l.id_externo, l.fuente, l.fecha_extraccion, l.importe, "
                 "       l.importe_base_sin_iva, l.importe_con_iva, l.valor_estimado, "
                 "       l.ccaa, l.provincia, "
-                "       ARRAY(SELECT COALESCE(a.nif_normalizado, a.nif, a.nombre_normalizado, "
-                "                             a.nombre, '') "
+                "       ARRAY(SELECT ARRAY[COALESCE(a.nif_normalizado, a.nif), "
+                "                          COALESCE(a.nombre_normalizado, a.nombre)] "
                 "             FROM adjudicaciones a WHERE a.licitacion_id = l.id_externo "
-                "             ORDER BY 1) AS adjudicatarios, "
-                "       ARRAY(SELECT DISTINCT d.status FROM licitaciones_duplicados d "
+                "            ) AS adjudicatarios, "
+                "       ARRAY(SELECT concat_ws(' ', d.status, d.licitacion_id, d.canonical_id) "
+                "             FROM licitaciones_duplicados d "
                 "             WHERE d.licitacion_id = l.id_externo "
                 "                OR d.canonical_id = l.id_externo) AS marcas_duplicado "
                 "FROM licitaciones l WHERE l.id_externo = ANY(%s)",

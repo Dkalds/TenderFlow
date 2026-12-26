@@ -12,7 +12,7 @@ Paso ``reportes_dato`` del cierre, una vez al día. Por cada reporte abierto:
 PLACSP y el resto no se pueden leer por expediente (``robots.txt`` de PLACSP
 excluye las fichas y el ZIP mensual no cabe en un cierre): el reporte espera a que
 la ingesta normal vuelva a traer la fila. Si en :data:`MAX_INTENTOS` días no pasa,
-se cierra ``no_contrastable``.
+o lo que trae no aclara el reporte, se cierra ``no_contrastable``.
 
 De los ``no_contrastable`` se avisa al propietario: son los únicos que piden que
 alguien mire. Vive en ``scraper/`` porque lee de la fuente; las reglas están en
@@ -109,6 +109,27 @@ def _completar_huella(reporte: ReporteAbierto, datos: DatosReportables | None) -
     return actual
 
 
+def _resolver_uno(
+    reporte: ReporteAbierto, huella_reportada: str | None, datos: DatosReportables | None
+) -> str | None:
+    """Cierra el reporte o anota el intento; en qué quedó, o ``None`` si otro lo cerró."""
+    veredicto = contrastar(
+        reporte["tipo"],
+        creado_en=reporte["created_at"],
+        huella_reportada=huella_reportada,
+        datos=datos,
+    )
+    if veredicto is None:
+        if reporte["intentos"] + 1 < MAX_INTENTOS:
+            _repo.anotar_intento(reporte["id"])
+            return "abierto"
+        veredicto = Resolucion(NO_CONTRASTABLE, "intentos_agotados")
+    cerrado = cerrar(
+        reporte["id"], estado=veredicto.estado, resuelto_por=f"{PREFIJO_AUTO}{veredicto.regla}"
+    )
+    return veredicto.estado if cerrado else None
+
+
 def resolver_reportes(
     *, presupuesto_s: float, reloj: Callable[[], float] = time.monotonic
 ) -> ResumenReportes:
@@ -135,26 +156,20 @@ def resolver_reportes(
     sin_contrastar: list[str] = []
     for reporte in reportes:
         resumen.evaluados += 1
-        veredicto = contrastar(
-            reporte["tipo"],
-            creado_en=reporte["created_at"],
-            huella_reportada=huellas[reporte["id"]],
-            datos=ahora.get(reporte["expediente"]),
-        )
-        if veredicto is None:
-            if reporte["intentos"] + 1 < MAX_INTENTOS:
-                _repo.anotar_intento(reporte["id"])
-                resumen.por_estado["abierto"] += 1
-                continue
-            veredicto = Resolucion(NO_CONTRASTABLE, "la_fuente_no_se_ha_vuelto_a_leer")
-        if not cerrar(
-            reporte["id"],
-            estado=veredicto.estado,
-            resuelto_por=f"{PREFIJO_AUTO}{veredicto.regla}",
-        ):
+        try:
+            estado = _resolver_uno(
+                reporte, huellas[reporte["id"]], ahora.get(reporte["expediente"])
+            )
+        except Exception:
+            # Lo ya cerrado no vuelve a salir: sin seguir hasta el aviso, el
+            # propietario no se enteraría de lo que quedó sin contrastar. Y no se
+            # relanza: el paso se repetiría en 4 h y gastaría los intentos de los demás.
+            log.error("reporte_dato_fallido", reporte_id=reporte["id"], exc_info=True)
+            estado = "fallido"
+        if estado is None:
             continue
-        resumen.por_estado[veredicto.estado] += 1
-        if veredicto.estado == NO_CONTRASTABLE:
+        resumen.por_estado[estado] += 1
+        if estado == NO_CONTRASTABLE:
             sin_contrastar.append(f"- {reporte['tipo']} · {reporte['expediente']}")
     if sin_contrastar:
         notify(

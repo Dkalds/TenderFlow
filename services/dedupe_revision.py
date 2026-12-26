@@ -10,18 +10,30 @@ independientes y ninguna contradicción para confirmar, y sin evidencia se separ
 
 **La clave no cuenta como señal**, porque ya la comparten todos los pares de la
 cola. Hay dos: la del expediente (órgano + expediente, con otro CPV) y la de la
-republicación (órgano + CPV4 + mes + título). En la segunda, además, el título,
-el CPV y el día de publicación no dicen nada: 568 de los 909 pares PSCP↔PSCP se
-publicaron el mismo día con importes distintos.
+republicación (órgano + CPV4 + mes + título). En la segunda, además, dentro de una
+misma fuente ni el CPV completo ni el día de publicación dicen nada: 568 de los 909
+pares PSCP↔PSCP se publicaron el mismo día con importes distintos. Entre fuentes
+distintas sí: son dos plataformas que publican lo mismo a la vez.
+
+**No se esconde la única adjudicación.** Si solo la duplicada está adjudicada, el
+par se queda ``pending``, anotado como ``auto:adjudicada_solo_la_duplicada``: fuera
+de los listados y dentro de las métricas. Se vuelve a mirar cuando la fuente trae
+otra vez alguna de las dos filas.
 
 **Medido el 2026-12-26 sobre producción**, con la gemela SQL de esta regla:
 
-- Los 1.365 pendientes: unos 290 se confirman y unos 1.070 se separan. De los 909
+- Los 1.365 pendientes: unos 290 pasan de dos señales (de ellos, una veintena espera
+  a que la canónica traiga la adjudicación) y unos 1.070 se separan. De los 909
   PSCP↔PSCP, 908 llevan ``codi_expedient`` distintos en las dos filas (contratos
   menores, facturas mensuales, expedientes ``-1``/``-2``) y uno el mismo, con tres
   señales. De los 271 PSCP↔agregadas, 269 tienen de dos a seis señales. Los 15
   agregadas↔agregadas son lotes de un expediente con el mismo precio. De los 143
-  TED↔TED, 60 no tienen ninguna señal, 30 una sola y 42 una contradicción.
+  TED↔TED, 60 no tienen ninguna señal, 30 una sola y 42 una contradicción. De los
+  19 PLACSP↔PLACSP, 17 llevan expedientes distintos (lotes, encargos de un sistema
+  dinámico) y dos el mismo, con el mismo importe. De los 8 TED↔PLACSP o agregadas,
+  6 se confirman, uno tiene otro importe y otro solo comparte el CPV.
+- 41 de los pendientes tienen adjudicada solo la fila que se escondería. De los 23
+  que son PSCP↔agregadas, 21 comparten expediente: esos se quedan ``pending``.
 - 2.500 de los 5.798 confirmados: 600 PSCP↔agregadas, sin ninguna contradicción y
   con dos señales o más en los 600 (tres o más en 595). En el 7 % el importe
   difiere porque la fila de PSCP trae solo un lote: por eso un importe distinto
@@ -86,7 +98,8 @@ _CLAVE_DE_REPUBLICACION = re.compile(r"^[^|]*\|[^|]*\|(\d{4}-\d{2})?\|")
 #: ``pscp:{uuid}`` sin ``codi_expedient``: el id es la ficha, no el expediente.
 _SOLO_FICHA = re.compile(r"^[0-9a-f-]{36}$")
 
-Estado = Literal["confirmed", "rejected"]
+#: ``pending`` es «es el mismo, pero esconderlo aún borraría una adjudicación».
+Estado = Literal["confirmed", "rejected", "pending"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,16 +241,22 @@ def _dia(valor: str | None) -> str | None:
     return (valor or "")[:10] or None
 
 
+def _misma_fuente(a: LadoDelPar, b: LadoDelPar) -> bool:
+    """PLACSP cuenta como una sola, con sus dos etiquetas (``placsp`` y ``bulk_YYYYMM``)."""
+    return a["fuente"] == b["fuente"] or (
+        es_fuente_placsp(a["fuente"]) and es_fuente_placsp(b["fuente"])
+    )
+
+
 def _relanza(a: LadoDelPar, b: LadoDelPar) -> bool:
     """*b* sigue abierta y se publicó después que *a*, ya cerrada, en la misma fuente.
 
     Entre fuentes no vale: la copia trae su propia fecha y un estado que no
     siempre se refresca. Ver ``services.dedupe._relanza_una_cerrada``.
     """
-    familia = ["placsp" if es_fuente_placsp(x["fuente"]) else x["fuente"] for x in (a, b)]
     dias = _dia(a["fecha_publicacion"]), _dia(b["fecha_publicacion"])
     return (
-        familia[0] == familia[1]
+        _misma_fuente(a, b)
         and a["estado"] in ESTADOS_CERRADOS
         and b["estado"] is not None
         and b["estado"] not in (*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION)
@@ -301,16 +320,22 @@ def decidir(
         ),
         "fecha_limite": limite is not None and limite == _dia(canonica["fecha_limite"]),
     }
-    if not por_republicacion:
+    if not por_republicacion or not _misma_fuente(duplicada, canonica):
         publicada = _dia(duplicada["fecha_publicacion"])
         comprobadas |= {
-            "titulo": bool(_titulo(duplicada)) and _titulo(duplicada) == _titulo(canonica),
+            "titulo": not por_republicacion
+            and bool(_titulo(duplicada))
+            and _titulo(duplicada) == _titulo(canonica),
             "cpv": bool(_cpvs(duplicada) & _cpvs(canonica)),
             "fecha_publicacion": publicada is not None
             and publicada == _dia(canonica["fecha_publicacion"]),
         }
     senales = tuple(nombre for nombre, se_cumple in comprobadas.items() if se_cumple)
     if len(senales) >= SENALES_MINIMAS:
+        if adj_duplicada and not adj_canonica:
+            # `confirmed` sacaría la adjudicación de las métricas y nada la
+            # traslada a la canónica, cuya fuente todavía no la publica.
+            return Decision("pending", "adjudicada_solo_la_duplicada", senales)
         return Decision("confirmed", "+".join(senales), senales)
     return Decision("rejected", "sin_evidencia", senales)
 

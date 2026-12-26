@@ -152,23 +152,74 @@ def _datos(**cambios: Any) -> Any:
         ("importe", {"fecha_extraccion": "2026-05-09", "importe": 200.0}, "corregido"),
         # Lo que cambió no es lo que se reportó.
         ("ccaa", {"fecha_extraccion": "2026-05-09", "importe": 200.0}, "coincide_con_la_fuente"),
-        ("adjudicatario", {"adjudicatarios": ["B00000001"]}, "corregido"),
+        # Cambió sin releer la fuente: es un relleno nuestro, no una corrección.
+        ("importe", {"importe": 200.0}, None),
+        ("ccaa", {"provincia": "Teruel"}, None),
         ("tecnologia", {}, "no_contrastable"),
         ("otro", {}, "no_contrastable"),
         ("duplicado", {}, None),
-        ("duplicado", {"marcas_duplicado": ["pending", "rejected"]}, None),
-        ("duplicado", {"marcas_duplicado": ["confirmed"]}, "corregido"),
-        ("duplicado", {"marcas_duplicado": ["rejected"]}, "coincide_con_la_fuente"),
+        ("duplicado", {"marcas_duplicado": ["pending X Y", "rejected Z X"]}, None),
+        ("duplicado", {"marcas_duplicado": ["confirmed X Y"]}, "corregido"),
+        ("duplicado", {"marcas_duplicado": ["rejected X Y"]}, "coincide_con_la_fuente"),
     ],
 )
 def test_contrastar(tipo: str, despues: dict[str, Any], esperado: str | None) -> None:
+    assert _veredicto(tipo, _datos(), _datos(**despues)) == esperado
+
+
+def _veredicto(tipo: str, antes: Any, ahora: Any) -> str | None:
     veredicto = contrastar(
         tipo,
         creado_en="2026-05-05T00:00:00+00:00",
-        huella_reportada=huella(tipo, _datos()),
-        datos=_datos(**despues),
+        huella_reportada=huella(tipo, antes),
+        datos=ahora,
     )
-    assert (veredicto.estado if veredicto else None) == esperado
+    return veredicto.estado if veredicto else None
+
+
+@pytest.mark.parametrize(
+    ("antes", "despues", "esperado"),
+    [
+        (["confirmed T X"], ["confirmed T X"], None),
+        (["rejected T X"], ["rejected T X"], None),
+        # Esta sí es nueva: la pareja que se reportó, decidida después.
+        (["confirmed T X"], ["confirmed T X", "confirmed X Y"], "corregido"),
+        (["pending X Y"], ["confirmed X Y"], "corregido"),
+        (
+            ["confirmed T X", "pending X Y"],
+            ["confirmed T X", "rejected X Y"],
+            "coincide_con_la_fuente",
+        ),
+    ],
+)
+def test_una_marca_de_antes_del_reporte_no_le_da_la_razon(
+    antes: list[str], despues: list[str], esperado: str | None
+) -> None:
+    datos = _datos(marcas_duplicado=antes), _datos(marcas_duplicado=despues)
+    assert _veredicto("duplicado", *datos) == esperado
+
+
+@pytest.mark.parametrize(
+    ("antes", "despues", "esperado"),
+    [
+        ([], [["B1", "uno"]], "corregido"),
+        ([["B1", "uno"]], [["B2", "dos"]], "corregido"),
+        ([["B1", "uno"], ["B2", "dos"]], [["B2", "dos"]], "corregido"),
+        ([["B1", "uno"]], [["B1", "uno"]], "coincide_con_la_fuente"),
+        # Se adjudicó otro lote: B1, el que se reportó, sigue ahí.
+        ([["B1", "uno"]], [["B1", "uno"], ["B2", "dos"]], None),
+        # La misma empresa, que ahora además trae su NIF.
+        ([[None, "uno"]], [["B1", "uno"]], None),
+    ],
+)
+def test_el_adjudicatario_solo_se_corrige_si_se_va_el_reportado(
+    antes: list[Any], despues: list[Any], esperado: str | None
+) -> None:
+    ahora = _datos(adjudicatarios=despues, fecha_extraccion="2026-05-09")
+    assert _veredicto("adjudicatario", _datos(adjudicatarios=antes), ahora) == esperado
+    # Sin releer la fuente no hay veredicto, haya cambiado o no la lista.
+    sin_releer = _datos(adjudicatarios=despues)
+    assert _veredicto("adjudicatario", _datos(adjudicatarios=antes), sin_releer) is None
 
 
 def test_un_expediente_que_ya_no_esta_no_se_puede_contrastar() -> None:
@@ -248,8 +299,50 @@ def test_sin_fuente_reintenta_y_acaba_avisando_al_propietario(
     assert avisos == []
     paso.resolver_reportes(presupuesto_s=30)
 
-    assert _estados() == [("no_contrastable", "auto:la_fuente_no_se_ha_vuelto_a_leer")]
+    assert _estados() == [("no_contrastable", "auto:intentos_agotados")]
     assert len(avisos) == 1 and TED_ID in avisos[0]
+
+
+def test_un_duplicado_antiguo_no_cierra_el_reporte_de_otro(fuente: _Fuente) -> None:
+    marca = (
+        "INSERT INTO licitaciones_duplicados "
+        "(licitacion_id, canonical_id, clave_match, confianza, status) "
+        "VALUES (%s, %s, 'x', 1, 'confirmed')"
+    )
+    _sql(marca, TED_ID, PSCP_ID)
+    _reportar(PSCP_ID, "duplicado")
+
+    paso.resolver_reportes(presupuesto_s=30)
+    assert _estados() == [(None, None)]
+
+    _sql(
+        "UPDATE licitaciones_duplicados SET licitacion_id = %s, canonical_id = %s", PSCP_ID, TED_ID
+    )
+    paso.resolver_reportes(presupuesto_s=30)
+    assert _estados() == [("corregido", "auto:duplicado_confirmado")]
+
+
+def test_un_reporte_que_falla_no_calla_el_aviso_de_los_demas(
+    fuente: _Fuente, avisos: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _reportar(TED_ID, "otro")
+    _reportar(PSCP_ID, "tecnologia")
+    _reportar(TED_ID, "tecnologia")
+    cerrar = paso.cerrar
+
+    def _falla_el_segundo(reporte_id: int, **kw: Any) -> bool:
+        if reporte_id == ids[1]:
+            raise RuntimeError("la base no contesta")
+        return cerrar(reporte_id, **kw)
+
+    ids = [f[0] for f in _sql("SELECT id FROM ml_feedback ORDER BY id")]
+    monkeypatch.setattr(paso, "cerrar", _falla_el_segundo)
+
+    resumen = paso.resolver_reportes(presupuesto_s=30)
+
+    assert resumen.por_estado == {"no_contrastable": 2, "fallido": 1}
+    assert [e for e, _ in _estados()] == ["no_contrastable", None, "no_contrastable"]
+    assert len(avisos) == 1 and avisos[0].count(TED_ID) == 2
 
 
 def test_sin_presupuesto_no_se_pide_nada(fuente: _Fuente) -> None:

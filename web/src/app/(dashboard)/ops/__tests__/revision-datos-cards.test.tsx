@@ -146,11 +146,47 @@ describe("RevisionDuplicadosCard", () => {
     expect(screen.getByText(/regla_nueva/)).toBeInTheDocument();
   });
 
-  it("si la cola es más larga que la página, dice cuántos se enseñan", async () => {
-    montar(<RevisionDuplicadosCard />, { ...DUPLICADOS, total: 340 });
+  it("si la cola es más larga que la página, lo dice y deja llegar al resto", async () => {
+    // Todo decidido por la regla: sin pendientes sigue habiendo páginas que recorrer.
+    const fetchMock = montar(<RevisionDuplicadosCard />, { ...DUPLICADOS, total: 0, coincidencias: 1360 });
 
-    expect(await screen.findByText("340 pendientes")).toBeInTheDocument();
-    expect(screen.getByText(/Se enseñan 1 de 340\./)).toBeInTheDocument();
+    expect(await screen.findByText("0 pendientes")).toBeInTheDocument();
+    expect(screen.getByText("Se enseñan 1–1 de 1360.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anteriores" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Siguientes" }));
+    await waitFor(() => expect(callUrl(fetchMock.mock.lastCall ?? [])).toContain("offset=50"));
+
+    // Buscar vuelve a la primera página.
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "ted:9" } });
+    await waitFor(() => {
+      const url = callUrl(fetchMock.mock.lastCall ?? []);
+      expect(url).toContain("offset=0");
+      expect(url).toContain("q=ted");
+    });
+  });
+
+  it("lo que espera a la fuente dice por qué y deja decidir las dos cosas", async () => {
+    montar(<RevisionDuplicadosCard />, {
+      total: 0,
+      coincidencias: 1,
+      items: [{ ...DUPLICADOS.items[0], estado: "pending", regla: "adjudicada_solo_la_duplicada" }],
+    });
+
+    expect(await screen.findByText(/todavía no tiene la adjudicación/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Es el mismo: ted:123-2026" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No es el mismo: ted:123-2026" })).toBeInTheDocument();
+  });
+
+  it("si la búsqueda no encuentra nada, no dice que la cola está vacía", async () => {
+    const fetchMock = montar(<RevisionDuplicadosCard />, { ...DUPLICADOS, coincidencias: 1 });
+    await screen.findByText("Soporte SAP (TED)");
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ total: 1, coincidencias: 0, items: [] })));
+
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "nada" } });
+
+    expect(await screen.findByText("Ningún par coincide")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("nada");
   });
 
   it("rechazar manda aceptar=false", async () => {

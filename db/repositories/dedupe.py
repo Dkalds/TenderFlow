@@ -63,6 +63,7 @@ from db.sql_fragments import (
     _rango_canonico_sql,
     anuncio_previo_sql,
     es_placsp_sql,
+    escape_like,
     exclude_duplicados_presentacion_sql,
     instante_sql,
     organo_normalizado_sql,
@@ -655,7 +656,7 @@ def marcar_duplicados_por_referencia(marcas: Sequence[tuple[str, str, str, float
             "resolved_at = NULL, resolved_by = NULL "
             "WHERE licitaciones_duplicados.status = 'pending' "
             "AND licitaciones_duplicados.resolved_at IS NULL "
-            "OR licitaciones_duplicados.status = 'rejected' "
+            "OR licitaciones_duplicados.status <> 'confirmed' "
             f"AND {decision_automatica_sql('licitaciones_duplicados')}",
             list(marcas),
         )
@@ -676,16 +677,43 @@ def marcar_duplicados_por_referencia(marcas: Sequence[tuple[str, str, str, float
 MAX_PENDIENTES = 500
 
 
-def pendientes_de_revision(limit: int = 100) -> list[dict[str, Any]]:
+#: Lo que una persona puede decidir o cambiar, con sus dos filas. Un par cuya fila
+#: ya no existe no sale (``JOIN``): no hay nada que comparar.
+_REVISABLES = (
+    "FROM licitaciones_duplicados d "
+    "JOIN licitaciones l ON l.id_externo = d.licitacion_id "
+    "JOIN licitaciones lc ON lc.id_externo = d.canonical_id "
+    f"WHERE (d.status = 'pending' OR {decision_automatica_sql('d')})"
+)
+
+
+def _filtro_revisables(estado: str | None, buscar: str | None) -> tuple[str, list[object]]:
+    """El resto del ``WHERE``: el estado y un trozo del identificador o del título."""
+    sql, params = "", list[object]()
+    if estado:
+        sql += " AND d.status = %s"
+        params.append(estado)
+    if texto := (buscar or "").strip():
+        sql += (
+            " AND (d.licitacion_id ILIKE %s OR d.canonical_id ILIKE %s "
+            "OR l.titulo ILIKE %s OR lc.titulo ILIKE %s)"
+        )
+        params += [f"%{escape_like(texto)}%"] * 4
+    return sql, params
+
+
+def pendientes_de_revision(
+    limit: int = 100, *, offset: int = 0, estado: str | None = None, buscar: str | None = None
+) -> list[dict[str, Any]]:
     """Lo que una persona puede decidir: los pares ``pending`` y los que decidió una regla.
 
-    Los ``pending`` primero, el más antiguo delante; detrás, los de
-    ``services.dedupe_revision`` (``status``, ``resolved_by`` y ``resolved_at``
-    dicen qué decidió y por qué), con los ``confirmed`` por delante, que son los
-    que esconden una fila. Trae de cada lado lo que hace falta para decidir sin abrir dos fichas:
-    título, fuente, órgano, fecha e importe. Un par cuya fila ya no existe no
-    sale (``JOIN``): no hay nada que comparar.
+    Los que nadie ha mirado primero, el más antiguo delante; detrás, los de
+    ``services.dedupe_revision``, lo último decidido delante (``status``,
+    ``resolved_by`` y ``resolved_at`` dicen qué decidió y por qué). Trae de cada
+    lado lo que hace falta para decidir sin abrir dos fichas: título, fuente,
+    órgano, fecha e importe.
     """
+    filtro, params = _filtro_revisables(estado, buscar)
     with connect_read() as c:
         return rows_to_dicts(
             c.execute(
@@ -698,27 +726,37 @@ def pendientes_de_revision(limit: int = 100) -> list[dict[str, Any]]:
                        lc.organo_contratacion AS organo_canonica,
                        lc.fecha_publicacion AS fecha_publicacion_canonica,
                        lc.importe AS importe_canonica
-                FROM licitaciones_duplicados d
-                JOIN licitaciones l  ON l.id_externo  = d.licitacion_id
-                JOIN licitaciones lc ON lc.id_externo = d.canonical_id
-                WHERE d.status = 'pending' OR {decision_automatica_sql("d")}
-                ORDER BY d.status = 'pending' DESC, d.status = 'confirmed' DESC,
-                         d.resolved_at DESC, d.detectado_en, d.licitacion_id LIMIT %s
+                {_REVISABLES}{filtro}
+                ORDER BY d.resolved_at DESC NULLS FIRST, d.detectado_en, d.licitacion_id
+                LIMIT %s OFFSET %s
                 """,
-                (max(1, min(int(limit), MAX_PENDIENTES)),),
+                (*params, max(1, min(int(limit), MAX_PENDIENTES)), max(0, int(offset))),
             )
         )
 
 
+def revisables_count(*, estado: str | None = None, buscar: str | None = None) -> int:
+    """Cuántos pares hay detrás de :func:`pendientes_de_revision` con esos filtros."""
+    filtro, params = _filtro_revisables(estado, buscar)
+    with connect_read() as c:
+        fila = c.execute(f"SELECT COUNT(*) {_REVISABLES}{filtro}", params).fetchone()
+    return int(fila[0] or 0) if fila else 0
+
+
 def pendientes_count() -> int:
-    """Tamaño de la cola de duplicados por revisar. Se publica en ``/analytics/quality``."""
+    """Pares que ninguna regla ni persona ha mirado. Se publica en ``/analytics/quality``.
+
+    Fuera quedan los que ``services.dedupe_revision`` deja ``pending`` a propósito
+    (``auto:adjudicada_solo_la_duplicada``): esperan a la fuente, no a una persona.
+    """
     with connect_read() as c:
         # Con alias a propósito: la tabla seguida de su filtro por estado, sin
         # alias, es la forma que `tests/test_dedup_guardrail.py` persigue como
         # copia a mano de `exclude_duplicados_sql`. Esto cuenta la cola, no
         # excluye nada.
         fila = c.execute(
-            "SELECT COUNT(*) FROM licitaciones_duplicados d WHERE d.status = 'pending'"
+            "SELECT COUNT(*) FROM licitaciones_duplicados d "
+            "WHERE d.status = 'pending' AND d.resolved_at IS NULL"
         ).fetchone()
     return int(fila[0] or 0) if fila else 0
 
@@ -926,6 +964,7 @@ __all__ = [
     "resolver_pendiente",
     "retirar_marcas_que_tapan_una_licitacion",
     "retirar_marcas_reciprocas",
+    "revisables_count",
     "ted_esperando_placsp",
     "ted_sin_pareja_con_id_evl",
     "urls_ted_con_id_evl",

@@ -145,14 +145,28 @@ def registrar_reporte(
 # ---------------------------------------------------------------------------
 
 
+def _sha(valor: object) -> str:
+    return hashlib.sha256(json.dumps(valor).encode()).hexdigest()
+
+
 def huella(tipo: str, datos: DatosReportables | None) -> str | None:
-    """SHA-256 de lo que se reporta, o ``None`` si no es un dato de la fuente.
+    """SHA-256 de lo que se reporta, o ``None`` si no hay nada con que contrastarlo.
 
     La huella y no el valor: basta para saber si cambió, y no copia el NIF de un
     adjudicatario que puede ser una persona física.
+
+    De los adjudicatarios y de las marcas de duplicado va una por elemento,
+    separadas por espacios: hay que saber cuál se fue y cuál es nueva, no solo que
+    la lista es otra. Un adjudicatario lleva las de su NIF y su nombre unidas con
+    ``+``: la fuente que añade el NIF que faltaba no ha cambiado de empresa.
     """
     if datos is None:
         return None
+    if tipo == "adjudicatario":
+        empresas = {"+".join(_sha(x) for x in par if x) for par in datos["adjudicatarios"]}
+        return " ".join(sorted(empresas - {""}))
+    if tipo == "duplicado":
+        return " ".join(sorted({_sha(marca) for marca in datos["marcas_duplicado"]}))
     if tipo == "importe":
         importes = (
             datos["importe"],
@@ -165,11 +179,35 @@ def huella(tipo: str, datos: DatosReportables | None) -> str | None:
         valor: list[str | None] = [None if i is None else f"{i:.6g}" for i in importes]
     elif tipo == "ccaa":
         valor = [datos["ccaa"], datos["provincia"]]
-    elif tipo == "adjudicatario":
-        valor = list(datos["adjudicatarios"])
     else:
         return None
-    return hashlib.sha256(json.dumps(valor).encode()).hexdigest()
+    return _sha(valor)
+
+
+def _se_ha_ido_alguno(antes: str, ahora: str) -> bool:
+    """Algún adjudicatario de *antes* ya no está, ni por su NIF ni por su nombre.
+
+    Si no había ninguno, basta con que ahora lo haya: era lo que faltaba.
+    """
+    siguen = set(ahora.replace("+", " ").split())
+    return (not antes and bool(ahora)) or any(
+        siguen.isdisjoint(empresa.split("+")) for empresa in antes.split()
+    )
+
+
+def _contrastar_duplicado(antes: str, marcas: list[str]) -> Resolucion | None:
+    """Lo decide ``services.dedupe_revision`` (o una persona), no la fuente.
+
+    Solo cuentan las marcas que no estaban al reportar: la canónica de un par
+    confirmado hace meses no está bien por eso.
+    """
+    conocidas = set(antes.split())
+    nuevas = {marca.split(" ", 1)[0] for marca in marcas if _sha(marca) not in conocidas}
+    if "confirmed" in nuevas:
+        return Resolucion(CORREGIDO, "duplicado_confirmado")
+    if "rejected" in nuevas and not any(marca.startswith("pending ") for marca in marcas):
+        return Resolucion(COINCIDE, "duplicado_descartado")
+    return None
 
 
 def contrastar(
@@ -183,26 +221,26 @@ def contrastar(
 
     La fuente ha hablado si la fila se volvió a leer de ella **después** del
     reporte: por la relectura dirigida del paso (TED y PSCP) o porque la ingesta
-    normal la trajo otra vez (el resto). Entonces basta mirar si el dato es otro.
+    normal la trajo otra vez (el resto). Entonces basta mirar si el dato es otro;
+    antes, un cambio es nuestro (un relleno interno) y no dice nada de la fuente.
     """
     if datos is None:
         return Resolucion(NO_CONTRASTABLE, "expediente_retirado")
-    if tipo == "duplicado":
-        # Lo decide `services.dedupe_revision` (o una persona), no la fuente.
-        if "confirmed" in datos["marcas_duplicado"]:
-            return Resolucion(CORREGIDO, "duplicado_confirmado")
-        if "pending" not in datos["marcas_duplicado"] and "rejected" in datos["marcas_duplicado"]:
-            return Resolucion(COINCIDE, "duplicado_descartado")
-        return None
     actual = huella(tipo, datos)
     if actual is None:
         # `tecnologia` la pone nuestra clasificación y `otro` no dice qué dato es.
         return Resolucion(NO_CONTRASTABLE, "la_fuente_no_lo_publica")
-    if huella_reportada is not None and actual != huella_reportada:
-        return Resolucion(CORREGIDO, "la_fuente_dice_otra_cosa")
-    if (datos["fecha_extraccion"] or "") > creado_en:
+    antes = actual if huella_reportada is None else huella_reportada
+    if tipo == "duplicado":
+        return _contrastar_duplicado(antes, datos["marcas_duplicado"])
+    if (datos["fecha_extraccion"] or "") <= creado_en:
+        return None
+    if actual == antes:
         return Resolucion(COINCIDE, "la_fuente_dice_lo_mismo")
-    return None
+    if tipo == "adjudicatario" and not _se_ha_ido_alguno(antes, actual):
+        # Los reportados siguen y hay más, o uno trae otro NIF: no se sabe si era eso.
+        return None
+    return Resolucion(CORREGIDO, "la_fuente_dice_otra_cosa")
 
 
 def cerrar(reporte_id: int, *, estado: EstadoReporte, resuelto_por: str) -> bool:

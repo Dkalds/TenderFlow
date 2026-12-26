@@ -75,7 +75,7 @@ def test_un_prefijo_de_ejercicio_no_es_el_codigo_de_entidad() -> None:
     assert _republicacion(a, b) == ("rejected", "expediente_distinto")
     # Con el prefijo solo en un lado, sí: lo antepone la plataforma agregada.
     c = _fila("placsp:org:07_L1", "placsp", importe=900.0)
-    assert _republicacion(b, c) == ("confirmed", "expediente+importe")
+    assert _republicacion(b, c) == ("confirmed", "expediente+importe+cpv+fecha_publicacion")
 
 
 def test_con_el_mismo_expediente_otro_importe_no_contradice() -> None:
@@ -154,6 +154,37 @@ def test_el_relanzamiento_de_un_desierto_se_separa() -> None:
     )
     assert _republicacion(viva, cerrada) == ("rejected", "relanzamiento")
     assert _republicacion(cerrada, viva) == ("rejected", "relanzamiento")
+
+
+def test_no_se_esconde_la_unica_adjudicacion_del_contrato() -> None:
+    # PSCP ya adjudicó; la agregada, mismo expediente, sigue en evaluación.
+    a = _fila("pscp:EXP-1/2026", "pscp", estado="ADJ", valor_estimado=5e4)
+    b = _fila(
+        "placsp_agregadas:org:EXP-1/2026", "placsp_agregadas", estado="EV", valor_estimado=5e4
+    )
+    gana = [_adj(NIF_A, importe=4e4)]
+    sola = decidir(a, b, clave_match=CLAVE_EXPEDIENTE, adj_duplicada=gana)
+    assert (sola.estado, sola.regla) == ("pending", "adjudicada_solo_la_duplicada")
+    for adj in ({"adj_duplicada": gana, "adj_canonica": gana}, {"adj_canonica": gana}, {}):
+        assert decidir(a, b, clave_match=CLAVE_EXPEDIENTE, **adj).estado == "confirmed"
+
+
+def test_entre_dos_plataformas_el_dia_y_el_cpv_si_son_evidencia() -> None:
+    # Un aviso previo TED: ni importe ni fecha límite con los que comparar.
+    previo = _fila("ted:1-2026", "ted", estado="PRE")
+    agregada = _fila(
+        "placsp_agregadas:org:EXP 9/26", "placsp_agregadas", estado="EV", valor_estimado=5e4
+    )
+    assert _republicacion(previo, agregada) == ("confirmed", "cpv+fecha_publicacion")
+    assert _republicacion(previo | {"fecha_publicacion": "2026-05-20"}, agregada) == (
+        "rejected",
+        "sin_evidencia",
+    )
+    # Las dos etiquetas de PLACSP son la misma plataforma.
+    bulk = _fila("sin-expediente-1", "bulk_202605")
+    assert _republicacion(bulk, _fila("ted:2-2026", "ted"))[0] == "confirmed"
+    mismas = _fila("placsp:org:X", "placsp"), _fila("placsp:org:X", "bulk_202605")
+    assert _republicacion(*mismas) == ("rejected", "sin_evidencia")
 
 
 def test_no_se_confirma_detras_de_una_canonica_que_no_se_publica() -> None:
@@ -262,6 +293,86 @@ def test_una_decision_automatica_se_revisa_cuando_la_fila_cambia(db) -> None:
     resolver_cola(presupuesto_s=30)
 
     assert _marca("ted:2-2026") == ("confirmed", "auto:importe+fecha_limite")
+
+
+def _adjudicar(c: Any, licitacion_id: str) -> None:
+    c.execute(
+        "INSERT INTO adjudicaciones (licitacion_id, nombre, nif, importe_adjudicado, "
+        "fecha_extraccion) VALUES (%s, 'Empresa', %s, 90, '2026-05-05')",
+        (licitacion_id, NIF_A),
+    )
+
+
+def test_la_adjudicacion_sigue_contando_hasta_que_la_canonica_la_trae(db) -> None:
+    from db.database import connect, connect_read
+    from db.repositories import dedupe as repo
+    from db.sql_fragments import exclude_duplicados_sql
+
+    with connect() as c:
+        _sembrar(c, "ted:1-2026")
+        _sembrar(c, "ted:2-2026")
+        _adjudicar(c, "ted:2-2026")
+        _marcar(c, "ted:2-2026", "ted:1-2026")
+
+    resolver_cola(presupuesto_s=30)
+
+    assert _marca("ted:2-2026") == ("pending", "auto:adjudicada_solo_la_duplicada")
+    with connect_read() as c:
+        cuentan = c.execute(
+            "SELECT a.licitacion_id FROM adjudicaciones a WHERE "  # noqa: S608 -- fragmento fijo
+            + exclude_duplicados_sql("a.licitacion_id")
+        ).fetchall()
+    assert [f[0] for f in cuentan] == ["ted:2-2026"]
+    # No espera a una persona ni se vuelve a mirar en cada pasada.
+    assert repo.pendientes_count() == 0
+    assert resolver_cola(presupuesto_s=30).evaluados == 0
+
+    with connect() as c:
+        _adjudicar(c, "ted:1-2026")
+        c.execute(
+            "UPDATE licitaciones SET fecha_extraccion = '2999-01-01T00:00:00+00:00' "
+            "WHERE id_externo = 'ted:1-2026'"
+        )
+    resolver_cola(presupuesto_s=30)
+
+    assert _marca("ted:2-2026")[0] == "confirmed"
+
+
+def test_se_llega_a_cualquier_decision_automatica_no_solo_a_las_primeras(db) -> None:
+    from db.database import connect
+    from db.repositories.dedupe import pendientes_de_revision, revisables_count
+
+    with connect() as c:
+        _sembrar(c, "ted:0-2026")
+        for n in range(1, 7):
+            _sembrar(c, f"ted:{n}-2026", titulo="Soporte 100% remoto" if n == 1 else "Otro")
+            _marcar(
+                c,
+                f"ted:{n}-2026",
+                "ted:0-2026",
+                "rejected" if n % 2 else "confirmed",
+                resolved_at=f"2026-06-0{n}T00:00:00+00:00",
+                resolved_by="auto:x",
+            )
+
+    def ids(**kw: Any) -> list[str]:
+        return [str(f["licitacion_id"])[4] for f in pendientes_de_revision(2, **kw)]
+
+    # Lo último decidido delante, sea lo que sea: una rechazada no espera a las confirmadas.
+    assert [ids(), ids(offset=2), ids(offset=4), ids(offset=6)] == [
+        ["6", "5"],
+        ["4", "3"],
+        ["2", "1"],
+        [],
+    ]
+    assert (revisables_count(), ids(estado="rejected")) == (6, ["5", "3"])
+    assert revisables_count(estado="rejected") == 3
+    assert (ids(buscar="ted:4-2026"), ids(buscar="100% rem"), ids(buscar="%")) == (
+        ["4"],
+        ["1"],
+        ["1"],
+    )
+    assert revisables_count(buscar="TED:0-") == 6
 
 
 def test_lo_que_decidio_una_persona_no_se_toca_y_lo_automatico_se_puede_corregir(db) -> None:

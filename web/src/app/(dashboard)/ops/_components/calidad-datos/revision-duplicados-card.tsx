@@ -19,15 +19,32 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Aviso, Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO } from "@/components/console/panel";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDebounce } from "@/hooks/use-debounce";
 import { ApiError } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
-import { formatCurrency, formatDate, formatPercent } from "@/lib/utils";
-import { useDuplicadosPendientes, useResolverDuplicado } from "../../_hooks/use-revision";
-import { AvisoRecorte, BotonesDecision, InsigniaPendientes } from "../cola";
+import { formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
+import {
+  LIMITE_COLA,
+  useDuplicadosPendientes,
+  useResolverDuplicado,
+  type FiltroDuplicados,
+} from "../../_hooks/use-revision";
+import { BotonesDecision, InsigniaPendientes } from "../cola";
 import { motivoDuplicado } from "./reglas";
 
 type Par = Schemas["DuplicadoPendiente"];
+
+const TODOS = "todos";
+
+const ESTADOS: Record<NonNullable<FiltroDuplicados["estado"]>, string> = {
+  pending: "Sin decidir",
+  confirmed: "Es el mismo",
+  rejected: "Son distintos",
+};
 
 const OPCIONES = [
   { aceptar: true, pedir: "Es el mismo", confirmar: "Sí, es el mismo" },
@@ -73,10 +90,17 @@ function Lado({
 
 export function RevisionDuplicadosCard() {
   const [confirmando, setConfirmando] = useState<{ id: string; aceptar: boolean } | null>(null);
-  const { data, isLoading, error, refetch } = useDuplicadosPendientes();
+  const [estado, setEstado] = useState<FiltroDuplicados["estado"]>();
+  const [busqueda, setBusqueda] = useState("");
+  const [offset, setOffset] = useState(0);
+  const q = useDebounce(busqueda.trim(), 300) || undefined;
+  const { data, isLoading, error, refetch } = useDuplicadosPendientes({ estado, q, offset });
   const resolver = useResolverDuplicado();
 
   const items: Par[] = data?.items ?? [];
+  const coincidencias = data?.coincidencias ?? 0;
+  const filtrado = estado !== undefined || q !== undefined;
+  const hayPaginas = offset > 0 || coincidencias > items.length;
   const sinPermiso = error instanceof ApiError && error.status === 403;
 
   return (
@@ -90,12 +114,48 @@ export function RevisionDuplicadosCard() {
         Pares que parecen el mismo contrato publicado dos veces. Se deciden solos con cada actualización de datos; si uno
         está mal, cámbialo aquí y se queda como tú digas.
       </p>
+      {!sinPermiso && (items.length > 0 || filtrado || offset > 0) && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          <Input
+            type="search"
+            aria-label="Buscar duplicados por identificador o título"
+            placeholder="Buscar por identificador o título"
+            value={busqueda}
+            onChange={(e) => {
+              setBusqueda(e.target.value);
+              setOffset(0);
+            }}
+            className="w-full sm:w-72"
+          />
+          <Select
+            value={estado ?? TODOS}
+            onValueChange={(valor) => {
+              setEstado(valor === TODOS ? undefined : (valor as FiltroDuplicados["estado"]));
+              setOffset(0);
+            }}
+          >
+            <SelectTrigger aria-label="Filtrar duplicados por decisión" className="w-full sm:w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TODOS}>Todos</SelectItem>
+              {Object.entries(ESTADOS).map(([valor, texto]) => (
+                <SelectItem key={valor} value={valor}>
+                  {texto}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       {sinPermiso ? (
         <Aviso tone="info">Sólo los administradores pueden revisar los duplicados.</Aviso>
       ) : error ? (
         <PanelError variant="inline" title="No se pudo cargar la cola" error={error} onRetry={() => void refetch()} />
       ) : isLoading ? (
         <Skeleton className="h-24 w-full" />
+      ) : items.length === 0 && (filtrado || offset > 0) ? (
+        <PanelEmpty size="sm" title="Ningún par coincide" hint="Prueba con otro filtro o con otra búsqueda." />
       ) : items.length === 0 ? (
         <PanelEmpty size="sm" title="No hay nada pendiente" hint="Ningún par espera una decisión." />
       ) : (
@@ -127,11 +187,11 @@ export function RevisionDuplicadosCard() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-tf-meta text-muted-foreground">
-                    {decidido === null || !par.regla ? (
+                    {!par.regla ? (
                       <>Confianza {formatPercent(par.confianza * 100, 0)}</>
                     ) : (
                       <>
-                        <span className="font-medium text-foreground">{decidido ? "Es el mismo" : "Son distintos"}</span>:{" "}
+                        <span className="font-medium text-foreground">{ESTADOS[par.estado ?? "pending"]}</span>:{" "}
                         {motivoDuplicado(par.regla)}
                       </>
                     )}
@@ -152,7 +212,33 @@ export function RevisionDuplicadosCard() {
           })}
         </ul>
       )}
-      <AvisoRecorte mostrados={items.length} total={data?.total} nota="Al decidir, entran las siguientes." />
+      {data && !error && hayPaginas && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="tf-tnum text-tf-meta text-muted-foreground">
+            {items.length > 0
+              ? `Se enseñan ${formatNumber(offset + 1)}–${formatNumber(offset + items.length)} de ${formatNumber(coincidencias)}.`
+              : `${formatNumber(coincidencias)} en total.`}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={offset === 0}
+              onClick={() => setOffset(Math.max(0, offset - LIMITE_COLA))}
+            >
+              Anteriores
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={offset + LIMITE_COLA >= coincidencias}
+              onClick={() => setOffset(offset + LIMITE_COLA)}
+            >
+              Siguientes
+            </Button>
+          </div>
+        </div>
+      )}
     </Panel>
   );
 }

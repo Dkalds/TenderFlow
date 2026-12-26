@@ -42,7 +42,12 @@ from api.identidad import id_vigente
 from api.routes.dual_auth import id_del_actor, require_admin
 from db.audit import log_event
 from db.repositories.base import PREFIJO_AUTO
-from db.repositories.dedupe import pendientes_count, pendientes_de_revision, resolver_pendiente
+from db.repositories.dedupe import (
+    pendientes_count,
+    pendientes_de_revision,
+    resolver_pendiente,
+    revisables_count,
+)
 from db.repositories.feedback import FeedbackRepository
 from db.repositories.organos import listar_pendientes, revision_pendiente_count
 from observability.logging import get_logger
@@ -111,6 +116,9 @@ class DuplicadoPendiente(BaseModel):
 class DuplicadosPendientes(BaseModel):
     items: list[DuplicadoPendiente] = Field(default_factory=list)
     total: int = Field(description="Pares pendientes en toda la cola, no solo en esta página.")
+    coincidencias: int = Field(
+        description="Pares que cumplen los filtros, pendientes o decididos por una regla."
+    )
 
 
 class OrganoPendiente(BaseModel):
@@ -286,10 +294,19 @@ def _invalidar_tras_duplicado() -> None:
 
 
 @router.get(
-    "/duplicados", response_model=DuplicadosPendientes, summary="Pares de duplicados sin decidir"
+    "/duplicados",
+    response_model=DuplicadosPendientes,
+    summary="Pares de duplicados sin decidir o decididos por una regla",
 )
 async def listar_duplicados(
     limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    estado: EstadoDuplicado | None = Query(None),
+    q: str | None = Query(
+        None,
+        max_length=200,
+        description="Parte del identificador o del título de una de las filas.",
+    ),
     _admin: Principal = Depends(require_admin),
 ) -> DuplicadosPendientes:
     def _trabajo() -> DuplicadosPendientes:
@@ -315,9 +332,10 @@ async def listar_duplicados(
                     regla=_regla(f.get("resolved_by")),
                     decidido_en=_txt(f.get("resolved_at")),
                 )
-                for f in pendientes_de_revision(limit)
+                for f in pendientes_de_revision(limit, offset=offset, estado=estado, buscar=q)
             ],
             total=pendientes_count(),
+            coincidencias=revisables_count(estado=estado, buscar=q),
         )
 
     return await run_db(_trabajo)

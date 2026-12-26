@@ -392,21 +392,30 @@ la peor combinación, si resulta ser un falso positivo.
 El paso `duplicados_revision` del cierre (`services/dedupe_revision.py`) compara lo
 que publican las dos filas. **Dos señales independientes** (expediente, importe en
 la misma base, adjudicatario, fecha límite y, si la clave no los usó ya, título,
-CPV y fecha de publicación) **y ninguna contradicción** confirman. Una
+CPV y fecha de publicación; entre dos plataformas distintas, el CPV y la fecha
+cuentan siempre) **y ninguna contradicción** confirman. Una
 contradicción (otro expediente, otro adjudicatario, otro importe, un
 relanzamiento) descarta. Sin datos bastantes también se descarta, con la regla
 `sin_evidencia`: esconder una licitación cuesta más que repetirla.
 
 - Cada decisión queda como `resolved_by = 'auto:<regla>'` y se vuelve a evaluar
   cuando la fuente relee alguna de las dos filas.
+- Si la única adjudicación está en la fila que se escondería, el par no se confirma:
+  se queda `pending` con la regla `adjudicada_solo_la_duplicada`, porque
+  `confirmed` la sacaría de cuota y competidores y nada la traslada a la canónica.
+  Se confirma cuando la fuente de la canónica la publica.
+- Un par TED separado con `sin_evidencia` sigue sin contar dos veces el vencimiento
+  en Renovaciones si repite adjudicatario (`exclude_ted_pendiente_sql`).
 - Lo que decidió una persona no lo toca ninguna regla. En Administración › Datos
-  se ve el motivo de cada decisión y se cambia.
+  se llega a cualquier decisión (búsqueda, filtro y páginas), se ve su motivo y se
+  cambia.
 - Una referencia explícita (`idEvl`, BT-22) sigue promoviendo un par que una regla
   descartó, porque se descartó sin verla.
 - `detect_republicaciones` sigue sin poder marcar `confirmed`: lo que confirma son
   señales que la clave no mira.
 
-Aplicada sobre la cola de ese día confirma unos 290 pares y separa unos 1.070. Los
+Sobre la cola de ese día, unos 290 pares pasan de dos señales (una veintena espera a
+la adjudicación de la canónica) y unos 1.070 se separan. Los
 confirmados salen también de las métricas; los separados vuelven a los listados.
 Las cifras por fuente están en el docstring del módulo. `DEDUPE_REVISION_BUDGET_S`
 acota la pasada (60 s) y a 0 la apaga.

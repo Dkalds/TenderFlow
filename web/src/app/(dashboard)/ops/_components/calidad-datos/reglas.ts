@@ -24,6 +24,7 @@ const REGLAS_DUPLICADO: Record<string, string> = {
   importe_adjudicado_distinto: "se adjudicaron por importes distintos",
   relanzamiento: "se volvió a convocar después de cerrarse",
   canonica_no_publicable: "la otra fila no saldría en los listados",
+  adjudicada_solo_la_duplicada: "parecen el mismo, pero la fila que se queda todavía no tiene la adjudicación",
   sin_evidencia: "no hay datos suficientes para juntarlas",
 };
 
@@ -40,7 +41,7 @@ const REGLAS_REPORTE: Record<string, string> = {
   la_fuente_dice_otra_cosa: "la fuente publica otro dato y ya se ha guardado",
   la_fuente_dice_lo_mismo: "la fuente publica lo mismo",
   la_fuente_no_lo_publica: "la fuente no publica este dato",
-  la_fuente_no_se_ha_vuelto_a_leer: "la fuente no ha vuelto a publicar el expediente",
+  intentos_agotados: "en una semana no ha llegado nada que lo aclare",
   expediente_retirado: "el expediente ya no está en la base",
   duplicado_confirmado: "era un duplicado y ya no sale en los listados",
   duplicado_descartado: "se comprobó que no es un duplicado",

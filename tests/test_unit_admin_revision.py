@@ -52,12 +52,22 @@ def test_listado_de_duplicados_mapea_las_dos_filas(monkeypatch) -> None:
         "fecha_publicacion_canonica": "2026-05-01",
         "importe_canonica": None,
     }
-    monkeypatch.setattr(ruta_mod, "pendientes_de_revision", lambda limit: [fila])
+    pedido: list[tuple[int, dict[str, object]]] = []
+
+    def _pendientes(limit: int, **kw: object) -> list[dict[str, object]]:
+        pedido.append((limit, kw))
+        return [fila]
+
+    monkeypatch.setattr(ruta_mod, "pendientes_de_revision", _pendientes)
     monkeypatch.setattr(ruta_mod, "pendientes_count", lambda: 7)
+    monkeypatch.setattr(ruta_mod, "revisables_count", lambda **_kw: 140)
 
-    res = asyncio.run(ruta_mod.listar_duplicados(limit=50, _admin=ADMIN))
+    res = asyncio.run(
+        ruta_mod.listar_duplicados(limit=50, offset=100, estado="rejected", q="EXP", _admin=ADMIN)
+    )
 
-    assert res.total == 7
+    assert (res.total, res.coincidencias) == (7, 140)
+    assert pedido == [(50, {"offset": 100, "estado": "rejected", "buscar": "EXP"})]
     [item] = res.items
     assert item.licitacion_id == "pscp:EXP-1" and item.canonical_id == "EXP-1"
     assert item.fuente_canonica == "placsp" and item.importe_canonica is None
