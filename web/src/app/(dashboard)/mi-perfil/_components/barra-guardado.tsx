@@ -64,7 +64,8 @@ export function BarraGuardado({
         (confirmando ? (
           <div role="group" aria-label="Confirmar eliminación del perfil" className="flex flex-wrap items-center gap-2">
             <span className="text-tf-meta text-muted-foreground">
-              ¿Eliminar tu perfil? El Radar vuelve a los pesos globales.
+              ¿Eliminar tu perfil? El Radar usará el compartido de tu organización o, si no lo hay, los pesos
+              globales.
             </span>
             <Button
               size="sm"

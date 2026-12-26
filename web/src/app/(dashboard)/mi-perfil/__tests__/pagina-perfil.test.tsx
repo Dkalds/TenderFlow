@@ -32,7 +32,8 @@ const PROPUESTA_INSUFICIENTE = {
   dimensiones: [],
 };
 
-vi.mock("@/lib/api-client", () => ({
+vi.mock("@/lib/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api-client")>()),
   fetchWithAuth: vi.fn(),
   apiMutate: vi.fn(),
   apiGet: vi.fn(),
@@ -48,7 +49,7 @@ vi.mock("@/hooks/use-organization", () => ({
 }));
 
 import MiPerfilPage from "@/app/(dashboard)/mi-perfil/page";
-import { apiGet, apiMutate, fetchWithAuth } from "@/lib/api-client";
+import { ApiError, apiGet, apiMutate, fetchWithAuth } from "@/lib/api-client";
 import { irA } from "@/test/navegacion-superficial";
 
 const pedir = vi.mocked(fetchWithAuth);
@@ -115,7 +116,7 @@ const guardarBoton = () => screen.findByText("Guardar perfil");
 const ensuciar = () => fireEvent.change(screen.getByLabelText("Mínimo (€)"), { target: { value: "50000" } });
 
 const PERFIL_PROPIO = {
-  weights: { importe: 20, plazo: 15, competencia: 20, margen: 20, afinidad: 15, senal_tecnica: 10 },
+  weights: { importe: 25, plazo: 10, competencia: 20, margen: 20, afinidad: 15, senal_tecnica: 10 },
   afinidad_keywords: ["sap"],
   cpvs: ["72000000"],
   importe_min: 1000,
@@ -198,6 +199,45 @@ describe("Mi perfil · palabras clave", () => {
 });
 
 describe("Mi perfil · nada se pierde ni se borra sin avisar", () => {
+  it("si el perfil no carga no hay formulario que guardar encima, y reintentar lo trae", async () => {
+    // El PUT reemplaza el perfil entero: con el formulario a la vista, añadir
+    // una palabra y guardar borraba los CPV, el rango y los pesos.
+    servir(PERFIL_PROPIO);
+    const respuestas = pedir.getMockImplementation()!;
+    pedir.mockImplementation(async (url: string, ...resto) => {
+      if (url === "/api/v1/me/profile?organization_id=7") throw new ApiError(503, "caída");
+      return respuestas(url, ...resto);
+    });
+    renderPagina();
+
+    expect(await screen.findByText("No se pudo cargar tu perfil")).toBeInTheDocument();
+    expect(screen.queryByText("Guardar perfil")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Nueva palabra clave de afinidad")).not.toBeInTheDocument();
+    // Tampoco se previsualiza un perfil que no es el suyo.
+    expect(pedir.mock.calls.some(([url]) => String(url).includes("/preview"))).toBe(false);
+
+    pedir.mockImplementation(respuestas);
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+
+    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue(1000));
+    expect(await guardarBoton()).toBeDisabled();
+  });
+
+  it("guardar sin tocar los pesos no los copia al perfil", async () => {
+    renderPagina();
+    await guardarBoton();
+    ensuciar();
+    fireEvent.click(await guardarBoton());
+
+    await waitFor(() =>
+      expect(mutar).toHaveBeenCalledWith(
+        "PUT",
+        "/api/v1/me/profile",
+        expect.objectContaining({ weights: null, importe_min: 50000 }),
+      ),
+    );
+  });
+
   it("eliminar el perfil pide confirmación", async () => {
     servir(PERFIL_PROPIO);
     renderPagina();
@@ -314,7 +354,7 @@ describe("Mi perfil · vista previa del Radar", () => {
     expect(opciones).toMatchObject({ method: "POST" });
     const cuerpo = JSON.parse(String(opciones?.body));
     expect(cuerpo).toMatchObject({
-      weights: expect.objectContaining({ importe: 20, afinidad: 15 }),
+      weights: expect.objectContaining({ importe: 25, afinidad: 15 }),
       afinidad_keywords: ["sap"],
       cpvs: ["72000000"],
       importe_min: 1000,

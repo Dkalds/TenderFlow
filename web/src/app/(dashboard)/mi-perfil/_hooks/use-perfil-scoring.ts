@@ -6,8 +6,8 @@
  *
  * El formulario es react-hook-form con el esquema de `UserProfileBody` (S7.2),
  * reiniciado una vez por respuesta del servidor; `dirty` es lo que habilita
- * «Guardar», y los pesos solo se mandan si suman 100 (el backend aplica los
- * globales cuando llegan a `null`).
+ * «Guardar». Sin esa respuesta no hay formulario que enseñar: el PUT reemplaza
+ * el perfil entero, y guardar encima de los valores por defecto lo borraría.
  */
 
 import { useEffect, useState } from "react";
@@ -19,6 +19,7 @@ import { toast } from "@/lib/toast";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
+import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { perfilKeys, radarKeys } from "@/lib/query-keys";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
 import { perfilFormulario } from "@/lib/forms/esquemas";
@@ -29,6 +30,7 @@ import {
   hydrateWeights,
   isValidCpv,
   partirLista,
+  sonPesosGlobales,
   sumWeights,
 } from "../_lib/pesos";
 
@@ -66,11 +68,13 @@ function valoresDe(data: UserProfile): PerfilValores {
 
 /**
  * El cuerpo que se guarda —y el que se previsualiza—: una lista vacía viaja
- * como `null` («sin preferencia») y los pesos solo si cuadran.
+ * como `null` («sin preferencia») y los pesos, solo si cuadran y no son los
+ * globales. Guardar una copia de los globales dejaba el perfil congelado en
+ * ellos: con `null` el backend aplica los que haya en cada momento.
  */
 export function cuerpoDePerfil(v: PerfilValores, organizationId: number | null | undefined): CuerpoPerfil {
   return {
-    weights: sumWeights(v.weights) === 100 ? v.weights : null,
+    weights: sumWeights(v.weights) === 100 && !sonPesosGlobales(v.weights) ? v.weights : null,
     afinidad_keywords: v.afinidad_keywords.length > 0 ? v.afinidad_keywords : null,
     cpvs: v.cpvs.length > 0 ? v.cpvs : null,
     importe_min: numeroDeTexto(v.importe_min),
@@ -85,7 +89,7 @@ export function usePerfilScoring() {
   const activeOrganizationId = useActiveOrganizationId();
 
   // Carga del perfil actual
-  const { data, isPending } = useQuery<UserProfile>({
+  const { data, isPending, error, refetch } = useQuery<UserProfile>({
     queryKey: [...PROFILE_KEY, activeOrganizationId],
     queryFn: () =>
       fetchWithAuth<UserProfile>(
@@ -96,6 +100,7 @@ export function usePerfilScoring() {
     // unos pesos que no son los que se están editando.
     enabled: organizacionResuelta(activeOrganizationId),
     staleTime: 60_000,
+    meta: META_ERROR_EN_LINEA,
   });
 
   // Valores del formulario: claves de `UserProfileBody` con el esquema de
@@ -142,7 +147,7 @@ export function usePerfilScoring() {
       // pesos, las keywords y los CPV son la estrategia comercial de quien los
       // pone, no una dimensión de producto.
       registrarEvento("perfil_configurado", { primera_vez: primeraVez("perfil") });
-      toast.success("Perfil guardado. La puntuación ya usa tus pesos.");
+      toast.success("Perfil guardado. El Radar ya puntúa con él.");
     },
     meta: { errorTitle: "No se pudo guardar el perfil" },
   });
@@ -153,7 +158,7 @@ export function usePerfilScoring() {
       void queryClient.invalidateQueries({ queryKey: PROFILE_KEY });
       form.reset(VACIO);
       void queryClient.invalidateQueries({ queryKey: radarKeys.scoring });
-      toast.success("Perfil eliminado. La puntuación vuelve a los pesos globales.");
+      toast.success("Perfil eliminado. El Radar ya no usa tus ajustes.");
     },
     meta: { errorTitle: "No se pudo eliminar el perfil" },
   });
@@ -178,16 +183,15 @@ export function usePerfilScoring() {
 
   const errores = form.formState.errors;
 
-  const hasProfile =
-    data != null &&
-    (data.weights != null ||
-      data.afinidad_keywords != null ||
-      data.cpvs != null ||
-      data.importe_min != null ||
-      data.importe_max != null);
+  // Por la fecha y no por sus campos: un perfil con todo a `null` (los pesos
+  // globales y ningún interés) existe, tapa al de la organización y se borra.
+  const hasProfile = data?.updated_at != null;
 
   return {
     data,
+    /** No hay perfil que enseñar porque su carga falló; un refresco fallido no cuenta. */
+    errorDeCarga: data === undefined ? error : null,
+    reintentarCarga: () => void refetch(),
     // `isPending` y no `isLoading`: con la organización aún sin resolver la
     // consulta está retenida, y `isLoading` —que exige un fetch en vuelo— diría
     // que ya no se está cargando cuando todavía no hay nada que enseñar.

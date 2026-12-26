@@ -28,7 +28,7 @@ describe("BarraGuardado", () => {
     fireEvent.click(screen.getByRole("button", { name: "Eliminar perfil" }));
     expect(props.onEliminar).not.toHaveBeenCalled();
     expect(screen.getByRole("group", { name: "Confirmar eliminación del perfil" })).toHaveTextContent(
-      /El Radar vuelve a los pesos globales/,
+      /El Radar usará el compartido de tu organización o, si no lo hay, los pesos globales/,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar" }));
