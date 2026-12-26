@@ -29,8 +29,13 @@ Qué cambia en las cifras
 ------------------------
 Ninguna fila entra ni sale del universo publicable: solo cambia cuál representa
 a un grupo de PLACSP que mezcla un expediente cerrado y uno abierto, y solo
-cuando el abierto es el más reciente (si es el más antiguo ya ganaba). La ficha
+cuando el cerrado ganaba por antigüedad (fecha, extracción e id, empates del
+mismo día incluidos): cuatro grupos el 2026-12-26, ninguno por empate. La ficha
 del cerrado sigue respondiendo en su URL.
+
+El detector de duplicados aplica la misma regla dentro de PLACSP
+(``services.dedupe._relanza_una_cerrada``), para que el Radar no esconda la
+fila que el sitemap publica.
 
 DIALECT-GUARDED: solo actúa en Postgres.
 """

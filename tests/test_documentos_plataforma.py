@@ -2533,11 +2533,16 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
         _insertar(c, "pscp:copia", fecha_publicacion="2026-11-12")
         # Decidida por una persona: se queda.
         _insertar(c, "2026/9000", fecha_publicacion="2026-11-30")
-        # Publicada el mismo día, con la hora completa: se queda.
-        _insertar(c, "2026/9001", fecha_publicacion="2026-11-10T10:11:12+01:00")
-        # La canónica no tiene fecha: se queda.
+        # En PLACSP las fechas no cuentan, como en la vista de canónicas (v203): el
+        # mismo día, en evaluación o con la canónica sin fecha, se va.
+        _insertar(c, "2026/9001", fecha_publicacion="2026-11-10T10:11:12+01:00", estado="EV")
         _insertar(c, "2026/sin-fecha", estado="RES", fecha_publicacion=None)
         _insertar(c, "2026/9002", fecha_publicacion="2026-11-30")
+        # Un anuncio previo no relanza nada: se queda.
+        _insertar(c, "2026/9003", fecha_publicacion="2026-11-30", estado="PRE")
+        # Fuera de PLACSP manda la fecha: la del mismo día se queda.
+        _insertar(c, "pscp:cerrada", estado="RES", fecha_publicacion="2026-11-10")
+        _insertar(c, "pscp:mismo-dia", fecha_publicacion="2026-11-10")
         for dup, canonica, resuelta in (
             ("2026/7738", "2026/6486", None),
             ("ted:823496-2026", "2026/6486", None),
@@ -2545,6 +2550,8 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
             ("2026/9000", "2026/6486", "2026-12-01T00:00:00+00:00"),
             ("2026/9001", "2026/6486", None),
             ("2026/9002", "2026/sin-fecha", None),
+            ("2026/9003", "2026/6486", None),
+            ("pscp:mismo-dia", "pscp:cerrada", None),
         ):
             c.execute(
                 "INSERT INTO licitaciones_duplicados "
@@ -2553,17 +2560,18 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
                 (dup, canonica, resuelta),
             )
 
-    assert retirar_marcas_que_tapan() == 1
+    assert retirar_marcas_que_tapan() == 3
     # El aviso TED enlaza la licitación viva: la referencia exacta lo lleva detrás de ella.
     assert reemparejar_ted_por_id_evl().confirmados == 1
     with connect_read() as c:
-        assert _marca(c, "2026/7738") is None
+        for retirada in ("2026/7738", "2026/9001", "2026/9002"):
+            assert _marca(c, retirada) is None
         assert _marca(c, "ted:823496-2026") == ("2026/7738", "confirmed")
         for queda, canonica in (
             ("pscp:copia", "2026/6486"),
             ("2026/9000", "2026/6486"),
-            ("2026/9001", "2026/6486"),
-            ("2026/9002", "2026/sin-fecha"),
+            ("2026/9003", "2026/6486"),
+            ("pscp:mismo-dia", "pscp:cerrada"),
         ):
             assert _marca(c, queda) == (canonica, "pending")
 

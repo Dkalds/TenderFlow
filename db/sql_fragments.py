@@ -1097,6 +1097,15 @@ def periodo_canonico(
     return ""
 
 
+def es_placsp_sql(alias: str = "l") -> str:
+    """Cierto si la fila es de PLACSP, que entra como ``placsp`` y como ``bulk_YYYYMM``.
+
+    Sin paréntesis: así aparece en el cuerpo congelado de la vista de canónicas.
+    Por qué ``left(..., 5)`` y no ``LIKE``: ver :func:`rango_de_fuente_sql`.
+    """
+    return f"{alias}.fuente = 'placsp' OR left({alias}.fuente, 5) = 'bulk_'"
+
+
 def rango_de_fuente_sql(alias: str = "l") -> str:
     """Primer criterio de canónica: PLACSP (``0``) → el resto (``1``) → TED (``2``).
 
@@ -1120,10 +1129,7 @@ def rango_de_fuente_sql(alias: str = "l") -> str:
     (``None`` no es PLACSP ni TED). El ``fuente <> 'placsp'`` de antes daba
     ``NULL`` y Postgres lo ordenaba detrás de todo, Python no.
     """
-    return (
-        f"CASE WHEN {alias}.fuente = 'placsp' OR left({alias}.fuente, 5) = 'bulk_' THEN 0 "
-        f"WHEN {alias}.fuente = 'ted' THEN 2 ELSE 1 END"
-    )
+    return f"CASE WHEN {es_placsp_sql(alias)} THEN 0 WHEN {alias}.fuente = 'ted' THEN 2 ELSE 1 END"
 
 
 def anuncio_previo_sql(alias: str = "l") -> str:
@@ -1166,18 +1172,17 @@ def cerrada_en_placsp_sql(alias: str = "l") -> str:
     Solo PLACSP, con sus dos etiquetas, porque ahí cada fila del grupo es un
     expediente distinto y su estado se refresca. Entre fuentes del rango ``1``
     una copia de otra fuente trae un estado que no siempre se refresca, y
-    pasaría por relanzamiento; TED ya va al final. Es el mismo límite que pone
-    ``services.dedupe._relanza_una_cerrada`` a la marca.
+    pasaría por relanzamiento; TED ya va al final. Dentro de PLACSP la marca del
+    detector sigue esta misma regla (``services.dedupe._relanza_una_cerrada``),
+    para que el Radar no esconda la fila que el sitemap publica; fuera de
+    PLACSP el detector exime más que la vista, ver su ``shortcut:``.
 
     shortcut: cuando el relanzamiento cierra, el grupo vuelve a elegir por
     antigüedad y la ficha vuelve al primer expediente; ordenar por la
     publicación más reciente dentro de PLACSP si eso se ve en el sitemap.
     """
     estados = ", ".join(f"'{e}'" for e in ESTADOS_CERRADOS)
-    return (
-        f"CASE WHEN ({alias}.fuente = 'placsp' OR left({alias}.fuente, 5) = 'bulk_') "
-        f"AND {alias}.estado IN ({estados}) THEN 1 ELSE 0 END"
-    )
+    return f"CASE WHEN ({es_placsp_sql(alias)}) AND {alias}.estado IN ({estados}) THEN 1 ELSE 0 END"
 
 
 def _criterios_canonicos_sql(alias: str) -> str:
