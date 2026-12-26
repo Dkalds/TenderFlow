@@ -7,8 +7,10 @@ datos se pueden restaurar y servir, y cuánto se tarda.
 
 1. Lee del origen la estructura y cuenta las filas de lo que va a copiar.
 2. ``pg_dump`` del esquema ``public`` entero, con los datos de las tablas de
-   mercado (:func:`tablas_con_datos`). De usuarios, organizaciones y credenciales
-   solo viaja la definición: ningún dato personal sale de la base.
+   mercado (:func:`tablas_con_datos`). De usuarios, organizaciones, credenciales y
+   lo que los usuarios revisan o anotan solo viaja la definición. Los nombres y NIF
+   de adjudicatarios sí viajan: los publican las fuentes oficiales, y algunos son
+   de personas físicas.
 3. ``pg_restore`` en el destino.
 4. Compara revisión de Alembic, recuentos y último dato; refresca las vistas
    materializadas.
@@ -73,6 +75,10 @@ _DERIVADAS_PESADAS = frozenset(
     {"documento_chunks", "documento_pages", "licitacion_tecnologia_score"}
 )
 
+#: Tablas de mercado que apuntan quién hizo algo: correos, ``user_id`` y notas de
+#: usuarios. Ninguna comprobación las necesita.
+_CON_RASTRO_DE_USUARIOS = frozenset({"ml_feedback", "empresa_review_queue", "organo_review_queue"})
+
 #: La ingesta puede escribir entre el recuento del origen y la copia.
 _TOLERANCIA = 0.02
 _TOLERANCIA_FILAS = 200
@@ -97,7 +103,8 @@ def tablas_con_datos(estructura: sql.Estructura) -> frozenset[str]:
         for e in CATALOGO.values()
         if e.visibilidad is Visibilidad.VISIBLE and e.dominio in _DOMINIOS_DE_MERCADO
     }
-    elegidas = (set(estructura.tablas) & (copiables | {"alembic_version"})) - _DERIVADAS_PESADAS
+    elegidas = set(estructura.tablas) & (copiables | {"alembic_version"})
+    elegidas -= _DERIVADAS_PESADAS | _CON_RASTRO_DE_USUARIOS
     while huerfanas := {
         a for a, b in estructura.claves_foraneas if a in elegidas and b not in elegidas
     }:

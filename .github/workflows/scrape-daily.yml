@@ -38,8 +38,8 @@ concurrency:
 
 jobs:
   # GitHub retrasa sus `schedule` hasta horas. El vigía de la API ya encoló el
-  # turno a los 20 minutos, así que el que llega tarde no repite la pasada
-  # (scheduler/rescate_turnos.py). Un dispatch, a mano o del vigía, no pregunta.
+  # turno a los 20 minutos, así que el que llega tarde no repite la pasada, salvo
+  # que aquella fallara (scheduler/rescate_turnos.py). Un dispatch, a mano o del vigía, no pregunta.
   turno:
     name: ¿Está ya cubierto este turno?
     if: github.event_name == 'schedule'

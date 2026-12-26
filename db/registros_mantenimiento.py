@@ -27,8 +27,14 @@ VIGIA: Final = "vigia_turnos"
 #: Edad máxima del último simulacro bueno: el mensual más dos semanas de margen.
 SIMULACRO_MAX_DIAS: Final = 45
 
+#: Desde cuándo hay simulacro: sin ninguno bueno, los días se cuentan desde aquí.
+SIMULACRO_DESDE: Final = datetime(2026, 12, 26, tzinfo=UTC)
+
 #: Periodo de un tipo que solo guarda su última marca (el vigía de turnos).
 ULTIMA: Final = "ultima"
+
+#: Su última ronda fallida, aparte: no pisa la fecha de la última buena.
+ULTIMO_FALLO: Final = "ultimo_fallo"
 
 
 @dataclass(frozen=True)

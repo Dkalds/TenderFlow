@@ -183,6 +183,22 @@ def test_los_minutos_de_runner_recorren_las_paginas(monkeypatch) -> None:
     assert informe._minutos_de_runner("a/b", "t", _AHORA) is None
 
 
+def test_dos_pasadas_en_un_turno_no_tapan_el_que_se_perdio(monkeypatch, tmp_db) -> None:
+    """Contando pasadas, un día con seis repartidas en cinco turnos daba cero perdidos."""
+    ahora = datetime(2026, 12, 2, 0, 30, tzinfo=UTC)  # el turno de las 00:23 sigue abierto
+    monkeypatch.setattr(informe, "VENTANA_DIAS", 1)
+    horas = ["04:25", "12:30", "13:00", "14:53", "16:24", "20:23"]  # nada entre 08:23 y 12:23
+    runs = [{"created_at": f"2026-12-01T{hora}:00Z"} for hora in horas]
+    monkeypatch.setattr(informe, "listar_runs", lambda *a, **k: (len(runs), runs))
+
+    perdidos = informe._turnos(ahora)[0]
+    assert (perdidos.valor, perdidos.cumple, perdidos.nota) == (1, False, "de 5")
+
+    monkeypatch.setattr(informe, "listar_runs", lambda *a, **k: None)
+    sin_medir = informe._turnos(ahora)[0]
+    assert (sin_medir.valor, sin_medir.cumple) == (None, None)
+
+
 @pytest.mark.parametrize(("entrega", "codigo"), [(True, 0), (False, 1)])
 def test_el_informe_entero_se_guarda_se_compara_y_se_envia(
     tmp_db, monkeypatch, entrega: bool, codigo: int
@@ -225,9 +241,21 @@ def _envejecer(tipo: str, edad: timedelta) -> None:
         )
 
 
-def test_avisa_si_nunca_hubo_simulacro_pero_no_en_una_base_vacia(tmp_db) -> None:
+def test_avisa_si_nunca_hubo_simulacro_pero_no_en_una_base_vacia(tmp_db, monkeypatch) -> None:
+    hace_46_dias = datetime.now(UTC) - timedelta(days=46)
+    monkeypatch.setattr(registros, "SIMULACRO_DESDE", hace_46_dias)
     assert _avisos() == ["simulacro_restauracion_nunca"]
     assert _avisos(hay_corpus=False) == []
+
+
+def test_recien_entregado_no_avisa_de_que_nunca_hubo_simulacro(tmp_db, monkeypatch) -> None:
+    """El primer cron es el día 2: hasta que venza el plazo no falta ninguno."""
+    hace_44_dias = datetime.now(UTC) - timedelta(days=44)
+    monkeypatch.setattr(registros, "SIMULACRO_DESDE", hace_44_dias)
+    assert _avisos() == []
+
+    registros.registrar(registros.SIMULACRO, "2027-01-02T02:41:00+00:00", ok=False)
+    assert _avisos() == ["simulacro_restauracion_fallido"]
 
 
 def test_avisa_del_simulacro_viejo_y_del_fallido(tmp_db) -> None:
@@ -248,6 +276,22 @@ def test_avisa_del_vigia_que_dejo_de_funcionar(tmp_db) -> None:
 
     _envejecer(registros.VIGIA, timedelta(hours=3))
     assert _avisos() == ["vigia_turnos_parado:3.0h"]
+
+    # Sigue corriendo y fallando: la fecha que cuenta es la de la última buena.
+    registros.registrar(registros.VIGIA, registros.ULTIMO_FALLO, ok=False)
+    assert _avisos() == ["vigia_turnos_parado:3.0h"]
+
+
+def test_avisa_del_vigia_que_nunca_ha_tenido_una_ronda_buena(tmp_db) -> None:
+    """Un token de otro repositorio o caducado desde el primer día."""
+    registros.registrar(registros.SIMULACRO, "2026-11-02T02:41:00+00:00", ok=True)
+    assert _avisos() == []
+
+    registros.registrar(registros.VIGIA, registros.ULTIMO_FALLO, ok=False)
+    assert _avisos() == ["vigia_turnos_sin_ronda_buena"]
+
+    _envejecer(registros.VIGIA, timedelta(hours=3))  # le quitaron el token: ya no corre
+    assert _avisos() == []
 
 
 def test_sin_la_tabla_el_healthcheck_sigue(tmp_db) -> None:
@@ -280,6 +324,26 @@ def test_no_se_copian_filas_de_personas_ni_de_clientes(tmp_db) -> None:
     assert not {"documento_chunks", "documento_pages", "licitacion_tecnologia_score"} & con_datos
     for origen, destino in estructura.claves_foraneas:
         assert origen not in con_datos or destino in con_datos, (origen, destino)
+
+
+#: Columnas de rastro que sí viajan: sin las marcas de duplicado no se reconstruye
+#: `licitaciones_canonicas`. En producción son 4 filas con un número, sin correos.
+_RASTRO_ADMITIDO = {("licitaciones_duplicados", "resolved_by")}
+
+
+def test_ninguna_tabla_copiada_apunta_quien_hizo_algo(tmp_db) -> None:
+    """``ml_feedback.user_id`` no tiene clave foránea: hay que mirar las columnas."""
+    with connect() as c:
+        con_datos = simulacro.tablas_con_datos(sql_simulacro.leer_estructura(c))
+        columnas = c.execute(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = current_schema() "
+            r"AND column_name ~ '(^|_)(user_id|user_key|email|by)$'"
+        ).fetchall()
+
+    rastro = {(str(t), str(col)) for t, col in columnas}
+    assert ("ml_feedback", "user_id") in rastro
+    assert {(t, col) for t, col in rastro if t in con_datos} == _RASTRO_ADMITIDO
 
 
 def test_la_foto_y_las_vistas_se_leen_de_una_base_real(tmp_db) -> None:

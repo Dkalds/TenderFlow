@@ -262,8 +262,8 @@ máximo 35,9 h) y `healthcheck.yml` 2,06 de 4 (28,9 h). Desde ese día
 (`scrape-daily`) o de 8 h (`healthcheck`), con la anotación «Turno perdido
 relanzado» (`scheduler/rescate_turnos.py`). Los mensuales
 (`mantenimiento-mensual.yml` y los dos modelos de `ml-entrenar.yml`) se relanzan a
-los 33 días de su último run. Un workflow deshabilitado en la pestaña Actions no
-se relanza.
+los 33 días de su último run, o de su alta en GitHub si nunca han corrido. Un
+workflow deshabilitado en la pestaña Actions no se relanza.
 
 ### 3.2 El vigía de turnos
 
@@ -271,7 +271,8 @@ El rescate también es un `schedule`, y GitHub le descarta casi todas las horas.
 eso hace lo mismo, cada 12 minutos, un hilo de la API de producción
 (`scheduler/vigia_turnos.py`), con la misma lista de turnos: si a los 20 minutos de
 su hora un turno no tiene run, lo encola. Un `schedule` de `scrape-daily` que llega
-después ve que su turno está cubierto y termina sin repetir la pasada.
+después ve que su turno está cubierto y termina sin repetir la pasada, salvo que la
+encolada fallara: entonces hace de reintento.
 
 **Puesta en marcha (una vez, el propietario).** Crear en GitHub un token fino solo
 para este repositorio, con **Actions: Read and write** y ningún otro permiso, y
@@ -281,8 +282,10 @@ rescate.
 
 **Cómo se sabe que funciona.** El healthcheck lleva en `info.vigia_turnos` la hora
 de la última ronda buena, y avisa con `vigia_turnos_parado:<horas>` si pasa de 2 h:
-token caducado o revocado, GitHub sin responder o la API parada. El informe mensual
-cuenta los turnos relanzados.
+token caducado o revocado, GitHub sin responder o la API parada. Si está corriendo y
+ninguna ronda le ha salido bien, avisa con `vigia_turnos_sin_ronda_buena`: el token
+es de otro repositorio, no tiene el permiso o ya nació caducado. El informe mensual
+cuenta los turnos relanzados y los que se quedaron sin ningún run.
 
 **Apagarlo**: `VIGIA_TURNOS_MINUTOS=0` en Render. Para que no relance un workflow
 concreto basta con deshabilitarlo en Actions.

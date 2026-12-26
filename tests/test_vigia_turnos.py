@@ -100,13 +100,16 @@ def test_dos_procesos_a_la_vez_no_encolan_dos_veces(tmp_db, github) -> None:
     assert github.dispatch.call_count == 1
 
 
-def test_una_ronda_con_fallos_no_pone_la_marca(tmp_db, github) -> None:
-    """La marca vieja es lo que el healthcheck enseña cuando el token caduca."""
+def test_una_ronda_con_fallos_no_pone_la_marca_buena_y_deja_la_suya(tmp_db, github) -> None:
+    """La buena vieja dice que dejó de funcionar; la fallida, que nunca lo hizo."""
     github.ultimo["scrape-daily.yml"] = _AHORA - timedelta(hours=9)
     github.dispatch.return_value = False
 
     assert _vigia().ronda(_AHORA) is False
-    assert registros.ultimo(registros.VIGIA) is None
+    assert registros.ultimo(registros.VIGIA, solo_ok=True) is None
+    fallida = registros.ultimo(registros.VIGIA)
+    assert fallida is not None
+    assert (fallida.periodo, fallida.ok) == (registros.ULTIMO_FALLO, False)
 
 
 def test_el_hilo_sobrevive_a_una_ronda_que_revienta_y_se_para_al_momento() -> None:

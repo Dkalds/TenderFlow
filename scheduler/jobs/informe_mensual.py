@@ -31,8 +31,8 @@ from db import informe_mensual as sql
 from db import registros_mantenimiento as registros
 from observability import alerts
 from observability.logging import configure_logging, get_logger
-from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS
-from shared.github_actions import listar_runs
+from scheduler.rescate_turnos import EVENTO_RELANZADO, TURNOS, Turno
+from shared.github_actions import RunDeWorkflow, listar_runs
 from shared.outbound_http import pinned_https_request
 
 log = get_logger(__name__)
@@ -120,29 +120,69 @@ def _base_de_datos(ahora: datetime) -> list[Metrica]:
     ]
 
 
+def _runs_desde(
+    repo: str, workflow: str, token: str, desde: datetime
+) -> list[RunDeWorkflow] | None:
+    """Todos los runs de ``workflow`` creados desde ``desde``; ``None`` si GitHub no contesta."""
+    runs: list[RunDeWorkflow] = []
+    for pagina in range(1, _MAX_PAGINAS_DE_RUNS + 1):
+        leidos = listar_runs(repo, workflow, token=token, cuantos=100, pagina=pagina, desde=desde)
+        if leidos is None:
+            return None
+        runs += leidos[1]
+        if len(leidos[1]) < 100:
+            break
+    return runs
+
+
+def _turnos_sin_run(
+    turno: Turno, runs: Sequence[RunDeWorkflow], desde: datetime, ahora: datetime
+) -> tuple[int, int]:
+    """``(sin ningún run, total)`` de los turnos de ``turno`` ya cerrados.
+
+    Se mira turno a turno: dos pasadas en uno no compensan el que se perdió.
+    """
+    periodo = timedelta(hours=turno.cada_horas)
+    primero, abierto = turno.inicio(desde) + periodo, turno.inicio(ahora)
+    con_run = {turno.inicio(datetime.fromisoformat(r["created_at"])) for r in runs}
+    cerrados = [primero + periodo * i for i in range((abierto - primero) // periodo)]
+    return sum(t not in con_run for t in cerrados), len(cerrados)
+
+
 def _turnos(ahora: datetime) -> list[Metrica]:
     desde = ahora - timedelta(days=VENTANA_DIAS)
     scrape = next(t for t in TURNOS if t.workflow == "scrape-daily.yml")
-    esperadas = VENTANA_DIAS * 24 // scrape.cada_horas
-    # Un refresco de las vistas por pasada completa de scrape-daily.
-    pasadas = sql.eventos_desde("mv_canonicas_refresh", desde)
-    vigia = registros.ultimo(registros.VIGIA)
+    runs = _runs_desde(
+        os.environ.get("GITHUB_REPOSITORY", ""),
+        scrape.workflow,
+        os.environ.get("GITHUB_TOKEN", ""),
+        desde,
+    )
+    perdidos, total = (None, 0) if runs is None else _turnos_sin_run(scrape, runs, desde, ahora)
+    vigia = registros.ultimo(registros.VIGIA, solo_ok=True)
     return [
+        Metrica(
+            "turnos_perdidos",
+            "Turnos de scrape-daily sin ningún run",
+            perdidos,
+            "",
+            "≤ 5 %",
+            _con_maximo(perdidos, total * 0.05),
+            "GitHub no contestó" if perdidos is None else f"de {total}",
+        ),
         Metrica(
             "pasadas_scrape",
             "Pasadas completas de scrape-daily",
-            pasadas,
-            "",
-            f"{esperadas}",
-            pasadas >= esperadas * 0.95,
-            f"{max(0, esperadas - pasadas)} turnos perdidos",
+            # Un refresco de las vistas por pasada completa.
+            sql.eventos_desde("mv_canonicas_refresh", desde),
+            nota="incluye las lanzadas a mano y las repetidas",
         ),
         Metrica(
             "turnos_relanzados",
             "Turnos relanzados por el vigía",
             sql.eventos_desde(EVENTO_RELANZADO, desde),
             nota=(
-                "vigía sin configurar: solo actúa el rescate horario"
+                "ninguna ronda buena del vigía: sin token o con uno que no vale"
                 if vigia is None
                 else f"última ronda del vigía: {vigia.registrado_at:%Y-%m-%d %H:%M} UTC"
             ),
@@ -221,19 +261,14 @@ def _gasto_llm(cierre: datetime) -> list[Metrica]:
 def _minutos_de_runner(repo: str, token: str, desde: datetime) -> float | None:
     segundos = 0.0
     for workflow in _WORKFLOWS_CARGADOS:
-        for pagina in range(1, _MAX_PAGINAS_DE_RUNS + 1):
-            leidos = listar_runs(
-                repo, workflow, token=token, cuantos=100, pagina=pagina, desde=desde
-            )
-            if leidos is None:
-                return None
-            for run in leidos[1]:
-                inicio = run["run_started_at"]
-                if run["status"] == "completed" and inicio:
-                    fin = datetime.fromisoformat(run["updated_at"])
-                    segundos += (fin - datetime.fromisoformat(inicio)).total_seconds()
-            if len(leidos[1]) < 100:
-                break
+        runs = _runs_desde(repo, workflow, token, desde)
+        if runs is None:
+            return None
+        for run in runs:
+            inicio = run["run_started_at"]
+            if run["status"] == "completed" and inicio:
+                fin = datetime.fromisoformat(run["updated_at"])
+                segundos += (fin - datetime.fromisoformat(inicio)).total_seconds()
     return round(segundos / 60)
 
 

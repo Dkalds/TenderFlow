@@ -281,6 +281,22 @@ def test_workflow_activo_no_lanza_ante_un_fallo(respuesta: Any) -> None:
     assert activo is None
 
 
+@pytest.mark.parametrize(
+    ("respuesta", "esperado"),
+    [
+        (
+            [_Respuesta(200, {"created_at": "2026-12-28T10:00:00.000Z"})],
+            datetime(2026, 12, 28, 10, tzinfo=UTC),
+        ),
+        ([_Respuesta(404)], None),
+    ],
+)
+def test_workflow_creado_lee_la_fecha_de_alta(respuesta: Any, esperado: datetime | None) -> None:
+    with patch.object(github_actions, "pinned_https_request", side_effect=respuesta):
+        creado = github_actions.workflow_creado("Dkalds/TenderFlow", "x.yml", token=_TOKEN)
+    assert creado == esperado
+
+
 def test_listar_runs_filtra_y_distingue_ninguno_de_no_se_sabe() -> None:
     def listar(respuesta: Any, **filtros: Any) -> tuple[object, Any]:
         with patch.object(github_actions, "pinned_https_request", side_effect=respuesta) as request:

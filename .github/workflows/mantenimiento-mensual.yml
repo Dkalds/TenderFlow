@@ -19,8 +19,8 @@ on:
     # y sin los entrenamientos del día 1. `pg_dump` mantiene una transacción de
     # lectura los minutos que tarda: no bloquea escrituras, pero retrasa el vacuum
     # y hace esperar a una migración, así que va en la hora con menos de las dos.
-    # Si GitHub descarta el turno, lo relanza el vigía o el rescate
-    # (scheduler/rescate_turnos.py).
+    # Si GitHub descarta el turno, lo relanza el vigía o el rescate a los 33 días
+    # del último run, o del alta del workflow (scheduler/rescate_turnos.py).
     - cron: "41 2 2 * *"
   workflow_dispatch: {}
 

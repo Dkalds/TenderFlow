@@ -51,6 +51,7 @@ def _rescatar(
     despacha: bool = True,
     activo: bool | None = True,
     listado: tuple[int, list[dict[str, Any]]] | None = None,
+    creado: datetime | None = None,
 ) -> tuple[bool, list[str]]:
     """Corre el rescate con 5 h de umbral por workflow; devuelve (ok, workflows relanzados)."""
     with (
@@ -59,6 +60,7 @@ def _rescatar(
             rescate_turnos, "ultimo_run", side_effect=lambda _r, wf, token, job: ultimos[wf]
         ),
         patch.object(rescate_turnos, "listar_runs", return_value=listado),
+        patch.object(rescate_turnos, "workflow_creado", return_value=creado),
         patch.object(rescate_turnos, "record_event"),
         patch.object(rescate_turnos, "dispatch_workflow", return_value=despacha) as dispatch,
     ):
@@ -113,9 +115,24 @@ def test_sin_poder_leer_el_ultimo_run_no_relanza_y_falla(capsys) -> None:
 
 def test_un_workflow_que_nunca_ha_corrido_no_ha_perdido_ningun_turno() -> None:
     """Recién añadido, el mensual espera hasta 33 días su primer cron: no es un fallo."""
-    ok, relanzados = _rescatar({"mantenimiento-mensual.yml": None}, listado=(0, []))
+    ok, relanzados = _rescatar(
+        {"mantenimiento-mensual.yml": None}, listado=(0, []), creado=_AHORA - timedelta(hours=4)
+    )
 
     assert (ok, relanzados) == (True, [])
+
+
+def test_un_workflow_sin_estrenar_se_lanza_al_vencer_el_plazo_desde_su_alta() -> None:
+    """GitHub también descarta el primer turno; sin run, nadie lo relanzaba nunca."""
+    ok, relanzados = _rescatar(
+        {"mantenimiento-mensual.yml": None}, listado=(0, []), creado=_AHORA - timedelta(hours=6)
+    )
+
+    assert (ok, relanzados) == (True, ["mantenimiento-mensual.yml"])
+
+
+def test_sin_estrenar_y_sin_saber_su_alta_falla() -> None:
+    assert _rescatar({"mantenimiento-mensual.yml": None}, listado=(0, [])) == (False, [])
 
 
 def test_no_relanza_un_workflow_deshabilitado() -> None:
@@ -294,8 +311,15 @@ def test_un_run_del_turno_anterior_no_cubre_este() -> None:
     assert _cubierto(_run(2, "08:26"), _run(1, "08:20", "success")) is False
 
 
-def test_un_run_cancelado_no_cubre_el_turno() -> None:
-    assert _cubierto(_run(2, "10:05"), _run(1, "08:47", "cancelled")) is False
+@pytest.mark.parametrize("conclusion", ["cancelled", "failure", "timed_out", "startup_failure"])
+def test_un_run_que_no_termino_bien_no_cubre_el_turno(conclusion: str) -> None:
+    """Falló el que encoló el vigía: el ``schedule`` que llega tarde es el reintento."""
+    assert _cubierto(_run(2, "10:05"), _run(1, "08:47", conclusion)) is False
+
+
+def test_un_run_bueno_cubre_el_turno_aunque_otro_fallara() -> None:
+    runs = (_run(2, "10:05"), _run(3, "09:20", "success"), _run(1, "08:47", "failure"))
+    assert _cubierto(*runs) is True
 
 
 def test_un_run_posterior_no_cubre_al_que_llego_antes() -> None:

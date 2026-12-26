@@ -257,10 +257,13 @@ Tras seguir la tabla de rotación de [SECURITY.md](../SECURITY.md):
 `scripts/simulacro_restauracion.py`:
 
 1. Copia con `pg_dump` el esquema `public` entero y los datos de las tablas de
-   mercado. De usuarios, organizaciones, credenciales y operación solo viaja la
-   definición, así que ningún dato personal sale de la base. Tampoco los
-   fragmentos, las páginas de los pliegos ni las puntuaciones por tecnología: son
-   derivados y ocupan 9,1 de los 12,6 GB (2026-12-26).
+   mercado. De usuarios, organizaciones, credenciales, operación y lo que los
+   usuarios revisan o anotan (`ml_feedback` y las colas de revisión de empresas y
+   órganos) solo viaja la definición. Tampoco se copian los fragmentos, las páginas
+   de los pliegos ni las puntuaciones por tecnología: son derivados y ocupan 9,1 de
+   los 12,6 GB (2026-12-26). **Sí viajan datos personales públicos**: el nombre y el
+   NIF de los adjudicatarios que son personas físicas, tal como los publican las
+   fuentes oficiales. Están en el runner de GitHub lo que dura el simulacro.
 2. Restaura en un Postgres 17 del propio runner.
 3. Comprueba la revisión de Alembic, los recuentos tabla a tabla (con un 2 % de
    tolerancia, porque la ingesta puede escribir entre medias) y la última
@@ -271,8 +274,14 @@ Tras seguir la tabla de rotación de [SECURITY.md](../SECURITY.md):
 
 **Dónde se lee**: en el log del run, en el informe mensual y en
 `registros_mantenimiento` con `tipo = 'simulacro_restauracion'`. El healthcheck
-avisa con `simulacro_restauracion_nunca`, `_fallido` o `_viejo:<días>` (más de 45
-días sin uno bueno).
+avisa con `_fallido`, `_viejo:<días>` (más de 45 días sin uno bueno) o `_nunca` (45
+días desde la entrega sin ninguno), los tres con el prefijo
+`simulacro_restauracion`.
+
+**Puesta en marcha (una vez, el propietario).** Tras aplicar `v217` y desplegar,
+lanzarlo a mano: `gh workflow run mantenimiento-mensual.yml`. Prueba la copia
+contra producción sin esperar al día 2, y GitHub puede descartar ese primer cron:
+sin este paso no se relanzaría hasta 33 días después del alta del workflow.
 
 **Qué demuestra**: que el esquema y los datos de mercado se pueden volcar,
 restaurar y servir, y cuánto tarda.

@@ -14,9 +14,10 @@ y un workflow deshabilitado allí no se relanza.
   Sin él deja una línea de log y manda el rescate horario.
 - Dos procesos a la vez (un despliegue) no encolan dos veces: cada ronda toma el
   lock ``vigia_turnos`` y no lo suelta, así que vale por la ronda entera.
-- Cada ronda buena deja su marca en ``registros_mantenimiento``. El healthcheck
-  avisa si esa marca se queda vieja: token caducado, GitHub inaccesible o la API
-  parada.
+- Cada ronda deja su marca en ``registros_mantenimiento``, las fallidas aparte. El
+  healthcheck avisa si la última buena se queda vieja (token caducado, GitHub
+  inaccesible, la API parada) o si fallan todas desde el principio (token mal
+  puesto).
 """
 
 from __future__ import annotations
@@ -78,12 +79,13 @@ class VigiaTurnos:
             token=self._token,
             ahora=lambda: momento,
         )
-        if ok:
-            registros_mantenimiento.registrar(
-                registros_mantenimiento.VIGIA, registros_mantenimiento.ULTIMA, ok=True
-            )
-        else:
+        if not ok:
             log.warning("vigia_turnos_ronda_con_fallos")
+        registros_mantenimiento.registrar(
+            registros_mantenimiento.VIGIA,
+            registros_mantenimiento.ULTIMA if ok else registros_mantenimiento.ULTIMO_FALLO,
+            ok=ok,
+        )
         # La API vive semanas: sin esto, `turno_relanzado` esperaría en memoria.
         flush_events()
         return ok

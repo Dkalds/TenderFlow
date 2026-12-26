@@ -986,14 +986,15 @@ def _incorporar_mantenimiento(
 ) -> None:
     """Simulacro de restauración y vigía de turnos (``registros_mantenimiento``).
 
-    El vigía sin marca no avisa: es que nunca tuvo token o que alguien lo apagó,
-    y los turnos los cubre ``rescate-turnos.yml``. Con marca vieja sí: funcionaba
-    y dejó de hacerlo.
+    El vigía sin ninguna ronda no avisa: es que nunca tuvo token o que alguien lo
+    apagó, y los turnos los cubre ``rescate-turnos.yml``. Avisa si funcionaba y
+    dejó de hacerlo, o si está corriendo y ninguna ronda le ha salido bien.
     """
     try:
         ultimo = registros.ultimo_en(c, registros.SIMULACRO)
         bueno = registros.ultimo_en(c, registros.SIMULACRO, solo_ok=True)
-        marca = registros.ultimo_en(c, registros.VIGIA)
+        ronda = registros.ultimo_en(c, registros.VIGIA)
+        marca = registros.ultimo_en(c, registros.VIGIA, solo_ok=True)
     except Exception as exc:
         with contextlib.suppress(Exception):
             c.rollback()
@@ -1005,8 +1006,10 @@ def _incorporar_mantenimiento(
     if bueno is None:
         info["simulacro_restauracion"] = "ninguno bueno registrado"
         # Con la base sin corpus —un schema de test, un entorno nuevo— no hay
-        # nada que ensayar: mismo criterio que el silencio de `ops_events`.
-        if hay_corpus:
+        # nada que ensayar: mismo criterio que el silencio de `ops_events`. Y
+        # hasta que venza el primer plazo tampoco falta ninguno.
+        plazo = timedelta(days=registros.SIMULACRO_MAX_DIAS)
+        if hay_corpus and ahora - registros.SIMULACRO_DESDE > plazo:
             simulacro_ok = False
             warnings.append("simulacro_restauracion_nunca")
     else:
@@ -1022,8 +1025,15 @@ def _incorporar_mantenimiento(
     checks.append({"name": "simulacro_restauracion", "ok": simulacro_ok})
 
     vigia_ok = True
-    if marca is None:
-        info["vigia_turnos"] = "sin marca: falta VIGIA_TURNOS_GITHUB_TOKEN o está apagado"
+    if marca is None and ronda is not None and ahora - ronda.registrado_at <= PARADO_TRAS:
+        vigia_ok = False
+        info["vigia_turnos"] = (
+            "ninguna ronda buena: revisar el repositorio, el permiso y la caducidad "
+            "de VIGIA_TURNOS_GITHUB_TOKEN"
+        )
+        warnings.append("vigia_turnos_sin_ronda_buena")
+    elif marca is None:
+        info["vigia_turnos"] = "sin rondas: falta VIGIA_TURNOS_GITHUB_TOKEN o está apagado"
     else:
         edad = ahora - marca.registrado_at
         horas = edad.total_seconds() / 3600

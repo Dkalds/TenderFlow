@@ -215,8 +215,8 @@ búsqueda.
   `scheduler/jobs/informe_mensual.py` ([COSTES.md §1.1](COSTES.md#11-el-informe-mensual)):
   mide, compara con el mes anterior y marca lo que está fuera. Nadie rellena nada.
 - **Lo que mide solo**: frescura en su peor momento (§2), éxito del pipeline (§4),
-  importe presente (§5), sondeos de producción correctos, pasadas de `scrape-daily`
-  frente a las 180 de 30 días, turnos relanzados por el vigía y el último
+  importe presente (§5), sondeos de producción correctos, turnos de `scrape-daily` en
+  los que no hubo ningún run (objetivo: ≤ 5 %), turnos relanzados por el vigía y el último
   [simulacro de restauración](runbooks/disaster-recovery.md#8-ensayo).
 - **Lo que sigue a mano**: la latencia P99 de la API (§6), que vive en el Prometheus
   privado, y la de carga del navegador (§3), en Vercel. Avisan sus alertas.

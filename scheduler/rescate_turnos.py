@@ -5,10 +5,10 @@ descarta. Del 2026-11-06 al 12-06, ``scrape-daily.yml`` (seis turnos al día)
 corrió 2,32 veces al día, con 13 huecos de más de 12 h y uno de 35,9 h, y
 ``healthcheck.yml`` (cuatro) 2,06, con un hueco de 28,9 h: el vigilante del SLO
 de frescura (36 h) podía callar más de un día. Lo que falta se encola por
-``workflow_dispatch``, que GitHub no descarta. Un run fallido cuenta como turno:
+``workflow_dispatch``, que GitHub no descarta. Un run fallido no se relanza:
 reintentar cada hora un preflight que falla solo multiplicaría los avisos. Un
-workflow deshabilitado en la pestaña Actions no se relanza: así lo apaga el
-cutover al worker.
+workflow deshabilitado en la pestaña Actions tampoco: así lo apaga el cutover al
+worker.
 
 :data:`TURNOS` es la única lista de turnos, y la usan dos vigilantes:
 
@@ -20,7 +20,8 @@ cutover al worker.
   solo actúa pasado el umbral de cada turno, dos horas por encima de su cron.
 
 Un turno que GitHub retrasa puede llegar cuando ya se encoló el suyo. En
-``scrape-daily.yml`` su primer job pregunta ``--cubierto`` y no repite la pasada.
+``scrape-daily.yml`` su primer job pregunta ``--cubierto`` y no repite la pasada,
+salvo que la encolada fallara: entonces hace de reintento.
 
 ``ml-entrenar.yml`` agrupa entrenamientos con un cron mensual cada uno: el turno
 se mira y se relanza por modelo (``ml-entrenar.yml:predictivos``). GitHub
@@ -47,7 +48,13 @@ from datetime import UTC, datetime, timedelta
 from observability.acciones_github import anotar
 from observability.logging import configure_logging, get_logger
 from observability.ops_events import record_event
-from shared.github_actions import dispatch_workflow, listar_runs, ultimo_run, workflow_activo
+from shared.github_actions import (
+    dispatch_workflow,
+    listar_runs,
+    ultimo_run,
+    workflow_activo,
+    workflow_creado,
+)
 
 log = get_logger(__name__)
 
@@ -160,11 +167,15 @@ def rescatar(
             if activo
             else None
         )
+        if (
+            ultimo is None
+            and activo
+            and listar_runs(repo, workflow, token=token, cuantos=1) == (0, [])
+        ):
+            # Sin estrenar: el plazo cuenta desde su alta. GitHub también puede
+            # descartar el primer turno, y sin run nadie lo echaría en falta.
+            ultimo = workflow_creado(repo, workflow, token=token)
         if ultimo is None:
-            if activo and listar_runs(repo, workflow, token=token, cuantos=1) == (0, []):
-                # Recién añadido: no ha perdido ningún turno, le espera el primero.
-                log.info("rescate_turnos.sin_estrenar", workflow=turno)
-                continue
             anotar(
                 "error",
                 "Turno sin comprobar",
@@ -182,7 +193,7 @@ def rescatar(
             anotar(
                 "warning",
                 "Turno perdido relanzado",
-                f"{turno}: el último run arrancó hace {horas:.1f} h; encolado por workflow_dispatch.",
+                f"{turno}: {horas:.1f} h sin ningún run nuevo; encolado por workflow_dispatch.",
             )
             record_event(EVENTO_RELANZADO, value=round(horas, 1), detail=turno)
         else:
@@ -195,8 +206,10 @@ def turno_cubierto(workflow: str, *, run_id: int, repo: str, token: str) -> bool
     """Si otro run anterior ya cubrió el turno en el que se creó ``run_id``.
 
     Lo pregunta un ``schedule`` antes de trabajar: si llega tarde, el vigía ya
-    encoló su turno. Uno cancelado no cubre nada. Ante la duda, ``False``: una
-    pasada de más cuesta runner; una de menos, frescura.
+    encoló su turno. Solo cubre un run sin terminar o terminado bien: tras uno
+    fallido, el que llega tarde es el reintento, y si se saltara la pasada su run
+    en verde dispararía ``ml-scoring.yml`` sin datos nuevos. Ante la duda,
+    ``False``: una pasada de más cuesta runner; una de menos, frescura.
     """
     (turno,) = (t for t in TURNOS if t.workflow == workflow and t.cada_horas)
     leidos = listar_runs(repo, workflow, token=token)
@@ -205,7 +218,7 @@ def turno_cubierto(workflow: str, *, run_id: int, repo: str, token: str) -> bool
     creados = {
         int(r["id"]): datetime.fromisoformat(r["created_at"])
         for r in leidos[1]
-        if r["conclusion"] != "cancelled" or int(r["id"]) == run_id
+        if r["conclusion"] in (None, "success") or int(r["id"]) == run_id
     }
     propio = creados.pop(run_id, None)
     if propio is None:
