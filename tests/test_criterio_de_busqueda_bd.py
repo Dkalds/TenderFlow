@@ -125,6 +125,28 @@ class TestUnSoloCriterio:
 
         assert LicitacionRepository().list_paginated(FiltrosLicitacion(q=frase))[1] == 0
 
+    def test_la_cifra_que_numera_algo_cuenta_igual_en_la_lista_y_en_la_alerta(self, corpus):
+        """La alerta de «sap 2» perdía el «2» y avisaba de todo SAP."""
+        from services.watchlist_rules import WatchlistRule, count_matches
+
+        assert _completos(_buscar("sap 2")) == []
+        assert count_matches(WatchlistRule(keyword="sap 2")) == 0
+
+    @pytest.mark.parametrize(
+        ("frase", "literal"),
+        [
+            ("energía 100% renovable", False),
+            ("100%", True),
+            (r"C:\100%_x", True),
+            ("cod_123", True),
+            ("%", True),
+        ],
+    )
+    def test_un_porcentaje_no_obliga_a_buscar_la_frase_tal_cual(self, frase, literal):
+        from db.terminos_busqueda import es_literal
+
+        assert es_literal(frase) is literal
+
     @pytest.mark.parametrize("keyword", ["erp", "cuerp"])
     def test_el_organo_casa_por_palabra_entera(self, corpus, keyword):
         """«erp» está dentro de «Cuerpo» y no es lo que se busca."""
@@ -136,6 +158,16 @@ class TestUnSoloCriterio:
         from services.watchlist_rules import WatchlistRule, count_matches
 
         assert count_matches(WatchlistRule(keyword="contra")) == 0
+
+
+class TestSubcadena:
+    def test_dice_que_palabras_no_estan(self, corpus):
+        """Sin ellas, un parcial salía bajo «Con todas tus palabras»."""
+        from db.repositories.investigador import Ambito
+
+        filas = repo.anuncios_literales(["scensor", "zzzqq", "ab"], Ambito(), limit=5)
+
+        assert [(f["id_externo"], f["ausentes"]) for f in filas] == [("SOLO-UNA", ["zzzqq", "ab"])]
 
 
 class TestEnPlazo:
@@ -203,6 +235,39 @@ class TestCifrasDelAsistente:
 
         assert "Expedientes que lo cumplen: 4" in cifras
         assert "Diputación de Sevilla: 1 (100.000 €)" in cifras
+
+    @pytest.mark.parametrize(
+        ("pregunta", "terminos"),
+        [
+            (
+                "¿Cuántas licitaciones de administración electrónica hay?",
+                "administración electrónica",
+            ),
+            ("contratos de distribución eléctrica", "distribución eléctrica"),
+            ("¿cuántas obras de media tensión hay?", "obras media tensión"),
+            ("¿importe total de residencias de mayores?", "residencias mayores"),
+            ("¿Cuánto se ha gastado en ciberseguridad?", "ciberseguridad"),
+            ("¿Cuál es el presupuesto medio de limpieza?", "limpieza"),
+            ("¿Cuántas empresas ganaron limpieza?", "limpieza"),
+            ("¿Qué comunidad autónoma compra más licencias Microsoft?", "licencias microsoft"),
+            ("¿Cuánto suman los contratos de SAP?", "sap"),
+            ("reparto por comunidades de contratos de SAP", "sap"),
+        ],
+    )
+    def test_quita_la_forma_de_preguntar_y_no_el_tema(self, monkeypatch, pregunta, terminos):
+        """Las palabras de contar también son temas: solo se quita la construcción."""
+        from services.investigador import cifras
+
+        pedidos: list[tuple[str, ...]] = []
+
+        def _resumen(buscados: Any, _ambito: Any) -> dict[str, Any]:
+            pedidos.append(buscados.palabras)
+            raise RuntimeError("basta con el criterio")
+
+        monkeypatch.setattr(cifras.repo, "resumen_de_coincidencias", _resumen)
+        cifras.cifras_para_ask(pregunta)
+
+        assert pedidos == [tuple(terminos.split())]
 
     def test_un_filtro_quitado_tampoco_cuenta(self, corpus):
         from services.investigador.cifras import cifras_para_ask

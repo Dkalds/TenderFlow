@@ -205,7 +205,7 @@ def preparar(
     Los filtros que llegan explícitos —los de la barra de ámbito— mandan sobre
     los que salen de la frase, dimensión a dimensión: con «Madrid» marcado en la
     barra, un «en Andalucía» escrito no ensancha ni cambia el ámbito. Una
-    provincia de una comunidad marcada sí se aplica, porque la acota: «en
+    comunidad marcada, o una provincia suya, sí se aplica, porque lo acota: «en
     Sevilla» con «Andalucía» en la barra. La consulta que se devuelve trae solo
     lo que **sí** se aplicó desde la frase, que es lo que la pantalla enseña
     como «entendido», y en ``ignorado_por_ambito`` lo que la barra pisó.
@@ -223,9 +223,14 @@ def preparar(
     ignorado: list[Filtro] = []
     if regiones:
         dentro = tuple(p for p in consulta.provincia if PROVINCIAS[p].ccaa in regiones)
-        if len(dentro) < len(consulta.provincia) or not set(consulta.ccaa) <= set(regiones):
+        comunes = tuple(c for c in consulta.ccaa if c in regiones)
+        if len(dentro) < len(consulta.provincia) or len(comunes) < len(consulta.ccaa):
             ignorado.append("lugar")
-        consulta = dataclasses.replace(consulta, ccaa=(), provincia=dentro)
+        # Una comunidad de la barra también la acota: con «Andalucía, Madrid»
+        # marcadas, «en Sevilla o Madrid» son las dos. Si las nombra todas, no.
+        if not dentro and set(comunes) == set(regiones):
+            comunes = ()
+        consulta = dataclasses.replace(consulta, ccaa=comunes, provincia=dentro)
     if con_fechas:
         if consulta.fecha_desde or consulta.fecha_hasta:
             ignorado.append("publicacion")
@@ -513,6 +518,7 @@ def _simples(filas: list[AnuncioEncontrado], *, con_proporcion: bool) -> list[Hi
             fila,
             coincide_en=[EN_ANUNCIO] if con_proporcion else [],
             score=_proporcion(fila) if con_proporcion else 0.0,
+            terminos_ausentes=list(fila.get("ausentes") or []),
         )
         for fila in filas
     ]
@@ -696,6 +702,25 @@ def aplica_significado(consulta: ConsultaInterpretada, alpha: float | None) -> b
         and consulta.orden == "relevancia"
         and (alpha is None or alpha > 0)
     )
+
+
+def codificar_pregunta(
+    pregunta: str, *, interpretar_filtros: bool = True, omitir: Collection[Filtro] = ()
+) -> None:
+    """Deja codificada la frase con la que va a buscar :func:`buscar`.
+
+    Es el paso de ``/ask`` que va al pool de ML; un fallo no importa aquí,
+    porque la fusión lo vuelve a intentar y degrada al texto.
+    """
+    from services.embeddings import embeddings_available
+    from services.investigador.search_engine import codificar_consulta
+
+    try:
+        consulta, _ = preparar(pregunta, interpretar_filtros=interpretar_filtros, omitir=omitir)
+        if aplica_significado(consulta, None) and embeddings_available():
+            codificar_consulta(consulta.texto)
+    except Exception:
+        log.warning("busqueda.codificar_fallido", exc_info=True)
 
 
 def completar_con_significado(

@@ -9,6 +9,7 @@ modelo no escribe SQL ni elige qué se cuenta, solo lee el resultado.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Sequence
 
 from db.repositories import investigador as repo
@@ -22,61 +23,99 @@ from shared.procedimientos import etiqueta_procedimiento
 
 log = get_logger(__name__)
 
-#: Palabras con las que se pregunta por una cifra, plegadas. No son lo que se
-#: busca: exigir «órgano» y «licita» en el anuncio dejaría el recuento en cero.
+#: Palabras que solo se usan para preguntar, plegadas: ningún anuncio trata de
+#: «licitan» ni de «gastado». Exigirlas dejaría el recuento en cero.
 _DE_RECUENTO = frozenset(
     [
-        "organo",
-        "organos",
-        "organismo",
-        "organismos",
-        "entidad",
-        "entidades",
-        "administracion",
-        "administraciones",
-        "comunidad",
-        "comunidades",
-        "autonoma",
-        "autonomas",
         "licita",
         "licitan",
-        "contrata",
+        "licitado",
+        "licitados",
+        "licitada",
+        "licitadas",
+        "licitaron",
         "contratan",
-        "compra",
-        "compran",
+        "contratado",
+        "contratados",
+        "contratada",
+        "contratadas",
+        "contrataron",
         "gasta",
         "gastan",
-        "convoca",
+        "gastado",
+        "gastaron",
+        "compran",
+        "comprado",
+        "compraron",
         "convocan",
-        "publica",
-        "publican",
-        "total",
-        "totales",
-        "suma",
+        "convocado",
+        "convocados",
+        "convocada",
+        "convocadas",
+        "convocaron",
+        "gana",
+        "ganan",
+        "ganado",
+        "ganaron",
+        "adjudican",
+        "adjudicaron",
         "suman",
-        "importe",
-        "importes",
-        "valor",
-        "numero",
-        "cantidad",
-        "media",
-        "promedio",
-        "volumen",
-        "dinero",
-        "reparto",
-        "distribucion",
-        "ranking",
-        "principales",
-        "mayor",
-        "mayores",
-        "mayoria",
-        "estado",
-        "estados",
         "actualmente",
         "ahora",
         "hoy",
     ]
 )
+
+_ENTES = (
+    r"(?:organos?(?:\s+de\s+contratacion)?|organismos?|entidad(?:es)?|administracion(?:es)?|"
+    r"comunidad(?:es)?(?:\s+autonomas?)?|provincias?|ayuntamientos?|empresas?|adjudicatari[oa]s?)"
+)
+_DINERO = r"(?:importes?|presupuestos?|valor(?:es)?|gasto|dinero|volumen|cuantia)"
+_CORPUS = r"(?:licitaciones|contratos|expedientes|anuncios)"
+
+#: Construcciones con las que se pide una cifra, sobre el texto plegado. Sus
+#: palabras sueltas sí pueden ser el tema («administración electrónica»,
+#: «distribución eléctrica», «media tensión»), así que se quitan solo aquí.
+_CONSTRUCCIONES_RE = re.compile(
+    r"(?<![a-z0-9])(?:"
+    + "|".join(
+        [
+            # «qué órgano (compra más)», «cuáles son las principales entidades»
+            r"(?:que|cual(?:es)?|cuant[oa]s)(?:\s+(?:son|es))?(?:\s+(?:el|la|los|las))?"
+            rf"(?:\s+(?:principal(?:es)?|mayor(?:es)?))?\s+{_ENTES}"
+            r"(?:\s+(?:que\s+)?(?:mas\s+)?(?:compra|contrata|convoca|publica)n?)?",
+            rf"(?:principales|mayores)\s+{_ENTES}",
+            r"cuanto\s+(?:se\s+)?(?:compra|contrata)n?",
+            # «reparto por comunidades», «ranking de contratos», «según el estado»
+            rf"(?:reparto|distribucion|desglose|ranking)\s+(?:por\s+(?:{_ENTES}|estados?)|"
+            rf"de\s+(?:las?\s+|los\s+)?(?:{_CORPUS}|{_DINERO}))",
+            rf"(?:por|segun)\s+(?:(?:el|la|cada)\s+)?(?:{_ENTES}|estados?)",
+            r"en\s+que\s+estado",
+            # «importe total», «presupuesto medio», «cuál es el valor»
+            rf"{_DINERO}\s+(?:total(?:es)?|medi[oa]s?|conjunto|acumulado)",
+            rf"(?:suma|total|media|promedio|volumen)\s+del?\s+(?:(?:la|las|los)\s+)?"
+            rf"(?:{_DINERO}|{_CORPUS})",
+            rf"(?:que|cuanto|cual\s+es\s+(?:el|la))\s+{_DINERO}"
+            r"(?:\s+(?:total|medi[oa]|conjunto|acumulado))?(?!\s+(?:mayor|menor|superior|inferior|maximo|minimo|de\s+mas|de\s+menos))",
+            rf"(?:mayor|menor|mas)\s+{_DINERO}",
+            r"(?:numero|cantidad|suma|total|promedio)\s+de",
+            r"cuanto\s+suman?",
+            r"en\s+total",
+        ]
+    )
+    + r")(?![a-z0-9])"
+)
+
+
+def _sin_construcciones(pregunta: str) -> str:
+    """``pregunta`` sin las construcciones de pedir cifras; con comillas, tal cual."""
+    plegada = plegar(pregunta)
+    if '"' in pregunta or len(plegada) != len(pregunta):
+        return pregunta
+    salida = pregunta
+    for m in _CONSTRUCCIONES_RE.finditer(plegada):
+        salida = salida[: m.start()] + " " * (m.end() - m.start()) + salida[m.end() :]
+    return salida
 
 
 def _terminos(consulta: ConsultaInterpretada) -> Terminos:
@@ -164,7 +203,7 @@ def cifras_para_ask(
     """
     try:
         consulta, ambito = preparar(
-            pregunta,
+            _sin_construcciones(pregunta),
             ccaa=ccaa,
             tecnologia=tecnologia,
             fecha_desde=fecha_desde,

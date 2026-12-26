@@ -20,12 +20,26 @@ llamantes.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any
 
 from observability.logging import get_logger
 from shared.palabras_clave import FTS5_STOPWORDS as FTS5_STOPWORDS
 
 log = get_logger(__name__)
+
+
+@lru_cache(maxsize=256)
+def codificar_consulta(texto: str) -> tuple[float, ...]:
+    """El vector de una consulta. Se recuerda para codificar una sola vez.
+
+    ``/ask`` la llama antes en el pool de ML y hace el resto en el de la base:
+    codificar es lo único de la fusión que ocupa CPU. La misma frase en la
+    lista y en el asistente tampoco se codifica dos veces.
+    """
+    from services.embeddings import encode_texts
+
+    return tuple(encode_texts([texto])[0].tolist())
 
 
 def hybrid_search(
@@ -58,7 +72,7 @@ def hybrid_search(
     lista del Investigador y para ``/ask``; aquí la única pregunta es si hay
     embeddings con los que fusionar.
     """
-    from services.embeddings import embeddings_available, encode_texts
+    from services.embeddings import embeddings_available
 
     if not embeddings_available():
         return []
@@ -69,7 +83,7 @@ def hybrid_search(
         return []
 
     try:
-        query_embedding = encode_texts([question])[0].tolist()
+        query_embedding = list(codificar_consulta(question))
     except Exception as e:
         log.debug("hybrid_search.embed_failed", error=str(e))
         return []

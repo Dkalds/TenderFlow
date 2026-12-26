@@ -730,6 +730,8 @@ def anuncios_literales(
     Primero los que contienen más términos y, dentro, los más recientes: no hay
     relevancia que ordenar. ``cobertura`` y ``n_terminos`` cuentan sobre los
     términos que de verdad se buscaron (los de tres letras o más, hasta cuatro).
+    ``ausentes`` trae los que no están y los que no se buscaron: a este camino
+    se llega cuando ninguno casó como palabra.
     """
     utiles = [t for t in terminos if len(t.strip()) >= _MIN_LETRAS_LITERAL]
     utiles = utiles[:_MAX_TERMINOS_LITERALES]
@@ -740,15 +742,21 @@ def anuncios_literales(
     cobertura = " + ".join([f"(CASE WHEN {contiene} THEN 1 ELSE 0 END)"] * len(utiles))
     alguno = " OR ".join([contiene] * len(utiles))
     patrones = [p for t in utiles for p in [patron_literal(t)] * 2]
+    falta = ", ".join(
+        [f"CASE WHEN NOT COALESCE({contiene}, FALSE) THEN %s::text END"] * len(utiles)
+    )
+    ausentes = [p for t in utiles for p in (*[patron_literal(t)] * 2, t)]
+    sin_buscar = [t for t in terminos if t not in utiles]
     sql = f"""
-        SELECT {_COLUMNAS}, {cobertura} AS cobertura, {len(utiles)} AS n_terminos
+        SELECT {_COLUMNAS}, {cobertura} AS cobertura, {len(utiles)} AS n_terminos,
+               array_remove(ARRAY[{falta}], NULL) || %s::text[] AS ausentes
         FROM licitaciones l
         WHERE ({alguno}){_y(clausulas)}
         ORDER BY cobertura DESC, l.fecha_publicacion DESC NULLS LAST, l.id_externo
         LIMIT %s
     """
     with connect_read() as c:
-        cur = c.execute(sql, [*patrones, *patrones, *valores, limit])
+        cur = c.execute(sql, [*patrones, *ausentes, sin_buscar, *patrones, *valores, limit])
         return typed_rows(AnuncioEncontrado, rows_to_dicts(cur))
 
 
@@ -853,15 +861,17 @@ def resumen_de_coincidencias(terminos: Terminos, ambito: Ambito) -> ResumenCoinc
     """
     with connect_read() as c:
         filas = c.execute(sql, valores).fetchall()
+    # Por su rótulo: un ``UNION ALL`` sin ``ORDER BY`` no promete la fila primera.
+    _, _, total, suma_total, en_plazo, con_importe = next(f for f in filas if f[0] == "total")
     por: dict[str, list[Reparto]] = {columna: [] for columna in _REPARTOS}
-    for columna, valor, n, suma, *_ in filas[1:]:
-        por[str(columna)].append({"valor": str(valor), "n": int(n), "importe": float(suma)})
-    _, _, total, suma, en_plazo, con_importe = filas[0]
+    for columna, valor, n, suma, *_ in filas:
+        if columna != "total":
+            por[str(columna)].append({"valor": str(valor), "n": int(n), "importe": float(suma)})
     return {
         "total": int(total),
         "en_plazo": int(en_plazo),
         "con_importe": int(con_importe),
-        "importe_total": float(suma),
+        "importe_total": float(suma_total),
         "por_estado": por["estado"],
         "por_ccaa": por["ccaa"],
         "por_organo": por["organo_contratacion"],

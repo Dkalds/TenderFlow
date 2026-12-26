@@ -553,8 +553,9 @@ def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> 
     (``db.terminos_busqueda``). Buscaba la frase como subcadena, y una alerta
     creada desde una búsqueda avisaba de otra cosa: «mantenimiento sap» eran 11
     expedientes para la alerta y 522 en la lista (producción, 2026-12-26). Si
-    no queda ningún término («de la»), o la keyword trae ``\\``, ``%`` o ``_``,
-    se busca lo escrito tal cual.
+    no queda ningún término («de la»), o la keyword trae ``\\``, ``_`` o un
+    ``%`` que no es de un porcentaje entre palabras, se busca lo escrito tal
+    cual.
     """
     clauses: list[Clausula] = []
     if rule.keyword:

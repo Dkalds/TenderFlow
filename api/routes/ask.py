@@ -743,9 +743,19 @@ async def _preparar_contexto_y_eventos_ask(
     organizacion_citas: int | None,
 ) -> _ContextoPreparadoAsk:
     """Fase 1 de ``_stream_ask``: recuperación del contexto y pre-eventos SSE."""
-    # Con la búsqueda por significado se codifica la pregunta: va al pool de
-    # modelos, como en ``/search/semantic``, para no ocupar el de la BD.
-    docs, mode, declarados, recuperacion_fallida = await (run_ml if semantica else run_db)(
+    # Con la búsqueda por significado, codificar la pregunta es lo único que va
+    # al pool de modelos (dos huecos); las consultas, al de la BD, como en
+    # ``/search/semantic``.
+    if semantica and not request.expedientes():
+        from services.investigador.busqueda import codificar_pregunta
+
+        await run_ml(
+            codificar_pregunta,
+            request.question,
+            interpretar_filtros=request.interpretar,
+            omitir=request.omitir,
+        )
+    docs, mode, declarados, recuperacion_fallida = await run_db(
         _prepare_ask_context, request, semantica
     )
     datos_calculados = ""

@@ -157,6 +157,10 @@ def plegar(texto: str) -> str:
 #: para que «cuántas» y «cuantas» caigan igual.
 _NO_TERMINOS: frozenset[str] = frozenset(plegar(p) for p in FTS5_STOPWORDS | _RELLENO)
 
+#: Nombran el corpus solo si abren la frase: «contratos de SAP» busca SAP;
+#: «gestión de contratos» es un programa.
+_CORPUS: frozenset[str] = frozenset({"contratos", "concursos", "anuncios", "convocatorias"})
+
 #: Signos que rodean una palabra y no forman parte de ella. Los de dentro
 #: («S/4HANA», «ISO-27001») se conservan: el analizador de Postgres guarda
 #: «s/4hana» como un solo lexema, y partirlo en «4hana» no casa con nada.
@@ -248,13 +252,16 @@ class Terminos:
 def _palabras(texto: str) -> tuple[str, ...]:
     """Palabras significativas de ``texto``, sin repetir y en su orden."""
     vistos: dict[str, None] = {}
+    tras_termino = False
     for bruto in texto.split():
         token = bruto.strip(_BORDES).lower()
-        # Una letra suelta acota («lote B», «programación en R»); una cifra suelta
-        # suele ser de la petición («dame 5 licitaciones de…»).
-        if (len(token) < 2 and not token.isalpha()) or (len(token) == 2 and not token.isalnum()):
-            continue
-        if plegar(token) in _NO_TERMINOS:
+        # Una letra suelta acota («lote B», «programación en R»). Una cifra, solo
+        # pegada a lo que numera («lote 2»): «dame 5 licitaciones» no la busca.
+        cifra_de_nada = len(token) == 1 and token.isdigit() and not tras_termino
+        signos = len(token) <= 2 and not token.isalnum() and not token.endswith("#")
+        relleno = plegar(token) in (_NO_TERMINOS if vistos else _NO_TERMINOS | _CORPUS)
+        tras_termino = not (cifra_de_nada or signos or relleno)
+        if not tras_termino:
             continue
         vistos.setdefault(token, None)
         if len(vistos) == MAX_TERMINOS:
@@ -339,12 +346,14 @@ def casa_con_todos_sql(alias: str, terminos: Terminos) -> tuple[str, list[object
 COLUMNAS_LITERALES = ("titulo", "descripcion", "organo_contratacion", "id_externo")
 
 
-_SIGNOS_LITERALES_RE = re.compile(r"[\\%_]")
-_CIFRA_SUELTA_RE = re.compile(r"(?:^|\s)\d(?:\s|$)")
+_SIGNOS_LITERALES_RE = re.compile(r"[\\_]|(?<!\d)%|^\s*\S*%\s*$")
 
 
 def es_literal(frase: str) -> bool:
-    r"""``frase`` trae una barra, un ``%`` o un ``_``: se busca tal cual.
+    r"""``frase`` trae una barra, un ``_`` o un ``%`` suelto: se busca tal cual.
+
+    El de un porcentaje entre palabras («100% renovable») no cuenta: es texto
+    corriente. «100%» a solas sí, o casaría cualquier «100».
 
     El diccionario tira esos signos, así que por palabras ``C:\100%_x`` casaba
     con ``C:100%_x``. Quien los escribe busca una ruta, un código o una cifra.
@@ -370,8 +379,7 @@ def texto_libre_sql(alias: str, frase: str) -> tuple[str, list[object]]:
     opciones = [f"{fold_expr(prefijo + c)} LIKE %s" for c in COLUMNAS_LITERALES]
     params: list[object] = [patron] * len(COLUMNAS_LITERALES)
     terminos = terminos_de(frase)
-    # Por palabras se pierde la cifra suelta, y «lote 2» traería todos los lotes.
-    if not (terminos.vacio or es_literal(frase) or _CIFRA_SUELTA_RE.search(frase)):
+    if not (terminos.vacio or es_literal(frase)):
         condicion, valores = casa_con_todos_sql(alias, terminos)
         opciones.append(condicion)
         params += valores

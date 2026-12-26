@@ -259,6 +259,15 @@ class TestPreparar:
         assert (ambito.ccaa, ambito.provincia_del_texto) == (("Andalucía",), ("Sevilla",))
         assert consulta.ignorado_por_ambito == ()
 
+    def test_una_comunidad_de_la_barra_tambien_la_acota(self) -> None:
+        """«En Sevilla o Madrid» con las dos comunidades marcadas dejaba solo Sevilla."""
+        barra = ["Andalucía", "Madrid"]
+        consulta, ambito = preparar("sap en Sevilla o Madrid", ccaa=barra)
+
+        assert (ambito.ccaa_del_texto, ambito.provincia_del_texto) == (("Madrid",), ("Sevilla",))
+        assert consulta.ignorado_por_ambito == ()
+        assert preparar("sap en Madrid", ccaa=barra)[1].ccaa_del_texto == ("Madrid",)
+
     def test_lo_que_pisa_la_barra_se_declara(self) -> None:
         """Escribir «en Sevilla» con Madrid marcado y no ver por qué no sale nada."""
         consulta, ambito = preparar(
@@ -497,9 +506,11 @@ class TestCaminos:
         assert "literales" not in fake.nombres()
 
     def test_sin_resultados_de_texto_cae_a_subcadena(self, fake: _Repo) -> None:
-        fake.literales = [_anuncio("L", cobertura=1, n=2)]
+        fake.literales = [{**_anuncio("L", cobertura=1, n=2), "ausentes": ["ofici"]}]
 
         resultado = _buscar("scensore ofici")
+
+        assert resultado.hits[0]["terminos_ausentes"] == ["ofici"]
 
         assert resultado.fuente == FUENTE_LITERAL
         (hit,) = resultado.hits

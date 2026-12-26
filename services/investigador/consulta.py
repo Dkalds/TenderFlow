@@ -90,8 +90,16 @@ ALIAS_PROVINCIA: dict[str, str] = {
 
 #: Comunidades y provincias en una sola alternancia, para leer «en Madrid y
 #: Sevilla». Las más largas primero: «castilla y leon» antes que «leon».
+#: Nombres que también dicen otra cosa, con lo que los descarta: «la cuenca del
+#: Ebro», «Palma del Río» (Córdoba), «La Palma del Condado» (Huelva).
+_LUGAR_CON_CONTEXTO = {
+    "cuenca": r"(?<!la )cuenca(?!\s+(?:del|hidrografica))",
+    "palma": r"palma(?!\s+del\s)",
+    "la palma": r"la\ palma(?!\s+del\s)",
+}
 _LUGAR_ALT = "|".join(
-    re.escape(a) for a in sorted({**ALIAS_CCAA, **ALIAS_PROVINCIA}, key=len, reverse=True)
+    _LUGAR_CON_CONTEXTO.get(a) or re.escape(a)
+    for a in sorted({**ALIAS_CCAA, **ALIAS_PROVINCIA}, key=len, reverse=True)
 )
 _LUGAR_UNO_RE = re.compile(rf"(?<![a-z0-9])(?:{_LUGAR_ALT})(?![a-z0-9])")
 _LUGAR_RE = re.compile(
@@ -507,14 +515,16 @@ def _ventana_de_cierre(m: re.Match[str], hoy: date) -> tuple[date, date] | None:
     """``(desde, hasta)`` del horizonte de un match de :data:`_CIERRE_RE`.
 
     Un cierre que ya pasó no es lo que se busca: el suelo es siempre ``hoy``,
-    salvo que se nombre un día concreto («que cierran el 30 de noviembre»). Con
+    salvo que se nombre un año pasado («que vencen en 2025»), que se respeta. Con
     «con plazo hasta…» la fecha es el techo y el suelo vuelve a ser ``hoy``.
     Una fecha que no existe («31 de febrero») no se entiende y la frase se
     busca como texto.
     """
     ventana = _horizonte(m.groupdict(), hoy)
-    if ventana is None or ventana[1] < hoy:
+    if ventana is None:
         return None
+    if ventana[1] < hoy:
+        return ventana if m.group("solo_anio") or m.group("mes_anio") else None
     desde, hasta = ventana
     return (hoy if m.group("hasta") else max(desde, hoy)), hasta
 

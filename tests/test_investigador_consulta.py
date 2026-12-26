@@ -265,6 +265,21 @@ class TestTerminos:
         """«IA» y «BI» son tecnologías; ``extract_keywords`` las tiraba por cortas."""
         assert _i("IA y BI").terminos == ("ia", "bi")
 
+    @pytest.mark.parametrize(
+        ("frase", "terminos"),
+        [
+            ("desarrollo C#", ("desarrollo", "c#")),
+            ("suministro lote 2", ("suministro", "lote", "2")),
+            # La cifra es de la petición, no de lo que se busca.
+            ("dame 5 licitaciones de sap", ("sap",)),
+            # «Contratos» nombra el corpus si abre la frase; dentro, es el tema.
+            ("contratos de limpieza", ("limpieza",)),
+            ("software de gestión de contratos", ("software", "gestión", "contratos")),
+        ],
+    )
+    def test_que_cuenta_como_termino(self, frase: str, terminos: tuple[str, ...]) -> None:
+        assert _i(frase).terminos == terminos
+
     def test_los_signos_de_fuera_se_quitan_y_los_de_dentro_no(self) -> None:
         assert _i("¿ISO-27001, (S/4HANA)?").terminos == ("iso-27001", "s/4hana")
 
@@ -355,6 +370,32 @@ class TestProvincia:
         assert (r.provincia, r.ccaa) == (provincia, ccaa)
         assert r.terminos == ("sap",)
 
+    @pytest.mark.parametrize(
+        "frase",
+        [
+            "obras en la cuenca del Ebro",
+            "restauración en cuenca hidrográfica",
+            "limpieza en Palma del Río",
+            "limpieza en La Palma del Condado",
+        ],
+    )
+    def test_un_nombre_que_dice_otra_cosa_no_es_la_provincia(self, frase: str) -> None:
+        assert _i(frase).provincia == ()
+
+    @pytest.mark.parametrize(
+        ("frase", "provincia"),
+        [
+            ("obras en Cuenca", "Cuenca"),
+            ("obras en la provincia de Cuenca", "Cuenca"),
+            ("obras en La Palma", "La Palma"),
+            ("obras en Palma", "Mallorca"),
+        ],
+    )
+    def test_y_a_secas_si_lo_es(self, frase: str, provincia: str) -> None:
+        r = _i(frase)
+
+        assert (r.provincia, r.terminos) == ((provincia,), ("obras",))
+
 
 class TestFinDelPlazo:
     """«que cierran…»: la fecha es del fin del plazo, no de la publicación.
@@ -381,6 +422,9 @@ class TestFinDelPlazo:
             ("sap que cierran en octubre", "2026-10-09", "2026-10-31"),
             ("sap que vencen en 2027", "2027-01-01", "2027-12-31"),
             ("sap que vencen este año", "2026-10-09", "2026-12-31"),
+            # Un año pasado dicho a propósito: se respeta como cierre, no pasa a
+            # ser la fecha de publicación.
+            ("sap que vencen en 2025", "2025-01-01", "2025-12-31"),
         ],
     )
     def test_ventanas(self, frase: str, desde: str, hasta: str) -> None:
