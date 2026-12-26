@@ -147,7 +147,7 @@ class TestUpsertWithHistory:
     def test_insert_new_no_history(self, tmp_db):
         db_mod, _ = tmp_db
         result = db_mod.upsert_licitaciones_with_history([_make_lic("NEW-001")], source="test")
-        assert result.nuevas == 1
+        assert len(result.inserted) == 1
         assert result.modified == []
         assert result.unchanged == []
         history = _historial("NEW-001")

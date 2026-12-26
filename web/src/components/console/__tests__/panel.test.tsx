@@ -213,17 +213,6 @@ describe("StatCell", () => {
     expect(screen.queryByTestId("barra")).not.toBeInTheDocument();
   });
 
-  it("sólo es botón cuando filtra: si no, es un div", () => {
-    const onClick = vi.fn();
-    const { rerender } = render(<StatCell label="CCAA" value="Madrid" onClick={onClick} />);
-    const boton = screen.getByRole("button");
-    fireEvent.click(boton);
-    expect(onClick).toHaveBeenCalledTimes(1);
-
-    rerender(<StatCell label="CCAA" value="Madrid" />);
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  });
-
   it("la cifra va a 20 px en sans y el rótulo en frase a 11 px", () => {
     render(<StatCell label="Importe total" value="1.234 €" />);
     const cifra = screen.getByText("1.234 €");
@@ -240,8 +229,8 @@ describe("StatCell", () => {
   });
 
   it("con href es un enlace que responde al pulsar", () => {
-    render(<StatCell label="Vencen 48 h" value="3" href="/mi-pipeline" aria-label="Vencen 48 h: ver detalle" />);
-    const enlace = screen.getByRole("link", { name: "Vencen 48 h: ver detalle" });
+    render(<StatCell label="Vencen 48 h" value="3" href="/mi-pipeline" />);
+    const enlace = screen.getByRole("link", { name: /Vencen 48 h/ });
     expect(enlace).toHaveAttribute("href", "/mi-pipeline");
     // Tinte /5 al pasar y /10 al pulsar, mezclados con la tarjeta.
     expect(enlace.className).toMatch(/hover:bg-\[color-mix\(in_oklab,hsl\(var\(--primary\)\)_5%/);

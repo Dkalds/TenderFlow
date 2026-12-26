@@ -1,74 +1,12 @@
-"""Tests para Phase 5+6: monorepo __init__ exports, XFF hardening, OTEL run_db."""
+"""Tests para Phase 5+6: db __init__ exports, XFF hardening, OTEL run_db."""
 
 from __future__ import annotations
 
-from types import ModuleType
 from unittest.mock import MagicMock, patch
 
 import anyio
 
-# ─── Phase 5: shared + db __init__ re-exports ────────────────────────────────
-
-
-class TestSharedReexports:
-    def test_nuts_to_ccaa_importable_from_shared(self):
-        from shared import nuts_to_ccaa
-
-        assert callable(nuts_to_ccaa)
-
-    def test_get_cache_importable_from_shared(self):
-        from shared import get_cache
-
-        assert callable(get_cache)
-
-    def test_dto_importable_from_shared(self):
-        # `LicitacionSummary` y `KpiSnapshotDTO` se re-exportaban aquí hasta
-        # 2026-09-03; se borraron de `shared/dto.py` con las clases muertas.
-        from shared import PaginatedResponse, WatchlistEntry
-
-        assert PaginatedResponse is not None
-        assert WatchlistEntry is not None
-
-    def test_all_exports_listed(self):
-        """`__all__` y lo que el módulo re-exporta tienen que coincidir exactamente.
-
-        Antes esto era `len(__all__) >= 10`, que no medía el invariante sino el
-        tamaño del módulo: al borrarse de `shared/dto.py` las clases muertas el
-        2026-09-03 el conteo bajó a 9 y el test se puso rojo sin que nada
-        estuviera mal. Bajar el umbral a 9 solo aplazaría la misma falsa alarma
-        hasta el siguiente borrado.
-
-        Lo que de verdad hay que proteger son las dos direcciones del re-export:
-        un nombre en `__all__` que ya no exista revienta en `from shared import
-        *`, y un re-export ausente de `__all__` es API pública por accidente,
-        sin declarar.
-        """
-        import shared
-
-        assert hasattr(shared, "__all__")
-        for name in shared.__all__:
-            assert hasattr(shared, name), f"`shared.__all__` nombra `{name}`, que no existe"
-
-        # Lo re-exportado = lo público del namespace, descontando los submódulos
-        # que `from shared.x import y` deja colgados (`shared.dto`, `shared.geo`…)
-        # y el `annotations` de `from __future__`.
-        reexportado = {
-            name
-            for name, obj in vars(shared).items()
-            if not name.startswith("_")
-            and not isinstance(obj, ModuleType)
-            and name != "annotations"
-        }
-        assert reexportado == set(shared.__all__), (
-            "`__all__` no describe lo que `shared` re-exporta: "
-            f"sobra {sorted(set(shared.__all__) - reexportado)}, "
-            f"falta {sorted(reexportado - set(shared.__all__))}"
-        )
-
-    def test_json_dict_importable(self):
-        from shared import JsonDict
-
-        assert JsonDict is not None
+# ─── Phase 5: db __init__ re-exports ─────────────────────────────────────────
 
 
 class TestDbReexports:
@@ -275,18 +213,6 @@ class TestRunDbOtelSpans:
 
 class TestErrorFilterExporter:
     """Unit tests for the _ErrorFilterExporter used in configure_tracing."""
-
-    def _make_span(self, status_code_is_error: bool):
-        span = MagicMock()
-        status = MagicMock()
-        try:
-            from opentelemetry.trace import StatusCode
-
-            status.status_code = StatusCode.ERROR if status_code_is_error else StatusCode.OK
-        except ImportError:
-            status.status_code = "ERROR" if status_code_is_error else "OK"
-        span.status = status
-        return span
 
     def test_tracing_module_imports_cleanly(self):
         """observability.tracing must import without errors."""

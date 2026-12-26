@@ -242,7 +242,7 @@ tener exactamente un `@` con algo a cada lado (`oauth_email_parts`, en
 `shared/auth_core.py`); lo que no la tiene se deniega en la lista estática, en
 `access_grants` y al leer el token, sin mirar «lo que va tras el último `@`».
 Y el dominio de un proveedor de correo público (`gmail.com`, `outlook.com`…;
-lista en `services/access_grants.py`) no se puede conceder como dominio: el
+lista en `shared/concesiones_acceso.py`) no se puede conceder como dominio: el
 formulario de solicitud es público, y un clic sobre una solicitud enviada desde
 Gmail dejaría entrar a cualquier cuenta de Gmail. Esas solicitudes se conceden
 por email.

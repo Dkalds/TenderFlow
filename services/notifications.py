@@ -22,13 +22,10 @@ from __future__ import annotations
 from typing import Literal
 
 # ADR-024: la ruta de notificaciones llama directamente a ``db.notifications``
-# para CRUD simple. Estos tres re-exports se conservan mientras queden
-# llamadores/tests que los importen desde aquí (``services/gdpr.py`` y tests de
-# integración).
+# para CRUD simple. ``get_user_alerts`` se conserva mientras lo importen desde
+# aquí ``services/gdpr.py`` y tests de integración.
 from db.notifications import alertas_de_usuario as get_user_alerts
-from db.notifications import contar_alertas_sin_leer as get_alerts_unread_count
 from db.notifications import leer_modo_email as _leer_modo_email
-from db.notifications import marcar_alertas_leidas as mark_alerts_read
 from observability.logging import get_logger
 from shared.events import CATALOGO
 
@@ -42,9 +39,7 @@ ModoEmail = Literal["immediate", "daily", "off"]
 
 __all__ = [
     "ModoEmail",
-    "get_alerts_unread_count",
     "get_user_alerts",
-    "mark_alerts_read",
     "modo_email_de",
 ]
 

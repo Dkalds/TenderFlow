@@ -21,10 +21,6 @@ from db.repositories.pursuits import (
     _IMPORTE_DEL_PURSUIT_SQL,
     _LOTE_DEL_PURSUIT_JOIN,
 )
-from observability.logging import get_logger
-
-log = get_logger(__name__)
-
 
 # Formas de las filas, con los tipos de columna del esquema (`vence`,
 # `created_at` y `updated_at` son texto ISO). Las cubren los tests de

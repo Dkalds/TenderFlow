@@ -25,7 +25,6 @@ from db.repositories.base import loose_distinct_strings, rows_to_dicts, typed_ro
 from db.repositories.licitaciones.busqueda import BusquedaMixin
 from db.repositories.licitaciones.export import ExportMixin
 from db.repositories.licitaciones.filas import (
-    CandidatoEtiquetadoRow,
     DriftRow,
     ExportPdfRow,
     HistorialRow,
@@ -38,8 +37,6 @@ from db.repositories.licitaciones.filas import (
 from db.repositories.licitaciones.filtros import (
     _PROXIMAS_COLS,
     _SUMMARY_COLS,
-    OBJETO_ETIQUETA_EXPEDIENTE,
-    SORTS_CURSOR,
     _any_of,
 )
 from db.repositories.licitaciones.listado import ListadoMixin
@@ -49,10 +46,7 @@ from db.sql_fragments import fechas_ts_lectura_activa, instante_sql
 from shared.estados import abierta_core
 
 __all__ = [
-    "OBJETO_ETIQUETA_EXPEDIENTE",
     "PREFIJO_REPORTE",
-    "SORTS_CURSOR",
-    "CandidatoEtiquetadoRow",
     "DriftRow",
     "ExportPdfRow",
     "HistorialRow",

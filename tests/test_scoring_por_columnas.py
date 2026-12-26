@@ -46,7 +46,6 @@ from services.analytics.scoring import (
     ScoringResult,
     ScoringSignalsHealth,
     _band,
-    _cpv4,
     _ScoringContext,
     tasa_anulacion,
 )
@@ -58,6 +57,7 @@ from services.analytics.scoring_signals import (
     ImportePercentiles,
     MargenStats,
 )
+from shared.cpv import cpv4 as _cpv4
 
 # Las fechas sintéticas mezclan formatos a propósito (offsets distintos, basura)
 # y pandas avisa de que las parsea una a una. Es el mismo `to_datetime` para el
@@ -1269,9 +1269,9 @@ def test_acotar_01_es_max_min_de_python():
 _PORTFOLIOS = {
     "keywords": build_portfolio(keywords=["erp", "soporte", "mantenimiento", "sap"]),
     "cpvs": build_portfolio(cpvs=["72260000", "48000000"]),
-    "contratos": build_portfolio(contracts=["Ayuntamiento · SAP · EXP-1"]),
-    "todo": build_portfolio(
-        keywords=["erp", "gestión económica"], cpvs=["72000000"], contracts=["Soporte ERP"]
+    "contratos": AffinityPortfolio(contracts=("Ayuntamiento · SAP · EXP-1",)),
+    "todo": AffinityPortfolio(
+        keywords=("erp", "gestión económica"), cpvs=("72000000",), contracts=("Soporte ERP",)
     ),
 }
 

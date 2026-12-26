@@ -52,14 +52,6 @@ class TestReglaPesada:
         assert una is not None and otra is not None
         assert una[0] == otra[0]
 
-    def test_el_limite_efectivo_sigue_siendo_el_de_antes(self) -> None:
-        """`_effective_max_calls` no cambia de contrato: lo usan otros tres
-        ficheros de test."""
-        from api.middleware import _effective_max_calls
-
-        assert _effective_max_calls("/api/v1/exports/download", 120) == 10
-        assert _effective_max_calls("/api/v1/licitaciones", 120) == 120
-
 
 class TestCuboSeparado:
     """El comportamiento que el E2E de exportación necesita."""

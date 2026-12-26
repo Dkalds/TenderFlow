@@ -38,8 +38,6 @@ import { apiGet, apiMutate } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { followKeys } from "@/lib/query-keys";
 
-export { followKeys } from "@/lib/query-keys";
-
 /** Enumeración cerrada de ADR-031 §A; la base la valida con un `CHECK`. */
 export type TargetType = "licitacion" | "lote" | "empresa" | "organo" | "cpv";
 

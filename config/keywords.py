@@ -1,7 +1,5 @@
 """Keywords por tecnología para filtrar licitaciones del sector público.
 
-Consumidores: ``scraper.filters``, ``scheduler.concept_drift``.
-
 Dos tipos de etiqueta (2026-09-14, plan de arquitectura v2, «no salir de TI»)
 -----------------------------------------------------------------------------
 * **Fabricante** (``SAP``, ``SALESFORCE``, …): la taxonomía histórica. Cada

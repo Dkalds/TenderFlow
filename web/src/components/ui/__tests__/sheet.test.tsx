@@ -1,44 +1,34 @@
 import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import {
-  Sheet,
-  SheetTrigger,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-  SheetClose,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 
 describe("Sheet", () => {
-  it("is closed by default and opens via the trigger (uncontrolled)", () => {
-    render(
-      <Sheet>
-        <SheetTrigger>Abrir</SheetTrigger>
+  it("is closed by default and shows its content when opened", () => {
+    const hoja = (open?: boolean) => (
+      <Sheet open={open}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle>Título</SheetTitle>
             <SheetDescription>Descripción</SheetDescription>
           </SheetHeader>
         </SheetContent>
-      </Sheet>,
+      </Sheet>
     );
+    const { rerender } = render(hoja());
     expect(screen.queryByText("Título")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText("Abrir"));
+    rerender(hoja(true));
     expect(screen.getByText("Título")).toBeInTheDocument();
     expect(screen.getByText("Descripción")).toBeInTheDocument();
   });
 
   it("renders an overlay backdrop while open", () => {
     render(
-      <Sheet>
-        <SheetTrigger>Abrir</SheetTrigger>
+      <Sheet defaultOpen>
         <SheetContent>
           <SheetTitle>Panel</SheetTitle>
         </SheetContent>
       </Sheet>,
     );
-    fireEvent.click(screen.getByText("Abrir"));
     // Radix's Dialog.Overlay renders without an ARIA role (it's a purely
     // visual backdrop); select it by its distinguishing class instead of
     // `[role="presentation"]` used by the previous hand-rolled overlay.
@@ -48,14 +38,12 @@ describe("Sheet", () => {
 
   it("closes on Escape (Radix's built-in dismiss behavior)", () => {
     render(
-      <Sheet>
-        <SheetTrigger>Abrir</SheetTrigger>
+      <Sheet defaultOpen>
         <SheetContent>
           <SheetTitle>Panel</SheetTitle>
         </SheetContent>
       </Sheet>,
     );
-    fireEvent.click(screen.getByText("Abrir"));
     expect(screen.getByText("Panel")).toBeInTheDocument();
     // Real pointer-outside-click dismissal relies on Radix's DismissableLayer
     // capturing a native pointerdown on `document`, which jsdom + fireEvent's
@@ -70,7 +58,6 @@ describe("Sheet", () => {
       <Sheet open={true} onOpenChange={() => {}}>
         <SheetContent side="left">
           <SheetTitle>Controlado</SheetTitle>
-          <SheetClose>Cerrar</SheetClose>
         </SheetContent>
       </Sheet>,
     );

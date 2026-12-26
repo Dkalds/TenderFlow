@@ -211,12 +211,6 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
     expect(mockSend).toHaveBeenCalledWith("otra investigación", { idsExternos: [] });
   });
 
-  it("abierto para resumir, resume el expediente", () => {
-    render(<AsistentePanel />);
-    act(() => useAsistente.getState().abrir({ contexto: { expedientes: [EXPEDIENTE], origen: "ficha" }, resumir: true }));
-    expect(mockResumir).toHaveBeenCalledWith({ idExterno: "EXP-1", titulo: EXPEDIENTE.titulo, model: undefined });
-  });
-
   it("sin pedido no pregunta nada al abrirse", () => {
     render(<AsistentePanel />);
     expect(mockSend).not.toHaveBeenCalled();
@@ -422,7 +416,7 @@ describe("BarraAsistente", () => {
     const estado = useAsistente.getState();
     expect(estado.abierto).toBe(true);
     expect(estado.contexto.expedientes).toEqual([]);
-    expect(estado.pedido).toMatchObject({ tipo: "pregunta", texto: "¿Cuántas licitaciones hay?" });
+    expect(estado.pedido).toMatchObject({ texto: "¿Cuántas licitaciones hay?" });
   });
 
   it("vacía no abre nada", () => {

@@ -100,14 +100,14 @@ def test_bloque_checklist_nombra_la_plataforma_de_las_condiciones():
 def test_bloque_checklist_sin_requisitos_se_omite_con_nota():
     bloque = _bloque_checklist(_checklist(total_requisitos=0, familias=[]))
 
-    assert bloque.vacio
+    assert not bloque.filas
     assert "requisitos" in bloque.nota_vacio
 
 
 def test_bloque_historial_sin_nif_lo_dice():
     bloque = _bloque_historial(HistorialPropio(licitacion_id="EXP-1", identidad_conocida=False))
 
-    assert bloque.vacio
+    assert not bloque.filas
     assert "NIF" in bloque.nota_vacio
 
 

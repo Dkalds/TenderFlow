@@ -421,17 +421,16 @@ def log_access(
     *,
     auth_method: str,
     user_id: int | None = None,
-    email: str | None = None,
 ) -> None:
-    """Registra un inicio de sesión en ``access_log``."""
+    """Registra un inicio de sesión en ``access_log``.
+
+    La columna ``email`` no se rellena: ese dato personal ya está en ``users``
+    y ``user_id`` basta para reconstruir los accesos.
+    """
     with connect() as c:
         c.execute(
-            "INSERT INTO access_log (user_id, email, auth_method, logged_in_at) "
-            "VALUES (%s, %s, %s, %s)",
-            # Keep the API-compatible ``email`` argument out of new audit data:
-            # the users table already owns that PII and ``user_id`` is enough to
-            # reconstruct an authorized user's access history.
-            (user_id, None, auth_method, now_utc_iso()),
+            "INSERT INTO access_log (user_id, auth_method, logged_in_at) VALUES (%s, %s, %s)",
+            (user_id, auth_method, now_utc_iso()),
         )
 
 

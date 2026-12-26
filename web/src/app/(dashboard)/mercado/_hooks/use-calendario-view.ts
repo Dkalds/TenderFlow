@@ -47,7 +47,6 @@ export interface DayValue {
 }
 
 export interface DayCell {
-  date: Date;
   count: number;
   dateStr: string;
   esHoy: boolean;
@@ -56,7 +55,6 @@ export interface DayCell {
 }
 
 export interface CalendarWeek {
-  weekStart: Date;
   /** Siete posiciones Lun→Dom; `null` en los días que caen fuera del año. */
   days: (DayCell | null)[];
 }
@@ -132,7 +130,6 @@ export function buildCalendarGrid(
 
   while (current <= endDate) {
     const week: (DayCell | null)[] = [];
-    const weekStart = new Date(current);
     for (let d = 0; d < 7; d++) {
       const dayDate = new Date(current.getFullYear(), current.getMonth(), current.getDate() + d);
       if (dayDate.getFullYear() !== year) {
@@ -141,7 +138,6 @@ export function buildCalendarGrid(
       }
       const key = isoLocal(dayDate);
       week.push({
-        date: dayDate,
         count: days.get(key)?.count ?? 0,
         dateStr: key,
         esHoy: key === hoy,
@@ -152,7 +148,7 @@ export function buildCalendarGrid(
         months.push({ label: MONTH_NAMES[dayDate.getMonth()], weekIdx: weeks.length });
       }
     }
-    weeks.push({ weekStart, days: week });
+    weeks.push({ days: week });
     current.setDate(current.getDate() + 7);
   }
   return { weeks, months };

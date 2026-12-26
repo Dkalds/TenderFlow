@@ -49,13 +49,7 @@ from config.settings_bd import (
     database_admin_url,
 )
 from config.settings_cola import (
-    EVENT_DISPATCH_MAX_AGE_HOURS_DEFAULT,
-    JOBS_BACKOFF_BASE_SEGUNDOS_DEFAULT,
-    JOBS_CONSUMIDORES_DEFAULT,
-    JOBS_EXPORT_UMBRAL_FILAS_DEFAULT,
     JOBS_LOCK_TTL_SEGUNDOS_DEFAULT,
-    JOBS_MAX_INTENTOS_DEFAULT,
-    JOBS_WORKER_POLL_SEGUNDOS_DEFAULT,
     event_dispatch_enabled,
     event_dispatch_max_age_hours,
     jobs_backoff_base_segundos,
@@ -87,13 +81,7 @@ from config.settings_retencion import RetencionSettings
 from config.settings_scraper import ScraperSettings
 
 __all__ = [
-    "EVENT_DISPATCH_MAX_AGE_HOURS_DEFAULT",
-    "JOBS_BACKOFF_BASE_SEGUNDOS_DEFAULT",
-    "JOBS_CONSUMIDORES_DEFAULT",
-    "JOBS_EXPORT_UMBRAL_FILAS_DEFAULT",
     "JOBS_LOCK_TTL_SEGUNDOS_DEFAULT",
-    "JOBS_MAX_INTENTOS_DEFAULT",
-    "JOBS_WORKER_POLL_SEGUNDOS_DEFAULT",
     "LONGITUD_MINIMA_CLAVE",
     "_ADMIN_DB_URL_ENV",
     "_PERFILES_CON_CREDENCIAL_ADMIN",

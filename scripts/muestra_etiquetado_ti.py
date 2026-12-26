@@ -58,9 +58,6 @@ SEMILLA_POR_DEFECTO = "etiquetado-ti-2026-10-23"
 #: tres años») para que la muestra no cambie al cambiar de año.
 ANIO_DESDE_POR_DEFECTO = 2023
 
-#: Campos que rellena quien etiqueta. Se escriben vacíos.
-CAMPOS_ETIQUETA = ("es_ti", "tecnologia", "tecnologias_secundarias", "nota", "etiquetado_por")
-
 _CABECERA = """# Muestra estratificada para etiquetar «¿es TI?» a mano (plan 3.2).
 # NO es el golden: no lleva etiquetas. Rellena `es_ti` (true/false) y, si es
 # TI, `tecnologia` (y `tecnologias_secundarias` si aplica) siguiendo

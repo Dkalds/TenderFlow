@@ -145,10 +145,6 @@ class TestEstadoDelKit:
         assert kit.items[0].listo is False
         assert kit.items[0].marcado_por is None
 
-    def test_el_contador_de_listos(self) -> None:
-        kit = construir_kit("EXP-1", [_doc("A"), _doc("B")])
-        assert kit.listos == 0
-
     def test_subsanable_viaja_cuando_el_pliego_lo_dice(self) -> None:
         kit = construir_kit("EXP-1", [_doc("DEUC", "sobre_a", subsanable=True)])
         assert kit.items[0].subsanable is True

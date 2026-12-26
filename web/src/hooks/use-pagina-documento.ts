@@ -6,8 +6,6 @@ import type { PaginaDocumento } from "@/lib/api-types";
 import { paginaKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-export type { PaginaDocumento };
-
 export interface PaginaSolicitada {
   documentoId: number;
   pagina: number;

@@ -26,8 +26,6 @@ import { formatCompactCurrency, formatCurrency, formatNumber, formatPercent } fr
 
 /* ── Mapa de competidores ──────────────────────────────────────── */
 
-export { ALTO_MAPA_COMPETIDORES };
-
 export type LenteMapa = "precio" | "clientes";
 
 export interface PuntoMapaCompetidor {

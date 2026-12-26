@@ -8,19 +8,6 @@ from unittest.mock import patch
 import pytest
 
 # ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def reload_signing():
-    """Recarga el módulo y limpia lru_cache."""
-    from shared import signing
-
-    signing.reload_keys()
-    return signing
-
-
-# ---------------------------------------------------------------------------
 # sign / verify básico
 # ---------------------------------------------------------------------------
 
@@ -147,22 +134,6 @@ def test_reload_keys_clears_cache():
     second = _load_keys()
     # Debe producir el mismo resultado (mismo entorno), pero limpiar cache
     assert first[1] == second[1]
-
-
-def test_active_kid_returns_string():
-    from shared.signing import active_kid, reload_keys
-
-    reload_keys()
-    kid = active_kid()
-    assert isinstance(kid, str)
-    assert len(kid) > 0
-
-
-def test_known_kids_includes_active():
-    from shared.signing import active_kid, known_kids, reload_keys
-
-    reload_keys()
-    assert active_kid() in known_kids()
 
 
 # ---------------------------------------------------------------------------

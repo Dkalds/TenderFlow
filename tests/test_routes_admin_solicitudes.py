@@ -266,7 +266,7 @@ class TestCambiarEstado:
 
     def test_conceder_el_dominio_de_un_correo_publico_es_422(self, client):
         """La regla de verdad, lanzada donde la lanza la BD: antes de escribir."""
-        from services.access_grants import validar_concesion
+        from shared.concesiones_acceso import validar_concesion
 
         def _rechaza(_solicitud_id, kind, *, granted_by):
             validar_concesion(kind, "gmail.com")

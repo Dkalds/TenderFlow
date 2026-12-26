@@ -239,7 +239,7 @@ psql "$DATABASE_ADMIN_URL" -c "SET ROLE anon; SELECT count(*) FROM pursuits;"
 psql "$DATABASE_URL_APP" -c "BEGIN; SET LOCAL app.organization_id = '<id>';
   SELECT organization_id, count(*) FROM pursuits GROUP BY 1; ROLLBACK;"
 #     esperado: solo la fila de <id> (y las de organization_id NULL, si quedan
-#     legadas sin adjudicar — ver db/tenancy_backfill.py)
+#     legadas sin adjudicar — ver OrganizationRepository.scope_coverage)
 ```
 
 **Consecuencia, escrita para que no se pierda.** El criterio de O0.4 —cero

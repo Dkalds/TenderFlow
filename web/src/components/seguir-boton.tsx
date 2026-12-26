@@ -40,7 +40,7 @@ import { cn } from "@/lib/utils";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import type { FollowKind, TargetType } from "@/hooks/use-follows";
 
-export type IconoSeguir = "campana" | "estrella" | "ojo" | "ninguno";
+export type IconoSeguir = "campana" | "estrella" | "ojo";
 
 /**
  * Atributos de `<button>` que el control acepta de fuera. Existen para que
@@ -104,7 +104,6 @@ function Icono({
   enVuelo: boolean;
   className?: string;
 }) {
-  if (icono === "ninguno") return null;
   if (enVuelo) {
     return <Loader2 className={cn("h-3.5 w-3.5 animate-spin", className)} aria-hidden="true" />;
   }

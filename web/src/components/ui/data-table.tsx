@@ -10,7 +10,6 @@ import {
   tableFeatures,
   useTable,
   type ColumnDef,
-  type Row,
   type RowData,
   type SortingState,
 } from "@tanstack/react-table";
@@ -31,7 +30,7 @@ import { useAnnounceOnChange } from "@/components/live-region";
  *
  * En v8 cada feature venía incluida de serie; v9 obliga a registrarlas y a
  * declarar el row model de cada una en su slot. El tipo `DataTableFeatures`
- * (abajo) se exporta porque `ColumnDef` y `Row` llevan `TFeatures` como primer
+ * (abajo) se exporta porque `ColumnDef` lleva `TFeatures` como primer
  * parámetro.
  */
 const dataTableFeatures = tableFeatures({
@@ -58,8 +57,6 @@ interface DataTableProps<TData extends RowData, TValue> {
   data: TData[];
   initialSorting?: SortingState;
   emptyMessage?: string;
-  getRowClassName?: (row: Row<DataTableFeatures, TData>) => string | undefined;
-  className?: string;
   /**
    * Cómo nombrar las filas al anunciar el recuento ("licitaciones", "empresas").
    * Con `null` la tabla no anuncia: útil cuando la página ya anuncia su propio
@@ -73,8 +70,6 @@ export function DataTable<TData extends RowData, TValue>({
   data,
   initialSorting = [],
   emptyMessage = "Sin datos disponibles",
-  getRowClassName,
-  className,
   rowNoun = "resultados",
 }: DataTableProps<TData, TValue>) {
   const [sorting, setSorting] = React.useState<SortingState>(initialSorting);
@@ -103,7 +98,7 @@ export function DataTable<TData extends RowData, TValue>({
   });
 
   return (
-    <div className={cn(className)}>
+    <div>
       <Table>
         <TableHeader>
           {table.getHeaderGroups().map((headerGroup) => (
@@ -154,7 +149,7 @@ export function DataTable<TData extends RowData, TValue>({
         <TableBody>
           {table.getRowModel().rows.length > 0 ? (
             table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} className={getRowClassName?.(row)}>
+              <TableRow key={row.id}>
                 {row.getVisibleCells().map((cell) => (
                   <TableCell key={cell.id}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}

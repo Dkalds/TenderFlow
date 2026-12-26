@@ -1317,14 +1317,6 @@ class UpsertResult:
     modified: list[str]
     unchanged: list[str]
 
-    @property
-    def nuevas(self) -> int:
-        return len(self.inserted)
-
-    @property
-    def actualizadas(self) -> int:
-        return len(self.modified) + len(self.unchanged)
-
     def merge(self, other: UpsertResult) -> None:
         """Acumula resultados de otro UpsertResult en este."""
         self.inserted.extend(other.inserted)

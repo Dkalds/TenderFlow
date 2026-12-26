@@ -18,14 +18,11 @@ from db.audit import registrar_evento
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.documentos import _texto_para_postgres, _to_pg_vector_literal
-from observability.logging import get_logger
 from shared.audit_events import PURSUIT_ATTACHMENT_INDEXING_CHANGED
 from shared.types import JsonDict
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
-
-log = get_logger(__name__)
 
 _SELECT = (
     "SELECT a.id, a.pursuit_id, a.organization_id, a.blob_key, a.filename, "

@@ -54,7 +54,6 @@ vi.mock("@/hooks/use-radar", () => ({
     return {
       items: enabled ? estado.items.filter((t) => ids.includes(t.id_externo)) : [],
       isLoading: false,
-      truncadas: 0,
     };
   },
   useRadarFollowedTenders: (ids: string[], enabled: boolean) => ({
@@ -62,7 +61,6 @@ vi.mock("@/hooks/use-radar", () => ({
       ? [...estado.items, ...estado.fueraDelRanking].filter((t) => ids.includes(t.id_externo))
       : [],
     isLoading: false,
-    truncadas: 0,
   }),
   useDismissRadarTender: () => ({ mutate: dismissMutate }),
   useRestoreRadarTender: () => ({ mutate: restoreMutate }),
@@ -215,7 +213,7 @@ describe("useRadarConsola", () => {
     expect(result.current.active?.id_externo).toBe("A");
 
     act(() => result.current.setSegment("siguiendo"));
-    expect(result.current.selected).toBe(0);
+    expect(result.current.activeIndex).toBe(0);
     expect(result.current.rows.map((r) => r.id_externo)).toEqual(["C"]);
 
     act(() => result.current.setSelected(7));

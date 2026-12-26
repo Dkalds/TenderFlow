@@ -31,12 +31,9 @@ export function useDataFreshness() {
   const lastExtraction = query.data?.last_extraction ?? null;
 
   return {
-    /** Instante ISO del último sellado de dato, o `null` si aún no se sabe. */
-    lastExtraction,
     /** "hace 3 horas", "ayer", … o `null` mientras no haya dato. */
     relative: lastExtraction ? formatRelativeTime(lastExtraction) : null,
     /** Fuentes que han dejado de publicar: `relative` no las delata, es el máximo de todas. */
     fuentesParadas: query.data?.fuentes_paradas ?? [],
-    isLoading: query.isLoading,
   };
 }

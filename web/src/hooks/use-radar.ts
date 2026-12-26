@@ -144,7 +144,6 @@ function useScoringPorIds(segmento: SegmentoPorIds, ids: readonly string[], enab
   return {
     items: (query.data?.opportunities ?? []).filter((t) => vigentes.has(t.id_externo)) as RadarTender[],
     isLoading: query.isPending && enabled && visibles.length > 0,
-    truncadas: Math.max(0, ids.length - visibles.length),
   };
 }
 

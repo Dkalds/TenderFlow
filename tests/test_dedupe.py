@@ -68,7 +68,7 @@ def test_match_key():
 
 def test_detect_marca_duplicado_exacto_y_excluye_en_analytics(db):
     from db.database import connect
-    from services.competitive.mercado import cuota_mercado
+    from db.repositories.mercado import cuota_mercado
 
     with connect() as c:
         _insert_lic(

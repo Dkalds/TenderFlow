@@ -283,26 +283,13 @@ class OrganizationRepository:
             rows = typed_rows(OrganizacionConRol, rows_to_dicts(cur))
         return rows[0] if rows else None
 
-    def list_for_user(self, user_id: int) -> list[OrganizacionConRol]:
-        with connect_read() as conn:
-            cur = conn.execute(
-                "SELECT o.id, o.name, o.is_personal, m.role, o.created_at "
-                "FROM organization_memberships m "
-                "JOIN organizations o ON o.id = m.organization_id "
-                "WHERE m.user_id = %s AND m.status = 'active' "
-                "ORDER BY o.is_personal DESC, o.name, o.id",
-                (user_id,),
-            )
-            return typed_rows(OrganizacionConRol, rows_to_dicts(cur))
-
     def list_for_user_con_personal(self, user_id: int) -> tuple[list[OrganizacionConRol], bool]:
-        """:meth:`list_for_user` y, en la misma consulta, si su personal ya está lista.
+        """Sus organizaciones con membresía activa y si su personal ya está lista.
 
         El segundo valor es ``True`` si entre las filas está la organización
         personal **del propio usuario** (``personal_owner_user_id``), no solo
         una con ``is_personal``: nada impide que alguien sea miembro de la
-        personal de otro. Las filas salen con las mismas columnas y el mismo
-        orden que ``list_for_user``.
+        personal de otro.
         """
         with connect_read() as conn:
             cur = conn.execute(
@@ -328,7 +315,7 @@ class OrganizationRepository:
     def get_by_id(self, organization_id: int) -> Organizacion | None:
         """La organización, sin pasar por la membresía de nadie.
 
-        Las lecturas existentes (`get_for_user`, `list_for_user`) resuelven
+        `get_for_user` y `list_for_user_con_personal` resuelven
         además el rol de quien pregunta, que es lo correcto para una petición
         HTTP. Los informes programados los genera el scheduler, donde no hay
         quien pregunte: sólo hace falta el nombre para el asunto del correo.

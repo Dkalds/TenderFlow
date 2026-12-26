@@ -148,12 +148,10 @@ describe("useChat", () => {
     ]);
   });
 
-  it("passes idExterno, model and topK to streamAsk", async () => {
+  it("passes model and topK to streamAsk", async () => {
     mockStreamAsk.mockResolvedValue(makeResult({ answer: "ok" }));
 
-    const { result } = renderHook(() => useChat({ idExterno: "EXP-1" }), {
-      wrapper: createWrapper(),
-    });
+    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
 
     await act(async () => {
       await result.current.send("pregunta", { model: "gpt-4o", topK: 5 });
@@ -162,19 +160,18 @@ describe("useChat", () => {
     expect(mockStreamAsk).toHaveBeenCalledWith(
       expect.objectContaining({
         question: "pregunta",
-        idExterno: "EXP-1",
         model: "gpt-4o",
         topK: 5,
       }),
     );
   });
 
-  it("los expedientes de una pregunta mandan sobre los del hook, y quedan en el turno", async () => {
+  it("los expedientes de una pregunta viajan con ella y quedan en el turno", async () => {
     // El Investigador elige el alcance en cada pregunta: lo marcado en la
     // lista, o nada. El turno recuerda lo que se pidió para que el hilo pueda
     // avisar si la respuesta salió de otro sitio.
     mockStreamAsk.mockResolvedValue(makeResult({ answer: "ok" }));
-    const { result } = renderHook(() => useChat({ idsExternos: ["DEL-HOOK"] }), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
 
     await act(async () => {
       await result.current.send("compara", { idsExternos: ["A", "B"] });
@@ -184,27 +181,15 @@ describe("useChat", () => {
     expect(result.current.messages[1].expedientesPedidos).toEqual(["A", "B"]);
   });
 
-  it("una lista vacía es «sobre todo», no «los del hook»", async () => {
+  it("una lista vacía es «sobre todo», y el turno no espera ningún expediente", async () => {
     mockStreamAsk.mockResolvedValue(makeResult({ answer: "ok" }));
-    const { result } = renderHook(() => useChat({ idsExternos: ["DEL-HOOK"] }), { wrapper: createWrapper() });
+    const { result } = renderHook(() => useChat(), { wrapper: createWrapper() });
 
     await act(async () => {
       await result.current.send("¿qué hay?", { idsExternos: [] });
     });
 
     expect(mockStreamAsk).toHaveBeenLastCalledWith(expect.objectContaining({ idsExternos: [] }));
-    expect(result.current.messages[1].expedientesPedidos).toBeUndefined();
-  });
-
-  it("sin alcance por pregunta siguen valiendo los del hook, y el turno no los repite", async () => {
-    mockStreamAsk.mockResolvedValue(makeResult({ answer: "ok" }));
-    const { result } = renderHook(() => useChat({ idsExternos: ["DEL-HOOK"] }), { wrapper: createWrapper() });
-
-    await act(async () => {
-      await result.current.send("pregunta");
-    });
-
-    expect(mockStreamAsk).toHaveBeenLastCalledWith(expect.objectContaining({ idsExternos: ["DEL-HOOK"] }));
     expect(result.current.messages[1].expedientesPedidos).toBeUndefined();
   });
 
@@ -416,7 +401,7 @@ describe("useChat — resumen del expediente", () => {
 });
 
 describe("useAskModels", () => {
-  it("reads the models list off the AskModelInfo contract", async () => {
+  it("reads the models list off the API contract", async () => {
     const fetchMock = vi
       .fn()
       .mockImplementation(() =>

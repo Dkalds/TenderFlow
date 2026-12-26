@@ -49,7 +49,7 @@ re-extrae, y los offsets de sus citas guardadas se moverían.
 **Zip bomb**: están acotados el número de entradas (:data:`_ZIP_MAX_ENTRADAS`),
 el tamaño descomprimido por entrada (:data:`_ZIP_MAX_BYTES_POR_ENTRADA`) y
 acumulado (``MAX_DOCUMENT_SIZE_BYTES``) y el ratio de compresión
-(:data:`_ZIP_RATIO_MAX`); la lectura de cada entrada se hace por bloques con
+(:data:`scraper._document_extractors._ZIP_RATIO_MAX`); la lectura de cada entrada se hace por bloques con
 un tope explícito en vez de fiarse de ``file_size`` de la cabecera, que la
 escribe quien construyó el ZIP. El ``content.xml`` de un OpenDocument y el
 ``word/document.xml`` de un DOCX pasan por la misma lectura acotada. No hay recursión: un ZIP dentro de un ZIP se ignora,
@@ -103,52 +103,10 @@ import urllib3
 from config import USER_AGENT, settings
 from observability.logging import get_logger
 from scraper._document_extractors import (
-    _DOCX_GALERIA_INDICE as _DOCX_GALERIA_INDICE,
-)
-from scraper._document_extractors import (
-    _DOCX_GUION as _DOCX_GUION,
-)
-from scraper._document_extractors import (
-    _DOCX_IGNORADOS as _DOCX_IGNORADOS,
-)
-from scraper._document_extractors import (
-    _DOCX_PARTE_PRINCIPAL as _DOCX_PARTE_PRINCIPAL,
-)
-from scraper._document_extractors import (
-    _DOCX_SALTOS as _DOCX_SALTOS,
-)
-from scraper._document_extractors import (
-    _DOCX_SDT as _DOCX_SDT,
-)
-from scraper._document_extractors import (
-    _DOCX_SDT_CONTENIDO as _DOCX_SDT_CONTENIDO,
-)
-from scraper._document_extractors import (
-    _DOCX_SDT_GALERIA as _DOCX_SDT_GALERIA,
-)
-from scraper._document_extractors import (
-    _DOCX_SDT_MARCADOR as _DOCX_SDT_MARCADOR,
-)
-from scraper._document_extractors import (
-    _DOCX_TABS as _DOCX_TABS,
-)
-from scraper._document_extractors import (
-    _DOCX_TEXTOS as _DOCX_TEXTOS,
-)
-from scraper._document_extractors import (
-    _FIRMA_PDF as _FIRMA_PDF,
-)
-from scraper._document_extractors import (
-    _FIRMA_ZIP as _FIRMA_ZIP,
-)
-from scraper._document_extractors import (
     _ODF_TIPOS as _ODF_TIPOS,
 )
 from scraper._document_extractors import (
     _PARRAFOS_POR_PAGINA_LOGICA as _PARRAFOS_POR_PAGINA_LOGICA,
-)
-from scraper._document_extractors import (
-    _SUPPORTED_CONTENT_TYPES as _SUPPORTED_CONTENT_TYPES,
 )
 from scraper._document_extractors import (
     _TIPOS_DENTRO_DE_ZIP as _TIPOS_DENTRO_DE_ZIP,
@@ -157,22 +115,13 @@ from scraper._document_extractors import (
     _ZIP_ALIASES as _ZIP_ALIASES,
 )
 from scraper._document_extractors import (
-    _ZIP_BLOQUE_LECTURA as _ZIP_BLOQUE_LECTURA,
-)
-from scraper._document_extractors import (
     _ZIP_EXTENSIONES as _ZIP_EXTENSIONES,
-)
-from scraper._document_extractors import (
-    _ZIP_FLAG_UTF8 as _ZIP_FLAG_UTF8,
 )
 from scraper._document_extractors import (
     _ZIP_MAX_BYTES_POR_ENTRADA as _ZIP_MAX_BYTES_POR_ENTRADA,
 )
 from scraper._document_extractors import (
     _ZIP_MAX_ENTRADAS as _ZIP_MAX_ENTRADAS,
-)
-from scraper._document_extractors import (
-    _ZIP_RATIO_MAX as _ZIP_RATIO_MAX,
 )
 from scraper._document_extractors import (
     _ZIP_RATIO_UMBRAL_BYTES as _ZIP_RATIO_UMBRAL_BYTES,
@@ -217,9 +166,6 @@ from scraper._document_extractors import (
     UnsupportedDocumentError as UnsupportedDocumentError,
 )
 from scraper._document_extractors import (
-    _agrupar_en_paginas_logicas as _agrupar_en_paginas_logicas,
-)
-from scraper._document_extractors import (
     _extract_docx_paginas as _extract_docx_paginas,
 )
 from scraper._document_extractors import (
@@ -229,25 +175,10 @@ from scraper._document_extractors import (
     _extract_xlsx_paginas as _extract_xlsx_paginas,
 )
 from scraper._document_extractors import (
-    _LectorDocx as _LectorDocx,
-)
-from scraper._document_extractors import (
-    _LectorOdf as _LectorOdf,
-)
-from scraper._document_extractors import (
     _leer_entrada_acotada as _leer_entrada_acotada,
 )
 from scraper._document_extractors import (
     _nombre_de_entrada as _nombre_de_entrada,
-)
-from scraper._document_extractors import (
-    _parrafos_de_content_xml as _parrafos_de_content_xml,
-)
-from scraper._document_extractors import (
-    _parrafos_de_xml as _parrafos_de_xml,
-)
-from scraper._document_extractors import (
-    _rechazar_dtd as _rechazar_dtd,
 )
 from scraper._document_extractors import (
     _resolver_content_type as _resolver_content_type,
@@ -785,8 +716,8 @@ def _extract_zip_paginas(content: bytes) -> list[PaginaExtraida]:
     número de entradas (:data:`_ZIP_MAX_ENTRADAS`), tamaño descomprimido por
     entrada (:data:`_ZIP_MAX_BYTES_POR_ENTRADA`) y total
     (``MAX_DOCUMENT_SIZE_BYTES``), y ratio de compresión
-    (:data:`_ZIP_RATIO_MAX`). Profundidad 1: un ZIP dentro se ignora. Las
-    rutas con ``..``, absolutas o de unidad se ignoran (:func:`_ruta_segura`).
+    (:data:`scraper._document_extractors._ZIP_RATIO_MAX`). Profundidad 1: un
+    ZIP dentro se ignora. Las rutas con ``..``, absolutas o de unidad se ignoran (:func:`_ruta_segura`).
     """
     try:
         archivo = zipfile.ZipFile(io.BytesIO(content))

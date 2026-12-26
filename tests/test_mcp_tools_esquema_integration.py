@@ -10,19 +10,18 @@ import pytest
 from db.consulta_libre import (
     ErrorConsulta,
     JSONValue,
-    claves_foraneas_de,
-    columnas_de,
     ejecutar_select,
     ejemplo_de,
     filas_aproximadas,
+    inspeccionar_tabla,
 )
 from mcp_server.catalogo import DOMINIOS, Visibilidad, tablas_visibles
 from mcp_server.tools.esquema import (
     describir_esquema,
     describir_tabla,
-    ejemplos_sql_del_glosario,
     glosario,
 )
+from tests.glosario import ejemplos_sql_del_glosario
 
 
 def _dict(valor: JSONValue) -> dict[str, JSONValue]:
@@ -140,8 +139,7 @@ def test_las_fk_hacia_tablas_ocultas_no_se_muestran(rol_mcp: str) -> None:
 
 def test_introspeccion_no_interpola_el_nombre(rol_mcp: str) -> None:
     hostil = 'users"; DROP TABLE users; --'
-    assert columnas_de(hostil) == []
-    assert claves_foraneas_de(hostil) == []
+    assert inspeccionar_tabla(hostil, incluir_ejemplo=False) == ([], [], [], None)
     assert filas_aproximadas([hostil]) == {hostil: 0}
     with pytest.raises(ErrorConsulta):
         ejemplo_de(hostil, ["id"])
@@ -149,8 +147,9 @@ def test_introspeccion_no_interpola_el_nombre(rol_mcp: str) -> None:
         ejemplo_de("users", ['id" FROM users; --'])
 
 
-def test_columnas_de_respeta_los_privilegios_del_rol(rol_mcp: str) -> None:
-    nombres = {str(c["nombre"]) for c in columnas_de("users")}
+def test_inspeccionar_tabla_respeta_los_privilegios_del_rol(rol_mcp: str) -> None:
+    columnas = inspeccionar_tabla("users", incluir_ejemplo=False)[0]
+    nombres = {str(c["nombre"]) for c in columnas}
     assert "id" in nombres
     assert "password_hash" not in nombres
 
@@ -217,7 +216,7 @@ def test_el_glosario_dice_el_tipo_real_de_las_fechas(rol_mcp: str) -> None:
     tipos = {
         (tabla, str(c["nombre"])): str(c["tipo"])
         for tabla in {t for t, _ in _TIPOS_DEL_GLOSARIO_7}
-        for c in columnas_de(tabla)
+        for c in inspeccionar_tabla(tabla, incluir_ejemplo=False)[0]
     }
     for (tabla, columna), tipo in _TIPOS_DEL_GLOSARIO_7.items():
         assert f"`{columna}`" in seccion, columna

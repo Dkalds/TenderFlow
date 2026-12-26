@@ -5,9 +5,9 @@
   relativo de ambas gobernado por ``alpha``. La consume
   :func:`services.investigador.busqueda.buscar`, que con ella completa la
   lista del motor de texto.
-- ``extract_keywords`` y ``FTS5_STOPWORDS``: qué cuenta como palabra relevante.
-  Se definen en :mod:`shared.palabras_clave` (los usa también la persistencia)
-  y se reexportan aquí.
+- ``FTS5_STOPWORDS``: qué no cuenta como palabra relevante. Se define en
+  :mod:`shared.palabras_clave` (la usa también la persistencia) y se reexporta
+  aquí.
 
 FAISS se eliminó en la Fase 3 del plan de reducción de superficie
 (2026-07-04). El camino FTS → LIKE de ``rag_query`` (con ``escape_fts5``,
@@ -24,7 +24,6 @@ from typing import Any
 
 from observability.logging import get_logger
 from shared.palabras_clave import FTS5_STOPWORDS as FTS5_STOPWORDS
-from shared.palabras_clave import extract_keywords as extract_keywords
 
 log = get_logger(__name__)
 

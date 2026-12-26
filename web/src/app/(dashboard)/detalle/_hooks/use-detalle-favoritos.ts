@@ -20,8 +20,6 @@ function getWatchlist(): string[] {
 }
 
 export interface DetalleFavoritos {
-  /** `id_externo` de lo que el usuario sigue, según el servidor. */
-  watchedIds: Set<string>;
   /** Sello de la última visita: alimenta el punto de «nueva» de cada fila. */
   lastViewed: number;
   toggleFavorite: (id: string) => void;
@@ -43,8 +41,7 @@ export interface DetalleFavoritos {
  */
 export function useDetalleFavoritos(): DetalleFavoritos {
   const queryClient = useQueryClient();
-  const seguimiento = useSeguimiento("licitacion");
-  const { seguir, alternar } = seguimiento;
+  const { seguir, alternar } = useSeguimiento("licitacion");
 
   const [lastViewed] = useState(() => getJSON<number>(LAST_VIEWED_KEY, 0));
   useEffect(() => {
@@ -87,7 +84,6 @@ export function useDetalleFavoritos(): DetalleFavoritos {
   }, []);
 
   return {
-    watchedIds: seguimiento.ids,
     lastViewed,
     toggleFavorite: (id: string) => {
       alternar(id);

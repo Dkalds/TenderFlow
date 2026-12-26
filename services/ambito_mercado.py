@@ -23,25 +23,16 @@ Qué significa vacío
 vacía significara «no quiero nada», guardar la configuración sin tocar un
 campo vaciaría el Radar en silencio, y el usuario no tendría forma de
 distinguir «no hay licitaciones» de «me he cortado el mercado sin querer».
-
-El Radar declara qué capa está aplicando (``nivel``) para que la cabecera
-pueda decir «ámbito: tu perfil» o «ámbito: organización», como ya hace con el
-alcance.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any
 
 from shared.dto import OrganizationSettings
 
-__all__ = ["AmbitoMercado", "NivelAmbito", "resolver_ambito"]
-
-#: Qué capa aportó el valor de un campo. ``mixto`` es un ámbito donde unos
-#: campos vienen del perfil y otros de la organización, que es el caso normal
-#: en cuanto alguien personaliza una cosa.
-NivelAmbito = Literal["personal", "organizacion", "mixto", "global"]
+__all__ = ["AmbitoMercado", "resolver_ambito"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,23 +50,6 @@ class AmbitoMercado:
     #: Es lo que permite a la UI explicar de dónde sale cada restricción sin
     #: que el backend tenga que mandar las dos capas enteras.
     procedencia: dict[str, str] = field(default_factory=dict)
-
-    @property
-    def nivel(self) -> NivelAmbito:
-        """La capa que domina, para la cabecera del Radar."""
-        capas = set(self.procedencia.values())
-        if not capas:
-            return "global"
-        if capas == {"personal"}:
-            return "personal"
-        if capas == {"organizacion"}:
-            return "organizacion"
-        return "mixto"
-
-    @property
-    def vacio(self) -> bool:
-        """``True`` si no hay ninguna restricción activa."""
-        return not self.procedencia
 
 
 def _primera_lista(

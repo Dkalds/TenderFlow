@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from services.extraction_runs import RunMetrics, record_run, to_dict
+from services.extraction_runs import RunMetrics, record_run
 
 
 def test_run_metrics_defaults():
@@ -12,13 +12,6 @@ def test_run_metrics_defaults():
     assert m.months_attempted == 0
     assert m.status == "running"
     assert m.licitaciones_nuevas == 0
-
-
-def test_to_dict_roundtrip():
-    m = RunMetrics(run_id="abc", started_at="x", months_ok=3)
-    d = to_dict(m)
-    assert d["run_id"] == "abc"
-    assert d["months_ok"] == 3
 
 
 def test_record_run_persists_success(tmp_db):

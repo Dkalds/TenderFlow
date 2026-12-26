@@ -194,14 +194,14 @@ class TestPreferenciasDeNotificacion:
         assert frecuencia_por_defecto("telepatia") == "off"
 
     def test_el_vocabulario_es_cerrado(self) -> None:
-        from db.repositories.notification_preferences import CANALES, FRECUENCIAS, guardar
+        from db.repositories.notification_preferences import CANALES, FRECUENCIAS, guardar_varias
 
         assert set(FRECUENCIAS) == {"immediate", "daily", "off"}
         assert set(CANALES) == {"email", "in_app", "webhook"}
         with pytest.raises(ValueError, match="frecuencia"):
-            guardar(1, tipo="pursuit.assigned", canal="email", frecuencia="a-veces")
+            guardar_varias(1, [("pursuit.assigned", "email", "a-veces", None)])
         with pytest.raises(ValueError, match="canal"):
-            guardar(1, tipo="pursuit.assigned", canal="paloma", frecuencia="off")
+            guardar_varias(1, [("pursuit.assigned", "paloma", "off", None)])
 
     def test_el_contrato_publica_los_defectos(self) -> None:
         """Sin ellos el frontend no puede pintar un ajuste que nadie tocó."""

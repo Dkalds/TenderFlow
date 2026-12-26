@@ -2,11 +2,10 @@
 
 Hasta ahora el módulo solo se ejercitaba de refilón desde los tests de
 búsqueda y de ``/ask``, que venían a comprobar otra cosa (backlog P3 «Suites
-propias para `services/investigador/` y `extraction_runs`»). Aquí se fija lo
-que el módulo promete por sí mismo:
+propias para `services/investigador/` y `extraction_runs`»). Aquí se fija:
 
-- qué cuenta como palabra relevante (``extract_keywords``), que sigue usando el
-  último recurso por subcadena de ``/ask``;
+- qué cuenta como palabra relevante (``shared.palabras_clave.extract_keywords``),
+  que usan los fragmentos de pliego de ``services/rag/fragmentos.py``;
 - que ``hybrid_search`` devuelve ``[]`` —y no lanza— en cada uno de sus cuatro
   modos de fallo, porque ``[]`` es la señal con la que el llamador degrada.
 
@@ -20,12 +19,13 @@ from typing import Any
 import pytest
 
 import services.investigador.search_engine as se
+from shared.palabras_clave import extract_keywords
 
 # ── extract_keywords ─────────────────────────────────────────────────────────
 
 
 def test_extract_keywords_quita_stopwords_tokens_cortos_y_metacaracteres() -> None:
-    palabras = se.extract_keywords("¿Cuántas licitaciones de SAP S/4HANA hay en Madrid?")
+    palabras = extract_keywords("¿Cuántas licitaciones de SAP S/4HANA hay en Madrid?")
 
     assert "cuántas" not in palabras
     assert "licitaciones" not in palabras, "término que define el corpus: no discrimina"
@@ -38,7 +38,7 @@ def test_extract_keywords_quita_stopwords_tokens_cortos_y_metacaracteres() -> No
 
 def test_extract_keywords_deduplica_y_ordena_por_longitud() -> None:
     """Heurística de especificidad: los términos más largos primero."""
-    palabras = se.extract_keywords("mantenimiento sap sap Mantenimiento hana")
+    palabras = extract_keywords("mantenimiento sap sap Mantenimiento hana")
 
     assert palabras == ["mantenimiento", "hana", "sap"]
 
@@ -46,11 +46,11 @@ def test_extract_keywords_deduplica_y_ordena_por_longitud() -> None:
 def test_extract_keywords_limita_a_doce_terminos() -> None:
     consulta = " ".join(f"termino{i:02d}" for i in range(30))
 
-    assert len(se.extract_keywords(consulta)) == 12
+    assert len(extract_keywords(consulta)) == 12
 
 
 def test_extract_keywords_de_una_pregunta_sin_senal_es_vacia() -> None:
-    assert se.extract_keywords("¿Qué hay de las licitaciones?") == []
+    assert extract_keywords("¿Qué hay de las licitaciones?") == []
 
 
 # ── hybrid_search: cada modo de fallo devuelve [] ────────────────────────────

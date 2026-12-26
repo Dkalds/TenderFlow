@@ -43,17 +43,13 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Literal, TypedDict
+from typing import TypedDict
 
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
 
 log = get_logger(__name__)
-
-TargetType = Literal["licitacion", "lote", "empresa", "organo", "cpv"]
-Kind = Literal["seguir", "descartar"]
-Visibility = Literal["private", "organization"]
 
 #: Enumeración cerrada de ADR-031 §A. Está aquí **y** en el `CHECK` de v130:
 #: la base rechaza lo que no esté, y el DTO lo rechaza antes de llegar. Dos
@@ -252,7 +248,12 @@ def listar_con_total(
     limit: int = 1000,
     offset: int = 0,
 ) -> tuple[list[FollowRow], int]:
-    """Seguimientos de la ventana solicitada junto con el total real sin truncar.
+    """Seguimientos del usuario y los compartidos de su organización, con el total sin truncar.
+
+    `vigentes` descarta los que ya caducaron (`hasta` en el pasado): un
+    descarte pospuesto una semana **es** un seguimiento vencido, no uno
+    borrado, y la fila se conserva para poder decir «lo descartaste el día X».
+    Pedir `vigentes=False` es lo que quiere la auditoría, no la interfaz.
 
     Usa ``COUNT(*) OVER()`` para resolver filas y total en una sola consulta en
     el caso común; cuando ``offset > 0`` cae pasado el final y la ventana sale
@@ -295,35 +296,6 @@ def listar_con_total(
     for fila in filas:
         fila.pop("_total_count", None)
     return [_fila(f) for f in typed_rows(_FilaFollowCruda, filas)], total
-
-
-def listar(
-    *,
-    user_id: int,
-    organization_id: int | None = None,
-    target_type: str | None = None,
-    kind: str = "seguir",
-    vigentes: bool = True,
-    limit: int = 1000,
-    offset: int = 0,
-) -> list[FollowRow]:
-    """Seguimientos del usuario, y los compartidos de su organización.
-
-    `vigentes` descarta los que ya caducaron (`hasta` en el pasado): un
-    descarte pospuesto una semana **es** un seguimiento vencido, no uno
-    borrado, y la fila se conserva para poder decir «lo descartaste el día X».
-    Pedir `vigentes=False` es lo que quiere la auditoría, no la interfaz.
-    """
-    items, _total = listar_con_total(
-        user_id=user_id,
-        organization_id=organization_id,
-        target_type=target_type,
-        kind=kind,
-        vigentes=vigentes,
-        limit=limit,
-        offset=offset,
-    )
-    return items
 
 
 def seguidores(target_type: str, target_id: str, *, kind: str = "seguir") -> list[FollowRow]:

@@ -25,11 +25,6 @@ from statistics import median
 from typing import NotRequired, TypedDict
 
 from db.repositories import mercado as mercado_repo
-
-# ADR-024: ``api/routes/competitive.py`` llama directamente al repositorio;
-# los re-exports se conservan para tests de integración existentes.
-from db.repositories.mercado import concentracion_hhi as concentracion_hhi
-from db.repositories.mercado import cuota_mercado as cuota_mercado
 from db.sql_fragments import TOLERANCIA_SOBRECOSTE
 from services.competitive.batallas import (
     MIN_POR_CELDA,

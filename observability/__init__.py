@@ -8,7 +8,7 @@ from observability.logging import (
     get_logger,
 )
 from observability.sentry import configure_sentry
-from observability.tracing import configure_tracing, traced
+from observability.tracing import configure_tracing
 
 __all__ = [
     "AlertLevel",
@@ -19,5 +19,4 @@ __all__ = [
     "configure_tracing",
     "get_logger",
     "notify",
-    "traced",
 ]

@@ -313,10 +313,6 @@ class Worker:
         """Pide al bucle que termine tras el job en curso."""
         self._parar.set()
 
-    @property
-    def parado(self) -> bool:
-        return self._parar.is_set()
-
     def procesar_tanda(self, *, maximo: int = 100, worker_id: str | None = None) -> int:
         """Procesa hasta ``maximo`` jobs disponibles y devuelve cuántos hizo.
 

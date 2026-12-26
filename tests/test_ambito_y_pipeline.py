@@ -33,20 +33,19 @@ from shared.dto import PROBABILIDADES_ETAPA_DEFAULT, OrganizationSettings
 class TestPrecedenciaDelAmbito:
     def test_sin_nada_no_hay_restriccion(self) -> None:
         ambito = resolver_ambito(None, None)
-        assert ambito.vacio
-        assert ambito.nivel == "global"
+        assert ambito.procedencia == {}
         assert ambito.cpvs == []
 
     def test_solo_organizacion(self) -> None:
         ambito = resolver_ambito(None, OrganizationSettings(tecnologias=["SAP"], cpvs=["72"]))
         assert ambito.tecnologias == ["SAP"]
         assert ambito.cpvs == ["72"]
-        assert ambito.nivel == "organizacion"
+        assert ambito.procedencia == {"tecnologias": "organizacion", "cpvs": "organizacion"}
 
     def test_solo_perfil_personal(self) -> None:
         ambito = resolver_ambito({"cpvs": ["48"]}, None)
         assert ambito.cpvs == ["48"]
-        assert ambito.nivel == "personal"
+        assert ambito.procedencia == {"cpvs": "personal"}
 
     def test_el_perfil_gana_a_la_organizacion(self) -> None:
         """La regla del plan, literal: personal → organización → global."""
@@ -63,7 +62,7 @@ class TestPrecedenciaDelAmbito:
         )
         assert ambito.cpvs == ["48"]
         assert ambito.importe_min == 100_000
-        assert ambito.nivel == "mixto"
+        assert ambito.procedencia == {"cpvs": "personal", "importe_min": "organizacion"}
 
     def test_lista_vacia_del_perfil_no_anula_la_organizacion(self) -> None:
         """Vacío es «sin preferencia», no «ninguno»."""

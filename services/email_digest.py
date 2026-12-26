@@ -823,7 +823,7 @@ def token_de_baja_de_tipo(user_id: int, tipo: str) -> str | None:
     """Firma ``(user_id, tipo)``, o ``None`` si no hay claves.
 
     Firma el ``user_id`` y no la identidad heredada: es lo que recibe
-    ``notification_preferences.guardar`` y lo que D18/T4 deja en pie.
+    ``notification_preferences.apagar_canal`` y lo que D18/T4 deja en pie.
     """
     try:
         from shared.signing import sign

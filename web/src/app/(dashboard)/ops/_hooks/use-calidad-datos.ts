@@ -22,7 +22,6 @@ import {
 export interface CalidadDatos {
   data: QualityData | undefined;
   isLoading: boolean;
-  isError: boolean;
   error: unknown;
   refetch: () => void;
   chartData: ColumnCompleteness[];
@@ -45,12 +44,11 @@ export function useQuality({ staleTime }: { staleTime?: number } = {}) {
 }
 
 export function useCalidadDatos(): CalidadDatos {
-  const { data, isLoading, isError, error, refetch } = useQuality();
+  const { data, isLoading, error, refetch } = useQuality();
 
   return {
     data,
     isLoading,
-    isError,
     error,
     refetch: () => void refetch(),
     chartData: completitudSeries(data),

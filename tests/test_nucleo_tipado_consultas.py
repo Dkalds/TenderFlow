@@ -314,14 +314,15 @@ def test_el_constructor_comun_no_cambia_para_los_demas_agregados(lectura: Any) -
 def test_publica_apagada_proyecta_la_columna_de_siempre(
     lectura: Any, sentencias: list[str]
 ) -> None:
-    from db.repositories.publico import _SELECT_PUBLICO, PublicoRepository
+    from db.repositories.publico import _COLS_PUBLICAS, PublicoRepository
 
+    columnas = ", ".join(f"l.{c}" for c in _COLS_PUBLICAS)
     lectura(False)
     PublicoRepository().ficha("X")
     PublicoRepository().listar()
     for sql in sentencias:
         assert _sin_sombras(sql), sql
-        assert f"SELECT {_SELECT_PUBLICO}, nullif(" in sql
+        assert f"SELECT {columnas}, nullif(" in sql
 
 
 def test_publica_encendida_proyecta_el_importe_exacto(lectura: Any, sentencias: list[str]) -> None:

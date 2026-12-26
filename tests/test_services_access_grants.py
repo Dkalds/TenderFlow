@@ -11,7 +11,7 @@ from __future__ import annotations
 import pytest
 
 from db.access_grants import ConcesionInvalida
-from services.access_grants import DOMINIOS_DE_CORREO_PUBLICO, validar_concesion
+from shared.concesiones_acceso import DOMINIOS_DE_CORREO_PUBLICO, validar_concesion
 
 #: La lista que se decidió, escrita otra vez aquí a propósito: que alguien
 #: quite un dominio de la constante tiene que romper un test, no pasar

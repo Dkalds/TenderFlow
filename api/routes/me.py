@@ -37,65 +37,17 @@ from api.routes._me_gdpr import (
 from api.routes._me_gdpr import (
     export_my_data as export_my_data,
 )
-from api.routes._me_gdpr import (
-    logout_all as logout_all,
-)
 from api.routes._me_keys import (
     _SCOPES_RESERVADOS as _SCOPES_RESERVADOS,
-)
-from api.routes._me_keys import (
-    _SUFIJO_ROTADA as _SUFIJO_ROTADA,
-)
-from api.routes._me_keys import (
-    CreatedKey as CreatedKey,
-)
-from api.routes._me_keys import (
-    CreateKeyBody as CreateKeyBody,
-)
-from api.routes._me_keys import (
-    MyApiKeyOut as MyApiKeyOut,
-)
-from api.routes._me_keys import (
-    MyApiKeysResult as MyApiKeysResult,
-)
-from api.routes._me_keys import (
-    RotatedKey as RotatedKey,
 )
 from api.routes._me_keys import (
     _validar_scopes as _validar_scopes,
 )
 from api.routes._me_keys import (
-    create_my_key as create_my_key,
-)
-from api.routes._me_keys import (
-    list_my_keys as list_my_keys,
-)
-from api.routes._me_keys import (
-    revoke_my_key as revoke_my_key,
-)
-from api.routes._me_keys import (
     rotate_my_key as rotate_my_key,
 )
 from api.routes._me_profile import (
-    _CPV_RE as _CPV_RE,
-)
-from api.routes._me_profile import (
-    _MAX_CPVS as _MAX_CPVS,
-)
-from api.routes._me_profile import (
     UserProfileBody as UserProfileBody,
-)
-from api.routes._me_profile import (
-    _invalidate_profile_scoring as _invalidate_profile_scoring,
-)
-from api.routes._me_profile import (
-    delete_profile as delete_profile,
-)
-from api.routes._me_profile import (
-    preview_profile as preview_profile,
-)
-from api.routes._me_profile import (
-    put_profile as put_profile,
 )
 from api.routes.dual_auth import require_any_auth, require_recent_session
 from api.tenancy import require_organization

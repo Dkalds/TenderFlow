@@ -2,15 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchWithAuth } from "@/lib/api-client";
-import type {
-  HistoricalDistribution,
-  PriceScenario,
-  PriceScenariosResult,
-} from "@/lib/api-types";
+import type { PriceScenario, PriceScenariosResult } from "@/lib/api-types";
 import { prediccionKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-export type { HistoricalDistribution, PriceScenario, PriceScenariosResult };
+export type { PriceScenario };
 
 /**
  * Escenarios de precio del expediente o —con `loteId`— de uno de sus lotes.

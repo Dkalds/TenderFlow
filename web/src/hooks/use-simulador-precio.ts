@@ -2,11 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchWithAuth } from "@/lib/api-client";
-import type { EscenarioPuntos, SimulacionPrecio } from "@/lib/api-types";
+import type { SimulacionPrecio } from "@/lib/api-types";
 import { simuladorKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-export type { EscenarioPuntos, SimulacionPrecio };
+export type { SimulacionPrecio };
 
 /**
  * F2.2 — puntos de precio que da cada baja según la fórmula del pliego.

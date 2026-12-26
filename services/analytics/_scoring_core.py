@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
@@ -35,9 +34,6 @@ ANULACION_UMBRAL = 0.25
 
 _Floats = npt.NDArray[np.float64]
 _Bools = npt.NDArray[np.bool_]
-
-#: ``sum`` de floats compensa el error de redondeo (Neumaier) desde CPython 3.12.
-_SUMA_COMPENSADA = sys.version_info >= (3, 12)
 
 
 def tasa_anulacion(
@@ -244,10 +240,6 @@ def _sumar_como_python(sumandos: list[_Floats]) -> _Floats:
     compensación de Neumaier y el ajuste final solo si es finito.
     """
     suma = 0.0 + sumandos[0]
-    if not _SUMA_COMPENSADA:
-        for sumando in sumandos[1:]:
-            suma = suma + sumando
-        return suma
     compensacion = np.zeros_like(suma)
     with np.errstate(invalid="ignore", over="ignore"):
         for sumando in sumandos[1:]:

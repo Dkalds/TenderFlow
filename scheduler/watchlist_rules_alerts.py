@@ -118,31 +118,6 @@ def _row_to_rule(row: dict[str, Any]) -> WatchlistRule:
     )
 
 
-def _build_body(rule: WatchlistRule, matches: list[dict[str, Any]]) -> str:
-    """Texto del cuerpo para email / in-app."""
-    crit: list[str] = []
-    if rule.keyword:
-        crit.append(f"keyword: {rule.keyword}")
-    if rule.cpv:
-        crit.append(f"CPV: {rule.cpv}")
-    if rule.min_importe:
-        crit.append(f"importe >= {rule.min_importe:,.0f} EUR")
-    if rule.ccaa:
-        crit.append(f"CCAA: {rule.ccaa}")
-    header = rule.nombre or " | ".join(crit) or "tu regla"
-    lines = [f"{len(matches)} licitacion(es) nueva(s) para <<{header}>>:\n"]
-    for lic in matches[:10]:
-        importe = f"{lic['importe']:,.0f} EUR" if lic.get("importe") else "---"
-        url = lic.get("url") or ""
-        lines.append(
-            f"  * [{lic.get('fecha_publicacion', '?')}] {lic.get('titulo', '?')} | {importe}\n"
-            f"    {url}"
-        )
-    if len(matches) > 10:
-        lines.append(f"  ... y {len(matches) - 10} mas.")
-    return "\n".join(lines)
-
-
 def check_rules_and_notify(*, limit_per_rule: int = 50) -> int:
     """Evalua las reglas activas "due" y escribe un evento por regla con matches nuevos.
 

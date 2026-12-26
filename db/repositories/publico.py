@@ -108,18 +108,16 @@ _COLS_PUBLICAS: tuple[str, ...] = (
     "fecha_extraccion",
 )
 
-_SELECT_PUBLICO = ", ".join(f"l.{c}" for c in _COLS_PUBLICAS)
-
 
 def _select_publico() -> str:
-    """:data:`_SELECT_PUBLICO` con el importe del núcleo tipado vigente (T2).
+    """:data:`_COLS_PUBLICAS` sobre ``l``, con el importe del núcleo tipado vigente (T2).
 
     La superficie pública es una de las cinco consultas calientes del plan. Lo
     único que cambia aquí es de dónde **sale** el importe: la sombra exacta de
     ``v133`` (casteada a ``double precision`` y con ``AS importe``, para que el
     tipo de :class:`FilaLicitacionPublica` siga diciendo la verdad) en vez del
-    ``real`` heredado. Con el flag apagado es :data:`_SELECT_PUBLICO` byte a
-    byte, seguido de la única derivada, ``organo_slug``.
+    ``real`` heredado. Con el flag apagado son las columnas tal cual, seguidas
+    de la única derivada, ``organo_slug``.
 
     Lo que **no** se mueve, y es a propósito: el umbral de sustancia
     (``_sustancia_sql``) ni el orden del listado. El primero es la definición
@@ -465,22 +463,16 @@ def _organo_slug_sql(alias: str = "l") -> str:
     )
 
 
-def _ccaa_slug_sql(alias: str = "l") -> str:
+def _ccaa_slug_sql(alias: str) -> str:
     """El slug, escrito para un alias concreto.
 
-    Parametrizado por alias porque los agregados lo aplican sobre la subconsulta
-    de canónicas (``c``) y el listado sobre la tabla (``l``). Una constante con
-    ``l`` dentro obligaría a duplicar la expresión, que es exactamente cómo se
-    empieza a divergir.
+    Los agregados y el listado lo aplican sobre la vista de canónicas (``c``).
     """
     return (
         "trim(both '-' from regexp_replace("
         f"lower(translate(coalesce({alias}.ccaa, ''), '{FOLD_SRC}', '{FOLD_DST}')), "
         "'[^a-z0-9]+', '-', 'g'))"
     )
-
-
-_CCAA_SLUG_SQL = _ccaa_slug_sql("l")
 
 
 def refrescar_vista_canonicas(*, conn: _Conexion | None = None) -> int:

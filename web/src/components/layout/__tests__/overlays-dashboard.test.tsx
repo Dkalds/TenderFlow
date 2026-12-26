@@ -164,7 +164,7 @@ describe("OverlaysDashboard", { timeout: 30_000 }, () => {
     expect(await screen.findByText("asistente abierto", {}, DESCARGA)).toBeInTheDocument();
     expect(descargados.has("asistente")).toBe(true);
 
-    act(() => useAsistente.getState().cerrar());
+    act(() => useAsistente.getState().setAbierto(false));
     expect(screen.getByText("asistente cerrado")).toBeInTheDocument();
   });
 

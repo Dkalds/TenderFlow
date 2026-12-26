@@ -98,7 +98,7 @@ async def get_follows(
     organization_id: int | None = Query(default=None, ge=1),
     ctx: Principal = Depends(require_organization()),
 ) -> FollowsResult:
-    # `offset` vive ya en `repo.listar` / `repo.listar_con_total`, pero no se
+    # `offset` vive ya en `repo.listar_con_total`, pero no se
     # expone aquí todavía porque `scripts/check_api_convencion.py` exige migrar
     # `FollowsResult` a `Pagina[FollowItem]` (y sus fixtures) en cuanto aparece
     # `offset` en la query. Mientras tanto `total` ya es el recuento real sin

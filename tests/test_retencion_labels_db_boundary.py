@@ -161,7 +161,8 @@ class TestSeamDeDatos:
             patch.object(rl, "_eventos_por_licitacion", side_effect=AssertionError("eventos")),
         ):
             assert rl.vencimientos_proximos(adjudicaciones, months_ahead=12) == []
-            assert rl.etiquetas_por_segmento(adjudicaciones).pares == 1
+            conteos = rl.etiquetas_por_segmento(adjudicaciones).conteos
+            assert sum(n for _, n in conteos.values()) == 1
             assert rl.vencimientos_con_features(adjudicaciones, months_ahead=12) == []
 
     def test_etiquetas_sin_historico_lo_cargan_una_vez_y_no_miran_eventos(self):

@@ -9,7 +9,7 @@ import { type DateRange, filtersToParams, importeDeUrl } from "./filter-params";
 
 // La derivación pura (URL → parámetros de API) vive en `filter-params.ts` para
 // que el prefetch en servidor la comparta sin importar `nuqs` ni hooks.
-export type { DateRange, FilterValues } from "./filter-params";
+export type { FilterValues } from "./filter-params";
 
 export interface FiltersState {
   q: string;
@@ -23,8 +23,6 @@ export interface FiltersState {
   procedimientos: string[];
   provincias: string[];
   importeMax: number | null;
-  comparar: boolean;
-  rangoB: DateRange;
 
   setQ: (q: string) => void;
   setRango: (rango: DateRange) => void;
@@ -36,8 +34,6 @@ export interface FiltersState {
   setProcedimientos: (procedimientos: string[]) => void;
   setProvincias: (provincias: string[]) => void;
   setImporteMax: (max: number | null) => void;
-  setComparar: (comparar: boolean) => void;
-  setRangoB: (rango: DateRange) => void;
   resetFilters: () => void;
 }
 
@@ -54,9 +50,6 @@ const filterParsers = {
   procedimiento: parseAsString.withDefault(""),
   provincia: parseAsString.withDefault(""),
   importe_max: parseAsString.withDefault(""),
-  comparar: parseAsString.withDefault(""),
-  rango_b_desde: parseAsString.withDefault(""),
-  rango_b_hasta: parseAsString.withDefault(""),
 };
 
 /**
@@ -144,23 +137,6 @@ export function useFilters(): FiltersState {
     [setParams],
   );
 
-  const comparar = params.comparar === "true";
-
-  const setComparar = useCallback((val: boolean) => setParams({ comparar: val ? "true" : "" }), [setParams]);
-
-  const rangoB = useMemo(
-    () => ({
-      desde: params.rango_b_desde || null,
-      hasta: params.rango_b_hasta || null,
-    }),
-    [params.rango_b_desde, params.rango_b_hasta],
-  );
-
-  const setRangoB = useCallback(
-    (r: DateRange) => setParams({ rango_b_desde: r.desde || "", rango_b_hasta: r.hasta || "" }),
-    [setParams],
-  );
-
   const setQ = useCallback((q: string) => setParams({ q: q || "" }), [setParams]);
 
   const resetFilters = useCallback(() => setParams({ ...EMPTY_SCOPE }), [setParams]);
@@ -189,10 +165,6 @@ export function useFilters(): FiltersState {
       setProvincias,
       importeMax,
       setImporteMax,
-      comparar,
-      setComparar,
-      rangoB,
-      setRangoB,
       resetFilters,
     }),
     [
@@ -216,10 +188,6 @@ export function useFilters(): FiltersState {
       setProvincias,
       importeMax,
       setImporteMax,
-      comparar,
-      setComparar,
-      rangoB,
-      setRangoB,
       resetFilters,
     ],
   );

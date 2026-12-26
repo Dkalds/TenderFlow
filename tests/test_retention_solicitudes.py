@@ -15,10 +15,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from scheduler.retention import (
-    SOLICITUDES_ACCESO_RETENTION_DAYS,
-    SOLICITUDES_ACCESO_RETENTION_MESES,
-)
+from scheduler.retention import SOLICITUDES_ACCESO_RETENTION_MESES
 
 _LEGAL_TS = Path(__file__).resolve().parent.parent / "web" / "src" / "lib" / "legal.ts"
 
@@ -35,12 +32,6 @@ def _meses_publicados() -> int:
 
 def test_el_plazo_publicado_es_el_que_aplica_el_job():
     assert _meses_publicados() == SOLICITUDES_ACCESO_RETENTION_MESES
-
-
-def test_los_dias_del_job_derivan_de_los_meses_publicados():
-    # Si alguien fija los días a mano, el aviso y el borrado se separan sin que
-    # el test de arriba lo note.
-    assert SOLICITUDES_ACCESO_RETENTION_DAYS == SOLICITUDES_ACCESO_RETENTION_MESES * 30
 
 
 def test_solicitudes_acceso_esta_en_la_politica_de_retencion():

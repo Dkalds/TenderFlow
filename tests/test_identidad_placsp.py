@@ -283,6 +283,14 @@ def _insertar_cruda(c: Any, id_externo: str, organo: str, fuente: str, url: str 
     )
 
 
+def _insertar_alias(c: Any, id_anterior: str, id_externo: str) -> None:
+    c.execute(
+        "INSERT INTO licitaciones_id_anterior (id_anterior, id_externo, motivo, creado_en) "
+        "VALUES (%s, %s, %s, %s)",
+        (id_anterior, id_externo, "rekey_placsp_organo", "2026-10-24T10:00:00+00:00"),
+    )
+
+
 def _marca(c: Any, licitacion_id: str) -> tuple[Any, ...] | None:
     fila = c.execute(
         "SELECT canonical_id, status FROM licitaciones_duplicados WHERE licitacion_id = %s",
@@ -386,23 +394,17 @@ def test_integration_un_id_anterior_resuelve_y_la_api_avisa_con_deprecation(
     client: TestClient, auth: dict[str, str]
 ) -> None:
     from db.database import connect
-    from db.repositories.identidad import (
-        ids_anteriores_de,
-        registrar_id_anterior,
-        resolver_id_licitacion,
-    )
+    from db.repositories.identidad import resolver_id_licitacion
     from services.expediente import expediente_completo
 
     nuevo = clave_placsp("placsp", _ORGANO_A, _EXPEDIENTE)
     with connect() as c:
         _insertar_cruda(c, nuevo, "Mutua Intercomarcal", "placsp", None)
-    assert registrar_id_anterior(_EXPEDIENTE, nuevo, motivo="rekey_placsp_organo")
-    assert not registrar_id_anterior(_EXPEDIENTE, nuevo, motivo="rekey_placsp_organo")
+        _insertar_alias(c, _EXPEDIENTE, nuevo)
 
     assert resolver_id_licitacion(nuevo) == (nuevo, False)
     assert resolver_id_licitacion(_EXPEDIENTE) == (nuevo, True)
     assert resolver_id_licitacion("no-existe") is None
-    assert ids_anteriores_de(nuevo) == [_EXPEDIENTE]
 
     # La ruta de detalle sirve la fila vigente y marca la respuesta.
     r = client.get(f"/api/v1/licitaciones/{nuevo}", headers=auth)
@@ -439,12 +441,11 @@ def test_integration_comparar_lee_la_ficha_del_id_vigente(
     La columna conserva el id pedido: es la clave con la que el cliente pinta.
     """
     from db.database import connect
-    from db.repositories.identidad import registrar_id_anterior
 
     nuevo = clave_placsp("placsp", _ORGANO_A, _EXPEDIENTE)
     with connect() as c:
         _insertar_cruda(c, nuevo, "Mutua Intercomarcal", "placsp", None)
-    assert registrar_id_anterior(_EXPEDIENTE, nuevo, motivo="rekey_placsp_organo")
+        _insertar_alias(c, _EXPEDIENTE, nuevo)
 
     leidos: list[str] = []
 

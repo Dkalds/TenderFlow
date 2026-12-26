@@ -533,7 +533,7 @@ def test_un_tramo_encolado_solo_se_cierra_si_el_zip_lo_cubre(
         zip_del_mes[mes] = _pagina(("A", ultima))
 
     resultado = dispatch_retry(
-        f"{SOURCE_ID}_bulk_{mes}", f"{AMBITO_HUECO}2026-12-24T09:00:00+01:00", "r"
+        f"{SOURCE_ID}_bulk_{mes}", f"{AMBITO_HUECO}2026-12-24T09:00:00+01:00"
     )
 
     assert resultado is recuperado

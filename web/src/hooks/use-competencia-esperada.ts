@@ -7,8 +7,6 @@ import type { CompetenciaEsperada } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { competitiveKeys } from "@/lib/query-keys";
 
-export type { CompetenciaEsperada };
-
 /**
  * Competencia esperada de un expediente: cuántos se presentarán, quién lo
  * tiene hoy y contra quién se compite, sobre el segmento del propio expediente.

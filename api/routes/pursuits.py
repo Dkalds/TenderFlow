@@ -27,55 +27,10 @@ from api.routes import (
     _pursuits_tasks,
 )
 from api.routes._pursuits_adjuntos import (
-    _content_disposition as _content_disposition,
-)
-from api.routes._pursuits_adjuntos import (
-    delete_adjunto as delete_adjunto,
-)
-from api.routes._pursuits_adjuntos import (
     get_adjunto_descarga as get_adjunto_descarga,
 )
 from api.routes._pursuits_adjuntos import (
-    get_adjunto_enlace as get_adjunto_enlace,
-)
-from api.routes._pursuits_adjuntos import (
-    get_adjuntos_politica as get_adjuntos_politica,
-)
-from api.routes._pursuits_adjuntos import (
-    get_pursuit_adjuntos as get_pursuit_adjuntos,
-)
-from api.routes._pursuits_adjuntos import (
     post_pursuit_adjunto as post_pursuit_adjunto,
-)
-from api.routes._pursuits_adjuntos import (
-    put_adjunto_indexable as put_adjunto_indexable,
-)
-from api.routes._pursuits_cartera import (
-    get_cartera as get_cartera,
-)
-from api.routes._pursuits_cartera import (
-    get_cartera_eventos as get_cartera_eventos,
-)
-from api.routes._pursuits_cartera import (
-    get_cartera_resumen as get_cartera_resumen,
-)
-from api.routes._pursuits_cartera import (
-    patch_cartera_fecha_fin as patch_cartera_fecha_fin,
-)
-from api.routes._pursuits_cartera import (
-    post_cartera_renovacion as post_cartera_renovacion,
-)
-from api.routes._pursuits_direccion import (
-    get_actividad as get_actividad,
-)
-from api.routes._pursuits_direccion import (
-    get_direccion as get_direccion,
-)
-from api.routes._pursuits_direccion import (
-    get_direccion_carga as get_direccion_carga,
-)
-from api.routes._pursuits_schemas import (
-    GoNoGoCriterioOut as GoNoGoCriterioOut,
 )
 from api.routes._pursuits_schemas import (
     GoNoGoScoreIn as GoNoGoScoreIn,
@@ -99,46 +54,7 @@ from api.routes._pursuits_schemas import (
     MiBajaOut as MiBajaOut,
 )
 from api.routes._pursuits_schemas import (
-    MiBajaSegmento as MiBajaSegmento,
-)
-from api.routes._pursuits_schemas import (
-    PursuitAttachmentIndexableIn as PursuitAttachmentIndexableIn,
-)
-from api.routes._pursuits_schemas import (
-    PursuitAttachmentLink as PursuitAttachmentLink,
-)
-from api.routes._pursuits_schemas import (
     PursuitAttachmentOut as PursuitAttachmentOut,
-)
-from api.routes._pursuits_schemas import (
-    PursuitAttachmentPolicy as PursuitAttachmentPolicy,
-)
-from api.routes._pursuits_schemas import (
-    PursuitTaskCreate as PursuitTaskCreate,
-)
-from api.routes._pursuits_schemas import (
-    PursuitTaskOut as PursuitTaskOut,
-)
-from api.routes._pursuits_schemas import (
-    PursuitTaskPatch as PursuitTaskPatch,
-)
-from api.routes._pursuits_schemas import (
-    TipoAdjuntoOut as TipoAdjuntoOut,
-)
-from api.routes._pursuits_tasks import (
-    delete_pursuit_task as delete_pursuit_task,
-)
-from api.routes._pursuits_tasks import (
-    get_pursuit_tasks as get_pursuit_tasks,
-)
-from api.routes._pursuits_tasks import (
-    get_tasks_agenda as get_tasks_agenda,
-)
-from api.routes._pursuits_tasks import (
-    patch_pursuit_task as patch_pursuit_task,
-)
-from api.routes._pursuits_tasks import (
-    post_pursuit_task as post_pursuit_task,
 )
 from api.routes.dual_auth import require_any_auth
 from observability.logging import get_logger

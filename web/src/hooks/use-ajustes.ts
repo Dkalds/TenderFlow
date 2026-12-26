@@ -28,7 +28,7 @@ import type {
 } from "@/lib/api-types";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-export type { CreatedKey, NotificationPreference, RotatedKey };
+export type { NotificationPreference };
 export type MiClave = NonNullable<MyApiKeysResult["items"]>[number];
 export type ClaveDeOrganizacion = NonNullable<OrganizationApiKeysResult["items"]>[number];
 

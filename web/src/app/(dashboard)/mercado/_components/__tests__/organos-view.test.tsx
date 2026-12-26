@@ -39,7 +39,6 @@ vi.mock("@/hooks/use-seguir-cuenta", () => ({
 // El órgano se abre desde el ranking mariposa, que es una tabla con un botón
 // real por fila y no necesita el mapa.
 vi.mock("@/components/charts/organos-charts", () => ({
-  ALTO_MAPA: 380,
   OrganosMapaChart: () => null,
   OrganosAdjudicatariosChart: () => null,
   OrganosEstacionalidadChart: () => null,

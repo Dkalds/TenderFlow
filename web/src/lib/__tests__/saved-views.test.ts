@@ -134,14 +134,10 @@ function mockSetters() {
     setProcedimientos: vi.fn(),
     setProvincias: vi.fn(),
     setImporteMax: vi.fn(),
-    setComparar: vi.fn(),
-    setRangoB: vi.fn(),
     resetFilters: vi.fn(),
     procedimientos: [],
     provincias: [],
     importeMax: null,
-    comparar: false,
-    rangoB: { desde: null, hasta: null },
   };
 }
 

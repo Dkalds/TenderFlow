@@ -183,17 +183,6 @@ class TestFetchAtomPage:
 
 
 class TestIterLiveEntries:
-    def _mock_fetch(self, pages: dict[str, bytes]):
-        """Returns a side_effect function that maps URLs to FetchResults."""
-
-        def _fetch(url, **kwargs):
-            content = pages.get(url)
-            if content is None:
-                raise ValueError(f"Unexpected URL: {url}")
-            return FetchResult(content=content, status_code=200)
-
-        return _fetch
-
     @patch("scraper.atom_live.fetch_atom_page")
     @patch("scraper.atom_live.time.sleep")  # skip delays
     def test_bootstrap_only_first_page(self, mock_sleep, mock_fetch):

@@ -45,12 +45,12 @@ empresarial real: decenas de tokens) es irrelevante; basta un "supernodo" —un
 nombre normalizado degenerado, un ``empresa_id`` mal asignado— para que un
 componente se coma la mitad del corpus y la consulta no termine.
 
-Por eso :func:`identity_graph_stats` existe: mide grado de token y volumen de
-aristas sin construir el cierre, y es lo primero que se mira si la pantalla de
-competidores se vuelve lenta. Si el grado máximo es alto, la respuesta no es
-"optimizar la CTE" sino cambiar de algoritmo (propagación de etiqueta mínima
-con pointer jumping, O(log k) rondas, que necesita un bucle en el llamador o
-una función PL/pgSQL — otra decisión, otro gate).
+Por eso, si la pantalla de competidores se vuelve lenta, lo primero que se mide
+es el grado máximo de un token (cuántas filas comparten la misma señal), sin
+construir el cierre. Si es alto, la respuesta no es "optimizar la CTE" sino
+cambiar de algoritmo (propagación de etiqueta mínima con pointer jumping,
+O(log k) rondas, que necesita un bucle en el llamador o una función PL/pgSQL —
+otra decisión, otro gate).
 
 ADR-024: este módulo **no** importa de ``services/``. La política de negocio
 —qué NIFs son placeholder, qué NIFs forman un grupo curado— la inyecta el
@@ -60,7 +60,7 @@ llamador como parámetro; aquí solo vive el SQL (ADR-022).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any  # filas psycopg, igual que el resto de db/repositories
+from typing import TYPE_CHECKING
 
 from db.database import connect_read
 
@@ -206,9 +206,6 @@ def normalize_company_lateral(source: str, alias: str, unaccent_fn: str) -> str:
 
 # ── Consulta de identidad ────────────────────────────────────────────────────
 
-_EFFECTIVE_NAME = "COALESCE(NULLIF(btrim(e.nombre_canonico), ''), NULLIF(btrim(a.nombre), ''))"
-_EFFECTIVE_NIF = "COALESCE(NULLIF(btrim(e.nif_canonico), ''), NULLIF(btrim(a.nif), ''))"
-
 
 def components_sql(*, tokens_cte: str = "tokens") -> str:
     """CTEs de componentes conexos sobre una relación ``(row_id, tok)``.
@@ -221,7 +218,7 @@ def components_sql(*, tokens_cte: str = "tokens") -> str:
     esto **termine**: deduplica pares ya vistos, así que el ciclo
     ``A→B→A`` se agota en vez de girar para siempre. El precio es el cierre
     completo —*k²* pares por componente de *k* tokens—, que es exactamente el
-    riesgo que mide :func:`identity_graph_stats`.
+    riesgo de coste que describe el docstring del módulo.
 
     Se emite por separado del resto de la consulta para poder alimentarlo con
     una relación de tokens sintética desde el test de paridad, sin pasar por
@@ -285,82 +282,11 @@ ORDER BY b.row_id
 """
 
 
-def _identity_sql(unaccent_fn: str, *, where: str) -> str:
-    """Arma la consulta completa de partición de identidad."""
-    name_chain = normalize_company_lateral(_EFFECTIVE_NAME, "nom", unaccent_fn)
-    nif_expr = normalize_nif_sql(_EFFECTIVE_NIF)
-    return f"""
-WITH RECURSIVE
-pat AS (SELECT %s::text AS re),
-placeholders AS (SELECT unnest(%s::text[]) AS nif),
-curated AS (
-    SELECT * FROM unnest(%s::text[], %s::text[]) AS c(nif, grupo_key)
-),
-base AS (
-    SELECT a.id                                       AS row_id,
-           e.grupo_id                                 AS grupo_id,
-           a.empresa_id                               AS empresa_id,
-           nom_out.v                                  AS name_key,
-           CASE WHEN nifk.v IN (SELECT nif FROM placeholders) THEN NULL
-                ELSE nifk.v END                       AS nif_key
-    FROM adjudicaciones a
-    -- `l` no aporta columnas a la identidad; está para que `where` pueda
-    -- filtrar por tecnologia/estado/importe como hace load_for_competitors.
-    LEFT JOIN licitaciones l ON l.id_externo = a.licitacion_id
-    LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
-    CROSS JOIN pat
-    CROSS JOIN LATERAL (SELECT {nif_expr} AS v) nifk
-{name_chain}
-    WHERE {where}
-),
-{tokens_sql()},
-{components_sql()}
-{IDENTITY_TAIL_SELECT}"""
-
-
-def load_competitor_identity(
-    *,
-    placeholder_nifs: Sequence[str],
-    curated_groups: Mapping[str, str],
-    where: str = "TRUE",
-    where_params: Sequence[object] | None = None,
-) -> list[dict[str, Any]]:
-    """Partición de identidad calculada íntegramente en Postgres.
-
-    Devuelve una fila por ``adjudicaciones.id`` con su ``grupo_key``, sobre
-    todo el universo que casa con ``where`` (sin el techo de filas). **No está
-    cableada** al analítico, que usa :func:`resolve_identity_for_rows`; la
-    ejercita el test de la consulta completa contra tablas reales.
-
-    ``placeholder_nifs`` y ``curated_groups`` son política de negocio del
-    servicio llamador (``_INVALID_NIF_KEYS`` y ``_CURATED_GROUPS_BY_NIF``): van
-    como parámetros porque ADR-024 prohíbe que ``db/`` los importe.
-
-    ``where`` se concatena tal cual: es un fragmento de código del llamador,
-    nunca input de usuario, y sus valores viajan en ``where_params``.
-    """
-    nifs = list(curated_groups.keys())
-    keys = [curated_groups[n] for n in nifs]
-    params: list[object] = [
-        SUFFIX_RE_ARE,
-        list(placeholder_nifs),
-        nifs,
-        keys,
-        *(where_params or []),
-    ]
-    with connect_read() as c:
-        sql = _identity_sql(unaccent_function(c), where=where)
-        cur = c.execute(sql, params)
-        cols = [d[0] for d in cur.description]
-        return [dict(zip(cols, row, strict=False)) for row in cur.fetchall()]
-
-
 def _identity_for_rows_sql(unaccent_fn: str) -> str:
     """Partición de identidad sobre filas que el llamador ya tiene en memoria.
 
-    Mismo ``tokens_sql``/``components_sql`` que :func:`_identity_sql`; cambia
-    solo de dónde salen las filas: de cuatro arrays paralelos en vez de
-    ``adjudicaciones``. ``row_id`` es la posición 0-based en esos arrays.
+    Las filas llegan en cuatro arrays paralelos; ``row_id`` es la posición
+    0-based en esos arrays.
     """
     name_chain = normalize_company_lateral("src.nombre", "nom", unaccent_fn)
     nif_expr = normalize_nif_sql("src.nif")
@@ -402,13 +328,15 @@ def resolve_identity_for_rows(
 
     Es el camino de ``services/analytics/competitors.py``: las filas ya las
     cargó ``load_for_competitors`` (con su ``LIMIT`` y su orden), así que se
-    reparten **exactamente las filas** que la pantalla ve — con
-    :func:`load_competitor_identity` el universo sería el filtro sin techo, y
-    la partición podría unir por filas que la pantalla no ve.
+    reparten **exactamente las filas** que la pantalla ve — con el filtro sin
+    techo, la partición podría unir por filas que la pantalla no ve.
 
     ``nombres``/``nifs`` llegan sin normalizar (ya con el maestro preferido
     sobre el crudo y los blancos a ``None``, que es limpieza de pandas y no
-    normalización); la normalización de nombre y NIF es SQL. Devuelve una
+    normalización); la normalización de nombre y NIF es SQL.
+    ``placeholder_nifs`` y ``curated_groups`` son política de negocio del
+    servicio: van como parámetros porque ADR-024 prohíbe que ``db/`` los
+    importe. Devuelve una
     clave por posición, en el mismo orden. La etiqueta es ``MIN(token)`` del
     componente (ver docstring del módulo): comparar particiones, no strings.
     """
@@ -432,61 +360,3 @@ def resolve_identity_for_rows(
         rows = c.execute(_identity_for_rows_sql(unaccent_function(c)), params).fetchall()
     # IDENTITY_TAIL_SELECT ordena por row_id, que aquí es la posición.
     return [str(row[1]) for row in rows]
-
-
-def _graph_stats_sql(unaccent_fn: str, *, where: str) -> str:
-    name_chain = normalize_company_lateral(_EFFECTIVE_NAME, "nom", unaccent_fn)
-    nif_expr = normalize_nif_sql(_EFFECTIVE_NIF)
-    return f"""
-WITH
-pat AS (SELECT %s::text AS re),
-base AS (
-    SELECT a.id AS row_id, e.grupo_id AS grupo_id, a.empresa_id AS empresa_id,
-           nom_out.v AS name_key, nifk.v AS nif_key
-    FROM adjudicaciones a
-    -- `l` no aporta columnas a la identidad; está para que `where` pueda
-    -- filtrar por tecnologia/estado/importe como hace load_for_competitors.
-    LEFT JOIN licitaciones l ON l.id_externo = a.licitacion_id
-    LEFT JOIN empresas e ON e.empresa_id = a.empresa_id
-    CROSS JOIN pat
-    CROSS JOIN LATERAL (SELECT {nif_expr} AS v) nifk
-{name_chain}
-    WHERE {where}
-),
-tokens AS (
-    SELECT b.row_id, t.tok FROM base b
-    CROSS JOIN LATERAL (VALUES
-        (CASE WHEN b.grupo_id   IS NOT NULL THEN 'grupo:master:' || b.grupo_id::text END),
-        (CASE WHEN b.empresa_id IS NOT NULL THEN 'empresa:' || b.empresa_id::text END),
-        (CASE WHEN b.nif_key    IS NOT NULL THEN 'nif:' || b.nif_key END),
-        (CASE WHEN b.name_key   IS NOT NULL THEN 'nombre:' || b.name_key END)
-    ) AS t(tok)
-    WHERE t.tok IS NOT NULL
-),
-grados AS (SELECT tok, COUNT(*) AS filas FROM tokens GROUP BY tok)
-SELECT (SELECT COUNT(*) FROM base) AS filas,
-       (SELECT COUNT(*) FROM grados) AS tokens_distintos,
-       (SELECT COALESCE(MAX(filas), 0) FROM grados) AS grado_maximo
-"""
-
-
-def identity_graph_stats(
-    *,
-    where: str = "TRUE",
-    where_params: Sequence[object] | None = None,
-) -> dict[str, int]:
-    """Pre-vuelo obligatorio antes de plantearse cambiar el camino por defecto.
-
-    Mide el grafo de identidad **sin** construir el cierre transitivo: número
-    de filas, de tokens distintos y grado máximo de un token (cuántas filas
-    comparten la misma señal). El cierre es cuadrático en el tamaño del
-    componente, así que un grado máximo de seis cifras significa que
-    :func:`load_competitor_identity` no va a terminar en producción y que hay
-    que cambiar de algoritmo, no de índice.
-    """
-    with connect_read() as c:
-        sql = _graph_stats_sql(unaccent_function(c), where=where)
-        row = c.execute(sql, [SUFFIX_RE_ARE, *(where_params or [])]).fetchone()
-    if row is None:  # pragma: no cover - un SELECT agregado siempre trae fila
-        return {"filas": 0, "tokens_distintos": 0, "grado_maximo": 0}
-    return {"filas": int(row[0]), "tokens_distintos": int(row[1]), "grado_maximo": int(row[2])}

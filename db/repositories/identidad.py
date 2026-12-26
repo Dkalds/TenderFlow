@@ -1,16 +1,13 @@
 """Identidad de una licitación: resolución de ids anteriores e inventario de pisadas.
 
-Fase A del RFC ``2026-10-24-rfc-identidad-placsp-organo-expediente``. Cinco
+Fase A del RFC ``2026-10-24-rfc-identidad-placsp-organo-expediente``. Cuatro
 preguntas sobre ``licitaciones``, sus hijas y ``licitaciones_id_anterior`` (v163):
 
 1. **¿A qué fila apunta este id?** :func:`resolver_id_licitacion` devuelve el
    id exacto si existe y, si no, la fila a la que su alias redirige. Es la única
    función que las rutas de la API, la ficha pública y el MCP usan para
    aceptar un ``id_externo`` que un cliente guardó antes de una re-key.
-2. **¿Qué ids viejos tuvo una fila?** :func:`registrar_id_anterior` escribe el
-   alias (lo usará la migración de re-key de la fase B, con ``motivo`` propio) e
-   :func:`ids_anteriores_de` los lista.
-3. **¿De qué órgano es cada fila ya escrita?** :func:`filas_placsp_sin_organo_ref`
+2. **¿De qué órgano es cada fila ya escrita?** :func:`filas_placsp_sin_organo_ref`
    y :func:`rellenar_organo_ref_fuente` sostienen la fase 2 del RFC
    (``scripts/rellenar_organo_ref_placsp.py``, lógica en
    ``scraper.relleno_organo_placsp``): el cruce por ``idEvl`` con los ZIP
@@ -19,7 +16,7 @@ preguntas sobre ``licitaciones``, sus hijas y ``licitaciones_id_anterior`` (v163
    :func:`organo_ref_por_nombre` es su último respaldo, opt-in.
    :func:`colisiones_del_rekey_placsp` y :func:`borrar_licitaciones_en_colision`
    despejan la guarda «ya existen con la clave nueva» de esa revisión.
-4. **¿Cuántas filas PLACSP pisó otro órgano?** :func:`inventario_pisadas_placsp`
+3. **¿Cuántas filas PLACSP pisó otro órgano?** :func:`inventario_pisadas_placsp`
    es la consulta de detección del RFC (§«Las filas ya pisadas») sobre
    ``licitaciones_history``: para cada ``id_externo`` de PLACSP, los órganos que
    aparecen en algún snapshot y no son el de la fila actual, con la similitud de
@@ -27,14 +24,14 @@ preguntas sobre ``licitaciones``, sus hijas y ``licitaciones_id_anterior`` (v163
    pisada segura; el resto, renombre probable. Es una **cota inferior**: el
    historial empieza el 2026-05-22 y solo escribe snapshot cuando cambia un
    campo de ``HISTORY_TRACKED_FIELDS``.
-5. **¿Qué dejó la pisada colgado tras la reingesta?** :func:`limpiar_hijas_pisadas`
+4. **¿Qué dejó la pisada colgado tras la reingesta?** :func:`limpiar_hijas_pisadas`
    cuenta y borra las hijas que la otra licitación dejó en la superviviente, y
    :func:`datos_de_usuario_en` lista lo que una persona tiene que mover a mano
    (pasos 1 y 2 de la fase 4 del RFC).
 
-Solo lectura salvo :func:`registrar_id_anterior`,
-:func:`rellenar_organo_ref_fuente`, :func:`borrar_licitaciones_en_colision` y
-:func:`limpiar_hijas_pisadas` con ``aplicar``. Todo el SQL vive aquí (ADR-022).
+Solo lectura salvo :func:`rellenar_organo_ref_fuente`,
+:func:`borrar_licitaciones_en_colision` y :func:`limpiar_hijas_pisadas` con
+``aplicar``. Todo el SQL vive aquí (ADR-022).
 """
 
 from __future__ import annotations
@@ -43,7 +40,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import NamedTuple, TypedDict
 
-from db.database import connect, connect_read, now_utc_iso
+from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
 from shared.identidad_placsp import PREFIJOS_ACOTADOS_POR_ORGANO
 
@@ -61,11 +58,9 @@ __all__ = [
     "contar_placsp_sin_organo_ref",
     "datos_de_usuario_en",
     "filas_placsp_sin_organo_ref",
-    "ids_anteriores_de",
     "inventario_pisadas_placsp",
     "limpiar_hijas_pisadas",
     "organo_ref_por_nombre",
-    "registrar_id_anterior",
     "rellenar_organo_ref_fuente",
     "resolver_id_licitacion",
     "resumen_pisadas_placsp",
@@ -123,32 +118,6 @@ def resolver_id_licitacion(id_externo: str) -> IdResuelto | None:
     if alias is None:
         return None
     return IdResuelto(str(alias[0]), via_alias=True)
-
-
-def registrar_id_anterior(id_anterior: str, id_externo: str, *, motivo: str) -> bool:
-    """Guarda que ``id_anterior`` redirige a ``id_externo``. ``False`` si ya existía.
-
-    ``ON CONFLICT DO NOTHING``: el primer alias de un id manda; reejecutar la
-    re-key no reescribe redirecciones. La FK exige que ``id_externo`` exista.
-    """
-    with connect() as c:
-        cur = c.execute(
-            "INSERT INTO licitaciones_id_anterior (id_anterior, id_externo, motivo, creado_en) "
-            "VALUES (%s, %s, %s, %s) ON CONFLICT (id_anterior) DO NOTHING",
-            (id_anterior, id_externo, motivo, now_utc_iso()),
-        )
-        return bool(cur.rowcount)
-
-
-def ids_anteriores_de(id_externo: str) -> list[str]:
-    """Los ids que una fila tuvo antes, en orden estable."""
-    with connect_read() as c:
-        filas = c.execute(
-            "SELECT id_anterior FROM licitaciones_id_anterior "
-            "WHERE id_externo = %s ORDER BY creado_en, id_anterior",
-            (id_externo,),
-        ).fetchall()
-    return [str(f[0]) for f in filas]
 
 
 # ── Inventario de pisadas ───────────────────────────────────────────────────

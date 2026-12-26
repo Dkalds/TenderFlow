@@ -4,7 +4,6 @@ import {
   Table,
   TableHeader,
   TableBody,
-  TableFooter,
   TableHead,
   TableRow,
   TableCell,
@@ -33,19 +32,12 @@ describe("Table components", () => {
             <TableCell>25.000 €</TableCell>
           </TableRow>
         </TableBody>
-        <TableFooter>
-          <TableRow>
-            <TableCell>Total</TableCell>
-            <TableCell>35.000 €</TableCell>
-          </TableRow>
-        </TableFooter>
       </Table>,
     );
 
     expect(screen.getByText("Listado de licitaciones")).toBeInTheDocument();
     expect(screen.getByText("Nombre")).toBeInTheDocument();
     expect(screen.getByText("Proyecto A")).toBeInTheDocument();
-    expect(screen.getByText("Total")).toBeInTheDocument();
   });
 
   it("Table renders a table element inside a scroll container", () => {
@@ -77,19 +69,6 @@ describe("Table components", () => {
       </Table>,
     );
     expect(document.querySelector("tbody")).toBeInTheDocument();
-  });
-
-  it("TableFooter renders a tfoot element", () => {
-    render(
-      <Table>
-        <TableFooter>
-          <TableRow>
-            <TableCell>footer</TableCell>
-          </TableRow>
-        </TableFooter>
-      </Table>,
-    );
-    expect(document.querySelector("tfoot")).toBeInTheDocument();
   });
 
   it("TableCaption renders a caption element", () => {

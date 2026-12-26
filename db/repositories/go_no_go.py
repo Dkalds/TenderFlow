@@ -10,10 +10,7 @@ from typing import Any
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts
-from observability.logging import get_logger
 from shared.go_no_go_template import CRITERIOS, PUNTUACION_MAX, PUNTUACION_MIN
-
-log = get_logger(__name__)
 
 MAX_MOTIVO = 1000
 

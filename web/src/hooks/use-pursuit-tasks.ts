@@ -103,11 +103,11 @@ export function useCrearTarea(meta?: QueryFeedbackMeta) {
  * pidan: el contrato usa `null` para «no tocar», así que sin esas dos banderas
  * no habría forma de distinguir «deja la fecha como está» de «quítasela».
  */
-export function useActualizarTarea(meta?: QueryFeedbackMeta) {
+export function useActualizarTarea() {
   const queryClient = useQueryClient();
   const organizationId = useActiveOrganizationId();
   return useMutation({
-    meta: { errorTitle: "No se pudo actualizar la tarea", ...meta },
+    meta: { errorTitle: "No se pudo actualizar la tarea" },
     mutationFn: ({
       pursuitId,
       taskId,

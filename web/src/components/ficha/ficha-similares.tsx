@@ -29,12 +29,10 @@ const COLOR_PARECIDO = "hsl(var(--muted-foreground) / 0.55)";
 export function FichaSimilares({
   licitacionId,
   importe,
-  as = "h3",
 }: {
   licitacionId: string;
   /** El importe de este expediente, para dibujar los otros a su lado. */
   importe?: number | null;
-  as?: "h3" | "h4";
 }) {
   const id = React.useId();
   const { data, isPending, error, refetch } = useSimilares(licitacionId);
@@ -45,7 +43,7 @@ export function FichaSimilares({
 
   return (
     <section aria-labelledby={id}>
-      <SectionTitle as={as} id={id}>
+      <SectionTitle as="h3" id={id}>
         Expedientes parecidos
       </SectionTitle>
       {isPending ? (

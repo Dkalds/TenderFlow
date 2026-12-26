@@ -308,8 +308,8 @@ export async function errorDeRespuesta(res: Response, metodo: string, url: strin
  * No emite telemetría a propósito: las descargas de datos personales son un
  * derecho RGPD y no uso de producto (ver `lib/export.ts`, `descargarBlob`).
  */
-export async function fetchBlobWithAuth(url: string, options?: RequestInit): Promise<Blob> {
-  const res = await fetch(url, { credentials: "include", ...options });
+export async function fetchBlobWithAuth(url: string): Promise<Blob> {
+  const res = await fetch(url, { credentials: "include" });
 
   if (!res.ok) {
     if (res.status === 401 && typeof window !== "undefined") {

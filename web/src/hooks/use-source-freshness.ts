@@ -2,11 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api-client";
-import type { SourceFreshness, SourceFreshnessResult } from "@/lib/api-types";
+import type { SourceFreshness } from "@/lib/api-types";
 import { analyticsKeys } from "@/lib/query-keys";
 import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 
-export type { SourceFreshness, SourceFreshnessResult };
+export type { SourceFreshness };
 
 export function useSourceFreshness() {
   return useQuery({

@@ -6,9 +6,9 @@ from services.classification import (
     cpv_label,
     detect_project_type,
     estado_label,
-    nuts_to_ccaa,
     tipo_contrato_label,
 )
+from shared.geo import NUTS3_TO_CCAA, nuts_to_ccaa
 
 
 class TestNutsToCcaa:
@@ -37,8 +37,6 @@ class TestNutsToCcaa:
         assert nuts_to_ccaa("") is None
 
     def test_todos_los_nuts3_conocidos_mapeados(self):
-        from services.classification import NUTS3_TO_CCAA
-
         for code in NUTS3_TO_CCAA:
             assert nuts_to_ccaa(code) is not None
 

@@ -18,13 +18,7 @@ const ESTADOS_CON_ADJUDICACION = new Set(["ADJ", "RES"]);
  * tener adjudicatario es lo normal; uno adjudicado sin adjudicatario publicado
  * sí lo dice, porque es un hueco de la fuente que quien mira tiene que saber.
  */
-export function FichaAdjudicatarios({
-  licitacion: l,
-  as = "h3",
-}: {
-  licitacion: LicitacionDetail;
-  as?: "h3" | "h4";
-}) {
+export function FichaAdjudicatarios({ licitacion: l }: { licitacion: LicitacionDetail }) {
   const id = React.useId();
   const adjudicatarios = l.adjudicatarios ?? [];
   const adjudicada = ESTADOS_CON_ADJUDICACION.has((l.estado ?? "").trim());
@@ -32,7 +26,7 @@ export function FichaAdjudicatarios({
 
   return (
     <section aria-labelledby={id}>
-      <SectionTitle as={as} id={id}>
+      <SectionTitle as="h3" id={id}>
         Adjudicación
       </SectionTitle>
       {adjudicatarios.length === 0 ? (

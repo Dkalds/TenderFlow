@@ -29,14 +29,6 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-#: Idioma del contenido (``/Lang``). Lo fija la plantilla común; se exporta para
-#: los tests. Un pliego en catalán o gallego sigue siendo un documento en
-#: español con citas.
-IDIOMA = "es-ES"
-
-#: Autor de los documentos. El producto los emite, no el usuario que los pide.
-AUTOR = "TenderFlow"
-
 _PLANTILLAS = Path(__file__).resolve().parent / "plantillas_pdf"
 
 #: Lo que sustituye a un carácter que la fuente embebida no puede pintar.
@@ -131,4 +123,4 @@ def sello(formato: str) -> str:
     return datetime.now(UTC).strftime(formato)
 
 
-__all__ = ["AUTOR", "IDIOMA", "compilar", "sello"]
+__all__ = ["compilar", "sello"]

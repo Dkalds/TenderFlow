@@ -88,12 +88,9 @@ def resolve(db):
 
 def test_market_aggregates_exclude_watched_company_awards_universe(db):
     """El namespace de observación NIF no duplica el corpus tecnológico."""
+    from db.repositories.mercado import cuota_mercado
     from services.competitive.bajas import bajas_agregadas
-    from services.competitive.mercado import (
-        cuota_mercado,
-        listar_adjudicaciones_empresa,
-        metric_scope,
-    )
+    from services.competitive.mercado import listar_adjudicaciones_empresa, metric_scope
 
     insert_contract(db, "TECH-ONE", "Tecnológica S.L.", adjudicado=100.0)
     insert_contract(
@@ -576,7 +573,7 @@ def test_bajas_sin_lote_sigue_usando_presupuesto_del_expediente(db):
 
 
 def test_cuota_mercado_suma_100(db):
-    from services.competitive.mercado import cuota_mercado
+    from db.repositories.mercado import cuota_mercado
 
     insert_contract(db, "M-01", "Big Corp", nif="B55555551", adjudicado=750000)
     insert_contract(db, "M-02", "Small SL", nif="B66666660", adjudicado=250000)
@@ -805,7 +802,7 @@ def test_alcance_de_mercado_encuentra_los_multi_tecnologia(db):
 
 
 def test_hhi_monopolio_es_10000(db):
-    from services.competitive.mercado import concentracion_hhi
+    from db.repositories.mercado import concentracion_hhi
 
     for i in range(5):
         insert_contract(db, f"M-1{i}", "Monopolist SA", nif="B77777779", cpv="48000000")

@@ -42,8 +42,6 @@ from typing import Literal, TypedDict
 #: ``cache``   → la señal de invalidación compartida entre procesos.
 Canal = Literal["in_app", "digest", "webhook", "cache"]
 
-CANALES: tuple[Canal, ...] = ("in_app", "digest", "webhook", "cache")
-
 #: Cuándo sale el correo de un evento personal.
 FrecuenciaEmail = Literal["immediate", "daily", "off"]
 
@@ -128,10 +126,6 @@ class EspecificacionEvento:
     etiqueta_ajustes: str = ""
     email_por_defecto: FrecuenciaEmail = "daily"
     webhook_en_ajustes: bool = False
-
-    @property
-    def familia(self) -> str:
-        return self.tipo.split(".", 1)[0]
 
 
 def _spec(
@@ -813,7 +807,6 @@ def normalizar_formato(valor: str | None) -> Formato:
 
 
 __all__ = [
-    "CANALES",
     "CATALOGO",
     "FAMILIAS",
     "FORMATOS",

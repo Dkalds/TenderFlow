@@ -49,10 +49,8 @@ export interface RadarConsola {
   setSegment: (segment: SegmentKey) => void;
   sort: SortKey;
   setSort: (sort: SortKey) => void;
-  selected: number;
   setSelected: React.Dispatch<React.SetStateAction<number>>;
   dismissedCount: number;
-  followedIds: Set<string>;
   lastVisit: number;
   opening: boolean;
   dismiss: (tender: RadarTender) => void;
@@ -274,10 +272,8 @@ export function useRadarConsola(): RadarConsola {
     setSegment,
     sort,
     setSort,
-    selected,
     setSelected,
     dismissedCount: descartadas.vigentes.length,
-    followedIds,
     lastVisit,
     opening: createPursuit.isPending,
     dismiss,

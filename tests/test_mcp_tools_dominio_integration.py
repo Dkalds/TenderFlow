@@ -9,7 +9,7 @@ import pytest
 from pydantic import ValidationError
 
 from db.consulta_libre import JSONValue
-from db.database import DocumentoReferencia
+from db.database import DocumentoReferencia, connect
 from db.repositories.documentos import DocumentosRepository
 from db.upsert import (
     Adjudicacion,
@@ -244,9 +244,17 @@ def test_tool_buscar_en_pliegos_sin_expediente_encuentra_clausulas_ausentes_del_
 
 
 def test_tool_buscar_en_pliegos_resuelve_un_id_anterior(pliego_con_chunks: str) -> None:
-    from db.repositories.identidad import registrar_id_anterior
-
-    assert registrar_id_anterior("EXP-VIEJO-1", pliego_con_chunks, motivo="rekey_placsp_organo")
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones_id_anterior (id_anterior, id_externo, motivo, creado_en) "
+            "VALUES (%s, %s, %s, %s)",
+            (
+                "EXP-VIEJO-1",
+                pliego_con_chunks,
+                "rekey_placsp_organo",
+                "2026-10-24T10:00:00+00:00",
+            ),
+        )
 
     res = buscar_en_pliegos("solvencia económica", id_externo="EXP-VIEJO-1")
     fragmentos = _lista(res["fragmentos"])

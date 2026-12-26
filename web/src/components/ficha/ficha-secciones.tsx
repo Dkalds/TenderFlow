@@ -17,19 +17,17 @@ import { cn, formatDate } from "@/lib/utils";
  * Cada una trae su título y sabe callarse cuando no tiene nada que decir.
  */
 
-type Nivel = "h3" | "h4";
-
 /**
  * De qué está hecha la puntuación. Las barras son las del Radar
  * (`ScoreDesglose`): mismas etiquetas y mismo orden de dimensiones en las dos
  * pantallas. Los avisos no se repiten aquí: ya van en la cabecera.
  */
-export function FichaPuntuacion({ licitacion: l, as = "h3" }: { licitacion: LicitacionDetail; as?: Nivel }) {
+export function FichaPuntuacion({ licitacion: l }: { licitacion: LicitacionDetail }) {
   const id = React.useId();
   if (l.score == null) return null;
   return (
     <section aria-labelledby={id}>
-      <SectionTitle as={as} id={id}>
+      <SectionTitle as="h3" id={id}>
         Desglose de la puntuación
       </SectionTitle>
       <ScoreDesglose desglose={l.score_desglose} pesos={l.score_pesos} />
@@ -43,19 +41,17 @@ const DESCRIPCION_LARGA = 320;
 export function FichaDescripcion({
   licitacion: l,
   recortar = false,
-  as = "h3",
 }: {
   licitacion: LicitacionDetail;
   /** En el inspector: cuatro líneas y «Leer completa». */
   recortar?: boolean;
-  as?: Nivel;
 }) {
   const id = React.useId();
   const [abierta, setAbierta] = React.useState(false);
   const larga = recortar && (l.descripcion?.length ?? 0) > DESCRIPCION_LARGA;
   return (
     <section aria-labelledby={id}>
-      <SectionTitle as={as} id={id}>
+      <SectionTitle as="h3" id={id}>
         Descripción
       </SectionTitle>
       <p
@@ -114,11 +110,11 @@ export function FichaFuente({ licitacion: l, className }: { licitacion: Licitaci
  * la fecha límite que acabas de leer vienen de una modificación.
  * `EventosTimeline` trae su propio estado de carga, de error y de vacío.
  */
-export function FichaEventos({ licitacionId, as = "h3" }: { licitacionId: string; as?: Nivel }) {
+export function FichaEventos({ licitacionId }: { licitacionId: string }) {
   const id = React.useId();
   return (
     <section aria-labelledby={id}>
-      <SectionTitle as={as} id={id}>
+      <SectionTitle as="h3" id={id}>
         Eventos
       </SectionTitle>
       <EventosTimeline licitacionId={licitacionId} />
