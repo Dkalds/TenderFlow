@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-from shared.estados import ESTADOS_PRE_LICITACION
+from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import FUENTE_CONSULTAS
 
 # Universo por defecto de los agregados del radar. Las filas anteriores al
@@ -1097,6 +1097,15 @@ def periodo_canonico(
     return ""
 
 
+def es_placsp_sql(alias: str = "l") -> str:
+    """Cierto si la fila es de PLACSP, que entra como ``placsp`` y como ``bulk_YYYYMM``.
+
+    Sin paréntesis: así aparece en el cuerpo congelado de la vista de canónicas.
+    Por qué ``left(..., 5)`` y no ``LIKE``: ver :func:`rango_de_fuente_sql`.
+    """
+    return f"{alias}.fuente = 'placsp' OR left({alias}.fuente, 5) = 'bulk_'"
+
+
 def rango_de_fuente_sql(alias: str = "l") -> str:
     """Primer criterio de canónica: PLACSP (``0``) → el resto (``1``) → TED (``2``).
 
@@ -1120,10 +1129,7 @@ def rango_de_fuente_sql(alias: str = "l") -> str:
     (``None`` no es PLACSP ni TED). El ``fuente <> 'placsp'`` de antes daba
     ``NULL`` y Postgres lo ordenaba detrás de todo, Python no.
     """
-    return (
-        f"CASE WHEN {alias}.fuente = 'placsp' OR left({alias}.fuente, 5) = 'bulk_' THEN 0 "
-        f"WHEN {alias}.fuente = 'ted' THEN 2 ELSE 1 END"
-    )
+    return f"CASE WHEN {es_placsp_sql(alias)} THEN 0 WHEN {alias}.fuente = 'ted' THEN 2 ELSE 1 END"
 
 
 def anuncio_previo_sql(alias: str = "l") -> str:
@@ -1154,8 +1160,33 @@ def anuncio_previo_sql(alias: str = "l") -> str:
     )
 
 
+def cerrada_en_placsp_sql(alias: str = "l") -> str:
+    """``1`` si la fila es un expediente de PLACSP ya cerrado; ``0`` si no.
+
+    Tercer criterio de canónica desde la revisión ``v205``, detrás del de
+    fuente: dentro de PLACSP, un expediente abierto gana al cerrado del mismo
+    órgano, CPV4, mes y título. Es el relanzamiento en plazo (Teguise,
+    2026/6486 resuelto y 2026/7738 relanzado el mismo mes): por antigüedad la
+    ficha pública era la del cerrado y la licitación viva no tenía ninguna.
+
+    Solo PLACSP, con sus dos etiquetas, porque ahí cada fila del grupo es un
+    expediente distinto y su estado se refresca. Entre fuentes del rango ``1``
+    una copia de otra fuente trae un estado que no siempre se refresca, y
+    pasaría por relanzamiento; TED ya va al final. Dentro de PLACSP la marca del
+    detector sigue esta misma regla (``services.dedupe._relanza_una_cerrada``),
+    para que el Radar no esconda la fila que el sitemap publica; fuera de
+    PLACSP el detector exime más que la vista, ver su ``shortcut:``.
+
+    shortcut: cuando el relanzamiento cierra, el grupo vuelve a elegir por
+    antigüedad y la ficha vuelve al primer expediente; ordenar por la
+    publicación más reciente dentro de PLACSP si eso se ve en el sitemap.
+    """
+    estados = ", ".join(f"'{e}'" for e in ESTADOS_CERRADOS)
+    return f"CASE WHEN ({es_placsp_sql(alias)}) AND {alias}.estado IN ({estados}) THEN 1 ELSE 0 END"
+
+
 def _criterios_canonicos_sql(alias: str) -> str:
-    """Los cinco criterios de canónica, como lista separada por comas.
+    """Los seis criterios de canónica, como lista separada por comas.
 
     Punto único de :func:`_rango_canonico_sql` (constructor de fila, para el
     ``<`` del anti-join) y :func:`orden_canonico_sql` (lista, para el
@@ -1170,13 +1201,15 @@ def _criterios_canonicos_sql(alias: str) -> str:
 
     El primero es :func:`anuncio_previo_sql` desde la revisión ``v196``; el
     segundo, :func:`rango_de_fuente_sql` desde ``v157`` (hasta ``v102`` era
-    ``fuente <> 'placsp'``). La vista materializada congela este orden en su
+    ``fuente <> 'placsp'``); el tercero, :func:`cerrada_en_placsp_sql` desde
+    ``v205``. La vista materializada congela este orden en su
     cuerpo, así que cambiarlo exige una revisión que la reconstruya
     (``tests/test_mv_canonicas_definicion.py`` falla si no).
     """
     return (
         f"{anuncio_previo_sql(alias)}, "
-        f"{rango_de_fuente_sql(alias)}, coalesce({alias}.fecha_publicacion, '9999'), "
+        f"{rango_de_fuente_sql(alias)}, {cerrada_en_placsp_sql(alias)}, "
+        f"coalesce({alias}.fecha_publicacion, '9999'), "
         f"coalesce({alias}.primera_extraccion, {alias}.fecha_extraccion, '9999'), "
         f"{alias}.id_externo"
     )
@@ -1192,11 +1225,13 @@ def _rango_canonico_sql(alias: str) -> str:
     justo lo que un sitemap existe para evitar.
 
     Primero, desde ``v196``, la licitación antes que su anuncio
-    (:func:`anuncio_previo_sql`), que el detector no lleva a propósito. Los tres
-    siguientes son los mismos que ``_pick_canonical`` en
-    ``services/dedupe.py``: PLACSP primero (lleva más detalle de adjudicación) y
-    TED al final (republica con menos detalle), ver :func:`rango_de_fuente_sql`;
-    luego la publicación más antigua, luego la extracción más antigua. Preferir
+    (:func:`anuncio_previo_sql`), que el detector no lleva a propósito. Luego los
+    de ``_pick_canonical`` en ``services/dedupe.py``: PLACSP primero (lleva más
+    detalle de adjudicación) y TED al final (republica con menos detalle), ver
+    :func:`rango_de_fuente_sql`; desde ``v205``, dentro de PLACSP el expediente
+    abierto antes que el cerrado (:func:`cerrada_en_placsp_sql`, que el detector
+    tampoco lleva); luego la publicación más antigua, luego la extracción más
+    antigua. Preferir
     la más antigua y no la más reciente es lo que mantiene quieta la URL cuando
     llegan corrigendos.
     """

@@ -261,9 +261,11 @@ def _rango_de_fuente(fuente: object) -> int:
 def _rango_canonico(row: Mapping[str, object]) -> tuple[int, str, str, str]:
     """Orden de preferencia de canónica; menor gana.
 
-    Espeja ``db.sql_fragments._rango_canonico_sql`` campo a campo, salvo su
-    primer criterio (``anuncio_previo_sql``, desde ``v196``), que aquí falta a
-    propósito: ver :func:`_tapa_a_una_licitacion`. Termina en
+    Espeja ``db.sql_fragments._rango_canonico_sql`` campo a campo, salvo dos
+    criterios que aquí faltan a propósito porque dependen del estado: el
+    primero (``anuncio_previo_sql``, desde ``v196``; ver
+    :func:`_tapa_a_una_licitacion`) y el tercero (``cerrada_en_placsp_sql``,
+    desde ``v205``; ver :func:`_relanza_una_cerrada`). Termina en
     ``id_externo`` —la clave primaria— para que el orden sea **total**: sin ese
     desempate, dos filas con las mismas fechas quedaban decididas por el orden
     de los argumentos, o sea por el orden en que la consulta devolvió las filas.
@@ -348,7 +350,7 @@ def _tapa_a_una_licitacion(canonica: Mapping[str, object], duplicada: Mapping[st
 
 
 def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str, object]) -> bool:
-    """La duplicada, en plazo y publicada después, relanza la canónica ya cerrada.
+    """La duplicada, todavía abierta, relanza la canónica ya cerrada.
 
     Teguise resolvió ``2026/6486`` y lo volvió a licitar como ``2026/7738``, con el
     mismo título e importe: la marca de republicación escondía la licitación viva
@@ -358,27 +360,31 @@ def _relanza_una_cerrada(canonica: Mapping[str, object], duplicada: Mapping[str,
     Solo dentro de la misma fuente (PLACSP con ``bulk_*``): una copia de otra
     fuente trae su propia fecha, posterior, y un estado que no siempre se
     refresca (TED lo deja en ``PUB``, el RSS autonómico lo lee una vez), así
-    que pasaría por relanzamiento. Las fechas se comparan por día, con la
-    vacía como ausente. Gemelo de ``_RELANZA_UNA_CERRADA`` en
+    que pasaría por relanzamiento. Gemelo de ``_RELANZA_UNA_CERRADA`` en
     :mod:`db.repositories.dedupe`.
 
-    shortcut: la proyección pública (``fila_canonica_sql``) colapsa el mismo
-    órgano, CPV4, mes y título sin mirar el estado, así que si las dos caen en
-    el mismo mes el sitemap y los hubs siguen enseñando la cerrada; subirlo con
-    un criterio de estado en ``_criterios_canonicos_sql``, que pide una revisión
-    que reconstruya la vista de canónicas.
+    **En PLACSP**, la misma regla que la vista de canónicas desde ``v205``
+    (:func:`db.sql_fragments.cerrada_en_placsp_sql`): cualquier estado que no
+    esté cerrado ni anuncie, sin mirar fechas. Si la regla fuera más estrecha,
+    en un empate de fecha o con el relanzamiento en ``EV`` el Radar escondería
+    la fila que el sitemap publica. **En el resto de fuentes**, en ``PUB`` y
+    publicada un día posterior, con la fecha vacía como ausente.
+
+    shortcut: fuera de PLACSP la vista sigue eligiendo por antigüedad, así que
+    sitemap y hubs enseñan el cerrado (1 grupo PSCP el 2026-12-26); subirlo con
+    un criterio por familia de fuente en la vista si crece.
     """
+    if (
+        duplicada.get("fuente") == FUENTE_TED
+        or canonica.get("estado") not in ESTADOS_CERRADOS
+        or _familia_de_fuente(duplicada.get("fuente")) != _familia_de_fuente(canonica.get("fuente"))
+    ):
+        return False
+    if _es_placsp(str(canonica.get("fuente") or "")):
+        return duplicada.get("estado") not in (*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION)
     fecha_dup = str(duplicada.get("fecha_publicacion") or "")[:10]
     fecha_can = str(canonica.get("fecha_publicacion") or "")[:10]
-    return (
-        duplicada.get("estado") == "PUB"
-        and duplicada.get("fuente") != FUENTE_TED
-        and canonica.get("estado") in ESTADOS_CERRADOS
-        and _familia_de_fuente(duplicada.get("fuente"))
-        == _familia_de_fuente(canonica.get("fuente"))
-        and bool(fecha_can)
-        and fecha_dup > fecha_can
-    )
+    return duplicada.get("estado") == "PUB" and bool(fecha_can) and fecha_dup > fecha_can
 
 
 def _familia_de_fuente(fuente: object) -> str:

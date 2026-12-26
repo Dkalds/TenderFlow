@@ -62,12 +62,13 @@ from db.sql_fragments import (
     # Privado a propósito: el orden con el que la vista de canónicas elige, no una copia.
     _rango_canonico_sql,
     anuncio_previo_sql,
+    es_placsp_sql,
     exclude_duplicados_presentacion_sql,
     instante_sql,
     organo_normalizado_sql,
     param_instante_sql,
 )
-from shared.estados import ESTADOS_CERRADOS
+from shared.estados import ESTADOS_CERRADOS, ESTADOS_PRE_LICITACION
 from shared.identidad_placsp import (
     CARPETA_EUSKADI_EN_URL_RE,
     FUENTE_AGREGADAS,
@@ -744,21 +745,27 @@ _TAPA_A_UNA_LICITACION = f"{anuncio_previo_sql('c')} = 1 AND {anuncio_previo_sql
 
 def _familia_de_fuente_sql(alias: str) -> str:
     """Gemelo de ``services.dedupe._familia_de_fuente``: PLACSP con sus dos etiquetas."""
-    return (
-        f"CASE WHEN {alias}.fuente = 'placsp' OR left({alias}.fuente, 5) = 'bulk_' "
-        f"THEN 'placsp' ELSE {alias}.fuente END"
-    )
+    return f"CASE WHEN {es_placsp_sql(alias)} THEN 'placsp' ELSE {alias}.fuente END"
+
+
+def _lista_sql(valores: tuple[str, ...]) -> str:
+    return ", ".join(repr(v) for v in valores)
 
 
 #: La marca de republicación esconde el relanzamiento en plazo detrás del expediente
 #: cerrado que sustituye, de la misma fuente. Gemelo SQL de
-#: ``services.dedupe._relanza_una_cerrada``, fechas incluidas: por día y la vacía
-#: como ausente.
+#: ``services.dedupe._relanza_una_cerrada``: en PLACSP, cualquier estado que no esté
+#: cerrado ni anuncie (``NULL`` cuenta como abierto); fuera, ``PUB`` y un día
+#: posterior, con la fecha vacía como ausente.
 _RELANZA_UNA_CERRADA = (
-    "d.status = 'pending' AND dup.estado = 'PUB' AND dup.fuente <> 'ted' "
-    f"AND c.estado IN ({', '.join(repr(e) for e in ESTADOS_CERRADOS)}) "
+    "d.status = 'pending' AND dup.fuente <> 'ted' "
+    f"AND c.estado IN ({_lista_sql(ESTADOS_CERRADOS)}) "
     f"AND {_familia_de_fuente_sql('dup')} = {_familia_de_fuente_sql('c')} "
-    "AND left(nullif(dup.fecha_publicacion, ''), 10) > left(nullif(c.fecha_publicacion, ''), 10)"
+    f"AND CASE WHEN {es_placsp_sql('c')} "
+    "THEN coalesce(dup.estado, '') NOT IN "
+    f"({_lista_sql((*ESTADOS_CERRADOS, *ESTADOS_PRE_LICITACION))}) "
+    "ELSE dup.estado = 'PUB' AND left(nullif(dup.fecha_publicacion, ''), 10) "
+    "> left(nullif(c.fecha_publicacion, ''), 10) END"
 )
 
 _JOIN_PAR = (

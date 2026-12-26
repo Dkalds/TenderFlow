@@ -132,3 +132,29 @@ def test_la_vista_no_deja_que_un_anuncio_previo_tape_a_su_licitacion(tmp_db) -> 
             str(r[0]) for r in c.execute("SELECT id_externo FROM licitaciones_canonicas").fetchall()
         }
     assert en_vista == {"ted:licita", "ted:D", "pscp:E"}
+
+
+def test_la_vista_no_deja_que_un_expediente_cerrado_tape_a_su_relanzamiento(tmp_db) -> None:
+    """v205: dentro de PLACSP, el cerrado va detrás del que sigue abierto."""
+    with connect() as c:
+        # El caso de Teguise: resuelto y relanzado el mismo mes, los dos de PLACSP.
+        _gemelas(
+            c, "F", [("EXP-F1", "bulk_202606", "2026-06-01"), ("EXP-F2", "placsp", "2026-06-20")]
+        )
+        # TED sigue detrás de PLACSP aunque PLACSP esté cerrado y TED no.
+        _gemelas(c, "G", [("EXP-G", "placsp", "2026-06-01"), ("ted:G", "ted", "2026-06-20")])
+        # Los dos cerrados: manda la antigüedad, como siempre.
+        _gemelas(c, "H", [("EXP-H1", "placsp", "2026-06-01"), ("EXP-H2", "placsp", "2026-06-20")])
+        c.execute(
+            "UPDATE licitaciones SET estado = 'RES' "
+            "WHERE id_externo IN ('EXP-F1', 'EXP-G', 'EXP-H1', 'EXP-H2')"
+        )
+        c.execute("UPDATE licitaciones SET estado = 'PUB' WHERE id_externo IN ('EXP-F2', 'ted:G')")
+
+    refrescar_vista_canonicas()
+
+    with connect() as c:
+        en_vista = {
+            str(r[0]) for r in c.execute("SELECT id_externo FROM licitaciones_canonicas").fetchall()
+        }
+    assert en_vista == {"EXP-F2", "EXP-G", "EXP-H1"}

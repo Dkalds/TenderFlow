@@ -961,13 +961,38 @@ _VIVA = {"estado": "PUB", "fuente": "placsp", "fecha_publicacion": "2026-11-26"}
         # PLACSP entra como `placsp` y como `bulk_*`: es la misma fuente.
         ({**_CERRADA, "fuente": "bulk_202611"}, {**_VIVA, "fuente": "bulk_202612"}, True),
         (_CERRADA, {**_VIVA, "fuente": "bulk_202612"}, True),
+        # En PLACSP, la regla de la vista de canónicas (`cerrada_en_placsp_sql`): las
+        # fechas no cuentan y vale cualquier estado que no cierre ni anuncie.
+        (_CERRADA, {**_VIVA, "fecha_publicacion": "2026-11-10"}, True),
+        ({**_CERRADA, "fecha_publicacion": None}, _VIVA, True),
+        (_CERRADA, {**_VIVA, "estado": "EV"}, True),
+        (_CERRADA, {**_VIVA, "estado": None}, True),
+        (_CERRADA, {**_VIVA, "estado": "PRE"}, False),
+        # Fuera de PLACSP, en PUB y un día posterior.
         ({**_CERRADA, "fuente": "pscp"}, {**_VIVA, "fuente": "pscp"}, True),
+        ({**_CERRADA, "fuente": "pscp"}, {**_VIVA, "fuente": "pscp", "estado": "EV"}, False),
         # Publicada el mismo día, también con la hora completa.
-        (_CERRADA, {**_VIVA, "fecha_publicacion": "2026-11-10"}, False),
-        (_CERRADA, {**_VIVA, "fecha_publicacion": "2026-11-10T10:11:12+01:00"}, False),
+        (
+            {**_CERRADA, "fuente": "pscp"},
+            {**_VIVA, "fuente": "pscp", "fecha_publicacion": "2026-11-10"},
+            False,
+        ),
+        (
+            {**_CERRADA, "fuente": "pscp"},
+            {**_VIVA, "fuente": "pscp", "fecha_publicacion": "2026-11-10T10:11:12+01:00"},
+            False,
+        ),
         # Sin fecha en la canónica, nula o vacía, no hay orden que comparar.
-        ({**_CERRADA, "fecha_publicacion": None}, _VIVA, False),
-        ({**_CERRADA, "fecha_publicacion": ""}, _VIVA, False),
+        (
+            {**_CERRADA, "fuente": "pscp", "fecha_publicacion": None},
+            {**_VIVA, "fuente": "pscp"},
+            False,
+        ),
+        (
+            {**_CERRADA, "fuente": "pscp", "fecha_publicacion": ""},
+            {**_VIVA, "fuente": "pscp"},
+            False,
+        ),
         # Copia de otra fuente: su fecha es la suya y su estado puede ir atrasado.
         (_CERRADA, {**_VIVA, "fuente": "regional_rss_andalucia"}, False),
         # TED deja el estado en PUB aunque el contrato esté adjudicado.
