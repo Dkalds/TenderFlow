@@ -1,113 +1,235 @@
 "use client";
 
 /**
- * Coincidencias reales de todas las reglas activas, ya deduplicadas.
+ * Lo que traen las reglas activas, ya deduplicado: la bandeja de la pantalla.
  *
- * Es la sección que responde «¿y esto qué me trae?»: sin ella la pantalla solo
- * enseña criterios y un contador, y no hay forma de saber si una regla está
- * capturando lo que su autor cree. El deduplicado lo hace `dedupeMatches` —dos
- * reglas del mismo usuario suelen solapar—, aquí solo se pinta.
- *
- * Una lista en un solo panel, una fila por licitación: el título enlaza a su
- * ficha en Detalle.
+ * Es la sección que responde «¿y esto qué me trae?», así que va delante de las
+ * reglas. Solo llega lo que sigue a tiempo y sin duplicados (lo decide la API);
+ * aquí se ordena, se dice qué regla trajo cada cosa y se hace algo con ella.
  */
 
-import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
+import { useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { Aviso } from "@/components/console/aviso";
-import { PanelEmpty, PanelError, PanelTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
+import { PanelEmpty, PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
+import { SeguirBoton } from "@/components/seguir-boton";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
-import { cn, formatCurrency, formatDate, formatNumber, truncate } from "@/lib/utils";
-import type { MatchItem } from "../_hooks/watchlist-rule-types";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { estadoLabel } from "@/lib/estados";
+import { cn, formatDate, formatNumber } from "@/lib/utils";
+import { useAccionesResultado } from "../_hooks/use-acciones-resultado";
+import { MAX_POR_REGLA } from "../_hooks/use-resultados-combinados";
+import { nombreDeRegla } from "../_hooks/use-watchlist-rules";
+import { esNueva, porPlazo, porPublicacion, type ResultadoCombinado } from "../_hooks/watchlist-matches";
+import type { ApiRule } from "../_hooks/watchlist-rule-types";
+import { CabeceraLista, type OrdenLista } from "./cabecera-lista";
+import { enfocarVecina, FilaLicitacion } from "./fila-licitacion";
+import { ListaCargando } from "./lista-cargando";
+
+/** Filas antes de «Ver todas»: con más, las reglas quedaban varias pantallas abajo. */
+const VISIBLES = 15;
+
+function resumen(resultados: ResultadoCombinado[], descartadas: number): string {
+  const nuevas = resultados.filter((r) => esNueva(r.fecha_publicacion)).length;
+  return [
+    resultados.length === 1 ? "1 abierta" : `${formatNumber(resultados.length)} abiertas`,
+    nuevas > 0 && (nuevas === 1 ? "1 nueva" : `${formatNumber(nuevas)} nuevas`),
+    descartadas > 0 && (descartadas === 1 ? "1 descartada" : `${formatNumber(descartadas)} descartadas`),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export function ResultadosCombinados({
   combined,
+  reglas = [],
+  descartadas = 0,
   loading,
   error,
   sinRespuesta = 0,
+  recortada = false,
   onRetry,
 }: {
-  combined: MatchItem[] | undefined;
+  combined: ResultadoCombinado[] | undefined;
+  /** Las reglas activas, para nombrar la que trajo cada resultado. */
+  reglas?: ApiRule[];
+  /** Resultados que no se enseñan porque ya se descartaron. */
+  descartadas?: number;
   loading: boolean;
   error?: unknown;
   /** Reglas que no respondieron; las demás sí, así que la lista es parcial. */
   sinRespuesta?: number;
+  /** Alguna regla trae más de lo que devuelve la API de una vez. */
+  recortada?: boolean;
   onRetry?: () => void;
 }) {
+  const [orden, setOrden] = useState<OrdenLista>("plazo");
+  const filas = useMemo(
+    () => [...(combined ?? [])].sort(orden === "plazo" ? (a, b) => porPlazo(a, b) : porPublicacion),
+    [combined, orden],
+  );
+  const nombres = new Map(reglas.map((r) => [r.id, nombreDeRegla(r) ?? "Regla sin nombre"]));
+  const origen = (fila: ResultadoCombinado) => fila.reglas.map((id) => nombres.get(id)).filter(Boolean).join(", ");
+
+  return (
+    <section aria-label="Resultados de tus reglas">
+      <CabeceraLista
+        titulo="Resultados de tus reglas"
+        resumen={combined && !loading ? resumen(combined, descartadas) : undefined}
+        orden={orden}
+        onOrden={setOrden}
+        recientes="Más recientes"
+        recurso="resultados-reglas"
+        filas={loading || error ? [] : filas}
+        columna={{ titulo: "Regla", valor: origen }}
+      />
+
+      {sinRespuesta > 0 && !error && (
+        <Aviso tone="warning" className="mb-2">
+          {sinRespuesta === 1
+            ? "Una de tus reglas no respondió: la lista puede estar incompleta."
+            : `${formatNumber(sinRespuesta)} de tus reglas no respondieron: la lista puede estar incompleta.`}
+        </Aviso>
+      )}
+      {recortada && !error && (
+        <Aviso tone="info" className="mb-2">
+          Alguna regla trae más de {MAX_POR_REGLA} licitaciones y aquí están las más recientes. Acótala para verlas todas.
+        </Aviso>
+      )}
+      {error ? (
+        <PanelError
+          variant="inline"
+          title="No se pudieron cargar los resultados de tus reglas"
+          error={error}
+          onRetry={onRetry}
+        />
+      ) : loading ? (
+        <ListaCargando />
+      ) : filas.length > 0 ? (
+        // Con una sola regla, decir cuál trajo cada fila es repetir su nombre.
+        <ListaResultados filas={filas} origen={reglas.length > 1 ? origen : undefined} />
+      ) : descartadas > 0 ? (
+        <PanelEmpty
+          title="No queda nada por revisar"
+          hint="Ya descartaste todo lo que traen tus reglas. Lo que se publique a partir de ahora aparecerá aquí."
+        />
+      ) : (
+        // Qué hacer con un vacío (C7.3): cada criterio de una regla
+        // restringe, así que la salida es aflojar alguno.
+        <PanelEmpty
+          title="Ninguna licitación abierta coincide con tus reglas activas"
+          hint="Cada criterio de una regla se suma a los demás: edita la regla y quita o afloja alguno (el importe mínimo o la comunidad autónoma suelen ser los que más recortan)."
+        />
+      )}
+    </section>
+  );
+}
+
+function ListaResultados({
+  filas,
+  origen,
+}: {
+  filas: ResultadoCombinado[];
+  origen?: (fila: ResultadoCombinado) => string;
+}) {
+  const [todas, setTodas] = useState(false);
+  const lista = useRef<HTMLUListElement>(null);
+  const { abrir, abriendo, descartar } = useAccionesResultado();
+  const visibles = todas ? filas : filas.slice(0, VISIBLES);
+
   return (
     <>
-      <Separator />
-      <div>
-        <PanelTitle
-          as="h2"
-          title="Resultados combinados"
-          hint={combined ? `${formatNumber(combined.length)} licitaciones` : undefined}
-        />
-
-        {sinRespuesta > 0 && !error && (
-          <Aviso tone="warning" className="mb-2">
-            {sinRespuesta === 1
-              ? "Una de tus reglas no respondió: la lista puede estar incompleta."
-              : `${formatNumber(sinRespuesta)} de tus reglas no respondieron: la lista puede estar incompleta.`}
-          </Aviso>
-        )}
-        {error ? (
-          <PanelError
-            variant="inline"
-            title="No se pudieron cargar los resultados de tus reglas"
-            error={error}
-            onRetry={onRetry}
-          />
-        ) : loading ? (
-          <div className="space-y-2">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-14 w-full rounded-md" />
-            ))}
-          </div>
-        ) : combined && combined.length > 0 ? (
-          <ul className={cn(SUPERFICIE_PANEL, "divide-y divide-divider")}>
-            {combined.map((item, i) => {
-              const id = item.id_externo ?? String(i);
-              return (
-                <li key={id} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4">
-                  <div className="min-w-0 flex-1">
-                    <EnlaceFicha
-                      idExterno={item.id_externo ?? ""}
-                      className="line-clamp-1 text-tf-body font-medium hover:underline"
-                    >
-                      {truncate(item.titulo ?? "Sin título", 100)}
-                    </EnlaceFicha>
-                    {item.organo_contratacion && (
-                      <p className="truncate text-tf-meta text-muted-foreground">{item.organo_contratacion}</p>
-                    )}
-                  </div>
-                  {item.importe != null && (
-                    <span className="tf-tnum shrink-0 text-tf-meta font-medium">{formatCurrency(item.importe)}</span>
-                  )}
-                  {item.estado && (
-                    <Badge size="sm" variant="outline" className="shrink-0">
-                      {item.estado}
-                    </Badge>
-                  )}
-                  {item.fecha_publicacion && (
-                    <span className="tf-tnum shrink-0 text-tf-meta text-muted-foreground">
-                      {formatDate(item.fecha_publicacion)}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          // Qué hacer con un vacío (C7.3): cada criterio de una regla
-          // restringe, así que la salida es aflojar alguno.
-          <PanelEmpty
-            title="Ninguna licitación coincide con tus reglas activas"
-            hint="Cada criterio de una regla se suma a los demás: edita la regla y quita o afloja alguno (el importe mínimo o la CCAA suelen ser los que más recortan)."
-          />
-        )}
-      </div>
+      <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-y divide-divider")}>
+        {visibles.map((fila, i) => {
+          const titulo = fila.titulo ?? fila.id_externo;
+          return (
+            <FilaLicitacion
+              key={fila.id_externo}
+              licitacion={fila}
+              // Todo lo que llega está abierto: solo se dice el estado que se
+              // sale de «Publicada» (un anuncio previo, una evaluación).
+              estado={
+                fila.estado &&
+                estadoLabel(fila.estado) !== "Publicada" && <StatusBadge value={fila.estado} kind="estado" />
+              }
+              acciones={
+                <>
+                  <SeguirBoton
+                    targetType="licitacion"
+                    targetId={fila.id_externo}
+                    variante="icono"
+                    icono="estrella"
+                    nombreAccesible={{
+                      seguir: `Guardar en favoritos: ${titulo}`,
+                      dejar: `Quitar de favoritos: ${titulo}`,
+                    }}
+                    className="h-8 w-8 md:h-7 md:w-7"
+                  />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Descartar: ${titulo}`}
+                        data-descartar
+                        onClick={() => {
+                          void descartar(fila);
+                          enfocarVecina(lista.current, "[data-descartar]", i);
+                        }}
+                      >
+                        <X aria-hidden="true" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Descartar, también en el Radar</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Abrir oportunidad: ${titulo}`}
+                        disabled={abriendo}
+                        onClick={() => abrir(fila)}
+                      >
+                        Abrir
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Abrir oportunidad</TooltipContent>
+                  </Tooltip>
+                </>
+              }
+            >
+              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-tf-meta text-muted-foreground">
+                {esNueva(fila.fecha_publicacion) && (
+                  <Badge variant="success" size="sm" className="flex-none">
+                    Nueva
+                  </Badge>
+                )}
+                <span className="truncate">
+                  {[
+                    fila.organo_contratacion,
+                    fila.fecha_publicacion && `Publicada ${formatDate(fila.fecha_publicacion)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </p>
+              {origen && (
+                <p className="truncate text-tf-micro text-muted-foreground">
+                  {fila.reglas.length > 1 ? "Reglas" : "Regla"}: {origen(fila)}
+                </p>
+              )}
+            </FilaLicitacion>
+          );
+        })}
+      </ul>
+      {filas.length > VISIBLES && (
+        <Button variant="ghost" size="sm" className="mt-2" aria-expanded={todas} onClick={() => setTodas((t) => !t)}>
+          {todas ? "Ver menos" : `Ver las ${formatNumber(filas.length)}`}
+        </Button>
+      )}
     </>
   );
 }

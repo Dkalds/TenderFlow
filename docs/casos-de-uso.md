@@ -60,7 +60,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 
 - **Quién:** comercial. **Dónde:** `/mi-watchlist`.
 - Marca un expediente, le deja una nota y lo recupera en su lista con los datos
-  del expediente.
+  del expediente, ordenada por el plazo que queda. La lista tiene su propio
+  enlace (`?tab=favoritos`) y se baja en CSV.
 - Su lista es suya: otra persona no la ve. Dejar de seguir lo quita.
 
 ### CU-04 — Vigilar el mercado con una alerta
@@ -71,6 +72,14 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   equipo; las de su organización personal, al cambiar a ella.
 - Prueba una regla antes de guardarla, y lo que después casa es lo que la vista
   previa contó.
+- Una regla necesita un criterio, el que sea: vale solo la tecnología.
+- Una regla trae lo que sigue a tiempo: ni expedientes cerrados o vencidos ni
+  el mismo expediente repetido por otra fuente. Lo que no publica fecha límite
+  entra durante un año desde su publicación.
+- Los resultados van delante de las reglas, por el plazo que queda, con lo nuevo
+  de la semana marcado y la regla que trajo cada uno. Desde ahí los guarda en
+  favoritos, los descarta (también del Radar, con «Deshacer») o los abre como
+  oportunidad.
 - La afina, y un expediente nuevo que cumple aparece sin tocar la regla.
 - Lo que escribe se busca como texto: `%`, `_` y `\` no son comodines.
 - Lo sigue también desde un lector de feeds, con la URL que le da Ajustes ›

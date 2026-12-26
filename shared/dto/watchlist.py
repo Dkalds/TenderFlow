@@ -22,6 +22,7 @@ class WatchlistRuleMatch(BaseModel):
     ccaa: str | None
     estado: str | None
     fecha_publicacion: str | None
+    fecha_limite: str | None
     url: str | None
 
 
@@ -48,6 +49,7 @@ class WatchlistFavoriteItem(BaseModel):
     importe: float | None
     estado: str | None
     fecha_publicacion: str | None
+    fecha_limite: str | None
 
 
 class WatchlistFavoritesResult(BaseModel):

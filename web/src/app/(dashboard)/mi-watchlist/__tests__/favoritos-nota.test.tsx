@@ -68,6 +68,37 @@ describe("FavoritosPanel cuando la carga falla", () => {
   });
 });
 
+describe("Lista de favoritos", () => {
+  it("lo que vence antes va delante, lo vencido al final, y el estado se lee", () => {
+    const dentroDe = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString();
+    items.lista = [
+      favorito({ id_externo: "V", titulo: "Vencida", fecha_limite: dentroDe(-3), estado: "ADJ" }),
+      favorito({ id_externo: "L", titulo: "Lejana", fecha_limite: dentroDe(30) }),
+      favorito({ id_externo: "C", titulo: "Cercana", fecha_limite: dentroDe(2) }),
+    ];
+    pintar();
+    const titulos = () => screen.getAllByRole("link").map((enlace) => enlace.textContent);
+    expect(titulos()).toEqual(["Cercana", "Lejana", "Vencida"]);
+    expect(screen.getByText("Adjudicada")).toBeInTheDocument();
+    expect(screen.getByText("Vencida hace 3 d")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Últimos marcados" }));
+    expect(titulos()).toEqual(["Vencida", "Lejana", "Cercana"]);
+  });
+
+  it("lo anulado con el plazo corriendo va al final y sin cuenta atrás", () => {
+    const dentroDe = (dias: number) => new Date(Date.now() + dias * 86_400_000).toISOString();
+    items.lista = [
+      favorito({ id_externo: "A", titulo: "Anulada en plazo", fecha_limite: dentroDe(2), estado: "ANUL" }),
+      favorito({ id_externo: "L", titulo: "Lejana", fecha_limite: dentroDe(30) }),
+    ];
+    pintar();
+    expect(screen.getAllByRole("link").map((enlace) => enlace.textContent)).toEqual(["Lejana", "Anulada en plazo"]);
+    expect(screen.queryByText("2 d para cierre")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sin fecha límite")).not.toBeInTheDocument();
+  });
+});
+
 describe("Nota del favorito", () => {
   it("enseña la nota bajo el título", () => {
     items.lista = [favorito({ nota: "Llamar al cliente el lunes" })];

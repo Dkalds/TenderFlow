@@ -17,11 +17,12 @@
 
 import { Aviso, PanelEmpty, PanelError, PanelTitle } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ApiRule, RuleBody } from "../_hooks/watchlist-rule-types";
+import type { ApiRule, CatalogosCodificados, RuleBody } from "../_hooks/watchlist-rule-types";
 import { ReglaCard } from "./regla-card";
 
 export function ReglasLista({
   rules,
+  catalogos,
   loading,
   error,
   onRetry,
@@ -30,6 +31,7 @@ export function ReglasLista({
   onDelete,
 }: {
   rules: ApiRule[] | undefined;
+  catalogos?: CatalogosCodificados;
   loading: boolean;
   error?: unknown;
   onRetry?: () => void;
@@ -62,7 +64,7 @@ export function ReglasLista({
         <>
           {activas === 0 && (
             <Aviso tone="warning" className="mb-4" title="Ninguna regla activa">
-              No te llegan avisos ni el resumen diario. Activa alguna con el botón del ojo de su tarjeta.
+              No te llegan avisos ni el resumen diario. Activa alguna con el interruptor de su tarjeta.
             </Aviso>
           )}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -70,6 +72,7 @@ export function ReglasLista({
               <ReglaCard
                 key={rule.id}
                 rule={rule}
+                catalogos={catalogos}
                 ultimaActiva={rule.active && activas === 1}
                 onUpdate={onUpdate}
                 onEdit={onEdit}
