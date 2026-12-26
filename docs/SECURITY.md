@@ -482,7 +482,7 @@ borrado por la cola. Se verifica con `scripts/verify_audit_chain.py` o con
 `REPEATABLE READ` y por lotes: una escritura intercalada no da un falso positivo.
 
 **Se verifica sola a diario**, entera, en el job `custodia` de la API
-(`scheduler/custodia.py`): `AUDIT_HMAC_KEY` vive solo allí, y no se lleva a Actions
+(`scheduler/custodia.py`): `AUDIT_HMAC_KEY` vive solo en Render, y no se lleva a Actions
 porque quien la tiene puede reescribir la cadena. Si está rota sale una alerta
 crítica con el id de la fila, sin su contenido, y el healthcheck queda en crítico
 (`auditoria_rota:<id>`) hasta que una verificación la dé por íntegra; más de tres
