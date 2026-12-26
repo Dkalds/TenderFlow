@@ -22,8 +22,11 @@ const ETIQUETAS: Record<string, string> = {
   "empresa.review_resolved": "Decidió sobre una empresa",
   "dedupe.review_resolved": "Decidió sobre un duplicado",
   "organo.review_resolved": "Decidió sobre un órgano",
+  "reporte_dato.review_resolved": "Cerró un aviso de dato erróneo",
+  "model.activated": "Cambió la versión de un modelo",
   "dlq.requeued": "Reencoló un error de la ingesta",
   "dlq.discarded": "Descartó un error de la ingesta",
+  "audit_chain.acknowledged": "Dio por revisada una rotura de la auditoría",
 };
 
 export function etiquetaAccion(eventType: string): string {

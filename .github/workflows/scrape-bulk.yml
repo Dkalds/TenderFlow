@@ -141,32 +141,20 @@ jobs:
           IN_EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO }}
           IN_EMPRESAS_DUDOSAS_BUDGET_S: ${{ vars.EMPRESAS_DUDOSAS_BUDGET_S }}
           IN_DLQ_DESCARTE_DIAS: ${{ vars.DLQ_DESCARTE_DIAS }}
+          IN_DEDUPE_REVISION_BUDGET_S: ${{ vars.DEDUPE_REVISION_BUDGET_S }}
+          IN_ORGANOS_REVISION_BUDGET_S: ${{ vars.ORGANOS_REVISION_BUDGET_S }}
+          IN_REPORTES_DATO_BUDGET_S: ${{ vars.REPORTES_DATO_BUDGET_S }}
+          IN_LLM_CONSENSO_ENABLED: ${{ vars.LLM_CONSENSO_ENABLED }}
+          IN_LLM_CONSENSO_LOTE: ${{ vars.LLM_CONSENSO_LOTE }}
+          IN_LLM_CONSENSO_BUDGET_S: ${{ vars.LLM_CONSENSO_BUDGET_S }}
+          IN_TECNOLOGIAS_AUTO_ENABLED: ${{ vars.TECNOLOGIAS_AUTO_ENABLED }}
         run: |
           set -u
-          if [ -n "${IN_EMPRESAS_DUDOSAS_AUTO:-}" ]; then
-            echo "EMPRESAS_DUDOSAS_AUTO=$IN_EMPRESAS_DUDOSAS_AUTO" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_EMPRESAS_DUDOSAS_BUDGET_S:-}" ]; then
-            echo "EMPRESAS_DUDOSAS_BUDGET_S=$IN_EMPRESAS_DUDOSAS_BUDGET_S" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then
-            echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_LLM_TECH_LABELING_ENABLED:-}" ]; then
-            echo "LLM_TECH_LABELING_ENABLED=$IN_LLM_TECH_LABELING_ENABLED" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_LLM_TECH_LABELING_MODEL:-}" ]; then
-            echo "LLM_TECH_LABELING_MODEL=$IN_LLM_TECH_LABELING_MODEL" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_LLM_TECH_LABELING_BATCH:-}" ]; then
-            echo "LLM_TECH_LABELING_BATCH=$IN_LLM_TECH_LABELING_BATCH" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_LLM_TECH_FEEDBACK_ENABLED:-}" ]; then
-            echo "LLM_TECH_FEEDBACK_ENABLED=$IN_LLM_TECH_FEEDBACK_ENABLED" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_DLQ_DESCARTE_DIAS:-}" ]; then
-            echo "DLQ_DESCARTE_DIAS=$IN_DLQ_DESCARTE_DIAS" >> "$GITHUB_ENV"
-          fi
+          for entrada in "${!IN_@}"; do
+            if [ -n "${!entrada}" ]; then
+              echo "${entrada#IN_}=${!entrada}" >> "$GITHUB_ENV"
+            fi
+          done
 
       # Antes de PLACSP para que los pasos post-ingesta del bulk (vista pública,
       # dedupe, empresas) vean también lo que entra por aquí.

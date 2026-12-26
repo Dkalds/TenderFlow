@@ -137,7 +137,14 @@ jobs:
           ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
           GITHUB_TOKEN: ${{ github.token }}
           REHACER: ${{ inputs.rehacer }}
-        run: python -m scheduler.reprocesos --presupuesto 3000 --rehacer "$REHACER"
+          # Vacía si nadie la definió: entonces vale el default de settings.
+          IN_EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO }}
+        run: |
+          set -euo pipefail
+          if [ -n "$IN_EMPRESAS_DUDOSAS_AUTO" ]; then
+            export EMPRESAS_DUDOSAS_AUTO="$IN_EMPRESAS_DUDOSAS_AUTO"
+          fi
+          python -m scheduler.reprocesos --presupuesto 3000 --rehacer "$REHACER"
 
       # Un mes por noche: releerlo entero tarda de 20 a 60 min. El intento se
       # cuenta antes de empezar, así que un corte por tiempo también gasta uno.

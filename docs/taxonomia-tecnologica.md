@@ -151,10 +151,8 @@ Dos particularidades:
 
 El paso `tecnologias_auto` del cierre (`services/tecnologias_auto.py`, una vez por
 semana, sin llamadas al LLM) amplía el diccionario con lo que el LLM vio y las
-palabras no. El interruptor es el setting `TECNOLOGIAS_AUTO_ENABLED`, pero
-`scrape-daily.yml` y `scrape-bulk.yml` todavía no lo leen de las variables del
-repositorio: crear la variable no lo apaga hasta que se añada a su step «Exportar
-overrides». Mientras tanto se para término a término (abajo).
+palabras no. Se apaga con la variable de repositorio `TECNOLOGIAS_AUTO_ENABLED=false`;
+un término suelto se retira como se dice abajo.
 
 - **De dónde salen**: secuencias de una a tres palabras de los títulos que el LLM
   etiquetó con una tecnología y las reglas no.

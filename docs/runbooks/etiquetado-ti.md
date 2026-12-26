@@ -36,11 +36,8 @@ lee lo que etiquete alguien y recalcula la calibración. Respeta `LLM_BUDGET_*` 
 corta a los `LLM_CONSENSO_BUDGET_S` segundos. Si un modelo deja de contestar pasa
 al siguiente servido, y si no hay otro deja la pasada sin gastar intentos.
 
-El interruptor es el setting `LLM_CONSENSO_ENABLED`. Hoy crear una variable de
-repositorio con ese nombre **no lo apaga**: `scrape-daily.yml` y `scrape-bulk.yml`
-solo pasan al proceso las que enumera su step «Exportar overrides de repositorio
-definidos», y faltan `LLM_CONSENSO_ENABLED`, `LLM_CONSENSO_LOTE`,
-`LLM_CONSENSO_BUDGET_S` y `TECNOLOGIAS_AUTO_ENABLED`.
+Se apaga con la variable de repositorio `LLM_CONSENSO_ENABLED=false`. El tamaño del
+lote y el tiempo se cambian igual (`LLM_CONSENSO_LOTE`, `LLM_CONSENSO_BUDGET_S`).
 
 ### Cuándo cuenta el consenso
 

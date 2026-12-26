@@ -5,6 +5,7 @@ Todos los nombres y NIF son inventados.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -195,10 +196,30 @@ def test_el_interruptor_llega_a_la_ingesta_solo_si_la_variable_existe(workflow: 
     ]
     assert pasos
     for paso in pasos:
-        for nombre in ("EMPRESAS_DUDOSAS_AUTO", "EMPRESAS_DUDOSAS_BUDGET_S"):
+        for nombre in (
+            "EMPRESAS_DUDOSAS_AUTO",
+            "EMPRESAS_DUDOSAS_BUDGET_S",
+            "DEDUPE_REVISION_BUDGET_S",
+            "ORGANOS_REVISION_BUDGET_S",
+            "REPORTES_DATO_BUDGET_S",
+            "LLM_CONSENSO_ENABLED",
+            "TECNOLOGIAS_AUTO_ENABLED",
+            "DLQ_DESCARTE_DIAS",
+        ):
             assert paso["env"][f"IN_{nombre}"] == f"${{{{ vars.{nombre} }}}}"
-            assert f'if [ -n "${{IN_{nombre}:-}}" ]; then' in paso["run"]
-            assert f'echo "{nombre}=$IN_{nombre}" >> "$GITHUB_ENV"' in paso["run"]
+        # El script de verdad: la definida se exporta; la vacía deja el default del código.
+        salida = subprocess.run(
+            ["bash", "-c", paso["run"]],
+            env={
+                "GITHUB_ENV": "/dev/stdout",
+                "IN_EMPRESAS_DUDOSAS_AUTO": "false",
+                "IN_DLQ_DESCARTE_DIAS": "",
+            },
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert salida.stdout == "EMPRESAS_DUDOSAS_AUTO=false\n"
 
 
 def test_el_interruptor_llega_a_las_operaciones_manuales() -> None:
