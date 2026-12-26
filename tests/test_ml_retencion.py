@@ -362,6 +362,15 @@ def test_entrenar_y_puntuar_retencion(db, monkeypatch, tmp_path):
         assert clave in resumen
     for clave in ("brier", "ece", "promotion_reason"):
         assert clave in resumen
+    # El rival del gate es el mejor de los dos, y la mejora se mide contra él.
+    rival = max(resumen["prevalencia"], resumen["pr_auc_baseline_antiguedad"])
+    assert resumen["pr_auc_baseline"] == rival
+    assert resumen["mejora_sobre_baseline"] == pytest.approx(resumen["pr_auc"] - rival, abs=2e-4)
+    # Con tan pocas filas de validación el límite del ECE no puede ser el fijo.
+    assert resumen["ece_max"] >= retencion_model_mod.ECE_MAX
+    assert ("no están calibradas" in resumen["promotion_reason"]) == (
+        resumen["ece"] >= resumen["ece_max"]
+    )
 
     # Sin modelo activo el scoring usa baseline heuristico (Feature D)
     result = score_predicciones_retencion()

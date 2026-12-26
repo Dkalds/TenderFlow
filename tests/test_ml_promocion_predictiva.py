@@ -101,7 +101,7 @@ class TestBajaModel:
 
 
 class TestRetencionModel:
-    """Métrica de ranking: mejor es mayor, y el baseline es la prevalencia."""
+    """Métrica de ranking: mejor es mayor, con la prevalencia de baseline."""
 
     def test_v1_con_su_prevalencia_como_baseline(self) -> None:
         """PR-AUC 0.2453 sobre prevalencia 0.1099: mejora 0.1354. Con una
@@ -220,8 +220,61 @@ def _par(label: int, antiguedad: float | None):
     )
 
 
+class TestCalibracionConPocasFilas:
+    """El límite del ECE sube solo lo que explica el azar."""
+
+    @staticmethod
+    def _probabilidades(n: int):
+        import numpy as np
+
+        return np.random.default_rng(0).beta(3.2, 1.8, n)
+
+    def test_con_pocas_filas_un_modelo_perfecto_no_se_rechaza(self) -> None:
+        import numpy as np
+
+        from services.ml.retencion_model import ECE_MAX, _ece, _ece_por_azar
+
+        proba = self._probabilidades(106)
+        limite = _ece_por_azar(proba)
+        rng = np.random.default_rng(7)
+        eces = [_ece((rng.random(106) < proba).astype(np.float64), proba) for _ in range(300)]
+        # Con el límite fijo caía más de la mitad de las veces.
+        assert np.mean([e >= ECE_MAX for e in eces]) > 0.5
+        assert np.mean([e >= limite for e in eces]) < 0.12
+
+    def test_un_modelo_muy_mal_calibrado_se_rechaza_aunque_haya_pocas_filas(self) -> None:
+        """Lo que le pasa a la v8 con las etiquetas nuevas: predice 15 %, retiene el 75 %."""
+        import numpy as np
+
+        from services.ml.retencion_model import _ece, _ece_por_azar
+
+        proba = np.full(106, 0.15)
+        y = np.array([1.0] * 80 + [0.0] * 26)
+        assert _ece(y, proba) > _ece_por_azar(proba)
+
+    def test_con_muchas_filas_manda_el_limite_del_rfc(self) -> None:
+        from services.ml.retencion_model import ECE_MAX, _ece_por_azar
+
+        assert _ece_por_azar(self._probabilidades(500)) < ECE_MAX
+
+
 class TestBaselineAntiguedad:
-    """Rival informativo: ordenar por antigüedad de la relación, sin modelo."""
+    """Rival del gate: ordenar por antigüedad de la relación, sin modelo."""
+
+    def test_la_v10_no_se_distingue_de_ordenar_por_antiguedad(self) -> None:
+        """0,808 bate de sobra al azar (0,642), pero la antigüedad ya daba 0,748."""
+
+        def decidir(baseline: float) -> bool:
+            return evaluar_promocion_predictiva(
+                metrica=0.8079,
+                baseline=baseline,
+                dispersion=0.07992,
+                nombre_metrica="pr_auc",
+                mejor_es_mayor=True,
+            ).promocionable
+
+        assert decidir(0.6415) is True
+        assert decidir(0.7477) is False
 
     def test_si_la_antiguedad_separa_las_clases_el_rival_es_perfecto(self) -> None:
         import numpy as np

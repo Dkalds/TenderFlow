@@ -188,12 +188,11 @@ criterio escrito es este, y no la intuición de quien mire el número:
   (`mae_p50` 0.12494 vs 0.12999, o sea 0.005) con `mae_p50_std_folds` = 0.01287
   — dos veces y media esa mejora. Activar ahí es activar ruido.
 
-  El baseline de retención es el **ranking trivial**: el PR-AUC esperado de
-  ordenar al azar es la prevalencia, y se registra como `pr_auc_baseline`.
-  Desde 2026-09-18 se registra además `pr_auc_baseline_antiguedad` (ordenar
-  por `antiguedad_relacion_meses`, sin modelo): es un rival más exigente y
-  **no gatea** — está para que quien active vea si el modelo aporta algo sobre
-  un `ORDER BY`.
+  El baseline de retención, `pr_auc_baseline`, es el mejor de dos rankings sin
+  modelo: al azar (su PR-AUC esperado es la prevalencia) y por
+  `antiguedad_relacion_meses` (`pr_auc_baseline_antiguedad`). El segundo gatea
+  desde el 2026-12-26: un modelo que no lo supera no aporta nada sobre un
+  `ORDER BY`. En la v10 y anteriores, `pr_auc_baseline` es solo la prevalencia.
 
 **Artefactos de los predictivos (desde 2026-09-24).** Cada versión de
 `baja_model`/`retencion_model` se publica con un nombre derivado de su
@@ -313,11 +312,11 @@ La decisión es humana (`ml-entrenar.yml` (modelo `predictivos`) no activa salvo
 | | mejora relativa en MAE ≥ 10 % (`MEJORA_MINIMA_RELATIVA`) | `baja_model.py`, RFC 20260611-2 |
 | | colas del intervalo por lado: `fallo_*` ≤ 0,15 y `fallo_*_con_empates` ≥ 0,05 | `baja_model.motivos_cobertura` (revisa el criterio del RFC, ver arriba) |
 | | con versión activa: `mejora_sobre_activa` > 0 en el mismo bloque de validación | `baja_model._comparar_con_activa` |
-| `retencion_model` | `pr_auc − pr_auc_baseline ≥ pr_auc_std_folds × 1.0` (baseline = prevalencia) | `evaluar_promocion_predictiva` |
-| | `pr_auc > prevalencia + 0,15` (`PR_AUC_MARGEN`) y `ece < 0,08` (`ECE_MAX`) | `retencion_model.py`, RFC 20260611-2 |
+| `retencion_model` | `pr_auc − pr_auc_baseline ≥ pr_auc_std_folds × 1.0` (baseline = el mejor de prevalencia y antigüedad) | `evaluar_promocion_predictiva` |
+| | `pr_auc > prevalencia + 0,15` (`PR_AUC_MARGEN`) y `ece < ece_max`: 0,08 (`ECE_MAX`), o lo que un modelo bien calibrado solo supera 1 de cada 20 veces si la validación es pequeña (~0,14 con 106 filas) | `retencion_model.py`, RFC 20260611-2 |
 | | Pares solo con la ventana de sucesión cerrada (`ventana_cerrada`): v2–v7 se entrenaron con etiquetas provisionales, las tres últimas porque una fecha de adjudicación de 2033 cerraba todas las ventanas (arreglado el 2026-12-25) | `retencion_labels._corte_de_datos` |
 | | Validación por vencimiento y solo con desenlaces que se sabían al empezar el tramo (desde 2026-12-25): su PR-AUC **no se compara** con el de v7 y anteriores, que salía inflado | `retencion_model._conocidos_antes` |
-| | Sucesora reconocida por el título (desde 2026-12-26): cambian las etiquetas y la prevalencia, así que ninguna métrica **se compara** con las de v9 y anteriores. Con una prevalencia de 0,85 o más, `prevalencia + 0,15` es inalcanzable y el criterio hay que decidirlo de nuevo | `retencion_labels._emparejar` |
+| | Sucesora reconocida por el título (desde 2026-12-26): cambian las etiquetas y la prevalencia, así que ninguna métrica **se compara** con las de v9 y anteriores. Con una prevalencia de 0,85 o más, `prevalencia + 0,15` sería inalcanzable; en la validación de la v10 es 0,64 | `retencion_labels._emparejar` |
 | Los dos | Sin dispersión medida **no se activa**: una mejora sin error asociado no se distingue del ruido | `evaluar_promocion_predictiva` |
 
 Aplicado a lo registrado (backlog P2 «`baja_model` v2 y `retencion_model` v1
@@ -344,9 +343,10 @@ están entrenados…»):
   (`predicciones_retencion_historico`, v201). Con menos de 100 desenlaces sale
   `sin_datos`. Avisa si la tasa prevista se aparta de la real o si el modelo no
   ordena mejor que el azar.
-- `pr_auc_baseline_antiguedad` (ordenar por antigüedad de la relación) **no
-  gatea**: si el modelo no lo supera, actívalo sabiendo que un `ORDER BY` hacía
-  lo mismo.
+- **`retencion_model` v10 (2026-12-26): no promocionable.** PR-AUC 0,8079 frente a
+  0,7477 de la antigüedad sola: la mejora (0,060) no llega a la dispersión
+  (0,080). En su fila pone que la rechazó el ECE (0,0846 ≥ 0,08), que con 106
+  filas no distinguía un modelo malo de la mala suerte.
 
 ## Incidente de la v2 de `sap_classifier` (2026-09-29): resumen
 
