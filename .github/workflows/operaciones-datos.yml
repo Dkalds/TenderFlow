@@ -29,6 +29,7 @@ name: Operaciones manuales de datos
 # | backfill-criterio-precio | aplicar                                |
 # | alertas-por-defecto  | aplicar                                    |
 # | reencolar-documentos | aplicar                                    |
+# | separar-empresas-mezcladas | aplicar                              |
 #
 # El tamaño de lote del backfill y el de borrado de la purga ya no son entradas:
 # corren con el default de su script (5000 y 500), que era también el de sus
@@ -58,8 +59,9 @@ on:
           - backfill-criterio-precio
           - alertas-por-defecto
           - reencolar-documentos
+          - separar-empresas-mezcladas
       aplicar:
-        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios, reetiquetar, activar, universo de negativos, criterio de precio, alertas y reencolar"
+        description: "Escribir en la BD (sin marcar, solo cuenta). Reprocesos, purga, partir adjudicatarios, reetiquetar, activar, universo de negativos, criterio de precio, alertas, reencolar y separar empresas"
         type: boolean
         default: false
       desde:
@@ -533,9 +535,9 @@ jobs:
   # Cuándo lanzarlo:
   #   - backlog de adjudicaciones sin enlazar (ver `--dry-run`, o la cobertura de
   #     `db.empresas.resolution_stats`);
-  #   - tras vaciar la cola de revisión: las filas que quedaron `skipped` por
-  #     tener una revisión pendiente están por debajo del cursor y no se
-  #     reintentan solas — hace falta `restart: true`;
+  #   - si quedan filas sin empresa por debajo del cursor, con `restart: true`.
+  #     La cola de empresas dudosas no lo necesita: cada decisión enlaza las
+  #     filas que la esperaban;
   #   - tras incorporar una fuente nueva con histórico.
   backfill_empresas:
     if: inputs.operacion == 'backfill-empresas'
@@ -962,5 +964,54 @@ jobs:
             echo '```'
             python -m scripts.reencolar_documentos_no_soportados "${ARGS[@]}"
             python -m scripts.reencolar_documentos_no_soportados --fallos-pypdf "${ARGS[@]}"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # ── separar-empresas-mezcladas ────────────────────────────────
+  # Separa las fichas de empresa que juntaron a varias bajo un NIF enmascarado o
+  # de relleno, y vacía la cola de empresas dudosas que esperaba a eso
+  # (`scripts/separar_empresas_mezcladas.py`; `docs/runbooks/empresas-dudosas.md`).
+  # Sin `aplicar` solo cuenta. Se lanza una vez: idempotente, por lotes, y si se
+  # corta sigue por lo que quede.
+  #
+  # Comparte `concurrency.group: scrape` con la ingesta: la resolución de
+  # entidades escribe las mismas fichas y los mismos enlaces.
+  separar_empresas_mezcladas:
+    if: inputs.operacion == 'separar-empresas-mezcladas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      ENV: prod
+      APP_PROFILE: scraper
+      SCHEDULER_PLANE: actions
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+      LOG_FORMAT: json
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Preparar Python
+        uses: ./.github/actions/preparar-python
+
+      - name: Preflight de schema
+        timeout-minutes: 3
+        run: python -m db.schema_revision
+
+      - name: Separar empresas mezcladas (solo cuenta salvo aplicar)
+        shell: bash
+        env:
+          APLICAR: ${{ inputs.aplicar }}
+        run: |
+          ARGS=()
+          if [ "$APLICAR" = "true" ]; then
+            ARGS+=(--aplicar)
+          fi
+          echo "Args: ${ARGS[*]}"
+          {
+            echo '```'
+            python -m scripts.separar_empresas_mezcladas "${ARGS[@]}"
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"

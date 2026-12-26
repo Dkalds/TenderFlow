@@ -13,7 +13,7 @@ import { EmpresaPerfil } from "./empresa-perfil";
 import { MaestroList } from "./maestro-list";
 import { ReviewQueue } from "./review-queue";
 import { useEmpresaDetail, useEmpresaPerfil, useEmpresasList, type EmpresaSortKey } from "../_hooks/use-maestro";
-import { UNDO_MS, useReviewQueue, type ConfidenceFilter } from "../_hooks/use-review-queue";
+import { UNDO_MS, useReviewQueue, type ConfidenceFilter, type EstadoRevision } from "../_hooks/use-review-queue";
 
 /**
  * Competencia › Empresas y Competencia › Revisión — maestro canónico, identidad
@@ -71,6 +71,7 @@ export default function EmpresasVista({ vista }: { vista: string }) {
 
   const { sortKey, sortDir, toggleSort } = useSortToggle<EmpresaSortKey>("importe", "desc", SENTIDO_INICIAL);
   const [filtroConfianza, setFiltroConfianza] = useState<ConfidenceFilter>("all");
+  const [estadoRevision, setEstadoRevision] = useState<EstadoRevision>("pendientes");
 
   const esMaestro = vista !== "revision";
   const stats = useEmpresasStats();
@@ -84,6 +85,7 @@ export default function EmpresasVista({ vista }: { vista: string }) {
   const onCommitError = useCallback(() => toast.error("No se pudo guardar la decisión · la fila vuelve a la cola"), []);
   const revisiones = useReviewQueue({
     enabled: vista === "revision" && isAdmin,
+    estado: estadoRevision,
     onCommitError,
   });
 
@@ -145,6 +147,8 @@ export default function EmpresasVista({ vista }: { vista: string }) {
         loading={revisiones.isLoading}
         error={revisiones.error}
         onRetry={() => void revisiones.refetch()}
+        estado={estadoRevision}
+        onEstadoChange={setEstadoRevision}
         filtro={filtroConfianza}
         onFiltroChange={setFiltroConfianza}
         onDecidir={onDecidir}

@@ -135,6 +135,13 @@ class ScraperSettings(EntornoSettings):
     ORGANOS_RESOLVE_MAX_GRAFIAS: int = 500
     ORGANOS_RESOLVE_BUDGET_S: int = 120
 
+    # ── Empresas dudosas: las decide una regla (services/empresas_dudosas) ──
+    # Apagado, cada duda vuelve a encolarse en `empresa_review_queue` y espera a
+    # que alguien la resuelva desde Competencia. El presupuesto acota el paso
+    # `empresas_dudosas_resolve` del cierre.
+    EMPRESAS_DUDOSAS_AUTO: bool = True
+    EMPRESAS_DUDOSAS_BUDGET_S: int = 60
+
     @field_validator("REQUEST_TIMEOUT", mode="before")
     @classmethod
     def _validate_request_timeout(cls, v: object) -> int:

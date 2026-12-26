@@ -12,7 +12,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api-client";
 import { ReviewQueue } from "../_components/review-queue";
-import { nifEnConflicto, UNDO_MS, useReviewQueue, type ReviewItem } from "../_hooks/use-review-queue";
+import {
+  nifEnConflicto,
+  UNDO_MS,
+  useReviewQueue,
+  type EstadoRevision,
+  type ReviewItem,
+} from "../_hooks/use-review-queue";
 
 const { apiMutate, fetchWithAuth } = vi.hoisted(() => ({
   apiMutate: vi.fn().mockResolvedValue({}),
@@ -31,6 +37,9 @@ const ITEMS: ReviewItem[] = [
   {
     alias_normalizado: null,
     created_at: null,
+    status: "pending",
+    resolved_at: null,
+    regla: null,
     id:1,
     nombre_original: "INDRA SISTEMAS S.A",
     nif: "A28599033",
@@ -42,6 +51,9 @@ const ITEMS: ReviewItem[] = [
   {
     alias_normalizado: null,
     created_at: null,
+    status: "pending",
+    resolved_at: null,
+    regla: null,
     id:3,
     nombre_original: "AYESA ADVANCED TECHNOLOGIES SA",
     nif: "B41002205",
@@ -53,6 +65,9 @@ const ITEMS: ReviewItem[] = [
   {
     alias_normalizado: null,
     created_at: null,
+    status: "pending",
+    resolved_at: null,
+    regla: null,
     id:7,
     nombre_original: "BABEL SISTEMAS DE INFORMACION SL",
     nif: null,
@@ -75,13 +90,16 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 
 /** Monta el hook dentro de un componente que pinta la cola de verdad. */
 function ColaEnVivo() {
-  const cola = useReviewQueue({ enabled: true });
+  const [estado, setEstado] = React.useState<EstadoRevision>("pendientes");
+  const cola = useReviewQueue({ enabled: true, estado });
   return (
     <ReviewQueue
       items={cola.items}
       loading={cola.isLoading}
       error={cola.isError}
       onRetry={() => {}}
+      estado={estado}
+      onEstadoChange={setEstado}
       filtro="all"
       onFiltroChange={() => {}}
       onDecidir={(ids, accept) => cola.decidir(ids, accept)}
@@ -176,6 +194,8 @@ describe("cola de revisión", () => {
         onRetry={() => {}}
         filtro="all"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
       { wrapper: Wrapper },
@@ -190,6 +210,8 @@ describe("cola de revisión", () => {
         onRetry={() => {}}
         filtro="doubt"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
     );
@@ -206,6 +228,8 @@ describe("cola de revisión", () => {
         onRetry={() => {}}
         filtro="safe"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
       { wrapper: Wrapper },
@@ -221,11 +245,36 @@ describe("cola de revisión", () => {
         onRetry={() => {}}
         filtro="all"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
       { wrapper: Wrapper },
     );
     expect(screen.getByText("Cola vacía")).toBeInTheDocument();
+  });
+
+  it("lo que decidió una regla se consulta con su motivo y se cambia por lo contrario", async () => {
+    const automaticas: ReviewItem[] = [
+      { ...ITEMS[0], status: "accepted", regla: "nif_compatible" },
+      { ...ITEMS[1], status: "rejected", regla: "nif_distinto" },
+    ];
+    fetchWithAuth.mockImplementation((url: string) =>
+      Promise.resolve({ items: url.includes("estado=automaticas") ? automaticas : [] }),
+    );
+    render(<ColaEnVivo />, { wrapper: Wrapper });
+    await screen.findByText("Cola vacía");
+    fireEvent.click(screen.getByRole("button", { name: "Automáticas" }));
+
+    expect(await screen.findByText("El NIF coincide en lo visible")).toBeInTheDocument();
+    expect(screen.getByText("Los dos NIF son distintos")).toBeInTheDocument();
+    // Ya está decidido: ni similitud que filtrar ni lote que unir.
+    expect(screen.queryByRole("button", { name: /90 %/ })).not.toBeInTheDocument();
+    // Un botón por fila, el contrario de lo que se hizo.
+    expect(screen.getAllByRole("button", { name: "Unir" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Separar" }));
+    await vi.advanceTimersByTimeAsync(UNDO_MS + 10);
+    expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/empresas/reviews/1", { accept: false });
   });
 
   it("el error de la cola es del bloque y ofrece reintentar", () => {
@@ -238,6 +287,8 @@ describe("cola de revisión", () => {
         onRetry={onRetry}
         filtro="all"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
       { wrapper: Wrapper },

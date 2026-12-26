@@ -1,0 +1,379 @@
+"""La cola de empresas dudosas se vacía sola, y lo que decide se puede deshacer.
+
+Contra Postgres: al entrar, en el paso del cierre, al deshacer y al separar las
+fichas que mezclaron empresas. Todos los nombres y NIF son inventados.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from db.database import connect
+from db.empresas import add_alias, apply_review, create_empresa, enqueue_review, list_reviews
+from db.upsert import Adjudicacion, Licitacion, replace_adjudicaciones_batch, upsert_licitaciones
+from services.empresas_dudosas import resolver_cola
+from services.empresas_mezcladas import separar_empresas_mezcladas
+from services.entity_resolution import resolve_unlinked_adjudicaciones
+
+pytestmark = pytest.mark.usefixtures("tmp_db")
+
+SL = "B12345674"
+OTRA_SL = "B11111119"
+DNI = "12345678Z"
+LUCIA = "Lucía Ejemplo Prueba"
+MARCOS = "Marcos Muestra García"
+
+
+def adjudicar(lic: str, *adjudicatarios: tuple[str, str | None]) -> None:
+    upsert_licitaciones(
+        [Licitacion(id_externo=lic, titulo="Soporte SAP", fecha_publicacion="2026-01-15")]
+    )
+    _, _, fallidas = replace_adjudicaciones_batch(
+        {
+            lic: [
+                Adjudicacion(licitacion_id=lic, nombre=n, nif=nif, importe_adjudicado=1000.0)
+                for n, nif in adjudicatarios
+            ]
+        }
+    )
+    assert fallidas == 0
+
+
+def filas(sql: str, *parametros: object) -> list[tuple[Any, ...]]:
+    with connect() as c:
+        return [tuple(f) for f in c.execute(sql, parametros).fetchall()]
+
+
+def empresa_de(lic: str, nombre: str | None = None) -> int | None:
+    [(empresa_id,)] = filas(
+        "SELECT empresa_id FROM adjudicaciones "
+        "WHERE licitacion_id = %s AND (%s::text IS NULL OR nombre = %s)",
+        lic,
+        nombre,
+        nombre,
+    )
+    return empresa_id
+
+
+def decisiones() -> list[tuple[str, str]]:
+    return filas("SELECT status, resolved_by FROM empresa_review_queue ORDER BY id")
+
+
+def nif_canonico(empresa_id: int | None) -> str | None:
+    return filas("SELECT nif_canonico FROM empresas WHERE empresa_id = %s", empresa_id)[0][0]
+
+
+def test_al_entrar_dos_nif_validos_y_distintos_se_separan_sin_encolar() -> None:
+    adjudicar("L1", ("Acme S.L.", SL))
+    adjudicar("L2", ("ACME, SL", OTRA_SL))
+    stats = resolve_unlinked_adjudicaciones()
+
+    assert (stats.created, stats.queued_review, stats.decididas) == (2, 0, 1)
+    assert empresa_de("L1") != empresa_de("L2")
+    assert decisiones() == [("rejected", "auto:nif_distinto")]
+
+
+def test_al_entrar_la_mascara_que_casa_se_une_y_la_que_no_se_separa() -> None:
+    adjudicar("L1", (LUCIA, DNI))
+    resolve_unlinked_adjudicaciones()
+    adjudicar("L2", (LUCIA, "***4567**"))
+    adjudicar("L3", (LUCIA, "***9999**"))
+    # El mismo que L3: ya tiene ficha, no se decide dos veces.
+    adjudicar("L4", (LUCIA, "***9999**"))
+    resolve_unlinked_adjudicaciones()
+
+    assert empresa_de("L2") == empresa_de("L1")
+    assert empresa_de("L3") == empresa_de("L4") != empresa_de("L1")
+    assert decisiones() == [
+        ("accepted", "auto:nif_compatible"),
+        ("rejected", "auto:nif_incompatible"),
+    ]
+    # La máscara no es el NIF de nadie: ni canónico ni clave para otro nombre.
+    assert nif_canonico(empresa_de("L1")) == DNI
+    assert nif_canonico(empresa_de("L3")) is None
+    adjudicar("L5", (MARCOS, "***9999**"))
+    resolve_unlinked_adjudicaciones()
+    assert empresa_de("L5") not in {empresa_de("L1"), empresa_de("L3")}
+
+
+def test_un_nombre_solo_parecido_se_separa_y_queda_anotado() -> None:
+    adjudicar("L1", ("Suministros Informaticos del Norte SL", None))
+    adjudicar("L2", ("Suministros Informatico del Norte SL", None))
+    resolve_unlinked_adjudicaciones()
+
+    assert empresa_de("L1") != empresa_de("L2")
+    assert decisiones() == [("rejected", "auto:nombre_distinto")]
+
+
+def test_una_mascara_ya_guardada_como_canonico_no_es_clave() -> None:
+    """Las fichas de antes del 2026-12-24, hasta que se separen."""
+    with connect() as c:
+        c.execute(
+            "INSERT INTO empresas (nombre_canonico, nif_canonico, created_at, updated_at) "
+            "VALUES (%s, '***4567**', now(), now())",
+            (LUCIA,),
+        )
+        # Y por el camino normal ya no se puede crear una así.
+        assert nif_creado(c, "0") is None
+        assert nif_creado(c, "***4567**") is None
+    adjudicar("L1", (MARCOS, "***4567**"))
+    resolve_unlinked_adjudicaciones()
+    [(nombre,)] = filas(
+        "SELECT nombre_canonico FROM empresas WHERE empresa_id = %s", empresa_de("L1")
+    )
+    assert nombre == MARCOS
+
+
+def nif_creado(c: Any, nif: str) -> str | None:
+    empresa_id = create_empresa(c, nombre_canonico="Relleno", nif_canonico=nif)
+    return c.execute(
+        "SELECT nif_canonico FROM empresas WHERE empresa_id = %s", (empresa_id,)
+    ).fetchone()[0]
+
+
+def encolar(nombre: str, alias: str, nif: str | None, candidata: int) -> int:
+    with connect() as c:
+        enqueue_review(
+            c,
+            nombre_original=nombre,
+            alias_normalizado=alias,
+            nif=nif,
+            candidato_empresa_id=candidata,
+            score=1.0,
+        )
+        return int(c.execute("SELECT max(id) FROM empresa_review_queue").fetchone()[0])
+
+
+def ficha(nombre: str, alias: str, nif: str | None) -> int:
+    """Una ficha tal cual, también con el NIF falso que hoy ya no se guarda."""
+    with connect() as c:
+        empresa_id = create_empresa(c, nombre_canonico=nombre)
+        c.execute("UPDATE empresas SET nif_canonico = %s WHERE empresa_id = %s", (nif, empresa_id))
+        add_alias(c, empresa_id, alias, nif_variante=nif, fuente="test")
+        return empresa_id
+
+
+def test_el_cierre_vacia_la_cola_y_enlaza_lo_que_esperaba() -> None:
+    from scheduler.pipeline_pasos_impl import _run_empresas_dudosas_resolve
+
+    acme = ficha("Acme SL", "ACME", SL)
+    lucia = ficha(LUCIA, "LUCIA EJEMPLO PRUEBA", DNI)
+    # Así quedaron en producción: la máscara se perdió al encolar.
+    adjudicar("L1", (LUCIA, "***4567**"))
+    adjudicar("L2", ("Lucía  Ejemplo  Prueba", None))
+    adjudicar("L3", ("Acme SL", OTRA_SL))
+    encolar(LUCIA, "LUCIA EJEMPLO PRUEBA", None, lucia)
+    encolar("Acme SL", "ACME", OTRA_SL, acme)
+
+    assert _run_empresas_dudosas_resolve() == "ok"
+    assert list_reviews() == []
+    assert empresa_de("L1") == empresa_de("L2") == lucia
+    assert empresa_de("L3") not in {None, acme}
+    assert nif_canonico(empresa_de("L3")) == OTRA_SL
+    assert decisiones() == [("accepted", "auto:sin_nif"), ("rejected", "auto:nif_distinto")]
+    assert _run_empresas_dudosas_resolve() == "skipped"
+
+
+def test_apagado_la_cola_espera(monkeypatch: pytest.MonkeyPatch) -> None:
+    from config import settings
+    from scheduler.pipeline_pasos_impl import _run_empresas_dudosas_resolve
+
+    monkeypatch.setattr(settings, "EMPRESAS_DUDOSAS_AUTO", False)
+    encolar("Acme SL", "ACME", OTRA_SL, ficha("Acme SL", "ACME", SL))
+    assert _run_empresas_dudosas_resolve() == "skipped"
+    assert len(list_reviews()) == 1
+
+
+def test_sin_tiempo_no_decide_nada() -> None:
+    encolar("Acme SL", "ACME", OTRA_SL, ficha("Acme SL", "ACME", SL))
+    resumen = resolver_cola(presupuesto_s=0)
+    assert (resumen.pendientes, resumen.separadas) == (1, 0)
+    assert resumen.agotado_por_tiempo
+
+
+def test_una_persona_deshace_lo_que_separo_la_regla() -> None:
+    adjudicar("L1", ("Acme S.L.", SL))
+    adjudicar("L2", ("ACME SL", OTRA_SL))
+    resolve_unlinked_adjudicaciones()
+    acme, separada = empresa_de("L1"), empresa_de("L2")
+    [revision] = list_reviews(estado="automaticas")
+    assert (revision["regla"], revision["status"]) == ("nif_distinto", "rejected")
+
+    assert apply_review(revision["id"], accept=True, resolved_by="alguien") == acme
+    assert empresa_de("L2") == acme
+    assert nif_canonico(separada) is None
+    # Decidido por una persona: ni la regla ni otra persona lo reabren.
+    assert list_reviews(estado="automaticas") == []
+    for quien in ("auto:nif_distinto", "otra"):
+        assert apply_review(revision["id"], accept=False, resolved_by=quien) is None
+    # Y la decisión vale para lo que llegue después con ese NIF.
+    adjudicar("L3", ("ACME SL", OTRA_SL))
+    resolve_unlinked_adjudicaciones()
+    assert empresa_de("L3") == acme
+
+
+def test_una_persona_deshace_lo_que_unio_la_regla() -> None:
+    adjudicar("L1", (LUCIA, DNI))
+    resolve_unlinked_adjudicaciones()
+    adjudicar("L2", (LUCIA, "***4567**"))
+    resolve_unlinked_adjudicaciones()
+    lucia = empresa_de("L1")
+    assert empresa_de("L2") == lucia
+    [revision] = list_reviews(estado="automaticas")
+
+    nueva = apply_review(revision["id"], accept=False, resolved_by="alguien")
+    assert nueva not in {None, lucia}
+    # Solo se va lo que trajo esa máscara; el contrato con el DNI se queda.
+    assert (empresa_de("L1"), empresa_de("L2")) == (lucia, nueva)
+    assert nif_canonico(lucia) == DNI
+    # Lo siguiente con esa máscara va con la ficha separada.
+    adjudicar("L3", (LUCIA, "***4567**"))
+    resolve_unlinked_adjudicaciones()
+    assert empresa_de("L3") == nueva
+
+
+def test_confirmar_lo_que_hizo_la_regla_no_mueve_nada() -> None:
+    adjudicar("L1", ("Acme S.L.", SL))
+    adjudicar("L2", ("ACME SL", OTRA_SL))
+    resolve_unlinked_adjudicaciones()
+    antes = (empresa_de("L1"), empresa_de("L2"))
+    [revision] = list_reviews(estado="automaticas")
+
+    assert apply_review(revision["id"], accept=False, resolved_by="alguien") == antes[1]
+    assert (empresa_de("L1"), empresa_de("L2")) == antes
+    assert decisiones() == [("rejected", "alguien")]
+
+
+# ── Fichas mezcladas ──────────────────────────────────────────────────────────
+
+
+def mezcla() -> int:
+    """Una ficha como las de producción: tres empresas bajo la misma máscara."""
+    adjudicar("L1", (LUCIA, "***4567**"))
+    adjudicar("L2", ("Prueba Ejemplo Lucía", "***4567**"))
+    adjudicar("L3", (MARCOS, "***4567**"))
+    adjudicar("L4", ("Acme SL", None))
+    empresa_id = ficha(LUCIA, "LUCIA EJEMPLO PRUEBA", "***4567**")
+    with connect() as c:
+        for alias in ("PRUEBA EJEMPLO LUCIA", "MARCOS MUESTRA GARCIA", "ACME", "SIN CONTRATOS YA"):
+            add_alias(c, empresa_id, alias, nif_variante="***4567**", fuente="test")
+        c.execute("UPDATE adjudicaciones SET empresa_id = %s", (empresa_id,))
+        # Una fila por contrato en las predicciones, como las deja el scoring.
+        for lic in ("L1", "L3"):
+            c.execute(
+                "INSERT INTO predicciones_retencion_historico "
+                "(licitacion_id, empresa_id, model_version, prob_retencion, computed_at) "
+                "VALUES (%s, %s, 1, 0.5, '2026-01-01')",
+                (lic, empresa_id),
+            )
+            c.execute(
+                "INSERT INTO predicciones_retencion "
+                "(licitacion_id, empresa_id, prob_retencion, riesgo_cambio, computed_at) "
+                "VALUES (%s, %s, 0.5, 0.5, '2026-01-01')",
+                (lic, empresa_id),
+            )
+    return empresa_id
+
+
+def test_la_cola_espera_a_que_se_separe_su_candidata() -> None:
+    mezclada = mezcla()
+    encolar(MARCOS, "MARCOS MUESTRA GARCIA", DNI, mezclada)
+
+    assert resolver_cola().en_espera == 1
+    assert len(list_reviews()) == 1
+
+    separar_empresas_mezcladas(aplicar=True)
+    resumen = resolver_cola()
+    assert (resumen.en_espera, resumen.unidas) == (0, 1)
+    # Se unió a la ficha separada de Marcos, no a la que lo mezclaba.
+    assert nif_canonico(empresa_de("L3")) == DNI
+    assert empresa_de("L3") != mezclada
+
+
+def test_el_recuento_no_escribe() -> None:
+    mezclada = mezcla()
+    antes = filas("SELECT id, empresa_id FROM adjudicaciones ORDER BY id")
+    assert separar_empresas_mezcladas().as_dict() == {
+        "fichas": 1,
+        "mezcladas": 1,
+        "empresas_separadas": 2,
+        "adjudicaciones_movidas": 2,
+        "nombres_retirados": 1,
+    }
+    assert filas("SELECT id, empresa_id FROM adjudicaciones ORDER BY id") == antes
+    assert nif_canonico(mezclada) == "***4567**"
+
+
+def test_separa_por_nombre_y_no_deja_nada_apuntando_a_la_ficha_equivocada() -> None:
+    mezclada = mezcla()
+    acme = ficha("Acme SL", "ACME", SL)
+    vistas = filas("SELECT id, primera_extraccion FROM adjudicaciones ORDER BY id")
+
+    resumen = separar_empresas_mezcladas(aplicar=True)
+    assert (resumen.empresas_separadas, resumen.adjudicaciones_movidas) == (2, 2)
+
+    # El nombre canónico y sus variantes se quedan la ficha.
+    assert empresa_de("L1") == empresa_de("L2") == mezclada
+    marcos = empresa_de("L3")
+    assert marcos not in {None, mezclada, acme}
+    # Quien ya tenía ficha propia va a ella.
+    assert empresa_de("L4") == acme
+    # El NIF falso ya no es de nadie; la máscara sigue junto a su nombre.
+    assert filas("SELECT count(*) FROM empresas WHERE nif_canonico LIKE '%%*%%'") == [(0,)]
+    assert set(filas("SELECT empresa_id, alias_normalizado FROM empresa_aliases")) == {
+        (mezclada, "LUCIA EJEMPLO PRUEBA"),
+        (mezclada, "PRUEBA EJEMPLO LUCIA"),
+        (marcos, "MARCOS MUESTRA GARCIA"),
+        (acme, "ACME"),
+    }
+    assert filas(
+        "SELECT DISTINCT nif_variante FROM empresa_aliases WHERE empresa_id = %s", marcos
+    ) == [("***4567**",)]
+    # Las predicciones siguen a su contrato, y para quien siga a Marcos no es nuevo.
+    assert filas(
+        "SELECT licitacion_id, empresa_id FROM predicciones_retencion_historico "
+        "ORDER BY licitacion_id"
+    ) == [("L1", mezclada), ("L3", marcos)]
+    assert filas("SELECT licitacion_id, empresa_id FROM predicciones_retencion") == [
+        ("L1", mezclada)
+    ]
+    assert filas("SELECT id, primera_extraccion FROM adjudicaciones ORDER BY id") == vistas
+
+    assert separar_empresas_mezcladas(aplicar=True).as_dict() == dict.fromkeys(resumen.as_dict(), 0)
+    # Lo siguiente que llegue cae en la ficha de su nombre.
+    adjudicar("L5", (MARCOS, "***4567**"))
+    resolve_unlinked_adjudicaciones()
+    assert empresa_de("L5") == marcos
+
+
+def test_una_ute_separada_conserva_a_sus_miembros() -> None:
+    adjudicar("L1", (LUCIA, "0"))
+    adjudicar("L2", ("UTE Acme - Marcos Muestra", "0"))
+    mezclada = ficha(LUCIA, "LUCIA EJEMPLO PRUEBA", "0")
+    acme = ficha("Acme SL", "ACME", SL)
+    with connect() as c:
+        c.execute("UPDATE adjudicaciones SET empresa_id = %s", (mezclada,))
+    separar_empresas_mezcladas(aplicar=True)
+
+    ute = empresa_de("L2")
+    assert ute != mezclada
+    miembros = filas("SELECT miembro_empresa_id FROM ute_miembros WHERE ute_empresa_id = %s", ute)
+    assert (acme,) in miembros
+    assert len(miembros) == 2
+    assert filas("SELECT es_ute FROM empresas WHERE empresa_id = %s", ute) == [(1,)]
+
+
+def test_el_script_cuenta_y_luego_separa_y_vacia_la_cola(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from scripts.separar_empresas_mezcladas import main
+
+    encolar(MARCOS, "MARCOS MUESTRA GARCIA", DNI, mezcla())
+    assert main([]) == 0
+    assert "Nada se ha escrito" in capsys.readouterr().out
+    assert len(list_reviews()) == 1
+    assert main(["--aplicar"]) == 0
+    assert "Separadas 2 empresas con 2 adjudicaciones" in capsys.readouterr().out
+    assert list_reviews() == []

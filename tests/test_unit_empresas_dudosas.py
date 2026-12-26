@@ -1,0 +1,171 @@
+"""Las reglas que deciden si dos adjudicatarios son la misma empresa.
+
+Todos los nombres y NIF son inventados.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from db.empresas import CandidataEmpresa
+from services.empresas_dudosas import (
+    Fichas,
+    agrupar_nombres,
+    decidir,
+    ficha_mezclada,
+    grupos_de_la_ficha,
+    nif_compatible,
+)
+from shared.normalization import nif_identificador, normalize_company, tiene_forma_juridica
+
+SL = "B12345674"
+SA_MISMOS_DIGITOS = "A12345674"
+OTRA_SL = "B11111119"
+DNI = "12345678Z"
+PERSONA = "Lucía Ejemplo Prueba"
+
+
+def ficha(
+    nombre: str, nif: str | None = None, *variantes: tuple[str, str | None], id_: int = 1
+) -> CandidataEmpresa:
+    propias = variantes or ((normalize_company(nombre), nif),)
+    return CandidataEmpresa(id_, nombre, nif, set(propias))
+
+
+def decide(nombre: str, nif: str | None, candidata: CandidataEmpresa) -> tuple[bool, str] | None:
+    decision = decidir(nombre, normalize_company(nombre), nif, candidata)
+    return None if decision is None else (decision.unir, decision.regla)
+
+
+@pytest.mark.parametrize(
+    ("nombre", "nif", "candidata", "esperado"),
+    [
+        # (a) Dos NIF completos, válidos y distintos.
+        ("Acme SL", SL, ficha("Acme SL", OTRA_SL), (False, "nif_distinto")),
+        ("Acme SL", SL, ficha("Acme SL", SL), (True, "mismo_nif")),
+        ("Acme SL", f"ES{SL}", ficha("Acme SL", SL), (True, "mismo_nif")),
+        # Una SA que pasó a SL conserva los dígitos.
+        ("Acme SL", SL, ficha("Acme SA", SA_MISMOS_DIGITOS), (True, "nif_compatible")),
+        # (b) Mismo nombre y máscara que no contradice.
+        (PERSONA, "***4567**", ficha(PERSONA, DNI), (True, "nif_compatible")),
+        (PERSONA, DNI, ficha(PERSONA, "***4567**"), (True, "nif_compatible")),
+        ("Acme SL", "****4567*", ficha("Acme SL", SL), (True, "nif_compatible")),
+        # Dos máscaras de distinta longitud que enseñan las mismas cifras.
+        (PERSONA, "***4567**", ficha(PERSONA, "*****4567**"), (True, "nif_compatible")),
+        # Mismas cifras en otra posición del NIF completo: no es él.
+        (PERSONA, "****4567*", ficha(PERSONA, DNI), (False, "nif_incompatible")),
+        # (c) La máscara no casa: solo se unen dos sociedades.
+        ("Acme SL", "***9999**", ficha("Acme SL", SL), (True, "misma_sociedad")),
+        (PERSONA, "***9999**", ficha(PERSONA, DNI), (False, "nif_incompatible")),
+        (PERSONA, "***9999**", ficha(PERSONA, "***4567**"), (False, "nif_incompatible")),
+        # Con el nombre igual y sociedad solo por un lado, se separa.
+        ("Acme", "***9999**", ficha("Acme SL", SL), (False, "nif_incompatible")),
+        # Un DNI desmiente la forma jurídica del nombre.
+        ("Acme SL", DNI, ficha("Acme SL", "***9999**"), (False, "nif_incompatible")),
+        # Sin NIF en un lado decide el nombre, como siempre.
+        ("Acme SL", None, ficha("Acme SL", SL), (True, "sin_nif")),
+        ("Acme SL", "0", ficha("Acme SL", SL), (True, "sin_nif")),
+        ("Acme SL", SL, ficha("Acme SL"), (True, "sin_nif")),
+        # Otro nombre no se une nunca, ni con las cifras coincidiendo.
+        ("Otra Persona Distinta", "***4567**", ficha(PERSONA, DNI), (False, "nombre_distinto")),
+    ],
+)
+def test_reglas_en_orden(
+    nombre: str, nif: str | None, candidata: CandidataEmpresa, esperado: tuple[bool, str]
+) -> None:
+    assert decide(nombre, nif, candidata) == esperado
+
+
+def test_una_ficha_mezclada_no_sirve_para_comparar() -> None:
+    mezcla = ficha(
+        PERSONA,
+        "***4567**",
+        (normalize_company(PERSONA), "***4567**"),
+        ("MARCOS MUESTRA GARCIA", "***4567**"),
+    )
+    assert ficha_mezclada(mezcla)
+    assert decide(PERSONA, "***4567**", mezcla) is None
+    # Quien no se llama como nadie de ella no tiene que esperar.
+    assert decide("Otra Persona Distinta", "***4567**", mezcla) == (False, "nombre_distinto")
+
+
+def test_una_ficha_con_variantes_de_un_solo_nombre_no_esta_mezclada() -> None:
+    misma = ficha(
+        PERSONA,
+        "***4567**",
+        ("LUCIA EJEMPLO PRUEBA", "***4567**"),
+        ("EJEMPLO PRUEBA LUCIA", "***4567**"),
+        ("LUCIA EJEMPLO PRUEVA", "***4567**"),
+    )
+    assert not ficha_mezclada(misma)
+    # Con el NIF bueno, juntar nombres distintos es legítimo: cambió de denominación.
+    assert not ficha_mezclada(ficha("Acme SL", SL, ("ACME", SL), ("NOMBRE NUEVO", SL)))
+
+
+def test_un_nif_completo_compartido_junta_nombres_que_no_se_parecen() -> None:
+    f = ficha("Acme SL", "0", ("ACME", SL), ("NOMBRE NUEVO", SL), ("TERCERA", None))
+    assert sorted(sorted(g) for g in grupos_de_la_ficha(f)) == [
+        ["ACME", "NOMBRE NUEVO"],
+        ["TERCERA"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "esperado"),
+    [
+        ("***4567**", "12345678Z", True),
+        ("***4568**", "12345678Z", False),
+        ("***4567**", "****4567*", False),  # misma longitud, posiciones distintas
+        ("**45*****", "12345678Z", False),  # dos cifras no dicen nada
+        ("*********", "12345678Z", False),
+        ("*****78Z", "12345678Z", False),  # longitud distinta: no se sabe la posición
+        ("12345678Z", "12345678Z", True),
+        ("12345678Z", "B12345674", False),
+    ],
+)
+def test_nif_compatible(a: str, b: str, esperado: bool) -> None:
+    assert nif_compatible(a, b) is esperado
+    assert nif_compatible(b, a) is esperado
+
+
+def test_agrupar_nombres_une_en_cadena() -> None:
+    grupos = agrupar_nombres(["ANA PEREZ LOPEZ", "PEREZ LOPEZ ANA", "MARCOS MUESTRA GARCIA"])
+    assert sorted(map(sorted, grupos)) == [
+        ["ANA PEREZ LOPEZ", "PEREZ LOPEZ ANA"],
+        ["MARCOS MUESTRA GARCIA"],
+    ]
+
+
+def test_entre_homonimas_gana_la_del_mejor_indicio_y_esperar_va_antes_que_separar() -> None:
+    alias = normalize_company(PERSONA)
+    ajena = ficha(PERSONA, "***9999**", id_=1)
+    propia = ficha(PERSONA, DNI, id_=2)
+    mezcla = ficha(PERSONA, "0", (alias, "0"), ("MARCOS MUESTRA GARCIA", "0"), id_=3)
+
+    elegida = Fichas([ajena, propia, mezcla]).elegir(PERSONA, alias, "***4567**")
+    assert elegida is not None and elegida[1] is not None
+    assert (elegida[0], elegida[1].regla) == (2, "nif_compatible")
+    assert Fichas([ajena, mezcla]).elegir(PERSONA, alias, "***4567**") == (3, None)
+    assert Fichas([ajena]).elegir("Nadie", "NADIE", None) is None
+
+
+@pytest.mark.parametrize(
+    ("nombre", "esperado"),
+    [
+        ("Acme S.L.", True),
+        ("ACME, SOCIEDAD LIMITADA", True),
+        ("Acme GmbH", True),
+        ("Lucía Ejemplo Prueba", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_forma_juridica(nombre: str | None, esperado: bool) -> None:
+    assert tiene_forma_juridica(nombre) is esperado
+
+
+def test_nif_identificador_solo_devuelve_claves() -> None:
+    assert nif_identificador("b-12345674") == SL
+    assert nif_identificador("PT123456789") == "PT123456789"
+    for no_es_clave in (None, "", "0", "***4567**", "G12345678"):
+        assert nif_identificador(no_es_clave) is None

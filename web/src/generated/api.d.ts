@@ -2052,7 +2052,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cola de revisión de matches fuzzy */
+        /** Cola de empresas dudosas */
         get: operations["pending_reviews_api_v1_empresas_reviews_get"];
         put?: never;
         post?: never;
@@ -2073,7 +2073,10 @@ export interface paths {
         put?: never;
         /**
          * Resolver una entrada de la cola de revisión
-         * @description Acepta o rechaza un match dudoso y vincula sus adjudicaciones pendientes.
+         * @description Une o separa una empresa dudosa y vincula sus adjudicaciones.
+         *
+         *     Sobre una que ya decidió una regla, la misma decisión la confirma y la
+         *     contraria la deshace. Lo que decidió una persona no se vuelve a abrir (404).
          */
         post: operations["resolve_review_api_v1_empresas_reviews__review_id__post"];
         delete?: never;
@@ -9795,7 +9798,7 @@ export interface components {
         };
         /**
          * EmpresaReviewItem
-         * @description Entrada pendiente de la cola de revisión humana de matches fuzzy.
+         * @description Entrada de la cola de empresas dudosas, pendiente o decidida por una regla.
          */
         EmpresaReviewItem: {
             /** Alias Normalizado */
@@ -9814,8 +9817,14 @@ export interface components {
             nif: string | null;
             /** Nombre Original */
             nombre_original: string | null;
+            /** Regla */
+            regla: string | null;
+            /** Resolved At */
+            resolved_at: string | null;
             /** Score */
             score: number | null;
+            /** Status */
+            status: string;
         };
         /** EmpresaReviewsResult */
         EmpresaReviewsResult: {
@@ -23998,6 +24007,8 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                /** @description Las que esperan, o las que decidió una regla y nadie ha revisado */
+                estado?: "pendientes" | "automaticas";
             };
             header?: {
                 "X-CSRF-Token"?: string | null;

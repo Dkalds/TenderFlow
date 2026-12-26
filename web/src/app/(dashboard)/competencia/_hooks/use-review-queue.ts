@@ -8,12 +8,13 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { empresasKeys } from "@/lib/query-keys";
 
 /**
- * Cola de revisión de matches dudosos, con ventana de deshacer.
+ * Cola de empresas dudosas, con ventana de deshacer: las que esperan y las que
+ * ya decidió una regla.
  *
- * `POST /empresas/reviews/{id}` no tiene inverso: aceptar un match vincula las
- * adjudicaciones pendientes del alias y recalcula el importe resuelto y, con
- * él, las cuotas de Competencia. Así que el «deshacer» no puede ser una
- * segunda llamada que revierta la primera — no existe.
+ * Lo que decide una persona no tiene inverso en la API: `POST
+ * /empresas/reviews/{id}` vincula las adjudicaciones del alias, recalcula el
+ * importe resuelto y, con él, las cuotas de Competencia. Solo se deshace por esa
+ * vía lo que decidió una regla, y al hacerlo ya cuenta como decisión de persona.
  *
  * Lo que hace este hook es **retrasar la escritura**: la decisión sale de la
  * lista al instante (la cola responde como si ya estuviera hecha) pero no se
@@ -32,6 +33,9 @@ interface DecisionPendiente {
   accept: boolean;
 }
 
+/** Qué parte de la cola se mira: lo que espera o lo que decidió una regla. */
+export type EstadoRevision = "pendientes" | "automaticas";
+
 export type ConfidenceFilter = "all" | "safe" | "doubt";
 
 /** Umbral por encima del cual un match se considera seguro. */
@@ -39,16 +43,19 @@ export const SAFE_SCORE = 0.9;
 
 export function useReviewQueue({
   enabled,
+  estado = "pendientes",
   onCommitError,
 }: {
   enabled: boolean;
+  estado?: EstadoRevision;
   /** La escritura diferida falló: la fila vuelve a la cola y hay que decirlo. */
   onCommitError?: () => void;
 }) {
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: empresasKeys.reviews,
-    queryFn: () => fetchWithAuth<ApiGetResult<"/api/v1/empresas/reviews">>("/api/v1/empresas/reviews?limit=100"),
+    queryKey: [...empresasKeys.reviews, estado],
+    queryFn: () =>
+      fetchWithAuth<ApiGetResult<"/api/v1/empresas/reviews">>(`/api/v1/empresas/reviews?limit=100&estado=${estado}`),
     enabled,
     // El fallo se dice en la propia cola (PanelError): sin toast además.
     meta: META_ERROR_EN_LINEA,
