@@ -18,8 +18,11 @@ import {
 } from "../_hooks/use-review-queue";
 import { DecisionAutomatica } from "./decision-automatica";
 
-const GRID = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px_150px] items-center gap-4 px-5";
-const GRID_AUTOMATICAS = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_210px_90px] items-center gap-4 px-5";
+// Por debajo de 680 px la tabla se desplaza en horizontal: encogida, sus columnas
+// se pisaban en el móvil.
+const GRID = "grid min-w-[680px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_140px_150px] items-center gap-4 px-5";
+const GRID_AUTOMATICAS =
+  "grid min-w-[680px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_210px_90px] items-center gap-4 px-5";
 
 const ESTADOS: { value: EstadoRevision; label: string }[] = [
   { value: "pendientes", label: "Pendientes" },
@@ -157,7 +160,7 @@ export function ReviewQueue({
         </Aviso>
       )}
 
-      <div className="relative min-h-0 flex-1 overflow-y-auto">
+      <div className="relative min-h-0 flex-1 overflow-auto">
         <div
           className={cn(rejilla, CABECERA_COLUMNA, "border-divider bg-background sticky top-0 z-10 h-[34px] border-b")}
         >
@@ -189,7 +192,9 @@ export function ReviewQueue({
           />
         ) : (
           visibles.map((item) => {
-            const conflicto = nifEnConflicto(item);
+            // En lo automático el motivo ya dice qué pasa con el NIF: «coincide en lo
+            // visible» junto a «NIF distinto» se contradecía.
+            const conflicto = !automaticas && nifEnConflicto(item);
             const score = Math.round((item.score ?? 0) * 100);
             return (
               <div
