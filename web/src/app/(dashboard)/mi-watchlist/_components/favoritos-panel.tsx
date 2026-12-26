@@ -15,36 +15,33 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { EnlaceFicha } from "@/components/ficha/enlace-ficha";
 import { NotebookPen, Trash2 } from "lucide-react";
 import { PanelEmpty, PanelError, SUPERFICIE_PANEL } from "@/components/console/panel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CompararBoton } from "@/components/pliego/comparacion-bandeja";
 import { EtiquetaChips } from "@/components/etiquetas/etiqueta-chips";
 import { EtiquetasEditor } from "@/components/etiquetas/etiquetas-objeto";
 import { useEtiquetasDe } from "@/hooks/use-etiquetas";
 import { useRemoveWatchlistItem, useWatchlistItems } from "@/hooks/use-watchlist-items";
-import { cn, formatCurrency, formatDate, truncate } from "@/lib/utils";
-import { FavoritosCargando } from "./favoritos-cargando";
+import { cn, truncate } from "@/lib/utils";
+import { porPlazo } from "../_hooks/watchlist-matches";
+import { CabeceraLista, type OrdenLista } from "./cabecera-lista";
+import { enfocarVecina, FilaLicitacion } from "./fila-licitacion";
+import { ListaCargando } from "./lista-cargando";
 import { NotaFavorito } from "./nota-favorito";
 
 export function FavoritosPanel() {
   const { data: items, isLoading, error, refetch } = useWatchlistItems();
   const lista = React.useRef<HTMLUListElement>(null);
-  // La fila se va al instante (retirada optimista) y con ella el botón que
-  // tenía el foco: sin esto el teclado caía en `body`. Pasa al «Quitar» que
-  // ocupa su sitio, o al anterior si era el último.
-  const quitar = (idExterno: string, indice: number) => {
-    removeItem.mutate(idExterno);
-    requestAnimationFrame(() => {
-      const botones = lista.current?.querySelectorAll<HTMLElement>("[data-quitar-favorito]");
-      if (!botones?.length) return;
-      botones[Math.min(indice, botones.length - 1)]?.focus();
-    });
-  };
   const removeItem = useRemoveWatchlistItem();
+  const [orden, setOrden] = React.useState<OrdenLista>("plazo");
+  // La API los da por fecha de marcado, los últimos primero.
+  const filas = React.useMemo(
+    () => (orden === "plazo" ? [...(items ?? [])].sort((a, b) => porPlazo(a, b)) : (items ?? [])),
+    [items, orden],
+  );
   // Una nota abierta a la vez: dos editores abiertos son dos borradores que
   // compiten por el mismo foco.
   const [editando, setEditando] = React.useState<string | null>(null);
@@ -57,7 +54,7 @@ export function FavoritosPanel() {
       (items ?? []).map((item) => item.id_externo),
     ).data ?? {};
 
-  if (isLoading) return <FavoritosCargando />;
+  if (isLoading) return <ListaCargando />;
 
   // La consulta es silenciosa (también la usa «Seguir» en otras pantallas):
   // el fallo se pinta aquí. Sin esto caía en «No tienes favoritos», un vacío
@@ -72,7 +69,7 @@ export function FavoritosPanel() {
     );
   }
 
-  if (!items || items.length === 0) {
+  if (filas.length === 0) {
     return (
       // Dice dónde está la estrella y lleva hasta ella (C7.3).
       <PanelEmpty
@@ -91,88 +88,91 @@ export function FavoritosPanel() {
   }
 
   return (
-    <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-y divide-divider")}>
-      {items.map((item, indice) => (
-        <li key={item.id_externo} className="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3">
-          <div className="min-w-0 flex-1">
-            <EnlaceFicha
-              idExterno={item.id_externo}
-              className="text-tf-body line-clamp-1 font-medium hover:underline"
+    <section aria-label="Favoritos">
+      <CabeceraLista
+        titulo={`Favoritos (${filas.length})`}
+        orden={orden}
+        onOrden={setOrden}
+        recientes="Últimos marcados"
+        recurso="favoritos"
+        filas={filas}
+        columna={{ titulo: "Nota", valor: (item) => item.nota }}
+      />
+      <ul ref={lista} className={cn(SUPERFICIE_PANEL, "divide-y divide-divider")}>
+        {filas.map((item, indice) => {
+          const titulo = item.titulo ?? item.id_externo;
+          return (
+            <FilaLicitacion
+              key={item.id_externo}
+              licitacion={item}
+              estado={item.estado && <StatusBadge value={item.estado} kind="estado" />}
+              acciones={
+                <>
+                  <EtiquetasEditor
+                    objetoTipo="favorito"
+                    objetoId={item.id_externo}
+                    aplicadas={etiquetas[item.id_externo]}
+                    descripcion={truncate(titulo, 60)}
+                  />
+                  <CompararBoton id={item.id_externo} titulo={item.titulo} />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        ref={(boton) => {
+                          if (boton) botonesNota.current.set(item.id_externo, boton);
+                          else botonesNota.current.delete(item.id_externo);
+                        }}
+                        aria-label={item.nota ? "Editar la nota" : "Añadir una nota"}
+                        aria-expanded={editando === item.id_externo}
+                        onClick={() => setEditando((actual) => (actual === item.id_externo ? null : item.id_externo))}
+                      >
+                        <NotebookPen aria-hidden="true" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{item.nota ? "Editar la nota" : "Añadir una nota"}</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-destructive"
+                        // Con el expediente en el nombre: en la lista de botones del
+                        // lector de pantalla, veinte «Quitar de favoritos» no se distinguen.
+                        aria-label={`Quitar de favoritos: ${titulo}`}
+                        data-quitar-favorito
+                        onClick={() => {
+                          removeItem.mutate(item.id_externo);
+                          enfocarVecina(lista.current, "[data-quitar-favorito]", indice);
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Quitar de favoritos</TooltipContent>
+                  </Tooltip>
+                </>
+              }
             >
-              {truncate(item.titulo ?? item.id_externo, 100)}
-            </EnlaceFicha>
-            <EtiquetaChips etiquetas={etiquetas[item.id_externo]} className="mt-1" />
-            <NotaFavorito
-              idExterno={item.id_externo}
-              nota={item.nota}
-              titulo={truncate(item.titulo ?? item.id_externo, 60)}
-              editando={editando === item.id_externo}
-              onTerminar={() => {
-                setEditando(null);
-                // Al cerrar el editor el foco vuelve al botón que lo abrió, en
-                // vez de perderse en el documento.
-                botonesNota.current.get(item.id_externo)?.focus();
-              }}
-            />
-          </div>
-          <EtiquetasEditor
-            objetoTipo="favorito"
-            objetoId={item.id_externo}
-            aplicadas={etiquetas[item.id_externo]}
-            descripcion={truncate(item.titulo ?? item.id_externo, 60)}
-          />
-          {item.importe != null && (
-            <span className="tf-tnum text-tf-meta shrink-0 font-medium">{formatCurrency(item.importe)}</span>
-          )}
-          {item.estado && (
-            <Badge size="sm" variant="outline" className="shrink-0">
-              {item.estado}
-            </Badge>
-          )}
-          {item.fecha_publicacion && (
-            <span className="tf-tnum text-tf-meta text-muted-foreground shrink-0">
-              {formatDate(item.fecha_publicacion)}
-            </span>
-          )}
-          <CompararBoton id={item.id_externo} titulo={item.titulo} />
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="shrink-0"
-                ref={(boton) => {
-                  if (boton) botonesNota.current.set(item.id_externo, boton);
-                  else botonesNota.current.delete(item.id_externo);
+              <EtiquetaChips etiquetas={etiquetas[item.id_externo]} className="mt-1" />
+              <NotaFavorito
+                idExterno={item.id_externo}
+                nota={item.nota}
+                titulo={truncate(titulo, 60)}
+                editando={editando === item.id_externo}
+                onTerminar={() => {
+                  setEditando(null);
+                  // Al cerrar el editor el foco vuelve al botón que lo abrió, en
+                  // vez de perderse en el documento.
+                  botonesNota.current.get(item.id_externo)?.focus();
                 }}
-                aria-label={item.nota ? "Editar la nota" : "Añadir una nota"}
-                aria-expanded={editando === item.id_externo}
-                onClick={() => setEditando((actual) => (actual === item.id_externo ? null : item.id_externo))}
-              >
-                <NotebookPen aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{item.nota ? "Editar la nota" : "Añadir una nota"}</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-destructive shrink-0"
-                // Con el expediente en el nombre: en la lista de botones del
-                // lector de pantalla, veinte «Quitar de favoritos» no se distinguen.
-                aria-label={`Quitar de favoritos: ${item.titulo ?? item.id_externo}`}
-                data-quitar-favorito
-                onClick={() => quitar(item.id_externo, indice)}
-              >
-                <Trash2 aria-hidden="true" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Quitar de favoritos</TooltipContent>
-          </Tooltip>
-        </li>
-      ))}
-    </ul>
+              />
+            </FilaLicitacion>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

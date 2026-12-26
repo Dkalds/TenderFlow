@@ -57,7 +57,7 @@ function mockFetchRouter(handlers: {
         handlers.onPost?.(init?.body ? JSON.parse(init.body as string) : {});
         return jsonResponse({ id: 99 });
       }
-      if (url.startsWith("/api/v1/watchlist/rules/") && url.endsWith("/matches")) {
+      if (url.startsWith("/api/v1/watchlist/rules/") && url.includes("/matches")) {
         return jsonResponse({ items: [] });
       }
       if (url === "/api/v1/meta/filters") {
@@ -179,7 +179,7 @@ describe("MiWatchlistPage — edición de reglas", () => {
     const tabla = screen.getByRole("table", { name: "Coincidencias por semana" });
     expect(within(tabla).getAllByRole("row")).toHaveLength(1 + 8 + 1);
     // Dentro del panel de edición: detrás puede haber otro `status` (el vacío
-    // de «Resultados combinados», que también se anuncia).
+    // de «Resultados de tus reglas», que también se anuncia).
     expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent(/esta regla va a hacer ruido/);
     expect(onPut).not.toHaveBeenCalled();
   });
@@ -190,10 +190,13 @@ describe("MiWatchlistPage — alta con vista previa de ruido (F5.5)", () => {
     mockFetchRouter({});
     renderPage();
 
-    fireEvent.change(await screen.findByLabelText(/Palabra clave/), { target: { value: "ERP" } });
+    // Con reglas creadas, el alta nace plegada.
+    await screen.findByRole("heading", { name: "Reglas (2)" });
+    fireEvent.click(screen.getByRole("button", { name: "Nueva regla de seguimiento" }));
+    fireEvent.change(screen.getByLabelText(/Palabra clave/), { target: { value: "ERP" } });
     fireEvent.click(screen.getByRole("button", { name: /Ver cuántas alertas daría/ }));
     // El aviso es un `status`; no el único de la página (el vacío de
-    // «Resultados combinados» también se anuncia), así que se busca por texto.
+    // «Resultados de tus reglas» también se anuncia), así que se busca por texto.
     expect((await screen.findByText(/va a hacer ruido/)).closest('[role="status"]')).not.toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));

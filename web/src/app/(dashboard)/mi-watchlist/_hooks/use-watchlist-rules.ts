@@ -17,6 +17,8 @@
 "use client";
 
 import { numeroDeTexto } from "@/lib/forms/valores";
+import { nombreTecnologia } from "@/lib/tecnologias";
+import { ccaaLabel } from "./watchlist-rule-options";
 import type {
   ApiRule,
   RuleBody,
@@ -62,6 +64,24 @@ export function tieneCriterio(form: RuleFormState): boolean {
   );
 }
 
+/**
+ * Cómo se llama una regla: su nombre o, si no tiene, su primer criterio con
+ * texto. Las reglas guardadas antes de 2026-12 llevan de nombre el código de la
+ * tecnología («CLOUD_INFRA»): ése no cuenta como nombre.
+ */
+export function nombreDeRegla(
+  regla: Partial<Pick<ApiRule, "nombre" | "keyword" | "organo" | "tecnologia" | "cpv" | "ccaa">>,
+): string | null {
+  return (
+    (regla.nombre !== regla.tecnologia && regla.nombre) ||
+    regla.keyword ||
+    regla.organo ||
+    nombreTecnologia(regla.tecnologia) ||
+    (regla.cpv ? `CPV ${regla.cpv}` : null) ||
+    (regla.ccaa ? ccaaLabel(regla.ccaa) : null)
+  );
+}
+
 /** Entero del formulario, o `null` si está vacío o no es un número usable. */
 function enteroONulo(value: string): number | null {
   const parsed = Number.parseInt(value, 10);
@@ -88,7 +108,15 @@ function criteriosDeFormulario(form: RuleFormState): RuleCriteriosS4 {
  */
 export function formStateToBody(form: RuleFormState, active: boolean): RuleBody {
   return {
-    nombre: form.keyword.trim() || form.organo.trim() || form.tecnologia || null,
+    // Es lo que se lee en la tarjeta y en el correo: la tecnología, por su
+    // nombre y no por su código.
+    nombre: nombreDeRegla({
+      keyword: form.keyword.trim(),
+      organo: form.organo.trim(),
+      tecnologia: form.tecnologia,
+      cpv: form.cpv.trim(),
+      ccaa: form.ccaa,
+    }),
     keyword: form.keyword.trim() || null,
     cpv: form.cpv.trim() || null,
     // Mismo lector que el esquema: si aceptó «1500,5», aquí no puede salir 1500.

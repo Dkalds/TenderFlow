@@ -22,6 +22,7 @@ vi.mock("@/lib/toast", () => ({
     info: (...a: unknown[]) => toastInfo(...a),
     // El PUT fallido avisa por el aviso global de mutaciones.
     error: (...a: unknown[]) => toastError(...a),
+    success: vi.fn(),
   }),
 }));
 vi.mock("@/lib/analytics", () => ({ registrarEvento: vi.fn(), primeraVez: () => true }));
@@ -54,6 +55,7 @@ function coincidencia(id: string): MatchItem {
     cpv: null,
     estado: null,
     fecha_publicacion: null,
+    fecha_limite: null,
     importe: null,
     organo_contratacion: null,
     url: null,
@@ -171,7 +173,8 @@ describe("useMiWatchlist", () => {
     const borrado = fetchMock.mock.calls.find((c) => callMethod(c) === "DELETE")!;
     expect(callUrl(borrado)).toBe("/api/v1/watchlist/rules/1?organization_id=7");
     const coincidencias = fetchMock.mock.calls.map((c) => callUrl(c)).filter((u) => u.includes("/matches"));
-    expect(coincidencias).toEqual(["/api/v1/watchlist/rules/1/matches?limit=20&organization_id=7"]);
+    // Editar y borrar las vuelven a pedir: cambian lo que trae cada regla.
+    expect(new Set(coincidencias)).toEqual(new Set(["/api/v1/watchlist/rules/1/matches?limit=200&organization_id=7"]));
 
     // El alta desde «Nueva regla», que es lo que hace la persona.
     act(() => result.current.nueva.form.setValue("keyword", "SAP"));
@@ -197,12 +200,63 @@ describe("useMiWatchlist", () => {
     expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(false);
   });
 
-  it("«Nueva regla» sin palabra clave no crea nada", async () => {
+  it("«Nueva regla» sin ningún criterio no crea nada", async () => {
     const { result } = montar();
     await waitFor(() => expect(result.current.rules).toBeDefined());
 
     act(() => result.current.nueva.submit());
     await waitFor(() => expect(result.current.nueva.form.formState.isSubmitted).toBe(true));
     expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(false);
+  });
+
+  it("basta la tecnología: la regla se llama como ella, no como su código", async () => {
+    const { result } = montar();
+    await waitFor(() => expect(result.current.nueva.creating).toBe(false));
+
+    act(() => result.current.nueva.form.setValue("tecnologia", "CLOUD_INFRA"));
+    act(() => result.current.nueva.submit());
+    await waitFor(() => expect(fetchMock.mock.calls.some((c) => callMethod(c) === "POST")).toBe(true));
+    const alta = fetchMock.mock.calls.find((c) => callMethod(c) === "POST")!;
+    expect(JSON.parse(String((alta[1] as RequestInit).body))).toMatchObject({
+      nombre: "Infraestructura, cloud y redes",
+      keyword: null,
+      tecnologia: "CLOUD_INFRA",
+    });
+  });
+
+  it("la pestaña sale de la URL y cambiarla la deja escrita sin navegar", async () => {
+    irA("/mi-watchlist?tab=favoritos&ver=X");
+    const { result } = montar();
+    expect(result.current.tab).toBe("favoritos");
+
+    act(() => result.current.setTab("reglas"));
+    expect(result.current.tab).toBe("reglas");
+    expect(window.location.search).toBe("?ver=X");
+    act(() => result.current.setTab("favoritos"));
+    expect(window.location.search).toBe("?ver=X&tab=favoritos");
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("el alta nace plegada con reglas y abierta sin ellas o con un prefill", async () => {
+    const conReglas = montar();
+    await waitFor(() => expect(conReglas.result.current.rules).toBeDefined());
+    expect(conReglas.result.current.formOpen).toBe(false);
+    conReglas.unmount();
+
+    irA(`/mi-watchlist?prefill=${encodeURIComponent('{"q":"SAP"}')}`);
+    expect(montar().result.current.formOpen).toBe(true);
+  });
+
+  it("lo descartado no vuelve a salir, y se dice cuánto falta", async () => {
+    const comoSiempre = fetchMock.getMockImplementation() as (...call: unknown[]) => Promise<Response>;
+    fetchMock.mockImplementation((...call: unknown[]) =>
+      callUrl(call).includes("/radar/dismissals")
+        ? Promise.resolve(jsonResponse({ ids: ["A", "Z"] }))
+        : comoSiempre(...call),
+    );
+    const { result } = montar();
+    await waitFor(() => expect(result.current.descartadas).toBe(1));
+    expect(result.current.combined?.map((m) => m.id_externo)).toEqual(["B"]);
   });
 });

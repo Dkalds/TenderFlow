@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Tarjeta de una regla: criterios, conteo de coincidencias y las tres acciones.
+ * Tarjeta de una regla: todos sus criterios, cuántas abiertas trae, el
+ * interruptor de sus avisos y editar o eliminar.
  *
- * Las tres acciones son icon-only y llevan `aria-label` + `Tooltip`: sin
- * etiqueta accesible un lector de pantalla anuncia «botón» tres veces seguidas
+ * Los controles no llevan texto visible y sí `aria-label` + `Tooltip`: sin
+ * etiqueta accesible un lector de pantalla anuncia «botón» varias veces seguidas
  * y no hay forma de saber cuál elimina. La regla `jsx-a11y/
  * control-has-associated-label` de `eslint.config.mjs` lo bloquea en CI
  * precisamente por esto.
@@ -17,16 +18,18 @@
 
 import { useRef, useState } from "react";
 import type * as React from "react";
-import { Eye, Mail, Pencil, Trash2 } from "lucide-react";
+import { Mail, Pencil, Trash2 } from "lucide-react";
 import { Aviso, Panel } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { cn, formatCurrency } from "@/lib/utils";
-import { ruleToBody } from "../_hooks/use-watchlist-rules";
+import { nombreDeRegla, ruleToBody } from "../_hooks/use-watchlist-rules";
 import { formatMatchCount } from "../_hooks/watchlist-matches";
-import { FREQ_LABEL } from "../_hooks/watchlist-rule-options";
-import type { ApiRule, RuleBody } from "../_hooks/watchlist-rule-types";
+import { BANDA_OPTIONS, FREQ_LABEL, ccaaLabel } from "../_hooks/watchlist-rule-options";
+import type { ApiRule, CatalogosCodificados, OpcionCodificada, RuleBody } from "../_hooks/watchlist-rule-types";
 
 /** Un criterio de la regla: rótulo y valor, en la misma línea. */
 function Criterio({ label, children }: { label: string; children: React.ReactNode }) {
@@ -38,14 +41,22 @@ function Criterio({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
+/** La etiqueta de un código CODICE; el código, si el catálogo no lo trae. */
+function etiquetaDe(catalogo: OpcionCodificada[] | undefined, codigo: string): string {
+  return catalogo?.find((o) => o.codigo === codigo)?.etiqueta ?? codigo;
+}
+
 export function ReglaCard({
   rule,
+  catalogos,
   ultimaActiva = false,
   onUpdate,
   onEdit,
   onDelete,
 }: {
   rule: ApiRule;
+  /** Catálogos CODICE de `/meta/filters`, para leer el procedimiento y el tipo de contrato. */
+  catalogos?: CatalogosCodificados;
   /** Es la única regla activa de la persona: sin ella no le llega el resumen. */
   ultimaActiva?: boolean;
   onUpdate: (id: number, body: RuleBody) => void;
@@ -60,7 +71,8 @@ export function ReglaCard({
     setConfirmando(false);
     papelera.current?.focus();
   };
-  const desactivar = () => onUpdate(rule.id, ruleToBody(rule, { active: !rule.active }));
+  const nombre = nombreDeRegla(rule) ?? "Regla";
+  const alternar = () => onUpdate(rule.id, ruleToBody(rule, { active: !rule.active }));
   // Se apaga la regla pausada, no la tarjeta: la confirmación de borrado vive
   // dentro y al 50 % no llegaba al contraste AA.
   const apagada = !rule.active && "opacity-50";
@@ -68,31 +80,24 @@ export function ReglaCard({
     <Panel>
       <div className={cn("mb-2.5 flex items-start justify-between gap-2", apagada)}>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-tf-body font-semibold">{rule.nombre || rule.keyword || "Regla"}</h3>
-          {/* El conteo del listado viene acotado por la API (para no barrer
-              1,6M filas por regla): al tope se pinta «999+», no un falso
-              exacto. */}
+          <h3 className="truncate text-tf-body font-semibold">{nombre}</h3>
+          {/* Lo que casa y sigue a tiempo, sin duplicados: lo mismo que lista
+              «Resultados de tus reglas». La API acota el conteo; al tope se
+              pinta «999+», no un falso exacto. */}
           <p className="tf-tnum text-tf-meta text-muted-foreground">
-            {formatMatchCount(rule.match_count)} coincidencias
+            {formatMatchCount(rule.match_count)} {rule.match_count === 1 ? "abierta" : "abiertas"}
+            {!rule.active && " · en pausa"}
           </p>
         </div>
         <div className="flex flex-none items-center gap-0.5">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                // Etiqueta fija y el estado en `aria-pressed`: con las dos
-                // cambiando, la regla activa se oía «Desactivar regla, pulsado».
-                aria-label="Avisos de esta regla"
-                aria-pressed={rule.active}
-                onClick={desactivar}
-              >
-                <Eye aria-hidden="true" className={rule.active ? "text-primary" : "text-muted-foreground"} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{rule.active ? "Desactivar" : "Activar"}</TooltipContent>
-          </Tooltip>
+          {/* Etiqueta fija: el estado lo dice el interruptor. Sin `Tooltip`, que
+              pisa su `data-state` y lo deja sin color. */}
+          <Switch
+            className="mr-1"
+            aria-label={`Avisos de ${nombre}`}
+            checked={rule.active}
+            onCheckedChange={alternar}
+          />
           <Tooltip>
             <TooltipTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label="Editar regla" onClick={() => onEdit(rule)}>
@@ -148,7 +153,7 @@ export function ReglaCard({
                 size="sm"
                 onClick={() => {
                   cerrarAviso();
-                  desactivar();
+                  alternar();
                 }}
               >
                 Desactivar
@@ -168,6 +173,8 @@ export function ReglaCard({
             </Badge>
           </Criterio>
         )}
+        {rule.tecnologia && <Criterio label="Tecnología">{nombreTecnologia(rule.tecnologia)}</Criterio>}
+        {rule.organo && <Criterio label="Órgano">{rule.organo}</Criterio>}
         {rule.cpv && (
           <Criterio label="CPV">
             <span className="font-mono">{rule.cpv}</span>
@@ -178,7 +185,23 @@ export function ReglaCard({
             <span className="tf-tnum">{formatCurrency(rule.min_importe)}</span>
           </Criterio>
         )}
-        {rule.ccaa && <Criterio label="CCAA">{rule.ccaa}</Criterio>}
+        {rule.ccaa && <Criterio label="Comunidad">{ccaaLabel(rule.ccaa)}</Criterio>}
+        {rule.procedimiento && (
+          <Criterio label="Procedimiento">{etiquetaDe(catalogos?.procedimiento, rule.procedimiento)}</Criterio>
+        )}
+        {rule.tipo_contrato && (
+          <Criterio label="Contrato">{etiquetaDe(catalogos?.tipo_contrato, rule.tipo_contrato)}</Criterio>
+        )}
+        {rule.banda_min && (
+          <Criterio label="Banda del Radar">
+            {BANDA_OPTIONS.find((o) => o.value === rule.banda_min)?.label ?? rule.banda_min}
+          </Criterio>
+        )}
+        {rule.plazo_min_dias != null && (
+          <Criterio label="Plazo mínimo">
+            <span className="tf-tnum">{rule.plazo_min_dias} días</span>
+          </Criterio>
+        )}
         <Criterio label="Frecuencia">{FREQ_LABEL[rule.frequency]}</Criterio>
       </dl>
       <p className={cn("mt-2 flex items-center gap-1.5 text-tf-meta text-muted-foreground", apagada)}>

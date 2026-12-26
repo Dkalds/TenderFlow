@@ -175,6 +175,9 @@ export type RecursoDescargaLocal =
   | "detalle"
   | "investigador"
   | "adjudicaciones-empresa"
+  // Las dos listas de Mi Watchlist, tal como se ven.
+  | "favoritos"
+  | "resultados-reglas"
   // F2.6: el PDF del guion llega de la API pero se descarga por aquí para
   // poder explicar un 404 (guion no generado para el pliego vigente) en vez
   // del mensaje genérico de exportación de `triggerDownload`.

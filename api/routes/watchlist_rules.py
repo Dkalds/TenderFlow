@@ -1,7 +1,7 @@
 """Rutas /api/v1/watchlist/rules — reglas de watchlist por criterio.
 
 CRUD de reglas (keyword/CPV/importe/CCAA + frecuencia) persistidas server-side y
-preview de matches sobre el dataset completo. Sustituye el ``localStorage`` del
+preview de matches sobre todo lo que sigue a tiempo. Sustituye el ``localStorage`` del
 frontend de mi-watchlist (RFC ux-mi-watchlist; ADR-014 §2). El job de alertas por
 frecuencia es un componente aparte (scheduler).
 
@@ -129,6 +129,8 @@ class WatchlistRuleOut(WatchlistRule):
     """
 
     id: int
+    # Licitaciones a tiempo que casan con la regla: ni duplicadas, ni cerradas,
+    # ni fuera de plazo (``services.watchlist_rules._rule_clauses``).
     # Conteo ACOTADO (ver ``count_matches_bounded``): saturado en
     # ``MATCH_COUNT_CAP``. El listado no puede permitirse un COUNT(*) exacto por
     # regla, así que este número significa «al menos tantas» cuando llega al
@@ -362,10 +364,9 @@ async def preview_matches(
     """Cuántos expedientes casan hoy y cuántos casaron cada una de las últimas
     ocho semanas.
 
-    El total sobre el corpus entero no responde a la pregunta que se hace quien
-    crea una regla —«¿cuánto correo me va a llegar?»—: para una regla ancha es
-    un número de cinco cifras que no distingue una regla que dispara cuarenta
-    veces por semana de una que disparó cuarenta veces en dos años.
+    `total` son los que siguen a tiempo, los mismos que listará el detalle. No
+    responde a la otra pregunta de quien crea una regla —«¿cuánto correo me va
+    a llegar?»—: esa es la serie, que cuenta por semana de publicación.
     """
     regla = body.to_rule()
     # Con `banda_min` el conteo puntúa el universo con el scorer del Radar

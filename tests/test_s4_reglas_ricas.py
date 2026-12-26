@@ -5,9 +5,8 @@ mirando el código:
 
 1. **Paridad**: la vista previa y el detalle de una regla dan el mismo total.
    Divergieron una vez porque cada uno construía su propio predicado.
-2. **Regresión**: una regla escrita antes de esta revisión devuelve exactamente
-   lo mismo. ``None`` en un criterio nuevo significa «no filtra», y el test lo
-   fija con una fixture de datos concreta.
+2. **A tiempo**: una regla solo trae lo que aún admite oferta, una vez por
+   expediente. ``None`` en un criterio significa «no filtra».
 3. **Universo**: ``banda_min`` puntúa sobre el mismo conjunto que el Radar
    (``AggregateRepository.scoring_candidates``): abiertas y en plazo.
 """
@@ -18,11 +17,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from db.repositories.watchlist_rules import ids_que_casan
 from services.watchlist_rules import (
     WatchlistRule,
+    _clausulas_criterios,
     count_matches,
     count_matches_bounded,
     list_matches,
+    serie_semanal,
 )
 
 _HOY = datetime.now(UTC).date()
@@ -160,18 +162,75 @@ def _ids(rule: WatchlistRule) -> set[str]:
     return {m["id_externo"] for m in list_matches(rule, limit=50)}
 
 
-# ── Regresión: las reglas de antes no cambian ────────────────────────────────
+def _ids_por_criterio(rule: WatchlistRule) -> set[str]:
+    """Lo que casa con los criterios, esté o no a tiempo: aísla cada filtro."""
+    return set(ids_que_casan(_clausulas_criterios(rule), limit=50))
 
 
-def test_una_regla_antigua_devuelve_exactamente_lo_mismo(corpus):
-    """Sin los criterios nuevos, el predicado es el de siempre.
+# ── Una regla solo trae lo que sigue a tiempo ────────────────────────────────
 
-    Es el criterio de regresión de S4.4: los seis campos por defecto valen
-    ``None`` y ``None`` no filtra.
-    """
-    regla = WatchlistRule(keyword="SAP", ccaa="Madrid")
-    assert _ids(regla) == {"S4-SAP-MADRID", "S4-SAP-CERRADA"}
-    assert count_matches(regla) == 2
+
+def test_una_regla_no_trae_lo_cerrado_ni_lo_vencido(corpus):
+    """Los criterios por defecto valen ``None`` y no filtran; el plazo y el
+    estado sí, los pida la regla o no."""
+    regla = WatchlistRule(keyword="SAP")
+    assert _ids_por_criterio(regla) == {"S4-SAP-MADRID", "S4-SAP-CERRADA", "S4-SAP-SIN-PLAZO"}
+    assert _ids(regla) == {"S4-SAP-MADRID"}
+    assert count_matches(regla) == 1
+
+
+def test_una_regla_no_trae_duplicados_ni_confirmados_ni_pendientes(corpus):
+    """El mismo contrato por TED y por PLACSP era dos alertas."""
+    from db.database import connect
+
+    base = {
+        "titulo": "Mantenimiento SAP, aviso TED",
+        "estado": "PUB",
+        "fecha_publicacion": _AYER,
+        "fecha_limite": _EN_UN_MES,
+        "fecha_extraccion": _AYER,
+    }
+    casos = {"S4-DUP-CONF": "confirmed", "S4-DUP-PEND": "pending", "S4-DUP-RECH": "rejected"}
+    _sembrar([{**base, "id_externo": lic_id} for lic_id in casos])
+    with connect() as c:
+        for lic_id, estado in casos.items():
+            c.execute(
+                "INSERT INTO licitaciones_duplicados "
+                "(licitacion_id, canonical_id, clave_match, confianza, status) "
+                "VALUES (%s, 'S4-SAP-MADRID', 'test', 1.0, %s)",
+                (lic_id, estado),
+            )
+    assert _ids(WatchlistRule(keyword="SAP")) == {"S4-SAP-MADRID", "S4-DUP-RECH"}
+
+
+def test_sin_fecha_limite_avisa_si_es_reciente_y_no_esta_en_evaluacion(corpus):
+    """Un anuncio previo no trae plazo y sí interesa; un «en evaluación» sin
+    plazo, o uno que nadie cerró en origen desde hace años, no."""
+    hace_dos_anyos = (_HOY - timedelta(days=730)).isoformat()
+    _sembrar(
+        [
+            {
+                "id_externo": lic_id,
+                "titulo": "Consulta SAP",
+                "estado": estado,
+                "fecha_publicacion": publicada,
+                "fecha_extraccion": _AYER,
+            }
+            for lic_id, estado, publicada in (
+                ("S4-PREVIO", "PRE", _AYER),
+                ("S4-SIN-ESTADO", None, _AYER),
+                ("S4-EVALUACION", "EV", _AYER),
+                ("S4-OLVIDADA", "PUB", hace_dos_anyos),
+            )
+        ]
+    )
+    assert _ids(WatchlistRule(keyword="Consulta SAP")) == {"S4-PREVIO", "S4-SIN-ESTADO"}
+
+
+def test_la_serie_semanal_cuenta_lo_que_ya_cerro_si_admitio_oferta(corpus):
+    """La serie dice cuántos avisos habría dado: si midiera lo abierto hoy, las
+    semanas viejas saldrían vacías y una regla ruidosa parecería tranquila."""
+    assert sum(s["n"] for s in serie_semanal(WatchlistRule(keyword="SAP"))) == 3
 
 
 def test_los_criterios_nuevos_a_none_no_estrechan_nada(corpus):
@@ -231,13 +290,13 @@ def test_tecnologia_explota_el_csv_y_no_compara_por_igualdad(corpus):
 
 def test_organo_casa_pese_a_la_tilde_y_a_la_caja(corpus):
     """Los dos lados se pliegan: «Alcañiz» y «Alcaniz» son el mismo órgano."""
-    ids = _ids(WatchlistRule(organo="AYUNTAMIENTO DE ALCAÑIZ"))
+    ids = _ids_por_criterio(WatchlistRule(organo="AYUNTAMIENTO DE ALCAÑIZ"))
     assert {"S4-SAP-MADRID", "S4-SAP-CERRADA", "S4-OTRA-TECNOLOGIA"} == ids
 
 
 def test_procedimiento_y_tipo_de_contrato_filtran(corpus):
-    assert _ids(WatchlistRule(procedimiento="3")) == {"S4-SAP-SIN-PLAZO"}
-    assert _ids(WatchlistRule(tipo_contrato="suministros")) == {"S4-OTRA-TECNOLOGIA"}
+    assert _ids_por_criterio(WatchlistRule(procedimiento="3")) == {"S4-SAP-SIN-PLAZO"}
+    assert _ids_por_criterio(WatchlistRule(tipo_contrato="suministros")) == {"S4-OTRA-TECNOLOGIA"}
 
 
 def test_el_tipo_de_contrato_casa_con_el_codigo_y_con_el_texto_de_cada_fuente(corpus):
@@ -245,31 +304,32 @@ def test_el_tipo_de_contrato_casa_con_el_codigo_y_con_el_texto_de_cada_fuente(co
     casa con los tres, la escriba con el código del catálogo o con la palabra
     que ofrecía el selector antiguo."""
     servicios = {"S4-SAP-MADRID", "S4-SAP-CERRADA", "S4-SAP-SIN-PLAZO"}
-    assert _ids(WatchlistRule(tipo_contrato="2")) == servicios
-    assert _ids(WatchlistRule(tipo_contrato="servicios")) == servicios
-    assert _ids(WatchlistRule(tipo_contrato="1")) == {"S4-OTRA-TECNOLOGIA"}
-    assert _ids(WatchlistRule(tipo_contrato="3")) == set()
+    assert _ids_por_criterio(WatchlistRule(tipo_contrato="2")) == servicios
+    assert _ids_por_criterio(WatchlistRule(tipo_contrato="servicios")) == servicios
+    assert _ids_por_criterio(WatchlistRule(tipo_contrato="1")) == {"S4-OTRA-TECNOLOGIA"}
+    assert _ids_por_criterio(WatchlistRule(tipo_contrato="3")) == set()
 
 
 def test_el_procedimiento_es_el_codigo_sin_ceros(corpus):
     """La columna guarda el código CODICE (``01`` o ``1``), no la palabra: una
     regla «abierto» no casaba con nada y la alerta no avisaba nunca."""
     abiertos = {"S4-SAP-MADRID", "S4-SAP-CERRADA", "S4-OTRA-TECNOLOGIA"}
-    assert _ids(WatchlistRule(procedimiento="1")) == abiertos
-    assert _ids(WatchlistRule(procedimiento="01")) == abiertos
+    assert _ids_por_criterio(WatchlistRule(procedimiento="1")) == abiertos
+    assert _ids_por_criterio(WatchlistRule(procedimiento="01")) == abiertos
 
 
 def test_el_organo_casa_por_palabras_como_en_el_investigador(corpus):
     """Lo que se escribe no es el nombre exacto de la fuente: «Diputación
     Provincial de Teruel» es la «Diputación de Teruel», y el órgano de una
     regla creada desde el Investigador casa con las mismas filas."""
-    assert _ids(WatchlistRule(organo="Diputación Provincial de Teruel")) == {"S4-SAP-SIN-PLAZO"}
-    assert _ids(WatchlistRule(organo="Ajuntament d'Alcañiz")) == {
+    provincial = WatchlistRule(organo="Diputación Provincial de Teruel")
+    assert _ids_por_criterio(provincial) == {"S4-SAP-SIN-PLAZO"}
+    assert _ids_por_criterio(WatchlistRule(organo="Ajuntament d'Alcañiz")) == {
         "S4-SAP-MADRID",
         "S4-SAP-CERRADA",
         "S4-OTRA-TECNOLOGIA",
     }
-    assert _ids(WatchlistRule(organo="Ayuntamiento de Teruel")) == set()
+    assert _ids_por_criterio(WatchlistRule(organo="Ayuntamiento de Teruel")) == set()
 
 
 def test_plazo_min_dias_descarta_lo_que_vence_antes(corpus):

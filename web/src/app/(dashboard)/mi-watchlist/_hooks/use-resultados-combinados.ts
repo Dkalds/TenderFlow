@@ -6,8 +6,23 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { watchlistKeys } from "@/lib/query-keys";
 import { conOrganizacion } from "@/lib/utils";
 import type { OrganizacionActiva } from "@/hooks/use-organization";
-import { dedupeMatches } from "./watchlist-matches";
+import { dedupeMatches, type ResultadoCombinado } from "./watchlist-matches";
 import type { ApiRule, MatchItem } from "./watchlist-rule-types";
+
+/**
+ * Tope de `limit` en `GET /watchlist/rules/{id}/matches`. La API devuelve lo
+ * más reciente y la pantalla lo ordena por plazo: con pocos, lo que vence antes
+ * se quedaba fuera de la lista.
+ */
+export const MAX_POR_REGLA = 200;
+
+export interface Resultados {
+  items: ResultadoCombinado[];
+  /** Reglas que no respondieron cuando otras sí: la lista es parcial. */
+  sinRespuesta: number;
+  /** Alguna regla trae más de `MAX_POR_REGLA`: faltan las más antiguas. */
+  recortada: boolean;
+}
 
 /**
  * Las coincidencias de todas las reglas activas, juntas y sin repetir.
@@ -19,7 +34,7 @@ import type { ApiRule, MatchItem } from "./watchlist-rule-types";
  * reglas activas».
  */
 export function useResultadosCombinados(activeRules: ApiRule[], organizationId: OrganizacionActiva) {
-  return useQuery<{ items: MatchItem[]; sinRespuesta: number }>({
+  return useQuery<Resultados>({
     queryKey: watchlistKeys.combined(organizationId, activeRules.map((r) => r.id).join(",")),
     enabled: activeRules.length > 0,
     meta: META_ERROR_EN_LINEA,
@@ -28,15 +43,24 @@ export function useResultadosCombinados(activeRules: ApiRule[], organizationId: 
       // regla del equipo respondía 404.
       const perRule = await Promise.allSettled(
         activeRules.map((rule) =>
-          fetchWithAuth<{ items?: MatchItem[] }>(
-            conOrganizacion(`/api/v1/watchlist/rules/${rule.id}/matches`, organizationId, { limit: "20" }),
-          ),
+          fetchWithAuth<{ items?: MatchItem[]; total?: number }>(
+            conOrganizacion(`/api/v1/watchlist/rules/${rule.id}/matches`, organizationId, {
+              limit: String(MAX_POR_REGLA),
+            }),
+          ).then(({ items = [], total = 0 }) => ({ regla: rule.id, items, total })),
         ),
       );
-      const respondidas = perRule.flatMap((r) => (r.status === "fulfilled" ? [r.value.items ?? []] : []));
+      const respondidas = perRule.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
       const fallo = perRule.find((r): r is PromiseRejectedResult => r.status === "rejected");
       if (fallo && respondidas.length === 0) throw fallo.reason;
-      return { items: dedupeMatches(respondidas), sinRespuesta: perRule.length - respondidas.length };
+      return {
+        items: dedupeMatches(
+          respondidas.map((r) => r.items),
+          respondidas.map((r) => r.regla),
+        ),
+        sinRespuesta: perRule.length - respondidas.length,
+        recortada: respondidas.some((r) => r.total > r.items.length),
+      };
     },
   });
 }
