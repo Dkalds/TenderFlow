@@ -296,6 +296,18 @@ def test_cu17_el_perfil_reordena_el_radar_como_prometio_la_vista_previa(client, 
     assert invalido.status_code == 422, invalido.text
     assert sesion.get("/me/profile").json()["weights"] == perfil["weights"]
 
-    # Borrarlo devuelve el Radar a como venía.
+    # En otra organización la misma persona puntúa de otra forma, sin pisar la primera.
+    equipo = sesion.post("/organizations", json={"name": "Equipo Perfil"}).json()["id"]
+    en_equipo = {"params": {"organization_id": equipo}}
+    assert sesion.get("/me/profile", **en_equipo).json()["weights"] is None
+    otro = {"weights": {"afinidad": 20, "importe": 80}, "organization_id": equipo}
+    assert sesion.put("/me/profile", json=otro).status_code == 200
+    assert sesion.get("/me/profile", **en_equipo).json()["weights"] == otro["weights"]
+    assert sesion.get("/me/profile").json()["weights"] == perfil["weights"]
+
+    # Borrarlo devuelve el Radar a como venía, y el del equipo sigue donde estaba.
     assert sesion.delete("/me/profile").status_code == 200
     assert radar() == de_fabrica
+    assert sesion.get("/me/profile", **en_equipo).json()["weights"] == otro["weights"]
+    assert sesion.delete("/me/profile", **en_equipo).status_code == 200
+    assert sesion.get("/me/profile", **en_equipo).json()["weights"] is None

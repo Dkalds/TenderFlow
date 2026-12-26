@@ -201,7 +201,7 @@ def test_el_export_incluye_los_ficheros_nuevos_y_avisa_de_los_topes(
         "export_user_notifications",
     ):
         monkeypatch.setattr(me, nombre, lambda *a, **k: [])
-    monkeypatch.setattr(me, "export_user_profile", lambda *a, **k: None)
+    monkeypatch.setattr(me, "export_user_profiles", lambda *a, **k: [])
     monkeypatch.setattr(me, "export_feedback", lambda uid: [])
     monkeypatch.setattr(me, "export_audit_log", lambda *a, **k: [{}] * gdpr.EXPORT_TOPES["audit"])
     monkeypatch.setattr(
@@ -236,7 +236,7 @@ def test_el_export_declara_truncados_watchlist_favoritos_y_feedback(
     monkeypatch.setattr(me, "export_watchlist_items", lambda uid: [{}] * topes["watchlist_items"])
     monkeypatch.setattr(me, "export_feedback", lambda uid: [{}] * topes["feedback"])
     monkeypatch.setattr(me, "export_user_notifications", lambda *a, **k: [])
-    monkeypatch.setattr(me, "export_user_profile", lambda *a, **k: None)
+    monkeypatch.setattr(me, "export_user_profiles", lambda *a, **k: [])
     monkeypatch.setattr(me, "export_audit_log", lambda *a, **k: [])
     monkeypatch.setattr(me, "export_collaboration_data", lambda uid: {})
     monkeypatch.setattr(me, "export_account_data", lambda uid: {})

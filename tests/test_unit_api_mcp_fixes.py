@@ -511,7 +511,7 @@ def test_audit_export_strict_propaga_error_bd_y_me_data_devuelve_503(
         "export_feedback",
     ):
         monkeypatch.setattr(me, nombre, lambda *a, **k: [])
-    monkeypatch.setattr(me, "export_user_profile", lambda *a, **k: None)
+    monkeypatch.setattr(me, "export_user_profiles", lambda *a, **k: [])
     monkeypatch.setattr(me, "export_collaboration_data", lambda uid: {})
     monkeypatch.setattr(me, "export_account_data", lambda uid: {})
     monkeypatch.setattr(me._key_repo, "get_all_for_user", lambda uid: [])

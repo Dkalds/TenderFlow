@@ -384,7 +384,8 @@ def test_cambiar_de_email_conserva_todo(sesion):
     assert export.status_code == 200, export.text
     with zipfile.ZipFile(io.BytesIO(export.content)) as zf:
         assert [i["id_externo"] for i in json.loads(zf.read("watchlist_items.json"))] == ["LIC-1"]
-        assert json.loads(zf.read("perfil_scoring.json"))["importe_min"] is None
+        (perfil_exportado,) = json.loads(zf.read("perfiles_scoring.json"))
+        assert perfil_exportado["importe_min"] is None
         assert len(json.loads(zf.read("notificaciones.json"))) == 1
 
 

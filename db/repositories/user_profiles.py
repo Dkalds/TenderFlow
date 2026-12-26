@@ -9,13 +9,16 @@ Desde v129 (ADR-030 fase 2) la fila lleva también ``user_id`` y la lectura es
 dual: con ``user_id`` conocido se busca por él —y por ``user_key`` sólo en las
 filas que el backfill no resolvió—; sin él, por ``user_key`` como siempre.
 
-Desde v135 (fase 3) la PK es ``user_id`` y **la escritura ya no pone
-``user_key``**: el upsert es un ``ON CONFLICT (user_id)`` y un usuario tiene,
-por construcción, un único perfil. Las lecturas solo reciben ``user_id``: es
-la PK, toda fila lo tiene, y la mitad legacy del predicado dual no encontraba
-nada que el id no encontrase ya. La columna ``user_key`` se sigue devolviendo
-porque ``GET /me/profile`` la publica (``UserProfileOut.user_key``), y el
-borrado GDPR (:func:`delete_user_profile`) sigue aceptando la clave.
+Desde v135 (fase 3) toda fila tiene ``user_id`` y **la escritura ya no pone
+``user_key``**. Las lecturas solo reciben ``user_id``: la mitad legacy del
+predicado dual no encontraba nada que el id no encontrase ya. La columna
+``user_key`` se sigue devolviendo porque ``GET /me/profile`` la publica
+(``UserProfileOut.user_key``), y el borrado GDPR (:func:`delete_user_profile`)
+sigue aceptando la clave.
+
+Desde v203 la PK es ``(user_id, organization_id)``: una persona tiene un perfil
+en cada una de sus organizaciones, y guardar en una no toca los demás. Solo el
+export y el borrado GDPR los recorren todos.
 """
 
 from __future__ import annotations
@@ -47,11 +50,9 @@ def get_user_profile(organization_id: int, *, user_id: int) -> dict[str, Any] | 
     a ``WHERE user_key = %s``, sin ámbito: quien omitía el argumento no elegía
     esa semántica, la heredaba en silencio. El camino sin organización sigue
     existiendo, pero hay que pedirlo por su nombre
-    (:func:`get_own_user_profile`).
+    (:func:`list_own_user_profiles`).
 
     El propio va antes que el compartido; entre compartidos, el más reciente.
-    Solo por ``user_id``: desde v135 es la PK, así que toda fila lo tiene y la
-    mitad legacy del predicado dual ya no encontraba nada.
     """
     with connect_read() as c:
         row = c.execute(
@@ -63,18 +64,17 @@ def get_user_profile(organization_id: int, *, user_id: int) -> dict[str, Any] | 
     return _row_to_profile(row)
 
 
-def get_own_user_profile(*, user_id: int) -> dict[str, Any] | None:
-    """Perfil propio del usuario, deliberadamente sin ámbito de organización.
+def list_own_user_profiles(*, user_id: int) -> list[dict[str, Any]]:
+    """Todos los perfiles del usuario, deliberadamente sin ámbito de organización.
 
-    Es el camino del export GDPR (Art. 15/20) y de los llamadores que todavía
-    no tienen una organización resuelta: la pregunta ahí es «qué guarda el
-    sistema sobre esta persona», no «qué ve este equipo». Se separa de
-    :func:`get_user_profile` para que la ausencia de ámbito sea una decisión
-    escrita en el nombre de la función y no el default de un parámetro.
+    Es el camino del export GDPR (Art. 15/20): la pregunta ahí es «qué guarda el
+    sistema sobre esta persona», no «qué ve este equipo».
     """
     with tenant_scope(None), connect_read() as c:
-        row = c.execute(_PROFILE_COLS + "WHERE user_id = %s", (user_id,)).fetchone()
-    return _row_to_profile(row)
+        rows = c.execute(
+            _PROFILE_COLS + "WHERE user_id = %s ORDER BY organization_id", (user_id,)
+        ).fetchall()
+    return [perfil for row in rows if (perfil := _row_to_profile(row)) is not None]
 
 
 def _row_to_profile(row: Any) -> dict[str, Any] | None:
@@ -117,16 +117,11 @@ def upsert_user_profile(
     *,
     user_id: int,
 ) -> None:
-    """Crea o actualiza el perfil del usuario.
+    """Crea o actualiza el perfil del usuario en esa organización.
 
-    ``organization_id`` sin default: escribir una fila con organización nula
-    la deja invisible para :func:`get_user_profile`, que sí filtra por ámbito.
-
-    Desde v135 (ADR-030 fase 3) la PK es ``user_id`` y la escritura sólo
-    conoce esa identidad: ``user_id`` es obligatorio y la columna ``user_key``
-    ya no se escribe. Las filas anteriores la conservan —nadie la borra— y el
-    ``ON CONFLICT`` no la toca, así que un perfil viejo sigue leyéndose igual
-    por cualquiera de los dos caminos de la lectura dual.
+    Desde v135 (ADR-030 fase 3) la columna ``user_key`` ya no se escribe. Las
+    filas anteriores la conservan —nadie la borra— y el ``ON CONFLICT`` no la
+    toca.
     """
     from db.database import now_utc_iso
 
@@ -148,13 +143,13 @@ def upsert_user_profile(
         visibility,
     )
 
-    with tenant_scope(None), connect() as c:
+    with connect() as c:
         c.execute(
             "INSERT INTO user_profiles "
             "(weights_json, afinidad_keywords_json, cpvs_json, ccaa_json, "
             " importe_min, importe_max, updated_at, organization_id, visibility, user_id) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
-            "ON CONFLICT(user_id) DO UPDATE SET "
+            "ON CONFLICT(user_id, organization_id) DO UPDATE SET "
             "weights_json = excluded.weights_json, "
             "afinidad_keywords_json = excluded.afinidad_keywords_json, "
             "cpvs_json = excluded.cpvs_json, "
@@ -162,15 +157,26 @@ def upsert_user_profile(
             "importe_min = excluded.importe_min, "
             "importe_max = excluded.importe_max, "
             "updated_at = excluded.updated_at, "
-            "organization_id = excluded.organization_id, "
             "visibility = excluded.visibility",
             (*valores, user_id),
         )
-    log.info("user_profile_upserted", user_id=user_id)
+    log.info("user_profile_upserted", user_id=user_id, organization_id=organization_id)
+
+
+def delete_own_user_profile(organization_id: int, *, user_id: int) -> None:
+    """Elimina el perfil del usuario en esa organización; los de otras siguen."""
+    with connect() as c:
+        c.execute(
+            "DELETE FROM user_profiles WHERE organization_id = %s AND user_id = %s",
+            (organization_id, user_id),
+        )
 
 
 def delete_user_profile(user_key: str, *, user_id: int | None = None) -> bool:
-    """Elimina el perfil del usuario. Devuelve True si existia."""
+    """Borrado GDPR: elimina los perfiles del usuario en todas sus organizaciones.
+
+    Devuelve True si había alguno.
+    """
     with tenant_scope(None), connect() as c:
         cur = c.execute(
             f"DELETE FROM user_profiles WHERE {_IDENT}",

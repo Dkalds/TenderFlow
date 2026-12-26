@@ -112,6 +112,13 @@ que se va, y borrarla al darse de baja destruiría trabajo de la organización.
 Simétricamente, borrar la organización sí se lleva su dato corporativo, porque
 sin ella no tiene dueño.
 
+> **Precisado (2026-12-26, v203):** la persona tiene un perfil de scoring **por
+> organización**, y la PK de `user_profiles` es `(user_id, organization_id)`. Con
+> la PK de v135, solo `user_id`, guardar en una organización borraba el perfil de
+> la otra. Sigue siendo dato personal: el export y el borrado de la cuenta los
+> recorren todos. Al borrar una organización se borra el perfil que cada miembro
+> tenía en ella —la FK es `ON DELETE CASCADE` desde v64— y sobreviven los demás.
+
 `audit_log` registra actor y objetivo **sin copiar emails**: guarda ids. Un log
 de auditoría que replica el dato personal que el borrado eliminó no es un log,
 es una copia.

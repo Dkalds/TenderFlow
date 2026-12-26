@@ -578,16 +578,18 @@ def test_apply_weights_proposal_no_arrastra_afinidad_de_otra_organizacion() -> N
         pesos_actuales={"afinidad": 25, "competencia": 25, "importe": 25, "plazo": 25},
         pesos_propuestos={"afinidad": 40, "competencia": 20, "importe": 20, "plazo": 20},
     )
-    previo_otra_org = {
-        "organization_id": 10,
-        "visibility": "organization",
-        "weights": {"afinidad": 25, "competencia": 25, "importe": 25, "plazo": 25},
-        "afinidad_keywords": ["secreto-org-10"],
-        "cpvs": ["72000000"],
-        "importe_min": 1000.0,
-        "importe_max": 5000.0,
-    }
     capturado: dict[str, object] = {}
+
+    def _vigente(organization_id: int, *, user_id: int) -> dict[str, object]:
+        # En la 10 está el suyo; en la 20 solo el que comparte otra persona.
+        dueno = user_id if organization_id == 10 else 99
+        return {
+            "user_id": dueno,
+            "visibility": "organization",
+            "weights": {"afinidad": 25, "competencia": 25, "importe": 25, "plazo": 25},
+            "afinidad_keywords": ["ajeno"],
+            "cpvs": ["72000000"],
+        }
 
     def _upsert(profile: dict[str, object], org_id: int, vis: str, *, user_id: int) -> None:
         capturado.update({"profile": profile, "org_id": org_id, "vis": vis, "user_id": user_id})
@@ -595,7 +597,7 @@ def test_apply_weights_proposal_no_arrastra_afinidad_de_otra_organizacion() -> N
     with (
         patch.object(svc, "alcance_resuelto", _alcance),
         patch.object(svc, "get_weights_proposal", return_value=propuesta),
-        patch("db.repositories.user_profiles.get_own_user_profile", return_value=previo_otra_org),
+        patch("db.repositories.user_profiles.get_user_profile", side_effect=_vigente),
         patch("db.repositories.user_profiles.upsert_user_profile", side_effect=_upsert),
         patch("shared.cache.invalidate_user_scoped"),
         patch("shared.cache.invalidate_organization_scoped"),

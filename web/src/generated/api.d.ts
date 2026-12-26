@@ -3794,7 +3794,9 @@ export interface paths {
         get: operations["get_profile_api_v1_me_profile_get"];
         /**
          * Crear o actualizar el perfil de scoring
-         * @description Crea o actualiza el perfil de scoring personalizado.
+         * @description Crea o actualiza el perfil de scoring en la organización activa.
+         *
+         *     Hay un perfil por organización: guardar en una no toca los de las demás.
          *
          *     Los pesos, cuando se proporcionan, deben ser dimensiones conocidas, no
          *     negativas y sumar 100.
@@ -3807,7 +3809,10 @@ export interface paths {
         post?: never;
         /**
          * Eliminar el perfil de scoring
-         * @description Elimina el perfil de scoring. El scoring vuelve a los settings globales.
+         * @description Elimina el perfil de scoring de la organización activa.
+         *
+         *     El scoring vuelve al perfil compartido de esa organización o, si no lo hay,
+         *     a los settings globales. Los perfiles de otras organizaciones no se tocan.
          */
         delete: operations["delete_profile_api_v1_me_profile_delete"];
         options?: never;
@@ -28062,7 +28067,10 @@ export interface operations {
     };
     delete_profile_api_v1_me_profile_delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Organización activa; por defecto la personal del usuario. */
+                organization_id?: number | null;
+            };
             header?: {
                 "X-CSRF-Token"?: string | null;
             };
