@@ -21,7 +21,7 @@ export const DEFAULT_WEIGHTS: Record<string, number> = {
  * el 100 ni tienen slider, y su valor son los puntos que se restan cuando la
  * oportunidad lleva el flag. Refleja `organo_anula_frecuente` de
  * `settings.SCORING_WEIGHTS`; ponerla a 0 la apaga (`PENALTY_WEIGHT_KEYS` en
- * `shared/scoring_weights.py`).
+ * `config/scoring_weights.py`).
  */
 export const PENALIZACIONES: Record<string, number> = {
   organo_anula_frecuente: 8,
@@ -46,6 +46,16 @@ export function sumWeights(w: Record<string, number>): number {
   return Object.entries(w)
     .filter(([clave]) => !esPenalizacion(clave))
     .reduce((a, [, b]) => a + b, 0);
+}
+
+export function mismosPesos(a: Record<string, number>, b: Record<string, number>): boolean {
+  const claves = Object.keys(a);
+  return claves.length === Object.keys(b).length && claves.every((clave) => a[clave] === b[clave]);
+}
+
+/** El reparto que se ve es el global, sin tocar o tras «Restablecer». */
+export function sonPesosGlobales(w: Record<string, number>): boolean {
+  return mismosPesos(w, { ...DEFAULT_WEIGHTS, ...PENALIZACIONES });
 }
 
 /**

@@ -21,6 +21,7 @@ import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import islice
 from typing import Any, Literal
 
@@ -203,19 +204,25 @@ def _candidate_text(titulo: object, descripcion: object, cpv: object) -> str:
     return " · ".join(part for part in parts if part)
 
 
+@lru_cache(maxsize=256)
+def _prefijos_cpv(portfolio_cpvs: tuple[str, ...]) -> tuple[str, ...]:
+    """Por dónde empieza todo lo que cubre cada CPV del perfil.
+
+    Los ceros finales de un CPV son relleno: ``72000000`` es la división 72
+    entera y ``72200000``, el grupo 722. Comparados a cuatro dígitos («7200»)
+    no casaban con casi nada de lo que cuelga de ellos. Un código más fino se
+    queda en sus cuatro primeros y cubre a sus hermanos de clase. La división
+    son siempre dos dígitos: en ``30000000`` el cero del 30 no es relleno.
+    """
+    return tuple(cpv[:4].rstrip("0").ljust(2, "0") for cpv in portfolio_cpvs if len(cpv) >= 4)
+
+
 def _cpv_similarity(candidate: Any, portfolio_cpvs: tuple[str, ...]) -> float:
+    """1,0 con el mismo código; 0,8 si cae dentro de lo que cubre alguno del perfil."""
     candidate_cpv = str(candidate or "").strip()
-    if not candidate_cpv:
-        return 0.0
-    for portfolio_cpv in portfolio_cpvs:
-        if candidate_cpv == portfolio_cpv:
-            return 1.0
-    if len(candidate_cpv) >= 4 and any(
-        len(portfolio_cpv) >= 4 and candidate_cpv[:4] == portfolio_cpv[:4]
-        for portfolio_cpv in portfolio_cpvs
-    ):
-        return 0.8
-    return 0.0
+    if candidate_cpv in portfolio_cpvs:
+        return 1.0
+    return 0.8 if candidate_cpv.startswith(_prefijos_cpv(portfolio_cpvs)) else 0.0
 
 
 def _keyword_pattern(keywords: tuple[str, ...]) -> re.Pattern[str] | None:

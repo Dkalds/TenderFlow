@@ -39,8 +39,8 @@ import { formatNumber } from "@/lib/utils";
 import { WEIGHT_LABELS } from "../_lib/pesos";
 
 const ORIGEN_LABEL: Record<PesosPropuestos["origen_pesos_actuales"], string> = {
-  perfil: "tus pesos guardados",
-  global: "los pesos globales (todavía no has guardado un perfil)",
+  perfil: "los pesos del perfil que usas",
+  global: "los pesos globales (no tienes un reparto propio)",
 };
 
 /** Cómo se llaman los dos lados de la comparación en cada fuente. */

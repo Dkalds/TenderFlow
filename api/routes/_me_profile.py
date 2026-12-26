@@ -43,8 +43,8 @@ class UserProfileBody(BaseModel):
     afinidad_keywords: list[str] | None = None
     # La columna `cpvs_json` existía y el scoring la leía, pero ningún cuerpo la
     # declaraba: era inescribible por API, y encima cada PUT la machacaba con
-    # NULL. La similitud por CPV de la afinidad (1.0 exacto / 0.8 por división)
-    # nunca llegó a activarse en producción.
+    # NULL. La similitud por CPV de la afinidad (1.0 exacto / 0.8 si cae dentro
+    # de lo que cubre el código) nunca llegó a activarse en producción.
     cpvs: list[str] | None = None
     importe_min: float | None = None
     importe_max: float | None = None

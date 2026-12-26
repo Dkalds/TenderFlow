@@ -107,9 +107,9 @@ export function KeywordsAfinidadCard({
     <Panel>
       <PanelTitle title="Palabras clave de afinidad" />
       <p className="mb-3 text-tf-meta text-muted-foreground">
-        Las licitaciones cuyo título o descripción contengan estas palabras suman puntos en la dimensión
-        «Afinidad». Se busca la palabra completa. Sin palabras clave ni CPV, esa dimensión no cuenta y su peso se
-        reparte entre las demás.
+        Se buscan completas en el título y la descripción. Cada palabra distinta que aparece da un tercio de la
+        «Afinidad»; con tres, el máximo. Sin palabras clave ni CPV cuentan las tecnologías y referencias de tu
+        organización y, si tampoco las hay, el peso de la afinidad se reparte entre las demás dimensiones.
       </p>
       <div className="space-y-3">
         <div className="flex gap-2">
@@ -174,8 +174,9 @@ export function CpvsInteresCard({
     <Panel>
       <PanelTitle title="CPV de interés" />
       <p className="mb-3 text-tf-meta text-muted-foreground">
-        Códigos CPV en los que trabaja tu equipo. Una licitación con el mismo código puntúa la afinidad máxima; si
-        comparte los 4 primeros dígitos (la misma división), un 80 %. Acepta de 4 a 8 dígitos.
+        Códigos CPV en los que trabaja tu equipo, de 4 a 8 dígitos. Una licitación con el mismo código puntúa la
+        afinidad máxima; si solo es de la misma rama, un 80 %. La rama de 72000000 es todo lo que empieza por 72; la
+        de 72267000, lo que empieza por 7226.
       </p>
       <div className="space-y-3">
         <div className="flex gap-2">

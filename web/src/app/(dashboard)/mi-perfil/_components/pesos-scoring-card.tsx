@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { getSeriesColor } from "@/lib/chart-colors";
-import { PENALIZACIONES, WEIGHT_LABELS, esPenalizacion } from "../_lib/pesos";
+import { PENALIZACIONES, WEIGHT_LABELS, esPenalizacion, mismosPesos } from "../_lib/pesos";
 import { dimensionesLibres, repartirPesos } from "../_lib/reparto-pesos";
 
 const WEIGHT_DESCRIPTIONS: Record<string, string> = {
@@ -24,17 +24,12 @@ const WEIGHT_DESCRIPTIONS: Record<string, string> = {
   plazo: "Premia los contratos con plazo de presentación próximo (7-90 días).",
   competencia: "Favorece segmentos CPV con menos licitadores históricos.",
   margen: "Favorece contratos con baja esperada menor (más margen).",
-  afinidad: "Puntúa las coincidencias con tus palabras clave y CPV. Se omite si no hay ninguno.",
+  afinidad: "Puntúa las coincidencias con tus palabras clave y CPV o, si no tienes, con lo que declara tu organización.",
   senal_tecnica:
     "Premia la evidencia de tecnología en el pliego y el clasificador, de la tecnología que estés filtrando.",
 };
 
 const rotulo = (name: string) => WEIGHT_LABELS[name] ?? name;
-
-function mismosPesos(a: Record<string, number>, b: Record<string, number>): boolean {
-  const claves = Object.keys(a);
-  return claves.length === Object.keys(b).length && claves.every((clave) => a[clave] === b[clave]);
-}
 
 /** El punto de color que une cada fila con su tramo de la barra. */
 function Marca({ color }: { color: string }) {
