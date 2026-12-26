@@ -140,6 +140,9 @@ class OrganizationSettings(BaseModel):
     #: F4.1 — probabilidad por etapa para el valor ponderado del pipeline.
     #: Vacío = se usan los `PROBABILIDADES_ETAPA_DEFAULT`.
     probabilidades_etapa: dict[str, int] = Field(default_factory=dict)
+    #: Importe adjudicado que la organización quiere ganar en el año natural.
+    #: `None` = sin objetivo. Lo compara Dirección (`CuadroDireccion.objetivo`).
+    objetivo_anual_eur: float | None = Field(default=None, gt=0, le=1e12)
 
     @field_validator("tecnologias")
     @classmethod

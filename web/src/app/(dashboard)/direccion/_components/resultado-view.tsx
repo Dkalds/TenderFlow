@@ -4,8 +4,9 @@
  * F4.2 — Resultado: qué se ganó, dónde y si vamos mejor o peor.
  *
  * El orden es el de la lectura de un lunes: las cuatro cifras con su periodo
- * anterior; dónde ganamos (cuatro cortes); por qué perdemos junto a si el
- * Radar ordena bien; y lo que falta por registrar.
+ * anterior; si llegamos al objetivo del año; dónde ganamos (cuatro cortes); por
+ * qué perdemos y nos retiramos, junto a si aciertan el Radar y las
+ * probabilidades; y lo que falta por registrar.
  *
  * Lo que viene —el reparto por trimestre del valor ponderado— no se pinta
  * aquí: vive en Oportunidades › Rendimiento, con el mismo cálculo
@@ -16,8 +17,9 @@
  *
  * Tres estados de base, en vez de un hueco por panel:
  * - **Sin base en el histórico** (`cierres_historico < n_minimo`): un único
- *   aviso con las presentadas sin resultado. Las cifras de pipeline sí se
- *   enseñan —no dependen de los cierres—.
+ *   aviso con las presentadas sin resultado y lo que la empresa ya ganó según
+ *   las adjudicaciones publicadas a su NIF. Las cifras de pipeline y el
+ *   objetivo sí se enseñan —no dependen de los cierres—.
  * - **Sin base en el periodo** pero sí en el histórico: lo dice y ofrece el
  *   histórico, en vez de cuatro cortes vacíos.
  * - Con base: la pantalla entera.
@@ -26,6 +28,7 @@ import Link from "next/link";
 
 import { PanelError } from "@/components/console/panel";
 import { PeriodoSelector } from "@/components/console/periodo-selector";
+import { Button } from "@/components/ui/button";
 import type { OrganizacionActiva } from "@/hooks/use-organization";
 import { ApiError } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
@@ -34,8 +37,11 @@ import { formatDate } from "@/lib/utils";
 import { useCuadroDireccion } from "../_hooks/use-cuadro-direccion";
 import { CortesDireccion } from "./cortes-direccion";
 import { DireccionEsqueleto } from "./direccion-esqueleto";
+import { HistorialPublico } from "./historial-publico";
+import { ObjetivoDireccion } from "./objetivo-direccion";
 import { PendientesResultado, PocosCierresEnVentana, SinBaseDireccion } from "./pendientes-direccion";
 import { PerdidasDireccion } from "./perdidas-direccion";
+import { ProbabilidadesDireccion } from "./probabilidades-direccion";
 import { RadarDireccion } from "./radar-direccion";
 import { SinPermisoDireccion } from "./sin-permiso";
 import { TarjetasDireccion, type EnlaceTarjeta } from "./tarjetas-direccion";
@@ -70,6 +76,10 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
   const sinBaseHistorica = (cuadro.cierres_historico ?? 0) < minimo;
   const sinBaseVentana = !sinBaseHistorica && (cuadro.cierres ?? 0) < minimo;
   const tarjetas = cuadro.tarjetas ?? [];
+  // La organización del cuadro y no la activa: la personal llega aquí resuelta.
+  const objetivo = cuadro.objetivo ? (
+    <ObjetivoDireccion objetivo={cuadro.objetivo} organizationId={cuadro.organization_id} />
+  ) : null;
 
   if (sinBaseHistorica) {
     // Sólo la foto de hoy tiene algo que decir: el pipeline no depende de cierres.
@@ -78,7 +88,11 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
       <>
         <SinBaseDireccion cuadro={cuadro} />
         <PendientesResultado cuadro={cuadro} titulo="Lo que falta por registrar" />
+        {cuadro.historial_publico ? <HistorialPublico historial={cuadro.historial_publico} /> : null}
         <TarjetasDireccion tarjetas={pipeline} enlaces={ENLACES_TARJETA} />
+        {objetivo}
+        {/* Retirarse o quedar desierta no suma cierres, pero es trabajo que se ve. */}
+        {cuadro.retiradas > 0 || cuadro.desiertas > 0 ? <PerdidasDireccion cuadro={cuadro} /> : null}
       </>
     );
   }
@@ -86,14 +100,22 @@ function Contenido({ cuadro, onVerHistorico }: { cuadro: Cuadro; onVerHistorico:
   return (
     <>
       <TarjetasDireccion tarjetas={tarjetas} enlaces={ENLACES_TARJETA} />
+      {objetivo}
       {sinBaseVentana ? (
         <PocosCierresEnVentana cuadro={cuadro} onVerHistorico={onVerHistorico} />
       ) : (
         <CortesDireccion cortes={cuadro.cortes ?? []} minimo={minimo} />
       )}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <PerdidasDireccion cuadro={cuadro} />
-        <RadarDireccion cuadro={cuadro} />
+        {/* Las dos preguntas sobre nuestras propias estimaciones, juntas. */}
+        <div className="flex min-w-0 flex-col gap-6">
+          <RadarDireccion cuadro={cuadro} />
+          <ProbabilidadesDireccion
+            etapas={cuadro.probabilidades_etapa ?? []}
+            organizationId={cuadro.organization_id}
+          />
+        </div>
       </div>
       <PendientesResultado cuadro={cuadro} />
     </>
@@ -129,7 +151,17 @@ export function ResultadoView({ organizationId }: { organizationId: Organizacion
             Embudo completo en Rendimiento
           </Link>
         </p>
-        <PeriodoSelector periodo={periodo} onChange={cambiarPeriodo} />
+        <div className="flex flex-wrap items-center gap-2">
+          <PeriodoSelector periodo={periodo} onChange={cambiarPeriodo} />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isPlaceholderData}
+            onClick={() => void import("../_lib/exportar-cuadro").then((modulo) => modulo.exportarCuadro(data))}
+          >
+            Exportar cuadro (CSV)
+          </Button>
+        </div>
       </div>
       <div className={isPlaceholderData ? "flex flex-col gap-6 opacity-60" : "flex flex-col gap-6"}>
         <Contenido cuadro={data} onVerHistorico={() => cambiarPeriodo("historico")} />

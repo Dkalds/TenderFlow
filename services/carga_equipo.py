@@ -18,7 +18,7 @@ Mismo permiso que el cuadro (owner y admin), comprobado en el servicio con
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -27,7 +27,7 @@ from db.repositories.organizations import OrganizationRepository
 from db.repositories.pursuits import PursuitRepository
 from services.direccion import direccion_resuelta
 from services.pursuits_agenda import _parse_iso_date
-from shared.dates import a_fecha
+from shared.dates import a_fecha, hoy_peninsular
 
 __all__ = [
     "CARGA_MAX_OPORTUNIDADES",
@@ -60,6 +60,11 @@ class CargaResponsable(BaseModel):
     abiertas: int = Field(default=0, ge=0)
     #: Presentadas, esperando resultado: ya no piden trabajo de oferta.
     presentadas: int = Field(default=0, ge=0)
+    #: Importe de licitación de las que están sin presentar: cinco expedientes
+    #: pequeños y uno grande no son la misma carga. Suma sólo los publicados.
+    importe_en_preparacion_eur: float = Field(default=0, ge=0)
+    #: Sin presentar y sin importe publicado: no están en la suma de arriba.
+    sin_importe: int = Field(default=0, ge=0)
     #: Sin presentar y con el plazo de presentación dentro del horizonte.
     plazos_proximos: int = Field(default=0, ge=0)
     #: Sin presentar y con el plazo ya pasado: el tablero las arrastra.
@@ -122,6 +127,11 @@ def construir_carga(
         if fila.get("status") == "submitted":
             carga.presentadas += 1
             continue
+        importe = fila.get("importe_eur")
+        if importe is None:
+            carga.sin_importe += 1
+        else:
+            carga.importe_en_preparacion_eur += float(importe)
         plazo = _parse_iso_date(fila.get("tender_deadline"))
         if plazo is not None and plazo < hoy:
             carga.plazos_vencidos += 1
@@ -157,6 +167,5 @@ def carga_del_equipo(user_id: int, organization_id: int | None) -> CargaEquipo:
     with direccion_resuelta(user_id, organization_id) as resuelta:
         filas, truncado = PursuitRepository().agenda_rows(resuelta, limit=CARGA_MAX_OPORTUNIDADES)
         miembros = OrganizationRepository().list_members(resuelta)
-        return construir_carga(
-            resuelta, filas, miembros, hoy=datetime.now(UTC).date(), truncado=truncado
-        )
+        # El día peninsular, como el filtro del tablero: cada cifra enlaza allí.
+        return construir_carga(resuelta, filas, miembros, hoy=hoy_peninsular(), truncado=truncado)

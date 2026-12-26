@@ -68,4 +68,46 @@ describe("DialogoCierre", () => {
       expected_version: 4,
     });
   });
+
+  it("propone la fecha publicada de la adjudicación y la manda con el cierre", () => {
+    const onConfirmar = vi.fn();
+    const adjudicada = {
+      ...pursuit,
+      submitted_at: "2026-05-04T10:00:00Z",
+      adjudicacion: { fecha_adjudicacion: "2026-06-15" },
+    } as Pursuit;
+    render(<DialogoCierre pursuit={adjudicada} onCancelar={vi.fn()} onConfirmar={onConfirmar} />);
+
+    // Retirarse no tiene fecha que averiguar.
+    fireEvent.click(screen.getByRole("button", { name: "Retirada" }));
+    expect(screen.queryByLabelText("Resuelta el")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ganada" }));
+    expect(screen.getByLabelText("Resuelta el")).toHaveValue("2026-06-15");
+    expect(screen.getByLabelText("Presentada el")).toHaveValue("2026-05-04");
+    fireEvent.change(screen.getByLabelText("Importe adjudicado (€)"), { target: { value: "1000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+
+    expect(onConfirmar).toHaveBeenCalledWith(
+      expect.objectContaining({ fecha_cierre: "2026-06-15", expected_version: 4 }),
+    );
+    // La presentación no se tocó: no viaja como corrección.
+    expect(onConfirmar.mock.calls[0][0]).not.toHaveProperty("fecha_presentacion");
+  });
+
+  it("una fecha de cierre anterior a la presentación se explica y no deja cerrar", () => {
+    render(
+      <DialogoCierre
+        pursuit={{ ...pursuit, submitted_at: "2026-05-04T10:00:00Z" } as Pursuit}
+        onCancelar={vi.fn()}
+        onConfirmar={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ganada" }));
+    fireEvent.change(screen.getByLabelText("Importe adjudicado (€)"), { target: { value: "1000" } });
+    fireEvent.change(screen.getByLabelText("Resuelta el"), { target: { value: "2026-04-01" } });
+
+    expect(screen.getByText(/Se resolvió antes de presentarla/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmar cierre" })).toBeDisabled();
+  });
 });

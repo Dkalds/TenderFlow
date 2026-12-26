@@ -117,6 +117,10 @@ export type PursuitUpdate = Schemas["PursuitUpdate"];
 export type PursuitPlazo = NonNullable<
   NonNullable<operations["get_pursuits_api_v1_pursuits_get"]["parameters"]["query"]>["plazo"]
 >;
+/** Filtro de próxima acción del tablero (`GET /pursuits?accion=`), como el de plazo. */
+export type PursuitAccion = NonNullable<
+  NonNullable<operations["get_pursuits_api_v1_pursuits_get"]["parameters"]["query"]>["accion"]
+>;
 // Hilo de comentarios de una oportunidad (v97): el chat del equipo sobre un
 // expediente. `can_delete` viene calculado por la API para quien pregunta.
 export type PursuitCommentOut = Schemas["PursuitCommentOut"];

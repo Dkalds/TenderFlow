@@ -96,6 +96,15 @@ export function pideCodificar(pursuit: {
   return pursuit.outcome === "lost" && !pursuit.outcome_reason_code;
 }
 
+/**
+ * Las pérdidas de verdad: `pursuits_lost` es el recuento de cierres con ese
+ * resultado y lleva dentro las desiertas y anuladas, que no ganó nadie y que
+ * la tasa de éxito y el reparto por motivo ya dejan fuera.
+ */
+export function perdidasAnteOtro(metrics: Pick<PursuitMetrics, "pursuits_lost" | "pursuits_desiertas">): number {
+  return metrics.pursuits_lost - metrics.pursuits_desiertas;
+}
+
 export type RepartoPerdidas =
   | { estado: "publicable"; filas: NonNullable<PursuitMetrics["perdidas_por_motivo"]> }
   | { estado: "insuficiente"; perdidas: number; minimo: number };
@@ -106,7 +115,7 @@ export type RepartoPerdidas =
  * llega» de «hay reparto», para decir cuántas faltan en vez de un hueco mudo.
  */
 export function repartoPerdidas(metrics: PursuitMetrics): RepartoPerdidas {
-  return reparto(metrics.perdidas_por_motivo, metrics.pursuits_lost, metrics.perdidas_n_minimo);
+  return reparto(metrics.perdidas_por_motivo, perdidasAnteOtro(metrics), metrics.perdidas_n_minimo);
 }
 
 /** Lo mismo para las retiradas, con el mismo mínimo. */

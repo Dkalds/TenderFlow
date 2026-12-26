@@ -157,6 +157,11 @@ export function CortePanel({ corte, minimo }: { corte: Corte; minimo: number }) 
         </Button>
       ) : null}
       <SinBaseCorte corte={corte} minimo={minimo} />
+      {corte.filas_solapadas ? (
+        <p className="mt-2 text-tf-micro text-muted-foreground">
+          Un cierre puede contar en más de una fila: no suman el total.
+        </p>
+      ) : null}
     </Panel>
   );
 }

@@ -44,7 +44,7 @@ class ProductMetricsRepository:
                 # `make product-status` no pueda enseñar dos cifras de la misma
                 # organización calculadas sobre universos distintos.
                 "SELECT o.id AS organization_id, o.name AS organization_name, "
-                "p.id, p.outcome, p.submitted_at, p.awarded_amount_eur, "
+                "p.id, p.outcome, p.outcome_reason_code, p.submitted_at, p.awarded_amount_eur, "
                 "p.identified_at, p.decision_at, p.closed_at, p.banda_al_abrir "
                 "FROM organizations o "
                 f"LEFT JOIN pursuits p ON {on_clause} "

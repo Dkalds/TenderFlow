@@ -35,6 +35,12 @@ test("la propietaria ve el resultado, la carga por persona y la actividad del eq
   await expect(page.getByText("No se ha podido cargar Dirección")).toHaveCount(0);
   await expect(page.getByText("Dirección es solo para propietarios y administradores")).toHaveCount(0);
 
+  // El objetivo del año se fija junto a la cifra que se compara con él.
+  await page.getByRole("button", { name: "Fijar el objetivo del año" }).click();
+  await page.getByLabel("Importe adjudicado que quieres ganar al año (€)").fill("1.500.000");
+  await page.getByRole("button", { name: "Guardar objetivo" }).click();
+  await expect(page.getByText(/ganados de 1\.500\.000\s€/)).toBeVisible();
+
   // ── Carga del equipo: una fila por persona activa ────────────────────────
   const carga = await conRespuesta(page, "/api/v1/pursuits/direccion/carga", () =>
     page.goto("/direccion?vista=carga"),

@@ -69,6 +69,8 @@ describe("TusOportunidades", () => {
       pursuits_submitted: 2,
       pursuits_won: 1,
       pursuits_lost: 1,
+      pursuits_desiertas: 0,
+      pipeline_plazo_vencido: 0,
       perdidas_n_minimo: 5,
       pipeline_sin_importe: 0,
       unidad_de_conteo: "oportunidad",

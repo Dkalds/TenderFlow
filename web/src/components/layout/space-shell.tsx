@@ -137,7 +137,9 @@ export function SpaceShell({
               que el texto de una fila. La descripción dice qué trabajo resuelve
               el espacio, no cómo está montada la pantalla. */}
           <h1 className="flex-none font-display text-tf-lede font-semibold">{space?.label}</h1>
-          <span className="hidden flex-none truncate text-tf-meta text-muted-foreground xl:inline">
+          {/* Es lo primero que cede sitio: los controles de la derecha no pueden
+              quedar fuera de la cabecera por enseñar entera esta frase. */}
+          <span className="hidden min-w-0 truncate text-tf-meta text-muted-foreground xl:inline">
             {space?.description}
           </span>
 

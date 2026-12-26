@@ -1,7 +1,7 @@
 /**
  * El esqueleto de Resultado con la forma de la pantalla: la barra del
- * periodo, las cuatro cifras, los dos paneles de dinero y pérdidas y los
- * cuatro cortes. Antes era un bloque de 256 px y la pantalla real, cinco veces
+ * periodo, las cuatro cifras, el objetivo del año, los cuatro cortes y los
+ * paneles de pérdidas y aciertos. Antes era un bloque de 256 px y la pantalla real, cinco veces
  * más alta, empujaba todo al llegar; lo usan la ruta (`loading.tsx`) y la
  * vista mientras llega el cuadro, para que el relevo no mueva nada.
  */
@@ -24,14 +24,15 @@ export function DireccionEsqueleto() {
           </div>
         ))}
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Skeleton className="h-64 w-full rounded-xl" />
-        <Skeleton className="h-64 w-full rounded-xl" />
-      </div>
+      <Skeleton className="h-40 w-full rounded-xl" />
       <div className="grid gap-4 lg:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-56 w-full rounded-xl" />
         ))}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
       </div>
     </div>
   );

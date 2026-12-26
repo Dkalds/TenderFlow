@@ -5,7 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FiltroEtiquetaSelect } from "@/components/etiquetas/filtro-etiqueta";
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
-import { PLAZOS, TODOS_LOS_RESPONSABLES, type FiltrosTablero } from "../_lib/filtros-tablero";
+import {
+  ACCIONES,
+  PLAZOS,
+  SIN_RESPONSABLE,
+  TODOS_LOS_RESPONSABLES,
+  type FiltrosTablero,
+} from "../_lib/filtros-tablero";
 import { ExportarCrm } from "./exportar-crm";
 
 /**
@@ -13,7 +19,7 @@ import { ExportarCrm } from "./exportar-crm";
  * espacio, no dentro del tablero: filtran todo a la vez, no una columna.
  *
  * Todos filtran **en servidor** (`_lib/filtros-tablero.ts`): texto, etiqueta,
- * responsable y plazo de presentación. El filtro de etiqueta es el compartido
+ * responsable, plazo de presentación y próxima acción. El filtro de etiqueta es el compartido
  * con el Radar y Detalle (`components/etiquetas/filtro-etiqueta.tsx`), que
  * desaparece cuando la organización no tiene ninguna; el de responsable, cuando
  * no hay a quién elegir.
@@ -45,6 +51,21 @@ export function TableroFiltros({
           ))}
         </SelectContent>
       </Select>
+      <Select
+        value={filtros.accion}
+        onValueChange={(accion) => onCambiar({ accion: accion as FiltrosTablero["accion"] })}
+      >
+        <SelectTrigger className="h-7 w-40 text-tf-meta" aria-label="Filtrar por próxima acción">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {ACCIONES.map((accion) => (
+            <SelectItem key={accion.value} value={accion.value}>
+              {accion.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <FiltroEtiquetaSelect
         value={filtros.etiqueta}
         onChange={(etiqueta) => onCambiar({ etiqueta })}
@@ -71,13 +92,18 @@ export function TableroFiltros({
 /**
  * Los miembros activos de la organización. Con uno solo —la organización
  * personal, o un equipo recién creado— no hay nada que elegir y el control no
- * aparece.
+ * aparece, salvo que la URL ya traiga uno puesto: un filtro que actúa tiene que
+ * verse. Quien ya no es miembro sigue teniendo su opción por lo mismo.
  */
 function FiltroResponsable({ value, onChange }: { value: string; onChange: (valor: string) => void }) {
   const miembros = (useOrganizationMembers(useActiveOrganizationId()).data ?? []).filter(
     (miembro) => miembro.status === "active",
   );
-  if (miembros.length < 2) return null;
+  if (miembros.length < 2 && value === TODOS_LOS_RESPONSABLES) return null;
+  const conocido =
+    value === TODOS_LOS_RESPONSABLES ||
+    value === SIN_RESPONSABLE ||
+    miembros.some((miembro) => String(miembro.user_id) === value);
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger className="h-7 w-44 text-tf-meta" aria-label="Filtrar por responsable">
@@ -85,6 +111,8 @@ function FiltroResponsable({ value, onChange }: { value: string; onChange: (valo
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={TODOS_LOS_RESPONSABLES}>Todos los responsables</SelectItem>
+        <SelectItem value={SIN_RESPONSABLE}>Sin responsable</SelectItem>
+        {conocido ? null : <SelectItem value={value}>{`Miembro ${value}`}</SelectItem>}
         {miembros.map((miembro) => (
           <SelectItem key={miembro.user_id} value={String(miembro.user_id)}>
             {miembro.display_name || miembro.email || `Miembro ${miembro.user_id}`}

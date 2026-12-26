@@ -1,0 +1,79 @@
+/**
+ * Lo que ya se sabe de la empresa antes de registrar ningún cierre: los
+ * contratos que ganó según las adjudicaciones publicadas, por su NIF.
+ *
+ * Sólo dice lo que **ganó**. Las derrotas no se publican por licitador en la
+ * mayoría de fuentes, así que de aquí no sale ninguna tasa de éxito, y el panel
+ * lo dice para que nadie la calcule de cabeza.
+ */
+import Link from "next/link";
+
+import { EnlaceIr, Panel, PanelTitle } from "@/components/console/panel";
+import type { Schemas } from "@/lib/api-types";
+import { EMPTY, formatCompactCurrency, formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+
+type Historial = Schemas["HistorialPublico"];
+
+export function HistorialPublico({ historial }: { historial: Historial }) {
+  const muestra = historial.muestra ?? [];
+  if (historial.nifs === 0) {
+    return (
+      <Panel>
+        <PanelTitle as="h2" title="Contratos que ya has ganado" />
+        <p className="text-tf-body">
+          Declara el NIF de tu empresa y aquí saldrán los contratos que ganó en los últimos años, según las
+          adjudicaciones publicadas y sin registrar nada a mano.
+        </p>
+        <EnlaceIr href="/equipo?tab=organizacion" className="mt-3">
+          Declarar el NIF en Equipo
+        </EnlaceIr>
+      </Panel>
+    );
+  }
+  return (
+    <Panel>
+      <PanelTitle
+        as="h2"
+        title="Contratos que ya has ganado"
+        hint={`Publicados a tu NIF desde el ${formatDate(historial.desde)}`}
+      />
+      {historial.contratos === 0 ? (
+        <p className="text-tf-body">
+          No hay adjudicaciones publicadas a tu NIF en ese plazo. Si tu empresa concurre con otro, añádelo en{" "}
+          <Link href="/equipo?tab=organizacion" className="text-primary hover:underline">
+            Equipo
+          </Link>
+          .
+        </p>
+      ) : (
+        <>
+          <p className="tf-tnum text-tf-body">
+            <span className="font-semibold">{formatNumber(historial.contratos)}</span>{" "}
+            {historial.contratos === 1 ? "contrato" : "contratos"} por{" "}
+            <span className="font-semibold">{formatCurrency(historial.importe_eur)}</span>
+            {historial.contratos > muestra.length ? ". Los de más importe:" : "."}
+          </p>
+          <ul className="mt-2 divide-y divide-divider-subtle text-tf-meta">
+            {muestra.map((contrato) => (
+              <li key={contrato.licitacion_id} className="flex items-baseline justify-between gap-3 py-1.5">
+                <Link
+                  href={`/detalle?lic=${encodeURIComponent(contrato.licitacion_id)}`}
+                  className="min-w-0 truncate hover:underline"
+                >
+                  {contrato.organo}
+                </Link>
+                <span className="tf-tnum flex-none text-muted-foreground">
+                  {contrato.importe_eur != null ? formatCompactCurrency(contrato.importe_eur) : EMPTY} ·{" "}
+                  {formatDate(contrato.fecha)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-tf-micro text-muted-foreground">
+            Las ofertas que no ganaste no se publican: de aquí no sale una tasa de éxito.
+          </p>
+        </>
+      )}
+    </Panel>
+  );
+}
