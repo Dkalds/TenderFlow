@@ -131,6 +131,16 @@ class TestImportes:
             ("sap entre 100.000 y 500.000 euros", 100_000.0, 500_000.0),
             ("sap entre 500k y 100k", 100_000.0, 500_000.0),
             ("sap de más de 100k y menos de 2M", 100_000.0, 2_000_000.0),
+            # Como se dice de viva voz (lo destapó el eval de preventa).
+            ("sap de más de un millón de euros", 1_000_000.0, None),
+            ("sap de más de medio millón", 500_000.0, None),
+            ("sap hasta un millón y medio de euros", None, 1_500_000.0),
+            ("sap de más de 2 millones de euros", 2_000_000.0, None),
+            # La unidad del final vale para las dos cifras.
+            ("sap entre 1 y 2 millones", 1_000_000.0, 2_000_000.0),
+            ("sap entre 100 y 500 mil euros", 100_000.0, 500_000.0),
+            ("sap entre 100.000 y 2 millones", 100_000.0, 2_000_000.0),
+            ("sap entre medio millón y un millón de euros", 500_000.0, 1_000_000.0),
         ],
     )
     def test_con_unidad_moneda_o_la_palabra_importe(

@@ -108,9 +108,11 @@ _LUGAR_RE = re.compile(
 def _cifra(p: str) -> str:
     """Una cifra con su unidad y su moneda opcionales; ``p`` prefija los grupos."""
     return (
-        rf"(?P<{p}num>\d{{1,3}}(?:\.\d{{3}})+|\d+)(?:[.,](?P<{p}dec>\d{{1,2}}))?"
+        rf"(?P<{p}num>\d{{1,3}}(?:\.\d{{3}})+|\d+|(?:un|medio)(?=\s+millon(?![a-z0-9])))"
+        rf"(?:[.,](?P<{p}dec>\d{{1,2}}))?"
         rf"\s*(?P<{p}mult>k|mil|millones|millon|mm|m)?(?![a-z0-9])"
-        rf"\s*(?P<{p}mon>€|euros?(?![a-z0-9])|eur(?![a-z0-9]))?"
+        rf"(?:(?<=millon)\s+y\s+(?P<{p}medio>medio)(?![a-z0-9]))?"
+        rf"(?:\s*(?:(?<=\s)de\s+)?(?P<{p}mon>€|euros?(?![a-z0-9])|eur(?![a-z0-9])))?"
     )
 
 
@@ -141,6 +143,7 @@ _MULTIPLICADOR = {
     "millon": 1_000_000.0,
     "millones": 1_000_000.0,
 }
+_CIFRA_EN_LETRA = {"un": 1.0, "medio": 0.5}
 
 # ── Fechas de publicación ────────────────────────────────────────────────────
 
@@ -449,7 +452,9 @@ def _valor(m: re.Match[str], p: str, frase: _Frase) -> tuple[float, bool]:
     """
     entero = m.group(f"{p}num").replace(".", "")
     decimales = m.group(f"{p}dec")
-    valor = float(f"{entero}.{decimales}" if decimales else entero)
+    valor = _CIFRA_EN_LETRA.get(entero) or float(f"{entero}.{decimales}" if decimales else entero)
+    if m.group(f"{p}medio"):
+        valor += 0.5
     mult = m.group(f"{p}mult")
     moneda = m.group(f"{p}mon")
     if mult == "m" and not moneda and frase.original[m.start(f"{p}mult")] != "M":
@@ -619,6 +624,10 @@ def _extraer_importes(frase: _Frase) -> tuple[float | None, float | None]:
     importe_max: float | None = None
     if hallado := _primer_importe(_ENTRE_RE, frase, ("a", "b")):
         cifra, (uno, otro) = hallado
+        # «Entre 1 y 2 millones»: la unidad del final vale para las dos.
+        if not cifra["amult"] and not cifra["amon"]:
+            factor = _MULTIPLICADOR.get(cifra["bmult"] or "", 1.0)
+            uno = uno * factor if uno * factor < otro else uno
         importe_min, importe_max = min(uno, otro), max(uno, otro)
         frase.tachar(*cifra.span())
     if importe_min is None and (hallado := _primer_importe(_MIN_RE, frase, ("a",))):
