@@ -57,6 +57,8 @@ PASOS_ADVISORY = {
     "drift_checks",
     "sap_active_learning",
     "webhook_reintentos",
+    # Cierra o reencola registros de fallos; no ingiere nada.
+    "dlq_agotadas",
     # Lo que no se etiqueta hoy lo recoge la pasada siguiente: la retirada de un
     # modelo de NVIDIA (2026-12-20) tiñó de rojo seis ingestas que iban bien.
     "llm_tech_labeling",

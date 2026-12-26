@@ -15,7 +15,7 @@ Columnas clave:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Literal, TypedDict, TypeVar
 
 from db.database import connect, connect_read, now_utc_iso
@@ -97,7 +97,23 @@ class FalloRecienAgotado(TypedDict):
     fuente: str
     scope: str | None
     retry_count: int | None
+    error_type: str | None
     error_message: str | None
+
+
+class AgotadaPorCerrar(TypedDict):
+    """Una fila de :func:`agotadas_por_cerrar`."""
+
+    id: int
+    fuente: str
+    scope: str | None
+    error_type: str | None
+    payload_ref: str | None
+    created_at: str
+    last_attempt_at: str | None
+    exhausted_at: str
+    #: El mismo fallo (fuente, ámbito y aviso) volvió a registrarse después.
+    repetida: bool
 
 
 log = get_logger(__name__)
@@ -218,6 +234,36 @@ def list_exhausted(limit: int = 100) -> list[FalloAgotado]:
             (limit,),
         )
         return _filas(FalloAgotado, cur)
+
+
+def agotadas_por_cerrar(limit: int) -> list[AgotadaPorCerrar]:
+    """Las agotadas sin resolver, de la más vieja a la más nueva."""
+    with connect_read() as c:
+        cur = c.execute(
+            "SELECT f.id, f.fuente, f.scope, f.error_type, f.payload_ref, "
+            "f.created_at, f.last_attempt_at, f.exhausted_at, "
+            "EXISTS (SELECT 1 FROM failed_extractions g "
+            "  WHERE g.id > f.id AND g.fuente = f.fuente "
+            "  AND COALESCE(g.scope, '') = COALESCE(f.scope, '') "
+            "  AND COALESCE(g.payload_ref, '') = COALESCE(f.payload_ref, '')) AS repetida "
+            "FROM failed_extractions f "
+            "WHERE f.exhausted_at IS NOT NULL AND f.resolved_at IS NULL "
+            "ORDER BY f.id LIMIT %s",
+            (limit,),
+        )
+        return _filas(AgotadaPorCerrar, cur)
+
+
+def ultimas_extracciones(ids: Collection[str]) -> dict[str, str]:
+    """``fecha_extraccion`` (la de la última pasada que la escribió) de cada licitación."""
+    if not ids:
+        return {}
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT id_externo, fecha_extraccion FROM licitaciones WHERE id_externo = ANY(%s)",
+            (list(ids),),
+        ).fetchall()
+    return {str(i): str(f) for i, f in filas if f}
 
 
 def get_failure(failure_id: int) -> Fallo | None:
@@ -401,7 +447,7 @@ def sweep_exhausted(max_retries: int) -> list[FalloRecienAgotado]:
     """
     with connect() as c:
         cur = c.execute(
-            "SELECT id, fuente, scope, retry_count, error_message "
+            "SELECT id, fuente, scope, retry_count, error_type, error_message "
             "FROM failed_extractions "
             "WHERE resolved_at IS NULL AND exhausted_at IS NULL "
             "  AND retry_count >= %s",

@@ -522,6 +522,18 @@ def _run_dlq_retry(lane: str = LANE_BULK) -> None:
     retry_failed_extractions(include_bulk=lane != LANE_DAILY)
 
 
+def _run_dlq_agotadas() -> str:
+    """Cierra o reencola las entradas agotadas; las reglas, en su módulo."""
+    from config import settings as _settings
+
+    if _settings.DLQ_DESCARTE_DIAS == 0:
+        return STEP_SKIPPED
+    from scheduler.dlq_agotadas import atender_agotadas
+
+    atender_agotadas()
+    return STEP_OK
+
+
 def _run_webhook_reintentos() -> dict[str, Any]:
     """Reenvía las entregas de webhook pendientes (C2.4).
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 
 from config.settings_entorno import EntornoSettings
 
@@ -134,6 +134,11 @@ class ScraperSettings(EntornoSettings):
     # backlog histórico lo cubrió un backfill ya ejecutado, no la pipeline.
     ORGANOS_RESOLVE_MAX_GRAFIAS: int = 500
     ORGANOS_RESOLVE_BUDGET_S: int = 120
+
+    # ── Cola de ingestas fallidas (scheduler/dlq_agotadas.py) ──────────────
+    # Días que una entrada agotada espera a que el dato entre por otra vía antes
+    # de descartarse sola. 0 apaga todo el cierre automático de agotadas.
+    DLQ_DESCARTE_DIAS: int = Field(default=30, ge=0)
 
     @field_validator("REQUEST_TIMEOUT", mode="before")
     @classmethod

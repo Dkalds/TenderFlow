@@ -355,7 +355,7 @@ controles disponibles y reportá los tests como no ejecutados (AGENTS.md §4).
 | **NUTS3** | Nomenclatura europea de unidades territoriales nivel 3 (provincia ES). |
 | **Licitación** | Anuncio de contratación pública (pre-info, anuncio, adjudicación, formalización). |
 | **Adjudicación** | Decisión de a qué empresa se asigna la licitación. Tabla separada en BD. |
-| **DLQ** | Dead Letter Queue — registros que el upsert no pudo procesar. Reintento manual con runbook [dlq-replay.md](runbooks/dlq-replay.md). |
+| **DLQ** | Dead Letter Queue — registros que el upsert no pudo procesar. Se reintentan y se cierran solos: [dlq-replay.md](runbooks/dlq-replay.md). |
 | **KPI precompute** | Job batch que pre-calcula métricas para el dashboard (evita queries pesadas en runtime). Ver `scheduler/kpi_precompute.py`. |
 | **Watchlist** | Suscripción de usuario a criterios (CPV, keyword, CCAA, importe mínimo) → email automático. |
 | **pgvector** | Índice vectorial para similitud semántica entre licitaciones y para el retrieval de pliegos (`documento_chunks`). Sustituyó a FAISS, retirado el 2026-07-04: el motor de búsqueda es Postgres y solo Postgres (`tsvector`, `pg_trgm`, pgvector). |

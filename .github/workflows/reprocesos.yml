@@ -149,4 +149,11 @@ jobs:
           ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
           ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python -m scheduler.dlq_retry
+          # Vacía si nadie la definió: entonces vale el default de settings.
+          IN_DLQ_DESCARTE_DIAS: ${{ vars.DLQ_DESCARTE_DIAS }}
+        run: |
+          set -euo pipefail
+          if [ -n "$IN_DLQ_DESCARTE_DIAS" ]; then
+            export DLQ_DESCARTE_DIAS="$IN_DLQ_DESCARTE_DIAS"
+          fi
+          python -m scheduler.dlq_retry
