@@ -90,8 +90,10 @@ diferencia aceptable.
   Postgres. Su eliminación depende de esta ADR, no al revés.
 
 **Negativas:**
-- CI necesita un servicio Postgres con pgvector (`pgvector/pgvector:pg16`, ya
-  usado por el job `schema-migrations-postgres`).
+- CI necesita un servicio Postgres con pgvector (`pgvector/pgvector`, ya usado
+  por el job `schema-migrations-postgres`). Desde el 2026-12-26 la paridad
+  incluye la mayor: CI y los entornos locales pasan de la 16 a la 17, la de
+  producción, y `tests/test_unit_version_postgres.py` impide que se separen.
 - La suite es más lenta: crear un schema por test cuesta del orden de medio
   segundo. Si se vuelve un problema, la vía es agrupar por módulo y truncar
   entre tests en vez de recrear el schema.

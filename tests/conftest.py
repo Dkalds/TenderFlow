@@ -548,9 +548,10 @@ def _materialize_schema_ddl(url: str) -> str:
         )
         dump = _volcar_public(url_ddl)
         if conn.info.server_version < 170000:
-            # Su bloque EXCEPTION abre una subtransacción, y hasta Postgres 17 (el de
-            # producción) eso falla dentro de un plan paralelo. El planner elige uno
-            # solo si la tabla ha engordado con los tests anteriores: fallaba al azar.
+            # Para quien siga en local con una mayor anterior a la de producción y CI:
+            # su bloque EXCEPTION abre una subtransacción, y hasta Postgres 17 eso
+            # falla dentro de un plan paralelo. El planner elige uno solo si la tabla
+            # ha engordado con los tests anteriores: fallaba al azar.
             dump += "\nALTER FUNCTION nucleo_iso_a_timestamptz(text) PARALLEL UNSAFE;"
 
         # El dump descarta los CREATE EXTENSION: las que crean las migraciones

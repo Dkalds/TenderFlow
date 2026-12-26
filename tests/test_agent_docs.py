@@ -444,51 +444,85 @@ class AgentHookTests(unittest.TestCase):
         context = payload["hookSpecificOutput"]["additionalContext"]
         self.assertIn("graphify query", context)
 
-    def _arrancar_postgres(self, apt: list[int | type[BaseException]]) -> tuple[str, list[str]]:
-        """Lanza `session_start_pg.py` con un apt que responde, por orden, lo de `apt`."""
+    def _arrancar_postgres(
+        self, red: list[int | type[BaseException]], *, en_marcha: str = ""
+    ) -> tuple[str, list[str]]:
+        """Lanza `session_start_pg.py` en una imagen con la 16.
+
+        ``red`` es lo que responden, por orden, el alta de PGDG y el `apt-get`;
+        ``en_marcha``, la mayor que ya estaba sirviendo. Devuelve el aviso y las
+        órdenes sobre los clusters.
+        """
         hook = self._copy_hook("session_start_pg.py")
-        respuestas = iter(apt)
-        lanzados: list[str] = []
-        self.plazos_apt: list[float] = []
+        respuestas = iter(red)
+        ordenes: list[str] = []
+        self.plazos_red: list[float] = []
+        instaladas, sirviendo = ["16"], [en_marcha] if en_marcha else []
 
         def run(
             cmd: list[str], timeout: float = 0, **_: object
         ) -> subprocess.CompletedProcess[str]:
-            if cmd[0] != "apt-get":
-                return subprocess.CompletedProcess(cmd, 0, stdout="1", stderr="")
-            lanzados.append(cmd[1])
-            self.plazos_apt.append(timeout)
-            respuesta = next(respuestas)
-            if not isinstance(respuesta, int):
-                raise respuesta(cmd, 300)
-            return subprocess.CompletedProcess(cmd, respuesta, stdout="", stderr="")
+            codigo, texto = 0, "1"
+            if cmd[0] == "apt-get" or cmd[0].endswith("apt.postgresql.org.sh"):
+                self.plazos_red.append(timeout)
+                respuesta = next(respuestas)
+                if not isinstance(respuesta, int):
+                    raise respuesta(cmd, 300)
+                codigo = respuesta
+                if cmd[0] == "apt-get" and codigo == 0:
+                    instaladas.append("17")
+            elif cmd[0] == "pg_isready":
+                codigo = 0 if sirviendo else 2
+            elif cmd[0] == "pg_lsclusters":
+                texto = "\n".join(f"{m} main 5432 down postgres /d /l" for m in instaladas)
+            elif cmd[0] in ("pg_conftool", "pg_ctlcluster"):
+                ordenes.append(" ".join(cmd))
+                if cmd[-1] == "start":
+                    sirviendo.append(cmd[1])
+            elif "server_version" in cmd[-1]:
+                texto = f"{sirviendo[-1]}.9"
+            return subprocess.CompletedProcess(cmd, codigo, stdout=texto, stderr="")
 
         salida = StringIO()
         with (
             patch("subprocess.run", run),
             patch("shutil.which", return_value="/usr/bin/x"),
-            patch("pathlib.Path.exists", return_value=False),
             redirect_stdout(salida),
         ):
             runpy.run_path(str(hook), run_name="__main__")
         contexto = json.loads(salida.getvalue())["hookSpecificOutput"]["additionalContext"]
-        return str(contexto), lanzados
+        return str(contexto), ordenes
 
-    def test_pgvector_se_instala_tras_actualizar_los_indices_de_apt(self) -> None:
-        # Imagen remota del 2026-11-12: «Unable to locate package» hasta el update.
-        contexto, lanzados = self._arrancar_postgres([100, 0, 0])
+    def test_la_sesion_remota_arranca_la_mayor_de_produccion_en_el_5432(self) -> None:
+        contexto, ordenes = self._arrancar_postgres([0, 0])
 
-        self.assertEqual(lanzados, ["install", "update", "install"])
-        self.assertNotIn("no se pudo instalar", contexto)
+        self.assertEqual(
+            ordenes,
+            [
+                "pg_conftool 16 main set port 5433",
+                "pg_conftool 17 main set port 5432",
+                "pg_ctlcluster 17 main start",
+            ],
+        )
+        self.assertNotIn("Avisos", contexto)
         # Claude Code cancela a los 600 s un hook sin `timeout` y descarta su
-        # salida: el peor caso de apt tiene que caber con margen para el resto.
-        self.assertLess(sum(self.plazos_apt), 450)
+        # salida: el peor caso de red tiene que caber con margen para el resto.
+        self.assertLess(sum(self.plazos_red), 450)
 
-    def test_un_apt_colgado_no_deja_la_sesion_sin_la_url_de_tests(self) -> None:
-        contexto, _ = self._arrancar_postgres([100, subprocess.TimeoutExpired])
+    def test_sin_red_sirve_la_instalada_y_lo_dice(self) -> None:
+        contexto, ordenes = self._arrancar_postgres([0, subprocess.TimeoutExpired])
 
-        self.assertIn("no se pudo instalar postgresql-16-pgvector", contexto)
+        self.assertEqual(ordenes[-1], "pg_ctlcluster 16 main start")
+        self.assertIn("no se pudo instalar postgresql-17", contexto)
+        self.assertIn("el servidor es Postgres 16.9, no el 17", contexto)
         self.assertIn("TEST_DATABASE_URL=", (self.root / ".env").read_text(encoding="utf-8"))
+
+    def test_un_servidor_en_marcha_no_se_toca(self) -> None:
+        # El hook corre también al compactar, con una suite quizá a medias.
+        contexto, ordenes = self._arrancar_postgres([], en_marcha="16")
+
+        self.assertEqual(ordenes, [])
+        self.assertIn("no el 17 de CI y producción", contexto)
 
     def _otro_checkout(self) -> Path:
         """Un segundo checkout, como el worktree desde el que trabaja la sesión."""

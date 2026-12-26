@@ -14,7 +14,7 @@ La salida es una distro Ubuntu de WSL2 con Postgres nativo. Dos scripts:
 
 | Script | Cuándo | Qué hace |
 |---|---|---|
-| [`scripts/dev/wsl_setup.sh`](../../scripts/dev/wsl_setup.sh) | Una vez, como root | Instala Postgres 16 (PGDG) con `pgvector`, `make`, `jq` y `uv`; crea el rol `tenderflow` |
+| [`scripts/dev/wsl_setup.sh`](../../scripts/dev/wsl_setup.sh) | Una vez, como root | Instala Postgres 17 (PGDG) con `pgvector`, `make`, `jq` y `uv`; crea el rol `tenderflow` |
 | [`scripts/dev/wsl_run.sh`](../../scripts/dev/wsl_run.sh) | Cada vez | Corre un comando del repo con el entorno del lockfile y una base de tests propia del checkout |
 
 ## Alta, una vez por máquina
@@ -25,8 +25,12 @@ Desde Git Bash, en la raíz del repo (o de cualquier worktree):
 MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -u root --cd "$(cygpath -w "$PWD")" -e bash scripts/dev/wsl_setup.sh
 ```
 
-Es idempotente. Postgres 16 y no el de la distro, por paridad con CI
-(`pgvector/pgvector:pg16`).
+Es idempotente. Postgres 17 y no el de la distro, por paridad con producción y CI
+(`pgvector/pgvector:pg17`).
+
+**Si la distro se preparó con Postgres 16**, hay que volver a lanzarlo una vez:
+instala la 17 en el puerto 5432 y deja la 16 parada en otro, con sus datos. Las
+bases de tests se crean solas.
 
 ## Uso
 
@@ -102,7 +106,7 @@ subconjunto de 82 tests, 97 s antes y 124 s después), así que no se dejó pues
   `inspect.getsource` leen el fichero nuevo con los números de línea del módulo
   ya importado.
 - **Postgres tras reiniciar la distro.** Lo arranca systemd. Si `wsl_run.sh`
-  dice que no responde: `sudo pg_ctlcluster 16 main start`.
+  dice que no responde: `sudo pg_ctlcluster 17 main start`.
 - **El frontend no pasa por aquí.** `web/` sigue con el Node del host
   (`npm ci`, `npx next build`).
 
@@ -112,5 +116,5 @@ subconjunto de 82 tests, 97 s antes y 124 s después), así que no se dejó pues
   Postgres lo provisiona `.claude/hooks/session_start_pg.py`.
 - `.devcontainer/` sigue valiendo para Codespaces.
 - La receta anterior —un contenedor `python:3.13-slim` con `socat` hacia un
-  `pgvector/pgvector:pg16`— queda como alternativa donde Docker Desktop sea
+  `pgvector/pgvector:pg17`— queda como alternativa donde Docker Desktop sea
   fiable; en esta máquina no lo es.

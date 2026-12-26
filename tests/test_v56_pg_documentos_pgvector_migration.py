@@ -4,7 +4,7 @@ No requiere una BD Postgres real: mockea ``op.get_bind()``/``op.execute()`` para
 verificar el guard de dialecto y qué SQL se ejecuta en cada rama, mismo patrón
 que ``test_v52_rls_lockdown_migration.py``. La aplicación real de este SQL
 contra Postgres se valida en CI (job ``schema-migrations-postgres``, imagen
-``pgvector/pgvector:pg16``).
+``pgvector/pgvector``).
 
 El equivalente SQLite (``db/schema.py::documentos``/``documento_chunks``) se
 valida por separado en ``test_documentos_schema_sqlite.py`` (contra ``tmp_db``).

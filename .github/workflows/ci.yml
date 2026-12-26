@@ -45,7 +45,7 @@ jobs:
     # porque v56 hace `CREATE EXTENSION vector`.
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: tenderflow
           POSTGRES_PASSWORD: tenderflow  # pragma: allowlist secret -- contenedor efímero de CI, no es un secreto real
@@ -158,7 +158,7 @@ jobs:
     # porque la migración v56 hace `CREATE EXTENSION vector`.
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: tenderflow
           POSTGRES_PASSWORD: tenderflow  # pragma: allowlist secret -- contenedor efímero de CI, no es un secreto real
@@ -397,7 +397,7 @@ jobs:
         parte: [1, 2]
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: tenderflow
           POSTGRES_PASSWORD: tenderflow  # pragma: allowlist secret -- contenedor efímero de CI, no es un secreto real
@@ -471,12 +471,12 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        # pgvector/pgvector:pg16 en vez de postgres:16 desnudo: v56 corre
+        # pgvector/pgvector:pg17 en vez de postgres:17 desnudo: v56 corre
         # `CREATE EXTENSION IF NOT EXISTS vector` (plan Pliegos+RAG, F5) --
         # la extensión pgvector requiere los binarios compilados, ausentes en
         # la imagen oficial de Postgres. Imagen mantenida por el proyecto
-        # pgvector, basada en postgres:16 + la extensión precompilada.
-        image: pgvector/pgvector:pg16
+        # pgvector, basada en postgres:17 + la extensión precompilada.
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: tenderflow
           POSTGRES_PASSWORD: tenderflow  # pragma: allowlist secret -- contenedor efímero local, no es un secreto real
@@ -1028,7 +1028,7 @@ jobs:
         parte: [1, 2]
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: tenderflow
           POSTGRES_PASSWORD: tenderflow  # pragma: allowlist secret -- contenedor efímero de CI, no es un secreto real

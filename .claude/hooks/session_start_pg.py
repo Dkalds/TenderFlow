@@ -15,9 +15,12 @@ para instalar pgvector, el hook informa y se aparta. Nunca rompe el arranque
 de la sesión — una sesión sin BD sigue siendo una sesión de trabajo válida,
 solo que con los tests declarados como no ejecutados (AGENTS.md §4).
 
-No instala el servidor: las imágenes de sesión remota ya traen
-``postgresql-16``. Solo instala ``postgresql-16-pgvector`` si falta, porque
-sin la extensión ``vector`` la migración v56 revienta y con ella la suite.
+La mayor es la de producción y CI (``PG_MAJOR``). Las imágenes de sesión remota
+traen la 16, así que instala la otra desde PGDG con su pgvector (sin la
+extensión ``vector`` la migración v56 revienta) y le da el puerto 5432: ahí
+apuntan ``TEST_DATABASE_URL`` y el ``pg_dump`` que lanza la suite, que se niega
+a volcar un servidor más nuevo que él. Un cluster que ya está en marcha no se
+toca: puede haber una suite usándolo.
 """
 
 import json
@@ -27,6 +30,10 @@ import shutil
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+# La de producción (Supabase), CI y docker-compose.yml.
+PG_MAJOR = "17"
+PGDG = "/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh"
 
 # Debe coincidir con el ejemplo del error de tests/conftest.py.
 DB_USER = "tenderflow"
@@ -49,9 +56,10 @@ def run(cmd: list[str], timeout: float = 300, **kwargs: object) -> subprocess.Co
 
 
 # Claude Code cancela un hook `command` sin `timeout` a los 600 s y descarta su
-# salida. Tres llamadas a apt con este plazo caben de sobra, y el hook llega a
-# escribir `TEST_DATABASE_URL` aunque un mirror no conteste.
-PLAZO_APT_S = 120
+# salida. Las dos llamadas a la red (unos 12 s entre las dos) caben con este
+# plazo, y el hook llega a escribir `TEST_DATABASE_URL` aunque un mirror no
+# conteste.
+PLAZO_APT_S = 200
 
 
 def psql_as_superuser(sql: str) -> subprocess.CompletedProcess[str]:
@@ -67,6 +75,28 @@ def cluster_is_up() -> bool:
     return shutil.which("pg_isready") is not None and run(["pg_isready", "-q"]).returncode == 0
 
 
+def installed_majors() -> list[str]:
+    """Las mayores con cluster ``main``, de ``pg_lsclusters``."""
+    filas = [ln.split() for ln in run(["pg_lsclusters", "-h"]).stdout.splitlines()]
+    return [f[0] for f in filas if len(f) > 1 and f[1] == "main"]
+
+
+def install_server(notes: list[str]) -> None:
+    """Instala ``PG_MAJOR`` y su pgvector desde PGDG, que Ubuntu no publica."""
+    paquetes = [f"postgresql-{PG_MAJOR}", f"postgresql-{PG_MAJOR}-pgvector"]
+    try:
+        # El script viaja en `postgresql-common`, da de alta el repositorio y
+        # hace el `apt-get update`.
+        listo = (
+            run([PGDG, "-y"], PLAZO_APT_S).returncode == 0
+            and run(["apt-get", "install", "-y", *paquetes], PLAZO_APT_S).returncode == 0
+        )
+    except (OSError, subprocess.SubprocessError):
+        listo = False
+    if not listo:
+        notes.append(f"no se pudo instalar {' ni '.join(paquetes)} (¿sin red?)")
+
+
 def start_cluster(notes: list[str]) -> bool:
     """Arranca el cluster local. True si quedó operativo."""
     if cluster_is_up():
@@ -74,9 +104,16 @@ def start_cluster(notes: list[str]) -> bool:
     if shutil.which("pg_ctlcluster") is None:
         notes.append("no hay pg_ctlcluster: sin Postgres local que arrancar")
         return False
-    result = run(["pg_ctlcluster", "16", "main", "start"])
+    if PG_MAJOR not in installed_majors():
+        install_server(notes)
+    majors = installed_majors()
+    major = PG_MAJOR if PG_MAJOR in majors else max(majors, default=PG_MAJOR)
+    # El instalador da a cada cluster nuevo el primer puerto libre: 5433.
+    for otra in majors:
+        run(["pg_conftool", otra, "main", "set", "port", "5432" if otra == major else "5433"])
+    result = run(["pg_ctlcluster", major, "main", "start"])
     if not cluster_is_up():
-        notes.append(f"el cluster 16/main no arrancó: {result.stderr.strip()[:200]}")
+        notes.append(f"el cluster {major}/main no arrancó: {result.stderr.strip()[:200]}")
         return False
     return True
 
@@ -96,30 +133,11 @@ def ensure_role_and_db(notes: list[str]) -> bool:
 
 
 def ensure_extensions(notes: list[str]) -> None:
-    """Habilita pg_trgm y vector; instala pgvector por apt si falta.
+    """Habilita pg_trgm y vector.
 
     ``_materialize_schema_ddl`` filtra los ``CREATE EXTENSION`` del dump a
     propósito, así que las extensiones tienen que existir ya en la base.
     """
-    share = pathlib.Path("/usr/share/postgresql/16/extension/vector.control")
-    if not share.exists() and shutil.which("apt-get") is not None:
-        instalar = ["apt-get", "install", "-y", "postgresql-16-pgvector"]
-        try:
-            instalado = run(instalar, PLAZO_APT_S).returncode == 0
-            if not instalado:
-                # Una imagen recién arrancada trae los índices de apt vacíos y el
-                # paquete «no existe» hasta el primer update (visto el 2026-11-12).
-                run(["apt-get", "update"], PLAZO_APT_S)
-                instalado = run(instalar, PLAZO_APT_S).returncode == 0
-        except subprocess.SubprocessError:
-            # apt colgado contra un mirror: se sigue sin la extensión, pero con
-            # el resto del arranque (pg_trgm y TEST_DATABASE_URL en `.env`).
-            instalado = False
-        if not instalado:
-            notes.append(
-                "no se pudo instalar postgresql-16-pgvector (¿sin red?): "
-                "la migración v56 fallará y con ella la suite"
-            )
     env = {**os.environ, "PGPASSWORD": DB_PASSWORD}
     for ext in REQUIRED_EXTENSIONS:
         created = run(
@@ -137,7 +155,10 @@ def ensure_extensions(notes: list[str]) -> None:
             env=env,
         )
         if created.returncode != 0:
-            notes.append(f"no se pudo crear la extensión {ext}: {created.stderr.strip()[:160]}")
+            notes.append(
+                f"no se pudo crear la extensión {ext}, y sin ella fallan las migraciones "
+                f"y con ellas la suite: {created.stderr.strip()[:160]}"
+            )
 
 
 def persist_test_url() -> None:
@@ -176,6 +197,9 @@ def main() -> None:
         )
         return
     ensure_extensions(notes)
+    version = psql_as_superuser("SHOW server_version").stdout.strip()
+    if version.split(".")[0] != PG_MAJOR:
+        notes.append(f"el servidor es Postgres {version}, no el {PG_MAJOR} de CI y producción")
     persist_test_url()
     message = (
         f"Postgres de tests listo ({TEST_URL}); TEST_DATABASE_URL escrita en .env. "
