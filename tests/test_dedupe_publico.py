@@ -943,3 +943,32 @@ def test_que_marca_tapa_a_una_licitacion(
     from services.dedupe import _tapa_a_una_licitacion
 
     assert _tapa_a_una_licitacion(canonica, duplicada) is tapa
+
+
+_CERRADA = {"estado": "RES", "fuente": "placsp", "fecha_publicacion": "2026-11-10"}
+_VIVA = {"estado": "PUB", "fuente": "placsp", "fecha_publicacion": "2026-11-26"}
+
+
+@pytest.mark.parametrize(
+    ("canonica", "duplicada", "relanza"),
+    [
+        (_CERRADA, _VIVA, True),
+        ({**_CERRADA, "estado": "ANUL"}, _VIVA, True),
+        # La canónica sigue abierta: es una reemisión, no un relanzamiento.
+        ({**_CERRADA, "estado": "PUB"}, _VIVA, False),
+        # La duplicada también está cerrada.
+        (_CERRADA, {**_VIVA, "estado": "ADJ"}, False),
+        # Publicada antes o el mismo día: copia de otra fuente con el estado atrasado.
+        (_CERRADA, {**_VIVA, "fecha_publicacion": "2026-11-10"}, False),
+        # Sin fecha en la canónica no hay orden que comparar.
+        ({**_CERRADA, "fecha_publicacion": None}, _VIVA, False),
+        # TED deja el estado en PUB aunque el contrato esté adjudicado.
+        (_CERRADA, {**_VIVA, "fuente": "ted"}, False),
+    ],
+)
+def test_que_marca_esconde_un_relanzamiento_tras_la_cerrada(
+    canonica: dict[str, Any], duplicada: dict[str, Any], relanza: bool
+) -> None:
+    from services.dedupe import _relanza_una_cerrada
+
+    assert _relanza_una_cerrada(canonica, duplicada) is relanza
