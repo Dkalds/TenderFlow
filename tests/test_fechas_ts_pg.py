@@ -63,6 +63,17 @@ def test_las_gemelas_coinciden_en_cada_formato_de_produccion(db: Any) -> None:
             assert fila[0] == a_timestamptz(texto), texto
 
 
+def test_la_gemela_sql_no_falla_en_un_plan_paralelo(db: Any) -> None:
+    """Antes de Postgres 17 su bloque EXCEPTION fallaba dentro de un worker."""
+    from db.database import connect
+
+    with connect() as c:
+        c.execute("SET LOCAL debug_parallel_query = on")
+        fila = c.execute("SELECT nucleo_iso_a_timestamptz(%s)", ["2026-02-30"]).fetchone()
+
+    assert fila[0] is None
+
+
 def test_el_upsert_escribe_las_sombras_de_licitaciones(db: Any) -> None:
     from db.database import connect
     from db.upsert import upsert_licitaciones_with_history
