@@ -31,6 +31,10 @@ from scheduler.pipeline_runs import (
 PASOS_ADVISORY = {
     # La duda que no se decide sigue en la cola para la pasada siguiente.
     "empresas_dudosas_resolve",
+    # Etiqueta una muestra de evaluación y mantiene términos del diccionario: si
+    # fallan, la promoción y el diccionario se quedan como estaban.
+    "llm_consenso",
+    "tecnologias_auto",
     "organos_resolve",
     # Las tres colas de datos dudosos: lo que una pasada no decide sigue en su
     # cola y lo recoge la siguiente.

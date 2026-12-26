@@ -9,7 +9,9 @@ aparte en «CPV 48/72 sin keyword».
 Qué hace
 --------
 1. Carga el golden (``tests/fixtures/golden_ti.jsonl``) y lo parte por su
-   ``split``. Sin holdout no hay nada que decidir: lo dice y sale.
+   ``split``. Sin holdout no hay nada que decidir: lo dice y sale. Si el holdout
+   humano no llega al mínimo, lo completa con las etiquetas de consenso LLM,
+   solo mientras reproduzcan las humanas (``services.consenso_llm``).
 2. Mide el acuerdo del LLM con el golden (spec §3.5,
    ``services.ml.acuerdo_llm``). Solo si es APTO entran sus etiquetas.
 3. Lee las filas etiquetadas de la población puntuada (solo lectura,
@@ -73,10 +75,16 @@ def ejecutar(
     n_bootstrap: int,
     tiene_keyword: Callable[[str | None, str | None], bool] = tiene_keyword_por_reglas,
     min_df: int = 2,
+    consenso: Sequence[Any] = (),  # EjemploGoldenTi, vacío si no está calibrado
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Todo lo que no es E/S. Devuelve ``(informe, modelos)``."""
+    """Todo lo que no es E/S. Devuelve ``(informe, modelos)``.
+
+    ``consenso`` completa un holdout humano que no llega al mínimo; nunca lo
+    sustituye, y el elegido tampoco puede perder en la parte humana.
+    """
     from services.ml.acuerdo_llm import medir_acuerdo
     from services.ml.nivel1 import comparar_candidatos, dataset_entrenamiento, fila_desde_golden
+    from services.ml.nivel1_eval import MIN_HOLDOUT, evaluar_nivel1
 
     tune = [
         fila_desde_golden(e, tiene_keyword=tiene_keyword(e.titulo, e.cpv))
@@ -89,10 +97,23 @@ def ejecutar(
         if e.split == "holdout"
     ]
     acuerdo = medir_acuerdo(list(golden), dict(respuestas_llm))
-    entrenamiento, resumen = dataset_entrenamiento(filas, golden, usar_llm=acuerdo.apto)
+    if len(holdout) >= MIN_HOLDOUT:
+        consenso = ()
+    de_consenso = [
+        fila_desde_golden(e, tiene_keyword=tiene_keyword(e.titulo, e.cpv)) for e in consenso
+    ]
+    # Lo que evalúa no entrena, lo etiquetara quien lo etiquetara.
+    entrenamiento, resumen = dataset_entrenamiento(
+        filas, [*golden, *consenso], usar_llm=acuerdo.apto
+    )
 
     informe: dict[str, Any] = {
-        "golden": {"n": len(golden), "tune": len(tune), "holdout": len(holdout)},
+        "golden": {
+            "n": len(golden),
+            "tune": len(tune),
+            "holdout": len(holdout),
+            "holdout_llm_consenso": len(de_consenso),
+        },
         "acuerdo_llm": {
             "n_comparables": acuerdo.n_comparables,
             "acuerdo_es_ti": acuerdo.acuerdo_es_ti,
@@ -106,17 +127,45 @@ def ejecutar(
         return informe, {}
 
     resultado = comparar_candidatos(
-        entrenamiento, tune, holdout, candidatos=candidatos, n_bootstrap=n_bootstrap, min_df=min_df
+        entrenamiento,
+        tune,
+        [*holdout, *de_consenso],
+        candidatos=candidatos,
+        n_bootstrap=n_bootstrap,
+        min_df=min_df,
     )
     informe["evaluacion"] = resultado.informe.as_dict()
     informe["modelos"] = {n: m.metadata for n, m in resultado.modelos.items()}
-    informe["veredicto"] = "APTO" if resultado.informe.apto else "NO APTO"
+    apto = resultado.informe.apto
+    if de_consenso:
+        humana = evaluar_nivel1(
+            [f.caso for f in holdout],
+            {n: m.predict_proba(holdout) for n, m in resultado.modelos.items()},
+            resultado.informe.bandas,
+            n_bootstrap=n_bootstrap,
+        )
+        informe["evaluacion_humana"] = humana.as_dict()
+        ganador = resultado.informe.ganador
+        pierde = [
+            baseline
+            for baseline, dif in humana.sobre_baselines.get(ganador or "", {}).items()
+            if dif.valor < 0
+        ]
+        if pierde:
+            apto = False
+            informe["regresion_humana"] = (
+                f"{ganador} pierde contra {', '.join(pierde)} en el holdout humano"
+            )
+    informe["veredicto"] = "APTO" if apto else "NO APTO"
     return informe, dict(resultado.modelos)
 
 
 def _imprimir(informe: Mapping[str, Any]) -> None:
     golden = informe["golden"]
-    print(f"Golden: n={golden['n']} · tune={golden['tune']} · holdout={golden['holdout']}")
+    print(
+        f"Golden: n={golden['n']} · tune={golden['tune']} · holdout={golden['holdout']} "
+        f"(+{golden['holdout_llm_consenso']} de consenso LLM)"
+    )
     acuerdo = informe["acuerdo_llm"]
     print(
         f"Acuerdo LLM: comparables={acuerdo['n_comparables']} "
@@ -140,6 +189,8 @@ def _imprimir(informe: Mapping[str, Any]) -> None:
         print(f"Elección: {evaluacion['eleccion']}")
         for motivo in evaluacion["motivos"]:
             print(f"  - {motivo}")
+    if informe.get("regresion_humana"):
+        print(f"  - {informe['regresion_humana']}")
     print(f"Veredicto: {informe['veredicto']}")
 
 
@@ -170,6 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     from db.database import init_db
     from db.repositories.ml_dataset import filas_etiquetadas_nivel1
     from db.repositories.tecnologia_pliego import TecnologiaPliegoRepository
+    from services.consenso_llm import holdout_es_ti
     from services.ml.acuerdo_llm import RespuestaLlm
     from services.ml.golden_ti import cargar_golden_ti
 
@@ -181,10 +233,15 @@ def main(argv: list[str] | None = None) -> int:
         for id_, v in vigentes.items()
     }
     filas = filas_etiquetadas_nivel1() if golden else []
+    consenso, calibracion = holdout_es_ti()
+    if not calibracion.apta:
+        print(f"El consenso LLM no completa el holdout: {'; '.join(calibracion.motivos)}")
+    ids_golden = {e.id_externo for e in golden}
     informe, modelos = ejecutar(
         golden,
         filas,
         respuestas,
+        consenso=[e for e in consenso if e.id_externo not in ids_golden],
         candidatos=tuple(args.solo or ORDEN_SIMPLICIDAD),
         n_bootstrap=args.bootstrap,
     )

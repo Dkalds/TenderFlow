@@ -58,6 +58,20 @@ class LlmSettings(BaseSettings):
     # el objetivo es vaciar la cola de lo evidente, no de lo dudoso.
     LLM_TECH_FEEDBACK_MIN_CONF: float = 0.90
 
+    # ── Consenso de dos lecturas LLM (services/consenso_llm.py) ─────────────
+    # Etiqueta la muestra de evaluación y lo que ya etiquetó una persona. Son
+    # ~500 anuncios una sola vez (dos llamadas cada uno): al vaciarse la cola el
+    # paso diario solo recalcula la calibración. Sin clave de proveedor no lee.
+    LLM_CONSENSO_ENABLED: bool = True
+    LLM_CONSENSO_LOTE: int = 60
+    # Por encima de los 60 s habituales de un paso del cierre: cada anuncio son
+    # dos llamadas de varios segundos, y con 60 s la muestra tardaría un mes.
+    LLM_CONSENSO_BUDGET_S: int = 240
+
+    # Términos del diccionario que se añaden y retiran solos a partir de lo que
+    # el etiquetado LLM ya leyó (services/tecnologias_auto.py). No llama al LLM.
+    TECNOLOGIAS_AUTO_ENABLED: bool = True
+
     # ── LLM: presupuesto de gasto + timeout (RFC llm-dependencia-gestionada) ──
     # Tope de gasto del proveedor LLM por ventana (USD). <= 0 desactiva el límite.
     LLM_BUDGET_USD_DAILY: float = 5.0

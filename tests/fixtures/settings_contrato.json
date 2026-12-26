@@ -680,6 +680,30 @@
       "tipo": "<class 'float'>",
       "validation_alias": "None"
     },
+    "LLM_CONSENSO_BUDGET_S": {
+      "alias": "None",
+      "default": "240",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "LLM_CONSENSO_ENABLED": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
+    "LLM_CONSENSO_LOTE": {
+      "alias": "None",
+      "default": "60",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "LLM_GUION_MAX_TOKENS": {
       "alias": "None",
       "default": "2500",
@@ -1694,6 +1718,14 @@
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "TECNOLOGIAS_AUTO_ENABLED": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
       "validation_alias": "None"
     },
     "TOTP_ENCRYPTION_KEY": {

@@ -63,6 +63,7 @@ from scraper.filters import matches_technology
 from scraper.puerta_tecnologica import tiene_cpv_ti
 from scraper.resilience import pedir_con_reintentos
 from services.dedupe import DedupeResult, ReferenciaCruzada, id_evl_de_url
+from services.tecnologias_diccionario import sin_automaticos
 from shared.geo import nuts_to_ccaa
 from shared.sistema_contratacion import SistemaContratacion
 
@@ -668,6 +669,8 @@ def _etiquetas_tecnologia(
 ) -> tuple[str | None, str | None]:
     """``(raw_keywords, tecnologia)`` con señal firme sobre título y descripción."""
     _, tech_matches = matches_technology(titulo, descripcion)
+    # Los términos añadidos solos se midieron en títulos, no en descripciones.
+    tech_matches = sin_automaticos(tech_matches)
     tech_matches = etiquetas_con_senal_firme(tech_matches, cpv_ti=tiene_cpv_ti(cpvs))
     tecnologias = sorted(tech_matches)
     keywords = sorted({kw for kws in tech_matches.values() for kw in kws})
