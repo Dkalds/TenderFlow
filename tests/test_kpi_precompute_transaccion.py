@@ -137,7 +137,7 @@ def test_otra_conexion_sigue_viendo_el_snapshot_anterior_durante_el_insert(tmp_d
     despues = get_all_latest()
     assert "anterior_a" not in despues
     assert "anterior_b" not in despues
-    assert "total_licitaciones" in despues
+    assert "ov_total_activas" in despues
 
 
 def test_si_postgres_rechaza_el_insert_queda_el_snapshot_anterior(tmp_db, monkeypatch):

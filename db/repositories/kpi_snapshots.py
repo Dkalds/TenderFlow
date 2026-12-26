@@ -14,12 +14,7 @@ pocas filas. El desfase máximo es el que ya tenían los datos.
 Sobre la tabla que se reutiliza: ``kpi_snapshots`` (v51) ya existía con este
 propósito exacto y con reemplazo atómico —``DELETE`` e ``INSERT`` en la misma
 transacción, la de ``db.kpi_precompute.compute_and_persist_snapshots``—, así
-que esto no añade esquema. Las métricas ``ov_*`` conviven con las que calcula
-``db.kpi_precompute.compute_all_kpis``, pero **no son las mismas y no deben
-mezclarse**: las de allí (``total_licitaciones``, ``importe_total``…) filtran
-por el universo tecnológico en su forma ancha
-(``db.sql_fragments.universo_tecnologico_sql``) y el overview sin filtros
-agrega sin filtro de universo. Por eso se recalculan aquí llamando a
+que esto no añade esquema. Las métricas ``ov_*`` se calculan llamando a
 ``AggregateRepository``, que es literalmente el mismo código que sirve el
 camino en vivo — la paridad no depende de mantener dos SQL parecidos
 sincronizados a mano.

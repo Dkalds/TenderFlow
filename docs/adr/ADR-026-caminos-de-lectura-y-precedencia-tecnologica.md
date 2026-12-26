@@ -196,8 +196,8 @@ DOUE que el listado aún mostraba. Desde entonces la exclusión la emite siempre
 mano), y `build_licitaciones_where` la emite **solo con `presentacion=True`**,
 que es como la piden las superficies que encabezan o abren una lista: el
 overview y sus tarjetas, el Resumen, el calendario de vencimientos y el Radar
-(que hasta entonces la añadía a mano). El universo del snapshot de KPIs
-(`db/kpi_precompute.py`) y `count_total_activas` siguen la misma regla, de modo
+(que hasta entonces la añadía a mano). El snapshot de KPIs
+(`db/repositories/kpi_snapshots.py`) y `count_total_activas` siguen la misma regla, de modo
 que lista, KPIs, Radar y snapshot cuentan lo mismo. Las agregaciones de Mercado
 —tendencias, geografía, órganos, tecnologías, CPV, forecast, tipos— y sus
 drill-downs llaman al constructor sin el flag y siguen contando sobre el ámbito

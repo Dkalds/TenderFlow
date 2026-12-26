@@ -345,7 +345,7 @@ class TestE2EKpiPrecompute:
 
         # Verificar snapshot
         data = get_all_latest()
-        assert data.get("total_licitaciones") == 3
+        assert data["ov_kpis"]["total"] == 3
         assert "_computed_at" in data
 
     def test_kpi_precompute_empty_db(self, tmp_db):

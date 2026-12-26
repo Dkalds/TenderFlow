@@ -14,9 +14,9 @@ Uso:
 
 Dónde está el SQL
 -----------------
-En :mod:`db.kpi_precompute` (ADR-022): las consultas de métricas, el reemplazo
-del snapshot, sus lecturas y las consultas materializadas, junto con la decisión
-del 2026-09-03 sobre **qué universo miden** estos KPIs. Este módulo se queda con
+En :mod:`db.kpi_precompute` (ADR-022): el reemplazo del snapshot, su lectura y
+las consultas materializadas, junto con la decisión del 2026-09-03 sobre **qué
+universo mide** el Parquet. Este módulo se queda con
 la orquestación —cronometrar, elegir motor para el Parquet, escribir los
 ficheros y loguear— y no abre conexiones. Los logs salen de aquí y no de ``db/``
 para que sigan firmados por el logger ``scheduler.kpi_precompute``.
