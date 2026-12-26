@@ -6,18 +6,19 @@ Create Date: 2026-12-26
 
 Por qué
 -------
-La ingesta borra y reinserta las adjudicaciones de cada expediente que el ATOM
-reenvía, así que la tabla se mueve mucho más de lo que crece: en producción,
-medido el 2026-12-26, 1,98 millones de borrados y 0,92 de actualizaciones para
-135.039 filas vivas. Con el umbral por defecto (20 %) acumula unas 27.000 filas
-muertas antes de limpiarse: ese día llevaba 22.736 y siete días sin pasar.
+La ingesta borra y reinserta las adjudicaciones de cada expediente que la fuente
+reenvía. Con el umbral por defecto (20 %) la tabla acumula unas 27.000 filas
+muertas antes de limpiarse: en producción, medido el 2026-12-26, llevaba 22.736
+para 135.039 vivas y siete días sin pasar.
 
 Mientras tanto el mapa de visibilidad está a medias (6.226 de 8.915 páginas) y
 los *Index Only Scan* leen también la tabla: 1.545 visitas al heap para 3.492
-filas en el cruce con ``licitaciones``. Al 2 % limpia cada ~2.700 filas muertas.
+filas en el cruce con ``licitaciones``. Al 2 % limpia cada ~2.750 filas muertas,
+que a ese ritmo es alrededor de una vez al día.
 
-Basta el umbral de filas muertas: se borra más de lo que se inserta, así que el
-de inserciones, que ``v144`` también baja, casi nunca llegaría antes.
+El umbral de inserciones, que ``v144`` también baja, se queda por defecto: aquí
+el de filas muertas (~2.750) salta mucho antes que el de insertadas (~28.000).
+Una carga que solo inserte expedientes nuevos no lo adelanta.
 
 Qué no hace
 -----------
