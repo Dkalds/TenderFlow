@@ -45,11 +45,19 @@ def db(tmp_db):
 
 @pytest.fixture()
 def alertas(monkeypatch) -> list[str]:
+    """Títulos de los avisos que pasarían el filtro de nivel de producción."""
+    from observability import alerts
+
     titulos: list[str] = []
-    monkeypatch.setattr(
-        "observability.alerts.notify",
-        lambda level, title, body="", **kw: titulos.append(title) or "enviada",
-    )
+
+    def notify(level: str, title: str, body: str = "", **_kw: object) -> str:
+        if alerts._LEVEL_NAMES[level] < alerts._min_level():
+            return "suprimida_nivel"
+        titulos.append(title)
+        return "enviada"
+
+    monkeypatch.setattr(settings, "ALERT_MIN_LEVEL", "warn")
+    monkeypatch.setattr(alerts, "notify", notify)
     return titulos
 
 
@@ -250,17 +258,95 @@ def test_vuelve_a_la_anterior_y_no_oscila(db, release, cargables, alertas):
 def test_sin_anterior_que_valga_se_sirve_el_baseline(db, release, cargables, alertas, caso):
     _registrar(release, BAJA, publicada=caso == "gana el baseline")
     _registrar(release, BAJA, activa=True)
-    comparacion = (
-        [_comparacion(0, 0.12, 0.08), _comparacion(1, 0.12, 0.13)]
-        if caso == "gana el baseline"
-        else [_comparacion(1, 0.12, 0.08)]
-    )
-    anotar_vigilancia(BAJA, 2, _medida(*comparacion))
+    v1 = 0.13 if caso == "gana el baseline" else 0.08
+    anotar_vigilancia(BAJA, 2, _medida(_comparacion(0, 0.12, 0.09), _comparacion(1, 0.12, v1)))
 
     assert "se sirve el baseline" in str(revisar_modelos()["baja_model"])
     assert _activa() is None
     revisar_modelos()
     assert _activa() is None, "la v1 es anterior a una retirada: no se reactiva sola"
+
+
+def test_con_github_caido_no_se_cambia_la_activa_por_un_baseline_peor(
+    db, release, cargables, alertas
+):
+    _registrar(release, BAJA)
+    _registrar(release, BAJA, activa=True)
+    anotar_vigilancia(BAJA, 2, _medida(_comparacion(0, 0.12, 0.30), _comparacion(1, 0.12, 0.08)))
+    publicados = dict(release)
+
+    release.clear()  # la API de Releases no responde
+    assert "se reintenta" in str(revisar_modelos()["baja_model"])
+    assert _activa() == 2 and historial(list_versions(BAJA)[0]) == []
+
+    release.update(publicados)
+    revisar_modelos()
+    assert _activa() == 1
+
+
+def test_si_la_que_gana_no_se_puede_servir_no_se_cae_a_un_baseline_peor(
+    db, release, cargables, alertas
+):
+    _registrar(release, BAJA, publicada=False)
+    _registrar(release, BAJA, activa=True)
+    anotar_vigilancia(BAJA, 2, _medida(_comparacion(0, 0.12, 0.30), _comparacion(1, 0.12, 0.08)))
+
+    assert revisar_modelos()["baja_model"].startswith("avisada")
+    assert _activa() == 2 and alertas == ["baja_model v2 debería retirarse"]
+
+    # Que la activa tenga un problema no cierra el paso a una más nueva y mejor.
+    _registrar(release, BAJA, version_activa=2, mejora_sobre_activa=0.04)
+    revisar_modelos()
+    assert _activa() == 3
+
+
+def test_no_se_retira_porque_gane_una_version_a_la_que_no_se_puede_volver(
+    db, release, cargables, alertas
+):
+    """El histórico de retención no se limpia: guarda también la v1, retirada."""
+    _registrar(release, RETENCION, activa=True)
+    deactivate(RETENCION, por="auto:empeora")
+    _registrar(release, RETENCION, activa=True)
+    medida = _medida(_comparacion(0, 0.22, 0.60), _comparacion(1, 0.22, 0.01))
+    anotar_vigilancia(RETENCION, 2, medida)
+
+    assert revisar_modelos()["retencion_model"].startswith("sin_cambios")
+    assert _activa(RETENCION) == 2
+
+
+def test_no_retira_una_version_que_nadie_juzgo(db, release, cargables, alertas, monkeypatch):
+    """Alguien activa la v2 mientras la revisión decide sobre la v1."""
+    _registrar(release, BAJA, activa=True)
+    _registrar(release, BAJA, promocionable=False)
+    anotar_vigilancia(BAJA, 1, _medida(_comparacion(0, 0.12, 0.08)))
+    juzgar = vigilancia.fijada_a_mano
+
+    def juzgar_y_que_alguien_active(version):
+        fijada = juzgar(version)
+        activate_version(BAJA, 2)
+        return fijada
+
+    monkeypatch.setattr(vigilancia, "fijada_a_mano", juzgar_y_que_alguien_active)
+
+    assert "durante la revisión" in str(revisar_modelos()["baja_model"])
+    assert _activa() == 2 and alertas == []
+
+
+def test_no_activa_encima_de_un_cambio_hecho_entretanto(
+    db, release, cargables, alertas, monkeypatch
+):
+    _registrar(release, BAJA, activa=True)
+    _registrar(release, BAJA, version_activa=1, mejora_sobre_activa=0.04)
+
+    def cargar(_nombre: str, version: int) -> Path:
+        if version == 2:
+            deactivate(BAJA)
+        return Path("modelo.pkl")
+
+    monkeypatch.setattr(job, "cargar_version", cargar)
+
+    assert revisar_modelos()["baja_model"].startswith("sin_cambios")
+    assert _activa() is None and alertas == []
 
 
 @pytest.mark.parametrize(
@@ -296,6 +382,36 @@ def test_retira_la_que_aprendio_otra_etiqueta(db, release, cargables, alertas):
     assert _activa(RETENCION) is None
 
 
+def test_un_entrenamiento_anomalo_no_retira_para_siempre(db, release, cargables, alertas):
+    _registrar(release, RETENCION, activa=True, prevalencia=0.64, n_valid=800)
+    _registrar(release, RETENCION, promocionable=False, prevalencia=0.05, n_valid=60)
+    revisar_modelos()
+    assert _activa(RETENCION) == 1, "60 pares no bastan para juzgar a la activa"
+
+    _registrar(release, RETENCION, promocionable=False, prevalencia=0.30, n_valid=106)
+    revisar_modelos()
+    revisar_modelos()
+    assert _activa(RETENCION) is None
+
+    # El siguiente tampoco pasa su gate, pero desmiente al anterior.
+    _registrar(release, RETENCION, promocionable=False, prevalencia=0.62, n_valid=800)
+    revisar_modelos()
+    assert _activa(RETENCION) == 1
+
+
+def test_la_que_vuelve_a_poder_servirse_sustituye_a_la_anterior(db, release, cargables, alertas):
+    """Es la v8 de baja: al entrenar no se pudo comparar con la que servía."""
+    _registrar(release, BAJA)
+    _registrar(release, BAJA, activa=True, comparacion_activa="error: ModuleNotFoundError")
+    cargables[2] = job.ActivacionRechazada("layout de features distinto")
+    revisar_modelos()
+    assert _activa() == 1
+
+    cargables.clear()
+    revisar_modelos()
+    assert _activa() == 2
+
+
 def test_la_que_no_se_puede_servir_se_retira_y_vuelve_cuando_se_puede(
     db, release, cargables, alertas
 ):
@@ -328,10 +444,19 @@ def test_lo_que_una_persona_reactiva_no_se_vuelve_a_retirar(db, release, cargabl
     revisar_modelos()
     assert _activa() is None
 
-    activate_version(BAJA, 1, por="user:7")
-    assert revisar_modelos()["baja_model"].startswith("avisada: v1 reactivada a mano")
+    activate_version(BAJA, 1)
+    assert revisar_modelos()["baja_model"].startswith("avisada: v1 activada a mano")
     assert _activa() == 1
     assert alertas[-1] == "baja_model v1 debería retirarse"
+
+
+def test_lo_que_una_persona_activa_no_se_retira_ni_la_primera_vez(db, release, cargables, alertas):
+    _registrar(release, RETENCION, prevalencia=0.19, n_valid=800)
+    _registrar(release, RETENCION, promocionable=False, prevalencia=0.64, n_valid=106)
+    activate_version(RETENCION, 1)
+
+    assert revisar_modelos()["retencion_model"].startswith("avisada: v1 activada a mano")
+    assert _activa(RETENCION) == 1
 
 
 def test_lo_que_una_persona_retira_no_se_reactiva_solo(db, release, cargables, alertas):

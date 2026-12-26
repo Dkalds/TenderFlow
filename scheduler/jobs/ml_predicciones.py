@@ -944,6 +944,10 @@ class ArtefactoNoResuelto(ActivacionRechazada):
     """No se encontró el artefacto registrado. Puede ser un fallo de red."""
 
 
+class ActivaCambiada(ActivacionRechazada):
+    """La versión activa ya no es la que se juzgó: alguien la cambió entretanto."""
+
+
 def cargar_version(nombre: str, version: int) -> Path:
     """Comprueba que la versión se puede servir y devuelve su artefacto.
 
@@ -974,7 +978,13 @@ def cargar_version(nombre: str, version: int) -> Path:
 
 
 def activar_predictivo(
-    nombre: str, version: int, *, aplicar: bool, por: str = "manual", motivo: str = ""
+    nombre: str,
+    version: int,
+    *,
+    aplicar: bool,
+    por: str = "manual",
+    motivo: str = "",
+    esperada: int | None = None,
 ) -> dict[str, object]:
     """Comprueba que ``nombre`` v``version`` se puede servir y, con ``aplicar``, la activa.
 
@@ -996,8 +1006,9 @@ def activar_predictivo(
 
     La usan la operación manual y la revisión automática
     (``scheduler.jobs.ml_vigilancia``), que además decide **cuál** y firma con
-    ``por`` y ``motivo``. Sin ``aplicar`` solo comprueba. Lanza
-    :class:`ActivacionRechazada`.
+    ``por`` y ``motivo``, y pasa en ``esperada`` la versión activa que juzgó (0,
+    ninguna) para no pisar un cambio hecho entretanto. Sin ``aplicar`` solo
+    comprueba. Lanza :class:`ActivacionRechazada`.
     """
     from db.model_registry import activate_version, get_active, list_versions
     from scheduler.jobs.ml_training_run import verificar_publicacion
@@ -1014,7 +1025,7 @@ def activar_predictivo(
 
     publicado = verificar_publicacion(fila)
     if publicado.estado != "ok":
-        raise ActivacionRechazada(
+        raise ArtefactoNoResuelto(
             f"la Release no publica el artefacto de {nombre} v{version} ({publicado.estado}; "
             f"asset {publicado.asset}, registrado {publicado.registrado}, publicado "
             f"{publicado.publicado})"
@@ -1022,8 +1033,10 @@ def activar_predictivo(
     artefacto = cargar_version(nombre, version)
 
     anterior = get_active(nombre)
-    if aplicar and not activate_version(nombre, version, por=por, motivo=motivo or razon):
-        raise ActivacionRechazada(f"{nombre} v{version} desapareció del registro al activar")
+    if aplicar and not activate_version(
+        nombre, version, por=por, motivo=motivo or razon, esperada=esperada
+    ):
+        raise ActivaCambiada(f"el registro de {nombre} cambió mientras se activaba la v{version}")
     return {
         "modelo": nombre,
         "version": version,

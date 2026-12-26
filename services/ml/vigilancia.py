@@ -29,6 +29,7 @@ from db.model_registry import (
     anotar_vigilancia,
     get_active,
     historial,
+    list_versions,
 )
 from db.repositories.ml_dataset import ComparacionServida, MlDatasetRepository
 from db.repositories.predicciones import PrediccionesRepository
@@ -71,11 +72,15 @@ def objetivo_distinto(version: VersionModelo, ultima: VersionModelo) -> str | No
     dice con qué frecuencia pasa hoy lo que se predice. Si la de ``version`` está
     muy lejos, sus probabilidades son de otra cosa y ninguna métrica suya se
     compara con las nuevas. Solo la registra ``retencion_model``.
+
+    La última puede ser un entrenamiento anómalo: por eso no juzga con menos de
+    :data:`MIN_PARES`, y lo que retira esta regla vuelve si el entrenamiento
+    siguiente coincide con ello (:data:`REVERSIBLES`).
     """
     m, u = version["metrics"], ultima["metrics"]
     p, n = _numero(m.get("prevalencia")), _numero(m.get("n_valid"))
     q, n_ultima = _numero(u.get("prevalencia")), _numero(u.get("n_valid"))
-    if p is None or q is None or not n or not n_ultima:
+    if p is None or q is None or not n or not n_ultima or n_ultima < MIN_PARES:
         return None
     error = math.sqrt(p * (1 - p) / n + q * (1 - q) / n_ultima)
     if abs(p - q) <= max(DISTANCIA_OBJETIVO, ERRORES_ESTANDAR * error):
@@ -90,19 +95,25 @@ def objetivo_distinto(version: VersionModelo, ultima: VersionModelo) -> str | No
 
 #: Regla con la que se retira una versión que esta instalación no puede servir.
 NO_SERVIBLE = "auto:no_servible"
+#: Regla con la que se retira una versión que aprendió otra etiqueta.
+OBJETIVO_CAMBIADO = "auto:objetivo_cambiado"
+#: Retiradas que se deshacen solas cuando deja de cumplirse su motivo, porque
+#: ninguna dice que el modelo acierte menos. No poder servirse depende del
+#: código: con una migración pendiente, el scoring corre un commit anterior
+#: (ADR-041) que puede no conocer las features de la activa. El objetivo lo
+#: juzga un solo entrenamiento, que pudo ser el anómalo.
+REVERSIBLES = (NO_SERVIBLE, OBJETIVO_CAMBIADO)
+
+
+def _retirada_por(version: VersionModelo) -> str | None:
+    apuntes = historial(version)
+    return apuntes[-1]["por"] if apuntes and apuntes[-1]["accion"] == "retirada" else None
 
 
 def retirada(version: VersionModelo) -> bool:
-    """¿Se volvió atrás desde esta versión? No se reactiva sola.
-
-    Salvo si se retiró por no poder servirse: eso depende del código y no del
-    modelo. Con una migración pendiente, el scoring corre un commit anterior
-    (ADR-041) que puede no conocer las features de la activa.
-    """
-    apuntes = historial(version)
-    return (
-        bool(apuntes) and apuntes[-1]["accion"] == "retirada" and apuntes[-1]["por"] != NO_SERVIBLE
-    )
+    """¿Se volvió atrás desde esta versión para siempre? No se reactiva sola."""
+    por = _retirada_por(version)
+    return por is not None and por not in REVERSIBLES
 
 
 def candidata(versiones: Sequence[VersionModelo]) -> VersionModelo | None:
@@ -126,10 +137,13 @@ def motivo_para_no_activar(
 
     El gate ya la comparó con el baseline. Falta que no sea peor que lo que se
     sirve, y sin esa comparación **no** se activa: la v11 de baja se registró sin
-    ella porque no se pudo bajar el artefacto de la activa.
+    ella porque no se pudo bajar el artefacto de la activa. La que ya se servía y
+    se retiró por un motivo reversible no se vuelve a comparar.
     """
     if motivo := objetivo_distinto(version, ultima):
         return motivo
+    if _retirada_por(version) in REVERSIBLES:
+        return None
     metricas = version["metrics"]
     mejora = _numero(metricas.get("mejora_sobre_activa"))
     if mejora is not None and mejora < 0:
@@ -193,31 +207,36 @@ def version_anterior(versiones: Sequence[VersionModelo]) -> VersionModelo | None
 
 
 def fijada_a_mano(version: VersionModelo) -> bool:
-    """¿La reactivó una persona después de que la automatización la retirara?
-
-    Esa decisión manda: se avisa, no se vuelve a retirar.
-    """
+    """¿La activó una persona? Esa decisión manda: se avisa, no se retira."""
     apuntes = historial(version)
-    return (
-        bool(apuntes)
-        and not apuntes[-1]["por"].startswith("auto:")
-        and any(a["accion"] == "retirada" and a["por"].startswith("auto:") for a in apuntes)
-    )
+    return bool(apuntes) and not apuntes[-1]["por"].startswith("auto:")
 
 
-def mejor_alternativa(
-    comparaciones: Collection[ComparacionServida],
-) -> ComparacionServida | None:
-    """La alternativa que habría acertado claramente más que la activa, o ``None``."""
+def destinos(versiones: Sequence[VersionModelo]) -> set[int]:
+    """Lo único que se puede servir si se retira la activa: su anterior y el baseline."""
+    anterior = version_anterior(versiones)
+    return {BASELINE} if anterior is None else {BASELINE, anterior["version"]}
+
+
+def mejores_alternativas(
+    comparaciones: Collection[ComparacionServida], posibles: Collection[int]
+) -> list[ComparacionServida]:
+    """Las de ``posibles`` que habrían acertado claramente más que la activa.
+
+    La mejor, primero. Se filtra por ``posibles`` porque el histórico guarda
+    también versiones retiradas o de otro objetivo: que ganen no dice nada de
+    aquellas a las que sí se puede volver.
+    """
     claras = [
         c
         for c in comparaciones
-        if c["n"] >= MIN_PARES
+        if c["alternativa"] in posibles
+        and c["n"] >= MIN_PARES
         and (peor := c["perdida_activa"] - c["perdida_alternativa"])
         > ERRORES_ESTANDAR * c["error_estandar"]
         and peor > EMPEORAMIENTO_MINIMO * c["perdida_alternativa"]
     ]
-    return min(claras, key=lambda c: c["perdida_alternativa"], default=None)
+    return sorted(claras, key=lambda c: c["perdida_alternativa"])
 
 
 def medida_vigente(version: VersionModelo, *, hoy: date | None = None) -> list[ComparacionServida]:
@@ -239,8 +258,9 @@ def _guardar(
         nombre, version, {"en": date.today().isoformat(), "comparaciones": comparaciones}
     )
     log.info("ml_vigilancia_medida", modelo=nombre, version=version, comparaciones=comparaciones)
-    n = max((c["n"] for c in comparaciones), default=0)
-    peor = mejor_alternativa(comparaciones)
+    posibles = destinos(list_versions(nombre, limit=200))
+    n = max((c["n"] for c in comparaciones if c["alternativa"] in posibles), default=0)
+    peor = mejores_alternativas(comparaciones, posibles)
     return {
         "status": "sin_datos" if n < MIN_PARES else "warn" if peor else "ok",
         "version": version,

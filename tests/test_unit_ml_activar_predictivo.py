@@ -58,7 +58,7 @@ def entorno(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
     monkeypatch.setattr(registro, "list_versions", lambda _n: estado["versiones"])
     monkeypatch.setattr(registro, "get_active", lambda _n: {"version": 4})
 
-    def activar(nombre: str, version: int, *, por: str, motivo: str) -> bool:
+    def activar(nombre: str, version: int, *, por: str, motivo: str, esperada: int | None) -> bool:
         estado["activada"] = (nombre, version)
         estado["firma"] = (por, motivo)
         return True

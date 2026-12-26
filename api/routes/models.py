@@ -7,8 +7,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from api.routes.dual_auth import require_admin, require_any_auth
+from api.routes.dual_auth import id_del_actor, require_admin, require_any_auth
+from db.audit import log_event
 from db.model_registry import activate_version, get_active, list_versions
+from shared.audit_events import MODEL_ACTIVATED
 from shared.identity import Principal
 
 router = APIRouter(prefix="/models", tags=["models"])
@@ -81,10 +83,20 @@ def activate_model_version(
     Invalida la caché de proceso del clasificador: sin esto, el cambio de
     ``is_active`` quedaba solo en la BD y el proceso seguía sirviendo el modelo
     anterior hasta reiniciar, así que el rollback no surtía efecto.
+
+    En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
+    una versión las lee cualquier usuario por los dos GET de arriba.
     """
-    ok = activate_version(name, version, por=f"user:{ctx['user_id']}")
+    ok = activate_version(name, version)
     if not ok:
         raise HTTPException(status_code=404, detail=f"Versión {version} no existe para '{name}'")
+    log_event(
+        event_type=MODEL_ACTIVATED,
+        actor=str(ctx["user_id"]),
+        user_id=id_del_actor(ctx),
+        resource=f"model:{name}",
+        detail=f"version={version}",
+    )
 
     from api.model_cache import invalidate_classifier_cache
 

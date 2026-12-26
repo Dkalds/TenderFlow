@@ -217,7 +217,8 @@ class CambioDeEstado(TypedDict):
     #: ``activada``, ``sustituida`` (por una más nueva) o ``retirada`` (se volvió
     #: a una anterior, o al baseline).
     accion: str
-    #: ``manual``, ``user:<id>`` o ``auto:<regla>``.
+    #: ``manual`` o ``auto:<regla>``. Sin el id de la persona: las métricas las lee
+    #: cualquier usuario por la API. Quién fue está en ``audit_log``.
     por: str
     motivo: str
 
@@ -267,7 +268,23 @@ def _anotar_cambio(
     _guardar_metricas(c, name, version, {**metricas, "activaciones": [*previos, apunte]})
 
 
-def activate_version(name: str, version: int, *, por: str = "manual", motivo: str = "") -> bool:
+def _cambio_entretanto(
+    filas: list[tuple[int, int, dict[str, object]]], esperada: int | None
+) -> bool:
+    """¿La versión activa ya no es ``esperada``? (0, ninguna; ``None``, da igual)."""
+    return esperada is not None and [v for v, a, _ in filas if a] != (
+        [esperada] if esperada else []
+    )
+
+
+def activate_version(
+    name: str,
+    version: int,
+    *,
+    por: str = "manual",
+    motivo: str = "",
+    esperada: int | None = None,
+) -> bool:
     """Activa la versión ``version`` del modelo ``name`` (rollback / A/B switch).
 
     Anota ``por`` y ``motivo`` en la versión que entra y en la que sale
@@ -275,11 +292,14 @@ def activate_version(name: str, version: int, *, por: str = "manual", motivo: st
     anterior: lo que decide aquí una persona tampoco lo deshace la revisión
     automática (``scheduler.jobs.ml_vigilancia``).
 
+    Con ``esperada`` solo cambia algo si esa sigue siendo la versión activa
+    (0, ninguna): quien decidió mirando la activa no pisa un cambio posterior.
+
     Devuelve True si la versión existía y se activó.
     """
     with connect() as c:
         filas = _leer_para_anotar(c, name, version=version)
-        if version not in {v for v, _, _ in filas}:
+        if version not in {v for v, _, _ in filas} or _cambio_entretanto(filas, esperada):
             return False
         c.execute(
             "UPDATE model_versions SET is_active = "
@@ -303,7 +323,9 @@ def anotar_vigilancia(name: str, version: int, medida: Mapping[str, object]) -> 
                 _guardar_metricas(c, name, v, {**metricas, "vigilancia": medida})
 
 
-def deactivate(name: str, *, por: str = "manual", motivo: str = "") -> int:
+def deactivate(
+    name: str, *, por: str = "manual", motivo: str = "", esperada: int | None = None
+) -> int:
     """Deja el modelo ``name`` **sin** versión activa. Devuelve las filas tocadas.
 
     Sin versión activa cada consumidor cae a su alternativa documentada (el
@@ -312,10 +334,14 @@ def deactivate(name: str, *, por: str = "manual", motivo: str = "") -> int:
     tiene un artefacto que nadie pueda bajar y tampoco hay otra versión
     publicada a la que volver con :func:`activate_version`; ver
     ``docs/runbooks/model-rollback.md``. Las filas se conservan, y la que
-    estaba activa queda ``retirada`` (:func:`historial`).
+    estaba activa queda ``retirada`` (:func:`historial`). ``esperada``, como en
+    :func:`activate_version`.
     """
     with connect() as c:
-        for v, _, metricas in _leer_para_anotar(c, name):
+        filas = _leer_para_anotar(c, name)
+        if _cambio_entretanto(filas, esperada):
+            return 0
+        for v, _, metricas in filas:
             _anotar_cambio(c, name, v, metricas, accion="retirada", por=por, motivo=motivo)
         cur = c.execute(
             "UPDATE model_versions SET is_active = 0 WHERE name = %s AND is_active = 1",

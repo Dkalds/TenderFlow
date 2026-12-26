@@ -523,15 +523,23 @@ siguiente (menos de 24 h). Hay como mucho un cambio por modelo y revisión:
 | --- | --- | --- |
 | Activa la versión más nueva | Pasó su gate; se comparó con la activa y no es peor; la Release publica su sha256; carga con el código actual; es posterior a la activa y a toda versión retirada | `auto:gate_superado` |
 | Vuelve atrás: falla más | En ≥ 100 desenlaces reales, el baseline o la versión anterior habrían fallado menos: más de 3 errores estándar y más de un 5 % | `auto:empeora` |
-| Vuelve atrás: aprendió otra cosa | Su prevalencia de validación dista más de 0,20 (y de 3 errores estándar) de la última entrenada: la etiqueta cambió | `auto:objetivo_cambiado` |
+| Vuelve atrás: aprendió otra cosa | Su prevalencia de validación dista más de 0,20 (y de 3 errores estándar) de la última entrenada, que tiene ≥ 100 pares: la etiqueta cambió | `auto:objetivo_cambiado` |
 | Vuelve atrás: no se puede servir | Layout de features distinto, librerías incompatibles, o la Release se lee y no publica su artefacto | `auto:no_servible` |
 
 - **A dónde vuelve.** A la versión anterior que pasó su gate y está publicada; si
-  no hay, al baseline. Si la que ganó la comparación es el baseline, al baseline.
-- **No oscila.** Una versión retirada no se reactiva sola (salvo la que no se
-  podía servir, cuando vuelve a poderse): de ahí se sale con una entrenada después.
-- **Manda la persona.** Lo que alguien retira a mano no se reactiva solo. Si
-  alguien reactiva una versión que la automatización retiró, esta ya solo avisa.
+  no hay, al baseline. Cuando la retira por fallar más, solo a la que ganó la
+  comparación: si esa no se puede servir y el baseline falla más que la activa,
+  sigue la activa y avisa.
+- **Con GitHub caído no cambia nada.** Si no puede comprobar la versión a la que
+  volvería, avisa y lo reintenta en la pasada siguiente.
+- **No oscila.** Una versión retirada por fallar más no se reactiva sola: de ahí se
+  sale con una entrenada después. Las otras dos retiradas sí se deshacen, sin
+  volver a compararla: la que no se podía servir, cuando se puede; la que aprendió
+  otra cosa, si el entrenamiento siguiente vuelve a coincidir con ella (el que la
+  retiró era el anómalo).
+- **Manda la persona.** Lo que alguien retira a mano no se reactiva solo, y lo que
+  alguien activa a mano no se retira: se avisa a diario mientras haya motivo. Solo
+  lo sustituye una versión más nueva que supere las condiciones de la primera fila.
 - **Cuánto tarda la realidad.** Baja: semanas (450-640 adjudicaciones al mes entre
   lo puntuado, octubre a diciembre de 2026). Retención: meses, porque el desenlace
   es la siguiente licitación del contrato; hasta reunir 100 solo actúan las dos
@@ -542,7 +550,9 @@ siguiente (menos de 24 h). Hay como mucho un cambio por modelo y revisión:
   retención en `predicciones_retencion_historico`. Sin `ML_BAJA_SOMBRA` no hay
   comparación de baja. La última medida está en `metrics_json`, `vigilancia`.
 - **Dónde se ve.** Fila «Versiones servidas» del resumen de `ml-scoring`, un aviso
-  por cada cambio, y quién y por qué en `metrics_json`, `activaciones`:
+  por cada cambio, y la regla (o `manual`) y el motivo en `metrics_json`,
+  `activaciones`. Qué administrador activó algo por la API está en `audit_log`
+  (`model.activated`):
 
 ```sql
 SELECT version, is_active, metrics_json::jsonb -> 'activaciones' AS cambios
@@ -573,8 +583,9 @@ Solo activa una versión que su gate dio por promocionable, cuyo artefacto publi
 la Release con el sha256 registrado y que carga con el layout de features del
 código actual (`scheduler.jobs.ml_predicciones.activar_predictivo`). El resumen
 del run dice la versión anterior: el rollback es la misma operación con ella.
-La pasada siguiente de `ml-scoring.yml` ya sirve la versión nueva. Activar
-fuera de criterio sigue siendo `activate_version` a mano, como en la sección
+La pasada siguiente de `ml-scoring.yml` ya sirve la versión nueva, y la revisión
+automática no la retira: a partir de ahí, vigilarla es cosa de quien la activó.
+Activar fuera de criterio sigue siendo `activate_version` a mano, como en la sección
 de abajo, y queda fuera de este camino a propósito.
 
 ## De dónde sale `$ADMIN_API_KEY`
