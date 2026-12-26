@@ -333,6 +333,10 @@ def grafias_sin_resolver(*, limit: int = 5_000) -> list[GrafiaSinResolver]:
     hasta que alguien decide, y volver a mirarlas en cada pasada solo gastaba
     hueco del ``LIMIT``. Al decidir, ``services.organos.decidir_revision`` las
     asigna con este mismo ``lower(btrim(...))``.
+
+    La cola admite varias filas de un nombre, una por candidato, y decidir una
+    no cierra las otras: si el nombre ya está en el maestro o en sus alias (lo
+    que mira :func:`get_by_nombre_normalizado`), la grafía sale y se resuelve.
     """
     with connect_read() as c:
         return typed_rows(
@@ -348,7 +352,11 @@ def grafias_sin_resolver(*, limit: int = 5_000) -> list[GrafiaSinResolver]:
                     "  AND NOT EXISTS ("
                     "    SELECT 1 FROM organo_review_queue q "
                     "    WHERE q.status = 'pending' "
-                    "      AND lower(btrim(q.nombre_original)) = lower(btrim(organo_contratacion))"
+                    "      AND lower(btrim(q.nombre_original)) = lower(btrim(organo_contratacion)) "
+                    "      AND NOT EXISTS (SELECT 1 FROM organos o "
+                    "                      WHERE o.nombre_normalizado = q.alias_normalizado) "
+                    "      AND NOT EXISTS (SELECT 1 FROM organo_aliases a "
+                    "                      WHERE a.alias_normalizado = q.alias_normalizado)"
                     "  ) "
                     "GROUP BY organo_contratacion "
                     "ORDER BY COUNT(*) DESC LIMIT %s",

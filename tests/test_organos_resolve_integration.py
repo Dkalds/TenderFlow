@@ -146,6 +146,37 @@ def test_lo_que_espera_revision_no_vuelve_a_salir(corpus) -> None:
     assert resolver_pendientes(max_grafias=50, presupuesto_s=60).por_nombre == 1
 
 
+def test_una_revision_hermana_no_retiene_lo_ya_decidido(tmp_db) -> None:
+    """La cola guarda una fila por candidato: decidir una deja las demás pendientes."""
+    from db.repositories import organos as repo
+    from services.organos import decidir_revision, normalizar
+
+    alias = str(normalizar(_DIRECCION_LARGA))
+    sin_tildes = "Direccion General de Economia y Hacienda del Mando de Apoyo Logistico Militar"
+    assert normalizar(sin_tildes) == alias
+    candidatos = [
+        repo.crear(nombre_canonico=n, nombre_normalizado=str(normalizar(n)))
+        for n in (_DIRECCION, "Otro órgano")
+    ]
+    for candidato, grafia in zip(candidatos, (_DIRECCION_LARGA, sin_tildes), strict=True):
+        repo.encolar_revision(
+            nombre_original=grafia,
+            alias_normalizado=alias,
+            dir3=None,
+            candidato_organo_id=candidato,
+            score=0.9,
+        )
+    upsert_licitaciones([_lic("H-1", _DIRECCION_LARGA), _lic("H-2", sin_tildes)])
+    assert resolver_pendientes(max_grafias=50, presupuesto_s=60).grafias_vistas == 0
+
+    [primera] = [p for p in repo.listar_pendientes() if p["candidato_organo_id"] == candidatos[0]]
+    decidir_revision(primera["id"], aceptar=True)
+
+    assert repo.revision_pendiente_count() == 1
+    assert resolver_pendientes(max_grafias=50, presupuesto_s=60).por_nombre == 1
+    assert _organo_ids() == {"H-1": candidatos[0], "H-2": candidatos[0]}
+
+
 def test_el_gemelo_entra_entre_los_candidatos_aunque_haya_cientos(tmp_db) -> None:
     """Sin orden, el ``LIMIT`` dejaba fuera al gemelo y se creaba un duplicado."""
     from db.repositories import organos as repo
