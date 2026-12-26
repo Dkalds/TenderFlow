@@ -7,22 +7,6 @@ import time
 from unittest.mock import MagicMock, patch
 
 # ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def fresh_secrets_module():
-    """Recarga el módulo de secrets con entorno limpio para tests aislados."""
-    import sys
-
-    sys.modules.pop("config.secrets", None)
-    import config.secrets as m
-
-    m.clear_cache()
-    return m
-
-
-# ---------------------------------------------------------------------------
 # Backend env (default)
 # ---------------------------------------------------------------------------
 
