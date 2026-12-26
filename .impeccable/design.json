@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-25T00:13:56+00:00",
+  "generatedAt": "2026-12-26T03:37:05+00:00",
   "title": "Design System: TenderFlow",
   "extensions": {
     "colorMeta": {
@@ -380,11 +380,11 @@
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Títulos de panel (text-tf-lede)."
+        "purpose": "Títulos de espacio, de ficha lateral y de diálogo (text-tf-lede)."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Cuerpo de la consola (text-tf-body, 13 px)."
+        "purpose": "Cuerpo de la consola y, en semibold, títulos de panel (text-tf-body, 13 px)."
       },
       "meta": {
         "displayName": "Meta",
@@ -451,7 +451,7 @@
       "refersTo": "button-primary",
       "description": "La acción principal de una vista; el único sitio donde el naranja se usa lleno.",
       "html": "<button class=\"ds-btn-primary\">Guardar regla</button>",
-      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);background:hsl(var(--primary));color:hsl(var(--primary-foreground));}.ds-btn-primary:hover{background:hsl(var(--primary) / 0.9);}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-primary:active{scale:0.97;}"
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);background:hsl(var(--primary));color:hsl(var(--primary-foreground));}.ds-btn-primary:hover{background:hsl(var(--primary) / 0.9);}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-primary:active{scale:0.97;}@media (prefers-reduced-motion:reduce){.ds-btn-primary:active{scale:1;}}"
     },
     {
       "name": "Botón de consola (sm)",
@@ -459,7 +459,7 @@
       "refersTo": "button-primary-console",
       "description": "Tamaño por defecto dentro de la consola: 28 px desde md, texto a 12 px.",
       "html": "<button class=\"ds-btn-sm\">Seguir</button>",
-      "css": ".ds-btn-sm{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);height:28px;padding:0 10px;gap:6px;font-size:12px;background:hsl(var(--primary));color:hsl(var(--primary-foreground));}.ds-btn-sm:hover{background:hsl(var(--primary) / 0.9);}.ds-btn-sm:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-sm:active{scale:0.97;}"
+      "css": ".ds-btn-sm{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);height:28px;padding:0 10px;gap:6px;font-size:12px;background:hsl(var(--primary));color:hsl(var(--primary-foreground));}.ds-btn-sm:hover{background:hsl(var(--primary) / 0.9);}.ds-btn-sm:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-sm:active{scale:0.97;}@media (prefers-reduced-motion:reduce){.ds-btn-sm:active{scale:1;}}"
     },
     {
       "name": "Botón outline",
@@ -467,7 +467,7 @@
       "refersTo": "button-outline",
       "description": "Acción secundaria sobre panel: borde de campo, hover en acento velado.",
       "html": "<button class=\"ds-btn-outline\">Exportar CSV</button>",
-      "css": ".ds-btn-outline{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);background:hsl(var(--card));color:hsl(var(--foreground));border:1px solid hsl(var(--input));}.ds-btn-outline:hover{background:hsl(var(--accent));color:hsl(var(--accent-foreground));}.ds-btn-outline:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}"
+      "css": ".ds-btn-outline{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);background:hsl(var(--card));color:hsl(var(--foreground));border:1px solid hsl(var(--input));}.ds-btn-outline:hover{background:hsl(var(--accent));color:hsl(var(--accent-foreground));}.ds-btn-outline:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-outline:active{scale:0.97;}@media (prefers-reduced-motion:reduce){.ds-btn-outline:active{scale:1;}}"
     },
     {
       "name": "Botón ghost",
@@ -475,7 +475,7 @@
       "refersTo": "button-ghost-hover",
       "description": "Acción terciaria sin fondo hasta el hover.",
       "html": "<button class=\"ds-btn-ghost\">Descartar</button>",
-      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);background:transparent;color:hsl(var(--foreground));}.ds-btn-ghost:hover{background:hsl(var(--accent));color:hsl(var(--accent-foreground));}.ds-btn-ghost:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}"
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;border-radius:8px;font-family:Geist,system-ui,sans-serif;font-size:14px;font-weight:500;height:36px;padding:8px 16px;border:0;cursor:pointer;transition:background-color 150ms cubic-bezier(0.23,1,0.32,1),color 150ms cubic-bezier(0.23,1,0.32,1),border-color 150ms cubic-bezier(0.23,1,0.32,1),scale 150ms cubic-bezier(0.23,1,0.32,1);background:transparent;color:hsl(var(--foreground));}.ds-btn-ghost:hover{background:hsl(var(--accent));color:hsl(var(--accent-foreground));}.ds-btn-ghost:focus-visible{outline:none;box-shadow:0 0 0 2px hsl(var(--background)),0 0 0 4px hsl(var(--ring));}.ds-btn-ghost:active{scale:0.97;}@media (prefers-reduced-motion:reduce){.ds-btn-ghost:active{scale:1;}}"
     },
     {
       "name": "Campo de texto",
@@ -483,7 +483,7 @@
       "refersTo": "input",
       "description": "Input con borde de campo y anillo de 1 px al enfocar; 16 px en móvil, 14 desde md.",
       "html": "<input class=\"ds-input\" placeholder=\"Buscar por órgano o CPV\" />",
-      "css": ".ds-input{display:flex;width:100%;height:36px;border-radius:8px;border:1px solid hsl(var(--input));background:transparent;padding:4px 12px;font-family:Geist,system-ui,sans-serif;font-size:14px;color:hsl(var(--foreground));transition:border-color 150ms,box-shadow 150ms;}.ds-input::placeholder{color:hsl(var(--muted-foreground));}.ds-input:focus-visible{outline:none;box-shadow:0 0 0 1px hsl(var(--ring));}"
+      "css": ".ds-input{display:flex;width:100%;height:36px;border-radius:8px;border:1px solid hsl(var(--input));background:transparent;padding:4px 12px;font-family:Geist,system-ui,sans-serif;font-size:14px;color:hsl(var(--foreground));transition:color 150ms,background-color 150ms,border-color 150ms;}.ds-input::placeholder{color:hsl(var(--muted-foreground));}.ds-input:focus-visible{outline:none;box-shadow:0 0 0 1px hsl(var(--ring));}"
     },
     {
       "name": "Panel",
@@ -491,7 +491,7 @@
       "refersTo": "panel",
       "description": "Superficie canónica de la consola: opaca, con borde y sin sombra (SUPERFICIE_PANEL).",
       "html": "<section class=\"ds-panel\"><h3 class=\"ds-panel-title\">Renovaciones en riesgo</h3><p class=\"ds-panel-body\">12 contratos vencen en los próximos 90 días.</p></section>",
-      "css": ".ds-panel{border-radius:14px;border:1px solid hsl(var(--border) / 0.6);background:hsl(var(--card));padding:16px;}.ds-panel-title{margin:0 0 6px;font-family:Geist,system-ui,sans-serif;font-size:15px;font-weight:600;line-height:1.3;letter-spacing:-0.005em;color:hsl(var(--foreground));}.ds-panel-body{margin:0;font-family:Geist,system-ui,sans-serif;font-size:13px;line-height:1.4;color:hsl(var(--muted-foreground));}"
+      "css": ".ds-panel{border-radius:14px;border:1px solid hsl(var(--divider));background:hsl(var(--card));padding:14px 16px;}.ds-panel-title{margin:0 0 12px;font-family:Geist,system-ui,sans-serif;font-size:13px;font-weight:600;line-height:1.4;color:hsl(var(--foreground));}.ds-panel-body{margin:0;font-family:Geist,system-ui,sans-serif;font-size:13px;line-height:1.4;color:hsl(var(--muted-foreground));}"
     },
     {
       "name": "StatCell",
@@ -499,20 +499,20 @@
       "refersTo": "panel",
       "description": "El KPI canónico: cifra a 20 px sans tabular y rótulo en frase a 11 px (D7, D2).",
       "html": "<div class=\"ds-stat\"><span class=\"ds-stat-label\">Baja de referencia</span><span class=\"ds-stat-value\">18,4 %</span></div>",
-      "css": ".ds-stat{display:flex;flex-direction:column;gap:4px;font-family:Geist,system-ui,sans-serif;}.ds-stat-label{font-size:11px;font-weight:500;line-height:1.2;color:hsl(var(--muted-foreground));}.ds-stat-value{font-size:20px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;color:hsl(var(--foreground));}"
+      "css": ".ds-stat{display:flex;flex-direction:column;gap:4px;font-family:Geist,system-ui,sans-serif;}.ds-stat-label{font-size:11px;font-weight:500;line-height:1.2;color:hsl(var(--muted-foreground));}.ds-stat-value{font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-0.015em;font-variant-numeric:tabular-nums;color:hsl(var(--foreground));}"
     },
     {
       "name": "Badge semántico",
       "kind": "chip",
       "refersTo": "badge-neutral",
       "description": "Chip con borde fino y tinte /10 del color semántico.",
-      "html": "<span class=\"ds-badge ds-badge-success\">Caliente</span> <span class=\"ds-badge ds-badge-neutral\">Tibia</span>",
-      "css": ".ds-badge{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;border-radius:8px;border:1px solid;padding:1px 6px;font-family:Geist,system-ui,sans-serif;font-size:11px;font-weight:500;line-height:1.2;}.ds-badge-success{border-color:hsl(var(--success) / 0.3);background:hsl(var(--success) / 0.1);color:hsl(var(--success));}.ds-badge-neutral{border-color:hsl(var(--muted-foreground) / 0.2);background:hsl(var(--muted-foreground) / 0.1);color:hsl(var(--muted-foreground));}"
+      "html": "<span class=\"ds-badge ds-badge-success\">Activa</span> <span class=\"ds-badge ds-badge-neutral\">Inactiva</span>",
+      "css": ".ds-badge{display:inline-flex;align-items:center;gap:4px;height:20px;box-sizing:border-box;white-space:nowrap;border-radius:8px;border:1px solid;padding:0 6px;font-family:Geist,system-ui,sans-serif;font-size:11px;font-weight:500;line-height:1.2;}.ds-badge-success{border-color:hsl(var(--success) / 0.3);background:hsl(var(--success) / 0.1);color:hsl(var(--success));}.ds-badge-neutral{border-color:hsl(var(--muted-foreground) / 0.2);background:hsl(var(--muted-foreground) / 0.1);color:hsl(var(--muted-foreground));}"
     }
   ],
   "narrative": {
     "northStar": "El parte de la mañana",
-    "overview": "Un boletín diario denso y fiable: se lee rápido, de arriba abajo, y cada cifra lleva su fuente. La consola es una herramienta de trabajo para leer un mercado: papel cálido, tinta oscura y un solo acento naranja para lo que se puede hacer. La densidad es la de un documento de trabajo, no la de un panel de marketing.",
+    "overview": "Un boletín diario denso y fiable: se lee rápido, de arriba abajo, y cada cifra lleva su fuente. La consola es una herramienta de trabajo para leer un mercado: papel cálido, tinta oscura y un solo acento naranja para lo que se puede hacer. La densidad es la de un documento de trabajo, no la de un panel de marketing. La portada pública habla el mismo idioma con más aire y composición editorial (texto a la izquierda, sin ornamento de fondo). Nada se mueve si no explica algo; el movimiento completo está en docs/frontend-motion.md.",
     "keyCharacteristics": [
       "Neutros cálidos de una sola familia y un único acento.",
       "Densidad alta en la consola: cuerpo a 13 px, cifras tabulares.",
@@ -562,7 +562,10 @@
       "Don't animes lo que se usa cien veces al día (teclado, navegación, cambio de pestaña) ni los datos que el usuario vino a leer.",
       "Don't uses `translate` en hover, pulsos infinitos decorativos ni Framer Motion: los enter/exit son los primitivos CSS de `globals.css`.",
       "Don't pongas sombra a lo que vive en la página, ni cristal, grano, mallas de degradado o negro puro.",
-      "Don't escribas `text-[Npx]` ni uses la paleta cruda de Tailwind."
+      "Don't escribas `text-[Npx]` ni uses la paleta cruda de Tailwind.",
+      "Don't pintes de aviso o de éxito una cifra a cero, ni un panel entero para decir que no hay nada: una línea basta.",
+      "Don't uses medios pasos de espaciado por encima de 2 (`gap-2.5`, `space-y-3.5`): 2, 3, 4 o 6.",
+      "Don't pongas rejilla discontinua, línea de eje ni marcas en un gráfico: el estilo de Recharts vive en `globals.css`."
     ]
   }
 }

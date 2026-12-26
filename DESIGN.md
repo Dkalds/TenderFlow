@@ -198,8 +198,8 @@ Las bandas de score siguen la regla del acento: solo Caliente es naranja
 (`score-hot`); Atractiva va en tinta y Tibia y Descarte en gris. La urgencia
 baja también es gris. Un gráfico de una serie usa `SERIE_PRINCIPAL`; de varias,
 `getSerieSobria` (naranja, tinta, gris) y `SERIE_RESTO` para «el resto»
-(`lib/chart-colors.ts`). La rampa `--chart-*` completa queda para las series
-categóricas que de verdad necesitan distinguirse.
+([lib/chart-colors.ts](web/src/lib/chart-colors.ts)). La rampa `--chart-*`
+completa queda para las series categóricas que de verdad necesitan distinguirse.
 
 ### Named Rules
 
@@ -234,9 +234,10 @@ de titular propios.
 - **Headline** (`text-tf-title`, 20 px, Fraunces): titulares de sección.
 - **KPI** (`text-tf-title`, 20 px, Geist con `tnum`): cifras de `StatCell`
   (decisión D7).
-- **Title** (`text-tf-lede`, 15 px, 600): títulos de panel; en Fraunces solo
-  cuando es titular.
-- **Body** (`text-tf-body`, 13 px): cuerpo de la consola; el body activa `tnum`.
+- **Title** (`text-tf-lede`, 15 px, 600): títulos de espacio, de ficha lateral y
+  de diálogo; en Fraunces solo cuando es titular.
+- **Body** (`text-tf-body`, 13 px): cuerpo de la consola y, en semibold, títulos
+  de panel (`PanelTitle`); el body activa `tnum`.
 - **Meta** (`text-tf-meta`, 12 px): metadatos y botones `size="sm"`.
 - **Label** (`text-tf-micro`, 11 px, 500): rótulos de dato (`ROTULO_DATO`), en
   frase.
@@ -354,13 +355,14 @@ Antes de escribir una receta a mano, usa el primitivo. En la consola no se usan
 
 ### Teclas
 
-- `Kbd` (`ui/kbd.tsx`): mono a 11 px, `rounded-sm`, filete `divider` sobre
-  `muted`; el color lo hereda. Nada de `<kbd>` con clases a mano.
+- `Kbd` ([ui/kbd.tsx](web/src/components/ui/kbd.tsx)): mono a 11 px,
+  `rounded-sm`, filete `divider` sobre `muted`; el color lo
+  hereda. Nada de `<kbd>` con clases a mano.
 
 ### Cards / Containers
 
 - **Corner Style:** `rounded-xl` (14 px).
-- **Background:** `card` opaco, borde `border/60` (`SUPERFICIE_PANEL`).
+- **Background:** `card` opaco, borde `divider` (`SUPERFICIE_PANEL`).
 - **Shadow Strategy:** ninguna (ver Elevation & Depth).
 - **Primitivos:** [console/panel.tsx](web/src/components/console/panel.tsx):
   `Panel`, `PanelTitle`, `SectionTitle`, `Fact`, `PanelTabs`, `Segmented`,
@@ -396,8 +398,8 @@ un control `absolute` o con `truncate`. Los botones `sm` miden 32 px en móvil.
 
 ### StatStrip
 
-El KPI canónico: `StatCell`/`StatStrip`, cifra a 20 px sans tabular y rótulo
-en frase debajo (D7).
+El KPI canónico: `StatCell`/`StatStrip`, cifra a 20 px sans tabular con el
+rótulo en frase encima (D7).
 
 ### Estados
 
@@ -408,8 +410,8 @@ en frase debajo (D7).
   adjudicaciones en el ámbito actual. Amplía las fechas.»), no «Sin datos».
 - **Error:** `PanelError` en línea con «Detalle técnico» plegado y Reintentar;
   un solo aviso por fallo (lo que se pinta en línea no lanza además un toast).
-- **Avisos:** `Aviso` (`components/console/aviso.tsx`) para las bandas info,
-  warning, danger y success.
+- **Avisos:** `Aviso` ([console/aviso.tsx](web/src/components/console/aviso.tsx))
+  para las bandas info, warning, danger y success.
 
 ### Iconos
 
