@@ -16,6 +16,7 @@ es su email.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Final, Literal
 
 __all__ = [
@@ -77,77 +78,89 @@ DOMINIOS_DE_CORREO_PUBLICO: Final[frozenset[str]] = frozenset(
 )
 
 
-#: Más correo público. No va en la lista de arriba porque esta no prohíbe nada a
-#: un administrador: solo deja la solicitud en la cola en vez de concederla sola
+#: Unos 36.000 dominios gratuitos y desechables de dos listas mantenidas por
+#: terceros; cada fichero lleva su fuente y su licencia. No prohíbe nada a un
+#: administrador: solo deja la solicitud en la cola en vez de concederla sola
 #: (RFC 2026-12-26).
-_OTRO_CORREO_PUBLICO: Final[frozenset[str]] = frozenset(
+#:
+#: shortcut: es una copia con fecha, no sigue sola a los que nacen cada semana.
+#: Refrescarla (docs/runbooks/conceder-acceso.md) si se cuela uno.
+_LISTAS = Path(__file__).with_name("correo_abierto")
+
+#: Lo que falta en esas listas y recibe correo (comprobado el 2026-12-26).
+_CORREO_ABIERTO_SIN_LISTAR: Final[frozenset[str]] = frozenset(
     {
-        "ymail.com",
-        "rocketmail.com",
-        "mac.com",
-        "pm.me",
-        "tuta.com",
-        "tuta.io",
-        "tutanota.com",
-        "fastmail.com",
-        "hushmail.com",
-        "gmx.net",
-        "gmx.de",
-        "web.de",
-        "mail.ru",
-        "yandex.ru",
-        "qq.com",
-        "163.com",
-        "terra.es",
-        "ya.com",
-        "wanadoo.es",
-        "jazztel.es",
-        "vodafone.es",
+        # Operadores y proveedores con buzón para cualquiera.
+        "bbox.fr",
+        "clix.pt",
+        "disroot.org",
+        "euskalnet.net",
         "euskaltel.net",
+        "hey.com",
+        "hispeed.ch",
+        "ik.me",
+        "jazztel.es",
+        "mailbox.org",
+        "menta.net",
+        "movistar.com",
+        "mundo-r.com",
+        "mundo-r.net",
+        "netcabo.pt",
+        "startmail.com",
         "telecable.es",
+        "vivaldi.net",
+        "vodafone.es",
+        "ya.com",
+        # Alias anónimos que reenvían a otro buzón.
+        "addy.io",
+        "addymail.com",
+        "anonaddy.com",
+        "anonaddy.me",
+        "burnermail.io",
+        "erine.email",
+        "mozmail.com",
+        "privaterelay.appleid.com",
+        "relay.firefox.com",
+        "simplelogin.co",
+        "simplelogin.com",
+        "simplelogin.io",
+        "temp-mail.io",
+        # Erratas de los grandes que recoge un tercero.
+        "gamil.com",
+        "gmsil.com",
+        "gnail.com",
+        "hotmali.com",
+        "hotmil.com",
+        "hotnail.com",
+        "iclud.com",
+        "oulook.com",
+        "outloo.com",
     }
 )
 
 #: Servidores de correo (MX) de los proveedores públicos. Recogen sus dominios
-#: de país (hotmail.fr, yahoo.co.uk) sin listarlos uno a uno. Van aparte de los
+#: de país (hotmail.fr, gmx.at) sin listarlos uno a uno. Van aparte de los
 #: dominios porque no son lo mismo: el correo de **empresa** de Microsoft está en
 #: ``*.mail.protection.outlook.com`` y el de Google en ``aspmx.l.google.com``.
+#: Los de Proton, Zoho, Yandex, Mail.ru y Tutanota sirven también a dominios de
+#: empresa y no se distinguen: esas empresas esperan en la cola.
 _SERVIDORES_PUBLICOS: Final[frozenset[str]] = frozenset(
     {
         "gmail-smtp-in.l.google.com",
         "olc.protection.outlook.com",
         "yahoodns.net",
         "mail.icloud.com",
-    }
-)
-
-#: Buzones desechables; valen como dominio y como servidor.
-#:
-#: shortcut: lista a mano de los más usados, sin seguir a los que nacen cada
-#: semana. Cambiarla por una mantenida si se cuela uno: hoy lo acotan los topes
-#: diarios y se ve en Ops.
-_DESECHABLES: Final[frozenset[str]] = frozenset(
-    {
-        "mailinator.com",
-        "guerrillamail.com",
-        "sharklasers.com",
-        "10minutemail.com",
-        "temp-mail.org",
-        "tempmail.com",
-        "yopmail.com",
-        "maildrop.cc",
-        "trashmail.com",
-        "getnada.com",
-        "dispostable.com",
-        "mailnesia.com",
-        "mohmal.com",
-        "moakt.com",
-        "throwawaymail.com",
-        "mail.tm",
-        "emailondeck.com",
-        "fakeinbox.com",
-        "spamgourmet.com",
-        "mailcatch.com",
+        "gmx.net",
+        "mail.ru",
+        "proton.ch",
+        "protonmail.ch",
+        "simplelogin.co",
+        "anonaddy.me",
+        "tutanota.de",
+        "yandex.net",
+        "yandex.ru",
+        "zoho.com",
+        "zoho.eu",
     }
 )
 
@@ -158,13 +171,28 @@ def dominio_abierto(dominio: str) -> bool:
     Cuentan los subdominios: ``x.yopmail.com`` es tan desechable como su padre.
     """
     return not _con_sus_padres(dominio).isdisjoint(
-        DOMINIOS_DE_CORREO_PUBLICO | _OTRO_CORREO_PUBLICO | _DESECHABLES
+        DOMINIOS_DE_CORREO_PUBLICO.union(
+            _CORREO_ABIERTO_SIN_LISTAR, _lista("desechables"), _lista("gratuitos")
+        )
     )
 
 
 def servidor_abierto(servidor: str) -> bool:
-    """Lo mismo mirando el servidor MX al que el dominio manda su correo."""
-    return not _con_sus_padres(servidor).isdisjoint(_SERVIDORES_PUBLICOS | _DESECHABLES)
+    """Lo mismo mirando el servidor MX al que el dominio manda su correo.
+
+    De las listas valen solo los desechables: entre los gratuitos está
+    ``outlook.com``, de donde cuelga también el correo de empresa.
+    """
+    return not _con_sus_padres(servidor).isdisjoint(
+        _SERVIDORES_PUBLICOS.union(_lista("desechables"))
+    )
+
+
+def _lista(nombre: Literal["desechables", "gratuitos"]) -> list[str]:
+    # Sin caché: son unos milisegundos por solicitud de acceso, y guardarlas
+    # serían varios MB en la memoria de la API para unas pocas al día.
+    # Las líneas `#` de cabecera no estorban: ningún dominio casa con ellas.
+    return (_LISTAS / f"{nombre}.txt").read_text(encoding="utf-8").splitlines()
 
 
 def _con_sus_padres(nombre: str) -> set[str]:

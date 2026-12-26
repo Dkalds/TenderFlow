@@ -10,6 +10,7 @@ from api.routes.auth.comun import (
     _RESET_CONFIRM_BUCKET,
     _RESET_IP_WINDOW_SECONDS,
     _RESET_REQUEST_RESPONSE,
+    _activar_invitaciones,
     _password_reset_rate_allowed,
     require_csrf,
 )
@@ -121,8 +122,23 @@ async def confirm_password_reset(
         resource=f"user:{user_id}",
     )
     log.info("password_reset_completed", user_id=user_id)
+    await run_db(_activar_invitaciones_de, user_id)
     _avisar_contrasena_cambiada(background_tasks, user_id)
     return StatusOk(status="ok")
+
+
+def _activar_invitaciones_de(user_id: int) -> None:
+    """Activa las invitaciones pendientes: abrir el enlace demuestra el buzón.
+
+    Para quien entra por la regla automática es el único paso que lo demuestra
+    (RFC 2026-12-26). **Nunca lanza**: la contraseña ya cambió y el enlace está
+    gastado, así que un error aquí diría que falló algo que sí se hizo.
+    """
+    try:
+        cuenta = get_user_by_id(user_id)
+        _activar_invitaciones(user_id, cuenta["email"] if cuenta else None)
+    except Exception:
+        log.error("password_reset_invites_failed", user_id=user_id, exc_info=True)
 
 
 def _avisar_contrasena_cambiada(background_tasks: BackgroundTasks, user_id: int) -> None:

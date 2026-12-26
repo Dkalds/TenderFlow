@@ -278,19 +278,30 @@ El mailer consulta la lista antes de enviar. Cada correo dice qué respeta:
 |---|---|---|
 | Resúmenes, eventos, informes, invitaciones | no sale | no sale |
 | Acceso concedido, contraseñas | no sale | sale: la persona lo acaba de pedir |
-| Verificación del correo | sale | sale: es la forma de salir de la lista |
+| Enlace que activa la cuenta (verificación, o contraseña si la concedió la regla) | sale | sale: es la forma de salir de la lista |
 | Alertas de operación | sale | sale: su silencio no lo notaría nadie |
 
 Si la lista no se puede leer, el correo sale (`mailer_supresion_no_consultada`).
 
 ### 5.3 Cómo se sale de la lista
 
-- La persona vuelve a verificar su correo con un enlace que le llega.
+- La persona abre un enlace que le llega: el que activa su cuenta al darse de
+  alta (el de verificación o, con el acceso concedido por la regla automática, el
+  de elegir contraseña) o el de restablecer la contraseña. El de restablecer no
+  sale tras un rebote (§5.2).
 - Tras una **queja**, la persona crea o reactiva una alerta en Mi Watchlist.
 - Un administrador, en Ops › Usuarios, con «Volver a escribir».
 - A los 365 días del último rebote o queja (`RETENTION_EMAIL_SUPRESIONES_DAYS`).
 
 Ninguna reactiva las alertas pausadas: eso lo hace la persona.
+
+**Con un ESP hay dos listas.** Resend y Postmark llevan la suya y las salidas de
+arriba no la tocan. Si la dirección sigue ahí, el proveedor omite el envío; con
+Resend llega además `email.suppressed` y vuelve a entrar en la nuestra. Tras
+«Volver a escribir», quitarla también en el panel del proveedor (*Suppressions*).
+
+Resend omite igual por un rebote que por una queja y el evento no dice cuál: a
+quien ya está en la lista no se le cambia el motivo.
 
 ### 5.4 Vigilancia
 

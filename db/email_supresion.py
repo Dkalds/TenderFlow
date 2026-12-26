@@ -81,8 +81,14 @@ def registrar_incidencia(
     tipo: TipoIncidencia,
     emails: Sequence[str],
     evento_id: str | None = None,
+    conservar_motivo: bool = False,
 ) -> bool:
     """Apunta un rebote o una queja. ``False`` si ese evento ya estaba procesado.
+
+    Con ``conservar_motivo``, a quien ya está en la lista no se le cambia el
+    motivo: es para el envío que el proveedor omite por una incidencia anterior.
+    Sin eso, el reset que se pide después de una queja la volvía rebote, y desde
+    ahí la contraseña y el acceso concedido ya no salían.
 
     En una transacción: el evento (idempotencia), la supresión y la pausa de
     los avisos de la persona. Si algo falla no queda el evento, y el reintento
@@ -110,7 +116,10 @@ def registrar_incidencia(
         ):
             return False
         if tipo != "rebote_blando":
-            afectados = [_suprimir(connection, proveedor, tipo, e) for e in emails]
+            afectados = [
+                _suprimir(connection, proveedor, tipo, e, conservar_motivo=conservar_motivo)
+                for e in emails
+            ]
     email_bounces_total.labels(proveedor=proveedor, tipo=tipo).inc()
     for user_id, pausadas in afectados:
         log_event(
@@ -123,17 +132,22 @@ def registrar_incidencia(
 
 
 def _suprimir(
-    connection: _Conexion, proveedor: str, motivo: TipoIncidencia, email: str
+    connection: _Conexion,
+    proveedor: str,
+    motivo: TipoIncidencia,
+    email: str,
+    *,
+    conservar_motivo: bool,
 ) -> tuple[int | None, int]:
     """Suprime la dirección y pausa sus reglas: ``(user_id, reglas pausadas)``."""
     # Un rebote gana a una queja y no al revés: corta más correos.
     connection.execute(
         "INSERT INTO email_supresiones (email_hash, motivo, proveedor) VALUES (%s, %s, %s) "
         "ON CONFLICT (email_hash) DO UPDATE SET "
-        "motivo = CASE WHEN email_supresiones.motivo = 'rebote' THEN 'rebote' "
-        "ELSE excluded.motivo END, "
+        "motivo = CASE WHEN %s OR email_supresiones.motivo = 'rebote' "
+        "THEN email_supresiones.motivo ELSE excluded.motivo END, "
         "proveedor = excluded.proveedor, updated_at = NOW()",
-        (hash_de_email(email), motivo, proveedor),
+        (hash_de_email(email), motivo, proveedor, conservar_motivo),
     )
     correo = normalizar(email)
     pausadas = connection.execute(

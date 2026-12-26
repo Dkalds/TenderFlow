@@ -296,6 +296,22 @@ def test_la_ruta_procesa_una_queja_firmada_y_responde_igual_a_la_repetida(client
     assert recuento_de_eventos(24) == {"queja": 1}
 
 
+def test_un_envio_omitido_por_resend_no_convierte_la_queja_en_rebote(client, secreto):
+    """Resend omite también por queja: el reset pedido después no puede cerrar el reset."""
+    omitido = json.dumps(
+        {"type": "email.suppressed", "data": {"to": ["ana@cliente.example"]}}
+    ).encode()
+    _entrega(client, _QUEJA)
+
+    assert _entrega(client, omitido, evento="msg_2").status_code == 200
+
+    assert motivo_de_supresion("ana@cliente.example") == "queja"
+    assert levantar("ana@cliente.example", motivo="queja")
+    # A quien no estaba en la lista sí lo apunta.
+    assert _entrega(client, omitido, evento="msg_3").status_code == 200
+    assert motivo_de_supresion("ana@cliente.example") == "rebote"
+
+
 def test_la_ruta_no_procesa_nada_sin_firma_buena(client, secreto):
     assert _entrega(client, _QUEJA, firma="v1,AAAA").status_code == 401
     assert client.post(_RESEND, content=_QUEJA).status_code == 401
@@ -388,6 +404,40 @@ def test_verificar_de_nuevo_el_correo_levanta_la_supresion(api_db):
     consume_verification_token("t" * 64)
 
     assert not esta_suprimida("ana@cliente.example")
+
+
+def test_la_cuenta_de_la_regla_sale_de_la_lista_con_el_enlace_del_alta(
+    api_db, request, monkeypatch
+):
+    """Su único correo de alta es el de elegir contraseña: si la lista lo corta, no hay salida."""
+    from db.access_grants import resolver_por_regla
+    from db.password_reset import consume_reset_token
+    from db.solicitudes_acceso import crear_solicitud
+    from services import password_reset
+    from services.email_verification import process_registration
+
+    monkeypatch.setattr(password_reset, "url_de_login", lambda: "https://app.example/login")
+    tokens: list[str] = []
+    monkeypatch.setattr(
+        password_reset.secrets, "token_urlsafe", lambda _n: tokens.append("t" * 43) or "t" * 43
+    )
+    registrar_incidencia(proveedor="smtp", tipo="rebote", emails=["cris@cliente.example"])
+    solicitud = crear_solicitud(
+        email="cris@cliente.example", empresa=None, mensaje=None, origen=None
+    )
+    concedida = resolver_por_regla(
+        solicitud, regla="auto:prueba", ya_entra=False, max_diarias=1, max_por_dominio=1
+    )
+    assert concedida == "concedida"
+
+    # Después de conceder: sustituye los settings, y la concesión firma su auditoría.
+    smtp = request.getfixturevalue("smtp")
+    process_registration("cris@cliente.example", "La-de-Cris-2026", None)
+
+    assert smtp.sendmail.called
+    assert esta_suprimida("cris@cliente.example"), "enviar no basta: hay que abrirlo"
+    assert consume_reset_token(password_reset.token_hash(tokens[-1]), "hash-nuevo") is not None
+    assert not esta_suprimida("cris@cliente.example")
 
 
 def test_la_retencion_mira_el_ultimo_rebote_y_no_el_primero(api_db):

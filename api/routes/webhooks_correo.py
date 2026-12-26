@@ -55,6 +55,7 @@ async def recibir_evento_de_correo(proveedor: ProveedorWebhook, request: Request
                 tipo=evento.tipo,
                 emails=evento.emails,
                 evento_id=evento.evento_id,
+                conservar_motivo=evento.omitido,
             )
             log.info("correo_webhook_procesado", proveedor=proveedor, tipo=evento.tipo, nuevo=nuevo)
         return StatusOk(status="ok")

@@ -145,6 +145,67 @@ def test_no_deshace_lo_que_decidio_una_persona(avisos):
     assert avisos.persona == []
 
 
+def test_una_etiqueta_en_la_direccion_no_esquiva_la_decision_de_una_persona(avisos):
+    """`ana+x@` llega al buzón de `ana@`: pedirlo así deshacía la revocación."""
+    from db.users import create_user, deactivate_user
+
+    revoke_access(conceder("email", "revocada@cliente.es")["id"])
+    revoke_access(conceder("email", "alias+viejo@cliente.es")["id"])
+    actualizar_estado(_solicitud("Descartada@cliente.es"), "descartada")
+    deactivate_user(create_user(email="Baja@cliente.es", password_hash="x"))
+
+    for email in (
+        "revocada+otra@cliente.es",
+        "alias@cliente.es",
+        "alias+nuevo@cliente.es",
+        "descartada+otra@cliente.es",
+        "baja+otra@cliente.es",
+    ):
+        assert _revisar(email)[1] == "decision_previa", email
+        assert not is_access_granted(email)
+    # Otra persona de la misma empresa, y una etiqueta sin nada en contra, sí.
+    assert _revisar("revocadax@cliente.es")[1] == "concedida"
+    assert _revisar("eva+licitaciones@cliente.es")[1] == "concedida"
+
+
+def test_si_el_proceso_muere_al_escribir_el_reintento_avisa_a_la_persona(avisos, monkeypatch):
+    """La concesión ya está confirmada cuando sale el correo: el despliegue que
+    corta entre medias no puede dejar un acceso del que nadie se entera."""
+    from services.rate_limiting import DbRateLimiter
+
+    class _Corte(BaseException):
+        pass
+
+    def _muere(**_datos: Any) -> bool:
+        raise _Corte
+
+    # Con el tope de verdad: el intento cortado ya lo dejó gastado.
+    monkeypatch.setattr("services.concesion_automatica.get_rate_limiter", DbRateLimiter)
+    monkeypatch.setattr("services.concesion_automatica.notificar_acceso_concedido", _muere)
+    solicitud_id = _solicitud("ana@cliente.es")
+    with pytest.raises(_Corte):
+        revisar_solicitud(solicitud_id, ultimo_intento=False)
+    assert _estado(solicitud_id) == "atendida"
+
+    monkeypatch.setattr(
+        "services.concesion_automatica.notificar_acceso_concedido", avisos.a_la_persona
+    )
+    resultado = revisar_solicitud(solicitud_id, ultimo_intento=False, reintento=True)
+
+    assert resultado == "concedida"
+    assert avisos.persona == ["ana@cliente.es"] and avisos.operador == []
+    assert len(_rastro()) == 2, "no se concede ni se audita dos veces"
+
+
+def test_el_reintento_no_escribe_si_mientras_la_atendio_una_persona(avisos):
+    """Conceder a mano ya escribe; el job que vuelve no manda otro correo."""
+    solicitud_id = _solicitud("ana@cliente.es")
+    assert grant_access_request(solicitud_id, "email", granted_by=None) is not None
+
+    assert revisar_solicitud(solicitud_id, ultimo_intento=False, reintento=True) == "no_pendiente"
+    assert avisos.persona == []
+
+
 def test_quien_ya_entra_por_su_dominio_se_atiende_sin_otra_concesion(avisos, monkeypatch):
     monkeypatch.setattr(
         "services.concesion_automatica._motivo_para_no_conceder",

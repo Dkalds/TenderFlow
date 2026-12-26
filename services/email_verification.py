@@ -197,7 +197,7 @@ def process_registration(email: str, password: str, display_name: str | None) ->
         log.info("register_closed_processed", estado=estado, user_id=user_id)
         if estado in ("created", "replaced"):
             if por_regla and user_id is not None:
-                enviar_enlace_primera_contrasena(user_id, email)
+                enviar_enlace_primera_contrasena(user_id, email, desde_el_alta=True)
             else:
                 send_verification_email(email, raw)
         elif estado == "verified" and user_id is not None:

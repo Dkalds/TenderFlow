@@ -25,7 +25,32 @@ Se queda en la cola, con un aviso al operador que dice el motivo:
 | Acceso concedido, pero el correo no salió | Escribir a la persona; revisar `email_producto_failed` |
 
 Con la regla, la persona elige su contraseña desde un enlace que llega a su
-buzón: la que ponga en el alta no se guarda.
+buzón: la que ponga en el alta no se guarda. Al elegirla se activan también las
+invitaciones de equipo que tuviera pendientes.
+
+**Qué cuenta como correo público.** Los dominios de
+`shared/correo_abierto/` (unos 36.000, de dos listas públicas), los
+que faltan en ellas y están en `shared/concesiones_acceso.py`, y cualquier
+dominio cuyo servidor de correo sea el de uno de esos proveedores. Una empresa
+con su correo en Proton, Zoho, Yandex o Tutanota también cae ahí: se concede a
+mano.
+
+Las listas son una copia con la fecha en su cabecera. No hace falta seguirlas,
+pero si se cuela un desechable se refrescan así, se corrige la fecha y se sube
+por PR:
+
+```bash
+cd shared/correo_abierto && export LC_ALL=C
+GH=https://raw.githubusercontent.com
+curl -fsS "$GH/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf" |
+  sort -u > /tmp/desechables
+curl -fsS "$GH/Kikobeats/free-email-domains/master/domains.json" |
+  jq -r '.[]' | sort -u | comm -23 - /tmp/desechables > /tmp/gratuitos
+for f in desechables gratuitos; do
+  { grep '^#' "$f.txt"; cat "/tmp/$f"; } > "/tmp/$f.nuevo" && mv "/tmp/$f.nuevo" "$f.txt"
+done
+git diff --stat .   # unas decenas de líneas; si se vacían, la descarga falló
+```
 
 **Ajustes** (variables de Render; valen al reiniciar):
 `ACCESO_AUTO_CONCEDER=false` la apaga y todo vuelve a la cola;
@@ -35,7 +60,8 @@ Necesita que la API consuma la cola de trabajos, que es lo normal en producción
 
 **Qué ha concedido**: en Ops, «Concedido por la regla automática»; en la
 auditoría, el autor `auto:correo_corporativo`. Se revoca como cualquier otra
-(§3) y lo revocado no se vuelve a conceder solo.
+(§3) y lo revocado no se vuelve a conceder solo, tampoco con una etiqueta
+(`ana+otra@` es el buzón de `ana@`).
 
 ---
 

@@ -13,7 +13,7 @@ import dns.resolver
 import pytest
 
 from services.concesion_automatica import DominioSinComprobar, _motivo_para_no_conceder
-from shared.concesiones_acceso import dominio_abierto
+from shared.concesiones_acceso import dominio_abierto, servidor_abierto
 
 
 @pytest.fixture()
@@ -109,6 +109,71 @@ def test_se_descarta_sin_preguntar_al_dns(monkeypatch, email, motivo):
 def test_un_dominio_que_imita_a_otro_con_otro_alfabeto_lo_mira_una_persona(dns_falso):
     dns_falso["xn--clente-rwa.es"] = _mx("mail.cliente.es")
     assert _motivo_para_no_conceder("ana@xn--clente-rwa.es") == "direccion_no_valida"
+
+
+@pytest.mark.parametrize(
+    "dominio",
+    [
+        # Proveedores de fuera y operadores.
+        "gmx.fr",
+        "yandex.kz",
+        "tutamail.com",
+        "bk.ru",
+        "free.fr",
+        "orange.fr",
+        "laposte.net",
+        "libero.it",
+        "sapo.pt",
+        "t-online.de",
+        "movistar.com",
+        "euskalnet.net",
+        "tuta.com",
+        "terra.es",
+        "ya.com",
+        # Desechables y alias anónimos.
+        "guerrillamail.net",
+        "guerrillamail.info",
+        "grr.la",
+        "1secmail.com",
+        "tempmail.net",
+        "minuteinbox.com",
+        "temp-mail.io",
+        "burnermail.io",
+        "simplelogin.com",
+        "duck.com",
+        # Erratas que recoge otro.
+        "hotmial.com",
+        "gamil.com",
+    ],
+)
+def test_los_buzones_que_puede_abrir_cualquiera_se_quedan_en_la_cola(dominio):
+    assert dominio_abierto(dominio)
+
+
+@pytest.mark.parametrize(
+    "servidor",
+    [
+        "mx01.emig.gmx.net",
+        "mailsec.protonmail.ch",
+        "mx.zoho.eu",
+        "mx.yandex.ru",
+        "mail.tutanota.de",
+        "mxs.mail.ru",
+        "mx1.simplelogin.co",
+        "mx.grr.la",
+    ],
+)
+def test_un_dominio_sin_listar_se_reconoce_por_su_servidor(dns_falso, servidor):
+    dns_falso["cliente.es"] = _mx(servidor)
+    assert _motivo_para_no_conceder("ana@cliente.es") == "correo_publico"
+
+
+@pytest.mark.parametrize(
+    "servidor",
+    ["mx1.mail.ovh.net", "mx00.ionos.es", "cliente-es.mail.protection.outlook.com"],
+)
+def test_el_correo_de_empresa_contratado_no_es_un_servidor_abierto(servidor):
+    assert not servidor_abierto(servidor)
 
 
 def test_parecerse_a_un_proveedor_publico_no_lo_es():

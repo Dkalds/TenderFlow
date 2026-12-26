@@ -132,6 +132,54 @@ def test_cu31_un_correo_corporativo_entra_sin_que_nadie_le_conceda_el_acceso(
     assert _login(ana, _DE_ANA) == 403
 
 
+def test_cu31_quien_entra_por_la_regla_recibe_la_invitacion_de_su_equipo(
+    client: TestClient, buzon: _Buzon
+) -> None:
+    """CU-31 — la invitaron antes de tener acceso: al elegir su contraseña ya está en el equipo.
+
+    El enlace de esa contraseña es el único paso que demuestra su buzón, y la
+    invitación se quedaba pendiente.
+    """
+    from db.database import connect_read
+
+    with patch("api.routes.auth.registro._registro_abierto", return_value=True):
+        duena = abrir_sesion(_OPERADORA, client)
+    equipo = duena.post("/organizations", json={"name": "Cliente SL"}).json()["id"]
+    invitada = duena.post(
+        f"/organizations/{equipo}/members", json={"email": _ANA, "role": "member"}
+    )
+    assert invitada.status_code == 201, invitada.text
+
+    ana = _navegador()
+    _pedir_acceso(ana)
+    assert _alta(ana, _DE_ANA) == 202
+    assert equipo not in _equipos_de(_ANA), "el alta sin demostrar el buzón no acepta nada"
+    _elegir_contrasena(ana, buzon, _DE_ANA)
+
+    assert equipo in _equipos_de(_ANA)
+    correo = next(c for c in buzon.enviados if "/restablecer-contrasena" in c["texto"])
+    assert "La que se escribió en el formulario no se ha guardado" in correo["texto"]
+    with connect_read() as c:
+        [veces] = c.execute(
+            "SELECT count(*) FROM audit_log WHERE action = 'auth.email_verified'"
+        ).fetchone()
+    assert veces == 1
+
+
+def _equipos_de(email: str) -> set[int]:
+    from db.database import connect_read
+
+    with connect_read() as c:
+        return {
+            int(f[0])
+            for f in c.execute(
+                "SELECT m.organization_id FROM organization_memberships m "
+                "JOIN users u ON u.id = m.user_id WHERE u.email = %s AND m.status = 'active'",
+                (email,),
+            ).fetchall()
+        }
+
+
 def test_quien_pide_acceso_con_el_correo_de_otra_persona_no_entra(
     client: TestClient, buzon: _Buzon
 ) -> None:

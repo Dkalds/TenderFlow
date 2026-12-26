@@ -22,7 +22,7 @@ from typing import Final
 from email_validator import EmailNotValidError, EmailUndeliverableError, validate_email
 
 from config.settings import settings
-from db.access_grants import resolver_por_regla
+from db.access_grants import concedido_por_regla, resolver_por_regla
 from db.email_supresion import hash_de_email
 from db.solicitudes_acceso import contar_pendientes, obtener_solicitud
 from observability.logging import get_logger
@@ -60,22 +60,30 @@ class DominioSinComprobar(RuntimeError):
     """El DNS no contestó: ni sí ni no. La cola reintenta con espera."""
 
 
-def revisar_solicitud(solicitud_id: int, *, ultimo_intento: bool) -> str:
+def revisar_solicitud(solicitud_id: int, *, ultimo_intento: bool, reintento: bool = False) -> str:
     """Aplica la regla a una solicitud pendiente y devuelve qué se hizo.
 
     ``concedida``, ``ya_entraba``, ``no_pendiente`` o la clave de
     :data:`_MOTIVOS` por la que sigue en la cola. Relanza cualquier fallo para
     que la cola reintente; en el último intento avisa al operador, porque si no
     la solicitud se quedaría sin que nadie lo supiera.
+
+    El correo sale después de confirmar la concesión, y un despliegue puede
+    cortar entre las dos cosas. Por eso un ``reintento`` que la encuentra ya
+    concedida por la regla vuelve a escribir: es preferible un aviso repetido a
+    un acceso concedido del que nadie se entera.
     """
     solicitud = obtener_solicitud(solicitud_id)
-    if solicitud is None or solicitud["estado"] != "pendiente":
+    if solicitud is None:
         return "no_pendiente"
     email = str(solicitud["email"]).strip().lower()
+    a_medias = reintento and solicitud["estado"] == "atendida" and concedido_por_regla(email)
+    if solicitud["estado"] != "pendiente" and not a_medias:
+        return "no_pendiente"
     empresa = str(solicitud["empresa"]) if solicitud["empresa"] else None
     origen = str(solicitud["origen"]) if solicitud["origen"] else None
     try:
-        resultado = _resolver(solicitud_id, email)
+        resultado = "concedida" if a_medias else _resolver(solicitud_id, email)
     except Exception:
         if not ultimo_intento:
             raise
@@ -87,7 +95,7 @@ def revisar_solicitud(solicitud_id: int, *, ultimo_intento: bool) -> str:
     if resultado == "no_pendiente":
         return resultado
     motivo = _MOTIVOS.get(resultado)
-    if motivo is None and not _avisar_a_la_persona(email, empresa):
+    if motivo is None and not _avisar_a_la_persona(email, empresa, sin_tope=a_medias):
         motivo = _MOTIVOS["aviso_no_enviado"]
     if motivo is not None:
         avisar_operador_de_solicitud(
@@ -149,13 +157,17 @@ def _motivo_para_no_conceder(email: str) -> str | None:
     return None
 
 
-def _avisar_a_la_persona(email: str, empresa: str | None) -> bool:
+def _avisar_a_la_persona(email: str, empresa: str | None, *, sin_tope: bool) -> bool:
     """Le escribe que ya puede entrar, una vez al día por dirección como mucho.
 
     El formulario es anónimo: sin este tope, mandarlo en bucle con la dirección
     de alguien que ya entra le llenaría el buzón. Agrupado no es un fallo.
+
+    ``sin_tope`` para el envío que se quedó a medias: el tope se cuenta antes de
+    enviar, así que ya está gastado por el intento que se cortó. Ahí lo acotan
+    los intentos de la cola.
     """
-    if not get_rate_limiter().check(
+    if not sin_tope and not get_rate_limiter().check(
         f"acceso_concedido:{hash_de_email(email)}",
         max_calls=1,
         window_seconds=86_400,

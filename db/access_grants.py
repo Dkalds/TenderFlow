@@ -263,14 +263,17 @@ def resolver_por_regla(
 
 
 def _hay_decision_en_contra(connection: _PgConnAdapter, email: str, dominio: str) -> bool:
+    # `ana+x@` y `ana@` son el mismo buzón: comparada la dirección tal cual, a
+    # quien se le quitó el acceso le bastaba pedirlo otra vez con una etiqueta.
+    buzon = "regexp_replace(lower({}), '[+][^@]*@', '@')"
     fila = connection.execute(
         "SELECT EXISTS (SELECT 1 FROM access_grants WHERE active = FALSE "
-        "  AND ((kind = 'email' AND value = %(email)s) "
+        f"  AND ((kind = 'email' AND {buzon.format('value')} = {buzon.format('%(email)s')}) "
         "    OR (kind = 'domain' AND value = %(dominio)s))) "
-        "OR EXISTS (SELECT 1 FROM solicitudes_acceso "
-        "  WHERE lower(email) = %(email)s AND estado = 'descartada') "
-        "OR EXISTS (SELECT 1 FROM users "
-        "  WHERE lower(email) = %(email)s AND deactivated_at IS NOT NULL)",
+        "OR EXISTS (SELECT 1 FROM solicitudes_acceso WHERE estado = 'descartada' "
+        f"  AND {buzon.format('email')} = {buzon.format('%(email)s')}) "
+        "OR EXISTS (SELECT 1 FROM users WHERE deactivated_at IS NOT NULL "
+        f"  AND {buzon.format('email')} = {buzon.format('%(email)s')})",
         {"email": email, "dominio": dominio},
     ).fetchone()
     return fila is None or bool(fila[0])

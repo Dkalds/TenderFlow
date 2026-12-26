@@ -221,7 +221,9 @@ def ejecutar_solicitud_acceso(job: Job) -> dict[str, object]:
     return {
         "solicitud_id": solicitud_id,
         "resultado": revisar_solicitud(
-            solicitud_id, ultimo_intento=job.intentos >= jobs_max_intentos()
+            solicitud_id,
+            ultimo_intento=job.intentos >= jobs_max_intentos(),
+            reintento=job.intentos > 1,
         ),
     }
 

@@ -31,10 +31,11 @@ Se concede **la dirección, nunca el dominio**, cuando se cumple todo:
 - la dirección está bien formada y su dominio no lleva caracteres de otro
   alfabeto (`xn--`);
 - el dominio no es de correo público ni desechable, y su servidor de correo
-  tampoco: `hotmail.fr` no está en ninguna lista, pero su MX es el de Hotmail;
+  tampoco: uno que no esté en las listas se reconoce por su MX;
 - el dominio publica MX. Un registro A sin MX no basta;
 - nadie decidió antes lo contrario: ni concesión revocada (de la dirección o de
-  su dominio), ni solicitud descartada, ni cuenta desactivada;
+  su dominio), ni solicitud descartada, ni cuenta desactivada. Se compara sin la
+  etiqueta `+…`, que lleva al mismo buzón;
 - no se pasa de los topes de 24 horas: `ACCESO_AUTO_MAX_DIARIAS` (10) y
   `ACCESO_AUTO_MAX_POR_DOMINIO` (3).
 
@@ -54,7 +55,10 @@ esperar a que el titular pulse «Activar mi cuenta»: la cuenta quedaría con un
 contraseña que conoce el tercero.
 
 Por eso, si el acceso lo concedió una regla, la contraseña del formulario **se
-descarta** y el correo lleva el enlace para elegir la primera.
+descarta** y el correo, que lo explica, lleva el enlace para elegir la primera.
+Ese enlace es el que demuestra el buzón, así que hace lo mismo que el de
+activación: verifica la cuenta, activa sus invitaciones de equipo y saca la
+dirección de la lista de supresión.
 
 ### 3. Fuera de la petición anónima
 
@@ -97,6 +101,10 @@ a esperar en la cola. No retira lo ya concedido.
 
 - Quien registre un dominio propio con correo puede entrar. También podía antes,
   pidiéndolo bien; ahora lo acotan los topes y queda a la vista en Ops.
-- La lista de desechables es corta y se mantiene a mano.
+- Las listas de correo público y desechable son una copia con fecha: uno nacido
+  después puede colarse. Una empresa con su correo en Proton o Zoho espera en la
+  cola, porque comparten servidor con los buzones gratuitos.
+- El correo que avisa de la concesión sale después de confirmarla. Si el proceso
+  muere entre medias, el reintento vuelve a escribir: puede llegar dos veces.
 - El dominio de una universidad o de un colegio profesional pasa por
   corporativo: da acceso a personas concretas, no a todo el dominio.

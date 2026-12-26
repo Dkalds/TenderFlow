@@ -51,6 +51,9 @@ class EventoCorreo:
     evento_id: str
     tipo: TipoIncidencia | None
     emails: tuple[str, ...]
+    #: El proveedor no lo intentó por una incidencia anterior y no dice cuál:
+    #: suprime a quien no esté en la lista, pero no cambia el motivo que haya.
+    omitido: bool = False
 
 
 def configurado(proveedor: ProveedorWebhook, secreto: str) -> bool:
@@ -131,6 +134,8 @@ def _evento_resend(evento_id: str, datos: dict[str, object]) -> EventoCorreo:
             tipo = "queja"
         case "email.suppressed":
             # Resend ya no lo intenta: para aquí es un buzón al que no se llega.
+            # También omite tras una queja, y el evento no lo distingue.
+            # https://resend.com/docs/webhooks/emails/suppressed
             tipo = "rebote"
         case "email.bounced":
             rebote = data.get("bounce")
@@ -140,7 +145,8 @@ def _evento_resend(evento_id: str, datos: dict[str, object]) -> EventoCorreo:
                 and detalle.get("subType") not in _RESEND_POR_CONTENIDO
             )
             tipo = "rebote" if permanente else "rebote_blando"
-    return _comprobado(EventoCorreo(evento_id, tipo, _direcciones(data.get("to"))))
+    omitido = datos.get("type") == "email.suppressed"
+    return _comprobado(EventoCorreo(evento_id, tipo, _direcciones(data.get("to")), omitido))
 
 
 def _evento_postmark(datos: dict[str, object]) -> EventoCorreo:
