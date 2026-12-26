@@ -371,6 +371,56 @@ def iter_candidatas_por_referencia(
     yield from _iter_dicts(sql, tuple(params))
 
 
+def republicaciones_de_anuladas(fuente: str, id_evls: Sequence[str]) -> dict[str, FilaDedupe]:
+    """``idEvl`` → fila de la republicación, para los de expedientes anulados.
+
+    Un órgano que anula un expediente y lo publica de nuevo deja dos ``idEvl``,
+    y el aviso TED puede enlazar el viejo: FUNDAE publicó
+    ``2020/3120014888/204`` en vez de ``2026/…``, lo anuló y lo republicó, y
+    sus dos avisos TED siguieron sin pareja (2026-12-26).
+    :func:`iter_candidatas_por_referencia` no devuelve la anulada porque ya
+    está marcada detrás de la republicación; aquí se devuelve esa
+    republicación, con el mismo filtro de visibilidad.
+
+    Solo cuenta una marca ``confirmed`` (la del detector o la que confirma una
+    persona en la cola de revisión): una ``pending`` de republicación es una coincidencia de órgano, CPV, mes y
+    título, que dos lotes también comparten, y el aviso TED se confirmaría
+    detrás del lote equivocado. Un ``idEvl`` que lleve a dos canónicas
+    distintas tampoco se empareja.
+    """
+    if not id_evls:
+        return {}
+    id_evl_anulada = _ID_EVL_SQL.replace("l.url", "a.url")
+    with connect_read() as c:
+        filas = c.execute(
+            f"SELECT DISTINCT {id_evl_anulada}, l.id_externo FROM licitaciones a "
+            "JOIN licitaciones_duplicados d ON d.licitacion_id = a.id_externo "
+            "AND d.status = 'confirmed' "
+            "JOIN licitaciones l ON l.id_externo = d.canonical_id "
+            "WHERE a.estado = 'ANUL' AND a.fuente <> %s AND l.fuente <> %s "
+            f"AND {id_evl_anulada} = ANY(%s) "
+            f"AND {_publicable_sql('l')} "
+            f"AND {exclude_duplicados_presentacion_sql('l.id_externo')} "
+            "ORDER BY 1, 2",
+            (fuente, fuente, list(id_evls)),
+        ).fetchall()
+    canonicas: dict[str, set[str]] = {}
+    for evl, canonica in filas:
+        canonicas.setdefault(str(evl), set()).add(str(canonica))
+    pares = {evl: ids.pop() for evl, ids in canonicas.items() if len(ids) == 1}
+    if not pares:
+        return {}
+    republicadas = {
+        f["id_externo"]: f
+        for f in _iter_dicts(
+            f"SELECT {_COLUMNAS}, l.url FROM licitaciones l WHERE l.id_externo = ANY(%s)",
+            (sorted(set(pares.values())),),
+        )
+    }
+    # Releída en otra conexión: si desapareció entre medias, ese aviso espera a la próxima pasada.
+    return {evl: republicadas[c] for evl, c in pares.items() if c in republicadas}
+
+
 class GemelaEuskadi(TypedDict):
     """Una fila de :func:`gemelas_euskadi_en_agregadas`; ``estado`` y ``fuente`` son de la canónica."""
 
@@ -822,6 +872,7 @@ __all__ = [
     "marcas_rechazadas_por",
     "pendientes_count",
     "pendientes_de_revision",
+    "republicaciones_de_anuladas",
     "resolver_pendiente",
     "retirar_marcas_que_tapan_una_licitacion",
     "retirar_marcas_reciprocas",
