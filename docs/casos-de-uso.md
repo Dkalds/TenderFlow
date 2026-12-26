@@ -268,8 +268,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   cuenta ya desactivada, con aviso de que no se deshace.
 - Lee qué han hecho los administradores —quién cambió qué y cuándo— y comprueba
   que el registro no se ha alterado.
-- Ve los reportes de dato que mandan los usuarios con su comentario, y los votos
-  sobre las respuestas del asistente.
+- Ve los reportes de dato que mandan los usuarios con su comentario y en qué
+  acabó cada uno al contrastarlo con la fuente, cierra los que no se pudieron
+  contrastar, y ve los votos sobre las respuestas del asistente.
+- Ve qué duplicados y qué órganos dudosos se han decidido solos, con el motivo, y
+  cambia el que esté mal.
 - Añade o retira palabras del diccionario de tecnologías, viendo antes en
   cuántos expedientes ya guardados aparece cada una.
 

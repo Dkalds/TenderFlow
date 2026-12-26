@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Colas de revisión del dato (`/admin/revision/*`): duplicados por decidir
- * (ADR-026), órganos por decidir (ADR-032 §C) y el panel de verdad del dato.
+ * Colas de revisión del dato (`/admin/revision/*`): duplicados dudosos
+ * (ADR-026), órganos dudosos (ADR-032 §C), reportes de los usuarios (F6.2) y el
+ * panel de verdad del dato.
  *
- * Las dos colas siguen el mismo patrón: decidir avisa con el `detalle` del
+ * Las tres colas siguen el mismo patrón: decidir avisa con el `detalle` del
  * servidor, refresca su cola y la calidad (los recuentos cambian), y un fallo
  * también refresca la cola —un 404 es que otra persona ya lo decidió—. El
  * error de la mutación lo dice el toast global con su `errorTitle`; el de la
@@ -87,7 +88,7 @@ export function useResolverOrgano() {
   });
 }
 
-/** Lo que los usuarios han marcado como mal desde una ficha, lo último primero. */
+/** Lo que los usuarios han marcado como mal desde una ficha: lo abierto primero. */
 export function useReportesRecibidos() {
   return useQuery<Schemas["ReportesRecibidos"]>({
     queryKey: adminKeys.revision.reportes,
@@ -96,6 +97,24 @@ export function useReportesRecibidos() {
         params: { query: { limit: LIMITE_COLA } },
       }) as Promise<Schemas["ReportesRecibidos"]>,
     meta: META_ERROR_EN_LINEA,
+  });
+}
+
+/** `aceptar`: el dato estaba mal y ya está corregido. Quien lo envió recibe el aviso. */
+export function useResolverReporte() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, aceptar }: { id: number; aceptar: boolean }) =>
+      apiMutate<Schemas["ReporteResuelto"]>("POST", `/api/v1/admin/revision/reportes/${id}/resolver`, { aceptar }),
+    onSuccess: (res) => {
+      toast.success(res.detalle);
+      void queryClient.invalidateQueries({ queryKey: adminKeys.revision.reportes });
+      void queryClient.invalidateQueries({ queryKey: analyticsKeys.quality });
+    },
+    meta: { errorTitle: "No se pudo cerrar el reporte" },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: adminKeys.revision.reportes });
+    },
   });
 }
 

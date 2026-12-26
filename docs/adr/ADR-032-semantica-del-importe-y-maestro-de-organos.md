@@ -120,6 +120,19 @@ decisión que el script. Hasta esa fecha nada resolvía las filas nuevas y el
 maestro se degradaba con cada pasada del ATOM. La cobertura a 90 días y la cola
 de revisión se publican en `/analytics/quality`.
 
+**La cola se decide sola (2026-12-26).** El paso `organos_revision`
+(`services/organos_revision.py`) va justo detrás y resuelve lo que se encoló:
+
+- Une si coincide el DIR3 o el `ID_PLATAFORMA` de PLACSP (el del perfil del
+  contratante), o si es el mismo nombre escrito de otra forma.
+- Separa si esos identificadores son distintos, y también si no hay evidencia:
+  juntar dos organismos no se ve mirando la ficha; tener uno repetido, sí.
+- El NIF no une: lo comparte la administración entera.
+
+La decisión queda como `resolved_by = 'auto:<regla>'` y una persona la puede
+cambiar desde Administración › Datos, que deshace también sus efectos (alias,
+órgano y licitaciones). `ORGANOS_REVISION_BUDGET_S=0` la apaga.
+
 ### D. Las cifras cambian, y el cambio se anota
 
 Agrupar por `organo_id` **fusiona** grafías que hoy cuentan como órganos

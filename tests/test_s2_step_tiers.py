@@ -30,6 +30,11 @@ from scheduler.pipeline_runs import (
 # `dlq_retry`, cuyo fallo deja el corpus incompleto.
 PASOS_ADVISORY = {
     "organos_resolve",
+    # Las tres colas de datos dudosos: lo que una pasada no decide sigue en su
+    # cola y lo recoge la siguiente.
+    "duplicados_revision",
+    "organos_revision",
+    "reportes_dato",
     # T6: el informe semanal lo activa cada organización por su cuenta y su
     # ventana de envío dura un día entero, así que un ESP caído lo recupera la
     # pasada siguiente. Tumbar la ingesta por un correo no enviado sería
