@@ -1131,3 +1131,37 @@ def test_background_extraction_swallows_unexpected_errors():
         fs, "extract_fact_sheet_on_demand", side_effect=RuntimeError("proveedor caído")
     ):
         assert fs.run_background_extraction("EXP-BG-ERR", model="gpt-6-luna") is True
+
+
+def test_background_extraction_no_pisa_el_failed_de_una_ficha_invalida():
+    """``extract_fact_sheet`` ya guardó el detalle. ``ValidationError`` hereda de
+    ``ValueError``: por esa rama se guardaría otro ``failed`` encima."""
+    from pydantic import ValidationError
+
+    from services.rag import fact_sheet as fs
+    from shared.tender_facts import TenderFactSheet
+
+    with pytest.raises(ValidationError) as invalida:
+        TenderFactSheet.model_validate("no es una ficha")
+    with (
+        patch.object(fs, "extract_fact_sheet_on_demand", side_effect=invalida.value),
+        patch.object(fs, "TenderFactSheetsRepository") as repo,
+    ):
+        assert fs.run_background_extraction("EXP-BG-INV", model="gpt-6-luna") is True
+
+    repo.return_value.upsert.assert_not_called()
+
+
+@pytest.mark.parametrize("fallo", [None, RuntimeError("BD caída")])
+def test_background_extraction_vuelca_las_tecnologias_sin_depender_de_ellas(fallo):
+    """La ficha extraída alimenta la señal de tecnología; si eso falla, no lanza."""
+    from services.rag import fact_sheet as fs
+
+    ficha = {"licitacion_id": "EXP-BG-OK"}
+    with (
+        patch.object(fs, "extract_fact_sheet_on_demand", return_value=ficha),
+        patch("services.tech_signal.ingest_llm_technologies", side_effect=fallo) as ingest,
+    ):
+        assert fs.run_background_extraction("EXP-BG-OK", model="gpt-6-luna") is True
+
+    ingest.assert_called_once_with(ficha)
