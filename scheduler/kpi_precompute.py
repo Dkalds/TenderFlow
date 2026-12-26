@@ -45,11 +45,21 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
     módulo no puede arrastrar todo lo que esas piezas usan.
     """
     from services.analytics.competitors import COMPETIDORES
+    from services.analytics.forecast_svc import PREVISION
+    from services.analytics.geography import GEOGRAFIA
+    from services.analytics.organos import ORGANOS
+    from services.analytics.proyectos_modulos import PROYECTOS
     from services.analytics.quality import PRECALCULOS_CALIDAD
-    from services.competitive.bajas import BAJAS
+    from services.analytics.tecnologias import TECNOLOGIAS
+    from services.analytics.trends import TENDENCIAS
+    from services.analytics.trends_cpv import TENDENCIAS_CPV
+    from services.competitive.bajas import BAJAS, REFERENCIA_CPV4
     from services.competitive.competencia_esperada import SEGMENTOS
     from services.competitive.mercado import HHI, IMPORTE_POR_EMPRESA, SCOPE_GLOBAL
+    from services.competitive.renovaciones import CARTERA, RENOVACIONES
+    from services.licitaciones import TOTAL_LISTADO
     from services.ml.calibration import CALIBRACION_BAJA
+    from services.ml.pricing_scenarios import HISTORICO
     from services.precalculo import filas_precalculadas
     from services.source_health import LATENCIA
     from services.verdad_dominio import VERDAD
@@ -66,6 +76,18 @@ def _filas_de_servicios() -> list[kpi_db.FilaSnapshot]:
             SCOPE_GLOBAL,
             IMPORTE_POR_EMPRESA,
             BAJAS,
+            REFERENCIA_CPV4,
+            HISTORICO,
+            GEOGRAFIA,
+            ORGANOS,
+            PROYECTOS,
+            TECNOLOGIAS,
+            TENDENCIAS,
+            TENDENCIAS_CPV,
+            PREVISION,
+            RENOVACIONES,
+            CARTERA,
+            TOTAL_LISTADO,
         )
     )
 
