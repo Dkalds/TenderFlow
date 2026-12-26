@@ -108,7 +108,7 @@ def test_derive_new_events_cadena_pub_adj_res_en_dos_lotes_no_pierde_adj(
     )
 
     # Lote 1: procesa solo id=101 (PUB -> ADJ) usando el snapshot post-lote id=102.
-    assert contract_events.derive_new_events(batch_size=1) == 1
+    assert contract_events.derive_new_events(batch_size=1, presupuesto_s=0) == 1
     assert cursor_actual["last_entry_id"] == "101"
     assert llamadas_post_lote == [{"EXP-CADENA": 101}]
     assert llamadas_actuales == []
