@@ -114,6 +114,13 @@ concurrency:
     || 'scrape' }}
   cancel-in-progress: false
 
+# Seis de estas operaciones resuelven empresas (las que ingieren, la de partir
+# adjudicatarios, el backfill y la separación), y el mismo interruptor que apaga
+# la ingesta las apaga aquí. La comparación da siempre un booleano: con la variable
+# sin definir no llega la cadena vacía, que para un `bool` es un error de arranque.
+env:
+  EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO != 'false' }}
+
 jobs:
   # ── reproceso-ted ─────────────────────────────────────────────
   # Antes: reproceso-ted.yml («Reproceso de los expedientes que esperan avisos TED (manual)»).

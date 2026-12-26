@@ -138,8 +138,16 @@ jobs:
           IN_LLM_TECH_LABELING_MODEL: ${{ vars.LLM_TECH_LABELING_MODEL }}
           IN_LLM_TECH_LABELING_BATCH: ${{ vars.LLM_TECH_LABELING_BATCH }}
           IN_LLM_TECH_FEEDBACK_ENABLED: ${{ vars.LLM_TECH_FEEDBACK_ENABLED }}
+          IN_EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO }}
+          IN_EMPRESAS_DUDOSAS_BUDGET_S: ${{ vars.EMPRESAS_DUDOSAS_BUDGET_S }}
         run: |
           set -u
+          if [ -n "${IN_EMPRESAS_DUDOSAS_AUTO:-}" ]; then
+            echo "EMPRESAS_DUDOSAS_AUTO=$IN_EMPRESAS_DUDOSAS_AUTO" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${IN_EMPRESAS_DUDOSAS_BUDGET_S:-}" ]; then
+            echo "EMPRESAS_DUDOSAS_BUDGET_S=$IN_EMPRESAS_DUDOSAS_BUDGET_S" >> "$GITHUB_ENV"
+          fi
           if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then
             echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
           fi
