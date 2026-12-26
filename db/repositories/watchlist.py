@@ -385,7 +385,7 @@ class WatchlistRepository:
         sql = (
             "SELECT wi.id, wi.id_externo, wi.created_at, "
             "       wi.organization_id, wi.visibility, wi.nota, "
-            "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
+            "       l.titulo, l.importe, l.estado, l.fecha_publicacion, l.fecha_limite "
             "FROM watchlist_items wi "
             "LEFT JOIN licitaciones l ON l.id_externo = wi.id_externo "
             + self._ITEMS_SCOPE_WHERE

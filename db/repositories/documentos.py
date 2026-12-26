@@ -1295,8 +1295,10 @@ class DocumentosRepository:
         2026-11-09, 16 fichas agregadas de 16 tenían una sola fase y ningún
         documento.
 
-        Las vigentes primero, sin documentos delante; detrás, las cerradas, de
-        la que cambió más recientemente a la más antigua. Ese orden protege el
+        Las vigentes primero, sin documentos delante y después sin condiciones al
+        día: el presupuesto no da para releer las recientes y además llegar a las
+        que faltan. Detrás, las cerradas, de la que cambió más recientemente a la
+        más antigua. Ese orden protege el
         refresco de las vigentes: un retoque masivo del dataset (el 2026-07-13
         movió el ``:updated_at`` de 79.435 filas PSCP) mete en la ventana miles
         de cerradas, que así solo se llevan lo que sobre del presupuesto.
@@ -1331,6 +1333,8 @@ class DocumentosRepository:
                 "licitacion_garantias",
             )
         )
+        # shortcut: una vigente cuyo anuncio no trae condiciones va delante en cada
+        # pasada (4 de 74 el 2026-12-26); guardar la marca de leída si pasan de unas 20.
         with connect_read() as c:
             cur = c.execute(
                 "SELECT l.id_externo, l.url, l.condiciones_al_dia FROM ("
@@ -1351,7 +1355,7 @@ class DocumentosRepository:
                 "    AND (l.sin_documentos OR NOT l.condiciones_al_dia) "
                 "    AND NOT EXISTS (SELECT 1 FROM licitaciones_duplicados x "
                 "        WHERE x.licitacion_id = l.id_externo AND x.status = 'confirmed')) "
-                "ORDER BY l.vigente DESC, l.sin_documentos DESC, "
+                "ORDER BY l.vigente DESC, l.sin_documentos DESC, l.condiciones_al_dia, "
                 "l.fecha_actualizacion_fuente DESC NULLS LAST, l.fecha_pub_d DESC NULLS LAST, "
                 "l.id_externo "
                 "LIMIT %s",

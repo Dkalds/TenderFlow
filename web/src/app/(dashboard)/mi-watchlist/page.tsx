@@ -9,20 +9,21 @@
  * cada bloque de pantalla en `_components/`, que es el reparto que ya siguen
  * `mercado`, `ops` y `mi-pipeline`.
  *
- * Las dos pestañas no son rutas: el ámbito y las queries en caché sobreviven al
- * cambio de pestaña porque cambiar de pestaña no navega. Son `PanelTabs`, con
- * el teclado del patrón de pestañas y el cuerpo como su `tabpanel`.
+ * Las dos pestañas no son rutas: van en `?tab=`, así que un enlace o una recarga
+ * abren la que toca, y las queries en caché sobreviven al cambio porque cambiar
+ * de pestaña no navega. Son `PanelTabs`, con el teclado del patrón de pestañas
+ * y el cuerpo como su `tabpanel`.
  */
 
 import dynamic from "next/dynamic";
-import { PanelTabs, panelDePestana } from "@/components/console/panel";
+import { useSearchParams } from "next/navigation";
+import { PanelTabs, PanelTitle, panelDePestana } from "@/components/console/panel";
 import { SpaceShell } from "@/components/layout/space-shell";
-import { Separator } from "@/components/ui/separator";
-import { FavoritosCargando } from "./_components/favoritos-cargando";
+import { ListaCargando } from "./_components/lista-cargando";
 import { NuevaReglaCard } from "./_components/nueva-regla-card";
 import { ReglasLista } from "./_components/reglas-lista";
-import { ResultadosCombinados } from "./_components/resultados-combinados";
-import { useMiWatchlist, type WatchlistTab } from "./_hooks/use-mi-watchlist";
+import { useMiWatchlist } from "./_hooks/use-mi-watchlist";
+import type { WatchlistTab } from "./_hooks/use-url-watchlist";
 
 /**
  * Lo que no se ve al entrar llega al usarse: la otra pestaña (con el editor de
@@ -30,8 +31,24 @@ import { useMiWatchlist, type WatchlistTab } from "./_hooks/use-mi-watchlist";
  */
 const FavoritosPanel = dynamic(() => import("./_components/favoritos-panel").then((m) => m.FavoritosPanel), {
   ssr: false,
-  loading: FavoritosCargando,
+  loading: ListaCargando,
 });
+/**
+ * Los resultados van aparte aunque se vean al entrar: esperan a dos peticiones
+ * (las reglas y lo que trae cada una), y su código baja mientras tanto.
+ */
+const ResultadosCombinados = dynamic(
+  () => import("./_components/resultados-combinados").then((m) => m.ResultadosCombinados),
+  {
+    ssr: false,
+    loading: () => (
+      <section>
+        <PanelTitle as="h2" title="Resultados de tus reglas" />
+        <ListaCargando />
+      </section>
+    ),
+  },
+);
 const EditRuleSheet = dynamic(() => import("./_components/edit-rule-sheet").then((m) => m.EditRuleSheet), {
   ssr: false,
 });
@@ -41,7 +58,15 @@ const TABS: { key: WatchlistTab; label: string }[] = [
   { key: "favoritos", label: "Favoritos" },
 ];
 
+/**
+ * El alta lee `?prefill=` al montarse. «Crear regla con estos filtros» desde la
+ * paleta, ya en esta pantalla, solo cambia la URL: la `key` la vuelve a montar.
+ */
 export default function MiWatchlistPage() {
+  return <MiWatchlist key={useSearchParams().get("prefill")} />;
+}
+
+function MiWatchlist() {
   const w = useMiWatchlist();
 
   return (
@@ -58,15 +83,29 @@ export default function MiWatchlistPage() {
               <NuevaReglaCard
                 form={w.nueva}
                 ccaaList={w.ccaaList}
+                tecnologiaList={w.tecnologiaList}
                 catalogos={w.catalogos}
                 open={w.formOpen}
-                onToggle={() => w.setFormOpen((o) => !o)}
+                onToggle={() => w.setFormOpen(!w.formOpen)}
               />
 
-              <Separator />
+              {/* Delante de las reglas: es a lo que se vuelve cada día. */}
+              {(w.rulesLoading || w.activeRules.length > 0) && (
+                <ResultadosCombinados
+                  combined={w.combined}
+                  reglas={w.activeRules}
+                  descartadas={w.descartadas}
+                  loading={w.matchesLoading}
+                  error={w.matchesError}
+                  sinRespuesta={w.reglasSinRespuesta}
+                  recortada={w.resultadosRecortados}
+                  onRetry={w.refetchMatches}
+                />
+              )}
 
               <ReglasLista
                 rules={w.rules}
+                catalogos={w.catalogos}
                 loading={w.rulesLoading}
                 error={w.rulesError}
                 onRetry={w.refetchRules}
@@ -89,14 +128,6 @@ export default function MiWatchlistPage() {
                   saving={w.savingEdit}
                 />
               )}
-
-              {w.activeRules.length > 0 && <ResultadosCombinados
-                  combined={w.combined}
-                  loading={w.matchesLoading}
-                  error={w.matchesError}
-                  sinRespuesta={w.reglasSinRespuesta}
-                  onRetry={w.refetchMatches}
-                />}
             </>
           )}
         </div>

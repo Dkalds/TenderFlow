@@ -9,14 +9,11 @@
  *
  * Es el reparto que ya siguen `mercado`, `ops` y `mi-pipeline`: el
  * comportamiento en `_hooks/`, la presentación en `_components/`.
- *
- * Refactor puro: mismas rutas, mismas claves de caché, mismo orden de efectos
- * y mismas invalidaciones que tenía `page.tsx`.
  */
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, type UseFormReturn } from "react-hook-form";
@@ -29,58 +26,28 @@ import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { watchlistKeys } from "@/lib/query-keys";
 import { conOrganizacion } from "@/lib/utils";
 import { organizacionResuelta } from "@/hooks/use-organization";
-import { parsePrefill, prefillToFormState } from "./use-watchlist-rules";
+import { useRadarDismissals } from "@/hooks/use-radar";
+import { formStateToBody, parsePrefill, prefillToFormState, tieneCriterio } from "./use-watchlist-rules";
 import { RULES_KEY, useReglasDeLaOrganizacion } from "./use-reglas-de-la-organizacion";
 import {
   type CriteriosDelPrefill,
-  cuerpoDeNuevaRegla,
+  reglaDelAlta,
   ruidoAvisado,
   useCriteriosDelPrefill,
   usePreviewRegla,
 } from "./use-preview-regla";
-import { activeRulesOf } from "./watchlist-matches";
+import { activeRulesOf, type ResultadoCombinado } from "./watchlist-matches";
 import { useResultadosCombinados } from "./use-resultados-combinados";
+import { type WatchlistTab, useAvisoBajaCorreos, usePestana } from "./use-url-watchlist";
 import { ccaaOptions } from "./watchlist-rule-options";
-import type { ApiRule, CatalogosCodificados, MatchItem, RuleBody } from "./watchlist-rule-types";
+import type { ApiRule, CatalogosCodificados, RuleBody } from "./watchlist-rule-types";
 
-export type WatchlistTab = "reglas" | "favoritos";
-
-
-/**
- * Vuelta del enlace de baja del correo.
- *
- * El backend pausa las reglas y redirige aquí con `?baja=<n>`. Sin este aviso,
- * quien pulsa el enlace aterriza en una lista de reglas que se han apagado
- * solas y no hay nada en pantalla que lo explique.
- */
-function useAvisoBajaCorreos(): void {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const bajaAvisada = useRef(false);
-
-  useEffect(() => {
-    const baja = searchParams.get("baja");
-    if (baja === null || bajaAvisada.current) return;
-    bajaAvisada.current = true;
-    const pausadas = Number.parseInt(baja, 10);
-    toast.info(
-      Number.isFinite(pausadas) && pausadas > 0
-        ? `Correos pausados: ${pausadas} regla(s) en pausa. Reactívalas desde aquí cuando quieras.`
-        : "No había reglas activas que pausar.",
-    );
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete("baja");
-    router.replace(params.size > 0 ? `?${params.toString()}` : "/mi-watchlist", {
-      scroll: false,
-    });
-  }, [searchParams, router]);
-}
-
-/** Valores de «Nueva regla»: cinco claves de `WatchlistRuleBody` (S7.2). */
+/** Valores de «Nueva regla»: seis claves de `WatchlistRuleBody` (S7.2). */
 export type NuevaReglaValores = z.input<typeof nuevaRegla.esquema>;
 
 const NUEVA_VACIA: NuevaReglaValores = {
   keyword: "",
+  tecnologia: "",
   cpv: "",
   min_importe: "",
   ccaa: "",
@@ -90,7 +57,7 @@ const NUEVA_VACIA: NuevaReglaValores = {
 /** El formulario «Nueva regla» (react-hook-form + esquema) y su envío. */
 export interface NuevaReglaForm {
   form: UseFormReturn<NuevaReglaValores>;
-  /** Valida, crea la regla y vacía el formulario. Sin palabra clave no crea nada. */
+  /** Valida, crea la regla y vacía el formulario. Sin ningún criterio no crea nada. */
   submit: () => void;
   creating: boolean;
   /** F5.5 — valida y pide la vista previa de ruido de lo escrito. */
@@ -106,7 +73,7 @@ export interface MiWatchlistState {
   setTab: (tab: WatchlistTab) => void;
   nueva: NuevaReglaForm;
   formOpen: boolean;
-  setFormOpen: (open: boolean | ((previo: boolean) => boolean)) => void;
+  setFormOpen: (open: boolean) => void;
   ccaaList: string[];
   /** Catálogo de tecnologías para el criterio de S4.4; vacío si meta falla. */
   tecnologiaList: string[];
@@ -129,19 +96,23 @@ export interface MiWatchlistState {
   savingEdit: boolean;
   updateRule: (id: number, body: RuleBody) => void;
   deleteRule: (id: number) => void;
-  combined: MatchItem[] | undefined;
+  /** Lo que traen las reglas activas, sin lo descartado. */
+  combined: ResultadoCombinado[] | undefined;
+  /** Cuántos resultados no se enseñan porque ya se descartaron. */
+  descartadas: number;
   matchesLoading: boolean;
   /** Fallaron todas las reglas: no hay nada que enseñar, y no es un vacío. */
   matchesError: unknown;
   /** Reglas activas que no respondieron cuando otras sí: la lista es parcial. */
   reglasSinRespuesta: number;
+  resultadosRecortados: boolean;
   refetchMatches: () => void;
 }
 
 export function useMiWatchlist(): MiWatchlistState {
   const qc = useQueryClient();
   const searchParams = useSearchParams();
-  const [tab, setTab] = useState<WatchlistTab>("reglas");
+  const [tab, setTab] = usePestana();
 
   useAvisoBajaCorreos();
 
@@ -149,15 +120,14 @@ export function useMiWatchlist(): MiWatchlistState {
   // filtros" navega aquí con ?prefill=<filterParams JSON-encoded>. Se lee
   // una sola vez como estado inicial (no en un efecto) — el usuario puede
   // seguir editando el formulario libremente después.
-  const prefilled = useMemo(
-    () => prefillToFormState(parsePrefill(searchParams.get("prefill"))),
-    [searchParams],
-  );
+  const prefill = searchParams.get("prefill");
+  const prefilled = useMemo(() => prefillToFormState(parsePrefill(prefill)), [prefill]);
 
   const nuevaForm = useForm<NuevaReglaValores>({
     resolver: zodResolver(nuevaRegla.esquema),
     defaultValues: {
       keyword: prefilled.keyword,
+      tecnologia: prefilled.tecnologia,
       cpv: prefilled.cpv,
       min_importe: prefilled.min_importe,
       ccaa: prefilled.ccaa,
@@ -166,7 +136,6 @@ export function useMiWatchlist(): MiWatchlistState {
   });
   // Se vacían al crear la regla: la siguiente que se escriba no los hereda.
   const [criteriosDelPrefill, vaciarCriteriosDelPrefill] = useCriteriosDelPrefill(prefilled);
-  const [formOpen, setFormOpen] = useState(true);
 
   /* ---- Reglas (server-side), de la organización activa ---- */
   const { organizationId, reglas, enLaOrganizacion } = useReglasDeLaOrganizacion();
@@ -179,6 +148,12 @@ export function useMiWatchlist(): MiWatchlistState {
   // consulta está retenida, e `isLoading` pintaba «sin reglas» donde el cliente
   // pintaba el esqueleto; React no hidrataba y lo escrito en el formulario se perdía.
   const { data: rules, isPending: rulesLoading, error: rulesError, refetch: refetchRulesQuery } = reglas;
+  const activeRules = useMemo(() => activeRulesOf(rules), [rules]);
+
+  // Plegado mientras la persona no diga otra cosa, salvo que no tenga reglas o
+  // venga con una a medio escribir: con reglas, lo primero son sus resultados.
+  const [formElegido, setFormOpen] = useState<boolean | null>(prefill ? true : null);
+  const formOpen = formElegido ?? rules?.length === 0;
 
   /* ---- Catálogos de filtros (best-effort desde meta) ---- */
   // Una sola consulta para CCAA y tecnología: `useMetaFilters` comparte la
@@ -216,7 +191,13 @@ export function useMiWatchlist(): MiWatchlistState {
     meta: { errorTitle: "No se pudo guardar la regla" },
     mutationFn: ({ id, body }: { id: number; body: RuleBody }) =>
       apiMutate("PUT", `${RULES_KEY}/${id}`, enLaOrganizacion(body)),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      // La clave de los resultados son los ids de las reglas, que no cambian al
+      // editar un criterio. Crear y borrar sí la cambian: invalidarlos allí
+      // volvía a pedir la regla recién borrada, y su 404 salía como fallo.
+      void qc.invalidateQueries({ queryKey: watchlistKeys.combinados });
+      return invalidate();
+    },
   });
   const deleteMut = useMutation({
     meta: { errorTitle: "No se pudo borrar la regla" },
@@ -225,12 +206,18 @@ export function useMiWatchlist(): MiWatchlistState {
   });
 
   // F5.5 — vista previa de ruido del alta rápida, con el mismo cuerpo que se
-  // guardará (`cuerpoDeNuevaRegla`).
+  // guardará (`reglaDelAlta`).
   const previewNueva = usePreviewRegla();
-  const crear = (valores: NuevaReglaValores) => {
+  /** Valida y entrega el cuerpo; una regla sin criterios avisaría de todo el mercado. */
+  const conCuerpo = (usar: (body: RuleBody) => void) =>
+    void nuevaForm.handleSubmit((valores) => {
+      const regla = reglaDelAlta(valores, criteriosDelPrefill);
+      if (tieneCriterio(regla)) usar(formStateToBody(regla, true));
+      else nuevaForm.setError("keyword", { message: "Escribe una palabra clave o elige otro criterio." });
+    })();
+  const crear = (body: RuleBody) => {
     // Sin la organización resuelta el alta iría a la personal: se espera.
     if (!organizacionResuelta(organizationId)) return;
-    const body = cuerpoDeNuevaRegla(valores, criteriosDelPrefill);
     // Se vacía al guardar, no al pulsar: si el POST falla, lo escrito se queda.
     createMut.mutate(
       { body, ruido: ruidoAvisado(previewNueva, body) },
@@ -239,33 +226,35 @@ export function useMiWatchlist(): MiWatchlistState {
           nuevaForm.reset(NUEVA_VACIA);
           vaciarCriteriosDelPrefill();
           previewNueva.reset();
+          // Sigue abierto aunque ya haya reglas: plegarlo se llevaría el foco.
+          setFormOpen(true);
+          toast.success("Regla creada");
         },
       },
     );
   };
-  // `handleSubmit` dentro del evento, no al renderizar (compilador de React).
-  const submit = () => void nuevaForm.handleSubmit(crear)();
-  const probarNueva = () =>
-    void nuevaForm.handleSubmit((valores) =>
-      previewNueva.mutate(cuerpoDeNuevaRegla(valores, criteriosDelPrefill)),
-    )();
 
-  const activeRules = useMemo(() => activeRulesOf(rules), [rules]);
-
-  /* ---- Resultados combinados (matches reales por regla activa) ---- */
-  const { data: matches, isLoading: matchesLoading, error: matchesError, refetch: refetchMatches } =
+  /* ---- Resultados de tus reglas (matches reales por regla activa) ---- */
+  const { data: resultados, isLoading, error: matchesError, refetch: refetchMatches } =
     useResultadosCombinados(activeRules, organizationId);
-  const combined = matches?.items;
+  // Lo descartado —aquí, en el Radar o en la Agenda: es el mismo triaje— no
+  // vuelve a salir. Si no se sabe qué hay descartado, se enseña todo.
+  const { data: idsDescartados } = useRadarDismissals();
+  const combined = useMemo(() => {
+    const fuera = new Set(idsDescartados);
+    return resultados?.items.filter((item) => !fuera.has(item.id_externo));
+  }, [resultados, idsDescartados]);
 
   return {
     tab,
     setTab,
     nueva: {
       form: nuevaForm,
-      submit,
+      // `handleSubmit` dentro del evento, no al renderizar (compilador de React).
+      submit: () => conCuerpo(crear),
       // También mientras no se sabe la organización: el botón espera a ella.
       creating: createMut.isPending || !organizacionResuelta(organizationId),
-      probar: probarNueva,
+      probar: () => conCuerpo((body) => previewNueva.mutate(body)),
       preview: previewNueva,
       criteriosDelPrefill,
       quitarCriteriosDelPrefill: () => (vaciarCriteriosDelPrefill(), previewNueva.reset()),
@@ -289,9 +278,12 @@ export function useMiWatchlist(): MiWatchlistState {
     updateRule: (id, body) => updateMut.mutate({ id, body }),
     deleteRule: (id) => deleteMut.mutate(id),
     combined,
-    matchesLoading,
+    descartadas: (resultados?.items.length ?? 0) - (combined?.length ?? 0),
+    // Mientras no se saben las reglas tampoco se sabe si habrá resultados.
+    matchesLoading: rulesLoading || isLoading,
     matchesError,
-    reglasSinRespuesta: matches?.sinRespuesta ?? 0,
+    reglasSinRespuesta: resultados?.sinRespuesta ?? 0,
+    resultadosRecortados: resultados?.recortada ?? false,
     refetchMatches: () => void refetchMatches(),
   };
 }

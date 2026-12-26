@@ -47,7 +47,14 @@ from db.repositories.watchlist_rules import (
     matches_pendientes,
     pausar_reglas_de_usuario,
 )
-from db.sql_fragments import FOLD_TABLE, escape_like, fold_expr, iso_guard, palabras_de_organo
+from db.sql_fragments import (
+    FOLD_TABLE,
+    escape_like,
+    exclude_duplicados_presentacion_sql,
+    fold_expr,
+    iso_guard,
+    palabras_de_organo,
+)
 from observability.logging import get_logger
 from services.dedupe import normalize_organo
 from shared.audit_events import WATCHLIST_RULE_CREATED
@@ -75,6 +82,12 @@ ORDEN_BANDAS: tuple[RadarBanda, ...] = ("Descarte", "Tibia", "Atractiva", "Calie
 #: el conteo acotado del listado: por encima, lo que el usuario necesita es
 #: afinar la regla, no un dígito más.
 MAX_CANDIDATAS_BANDA = 1000
+
+#: Días que una licitación abierta **sin** fecha límite sigue contando. Con un
+#: año entran los anuncios previos, que tardan meses en licitarse, y salen los
+#: expedientes que nadie cerró en origen: el 2026-12-26 eran dos de cada tres
+#: de los abiertos sin plazo con tecnología, alguno publicado en 2018.
+DIAS_VIGENCIA_SIN_PLAZO = 365
 
 
 class WatchlistRule(BaseModel):
@@ -334,6 +347,7 @@ _MATCH_COLS = (
     licitaciones.c.ccaa,
     licitaciones.c.estado,
     licitaciones.c.fecha_publicacion,
+    licitaciones.c.fecha_limite,
     licitaciones.c.url,
 )
 
@@ -472,7 +486,53 @@ def _clausulas_universo_puntuable(hoy_iso: str | None) -> list[Clausula]:
     ]
 
 
+def _sin_duplicadas() -> Clausula:
+    """Una fila por expediente, como el listado y el Radar (ADR-026 §D23)."""
+    return text(exclude_duplicados_presentacion_sql("licitaciones.id_externo"))
+
+
+def _clausulas_a_tiempo(hoy_iso: str | None) -> list[Clausula]:
+    """Lo que todavía sirve recibir: ni duplicado, ni cerrado, ni fuera de plazo.
+
+    Medido el 2026-12-26 en producción: de las 156 alertas de los 30 días
+    anteriores, 63 eran de un duplicado ya marcado y 28 de un plazo vencido.
+
+    Sin fecha límite no se descarta: el anuncio previo, la consulta preliminar
+    y algunas fuentes no la traen (65 de esas 156, 38 de ellas también
+    duplicadas; los grupos se solapan). Se le piden dos cosas para
+    no arrastrar lo que nadie cerró en origen: que no esté en evaluación (``EV``
+    es plazo acabado) y que se publicara hace menos de
+    :data:`DIAS_VIGENCIA_SIN_PLAZO`.
+    """
+    hoy = _hoy(hoy_iso)
+    return [
+        _sin_duplicadas(),
+        abierta_core(licitaciones.c.estado),
+        or_(
+            and_(
+                text(iso_guard("licitaciones.fecha_limite")),
+                licitaciones.c.fecha_limite >= hoy.isoformat(),
+            ),
+            and_(
+                licitaciones.c.fecha_limite.is_(None),
+                func.coalesce(licitaciones.c.estado, "") != "EV",
+                licitaciones.c.fecha_publicacion
+                >= (hoy - timedelta(days=DIAS_VIGENCIA_SIN_PLAZO)).isoformat(),
+            ),
+        ),
+    ]
+
+
 def _rule_clauses(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Clausula]:
+    """Con qué licitaciones casa la regla **hoy**: sus criterios sobre lo que aún está a tiempo.
+
+    Es el predicado de la tarjeta, el detalle, la vista previa, el feed, la
+    agenda y el job de alertas.
+    """
+    return [*_clausulas_criterios(rule, hoy_iso=hoy_iso), *_clausulas_a_tiempo(hoy_iso)]
+
+
+def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> list[Clausula]:
     """Traduce los filtros de la regla a condiciones SQLAlchemy.
 
     Aplica TODOS los criterios: keyword (título/descripción), cpv (prefijo),
@@ -579,7 +639,7 @@ def predicado_de_regla(rule: WatchlistRule, *, hoy_iso: str | None = None) -> li
 
 
 def count_matches(rule: WatchlistRule, *, hoy_iso: str | None = None) -> int:
-    """Conteo de matches sobre el dataset COMPLETO (no un ``limit=20`` cliente).
+    """Conteo de todos los matches que siguen a tiempo (no un ``limit=20`` cliente).
 
     Es la ÚNICA fuente del total: la vista previa (``POST /preview``) y el
     detalle (``GET /{id}/matches``) llaman aquí los dos, así que su ``total`` no
@@ -614,10 +674,10 @@ class SemanaSerie(TypedDict):
 def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> list[SemanaSerie]:
     """Coincidencias por semana de las últimas ``semanas``, antiguas primero.
 
-    El preview de hoy dice cuántos expedientes casan **ahora mismo** contra el
-    corpus entero, que para una regla nueva es un número enorme e inútil: no
-    responde a la pregunta que el usuario tiene, que es «¿cuánto correo me va a
-    llegar por semana?». La serie sí.
+    El total del preview dice cuántos expedientes casan **ahora mismo** entre
+    los que siguen a tiempo, y no responde a la otra pregunta de quien crea una
+    regla: «¿cuánto correo me va a llegar por semana?». La serie sí, y por eso
+    cuenta también los que ya cerraron pero admitían oferta al publicarse.
 
     El recuento por semana lo hace Postgres (``db.repositories.watchlist_rules.
     weekly_match_counts``): traer una fila por coincidencia para contarlas aquí
@@ -630,7 +690,14 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     """
     desde = (datetime.now(UTC) - timedelta(weeks=semanas)).date()
     clauses = [
-        *_rule_clauses(rule),
+        *_clausulas_criterios(rule),
+        # Lo que habría avisado **entonces**, no lo que sigue abierto hoy: con
+        # el corte de `_rule_clauses`, las semanas viejas saldrían vacías.
+        _sin_duplicadas(),
+        or_(
+            abierta_core(licitaciones.c.estado),
+            licitaciones.c.fecha_limite >= licitaciones.c.fecha_publicacion,
+        ),
         licitaciones.c.fecha_publicacion >= desde.isoformat(),
         licitaciones.c.fecha_publicacion < "3000",
     ]
@@ -666,8 +733,13 @@ def count_matches_bounded(rules: Sequence[WatchlistRule]) -> list[int]:
     conteo con techo de ``db.repositories.watchlist_rules``, que además resuelve
     todas las reglas con una única conexión en vez de una por regla. Un valor
     igual a ``MATCH_COUNT_CAP`` quiere decir «al menos tantas».
+
+    Una regla con ``banda_min`` paga aquí su pasada por el scorer: sin ella, la
+    tarjeta contaba el universo puntuable y los resultados listaban la banda.
     """
-    return bounded_match_counts([_rule_clauses(rule) for rule in rules])
+    predicados = [predicado_de_regla(rule) for rule in rules]
+    conteos = iter(bounded_match_counts([p for p in predicados if p is not None]))
+    return [0 if p is None else next(conteos) for p in predicados]
 
 
 def clave_predicado_regla(rule: WatchlistRule) -> tuple[object, ...]:
