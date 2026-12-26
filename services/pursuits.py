@@ -483,7 +483,7 @@ def list_pursuits(
 ) -> PursuitListResponse:
     hoy = hoy_peninsular()
     desde, hasta = ventana_de_plazo(plazo, hoy=hoy)
-    with alcance_resuelto(user_id, organization_id) as (resolved_id, _):
+    with alcance_resuelto(user_id, organization_id) as (resolved_id, _), lecturas_agrupadas():
         rows, total = _repo.list_scoped(
             resolved_id,
             status=status,
@@ -515,7 +515,7 @@ def get_pursuit(
     *,
     organization_id: int | None = None,
 ) -> PursuitDetail:
-    with alcance_resuelto(user_id, organization_id) as (resolved_id, _):
+    with alcance_resuelto(user_id, organization_id) as (resolved_id, _), lecturas_agrupadas():
         row = _repo.get(resolved_id, pursuit_id)
         if row is None:
             raise PursuitNotFoundError("Oportunidad no encontrada.")
@@ -883,7 +883,7 @@ def get_metrics(
 ) -> PursuitMetrics:
     if period_from and period_to and period_to <= period_from:
         raise PursuitValidationError("period_to debe ser posterior a period_from.")
-    with alcance_resuelto(user_id, organization_id) as (resolved_id, _):
+    with alcance_resuelto(user_id, organization_id) as (resolved_id, _), lecturas_agrupadas():
         rows = _repo.metric_rows(
             resolved_id,
             period_from=_as_utc_iso(period_from),
@@ -2000,13 +2000,15 @@ def kit_de_pursuit(
 ) -> KitPresentacion:
     """F2.3 — el kit de una oportunidad, con su estado.
 
-    Pasa por :func:`get_pursuit`, que ya resuelve la organización y comprueba
-    la pertenencia: el kit no puede tener su propia ruta de lectura, porque
-    entonces habría dos sitios donde olvidarse del ámbito.
+    El ámbito y la pertenencia, como en :func:`get_pursuit`; no la llama porque
+    armaría la ficha entera —historial, adjudicación, plazos— para usar solo el
+    expediente.
     """
-    detalle = get_pursuit(user_id, pursuit_id, organization_id=organization_id)
-    with alcance_resuelto(user_id, detalle.organization_id) as (resolved_id, _):
-        return _kit(detalle.licitacion_id, resolved_id, pursuit_id)
+    with alcance_resuelto(user_id, organization_id) as (resolved_id, _), lecturas_agrupadas():
+        row = _repo.get(resolved_id, pursuit_id)
+        if row is None:
+            raise PursuitNotFoundError("Oportunidad no encontrada.")
+        return _kit(str(row["licitacion_id"]), resolved_id, pursuit_id)
 
 
 def _tareas_vivas(organization_id: int, pursuit_id: int) -> dict[int, TareaRow]:

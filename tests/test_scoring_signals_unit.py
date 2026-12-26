@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from unittest.mock import patch
 
+import pytest
+
 import services.analytics.scoring_signals as sig_mod
 from services.analytics.scoring_signals import (
     ImportePercentiles,
@@ -18,6 +20,11 @@ from services.analytics.scoring_signals import (
     load_importe_percentiles,
 )
 from shared.dates import hace_meses
+
+
+@pytest.fixture(autouse=True)
+def _sin_plazos_precalculados(monkeypatch):
+    monkeypatch.setattr(sig_mod, "read_plazos_vivos_snapshot", lambda: None)
 
 
 def _patch_repo(universo: tuple[float, float, int], glob: tuple[float, float] = (0.0, 0.0)):

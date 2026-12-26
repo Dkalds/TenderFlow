@@ -80,6 +80,7 @@ from db.repositories.aggregates.overview import (
     KpisOverview,
     MesImporteFila,
     OrganoTopFila,
+    PlazosVivos,
 )
 from db.repositories.aggregates.scoring import CompetenciaCpv4Fila
 from db.repositories.bajas import bajas_medias_del_scoring
@@ -102,6 +103,7 @@ OV_TASA_ANULACION: Final = "ov_tasa_anulacion"
 OV_IMPORTE_P75: Final = "ov_importe_p75"
 OV_TOTAL_ACTIVAS: Final = "ov_total_activas"
 OV_DESGLOSE: Final = "ov_desglose"
+OV_VIVOS: Final = "ov_plazos_vivos"
 META_CPV_VALUES: Final = "meta_cpv_values"
 SC_COMPETENCIA: Final = "sc_competencia"
 SC_BAJAS: Final = "sc_bajas"
@@ -173,6 +175,7 @@ MediasCompetencia = tuple[list[CompetenciaCpv4Fila], float | None]
 MediasBaja = tuple[dict[str, float], float | None]
 
 _DESGLOSE: Final = TypeAdapter(DesgloseOverview)
+_VIVOS: Final[TypeAdapter[PlazosVivos]] = TypeAdapter(PlazosVivos)
 _COMPETENCIA: Final[TypeAdapter[MediasCompetencia]] = TypeAdapter(MediasCompetencia)
 _BAJAS: Final[TypeAdapter[MediasBaja]] = TypeAdapter(MediasBaja)
 _LEAD_TIME: Final = TypeAdapter(dict[str, LeadTimeOrgano])
@@ -187,7 +190,7 @@ class OverviewSnapshot:
 
     ``dimension`` dice a qué pregunta responde: ``global`` (la tabla entera) o
     una variante ``tecnologia:<código>``. En una variante ``importe_p75``,
-    ``total_activas`` y ``desglose`` van siempre a ``None`` —solo describen la
+    ``total_activas``, ``desglose`` y ``vivos`` van siempre a ``None`` —solo describen la
     tabla entera y el camino filtrado calcula los suyos—, y ``adj_indicadores`` es el
     global, porque esa pieza nunca dependió del filtro.
     """
@@ -202,6 +205,7 @@ class OverviewSnapshot:
     total_activas: int | None
     dimension: str = _DIMENSION
     desglose: DesgloseOverview | None = None
+    vivos: PlazosVivos | None = None
 
 
 def dimension_tecnologia(codigo: str) -> str:
@@ -393,6 +397,13 @@ def compute_overview_snapshot_rows(conn: _PgConnAdapter) -> list[FilaOverview]:
         _fila(OV_TOTAL_ACTIVAS, valor=float(activas)),
         _fila(META_CPV_VALUES, valor_text=json.dumps(cpv, ensure_ascii=False)),
         *_fila_opcional(conn, OV_DESGLOSE, lambda: _desglose_overview(conn, repo)),
+        # Desde el día y no desde ahora: también los usan los percentiles del
+        # Radar, que cuentan los plazos de hoy enteros.
+        *_fila_opcional(
+            conn,
+            OV_VIVOS,
+            lambda: repo.plazos_vivos(desde_iso=datetime.now(UTC).date().isoformat(), conn=conn),
+        ),
         # Las dos señales del scoring que no dependen de quién pide el Radar:
         # ~5 s cada una en frío, y las pagaba el primero en abrirlo.
         *_fila_opcional(
@@ -554,7 +565,7 @@ def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> Over
     que sabe calcular lo mismo por sí solo.
     """
     leido = _read_metricas(
-        _OVERVIEW_METRICAS, max_age_seconds=max_age_seconds, opcionales=(OV_DESGLOSE,)
+        _OVERVIEW_METRICAS, max_age_seconds=max_age_seconds, opcionales=(OV_DESGLOSE, OV_VIVOS)
     )
     if leido is None:
         return None
@@ -573,6 +584,7 @@ def read_overview_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> Over
         desglose=_json_con_forma(
             valores.get(OV_DESGLOSE, (None, None))[1], _DESGLOSE, metrica=OV_DESGLOSE
         ),
+        vivos=_json_con_forma(valores.get(OV_VIVOS, (None, None))[1], _VIVOS, metrica=OV_VIVOS),
     )
 
 
@@ -676,6 +688,11 @@ def leer_con_fecha[T](
 def _leer_con_forma[T](metrica: str, forma: TypeAdapter[T], *, max_age_seconds: int) -> T | None:
     leido: tuple[str, T] | None = leer_con_fecha(metrica, forma, max_age_seconds=max_age_seconds)
     return None if leido is None else leido[1]
+
+
+def read_plazos_vivos_snapshot(*, max_age_seconds: int = _DEFAULT_MAX_AGE_S) -> PlazosVivos | None:
+    """Plazos e importes de lo abierto, precalculados, o ``None`` para leerlos en vivo."""
+    return _leer_con_forma(OV_VIVOS, _VIVOS, max_age_seconds=max_age_seconds)
 
 
 def read_competencia_snapshot(

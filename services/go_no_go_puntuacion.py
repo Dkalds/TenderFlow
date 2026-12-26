@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from db.connection import lecturas_agrupadas
 from db.repositories.go_no_go import GoNoGoRepository
 from db.repositories.pursuits import PursuitRepository
 from services.organizations import (
@@ -67,7 +68,10 @@ def get_score(
     user_id: int, pursuit_id: int, *, organization_id: int | None = None
 ) -> dict[str, Any]:
     """Puntuaciones de la oportunidad más el total ponderado y su recomendación."""
-    with alcance_resuelto(user_id, organization_id) as (resolved_id, _role):
+    with (
+        alcance_resuelto(user_id, organization_id) as (resolved_id, _role),
+        lecturas_agrupadas(),
+    ):
         pursuit = _pursuits.get(resolved_id, pursuit_id)
         if pursuit is None:
             raise PursuitNotFoundError("Oportunidad no encontrada.")
