@@ -348,10 +348,9 @@ def evaluar_promocion_predictiva(
 
     Args:
         metrica: Valor del candidato (``mae_p50``, ``pr_auc``…).
-        baseline: Mismo valor para la regla que se sirve hoy. Para retención el
-            baseline del ranking trivial es la **prevalencia**: es el PR-AUC
-            esperado de ordenar al azar, así que un PR-AUC igual a la
-            prevalencia no ordena nada.
+        baseline: Mismo valor para la regla que se sirve hoy. Para retención, el
+            mejor de dos rankings sin modelo: al azar (la **prevalencia**: un
+            PR-AUC igual a ella no ordena nada) y por antigüedad de la relación.
         dispersion: Desviación típica de ``metrica`` entre folds (o entre
             bloques de la ventana de validación). ``None`` significa que nadie
             la midió, y entonces **no se puede** distinguir la mejora del

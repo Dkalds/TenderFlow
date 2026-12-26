@@ -167,7 +167,7 @@ por API con honestidad — que ya es útil).
 - [ ] `features.py` no tiene fuga temporal: test que verifica que los agregados históricos a fecha T no incluyen filas posteriores a T.
 - [ ] Modelo de baja: MAE(p50) mejora `baja_de_referencia` ≥10% relativo en validación temporal out-of-sample; cobertura del intervalo 80% nominal ∈ [75%, 85%]. Si no se alcanza, se documenta y se sirve el baseline (criterio de honestidad).
 - [x] Etiquetas de retención auditadas: precisión del emparejamiento vencimiento→sucesor ≥90% sobre muestra manual de 50 (2026-12-26: 52 pares juzgados por un modelo, no por una persona; ver el paso 5).
-- [ ] Modelo de retención: PR-AUC > prevalencia +0.15 absoluto y ECE < 0.08 tras calibración.
+- [ ] Modelo de retención: PR-AUC > prevalencia +0.15 absoluto y ECE < 0.08 tras calibración. (Revisado el 2026-12-26: además tiene que ganar a ordenar por antigüedad de la relación, y con una validación pequeña el límite del ECE sube a lo que explica el azar; [runbook](../runbooks/model-rollback.md).)
 - [ ] Doble ejecución del batch de scoring = mismas filas (idempotencia).
 - [ ] Toda predicción servida expone `model_version` y `computed_at`.
 - [ ] Re-entrenamiento registra versión inactiva en `model_versions`; rollback probado con `get_active`.
