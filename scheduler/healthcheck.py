@@ -19,6 +19,8 @@ Comprueba:
        barrer.
     9. Ninguna convocatoria TED vigente que enlaza PLACSP lleva más de 72 h
        sin su expediente de PLACSP como pareja.
+   10. Hay un simulacro de restauración bueno de hace 45 días o menos, y el
+       vigía de turnos, si ha funcionado alguna vez, sigue haciéndolo.
 
 Salida:
   exit 0 → healthy
@@ -49,6 +51,7 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 from db import healthcheck as sql  # noqa: E402
+from db import registros_mantenimiento as registros  # noqa: E402
 from db import schema_revision  # noqa: E402
 from db.database import init_db  # noqa: E402
 from db.repositories.client_errors import (  # noqa: E402
@@ -61,6 +64,7 @@ from observability.alerts import COOLDOWN_RECORDATORIO_DIARIO_S  # noqa: E402
 from observability.errores import errores_repetidos  # noqa: E402
 from observability.logging import redact_dsn  # noqa: E402
 from scheduler.latido import enviar_latido  # noqa: E402
+from scheduler.vigia_turnos import PARADO_TRAS  # noqa: E402
 from shared.dates import instante_utc  # noqa: E402
 
 log = get_logger(__name__)
@@ -972,6 +976,74 @@ def _incorporar_schema(
     checks.append({"name": "schema_alineado", "ok": resultado in ("ok", "unknown")})
 
 
+def _incorporar_mantenimiento(
+    c: _Conexion,
+    checks: list[dict[str, object]],
+    warnings: list[str],
+    info: dict[str, object],
+    *,
+    hay_corpus: bool,
+) -> None:
+    """Simulacro de restauración y vigía de turnos (``registros_mantenimiento``).
+
+    El vigía sin ninguna ronda no avisa: es que nunca tuvo token o que alguien lo
+    apagó, y los turnos los cubre ``rescate-turnos.yml``. Avisa si funcionaba y
+    dejó de hacerlo, o si está corriendo y ninguna ronda le ha salido bien.
+    """
+    try:
+        ultimo = registros.ultimo_en(c, registros.SIMULACRO)
+        bueno = registros.ultimo_en(c, registros.SIMULACRO, solo_ok=True)
+        ronda = registros.ultimo_en(c, registros.VIGIA)
+        marca = registros.ultimo_en(c, registros.VIGIA, solo_ok=True)
+    except Exception as exc:
+        with contextlib.suppress(Exception):
+            c.rollback()
+        info["mantenimiento_error"] = str(exc)[:200]
+        return
+    ahora = datetime.now(UTC)
+
+    simulacro_ok = True
+    if bueno is None:
+        info["simulacro_restauracion"] = "ninguno bueno registrado"
+        # Con la base sin corpus —un schema de test, un entorno nuevo— no hay
+        # nada que ensayar: mismo criterio que el silencio de `ops_events`. Y
+        # hasta que venza el primer plazo tampoco falta ninguno.
+        plazo = timedelta(days=registros.SIMULACRO_MAX_DIAS)
+        if hay_corpus and ahora - registros.SIMULACRO_DESDE > plazo:
+            simulacro_ok = False
+            warnings.append("simulacro_restauracion_nunca")
+    else:
+        dias = (ahora - bueno.registrado_at).days
+        info["simulacro_restauracion"] = f"último bueno hace {dias} días"
+        if dias > registros.SIMULACRO_MAX_DIAS:
+            simulacro_ok = False
+            warnings.append(f"simulacro_restauracion_viejo:{dias}")
+    if ultimo is not None and not ultimo.ok:
+        simulacro_ok = False
+        warnings.append("simulacro_restauracion_fallido")
+        info["simulacro_restauracion_fallos"] = ultimo.datos.get("fallos")
+    checks.append({"name": "simulacro_restauracion", "ok": simulacro_ok})
+
+    vigia_ok = True
+    if marca is None and ronda is not None and ahora - ronda.registrado_at <= PARADO_TRAS:
+        vigia_ok = False
+        info["vigia_turnos"] = (
+            "ninguna ronda buena: revisar el repositorio, el permiso y la caducidad "
+            "de VIGIA_TURNOS_GITHUB_TOKEN"
+        )
+        warnings.append("vigia_turnos_sin_ronda_buena")
+    elif marca is None:
+        info["vigia_turnos"] = "sin rondas: falta VIGIA_TURNOS_GITHUB_TOKEN o está apagado"
+    else:
+        edad = ahora - marca.registrado_at
+        horas = edad.total_seconds() / 3600
+        info["vigia_turnos"] = f"última ronda buena hace {horas:.1f} h"
+        if edad > PARADO_TRAS:
+            vigia_ok = False
+            warnings.append(f"vigia_turnos_parado:{horas:.1f}h")
+    checks.append({"name": "vigia_turnos", "ok": vigia_ok})
+
+
 def run_check(
     freshness_hours: int = 36,
     dlq_threshold: int = 50,
@@ -1038,6 +1110,7 @@ def run_check(
         _incorporar_pliegos_sin_trocear(checks, warnings, info)
         _incorporar_locks(c, info)
         _incorporar_ops_events(c, checks, warnings, info, hay_corpus=hay_corpus)
+        _incorporar_mantenimiento(c, checks, warnings, info, hay_corpus=hay_corpus)
 
     # Antes que las mediciones y fuera de su transacción (el sondeo abre su propia
     # conexión, NullPool): con el schema por detrás, una consulta de `_medir` a una

@@ -456,6 +456,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ("jobs", _V, _OPS, "Cola de trabajos en segundo plano."),
     ("kpi_snapshots", _V, _OPS, "Instantáneas de KPIs del producto."),
     ("ops_events", _V, _OPS, "Eventos operativos de la plataforma."),
+    (
+        "registros_mantenimiento",
+        _V,
+        _OPS,
+        "Último simulacro de restauración, informes mensuales y marca del vigía de turnos.",
+    ),
     ("client_errors", _V, _OPS, "Errores del cliente web agrupados por huella."),
 )
 

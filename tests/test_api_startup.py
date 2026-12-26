@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -70,6 +70,26 @@ def test_lifespan_sizes_the_threadpool_and_restores_it_on_shutdown() -> None:
 
     assert durante == float(settings.API_THREADPOOL_TOKENS)
     assert despues == antes, "el apagado no restauró el limiter global"
+
+
+def test_la_api_arranca_el_vigia_de_turnos_y_lo_para_al_cerrar() -> None:
+    """El vigía vive y muere con la API; el perfil worker no lo lleva."""
+    from api.app import app, lifespan
+    from config import settings
+
+    async def ciclo(vigia: MagicMock) -> int:
+        async with lifespan(app):
+            vigia.detener.assert_not_called()
+        return vigia.detener.call_count
+
+    vigia = MagicMock()
+    with (
+        patch("api.app.init_db"),
+        patch.object(settings, "APP_PROFILE", "api"),
+        patch("scheduler.vigia_turnos.arrancar_en_hilo", return_value=vigia) as arrancar,
+    ):
+        assert asyncio.run(ciclo(vigia)) == 1
+    arrancar.assert_called_once_with()
 
 
 def test_threadpool_is_sized_for_io_not_for_pandas() -> None:

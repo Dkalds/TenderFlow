@@ -113,6 +113,7 @@ from observability.logging import get_logger
 
 if TYPE_CHECKING:  # solo para anotar; los módulos se importan en el lifespan
     from scheduler.cron_plane import CronPlane
+    from scheduler.vigia_turnos import VigiaTurnos
     from scheduler.worker import Worker
 
 log = get_logger(__name__)
@@ -209,6 +210,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # `scheduler/worker.py` —ni sus handlers— por arrancar.
     worker: Worker | None = None
     cron: CronPlane | None = None
+    vigia: VigiaTurnos | None = None
     if settings.APP_PROFILE == "worker":
         from scheduler.worker import arrancar_en_hilo
 
@@ -237,7 +239,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             worker = arrancar_en_hilo()
             log.info("api_consumidor_cola_arrancado")
 
+        # Relanza en Actions los turnos que GitHub descarta (ADR-012, revisión
+        # del 2026-12-26). Tampoco es un plano de cron: solo encola workflows.
+        from scheduler.vigia_turnos import arrancar_en_hilo as arrancar_vigia
+
+        vigia = arrancar_vigia()
+
     yield
+
+    if vigia is not None:
+        # En un hilo: espera a la petición a GitHub que tenga a medias.
+        await asyncio.to_thread(vigia.detener)
+        log.info("api_vigia_turnos_detenido")
 
     # Shutdown — el reloj primero: parar de *encolar* trabajo nuevo antes de
     # drenar lo que ya hay evita terminar con la cola más llena que al empezar.

@@ -13,11 +13,13 @@ continuidad y lo que no se ofrece) está [seguridad-resumen.md](seguridad-resume
 | Variable                   | Alcance                           | Rotación | Responsable | Dónde vive                  |
 |----------------------------|-----------------------------------|----------|-------------|-----------------------------|
 | `DATABASE_URL`             | Credenciales Postgres/Supabase (user:pass embebidos) | Tras cutover + 90 días | Maintainer | GitHub Secrets + Render env + `.env` |
-| `DATABASE_ADMIN_URL`       | DSN del rol DUEÑO del schema: el único con DDL y el único que bypassa la RLS de `v52` | 90 días | Maintainer | **Solo** GitHub Secrets (lo usa `migrate.yml`). Nunca en Render ni en el `.env` de la API |
+| `DATABASE_ADMIN_URL`       | DSN del rol DUEÑO del schema: el único con DDL y el único que bypassa la RLS de `v52` | 90 días | Maintainer | **Solo** GitHub Secrets (lo usan `migrate.yml` y, para leer, el simulacro de `mantenimiento-mensual.yml`). Nunca en Render ni en el `.env` de la API |
 | `DATABASE_SSL_ROOT_CERT`   | Ruta a la CA de Supabase (cert público, no secreto)  | Al rotar CA Supabase   | Maintainer | Repo/volumen |
 | `ALERT_EMAIL_TO`           | Destinatario de alertas por email | Al cambiar cuenta    | Maintainer | GitHub Secrets + `.env` |
 | `ALERT_SMTP_USER`          | Cuenta remitente Gmail            | Al cambiar cuenta    | Maintainer | GitHub Secrets + `.env` |
 | `ALERT_SMTP_PASSWORD`      | App Password de Gmail (16 chars)  | 90 días              | Maintainer | GitHub Secrets + `.env` |
+| `VIGIA_TURNOS_GITHUB_TOKEN` | Token fino de GitHub de este repositorio con Actions: Read and write; la API relanza con él los turnos perdidos ([observability-alerts.md §3.2](runbooks/observability-alerts.md)) | Al caducar (≤ 1 año) | Maintainer | **Solo** Render (`tenderflow-api`) |
+| `SUPABASE_ACCESS_TOKEN`, `VERCEL_TOKEN` | Opcionales, de lectura: copias del proveedor y factura en `mantenimiento-mensual.yml` | Al caducar | Maintainer | **Solo** GitHub Secrets |
 | `EMAIL_API_KEY`            | Clave del ESP (Resend / Postmark) cuando `EMAIL_BACKEND` no es `smtp`; sólo permiso de envío | 90 días | Maintainer | Render env (dashboard) + `.env`; si el healthcheck de GitHub Actions cambia de backend, también GitHub Secrets. Procedimiento en [runbooks/correo-transaccional.md](runbooks/correo-transaccional.md) |
 
 Turso/libSQL se retiró como backend (ADR-020, 2026-07-26); `TURSO_AUTH_TOKEN`

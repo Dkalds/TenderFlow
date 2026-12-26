@@ -37,7 +37,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # GitHub retrasa sus `schedule` hasta horas. El vigía de la API ya encoló el
+  # turno a los 20 minutos, así que el que llega tarde no repite la pasada, salvo
+  # que aquella fallara (scheduler/rescate_turnos.py). Un dispatch, a mano o del vigía, no pregunta.
+  turno:
+    name: ¿Está ya cubierto este turno?
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      cubierto: ${{ steps.mirar.outputs.cubierto }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Mirar si otro run cubre el turno
+        id: mirar
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m scheduler.rescate_turnos --cubierto scrape-daily.yml
+
   scrape:
+    needs: turno
+    # `!cancelled()`: con `turno` omitido (dispatch) o roto, la pasada corre.
+    if: ${{ !cancelled() && needs.turno.outputs.cubierto != 'true' }}
     runs-on: ubuntu-latest
     # Presupuesto del job >= suma de los presupuestos por step: 2 de elegir la
     # generación + 5 de pasar a ese commit + 3 del preflight + 45 de la ingesta

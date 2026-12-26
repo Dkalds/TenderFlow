@@ -4,28 +4,37 @@ GitHub Actions no garantiza los ``schedule``: con carga los retrasa y los
 descarta. Del 2026-11-06 al 12-06, ``scrape-daily.yml`` (seis turnos al día)
 corrió 2,32 veces al día, con 13 huecos de más de 12 h y uno de 35,9 h, y
 ``healthcheck.yml`` (cuatro) 2,06, con un hueco de 28,9 h: el vigilante del SLO
-de frescura (36 h) podía callar más de un día. ``rescate-turnos.yml`` corre cada
-hora y, si el último run de un workflow, de cualquier evento y estado, es más
-viejo que su umbral, lo encola por ``workflow_dispatch``, que GitHub no descarta.
-Un run fallido cuenta como turno: reintentar cada hora un preflight que falla
-solo multiplicaría los avisos. Un workflow deshabilitado en la pestaña Actions
-no se relanza: así lo apaga el cutover al worker.
+de frescura (36 h) podía callar más de un día. Lo que falta se encola por
+``workflow_dispatch``, que GitHub no descarta. Un run fallido no se relanza:
+reintentar cada hora un preflight que falla solo multiplicaría los avisos. Un
+workflow deshabilitado en la pestaña Actions tampoco: así lo apaga el cutover al
+worker.
 
-El umbral no distingue un turno descartado de uno que GitHub solo retrasa más
-allá de él: ese llega después del rescate y corren dos pasadas seguidas. Es
-coste de runner, no de datos (el upsert es idempotente y ``scrape-daily.yml``
-las pone en cola con su ``concurrency``); por eso el umbral deja dos horas por
-encima del intervalo del cron, no una.
+:data:`TURNOS` es la única lista de turnos, y la usan dos vigilantes:
+
+- **El vigía** (``scheduler/vigia_turnos.py``), un hilo del proceso de la API,
+  que está siempre encendido. Mira cada pocos minutos si el turno que tocaba
+  tiene run y, si no, lo encola a los :data:`GRACIA` de su hora.
+- **``rescate-turnos.yml``**, el respaldo si la API o su token fallan. También
+  es un ``schedule``, así que GitHub le descarta casi todas las horas: por eso
+  solo actúa pasado el umbral de cada turno, dos horas por encima de su cron.
+
+Un turno que GitHub retrasa puede llegar cuando ya se encoló el suyo. En
+``scrape-daily.yml`` su primer job pregunta ``--cubierto`` y no repite la pasada,
+salvo que la encolada fallara: entonces hace de reintento.
 
 ``ml-entrenar.yml`` agrupa entrenamientos con un cron mensual cada uno: el turno
-se mira y se relanza por modelo (``ml-entrenar.yml:predictivos=792``). GitHub
+se mira y se relanza por modelo (``ml-entrenar.yml:predictivos``). GitHub
 descartó los dos del 2026-12-01 y nadie se enteró en tres semanas.
 
-CLI (lo invoca ``rescate-turnos.yml``)::
+CLI (la invocan los workflows)::
 
-    python -m scheduler.rescate_turnos scrape-daily.yml=6 healthcheck.yml=8
+    python -m scheduler.rescate_turnos                              # el rescate
+    python -m scheduler.rescate_turnos scrape-daily.yml=5           # con otros umbrales
+    python -m scheduler.rescate_turnos --cubierto scrape-daily.yml  # ¿ya corrió este turno?
 
-Sale con ``1`` si no pudo leer o relanzar alguno, para que el run quede en rojo.
+El rescate sale con ``1`` si no pudo leer o relanzar alguno, para que el run
+quede en rojo.
 """
 
 from __future__ import annotations
@@ -33,11 +42,19 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from observability.acciones_github import anotar
 from observability.logging import configure_logging, get_logger
-from shared.github_actions import dispatch_workflow, ultimo_run, workflow_activo
+from observability.ops_events import record_event
+from shared.github_actions import (
+    dispatch_workflow,
+    listar_runs,
+    ultimo_run,
+    workflow_activo,
+    workflow_creado,
+)
 
 log = get_logger(__name__)
 
@@ -47,6 +64,73 @@ _JOB_POR_MODELO = {
     "predictivos": "Retrain baja/retención & upload to release",
     "tecnologias": "Train tech classifier & upload to release",
 }
+
+#: ``ops_events`` de cada turno relanzado; lo cuenta el informe mensual. Solo llegan
+#: los del vigía: ``rescate-turnos.yml`` corre sin base y deja su anotación.
+EVENTO_RELANZADO = "turno_relanzado"
+
+
+@dataclass(frozen=True)
+class Turno:
+    """Un cron de ``.github/workflows/`` que no puede perderse.
+
+    ``umbral_horas`` es lo que tolera el rescate horario desde el último run.
+    ``cada_horas`` y ``minuto`` describen un cron ``M */N * * *`` y permiten al
+    vigía mirar turno a turno; sin ellos (los mensuales) usa el mismo umbral. Que
+    coincidan con el YAML lo comprueba ``tests/test_unit_rescate_turnos.py``.
+    """
+
+    workflow: str
+    umbral_horas: int
+    modelo: str = ""
+    cada_horas: int = 0
+    minuto: int = 0
+
+    @property
+    def clave(self) -> str:
+        return f"{self.workflow}:{self.modelo}" if self.modelo else self.workflow
+
+    def inicio(self, momento: datetime) -> datetime:
+        """La hora del cron más reciente que no es posterior a ``momento``."""
+        medianoche = momento.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+        base = medianoche + timedelta(minutes=self.minuto)
+        periodo = timedelta(hours=self.cada_horas)
+        return base + periodo * ((momento - base) // periodo)
+
+
+#: Los mensuales, 792 h (33 días): el mes más largo más dos días. En horas exactas
+#: de día, para que el rescate caiga a la hora de su cron, que evita las pasadas
+#: del scrape.
+TURNOS: tuple[Turno, ...] = (
+    Turno("scrape-daily.yml", umbral_horas=6, cada_horas=4, minuto=23),
+    Turno("healthcheck.yml", umbral_horas=8, cada_horas=6, minuto=47),
+    Turno("ml-entrenar.yml", umbral_horas=792, modelo="predictivos"),
+    Turno("ml-entrenar.yml", umbral_horas=792, modelo="tecnologias"),
+    Turno("mantenimiento-mensual.yml", umbral_horas=792),
+)
+
+#: Lo que el vigía espera a que llegue el ``schedule`` antes de encolar el turno.
+#: Los retrasos de GitHub van de minutos a horas: el que llegue más tarde lo
+#: descarta el propio workflow (``--cubierto``).
+GRACIA = timedelta(minutes=20)
+
+
+def umbrales_del_rescate() -> dict[str, timedelta]:
+    return {t.clave: timedelta(hours=t.umbral_horas) for t in TURNOS}
+
+
+def umbrales_del_vigia(ahora: datetime) -> dict[str, timedelta]:
+    """Lo mismo que :func:`umbrales_del_rescate`, ajustado al turno que toca ``ahora``.
+
+    El umbral es el tiempo desde el inicio del último turno cuya gracia venció:
+    un run anterior a ese inicio, del estado que sea, no lo cubre.
+    """
+    return {
+        t.clave: ahora - t.inicio(ahora - GRACIA)
+        if t.cada_horas
+        else timedelta(hours=t.umbral_horas)
+        for t in TURNOS
+    }
 
 
 def _umbrales(argumentos: Sequence[str]) -> dict[str, timedelta]:
@@ -83,6 +167,14 @@ def rescatar(
             if activo
             else None
         )
+        if (
+            ultimo is None
+            and activo
+            and listar_runs(repo, workflow, token=token, cuantos=1) == (0, [])
+        ):
+            # Sin estrenar: el plazo cuenta desde su alta. GitHub también puede
+            # descartar el primer turno, y sin run nadie lo echaría en falta.
+            ultimo = workflow_creado(repo, workflow, token=token)
         if ultimo is None:
             anotar(
                 "error",
@@ -101,22 +193,59 @@ def rescatar(
             anotar(
                 "warning",
                 "Turno perdido relanzado",
-                f"{turno}: el último run arrancó hace {horas:.1f} h; encolado por workflow_dispatch.",
+                f"{turno}: {horas:.1f} h sin ningún run nuevo; encolado por workflow_dispatch.",
             )
+            record_event(EVENTO_RELANZADO, value=round(horas, 1), detail=turno)
         else:
             anotar("error", "Turno perdido sin relanzar", f"{turno}: falló el workflow_dispatch.")
             sin_fallos = False
     return sin_fallos
 
 
+def turno_cubierto(workflow: str, *, run_id: int, repo: str, token: str) -> bool:
+    """Si otro run anterior ya cubrió el turno en el que se creó ``run_id``.
+
+    Lo pregunta un ``schedule`` antes de trabajar: si llega tarde, el vigía ya
+    encoló su turno. Solo cubre un run sin terminar o terminado bien: tras uno
+    fallido, el que llega tarde es el reintento, y si se saltara la pasada su run
+    en verde dispararía ``ml-scoring.yml`` sin datos nuevos. Ante la duda,
+    ``False``: una pasada de más cuesta runner; una de menos, frescura.
+    """
+    (turno,) = (t for t in TURNOS if t.workflow == workflow and t.cada_horas)
+    leidos = listar_runs(repo, workflow, token=token)
+    if leidos is None:
+        return False
+    creados = {
+        int(r["id"]): datetime.fromisoformat(r["created_at"])
+        for r in leidos[1]
+        if r["conclusion"] in (None, "success") or int(r["id"]) == run_id
+    }
+    propio = creados.pop(run_id, None)
+    if propio is None:
+        return False
+    inicio = turno.inicio(propio)
+    return any(inicio <= creado < propio for creado in creados.values())
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     configure_logging()
-    umbrales = _umbrales(sys.argv[1:] if argv is None else argv)
+    argumentos = sys.argv[1:] if argv is None else argv
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if argumentos and argumentos[0] == "--cubierto":
+        cubierto = turno_cubierto(
+            argumentos[1], run_id=int(os.environ["GITHUB_RUN_ID"]), repo=repo, token=token
+        )
+        if cubierto:
+            anotar("notice", "Turno ya cubierto", "Otra pasada cubre este turno: no se repite.")
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as salida:
+            salida.write(f"cubierto={str(cubierto).lower()}\n")
+        return 0
     ok = rescatar(
-        umbrales,
-        repo=os.environ.get("GITHUB_REPOSITORY", ""),
+        _umbrales(argumentos) if argumentos else umbrales_del_rescate(),
+        repo=repo,
         ref=os.environ.get("GITHUB_REF_NAME", ""),
-        token=os.environ.get("GITHUB_TOKEN", ""),
+        token=token,
     )
     return 0 if ok else 1
 

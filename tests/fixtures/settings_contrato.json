@@ -1568,6 +1568,14 @@
       "tipo": "<class 'pydantic.types.SecretStr'>",
       "validation_alias": "None"
     },
+    "SUPABASE_ACCESS_TOKEN": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
     "TACRC_INDEX_URL": {
       "alias": "None",
       "default": "'https://www.hacienda.gob.es/es-ES/Areas%20Tematicas/Contratacion/TACRC/Paginas/Resoluciones-Pleno.aspx'",
@@ -1590,6 +1598,46 @@
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
+    "VERCEL_TEAM_ID": {
+      "alias": "None",
+      "default": "''",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'str'>",
+      "validation_alias": "None"
+    },
+    "VERCEL_TOKEN": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
+    "VIGIA_TURNOS_GITHUB_TOKEN": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
+    "VIGIA_TURNOS_MINUTOS": {
+      "alias": "None",
+      "default": "12",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "VIGIA_TURNOS_REPO": {
+      "alias": "None",
+      "default": "'Dkalds/TenderFlow'",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'str'>",
       "validation_alias": "None"
     },
     "WATCHLIST_RULES_JOB_ENABLED": {

@@ -23,7 +23,7 @@ _PREFLIGHT = "python -m db.schema_revision"
 
 # (workflow, job): ``None`` cuando el workflow tiene un solo job.
 _CARRILES = [
-    ("scrape-daily.yml", None),
+    ("scrape-daily.yml", "scrape"),
     ("scrape-bulk.yml", None),
     ("operaciones-datos.yml", "reproceso_lotes"),
     ("operaciones-datos.yml", "reproceso_ted"),
@@ -78,7 +78,11 @@ def test_ningun_paso_que_escribe_corre_si_el_preflight_falla(
 # Los workflows programados del plano de datos corren la generación de
 # código que casa con la BD (ADR-041) en vez de quedarse parados en el
 # preflight tras mergear una migración.
-_PROGRAMADOS = [("scrape-daily.yml", None), ("ml-scoring.yml", None), ("pliegos.yml", "pliegos")]
+_PROGRAMADOS = [
+    ("scrape-daily.yml", "scrape"),
+    ("ml-scoring.yml", None),
+    ("pliegos.yml", "pliegos"),
+]
 _ELEGIR = "python -m scheduler.generacion_compatible"
 
 

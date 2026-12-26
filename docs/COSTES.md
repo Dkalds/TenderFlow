@@ -15,10 +15,28 @@ staging «por coste» sin que nadie pudiera decir cuánto costaba lo que ya hay
 - **Declarado** sale de la configuración commiteada (`render.yaml`,
   `config/settings.py`, los workflows). Es reproducible: el comando de la
   columna lo vuelve a sacar.
-- **Facturado** sale del panel del proveedor y lo rellena el mantenedor. Nadie
-  puede derivarlo del repositorio, así que se anota a mano **con fecha**.
+- **Facturado** sale del panel del proveedor. Lo que tiene API lo trae el
+  informe mensual (§1.1); lo demás lo rellena el mantenedor **con fecha**.
 - Un valor **por medir** es un valor que nadie ha mirado todavía. No se
   sustituye por una estimación: una cifra inventada es peor que un hueco.
+
+### 1.1 El informe mensual
+
+El día 2 de cada mes, `mantenimiento-mensual.yml` corre
+`python -m scheduler.jobs.informe_mensual`: mide, compara con el mes anterior, marca
+lo que está fuera de objetivo y lo envía a `ALERT_EMAIL_TO`. Las cifras quedan en
+`registros_mantenimiento` (`tipo = 'informe_mensual'`), que es su histórico: no se
+copian aquí.
+
+| Lo mide el informe | Con qué | Si falta |
+|---|---|---|
+| Tamaño de la base y cuánto creció | la propia base | — |
+| Gasto LLM del mes contra `LLM_BUDGET_USD_MONTHLY` | el acumulado de Redis (`REDIS_URL`). No incluye el etiquetado del cierre de `scrape-daily`, que corre sin Redis | «sin medir» |
+| Reloj de los workflows programados | la API de Actions | «sin medir» |
+| Factura de Vercel | secrets `VERCEL_TOKEN` y `VERCEL_TEAM_ID` | «sin medir» |
+
+**Siguen a mano**: las facturas de Render y Supabase, que solo están en su panel. El
+informe las lista cada mes como «sin medir».
 
 ---
 
@@ -36,7 +54,7 @@ staging «por coste» sin que nadie pudiera decir cuánto costaba lo que ya hay
 grep -n "name:\|type:\|plan:\|sizeGB:" render.yaml
 ```
 
-**Facturado mensual: por medir** (panel de Render → Billing).
+**Facturado mensual: por medir** (a mano: panel de Render → Billing).
 
 **Pendientes de coste conocido en este plan:**
 
@@ -54,10 +72,10 @@ grep -n "name:\|type:\|plan:\|sizeGB:" render.yaml
 | Concepto | Declarado | Comando |
 |---|---|---|
 | Instancia | fuera del repositorio (`DATABASE_URL`) | `make check-env-parity` |
-| Tamaño de la BD | 8.584 MB (2026-12-25, por el MCP); el atraso de pliegos por trocear sumará unos 2,5–3 GB y vaciar la cola de descarga entera, unos 30 GB (6–8 los pliegos con tecnología detectada), todo estimado | `SELECT pg_size_pretty(pg_database_size(current_database()))` |
+| Tamaño de la BD | 12.610 MB (2026-12-26, por el MCP; 8.584 el día anterior); desde enero, en el informe mensual; el atraso de pliegos por trocear sumará unos 2,5–3 GB y vaciar la cola de descarga entera, unos 30 GB (6–8 los pliegos con tecnología detectada), todo estimado | `SELECT pg_size_pretty(pg_database_size(current_database()))` |
 | Almacén de objetos ([ADR-029](adr/ADR-029-almacen-de-objetos.md)) | aún no provisionado | `/analytics/quality` cuando exista |
 
-**Facturado mensual: por medir.**
+**Facturado mensual: por medir** (a mano: panel de Supabase → Billing).
 
 La retención es lo que mantiene esta cifra acotada, y está publicada en
 [SECURITY.md](SECURITY.md#retención-de-datos): sin plazos, el coste de Postgres
@@ -72,7 +90,8 @@ crece de forma monótona por construcción.
 | Proyecto | fuera del repositorio | — |
 | Presupuesto de bundle | umbrales por ruta versionados (C7.6) | job `bundle-budget` en `ci.yml` |
 
-**Facturado mensual: por medir.**
+**Facturado mensual**: en el informe mensual, si están `VERCEL_TOKEN` y
+`VERCEL_TEAM_ID`; sin ellos, por medir.
 
 ---
 
@@ -158,7 +177,7 @@ qué fichas se pagan, no cuántas: el número lo sigue fijando `PLIEGO_FACTS_BAT
 
 | Concepto | Declarado | Comando |
 |---|---|---|
-| Minutos consumidos | por medir | pestaña Actions → Usage |
+| Minutos consumidos | en el informe mensual, los de los workflows programados; no se facturan mientras el repositorio sea público | pestaña Actions → Usage |
 | Workflows programados | ver el registry | `make job-parity` |
 
 El plano de cron de producción es Actions
@@ -176,4 +195,5 @@ minutos de PR.
 | Total mensual de la plataforma | **por fijar** tras la primera medición | revisión del mantenedor en la revisión mensual |
 
 El umbral total no se fija con una cifra inventada. Se fija en la primera
-revisión que tenga las casillas «facturado» rellenas.
+revisión que tenga las casillas «facturado» rellenas. Hasta entonces el informe
+mensual (§1.1) marca lo que tiene objetivo propio: el gasto LLM y los SLO.
