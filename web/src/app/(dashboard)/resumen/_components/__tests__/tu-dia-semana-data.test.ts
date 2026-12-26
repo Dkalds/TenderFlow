@@ -68,6 +68,12 @@ describe("diasDeLaSemana", () => {
     ]);
   });
 
+  it("de madrugada cuenta el día de Madrid, no el del servidor (UTC)", () => {
+    // Las 00:30 del domingo 27 en Madrid; en UTC todavía es sábado 26.
+    const dias = diasDeLaSemana([], new Date("2026-12-26T23:30:00Z"));
+    expect(dias.slice(0, 3).map((d) => `${d.etiqueta} ${d.numero}`)).toEqual(["hoy 27", "lun 28", "mar 29"]);
+  });
+
   it("marca el fin de semana y solo hoy como hoy", () => {
     const dias = diasDeLaSemana([], hoy);
     expect(dias.filter((d) => d.findeSemana).map((d) => d.numero)).toEqual([10, 11]);

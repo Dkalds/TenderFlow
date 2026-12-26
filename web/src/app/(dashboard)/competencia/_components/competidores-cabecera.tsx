@@ -99,6 +99,7 @@ export function CompetidoresCabecera({
       <div className="flex flex-wrap items-center gap-2">
         <Segmented value={metrica} onChange={onMetricaChange} options={OPCIONES_METRICA} aria-label="Medir por" />
         <SearchAutocomplete
+          data-search-input
           className="w-64 max-w-full"
           aria-label="Buscar empresa o NIF"
           placeholder="Buscar empresa o NIF…"

@@ -10,7 +10,7 @@ import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { fuenteLinkLabel } from "@/lib/fuentes";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { urlHttp } from "@/lib/url-http";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatFechaExpediente } from "@/lib/utils";
 
 /**
  * Secciones de la ficha que el inspector y la ficha completa pintan igual.
@@ -97,7 +97,7 @@ export function FichaFuente({ licitacion: l, className }: { licitacion: Licitaci
       </a>
       {l.fecha_actualizacion_fuente && (
         <span className="text-tf-meta text-muted-foreground">
-          Actualizado en la fuente el {formatDate(l.fecha_actualizacion_fuente)}
+          Actualizado en la fuente el {formatFechaExpediente(l.fecha_actualizacion_fuente)}
         </span>
       )}
     </p>

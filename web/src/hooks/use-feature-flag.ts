@@ -37,6 +37,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { apiGet } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
 import { featureFlagKeys } from "@/lib/query-keys";
@@ -87,8 +88,11 @@ function useFeatureFlags() {
  */
 export function useFeatureFlag(name: string): FeatureFlagState {
   const { data, isLoading, isError } = useFeatureFlags();
+  // Mercado las pide para las marcas de sus pestañas antes de que se hidrate la
+  // vista, que llega diferida y pintada en servidor sin respuesta.
+  const hidratado = useHidratado();
 
-  if (isLoading || isError || data == null) {
+  if (!hidratado || isLoading || isError || data == null) {
     return { enabled: true, estado: "sin_respuesta" };
   }
 

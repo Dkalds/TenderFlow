@@ -10,7 +10,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useCompetenciaEsperada } from "@/hooks/use-competencia-esperada";
 import { usePrediccionBaja } from "@/hooks/use-prediccion-baja";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
-import { cn, formatCurrency, formatDate, formatNumber, formatPercent } from "@/lib/utils";
+import { cn, formatCurrency, formatFechaExpediente, formatNumber, formatPercent } from "@/lib/utils";
 import { duracionLegible, mesesDeEjecucion } from "./ficha-fechas";
 
 /**
@@ -133,7 +133,7 @@ export function FichaCifras({
     <StatCell
       key="plazo"
       label="Fecha límite"
-      value={formatDate(l.fecha_limite)}
+      value={formatFechaExpediente(l.fecha_limite)}
       grafico={
         plazo && plazo.dias >= 0 ? (
           <BarraPct pct={plazo.pct} color="currentColor" className={plazo.clases.texto} />

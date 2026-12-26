@@ -5,7 +5,7 @@ import { SeguirBoton } from "@/components/seguir-boton";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Pista } from "@/components/ui/pista";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { cn, formatCompactCurrency, formatCurrency, formatDate } from "@/lib/utils";
+import { cn, formatCompactCurrency, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import { claseFondoBanda } from "../../radar/_components/radar-shared";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
 import { resolverCodigo } from "@/lib/procedimientos";
@@ -207,7 +207,7 @@ export function DetalleFila({
           {row.fecha_publicacion && (
             <>
               {SEPARADOR}
-              <span className="min-w-0 truncate">pub. {formatDate(row.fecha_publicacion)}</span>
+              <span className="min-w-0 truncate">pub. {formatFechaExpediente(row.fecha_publicacion)}</span>
             </>
           )}
         </div>
@@ -250,7 +250,7 @@ export function DetalleFila({
         <RotuloMovil columna="fecha_limite" />
         {row.fecha_limite ? (
           <>
-            <span className="tf-tnum block text-tf-meta">{formatDate(row.fecha_limite)}</span>
+            <span className="tf-tnum block text-tf-meta">{formatFechaExpediente(row.fecha_limite)}</span>
             {plazo && <span className={cn("block text-tf-micro font-medium", plazo.clases.texto)}>{plazo.texto}</span>}
           </>
         ) : (

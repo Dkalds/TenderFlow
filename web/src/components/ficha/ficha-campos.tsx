@@ -4,7 +4,7 @@ import { Fact, REJILLA_DATOS, ROTULO_DATO } from "@/components/console/panel";
 import { CodigoLegible } from "@/components/codigo-legible";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { nombreTecnologia } from "@/lib/tecnologias";
-import { cn, formatCurrency, formatDate } from "@/lib/utils";
+import { cn, formatCurrency, formatFechaExpediente } from "@/lib/utils";
 import { duracionLegible, hitosDelExpediente, type Hito } from "./ficha-fechas";
 
 /**
@@ -52,9 +52,9 @@ export function FichaCampos({
       <Fact label="Tecnología" value={nombreTecnologia(l.tecnologia)} />
       {variante === "inspector" ? (
         <>
-          <Fact label="Publicación" value={formatDate(l.fecha_publicacion)} variant="cifra" />
-          <Fact label="Inicio" value={formatDate(l.fecha_inicio)} variant="cifra" />
-          <Fact label="Fin" value={formatDate(l.fecha_fin)} variant="cifra" />
+          <Fact label="Publicación" value={formatFechaExpediente(l.fecha_publicacion)} variant="cifra" />
+          <Fact label="Inicio" value={formatFechaExpediente(l.fecha_inicio)} variant="cifra" />
+          <Fact label="Fin" value={formatFechaExpediente(l.fecha_fin)} variant="cifra" />
         </>
       ) : (
         <>
@@ -71,7 +71,7 @@ export function FichaCampos({
               )
             }
           />
-          <Fact label="Publicación" value={formatDate(l.fecha_publicacion)} variant="cifra" />
+          <Fact label="Publicación" value={formatFechaExpediente(l.fecha_publicacion)} variant="cifra" />
           <Fact
             label="Valor estimado"
             value={l.valor_estimado != null ? formatCurrency(l.valor_estimado) : null}
@@ -151,7 +151,7 @@ export function FichaCalendario({
             <span className="flex min-w-0 flex-col sm:pr-2">
               <span className={ROTULO_DATO}>{hito.etiqueta}</span>
               <span className="tf-tnum flex flex-wrap items-baseline gap-x-1.5 text-tf-body font-medium">
-                {formatDate(hito.fecha)}{" "}
+                {formatFechaExpediente(hito.fecha)}{" "}
                 {hito.plazo && hito.banda && (
                   <span className={cn("whitespace-nowrap text-tf-meta", TEXTO_LIMITE[hito.banda])}>{hito.plazo}</span>
                 )}

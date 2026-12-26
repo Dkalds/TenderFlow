@@ -26,11 +26,10 @@ import { DetailInspector } from "@/components/detail-inspector";
 import { PanelError } from "@/components/console/panel";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { useLicitacion } from "@/hooks/use-licitacion";
 import type { LicitacionDetail } from "@/lib/licitacion-detail";
 import { rutaFicha, useFichaFlotante } from "./enlace-ficha";
-
-const sinSuscripcion = () => () => {};
 
 export function FichaFlotante() {
   const [abierta, setVer] = useFichaFlotante();
@@ -41,11 +40,7 @@ export function FichaFlotante() {
   const modo = useModoInspector();
   // En la hidratación `modo` es el del servidor («tarjeta»): sin esto, con
   // `?ver=` en la URL el escritorio montaba un instante el Sheet modal.
-  const hidratado = React.useSyncExternalStore(
-    sinSuscripcion,
-    () => true,
-    () => false,
-  );
+  const hidratado = useHidratado();
   const anclada = modo === "anclado";
   // El mismo GET y la misma clave que /detalle, que lo tipa con `lib/licitacion-detail`
   // (campos opcionales como `null`): de ahí el `as` del inspector.

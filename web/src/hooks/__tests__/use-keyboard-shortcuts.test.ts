@@ -139,7 +139,24 @@ describe("useKeyboardShortcuts", () => {
 
     dispatchKey("/");
     expect(focusSpy).toHaveBeenCalled();
+    expect(useUiStore.getState().commandOpen).toBe(false);
     document.body.removeChild(wrapper);
+  });
+
+  it("'/' abre la paleta en una pantalla sin buscador, o si el suyo no admite foco", () => {
+    // Ninguna pantalla marcaba su buscador, así que la tecla no hacía nada.
+    renderHook(() => useKeyboardShortcuts());
+    dispatchKey("/");
+    expect(useUiStore.getState().commandOpen).toBe(true);
+
+    useUiStore.setState({ commandOpen: false });
+    const inactivo = document.createElement("input");
+    inactivo.setAttribute("data-search-input", "");
+    inactivo.disabled = true;
+    document.body.appendChild(inactivo);
+    dispatchKey("/");
+    expect(useUiStore.getState().commandOpen).toBe(true);
+    document.body.removeChild(inactivo);
   });
 
   it("does nothing for an unmapped key", () => {

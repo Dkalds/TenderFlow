@@ -31,13 +31,13 @@
  * organización (CU-32): la API se lo niega a los demás.
  */
 
-import { useSyncExternalStore } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SpaceShell } from "@/components/layout/space-shell";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useHidratado } from "@/hooks/use-hidratado";
 import {
   useActiveOrganizationId,
   useOrganizations,
@@ -81,8 +81,6 @@ const ActividadEquipo = dynamic(
  */
 const PESTANAS_ENLAZABLES = new Set(["miembros", "organizacion", "actividad"]);
 
-const sinSuscripcion = () => () => {};
-
 export default function EquipoPage() {
   const pestanaPedida = useSearchParams().get("tab");
   const pestanaInicial = pestanaPedida && PESTANAS_ENLAZABLES.has(pestanaPedida) ? pestanaPedida : "miembros";
@@ -94,7 +92,7 @@ export default function EquipoPage() {
   // «todavía no se sabe», como el servidor. Sin esto, la pestaña
   // «Integraciones» solo existía en el cliente: React #418 en cada carga, el
   // HTML del servidor tirado y la pantalla pintada dos veces.
-  const hidratado = useSyncExternalStore(sinSuscripcion, () => true, () => false);
+  const hidratado = useHidratado();
   const organizations = useOrganizations();
   const idActivo = useActiveOrganizationId();
   const listado = hidratado ? organizations.data : undefined;

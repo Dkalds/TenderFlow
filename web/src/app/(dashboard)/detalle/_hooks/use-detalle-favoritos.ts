@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useHidratado } from "@/hooks/use-hidratado";
 import { useSeguimiento } from "@/hooks/use-seguimiento";
 import { apiMutate } from "@/lib/api-client";
 import type { WatchlistFavoriteCreated } from "@/lib/api-types";
@@ -43,7 +44,10 @@ export function useDetalleFavoritos(): DetalleFavoritos {
   const queryClient = useQueryClient();
   const { seguir, alternar } = useSeguimiento("licitacion");
 
-  const [lastViewed] = useState(() => getJSON<number>(LAST_VIEWED_KEY, 0));
+  const [visitaGuardada] = useState(() => getJSON<number>(LAST_VIEWED_KEY, 0));
+  // El servidor no sabe cuándo fue la última visita: hasta hidratar, ninguna
+  // fila se anuncia como nueva.
+  const lastViewed = useHidratado() ? visitaGuardada : Infinity;
   useEffect(() => {
     setJSON(LAST_VIEWED_KEY, Date.now());
   }, []);
