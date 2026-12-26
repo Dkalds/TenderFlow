@@ -30,12 +30,16 @@ import time
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
+import numpy as np
+
 from db.repositories.aggregates import AggregateRepository
+from db.repositories.aggregates.overview import PlazosVivos
 from db.repositories.bajas import bajas_medias_del_scoring
 from db.repositories.kpi_snapshots import (
     VENTANA_SCORING_MESES,
     read_bajas_snapshot,
     read_competencia_snapshot,
+    read_plazos_vivos_snapshot,
 )
 from db.repositories.predicciones import PrediccionesRepository
 from observability.logging import get_logger
@@ -281,12 +285,26 @@ def _load_margen_stats_raw() -> MargenStats:
         return MargenStats(status=SIGNAL_ERROR)
 
 
+def _percentiles_de(vivos: PlazosVivos, hoy_iso: str) -> tuple[float, float, int]:
+    """``importe_percentiles_universo`` sobre los plazos vivos de la última ingesta."""
+    importes = [imp for plazo, imp in vivos if imp is not None and plazo >= hoy_iso]
+    if not importes:
+        return 0.0, 0.0, 0
+    # La interpolación lineal de numpy es la de `percentile_cont`.
+    p10, p90 = np.percentile(importes, [10, 90])
+    return float(p10), float(p90), len(importes)
+
+
 def _load_importe_percentiles_raw() -> ImportePercentiles:
     """Carga sin caché — llamado solo por SignalAwareCache.get()."""
     hoy_iso = datetime.now(tz=UTC).strftime("%Y-%m-%d")
     inicio = time.perf_counter()
     try:
-        p10, p90, n = _repo.importe_percentiles_universo(hoy_iso=hoy_iso)
+        vivos = read_plazos_vivos_snapshot()
+        if vivos is None:
+            p10, p90, n = _repo.importe_percentiles_universo(hoy_iso=hoy_iso)
+        else:
+            p10, p90, n = _percentiles_de(vivos, hoy_iso)
         if n >= _MIN_IMPORTES_UNIVERSO:
             log.info(
                 "scoring_signals_percentiles_cargada",

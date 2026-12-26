@@ -15,7 +15,11 @@ from typing import Any
 
 import pytest
 
-from db.repositories.bajas import fila_baja_de_referencia, filas_bajas_agregadas
+from db.repositories.bajas import (
+    fila_baja_de_referencia,
+    filas_bajas_agregadas,
+    referencias_de_baja,
+)
 from db.sql_fragments import SIN_IVA_CONOCIDO_SQL
 
 _AHORA = "2026-10-01T00:00:00+00:00"
@@ -226,6 +230,38 @@ def test_referencia_de_un_segmento_vacio_es_una_fila_a_cero(
 
     assert fila["contratos"] == 0
     assert fila["baja_media_pct"] is None
+
+
+def test_las_referencias_de_una_vez_son_las_de_una_en_una(
+    tmp_db: tuple[ModuleType, Path],
+) -> None:
+    """Por CPV-4 y por órgano, con y sin acotar; el segmento vacío no aparece."""
+    db_mod, _ = tmp_db
+    with db_mod.connect() as c:
+        # 7222 y 7223 son vecinos: el rango del CPV-4 no puede pisar al siguiente.
+        casos = [("7222", "Org A", 71.3), ("7222", "Org B", 80.0), ("7223", "Org A", 95.5)]
+        for i, (cpv, organo, adjudicado) in enumerate([*casos, ("9999", "Org B", 60.0)]):
+            _licitacion(c, f"L{i}", organo=organo, cpv=f"{cpv}0000")
+            _adjudicacion(c, f"L{i}", adjudicado)
+        _licitacion(c, "SIN", organo="Org A", cpv="72220000")
+
+    def de_una(**segmento: Any) -> tuple[int, float | None]:
+        args = {"organo": None, "cpv_prefix": None, **segmento}
+        fila = fila_baja_de_referencia(filtro_base=SIN_IVA_CONOCIDO_SQL, **args)
+        return fila["contratos"], fila["baja_media_pct"]
+
+    por_cpv = referencias_de_baja("cpv4", filtro_base=SIN_IVA_CONOCIDO_SQL)
+    assert {k: (v["contratos"], v["baja_media_pct"]) for k, v in por_cpv.items()} == {
+        cpv: de_una(cpv_prefix=cpv) for cpv in ("7222", "7223", "9999")
+    }
+    assert por_cpv["7222"]["contratos"] == 2
+
+    por_organo = referencias_de_baja(
+        "organo", filtro_base=SIN_IVA_CONOCIDO_SQL, claves=["Org B", "Nadie"]
+    )
+    assert {k: (v["contratos"], v["baja_media_pct"]) for k, v in por_organo.items()} == {
+        "Org B": de_una(organo="Org B")
+    }
 
 
 def test_bajas_del_scoring_no_cuentan_los_duplicados_confirmados(

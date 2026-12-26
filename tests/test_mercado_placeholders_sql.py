@@ -247,6 +247,6 @@ def test_cuota_denominador_y_hhi_componen_bien() -> None:
         with _capturando() as ejecutadas:
             repo.concentracion_hhi(segment_by=segment_by, min_contratos=5)
         ((sql, params),) = ejecutadas
-        # La subconsulta de contratos lleva su propio anti-join: son dos.
-        assert sql.count(_DEDUPE_TABLE) == 2
+        # Una sola pasada por las adjudicaciones, con su anti-join.
+        assert sql.count(_DEDUPE_TABLE) == 1
         _assert_bien_compuesto(sql, params, f"hhi {segment_by}")

@@ -120,7 +120,8 @@ retirar las defensas del código actual antes de que se reescriba.
   en vivo que trata este ADR.
 - La negativa aceptada de ADR-017 sobre `kpi_snapshots` computando de más
   para un consumidor que solo lee `MAX(computed_at)` sigue aceptada — no
-  depende de la distinción SQL/pandas de este ADR.
+  depende de la distinción SQL/pandas de este ADR. *(Resuelta el 2026-12-26: las
+  métricas sin lector se retiraron.)*
 
 ### Camino de lectura canónico (actualizado)
 

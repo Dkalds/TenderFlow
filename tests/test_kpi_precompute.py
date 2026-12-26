@@ -7,6 +7,7 @@ que es donde viven y donde hay que parchearlas.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -30,14 +31,14 @@ def test_compute_all_kpis_returns_expected_metrics(tmp_db):
         snapshots = compute_all_kpis(c)
 
     metricas = {s["metrica"] for s in snapshots}
-    assert "total_licitaciones" in metricas
-    assert "importe_total" in metricas
-    assert "importe_medio" in metricas
-    assert "n_organos" in metricas
-    assert "n_ccaa" in metricas
-    assert "licitaciones_30d" in metricas
-    assert "licitaciones_30d_prev" in metricas
-    assert "total_adjudicaciones" in metricas
+    assert {
+        "ov_kpis",
+        "ov_adj_indicadores",
+        "ov_tasa_anulacion",
+        "ov_importe_p75",
+        "ov_total_activas",
+        "meta_cpv_values",
+    } <= metricas
 
 
 def test_compute_all_kpis_all_have_computed_at(tmp_db):
@@ -53,8 +54,13 @@ def test_compute_all_kpis_all_have_computed_at(tmp_db):
         assert "computed_at" in s, f"Snapshot sin computed_at: {s}"
 
 
+def _total(snapshots) -> int:
+    fila = next(s for s in snapshots if s["metrica"] == "ov_kpis" and s["dimension"] == "global")
+    return json.loads(fila["valor_text"])["total"]
+
+
 def test_compute_all_kpis_empty_db_returns_zeros(tmp_db):
-    """Con BD vacía, total_licitaciones == 0."""
+    """Con BD vacía, el total es 0."""
     db_mod, _ = tmp_db
 
     from db.kpi_precompute import compute_all_kpis
@@ -62,12 +68,11 @@ def test_compute_all_kpis_empty_db_returns_zeros(tmp_db):
     with db_mod.connect() as c:
         snapshots = compute_all_kpis(c)
 
-    total = next(s for s in snapshots if s["metrica"] == "total_licitaciones")
-    assert total["valor"] == 0
+    assert _total(snapshots) == 0
 
 
 def test_compute_all_kpis_with_data(tmp_db):
-    """Con datos en BD, total_licitaciones refleja el count real."""
+    """Con datos en BD, el total refleja el count real."""
     from db.database import Licitacion
 
     db_mod, _ = tmp_db
@@ -83,39 +88,7 @@ def test_compute_all_kpis_with_data(tmp_db):
     with db_mod.connect() as c:
         snapshots = compute_all_kpis(c)
 
-    total = next(s for s in snapshots if s["metrica"] == "total_licitaciones")
-    assert total["valor"] == 2
-
-
-def test_compute_all_kpis_excludes_watched_company_awards_universe(tmp_db):
-    from db.database import Adjudicacion, Licitacion
-
-    db_mod, _ = tmp_db
-    db_mod.upsert_licitaciones(
-        [
-            Licitacion(id_externo="TECH-KPI", titulo="Radar TI"),
-            Licitacion(
-                id_externo="WATCHED-KPI",
-                titulo="Solo empresa vigilada",
-                analysis_universe="watched_company_awards_observed",
-            ),
-        ]
-    )
-    db_mod.replace_adjudicaciones_batch(
-        {
-            "TECH-KPI": [Adjudicacion(licitacion_id="TECH-KPI", nombre="A")],
-            "WATCHED-KPI": [Adjudicacion(licitacion_id="WATCHED-KPI", nombre="B")],
-        }
-    )
-
-    from db.kpi_precompute import compute_all_kpis
-
-    with db_mod.connect() as c:
-        snapshots = compute_all_kpis(c)
-
-    totals = {snapshot["metrica"]: snapshot["valor"] for snapshot in snapshots}
-    assert totals["total_licitaciones"] == 1
-    assert totals["total_adjudicaciones"] == 1
+    assert _total(snapshots) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -269,11 +242,11 @@ def test_get_all_latest_after_precompute_has_computed_at(tmp_db):
     result = get_all_latest()
 
     assert "_computed_at" in result
-    assert "total_licitaciones" in result
+    assert "ov_total_activas" in result
 
 
-def test_get_all_latest_licitaciones_por_ccaa_is_list(tmp_db):
-    """licitaciones_por_ccaa se deserializa como lista."""
+def test_get_all_latest_deserializa_el_json(tmp_db):
+    """Una métrica guardada como JSON vuelve como lista, no como texto."""
     _, _ = tmp_db
 
     from db.kpi_precompute import get_all_latest
@@ -282,7 +255,7 @@ def test_get_all_latest_licitaciones_por_ccaa_is_list(tmp_db):
     run_kpi_precompute()
     result = get_all_latest()
 
-    assert isinstance(result.get("licitaciones_por_ccaa"), list)
+    assert isinstance(result.get("meta_cpv_values"), list)
 
 
 # ---------------------------------------------------------------------------

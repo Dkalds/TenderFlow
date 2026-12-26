@@ -14,6 +14,8 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from typing import Any
 
+from pydantic import TypeAdapter
+
 from db.repositories.licitaciones import (
     DriftRow,
     ExportPdfRow,
@@ -23,8 +25,20 @@ from db.repositories.licitaciones import (
 )
 from observability.histograms import timed_query
 from services.investigador.consulta import Filtro
+from services.precalculo import Precalculo
+from shared.dto import FiltrosLicitacion
 
 _repo = LicitacionRepository()
+
+#: Cuántas licitaciones recorre el listado sin filtros, contadas en la ingesta.
+TOTAL_LISTADO = Precalculo("ls_total", TypeAdapter(int), _repo.count_cursor)
+
+
+def total_del_listado(filtros: FiltrosLicitacion) -> int:
+    """El total de ``GET /licitaciones/cursor`` con esos filtros."""
+    if filtros == FiltrosLicitacion():
+        return TOTAL_LISTADO.obtener()
+    return _repo.count_cursor(filtros)
 
 
 def get_licitacion_detail(id_externo: str) -> dict[str, Any] | None:

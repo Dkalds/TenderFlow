@@ -161,7 +161,7 @@ def test_la_vista_no_deja_que_un_expediente_cerrado_tape_a_su_relanzamiento(tmp_
 
 
 def test_la_vista_deja_ver_el_relanzamiento_pscp_y_no_la_ficha_de_fase_atrasada(tmp_db) -> None:
-    """v206: en PSCP solo un expediente con otro código, abierto y posterior, relanza."""
+    """v208: en PSCP solo un expediente con otro código, abierto y posterior, relanza."""
     with connect() as c:
         # Collserola: X2026000761 anulado y relanzado como X2026000761.1.
         _gemelas(

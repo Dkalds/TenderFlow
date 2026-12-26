@@ -16,6 +16,7 @@ en blanco (que `COUNT(DISTINCT)` sí cuenta y un selector de filtros no).
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -109,8 +110,17 @@ def test_para_hoy_precalculado_cuenta_lo_mismo_que_en_vivo(snapshot_db):
         p75=repo.importe_p75(),
         total_activas=repo.count_total_activas(),
     )
+    con_la_lista = repo.overview_para_hoy(
+        sin_filtros,
+        hoy_iso=HOY_ISO,
+        limite_48h_iso=LIMITE_48H_ISO,
+        hace_24h_iso=HACE_24H_ISO,
+        p75=repo.importe_p75(),
+        total_activas=repo.count_total_activas(),
+        vivos=repo.plazos_vivos(desde_iso=HOY_ISO[:10]),
+    )
 
-    assert precalculado == en_vivo
+    assert precalculado == con_la_lista == en_vivo
     # Que no sea todo cero: un corpus donde ambas ramas devuelven nada no
     # demostraría gran cosa.
     assert en_vivo["calientes_hoy"] == 1, (
@@ -121,6 +131,38 @@ def test_para_hoy_precalculado_cuenta_lo_mismo_que_en_vivo(snapshot_db):
     # Las dos ramas publican el umbral con que contaron, y es el mismo.
     assert en_vivo["importe_p75"] == repo.importe_p75()
     assert en_vivo["total_activas"] == 6
+
+
+def test_los_plazos_vivos_se_guardan_y_quitan_el_recorrido(snapshot_db, monkeypatch):
+    """Lo leído es lo que da la consulta, y ni el Resumen ni el Radar la repiten."""
+    from db.repositories.kpi_snapshots import read_overview_snapshot
+    from scheduler.kpi_precompute import run_kpi_precompute
+    from services.analytics import scoring_signals
+
+    manana = (datetime.now(UTC) + timedelta(days=1)).isoformat(timespec="seconds")
+    with snapshot_db.connect() as conn:
+        conn.execute(
+            "UPDATE licitaciones SET fecha_limite = %s WHERE id_externo IN "
+            "('SNAP-CALIENTE', 'SNAP-VENCE', 'SNAP-BARATA', 'SNAP-CERRADA')",
+            (manana,),
+        )
+    hoy = datetime.now(UTC).date().isoformat()
+    repo = AggregateRepository()
+    en_vivo = repo.importe_percentiles_universo(hoy_iso=hoy)
+
+    run_kpi_precompute()
+    snap = read_overview_snapshot()
+
+    assert snap is not None
+    assert snap.vivos == repo.plazos_vivos(desde_iso=hoy)
+    assert scoring_signals._percentiles_de(snap.vivos, hoy) == pytest.approx(en_vivo)
+    assert en_vivo[2] == 3
+
+    def _recalculado(*_a, **_kw):
+        raise AssertionError("recalculado en vivo")
+
+    monkeypatch.setattr(AggregateRepository, "importe_percentiles_universo", _recalculado)
+    assert not scoring_signals._load_importe_percentiles_raw().degradada
 
 
 def test_para_hoy_con_filtros_ignora_los_valores_precalculados(snapshot_db):

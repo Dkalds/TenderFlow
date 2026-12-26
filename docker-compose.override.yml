@@ -61,18 +61,18 @@ services:
       - "127.0.0.1:6379:6379"  # exponer Redis en dev para debugging
 
   # ── Postgres local para desarrollo (F4d) ──────────────────────────────────
-  # Motor destino de F3 (migración Supabase). En dev usamos postgres:17-alpine
-  # directamente — NO el stack completo de Supabase local (demasiado pesado).
+  # Solo el motor, en la mayor de producción — NO el stack completo de Supabase
+  # local (demasiado pesado).
   #
   # Arrancar solo postgres: docker compose up postgres
   # Detener y borrar datos: docker compose down -v
   postgres:
     # OJO: misma imagen que el compose base — la migración v56 hace
     # `CREATE EXTENSION vector` y hasta 2026-08 este override (que se aplica
-    # AUTOMÁTICAMENTE en `docker compose up`) pisaba pgvector/pgvector:pg16
+    # AUTOMÁTICAMENTE en `docker compose up`) pisaba la imagen con pgvector
     # con postgres:17-alpine sin pgvector, rompiendo `alembic upgrade head`
     # exactamente en el setup local que documenta tests/conftest.py.
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg17
     container_name: tenderflow-postgres-dev
     restart: unless-stopped
     environment:
@@ -80,7 +80,7 @@ services:
       POSTGRES_PASSWORD: tenderflow  # pragma: allowlist secret -- dev-only placeholder, no produccion
       POSTGRES_DB: tenderflow
     volumes:
-      - tenderflow_pg_data:/var/lib/postgresql/data
+      - tenderflow_pg17_data:/var/lib/postgresql/data
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
@@ -92,4 +92,6 @@ services:
     mem_limit: "0"
 
 volumes:
-  tenderflow_pg_data:
+  # Con la mayor en el nombre, como en docker-compose.yml. El de la 16 era
+  # `tenderflow_pg_data`.
+  tenderflow_pg17_data:

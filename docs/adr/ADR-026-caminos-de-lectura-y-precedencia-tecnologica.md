@@ -62,8 +62,8 @@ sombra, no la del dato que gobierna la visibilidad.
 | # | Camino | Implementación | Frescura | Cuándo usarlo |
 |---|---|---|---|---|
 | 1 | **SQL en vivo** | `db/repositories/aggregates/` → `services/analytics/*` → `/api/v1/analytics/*` | tiempo real | Por defecto. Cualquier agregado con filtros del usuario. |
-| 2 | **SQL acotado + pandas** | `db/repositories/adjudicaciones.py::load_*` → `services/analytics/competitors.py` | tiempo real | **Solo** cuando la transformación no es expresable en SQL (resolución de identidad de empresa por componentes conexos). Obligatorio `LIMIT` en la query y alcance declarado en el resultado. |
-| 3 | **Snapshot `kpi_snapshots`** | `scheduler/kpi_precompute.py` → `db/repositories/kpi_snapshots.py` | por ejecución del cierre (≤ 4 h) | Camino rápido del overview **sin filtros**. Es también la señal de frescura que lee `scheduler/healthcheck.py`. |
+| 2 | **SQL acotado + pandas** | `db/repositories/adjudicaciones.py::load_*` → `services/analytics/competitors.py` | tiempo real; sin filtros, por el camino 3 | **Solo** cuando la transformación no es expresable en SQL (resolución de identidad de empresa por componentes conexos). Obligatorio `LIMIT` en la query y alcance declarado en el resultado. |
+| 3 | **Snapshot `kpi_snapshots`** | `scheduler/kpi_precompute.py` → `db/repositories/kpi_snapshots.py` y `services/precalculo.py` | por ejecución del cierre (≤ 4 h) y tras el scoring de ML; caduca a las 12 h y entonces se calcula en vivo | Lo que una pantalla enseña **sin filtros** y no depende de quién mira: el overview y, desde el 2026-12-26, las piezas de `scheduler/kpi_precompute.py::_filas_de_servicios` (Mercado, Competidores, Renovaciones, Precio, consolas de dato). Con cualquier filtro, camino 1 o 2. Es también la señal de frescura que lee `scheduler/healthcheck.py`. |
 | 4 | ~~**Tabla materializada `mat_clusters`**~~ | Retirado el 2026-11-08 (ver addendum): ya no se calcula ni se sirve | — | — |
 | 5 | **Vista materializada `licitaciones_canonicas`** | `v94` → `v98` → `v99`; refresco en `db/repositories/publico.py` | ≤ 4 h, vigilada por `canonicas_frescas` / `canonicas_tamano` en `ops_events` | **Toda** la superficie pública indexable: fichas, hubs, sitemap, portada. |
 | 6 | **DuckDB → Parquet** | `db/analytics.py` + `shared/parquet_manifest.py`, disparado por `kpi_precompute --export-parquet` | por ejecución | Exportación analítica histórica. Nunca en el camino de una request HTTP. |
@@ -196,8 +196,8 @@ DOUE que el listado aún mostraba. Desde entonces la exclusión la emite siempre
 mano), y `build_licitaciones_where` la emite **solo con `presentacion=True`**,
 que es como la piden las superficies que encabezan o abren una lista: el
 overview y sus tarjetas, el Resumen, el calendario de vencimientos y el Radar
-(que hasta entonces la añadía a mano). El universo del snapshot de KPIs
-(`db/kpi_precompute.py`) y `count_total_activas` siguen la misma regla, de modo
+(que hasta entonces la añadía a mano). El snapshot de KPIs
+(`db/repositories/kpi_snapshots.py`) y `count_total_activas` siguen la misma regla, de modo
 que lista, KPIs, Radar y snapshot cuentan lo mismo. Las agregaciones de Mercado
 —tendencias, geografía, órganos, tecnologías, CPV, forecast, tipos— y sus
 drill-downs llaman al constructor sin el flag y siguen contando sobre el ámbito

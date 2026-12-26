@@ -25,6 +25,10 @@ if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
 
 
+#: ``(fecha_limite, importe)`` de cada expediente abierto que no ha vencido.
+PlazosVivos = list[tuple[str, float | None]]
+
+
 class ParaHoy(TypedDict):
     """Lo que devuelve :meth:`AggregateRepository.overview_para_hoy`."""
 
@@ -458,6 +462,25 @@ class OverviewMixin:
             row = c.execute(sql).fetchone()
         return int(row[0]) if row and row[0] is not None else 0
 
+    def plazos_vivos(self, *, desde_iso: str, conn: _PgConnAdapter | None = None) -> PlazosVivos:
+        """Los expedientes abiertos con plazo desde ``desde_iso``, para el snapshot.
+
+        Van los datos y no los contadores porque «calientes» y «vencen en 48 h»
+        dependen de la hora en que se miran. Mismos predicados que
+        :meth:`_para_hoy_fast` y que ``importe_percentiles_universo``. Son ~1.100
+        filas (producción, 2026-12-26).
+        """
+        sql = (
+            # `importe_sql`: el Radar compara estos importes con los de
+            # `scoring_candidates`, que salen de esa misma columna.
+            f"SELECT fecha_limite, {importe_sql(None)} FROM licitaciones "
+            f"WHERE {abierta_sql()} AND {iso_guard('fecha_limite')} AND fecha_limite >= %s "
+            "ORDER BY fecha_limite, id_externo"
+        )
+        with _lectura(conn) as c:
+            filas = c.execute(sql, (desde_iso,)).fetchall()
+        return [(str(f), float(i) if i is not None else None) for f, i in filas]
+
     def overview_para_hoy(
         self,
         filters: LicitacionesFilters,
@@ -467,6 +490,7 @@ class OverviewMixin:
         hace_24h_iso: str,
         p75: float | None = None,
         total_activas: int | None = None,
+        vivos: PlazosVivos | None = None,
     ) -> ParaHoy:
         """Los cuatro contadores del bloque "para hoy", y el P75 con que se contó.
 
@@ -476,9 +500,10 @@ class OverviewMixin:
         contadores sobre el mismo conjunto filtrado, así que duplicar el SQL
         sería duplicar también las convenciones de fecha y el P75.
 
-        ``p75`` y ``total_activas`` son los dos valores globales que el
-        precálculo de KPIs deja en ``kpi_snapshots``. Si llegan **y** el ámbito
-        es la tabla entera, se sirve por :meth:`_para_hoy_fast`; en cualquier
+        ``p75``, ``total_activas`` y ``vivos`` son los valores globales que el
+        precálculo de KPIs deja en ``kpi_snapshots``. Si llegan los dos primeros
+        **y** el ámbito es la tabla entera, se sirve por :meth:`_para_hoy_fast`,
+        que con ``vivos`` se ahorra además dos de sus tres recuentos; en cualquier
         otro caso se calcula todo en vivo, que con filtros es la única opción
         correcta.
 
@@ -500,6 +525,7 @@ class OverviewMixin:
                 hace_24h_iso=hace_24h_iso,
                 p75=p75,
                 total_activas=total_activas,
+                vivos=vivos,
             )
         where, params = _build_where(filters, presentacion=True)
         pub_guard = iso_guard("fecha_publicacion")
@@ -560,6 +586,7 @@ class OverviewMixin:
         hace_24h_iso: str,
         p75: float,
         total_activas: int,
+        vivos: PlazosVivos | None,
     ) -> ParaHoy:
         """Los tres contadores con ventana, cada uno por su índice.
 
@@ -576,10 +603,29 @@ class OverviewMixin:
         repetirlos tal cual es lo que hace evidente que las dos ramas cuentan
         lo mismo. Como son rangos sobre la misma columna, Postgres los funde en
         un único recorrido del índice.
+
+        Con ``vivos`` los dos recuentos por plazo salen de esa lista: son ~1.000
+        bloques dispersos que la ingesta acaba de echar de la caché, y los pagaba
+        la primera visita (262 ms de media y 13 s la peor, producción).
         """
         abierta = abierta_sql()
         pub_guard = iso_guard("fecha_publicacion")
         lim_guard = iso_guard("fecha_limite")
+        sql_nuevas = (
+            f"SELECT COUNT(*) FROM licitaciones WHERE {pub_guard} AND fecha_publicacion >= %s"
+        )
+        if vivos is not None:
+            with connect_read() as c:
+                fila = c.execute(sql_nuevas, (hace_24h_iso,)).fetchone()
+            return {
+                "calientes_hoy": sum(
+                    1 for f, imp in vivos if f > hoy_iso and imp is not None and imp >= p75
+                ),
+                "vencen_48h": sum(1 for f, _ in vivos if hoy_iso <= f <= limite_48h_iso),
+                "nuevas_24h": int(fila[0]) if fila else 0,
+                "total_activas": total_activas,
+                "importe_p75": p75,
+            }
         sql = (
             "SELECT "
             "  (SELECT COUNT(*) FROM licitaciones "
@@ -587,9 +633,7 @@ class OverviewMixin:
             "      AND importe >= %s) AS calientes_hoy, "
             "  (SELECT COUNT(*) FROM licitaciones "
             f"    WHERE {abierta} AND {lim_guard} AND fecha_limite >= %s AND fecha_limite <= %s) "
-            "     AS vencen_48h, "
-            "  (SELECT COUNT(*) FROM licitaciones "
-            f"    WHERE {pub_guard} AND fecha_publicacion >= %s) AS nuevas_24h"
+            f"     AS vencen_48h, ({sql_nuevas}) AS nuevas_24h"
         )
         run_params: list[object] = [hoy_iso, p75, hoy_iso, limite_48h_iso, hace_24h_iso]
         with connect_read() as c:

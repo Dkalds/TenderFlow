@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Any, TypedDict
 
-from db.connection import connect_read
+from db.connection import connect_read, fila_obligatoria
 from db.repositories.base import rows_to_dicts
 from db.sql_fragments import (
     TECHNOLOGY_OBSERVED_SQL,
@@ -275,17 +275,18 @@ def fechas_no_iso() -> dict[str, Any]:
     total_no_iso = 0
 
     with connect_read() as c:
+        # Una pasada por tabla y no una por columna: son recorridos enteros.
+        conteos: dict[tuple[str, str], tuple[int, int]] = {}
+        for tabla in dict.fromkeys(t for t, _, _ in columnas):
+            propias = [col for t, col, _ in columnas if t == tabla]
+            # `NULL !~ patrón` es NULL, así que un NULL no cuenta.
+            medidas = ", ".join(f"COUNT(*) FILTER (WHERE {col} !~ %s)" for col in propias)
+            sql = f"SELECT COUNT(*), {medidas} FROM {tabla}"
+            total, *malas = fila_obligatoria(c.execute(sql, [_ISO_PREFIX] * len(propias)))
+            conteos |= {(tabla, col): (total, n) for col, n in zip(propias, malas, strict=True)}
+
         for tabla, columna, tiene_check in columnas:
-            sql = f"""
-                SELECT COUNT(*) AS total,
-                       COUNT(*) FILTER (
-                           WHERE {columna} IS NOT NULL AND {columna} !~ %s
-                       ) AS no_iso
-                FROM {tabla}
-            """
-            fila = rows_to_dicts(c.execute(sql, [_ISO_PREFIX]))[0]
-            no_iso = int(fila["no_iso"] or 0)
-            total = int(fila["total"] or 0)
+            total, no_iso = conteos[tabla, columna]
             total_no_iso += no_iso
             resultados.append(
                 {

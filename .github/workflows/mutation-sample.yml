@@ -131,7 +131,7 @@ jobs:
         modulo: ${{ fromJSON(needs.plan.outputs.modulos) }}
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: tenderflow
           POSTGRES_PASSWORD: tenderflow  # pragma: allowlist secret -- contenedor efímero de CI, no es un secreto real

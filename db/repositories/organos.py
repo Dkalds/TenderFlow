@@ -376,8 +376,11 @@ def cobertura(*, fuente: str | None = None, desde: str | None = None) -> dict[st
         condiciones.append("fuente = %s")
         params.append(fuente)
     if desde:
-        condiciones.append("COALESCE(fecha_publicacion, fecha_extraccion) >= %s")
-        params.append(desde)
+        # Desplegado, y no `COALESCE(...) >= %s`, para que use `idx_fecha_pub`.
+        condiciones.append(
+            "(fecha_publicacion >= %s OR (fecha_publicacion IS NULL AND fecha_extraccion >= %s))"
+        )
+        params += [desde, desde]
     where = " AND ".join(condiciones)
     with connect_read() as c:
         fila = c.execute(

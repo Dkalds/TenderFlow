@@ -1,4 +1,4 @@
-"""v206: en la vista de canónicas, un expediente cerrado de PSCP no tapa a su relanzamiento.
+"""v208: en la vista de canónicas, un expediente cerrado de PSCP no tapa a su relanzamiento.
 
 Que el cuerpo nuevo sea el que componen los fragmentos lo fija
 ``tests/test_mv_canonicas_definicion.py``, y que la vista elija el relanzamiento,
@@ -19,7 +19,7 @@ from db.sql_fragments import clave_canonica_sql
 _VERSIONES = Path(__file__).resolve().parents[1] / "db" / "alembic" / "versions"
 
 
-def _cargar(nombre: str = "v206_mv_canonicas_relanzamiento_pscp") -> Any:
+def _cargar(nombre: str = "v208_mv_canonicas_relanzamiento_pscp") -> Any:
     spec = importlib.util.spec_from_file_location(nombre, _VERSIONES / f"{nombre}.py")
     assert spec is not None and spec.loader is not None
     modulo = importlib.util.module_from_spec(spec)
@@ -37,10 +37,10 @@ def _emitido(funcion: str, *, dialecto: str = "postgresql") -> list[str]:
     return emitido
 
 
-def test_encadena_con_v205() -> None:
+def test_encadena_con_v207() -> None:
     modulo = _cargar()
-    assert modulo.revision == "v206_mv_canonicas_relanzamiento_pscp"
-    assert modulo.down_revision == "v205_mv_canonicas_relanzamiento"
+    assert modulo.revision == "v208_mv_canonicas_relanzamiento_pscp"
+    assert modulo.down_revision == "v207_adj_nif_normalizado_indice"
 
 
 def test_el_downgrade_restaura_el_cuerpo_de_v205() -> None:

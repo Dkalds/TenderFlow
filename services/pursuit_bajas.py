@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from db.repositories.bajas import ReferenciaBaja
     from db.repositories.pursuits import OfertaPresentadaRow
 
 #: Mínimo de ofertas propias por segmento para publicar una media.
@@ -91,7 +92,7 @@ def baja_propia_pct(
 
 def agrupar(
     ofertas: Sequence[OfertaPresentadaRow],
-    referencias: dict[tuple[str, str], dict[str, Any]],
+    referencias: dict[tuple[str, str], ReferenciaBaja],
 ) -> list[SegmentoBaja]:
     """Agrupa mis ofertas por CPV4 y por órgano, y las cruza con el mercado.
 
@@ -101,7 +102,7 @@ def agrupar(
             (C1.1): mezclar bases aquí reintroduciría en la baja propia la misma
             confusión que ADR-032 corrigió en la del mercado — una baja del 21 %
             que en realidad es el impuesto.
-        referencias: `{(tipo, clave): fila de baja_de_referencia}`.
+        referencias: `{(tipo, clave): baja del mercado en ese segmento}`.
 
     Los dos ejes se calculan por separado y no combinados: «CPV 7220 en el
     Ayuntamiento de X» tendría casi siempre `n = 1`, y el ítem pide un número
@@ -121,8 +122,7 @@ def agrupar(
 
     salida: list[SegmentoBaja] = []
     for (tipo, clave), valores in sorted(por_segmento.items(), key=lambda kv: -len(kv[1])):
-        referencia = referencias.get((tipo, clave)) or {}
-        mercado = referencia.get("baja_media_pct")
+        referencia = referencias.get((tipo, clave))
         n = len(valores)
         salida.append(
             SegmentoBaja(
@@ -130,8 +130,8 @@ def agrupar(
                 clave=clave,
                 n=n,
                 baja_propia_pct=(round(sum(valores) / n, 2) if n else None),
-                baja_mercado_pct=(float(mercado) if mercado is not None else None),
-                contratos_mercado=int(referencia.get("contratos") or 0),
+                baja_mercado_pct=referencia["baja_media_pct"] if referencia else None,
+                contratos_mercado=referencia["contratos"] if referencia else 0,
                 suficiente=n >= MIN_OFERTAS_POR_SEGMENTO,
             )
         )

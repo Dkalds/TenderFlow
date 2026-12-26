@@ -2540,7 +2540,7 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
         _insertar(c, "2026/9002", fecha_publicacion="2026-11-30")
         # Un anuncio previo no relanza nada: se queda.
         _insertar(c, "2026/9003", fecha_publicacion="2026-11-30", estado="PRE")
-        # En PSCP, como en la vista (v206), relanza otro código publicado un día
+        # En PSCP, como en la vista (v208), relanza otro código publicado un día
         # posterior: la del mismo día y la ficha de fase del mismo código se quedan.
         _insertar(c, "pscp:cerrada", estado="RES", fecha_publicacion="2026-11-10")
         _insertar(c, "pscp:mismo-dia", fecha_publicacion="2026-11-10")

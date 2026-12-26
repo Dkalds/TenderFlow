@@ -46,6 +46,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from db.connection import lecturas_agrupadas
 from db.repositories.organization_capabilities import (
     OrganizationCapabilitiesRepository,
     seal_checklist_evaluated,
@@ -967,14 +968,17 @@ def build_checklist(
 ) -> GoNoGoChecklist:
     """Checklist de una oportunidad, sellado una vez por versión de ficha."""
     with alcance_resuelto(user_id, organization_id) as (resolved_id, _):
-        row = _pursuit_repo.get(resolved_id, pursuit_id)
-        if row is None:
-            raise ChecklistNotFoundError("Oportunidad no encontrada.")
+        with lecturas_agrupadas():
+            row = _pursuit_repo.get(resolved_id, pursuit_id)
+            if row is None:
+                raise ChecklistNotFoundError("Oportunidad no encontrada.")
+            licitacion_id = str(row["licitacion_id"])
+            raw = _fact_sheets_repo.get(licitacion_id)
+            capacidades = _capabilities_repo.get(resolved_id)
+            oficiales = _condiciones_oficiales_de(licitacion_id)
 
-        licitacion_id = str(row["licitacion_id"])
-        raw = _fact_sheets_repo.get(licitacion_id)
         record = TenderFactSheetRecord.model_validate(raw) if raw else None
-        capabilities = OrganizationCapabilities.model_validate(_capabilities_repo.get(resolved_id))
+        capabilities = OrganizationCapabilities.model_validate(capacidades)
         lote = row.get("lote_numero")
         checklist = evaluate(
             licitacion_id=licitacion_id,
@@ -982,7 +986,7 @@ def build_checklist(
             record=record,
             capabilities=capabilities,
             hoy=hoy or date.today(),
-            oficiales=_condiciones_oficiales_de(licitacion_id),
+            oficiales=oficiales,
             lote_numero=str(lote) if lote is not None else None,
             fecha_presentacion=fecha_de_plazo(row.get("tender_deadline")),
         )

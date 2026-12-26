@@ -20,8 +20,10 @@ módulo el 2026-10-25: aquí queda la definición de «contrato caliente»
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 # Los dos agregados aplican el mismo tope que `GET /renovaciones` y que el
 # horizonte del scoring de retención (`HORIZONTE_RENOVACIONES_MAX_MESES`, en el
@@ -29,6 +31,7 @@ from pydantic import BaseModel, Field
 # ventanas distintas el día que alguien cambie uno.
 from db.repositories.renovaciones import (
     CarteraEmpresaFila,
+    OrderBy,
     TotalesVentanaFila,
     resumen_por_empresa,
     totales_ventana,
@@ -41,6 +44,7 @@ from db.repositories.renovaciones import (
 from db.repositories.renovaciones import (
     proximas_renovaciones as proximas_renovaciones,
 )
+from services.precalculo import Precalculo
 from shared.sistema_contratacion import SistemaContratacion
 
 # ── Umbrales de "contrato caliente" ───────────────────────────────────────
@@ -203,3 +207,92 @@ def totales_renovaciones(
             "calientes": 0,
         }
     return rows[0]
+
+
+# ── Lo que sirven las dos rutas ───────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class FiltrosRenovaciones:
+    """Los filtros del listado; por defecto, los de la pantalla al abrirse.
+
+    Tienen que ser los de ``use-renovaciones.ts``: con otros, la primera carga no
+    encuentra lo que dejó la ingesta y vuelve a calcular.
+    """
+
+    months: int = 6
+    empresa_id: int | None = None
+    ccaa: str | None = None
+    tecnologias: tuple[str, ...] = ()
+    min_importe: float | None = None
+    order_by: OrderBy = "score"
+    limit: int = 200
+    offset: int = 0
+
+
+def listado_renovaciones(filtros: FiltrosRenovaciones) -> RenovacionesResult:
+    """El listado de vencimientos con la prórroga leída de cada ficha."""
+    guardado = _de_hoy(RENOVACIONES) if filtros == FiltrosRenovaciones() else None
+    return _calcular_listado(filtros) if guardado is None else guardado
+
+
+def _calcular_listado(filtros: FiltrosRenovaciones) -> RenovacionesResult:
+    filas = proximas_renovaciones(
+        months_ahead=filtros.months,
+        empresa_id=filtros.empresa_id,
+        ccaa=filtros.ccaa,
+        tecnologias=list(filtros.tecnologias),
+        min_importe=filtros.min_importe,
+        order_by=filtros.order_by,
+        limit=filtros.limit,
+        offset=filtros.offset,
+        # Este listado sí pinta la prórroga, así que pide la ficha.
+        con_ficha=True,
+    )
+    return RenovacionesResult.model_validate(
+        {"items": enriquecer_renovaciones(filas), "months_ahead": filtros.months}
+    )
+
+
+def cartera_en_juego(
+    *, months: int, tecnologias: tuple[str, ...] = ()
+) -> RenovacionesResumenResult:
+    """La cartera por empresa y los totales de la ventana."""
+    de_entrada = months == FiltrosRenovaciones.months and not tecnologias
+    guardada = _de_hoy(CARTERA) if de_entrada else None
+    return _calcular_cartera(months, tecnologias) if guardada is None else guardada
+
+
+def _calcular_cartera(months: int, tecnologias: tuple[str, ...] = ()) -> RenovacionesResumenResult:
+    filtro = list(tecnologias)
+    return RenovacionesResumenResult.model_validate(
+        {
+            "items": resumen_renovaciones(months_ahead=months, tecnologias=filtro),
+            "months_ahead": months,
+            "totales": totales_renovaciones(months_ahead=months, tecnologias=filtro),
+        }
+    )
+
+
+RENOVACIONES = Precalculo(
+    "cm_renovaciones",
+    TypeAdapter(RenovacionesResult),
+    lambda: _calcular_listado(FiltrosRenovaciones()),
+)
+CARTERA = Precalculo(
+    "cm_renovaciones_cartera",
+    TypeAdapter(RenovacionesResumenResult),
+    lambda: _calcular_cartera(FiltrosRenovaciones.months),
+)
+
+
+def _de_hoy[T](pieza: Precalculo[T]) -> T | None:
+    """Lo precalculado, si es de este día UTC.
+
+    La ventana, los días que faltan y el orden cuentan desde ``CURRENT_DATE``: lo
+    calculado ayer no vale hoy, aunque el snapshot no haya caducado.
+    """
+    leido = pieza.leer()
+    if leido is None or leido[0][:10] != datetime.now(UTC).date().isoformat():
+        return None
+    return leido[1]

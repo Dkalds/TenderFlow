@@ -43,17 +43,18 @@ class MesEstadoFila(TypedDict):
     value: int
 
 
-class CpvImporteTotalFila(TypedDict):
-    cpv: str
-    importe_total: float
-    count: int
-
-
 class CpvMesFila(TypedDict):
+    """Un mes de un CPV del top, con los totales de ese CPV y los del filtro entero."""
+
     cpv: str
     mes: str
     count: int
     importe: float
+    cpv_importe: float
+    cpv_count: int
+    n_cpv: int
+    mes_min: str
+    mes_max: str
 
 
 class VentanasInteranuales(TypedDict):
@@ -360,49 +361,29 @@ class GeografiaTendenciasMixin:
 
     # ── Trends CPV ───────────────────────────────────────────────────────
 
-    def trends_cpv_ranking(
-        self, filters: LicitacionesFilters, *, top_n: int
-    ) -> tuple[int, list[CpvImporteTotalFila], str | None, str | None]:
-        """(total_cpvs, top-N por importe, periodo_inicio, periodo_fin)."""
-        where, params = _build_where(filters)
-        guard = iso_guard("fecha_publicacion")
-        base_where = f"{where} AND cpv IS NOT NULL AND {guard}"
-        with connect_read() as c:
-            row = c.execute(
-                "SELECT COUNT(DISTINCT cpv), min(substr(fecha_publicacion, 1, 7)), "
-                "       max(substr(fecha_publicacion, 1, 7)) "
-                f"FROM licitaciones WHERE {base_where}",
-                params,
-            ).fetchone()
-            total = int(row[0] or 0) if row else 0
-            inicio = row[1] if row else None
-            fin = row[2] if row else None
-            top = rows_to_dicts(
-                c.execute(
-                    "SELECT cpv, COALESCE(SUM(importe), 0) AS importe_total, "
-                    "       COUNT(*) AS count "
-                    f"FROM licitaciones WHERE {base_where} "
-                    "GROUP BY cpv ORDER BY importe_total DESC, cpv LIMIT %s",
-                    [*params, top_n],
-                )
-            )
-        return total, typed_rows(CpvImporteTotalFila, top), inicio, fin
+    def trends_cpv_series(self, filters: LicitacionesFilters, *, top_n: int) -> list[CpvMesFila]:
+        """La serie mensual de los ``top_n`` CPV de más importe, por CPV y mes.
 
-    def trends_cpv_series(
-        self, filters: LicitacionesFilters, *, cpvs: list[str]
-    ) -> list[CpvMesFila]:
-        """(cpv, mes, count, importe) para los CPVs del top."""
-        if not cpvs:
-            return []
+        Una sola pasada por la tabla: el ranking, los totales y las series salen del
+        mismo roll-up (cpv, mes). Vacío si nada casa con el filtro.
+        """
         where, params = _build_where(filters)
-        guard = iso_guard("fecha_publicacion")
-        placeholders = ",".join("%s" for _ in cpvs)
         sql = (
-            "SELECT cpv, substr(fecha_publicacion, 1, 7) AS mes, "
-            "       COUNT(*) AS count, COALESCE(SUM(importe), 0) AS importe "
-            "FROM licitaciones "
-            f"WHERE {where} AND {guard} AND cpv IN ({placeholders}) "
-            "GROUP BY cpv, mes ORDER BY cpv, mes"
+            "WITH base AS MATERIALIZED ("
+            "  SELECT cpv, substr(fecha_publicacion, 1, 7) AS mes, "
+            "         COUNT(*) AS count, COALESCE(SUM(importe), 0) AS importe "
+            "  FROM licitaciones "
+            f"  WHERE {where} AND cpv IS NOT NULL AND {iso_guard('fecha_publicacion')} "
+            "  GROUP BY 1, 2"
+            "), top AS ("
+            "  SELECT cpv, SUM(importe) AS cpv_importe, SUM(count) AS cpv_count "
+            "  FROM base GROUP BY cpv ORDER BY cpv_importe DESC, cpv LIMIT %s"
+            ") "
+            "SELECT cpv, b.mes, b.count, b.importe, t.cpv_importe, t.cpv_count, r.* "
+            "FROM base b JOIN top t USING (cpv) CROSS JOIN ("
+            "  SELECT COUNT(DISTINCT cpv) AS n_cpv, min(mes) AS mes_min, max(mes) AS mes_max "
+            "  FROM base"
+            ") r ORDER BY cpv, b.mes"
         )
         with connect_read() as c:
-            return typed_rows(CpvMesFila, rows_to_dicts(c.execute(sql, [*params, *cpvs])))
+            return typed_rows(CpvMesFila, rows_to_dicts(c.execute(sql, [*params, top_n])))

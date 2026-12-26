@@ -16,6 +16,7 @@ from fastapi import HTTPException, Response
 
 import api.routes.admin_revision as ruta_mod
 from services.organos import DecisionRevision
+from services.precalculo import Precalculo
 from services.verdad_dominio import MetricaVerdad, SeccionVerdad
 
 ADMIN = {"user_id": 3, "email": "admin@example.com", "is_admin": True}
@@ -67,6 +68,29 @@ async def _sin_alias(id_licitacion: str, _response: object) -> str:
     return id_licitacion
 
 
+def test_un_fallo_al_olvidar_el_total_no_tira_la_decision(monkeypatch, auditoria) -> None:
+    """Un 500 aquí haría reintentar una decisión ya guardada, que respondería 404."""
+
+    def _sin_bd(_self: object) -> None:
+        raise ConnectionError("sin base")
+
+    monkeypatch.setattr(ruta_mod, "invalidate_function", lambda _ns, _nombre: None)
+    monkeypatch.setattr(Precalculo, "olvidar", _sin_bd)
+    monkeypatch.setattr(ruta_mod, "resolver_pendiente", lambda *_a, **_kw: True)
+    monkeypatch.setattr(ruta_mod, "id_vigente", _sin_alias)
+
+    res = asyncio.run(
+        ruta_mod.resolver_duplicado(
+            id_externo="ted:1-2026",
+            body=ruta_mod.RevisionDecision(aceptar=True),
+            response=Response(),
+            admin=ADMIN,
+        )
+    )
+
+    assert res.estado == "confirmed"
+
+
 @pytest.mark.parametrize(("aceptar", "estado"), [(True, "confirmed"), (False, "rejected")])
 def test_resolver_duplicado_audita_con_el_id_del_admin(
     monkeypatch, auditoria, aceptar: bool, estado: str
@@ -77,6 +101,10 @@ def test_resolver_duplicado_audita_con_el_id_del_admin(
         llamadas.append((lid, accept, resolved_by))
         return True
 
+    # Lo cacheado que enseña la fila decidida; el total, contra la BD, en CU-20.
+    tirado: list[str] = []
+    monkeypatch.setattr(ruta_mod, "invalidate_function", lambda _ns, nombre: tirado.append(nombre))
+    monkeypatch.setattr(Precalculo, "olvidar", lambda self: tirado.append(self.metrica))
     monkeypatch.setattr(ruta_mod, "resolver_pendiente", _resolver)
     monkeypatch.setattr(ruta_mod, "id_vigente", _sin_alias)
 
@@ -92,6 +120,7 @@ def test_resolver_duplicado_audita_con_el_id_del_admin(
     assert res.estado == estado
     assert res.detalle
     assert llamadas == [("ted:1-2026", aceptar, "3")]
+    assert tirado == ["quality", "get_perfil", "ls_total"]
     assert auditoria == [
         {
             "event_type": "dedupe.review_resolved",
@@ -198,7 +227,8 @@ def test_organo_ya_resuelto_es_404(monkeypatch, auditoria) -> None:
 
 def test_verdad_junta_secciones_y_violaciones(monkeypatch) -> None:
     datos = {"ute": {"pct_filas_afectadas": 9.0}}
-    monkeypatch.setattr(ruta_mod, "medir_bd", lambda: datos)
+    medido_en = "2026-12-26T00:28:00+00:00"
+    monkeypatch.setattr(ruta_mod, "medir_bd_precalculado", lambda: (medido_en, datos))
     monkeypatch.setattr(ruta_mod, "evaluar", lambda d: ["UTE: demasiado"] if d is datos else [])
     monkeypatch.setattr(
         ruta_mod,
@@ -216,7 +246,8 @@ def test_verdad_junta_secciones_y_violaciones(monkeypatch) -> None:
     [seccion] = res.secciones
     assert seccion.estado == "violacion"
     assert seccion.metricas[0].supera is True and seccion.metricas[0].detalle == "9 de 10"
-    assert res.medido_en
+    # La hora de la medición guardada, no la de la petición.
+    assert res.medido_en == medido_en
 
 
 def test_los_reportes_llegan_con_su_comentario_y_el_total(monkeypatch) -> None:

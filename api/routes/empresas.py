@@ -22,6 +22,7 @@ from db.repositories.empresas import (
 )
 from observability.logging import get_logger
 from shared.audit_events import EMPRESA_REVIEW_RESOLVED
+from shared.cache import invalidate_function
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -209,6 +210,8 @@ async def resolve_review(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Revisión inexistente o ya resuelta.",
         )
+    # Cambia los contratos de esa empresa sin que haya ingesta.
+    await run_db(invalidate_function, "analytics", "get_perfil")
     await run_db(
         log_event,
         event_type=EMPRESA_REVIEW_RESOLVED,

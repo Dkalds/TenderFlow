@@ -111,7 +111,7 @@ def _cronometrar(duraciones: dict[str, float], fase: str) -> Iterator[None]:
 
 
 def run_scoring() -> dict[str, Any]:
-    """Batch diario: baja, baja por lote, retención, monitores y purgas.
+    """Batch diario: baja, baja por lote, retención, monitores, purgas y precálculo.
 
     Las features de las licitaciones abiertas se construyen **una vez** y las
     comparten el batch de baja y el monitor de drift. El drift las recalculaba
@@ -156,6 +156,8 @@ def run_scoring() -> dict[str, Any]:
             "cerradas": purgar_predicciones_cerradas(),
             "sin_adjudicar": purgar_predicciones_sin_adjudicar(corte_vivas),
         }
+    with _cronometrar(duraciones, "precalculo"):
+        precalculo = _rehacer_precalculo()
     duraciones["total"] = round(time.monotonic() - inicio, 1)
     return {
         "baja": baja,
@@ -167,8 +169,25 @@ def run_scoring() -> dict[str, Any]:
         "calibracion_retencion": retencion.get("calibracion"),
         "sombra": sombra,
         "purga": purga,
+        "precalculo": precalculo,
         "duraciones_s": duraciones,
     }
+
+
+def _rehacer_precalculo() -> dict[str, Any]:
+    """Rehace ``kpi_snapshots`` con las predicciones que se acaban de escribir.
+
+    El de la ingesta corrió antes que este batch: sin repetirlo, Renovaciones y la
+    calibración de la baja enseñarían las de ayer hasta la pasada siguiente. Un
+    fallo no tumba el scoring, que ya está escrito.
+    """
+    from scheduler.kpi_precompute import run_kpi_precompute
+
+    try:
+        return {"status": "ok", **run_kpi_precompute()}
+    except Exception as exc:
+        log.warning("ml_scoring_precalculo_failed", error=str(exc), exc_info=True)
+        return {"status": "error", "error": str(exc)}
 
 
 def _score_baja_por_lote_si_activo() -> dict[str, Any]:
@@ -492,6 +511,7 @@ _FASES_RESUMEN: tuple[tuple[str, str], ...] = (
     ("calibracion_retencion", "Calibración de retención"),
     ("sombra", "Candidato en sombra"),
     ("purga", "Purgas"),
+    ("precalculo", "Precálculo"),
 )
 
 # Cifras de cada fase que se pintan si vienen: ``(clave, plantilla)``. Solo se
@@ -542,6 +562,7 @@ _CAMPOS_RESUMEN: dict[str, tuple[tuple[str, str], ...]] = {
         ("mejora_sobre_servido", "mejora {}"),
         ("motivos", "motivos: {}"),
     ),
+    "precalculo": (("n_metricas", "{} métricas"),),
 }
 
 _SIN_DATO = "—"

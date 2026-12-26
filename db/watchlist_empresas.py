@@ -249,30 +249,40 @@ def movimientos_vigiladas(
         "GROUP BY v.empresa_id, e.nombre_canonico "
         "ORDER BY adjudicaciones DESC, e.nombre_canonico"
     )
-    previo = "a2.fecha_adjudicacion < %s AND " + iso_guard("a2.fecha_adjudicacion")
+    # `previo` recorre una vez el historial de cada empresa con movimiento. Con un
+    # `NOT EXISTS` sobre `adjudicaciones` por fila, el mismo historial se leía dos
+    # veces por adjudicación.
     detalle_sql = (
-        f"WITH v AS ({vigiladas}) "
-        "SELECT a.empresa_id, e.nombre_canonico AS nombre, a.licitacion_id, "
-        "       l.titulo, l.organo_contratacion, l.cpv, l.ccaa, "
-        "       a.importe_adjudicado, a.fecha_adjudicacion, "
-        "       (l.ccaa IS NOT NULL AND NOT EXISTS ("
-        "           SELECT 1 FROM adjudicaciones a2 "
-        "           JOIN licitaciones l2 ON l2.id_externo = a2.licitacion_id "
-        f"          WHERE a2.empresa_id = a.empresa_id AND l2.ccaa = l.ccaa AND {previo}"
-        "       )) AS ccaa_nueva, "
-        "       (l.cpv IS NOT NULL AND NOT EXISTS ("
-        "           SELECT 1 FROM adjudicaciones a2 "
-        "           JOIN licitaciones l2 ON l2.id_externo = a2.licitacion_id "
-        "          WHERE a2.empresa_id = a.empresa_id "
-        f"            AND substr(l2.cpv, 1, 2) = substr(l.cpv, 1, 2) AND {previo}"
-        "       )) AS cpv_nuevo "
+        f"WITH v AS ({vigiladas}), "
+        "detalle AS MATERIALIZED ("
+        "SELECT a.empresa_id, a.licitacion_id, l.titulo, l.organo_contratacion, l.cpv, l.ccaa, "
+        "       a.importe_adjudicado, a.fecha_adjudicacion "
         "FROM adjudicaciones a "
         "JOIN v ON v.empresa_id = a.empresa_id "
-        "JOIN empresas e ON e.empresa_id = a.empresa_id "
         "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
         f"WHERE {guard} AND a.fecha_adjudicacion >= %s "
         "ORDER BY a.fecha_adjudicacion DESC, a.licitacion_id "
-        "LIMIT %s"
+        "LIMIT %s), "
+        "previo AS MATERIALIZED ("
+        "SELECT DISTINCT a.empresa_id, l.ccaa, substr(l.cpv, 1, 2) AS cpv2 "
+        "FROM adjudicaciones a "
+        "JOIN licitaciones l ON l.id_externo = a.licitacion_id "
+        "WHERE a.empresa_id IN (SELECT empresa_id FROM detalle) "
+        f"  AND a.fecha_adjudicacion < %s AND {guard}) "
+        "SELECT d.empresa_id, e.nombre_canonico AS nombre, d.licitacion_id, "
+        "       d.titulo, d.organo_contratacion, d.cpv, d.ccaa, "
+        "       d.importe_adjudicado, d.fecha_adjudicacion, "
+        "       (d.ccaa IS NOT NULL AND NOT EXISTS ("
+        "           SELECT 1 FROM previo p "
+        "           WHERE p.empresa_id = d.empresa_id AND p.ccaa = d.ccaa"
+        "       )) AS ccaa_nueva, "
+        "       (d.cpv IS NOT NULL AND NOT EXISTS ("
+        "           SELECT 1 FROM previo p "
+        "           WHERE p.empresa_id = d.empresa_id AND p.cpv2 = substr(d.cpv, 1, 2)"
+        "       )) AS cpv_nuevo "
+        "FROM detalle d "
+        "JOIN empresas e ON e.empresa_id = d.empresa_id "
+        "ORDER BY d.fecha_adjudicacion DESC, d.licitacion_id"
     )
     with connect_read() as c:
         resumen = rows_to_dicts(c.execute(resumen_sql, (organization_id, *ident, desde_iso)))
@@ -283,9 +293,8 @@ def movimientos_vigiladas(
                     organization_id,
                     *ident,
                     desde_iso,
-                    desde_iso,
-                    desde_iso,
                     max(1, min(int(limit), MOVIMIENTOS_LIMITE)),
+                    desde_iso,
                 ),
             )
         )

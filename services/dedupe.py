@@ -265,7 +265,7 @@ def _rango_canonico(row: Mapping[str, object]) -> tuple[int, str, str, str]:
     criterios que aquí faltan a propósito porque dependen del estado: el
     primero (``anuncio_previo_sql``, desde ``v196``; ver
     :func:`_tapa_a_una_licitacion`) y el tercero (``cerrada_relanzada_sql``,
-    desde ``v205`` y ``v206``; ver :func:`_relanza_una_cerrada`). Termina en
+    desde ``v205`` y ``v208``; ver :func:`_relanza_una_cerrada`). Termina en
     ``id_externo`` —la clave primaria— para que el orden sea **total**: sin ese
     desempate, dos filas con las mismas fechas quedaban decididas por el orden
     de los argumentos, o sea por el orden en que la consulta devolvió las filas.
@@ -371,7 +371,7 @@ def _relanza_una_cerrada(
     (:func:`db.sql_fragments.cerrada_relanzada_sql`), para que el Radar no
     esconda la fila que el sitemap publica. **En PLACSP** (``v205``), cualquier
     estado que no esté cerrado ni anuncie, sin mirar fechas. **En PSCP**
-    (``v206``), lo mismo pero con otro ``codi_expedient``, publicada un día
+    (``v208``), lo mismo pero con otro ``codi_expedient``, publicada un día
     posterior y sin otra ficha cerrada de su código en ``grupo``: PSCP abre una
     ficha por fase del mismo expediente, y la de la fase anterior se queda en
     ``PUB``. **En el resto de fuentes**, en ``PUB`` y publicada un día

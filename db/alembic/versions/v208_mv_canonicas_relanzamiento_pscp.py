@@ -1,7 +1,7 @@
-"""v206: en la vista de canónicas, un expediente cerrado de PSCP no tapa a su relanzamiento.
+"""v208: en la vista de canónicas, un expediente cerrado de PSCP no tapa a su relanzamiento.
 
-Revision ID: v206_mv_canonicas_relanzamiento_pscp
-Revises: v205_mv_canonicas_relanzamiento
+Revision ID: v208_mv_canonicas_relanzamiento_pscp
+Revises: v207_adj_nif_normalizado_indice
 Create Date: 2026-12-26
 
 Qué falla hoy
@@ -26,7 +26,8 @@ atrasada, no un relanzamiento). La gemela se busca por
 ``idx_lic_clave_canonica_v101`` y solo para las filas PSCP cerradas. La
 clave del grupo, el ``WHERE`` y el resto del orden son los de ``v205``.
 
-Cómo: construir y permutar, idéntico a ``v205``.
+Cómo: construir y permutar, idéntico a ``v205``. ``v206`` y ``v207`` no tocan
+la vista, así que el downgrade restaura el cuerpo de ``v205``.
 
 Qué cambia en las cifras
 ------------------------
@@ -44,14 +45,14 @@ from __future__ import annotations
 
 from alembic import op
 
-revision: str = "v206_mv_canonicas_relanzamiento_pscp"
-down_revision: str | None = "v205_mv_canonicas_relanzamiento"
+revision: str = "v208_mv_canonicas_relanzamiento_pscp"
+down_revision: str | None = "v207_adj_nif_normalizado_indice"
 branch_labels: str | tuple[str, ...] | None = None
 depends_on: str | tuple[str, ...] | None = None
 
 VISTA = "licitaciones_canonicas"
 #: Nombre transitorio mientras se construye la vista nueva junto a la vieja.
-VISTA_NUEVA = f"{VISTA}_v206"
+VISTA_NUEVA = f"{VISTA}_v208"
 INDICE_ORGANO = f"idx_{VISTA}_organo"
 
 # Piezas congeladas, copiadas de ``v205``. Entre las dos versiones solo cambia

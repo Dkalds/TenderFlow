@@ -17,6 +17,7 @@ una marca del job nocturno.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -136,12 +137,12 @@ class TestLasCifrasDeEncima:
 
         with connect() as c:
             filas = compute_all_kpis(c)
-        total = next(
-            f["valor"]
+        kpis = next(
+            json.loads(str(f["valor_text"]))
             for f in filas
-            if f["metrica"] == "total_licitaciones" and f["dimension"] == "global"
+            if f["metrica"] == "ov_kpis" and f["dimension"] == "global"
         )
-        assert total == len(VISIBLES)
+        assert kpis["total"] == len(VISIBLES)
         assert AggregateRepository().count_total_activas() == len(VISIBLES)
 
     def test_el_radar_sigue_escondiendolos(self) -> None:

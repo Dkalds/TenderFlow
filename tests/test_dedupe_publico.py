@@ -970,7 +970,7 @@ _PSCP_VIVA = {**_VIVA, "fuente": "pscp", "id_externo": "pscp:u2:X1.1"}
         (_CERRADA, {**_VIVA, "estado": "EV"}, True),
         (_CERRADA, {**_VIVA, "estado": None}, True),
         (_CERRADA, {**_VIVA, "estado": "PRE"}, False),
-        # En PSCP, la regla de la vista desde v206: abierta, otro código y un día
+        # En PSCP, la regla de la vista desde v208: abierta, otro código y un día
         # posterior (Collserola: X2026000761 anulado, X2026000761.1 relanzado).
         (_PSCP_CERRADA, _PSCP_VIVA, True),
         (_PSCP_CERRADA, {**_PSCP_VIVA, "estado": "EV"}, True),
@@ -1011,7 +1011,7 @@ def test_que_marca_esconde_un_relanzamiento_tras_la_cerrada(
 
 
 def test_la_ficha_de_fase_atrasada_de_otro_expediente_no_relanza() -> None:
-    """La ficha en PUB de un expediente ya adjudicado es una fase atrasada (v206)."""
+    """La ficha en PUB de un expediente ya adjudicado es una fase atrasada (v208)."""
     from services.dedupe import _relanza_una_cerrada
 
     adjudicada = {**_PSCP_VIVA, "id_externo": "pscp:u3:X1.1", "estado": "ADJ"}

@@ -306,6 +306,60 @@ def test_sin_cierres_suficientes_ensena_lo_que_publican_las_adjudicaciones(
     }
 
 
+def test_el_cuadro_lee_todo_con_una_sola_conexion(
+    direccion: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cada lectura suelta con ámbito cuesta tres viajes a la base: van agrupadas."""
+    import db.connection as conn_mod
+    from db.repositories.organization_nifs import OrganizationNifRepository
+    from services.direccion import cuadro_de_direccion
+
+    _, s = direccion
+    OrganizationNifRepository().replace_all(
+        s["org"], nifs=[{"nif": "B12345674", "principal": True}]
+    )
+    pedidas: list[bool] = []
+    get_conn = conn_mod._get_conn
+
+    def contar(*args: Any, **kwargs: Any) -> Any:
+        pedidas.append(bool(kwargs.get("read_only")))
+        return get_conn(*args, **kwargs)
+
+    monkeypatch.setattr(conn_mod, "_get_conn", contar)
+    cuadro = cuadro_de_direccion(s["owner"], s["org"])
+
+    # Con dos cierres se lee también el historial publicado: es el caso caro.
+    assert cuadro.historial_publico is not None
+    assert cuadro.historial_publico.nifs == 1
+    # La membresía, que va antes de abrir el ámbito, y el grupo.
+    assert pedidas == [True, True]
+
+
+def test_si_falla_la_configuracion_las_lecturas_siguientes_salen_igual(
+    direccion: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """El fallo es de SQL, a mitad de la transacción que comparten las lecturas."""
+    from db.database import connect_read
+    from db.repositories.organization_nifs import OrganizationNifRepository
+    from db.repositories.organizations import OrganizationRepository
+    from services.direccion import cuadro_de_direccion
+
+    def falla(*_: object) -> None:
+        with connect_read() as c:
+            c.execute("SELECT 1 / 0")
+
+    _, s = direccion
+    OrganizationNifRepository().replace_all(
+        s["org"], nifs=[{"nif": "B12345674", "principal": True}]
+    )
+    monkeypatch.setattr(OrganizationRepository, "get_settings", falla)
+    cuadro = cuadro_de_direccion(s["owner"], s["org"])
+
+    assert cuadro.cierres_historico == 2
+    assert cuadro.historial_publico is not None
+    assert cuadro.historial_publico.nifs == 1
+
+
 def test_si_falla_el_historial_publico_el_cuadro_sale_igual(
     direccion: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

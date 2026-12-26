@@ -94,5 +94,8 @@ Supabase Postgres (OLTP)
   ahora: sustituirlo exige cambiar la señal de frescura del healthcheck, que es
   el único SLI que hoy se mide de verdad en producción, y no se toca sin tener
   antes la observabilidad de la Fase 6 en pie.
+  *Resuelta el 2026-12-26:* se retiraron las trece métricas sin lector. La señal
+  de frescura no cambia, porque la hora de la pasada también la llevan las filas
+  que sí leen el overview y las demás pantallas.
 - Si `/analytics` crece en volumen, habrá que revisar la decisión 1. El
   disparador es una medición, no una intuición.

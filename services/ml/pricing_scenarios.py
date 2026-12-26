@@ -14,13 +14,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, NamedTuple, Protocol
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, TypeAdapter
 
 from db.repositories.pricing import PricingRepository
 from observability.logging import get_logger
+from services._data_cache import SignalAwareCache
+from services.precalculo import Precalculo
 from shared.cpv import cpv4
 from shared.tender_facts import RateCardFact
 
@@ -142,8 +144,9 @@ class PricingDataSource(Protocol):
     def load_history(self, *, limit: int = 10_000) -> list[dict[str, Any]]: ...
 
 
-@dataclass(frozen=True)
-class _HistoryRow:
+class _HistoryRow(NamedTuple):
+    """Tupla y no dataclass: se guarda como lista JSON en ``kpi_snapshots``."""
+
     organ: str
     cpv4: str
     tender_amount: float
@@ -192,6 +195,22 @@ def _normalise_history(rows: list[dict[str, Any]]) -> list[_HistoryRow]:
             )
         )
     return result
+
+
+#: El histórico comparable, igual para cualquier expediente: solo cambia con la
+#: ingesta. Son ~10.000 filas (1 MB), así que el proceso las conserva en memoria
+#: hasta la señal de la siguiente en vez de releerlas en cada ficha.
+HISTORICO = Precalculo(
+    "pr_historico",
+    TypeAdapter(list[_HistoryRow]),
+    lambda: _normalise_history(PricingRepository().load_history()),
+)
+_historico_cache: SignalAwareCache[list[_HistoryRow]] = SignalAwareCache(ttl=3600)
+
+
+def clear_historico_cache() -> None:
+    """Olvida el histórico en memoria (para tests)."""
+    _historico_cache.clear()
 
 
 def _select_cohort(
@@ -362,7 +381,11 @@ def get_price_scenarios(
             **base,
         )
 
-    history = _normalise_history(repo.load_history())
+    history = (
+        _historico_cache.get(HISTORICO.obtener)
+        if repository is None
+        else _normalise_history(repo.load_history())
+    )
     cohort, dimensions = _select_cohort(
         history,
         organ=ambito.organ,

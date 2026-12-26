@@ -43,9 +43,10 @@ from db.repositories.dedupe import pendientes_count, pendientes_de_revision, res
 from db.repositories.feedback import FeedbackRepository
 from db.repositories.organos import listar_pendientes, revision_pendiente_count
 from observability.logging import get_logger
+from services.licitaciones import TOTAL_LISTADO
 from services.organos import decidir_revision
 from services.reportes_dato import PREFIJO_SOURCE
-from services.verdad_dominio import EstadoSeccion, evaluar, medir_bd, resumir
+from services.verdad_dominio import EstadoSeccion, evaluar, medir_bd_precalculado, resumir
 from shared.audit_events import DEDUPE_REVIEW_RESOLVED, ORGANO_REVIEW_RESOLVED
 from shared.cache import invalidate_function
 from shared.identity import Principal
@@ -56,9 +57,9 @@ router = APIRouter(prefix="/admin/revision", tags=["admin"])
 
 _feedback = FeedbackRepository()
 
-#: La auditoría hace una docena de agregados sobre las tablas núcleo. El dato
-#: cambia con cada ingesta (cada 4 h), y nadie decide nada mirando el minuto a
-#: minuto: una hora de caché compartida entre administradores basta.
+#: El dato cambia con cada ingesta (cada 4 h), que ya deja medido lo caro
+#: (``services.verdad_dominio.VERDAD``), y nadie decide nada mirando el minuto
+#: a minuto: una hora de caché compartida entre administradores basta.
 VERDAD_CACHE_TTL_S = 3600
 
 
@@ -218,6 +219,24 @@ def _invalidar_calidad() -> None:
     invalidate_function("analytics", _FUNCION_CALIDAD)
 
 
+def _invalidar_tras_duplicado() -> None:
+    """Lo que enseña la fila decidida: las colas, el total del listado y los perfiles.
+
+    El listado ya la esconde o la enseña, y su total no puede decir otra cosa.
+    """
+    # shortcut: las demás piezas de `kpi_snapshots` cuentan la fila como antes hasta
+    # la pasada siguiente (4 h); borrarlas también si alguien vacía la cola a menudo
+    # y necesita ver el mercado al momento. Una pasada a medias puede reponer también
+    # el total anterior a la decisión: la siguiente lo corrige.
+    _invalidar_calidad()
+    invalidate_function("analytics", "get_perfil")
+    try:
+        TOTAL_LISTADO.olvidar()
+    except Exception as exc:
+        # La decisión ya está guardada: un 500 haría reintentar algo ya resuelto.
+        log.warning("total_listado_no_olvidado", error=str(exc))
+
+
 # ---------------------------------------------------------------------------
 # Duplicados
 # ---------------------------------------------------------------------------
@@ -259,8 +278,14 @@ async def listar_duplicados(
 
 
 _DETALLE_DUPLICADO = {
-    "confirmed": "Confirmado: la fila sale de listados y métricas; su ficha sigue respondiendo.",
-    "rejected": "Rechazado: no es el mismo contrato, y la fila vuelve a contar en todo.",
+    "confirmed": (
+        "Confirmado: la fila sale de los listados y, con la próxima ingesta, de las métricas; "
+        "su ficha sigue respondiendo."
+    ),
+    "rejected": (
+        "Rechazado: no es el mismo contrato. La fila vuelve a los listados y, con la próxima "
+        "ingesta, a las métricas."
+    ),
 }
 
 
@@ -301,7 +326,7 @@ async def resolver_duplicado(
         resource=f"licitacion_duplicada:{licitacion_id}",
         detail=f"estado={estado}",
     )
-    await run_db(_invalidar_calidad)
+    await run_db(_invalidar_tras_duplicado)
     log.info("dedupe_review_resolved", licitacion_id=licitacion_id, estado=estado)
     return DuplicadoResuelto(
         licitacion_id=licitacion_id, estado=estado, detalle=_DETALLE_DUPLICADO[estado]
@@ -389,9 +414,9 @@ async def resolver_organo(
 
 def medir_verdad() -> VerdadDominio:
     """Mide, evalúa y resume. Síncrono: corre en el hilo de la caché."""
-    datos = medir_bd()
+    medido_en, datos = medir_bd_precalculado()
     return VerdadDominio(
-        medido_en=datetime.now(UTC).isoformat(timespec="seconds"),
+        medido_en=medido_en or datetime.now(UTC).isoformat(timespec="seconds"),
         secciones=[
             VerdadSeccion(
                 clave=s.clave,
@@ -457,7 +482,7 @@ async def listar_reportes(
     response_model=VerdadDominio,
     summary="Auditoría de verdad del dato contra sus umbrales calibrados",
 )
-@cache_response(ttl=VERDAD_CACHE_TTL_S, namespace="admin", user_scoped=False)
+@cache_response(ttl=VERDAD_CACHE_TTL_S, namespace="admin", user_scoped=False, hasta_ingesta=True)
 def verdad_dominio(_admin: Principal = Depends(require_admin)) -> VerdadDominio:
     """Las secciones de BD de ``scripts/audit_domain_truth.py``, cacheadas una hora.
 
