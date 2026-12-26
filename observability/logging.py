@@ -35,6 +35,7 @@ _SENSITIVE_ENV_VARS = (
     "DASHBOARD_PASSWORD_HASH",
     "ALERT_SMTP_PASSWORD",
     "EMAIL_API_KEY",  # clave del ESP (Resend/Postmark) de observability/mailer.py
+    "EMAIL_WEBHOOK_SECRET",  # firma de los webhooks de rebote del ESP
     "GOOGLE_CLIENT_SECRET",
     "API_HMAC_SECRET",
     "SIGNING_KEY",

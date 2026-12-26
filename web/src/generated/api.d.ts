@@ -410,7 +410,7 @@ export interface paths {
         put?: never;
         /**
          * Admin Deactivate User
-         * @description Desactivar, reactivar o anonimizar un usuario.
+         * @description Desactivar, reactivar o anonimizar un usuario, o volver a escribirle.
          *
          *     Dar de baja o anonimizar revoca además sesiones y API keys ya emitidas: el
          *     soft-delete de ``users`` solo impide autenticaciones nuevas, así que sin
@@ -6400,6 +6400,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/email/{proveedor}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recibe un rebote o una queja del proveedor de correo */
+        post: operations["recibir_evento_de_correo_api_v1_webhooks_email__proveedor__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/webhooks/event-types": {
         parameters: {
             query?: never;
@@ -6600,6 +6617,8 @@ export interface components {
             granted_by?: number | null;
             /** Granted By Name */
             granted_by_name?: string | null;
+            /** Granted By Rule */
+            granted_by_rule?: string | null;
             /** Id */
             id: number;
             /**
@@ -6840,6 +6859,8 @@ export interface components {
          * @description Vista segura de usuario para administración; excluye credenciales.
          */
         AdminUserOut: {
+            /** Correo Suspendido */
+            correo_suspendido?: ("rebote" | "queja") | null;
             /** Created At */
             created_at?: string | null;
             /** Deactivated At */
@@ -35280,6 +35301,46 @@ export interface operations {
                 };
             };
             /** @description URL inválida o SSRF detectado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    recibir_evento_de_correo_api_v1_webhooks_email__proveedor__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor: "resend" | "postmark";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOk"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -46,6 +46,7 @@ from prometheus_fastapi_instrumentator import Instrumentator as _PFI
 from starlette.types import ASGIApp
 
 import db.connection  # registra ops_events y métricas de pool en observability
+import db.email_supresion  # registra la lista de supresión en observability.mailer
 import db.job_locks  # noqa: F401  # registra cooldown locks en observability.alerts
 import shared.outbound_http  # noqa: F401  # registra transporte HTTPS en observability.mailer
 from api._middleware_compresion import CompresionMiddleware
@@ -106,6 +107,7 @@ from api.routes.watchlist_feed import router as watchlist_feed_router
 from api.routes.watchlist_items import router as watchlist_items_router
 from api.routes.watchlist_rules import router as watchlist_rules_router
 from api.routes.webhooks import router as webhooks_router
+from api.routes.webhooks_correo import router as webhooks_correo_router
 from config import settings
 from db.database import init_db
 from observability import configure_logging, configure_sentry, configure_tracing
@@ -552,6 +554,7 @@ if not _ES_WORKER:
     app.include_router(analytics_router, prefix="/api/v1")
     app.include_router(feedback_router, prefix="/api/v1")
     app.include_router(telemetria_router, prefix="/api/v1")
+    app.include_router(webhooks_correo_router, prefix="/api/v1")
     app.include_router(webhooks_router, prefix="/api/v1")
     app.include_router(me_router, prefix="/api/v1")
     app.include_router(meta_router, prefix="/api/v1")

@@ -494,6 +494,10 @@ _LEGITIMATE_SWEEPS: frozenset[str] = frozenset(
         # que la clave. Su llamador pasa el `user_id` del principal y la
         # organización ya validada contra su membresía.
         "db/repositories/user_profiles.py::delete_own_user_profile",
+        # Pausa las reglas que escriben a un buzón que rebotó o se quejó. Lo
+        # dice el proveedor de correo, no un principal: lo único que se conoce
+        # es la dirección, y puede ser destino de reglas de varias personas.
+        "db/email_supresion.py::_suprimir",
     }
 )
 

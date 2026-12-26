@@ -8,7 +8,8 @@
  * acceso —las variables de entorno del bootstrap siguen aplicando— y por eso el
  * vacío lo dice en vez de callarse.
  *
- * Cada fila dice quién concedió y cuándo. Las revocadas siguen a la vista, con
+ * Cada fila dice quién concedió —una persona o la regla del correo
+ * corporativo— y cuándo. Las revocadas siguen a la vista, con
  * la fecha de la revocación, y se pueden volver a conceder sin que la persona
  * rellene el formulario público: la API reactiva la fila con el `PATCH conceder`
  * sobre su solicitud (ver `solicitudParaConcesion`).
@@ -36,6 +37,7 @@ export interface AccesosDinamicosProps {
 }
 
 function quienConcedio(grant: AccessGrant): string {
+  if (grant.granted_by_rule) return "la regla automática";
   if (grant.granted_by_name) return grant.granted_by_name;
   return grant.granted_by != null ? `usuario ${grant.granted_by}` : "autor no registrado";
 }

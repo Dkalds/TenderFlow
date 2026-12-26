@@ -21,6 +21,7 @@ continuidad y lo que no se ofrece) está [seguridad-resumen.md](seguridad-resume
 | `VIGIA_TURNOS_GITHUB_TOKEN` | Token fino de GitHub de este repositorio con Actions: Read and write; la API relanza con él los turnos perdidos ([observability-alerts.md §3.2](runbooks/observability-alerts.md)) | Al caducar (≤ 1 año) | Maintainer | **Solo** Render (`tenderflow-api`) |
 | `SUPABASE_ACCESS_TOKEN`, `VERCEL_TOKEN` | Opcionales, de lectura: copias del proveedor y factura en `mantenimiento-mensual.yml` | Al caducar | Maintainer | **Solo** GitHub Secrets |
 | `EMAIL_API_KEY`            | Clave del ESP (Resend / Postmark) cuando `EMAIL_BACKEND` no es `smtp`; sólo permiso de envío | 90 días | Maintainer | Render env (dashboard) + `.env`; si el healthcheck de GitHub Actions cambia de backend, también GitHub Secrets. Procedimiento en [runbooks/correo-transaccional.md](runbooks/correo-transaccional.md) |
+| `EMAIL_WEBHOOK_SECRET`     | Autentica los webhooks de rebote y queja del ESP: `whsec_…` (Resend) o `usuario:contraseña` (Postmark). Solo con un ESP | Al cambiar de ESP o si se filtra; Resend firma con las dos claves mientras dura la rotación | Maintainer | Render env (dashboard) |
 
 Turso/libSQL se retiró como backend (ADR-020, 2026-07-26); `TURSO_AUTH_TOKEN`
 y `TURSO_DATABASE_URL` ya no existen como secretos gestionados. Los backups
@@ -236,8 +237,16 @@ los secretos cuando lleven más de 90 días.
 estático. `access_grants` añade concesiones de email o dominio administrables
 desde el producto. El callback exige una coincidencia estática o dinámica; una
 tabla vacía o una caída de Postgres deniega el acceso fuera de desarrollo. Las
-altas y bajas requieren admin y dejan eventos de auditoría sin copiar el email
-o dominio al audit log.
+bajas requieren admin; las altas, admin o la regla del correo corporativo. Las
+dos dejan eventos de auditoría sin copiar el email o dominio al audit log.
+
+Esa regla ([RFC](rfc/2026-12-26-rfc-conceder-acceso-automatico.md),
+`services/concesion_automatica.py`) concede sola la dirección —nunca el dominio—
+de una solicitud corporativa cuyo dominio recibe correo, con topes de 24 horas y
+sin deshacer una decisión humana en contra. No amplía quién entra más allá de
+quien controla ese buzón, y la contraseña que se escriba en el alta de una cuenta
+así se descarta: se elige desde un enlace que llega a él. Se apaga con
+`ACCESO_AUTO_CONCEDER=false`.
 
 Dos reglas acotan qué se compara y qué se concede. Una dirección tiene que
 tener exactamente un `@` con algo a cada lado (`oauth_email_parts`, en
@@ -370,6 +379,7 @@ en el log — es un bug del llamante, no un motivo para perder el rastro.
 | `gdpr.*` | `export`, `delete` | `api/routes/me.py` |
 | `user.*` | `admin_changed`, `deactivate`, `reactivate`, `anonymize` | `api/routes/admin_users.py` |
 | acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked` | `db/access_grants.py`, en la misma transacción que la concesión o la revocación ([ADR-039](adr/ADR-039-auditoria-como-condicion-del-control-de-acceso.md)); un cambio de estado sin concesión, `api/routes/admin_solicitudes.py` |
+| `email.*` | `suppressed` (un rebote o una queja paró el correo; actor `auto:correo_<proveedor>`, nunca la dirección), `suppression_lifted` | `db/email_supresion.py` y `api/routes/admin_users.py` |
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` | `api/routes/webhooks.py` |
 | configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved` | rutas de administración; las dos colas del dato en `api/routes/admin_revision.py` |
 | operación | `dlq.requeued`, `dlq.discarded` | `api/routes/admin_dlq.py` |
@@ -398,9 +408,9 @@ conservan: renombrarlos partiría el histórico y la etiqueta `event_type` de
 ### Rastro de la administración
 
 `GET /api/v1/admin/auditoria` (administración) devuelve, paginados y lo último
-primero, los eventos de las familias `user.*`, acceso, configuración y operación,
+primero, los eventos de las familias `user.*`, acceso, `email.*`, configuración y operación,
 más las claves revocadas desde administración, con el nombre vigente del actor (`null` si la cuenta está
-anonimizada, `script:<nombre>` si lo hizo un script de operación). Lo enseña `/ops` › Administración, junto a la verificación de la
+anonimizada, `script:<nombre>` si lo hizo un script de operación, `auto:<regla>` si fue una regla). Lo enseña `/ops` › Administración, junto a la verificación de la
 cadena, que se lanza a mano porque recorre la tabla entera. La lista de eventos
 es `EVENTOS_ADMINISTRACION` (`db/repositories/audit.py`).
 
@@ -480,6 +490,8 @@ producto existe para conservar.
 | `csp_violations` | 30 días (1 mes) | Informes de la política CSP del navegador: directiva, recurso bloqueado y página, sin identidad. Sirven para ajustar la política tras un cambio. | `python scripts/retention_cleanup.py --apply` |
 | `asistente_feedback` | 365 días (1 año) | Votos sobre las respuestas del asistente. La pregunta en texto solo existe con el opt-in de quien votó; el voto agregado deja de aportar pasado un año. | `python scripts/retention_cleanup.py --apply` |
 | `organization_invitations` | 90 días (3 meses) | Invitaciones a una organización, desde que **caducan**. Guardan el correo de quien aún puede no tener cuenta; el hecho de la invitación queda en el audit log. | `python scripts/retention_cleanup.py --apply` |
+| `email_supresiones` | 365 días (1 año) | Direcciones a las que no se escribe porque rebotaron o se quejaron, como hash. Al caducar se vuelve a probar. | `python scripts/retention_cleanup.py --apply` |
+| `email_eventos` | 30 días (1 mes) | Envíos, rebotes y quejas del correo, sin dirección. Hacen idempotente el webhook del proveedor y dan la tasa de rebote. | `python scripts/retention_cleanup.py --apply` |
 | `domain_events` | 365 días (1 año) | Outbox de eventos. Solo los **ya despachados**: uno pendiente es trabajo por hacer. El payload puede nombrar a quien originó el evento. | `python scripts/retention_cleanup.py --apply` |
 | `jobs` | 90 días (3 meses) | Cola de trabajo. Solo los **terminados** (`done`/`failed`), desde que terminaron: lo pendiente o en curso no caduca. El payload nombra el expediente y la organización que lo pidió. | `python scripts/retention_cleanup.py --apply` |
 | `documentos` | 720 días (24 meses) | **Solo el binario** del pliego en el almacén de objetos, de expedientes **cerrados** sin novedades desde entonces; la fila y su texto por página se conservan. Sin el binario no se puede re-extraer, y pasado el horizonte de los cortes competitivos ya no hace falta. | job programado `retention_cleanup` (el CLI no toca el almacén) |

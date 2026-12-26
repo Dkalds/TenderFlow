@@ -3,7 +3,7 @@
 **Propósito**: saber por dónde sale cada correo del producto, cómo cambiar de
 transporte (SMTP de Gmail ↔ un ESP con dominio propio), qué tiene que estar en
 el DNS para que llegue a la bandeja de entrada y no a spam, qué mirar cuando
-deja de llegar, y qué **no** hace todavía el sistema (rebotes).
+deja de llegar, y qué pasa cuando rebota o alguien se queja.
 
 **Responsable**: el mantenedor.
 
@@ -12,7 +12,7 @@ como sistema»). Contrastado leyendo `observability/mailer.py`,
 `observability/alerts.py`, `config/settings.py`, `scheduler/watchlist_alerts.py`
 y `api/routes/watchlist_rules.py`. **No se contrastó contra Render ni contra
 ningún proveedor**: lo que dependa de un dashboard va marcado como acción
-humana.
+humana. La §5 se escribió con su código el 2026-12-26.
 
 ---
 
@@ -77,6 +77,7 @@ documentadas en `.env.example`):
 | `EMAIL_FROM_NAME` | `TenderFlow` | Nombre que se muestra: `TenderFlow <no-reply@…>` |
 | `EMAIL_REPLY_TO` | `""` | Reply-To global (un buzón de soporte, por ejemplo) |
 | `EMAIL_API_KEY` | `""` | Clave del ESP. Secreto: solo por variable de entorno, nunca en el repo |
+| `EMAIL_WEBHOOK_SECRET` | `""` | Autentica los rebotes y quejas del ESP (§5.1). Secreto |
 | `ALERT_SMTP_*` | Gmail, 587 | Solo el backend `smtp` |
 
 En `ENV=prod` con `resend` o `postmark`, `EMAIL_API_KEY` y `EMAIL_FROM` son
@@ -90,8 +91,8 @@ Es el código que siempre existió: STARTTLS contra `ALERT_SMTP_HOST:PORT` con
 la contraseña de aplicación de Gmail. Limitaciones que motivan el resto de
 este runbook: Gmail reescribe el `From` a la cuenta autenticada (salvo alias
 verificado), así que `EMAIL_FROM` no sirve para enviar desde un dominio propio;
-el límite diario de una cuenta normal es bajo; y no hay ninguna señal de rebote
-ni de queja.
+el límite diario de una cuenta normal es bajo; y solo se detecta el rebote que
+el servidor contesta en el acto (§5.1).
 
 ### 2.2 `resend`
 
@@ -104,7 +105,7 @@ ni de queja.
    restringido a ese dominio. Copiar la clave: es `EMAIL_API_KEY`.
 3. Render (dashboard): `EMAIL_BACKEND=resend`, `EMAIL_FROM=no-reply@…`,
    `EMAIL_API_KEY=<clave>`. Redeploy.
-4. Prueba de humo (§5).
+4. Webhook de rebotes y quejas (§5.1) y prueba de humo (§6).
 
 Las etiquetas (`tags`) del mensaje salen como `{"name": "category", "value":
 …}`; Resend solo admite `[A-Za-z0-9_-]` y el mailer normaliza el resto a `-`.
@@ -120,7 +121,7 @@ Las etiquetas (`tags`) del mensaje salen como `{"name": "category", "value":
 2. **Servers → (tu server) → API Tokens**: copiar el *Server API token*. Es
    `EMAIL_API_KEY`. Se usa el *message stream* por defecto (`outbound`).
 3. Render: `EMAIL_BACKEND=postmark`, `EMAIL_FROM`, `EMAIL_API_KEY`. Redeploy.
-4. Prueba de humo (§5).
+4. Webhook de rebotes y quejas (§5.1) y prueba de humo (§6).
 
 Postmark admite **una** etiqueta por mensaje: el mailer manda la primera.
 Responde `200` con `ErrorCode: 0` cuando acepta; cualquier otro `ErrorCode`
@@ -223,47 +224,91 @@ esto es la lista de lo que tiene que quedar publicado.
   de redacción de `observability/logging.py`).
 - **En el proveedor**: tasa de rebote, quejas de spam y estado del dominio.
   Resend y Postmark los muestran por etiqueta (`watchlist-digest` ya sale
-  etiquetado). Es la única fuente de esa información: el proyecto no la lee
-  (§5).
+  etiquetado). Los rebotes y las quejas los recibe además el proyecto (§5).
 - **Google Postmaster Tools**: tasa de spam por debajo del 0,3 % y reputación
   de dominio «alta». Si baja, lo primero que se revisa es la baja en un clic
   (§1) y que nadie reciba digests que no pidió.
 
-## 5. Rebotes y quejas: hoy no se gestionan
+## 5. Rebotes y quejas
 
-Estado real: **ningún componente lee rebotes ni quejas.** Un hard bounce
-(buzón inexistente) o una queja de spam se quedan en el dashboard del
-proveedor y el sistema sigue encolando digests para esa dirección hasta que la
-persona use el enlace de baja o un administrador pause sus reglas. Con SMTP de
-Gmail los rebotes llegan como correo al buzón remitente y nadie los procesa.
-Es tolerable hoy porque el volumen es bajo y todo destinatario es alguien que
-pidió acceso o creó una regla, pero es lo que degradará la reputación del
-dominio a medida que crezca la lista.
+Un rebote permanente o una queja de spam hace, en una transacción
+(`db/email_supresion.py::registrar_incidencia`):
 
-**TODO — webhook de rebotes** (no está hecho; esto es la forma que debería
-tener):
+1. Mete la dirección en la lista de supresión (`email_supresiones`, v215), que
+   guarda su SHA-256 y no la dirección.
+2. Pausa las alertas que escriben a ese buzón y las de la cuenta que lo tiene.
+3. Deja `email.suppressed` en la auditoría, con autor `auto:correo_<proveedor>`.
 
-1. Endpoint `POST /api/v1/webhooks/email/{proveedor}` en `api/routes/`, sin
-   sesión, que verifique la firma del proveedor (Resend firma con Svix:
-   `svix-id`/`svix-timestamp`/`svix-signature` y un secreto de webhook;
-   Postmark ofrece usuario/contraseña HTTP básica y allowlist de IPs). El
-   secreto de verificación es una variable nueva (`EMAIL_WEBHOOK_SECRET`).
-2. Eventos a tratar: `email.bounced` y `email.complained` (Resend); `Bounce`
-   con `Type` `HardBounce`/`SpamComplaint` y `SpamComplaint` (Postmark). Los
-   rebotes blandos (`Transient`, buzón lleno) no pausan nada.
-3. Acción: localizar el `user_key` por email y pausar sus reglas con
-   `services/watchlist_rules.py::deactivate_all_for_user` (la misma que usa la
-   baja), dejar constancia en `audit_log` y guardar la dirección en una lista
-   de supresión (tabla nueva, migración Alembic) que el mailer consulte antes
-   de enviar. El correo de acceso concedido y el reset de contraseña **no**
-   deben respetar la supresión de quejas sin más: son correos que la persona
-   acaba de pedir; sí deben respetar un hard bounce.
-4. Métrica `email_bounces_total{proveedor, tipo}` y alerta si la tasa supera
-   el 2 % en 24 h (umbral con el que Postmark suspende el envío).
+Un rebote blando (buzón lleno, fallo pasajero) solo se cuenta. Tampoco suprime
+un rechazo que habla del mensaje y no del buzón (contenido, tamaño, cuota).
 
-Hasta que exista, la revisión es manual: una vez por semana, mirar rebotes y
-quejas en el proveedor y pausar a mano las reglas de las direcciones afectadas
-desde la consola.
+### 5.1 De dónde llega la señal
+
+| Backend | Cómo se entera | Qué hay que hacer una vez |
+|---|---|---|
+| `smtp` | Solo del rechazo inmediato: si el servidor contesta un 5.1.1, 5.1.2, 5.1.3, 5.1.6 o 5.1.10 al enviar | Nada |
+| `resend` | `POST /api/v1/webhooks/email/resend`, firmado con Svix | Crear el webhook (abajo) |
+| `postmark` | `POST /api/v1/webhooks/email/postmark`, con HTTP básica | Crear el webhook (abajo) |
+
+**Con SMTP de Gmail la cobertura es parcial.** Gmail acepta casi todo y
+devuelve el rebote después, como correo al buzón remitente, que nadie lee; las
+quejas no las comunica. Para tenerlos todos hay que pasar a un ESP (§2).
+
+Para activar el webhook, una vez:
+
+- **Resend**: *Webhooks → Add endpoint*, URL
+  `https://<host-de-la-api>/api/v1/webhooks/email/resend`, eventos
+  `email.bounced`, `email.complained` y `email.suppressed`. Copiar el *signing
+  secret* (`whsec_…`) a `EMAIL_WEBHOOK_SECRET` en Render.
+- **Postmark**: en el *message stream*, *Webhooks → Add webhook*, URL
+  `…/webhooks/email/postmark`, *Bounce* y *Spam complaint*, con usuario y
+  contraseña inventados para esto. En Render,
+  `EMAIL_WEBHOOK_SECRET=usuario:contraseña`.
+
+Sin `EMAIL_WEBHOOK_SECRET`, o con el del otro proveedor, la ruta contesta 404.
+Con la firma mal, 401. Una entrega repetida (mismo `svix-id`) contesta 200 y no
+hace nada; un fallo de la base contesta 5xx y el proveedor reintenta. La firma
+caduca a los 5 minutos.
+
+### 5.2 A quién se deja de escribir
+
+El mailer consulta la lista antes de enviar. Cada correo dice qué respeta:
+
+| Correo | Con rebote | Con queja |
+|---|---|---|
+| Resúmenes, eventos, informes, invitaciones | no sale | no sale |
+| Acceso concedido, contraseñas | no sale | sale: la persona lo acaba de pedir |
+| Enlace que activa la cuenta (verificación, o contraseña si la concedió la regla) | sale | sale: es la forma de salir de la lista |
+| Alertas de operación | sale | sale: su silencio no lo notaría nadie |
+
+Si la lista no se puede leer, el correo sale (`mailer_supresion_no_consultada`).
+
+### 5.3 Cómo se sale de la lista
+
+- La persona abre un enlace que le llega: el que activa su cuenta al darse de
+  alta (el de verificación o, con el acceso concedido por la regla automática, el
+  de elegir contraseña) o el de restablecer la contraseña. El de restablecer no
+  sale tras un rebote (§5.2).
+- Tras una **queja**, la persona crea o reactiva una alerta en Mi Watchlist.
+- Un administrador, en Ops › Usuarios, con «Volver a escribir».
+- A los 365 días del último rebote o queja (`RETENTION_EMAIL_SUPRESIONES_DAYS`).
+
+Ninguna reactiva las alertas pausadas: eso lo hace la persona.
+
+**Con un ESP hay dos listas.** Resend y Postmark llevan la suya y las salidas de
+arriba no la tocan. Si la dirección sigue ahí, el proveedor omite el envío; con
+Resend llega además `email.suppressed` y vuelve a entrar en la nuestra. Tras
+«Volver a escribir», quitarla también en el panel del proveedor (*Suppressions*).
+
+Resend omite igual por un rebote que por una queja y el evento no dice cuál: a
+quien ya está en la lista no se le cambia el motivo.
+
+### 5.4 Vigilancia
+
+El healthcheck avisa (`correo_rebotes_altos`) si en 24 horas hay 3 o más rebotes
+y quejas y pasan del 2 % de los envíos. Se calcula sobre `email_eventos`, porque
+parte del correo sale de GitHub Actions y Prometheus no lo ve;
+`email_bounces_total{proveedor, tipo}` cubre solo la API y el worker.
 
 ## 6. Prueba de humo
 
@@ -291,6 +336,8 @@ verificar y clave sin permiso de envío son los dos habituales.
 
 - `observability/mailer.py` — el transporte y sus garantías.
 - `observability/alerts.py` — contrato de fallo, log y métrica de entrega.
+- `db/email_supresion.py`, `services/correo_webhook.py` y
+  `api/routes/webhooks_correo.py` — rebotes y quejas.
 - `services/email_digest.py` — cuerpo del digest y token de baja firmado.
 - `docs/runbooks/observability-alerts.md` — los dos planos de alertas.
 - `docs/SECURITY.md` — rotación de `EMAIL_API_KEY` y `ALERT_SMTP_PASSWORD`.

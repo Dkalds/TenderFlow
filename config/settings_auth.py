@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 from typing import Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 
 from config.settings_entorno import EntornoSettings
 
@@ -91,6 +91,15 @@ class AuthSettings(EntornoSettings):
     # al correo (RFC 2026-10-21-alta-con-contrasena-tras-concesion). En
     # prod/staging activarlo impide arrancar (`_validate_prod_closed_registration`).
     ALLOW_SELF_REGISTRATION: bool = False
+
+    # ── Concesión automática (RFC 2026-12-26-conceder-acceso-automatico) ──
+    # Una solicitud con correo corporativo cuyo dominio recibe correo se concede
+    # sola, solo para esa dirección. Apagado, todas esperan en la cola de Ops.
+    ACCESO_AUTO_CONCEDER: bool = True
+    # Topes de la regla en 24 horas, en total y por dominio. Lo que los pasa
+    # espera en la cola con aviso al operador.
+    ACCESO_AUTO_MAX_DIARIAS: int = Field(default=10, ge=0)
+    ACCESO_AUTO_MAX_POR_DOMINIO: int = Field(default=3, ge=0)
 
     @model_validator(mode="after")
     def _validate_prod_signing_key(self) -> Self:

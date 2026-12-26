@@ -28,6 +28,9 @@ Lo que hace por cada mensaje, sea cual sea el backend:
 - Con ``unsubscribe_url`` añade ``List-Unsubscribe: <url>`` y
   ``List-Unsubscribe-Post: List-Unsubscribe=One-Click`` (RFC 8058), que es lo
   que Gmail y Yahoo exigen a quien envía correo masivo desde 2024.
+- Antes de enviar mira la lista de supresión (:func:`register_supresion`): a una
+  dirección con rebote permanente o con queja no se le vuelve a escribir. Cada
+  mensaje declara qué parte de la lista lo corta (:data:`RespetoSupresion`).
 - Por SMTP fija ``Message-ID`` y ``Date``, que un relay no siempre añade. Por
   HTTP los pone el proveedor —son su identificador para rebotes y quejas— y
   por eso no se envían: un ESP que rechazara un ``Message-ID`` ajeno con un 422
@@ -48,7 +51,7 @@ import base64
 import json
 import re
 import smtplib
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from email import encoders
 from email.mime.base import MIMEBase
@@ -56,7 +59,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid
 from html.parser import HTMLParser
-from typing import Protocol
+from typing import Literal, Protocol
 
 import requests
 
@@ -106,6 +109,82 @@ def register_https_transport(fn: _HttpsTransport | None) -> _HttpsTransport | No
     anterior = pinned_https_request
     pinned_https_request = fn
     return anterior
+
+
+#: Por qué una dirección está en la lista de supresión: rebote permanente o queja.
+MotivoSupresion = Literal["rebote", "queja"]
+
+#: Qué parte de la lista corta un mensaje. ``todo`` es el correo que manda el
+#: producto por su cuenta; ``rebote``, el que la persona acaba de pedir (reset,
+#: acceso concedido): una queja no lo corta, un buzón que no existe sí;
+#: ``nada``, la verificación del buzón —que es la forma de salir de la lista— y
+#: las alertas de operación, cuyo silencio nadie notaría.
+RespetoSupresion = Literal["todo", "rebote", "nada"]
+
+
+@dataclass(frozen=True)
+class _Supresion:
+    motivo: Callable[[str], MotivoSupresion | None]
+    rechazo: Callable[[str], None]
+    envio: Callable[[str], None]
+
+
+_supresion: _Supresion | None = None
+
+
+def register_supresion(
+    *,
+    motivo: Callable[[str], MotivoSupresion | None] | None = None,
+    rechazo: Callable[[str], None] | None = None,
+    envio: Callable[[str], None] | None = None,
+) -> _Supresion | None:
+    """Registra la lista de supresión (inversión de capa: ``observability < db``).
+
+    La registra ``db/email_supresion.py`` al importarse: ``motivo`` la consulta
+    por dirección, ``rechazo`` apunta un destinatario que el servidor SMTP
+    rechazó en firme y ``envio`` cuenta un envío aceptado por el proveedor. Sin
+    colaboradores limpia el registro. Devuelve el anterior.
+    """
+    global _supresion
+    anterior = _supresion
+    if motivo is None and rechazo is None and envio is None:
+        _supresion = None
+        return anterior
+    if motivo is None or rechazo is None or envio is None:
+        raise ValueError(
+            "register_supresion requiere los tres colaboradores (motivo, rechazo, envio) o ninguno"
+        )
+    _supresion = _Supresion(motivo=motivo, rechazo=rechazo, envio=envio)
+    return anterior
+
+
+def _suprimido(destino: str, respeta: RespetoSupresion) -> MotivoSupresion | None:
+    """El motivo que corta este envío, o ``None`` si sale.
+
+    Falla abierto: con la base caída es preferible un correo de más a una
+    dirección mala que un reset de contraseña que no llega.
+    """
+    if _supresion is None or respeta == "nada":
+        return None
+    try:
+        motivo = _supresion.motivo(destino)
+    except Exception:
+        log.warning("mailer_supresion_no_consultada", exc_info=True)
+        return None
+    return None if motivo == "queja" and respeta == "rebote" else motivo
+
+
+def _apuntar_en_supresion(resultado: ResultadoEnvio, destino: str) -> None:
+    """Deja en la lista lo que el envío enseñó del destinatario. Nunca lanza."""
+    if _supresion is None or resultado.backend == "console":
+        return
+    try:
+        if resultado.ok:
+            _supresion.envio(resultado.backend)
+        elif resultado.motivo == "recipient_rejected":
+            _supresion.rechazo(destino)
+    except Exception:
+        log.warning("mailer_supresion_no_apuntada", exc_info=True)
 
 
 _TIMEOUT_SEGUNDOS = 15.0
@@ -168,6 +247,8 @@ class Mensaje:
     llamante (se envían tal cual); ``tags`` son etiquetas para la analítica del
     proveedor (Resend admite varias, Postmark una). ``unsubscribe_url`` es la
     URL de baja: si viene, el correo lleva los encabezados de RFC 8058.
+    ``supresion`` dice qué parte de la lista de supresión lo corta
+    (:data:`RespetoSupresion`); por defecto, toda.
     """
 
     to: str
@@ -179,6 +260,7 @@ class Mensaje:
     reply_to: str | None = None
     unsubscribe_url: str | None = None
     adjuntos: list[Adjunto] = field(default_factory=list)
+    supresion: RespetoSupresion = "todo"
 
 
 @dataclass(frozen=True)
@@ -187,7 +269,9 @@ class ResultadoEnvio:
 
     Valores de ``motivo``: ``not_configured`` (faltan credenciales o remitente),
     ``invalid`` (el mensaje no es enviable: sin destinatario o sin cuerpo),
-    ``smtp`` (el servidor SMTP rechazó algo), ``network`` (no se pudo hablar
+    ``smtp`` (el servidor SMTP rechazó algo), ``recipient_rejected`` (rechazó en
+    firme la dirección de destino: no existe), ``suppressed`` (la dirección está
+    en la lista de supresión y no se intentó), ``network`` (no se pudo hablar
     con el transporte), ``provider`` (el ESP respondió con error). ``None``
     cuando ``ok``.
     """
@@ -483,6 +567,32 @@ def _construir_mime(prep: _Preparado) -> MIMEMultipart:
     return msg
 
 
+#: Códigos de estado extendidos (RFC 3463) que dicen que la dirección de destino
+#: no existe o ya no recibe: buzón (5.1.1), dominio (5.1.2), sintaxis (5.1.3),
+#: mudada (5.1.6), dominio con MX nulo (5.1.10). El resto de los 5xx se queda
+#: fuera a propósito: 5.7.x es política, 5.4.5 la cuota diaria de Gmail y
+#: 5.1.7/5.1.8 hablan del remitente. Con ellos se suprimiría a quien sí recibe.
+_DESTINO_INEXISTENTE_RE = re.compile(r"\b5\.1\.(?:1|2|3|6|10)\b")
+
+
+def _rechaza_al_destinatario(exc: smtplib.SMTPException) -> bool:
+    """¿El servidor rechazó en firme la dirección, y no el mensaje o la cuenta?"""
+    respuestas: list[tuple[int, bytes | str]]
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        respuestas = list(exc.recipients.values())
+    elif isinstance(exc, smtplib.SMTPDataError):
+        respuestas = [(exc.smtp_code, exc.smtp_error)]
+    else:
+        return False
+    return any(
+        500 <= codigo < 600
+        and _DESTINO_INEXISTENTE_RE.search(
+            texto.decode("utf-8", "replace") if isinstance(texto, bytes) else str(texto)
+        )
+        for codigo, texto in respuestas
+    )
+
+
 def _enviar_smtp(prep: _Preparado, settings: CorreoSettings) -> ResultadoEnvio:
     """SMTP con STARTTLS: el transporte que ya existía, movido aquí sin cambios."""
     user = (settings.ALERT_SMTP_USER or "").strip()
@@ -506,6 +616,14 @@ def _enviar_smtp(prep: _Preparado, settings: CorreoSettings) -> ResultadoEnvio:
             server.login(user, password)
             server.sendmail(envelope_from, [prep.to], msg.as_string())
     except smtplib.SMTPException as exc:
+        if _rechaza_al_destinatario(exc):
+            # Sin `str(exc)`: la respuesta del servidor repite la dirección.
+            return ResultadoEnvio(
+                ok=False,
+                error="el servidor rechazó la dirección de destino",
+                backend="smtp",
+                motivo="recipient_rejected",
+            )
         return ResultadoEnvio(ok=False, error=str(exc), backend="smtp", motivo="smtp")
     except OSError as exc:
         return ResultadoEnvio(ok=False, error=str(exc), backend="smtp", motivo="network")
@@ -736,6 +854,21 @@ def enviar(mensaje: Mensaje) -> ResultadoEnvio:
         return preparado
 
     backend = str(settings.EMAIL_BACKEND)
+    suprimido = _suprimido(preparado.to, mensaje.supresion)
+    if suprimido is not None:
+        # `info` y no `warning`: no es un fallo, es la lista haciendo su trabajo.
+        log.info(
+            "mailer_suppressed",
+            motivo=suprimido,
+            to_dominio=preparado.to.rpartition("@")[2] or "desconocido",
+        )
+        return ResultadoEnvio(
+            ok=False,
+            error=f"dirección suprimida por {suprimido}",
+            backend=backend,
+            motivo="suppressed",
+        )
+
     if backend == "smtp":
         resultado = _enviar_smtp(preparado, settings)
     elif backend == "resend":
@@ -766,4 +899,5 @@ def enviar(mensaje: Mensaje) -> ResultadoEnvio:
             motivo=resultado.motivo,
             error=resultado.error,
         )
+    _apuntar_en_supresion(resultado, preparado.to)
     return resultado
