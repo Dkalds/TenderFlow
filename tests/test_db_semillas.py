@@ -100,7 +100,7 @@ def _con_prediccion() -> set[str]:
 
 def test_un_negativo_entrena_el_clasificador_pero_no_cuenta_como_tecnologia(tmp_db) -> None:
     # Sin universo propio, `COALESCE(NULL → technology_observed)` lo contaba como
-    # licitación del radar: 1.064 de las 4.347 que puntuó baja el 2026-12-26.
+    # licitación del radar: 1.211 de las 4.347 que puntuó baja el 2026-12-26.
     insertar_negativos([_negativo("NEG-1")])
 
     assert _en_el_radar() == set()
@@ -132,6 +132,8 @@ def test_el_backfill_declara_los_negativos_ya_sembrados_y_nada_mas(tmp_db) -> No
             Licitacion(id_externo="LEG-1", titulo="Licencias SAP", raw_keywords="sap"),
             # Legado de otra fuente sin etiqueta: no lo sembró nadie.
             Licitacion(id_externo="pscp:1", titulo="Programari", fuente="pscp"),
+            # Admitida por CPV, sin keyword: la distingue su motivo de inclusión.
+            Licitacion(id_externo="CPV-1", titulo="Nóminas", inclusion_reason="cpv_ti_universe"),
         ]
     )
     with connect() as c:
@@ -141,10 +143,10 @@ def test_el_backfill_declara_los_negativos_ya_sembrados_y_nada_mas(tmp_db) -> No
     )
 
     assert backfill_universo_negativos([]) == 0
-    assert _en_el_radar() == {"NEG-1", "NEG-2", "LEG-1", "pscp:1"}
+    assert _en_el_radar() == {"NEG-1", "NEG-2", "LEG-1", "pscp:1", "CPV-1"}
 
     assert backfill_universo_negativos(["--aplicar"]) == 0
-    assert _en_el_radar() == {"LEG-1", "pscp:1"}
+    assert _en_el_radar() == {"LEG-1", "pscp:1", "CPV-1"}
     # Fuera de la población nadie refrescaría esa predicción.
     assert _con_prediccion() == {"LEG-1"}
     assert declarar_universo_negativos(escribir=True) == (0, 0)

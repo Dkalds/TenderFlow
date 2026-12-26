@@ -303,8 +303,7 @@ def test_un_peso_que_no_salio_de_las_filas_no_se_pisa(db: Any) -> None:
     assert _estado("20/2026") == (50.0, [False, False, True])
 
 
-def test_el_peso_de_plantilla_pasa_de_cero_a_desconocido(db: Any) -> None:
-    """Un 0 aquí decía «el precio no puntúa» de contratos que no lo publican."""
+def _guardar_plantilla(id_externo: str, peso_precio_pct: float | None) -> None:
     criterios = [
         CriterioAdjudicacion(orden=i, descripcion=d, peso=50.0, tipo_codigo=t, subtipo_codigo=s)
         for i, (d, t, s) in enumerate(
@@ -314,13 +313,27 @@ def test_el_peso_de_plantilla_pasa_de_cero_a_desconocido(db: Any) -> None:
     upsert_licitaciones(
         [
             Licitacion(
-                id_externo="087/2026",
+                id_externo=id_externo,
                 titulo="Suministro de equipamiento de comunicaciones",
-                peso_precio_pct=0.0,
+                peso_precio_pct=peso_precio_pct,
                 condiciones=CondicionesCodice(criterios=criterios),
             )
         ]
     )
+
+
+def test_una_plantilla_desalineada_no_deja_la_verificacion_en_rojo(db: Any) -> None:
+    """El 70 no salió de estas filas: no se pisa, y no es trabajo pendiente."""
+    _guardar_plantilla("087/2026", 70.0)
+
+    assert main(["--pausa", "0"]) == 0
+    assert _estado("087/2026") == (70.0, [False, False])
+    assert main(["--verificar", "--pausa", "0"]) == 0
+
+
+def test_el_peso_de_plantilla_pasa_de_cero_a_desconocido(db: Any) -> None:
+    """Un 0 aquí decía «el precio no puntúa» de contratos que no lo publican."""
+    _guardar_plantilla("087/2026", 0.0)
 
     assert main(["--verificar", "--pausa", "0"]) == 1
     assert main(["--pausa", "0"]) == 0

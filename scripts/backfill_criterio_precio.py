@@ -198,7 +198,8 @@ def main(argv: list[str] | None = None) -> int:
         desalineadas=desalineadas,
     )
     if args.verificar:
-        return 1 if cambiadas else 0
+        # Las desalineadas no cuentan: ningún pase las cambia.
+        return 1 if criterios or pesos else 0
     return 0
 
 

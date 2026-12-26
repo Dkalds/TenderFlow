@@ -5,8 +5,9 @@ fila sin universo cuenta como tecnología: hidrantes y vehículos entraban en la
 predicción de baja, en los agregados y en la superficie pública. Desde el
 2026-12-26 los inserta con el suyo; este pase lo pone a los que ya están y borra
 sus predicciones de baja. Medido ese día en producción: 2.615 licitaciones
-(siembras del 2026-05-11, 2026-09-04 y 2026-11-22), ninguna con adjudicaciones
-ni documentos.
+(siembras del 2026-05-11, 2026-09-04 y 2026-11-22), ninguna con adjudicaciones,
+documentos ni CPV del universo de ingesta (48/72/32). Cuatro tienen etiqueta del
+clasificador de tecnologías y siguen en los listados que la admiten.
 
 Por defecto solo cuenta. Es una transacción e idempotente.
 
