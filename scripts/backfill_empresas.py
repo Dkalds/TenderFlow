@@ -11,7 +11,7 @@ a recorrer el prefijo ya visto. Con ``--restart`` se vuelve a empezar.
 Uso:
     python -m scripts.backfill_empresas                    # backfill completo
     python -m scripts.backfill_empresas --dry-run          # solo cobertura actual
-    python -m scripts.backfill_empresas --no-fuzzy         # sin cola de revisión fuzzy
+    python -m scripts.backfill_empresas --no-fuzzy         # sin comparar nombres parecidos
     python -m scripts.backfill_empresas --batch 2000       # tamaño de lote
     python -m scripts.backfill_empresas --scope-fuente pscp  # solo una fuente
     python -m scripts.backfill_empresas --time-budget 3600 # corta al cabo de 1 h
@@ -99,8 +99,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     if after["revisiones_pendientes"]:
         print(
-            "Hay matches dudosos en cola: revisar en la página Active Learning "
-            "o vía db.empresas.apply_review()."
+            "Las pendientes las decide el paso empresas_dudosas_resolve del cierre "
+            "(docs/runbooks/empresas-dudosas.md)."
         )
     return 0
 

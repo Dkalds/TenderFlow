@@ -35,7 +35,7 @@ def _rows() -> list[dict]:
             "nif": "A1",
             "empresa_id": 10,
             "empresa_nombre_master": "Accenture",
-            "empresa_nif_master": "A-CANON",
+            "empresa_nif_master": "A12345674",
             "ccaa": "Madrid",
             "importe_adjudicado": 80000.0,
             "importe_licitacion": 100000.0,
@@ -52,7 +52,7 @@ def _rows() -> list[dict]:
             "nif": "A1",
             "empresa_id": 10,
             "empresa_nombre_master": "Accenture",
-            "empresa_nif_master": "A-CANON",
+            "empresa_nif_master": "A12345674",
             "ccaa": "Madrid",
             "importe_adjudicado": 90000.0,
             "importe_licitacion": 100000.0,
@@ -111,7 +111,7 @@ def test_canonical_grouping_nif_and_empresa_id():
     acc = next(c for c in res.competitors if c.nombre == "Accenture")
     assert acc.count == 2
     assert acc.empresa_id == 10
-    assert acc.nif == "A-CANON"  # NIF canónico del maestro, no "A1"
+    assert acc.nif == "A12345674"  # NIF canónico del maestro, no "A1"
 
 
 def test_single_bid_metrics_use_n_ofertas():

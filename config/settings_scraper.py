@@ -142,6 +142,12 @@ class ScraperSettings(EntornoSettings):
     DEDUPE_REVISION_BUDGET_S: int = 60
     ORGANOS_REVISION_BUDGET_S: int = 30
     REPORTES_DATO_BUDGET_S: int = 60
+    # ── Empresas dudosas: las decide una regla (services/empresas_dudosas) ──
+    # Apagado, cada duda vuelve a encolarse en `empresa_review_queue` y espera a
+    # que alguien la resuelva desde Competencia. El presupuesto acota el paso
+    # `empresas_dudosas_resolve` del cierre.
+    EMPRESAS_DUDOSAS_AUTO: bool = True
+    EMPRESAS_DUDOSAS_BUDGET_S: int = 60
 
     @field_validator("REQUEST_TIMEOUT", mode="before")
     @classmethod

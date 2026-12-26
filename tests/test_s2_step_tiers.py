@@ -29,6 +29,8 @@ from scheduler.pipeline_runs import (
 # que un fallo aquí no rompe el contrato de la pasada — a diferencia de
 # `dlq_retry`, cuyo fallo deja el corpus incompleto.
 PASOS_ADVISORY = {
+    # La duda que no se decide sigue en la cola para la pasada siguiente.
+    "empresas_dudosas_resolve",
     "organos_resolve",
     # Las tres colas de datos dudosos: lo que una pasada no decide sigue en su
     # cola y lo recoge la siguiente.

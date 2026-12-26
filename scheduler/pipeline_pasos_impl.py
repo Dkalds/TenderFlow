@@ -248,6 +248,17 @@ def _run_reportes_dato() -> str:
     )
 
 
+def _run_empresas_dudosas_resolve() -> str:
+    """Decide por reglas las empresas dudosas que esperan en la cola."""
+    from config import settings as _settings
+    from services.empresas_dudosas import resolver_cola
+
+    if not _settings.EMPRESAS_DUDOSAS_AUTO:
+        return STEP_SKIPPED
+    resumen = resolver_cola(presupuesto_s=float(_settings.EMPRESAS_DUDOSAS_BUDGET_S))
+    return STEP_OK if resumen.unidas or resumen.separadas else STEP_SKIPPED
+
+
 def _run_organos_resolve() -> str:
     """Resuelve ``organo_id`` de las grafías nuevas (ADR-032 §C, 2026-09-14).
 

@@ -552,6 +552,22 @@
       "tipo": "<class 'str'>",
       "validation_alias": "None"
     },
+    "EMPRESAS_DUDOSAS_AUTO": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
+    "EMPRESAS_DUDOSAS_BUDGET_S": {
+      "alias": "None",
+      "default": "60",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "ENV": {
       "alias": "None",
       "default": "'prod'",

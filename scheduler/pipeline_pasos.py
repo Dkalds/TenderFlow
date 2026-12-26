@@ -34,6 +34,7 @@ CANONICAL_STEPS: list[str] = [
     "llm_tech_labeling",
     "analytics_export",
     "reportes_dato",
+    "empresas_dudosas_resolve",
     "organos_resolve",
     "organos_revision",
     "duplicados_revision",
@@ -94,6 +95,10 @@ STEP_TIER: dict[str, StepTier] = {
     # mañana. Va antes de resolver órganos y de los precomputes porque puede
     # corregir la fila.
     "reportes_dato": "advisory",
+    # advisory: lo que no se decide hoy sigue en la cola y lo recoge la pasada
+    # siguiente; mientras, esos contratos se ven igual, sin ficha de empresa. Va
+    # antes de los precomputes para que cuenten con los que acaba de enlazar.
+    "empresas_dudosas_resolve": "advisory",
     # advisory: el maestro de órganos (ADR-032) mejora la analítica pero no
     # produce nada que la pasada deba entregar; una grafía que no resuelve
     # sigue agregándose por texto. Va antes de los precomputes para que estos

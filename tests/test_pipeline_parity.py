@@ -120,6 +120,9 @@ class TestCanonicalPipelineSteps:
             "scheduler.pipeline_pasos_impl._run_llm_tech_labeling": _make_mock("llm_tech_labeling"),
             "scheduler.pipeline_pasos_impl._run_analytics_export": _make_mock("analytics_export"),
             "scheduler.pipeline_pasos_impl._run_reportes_dato": _make_mock("reportes_dato"),
+            "scheduler.pipeline_pasos_impl._run_empresas_dudosas_resolve": _make_mock(
+                "empresas_dudosas_resolve"
+            ),
             "scheduler.pipeline_pasos_impl._run_organos_resolve": _make_mock("organos_resolve"),
             "scheduler.pipeline_pasos_impl._run_organos_revision": _make_mock("organos_revision"),
             "scheduler.pipeline_pasos_impl._run_duplicados_revision": _make_mock(
