@@ -15,6 +15,7 @@ primeras se aplastaban en un mismo ``due_date`` del que nadie sabía cuál era.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -1033,6 +1034,7 @@ def agenda_deps(monkeypatch: pytest.MonkeyPatch) -> _Dependencias:
     monkeypatch.setattr(sp, "_repo", pursuits)
     monkeypatch.setattr(sp, "_tareas_repo", tareas)
     monkeypatch.setattr(sp, "alcance_resuelto", alcance_fijo(rol="member"))
+    monkeypatch.setattr(sp, "lecturas_agrupadas", nullcontext)
     monkeypatch.setattr(
         sp,
         "list_rules",
@@ -1230,6 +1232,7 @@ def test_get_agenda_declara_el_corte_de_tareas(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(sp, "_repo", _RepoStub([]))
     monkeypatch.setattr(sp, "_tareas_repo", _RepoStub([_tarea_row()], truncado=True))
     monkeypatch.setattr(sp, "alcance_resuelto", alcance_fijo(rol="member"))
+    monkeypatch.setattr(sp, "lecturas_agrupadas", nullcontext)
     monkeypatch.setattr(sp, "listar_cartera", lambda organization_id: [])
     monkeypatch.setattr(sp, "list_rules", lambda *a, **k: [])
 

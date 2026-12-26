@@ -22,6 +22,7 @@ from config.scoring_weights import (
     penalty_weights,
     validate_scoring_weights,
 )
+from db.connection import lecturas_agrupadas
 from db.database import now_utc_iso
 from db.repositories.adjudicaciones import (
     AdjudicacionRepository,
@@ -1069,30 +1070,29 @@ def get_agenda(
         # quien mira, y hasta las 02:00 de verano el día UTC es todavía ayer.
         hoy = hoy_peninsular()
 
-        pursuit_rows, pursuits_truncados = _repo.agenda_rows(
-            resolved_id,
-            responsible_user_id=responsable,
-            tecnologias=tecnologias,
-            ccaas=ccaas,
-            limit=AGENDA_PURSUITS_MAX,
-        )
-        items = [_pursuit_item(row, hoy) for row in pursuit_rows]
-
-        tarea_rows, tareas_truncadas = _tareas_repo.agenda_rows(
-            resolved_id,
-            responsible_user_id=responsable,
-            tecnologias=tecnologias,
-            ccaas=ccaas,
-            limit=AGENDA_TAREAS_MAX,
-        )
-        items.extend(_agenda_tareas(pursuit_rows, tarea_rows, hoy))
-        items.extend(
-            _agenda_contratos(
-                listar_cartera(resolved_id), hoy, tecnologias=tecnologias, ccaas=ccaas
+        # Las señales no entran en este grupo: abren el suyo si hay varias reglas,
+        # y con una sola que lleve banda no se retiene la conexión al puntuar.
+        with lecturas_agrupadas():
+            pursuit_rows, pursuits_truncados = _repo.agenda_rows(
+                resolved_id,
+                responsible_user_id=responsable,
+                tecnologias=tecnologias,
+                ccaas=ccaas,
+                limit=AGENDA_PURSUITS_MAX,
             )
-        )
+            tarea_rows, tareas_truncadas = _tareas_repo.agenda_rows(
+                resolved_id,
+                responsible_user_id=responsable,
+                tecnologias=tecnologias,
+                ccaas=ccaas,
+                limit=AGENDA_TAREAS_MAX,
+            )
+            cartera = listar_cartera(resolved_id)
+            reglas = [regla for regla in list_rules(user_id, resolved_id) if regla.active]
 
-        reglas = [regla for regla in list_rules(user_id, resolved_id) if regla.active]
+        items = [_pursuit_item(row, hoy) for row in pursuit_rows]
+        items.extend(_agenda_tareas(pursuit_rows, tarea_rows, hoy))
+        items.extend(_agenda_contratos(cartera, hoy, tecnologias=tecnologias, ccaas=ccaas))
         senal_items, senales_truncadas = _agenda_senales(
             reglas,
             user_id,
@@ -1358,8 +1358,6 @@ def _agenda_senales(
     Deduplica reglas con predicado idéntico y agrupa las lecturas en una única
     conexión (`lecturas_agrupadas`) para evitar el N+1 por regla.
     """
-    from db.connection import lecturas_agrupadas
-
     elegibles = [regla for regla in reglas[:AGENDA_REGLAS_MAX] if regla.id is not None]
     if not elegibles:
         return [], False

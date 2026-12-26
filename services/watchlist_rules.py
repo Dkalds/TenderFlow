@@ -28,7 +28,7 @@ from sqlalchemy import ColumnElement, and_, bindparam, func, literal_column, or_
 
 from db.audit import log_event
 from db.models import licitaciones
-from db.repositories.licitaciones.filtros import Clausula
+from db.repositories.licitaciones.filtros import Clausula, tecnologia_en_csv
 from db.repositories.watchlist_rules import (
     FilaRegla,
     ValoresRegla,
@@ -365,23 +365,6 @@ def _hoy(hoy_iso: str | None) -> date:
     return datetime.now(UTC).date()
 
 
-def _clausula_tecnologia(tecnologia: str) -> Clausula:
-    """«Esta tecnología está en el CSV de la fila», no ``tecnologia = %s``.
-
-    ``licitaciones.tecnologia`` guarda ``"SAP,SALESFORCE"``: la igualdad se
-    dejaba fuera todos los expedientes multi-tecnología, que es el defecto que
-    ``db.sql_fragments.tecnologia_en_csv_sql`` ya corrigió en el listado y los
-    agregados. Aquí se escribe con ``text()`` porque el resto de la regla se
-    compone con SA Core y el fragmento compartido emite texto; el valor viaja
-    como bind param, nunca interpolado.
-    """
-    return text(
-        "EXISTS (SELECT 1 FROM unnest(string_to_array("
-        "COALESCE(licitaciones.tecnologia, ''), ',')) AS _tec(code) "
-        "WHERE trim(_tec.code) = :wr_tecnologia)"
-    ).bindparams(wr_tecnologia=tecnologia)
-
-
 def _clausula_organo(organo_norm: str) -> Clausula:
     """Órgano por las palabras de su nombre, plegadas en los dos lados.
 
@@ -537,7 +520,7 @@ def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> 
     """Traduce los filtros de la regla a condiciones SQLAlchemy.
 
     Aplica TODOS los criterios: keyword (todas sus palabras), cpv (prefijo),
-    min_importe (>=), ccaa (=), tecnología (explode del CSV), órgano (plegado),
+    min_importe (>=), ccaa (=), tecnología (código dentro del CSV), órgano (plegado),
     procedimiento, tipo de contrato, plazo mínimo (abierta y con plazo) y —vía el universo puntuable—
     banda mínima del Radar. El CPV deja de ser un control muerto.
 
@@ -577,7 +560,7 @@ def _clausulas_criterios(rule: WatchlistRule, *, hoy_iso: str | None = None) -> 
     if rule.ccaa:
         clauses.append(licitaciones.c.ccaa == rule.ccaa)
     if rule.tecnologia:
-        clauses.append(_clausula_tecnologia(rule.tecnologia))
+        clauses.append(tecnologia_en_csv([rule.tecnologia]))
     organo_norm = rule.organo_norm
     if organo_norm:
         clauses.append(_clausula_organo(organo_norm))
