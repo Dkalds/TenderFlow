@@ -961,7 +961,7 @@ def test_integration_de_cada_par_reciproco_queda_la_marca_que_sigue_el_orden_de_
     # Mismo rango de fuente: gana la publicación más antigua, la de «-A».
     filas = [
         _placsp(f"{prefijo}-{lado}", fuente=fuente, fecha_publicacion=fecha)
-        for prefijo in ("auto", "humano", "rechazo", "suelta")
+        for prefijo in ("auto", "mixto", "humano", "rechazo", "suelta")
         for lado, fuente, fecha in (
             ("A", "placsp_agregadas", "2026-11-01"),
             ("B", "pscp", "2026-11-02"),
@@ -974,6 +974,9 @@ def test_integration_de_cada_par_reciproco_queda_la_marca_que_sigue_el_orden_de_
             # Las dos automáticas: queda la que esconde a B.
             ("auto-A", "auto-B", "confirmed", None),
             ("auto-B", "auto-A", "confirmed", None),
+            # Las métricas solo excluyen confirmed: queda esa, aunque esconda a A.
+            ("mixto-A", "mixto-B", "confirmed", None),
+            ("mixto-B", "mixto-A", "pending", None),
             # Un humano escondió a A, contra el orden: manda su decisión.
             ("humano-A", "humano-B", "confirmed", "2026-12-01T00:00:00+00:00"),
             ("humano-B", "humano-A", "pending", None),
@@ -988,11 +991,13 @@ def test_integration_de_cada_par_reciproco_queda_la_marca_que_sigue_el_orden_de_
                 (dup, canonica, status, resuelta),
             )
 
-    assert retirar_marcas_reciprocas() == 2
+    assert retirar_marcas_reciprocas() == 3
     assert retirar_marcas_reciprocas() == 0
     with connect_read() as c:
         assert _marca(c, "auto-A") is None
         assert _marca(c, "auto-B") == ("auto-A", "confirmed")
+        assert _marca(c, "mixto-A") == ("mixto-B", "confirmed")
+        assert _marca(c, "mixto-B") is None
         assert _marca(c, "humano-A") == ("humano-B", "confirmed")
         assert _marca(c, "humano-B") is None
         assert _marca(c, "rechazo-A") == ("rechazo-B", "pending")

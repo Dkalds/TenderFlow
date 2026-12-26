@@ -757,10 +757,16 @@ def retirar_marcas_reciprocas() -> int:
     pasadas —una fila todavía sin ``primera_extraccion`` desempata por
     ``fecha_extraccion``, que el upsert reescribe— y ``marcar_duplicados`` no
     mira si ya existe la marca inversa (2026-12-26: 716 pares, 608 con las dos
-    ``confirmed``). De cada par se borra la marca que esconde a la fila que hoy
-    gana el orden de canónica (:func:`db.sql_fragments._rango_canonico_sql`); si
-    la otra la decidió un humano, se borra la automática. ``DELETE`` y no
-    ``rejected``, como en :func:`retirar_marcas_que_tapan_una_licitacion`.
+    ``confirmed``). De cada par se borra, en este orden:
+
+    1. la automática, si la otra la decidió un humano;
+    2. la ``pending``, si la otra es ``confirmed``: las métricas solo excluyen
+       ``confirmed``, y borrar esa haría contar el contrato dos veces;
+    3. con el mismo estado, la que esconde a la fila que hoy gana el orden de
+       canónica (:func:`db.sql_fragments._rango_canonico_sql`).
+
+    ``DELETE`` y no ``rejected``, como en
+    :func:`retirar_marcas_que_tapan_una_licitacion`.
     """
     with connect() as c:
         cur = c.execute(
@@ -770,8 +776,9 @@ def retirar_marcas_reciprocas() -> int:
             "AND r.status IN ('pending', 'confirmed') "
             "AND c.id_externo = d.canonical_id AND dup.id_externo = d.licitacion_id "
             f"AND {_MARCA_AUTOMATICA_VIGENTE} "
-            f"AND (r.resolved_at IS NOT NULL "
-            f"OR {_rango_canonico_sql('dup')} < {_rango_canonico_sql('c')})"
+            "AND (r.resolved_at IS NOT NULL "
+            "OR (d.status = 'pending' AND r.status = 'confirmed') "
+            f"OR (d.status = r.status AND {_rango_canonico_sql('dup')} < {_rango_canonico_sql('c')}))"
         )
         return int(cur.rowcount or 0)
 
