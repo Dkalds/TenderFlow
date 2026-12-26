@@ -13,13 +13,13 @@ from scraper.codice_parser import (
     _int,
     _text,
     parse_adjudicaciones,
-    parse_atom_bytes,
     parse_document_references,
     parse_entry,
     parse_entry_unfiltered,
     parse_lotes,
     parse_summary,
 )
+from tests.feeds import parse_feed
 
 # ─── namespaces usados en el XML de prueba ───────────────────────────────────
 
@@ -770,13 +770,13 @@ class TestParseAdjudicaciones:
         assert {adj.lote_numero_raw for adj in adjs} == {"1", "2"}
 
 
-# ─── parse_atom_bytes ────────────────────────────────────────────────────────
+# ─── el feed entero ──────────────────────────────────────────────────────────
 
 
-class TestParseAtomBytes:
+class TestFeedEntero:
     def test_yields_sap_entries(self):
         feed = _make_atom_feed(_make_sap_entry("SAP-001"))
-        results = list(parse_atom_bytes(feed))
+        results = list(parse_feed(feed))
         assert len(results) == 1
         lic, adjs = results[0]
         assert lic.id_externo == "SAP-001"
@@ -784,7 +784,7 @@ class TestParseAtomBytes:
 
     def test_skips_non_sap_entries(self):
         feed = _make_atom_feed(_make_sap_entry("PAVING-2024", titulo="Obras de pavimentación"))
-        results = list(parse_atom_bytes(feed))
+        results = list(parse_feed(feed))
         assert results == []
 
     def test_multiple_entries(self):
@@ -793,22 +793,15 @@ class TestParseAtomBytes:
             + _make_sap_entry("SAP-002", titulo="Soporte SAP HANA")
             + _make_sap_entry("VIAL-001", titulo="Mantenimiento vial")
         )
-        results = list(parse_atom_bytes(feed))
+        results = list(parse_feed(feed))
         ids = [r[0].id_externo for r in results]
         assert "SAP-001" in ids
         assert "SAP-002" in ids
         assert "VIAL-001" not in ids
 
-    def test_raises_on_oversized_content(self):
-        from config import settings
-
-        big = b"x" * (settings.MAX_XML_SIZE_BYTES + 1)
-        with pytest.raises(ValueError, match="demasiado grande"):
-            list(parse_atom_bytes(big))
-
     def test_entry_with_adjudicaciones(self):
         feed = _make_atom_feed(_make_entry_with_adjudicacion("ADJ-SAP-001"))
-        results = list(parse_atom_bytes(feed))
+        results = list(parse_feed(feed))
         assert len(results) == 1
         _, adjs = results[0]
         assert len(adjs) == 1

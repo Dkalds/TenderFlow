@@ -26,7 +26,6 @@ from scraper.codice_parser import (
     criterio_es_precio,
     organo_de_entry,
     parse_adjudicaciones,
-    parse_atom_bytes,
     parse_condiciones,
     parse_document_references,
     parse_entry,
@@ -36,6 +35,7 @@ from scraper.codice_parser import (
     parse_summary,
     peso_precio_de_criterios,
 )
+from tests.feeds import parse_feed
 
 _ATOM = "http://www.w3.org/2005/Atom"
 _NS = {
@@ -538,7 +538,7 @@ def test_cada_campo_critico_que_falta_se_cuenta() -> None:
 def test_un_ampersand_sin_escapar_no_tira_el_fichero() -> None:
     feed = f'<feed xmlns="{_ATOM}">{_entry_xml(summary="Lote A & B")}</feed>'
 
-    assert [lic.titulo for lic, _ in parse_atom_bytes(feed.encode())] == [_TITULO]
+    assert [lic.titulo for lic, _ in parse_feed(feed.encode())] == [_TITULO]
 
 
 def test_una_entidad_externa_no_se_resuelve(tmp_path: Path) -> None:
@@ -551,7 +551,7 @@ def test_una_entidad_externa_no_se_resuelve(tmp_path: Path) -> None:
         <feed xmlns="{_ATOM}">{_entry_xml(titulo=f"{_TITULO} &xxe;")}</feed>
     """)
 
-    titulos = [lic.titulo for lic, _ in parse_atom_bytes(feed.encode())]
+    titulos = [lic.titulo for lic, _ in parse_feed(feed.encode())]
 
     # La entrada sale: sin esto, un feed descartado entero pasaría el test.
     assert len(titulos) == 1

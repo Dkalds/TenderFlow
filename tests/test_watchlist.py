@@ -166,19 +166,3 @@ def test_remove_entry_no_borra_la_entrada_de_otro_usuario(tmp_db):
 
     assert remove_entry(entry_id, alice) is True
     assert list_entries(alice) == []
-
-
-def test_update_frequency_no_toca_la_entrada_de_otro_usuario(tmp_db):
-    """Mismo hueco que remove_entry, misma tabla y mismo patrón."""
-    from db.watchlist import WatchlistEntry, add_entry, list_entries, update_frequency
-
-    alice = _usuario("alice")
-    mallory = _usuario("mallory")
-    add_entry(WatchlistEntry(user_id=alice, cpv_prefix="72", keyword="sap"))
-    entry_id = int(list_entries(alice)[0]["id"])
-
-    assert update_frequency(entry_id, "weekly", mallory) is False
-    assert list_entries(alice)[0]["frequency"] != "weekly"
-
-    assert update_frequency(entry_id, "weekly", alice) is True
-    assert list_entries(alice)[0]["frequency"] == "weekly"

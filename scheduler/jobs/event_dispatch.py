@@ -607,16 +607,6 @@ def entry_id_de_digest(event_id: int, posicion: int) -> int | None:
     return -codificado
 
 
-def event_id_de_entry(entry_id: int) -> int | None:
-    """Inversa de :func:`entry_id_de_digest`: el evento de una fila del digest.
-
-    ``None`` para las filas de reglas (``entry_id`` positivo).
-    """
-    if entry_id >= 0:
-        return None
-    return (-entry_id) // DIGEST_HUECOS_POR_EVENTO
-
-
 def _email_de(destinatario: Destinatario) -> str | None:
     """Correo del destinatario cuando el productor no lo trajo en el payload.
 

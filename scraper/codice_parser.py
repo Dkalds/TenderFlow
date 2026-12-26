@@ -15,13 +15,12 @@ from __future__ import annotations
 import re
 import threading
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from typing import NamedTuple, TypedDict
 from urllib.parse import urlsplit
 
 from lxml import etree
 
-from config import settings
 from db.database import (
     Adjudicacion,
     ClaseSolvencia,
@@ -1627,25 +1626,3 @@ def parse_entry_unfiltered(entry: etree._Element) -> Licitacion | None:
     trate como ejemplos negativos.
     """
     return _parse_entry_base(entry, aplicar_filtro=False)
-
-
-def parse_atom_bytes(content: bytes) -> Iterator[tuple[Licitacion, list[Adjudicacion]]]:
-    """Itera (licitación, adjudicaciones) encontradas en un ATOM."""
-    if len(content) > settings.MAX_XML_SIZE_BYTES:
-        raise ValueError(
-            f"Fichero XML demasiado grande: {len(content):,} bytes "
-            f"(límite: {settings.MAX_XML_SIZE_BYTES:,}). Procesamiento abortado."
-        )
-    # huge_tree=False (default): mantiene límites de profundidad y tamaño de
-    # lxml para prevenir ataques XML bomb. resolve_entities=False y
-    # no_network=True previenen ataques XXE (XML External Entity).
-    parser = etree.XMLParser(huge_tree=False, recover=True, resolve_entities=False, no_network=True)
-    root = etree.fromstring(content, parser=parser)
-    for entry in root.iter("{http://www.w3.org/2005/Atom}entry"):
-        try:
-            lic = parse_entry(entry)
-            if lic:
-                adj = parse_adjudicaciones(entry, lic.id_externo)
-                yield lic, adj
-        except Exception as e:
-            log.warning("entry_parse_error", error=str(e))

@@ -198,9 +198,10 @@ def test_el_paso_invoca_run_del_despachador(monkeypatch: pytest.MonkeyPatch) -> 
 
 @pytest.mark.parametrize(("event_id", "posicion"), [(1, 0), (1, 1), (4242, 99), (21_000_000, 3)])
 def test_entry_id_de_digest_es_negativo_y_reversible(event_id: int, posicion: int) -> None:
+    """``load_pending_digests`` recupera el evento con ``(-entry_id) / 100``."""
     entry = event_dispatch.entry_id_de_digest(event_id, posicion)
     assert entry is not None and entry < 0
-    assert event_dispatch.event_id_de_entry(entry) == event_id
+    assert -entry // 100 == event_id
 
 
 def test_dos_seguidores_del_mismo_evento_no_chocan_en_el_unico_del_digest() -> None:
@@ -212,10 +213,6 @@ def test_dos_seguidores_del_mismo_evento_no_chocan_en_el_unico_del_digest() -> N
 def test_sin_hueco_no_se_encola_con_un_id_ambiguo() -> None:
     assert event_dispatch.entry_id_de_digest(5, 100) is None
     assert event_dispatch.entry_id_de_digest(30_000_000, 0) is None
-
-
-def test_las_filas_de_reglas_no_se_confunden_con_eventos() -> None:
-    assert event_dispatch.event_id_de_entry(17) is None
 
 
 # ── Destinatarios y texto de los avisos nuevos ───────────────────────────────

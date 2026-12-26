@@ -466,12 +466,14 @@ def ids_existentes_en_bd(ids: Sequence[str], *, tamano_lote: int = 500) -> set[s
 def _iter_atom_entries(content: bytes) -> Iterator[tuple[Any, None]]:
     """Parsea un XML ATOM y emite sus ``<entry>`` como elementos lxml.
 
-    Replica el comportamiento de ``parse_atom_bytes`` pero emitiendo
-    elementos crudos (no Licitacion) para que el Connector haga el parse.
+    Elementos crudos y no ``Licitacion``: el parse lo hace el Connector.
     """
     from lxml import etree
 
     ATOM_NS = "http://www.w3.org/2005/Atom"
+    # huge_tree=False (default): mantiene límites de profundidad y tamaño de
+    # lxml para prevenir ataques XML bomb. resolve_entities=False y
+    # no_network=True previenen ataques XXE (XML External Entity).
     parser = etree.XMLParser(huge_tree=False, recover=True, resolve_entities=False, no_network=True)
     root = etree.fromstring(content, parser=parser)
     for entry in root.findall(f"{{{ATOM_NS}}}entry"):

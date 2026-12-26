@@ -3,7 +3,7 @@
 Re-exporta todos los símbolos públicos para compatibilidad con consumidores
 que importan directamente desde ``config``:
 
-    from config import settings, SAP_KEYWORDS, PLACE_BASE_URL, ...
+    from config import settings, SAP_KEYWORDS, USER_AGENT, ...
 
 Estructura interna:
   - ``config.settings``   — clase Settings, singleton, ensure_data_dirs()
@@ -17,7 +17,6 @@ from config.constants import (
     CPV_PREFIXES_TI,
     CPV_PREFIXES_UNIVERSO,
     HISTORY_TRACKED_FIELDS,
-    PLACE_BASE_URL,
     PLACE_LIVE_ATOM_URL,
     USER_AGENT,
 )
@@ -28,7 +27,6 @@ __all__ = [
     "CPV_PREFIXES_TI",
     "CPV_PREFIXES_UNIVERSO",
     "HISTORY_TRACKED_FIELDS",
-    "PLACE_BASE_URL",
     "PLACE_LIVE_ATOM_URL",
     "SAP_KEYWORDS",
     "TECHNOLOGY_KEYWORDS",

@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Protocol
 
 from pydantic import ValidationError
 
@@ -1055,50 +1055,6 @@ def get_fact_sheet(licitacion_id: str) -> TenderFactSheetRecord | None:
 
 # ── Extracción en background (botón «Extraer ficha») ───────────────────────────
 
-# El estado ``running`` vive en cache y no en la tabla: añadirlo al CHECK de
-# ``tender_fact_sheets.status`` exigiría migración, y es un estado efímero de
-# proceso, no del dato. TTL de seguridad por si el worker muere sin limpiar.
-# Nota de compatibilidad: desde la migración a la cola (ADR-028), las rutas
-# consultan la cola de jobs y ``extraction_running`` / ``try_mark_extraction_running``
-# quedan aquí por compatibilidad con ``tests/test_tender_fact_sheet.py``;
-# ``run_background_extraction`` sigue limpiando el flag en su ``finally``.
-_EXTRACTION_RUNNING_TTL_SECONDS = 15 * 60
-
-
-# ``Any``: el backend concreto (_MemoryBackend | _RedisBackend) es privado de
-# shared.cache; aquí solo se usan get/set/delete.
-def _jobs_cache() -> Any:
-    from shared.cache import get_cache
-
-    return get_cache("fact_sheet_jobs")
-
-
-def _running_key(licitacion_id: str) -> str:
-    return f"running|{licitacion_id}"
-
-
-def extraction_running(licitacion_id: str) -> bool:
-    """True si hay una extracción en curso para la licitación."""
-    return bool(_jobs_cache().get(_running_key(licitacion_id)))
-
-
-def try_mark_extraction_running(licitacion_id: str) -> bool:
-    """Marca la extracción como en curso; ``False`` si ya lo estaba.
-
-    get+set sin atomicidad: dos clics simultáneos podrían colarse ambos, con
-    el único coste de una extracción duplicada (el upsert es idempotente).
-    """
-    cache = _jobs_cache()
-    key = _running_key(licitacion_id)
-    if cache.get(key):
-        return False
-    cache.set(key, True, ttl=_EXTRACTION_RUNNING_TTL_SECONDS)
-    return True
-
-
-def clear_extraction_running(licitacion_id: str) -> None:
-    _jobs_cache().delete(_running_key(licitacion_id))
-
 
 def run_background_extraction(
     licitacion_id: str,
@@ -1128,71 +1084,68 @@ def run_background_extraction(
     from llm.budget import bind_budget_org, bind_budget_subject
     from llm.providers import LLMAuthError, LLMModelUnavailableError
 
+    bind_budget_subject(budget_subject)
+    # Sin organización el gasto del job solo alimenta el cubo global y el
+    # del usuario: el tope diario por organización (C2.9) nunca lo vería.
+    bind_budget_org(budget_org)
     try:
-        bind_budget_subject(budget_subject)
-        # Sin organización el gasto del job solo alimenta el cubo global y el
-        # del usuario: el tope diario por organización (C2.9) nunca lo vería.
-        bind_budget_org(budget_org)
-        try:
-            record = extract_fact_sheet_on_demand(licitacion_id, model=model)
-        except ValidationError:
-            # extract_fact_sheet ya persistió el estado failed con su detalle.
-            log.warning("fact_sheet_background_validation_failed", licitacion_id=licitacion_id)
-            return True
-        except ValueError as exc:
-            destino = exc.licitacion_id if isinstance(exc, SinPaginasError) else licitacion_id
-            try:
-                TenderFactSheetsRepository().upsert(
-                    licitacion_id=destino,
-                    status="failed",
-                    extraction_version=EXTRACTION_VERSION,
-                    model=model,
-                    facts=None,
-                    field_count=0,
-                    evidence_count=0,
-                    error_detail=str(exc)[:2000],
-                )
-            except Exception:
-                # El contrato de esta función es «nunca lanza»: si ni el estado
-                # failed puede persistirse (p.ej. la licitación no existe y la
-                # FK lo rechaza — la ruta ya lo corta con 404, esto es defensa
-                # en profundidad), el detalle queda en el log y nada revienta
-                # el ciclo del BackgroundTask.
-                log.warning(
-                    "fact_sheet_background_failed_upsert_failed",
-                    licitacion_id=licitacion_id,
-                    error=str(exc),
-                    exc_info=True,
-                )
-            return exc.reintentable if isinstance(exc, SinPaginasError) else True
-        except (LLMAuthError, LLMModelUnavailableError) as exc:
-            # ``extract_fact_sheet`` ya dejó el ``failed``. La misma llamada
-            # fallaría igual hasta que alguien cambie la key o el modelo.
-            log.warning(
-                "fact_sheet_background_extract_failed",
-                licitacion_id=licitacion_id,
-                error=str(exc),
-            )
-            return False
-        except Exception as exc:
-            log.warning(
-                "fact_sheet_background_extract_failed",
-                licitacion_id=licitacion_id,
-                error=str(exc),
-            )
-            return True
-
-        try:
-            from services.tech_signal import ingest_llm_technologies
-
-            ingest_llm_technologies(record)
-        except Exception as exc:
-            # La ficha ya está persistida; la señal de tecnología es aditiva.
-            log.warning(
-                "fact_sheet_background_tech_ingest_failed",
-                licitacion_id=licitacion_id,
-                error=str(exc),
-            )
+        record = extract_fact_sheet_on_demand(licitacion_id, model=model)
+    except ValidationError:
+        # extract_fact_sheet ya persistió el estado failed con su detalle.
+        log.warning("fact_sheet_background_validation_failed", licitacion_id=licitacion_id)
         return True
-    finally:
-        clear_extraction_running(licitacion_id)
+    except ValueError as exc:
+        destino = exc.licitacion_id if isinstance(exc, SinPaginasError) else licitacion_id
+        try:
+            TenderFactSheetsRepository().upsert(
+                licitacion_id=destino,
+                status="failed",
+                extraction_version=EXTRACTION_VERSION,
+                model=model,
+                facts=None,
+                field_count=0,
+                evidence_count=0,
+                error_detail=str(exc)[:2000],
+            )
+        except Exception:
+            # El contrato de esta función es «nunca lanza»: si ni el estado
+            # failed puede persistirse (p.ej. la licitación no existe y la
+            # FK lo rechaza — la ruta ya lo corta con 404, esto es defensa
+            # en profundidad), el detalle queda en el log y nada revienta
+            # el ciclo del BackgroundTask.
+            log.warning(
+                "fact_sheet_background_failed_upsert_failed",
+                licitacion_id=licitacion_id,
+                error=str(exc),
+                exc_info=True,
+            )
+        return exc.reintentable if isinstance(exc, SinPaginasError) else True
+    except (LLMAuthError, LLMModelUnavailableError) as exc:
+        # ``extract_fact_sheet`` ya dejó el ``failed``. La misma llamada
+        # fallaría igual hasta que alguien cambie la key o el modelo.
+        log.warning(
+            "fact_sheet_background_extract_failed",
+            licitacion_id=licitacion_id,
+            error=str(exc),
+        )
+        return False
+    except Exception as exc:
+        log.warning(
+            "fact_sheet_background_extract_failed",
+            licitacion_id=licitacion_id,
+            error=str(exc),
+        )
+        return True
+
+    try:
+        from services.tech_signal import ingest_llm_technologies
+
+        ingest_llm_technologies(record)
+    except Exception as exc:
+        # La ficha ya está persistida; la señal de tecnología es aditiva.
+        log.warning(
+            "fact_sheet_background_tech_ingest_failed",
+            licitacion_id=licitacion_id,
+            error=str(exc),
+        )
+    return True

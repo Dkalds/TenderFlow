@@ -31,89 +31,6 @@ def seed_licitaciones(db_mod, n=5):
 
 
 # ---------------------------------------------------------------------------
-# list_licitaciones
-# ---------------------------------------------------------------------------
-
-
-def test_list_licitaciones_returns_items(tmp_db):
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 3)
-
-    from services.licitaciones import list_licitaciones
-
-    items, total = list_licitaciones()
-    assert total >= 3
-    assert len(items) >= 3
-
-
-def test_list_licitaciones_pagination(tmp_db):
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 10)
-
-    from services.licitaciones import list_licitaciones
-
-    items, total = list_licitaciones(limit=3, offset=0)
-    assert len(items) == 3
-    assert total >= 10
-
-    items2, _ = list_licitaciones(limit=3, offset=3)
-    ids1 = {i["id_externo"] for i in items}
-    ids2 = {i["id_externo"] for i in items2}
-    assert ids1.isdisjoint(ids2)
-
-
-def test_list_licitaciones_filter_ccaa(tmp_db):
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 10)
-
-    from services.licitaciones import list_licitaciones
-
-    items, _total = list_licitaciones(ccaa="Madrid")
-    for item in items:
-        assert item["ccaa"] == "Madrid"
-
-
-def test_list_licitaciones_filter_estado(tmp_db):
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 5)
-
-    from services.licitaciones import list_licitaciones
-
-    items, _total = list_licitaciones(estado="PUB")
-    for item in items:
-        assert item["estado"] == "PUB"
-
-
-def test_list_licitaciones_filter_tecnologia(tmp_db):
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 5)
-
-    from services.licitaciones import list_licitaciones
-
-    items, _total = list_licitaciones(tecnologia="SAP")
-    for item in items:
-        assert item["tecnologia"] == "SAP"
-
-
-def test_list_licitaciones_text_search(tmp_db):
-    db_mod, _ = tmp_db
-    seed_licitaciones(db_mod, 5)
-
-    from services.licitaciones import list_licitaciones
-
-    _items, total = list_licitaciones(q="SAP")
-    assert total >= 1
-
-
-def test_list_licitaciones_empty_db(tmp_db):
-    from services.licitaciones import list_licitaciones
-
-    items, total = list_licitaciones()
-    assert isinstance(items, list)
-    assert isinstance(total, int)
-
-
-# ---------------------------------------------------------------------------
 # get_licitacion_detail
 # ---------------------------------------------------------------------------
 
@@ -137,32 +54,23 @@ def test_get_licitacion_detail_not_found(tmp_db):
 
 
 # ---------------------------------------------------------------------------
-# load_uncertainty_zone
+# list_paginated (lo que sirve GET /licitaciones)
 # ---------------------------------------------------------------------------
 
 
-def test_load_uncertainty_zone_empty(tmp_db):
-    from services.licitaciones import load_uncertainty_zone
+def test_list_paginated_la_segunda_pagina_no_repite_filas(tmp_db):
+    db_mod, _ = tmp_db
+    seed_licitaciones(db_mod, 6)
 
-    rows = load_uncertainty_zone(lo=0.3, hi=0.7, limit=50)
-    assert isinstance(rows, list)
+    from db.repositories.licitaciones import LicitacionRepository
 
+    repo = LicitacionRepository()
+    primera, total = repo.list_paginated(limit=3, offset=0)
+    segunda, _ = repo.list_paginated(limit=3, offset=3)
 
-def test_load_uncertainty_zone_with_data(tmp_db):
-    from db.upsert import Licitacion, upsert_licitaciones
-    from services.licitaciones import load_uncertainty_zone
-
-    lic = Licitacion(
-        id_externo="UNC-001",
-        titulo="Uncertain SAP project",
-        tecnologia="SAP",
-        ml_proba=0.5,
-    )
-    upsert_licitaciones([lic])
-
-    rows = load_uncertainty_zone(lo=0.3, hi=0.7, limit=10)
-    ids = [r["id_externo"] for r in rows]
-    assert "UNC-001" in ids
+    assert total == 6
+    assert len(primera) == len(segunda) == 3
+    assert len({fila["id_externo"] for fila in [*primera, *segunda]}) == 6
 
 
 # ---------------------------------------------------------------------------

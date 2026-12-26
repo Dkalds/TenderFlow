@@ -5,13 +5,9 @@ from __future__ import annotations
 import re
 from calendar import monthrange
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from observability.logging import get_logger
-
-if TYPE_CHECKING:
-    import pandas as pd
 
 _log = get_logger(__name__)
 
@@ -189,21 +185,6 @@ def hace_meses(meses: int, *, ahora: datetime | None = None) -> datetime:
     month += 1
     day = min(momento.day, monthrange(year, month)[1])
     return momento.replace(year=year, month=month, day=day)
-
-
-def month_start(series: pd.Series) -> pd.Series:
-    """Return timezone-naive month starts without pandas timezone warnings."""
-    # Aquí y no arriba: este módulo lo importan el MCP y el worker, que no usan
-    # pandas al arrancar, y cargarlo son 40 MB por proceso.
-    import pandas as pd
-
-    values = pd.to_datetime(series, errors="coerce", utc=True)
-    if getattr(values.dt, "tz", None) is not None:
-        values = values.dt.tz_localize(None)
-    # ``start_time`` y no ``to_timestamp()``: es la misma operación en pandas
-    # (``to_timestamp(how="start")``), pero pandas-stubs tipa ``to_timestamp()``
-    # como ``DatetimeArray`` cuando sobre ``.dt`` devuelve una Series.
-    return values.dt.to_period("M").dt.start_time
 
 
 #: Año mínimo plausible para una fecha de contratación pública española (C4.4).

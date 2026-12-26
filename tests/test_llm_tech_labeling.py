@@ -559,7 +559,7 @@ class TestSinEvidenciaEnElJob:
     """
 
     @staticmethod
-    def _run_with(raw: str, monkeypatch):
+    def _run_with(raw: str, monkeypatch, *, error_de_insert: Exception | None = None):
         from unittest.mock import MagicMock
 
         from scheduler.jobs.llm_tech_labeling import run
@@ -586,8 +586,23 @@ class TestSinEvidenciaEnElJob:
             patch("db.repositories.feedback.FeedbackRepository") as feedback,
             patch("services.llm_tech_labeling.stream_llm_response", return_value=iter([raw])),
         ):
+            feedback.return_value.insert.side_effect = error_de_insert
             counts = run()
         return counts, repo, feedback
+
+    def test_si_falla_el_feedback_no_se_guarda_la_senal(self, monkeypatch):
+        """La señal saca el expediente de los próximos lotes: guardarla sin su
+        fila de feedback dejaría esa fila sin escribir para siempre."""
+        counts, repo, feedback = self._run_with(
+            '{"es_ti": true, "confianza_es_ti": 0.9, "tecnologias": []}',
+            monkeypatch,
+            error_de_insert=RuntimeError("BD caída"),
+        )
+
+        feedback.return_value.insert.assert_called_once()
+        repo.upsert_signals.assert_not_called()
+        assert counts["error"] == 1
+        assert counts["feedback_escrito"] == 0
 
     def test_all_labels_without_evidence_store_the_sin_evidencia_sentinel(self, monkeypatch):
         """No es «ninguna tecnología»: el LLM afirmó una y no la sostuvo."""
@@ -1129,39 +1144,35 @@ class TestUnavailableModelStopsTheBatch:
         assert batch_failed_systemically(counts) is True
 
 
-class TestWriteFeedbackSinBD:
-    """``_write_feedback`` unitario, sin BD (``FeedbackRepository`` mockeado
-    como en ``TestSinEvidenciaEnElJob._run_with``): ejercita directamente lo
-    que ``TestWriteFeedback`` (que exige ``tmp_db`` y no corre en este
-    entorno) no puede probar aquí.
+class TestEscribirFilaFeedback:
+    """Qué fila de ``ml_feedback`` sale de cada clasificación, sin BD.
 
-    Quitar la puerta «familias sin confianza -> se omite» (ver el commit que
-    introdujo ``es_ti``, cuando ``relevante`` dejó de derivarse de
-    ``clasificacion.scores`` para ser ``clasificacion.es_ti`` tal cual) abrió
-    un camino nuevo: ``es_ti=True`` con ``scores`` vacío o con todas las
-    familias por debajo del umbral ahora SÍ escribe una fila (``relevante``
-    es una respuesta del nivel 1, independiente de si el nivel 2 encontró
-    algo confiado). Antes de esta tarea esa combinación se omitía.
+    ``relevante`` es la respuesta del nivel 1 (``es_ti``), no depende de si el
+    nivel 2 encontró una familia por encima del umbral.
     """
 
     @staticmethod
-    def _call(clasificadas: dict[str, Clasificacion], monkeypatch, *, version: str = "v-test"):
-        from scheduler.jobs.llm_tech_labeling import _write_feedback
+    def _call(licitacion_id: str, clasificacion: Clasificacion):
+        from unittest.mock import MagicMock
 
-        monkeypatch.setattr(settings, "LLM_TECH_FEEDBACK_ENABLED", True, raising=False)
-        monkeypatch.setattr(settings, "LLM_TECH_FEEDBACK_MIN_CONF", 0.9, raising=False)
-        with patch("db.repositories.feedback.FeedbackRepository") as feedback:
-            feedback.return_value.existing_expedientes.return_value = set()
-            counts = _write_feedback(clasificadas, version=version)
-        return counts, feedback.return_value
+        from scheduler.jobs.llm_tech_labeling import _escribir_fila_feedback
 
-    def test_es_ti_sin_ninguna_familia_escribe_relevante_sin_tecnologia(self, monkeypatch):
+        repo = MagicMock()
+        _escribir_fila_feedback(repo, licitacion_id, clasificacion, version="v-test", umbral=0.9)
+        return repo
+
+    def test_sin_es_ti_no_escribe_fila(self):
+        repo = self._call("EXP-U0", Clasificacion(scores={}, es_ti=None))
+
+        repo.insert.assert_not_called()
+
+    def test_es_ti_sin_ninguna_familia_escribe_relevante_sin_tecnologia(self):
         """``scores`` vacío (nivel 2 no vio nada) no bloquea la fila: el
         nivel 1 ya contestó que sí es TI."""
         from scheduler.jobs.llm_tech_labeling import FEEDBACK_SOURCE
 
         clasificacion = Clasificacion(scores={}, es_ti=True, confianza_es_ti=0.9)
-        counts, repo = self._call({"EXP-U1": clasificacion}, monkeypatch)
+        repo = self._call("EXP-U1", clasificacion)
 
         repo.insert.assert_called_once_with(
             expediente="EXP-U1",
@@ -1171,10 +1182,9 @@ class TestWriteFeedbackSinBD:
             tecnologias_secundarias=[],
             source=FEEDBACK_SOURCE,
         )
-        assert counts == {"feedback_escrito": 1, "feedback_omitido": 0}
 
-    def test_es_ti_con_familias_por_debajo_del_umbral_escribe_igual(self, monkeypatch):
-        """Hay familias, pero ninguna llega a ``LLM_TECH_FEEDBACK_MIN_CONF``:
+    def test_es_ti_con_familias_por_debajo_del_umbral_escribe_igual(self):
+        """Hay familias, pero ninguna llega al umbral:
         la fila se escribe igual (``relevante`` no depende de ellas), solo
         que sin tecnología principal ni secundarias."""
         from db.repositories.tecnologia_pliego import TechSignal
@@ -1185,7 +1195,7 @@ class TestWriteFeedbackSinBD:
             es_ti=True,
             confianza_es_ti=0.9,
         )
-        counts, repo = self._call({"EXP-U2": clasificacion}, monkeypatch)
+        repo = self._call("EXP-U2", clasificacion)
 
         repo.insert.assert_called_once_with(
             expediente="EXP-U2",
@@ -1195,15 +1205,14 @@ class TestWriteFeedbackSinBD:
             tecnologias_secundarias=[],
             source=FEEDBACK_SOURCE,
         )
-        assert counts == {"feedback_escrito": 1, "feedback_omitido": 0}
 
-    def test_es_ti_false_con_scores_vacio_escribe_no_relevante(self, monkeypatch):
+    def test_es_ti_false_con_scores_vacio_escribe_no_relevante(self):
         """Simétrico: ``es_ti=False`` (``scores`` ya viene vacío por diseño
         de ``parse_labels``) escribe ``relevante=False``."""
         from scheduler.jobs.llm_tech_labeling import FEEDBACK_SOURCE
 
         clasificacion = Clasificacion(scores={}, es_ti=False, confianza_es_ti=0.8)
-        counts, repo = self._call({"EXP-U3": clasificacion}, monkeypatch)
+        repo = self._call("EXP-U3", clasificacion)
 
         repo.insert.assert_called_once_with(
             expediente="EXP-U3",
@@ -1213,7 +1222,6 @@ class TestWriteFeedbackSinBD:
             tecnologias_secundarias=[],
             source=FEEDBACK_SOURCE,
         )
-        assert counts == {"feedback_escrito": 1, "feedback_omitido": 0}
 
 
 # ── Selección de pendientes y job (requieren Postgres) ────────────────────

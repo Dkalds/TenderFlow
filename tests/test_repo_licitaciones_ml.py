@@ -2,8 +2,8 @@
 
 Las etiquetas no circulares y la cola de etiquetado tienen sus propios tests
 (``tests/test_etiquetas_no_circulares.py``, ``tests/test_reportes_dato_cola_y_prefijo.py``);
-aquí se fijan los cortes y órdenes de las otras tres lecturas: scores por
-tecnología, zona de incertidumbre y ventana de drift.
+aquí se fijan los cortes y órdenes de las otras dos lecturas: scores por
+tecnología y ventana de drift.
 """
 
 from __future__ import annotations
@@ -59,35 +59,6 @@ def test_scores_de_una_licitacion_de_mayor_a_menor_probabilidad(
         ("SALESFORCE", 0.9),
         ("SAP", 0.4),
     ]
-
-
-def test_la_zona_de_incertidumbre_incluye_sus_extremos_y_no_los_nulos(
-    tmp_db: tuple[ModuleType, Path],
-) -> None:
-    db_mod, _ = tmp_db
-    with db_mod.connect() as c:
-        _licitacion(c, "BAJO", ml_proba=0.3)
-        _licitacion(c, "ALTO", ml_proba=0.7)
-        _licitacion(c, "FUERA", ml_proba=0.71)
-        _licitacion(c, "SIN-PROBA", ml_proba=None)
-
-    ids = {r["id_externo"] for r in _ml.load_uncertainty_zone(0.3, 0.7, 10)}
-
-    assert ids == {"BAJO", "ALTO"}
-
-
-def test_la_zona_de_incertidumbre_pone_primero_el_importe_mayor_y_al_final_el_nulo(
-    tmp_db: tuple[ModuleType, Path],
-) -> None:
-    db_mod, _ = tmp_db
-    with db_mod.connect() as c:
-        _licitacion(c, "SIN-IMPORTE", ml_proba=0.5, importe=None)
-        _licitacion(c, "PEQUENO", ml_proba=0.5, importe=10.0)
-        _licitacion(c, "GRANDE", ml_proba=0.5, importe=1000.0)
-
-    ids = [r["id_externo"] for r in _ml.load_uncertainty_zone(0.3, 0.7, 2)]
-
-    assert ids == ["GRANDE", "PEQUENO"]
 
 
 def test_la_ventana_de_drift_incluye_ambos_extremos(tmp_db: tuple[ModuleType, Path]) -> None:

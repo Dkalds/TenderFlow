@@ -34,7 +34,6 @@ from db.repositories.licitaciones.filas import (
     ProximaRow,
     RecienteRow,
     TechScoreRow,
-    ZonaIncertidumbreRow,
 )
 from db.repositories.licitaciones.filtros import (
     _PROXIMAS_COLS,
@@ -63,7 +62,6 @@ __all__ = [
     "ProximaRow",
     "RecienteRow",
     "TechScoreRow",
-    "ZonaIncertidumbreRow",
     "etiqueta_humana",
     "licitaciones_por_lote",
     "lotes_de",

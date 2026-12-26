@@ -18,12 +18,10 @@ from shared.procedimientos import (
     PROCEDIMIENTOS,
     TIPOS_CONTRATO,
     TRAMITACIONES,
-    catalogado,
     catalogo,
     codigo_tipo_contrato,
     etiqueta_procedimiento,
     etiqueta_tipo_contrato,
-    etiqueta_tramitacion,
     no_catalogados,
     opciones,
     textos_de_tipo_contrato,
@@ -38,8 +36,8 @@ class TestEtiquetas:
         assert etiqueta_procedimiento("9") == "Abierto simplificado"
 
     def test_tramitacion_conocida(self) -> None:
-        assert etiqueta_tramitacion("1") == "Ordinaria"
-        assert etiqueta_tramitacion("2") == "Urgente"
+        assert TRAMITACIONES["1"].etiqueta == "Ordinaria"
+        assert TRAMITACIONES["2"].etiqueta == "Urgente"
 
     def test_tipo_contrato_conocido(self) -> None:
         assert etiqueta_tipo_contrato("2") == "Servicios"
@@ -52,26 +50,19 @@ class TestEtiquetas:
     def test_codigo_desconocido_se_muestra_tal_cual(self) -> None:
         """Nunca una etiqueta inventada: el código crudo y nada más."""
         assert etiqueta_procedimiento("77") == "77"
-        assert etiqueta_tramitacion("42") == "42"
+        assert etiqueta_tipo_contrato("42") == "42"
 
     def test_ceros_a_la_izquierda_no_rompen_la_busqueda(self) -> None:
         """La fuente publica ``01`` y ``1`` para lo mismo según el emisor."""
         assert etiqueta_procedimiento("01") == "Abierto"
         assert etiqueta_procedimiento(" 09 ") == "Abierto simplificado"
-        assert catalogado("procedimiento", "001")
+        assert no_catalogados("procedimiento", ["001"]) == []
 
 
-class TestCatalogado:
-    def test_conocido(self) -> None:
-        assert catalogado("procedimiento", "1")
-
-    def test_desconocido(self) -> None:
-        assert not catalogado("procedimiento", "77")
-
+class TestNoCatalogados:
     def test_ausente_no_cuenta_como_no_catalogado(self) -> None:
         """Un hueco de cobertura no es un código sin traducir: son dos métricas."""
-        assert catalogado("procedimiento", None)
-        assert catalogado("procedimiento", "")
+        assert no_catalogados("procedimiento", [None, "", "  "]) == []
 
     def test_no_catalogados_deduplica_y_ordena(self) -> None:
         assert no_catalogados("procedimiento", ["1", "77", "77", None, "42", "9"]) == ["42", "77"]
@@ -120,7 +111,7 @@ class TestTipoContratoCorregido:
 
     @pytest.mark.parametrize("codigo", ["7", "8", "22", "32"])
     def test_codigos_que_faltaban(self, codigo: str) -> None:
-        assert catalogado("tipo_contrato", codigo)
+        assert codigo in TIPOS_CONTRATO
 
     def test_classification_delega_en_el_catalogo(self) -> None:
         """Una sola fuente: el re-export no puede divergir del catálogo."""

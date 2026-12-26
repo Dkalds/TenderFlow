@@ -51,7 +51,6 @@ _CONSULTAS: list[tuple[type[Any], Callable[[], list[Any]]]] = [
     (f.TechScoreRow, lambda: _repo.tech_scores_for(_ID)),
     (f.CandidatoEtiquetadoRow, lambda: _repo.get_unlabelled_candidates()),
     (f.CandidatoEtiquetadoRow, lambda: _repo.get_unlabelled_random()),
-    (f.ZonaIncertidumbreRow, lambda: _repo.load_uncertainty_zone(0.0, 1.0, 10)),
     (f.DriftRow, lambda: _repo.load_drift_window("2026-09-01", "2026-09-30")),
     (
         f.RecienteRow,
