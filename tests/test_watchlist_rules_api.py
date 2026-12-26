@@ -42,8 +42,8 @@ def _seed_licitaciones() -> None:
         for lic_id, titulo, cpv, importe in rows:
             c.execute(
                 "INSERT INTO licitaciones (id_externo, titulo, cpv, importe, fuente, "
-                " fecha_publicacion, fecha_extraccion) "
-                "VALUES (%s, %s, %s, %s, 'placsp', '2026-01-01', CURRENT_TIMESTAMP)",
+                " fecha_publicacion, fecha_limite, fecha_extraccion) "
+                "VALUES (%s, %s, %s, %s, 'placsp', '2026-01-01', '2999-12-31', CURRENT_TIMESTAMP)",
                 (lic_id, titulo, cpv, importe),
             )
 

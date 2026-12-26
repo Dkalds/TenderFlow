@@ -43,8 +43,8 @@ def _seed_licitaciones() -> None:
         for lic_id, titulo, cpv, importe, estado, fecha_pub in rows:
             c.execute(
                 "INSERT INTO licitaciones (id_externo, titulo, cpv, importe, estado, "
-                " fuente, fecha_publicacion, fecha_extraccion) "
-                "VALUES (%s, %s, %s, %s, %s, 'placsp', %s, CURRENT_TIMESTAMP)",
+                " fuente, fecha_publicacion, fecha_limite, fecha_extraccion) "
+                "VALUES (%s, %s, %s, %s, %s, 'placsp', %s, '2026-02-15', CURRENT_TIMESTAMP)",
                 (lic_id, titulo, cpv, importe, estado, fecha_pub),
             )
 
@@ -71,6 +71,7 @@ def test_add_list_remove_roundtrip(client, api_key):
     assert items[0]["importe"] == 100_000.0
     assert items[0]["estado"] == "ABIERTO"
     assert items[0]["fecha_publicacion"] == "2026-01-01"
+    assert items[0]["fecha_limite"] == "2026-02-15"
 
     # borrar
     assert client.delete("/api/v1/watchlist/items/L1", headers=h).status_code == 204

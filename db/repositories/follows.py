@@ -401,6 +401,7 @@ class FavoritoListado(TypedDict):
     importe: float | None
     estado: str | None
     fecha_publicacion: str | None
+    fecha_limite: str | None
 
 
 def favoritos_desde_follows(
@@ -420,7 +421,7 @@ def favoritos_desde_follows(
     sql = (
         "SELECT COALESCE(wi.id, f.id) AS id, f.target_id AS id_externo, "
         "       f.created_at, f.organization_id, f.visibility, wi.nota, "
-        "       l.titulo, l.importe, l.estado, l.fecha_publicacion "
+        "       l.titulo, l.importe, l.estado, l.fecha_publicacion, l.fecha_limite "
         "FROM follows f "
         "LEFT JOIN watchlist_items wi "
         "  ON wi.id_externo = f.target_id AND wi.user_key = f.user_key "

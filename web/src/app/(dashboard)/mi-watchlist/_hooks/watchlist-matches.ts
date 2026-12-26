@@ -7,6 +7,8 @@
  * resultado que devuelve el servidor.
  */
 
+import { estaCerrada } from "@/lib/estados";
+import { daysLeft } from "@/lib/utils";
 import type { ApiRule, MatchItem } from "./watchlist-rule-types";
 
 /**
@@ -22,6 +24,9 @@ export function formatMatchCount(count: number): string {
   return count >= MATCH_COUNT_CAP ? "999+" : String(count);
 }
 
+/** Una coincidencia y los ids de las reglas activas que la trajeron. */
+export type ResultadoCombinado = MatchItem & { reglas: number[] };
+
 /**
  * Une las coincidencias de todas las reglas activas sin repetir licitaciones.
  *
@@ -29,16 +34,58 @@ export function formatMatchCount(count: number): string {
  * deduplicar, el listado enseñaría la misma licitación tantas veces como reglas
  * la capturen. Se prefiere `id_externo`; si falta se cae al título y, en última
  * instancia, al objeto serializado, para no fusionar dos cosas distintas.
+ *
+ * `reglaIds[i]` es la regla que devolvió `perRule[i]`: cada resultado guarda
+ * todas las que lo trajeron.
  */
-export function dedupeMatches(perRule: MatchItem[][]): MatchItem[] {
-  const seen = new Map<string, MatchItem>();
-  for (const items of perRule) {
+export function dedupeMatches(perRule: MatchItem[][], reglaIds: readonly number[] = []): ResultadoCombinado[] {
+  const seen = new Map<string, ResultadoCombinado>();
+  perRule.forEach((items, i) => {
+    const regla = reglaIds[i];
     for (const item of items) {
       const key = item.id_externo ?? item.titulo ?? JSON.stringify(item);
-      if (!seen.has(key)) seen.set(key, item);
+      const visto = seen.get(key) ?? { ...item, reglas: [] };
+      if (regla !== undefined) visto.reglas.push(regla);
+      seen.set(key, visto);
     }
-  }
+  });
   return Array.from(seen.values());
+}
+
+/** Días que una licitación se marca como nueva desde que se publicó. */
+const DIAS_NUEVA = 7;
+
+export function esNueva(fechaPublicacion: string | null | undefined, ahora: number = Date.now()): boolean {
+  const dias = daysLeft(fechaPublicacion, ahora);
+  return dias !== null && dias > -DIAS_NUEVA;
+}
+
+/**
+ * Orden por plazo: primero lo que vence antes, después lo que no publica fecha
+ * límite, luego lo vencido, con lo más reciente delante, y al final lo que se
+ * cerró o anuló aunque su plazo siga corriendo (los dos últimos, en Favoritos).
+ */
+export function porPlazo(
+  a: { fecha_limite?: string | null; estado?: string | null },
+  b: { fecha_limite?: string | null; estado?: string | null },
+  ahora: number = Date.now(),
+): number {
+  const [da, db] = [daysLeft(a.fecha_limite, ahora), daysLeft(b.fecha_limite, ahora)];
+  const grupo = (dias: number | null, estado?: string | null) =>
+    dias !== null && dias < 0 ? 2 : estaCerrada(estado) ? 3 : dias === null ? 1 : 0;
+  const [ga, gb] = [grupo(da, a.estado), grupo(db, b.estado)];
+  if (ga !== gb) return ga - gb;
+  // Sin fecha, o ya cerrada: la fecha no ordena y se queda como venía.
+  if (ga === 3 || da === null || db === null) return 0;
+  return da >= 0 ? da - db : db - da;
+}
+
+/** Lo publicado más tarde, primero; sin fecha de publicación, al final. */
+export function porPublicacion(
+  a: { fecha_publicacion?: string | null },
+  b: { fecha_publicacion?: string | null },
+): number {
+  return (b.fecha_publicacion ?? "").localeCompare(a.fecha_publicacion ?? "");
 }
 
 /** Reglas activas — las únicas cuyas coincidencias se piden al servidor. */

@@ -56,6 +56,12 @@ function montar() {
   );
 }
 
+/** Con reglas creadas, el alta nace plegada en cuanto se sabe que las hay. */
+async function abrirAlta() {
+  await screen.findByRole("heading", { name: "Reglas (1)" });
+  fireEvent.click(screen.getByRole("button", { name: "Nueva regla de seguimiento" }));
+}
+
 /** «Añadir regla» espera a saber la organización activa: se pulsa cuando se puede. */
 async function pulsarAnadir() {
   const boton = screen.getByRole("button", { name: /Añadir regla/ });
@@ -71,7 +77,8 @@ afterEach(() => {
 describe("Nueva regla", () => {
   it("un importe negativo se explica debajo del campo y no crea nada", async () => {
     montar();
-    fireEvent.change(screen.getByLabelText("Palabra clave *"), { target: { value: "SAP" } });
+    await abrirAlta();
+    fireEvent.change(screen.getByLabelText("Palabra clave"), { target: { value: "SAP" } });
     const importe = screen.getByLabelText("Importe mínimo");
     fireEvent.change(importe, { target: { value: "-5" } });
     await pulsarAnadir();
@@ -82,19 +89,24 @@ describe("Nueva regla", () => {
     expect(peticiones).toEqual([]);
   });
 
-  it("Enter sin palabra clave avisa en el campo en vez de callar", async () => {
+  it("Enter sin ningún criterio avisa en el campo en vez de callar", async () => {
     montar();
-    const keyword = screen.getByLabelText("Palabra clave *");
+    await abrirAlta();
+    const keyword = screen.getByLabelText("Palabra clave");
     fireEvent.keyDown(keyword, { key: "Enter" });
 
-    expect(await screen.findByText("Escribe una palabra clave.")).toHaveAttribute("id", "wl-keyword-error");
+    expect(await screen.findByText("Escribe una palabra clave o elige otro criterio.")).toHaveAttribute(
+      "id",
+      "wl-keyword-error",
+    );
     expect(keyword).toHaveAttribute("aria-invalid", "true");
     expect(peticiones).toEqual([]);
   });
 
   it("crea con las claves del DTO y vacía el formulario", async () => {
     montar();
-    const keyword = screen.getByLabelText("Palabra clave *");
+    await abrirAlta();
+    const keyword = screen.getByLabelText("Palabra clave");
     fireEvent.change(keyword, { target: { value: " SAP " } });
     fireEvent.change(screen.getByLabelText("Importe mínimo"), { target: { value: "1500.5" } });
     await pulsarAnadir();

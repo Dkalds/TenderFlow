@@ -33,6 +33,7 @@ function buildOptimisticItem(idExterno: string): WatchlistItem {
     importe: null,
     estado: null,
     fecha_publicacion: null,
+    fecha_limite: null,
   };
 }
 

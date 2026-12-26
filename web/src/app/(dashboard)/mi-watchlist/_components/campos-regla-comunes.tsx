@@ -1,9 +1,9 @@
 "use client";
 
 /**
- * Los cinco campos base compartidos entre el alta rápida (`nueva-regla-card.tsx`)
- * y el panel de edición (`rule-form-fields.tsx`): palabra clave, CPV, importe
- * mínimo, comunidad autónoma y frecuencia de notificación.
+ * Los seis campos base compartidos entre el alta rápida (`nueva-regla-card.tsx`)
+ * y el panel de edición (`rule-form-fields.tsx`): palabra clave, tecnología,
+ * CPV, importe mínimo, comunidad autónoma y frecuencia de notificación.
  *
  * Cada formulario conserva su rejilla y su mecanismo de estado (register /
  * Controller en el alta rápida; estado controlado en el panel de edición),
@@ -21,26 +21,59 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { nombreTecnologia } from "@/lib/tecnologias";
 import { FREQ_NOTE, FREQ_OPTIONS, ccaaLabel } from "../_hooks/watchlist-rule-options";
 import type { Frequency } from "../_hooks/watchlist-rule-types";
 
 /** Valor centinela del selector de CCAA para «Todas» (Radix Select no admite `""`). */
 export const TODAS_CCAA = "__all__";
 
+/** Valor de un `Select` que significa «sin filtro». Radix no admite `""`. */
+export const SIN_FILTRO = "__any__";
+
 type PropsCampoInput = Omit<React.ComponentProps<typeof Input>, "id" | "placeholder" | "type"> & {
   id: string;
   error?: string;
 };
 
-export function CampoPalabraClave({
-  id,
-  obligatorio = false,
-  error,
-  ...inputProps
-}: PropsCampoInput & { obligatorio?: boolean }) {
+export function CampoPalabraClave({ id, error, ...inputProps }: PropsCampoInput) {
   return (
-    <Field label={obligatorio ? "Palabra clave *" : "Palabra clave"} htmlFor={id} error={error}>
+    <Field label="Palabra clave" htmlFor={id} error={error}>
       <Input id={id} placeholder="p. ej. SAP, infraestructura…" {...inputProps} />
+    </Field>
+  );
+}
+
+export function CampoTecnologia({
+  id,
+  value,
+  onValueChange,
+  tecnologiaList,
+}: {
+  id: string;
+  value: string;
+  onValueChange: (value: string) => void;
+  /** Catálogo de `/meta/filters`; vacío mientras carga o si la API falla. */
+  tecnologiaList: string[];
+}) {
+  // Un valor que el catálogo no trae todavía (el del prefill) se ofrece igual:
+  // un `Select` con un valor sin opción se pinta vacío y parece «Cualquiera».
+  const opciones = value && !tecnologiaList.includes(value) ? [...tecnologiaList, value] : tecnologiaList;
+  return (
+    <Field label="Tecnología" htmlFor={id}>
+      <Select value={value || SIN_FILTRO} onValueChange={(v) => onValueChange(v === SIN_FILTRO ? "" : v)}>
+        <SelectTrigger id={id}>
+          <SelectValue placeholder="Cualquiera" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={SIN_FILTRO}>Cualquiera</SelectItem>
+          {opciones.map((codigo) => (
+            <SelectItem key={codigo} value={codigo}>
+              {nombreTecnologia(codigo)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </Field>
   );
 }
