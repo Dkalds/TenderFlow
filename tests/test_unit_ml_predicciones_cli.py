@@ -513,7 +513,7 @@ def test_resumen_markdown_no_rompe_la_tabla_con_errores_largos():
 
 
 def test_main_cierra_el_pool_aunque_el_subcomando_reviente():
-    """Sin close_pool el intérprete espera 5 s por hilo del pool al salir."""
+    """Suelta las conexiones en cuanto acaba el subcomando, sin esperar a la salida."""
     with (
         patch.object(ml_job, "run_scoring_cli", side_effect=RuntimeError("boom")),
         patch("db.database.close_pool") as close_pool,
