@@ -59,6 +59,8 @@ from db.repositories.documentos import _vigente_sql
 # detector volvería a proponer canónicas que la superficie no publica.
 from db.repositories.publico import _publicable_sql
 from db.sql_fragments import (
+    # Privado a propósito: el orden con el que la vista de canónicas elige, no una copia.
+    _rango_canonico_sql,
     anuncio_previo_sql,
     exclude_duplicados_presentacion_sql,
     instante_sql,
@@ -747,6 +749,33 @@ def retirar_marcas_que_tapan_una_licitacion() -> int:
         return int(cur.rowcount or 0)
 
 
+def retirar_marcas_reciprocas() -> int:
+    """Deshace los pares de filas marcadas cada una como duplicada de la otra.
+
+    Un par así esconde las dos filas: con las dos ``confirmed`` el contrato sale
+    además de las métricas. Pasa cuando el orden de canónica cambia entre dos
+    pasadas —una fila todavía sin ``primera_extraccion`` desempata por
+    ``fecha_extraccion``, que el upsert reescribe— y ``marcar_duplicados`` no
+    mira si ya existe la marca inversa (2026-12-26: 716 pares, 608 con las dos
+    ``confirmed``). De cada par se borra la marca que esconde a la fila que hoy
+    gana el orden de canónica (:func:`db.sql_fragments._rango_canonico_sql`); si
+    la otra la decidió un humano, se borra la automática. ``DELETE`` y no
+    ``rejected``, como en :func:`retirar_marcas_que_tapan_una_licitacion`.
+    """
+    with connect() as c:
+        cur = c.execute(
+            "DELETE FROM licitaciones_duplicados d "
+            "USING licitaciones_duplicados r, licitaciones c, licitaciones dup "
+            "WHERE r.licitacion_id = d.canonical_id AND r.canonical_id = d.licitacion_id "
+            "AND r.status IN ('pending', 'confirmed') "
+            "AND c.id_externo = d.canonical_id AND dup.id_externo = d.licitacion_id "
+            f"AND {_MARCA_AUTOMATICA_VIGENTE} "
+            f"AND (r.resolved_at IS NOT NULL "
+            f"OR {_rango_canonico_sql('dup')} < {_rango_canonico_sql('c')})"
+        )
+        return int(cur.rowcount or 0)
+
+
 def marcas_rechazadas_por(resolved_by: str) -> list[str]:
     """``licitacion_id`` de las marcas que ``resolved_by`` pasó a ``rejected``."""
     with connect_read() as c:
@@ -788,6 +817,7 @@ __all__ = [
     "pendientes_de_revision",
     "resolver_pendiente",
     "retirar_marcas_que_tapan_una_licitacion",
+    "retirar_marcas_reciprocas",
     "ted_esperando_placsp",
     "ted_sin_pareja_con_id_evl",
     "urls_ted_con_id_evl",

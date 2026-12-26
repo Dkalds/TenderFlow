@@ -362,6 +362,19 @@ def retirar_marcas_que_tapan() -> int:
     return retiradas
 
 
+def retirar_marcas_reciprocas() -> int:
+    """Deshace los pares de filas marcadas cada una como duplicada de la otra.
+
+    Corre al final del dedupe de cada conector, como :func:`retirar_marcas_que_tapan`,
+    y mira todas las fuentes. Ver
+    :func:`db.repositories.dedupe.retirar_marcas_reciprocas`.
+    """
+    retiradas = dedupe_repo.retirar_marcas_reciprocas()
+    if retiradas:
+        log.info("dedupe_marcas_reciprocas_retiradas", retiradas=retiradas)
+    return retiradas
+
+
 def detect_duplicates(*, fuente: str) -> DedupeResult:
     """Detecta duplicados cross-fuente entre las filas nuevas de ``fuente``.
 

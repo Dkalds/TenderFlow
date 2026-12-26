@@ -303,6 +303,14 @@ def test_retirar_marcas_que_tapan_dice_cuantas_quito(
     assert sd.retirar_marcas_que_tapan() == 3
 
 
+def test_retirar_marcas_reciprocas_dice_cuantas_quito(
+    repo: _Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(dedupe_repo, "retirar_marcas_reciprocas", lambda: 2)
+
+    assert sd.retirar_marcas_reciprocas() == 2
+
+
 def test_detect_duplicados_por_referencia_confirma_y_cuenta_cada_par(repo: _Repo) -> None:
     """Un aviso sin pareja y otro cuya pareja es un anuncio previo se saltan sin
     cortar la pasada; uno sin referencia ni se evalúa."""
