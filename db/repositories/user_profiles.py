@@ -3,13 +3,9 @@
 Cada usuario puede tener un perfil con pesos de scoring propios, keywords de
 afinidad, filtros de CPV/CCAA y rango de importe ejecutable.
 
-Almacenado en user_profiles (migracion v49): PK = user_key, columnas JSON.
+Almacenado en user_profiles (migracion v49), con columnas JSON.
 
-Desde v129 (ADR-030 fase 2) la fila lleva también ``user_id`` y la lectura es
-dual: con ``user_id`` conocido se busca por él —y por ``user_key`` sólo en las
-filas que el backfill no resolvió—; sin él, por ``user_key`` como siempre.
-
-Desde v135 (fase 3) toda fila tiene ``user_id`` y **la escritura ya no pone
+Desde v135 (ADR-030 fase 3) toda fila tiene ``user_id`` y **la escritura ya no pone
 ``user_key``**. Las lecturas solo reciben ``user_id``: la mitad legacy del
 predicado dual no encontraba nada que el id no encontrase ya. La columna
 ``user_key`` se sigue devolviendo porque ``GET /me/profile`` la publica

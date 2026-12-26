@@ -4312,8 +4312,9 @@ export interface paths {
          *     deshacer.
          *
          *     Qué cae con ella: **dato corporativo** — oportunidades, comentarios,
-         *     capacidades, claves de organización. Qué sobrevive: el dato personal de cada
-         *     miembro, que cuelga de su cuenta.
+         *     capacidades, claves de organización — y lo que cada miembro guardó en ella:
+         *     perfil de puntuación, favoritos, reglas. Lo de sus otras organizaciones no se
+         *     toca.
          */
         post: operations["post_delete_organization_api_v1_organizations__organization_id__delete_post"];
         delete?: never;

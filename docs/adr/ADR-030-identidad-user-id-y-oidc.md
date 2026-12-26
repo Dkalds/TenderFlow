@@ -118,6 +118,10 @@ sin ella no tiene dueño.
 > la otra. Sigue siendo dato personal: el export y el borrado de la cuenta los
 > recorren todos. Al borrar una organización se borra el perfil que cada miembro
 > tenía en ella —la FK es `ON DELETE CASCADE` desde v64— y sobreviven los demás.
+> Los favoritos, reglas, vistas y avisos guardados en ella tienen la misma FK y
+> hoy caen igual, en contra del «sobrevive» de la tabla: queda por decidir si
+> cambia la FK o la regla. Quien solo **sale** de la organización no pierde el
+> perfil: queda privado y lo recupera si vuelve.
 
 `audit_log` registra actor y objetivo **sin copiar emails**: guarda ids. Un log
 de auditoría que replica el dato personal que el borrado eliminó no es un log,

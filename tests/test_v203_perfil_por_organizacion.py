@@ -127,6 +127,37 @@ def test_el_borrado_gdpr_se_los_lleva_todos(en_dos_organizaciones: tuple[int, in
     assert list_own_user_profiles(user_id=user_id) == []
 
 
+def test_borrar_la_organizacion_se_lleva_lo_guardado_en_ella_y_nada_mas(
+    en_dos_organizaciones: tuple[int, int, int],
+) -> None:
+    """Es lo que avisa el diálogo de Equipo antes de confirmar."""
+    from db.repositories.organizations import OrganizationRepository
+
+    user_id, personal, equipo = en_dos_organizaciones
+    with connect() as c:
+        for organizacion in (personal, equipo):
+            upsert_user_profile({"importe_min": 1}, organizacion, user_id=user_id)
+            c.execute(
+                "INSERT INTO watchlist_items (user_key, user_id, id_externo, organization_id) "
+                "VALUES ('k', %s, %s, %s)",
+                (user_id, f"EXP-{organizacion}", organizacion),
+            )
+            c.execute(
+                "INSERT INTO watchlist_rules (user_key, user_id, keyword, organization_id, "
+                "created_at) VALUES ('k', %s, 'sap', %s, '2026-12-26')",
+                (user_id, organizacion),
+            )
+
+    assert OrganizationRepository().borrar(equipo) is True
+
+    with connect() as c:
+        for tabla in ("user_profiles", "watchlist_items", "watchlist_rules"):
+            quedan = c.execute(
+                f"SELECT organization_id FROM {tabla}"  # noqa: S608 -- nombre literal del test
+            ).fetchall()
+            assert [fila[0] for fila in quedan] == [personal], tabla
+
+
 @pytest.mark.schema_propio  # cambia la PK de una tabla y la restaura
 def test_ida_y_vuelta_con_una_fila_sin_organizacion(
     conexion_suelta: Any, en_dos_organizaciones: tuple[int, int, int]

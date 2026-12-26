@@ -21,7 +21,9 @@ CONFLICT (user_id)``, que deja de existir aquí: entre los dos pasos, guardar el
 perfil o aplicar los pesos propuestos responde 500 sin perder nada; leer y
 puntuar siguen igual. No hay índice de transición como en v135 porque un único
 por ``user_id`` impediría justo el segundo perfil. Por lo mismo, volver a la
-versión anterior de la API pide el ``downgrade``.
+versión anterior de la API pide el ``downgrade``: sin él no guarda, y su
+«Eliminar perfil», que solo filtra por persona, borraría los de todas sus
+organizaciones.
 
 Downgrade: vuelve a la PK por ``user_id``. Si alguien ya tiene perfil en dos
 organizaciones, falla y no toca nada: cuál se conserva lo decide una persona.

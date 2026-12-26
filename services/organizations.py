@@ -831,9 +831,9 @@ def borrar_organizacion(
 
     **Qué se borra y qué no** lo fija ADR-030 §D: el dato corporativo
     —oportunidades, comentarios, capacidades, claves de organización— muere con
-    ella, porque sin la organización no tiene dueño. El dato personal de cada
-    miembro —perfil, favoritos, reglas, notas privadas— cuelga del usuario y
-    sobrevive.
+    ella, porque sin la organización no tiene dueño. También cae lo que cada
+    miembro guardó en ella —perfil de scoring, favoritos, reglas—: su FK es
+    ``ON DELETE CASCADE``. Lo de sus otras organizaciones no se toca.
 
     Devuelve el recuento de lo borrado, para el registro de auditoría.
     """

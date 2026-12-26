@@ -394,8 +394,8 @@ def test_escribir_tras_el_cambio_no_duplica(sesion):
 
     En las tablas tecleadas todavía por ``user_key`` lo garantiza el
     repositorio (localiza la fila por identidad dual antes de insertar); en
-    ``user_profiles`` y ``radar_dismissals`` lo garantiza la PK por
-    ``user_id`` de v135.
+    ``user_profiles`` y ``radar_dismissals`` lo garantiza la PK, que empieza
+    por ``user_id``.
     """
     client, csrf, user_id = sesion
     cab = {"X-CSRF-Token": csrf}
