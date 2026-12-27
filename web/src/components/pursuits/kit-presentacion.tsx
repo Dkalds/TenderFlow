@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Panel, PanelEmpty, PanelError, PanelLoading, ROTULO_DATO, SectionTitle } from "@/components/console/panel";
+import { KitDocumento } from "@/components/pursuits/kit-documento";
 import { formatDate } from "@/components/pursuits/pursuit-presenters";
 import { useOrganizationMembers } from "@/hooks/use-organization";
 import { useTenderFactSheetExtraction } from "@/hooks/use-tender-fact-sheet";
@@ -119,7 +120,7 @@ export function KitPresentacionPanel({
                     return (
                       <li
                         key={item.clave}
-                        className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:gap-3"
+                        className="flex flex-col gap-2 py-2 sm:flex-row sm:items-start sm:gap-3"
                       >
                         <div className="flex min-w-0 flex-1 items-start gap-2">
                           <Checkbox
@@ -153,6 +154,14 @@ export function KitPresentacionPanel({
                                 : null}
                               {item.tarea_vence ? ` · vence ${formatDate(item.tarea_vence)}` : null}
                             </p>
+                            {item.plantilla ? (
+                              <KitDocumento
+                                pursuitId={pursuitId}
+                                licitacionId={kit.licitacion_id}
+                                plantilla={item.plantilla}
+                                nombre={item.nombre}
+                              />
+                            ) : null}
                           </div>
                         </div>
                         <div className="sm:w-52">

@@ -1,0 +1,24 @@
+{
+  "plantilla": "declaracion_responsable",
+  "nombre": "Declaración responsable",
+  "faltan": [
+    { "campo": "NIF", "donde": "identidad_fiscal" },
+    { "campo": "domicilio", "donde": "organizacion" },
+    { "campo": "DNI de quien firma", "donde": "documento" }
+  ],
+  "modelos_pliego": [
+    {
+      "titulo": "ANEXO II MODELO DE DECLARACIÓN RESPONSABLE",
+      "evidencia": {
+        "documento_id": 7,
+        "page_number": 31,
+        "quote": "ANEXO II\nMODELO DE DECLARACIÓN RESPONSABLE",
+        "start_offset": 81200,
+        "end_offset": 81242,
+        "ocr": false
+      }
+    }
+  ],
+  "modelos_sin_comprobar": false,
+  "identidad_restringida": false
+}

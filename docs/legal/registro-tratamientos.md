@@ -59,7 +59,7 @@ datos había que deducirlas leyendo el esquema.
 |---|---|
 | **Finalidad** | Que una organización trabaje sus oportunidades: seguimiento, comentarios, tareas, decisiones. |
 | **Base jurídica** | Ejecución de contrato con la organización cliente. |
-| **Categorías de datos** | Identificador de la persona autora, contenido que ella escribe, marcas temporales. |
+| **Categorías de datos** | Identificador de la persona autora, contenido que ella escribe, marcas temporales. Para rellenar los documentos de la oferta (CU-46): nombre y cargo de quien firma, y persona, teléfono y correo de contacto, que pueden no ser de un usuario. **No** se guarda su DNI. |
 | **Quién es el responsable** | **La organización cliente**, no la plataforma. La plataforma es **encargada** (ver el [anexo de encargo](anexo-encargo-tratamiento.md)). |
 | **Plazo** | Mientras la organización exista. Su borrado se lleva el dato corporativo; el dato personal de cada miembro sobrevive con ellos, según [ADR-030 §D](../adr/ADR-030-identidad-user-id-y-oidc.md). |
 

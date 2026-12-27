@@ -215,6 +215,7 @@ export function invalidatePursuits(queryClient: ReturnType<typeof useQueryClient
           pursuitKeys.tasks(pursuitId),
           pursuitKeys.goNoGo(pursuitId),
           pursuitKeys.costes(pursuitId),
+          pursuitKeys.documentosKit(pursuitId),
         ]
       : []),
   ];

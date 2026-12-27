@@ -707,7 +707,10 @@ def update_settings(
     # guardar una sola clave devolvía 200 habiendo tirado el resto en
     # silencio —el administrador veía su configuración aceptada y el Radar
     # seguía sin acotar—.
-    merged = _repo.update_settings(organization_id, body.model_dump(mode="json"))
+    # `datos_licitador` es la excepción: quien no la manda no la conoce, y
+    # vaciarla borraría los datos de quien firma sin que nadie lo pidiera.
+    ausentes = {"datos_licitador"} - body.model_fields_set
+    merged = _repo.update_settings(organization_id, body.model_dump(mode="json", exclude=ausentes))
     guardados = ajustes_guardados(merged, organization_id)
     _alerta_por_defecto(organization_id, user_id, guardados)
     return OrganizationSettingsOut(

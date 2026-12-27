@@ -445,6 +445,8 @@ export const pursuitKeys = {
   adjuntos: (pursuitId: number | string) => ["pursuits", "adjuntos", String(pursuitId)] as const,
   /** Coste y margen de la oferta (`GET /pursuits/{id}/costes`, CU-44): cambia con el precio. */
   costes: (pursuitId: number | string) => ["pursuits", "costes", String(pursuitId)] as const,
+  /** Qué les falta a los documentos del kit (`GET /pursuits/{id}/kit/documentos/{plantilla}`, CU-46). */
+  documentosKit: (pursuitId: number | string) => ["pursuits", "documentos-kit", String(pursuitId)] as const,
   /** Prefijo de `miBaja` para invalidar sin acoplarse a una sola organización. */
   miBajaTodas: ["pursuits", "mi-baja"] as const,
   /**

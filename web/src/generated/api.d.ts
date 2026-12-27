@@ -5777,6 +5777,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Qué le falta a un documento del kit y si el pliego trae su propio modelo
+         * @description Los mismos huecos que saldrán marcados en el ``.docx`` con ese ``iva_pct``.
+         */
+        get: operations["get_pursuit_documento_api_v1_pursuits__pursuit_id__kit_documentos__plantilla__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}.docx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documento del kit prerrellenado, en Word
+         * @description Texto fijo más los datos guardados; lo que falta va marcado «[Completar: …]».
+         */
+        get: operations["get_pursuit_documento_docx_api_v1_pursuits__pursuit_id__kit_documentos__plantilla__docx_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pursuits/{pursuit_id}/kit/responsable": {
         parameters: {
             query?: never;
@@ -9386,6 +9426,30 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /**
+         * DatosLicitador
+         * @description Lo que piden el DEUC y las declaraciones de cada oferta, y no cambia de una a otra.
+         *
+         *     La razón social y el NIF no van aquí: son de ``organization_nifs``. **El
+         *     DNI de quien firma tampoco**, a propósito: sale en blanco y marcado en cada
+         *     documento, para no guardar un identificador que solo hace falta al firmar.
+         */
+        DatosLicitador: {
+            /** Domicilio */
+            domicilio?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Firmante Cargo */
+            firmante_cargo?: string | null;
+            /** Firmante Nombre */
+            firmante_nombre?: string | null;
+            /** Persona Contacto */
+            persona_contacto?: string | null;
+            /** Pyme */
+            pyme?: boolean | null;
+            /** Telefono */
+            telefono?: string | null;
+        };
         /** DeactivateBody */
         DeactivateBody: {
             /** Action */
@@ -9642,6 +9706,33 @@ export interface components {
              * @default 0
              */
             unsupported: number;
+        };
+        /**
+         * DocumentoKit
+         * @description Lo que hay que saber de un documento antes de descargarlo.
+         */
+        DocumentoKit: {
+            /** Faltan */
+            faltan?: components["schemas"]["HuecoDocumento"][];
+            /**
+             * Identidad Restringida
+             * @default false
+             */
+            identidad_restringida: boolean;
+            /** Modelos Pliego */
+            modelos_pliego?: components["schemas"]["ModeloPliego"][];
+            /**
+             * Modelos Sin Comprobar
+             * @default false
+             */
+            modelos_sin_comprobar: boolean;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Plantilla
+             * @enum {string}
+             */
+            plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
         };
         /** DocumentoSummary */
         DocumentoSummary: {
@@ -11273,6 +11364,19 @@ export interface components {
             /** Organo Slugs */
             organo_slugs?: string[];
         };
+        /**
+         * HuecoDocumento
+         * @description Un dato que sale marcado en el documento.
+         */
+        HuecoDocumento: {
+            /** Campo */
+            campo: string;
+            /**
+             * Donde
+             * @enum {string}
+             */
+            donde: "organizacion" | "identidad_fiscal" | "oportunidad" | "documento";
+        };
         /** ImpactoOut */
         ImpactoOut: {
             /** Dias */
@@ -11469,6 +11573,8 @@ export interface components {
             marcado_por?: number | null;
             /** Nombre */
             nombre: string;
+            /** Plantilla */
+            plantilla?: ("deuc" | "declaracion_responsable" | "oferta_economica") | null;
             /** Responsable Name */
             responsable_name?: string | null;
             /** Responsable User Id */
@@ -12288,6 +12394,15 @@ export interface components {
             trained_on_n_samples: number | null;
             /** Version */
             version: number;
+        };
+        /**
+         * ModeloPliego
+         * @description Un anexo del pliego con su propio modelo del documento.
+         */
+        ModeloPliego: {
+            evidencia: components["schemas"]["EvidenceRef"];
+            /** Titulo */
+            titulo: string;
         };
         /**
          * ModificacionPublicada
@@ -13215,6 +13330,7 @@ export interface components {
             ccaas?: string[];
             /** Cpvs */
             cpvs?: string[];
+            datos_licitador?: components["schemas"]["DatosLicitador"] | null;
             /** Importe Max */
             importe_max?: number | null;
             /** Importe Min */
@@ -13241,6 +13357,7 @@ export interface components {
             ccaas?: string[];
             /** Cpvs */
             cpvs?: string[];
+            datos_licitador?: components["schemas"]["DatosLicitador"] | null;
             /** Importe Max */
             importe_max?: number | null;
             /** Importe Min */
@@ -33633,6 +33750,140 @@ export interface operations {
             };
             /** @description La oportunidad es de otra organización */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_pursuit_documento_api_v1_pursuits__pursuit_id__kit_documentos__plantilla__get: {
+        parameters: {
+            query?: {
+                /** @description Tipo de IVA, en % */
+                iva_pct?: number | string | null;
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentoKit"];
+                };
+            };
+            /** @description La oportunidad es de otra organización */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La oportunidad no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_pursuit_documento_docx_api_v1_pursuits__pursuit_id__kit_documentos__plantilla__docx_get: {
+        parameters: {
+            query?: {
+                /** @description Tipo de IVA, en % */
+                iva_pct?: number | string | null;
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El documento de Word */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": unknown;
+                };
+            };
+            /** @description La oportunidad es de otra organización */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La oportunidad no existe */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

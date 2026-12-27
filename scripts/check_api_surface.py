@@ -280,6 +280,16 @@ NUEVAS: dict[str, str] = {
         "publica cada cambio en su historial y en los webhooks: las líneas de coste son "
         "otra tabla, se reemplazan enteras y su detalle no debe quedar en ninguno de los dos."
     ),
+    "GET /api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}.docx": (
+        "Se miró POST /licitaciones/{id}/memoria.docx, que es del expediente y no lleva datos "
+        "de la empresa, y GET /pursuits/{id}/adjuntos/{adjunto_id}, que sirve un fichero "
+        "guardado: este se compone en cada descarga y no se guarda."
+    ),
+    "GET /api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}": (
+        "Se miró GET /pursuits/{id}/kit: decir qué falta exige componer el documento y leer "
+        "las páginas del pliego, y el kit se recarga con cada marcado. Se pide al abrir un "
+        "documento, y cambia con el tipo de IVA."
+    ),
     "DELETE /api/v1/me/mcp-clients/{client_id}": (
         "Se miró DELETE /me/sessions/{session_id}, que solo cierra sesiones de navegador, y "
         "la revocación OAuth del servidor MCP, que exige tener el token: la persona no lo "

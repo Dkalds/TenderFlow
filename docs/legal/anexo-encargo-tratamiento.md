@@ -19,7 +19,7 @@ papeles a la vez según el dato:
 | Dato | Responsable | Encargado |
 |---|---|---|
 | Cuentas, autenticación, facturación | **La plataforma** | Sus proveedores de infraestructura |
-| Oportunidades, comentarios, tareas, notas, capacidades de la organización | **El cliente** | **La plataforma** |
+| Oportunidades, comentarios, tareas, notas, capacidades de la organización, datos de contacto y de quien firma sus ofertas | **El cliente** | **La plataforma** |
 | Adjuntos que el cliente sube | **El cliente** | **La plataforma** |
 | Datos de contratación pública ingeridos de fuentes oficiales | — (información pública) | — |
 
