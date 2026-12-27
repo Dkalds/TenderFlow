@@ -141,7 +141,7 @@ async def confirm_totp(
     from db.rate_limits import clear_mfa_attempts
     from db.sessions import mark_session_mfa_verified
     from db.totp import confirm_totp as confirm_totp_secret
-    from db.totp import generate_recovery_codes, get_totp_secret, verify_totp
+    from db.totp import generate_recovery_codes, get_totp_secret, use_totp_code
 
     user_id = int(user["user_id"])
 
@@ -153,7 +153,7 @@ async def confirm_totp(
             record is None
             or record["confirmed"]
             or not body.code.isdecimal()
-            or not verify_totp(record["secret"], body.code)
+            or not use_totp_code(user_id, record["secret"], body.code)
         ):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid TOTP code")
         confirm_totp_secret(user_id)
@@ -184,7 +184,7 @@ async def verify_totp_login(
     """
     from db.rate_limits import clear_mfa_attempts
     from db.sessions import mark_session_mfa_verified
-    from db.totp import get_totp_secret, use_recovery_code, verify_totp
+    from db.totp import get_totp_secret, use_recovery_code, use_totp_code
 
     user_id = int(user["user_id"])
 
@@ -196,7 +196,7 @@ async def verify_totp_login(
             body.code.isdecimal()
             and record
             and record["confirmed"]
-            and verify_totp(record["secret"], body.code)
+            and use_totp_code(user_id, record["secret"], body.code)
         )
         if not valid and len(body.code) == 16:
             valid = use_recovery_code(user_id, body.code)
@@ -237,7 +237,7 @@ async def regenerate_recovery_codes(
             status_code=status.HTTP_403_FORBIDDEN, detail="Verify MFA before regenerating codes"
         )
     from db.rate_limits import clear_mfa_attempts
-    from db.totp import generate_recovery_codes, get_totp_secret, verify_totp
+    from db.totp import generate_recovery_codes, get_totp_secret, use_totp_code
 
     user_id = int(user["user_id"])
 
@@ -248,7 +248,7 @@ async def regenerate_recovery_codes(
         if record is None or not record["confirmed"]:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="TOTP not configured")
         _apuntar_intento_mfa(user_id)
-        if not (body.code.isdecimal() and verify_totp(record["secret"], body.code)):
+        if not (body.code.isdecimal() and use_totp_code(user_id, record["secret"], body.code)):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid TOTP code")
         clear_mfa_attempts(user_id)
         return generate_recovery_codes(user_id)
@@ -290,7 +290,7 @@ async def remove_totp(
             status_code=status.HTTP_403_FORBIDDEN, detail="Verify MFA before disabling it"
         )
     from db.rate_limits import clear_mfa_attempts
-    from db.totp import delete_totp, get_totp_secret, use_recovery_code, verify_totp
+    from db.totp import delete_totp, get_totp_secret, use_recovery_code, use_totp_code
 
     user_id = int(user["user_id"])
 
@@ -303,7 +303,7 @@ async def remove_totp(
             # Nada que quitar: no es un código fallido y no cuenta como intento.
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="TOTP not configured")
         _apuntar_intento_mfa(user_id)
-        valid = body.code.isdecimal() and verify_totp(record["secret"], body.code)
+        valid = body.code.isdecimal() and use_totp_code(user_id, record["secret"], body.code)
         if not valid and len(body.code) == 16:
             valid = use_recovery_code(user_id, body.code)
         if not valid:

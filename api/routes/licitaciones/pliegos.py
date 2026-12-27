@@ -257,8 +257,6 @@ async def extract_tender_fact_sheet(
     # ``require_organization``; el principal de ``require_any_auth`` no la trae.
     org_key = str(ctx["organization_id"])
 
-    # El nombre del closure viaja al span OTEL (``db.function``), así que se
-    # elige parecido al de la función que envuelve para no romper búsquedas.
     def _extract_fact_sheet_on_demand() -> TenderFactSheetRecord:
         from scheduler.worker import registrar_colaboradores_extraccion
 

@@ -44,6 +44,7 @@ from html import escape
 from typing import TYPE_CHECKING, Any
 
 from observability.logging import get_logger
+from shared.numeric import formatear_euros
 
 if TYPE_CHECKING:
     # Solo para las anotaciones: el módulo importa `db/` dentro de cada función.
@@ -291,7 +292,6 @@ def render_html(informe: InformeSemanal, *, url_baja: str | None = None) -> str:
     informe que dependa de ellas llega roto. Y sin píxel de seguimiento, que es
     la razón *de verdad* por la que aquí no hay ninguna imagen.
     """
-    from services.email_digest import _importe
     from services.email_html import (
         CERRAR_DOCUMENTO,
         ESTILO_ENLACE,
@@ -342,10 +342,7 @@ def render_html(informe: InformeSemanal, *, url_baja: str | None = None) -> str:
         f"<b>{informe.ganadas}</b> ganadas · <b>{informe.perdidas}</b> perdidas"
         + (f" · <b>{informe.desiertas}</b> desiertas o anuladas" if informe.desiertas else "")
         + (
-            # `_importe` de `email_digest`: separador de miles español, que
-            # es la convención del resto del correo del producto. Tener aquí
-            # una copia era garantizar que la próxima vez sólo se cambie una.
-            f" · <b>{_importe(informe.importe_ganado)}</b> adjudicados"
+            f" · <b>{formatear_euros(informe.importe_ganado)}</b> adjudicados"
             if informe.importe_ganado
             else ""
         )

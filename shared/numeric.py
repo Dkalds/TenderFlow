@@ -10,8 +10,9 @@ todo detector de diffs sobre columnas numéricas compara a través de
 Consumidores: ``db.upsert`` (historial de licitaciones), y
 ``services.contract_events`` y ``services.avisos`` (leen ese historial).
 
-También vive aquí :func:`importes_en_texto`, el único lector de importes
-escritos en prosa española, que antes tenía dos copias que ya divergían.
+También viven aquí :func:`importes_en_texto`, el único lector de importes
+escritos en prosa española, y :func:`formatear_euros`, el formato común para
+escribirlos. Los dos tenían antes copias que ya divergían.
 """
 
 from __future__ import annotations
@@ -96,3 +97,21 @@ def _numero_es(crudo: str) -> float:
 def importes_en_texto(texto: str) -> list[float]:
     """Los importes en euros que cita un texto, en el orden en que aparecen."""
     return [_numero_es(m.group(1)) for m in _IMPORTE_EN_TEXTO_RE.finditer(texto)]
+
+
+_SEPARADORES_ES = str.maketrans(",.", ".,")
+
+
+def formatear_euros(valor: object, *, decimales: int = 0) -> str:
+    """Un importe como lo lee una persona: «1.234.567,50 €», o «—» si no es un número.
+
+    ``object`` porque llega tal cual de la fila: ``numeric`` es ``Decimal`` y un
+    snapshot del historial puede traer texto o ``None``.
+    """
+    if not isinstance(valor, int | float | str | Decimal):
+        return "—"
+    try:
+        numero = float(valor)
+    except ValueError:
+        return "—"
+    return f"{numero:,.{decimales}f} €".translate(_SEPARADORES_ES)

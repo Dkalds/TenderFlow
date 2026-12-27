@@ -24,14 +24,7 @@ LONGITUD_MINIMA_CLAVE = 32
 
 
 class AuthSettings(EntornoSettings):
-    """OAuth, API keys, sesiones, MFA, secretos y claves que firman tokens y auditoría."""
-
-    # ── Secrets ───────────────────────────────────────────────────────────
-    # TTL (segundos) para el cache in-process de secretos. Tras expirar, el
-    # próximo get_secret() re-consulta el backend (vault/env). Permite que la
-    # rotación de secretos en vault se propague sin reiniciar el proceso.
-    # 0 = sin cache (re-fetch siempre). Default 300s (5 min).
-    SECRETS_CACHE_TTL_SECONDS: int = 300
+    """OAuth, API keys, sesiones, MFA y claves que firman tokens y auditoría."""
 
     # ── OAuth ────────────────────────────────────────────────────────────
     GOOGLE_CLIENT_ID: str = ""

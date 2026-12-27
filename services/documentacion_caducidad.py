@@ -22,10 +22,11 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Final
 
 from observability.logging import get_logger
+from shared.dates import hoy_peninsular
 from shared.dto import (
     EstadoVigencia,
     OrganizationCertification,
@@ -205,7 +206,7 @@ def emitir_avisos_de_caducidad(hoy: date | None = None) -> int:
     from db.events import append_domain_event, get_events
     from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
 
-    dia = hoy or datetime.now(UTC).date()
+    dia = hoy or hoy_peninsular()
     destinatarios: dict[int, list[int]] = {}
     emitidos = 0
     for fila in OrganizationCapabilitiesRepository().documentos_que_caducan_hasta(

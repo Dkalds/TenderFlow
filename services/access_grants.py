@@ -1,6 +1,7 @@
 """Criterio de las concesiones dinámicas de acceso OAuth (RFC 242).
 
-Aquí vive **quién puede entrar por OAuth** (:func:`acceso_oauth_permitido`).
+Aquí vive **quién puede entrar por OAuth** (:func:`acceso_oauth_permitido`) y si
+sus claves de API siguen valiendo (:func:`titular_con_acceso`).
 **Qué no se puede conceder** lo dice
 :func:`shared.concesiones_acceso.validar_concesion`: está en ``shared/`` porque
 ``db/access_grants.py`` la consulta antes de escribir y la persistencia no
@@ -17,11 +18,13 @@ es su email.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from db import access_grants as _concesiones
 from observability.logging import get_logger
-from shared.auth_core import oauth_email_allowed
+from shared.auth_core import oauth_email_allowed, oauth_email_parts
 
-__all__ = ["acceso_oauth_permitido"]
+__all__ = ["acceso_oauth_permitido", "titular_con_acceso"]
 
 log = get_logger(__name__)
 
@@ -44,3 +47,20 @@ def acceso_oauth_permitido(email: str) -> bool:
     except Exception:
         log.exception("oauth_dynamic_allowlist_unavailable")
         return False
+
+
+def titular_con_acceso(titular: Mapping[str, object], *, concedido: bool) -> bool:
+    """¿Podría iniciar sesión hoy el titular de una clave de API personal?
+
+    La regla del login (``api/routes/auth/login.py``): los administradores
+    entran siempre; el resto, por la lista estática o por una concesión viva.
+    No consulta la base: ``concedido`` lo trae la misma lectura que valida la
+    clave (``ApiKeyRepository.lookup_for_auth``).
+    """
+    email = str(titular["email"])
+    return (
+        bool(titular["is_admin"])
+        or oauth_email_allowed(email)
+        # El SQL parte la dirección por la «@» sin mirar si tiene forma de tal.
+        or (concedido and oauth_email_parts(email) is not None)
+    )

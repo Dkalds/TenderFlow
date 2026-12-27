@@ -411,7 +411,9 @@ describe("SolicitudesAccesoCard", () => {
 
       const dialogo = await screen.findByRole("dialog");
       expect(within(dialogo).getByText("Revocar el acceso de empresa.es")).toBeInTheDocument();
-      expect(within(dialogo).getByText(/Las cuentas @empresa\.es/)).toBeInTheDocument();
+      expect(
+        within(dialogo).getByText(/Las cuentas @empresa\.es.*sus claves de API personales dejarán de funcionar/),
+      ).toBeInTheDocument();
       expect(mutar).not.toHaveBeenCalled();
 
       fireEvent.click(within(dialogo).getByRole("button", { name: "Revocar" }));

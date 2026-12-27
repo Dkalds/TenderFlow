@@ -257,9 +257,7 @@ describe("alta con correo y contraseña", () => {
     const aviso = await screen.findByRole("status");
     expect(aviso).toHaveTextContent("Revisa tu correo");
     expect(aviso).toHaveTextContent(CORREO);
-    // Con el acceso concedido por la regla, el enlace no abre sesión: pide la contraseña.
-    expect(aviso).toHaveTextContent("Si te pide elegir una contraseña");
-    expect(aviso).not.toHaveTextContent("entrarás en TenderFlow");
+    expect(aviso).toHaveTextContent("elegirás la contraseña");
     // Sin sesión no hay entrada que contar ni adónde navegar.
     expect(registrarEvento).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe("/login");

@@ -30,13 +30,25 @@ from typing import Any, TypedDict
 
 from psycopg import Connection
 from psycopg.rows import TupleRow
-from sqlalchemy import Select, TextClause, and_, func, literal, literal_column, select, text
+from sqlalchemy import (
+    Select,
+    TextClause,
+    and_,
+    func,
+    literal,
+    literal_column,
+    or_,
+    select,
+    text,
+)
 
 from db.database import connect, connect_read
 from db.models import compile_query, licitaciones
 from db.repositories.base import rows_to_dicts, typed_rows
 from db.repositories.licitaciones.filtros import Clausula, Columna
+from db.sql_fragments import instante_sql, param_instante_sql
 from observability.logging import get_logger
+from shared.dates import hoy_peninsular
 from shared.types import JsonDict
 
 log = get_logger(__name__)
@@ -135,11 +147,15 @@ def daily_match_counts(clauses: Sequence[Clausula], *, desde_iso: str) -> dict[s
 # todavía cuando la ventana se cierra sobre él: la regla no volvía a disparar
 # nunca más después de su primera evaluación.
 #
-# La corrección tiene dos mitades y hacen falta las dos:
+# La corrección tiene tres partes y hacen falta las tres:
 #
-#   1. El corte pasa a ser **inclusivo** (``>=``) y con unos días de gracia
-#      hacia atrás, para que reingestas tardías entren en la ventana.
-#   2. Como consecuencia la ventana **se solapa a propósito**, así que quien
+#   1. El corte mira **cuándo entró la fila en la base** (:func:`_llego_desde`)
+#      y no cuándo dice la fuente que se publicó: una de cada cinco altas de
+#      tecnología llega con más de dos días de retraso y aún en plazo (407 de
+#      2.257 en un mes de producción, medido el 2026-12-27), y por
+#      ``fecha_publicacion`` ninguna se avisaba.
+#   2. Es **inclusivo** (``>=``) y con unos días de gracia hacia atrás.
+#   3. Como consecuencia la ventana **se solapa a propósito**, así que quien
 #      decide qué es «nuevo» ya no puede ser la fecha: es el anti-join contra
 #      ``user_notifications``, que es además la misma verdad que ya imponía el
 #      ``UNIQUE(user_key, licitacion_id, type)`` de la revisión v48. Antes esa
@@ -150,6 +166,36 @@ def daily_match_counts(clauses: Sequence[Clausula], *, desde_iso: str) -> dict[s
 # El anti-join va por ``user_key`` y no por ``rule_id`` a propósito: replica
 # exactamente la clave del índice único, así que no cambia qué se notifica —
 # solo evita que el tope se gaste en filas cuyo INSERT iba a ser un no-op.
+
+
+def _llego_desde(desde: str) -> Clausula:
+    """Entró en la base desde ``desde`` y todavía es noticia.
+
+    «Todavía es noticia» es que siga en plazo o que se publicara también desde
+    ``desde``: sin esa segunda mitad, una carga histórica —expedientes viejos
+    sin fecha límite que entran hoy— avisaría de todos.
+
+    ``primera_extraccion`` la escribe el upsert solo al insertar, así que una
+    reingesta no la mueve. El ``COALESCE`` cubre la fila que no la tenga, como en
+    ``db/watchlist_empresas.py``.
+
+    Sin índice propio: ``fecha_limite`` y ``fecha_publicacion`` tienen el suyo y
+    el ``OR`` se resuelve combinándolos, que deja unos miles de filas.
+    """
+    # El paréntesis separa el nombre del bind del `::timestamptz` que lleva detrás
+    # con las sombras encendidas: pegados, `text()` no lo reconoce.
+    marcador = param_instante_sql().replace("%s", "(:wr_desde)")
+    entro = text(
+        f"COALESCE({instante_sql('licitaciones', 'primera_extraccion', 'licitaciones')}, "
+        f"{instante_sql('licitaciones', 'fecha_extraccion', 'licitaciones')}) >= {marcador}"
+    ).bindparams(wr_desde=desde)
+    return and_(
+        entro,
+        or_(
+            licitaciones.c.fecha_limite >= hoy_peninsular().isoformat(),
+            licitaciones.c.fecha_publicacion >= desde,
+        ),
+    )
 
 
 def _sin_notificar(user_id: int) -> TextClause:
@@ -184,18 +230,23 @@ def _stmt_matches(
     desde: str | None,
     limit: int,
     user_id: int | None,
+    despues_de: str | None = None,
 ) -> Select[Any]:
     condiciones = list(clauses)
     if desde:
         # Inclusivo: ver el bloque de arriba. La deduplicación la hace el
         # anti-join, no el operador de comparación.
-        condiciones.append(licitaciones.c.fecha_publicacion >= desde)
+        condiciones.append(_llego_desde(desde))
     if user_id is not None:
         condiciones.append(_sin_notificar(user_id))
+    if despues_de is not None:
+        condiciones.append(licitaciones.c.id_externo > despues_de)
     stmt = select(*columns).select_from(licitaciones)
     if condiciones:
         stmt = stmt.where(and_(*condiciones))
-    return stmt.order_by(licitaciones.c.fecha_publicacion.desc()).limit(limit)
+    # Por la clave primaria: el cursor de página necesita un orden total, y
+    # `fecha_publicacion` se repite y puede faltar.
+    return stmt.order_by(licitaciones.c.id_externo).limit(limit)
 
 
 def _tabla_ausente(exc: Exception) -> bool:
@@ -219,17 +270,22 @@ def matches_pendientes(
     desde: str | None,
     limit: int,
     user_id: int | None = None,
+    despues_de: str | None = None,
 ) -> list[dict[str, Any]]:
     """Matches de una regla que todavía no se han notificado a ``user_id``.
 
+    Una página por ``id_externo``; ``despues_de`` es el último de la anterior.
+
     Con ``user_id=None`` se comporta como un listado con corte temporal
-    inclusivo y sin anti-join: es lo que consumen la vista previa y los tests
-    que no ejercen el job.
+    inclusivo y sin anti-join: es lo que consumen los tests que no ejercen el
+    job. La vista previa y el feed no pasan por aquí (:func:`listar_matches`).
 
     Las cláusulas del filtro las construye ``services.watchlist_rules`` sobre la
     misma tabla de ``db.models``; aquí se componen y se ejecutan (ADR-022).
     """
-    stmt = _stmt_matches(clauses, columns, desde=desde, limit=limit, user_id=user_id)
+    stmt = _stmt_matches(
+        clauses, columns, desde=desde, limit=limit, user_id=user_id, despues_de=despues_de
+    )
     sql, params = compile_query(stmt)
     with connect_read() as c:
         try:
@@ -241,7 +297,9 @@ def matches_pendientes(
     # de dejar al usuario sin alertas. El INSERT posterior ya tolera lo mismo.
     log.warning("watchlist_matches_sin_tabla_notificaciones")
     sql, params = compile_query(
-        _stmt_matches(clauses, columns, desde=desde, limit=limit, user_id=None)
+        _stmt_matches(
+            clauses, columns, desde=desde, limit=limit, user_id=None, despues_de=despues_de
+        )
     )
     with connect_read() as c:
         return rows_to_dicts(c.execute(sql, params))

@@ -17,20 +17,91 @@ import re
 from datetime import date
 from typing import Any
 
-# «prórroga de 12 meses», «prorrogable por 2 años», «hasta 24 meses más»,
-# «dos prórrogas anuales» (esta última se resuelve por la tabla de números).
-_NUMERO_RE = r"(\d{1,3}|un|una|uno|dos|tres|cuatro|cinco|seis)"
+from shared.normalization import fold_text
+
+# Todas las expresiones leen el texto ya pasado por `_normalizar`: sin tildes, en
+# minúsculas y con las cantidades en cifra («doce (12) meses» → «12 meses»).
+_NUMEROS = {
+    "treinta y seis": 36,
+    "cuarenta y ocho": 48,
+    "veinticuatro": 24,
+    "dieciocho": 18,
+    "sesenta": 60,
+    "un": 1,
+    "una": 1,
+    "uno": 1,
+    "otro": 1,
+    "dos": 2,
+    "tres": 3,
+    "cuatro": 4,
+    "cinco": 5,
+    "seis": 6,
+    "siete": 7,
+    "ocho": 8,
+    "nueve": 9,
+    "diez": 10,
+    "once": 11,
+    "doce": 12,
+}
+# «treinta y nueve» no está en la tabla y no puede quedarse en 9.
+_NUMERO_RE = re.compile(rf"(?<!nta y )\b(?:{'|'.join(_NUMEROS)})\b")
+_ACLARACION_RE = re.compile(r"\b\d+\s*\(\s*(\d+)\s*\)")
+# «12 meses hasta un máximo de 24»: el tope va en la unidad que se acaba de decir.
+_UNIDAD_ELIDIDA_RE = re.compile(
+    r"(\d (meses|mes|anos|ano)\b[^.;]{0,40}\bmaximo de \d+)(?=\s*(?:[;)]|[.,](?!\d)|$))"
+)
+
+_FRASE_RE = re.compile(r"[;\n]|(?<!max)\.(?=\s|$)")
+# «1+1 años» no se lee: quedarse con el último 1 sería otra cifra.
 _DURACION_RE = re.compile(
-    # «6 (seis) meses» y «seis (6) meses»: la aclaración entre paréntesis no
-    # cambia la cantidad, así que se salta sea número o palabra.
-    rf"{_NUMERO_RE}\s*(?:\([^)]{{1,20}}\)\s*)?(a[ñn]os?|meses|mes)\b",
-    re.IGNORECASE,
+    r"(?<![\d.,/])(?<!\d\+)(\d{1,3})\s*(ano|anualidad|mes|mensualidad)(?:e?s)?\b"
 )
-_PRORROGAS_ANUALES_RE = re.compile(
-    rf"{_NUMERO_RE}\s+pr[oó]rrogas?\s+anual(?:es)?",
-    re.IGNORECASE,
+_MENCION_RE = re.compile(r"\bprorrog\w+")
+_NEGADA_RE = re.compile(r"\b(?:sin|no (?!obstante))[^,;:()]*$")
+_INCLUIDA_ANTES_RE = re.compile(
+    r"\binclu\w+ (?:(?:las?|sus?|todas|posibles?|eventuales|cualquier) )*$"
 )
-_NUMEROS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6}
+
+# Cuántas: «2 prórrogas», «3 posibles prórrogas», «4 periodos», «prórrogas: 2 x 12».
+_NUMERO_DE_PRORROGAS_RE = re.compile(
+    r"\b(\d{1,2})\s+(?:(?:posibles?|eventual(?:es)?|unica|sucesivas|nuevas|adicional(?:es)?)\s+)?"
+    r"(?:prorrogas?|periodos|veces)\b"
+    r"|\bprorrogas?\s*:?\s*(\d{1,2})(?=\s*(?:,|x\s|anual(?:es)?\b|de\s+\d))"
+)
+_ANUAL_RE = re.compile(r"\banual(?:es|mente)?\b|\bano a ano\b")
+
+# Lo que va delante o detrás de una duración y dice que no es la prórroga.
+_AVISO_ANTES_RE = re.compile(
+    r"avis|antelaci|anticipaci|notific|comunic|denuncia|ultimos|minim|garantia|[<>]"
+)
+_AVISO_DETRAS_RE = re.compile(r"\s*(?:de )?(?:antelaci|anticipaci|preaviso|aviso|antes|inicial)")
+# Salvo «prórroga por un total de 24 meses», que sí lo es.
+_TOTAL_ANTES_RE = re.compile(
+    r"(?<!^ por 1 )\btotal|excede|exceda|super|infer|completa|completo|alcanz"
+)
+_PLAZO_ANTES_RE = re.compile(r"(?<!\bde )\bduracion\b|\b(?:plazo|vigencia)\b")
+_TOTAL_DETRAS_RE = re.compile(
+    r"\s*(?:de |en |como )?(?:maxim\w+ )?(?:duracion )?total"
+    r"|[\s,(]*(?:de duracion\W+)?(?:(?:con )?(?:las )?prorrogas? inclu|inclu\w+ (?:\w+ ){0,2}prorrog)"
+)
+# «prórroga por un plazo máximo de 36 meses»: ese plazo sí es el de la prórroga.
+_PLAZO_DE_LA_PRORROGA_RE = re.compile(
+    r"(?:[^,]*\b(?:por|con|de) (?:1 )?|:\s*)(?:duracion|plazo)[^,]*$"
+)
+_DE_PRORROGA_RE = re.compile(r"\s*(?:mas |adicional\w* )?de (?:posible )?prorroga")
+_MAS_RE = re.compile(r"\s*(?:mas|adicional\w*)\b")
+_CADA_UNA_RE = re.compile(r"[^,;.(]{0,30}\b(?:cada (?:1\b|prorroga)|por prorroga)")
+_PERIODICA_RE = re.compile(r"\bperiodos\b.*\bde $|\bcada $")
+# «prórrogas de hasta 12 meses» es lo que dura cada una; «hasta 12 meses», el tope.
+_TOPE_RE = re.compile(r"(?:(?<!\bde )hasta|max)(?!.*\bde hasta $)[^:]*$")
+
+# La continuidad del art. 29.4 LCSP (hasta nueve meses, con la relicitación ya
+# publicada) no es una prórroga prevista: cabe en cualquier contrato.
+_CONTINUIDAD_RE = re.compile(
+    r"nuevo (?:contrato|acuerdo)|interes publico|imprevis|excepcional|extraordinari|forzosa"
+    r"|continuidad|\b29\.4\b"
+)
+_MESES_CONTINUIDAD = 9
 
 #: Tope de cordura: la LCSP limita la duración total (contrato + prórrogas) a
 #: cinco años en servicios ordinarios; una lectura por encima de 10 años es un
@@ -38,36 +109,120 @@ _NUMEROS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinc
 _MAX_MESES = 120
 
 
-def _a_entero(token: str) -> int | None:
-    token = token.strip().lower()
-    if token.isdigit():
-        return int(token)
-    return _NUMEROS.get(token)
+def _normalizar(texto: str) -> str:
+    texto = _NUMERO_RE.sub(lambda m: str(_NUMEROS[m.group()]), fold_text(texto))
+    texto = _ACLARACION_RE.sub(r"\1", texto)
+    texto = re.sub(r"(?<=\d)\s*\+\s*(?=\d)", "+", texto)
+    texto = re.sub(r"[^\S\n]+", " ", texto)
+    return _UNIDAD_ELIDIDA_RE.sub(r"\1 \2", texto)
+
+
+def _es_la_prorroga(frase: str, inicio: int, fin: int, anterior: int) -> bool:
+    """¿La duración de ``frase[inicio:fin]`` es la de la prórroga?
+
+    ``anterior`` es donde acaba la duración previa: lo que se dijo de aquella no
+    califica a esta.
+    """
+    detras = frase[fin:]
+    if _AVISO_DETRAS_RE.match(detras):
+        return False
+    if _DE_PRORROGA_RE.match(detras):
+        return True
+    menciones = [m for m in _MENCION_RE.finditer(frase) if m.end() <= inicio]
+    if not menciones:
+        return False
+    mencion = menciones[-1]
+    previo = frase[: mencion.start()]
+    if _NEGADA_RE.search(previo):
+        return False
+    antes = frase[max(anterior, mencion.end()) : inicio]
+    if _AVISO_ANTES_RE.search(antes):
+        return False
+    if _CADA_UNA_RE.match(detras):
+        return True
+    if (
+        _INCLUIDA_ANTES_RE.search(previo)
+        or re.match(r"\W*inclu", frase[mencion.end() :])
+        or _TOTAL_ANTES_RE.search(antes)
+        or _TOTAL_DETRAS_RE.match(detras)
+    ):
+        return False
+    return _PLAZO_ANTES_RE.search(antes) is None or (
+        anterior <= mencion.end() and _PLAZO_DE_LA_PRORROGA_RE.match(antes) is not None
+    )
+
+
+def _meses_en_frase(frase: str) -> int | None:
+    primera = _MENCION_RE.search(frase)
+    if primera is None:
+        return None
+    iniciales: list[int] = []
+    adicionales: list[int] = []
+    topes: list[int] = []
+    duran: list[int] = []
+    por_periodo: list[int] = []
+    anterior = 0
+    for match in _DURACION_RE.finditer(frase):
+        meses = int(match.group(1)) * (12 if match.group(2).startswith("an") else 1)
+        desde = max(anterior, primera.end())
+        antes, detras = frase[desde : match.start()], frase[match.end() :]
+        es_prorroga = _es_la_prorroga(frase, match.start(), match.end(), anterior)
+        anterior = match.end()
+        if not es_prorroga:
+            if match.start() < primera.start() or detras.startswith(" inicial"):
+                iniciales.append(meses)
+            continue
+        if meses <= _MESES_CONTINUIDAD and _CONTINUIDAD_RE.search(frase):
+            continue
+        if _CADA_UNA_RE.match(detras):
+            por_periodo.append(meses)
+        elif _MAS_RE.match(detras):
+            adicionales.append(meses)
+        elif _TOPE_RE.search(antes):
+            topes.append(meses)
+        elif _PERIODICA_RE.search(antes):
+            por_periodo.append(meses)
+        else:
+            duran.append(meses)
+
+    # Los paréntesis repiten la cuenta («24 meses (2 prórrogas)»), no la añaden.
+    numeros = [
+        int(m.group(1) or m.group(2))
+        for m in _NUMERO_DE_PRORROGAS_RE.finditer(re.sub(r"\([^)]*\)", "", frase))
+    ]
+    cada_una = set(por_periodo + duran)
+    if "segunda" in frase and len(cada_una) > 1:
+        return sum(cada_una)
+    if not cada_una:
+        cada_una = {12} if _ANUAL_RE.search(frase) else set(adicionales)
+    if numeros and cada_una:
+        if len(cada_una) > 1 and max(numeros) > 1:
+            # «2 prórrogas de 12 meses (24 meses)»: la segunda duración es el total.
+            total = max(cada_una)
+            if max(numeros) * min(cada_una) != total or re.search(r"\bo (?:de )?\d", frase):
+                return None
+            return min([total, *topes])
+        return min([max(numeros) * max(cada_una), *topes])
+    if adicionales:
+        return max(adicionales)
+    # «1 año, prorrogable hasta 4 años» no dice si los 4 cuentan el inicial.
+    if iniciales:
+        topes = [tope for tope in topes if tope <= max(iniciales)]
+    return max(topes or duran, default=None)
 
 
 def meses_de_prorroga_en_texto(texto: str) -> int | None:
     """Meses de prórroga que declara un fragmento de cláusula, o ``None``.
 
-    Si el texto menciona varias duraciones («prórroga de 12 meses, hasta un
-    máximo de 24») se queda con la **mayor**: el horizonte quiere el fin
-    máximo posible, que es el que decide cuándo hay que estar preparado.
+    Solo cuentan las duraciones dichas de la prórroga: no la del contrato, ni la
+    total, ni el preaviso, ni la continuidad del art. 29.4 LCSP. «Dos prórrogas
+    de 12 meses» son 24. Si hay tope («prórroga de 12 meses, hasta un máximo de
+    24») vale el tope: el horizonte quiere el fin máximo posible, que es el que
+    decide cuándo hay que estar preparado. Donde el texto no permite saber cuántas
+    prórrogas caben ni hasta cuándo, ``None``.
     """
-    if not texto:
-        return None
-    candidatos: list[int] = []
-    for match in _DURACION_RE.finditer(texto):
-        cantidad = _a_entero(match.group(1))
-        if cantidad is None:
-            continue
-        unidad = match.group(2).lower()
-        meses = cantidad * 12 if unidad.startswith("a") else cantidad
-        if 0 < meses <= _MAX_MESES:
-            candidatos.append(meses)
-    for match in _PRORROGAS_ANUALES_RE.finditer(texto):
-        cantidad = _a_entero(match.group(1))
-        if cantidad is not None and 0 < cantidad * 12 <= _MAX_MESES:
-            candidatos.append(cantidad * 12)
-    return max(candidatos) if candidatos else None
+    leidos = [_meses_en_frase(frase) for frase in _FRASE_RE.split(_normalizar(texto))]
+    return max((m for m in leidos if m is not None and 0 < m <= _MAX_MESES), default=None)
 
 
 def meses_de_prorroga(facts: dict[str, Any] | str | None) -> int | None:

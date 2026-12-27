@@ -18,6 +18,9 @@ tags: [adr]
 > consumidor. Ninguna de las dos premisas se sostiene tras el cutover a
 > Postgres (ADR-016) y la retirada de `dashboard/` (ADR-002). Se conserva como
 > registro histórico; el camino de lectura vigente está en ADR-017.
+>
+> **2026-12-27:** el export Parquet con DuckDB de los puntos 2 y 3 se retiró
+> ([ADR-026](ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md), addendum).
 
 * **Estado:** Superseded por [ADR-017](ADR-017-camino-lectura-analitico.md) (2026-07-26)
 * **Fecha:** 2026-06-10

@@ -6,6 +6,8 @@ import hashlib
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 # ---------------------------------------------------------------------------
 # _user_key
 # ---------------------------------------------------------------------------
@@ -508,3 +510,117 @@ def test_send_pending_digests_immediate_se_drena(tmp_db):
             "SELECT sent FROM pending_digests WHERE licitacion_id = 'LIC-INMEDIATA-01'"
         ).fetchone()
     assert row[0] == 1
+
+
+def _encolar(correo: str, *, frequency: str, matched_at: str, entry_id: int = 1) -> None:
+    from db.database import connect
+
+    with connect() as c:
+        c.execute(
+            "INSERT INTO pending_digests "
+            "(user_key, recipient_email, entry_id, licitacion_id, frequency, matched_at) "
+            "VALUES ('uk', %s, %s, %s, %s, %s)",
+            (correo, entry_id, f"LIC-{correo}", frequency, matched_at),
+        )
+
+
+@pytest.mark.parametrize("excepcion", [False, True])
+def test_un_resumen_que_falla_se_reintenta_y_los_demas_no_se_repiten(tmp_db, excepcion):
+    """Antes se marcaban enviados todos, también el que no salió.
+
+    El que falla vuelve a la pasada siguiente solo, por la cola de las
+    inmediatas: reabrir la ventana semanal daría otro resumen a los demás.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    from scheduler.watchlist_alerts import send_pending_digests
+
+    # Una coincidencia semanal puede llevar días esperando su primer intento.
+    hace_seis_dias = (datetime.now(UTC) - timedelta(days=6)).isoformat()
+    for correo in ("a@x.com", "b@x.com", "c@x.com"):
+        _encolar(correo, frequency="weekly", matched_at=hace_seis_dias)
+    enviados: list[str] = []
+
+    def _enviar(*, to_addr: str, **_kw: object) -> bool:
+        if to_addr == "b@x.com" and "b@x.com" not in intentados:
+            intentados.append(to_addr)
+            if excepcion:
+                raise RuntimeError("mensaje imposible")
+            return False
+        enviados.append(to_addr)
+        return True
+
+    intentados: list[str] = []
+    with patch("scheduler.watchlist_alerts.enviar_email_transaccional", side_effect=_enviar):
+        assert send_pending_digests("weekly") == 2
+        assert enviados == ["a@x.com", "c@x.com"]
+        assert send_pending_digests("weekly") == 0
+        assert send_pending_digests("immediate") == 1
+        assert send_pending_digests("immediate") == 0
+
+    assert enviados == ["a@x.com", "c@x.com", "b@x.com"]
+
+
+def test_si_el_proceso_muere_a_mitad_los_ya_enviados_no_se_repiten(tmp_db):
+    """La marca va justo tras cada envío, no al final de la pasada."""
+    from scheduler.watchlist_alerts import send_pending_digests
+
+    _encolar("a@x.com", frequency="daily", matched_at="2024-01-01")
+    _encolar("b@x.com", frequency="daily", matched_at="2024-01-01")
+
+    with (
+        patch(
+            "scheduler.watchlist_alerts.enviar_email_transaccional",
+            side_effect=[True, KeyboardInterrupt],
+        ),
+        pytest.raises(KeyboardInterrupt),
+    ):
+        send_pending_digests("daily")
+
+    with patch("scheduler.watchlist_alerts.enviar_email_transaccional", return_value=True) as envio:
+        assert send_pending_digests("daily") == 1
+    assert envio.call_args.kwargs["to_addr"] == "b@x.com"
+
+
+def test_a_una_direccion_suprimida_no_se_le_reintenta_el_resumen(tmp_db):
+    from db.email_supresion import registrar_incidencia
+    from scheduler.watchlist_alerts import send_pending_digests
+
+    registrar_incidencia(proveedor="smtp", tipo="rebote", emails=["s@x.com"])
+    _encolar("s@x.com", frequency="daily", matched_at="2024-01-01")
+
+    with patch("scheduler.watchlist_alerts.enviar_email_transaccional") as envio:
+        assert send_pending_digests("daily") == 0
+        assert send_pending_digests("immediate") == 0
+    envio.assert_not_called()
+
+
+def test_un_resumen_que_no_sale_se_da_por_perdido_a_los_tres_dias(tmp_db):
+    """Un buzón imposible, o un entorno sin correo, no acumula filas para siempre."""
+    from datetime import UTC, datetime, timedelta
+
+    from scheduler.watchlist_alerts import send_pending_digests
+
+    ahora = datetime.now(UTC)
+    _encolar(
+        "viejo@x.com",
+        frequency="immediate",
+        matched_at=(ahora - timedelta(days=4)).isoformat(),
+        entry_id=1,
+    )
+    _encolar(
+        "nuevo@x.com",
+        frequency="immediate",
+        matched_at=(ahora - timedelta(days=2)).isoformat(),
+        entry_id=2,
+    )
+
+    with patch(
+        "scheduler.watchlist_alerts.enviar_email_transaccional", return_value=False
+    ) as envio:
+        assert send_pending_digests("immediate") == 0
+        assert envio.call_count == 2
+        assert send_pending_digests("immediate") == 0
+
+    assert envio.call_count == 3
+    assert envio.call_args.kwargs["to_addr"] == "nuevo@x.com"

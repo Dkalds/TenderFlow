@@ -8,6 +8,8 @@ duplica lo ya entregado.
 
 from __future__ import annotations
 
+from functools import partial
+
 import pytest
 
 from db.events import (
@@ -154,6 +156,87 @@ def test_una_interrupcion_a_mitad_no_duplica_entregas(tmp_db, monkeypatch):
     # Y una tercera pasada no encuentra nada.
     assert event_dispatch.dispatch_pending().procesados == 0
     assert entregas == ["webhook", "cache"]
+
+
+def test_un_webhook_que_lanza_no_repite_ni_bloquea_a_los_demas(tmp_db, monkeypatch):
+    """``entregar_firmado`` no lanza por un fallo HTTP, pero sí si no puede dejar su fila."""
+    from db.repositories.webhooks import WebhookRepository
+    from scheduler.jobs import event_dispatch
+
+    ids = [
+        WebhookRepository().create(
+            name=f"w{i}", url=f"https://hooks.example.test/{i}", event_types=["*"]
+        )[0]
+        for i in range(3)
+    ]
+    llamadas: list[int] = []
+
+    def _entregar(*, webhook_id: int, **_kw: object) -> bool:
+        llamadas.append(webhook_id)
+        if webhook_id == ids[1] and llamadas.count(webhook_id) == 1:
+            raise RuntimeError("la fila de la entrega no se pudo escribir")
+        # 500 del receptor: su reintento es de `webhook_reintentos`, no de aquí.
+        return webhook_id != ids[0]
+
+    monkeypatch.setattr("db.webhooks.entregar_firmado", _entregar)
+    append_domain_event("ficha.extraida", "LIC-W", "licitacion", {"id_externo": "LIC-W"})
+
+    assert event_dispatch.dispatch_pending().fallidos == 1
+    assert sorted(llamadas) == ids
+    llamadas_primera = len(llamadas)
+    assert event_dispatch.dispatch_pending().procesados == 1
+    assert llamadas[llamadas_primera:] == [ids[1]]
+
+
+def _encolar_fichas(cuantas: int) -> None:
+    for i in range(cuantas):
+        append_domain_event("ficha.extraida", f"LIC-{i}", "licitacion", {"id_externo": f"LIC-{i}"})
+
+
+def test_run_vacia_la_cola_aunque_el_primer_lote_falle_entero(tmp_db, monkeypatch):
+    """Un lote por pasada dejaba el resto 4 h en cola, y a las 48 h caducaba.
+
+    Los que fallan no se reintentan en la misma pasada: ni bucle infinito ni un
+    primer lote atascado que tape a los de detrás.
+    """
+    from scheduler.jobs import event_dispatch
+
+    vistos: list[str] = []
+
+    def _webhook(evento, spec):
+        vistos.append(evento["aggregate_id"])
+        if int(evento["aggregate_id"].removeprefix("LIC-")) < 3:
+            raise RuntimeError("canal caído")
+        return 1
+
+    monkeypatch.setattr(
+        event_dispatch, "dispatch_pending", partial(event_dispatch.dispatch_pending, 3)
+    )
+    monkeypatch.setattr(event_dispatch, "_canal_webhook", _webhook)
+    monkeypatch.setattr(event_dispatch, "_canal_cache", lambda: None)
+    monkeypatch.setattr("services.avisos_outbox.emitir_avisos", lambda: None)
+    _encolar_fichas(8)
+
+    assert event_dispatch.run() == 5
+    assert vistos == [f"LIC-{i}" for i in range(8)]
+    assert count_pending_events() == 3
+
+
+def test_run_para_al_agotar_el_presupuesto(tmp_db, monkeypatch):
+    """El step del cierre lo comparten otros pasos: lo que no entre, a la pasada siguiente."""
+    from scheduler.jobs import event_dispatch
+
+    monkeypatch.setattr(
+        event_dispatch, "dispatch_pending", partial(event_dispatch.dispatch_pending, 3)
+    )
+    monkeypatch.setattr(event_dispatch, "PRESUPUESTO_PASADA_S", 0)
+    monkeypatch.setattr(event_dispatch, "_canal_webhook", lambda _ev, _sp: 1)
+    monkeypatch.setattr(event_dispatch, "_canal_cache", lambda: None)
+    monkeypatch.setattr("services.avisos_outbox.emitir_avisos", lambda: None)
+    _encolar_fichas(8)
+
+    assert event_dispatch.run() == 3
+    assert count_pending_events() == 5
 
 
 def test_el_despachador_saca_de_la_cola_los_eventos_sin_canal(tmp_db):

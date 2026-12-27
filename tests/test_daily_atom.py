@@ -304,18 +304,17 @@ def test_ejecutar_no_cierra_el_pool(conector: Conector) -> None:
 # ── Pipeline canónica ───────────────────────────────────────────────────────
 
 
-def test_run_continues_when_analytics_export_raises():
+def test_run_continues_when_a_step_raises():
     """Si un paso post-ingesta falla, la pipeline canónica continúa."""
     from scheduler.pipeline_cierre import _run_post_ingestion_steps
 
     with (
         patch(
-            "scheduler.pipeline_pasos_impl._run_analytics_export",
+            "scheduler.pipeline_pasos_impl._run_tech_signal_merge",
             side_effect=RuntimeError("boom"),
         ),
         patch("scheduler.pipeline_pasos_impl._run_ml_scoring"),
         patch("scheduler.pipeline_pasos_impl._run_ml_tecnologias"),
-        patch("scheduler.pipeline_pasos_impl._run_tech_signal_merge"),
         patch("scheduler.pipeline_pasos_impl._run_kpi_precompute"),
         patch("scheduler.pipeline_pasos_impl._run_aggregates_precompute"),
         patch("scheduler.pipeline_pasos_impl._run_watchlist_notify"),
@@ -324,5 +323,5 @@ def test_run_continues_when_analytics_export_raises():
     ):
         results = _run_post_ingestion_steps()
 
-    assert results["analytics_export"] == "error"
+    assert results["tech_signal_merge"] == "error"
     assert results["kpi_precompute"] == "ok"

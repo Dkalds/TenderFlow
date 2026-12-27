@@ -1,31 +1,34 @@
-# Runbook: una sola reingesta de PLACSP, cuatro arreglos
+# Runbook: reingesta del histórico de PLACSP
 
-**Propósito**: que la reingesta de los 22 ZIP mensuales de PLACSP
-(`bulk_202501` a `bulk_202610`) que exige la fase B de identidad
-([RFC](../rfc/2026-10-24-rfc-identidad-placsp-organo-expediente.md), fase 4)
-deje corregidos en la misma pasada los defectos del dato histórico que solo una
-reingesta arregla. Es el ítem V2 del
-[plan 2026-10](../plans/2026-10-plan-foco-piloto.md).
+**Propósito**: reingerir los ZIP mensuales de PLACSP para que el histórico quede
+con lo que el parser actual lee: solo una reingesta corrige las filas ya escritas.
+Nació como el ítem V2 del [plan 2026-10](../plans/2026-10-plan-foco-piloto.md),
+con la fase 4 del [RFC de identidad](../rfc/2026-10-24-rfc-identidad-placsp-organo-expediente.md).
 
-**Estado**: preparado el 2026-10-26, **sin ejecutar**. Depende de la fase B, que
-aún no está escrita (ver «Dependencias»). Ejecutarlo escribe en producción: lo
-lanza el propietario (AGENTS.md §6).
+**Estado**: **ejecutada** del 2026-10-31 15:37 al 2026-11-01 02:19 UTC (2025-01 a
+2026-10, unas 10 h 40 min, por la vía (b) de «Pasos»). Se repite con estos mismos
+pasos cuando un cambio del parser tiene que llegar al histórico. Escribe en
+producción: la lanza el propietario (AGENTS.md §6).
 
 ---
 
-## Qué corrige y cuánto hay hoy
+## Qué corrigió
 
-Cifras de producción del 2026-10-26 (MCP de solo lectura), sobre filas del feed
-principal (`fuente = 'placsp'` o `bulk_%`, 24.562 filas):
+Cifras de producción sobre filas del feed principal (`fuente = 'placsp'` o
+`bulk_%`): «antes», el 2026-10-26 sobre 24.562 filas; «después», el 2026-11-01
+sobre las 31.826 que la reingesta reescribió:
 
-| Defecto | Origen del arreglo | Antes | Puerta después |
+| Defecto | Origen del arreglo | Antes | Después |
 |---|---|---|---|
-| Base del importe desconocida | [ADR-032](../adr/ADR-032-semantica-del-importe-y-maestro-de-organos.md): el parser declara `importe_tipo` y guarda `importe_base_sin_iva` / `importe_con_iva` | 17.839 filas con `importe_tipo` desconocido o nulo (72,6 %) | **< 10 %** |
-| Umbral de la solvencia económica | P2 «condiciones oficiales de CODICE»: el umbral va en `cbc:ThresholdQuantity` (arreglado el 2026-10-24) | 5 de 4.046 requisitos económicos con `umbral_importe` | no nulo donde la fuente lo publica; se compara con `scripts/medir_terminos_codice.py` (≈ 64 % de los avisos del ZIP traen solvencia económica) |
+| Base del importe desconocida | [ADR-032](../adr/ADR-032-semantica-del-importe-y-maestro-de-organos.md): el parser declara `importe_tipo` y guarda `importe_base_sin_iva` / `importe_con_iva` | 17.839 filas con `importe_tipo` desconocido o nulo (72,6 %) | 0 (puerta: < 10 %) |
+| Umbral de la solvencia económica | P2 «condiciones oficiales de CODICE»: el umbral va en `cbc:ThresholdQuantity` (arreglado el 2026-10-24) | 5 de 4.046 requisitos económicos con `umbral_importe` | 1.501 de 17.072 licitaciones (la fuente no lo publica en todas; se compara con `scripts/medir_terminos_codice.py`) |
 | `provincia = 'España'` | parser del 2026-10-25: NUTS de país → NULL | 765 | 0 |
-| Importes a 0 en hijas | parser del 2026-10-25: 0 → NULL en adjudicado, pagable, ofertas mínima y máxima, y en porcentaje e importe de garantía | 1.408 de 19.288 adjudicaciones; 161 de 3.075 garantías | 0 |
-| `fecha_publicacion` con hora | parser del 2026-10-25 (sin `ValidNoticeInfo`, el día del `<updated>`) **y** la regla de fusión del upsert arreglada en esta rama | 401 | 0 |
-| Expedientes pisados entre órganos | fase B del RFC (clave `placsp:<órgano>:<expediente>`) | 379 ids / 570 pares de pisada segura (2026-10-24) | las del RFC: consultas 8 y 9 |
+| Importes a 0 en hijas | parser del 2026-10-25: 0 → NULL en adjudicado, pagable, ofertas mínima y máxima, y en porcentaje e importe de garantía | 1.408 de 19.288 adjudicaciones; 161 de 3.075 garantías | 4 de 32.664 adjudicaciones; 5 de 15.272 garantías |
+| `fecha_publicacion` con hora | parser del 2026-10-25 (sin `ValidNoticeInfo`, el día del `<updated>`) **y** la regla de fusión del upsert | 401 | 0 |
+| Expedientes pisados entre órganos | fase B del RFC (clave `placsp:<órgano>:<expediente>`) | 0 expedientes conviven | 872 conviven; hijas contaminadas de las 379 pisadas borradas |
+
+Quedaron 5.550 filas sin reescribir (5.364 con importe desconocido): las que el
+filtro TI ya no admite o no están en los ZIP. Otra pasada igual no las recupera.
 
 `placsp_watched_company_awards` tiene además 314 adjudicaciones con un 0 de 598:
 las escribe otro conector y **esta reingesta no las toca** (ver «Lo que no
@@ -44,7 +47,7 @@ La reingesta pasa por el mismo camino que la ingesta diaria:
 |---|---|---|
 | `importe_tipo`, `importe_base_sin_iva`, `importe_con_iva`, `valor_estimado` | `col = excluded.col` (no están en `_LIC_COALESCE_UPDATE_FIELDS`) | **Sí**. La versión que se escribe la última manda, también si trae NULL |
 | `provincia` | `col = excluded.col` | **Sí**: el NULL nuevo pisa «España» |
-| `fecha_publicacion` | `_earliest_iso_date(guardada, nueva)` | **Sí, desde esta rama.** Antes comparaba el texto tal cual y el timestamp solo cedía ante una fecha del mismo día; con una versión de un día posterior se quedaba para siempre. Ahora compara y guarda el día |
+| `fecha_publicacion` | `_earliest_iso_date(guardada, nueva)` | **Sí**: compara y guarda el día, la más temprana |
 | Solvencia, garantías, criterios (`licitacion_*`, v148) | por familia, `DELETE` + `INSERT` cuando la versión trae al menos una fila de esa familia; vacía no toca nada | **Sí** en los expedientes cuya última versión con el bloque lo trae. La fase ADJ/RES sigue publicándolo (79–82 % en el ZIP, medido el 2026-10-24) |
 | `adjudicaciones` | `DELETE` + `INSERT` por licitación cuando la versión trae adjudicaciones; si no trae, no se tocan | **Sí** en los adjudicados. Una licitación cuya versión conservada no trae adjudicaciones conserva las suyas, con su 0 |
 | `organo_ref_fuente`, `fecha_limite`, `procedimiento`… | `COALESCE(excluded.col, licitaciones.col)` | No aplica: ninguno de los cinco arreglos vive en un campo con COALESCE |
@@ -57,9 +60,6 @@ Lo prueban `tests/test_verificacion_reingesta.py` (integración: estado antiguo,
 reingesta por el camino real, las cuatro cifras a cero) y
 `tests/test_unit_upsert_fecha_publicacion.py` / `tests/test_db_upsert.py`
 (la regla de la fecha).
-
-**No hace falta ninguna migración** para estos arreglos. La única que hay en el
-camino es la de la fase B (re-key), que es del RFC.
 
 ---
 
@@ -83,22 +83,9 @@ dos opciones están en «Pasos», paso 3.
 
 ## Dependencias
 
-1. **Fase A del RFC** — hecha (v163, #559): `organo_ref_fuente`,
-   `licitaciones_id_anterior`, el inventario de pisadas.
-2. **Fase 2 del RFC** (rellenar `organo_ref_fuente` del histórico por `idEvl`) —
-   **sin escribir**. Puerta: 0 filas PLACSP sin órgano.
-3. **Fase 3 del RFC** (migración B de re-key y `clave_placsp` en todos los
-   escritores, en ventana) — **sin escribir**; la migración necesita el OK del
-   propietario. La reingesta va **después**: hecha antes con la clave vieja,
-   la fase B obligaría a una segunda reingesta, que es lo que este runbook
-   evita.
-4. **Código desplegado en la API y en el runner que ejecute la reingesta**: el
-   parser del 2026-10-25 (`_importe_informado`, `es_nuts_de_pais`, la fecha del
-   `<updated>`), el umbral de solvencia del 2026-10-24, ADR-032 en el parser y
-   la regla de fecha de esta rama. Comprobar que el commit desplegado los
-   contiene antes de empezar.
-5. **Esquema**: v148 (condiciones), v156 (importes `double precision`) y v163
-   aplicadas. `GET /health/ready` → `schema: ok`.
+- **Código desplegado en el runner que ejecute la reingesta**: comprobar que el
+  commit contiene el cambio del parser que se quiere llevar al histórico.
+- **Esquema al día**: `GET /health/ready` → `schema: ok`.
 
 ---
 
@@ -108,17 +95,12 @@ dos opciones están en «Pasos», paso 3.
 
 ```bash
 python scripts/verificar_reingesta.py --json > reingesta-antes.json
-python scripts/inventario_pisadas_placsp.py --csv pisadas-antes.csv
 make audit-truth-check
 ```
 
-Anotar las cifras con fecha en el ítem V2 del plan.
-
 ### 1. Puertas de entrada
 
-- [ ] Fase 3 del RFC cerrada: consultas 4 a 7 de su §«Verificación» a cero.
-- [ ] Ingesta reanudada tras la re-key y un `scrape-daily` en verde con la clave
-      nueva.
+- [ ] Un `scrape-daily` reciente en verde.
 - [ ] Copia de seguridad de Supabase comprobada del mismo día
       ([disaster-recovery.md](disaster-recovery.md)).
 - [ ] Espacio en disco para los 22 ZIP en `DATA_DIR/downloads` y, si se lanza
@@ -177,25 +159,19 @@ una vez al final.
   deja `status: degraded` y se repite con su `--backfill`.
 - `placsp_colision_expediente_total` debe quedarse en 0: con la clave nueva no
   hay pisadas. Un `placsp_clave_acotada_con_otro_organo` en el log es un bug de
-  la fase B: se detiene la reingesta y se investiga.
+  la clave: se detiene la reingesta y se investiga.
 
-### 5. Cerrar la fase 4 del RFC
+### 5. Refrescar las canónicas
 
-Los cuatro pasos de su §«Las filas ya pisadas»: limpiar las hijas contaminadas
-de las filas del inventario, mover a mano los datos de usuario afectados,
-volver a pasar el dedupe y refrescar `licitaciones_canonicas`, medir con la
-consulta 8.
+El dedupe ya corre en el cierre de cada job. Con el `DATABASE_URL` de producción:
 
-Los dos primeros los hace `rekey-placsp.yml` con `reingesta_desde` = el inicio
-de la reingesta (ISO UTC): `modo=hijas` cuenta y lista, `modo=limpiar-hijas`
-borra (`scripts/limpiar_hijas_pisadas_placsp.py`). Sobre las pisadas seguras
-del inventario borra las adjudicaciones, lotes y condiciones con
-`fecha_extraccion` anterior a la reingesta en filas que la reingesta reescribió
-(ninguna versión de los ZIP las volvió a traer) y los documentos cuya URI
-también cuelga de la fila hermana del otro órgano. Los pursuits y follows
-sobre esas filas salen listados con sus hermanas para moverlos a mano. El
-dedupe ya corre en el cierre de cada job de la reingesta; `modo=refrescar`
-refresca las canónicas.
+```bash
+python -c "from db.repositories.publico import refrescar_vista_canonicas as r; print(r())"
+python -c "from db.cache_signal import signal_cache_invalidation as s; s()"
+```
+
+La limpieza de las filas pisadas entre órganos (fase 4 del RFC) se hizo una vez, el
+2026-11-01, y no se repite: con la clave actual no hay pisadas nuevas.
 
 ### 6. Reanudar el diario
 
@@ -208,7 +184,6 @@ Rehabilitar `scrape-daily.yml` y esperar un tick en verde.
 python scripts/verificar_reingesta.py --desde 2026-MM-DD --estricto
 # Todo PLACSP, para anotar:
 python scripts/verificar_reingesta.py --json > reingesta-despues.json
-python scripts/inventario_pisadas_placsp.py --csv pisadas-despues.csv
 make audit-truth-check
 ```
 
@@ -217,8 +192,8 @@ que la reingesta no alcanzó (ver abajo) cuentan también: si la puerta del
 importe falla solo ahí, la diferencia entre las dos ejecuciones dice cuántas
 son y no es un fallo de la reingesta.
 
-Anotar en el ítem V2 del plan, con fecha: las cifras de antes y después, la
-duración y las consultas 8 a 10 del RFC.
+Anotar en el ítem del backlog que pidió la reingesta, con fecha, las cifras de
+antes y después y la duración.
 
 ---
 
@@ -243,4 +218,4 @@ duración y las consultas 8 a 10 del RFC.
 La reingesta es idempotente y solo reescribe filas con lo que publica la
 fuente: no hay estado intermedio que deshacer. Si el resultado fuera peor que
 el de partida, la vía es la copia de seguridad del paso 1 más reingerir desde
-entonces; la fase B tiene su propio rollback en el RFC.
+entonces.

@@ -13,7 +13,7 @@ mirando el código:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -26,8 +26,9 @@ from services.watchlist_rules import (
     list_matches,
     serie_semanal,
 )
+from shared.dates import hoy_peninsular
 
-_HOY = datetime.now(UTC).date()
+_HOY = hoy_peninsular()
 _MANANA = (_HOY + timedelta(days=1)).isoformat()
 _EN_UN_MES = (_HOY + timedelta(days=30)).isoformat()
 _AYER = (_HOY - timedelta(days=1)).isoformat()

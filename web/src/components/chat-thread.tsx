@@ -337,13 +337,23 @@ const TurnoAsistente = React.memo(function TurnoAsistente({
   // Este turno se pidió sobre un expediente concreto: el alcance cambia de un
   // turno a otro. Con varios pedidos, lo que faltó lo dice `ComparacionNotice`.
   const esperaExpediente = turno.expedientesPedidos?.length === 1;
+  // Los expedientes que el modelo pudo citar: los pedidos y los del contexto.
+  const { askMeta, expedientesPedidos, fuentes } = turno;
+  const expedientes = React.useMemo(
+    () => [
+      ...(expedientesPedidos ?? []),
+      ...(askMeta?.ids_contexto ?? []),
+      ...(fuentes ?? []).flatMap((fuente) => fuente.id_externo ?? []),
+    ],
+    [askMeta, expedientesPedidos, fuentes],
+  );
   return (
     <div className="text-tf-body">
       {esResumen && turno.resumenMeta && !turno.resumenMeta.has_pliego_text ? (
         <ResumenSinPliegoNotice meta={turno.resumenMeta} />
       ) : null}
       {turno.content ? (
-        <MarkdownAnswer text={turno.content} />
+        <MarkdownAnswer text={turno.content} expedientes={expedientes} />
       ) : fase === "esperando" ? (
         <div className="space-y-2">
           <Skeleton className="h-4 w-3/4" />

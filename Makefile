@@ -1,4 +1,4 @@
-.PHONY: status schema-doc product-status job-parity skills-inventory install dev lint format typecheck audit audit-truth-check fuzz-api mutation-sample capture-placsp-fixtures test test-all test-parallel test-unit test-afectados test-integration test-e2e test-property test-load lock lock-hashes scrape scrape-daily scrape-bulk api doctor seed seed-full seed-reset clean kpi kpi-export-parquet runbook-dlq-replay runbook-rate-limit-reset runbook-model-rollback runbook-disaster-recovery check check-frontend-invariants check-api-contract check-agent-docs audit-truth help migrate-alembic migrate-status migrate-history web-dev web-build web-codegen web-lint web-typecheck web-test-e2e web-test-e2e-ui web-docker
+.PHONY: status schema-doc product-status job-parity skills-inventory install dev lint format typecheck audit audit-truth-check fuzz-api mutation-sample capture-placsp-fixtures test test-all test-parallel test-unit test-afectados test-integration test-e2e test-property test-load lock lock-hashes scrape scrape-daily scrape-bulk api doctor seed seed-full seed-reset clean kpi runbook-dlq-replay runbook-rate-limit-reset runbook-model-rollback runbook-disaster-recovery check check-frontend-invariants check-api-contract check-agent-docs audit-truth help migrate-alembic migrate-status migrate-history web-dev web-build web-codegen web-lint web-typecheck web-test-e2e web-test-e2e-ui web-docker
 .PHONY: web-test web-test-coverage check-env-parity check-public-surface check-layers check-prints check-any-count check-api-surface check-api-convencion
 .PHONY: check-casos-uso casos-uso web-mutation reencolar-documentos reparar-letras-cambiadas inventario-uso gates gates-deps backlog-estado
 
@@ -246,9 +246,6 @@ scrape-bulk:  ## Refresca los últimos N meses (MONTHS=3) — equivalente a scra
 # ── KPIs ─────────────────────────────────────────────────────────────────
 kpi:  ## Pre-computa KPIs
 	python -m scheduler.kpi_precompute
-
-kpi-export-parquet:
-	python -m scheduler.kpi_precompute --export-parquet $(or $(PARQUET_DIR),data/parquet)
 
 # ── API ──────────────────────────────────────────────────────────────────
 ## Arranca la API REST en modo desarrollo (requiere uvicorn)

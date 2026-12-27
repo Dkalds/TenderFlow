@@ -59,7 +59,7 @@ afterEach(() => cleanup());
 describe("MiPerfilPage — esquema", () => {
   it("un rango al revés no se guarda y el error va bajo el máximo", async () => {
     renderPagina();
-    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue(1000));
+    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue("1000"));
 
     const maximo = screen.getByLabelText("Máximo (€)");
     fireEvent.change(maximo, { target: { value: "500" } });
@@ -72,21 +72,23 @@ describe("MiPerfilPage — esquema", () => {
     expect(mutar).not.toHaveBeenCalled();
 
     // Corregido, revalida al escribir y guarda con las claves del DTO.
-    fireEvent.change(maximo, { target: { value: "5000" } });
+    fireEvent.change(maximo, { target: { value: "450.000" } });
     await waitFor(() => expect(maximo).not.toHaveAttribute("aria-invalid"));
+    // El eco bajo el campo dice lo que se va a guardar.
+    expect(screen.getByText(/^450\.000\s€$/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("Guardar perfil"));
     await waitFor(() =>
       expect(mutar).toHaveBeenCalledWith(
         "PUT",
         "/api/v1/me/profile",
-        expect.objectContaining({ importe_min: 1000, importe_max: 5000, visibility: "organization" }),
+        expect.objectContaining({ importe_min: 1000, importe_max: 450000, visibility: "organization" }),
       ),
     );
   });
 
   it("los valores del servidor no cuentan como cambio: «Guardar» empieza apagado", async () => {
     renderPagina();
-    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue(1000));
+    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue("1000"));
     expect(screen.getByText("Guardar perfil")).toBeDisabled();
   });
 });

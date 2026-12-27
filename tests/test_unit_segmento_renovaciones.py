@@ -233,6 +233,8 @@ def test_el_webhook_no_lleva_destinatarios_ni_la_contabilidad(monkeypatch):
     monkeypatch.setattr(
         "db.webhooks.entregar_firmado", lambda **kw: entregas.append(json.loads(kw["body"])) or True
     )
+    monkeypatch.setattr(event_dispatch, "entregas_registradas", lambda *_: set())
+    monkeypatch.setattr(event_dispatch, "registrar_entrega", lambda *_: None)
     evento: Any = {
         "id": 9,
         "event_type": "renovacion.en_segmento",

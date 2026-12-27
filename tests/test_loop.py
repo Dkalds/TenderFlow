@@ -436,11 +436,8 @@ class TestMain:
         assert result == 0
 
     @patch("scheduler.loop._stop_event")
-    @patch("scheduler.loop.configure_tracing")
     @patch("scheduler.loop.configure_logging")
-    def test_immediate_stop(
-        self, mock_log_cfg: MagicMock, mock_trace: MagicMock, mock_stop: MagicMock
-    ) -> None:
+    def test_immediate_stop(self, mock_log_cfg: MagicMock, mock_stop: MagicMock) -> None:
         from scheduler.loop import main
 
         mock_stop.wait.return_value = True

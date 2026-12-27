@@ -45,7 +45,6 @@ def buzon() -> Iterator[MagicMock]:
 def alta() -> Iterator[dict[str, MagicMock]]:
     """``process_registration`` con la persistencia y los envíos doblados."""
     with (
-        patch.object(ev, "concedido_por_regla", return_value=False),
         patch.object(ev, "register_unverified") as registrar,
         patch.object(ev, "log_event") as auditar,
         patch.object(ev, "create_reset_token_for_user", return_value=True) as crear_reset,
@@ -101,6 +100,14 @@ def test_el_enlace_de_activacion_lleva_el_token_en_el_fragmento(buzon: MagicMock
     texto = buzon.call_args.kwargs["texto"]
     assert f"{_ORIGEN}/verificar-correo#token={quote(token)}" in texto
     assert "?token=" not in texto
+
+
+def test_el_correo_de_activacion_avisa_de_que_se_elige_la_contrasena(buzon: MagicMock) -> None:
+    ev.send_verification_email(_CORREO, "tok")
+
+    kwargs = buzon.call_args.kwargs
+    assert "elige la contraseña" in kwargs["texto"]
+    assert "elige la contraseña" in kwargs["html"]
 
 
 def test_sin_origen_del_frontend_no_se_envia_correo_de_activacion() -> None:
@@ -276,7 +283,7 @@ def test_un_enlace_caducado_no_verifica_la_cuenta(
     with db_mod.connect() as c:
         c.execute("UPDATE email_verification_tokens SET expires_at = NOW() - interval '1 minute'")
 
-    assert consume_verification_token(ev.token_hash(raw)) is None
+    assert consume_verification_token(ev.token_hash(raw), "hash-elegido") is None
     with db_mod.connect_read() as c:
         fila = c.execute("SELECT email_verified_at FROM users").fetchone()
     assert fila is not None and fila[0] is None
@@ -290,8 +297,8 @@ def test_un_enlace_ya_usado_no_vuelve_a_valer(
     raw = _verificar_alta(buzon)
     digest = ev.token_hash(raw)
 
-    primero = consume_verification_token(digest)
-    segundo = consume_verification_token(digest)
+    primero = consume_verification_token(digest, "hash-elegido")
+    segundo = consume_verification_token(digest, "hash-de-otro")
 
     assert primero is not None
     assert segundo is None

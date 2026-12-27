@@ -269,21 +269,6 @@ def test_la_salud_de_la_fuente_que_no_se_escribe_cuenta(monkeypatch: pytest.Monk
 # ── scheduler/pipeline_runs.py ───────────────────────────────────────────────
 
 
-def test_un_export_analitico_roto_cuenta(monkeypatch: pytest.MonkeyPatch) -> None:
-    from scheduler import pipeline_pasos_impl
-
-    def _roto() -> None:
-        raise RuntimeError("duckdb sin postgres_scanner")
-
-    monkeypatch.setattr("db.analytics.run_analytics_export", _roto)
-    antes = _valor("pipeline_runs_errores_total", "analytics_export")
-
-    pipeline_pasos_impl._run_analytics_export()
-
-    assert _valor("pipeline_runs_errores_total", "analytics_export") == antes + 1
-    assert _eventos("error_capturado:pipeline_runs:analytics_export")
-
-
 def test_un_aviso_secundario_roto_cuenta_y_los_demas_corren(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

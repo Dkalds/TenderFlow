@@ -14,7 +14,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.app import app
-from tests.escenarios import PASSWORD, Sesion, abrir_sesion, codigo_totp, sembrar_licitacion
+from tests.escenarios import (
+    PASSWORD,
+    Sesion,
+    abrir_sesion,
+    codigo_totp,
+    esperar_al_siguiente_codigo,
+    sembrar_licitacion,
+)
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -34,7 +41,7 @@ def _volver_a_entrar(sesion: Sesion) -> Sesion:
     return replace(sesion, csrf=str(login.cookies["csrf_token"]))
 
 
-def test_cu25_verificacion_en_dos_pasos_activar_entrar_y_quitar(client, api_db):
+def test_cu25_verificacion_en_dos_pasos_activar_entrar_y_quitar(client, api_db, monkeypatch):
     """CU-25 — la activa, entrar le pide el código, y solo la quita con un código."""
     sesion = abrir_sesion("dosfactores@example.com", client)
     assert sesion.get("/auth/me").json()["mfa_required"] is False
@@ -46,7 +53,8 @@ def test_cu25_verificacion_en_dos_pasos_activar_entrar_y_quitar(client, api_db):
     uri = alta.json()["otpauth_uri"]
     assert "issuer=TenderFlow" in uri
 
-    confirmada = sesion.post("/auth/totp/confirm", json={"code": codigo_totp(uri)})
+    primero = codigo_totp(uri)
+    confirmada = sesion.post("/auth/totp/confirm", json={"code": primero})
     assert confirmada.status_code == 200, confirmada.text
     recuperacion = confirmada.json()["recovery_codes"]
     assert len(recuperacion) == 10
@@ -55,6 +63,9 @@ def test_cu25_verificacion_en_dos_pasos_activar_entrar_y_quitar(client, api_db):
     # Entrar con la contraseña ya no basta: la sesión queda pendiente del código.
     sesion = _volver_a_entrar(sesion)
     assert sesion.get("/me/keys").status_code == 403
+    # Cada código vale una vez: el del alta ya no abre, el siguiente sí.
+    assert sesion.post("/auth/totp/verify", json={"code": primero}).status_code == 401
+    esperar_al_siguiente_codigo(monkeypatch)
     assert sesion.post("/auth/totp/verify", json={"code": codigo_totp(uri)}).status_code == 200
     assert sesion.get("/me/keys").status_code == 200
 
@@ -70,6 +81,7 @@ def test_cu25_verificacion_en_dos_pasos_activar_entrar_y_quitar(client, api_db):
     assert sesion.delete("/auth/totp").status_code == 422
     assert sesion.delete("/auth/totp", json={"code": "000000"}).status_code in (400, 429)
     assert sesion.get("/auth/me").json()["mfa_required"] is True
+    esperar_al_siguiente_codigo(monkeypatch)
     quitada = sesion.delete("/auth/totp", json={"code": codigo_totp(uri)})
     assert quitada.status_code == 200, quitada.text
 

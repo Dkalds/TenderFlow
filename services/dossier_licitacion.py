@@ -14,7 +14,6 @@ el checklist la vuelve a comprobar con ``alcance_resuelto``.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from decimal import Decimal
 
 from db.repositories.licitaciones import LicitacionRepository
 from observability.logging import get_logger
@@ -22,18 +21,13 @@ from services.competitive.competencia_esperada import bloque_ficha, competencia_
 from services.competitive.historial_propio import HistorialPropio, ResumenPropio, historial_propio
 from services.ficha_pdf import BloqueFicha, FichaOportunidad, construir_pdf
 from services.go_no_go import GoNoGoChecklist, checklist_de_licitacion
+from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
 
 _lic_repo = LicitacionRepository()
 
 _VEREDICTO = {"cumple": "Cumple", "no_cumple": "No cumple", "desconocido": "Sin dato"}
-
-
-def _euros(valor: object) -> str:
-    if isinstance(valor, int | float | Decimal):
-        return f"{float(valor):,.2f} €"
-    return "—"
 
 
 def _texto(valor: object, vacio: str = "—") -> str:
@@ -43,9 +37,12 @@ def _texto(valor: object, vacio: str = "—") -> str:
 def _bloque_expediente(fila: Mapping[str, object]) -> BloqueFicha:
     base = fila.get("importe_base_sin_iva")
     importe = (
-        ("Presupuesto base sin IVA", _euros(base))
+        ("Presupuesto base sin IVA", formatear_euros(base, decimales=2))
         if base is not None
-        else ("Importe publicado (base desconocida)", _euros(fila.get("importe")))
+        else (
+            "Importe publicado (base desconocida)",
+            formatear_euros(fila.get("importe"), decimales=2),
+        )
     )
     return BloqueFicha(
         titulo="Expediente",
@@ -102,7 +99,7 @@ def _fila_resumen(etiqueta: str, resumen: ResumenPropio) -> tuple[str, str]:
     if resumen.expedientes == 0:
         return etiqueta, "Ninguna adjudicación"
     ganadas = "ganada" if resumen.expedientes == 1 else "ganadas"
-    texto = f"{resumen.expedientes} {ganadas} · {_euros(resumen.importe)}"
+    texto = f"{resumen.expedientes} {ganadas} · {formatear_euros(resumen.importe, decimales=2)}"
     if resumen.baja_mediana_pct is not None:
         texto += f" · baja mediana {resumen.baja_mediana_pct:.1f} % (n={resumen.bajas_n})"
     return etiqueta, texto

@@ -118,6 +118,53 @@ def test_un_campo_que_el_contrato_no_conoce_es_422(client, equipo, como) -> None
     assert respuesta.status_code == 422
 
 
+def test_dos_administradores_no_se_borran_los_ajustes(client, equipo, como) -> None:
+    """Cada uno manda lo suyo; lo que no viene en el cuerpo se queda como estaba."""
+    familia = _una_familia(equipo["owner"], equipo["org"])
+    OrganizationRepository().add_membership(equipo["org"], equipo["outsider"], "admin")
+    url = _url(equipo["org"])
+
+    como(equipo["owner"])
+    primero = {"tecnologias": [familia], "probabilidades_etapa": {"preparing": 70}}
+    assert client.put(url, json=primero).status_code == 200
+    como(equipo["outsider"])
+    respuesta = client.put(url, json={"objetivo_anual_eur": 450_000})
+
+    assert respuesta.status_code == 200
+    # La respuesta ya es la configuración entera, no solo lo enviado.
+    for leida in (respuesta.json(), client.get(url).json()):
+        assert leida["tecnologias"] == [familia]
+        assert leida["probabilidades_etapa"] == {"preparing": 70}
+        assert leida["objetivo_anual_eur"] == 450_000
+
+
+def test_vaciar_una_clave_es_mandarla_vacia(client, equipo, como) -> None:
+    familia = _una_familia(equipo["owner"], equipo["org"])
+    url = _url(equipo["org"])
+    como(equipo["owner"])
+    client.put(url, json={"tecnologias": [familia], "cpvs": ["72"], "objetivo_anual_eur": 1000})
+
+    client.put(url, json={"tecnologias": [], "objetivo_anual_eur": None})
+
+    leida = client.get(url).json()
+    assert (leida["tecnologias"], leida["objetivo_anual_eur"]) == ([], None)
+    assert leida["cpvs"] == ["72"]
+
+
+def test_un_extremo_del_rango_se_compara_con_el_otro_guardado(client, equipo, como) -> None:
+    """Un rango al revés guardado haría ilegible la configuración entera."""
+    url = _url(equipo["org"])
+    como(equipo["owner"])
+    client.put(url, json={"importe_max": 100_000, "cpvs": ["72"]})
+
+    respuesta = client.put(url, json={"importe_min": 500_000})
+
+    assert respuesta.status_code == 422
+    assert "importe_max" in respuesta.json()["detail"]
+    leida = client.get(url).json()
+    assert (leida["importe_min"], leida["importe_max"], leida["cpvs"]) == (None, 100_000, ["72"])
+
+
 def test_el_owner_la_cambia_y_queda_en_la_auditoria(client, equipo, como) -> None:
     familia = _una_familia(equipo["owner"], equipo["org"])
     como(equipo["owner"])

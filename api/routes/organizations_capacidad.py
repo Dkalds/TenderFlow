@@ -30,7 +30,7 @@ para los casos en que el id no viaja en la query.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -51,6 +51,7 @@ from services.normalization import clasificar_nif, normalize_nif
 from services.organizations import OrganizationAccessError
 from services.referencias_sugeridas import referencias_sugeridas
 from shared.audit_events import ORG_CAPABILITIES_UPDATED, ORG_NIFS_UPDATED
+from shared.dates import hoy_peninsular
 from shared.dto import (
     OrganizationCapabilities,
     OrganizationCapabilitiesOut,
@@ -171,13 +172,13 @@ def _capabilities_out(
     respuesta se nombra una vez.
     """
     capabilities = OrganizationCapabilities.model_validate(perfil)
-    hoy = datetime.now(UTC).date()
+    hoy = hoy_peninsular()
     return OrganizationCapabilitiesOut(
         organization_id=organization_id,
         updated_at=updated_at,
         campos_incompletos=_campos_incompletos(capabilities),
-        # El mismo juicio que los avisos de caducidad, con la fecha de hoy en
-        # UTC como el paso del cierre: la pestaña y el aviso no discrepan.
+        # El mismo juicio y el mismo día que los avisos de caducidad y el
+        # go/no-go: la pestaña y el aviso no discrepan.
         vigencias=vigencias(capabilities.certificaciones, hoy),
         referencias_sugeridas=referencias_sugeridas(organization_id, capabilities.referencias, hoy),
         certificaciones=capabilities.certificaciones,

@@ -190,6 +190,8 @@ def _cuerpos_de_webhook(
             }
         ],
     )
+    monkeypatch.setattr(event_dispatch, "entregas_registradas", lambda *_: set())
+    monkeypatch.setattr(event_dispatch, "registrar_entrega", lambda *_: None)
     monkeypatch.setattr(
         "db.webhooks.entregar_firmado",
         lambda **kw: cuerpos.append(json.loads(kw["body"])) or True,

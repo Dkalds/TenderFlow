@@ -406,9 +406,17 @@ Esa regla ([RFC](rfc/2026-12-26-rfc-conceder-acceso-automatico.md),
 `services/concesion_automatica.py`) concede sola la dirección —nunca el dominio—
 de una solicitud corporativa cuyo dominio recibe correo, con topes de 24 horas y
 sin deshacer una decisión humana en contra. No amplía quién entra más allá de
-quien controla ese buzón, y la contraseña que se escriba en el alta de una cuenta
-así se descarta: se elige desde un enlace que llega a él. Se apaga con
+quien controla ese buzón, porque la contraseña se elige al abrir el enlace que
+llega a él. Se apaga con
 `ACCESO_AUTO_CONCEDER=false`.
+
+Una clave de API personal se rige por la misma regla que el login, en cada
+petición: si su titular no es administrador, no está en la lista estática ni
+tiene una concesión viva, la respuesta es 401
+(`services/access_grants.py::titular_con_acceso`). La clave de una organización
+no depende de quien la creó ([ADR-030](adr/ADR-030-identidad-user-id-y-oidc.md)
+§D). Las sesiones abiertas no se vuelven a comprobar: siguen hasta caducar o
+hasta que se desactive la cuenta.
 
 Dos reglas acotan qué se compara y qué se concede. Una dirección tiene que
 tener exactamente un `@` con algo a cada lado (`oauth_email_parts`, en
@@ -441,6 +449,12 @@ alta abandonada no deja la cuenta sin forma de activarlo. `POST
 códigos de recuperación, que solo se guardan como hash Argon2 y no se pueden
 volver a ver.
 
+Cada código TOTP vale una sola vez (RFC 6238 §5.2), también en el
+consentimiento del MCP. `totp_secrets.last_counter` guarda el período del último
+aceptado y `db/totp.py::use_totp_code` solo acepta uno posterior, con un `UPDATE`
+condicionado: de dos peticiones simultáneas con el mismo código pasa una. Se
+siguen tolerando 30 segundos de desfase del reloj en cada sentido.
+
 Quitarlo (`DELETE /auth/totp`) pide un código vigente o uno de recuperación,
 que queda gastado, aunque la sesión ya haya pasado el segundo factor: sin él,
 cualquiera delante de un navegador abierto podía desactivarlo sin el móvil. Los
@@ -449,6 +463,17 @@ fallos cuentan contra el mismo límite de intentos que el login.
 El 403 de una acción sensible con la sesión antigua lleva el tipo propio
 `…/errors/reauthentication-required` (`api/errors.py`): tiene arreglo —volver a
 entrar— y la consola lo ofrece, en vez de confundirlo con un 403 de permiso.
+
+### Activación del alta con contraseña
+
+La contraseña del formulario de alta nunca abre la cuenta: cualquiera puede
+rellenarlo con el correo de otro, y quien recibe dos enlaces no distingue cuál
+pidió. La que vale se elige con el enlace en la mano, en `POST
+/auth/verify-email`, que en una sola transacción gasta el token, fija la
+contraseña y marca el correo verificado
+(`db/email_verification.py::consume_verification_token`). El orden es el del
+reset: política, token vigente y solo entonces argon2, y un rechazo no gasta el
+enlace. Un token pendiente deja de valer si la cuenta se verifica por otro camino.
 
 ### Recuperación de contraseña local
 

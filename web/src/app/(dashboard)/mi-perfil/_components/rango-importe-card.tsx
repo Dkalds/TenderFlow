@@ -12,6 +12,7 @@
 import { Panel, PanelTitle } from "@/components/console/panel";
 import { AYUDA_CAMPO, Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { importeDeTexto } from "@/lib/forms/valores";
 import { formatCurrency } from "@/lib/utils";
 
 export function RangoImporteCard({
@@ -27,6 +28,8 @@ export function RangoImporteCard({
   onImporteMaxChange: (value: string) => void;
   errores?: { importe_min?: string; importe_max?: string };
 }) {
+  const minimo = importeDeTexto(importeMin);
+  const maximo = importeDeTexto(importeMax);
   return (
     <Panel>
       <PanelTitle title="Rango de importe ejecutable" />
@@ -38,31 +41,25 @@ export function RangoImporteCard({
           <Field label="Mínimo (€)" htmlFor="mp-importe-min" error={errores.importe_min}>
             <Input
               id="mp-importe-min"
-              type="number"
-              min={0}
+              inputMode="decimal"
               placeholder="Sin mínimo"
               value={importeMin}
               onChange={(e) => onImporteMinChange(e.target.value)}
             />
           </Field>
-          {importeMin !== "" && !isNaN(Number(importeMin)) && (
-            <p className={AYUDA_CAMPO}>{formatCurrency(Number(importeMin))}</p>
-          )}
+          {minimo != null && <p className={AYUDA_CAMPO}>{formatCurrency(minimo)}</p>}
         </div>
         <div className="space-y-1.5">
           <Field label="Máximo (€)" htmlFor="mp-importe-max" error={errores.importe_max}>
             <Input
               id="mp-importe-max"
-              type="number"
-              min={0}
+              inputMode="decimal"
               placeholder="Sin máximo"
               value={importeMax}
               onChange={(e) => onImporteMaxChange(e.target.value)}
             />
           </Field>
-          {importeMax !== "" && !isNaN(Number(importeMax)) && (
-            <p className={AYUDA_CAMPO}>{formatCurrency(Number(importeMax))}</p>
-          )}
+          {maximo != null && <p className={AYUDA_CAMPO}>{formatCurrency(maximo)}</p>}
         </div>
       </div>
     </Panel>

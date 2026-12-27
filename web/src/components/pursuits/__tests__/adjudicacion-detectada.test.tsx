@@ -59,6 +59,7 @@ const base: Pursuit = {
       },
     ],
     importe_total: 120000,
+    importe_sugerido: 120000,
     n_ofertas: 3,
     cierre_pendiente: true,
   },
@@ -154,6 +155,46 @@ describe("AdjudicacionDetectada", () => {
       awarded_amount_eur: 120000,
       expected_version: 4,
     });
+  });
+
+  describe("con varias adjudicaciones", () => {
+    const conLotes = (importe_sugerido: number | null, extra: Partial<Pursuit> = {}) => {
+      const [una] = base.adjudicacion!.adjudicatarios!;
+      return {
+        ...base,
+        ...extra,
+        adjudicacion: {
+          ...base.adjudicacion!,
+          adjudicatarios: [
+            { ...una, importe_adjudicado: 90000 },
+            { ...una, nombre: "Nosotros SL", importe_adjudicado: 490000 },
+          ],
+          importe_total: 580000,
+          importe_sugerido,
+        },
+      } as Pursuit;
+    };
+
+    it("cierra con lo que ganamos nosotros, no con la suma de los lotes", () => {
+      render(<AdjudicacionDetectada pursuit={conLotes(490000)} />);
+      expect(screen.getByText(/Importe adjudicado si la ganaste/)).toHaveTextContent(/490\.000/);
+      fireEvent.click(screen.getByRole("button", { name: /Cerrar como ganada/ }));
+
+      expect(mutateAsync.mock.calls[0][0]).toMatchObject({ outcome: "won", awarded_amount_eur: 490000 });
+    });
+
+    it("sin saber cuál es la nuestra no manda importe, y lo dice antes de cerrar", () => {
+      render(<AdjudicacionDetectada pursuit={conLotes(null)} />);
+      expect(screen.getByText(/anota tú el importe adjudicado/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Cerrar como ganada/ }));
+
+      expect(mutateAsync.mock.calls[0][0]).toMatchObject({ outcome: "won", awarded_amount_eur: null });
+    });
+  });
+
+  it("si se persigue un lote, dice que se adjudicó el lote", () => {
+    render(<AdjudicacionDetectada pursuit={{ ...base, lote_numero: "2" } as Pursuit} />);
+    expect(screen.getByText("Este lote ya se adjudicó")).toBeInTheDocument();
   });
 
   it("cierra con la fecha publicada de la adjudicación, y se puede corregir", () => {

@@ -65,6 +65,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
+from shared.numeric import formatear_euros
+
 _RAIZ = Path(__file__).resolve().parent.parent
 _GOLDEN_POR_DEFECTO = _RAIZ / "tests" / "fixtures" / "golden_set.jsonl"
 
@@ -139,11 +141,9 @@ def _resumen(texto: str, ancho: int = 300) -> str:
 def _pintar(fila: dict[str, Any], indice: int, total: int) -> None:
     """Enseña lo que ve quien lee el anuncio. Ni ``keyword_match`` ni la nota
     del muestreo (estrato, ``ml_proba``): anclarían la respuesta."""
-    importe = fila.get("importe")
-    importe_txt = f"{importe:,.0f} €".replace(",", ".") if isinstance(importe, int | float) else "—"
     print("\n" + "─" * 78)
     print(f"[{indice}/{total}]  {fila.get('id') or ''}")
-    print(f"CPV {fila.get('cpv') or '—'}   {importe_txt}")
+    print(f"CPV {fila.get('cpv') or '—'}   {formatear_euros(fila.get('importe'))}")
     print(f"Órgano: {_resumen(str(fila.get('organo') or '—'), 120)}")
     print("─" * 78)
     print(_resumen(str(fila.get("titulo") or ""), 400))

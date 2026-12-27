@@ -218,9 +218,11 @@ def test_matches_since_ignora_la_caja(db, keyword):
 
 def test_matches_since_respeta_el_corte_temporal_con_caja_cruzada(db):
     _seed_licitaciones()
-    # Todo el seed es de 2026-01-01: un corte posterior no devuelve nada aunque
-    # la keyword case en minúsculas.
-    assert matches_since(WatchlistRule(keyword="sap"), "2026-01-02") == []
+    # El corte es por cuándo entró en la base, y todo el seed entra hoy: uno
+    # posterior no devuelve nada aunque la keyword case en minúsculas. Hasta
+    # 2026-12 se medía con la fecha de publicación (2026-01-01), que dejaba sin
+    # avisar lo que llega tarde y sigue en plazo.
+    assert matches_since(WatchlistRule(keyword="sap"), "2999-01-01") == []
 
 
 def test_matches_since_incluye_el_dia_del_corte(db):

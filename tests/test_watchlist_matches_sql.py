@@ -47,9 +47,13 @@ def test_los_placeholders_cuadran_con_los_parametros(regla, desde, user_id):
 
 def test_el_corte_temporal_es_inclusivo():
     sql, _ = _compilar(WatchlistRule(), "2026-08-01", None)
+    # Por cuándo entró en la base, y además en plazo o recién publicada.
+    assert "COALESCE(licitaciones.primera_extraccion, licitaciones.fecha_extraccion) >= " in sql
+    assert "fecha_limite >= " in sql
     assert "fecha_publicacion >= " in sql
-    # Y no hay ningún `>` suelto sobre esa columna que lo contradiga.
+    # Y no hay ningún `>` suelto sobre esas columnas que lo contradiga.
     assert "fecha_publicacion > " not in sql
+    assert "extraccion) > " not in sql
 
 
 def test_sin_fecha_no_hay_corte_temporal():
@@ -81,7 +85,28 @@ def test_sin_user_id_no_hay_anti_join():
 
 
 def test_el_orden_y_el_tope_siguen_puestos():
-    # Si se perdiera el ORDER BY, el `LIMIT` recortaría un conjunto arbitrario.
+    # Si se perdiera el ORDER BY, el `LIMIT` recortaría un conjunto arbitrario y
+    # el cursor de la página siguiente se saltaría filas. Va por la clave: por
+    # `fecha_publicacion`, como antes, los empates no tienen orden y no se puede
+    # paginar.
     sql, _ = _compilar(WatchlistRule(), None, None)
-    assert "ORDER BY licitaciones.fecha_publicacion DESC" in sql
+    assert "ORDER BY licitaciones.id_externo" in sql
     assert "LIMIT" in sql
+
+
+def test_la_pagina_siguiente_empieza_despues_del_ultimo():
+    sql, params = compile_query(
+        _stmt_matches([], _MATCH_COLS, desde=None, limit=50, user_id=None, despues_de="L7")
+    )
+    assert "licitaciones.id_externo > " in sql
+    assert params == ["L7", 50]
+
+
+def test_con_las_sombras_encendidas_el_corte_se_compara_como_instante(monkeypatch):
+    from config import settings
+
+    monkeypatch.setattr(settings, "FECHAS_TS_LECTURA", True)
+    sql, params = _compilar(WatchlistRule(), "2026-08-01", None)
+    assert "primera_extraccion_ts" in sql
+    assert "(%s)::timestamptz" in sql
+    assert sql.count("%s") == len(params)

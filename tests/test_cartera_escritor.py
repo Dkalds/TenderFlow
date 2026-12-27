@@ -16,6 +16,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+# Se importa aquí para que no se cargue por primera vez con ``alcance_resuelto``
+# doblado: se quedaría con el doble para el resto de la suite.
+import services.pursuit_comments  # noqa: F401
 from services import cartera
 from services.cartera import (
     EVENTO_CARTERA_VENCE,

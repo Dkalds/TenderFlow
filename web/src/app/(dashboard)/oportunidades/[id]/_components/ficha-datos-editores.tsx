@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useOrganizationMembers } from "@/hooks/use-organization";
 import { useUpdatePursuit, type Pursuit, type UpdatePursuitInput } from "@/hooks/use-pursuits";
-import { numeroDeTexto } from "@/lib/forms/valores";
+import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
 import { formatCompactCurrency } from "@/lib/utils";
 
 /**
@@ -40,7 +40,7 @@ function useGuardarDato(pursuit: Pursuit, onCerrar: () => void, fallo: string) {
 }
 
 export function EditorOferta({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar: () => void }) {
-  const [texto, setTexto] = React.useState(pursuit.offer_price_eur?.toString() ?? "");
+  const [texto, setTexto] = React.useState(textoDeImporte(pursuit.offer_price_eur));
   const [error, setError] = React.useState<string | null>(null);
   const { guardar, guardando } = useGuardarDato(pursuit, onCerrar, "No se pudo guardar la oferta prevista");
   const entrada = React.useRef<HTMLInputElement>(null);
@@ -51,10 +51,10 @@ export function EditorOferta({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar
 
   const enviar = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const importe = numeroDeTexto(texto);
+    const importe = importeDeTexto(texto);
     // La misma regla que el formulario completo (`importeOpcional`): vacío
     // borra el dato; si hay algo, una cifra no negativa.
-    if (texto.trim() && (importe == null || importe < 0)) {
+    if (texto.trim() && importe == null) {
       setError("Escribe un importe en euros: solo cifras, sin signo negativo.");
       return;
     }

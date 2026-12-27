@@ -7,11 +7,13 @@ para buscar licitaciones y gestionar ``pending_digests``.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from db.repositories.watchlist import WatchlistRepository
 from observability.logging import get_logger
 from shared.dates import instante_utc
+from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
 
@@ -77,6 +79,22 @@ def load_pending_digests(frequency: str) -> list[dict[str, Any]]:
 def mark_digests_sent(digest_ids: list[int]) -> None:
     """Marca los digests como enviados."""
     _repo.mark_digests_sent(digest_ids)
+
+
+#: Cuánto se reintenta un resumen que no sale antes de darlo por perdido: un
+#: buzón imposible, o un entorno sin correo, no puede acumular filas para siempre.
+PLAZO_REINTENTO_DIGEST = timedelta(days=3)
+
+
+def reencolar_digests(digest_ids: list[int], *, user_keys: list[str]) -> int:
+    """Deja un resumen fallido para la pasada siguiente; devuelve las filas dadas por perdidas."""
+    ahora = datetime.now(UTC)
+    return _repo.reencolar_digests(
+        digest_ids,
+        user_keys=user_keys,
+        ahora=ahora.isoformat(),
+        perdidos_desde=(ahora - PLAZO_REINTENTO_DIGEST).isoformat(),
+    )
 
 
 #: Tope de reglas que se cruzan por petición del feed.
@@ -175,7 +193,7 @@ def generate_atom_feed(
         url = html.escape(str(lic.get("url") or ""))
         org = html.escape(str(lic.get("organo_contratacion") or ""))
         importe = lic.get("importe")
-        importe_str = f"{float(importe):,.0f} €" if importe else "—"
+        importe_str = formatear_euros(importe) if importe else "—"
         parts += [
             "  <entry>",
             f"    <id>urn:licitacion:{fid}</id>",

@@ -130,8 +130,7 @@ async def confirm_password_reset(
 def _activar_invitaciones_de(user_id: int) -> None:
     """Activa las invitaciones pendientes: abrir el enlace demuestra el buzón.
 
-    Para quien entra por la regla automática es el único paso que lo demuestra
-    (RFC 2026-12-26). **Nunca lanza**: la contraseña ya cambió y el enlace está
+    Un alta sin activar también puede salir por aquí. **Nunca lanza**: la contraseña ya cambió y el enlace está
     gastado, así que un error aquí diría que falló algo que sí se hizo.
     """
     try:

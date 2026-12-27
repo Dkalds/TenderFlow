@@ -117,7 +117,8 @@ retirar las defensas del código actual antes de que se reescriba.
   no se revierte.
 - Parquet sigue siendo el snapshot offline canónico (RFC-086), sin cambios —
   y sigue siendo un mecanismo completamente distinto del camino de lectura
-  en vivo que trata este ADR.
+  en vivo que trata este ADR. *(Retirado el 2026-12-27: ver el addendum de
+  [ADR-026](ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md).)*
 - La negativa aceptada de ADR-017 sobre `kpi_snapshots` computando de más
   para un consumidor que solo lee `MAX(computed_at)` sigue aceptada — no
   depende de la distinción SQL/pandas de este ADR. *(Resuelta el 2026-12-26: las

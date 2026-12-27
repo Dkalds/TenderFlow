@@ -261,8 +261,13 @@ class CarteraRepository:
                 "       l.fecha_fin, l.fecha_inicio, l.duracion_valor, l.duracion_unidad, "
                 "       (SELECT MIN(a.fecha_adjudicacion) FROM adjudicaciones a "
                 "         WHERE a.licitacion_id = p.licitacion_id) AS fecha_adjudicacion, "
-                "       (SELECT SUM(a.importe_adjudicado) FROM adjudicaciones a "
-                "         WHERE a.licitacion_id = p.licitacion_id) AS importe_adjudicaciones, "
+                # Solo si hay una adjudicación: con varias no se sabe cuál es la
+                # propia. DISTINCT porque una UTE deja una fila por miembro.
+                "       (SELECT CASE WHEN COUNT(*) = 1 THEN MAX(x.importe_adjudicado) END "
+                "          FROM (SELECT DISTINCT a.lote_id, a.importe_adjudicado "
+                "                  FROM adjudicaciones a "
+                "                 WHERE a.licitacion_id = p.licitacion_id) x) "
+                "         AS importe_adjudicaciones, "
                 "       (SELECT COUNT(*) FROM contrato_eventos e "
                 "         WHERE e.licitacion_id = p.licitacion_id AND e.tipo = 'prorroga') "
                 "         AS prorrogas, "

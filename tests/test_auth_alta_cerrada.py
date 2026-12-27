@@ -74,6 +74,10 @@ def _alta(client, email: str, password: str = _PASSWORD):
     return client.post(_REGISTER, json={"email": email, "password": password})
 
 
+def _verificar(client, token: str, password: str = _PASSWORD):
+    return client.post(_VERIFY, json={"token": token, "password": password})
+
+
 def _usuario(email: str) -> dict[str, Any] | None:
     from db.users import get_users_by_email_ci
 
@@ -121,7 +125,7 @@ def test_concesion_por_dominio_vale_para_cualquier_direccion_del_dominio(client,
 
     assert resp.status_code == 202, resp.text
     token = buzon.ultimo_token("/verificar-correo")
-    assert client.post(_VERIFY, json={"token": token}).status_code == 200
+    assert _verificar(client, token).status_code == 200
 
 
 def test_la_respuesta_del_alta_no_distingue_si_la_cuenta_existia(client, buzon):
@@ -148,7 +152,7 @@ def test_verificar_abre_sesion_activa_invitaciones_y_gasta_el_enlace(client, buz
     token = buzon.ultimo_token("/verificar-correo")
 
     with patch("api.routes.auth.registro._activar_invitaciones") as activar:
-        resp = client.post(_VERIFY, json={"token": token})
+        resp = _verificar(client, token)
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["email"] == "ana@empresa.example"
@@ -157,7 +161,7 @@ def test_verificar_abre_sesion_activa_invitaciones_y_gasta_el_enlace(client, buz
     user = _usuario("ana@empresa.example")
     assert user is not None and user["email_verified_at"] is not None
 
-    segunda = client.post(_VERIFY, json={"token": token})
+    segunda = _verificar(client, token)
     assert segunda.status_code == 400
 
 
@@ -169,23 +173,81 @@ def test_verificar_con_la_concesion_revocada_da_403_sin_gastar_el_enlace(client,
     token = buzon.ultimo_token("/verificar-correo")
     revoke_access(grant_id)
 
-    resp = client.post(_VERIFY, json={"token": token})
+    resp = _verificar(client, token)
 
     assert resp.status_code == 403
     assert resp.json()["detail"] == "access_not_granted"
     assert client.get(_ME).status_code == 401
     # Al volver a conceder, el mismo enlace sigue sirviendo.
     _conceder("email", "ana@empresa.example")
-    assert client.post(_VERIFY, json={"token": token}).status_code == 200
+    assert _verificar(client, token).status_code == 200
 
 
 def test_un_token_inventado_da_400(client, buzon):
-    resp = client.post(_VERIFY, json={"token": "x" * 43})
+    # Sin argon2: un token inventado no debe costar 64 MiB.
+    with patch("api.routes.auth.registro.hash_password") as hashear:
+        resp = _verificar(client, "x" * 43)
     assert resp.status_code == 400
+    hashear.assert_not_called()
 
 
-def test_la_segunda_alta_sin_verificar_reemplaza_contrasena_y_enlace(client, buzon):
-    """Quien se dio de alta primero con un correo ajeno no conserva nada."""
+@pytest.mark.parametrize("primero", ["ana", "tercero"])
+def test_la_contrasena_del_alta_nunca_abre_la_cuenta(client, buzon, primero):
+    """El ataque entero: un tercero se da de alta con el correo concedido de Ana.
+
+    Da igual quién llegara antes. A Ana le llegan los dos correos, legítimos e
+    iguales, y pulsar el que vale le abría la cuenta con la contraseña del
+    tercero. La que cuenta es la que escribe quien tiene el enlace.
+    """
+    correo = "ana@empresa.example"
+    de_ana, del_tercero = _PASSWORD, _OTRA
+    _conceder("domain", "empresa.example")
+    for clave in (de_ana, del_tercero) if primero == "ana" else (del_tercero, de_ana):
+        assert _alta(client, correo, clave).status_code == 202
+
+    elegida = "LaQueEligeAna2026"  # pragma: allowlist secret # gitleaks:allow
+    resp = _verificar(client, buzon.ultimo_token("/verificar-correo"), elegida)
+    assert resp.status_code == 200, resp.text
+
+    client.cookies.clear()
+    for clave in (de_ana, del_tercero):
+        login = client.post(_LOGIN, json={"email": correo, "password": clave})
+        assert login.status_code == 401
+    login = client.post(_LOGIN, json={"email": correo, "password": elegida})
+    assert login.status_code == 200, login.text
+
+
+def test_una_contrasena_fuera_de_politica_no_gasta_el_enlace(client, buzon):
+    _conceder("email", "ana@empresa.example")
+    _alta(client, "ana@empresa.example")
+    token = buzon.ultimo_token("/verificar-correo")
+
+    resp = _verificar(client, token, "corta")
+
+    # 422 y no 400: la web tiene que distinguirla de un enlace caducado.
+    assert resp.status_code == 422, resp.text
+    assert "contraseña" in resp.json()["detail"]
+    assert client.get(_ME).status_code == 401
+    assert _verificar(client, token).status_code == 200
+
+
+def test_el_enlace_de_activacion_no_cambia_la_contrasena_de_una_cuenta_ya_verificada(client, buzon):
+    """Verificada por otro camino, el enlace del alta no puede valer de reset de 24 h."""
+    from db.users import get_or_create_oauth_user
+
+    _conceder("email", "ana@empresa.example")
+    _alta(client, "ana@empresa.example")
+    token = buzon.ultimo_token("/verificar-correo")
+    get_or_create_oauth_user(
+        email="ana@empresa.example", oauth_provider="google", oauth_sub="sub-ana"
+    )
+
+    assert _verificar(client, token).status_code == 400
+    user = _usuario("ana@empresa.example")
+    assert user is not None and user["password_hash"] is None
+
+
+def test_la_segunda_alta_sin_verificar_invalida_el_enlace_anterior(client, buzon):
     _conceder("email", "ana@empresa.example")
     _alta(client, "ana@empresa.example", _PASSWORD)
     token_viejo = buzon.ultimo_token("/verificar-correo")
@@ -194,13 +256,8 @@ def test_la_segunda_alta_sin_verificar_reemplaza_contrasena_y_enlace(client, buz
     token_nuevo = buzon.ultimo_token("/verificar-correo")
 
     assert token_nuevo != token_viejo
-    assert client.post(_VERIFY, json={"token": token_viejo}).status_code == 400
-    assert client.post(_VERIFY, json={"token": token_nuevo}).status_code == 200
-    client.cookies.clear()
-    viejo = client.post(_LOGIN, json={"email": "ana@empresa.example", "password": _PASSWORD})
-    nuevo = client.post(_LOGIN, json={"email": "ana@empresa.example", "password": _OTRA})
-    assert viejo.status_code == 401
-    assert nuevo.status_code == 200, nuevo.text
+    assert _verificar(client, token_viejo).status_code == 400
+    assert _verificar(client, token_nuevo).status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +307,7 @@ def test_se_entra_con_el_correo_escrito_con_mayusculas_como_en_el_alta(client, b
     """El alta cerrada guarda el correo en minúsculas; el login no puede exigirlo."""
     _conceder("email", "ana@empresa.example")
     _alta(client, "Ana@Empresa.example")
-    client.post(_VERIFY, json={"token": buzon.ultimo_token("/verificar-correo")})
+    _verificar(client, buzon.ultimo_token("/verificar-correo"))
     client.cookies.clear()
 
     login = client.post(_LOGIN, json={"email": "Ana@Empresa.example", "password": _PASSWORD})

@@ -23,7 +23,7 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { perfilKeys, radarKeys } from "@/lib/query-keys";
 import { organizacionResuelta, useActiveOrganizationId } from "@/hooks/use-organization";
 import { perfilFormulario } from "@/lib/forms/esquemas";
-import { numeroDeTexto } from "@/lib/forms/valores";
+import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
 import {
   DEFAULT_WEIGHTS,
   PENALIZACIONES,
@@ -57,8 +57,8 @@ function valoresDe(data: UserProfile): PerfilValores {
     weights: hydrateWeights(data.weights),
     afinidad_keywords: data.afinidad_keywords ?? [],
     cpvs: data.cpvs ?? [],
-    importe_min: data.importe_min != null ? String(data.importe_min) : "",
-    importe_max: data.importe_max != null ? String(data.importe_max) : "",
+    importe_min: textoDeImporte(data.importe_min),
+    importe_max: textoDeImporte(data.importe_max),
     // Un perfil heredado es de otra persona: guardar crea uno propio, y ese
     // nace privado. Con el `organization` del heredado, quien solo quería
     // retocar sus pesos acababa compartiendo un segundo perfil con el equipo.
@@ -77,8 +77,8 @@ export function cuerpoDePerfil(v: PerfilValores, organizationId: number | null |
     weights: sumWeights(v.weights) === 100 && !sonPesosGlobales(v.weights) ? v.weights : null,
     afinidad_keywords: v.afinidad_keywords.length > 0 ? v.afinidad_keywords : null,
     cpvs: v.cpvs.length > 0 ? v.cpvs : null,
-    importe_min: numeroDeTexto(v.importe_min),
-    importe_max: numeroDeTexto(v.importe_max),
+    importe_min: importeDeTexto(v.importe_min),
+    importe_max: importeDeTexto(v.importe_max),
     organization_id: organizationId ?? null,
     visibility: v.visibility,
   };

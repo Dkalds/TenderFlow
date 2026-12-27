@@ -452,6 +452,7 @@ def test_publicacion_nueva_de_una_cuenta_avisa_a_los_miembros_de_cada_organizaci
 ) -> None:
     repo = _CuentasRepo([_publicacion(1, "A"), _publicacion(1, "B"), _publicacion(2, "A")])
     monkeypatch.setattr(avisos_outbox, "_cuentas", repo)
+    monkeypatch.setattr(avisos_outbox, "eventos_de_agregados", lambda *_a: {})
     _cursores(
         monkeypatch,
         {avisos_outbox.CURSOR_CUENTAS: {"last_seen_updated": "2026-09-18T00:00:00+00:00"}},
@@ -485,7 +486,7 @@ def test_vencimiento_mira_la_franja_del_borde_de_los_seis_meses(
         ]
     )
     monkeypatch.setattr(avisos_outbox, "_cuentas", repo)
-    monkeypatch.setattr(avisos_outbox, "get_events", lambda *_a, **_k: [])
+    monkeypatch.setattr(avisos_outbox, "eventos_de_agregados", lambda *_a: {})
 
     assert avisos_outbox.emitir_vencimientos_de_cuentas() == 1
 
@@ -512,8 +513,8 @@ def test_vencimiento_ya_avisado_con_la_misma_fecha_no_se_repite(
     monkeypatch.setattr(avisos_outbox, "_cuentas", _CuentasRepo(vencimientos=[fila]))
     monkeypatch.setattr(
         avisos_outbox,
-        "get_events",
-        lambda *_a, **_k: [{"payload": {"fecha_fin": "2027-03-20"}}],
+        "eventos_de_agregados",
+        lambda *_a: {"101:C-1": [{"payload": {"fecha_fin": "2027-03-20"}}]},
     )
 
     assert avisos_outbox.emitir_vencimientos_de_cuentas() == 0
@@ -533,8 +534,8 @@ def test_una_prorroga_vuelve_a_avisar(
     monkeypatch.setattr(avisos_outbox, "_cuentas", _CuentasRepo(vencimientos=[fila]))
     monkeypatch.setattr(
         avisos_outbox,
-        "get_events",
-        lambda *_a, **_k: [{"payload": {"fecha_fin": "2027-03-20"}}],
+        "eventos_de_agregados",
+        lambda *_a: {"101:C-1": [{"payload": {"fecha_fin": "2027-03-20"}}]},
     )
 
     assert avisos_outbox.emitir_vencimientos_de_cuentas() == 1

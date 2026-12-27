@@ -15,18 +15,11 @@ carga del resto de handlers. ``run_cpu`` hace lo propio con la analítica
 pandas (``API_CPU_BOUND_TOKENS``): sin ese carril, un puñado de peticiones a
 ``/analytics/competitors`` satura el pool general y tumba la API entera —
 que es el incidente que en 2026-08 llevó a fijar el límite global en 4.
-
-OTEL instrumentation
---------------------
-Si OpenTelemetry está configurado, ``run_db`` crea un span ``db.query`` con
-el nombre de la función como atributo. Overhead nulo si OTEL no está
-configurado (NoOp tracer).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import AbstractContextManager, nullcontext
 from typing import ParamSpec, TypeVar
 
 from anyio import CapacityLimiter, fail_after, to_thread
@@ -58,31 +51,6 @@ __all__ = [
 _PROBE_LIMITER: CapacityLimiter | None = None
 
 
-def _span(name: str, attributes: dict[str, str]) -> AbstractContextManager[object]:
-    """Context manager del span OTEL, o ``nullcontext`` si el tracer falla.
-
-    El try/except cubre **solo** la obtención del tracer. Hasta 2026-08
-    envolvía también el ``await`` de la función de trabajo, así que cualquier
-    excepción de ``fn`` caía en el ``except`` y la ejecutaba por segunda vez:
-    en las rutas de escritura eso era un efecto lateral duplicado, y el
-    traceback que llegaba al handler era el del segundo intento.
-    """
-    try:
-        from observability.tracing import get_tracer
-
-        span: AbstractContextManager[object] = get_tracer("api.concurrency").start_as_current_span(
-            name, attributes=attributes
-        )
-    except Exception:
-        return nullcontext()
-    return span
-
-
-def _fn_name(fn: Callable[..., object]) -> str:
-    name: str = getattr(fn, "__name__", repr(fn))
-    return name
-
-
 def _get_probe_limiter() -> CapacityLimiter:
     """Lazy singleton del CapacityLimiter para sondeos de salud."""
     global _PROBE_LIMITER
@@ -94,16 +62,14 @@ def _get_probe_limiter() -> CapacityLimiter:
 async def run_db(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta ``fn(*args, **kwargs)`` en el threadpool general de anyio.
 
-    Crea un span OTEL ``db.query`` con el nombre de la función si OTEL
-    está configurado; no-op si no lo está. ``fn`` se ejecuta exactamente una
-    vez: si lanza, la excepción se propaga sin reintento.
+    ``fn`` se ejecuta exactamente una vez: si lanza, la excepción se propaga
+    sin reintento.
 
     Uso::
 
         items, total = await run_db(repo.list_paginated, filtros, limit=limit)
     """
-    with _span("db.query", {"db.function": _fn_name(fn)}):
-        return await to_thread.run_sync(lambda: fn(*args, **kwargs))
+    return await to_thread.run_sync(lambda: fn(*args, **kwargs))
 
 
 async def run_probe(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
@@ -132,17 +98,15 @@ async def run_io(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ejecuta I/O de red **síncrona** (SMTP, HTTP saliente) en el threadpool.
 
     Mismo mecanismo que ``run_db`` y misma razón —no bloquear el event loop—
-    pero con su propio span: etiquetar un envío de correo como ``db.query``
-    ensucia las trazas justo donde se investiga una latencia, y un día alguien
-    buscará por qué una "query" tarda quince segundos y encontrará un SMTP.
+    pero con su propio nombre, para que en el handler se lea que lo que espera
+    es la red y no una consulta.
 
     Sin bulkhead propio a propósito: hoy el único uso es un correo puntual
     disparado a mano por un administrador, no un camino de tráfico. Si aparece
     I/O de red en un endpoint caliente, merecerá su ``CapacityLimiter`` como
     lo tienen ``run_ml`` y ``run_cpu``.
     """
-    with _span("io.task", {"io.function": _fn_name(fn)}):
-        return await to_thread.run_sync(lambda: fn(*args, **kwargs))
+    return await to_thread.run_sync(lambda: fn(*args, **kwargs))
 
 
 async def run_ml(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
@@ -156,8 +120,7 @@ async def run_ml(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
 
         probs = await run_ml(classifier.predict_proba, texts)
     """
-    with _span("ml.inference", {"ml.function": _fn_name(fn)}):
-        return await to_thread.run_sync(lambda: fn(*args, **kwargs), limiter=ml_limiter())
+    return await to_thread.run_sync(lambda: fn(*args, **kwargs), limiter=ml_limiter())
 
 
 #: Cuánto espera un login (o una recuperación) a que quede un hueco de KDF antes
@@ -188,8 +151,7 @@ async def run_kdf(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
             headers={"Retry-After": "5"},
         ) from None
     try:
-        with _span("kdf.task", {"kdf.function": _fn_name(fn)}):
-            return await to_thread.run_sync(lambda: fn(*args, **kwargs))
+        return await to_thread.run_sync(lambda: fn(*args, **kwargs))
     finally:
         limiter.release()
 
@@ -201,5 +163,4 @@ async def run_cpu(fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     y la inferencia compiten por CPU, no por conexiones, y saturar el pool
     general con ellas deja sin hilos a las lecturas baratas.
     """
-    with _span("cpu.task", {"cpu.function": _fn_name(fn)}):
-        return await to_thread.run_sync(lambda: fn(*args, **kwargs), limiter=cpu_limiter())
+    return await to_thread.run_sync(lambda: fn(*args, **kwargs), limiter=cpu_limiter())

@@ -133,8 +133,8 @@ def test_bloque_expediente_declara_la_base_del_importe():
     con_base = _bloque_expediente({"id_externo": "EXP-1", "importe_base_sin_iva": 1000})
     sin_base = _bloque_expediente({"id_externo": "EXP-1", "importe": 1210})
 
-    assert ("Presupuesto base sin IVA", "1,000.00 €") in con_base.filas
-    assert ("Importe publicado (base desconocida)", "1,210.00 €") in sin_base.filas
+    assert ("Presupuesto base sin IVA", "1.000,00 €") in con_base.filas
+    assert ("Importe publicado (base desconocida)", "1.210,00 €") in sin_base.filas
 
 
 def test_el_dossier_se_genera_como_pdf():

@@ -333,6 +333,96 @@ def test_sin_plazo_conocido_solo_cuenta_la_caducidad_de_hoy() -> None:
     assert item.veredicto == "cumple"
 
 
+# ── Varias declaradas para el mismo requisito ───────────────────────────────
+
+
+def _item(facts: dict[str, Any], capacidad: OrganizationCapabilities, familia: str) -> Any:
+    checklist = evaluate(
+        licitacion_id="EXP-VARIAS",
+        organization_id=3,
+        record=_record(facts),
+        capabilities=capacidad,
+        hoy=date(2026, 11, 2),
+        fecha_presentacion=date(2026, 11, 20),
+    )
+    (item,) = next(f for f in checklist.familias if f.familia == familia).items
+    return item
+
+
+_ISO_CADUCADA = {"nombre": "ISO 27001", "vigente_hasta": "2025-01-31"}
+_ISO_RENOVADA = {"nombre": "ISO 27001:2022", "vigente_hasta": "2028-01-31"}
+_ISO_SIN_FECHA = {"nombre": "ISO 27001 (AENOR)", "vigente_hasta": None}
+
+
+@pytest.mark.parametrize(
+    ("declaradas", "gana"),
+    [
+        ((_ISO_CADUCADA, _ISO_RENOVADA), "ISO 27001:2022"),
+        ((_ISO_RENOVADA, _ISO_CADUCADA), "ISO 27001:2022"),
+        # Sin fecha se lee como vigente, así que cuenta como la más lejana.
+        ((_ISO_CADUCADA, _ISO_SIN_FECHA), "ISO 27001 (AENOR)"),
+    ],
+)
+def test_una_certificacion_caducada_no_tapa_la_que_la_renovo(
+    declaradas: tuple[dict[str, Any], ...], gana: str
+) -> None:
+    """Decía «no cumple» por la primera de la lista, con la renovada declarada."""
+    item = _item(_requisito_cert("ISO 27001"), _certificaciones(*declaradas), "certifications")
+    assert item.veredicto == "cumple"
+    assert item.dato_organizacion == gana
+
+
+def test_otra_norma_vigente_no_sustituye_a_la_caducada() -> None:
+    """El pliego pide las dos: la 27017 vigente no acredita la 27001 caducada."""
+    otra = {"nombre": "ISO 27017", "vigente_hasta": "2030-01-31"}
+    item = _item(
+        _requisito_cert("ISO 27001 e ISO 27017"),
+        _certificaciones(_ISO_CADUCADA, otra),
+        "certifications",
+    )
+    assert item.veredicto == "no_cumple"
+    assert item.dato_organizacion == "ISO 27001"
+
+    item = _item(
+        _requisito_cert("ISO 27001"), _certificaciones(_ISO_CADUCADA, otra), "certifications"
+    )
+    assert item.veredicto == "no_cumple"
+
+
+@pytest.mark.parametrize(
+    ("exige", "gana"),
+    [
+        ({"minimum_years": 8}, "Consultor SAP sénior"),
+        # El sénior es uno solo: la cantidad la cubre el perfil genérico.
+        ({"minimum_years": 2, "quantity": 3}, "Consultor SAP"),
+    ],
+)
+def test_un_perfil_no_tapa_al_que_si_cubre_el_requisito(exige: dict[str, int], gana: str) -> None:
+    """El perfil genérico, declarado antes, escondía al sénior."""
+    facts = {
+        "team_requirements": [
+            {
+                "description": "Consultor SAP",
+                "role": "Consultor SAP",
+                "confidence": 0.9,
+                "evidence": [{"documento_id": 1, "page_number": 1, "quote": "Consultor SAP"}],
+                **exige,
+            }
+        ]
+    }
+    capacidad = OrganizationCapabilities.model_validate(
+        {
+            "perfiles_equipo": [
+                {"rol": "Consultor SAP", "anios": 3, "cantidad": 5},
+                {"rol": "Consultor SAP sénior", "anios": 12, "cantidad": 1},
+            ]
+        }
+    )
+    item = _item(facts, capacidad, "team_requirements")
+    assert item.veredicto == "cumple"
+    assert item.dato_organizacion.startswith(f"{gana}:")
+
+
 @pytest.mark.parametrize(
     ("valor", "esperada"),
     [

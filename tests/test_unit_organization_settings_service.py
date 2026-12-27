@@ -93,7 +93,7 @@ def test_se_persiste_el_ambito_entero_y_no_solo_las_tecnologias() -> None:
     with (
         patch.object(mod._repo, "get_active_membership", return_value=_membresia("admin")),
         patch.object(
-            mod._repo, "update_settings", side_effect=lambda _oid, patch_: dict(patch_)
+            mod._repo, "update_settings", side_effect=lambda _oid, patch_, **_: dict(patch_)
         ) as escribir,
     ):
         out = mod.update_settings(1, 7, ambito)

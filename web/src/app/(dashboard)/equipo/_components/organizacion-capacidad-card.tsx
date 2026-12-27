@@ -63,6 +63,7 @@ export function OrganizacionCapacidadCard({
   const capacidad = useOrganizationCapabilities(organizationId);
   const guardar = useSaveOrganizationCapabilities(organizationId);
   const [borrador, setBorrador] = React.useState<Borrador | null>(null);
+  const secciones = React.useRef<HTMLDivElement>(null);
 
   const persistido = React.useMemo<Borrador>(() => {
     const datos = capacidad.data;
@@ -81,6 +82,13 @@ export function OrganizacionCapacidadCard({
   const anioActual = new Date().getFullYear();
 
   const submit = async () => {
+    // Un importe que no se entiende llega como vacío: guardarlo borraría el que había.
+    const ilegible = secciones.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (ilegible) {
+      ilegible.focus();
+      toast.error("Hay un importe que no se entiende. Escribe solo cifras, por ejemplo 450.000.");
+      return;
+    }
     try {
       await guardar.mutateAsync(valores as OrganizationCapabilitiesIn);
       setBorrador(null);
@@ -97,7 +105,7 @@ export function OrganizacionCapacidadCard({
         Con qué puede acreditarse la organización. Es lo que el checklist de cada oportunidad contrasta con el
         pliego, así que lo que no esté aquí saldrá allí como «desconocido».
       </p>
-      <div className="space-y-5">
+      <div ref={secciones} className="space-y-5">
         {capacidad.isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : capacidad.error ? (
