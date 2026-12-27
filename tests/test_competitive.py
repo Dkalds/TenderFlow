@@ -1179,6 +1179,7 @@ def test_totales_renovaciones_incluye_kpis_de_riesgo(db):
     from services.competitive.renovaciones import (
         DIAS_CALIENTE,
         RIESGO_ALTO,
+        cartera_en_juego,
         totales_renovaciones,
     )
 
@@ -1214,3 +1215,6 @@ def test_totales_renovaciones_incluye_kpis_de_riesgo(db):
     # Solo K1 supera el umbral Y vence dentro de la ventana caliente.
     assert totales["calientes"] == 1
     assert DIAS_CALIENTE == 30
+    # La pantalla rotula y colorea con el mismo corte que contó.
+    servidos = cartera_en_juego(months=6).totales
+    assert (servidos.importe_alto_riesgo, servidos.riesgo_alto) == (80000, RIESGO_ALTO)

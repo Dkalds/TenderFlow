@@ -192,6 +192,8 @@ const TOTALES = {
   importe_en_juego: 912_000_000,
   importe_alto_riesgo: 410_000_000,
   calientes: 77,
+  // Distinto del de producción: la pantalla tiene que usar el que le llega.
+  riesgo_alto: 0.5,
 };
 
 function pintar() {
@@ -260,6 +262,29 @@ describe("Renovaciones — la tabla dice si está entera", () => {
     pintar();
     await screen.findByText("Contrato 199");
     expect(screen.getByText(/^Los 200 contratos más accionables.*No son todos los que vencen/)).toBeInTheDocument();
+  });
+});
+
+describe("Renovaciones — qué riesgo es alto", () => {
+  it("rotula el KPI y marca las filas con el corte del servidor", async () => {
+    fetchWithAuth.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes("/resumen")
+          ? { months_ahead: 6, totales: TOTALES, items: [] }
+          : {
+              items: [
+                { ...FILAS[0], riesgo_cambio: 0.5 },
+                { ...FILAS[1], riesgo_cambio: 0.49 },
+              ],
+              months_ahead: 6,
+            },
+      ),
+    );
+    pintar();
+
+    expect(await screen.findByText("Riesgo de cambio ≥ 50%")).toBeInTheDocument();
+    expect(await screen.findByText("50%")).toHaveClass("text-destructive");
+    expect(screen.getByText("49%")).not.toHaveClass("text-destructive");
   });
 });
 

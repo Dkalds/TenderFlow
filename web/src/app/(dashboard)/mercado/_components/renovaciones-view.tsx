@@ -102,6 +102,7 @@ export default function RenovacionesView() {
         empresaSearch={renovaciones.empresaSearch}
         onEmpresaSearchChange={renovaciones.setEmpresaSearch}
         maxScore={renovaciones.maxScore}
+        riesgoAlto={renovaciones.totales?.riesgo_alto}
         onQuitarFiltros={renovaciones.segmento.hayFiltros ? renovaciones.segmento.quitarTodo : undefined}
         onAnticipar={(licitacionId) => void renovaciones.anticipar(licitacionId)}
         onAbrirDetalle={renovaciones.abrirDetalle}

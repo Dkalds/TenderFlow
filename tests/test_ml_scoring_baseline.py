@@ -36,6 +36,7 @@ import pytest
 import services.ml.retencion_labels as rl
 import services.ml.scoring as scoring
 from config import settings
+from services.competitive.renovaciones import RIESGO_ALTO
 from services.dedupe import normalize_organo
 
 
@@ -257,8 +258,10 @@ def test_la_busqueda_cae_de_segmento_a_cpv4_y_a_global():
 def test_sin_ningun_par_se_sirve_el_default_conservador():
     for etiquetas in (None, _etiquetas({})):
         baseline = scoring._baseline_retencion(etiquetas)
-        assert baseline.tasa_global == scoring._PROB_RETENCION_SIN_PARES == 0.6
-        assert baseline.tasa("a", "7200") == (0.6, "global")
+        assert baseline.tasa_global == scoring._PROB_RETENCION_SIN_PARES == 0.75
+        assert baseline.tasa("a", "7200") == (0.75, "global")
+        # Si no, un emparejamiento fallido pondría todos los contratos en alto riesgo.
+        assert 1 - baseline.tasa_global < RIESGO_ALTO
 
 
 # ---------------------------------------------------------------------------
@@ -353,7 +356,7 @@ def test_el_baseline_es_fail_open_si_el_etiquetado_revienta():
     with patch.object(rl, "_emparejar", side_effect=RuntimeError("heurística rota")):
         filas, resultado = _filas_escritas([_vencimiento("V-FIEL", _ORGANO_FIEL)])
 
-    assert [r[2] for r in filas] == [pytest.approx(0.6)]
+    assert [r[2] for r in filas] == [pytest.approx(0.75)]
     # No es lo mismo «ningún resuelto» que «no se pudo buscar».
     assert resultado["resueltos_detectados"] is None
-    assert resultado["tasa_global"] == pytest.approx(0.6)
+    assert resultado["tasa_global"] == pytest.approx(0.75)
