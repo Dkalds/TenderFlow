@@ -5,11 +5,14 @@ import {
   claseChip,
   claseDeIcono,
   FORMA_CHIP_PLAZO,
+  claveDe,
   destinoDe,
+  esFechaCalculada,
   etiquetaKind,
   ICONOS,
 } from "@/app/(dashboard)/mi-pipeline/_components/agenda/agenda-meta";
 import {
+  origenDelHito,
   plazoChip,
   tipoDeFecha,
   tituloDe,
@@ -27,9 +30,11 @@ const FECHA_CORTA: Record<string, string> = {
   accion: "Acción",
   fin_contrato: "Fin de contrato",
   relicitacion: "Relicitación",
+  hito_pliego: "Pliego",
 };
 
 function fechaCorta(item: PipelineAgendaItem): string {
+  if (esFechaCalculada(item)) return "Calculada";
   return (item.due_kind && FECHA_CORTA[item.due_kind]) || tipoDeFecha(item);
 }
 
@@ -57,7 +62,7 @@ function TarjetaCompromiso({ item }: { item: PipelineAgendaItem }) {
       <span className="flex items-center gap-1.5">
         <Icono className="h-3 w-3 flex-none text-muted-foreground" aria-hidden="true" />
         <span className="sr-only">
-          {etiquetaKind(item)} · {tipoDeFecha(item)}:
+          {etiquetaKind(item)} · {item.hito ? origenDelHito(item.hito) : tipoDeFecha(item)}:
         </span>
         <span aria-hidden="true" className="min-w-0 flex-1 truncate text-tf-micro text-muted-foreground">
           {fechaCorta(item)}
@@ -73,7 +78,12 @@ function TarjetaCompromiso({ item }: { item: PipelineAgendaItem }) {
         </span>
       </span>
       <span className="line-clamp-2 text-tf-meta font-medium leading-snug">{tituloDe(item)}</span>
-      {item.organo && <span className="truncate text-tf-micro text-muted-foreground">{item.organo}</span>}
+      {(item.hito ? item.titulo : item.organo) && (
+        <span className="truncate text-tf-micro text-muted-foreground">
+          {/* «Visita» no dice de qué licitación es; el órgano tampoco. */}
+          {item.hito ? item.titulo : item.organo}
+        </span>
+      )}
       {item.importe_eur != null && (
         <span className="tf-tnum text-tf-meta font-semibold">{formatCompactCurrency(item.importe_eur)}</span>
       )}
@@ -111,7 +121,7 @@ export function SemanaEnCarriles({ tramos }: { tramos: TramoSemana[] }) {
             >
               <h3 className={cn("tf-tnum px-0.5 text-tf-meta font-semibold", estilo.titulo)}>{tramo.etiqueta}</h3>
               {tramo.items.slice(0, MAX_POR_CARRIL).map((item) => (
-                <TarjetaCompromiso key={`${item.kind}-${item.licitacion_id}-${item.tarea_id ?? ""}`} item={item} />
+                <TarjetaCompromiso key={claveDe(item)} item={item} />
               ))}
               {ocultos > 0 && (
                 <Link

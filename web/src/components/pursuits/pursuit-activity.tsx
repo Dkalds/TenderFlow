@@ -20,6 +20,7 @@
  * lista queda el «Usuario #3» de antes, que al menos identifica a quién.
  */
 import * as React from "react";
+import { obligacionDe } from "@/components/pursuits/evento-obligacion";
 import {
   decisionLabel,
   outcomeLabel,
@@ -234,7 +235,7 @@ export function PursuitActivity({
     <ol className="flex flex-col gap-2">
       {ordenados.map((evento, indice) => {
         const cambios = cambiosDe(evento);
-        const kit = kitDe(evento, kitNombres);
+        const kit = kitDe(evento, kitNombres) ?? obligacionDe(evento);
         const titulo = kit?.titulo ?? tituloDe(evento, cambios);
         // El estado ya va en el titular: repetirlo debajo sería decir dos veces
         // lo mismo en la entrada más frecuente del historial.

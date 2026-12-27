@@ -2,12 +2,13 @@
 
 Escribe en el outbox (``domain_events``) un evento por recordatorio de las
 licitaciones favoritas cuyo plazo (``fecha_limite``) o fin de contrato
-(``fecha_fin``) se aproxima, de la próxima acción de las oportunidades y de los
-aplazamientos del Radar que vencen; el despachador los reparte a la campana y a
-los webhooks.
+(``fecha_fin``) se aproxima, de la próxima acción de las oportunidades, de los
+demás plazos que fija su pliego y de los aplazamientos del Radar que vencen; el
+despachador los reparte a la campana y a los webhooks.
 
 Ventanas: 30 dias, 7 dias, 1 dia. El plazo para recurrir los pliegos de un
-expediente con indicios (``recurso_<n>``) avisa a 5 y 1 días.
+expediente con indicios (``recurso_<n>``) avisa a 5 y 1 días, y los hitos del
+pliego (``hito_<tipo>-<fecha>_<n>``), a 7 y 1.
 El ``aviso`` de cada evento lleva la ventana y es el ``type`` de la alerta en la
 campana, como antes de pasar al outbox. La idempotencia entre pasadas la da la
 clave del agregado ``recordatorio`` (:func:`_emitir`), y la campana deduplica
@@ -25,7 +26,8 @@ from db.repositories.pursuits import PursuitRepository
 from db.repositories.watchlist import PlazoLicitacion, WatchlistRepository
 from observability.logging import get_logger
 from services.condiciones_oficiales import condiciones_oficiales_de
-from shared.dates import instante_utc
+from services.plazos_pursuits import hitos_pendientes
+from shared.dates import hoy_peninsular, instante_utc
 
 log = get_logger(__name__)
 
@@ -37,6 +39,9 @@ _DEADLINE_WINDOWS = [30, 7, 1]
 #: Ventanas de la próxima acción de un pursuit. ``0`` es «hoy»: la acción la
 #: fijó el propio equipo y el día señalado merece aviso aunque no falte nada.
 _ACCION_WINDOWS = [7, 1, 0]
+
+#: Ventanas de los demás plazos que fija el pliego (consultas, visita, garantía…).
+_HITO_WINDOWS = [7, 1]
 
 #: Ventanas del plazo para recurrir los pliegos, en días naturales.
 _RECURSO_WINDOWS = [5, 1]
@@ -425,6 +430,51 @@ def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:
     return written
 
 
+def check_hitos_del_pliego() -> int:
+    """Recordatorios de los demás plazos que fija el pliego, a 7 y 1 días.
+
+    Solo los que tienen fecha, leída o calculada, y el detalle dice cuál de las
+    dos: un «10 días desde el requerimiento» sin fecha no puede avisar de nada.
+    Van a quien lleva la oportunidad.
+
+    El ``aviso`` lleva el tipo y la fecha: si el pliego cambia la fecha se avisa
+    otra vez, y si solo se relee la ficha, no. Con un hito que aparece a un día
+    de vencer sale un aviso, no los dos.
+    """
+    hoy = hoy_peninsular()
+    candidatos: list[_Candidato] = []
+    for pendiente in hitos_pendientes(hoy):
+        fila, hito = pendiente.fila, pendiente.hito
+        responsable = fila["responsible_user_id"]
+        if hito.fecha is None or responsable is None or not fila["responsible_email"]:
+            continue
+        dias = (hito.fecha - hoy).days
+        ventana = min((w for w in _HITO_WINDOWS if dias <= w), default=None)
+        if ventana is None:
+            continue
+        # Lo que no encaja en un tipo se distingue por su huella: dos hitos
+        # distintos el mismo día son dos avisos.
+        cual = hito.clave if hito.tipo == "otro" else f"{hito.tipo}-{hito.fecha.isoformat()}"
+        cuando = {0: "hoy", 1: "mañana"}.get(dias, f"en {dias} días")
+        titulo = fila["titulo"] or fila["licitacion_id"]
+        origen = hito.explicacion or "Fecha escrita en el pliego."
+        candidatos.append(
+            _candidato(
+                aviso=f"hito_{cual}_{ventana}",
+                lic_id=fila["licitacion_id"],
+                organization_id=fila["organization_id"],
+                titulo=titulo[:80],
+                aviso_titulo=f"{hito.nombre[:80]} {cuando}",
+                detalle=f"Oportunidad «{titulo[:80]}»: {hito.fecha:%d/%m/%Y}. {origen}",
+                user_id=responsable,
+            )
+        )
+    escritas = _emitir(candidatos)
+    if escritas:
+        log.info("hitos_pliego_notifications_written", count=escritas)
+    return escritas
+
+
 def check_all_users_deadlines() -> int:
     """Corre el check de deadlines para todos los usuarios con favoritos y
     para los pursuits abiertos.
@@ -444,6 +494,10 @@ def check_all_users_deadlines() -> int:
         total += check_pursuit_deadlines(plazos)
     except Exception as exc:
         log.warning("pursuit_deadline_check_error", error=str(exc)[:200])
+    try:
+        total += check_hitos_del_pliego()
+    except Exception as exc:
+        log.warning("hitos_pliego_check_error", error=str(exc)[:200])
     try:
         total += check_radar_postponements()
     except Exception as exc:

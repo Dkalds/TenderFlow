@@ -83,6 +83,18 @@ from services.direccion import (
     cuadro_de_direccion as cuadro_de_direccion,
 )
 from services.kit_presentacion import KitPresentacion
+from services.obligaciones_contrato import (
+    anadir_obligacion as anadir_obligacion,
+)
+from services.obligaciones_contrato import (
+    cambiar_obligacion as cambiar_obligacion,
+)
+from services.obligaciones_contrato import (
+    obligaciones_de_contrato as obligaciones_de_contrato,
+)
+from services.obligaciones_contrato import (
+    registrar_revision as registrar_revision,
+)
 from services.organizations import (
     OrganizationAccessError,
     OrganizationPermissionError,

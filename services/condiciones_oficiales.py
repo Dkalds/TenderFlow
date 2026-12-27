@@ -260,6 +260,16 @@ def sumar_dias_habiles(desde: date, dias: int) -> date:
     return dia
 
 
+def restar_dias_habiles(desde: date, dias: int) -> date:
+    """El día hábil número ``dias`` contando hacia atrás desde el anterior a ``desde``."""
+    dia = desde
+    while dias > 0:
+        dia -= timedelta(days=1)
+        if _es_habil(dia):
+            dias -= 1
+    return dia
+
+
 def plazo_recurso_especial(
     tipo_contrato: str | None,
     valor_estimado: float | None,

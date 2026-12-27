@@ -27,7 +27,7 @@ import { useOrganizationStore } from "@/hooks/use-organization";
 import { useDismissRadarTender, useRestoreRadarTender } from "@/hooks/use-radar";
 import { useActualizarTarea, useCrearTarea } from "@/hooks/use-pursuit-tasks";
 import { type PipelineAgendaItem, useCreatePursuit, useMoverPursuit } from "@/hooks/use-pursuits";
-import { DIAS_POSPONER } from "../_components/agenda/agenda-meta";
+import { destinoDe, DIAS_POSPONER, esRevisionDeContrato } from "../_components/agenda/agenda-meta";
 import { tituloDe } from "../_components/agenda/agenda-texto";
 import { useAgendaRetirada } from "./use-agenda-retirada";
 
@@ -206,6 +206,10 @@ export function useAgendaAcciones() {
         void seguir(item);
         return;
       }
+      if (esRevisionDeContrato(item)) {
+        router.push(destinoDe(item));
+        return;
+      }
       const pursuitId =
         item.kind === "contrato" ? (item.renovacion_pursuit_id ?? item.pursuit_id) : item.pursuit_id;
       if (pursuitId != null) {
@@ -217,7 +221,13 @@ export function useAgendaAcciones() {
     [router, seguir],
   );
 
+  // El plazo del pliego cuya página se está leyendo.
+  const [citaAbierta, setCitaAbierta] = React.useState<PipelineAgendaItem["hito"]>(null);
+
   return {
+    citaAbierta,
+    verCita: (item: PipelineAgendaItem) => setCitaAbierta(item.hito ?? null),
+    cerrarCita: () => setCitaAbierta(null),
     seguir,
     descartar,
     posponer,

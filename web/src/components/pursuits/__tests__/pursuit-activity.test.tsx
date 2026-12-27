@@ -150,6 +150,31 @@ describe("PursuitActivity", () => {
     expect(screen.queryByText("fila_acta_confirmada")).not.toBeInTheDocument();
   });
 
+  it("cuenta lo que pasa con las obligaciones del contrato ganado", () => {
+    const obligacion = (id: number, payload: Record<string, unknown>) =>
+      evento({ id, event_type: "obligacion_contrato", payload: { clave: "sla1", ...payload } });
+    render(
+      <PursuitActivity
+        events={[
+          obligacion(1, { accion: "vigente", contenido: { titulo: "Disponibilidad" } }),
+          obligacion(2, { accion: "revision", cumple: false }),
+          obligacion(3, { accion: "revision", cumple: true, corrige: 2 }),
+          obligacion(4, { accion: "descartada" }),
+          obligacion(5, { accion: "tarea", tarea_id: 9 }),
+          obligacion(6, {}),
+        ]}
+      />,
+    );
+    expect(screen.queryByText("obligacion_contrato")).not.toBeInTheDocument();
+    expect(screen.getByText("Obligación del contrato en seguimiento")).toBeInTheDocument();
+    expect(screen.getByText("«Disponibilidad»")).toBeInTheDocument();
+    expect(screen.getByText("Obligación revisada: no cumple")).toBeInTheDocument();
+    expect(screen.getByText("Revisión corregida: cumple")).toBeInTheDocument();
+    expect(screen.getByText("Obligación del contrato descartada")).toBeInTheDocument();
+    expect(screen.getByText("Fecha puesta a la próxima revisión de una obligación")).toBeInTheDocument();
+    expect(screen.getByText("Obligación del contrato actualizada")).toBeInTheDocument();
+  });
+
   it("nombra al actor cuando conoce al miembro", () => {
     render(
       <PursuitActivity

@@ -585,6 +585,23 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Cualquier propietario o administrador la rota o la revoca. Si no queda nadie
   que la gestione, se apaga.
 
+### CU-42 — No perder los demás plazos que fija el pliego
+
+- **Quién:** equipo de preventa. **Dónde:** Agenda, «Tu día», campana y
+  calendario suscrito.
+- Consultas, visita, muestras, subsanación, documentación del adjudicatario,
+  garantía y firma salen en la agenda junto a su oportunidad, y cada uno abre la
+  página del pliego de la que se leyó.
+- Se distingue la fecha que el pliego escribe de la que se calcula («6 días
+  naturales antes del fin del plazo»). La calculada dice de qué sale; en días
+  hábiles, que es orientativa.
+- Si el pliego no da para una fecha —«10 días desde el requerimiento»— se enseña
+  lo que dice, sin fecha, sin aviso y fuera del calendario.
+- Avisa siete días y un día antes a quien lleva la oportunidad, una vez por
+  plazo.
+- Lo de antes de presentar deja de salir al presentar la oferta; lo del
+  adjudicatario sale desde entonces y hasta 45 días después de ganar.
+
 ### CU-43 — Enterarse con meses de lo que vence en tu segmento y de quién lo tiene
 
 - **Quién:** cualquiera con una regla de seguimiento. **Dónde:** Mercado ›
@@ -656,6 +673,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Quien no administra la organización no ve el NIF ni la razón social: le salen
   marcados.
 
+### CU-49 — Cumplir las obligaciones del contrato ganado
+
+- **Quién:** quien ejecuta el contrato. **Dónde:** Oportunidades › Cartera,
+  «Obligaciones».
+- La ficha del pliego propone los niveles de servicio, las penalidades y las
+  garantías, cada una con su página. Ninguna entra en seguimiento sin aceptarla;
+  se descarta y se recupera, y se añade a mano la que falte.
+- Cada revisión dice si cumple, cuándo, una nota y la penalización si la hubo.
+  No se edita ni se borra: corregirla deja otra en su lugar y conserva la
+  primera en el historial.
+- La próxima revisión tiene fecha y, si se quiere, responsable. Sale en la
+  agenda, y desde ahí se registra.
+- Lo aceptado no cambia si el pliego se vuelve a leer.
+- Otra organización no ve ni toca nada; quien solo lee, lo ve sin poder
+  cambiarlo.
+
 ### CU-50 — Preguntar por tu trabajo desde tu propio asistente
 
 - **Quién:** cualquier miembro de una organización, con su Claude u otro asistente
@@ -717,12 +750,14 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-39** Empezar la memoria técnica en Word desde el guion | [test_escenario_memoria_tecnica.py](../tests/test_escenario_memoria_tecnica.py) | — | [test_unit_memoria_docx.py](../tests/test_unit_memoria_docx.py)<br>[guion-oferta.test.tsx](../web/src/components/pliego/__tests__/guion-oferta.test.tsx) |
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
+| **CU-42** No perder los demás plazos que fija el pliego | [test_escenario_plazos_del_pliego.py](../tests/test_escenario_plazos_del_pliego.py) | — | — |
 | **CU-43** Enterarse con meses de lo que vence en tu segmento y de quién lo tiene | [test_escenario_renovaciones_segmento.py](../tests/test_escenario_renovaciones_segmento.py) | — | [renovaciones-view.test.tsx](../web/src/app/(dashboard)/mercado/_components/__tests__/renovaciones-view.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/page.test.tsx) |
 | **CU-44** Saber si a ese precio se gana dinero | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py) | — | [test_unit_coste_oferta.py](../tests/test_unit_coste_oferta.py) |
 | **CU-45** Guardar una vez los documentos que se repiten en cada oferta | [test_escenario_biblioteca.py](../tests/test_escenario_biblioteca.py) (x6) | — | [biblioteca-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/biblioteca-card.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[kit-presentacion.test.tsx](../web/src/components/pursuits/__tests__/kit-presentacion.test.tsx) |
 | **CU-46** Preparar el DEUC y los anexos sin volver a teclear la empresa | [test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[datos-licitador-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/datos-licitador-card.test.tsx) |
+| **CU-49** Cumplir las obligaciones del contrato ganado | [test_escenario_obligaciones.py](../tests/test_escenario_obligaciones.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[obligaciones-contrato.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/obligaciones-contrato.test.tsx) |
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py) |
 
-**46 casos**, 46 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**48 casos**, 48 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

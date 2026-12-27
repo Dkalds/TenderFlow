@@ -24,6 +24,20 @@ vi.mock("@/hooks/use-calendario", () => ({
     data: { path: "/api/v1/exports/calendario.ics?u=1&t=k.s", eventos: 3 },
   }),
 }));
+// El visor de la página pide el texto con react-query y tiene su propia suite;
+// aquí importa qué expediente y qué cita recibe.
+vi.mock("@/components/pliego/pagina-pliego-dialog", () => ({
+  PaginaPliegoDialog: (props: {
+    licitacionId: string;
+    cita: { page_number: number };
+    onClose: () => void;
+  }) => (
+    <div data-testid="pagina-pliego">
+      {props.licitacionId} p. {props.cita.page_number}
+      <button onClick={props.onClose}>Cerrar cita</button>
+    </div>
+  ),
+}));
 // El diálogo de «Preparar renovación» se importa de Oportunidades y trae su
 // propia mutación; aquí sólo importa que la fila del contrato lo ofrezca.
 const fijarFechaFin = vi.fn();
@@ -213,6 +227,29 @@ const SENAL = item({
   rule_id: 5,
   rule_nombre: "SAP RRHH",
 });
+
+/** Un plazo del pliego de la oportunidad 11, con su cita. */
+function hito(
+  datos: Partial<NonNullable<AgendaItem["hito"]>>,
+  overrides: Partial<AgendaItem> = {},
+): AgendaItem {
+  return item({
+    kind: "hito",
+    due_kind: "hito_pliego",
+    hito: {
+      clave: "visita-1",
+      tipo: "visita",
+      nombre: "Visita",
+      texto: "La visita será el 16 de agosto",
+      origen_fecha: "leida",
+      explicacion: null,
+      cita: { documento_id: 4, page_number: 12, quote: "La visita será el 16 de agosto" },
+      expediente_pliego: "EXP-ORIGINAL",
+      ...datos,
+    } as NonNullable<AgendaItem["hito"]>,
+    ...overrides,
+  });
+}
 
 function payload(overrides: Partial<PipelineAgenda> = {}): PipelineAgenda {
   return {
@@ -572,6 +609,107 @@ describe("AgendaView — una fila por clase de compromiso", () => {
   });
 });
 
+const CALCULADA = "Calculada: 6 días naturales antes del fin del plazo de presentación (22/08/2026).";
+
+describe("AgendaView — plazos del pliego", () => {
+  it("distingue el plazo leído, el calculado y el que no tiene fecha", () => {
+    agendaState.data = payload({
+      items: [
+        item({}),
+        hito({}),
+        hito({ clave: "consultas-1", nombre: "Fin de consultas", origen_fecha: "calculada", explicacion: CALCULADA }),
+        hito(
+          { clave: "muestras-1", nombre: "Muestras", texto: "En el lugar que se indique", origen_fecha: null },
+          { due_date: null, dias_restantes: null, urgencia: "sin_fecha", banda: "semana" },
+        ),
+      ],
+    });
+    render(<AgendaView />);
+    // El nombre entero: el botón de abrir la ficha también lleva el del plazo.
+    const fila = (nombre: string) => filaDe(`${nombre}. `).parentElement as HTMLElement;
+
+    expect(within(fila("Visita")).getByText("Fecha escrita en el pliego")).toBeInTheDocument();
+    expect(within(fila("Visita")).getByText("3 d")).not.toHaveClass("border-dashed");
+
+    expect(within(fila("Fin de consultas")).getByText(CALCULADA)).toBeInTheDocument();
+    expect(within(fila("Fin de consultas")).getByText("3 d")).toHaveClass("border-dashed");
+
+    // Sin fecha: lo que dice el pliego y ningún color de urgencia, aunque vaya
+    // en el tramo de su oportunidad.
+    const muestras = within(fila("Muestras"));
+    expect(muestras.getByText("El pliego dice «En el lugar que se indique»")).toBeInTheDocument();
+    expect(muestras.getByText("sin fecha")).not.toHaveClass("text-warning");
+  });
+
+  it("suelto en su tramo, dice de qué oportunidad es", () => {
+    agendaState.data = payload({ items: [hito({})] });
+    render(<AgendaView />);
+
+    expect(screen.getByText("Mantenimiento S/4 · Fecha escrita en el pliego")).toBeInTheDocument();
+  });
+
+  it("lleva a la cita en el pliego del que se leyó", () => {
+    agendaState.data = payload({ items: [hito({})] });
+    render(<AgendaView />);
+
+    fireEvent.click(within(lista()).getByRole("button", { name: "Ver en el pliego" }));
+
+    // El expediente de la ficha, no el de la oportunidad: una republicación lee
+    // el pliego del anuncio original.
+    expect(screen.getByTestId("pagina-pliego")).toHaveTextContent("EXP-ORIGINAL p. 12");
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar cita" }));
+    expect(screen.queryByTestId("pagina-pliego")).not.toBeInTheDocument();
+  });
+
+  it("sin cita no la ofrece: lleva a la ficha de la oportunidad", () => {
+    agendaState.data = payload({ items: [hito({ cita: null })] });
+    render(<AgendaView />);
+
+    expect(screen.queryByRole("button", { name: "Ver en el pliego" })).not.toBeInTheDocument();
+    fireEvent.click(within(lista()).getByRole("button", { name: "Abrir ficha" }));
+    expect(push).toHaveBeenCalledWith("/oportunidades/11");
+  });
+
+  it("el inspector enseña el texto del pliego y su página", () => {
+    agendaState.data = payload({ items: [hito({})] });
+    render(<AgendaView />);
+
+    expect(within(inspector()).getByText("«La visita será el 16 de agosto»")).toBeInTheDocument();
+    expect(within(inspector()).getByText(/Página 12/)).toBeInTheDocument();
+  });
+});
+
+describe("AgendaView — revisión de un contrato ganado (CU-49)", () => {
+  const REVISION = item({
+    ...TAREA,
+    status: "won",
+    tarea_texto: "Revisar: Disponibilidad",
+    titulo: "Soporte SAP SESCAM",
+  });
+  const DESTINO = "/oportunidades?vista=cartera&obligaciones=11";
+
+  it("lleva a registrar la revisión: completarla aquí la perdería", () => {
+    agendaState.data = payload({ items: [REVISION] });
+    render(<AgendaView />);
+
+    const fila = within(lista());
+    expect(fila.getByText(/Obligación del contrato «Soporte SAP SESCAM»/)).toBeInTheDocument();
+    expect(fila.queryByRole("button", { name: /Completar/ })).not.toBeInTheDocument();
+    fireEvent.click(fila.getByRole("button", { name: /Registrar revisión/ }));
+    expect(push).toHaveBeenCalledWith(DESTINO);
+  });
+
+  it("`C` tampoco la da por hecha, y el atajo no se anuncia", () => {
+    agendaState.data = payload({ items: [REVISION] });
+    render(<AgendaView />);
+
+    expect(screen.queryByText("completar tarea")).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "c" });
+    expect(actualizarTarea).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith(DESTINO);
+  });
+});
+
 describe("AgendaView — franja y ámbito", () => {
   it("agrupa por las bandas que ya vienen del backend", () => {
     render(<AgendaView />);
@@ -844,13 +982,13 @@ describe("AgendaView — contadores que filtran", () => {
     render(<AgendaView />);
 
     const grupo = within(contadores());
-    expect(grupo.getByRole("button", { name: /Plazos en 7 días/ })).toHaveTextContent("1");
+    expect(grupo.getByRole("button", { name: /Presentar en 7 días/ })).toHaveTextContent("1");
     expect(grupo.getByRole("button", { name: /Acciones hoy o vencidas/ })).toHaveTextContent("1");
     expect(grupo.getByRole("button", { name: /Go\/No-Go pendientes/ })).toHaveTextContent("2");
     expect(grupo.getByRole("button", { name: /Sin próxima acción/ })).toHaveTextContent("0");
     expect(grupo.getByRole("button", { name: /Por cerrar/ })).toHaveTextContent("0");
     // Lo que está en juego es lo que todavía se puede presentar.
-    expect(grupo.getByRole("button", { name: /Plazos en 7 días/ })).toHaveTextContent("940 mil €");
+    expect(grupo.getByRole("button", { name: /Presentar en 7 días/ })).toHaveTextContent("940 mil €");
   });
 
   it("pulsar uno deja solo sus filas y lo escribe en la URL sin navegar", () => {

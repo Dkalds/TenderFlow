@@ -50,10 +50,11 @@ AGENDA_RENOVACIONES_MESES = 6
 
 # ── Agenda: fusión, bandas y KPIs ───────────────────────────────────────────
 
-#: A igual día, primero lo que tiene plazo externo (pursuit), después lo que
-#: alguien tiene que hacer (tarea), después lo propio que vence (contrato) y
-#: al final lo que todavía no es compromiso (señal, renovación de mercado).
-_KIND_ORDEN = {"pursuit": 0, "tarea": 1, "contrato": 2, "senal": 3, "renovacion": 4}
+#: A igual día, primero lo que tiene plazo externo (pursuit y los hitos de su
+#: pliego), después lo que alguien tiene que hacer (tarea), después lo propio
+#: que vence (contrato) y al final lo que todavía no es compromiso (señal,
+#: renovación de mercado).
+_KIND_ORDEN = {"pursuit": 0, "hito": 1, "tarea": 2, "contrato": 3, "senal": 4, "renovacion": 5}
 
 
 def _urgencia(dias: int | None) -> AgendaUrgencia:
@@ -137,8 +138,8 @@ def _banda(item: PipelineAgendaItem) -> AgendaBanda:
 
 
 def _grupo(item: PipelineAgendaItem) -> tuple[str, str]:
-    """Con quién va junta la fila: una oportunidad y sus tareas forman grupo."""
-    if item.kind in ("pursuit", "tarea") and item.pursuit_id is not None:
+    """Con quién va junta la fila: una oportunidad, sus plazos y sus tareas."""
+    if item.kind in ("pursuit", "hito", "tarea") and item.pursuit_id is not None:
         return ("oportunidad", str(item.pursuit_id))
     return (item.kind, item.licitacion_id)
 
