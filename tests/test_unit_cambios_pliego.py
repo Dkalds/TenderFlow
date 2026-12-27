@@ -302,6 +302,8 @@ def test_dos_candidatas_igual_de_parecidas_no_se_emparejan() -> None:
     )
     assert r.comparaciones == []
     assert [(s.documento.id, s.motivo) for s in r.sin_sustituto] == [(1, "ambiguo")]
+    # Podrían sustituir a la 1: no se dan a la vez por documentos nuevos.
+    assert r.documentos_nuevos == []
 
 
 def test_una_nueva_reclamada_por_dos_retiradas_es_ambigua() -> None:
@@ -313,6 +315,7 @@ def test_una_nueva_reclamada_por_dos_retiradas_es_ambigua() -> None:
     )
     assert r.comparaciones == []
     assert {s.motivo for s in r.sin_sustituto} == {"ambiguo"}
+    assert r.documentos_nuevos == []
 
 
 @pytest.mark.parametrize(

@@ -8,9 +8,10 @@ nada, y «enviada» es lo que alguien dice que hizo, con su fecha.
 Dónde vive
 ----------
 En ``pursuit_events``, con tipo ``pregunta_organo``, como el kit de presentación.
-Cada evento lleva la ``clave`` de la pregunta y **solo los campos que cambia**;
-el estado vigente es la suma de todos, en orden. Así corregir una fecha o una
-respuesta no borra lo que había: queda quién dijo qué y cuándo.
+Cada evento lleva la ``clave`` de la pregunta y lo que cambia: el texto, o el
+estado con todas sus fechas y su respuesta. Lo vigente es la suma de todos, en
+orden. Así corregir una fecha o una respuesta no borra lo que había: queda quién
+dijo qué y cuándo.
 
 Una propuesta adoptada o descartada guarda en su primer evento el texto y las
 citas de ese momento: si el órgano rectifica el pliego, la contradicción deja de
@@ -20,7 +21,8 @@ detectarse, pero la pregunta que se le hizo sigue diciendo a qué se refería.
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 from uuid import uuid4
@@ -55,13 +57,15 @@ _docs = DocumentosRepository()
 __all__ = [
     "CambiosPregunta",
     "EstadoPregunta",
+    "LecturaPreguntas",
     "PreguntaOrgano",
     "PreguntaOrganoCrear",
     "PreguntasOrgano",
     "cambiar_pregunta",
     "crear_pregunta",
-    "preguntas_de_pursuit",
+    "leer_preguntas",
     "reducir_eventos",
+    "revisar_preguntas",
 ]
 
 EstadoPregunta = Literal["borrador", "enviada", "respondida", "descartada"]
@@ -198,40 +202,21 @@ def _ficha(licitacion_id: str) -> tuple[EstadoFicha, TenderFactSheet | None]:
     return ("fallida", None) if registro.facts is None else ("extraida", registro.facts)
 
 
-_Revision = tuple[EstadoFicha, MaterialDudas, list[DudaPliego] | None]
+@dataclass(frozen=True)
+class LecturaPreguntas:
+    """Lo leído de la base, para contrastar el pliego ya sin conexión."""
+
+    pursuit_id: int
+    licitacion_id: str
+    preguntas: dict[str, PreguntaOrgano]
+    estado_ficha: EstadoFicha
+    #: ``None`` si el pliego no se pudo leer.
+    material: MaterialDudas | None
 
 
-def _revisar(licitacion_id: str) -> _Revision:
-    """El pliego contrastado; ``None`` en las dudas si la revisión falló."""
-    estado: EstadoFicha = "sin_ficha"
-    material = MaterialDudas()
-    try:
-        estado, ficha = _ficha(licitacion_id)
-        material = leer_material(licitacion_id, ficha)
-        return estado, material, detectar_dudas(material)
-    except Exception as exc:
-        # Lo que el equipo ya anotó no puede depender de que se lea el pliego.
-        log.warning("dudas_pliego_error", licitacion_id=licitacion_id, error=str(exc)[:200])
-        return estado, material, None
-
-
-def _estado(
-    organization_id: int, pursuit_id: int, licitacion_id: str, revision: _Revision | None = None
-) -> PreguntasOrgano:
-    preguntas = reducir_eventos(_repo.pregunta_events(organization_id, pursuit_id))
-    estado_ficha, material, dudas = revision or _revisar(licitacion_id)
-    plazo = plazo_para_preguntar(material)
-    return PreguntasOrgano(
-        pursuit_id=pursuit_id,
-        licitacion_id=licitacion_id,
-        preguntas=list(preguntas.values()),
-        propuestas=[d for d in dudas or [] if d.clave not in preguntas],
-        revision_fallida=dudas is None,
-        plazo=plazo,
-        plazo_vencido=bool(plazo and plazo.fecha and plazo.fecha < hoy_peninsular()),
-        estado_ficha=estado_ficha,
-        enlace_oficial=material.enlace,
-    )
+def _aviso_revision(licitacion_id: str, exc: Exception) -> None:
+    # Lo que el equipo ya anotó no puede depender de que se lea el pliego.
+    log.warning("dudas_pliego_error", licitacion_id=licitacion_id, error=str(exc)[:200])
 
 
 def _licitacion_de(organization_id: int, pursuit_id: int) -> str:
@@ -241,69 +226,112 @@ def _licitacion_de(organization_id: int, pursuit_id: int) -> str:
     return fila["licitacion_id"]
 
 
-def preguntas_de_pursuit(
+def leer_preguntas(
     user_id: int, pursuit_id: int, *, organization_id: int | None = None
-) -> PreguntasOrgano:
-    """Las preguntas de la oportunidad, las propuestas y el plazo para enviarlas."""
+) -> LecturaPreguntas:
+    """Lo anotado y el pliego con que contrastarlo. Solo lecturas: va en ``run_db``."""
     with alcance_resuelto(user_id, organization_id) as (org, _), lecturas_agrupadas():
-        return _estado(org, pursuit_id, _licitacion_de(org, pursuit_id))
+        licitacion_id = _licitacion_de(org, pursuit_id)
+        preguntas = reducir_eventos(_repo.pregunta_events(org, pursuit_id))
+        estado: EstadoFicha = "sin_ficha"
+        material: MaterialDudas | None = None
+        try:
+            estado, ficha = _ficha(licitacion_id)
+            material = leer_material(licitacion_id, ficha)
+        except Exception as exc:
+            _aviso_revision(licitacion_id, exc)
+        return LecturaPreguntas(pursuit_id, licitacion_id, preguntas, estado, material)
+
+
+def revisar_preguntas(lectura: LecturaPreguntas) -> PreguntasOrgano:
+    """Las preguntas, las propuestas y el plazo. Sin base de datos: va en ``run_cpu``."""
+    material = lectura.material or MaterialDudas()
+    dudas: list[DudaPliego] | None = None
+    if lectura.material is not None:
+        try:
+            dudas = detectar_dudas(material)
+        except Exception as exc:
+            _aviso_revision(lectura.licitacion_id, exc)
+    plazo = plazo_para_preguntar(material)
+    return PreguntasOrgano(
+        pursuit_id=lectura.pursuit_id,
+        licitacion_id=lectura.licitacion_id,
+        preguntas=list(lectura.preguntas.values()),
+        propuestas=[d for d in dudas or [] if d.clave not in lectura.preguntas],
+        revision_fallida=dudas is None,
+        plazo=plazo,
+        plazo_vencido=bool(plazo and plazo.fecha and plazo.fecha < hoy_peninsular()),
+        estado_ficha=lectura.estado_ficha,
+        enlace_oficial=material.enlace,
+    )
 
 
 # ── Escritura ───────────────────────────────────────────────────────────────
+
+
+def _anotar(
+    organization_id: int,
+    pursuit_id: int,
+    user_id: int,
+    payload: Mapping[str, object],
+    idempotency_key: str | None = None,
+) -> PreguntaOrgano:
+    """Escribe el evento y devuelve la pregunta como queda."""
+    _repo.append_pregunta_event(
+        organization_id=organization_id,
+        pursuit_id=pursuit_id,
+        actor_user_id=user_id,
+        payload=payload,
+        idempotency_key=idempotency_key,
+    )
+    return reducir_eventos(_repo.pregunta_events(organization_id, pursuit_id))[
+        str(payload["clave"])
+    ]
 
 
 def crear_pregunta(
     user_id: int,
     pursuit_id: int,
     body: PreguntaOrganoCrear,
+    revision: PreguntasOrgano | None = None,
     *,
     organization_id: int | None = None,
-) -> PreguntasOrgano:
+) -> PreguntaOrgano:
     """Anota una duda propia, o adopta o descarta una propuesta.
 
-    De una propuesta solo viaja su clave: el texto y las citas los pone el
-    servidor, que es quien puede afirmar de dónde salen.
+    De una propuesta solo viaja su clave: el texto y las citas salen de
+    ``revision``, la que acaba de hacer el servidor (:func:`revisar_preguntas`),
+    que es quien puede afirmar de dónde salen.
     """
     if (body.texto is None) == (body.propuesta is None):
         raise PursuitValidationError("Escribe la pregunta o elige una de las propuestas.")
     if body.descartar and body.propuesta is None:
         raise PursuitValidationError("Solo se descarta una propuesta.")
     with alcance_resuelto(user_id, organization_id, write=True) as (org, _):
-        licitacion_id = _licitacion_de(org, pursuit_id)
-        payload: dict[str, object]
-        clave_unica: str | None = None
-        revision: _Revision | None = None
+        _licitacion_de(org, pursuit_id)
         if body.propuesta is None:
-            payload = {"clave": f"m:{uuid4().hex}", "texto": body.texto, "estado": "borrador"}
-        else:
-            existentes = reducir_eventos(_repo.pregunta_events(org, pursuit_id))
-            if body.propuesta in existentes:
-                # Otra persona se adelantó: se enseña lo que hay, no se pisa.
-                return _estado(org, pursuit_id, licitacion_id)
-            revision = _revisar(licitacion_id)
-            duda = next((d for d in revision[2] or [] if d.clave == body.propuesta), None)
-            if duda is None:
-                raise PursuitValidationError(
-                    "No se ha podido revisar el pliego. Inténtalo de nuevo."
-                    if revision[2] is None
-                    else "Esa propuesta ya no está: el pliego o el anuncio han cambiado."
-                )
-            payload = {
-                "clave": duda.clave,
-                "codigo": duda.codigo,
-                "texto": duda.texto,
-                "estado": "descartada" if body.descartar else "borrador",
-                "citas": [c.model_dump(mode="json") for c in duda.citas],
-            }
-            clave_unica = f"pregunta:{duda.clave}"
-        _repo.append_pregunta_event(
-            organization_id=org,
-            pursuit_id=pursuit_id,
-            actor_user_id=user_id,
-            payload=payload,
-            idempotency_key=clave_unica,
-        )
-        return _estado(org, pursuit_id, licitacion_id, revision)
+            propia = {"clave": f"m:{uuid4().hex}", "texto": body.texto, "estado": "borrador"}
+            return _anotar(org, pursuit_id, user_id, propia)
+        existentes = reducir_eventos(_repo.pregunta_events(org, pursuit_id))
+        if body.propuesta in existentes:
+            # Otra persona se adelantó: se enseña lo que hay, no se pisa.
+            return existentes[body.propuesta]
+        propuestas = revision.propuestas if revision else []
+        duda = next((d for d in propuestas if d.clave == body.propuesta), None)
+        if duda is None:
+            raise PursuitValidationError(
+                "No se ha podido revisar el pliego. Inténtalo de nuevo."
+                if revision is None or revision.revision_fallida
+                else "Esa propuesta ya no está: el pliego o el anuncio han cambiado."
+            )
+        payload = {
+            "clave": duda.clave,
+            "codigo": duda.codigo,
+            "texto": duda.texto,
+            "estado": "descartada" if body.descartar else "borrador",
+            "citas": [c.model_dump(mode="json") for c in duda.citas],
+        }
+        return _anotar(org, pursuit_id, user_id, payload, f"pregunta:{duda.clave}")
 
 
 def _validar(
@@ -346,6 +374,8 @@ _AL_VOLVER: dict[EstadoPregunta, dict[str, object]] = {
     "borrador": {"enviada_el": None, **_SIN_RESPUESTA},
     "enviada": _SIN_RESPUESTA,
 }
+#: Los campos que solo tienen sentido con un estado.
+_DEL_ESTADO = ("enviada_el", *_SIN_RESPUESTA)
 
 
 def cambiar_pregunta(
@@ -355,8 +385,13 @@ def cambiar_pregunta(
     cambios: CambiosPregunta,
     *,
     organization_id: int | None = None,
-) -> PreguntasOrgano:
-    """Corrige el texto o mueve el estado. Siempre como un evento más."""
+) -> PreguntaOrgano:
+    """Corrige el texto o mueve el estado. Siempre como un evento más.
+
+    Un cambio de estado se escribe **entero**, con sus fechas y su respuesta
+    aunque no difieran de lo leído: si otra persona ha cambiado la pregunta
+    entretanto, queda uno de los dos estados y no una mezcla de ambos.
+    """
     pedidos: dict[str, object] = cambios.model_dump(exclude_unset=True)
     if "respuesta" in pedidos:
         pedidos["respuesta"] = pedidos["respuesta"] or None
@@ -364,23 +399,23 @@ def cambiar_pregunta(
         raise PursuitValidationError("No hay nada que cambiar.")
     if any(pedidos.get(campo, "") is None for campo in ("texto", "estado")):
         raise PursuitValidationError("La pregunta no puede quedarse sin texto ni sin estado.")
+    if cambios.estado is None and any(campo in pedidos for campo in _DEL_ESTADO):
+        raise PursuitValidationError("Di también en qué estado queda la pregunta.")
     with alcance_resuelto(user_id, organization_id, write=True) as (org, _):
         licitacion_id = _licitacion_de(org, pursuit_id)
         actual = reducir_eventos(_repo.pregunta_events(org, pursuit_id)).get(clave)
         if actual is None:
             raise PursuitNotFoundError("Esa pregunta no está en esta oportunidad.")
-        if cambios.estado is not None and cambios.estado != actual.estado:
-            pedidos = {**_AL_VOLVER.get(cambios.estado, {}), **pedidos}
-        vigentes = {c: v for c, v in pedidos.items() if getattr(actual, c) != v}
-        if vigentes:
-            _validar(actual.model_copy(update=vigentes), cambios, licitacion_id, hoy_peninsular())
-            _repo.append_pregunta_event(
-                organization_id=org,
-                pursuit_id=pursuit_id,
-                actor_user_id=user_id,
-                payload={
-                    "clave": clave,
-                    **{c: v.isoformat() if isinstance(v, date) else v for c, v in vigentes.items()},
-                },
-            )
-        return _estado(org, pursuit_id, licitacion_id)
+        if cambios.estado is not None:
+            pedidos |= _AL_VOLVER.get(cambios.estado, {})
+        resultado = actual.model_copy(update=pedidos)
+        if resultado == actual:
+            return actual
+        _validar(resultado, cambios, licitacion_id, hoy_peninsular())
+        if cambios.estado is not None:
+            pedidos |= {campo: getattr(resultado, campo) for campo in _DEL_ESTADO}
+            if cambios.estado == actual.estado:
+                # El historial distingue corregir una respuesta de registrarla.
+                pedidos["correccion"] = True
+        payload = {c: v.isoformat() if isinstance(v, date) else v for c, v in pedidos.items()}
+        return _anotar(org, pursuit_id, user_id, {"clave": clave, **payload})

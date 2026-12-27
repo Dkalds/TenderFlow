@@ -16,9 +16,11 @@ export function PlazoPreguntas({ datos, onVerPagina }: { datos: PreguntasOrgano;
     return (
       <p className="text-tf-meta text-muted-foreground">
         Plazo para preguntar: sin dato.{" "}
-        {datos.estado_ficha === "extraida"
-          ? "La ficha del pliego no lo recoge; compruébalo en el pliego o en el anuncio."
-          : "Sale de la ficha del pliego, que aún no está extraída."}
+        {datos.revision_fallida
+          ? "No se ha podido leer el pliego; compruébalo en el pliego o en el anuncio."
+          : datos.estado_ficha === "extraida"
+            ? "La ficha del pliego no lo recoge; compruébalo en el pliego o en el anuncio."
+            : "Sale de la ficha del pliego, que aún no está extraída."}
       </p>
     );
   }

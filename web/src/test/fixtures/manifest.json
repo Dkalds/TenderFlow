@@ -639,14 +639,14 @@
       "status": "200"
     },
     {
-      "fixture": "pursuit-preguntas.json",
+      "fixture": "pursuit-pregunta.json",
       "method": "POST",
       "path": "/api/v1/pursuits/{pursuit_id}/preguntas",
       "kind": "response",
       "status": "200"
     },
     {
-      "fixture": "pursuit-preguntas.json",
+      "fixture": "pursuit-pregunta.json",
       "method": "PATCH",
       "path": "/api/v1/pursuits/{pursuit_id}/preguntas/{clave}",
       "kind": "response",

@@ -3,9 +3,9 @@
 /**
  * CU-48 — preguntas al órgano de una oportunidad.
  *
- * Como en el kit, las tres operaciones devuelven la lista **entera**: la lleva
- * todo el equipo, y la respuesta de un cambio trae lo que hayan anotado otros.
- * Las mutaciones siembran la caché con ella en vez de volver a pedir.
+ * Leer la lista obliga a la API a contrastar el pliego entero, así que las
+ * escrituras devuelven solo **su** pregunta y se coloca en la lista ya cargada
+ * en vez de volver a pedirla.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiMutate, fetchWithAuth } from "@/lib/api-client";
@@ -41,14 +41,30 @@ export function usePreguntasOrgano(pursuitId: number) {
   });
 }
 
-/** Lo común a las dos escrituras: sembrar la lista y refrescar quien lee el historial. */
+/** La lista con `pregunta` en su sitio; si nació de una propuesta, esta deja de estarlo. */
+function conPregunta(datos: PreguntasOrgano, pregunta: PreguntaOrgano): PreguntasOrgano {
+  const preguntas = datos.preguntas ?? [];
+  const esta = ({ clave }: { clave: string }) => clave === pregunta.clave;
+  return {
+    ...datos,
+    preguntas: preguntas.some(esta)
+      ? preguntas.map((otra) => (esta(otra) ? pregunta : otra))
+      : [...preguntas, pregunta],
+    propuestas: (datos.propuestas ?? []).filter((propuesta) => !esta(propuesta)),
+  };
+}
+
+/** Lo común a las dos escrituras: colocar la pregunta y refrescar quien lee el historial. */
 function useSembrar(pursuitId: number) {
   const queryClient = useQueryClient();
   const organizationId = useActiveOrganizationId();
   return {
     organizationId,
-    sembrar: (preguntas: PreguntasOrgano) => {
-      queryClient.setQueryData(pursuitKeys.preguntas(pursuitId, organizationId), preguntas);
+    sembrar: (pregunta: PreguntaOrgano) => {
+      queryClient.setQueryData<PreguntasOrgano>(
+        pursuitKeys.preguntas(pursuitId, organizationId),
+        (datos) => datos && conPregunta(datos, pregunta),
+      );
       void queryClient.invalidateQueries({ queryKey: pursuitKeys.detail(String(pursuitId)) });
       void queryClient.invalidateQueries({ queryKey: pursuitKeys.actividadTodas });
     },
@@ -61,7 +77,7 @@ export function useCrearPregunta(pursuitId: number) {
   return useMutation({
     meta: { errorTitle: "No se pudo guardar la pregunta" },
     mutationFn: (input: Partial<Schemas["PreguntaOrganoCrear"]>) =>
-      apiMutate<PreguntasOrgano>("POST", rutaPreguntas(pursuitId, organizationId), input),
+      apiMutate<PreguntaOrgano>("POST", rutaPreguntas(pursuitId, organizationId), input),
     onSuccess: sembrar,
   });
 }
@@ -72,7 +88,7 @@ export function useCambiarPregunta(pursuitId: number) {
   return useMutation({
     meta: { errorTitle: "No se pudo actualizar la pregunta" },
     mutationFn: ({ clave, cambios }: { clave: string; cambios: CambiosPregunta }) =>
-      apiMutate<PreguntasOrgano>("PATCH", rutaPreguntas(pursuitId, organizationId, clave), cambios),
+      apiMutate<PreguntaOrgano>("PATCH", rutaPreguntas(pursuitId, organizationId, clave), cambios),
     onSuccess: sembrar,
   });
 }

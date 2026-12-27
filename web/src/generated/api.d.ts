@@ -35666,7 +35666,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PreguntasOrgano"];
+                    "application/json": components["schemas"]["PreguntaOrgano"];
                 };
             };
             /** @description La oportunidad es de otra organización o tu rol es de lectura */
@@ -35726,7 +35726,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PreguntasOrgano"];
+                    "application/json": components["schemas"]["PreguntaOrgano"];
                 };
             };
             /** @description La oportunidad es de otra organización o tu rol es de lectura */

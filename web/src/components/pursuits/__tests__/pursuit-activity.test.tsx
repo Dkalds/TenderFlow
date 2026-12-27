@@ -185,10 +185,12 @@ describe("PursuitActivity", () => {
           pregunta(2, { texto: "¿Se puede visitar la sede?" }),
           pregunta(3, { estado: "enviada", enviada_el: "2027-01-05" }),
           pregunta(4, { estado: "respondida", respuesta: "Sí" }),
+          pregunta(5, { estado: "respondida", respuesta: "Sí, el lunes", correccion: true }),
         ]}
       />,
     );
     expect(screen.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent)).toEqual([
+      "Pregunta al órgano corregida",
       "Respuesta del órgano registrada",
       "Pregunta al órgano marcada como enviada",
       "Pregunta al órgano corregida",
