@@ -21,6 +21,13 @@ const PRECIO: Record<Margen["origen"], string> = {
 
 const pct = (fraccion: number | null | undefined) => (fraccion == null ? EMPTY : formatPercent(fraccion * 100));
 
+/**
+ * La baja de equilibrio a un decimal, siempre hacia abajo: 12,86 % leído como
+ * 12,9 % sería una baja a la que ya se pierde dinero. Llega con cuatro
+ * decimales; se pasa a entero antes de truncar para no arrastrar el error binario.
+ */
+const pctHaciaAbajo = (fraccion: number) => formatPercent(Math.floor(Math.round(fraccion * 10_000) / 10) / 10);
+
 /** Por qué no hay margen para cada escenario. `null` cuando sí lo hay. */
 export function motivoSinEscenarios({ base, ambito, importe_eur }: Presupuesto): string | null {
   const de = ambito === "lote" ? "del lote" : "del expediente";
@@ -38,7 +45,16 @@ export function motivoSinEscenarios({ base, ambito, importe_eur }: Presupuesto):
 
 export function CosteResultado({ coste, desfasado }: { coste: CosteOferta; desfasado: boolean }) {
   const { resumen, presupuesto } = coste;
-  if (!resumen) return null;
+  if (!resumen) {
+    // Sin líneas, el vacío lo pone el panel.
+    if (!coste.lineas?.length) return null;
+    return (
+      <Aviso tone="warning" role="note" title="Falta el coste directo">
+        Lo guardado son solo indirectos o líneas a cero. Con lo que cuesta ejecutar el contrato verás el margen de cada
+        precio.
+      </Aviso>
+    );
+  }
   const margenes = coste.margenes ?? [];
   const prevista = margenes.find((m) => m.origen === "oferta_prevista");
   const motivo = motivoSinEscenarios(presupuesto);
@@ -63,7 +79,7 @@ export function CosteResultado({ coste, desfasado }: { coste: CosteOferta; desfa
                 ? undefined
                 : equilibrio < 0
                   ? "Por encima del presupuesto"
-                  : `Baja máxima sin perder: ${pct(equilibrio)}`
+                  : `Baja máxima sin perder: ${pctHaciaAbajo(equilibrio)}`
             }
           />
           <StatCell
@@ -72,7 +88,7 @@ export function CosteResultado({ coste, desfasado }: { coste: CosteOferta; desfa
             tono={prevista ? (prevista.margen_eur < 0 ? "destructive" : "success") : undefined}
             hint={
               prevista
-                ? `${pct(prevista.margen_pct)} de ${formatCurrency(prevista.precio_eur)}`
+                ? `${pct(prevista.margen_pct)} de ${formatCurrency(prevista.precio_eur)} sin IVA`
                 : "Todavía sin oferta prevista"
             }
           />
@@ -91,7 +107,7 @@ export function CosteResultado({ coste, desfasado }: { coste: CosteOferta; desfa
                     Baja
                   </th>
                   <th scope="col" className={cn(CABECERA_COLUMNA, "px-1.5 py-1.5 text-right md:px-3")}>
-                    Importe
+                    Importe sin IVA
                   </th>
                   <th scope="col" className={cn(CABECERA_COLUMNA, "px-1.5 py-1.5 text-right md:px-3")}>
                     Margen

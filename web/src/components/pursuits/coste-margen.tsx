@@ -249,9 +249,9 @@ export function CosteMargenPanel({ pursuitId, licitacionId }: { pursuitId: numbe
         />
       ) : puedeEscribir ? (
         <Editor coste={data} pursuitId={pursuitId} licitacionId={licitacionId} />
-      ) : data.resumen ? (
+      ) : data.lineas?.length ? (
         <div className="space-y-4">
-          <LineasLeidas lineas={data.lineas ?? []} />
+          <LineasLeidas lineas={data.lineas} />
           <CosteResultado coste={data} desfasado={false} />
         </div>
       ) : (
