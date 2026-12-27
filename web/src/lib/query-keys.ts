@@ -443,6 +443,8 @@ export const pursuitKeys = {
    * Cuelga de la raíz `pursuits` como las tareas: son trabajo de la oportunidad.
    */
   adjuntos: (pursuitId: number | string) => ["pursuits", "adjuntos", String(pursuitId)] as const,
+  /** Coste y margen de la oferta (`GET /pursuits/{id}/costes`, CU-44): cambia con el precio. */
+  costes: (pursuitId: number | string) => ["pursuits", "costes", String(pursuitId)] as const,
   /** Prefijo de `miBaja` para invalidar sin acoplarse a una sola organización. */
   miBajaTodas: ["pursuits", "mi-baja"] as const,
   /**

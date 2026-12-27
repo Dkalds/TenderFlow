@@ -269,6 +269,17 @@ NUEVAS: dict[str, str] = {
         "conectados por OAuth viven en mcp_oauth_tokens y ninguna pantalla los "
         "enseñaba: se podía autorizar un cliente y no volver a verlo."
     ),
+    "GET /api/v1/pursuits/{pursuit_id}/costes": (
+        "Se miró GET /pursuits/{id}: su respuesta la leen el tablero, la presentación de "
+        "comité y la ficha en PDF, y el coste de la empresa no puede salir por ahí. Y GET "
+        "/licitaciones/{id}/escenarios-precio y /simulador, que son del expediente y se "
+        "responden igual a cualquier organización."
+    ),
+    "PUT /api/v1/pursuits/{pursuit_id}/costes": (
+        "Se miró PATCH /pursuits/{id}, que cambia columnas sueltas de la oportunidad y "
+        "publica cada cambio en su historial y en los webhooks: las líneas de coste son "
+        "otra tabla, se reemplazan enteras y su detalle no debe quedar en ninguno de los dos."
+    ),
     "DELETE /api/v1/me/mcp-clients/{client_id}": (
         "Se miró DELETE /me/sessions/{session_id}, que solo cierra sesiones de navegador, y "
         "la revocación OAuth del servidor MCP, que exige tener el token: la persona no lo "

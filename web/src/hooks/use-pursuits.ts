@@ -194,7 +194,7 @@ export function usePursuit(id: string | null) {
   });
 }
 
-function invalidatePursuits(queryClient: ReturnType<typeof useQueryClient>, pursuitId?: string) {
+export function invalidatePursuits(queryClient: ReturnType<typeof useQueryClient>, pursuitId?: string) {
   // Se invalidan solo las vistas que dependen del pipeline (tablero, agenda,
   // métricas, cartera, dirección, actividad y esta oportunidad) sin tirar la
   // política de adjuntos, adjuntos/kits/checklists ni `/organizations`.
@@ -210,7 +210,12 @@ function invalidatePursuits(queryClient: ReturnType<typeof useQueryClient>, purs
     pursuitKeys.miBajaTodas,
     pursuitKeys.weightsProposal,
     ...(pursuitId
-      ? [pursuitKeys.detail(pursuitId), pursuitKeys.tasks(pursuitId), pursuitKeys.goNoGo(pursuitId)]
+      ? [
+          pursuitKeys.detail(pursuitId),
+          pursuitKeys.tasks(pursuitId),
+          pursuitKeys.goNoGo(pursuitId),
+          pursuitKeys.costes(pursuitId),
+        ]
       : []),
   ];
   return Promise.all(claves.map((queryKey) => queryClient.invalidateQueries({ queryKey })));

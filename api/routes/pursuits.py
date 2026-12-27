@@ -23,6 +23,7 @@ from api.pagination import PageParams, pagina
 from api.routes import (
     _pursuits_adjuntos,
     _pursuits_cartera,
+    _pursuits_costes,
     _pursuits_direccion,
     _pursuits_tasks,
 )
@@ -739,10 +740,11 @@ async def delete_pursuit_comment(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-# ── Tareas y adjuntos de la oportunidad (C6.1, C6.3) ─────────────────────────
+# ── Tareas, adjuntos y costes de la oportunidad (C6.1, C6.3, CU-44) ──────────
 
 router.include_router(_pursuits_tasks.router)
 router.include_router(_pursuits_adjuntos.router)
+router.include_router(_pursuits_costes.router)
 
 
 @router.get("/organizations/go-no-go/weights", response_model=GoNoGoWeightsOut)

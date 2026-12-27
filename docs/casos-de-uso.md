@@ -585,6 +585,24 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Cualquier propietario o administrador la rota o la revoca. Si no queda nadie
   que la gestione, se apaga.
 
+### CU-44 — Saber si a ese precio se gana dinero
+
+- **Quién:** quien prepara la oferta. **Dónde:** la oportunidad, pestaña Precio ›
+  Coste y margen.
+- Escribe lo que cuesta ejecutar el contrato: líneas de cantidad por coste
+  unitario y los indirectos como porcentaje sobre las directas. Los perfiles que
+  pide el pliego se añaden con sus horas y su cita, siempre sin coste: la tarifa
+  máxima es un precio.
+- Ve el coste directo, los indirectos, el total, la baja a la que deja de ganar y
+  el margen en euros y en porcentaje de la oferta prevista, de los tres
+  escenarios del mercado y de las bajas del simulador. Sin líneas no hay margen:
+  se dice que falta el coste.
+- Todo va sin IVA. Si el presupuesto lleva IVA, no consta su base o falta, lo dice
+  y no lo compara.
+- Si alguien guarda a la vez, no se pisa nada sin avisar. Quien solo lee lo ve y
+  no lo edita, y no sale en la ficha en PDF, las exportaciones, los enlaces
+  compartidos ni los webhooks.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -632,7 +650,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-39** Empezar la memoria técnica en Word desde el guion | [test_escenario_memoria_tecnica.py](../tests/test_escenario_memoria_tecnica.py) | — | [test_unit_memoria_docx.py](../tests/test_unit_memoria_docx.py)<br>[guion-oferta.test.tsx](../web/src/components/pliego/__tests__/guion-oferta.test.tsx) |
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
+| **CU-44** Saber si a ese precio se gana dinero | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py) | — | [test_unit_coste_oferta.py](../tests/test_unit_coste_oferta.py) |
 
-**41 casos**, 41 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**42 casos**, 42 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

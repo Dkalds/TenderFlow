@@ -59,6 +59,8 @@ const TIPO_LEGIBLE: Record<string, string> = {
   // Lo escribe `db/repositories/pursuits.py::FILA_ACTA_EVENT_TYPE` al confirmar en la
   // tarjeta de adjudicación cuál de las filas del acta es la de la empresa.
   fila_acta_confirmada: "Empresa confirmada en el acta de la mesa",
+  // `db/repositories/pursuit_costs.py`. Sin importes a propósito: el historial se exporta.
+  "pursuit.costs_updated": "Coste de la oferta actualizado",
 };
 
 /** Lo escribe `db/repositories/pursuits.py::KIT_EVENT_TYPE` al marcar o asignar. */

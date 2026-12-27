@@ -646,6 +646,13 @@
       "status": "200"
     },
     {
+      "fixture": "pursuit-costes.json",
+      "method": "GET",
+      "path": "/api/v1/pursuits/{pursuit_id}/costes",
+      "kind": "response",
+      "status": "200"
+    },
+    {
       "fixture": "licitacion-marco.json",
       "method": "GET",
       "path": "/api/v1/licitaciones/{id_externo}/marco",
