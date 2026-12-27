@@ -132,9 +132,12 @@
 /pursuits/{pursuit_id}/checklist
 /pursuits/{pursuit_id}/comments
 /pursuits/{pursuit_id}/comments/{comment_id}
+/pursuits/{pursuit_id}/costes
 /pursuits/{pursuit_id}/ficha.pdf
 /pursuits/{pursuit_id}/go-no-go
 /pursuits/{pursuit_id}/kit
+/pursuits/{pursuit_id}/kit/documentos/{plantilla}
+/pursuits/{pursuit_id}/kit/documentos/{plantilla}.docx
 /pursuits/{pursuit_id}/kit/responsable
 /pursuits/{pursuit_id}/tasks
 /pursuits/{pursuit_id}/tasks/{task_id}
