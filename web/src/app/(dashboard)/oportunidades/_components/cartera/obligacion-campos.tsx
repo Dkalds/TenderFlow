@@ -90,9 +90,14 @@ export function CamposProxima({
   onChange: (valor: Proxima) => void;
   hint?: string;
 }) {
-  const miembros = useOrganizationMembers(useActiveOrganizationId() ?? null).data ?? [];
+  const { data: miembros } = useOrganizationMembers(useActiveOrganizationId() ?? null);
   const fechaId = React.useId();
   const quienId = React.useId();
+  // Quien la llevaba puede haber salido del equipo, y el servidor no la acepta.
+  const yaNoEsta =
+    valor.responsable_user_id != null &&
+    miembros != null &&
+    !miembros.some((miembro) => miembro.user_id === valor.responsable_user_id);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <Field label="Próxima revisión" htmlFor={fechaId} hint={hint}>
@@ -105,7 +110,11 @@ export function CamposProxima({
         />
       </Field>
       {valor.proxima_revision && (
-        <Field label="Quién la revisa" htmlFor={quienId}>
+        <Field
+          label="Quién la revisa"
+          htmlFor={quienId}
+          error={yaNoEsta ? "Quien la llevaba ya no está en el equipo. Elige a otra persona." : null}
+        >
           <Select
             value={valor.responsable_user_id ? String(valor.responsable_user_id) : SIN_ASIGNAR}
             onValueChange={(elegido) =>
@@ -120,7 +129,7 @@ export function CamposProxima({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={SIN_ASIGNAR}>Sin asignar</SelectItem>
-              {miembros.map((miembro) => (
+              {miembros?.map((miembro) => (
                 <SelectItem key={miembro.user_id} value={String(miembro.user_id)}>
                   {miembro.display_name ?? miembro.email ?? `Usuario ${miembro.user_id}`}
                 </SelectItem>

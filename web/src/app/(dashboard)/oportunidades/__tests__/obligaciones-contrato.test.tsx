@@ -235,6 +235,17 @@ describe("Obligaciones del contrato", () => {
     );
   });
 
+  it("avisa si quien la llevaba ya no está en el equipo", async () => {
+    const hoja = await abrir(
+      contrato({ vigentes: [obligacion({ proxima_revision: diaISO(), responsable_user_id: 99 })] }),
+    );
+    fireEvent.click(await hoja.findByRole("button", { name: "Registrar revisión" }));
+    fireEvent.change(hoja.getByLabelText("Próxima revisión"), { target: { value: diaISOEnDias(30) } });
+    expect(
+      hoja.getByText("Quien la llevaba ya no está en el equipo. Elige a otra persona."),
+    ).toBeInTheDocument();
+  });
+
   it("sin siguiente fecha no manda a nadie, aunque la llevara alguien", async () => {
     const hoja = await abrir(
       contrato({ vigentes: [obligacion({ proxima_revision: diaISO(), responsable_user_id: 4 })] }),
