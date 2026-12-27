@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field
 
 from api.cache_http import cache_response
 from api.concurrency import run_db
-from api.pagination import PageParams, pagina
+from api.pagination import MAX_OFFSET, PageParams, pagina
 from api.routes.dual_auth import require_any_auth
 from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization, resolve_organization_ctx
@@ -138,7 +138,7 @@ async def get_renovaciones(
     # ruta pedía 1000 desapareció cuando `order_by=score` empezó a ordenar en
     # servidor: el front pide 200 y recibe el top-N real, no una muestra.
     limit: int = Query(200, ge=1, le=MAX_PAGE_LIMIT),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=MAX_OFFSET),
     _ctx: Principal = Depends(require_any_auth),
 ) -> RenovacionesResult:
     """Pipeline de renovaciones: cada fila es un contrato-adjudicatario con

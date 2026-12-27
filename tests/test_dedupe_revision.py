@@ -349,6 +349,13 @@ def test_la_adjudicacion_sigue_contando_hasta_que_la_canonica_la_trae(db) -> Non
     assert _marca("ted:2-2026")[0] == "confirmed"
 
 
+def test_la_cola_admite_el_mayor_offset_que_deja_pasar_la_api(db) -> None:
+    from api.pagination import MAX_OFFSET
+    from db.repositories.dedupe import pendientes_de_revision
+
+    assert pendientes_de_revision(500, offset=MAX_OFFSET) == []
+
+
 def test_se_llega_a_cualquier_decision_automatica_no_solo_a_las_primeras(db) -> None:
     from db.database import connect
     from db.repositories.dedupe import pendientes_de_revision, revisables_count
