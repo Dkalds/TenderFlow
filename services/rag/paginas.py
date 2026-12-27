@@ -119,8 +119,10 @@ def get_pagina(
     """
     from services.dedupe import expediente_del_pliego
 
+    # También las retiradas: el «antes» de un cambio del pliego, y la cita de una
+    # ficha hecha antes de la baja, están en una versión que ya no se lista.
     paginas = _repo.list_pages_by_licitacion(
-        expediente_del_pliego(licitacion_id), tipos=_TIPOS_VISIBLES
+        expediente_del_pliego(licitacion_id), tipos=_TIPOS_VISIBLES, incluir_retirados=True
     )
     del_documento = [p for p in paginas if int(p["documento_id"]) == documento_id]
     if not del_documento:

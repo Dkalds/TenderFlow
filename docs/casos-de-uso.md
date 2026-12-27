@@ -585,6 +585,20 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Cualquier propietario o administrador la rota o la revoca. Si no queda nadie
   que la gestione, se apaga.
 
+### CU-47 — Ver qué cambió cuando rectifican el pliego
+
+- **Quién:** cualquier usuario. **Dónde:** «Qué cambió», junto a los documentos
+  de la ficha y del expediente de una oportunidad; el aviso de documento nuevo
+  lleva ahí.
+- Ve las cláusulas añadidas, quitadas y modificadas, con el antes, el después y
+  la página de cada versión, y primero las que mueven plazos, presupuesto,
+  solvencia, criterios, garantías o penalidades. También los cambios de fecha
+  límite e importe del anuncio.
+- Repaginar el mismo texto no cuenta como cambio. Una versión escaneada o sin
+  leer se declara no comparable, y si hay duda sobre qué documento sustituye a
+  cuál, lo dice en vez de compararlos.
+- Un documento que complementa a otro sale como documento nuevo.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -632,7 +646,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-39** Empezar la memoria técnica en Word desde el guion | [test_escenario_memoria_tecnica.py](../tests/test_escenario_memoria_tecnica.py) | — | [test_unit_memoria_docx.py](../tests/test_unit_memoria_docx.py)<br>[guion-oferta.test.tsx](../web/src/components/pliego/__tests__/guion-oferta.test.tsx) |
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
+| **CU-47** Ver qué cambió cuando rectifican el pliego | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | — | [test_unit_cambios_pliego.py](../tests/test_unit_cambios_pliego.py)<br>[cambios-pliego.test.tsx](../web/src/components/pliego/__tests__/cambios-pliego.test.tsx)<br>[use-avisos.test.ts](../web/src/hooks/__tests__/use-avisos.test.ts) |
 
-**41 casos**, 41 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**42 casos**, 42 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

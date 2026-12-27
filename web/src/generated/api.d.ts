@@ -2927,6 +2927,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/licitaciones/{id_externo}/cambios-pliego": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Qué cambió en el pliego y en el anuncio desde que se publicó
+         * @description CU-47: cada documento rectificado frente a la versión que sustituyó.
+         *
+         *     Cláusulas añadidas, quitadas y modificadas con la página de cada versión,
+         *     los documentos que llegaron después sin sustituir a ninguno y los cambios de
+         *     fecha límite e importe del anuncio. Lo que no se puede emparejar o comparar
+         *     sale dicho, no omitido.
+         */
+        get: operations["get_cambios_pliego_api_v1_licitaciones__id_externo__cambios_pliego_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/licitaciones/{id_externo}/checklist": {
         parameters: {
             query?: never;
@@ -7557,6 +7582,52 @@ export interface components {
             hasta?: string | null;
         };
         /**
+         * CambioAnuncio
+         * @description Un cambio de los datos del anuncio, según su historial.
+         */
+        CambioAnuncio: {
+            /** Antes */
+            antes: string | number;
+            /**
+             * Campo
+             * @enum {string}
+             */
+            campo: "fecha_limite" | "importe";
+            /** Despues */
+            despues: string | number;
+            /** Detectado At */
+            detectado_at: string;
+        };
+        /**
+         * CambioClausula
+         * @description Una cláusula añadida, quitada o modificada, con su página en cada versión.
+         */
+        CambioClausula: {
+            /** Antes */
+            antes?: components["schemas"]["TramoClausula"][];
+            /** Apartado */
+            apartado?: string | null;
+            /**
+             * Cambia Cifra
+             * @default false
+             */
+            cambia_cifra: boolean;
+            cita_antes?: components["schemas"]["EvidenceRef"] | null;
+            cita_despues?: components["schemas"]["EvidenceRef"] | null;
+            /** Despues */
+            despues?: components["schemas"]["TramoClausula"][];
+            /**
+             * Familia
+             * @enum {string}
+             */
+            familia: "plazo" | "presupuesto" | "solvencia" | "criterios" | "garantias" | "penalidades" | "otros";
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "anadida" | "quitada" | "modificada";
+        };
+        /**
          * CambioEstadoOut
          * @description Resultado del cambio de estado.
          *
@@ -7578,6 +7649,24 @@ export interface components {
              * @default ok
              */
             status: string;
+        };
+        /**
+         * CambiosPliego
+         * @description Todo lo que cambió en el pliego y en el anuncio de un expediente.
+         */
+        CambiosPliego: {
+            /** Cambios Anuncio */
+            cambios_anuncio?: components["schemas"]["CambioAnuncio"][];
+            /** Comparaciones */
+            comparaciones?: components["schemas"]["ComparacionDocumento"][];
+            /** Con Documentos */
+            con_documentos: boolean;
+            /** Documentos Nuevos */
+            documentos_nuevos?: components["schemas"]["VersionDocumento"][];
+            /** Id Externo */
+            id_externo: string;
+            /** Sin Sustituto */
+            sin_sustituto?: components["schemas"]["DocumentoSinSustituto"][];
         };
         /**
          * CargaEquipo
@@ -8015,6 +8104,32 @@ export interface components {
             columna: string;
             /** Pct */
             pct: number;
+        };
+        /**
+         * ComparacionDocumento
+         * @description Una versión retirada y la que la sustituyó.
+         */
+        ComparacionDocumento: {
+            anterior: components["schemas"]["VersionDocumento"];
+            /** Cambios */
+            cambios?: components["schemas"]["CambioClausula"][];
+            /** Comparado Hasta */
+            comparado_hasta?: number | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "con_cambios" | "sin_cambios" | "no_comparable";
+            /** Motivo Anterior */
+            motivo_anterior?: ("ocr" | "sin_texto" | "sin_leer" | "no_legible") | null;
+            /** Motivo Nueva */
+            motivo_nueva?: ("ocr" | "sin_texto" | "sin_leer" | "no_legible") | null;
+            nueva: components["schemas"]["VersionDocumento"];
+            /**
+             * Total Cambios
+             * @default 0
+             */
+            total_cambios: number;
         };
         /**
          * ComparacionFichas
@@ -9593,6 +9708,18 @@ export interface components {
              * @default 0
              */
             unsupported: number;
+        };
+        /**
+         * DocumentoSinSustituto
+         * @description Un documento retirado que no se ha podido emparejar con otro.
+         */
+        DocumentoSinSustituto: {
+            documento: components["schemas"]["VersionDocumento"];
+            /**
+             * Motivo
+             * @enum {string}
+             */
+            motivo: "ambiguo" | "sin_candidato";
         };
         /** DocumentoSummary */
         DocumentoSummary: {
@@ -17765,6 +17892,16 @@ export interface components {
             ultimo_fallo?: string | null;
         };
         /**
+         * TramoClausula
+         * @description Un trozo de cláusula; ``cambia`` marca lo que difiere de la otra versión.
+         */
+        TramoClausula: {
+            /** Cambia */
+            cambia: boolean;
+            /** Texto */
+            texto: string;
+        };
+        /**
          * TramoTexto
          * @description Un trozo de un título o de un extracto, y si casa con la consulta.
          */
@@ -18225,6 +18362,24 @@ export interface components {
             metricas?: components["schemas"]["VerdadMetrica"][];
             /** Titulo */
             titulo: string;
+        };
+        /**
+         * VersionDocumento
+         * @description Un documento del pliego, con cuándo lo vimos y cuándo se retiró.
+         */
+        VersionDocumento: {
+            /** Detectado At */
+            detectado_at: string;
+            /** Filename */
+            filename?: string | null;
+            /** Id */
+            id: number;
+            /** Retirado At */
+            retirado_at?: string | null;
+            /** Tipo */
+            tipo: string;
+            /** Uri */
+            uri: string;
         };
         /**
          * VigenciaDocumento
@@ -26168,6 +26323,59 @@ export interface operations {
             };
             /** @description No encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_cambios_pliego_api_v1_licitaciones__id_externo__cambios_pliego_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                id_externo: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CambiosPliego"];
+                };
+            };
+            /** @description Autenticación inválida */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -625,6 +625,13 @@
       "status": "201"
     },
     {
+      "fixture": "licitacion-cambios-pliego.json",
+      "method": "GET",
+      "path": "/api/v1/licitaciones/{id_externo}/cambios-pliego",
+      "kind": "response",
+      "status": "200"
+    },
+    {
       "fixture": "pursuit-tasks.json",
       "method": "GET",
       "path": "/api/v1/pursuits/{pursuit_id}/tasks",

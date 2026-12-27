@@ -102,6 +102,8 @@ export const documentosKeys = {
   all: ["documentos"] as const,
   /** Compartida por `DocumentosBlock` y la ficha: una sola petición. */
   byLicitacion: (licitacionId: string) => ["documentos", licitacionId] as const,
+  /** Qué cambió entre versiones (`GET /licitaciones/{id}/cambios-pliego`). */
+  cambios: (licitacionId: string) => ["documentos", licitacionId, "cambios"] as const,
 };
 
 export const eventosKeys = {

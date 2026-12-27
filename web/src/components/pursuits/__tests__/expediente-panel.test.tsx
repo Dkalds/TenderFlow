@@ -20,6 +20,7 @@ vi.mock("@/hooks/use-meta-filters", () => ({
   }),
 }));
 vi.mock("@/components/documentos-block", () => ({ DocumentosBlock: () => null }));
+vi.mock("@/components/pliego/cambios-pliego", () => ({ CambiosPliego: () => null }));
 vi.mock("@/components/eventos-timeline", () => ({ EventosTimeline: () => null }));
 vi.mock("@/components/resoluciones-block", () => ({ ResolucionesBlock: () => null }));
 vi.mock("@/components/tecnologias-block", () => ({ TecnologiasBlock: () => null }));

@@ -56,6 +56,13 @@ MOTIVO_MINIMO = 40
 # alcanza"``. Una por línea, en orden alfabético de ruta, para que dos ramas
 # que añaden operaciones distintas no choquen al fusionar.
 NUEVAS: dict[str, str] = {
+    "GET /api/v1/licitaciones/{id_externo:path}/cambios-pliego": (
+        "Se miró GET /licitaciones/{id}/documentos, que lista las versiones vigentes y las "
+        "retiradas pero no su texto ni qué cambió entre ellas; compararlas cuesta CPU y ese "
+        "listado se pide en cada ficha. POST /licitaciones/{id}/visita y GET /eventos dicen "
+        "que hubo un cambio o un documento nuevo, no cuál; y el comparador de fichas enfrenta "
+        "dos expedientes, no dos versiones del mismo pliego (CU-47)."
+    ),
     "GET /api/v1/security/csp-violations": (
         "Se miró GET /security/client-errors, que es la vista gemela pero lee client_errors "
         "(errores de JavaScript agregados por huella), no csp_violations; y POST "
