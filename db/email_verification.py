@@ -60,7 +60,7 @@ def _emitir_token(connection: _Conexion, user_id: int, token_hash: str, expires_
 def register_unverified(
     *,
     email: str,
-    password_hash: str | None,
+    password_hash: str,
     display_name: str | None,
     token_hash: str,
     expires_at: str,
@@ -69,8 +69,7 @@ def register_unverified(
 
     Devuelve qué encontró y el ``id`` de la cuenta (``None`` solo si no la
     hay). Las ramas ``verified`` y ``deactivated`` no escriben nada: quien
-    llama decide qué correo mandar, si alguno. ``password_hash`` a ``None`` deja
-    la cuenta sin contraseña hasta que se ponga una desde el buzón.
+    llama decide qué correo mandar, si alguno.
     """
     correo = email.strip().lower()
     with connect() as connection:

@@ -406,8 +406,8 @@ Esa regla ([RFC](rfc/2026-12-26-rfc-conceder-acceso-automatico.md),
 `services/concesion_automatica.py`) concede sola la dirección —nunca el dominio—
 de una solicitud corporativa cuyo dominio recibe correo, con topes de 24 horas y
 sin deshacer una decisión humana en contra. No amplía quién entra más allá de
-quien controla ese buzón, y la contraseña que se escriba en el alta de una cuenta
-así se descarta: se elige desde un enlace que llega a él. Se apaga con
+quien controla ese buzón, porque la contraseña se elige al abrir el enlace que
+llega a él. Se apaga con
 `ACCESO_AUTO_CONCEDER=false`.
 
 Una clave de API personal se rige por la misma regla que el login, en cada

@@ -45,7 +45,6 @@ def buzon() -> Iterator[MagicMock]:
 def alta() -> Iterator[dict[str, MagicMock]]:
     """``process_registration`` con la persistencia y los envíos doblados."""
     with (
-        patch.object(ev, "concedido_por_regla", return_value=False),
         patch.object(ev, "register_unverified") as registrar,
         patch.object(ev, "log_event") as auditar,
         patch.object(ev, "create_reset_token_for_user", return_value=True) as crear_reset,
