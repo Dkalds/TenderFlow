@@ -3,8 +3,8 @@
 Dimensiones (pesos configurables en ``settings.SCORING_WEIGHTS``, suman 100):
 
 - **importe** (25): ratio P10-P90 del universo puntuable — el mercado abierto
-  de hoy, no la tabla entera (ver ``load_importe_percentiles``). Sin importe →
-  50% neutral + flag.
+  de hoy, no la tabla entera (ver ``load_importe_percentiles``). Sin importe, o
+  con un 0, que es «no informado» → 50% neutral + flag.
 - **plazo** (15): escalones por días hasta vencimiento. Sin fecha → 50% neutral + flag.
 - **competencia** (25): 1 - clamp((media_ofertas_CPV4-1)/9, 0, 1). Fallback a
   media global o neutral. Datos reales de adjudicaciones 24 meses.
@@ -256,6 +256,7 @@ def _build_context(
         # `pd.Series(dtype=float)` y no `pd.Series([], dtype=float)`: pandas-stubs 3
         # tipa la lista vacía como `Series[str]` y `quantile` deja de tipar.
         valid_imp = df["importe"].dropna() if "importe" in df.columns else pd.Series(dtype=float)
+        valid_imp = valid_imp[valid_imp > 0]
         imp_p10 = float(valid_imp.quantile(0.10)) if len(valid_imp) > 0 else 0.0
         imp_p90 = float(valid_imp.quantile(0.90)) if len(valid_imp) > 0 else 0.0
         percentiles_fuente = "lote_local" if len(valid_imp) > 0 else "sin_datos"

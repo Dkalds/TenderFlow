@@ -34,6 +34,13 @@ def _patch_repo(universo: tuple[float, float, int], glob: tuple[float, float] = 
     )
 
 
+def test_percentiles_del_snapshot_no_cuentan_los_importes_a_cero():
+    """Un 0 es «no informado», igual que en ``importe_percentiles_universo``."""
+    vivos = [("2026-09-01", 0.0), ("2026-09-01", None), ("2026-09-01", 100.0)]
+
+    assert sig_mod._percentiles_de(vivos, "2026-08-12") == (100.0, 100.0, 1)
+
+
 def test_percentiles_usan_el_universo_vivo_cuando_hay_muestra():
     """Con muestra suficiente, la referencia es el mercado abierto, no la tabla."""
     clear_scoring_signals_cache()
