@@ -137,7 +137,9 @@ copia coincida:
 **El frontend usa Bun para lint, tipos, formato y tests; la cobertura, vitest.**
 `make web-lint`, `make web-typecheck` y `make web-test` corren `bun lint` (lee
 `web/eslint.config.mjs`), `bun check` y `bun test` (configurado en
-`web/bunfig.toml`). CI ejecuta la suite con `make web-test-coverage`, en vitest,
+`web/bunfig.toml`). Los tests se lanzan con `npm run test`, no con `bun test` a
+secas: sin `--parallel` los ficheros no se aíslan entre sí, eso no se puede fijar
+en `bunfig.toml`, y salen cientos de fallos falsos. CI ejecuta la suite con `make web-test-coverage`, en vitest,
 porque Bun no mide ramas ni admite umbrales por carpeta: un test nuevo tiene que
 pasar en los dos.
 
@@ -148,8 +150,8 @@ errores de arranque del pool. Motivo: vitest sale con **exit 0** cuando no
 consigue levantar sus workers (`[vitest-pool]: Failed to start forks worker`) y
 reporta `Test Files no tests` — un verde que no probó nada, en local y en CI. Si
 ves el mensaje «LA SUITE DE TESTS DEL FRONTEND NO SE EJECUTÓ», tus tests no
-fallaron: no llegaron a correr; reintentá con `--pool=threads
---no-file-parallelism`. `npm run test:raw` es la vía sin gate, solo para
+fallaron: no llegaron a correr; reintentá con `npm run test:coverage --
+--pool=threads --no-file-parallelism`. `npm run test:raw` es la vía sin gate, solo para
 depuración manual; nunca en CI.
 
 ---

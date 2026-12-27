@@ -133,7 +133,7 @@ conviven con los tests de ejemplo y corren en `npm run test`. Dicen lo que un
 ejemplo no puede: ida y vuelta, idempotencia e invariantes. Usan `comprobar()`
 de `web/src/test/propiedades.ts`: semilla fija (lo que pasa en local pasa en CI)
 y 200 casos por propiedad. Para explorar con otra semilla:
-`FC_SEED=azar FC_NUM_RUNS=20000 npm run test -- --expect-min=1 <fichero>`. Un
+`FC_SEED=azar FC_NUM_RUNS=20000 npm run test -- <fichero>`. Un
 contraejemplo que destape un fallo se queda en el test con nombre; si el fallo
 no se arregla en el mismo cambio, como `it.fails` con el porqué.
 
