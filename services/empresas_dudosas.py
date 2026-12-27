@@ -166,6 +166,9 @@ def _nombre_propio(alias: str, canonico: str | None) -> bool:
 
     La fuente publica a veces el NIF de otra empresa, y su nombre queda de alias en
     una ficha ajena. El 2026-12-27, 3 de 44 uniones por el nombre salieron así.
+
+    shortcut: basta con que un nombre contenga las palabras del otro, así que una
+    filial pasa por la matriz; exigir más si aparecen uniones falsas por eso.
     """
     if not canonico:
         return False
@@ -275,7 +278,8 @@ class Fichas:
     ) -> tuple[int, Decision | None] | None:
         """La ficha con la que decidir y la decisión; ``None`` si no hay ninguna.
 
-        Entre homónimas gana la que se une con mejor indicio. Si ninguna se une
+        Entre homónimas gana la que se une con mejor indicio y, a igual indicio, la
+        que se llama así y no solo lo tiene de alias. Si ninguna se une
         pero alguna está mezclada, la decisión espera. ``respaldo`` se usa cuando
         ninguna ficha tiene ese nombre exacto.
         """
@@ -284,8 +288,16 @@ class Fichas:
             if respaldo is None or respaldo not in self._por_id:
                 return None
             homonimas = [self._por_id[respaldo]]
-        decididas = [(f.empresa_id, decidir(nombre, alias, nif, f)) for f in homonimas]
-        return min(decididas, key=lambda par: (_orden(par[1]), par[0]))
+        decididas = [(f, decidir(nombre, alias, nif, f)) for f in homonimas]
+        ficha, decision = min(
+            decididas,
+            key=lambda par: (
+                _orden(par[1]),
+                not _nombre_propio(alias, normalize_company(par[0].nombre)),
+                par[0].empresa_id,
+            ),
+        )
+        return ficha.empresa_id, decision
 
 
 def _orden(decision: Decision | None) -> int:

@@ -105,6 +105,14 @@ def test_un_alias_ajeno_a_la_ficha_no_une_a_dos_sociedades(nif_del_alias: str | 
     assert elegida[1].unir
 
 
+def test_entre_homonimas_con_el_mismo_indicio_gana_la_que_se_llama_asi() -> None:
+    ajena = ficha("Acme Fluidos SL", SL, ("ACME FLUIDOS", SL), ("ZETA MEDIA", SL))
+    propia = ficha("Zeta Media Inc.", None, ("ZETA MEDIA", "***0217**"), id_=2)
+    elegida = Fichas([ajena, propia]).elegir("Zeta Media Inc.", "ZETA MEDIA", None)
+    assert elegida is not None
+    assert elegida[0] == 2
+
+
 def test_un_alias_mas_largo_o_mas_corto_que_el_nombre_si_es_suyo() -> None:
     for propio, otro in (("Zeta", "Zeta Ireland Operations Ltd"), ("Zeta Pty Ltd", "Zeta SL")):
         candidata = ficha(
