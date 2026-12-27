@@ -322,6 +322,9 @@ class _Conexion:
     def fetchone(self) -> None:
         return None
 
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        return []
+
 
 def _tablas_tocadas(sqls: list[tuple[str, tuple[Any, ...]]]) -> list[str]:
     return [sql.split()[1] for sql, _ in sqls if sql.startswith("UPDATE")]
@@ -339,6 +342,7 @@ def test_salir_desactiva_webhooks_revoca_invitaciones_y_retira_el_perfil_compart
 
     assert _tablas_tocadas(sqls) == [
         "organization_memberships",
+        "mcp_oauth_tokens",
         "api_keys",
         "webhooks",
         "organization_invitations",
