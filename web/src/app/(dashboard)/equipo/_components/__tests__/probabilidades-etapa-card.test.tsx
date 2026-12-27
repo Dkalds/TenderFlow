@@ -2,9 +2,8 @@
  * F4.1 — edición de `probabilidades_etapa` en Equipo → Organización.
  *
  * Lo que se fija: las etapas y sus defaults salen de la respuesta (no de una
- * copia local), un campo vacío no viaja, el PUT reenvía el resto de la
- * configuración guardada —el backend escribe el cuerpo entero y mandar sólo
- * las probabilidades borraba las tecnologías—, un porcentaje imposible se
+ * copia local), un campo vacío no viaja, el PUT lleva sólo las probabilidades
+ * y dentro de ellas respeta las etapas que cambió otro, un porcentaje imposible se
  * explica bajo su campo sin llamar a la API, y quien no es owner/admin lee
  * sin que se le ofrezca guardar.
  */
@@ -12,7 +11,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-import { cuerpoDeAjustes } from "@/hooks/use-organization-settings";
 import { ProbabilidadesEtapaCard } from "../probabilidades-etapa-card";
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -38,18 +36,21 @@ const AJUSTES = {
 };
 
 function stubApi() {
+  let servidor: Record<string, unknown> = AJUSTES;
   const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     if (url.endsWith("/organizations/7/settings")) {
-      if (init?.method === "PUT") {
-        return jsonResponse({ ...AJUSTES, ...JSON.parse(String(init.body)) });
-      }
-      return jsonResponse(AJUSTES);
+      if (init?.method === "PUT") servidor = { ...servidor, ...JSON.parse(String(init.body)) };
+      return jsonResponse(servidor);
     }
     return jsonResponse({ detail: "no esperada" }, 404);
   });
   vi.stubGlobal("fetch", fn);
-  return fn;
+  return Object.assign(fn, {
+    guardadoPorOtro: (cambio: Record<string, unknown>) => {
+      servidor = { ...servidor, ...cambio };
+    },
+  });
 }
 
 function pintar(canManage: boolean) {
@@ -84,24 +85,20 @@ describe("ProbabilidadesEtapaCard", () => {
     ]);
   });
 
-  it("guarda sólo las etapas con valor y reenvía el resto de la configuración", async () => {
+  it("guarda sólo las probabilidades, con las etapas que otro cambió mientras tanto", async () => {
     const fetch = stubApi();
     pintar(true);
     fireEvent.change(await screen.findByLabelText("Presentada (%)"), { target: { value: "75" } });
+    fireEvent.change(screen.getByLabelText("Preparando oferta (%)"), { target: { value: "" } });
+    // Otro administrador guarda con este formulario ya abierto.
+    fetch.guardadoPorOtro({ probabilidades_etapa: { preparing: 70, identified: 5 }, tecnologias: ["ORACLE"] });
     fireEvent.click(screen.getByRole("button", { name: /Guardar probabilidades/ }));
 
     await waitFor(() => expect(fetch.mock.calls.some((c) => callMethod(c) === "PUT")).toBe(true));
     const put = fetch.mock.calls.find((c) => callMethod(c) === "PUT")!;
     expect(callUrl(put)).toBe("/api/v1/organizations/7/settings");
     expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({
-      tecnologias: ["SAP"],
-      cpvs: ["72"],
-      ccaas: [],
-      importe_min: null,
-      importe_max: null,
-      tipos_organo: [],
-      procedimientos_excluidos: ["6"],
-      probabilidades_etapa: { preparing: 70, submitted: 75 },
+      probabilidades_etapa: { identified: 5, submitted: 75 },
     });
   });
 
@@ -123,20 +120,5 @@ describe("ProbabilidadesEtapaCard", () => {
     expect(await screen.findByLabelText("Preparando oferta (%)")).toBeDisabled();
     expect(screen.queryByRole("button", { name: /Guardar/ })).not.toBeInTheDocument();
     expect(screen.getByText("Solo un propietario o un administrador puede cambiarlas.")).toBeInTheDocument();
-  });
-});
-
-describe("cuerpoDeAjustes", () => {
-  it("parte de lo guardado, quita lo de solo lectura y aplica el cambio", () => {
-    expect(cuerpoDeAjustes(AJUSTES, { tecnologias: ["ORACLE"] })).toEqual({
-      tecnologias: ["ORACLE"],
-      cpvs: ["72"],
-      ccaas: [],
-      importe_min: null,
-      importe_max: null,
-      tipos_organo: [],
-      procedimientos_excluidos: ["6"],
-      probabilidades_etapa: { preparing: 70 },
-    });
   });
 });

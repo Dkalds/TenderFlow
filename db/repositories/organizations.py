@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import datetime
 from typing import Any, TypeAlias, TypedDict
 
@@ -573,13 +573,22 @@ class OrganizationRepository:
             return {}
         return parsed if isinstance(parsed, dict) else {}
 
-    def update_settings(self, organization_id: int, patch: dict[str, Any]) -> dict[str, Any]:
+    def update_settings(
+        self,
+        organization_id: int,
+        patch: dict[str, Any],
+        *,
+        validar: Callable[[dict[str, object]], None] | None = None,
+    ) -> dict[str, Any]:
         """Fusiona ``patch`` sobre ``settings_json`` y devuelve el resultado.
 
         Fusión superficial a propósito: cada clave es una configuración entera
         (``tecnologias`` es la lista completa), no un árbol que haya que
         recorrer. Leer y escribir en la misma transacción evita que dos
         administradores pisándose se pierdan mutuamente una clave.
+
+        ``validar`` recibe lo fusionado antes de escribirlo, con la fila
+        bloqueada: si lanza, no se guarda nada.
         """
         with connect() as conn:
             row = conn.execute(
@@ -594,6 +603,8 @@ class OrganizationRepository:
                 except (json.JSONDecodeError, TypeError):
                     current = {}
             merged = {**current, **patch}
+            if validar is not None:
+                validar(merged)
             conn.execute(
                 "UPDATE organizations SET settings_json = %s, updated_at = %s WHERE id = %s",
                 (json.dumps(merged, ensure_ascii=False), now_utc_iso(), organization_id),

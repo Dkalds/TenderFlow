@@ -4919,7 +4919,12 @@ export interface paths {
         };
         /** Configuración de la organización (familias tecnológicas) */
         get: operations["get_organization_settings_api_v1_organizations__organization_id__settings_get"];
-        /** Cambiar la configuración de la organización (owner/admin) */
+        /**
+         * Cambiar la configuración de la organización (owner/admin)
+         * @description Cambia solo las claves que vienen en el cuerpo; las demás se quedan como están.
+         *
+         *     Para vaciar una se manda vacía (`[]`, `{}` o `null`).
+         */
         put: operations["put_organization_settings_api_v1_organizations__organization_id__settings_put"];
         post?: never;
         delete?: never;

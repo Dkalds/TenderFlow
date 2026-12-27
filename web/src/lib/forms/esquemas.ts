@@ -174,8 +174,8 @@ export const probabilidadesEtapa = esquemaDeDto("OrganizationSettings")(
   {
     probabilidades_etapa: z.record(z.string(), enteroOpcional(0, 100)),
   },
-  // El resto de la configuración (tecnologías, ámbito de mercado F6.1) se
-  // edita en Mi Perfil; el PUT la reenvía tal cual está guardada.
+  // El resto de la configuración (tecnologías, ámbito de mercado F6.1) no se
+  // edita aquí ni viaja en el PUT: el backend lo deja como está.
   [
     "tecnologias",
     "cpvs",
