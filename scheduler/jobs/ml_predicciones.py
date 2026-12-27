@@ -247,7 +247,7 @@ def run_retrain() -> dict[str, Any]:
 
 _USO = (
     "python -m scheduler.jobs.ml_predicciones "
-    "[scoring|verify|retrain|debe-correr|activar <modelo>:<version> [--aplicar]]"
+    "[scoring|verify|retrain|debe-correr|activar <modelo>:<version|base> [--aplicar]]"
 )
 
 #: Modelos que se activan por :func:`activar_predictivo`. El clasificador SAP
@@ -981,39 +981,73 @@ def activar_predictivo(nombre: str, version: int, *, aplicar: bool) -> dict[str,
     }
 
 
+def retirar_predictivo(nombre: str, *, aplicar: bool) -> int:
+    """Deja ``nombre`` sin versión activa y devuelve la que servía.
+
+    El scoring siguiente sirve el baseline. Sin ``aplicar`` solo comprueba.
+    Lanza :class:`ActivacionRechazada` si no hay versión que retirar.
+    """
+    from db.model_registry import deactivate, get_active
+
+    if nombre not in MODELOS_PREDICTIVOS:
+        raise ActivacionRechazada(f"modelo desconocido: {nombre} (uno de {MODELOS_PREDICTIVOS})")
+    activa = get_active(nombre)
+    if activa is None:
+        raise ActivacionRechazada(f"{nombre} no tiene versión activa: ya sirve el baseline")
+    if aplicar:
+        deactivate(nombre)
+    return int(activa["version"])
+
+
 def activar_cli(args: list[str]) -> int:
-    """``activar <modelo>:<version> [--aplicar]``; resumen en ``$GITHUB_STEP_SUMMARY``."""
+    """``activar <modelo>:<version|base> [--aplicar]``; resumen en ``$GITHUB_STEP_SUMMARY``.
+
+    ``base`` retira la versión activa: :func:`retirar_predictivo`.
+    """
     import argparse
 
     parser = argparse.ArgumentParser(prog="python -m scheduler.jobs.ml_predicciones activar")
-    parser.add_argument("objetivo", help="modelo:version, p. ej. retencion_model:5")
-    parser.add_argument("--aplicar", action="store_true", help="Activar (sin él solo comprueba)")
+    parser.add_argument(
+        "objetivo", help="modelo:version (retencion_model:5) o modelo:base para servir el baseline"
+    )
+    parser.add_argument("--aplicar", action="store_true", help="Aplicar (sin él solo comprueba)")
     parsed = parser.parse_args(args)
     nombre, _, version = str(parsed.objetivo).partition(":")
-    if not version.isdigit():
+    nombre = nombre.strip()
+    if version != "base" and not version.isdigit():
         log.error("ml_activacion_argumento_invalido", objetivo=parsed.objetivo)
         return 2
 
     lineas: list[str]
+    codigo = 0
     try:
-        r = activar_predictivo(nombre.strip(), int(version), aplicar=parsed.aplicar)
+        if version == "base":
+            retirada = retirar_predictivo(nombre, aplicar=parsed.aplicar)
+            log.info("ml_retirada", modelo=nombre, version=retirada, retirada=parsed.aplicar)
+            titulo = "Versión retirada" if parsed.aplicar else "Se puede retirar (sin retirar)"
+            lineas = [
+                f"## {titulo}",
+                "",
+                f"- Modelo: `{nombre}` v{retirada}. Sin ella se sirve el baseline.",
+                "- Sus cifras siguen a la vista hasta el próximo scoring (`ml-scoring.yml`).",
+            ]
+        else:
+            r = activar_predictivo(nombre, int(version), aplicar=parsed.aplicar)
+            log.info("ml_activacion", **r)
+            titulo = "Versión activada" if r["activada"] else "Comprobación superada (sin activar)"
+            lineas = [
+                f"## {titulo}",
+                "",
+                f"- Modelo: `{r['modelo']}` v{r['version']} (antes: {r['version_anterior']})",
+                f"- Gate: {r['promotion_reason']}",
+                f"- Artefacto verificado: `{r['artefacto']}`",
+            ]
+        if not parsed.aplicar:
+            lineas.append("- Relanzar con `aplicar` para hacerlo.")
     except ActivacionRechazada as exc:
         log.error("ml_activacion_rechazada", objetivo=parsed.objetivo, motivo=str(exc))
-        lineas = ["## Versión NO activada", "", str(exc)]
+        lineas = ["## Versión NO activada ni retirada", "", str(exc)]
         codigo = 1
-    else:
-        log.info("ml_activacion", **r)
-        titulo = "Versión activada" if r["activada"] else "Comprobación superada (sin activar)"
-        lineas = [
-            f"## {titulo}",
-            "",
-            f"- Modelo: `{r['modelo']}` v{r['version']} (antes: {r['version_anterior']})",
-            f"- Gate: {r['promotion_reason']}",
-            f"- Artefacto verificado: `{r['artefacto']}`",
-        ]
-        if not r["activada"]:
-            lineas.append("- Relanzar con `aplicar` para activarla.")
-        codigo = 0
     destino = os.environ.get("GITHUB_STEP_SUMMARY")
     if destino:
         with open(destino, "a", encoding="utf-8") as fh:

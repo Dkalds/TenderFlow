@@ -1,7 +1,7 @@
 """v209: costes de la oferta y biblioteca de documentos de la organización.
 
 Revision ID: v209_costes_y_biblioteca
-Revises: v207_adj_nif_normalizado_indice
+Revises: v208_mv_canonicas_relanzamiento_pscp
 Create Date: 2026-12-26
 
 Qué añade
@@ -42,7 +42,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "v209_costes_y_biblioteca"
-down_revision: str | Sequence[str] | None = "v207_adj_nif_normalizado_indice"
+down_revision: str | Sequence[str] | None = "v208_mv_canonicas_relanzamiento_pscp"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
