@@ -289,7 +289,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=2,
         trozo=_empresas,
         regla=("services.entity_resolution:resolve_unlinked_adjudicaciones",),
-        huella="055a010e009eda23",  # pragma: allowlist secret
+        huella="519abb8a74c9a31b",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reproceso-lotes",

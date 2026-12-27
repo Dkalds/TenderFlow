@@ -10,7 +10,8 @@ nombre con NIF enmascarado. Ahora decide :func:`decidir`, en este orden:
    coinciden en su posición— es la misma. Exige el nombre: cuatro cifras sueltas
    coinciden por azar.
 3. Mismo nombre, NIF que no casa y las dos son sociedades: la misma. Una sociedad
-   no se enmascara y su nombre es único en el Registro Mercantil.
+   no se enmascara y su nombre es único en el Registro Mercantil. Tiene que ser el
+   nombre de la ficha: un alias que no se le parece pudo entrar por un NIF ajeno.
 4. Mismo nombre y falta un NIF: la misma. Salvo que quien llega traiga el de una
    persona y la ficha no tenga ninguno: puede ser otra que se llama igual.
 5. Todo lo demás, separadas. Separar de más se ve y se deshace; unir a dos
@@ -160,6 +161,18 @@ def _variante(a: str, b: str) -> bool:
     return comparador.quick_ratio() >= FUZZY_THRESHOLD and comparador.ratio() >= FUZZY_THRESHOLD
 
 
+def _nombre_propio(alias: str, canonico: str | None) -> bool:
+    """El alias es el nombre de la ficha, entero o abreviado, y no uno que se coló con otro NIF.
+
+    La fuente publica a veces el NIF de otra empresa, y su nombre queda de alias en
+    una ficha ajena. El 2026-12-27, 3 de 44 uniones por el nombre salieron así.
+    """
+    if not canonico:
+        return False
+    a, b = set(alias.split()), set(canonico.split())
+    return a <= b or b <= a or _variante(alias, canonico)
+
+
 def grupos_de_la_ficha(ficha: CandidataEmpresa, extra: Iterable[str] = ()) -> list[set[str]]:
     """Los nombres de una ficha, agrupados: más de un grupo es más de una empresa.
 
@@ -231,7 +244,11 @@ def decidir(
         return Decision(False, "nif_distinto")
     if any(nif_compatible(visto, n) for n in completos or conocidos):
         return Decision(True, "nif_compatible")
-    if _es_sociedad(nombre, [visto]) and _es_sociedad(candidata.nombre, conocidos):
+    if (
+        _es_sociedad(nombre, [visto])
+        and _es_sociedad(candidata.nombre, conocidos)
+        and _nombre_propio(alias, normalize_company(candidata.nombre))
+    ):
         return Decision(True, "misma_sociedad")
     return Decision(False, "nif_incompatible")
 
