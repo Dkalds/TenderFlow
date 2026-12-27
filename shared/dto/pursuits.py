@@ -385,7 +385,9 @@ class PursuitAdjudicatario(BaseModel):
 
 
 class PursuitAdjudicacionDetectada(BaseModel):
-    """La adjudicación que el sistema ya conoce de una oportunidad abierta.
+    """La adjudicación que el sistema ya conoce de una oportunidad.
+
+    Con lote, solo la de ese lote.
 
     Existe para cerrar el ciclo sin teclear: hasta 2026-09 ganada, perdida e
     importe adjudicado se escribían a mano aunque la ingesta ya traía
@@ -400,7 +402,13 @@ class PursuitAdjudicacionDetectada(BaseModel):
 
     estado_licitacion: str | None = None
     adjudicatarios: list[PursuitAdjudicatario] = Field(default_factory=list)
+    #: Lo adjudicado en el lote perseguido, o en todo el expediente si no se
+    #: persigue ninguno. El importe de una UTE cuenta una vez, no por miembro.
     importe_total: float | None = Field(default=None, ge=0)
+    #: El importe que registrar si se cierra como ganada: lo adjudicado a los
+    #: NIFs de la organización. Sin reconocerla, el de la adjudicación si solo
+    #: hay una; ``None`` si hay varias y no se sabe cuál es la suya.
+    importe_sugerido: float | None = Field(default=None, ge=0)
     n_ofertas: int | None = Field(default=None, ge=0)
     #: La última fecha de adjudicación publicada (hay una por lote). Es la que
     #: se propone como fecha de cierre; `None` si no se publicó o es futura.

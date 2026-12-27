@@ -118,6 +118,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - El embudo solo avanza, un cierre no se reabre, perder exige un motivo
   codificado y ganar, importe o justificación.
 - Las cifras del embudo reflejan lo que pasó.
+- Cuando se publica la adjudicación, la ficha propone el cierre por el NIF de la
+  organización. Si se persigue un lote, solo cuenta la de ese lote, y el importe
+  propuesto es el que ganó la organización, no el de los lotes de otros.
 - Si la mesa publicó acta con puntuaciones, ve su nota frente a la del ganador
   criterio a criterio y el cierre como perdida llega con el motivo propuesto.
 

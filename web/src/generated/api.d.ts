@@ -15861,7 +15861,9 @@ export interface components {
         };
         /**
          * PursuitAdjudicacionDetectada
-         * @description La adjudicación que el sistema ya conoce de una oportunidad abierta.
+         * @description La adjudicación que el sistema ya conoce de una oportunidad.
+         *
+         *     Con lote, solo la de ese lote.
          *
          *     Existe para cerrar el ciclo sin teclear: hasta 2026-09 ganada, perdida e
          *     importe adjudicado se escribían a mano aunque la ingesta ya traía
@@ -15880,6 +15882,8 @@ export interface components {
             estado_licitacion?: string | null;
             /** Fecha Adjudicacion */
             fecha_adjudicacion?: string | null;
+            /** Importe Sugerido */
+            importe_sugerido?: number | null;
             /** Importe Total */
             importe_total?: number | null;
             /** N Ofertas */

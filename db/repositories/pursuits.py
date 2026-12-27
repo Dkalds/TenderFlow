@@ -1160,8 +1160,11 @@ class PursuitRepository:
                 "l.titulo, l.estado AS tender_estado, "
                 "(SELECT string_agg(DISTINCT a.nombre, ', ') FROM adjudicaciones a "
                 " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS adjudicatarios, "
-                "(SELECT SUM(a.importe_adjudicado) FROM adjudicaciones a "
-                " WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") AS importe_total "
+                # ``DISTINCT`` por lote: una UTE repite el importe íntegro en la
+                # fila de cada miembro.
+                "(SELECT SUM(x.importe_adjudicado) FROM "
+                "  (SELECT DISTINCT a.lote_id, a.importe_adjudicado FROM adjudicaciones a "
+                "    WHERE " + _ADJUDICACION_DEL_PURSUIT_SQL + ") x) AS importe_total "
                 "FROM pursuits p "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
                 "LEFT JOIN users ru ON ru.id = p.responsible_user_id "

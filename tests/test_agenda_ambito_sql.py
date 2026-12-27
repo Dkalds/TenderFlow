@@ -421,6 +421,29 @@ def test_el_cierre_asistido_sin_lote_sigue_viendo_todo_el_expediente(
     assert fila["adjudicatarios"] == "Accenture, Indra"
 
 
+def test_el_importe_del_aviso_no_suma_una_ute_por_miembro(escenario: _Escenario) -> None:
+    """La fuente repite el importe íntegro en la fila de cada miembro de la UTE."""
+    from db.database import connect
+
+    _lotes_con_adjudicacion(_SAP, {"1": "Accenture", "2": "Indra"})
+    with connect() as conn:
+        # Lote 1 a una UTE de dos por 100.000 €; lote 2, a uno solo por lo mismo.
+        conn.execute(
+            "INSERT INTO adjudicaciones (licitacion_id, nombre, lote_id, fecha_extraccion) "
+            "SELECT licitacion_id, 'Socia SA', lote_id, fecha_extraccion "
+            "FROM adjudicaciones WHERE licitacion_id = %s AND nombre = 'Accenture'",
+            (_SAP,),
+        )
+        conn.execute(
+            "UPDATE adjudicaciones SET importe_adjudicado = 100000 WHERE licitacion_id = %s",
+            (_SAP,),
+        )
+
+    [fila] = _con_adjudicacion(escenario, _SAP)
+
+    assert fila["importe_total"] == 200_000.0
+
+
 def test_la_agenda_lee_lo_propio_con_una_sola_conexion(
     escenario: _Escenario, monkeypatch: pytest.MonkeyPatch
 ) -> None:
