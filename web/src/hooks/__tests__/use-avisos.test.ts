@@ -35,6 +35,11 @@ describe("destinoDeAviso", () => {
     expect(destinoDeAviso(aviso)).toBe("/equipo?tab=organizacion");
   });
 
+  it("lleva los vencimientos de un segmento al listado ya filtrado que trae el aviso", () => {
+    const destino = "/mercado?vista=renovaciones&meses=6&tecnologia=SAP";
+    expect(destinoDeAviso({ ...BASE, type: "renovacion_segmento:9", rule_id: 3, destino })).toBe(destino);
+  });
+
   it("un aviso sin expediente ni tipo conocido no inventa destino", () => {
     expect(destinoDeAviso(BASE)).toBeNull();
   });

@@ -19,6 +19,7 @@ from __future__ import annotations
 import ast
 import inspect
 from collections.abc import Callable
+from dataclasses import fields, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ from pydantic import BaseModel
 
 from api.routes import analytics as analytics_routes
 from api.routes import competitive
+from services.segmento_renovaciones import Segmento
 from shared.cache import reset_cache
 from shared.metric_scope import MetricScope
 
@@ -171,9 +173,7 @@ _PARAMETROS: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
         {
             "months": 6,
             "empresa_id": None,
-            "ccaa": None,
-            "tecnologia": None,
-            "min_importe": None,
+            "segmento": Segmento(),
             "order_by": "fecha",
             "limit": 200,
             "offset": 0,
@@ -181,17 +181,15 @@ _PARAMETROS: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
         {
             "months": 12,
             "empresa_id": 7,
-            "ccaa": "Madrid",
-            "tecnologia": "SAP",
-            "min_importe": 1_000.0,
+            "segmento": Segmento(tecnologias=("SAP",)),
             "order_by": "score",
             "limit": 50,
             "offset": 10,
         },
     ),
     "get_renovaciones_resumen": (
-        {"months": 12, "tecnologia": None},
-        {"months": 6, "tecnologia": "SAP"},
+        {"months": 12, "segmento": Segmento()},
+        {"months": 6, "segmento": Segmento(tecnologias=("SAP",))},
     ),
     "get_bajas": (
         {
@@ -398,6 +396,31 @@ def test_cada_parametro_entra_en_la_clave(nombre: str, servicios: list[str]):
     antes = len(servicios)
     _pedir(nombre, (base, _CTX_B))
     assert len(servicios) == antes
+
+
+def test_cada_criterio_del_segmento_entra_en_la_clave(servicios: list[str]):
+    """El segmento es un solo parámetro de la ruta: se prueba campo a campo."""
+    valores: dict[str, Any] = {
+        "q": "sap",
+        "cpv": "72",
+        "organo": "Ayuntamiento X",
+        "tipo_contrato": "2",
+        "ccaas": ("Madrid",),
+        "tecnologias": ("SAP",),
+        "provincias": ("Ávila",),
+        "procedimientos": ("1",),
+        "min_importe": 1_000.0,
+        "max_importe": 1_000.0,
+    }
+    assert set(valores) == {campo.name for campo in fields(Segmento)}
+    base, _ = _PARAMETROS["get_renovaciones"]
+    for campo, valor in valores.items():
+        antes = len(servicios)
+        _pedir(
+            "get_renovaciones",
+            ({**base, "segmento": replace(Segmento(), **{campo: valor})}, _CTX_A),
+        )
+        assert len(servicios) == antes + 1, f"`{campo}` no está en la clave"
 
 
 # ---------------------------------------------------------------------------

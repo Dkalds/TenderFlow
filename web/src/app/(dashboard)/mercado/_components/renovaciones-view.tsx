@@ -39,6 +39,7 @@ import { HORIZONTES, useRenovaciones } from "../_hooks/use-renovaciones";
 import { RenovacionesCartera } from "./renovaciones/renovaciones-cartera";
 import { RenovacionesKpis } from "./renovaciones/renovaciones-kpis";
 import { RenovacionesLista } from "./renovaciones/renovaciones-lista";
+import { RenovacionesSegmento } from "./renovaciones/renovaciones-segmento";
 import { TitularVista } from "./titular-vista";
 import { titularRenovaciones } from "./titulares";
 
@@ -47,12 +48,16 @@ export default function RenovacionesView() {
 
   if (renovaciones.error) {
     return (
-      <PanelError
-        title="No se pudieron cargar las renovaciones"
-        error={renovaciones.error}
-        onRetry={renovaciones.recargar}
-        height={320}
-      />
+      <div className="space-y-4">
+        {/* Los filtros siguen a la vista: si es uno de ellos el que falla, se quita aquí. */}
+        {renovaciones.segmento.hayFiltros && <RenovacionesSegmento segmento={renovaciones.segmento} />}
+        <PanelError
+          title="No se pudieron cargar las renovaciones"
+          error={renovaciones.error}
+          onRetry={renovaciones.recargar}
+          height={320}
+        />
+      </div>
     );
   }
 
@@ -78,6 +83,8 @@ export default function RenovacionesView() {
         </Select>
       </TitularVista>
 
+      <RenovacionesSegmento segmento={renovaciones.segmento} />
+
       <RenovacionesKpis totales={renovaciones.totales} />
 
       <RenovacionesCartera
@@ -90,10 +97,12 @@ export default function RenovacionesView() {
 
       <RenovacionesLista
         items={renovaciones.items}
+        completa={renovaciones.completa}
         isLoading={renovaciones.isLoading}
         empresaSearch={renovaciones.empresaSearch}
         onEmpresaSearchChange={renovaciones.setEmpresaSearch}
         maxScore={renovaciones.maxScore}
+        onQuitarFiltros={renovaciones.segmento.hayFiltros ? renovaciones.segmento.quitarTodo : undefined}
         onAnticipar={(licitacionId) => void renovaciones.anticipar(licitacionId)}
         onAbrirDetalle={renovaciones.abrirDetalle}
       />

@@ -41,6 +41,7 @@ export type ValoresNuevaRegla = Pick<
 export const SIN_CRITERIOS_DEL_PREFILL = {
   organo: "",
   procedimiento: "",
+  tipo_contrato: "",
   plazo_min_dias: "",
   max_importe: "",
   provincia: "",
@@ -52,7 +53,8 @@ export const SIN_CRITERIOS_DEL_PREFILL = {
  * Criterios que llegan en el prefill y el alta rápida no tiene como campo: lo
  * que el Investigador entendió de la frase —el órgano, el procedimiento (código
  * CODICE), el plazo («en plazo» son cero días de margen), el importe máximo, la
- * provincia y la ventana de cierre—. `NuevaReglaCard` los enseña («Además filtra
+ * provincia y la ventana de cierre—, y el tipo de contrato que trae Renovaciones.
+ * `NuevaReglaCard` los enseña («Además filtra
  * por») y deja quitarlos: un filtro que se guarda sin verse es una alerta que
  * no avisa sin explicación.
  */
@@ -98,7 +100,7 @@ export function hayCriteriosDelPrefill(criterios: CriteriosDelPrefill): boolean 
  * y si hay algún criterio: la previa mide la regla que se guarda.
  */
 export function reglaDelAlta(valores: ValoresNuevaRegla, prefill: CriteriosDelPrefill): RuleFormState {
-  return { ...valores, ...prefill, tipo_contrato: "", banda_min: "" };
+  return { ...valores, ...prefill, banda_min: "" };
 }
 
 /**

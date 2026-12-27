@@ -655,8 +655,8 @@ export const featureFlagKeys = {
 };
 
 export const renovacionesKeys = {
-  lista: (meses: number, tecnologia: string | null) => ["renovaciones", meses, tecnologia] as const,
-  resumen: (meses: number, tecnologia: string | null) => ["renovaciones-resumen", meses, tecnologia] as const,
+  lista: (meses: number, segmento: Record<string, string>) => ["renovaciones", meses, segmento] as const,
+  resumen: (meses: number, segmento: Record<string, string>) => ["renovaciones-resumen", meses, segmento] as const,
 };
 
 // ---------------------------------------------------------------------------

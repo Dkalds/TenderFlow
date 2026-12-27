@@ -309,6 +309,26 @@ describe("MiWatchlistPage — alta desde el Investigador", () => {
     await waitFor(() => expect(screen.queryByText(/Además filtra por/)).toBeNull());
   });
 
+  it("desde Renovaciones llegan también el CPV, a su campo, y el tipo de contrato, a la vista (CU-43)", async () => {
+    busqueda.params = new URLSearchParams({
+      prefill: JSON.stringify({ tecnologia: "SAP", cpv: "722", tipo_contrato: "2" }),
+    });
+    const onPost = vi.fn();
+    mockFetchRouter({
+      onPost,
+      meta: { ...META, tipo_contrato: [{ codigo: "2", etiqueta: "Servicios", descripcion: "" }] },
+    });
+    renderPage();
+
+    expect(await screen.findByLabelText(/CPV/)).toHaveValue("722");
+    expect(await screen.findByText("Contrato: Servicios")).toBeInTheDocument();
+    expect(screen.getByText(/de los contratos de ese segmento que vencen/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Añadir regla/ }));
+    await waitFor(() => expect(onPost).toHaveBeenCalled());
+    expect(onPost.mock.calls[0][0]).toMatchObject({ tecnologia: "SAP", cpv: "722", tipo_contrato: "2" });
+  });
+
   it("si el prefill llega con la pantalla ya abierta, el alta se abre con él", async () => {
     mockFetchRouter({ meta: META });
     const { repintar } = renderPage();

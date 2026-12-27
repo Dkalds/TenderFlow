@@ -124,10 +124,13 @@ export const TIPO_DOCUMENTACION_CADUCA = "documentacion_caduca";
  *
  * Si el expediente ya es una oportunidad del equipo, el destino útil es su
  * ficha —donde está la decisión y el cierre—, no el inspector del catálogo.
+ * `destino` lo trae el aviso que habla de varios contratos (los que vencen en
+ * tu segmento): es el listado ya filtrado con el que se escribió.
  */
 export function destinoDeAviso(aviso: Aviso): string | null {
   if (aviso.pursuit_id != null) return `/oportunidades/${aviso.pursuit_id}`;
   if (aviso.licitacion_id) return `/detalle?lic=${encodeURIComponent(aviso.licitacion_id)}`;
+  if (aviso.destino) return aviso.destino;
   if (aviso.type.startsWith(TIPO_DOCUMENTACION_CADUCA)) return "/equipo?tab=organizacion";
   return null;
 }

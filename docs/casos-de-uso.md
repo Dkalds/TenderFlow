@@ -585,6 +585,25 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Cualquier propietario o administrador la rota o la revoca. Si no queda nadie
   que la gestione, se apaga.
 
+### CU-43 — Enterarse con meses de lo que vence en tu segmento y de quién lo tiene
+
+- **Quién:** cualquiera con una regla de seguimiento. **Dónde:** Mercado ›
+  Renovaciones, la campana y el correo diario.
+- Las reglas de Mi Watchlist avisan también de los contratos ya adjudicados de
+  su segmento que acaban en 12, 6 y 3 meses. Los criterios de la presentación
+  de ofertas (plazo, cierre, puntuación) no cuentan, y una regla que solo tenga
+  esos no avisa de vencimientos.
+- Llega un aviso por regla, como mucho uno por semana, con cuántos son y los
+  primeros: título, órgano, quién lo tiene, su importe sin IVA y cuándo acaba,
+  diciendo si la fecha se publicó o se calculó.
+- El aviso abre Renovaciones con ese segmento ya filtrado.
+- Al revés: desde Renovaciones, con filtros puestos, «Avisarme de este segmento»
+  abre la regla rellena y dice lo que no cabe en ella.
+- Un contrato no se repite, salvo que entre en una ventana más urgente o una
+  prórroga larga le ponga otro final. No llegan los que ya sigues, los de una
+  cuenta seguida ni los de tu cartera: de esos avisan los suyos.
+- Se apaga en Ajustes › Notificaciones, o pausando la regla.
+
 ### CU-45 — Guardar una vez los documentos que se repiten en cada oferta
 
 - **Quién:** equipo de preventa. **Dónde:** Equipo › Organización, «Biblioteca de
@@ -664,9 +683,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-39** Empezar la memoria técnica en Word desde el guion | [test_escenario_memoria_tecnica.py](../tests/test_escenario_memoria_tecnica.py) | — | [test_unit_memoria_docx.py](../tests/test_unit_memoria_docx.py)<br>[guion-oferta.test.tsx](../web/src/components/pliego/__tests__/guion-oferta.test.tsx) |
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
+| **CU-43** Enterarse con meses de lo que vence en tu segmento y de quién lo tiene | [test_escenario_renovaciones_segmento.py](../tests/test_escenario_renovaciones_segmento.py) | — | [renovaciones-view.test.tsx](../web/src/app/(dashboard)/mercado/_components/__tests__/renovaciones-view.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/page.test.tsx) |
 | **CU-45** Guardar una vez los documentos que se repiten en cada oferta | [test_escenario_biblioteca.py](../tests/test_escenario_biblioteca.py) (x6) | — | [biblioteca-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/biblioteca-card.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[kit-presentacion.test.tsx](../web/src/components/pursuits/__tests__/kit-presentacion.test.tsx) |
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py) |
 
-**43 casos**, 43 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**44 casos**, 44 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

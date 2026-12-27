@@ -25,6 +25,8 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field, TypeAdapter
 
+from db.repositories.licitaciones.filtros import Clausula
+
 # Los dos agregados aplican el mismo tope que `GET /renovaciones` y que el
 # horizonte del scoring de retención (`HORIZONTE_RENOVACIONES_MAX_MESES`, en el
 # repositorio): un clamp propio aquí dejaría el resumen y el listado midiendo
@@ -45,7 +47,10 @@ from db.repositories.renovaciones import (
     proximas_renovaciones as proximas_renovaciones,
 )
 from services.precalculo import Precalculo
+from services.segmento_renovaciones import Segmento
 from shared.sistema_contratacion import SistemaContratacion
+
+SIN_SEGMENTO = Segmento()
 
 # ── Umbrales de "contrato caliente" ───────────────────────────────────────
 # Definición canónica y única (ADR-014): vivía duplicada en el cliente
@@ -167,19 +172,31 @@ def resumen_renovaciones(
     *,
     months_ahead: int = 12,
     tecnologias: list[str] | None = None,
+    min_importe: float | None = None,
+    max_importe: float | None = None,
+    segmento: Sequence[Clausula] = (),
 ) -> list[CarteraEmpresaFila]:
     """Vencimientos agregados por empresa para la ventana dada.
 
     Responde "¿qué cartera de cada competidor está en juego?": número de
     contratos e importe que vencen, con el vencimiento más próximo.
     """
-    return resumen_por_empresa(months_ahead=months_ahead, tecnologias=tecnologias)
+    return resumen_por_empresa(
+        months_ahead=months_ahead,
+        tecnologias=tecnologias,
+        min_importe=min_importe,
+        max_importe=max_importe,
+        segmento=segmento,
+    )
 
 
 def totales_renovaciones(
     *,
     months_ahead: int = 6,
     tecnologias: list[str] | None = None,
+    min_importe: float | None = None,
+    max_importe: float | None = None,
+    segmento: Sequence[Clausula] = (),
 ) -> TotalesVentanaFila:
     """Totales agregados (sin GROUP BY) de contratos que vencen en la ventana.
 
@@ -198,6 +215,9 @@ def totales_renovaciones(
         tecnologias=tecnologias,
         riesgo_alto=RIESGO_ALTO,
         dias_caliente=DIAS_CALIENTE,
+        min_importe=min_importe,
+        max_importe=max_importe,
+        segmento=segmento,
     )
     if not rows:
         return {
@@ -213,18 +233,17 @@ def totales_renovaciones(
 
 
 @dataclass(frozen=True)
-class FiltrosRenovaciones:
+class FiltrosRenovaciones(Segmento):
     """Los filtros del listado; por defecto, los de la pantalla al abrirse.
 
-    Tienen que ser los de ``use-renovaciones.ts``: con otros, la primera carga no
-    encuentra lo que dejó la ingesta y vuelve a calcular.
+    Un segmento (:class:`services.segmento_renovaciones.Segmento`) más la ventana
+    y la página. Los valores por defecto tienen que ser los de
+    ``use-renovaciones.ts``: con otros, la primera carga no encuentra lo que dejó
+    la ingesta y vuelve a calcular.
     """
 
     months: int = 6
     empresa_id: int | None = None
-    ccaa: str | None = None
-    tecnologias: tuple[str, ...] = ()
-    min_importe: float | None = None
     order_by: OrderBy = "score"
     limit: int = 200
     offset: int = 0
@@ -240,9 +259,10 @@ def _calcular_listado(filtros: FiltrosRenovaciones) -> RenovacionesResult:
     filas = proximas_renovaciones(
         months_ahead=filtros.months,
         empresa_id=filtros.empresa_id,
-        ccaa=filtros.ccaa,
         tecnologias=list(filtros.tecnologias),
         min_importe=filtros.min_importe,
+        max_importe=filtros.max_importe,
+        segmento=filtros.sin_tecnologias.clausulas(),
         order_by=filtros.order_by,
         limit=filtros.limit,
         offset=filtros.offset,
@@ -255,21 +275,34 @@ def _calcular_listado(filtros: FiltrosRenovaciones) -> RenovacionesResult:
 
 
 def cartera_en_juego(
-    *, months: int, tecnologias: tuple[str, ...] = ()
+    *, months: int, segmento: Segmento = SIN_SEGMENTO
 ) -> RenovacionesResumenResult:
-    """La cartera por empresa y los totales de la ventana."""
-    de_entrada = months == FiltrosRenovaciones.months and not tecnologias
+    """La cartera por empresa y los totales de la ventana, del segmento pedido."""
+    de_entrada = months == FiltrosRenovaciones.months and segmento == SIN_SEGMENTO
     guardada = _de_hoy(CARTERA) if de_entrada else None
-    return _calcular_cartera(months, tecnologias) if guardada is None else guardada
+    return _calcular_cartera(months, segmento) if guardada is None else guardada
 
 
-def _calcular_cartera(months: int, tecnologias: tuple[str, ...] = ()) -> RenovacionesResumenResult:
-    filtro = list(tecnologias)
+def _calcular_cartera(months: int, segmento: Segmento = SIN_SEGMENTO) -> RenovacionesResumenResult:
+    tecnologias = list(segmento.tecnologias)
+    clausulas = segmento.sin_tecnologias.clausulas()
     return RenovacionesResumenResult.model_validate(
         {
-            "items": resumen_renovaciones(months_ahead=months, tecnologias=filtro),
+            "items": resumen_renovaciones(
+                months_ahead=months,
+                tecnologias=tecnologias,
+                min_importe=segmento.min_importe,
+                max_importe=segmento.max_importe,
+                segmento=clausulas,
+            ),
             "months_ahead": months,
-            "totales": totales_renovaciones(months_ahead=months, tecnologias=filtro),
+            "totales": totales_renovaciones(
+                months_ahead=months,
+                tecnologias=tecnologias,
+                min_importe=segmento.min_importe,
+                max_importe=segmento.max_importe,
+                segmento=clausulas,
+            ),
         }
     )
 

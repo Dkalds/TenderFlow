@@ -317,6 +317,15 @@ _PURSUIT_DE_LA_ALERTA = (
     "ORDER BY p.lote_numero IS NOT NULL, p.id LIMIT 1) AS pursuit_id"
 )
 
+#: Ruta de la consola a la que lleva un aviso que no es de un expediente: el
+#: ``enlace`` de su evento, cuyo id va en el ``type``. ``NULL`` en los demás. El
+#: ``CASE`` y no un ``WHERE``: fija que el texto se comprueba antes de convertirlo.
+_DESTINO_DE_LA_ALERTA = (
+    "CASE WHEN n.type ~ '^renovacion_segmento:[0-9]{1,18}$' THEN ("
+    "SELECT de.payload_json::jsonb->>'enlace' FROM domain_events de "
+    "WHERE de.id = split_part(n.type, ':', 2)::bigint) END AS destino"
+)
+
 
 class PaginaAlertas(TypedDict):
     """Una página de la bandeja de alertas de una persona en una organización."""
@@ -362,7 +371,7 @@ def listar_alertas(
     with connect_read() as c:
         cur = c.execute(
             "SELECT n.id, n.created_at, n.type, n.title, n.body, n.licitacion_id, "
-            f"n.rule_id, n.read_at, {_PURSUIT_DE_LA_ALERTA} "
+            f"n.rule_id, n.read_at, {_PURSUIT_DE_LA_ALERTA}, {_DESTINO_DE_LA_ALERTA} "
             "FROM user_notifications n "
             f"WHERE {_IDENT_N} AND n.organization_id = %s{filtro} "
             f"ORDER BY {instante_sql('user_notifications', 'created_at', 'n')} DESC, "
@@ -407,7 +416,7 @@ def alertas_de_usuario(
     """
     select = (
         "SELECT n.id, n.created_at, n.type, n.title, n.body, n.licitacion_id, "
-        f"n.rule_id, n.read_at, {_PURSUIT_DE_LA_ALERTA} "
+        f"n.rule_id, n.read_at, {_PURSUIT_DE_LA_ALERTA}, {_DESTINO_DE_LA_ALERTA} "
         "FROM user_notifications n "
     )
     creado = instante_sql("user_notifications", "created_at", "n")

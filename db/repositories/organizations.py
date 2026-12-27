@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any, TypeAlias, TypedDict
 
@@ -251,6 +252,18 @@ class OrganizationRepository:
             )
             rows = typed_rows(Membresia, rows_to_dicts(cur))
         return rows[0] if rows else None
+
+    def membresias_activas(self, organization_ids: Collection[int]) -> set[tuple[int, int]]:
+        """Pares ``(organización, usuario)`` con membresía activa, en una consulta."""
+        if not organization_ids:
+            return set()
+        with connect_read() as conn:
+            filas = conn.execute(
+                "SELECT organization_id, user_id FROM organization_memberships "
+                "WHERE organization_id = ANY(%s) AND status = 'active'",
+                (list(organization_ids),),
+            ).fetchall()
+        return {(int(org), int(user)) for org, user in filas}
 
     def get_membership_role(self, organization_id: int, user_id: int) -> str | None:
         """Rol en la membresía en cualquier estado (también ``revoked``); ``None`` si no hay fila."""
