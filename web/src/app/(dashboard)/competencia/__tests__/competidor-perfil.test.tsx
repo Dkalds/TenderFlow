@@ -103,6 +103,7 @@ const batalla = (n: number, resultado: Schemas["Batalla"]["resultado"]): Schemas
   licitacion_id: `LIC-${n}`,
   titulo: `Expediente ${n}`,
   resultado,
+  precio_registrado: false,
   contradiccion: false,
 });
 

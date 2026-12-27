@@ -7669,6 +7669,11 @@ export interface components {
             /** Organo Contratacion */
             organo_contratacion?: string | null;
             /**
+             * Precio Registrado
+             * @default false
+             */
+            precio_registrado: boolean;
+            /**
              * Resultado
              * @enum {string}
              */

@@ -46,6 +46,7 @@ const BATALLAS = {
       importe: 200000,
       resultado: "ellos_ganaron",
       nuestra_baja: 0.1,
+      precio_registrado: true,
       baja_ganadora: 0.15,
     },
     {
@@ -56,6 +57,7 @@ const BATALLAS = {
       importe: null,
       resultado: "perdimos",
       nuestra_baja: null,
+      precio_registrado: false,
       baja_ganadora: null,
     },
     {
@@ -66,6 +68,7 @@ const BATALLAS = {
       importe: 100000,
       resultado: "ganamos",
       nuestra_baja: 0.2,
+      precio_registrado: true,
       baja_ganadora: 0.2,
     },
   ],
@@ -95,6 +98,17 @@ describe("CompanyContraMi", () => {
     expect(screen.getByText("10,0%")).toBeInTheDocument();
     expect(screen.getByText("15,0%")).toBeInTheDocument();
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("con precio pero sin presupuesto comparable no dice que falte el precio", async () => {
+    fetchWithAuth.mockResolvedValue({
+      ...BATALLAS,
+      batallas: [{ ...BATALLAS.batallas[0], nuestra_baja: null, baja_ganadora: null }],
+    });
+    renderPestana();
+
+    expect(await screen.findByText("Sin presupuesto sin IVA")).toBeInTheDocument();
+    expect(screen.queryByText(/no registró su precio/)).not.toBeInTheDocument();
   });
 
   it("sin NIF propio avisa de lo que no se puede afirmar", async () => {

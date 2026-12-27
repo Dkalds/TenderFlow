@@ -13,6 +13,7 @@ from db.database import connect, connect_read, now_utc_iso
 from db.events import append_domain_event
 from db.repositories.base import ambito_agenda_sql, rows_to_dicts, typed_rows
 from db.sql_fragments import (
+    BASE_DECLARADA_SQL,
     FOLD_TABLE,
     empresa_key_sql,
     escape_like,
@@ -112,6 +113,15 @@ _ADJUDICACION_DEL_PURSUIT_SQL = (
 _IMPORTE_DEL_PURSUIT_SQL = "CASE WHEN p.lote_numero IS NULL THEN l.importe ELSE lo.importe END"
 _LOTE_DEL_PURSUIT_JOIN = (
     "LEFT JOIN lotes lo ON lo.licitacion_id = p.licitacion_id AND lo.numero = p.lote_numero "
+)
+
+# Lo que se compara con el precio ofertado para sacar una baja: como el importe,
+# pero sin IVA (ADR-032). Solo vale si el expediente declara su base
+# (``BASE_DECLARADA_SQL``): el lote no guarda la suya.
+# shortcut: un lote que solo publica el total con IVA pasa por base sin IVA,
+# hasta que ``lotes`` tenga su propio ``importe_tipo`` (pide migración).
+_PRESUPUESTO_DEL_PURSUIT_SQL = (
+    "CASE WHEN p.lote_numero IS NULL THEN l.importe_base_sin_iva ELSE lo.importe END"
 )
 
 _AGENDA_COLUMNAS = (
@@ -407,7 +417,12 @@ class CruceCompetidorRow(TypedDict):
     licitacion_id: str
     titulo: str
     organo_contratacion: str | None
+    #: El del lote perseguido, o el del expediente. Para mostrar.
     importe: float | None
+    #: Bases sin IVA de las dos bajas: la de lo que ofertamos y la de lo que se
+    #: adjudicó. ``None`` si no consta la que toca.
+    presupuesto: float | None
+    presupuesto_adjudicado: float | None
     offer_price_eur: Decimal | None
     outcome: str
     importe_adjudicado: float | None
@@ -1315,6 +1330,9 @@ class PursuitRepository:
     def ofertas_presentadas(self, organization_id: int) -> list[OfertaPresentadaRow]:
         """Oportunidades con oferta presentada, para «mi baja» (C6.5).
 
+        Una oferta a un lote se compara con el presupuesto de ese lote, y si no
+        consta no sale: contra el del expediente parecería una baja enorme.
+
         El presupuesto es **`importe_base_sin_iva`** y no `importe`: la columna
         genérica mezcla bases desde antes de v113 y el histórico quedó en
         `desconocido` a propósito. Calcular una baja propia sobre una población
@@ -1331,10 +1349,13 @@ class PursuitRepository:
             cur = conn.execute(
                 "SELECT p.id, p.licitacion_id, p.offer_price_eur, "
                 "       l.cpv, l.organo_contratacion, "
-                "       l.importe_base_sin_iva AS presupuesto "
+                + _PRESUPUESTO_DEL_PURSUIT_SQL
+                + " AS presupuesto "
                 "FROM pursuits p JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-                "WHERE p.organization_id = %s AND p.offer_price_eur IS NOT NULL "
-                "  AND l.importe_tipo = 'sin_iva' AND l.importe_base_sin_iva > 0",
+                + _LOTE_DEL_PURSUIT_JOIN
+                + "WHERE p.organization_id = %s AND p.offer_price_eur IS NOT NULL "
+                "  AND l.importe_tipo = 'sin_iva' AND l.importe_base_sin_iva > 0 "
+                "  AND " + _PRESUPUESTO_DEL_PURSUIT_SQL + " > 0",
                 (organization_id,),
             )
             return typed_rows(OfertaPresentadaRow, rows_to_dicts(cur))
@@ -1684,7 +1705,8 @@ class PursuitRepository:
         """F3.2 — expedientes donde coincidimos con un competidor.
 
         Une **nuestras** oportunidades presentadas con las adjudicaciones
-        observadas del mismo expediente. El `organization_id` va en el `WHERE`
+        observadas de lo mismo a lo que ofertamos: con lote, solo las de ese
+        lote. El `organization_id` va en el `WHERE`
         y no es opcional: sin él la consulta mezclaría el pipeline de otras
         organizaciones, que es el fallo de aislamiento que más caro sale en un
         producto multi-inquilino.
@@ -1705,9 +1727,20 @@ class PursuitRepository:
             # fuzzing de contrato en cuanto la ruta tenía datos. El join a
             # `empresas` sobraba: no se leía nada de esa tabla.
             clave = empresa_key_sql("a")
-            clave2 = empresa_key_sql("a2")
             cur = conn.execute(
-                "SELECT p.licitacion_id, l.titulo, l.organo_contratacion, l.importe, "
+                "SELECT p.licitacion_id, l.titulo, l.organo_contratacion, "
+                f"      {_IMPORTE_DEL_PURSUIT_SQL} AS importe, "
+                f"      CASE WHEN {BASE_DECLARADA_SQL} "
+                f"           THEN {_PRESUPUESTO_DEL_PURSUIT_SQL} END AS presupuesto, "
+                # Lo adjudicado tiene su propio lote aunque ofertáramos al
+                # expediente entero. Sin lote en un expediente que los tiene, no
+                # se sabe contra qué presupuesto se mide.
+                f"      CASE WHEN {BASE_DECLARADA_SQL} THEN "
+                "            CASE WHEN a.lote_id IS NOT NULL THEN lote_adj.importe "
+                "                 WHEN NOT EXISTS (SELECT 1 FROM lotes x "
+                "                      WHERE x.licitacion_id = p.licitacion_id) "
+                "                 THEN l.importe_base_sin_iva END "
+                "       END AS presupuesto_adjudicado, "
                 "       p.offer_price_eur, p.outcome, "
                 "       a.importe_adjudicado, a.fecha_adjudicacion, "
                 # NIF y `empresa_id` crudos del adjudicatario: la clave de
@@ -1718,17 +1751,17 @@ class PursuitRepository:
                 f"      {clave} AS adjudicatario_key "
                 "FROM pursuits p "
                 "JOIN licitaciones l ON l.id_externo = p.licitacion_id "
-                "LEFT JOIN adjudicaciones a ON a.licitacion_id = p.licitacion_id "
+                f"{_LOTE_DEL_PURSUIT_JOIN}"
+                f"LEFT JOIN adjudicaciones a ON {_ADJUDICACION_DEL_PURSUIT_SQL} "
+                "LEFT JOIN lotes lote_adj ON lote_adj.id = a.lote_id "
                 "WHERE p.organization_id = %s "
                 "  AND p.submitted_at IS NOT NULL "
                 "  AND p.identified_at >= %s "
-                f"  AND ({clave} = ANY(%s) OR EXISTS ("
-                "        SELECT 1 FROM adjudicaciones a2 "
-                f"       WHERE a2.licitacion_id = p.licitacion_id AND {clave2} = ANY(%s)"
-                "  )) "
+                "  AND EXISTS (SELECT 1 FROM adjudicaciones a "
+                f"             WHERE {_ADJUDICACION_DEL_PURSUIT_SQL} AND {clave} = ANY(%s)) "
                 f"ORDER BY {instante_sql('adjudicaciones', 'fecha_adjudicacion', 'a')} "
                 "DESC NULLS LAST, p.id DESC "
                 "LIMIT %s",
-                (organization_id, desde_iso, list(empresa_keys), list(empresa_keys), limit),
+                (organization_id, desde_iso, list(empresa_keys), limit),
             )
             return typed_rows(CruceCompetidorRow, rows_to_dicts(cur))

@@ -29,8 +29,9 @@
  * cruzaba sólo la identidad que abre la ficha. Que cruzó el grupo lo dice
  * `claves`, que declara el backend: la pestaña no lo afirma por su cuenta.
  *
- * Las bajas llegan en tanto por uno y `null` cuando falta un dato: una fila sin
- * nuestro precio lo dice en vez de dejar la celda en blanco.
+ * Las bajas llegan en tanto por uno, sobre el presupuesto sin IVA del lote o del
+ * expediente, y `null` cuando falta un dato: la fila dice si es nuestro precio o
+ * ese presupuesto en vez de dejar la celda en blanco.
  */
 
 import * as React from "react";
@@ -87,7 +88,7 @@ export function CompanyContraMi({
     }
     return porResultado;
   }, [data]);
-  const sinPrecio = (data?.batallas ?? []).filter((batalla) => batalla.nuestra_baja == null).length;
+  const sinPrecio = (data?.batallas ?? []).filter((batalla) => batalla.precio_registrado === false).length;
 
   return (
     <div className="space-y-3">
@@ -201,7 +202,9 @@ export function CompanyContraMi({
                       </TableCell>
                       <TableCell numeric>
                         {batalla.nuestra_baja == null ? (
-                          <span className="text-tf-meta text-muted-foreground">Sin precio registrado</span>
+                          <span className="text-tf-meta text-muted-foreground">
+                            {batalla.precio_registrado ? "Sin presupuesto sin IVA" : "Sin precio registrado"}
+                          </span>
                         ) : (
                           baja(batalla.nuestra_baja)
                         )}
