@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from db.repositories.documentos import DocumentosRepository, PaginaDocumento, VersionPliego
 from db.repositories.licitaciones import LicitacionRepository
-from services.plazos_pliego import Anclas, plazo_de_consultas
+from services.plazos_pliego import Anclas, fecha_en_texto, plazo_de_consultas
 from shared.dates import a_fecha, hoy_peninsular, instante_utc
 from shared.dto import CondicionesOficiales, CriterioOficial
 from shared.numeric import importes_en_texto
@@ -144,10 +144,6 @@ class MaterialDudas:
 # ── Piezas comunes ──────────────────────────────────────────────────────────
 
 _CONFIANZA: Final = 0.7
-_MESES = (
-    *("enero", "febrero", "marzo", "abril", "mayo", "junio"),
-    *("julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"),
-)
 
 
 def _plegar(texto: str) -> str:
@@ -204,18 +200,12 @@ def _cita_vigente(material: MaterialDudas, hecho: FactItem) -> EvidenceRef | Non
     return next((r for r in hecho.evidence if material.vigente(r.documento_id) and not r.ocr), None)
 
 
-def _fecha_escrita(fecha: date, texto: str) -> bool:
-    """La fecha está en la cita: si no, la calculó el extractor y no se afirma."""
-    plegado = _plegar(texto)
-    mes = rf"(?:0?{fecha.month}|{_MESES[fecha.month - 1]})"
-    con_anio = rf"\b0?{fecha.day}\s*(?:de |[/.\-])\s*{mes}\s*(?:del? |[/.\-])\s*(?:{fecha.year}|{fecha:%y})\b"
-    return bool(re.search(con_anio, plegado)) or fecha.isoformat() in plegado
-
-
 # ── Plazo para preguntar ────────────────────────────────────────────────────
 
 
-def plazo_para_preguntar(material: MaterialDudas) -> PlazoPreguntas | None:
+def plazo_para_preguntar(
+    material: MaterialDudas, *, hoy: date | None = None
+) -> PlazoPreguntas | None:
     """Hasta cuándo se puede preguntar: el mismo hito de consultas que enseña la agenda."""
     if material.ficha is None:
         return None
@@ -224,6 +214,7 @@ def plazo_para_preguntar(material: MaterialDudas) -> PlazoPreguntas | None:
     hito = plazo_de_consultas(
         hechos,
         material.anclas,
+        hoy=hoy or hoy_peninsular(),
         documentos_retirados=frozenset(d for d in citados if not material.vigente(d)),
     )
     if hito is None:
@@ -255,7 +246,8 @@ def _fecha_limite(m: MaterialDudas) -> DudaPliego | None:
             hecho.date_value
             and cita
             and _PRESENTACION_RE.search(_plegar(hecho.name))
-            and _fecha_escrita(hecho.date_value, cita.quote)
+            # Con año: sin él la contradicción podría ser del extractor.
+            and fecha_en_texto(hecho.date_value, cita.quote, exigir_anio=True)
         ):
             del_pliego.setdefault(hecho.date_value, cita)
     # Un plazo «hasta las 24:00» se guarda en UTC y puede caer en el día de al lado.
@@ -700,7 +692,7 @@ def _anteriores(snapshots: Sequence[str]) -> tuple[frozenset[date], tuple[float,
 
 def leer_material(licitacion_id: str, ficha: TenderFactSheet | None) -> MaterialDudas:
     """Todo lo que hace falta de la base, en lecturas acotadas a este expediente."""
-    from services.condiciones_oficiales import condiciones_oficiales
+    from services.condiciones_oficiales import condiciones_oficiales, fecha_del_anuncio
     from services.dedupe import expediente_del_pliego
 
     pliego = expediente_del_pliego(licitacion_id)
@@ -724,6 +716,8 @@ def leer_material(licitacion_id: str, ficha: TenderFactSheet | None) -> Material
         enlace=fila.get("url"),
         anclas=Anclas(
             presentacion=a_fecha(propia.get("fecha_limite")),
-            publicacion=a_fecha(propia.get("fecha_publicacion")),
+            publicacion=fecha_del_anuncio(
+                propia.get("fecha_publicacion"), propia.get("tipos_anuncio")
+            ),
         ),
     )

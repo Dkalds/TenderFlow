@@ -22,7 +22,8 @@ import hashlib
 import json
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
@@ -30,12 +31,13 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from db.repositories.cartera import CarteraRepository, FilaCartera
+from db.repositories.obligaciones_contrato import CambioObligaciones, cambio_en_exclusiva
 from db.repositories.pursuit_tasks import PursuitTasksRepository, TareaRow
 from db.repositories.pursuits import ObligacionEventRow, PursuitRepository
 from observability.logging import get_logger
 from services.cartera import CarteraNoEncontradaError
 from services.organizations import alcance_resuelto, require_active_member
-from services.pursuit_tasks import create_task, delete_task, update_task
+from services.pursuit_tasks import sincronizar_next_action
 from shared.dates import a_fecha, hoy_peninsular
 from shared.dto import (
     EstadoFichaObligaciones,
@@ -188,7 +190,11 @@ def reducir(filas: Sequence[ObligacionEventRow]) -> dict[str, EstadoObligacion]:
             elif accion == "tarea":
                 estado.tarea_id = int(payload["tarea_id"])
             elif accion == "revision":
-                _plegar_revision(estado, posicion, fila, _Revision.model_validate(payload))
+                leida = _Revision.model_validate(payload)
+                _plegar_revision(estado, posicion, fila, leida)
+                # Revisada: la tarea que lo recordaba ya no dice nada de lo que viene.
+                if leida.corrige is None:
+                    estado.tarea_id = None
         except (KeyError, TypeError, ValueError, ValidationError) as exc:
             log.warning("obligacion_evento_ilegible", evento_id=fila["id"], error=str(exc)[:200])
     for estado in estados.values():
@@ -242,14 +248,17 @@ def _obligacion(
     tareas: Mapping[int, TareaRow],
 ) -> ObligacionContrato:
     tarea = tareas.get(estado.tarea_id) if estado and estado.tarea_id is not None else None
-    abierta = tarea if tarea and tarea["estado"] in ("pendiente", "en_curso") else None
+    if tarea is not None and tarea["estado"] == "descartada":
+        tarea = None
+    hecha = tarea is not None and tarea["estado"] == "hecha"
     return ObligacionContrato(
         clave=clave,
         **contenido.model_dump(),
         revisiones=estado.revisiones if estado else [],
-        proxima_revision=a_fecha(abierta["vence"]) if abierta else None,
-        responsable_user_id=abierta["responsable_user_id"] if abierta else None,
-        responsable_name=abierta["responsable_name"] if abierta else None,
+        proxima_revision=a_fecha(tarea["vence"]) if tarea and not hecha else None,
+        responsable_user_id=tarea["responsable_user_id"] if tarea else None,
+        responsable_name=tarea["responsable_name"] if tarea else None,
+        revision_sin_registrar=hecha,
     )
 
 
@@ -270,8 +279,15 @@ def _componer(contrato: FilaCartera) -> ObligacionesContrato:
         for revision in estado.revisiones
         if revision.penalizacion_eur is not None
     ]
-    # Lo que toca revisar primero va arriba; lo que no tiene fecha, al final.
-    vigentes.sort(key=lambda o: (o.proxima_revision is None, o.proxima_revision or date.max))
+    # Arriba, la revisión que se dio por hecha sin registrarla y lo que toca
+    # antes; lo que no tiene fecha, al final.
+    vigentes.sort(
+        key=lambda o: (
+            not o.revision_sin_registrar,
+            o.proxima_revision is None,
+            o.proxima_revision or date.max,
+        )
+    )
     return ObligacionesContrato(
         cartera_id=contrato["id"],
         licitacion_id=expediente,
@@ -313,37 +329,30 @@ def _comprobar_proxima(organization_id: int, entrada: ProximaRevisionIn) -> None
         raise ObligacionInvalidaError("La próxima revisión no puede ser una fecha pasada.")
 
 
+@contextmanager
+def _cambio(contrato: FilaCartera, user_id: int) -> Iterator[CambioObligaciones]:
+    """Evento y tarea en una transacción, uno detrás de otro por contrato."""
+    organizacion, pursuit_id = contrato["organization_id"], contrato["pursuit_id"]
+    with cambio_en_exclusiva(
+        organization_id=organizacion, pursuit_id=pursuit_id, actor_user_id=user_id
+    ) as cambio:
+        yield cambio
+    sincronizar_next_action(organizacion, pursuit_id)
+
+
 def _anotar(
-    contrato: FilaCartera,
-    user_id: int,
+    tx: CambioObligaciones,
     clave: str,
     accion: Literal["vigente", "descartada", "revision", "tarea"],
     datos: Mapping[str, object] | None = None,
     *,
     tarea_id: int | None = None,
 ) -> None:
-    payload: dict[str, object] = {**(datos or {}), "clave": clave, "accion": accion}
-    if tarea_id is not None:
-        payload["tarea_id"] = tarea_id
-    _ledger.append_obligacion_event(
-        organization_id=contrato["organization_id"],
-        pursuit_id=contrato["pursuit_id"],
-        actor_user_id=user_id,
-        payload=payload,
-        tarea_id=tarea_id,
-    )
-
-
-def _tarea_abierta(contrato: FilaCartera, tarea_id: int | None) -> TareaRow | None:
-    if tarea_id is None:
-        return None
-    tarea = _tareas.get(contrato["organization_id"], tarea_id, pursuit_id=contrato["pursuit_id"])
-    return tarea if tarea and tarea["estado"] in ("pendiente", "en_curso") else None
+    tx.anotar({**(datos or {}), "clave": clave, "accion": accion}, tarea_id=tarea_id)
 
 
 def _fechar_revision(
-    contrato: FilaCartera,
-    user_id: int,
+    tx: CambioObligaciones,
     clave: str,
     titulo: str,
     tarea_id: int | None,
@@ -352,29 +361,13 @@ def _fechar_revision(
     """Pone la próxima revisión en su tarea: la abierta si la hay, o una nueva."""
     if entrada.proxima_revision is None:
         return
-    organizacion, pursuit_id = contrato["organization_id"], contrato["pursuit_id"]
-    vence = entrada.proxima_revision.isoformat()
-    abierta = _tarea_abierta(contrato, tarea_id)
-    if abierta is not None:
-        update_task(
-            user_id,
-            pursuit_id,
-            abierta["id"],
-            organization_id=organizacion,
-            vence=vence,
-            responsable_user_id=entrada.responsable_user_id,
-            limpiar_responsable=entrada.responsable_user_id is None,
-        )
+    vence, responsable = entrada.proxima_revision.isoformat(), entrada.responsable_user_id
+    if tarea_id is not None and tx.mover_tarea(
+        tarea_id, vence=vence, responsable_user_id=responsable
+    ):
         return
-    tarea = create_task(
-        user_id,
-        pursuit_id,
-        titulo=f"Revisar: {titulo}",
-        responsable_user_id=entrada.responsable_user_id,
-        vence=vence,
-        organization_id=organizacion,
-    )
-    _anotar(contrato, user_id, clave, "tarea", tarea_id=tarea["id"])
+    nueva = tx.crear_tarea(f"Revisar: {titulo}", vence=vence, responsable_user_id=responsable)
+    _anotar(tx, clave, "tarea", tarea_id=nueva)
 
 
 def anadir_obligacion(
@@ -393,8 +386,9 @@ def anadir_obligacion(
             origen="manual",
         )
         guardado = {"contenido": contenido.model_dump(mode="json")}
-        _anotar(contrato, user_id, clave, "vigente", guardado)
-        _fechar_revision(contrato, user_id, clave, contenido.titulo, None, alta)
+        with _cambio(contrato, user_id) as tx:
+            _anotar(tx, clave, "vigente", guardado)
+            _fechar_revision(tx, clave, contenido.titulo, None, alta)
         return _componer(contrato)
 
 
@@ -414,24 +408,22 @@ def cambiar_obligacion(
     with alcance_resuelto(user_id, organization_id, write=True) as (resuelta, _rol):
         contrato = _contrato(resuelta, cartera_id)
         _comprobar_proxima(resuelta, cambio)
-        eventos = _ledger.obligacion_events(resuelta, contrato["pursuit_id"])
-        estado = reducir(eventos).get(clave) or EstadoObligacion()
-        nueva = estado.contenido is None
-        contenido = estado.contenido or _ficha(contrato["licitacion_id"])[2].get(clave)
-        if contenido is None:
-            raise ObligacionNoEncontradaError("Esa obligación no está en este contrato.")
-        descartar = cambio.estado == "descartada"
-        if nueva or estado.descartada != descartar:
-            guardado = {"contenido": contenido.model_dump(mode="json")} if nueva else None
-            _anotar(contrato, user_id, clave, cambio.estado, guardado)
-        if descartar:
-            abierta = _tarea_abierta(contrato, estado.tarea_id)
-            if abierta is not None:
-                delete_task(
-                    user_id, contrato["pursuit_id"], abierta["id"], organization_id=resuelta
-                )
-        else:
-            _fechar_revision(contrato, user_id, clave, contenido.titulo, estado.tarea_id, cambio)
+        # Fuera del cerrojo: leer la ficha abre su propia conexión.
+        propuesta = _ficha(contrato["licitacion_id"])[2].get(clave)
+        with _cambio(contrato, user_id) as tx:
+            estado = reducir(tx.eventos()).get(clave) or EstadoObligacion()
+            nueva = estado.contenido is None
+            contenido = estado.contenido or propuesta
+            if contenido is None:
+                raise ObligacionNoEncontradaError("Esa obligación no está en este contrato.")
+            descartar = cambio.estado == "descartada"
+            if nueva or estado.descartada != descartar:
+                guardado = {"contenido": contenido.model_dump(mode="json")} if nueva else None
+                _anotar(tx, clave, cambio.estado, guardado)
+            if not descartar:
+                _fechar_revision(tx, clave, contenido.titulo, estado.tarea_id, cambio)
+            elif estado.tarea_id is not None:
+                tx.borrar_tarea(estado.tarea_id)
         return _componer(contrato)
 
 
@@ -454,31 +446,24 @@ def registrar_revision(
         _comprobar_proxima(resuelta, revision)
         if revision.fecha > hoy_peninsular():
             raise ObligacionInvalidaError("La fecha de la revisión no puede ser futura.")
-        eventos = _ledger.obligacion_events(resuelta, contrato["pursuit_id"])
-        estado = reducir(eventos).get(clave)
-        if estado is None or estado.contenido is None:
-            raise ObligacionNoEncontradaError("Acepta la obligación antes de revisarla.")
-        if estado.descartada:
-            raise ObligacionInvalidaError("La obligación está descartada: recupérala primero.")
-        if revision.corrige is not None and revision.corrige not in {
-            r.id for r in estado.revisiones
-        }:
-            raise ObligacionInvalidaError(
-                "Esa revisión ya no es la última versión. Vuelve a cargar las obligaciones."
-            )
         leida = _Revision.model_validate(revision.model_dump(exclude={"nota"}))
         leida.nota = revision.nota or None
-        _anotar(contrato, user_id, clave, "revision", leida.model_dump(mode="json"))
-        tarea_id = estado.tarea_id
-        abierta = _tarea_abierta(contrato, tarea_id)
-        if revision.corrige is None and abierta is not None:
-            update_task(
-                user_id,
-                contrato["pursuit_id"],
-                abierta["id"],
-                organization_id=resuelta,
-                estado="hecha",
-            )
-            tarea_id = None
-        _fechar_revision(contrato, user_id, clave, estado.contenido.titulo, tarea_id, revision)
+        with _cambio(contrato, user_id) as tx:
+            estado = reducir(tx.eventos()).get(clave)
+            if estado is None or estado.contenido is None:
+                raise ObligacionNoEncontradaError("Acepta la obligación antes de revisarla.")
+            if estado.descartada:
+                raise ObligacionInvalidaError("La obligación está descartada: recupérala primero.")
+            if revision.corrige is not None and revision.corrige not in {
+                r.id for r in estado.revisiones
+            }:
+                raise ObligacionInvalidaError(
+                    "Esa revisión ya no es la última versión. Vuelve a cargar las obligaciones."
+                )
+            _anotar(tx, clave, "revision", leida.model_dump(mode="json"))
+            tarea_id = estado.tarea_id
+            if revision.corrige is None and tarea_id is not None:
+                tx.cerrar_tarea(tarea_id)
+                tarea_id = None
+            _fechar_revision(tx, clave, estado.contenido.titulo, tarea_id, revision)
         return _componer(contrato)

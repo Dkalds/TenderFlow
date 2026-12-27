@@ -594,7 +594,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   página del pliego de la que se leyó.
 - Se distingue la fecha que el pliego escribe de la que se calcula («6 días
   naturales antes del fin del plazo»). La calculada dice de qué sale; en días
-  hábiles, que es orientativa.
+  hábiles, que es orientativa. Desde la publicación solo se cuenta si consta la
+  del anuncio de licitación.
 - Si el pliego no da para una fecha —«10 días desde el requerimiento»— se enseña
   lo que dice, sin fecha, sin aviso y fuera del calendario.
 - Avisa siete días y un día antes a quien lleva la oportunidad, una vez por
@@ -722,7 +723,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   No se edita ni se borra: corregirla deja otra en su lugar y conserva la
   primera en el historial.
 - La próxima revisión tiene fecha y, si se quiere, responsable. Sale en la
-  agenda, y desde ahí se registra.
+  agenda, y desde ahí se registra. Si solo se completa su tarea en la
+  oportunidad, la obligación dice que falta registrar la revisión.
 - Lo aceptado no cambia si el pliego se vuelve a leer.
 - Otra organización no ve ni toca nada; quien solo lee, lo ve sin poder
   cambiarlo.

@@ -71,7 +71,8 @@ __all__ = [
 #: - el dossier: ``importe``, ``importe_base_sin_iva``, ``titulo``,
 #:   ``organo_contratacion``, ``id_externo``, ``estado``, ``fecha_limite`` y ``cpv``;
 #: - el detalle de tecnologías, ``tecnologia``; pursuits, ``estado``; el
-#:   simulador, ``peso_precio_pct``.
+#:   simulador, ``peso_precio_pct``; las preguntas al órgano
+#:   (``services/dudas_pliego.py``), ``tipos_anuncio``.
 #:
 #: Una columna que la ficha deba enseñar entra aquí y en ``LicitacionDetail``:
 #: ``tests/test_licitacion_get_by_id_proyeccion.py`` falla si el DTO pide una
@@ -113,6 +114,7 @@ _COLS_DETALLE = (
     "fuente",
     "importe_base_sin_iva",
     "peso_precio_pct",
+    "tipos_anuncio",
 )
 
 

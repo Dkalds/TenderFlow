@@ -133,16 +133,19 @@ export function ObligacionTarjeta({
   const cerrar = () => setAbierto(null);
   const revisiones = obligacion.revisiones ?? [];
   const proxima = obligacion.proxima_revision;
-  const toca = proxima != null && proxima <= diaISO();
+  const sinRegistrar = obligacion.revision_sin_registrar === true;
+  const toca = sinRegistrar || (proxima != null && proxima <= diaISO());
 
   return (
     <li className="space-y-3 rounded-xl border border-divider p-3">
       <CabeceraObligacion obligacion={obligacion} onVerCita={onVerCita} />
 
       <p className={cn("text-tf-meta", toca ? "font-medium text-warning" : "text-muted-foreground")}>
-        {proxima
-          ? `${toca ? "Toca revisarla" : "Próxima revisión"}: ${formatDate(proxima)}`
-          : "Sin próxima revisión"}
+        {sinRegistrar
+          ? "Revisión pendiente de registrar: la tarea está hecha y falta decir si se cumple"
+          : proxima
+            ? `${toca ? "Toca revisarla" : "Próxima revisión"}: ${formatDate(proxima)}`
+            : "Sin próxima revisión"}
         {obligacion.responsable_name ? ` · ${obligacion.responsable_name}` : null}
       </p>
 
@@ -172,6 +175,7 @@ export function ObligacionTarjeta({
           // Corregir otra revisión empieza de cero, no con lo escrito en la anterior.
           key={abierto.que === "corregir" ? abierto.revision.id : "nueva"}
           corrige={abierto.que === "corregir" ? abierto.revision : undefined}
+          responsable={obligacion.responsable_user_id}
           guardando={guardando}
           onGuardar={(datos) => acciones.onRevisar(obligacion.clave, datos, cerrar)}
           onCancelar={cerrar}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from contextlib import nullcontext
 from decimal import Decimal
 from typing import Any, TypedDict
 
@@ -217,8 +218,10 @@ class HitosPursuitRow(AgendaPursuitRow):
     organization_name: str
     responsible_email: str | None
     #: Las otras dos fechas desde las que el pliego cuenta plazos, con
-    #: ``tender_deadline``.
+    #: ``tender_deadline``. ``tipos_anuncio`` dice si la primera es la del
+    #: anuncio de licitación.
     fecha_publicacion: str | None
+    tipos_anuncio: str | None
     fecha_adjudicacion: str | None
 
 
@@ -713,9 +716,14 @@ class PursuitRepository:
         responsible_user_id: int | None = None,
         tecnologias: Sequence[str] | None = None,
         ccaas: Sequence[str] | None = None,
-        limit: int = 5000,
-    ) -> list[HitosPursuitRow]:
-        """Oportunidades cuyo pliego puede fijar todavía algún plazo.
+        despues_de: int = 0,
+        limit: int = 1000,
+    ) -> tuple[list[HitosPursuitRow], bool]:
+        """Una página de oportunidades cuyo pliego puede fijar todavía algún plazo.
+
+        Por ``id`` ascendente a partir de ``despues_de``, y si quedan más: quien
+        llama las recorre todas, porque la que faltara dejaría de avisar sin que
+        nadie lo supiera.
 
         Las abiertas y, a diferencia de la agenda, las **ganadas** cerradas
         desde ``ganadas_desde``: la garantía definitiva y la formalización se
@@ -726,10 +734,11 @@ class PursuitRepository:
         calendario); sin ninguno, todas (el despachador de recordatorios).
         """
         clauses = [
+            "p.id > %s",
             "(p.status NOT IN " + _ESTADOS_TERMINALES_SQL + " "
-            " OR (p.status = 'won' AND LEFT(p.closed_at, 10) >= %s))"
+            " OR (p.status = 'won' AND LEFT(p.closed_at, 10) >= %s))",
         ]
-        params: list[object] = [ganadas_desde]
+        params: list[object] = [despues_de, ganadas_desde]
         if organization_id is not None:
             clauses.append("p.organization_id = %s")
             params.append(organization_id)
@@ -749,7 +758,7 @@ class PursuitRepository:
         with connect_read() as conn:
             cur = conn.execute(
                 _AGENDA_COLUMNAS + ", p.organization_id, o.name AS organization_name, "
-                "u.email AS responsible_email, l.fecha_publicacion, "
+                "u.email AS responsible_email, l.fecha_publicacion, l.tipos_anuncio, "
                 "(SELECT MIN(a.fecha_adjudicacion) FROM adjudicaciones a "
                 " WHERE "
                 + _ADJUDICACION_DEL_PURSUIT_SQL
@@ -757,16 +766,17 @@ class PursuitRepository:
                 + _AGENDA_FROM
                 + "JOIN organizations o ON o.id = p.organization_id "
                 # Solo las que tienen algún pliego leído, propio o del
-                # expediente del que son republicación: el tope no se gasta en
-                # oportunidades sin plazos que enseñar.
+                # expediente del que son republicación: las páginas no se gastan
+                # en oportunidades sin plazos que enseñar.
                 "WHERE EXISTS (SELECT 1 FROM tender_fact_sheets tf "
                 "  WHERE tf.licitacion_id = p.licitacion_id OR tf.licitacion_id IN "
                 "    (SELECT d.canonical_id FROM licitaciones_duplicados d "
                 "      WHERE d.licitacion_id = p.licitacion_id AND d.status = 'confirmed')) "
-                "AND " + " AND ".join(clauses) + " ORDER BY p.id DESC LIMIT %s",
-                tuple([*params, max(1, min(int(limit), 20000))]),
+                "AND " + " AND ".join(clauses) + " ORDER BY p.id LIMIT %s",
+                tuple([*params, limit + 1]),
             )
-            return typed_rows(HitosPursuitRow, rows_to_dicts(cur))
+            rows = typed_rows(HitosPursuitRow, rows_to_dicts(cur))
+        return rows[:limit], len(rows) > limit
 
     def licitacion_ids(self, organization_id: int) -> set[str]:
         """Licitaciones con pursuit (en cualquier estado) en la organización.
@@ -1599,15 +1609,21 @@ class PursuitRepository:
     # Mismo patrón que el kit: aceptar, descartar, revisar y corregir son
     # eventos, y el estado lo reduce ``services/obligaciones_contrato.py``. La
     # fecha y la persona de la próxima revisión viven en ``pursuit_tasks``; el
-    # evento solo guarda su ``tarea_id``.
+    # evento solo guarda su ``tarea_id``. Las dos cosas se escriben juntas, en
+    # ``db/repositories/obligaciones_contrato.py``.
 
     OBLIGACION_EVENT_TYPE = "obligacion_contrato"
     OBLIGACION_TAREA_PREFIJO = "obligacion-tarea:"
 
-    def obligacion_events(self, organization_id: int, pursuit_id: int) -> list[ObligacionEventRow]:
-        """Eventos de las obligaciones de un contrato, en orden de escritura."""
-        with connect_read() as conn:
-            cur = conn.execute(
+    def obligacion_events(
+        self, organization_id: int, pursuit_id: int, *, conn: _PgConnAdapter | None = None
+    ) -> list[ObligacionEventRow]:
+        """Eventos de las obligaciones de un contrato, en orden de escritura.
+
+        Con ``conn``, dentro de esa transacción.
+        """
+        with nullcontext(conn) if conn is not None else connect_read() as c:
+            cur = c.execute(
                 "SELECT e.id, u.display_name AS actor_name, e.payload_json, e.created_at "
                 "FROM pursuit_events e LEFT JOIN users u ON u.id = e.actor_user_id "
                 "WHERE e.organization_id = %s AND e.pursuit_id = %s AND e.event_type = %s "
@@ -1615,34 +1631,6 @@ class PursuitRepository:
                 (organization_id, pursuit_id, self.OBLIGACION_EVENT_TYPE),
             )
             return typed_rows(ObligacionEventRow, rows_to_dicts(cur))
-
-    def append_obligacion_event(
-        self,
-        *,
-        organization_id: int,
-        pursuit_id: int,
-        actor_user_id: int,
-        payload: Mapping[str, object],
-        tarea_id: int | None = None,
-    ) -> None:
-        """Anota un cambio de una obligación. Sin ``UPDATE``: el ledger es append-only.
-
-        ``tarea_id`` va también en la clave de idempotencia: es lo que deja a la
-        agenda reconocer la tarea por el índice único, sin leer el JSON.
-        """
-        with connect() as conn:
-            self._append_event(
-                conn,
-                pursuit_id=pursuit_id,
-                organization_id=organization_id,
-                event_type=self.OBLIGACION_EVENT_TYPE,
-                actor_user_id=actor_user_id,
-                payload=payload,
-                idempotency_key=(
-                    f"{self.OBLIGACION_TAREA_PREFIJO}{tarea_id}" if tarea_id is not None else None
-                ),
-                created_at=now_utc_iso(),
-            )
 
     def reservar_evento_unico(
         self,

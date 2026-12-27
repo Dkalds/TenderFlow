@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from db.database import connect
+from db.repositories.pursuits import PursuitRepository
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from services.deadline_reminders import check_hitos_del_pliego
 from shared.dates import hoy_peninsular
@@ -221,6 +222,67 @@ def test_cu42_ganada_la_garantia_se_cuenta_desde_la_adjudicacion(client, api_db)
             ((hoy - timedelta(days=90)).isoformat(), pursuit_id),
         )
     assert _hitos(sesion) == {}
+
+
+def test_cu42_no_se_cuenta_desde_una_publicacion_que_no_es_la_del_anuncio(client, api_db):
+    """CU-42 — ``fecha_publicacion`` solo ancla si es la del anuncio de licitación.
+
+    Con un anuncio previo es la de meses antes, y sin la lista de anuncios puede
+    ser la de la última actualización: el plazo saldría mal en los dos casos.
+    """
+    hoy = hoy_peninsular()
+    publicada = hoy - timedelta(days=2)
+    sesion = abrir_sesion("anuncio-previo@example.com", client)
+    casos = {
+        "EXP-CON-ANUNCIO": "DOC_CD,DOC_CN",
+        "EXP-CON-PREVIO": "DOC_CN,DOC_PIN_RTL",
+        "EXP-SIN-ANUNCIOS": None,
+    }
+    esperada = (publicada + timedelta(days=10)).isoformat()
+    for exp, tipos in casos.items():
+        sembrar_licitacion(
+            exp,
+            exp,
+            fecha_limite=(hoy + timedelta(days=30)).isoformat(),
+            fecha_publicacion=publicada.isoformat(),
+            tipos_anuncio=tipos,
+        )
+        texto = "10 días naturales desde la publicación del anuncio"
+        _ficha(exp, [_hecho(_documento(exp), "Consultas", texto)])
+    pursuits = {exp: _abrir(sesion, exp) for exp in casos}
+
+    agenda = sesion.get("/pursuits/agenda", params={"organization_id": sesion.organization_id})
+    en_agenda = {
+        i["licitacion_id"]: i["due_date"] for i in agenda.json()["items"] if i["kind"] == "hito"
+    }
+    assert en_agenda == {
+        "EXP-CON-ANUNCIO": esperada,
+        "EXP-CON-PREVIO": None,
+        "EXP-SIN-ANUNCIOS": None,
+    }
+
+    # El panel de preguntas dice lo mismo que la agenda.
+    en_el_panel = {
+        exp: sesion.get(f"/pursuits/{pursuit_id}/preguntas").json()["plazo"]["fecha"]
+        for exp, pursuit_id in pursuits.items()
+    }
+    assert en_el_panel == en_agenda
+
+
+def test_cu42_avisos_y_calendario_recorren_todas_las_oportunidades(client, api_db, monkeypatch):
+    """CU-42 — las oportunidades más antiguas también avisan, por muchas que haya detrás."""
+    monkeypatch.setitem(PursuitRepository.hito_rows.__kwdefaults__, "limit", 1)
+    visita = hoy_peninsular() + timedelta(days=1)
+    sesion = abrir_sesion("muchas@example.com", client)
+    for exp in ("EXP-1", "EXP-2", "EXP-3"):
+        sembrar_licitacion(exp, exp, fecha_limite=(visita + timedelta(days=20)).isoformat())
+        _ficha(exp, [_hecho(_documento(exp), "Visita", f"El {visita:%d/%m/%Y}", visita)])
+        _abrir(sesion, exp)
+
+    assert check_hitos_del_pliego() == 3
+    enlace = sesion.get("/exports/calendario/enlace").json()
+    ics = client.get(enlace["path"]).text.replace("\r\n ", "")
+    assert [f"SUMMARY:Visita: EXP-{n}" in ics for n in (1, 2, 3)] == [True, True, True]
 
 
 def test_cu42_la_republicacion_lee_el_pliego_del_expediente_original(client, api_db):

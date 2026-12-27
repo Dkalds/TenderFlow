@@ -1092,12 +1092,14 @@ def get_agenda(
                 ccaas=ccaas,
                 limit=AGENDA_TAREAS_MAX,
             )
-            hitos = hitos_pendientes(
-                hoy,
-                organization_id=resolved_id,
-                responsible_user_id=responsable,
-                tecnologias=tecnologias,
-                ccaas=ccaas,
+            hitos = list(
+                hitos_pendientes(
+                    hoy,
+                    organization_id=resolved_id,
+                    responsible_user_id=responsable,
+                    tecnologias=tecnologias,
+                    ccaas=ccaas,
+                )
             )
             cartera = listar_cartera(resolved_id)
             reglas = [regla for regla in list_rules(user_id, resolved_id) if regla.active]
