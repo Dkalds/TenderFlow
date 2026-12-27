@@ -363,6 +363,14 @@ class FilaActaEventRow(TypedDict):
     created_at: str
 
 
+class PreguntaEventRow(TypedDict):
+    """Una fila de :meth:`PursuitRepository.pregunta_events`."""
+
+    actor_user_id: int | None
+    payload_json: str
+    created_at: str
+
+
 class CruceCompetidorRow(TypedDict):
     """Una fila de :meth:`PursuitRepository.cruces_con_competidor`.
 
@@ -1451,6 +1459,47 @@ class PursuitRepository:
                 pursuit_id=pursuit_id,
                 organization_id=organization_id,
                 event_type=self.FILA_ACTA_EVENT_TYPE,
+                actor_user_id=actor_user_id,
+                payload=payload,
+                idempotency_key=idempotency_key,
+                created_at=now_utc_iso(),
+            )
+
+    # ── Preguntas al órgano (CU-48) ──────────────────────────────────────
+    #
+    # Igual que el kit: el texto, el estado y la respuesta de cada pregunta son
+    # eventos, y corregirlos es otro evento. El estado vigente lo reduce
+    # ``services/preguntas_organo.py``.
+
+    PREGUNTA_EVENT_TYPE = "pregunta_organo"
+
+    def pregunta_events(self, organization_id: int, pursuit_id: int) -> list[PreguntaEventRow]:
+        """Eventos de las preguntas de una oportunidad, en orden de escritura."""
+        with connect_read() as conn:
+            cur = conn.execute(
+                "SELECT actor_user_id, payload_json, created_at FROM pursuit_events "
+                "WHERE organization_id = %s AND pursuit_id = %s AND event_type = %s "
+                "ORDER BY id",
+                (organization_id, pursuit_id, self.PREGUNTA_EVENT_TYPE),
+            )
+            return typed_rows(PreguntaEventRow, rows_to_dicts(cur))
+
+    def append_pregunta_event(
+        self,
+        *,
+        organization_id: int,
+        pursuit_id: int,
+        actor_user_id: int,
+        payload: Mapping[str, object],
+        idempotency_key: str | None = None,
+    ) -> None:
+        """Anota un cambio de una pregunta. Sin ``UPDATE``: el ledger es append-only."""
+        with connect() as conn:
+            self._append_event(
+                conn,
+                pursuit_id=pursuit_id,
+                organization_id=organization_id,
+                event_type=self.PREGUNTA_EVENT_TYPE,
                 actor_user_id=actor_user_id,
                 payload=payload,
                 idempotency_key=idempotency_key,

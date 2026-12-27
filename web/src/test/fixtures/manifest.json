@@ -632,6 +632,27 @@
       "status": "200"
     },
     {
+      "fixture": "pursuit-preguntas.json",
+      "method": "GET",
+      "path": "/api/v1/pursuits/{pursuit_id}/preguntas",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-preguntas.json",
+      "method": "POST",
+      "path": "/api/v1/pursuits/{pursuit_id}/preguntas",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-preguntas.json",
+      "method": "PATCH",
+      "path": "/api/v1/pursuits/{pursuit_id}/preguntas/{clave}",
+      "kind": "response",
+      "status": "200"
+    },
+    {
       "fixture": "pursuit-tasks.json",
       "method": "GET",
       "path": "/api/v1/pursuits/{pursuit_id}/tasks",

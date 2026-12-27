@@ -24,6 +24,7 @@ from api.routes import (
     _pursuits_adjuntos,
     _pursuits_cartera,
     _pursuits_direccion,
+    _pursuits_preguntas,
     _pursuits_tasks,
 )
 from api.routes._pursuits_adjuntos import (
@@ -742,6 +743,7 @@ async def delete_pursuit_comment(
 # ── Tareas y adjuntos de la oportunidad (C6.1, C6.3) ─────────────────────────
 
 router.include_router(_pursuits_tasks.router)
+router.include_router(_pursuits_preguntas.router)
 router.include_router(_pursuits_adjuntos.router)
 
 

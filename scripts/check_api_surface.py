@@ -224,6 +224,25 @@ NUEVAS: dict[str, str] = {
         "contratos en uno; la bandeja paginada con filtro de lectura y el número sin leer "
         "es la que pide la campana «solo lo tuyo»."
     ),
+    "GET /api/v1/pursuits/{pursuit_id}/preguntas": (
+        "Se miró GET /pursuits/{id}/kit, el kit de presentación: sus filas salen de "
+        "lo que el pliego exige aportar y tienen estado de cumplimiento, no texto, fecha de "
+        "envío ni respuesta. GET /pursuits/{id}/tasks son tareas internas, sin citas ni "
+        "propuestas; y GET /licitaciones/{id}/ficha-pliego no contrasta el pliego con el "
+        "anuncio ni sabe qué ha preguntado cada organización (CU-48)."
+    ),
+    "POST /api/v1/pursuits/{pursuit_id}/preguntas": (
+        "Se miró POST /pursuits/{id}/tasks: una tarea tiene título, responsable y "
+        "vencimiento, y obligaría a mandar desde el cliente el texto y las citas de una "
+        "propuesta, que solo el servidor puede afirmar. POST del kit marca filas que ya "
+        "existen; aquí nace una pregunta nueva o se adopta o descarta una propuesta (CU-48)."
+    ),
+    "PATCH /api/v1/pursuits/{pursuit_id}/preguntas/{clave}": (
+        "Se miró PATCH /pursuits/{id}, que cambia la oportunidad y su etapa, y PATCH "
+        "/pursuits/{id}/tasks/{task_id}, cuyos estados son abierta y hecha: ninguno guarda "
+        "cuándo se envió la pregunta, qué contestó el órgano y en qué documento, ni deja "
+        "cada corrección en el historial de la oportunidad (CU-48)."
+    ),
     "GET /api/v1/pursuits/adjuntos/politica": (
         "Se miraron GET /pursuits/{id}/adjuntos, que devuelve una lista y no admite "
         "metadatos sin romper su contrato, y POST /pursuits/{id}/adjuntos, que solo "

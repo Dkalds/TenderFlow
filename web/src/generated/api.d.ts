@@ -5804,6 +5804,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pursuits/{pursuit_id}/preguntas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preguntas al órgano: las del equipo, las propuestas y el plazo
+         * @description Lo anotado por el equipo y las contradicciones del pliego, con sus citas.
+         */
+        get: operations["get_pursuit_preguntas_api_v1_pursuits__pursuit_id__preguntas_get"];
+        put?: never;
+        /**
+         * Anotar una pregunta, o adoptar o descartar una propuesta
+         * @description No envía nada al órgano: queda como borrador del equipo.
+         */
+        post: operations["post_pursuit_pregunta_api_v1_pursuits__pursuit_id__preguntas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/{pursuit_id}/preguntas/{clave}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Corregir una pregunta o registrar su envío, su respuesta o su descarte
+         * @description Cada cambio es un evento más del historial: corregir no borra lo anterior.
+         */
+        patch: operations["patch_pursuit_pregunta_api_v1_pursuits__pursuit_id__preguntas__clave__patch"];
+        trace?: never;
+    };
     "/api/v1/pursuits/{pursuit_id}/tasks": {
         parameters: {
             query?: never;
@@ -7669,6 +7713,24 @@ export interface components {
             sin_sustituto?: components["schemas"]["DocumentoSinSustituto"][];
         };
         /**
+         * CambiosPregunta
+         * @description Lo que se puede cambiar de una pregunta. Lo que no viaja no se toca.
+         */
+        CambiosPregunta: {
+            /** Documento Id */
+            documento_id?: number | null;
+            /** Enviada El */
+            enviada_el?: string | null;
+            /** Estado */
+            estado?: ("borrador" | "enviada" | "respondida" | "descartada") | null;
+            /** Respondida El */
+            respondida_el?: string | null;
+            /** Respuesta */
+            respuesta?: string | null;
+            /** Texto */
+            texto?: string | null;
+        };
+        /**
          * CargaEquipo
          * @description Carga del equipo: quién tiene qué abierto hoy.
          */
@@ -7905,6 +7967,17 @@ export interface components {
              * @enum {string}
              */
             veredicto: "cumple" | "no_cumple" | "desconocido";
+        };
+        /**
+         * CitaDuda
+         * @description Una de las partes de la contradicción.
+         */
+        CitaDuda: {
+            evidencia?: components["schemas"]["EvidenceRef"] | null;
+            /** Fuente */
+            fuente: string;
+            /** Texto */
+            texto: string;
         };
         /**
          * CitaOrganizacion
@@ -9756,6 +9829,25 @@ export interface components {
             id_externo: string;
             /** Items */
             items: components["schemas"]["DocumentoSummary"][];
+        };
+        /**
+         * DudaPliego
+         * @description Una pregunta propuesta, con lo que no cuadra.
+         */
+        DudaPliego: {
+            /** Citas */
+            citas: components["schemas"]["CitaDuda"][];
+            /** Clave */
+            clave: string;
+            /**
+             * Codigo
+             * @enum {string}
+             */
+            codigo: "fecha_limite" | "presupuesto_anuncio" | "presupuesto_documentos" | "pesos_no_suman_100" | "peso_del_precio" | "precio_sin_formula" | "penalidad_sin_cuantia" | "anexo_no_publicado";
+            /** Texto */
+            texto: string;
+            /** Titulo */
+            titulo: string;
         };
         /**
          * DuplicadoPendiente
@@ -14360,6 +14452,17 @@ export interface components {
             puede_editar: boolean;
         };
         /**
+         * PlazoPreguntas
+         * @description Hasta cuándo se puede preguntar, según el pliego.
+         */
+        PlazoPreguntas: {
+            cita?: components["schemas"]["EvidenceRef"] | null;
+            /** Fecha */
+            fecha?: string | null;
+            /** Texto */
+            texto: string;
+        };
+        /**
          * PlazoRecursoEspecial
          * @description Hasta cuándo se pueden recurrir los pliegos (art. 50.1.b LCSP), orientativo.
          *
@@ -14449,6 +14552,90 @@ export interface components {
             prob_sin_baja?: number | null;
             /** Serving */
             serving?: string | null;
+        };
+        /**
+         * PreguntaOrgano
+         * @description Una pregunta con su estado vigente.
+         */
+        PreguntaOrgano: {
+            /** Actualizada En */
+            actualizada_en: string;
+            /** Actualizada Por */
+            actualizada_por?: number | null;
+            /** Citas */
+            citas?: components["schemas"]["CitaDuda"][];
+            /** Clave */
+            clave: string;
+            /** Codigo */
+            codigo?: ("fecha_limite" | "presupuesto_anuncio" | "presupuesto_documentos" | "pesos_no_suman_100" | "peso_del_precio" | "precio_sin_formula" | "penalidad_sin_cuantia" | "anexo_no_publicado") | null;
+            /** Creada En */
+            creada_en: string;
+            /** Creada Por */
+            creada_por?: number | null;
+            /** Documento Id */
+            documento_id?: number | null;
+            /** Enviada El */
+            enviada_el?: string | null;
+            /**
+             * Estado
+             * @default borrador
+             * @enum {string}
+             */
+            estado: "borrador" | "enviada" | "respondida" | "descartada";
+            /** Respondida El */
+            respondida_el?: string | null;
+            /** Respuesta */
+            respuesta?: string | null;
+            /** Texto */
+            texto: string;
+        };
+        /**
+         * PreguntaOrganoCrear
+         * @description Una duda propia (``texto``) o una propuesta que se adopta o se descarta.
+         */
+        PreguntaOrganoCrear: {
+            /**
+             * Descartar
+             * @default false
+             */
+            descartar: boolean;
+            /** Propuesta */
+            propuesta?: string | null;
+            /** Texto */
+            texto?: string | null;
+        };
+        /**
+         * PreguntasOrgano
+         * @description Todo lo que hay que saber para preguntar al órgano.
+         */
+        PreguntasOrgano: {
+            /** Enlace Oficial */
+            enlace_oficial?: string | null;
+            /**
+             * Estado Ficha
+             * @default sin_ficha
+             * @enum {string}
+             */
+            estado_ficha: "sin_ficha" | "fallida" | "extraida";
+            /** Licitacion Id */
+            licitacion_id: string;
+            plazo?: components["schemas"]["PlazoPreguntas"] | null;
+            /**
+             * Plazo Vencido
+             * @default false
+             */
+            plazo_vencido: boolean;
+            /** Preguntas */
+            preguntas?: components["schemas"]["PreguntaOrgano"][];
+            /** Propuestas */
+            propuestas?: components["schemas"]["DudaPliego"][];
+            /** Pursuit Id */
+            pursuit_id: number;
+            /**
+             * Revision Fallida
+             * @default false
+             */
+            revision_fallida: boolean;
         };
         /**
          * PrepararRenovacionIn
@@ -33625,6 +33812,180 @@ export interface operations {
                 };
             };
             /** @description El documento no está en el kit de esta oportunidad */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_pursuit_preguntas_api_v1_pursuits__pursuit_id__preguntas_get: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntasOrgano"];
+                };
+            };
+            /** @description La oportunidad es de otra organización */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_pursuit_pregunta_api_v1_pursuits__pursuit_id__preguntas_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreguntaOrganoCrear"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntasOrgano"];
+                };
+            };
+            /** @description La oportunidad es de otra organización o tu rol es de lectura */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Falta el texto o la propuesta ya no existe */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    patch_pursuit_pregunta_api_v1_pursuits__pursuit_id__preguntas__clave__patch: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+                clave: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CambiosPregunta"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreguntasOrgano"];
+                };
+            };
+            /** @description La oportunidad es de otra organización o tu rol es de lectura */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Falta la fecha o la respuesta que pide ese estado */
             422: {
                 headers: {
                     [name: string]: unknown;

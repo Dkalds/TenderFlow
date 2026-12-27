@@ -599,6 +599,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   cuál, lo dice en vez de compararlos.
 - Un documento que complementa a otro sale como documento nuevo.
 
+### CU-48 — Preguntar al órgano lo que no cuadra
+
+- **Quién:** miembro con permiso de escritura; con lectura, solo se consulta.
+  **Dónde:** «Preguntas al órgano», en la pestaña Pliego de la oportunidad.
+- Ve hasta cuándo se puede preguntar, si el pliego escribe la fecha; si no, el
+  texto del pliego o «sin dato».
+- Ve las contradicciones detectadas entre documentos o con el anuncio (fecha
+  límite, presupuesto, ponderaciones, fórmula del precio, cuantía de las
+  penalidades, anexos sin publicar), cada una con sus dos partes y su página. La
+  añade a las preguntas o la descarta.
+- Anota sus propias dudas, las copia o las descarga, y las envía él en la
+  plataforma del órgano: TenderFlow no envía nada. Después anota qué día las
+  envió y qué contestaron, y puede enlazar el documento de la respuesta.
+- Corregir no borra lo anterior: cada cambio queda en el historial de la
+  oportunidad.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -647,7 +663,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
 | **CU-47** Ver qué cambió cuando rectifican el pliego | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | — | [test_unit_cambios_pliego.py](../tests/test_unit_cambios_pliego.py)<br>[cambios-pliego.test.tsx](../web/src/components/pliego/__tests__/cambios-pliego.test.tsx)<br>[use-avisos.test.ts](../web/src/hooks/__tests__/use-avisos.test.ts) |
+| **CU-48** Preguntar al órgano lo que no cuadra | [test_escenario_preguntas_organo.py](../tests/test_escenario_preguntas_organo.py) | — | [test_unit_dudas_pliego.py](../tests/test_unit_dudas_pliego.py)<br>[test_unit_preguntas_organo.py](../tests/test_unit_preguntas_organo.py)<br>[preguntas-organo.test.tsx](../web/src/components/pursuits/__tests__/preguntas-organo.test.tsx) |
 
-**42 casos**, 42 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**43 casos**, 43 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->
