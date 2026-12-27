@@ -34,6 +34,7 @@ from db.sql_fragments import (
     exclude_duplicados_presentacion_sql,
     fecha_valida_sql,
     fold_expr,
+    importe_hasta_sql,
     tecnologia_en_csv_sql,
     universo_producto_sql,
 )
@@ -136,7 +137,7 @@ def _fts_filtros_fechas_e_importe(
         conditions.append(f"{imp} >= %s")
         params.append(float(filtros.importe_min))
     if filtros.importe_max is not None:
-        conditions.append(f"{imp} <= %s")
+        conditions.append(importe_hasta_sql(imp))
         params.append(float(filtros.importe_max))
 
     if ventana_dias := _ventana_dias_restantes(filtros.dias_restantes_max):

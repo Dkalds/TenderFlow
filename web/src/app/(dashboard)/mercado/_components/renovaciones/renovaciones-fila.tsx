@@ -56,10 +56,13 @@ const MARCA_PROPIA: Record<MarcaPropia, { texto: string; explicacion: string }> 
 export function CeldasRenovacion({
   fila,
   maxScore,
+  riesgoAlto,
   onAnticipar,
 }: {
   fila: RenovacionRow;
   maxScore: number;
+  /** El corte con el que el servidor cuenta los KPIs; sin él, ninguna fila va en rojo. */
+  riesgoAlto: number | undefined;
   onAnticipar: (licitacionId: string) => void;
 }) {
   const relativo = maxScore > 0 ? Math.round((fila._score / maxScore) * 100) : 0;
@@ -139,9 +142,7 @@ export function CeldasRenovacion({
             }
           >
             <Badge
-              variant={
-                fila.riesgo_cambio >= 0.6 ? "destructive" : fila.riesgo_cambio >= 0.35 ? "secondary" : "outline"
-              }
+              variant={riesgoAlto != null && fila.riesgo_cambio >= riesgoAlto ? "destructive" : "outline"}
             >
               {formatPercent(fila.riesgo_cambio * 100, 0)}
             </Badge>

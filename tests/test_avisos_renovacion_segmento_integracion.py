@@ -216,9 +216,13 @@ def test_cada_criterio_del_segmento_acota(ana):
         assert _ids(aviso) == {f"SI-{campo}"}, campo
 
 
-def test_sin_importe_publicado_no_cumple_un_filtro_de_importe(ana):
-    _contrato("SEG-SIN-IMPORTE", _en_meses(5), empresas=(("Incumbente", None),))
-    _regla(*ana, tecnologia="SAP", min_importe=1)
+@pytest.mark.parametrize(
+    ("importe", "criterio"),
+    [(None, {"min_importe": 1}), (None, {"max_importe": 100.0}), (0.0, {"max_importe": 100.0})],
+)
+def test_sin_importe_publicado_no_cumple_un_filtro_de_importe(ana, importe, criterio):
+    _contrato("SEG-SIN-IMPORTE", _en_meses(5), empresas=(("Incumbente", importe),))
+    _regla(*ana, tecnologia="SAP", **criterio)
     assert productor.emitir_vencimientos_de_segmentos() == 0
 
 

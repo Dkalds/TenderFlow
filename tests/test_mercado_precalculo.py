@@ -143,6 +143,19 @@ def test_la_cartera_de_otro_horizonte_se_calcula(corpus) -> None:
     assert renovaciones.cartera_en_juego(months=12).totales.contratos_venciendo == 25
 
 
+def test_la_cartera_guardada_sin_corte_de_riesgo_no_se_sirve(corpus) -> None:
+    """La escribió el código que contaba el alto riesgo desde 0,6: son otras cifras."""
+    _precalcular()
+    with connect() as c:
+        c.execute(
+            "UPDATE kpi_snapshots SET valor_text = (valor_text::jsonb #- '{totales,riesgo_alto}')::text "
+            "WHERE metrica = %s",
+            (renovaciones.CARTERA.metrica,),
+        )
+
+    assert renovaciones.CARTERA.leer() is None
+
+
 def test_renovaciones_de_ayer_no_valen_hoy(corpus, monkeypatch) -> None:
     """Los días que faltan y el orden cuentan desde hoy, aunque el snapshot esté vigente."""
     _precalcular()
