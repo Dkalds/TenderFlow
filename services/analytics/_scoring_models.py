@@ -209,7 +209,7 @@ def _oportunidades(
                 titulo=titulos[k] if hay_titulo[k] else None,
                 organo_contratacion=organos[k] if hay_organo[k] else None,
                 # Un 0 lleva `sin_importe`: enseñarlo como «0 €» lo contradiría.
-                importe=(float(importes[k]) or None) if hay_importe[k] else None,
+                importe=float(importes[k]) if hay_importe[k] and float(importes[k]) > 0 else None,
                 fecha_limite=fecha_limite[k],
                 tecnologia=tecnologia[k],
                 fecha_publicacion=fecha_publicacion[k],
