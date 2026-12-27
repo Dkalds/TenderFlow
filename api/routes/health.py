@@ -45,9 +45,9 @@ _DEFAULT_MIN_FREE = 500 * 1024 * 1024  # 500 MB
 _DEFAULT_CHECK_TIMEOUT = 5.0
 
 # ── Alineación código ↔ schema (S6.2) ────────────────────────────────────────
-# Nada relacionaba el código desplegado con el schema aplicado: `migrate.yml` es
-# `workflow_dispatch` a propósito y el arranque de la API solo hace ping a la
-# BD. Resultado: `deploy.yml` puede desplegar código que exige la revisión N+1
+# Nada relacionaba el código desplegado con el schema aplicado: migrar y desplegar
+# son pasos distintos y el arranque de la API solo hace ping a la BD. Resultado:
+# `deploy.yml` podía desplegar código que exige la revisión N+1
 # sobre una BD en N y todos los gates salen verdes — que es exactamente el
 # incidente que motivó `migrate.yml` (`column "lote_id" of relation
 # "adjudicaciones" does not exist`).

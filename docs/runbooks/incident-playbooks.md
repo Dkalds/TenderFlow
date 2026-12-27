@@ -13,6 +13,7 @@ Playbooks de respuesta rápida para los incidentes más comunes del sistema.
 5. [Caída de frescura de datos](#5-caída-de-frescura-de-datos)
 6. [Errores de autenticación en cascada](#6-errores-de-autenticación-en-cascada)
 7. [Enlace firmado filtrado](#7-enlace-firmado-filtrado-calendario-ics-o-baja-de-correos)
+8. [Cadena de auditoría rota](#8-cadena-de-auditoría-rota)
 
 ---
 
@@ -232,6 +233,48 @@ suyo desde Mi Pipeline.
 **Ojo:** `SIGNING_KEY` (variable única, legacy) sigue funcionando como fallback
 si `SIGNING_KEYS_JSON` está vacía. Rotar solo esa variable invalida de golpe
 CSRF, OAuth y estos enlaces sin periodo de gracia.
+
+---
+
+## 8. Cadena de auditoría rota
+
+**Síntoma:** correo «Cadena de auditoría rota en la fila id=N», o
+`auditoria_rota:N` en el healthcheck (`auditoria_rota:cabecera` si lo que no casa
+es la cabecera firmada o el ancla de purga).
+
+**Qué significa:** una fila de `audit_log` se cambió, se borró o se insertó por
+fuera de la aplicación, o `AUDIT_HMAC_KEY` cambió. La retención no la provoca: firma
+un ancla, y se detiene sola mientras la cadena no esté íntegra.
+
+1. **¿Cambió la clave?** Si la rotura está en la primera fila o en la cabecera, mirar
+   en Render el historial de `AUDIT_HMAC_KEY`. Si cambió, restaurar la anterior.
+2. **Repetir la verificación** desde la API: `GET /api/v1/security/audit/verify`
+   (administración).
+3. **Si persiste, tratarlo como un incidente de seguridad.** No borrar ni corregir
+   filas: son la prueba. Sacar una copia de la tabla, mirar las filas alrededor de
+   N, comparar con un backup de Supabase anterior y con los logs de Postgres, y rotar
+   las credenciales con escritura (`DATABASE_URL`, `DATABASE_ADMIN_URL`).
+4. **Darla por investigada.** Una fila alterada no vuelve a casar nunca, así que el
+   healthcheck sigue en crítico, sin latido y sin purga, hasta que se diga que ya se
+   ha mirado. Con la copia hecha, en la shell de la API en Render, que es donde está
+   la clave de verdad:
+
+   ```bash
+   python scripts/verify_audit_chain.py --reconocer-hasta N --motivo "qué pasó"
+   ```
+
+   - No toca ninguna fila. Firma hasta cuál se investigó, vuelve a firmar la cabecera
+     y deja el motivo en la propia cadena (`audit_chain.acknowledged`).
+   - **Las filas hasta N dejan de verificarse**; desde ahí sigue igual y una rotura
+     posterior vuelve a avisar. Si hay varias, N es la última investigada.
+   - Con `auditoria_rota:cabecera`, o si `AUDIT_HMAC_KEY` se perdió, N es el id de la
+     última fila; `0` si la tabla quedó vacía.
+   - Pide otra verificación a la API: el healthcheck vuelve a verde en minutos.
+
+**Cuánto avisa:** la custodia, una vez por rotura y luego cada semana; el healthcheck,
+una vez al día. Para callarlo sin reconocerla, `AUDITORIA_VERIFICACION_ENABLED=false`
+en la API de Render apaga la verificación, **y con ella la retención** de `audit_log`:
+el healthcheck lo refleja tras la siguiente custodia. Es provisional.
 
 ---
 

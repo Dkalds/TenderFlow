@@ -27,10 +27,11 @@ servicio desplegado — son workflows de GitHub Actions
 > `tenderflow-api.onrender.com` resuelve pero no responde. Verificado el
 > 2026-08-28 contra la API de Render.
 
-> **Un merge con migración no llega solo a la BD.**
-> `migrate.yml` es `workflow_dispatch` deliberadamente (migrar producción es una
-> decisión explícita). Mientras no se lanza, `deploy.yml` no despliega y la
-> ingesta y el scoring corren el último commit de `master` compatible con la BD
+> **Una migración que no es aditiva no llega sola a la BD.**
+> `entrega.yml` aplica las aditivas y despliega tras CI
+> ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)); con cualquier otra se
+> para y avisa por correo. Mientras no se migra a mano, `deploy.yml` no despliega
+> y la ingesta y el scoring corren el último commit de `master` compatible con la BD
 > ([ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md);
 > anotación «Migración pendiente» en sus runs). Comprobalo con
 > `gh run list --workflow=migrate.yml` y leé el `alembic current` del step
@@ -55,7 +56,9 @@ sí valen `docker logs tenderflow-api` y los `docker compose` de más abajo.
 ### Operación y procedimientos puntuales
 
 - **Fuentes opcionales** (encender PSCP, TACRC completo, agregadas y contratos menores de PLACSP; respaldo ZIP del ATOM) — [fuentes-opcionales.md](fuentes-opcionales.md)
-- **Reencolar documentos** cuyo formato ya se lee (`unsupported` → `pending`; lo ejecuta el propietario) — [documentos-reencolar.md](documentos-reencolar.md)
+- **Reprocesos nocturnos** (una regla mejorada se aplica sola a lo guardado) — [reprocesos.md](reprocesos.md)
+- **Reencolar documentos** cuyo formato ya se lee (`unsupported` → `pending`; automático al subir su versión) — [documentos-reencolar.md](documentos-reencolar.md)
+- **Empresas dudosas** (qué regla une o separa, cómo se deshace, y la separación de fichas mezcladas, que lanza una vez el propietario) — [empresas-dudosas.md](empresas-dudosas.md)
 - **Conceder acceso** a quien lo solicita — [conceder-acceso.md](conceder-acceso.md)
 - **Etiquetado humano de «¿es TI?»** (muestra estratificada, instrucciones, volcado al golden) — [etiquetado-ti.md](etiquetado-ti.md)
 - **MCP interno** (alta, revocación, rotación del rol, diagnóstico, auditoría; ADR-036) — [mcp-interno.md](mcp-interno.md)
@@ -95,9 +98,14 @@ La fuente es [sli-slo.md](../sli-slo.md); estas son las cifras que hoy disparan 
 
 ## Rotaciones planificadas
 
-* `SIGNING_KEYS_JSON`: rotar la clave activa cada 180 días; mantener la
-  anterior en el mapa durante 30 días como grace period
-  (`shared/signing.py`).
+* Secretos a 90 días: la edad se mide sola y llega un correo a los 80 y a los 90
+  con el enlace al procedimiento de cada uno
+  ([SECURITY.md](../SECURITY.md#edad-de-los-secretos)).
+* `SMOKE_API_KEY`: se rota sola si se enciende
+  ([SECURITY.md](../SECURITY.md#clave-del-smoke-smoke_api_key)).
+* `SIGNING_KEYS_JSON`: **no** se rota por calendario, solo si se filtra: firma
+  enlaces sin caducidad (calendario, baja de correos) y retirar la clave vieja los
+  rompe ([incident-playbooks.md](incident-playbooks.md) §7).
 * API keys de cliente: rotación a demanda (`scripts/rotate_api_keys.py`).
 
 ## Procedimientos exprés
@@ -174,6 +182,9 @@ docker compose exec scheduler python -c \
 ## Verificaciones de salud manuales
 
 ### Cadena de auditoría íntegra
+La API la verifica a diario y el healthcheck enseña el resultado
+([SECURITY.md](../SECURITY.md#auditoría)). A mano, con `AUDIT_HMAC_KEY` en el
+entorno:
 ```bash
 python scripts/verify_audit_chain.py
 # Salida esperada: "Estado: ÍNTEGRA"; exit-code 0

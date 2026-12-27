@@ -153,6 +153,13 @@ NUEVAS: dict[str, str] = {
         "Ninguna enseña el expediente ni el comentario, y sin ellos un reporte no se "
         "puede atender: el usuario avisaba y nadie podía leer de qué."
     ),
+    "POST /api/v1/admin/revision/reportes/{reporte_id}/resolver": (
+        "Se miró POST /licitaciones/{id}/reportes, que solo envía el reporte, y los dos "
+        "/admin/revision/*/resolver, que escriben en licitaciones_duplicados y en "
+        "organo_review_queue. Los reportes los cierra solo el paso reportes_dato; los que "
+        "la fuente no deja contrastar, y los que cerró mal, necesitan que una persona "
+        "pueda decidirlos, y ninguna ruta cambiaba su estado."
+    ),
     "GET /api/v1/admin/auditoria": (
         "Se miró GET /organizations/{id}/audit, que filtra por organización "
         "(resource=org:<id>) y por eso no devuelve cambios de rol, bajas, banderas ni "
@@ -225,6 +232,13 @@ NUEVAS: dict[str, str] = {
         "de filtros de licitaciones, cacheado y ajeno. La consola necesita saber antes "
         "de ofrecer la subida si el entorno tiene almacén, el tope y la lista blanca, "
         "sin llevar su propia copia de las constantes del servidor."
+    ),
+    "POST /api/v1/webhooks/email/{proveedor}": (
+        "Se miró POST /webhooks y sus hijas, que gestionan suscripciones de SALIDA con "
+        "sesión; POST /security/leaked-key, el único webhook entrante, que revoca claves de "
+        "API con su propia firma; y POST /publico/alertas/baja, que da de baja a quien abre "
+        "su enlace. Ninguna recibe del proveedor de correo que una dirección rebotó o se "
+        "quejó, y sin eso se le seguía escribiendo (runbook correo-transaccional §5)."
     ),
     "POST /api/v1/telemetria/eventos": (
         "Se miró POST /feedback, que guarda texto libre de una persona en BD (lo "

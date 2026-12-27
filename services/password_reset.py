@@ -12,6 +12,7 @@ from db.audit import log_event
 from db.password_reset import create_reset_token_for_email, create_reset_token_for_user
 from observability.alerts import enviar_email_transaccional
 from observability.logging import get_logger
+from observability.mailer import RespetoSupresion
 from services.app_urls import url_absoluta
 from services.email_html import CERRAR_DOCUMENTO, ESTILO_ENLACE, abrir_documento
 from services.solicitudes_acceso import url_de_login
@@ -69,12 +70,27 @@ def process_password_reset_request(email: str) -> None:
         log.error("password_reset_request_failed", exc_info=True)
 
 
-def enviar_enlace_primera_contrasena(user_id: int, email: str) -> None:
-    """Manda el enlace para ponerse la primera contraseña a quien entra con un proveedor.
+def enviar_enlace_primera_contrasena(
+    user_id: int, email: str, *, desde_el_alta: bool = False
+) -> None:
+    """Manda el enlace para ponerse la primera contraseña.
 
-    Lo pide la propia persona desde Ajustes. Corre en segundo plano y **nunca
-    lanza**, como :func:`process_password_reset_request`.
+    Lo pide la propia persona desde Ajustes, porque entra con un proveedor. Con
+    ``desde_el_alta`` es el correo con el que se activa la cuenta de quien
+    concedió el acceso una regla: explica por qué no vale la contraseña del
+    formulario y sale aunque la dirección esté en la lista de supresión, como el
+    de verificación, porque abrirlo es la forma de salir de ella.
+
+    Corre en segundo plano y **nunca lanza**, como
+    :func:`process_password_reset_request`.
     """
+    motivo = "Has pedido crear una contraseña para tu cuenta de TenderFlow."
+    if desde_el_alta:
+        motivo = (
+            "Para terminar de crear tu cuenta de TenderFlow, elige aquí tu contraseña y "
+            "entra con ella. La que se escribió en el formulario no se ha guardado: solo "
+            "vale la que se elige desde este buzón."
+        )
     try:
         raw = secrets.token_urlsafe(32)
         expires_at = (datetime.now(UTC) + timedelta(minutes=_RESET_TTL_MINUTES)).isoformat()
@@ -83,8 +99,9 @@ def enviar_enlace_primera_contrasena(user_id: int, email: str) -> None:
                 email,
                 raw,
                 asunto="Crea tu contraseña de TenderFlow",
-                motivo="Has pedido crear una contraseña para tu cuenta de TenderFlow.",
+                motivo=motivo,
                 accion="Crear contraseña",
+                supresion="nada" if desde_el_alta else "rebote",
             )
     except Exception:
         log.error("first_password_link_failed", exc_info=True)
@@ -97,6 +114,7 @@ def send_password_reset_email(
     asunto: str = _SUBJECT,
     motivo: str = "Se ha solicitado restablecer la contraseña de tu cuenta local de TenderFlow.",
     accion: str = "Restablecer contraseña",
+    supresion: RespetoSupresion = "rebote",
 ) -> bool:
     """Envía el token sin escribirlo en logs ni persistencia."""
     login_url = url_de_login()
@@ -133,6 +151,7 @@ def send_password_reset_email(
         subject=asunto,
         texto=text,
         html=html_body,
+        supresion=supresion,
     )
     domain = email.rpartition("@")[2] or "desconocido"
     if sent:
@@ -183,6 +202,8 @@ def send_password_changed_email(email: str) -> bool:
         texto=texto,
         html=html_body,
         tags=("contrasena-cambiada",),
+        # Aviso de seguridad: una queja no puede ocultarle que le cambiaron la clave.
+        supresion="rebote",
     )
     domain = email.rpartition("@")[2] or "desconocido"
     if enviado:

@@ -18,9 +18,9 @@ con el mismo camino que el bulk (``run_connector``: licitación, lotes,
 adjudicaciones, documentos y el cierre del lote). Tras el último mes,
 ``reemparejar_ted_por_id_evl`` las hace canónicas.
 
-**Nunca pisa una fila que ya existe.** El ZIP mensual no trae ``<updated>``, así
-que su versión puede ser más vieja que la que ya trajo el ATOM; por eso una
-entry cuyo expediente ya está en la BD se salta. Los meses se recorren del más
+**Nunca pisa una fila que ya existe.** La versión del ZIP mensual puede ser más
+vieja que la que ya trajo el ATOM, y aquí solo interesa lo que falta: una entry
+cuyo expediente ya está en la BD se salta. Los meses se recorren del más
 nuevo al más viejo: la primera versión que se escribe es la más reciente, y los
 meses anteriores la encuentran ya escrita. Repetir el reproceso no cambia nada.
 """
@@ -85,6 +85,11 @@ class BulkEsperadasPorTed(PlacspBulkConnector):
         self.candidatas = 0
         self.ya_existian = 0
         self.escribibles = 0
+
+    @property
+    def pasada_id(self) -> str:
+        """Lee unas decenas de avisos del mes: su verde no es el del mes."""
+        return f"ted_{self.source_id}"
 
     def _usa_lookup_por_lote(self) -> bool:
         return self._ya_existe is _YA_EXISTE_DEFECTO and _ya_existe is _YA_EXISTE_DEFECTO
@@ -178,6 +183,10 @@ class BulkEsperadasPorTed(PlacspBulkConnector):
         }
 
 
+class MesesSinLeerError(RuntimeError):
+    """El ZIP de estos meses no se pudo leer entero."""
+
+
 @dataclass
 class ResumenReprocesoTed:
     objetivo: int = 0
@@ -190,9 +199,15 @@ class ResumenReprocesoTed:
 
 
 def reprocesar(desde: str, hasta: str, *, aplicar: bool) -> ResumenReprocesoTed:
-    """Recorre el rango, del mes más nuevo al más viejo; con ``aplicar`` escribe."""
+    """Recorre el rango, del mes más nuevo al más viejo; con ``aplicar`` escribe.
+
+    Si algún mes no se pudo leer entero, lanza :class:`MesesSinLeerError` al
+    acabar los demás: ``run_connector`` captura el fallo y, sin mirarlo, el
+    reproceso se daba por hecho sin haber leído nada.
+    """
     from scraper.connectors.base import run_connector
 
+    sin_leer: list[str] = []
     objetivo = id_evls_esperados()
     resumen = ResumenReprocesoTed(objetivo=len(objetivo))
     log.info("reproceso_ted_inicio", desde=desde, hasta=hasta, objetivo=len(objetivo))
@@ -204,6 +219,8 @@ def reprocesar(desde: str, hasta: str, *, aplicar: bool) -> ResumenReprocesoTed:
         if aplicar:
             resultado = run_connector(conector)
             resumen.nuevas += resultado.nuevas
+            if resultado.fetch_failed:
+                sin_leer.append(f"{year}-{month:02d}")
         else:
             for raw in conector.fetch(None):
                 conector.parse(raw)
@@ -225,6 +242,8 @@ def reprocesar(desde: str, hasta: str, *, aplicar: bool) -> ResumenReprocesoTed:
         from services.dedupe import reemparejar_ted_por_id_evl
 
         resumen.emparejadas = reemparejar_ted_por_id_evl().confirmados
+    if sin_leer:
+        raise MesesSinLeerError(", ".join(sin_leer))
     return resumen
 
 

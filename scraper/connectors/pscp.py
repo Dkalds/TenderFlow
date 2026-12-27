@@ -51,7 +51,7 @@ from shared.geo import nuts_to_ccaa
 from shared.sistema_contratacion import SistemaContratacion
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator, Sequence
 
     from scraper.connectors.base import ConnectorRunResult
 
@@ -655,6 +655,50 @@ class PscpConnector:
             if len(records) < _PAGE_SIZE:
                 break
             time.sleep(_PAGE_PAUSE_S)
+
+    def releer(
+        self,
+        ids_externos: Sequence[str],
+        *,
+        presupuesto_s: float,
+        reloj: Callable[[], float] = time.monotonic,
+    ) -> list[ParsedTender]:
+        """La última versión publicada de esos expedientes, sin tocar el cursor.
+
+        Una petición por expediente, por su ``codi_expedient``: la ficha, que es lo
+        que lo identifica, va dentro de una URL por la que el dataset no filtra. El
+        código se repite entre órganos, así que se comprueba la clave entera. Lo
+        que no quepa en el presupuesto lo pide la pasada siguiente
+        (``scraper.reportes_dato``).
+        """
+        inicio = reloj()
+        encontrados: list[ParsedTender] = []
+        for id_externo in ids_externos:
+            natural_id = id_externo.removeprefix(f"{SOURCE_ID}:")
+            _, _, expediente = natural_id.partition(":")
+            if not expediente:
+                continue
+            if reloj() - inicio >= presupuesto_s:
+                log.info("pscp_relectura_sin_presupuesto", leidos=len(encontrados))
+                break
+            resp = _pedir_pagina(
+                self._session,
+                self._resource_url,
+                params={
+                    "$select": f"*, {_CURSOR_FIELD}, :id",
+                    "$where": f"codi_expedient = '{_soql_escape(expediente)}'",
+                    "$order": f"{_CURSOR_FIELD} DESC, :id DESC",
+                    "$limit": str(_PAGE_SIZE),
+                },
+                headers={"X-App-Token": self.app_token} if self.app_token else {},
+            )
+            for record in resp.json():
+                if _natural_id(record) == natural_id:
+                    parsed = self.parse(RawNotice(natural_id=natural_id, payload=record))
+                    if parsed is not None:
+                        encontrados.append(parsed)
+                    break
+        return encontrados
 
     # ── parse ────────────────────────────────────────────────────────────
 

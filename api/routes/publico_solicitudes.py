@@ -39,8 +39,10 @@ los declara este módulo para que la página de gracias y la API no puedan
 divergir.
 
 **Avisa de lo que encola, por dos canales.** Una solicitud guardada y no vista
-no sirve de nada, y la concesión de acceso es manual: sin aviso, el embudo
-terminaba en una fila de Postgres que solo se descubría abriendo el panel. Se
+no sirve de nada: sin aviso, el embudo terminaba en una fila de Postgres que
+solo se descubría abriendo el panel. La de un correo corporativo la concede sola
+un job (``services/concesion_automatica.py``, RFC 2026-12-26), nunca esta
+petición: la respuesta y su tiempo son los mismos se conceda o no. Se
 escribe ``solicitud_acceso.creada`` en el outbox (ADR-027), que lo entrega por
 el sistema de webhooks existente —con su firma HMAC, su allowlist anti-SSRF y su
 reintento— **y además un email al operador**
@@ -70,8 +72,9 @@ corta el envío cruzado casual desde un formulario alojado en otro dominio.
 relajarla. Lo que hay: un bucket de rate limit propio y estricto en
 ``api/middleware.py`` (no el de la superficie pública, que es de 600/min y
 compartido con los rastreadores), y un campo trampa que ningún humano ve. Es
-suficiente para una cola que revisa una persona y cuyo peor caso es borrar
-filas — la concesión de acceso sigue siendo manual y fail-closed.
+suficiente para una cola cuyo peor caso es borrar filas: la concesión automática
+tiene topes diarios y solo abre la puerta a quien controla ese buzón, y lo demás
+lo sigue decidiendo una persona.
 """
 
 from __future__ import annotations
@@ -83,10 +86,10 @@ from fastapi import APIRouter, BackgroundTasks, Request, status
 from fastapi.responses import RedirectResponse
 
 from api.concurrency import run_db
-from config.settings import settings
+from config.settings import jobs_consumidor_en_api, settings
 from db.solicitudes_acceso import contar_pendientes, crear_solicitud
 from observability.logging import get_logger
-from services.jobs import solicitar_despacho_de_eventos
+from services.jobs import TIPO_SOLICITUD_ACCESO, enqueue, solicitar_despacho_de_eventos
 from services.solicitudes_acceso import avisar_operador_de_solicitud
 
 log = get_logger(__name__)
@@ -184,12 +187,32 @@ def _campo(datos: dict[str, list[str]], nombre: str) -> str:
     return valores[0] if valores else ""
 
 
+def _encolar_revision(solicitud_id: int) -> bool:
+    """Encola la concesión automática. ``False``: que decida una persona.
+
+    Pasa si está apagada, si este proceso no consume la cola (el job esperaría
+    a un consumidor que no existe) o si la cola no responde.
+    """
+    if not settings.ACCESO_AUTO_CONCEDER or not jobs_consumidor_en_api(settings.ENV):
+        return False
+    try:
+        enqueue(TIPO_SOLICITUD_ACCESO, {"solicitud_id": solicitud_id})
+    except Exception:
+        log.warning("solicitud_acceso_revision_no_encolada", solicitud_id=solicitud_id)
+        return False
+    return True
+
+
 def _avisar_operador(solicitud_id: int, empresa: str | None, origen: str | None) -> None:
     """Anuncia una solicitud nueva: webhook (por el outbox) y correo al operador.
 
     Sin esto el embudo terminaba en una fila de Postgres que nadie miraba: el
-    formulario funcionaba, la cola crecía y la concesión de acceso —que es
-    manual— dependía de que alguien se acordara de abrir el panel.
+    formulario funcionaba, la cola crecía y la concesión de acceso dependía de
+    que alguien se acordara de abrir el panel.
+
+    **El correo sale de aquí solo si nadie va a revisar la solicitud.** Si queda
+    encolada para la concesión automática, quien avisa es ella, y solo de lo que
+    no concede: antes no se sabe si hay algo que atender.
 
     **El webhook ya no sale de aquí.** ``crear_solicitud`` escribe
     ``solicitud_acceso.creada`` en el outbox en la misma transacción que la
@@ -203,6 +226,8 @@ def _avisar_operador(solicitud_id: int, empresa: str | None, origen: str | None)
     formulario público.
     """
     solicitar_despacho_de_eventos("solicitud_acceso.creada")
+    if _encolar_revision(solicitud_id):
+        return
     pendientes = 0
     try:
         pendientes = contar_pendientes()

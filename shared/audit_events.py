@@ -99,6 +99,13 @@ SOLICITUD_ACCESO_ESTADO: Final = "solicitud_acceso.estado"
 ACCESS_GRANT_GRANTED: Final = "access_grant.granted"
 ACCESS_GRANT_REVOKED: Final = "access_grant.revoked"
 
+# ── email.* — la lista de supresión del correo ─────────────────────────────
+#: Un rebote permanente o una queja paró el correo a una dirección. Actor
+#: ``auto:correo_<proveedor>``; ``resource="user:<id>"`` si es de una cuenta, y
+#: nunca la dirección. ``suppression_lifted`` es la vuelta atrás desde Ops.
+EMAIL_SUPPRESSED: Final = "email.suppressed"
+EMAIL_SUPPRESSION_LIFTED: Final = "email.suppression_lifted"
+
 # ── webhook.* ──────────────────────────────────────────────────────────────
 WEBHOOK_CREATED: Final = "webhook.created"
 WEBHOOK_UPDATED: Final = "webhook.updated"
@@ -116,10 +123,17 @@ EMPRESA_REVIEW_RESOLVED: Final = "empresa.review_resolved"
 #: duplicados confirmado o rechazado, y una fusión dudosa de órganos decidida.
 DEDUPE_REVIEW_RESOLVED: Final = "dedupe.review_resolved"
 ORGANO_REVIEW_RESOLVED: Final = "organo.review_resolved"
+REPORTE_DATO_REVIEW_RESOLVED: Final = "reporte_dato.review_resolved"
+#: Un administrador cambió por la API la versión servida de un modelo. Lo que
+#: cambia la revisión automática queda en ``model_versions``.
+MODEL_ACTIVATED: Final = "model.activated"
 
 # ── operación — acciones sobre la ingesta (solo administración) ────────────
 DLQ_REQUEUED: Final = "dlq.requeued"
 DLQ_DISCARDED: Final = "dlq.discarded"
+#: Una rotura de la cadena de auditoría dada por investigada
+#: (``db.audit.reconocer_rotura``): desde qué fila se sigue verificando y por qué.
+AUDIT_CHAIN_ACKNOWLEDGED: Final = "audit_chain.acknowledged"
 
 # ── producto — acciones de negocio que dejan rastro ────────────────────────
 FEEDBACK_SUBMITTED: Final = "feedback.submitted"
@@ -185,6 +199,7 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
     "gdpr": frozenset({GDPR_EXPORT, GDPR_DELETE}),
     "user": frozenset({USER_ADMIN_CHANGED, USER_DEACTIVATE, USER_REACTIVATE, USER_ANONYMIZE}),
     "acceso": frozenset({SOLICITUD_ACCESO_ESTADO, ACCESS_GRANT_GRANTED, ACCESS_GRANT_REVOKED}),
+    "email": frozenset({EMAIL_SUPPRESSED, EMAIL_SUPPRESSION_LIFTED}),
     "webhook": frozenset(
         {
             WEBHOOK_CREATED,
@@ -203,9 +218,11 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
             EMPRESA_REVIEW_RESOLVED,
             DEDUPE_REVIEW_RESOLVED,
             ORGANO_REVIEW_RESOLVED,
+            REPORTE_DATO_REVIEW_RESOLVED,
+            MODEL_ACTIVATED,
         }
     ),
-    "operacion": frozenset({DLQ_REQUEUED, DLQ_DISCARDED}),
+    "operacion": frozenset({DLQ_REQUEUED, DLQ_DISCARDED, AUDIT_CHAIN_ACKNOWLEDGED}),
     "producto": frozenset(
         {
             FEEDBACK_SUBMITTED,

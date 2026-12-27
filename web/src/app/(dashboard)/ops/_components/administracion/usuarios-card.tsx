@@ -28,19 +28,26 @@ import { useSession } from "@/lib/auth";
 import { formatDate, formatNumber } from "@/lib/utils";
 import { LIMITE_USUARIOS, useAdminUsers, type UserRow } from "../../_hooks/use-admin-users";
 
-type Accion = "rol" | "acceso" | "anonimizar";
+type Accion = "rol" | "acceso" | "anonimizar" | "correo";
 
 /** El verbo de la acción sobre esta fila, que cambia con su estado actual. */
 function verbo(accion: Accion, usuario: UserRow): string {
   if (accion === "anonimizar") return "Anonimizar";
+  if (accion === "correo") return "Volver a escribir";
   if (accion === "rol") return usuario.is_admin ? "Quitar administrador" : "Hacer administrador";
   return usuario.active ? "Desactivar" : "Reactivar";
 }
 
 /** Las acciones que tienen sentido sobre esta fila. */
 function accionesDe(usuario: UserRow): Accion[] {
-  return usuario.active ? ["rol", "acceso"] : ["acceso", "anonimizar"];
+  if (!usuario.active) return ["acceso", "anonimizar"];
+  return usuario.correo_suspendido ? ["correo", "rol", "acceso"] : ["rol", "acceso"];
 }
+
+const MOTIVO_SUSPENSION: Record<NonNullable<UserRow["correo_suspendido"]>, string> = {
+  rebote: "Correo suspendido: su dirección rebota",
+  queja: "Correo suspendido: marcó un aviso como no deseado",
+};
 
 const PROVEEDOR: Record<string, string> = { google: "Google", microsoft: "Microsoft" };
 
@@ -70,9 +77,9 @@ export function UsuariosCard() {
         toggleAdmin.mutate({ id: usuario.id, is_admin: !usuario.is_admin }, alAcabar);
         return;
       }
-      const action =
-        accion === "anonimizar" ? "anonymize" : usuario.active ? "deactivate" : "reactivate";
-      cambiarAcceso.mutate({ id: usuario.id, action }, alAcabar);
+      const acceso = usuario.active ? "deactivate" : "reactivate";
+      const action = { anonimizar: "anonymize", correo: "restore_email", acceso } as const;
+      cambiarAcceso.mutate({ id: usuario.id, action: action[accion] }, alAcabar);
     };
 
     return [
@@ -124,14 +131,16 @@ export function UsuariosCard() {
         id: "estado",
         accessorKey: "active",
         header: "Estado",
-        cell: ({ getValue }) => {
-          const active = getValue<boolean>();
-          return (
-            <Badge variant={active ? "success" : "neutral"} size="sm">
-              {active ? "Activo" : "Desactivado"}
+        cell: ({ row: { original: usuario } }) => (
+          <>
+            <Badge variant={usuario.active ? "success" : "neutral"} size="sm">
+              {usuario.active ? "Activo" : "Desactivado"}
             </Badge>
-          );
-        },
+            {usuario.correo_suspendido && (
+              <div className="mt-1 text-tf-meta text-warning">{MOTIVO_SUSPENSION[usuario.correo_suspendido]}</div>
+            )}
+          </>
+        ),
       },
       {
         accessorKey: "created_at",
@@ -238,7 +247,8 @@ export function UsuariosCard() {
           )}
           <p className="mt-3 max-w-prose text-tf-meta text-muted-foreground">
             Desactivar a alguien revoca además sus sesiones abiertas y sus claves de API, y se puede reactivar.
-            Anonimizar, solo sobre una cuenta desactivada, borra sus datos para siempre.
+            Anonimizar, solo sobre una cuenta desactivada, borra sus datos para siempre. A quien le rebota el correo
+            o lo marca como no deseado se le deja de escribir; «Volver a escribir» lo deshace.
           </p>
         </>
       )}

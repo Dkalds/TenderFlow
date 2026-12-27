@@ -312,6 +312,15 @@ class JobsRepository:
 
     # ── Lectura ──────────────────────────────────────────────────────────
 
+    def ultimos(self, tipo: str, *, limite: int = 10) -> list[JobRow]:
+        """Los últimos jobs de un tipo, en cualquier estado, el más reciente primero."""
+        with connect_read() as c:
+            filas = c.execute(
+                f"SELECT {_SELECT} FROM jobs WHERE tipo = %s ORDER BY id DESC LIMIT %s",
+                (tipo, limite),
+            ).fetchall()
+        return [_fila(f) for f in filas]
+
     def obtener(self, job_id: int) -> JobRow | None:
         """Job por id, sin filtrar por organización (eso lo decide la ruta)."""
         with connect_read() as c:

@@ -223,7 +223,7 @@ class TestActivateInvalidatesCache:
         self, client, admin_api_key, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Sin esto el cambio de `is_active` se quedaba solo en la BD."""
-        from db.model_registry import register_version
+        from db.model_registry import historial, list_versions, register_version
 
         register_version(
             name="sap_classifier",
@@ -249,6 +249,21 @@ class TestActivateInvalidatesCache:
         assert resp.status_code == 200, resp.text
         assert resp.json()["activated"] is True
         assert invalidaciones == [1], "la ruta no invalidó la caché del proceso"
+        # Queda escrito que fue una persona: la revisión automática lo respeta.
+        (apunte,) = historial(list_versions("sap_classifier")[0])
+        assert (apunte["accion"], apunte["por"]) == ("activada", "manual")
+        # Quién fue se audita, y no sale por el GET, que lee cualquier usuario.
+        from db.connection import connect_read
+
+        with connect_read() as c:
+            (detalle, actor) = c.execute(
+                "SELECT detail, user_id FROM audit_log WHERE action = 'model.activated'"
+            ).fetchone()
+        assert "model:sap_classifier" in detalle and actor is not None
+        historico = client.get(
+            "/api/v1/models/sap_classifier/versions", headers={"X-API-Key": admin_api_key}
+        )
+        assert historico.status_code == 200 and "user:" not in historico.text
 
     def test_unknown_version_returns_404_and_does_not_invalidate(
         self, client, admin_api_key, monkeypatch: pytest.MonkeyPatch

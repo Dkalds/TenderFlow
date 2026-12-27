@@ -183,6 +183,7 @@ def _enviar(fila: ProgramacionRow, informe: Any, destinos: list[tuple[int | None
 
 def ejecutar(ahora: datetime | None = None) -> Resumen:
     """Una pasada completa. **No lanza**: ver la cabecera."""
+    from db.email_supresion import esta_suprimida
     from db.repositories import report_schedules
     from db.repositories.organizations import OrganizationRepository
     from observability.ops_events import record_event
@@ -218,7 +219,9 @@ def ejecutar(ahora: datetime | None = None) -> Resumen:
                 report_schedules.marcar_envio(int(fila["id"]), estado="vacio", instante=instante)
                 continue
 
-            destinos = _destinatarios(fila)
+            # Sin las direcciones suprimidas: si no queda ninguna, el informe se
+            # da por «sin destinatarios» en vez de reintentarse cada pasada.
+            destinos = [d for d in _destinatarios(fila) if not esta_suprimida(d[1])]
             if not destinos:
                 resumen.sin_destinatarios += 1
                 record_event(

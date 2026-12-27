@@ -1431,6 +1431,17 @@ def _upsert_chunk(
     return result
 
 
+def versiones_guardadas(ids: Iterable[str]) -> dict[str, str]:
+    """``fecha_actualizacion_fuente`` de la versión guardada de cada licitación."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT id_externo, fecha_actualizacion_fuente FROM licitaciones "
+            "WHERE id_externo = ANY(%s) AND fecha_actualizacion_fuente IS NOT NULL",
+            (list(ids),),
+        ).fetchall()
+    return {str(i): str(f) for i, f in filas}
+
+
 def upsert_licitaciones_with_history(
     items: Iterable[Licitacion],
     source: str,

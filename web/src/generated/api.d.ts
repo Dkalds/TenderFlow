@@ -162,7 +162,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pares de duplicados sin decidir */
+        /**
+         * Pares de duplicados sin decidir o decididos por una regla
+         * @description ``total`` son los que cumplen el filtro; los que esperan decisión, en ``/analytics/quality``.
+         */
         get: operations["listar_duplicados_api_v1_admin_revision_duplicados_get"];
         put?: never;
         post?: never;
@@ -232,15 +235,30 @@ export interface paths {
         };
         /**
          * Lo que los usuarios han reportado como mal en un expediente
-         * @description Los reportes uno a uno, con su comentario. Sin quién lo envió.
+         * @description Los reportes uno a uno, con su comentario y en qué acabaron. Sin quién lo envió.
          *
-         *     No hay «resuelto»: ``ml_feedback`` no guarda ese estado (ver
-         *     ``FeedbackRepository.reportes_abiertos_por_tipo``), así que la lista es lo
-         *     recibido, no lo pendiente.
+         *     Primero los que aún no se han podido contrastar con la fuente.
          */
         get: operations["listar_reportes_api_v1_admin_revision_reportes_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/revision/reportes/{reporte_id}/resolver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cerrar un reporte de dato o cambiar lo que decidió la regla */
+        post: operations["resolver_reporte_api_v1_admin_revision_reportes__reporte_id__resolver_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -410,7 +428,7 @@ export interface paths {
         put?: never;
         /**
          * Admin Deactivate User
-         * @description Desactivar, reactivar o anonimizar un usuario.
+         * @description Desactivar, reactivar o anonimizar un usuario, o volver a escribirle.
          *
          *     Dar de baja o anonimizar revoca además sesiones y API keys ya emitidas: el
          *     soft-delete de ``users`` solo impide autenticaciones nuevas, así que sin
@@ -2052,7 +2070,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Cola de revisión de matches fuzzy */
+        /** Cola de empresas dudosas */
         get: operations["pending_reviews_api_v1_empresas_reviews_get"];
         put?: never;
         post?: never;
@@ -2073,7 +2091,10 @@ export interface paths {
         put?: never;
         /**
          * Resolver una entrada de la cola de revisión
-         * @description Acepta o rechaza un match dudoso y vincula sus adjudicaciones pendientes.
+         * @description Une o separa una empresa dudosa y vincula sus adjudicaciones.
+         *
+         *     Sobre una que ya decidió una regla, la misma decisión la confirma y la
+         *     contraria la deshace. Lo que decidió una persona no se vuelve a abrir (404).
          */
         post: operations["resolve_review_api_v1_empresas_reviews__review_id__post"];
         delete?: never;
@@ -4109,6 +4130,9 @@ export interface paths {
          *     Invalida la caché de proceso del clasificador: sin esto, el cambio de
          *     ``is_active`` quedaba solo en la BD y el proceso seguía sirviendo el modelo
          *     anterior hasta reiniciar, así que el rollback no surtía efecto.
+         *
+         *     En el registro queda ``manual``; quién fue, en ``audit_log``: las métricas de
+         *     una versión las lee cualquier usuario por los dos GET de arriba.
          */
         post: operations["activate_model_version_api_v1_models__name__activate__version__post"];
         delete?: never;
@@ -6096,6 +6120,9 @@ export interface paths {
          *     número dejaría de ser reconstruible. Es el dato que convierte el registro de
          *     auditoría en algo revisable — «se añadió `cloud` y trajo 4.200 expedientes»
          *     explica por sí solo una degradación posterior del radar.
+         *
+         *     Si todavía manda la semilla se copia antes a la tabla: sin eso, esta
+         *     keyword sería el diccionario entero.
          */
         put: operations["put_keyword_api_v1_tecnologias_keywords_put"];
         post?: never;
@@ -6400,6 +6427,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/email/{proveedor}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recibe un rebote o una queja del proveedor de correo */
+        post: operations["recibir_evento_de_correo_api_v1_webhooks_email__proveedor__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/webhooks/event-types": {
         parameters: {
             query?: never;
@@ -6600,6 +6644,8 @@ export interface components {
             granted_by?: number | null;
             /** Granted By Name */
             granted_by_name?: string | null;
+            /** Granted By Rule */
+            granted_by_rule?: string | null;
             /** Id */
             id: number;
             /**
@@ -6840,6 +6886,8 @@ export interface components {
          * @description Vista segura de usuario para administración; excluye credenciales.
          */
         AdminUserOut: {
+            /** Correo Suspendido */
+            correo_suspendido?: ("rebote" | "queja") | null;
             /** Created At */
             created_at?: string | null;
             /** Deactivated At */
@@ -9632,7 +9680,7 @@ export interface components {
         };
         /**
          * DuplicadoPendiente
-         * @description Un par sin decidir: la fila que se escondería y la canónica que se queda.
+         * @description Un par sin decidir, o que decidió una regla: la fila escondida y la canónica.
          */
         DuplicadoPendiente: {
             /**
@@ -9644,8 +9692,16 @@ export interface components {
             clave_match?: string | null;
             /** Confianza */
             confianza: number;
+            /** Decidido En */
+            decidido_en?: string | null;
             /** Detectado En */
             detectado_en?: string | null;
+            /**
+             * Estado
+             * @default pending
+             * @enum {string}
+             */
+            estado: "pending" | "confirmed" | "rejected";
             /** Fecha Publicacion */
             fecha_publicacion?: string | null;
             /** Fecha Publicacion Canonica */
@@ -9667,6 +9723,11 @@ export interface components {
             organo?: string | null;
             /** Organo Canonica */
             organo_canonica?: string | null;
+            /**
+             * Regla
+             * @description Qué regla lo decidió; null si está pendiente o lo decidió una persona.
+             */
+            regla?: string | null;
             /** Titulo */
             titulo?: string | null;
             /** Titulo Canonica */
@@ -9683,16 +9744,6 @@ export interface components {
             estado: "confirmed" | "rejected";
             /** Licitacion Id */
             licitacion_id: string;
-        };
-        /** DuplicadosPendientes */
-        DuplicadosPendientes: {
-            /** Items */
-            items?: components["schemas"]["DuplicadoPendiente"][];
-            /**
-             * Total
-             * @description Pares pendientes en toda la cola, no solo en esta página.
-             */
-            total: number;
         };
         /** EjecucionesResumen */
         EjecucionesResumen: {
@@ -9795,7 +9846,7 @@ export interface components {
         };
         /**
          * EmpresaReviewItem
-         * @description Entrada pendiente de la cola de revisión humana de matches fuzzy.
+         * @description Entrada de la cola de empresas dudosas, pendiente o decidida por una regla.
          */
         EmpresaReviewItem: {
             /** Alias Normalizado */
@@ -9814,13 +9865,14 @@ export interface components {
             nif: string | null;
             /** Nombre Original */
             nombre_original: string | null;
+            /** Regla */
+            regla: string | null;
+            /** Resolved At */
+            resolved_at: string | null;
             /** Score */
             score: number | null;
-        };
-        /** EmpresaReviewsResult */
-        EmpresaReviewsResult: {
-            /** Items */
-            items: components["schemas"]["EmpresaReviewItem"][];
+            /** Status */
+            status: string;
         };
         /**
          * EmpresaVigiladaActividad
@@ -13293,7 +13345,7 @@ export interface components {
         };
         /**
          * OrganoPendiente
-         * @description Una grafía que se parece a un órgano del maestro, a la espera de decisión.
+         * @description Una grafía que se parece a un órgano del maestro: sin decidir, o ya por una regla.
          */
         OrganoPendiente: {
             /** Alias Normalizado */
@@ -13304,12 +13356,25 @@ export interface components {
             candidato_organo_id?: number | null;
             /** Created At */
             created_at?: string | null;
+            /** Decidido En */
+            decidido_en?: string | null;
             /** Dir3 */
             dir3?: string | null;
+            /**
+             * Estado
+             * @default pending
+             * @enum {string}
+             */
+            estado: "pending" | "accepted" | "rejected";
             /** Id */
             id: number;
             /** Nombre Original */
             nombre_original: string;
+            /**
+             * Regla
+             * @description Qué regla lo decidió; null si está pendiente o lo decidió una persona.
+             */
+            regla?: string | null;
             /**
              * Score
              * @default 0
@@ -13541,6 +13606,32 @@ export interface components {
             deprecation_notice?: string | null;
             /** Items */
             items: components["schemas"]["AdjudicacionSummary"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PaginatedResponse[DuplicadoPendiente] */
+        PaginatedResponse_DuplicadoPendiente_: {
+            /** Deprecation Notice */
+            deprecation_notice?: string | null;
+            /** Items */
+            items: components["schemas"]["DuplicadoPendiente"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PaginatedResponse[EmpresaReviewItem] */
+        PaginatedResponse_EmpresaReviewItem_: {
+            /** Deprecation Notice */
+            deprecation_notice?: string | null;
+            /** Items */
+            items: components["schemas"]["EmpresaReviewItem"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -15942,12 +16033,24 @@ export interface components {
             comentario?: string | null;
             /** Creado En */
             creado_en: string;
+            /**
+             * Estado
+             * @description Null mientras no se ha podido contrastar.
+             */
+            estado?: ("corregido" | "coincide_con_la_fuente" | "no_contrastable") | null;
             /** Fuente */
             fuente?: string | null;
             /** Id */
             id: number;
             /** Licitacion Id */
             licitacion_id: string;
+            /**
+             * Regla
+             * @description Qué regla lo decidió; null si está pendiente o lo decidió una persona.
+             */
+            regla?: string | null;
+            /** Resuelto En */
+            resuelto_en?: string | null;
             /**
              * Tipo
              * @description Uno de `services.reportes_dato.TIPOS_REPORTE`.
@@ -15959,8 +16062,25 @@ export interface components {
              */
             titulo?: string | null;
         };
+        /** ReporteResuelto */
+        ReporteResuelto: {
+            /** Detalle */
+            detalle: string;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "corregido" | "coincide_con_la_fuente" | "no_contrastable";
+            /** Id */
+            id: number;
+        };
         /** ReportesRecibidos */
         ReportesRecibidos: {
+            /**
+             * Abiertos
+             * @description Los que aún no se han podido contrastar.
+             */
+            abiertos: number;
             /** Items */
             items?: components["schemas"]["ReporteRecibido"][];
             /**
@@ -16244,7 +16364,7 @@ export interface components {
         RevisionDecision: {
             /**
              * Aceptar
-             * @description Duplicados: true confirma el par (la fila se esconde de listados y métricas), false lo rechaza (vuelve a contar). Órganos: true fusiona la grafía con el candidato, false crea un órgano propio.
+             * @description Duplicados: true confirma el par (la fila se esconde de listados y métricas), false lo rechaza (vuelve a contar). Órganos: true fusiona la grafía con el candidato, false crea un órgano propio. Reportes: true da la razón a quien reportó (el dato estaba mal y ya está corregido), false dice que el dato coincide con la fuente.
              */
             aceptar: boolean;
         };
@@ -19366,7 +19486,13 @@ export interface operations {
     listar_duplicados_api_v1_admin_revision_duplicados_get: {
         parameters: {
             query?: {
+                estado?: ("pending" | "confirmed" | "rejected") | null;
+                /** @description Parte del identificador o del título de una de las filas. */
+                q?: string | null;
+                /** @description Tamaño de página (máx. 500). */
                 limit?: number;
+                /** @description Filas a saltar desde el inicio. */
+                offset?: number;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -19384,7 +19510,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DuplicadosPendientes"];
+                    "application/json": components["schemas"]["PaginatedResponse_DuplicadoPendiente_"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -19588,6 +19714,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportesRecibidos"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    resolver_reporte_api_v1_admin_revision_reportes__reporte_id__resolver_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                reporte_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReporteResuelto"];
+                };
+            };
+            /** @description El reporte no existe o ya lo cerró una persona */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -23997,7 +24180,12 @@ export interface operations {
     pending_reviews_api_v1_empresas_reviews_get: {
         parameters: {
             query?: {
+                /** @description Las que esperan, o las que decidió una regla y nadie ha revisado (`automaticas`; `unidas` y `separadas` son una parte de ellas) */
+                estado?: "pendientes" | "automaticas" | "unidas" | "separadas";
+                /** @description Tamaño de página (máx. 500). */
                 limit?: number;
+                /** @description Filas a saltar desde el inicio. */
+                offset?: number;
             };
             header?: {
                 "X-CSRF-Token"?: string | null;
@@ -24015,7 +24203,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EmpresaReviewsResult"];
+                    "application/json": components["schemas"]["PaginatedResponse_EmpresaReviewItem_"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
@@ -35280,6 +35468,46 @@ export interface operations {
                 };
             };
             /** @description URL inválida o SSRF detectado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    recibir_evento_de_correo_api_v1_webhooks_email__proveedor__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proveedor: "resend" | "postmark";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusOk"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
             422: {
                 headers: {
                     [name: string]: unknown;

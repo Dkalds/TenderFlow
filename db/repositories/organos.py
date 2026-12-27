@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.base import decision_automatica_sql, rows_to_dicts, typed_rows
 
 
 class OrganoClave(TypedDict):
@@ -182,6 +182,11 @@ class RevisionPendienteRow(TypedDict):
     created_at: str
     #: ``LEFT JOIN`` al maestro: ``None`` sin candidato.
     candidato_nombre: str | None
+    candidato_dir3: str | None
+    status: str
+    #: ``auto:<regla>`` si la decidió ``services.organos_revision``.
+    resolved_by: str | None
+    resolved_at: str | None
 
 
 class RevisionResueltaRow(TypedDict):
@@ -193,6 +198,8 @@ class RevisionResueltaRow(TypedDict):
     dir3: str | None
     candidato_organo_id: int | None
     nombre_plano: str
+    #: ``pending``, o lo que había decidido una regla y ahora se corrige.
+    status_previo: str
 
 
 class GrafiaSinResolver(TypedDict):
@@ -211,14 +218,11 @@ class CandidatoOrgano(TypedDict):
 
 
 def listar_pendientes(*, limit: int = 200) -> list[RevisionPendienteRow]:
-    """Cola de revisión pendiente, la más reciente primero.
+    """Lo que se puede decidir: lo pendiente y, detrás, lo que decidió una regla.
 
-    La lee ``GET /admin/revision/organos``; el candidato llega con su nombre
-    para que la decisión se tome viendo las dos grafías.
-
-    Proyección: las columnas que ``api/routes/admin_revision.py::listar_organos``
-    pasa a ``OrganoPendiente``; ``status``, ``resolved_at`` y ``resolved_by`` no
-    las lee nadie (aquí siempre son ``pending`` y nulos).
+    Lo más reciente primero. La lee ``GET /admin/revision/organos``; el candidato
+    llega con su nombre para que la decisión se tome viendo las dos grafías. Lo
+    que decidió una persona no sale: desde aquí no se reabre.
     """
     with connect_read() as c:
         return typed_rows(
@@ -227,11 +231,12 @@ def listar_pendientes(*, limit: int = 200) -> list[RevisionPendienteRow]:
                 c.execute(
                     "SELECT q.id, q.nombre_original, q.alias_normalizado, q.dir3, "
                     "       q.candidato_organo_id, q.score, q.created_at, "
-                    "       o.nombre_canonico AS candidato_nombre "
+                    "       o.nombre_canonico AS candidato_nombre, o.dir3 AS candidato_dir3, "
+                    "       q.status, q.resolved_by, q.resolved_at "
                     "FROM organo_review_queue q "
                     "LEFT JOIN organos o ON o.organo_id = q.candidato_organo_id "
-                    "WHERE q.status = 'pending' "
-                    "ORDER BY q.created_at DESC, q.id DESC LIMIT %s",
+                    f"WHERE q.status = 'pending' OR {decision_automatica_sql('q')} "
+                    "ORDER BY q.status = 'pending' DESC, q.created_at DESC, q.id DESC LIMIT %s",
                     (limit,),
                 )
             ),
@@ -245,12 +250,14 @@ ESTADOS_RESUELTOS = ("accepted", "rejected")
 def resolver_revision(
     revision_id: int, *, status: str, resolved_by: str
 ) -> RevisionResueltaRow | None:
-    """Cierra un ítem **pendiente** de la cola y devuelve lo que hace falta para aplicarlo.
+    """Cierra un ítem de la cola y devuelve lo que hace falta para aplicarlo.
 
-    Reclama la fila con un único ``UPDATE ... WHERE status = 'pending'``: de dos
-    decisiones simultáneas sobre el mismo ítem solo una recibe la fila, y la
-    otra ``None``. Los efectos (alias, órgano nuevo, asignación) los aplica
-    después ``services.organos.decidir_revision``.
+    Solo uno **pendiente** o uno que decidió una regla (``auto:…``): lo que
+    decidió una persona no se reabre. Reclama la fila con ``FOR UPDATE``: de dos
+    decisiones simultáneas sobre el mismo ítem solo una la recibe, y la otra
+    ``None``. Los efectos (alias, órgano nuevo, asignación) los aplica después
+    ``services.organos.decidir_revision``, que con ``status_previo`` sabe si
+    además tiene que deshacer los de la regla.
 
     ``nombre_plano`` es ``lower(btrim(nombre_original))``: el mismo predicado con
     el que :func:`asignar_a_licitaciones` encuentra la grafía cruda en
@@ -264,16 +271,111 @@ def resolver_revision(
             RevisionResueltaRow,
             rows_to_dicts(
                 c.execute(
-                    "UPDATE organo_review_queue "
+                    "WITH previa AS (SELECT id, status FROM organo_review_queue "
+                    f"  WHERE id = %s AND (status = 'pending' OR {decision_automatica_sql()}) "
+                    "  FOR UPDATE) "
+                    "UPDATE organo_review_queue q "
                     "SET status = %s, resolved_at = %s, resolved_by = %s "
-                    "WHERE id = %s AND status = 'pending' "
-                    "RETURNING id, nombre_original, alias_normalizado, dir3, "
-                    "          candidato_organo_id, lower(btrim(nombre_original)) AS nombre_plano",
-                    (status, now_utc_iso(), resolved_by, revision_id),
+                    "FROM previa WHERE q.id = previa.id "
+                    "RETURNING q.id, q.nombre_original, q.alias_normalizado, q.dir3, "
+                    "          q.candidato_organo_id, previa.status AS status_previo, "
+                    "          lower(btrim(q.nombre_original)) AS nombre_plano",
+                    (revision_id, status, now_utc_iso(), resolved_by),
                 )
             ),
         )
     return filas[0] if filas else None
+
+
+def ids_plataforma_de_grafia(grafia: str) -> set[str]:
+    """Los ``ID_PLATAFORMA`` que PLACSP da al órgano en las filas con esa grafía exacta.
+
+    Es el identificador del perfil del contratante: 14 o 15 dígitos. El resto de
+    lo que guarda ``organo_ref_fuente`` (NIF, texto libre de las agregadas) no
+    identifica a un órgano: una administración entera comparte su NIF.
+    """
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT DISTINCT organo_ref_fuente FROM licitaciones "
+            "WHERE organo_contratacion = %s AND organo_ref_fuente ~ '^[0-9]{14,15}$'",
+            (grafia,),
+        ).fetchall()
+    return {str(f[0]) for f in filas}
+
+
+def ids_plataforma_de_organo(organo_id: int) -> set[str]:
+    """Como :func:`ids_plataforma_de_grafia`, de las filas ya asignadas a un órgano."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT DISTINCT organo_ref_fuente FROM licitaciones "
+            "WHERE organo_id = %s AND organo_ref_fuente ~ '^[0-9]{14,15}$'",
+            (organo_id,),
+        ).fetchall()
+    return {str(f[0]) for f in filas}
+
+
+def grafias_de_organo(organo_id: int) -> list[str]:
+    """Las formas de escribir el nombre en las licitaciones de un órgano."""
+    with connect_read() as c:
+        filas = c.execute(
+            "SELECT DISTINCT organo_contratacion FROM licitaciones "
+            "WHERE organo_id = %s AND organo_contratacion IS NOT NULL",
+            (organo_id,),
+        ).fetchall()
+    return [str(f[0]) for f in filas]
+
+
+def mover_grafia(origen: int, destino: int, *, grafia: str, limit: int) -> int:
+    """Pasa un lote de licitaciones con esa grafía de un órgano a otro."""
+    with connect() as c:
+        cur = c.execute(
+            "UPDATE licitaciones SET organo_id = %s "
+            "WHERE id_externo IN ("
+            "  SELECT id_externo FROM licitaciones "
+            "  WHERE organo_id = %s AND organo_contratacion = %s LIMIT %s"
+            ")",
+            (destino, origen, grafia, limit),
+        )
+        return int(cur.rowcount)
+
+
+def quitar_alias(organo_id: int, alias_normalizado: str) -> None:
+    """Retira una grafía del órgano: la próxima vez no resuelve a él."""
+    with connect() as c:
+        c.execute(
+            "DELETE FROM organo_aliases WHERE organo_id = %s AND alias_normalizado = %s",
+            (organo_id, alias_normalizado),
+        )
+
+
+def absorber(origen: int, destino: int) -> None:
+    """Funde *origen*, ya sin licitaciones, en *destino*: alias, cuentas y la fila.
+
+    Hay que borrar la fila: :func:`get_by_nombre_normalizado` mira el maestro
+    antes que los alias, y con ella ahí la grafía seguiría resolviendo a *origen*.
+    """
+    with connect() as c:
+        c.execute(
+            "INSERT INTO organo_aliases (organo_id, alias_normalizado, alias_original, "
+            " dir3_variante, fuente, confianza, created_at) "
+            "SELECT %s, alias_normalizado, alias_original, dir3_variante, fuente, "
+            "       confianza, created_at FROM organo_aliases WHERE organo_id = %s "
+            "ON CONFLICT DO NOTHING",
+            (destino, origen),
+        )
+        c.execute(
+            "UPDATE cuenta_organos SET organo_id = %s WHERE organo_id = %s", (destino, origen)
+        )
+        c.execute(
+            "UPDATE organo_review_queue SET candidato_organo_id = %s "
+            "WHERE candidato_organo_id = %s AND status <> 'pending'",
+            (destino, origen),
+        )
+        c.execute(
+            "DELETE FROM organos o WHERE o.organo_id = %s "
+            "AND NOT EXISTS (SELECT 1 FROM licitaciones l WHERE l.organo_id = o.organo_id)",
+            (origen,),
+        )
 
 
 def asignar_a_licitaciones(organo_id: int, *, nombre_normalizado: str, limit: int) -> int:

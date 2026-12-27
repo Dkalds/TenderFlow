@@ -6,7 +6,7 @@ tags: [status, generado]
 
 <!-- generado por scripts/gen_status.py — no editar a mano -->
 
-Generado: 2026-12-26
+Generado: 2026-12-27
 
 ## Paridad de planos de orquestación (ADR-012)
 
@@ -33,9 +33,14 @@ Generado: 2026-12-26
 | `despacho_eventos` | cola | tenderflow-api (ADR-028 §G) |
 | `puntuaciones_acta` | cola | tenderflow-api (ADR-028 §G) |
 | `indexado_adjunto` | cola | tenderflow-api (ADR-028 §G) |
+| `solicitud_acceso` | cola | tenderflow-api (ADR-028 §G) |
+| `custodia` | cola | tenderflow-api (ADR-028 §G) |
+| `emitir_clave_smoke` | cola | tenderflow-api (ADR-028 §G) |
+| `cerrar_rotacion_smoke` | cola | tenderflow-api (ADR-028 §G) |
+| `auditar_automaticas` | cola | tenderflow-api (ADR-028 §G) |
 | `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
 
-**22 jobs, todos con plano verificado.**
+**27 jobs, todos con plano verificado.**
 
 ## Ratchet TID251 — acceso directo a BD fuera de repositories
 
@@ -67,9 +72,9 @@ Generado: 2026-12-26
 
 ## Superficie de la API
 
-**329 endpoints** expuestos.
+**331 endpoints** expuestos.
 
-Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **37** (`scripts/check_api_surface.py`).
+Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **39** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -92,6 +97,7 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/admin/revision/organos` |
 | POST | `/api/v1/admin/revision/organos/{revision_id}/resolver` |
 | GET | `/api/v1/admin/revision/reportes` |
+| POST | `/api/v1/admin/revision/reportes/{reporte_id}/resolver` |
 | GET | `/api/v1/admin/revision/verdad` |
 | GET | `/api/v1/admin/solicitudes-acceso` |
 | GET | `/api/v1/admin/solicitudes-acceso/grants` |
@@ -393,6 +399,7 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/watchlist/rules/{rule_id}/matches` |
 | GET | `/api/v1/webhooks` |
 | POST | `/api/v1/webhooks` |
+| POST | `/api/v1/webhooks/email/{proveedor}` |
 | GET | `/api/v1/webhooks/event-types` |
 | GET | `/api/v1/webhooks/global` |
 | DELETE | `/api/v1/webhooks/{webhook_id}` |

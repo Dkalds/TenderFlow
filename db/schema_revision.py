@@ -16,8 +16,8 @@ Nació dentro de ``api/routes/health.py`` (S6.2) y se mudó aquí cuando hizo fa
 fuera de la API. El único fallo de ``ml-scoring.yml`` en sus últimos 30 runs
 (2026-09-19) fue ``UndefinedColumn: column "lote_numero" of relation
 "predicciones_baja" does not exist``: código de la migración v140 contra una BD
-que aún no la tenía. ``migrate.yml`` es manual a propósito y Render/Actions
-despliegan código solos, así que ese desfase es un estado normal durante horas;
+que aún no la tenía. Entre el merge y la migración pasa un rato, y si no es
+aditiva espera a una persona (ADR-042), así que ese desfase es un estado normal;
 el job lo descubrió con un traceback en mitad del batch. Con la comparación en
 ``db/`` el endpoint y los jobs usan el mismo criterio y no pueden discrepar
 sobre qué es un desfase.

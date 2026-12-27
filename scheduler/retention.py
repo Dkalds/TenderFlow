@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from config.settings import settings
+from db import audit
 from db.retention import purgar_por_fecha
 from observability.logging import get_logger
 
@@ -69,6 +70,9 @@ COLUMNA_FECHA: dict[str, str] = {
     # Por fecha de caducidad y no de creación: una invitación vive hasta que
     # caduca y solo entonces empieza a contar el plazo.
     "organization_invitations": "expires_at",
+    # Por el último rebote o queja, no por el primero.
+    "email_supresiones": "updated_at",
+    "email_eventos": "created_at",
     "domain_events": "created_at",
     # Por la fecha en que el job terminó, no por la de encolado.
     "jobs": "updated_at",
@@ -114,7 +118,8 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "RETENTION_AUDIT_LOG_DAYS",
         "Trazabilidad de acciones de usuario para investigar un incidente. "
         "Encadenado por HMAC-SHA-256: se purga por el extremo antiguo, nunca por el "
-        "medio, y la purga firma un ancla para que la cadena siga verificando.",
+        "medio, y la purga firma un ancla para que la cadena siga verificando. En "
+        "producción la hace la API, la única que tiene la clave (`scheduler/custodia.py`).",
     ),
     ReglaRetencion(
         "failed_extractions",
@@ -194,6 +199,18 @@ POLITICA_RETENCION: tuple[ReglaRetencion, ...] = (
         "RETENTION_ORG_INVITATIONS_DAYS",
         "Invitaciones a una organización, desde que **caducan**. Guardan el correo de "
         "quien aún puede no tener cuenta; el hecho de la invitación queda en el audit log.",
+    ),
+    ReglaRetencion(
+        "email_supresiones",
+        "RETENTION_EMAIL_SUPRESIONES_DAYS",
+        "Direcciones a las que no se escribe porque rebotaron o se quejaron, como hash. "
+        "Al caducar se vuelve a probar.",
+    ),
+    ReglaRetencion(
+        "email_eventos",
+        "RETENTION_EMAIL_EVENTOS_DAYS",
+        "Envíos, rebotes y quejas del correo, sin dirección. Hacen idempotente el "
+        "webhook del proveedor y dan la tasa de rebote.",
     ),
     ReglaRetencion(
         "domain_events",
@@ -315,6 +332,13 @@ def run_retention(
     solicitudes_acceso_days = (
         _plazo("solicitudes_acceso") if solicitudes_acceso_days is None else solicitudes_acceso_days
     )
+    if apply and audit_days and not audit.puede_firmar():
+        # Purgar la cadena exige firmar su ancla, y la clave solo la tiene la API:
+        # la purga ella, a diario y tras verificarla (`scheduler/custodia.py`).
+        # Intentarlo aquí pondría en rojo un paso bloqueante desde la primera
+        # fila que cumpla el plazo (hacia el 2027-01-16).
+        log.info("retention.audit_log_delegada_en_la_api", days=audit_days)
+        audit_days = 0
 
     rules = [
         (tabla, COLUMNA_FECHA[tabla], dias)
@@ -345,6 +369,8 @@ def run_retention(
             ("csp_violations", _plazo("csp_violations")),
             ("asistente_feedback", _plazo("asistente_feedback")),
             ("organization_invitations", _plazo("organization_invitations")),
+            ("email_supresiones", _plazo("email_supresiones")),
+            ("email_eventos", _plazo("email_eventos")),
             ("domain_events", _plazo("domain_events")),
             ("jobs", _plazo("jobs")),
         )

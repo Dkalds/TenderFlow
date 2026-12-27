@@ -300,6 +300,15 @@ try:
         ["canal", "motivo"],  # canal: email · motivo: not_configured|smtp|network
     )
 
+    # Rebotes y quejas del correo (`db/email_supresion.py`). La alerta de tasa no
+    # sale de aquí: parte del correo sale de jobs de GH Actions, que no son
+    # scrapeables. La calcula `scheduler/healthcheck.py` sobre `email_eventos`.
+    email_bounces_total: _CounterMetric = Counter(
+        "email_bounces_total",
+        "Rebotes y quejas del correo recibidos del proveedor o del servidor SMTP",
+        ["proveedor", "tipo"],  # smtp|resend|postmark · rebote|rebote_blando|queja
+    )
+
     # ── Errores capturados en los módulos calientes ───────────────────────
     # Un contador por módulo, con el paso como etiqueta (literal en el código:
     # cardinalidad acotada). Los incrementa `observability.errores.
@@ -397,6 +406,7 @@ except ImportError:  # pragma: no cover
     dedupe_marked_total = _NoopMetric()
     dedupe_match_rate = _NoopMetric()
     alert_delivery_failed_total = _NoopMetric()
+    email_bounces_total = _NoopMetric()
     scraper_conector_errores_total = _NoopMetric()
     pipeline_runs_errores_total = _NoopMetric()
     db_connection_errores_total = _NoopMetric()

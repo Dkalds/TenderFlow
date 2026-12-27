@@ -30,8 +30,9 @@ class AccionAdministracion(AuditEntryOut):
     """Una acción de administración, con el nombre de quien la hizo."""
 
     #: Nombre o correo vigentes del actor, leídos al consultar, o
-    #: ``script:<nombre>`` si lo hizo un script de operación. ``None`` si la
-    #: cuenta se anonimizó o si actuó una clave sin dueño.
+    #: ``script:<nombre>`` si lo hizo un script de operación y ``auto:<regla>``
+    #: si fue una regla. ``None`` si la cuenta se anonimizó o si actuó una clave
+    #: sin dueño.
     actor: str | None = None
 
 

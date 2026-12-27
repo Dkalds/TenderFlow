@@ -29,7 +29,18 @@ from scheduler.pipeline_runs import (
 # que un fallo aquí no rompe el contrato de la pasada — a diferencia de
 # `dlq_retry`, cuyo fallo deja el corpus incompleto.
 PASOS_ADVISORY = {
+    # La duda que no se decide sigue en la cola para la pasada siguiente.
+    "empresas_dudosas_resolve",
+    # Etiqueta una muestra de evaluación y mantiene términos del diccionario: si
+    # fallan, la promoción y el diccionario se quedan como estaban.
+    "llm_consenso",
+    "tecnologias_auto",
     "organos_resolve",
+    # Las tres colas de datos dudosos: lo que una pasada no decide sigue en su
+    # cola y lo recoge la siguiente.
+    "duplicados_revision",
+    "organos_revision",
+    "reportes_dato",
     # T6: el informe semanal lo activa cada organización por su cuenta y su
     # ventana de envío dura un día entero, así que un ESP caído lo recupera la
     # pasada siguiente. Tumbar la ingesta por un correo no enviado sería
@@ -43,6 +54,9 @@ PASOS_ADVISORY = {
     # falta es el del clasificador SAP, quien pone la pasada en rojo es
     # `ml_scoring`, que es el que deja de entregar.
     "model_artifacts_canary",
+    # Solo encola el trabajo diario que hace la API. Si deja de hacerse, lo dice el
+    # healthcheck (`auditoria_sin_verificar`), que mira el resultado y no el encolado.
+    "custodia",
     "anomaly_checks",
     # Mide la paridad de `follows` (ADR-031 §B) y no repara nada: que esté rota
     # no rompe la pasada ni lo nota ningún cliente. Lo que bloquea es la
@@ -57,6 +71,8 @@ PASOS_ADVISORY = {
     "drift_checks",
     "sap_active_learning",
     "webhook_reintentos",
+    # Cierra o reencola registros de fallos; no ingiere nada.
+    "dlq_agotadas",
     # Lo que no se etiqueta hoy lo recoge la pasada siguiente: la retirada de un
     # modelo de NVIDIA (2026-12-20) tiñó de rojo seis ingestas que iban bien.
     "llm_tech_labeling",

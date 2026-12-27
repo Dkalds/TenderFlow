@@ -377,6 +377,18 @@ class MedidaSombra(TypedDict):
     mae_servido: float | None
 
 
+class ComparacionServida(TypedDict):
+    """La versión activa frente a otra sobre los mismos desenlaces reales."""
+
+    #: Versión con la que se compara; 0 es el baseline.
+    alternativa: int
+    n: int
+    perdida_activa: float
+    perdida_alternativa: float
+    #: De la diferencia emparejada, no de cada pérdida por su cuenta.
+    error_estandar: float
+
+
 # Medidas de ``_AGREGADOS_CALIBRACION``, en el orden en que salen tras las tres
 # primeras columnas (``es_total``, ``es_baseline``, ``n``).
 _MEDIDAS_CALIBRACION = ("cobertura", "mae", "sesgo", "sobre_p50", "bajo_p50", "fallo_superior")
@@ -720,6 +732,11 @@ class MlDatasetRepository:
                 JOIN ({sql}) t2 ON t2.id_externo = s.licitacion_id
                 LEFT JOIN predicciones_baja pb ON pb.licitacion_id = s.licitacion_id
                                               AND pb.lote_numero IS NULL
+                -- Solo candidatos: la tabla guarda además el baseline (0) y la
+                -- versión anterior a la activa (`comparacion_baja_servida`).
+                WHERE s.model_version > COALESCE(
+                    (SELECT MAX(version) FROM model_versions
+                     WHERE name = 'baja_model' AND is_active = 1), 0)
             )
             SELECT model_version,
                    COUNT(*) AS n,
@@ -742,6 +759,50 @@ class MlDatasetRepository:
         with connect_read() as c:
             filas = rows_to_dicts(c.execute(envuelto, params))
         return [cast(MedidaSombra, fila) for fila in filas]
+
+    def comparacion_baja_servida(self, version: int) -> list[ComparacionServida]:
+        """La versión servida frente a sus alternativas, sobre los mismos expedientes.
+
+        Alternativas: el baseline (0) y la versión anterior, que el batch puntúa
+        en sombra. Solo cuentan los expedientes ya adjudicados que sirvió
+        ``version``. La pérdida es el error absoluto de la mediana, y el error
+        estándar es el de la diferencia **emparejada**.
+        """
+        sql, params = _sql_agregado(None)
+        envuelto = f"""
+            WITH pares AS (
+                SELECT s.model_version AS alternativa,
+                       ABS(t2.realizada - pb.p50) AS activa,
+                       ABS(t2.realizada - s.p50) AS otra
+                FROM predicciones_baja_sombra s
+                JOIN predicciones_baja pb ON pb.licitacion_id = s.licitacion_id
+                                         AND pb.lote_numero IS NULL
+                                         AND pb.model_version = %s
+                JOIN (
+                    SELECT id_externo,
+                           (presupuesto_efectivo - total_adjudicado)
+                               / presupuesto_efectivo AS realizada
+                    FROM ({sql}) t
+                ) t2 ON t2.id_externo = s.licitacion_id
+                WHERE s.model_version < %s
+            )
+            SELECT alternativa, COUNT(*) AS n,
+                   AVG(activa) AS perdida_activa, AVG(otra) AS perdida_alternativa,
+                   COALESCE(STDDEV_SAMP(activa - otra), 0) / SQRT(COUNT(*)) AS error_estandar
+            FROM pares GROUP BY alternativa ORDER BY alternativa
+        """  # SQL propio del módulo; los valores van con %s.
+        with connect_read() as c:
+            filas = rows_to_dicts(c.execute(envuelto, [version, *params, version]))
+        return [
+            ComparacionServida(
+                alternativa=int(f["alternativa"]),
+                n=int(f["n"]),
+                perdida_activa=float(f["perdida_activa"]),
+                perdida_alternativa=float(f["perdida_alternativa"]),
+                error_estandar=float(f["error_estandar"]),
+            )
+            for f in filas
+        ]
 
     def calibracion_baja_por_lote(self) -> MedidaCalibracion:
         """Lo mismo que :meth:`calibracion_baja`, pero un par por **lote**.
@@ -961,12 +1022,19 @@ def filas_entrenamiento_sap() -> list[dict[str, Any]]:
     Devuelve las columnas que consume ``SAPClassifier.train`` (texto, CPV,
     importe, fecha para el split temporal) más las dos que forman la etiqueta
     base: ``raw_keywords`` y ``tecnologia``.
+
+    Sin la muestra de evaluación por consenso (``services.consenso_llm``): lo que
+    puede completar el holdout del gate no entrena.
     """
     sql = f"""
         SELECT l.id_externo, l.titulo, l.descripcion, l.raw_keywords, l.cpv,
                l.importe, l.fecha_publicacion, l.tecnologia
         FROM licitaciones l
         WHERE {poblacion_clasificador_sql()}
+          AND NOT EXISTS (
+              SELECT 1 FROM etiquetas_consenso e
+              WHERE e.ejemplo_id = l.id_externo AND e.procedencia IN ('sap', 'muestra')
+          )
     """  # Interpola solo el predicado constante del módulo.
     with connect_read() as c:
         return rows_to_dicts(c.execute(sql))

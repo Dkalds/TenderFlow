@@ -30,8 +30,8 @@ on:
     # Predictivos: día 1 a las 03:10 UTC (acaba como tarde a las 03:55; era
     # 03:00 hasta que el scrape pasó a 165 min, 2026-12-01). El
     # scoring diario se encadena al final de las pasadas de `scrape-daily` (ver
-    # `ml-scoring.yml`), y el modelo nuevo no se sirve hasta que alguien lo
-    # activa.
+    # `ml-scoring.yml`), que sirve el modelo nuevo si el paso «Revisar
+    # versiones» de este workflow lo activó.
     - cron: "10 3 1 * *"
     # Tecnologías: día 1 a las 11:10 UTC, después de los predictivos para no
     # competir con ellos por la BD (11:07 hasta 2026-12-01, cuando el scrape
@@ -110,6 +110,18 @@ jobs:
 
       - name: Preparar Python
         uses: ./.github/actions/preparar-python
+
+      # Corre el código de master aunque la BD vaya por detrás: sin esto fallaría a
+      # mitad, con los negativos ya sembrados. Los otros dos modelos no leen tablas
+      # nuevas y no lo llevan, para no perder su turno del día 1.
+      - name: Preflight de schema
+        timeout-minutes: 3
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_SSL_ROOT_CERT: ${{ secrets.DATABASE_SSL_ROOT_CERT }}
+        run: python -m db.schema_revision
 
       # Entrena y pasa el gate, pero NO activa: el candidato que lo supera queda
       # registrado sin activar (`promoted=true`) hasta «Activar la versión
@@ -323,10 +335,12 @@ jobs:
   # resolvedor busca por nombre en `ml-models`, en *latest* y en las Releases
   # más recientes.
   #
-  # La activación de la versión nueva sigue siendo decisión humana (salvo
-  # `ML_PRED_AUTO_ACTIVATE`): `operaciones-datos.yml`, operación
-  # `activar-predictivo`. Este workflow deja el artefacto disponible, no cambia
-  # lo que se sirve.
+  # Con el artefacto publicado, el último paso activa la versión nueva si pasó su
+  # gate y no es peor que la activa (`scheduler.jobs.ml_vigilancia`). La misma
+  # revisión corre al empezar cada `ml-scoring`, que además vuelve atrás si la
+  # activa empeora: lo que aquí falle se recoge allí. Se apaga con la variable de
+  # repositorio `ML_PRED_AUTO_ACTIVATE=false`; a mano, `operaciones-datos.yml`,
+  # operación `activar-predictivo`.
   predictivos:
     if: github.event.schedule == '10 3 1 * *' || inputs.modelo == 'predictivos'
     name: Retrain baja/retención & upload to release
@@ -366,10 +380,14 @@ jobs:
       - name: Exportar overrides de repositorio definidos
         env:
           IN_ALERT_MIN_LEVEL: ${{ vars.ALERT_MIN_LEVEL }}
+          IN_ML_PRED_AUTO_ACTIVATE: ${{ vars.ML_PRED_AUTO_ACTIVATE }}
         run: |
           set -u
           if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then
             echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${IN_ML_PRED_AUTO_ACTIVATE:-}" ]; then
+            echo "ML_PRED_AUTO_ACTIVATE=$IN_ML_PRED_AUTO_ACTIVATE" >> "$GITHUB_ENV"
           fi
 
       # Emite `artefactos` (rutas separadas por espacio, ya con el sha256 en el
@@ -430,6 +448,18 @@ jobs:
             fi
           done
           echo "Verificado: todos los artefactos están en $TAG"
+
+      # Después de publicar y nunca antes: `activar_predictivo` coteja el sha256
+      # de la Release con el registrado. Las predicciones las recalcula el
+      # siguiente `ml-scoring`, en menos de 24 h.
+      - name: Revisar versiones
+        if: steps.retrain.outputs.artefactos != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASSWORD: ${{ secrets.ALERT_SMTP_PASSWORD }}
+        run: python -m scheduler.jobs.ml_predicciones revisar
 
   # ── tecnologias ─────────────────────────────────────────────
   # Antes: train-tech.yml («Train & publish clasificador multi-tecnología»).

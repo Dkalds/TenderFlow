@@ -22,7 +22,7 @@
  *   en el pie del gráfico de completitud, que es de lo que es denominador.
  *
  * Lo que se añadió: las dos colas de revisión del dato (duplicados y órganos),
- * que se llenaban solas y no tenían dónde vaciarse, y la auditoría de verdad
+ * que se resuelven solas y aquí se corrigen, y la auditoría de verdad
  * del dato, que solo llegaba por correo. Cada una trae su propia consulta y
  * no depende de `/analytics/quality`: si esa cae, se pueden seguir decidiendo.
  *
@@ -52,13 +52,13 @@ export default function CalidadDatosView() {
       <div>
         <h1 className="sr-only">Datos</h1>
         <p className="text-tf-meta text-muted-foreground">
-          Si cada fuente llega a tiempo, qué espera una decisión y si lo que entra viene completo.
+          Si cada fuente llega a tiempo, qué se ha decidido sobre lo dudoso y si lo que entra viene completo.
         </p>
       </div>
 
       <SourceFreshnessPanel />
 
-      <RevisionDuplicadosCard />
+      <RevisionDuplicadosCard pendientes={data?.duplicados_pendientes} />
 
       <RevisionOrganosCard />
 
