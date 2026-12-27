@@ -49,6 +49,7 @@ from services.jobs import solicitar_despacho_de_eventos
 from services.kit_presentacion import EstadoFicha, KitPresentacion, construir_kit, marcar_item
 from services.novedades import NOMBRE_FASE
 from services.organizations import ajustes_guardados, alcance_resuelto, require_active_member
+from services.plazos_pursuits import agenda_hitos, hitos_pendientes
 from services.puntuaciones_acta import puntuaciones_de_pursuit, validar_fila_acta
 from services.pursuit_awards import resultado_sugerido
 from services.pursuits_agenda import (
@@ -1038,6 +1039,10 @@ def get_agenda(
       nada más. Antes ``due_date`` era el mínimo entre ese plazo y
       ``next_action_due``, y quien miraba la fila no sabía si lo que vencía
       era la licitación o su propia acción; ahora la acción tiene su fila.
+    - ``hito``: cada plazo que el pliego fija además del de presentación
+      (``hito_pliego``): fin de consultas, visita, garantía definitiva… Su
+      fecha es la escrita o la calculada, y ``hito.origen_fecha`` dice cuál;
+      sin ninguna, la fila va junto a su oportunidad con el texto del pliego.
     - ``tarea``: cada tarea abierta de un pursuit abierto, con su vencimiento
       (``accion``). Un pursuit con ``next_action`` manual y sin tareas emite
       también una, con ``tarea_id`` NULL: es la próxima acción que se edita
@@ -1087,10 +1092,18 @@ def get_agenda(
                 ccaas=ccaas,
                 limit=AGENDA_TAREAS_MAX,
             )
+            hitos = hitos_pendientes(
+                hoy,
+                organization_id=resolved_id,
+                responsible_user_id=responsable,
+                tecnologias=tecnologias,
+                ccaas=ccaas,
+            )
             cartera = listar_cartera(resolved_id)
             reglas = [regla for regla in list_rules(user_id, resolved_id) if regla.active]
 
         items = [_pursuit_item(row, hoy) for row in pursuit_rows]
+        items.extend(agenda_hitos(hitos, hoy))
         items.extend(_agenda_tareas(pursuit_rows, tarea_rows, hoy))
         items.extend(_agenda_contratos(cartera, hoy, tecnologias=tecnologias, ccaas=ccaas))
         senal_items, senales_truncadas = _agenda_senales(

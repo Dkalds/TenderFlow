@@ -96,6 +96,8 @@ export function tipoDeFecha(item: PipelineAgendaItem): string {
       return "Fin de contrato";
     case "relicitacion":
       return "Ventana de relicitación";
+    case "hito_pliego":
+      return "Plazo del pliego";
     default:
       // `due_kind` es opcional en el contrato (los clientes viejos construyen
       // items sin él): se cae al `kind`, que siempre viene.
@@ -130,10 +132,13 @@ export function tituloDe(item: PipelineAgendaItem): string {
   if (item.kind === "tarea") {
     return item.tarea_texto ?? item.next_action ?? item.titulo ?? item.licitacion_id;
   }
+  if (item.hito) return item.hito.nombre;
   return item.titulo ?? item.licitacion_id;
 }
 
 export function plazoChip(item: PipelineAgendaItem): string {
+  // Antes que el tramo, que es el de su oportunidad: «presentada» es de ella.
+  if (item.kind === "hito" && item.dias_restantes == null) return "sin fecha";
   // La oferta está entregada: los días que hayan pasado desde el plazo no son
   // un retraso, y contarlos en rojo decía lo contrario.
   if (bandaDe(item) === "en_resolucion") return "presentada";
@@ -176,6 +181,16 @@ function plural(n: number, uno: string, varios: string): string {
 }
 
 /**
+ * De dónde sale la fecha de un plazo del pliego, o lo que el pliego dice cuando
+ * no da para una fecha. La cuenta («Calculada: 6 días…») la redacta la API.
+ */
+export function origenDelHito(hito: NonNullable<PipelineAgendaItem["hito"]>): string {
+  if (hito.origen_fecha === "calculada") return hito.explicacion ?? "Fecha calculada";
+  if (hito.origen_fecha === "leida") return "Fecha escrita en el pliego";
+  return `El pliego dice «${truncate(hito.texto, 90)}»`;
+}
+
+/**
  * La línea que hay bajo el título: primero **qué clase de fecha** es la del
  * chip, después el contexto que hace falta para decidir sin abrir nada.
  *
@@ -202,6 +217,10 @@ export function metaLinea(item: PipelineAgendaItem, { anidada = false } = {}): s
     if (item.responsible_name) partes.push(item.responsible_name);
     if (item.organo) partes.push(truncate(item.organo, 40));
     return partes.join(" · ");
+  }
+  if (item.hito) {
+    const origen = origenDelHito(item.hito);
+    return anidada ? origen : `${truncate(item.titulo ?? item.licitacion_id, 48)} · ${origen}`;
   }
   if (item.kind === "tarea") {
     if (anidada) return "Acción de esta oportunidad";

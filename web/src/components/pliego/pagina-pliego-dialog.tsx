@@ -122,7 +122,7 @@ export function PaginaPliegoDialog({
 
   return (
     <Dialog open={cita != null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="mx-4 flex max-h-[90vh] w-full max-w-3xl flex-col gap-3">
+      <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-3xl flex-col gap-3 p-5">
         <div className="pr-8">
           <DialogTitle>
             {nombre} · página {pagina}

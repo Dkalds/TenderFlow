@@ -6877,6 +6877,35 @@ export interface components {
             /** Nombre */
             nombre: string;
         };
+        /**
+         * AgendaHito
+         * @description Un plazo que fija el pliego, con su cita y de dónde sale su fecha.
+         *
+         *     ``origen_fecha`` separa lo que el pliego dice de lo que calcula TenderFlow:
+         *     ``leida`` (la fecha está escrita en el pliego), ``calculada`` (el pliego da
+         *     un plazo relativo y ``explicacion`` dice desde qué fecha se contó) o NULL
+         *     (no se puede fechar con lo que consta: se enseña ``texto`` y su cita).
+         */
+        AgendaHito: {
+            cita?: components["schemas"]["EvidenceRef"] | null;
+            /** Clave */
+            clave: string;
+            /** Expediente Pliego */
+            expediente_pliego: string;
+            /** Explicacion */
+            explicacion?: string | null;
+            /** Nombre */
+            nombre: string;
+            /** Origen Fecha */
+            origen_fecha?: ("leida" | "calculada") | null;
+            /** Texto */
+            texto: string;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "consultas" | "visita" | "muestras" | "presentacion" | "apertura" | "subsanacion" | "documentacion" | "garantia" | "formalizacion" | "ejecucion" | "otro";
+        };
         /** AlertItem */
         AlertItem: {
             /** Body */
@@ -13880,6 +13909,8 @@ export interface components {
          *       ingesta sabe del expediente: ``expediente_estado``,
          *       ``expediente_cerrado`` y, si ya hay adjudicación publicada, sus
          *       adjudicatarios en ``adjudicatario``.
+         *     - ``hito``: los campos del pursuit al que pertenece, más ``hito``. Sin
+         *       fecha, su ``banda`` es la de la oportunidad: se lee debajo de ella.
          *     - ``tarea``: los mismos campos del pursuit al que pertenece, más
          *       ``tarea_id``/``tarea_texto``. ``tarea_id`` es NULL cuando la fila es la
          *       ``next_action`` manual de un pursuit sin tareas abiertas (se edita con
@@ -13915,7 +13946,7 @@ export interface components {
             /** Due Hora */
             due_hora?: string | null;
             /** Due Kind */
-            due_kind?: ("plazo" | "accion" | "fin_contrato" | "relicitacion") | null;
+            due_kind?: ("plazo" | "hito_pliego" | "accion" | "fin_contrato" | "relicitacion") | null;
             /**
              * Expediente Cerrado
              * @default false
@@ -13927,13 +13958,14 @@ export interface components {
             fecha_fin_efectiva?: string | null;
             /** Fecha Fin Origen */
             fecha_fin_origen?: string | null;
+            hito?: components["schemas"]["AgendaHito"] | null;
             /** Importe Eur */
             importe_eur: number | null;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "pursuit" | "tarea" | "contrato" | "senal" | "renovacion";
+            kind: "pursuit" | "hito" | "tarea" | "contrato" | "senal" | "renovacion";
             /** Licitacion Id */
             licitacion_id: string;
             /** Next Action */

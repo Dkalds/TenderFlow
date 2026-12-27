@@ -217,7 +217,13 @@ export function useAgendaAcciones() {
     [router, seguir],
   );
 
+  // El plazo del pliego cuya página se está leyendo.
+  const [citaAbierta, setCitaAbierta] = React.useState<PipelineAgendaItem["hito"]>(null);
+
   return {
+    citaAbierta,
+    verCita: (item: PipelineAgendaItem) => setCitaAbierta(item.hito ?? null),
+    cerrarCita: () => setCitaAbierta(null),
     seguir,
     descartar,
     posponer,

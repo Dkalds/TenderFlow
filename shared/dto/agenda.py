@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from shared.dto.pursuits import PursuitDecision, PursuitStatus
+from shared.tender_facts import EvidenceRef
 
 # ── Agenda de Mi Pipeline ───────────────────────────────────────────────────
 #
@@ -20,13 +21,28 @@ from shared.dto.pursuits import PursuitDecision, PursuitStatus
 # tiene que hacer son compromisos distintos, con dueños distintos, y mezclarlos
 # en un mismo ``due_date`` dejaba al usuario sin saber cuál de los dos vencía.
 
-AgendaItemKind = Literal["pursuit", "tarea", "contrato", "senal", "renovacion"]
+AgendaItemKind = Literal["pursuit", "hito", "tarea", "contrato", "senal", "renovacion"]
 #: Qué clase de fecha es ``due_date``: ``plazo`` (presentación de la licitación,
-#: en pursuits y señales), ``accion`` (vencimiento de una tarea), ``fin_contrato``
-#: (fin efectivo de un contrato, propio o del mercado) o ``relicitacion``
-#: (inicio de la ventana en la que se espera la relicitación de un contrato
-#: propio sin renovación preparada).
-AgendaDueKind = Literal["plazo", "accion", "fin_contrato", "relicitacion"]
+#: en pursuits y señales), ``hito_pliego`` (otro plazo que fija el pliego),
+#: ``accion`` (vencimiento de una tarea), ``fin_contrato`` (fin efectivo de un
+#: contrato, propio o del mercado) o ``relicitacion`` (inicio de la ventana en
+#: la que se espera la relicitación de un contrato propio sin renovación
+#: preparada).
+AgendaDueKind = Literal["plazo", "hito_pliego", "accion", "fin_contrato", "relicitacion"]
+#: Qué pide un hito del pliego (``services/plazos_pliego.py`` lo clasifica).
+TipoHitoPliego = Literal[
+    "consultas",
+    "visita",
+    "muestras",
+    "presentacion",
+    "apertura",
+    "subsanacion",
+    "documentacion",
+    "garantia",
+    "formalizacion",
+    "ejecucion",
+    "otro",
+]
 AgendaUrgencia = Literal["vencida", "hoy", "semana", "mes", "despues", "sin_fecha"]
 #: En qué tramo de la agenda va la fila. Es ``urgencia`` salvo en los dos casos
 #: en que el plazo de presentación ya no es algo que se pueda cumplir:
@@ -51,6 +67,32 @@ AgendaBanda = Literal[
 AgendaContador = Literal["plazo_semana", "accion_vencida", "go_no_go", "sin_paso", "plazo_pasado"]
 
 
+class AgendaHito(BaseModel):
+    """Un plazo que fija el pliego, con su cita y de dónde sale su fecha.
+
+    ``origen_fecha`` separa lo que el pliego dice de lo que calcula TenderFlow:
+    ``leida`` (la fecha está escrita en el pliego), ``calculada`` (el pliego da
+    un plazo relativo y ``explicacion`` dice desde qué fecha se contó) o NULL
+    (no se puede fechar con lo que consta: se enseña ``texto`` y su cita).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Identidad del hito dentro de su oportunidad.
+    clave: str
+    tipo: TipoHitoPliego
+    #: Rótulo del tipo («Fin de consultas») o, si no encaja en ninguno, el
+    #: nombre que le da el pliego.
+    nombre: str
+    texto: str
+    origen_fecha: Literal["leida", "calculada"] | None = None
+    explicacion: str | None = None
+    cita: EvidenceRef | None = None
+    #: De qué expediente es el pliego citado: el original si esta licitación es
+    #: su republicación.
+    expediente_pliego: str
+
+
 class PipelineAgendaItem(BaseModel):
     """Una fila de la agenda, ya clasificada por urgencia.
 
@@ -63,6 +105,8 @@ class PipelineAgendaItem(BaseModel):
       ingesta sabe del expediente: ``expediente_estado``,
       ``expediente_cerrado`` y, si ya hay adjudicación publicada, sus
       adjudicatarios en ``adjudicatario``.
+    - ``hito``: los campos del pursuit al que pertenece, más ``hito``. Sin
+      fecha, su ``banda`` es la de la oportunidad: se lee debajo de ella.
     - ``tarea``: los mismos campos del pursuit al que pertenece, más
       ``tarea_id``/``tarea_texto``. ``tarea_id`` es NULL cuando la fila es la
       ``next_action`` manual de un pursuit sin tareas abiertas (se edita con
@@ -143,6 +187,8 @@ class PipelineAgendaItem(BaseModel):
     #: cierre (``shared.estados.ESTADOS_CERRADOS``) o tiene adjudicación
     #: publicada—. Lo decide el servicio; la consola no lo deduce del estado.
     expediente_cerrado: bool = False
+    #: Solo en ``hito``.
+    hito: AgendaHito | None = None
 
 
 class PipelineAgendaKpis(BaseModel):

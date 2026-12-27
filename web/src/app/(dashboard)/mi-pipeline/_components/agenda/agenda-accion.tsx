@@ -56,6 +56,8 @@ export interface AccionesFila {
   onSeguir: () => void;
   onDescartar: () => void;
   onCompletar: () => void;
+  /** Abre la página del pliego donde está el plazo. */
+  onVerCita: () => void;
   onEditarAccion: () => void;
   onVerRenovacion: (pursuitId: number) => void;
   /** Pide confirmación para retirar la oportunidad como no presentada. */
@@ -161,6 +163,22 @@ export function AgendaAccion({
     ) : (
       <button type="button" onClick={detener(acciones.onCompletar)} className={cn(BOTON, PRIMARIO)}>
         Completar
+      </button>
+    );
+  }
+
+  if (item.kind === "hito") {
+    // El plazo lo leyó una máquina: lo primero es poder ir a comprobarlo.
+    return item.hito?.cita ? (
+      <span className="flex items-center gap-2">
+        <button type="button" onClick={detener(acciones.onVerCita)} className={cn(BOTON, NEUTRO)}>
+          Ver en el pliego
+        </button>
+        {abrirConIcono("Abrir ficha")}
+      </span>
+    ) : (
+      <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, NEUTRO)}>
+        Abrir ficha
       </button>
     );
   }
