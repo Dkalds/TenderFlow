@@ -128,6 +128,41 @@ def test_la_clave_no_alcanza_otra_organizacion_ni_lo_personal(client, api_db):
         assert maquina.get(personal).status_code == 403, personal
 
 
+def test_el_coste_y_los_documentos_de_la_oferta_solo_con_sesion(client, api_db):
+    """Ni la del equipo ni la personal, aunque puedan leer y escribir la oportunidad."""
+    sembrar_licitacion("EXP-COSTE-CLAVE", "Contrato con margen")
+    duena = abrir_sesion("claves-coste@example.com", client)
+    oid = _equipo(duena, "Equipo con márgenes")
+    creada = duena.post(
+        "/pursuits", json={"licitacion_id": "EXP-COSTE-CLAVE", "organization_id": oid}
+    )
+    pursuit = f"/api/v1/pursuits/{creada.json()['id']}"
+    _, del_equipo = _crear(duena, oid, ["pursuits:read", "pursuits:write"])
+    personal = duena.post(
+        "/me/keys", json={"name": "Mía", "scopes": "pursuits:read,pursuits:write"}
+    )
+    assert personal.status_code == 201, personal.text
+
+    suyo = {"organization_id": oid}
+    lineas = {"expected_version": creada.json()["version"], "lineas": []}
+    for token in (del_equipo, personal.json()["api_key"]):
+        maquina = _maquina(token)
+        assert maquina.get(pursuit, params=suyo).status_code == 200
+        vetadas = [
+            maquina.get(f"{pursuit}/costes", params=suyo),
+            maquina.put(f"{pursuit}/costes", params=suyo, json=lineas),
+            maquina.get(f"{pursuit}/kit/documentos/deuc", params=suyo),
+            maquina.get(f"{pursuit}/kit/documentos/deuc.docx", params=suyo),
+        ]
+        for resp in vetadas:
+            assert resp.status_code == 403, resp.request.url
+            assert "sesión de una persona" in resp.json()["detail"]
+
+    for ruta in ("costes", "kit/documentos/deuc", "kit/documentos/deuc.docx"):
+        con_sesion = duena.get(f"/pursuits/{creada.json()['id']}/{ruta}", params=suyo)
+        assert con_sesion.status_code == 200, con_sesion.text
+
+
 def test_competidores_no_ensena_lo_que_vigila_una_persona(client, api_db):
     duena = abrir_sesion("claves-vigila@example.com", client)
     _, token = _crear(duena, _equipo(duena, "Equipo que vigila"), ["competitive:read"])

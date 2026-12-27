@@ -601,7 +601,7 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   y no lo compara.
 - Si alguien guarda a la vez, no se pisa nada sin avisar. Quien solo lee lo ve y
   no lo edita, y no sale en la ficha en PDF, las exportaciones, los enlaces
-  compartidos ni los webhooks.
+  compartidos ni los webhooks. Tampoco lo abre una clave de API.
 
 ### CU-46 — Preparar el DEUC y los anexos sin volver a teclear la empresa
 
