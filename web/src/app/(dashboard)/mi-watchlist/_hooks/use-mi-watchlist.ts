@@ -246,8 +246,8 @@ export function useMiWatchlist(): MiWatchlistState {
   };
 
   /* ---- Resultados de tus reglas (matches reales por regla activa) ---- */
-  const { data: resultados, isLoading, error: matchesError, refetch: refetchMatches } =
-    useResultadosCombinados(activeRules, organizationId);
+  const consulta = useResultadosCombinados(activeRules, organizationId);
+  const resultados = consulta.data;
   // Lo descartado —aquí, en el Radar o en la Agenda: es el mismo triaje— no
   // vuelve a salir. Si no se sabe qué hay descartado, se enseña todo.
   const { data: idsDescartados } = useRadarDismissals();
@@ -291,10 +291,10 @@ export function useMiWatchlist(): MiWatchlistState {
     combined,
     descartadas: (resultados?.items.length ?? 0) - (combined?.length ?? 0),
     // Mientras no se saben las reglas tampoco se sabe si habrá resultados.
-    matchesLoading: rulesLoading || isLoading,
-    matchesError,
+    matchesLoading: rulesLoading || consulta.isLoading,
+    matchesError: consulta.error,
     reglasSinRespuesta: resultados?.sinRespuesta ?? 0,
     resultadosRecortados: resultados?.recortada ?? false,
-    refetchMatches: () => void refetchMatches(),
+    refetchMatches: () => void consulta.refetch(),
   };
 }

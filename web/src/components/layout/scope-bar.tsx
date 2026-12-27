@@ -16,6 +16,7 @@ import { useAnnounceOnChange } from "@/components/live-region";
 import { useValorDiferido } from "@/hooks/use-valor-diferido";
 import { useDataFreshness } from "@/hooks/use-data-freshness";
 import { useRecuentoAmbito } from "@/hooks/use-recuento-ambito";
+import { FILTER_KEY_PARAMS } from "@/lib/filter-params";
 import { useFilters, useFilterParams } from "@/lib/filters";
 import { useScopeHistory } from "@/lib/scope-history";
 import { useUiStore } from "@/lib/ui-store";
@@ -59,27 +60,6 @@ const ScopeEditor = dynamic(() => cargarEditor().then((modulo) => modulo.ScopeEd
   ssr: false,
   loading: () => <p className="text-muted-foreground px-2 py-3 text-center text-tf-meta">Cargando…</p>,
 });
-
-/**
- * Params de URL que emite cada clave del ámbito (ver `filtersToParams` en
- * `lib/filters`).
- *
- * El contrato por página se expresa en CLAVES (`ccaa`, `estado`…) pero la query
- * viaja en PARAMS (`ccaa`, `solo_abiertas`…), y la correspondencia no es 1-a-1:
- * `fecha` produce dos params y `estado` otros dos. Sin este mapa no hay forma de
- * recortar los params al subconjunto que la pantalla aplica de verdad.
- */
-const FILTER_KEY_PARAMS: Record<GlobalFilterKey, readonly string[]> = {
-  q: ["q"],
-  fecha: ["fecha_desde", "fecha_hasta"],
-  ccaa: ["ccaa"],
-  tecnologia: ["tecnologia"],
-  estado: ["estado", "solo_abiertas"],
-  importe: ["importe_min"],
-  procedimiento: ["procedimiento"],
-  provincia: ["provincia"],
-  importe_max: ["importe_max"],
-};
 
 const TODAS_LAS_CLAVES = Object.keys(FILTER_KEY_PARAMS) as GlobalFilterKey[];
 

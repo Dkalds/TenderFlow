@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 
-import { colocar, conCapaSuperior, GRACIA_MS, Grupo, haciaElContenido, type Lado, useDescartar } from "@/components/ui/tooltip-mecanica"
+import { colocar, conCapaSuperior, type Estado, GRACIA_MS, Grupo, haciaElContenido, type Lado, useDescartar } from "@/components/ui/tooltip-mecanica"
 import { cn } from "@/lib/utils"
 
 /**
@@ -34,21 +34,6 @@ function TooltipProvider({
   React.useLayoutEffect(() => grupo.configura(delayDuration, skipDelayDuration), [grupo, delayDuration, skipDelayDuration])
   React.useEffect(() => () => grupo.desmonta(), [grupo])
   return <GrupoContexto.Provider value={grupo}>{children}</GrupoContexto.Provider>
-}
-
-interface Estado {
-  abierto: boolean
-  estado: "closed" | "delayed-open" | "instant-open"
-  id: string
-  registrarDisparador: (nodo: HTMLElement | null) => void
-  registrarContenido: (nodo: HTMLElement | null) => void
-  nodos: () => { disparador: HTMLElement | null; contenido: HTMLElement | null }
-  cambiar: (abierto: boolean) => void
-  cerrar: () => void
-  alEntrar: () => void
-  alSalir: (x: number, y: number) => void
-  cancelarCierre: () => void
-  cerrarConGracia: () => void
 }
 
 const TooltipContexto = React.createContext<Estado | null>(null)

@@ -4,6 +4,22 @@
  */
 import * as React from "react"
 
+/** Lo que `<Tooltip>` comparte con su disparador y su contenido. */
+export interface Estado {
+  abierto: boolean
+  estado: "closed" | "delayed-open" | "instant-open"
+  id: string
+  registrarDisparador: (nodo: HTMLElement | null) => void
+  registrarContenido: (nodo: HTMLElement | null) => void
+  nodos: () => { disparador: HTMLElement | null; contenido: HTMLElement | null }
+  cambiar: (abierto: boolean) => void
+  cerrar: () => void
+  alEntrar: () => void
+  alSalir: (x: number, y: number) => void
+  cancelarCierre: () => void
+  cerrarConGracia: () => void
+}
+
 /** El retardo compartido: tras ver un tooltip, los vecinos abren al instante. */
 export class Grupo {
   /** `true` mientras el siguiente tooltip debe esperar `delayDuration`. */

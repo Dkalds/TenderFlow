@@ -9,6 +9,7 @@
  * sin servir de nada. Por eso hay una sola implementación, y `filters.ts` la
  * reexporta.
  */
+import type { GlobalFilterKey } from "@/lib/navigation";
 
 export interface DateRange {
   desde: string | null; // YYYY-MM-DD
@@ -64,6 +65,26 @@ export function filtersToParams(filters: FilterValues): Record<string, string> {
   if (filters.importeMax != null) params.importe_max = String(filters.importeMax);
   return params;
 }
+
+/**
+ * Params de URL que emite cada clave del ámbito (ver `filtersToParams`).
+ *
+ * El contrato por página se expresa en CLAVES (`ccaa`, `estado`…) pero la query
+ * viaja en PARAMS (`ccaa`, `solo_abiertas`…), y la correspondencia no es 1-a-1:
+ * `fecha` produce dos params y `estado` otros dos. Sin este mapa no hay forma de
+ * recortar los params al subconjunto que la pantalla aplica de verdad.
+ */
+export const FILTER_KEY_PARAMS: Record<GlobalFilterKey, readonly string[]> = {
+  q: ["q"],
+  fecha: ["fecha_desde", "fecha_hasta"],
+  ccaa: ["ccaa"],
+  tecnologia: ["tecnologia"],
+  estado: ["estado", "solo_abiertas"],
+  importe: ["importe_min"],
+  procedimiento: ["procedimiento"],
+  provincia: ["provincia"],
+  importe_max: ["importe_max"],
+};
 
 /**
  * El importe de un parámetro de la URL, o `null` si no es un importe.
