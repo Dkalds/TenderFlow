@@ -15422,6 +15422,12 @@ export interface components {
             sample_quality: "robusta" | "indicativa" | "insuficiente";
             /** Scenarios */
             scenarios?: components["schemas"]["PriceScenario"][];
+            /**
+             * Tender Amount Base
+             * @default desconocido
+             * @enum {string}
+             */
+            tender_amount_base: "sin_iva" | "con_iva" | "desconocido";
             /** Tender Amount Eur */
             tender_amount_eur: number;
             win_probability_gate?: components["schemas"]["WinProbabilityGate"];

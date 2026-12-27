@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import patch
 
+import pytest
+
 from services.ml.pricing_scenarios import (
     PriceScenariosResult,
     get_price_scenarios,
@@ -87,6 +89,25 @@ def test_price_scenarios_relax_cohort_and_flag_small_sample() -> None:
     assert payload["win_probability_gate"]["available"] is False
     assert "win_probability" not in payload
     assert all("probability" not in scenario for scenario in payload["scenarios"])
+
+
+@pytest.mark.parametrize(
+    ("importe_tipo", "base"),
+    [
+        ("sin_iva", "sin_iva"),
+        ("con_iva", "con_iva"),
+        ("desconocido", "desconocido"),
+        (None, "desconocido"),
+    ],
+)
+def test_price_scenarios_declaran_la_base_del_presupuesto(importe_tipo, base) -> None:
+    """El precio de un escenario lleva IVA o no según el presupuesto del que sale."""
+    repo = _FakePricingRepository(_history(40))
+    fila = {**(repo.get_target("TARGET") or {}), "importe_tipo": importe_tipo}
+    with patch.object(repo, "get_target", return_value=fila):
+        result = get_price_scenarios("TARGET", repository=repo)
+    assert result is not None
+    assert result.tender_amount_base == base
 
 
 def test_price_scenarios_missing_tender_returns_none() -> None:

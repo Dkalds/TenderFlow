@@ -48,7 +48,7 @@ afterEach(() => mutateAsync.mockClear());
 describe("PursuitEditor — esquema", () => {
   it("un precio ilegible no se guarda y el error queda enlazado sin entrar en el nombre", async () => {
     render(<PursuitEditor pursuit={PURSUIT} />);
-    const precio = screen.getByLabelText("Oferta prevista (€)");
+    const precio = screen.getByLabelText("Oferta prevista, sin IVA (€)");
 
     fireEvent.change(precio, { target: { value: "12k" } });
     fireEvent.click(screen.getByRole("button", { name: /Guardar cambios/ }));
@@ -59,7 +59,7 @@ describe("PursuitEditor — esquema", () => {
     expect(precio).toHaveAttribute("aria-describedby", "pursuit-1-offer-price-error");
     // El nombre accesible (el que calcula el lector, no el texto del
     // `<label>`) sigue siendo solo la etiqueta: el error va `aria-hidden`.
-    expect(screen.getByRole("textbox", { name: "Oferta prevista (€)" })).toBe(precio);
+    expect(screen.getByRole("textbox", { name: "Oferta prevista, sin IVA (€)" })).toBe(precio);
     expect(mutateAsync).not.toHaveBeenCalled();
 
     // Corregido, se revalida al escribir y se guarda.
