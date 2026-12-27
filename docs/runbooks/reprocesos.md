@@ -24,7 +24,7 @@ tiene que contestar: si cambia lo que se escribe, sube también `version`.
 | `reetiquetar-sap` | cambia qué señal basta para la etiqueta SAP |
 | `reencolar-documentos` | se aprende a leer un formato, o cambia el lector de PDF |
 | `importe-tipo-pscp` | cambia la base que se deduce de un importe adjudicado |
-| `empresas` | cambia cómo se normaliza o se empareja una empresa |
+| `empresas` | cambia cómo se normaliza o se empareja una empresa y eso daría ficha a adjudicaciones que siguen sin empresa; no revisa las ya enlazadas |
 | `reproceso-lotes` | cambia cómo se lee el lote de una adjudicación |
 | `reproceso-ted` | cambia el enlace TED-PLACSP; además se repite solo, como mucho cada semana, si hay avisos de TED con más de 72 h sin su expediente |
 

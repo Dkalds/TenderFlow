@@ -317,6 +317,7 @@ def servicios(monkeypatch: pytest.MonkeyPatch) -> list[str]:
                         "importe_en_juego": 0,
                         "importe_alto_riesgo": 0,
                         "calientes": 0,
+                        "riesgo_alto": 0.35,
                     },
                 }
             )

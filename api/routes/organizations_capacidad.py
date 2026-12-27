@@ -39,6 +39,7 @@ from api.concurrency import run_db
 from api.routes.dual_auth import require_any_auth
 from api.tenancy import resolve_organization_ctx
 from db.audit import log_event
+from db.connection import lecturas_agrupadas
 from db.repositories.organization_capabilities import (
     OrganizationCapabilitiesRepository,
     PerfilCapacidad,
@@ -261,8 +262,9 @@ async def put_organization_nifs(
 
 
 def _leer_capacidad(organization_id: int) -> OrganizationCapabilitiesOut:
-    perfil, updated_at = _capabilities_repo.get_with_updated_at(organization_id)
-    return _capabilities_out(organization_id, perfil, updated_at)
+    with lecturas_agrupadas():
+        perfil, updated_at = _capabilities_repo.get_with_updated_at(organization_id)
+        return _capabilities_out(organization_id, perfil, updated_at)
 
 
 def _escribir_capacidad(

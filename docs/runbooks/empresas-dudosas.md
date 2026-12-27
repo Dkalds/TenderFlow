@@ -19,7 +19,7 @@ día había 756, con 1.338 adjudicaciones sin empresa detrás.
 | Mismo nombre, la ficha no tiene NIF y quien llega puede ser una persona | separar | `auto:sin_nif` |
 | Mismo nombre y uno de los dos no trae NIF | unir | `auto:sin_nif` |
 | Mismo nombre, el NIF no casa y las dos son sociedades | unir | `auto:misma_sociedad` |
-| Mismo nombre, el NIF no casa y alguna puede ser una persona | separar | `auto:nif_incompatible` |
+| Mismo nombre, el NIF no casa y alguna puede ser una persona, o el nombre es un alias de la ficha que no se parece al suyo | separar | `auto:nif_incompatible` |
 
 Se aplica en dos sitios: al resolver cada adjudicación nueva, que ya no encola lo
 que la regla decide, y en el paso `empresas_dudosas_resolve` del cierre, que vacía

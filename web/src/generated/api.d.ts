@@ -16940,6 +16940,8 @@ export interface components {
             importe_alto_riesgo: number;
             /** Importe En Juego */
             importe_en_juego: number;
+            /** Riesgo Alto */
+            riesgo_alto: number;
         };
         /**
          * ReportSchedule

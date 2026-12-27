@@ -57,6 +57,8 @@ def contratos(api_db) -> None:
     _contrato("GRANDE", importe=2_000_000.0)
     _contrato("MINI", importe=50.0)
     _contrato("SIN-IMPORTE", importe=None)
+    # Un 0 es «no informado»: tampoco cumple un máximo.
+    _contrato("CERO", importe=0.0)
 
 
 @pytest.mark.parametrize(

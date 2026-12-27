@@ -305,23 +305,26 @@ class OverviewMixin:
         ``_yoy_delta_count``/``_importe_30d`` solo filtran por el límite
         inferior — una fecha de publicación futura, si existiera, se incluiría
         igual). ``lics_prev30d`` sí es un rango cerrado ``[hoy-60d, hoy-30d)``.
+
+        El corte de 60 días va en el ``WHERE``: ninguna de las tres cifras mira
+        más atrás, y solo en los ``FILTER`` el índice de ``fecha_publicacion`` se
+        recorre entero (15.061 bloques y 1.387 ms sin filtros en producción,
+        frente a 2.195 y 18 ms).
         """
         where, params = _build_where(filters, presentacion=True)
         col = "fecha_publicacion"
-        guard = iso_guard(col)
         sql = (
             "SELECT "
-            f"  COUNT(*) FILTER (WHERE {guard} AND {col} >= %s) AS lics_30d, "
-            f"  COUNT(*) FILTER (WHERE {guard} AND {col} < %s AND {col} >= %s) AS lics_prev30d, "
-            f"  COALESCE(SUM(importe) FILTER (WHERE {guard} AND {col} >= %s), 0)"
-            "     AS importe_30d "
-            "FROM licitaciones WHERE " + where
+            f"  COUNT(*) FILTER (WHERE {col} >= %s) AS lics_30d, "
+            f"  COUNT(*) FILTER (WHERE {col} < %s) AS lics_prev30d, "
+            f"  COALESCE(SUM(importe) FILTER (WHERE {col} >= %s), 0) AS importe_30d "
+            f"FROM licitaciones WHERE {where} AND {iso_guard(col)} AND {col} >= %s"
         )
         # OJO orden de binds: los ``?`` de la lista SELECT aparecen ANTES que
         # los del WHERE en el texto SQL final — el orden de los params debe
         # seguir la posición física del placeholder, no el orden en que se
         # construyen en Python.
-        run_params = [hace_30d_iso, hace_30d_iso, hace_60d_iso, hace_30d_iso, *params]
+        run_params = [hace_30d_iso, hace_30d_iso, hace_30d_iso, *params, hace_60d_iso]
         with connect_read() as c:
             row = c.execute(sql, run_params).fetchone()
         if row is None:

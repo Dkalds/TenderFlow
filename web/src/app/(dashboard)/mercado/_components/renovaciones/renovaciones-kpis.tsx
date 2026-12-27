@@ -1,7 +1,7 @@
 "use client";
 
 import { StatCell, StatStrip } from "@/components/console/panel";
-import { formatCurrency, formatNumber } from "@/lib/utils";
+import { formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 import type { Renovaciones } from "../../_hooks/use-renovaciones";
 
 /**
@@ -31,7 +31,7 @@ export function RenovacionesKpis({ totales }: { totales: Renovaciones["totales"]
       <StatCell
         label="Importe en alto riesgo"
         value={totales ? formatCurrency(totales.importe_alto_riesgo) : "…"}
-        hint="Riesgo de cambio ≥ 60%"
+        hint={totales ? `Riesgo de cambio ≥ ${formatPercent(totales.riesgo_alto * 100, 0)}` : "Riesgo de cambio alto"}
       />
       <StatCell
         label="Oportunidades calientes"

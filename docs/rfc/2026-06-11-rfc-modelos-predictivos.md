@@ -212,8 +212,8 @@ por API con honestidad — que ya es útil).
     muestra lo conserva el incumbente en 44 de 52.
 - **Paso 6** — `services/ml/retencion_model.py` (HGB + isotónica; PR-AUC,
   Brier, ECE) + migración v42 + columna "Riesgo de cambio" en Renovaciones
-  (LEFT JOIN; vacía sin modelo activo — sin baseline honesto para una
-  probabilidad).
+  (LEFT JOIN). Sin modelo activo sirve la tasa histórica de contratos
+  parecidos, y la columna lo dice.
 - **Paso 7** — jobs `ml_scoring_baja` (nocturno) y `ml_retrain_baja`
   (mensual, registra sin activar) + drift PSI por feature en cada batch con
   alerta vía observability. Desde el 2026-12-26 una revisión diaria activa lo que

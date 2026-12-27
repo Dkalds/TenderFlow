@@ -1096,9 +1096,13 @@ class _GrupoDeLecturas:
         sentencia: la transacción del grupo lleva los ``SET LOCAL`` con que se
         abrió, y una lectura con otra organización u otro timeout necesita los
         suyos propios.
+
+        Si la conexión se cortó a mitad del grupo, tampoco: cada lectura que
+        queda pide la suya, y el corte se lleva una y no todas las siguientes.
         """
         return (
-            self.hilo == threading.get_ident()
+            not self.conn._conn.closed
+            and self.hilo == threading.get_ident()
             and self.organization_id == organization_id
             and self.statement_timeout_ms == statement_timeout_ms
         )

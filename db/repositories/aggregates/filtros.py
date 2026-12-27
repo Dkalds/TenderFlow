@@ -14,6 +14,7 @@ from db.sql_fragments import (
     columna_nucleo_sql,
     escape_like,
     exclude_duplicados_presentacion_sql,
+    importe_hasta_sql,
     normaliza_codigo,
     tecnologia_en_csv_sql,
 )
@@ -238,7 +239,7 @@ def build_licitaciones_where(
 
     # ── F1.1 ──────────────────────────────────────────────────────────────
     if filters.importe_max is not None:
-        clauses.append(f"{col('importe')} <= %s")
+        clauses.append(importe_hasta_sql(col("importe")))
         params.append(filters.importe_max)
     provincias = csv_values(filters.provincia)
     if provincias:
