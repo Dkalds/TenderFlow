@@ -160,14 +160,17 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
     La fila de ``users`` (sin credenciales), los accesos, las sesiones activas
     (con el id público, nunca el hash), las preferencias de notificación, los
     descartes vigentes del Radar, los votos del asistente, las tareas asignadas,
-    las empresas que vigila (con su correo de aviso) y las consultas recientes
-    del Investigador: todo lo que el borrado alcanza.
+    las empresas que vigila (con su correo de aviso), las consultas recientes
+    del Investigador y las fichas de la biblioteca de su organización personal
+    (sin los ficheros, que se descargan desde ella): todo lo que el borrado alcanza.
     Las claves son nombres de fichero del ZIP.
     """
     from db import sessions, users
     from db.repositories import asistente_feedback, consultas_recientes, notification_preferences
+    from services import biblioteca
 
     return {
+        "biblioteca_personal": biblioteca.exportar_personal(user_id),
         "cuenta": users.export_account(user_id),
         "accesos": users.export_access_log(user_id),
         "sesiones": [
@@ -193,7 +196,7 @@ def organizaciones_con_unico_owner(user_id: int) -> list[str]:
     return _organization_repo.organizaciones_con_unico_owner(user_id)
 
 
-def anonymize_account(user_id: int, email: str | None) -> None:
+def anonymize_account(user_id: int, email: str | None) -> int:
     """Derecho al olvido de una cuenta ejecutado por un administrador (RGPD Art. 17).
 
     La misma cadena que ``DELETE /me`` (``api.routes.me.delete_my_data``): primero
@@ -203,28 +206,34 @@ def anonymize_account(user_id: int, email: str | None) -> None:
     ``anonymize_user`` y dejaba watchlist, reglas, perfil, vistas, alertas,
     seguimientos, membresías, invitaciones y credenciales.
 
-    No revoca sesiones ni API keys: eso lo hace quien llama.
+    No revoca sesiones ni API keys: eso lo hace quien llama. Devuelve lo mismo que
+    :func:`anonymize_user_data`; repetirla sobre una cuenta ya anonimizada
+    reintenta los documentos que quedaran.
     """
     from db.users import anonymize_user
     from shared.identity import user_key_from_email
 
-    anonymize_user_data(user_key_from_email(email, user_id), user_id=user_id)
+    pendientes = anonymize_user_data(user_key_from_email(email, user_id), user_id=user_id)
     anonymize_user(user_id)
+    return pendientes
 
 
 def anonymize_user_data(
     user_key: str, key_id: int | None = None, *, user_id: int | None = None
-) -> None:
+) -> int:
     """Anonimiza/borra los datos personales del usuario (RGPD Art. 17).
 
     Cubre watchlist CPV, empresas vigiladas (``watchlist_empresas``),
     favoritos, reglas de watchlist por criterio, perfil de scoring, alertas in-app y sus marcas de lectura, descartes del Radar, seguimientos
     (``follows``), votos del asistente, consultas recientes del Investigador, preferencias de notificación y de
-    correo, el segundo factor (TOTP), las tareas asignadas y el nombre de la
-    organización personal — todo lo persistido bajo ``user_key`` **o** ``user_id`` (v129: un
+    correo, el segundo factor (TOTP), las tareas asignadas, el nombre de la
+    organización personal y su biblioteca de documentos, ficheros incluidos — todo lo persistido bajo ``user_key`` **o** ``user_id`` (v129: un
     borrado que sólo mirase la clave del correo actual dejaría vivo lo
     guardado con el anterior). Si se pasa ``key_id`` (autenticación por API
     key), además revoca esa key.
+
+    Devuelve cuántos documentos de la biblioteca personal no se pudieron borrar
+    del almacén: no detienen el borrado, pero quien llama lo deja en la auditoría.
     """
     from db.notifications import borrar_alertas_de_usuario, borrar_preferencias_email
     from db.repositories import (
@@ -234,8 +243,10 @@ def anonymize_user_data(
         notification_preferences,
     )
     from db.saved_filters import delete_all_for_user as delete_all_saved_filters
+    from services import biblioteca
     from services.watchlist_rules import delete_all_for_user
 
+    pendientes = 0 if user_id is None else biblioteca.purgar_personal(user_id)
     delete_user_profile(user_key, user_id=user_id)
     borrar_alertas_de_usuario(user_key, user_id=user_id)
     borrar_preferencias_email(user_key, user_id=user_id)
@@ -260,6 +271,7 @@ def anonymize_user_data(
         _organization_repo.remove_memberships_for_user(user_id)
     if key_id is not None:
         _api_key_repo.deactivate_by_id(key_id)
+    return pendientes
 
 
 def revoke_all_api_keys_for_user(user_id: int) -> int:

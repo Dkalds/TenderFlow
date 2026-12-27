@@ -78,6 +78,7 @@ def test_la_cadena_de_borrado_alcanza_tareas_y_segundo_factor(
         ("db.repositories.consultas_recientes", "borrar_de_usuario"),
         ("db.repositories.notification_preferences", "borrar_de_usuario"),
         ("db.watchlist_empresas", "borrar_de_usuario"),
+        ("services.biblioteca", "purgar_personal"),
     ):
         monkeypatch.setattr(f"{modulo}.{funcion}", lambda *a, **k: 0)
     monkeypatch.setattr(gdpr, "delete_user_profile", lambda *a, **k: None)
@@ -163,6 +164,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
     monkeypatch.setattr("db.repositories.asistente_feedback.exportar_de_usuario", lambda uid: [])
     monkeypatch.setattr(gdpr._pursuit_task_repo, "export_for_user", lambda uid: [])
     monkeypatch.setattr("db.repositories.consultas_recientes.listar", lambda uid: ["sap"])
+    monkeypatch.setattr("services.biblioteca.exportar_personal", lambda uid: [])
     monkeypatch.setattr(
         gdpr.watchlist_empresas,
         "exportar_de_usuario",
@@ -181,6 +183,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "pursuit_tasks",
         "vigilancia_empresas",
         "consultas_recientes",
+        "biblioteca_personal",
     }
     assert cuenta["consultas_recientes"] == [{"consulta": "sap"}]
     assert cuenta["vigilancia_empresas"] == [{"empresa_id": 8, "email": "yo@example.test"}]

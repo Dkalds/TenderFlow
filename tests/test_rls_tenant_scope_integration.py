@@ -604,6 +604,7 @@ def test_la_biblioteca_se_cuenta_y_se_purga_con_la_rls_puesta(
     bucket después de borrar la organización.
     """
     from db.repositories.organization_documents import OrganizationDocumentsRepository
+    from services import biblioteca
     from services.organizations import resumen_de_borrado
     from services.pursuit_attachments import purgar_organizacion
     from shared.object_store import get_object_store, reset_object_store_cache
@@ -643,6 +644,14 @@ def test_la_biblioteca_se_cuenta_y_se_purga_con_la_rls_puesta(
     assert purgar_organizacion(s["org_a"]) == 1
     assert almacen.get(claves[s["org_a"]]) is None
     assert almacen.get(claves[s["org_b"]]) == b"curriculo"
+
+    # B es la personal de su dueño. Al borrar la cuenta, sin ámbito la purga no
+    # vería ninguna fila y diría que no había nada que borrar.
+    assert len(biblioteca.exportar_personal(s["user_b"])) == 1
+    assert biblioteca.purgar_personal(s["user_b"]) == 0
+    assert almacen.get(claves[s["org_b"]]) is None
+    with tenant_scope(s["org_b"]):
+        assert repo.list_for_organization(s["org_b"], tipo=None) == []
     reset_object_store_cache()
 
 

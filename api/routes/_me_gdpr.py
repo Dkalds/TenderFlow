@@ -171,7 +171,7 @@ def delete_my_data(
                 "Traspasa la propiedad o borra la organización antes de eliminar tu cuenta."
             ),
         )
-    _me._anonimizar_datos_cuenta(ctx, key_id, user_id)
+    sin_borrar = _me._anonimizar_datos_cuenta(ctx, key_id, user_id)
 
     from db.users import anonymize_user
 
@@ -186,9 +186,20 @@ def delete_my_data(
         actor=_me._actor_key(ctx),
         outcome="success",
         resource=resource,
+        detail={"documentos_sin_borrar": sin_borrar} if sin_borrar else "",
     )
-    log.info("gdpr_delete_executed", auth_method=ctx.get("auth_method"))
-    return StatusMessage(status="ok", message="Datos anonimizados y credenciales revocadas.")
+    log.info(
+        "gdpr_delete_executed",
+        auth_method=ctx.get("auth_method"),
+        documentos_sin_borrar=sin_borrar,
+    )
+    mensaje = "Datos anonimizados y credenciales revocadas."
+    if sin_borrar:
+        mensaje += (
+            f" Quedan documentos de tu biblioteca personal sin borrar ({sin_borrar}) por un "
+            "fallo del almacén: ha quedado registrado para repetir el borrado."
+        )
+    return StatusMessage(status="ok", message=mensaje)
 
 
 @router.post(

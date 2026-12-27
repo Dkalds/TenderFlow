@@ -30528,7 +30528,7 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentoBibliotecaOut"];
                 };
             };
-            /** @description No perteneces a esa organización, eres viewer o es la personal */
+            /** @description No perteneces a esa organización o eres viewer */
             403: {
                 headers: {
                     [name: string]: unknown;

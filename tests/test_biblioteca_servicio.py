@@ -44,6 +44,9 @@ class _Repo:
     def get(self, documento_id: int, *, organization_id: int) -> dict[str, object]:
         return {"id": documento_id, "blob_key": f"adjuntos/{organization_id}/biblioteca/x"}
 
+    def list_for_organization(self, organization_id: int, tipo: str | None) -> list[Any]:
+        return [self.get(3, organization_id=organization_id)]
+
     def delete(self, documento_id: int, **_: object) -> bool:
         self.pasos.append("fila")
         return True
@@ -55,11 +58,6 @@ class _Repo:
         raise RuntimeError("Postgres se cayó")
 
 
-class _Organizaciones:
-    def get_by_id(self, organization_id: int) -> dict[str, object]:
-        return {"id": organization_id, "is_personal": False}
-
-
 @pytest.fixture
 def pasos(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     import services.biblioteca as mod
@@ -69,7 +67,6 @@ def pasos(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         yield organization_id, "member"
 
     monkeypatch.setattr(mod, "alcance_resuelto", alcance)
-    monkeypatch.setattr(mod, "OrganizationRepository", _Organizaciones)
     return []
 
 
@@ -126,6 +123,25 @@ def test_sin_almacen_no_se_dice_que_se_ha_borrado(
 
     with pytest.raises(AttachmentStoreUnavailable):
         mod.borrar(1, 7, 3)
+    assert pasos == []
+
+
+def test_borrar_la_cuenta_sin_almacen_cuenta_lo_pendiente_y_no_pierde_la_fila(
+    pasos: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Un almacén apagado no es un almacén vacío: el binario puede seguir en el bucket."""
+    import services.biblioteca as mod
+    from shared.object_store import NullObjectStore
+
+    class _Organizaciones:
+        def personal_de(self, user_id: int) -> int:
+            return 7
+
+    monkeypatch.setattr(mod, "OrganizationRepository", _Organizaciones)
+    monkeypatch.setattr(mod, "_repo", _Repo(pasos))
+    monkeypatch.setattr(mod, "get_object_store", NullObjectStore)
+
+    assert mod.purgar_personal(1) == 1
     assert pasos == []
 
 

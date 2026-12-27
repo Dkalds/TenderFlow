@@ -104,7 +104,7 @@ class TestAdminDeactivateUser:
         try:
             with (
                 patch("api.routes.admin_users.get_user_by_id", return_value=target),
-                patch("api.routes.admin_users.anonymize_account") as mock_anon,
+                patch("api.routes.admin_users.anonymize_account", return_value=2) as mock_anon,
                 patch(
                     "api.routes.admin_users.revoke_all_sessions", return_value=0
                 ) as mock_sessions,
@@ -112,12 +112,14 @@ class TestAdminDeactivateUser:
                     "api.routes.admin_users.revoke_all_api_keys_for_user", return_value=0
                 ) as mock_keys,
                 patch("api.routes.admin_users.revocar_tokens_mcp", return_value=1) as mock_mcp,
-                patch("api.routes.admin_users.log_event"),
+                patch("api.routes.admin_users.log_event") as mock_log,
             ):
                 resp = client.post("/api/v1/admin/users/7/deactivate", json={"action": "anonymize"})
         finally:
             app.dependency_overrides.clear()
         assert resp.status_code == 200
+        # Lo que el almacén no dejó borrar queda en la auditoría.
+        assert mock_log.call_args.kwargs["detail"]["documentos_sin_borrar"] == 2
         # La cadena completa del derecho al olvido, con el correo aún presente.
         mock_anon.assert_called_once_with(7, "anon@x.com")
         mock_sessions.assert_called_once_with(7)
