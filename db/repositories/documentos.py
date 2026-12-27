@@ -1559,6 +1559,25 @@ class DocumentosRepository:
             )
             return typed_rows(PaginaConCita, rows_to_dicts(cur))
 
+    def paginas_con_anexo(self, licitacion_id: str) -> list[PaginaConCita]:
+        """Las páginas de los pliegos que nombran un anexo, para buscar sus modelos.
+
+        El filtro va en SQL: un pliego trae cientos de páginas y los modelos
+        están en unas pocas.
+        """
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT dp.documento_id, dp.page_number, dp.texto, "
+                "dp.start_offset, dp.end_offset, dp.ocr, d.tipo, d.filename, d.uri "
+                "FROM documento_pages dp "
+                "JOIN documentos d ON d.id = dp.documento_id "
+                "WHERE d.licitacion_id = %s AND d.tipo = ANY(%s) AND d.retirado_at IS NULL "
+                "AND dp.texto ILIKE '%%anexo%%' "
+                "ORDER BY d.id, dp.page_number",
+                (licitacion_id, list(TIPOS_PLIEGO)),
+            )
+            return typed_rows(PaginaConCita, rows_to_dicts(cur))
+
     def mark_error(self, documento_id: int, *, error_detail: str) -> None:
         """Descarga o extracción fallida — no rompe el resto del batch."""
         with connect() as c:

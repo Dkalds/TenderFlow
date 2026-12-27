@@ -28,6 +28,7 @@ import { Aviso, PanelEmpty } from "@/components/console/panel";
 import { type OrganizacionActiva, type Organization } from "@/hooks/use-organization";
 import { BibliotecaCard } from "./biblioteca-card";
 import { CicloOrganizacion } from "./ciclo-organizacion";
+import { DatosLicitadorCard } from "./datos-licitador-card";
 import { InformeSemanalCard } from "./informe-semanal-card";
 import { OrganizacionCapacidadCard } from "./organizacion-capacidad-card";
 import { OrganizacionNifsCard } from "./organizacion-nifs-card";
@@ -64,8 +65,8 @@ export function OrganizacionTab({
       {isPersonal ? (
         <>
           <Aviso tone="info" role="note">
-            Tu organización personal no concurre a licitaciones: la identidad fiscal y el perfil de capacidad se
-            declaran en una organización compartida.
+            Tu organización personal no concurre a licitaciones: la identidad fiscal, los datos para los
+            documentos y el perfil de capacidad se declaran en una organización compartida.
           </Aviso>
           {/* Quien trabaja solo repite los mismos papeles: la biblioteca sí es suya. */}
           <BibliotecaCard organizationId={organizationId} />
@@ -73,6 +74,7 @@ export function OrganizacionTab({
       ) : (
         <>
           <OrganizacionNifsCard organizationId={organizationId} canManage={canManage} />
+          <DatosLicitadorCard organizationId={organizationId} canManage={canManage} />
           <OrganizacionCapacidadCard organizationId={organizationId} canManage={canManage} />
           <BibliotecaCard organizationId={organizationId} />
           <PlantillaTareasCard organizationId={organizationId} />

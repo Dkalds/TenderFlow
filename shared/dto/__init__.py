@@ -189,6 +189,7 @@ from shared.dto.modificaciones import (
 from shared.dto.organizaciones import (
     PROBABILIDADES_ETAPA_DEFAULT,
     AuditEntryOut,
+    DatosLicitador,
     OrganizationCreate,
     OrganizationInvitationAccept,
     OrganizationInvitationOut,
@@ -343,6 +344,7 @@ __all__ = [
     "CuentasResumen",
     "CursorPaginatedResponse",
     "CursorPaginatedResponseWithTotal",
+    "DatosLicitador",
     "DetailMessage",
     "DiferenciaCriterio",
     "DocumentoBibliotecaIn",

@@ -5794,6 +5794,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pursuits/{pursuit_id}/costes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Coste de la oferta y margen en cada precio
+         * @description Sin líneas no trae margen: falta el coste. Los importes van sin IVA.
+         */
+        get: operations["get_pursuit_costes_api_v1_pursuits__pursuit_id__costes_get"];
+        /** Reemplazar las líneas de coste de la oferta */
+        put: operations["put_pursuit_costes_api_v1_pursuits__pursuit_id__costes_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pursuits/{pursuit_id}/ficha.pdf": {
         parameters: {
             query?: never;
@@ -5860,6 +5881,46 @@ export interface paths {
          *     que el cliente lo cargó.
          */
         post: operations["post_pursuit_kit_item_api_v1_pursuits__pursuit_id__kit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Qué le falta a un documento del kit y si el pliego trae su propio modelo
+         * @description Los mismos huecos que saldrán marcados en el ``.docx`` con ese ``iva_pct``.
+         */
+        get: operations["get_pursuit_documento_api_v1_pursuits__pursuit_id__kit_documentos__plantilla__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}.docx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documento del kit prerrellenado, en Word
+         * @description Texto fijo más los datos guardados; lo que falta va marcado «[Completar: …]».
+         */
+        get: operations["get_pursuit_documento_docx_api_v1_pursuits__pursuit_id__kit_documentos__plantilla__docx_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -8977,6 +9038,34 @@ export interface components {
             variacion_pct: number;
         };
         /**
+         * CosteOferta
+         * @description Respuesta de ``/pursuits/{id}/costes``.
+         */
+        CosteOferta: {
+            /** Lineas */
+            lineas?: components["schemas"]["LineaCosteOut"][];
+            /** Margenes */
+            margenes?: components["schemas"]["MargenEscenario"][];
+            presupuesto: components["schemas"]["PresupuestoOferta"];
+            /** Pursuit Id */
+            pursuit_id: number;
+            resumen?: components["schemas"]["ResumenCoste"] | null;
+            /** Sugerencias */
+            sugerencias?: components["schemas"]["SugerenciaCoste"][];
+            /** Version */
+            version: number;
+        };
+        /**
+         * CosteOfertaIn
+         * @description El conjunto completo de líneas, no un alta suelta.
+         */
+        CosteOfertaIn: {
+            /** Expected Version */
+            expected_version: number;
+            /** Lineas */
+            lineas: components["schemas"]["LineaCosteIn"][];
+        };
+        /**
          * CpvEntry
          * @description Top CPV code aggregate.
          */
@@ -9462,6 +9551,30 @@ export interface components {
             /** Next Cursor */
             next_cursor?: string | null;
         };
+        /**
+         * DatosLicitador
+         * @description Lo que piden el DEUC y las declaraciones de cada oferta, y no cambia de una a otra.
+         *
+         *     La razón social y el NIF no van aquí: son de ``organization_nifs``. **El
+         *     DNI de quien firma tampoco**, a propósito: sale en blanco y marcado en cada
+         *     documento, para no guardar un identificador que solo hace falta al firmar.
+         */
+        DatosLicitador: {
+            /** Domicilio */
+            domicilio?: string | null;
+            /** Email */
+            email?: string | null;
+            /** Firmante Cargo */
+            firmante_cargo?: string | null;
+            /** Firmante Nombre */
+            firmante_nombre?: string | null;
+            /** Persona Contacto */
+            persona_contacto?: string | null;
+            /** Pyme */
+            pyme?: boolean | null;
+            /** Telefono */
+            telefono?: string | null;
+        };
         /** DeactivateBody */
         DeactivateBody: {
             /** Action */
@@ -9777,6 +9890,33 @@ export interface components {
              * @default 0
              */
             unsupported: number;
+        };
+        /**
+         * DocumentoKit
+         * @description Lo que hay que saber de un documento antes de descargarlo.
+         */
+        DocumentoKit: {
+            /** Faltan */
+            faltan?: components["schemas"]["HuecoDocumento"][];
+            /**
+             * Identidad Restringida
+             * @default false
+             */
+            identidad_restringida: boolean;
+            /** Modelos Pliego */
+            modelos_pliego?: components["schemas"]["ModeloPliego"][];
+            /**
+             * Modelos Sin Comprobar
+             * @default false
+             */
+            modelos_sin_comprobar: boolean;
+            /** Nombre */
+            nombre: string;
+            /**
+             * Plantilla
+             * @enum {string}
+             */
+            plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
         };
         /** DocumentoSummary */
         DocumentoSummary: {
@@ -11408,6 +11548,19 @@ export interface components {
             /** Organo Slugs */
             organo_slugs?: string[];
         };
+        /**
+         * HuecoDocumento
+         * @description Un dato que sale marcado en el documento.
+         */
+        HuecoDocumento: {
+            /** Campo */
+            campo: string;
+            /**
+             * Donde
+             * @enum {string}
+             */
+            donde: "organizacion" | "identidad_fiscal" | "oportunidad" | "documento";
+        };
         /** ImpactoOut */
         ImpactoOut: {
             /** Dias */
@@ -11604,6 +11757,8 @@ export interface components {
             marcado_por?: number | null;
             /** Nombre */
             nombre: string;
+            /** Plantilla */
+            plantilla?: ("deuc" | "declaracion_responsable" | "oferta_economica") | null;
             /** Responsable Name */
             responsable_name?: string | null;
             /** Responsable User Id */
@@ -11958,6 +12113,50 @@ export interface components {
             /** N Contratos */
             n_contratos: number;
         };
+        /**
+         * LineaCosteIn
+         * @description Una línea: ``cantidad`` por ``coste_unitario_eur``, **o** ``porcentaje``.
+         *
+         *     El porcentaje va sobre la suma de las líneas directas, así que solo tiene
+         *     sentido en «indirectos». Unos indirectos de importe fijo se escriben como
+         *     cualquier otra línea.
+         */
+        LineaCosteIn: {
+            /** Cantidad */
+            cantidad?: number | string | null;
+            /**
+             * Categoria
+             * @enum {string}
+             */
+            categoria: "personal" | "subcontratacion" | "licencias" | "indirectos" | "otros";
+            /** Concepto */
+            concepto: string;
+            /** Coste Unitario Eur */
+            coste_unitario_eur?: number | string | null;
+            /** Porcentaje */
+            porcentaje?: number | string | null;
+        };
+        /**
+         * LineaCosteOut
+         * @description Una línea guardada, con lo que suma.
+         */
+        LineaCosteOut: {
+            /** Cantidad */
+            cantidad?: number | null;
+            /**
+             * Categoria
+             * @enum {string}
+             */
+            categoria: "personal" | "subcontratacion" | "licencias" | "indirectos" | "otros";
+            /** Concepto */
+            concepto: string;
+            /** Coste Unitario Eur */
+            coste_unitario_eur?: number | null;
+            /** Importe Eur */
+            importe_eur: number;
+            /** Porcentaje */
+            porcentaje?: number | null;
+        };
         /** Liveness */
         Liveness: {
             /** Status */
@@ -12087,6 +12286,25 @@ export interface components {
             sistema?: ("ninguno" | "marco" | "sda" | "basado_marco" | "basado_sda") | null;
             /** Titulo */
             titulo: string;
+        };
+        /**
+         * MargenEscenario
+         * @description El margen a un precio. ``margen_pct`` es sobre el precio, en tanto por uno.
+         */
+        MargenEscenario: {
+            /** Baja */
+            baja?: number | null;
+            /** Margen Eur */
+            margen_eur: number;
+            /** Margen Pct */
+            margen_pct?: number | null;
+            /**
+             * Origen
+             * @enum {string}
+             */
+            origen: "oferta_prevista" | "defensivo" | "central" | "competitivo" | "simulador";
+            /** Precio Eur */
+            precio_eur: number;
         };
         /**
          * MargenImplicito
@@ -12390,6 +12608,15 @@ export interface components {
             trained_on_n_samples: number | null;
             /** Version */
             version: number;
+        };
+        /**
+         * ModeloPliego
+         * @description Un anexo del pliego con su propio modelo del documento.
+         */
+        ModeloPliego: {
+            evidencia: components["schemas"]["EvidenceRef"];
+            /** Titulo */
+            titulo: string;
         };
         /**
          * ModificacionPublicada
@@ -13322,6 +13549,7 @@ export interface components {
             ccaas?: string[];
             /** Cpvs */
             cpvs?: string[];
+            datos_licitador?: components["schemas"]["DatosLicitador"] | null;
             /** Importe Max */
             importe_max?: number | null;
             /** Importe Min */
@@ -13348,6 +13576,7 @@ export interface components {
             ccaas?: string[];
             /** Cpvs */
             cpvs?: string[];
+            datos_licitador?: components["schemas"]["DatosLicitador"] | null;
             /** Importe Max */
             importe_max?: number | null;
             /** Importe Min */
@@ -14549,6 +14778,24 @@ export interface components {
         PrepararRenovacionIn: {
             /** Licitacion Id */
             licitacion_id: string;
+        };
+        /**
+         * PresupuestoOferta
+         * @description El presupuesto contra el que se mide la baja, y en qué base viene.
+         */
+        PresupuestoOferta: {
+            /**
+             * Ambito
+             * @enum {string}
+             */
+            ambito: "expediente" | "lote";
+            /**
+             * Base
+             * @enum {string}
+             */
+            base: "sin_iva" | "con_iva" | "desconocido" | "sin_dato";
+            /** Importe Eur */
+            importe_eur?: number | null;
         };
         /**
          * PreviewResult
@@ -16310,6 +16557,20 @@ export interface components {
             /** Cambiado */
             cambiado: boolean;
         };
+        /**
+         * ResumenCoste
+         * @description Los totales. ``total_eur`` es también el precio de equilibrio, sin IVA.
+         */
+        ResumenCoste: {
+            /** Baja Equilibrio */
+            baja_equilibrio?: number | null;
+            /** Directo Eur */
+            directo_eur: number;
+            /** Indirectos Eur */
+            indirectos_eur: number;
+            /** Total Eur */
+            total_eur: number;
+        };
         /** ResumenHoyResult */
         ResumenHoyResult: {
             /**
@@ -17382,6 +17643,22 @@ export interface components {
         StatusOk: {
             /** Status */
             status: string;
+        };
+        /**
+         * SugerenciaCoste
+         * @description Un perfil que pide el pliego, como línea de partida **sin coste**.
+         */
+        SugerenciaCoste: {
+            /** Concepto */
+            concepto: string;
+            /** Evidencia */
+            evidencia?: components["schemas"]["EvidenceRef"][];
+            /** Horas */
+            horas?: number | null;
+            /** Personas */
+            personas?: number | null;
+            /** Tarifa Maxima Eur Hora */
+            tarifa_maxima_eur_hora?: number | null;
         };
         /**
          * SugerenciaSocios
@@ -33801,6 +34078,129 @@ export interface operations {
             };
         };
     };
+    get_pursuit_costes_api_v1_pursuits__pursuit_id__costes_get: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CosteOferta"];
+                };
+            };
+            /** @description La oportunidad es de otra organización */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    put_pursuit_costes_api_v1_pursuits__pursuit_id__costes_put: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CosteOfertaIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CosteOferta"];
+                };
+            };
+            /** @description La oportunidad es de otra organización, o solo tienes lectura */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Alguien guardó la oportunidad antes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_pursuit_ficha_pdf_api_v1_pursuits__pursuit_id__ficha_pdf_get: {
         parameters: {
             query?: {
@@ -34048,6 +34448,140 @@ export interface operations {
             };
             /** @description La oportunidad es de otra organización */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_pursuit_documento_api_v1_pursuits__pursuit_id__kit_documentos__plantilla__get: {
+        parameters: {
+            query?: {
+                /** @description Tipo de IVA, en % */
+                iva_pct?: number | string | null;
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentoKit"];
+                };
+            };
+            /** @description La oportunidad es de otra organización */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La oportunidad no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_pursuit_documento_docx_api_v1_pursuits__pursuit_id__kit_documentos__plantilla__docx_get: {
+        parameters: {
+            query?: {
+                /** @description Tipo de IVA, en % */
+                iva_pct?: number | string | null;
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+                plantilla: "deuc" | "declaracion_responsable" | "oferta_economica";
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El documento de Word */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": unknown;
+                };
+            };
+            /** @description La oportunidad es de otra organización */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La oportunidad no existe */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

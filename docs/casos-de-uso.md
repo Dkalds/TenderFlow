@@ -604,6 +604,24 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   cuenta seguida ni los de tu cartera: de esos avisan los suyos.
 - Se apaga en Ajustes › Notificaciones, o pausando la regla.
 
+### CU-44 — Saber si a ese precio se gana dinero
+
+- **Quién:** quien prepara la oferta. **Dónde:** la oportunidad, pestaña Precio ›
+  Coste y margen.
+- Escribe lo que cuesta ejecutar el contrato: líneas de cantidad por coste
+  unitario y los indirectos como porcentaje sobre las directas. Los perfiles que
+  pide el pliego se añaden con sus horas y su cita, siempre sin coste: la tarifa
+  máxima es un precio.
+- Ve el coste directo, los indirectos, el total, la baja a la que deja de ganar y
+  el margen en euros y en porcentaje de la oferta prevista, de los tres
+  escenarios del mercado y de las bajas del simulador. Sin líneas no hay margen:
+  se dice que falta el coste.
+- Todo va sin IVA. Si el presupuesto lleva IVA, no consta su base o falta, lo dice
+  y no lo compara.
+- Si alguien guarda a la vez, no se pisa nada sin avisar. Quien solo lee lo ve y
+  no lo edita, y no sale en la ficha en PDF, las exportaciones, los enlaces
+  compartidos ni los webhooks.
+
 ### CU-45 — Guardar una vez los documentos que se repiten en cada oferta
 
 - **Quién:** equipo de preventa. **Dónde:** Equipo › Organización, «Biblioteca de
@@ -621,6 +639,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   esos documentos y sus ficheros, y no toca los de una organización compartida.
 - Quien solo lee los ve y los descarga, pero no sube, corrige ni borra; otra
   organización no los alcanza ni por su identificador.
+
+### CU-46 — Preparar el DEUC y los anexos sin volver a teclear la empresa
+
+- **Quién:** quien administra la organización, una vez; después, quien prepara la
+  oferta. **Dónde:** Equipo › Organización, y el kit de presentación en el Resumen
+  de la oportunidad.
+- Guarda una vez el domicilio, el contacto, si es pyme y quién firma. El DNI de
+  quien firma no se guarda.
+- En el DEUC, la declaración responsable y la oferta económica del kit ve antes de
+  descargar qué va a faltar y dónde se arregla. Si el pliego trae su propio modelo,
+  lo dice y abre su página: ese modelo manda.
+- Descarga un Word editable con los datos de la empresa, su perfil de capacidad y
+  el precio guardado, con el IVA aparte. Lo que falta sale marcado; los motivos de
+  exclusión y las declaraciones salen sin contestar.
+- Quien no administra la organización no ve el NIF ni la razón social: le salen
+  marcados.
 
 ### CU-50 — Preguntar por tu trabajo desde tu propio asistente
 
@@ -684,9 +718,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
 | **CU-43** Enterarse con meses de lo que vence en tu segmento y de quién lo tiene | [test_escenario_renovaciones_segmento.py](../tests/test_escenario_renovaciones_segmento.py) | — | [renovaciones-view.test.tsx](../web/src/app/(dashboard)/mercado/_components/__tests__/renovaciones-view.test.tsx)<br>[page.test.tsx](../web/src/app/(dashboard)/mi-watchlist/__tests__/page.test.tsx) |
+| **CU-44** Saber si a ese precio se gana dinero | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py) | — | [test_unit_coste_oferta.py](../tests/test_unit_coste_oferta.py) |
 | **CU-45** Guardar una vez los documentos que se repiten en cada oferta | [test_escenario_biblioteca.py](../tests/test_escenario_biblioteca.py) (x6) | — | [biblioteca-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/biblioteca-card.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[kit-presentacion.test.tsx](../web/src/components/pursuits/__tests__/kit-presentacion.test.tsx) |
+| **CU-46** Preparar el DEUC y los anexos sin volver a teclear la empresa | [test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[datos-licitador-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/datos-licitador-card.test.tsx) |
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py) |
 
-**44 casos**, 44 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**46 casos**, 46 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->
