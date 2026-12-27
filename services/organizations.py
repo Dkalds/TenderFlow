@@ -170,6 +170,11 @@ def list_organizations(user_id: int) -> list[OrganizationSummary]:
     return [OrganizationSummary.model_validate(row) for row in filas]
 
 
+def es_miembro_activo(user_id: int, organization_id: int) -> bool:
+    """¿Tiene ahora mismo una membresía activa? Falso también si la organización ya no existe."""
+    return _repo.get_active_membership(organization_id, user_id) is not None
+
+
 def create_organization(user_id: int, name: str) -> OrganizationSummary:
     if _repo.contar_organizaciones_creadas(user_id) >= MAX_ORGANIZACIONES_CREADAS:
         raise OrganizationQuotaError(

@@ -46,6 +46,10 @@ ORG_INVITATION_SENT: Final = "org.invitation_sent"
 ORG_INVITATION_RESENT: Final = "org.invitation_resent"
 ORG_INVITATION_REVOKED: Final = "org.invitation_revoked"
 ORG_INVITATION_ACCEPTED: Final = "org.invitation_accepted"
+#: Un miembro conectó (o desconectó) su asistente a la organización por MCP: desde
+#: entonces los datos que lea salen hacia el proveedor de ese asistente.
+ORG_MCP_CLIENT_CONNECTED: Final = "org.mcp_client_connected"
+ORG_MCP_CLIENT_DISCONNECTED: Final = "org.mcp_client_disconnected"
 
 # ── auth.* — sesión, credenciales locales y segundo factor ─────────────────
 AUTH_LOGIN_SUCCESS: Final = "auth.login_success"
@@ -160,6 +164,8 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
             ORG_INVITATION_RESENT,
             ORG_INVITATION_REVOKED,
             ORG_INVITATION_ACCEPTED,
+            ORG_MCP_CLIENT_CONNECTED,
+            ORG_MCP_CLIENT_DISCONNECTED,
         }
     ),
     "auth": frozenset(

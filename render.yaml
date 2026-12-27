@@ -463,6 +463,9 @@ services:
       # alta del Blueprint): `MCP_REDIRECT_URIS_EXTRA`, redirect URIs exactos
       # que el registro dinámico admite además de los de Claude y el loopback
       # (p. ej. el de ChatGPT). Se pone desde el dashboard; ver el runbook.
+      # Tampoco `MCP_CLIENTES_ENABLED`: sin ella, `/equipo/mcp` no existe. Encenderla
+      # (aquí y en `tenderflow-api`, que además necesita `MCP_PUBLIC_URL`) exige
+      # aprobar docs/rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md.
 
   # ── Observabilidad (ADR-019) ────────────────────────────────────────────
   # El código expone /metrics desde siempre, pero hasta ahora nadie lo

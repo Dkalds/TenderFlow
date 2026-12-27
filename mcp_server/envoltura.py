@@ -31,6 +31,13 @@ y ``services/``; :func:`herramienta` les pone lo que exige el servidor:
    por el techo, con su pista; cualquier otra cosa
    se registra con traza en el log y sale como un mensaje genérico, sin ella.
 
+En el **perfil de cliente** (:mod:`mcp_server.perfiles`) cambian tres cosas: la
+tool corre bajo ``tenant_scope`` de la organización del token y con la credencial
+atada a ella; las cuotas son otras (:data:`LIMITES_CLIENTE`), por persona y
+organización y además por organización; y la auditoría lleva la organización y no
+guarda el texto libre que escribió el cliente (:data:`_ARGS_AUDITABLES_CLIENTE`),
+porque ``audit_log`` se lee con el SQL libre de administración.
+
 La salida va dos veces, como pide la especificación MCP: ``structuredContent``
 (el dict) y un bloque de texto con el mismo JSON compacto, para los clientes que
 solo leen ``content``.
@@ -56,22 +63,27 @@ from pydantic import TypeAdapter, ValidationError
 from db.connection import techo_de_sentencia
 from db.consulta_libre import MAX_CHARS_SQL, ErrorConsulta, JSONValue
 from mcp_server.auth.proveedor import auditar_oauth
+from mcp_server.perfiles import AccesoMcp, IdentidadCliente, Perfil, fijar_identidad
 from mcp_server.tools import ErrorHerramienta
 from mcp_server.tools.consulta import error_de_consulta
 from observability.logging import get_logger
 from observability.runtime_metrics import mcp_tool_calls_total, mcp_tool_duration_seconds
 from services.rate_limiting import get_rate_limiter
+from shared.tenant_context import limitar_a_organizacion, tenant_scope
 
 __all__ = [
     "ERROR_INTERNO",
     "ERROR_TIEMPO",
     "LIMITES",
+    "LIMITES_CLIENTE",
+    "LIMITE_ORGANIZACION",
     "MARCA_NO_CONFIABLE",
     "TECHO_SENTENCIA_MS",
     "SalidaFueraDeEsquema",
     "auditar_rechazo",
     "herramienta",
     "limitar_llamada",
+    "perfil_del_token",
     "resumir_validacion",
 ]
 
@@ -84,7 +96,41 @@ LIMITES: tuple[tuple[str, int, int, str], ...] = (
     ("min", 60, 60, "espera 60 s"),
     ("dia", 1_000, 86_400, "inténtalo mañana"),
 )
+#: Los mismos campos para un token de cliente, por persona **y** organización.
+LIMITES_CLIENTE: tuple[tuple[str, int, int, str], ...] = (
+    ("min", 30, 60, "espera 60 s"),
+    ("dia", 300, 86_400, "inténtalo mañana"),
+)
+#: ``(máximo, segundos, pista)`` de toda la organización junta. Se cuenta después
+#: que la de la persona: quien agota la suya no gasta la de sus compañeros.
+LIMITE_ORGANIZACION = (1_000, 86_400, "tu organización ha agotado las consultas de hoy")
+#: Argumentos de cliente que se auditan tal cual. Lo que no está aquí es texto libre
+#: (o una tool nueva): se guarda solo cuánto ocupaba.
+_ARGS_AUDITABLES_CLIENTE = frozenset(
+    {
+        "id_externo",
+        "oportunidad_id",
+        "estado",
+        "ccaa",
+        "tecnologia",
+        "importe_min",
+        "importe_max",
+        "desde",
+        "hasta",
+        "plazo",
+        "solo_mias",
+        "dias",
+        "meses",
+        "limite",
+        "desplazamiento",
+        # No es un argumento: el nombre de una tool que no existe, que pone el servidor.
+        "tool",
+    }
+)
+_MAX_FILTRO_AUDITADO = 300
 ERROR_INTERNO = "Error interno; revisa los logs del servidor"
+#: Un cliente no tiene logs que revisar.
+ERROR_INTERNO_CLIENTE = "TenderFlow no pudo responder. Inténtalo de nuevo en unos minutos."
 #: `statement_timeout` de las lecturas de las tools de dominio: el mismo que tiene el rol del SQL libre.
 TECHO_SENTENCIA_MS = 15_000
 ERROR_TIEMPO = (
@@ -103,7 +149,7 @@ SILENCIO_DENEGACIONES_S = 60
 
 #: Reloj de las marcas de denegación (inyectable en los tests).
 _reloj = time.monotonic
-#: ``(user_id, ventana)`` → hasta cuándo no se vuelve a auditar su denegación.
+#: ``(user_id, cuota)`` → hasta cuándo no se vuelve a auditar su denegación.
 _denegaciones_auditadas: dict[tuple[int, str], float] = {}
 
 
@@ -161,22 +207,49 @@ def _usuario_o_none() -> int | None:
         return None
 
 
+def perfil_del_token() -> Perfil | None:
+    """El perfil del token de la petición; ``None`` sin token (nadie lo tiene)."""
+    acceso = get_access_token()
+    if acceso is None:
+        return None
+    return acceso.concesion.perfil if isinstance(acceso, AccesoMcp) else "admin"
+
+
+def _identidad_cliente() -> IdentidadCliente | None:
+    """Persona y organización si el token es de cliente; ``None`` si no lo es."""
+    acceso = get_access_token()
+    if not isinstance(acceso, AccesoMcp) or acceso.concesion.organization_id is None:
+        return None
+    return IdentidadCliente(_usuario(), acceso.concesion.organization_id)
+
+
+def _cuotas(user_id: int) -> list[tuple[str, int, int, str]]:
+    """``(clave, máximo, segundos, pista)`` que gastan las llamadas de este token, en orden."""
+    cliente = _identidad_cliente()
+    if cliente is None:
+        return [(f"mcp:{v}:{user_id}", maximo, s, pista) for v, maximo, s, pista in LIMITES]
+    org = cliente.organization_id
+    return [
+        *((f"mcp:cliente:{v}:{org}:{user_id}", m, s, pista) for v, m, s, pista in LIMITES_CLIENTE),
+        (f"mcp:organizacion:dia:{org}", *LIMITE_ORGANIZACION),
+    ]
+
+
 async def _limitar(user_id: int) -> tuple[str, ErrorHerramienta] | None:
-    """La primera ventana que se supera y su error, o ``None`` si la llamada cabe."""
+    """La primera cuota que se supera y su error, o ``None`` si la llamada cabe."""
     limiter = get_rate_limiter()
-    for ventana, maximo, segundos, pista in LIMITES:
-        clave = f"mcp:{ventana}:{user_id}"
+    for clave, maximo, segundos, pista in _cuotas(user_id):
         # `check` hace E/S (Redis o Postgres): al threadpool, como el resto.
         permitido = await anyio.to_thread.run_sync(
             functools.partial(limiter.check, clave, max_calls=maximo, window_seconds=segundos)
         )
         if not permitido:
-            return ventana, ErrorHerramienta("Límite de uso alcanzado", pista)
+            return clave, ErrorHerramienta("Límite de uso alcanzado", pista)
     return None
 
 
-def _auditar_denegacion(user_id: int, ventana: str) -> bool:
-    """¿Se audita esta denegación? Una por usuario y ventana cada :data:`SILENCIO_DENEGACIONES_S`.
+def _auditar_denegacion(user_id: int, cuota: str) -> bool:
+    """¿Se audita esta denegación? Una por usuario y cuota cada :data:`SILENCIO_DENEGACIONES_S`.
 
     Marca en memoria del proceso: un cliente que reintenta en bucle contra el
     límite escribiría una fila de ``audit_log`` por intento.
@@ -185,9 +258,9 @@ def _auditar_denegacion(user_id: int, ventana: str) -> bool:
     for marca, hasta in list(_denegaciones_auditadas.items()):
         if hasta <= ahora:
             del _denegaciones_auditadas[marca]
-    if (user_id, ventana) in _denegaciones_auditadas:
+    if (user_id, cuota) in _denegaciones_auditadas:
         return False
-    _denegaciones_auditadas[(user_id, ventana)] = ahora + SILENCIO_DENEGACIONES_S
+    _denegaciones_auditadas[(user_id, cuota)] = ahora + SILENCIO_DENEGACIONES_S
     return True
 
 
@@ -208,13 +281,13 @@ async def limitar_llamada(nombre: str, argumentos: Mapping[str, object]) -> None
     denegada = await _limitar(user_id)
     if denegada is None:
         return
-    ventana, exc = denegada
+    cuota, exc = denegada
     error = _texto_herramienta(exc)
     mcp_tool_calls_total.labels(tool=nombre, outcome="rate_limited").inc()
-    if _auditar_denegacion(user_id, ventana):
+    if _auditar_denegacion(user_id, cuota):
         await _auditar(nombre, user_id, argumentos, None, 0, error)
     else:
-        log.debug("mcp_tool_limite", tool=nombre, user_id=user_id, ventana=ventana)
+        log.debug("mcp_tool_limite", tool=nombre, user_id=user_id, cuota=cuota)
     raise ToolError(error)
 
 
@@ -283,6 +356,18 @@ def _construir_detalle_auditoria(
     return detalle
 
 
+def _sin_texto_libre(argumentos: Mapping[str, object]) -> dict[str, object]:
+    """Los argumentos de un cliente, con lo que no es un filtro conocido reducido a su tamaño."""
+    limpios: dict[str, object] = {}
+    for clave, valor in argumentos.items():
+        # El tope: un `estado` de mil caracteres no es un filtro, y el esquema lo rechaza.
+        if clave in _ARGS_AUDITABLES_CLIENTE and len(str(valor)) <= _MAX_FILTRO_AUDITADO:
+            limpios[clave] = valor
+        else:
+            limpios[_recortar(clave, 60)] = f"[{len(str(valor))} caracteres]"
+    return limpios
+
+
 def _auditar_sync(
     nombre: str,
     user_id: int | None,
@@ -291,8 +376,13 @@ def _auditar_sync(
     duracion_ms: int,
     error: str | None,
 ) -> None:
+    acceso = get_access_token()
+    concesion: dict[str, object] = {}
+    if isinstance(acceso, AccesoMcp) and acceso.concesion.perfil == "cliente":
+        argumentos = _sin_texto_libre(argumentos)
+        concesion = {**acceso.concesion.como_auditoria(), "client_id": acceso.client_id}
     detalle = _construir_detalle_auditoria(argumentos, n_filas, duracion_ms, error)
-    auditar_oauth(f"mcp.{nombre}", user_id, detalle)
+    auditar_oauth(f"mcp.{nombre}", user_id, {**detalle, **concesion})
 
 
 async def _auditar(
@@ -336,12 +426,42 @@ async def auditar_rechazo(nombre: str, argumentos: Mapping[str, object], error: 
     await _auditar(nombre, _usuario_o_none(), argumentos, None, 0, error)
 
 
+def _comprobar_perfil(perfil: Perfil) -> IdentidadCliente | None:
+    """El token tiene que ser del perfil de la tool; devuelve la identidad si es de cliente.
+
+    El servidor ya lo comprueba al entrar (``_ServidorTenderFlow``): esto lo repite
+    pegado a la ejecución, para que ningún camino llegue a la tool sin pasarlo.
+    """
+    if perfil_del_token() != perfil:
+        raise ErrorHerramienta("Este token no da acceso a esta herramienta.")
+    return _identidad_cliente()
+
+
+def _en_organizacion(
+    fn: Callable[P, Mapping[str, JSONValue]], cliente: IdentidadCliente
+) -> Callable[P, Mapping[str, JSONValue]]:
+    """``fn`` dentro de la organización del token. Corre en el hilo de la tool.
+
+    El hilo recibe una copia del contexto (``anyio.to_thread``), así que lo que se
+    fija aquí muere con la llamada.
+    """
+
+    def acotada(*args: P.args, **kwargs: P.kwargs) -> Mapping[str, JSONValue]:
+        limitar_a_organizacion(cliente.organization_id)
+        fijar_identidad(cliente)
+        with tenant_scope(cliente.organization_id):
+            return fn(*args, **kwargs)
+
+    return acotada
+
+
 def herramienta(
     nombre: str,
     fn: Callable[P, Mapping[str, JSONValue]],
     salida: type[object] | None = None,
     *,
     texto_de_terceros: bool = False,
+    perfil: Perfil = "admin",
 ) -> Callable[P, Awaitable[CallToolResult]]:
     """Envuelve la tool ``fn`` (síncrona) para registrarla en el servidor como ``nombre``.
 
@@ -368,8 +488,12 @@ def herramienta(
         try:
             argumentos = dict(firma.bind(*args, **kwargs).arguments)
             user_id = _usuario()
+            cliente = _comprobar_perfil(perfil)
+            ejecutar = fn if cliente is None else _en_organizacion(fn, cliente)
             with techo_de_sentencia(TECHO_SENTENCIA_MS):
-                resultado = await anyio.to_thread.run_sync(functools.partial(fn, *args, **kwargs))
+                resultado = await anyio.to_thread.run_sync(
+                    functools.partial(ejecutar, *args, **kwargs)
+                )
             respuesta, n_filas = await anyio.to_thread.run_sync(
                 functools.partial(
                     _preparar_respuesta,
@@ -399,7 +523,7 @@ def herramienta(
             log.exception("mcp_tool_error_interno", tool=nombre, user_id=user_id)
             error = f"interno: {type(exc).__name__}"
             outcome = "internal_error"
-            raise ToolError(ERROR_INTERNO) from None
+            raise ToolError(ERROR_INTERNO if perfil == "admin" else ERROR_INTERNO_CLIENTE) from None
         finally:
             duracion_s = time.perf_counter() - inicio
             duracion_ms = int(duracion_s * 1000)
