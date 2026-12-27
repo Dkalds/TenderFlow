@@ -278,13 +278,19 @@ describe("AsistentePanel", { timeout: 30_000 }, () => {
       ...defaultChatState,
       messages: [
         { role: "user", content: "estado" },
-        { role: "assistant", content: "La licitación ABC-123-XYZ-001 fue adjudicada." },
+        {
+          role: "assistant",
+          content: "La licitación placsp:L01:2025/031 se adjudicó el 2026-05-14.",
+          askMeta: { contexto: "general", ids_contexto: ["placsp:L01:2025/031"] },
+        },
       ],
     };
     render(<AsistentePanel />);
 
-    const link = await screen.findByRole("link", { name: "ABC-123-XYZ-001" }, ESPERA_HILO);
-    expect(link).toHaveAttribute("href", "/detalle?lic=ABC-123-XYZ-001");
+    const link = await screen.findByRole("link", { name: "placsp:L01:2025/031" }, ESPERA_HILO);
+    expect(link).toHaveAttribute("href", "/detalle?lic=placsp%3AL01%3A2025%2F031");
+    // La fecha no es un expediente.
+    expect(screen.queryByRole("link", { name: "2026-05-14" })).not.toBeInTheDocument();
   });
 
   it("enseña el cursor mientras se emite", async () => {

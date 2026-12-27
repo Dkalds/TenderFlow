@@ -787,7 +787,13 @@ async def _preparar_contexto_y_eventos_ask(
     # cargarse: sin este evento el fallback al corpus era silencioso y la UI
     # del detalle presentaba como "sobre este expediente" una respuesta que no
     # lo era.
-    ask_meta: _EventoSse = {"contexto": mode, "id_externo": request.id_externo}
+    ask_meta: _EventoSse = {
+        "contexto": mode,
+        "id_externo": request.id_externo,
+        # Lo que el modelo puede citar, con pliego o sin él: la UI enlaza solo
+        # estos ids. `fuentes_documentos` no sirve, trae solo los que lo tienen.
+        "ids_contexto": [d["id_externo"] for d in docs if d.get("id_externo")],
+    }
     if declarados:
         # F2.8: qué expedientes entraron de verdad, con cuánto pliego cada uno
         # y si su parte del contexto se recortó. Sin esto, una comparación en
