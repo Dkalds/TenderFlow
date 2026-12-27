@@ -18,7 +18,7 @@ def test_el_aviso_nombra_adjudicatario_e_importe() -> None:
     )
     assert title == "Adjudicación publicada: Migración a S/4HANA del área económica"
     assert "Consultora Uno, Consultora Dos" in body
-    assert "1.234.567 EUR" in body
+    assert "por 1.234.567 €" in body
     assert "Cierra la oportunidad" in body
 
 
@@ -26,7 +26,8 @@ def test_el_aviso_no_inventa_adjudicatario_ni_importe() -> None:
     title, body = build_notification({"licitacion_id": "LIC-2", "titulo": None})
     assert title == "Adjudicación publicada: LIC-2"
     assert "adjudicatario no publicado" in body
-    assert "EUR" not in body
+    assert "€" not in body
+    assert " por " not in body
 
 
 def test_va_al_responsable_si_lo_hay() -> None:

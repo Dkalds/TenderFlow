@@ -131,6 +131,90 @@ def test_un_fallo_leyendo_los_nifs_no_tumba_la_ficha() -> None:
     assert detectada.importe_total == 100_000.0
 
 
+# ── Con varios lotes, solo cuenta el que se persigue ────────────────────────
+
+
+def _fila_adjudicada(
+    nif: str, importe: float, lote: str | None, nombre: str = "Adjudicataria SL"
+) -> dict[str, Any]:
+    return {
+        "nombre": nombre,
+        "nif": nif,
+        "importe_adjudicado": importe,
+        "fecha_adjudicacion": "2026-08-20T00:00:00",
+        "n_ofertas_recibidas": 3,
+        "lote_id": None if lote is None else 100 + int(lote),
+        "lote_numero": lote,
+    }
+
+
+#: Lote 1 perdido por 90.000 y lote 2 ganado por 490.000.
+_DOS_LOTES = [
+    _fila_adjudicada(_NIF_AJENO, 90_000.0, "1"),
+    _fila_adjudicada(_NIF_PROPIO, 490_000.0, "2"),
+]
+
+
+def _detectar(filas: list[dict[str, Any]], **pursuit: Any) -> Any:
+    with (
+        patch.object(mod._adj_repo, "list_for_licitacion", return_value=filas),
+        patch.object(mod._lic_repo, "get_by_id", return_value={"estado": "ADJ"}),
+        patch.object(mod, "_puntuaciones", return_value=None),
+        _identidad_declarada(nifs=[_NIF_PROPIO]),
+    ):
+        return mod._adjudicacion_detectada(_fila(**pursuit), organization_id=_ORGANIZACION)
+
+
+@pytest.mark.parametrize(
+    ("lote", "resultado", "importe"), [("1", "lost", 90_000.0), ("2", "won", 490_000.0)]
+)
+def test_el_cierre_de_un_lote_no_lo_decide_otro(lote: str, resultado: str, importe: float) -> None:
+    detectada = _detectar(_DOS_LOTES, lote_numero=lote)
+
+    assert detectada.resultado_sugerido == resultado
+    assert detectada.importe_total == importe
+    assert len(detectada.adjudicatarios) == 1
+
+
+@pytest.mark.parametrize("ajena", ["2", None])
+def test_un_lote_sin_adjudicacion_propia_no_propone_cierre(ajena: str | None) -> None:
+    """Ni la de otro lote ni la que no dice de cuál es: la regla de la agenda."""
+    filas = [_fila_adjudicada(_NIF_PROPIO, 490_000.0, ajena)]
+
+    assert _detectar(filas, lote_numero="1") is None
+
+
+def test_el_expediente_entero_propone_el_importe_de_lo_que_ganamos() -> None:
+    """Sin lote perseguido, el lote que ganó otro no es importe nuestro."""
+    detectada = _detectar(_DOS_LOTES)
+
+    assert detectada.resultado_sugerido == "won"
+    assert detectada.importe_total == 580_000.0
+    assert detectada.importe_sugerido == 490_000.0
+
+
+def test_sin_reconocernos_entre_varias_adjudicaciones_no_se_propone_importe() -> None:
+    filas = [_fila_adjudicada(_NIF_AJENO, 90_000.0, "1"), _fila_adjudicada("", 490_000.0, "2")]
+
+    assert _detectar(filas).importe_sugerido is None
+    # Con una sola adjudicación no hay duda de cuál sería la nuestra.
+    assert _detectar(filas[:1]).importe_sugerido == 90_000.0
+
+
+@pytest.mark.parametrize("lote", [None, "2"])
+def test_una_ute_no_suma_su_importe_una_vez_por_miembro(lote: str | None) -> None:
+    """La fuente repite el importe íntegro en la fila de cada miembro."""
+    ute = [
+        _fila_adjudicada(_NIF_PROPIO, 490_000.0, lote, "Nosotros SL"),
+        _fila_adjudicada(_NIF_AJENO, 490_000.0, lote, "Socia SA"),
+    ]
+    detectada = _detectar(ute, lote_numero=lote)
+
+    assert detectada.importe_total == 490_000.0
+    assert detectada.importe_sugerido == 490_000.0
+    assert [a.nombre for a in detectada.adjudicatarios] == ["Nosotros SL", "Socia SA"]
+
+
 def test_el_detalle_pasa_la_organizacion_ya_resuelta() -> None:
     """El cableado real: `_detalle` conoce el ámbito validado, la fila no.
 

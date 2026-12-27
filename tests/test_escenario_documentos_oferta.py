@@ -10,7 +10,6 @@ from typing import Any
 
 from scraper._document_extractors import _extract_docx_paginas
 from services.docx_minimo import CONTENT_TYPE_DOCX
-from shared.dto import OrganizationSettings
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 from tests.test_rls_tenant_scope_integration import rol_runtime  # noqa: F401 -- fixture
 
@@ -96,11 +95,7 @@ def _oportunidad(sesion: Sesion, licitacion_id: str, organization_id: int) -> di
 
 
 def _ajustar(sesion: Sesion, organization_id: int, **cambios: Any) -> Any:
-    actuales = sesion.get(f"/organizations/{organization_id}/settings").json()
-    # Como un cliente que no conoce los datos del licitador: no los manda.
-    conocidas = OrganizationSettings.model_fields.keys() - {"datos_licitador"}
-    cuerpo = {k: v for k, v in actuales.items() if k in conocidas}
-    return sesion.put(f"/organizations/{organization_id}/settings", json={**cuerpo, **cambios})
+    return sesion.put(f"/organizations/{organization_id}/settings", json=cambios)
 
 
 def _word(sesion: Sesion, pid: int, plantilla: str, **params: Any) -> str:

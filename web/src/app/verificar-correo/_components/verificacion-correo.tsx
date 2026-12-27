@@ -1,29 +1,30 @@
 "use client";
 
 /**
- * Activa la cuenta con el enlace del correo y entra.
+ * Activa la cuenta con el enlace del correo: se elige la contraseña y se entra.
  *
  * Al montar lee el token del fragmento (`#token=…`, que no viaja al servidor
- * ni a los logs de acceso), lo quita de la URL y lo canjea en
- * `POST /auth/verify-email`. Con 200 la API ya dejó la cookie de sesión, y se
- * entra con navegación dura en `/resumen`, como al final del login: el
+ * ni a los logs de acceso), lo quita de la URL y enseña el formulario. El token
+ * se canjea al enviarlo, junto con la contraseña, en `POST /auth/verify-email`:
+ * la que se escribió en el alta no vale, porque cualquiera pudo darse de alta
+ * con el correo de otro. Con 200 la API ya dejó la cookie de sesión, y se entra
+ * con navegación dura en `/resumen`, como al final del login: el
  * `SessionProvider` tiene que arrancar con la sesión nueva.
  *
- * El token es de **un solo uso**: una segunda llamada con el mismo respondería
- * 400 y pisaría el éxito de la primera con «el enlace ha caducado». El doble
- * montaje de `StrictMode` en desarrollo hace exactamente eso, así que una ref
- * recuerda qué token se canjeó ya y no se repite. Solo un «Reintentar»
- * explícito vuelve a mandarlo, y solo tras un fallo que no lo gasta (la cuota
- * de intentos o la red).
+ * El token es de **un solo uso**, pero solo lo gasta el éxito: tras una
+ * contraseña rechazada, la cuota de intentos o un fallo de red, el formulario
+ * sigue ahí con lo escrito y el mismo token.
  *
- * Misma carcasa (`Puerta`), aviso de error y forma de quitar el fragmento que
- * `/restablecer-contrasena`, que es el otro destino de un enlace del correo.
+ * Misma carcasa (`Puerta`), campos, aviso de error y forma de quitar el
+ * fragmento que `/restablecer-contrasena`, que es el otro destino de un enlace
+ * del correo.
  */
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Puerta } from "@/app/(publico)/_components/puerta";
+import { CamposContrasenaNueva, NO_COINCIDEN } from "@/app/login/_components/campos-contrasena-nueva";
 import { Aviso } from "@/components/console/aviso";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
@@ -44,13 +45,12 @@ const DESTINO = "/resumen";
 const OTRO_ENLACE = "/login?modo=registro";
 
 type Estado =
-  | { fase: "activando" }
+  | { fase: "leyendo" }
+  | { fase: "formulario"; token: string }
   | { fase: "activada" }
   | { fase: "sin_token" }
   | { fase: "caducado" }
-  | { fase: "sin_acceso" }
-  /** `token`: el que se reintenta; un fallo no lo gasta. */
-  | { fase: "fallo"; texto: string; token?: string };
+  | { fase: "sin_acceso" };
 
 /** Navegación dura: el `SessionProvider` tiene que arrancar con la cookie nueva. */
 function navegarDuro(ruta: string) {
@@ -73,71 +73,92 @@ function tokenDelFragmento(): string | null {
   return new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token");
 }
 
-/** Lo que dice la API del canje, traducido a la pantalla que toca. */
-async function canjear(enviar: () => Promise<unknown>): Promise<Estado> {
-  try {
-    await enviar();
-    return { fase: "activada" };
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 400) return { fase: "caducado" };
-    if (err instanceof ApiError && err.status === 403 && err.message === SIN_ACCESO) return { fase: "sin_acceso" };
-    // 429 (cuota de intentos), red o 5xx: el enlace sigue valiendo.
-    return { fase: "fallo", texto: getErrorMessage(err, "accion") };
-  }
-}
-
 export function VerificacionCorreo({ irA = navegarDuro }: { irA?: (ruta: string) => void }) {
-  const [estado, setEstado] = useState<Estado>({ fase: "activando" });
-  // El token que ya se mandó a la API. Guarda contra el doble montaje y contra
-  // un `hashchange` con el mismo enlace.
-  const canjeado = useRef<string | null>(null);
+  const [estado, setEstado] = useState<Estado>({ fase: "leyendo" });
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const campo = useRef<HTMLInputElement>(null);
   const verificar = useVerificarCorreo();
 
-  async function activar(token: string) {
-    setEstado({ fase: "activando" });
-    const resultado = await canjear(() => verificar.mutateAsync(token));
-    setEstado(resultado.fase === "fallo" ? { ...resultado, token } : resultado);
-    if (resultado.fase === "activada") {
-      // Sesión nueva: la organización por defecto que recordaba este navegador
-      // puede ser de otra persona (ver `olvidarOrganizacionPorDefecto`).
-      olvidarOrganizacionPorDefecto();
-      // Primera entrada de una cuenta del alta cerrada. Va antes de la
-      // navegación dura y puede perderse si la analítica no había arrancado;
-      // se acepta, como en el login.
-      registrarEvento("sesion_iniciada", { metodo: "registro" });
-      irA(DESTINO);
-    }
-  }
-
-  // Evento y no dependencia: el efecto se monta una vez y lee siempre el
-  // `activar` (y el `irA`) del último render.
-  const leerFragmento = useEffectEvent(() => {
-    const recibido = tokenDelFragmento();
-    if (recibido) {
-      quitarFragmento();
-      if (canjeado.current !== recibido) {
-        canjeado.current = recibido;
-        void activar(recibido);
-      }
-    } else if (canjeado.current === null) {
-      setEstado({ fase: "sin_token" });
-    }
-  });
-
   useEffect(() => {
+    function leerFragmento() {
+      const token = tokenDelFragmento();
+      if (token) {
+        setEstado({ fase: "formulario", token });
+        setError(null);
+        quitarFragmento();
+      } else {
+        // Un fragmento sin token no borra el que ya se leyó.
+        setEstado((previo) => (previo.fase === "leyendo" ? { fase: "sin_token" } : previo));
+      }
+    }
     leerFragmento();
     // Pegar el enlace en esta misma pestaña solo cambia el fragmento.
-    const alCambiar = () => leerFragmento();
-    window.addEventListener("hashchange", alCambiar);
-    return () => window.removeEventListener("hashchange", alCambiar);
+    window.addEventListener("hashchange", leerFragmento);
+    return () => window.removeEventListener("hashchange", leerFragmento);
   }, []);
 
+  /** El fallo es de la contraseña: se dice y se vuelve al campo a corregirla. */
+  function corregir(texto: string) {
+    setError(texto);
+    campo.current?.focus();
+  }
+
+  async function activar(event: FormEvent, token: string) {
+    event.preventDefault();
+    setError(null);
+    if (password !== confirmation) return corregir(NO_COINCIDEN);
+    try {
+      await verificar.mutateAsync({ token, password });
+    } catch (err) {
+      const deLaApi = err instanceof ApiError ? err : null;
+      if (deLaApi?.status === 400) return setEstado({ fase: "caducado" });
+      if (deLaApi?.status === 403 && deLaApi.message === SIN_ACCESO) return setEstado({ fase: "sin_acceso" });
+      const texto = getErrorMessage(err, "accion");
+      // 422: fuera de la política. Lo demás (cuota, red, 5xx) no es de lo escrito.
+      return deLaApi?.status === 422 ? corregir(texto) : setError(texto);
+    }
+    setEstado({ fase: "activada" });
+    // Sesión nueva: la organización por defecto que recordaba este navegador
+    // puede ser de otra persona (ver `olvidarOrganizacionPorDefecto`).
+    olvidarOrganizacionPorDefecto();
+    // Primera entrada de una cuenta del alta cerrada. Va antes de la
+    // navegación dura y puede perderse si la analítica no había arrancado;
+    // se acepta, como en el login.
+    registrarEvento("sesion_iniciada", { metodo: "registro" });
+    irA(DESTINO);
+  }
+
   let panel: React.ReactNode;
-  if (estado.fase === "activando") {
+  if (estado.fase === "leyendo") {
     panel = (
       <p role="status" className="text-muted-foreground text-sm">
-        Activando tu cuenta…
+        Leyendo el enlace…
       </p>
+    );
+  } else if (estado.fase === "formulario") {
+    const { token } = estado;
+    panel = (
+      <form onSubmit={(event) => void activar(event, token)} className="space-y-4">
+        {error && (
+          <div id="verificar-error" className="animate-in fade-in-0 slide-in-from-bottom-2">
+            <Aviso tone="danger">{error}</Aviso>
+          </div>
+        )}
+        <CamposContrasenaNueva
+          ref={campo}
+          etiqueta="Contraseña"
+          password={password}
+          onPassword={setPassword}
+          confirmation={confirmation}
+          onConfirmation={setConfirmation}
+          errorId={error ? "verificar-error" : undefined}
+        />
+        <Button type="submit" className="w-full" disabled={verificar.isPending}>
+          {verificar.isPending ? "Activando…" : "Activar mi cuenta"}
+        </Button>
+      </form>
     );
   } else if (estado.fase === "activada") {
     panel = (
@@ -171,7 +192,7 @@ export function VerificacionCorreo({ irA = navegarDuro }: { irA?: (ruta: string)
         </Button>
       </div>
     );
-  } else if (estado.fase === "sin_token") {
+  } else {
     panel = (
       <div className="space-y-4">
         <Aviso tone="warning" title="Falta el código del enlace">
@@ -183,27 +204,21 @@ export function VerificacionCorreo({ irA = navegarDuro }: { irA?: (ruta: string)
         </Button>
       </div>
     );
-  } else {
-    const { token } = estado;
-    panel = (
-      <div className="space-y-4">
-        <Aviso tone="danger" title="No se pudo activar la cuenta">
-          {estado.texto}
-        </Aviso>
-        {token && (
-          <Button type="button" className="w-full" onClick={() => void activar(token)}>
-            Reintentar
-          </Button>
-        )}
-      </div>
-    );
   }
 
   // La salida al login, salvo donde el panel ya la lleva o ya se está entrando.
-  const conSalida = estado.fase === "sin_token" || estado.fase === "sin_acceso" || estado.fase === "fallo";
+  const conSalida = estado.fase === "formulario" || estado.fase === "sin_token" || estado.fase === "sin_acceso";
 
   return (
-    <Puerta titulo="Activa tu cuenta" lede="Con el enlace que te enviamos al correo." panel={panel}>
+    <Puerta
+      titulo="Activa tu cuenta"
+      lede={
+        estado.fase === "formulario"
+          ? "Elige tu contraseña y entra. Te la pedimos aquí porque solo quien recibe el correo puede elegirla; puede ser la misma que escribiste al darte de alta."
+          : "Con el enlace que te enviamos al correo."
+      }
+      panel={panel}
+    >
       {conSalida && (
         <Link
           href="/login"

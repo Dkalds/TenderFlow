@@ -140,7 +140,7 @@ def test_healthcheck_avisa_de_errores_capturados_repetidos(tmp_db):
             )
         c.execute(
             "INSERT INTO ops_events (ts, event_type, value) VALUES (%s, %s, 1)",
-            (hace_una_hora, "error_capturado:pipeline_runs:analytics_export"),
+            (hace_una_hora, "error_capturado:pipeline_runs:competitor_alerts"),
         )
 
     result = run_check(freshness_hours=9999, dlq_threshold=9999)

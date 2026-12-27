@@ -118,7 +118,7 @@ describe("FichaDatos — oferta y responsable en su celda", { timeout: 30_000 },
     expect(screen.getByRole("alert")).toHaveTextContent(/Escribe un importe en euros/);
     expect(h.mutate).not.toHaveBeenCalled();
 
-    fireEvent.change(campo, { target: { value: "170000" } });
+    fireEvent.change(campo, { target: { value: "170.000" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(h.mutate).toHaveBeenCalledWith(
       { offer_price_eur: 170000, expected_version: 4 },

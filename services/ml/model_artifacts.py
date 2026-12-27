@@ -89,7 +89,7 @@ def artifact_cache_dir() -> Path:
     503 de forma permanente.
 
     Se prefiere ``settings.DATA_DIR/models`` —la variable que el proyecto ya usa
-    para todo lo que escribe (``DOWNLOADS_DIR``, backups, parquet) y que en
+    para todo lo que escribe (``DOWNLOADS_DIR``, backups) y que en
     despliegues gestionados ya apunta sola a un temp escribible— y se cae a
     ``tempfile.gettempdir()`` si ese directorio no se puede crear. No se inventa
     una variable de entorno nueva: la que hace este trabajo ya existe.

@@ -124,6 +124,8 @@ def _cruce(**campos: Any) -> dict[str, Any]:
         "licitacion_id": "EXP-1",
         "titulo": "Servicios SAP",
         "importe": 100_000.0,
+        "presupuesto": 100_000.0,
+        "presupuesto_adjudicado": 100_000.0,
         "offer_price_eur": 85_000.0,
         "importe_adjudicado": 80_000.0,
         "outcome": "lost",
@@ -172,13 +174,16 @@ class TestBajasDeLaBatalla:
         resultado = construir_batallas("rival", [_cruce(offer_price_eur=None)])
         assert resultado.n == 1
         assert resultado.batallas[0].nuestra_baja is None
+        assert resultado.batallas[0].precio_registrado is False
 
-    def test_sin_importe_no_hay_baja(self) -> None:
-        batalla = construir_batallas("rival", [_cruce(importe=None)]).batallas[0]
+    def test_sin_presupuesto_no_hay_baja(self) -> None:
+        """El importe a secas no sirve: puede llevar IVA (ADR-032)."""
+        batalla = construir_batallas("rival", [_cruce(presupuesto=None)]).batallas[0]
         assert batalla.nuestra_baja is None
+        assert batalla.precio_registrado is True
 
-    def test_importe_cero_no_divide(self) -> None:
-        batalla = construir_batallas("rival", [_cruce(importe=0)]).batallas[0]
+    def test_presupuesto_cero_no_divide(self) -> None:
+        batalla = construir_batallas("rival", [_cruce(presupuesto=0)]).batallas[0]
         assert batalla.nuestra_baja is None
 
 

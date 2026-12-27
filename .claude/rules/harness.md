@@ -39,6 +39,12 @@ paths:
   una edición que nadie podría desbloquear.
 - `sqlalchemy`, `pydantic` y `supabase` son de consulta: llevan
   `disable-model-invocation: true`, así que se lee su `SKILL.md` con Read.
+- **Excepción al lock: el plugin `ponytail`**, declarado en `.claude/settings.json`.
+  Trae hooks propios, así que va fijado a un commit completo (`ref`): antes de
+  subirlo se leen los hooks de la versión nueva. Las sesiones cloud no leen los
+  marketplaces del repo: ahí lo instala el script de arranque del entorno, con el
+  mismo commit, y se cambian los dos a la vez. `PONYTAIL_DEFAULT_MODE` lo deja en
+  lite. El skill `ponytail` del lock se queda: sirve donde el plugin no cargue.
 - `trust` en el lock lo asigna `scripts/classify_skill_trust.py`. Tras cambiar los
   skills: `make skills-inventory`.
 

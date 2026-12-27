@@ -15,8 +15,7 @@ from observability.errores import ContadorDeErrores
 from observability.runtime_metrics import pipeline_runs_errores_total
 
 #: ``pipeline_runs_errores_total{paso}``: los sub-pasos best-effort del cierre
-#: (avisos, export analítico, alertas de la propia pasada) que fallan sin poner
-#: el paso en rojo. Los pasos canónicos que fallan ya van a ``STEP_ERROR`` y
+#: (avisos, alertas de la propia pasada) que fallan sin poner el paso en rojo. Los pasos canónicos que fallan ya van a ``STEP_ERROR`` y
 #: avisan por correo; esto es lo que quedaba por debajo de ese radar.
 _contar_error = ContadorDeErrores("pipeline_runs", pipeline_runs_errores_total)
 
@@ -34,7 +33,6 @@ CANONICAL_STEPS: list[str] = [
     "llm_tech_labeling",
     "llm_consenso",
     "tecnologias_auto",
-    "analytics_export",
     "reportes_dato",
     "empresas_dudosas_resolve",
     "organos_resolve",
@@ -99,7 +97,6 @@ STEP_TIER: dict[str, StepTier] = {
     # advisory: añade y retira términos del diccionario una vez por semana. Si
     # falla, el diccionario sigue como estaba.
     "tecnologias_auto": "advisory",
-    "analytics_export": "bloqueante",
     # advisory: un reporte que no se contraste hoy sigue abierto y se reintenta
     # mañana. Va antes de resolver órganos y de los precomputes porque puede
     # corregir la fila.

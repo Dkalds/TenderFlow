@@ -2146,7 +2146,7 @@ Resueltos por los streams de [docs/plans/2026-08-plan-saneamiento.md](plans/2026
 - **Acceptance criteria:**
   - Con Postgres activo, `get_connection()` usa el scanner `postgres_scanner` de DuckDB (`ATTACH ... (TYPE POSTGRES, READ_ONLY)`) contra `DATABASE_URL` en vez de asumir SQLite.
   - Test de regresión que mockee `is_postgres_backend() = True` y verifique que no se llama a `_sqlite_path()`.
-- **Files de partida:** [db/analytics.py](../../db/analytics.py)
+- **Files de partida:** `db/analytics.py` (retirado el 2026-12-27)
 - **Riesgo:** medio — toca el único camino de exports OLAP a Parquet; sin test contra Postgres real (`postgres_scanner` no se ejercita en la suite hoy) el cambio va a ciegas hasta que exista cobertura.
 - **Cerrado:** 2026-08-07, commit `cb7e1c7`.
 

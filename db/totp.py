@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import os
 import secrets
+import time
 from typing import Any
 
 from argon2 import PasswordHasher
@@ -33,8 +37,6 @@ def generate_totp_secret() -> str:
         return str(pyotp.random_base32())
     except ImportError:
         # Fallback: generate 20 random bytes encoded as base32
-        import base64
-
         raw = os.urandom(20)
         return base64.b32encode(raw).decode().rstrip("=")
 
@@ -61,43 +63,49 @@ def get_totp_uri(secret: str, email: str, issuer: str = "TenderFlow") -> str:
         )
 
 
-def verify_totp(secret: str, code: str) -> bool:
-    """Verifica un código TOTP (ventana de ±1 período = 90s tolerancia)."""
-    if not secret or not code:
-        return False
+def _matching_counter(secret: str, code: str) -> int | None:
+    """Período (RFC 6238, 30 s) del código, o ``None`` si no casa en ±1 período.
+
+    Sin ``pyotp`` aunque esté instalado: su ``verify`` dice si casa, no cuál.
+    """
+    # isascii: «١٢٣٤٥٦» también es isdecimal y haría lanzar a compare_digest.
+    if not secret or len(code) != 6 or not (code.isascii() and code.isdecimal()):
+        return None
     try:
-        import pyotp
+        key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8), casefold=True)
+    except Exception:
+        # Un secreto TOTP corrupto en BD se presenta como "código
+        # incorrecto": el usuario reintenta para siempre sin que nadie vea
+        # que su segundo factor está roto, no mal escrito.
+        get_logger(__name__).warning("totp_secret_undecodable", exc_info=True)
+        return None
+    counter = int(time.time() // 30)
+    for candidate in (counter + 1, counter, counter - 1):
+        digest = hmac.new(key, candidate.to_bytes(8, "big"), hashlib.sha1).digest()
+        offset = digest[-1] & 0x0F
+        value = int.from_bytes(digest[offset : offset + 4], "big") & 0x7FFF_FFFF
+        if hmac.compare_digest(f"{value % 1_000_000:06d}", code):
+            return candidate
+    return None
 
-        totp = pyotp.TOTP(secret)
-        return bool(totp.verify(code, valid_window=1))
-    except ImportError:
-        # RFC 6238 fallback: the optional ``pyotp`` dependency must not make
-        # MFA unusable in a minimal deployment.
-        import base64
-        import hashlib
-        import hmac
-        import time
 
-        # isascii: «١٢٣٤٥٦» también es isdecimal y haría lanzar a compare_digest.
-        if len(code) != 6 or not (code.isascii() and code.isdecimal()):
-            return False
-        try:
-            key = base64.b32decode(secret.upper() + "=" * (-len(secret) % 8), casefold=True)
-        except Exception:
-            # Un secreto TOTP corrupto en BD se presenta como "código
-            # incorrecto": el usuario reintenta para siempre sin que nadie vea
-            # que su segundo factor está roto, no mal escrito.
-            get_logger(__name__).warning("totp_secret_undecodable", exc_info=True)
-            return False
-        counter = int(time.time() // 30)
-        for candidate in (counter - 1, counter, counter + 1):
-            digest = hmac.new(key, candidate.to_bytes(8, "big"), hashlib.sha1).digest()
-            offset = digest[-1] & 0x0F
-            value = int.from_bytes(digest[offset : offset + 4], "big") & 0x7FFF_FFFF
-            expected = f"{value % 1_000_000:06d}"
-            if hmac.compare_digest(expected, code):
-                return True
+def use_totp_code(user_id: int, secret: str, code: str) -> bool:
+    """Verifica y **gasta** un código TOTP: el mismo no vale dos veces (RFC 6238 §5.2).
+
+    Tolera ±1 período. El consumo es un único ``UPDATE`` condicionado, como en
+    :func:`use_recovery_code`: de dos peticiones simultáneas con el mismo
+    código, solo una actualiza la fila.
+    """
+    counter = _matching_counter(secret, code)
+    if counter is None:
         return False
+    with connect() as c:
+        consumed: int = c.execute(
+            "UPDATE totp_secrets SET last_counter = %s "
+            "WHERE user_id = %s AND (last_counter IS NULL OR last_counter < %s)",
+            (counter, user_id, counter),
+        ).rowcount
+    return consumed == 1
 
 
 # ---------------------------------------------------------------------------
@@ -106,14 +114,17 @@ def verify_totp(secret: str, code: str) -> bool:
 
 
 def save_totp_secret(user_id: int, secret: str, *, confirmed: bool = False) -> None:
-    """Guarda o actualiza el TOTP secret del usuario (cifrado at-rest)."""
+    """Guarda o actualiza el TOTP secret del usuario (cifrado at-rest).
+
+    Un secreto nuevo empieza sin códigos gastados (``last_counter`` a ``NULL``).
+    """
     encrypted = encrypt_totp_secret(secret)
     with connect() as c:
         c.execute(
             "INSERT INTO totp_secrets (user_id, secret, confirmed, created_at) "
             "VALUES (%s, %s, %s, %s) "
             "ON CONFLICT(user_id) DO UPDATE SET secret=excluded.secret, "
-            "confirmed=excluded.confirmed",
+            "confirmed=excluded.confirmed, last_counter=NULL",
             (user_id, encrypted, 1 if confirmed else 0, now_utc_iso()),
         )
 

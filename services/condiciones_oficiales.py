@@ -30,6 +30,7 @@ from shared.dto import (
     PlazoRecursoEspecial,
     RequisitoSolvenciaOficial,
 )
+from shared.numeric import formatear_euros
 from shared.procedimientos import codigo_tipo_contrato
 
 _repo = CondicionesOficialesRepository()
@@ -63,10 +64,6 @@ _NORMAS_CERTIFICADO = (
 #: que los pliegos usan con el mismo sentido («antzeko» en euskera).
 _EQUIVALENTE = re.compile(r"equivalen|baliokide|similar|an[aá]log|antzeko", re.IGNORECASE)
 _CITA_MAX = 280
-
-
-def _eur(valor: float) -> str:
-    return f"{valor:,.0f} €".replace(",", ".")
 
 
 def _veces(valor: float) -> str:
@@ -107,8 +104,8 @@ def _indicio_volumen(
         lote_numero=lote,
         titulo="Volumen de negocios por encima del tope legal",
         detalle=(
-            f"Pide {_eur(umbral)} de volumen anual de negocios, "
-            f"{_veces(veces)} el valor estimado del contrato ({_eur(valor_estimado)})."
+            f"Pide {formatear_euros(umbral)} de volumen anual de negocios, "
+            f"{_veces(veces)} el valor estimado del contrato ({formatear_euros(valor_estimado)})."
         ),
         base_legal=(
             "Art. 87.1.a) LCSP: el volumen exigido no excederá de una vez y media el valor "

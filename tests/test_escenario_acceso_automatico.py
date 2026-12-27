@@ -56,7 +56,6 @@ def buzon(client: TestClient) -> Iterator[_Buzon]:
         patch("services.concesion_automatica._motivo_para_no_conceder", return_value=None),
         patch("services.solicitudes_acceso.enviar_email_transaccional", new=registro),
         patch("services.email_verification.enviar_email_transaccional", new=registro),
-        patch("services.password_reset.enviar_email_transaccional", new=registro),
         patch.object(settings, "CORS_ALLOWED_ORIGINS", "https://app.example"),
     ):
         yield registro
@@ -89,11 +88,9 @@ def _login(quien: TestClient, clave: str) -> int:
 
 
 def _elegir_contrasena(quien: TestClient, buzon: _Buzon, clave: str) -> None:
-    enlace = buzon.enlace(r"https://app\.example/restablecer-contrasena#token=\S+")
+    enlace = buzon.enlace(r"https://app\.example/verificar-correo#token=\S+")
     token = unquote(enlace.split("#token=")[1])
-    hecho = quien.post(
-        "/api/v1/auth/password-reset/confirm", json={"token": token, "password": clave}
-    )
+    hecho = quien.post("/api/v1/auth/verify-email", json={"token": token, "password": clave})
     assert hecho.status_code == 200, hecho.text
 
 
@@ -109,7 +106,7 @@ def test_cu31_un_correo_corporativo_entra_sin_que_nadie_le_conceda_el_acceso(
     assert unquote(alta_url.split("email=")[1]) == _ANA
 
     assert _alta(ana, _DE_ANA) == 202
-    assert _login(ana, _DE_ANA) == 401, "todavía no ha demostrado el buzón"
+    assert _login(ana, _DE_ANA) == 403, "todavía no ha demostrado el buzón"
     _elegir_contrasena(ana, buzon, _DE_ANA)
     assert _login(ana, _DE_ANA) == 200
     assert ana.get("/api/v1/auth/me").json()["email"] == _ANA
@@ -137,8 +134,7 @@ def test_cu31_quien_entra_por_la_regla_recibe_la_invitacion_de_su_equipo(
 ) -> None:
     """CU-31 — la invitaron antes de tener acceso: al elegir su contraseña ya está en el equipo.
 
-    El enlace de esa contraseña es el único paso que demuestra su buzón, y la
-    invitación se quedaba pendiente.
+    El enlace de esa contraseña es el único paso que demuestra su buzón.
     """
     from db.database import connect_read
 
@@ -157,8 +153,6 @@ def test_cu31_quien_entra_por_la_regla_recibe_la_invitacion_de_su_equipo(
     _elegir_contrasena(ana, buzon, _DE_ANA)
 
     assert equipo in _equipos_de(_ANA)
-    correo = next(c for c in buzon.enviados if "/restablecer-contrasena" in c["texto"])
-    assert "La que se escribió en el formulario no se ha guardado" in correo["texto"]
     with connect_read() as c:
         [veces] = c.execute(
             "SELECT count(*) FROM audit_log WHERE action = 'auth.email_verified'"
@@ -185,20 +179,18 @@ def test_quien_pide_acceso_con_el_correo_de_otra_persona_no_entra(
 ) -> None:
     """El intruso manda la solicitud y el alta; Ana pulsa el enlace que le llega.
 
-    Con el enlace de activación normal, ese clic activaba la cuenta con la
-    contraseña del intruso.
+    Ese clic activaba la cuenta con la contraseña del intruso.
     """
     intruso, ana = _navegador(), _navegador()
     _pedir_acceso(intruso)
     assert _alta(intruso, _DEL_INTRUSO) == 202
-    assert _login(intruso, _DEL_INTRUSO) == 401
+    assert _login(intruso, _DEL_INTRUSO) == 403
 
     _elegir_contrasena(ana, buzon, _DE_ANA)
 
     assert _login(intruso, _DEL_INTRUSO) == 401
     assert intruso.get("/api/v1/auth/me").status_code == 401
     assert _login(ana, _DE_ANA) == 200
-    assert not any("/verificar-correo" in c["texto"] for c in buzon.enviados)
 
 
 def test_conceder_una_direccion_no_abre_a_otra_del_mismo_dominio(

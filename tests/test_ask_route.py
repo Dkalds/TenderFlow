@@ -835,6 +835,10 @@ class TestAskMetaEvent:
         meta = _json.loads(lines[0][len("data: ") :])["ask_meta"]
         assert meta["contexto"] == "general"
         assert meta["id_externo"] is None
+        # Lo que el modelo puede citar, aunque el documento no traiga pliego y
+        # por eso no salga en `fuentes_documentos`.
+        assert meta["ids_contexto"] == ["LIC-001"]
+        assert '"fuentes_documentos"' not in resp.text
 
     def test_ask_meta_declara_que_la_busqueda_fallo(self, ask_client):
         """Una caída de la búsqueda no se presenta como «el corpus no cubre la

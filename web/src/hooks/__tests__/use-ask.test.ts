@@ -25,6 +25,10 @@ vi.mock("@/lib/ask-stream", () => ({
   streamResumen: (...args: Parameters<typeof mockStreamResumen>) => mockStreamResumen(...args),
 }));
 
+// Sin esto el hook pide `/organizations` de verdad, y la respuesta (organización
+// resuelta) cambia a mitad de test la identidad de sus callbacks.
+vi.mock("@/hooks/use-organization", () => ({ useActiveOrganizationId: () => undefined }));
+
 // ── Subject under test ─────────────────────────────────────────────────────────
 import { useChat, useAskModels } from "@/hooks/use-ask";
 

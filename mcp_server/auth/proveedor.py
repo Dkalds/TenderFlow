@@ -71,7 +71,7 @@ from db import mcp_oauth
 from db.audit import log_action, log_event
 from db.mcp_oauth import FilaCliente, FilaToken, TipoToken, TokenNuevo
 from db.rate_limits import clear_mfa_attempts, is_mfa_locked_out, record_failed_mfa
-from db.totp import get_totp_secret, has_confirmed_totp, use_recovery_code, verify_totp
+from db.totp import get_totp_secret, has_confirmed_totp, use_recovery_code, use_totp_code
 from db.users import (
     UsuarioActivo,
     UsuarioPorId,
@@ -470,7 +470,7 @@ class ProveedorTenderFlow(
         acceso_permitido: Callable[[str], bool] = acceso_oauth_permitido,
         totp_requerido: Callable[[int], bool] = has_confirmed_totp,
         totp_secreto: Callable[[int], Mapping[str, object] | None] = get_totp_secret,
-        totp_verificar: Callable[[str, str], bool] = verify_totp,
+        totp_verificar: Callable[[int, str, str], bool] = use_totp_code,
         totp_recovery: Callable[[int, str], bool] = use_recovery_code,
         mfa_bloqueado: Callable[..., tuple[bool, float]] = is_mfa_locked_out,
         mfa_apuntar_fallo: Callable[..., int] = record_failed_mfa,
@@ -915,7 +915,9 @@ class ProveedorTenderFlow(
             # falla cerrado, nunca omite el segundo factor.
             log.error("mcp_totp_no_descifrable", user_id=user_id)
             return "sin_clave"
-        valido = bool(codigo.isdecimal() and self._totp_verificar(str(registro["secret"]), codigo))
+        valido = bool(
+            codigo.isdecimal() and self._totp_verificar(user_id, str(registro["secret"]), codigo)
+        )
         if not valido and len(codigo) == 16:
             valido = bool(self._totp_recovery(user_id, codigo))
         if not valido:
@@ -1018,7 +1020,7 @@ class ProveedorTenderFlow(
                     {"client_id": client_id, "motivo": "codigo_invalido"},
                 )
                 raise ErrorConsentimiento(
-                    "Código de verificación no válido. Introduce el código de 6 dígitos o un código de recuperación.",
+                    "Código de verificación no válido o ya usado. Introduce el siguiente código de 6 dígitos o un código de recuperación.",
                     status_code=400,
                     consentimiento=consentimiento,
                 )

@@ -1,14 +1,13 @@
 """Tests del pre-cálculo de KPIs: el job de ``scheduler/`` y su SQL en ``db/``.
 
-``run_kpi_precompute`` y ``run_kpi_export_parquet`` se importan del job; las
-consultas, el reemplazo del snapshot y las lecturas, de ``db.kpi_precompute``,
-que es donde viven y donde hay que parchearlas.
+``run_kpi_precompute`` se importa del job; el cálculo, el reemplazo del snapshot
+y las lecturas, de ``db.kpi_precompute``, que es donde viven y donde hay que
+parchearlas.
 """
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 # ---------------------------------------------------------------------------
@@ -364,35 +363,3 @@ class TestGetAllLatest:
         assert result["total"] == 42
         assert result["by_ccaa__madrid"] == {"n": 10}
         assert result["bad_json"] == "NOT JSON"
-
-
-class TestExportParquet:
-    @patch("db.analytics.duckdb_query")
-    @patch("db.analytics.has_duckdb", return_value=True)
-    def test_duckdb_export(
-        self, mock_has: MagicMock, mock_query: MagicMock, tmp_path: Path
-    ) -> None:
-        from scheduler.kpi_precompute import run_kpi_export_parquet
-
-        result = run_kpi_export_parquet(output_dir=str(tmp_path))
-        assert "exported" in result
-        assert len(result["exported"]) == len(mock_query.call_args_list)
-
-    @patch("db.analytics.duckdb_query", side_effect=RuntimeError("fail"))
-    @patch("db.analytics.has_duckdb", return_value=True)
-    def test_duckdb_query_fails(
-        self, mock_has: MagicMock, mock_query: MagicMock, tmp_path: Path
-    ) -> None:
-        from scheduler.kpi_precompute import run_kpi_export_parquet
-
-        result = run_kpi_export_parquet(output_dir=str(tmp_path))
-        assert result["exported"] == []
-
-    @patch("db.analytics.has_duckdb", return_value=False)
-    @patch("scheduler.kpi_precompute._export_parquet_pandas_fallback")
-    def test_fallback_to_pandas(self, mock_fallback: MagicMock, mock_has: MagicMock) -> None:
-        mock_fallback.return_value = {"exported": [], "elapsed_ms": 0, "engine": "pandas"}
-        from scheduler.kpi_precompute import run_kpi_export_parquet
-
-        result = run_kpi_export_parquet()
-        assert result["engine"] == "pandas"

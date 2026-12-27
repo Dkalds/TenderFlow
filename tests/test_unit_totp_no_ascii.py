@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from db.totp import verify_totp
+from db.totp import use_totp_code
 
 
 def test_un_codigo_totp_con_digitos_no_ascii_es_incorrecto_y_no_un_error() -> None:
@@ -10,4 +10,4 @@ def test_un_codigo_totp_con_digitos_no_ascii_es_incorrecto_y_no_un_error() -> No
     codigo = "".join(map(chr, range(0x661, 0x667)))
     assert codigo.isdecimal() and len(codigo) == 6
 
-    assert verify_totp("JBSWY3DPEHPK3PXP", codigo) is False
+    assert use_totp_code(1, "JBSWY3DPEHPK3PXP", codigo) is False

@@ -28,7 +28,11 @@ cierre. Si la cola no responde no pasa nada: el evento ya está en
 Dos pasadas a la vez (cierre y worker) no duplican: el reclamo
 `(event_id, canal)` es único, y un canal que falla libera su reclamo **y
 reabre el evento** (`db.events.release_channel`), así que no se pierde aunque
-la otra pasada ya lo hubiera dado por despachado. En el stack local
+la otra pasada ya lo hubiera dado por despachado. Dentro del correo inmediato y
+de los webhooks, un destinatario que falla no frena a los demás ni los repite:
+cada uno que ya lo recibió deja su propia fila en `domain_event_dispatches`, con
+`canal` = `digest:<organización>:<usuario>` o `webhook:<id>`, y el reintento
+solo sale a los que faltan. En el stack local
 (docker-compose) el job `event_dispatch` del registry lo corre cada cinco
 minutos (`SCHEDULER_EVENT_DISPATCH_INTERVAL_MINUTES`).
 
@@ -43,7 +47,10 @@ minutos (`SCHEDULER_EVENT_DISPATCH_INTERVAL_MINUTES`).
    **fija el cursor en el máximo actual y no emite nada**.
 3. `caducar_viejos` — lo pendiente con más de `EVENT_DISPATCH_MAX_AGE_HOURS`
    sale de la cola sin entregarse.
-4. `dispatch_pending` — hasta 200 eventos por pasada.
+4. `dispatch_pending` — en lotes de 200, hasta vaciar la cola o gastar cinco
+   minutos (`PRESUPUESTO_PASADA_S`); lo que no entre queda para la pasada
+   siguiente y se ve como `quedan=true` en `event_dispatch_done`. Un evento que
+   falla se intenta una vez por pasada. La pasada a demanda hace un solo lote.
 
 El paso va **después** de `watchlist_notify` (que escribe los eventos de reglas
 y de competidores, F3.4) y **antes** de `digests`, así que lo que el

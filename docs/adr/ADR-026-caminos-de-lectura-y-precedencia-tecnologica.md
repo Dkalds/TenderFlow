@@ -66,11 +66,10 @@ sombra, no la del dato que gobierna la visibilidad.
 | 3 | **Snapshot `kpi_snapshots`** | `scheduler/kpi_precompute.py` → `db/repositories/kpi_snapshots.py` y `services/precalculo.py` | por ejecución del cierre (≤ 4 h) y tras el scoring de ML; caduca a las 12 h y entonces se calcula en vivo | Lo que una pantalla enseña **sin filtros** y no depende de quién mira: el overview y, desde el 2026-12-26, las piezas de `scheduler/kpi_precompute.py::_filas_de_servicios` (Mercado, Competidores, Renovaciones, Precio, consolas de dato). Con cualquier filtro, camino 1 o 2. Es también la señal de frescura que lee `scheduler/healthcheck.py`. |
 | 4 | ~~**Tabla materializada `mat_clusters`**~~ | Retirado el 2026-11-08 (ver addendum): ya no se calcula ni se sirve | — | — |
 | 5 | **Vista materializada `licitaciones_canonicas`** | `v94` → `v98` → `v99`; refresco en `db/repositories/publico.py` | ≤ 4 h, vigilada por `canonicas_frescas` / `canonicas_tamano` en `ops_events` | **Toda** la superficie pública indexable: fichas, hubs, sitemap, portada. |
-| 6 | **DuckDB → Parquet** | `db/analytics.py` + `shared/parquet_manifest.py`, disparado por `kpi_precompute --export-parquet` | por ejecución | Exportación analítica histórica. Nunca en el camino de una request HTTP. |
+| 6 | ~~**DuckDB → Parquet**~~ | Retirado el 2026-12-27 (ver addendum): nunca llegó a exportar en producción | — | — |
 
-**Regla que gobierna a los seis:** una request HTTP usa 1, 2, 3 o 5. Los caminos
-4 y 6 son de proceso batch. Ningún camino nuevo se añade sin actualizar esta
-tabla.
+**Regla que gobierna a los cuatro vivos:** una request HTTP usa 1, 2, 3 o 5.
+Ningún camino nuevo se añade sin actualizar esta tabla.
 
 **Consecuencia operativa que hay que recordar:** una vista materializada
 **congela su consulta en el momento de crearse**; `REFRESH` no relee el código.
@@ -419,3 +418,20 @@ la adjudicación de la canónica) y unos 1.070 se separan. Los
 confirmados salen también de las métricas; los separados vuelven a los listados.
 Las cifras por fuente están en el docstring del módulo. `DEDUPE_REVISION_BUDGET_S`
 acota la pasada (60 s) y a 0 la apaga.
+
+## Addendum 2026-12-27 — se retira el export a Parquet
+
+El camino 6 no exportaba. `duckdb` y `pyarrow` no están en ningún
+`requirements*.txt` ni los instala ningún workflow o imagen, así que el paso
+`analytics_export` del cierre contaba filas, escribía un `_manifest.json` en el
+disco del runner y terminaba en verde. Tampoco había quien leyera ese fichero.
+
+- Se borran `db/analytics.py`, `shared/parquet_manifest.py`, el paso
+  `analytics_export`, `kpi_precompute --export-parquet` y el extra `[analytics]`.
+- Los KPI que calcula `scheduler/kpi_precompute.py` no cambian: son el camino 3.
+- Queda sin efecto la regla 4 de
+  [ADR-017](ADR-017-camino-lectura-analitico.md), que
+  [ADR-023](ADR-023-computo-en-vivo-agregacion-sql.md) mantenía, y el
+  [RFC-086](../rfc/086-linaje-analitico-parquet-manifest.md) pasa a obsoleto. Lo
+  que se aplica es la regla 2 de ADR-017: sin consumidor no se materializa.
+- Son cuatro caminos vivos: 1, 2, 3 y 5.

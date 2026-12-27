@@ -41,6 +41,7 @@ from db.repositories.api_keys import ApiKeyRepository
 from db.users import get_user_by_id
 from observability.logging import get_logger
 from services import auth as auth_service
+from services.access_grants import titular_con_acceso
 from shared.tenant_context import limitar_a_organizacion
 
 log = get_logger(__name__)
@@ -192,6 +193,7 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
     key_hash = hash_api_key(api_key_raw)
 
     owner_ya_resuelto = False
+    concedido = False
     owner: Mapping[str, object] | None = None
 
     if _usar_lookup_integrado():
@@ -218,6 +220,7 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
         organization_id = fila["organization_id"]
         stored_hash: str | None = fila["key_hash"]
         owner = fila["owner"]
+        concedido = fila["concedido"]
         owner_ya_resuelto = True
     else:
         try:
@@ -274,6 +277,17 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
         owner = get_user_by_id(user_id) if user_id is not None else None
     if user_id is not None and owner is None:
         log.warning("api_key_owner_inactive", key_id=key_id)
+        raise _UNAUTHORIZED
+    # Quien ya no podría iniciar sesión tampoco entra con su clave personal. La
+    # de organización no es de nadie: sigue viva (ADR-030 §D). El camino por
+    # pasos no trae la concesión: solo lo recorren los tests que lo parchean.
+    if (
+        owner_ya_resuelto
+        and organization_id is None
+        and owner is not None
+        and not titular_con_acceso(owner, concedido=concedido)
+    ):
+        log.warning("api_key_owner_without_access", key_id=key_id)
         raise _UNAUTHORIZED
 
     scopes = frozenset(s.strip() for s in scopes_str.split(",") if s.strip())

@@ -13,12 +13,13 @@ con código. Aquí van los bordes que deciden si la pantalla se puede usar:
 
 from __future__ import annotations
 
+import time
 from urllib.parse import unquote
 
 import pytest
 
 from config import settings
-from tests.escenarios import Sesion, abrir_sesion, codigo_totp
+from tests.escenarios import Sesion, abrir_sesion, codigo_totp, esperar_al_siguiente_codigo
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
@@ -79,10 +80,11 @@ def test_quitarlo_exige_un_codigo(client, api_db):
     assert sesion.get("/auth/me").json()["mfa_required"] is True
 
 
-def test_quitarlo_con_un_codigo_vigente(client, api_db):
+def test_quitarlo_con_un_codigo_vigente(client, api_db, monkeypatch):
     sesion = abrir_sesion("con-codigo@example.com", client)
     uri, _ = _activar(sesion)
 
+    esperar_al_siguiente_codigo(monkeypatch)
     quitado = sesion.delete("/auth/totp", json={"code": codigo_totp(uri)})
 
     assert quitado.status_code == 200, quitado.text
@@ -108,11 +110,24 @@ def test_quitarlo_con_un_codigo_de_recuperacion(client, api_db):
     assert sesion.get("/auth/me").json()["mfa_required"] is False
 
 
-def test_regenerar_los_codigos_sin_quitar_el_segundo_factor(client, api_db):
+def test_el_codigo_del_alta_ya_no_quita_ni_regenera(client, api_db, monkeypatch):
+    """Dentro de su ventana, el código que confirmó el alta abría también lo demás."""
+    monkeypatch.setattr(time, "time", lambda: 1_740_000_007.0)
+    sesion = abrir_sesion("gastado@example.com", client)
+    uri, _ = _activar(sesion)
+    gastado = {"code": codigo_totp(uri)}
+
+    assert sesion.post("/auth/totp/recovery-codes", json=gastado).status_code == 400
+    assert sesion.delete("/auth/totp", json=gastado).status_code == 400
+    assert sesion.get("/auth/me").json()["mfa_required"] is True
+
+
+def test_regenerar_los_codigos_sin_quitar_el_segundo_factor(client, api_db, monkeypatch):
     """Los códigos nuevos sustituyen a los viejos y el segundo factor sigue activo."""
     sesion = abrir_sesion("regenera@example.com", client)
     uri, viejos = _activar(sesion)
 
+    esperar_al_siguiente_codigo(monkeypatch)
     regenerados = sesion.post("/auth/totp/recovery-codes", json={"code": codigo_totp(uri)})
 
     assert regenerados.status_code == 200, regenerados.text

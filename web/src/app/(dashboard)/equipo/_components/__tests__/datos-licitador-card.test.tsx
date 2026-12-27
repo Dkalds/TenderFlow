@@ -6,7 +6,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { callMethod, callUrl, jsonResponse } from "@/hooks/__tests__/fetch-call";
-import { cuerpoDeAjustes } from "@/hooks/use-organization-settings";
 import { respuestaDeContrato } from "@/test/contrato";
 import { DatosLicitadorCard } from "../datos-licitador-card";
 
@@ -14,7 +13,6 @@ vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const AJUSTES = {
   ...respuestaDeContrato("/api/v1/organizations/{organization_id}/settings"),
-  tecnologias: ["SAP"],
   datos_licitador: { domicilio: "Calle Mayor, 1", pyme: true, firmante_nombre: "Persona Firmante" },
 };
 
@@ -49,7 +47,6 @@ describe("DatosLicitadorCard", () => {
     await waitFor(() => expect(puts()).toHaveLength(1));
     const [, init] = puts()[0] as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({
-      tecnologias: ["SAP"],
       datos_licitador: {
         domicilio: "Calle Mayor, 1",
         persona_contacto: "",
@@ -81,12 +78,5 @@ describe("DatosLicitadorCard", () => {
     pintar(true, 500);
     expect(await screen.findByText("No se pudieron cargar los datos para los documentos")).toBeInTheDocument();
     expect(screen.queryByLabelText("Domicilio")).not.toBeInTheDocument();
-  });
-
-  it("guardar otro ajuste no reenvía estos datos desde la caché", () => {
-    expect(cuerpoDeAjustes(AJUSTES, { objetivo_anual_eur: 5 })).toEqual({
-      tecnologias: ["SAP"],
-      objetivo_anual_eur: 5,
-    });
   });
 });

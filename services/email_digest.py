@@ -45,6 +45,7 @@ from services.email_html import (
     contar,
 )
 from shared.dates import a_fecha, hoy_peninsular
+from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
 
@@ -276,20 +277,10 @@ def etiqueta_de_regla(
     if cpv:
         partes.append(f"CPV {cpv}")
     if min_importe:
-        partes.append(f"≥ {_importe(min_importe)}")
+        partes.append(f"≥ {formatear_euros(min_importe)}")
     if ccaa:
         partes.append(str(ccaa))
     return " · ".join(partes) or "tu regla"
-
-
-def _importe(valor: object) -> str:
-    if not isinstance(valor, int | float | str | Decimal):
-        return "—"
-    try:
-        numero = float(valor)
-    except ValueError:
-        return "—"
-    return f"{numero:,.0f} €".replace(",", ".")
 
 
 def _fecha(valor: object) -> str:
@@ -373,11 +364,11 @@ def importe_base(licitacion: Mapping[str, object]) -> str:
     if base is None and tipo == "sin_iva":
         base = _positivo(licitacion.get("importe"))
     if base is not None:
-        return f"{_importe(base)} sin IVA"
+        return f"{formatear_euros(base)} sin IVA"
     if tipo == "con_iva":
         total = _positivo(licitacion.get("importe_con_iva")) or _positivo(licitacion.get("importe"))
         if total is not None:
-            return f"base desconocida ({_importe(total)} con IVA)"
+            return f"base desconocida ({formatear_euros(total)} con IVA)"
     return "base desconocida"
 
 

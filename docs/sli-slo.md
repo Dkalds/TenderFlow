@@ -127,7 +127,7 @@ tener SLO.
 |-------|-------|
 | **SLI** | Latencia HTTP de `GET /api/v1/licitaciones` P99 |
 | **SLO** | P99 < 500 ms con datasets de hasta 10.000 licitaciones |
-| **Medición** | Prometheus (`prometheus-fastapi-instrumentator`, ver `api/app.py`). El tracing OTLP de `observability/tracing.py` es opcional y opera en modo NoOp sin el extra `[tracing]` |
+| **Medición** | Prometheus (`prometheus-fastapi-instrumentator`, ver `api/app.py`) |
 | **Alerta** | **Implementada el 2026-09-06** (C3.3): `ApiLatencyP99High` en `observability/alert_rules.yml` dispara con P99 > 500 ms sostenido 10 min (dos ventanas de `rate` de 5 m). Excluye `/api/v1/health.*`, así que el healthcheck verde no diluye el percentil. Sigue existiendo `PgWriteLatencyHigh` para la escritura a BD, que suele dispararse con esta cuando la causa es Postgres |
 
 ---
@@ -230,7 +230,6 @@ búsqueda.
 |-------|--------|
 | Métricas de proceso | `observability/runtime_metrics.py` → `/metrics` de la API (el exportador por textfile del scheduler se retiró el 2026-09-28) |
 | Métricas por run del pipeline | `services/extraction_runs.py` (`record_run`) → `extraction_runs` |
-| Trazas distribuidas | `observability/tracing.py` → OTLP endpoint |
 | Logs estructurados | `observability/logging.py` → structlog JSON |
 | Alertas de anomalías | `scheduler/anomaly_alerts.py` → email |
 | Healthcheck externo | `scheduler/healthcheck.py` |

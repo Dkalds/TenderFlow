@@ -16,7 +16,8 @@
  */
 "use client";
 
-import { numeroDeTexto } from "@/lib/forms/valores";
+import { importeDeUrl } from "@/lib/filter-params";
+import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
 import { nombreTecnologia } from "@/lib/tecnologias";
 import { ccaaLabel } from "./watchlist-rule-options";
 import type {
@@ -30,7 +31,7 @@ export function ruleToFormState(rule: ApiRule): RuleFormState {
   return {
     keyword: rule.keyword ?? "",
     cpv: rule.cpv ?? "",
-    min_importe: rule.min_importe != null ? String(rule.min_importe) : "",
+    min_importe: textoDeImporte(rule.min_importe),
     ccaa: rule.ccaa ?? "",
     frequency: rule.frequency,
     tecnologia: rule.tecnologia ?? "",
@@ -39,7 +40,7 @@ export function ruleToFormState(rule: ApiRule): RuleFormState {
     tipo_contrato: rule.tipo_contrato ?? "",
     banda_min: rule.banda_min ?? "",
     plazo_min_dias: rule.plazo_min_dias != null ? String(rule.plazo_min_dias) : "",
-    max_importe: rule.max_importe != null ? String(rule.max_importe) : "",
+    max_importe: textoDeImporte(rule.max_importe),
     provincia: rule.provincia ?? "",
     cierre_desde: rule.cierre_desde ?? "",
     cierre_hasta: rule.cierre_hasta ?? "",
@@ -106,7 +107,7 @@ function criteriosDeFormulario(form: RuleFormState): RuleCriteriosS4 {
     tipo_contrato: form.tipo_contrato || null,
     banda_min: form.banda_min || null,
     plazo_min_dias: enteroONulo(form.plazo_min_dias),
-    max_importe: numeroDeTexto(form.max_importe),
+    max_importe: importeDeTexto(form.max_importe),
     provincia: form.provincia || null,
     cierre_desde: form.cierre_desde || null,
     cierre_hasta: form.cierre_hasta || null,
@@ -134,7 +135,7 @@ export function formStateToBody(form: RuleFormState, active: boolean): RuleBody 
     keyword: form.keyword.trim() || null,
     cpv: form.cpv.trim() || null,
     // Mismo lector que el esquema: si aceptó «1500,5», aquí no puede salir 1500.
-    min_importe: numeroDeTexto(form.min_importe),
+    min_importe: importeDeTexto(form.min_importe),
     ccaa: form.ccaa || null,
     frequency: form.frequency,
     active,
@@ -191,7 +192,8 @@ export function prefillToFormState(
     keyword: prefill?.q ?? "",
     // De Renovaciones, que filtra por los criterios de una regla.
     cpv: prefill?.cpv ?? "",
-    min_importe: prefill?.importe_min ?? "",
+    // Los importes vienen de la URL, donde el punto sí es decimal.
+    min_importe: textoDeImporte(importeDeUrl(prefill?.importe_min)),
     // El ámbito global admite varias CCAA; el formulario solo una.
     ccaa: prefill?.ccaa?.split(",")[0] ?? "",
     frequency: "daily",
@@ -208,7 +210,7 @@ export function prefillToFormState(
     // Del Investigador, «en plazo»: cero días de margen.
     plazo_min_dias: prefill?.plazo_min_dias ?? "",
     // El importe máximo y la provincia los trae también el ámbito del listado.
-    max_importe: prefill?.importe_max ?? "",
+    max_importe: textoDeImporte(importeDeUrl(prefill?.importe_max)),
     provincia: prefill?.provincia ?? "",
     cierre_desde: prefill?.cierre_desde ?? "",
     cierre_hasta: prefill?.cierre_hasta ?? "",

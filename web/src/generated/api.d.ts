@@ -1463,7 +1463,9 @@ export interface paths {
          *     —lista estática o ``access_grants``, la misma regla que el login OAuth—.
          *     Responde 202 sin crear sesión, exista o no la cuenta, y el enlace de
          *     activación llega al correo (RFC 2026-10-21-alta-con-contrasena-tras-concesion).
-         *     Un correo sin concesión recibe 403 ``access_not_granted``.
+         *     La contraseña de esta petición no abre la cuenta: la que vale se elige al
+         *     canjear ese enlace en ``POST /auth/verify-email``. Un correo sin concesión
+         *     recibe 403 ``access_not_granted``.
          *
          *     **Modo abierto** (``ENV=dev`` o ``ALLOW_SELF_REGISTRATION``): crea la cuenta
          *     verificada, abre sesión y responde 201 con el usuario, como siempre.
@@ -1608,9 +1610,13 @@ export interface paths {
          * Verify Email
          * @description Activa la cuenta del alta cerrada con el enlace del correo y abre sesión.
          *
+         *     ``password`` es la contraseña con la que se va a entrar, y sustituye a la
+         *     del alta: aquella pudo escribirla un tercero con el correo de otro. Pasa la
+         *     misma política; si no la cumple, 422 con el motivo y el enlace sigue valiendo.
+         *
          *     Comprueba otra vez la concesión: si se revocó entre el alta y el clic,
          *     responde 403 ``access_not_granted`` sin gastar el enlace ni abrir sesión.
-         *     Token inválido, caducado o ya usado → 400 genérico.
+         *     Token inválido, caducado, ya usado o de una cuenta ya activa → 400 genérico.
          */
         post: operations["verify_email_api_v1_auth_verify_email_post"];
         delete?: never;
@@ -4913,7 +4919,12 @@ export interface paths {
         };
         /** Configuración de la organización (familias tecnológicas) */
         get: operations["get_organization_settings_api_v1_organizations__organization_id__settings_get"];
-        /** Cambiar la configuración de la organización (owner/admin) */
+        /**
+         * Cambiar la configuración de la organización (owner/admin)
+         * @description Cambia solo las claves que vienen en el cuerpo; las demás se quedan como están.
+         *
+         *     Para vaciar una se manda vacía (`[]`, `{}` o `null`).
+         */
         put: operations["put_organization_settings_api_v1_organizations__organization_id__settings_put"];
         post?: never;
         delete?: never;
@@ -7669,6 +7680,11 @@ export interface components {
             /** Organo Contratacion */
             organo_contratacion?: string | null;
             /**
+             * Precio Registrado
+             * @default false
+             */
+            precio_registrado: boolean;
+            /**
              * Resultado
              * @enum {string}
              */
@@ -10423,9 +10439,11 @@ export interface components {
         };
         /**
          * EmailVerificationConfirm
-         * @description Token del enlace de activación que llega al correo tras el alta.
+         * @description Token del enlace de activación y la contraseña con la que se va a entrar.
          */
         EmailVerificationConfirm: {
+            /** Password */
+            password: string;
             /** Token */
             token: string;
         };
@@ -15861,7 +15879,9 @@ export interface components {
         };
         /**
          * PursuitAdjudicacionDetectada
-         * @description La adjudicación que el sistema ya conoce de una oportunidad abierta.
+         * @description La adjudicación que el sistema ya conoce de una oportunidad.
+         *
+         *     Con lote, solo la de ese lote.
          *
          *     Existe para cerrar el ciclo sin teclear: hasta 2026-09 ganada, perdida e
          *     importe adjudicado se escribían a mano aunque la ingesta ya traía
@@ -15880,6 +15900,8 @@ export interface components {
             estado_licitacion?: string | null;
             /** Fecha Adjudicacion */
             fecha_adjudicacion?: string | null;
+            /** Importe Sugerido */
+            importe_sugerido?: number | null;
             /** Importe Total */
             importe_total?: number | null;
             /** N Ofertas */

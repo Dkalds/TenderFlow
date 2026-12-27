@@ -24,8 +24,8 @@ un test estructural.
 
 El idioma correcto ya existía en el repo (``api/routes/watchlist_rules.py::
 post_rule``): agrupar el trabajo síncrono en una función anidada y despacharla
-con un solo ``await run_db(...)`` (``api/concurrency.py``), que además crea el
-span OTEL ``db.query``. Un solo salto al threadpool por handler, no N.
+con un solo ``await run_db(...)`` (``api/concurrency.py``). Un solo salto al
+threadpool por handler, no N.
 
 Heurística
 ----------

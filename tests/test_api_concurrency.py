@@ -1,7 +1,7 @@
 """Tests de ``api.concurrency`` — los helpers de threadpool de la API.
 
 El foco es que ``fn`` se ejecute **exactamente una vez**. Hasta 2026-08 el
-try/except que cubría el fallback de OpenTelemetry envolvía también el
+try/except que cubría el fallback de las trazas (retiradas) envolvía también el
 ``await`` de la función de trabajo, así que cualquier excepción de ``fn`` caía
 en el ``except`` y la ejecutaba por segunda vez. En rutas de escritura
 (descartes del Radar, watchlist, pursuits, notificaciones) eso significa un
@@ -87,23 +87,6 @@ def test_run_cpu_executes_once_when_fn_raises() -> None:
             await concurrency.run_cpu(_work)
 
     anyio.run(_main)
-    assert len(calls) == 1
-
-
-def test_run_db_survives_a_broken_tracer(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Si OTEL falla al dar el tracer, el trabajo sigue ejecutándose una vez."""
-    calls: list[int] = []
-
-    def _explode(_name: str) -> object:
-        raise RuntimeError("otel mal configurado")
-
-    monkeypatch.setattr("observability.tracing.get_tracer", _explode)
-
-    def _work() -> str:
-        calls.append(1)
-        return "ok"
-
-    assert anyio.run(concurrency.run_db, _work) == "ok"
     assert len(calls) == 1
 
 

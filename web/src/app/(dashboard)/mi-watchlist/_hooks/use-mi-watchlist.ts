@@ -20,7 +20,7 @@ import { useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type * as z from "zod/mini";
 import { nuevaRegla } from "@/lib/forms/esquemas";
-import { numeroDeTexto, rangoDelDerecho } from "@/lib/forms/valores";
+import { importeDeTexto, rangoDelDerecho } from "@/lib/forms/valores";
 import { apiMutate } from "@/lib/api-client";
 import { primeraVez, registrarEvento } from "@/lib/analytics";
 import { useMetaFilters } from "@/hooks/use-meta-filters";
@@ -222,7 +222,7 @@ export function useMiWatchlist(): MiWatchlistState {
       if (!tieneCriterio(regla))
         nuevaForm.setError("keyword", { message: "Escribe una palabra clave o elige otro criterio." });
       // El máximo llega en el prefill, sin campo propio: se avisa en el mínimo.
-      else if (!rangoDelDerecho(numeroDeTexto(regla.min_importe), numeroDeTexto(regla.max_importe)))
+      else if (!rangoDelDerecho(importeDeTexto(regla.min_importe), importeDeTexto(regla.max_importe)))
         nuevaForm.setError("min_importe", { message: "El mínimo no puede ser mayor que el máximo." });
       else usar(formStateToBody(regla, true));
     })();

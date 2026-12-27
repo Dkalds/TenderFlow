@@ -4,8 +4,12 @@ title: "No cachear valores None en config/secrets.py"
 issue: https://github.com/Dkalds/Licitaciones_sap_SP/issues/59
 author: agent:architect
 date: 2026-05-24
-status: implemented
+status: obsolete
 ---
+
+> Obsoleto desde el 2026-12-27: `config/secrets.py` se retiró. Ningún entorno
+> usaba Azure KeyVault ni AWS Secrets Manager; su único consumidor,
+> `llm/client.py`, lee la clave del entorno en cada llamada.
 
 ## Contexto
 

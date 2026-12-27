@@ -66,7 +66,6 @@ WORKFLOWS_DE_INGESTA = (
     "scrape-daily.yml",
     "scrape-bulk.yml",
     "operaciones-datos.yml",
-    "rekey-placsp.yml",
 )
 _CADA_CUANTO_MIRA_S = 60.0
 
@@ -289,7 +288,7 @@ REPROCESOS: tuple[Reproceso, ...] = (
         hecha_al_estrenar=2,
         trozo=_empresas,
         regla=("services.entity_resolution:resolve_unlinked_adjudicaciones",),
-        huella="055a010e009eda23",  # pragma: allowlist secret
+        huella="6fea28ba30ecd370",  # pragma: allowlist secret
     ),
     Reproceso(
         nombre="reproceso-lotes",

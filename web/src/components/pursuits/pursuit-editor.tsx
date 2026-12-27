@@ -19,7 +19,7 @@ import { MOTIVOS_PERDIDA, errorDeCierre, esMotivoPerdida, pideCodificar } from "
 import { cambiosDeFechas, errorDeFechas, fechasGuardadas } from "@/lib/fechas-cierre";
 import { ariaCampo, CampoError } from "@/lib/forms/campo";
 import { oportunidad } from "@/lib/forms/esquemas";
-import { numeroDeTexto } from "@/lib/forms/valores";
+import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
 import { cn, diaISO } from "@/lib/utils";
 
 /** Valores del formulario: claves de `PursuitUpdate`, del esquema de S7.2. */
@@ -34,9 +34,9 @@ function formFrom(pursuit: Pursuit): FormState {
     responsible_user_id: pursuit.responsible_user_id?.toString() ?? "",
     decision: pursuit.decision,
     decision_reason: pursuit.decision_reason ?? "",
-    offer_price_eur: pursuit.offer_price_eur?.toString() ?? "",
+    offer_price_eur: textoDeImporte(pursuit.offer_price_eur),
     outcome: pursuit.outcome,
-    awarded_amount_eur: pursuit.awarded_amount_eur?.toString() ?? "",
+    awarded_amount_eur: textoDeImporte(pursuit.awarded_amount_eur),
     outcome_reason: pursuit.outcome_reason ?? "",
     outcome_reason_code: pursuit.outcome_reason_code ?? "",
     fecha_presentacion: fechas.presentacion,
@@ -120,9 +120,9 @@ function PursuitEditorForm({
         responsible_user_id: form.responsible_user_id.trim() ? Number(form.responsible_user_id) : null,
         decision: form.decision,
         decision_reason: form.decision_reason.trim() || null,
-        offer_price_eur: numeroDeTexto(form.offer_price_eur),
+        offer_price_eur: importeDeTexto(form.offer_price_eur),
         outcome: form.outcome,
-        awarded_amount_eur: numeroDeTexto(form.awarded_amount_eur),
+        awarded_amount_eur: importeDeTexto(form.awarded_amount_eur),
         outcome_reason: form.outcome_reason.trim() || null,
         // Sólo viaja al completar una pérdida: en cualquier otro resultado el
         // código no significa nada y no se toca.

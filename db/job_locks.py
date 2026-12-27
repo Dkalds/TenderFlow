@@ -19,10 +19,12 @@ lo cubre. Son dos primitivas distintas:
   estado, reintentos y resultado. Su lock es por fila y se suelta al terminar.
 - ``job_locks`` modela **exclusión con nombre**, y sobre todo lo que
   ``scheduler/pipeline_runs.py::_run_periodic`` necesita: una **ventana
-  temporal**. Ahí el lock *no se libera* al terminar bien, y ese es el
-  mecanismo — mientras dure el TTL, las pasadas siguientes se saltan el paso
-  (es lo que impide que el digest «diario» salga seis veces al día con la
-  pipeline corriendo cada 4 h).
+  temporal**. Ahí el lock *no se libera* al terminar bien: se extiende con
+  ``renew`` hasta completar el periodo, y ese es el mecanismo — mientras dure
+  el TTL, las pasadas siguientes se saltan el paso (es lo que impide que el
+  digest «diario» salga seis veces al día con la pipeline corriendo cada 4 h).
+  Mientras el paso corre el TTL es corto, para que un proceso matado a mitad
+  no deje la ventana entera bloqueada.
 
 Expresar «no hacer nada durante 24 h y que eso sea correcto» con filas de
 ``jobs`` exigiría inventar un vocabulario nuevo para un problema que este

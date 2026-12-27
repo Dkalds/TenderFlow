@@ -40,6 +40,7 @@ hace lo que hace.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
@@ -57,6 +58,7 @@ from observability.logging import get_logger
 from services.condiciones_oficiales import VOLUMEN_NEGOCIOS, condiciones_oficiales
 from services.normalization import fold_text
 from services.organizations import alcance_resuelto
+from shared.dates import hoy_peninsular
 from shared.dto import (
     CondicionesOficiales,
     OrganizationCapabilities,
@@ -64,7 +66,7 @@ from shared.dto import (
     OrganizationReferencia,
     OrganizationTeamProfile,
 )
-from shared.numeric import importes_en_texto
+from shared.numeric import formatear_euros, importes_en_texto
 from shared.tender_facts import (
     CertificationRequirement,
     EvidenceRef,
@@ -213,6 +215,23 @@ def _contiene(texto: str, aguja: str) -> bool:
     return aguja_plegada in fold_text(texto)
 
 
+def _coincidencias[T](texto: str, declarados: list[T], nombre: Callable[[T], str]) -> list[T]:
+    """Lo declarado que nombra lo mismo que ``texto``, en su orden.
+
+    Un requisito puede nombrar dos cosas («ISO 27001 e ISO 27017»): por eso solo
+    se juntan la primera coincidencia y las que son otra redacción de ella o del
+    requisito entero. Sin eso, la 27017 vigente taparía la 27001 caducada.
+    """
+    encajan = [d for d in declarados if _contiene(texto, nombre(d)) or _contiene(nombre(d), texto)]
+    return [
+        d
+        for d in encajan
+        if _contiene(nombre(d), texto)
+        or _contiene(nombre(d), nombre(encajan[0]))
+        or _contiene(nombre(encajan[0]), nombre(d))
+    ]
+
+
 def _importe_en_texto(texto: str) -> float | None:
     """El umbral en euros que menciona un requisito, o ``None``.
 
@@ -223,10 +242,6 @@ def _importe_en_texto(texto: str) -> float | None:
     """
     valores = importes_en_texto(texto)
     return max(valores) if valores else None
-
-
-def _eur(valor: float) -> str:
-    return f"{valor:,.0f} €".replace(",", ".")
 
 
 @dataclass(frozen=True)
@@ -296,13 +311,17 @@ def _certificacion_que_encaja(
     El ámbito del pliego acota: una certificación de empresa no acredita un
     título personal exigido al equipo. ``other`` en el pliego significa «no se
     sabe de quién», así que no descarta nada.
+
+    Entre varias gana la que caduca más tarde: la «ISO 27001» de hace tres años
+    no puede tapar la «ISO 27001:2022» que la renovó. Sin fecha de caducidad
+    declarada cuenta como la más lejana, porque aquí se lee como vigente.
     """
-    for cert in declaradas:
-        if requisito.scope != "other" and cert.ambito != requisito.scope:
-            continue
-        if _contiene(requisito.name, cert.nombre) or _contiene(cert.nombre, requisito.name):
-            return cert
-    return None
+    del_ambito = [cert for cert in declaradas if requisito.scope in ("other", cert.ambito)]
+    return max(
+        _coincidencias(requisito.name, del_ambito, lambda cert: cert.nombre),
+        key=lambda cert: cert.vigente_hasta or date.max,
+        default=None,
+    )
 
 
 def fecha_de_plazo(valor: object) -> date | None:
@@ -481,12 +500,12 @@ def _evaluar_solvencia_economica(
                         "facturación declarada."
                     ),
                     evidencia=list(requisito.evidencia),
-                    dato_organizacion=f"{_eur(mejor)} en {mejor_ejercicio}",
+                    dato_organizacion=f"{formatear_euros(mejor)} en {mejor_ejercicio}",
                     fuente=fuente,
                 )
             )
             continue
-        dato = f"{_eur(mejor)} en {mejor_ejercicio}"
+        dato = f"{formatear_euros(mejor)} en {mejor_ejercicio}"
         if mejor >= umbral:
             items.append(
                 _con_evidencia(
@@ -495,7 +514,7 @@ def _evaluar_solvencia_economica(
                     evidencia=list(requisito.evidencia),
                     motivo=(
                         f"El mejor ejercicio declarado ({dato}) alcanza el umbral de "
-                        f"{_eur(umbral)}{de_donde}."
+                        f"{formatear_euros(umbral)}{de_donde}."
                     ),
                     dato=dato,
                     fuente=fuente,
@@ -509,7 +528,7 @@ def _evaluar_solvencia_economica(
                 veredicto="no_cumple",
                 motivo=(
                     f"El mejor ejercicio declarado ({dato}) no llega al umbral de "
-                    f"{_eur(umbral)}{de_donde}."
+                    f"{formatear_euros(umbral)}{de_donde}."
                 ),
                 evidencia=list(requisito.evidencia),
                 dato_organizacion=dato,
@@ -583,7 +602,7 @@ def _evaluar_solvencia_tecnica(
                 continue
             mejor = max(con_importe, key=lambda r: r.importe_eur or 0.0)
             importe_mejor = mejor.importe_eur or 0.0
-            dato = f"{mejor.organo} ({mejor.anio}), {_eur(importe_mejor)}"
+            dato = f"{mejor.organo} ({mejor.anio}), {formatear_euros(importe_mejor)}"
             if importe_mejor >= umbral:
                 items.append(
                     _con_evidencia(
@@ -592,7 +611,7 @@ def _evaluar_solvencia_tecnica(
                         evidencia=list(requisito.evidencia),
                         motivo=(
                             f"La mejor referencia declarada —{dato}— alcanza el umbral "
-                            f"de {_eur(umbral)}."
+                            f"de {formatear_euros(umbral)}."
                         ),
                         dato=dato,
                         fuente=fuente,
@@ -606,7 +625,7 @@ def _evaluar_solvencia_tecnica(
                         veredicto="no_cumple",
                         motivo=(
                             f"La mejor referencia declarada —{dato}— no llega al umbral "
-                            f"de {_eur(umbral)}."
+                            f"de {formatear_euros(umbral)}."
                         ),
                         evidencia=list(requisito.evidencia),
                         dato_organizacion=dato,
@@ -653,12 +672,21 @@ def _perfil_que_encaja(
 
     Se busca en ``role`` si el extractor lo aisló y, si no, en la descripción:
     muchos pliegos no separan el rol del párrafo que lo exige.
+
+    Entre varios, el de más años de los que además cubren lo exigido: un sénior
+    solo no puede tapar a los tres perfiles que llenan la cantidad pedida.
     """
-    texto = requisito.role or requisito.description
-    for perfil in perfiles:
-        if _contiene(texto, perfil.rol) or _contiene(perfil.rol, texto):
-            return perfil
-    return None
+    return max(
+        _coincidencias(
+            requisito.role or requisito.description, perfiles, lambda perfil: perfil.rol
+        ),
+        key=lambda perfil: (
+            perfil.anios >= (requisito.minimum_years or 0)
+            and perfil.cantidad >= (requisito.quantity or 0),
+            perfil.anios,
+        ),
+        default=None,
+    )
 
 
 def _evaluar_equipo(
@@ -985,7 +1013,7 @@ def build_checklist(
             organization_id=resolved_id,
             record=record,
             capabilities=capabilities,
-            hoy=hoy or date.today(),
+            hoy=hoy or hoy_peninsular(),
             oficiales=oficiales,
             lote_numero=str(lote) if lote is not None else None,
             fecha_presentacion=fecha_de_plazo(row.get("tender_deadline")),
@@ -1045,6 +1073,6 @@ def checklist_de_licitacion(
             organization_id=resolved_id,
             record=record,
             capabilities=capabilities,
-            hoy=hoy or date.today(),
+            hoy=hoy or hoy_peninsular(),
             oficiales=_condiciones_oficiales_de(licitacion_id),
         )

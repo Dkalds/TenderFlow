@@ -257,6 +257,16 @@ def test_cuerpo_basura_no_da_5xx(client):
     assert r.status_code < 500
 
 
+def test_un_caracter_nulo_no_pierde_la_solicitud(client):
+    antes = _contar()
+    cuerpo = "email=nulo%40empresa.example&empresa=Uno%00&mensaje=Hola%00&consentimiento=si"
+
+    respuesta = client.post(RUTA, content=cuerpo, headers=FORM, follow_redirects=False)
+
+    assert respuesta.headers["location"] == "/solicitud-recibida"
+    assert _contar() == antes + 1
+
+
 def test_campos_largos_se_recortan_sin_romper(client):
     antes = _contar()
 

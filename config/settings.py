@@ -9,7 +9,7 @@ validadores:
 - ``auth``: OAuth, sesiones, MFA, API keys y claves de firma.
 - ``api``: CORS, límites, bulkheads, IP del cliente y Redis.
 - ``correo``: alertas SMTP y correo transaccional.
-- ``observabilidad``: OpenTelemetry, logs, latido, Grafana y anomalías.
+- ``observabilidad``: logs, latido, Grafana y anomalías.
 - ``scraper``: ingesta, allowlists de salida y conectores.
 - ``pliegos``: embeddings, RAG, ficha tipada y lotes del job nocturno.
 - ``llm``: carriles LLM y presupuesto de gasto.

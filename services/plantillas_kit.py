@@ -41,6 +41,7 @@ from db.repositories.organization_capabilities import Certificacion, PerfilCapac
 from services.docx_minimo import hueco, parrafo, tabla
 from services.kit_presentacion import TipoPlantilla
 from shared.dto import DatosLicitador
+from shared.numeric import formatear_euros
 
 __all__ = [
     "NOMBRE_PLANTILLA",
@@ -581,7 +582,7 @@ def _centimos(importe: Decimal) -> Decimal:
 
 
 def _eur(importe: Decimal | float) -> str:
-    return f"{importe:,.2f} €".translate(str.maketrans(",.", ".,"))
+    return formatear_euros(importe, decimales=2)
 
 
 def _decimal_corto(valor: Decimal | float) -> str:

@@ -79,6 +79,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Una regla trae lo que sigue a tiempo: ni expedientes cerrados o vencidos ni
   el mismo expediente repetido por otra fuente. Lo que no publica fecha límite
   entra durante un año desde su publicación.
+- Le avisa de todo lo que entra y cumple, sin tope por pasada, también de lo que
+  la fuente publicó hace semanas y llega hoy si sigue en plazo.
 - Los resultados van delante de las reglas, por el plazo que queda, con lo nuevo
   de la semana marcado y la regla que trajo cada uno. Desde ahí los guarda en
   favoritos, los descarta (también del Radar, con «Deshacer») o los abre como
@@ -116,6 +118,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - El embudo solo avanza, un cierre no se reabre, perder exige un motivo
   codificado y ganar, importe o justificación.
 - Las cifras del embudo reflejan lo que pasó.
+- Cuando se publica la adjudicación, la ficha propone el cierre por el NIF de la
+  organización. Si se persigue un lote, solo cuenta la de ese lote, y el importe
+  propuesto es el que ganó la organización, no el de los lotes de otros.
 - Si la mesa publicó acta con puntuaciones, ve su nota frente a la del ganador
   criterio a criterio y el cierre como perdida llega con el motivo propuesto.
 
@@ -236,6 +241,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   leídas: qué parte de los puntos de precio y de los técnicos saca de media,
   en cuántas actas figura y en cuántas quedó excluida. Con menos de tres actas
   no hay media, y lo dice.
+- Vigila una empresa y le llega un correo cuando gana algo o cuando uno de sus
+  contratos entra en los 90 días antes de vencer: como mucho una vez al día por
+  empresa, y cada vencimiento una sola vez.
 
 ### CU-19 — Gobernar mi cuenta: preferencias, sesiones y contraseña
 
@@ -327,8 +335,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - La activa escaneando un código QR con su app de autenticación, o escribiendo
   la clave, y confirmando con el primer código. Ve
   sus códigos de recuperación una sola vez. Un alta a medias se reempieza.
-- Desde entonces, entrar pide el código además de la contraseña; un código de
-  recuperación sirve una vez.
+- Desde entonces, entrar pide el código además de la contraseña. Cada código
+  sirve una vez, el de la app y el de recuperación: tras usar uno hay que
+  esperar al siguiente.
 - Si perdió o gastó sus códigos de recuperación, genera diez nuevos con un
   código vigente de la app, sin desactivarla; los anteriores dejan de valer.
 - La desactiva con un código vigente, y sin él no.
@@ -408,12 +417,13 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   operadora desde el panel. En los dos casos le llega un correo con el enlace
   para crearse la cuenta, y la operadora ve quién concedió —ella o la regla— y
   lo puede revocar.
-- Se da de alta con ese correo y la contraseña que elige; hasta que no pulsa
-  el enlace de activación que le llega, la contraseña no le deja entrar. Si el
-  acceso se concedió solo, la contraseña la elige desde un enlace que llega a su
-  buzón. Si la habían invitado a un equipo, entra ya dentro de él.
+- Se da de alta con ese correo y le llega un enlace de activación. Al abrirlo
+  elige la contraseña con la que va a entrar; la que escribió en el alta no
+  sirve por sí sola, porque otro pudo darse de alta con su correo. Si la habían
+  invitado a un equipo, entra ya dentro de él.
 - Sin el acceso concedido, el alta lo dice y no crea nada. Si se revoca, deja
-  de poder entrar con su contraseña (también con Google).
+  de poder entrar con su contraseña (también con Google) y sus claves de API
+  personales dejan de funcionar.
 
 ### CU-32 — Revisar y exportar lo que cambió en la organización
 

@@ -91,6 +91,36 @@ def test_reglas_en_orden(
     assert decide(nombre, nif, candidata) == esperado
 
 
+@pytest.mark.parametrize("nif_del_alias", [SL, "***9999*", None])
+def test_un_alias_ajeno_a_la_ficha_no_une_a_dos_sociedades(nif_del_alias: str | None) -> None:
+    """Un nombre puede estar en una ficha con NIF bueno solo porque la fuente lo publicó mal."""
+    con_ajeno = ficha("Acme Fluidos SL", SL, ("ACME FLUIDOS", SL), ("ZETA MEDIA", nif_del_alias))
+    assert decide("Zeta Media Inc.", "***0217**", con_ajeno) == (False, "nif_incompatible")
+    # Separada, la siguiente vez gana su propia ficha.
+    propia = ficha("Zeta Media Inc.", None, ("ZETA MEDIA", "***0217**"), id_=2)
+    elegida = Fichas([con_ajeno, propia]).elegir("Zeta Media Inc", "ZETA MEDIA", "*****8430**")
+    assert elegida is not None
+    assert elegida[0] == 2
+    assert elegida[1] is not None
+    assert elegida[1].unir
+
+
+def test_entre_homonimas_con_el_mismo_indicio_gana_la_que_se_llama_asi() -> None:
+    ajena = ficha("Acme Fluidos SL", SL, ("ACME FLUIDOS", SL), ("ZETA MEDIA", SL))
+    propia = ficha("Zeta Media Inc.", None, ("ZETA MEDIA", "***0217**"), id_=2)
+    elegida = Fichas([ajena, propia]).elegir("Zeta Media Inc.", "ZETA MEDIA", None)
+    assert elegida is not None
+    assert elegida[0] == 2
+
+
+def test_un_alias_mas_largo_o_mas_corto_que_el_nombre_si_es_suyo() -> None:
+    for propio, otro in (("Zeta", "Zeta Ireland Operations Ltd"), ("Zeta Pty Ltd", "Zeta SL")):
+        candidata = ficha(
+            propio, SL, (normalize_company(propio), SL), (normalize_company(otro), SL)
+        )
+        assert decide(otro, "***9999**", candidata) == (True, "misma_sociedad")
+
+
 def test_una_ficha_mezclada_no_sirve_para_comparar() -> None:
     mezcla = ficha(
         PERSONA,

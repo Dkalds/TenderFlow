@@ -90,7 +90,7 @@ export function CampoCpv({ id, error, ...inputProps }: PropsCampoInput) {
 export function CampoImporteMinimo({ id, error, ...inputProps }: PropsCampoInput) {
   return (
     <Field label="Importe mínimo" htmlFor={id} error={error}>
-      <Input id={id} type="number" placeholder="p. ej. 100000" {...inputProps} />
+      <Input id={id} inputMode="decimal" placeholder="p. ej. 100.000" {...inputProps} />
     </Field>
   );
 }
@@ -98,7 +98,7 @@ export function CampoImporteMinimo({ id, error, ...inputProps }: PropsCampoInput
 export function CampoImporteMaximo({ id, error, ...inputProps }: PropsCampoInput) {
   return (
     <Field label="Importe máximo" htmlFor={id} error={error}>
-      <Input id={id} type="number" placeholder="p. ej. 500000" {...inputProps} />
+      <Input id={id} inputMode="decimal" placeholder="p. ej. 500.000" {...inputProps} />
     </Field>
   );
 }

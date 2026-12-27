@@ -61,6 +61,7 @@ from services.pursuit_awards import IdentidadFiscal, identidad_fiscal
 from services.renovaciones_prorroga import sumar_meses
 from services.similares import Candidato, Metodo, predecesor_de
 from shared.cpv import cpv4 as _cpv4
+from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
 
@@ -760,7 +761,7 @@ def _texto_incumbente(incumbente: Incumbente) -> str:
     if incumbente.fecha_adjudicacion:
         detalle += f" el {incumbente.fecha_adjudicacion}"
     if incumbente.importe_adjudicado is not None:
-        detalle += f" por {incumbente.importe_adjudicado:,.2f} €"
+        detalle += f" por {formatear_euros(incumbente.importe_adjudicado, decimales=2)}"
     if incumbente.baja_pct is not None:
         detalle += f" (baja {incumbente.baja_pct:.1f} %)"
     partes.append(detalle)

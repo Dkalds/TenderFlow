@@ -11,7 +11,7 @@ paquetes exentos — no reproduzcas aquí un estado por paquete, envejece mal.
 
 | Paquete | Propósito | Entry / fachada | Docs relacionados |
 |---|---|---|---|
-| `config/` | Settings (pydantic-settings), keywords SAP, constantes PLACSP, secrets | `config/settings.py` (compone un mixin por dominio, `config/settings_<dominio>.py`) | [ADR-004](adr/ADR-004-sqlite-turso-vs-postgres.md) (histórico; superado por [ADR-016](adr/ADR-016-destino-persistencia-supabase.md)/[ADR-021](adr/ADR-021-retirada-sqlite.md)) |
+| `config/` | Settings (pydantic-settings), keywords SAP, constantes PLACSP | `config/settings.py` (compone un mixin por dominio, `config/settings_<dominio>.py`) | [ADR-004](adr/ADR-004-sqlite-turso-vs-postgres.md) (histórico; superado por [ADR-016](adr/ADR-016-destino-persistencia-supabase.md)/[ADR-021](adr/ADR-021-retirada-sqlite.md)) |
 | `shared/` | auth_core, dto, geo (NUTS3→CCAA), signing (JWKS), ssrf, csrf, types | `shared/dto/__init__.py` | [SECURITY.md](SECURITY.md) |
 | `services/` | Biblioteca de dominio: licitaciones, normalization, classification, clusters, rate_limiting, subpaquetes `analytics/`, `competitive/`, `investigador/` (FTS Postgres `tsvector`), `ml/` (todo el ML: clasificadores SAP y de tecnología —`sap_classifier.py`, `tech_classifier.py`, `classifier_pipeline.py`, `classifier_training.py`— y los modelos de baja y retención), `rag/` | `services/licitaciones.py` | [ADR-007](adr/ADR-007-services-domain-layer.md), [ADR-024](adr/ADR-024-services-biblioteca-no-frontera.md), [ADR-005](adr/ADR-005-clustering-ctfidf-minibatch.md) |
 | `db/` | Postgres (motor único), upsert batcheado e idempotente, migraciones solo Alembic, repositorios | `db/database.py` (fachada) → `db/connection.py`, `db/schema.py`, `db/upsert.py`; repos en `db/repositories/` | [database-schema.md](database-schema.md), [ADR-001](adr/ADR-001-sql-crudo-vs-orm.md), [ADR-022](adr/ADR-022-frontera-de-persistencia.md), [ADR-016](adr/ADR-016-destino-persistencia-supabase.md), [ADR-021](adr/ADR-021-retirada-sqlite.md) |
@@ -53,7 +53,7 @@ El [Makefile](../Makefile) es la fuente canónica. Targets habituales:
 | Validar invariantes analíticos del frontend | `make check-frontend-invariants` |
 | Lint / typecheck frontend | `make web-lint` / `make web-typecheck` |
 | Tests unitarios frontend | `make web-test` (con umbrales: `make web-test-coverage`) |
-| Un fichero de test del frontend | `cd web && npm run test -- --expect-min=1 <ruta>` |
+| Un fichero de test del frontend | `cd web && npm run test -- <ruta>` |
 | Tests E2E frontend | `make web-test-e2e` |
 | Paridad de variables de entorno | `make check-env-parity` |
 | Arrancar API / frontend | `make api` / `make web-dev` |
@@ -134,15 +134,24 @@ copia coincida:
 | fuera | `check_security_alerts.py` | consulta la API de GitHub; informe |
 <!-- run_gates:fin -->
 
-**`make web-test` no es `vitest run` a pelo.** Pasa por
+**El frontend usa Bun para lint, tipos, formato y tests; la cobertura, vitest.**
+`make web-lint`, `make web-typecheck` y `make web-test` corren `bun lint` (lee
+`web/eslint.config.mjs`), `bun check` y `bun test` (configurado en
+`web/bunfig.toml`). Los tests se lanzan con `npm run test`, no con `bun test` a
+secas: sin `--parallel` los ficheros no se aíslan entre sí, eso no se puede fijar
+en `bunfig.toml`, y salen cientos de fallos falsos. CI ejecuta la suite con `make web-test-coverage`, en vitest,
+porque Bun no mide ramas ni admite umbrales por carpeta: un test nuevo tiene que
+pasar en los dos.
+
+**`make web-test-coverage` no es `vitest run` a pelo.** Pasa por
 `web/scripts/run-vitest.mjs`, que además del exit code comprueba cuántos
 ficheros de test se ejecutaron de verdad (ratchet `MIN_TEST_FILES`) y busca
 errores de arranque del pool. Motivo: vitest sale con **exit 0** cuando no
 consigue levantar sus workers (`[vitest-pool]: Failed to start forks worker`) y
 reporta `Test Files no tests` — un verde que no probó nada, en local y en CI. Si
 ves el mensaje «LA SUITE DE TESTS DEL FRONTEND NO SE EJECUTÓ», tus tests no
-fallaron: no llegaron a correr; reintentá con `--pool=threads
---no-file-parallelism`. `npm run test:raw` es la vía sin gate, solo para
+fallaron: no llegaron a correr; reintentá con `npm run test:coverage --
+--pool=threads --no-file-parallelism`. `npm run test:raw` es la vía sin gate, solo para
 depuración manual; nunca en CI.
 
 ---

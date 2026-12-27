@@ -329,9 +329,8 @@ describe("Dirección › Resultado", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar objetivo" }));
 
     await waitFor(() =>
+      // Solo el objetivo: lo demás puede haberlo cambiado otro administrador.
       expect(apiMutate).toHaveBeenCalledWith("PUT", "/api/v1/organizations/21/settings", {
-        tecnologias: ["SAP"],
-        probabilidades_etapa: { submitted: 40 },
         objetivo_anual_eur: 1500000,
       }),
     );

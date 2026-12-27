@@ -77,6 +77,8 @@ export interface ResumenMeta {
 export interface AskMeta {
   contexto: "licitacion" | "general" | "comparacion";
   id_externo?: string | null;
+  /** Las licitaciones que recibió el modelo, tengan pliego o no: las que puede citar. */
+  ids_contexto?: string[];
   /** F2.8 — en una pregunta cruzada, los expedientes pedidos, en orden. */
   ids_externos?: string[];
   /** F2.8 — qué entró de cada uno: si existe, cuánto pliego y si se recortó. */

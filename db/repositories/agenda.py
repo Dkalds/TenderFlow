@@ -34,10 +34,11 @@ from shared.estados import abierta_sql
 # hoy, que es un filtro de negocio ("todavía se puede presentar") y no una
 # guarda de formato. El CHECK de v59 valida el formato en escrituras nuevas;
 # esto solo excluye legado malformado sin recurrir a un regex, que no podría
-# usar el btree de la columna.
+# usar el btree de la columna. El hoy es el peninsular (`hoy_peninsular`), que es
+# el del plazo: `CURRENT_DATE` va en UTC y entra en el día hasta dos horas tarde.
 _FECHA_LIMITE_VIVA_SQL = (
     "licitaciones.fecha_limite IS NOT NULL "
-    "AND licitaciones.fecha_limite >= to_char(CURRENT_DATE, 'YYYY-MM-DD') "
+    "AND licitaciones.fecha_limite >= to_char(now() AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD') "
     f"AND licitaciones.fecha_limite < '{ISO_MAX}'"
 )
 

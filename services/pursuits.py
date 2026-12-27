@@ -51,7 +51,13 @@ from services.novedades import NOMBRE_FASE
 from services.organizations import ajustes_guardados, alcance_resuelto, require_active_member
 from services.plazos_pursuits import agenda_hitos, hitos_pendientes
 from services.puntuaciones_acta import puntuaciones_de_pursuit, validar_fila_acta
-from services.pursuit_awards import resultado_sugerido
+from services.pursuit_awards import (
+    IdentidadFiscal,
+    identidad_fiscal,
+    sugerir_importe,
+    sugerir_resultado,
+    total_adjudicado,
+)
 from services.pursuits_agenda import (
     AGENDA_PURSUITS_MAX,
     AGENDA_REGLAS_MAX,
@@ -107,6 +113,7 @@ from shared.dto import (
     RadarQuality,
 )
 from shared.events import tipos_de_cambio_pursuit
+from shared.numeric import formatear_euros
 from shared.tender_facts import RequiredDocumentFact
 
 _repo = PursuitRepository()
@@ -265,17 +272,13 @@ def _adelantar_aviso_de_asignacion(row: PursuitRow, *, actor_user_id: int) -> No
     solicitar_despacho_de_eventos("pursuit.assigned")
 
 
-def _resultado_sugerido(
-    organization_id: int | None,
-    adjudicatarios: Sequence[PursuitAdjudicatario],
-) -> Literal["won", "lost"] | None:
-    """La propuesta de cierre por NIF (S2.1), o ``None`` si no se puede afirmar.
+def _identidad_propia(organization_id: int | None) -> IdentidadFiscal:
+    """La identidad fiscal con la que se propone el cierre (S2.1), vacía si no se sabe.
 
     ``organization_id`` llega opcional porque el ámbito lo resuelve quien llama
     (:func:`_detalle`, con la organización ya validada) y no la fila: sin
-    organización resuelta no hay identidad fiscal contra la que cruzar, y lo
-    honesto es no proponer nada. ``None`` significa siempre «no lo sé», nunca
-    «no ganó».
+    organización resuelta no hay identidad contra la que cruzar, y con la vacía
+    no se propone resultado.
 
     Nunca lanza: la propuesta es información añadida sobre una adjudicación que
     la ficha ya muestra, y quedarse sin ficha porque falló la lectura de
@@ -283,18 +286,18 @@ def _resultado_sugerido(
     :func:`_lead_time_por_organo`—.
     """
     if organization_id is None:
-        return None
+        return IdentidadFiscal()
     try:
-        return resultado_sugerido(organization_id, adjudicatarios)
+        return identidad_fiscal(organization_id)
     except Exception as exc:
         log.warning("pursuit_resultado_sugerido_error", error=str(exc)[:200])
-        return None
+        return IdentidadFiscal()
 
 
 def _puntuaciones(row: PursuitRow, organization_id: int | None) -> PuntuacionesActa | None:
     """Las puntuaciones del acta de la mesa para la ficha, o ``None`` si no se pueden dar.
 
-    Nunca lanza, por lo mismo que :func:`_resultado_sugerido`: es información
+    Nunca lanza, por lo mismo que :func:`_identidad_propia`: es información
     añadida sobre una adjudicación que la ficha ya muestra, y quedarse sin ficha
     porque falló la lectura del acta sería un mal negocio. Sin organización
     resuelta no hay fila propia que proponer ni confirmación que leer.
@@ -316,7 +319,11 @@ def _puntuaciones(row: PursuitRow, organization_id: int | None) -> PuntuacionesA
 def _adjudicacion_detectada(
     row: PursuitRow, *, organization_id: int | None = None
 ) -> PursuitAdjudicacionDetectada | None:
-    """Lo que la ingesta ya sabe del resultado del expediente, o ``None``.
+    """Lo que la ingesta ya sabe del resultado de la oportunidad, o ``None``.
+
+    Con lote, solo cuentan las adjudicaciones de ese lote, con la misma regla
+    que la agenda y el aviso (``_ADJUDICACION_DEL_PURSUIT_SQL``): la de otro
+    lote, o la que no dice de cuál es, no propone el cierre de este.
 
     Se calcula en lectura y no se persiste: la adjudicación vive en su tabla y
     puede corregirse con la siguiente pasada; copiarla al pursuit congelaría un
@@ -324,16 +331,21 @@ def _adjudicacion_detectada(
     total y máximo de ofertas— sin resolver a empresa canónica.
 
     Desde S2.1 la ficha además llega con el resultado **propuesto**
-    (``resultado_sugerido``), cruzando los NIFs declarados por la organización
+    (``resultado_sugerido``) y el importe que registrar si se ganó
+    (``importe_sugerido``), cruzando los NIFs declarados por la organización
     con los de los adjudicatarios publicados. Propone y no cierra: lo que se
     persiste sigue siendo lo que confirma una persona.
     """
     licitacion_id = str(row["licitacion_id"])
-    filas = _adj_repo.list_for_licitacion(licitacion_id)
+    lote = row.get("lote_numero")
+    filas = [
+        f
+        for f in _adj_repo.list_for_licitacion(licitacion_id)
+        if lote is None or f.get("lote_numero") == lote
+    ]
     if not filas:
         return None
     licitacion = _lic_repo.get_by_id(licitacion_id) or {}
-    importes = [float(v) for f in filas if (v := f.get("importe_adjudicado"))]
     ofertas = [int(v) for f in filas if (v := f.get("n_ofertas_recibidas"))]
     adjudicatarios = [
         PursuitAdjudicatario(
@@ -349,23 +361,20 @@ def _adjudicacion_detectada(
         for f in filas
     ]
     hoy = hoy_peninsular()
-    # Si se persigue un lote, la fecha es la de ese lote: los demás pueden
-    # haberse adjudicado meses antes o después.
-    lote = row.get("lote_numero")
     fechas = [
         fecha
         for f in filas
-        if (lote is None or f.get("lote_numero") == lote)
-        and (fecha := a_fecha(f.get("fecha_adjudicacion"))) is not None
-        and fecha <= hoy
+        if (fecha := a_fecha(f.get("fecha_adjudicacion"))) is not None and fecha <= hoy
     ]
+    identidad = _identidad_propia(organization_id)
     return PursuitAdjudicacionDetectada(
         estado_licitacion=licitacion.get("estado"),
         fecha_adjudicacion=max(fechas, default=None),
         adjudicatarios=adjudicatarios,
-        importe_total=sum(importes) if importes else None,
+        importe_total=total_adjudicado(adjudicatarios),
+        importe_sugerido=sugerir_importe(adjudicatarios, identidad),
         n_ofertas=max(ofertas) if ofertas else None,
-        resultado_sugerido=_resultado_sugerido(organization_id, adjudicatarios),
+        resultado_sugerido=sugerir_resultado(adjudicatarios, identidad),
         cierre_pendiente=str(row.get("status")) not in _ESTADOS_TERMINALES,
         puntuaciones=_puntuaciones(row, organization_id),
     )
@@ -1928,7 +1937,7 @@ def ficha_pdf(user_id: int, pursuit_id: int, *, organization_id: int | None = No
         bloques.append(
             BloqueFicha(
                 titulo="Oferta",
-                filas=[("Precio ofertado", f"{detalle.offer_price_eur:,.2f} €")],
+                filas=[("Precio ofertado", formatear_euros(detalle.offer_price_eur, decimales=2))],
                 procedencia="Precio registrado por el equipo, no publicado por la fuente.",
             )
         )
@@ -1979,10 +1988,7 @@ def ficha_pdf(user_id: int, pursuit_id: int, *, organization_id: int | None = No
                         if adj.adjudicatarios
                         else "—",
                     ),
-                    (
-                        "Importe adjudicado",
-                        f"{adj.importe_total:,.2f} €" if adj.importe_total is not None else "—",
-                    ),
+                    ("Importe adjudicado", formatear_euros(adj.importe_total, decimales=2)),
                     ("Ofertas recibidas", str(adj.n_ofertas) if adj.n_ofertas is not None else "—"),
                 ],
                 procedencia="Publicado por la fuente; no es el resultado que registró el equipo.",

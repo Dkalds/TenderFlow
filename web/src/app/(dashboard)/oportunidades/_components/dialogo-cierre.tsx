@@ -25,7 +25,7 @@ import {
   fechasPropuestas,
   type FechasCierre,
 } from "@/lib/fechas-cierre";
-import { numeroDeTexto } from "@/lib/forms/valores";
+import { importeDeTexto } from "@/lib/forms/valores";
 import { cn, diaISO } from "@/lib/utils";
 import { MOTIVOS_PERDIDA, MOTIVOS_RETIRADA } from "@/lib/motivos-perdida";
 import { usePursuit, type Pursuit, type PursuitStatus, type UpdatePursuitInput } from "@/hooks/use-pursuits";
@@ -114,7 +114,7 @@ export function DialogoCierre({
   const guardadas = fechasGuardadas(pursuit);
   const errorFechas = conFechas ? errorDeFechas(fechas, guardadas, hoy) : null;
   const cambiosFechas = conFechas ? cambiosDeFechas(fechas, { ...guardadas, cierre: hoy }) : {};
-  const importeNumero = numeroDeTexto(importe);
+  const importeNumero = importeDeTexto(importe);
   const importeValido = importeNumero != null && importeNumero > 0;
   const listo =
     errorFechas === null &&
