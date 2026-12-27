@@ -571,6 +571,8 @@ def _puntuar(df: pd.DataFrame, ctx: _ScoringContext) -> _Puntuaciones:
 
     # 1. Importe
     importe, hay_importe = _columna_float(df, "importe")
+    # Un 0 es «no informado», no un contrato gratis.
+    hay_importe = hay_importe & (importe > 0)
     desglose["importe"], fraccion["importe"] = _dim_importe(importe, hay_importe, ctx, ninguna)
     flags["sin_importe"] = ~hay_importe
 

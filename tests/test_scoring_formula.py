@@ -108,9 +108,11 @@ def test_importe_sin_rango_util_queda_neutral_y_sin_flag():
     assert "sin_importe" not in flags
 
 
-def test_importe_ausente_es_neutral_pero_deja_rastro():
+@pytest.mark.parametrize("importe", [None, 0.0])
+def test_importe_ausente_es_neutral_pero_deja_rastro(importe):
+    """Un 0 es «no informado», no un contrato gratis."""
     ctx = _ctx(weights={**_SOLO, "importe": 100})
-    _, _, flags, desglose, _ = _score_row(_row(importe=None), ctx)
+    _, _, flags, desglose, _ = _score_row(_row(importe=importe), ctx)
 
     assert desglose["importe"] == 50.0
     assert "sin_importe" in flags
@@ -202,10 +204,11 @@ def test_importe_dentro_del_rango_no_penaliza():
     assert "fuera_de_rango" not in flags
 
 
-def test_sin_importe_no_se_juzga_fuera_de_rango():
+@pytest.mark.parametrize("importe", [None, 0.0])
+def test_sin_importe_no_se_juzga_fuera_de_rango(importe):
     """No se puede penalizar por salirse de un rango que no se puede evaluar."""
     ctx = _ctx(importe_min=10_000.0)
-    _, _, flags, desglose, _ = _score_row(_row(importe=None), ctx)
+    _, _, flags, desglose, _ = _score_row(_row(importe=importe), ctx)
 
     assert "fuera_de_rango" not in flags
     assert desglose["riesgo"] == -5.0  # solo sin_importe

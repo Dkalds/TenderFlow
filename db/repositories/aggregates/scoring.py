@@ -177,13 +177,14 @@ class ScoringMixin:
         calculada sobre un puñado de filas. No lo llames directamente desde el
         scoring; el llamante es ``services.analytics.scoring_signals``.
 
-        Sin filtros a propósito. ``percentile_cont`` interpola linealmente,
-        igual que ``Series.quantile`` por defecto.
+        Sin más filtro que quitar los importes a 0, que son «no informado».
+        ``percentile_cont`` interpola linealmente, igual que ``Series.quantile``
+        por defecto.
         """
         sql = (
             "SELECT percentile_cont(0.10) WITHIN GROUP (ORDER BY importe), "
             "       percentile_cont(0.90) WITHIN GROUP (ORDER BY importe) "
-            "FROM licitaciones WHERE importe IS NOT NULL"
+            "FROM licitaciones WHERE importe > 0"
         )
         with connect_read() as c:
             row = c.execute(sql).fetchone()
@@ -200,7 +201,8 @@ class ScoringMixin:
         """(P10, P90, nº de importes) sobre el universo puntuable.
 
         El predicado es **el mismo** que el de ``scoring_candidates``: si uno
-        cambia, el otro también. La dimensión ``importe`` del score normaliza
+        cambia, el otro también. Solo se añade ``importe > 0``: un 0 es «no
+        informado» y puntúa neutral, así que no describe el mercado. La dimensión ``importe`` del score normaliza
         una oportunidad contra la distribución de este resultado, así que la
         población de referencia tiene que ser aquella en la que esa oportunidad
         compite —el mercado abierto de hoy—, no la tabla entera: de sus
@@ -226,7 +228,7 @@ class ScoringMixin:
             "FROM licitaciones "
             f"WHERE {abierta} "
             f"  AND {guard} AND {fecha_limite} >= %s "
-            f"  AND {importe} IS NOT NULL"
+            f"  AND {importe} > 0"
         )
         with connect_read() as c:
             row = c.execute(sql, [*cerrados, hoy_iso]).fetchone()
