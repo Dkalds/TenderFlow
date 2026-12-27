@@ -4,6 +4,7 @@ import {
   ALL_PAGES,
   findPage,
   pageGlobalFilterKeys,
+  pageOptInFilterKeys,
   pathUsesGlobalFilters,
 } from "@/lib/navigation";
 
@@ -157,8 +158,11 @@ describe("contrato de filtros de una vista", () => {
     );
   });
 
-  it("Mercado › Renovaciones ofrece solo lo que aplica: tecnología", () => {
-    expect(pageGlobalFilterKeys("/mercado", "renovaciones")).toEqual(["tecnologia"]);
+  it("Mercado › Renovaciones ofrece solo lo que aplica: los criterios de una regla", () => {
+    expect(pageGlobalFilterKeys("/mercado", "renovaciones")).toEqual(["q", "ccaa", "tecnologia", "importe"]);
+    expect(pageOptInFilterKeys("/mercado", "renovaciones")).toEqual(["procedimiento", "provincia", "importe_max"]);
+    // Los opcionales son de esa vista: otra de Mercado no los aplica.
+    expect(pageOptInFilterKeys("/mercado", "geografia")).toEqual([]);
     expect(pageGlobalFilterKeys("/mercado", "tiempo")).toBeNull();
   });
 

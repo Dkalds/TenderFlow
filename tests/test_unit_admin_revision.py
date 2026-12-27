@@ -15,6 +15,7 @@ import pytest
 from fastapi import HTTPException, Response
 
 import api.routes.admin_revision as ruta_mod
+from api.pagination import PageParams
 from services.organos import DecisionRevision
 from services.precalculo import Precalculo
 from services.verdad_dominio import MetricaVerdad, SeccionVerdad
@@ -52,12 +53,23 @@ def test_listado_de_duplicados_mapea_las_dos_filas(monkeypatch) -> None:
         "fecha_publicacion_canonica": "2026-05-01",
         "importe_canonica": None,
     }
-    monkeypatch.setattr(ruta_mod, "pendientes_de_revision", lambda limit: [fila])
-    monkeypatch.setattr(ruta_mod, "pendientes_count", lambda: 7)
+    pedido: list[tuple[int, dict[str, object]]] = []
 
-    res = asyncio.run(ruta_mod.listar_duplicados(limit=50, _admin=ADMIN))
+    def _pendientes(limit: int, **kw: object) -> list[dict[str, object]]:
+        pedido.append((limit, kw))
+        return [fila]
 
-    assert res.total == 7
+    monkeypatch.setattr(ruta_mod, "pendientes_de_revision", _pendientes)
+    monkeypatch.setattr(ruta_mod, "revisables_count", lambda **_kw: 140)
+
+    res = asyncio.run(
+        ruta_mod.listar_duplicados(
+            page=PageParams(limit=50, offset=100), estado="rejected", q="EXP", _admin=ADMIN
+        )
+    )
+
+    assert (res.total, res.limit, res.offset) == (140, 50, 100)
+    assert pedido == [(50, {"offset": 100, "estado": "rejected", "buscar": "EXP"})]
     [item] = res.items
     assert item.licitacion_id == "pscp:EXP-1" and item.canonical_id == "EXP-1"
     assert item.fuente_canonica == "placsp" and item.importe_canonica is None
@@ -165,9 +177,18 @@ def test_listado_de_organos_trae_el_candidato(monkeypatch) -> None:
         "candidato_nombre": "Ayuntamiento de Villanueva",
         "score": 0.9,
         "status": "pending",
+        "resolved_by": None,
+        "resolved_at": None,
         "created_at": "2026-10-01T00:00:00+00:00",
     }
-    monkeypatch.setattr(ruta_mod, "listar_pendientes", lambda limit: [fila])
+    decidida = {
+        **fila,
+        "id": 5,
+        "status": "rejected",
+        "resolved_by": "auto:sin_evidencia",
+        "resolved_at": "2026-12-26T08:00:00+00:00",
+    }
+    monkeypatch.setattr(ruta_mod, "listar_pendientes", lambda limit: [fila, decidida])
     monkeypatch.setattr(ruta_mod, "revision_pendiente_count", lambda: 1)
 
     res = asyncio.run(ruta_mod.listar_organos(limit=50, _admin=ADMIN))
@@ -175,6 +196,9 @@ def test_listado_de_organos_trae_el_candidato(monkeypatch) -> None:
     assert res.total == 1
     assert res.items[0].candidato_nombre == "Ayuntamiento de Villanueva"
     assert res.items[0].score == pytest.approx(0.9)
+    assert (res.items[0].estado, res.items[0].regla) == ("pending", None)
+    # Lo que decidió una regla se ve con su regla, para poder cambiarlo.
+    assert (res.items[1].estado, res.items[1].regla) == ("rejected", "sin_evidencia")
 
 
 def test_resolver_organo_dice_que_paso_y_lo_audita(monkeypatch, auditoria) -> None:
@@ -259,6 +283,10 @@ def test_los_reportes_llegan_con_su_comentario_y_el_total(monkeypatch) -> None:
         "created_at": "2026-12-01T10:00:00+00:00",
         "titulo": None,
         "fuente": None,
+        "estado": "corregido",
+        # El id de quien lo cerró a mano: no sale en la respuesta.
+        "resuelto_por": "3",
+        "resuelto_en": "2026-12-02T10:00:00+00:00",
     }
 
     class _Repo:
@@ -266,18 +294,20 @@ def test_los_reportes_llegan_con_su_comentario_y_el_total(monkeypatch) -> None:
             assert (prefijo, limit) == ("reporte:", 1)
             return [fila]
 
-        def reportes_abiertos_por_tipo(self, *, prefijo: str) -> dict[str, int]:
-            return {"importe": 4, "otro": 2}
+        def contar_reportes(self, *, prefijo: str) -> tuple[int, int]:
+            assert prefijo == "reporte:"
+            return 6, 2
 
     monkeypatch.setattr(ruta_mod, "_feedback", _Repo())
 
     res = asyncio.run(ruta_mod.listar_reportes(limit=1, _admin=ADMIN))
 
-    assert res.total == 6
+    assert (res.total, res.abiertos) == (6, 2)
     [item] = res.items
     assert (item.licitacion_id, item.tipo, item.titulo) == ("2026/LIC/1", "importe", None)
     # Una nota vacía es «no dejó comentario», no un comentario en blanco.
     assert item.comentario is None
+    assert (item.estado, item.regla) == ("corregido", None)
 
 
 def test_el_detalle_de_la_baja_se_redondea() -> None:

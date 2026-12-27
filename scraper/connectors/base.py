@@ -39,6 +39,7 @@ from db.database import (
     replace_lotes_batch,
     set_cursor,
     upsert_licitaciones_with_history,
+    versiones_guardadas,
 )
 from db.dlq import record_failure
 from observability import get_logger
@@ -46,7 +47,7 @@ from observability.errores import ContadorDeErrores
 from observability.runtime_metrics import scraper_conector_errores_total
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from db.repositories.modificaciones import ModificacionContrato
     from db.upsert import Adjudicacion, DocumentoReferencia, Licitacion, Lote
@@ -162,6 +163,27 @@ def record_source_disabled(source_id: str, *, motivo: str) -> None:
     record_source_health(source_id, status=SOURCE_STATUS_DISABLED)
 
 
+def _pasada_de(connector: Connector) -> str:
+    """A nombre de quién quedan la salud y los fallos de esta pasada.
+
+    El ``source_id``, salvo en un conector que lee solo una parte de su fuente y
+    lo declara en ``pasada_id``: su verde no dice que la fuente entera se leyera.
+    """
+    return str(getattr(connector, "pasada_id", connector.source_id))
+
+
+def _ref_de_aviso(connector: Connector, raw: RawNotice) -> str:
+    """``payload_ref`` de un aviso que no parsea: la clave de su expediente si se puede leer."""
+    clave_de = getattr(connector, "clave_de_aviso", None)
+    if callable(clave_de):
+        try:
+            return str(clave_de(raw) or raw.natural_id)
+        except Exception:
+            # Esperable: el aviso ya falló al parsear. El fallo real va a la DLQ.
+            log.debug("connector_clave_de_aviso_ilegible", source=connector.source_id)
+    return raw.natural_id
+
+
 def _record_source_completed(result: ConnectorRunResult) -> None:
     try:
         from db.repositories.source_health import SourceHealthRepository
@@ -169,7 +191,7 @@ def _record_source_completed(result: ConnectorRunResult) -> None:
         cursor = get_cursor(result.source_id) or {}
         status = "failed" if result.fetch_failed else "partial" if result.errores else "success"
         SourceHealthRepository().mark_completed(
-            source=result.source_id,
+            source=result.pasada_id or result.source_id,
             status=status,
             fetched=result.fetched,
             parsed=result.parsed,
@@ -260,6 +282,8 @@ class ConnectorRunResult:
     # Los errores por-aviso (parse → DLQ) NO lo activan: esos son recuperables
     # y no deben marcar el run entero como fallido.
     fetch_failed: bool = False
+    #: Ver :func:`_pasada_de`.
+    pasada_id: str = ""
     # Contadores propios del conector, por MOTIVO (C4.1, C4.4).
     #
     # `descartadas` dice cuántos avisos no se persistieron; no dice por qué, y
@@ -785,8 +809,33 @@ class _LoteDeIngesta:
         else:
             self.modificaciones_por_lic.pop(lic_id, None)
 
+    def _quitar_las_ya_superadas(self) -> None:
+        """Saca del lote los expedientes cuya fila guardada es de una versión posterior.
+
+        ``mejor_recencia`` solo ve este run. Un ZIP de hace meses se lee después
+        de que el ATOM trajera lo de este mes, y el upsert no compara fechas.
+        """
+        from scraper.atom_live import _posterior
+
+        guardadas = versiones_guardadas(self.lic_por_id)
+        superadas = [
+            lic_id
+            for lic_id, lic in self.lic_por_id.items()
+            if _posterior(guardadas.get(lic_id, ""), lic.fecha_actualizacion_fuente or "")
+        ]
+        for lic_id in superadas:
+            del self.lic_por_id[lic_id]
+            self.adj_por_lic.pop(lic_id, None)
+            self.docs_por_lic.pop(lic_id, None)
+            self.lotes_por_lic.pop(lic_id, None)
+            self.modificaciones_por_lic.pop(lic_id, None)
+        if superadas:
+            log.info("connector_version_superada", source=self.source_id, avisos=len(superadas))
+
     def _flush_once(self) -> tuple[Any, int, int]:
         source_id = self.source_id
+        if getattr(self.connector, "conserva_version_mas_nueva", False):
+            self._quitar_las_ya_superadas()
         upsert_result = upsert_licitaciones_with_history(
             list(self.lic_por_id.values()), source=source_id
         )
@@ -884,6 +933,21 @@ class _LoteDeIngesta:
                 set_cursor(source_id, **new_cursor)
 
 
+def escribir_relectura(connector: Connector, avisos: Iterable[ParsedTender]) -> ConnectorRunResult:
+    """Escribe avisos releídos uno a uno, con el mismo camino que la ingesta.
+
+    Licitación con historial, lotes, adjudicaciones y documentos, sin mover el
+    cursor de la fuente. El cierre del lote (empresas, dedupe, eventos) no corre:
+    lo hace la pasada siguiente de la fuente, que lee de la BD lo que falta.
+    """
+    result = ConnectorRunResult(source_id=connector.source_id)
+    lote = _LoteDeIngesta(connector, result, advances_incrementally=False)
+    for parsed in avisos:
+        lote.anadir(parsed)
+    lote.flush()
+    return result
+
+
 def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRunResult:
     """Ejecuta un ciclo completo de ingesta para una fuente.
 
@@ -901,9 +965,10 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
     # Toda fila que parsee esta pasada lleva una `fecha_extraccion` posterior.
     extraidas_desde = now_utc_iso()
     source_id = connector.source_id
-    result = ConnectorRunResult(source_id=source_id)
+    pasada = _pasada_de(connector)
+    result = ConnectorRunResult(source_id=source_id, pasada_id=pasada)
     cursor = get_cursor(source_id)
-    record_source_started(source_id)
+    record_source_started(pasada)
     log.info("connector_run_start", source=source_id, cursor=cursor)
 
     # ¿El conector puede avanzar el cursor por lote (progreso parcial) o solo al
@@ -923,7 +988,9 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
                 # no entiende el formato»: lo segundo falla en todos.
                 result.errores += 1
                 _contar_error("parse")
-                record_failure(None, source_id, e, scope="parse", payload_ref=raw.natural_id)
+                record_failure(
+                    None, pasada, e, scope="parse", payload_ref=_ref_de_aviso(connector, raw)
+                )
                 continue
             if parsed is None:
                 result.descartadas += 1
@@ -941,7 +1008,7 @@ def run_connector(connector: Connector, *, batch_size: int = 200) -> ConnectorRu
         result.errores += 1
         result.fetch_failed = True
         _contar_error("fetch")
-        record_failure(None, source_id, e, scope="fetch")
+        record_failure(None, pasada, e, scope="fetch")
         log.error("connector_run_failed", source=source_id, error=str(e), exc_info=True)
         _record_source_completed(result)
         return result

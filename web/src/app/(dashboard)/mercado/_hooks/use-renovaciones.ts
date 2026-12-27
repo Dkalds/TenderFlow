@@ -22,11 +22,11 @@ import { useValorDiferido } from "@/hooks/use-valor-diferido";
 import { useOrganizationStore } from "@/hooks/use-organization";
 import { fetchWithAuth } from "@/lib/api-client";
 import type { Renovacion, RenovacionesResult, RenovacionesResumenResult } from "@/lib/api-types";
-import { useFilters } from "@/lib/filters";
 import { renovacionesKeys } from "@/lib/query-keys";
 import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { truncate } from "@/lib/utils";
 import { opportunityScore } from "@/lib/opportunity-score";
+import { useSegmentoRenovaciones } from "./use-segmento-renovaciones";
 
 export const HORIZONTES = [
   { value: "3", label: "3 meses" },
@@ -122,11 +122,10 @@ export function useRenovaciones() {
     [createPursuit, router, setActiveOrganizationId],
   );
 
-  // Filtro global de la barra superior. Solo aplicamos "tecnología" aquí:
-  // el endpoint de renovaciones filtra por licitaciones.tecnologia.
-  const { tecnologias } = useFilters();
-  const tecnologiaParam = tecnologias.join(",");
-  const tecnologiaQs = tecnologiaParam ? `&tecnologia=${encodeURIComponent(tecnologiaParam)}` : "";
+  // Los mismos filtros para la lista y para los totales: el resumen de otro
+  // conjunto que el de la tabla sería una cifra que no es de lo que se mira.
+  const segmento = useSegmentoRenovaciones();
+  const segmentoQs = new URLSearchParams({ months: meses, ...segmento.params }).toString();
 
   const {
     data,
@@ -134,7 +133,7 @@ export function useRenovaciones() {
     error,
     refetch: recargarLista,
   } = useQuery<RenovacionesResult>({
-    queryKey: renovacionesKeys.lista(Number(meses), tecnologiaParam),
+    queryKey: renovacionesKeys.lista(Number(meses), segmento.params),
     queryFn: () =>
       fetchWithAuth(
         // Esta lista alimenta **solo la tabla virtualizada**; los KPIs de
@@ -142,8 +141,7 @@ export function useRenovaciones() {
         // por oportunidad lo hace el SQL (`order_by=score`), así que estas
         // filas son el top-N real de la ventana y no hace falta traerse un
         // sample grande para reordenarlo aquí.
-        `/api/v1/competitive/renovaciones?months=${meses}&order_by=score` +
-          `&limit=${TOP_OPORTUNIDADES}${tecnologiaQs}`,
+        `/api/v1/competitive/renovaciones?${segmentoQs}&order_by=score&limit=${TOP_OPORTUNIDADES}`,
       ),
     staleTime: 5 * 60 * 1000,
     // El error lo pinta la vista en línea (PanelError): sin toast además.
@@ -156,8 +154,8 @@ export function useRenovaciones() {
     error: resumenError,
     refetch: refetchResumen,
   } = useQuery<RenovacionesResumenResult>({
-    queryKey: renovacionesKeys.resumen(Number(meses), tecnologiaParam),
-    queryFn: () => fetchWithAuth(`/api/v1/competitive/renovaciones/resumen?months=${meses}${tecnologiaQs}`),
+    queryKey: renovacionesKeys.resumen(Number(meses), segmento.params),
+    queryFn: () => fetchWithAuth(`/api/v1/competitive/renovaciones/resumen?${segmentoQs}`),
     staleTime: 5 * 60 * 1000,
     // El error lo pinta `RenovacionesCartera` en línea (PanelError): sin toast además.
     meta: META_ERROR_EN_LINEA,
@@ -248,6 +246,7 @@ export function useRenovaciones() {
   );
 
   return {
+    segmento,
     meses,
     setMeses,
     empresaSearch,
@@ -259,6 +258,7 @@ export function useRenovaciones() {
     resumenError,
     recargarResumen,
     items,
+    completa: data != null && scored.length < TOP_OPORTUNIDADES,
     maxScore,
     // Los KPIs son totales del dataset completo servidos por el backend, no una
     // agregación sobre la página cargada (ADR-014 §2).

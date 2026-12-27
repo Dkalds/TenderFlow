@@ -24,8 +24,12 @@ paths:
   Un hook bloquea la edición.
 - **Tabla nueva**: se clasifica en `mcp_server/catalogo.py` (visible, con columnas
   excluidas u oculta; con credenciales, oculta) y se regenera el SQL del rol con
-  `python scripts/gen_mcp_grants.py`. Ese SQL lo aplica el propietario a mano
-  ([runbook](../../docs/runbooks/mcp-interno.md)).
+  `python scripts/gen_mcp_grants.py`. Ese SQL se reaplica solo detrás de la
+  migración ([runbook](../../docs/runbooks/mcp-interno.md)).
+- **Una migración aditiva se aplica sola al mergear**; cualquier otra para la
+  entrega hasta que alguien la lance ([ADR-042](../../docs/adr/ADR-042-entrega-automatica-tras-ci.md)).
+  `python scripts/clasificar_migracion.py` dice cuál es la tuya. Si pasa el filtro
+  pero necesita una ventana, declará `ENTREGA_AUTOMATICA = False` en su módulo.
 - El MCP y la CLI de Supabase sirven para leer. El skill `supabase` propone DDL
   con `execute_sql` o `supabase migration`: aquí el esquema cambia solo por
   Alembic.

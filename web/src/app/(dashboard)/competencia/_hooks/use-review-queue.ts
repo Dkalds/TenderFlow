@@ -8,12 +8,13 @@ import { META_ERROR_EN_LINEA } from "@/lib/query-feedback";
 import { empresasKeys } from "@/lib/query-keys";
 
 /**
- * Cola de revisión de matches dudosos, con ventana de deshacer.
+ * Cola de empresas dudosas, con ventana de deshacer: las que esperan y las que
+ * ya decidió una regla.
  *
- * `POST /empresas/reviews/{id}` no tiene inverso: aceptar un match vincula las
- * adjudicaciones pendientes del alias y recalcula el importe resuelto y, con
- * él, las cuotas de Competencia. Así que el «deshacer» no puede ser una
- * segunda llamada que revierta la primera — no existe.
+ * Lo que decide una persona no tiene inverso en la API: `POST
+ * /empresas/reviews/{id}` vincula las adjudicaciones del alias, recalcula el
+ * importe resuelto y, con él, las cuotas de Competencia. Solo se deshace por esa
+ * vía lo que decidió una regla, y al hacerlo ya cuenta como decisión de persona.
  *
  * Lo que hace este hook es **retrasar la escritura**: la decisión sale de la
  * lista al instante (la cola responde como si ya estuviera hecha) pero no se
@@ -32,6 +33,15 @@ interface DecisionPendiente {
   accept: boolean;
 }
 
+/**
+ * Qué parte de la cola se mira: lo que espera o lo que decidió una regla, todo
+ * junto o solo lo que unió o lo que separó.
+ */
+export type EstadoRevision = "pendientes" | "automaticas" | "unidas" | "separadas";
+
+/** Filas por página de la cola. */
+export const REVISIONES_POR_PAGINA = 100;
+
 export type ConfidenceFilter = "all" | "safe" | "doubt";
 
 /** Umbral por encima del cual un match se considera seguro. */
@@ -39,20 +49,37 @@ export const SAFE_SCORE = 0.9;
 
 export function useReviewQueue({
   enabled,
+  estado = "pendientes",
   onCommitError,
 }: {
   enabled: boolean;
+  estado?: EstadoRevision;
   /** La escritura diferida falló: la fila vuelve a la cola y hay que decirlo. */
   onCommitError?: () => void;
 }) {
   const queryClient = useQueryClient();
+  // La página es de una parte de la cola: al cambiar de parte se empieza por la primera.
+  const [ventana, setVentana] = useState({ estado, pagina: 0 });
+  const pagina = ventana.estado === estado ? ventana.pagina : 0;
+  const setPagina = useCallback((n: number) => setVentana({ estado, pagina: n }), [estado]);
   const query = useQuery({
-    queryKey: empresasKeys.reviews,
-    queryFn: () => fetchWithAuth<ApiGetResult<"/api/v1/empresas/reviews">>("/api/v1/empresas/reviews?limit=100"),
+    queryKey: [...empresasKeys.reviews, estado, pagina],
+    queryFn: () =>
+      fetchWithAuth<ApiGetResult<"/api/v1/empresas/reviews">>(
+        `/api/v1/empresas/reviews?limit=${REVISIONES_POR_PAGINA}&offset=${pagina * REVISIONES_POR_PAGINA}&estado=${estado}`,
+      ),
     enabled,
+    // Al pasar de página se queda la anterior mientras llega; al cambiar de parte
+    // no, porque sus filas son otras y sus botones hacen otra cosa.
+    placeholderData: (previa, consulta) =>
+      consulta?.queryKey[empresasKeys.reviews.length] === estado ? previa : undefined,
     // El fallo se dice en la propia cola (PanelError): sin toast además.
     meta: META_ERROR_EN_LINEA,
   });
+  const total = query.data?.total ?? 0;
+  // Decidir vacía la cola: si la última página desaparece, se vuelve a la que quede.
+  const ultima = Math.max(0, Math.ceil(total / REVISIONES_POR_PAGINA) - 1);
+  if (query.data && !query.isPlaceholderData && pagina > ultima) setPagina(ultima);
 
   /** Ids ya decididos en esta sesión: fuera de la lista, aún sin escribir. */
   const [decididos, setDecididos] = useState<number[]>([]);
@@ -128,7 +155,7 @@ export function useReviewQueue({
     [query.data, decididos],
   );
 
-  return { ...query, items, decidir, deshacer };
+  return { ...query, items, total, pagina, setPagina, decidir, deshacer };
 }
 
 /** Los matches del filtro de confianza pedido. */

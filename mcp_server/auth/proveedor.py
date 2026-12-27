@@ -2,7 +2,14 @@
 
 El MCP es su propio Authorization Server, como exige la especificación MCP
 para los conectores de claude.ai, y delega la identidad en Google. Solo un
-administrador activo de TenderFlow con acceso OAuth permitido obtiene tokens.
+administrador activo de TenderFlow con acceso OAuth permitido obtiene tokens de
+administración.
+
+Con ``MCP_CLIENTES_ENABLED`` emite además tokens de **cliente**
+(:mod:`mcp_server.perfiles`): para cualquier cuenta activa y permitida, atados a
+la organización que la persona elige en el consentimiento. El perfil se decide en
+``/authorize`` y se copia de fila en fila; ni el canje ni el refresh lo aceptan
+de la petición.
 
 Cómo lo maneja el SDK (``mcp==2.3.0``)
 --------------------------------------
@@ -19,7 +26,8 @@ Cómo lo maneja el SDK (``mcp==2.3.0``)
 - ``/token`` con ``refresh_token``: ``load_refresh_token`` (aquí se detecta
   la reutilización) y ``exchange_refresh_token``.
 - Cada petición a ``/mcp``: ``load_access_token``, que vuelve a mirar si el
-  usuario sigue siendo admin (caché de 60 s).
+  usuario sigue siendo admin (caché de 60 s). En las de cliente mira, sin caché,
+  la cuenta y su pertenencia activa a la organización del token.
 - ``/revoke``: ``load_access_token``/``load_refresh_token`` y ``revoke_token``.
 
 Tokens opacos (``secrets.token_urlsafe(32)``); solo su ``sha256`` llega a la base
@@ -37,7 +45,7 @@ import secrets
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Literal, ParamSpec, Protocol, TypeVar
 from urllib.parse import urlsplit
@@ -58,9 +66,9 @@ from mcp.server.auth.provider import (
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from config import settings
-from config.settings import mcp_redirect_uris_extra
+from config.settings import mcp_clientes_enabled, mcp_redirect_uris_extra
 from db import mcp_oauth
-from db.audit import log_action
+from db.audit import log_action, log_event
 from db.mcp_oauth import FilaCliente, FilaToken, TipoToken, TokenNuevo
 from db.rate_limits import clear_mfa_attempts, is_mfa_locked_out, record_failed_mfa
 from db.totp import get_totp_secret, has_confirmed_totp, use_recovery_code, verify_totp
@@ -71,9 +79,22 @@ from db.users import (
     get_user_by_id,
 )
 from mcp_server.auth.google import ClienteGoogle
+from mcp_server.perfiles import (
+    SCOPE_CLIENTE,
+    AccesoMcp,
+    CodigoMcp,
+    Concesion,
+    Perfil,
+    RefrescoMcp,
+    concesion_de_datos,
+    perfil_pedido,
+    url_mcp_cliente,
+)
 from observability.logging import get_logger
 from services.access_grants import acceso_oauth_permitido
+from services.organizations import es_miembro_activo, list_organizations
 from services.rate_limiting import get_rate_limiter
+from shared.audit_events import ORG_MCP_CLIENT_CONNECTED
 from shared.auth_core import generate_oauth_state, oauth_state_nonce, verify_oauth_state
 
 __all__ = [
@@ -127,6 +148,10 @@ class ConsentimientoPendiente:
     redirect_uri: str
     scopes: tuple[str, ...]
     requiere_totp: bool
+    perfil: Perfil = "admin"
+    #: Solo en el perfil de cliente: ``(id, nombre)`` de las organizaciones entre las
+    #: que la persona elige a cuál le da acceso.
+    organizaciones: tuple[tuple[int, str], ...] = ()
 
 
 class ErrorConsentimiento(Exception):
@@ -292,6 +317,21 @@ def auditar_oauth(accion: str, user_id: int | None, detalle: Mapping[str, object
     log_action(clave, "mcp", accion, json.dumps(dict(detalle), ensure_ascii=False), user_id=user_id)
 
 
+def _auditar_conexion_real(user_id: int, organization_id: int, cliente: str | None) -> None:
+    """La conexión en el rastro **de la organización**, donde la ve quien la administra."""
+    log_event(
+        event_type=ORG_MCP_CLIENT_CONNECTED,
+        actor=str(user_id),
+        user_id=user_id,
+        resource=f"org:{organization_id}",
+        detail={"cliente": cliente},
+    )
+
+
+def _organizaciones_de(user_id: int) -> list[tuple[int, str]]:
+    return [(o.id, o.name) for o in list_organizations(user_id)]
+
+
 def secreto_de_cliente(client_id: str) -> str:
     """``client_secret`` de un cliente del DCR: ``HMAC-SHA256(SIGNING_KEY, client_id)``.
 
@@ -403,6 +443,13 @@ def _str_o_none(valor: object) -> str | None:
     return None if valor is None else str(valor)
 
 
+def _concesion_de(credencial: AuthorizationCode | RefreshToken) -> Concesion:
+    """La concesión del ``code``/``refresh`` que cargó este proveedor; de otro no se canjea nada."""
+    if not isinstance(credencial, CodigoMcp | RefrescoMcp):
+        raise TokenError("invalid_grant", "credencial inválida o ya usada")
+    return credencial.concesion
+
+
 # ---------------------------------------------------------------------------
 # Proveedor
 # ---------------------------------------------------------------------------
@@ -431,6 +478,10 @@ class ProveedorTenderFlow(
         reloj: Callable[[], float] = time.time,
         auditar: Callable[[str, int | None, Mapping[str, object]], None] = auditar_oauth,
         limitar: Callable[[str, int, int], bool] = _limitar_real,
+        clientes_habilitados: Callable[[], bool] = mcp_clientes_enabled,
+        organizaciones: Callable[[int], Sequence[tuple[int, str]]] = _organizaciones_de,
+        es_miembro: Callable[[int, int], bool] = es_miembro_activo,
+        auditar_conexion: Callable[[int, int, str | None], None] = _auditar_conexion_real,
     ) -> None:
         self._almacen = almacen
         self._google = google
@@ -447,6 +498,10 @@ class ProveedorTenderFlow(
         self._reloj = reloj
         self._auditar_sync = auditar
         self._limitar = limitar
+        self._clientes_habilitados = clientes_habilitados
+        self._organizaciones = organizaciones
+        self._es_miembro = es_miembro
+        self._auditar_conexion = auditar_conexion
         #: user_id → (válido hasta, sigue siendo admin).
         self._cache_admin: dict[int, tuple[float, bool]] = {}
 
@@ -461,22 +516,28 @@ class ProveedorTenderFlow(
         await _en_hilo(self._auditar_sync, accion, user_id, detalle)
 
     def _admite(
-        self, fila: UsuarioActivo | UsuarioPorId | None, *, comprobar_acceso: bool = True
+        self,
+        fila: UsuarioActivo | UsuarioPorId | None,
+        *,
+        comprobar_acceso: bool = True,
+        perfil: Perfil = "admin",
     ) -> tuple[int | None, str]:
         """La regla de acceso sobre una fila de ``users``: ``(user_id, motivo)``."""
         if fila is None or fila.get("deactivated_at") is not None:
             return None, "sin_usuario_activo"
-        if fila.get("is_admin") != 1:
+        if perfil == "admin" and fila.get("is_admin") != 1:
             return None, "no_admin"
         if comprobar_acceso and not self._acceso_permitido(str(fila.get("email") or "")):
             return None, "fuera_de_allowlist"
         return int(fila["id"]), ""
 
-    def _resolver_admin(self, email: str, sub: str) -> tuple[int | None, str, bool]:
+    def _resolver_admin(
+        self, email: str, sub: str, perfil: Perfil = "admin"
+    ) -> tuple[int | None, str, bool]:
         """El ``usuario_activo_admin`` del login: ``(users.id, "", requiere_totp)`` o ``(None, motivo, False)``.
 
         Síncrona: allowlist, cuenta activa (correo sin distinguir mayúsculas) e
-        ``is_admin``; además, la regla de vinculación de proveedor (ADR-037: una
+        ``is_admin`` (que el perfil ``cliente`` no exige); además, la regla de vinculación de proveedor (ADR-037: una
         cuenta ligada a otro proveedor o a otro ``sub`` de Google no se entrega).
         Si la cuenta tiene TOTP confirmado se marca ``requiere_totp=True`` para
         exigirlo en la pantalla de consentimiento en vez de bloquear al admin.
@@ -491,7 +552,7 @@ class ProveedorTenderFlow(
             fila is not None
             and str(fila.get("email") or "").strip().lower() == email.strip().lower()
         )
-        user_id, motivo = self._admite(fila, comprobar_acceso=not mismo_email)
+        user_id, motivo = self._admite(fila, comprobar_acceso=not mismo_email, perfil=perfil)
         if user_id is None or fila is None:
             return None, motivo, False
         if fila.get("oauth_provider") not in (None, "", "google") or fila.get("oauth_sub") not in (
@@ -517,6 +578,29 @@ class ProveedorTenderFlow(
         self._cache_admin[user_id] = (ahora + CACHE_ADMIN, sigue)
         return sigue
 
+    def _cliente_vigente(self, user_id: int, organization_id: int | None) -> bool:
+        """¿Vale ahora mismo un token de cliente de esa persona sobre esa organización?
+
+        Síncrona y sin caché: apagar el ajuste, desactivar la cuenta, quitarle el
+        acceso, sacarla de la organización o borrar la organización cortan en la
+        petición siguiente.
+        """
+        return (
+            self._clientes_habilitados()
+            and organization_id is not None
+            and self._admite(self._usuario_por_id(user_id), perfil="cliente")[0] is not None
+            and self._es_miembro(user_id, organization_id)
+        )
+
+    async def _sigue_autorizado(
+        self, user_id: int, concesion: Concesion | None, *, usar_cache: bool = True
+    ) -> bool:
+        if concesion is None:
+            return False
+        if concesion.perfil == "cliente":
+            return await _en_hilo(self._cliente_vigente, user_id, concesion.organization_id)
+        return await self._usuario_sigue_admin(user_id, usar_cache=usar_cache)
+
     def _nuevos(
         self,
         client_id: str,
@@ -524,10 +608,11 @@ class ProveedorTenderFlow(
         scopes_access: list[str],
         scopes_refresh: list[str],
         resource: str | None,
+        concesion: Concesion,
     ) -> tuple[str, str, list[TokenNuevo]]:
         access = secrets.token_urlsafe(32)
         refresh = secrets.token_urlsafe(32)
-        datos = {"resource": resource}
+        datos = {"resource": resource, **concesion.como_datos()}
         nuevos = [
             TokenNuevo(
                 token=access,
@@ -669,7 +754,17 @@ class ProveedorTenderFlow(
         scopes = params.scopes
         if scopes is None:
             scopes = client.scope.split() if client.scope else []
-        datos = params.model_dump(mode="json")
+        perfil = perfil_pedido(params.resource, scopes)
+        if perfil == "cliente":
+            if not self._clientes_habilitados():
+                raise AuthorizeError(
+                    "access_denied", "Conectar un asistente no está disponible en este servidor."
+                )
+            # Lo que se concede lo fija el servidor, no lo que se pidió.
+            scopes = [SCOPE_CLIENTE]
+        else:
+            scopes = [s for s in scopes if s != SCOPE_CLIENTE]
+        datos = {**params.model_dump(mode="json"), "perfil": perfil}
         if params.state is not None and len(params.state) > MAX_CHARS_STATE:
             raise AuthorizeError("invalid_request", f"state de más de {MAX_CHARS_STATE} caracteres")
         if len(scopes) > MAX_SCOPES:
@@ -730,6 +825,7 @@ class ProveedorTenderFlow(
         params = AuthorizationParams.model_validate(datos_pendiente)
         destino = str(params.redirect_uri)
         client_id = str(pendiente["client_id"])
+        perfil: Perfil = "cliente" if datos_pendiente.get("perfil") == "cliente" else "admin"
 
         async def _denegar(motivo: str, email: str | None = None) -> str:
             detalle: dict[str, object] = {"motivo": motivo, "client_id": client_id}
@@ -744,10 +840,17 @@ class ProveedorTenderFlow(
         if identidad is None:
             return await _denegar("google")
         user_id, motivo, requiere_totp = await _en_hilo(
-            self._resolver_admin, identidad.email, identidad.sub
+            self._resolver_admin, identidad.email, identidad.sub, perfil
         )
         if user_id is None:
             return await _denegar(motivo, identidad.email.strip().lower())
+        organizaciones: tuple[tuple[int, str], ...] = ()
+        if perfil == "cliente":
+            if not self._clientes_habilitados():
+                return await _denegar("clientes_apagado")
+            organizaciones = tuple(await _en_hilo(self._organizaciones, user_id))
+            if not organizaciones:
+                return await _denegar("sin_organizacion")
 
         cliente = await _en_hilo(self._almacen.obtener_cliente, client_id)
         client_name = (
@@ -770,6 +873,7 @@ class ProveedorTenderFlow(
                 "client_name": client_name,
                 "requiere_totp": requiere_totp,
                 "params": params.model_dump(mode="json"),
+                "perfil": perfil,
             },
             expires_at=self._caduca(TTL_CONSENTIMIENTO),
         )
@@ -781,6 +885,8 @@ class ProveedorTenderFlow(
             redirect_uri=destino,
             scopes=tuple(scopes),
             requiere_totp=requiere_totp,
+            perfil=perfil,
+            organizaciones=organizaciones,
         )
 
     def _verificar_totp_sync(self, user_id: int, codigo_bruto: str | None) -> str:
@@ -818,9 +924,18 @@ class ProveedorTenderFlow(
         return "ok"
 
     async def confirmar_consentimiento(
-        self, token: str, *, aprobar: bool, codigo_totp: str | None = None
+        self,
+        token: str,
+        *,
+        aprobar: bool,
+        codigo_totp: str | None = None,
+        organization_id: int | None = None,
     ) -> str:
-        """Procesa el formulario de consentimiento (+ TOTP si aplica) y devuelve la redirección."""
+        """Procesa el formulario de consentimiento (+ TOTP si aplica) y devuelve la redirección.
+
+        ``organization_id`` es la elegida en el perfil de cliente: llega del
+        formulario, así que se comprueba que la persona pertenece a ella.
+        """
         fila = await _en_hilo(self._almacen.obtener_token, token, "pendiente")
         datos: Mapping[str, object] = (fila["datos"] if fila is not None else None) or {}
         if (
@@ -834,6 +949,10 @@ class ProveedorTenderFlow(
         params = AuthorizationParams.model_validate(datos["params"])
         destino = str(params.redirect_uri)
         requiere_totp = bool(datos.get("requiere_totp"))
+        perfil: Perfil = "cliente" if datos.get("perfil") == "cliente" else "admin"
+        organizaciones: tuple[tuple[int, str], ...] = ()
+        if perfil == "cliente":
+            organizaciones = tuple(await _en_hilo(self._organizaciones, user_id))
         consentimiento = ConsentimientoPendiente(
             token=token,
             email=str(datos.get("email") or ""),
@@ -842,6 +961,8 @@ class ProveedorTenderFlow(
             redirect_uri=destino,
             scopes=tuple(fila["scopes"]),
             requiere_totp=requiere_totp,
+            perfil=perfil,
+            organizaciones=organizaciones,
         )
 
         if not aprobar:
@@ -852,6 +973,23 @@ class ProveedorTenderFlow(
                 )
             await self._auditar("mcp.consentimiento_denegado", user_id, {"client_id": client_id})
             return construct_redirect_uri(destino, error="access_denied", state=params.state)
+
+        concesion = Concesion()
+        if perfil == "cliente":
+            # Antes del TOTP: elegir mal la organización no gasta un intento.
+            if organization_id not in {id_ for id_, _ in organizaciones}:
+                if organization_id is not None:
+                    await self._auditar(
+                        "mcp.login_denegado",
+                        user_id,
+                        {"motivo": "organizacion_ajena", "client_id": client_id},
+                    )
+                raise ErrorConsentimiento(
+                    "Elige la organización a la que quieres dar acceso.",
+                    status_code=400,
+                    consentimiento=consentimiento,
+                )
+            concesion = Concesion("cliente", organization_id)
 
         if requiere_totp:
             estado_mfa = await _en_hilo(self._verificar_totp_sync, user_id, codigo_totp)
@@ -889,7 +1027,7 @@ class ProveedorTenderFlow(
         if consumida is None:
             raise AuthorizeError("invalid_request", "petición de autorización caducada o ya usada")
 
-        if not await self._usuario_sigue_admin(user_id, usar_cache=False):
+        if not await self._sigue_autorizado(user_id, concesion, usar_cache=False):
             await self._auditar(
                 "mcp.login_denegado",
                 user_id,
@@ -910,12 +1048,16 @@ class ProveedorTenderFlow(
                 "code_challenge": params.code_challenge,
                 "redirect_uri": destino,
                 "redirect_uri_provided_explicitly": params.redirect_uri_provided_explicitly,
-                "resource": params.resource,
+                # El token de cliente vale para el servidor de clientes y ningún otro.
+                "resource": url_mcp_cliente() if perfil == "cliente" else params.resource,
+                **concesion.como_datos(),
             },
             expires_at=self._caduca(TTL_CODIGO),
         )
         await self._auditar(
-            "mcp.login_ok", user_id, {"client_id": client_id, "totp": requiere_totp}
+            "mcp.login_ok",
+            user_id,
+            {"client_id": client_id, "totp": requiere_totp, **concesion.como_auditoria()},
         )
         return construct_redirect_uri(destino, code=codigo, state=params.state)
 
@@ -936,8 +1078,12 @@ class ProveedorTenderFlow(
         if fila["expires_at"].timestamp() <= self._reloj():
             return None
         datos = fila["datos"] or {}
-        return AuthorizationCode.model_validate(
+        concesion = concesion_de_datos(datos)
+        if concesion is None:
+            return None
+        return CodigoMcp.model_validate(
             {
+                "concesion": concesion,
                 "code": authorization_code,
                 "scopes": fila["scopes"],
                 "expires_at": fila["expires_at"].timestamp(),
@@ -954,12 +1100,16 @@ class ProveedorTenderFlow(
         self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode
     ) -> OAuthToken:
         user_id = int(authorization_code.subject or 0)
-        if not await self._usuario_sigue_admin(user_id, usar_cache=False):
+        concesion = _concesion_de(authorization_code)
+        if not await self._sigue_autorizado(user_id, concesion, usar_cache=False):
             # Mismo texto que un código inválido: no se revela el motivo.
             raise TokenError("invalid_grant", "código de autorización inválido o ya usado")
         scopes = list(authorization_code.scopes)
+        concesion = replace(
+            concesion, conectado_en=datetime.fromtimestamp(self._reloj(), UTC).isoformat()
+        )
         access, refresh, nuevos = self._nuevos(
-            client.client_id, user_id, scopes, scopes, authorization_code.resource
+            client.client_id, user_id, scopes, scopes, authorization_code.resource, concesion
         )
         fila, reutilizado = await _en_hilo(
             self._almacen.consumir_y_emitir, authorization_code.code, "code", nuevos
@@ -973,8 +1123,16 @@ class ProveedorTenderFlow(
         await self._auditar(
             "mcp.token_emitido",
             user_id,
-            {"client_id": client.client_id, "family_id": _str_o_none(fila["family_id"])},
+            {
+                "client_id": client.client_id,
+                "family_id": _str_o_none(fila["family_id"]),
+                **concesion.como_auditoria(),
+            },
         )
+        if concesion.organization_id is not None:
+            await _en_hilo(
+                self._auditar_conexion, user_id, concesion.organization_id, client.client_name
+            )
         return self._respuesta(access, refresh, scopes)
 
     # -- refresh -----------------------------------------------------------
@@ -992,10 +1150,16 @@ class ProveedorTenderFlow(
             return None
         # Nulo solo en `pendiente` (CHECK de v150); si llegara, se deniega.
         user_id = fila["user_id"]
-        if user_id is None or not await self._usuario_sigue_admin(user_id):
-            return None
         datos = fila["datos"] or {}
-        return RefreshToken(
+        concesion = concesion_de_datos(datos)
+        if (
+            user_id is None
+            or concesion is None
+            or not await self._sigue_autorizado(user_id, concesion)
+        ):
+            return None
+        return RefrescoMcp(
+            concesion=concesion,
             token=refresh_token,
             client_id=fila["client_id"],
             scopes=list(fila["scopes"]),
@@ -1011,12 +1175,17 @@ class ProveedorTenderFlow(
         scopes: list[str],
     ) -> OAuthToken:
         user_id = int(refresh_token.subject or 0)
+        concesion = _concesion_de(refresh_token)
+        if concesion.perfil == "cliente":
+            # Un ámbito, el suyo: el SDK ya rechaza pedir más; aquí no se lee.
+            scopes = [SCOPE_CLIENTE]
         access, refresh, nuevos = self._nuevos(
             client.client_id,
             user_id,
             list(scopes),
             list(refresh_token.scopes),
             refresh_token.resource,
+            concesion,
         )
         fila, reutilizado = await _en_hilo(
             self._almacen.consumir_y_emitir, refresh_token.token, "refresh", nuevos
@@ -1030,7 +1199,11 @@ class ProveedorTenderFlow(
         await self._auditar(
             "mcp.token_rotado",
             user_id,
-            {"client_id": client.client_id, "family_id": _str_o_none(fila["family_id"])},
+            {
+                "client_id": client.client_id,
+                "family_id": _str_o_none(fila["family_id"]),
+                **concesion.como_auditoria(),
+            },
         )
         return self._respuesta(access, refresh, list(scopes))
 
@@ -1041,10 +1214,16 @@ class ProveedorTenderFlow(
         if fila is None:
             return None
         user_id = fila["user_id"]
-        if user_id is None or not await self._usuario_sigue_admin(user_id):
-            return None
         datos = fila["datos"] or {}
-        return AccessToken(
+        concesion = concesion_de_datos(datos)
+        if (
+            user_id is None
+            or concesion is None
+            or not await self._sigue_autorizado(user_id, concesion)
+        ):
+            return None
+        return AccesoMcp(
+            concesion=concesion,
             token=token,
             client_id=fila["client_id"],
             scopes=list(fila["scopes"]),

@@ -58,6 +58,7 @@ log = get_logger(__name__)
 def _registrar_colaboradores_observability() -> None:
     """Garantiza los colaboradores de ``observability`` y el transporte HTTPS en el proceso."""
     import db.connection
+    import db.email_supresion
     import db.job_locks  # noqa: F401
     import shared.outbound_http
     from observability import mailer
@@ -209,6 +210,22 @@ def ejecutar_puntuaciones_acta(job: Job) -> dict[str, str]:
         ultimo_intento=job.intentos >= jobs_max_intentos(),
     )
     return {"licitacion_id": licitacion_id, "status": status}
+
+
+def ejecutar_solicitud_acceso(job: Job) -> dict[str, object]:
+    """Aplica la regla del correo corporativo a una solicitud de acceso."""
+    from config.settings import jobs_max_intentos
+    from services.concesion_automatica import revisar_solicitud
+
+    solicitud_id = int(job.payload["solicitud_id"])
+    return {
+        "solicitud_id": solicitud_id,
+        "resultado": revisar_solicitud(
+            solicitud_id,
+            ultimo_intento=job.intentos >= jobs_max_intentos(),
+            reintento=job.intentos > 1,
+        ),
+    }
 
 
 def _paginas_de_adjunto(contenido: bytes, content_type: str) -> list[str]:

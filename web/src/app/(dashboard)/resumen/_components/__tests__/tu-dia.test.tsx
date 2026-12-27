@@ -96,7 +96,7 @@ describe("TuDia", () => {
   it("cuenta lo que todavía se puede hacer, no lo que ya pasó", () => {
     render(<TuDia />);
 
-    expect(screen.getByText(/1 plazo en 7 días \(940 mil € en juego\)/)).toBeInTheDocument();
+    expect(screen.getByText(/1 oferta por presentar en 7 días \(940 mil € en juego\)/)).toBeInTheDocument();
     expect(within(celda("Go/No-Go pendientes")).getByText("2")).toBeInTheDocument();
     expect(within(celda("Sin próxima acción")).getByText("2")).toBeInTheDocument();
   });
@@ -157,7 +157,7 @@ describe("TuDia", () => {
     agendaState.data = payload({ contadores: undefined });
     render(<TuDia />);
 
-    expect(screen.getByText(/6 plazos en 7 días/)).toBeInTheDocument();
+    expect(screen.getByText(/6 ofertas por presentar en 7 días/)).toBeInTheDocument();
     expect(within(celda("Go/No-Go pendientes")).getByText("7")).toBeInTheDocument();
   });
 
@@ -210,7 +210,39 @@ describe("TuDia", () => {
     expect(screen.getByText(/Hay más compromisos de los que caben en la lista/)).toBeInTheDocument();
   });
 
-  it("con un plazo pasado no se resume: el aviso de cerrarlo sigue saliendo", () => {
+  it("un plazo del pliego calculado lo dice y nombra su licitación", () => {
+    const consultas = {
+      clave: "consultas-1",
+      tipo: "consultas" as const,
+      nombre: "Fin de consultas",
+      texto: "Hasta 6 días antes",
+      origen_fecha: "calculada" as const,
+      explicacion: "Calculada: 6 días naturales antes.",
+      cita: null,
+      expediente_pliego: "EXP-1",
+    };
+    agendaState.data = payload({
+      items: [
+        item({ kind: "hito", due_kind: "hito_pliego", hito: consultas }),
+        // Sin fecha no es de ningún día: ni sale ni se cuenta.
+        item({
+          kind: "hito",
+          due_kind: "hito_pliego",
+          urgencia: "sin_fecha",
+          dias_restantes: null,
+          hito: { ...consultas, clave: "muestras-1", nombre: "Muestras", origen_fecha: null },
+        }),
+      ],
+    });
+    render(<TuDia />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver la semana · 1" }));
+
+    const tarjeta = screen.getByRole("link", { name: /Fin de consultas/ });
+    expect(within(tarjeta).getByText("Calculada")).toBeInTheDocument();
+    expect(within(tarjeta).getByText("Mantenimiento S/4")).toBeInTheDocument();
+  });
+
+  it("con un plazo pasado no se resume:el aviso de cerrarlo sigue saliendo", () => {
     agendaState.data = payload({
       items: [PASADO],
       contadores: {

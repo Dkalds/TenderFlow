@@ -164,6 +164,13 @@ describe("OrganizacionTab", () => {
     expect(screen.queryByText("Perfil de capacidad")).not.toBeInTheDocument();
   });
 
+  it("la organización personal sí tiene biblioteca de documentos (CU-45)", () => {
+    stubFetch(CAPACIDAD_VACIA);
+    renderTab({ canManage: true, isPersonal: true });
+
+    expect(screen.getByRole("region", { name: "Biblioteca de documentos" })).toBeInTheDocument();
+  });
+
   it("la organización personal sí elige tecnologías y programa su informe", async () => {
     // Las dos acotan o resumen el Radar de quien trabaja solo: al sacarlas de
     // Mi perfil no pueden quedar detrás del aviso de «no concurre».

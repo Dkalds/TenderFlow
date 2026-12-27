@@ -45,7 +45,14 @@ from db.events import (
     release_channel,
 )
 from observability.logging import get_logger
-from shared.events import CATALOGO, Canal, EspecificacionEvento, renderizar, suscripcion_cubre
+from shared.events import (
+    CATALOGO,
+    CLAVES_INTERNAS,
+    Canal,
+    EspecificacionEvento,
+    renderizar,
+    suscripcion_cubre,
+)
 from shared.types import JsonDict
 
 log = get_logger(__name__)
@@ -362,6 +369,9 @@ def _tipo_notificacion(evento: EventoPendiente, spec: EspecificacionEvento) -> s
         return f"{base}:{payload.get('documento_id')}"
     if spec.tipo == "licitacion.recurso":
         return f"{base}:{payload.get('resolucion_id')}"
+    if spec.tipo == "licitacion.reporte_resuelto":
+        # Con el estado: si una persona corrige lo que cerró la regla, es otro aviso.
+        return f"{base}:{payload.get('reporte_id')}:{payload.get('estado')}"
     if spec.tipo == "competidor.adjudicacion_en_mi_segmento":
         return f"{base}:{payload.get('empresa_id')}"
     if spec.tipo == "cuenta.vencimiento_proximo":
@@ -383,6 +393,11 @@ def _tipo_notificacion(evento: EventoPendiente, spec: EspecificacionEvento) -> s
         # documento y su vigencia. Sin expediente, el único de la tabla no
         # deduplica (`licitacion_id` es NULL): lo hace el productor.
         return f"{base}:{payload.get('documento_id')}:{payload.get('umbral')}"
+    if spec.tipo == "renovacion.en_segmento":
+        # Una regla avisa varias veces, cada una de contratos distintos. El id
+        # del evento es además de donde la campana saca el enlace
+        # (`db.notifications._DESTINO_DE_LA_ALERTA`).
+        return f"{base}:{evento.get('id')}"
     return base
 
 
@@ -490,6 +505,8 @@ def _canal_in_app(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
             body=cuerpo,
             licitacion_id=str(licitacion_id) if licitacion_id else None,
             organization_id=destinatario.organization_id,
+            # Con la regla, la campana ofrece pausarla.
+            rule_id=_a_int(payload.get("rule_id")),
         ):
             escritas += 1
     return escritas
@@ -512,6 +529,7 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     if not spec.preferencia_email and spec.clave_ajustes is None:
         return 0, 0
 
+    from db.email_supresion import esta_suprimida
     from services.app_urls import frontend_base_url
     from services.email_digest import asunto_evento, render_evento, url_de_baja_de_tipo
     from services.notifications import modo_email_de
@@ -532,7 +550,9 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
         if modo == "off":
             continue
         email = destinatario.email or _email_de(destinatario)
-        if not email:
+        # Una dirección suprimida se salta: tratarla como un envío fallido
+        # reintentaría el evento entero hasta agotar su cupo.
+        if not email or esta_suprimida(email):
             continue
         if modo == "daily":
             from services.watchlist import store_pending_digest
@@ -567,6 +587,7 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             licitacion_id=licitacion_id,
             base_url=base_url,
             url_baja=url_baja,
+            ruta=str(payload["enlace"]) if payload.get("enlace") else None,
         )
         from observability.alerts import enviar_email_transaccional
 
@@ -707,7 +728,9 @@ def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
     # Los seguidores son dato interno del despachador (quién recibe la campana):
     # llevan `user_key` —sha256 del correo sin sal— e ids de usuario, y un
     # webhook sale del sistema. Nunca viajan en el cuerpo.
-    seguidores = payload.pop("seguidores", None)
+    seguidores = payload.get("seguidores")
+    for clave in CLAVES_INTERNAS:
+        payload.pop(clave, None)
     # Por id: un webhook global sale en la consulta de cada organización.
     suscriptores = {
         int(fila["id"]): fila

@@ -71,7 +71,8 @@ export function FichaDatos({
         className={cn(REJILLA_DATOS, "grid-cols-2")}
       >
         <Celda
-          etiqueta="Oferta prevista"
+          // Espacio duro: en la celda estrecha la base no se parte.
+          etiqueta={"Oferta prevista, sin\u00a0IVA"}
           accion={
             onEditar && editando !== "oferta" ? (
               <BotonEditar

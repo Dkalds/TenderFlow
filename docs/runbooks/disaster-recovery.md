@@ -9,7 +9,7 @@ roto en Render, plano de cron parado o credenciales comprometidas.
 
 | Objetivo | Valor declarado | Estado |
 |---|---|---|
-| RTO (tiempo de recuperación) | < 2 h | **afirmado, no ensayado de extremo a extremo** — ver §8 |
+| RTO (tiempo de recuperación) | < 2 h | **medido solo en parte**: el simulacro mensual cronometra copiar, restaurar, comprobar y servir los datos de mercado; lo demás sigue afirmado — ver §8 |
 | RPO (pérdida máxima de datos) | < 24 h (backup diario gestionado por Supabase; menor con PITR si el plan lo incluye) | depende del plan de Supabase, no de este repo |
 
 **Reescrito el 2026-09-14.** La versión anterior de este runbook abría
@@ -66,7 +66,8 @@ psql "$DATABASE_ADMIN_URL" -c "SELECT MAX(fecha_extraccion) FROM licitaciones;"
 Las copias las hace Supabase (backups diarios del proyecto y, según el plan,
 Point-in-Time Recovery). El repo ya no mantiene dumps propios: `backup.yml`,
 `restore-drill.yml` y `scripts/backup_db.py` se retiraron el 2026-09-28 por
-duplicar lo que el proveedor ya hace. Aquí solo el orden y las comprobaciones
+duplicar lo que el proveedor ya hace. El simulacro mensual (§8) no los
+reintroduce: su copia vive en el disco del runner y se destruye con él. Aquí solo el orden y las comprobaciones
 que un incidente exige.
 
 ```bash
@@ -136,10 +137,23 @@ Solo si el proyecto no vuelve (borrado, región caída sin ETA, cuenta bloqueada
 Un push a `master` que deja la API en 5xx o sin arrancar.
 
 ```bash
-# 4.1 Rollback del servicio: dashboard de Render → tenderflow-api → Deploys → "Rollback".
-#     (Con el Blueprint vinculado y autoDeploy apagado, deploy.yml es el único disparador.)
+# 4.1 `entrega.yml` ya vuelve sola al commit anterior si la verificación falla (ADR-042).
+#     Si no lo hizo, a mano, sin esperar a un arreglo. Primero se apaga la entrega:
+gh variable set ENTREGA_AUTOMATICA --body off
+#     Apagarla no para la que ya está en curso, que puede llevar horas esperando para
+#     migrar. Se cancela aparte (si su job «Migrar» está en `alembic upgrade`, esperá a
+#     que acabe: cortarlo puede dejar un índice a medias):
+gh run list --workflow entrega.yml --limit 5
+gh run cancel <id del que siga en curso>
+gh workflow run deploy.yml -f commit=<sha completo del bueno> -f vuelta_atras=true
+#     Con GitHub caído: dashboard de Render → tenderflow-api → Deploys → "Rollback".
+#     Con el arreglo ya en master, el primer deploy lo lanza una persona. Mientras no lo
+#     haga, la entrega ve que alguien volvió atrás a mano y se para en cada push:
+gh workflow run deploy.yml
+gh variable delete ENTREGA_AUTOMATICA
 
-# 4.2 Si el push llevaba migración y el código antiguo no la entiende (`schema: ahead`):
+# 4.2 `schema: ahead` tras volver es lo normal: una migración aditiva no molesta al código
+#     anterior y no se deshace. Solo si se migró a mano algo que ese código no entiende:
 DATABASE_URL="$DATABASE_ADMIN_URL" ENV=prod APP_PROFILE=scraper python -m alembic downgrade -1
 #     Las revisiones son append-only y todas tienen downgrade (AGENTS.md §3.3);
 #     `plan` primero: alembic history -r current:head para ver qué se deshace.
@@ -155,12 +169,15 @@ deploy: el camino es rollback + fix + PR.
 
 ## 5. Migraciones pendientes (`schema: behind`)
 
-No es un desastre, pero aparece en todos los demás. `migrate.yml` es manual a
-propósito: producción no migra sola. Por eso el orden es **primero
-`migrate.yml`, después `deploy.yml`**: desde el 2026-11-07 `deploy.yml` corre
-`python -m db.schema_revision` antes de llamar a Render y no despliega si la BD
-va por detrás (o por delante) del commit elegido; un rollback consciente a
-código más viejo que el schema pasa con `skip_smoke`.
+No es un desastre, pero aparece en todos los demás. `entrega.yml` aplica solas las
+migraciones aditivas ([ADR-042](../adr/ADR-042-entrega-automatica-tras-ci.md)); si hay
+alguna que no lo es, o no encuentra hueco, su run queda en rojo, manda un correo
+con el motivo y no toca nada. Los push siguientes también quedan en rojo, sin otro
+correo mientras el motivo sea el mismo. A mano, el orden es **primero `migrate.yml`,
+después `deploy.yml`**: `deploy.yml` corre `python -m db.schema_revision` antes de
+llamar a Render y no despliega si la BD va por detrás (o por delante) del commit
+elegido; un rollback consciente a código más viejo que el schema pasa con
+`vuelta_atras`.
 
 **Qué pasa mientras no se migra** (desde el 2026-12-01, [ADR-041](../adr/ADR-041-plano-de-datos-corre-la-generacion-de-la-bd.md)).
 La ingesta y el scoring **no se paran**: `scrape-daily.yml` y `ml-scoring.yml`
@@ -184,8 +201,8 @@ log del paso «Elegir la generación compatible con la BD» (`generacion_elegida
 campo `motivo`).
 
 Orden para salir del estado: `migrate.yml` (`plan`, luego `apply`) **cuando no
-haya ninguna pasada de `scrape-daily`, `scrape-bulk`, `operaciones-datos` ni
-`ml-scoring` en curso o en cola**: si la hay, el `apply` falla en su primer paso
+haya ninguna pasada de `scrape-daily`, `scrape-bulk`, `operaciones-datos`,
+`reprocesos`, `pliegos` ni `ml-scoring` en curso o en cola**: si la hay, el `apply` falla en su primer paso
 y dice cuál esperar, porque migrar a mitad dejaría código viejo escribiendo
 sobre el esquema nuevo. La siguiente pasada vuelve sola a la punta de `master`;
 después `deploy.yml`.
@@ -248,10 +265,61 @@ Tras seguir la tabla de rotación de [SECURITY.md](../SECURITY.md):
 
 ---
 
-## 8. Ensayo (game day)
+## 8. Ensayo
 
-El RTO de la cabecera es una afirmación hasta que esta tabla tenga una fila:
-nada prueba §2 entero con cron apagado, cursores retomando y usuarios avisados.
+### 8.1 Simulacro automático, cada mes
+
+`mantenimiento-mensual.yml` (día 2, 02:41 UTC; también a mano) corre
+`scripts/simulacro_restauracion.py`:
+
+1. Copia con `pg_dump` el esquema `public` entero y los datos de las tablas de
+   mercado. De usuarios, organizaciones, credenciales, operación y lo que los
+   usuarios revisan o anotan (`ml_feedback` y las colas de revisión de empresas y
+   órganos) solo viaja la definición. Tampoco se copian los fragmentos, las páginas
+   de los pliegos ni las puntuaciones por tecnología: son derivados y ocupan 9,1 de
+   los 12,6 GB (2026-12-26). **Sí viajan datos personales públicos**: el nombre y el
+   NIF de los adjudicatarios que son personas físicas, tal como los publican las
+   fuentes oficiales. Están en el runner de GitHub lo que dura el simulacro.
+2. Restaura en un Postgres 17 del propio runner.
+3. Comprueba la revisión de Alembic, los recuentos tabla a tabla (con un 2 % de
+   tolerancia, porque la ingesta puede escribir entre medias) y la última
+   extracción, y refresca las vistas materializadas.
+4. Arranca la API contra esa base y le pasa `scripts/smoke_prod.py`.
+5. Guarda fecha, duración de cada fase y resultado en `registros_mantenimiento`.
+   La copia desaparece con el runner: no hay artefactos.
+
+**Dónde se lee**: en el log del run, en el informe mensual y en
+`registros_mantenimiento` con `tipo = 'simulacro_restauracion'`. El healthcheck
+avisa con `_fallido`, `_viejo:<días>` (más de 45 días sin uno bueno) o `_nunca` (45
+días desde la entrega sin ninguno), los tres con el prefijo
+`simulacro_restauracion`.
+
+**Puesta en marcha (una vez, el propietario).** Tras aplicar `v217` y desplegar,
+lanzarlo a mano: `gh workflow run mantenimiento-mensual.yml`. Prueba la copia
+contra producción sin esperar al día 2, y GitHub puede descartar ese primer cron:
+sin este paso no se relanzaría hasta 33 días después del alta del workflow.
+
+**Qué demuestra**: que el esquema y los datos de mercado se pueden volcar,
+restaurar y servir, y cuánto tarda.
+
+**Qué no demuestra**:
+
+- Que la copia de Supabase sirva. Con el secret opcional `SUPABASE_ACCESS_TOKEN`
+  el simulacro mira en su API que exista una de las últimas 48 h, y falla si no;
+  sin él, sale «sin medir». Restaurarla de verdad es §8.2.
+- Que se recuperen los datos de los usuarios: esas tablas se restauran vacías.
+- El tiempo de las derivadas, ni el de apagar el cron, avisar y volver a abrir.
+
+**Si falla**, el log dice la fase. `copiar`: conexión, versión de `pg_dump` o una
+migración en curso (espera 30 s por el bloqueo). `restaurar`: el esquema no se
+sostiene solo; el objeto sale en el log. `comprobar`: faltan filas.
+`refrescar_vistas` o `servir`: el código no arranca con lo restaurado. Se relanza
+con `gh workflow run mantenimiento-mensual.yml`.
+
+### 8.2 Ensayo completo, a mano
+
+Nada automático prueba §2 entero, con la copia de Supabase, el cron apagado, los
+cursores retomando y los usuarios avisados.
 
 Cómo ensayar sin tocar producción: restaurar un backup de Supabase en un
 proyecto nuevo ("Restore to new project" en el dashboard), apuntar un

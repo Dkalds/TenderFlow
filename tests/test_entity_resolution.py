@@ -170,7 +170,7 @@ def test_nif_match_links_when_name_normalizes_to_empty(db):
         assert c.execute("SELECT COUNT(DISTINCT empresa_id) FROM adjudicaciones").fetchone()[0] == 1
 
 
-def test_nif_conflict_goes_to_review(db):
+def test_nif_conflict_goes_to_review(db, sin_reglas):
     """Mismo nombre normalizado con NIF distinto no se enlaza: cola de revisión."""
     from services.entity_resolution import resolve_unlinked_adjudicaciones
 
@@ -191,7 +191,7 @@ def test_nif_conflict_goes_to_review(db):
     assert unlinked == 1
 
 
-def test_fuzzy_near_match_goes_to_review(db):
+def test_fuzzy_near_match_goes_to_review(db, sin_reglas):
     """Nombre casi idéntico (typo) va a revisión, nunca enlace automático."""
     from services.entity_resolution import resolve_unlinked_adjudicaciones
 
@@ -276,7 +276,7 @@ def _make_review(db):
     return int(review_id), int(candidato)
 
 
-def test_apply_review_accept_links_to_candidate(db):
+def test_apply_review_accept_links_to_candidate(db, sin_reglas):
     from db.database import connect
     from db.empresas import apply_review
 
@@ -295,7 +295,7 @@ def test_apply_review_accept_links_to_candidate(db):
     assert status_ == "accepted"
 
 
-def test_apply_review_reject_creates_new_company(db):
+def test_apply_review_reject_creates_new_company(db, sin_reglas):
     from db.database import connect
     from db.empresas import apply_review
 
@@ -716,3 +716,12 @@ def test_integration_los_viajes_de_un_lote_no_crecen_con_sus_filas(db, monkeypat
         ]
     assert (empresas, sin_enlazar) == (1, 0)
     assert alias == ["ACME CONSULTING"]
+
+
+@pytest.fixture()
+def sin_reglas(monkeypatch):
+    """La duda espera a una persona: con las reglas encendidas no llega a la cola
+    (tests/test_empresas_dudosas_integration.py)."""
+    from config import settings
+
+    monkeypatch.setattr(settings, "EMPRESAS_DUDOSAS_AUTO", False)

@@ -89,8 +89,8 @@ congela el plano de datos en código viejo y bloquea `deploy.yml`
 error del run, para que el agente se lo diga al usuario antes de empezar: en ese
 incidente se mergearon una veintena de PR desde sesiones que no lo sabían. Si además una medición falla, por ejemplo por una columna que
 la migración aún no creó, el aviso sale igual y el fallo va en
-`medicion_error`. Con `behind`, lanzá `migrate.yml` con `mode=apply`. Con
-`ahead`, migrar no lo arregla: revisá qué se desplegó o si hubo un rollback.
+`medicion_error`. Con `behind`, `entrega.yml` no aplicó la migración sola: su último
+run dice por qué; revisala y lanzá `migrate.yml` con `mode=apply`. Con `ahead`, migrar no lo arregla: revisá qué se desplegó o si hubo un rollback.
 
 - **Si quieres que vuelva a avisar ya**: borra el lock con
   `db.job_locks.release("alert:<clave>", holder="observability.alerts")`. Los
@@ -260,12 +260,35 @@ máximo 35,9 h) y `healthcheck.yml` 2,06 de 4 (28,9 h). Desde ese día
 `rescate-turnos.yml` corre cada hora (minuto 41), mira cuándo arrancó el
 último run de cada uno y lo relanza por `workflow_dispatch` si pasa de 6 h
 (`scrape-daily`) o de 8 h (`healthcheck`), con la anotación «Turno perdido
-relanzado» (`scheduler/rescate_turnos.py`). Los dos entrenamientos mensuales de
-`ml-entrenar.yml` (`predictivos` y `tecnologias`) se miran por separado y se
-relanzan a los 33 días de su último run. Un workflow deshabilitado en la
-pestaña Actions no se relanza. Su propio cron también es un
-`schedule`: si GitHub lo descarta durante horas, lo que avisa es el latido de
-arriba.
+relanzado» (`scheduler/rescate_turnos.py`). Los mensuales
+(`mantenimiento-mensual.yml` y los dos modelos de `ml-entrenar.yml`) se relanzan a
+los 33 días de su último run, o de su alta en GitHub si nunca han corrido. Un
+workflow deshabilitado en la pestaña Actions no se relanza.
+
+### 3.2 El vigía de turnos
+
+El rescate también es un `schedule`, y GitHub le descarta casi todas las horas. Por
+eso hace lo mismo, cada 12 minutos, un hilo de la API de producción
+(`scheduler/vigia_turnos.py`), con la misma lista de turnos: si a los 20 minutos de
+su hora un turno no tiene run, lo encola. Un `schedule` de `scrape-daily` que llega
+después ve que su turno está cubierto y termina sin repetir la pasada, salvo que la
+encolada fallara: entonces hace de reintento.
+
+**Puesta en marcha (una vez, el propietario).** Crear en GitHub un token fino solo
+para este repositorio, con **Actions: Read and write** y ningún otro permiso, y
+guardarlo en Render, en `tenderflow-api`, como `VIGIA_TURNOS_GITHUB_TOKEN`. Sin él,
+la API lo dice una vez en el log al arrancar (`vigia_turnos_sin_token`) y manda el
+rescate.
+
+**Cómo se sabe que funciona.** El healthcheck lleva en `info.vigia_turnos` la hora
+de la última ronda buena, y avisa con `vigia_turnos_parado:<horas>` si pasa de 2 h:
+token caducado o revocado, GitHub sin responder o la API parada. Si está corriendo y
+ninguna ronda le ha salido bien, avisa con `vigia_turnos_sin_ronda_buena`: el token
+es de otro repositorio, no tiene el permiso o ya nació caducado. El informe mensual
+cuenta los turnos relanzados y los que se quedaron sin ningún run.
+
+**Apagarlo**: `VIGIA_TURNOS_MINUTOS=0` en Render. Para que no relance un workflow
+concreto basta con deshabilitarlo en Actions.
 
 ---
 
@@ -454,7 +477,7 @@ with connect() as c:
         print(f'  {r[0]:20s} n={r[1]:4d}  ref={r[2]}')
 "
 
-python -m scheduler.dlq_retry
+python -c "from scheduler.dlq_retry import retry_failed_extractions as r; print(r(include_bulk=False))"
 ```
 
 ### 7.2 Scheduler job timeout
@@ -519,7 +542,10 @@ criterios (ni pliegos, salvo los que se copiaban a la fila TED antes del
 
 **`ted_esperando_placsp:<n>`: el expediente no está en la BD.** PLACSP lo
 re-emitió antes de que existiera el aviso y el cursor ya lo dejó atrás: no
-vuelve solo. `info.ted_esperando_placsp` lista los avisos e
+vuelve por el ATOM. **No hace falta lanzar nada**: la pasada nocturna de
+[reprocesos](reprocesos.md) lo busca en los ZIP mensuales de los últimos seis
+meses, como mucho una vez por semana. Si el aviso sigue pasada una semana, o no
+querés esperar, `info.ted_esperando_placsp` lista los avisos e
 `info.ted_esperando_placsp_reproceso` trae el comando con el rango de meses ya
 calculado (del mes anterior al aviso más antiguo hasta el actual):
 

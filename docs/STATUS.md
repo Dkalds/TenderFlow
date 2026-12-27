@@ -6,7 +6,7 @@ tags: [status, generado]
 
 <!-- generado por scripts/gen_status.py — no editar a mano -->
 
-Generado: 2026-12-26
+Generado: 2026-12-27
 
 ## Paridad de planos de orquestación (ADR-012)
 
@@ -33,9 +33,14 @@ Generado: 2026-12-26
 | `despacho_eventos` | cola | tenderflow-api (ADR-028 §G) |
 | `puntuaciones_acta` | cola | tenderflow-api (ADR-028 §G) |
 | `indexado_adjunto` | cola | tenderflow-api (ADR-028 §G) |
+| `solicitud_acceso` | cola | tenderflow-api (ADR-028 §G) |
+| `custodia` | cola | tenderflow-api (ADR-028 §G) |
+| `emitir_clave_smoke` | cola | tenderflow-api (ADR-028 §G) |
+| `cerrar_rotacion_smoke` | cola | tenderflow-api (ADR-028 §G) |
+| `auditar_automaticas` | cola | tenderflow-api (ADR-028 §G) |
 | `paso_pipeline` | pipeline | cierre de la pasada (Actions) |
 
-**22 jobs, todos con plano verificado.**
+**27 jobs, todos con plano verificado.**
 
 ## Ratchet TID251 — acceso directo a BD fuera de repositories
 
@@ -67,9 +72,9 @@ Generado: 2026-12-26
 
 ## Superficie de la API
 
-**329 endpoints** expuestos.
+**350 endpoints** expuestos.
 
-Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **37** (`scripts/check_api_surface.py`).
+Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada uno con su motivo: **58** (`scripts/check_api_surface.py`).
 
 <details><summary>Ver listado</summary>
 
@@ -92,6 +97,7 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/admin/revision/organos` |
 | POST | `/api/v1/admin/revision/organos/{revision_id}/resolver` |
 | GET | `/api/v1/admin/revision/reportes` |
+| POST | `/api/v1/admin/revision/reportes/{reporte_id}/resolver` |
 | GET | `/api/v1/admin/revision/verdad` |
 | GET | `/api/v1/admin/solicitudes-acceso` |
 | GET | `/api/v1/admin/solicitudes-acceso/grants` |
@@ -216,6 +222,7 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | POST | `/api/v1/licitaciones/search` |
 | GET | `/api/v1/licitaciones/stream` |
 | GET | `/api/v1/licitaciones/{id_externo:path}` |
+| GET | `/api/v1/licitaciones/{id_externo:path}/cambios-pliego` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/checklist` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/competencia-esperada` |
 | GET | `/api/v1/licitaciones/{id_externo:path}/condiciones-oficiales` |
@@ -290,6 +297,12 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | PUT | `/api/v1/organizations/{organization_id}/capabilities` |
 | POST | `/api/v1/organizations/{organization_id}/delete` |
 | GET | `/api/v1/organizations/{organization_id}/deletion-preview` |
+| GET | `/api/v1/organizations/{organization_id}/documentos` |
+| POST | `/api/v1/organizations/{organization_id}/documentos` |
+| DELETE | `/api/v1/organizations/{organization_id}/documentos/{documento_id}` |
+| PATCH | `/api/v1/organizations/{organization_id}/documentos/{documento_id}` |
+| GET | `/api/v1/organizations/{organization_id}/documentos/{documento_id}/descargar` |
+| GET | `/api/v1/organizations/{organization_id}/documentos/{documento_id}/enlace` |
 | GET | `/api/v1/organizations/{organization_id}/invitations` |
 | DELETE | `/api/v1/organizations/{organization_id}/invitations/{invitation_id}` |
 | POST | `/api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend` |
@@ -330,6 +343,10 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/pursuits/cartera/resumen` |
 | PATCH | `/api/v1/pursuits/cartera/{cartera_id}` |
 | GET | `/api/v1/pursuits/cartera/{cartera_id}/eventos` |
+| GET | `/api/v1/pursuits/cartera/{cartera_id}/obligaciones` |
+| POST | `/api/v1/pursuits/cartera/{cartera_id}/obligaciones` |
+| PATCH | `/api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}` |
+| POST | `/api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}/revisiones` |
 | POST | `/api/v1/pursuits/cartera/{cartera_id}/renovacion` |
 | GET | `/api/v1/pursuits/direccion` |
 | GET | `/api/v1/pursuits/direccion/carga` |
@@ -342,16 +359,24 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | PATCH | `/api/v1/pursuits/{pursuit_id}` |
 | GET | `/api/v1/pursuits/{pursuit_id}/adjuntos` |
 | POST | `/api/v1/pursuits/{pursuit_id}/adjuntos` |
+| POST | `/api/v1/pursuits/{pursuit_id}/adjuntos/desde-biblioteca` |
 | GET | `/api/v1/pursuits/{pursuit_id}/checklist` |
 | GET | `/api/v1/pursuits/{pursuit_id}/comments` |
 | POST | `/api/v1/pursuits/{pursuit_id}/comments` |
 | DELETE | `/api/v1/pursuits/{pursuit_id}/comments/{comment_id}` |
+| GET | `/api/v1/pursuits/{pursuit_id}/costes` |
+| PUT | `/api/v1/pursuits/{pursuit_id}/costes` |
 | GET | `/api/v1/pursuits/{pursuit_id}/ficha.pdf` |
 | GET | `/api/v1/pursuits/{pursuit_id}/go-no-go` |
 | PUT | `/api/v1/pursuits/{pursuit_id}/go-no-go` |
 | GET | `/api/v1/pursuits/{pursuit_id}/kit` |
 | POST | `/api/v1/pursuits/{pursuit_id}/kit` |
+| GET | `/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}` |
+| GET | `/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}.docx` |
 | POST | `/api/v1/pursuits/{pursuit_id}/kit/responsable` |
+| GET | `/api/v1/pursuits/{pursuit_id}/preguntas` |
+| POST | `/api/v1/pursuits/{pursuit_id}/preguntas` |
+| PATCH | `/api/v1/pursuits/{pursuit_id}/preguntas/{clave}` |
 | GET | `/api/v1/pursuits/{pursuit_id}/tasks` |
 | POST | `/api/v1/pursuits/{pursuit_id}/tasks` |
 | DELETE | `/api/v1/pursuits/{pursuit_id}/tasks/{task_id}` |
@@ -393,6 +418,7 @@ Línea base congelada: **292** (solo puede decrecer). Añadidos después, cada u
 | GET | `/api/v1/watchlist/rules/{rule_id}/matches` |
 | GET | `/api/v1/webhooks` |
 | POST | `/api/v1/webhooks` |
+| POST | `/api/v1/webhooks/email/{proveedor}` |
 | GET | `/api/v1/webhooks/event-types` |
 | GET | `/api/v1/webhooks/global` |
 | DELETE | `/api/v1/webhooks/{webhook_id}` |

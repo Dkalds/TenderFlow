@@ -233,6 +233,68 @@ def _run_llm_tech_labeling() -> str:
     return _run_periodic("llm_tech_labeling", _SEGUNDOS_DIA, _run_and_check)
 
 
+def _run_reportes_dato() -> str:
+    """Contrasta con la fuente los reportes «este dato está mal», una vez al día (F6.2)."""
+    from config import settings as _settings
+    from scraper.reportes_dato import resolver_reportes
+
+    presupuesto_s = float(_settings.REPORTES_DATO_BUDGET_S)
+    if not presupuesto_s:
+        return STEP_SKIPPED
+    return _run_periodic(
+        "reportes_dato",
+        _SEGUNDOS_DIA - _MARGEN_VENTANA_SEGUNDOS,
+        lambda: resolver_reportes(presupuesto_s=presupuesto_s),
+    )
+
+
+def _run_empresas_dudosas_resolve() -> str:
+    """Decide por reglas las empresas dudosas que esperan en la cola."""
+    from config import settings as _settings
+    from services.empresas_dudosas import resolver_cola
+
+    if not _settings.EMPRESAS_DUDOSAS_AUTO:
+        return STEP_SKIPPED
+    resumen = resolver_cola(presupuesto_s=float(_settings.EMPRESAS_DUDOSAS_BUDGET_S))
+    return STEP_OK if resumen.unidas or resumen.separadas else STEP_SKIPPED
+
+
+def _run_llm_consenso() -> str:
+    """Dos lecturas LLM de la muestra de evaluación (una vez al día).
+
+    Va detrás de ``llm_tech_labeling`` porque comparten ``LLM_BUDGET_*``: si el
+    presupuesto del día no llega para los dos, espera este. Lanza si no pudo
+    leer nada, para que ``_run_periodic`` suelte la ventana y la pasada siguiente
+    lo reintente. Regla y calibración en ``services.consenso_llm``.
+    """
+    from config import settings as _settings
+    from services.consenso_llm import ejecutar
+
+    if not _settings.LLM_CONSENSO_ENABLED:
+        return STEP_SKIPPED
+
+    def _leer_y_comprobar() -> None:
+        counts = ejecutar(presupuesto_s=float(_settings.LLM_CONSENSO_BUDGET_S))
+        if counts["errores"] and not counts["leidos"]:
+            raise RuntimeError(f"El consenso LLM no pudo leer nada: {counts}")
+
+    return _run_periodic("llm_consenso", _SEGUNDOS_DIA, _leer_y_comprobar)
+
+
+def _run_tecnologias_auto() -> str:
+    """Añade y retira términos automáticos del diccionario (una vez por semana).
+
+    Semanal porque cada cambio cambia el ``filter_version`` de lo que se ingiere.
+    Reglas en ``services.tecnologias_auto``.
+    """
+    from config import settings as _settings
+    from services.tecnologias_auto import ejecutar
+
+    if not _settings.TECNOLOGIAS_AUTO_ENABLED:
+        return STEP_SKIPPED
+    return _run_periodic("tecnologias_auto", _SEGUNDOS_SEMANA, ejecutar)
+
+
 def _run_organos_resolve() -> str:
     """Resuelve ``organo_id`` de las grafías nuevas (ADR-032 §C, 2026-09-14).
 
@@ -250,6 +312,28 @@ def _run_organos_resolve() -> str:
     )
     log.info("pipeline_organos_resolve_completed", **resumen.as_dict())
     return STEP_OK if resumen.grafias_vistas else STEP_SKIPPED
+
+
+def _run_organos_revision() -> str:
+    """Decide las grafías dudosas que ``organos_resolve`` acaba de encolar (ADR-032 §C)."""
+    from config import settings as _settings
+    from services.organos_revision import resolver_cola
+
+    if not _settings.ORGANOS_REVISION_BUDGET_S:
+        return STEP_SKIPPED
+    resumen = resolver_cola(presupuesto_s=float(_settings.ORGANOS_REVISION_BUDGET_S))
+    return STEP_OK if resumen.evaluados else STEP_SKIPPED
+
+
+def _run_duplicados_revision() -> str:
+    """Decide los pares de duplicados que los detectores dejaron ``pending`` (ADR-026)."""
+    from config import settings as _settings
+    from services.dedupe_revision import resolver_cola
+
+    if not _settings.DEDUPE_REVISION_BUDGET_S:
+        return STEP_SKIPPED
+    resumen = resolver_cola(presupuesto_s=float(_settings.DEDUPE_REVISION_BUDGET_S))
+    return STEP_OK if resumen.evaluados else STEP_SKIPPED
 
 
 def _run_analytics_export() -> None:
@@ -522,6 +606,18 @@ def _run_dlq_retry(lane: str = LANE_BULK) -> None:
     retry_failed_extractions(include_bulk=lane != LANE_DAILY)
 
 
+def _run_dlq_agotadas() -> str:
+    """Cierra o reencola las entradas agotadas; las reglas, en su módulo."""
+    from config import settings as _settings
+
+    if _settings.DLQ_DESCARTE_DIAS == 0:
+        return STEP_SKIPPED
+    from scheduler.dlq_agotadas import atender_agotadas
+
+    atender_agotadas()
+    return STEP_OK
+
+
 def _run_webhook_reintentos() -> dict[str, Any]:
     """Reenvía las entregas de webhook pendientes (C2.4).
 
@@ -647,3 +743,17 @@ def _run_model_artifacts_canary() -> str:
             )
 
     return _run_periodic("model_artifacts_canary", _SEGUNDOS_DIA, _check)
+
+
+def _run_custodia() -> str:
+    """Encola a diario lo que solo puede hacer la API: sus secretos y la auditoría.
+
+    El reloj es este cierre (ADR-012); la clave de la cadena y los secretos de
+    Render no están en Actions, así que el trabajo lo hace el consumidor de la
+    cola (``scheduler/custodia.py``).
+    """
+    from services.jobs import TIPO_CUSTODIA, enqueue
+
+    return _run_periodic(
+        "custodia", _SEGUNDOS_DIA, lambda: enqueue(TIPO_CUSTODIA, {"ambito": "diario"})
+    )

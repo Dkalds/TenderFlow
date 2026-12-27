@@ -13,9 +13,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from db.audit import log_event
 from db.database import connect, connect_read, now_utc_iso
+from db.email_supresion import levantar_supresion
 from db.mcp_oauth import revocar_de_usuario_en
 from db.sessions import _hash_token
+from shared.audit_events import AUTH_EMAIL_VERIFIED
 
 if TYPE_CHECKING:
     from db.connection import _PgConnAdapter
@@ -117,7 +120,7 @@ def consume_reset_token(token_hash: str, password_hash: str) -> int | None:
         # dejaría ese orden en manos de cómo recorra Postgres las tablas, que
         # no está documentado.
         owner = connection.execute(
-            "SELECT u.id FROM users u WHERE u.id = "
+            "SELECT u.id, u.email, u.email_verified_at FROM users u WHERE u.id = "
             "(SELECT prt.user_id FROM password_reset_tokens prt WHERE prt.token_hash = %s) "
             "AND u.deactivated_at IS NULL FOR UPDATE",
             (token_hash,),
@@ -136,12 +139,15 @@ def consume_reset_token(token_hash: str, password_hash: str) -> int | None:
         if token is None:
             return None
         # Consumir el enlace demuestra el buzón: una cuenta del alta cerrada que
-        # aún no verificó queda verificada.
+        # aún no verificó queda verificada, y si estaba en la lista de
+        # supresión sale de ella, como con el enlace de verificación.
         connection.execute(
             "UPDATE users SET password_hash = %s, "
             "email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = %s",
             (password_hash, user_id),
         )
+        if owner[1]:
+            levantar_supresion(connection, str(owner[1]))
         # Todos los pendientes de la cuenta, no solo el consumido: otro enlace
         # vivo seguiría valiendo hasta caducar y permitiría cambiar otra vez
         # una contraseña que su titular acaba de elegir.
@@ -151,6 +157,8 @@ def consume_reset_token(token_hash: str, password_hash: str) -> int | None:
             (user_id,),
         )
         _revocar_credenciales(connection, user_id)
+    if owner[2] is None:
+        log_event(event_type=AUTH_EMAIL_VERIFIED, user_id=user_id, resource=f"user:{user_id}")
     return user_id
 
 

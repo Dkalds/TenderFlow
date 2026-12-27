@@ -1,0 +1,167 @@
+"""El segmento de una regla de seguimiento, aplicado a contratos que vencen.
+
+Una regla (``services/watchlist_rules.py``) describe un mercado: tecnología,
+CCAA, CPV, órgano, importe. Vale para las licitaciones nuevas y también para los
+contratos de ese mercado que se acaban, que es lo que lee
+``services/avisos_renovacion_segmento.py`` y lo que filtra la pantalla de
+Renovaciones. Las dos usan esta clase, así que el enlace del aviso enseña los
+contratos de los que habla.
+
+**Mismos criterios, no otros.** Las condiciones salen de
+``watchlist_rules.clausulas_criterios``, la función de la vista previa y de las
+alertas de la regla. Cambia una sola cosa: el importe se compara con el de la
+**adjudicación** (sin IVA), que es el del contrato que vence, y no con el
+presupuesto de licitación.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from urllib.parse import urlencode
+
+from sqlalchemy import ColumnElement, and_, bindparam, literal_column, or_
+
+from db.repositories.licitaciones.filtros import Clausula
+from db.sql_fragments import fold_expr
+from db.terminos_busqueda import plegar
+from services.avisos import euros
+from services.watchlist_rules import WatchlistRule, clausulas_criterios
+from shared.geo import PROVINCIAS
+
+#: Criterios de una regla que no significan nada en un contrato ya adjudicado y
+#: se ignoran al buscar vencimientos: el plazo mínimo y el cierre son de la
+#: presentación de ofertas, que ya acabó, y la banda es del Radar, que solo
+#: puntúa lo que sigue abierto. Una regla que **solo** tenga estos no vigila
+#: ningún segmento.
+CRITERIOS_SIN_SEGMENTO: frozenset[str] = frozenset(
+    {"plazo_min_dias", "cierre_desde", "cierre_hasta", "banda_min"}
+)
+
+#: ``provincia`` → la clave del catálogo que casa con lo escrito («avila» → «Ávila»).
+_PROVINCIA_POR_NOMBRE = {plegar(nombre): nombre for nombre in PROVINCIAS}
+
+
+@dataclass(frozen=True)
+class Segmento:
+    """Criterios de mercado. Dentro de un campo es «o»; entre campos, «y»."""
+
+    q: str | None = None
+    cpv: str | None = None
+    organo: str | None = None
+    tipo_contrato: str | None = None
+    ccaas: tuple[str, ...] = ()
+    tecnologias: tuple[str, ...] = ()
+    provincias: tuple[str, ...] = ()
+    procedimientos: tuple[str, ...] = ()
+    #: Sobre el importe de **adjudicación**, sin IVA.
+    min_importe: float | None = None
+    max_importe: float | None = None
+
+    @classmethod
+    def de_regla(cls, regla: WatchlistRule) -> Segmento:
+        """El segmento de una regla, sin :data:`CRITERIOS_SIN_SEGMENTO`."""
+
+        def _uno(valor: str | None) -> tuple[str, ...]:
+            return (valor,) if valor else ()
+
+        return cls(
+            q=regla.keyword or None,
+            cpv=regla.cpv or None,
+            organo=regla.organo or None,
+            tipo_contrato=regla.tipo_contrato or None,
+            ccaas=_uno(regla.ccaa),
+            tecnologias=_uno(regla.tecnologia),
+            provincias=_uno(regla.provincia),
+            procedimientos=_uno(regla.procedimiento),
+            min_importe=regla.min_importe,
+            max_importe=regla.max_importe,
+        )
+
+    def clausulas(self) -> list[Clausula]:
+        """Las condiciones sobre ``licitaciones``, sin las de importe."""
+        campos: tuple[tuple[str, Sequence[str]], ...] = (
+            ("keyword", (self.q,) if self.q else ()),
+            ("cpv", (self.cpv,) if self.cpv else ()),
+            ("organo", (self.organo,) if self.organo else ()),
+            ("tipo_contrato", (self.tipo_contrato,) if self.tipo_contrato else ()),
+            ("ccaa", self.ccaas),
+            ("tecnologia", self.tecnologias),
+            ("provincia", self.provincias),
+            ("procedimiento", self.procedimientos),
+        )
+        partes: list[Clausula] = []
+        for campo, valores in campos:
+            opciones = [and_(*c) for v in valores if (c := _de_un_criterio(campo, v))]
+            if opciones:
+                partes.append(or_(*opciones))
+        return partes
+
+    @property
+    def vacio(self) -> bool:
+        """Sin nada que acote: casaría con todos los contratos.
+
+        Se mira la condición y no el campo: un órgano escrito solo con palabras
+        que la normalización retira no filtra nada aunque esté relleno.
+        """
+        return self.min_importe is None and self.max_importe is None and not self.clausulas()
+
+    @property
+    def sin_tecnologias(self) -> Segmento:
+        """El mismo sin tecnología, para quien la filtra por su cuenta."""
+        return replace(self, tecnologias=())
+
+    def describir(self) -> str:
+        """Cómo se llama el segmento de una regla que no tiene nombre."""
+        partes = [
+            f"«{self.q}»" if self.q else "",
+            *self.tecnologias,
+            f"CPV {self.cpv}" if self.cpv else "",
+            self.organo or "",
+            *self.provincias,
+            *self.ccaas,
+            f"desde {euros(self.min_importe)}" if self.min_importe is not None else "",
+            f"hasta {euros(self.max_importe)}" if self.max_importe is not None else "",
+        ]
+        return " · ".join(p for p in partes if p) or "tu regla"
+
+    def ruta(self, *, meses: int) -> str:
+        """La pantalla de Renovaciones con este segmento ya filtrado.
+
+        Los nombres son los que lee el cliente: los del ámbito
+        (``web/src/lib/filter-params.ts``) y, para lo que el ámbito no tiene,
+        los propios de la vista (``mercado/_hooks/use-renovaciones.ts``).
+        """
+        consulta: dict[str, str] = {"vista": "renovaciones", "meses": str(meses)}
+        valores: dict[str, str | None] = {
+            "q": self.q,
+            "tecnologia": ",".join(self.tecnologias),
+            "ccaa": ",".join(self.ccaas),
+            "provincia": ",".join(self.provincias),
+            "procedimiento": ",".join(self.procedimientos),
+            "importe_min": _numero(self.min_importe),
+            "importe_max": _numero(self.max_importe),
+            "cpv": self.cpv,
+            "organo": self.organo,
+            "tipo_contrato": self.tipo_contrato,
+        }
+        consulta.update({clave: valor for clave, valor in valores.items() if valor})
+        return f"/mercado?{urlencode(consulta)}"
+
+
+def _numero(valor: float | None) -> str | None:
+    return None if valor is None else f"{valor:.2f}".rstrip("0").rstrip(".")
+
+
+def _de_un_criterio(campo: str, valor: str) -> list[Clausula]:
+    """Las condiciones de una regla que solo tuviera ``campo``."""
+    if campo == "provincia":
+        conocida = _PROVINCIA_POR_NOMBRE.get(plegar(valor))
+        if conocida is None:
+            # El ámbito de la barra deja escribirla a mano y el catálogo no
+            # tiene las de comunidades de una sola provincia («Madrid»): se
+            # compara la columna, que es lo que hace el listado.
+            columna: ColumnElement[str] = literal_column(fold_expr("licitaciones.provincia"))
+            return [columna == bindparam("seg_provincia", plegar(valor), unique=True)]
+        valor = conocida
+    return clausulas_criterios(WatchlistRule.model_validate({campo: valor}))

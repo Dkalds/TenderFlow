@@ -36,6 +36,8 @@ siguiente lectura.
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from collections.abc import Sequence
 from typing import Any, Literal
 
@@ -54,9 +56,12 @@ __all__ = [
     "EstadoFicha",
     "ItemKit",
     "KitPresentacion",
+    "TipoPlantilla",
     "anotar_tarea",
     "construir_kit",
     "marcar_item",
+    "nombra_plantilla",
+    "plantilla_de",
     "reducir_eventos",
 ]
 
@@ -70,6 +75,45 @@ EtiquetaSobre = Literal["sobre_a", "sobre_b", "sobre_c", "otro"]
 #: De dónde sale el kit: si aún no hay ficha del pliego, si la última
 #: extracción falló, o si hay ficha (con o sin documentos exigidos).
 EstadoFicha = Literal["sin_ficha", "fallida", "extraida"]
+
+
+#: Documentos que se entregan rellenos (``services/documentos_kit.py``, CU-46).
+TipoPlantilla = Literal["deuc", "declaracion_responsable", "oferta_economica"]
+
+#: En orden: «DEUC o declaración responsable» es el DEUC.
+_PLANTILLAS: tuple[tuple[TipoPlantilla, re.Pattern[str]], ...] = (
+    ("deuc", re.compile(r"\bdeuc\b|\bespd\b|documento europeo unico")),
+    ("oferta_economica", re.compile(r"\b(oferta|proposicion) economica\b")),
+    ("declaracion_responsable", re.compile(r"\bdeclaracion(es)? responsables?\b")),
+)
+#: Declaraciones y justificantes con contenido propio: la plantilla general no
+#: dice lo que piden, y ofrecerla haría creer que sí.
+_CON_CONTENIDO_PROPIO = re.compile(
+    r"\b(grupo|vinculad|subcontrat|confidencial|ambiental|igualdad|discapacidad|"
+    r"proteccion de datos|medios|adscripcion|ute|union temporal|extranjer|justificaci|"
+    r"desglose|seguridad y salud|conflicto)"
+)
+
+
+def _plegado(texto: str) -> str:
+    """Minúsculas, sin tildes y con un solo espacio."""
+    sin_tildes = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
+    return " ".join(sin_tildes.lower().split())
+
+
+def plantilla_de(nombre: str) -> TipoPlantilla | None:
+    """Qué plantilla corresponde a un documento por su nombre, si alguna."""
+    plegado = _plegado(nombre)
+    for plantilla, patron in _PLANTILLAS:
+        if patron.search(plegado):
+            propio = plantilla != "deuc" and _CON_CONTENIDO_PROPIO.search(plegado)
+            return None if propio else plantilla
+    return None
+
+
+def nombra_plantilla(texto: str, plantilla: TipoPlantilla) -> bool:
+    """Si *texto* nombra ese documento, tenga o no contenido propio."""
+    return dict(_PLANTILLAS)[plantilla].search(_plegado(texto)) is not None
 
 
 class ItemKit(BaseModel):
@@ -100,6 +144,8 @@ class ItemKit(BaseModel):
     responsable_name: str | None = None
     tarea_estado: str | None = None
     tarea_vence: str | None = None
+    #: Con qué plantilla se puede descargar relleno; ``None`` si no hay ninguna.
+    plantilla: TipoPlantilla | None = None
 
 
 class KitPresentacion(BaseModel):
@@ -223,6 +269,7 @@ def construir_kit(
                 responsable_name=tarea.get("responsable_name") if tarea else None,
                 tarea_estado=str(tarea.get("estado")) if tarea else None,
                 tarea_vence=(str(tarea["vence"]) if tarea and tarea.get("vence") else None),
+                plantilla=plantilla_de(documento.name),
             )
         )
 

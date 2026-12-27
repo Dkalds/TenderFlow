@@ -87,6 +87,13 @@ class _PlacspParseCore:
             },
         }
 
+    def clave_de_aviso(self, raw: RawNotice) -> str | None:
+        """``id_externo`` del aviso, para reconocerlo en la DLQ si no parsea."""
+        from scraper.codice_parser import clave_de_entry
+
+        entry, _ = raw.payload
+        return clave_de_entry(entry, prefijo=self.prefijo, esquemas=self.esquemas)
+
     def parse_entry_elem(
         self,
         entry_elem: Any,
@@ -306,6 +313,9 @@ class PlacspAtomConnector:
             updated_str=updated_str or None,
         )
 
+    def clave_de_aviso(self, raw: RawNotice) -> str | None:
+        return self._core.clave_de_aviso(raw)
+
     def contadores_de_descarte(self) -> dict[str, int]:
         """Entradas sin órgano y claves por esquema de respaldo (ver ``_PlacspParseCore``)."""
         return self._core.contadores_de_descarte()
@@ -357,9 +367,19 @@ class PlacspBulkConnector:
         self.solo_cpv = solo_cpv
         self._core = _PlacspParseCore()
 
+    #: Un mes se relee cuando el ATOM ya pudo traer algo posterior
+    #: (``scraper.connectors.base._LoteDeIngesta._quitar_las_ya_superadas``).
+    conserva_version_mas_nueva = True
+
     @property
     def source_id(self) -> str:
         return f"bulk_{self.year}{self.month:02d}"
+
+    @property
+    def pasada_id(self) -> str:
+        """Con ``solo_cpv`` la pasada no lee el mes entero, y se apunta aparte."""
+        parte = f"cpv_{'_'.join(self.solo_cpv)}_" if self.solo_cpv else ""
+        return f"{parte}{self.source_id}"
 
     def fetch(self, cursor: dict[str, Any] | None) -> Iterator[RawNotice]:
         """Descarga el ZIP y emite entries XML como ``RawNotice``.
@@ -407,6 +427,9 @@ class PlacspBulkConnector:
             fuente=fuente,
             updated_str=updated_str,
         )
+
+    def clave_de_aviso(self, raw: RawNotice) -> str | None:
+        return self._core.clave_de_aviso(raw)
 
     def contadores_de_descarte(self) -> dict[str, int]:
         """Entradas sin órgano y claves por esquema de respaldo (ver ``_PlacspParseCore``)."""

@@ -215,8 +215,10 @@ por API con honestidad — que ya es útil).
   (LEFT JOIN; vacía sin modelo activo — sin baseline honesto para una
   probabilidad).
 - **Paso 7** — jobs `ml_scoring_baja` (nocturno) y `ml_retrain_baja`
-  (mensual, registra sin activar salvo `ML_PRED_AUTO_ACTIVATE`) + drift PSI
-  por feature en cada batch con alerta vía observability.
+  (mensual, registra sin activar) + drift PSI por feature en cada batch con
+  alerta vía observability. Desde el 2026-12-26 una revisión diaria activa lo que
+  pasa el gate y vuelve atrás si empeora
+  ([runbook](../runbooks/model-rollback.md#activar-un-modelo-predictivo)).
 
 **Acceptance pendiente de datos reales**: métricas del modelo vs baseline
 (MAE/cobertura/PR-AUC/ECE solo evaluables con el histórico real — si no se

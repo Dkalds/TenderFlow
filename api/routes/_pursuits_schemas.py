@@ -80,6 +80,10 @@ class PursuitAttachmentLink(BaseModel):
     expira_en: int
 
 
+class PursuitAttachmentFromLibraryIn(BaseModel):
+    documento_id: int = Field(ge=1)
+
+
 class PursuitAttachmentIndexableIn(BaseModel):
     indexable: bool
 

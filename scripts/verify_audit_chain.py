@@ -15,6 +15,10 @@ Uso:
 
 No admite verificaciones parciales: omitir filas invalidaría la comprobación
 de continuidad y de la cabecera firmada.
+
+Dar una rotura por investigada (docs/runbooks/incident-playbooks.md §8), desde la
+shell de la API en Render, que tiene ``AUDIT_HMAC_KEY``:
+    python scripts/verify_audit_chain.py --reconocer-hasta ID --motivo "qué se concluyó"
 """
 
 from __future__ import annotations
@@ -52,6 +56,8 @@ def verify_chain() -> int:
 
     if valid is True:
         print("  Estado: ÍNTEGRA")
+        if "reconocida_hasta" in result:
+            print(f"  Desde la rotura reconocida en la fila id={result['reconocida_hasta']}")
         return 0
     if valid is False:
         print("  Estado: MANIPULACIÓN O INCONSISTENCIA DETECTADA")
@@ -65,8 +71,34 @@ def verify_chain() -> int:
     return 2
 
 
+def reconocer(hasta: int, motivo: str) -> int:
+    """Reconoce la rotura, pide otra verificación a la API y enseña cómo queda."""
+    from config.settings import settings
+    from db.audit import reconocer_rotura
+    from services.jobs import TIPO_CUSTODIA, enqueue
+
+    # Con ENV=dev la cadena se firma con una clave de desarrollo: sobre una base
+    # real, eso la dejaría rota de verdad.
+    if not settings.AUDIT_HMAC_KEY.get_secret_value():
+        print("[ERROR] Falta AUDIT_HMAC_KEY: lanzalo donde esté la clave que firma la cadena.")
+        return 2
+    try:
+        reconocer_rotura(hasta, motivo)
+    except (RuntimeError, ValueError) as exc:
+        print(f"[ERROR] No se reconoció nada: {exc}")
+        return 2
+    # El healthcheck lee la última verificación de la API: sin esto seguiría en
+    # crítico hasta la de mañana.
+    enqueue(TIPO_CUSTODIA, {"ambito": "diario"})
+    return verify_chain()
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--reconocer-hasta", type=int, metavar="ID")
+    parser.add_argument("--motivo", default="", help="Obligatorio con --reconocer-hasta.")
     parser.add_argument(
         "--limit",
         type=int,
@@ -77,6 +109,8 @@ def main() -> None:
     if args.limit is not None:
         print("[ERROR] --limit no es compatible con una verificación de integridad completa.")
         sys.exit(2)
+    if args.reconocer_hasta is not None:
+        sys.exit(reconocer(args.reconocer_hasta, args.motivo))
     sys.exit(verify_chain())
 
 

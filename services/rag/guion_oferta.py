@@ -622,14 +622,19 @@ def guion_para_descargar(
     organización, como el guion que devuelve el ``POST`` (ADR-040). Quien llama
     decide si la tiene: la ruta pasa la de ``organizacion_para_citas``.
     """
-    from db.repositories.documentos import DocumentosRepository
-    from services.dedupe import expediente_del_pliego
-
     guion = guion_generado(licitacion_id)
     if guion is None:
         return None
     if organization_id is not None:
         guion = con_citas_de_organizacion(guion, organization_id)
+    return guion, nombres_de_documentos(licitacion_id)
+
+
+def nombres_de_documentos(licitacion_id: str) -> dict[int, str]:
+    """``documento_id`` → nombre de fichero de los pliegos; vacío si la lectura falla."""
+    from db.repositories.documentos import DocumentosRepository
+    from services.dedupe import expediente_del_pliego
+
     nombres: dict[int, str] = {}
     try:
         documentos = DocumentosRepository().list_by_licitacion(expediente_del_pliego(licitacion_id))
@@ -639,7 +644,7 @@ def guion_para_descargar(
                 nombres[int(doc["id"])] = str(nombre)
     except Exception:
         log.warning("guion_nombres_fallidos", licitacion_id=licitacion_id, exc_info=True)
-    return guion, nombres
+    return nombres
 
 
 def guion_pdf(licitacion_id: str, organization_id: int | None = None) -> bytes | None:

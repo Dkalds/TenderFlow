@@ -170,6 +170,11 @@ def list_organizations(user_id: int) -> list[OrganizationSummary]:
     return [OrganizationSummary.model_validate(row) for row in filas]
 
 
+def es_miembro_activo(user_id: int, organization_id: int) -> bool:
+    """¿Tiene ahora mismo una membresía activa? Falso también si la organización ya no existe."""
+    return _repo.get_active_membership(organization_id, user_id) is not None
+
+
 def create_organization(user_id: int, name: str) -> OrganizationSummary:
     if _repo.contar_organizaciones_creadas(user_id) >= MAX_ORGANIZACIONES_CREADAS:
         raise OrganizationQuotaError(
@@ -707,7 +712,10 @@ def update_settings(
     # guardar una sola clave devolvía 200 habiendo tirado el resto en
     # silencio —el administrador veía su configuración aceptada y el Radar
     # seguía sin acotar—.
-    merged = _repo.update_settings(organization_id, body.model_dump(mode="json"))
+    # `datos_licitador` es la excepción: quien no la manda no la conoce, y
+    # vaciarla borraría los datos de quien firma sin que nadie lo pidiera.
+    ausentes = {"datos_licitador"} - body.model_fields_set
+    merged = _repo.update_settings(organization_id, body.model_dump(mode="json", exclude=ausentes))
     guardados = ajustes_guardados(merged, organization_id)
     _alerta_por_defecto(organization_id, user_id, guardados)
     return OrganizationSettingsOut(
@@ -835,7 +843,9 @@ def resumen_de_borrado(*, organization_id: int, actor_user_id: int) -> dict[str,
         rol = ""
     if rol != "owner":
         raise OrganizationPermissionError("Solo el propietario puede borrar la organización.")
-    return _repo.contar_dato_corporativo(organization_id)
+    # Con ámbito: sin él la RLS estricta de la biblioteca la contaría como vacía.
+    with tenant_scope(organization_id):
+        return _repo.contar_dato_corporativo(organization_id)
 
 
 def borrar_organizacion(
@@ -867,7 +877,7 @@ def borrar_organizacion(
         )
 
     # Los binarios del bucket, ANTES de borrar la fila: el `ON DELETE CASCADE`
-    # se lleva `pursuit_attachments`, y sin esas filas ya no habría forma de
+    # se lleva los adjuntos y la biblioteca, y sin esas filas ya no habría forma de
     # saber qué objetos quedaron huérfanos en el almacén. Un fallo del bucket no
     # bloquea el borrado —el derecho de supresión no puede depender de que S3
     # responda— pero queda en el log con las claves que hay que repasar.

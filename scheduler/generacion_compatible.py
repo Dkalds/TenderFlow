@@ -1,8 +1,8 @@
 """Qué commit corre el plano de datos: el último de la rama que casa con la BD.
 
 ``scrape-daily.yml``, ``ml-scoring.yml`` y ``pliegos.yml`` hacen checkout de ``master``, y
-``migrate.yml`` es manual a propósito. Hasta 2026-12 un merge con migración
-dejaba esos workflows parados en el preflight de schema
+una migración que no es aditiva espera a que alguien lance ``migrate.yml`` (ADR-042).
+Hasta 2026-12 un merge con migración dejaba esos workflows parados en el preflight de schema
 (``python -m db.schema_revision``) hasta que alguien migraba: del 2026-11-26 al
 12-01 la ingesta no escribió una fila con ``behind (v191 < v195)``. Este módulo
 elige, antes del preflight, el commit **más nuevo** de la historia del checkout
@@ -184,8 +184,9 @@ def main(argv: list[str] | None = None) -> Eleccion:
         "warning",
         "Migración pendiente",
         f"La BD no tiene {', '.join(eleccion.pendientes)}: este run corre {eleccion.sha[:12]}, "
-        f"el último commit compatible, y no {head[:12]}. Lanzá migrate.yml (mode=apply) y "
-        "después deploy.yml; mientras tanto lo mergeado desde entonces no corre aquí.",
+        f"el último commit compatible, y no {head[:12]}. entrega.yml la aplica sola si "
+        "es aditiva; si ese run está en rojo, lanzá migrate.yml (mode=apply) y después "
+        "deploy.yml. Mientras tanto lo mergeado desde entonces no corre aquí.",
     )
     ausentes = modulos_ausentes(RAIZ, eleccion.sha, args.workflow) if args.workflow else []
     if ausentes:

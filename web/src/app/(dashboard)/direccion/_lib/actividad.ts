@@ -26,6 +26,9 @@ const VERBO: Record<string, string> = {
   checklist_evaluated: "evaluó el go/no-go de",
   kit_item_marcado: "marcó un documento del kit de",
   fila_acta_confirmada: "confirmó su empresa en el acta de",
+  "pursuit.costs_updated": "actualizó el coste de la oferta de",
+  obligacion_contrato: "actualizó las obligaciones del contrato de",
+  pregunta_organo: "actualizó las preguntas al órgano de",
 };
 
 const VERBO_RESULTADO: Record<string, string> = {

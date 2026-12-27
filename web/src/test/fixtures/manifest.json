@@ -625,6 +625,34 @@
       "status": "201"
     },
     {
+      "fixture": "licitacion-cambios-pliego.json",
+      "method": "GET",
+      "path": "/api/v1/licitaciones/{id_externo}/cambios-pliego",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-preguntas.json",
+      "method": "GET",
+      "path": "/api/v1/pursuits/{pursuit_id}/preguntas",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-pregunta.json",
+      "method": "POST",
+      "path": "/api/v1/pursuits/{pursuit_id}/preguntas",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-pregunta.json",
+      "method": "PATCH",
+      "path": "/api/v1/pursuits/{pursuit_id}/preguntas/{clave}",
+      "kind": "response",
+      "status": "200"
+    },
+    {
       "fixture": "pursuit-tasks.json",
       "method": "GET",
       "path": "/api/v1/pursuits/{pursuit_id}/tasks",
@@ -639,9 +667,37 @@
       "status": "200"
     },
     {
+      "fixture": "organization-documentos.json",
+      "method": "GET",
+      "path": "/api/v1/organizations/{organization_id}/documentos",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-adjunto-de-biblioteca.json",
+      "method": "POST",
+      "path": "/api/v1/pursuits/{pursuit_id}/adjuntos/desde-biblioteca",
+      "kind": "response",
+      "status": "201"
+    },
+    {
       "fixture": "pursuit-adjuntos-politica.json",
       "method": "GET",
       "path": "/api/v1/pursuits/adjuntos/politica",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-costes.json",
+      "method": "GET",
+      "path": "/api/v1/pursuits/{pursuit_id}/costes",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-documento-kit.json",
+      "method": "GET",
+      "path": "/api/v1/pursuits/{pursuit_id}/kit/documentos/{plantilla}",
       "kind": "response",
       "status": "200"
     },

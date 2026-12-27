@@ -255,23 +255,29 @@ con `scrape-bulk.yml`.
 graph LR
     Push["push / pull request"] --> CI["ci.yml<br/>lint · mypy · tests Postgres<br/>fuzzing · E2E · Trivy"]
     CI -->|"merge"| Master["master"]
-    Master -->|"deploy.yml, a mano"| API["Render<br/>tenderflow-api"]
+    Master -->|"CI en verde"| Entrega["entrega.yml"]
+    Entrega -->|"1 · migrate.yml, si es aditiva"| DB[("Supabase<br/>alembic upgrade head")]
+    Entrega -->|"2 · deploy.yml"| API["Render<br/>tenderflow-api"]
     API --> Verif["healthcheck · alineación<br/>de schema · smoke"]
     Verif -->|"si pasa"| MCP["Render<br/>tenderflow-mcp"]
-    Master -->|"migrate.yml, apply a mano"| DB[("Supabase<br/>alembic upgrade head")]
+    Verif -->|"si falla"| Volver["vuelve al commit<br/>anterior y avisa"]
     Master -->|"autoDeploy de Render"| Obs["Render<br/>Prometheus · Alertmanager · Grafana"]
     Master -->|"integración Git de Vercel"| Web["Vercel<br/>web"]
     Push -.->|"preview por rama"| Web
 ```
 
-- **`deploy.yml` es el único disparador** de la API y del MCP: los dos tienen
-  `autoDeploy: false` en `render.yaml`, así que un push a `master` no despliega
-  un commit sin verificar. El MCP sale del mismo commit, y solo si la API pasó
-  su verificación.
-- **Migrar producción es una decisión explícita**: `migrate.yml` solo aplica
-  migraciones cuando se lanza a mano. En cada push a `master` corre además un
-  job de solo lectura que avisa si el schema de producción va por detrás del
-  head. Un deploy verde no prueba que la migración de ese PR haya corrido.
+- **Un merge verde llega solo a producción**
+  ([ADR-042](docs/adr/ADR-042-entrega-automatica-tras-ci.md)): `entrega.yml` migra,
+  despliega ese commit, lo verifica y, si falla, vuelve al anterior y avisa por
+  correo. Se apaga con la variable de repo `ENTREGA_AUTOMATICA=off`.
+- **`deploy.yml` es el único disparador** de la API y del MCP, lo llame
+  `entrega.yml` o una persona: los dos servicios tienen `autoDeploy: false` en
+  `render.yaml`, así que un push a `master` no despliega un commit sin verificar.
+  El MCP sale del mismo commit, y solo si la API pasó su verificación.
+- **Solo se aplican solas las migraciones aditivas**. Una que borra, renombra o
+  reescribe para la entrega y espera a que alguien lance `migrate.yml` y después
+  `deploy.yml`. En cada push a `master` corre además un job de solo lectura que
+  avisa si el schema de producción va por detrás del head.
 - **La observabilidad sí se redespliega sola**: su configuración va horneada en
   la imagen, y una regla de alerta editada solo llega con un build nuevo.
 - **La web también**: Vercel despliega a producción cada push a `master` y
@@ -360,8 +366,8 @@ Schemathesis; migraciones online; auditoría de dependencias y bandit; build de
 Docker + Trivy; drift de codegen; compatibilidad del contrato API; y el frontend
 (typecheck, lint, tests, build y E2E de Playwright contra un backend real).
 `security.yml` no corre en cada PR: lo hace cada lunes (05:00 UTC) y a demanda, y
-añade Semgrep, detect-secrets, el barrido semanal con subida de SARIF, el
-recordatorio de rotación de secretos y un aviso por email si falla.
+añade Semgrep, detect-secrets, el barrido semanal con subida de SARIF y un aviso
+por email si falla. `secretos.yml` mide a diario la edad de los secretos.
 
 Cómo se trabaja en el repo (instrucciones para personas y agentes) en
 [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md).

@@ -52,6 +52,13 @@ class RetencionSettings(BaseSettings):
     # Invitaciones a una organización: guardan el correo de quien aún puede no
     # tener cuenta. Se purgan pasados estos días desde que caducaron, aceptadas o no.
     RETENTION_ORG_INVITATIONS_DAYS: int = 90
+    # Lista de supresión del correo (v215): hash de la dirección que rebotó o se
+    # quejó. Al caducar se vuelve a probar: un año deja pasar un buzón cerrado y
+    # no condena para siempre a quien tuvo el servidor mal configurado.
+    RETENTION_EMAIL_SUPRESIONES_DAYS: int = 365
+    # Envíos, rebotes y quejas, sin dirección. Tiene que sobrevivir a los
+    # reintentos del webhook (idempotencia); la tasa solo mira 24 horas.
+    RETENTION_EMAIL_EVENTOS_DAYS: int = 30
     # Outbox de eventos (ADR-027): solo los ya despachados. El payload de un
     # evento puede nombrar a la persona que lo originó (`pursuit.assigned`).
     RETENTION_DOMAIN_EVENTS_DAYS: int = 365

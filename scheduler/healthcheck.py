@@ -19,6 +19,10 @@ Comprueba:
        barrer.
     9. Ninguna convocatoria TED vigente que enlaza PLACSP lleva más de 72 h
        sin su expediente de PLACSP como pareja.
+   10. Hay un simulacro de restauración bueno de hace 45 días o menos, y el
+       vigía de turnos, si ha funcionado alguna vez, sigue haciéndolo.
+   11. La última verificación de la cadena de auditoría (la hace la API a
+       diario, ``scheduler/custodia.py``) salió íntegra y es reciente.
 
 Salida:
   exit 0 → healthy
@@ -49,6 +53,7 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 from db import healthcheck as sql  # noqa: E402
+from db import registros_mantenimiento as registros  # noqa: E402
 from db import schema_revision  # noqa: E402
 from db.database import init_db  # noqa: E402
 from db.repositories.client_errors import (  # noqa: E402
@@ -61,6 +66,7 @@ from observability.alerts import COOLDOWN_RECORDATORIO_DIARIO_S  # noqa: E402
 from observability.errores import errores_repetidos  # noqa: E402
 from observability.logging import redact_dsn  # noqa: E402
 from scheduler.latido import enviar_latido  # noqa: E402
+from scheduler.vigia_turnos import PARADO_TRAS  # noqa: E402
 from shared.dates import instante_utc  # noqa: E402
 
 log = get_logger(__name__)
@@ -546,6 +552,128 @@ def _incorporar_cola_jobs(
     checks.append({"name": "jobs_cola_a_demanda_al_dia", "ok": not total})
 
 
+#: Tasa de rebotes permanentes y quejas en 24 h que avisa. Es el umbral con el
+#: que un ESP empieza a revisar la cuenta (Postmark la suspende por encima).
+CORREO_TASA_MAX = 0.02
+#: Y cuántos hacen falta para mirarla: con decenas de correos al día, un solo
+#: rebote ya pasa del 2 % y no dice nada de la reputación del remitente.
+CORREO_MIN_INCIDENCIAS = 3
+
+
+def _incorporar_rebotes_de_correo(
+    checks: list[dict[str, object]],
+    warnings: list[str],
+    info: dict[str, object],
+) -> None:
+    """Avisa si rebota o se queja demasiada gente (``email_eventos``, v215).
+
+    Se mide en la base y no con ``email_bounces_total``: los resúmenes salen de
+    jobs de GitHub Actions, cuyo proceso muere sin que Prometheus lo vea.
+    """
+    from db.email_supresion import recuento_de_eventos
+
+    try:
+        n = recuento_de_eventos(24)
+    except Exception as exc:
+        info["correo_rebotes_error"] = str(exc)[:200]
+        warnings.append("correo_rebotes_no_medido")
+        checks.append({"name": "correo_rebotes_bajo_umbral", "ok": True})
+        return
+    malos = n.get("rebote", 0) + n.get("queja", 0)
+    # `max`: un rebote que llega hoy de un envío de ayer no puede dar más del 100 %.
+    tasa = malos / max(n.get("enviado", 0), malos, 1)
+    alta = malos >= CORREO_MIN_INCIDENCIAS and tasa > CORREO_TASA_MAX
+    if alta:
+        warnings.append("correo_rebotes_altos")
+        info["correo_rebotes"] = (
+            f"{n.get('rebote', 0)} rebotes y {n.get('queja', 0)} quejas "
+            f"sobre {n.get('enviado', 0)} envíos en 24 h"
+        )
+    checks.append({"name": "correo_rebotes_bajo_umbral", "ok": not alta})
+
+
+#: Días sin una verificación terminada de la cadena antes de avisar. La cadencia
+#: es diaria; tres dejan sitio a un día de Actions perdido y a los reintentos.
+AUDITORIA_SIN_VERIFICAR_DIAS = 3
+
+
+def _incorporar_auditoria(
+    checks: list[dict[str, object]],
+    warnings: list[str],
+    errors: list[str],
+    info: dict[str, object],
+) -> None:
+    """Enseña la última verificación de la cadena de auditoría (job ``custodia``).
+
+    Rota es crítico y lo sigue siendo en cada chequeo hasta que una verificación
+    la dé por íntegra; una alterada de verdad no se arregla sola, y se sale
+    reconociéndola (``db.audit.reconocer_rotura``, playbook §8). Sin ningún job
+    encolado no se dice nada: es una instalación que aún no ha hecho su primer cierre.
+    """
+    from db.repositories.jobs import JobsRepository
+    from services.jobs import TIPO_CUSTODIA
+
+    try:
+        jobs = JobsRepository().ultimos(TIPO_CUSTODIA)
+        ultimo = next((j for j in jobs if j["estado"] == "done"), None)
+        resultado = json.loads((ultimo["resultado_json"] if ultimo else None) or "{}")
+    except Exception as exc:
+        info["auditoria_error"] = redact_dsn(str(exc))[:200]
+        warnings.append("auditoria_no_medida")
+        checks.append({"name": "auditoria_integra", "ok": True})
+        return
+    if not jobs:
+        info["auditoria"] = "sin verificar todavía"
+        return
+
+    if "error" in (resultado.get("secretos") or {}):
+        warnings.append("secretos_edad_api_sin_medir")
+        info["secretos_edad_api_error"] = resultado["secretos"]["error"]
+    auditoria = resultado.get("auditoria") or {}
+    if auditoria.get("apagada"):
+        info["auditoria"] = "verificación apagada (AUDITORIA_VERIFICACION_ENABLED)"
+        return
+    if "purga_error" in auditoria:
+        warnings.append("auditoria_purga_fallida")
+        info["auditoria_purga_error"] = auditoria["purga_error"]
+
+    rota = auditoria.get("valid") is False
+    limite = datetime.now(UTC) - timedelta(days=AUDITORIA_SIN_VERIFICAR_DIAS)
+    if rota:
+        fila = auditoria.get("first_tampered_id")
+        errors.append(f"auditoria_rota:{fila if fila is not None else 'cabecera'}")
+    elif (ultimo["updated_at"] if ultimo else jobs[-1]["created_at"]) < limite:
+        warnings.append("auditoria_sin_verificar")
+    if ultimo:
+        desde = auditoria.get("reconocida_hasta")
+        info["auditoria"] = (
+            f"{'ROTA' if rota else 'íntegra'}, {auditoria.get('checked')} filas, "
+            f"{ultimo['updated_at'].isoformat(timespec='minutes')}"
+            + (f", desde la rotura reconocida en la fila {desde}" if desde is not None else "")
+        )
+    checks.append({"name": "auditoria_integra", "ok": not rota})
+
+
+def _incorporar_secretos_de_actions(warnings: list[str], info: dict[str, object]) -> None:
+    """Avisa si ``secretos.yml`` dejó de correr: es quien avisa de lo vencido y rota el smoke.
+
+    Sin ninguna medida no dice nada: aún no ha corrido o falta la migración.
+    """
+    from config import settings
+    from db.repositories.secretos_huellas import edades
+
+    if not settings.SECRETOS_EDAD_ENABLED:
+        return
+    try:
+        vistas = [e["comprobada_en"] for e in edades() if e["plano"] == "actions"]
+    except Exception as exc:
+        info["secretos_edad_actions_error"] = redact_dsn(str(exc))[:200]
+        return
+    if vistas and max(vistas) < datetime.now(UTC) - timedelta(days=AUDITORIA_SIN_VERIFICAR_DIAS):
+        warnings.append("secretos_edad_actions_sin_medir")
+        info["secretos_edad_actions_medida"] = max(vistas).isoformat(timespec="minutes")
+
+
 #: Horas que un aviso TED con enlace a PLACSP puede esperar su expediente. Del
 #: 2026-10-01 al 11-23, de 327 emparejados el que más tardó fueron 47 h.
 TED_ESPERA_PLACSP_HORAS = 72
@@ -929,8 +1057,9 @@ _ACCION_SCHEMA = {
         "La BD no tiene las migraciones que exige el código de master. La ingesta y el "
         "scoring siguen con el último commit compatible con la BD (ADR-041), pero lo "
         "mergeado desde la primera migración pendiente no corre y deploy.yml no "
-        "despliega: lanzá Actions > 'Apply DB migrations (alembic)' (migrate.yml) con "
-        "mode=apply y después deploy.yml."
+        "despliega. entrega.yml no la aplicó sola: mirá por qué en su último run, y "
+        "lanzá Actions > 'Apply DB migrations (alembic)' (migrate.yml) con mode=apply y "
+        "después deploy.yml."
     ),
     "ahead": (
         "La BD tiene revisiones que el código no conoce: revisá qué se desplegó o si "
@@ -970,6 +1099,74 @@ def _incorporar_schema(
         info["schema_error"] = diagnostico.error or ""
     # Como los demás bloques: «no se pudo medir» avisa, pero no da el check por fallido.
     checks.append({"name": "schema_alineado", "ok": resultado in ("ok", "unknown")})
+
+
+def _incorporar_mantenimiento(
+    c: _Conexion,
+    checks: list[dict[str, object]],
+    warnings: list[str],
+    info: dict[str, object],
+    *,
+    hay_corpus: bool,
+) -> None:
+    """Simulacro de restauración y vigía de turnos (``registros_mantenimiento``).
+
+    El vigía sin ninguna ronda no avisa: es que nunca tuvo token o que alguien lo
+    apagó, y los turnos los cubre ``rescate-turnos.yml``. Avisa si funcionaba y
+    dejó de hacerlo, o si está corriendo y ninguna ronda le ha salido bien.
+    """
+    try:
+        ultimo = registros.ultimo_en(c, registros.SIMULACRO)
+        bueno = registros.ultimo_en(c, registros.SIMULACRO, solo_ok=True)
+        ronda = registros.ultimo_en(c, registros.VIGIA)
+        marca = registros.ultimo_en(c, registros.VIGIA, solo_ok=True)
+    except Exception as exc:
+        with contextlib.suppress(Exception):
+            c.rollback()
+        info["mantenimiento_error"] = str(exc)[:200]
+        return
+    ahora = datetime.now(UTC)
+
+    simulacro_ok = True
+    if bueno is None:
+        info["simulacro_restauracion"] = "ninguno bueno registrado"
+        # Con la base sin corpus —un schema de test, un entorno nuevo— no hay
+        # nada que ensayar: mismo criterio que el silencio de `ops_events`. Y
+        # hasta que venza el primer plazo tampoco falta ninguno.
+        plazo = timedelta(days=registros.SIMULACRO_MAX_DIAS)
+        if hay_corpus and ahora - registros.SIMULACRO_DESDE > plazo:
+            simulacro_ok = False
+            warnings.append("simulacro_restauracion_nunca")
+    else:
+        dias = (ahora - bueno.registrado_at).days
+        info["simulacro_restauracion"] = f"último bueno hace {dias} días"
+        if dias > registros.SIMULACRO_MAX_DIAS:
+            simulacro_ok = False
+            warnings.append(f"simulacro_restauracion_viejo:{dias}")
+    if ultimo is not None and not ultimo.ok:
+        simulacro_ok = False
+        warnings.append("simulacro_restauracion_fallido")
+        info["simulacro_restauracion_fallos"] = ultimo.datos.get("fallos")
+    checks.append({"name": "simulacro_restauracion", "ok": simulacro_ok})
+
+    vigia_ok = True
+    if marca is None and ronda is not None and ahora - ronda.registrado_at <= PARADO_TRAS:
+        vigia_ok = False
+        info["vigia_turnos"] = (
+            "ninguna ronda buena: revisar el repositorio, el permiso y la caducidad "
+            "de VIGIA_TURNOS_GITHUB_TOKEN"
+        )
+        warnings.append("vigia_turnos_sin_ronda_buena")
+    elif marca is None:
+        info["vigia_turnos"] = "sin rondas: falta VIGIA_TURNOS_GITHUB_TOKEN o está apagado"
+    else:
+        edad = ahora - marca.registrado_at
+        horas = edad.total_seconds() / 3600
+        info["vigia_turnos"] = f"última ronda buena hace {horas:.1f} h"
+        if edad > PARADO_TRAS:
+            vigia_ok = False
+            warnings.append(f"vigia_turnos_parado:{horas:.1f}h")
+    checks.append({"name": "vigia_turnos", "ok": vigia_ok})
 
 
 def run_check(
@@ -1034,10 +1231,14 @@ def run_check(
             checks, warnings, info, horas=24, min_ocurrencias=client_errors_min_ocurrencias
         )
         _incorporar_cola_jobs(checks, warnings, info)
+        _incorporar_rebotes_de_correo(checks, warnings, info)
+        _incorporar_auditoria(checks, warnings, errors, info)
+        _incorporar_secretos_de_actions(warnings, info)
         _incorporar_ted_esperando_placsp(checks, warnings, info)
         _incorporar_pliegos_sin_trocear(checks, warnings, info)
         _incorporar_locks(c, info)
         _incorporar_ops_events(c, checks, warnings, info, hay_corpus=hay_corpus)
+        _incorporar_mantenimiento(c, checks, warnings, info, hay_corpus=hay_corpus)
 
     # Antes que las mediciones y fuera de su transacción (el sondeo abre su propia
     # conexión, NullPool): con el schema por detrás, una consulta de `_medir` a una
@@ -1092,6 +1293,7 @@ _CAUSA_CRITICA = {
     "schema_ahead": "schema por delante del código",
     "sin_runs_registrados": "ninguna ingesta registrada",
     "last_run_failed": "la última ingesta falló",
+    "auditoria_rota": "cadena de auditoría rota",
 }
 
 
@@ -1107,15 +1309,21 @@ def alertar(result: dict[str, Any]) -> None:
         return
     critico = result["status"] == "critical"
     accion = result["info"].get("schema_accion")
+    # Un estado crítico no se calla nunca, salvo que lo único crítico sea la
+    # cadena de auditoría: la fila rota no vuelve a casar sola y su alerta con el
+    # detalle ya la manda `scheduler/custodia.py`. Eso, y uno degradado que no
+    # cambia, sale una vez y luego recuerda a diario: este check corre tras cada
+    # pasada y cada seis horas, diez veces al día con los mismos avisos.
+    clave: str | None = _clave_aviso_degradado(result["warnings"])
+    if critico:
+        rotura = all(e.startswith("auditoria_rota:") for e in result["errors"])
+        clave = f"{clave}:{','.join(result['errors'])}" if rotura and result["errors"] else None
     notify(
         AlertLevel.CRITICAL if critico else AlertLevel.WARN,
         _titulo_critico(result["errors"]) if critico else "Healthcheck tenderflow",
         body=f"Estado: {result['status']}" + (f"\n\n{accion}" if accion else ""),
-        # Un estado crítico no se calla nunca. Uno degradado que no cambia
-        # sale una vez y luego recuerda a diario: este check corre tras cada
-        # pasada y cada seis horas, diez veces al día con los mismos avisos.
-        dedup_key=None if critico else _clave_aviso_degradado(result["warnings"]),
-        cooldown_s=None if critico else COOLDOWN_RECORDATORIO_DIARIO_S,
+        dedup_key=clave,
+        cooldown_s=COOLDOWN_RECORDATORIO_DIARIO_S if clave else None,
         warnings=result["warnings"],
         errors=result["errors"],
         **{k: v for k, v in result["info"].items() if not isinstance(v, dict)},

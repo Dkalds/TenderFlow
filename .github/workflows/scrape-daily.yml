@@ -37,7 +37,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # GitHub retrasa sus `schedule` hasta horas. El vigía de la API ya encoló el
+  # turno a los 20 minutos, así que el que llega tarde no repite la pasada, salvo
+  # que aquella fallara (scheduler/rescate_turnos.py). Un dispatch, a mano o del vigía, no pregunta.
+  turno:
+    name: ¿Está ya cubierto este turno?
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      cubierto: ${{ steps.mirar.outputs.cubierto }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Mirar si otro run cubre el turno
+        id: mirar
+        env:
+          ENV: prod
+          APP_PROFILE: scraper
+          LOG_FORMAT: json
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m scheduler.rescate_turnos --cubierto scrape-daily.yml
+
   scrape:
+    needs: turno
+    # `!cancelled()`: con `turno` omitido (dispatch) o roto, la pasada corre.
+    if: ${{ !cancelled() && needs.turno.outputs.cubierto != 'true' }}
     runs-on: ubuntu-latest
     # Presupuesto del job >= suma de los presupuestos por step: 2 de elegir la
     # generación + 5 de pasar a ese commit + 3 del preflight + 45 de la ingesta
@@ -50,7 +90,9 @@ jobs:
     # sindicaciones de PLACSP (2026-10): apagados tardan segundos, pero el
     # presupuesto se cuenta para cuando estén encendidos. Pasó de 140 a 155
     # cuando el cierre subió de 20 a 35 (2026-11-07, ver ese step), y a 165 con
-    # el conector de consultas preliminares (2026-12-01).
+    # el conector de consultas preliminares (2026-12-01). El cierre subió luego a 45
+    # sin mover este tope: con 175, los cron de ml-entrenar.yml y ml-scoring.yml
+    # caerían dentro de una pasada, y la más larga medida duró 80 min.
     timeout-minutes: 165
 
     env:
@@ -152,26 +194,23 @@ jobs:
           IN_LLM_TECH_LABELING_BATCH: ${{ vars.LLM_TECH_LABELING_BATCH }}
           IN_LLM_TECH_FEEDBACK_ENABLED: ${{ vars.LLM_TECH_FEEDBACK_ENABLED }}
           IN_PLACSP_AGREGADAS_ATOM_URL: ${{ vars.PLACSP_AGREGADAS_ATOM_URL }}
+          IN_EMPRESAS_DUDOSAS_AUTO: ${{ vars.EMPRESAS_DUDOSAS_AUTO }}
+          IN_EMPRESAS_DUDOSAS_BUDGET_S: ${{ vars.EMPRESAS_DUDOSAS_BUDGET_S }}
+          IN_DLQ_DESCARTE_DIAS: ${{ vars.DLQ_DESCARTE_DIAS }}
+          IN_DEDUPE_REVISION_BUDGET_S: ${{ vars.DEDUPE_REVISION_BUDGET_S }}
+          IN_ORGANOS_REVISION_BUDGET_S: ${{ vars.ORGANOS_REVISION_BUDGET_S }}
+          IN_REPORTES_DATO_BUDGET_S: ${{ vars.REPORTES_DATO_BUDGET_S }}
+          IN_LLM_CONSENSO_ENABLED: ${{ vars.LLM_CONSENSO_ENABLED }}
+          IN_LLM_CONSENSO_LOTE: ${{ vars.LLM_CONSENSO_LOTE }}
+          IN_LLM_CONSENSO_BUDGET_S: ${{ vars.LLM_CONSENSO_BUDGET_S }}
+          IN_TECNOLOGIAS_AUTO_ENABLED: ${{ vars.TECNOLOGIAS_AUTO_ENABLED }}
         run: |
           set -u
-          if [ -n "${IN_ALERT_MIN_LEVEL:-}" ]; then
-            echo "ALERT_MIN_LEVEL=$IN_ALERT_MIN_LEVEL" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_LLM_TECH_LABELING_ENABLED:-}" ]; then
-            echo "LLM_TECH_LABELING_ENABLED=$IN_LLM_TECH_LABELING_ENABLED" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_LLM_TECH_LABELING_MODEL:-}" ]; then
-            echo "LLM_TECH_LABELING_MODEL=$IN_LLM_TECH_LABELING_MODEL" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_LLM_TECH_LABELING_BATCH:-}" ]; then
-            echo "LLM_TECH_LABELING_BATCH=$IN_LLM_TECH_LABELING_BATCH" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_LLM_TECH_FEEDBACK_ENABLED:-}" ]; then
-            echo "LLM_TECH_FEEDBACK_ENABLED=$IN_LLM_TECH_FEEDBACK_ENABLED" >> "$GITHUB_ENV"
-          fi
-          if [ -n "${IN_PLACSP_AGREGADAS_ATOM_URL:-}" ]; then
-            echo "PLACSP_AGREGADAS_ATOM_URL=$IN_PLACSP_AGREGADAS_ATOM_URL" >> "$GITHUB_ENV"
-          fi
+          for entrada in "${!IN_@}"; do
+            if [ -n "${!entrada}" ]; then
+              echo "${entrada#IN_}=${!entrada}" >> "$GITHUB_ENV"
+            fi
+          done
 
       # INGESTA de PLACSP, sin cerrar la pasada.
       #
@@ -376,8 +415,10 @@ jobs:
         if: ${{ !cancelled() && steps.schema.outcome == 'success' }}
         # 20 min no bastaban: `llm_tech_labeling` sola puede gastar sus 10
         # (`LLM_TECH_LABELING_BUDGET_S`) y el 2026-10-26, el 10-28 y el 11-07 el
-        # step se cortó a mitad, con los pasos de detrás sin correr.
-        timeout-minutes: 35
+        # step se cortó a mitad, con los pasos de detrás sin correr. Con 35 no
+        # cabían los pasos que deciden solos: suman 9 min de presupuesto y la
+        # pasada más larga de noviembre y diciembre de 2026 ya gastó 26.
+        timeout-minutes: 45
         env:
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
           ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}

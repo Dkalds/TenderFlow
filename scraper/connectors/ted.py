@@ -63,11 +63,12 @@ from scraper.filters import matches_technology
 from scraper.puerta_tecnologica import tiene_cpv_ti
 from scraper.resilience import pedir_con_reintentos
 from services.dedupe import DedupeResult, ReferenciaCruzada, id_evl_de_url
+from services.tecnologias_diccionario import sin_automaticos
 from shared.geo import nuts_to_ccaa
 from shared.sistema_contratacion import SistemaContratacion
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator, Mapping
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from db.upsert import CondicionesDeAviso
     from scraper.connectors.base import ConnectorRunResult
@@ -668,6 +669,8 @@ def _etiquetas_tecnologia(
 ) -> tuple[str | None, str | None]:
     """``(raw_keywords, tecnologia)`` con señal firme sobre título y descripción."""
     _, tech_matches = matches_technology(titulo, descripcion)
+    # Los términos añadidos solos se midieron en títulos, no en descripciones.
+    tech_matches = sin_automaticos(tech_matches)
     tech_matches = etiquetas_con_senal_firme(tech_matches, cpv_ti=tiene_cpv_ti(cpvs))
     tecnologias = sorted(tech_matches)
     keywords = sorted({kw for kws in tech_matches.values() for kw in kws})
@@ -947,6 +950,28 @@ class TedConnector:
             self._parse_modificacion(n, raw.natural_id)
             return None
         return self._parse_licitacion(n, raw.natural_id, estado=estado, notice_type=notice_type)
+
+    def releer(
+        self,
+        ids_externos: Sequence[str],
+        *,
+        presupuesto_s: float,
+        reloj: Callable[[], float] = time.monotonic,
+    ) -> list[ParsedTender]:
+        """Esos avisos tal como los publica hoy TED, sin tocar el cursor (``scraper.reportes_dato``)."""
+        from scraper.documentos_plataforma import numero_publicacion_ted
+
+        numeros = [n for i in ids_externos if (n := numero_publicacion_ted(i)) is not None]
+        notices = list(
+            self._releer_avisos(numeros, _FIELDS, presupuesto_s=presupuesto_s, reloj=reloj)
+        )
+        self._resolver_marcos(notices)
+        parseados = (
+            self.parse(RawNotice(natural_id=str(n["publication-number"]), payload=n))
+            for n in notices
+            if n.get("publication-number")
+        )
+        return [p for p in parseados if p is not None]
 
     # ── dedupe ───────────────────────────────────────────────────────────
 

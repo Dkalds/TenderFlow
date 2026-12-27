@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any, TypeAlias, TypedDict
 
 from psycopg import Connection
 
 from db.database import connect, connect_read, now_utc, now_utc_iso
+from db.mcp_oauth import revocar_de_usuario_en
 from db.repositories.api_keys import traspasar_claves_de_organizacion
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
@@ -226,7 +228,7 @@ class OrganizationRepository:
                 ),
             )
             if status != "active" or role == "viewer":
-                self._retirar_huellas(conn, organization_id, user_id)
+                self._retirar_huellas(conn, organization_id, user_id, baja=status != "active")
             elif previo and str(previo[0]) in _GESTORES and role not in _GESTORES:
                 # Degradado a `member`: deja de gestionar webhooks e invitaciones.
                 self._retirar_huellas_de_gestor(conn, organization_id, user_id)
@@ -251,6 +253,18 @@ class OrganizationRepository:
             )
             rows = typed_rows(Membresia, rows_to_dicts(cur))
         return rows[0] if rows else None
+
+    def membresias_activas(self, organization_ids: Collection[int]) -> set[tuple[int, int]]:
+        """Pares ``(organización, usuario)`` con membresía activa, en una consulta."""
+        if not organization_ids:
+            return set()
+        with connect_read() as conn:
+            filas = conn.execute(
+                "SELECT organization_id, user_id FROM organization_memberships "
+                "WHERE organization_id = ANY(%s) AND status = 'active'",
+                (list(organization_ids),),
+            ).fetchall()
+        return {(int(org), int(user)) for org, user in filas}
 
     def get_membership_role(self, organization_id: int, user_id: int) -> str | None:
         """Rol en la membresía en cualquier estado (también ``revoked``); ``None`` si no hay fila."""
@@ -779,6 +793,15 @@ class OrganizationRepository:
 
     # ── Ciclo de vida de la organización (C2.2, ADR-030 §D) ─────────────────
 
+    def personal_de(self, user_id: int) -> int | None:
+        """Id de la organización personal de ``user_id``, sin crearla si no la tiene.
+
+        Por su dueño y no por la membresía: sigue saliendo cuando la cuenta ya
+        se borró, que es lo que permite repetir una purga que se quedó a medias.
+        """
+        with connect_read() as conn:
+            return self._personal_for_user(conn, user_id)
+
     def es_personal(self, organization_id: int) -> bool:
         """¿Es la organización personal de alguien?
 
@@ -853,7 +876,7 @@ class OrganizationRepository:
             )
             salio = bool(getattr(cur, "rowcount", 0))
             if salio:
-                self._retirar_huellas(c, organization_id, user_id)
+                self._retirar_huellas(c, organization_id, user_id, baja=True)
             return salio
 
     @staticmethod
@@ -877,10 +900,12 @@ class OrganizationRepository:
         )
 
     @classmethod
-    def _retirar_huellas(cls, conn: _Conexion, organization_id: int, user_id: int) -> None:
+    def _retirar_huellas(
+        cls, conn: _Conexion, organization_id: int, user_id: int, *, baja: bool
+    ) -> None:
         """Lo que quien deja de ser miembro (o pasa a `viewer`) seguiría ejerciendo.
 
-        La baja solo cambiaba el estado de la membresía, y tres cosas que esa
+        La baja solo cambiaba el estado de la membresía, y varias cosas que esa
         persona dejó creadas seguían vivas, en la misma transacción que la baja:
 
         - **Sus webhooks** (``created_by``): seguían recibiendo los eventos de
@@ -891,7 +916,12 @@ class OrganizationRepository:
         - **Su perfil de scoring compartido** (``visibility = 'organization'``):
           seguía aplicándose al Radar del equipo y nadie podía quitarlo. Pasa a
           ``private``: el perfil no se borra, deja de heredarlo el equipo.
+        - **Su asistente conectado a la organización**, solo si es una ``baja``:
+          el token no valía sin la membresía, pero revivía al recuperarla y el
+          consentimiento era de la pertenencia anterior. Un ``viewer`` lo conserva.
         """
+        if baja:
+            revocar_de_usuario_en(conn, user_id, organization_id)
         cls._retirar_huellas_de_gestor(conn, organization_id, user_id)
         conn.execute(
             "UPDATE user_profiles SET visibility = 'private' "
@@ -959,6 +989,12 @@ class OrganizationRepository:
                 (
                     "adjuntos",
                     "SELECT COUNT(*) FROM pursuit_attachments WHERE organization_id = %s",
+                ),
+                # La biblioteca (v218) también vive fuera de Postgres. Su RLS es
+                # estricta: sin ámbito de tenencia esto contaría cero.
+                (
+                    "documentos",
+                    "SELECT COUNT(*) FROM organization_documents WHERE organization_id = %s",
                 ),
             ):
                 try:

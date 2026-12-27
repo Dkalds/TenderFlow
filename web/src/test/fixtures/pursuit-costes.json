@@ -1,0 +1,29 @@
+{
+  "pursuit_id": 4,
+  "version": 3,
+  "lineas": [
+    {
+      "categoria": "personal",
+      "concepto": "Consultor SAP (horas)",
+      "cantidad": 1500,
+      "coste_unitario_eur": 60,
+      "porcentaje": null,
+      "importe_eur": 90000
+    }
+  ],
+  "resumen": { "directo_eur": 90000, "indirectos_eur": 0, "total_eur": 90000, "baja_equilibrio": 0.1 },
+  "presupuesto": { "importe_eur": 100000, "base": "sin_iva", "ambito": "expediente" },
+  "margenes": [
+    { "origen": "oferta_prevista", "baja": 0.05, "precio_eur": 95000, "margen_eur": 5000, "margen_pct": 0.0526 },
+    { "origen": "competitivo", "baja": 0.2, "precio_eur": 80000, "margen_eur": -10000, "margen_pct": -0.125 }
+  ],
+  "sugerencias": [
+    {
+      "concepto": "Consultor SAP",
+      "horas": 1500,
+      "personas": 2,
+      "tarifa_maxima_eur_hora": 62.5,
+      "evidencia": [{ "documento_id": 1, "page_number": 12, "quote": "Consultor SAP", "ocr": false }]
+    }
+  ]
+}

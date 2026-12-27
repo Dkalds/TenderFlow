@@ -189,7 +189,8 @@ export function prefillToFormState(
 ): RuleFormState {
   return {
     keyword: prefill?.q ?? "",
-    cpv: "",
+    // De Renovaciones, que filtra por los criterios de una regla.
+    cpv: prefill?.cpv ?? "",
     min_importe: prefill?.importe_min ?? "",
     // El ámbito global admite varias CCAA; el formulario solo una.
     ccaa: prefill?.ccaa?.split(",")[0] ?? "",
@@ -202,7 +203,7 @@ export function prefillToFormState(
     // llevar comas, así que aquí no se trocea.
     organo: prefill?.organo ?? "",
     procedimiento: prefill?.procedimiento ?? "",
-    tipo_contrato: "",
+    tipo_contrato: prefill?.tipo_contrato ?? "",
     banda_min: "",
     // Del Investigador, «en plazo»: cero días de margen.
     plazo_min_dias: prefill?.plazo_min_dias ?? "",

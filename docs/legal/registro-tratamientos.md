@@ -39,7 +39,7 @@ datos había que deducirlas leyendo el esquema.
 | **Categorías de datos** | Email, nombre, hash de contraseña (argon2/bcrypt), proveedor OAuth, secreto TOTP cifrado, marcas temporales, y las diez últimas consultas del Investigador (`consultas_recientes`, desde v176; no van a logs ni a telemetría). |
 | **Destinatarios** | Proveedor de base de datos (Supabase) y de cómputo (Render), ambos como encargados. Proveedores OIDC (Google; Microsoft cuando exista) como responsables independientes del lado de su identidad. |
 | **Transferencias internacionales** | Sí, según la región del proveedor. Ver §4. |
-| **Plazo** | Mientras la cuenta exista. El borrado autoservicio (`DELETE /me`) anonimiza y borra las consultas recientes; `access_log` se purga a los 180 días. |
+| **Plazo** | Mientras la cuenta exista. El borrado autoservicio (`DELETE /me`) anonimiza y borra las consultas recientes y la biblioteca de documentos personal; `access_log` se purga a los 180 días. |
 | **Medidas de seguridad** | Cifrado en tránsito y en reposo, CSRF firmado con HMAC, scopes por API key, rate limiting, auditoría encadenada por SHA-256. |
 
 ### 2.2 Solicitudes de acceso desde la superficie pública
@@ -52,6 +52,7 @@ datos había que deducirlas leyendo el esquema.
 | **Categorías de datos** | Email y el texto que la persona escriba. |
 | **Plazo** | **24 meses**, publicado en el aviso legal y aplicado por `retention_cleanup`. Es el único plazo que además es una promesa hecha al visitante: ver [SECURITY.md](../SECURITY.md#retención-de-datos). |
 | **Derechos** | Acceso, rectificación, supresión, oposición y portabilidad por el buzón de `/aviso-legal`. |
+| **Decisión automatizada** | Una regla concede sola el acceso a un correo de empresa (`services/concesion_automatica.py`). Nunca lo deniega: lo que no concede lo decide una persona. |
 
 ### 2.3 Colaboración de equipo (dato corporativo)
 
@@ -59,9 +60,39 @@ datos había que deducirlas leyendo el esquema.
 |---|---|
 | **Finalidad** | Que una organización trabaje sus oportunidades: seguimiento, comentarios, tareas, decisiones. |
 | **Base jurídica** | Ejecución de contrato con la organización cliente. |
-| **Categorías de datos** | Identificador de la persona autora, contenido que ella escribe, marcas temporales. |
+| **Categorías de datos** | Identificador de la persona autora, contenido que ella escribe, marcas temporales. Para rellenar los documentos de la oferta (CU-46): nombre y cargo de quien firma, y persona, teléfono y correo de contacto, que pueden no ser de un usuario. **No** se guarda su DNI. |
 | **Quién es el responsable** | **La organización cliente**, no la plataforma. La plataforma es **encargada** (ver el [anexo de encargo](anexo-encargo-tratamiento.md)). |
 | **Plazo** | Mientras la organización exista. Su borrado se lleva el dato corporativo; el dato personal de cada miembro sobrevive con ellos, según [ADR-030 §D](../adr/ADR-030-identidad-user-id-y-oidc.md). |
+
+#### Biblioteca de documentos
+
+Dentro de este tratamiento, la organización puede guardar documentos que
+reutiliza entre ofertas (`organization_documents`):
+
+| | |
+|---|---|
+| **Categorías de datos** | Lo que contenga cada fichero. Uno de los tipos es el **currículum**, así que es de esperar dato personal de terceros —identificación, formación y experiencia— que pueden no tener cuenta. Además: título, nombre del fichero, vigencia, quién lo subió y cuándo. |
+| **Quién accede** | Los miembros activos de la organización. El rol de solo lectura descarga, pero no sube ni borra. |
+| **Plazo** | Hasta que alguien lo borra, se borra la organización o, si es la personal, se borra la cuenta. Borrarlo elimina el fichero del almacén y la fila, sin borrado lógico. **Las copias ya añadidas a una oportunidad son adjuntos aparte y se quedan**, salvo al borrar la cuenta (abajo): para suprimir a una persona hay que retirarlas también, y un adjunto retirado conserva su binario hasta que se borra la organización. |
+| **Qué no se hace** | No se indexan ni se envían a un modelo. El título y el nombre del fichero no van a los logs ni al rastro de auditoría. |
+
+La organización personal de cada cuenta también tiene biblioteca. Borrar la
+cuenta (`DELETE /me`, o anonimizarla desde administración) la cierra primero y
+después trata sus ficheros así:
+
+- **Se borran**, fichero y fila, los documentos que haya en esa biblioteca y los
+  adjuntos de oportunidades de la organización personal con el mismo contenido
+  (misma huella SHA-256), también los ya retirados: son sus copias.
+- **Se quedan** los demás adjuntos de esas oportunidades, entre ellos las copias de
+  un documento que ya se había quitado de la biblioteca, porque nada las relaciona
+  con él. Qué hacer con ellos lo decide el propietario.
+- **Se queda** lo subido a una organización compartida: es del equipo.
+
+Si el almacén falla, la cuenta queda borrada igual, se avisa a la persona y lo
+pendiente se anota en `audit_log` (`documentos_sin_borrar`) y en el log de
+errores. Cada documento pendiente conserva su fila, y volver a anonimizar esa
+cuenta (`POST /admin/users/{id}/deactivate`, acción `anonymize`) lo reintenta. El
+export (`GET /me/data`) incluye la ficha de cada documento personal, sin el fichero.
 
 ### 2.4 Telemetría de producto y errores de cliente
 
@@ -81,6 +112,16 @@ datos había que deducirlas leyendo el esquema.
 | **Base jurídica** | No aplica en general — es información pública reutilizable. |
 | **Excepción** | Un adjudicatario **persona física** (autónomo) es dato personal, y su NIF lo identifica. La superficie anónima no lo expone: lo verifica `make check-public-surface` con `--strict`. |
 | **Plazo** | Sin purga: `licitaciones` y `adjudicaciones` son el dato que el producto existe para conservar. |
+
+### 2.6 Lista de supresión del correo
+
+| | |
+|---|---|
+| **Finalidad** | No volver a escribir a una dirección que rebota o que marcó un correo como no deseado. |
+| **Base jurídica** | Interés legítimo (art. 6.1.f): respetar la queja y poder seguir entregando correo. |
+| **Categorías de interesados** | Destinatarios del correo del producto. |
+| **Categorías de datos** | SHA-256 de la dirección (dato seudonimizado, no anónimo), motivo y fecha. Aparte, un recuento de envíos y rebotes sin dirección. |
+| **Plazo** | 365 días desde el último rebote o queja (`RETENTION_EMAIL_SUPRESIONES_DAYS`); 30 días el recuento. El borrado de la cuenta no la vacía: volver a escribir sería el efecto contrario al pedido. |
 
 ---
 

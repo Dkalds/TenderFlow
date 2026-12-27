@@ -88,7 +88,9 @@ repos:
         args:
           - "--ignore-words=.codespell-ignore-words.txt"
           - "--skip=*.lock,*.min.js,*.svg,.git,.venv,data,node_modules,.secrets.baseline,*.json,docs/adr/*,docs/rfc/*,db/alembic/versions/*,graphify-out/*"
-        exclude: '^(tests/fixtures/|\.claude/skills/|requirements.*\.txt$)'
+        # shared/correo_abierto/ son listas de dominios de terceros: una errata ahí
+        # es el dato (hotmial.com).
+        exclude: '^(tests/fixtures/|\.claude/skills/|shared/correo_abierto/|requirements.*\.txt$)'
 
   - repo: https://github.com/Yelp/detect-secrets
     rev: v1.5.0

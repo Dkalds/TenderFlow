@@ -128,11 +128,15 @@ def test_sin_organizaciones_huerfanas_el_borrado_sigue_adelante(
     monkeypatch.setattr(me, "revoke_all_sessions", lambda uid: pasos.append("sesiones") or 0)
     monkeypatch.setattr(me, "revoke_all_api_keys_for_user", lambda uid: pasos.append("keys") or 0)
     monkeypatch.setattr(me, "revocar_tokens_mcp", lambda uid: pasos.append("mcp") or 0)
+    monkeypatch.setattr(
+        "services.biblioteca.purgar_personal", lambda uid: pasos.append("ficheros") or 0
+    )
     monkeypatch.setattr(me, "log_event", lambda **k: None)
 
     me.delete_my_data(me.DeleteMyDataRequest(confirmation="DELETE"), _ctx())
 
-    assert pasos == ["datos", "cuenta", "sesiones", "keys", "mcp"]
+    # Los ficheros, al final: el almacén puede tardar y la cuenta ya está cerrada.
+    assert pasos == ["datos", "cuenta", "sesiones", "keys", "mcp", "ficheros"]
 
 
 # ── Export completo y límites declarados (gdpr-7) ──────────────────────────
@@ -163,6 +167,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
     monkeypatch.setattr("db.repositories.asistente_feedback.exportar_de_usuario", lambda uid: [])
     monkeypatch.setattr(gdpr._pursuit_task_repo, "export_for_user", lambda uid: [])
     monkeypatch.setattr("db.repositories.consultas_recientes.listar", lambda uid: ["sap"])
+    monkeypatch.setattr("services.biblioteca.exportar_personal", lambda uid: [])
     monkeypatch.setattr(
         gdpr.watchlist_empresas,
         "exportar_de_usuario",
@@ -181,6 +186,7 @@ def test_la_sesion_se_exporta_con_su_id_publico_y_sin_el_hash(
         "pursuit_tasks",
         "vigilancia_empresas",
         "consultas_recientes",
+        "biblioteca_personal",
     }
     assert cuenta["consultas_recientes"] == [{"consulta": "sap"}]
     assert cuenta["vigilancia_empresas"] == [{"empresa_id": 8, "email": "yo@example.test"}]

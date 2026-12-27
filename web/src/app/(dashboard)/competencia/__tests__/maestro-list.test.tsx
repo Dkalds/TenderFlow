@@ -32,7 +32,8 @@ vi.mock("@/hooks/use-seguimiento", () => ({
   }),
 }));
 
-import { MaestroList, ventanaDePaginas } from "../_components/maestro-list";
+import { MaestroList } from "../_components/maestro-list";
+import { ventanaDePaginas } from "../_components/paginador";
 import type { EmpresaRow } from "../_hooks/use-maestro";
 
 const ROWS: EmpresaRow[] = [

@@ -67,7 +67,7 @@ export function EditorOferta({ pursuit, onCerrar }: { pursuit: Pursuit; onCerrar
   return (
     <form onSubmit={enviar} noValidate className="flex flex-col gap-1.5">
       <label htmlFor={inputId} className="sr-only">
-        Oferta prevista, en euros
+        Oferta prevista, sin IVA (€)
       </label>
       <Input
         ref={entrada}

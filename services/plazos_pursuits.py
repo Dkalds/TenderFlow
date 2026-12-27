@@ -1,0 +1,155 @@
+"""Los plazos del pliego de cada oportunidad, leídos en lote.
+
+Une las oportunidades vivas con su ficha del pliego y aplica
+:mod:`services.plazos_pliego`. Lo comparten la agenda, los recordatorios y el
+calendario suscrito, para que los tres enseñen los mismos plazos.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from pydantic import ValidationError
+
+from db.repositories.pursuits import HitosPursuitRow, PursuitRepository
+from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+from observability.logging import get_logger
+from services.condiciones_oficiales import fecha_del_anuncio
+from services.dedupe import expedientes_del_pliego
+from services.plazos_pliego import Anclas, HitoPliego, hitos_del_pliego, pendientes
+from services.pursuits_agenda import (
+    _banda_de_pursuit,
+    _campos_pursuit,
+    _expediente_cerrado,
+    _urgencia,
+)
+from shared.dates import a_fecha
+from shared.dto import AgendaBanda, AgendaHito, PipelineAgendaItem
+from shared.tender_facts import DeadlineFact
+
+log = get_logger(__name__)
+
+#: Cuánto tiempo tras ganar se siguen enseñando los plazos del adjudicatario:
+#: cubre los 15 días hábiles de la formalización y algo de retraso.
+_DIAS_TRAS_GANAR = 45
+
+
+@dataclass(frozen=True)
+class HitoDePursuit:
+    """Un hito pendiente con su oportunidad y el expediente del que es el pliego."""
+
+    fila: HitosPursuitRow
+    hito: HitoPliego
+    expediente_pliego: str
+    #: Tramo de la oportunidad en la agenda; el de un hito que no tiene fecha.
+    banda: AgendaBanda
+
+
+def _hechos_validos(licitacion_id: str, crudos: Sequence[object]) -> list[DeadlineFact]:
+    hechos: list[DeadlineFact] = []
+    for crudo in crudos:
+        try:
+            hechos.append(DeadlineFact.model_validate(crudo))
+        except ValidationError:
+            # Una ficha antigua con otra forma no puede tumbar la agenda entera.
+            log.warning("hito_pliego_invalido", licitacion_id=licitacion_id)
+    return hechos
+
+
+def hitos_pendientes(
+    hoy: date,
+    *,
+    organization_id: int | None = None,
+    miembro_user_id: int | None = None,
+    responsible_user_id: int | None = None,
+    tecnologias: Sequence[str] | None = None,
+    ccaas: Sequence[str] | None = None,
+) -> Iterator[HitoDePursuit]:
+    """Lo que el pliego pide todavía a cada oportunidad del ámbito, a todas.
+
+    Por páginas de oportunidades, sin tenerlas todas en memoria: los
+    recordatorios recorren las de todas las organizaciones. Cada página son tres
+    lecturas: las filas, de qué expediente es el pliego de cada una y sus plazos.
+    """
+    ultimo, quedan = 0, True
+    while quedan:
+        filas, quedan = PursuitRepository().hito_rows(
+            ganadas_desde=(hoy - timedelta(days=_DIAS_TRAS_GANAR)).isoformat(),
+            organization_id=organization_id,
+            miembro_user_id=miembro_user_id,
+            responsible_user_id=responsible_user_id,
+            tecnologias=tecnologias,
+            ccaas=ccaas,
+            despues_de=ultimo,
+        )
+        if filas:
+            ultimo = filas[-1]["pursuit_id"]
+            yield from _hitos_de(filas, hoy)
+
+
+def _hitos_de(filas: Sequence[HitosPursuitRow], hoy: date) -> Iterator[HitoDePursuit]:
+    expedientes = expedientes_del_pliego(sorted({fila["licitacion_id"] for fila in filas}))
+    leidos = TenderFactSheetsRepository().hechos_de_plazo(sorted(set(expedientes.values())))
+
+    for fila in filas:
+        expediente = expedientes[fila["licitacion_id"]]
+        if expediente not in leidos:
+            continue
+        crudos, retirados = leidos[expediente]
+        limite = a_fecha(fila["tender_deadline"])
+        dias = (limite - hoy).days if limite is not None else None
+        cerrado = _expediente_cerrado(fila["tender_estado"], fila["adjudicatarios"])
+        estado = fila["status"]
+        banda: AgendaBanda = (
+            "sin_fecha" if estado == "won" else _banda_de_pursuit(estado, dias, cerrado=cerrado)
+        )
+        hitos = hitos_del_pliego(
+            _hechos_validos(expediente, crudos),
+            Anclas(
+                presentacion=limite,
+                publicacion=fecha_del_anuncio(fila["fecha_publicacion"], fila["tipos_anuncio"]),
+                adjudicacion=a_fecha(fila["fecha_adjudicacion"]),
+            ),
+            documentos_retirados=retirados,
+        )
+        for hito in pendientes(hitos, hoy=hoy, estado=estado, presentable=banda != "plazo_pasado"):
+            yield HitoDePursuit(fila, hito, expediente, banda)
+
+
+def agenda_hitos(hitos: Iterable[HitoDePursuit], hoy: date) -> list[PipelineAgendaItem]:
+    """Las filas ``hito`` de la agenda.
+
+    Con fecha, el hito va en el tramo de su fecha; sin ella, junto a su
+    oportunidad: en «sin fecha» parecería trabajo sin planificar, y lo que falta
+    no es una decisión del equipo sino un dato que el pliego no da.
+    """
+    items: list[PipelineAgendaItem] = []
+    for pendiente in hitos:
+        hito = pendiente.hito
+        dias = (hito.fecha - hoy).days if hito.fecha is not None else None
+        items.append(
+            PipelineAgendaItem.model_validate(
+                {
+                    "kind": "hito",
+                    "urgencia": _urgencia(dias),
+                    "banda": _urgencia(dias) if dias is not None else pendiente.banda,
+                    "due_date": hito.fecha,
+                    "due_kind": "hito_pliego",
+                    "dias_restantes": dias,
+                    **_campos_pursuit(pendiente.fila),
+                    "hito": AgendaHito(
+                        clave=hito.clave,
+                        tipo=hito.tipo,
+                        nombre=hito.nombre,
+                        texto=hito.texto,
+                        origen_fecha=hito.origen_fecha,
+                        explicacion=hito.explicacion,
+                        cita=hito.cita,
+                        expediente_pliego=pendiente.expediente_pliego,
+                    ),
+                }
+            )
+        )
+    return items

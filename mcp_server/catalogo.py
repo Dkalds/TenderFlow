@@ -285,6 +285,20 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Texto indexado de los adjuntos que una organización marcó indexables (v179): "
         "es el contenido de sus propuestas y solo lo lee esa organización (ADR-040).",
     ),
+    (
+        "pursuit_cost_lines",
+        _O,
+        _ORG,
+        "Lo que le cuesta a una organización ejecutar una oferta (v218): su margen es "
+        "información reservada de la empresa y solo la lee ella.",
+    ),
+    (
+        "organization_documents",
+        _O,
+        _ORG,
+        "Biblioteca de documentos de una organización (v218): puede llevar currículos, y sus "
+        "títulos y nombres de fichero identifican a personas.",
+    ),
     ("pursuit_comments", _V, _ORG, "Comentarios del equipo sobre una oportunidad."),
     (
         "pursuit_comment_mentions",
@@ -338,6 +352,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _IDE,
         "Cabeza y HMAC de la cadena de auditoría: material de integridad.",
     ),
+    (
+        "secretos_huellas",
+        _O,
+        _IDE,
+        "Huellas de los secretos del servicio (v214): permiten probar valores sin límite.",
+    ),
     ("idempotency_keys", _O, _IDE, "Claves de idempotencia con respuestas cacheadas de la API."),
     ("password_reset_tokens", _O, _IDE, "Tokens de restablecimiento de contraseña: credencial."),
     (
@@ -346,6 +366,13 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         _IDE,
         "Tokens de verificación del correo en el alta (v154): credencial.",
     ),
+    (
+        "email_supresiones",
+        _O,
+        _IDE,
+        "Direcciones con rebote o queja (hash): dato personal seudonimizado.",
+    ),
+    ("email_eventos", _O, _IDE, "Envíos, rebotes y quejas del correo, para idempotencia y tasa."),
     ("rate_limits", _O, _IDE, "Contadores del limitador de tasa (claves de cliente)."),
     ("sessions", _O, _IDE, "Sesiones de usuario (hash del token): credencial."),
     ("totp_recovery_codes", _O, _IDE, "Códigos de recuperación TOTP: credencial."),
@@ -420,6 +447,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
         "Probabilidad de tecnología por licitación según el modelo.",
     ),
     ("ml_feedback", _V, _ML, "Feedback humano sobre la relevancia y tecnología de licitaciones."),
+    (
+        "etiquetas_consenso",
+        _V,
+        _ML,
+        "Muestra de evaluación leída por dos pasadas LLM: es_ti y sap solo si coinciden.",
+    ),
     ("model_versions", _V, _ML, "Versiones de modelos entrenados con sus métricas."),
     (
         "predicciones_baja",
@@ -456,6 +489,12 @@ _TABLAS: tuple[tuple[str, Visibilidad, str, str], ...] = (
     ("jobs", _V, _OPS, "Cola de trabajos en segundo plano."),
     ("kpi_snapshots", _V, _OPS, "Instantáneas de KPIs del producto."),
     ("ops_events", _V, _OPS, "Eventos operativos de la plataforma."),
+    (
+        "registros_mantenimiento",
+        _V,
+        _OPS,
+        "Último simulacro de restauración, informes mensuales y marca del vigía de turnos.",
+    ),
     ("client_errors", _V, _OPS, "Errores del cliente web agrupados por huella."),
 )
 

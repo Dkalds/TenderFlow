@@ -268,7 +268,7 @@ def _obsoletas(*, shard: int = 0, shards: int = 1, limite: int) -> list[str]:
     from scraper.lineage import current_filter_version
 
     return TecnologiaPliegoRepository().licitaciones_con_senal_obsoleta(
-        signal_version=current_filter_version(),
+        signal_version=current_filter_version(automaticos=False),
         min_score=float(settings.PLIEGO_TECH_MIN_SCORE),
         shard=shard,
         shards=shards,

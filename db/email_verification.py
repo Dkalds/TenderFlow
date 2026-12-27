@@ -16,6 +16,7 @@ from typing import Literal, TypeAlias
 from psycopg import Connection
 
 from db.database import connect, now_utc, now_utc_iso
+from db.email_supresion import levantar_supresion
 
 #: Las filas de ``connect()``: tuplas, como en el resto de ``db/``.
 _Conexion: TypeAlias = Connection[tuple[object, ...]]
@@ -55,7 +56,7 @@ def _emitir_token(connection: _Conexion, user_id: int, token_hash: str, expires_
 def register_unverified(
     *,
     email: str,
-    password_hash: str,
+    password_hash: str | None,
     display_name: str | None,
     token_hash: str,
     expires_at: str,
@@ -64,7 +65,8 @@ def register_unverified(
 
     Devuelve qué encontró y el ``id`` de la cuenta (``None`` solo si no la
     hay). Las ramas ``verified`` y ``deactivated`` no escriben nada: quien
-    llama decide qué correo mandar, si alguno.
+    llama decide qué correo mandar, si alguno. ``password_hash`` a ``None`` deja
+    la cuenta sin contraseña hasta que se ponga una desde el buzón.
     """
     correo = email.strip().lower()
     with connect() as connection:
@@ -145,10 +147,14 @@ def consume_verification_token(token_hash: str) -> int | None:
         ).fetchone()
         if token is None:
             return None
-        connection.execute(
-            "UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = %s",
+        verificada = connection.execute(
+            "UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) "
+            "WHERE id = %s RETURNING email",
             (user_id,),
-        )
+        ).fetchone()
+        # El enlace llegó: ese buzón recibe, dijera lo que dijera la lista.
+        if verificada is not None and verificada[0]:
+            levantar_supresion(connection, str(verificada[0]))
         connection.execute(
             "UPDATE email_verification_tokens SET used_at = NOW() "
             "WHERE user_id = %s AND used_at IS NULL",

@@ -67,6 +67,7 @@
 /licitaciones/search
 /licitaciones/stream
 /licitaciones/{id_externo}
+/licitaciones/{id_externo}/cambios-pliego
 /licitaciones/{id_externo}/checklist
 /licitaciones/{id_externo}/competencia-esperada
 /licitaciones/{id_externo}/condiciones-oficiales
@@ -121,6 +122,9 @@
 /pursuits/cartera/resumen
 /pursuits/cartera/{cartera_id}
 /pursuits/cartera/{cartera_id}/eventos
+/pursuits/cartera/{cartera_id}/obligaciones
+/pursuits/cartera/{cartera_id}/obligaciones/{clave}
+/pursuits/cartera/{cartera_id}/obligaciones/{clave}/revisiones
 /pursuits/cartera/{cartera_id}/renovacion
 /pursuits/direccion
 /pursuits/direccion/carga
@@ -136,6 +140,8 @@
 /pursuits/{pursuit_id}/go-no-go
 /pursuits/{pursuit_id}/kit
 /pursuits/{pursuit_id}/kit/responsable
+/pursuits/{pursuit_id}/preguntas
+/pursuits/{pursuit_id}/preguntas/{clave}
 /pursuits/{pursuit_id}/tasks
 /pursuits/{pursuit_id}/tasks/{task_id}
 /radar/proximas

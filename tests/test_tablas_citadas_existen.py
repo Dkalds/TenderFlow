@@ -66,6 +66,8 @@ _NO_SON_TABLAS: frozenset[str] = frozenset(
         "jsonb_array_elements_text",
         "jsonb_each",
         "unnest",
+        # La crea Alembic, no una migración (la compara el simulacro de restauración).
+        "alembic_version",
         # Catálogos del sistema.
         "information_schema",
         "pg_indexes",

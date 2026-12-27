@@ -6,9 +6,9 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-26
+Generado: 2026-12-27
 
-Revisión Alembic aplicada: `v208_mv_canonicas_relanzamiento_pscp`.
+Revisión Alembic aplicada: `v218_costes_y_biblioteca`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -26,14 +26,14 @@ migración que los declara— y, por supuesto, cualquier dato.
 |---|---:|---:|---:|
 | Licitaciones y fuente | 15 | 208 | 69 |
 | Documentos y pliegos | 6 | 71 | 11 |
-| Empresas y mercado | 6 | 34 | 11 |
-| Organizaciones y oportunidades | 16 | 156 | 34 |
-| Identidad, acceso y auditoría | 16 | 113 | 22 |
+| Empresas y mercado | 6 | 35 | 11 |
+| Organizaciones y oportunidades | 18 | 179 | 37 |
+| Identidad, acceso y auditoría | 17 | 120 | 22 |
 | Seguimiento y notificaciones | 12 | 139 | 37 |
-| ML y predicciones | 8 | 61 | 12 |
+| ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
-| Otras | 25 | 218 | 39 |
-| **Total** | **110** | **1046** | **247** |
+| Otras | 29 | 252 | 40 |
+| **Total** | **117** | **1116** | **251** |
 
 ## Licitaciones y fuente
 
@@ -529,6 +529,7 @@ Claves: `PRIMARY KEY (id)`
 | `created_at` | `text` | no |
 | `resolved_at` | `text` | sí |
 | `resolved_by` | `text` | sí |
+| `empresa_resuelta_id` | `integer` | sí |
 
 Claves: `PRIMARY KEY (id)`
 
@@ -600,6 +601,27 @@ Claves: `PRIMARY KEY (ute_empresa_id, miembro_empresa_id)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `ix_organization_certifications_org`
+
+### `organization_documents`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `integer` | no |
+| `organization_id` | `integer` | no |
+| `tipo` | `text` | no |
+| `titulo` | `text` | no |
+| `vigente_hasta` | `date` | sí |
+| `blob_key` | `text` | no |
+| `filename` | `text` | no |
+| `content_type` | `text` | no |
+| `size_bytes` | `bigint` | no |
+| `sha256` | `text` | no |
+| `uploaded_by_user_id` | `integer` | sí |
+| `created_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (id)` · `UNIQUE (blob_key)`
+
+Índices: `idx_organization_documents_org`
 
 ### `organization_invitations`
 
@@ -808,6 +830,26 @@ Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_pursuit_comments_author`, `idx_pursuit_comments_pursuit_id`, `idx_pursuit_comments_vivas`, `uq_pursuit_comments_idempotency` (único)
 
+### `pursuit_cost_lines`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `integer` | no |
+| `pursuit_id` | `integer` | no |
+| `organization_id` | `integer` | no |
+| `posicion` | `integer` | no |
+| `categoria` | `text` | no |
+| `concepto` | `text` | no |
+| `cantidad` | `numeric` | sí |
+| `coste_unitario_eur` | `numeric` | sí |
+| `porcentaje` | `numeric` | sí |
+| `updated_by_user_id` | `integer` | sí |
+| `updated_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (id)`
+
+Índices: `idx_pursuit_cost_lines_org`, `idx_pursuit_cost_lines_pursuit`
+
 ### `pursuit_events`
 
 | Columna | Tipo | Nulo |
@@ -896,6 +938,7 @@ Claves: `PRIMARY KEY (id)`
 | `updated_at` | `timestamp with time zone` | no |
 | `revoked_at` | `timestamp with time zone` | sí |
 | `revoked_by` | `integer` | sí |
+| `granted_by_rule` | `text` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (kind, value)`
 
@@ -1049,6 +1092,19 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (token_hash)`
 Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_rate_limits_expires`
+
+### `secretos_huellas`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `plano` | `text` | no |
+| `nombre` | `text` | no |
+| `huella` | `text` | no |
+| `vista_desde` | `timestamp with time zone` | no |
+| `estrenada` | `boolean` | no |
+| `comprobada_en` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (plano, nombre)`
 
 ### `sessions`
 
@@ -1429,6 +1485,11 @@ Claves: `PRIMARY KEY (licitacion_id, tecnologia)`
 | `model_version` | `integer` | sí |
 | `user_id` | `integer` | sí |
 | `source` | `text` | no |
+| `reporte_estado` | `text` | sí |
+| `reporte_resuelto_por` | `text` | sí |
+| `reporte_resuelto_en` | `text` | sí |
+| `reporte_intentos` | `integer` | no |
+| `reporte_huella` | `text` | sí |
 
 Claves: `PRIMARY KEY (id)`
 
@@ -1769,6 +1830,33 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (event_id, canal)`
 
 Índices: `ix_domain_event_dispatches_en_vuelo`
 
+### `email_eventos`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `bigint` | no |
+| `proveedor` | `text` | no |
+| `evento_id` | `text` | sí |
+| `tipo` | `text` | no |
+| `created_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (id)` · `UNIQUE (proveedor, evento_id)`
+
+Índices: `ix_email_eventos_created_at`
+
+### `email_supresiones`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `id` | `integer` | no |
+| `email_hash` | `text` | no |
+| `motivo` | `text` | no |
+| `proveedor` | `text` | no |
+| `created_at` | `timestamp with time zone` | no |
+| `updated_at` | `timestamp with time zone` | no |
+
+Claves: `PRIMARY KEY (id)` · `UNIQUE (email_hash)`
+
 ### `etiquetas`
 
 | Columna | Tipo | Nulo |
@@ -1798,6 +1886,29 @@ Claves: `PRIMARY KEY (id)` · `UNIQUE (organization_id, nombre_norm)`
 Claves: `PRIMARY KEY (id)` · `UNIQUE (etiqueta_id, objeto_tipo, objeto_id)`
 
 Índices: `idx_etiquetas_aplicadas_objeto`
+
+### `etiquetas_consenso`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `ejemplo_id` | `text` | no |
+| `procedencia` | `text` | no |
+| `origen` | `text` | no |
+| `sap_humana` | `boolean` | sí |
+| `modelo_a` | `text` | sí |
+| `modelo_b` | `text` | sí |
+| `version` | `text` | sí |
+| `es_ti_a` | `boolean` | sí |
+| `es_ti_b` | `boolean` | sí |
+| `sap_a` | `boolean` | sí |
+| `sap_b` | `boolean` | sí |
+| `es_ti` | `boolean` | sí |
+| `sap` | `boolean` | sí |
+| `intentos` | `integer` | no |
+| `created_at` | `text` | no |
+| `computed_at` | `text` | sí |
+
+Claves: `PRIMARY KEY (ejemplo_id)`
 
 ### `extracciones_retirada`
 
@@ -1997,6 +2108,19 @@ Claves: `PRIMARY KEY (id)`
 
 Índices: `idx_plantillas_org`
 
+### `registros_mantenimiento`
+
+| Columna | Tipo | Nulo |
+|---|---|---|
+| `tipo` | `text` | no |
+| `periodo` | `text` | no |
+| `registrado_at` | `timestamp with time zone` | no |
+| `ok` | `boolean` | no |
+| `duracion_s` | `double precision` | sí |
+| `datos` | `jsonb` | no |
+
+Claves: `PRIMARY KEY (tipo, periodo)`
+
 ### `tasas_anulacion_organo`
 
 | Columna | Tipo | Nulo |
@@ -2023,6 +2147,7 @@ Claves: `PRIMARY KEY (organo_key, cpv4)`
 | `created_by_user_id` | `integer` | sí |
 | `created_at` | `text` | no |
 | `updated_at` | `text` | no |
+| `medida` | `jsonb` | sí |
 
 Claves: `PRIMARY KEY (id)`
 

@@ -170,6 +170,8 @@ class OrganizationDeletionSummary(BaseModel):
     #: tiraba sin decir nada, así que la advertencia callaba justo los
     #: documentos del equipo que se van con la organización.
     adjuntos: int = 0
+    #: Documentos de la biblioteca, que también viven fuera de Postgres.
+    documentos: int = 0
 
 
 @router.post(

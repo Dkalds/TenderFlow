@@ -10,15 +10,66 @@ continuidad y lo que no se ofrece) está [seguridad-resumen.md](seguridad-resume
 
 ## Secretos gestionados
 
-| Variable                   | Alcance                           | Rotación | Responsable | Dónde vive                  |
-|----------------------------|-----------------------------------|----------|-------------|-----------------------------|
-| `DATABASE_URL`             | Credenciales Postgres/Supabase (user:pass embebidos) | Tras cutover + 90 días | Maintainer | GitHub Secrets + Render env + `.env` |
-| `DATABASE_ADMIN_URL`       | DSN del rol DUEÑO del schema: el único con DDL y el único que bypassa la RLS de `v52` | 90 días | Maintainer | **Solo** GitHub Secrets (lo usa `migrate.yml`). Nunca en Render ni en el `.env` de la API |
-| `DATABASE_SSL_ROOT_CERT`   | Ruta a la CA de Supabase (cert público, no secreto)  | Al rotar CA Supabase   | Maintainer | Repo/volumen |
-| `ALERT_EMAIL_TO`           | Destinatario de alertas por email | Al cambiar cuenta    | Maintainer | GitHub Secrets + `.env` |
-| `ALERT_SMTP_USER`          | Cuenta remitente Gmail            | Al cambiar cuenta    | Maintainer | GitHub Secrets + `.env` |
-| `ALERT_SMTP_PASSWORD`      | App Password de Gmail (16 chars)  | 90 días              | Maintainer | GitHub Secrets + `.env` |
-| `EMAIL_API_KEY`            | Clave del ESP (Resend / Postmark) cuando `EMAIL_BACKEND` no es `smtp`; sólo permiso de envío | 90 días | Maintainer | Render env (dashboard) + `.env`; si el healthcheck de GitHub Actions cambia de backend, también GitHub Secrets. Procedimiento en [runbooks/correo-transaccional.md](runbooks/correo-transaccional.md) |
+Las dos tablas son las listas de `services/secretos_edad.py`, y un test exige que
+coincidan y que ningún secreto de los workflows ni de `render.yaml` se quede
+fuera: un secreto nuevo entra en una de las dos en el mismo cambio.
+
+### Rotan cada 90 días
+
+Los rota el maintainer, salvo `SMOKE_API_KEY` si se enciende su rotación. La edad
+se mide sola: ver [Edad de los secretos](#edad-de-los-secretos).
+
+| Variable | Alcance | Dónde vive | Procedimiento |
+|---|---|---|---|
+| `DATABASE_URL` | Credenciales Postgres/Supabase (user:pass embebidos) | GitHub Secrets + Render env + `.env` | [Postgres / Supabase](#postgres--supabase-database_url) |
+| `DATABASE_ADMIN_URL` | DSN del rol DUEÑO del schema: el único con DDL y el único que bypassa la RLS de `v52` | **Solo** GitHub Secrets (lo usan `migrate.yml`, también llamado desde `entrega.yml`, y, para leer, el simulacro de `mantenimiento-mensual.yml`). Nunca en Render ni en el `.env` de la API. **No la mide nadie**: con DDL, no se lleva a otro workflow para saber su edad | [Rol administrador](#rol-administrador-database_admin_url) |
+| `ALERT_SMTP_PASSWORD` | App Password de Gmail (16 chars) | GitHub Secrets + Render env + `.env` | [Correo](#correo-alert_smtp_password-y-email_api_key) |
+| `EMAIL_API_KEY` | Clave del ESP (Resend / Postmark) cuando `EMAIL_BACKEND` no es `smtp`; sólo permiso de envío | Render env (dashboard) + `.env`; si el healthcheck de GitHub Actions cambia de backend, también GitHub Secrets | [Correo](#correo-alert_smtp_password-y-email_api_key) |
+| `GOOGLE_CLIENT_SECRET` | Login con Google | Render env (API y MCP) | [Google OAuth](#google-oauth-google_client_secret) |
+| `OAUTH_MICROSOFT_CLIENT_SECRET` | Login con Microsoft, si se activa ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md)) | Render env (API) | [Microsoft Entra ID](#microsoft-entra-id-oauth_microsoft_client_secret) |
+| `API_ORIGIN_SECRET` | Acredita al proxy de Vercel ante la API (IP del cliente) | Render env + Vercel | [ip-del-cliente.md](runbooks/ip-del-cliente.md#rotar-el-secreto) |
+| `REDIS_URL` | Conexión a Redis, con la contraseña embebida | GitHub Secrets + Render env | [Redis](#redis-redis_password-y-redis_url) |
+| `REDIS_PASSWORD` | Contraseña de Redis cuando no va en la URL | GitHub Secrets + Render env | [Redis](#redis-redis_password-y-redis_url) |
+| `NVIDIA_API_KEY` | Proveedor de LLM | GitHub Secrets + Render env | [Proveedores de LLM](#proveedores-de-llm) |
+| `OPENAI_API_KEY` | Proveedor de LLM alternativo | GitHub Secrets | [Proveedores de LLM](#proveedores-de-llm) |
+| `ANTHROPIC_API_KEY` | Proveedor de LLM alternativo | GitHub Secrets | [Proveedores de LLM](#proveedores-de-llm) |
+| `DOCUMENT_BLOB_SECRET_ACCESS_KEY` | Escritura en el almacén de pliegos ([ADR-029](adr/ADR-029-almacen-de-objetos.md)) | GitHub Secrets | [Almacén de objetos](#almacén-de-objetos-document_blob_) |
+| `DOCUMENT_BLOB_SUPABASE_KEY` | Clave de servidor de Supabase, si el almacén de pliegos usa ese backend | Donde se configure el almacén; en Actions hay que añadirla a `secretos.yml` para medirla | [Almacén de objetos](#almacén-de-objetos-document_blob_) |
+| `SMOKE_API_KEY` | Clave de API de solo lectura con la que `smoke.yml` sondea producción | GitHub Secrets | [Clave del smoke](#clave-del-smoke-smoke_api_key) |
+| `TEST_PYPI_TOKEN` | Publicación del SDK en TestPyPI | GitHub Secrets | [TestPyPI](#testpypi-test_pypi_token) |
+| `ROTACION_GITHUB_TOKEN` | Opcional: escribe `SMOKE_API_KEY` al rotarla. **No la mide nadie** (solo la ve el trabajo que rota); caduca sola y GitHub avisa | Entorno `rotacion-secretos` de GitHub | [Clave del smoke](#clave-del-smoke-smoke_api_key) |
+| `MCP_DATABASE_URL` | DSN del rol de solo lectura del MCP. **No la mide nadie**: ese servidor no puede escribir en la BD | Render env (servicio MCP) | [mcp-interno.md](runbooks/mcp-interno.md) |
+| `GF_SECURITY_ADMIN_PASSWORD` | Administrador de Grafana. **No la mide nadie**: solo la tiene Grafana | Render env (Grafana) | Cambiarla en Render y redesplegar Grafana |
+
+### No rotan por calendario
+
+Se cambian si se filtran o si cambia lo que nombran, no por fecha. No avisan.
+
+| Variable | Por qué |
+|---|---|
+| `AUDIT_HMAC_KEY` | Hay una sola: cambiarla deja sin verificar toda la cadena de auditoría |
+| `API_HMAC_SECRET` | Cambiarla invalida de golpe todas las claves de API emitidas |
+| `TOTP_ENCRYPTION_KEY` | Cambiarla inutiliza el segundo factor de todas las cuentas |
+| `SIGNING_KEY` | Firma enlaces sin caducidad (calendario, baja de correos): cambiarla los rompe todos |
+| `SIGNING_KEYS_JSON` | Firma los mismos enlaces: el solape no evita la rotura, solo la aplaza hasta retirar la clave vieja. Si se filtra: [playbook §7](runbooks/incident-playbooks.md#7-enlace-firmado-filtrado-calendario-ics-o-baja-de-correos) |
+| `WEBHOOK_SIGNING_KEY` | De ella se deriva el secreto de cada webhook de cliente |
+| `API_ORIGIN_SECRET_PREVIOUS` | Es el valor anterior de `API_ORIGIN_SECRET` mientras se rota |
+| `HEALTHCHECK_HEARTBEAT_URL` | URL del latido: quien la conoce solo puede fingirlo |
+| `RENDER_DEPLOY_HOOK_URL` | Quien la conoce solo puede redesplegar `master` |
+| `RENDER_MCP_DEPLOY_HOOK_URL` | Quien la conoce solo puede redesplegar `master` |
+| `EMAIL_WEBHOOK_SECRET` | Autentica los avisos de rebote y queja del ESP (`whsec_…` en Resend, `usuario:contraseña` en Postmark): solo sirve para fingir un rebote. Se cambia al cambiar de ESP; Resend firma con las dos claves mientras tanto |
+| `VIGIA_TURNOS_GITHUB_TOKEN` | Solo en Render. Token fino de este repositorio con Actions: Read and write ([observability-alerts.md §3.2](runbooks/observability-alerts.md)); caduca solo, en un año como mucho, y GitHub avisa |
+| `SUPABASE_ACCESS_TOKEN` | Opcional, solo en GitHub Secrets: lee las copias del proveedor en `mantenimiento-mensual.yml`; caduca solo |
+| `VERCEL_TOKEN` | Opcional, solo en GitHub Secrets: lee la factura en `mantenimiento-mensual.yml`; caduca solo |
+| `VERCEL_TEAM_ID` | Identificador del equipo |
+| `ALERTMANAGER_WEBHOOK_URL` | URL de destino de avisos, no da acceso a datos |
+| `SENTRY_DSN` | Solo permite enviar errores, no leerlos |
+| `PSCP_APP_TOKEN` | Identifica la cuota en un portal de datos abiertos |
+| `DOCUMENT_BLOB_ACCESS_KEY_ID` | Es el identificador; rota con su `SECRET_ACCESS_KEY` |
+| `GOOGLE_CLIENT_ID` | Identificador público |
+| `DATABASE_SSL_ROOT_CERT` | Certificado público; cambia cuando Supabase rota su CA |
+| `ALERT_EMAIL_TO` | Dirección de correo |
+| `ALERT_SMTP_USER` | Dirección de correo |
 
 Turso/libSQL se retiró como backend (ADR-020, 2026-07-26); `TURSO_AUTH_TOKEN`
 y `TURSO_DATABASE_URL` ya no existen como secretos gestionados. Los backups
@@ -35,7 +86,7 @@ propios (`backup.yml`, `BACKUP_ENCRYPTION_KEY`, bucket S3/R2) se retiraron el
 - Mantener `DOCUMENT_ALLOWED_HOSTS` limitado a fuentes de contratación aprobadas. Las conexiones HTTP salientes fijan la IP validada, verifican TLS/SNI y rechazan redireccionamientos.
 - Asociar o rotar las API keys heredadas sin `user_id`: producción y staging las rechazan para evitar que una clave sin propietario pueda actuar como administrador. Desde 2026-10 se ven y se revocan en Ops › Administración (`GET`/`DELETE /api/v1/admin/api-keys`), y ninguna clave nueva puede nacer sin dueño ni sin caducidad en ningún entorno (`api/auth.py::create_api_key`: 90 días por defecto, 365 como máximo).
 - Conservar `DOCUMENT_EXTRACTION_TIMEOUT_SECONDS` positivo en producción: cada extracción de PDF corre en un proceso aislado y se termina al exceder ese presupuesto.
-- Ejecutar `python scripts/verify_audit_chain.py` en el runbook de incidentes (verifica la BD de `DATABASE_URL`; `--db-path` se retiró con SQLite, ADR-021). La verificación requiere recorrer la cadena completa; `--limit` ya no es válido porque ocultaría roturas o borrados.
+- La cadena de auditoría se verifica sola a diario ([Auditoría](#auditoría)); `python scripts/verify_audit_chain.py` queda para el runbook de incidentes (verifica la BD de `DATABASE_URL`; `--db-path` se retiró con SQLite, ADR-021). La verificación requiere recorrer la cadena completa; `--limit` ya no es válido porque ocultaría roturas o borrados.
 
 ### Configuración, MCP y modelos ML (auditoría 2026-11)
 
@@ -43,6 +94,7 @@ propios (`backup.yml`, `BACKUP_ENCRYPTION_KEY`, bucket S3/R2) se retiraron el
 - **Firma (`shared/signing.py`)**: sin `SIGNING_KEYS_JSON` ni `SIGNING_KEY` (del entorno o de `settings`), solo `ENV=dev` firma con una clave efímera; en prod/staging `sign`/`verify` lanzan `RuntimeError`. Antes caía a una clave derivada del PID, que cualquiera calcula.
 - **TLS del MCP**: `MCP_DATABASE_URL` cumple la misma política de `sslmode` que `DATABASE_URL` (sin `sslmode`, `disable`, `allow` o `prefer` es un error de arranque en prod/staging o con host remoto; `verify-full` es lo que pide el runbook). `require`/`verify-ca` cifran pero no verifican el nombre del servidor: igual que en `DATABASE_URL`, no se rechazan.
 - **Redis**: `redis://` hacia un host público avisa al arrancar (usa `rediss://`); `REDIS_PASSWORD` también llega al almacén de nonces OAuth (antes quedaba en `NOAUTH` y caía a memoria) y el registro del nonce es un único `SET NX`.
+- **MCP de clientes** (`MCP_CLIENTES_ENABLED`, apagado por defecto; [RFC](rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md)): `/equipo/mcp` es otro servidor MCP, con su ámbito, su audiencia y su registro de tools; una tool sin clasificar en `mcp_server/perfiles.py` impide arrancar. El token va ligado a persona y organización, y la pertenencia se comprueba en cada petición, sin caché.
 - **MCP**: las tools que pueden devolver texto de terceros (todas menos `describir_esquema`) declaran `open_world_hint` y su salida lleva `contenido_no_confiable: true`; el login rechaza cuentas con TOTP confirmado y cuentas ligadas a otro proveedor o `sub` ([ADR-037](adr/ADR-037-correo-acreditado-y-vinculacion-por-proveedor.md)) y el callback de Google exige la cookie que `/authorize` fijó en el mismo navegador; el DCR y `/authorize` tienen cuota por IP; `consultar_sql` impone 15 s si el rol llega sin `statement_timeout` y no transfiere `bytea` ni celdas sin tope. Detalle en [runbooks/mcp-interno.md](runbooks/mcp-interno.md) y [ADR-036](adr/ADR-036-acceso-interno-por-mcp.md).
 - **Modelos `.pkl`** (`joblib.load` ejecuta código): el `.pkl` y su `.sha256` salen de la misma Release, así que solo un pin **fuera de ella** impide que quien la controle sustituya los dos. Fijar `ML_MODEL_SHA256` y `ML_TECH_MODEL_SHA256` (sha256 del artefacto publicado) en el entorno de los jobs y de los servicios que cargan modelos; si el pin está, debe coincidir. Sin pin, el log trae `model_integrity.sin_pin_fuera_de_banda` (prod/staging) o `*.verificacion_circular` (al descargar).
 - **Imágenes**: Renovate propone los digests (`docker:pinDigests`) de los Dockerfile y del compose; la imagen de Grafana de `render.yaml` no la ve y se sube a mano junto con la del compose. Prometheus ya no arranca con `--web.enable-lifecycle`.
@@ -60,6 +112,96 @@ laptops, scripts ETL y GitHub/Render secrets durante la migración (ADR-016).
 3. `make doctor` (o `python scripts/doctor.py`) para verificar conectividad — el
    DSN se muestra enmascarado (solo host/puerto/db).
 4. Reiniciar API/scheduler para que tomen la nueva credencial.
+
+El paso 1 cambia la contraseña del rol **dueño**. Si el runtime ya usa
+`tenderflow_app`, la suya se cambia con `ALTER ROLE tenderflow_app PASSWORD …`
+desde el rol dueño, y lo demás es igual.
+
+### Rol administrador (`DATABASE_ADMIN_URL`)
+
+1. Supabase Dashboard → Project → Database → **Reset database password**.
+2. Reconstruir el DSN y guardarlo **solo** en GitHub → Settings → Secrets →
+   Actions. Si `DATABASE_URL` todavía usa el rol dueño, cambia a la vez (sección
+   anterior): las dos llevan la misma contraseña.
+3. Lanzar `migrate.yml` con `mode=plan`, que no escribe, para comprobar que entra.
+
+### Correo (`ALERT_SMTP_PASSWORD` y `EMAIL_API_KEY`)
+
+- `ALERT_SMTP_PASSWORD`: crear otra contraseña de aplicación en
+  <https://myaccount.google.com/apppasswords>, guardarla en GitHub Secrets y en
+  Render, comprobar que llega un correo y borrar la anterior.
+- `EMAIL_API_KEY`: crear la clave nueva en el panel del ESP, guardarla en Render,
+  redesplegar, comprobar un envío y borrar la anterior. Detalle en
+  [correo-transaccional.md](runbooks/correo-transaccional.md).
+
+### Google OAuth (`GOOGLE_CLIENT_SECRET`)
+
+En Google Cloud Console → APIs y servicios → Credenciales → el cliente OAuth:
+añadir un secreto nuevo (los dos valen a la vez), guardarlo en Render en **todos**
+los servicios que lo usan, redesplegar, comprobar el login y desactivar el viejo.
+
+### Microsoft Entra ID (`OAUTH_MICROSOFT_CLIENT_SECRET`)
+
+En Entra → Registros de aplicaciones → la aplicación → Certificados y secretos:
+añadir un secreto nuevo (los dos valen a la vez), guardarlo en Render, redesplegar,
+comprobar el login y borrar el viejo.
+
+### Redis (`REDIS_PASSWORD` y `REDIS_URL`)
+
+Cambiar la contraseña en el panel del proveedor y actualizar la variable en Render
+y en GitHub Secrets. No admite dos a la vez: hasta el redespliegue, la API usa sus
+alternativas en memoria.
+
+### Proveedores de LLM
+
+`NVIDIA_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`: crear la clave nueva en el
+panel del proveedor, guardarla donde diga la tabla, redesplegar la API si está en
+Render y revocar la anterior. Si uno ya no se usa, borrar el secret: deja de avisar.
+
+### Almacén de objetos (`DOCUMENT_BLOB_*`)
+
+Crear un par de claves nuevo limitado al bucket, cambiar **a la vez**
+`DOCUMENT_BLOB_ACCESS_KEY_ID` y `DOCUMENT_BLOB_SECRET_ACCESS_KEY` en GitHub
+Secrets, y borrar el par anterior tras una pasada en verde.
+
+Con el backend `supabase`, `DOCUMENT_BLOB_SUPABASE_KEY`: crear otra clave secreta en
+Supabase Dashboard → Settings → API Keys, cambiarla donde esté configurada y borrar la
+anterior tras una pasada en verde.
+
+### Clave del smoke (`SMOKE_API_KEY`)
+
+Es una clave de API de la propia plataforma, así que puede rotarse sola
+(`scheduler/jobs/rotar_clave_smoke.py`, los lunes en `secretos.yml`). **Viene
+apagada**: escribir un secret exige un token que `GITHUB_TOKEN` no puede dar.
+
+Para encenderla, una vez:
+
+1. GitHub → Settings → Environments → crear `rotacion-secretos` y limitar sus
+   *Deployment branches* a `master`.
+2. Crear un *fine-grained personal access token* solo para este repositorio, con
+   **Secrets: Read and write** y nada más, y la caducidad que permita la cuenta.
+3. Guardarlo en ese **entorno** (no en el repositorio) como `ROTACION_GITHUB_TOKEN`.
+4. Comprobar que la clave actual es solo `analytics:read,licitaciones:read` y tiene
+   dueño: con más permisos la rotación se niega.
+
+Quien tenga ese token puede sobrescribir cualquier secret del repositorio (no
+leerlos). Por eso va en un entorno que solo `master` puede usar.
+
+Qué hace a los 60 días de la clave, o si le quedan menos de 21: pide la sustituta
+a la API por la cola —solo ella tiene `API_HMAC_SECRET`; vuelve cifrada con una
+clave de un solo uso—, la prueba contra producción, la guarda en el secret y deja
+la anterior viva dos días. Si algo falla, el smoke sigue con la clave de antes, el
+run queda en rojo con aviso, y el lunes siguiente se revoca la que quedó a medias. Las
+claves solo las toca la API, y cada emisión, revocación o acortado queda en
+`audit_log` con `auto:rotacion_smoke`.
+
+A mano: crear en Ajustes → API una clave con esos dos scopes, guardarla en el
+secret, lanzar `smoke.yml` y revocar la anterior.
+
+### TestPyPI (`TEST_PYPI_TOKEN`)
+
+Crear un token nuevo en <https://test.pypi.org/manage/account/token/> con alcance
+al proyecto del SDK, guardarlo en GitHub Secrets y borrar el anterior.
 
 ### Hardening de la integración Supabase
 
@@ -141,7 +283,9 @@ Decisión en [ADR-034](adr/ADR-034-rls-por-tenant.md); migración
    `new row violates row-level security policy`.
 
 Sin ámbito (scheduler, scripts, migraciones, backups) las políticas son paso
-franco: la variable no está, o está a `''`, y se ve todo. Las filas legadas
+franco: la variable no está, o está a `''`, y se ve todo. Tres tablas son
+estrictas y sin ámbito no enseñan ninguna fila: `pursuit_attachment_chunks`,
+`pursuit_cost_lines` y `organization_documents`. Las filas legadas
 con `organization_id NULL` siguen visibles desde cualquier ámbito. Una
 operación que deba cruzar organizaciones dentro de una petición acotada lo
 declara con `tenant_scope(None)` (hoy: `services/organizations.py::claim_legacy_scope`).
@@ -156,12 +300,30 @@ Límites que conviene tener presentes:
   y las dos políticas en su migración, o declararse excluida con motivo en el
   test estructural; el test falla si no se decide.
 
-## Workflow de recordatorio automatizado
+## Edad de los secretos
 
-El workflow `.github/workflows/security.yml` lanza un job `secrets-rotation-reminder`
-cada lunes a las 05:00 UTC que emite un aviso vía `::notice` en la ejecución de
-Actions. Comprueba la fecha actual y emite alerta para que un maintainer actualice
-los secretos cuando lleven más de 90 días.
+Nadie apunta cuándo rotó nada. Cada plano compara a diario los secretos de su
+entorno con la huella de la última vez (tabla `secretos_huellas`, Argon2id con sal
+propia, el mismo KDF que las contraseñas); si no casa, el valor es nuevo y la cuenta
+vuelve a cero. Nunca se guarda ni se registra el valor, su longitud ni un prefijo.
+De una URL cuenta solo la contraseña: cambiar el puerto no es rotar.
+
+- **Actions**: `secretos.yml`, a diario. Es también quien avisa por todos.
+- **API**: el job `custodia`, que encola el cierre de la ingesta y consume la cola
+  de la API en su hilo de fondo (`scheduler/custodia.py`).
+
+El correo llega al cruzar los **80 días** (aviso) y los **90** (error), con el
+nombre, el plano, la edad y el enlace al procedimiento, y se repite cada semana
+mientras siga igual; rotar uno no manda otro. Los runs son públicos: ahí solo salen
+recuentos. Los que nadie puede medir van nombrados al final de ese mismo correo, para
+revisarlos a la vez: ningún aviso sale solo por ellos.
+
+**La edad empieza a contar el día que se estrena la vigilancia**, no el día en que
+se creó el secreto, que no se conoce. Hasta la primera rotación el correo dice «al
+menos N días». Si alguno lleva más de 90, rotarlo ya: el sistema no puede saberlo.
+
+Se apaga con `SECRETOS_EDAD_ENABLED=false`, por plano: como variable de repositorio
+en GitHub (que además corta el aviso) y como variable de la API en Render.
 
 ## Defensas automatizadas (reforzadas en CI)
 
@@ -176,7 +338,10 @@ los secretos cuando lleven más de 90 días.
   `scripts/check_npm_audit.py`: falla con avisos `high` o `critical`, también
   en dependencias de desarrollo.
 - **Dependabot** para actualizaciones de seguridad; las de versión las abre
-  **Renovate** (semanal, `renovate.json`), sin automerge.
+  **Renovate** (semanal, `renovate.json`). Se fusionan solas, con todos los checks
+  en verde y 7 días de antigüedad, las menores y los parches; a mano quedan las
+  mayores, las menores de una 0.x, los modelos entrenados, credenciales y cifrado,
+  la capa de BD, las herramientas de lint y las acciones de terceros.
 - **SARIF upload** de Semgrep a GitHub Security tab.
 
 ## Protección de endpoints
@@ -234,8 +399,16 @@ los secretos cuando lleven más de 90 días.
 estático. `access_grants` añade concesiones de email o dominio administrables
 desde el producto. El callback exige una coincidencia estática o dinámica; una
 tabla vacía o una caída de Postgres deniega el acceso fuera de desarrollo. Las
-altas y bajas requieren admin y dejan eventos de auditoría sin copiar el email
-o dominio al audit log.
+bajas requieren admin; las altas, admin o la regla del correo corporativo. Las
+dos dejan eventos de auditoría sin copiar el email o dominio al audit log.
+
+Esa regla ([RFC](rfc/2026-12-26-rfc-conceder-acceso-automatico.md),
+`services/concesion_automatica.py`) concede sola la dirección —nunca el dominio—
+de una solicitud corporativa cuyo dominio recibe correo, con topes de 24 horas y
+sin deshacer una decisión humana en contra. No amplía quién entra más allá de
+quien controla ese buzón, y la contraseña que se escriba en el alta de una cuenta
+así se descarta: se elige desde un enlace que llega a él. Se apaga con
+`ACCESO_AUTO_CONCEDER=false`.
 
 Dos reglas acotan qué se compara y qué se concede. Una dirección tiene que
 tener exactamente un `@` con algo a cada lado (`oauth_email_parts`, en
@@ -343,6 +516,18 @@ borrado por la cola. Se verifica con `scripts/verify_audit_chain.py` o con
 `GET /api/v1/security/audit/verify` (administración), en una sola transacción
 `REPEATABLE READ` y por lotes: una escritura intercalada no da un falso positivo.
 
+**Se verifica sola a diario**, entera, en el job `custodia` de la API
+(`scheduler/custodia.py`): `AUDIT_HMAC_KEY` vive solo en Render, y no se lleva a Actions
+porque quien la tiene puede reescribir la cadena. Si está rota sale una alerta
+crítica con el id de la fila, sin su contenido, y el healthcheck queda en crítico
+(`auditoria_rota:<id>`, un recordatorio al día) hasta que una verificación la dé por
+íntegra; más de tres días sin verificar es un aviso (`auditoria_sin_verificar`). Qué
+hacer, y cómo dar una rotura por investigada para seguir verificando desde ahí:
+[playbook §8](runbooks/incident-playbooks.md#8-cadena-de-auditoría-rota). El mismo
+job aplica la retención de `audit_log`, y solo si la cadena está íntegra; la purga
+de Actions se la salta por no poder firmar el ancla. Se apaga, purga incluida, con
+`AUDITORIA_VERIFICACION_ENABLED=false`.
+
 La retención de `audit_log` (180 días) purga el extremo antiguo por `id` y firma
 en la misma transacción un **ancla de purga** (`audit_chain_state`, fila
 `chain_name = 'audit_log.purge'`: el `this_hash` de la última fila borrada y el
@@ -361,16 +546,17 @@ en el log — es un bug del llamante, no un motivo para perder el rastro.
 
 | Familia | Eventos | Dónde se escriben |
 |---|---|---|
-| `org.*` | `created`, `deleted`, `settings_updated`, `nifs_updated`, `capabilities_updated`, `member_added`, `member_role_changed`, `member_removed`, `ownership_transferred`, `left`, `invitation_sent`, `invitation_resent`, `invitation_revoked`, `invitation_accepted` | `api/routes/pursuits.py`, `organization_settings.py`, `organizations_capacidad.py` |
+| `org.*` | `created`, `deleted`, `settings_updated`, `nifs_updated`, `capabilities_updated`, `member_added`, `member_role_changed`, `member_removed`, `ownership_transferred`, `left`, `invitation_sent`, `invitation_resent`, `invitation_revoked`, `invitation_accepted`, `mcp_client_connected`, `mcp_client_disconnected`, `document_uploaded`, `document_updated`, `document_deleted` | `api/routes/pursuits.py`, `organization_settings.py`, `organizations_capacidad.py`, `_me_cuenta.py` y `mcp_server/auth/proveedor.py`; los de la biblioteca de documentos, `db/repositories/organization_documents.py`, en la misma transacción que el cambio y con el id y el tipo, nunca el título ni el nombre del fichero |
 | `auth.*` | `login_success`, `login_failed`, `logout`, `logout_all`, `password_reset_requested`, `password_reset_completed`, `password_changed`, `totp_enabled`, `totp_disabled`, `totp_recovery_codes_regenerated`, `session_revoked`, `mcp_client_revoked` | `api/routes/auth.py`, `api/routes/me.py`, `api/routes/_me_cuenta.py` y `services/password_reset.py` (la solicitud de recuperación, que se registra después de responder) |
 | `api_key.*` | `created`, `rotated`, `revoked` | `api/routes/_me_keys.py` las personales y `api/routes/organization_api_keys.py` las de organización (con `resource=org:<id>`); `revoked` también lo emite la revocación por Secret Scanning de GitHub (`api/routes/security.py`) |
 | `export.*` | `downloaded`, `calendar_link_created` | `api/routes/exports.py` |
 | `gdpr.*` | `export`, `delete` | `api/routes/me.py` |
 | `user.*` | `admin_changed`, `deactivate`, `reactivate`, `anonymize` | `api/routes/admin_users.py` |
 | acceso | `solicitud_acceso.estado`, `access_grant.granted`, `access_grant.revoked` | `db/access_grants.py`, en la misma transacción que la concesión o la revocación ([ADR-039](adr/ADR-039-auditoria-como-condicion-del-control-de-acceso.md)); un cambio de estado sin concesión, `api/routes/admin_solicitudes.py` |
+| `email.*` | `suppressed` (un rebote o una queja paró el correo; actor `auto:correo_<proveedor>`, nunca la dirección), `suppression_lifted` | `db/email_supresion.py` y `api/routes/admin_users.py` |
 | `webhook.*` | `created`, `updated`, `deleted`, `secret_rotated`, `redelivered` | `api/routes/webhooks.py` |
-| configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved` | rutas de administración; las dos colas del dato en `api/routes/admin_revision.py` |
-| operación | `dlq.requeued`, `dlq.discarded` | `api/routes/admin_dlq.py` |
+| configuración | `feature_flag.set`, `tecnologias_keyword.{added,removed,seeded}`, `empresa.review_resolved`, `dedupe.review_resolved`, `organo.review_resolved`, `reporte_dato.review_resolved`, `model.activated` | rutas de administración; las dos colas del dato en `api/routes/admin_revision.py` |
+| operación | `dlq.requeued`, `dlq.discarded`, `audit_chain.acknowledged` | `api/routes/admin_dlq.py`; el último, `db/audit.py` (`scripts/verify_audit_chain.py --reconocer-hasta`), en la misma transacción que el reconocimiento |
 | producto | `feedback.submitted`, `pursuit.weights_proposal_applied`, `go_no_go.weights_updated`, `pursuit_attachment.indexing_changed` (quién permitió o dejó de permitir que un adjunto se cite, con `resource=org:<id>`; [ADR-040](adr/ADR-040-memoria-de-la-organizacion.md)) | `api/routes/feedback.py`, `services/pursuits.py`, `services/go_no_go_puntuacion.py`; el del adjunto, `db/repositories/pursuit_attachments.py`, en la misma transacción que el permiso |
 | `watchlist_rule.*` | `created`, `updated`, `deleted`, `paused_all` (la baja del enlace del correo, sin recurso) | `api/routes/watchlist_rules.py`; la alerta por defecto, en `services/watchlist_rules.py` |
 
@@ -396,11 +582,11 @@ conservan: renombrarlos partiría el histórico y la etiqueta `event_type` de
 ### Rastro de la administración
 
 `GET /api/v1/admin/auditoria` (administración) devuelve, paginados y lo último
-primero, los eventos de las familias `user.*`, acceso, configuración y operación,
+primero, los eventos de las familias `user.*`, acceso, `email.*`, configuración y operación,
 más las claves revocadas desde administración, con el nombre vigente del actor (`null` si la cuenta está
-anonimizada, `script:<nombre>` si lo hizo un script de operación). Lo enseña `/ops` › Administración, junto a la verificación de la
-cadena, que se lanza a mano porque recorre la tabla entera. La lista de eventos
-es `EVENTOS_ADMINISTRACION` (`db/repositories/audit.py`).
+anonimizada, `script:<nombre>` si lo hizo un script de operación, `auto:<regla>` si fue una regla). Lo enseña `/ops` › Administración, junto a la verificación de la
+cadena, que esa pantalla solo lanza cuando se le pide porque recorre la tabla
+entera (la diaria no depende de ella). La lista de eventos es `EVENTOS_ADMINISTRACION` (`db/repositories/audit.py`).
 
 ### Export por organización
 
@@ -464,7 +650,7 @@ producto existe para conservar.
 | Tabla | Plazo | Motivo | Comando |
 |---|---|---|---|
 | `extraction_runs` | 90 días (3 meses) | Diagnóstico de la ingesta. Pasado un trimestre, un run concreto ya no explica nada que la serie agregada no cuente mejor. | `python scripts/retention_cleanup.py --apply` |
-| `audit_log` | 180 días (6 meses) | Trazabilidad de acciones de usuario para investigar un incidente. Encadenado por HMAC-SHA-256: se purga por el extremo antiguo, nunca por el medio, y la purga firma un ancla para que la cadena siga verificando. | `python scripts/retention_cleanup.py --apply` |
+| `audit_log` | 180 días (6 meses) | Trazabilidad de acciones de usuario para investigar un incidente. Encadenado por HMAC-SHA-256: se purga por el extremo antiguo, nunca por el medio, y la purga firma un ancla para que la cadena siga verificando. En producción la hace la API, la única que tiene la clave (`scheduler/custodia.py`). | `python scripts/retention_cleanup.py --apply` |
 | `failed_extractions` | 30 días (1 mes) | Cola de fallos. Solo se purgan los **resueltos**: un fallo abierto no caduca por tiempo. | `python scripts/retention_cleanup.py --apply` |
 | `licitaciones_history` | 365 días (1 año) | Histórico de cambios de un expediente. Un año cubre el ciclo completo de licitación y adjudicación. | `python scripts/retention_cleanup.py --apply` |
 | `access_log` | 180 días (6 meses) | Accesos a la plataforma. Dato personal: se conserva lo mínimo para investigar abuso y no más. | `python scripts/retention_cleanup.py --apply` |
@@ -478,6 +664,8 @@ producto existe para conservar.
 | `csp_violations` | 30 días (1 mes) | Informes de la política CSP del navegador: directiva, recurso bloqueado y página, sin identidad. Sirven para ajustar la política tras un cambio. | `python scripts/retention_cleanup.py --apply` |
 | `asistente_feedback` | 365 días (1 año) | Votos sobre las respuestas del asistente. La pregunta en texto solo existe con el opt-in de quien votó; el voto agregado deja de aportar pasado un año. | `python scripts/retention_cleanup.py --apply` |
 | `organization_invitations` | 90 días (3 meses) | Invitaciones a una organización, desde que **caducan**. Guardan el correo de quien aún puede no tener cuenta; el hecho de la invitación queda en el audit log. | `python scripts/retention_cleanup.py --apply` |
+| `email_supresiones` | 365 días (1 año) | Direcciones a las que no se escribe porque rebotaron o se quejaron, como hash. Al caducar se vuelve a probar. | `python scripts/retention_cleanup.py --apply` |
+| `email_eventos` | 30 días (1 mes) | Envíos, rebotes y quejas del correo, sin dirección. Hacen idempotente el webhook del proveedor y dan la tasa de rebote. | `python scripts/retention_cleanup.py --apply` |
 | `domain_events` | 365 días (1 año) | Outbox de eventos. Solo los **ya despachados**: uno pendiente es trabajo por hacer. El payload puede nombrar a quien originó el evento. | `python scripts/retention_cleanup.py --apply` |
 | `jobs` | 90 días (3 meses) | Cola de trabajo. Solo los **terminados** (`done`/`failed`), desde que terminaron: lo pendiente o en curso no caduca. El payload nombra el expediente y la organización que lo pidió. | `python scripts/retention_cleanup.py --apply` |
 | `documentos` | 720 días (24 meses) | **Solo el binario** del pliego en el almacén de objetos, de expedientes **cerrados** sin novedades desde entonces; la fila y su texto por página se conservan. Sin el binario no se puede re-extraer, y pasado el horizonte de los cortes competitivos ya no hace falta. | job programado `retention_cleanup` (el CLI no toca el almacén) |

@@ -35,7 +35,7 @@ import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { urlHttp } from "@/lib/url-http";
 import { cn, EMPTY, formatCompactCurrency, formatDate, truncate } from "@/lib/utils";
 import { estadoLabel } from "@/lib/estados";
-import { PanelEmpty, ROTULO_DATO, SUPERFICIE_PANEL } from "@/components/console/panel";
+import { PanelEmpty, ROTULO_DATO, SectionTitle, SUPERFICIE_PANEL } from "@/components/console/panel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
 import type { Agenda } from "../../_hooks/use-agenda";
@@ -43,7 +43,14 @@ import { AgendaContrato } from "./agenda-contrato";
 import { AgendaFechas } from "./agenda-fechas";
 import { AgendaSenal } from "./agenda-senal";
 import { AgendaTareas } from "./agenda-tareas";
-import { bandaDe, claseChip, claveDe, FORMA_CHIP_PLAZO, etiquetaKind } from "./agenda-meta";
+import {
+  bandaDe,
+  claseChip,
+  claveDe,
+  esRevisionDeContrato,
+  etiquetaKind,
+  FORMA_CHIP_PLAZO,
+} from "./agenda-meta";
 import { estadoDeFila, plazoChip, tipoDeFecha, tituloDe } from "./agenda-texto";
 
 function Dato({ label, valor }: { label: string; valor: ReactNode }) {
@@ -70,6 +77,7 @@ function Cabecera({ item }: { item: PipelineAgendaItem }) {
         <span className={ROTULO_DATO}>{etiquetaKind(item)}</span>
       </div>
       <h3 className="text-tf-body font-semibold">{tituloDe(item)}</h3>
+      {item.hito && <p className="mt-0.5 text-tf-meta">{item.titulo ?? item.licitacion_id}</p>}
       <p className="mt-1 text-tf-micro text-muted-foreground">
         {tipoDeFecha(item)}
         {item.due_date ? ` · ${formatDate(item.due_date)}` : " · sin fecha"}
@@ -83,7 +91,8 @@ const PRIMARIO = "border-primary-line bg-primary-selected text-primary hover:bg-
 
 export function AgendaInspector({ agenda }: { agenda: Agenda }) {
   const item = agenda.active;
-  const esPursuitOTarea = item?.kind === "pursuit" || item?.kind === "tarea";
+  const esRevision = item != null && esRevisionDeContrato(item);
+  const esPursuitOTarea = item?.kind === "pursuit" || (item?.kind === "tarea" && !esRevision);
   const porCerrar = item?.kind === "pursuit" && bandaDe(item) === "plazo_pasado";
   const estado = item ? estadoDeFila(item) : null;
   const expediente = urlHttp(item?.url);
@@ -109,7 +118,11 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
                   onClick={() => agenda.abrir(item)}
                   className={cn("flex-1", PRIMARIO)}
                 >
-                  {item.kind === "renovacion" ? "Anticipar oportunidad" : "Abrir ficha"}
+                  {esRevision
+                    ? "Registrar revisión"
+                    : item.kind === "renovacion"
+                      ? "Anticipar oportunidad"
+                      : "Abrir ficha"}
                 </Button>
               )}
               {porCerrar && (
@@ -140,6 +153,29 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
                   <ExternalLink aria-hidden="true" />
                   <AvisoPestanaNueva />
                 </a>
+              )}
+            </div>
+          )}
+
+          {item.hito && (
+            <div>
+              <SectionTitle>Lo que dice el pliego</SectionTitle>
+              <blockquote className="text-tf-meta">«{item.hito.texto}»</blockquote>
+              <p className="mt-1.5 text-tf-micro text-muted-foreground">
+                {item.hito.explicacion ??
+                  (item.hito.origen_fecha === "leida" ? "Fecha escrita en el pliego." : "")}
+                {item.hito.cita ? ` Página ${item.hito.cita.page_number}.` : ""}
+              </p>
+              {item.hito.cita && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => agenda.verCita(item)}
+                  className="mt-2.5 text-muted-foreground hover:text-foreground"
+                >
+                  Ver en el pliego
+                </Button>
               )}
             </div>
           )}

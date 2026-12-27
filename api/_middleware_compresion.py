@@ -8,7 +8,7 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 #: Prefijos de ``Content-Type`` que ya son un formato comprimido: lo que sirven
-#: los exports y los adjuntos (``services.pursuit_attachments.TIPOS_PERMITIDOS``).
+#: los exports, los adjuntos y la biblioteca (``services.pursuit_attachments.TIPOS_PERMITIDOS``).
 #: DOCX, XLSX, PPTX y OpenDocument son ZIP por dentro. Los de Office antiguo
 #: (``application/msword``…) no lo son y se comprimen.
 _YA_COMPRIMIDOS = (

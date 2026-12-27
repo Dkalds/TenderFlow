@@ -25,7 +25,7 @@ aviso** y lo dice, en vez de inventarse un año por defecto.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import TypedDict
@@ -524,7 +524,9 @@ EVENTO_CARTERA_VENCE = "pursuit.cartera_vence"
 _AGREGADO_CARTERA = "contrato_cartera"
 
 
-def ventana_cruzada(fecha_fin: object, hoy: date) -> int | None:
+def ventana_cruzada(
+    fecha_fin: object, hoy: date, ventanas: Sequence[int] = VENTANAS_AVISO_MESES
+) -> int | None:
     """La ventana de aviso **más urgente** que el contrato ya cruzó, o ``None``.
 
     Un contrato que vence dentro de 2 meses cruzó la de 6 y la de 3; se avisa
@@ -536,7 +538,7 @@ def ventana_cruzada(fecha_fin: object, hoy: date) -> int | None:
     fin = a_fecha(fecha_fin)
     if fin is None or fin <= hoy:
         return None
-    cruzadas = [m for m in VENTANAS_AVISO_MESES if _desplazar_meses(fin, -m) <= hoy]
+    cruzadas = [m for m in ventanas if _desplazar_meses(fin, -m) <= hoy]
     return min(cruzadas) if cruzadas else None
 
 

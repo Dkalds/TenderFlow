@@ -1,0 +1,36 @@
+[
+  {
+    "id": 4,
+    "organization_id": 7,
+    "tipo": "certificado",
+    "titulo": "ISO 27001",
+    "vigente_hasta": "2026-01-31",
+    "estado": "caducado",
+    "dias_restantes": -329,
+    "certificacion": { "nombre": "ISO 27001", "vigente_hasta": "2027-01-31" },
+    "filename": "iso.pdf",
+    "content_type": "application/pdf",
+    "size_bytes": 2048,
+    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "uploaded_by_user_id": 2,
+    "uploaded_by_name": "Marta Díaz",
+    "created_at": "2026-10-01T10:00:00Z"
+  },
+  {
+    "id": 5,
+    "organization_id": 7,
+    "tipo": "curriculum",
+    "titulo": "CV jefa de proyecto",
+    "vigente_hasta": null,
+    "estado": "sin_caducidad",
+    "dias_restantes": null,
+    "certificacion": null,
+    "filename": "cv-jefa-proyecto.pdf",
+    "content_type": "application/pdf",
+    "size_bytes": 2048,
+    "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "uploaded_by_user_id": null,
+    "uploaded_by_name": null,
+    "created_at": "2026-10-01T10:00:00Z"
+  }
+]

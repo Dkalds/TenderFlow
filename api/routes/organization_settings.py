@@ -61,6 +61,16 @@ from shared.identity import Principal
 router = APIRouter(tags=["pursuits"])
 
 
+def _para(ctx: Principal, ajustes: OrganizationSettingsOut) -> OrganizationSettingsOut:
+    """Sin ``datos_licitador`` si llama una clave: nombre y contacto de quien firma.
+
+    Las claves que ya leían esta ruta se concedieron antes de que lo llevara.
+    """
+    if ctx["auth_method"] == "session":
+        return ajustes
+    return ajustes.model_copy(update={"datos_licitador": None})
+
+
 @router.get(
     "/organizations/{organization_id}/settings",
     response_model=OrganizationSettingsOut,
@@ -71,7 +81,7 @@ async def get_organization_settings(
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationSettingsOut:
     try:
-        return await run_db(get_settings, int(ctx["user_id"]), organization_id)
+        return _para(ctx, await run_db(get_settings, int(ctx["user_id"]), organization_id))
     except OrganizationAccessError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
@@ -86,6 +96,11 @@ async def put_organization_settings(
     body: OrganizationSettings,
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationSettingsOut:
+    if ctx["auth_method"] != "session":
+        # Una clave lo lee vacío: si devuelve lo que leyó, no puede borrarlo.
+        body = OrganizationSettings.model_validate(
+            body.model_dump(exclude={"datos_licitador"}, exclude_unset=True)
+        )
     try:
         guardados = await run_db(update_settings, int(ctx["user_id"]), organization_id, body)
     except (OrganizationAccessError, OrganizationPermissionError) as exc:
@@ -101,7 +116,7 @@ async def put_organization_settings(
         resource=f"org:{organization_id}",
         detail={"organization_id": organization_id, "campos": sorted(body.model_fields_set)},
     )
-    return guardados
+    return _para(ctx, guardados)
 
 
 # ── Informe semanal programado (T6) ──────────────────────────────────────────

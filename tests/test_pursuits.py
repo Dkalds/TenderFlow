@@ -159,6 +159,27 @@ def test_workflow_events_and_metrics(tmp_db):
     assert metrics.awarded_amount_eur == 950
 
 
+def test_un_importe_ya_guardado_se_puede_corregir(tmp_db):
+    """El importe anterior va al historial, y la BD lo da como ``Decimal``."""
+    db_mod, _ = tmp_db
+    owner, _member, _outsider, organization_id = _shared_team(db_mod)
+    pursuit, _ = create_pursuit(
+        owner,
+        PursuitCreate(licitacion_id="LIC-PURSUIT-1", organization_id=organization_id),
+    )
+    for precio in (900, 850.5):
+        detail = update_pursuit(
+            owner,
+            pursuit.id,
+            PursuitUpdate(offer_price_eur=precio),
+            organization_id=organization_id,
+        )
+
+    assert detail.offer_price_eur == 850.5
+    cambios = [e.payload["changes"] for e in detail.events if e.event_type == "pursuit.updated"]
+    assert {"offer_price_eur": {"from": 900, "to": 850.5}} in cambios
+
+
 def test_pursuit_events_reject_update_and_delete(tmp_db):
     db_mod, _ = tmp_db
     owner, _member, _outsider, organization_id = _shared_team(db_mod)

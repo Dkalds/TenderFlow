@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-def current_filter_version() -> str:
+def current_filter_version(*, automaticos: bool = True) -> str:
     """Hash estable del filtro que decide el universo tecnológico observado.
 
     Desde C5.6 el diccionario vive en `tecnologias_keywords` (v126) y
@@ -20,7 +20,10 @@ def current_filter_version() -> str:
     cambiar aunque no cambie una sola keyword. Esa regla la incorpora
     `services.tecnologias_diccionario._hash_de`, que es donde vive ahora el
     cálculo — tenerlo en dos sitios lo dejaría divergir.
+
+    Con `automaticos=False`, la de la señal de los pliegos: los términos
+    añadidos solos no los puntúan (`vigente_sin_automaticos`).
     """
     from services.tecnologias_diccionario import version
 
-    return version()
+    return version(automaticos=automaticos)

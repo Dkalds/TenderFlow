@@ -24,6 +24,7 @@ from scraper.connectors.base import ParsedTender, RawNotice
 from scraper.filters import matches_technology
 from scraper.resilience import leer_cuerpo_acotado, pedir_con_reintentos
 from services.classification import normalizar_estado
+from services.tecnologias_diccionario import sin_automaticos
 from shared.identidad_placsp import CARPETA_EUSKADI_EN_URL_RE
 from shared.numeric import importes_en_texto
 from shared.procedimientos import codigo_tipo_contrato
@@ -278,6 +279,9 @@ class RegionalRssConnector:
         if not tender_title:
             return None
         _, matches = matches_technology(f"{tender_title} {description}", None)
+        # Un término añadido solo se midió en títulos y aquí no hay CPV que lo
+        # corrobore: no puede meter un aviso.
+        matches = sin_automaticos(matches)
         matches = _sin_tramitacion_fuera_del_titulo(matches, tender_title)
         if not matches:
             return None

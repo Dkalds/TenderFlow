@@ -54,7 +54,12 @@ _LECTURAS_QUE_VEN_LO_BORRADO: dict[str, str] = {
         "purga de la organización: los objetos del almacén de un adjunto "
         "borrado siguen existiendo y hay que enumerarlos para borrarlos"
     ),
-    "ocupacion": (
+    "copias_de": (
+        "derecho de supresión: retirar la copia de un currículo conserva su "
+        "binario, así que al borrar la cuenta hay que encontrarla también"
+    ),
+    "borrar_del_todo": "borra la fila esté viva o retirada, por lo mismo que copias_de",
+    "_ocupacion": (
         "el adjunto borrado sigue ocupando bytes en el bucket hasta que exista "
         "el barrido de huérfanos; contarlo como libre mentiría sobre el coste"
     ),

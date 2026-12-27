@@ -1,7 +1,9 @@
 """Admin endpoints — cola de solicitudes de acceso llegadas desde la landing.
 
 Requiere autenticación dual (sesión o API key) + is_admin, como el resto de
-``/admin``. El recorrido entero se hace desde aquí (RFC 242): ver la cola,
+``/admin``. Aquí llega lo que no concedió sola la regla del correo corporativo
+(``services/concesion_automatica.py``), y desde aquí se revoca también lo que sí
+concedió. El recorrido entero se hace desde aquí (RFC 242): ver la cola,
 **conceder** el acceso —``conceder`` en el PATCH escribe una concesión en
 ``access_grants``, por email o por dominio—, avisar a la persona, revocar una
 concesión y descartar. ``OAUTH_ALLOWED_EMAILS``/``OAUTH_ALLOWED_DOMAINS`` siguen
@@ -110,6 +112,8 @@ class AccessGrantOut(BaseModel):
     #: Nombre (o correo) de quien concedió. Solo lo rellena el listado: las
     #: respuestas de revocar no lo resuelven.
     granted_by_name: str | None = None
+    #: ``auto:<regla>`` si la concedió una regla y no una persona.
+    granted_by_rule: str | None = None
     created_at: datetime
     updated_at: datetime
     revoked_at: datetime | None = None

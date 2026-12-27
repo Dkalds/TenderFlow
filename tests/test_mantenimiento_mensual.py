@@ -1,0 +1,515 @@
+"""Tests del mantenimiento mensual: informe, simulacro y lo que avisa el healthcheck."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+import yaml
+from pydantic import SecretStr
+
+from config import settings
+from db import informe_mensual as sql
+from db import registros_mantenimiento as registros
+from db import simulacro as sql_simulacro
+from db.database import connect
+from observability.ops_events import flush_events, record_event
+from scheduler import healthcheck
+from scheduler.jobs import informe_mensual as informe
+from scheduler.jobs.informe_mensual import Metrica
+from scripts import simulacro_restauracion as simulacro
+
+_AHORA = datetime(2026, 12, 2, 2, 41, tzinfo=UTC)
+_WORKFLOW = Path(__file__).parents[1] / ".github/workflows/mantenimiento-mensual.yml"
+
+
+# ── registros_mantenimiento ─────────────────────────────────────────────────
+
+
+def test_repetir_un_periodo_lo_reescribe_y_se_compara_con_el_anterior(tmp_db) -> None:
+    registros.registrar(registros.INFORME, "2026-10", ok=True, datos={"metricas": {"bd_mb": 10}})
+    registros.registrar(registros.INFORME, "2026-11", ok=False)
+    registros.registrar(registros.INFORME, "2026-11", ok=True, duracion_s=3.5)
+
+    ultimo = registros.ultimo(registros.INFORME)
+    anterior = registros.ultimo(registros.INFORME, antes_de="2026-11")
+
+    assert ultimo is not None
+    assert (ultimo.periodo, ultimo.ok, ultimo.duracion_s) == ("2026-11", True, 3.5)
+    assert anterior is not None
+    assert (anterior.periodo, anterior.datos) == ("2026-10", {"metricas": {"bd_mb": 10}})
+
+
+# ── Informe: consultas ──────────────────────────────────────────────────────
+
+
+def _ingesta(inicio: datetime, status: str = "ok") -> None:
+    with connect() as c:
+        c.execute(
+            "INSERT INTO extraction_runs (run_id, started_at, ended_at, status) "
+            "VALUES (%s, %s, %s, %s)",
+            (
+                inicio.isoformat(),
+                inicio.isoformat(),
+                (inicio + timedelta(hours=1)).isoformat(),
+                status,
+            ),
+        )
+
+
+def test_la_frescura_es_la_del_peor_momento_y_cuenta_el_tramo_abierto(tmp_db) -> None:
+    desde = _AHORA - timedelta(days=30)
+    assert sql.mayor_hueco_de_ingesta_horas(desde, _AHORA) is None
+
+    _ingesta(_AHORA - timedelta(hours=60))
+    _ingesta(_AHORA - timedelta(hours=50), "error")  # no refresca nada
+    _ingesta(_AHORA - timedelta(hours=20))
+    _ingesta(_AHORA - timedelta(days=40), "error")  # fuera de la ventana
+
+    assert sql.pasadas_de_ingesta(desde) == (2, 3)
+    assert sql.mayor_hueco_de_ingesta_horas(desde, _AHORA) == pytest.approx(40)
+    assert sql.mayor_hueco_de_ingesta_horas(desde, _AHORA + timedelta(hours=40)) == pytest.approx(
+        59
+    )
+
+
+def test_la_cobertura_de_importe_es_la_de_lo_abierto(tmp_db) -> None:
+    filas = [("a", "PUB", 100.0), ("b", "PUB", None), ("c", "RES", None), ("d", "ADJ", 5.0)]
+    with connect() as c:
+        for id_externo, estado, importe in filas:
+            c.execute(
+                "INSERT INTO licitaciones (id_externo, titulo, estado, importe, fecha_extraccion) "
+                "VALUES (%s, 'Sintética', %s, %s, '2026-12-01T00:00:00+00:00')",
+                (id_externo, estado, importe),
+            )
+
+    assert sql.cobertura_de_importe() == (1, 2)
+
+
+def test_cuenta_los_eventos_de_su_tipo_en_la_ventana(tmp_db) -> None:
+    record_event("mv_canonicas_refresh", value=1)
+    record_event("mv_canonicas_refresh", value=1)
+    record_event("turno_relanzado", value=5, detail="scrape-daily.yml")
+    flush_events()
+
+    hace_nada = datetime.now(UTC) - timedelta(minutes=5)
+    assert sql.eventos_desde("mv_canonicas_refresh", hace_nada) == 2
+    assert sql.eventos_desde("turno_relanzado", hace_nada) == 1
+    assert sql.eventos_desde("turno_relanzado", hace_nada + timedelta(hours=1)) == 0
+    assert sql.tamano_bd_bytes() > 0
+
+
+# ── Informe: composición ────────────────────────────────────────────────────
+
+
+def test_lo_que_no_se_midio_sale_sin_medir_y_lo_que_esta_fuera_primero() -> None:
+    anterior = registros.Registro("2026-10", _AHORA, True, None, {"metricas": {"bd_mb": 8584}})
+    asunto, texto, html = informe.componer(
+        "2026-11",
+        [
+            Metrica("bd_mb", "Tamaño de la base", 12610, "MB"),
+            Metrica("render_usd", "Factura de Render", None, nota="panel <Billing>"),
+            Metrica("frescura", "Frescura", 40.5, "h", "≤ 36 h", False),
+        ],
+        anterior,
+    )
+
+    assert asunto == "TenderFlow 2026-11: 1 fuera de objetivo"
+    lineas = [li for li in texto.splitlines() if li][1:]
+    assert lineas == [
+        "Frescura | 40,5 h | ≤ 36 h | FUERA",
+        "Tamaño de la base | 12.610 MB | +4.026",
+        "Factura de Render | sin medir | panel <Billing>",
+    ]
+    assert "Comparado con 2026-10" in html
+    assert "panel &lt;Billing&gt;" in html
+
+
+def test_un_gasto_llm_a_cero_no_se_da_por_gratis(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "REDIS_URL", "redis://localhost:1/0")
+    for gasto, esperado in ((0.0, (None, None)), (12.345, (12.35, True)), (80.0, (80.0, False))):
+        with patch("llm.budget.BudgetGuard.spent", return_value=gasto):
+            (metrica,) = informe._gasto_llm(informe._mes_cerrado(_AHORA))
+        assert (metrica.valor, metrica.cumple) == esperado
+
+
+def test_el_gasto_que_se_pide_es_el_del_mes_que_cierra(monkeypatch) -> None:
+    from llm.budget import BudgetGuard
+
+    claves: list[str] = []
+    monkeypatch.setattr(settings, "REDIS_URL", "redis://localhost:1/0")
+    monkeypatch.setattr(
+        BudgetGuard, "spent", lambda self, ventana: claves.append(self._key(ventana)) or 0.0
+    )
+    informe._gasto_llm(informe._mes_cerrado(_AHORA))
+
+    assert claves[0].endswith(":monthly:2026-11")
+
+
+def test_la_factura_de_vercel_suma_los_cargos_y_sin_token_no_se_mide(monkeypatch) -> None:
+    cierre = informe._mes_cerrado(_AHORA)
+    assert informe._vercel(cierre)[0].valor is None
+
+    monkeypatch.setattr(settings, "VERCEL_TOKEN", SecretStr("t0k3n"))
+    monkeypatch.setattr(settings, "VERCEL_TEAM_ID", "team_x")
+    respuesta = MagicMock()
+    respuesta.__enter__.return_value.iter_content.return_value = [
+        b'{"BilledCost": 12.5}\n{"Bill',
+        b'edCost": "7.25"}\n',
+    ]
+    with patch.object(informe, "pinned_https_request", return_value=respuesta) as peticion:
+        assert informe._vercel(cierre)[0].valor == 19.75
+    assert "from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z" in peticion.call_args.args[1]
+
+
+def test_los_minutos_de_runner_recorren_las_paginas(monkeypatch) -> None:
+    run = {
+        "status": "completed",
+        "run_started_at": "2026-12-01T00:00:00Z",
+        "updated_at": "2026-12-01T00:30:00Z",
+    }
+    en_marcha = run | {"status": "in_progress"}
+
+    def listar(_repo: str, workflow: str, *, pagina: int, **_kw: Any) -> tuple[int, list[Any]]:
+        if workflow != "scrape-daily.yml":
+            return 0, []
+        return 101, [run] * 100 if pagina == 1 else [run, en_marcha]
+
+    monkeypatch.setattr(informe, "listar_runs", listar)
+    assert informe._minutos_de_runner("a/b", "t", _AHORA) == 101 * 30
+
+    monkeypatch.setattr(informe, "listar_runs", lambda *a, **k: None)
+    assert informe._minutos_de_runner("a/b", "t", _AHORA) is None
+
+
+def test_dos_pasadas_en_un_turno_no_tapan_el_que_se_perdio(monkeypatch, tmp_db) -> None:
+    """Contando pasadas, un día con seis repartidas en cinco turnos daba cero perdidos."""
+    ahora = datetime(2026, 12, 2, 0, 30, tzinfo=UTC)  # el turno de las 00:23 sigue abierto
+    monkeypatch.setattr(informe, "VENTANA_DIAS", 1)
+    horas = ["04:25", "12:30", "13:00", "14:53", "16:24", "20:23"]  # nada entre 08:23 y 12:23
+    runs = [{"created_at": f"2026-12-01T{hora}:00Z"} for hora in horas]
+    monkeypatch.setattr(informe, "listar_runs", lambda *a, **k: (len(runs), runs))
+
+    perdidos = informe._turnos(ahora)[0]
+    assert (perdidos.valor, perdidos.cumple, perdidos.nota) == (1, False, "de 5")
+
+    monkeypatch.setattr(informe, "listar_runs", lambda *a, **k: None)
+    sin_medir = informe._turnos(ahora)[0]
+    assert (sin_medir.valor, sin_medir.cumple) == (None, None)
+
+
+@pytest.mark.parametrize(("entrega", "codigo"), [(True, 0), (False, 1)])
+def test_el_informe_entero_se_guarda_se_compara_y_se_envia(
+    tmp_db, monkeypatch, entrega: bool, codigo: int
+) -> None:
+    """Contra la base real: una fuente rota no tumba el resto y el correo decide el código."""
+    monkeypatch.setattr(settings, "ALERT_EMAIL_TO", "alguien@example.com")
+    monkeypatch.setattr(settings, "REDIS_URL", "")
+    monkeypatch.setattr(informe, "listar_runs", lambda *a, **k: None)
+    monkeypatch.setattr(informe, "_vercel", MagicMock(side_effect=RuntimeError("proveedor caído")))
+    registros.registrar(registros.INFORME, "2026-10", ok=True, datos={"metricas": {"bd_mb": 1}})
+
+    with patch.object(informe.alerts, "enviar_email_transaccional", return_value=entrega) as correo:
+        assert informe.main(_AHORA) == codigo
+
+    assert correo.call_args.kwargs["to_addr"] == "alguien@example.com"
+    assert "Comparado con 2026-10" in correo.call_args.kwargs["texto"]
+    guardado = registros.ultimo(registros.INFORME)
+    assert guardado is not None
+    assert (guardado.periodo, guardado.ok) == ("2026-11", False)
+    assert guardado.datos["metricas"]["bd_mb"] > 0
+    assert {"llm_usd", "render_usd", "runner_min", "Vercel"} <= set(guardado.datos["sin_medir"])
+    assert {"simulacro_dias", "Vercel"} <= set(guardado.datos["fuera_de_objetivo"])
+
+
+# ── Healthcheck ─────────────────────────────────────────────────────────────
+
+
+def _avisos(*, hay_corpus: bool = True) -> list[str]:
+    warnings: list[str] = []
+    with connect() as c:
+        healthcheck._incorporar_mantenimiento(c, [], warnings, {}, hay_corpus=hay_corpus)
+    return warnings
+
+
+def _envejecer(tipo: str, edad: timedelta) -> None:
+    with connect() as c:
+        c.execute(
+            "UPDATE registros_mantenimiento SET registrado_at = now() - %s WHERE tipo = %s",
+            (edad, tipo),
+        )
+
+
+def test_avisa_si_nunca_hubo_simulacro_pero_no_en_una_base_vacia(tmp_db, monkeypatch) -> None:
+    hace_46_dias = datetime.now(UTC) - timedelta(days=46)
+    monkeypatch.setattr(registros, "SIMULACRO_DESDE", hace_46_dias)
+    assert _avisos() == ["simulacro_restauracion_nunca"]
+    assert _avisos(hay_corpus=False) == []
+
+
+def test_recien_entregado_no_avisa_de_que_nunca_hubo_simulacro(tmp_db, monkeypatch) -> None:
+    """El primer cron es el día 2: hasta que venza el plazo no falta ninguno."""
+    hace_44_dias = datetime.now(UTC) - timedelta(days=44)
+    monkeypatch.setattr(registros, "SIMULACRO_DESDE", hace_44_dias)
+    assert _avisos() == []
+
+    registros.registrar(registros.SIMULACRO, "2027-01-02T02:41:00+00:00", ok=False)
+    assert _avisos() == ["simulacro_restauracion_fallido"]
+
+
+def test_avisa_del_simulacro_viejo_y_del_fallido(tmp_db) -> None:
+    registros.registrar(registros.SIMULACRO, "2026-10-02T02:41:00+00:00", ok=True)
+    assert _avisos() == []
+
+    _envejecer(registros.SIMULACRO, timedelta(days=46))
+    assert _avisos() == ["simulacro_restauracion_viejo:46"]
+
+    registros.registrar(registros.SIMULACRO, "2026-11-02T02:41:00+00:00", ok=False)
+    assert _avisos() == ["simulacro_restauracion_viejo:46", "simulacro_restauracion_fallido"]
+
+
+def test_avisa_del_vigia_que_dejo_de_funcionar(tmp_db) -> None:
+    registros.registrar(registros.SIMULACRO, "2026-11-02T02:41:00+00:00", ok=True)
+    registros.registrar(registros.VIGIA, registros.ULTIMA, ok=True)
+    assert _avisos() == []
+
+    _envejecer(registros.VIGIA, timedelta(hours=3))
+    assert _avisos() == ["vigia_turnos_parado:3.0h"]
+
+    # Sigue corriendo y fallando: la fecha que cuenta es la de la última buena.
+    registros.registrar(registros.VIGIA, registros.ULTIMO_FALLO, ok=False)
+    assert _avisos() == ["vigia_turnos_parado:3.0h"]
+
+
+def test_avisa_del_vigia_que_nunca_ha_tenido_una_ronda_buena(tmp_db) -> None:
+    """Un token de otro repositorio o caducado desde el primer día."""
+    registros.registrar(registros.SIMULACRO, "2026-11-02T02:41:00+00:00", ok=True)
+    assert _avisos() == []
+
+    registros.registrar(registros.VIGIA, registros.ULTIMO_FALLO, ok=False)
+    assert _avisos() == ["vigia_turnos_sin_ronda_buena"]
+
+    _envejecer(registros.VIGIA, timedelta(hours=3))  # le quitaron el token: ya no corre
+    assert _avisos() == []
+
+
+def test_sin_la_tabla_el_healthcheck_sigue(tmp_db) -> None:
+    """El código llega antes que ``v217``: no puede tumbar el informe."""
+    with connect() as c:
+        c.execute("ALTER TABLE registros_mantenimiento RENAME TO otra")
+    try:
+        info: dict[str, object] = {}
+        with connect() as c:
+            healthcheck._incorporar_mantenimiento(c, [], [], info, hay_corpus=True)
+            assert c.execute("SELECT 1").fetchone()[0] == 1
+        assert "mantenimiento_error" in info
+    finally:
+        with connect() as c:
+            c.execute("ALTER TABLE otra RENAME TO registros_mantenimiento")
+
+
+# ── Simulacro ───────────────────────────────────────────────────────────────
+
+
+def test_no_se_copian_filas_de_personas_ni_de_clientes(tmp_db) -> None:
+    """Sobre el esquema real: solo mercado, y nada que cuelgue de algo excluido."""
+    with connect() as c:
+        estructura = sql_simulacro.leer_estructura(c)
+    con_datos = simulacro.tablas_con_datos(estructura)
+
+    assert {"licitaciones", "adjudicaciones", "documentos", "alembic_version"} <= con_datos
+    prohibidas = {"users", "organizations", "api_keys", "sessions", "audit_log", "favorites"}
+    assert not prohibidas & con_datos
+    assert not {"documento_chunks", "documento_pages", "licitacion_tecnologia_score"} & con_datos
+    for origen, destino in estructura.claves_foraneas:
+        assert origen not in con_datos or destino in con_datos, (origen, destino)
+
+
+#: Columnas de rastro que sí viajan: sin las marcas de duplicado no se reconstruye
+#: `licitaciones_canonicas`. En producción son 4 filas con un número, sin correos.
+_RASTRO_ADMITIDO = {("licitaciones_duplicados", "resolved_by")}
+
+
+def test_ninguna_tabla_copiada_apunta_quien_hizo_algo(tmp_db) -> None:
+    """``ml_feedback.user_id`` no tiene clave foránea: hay que mirar las columnas."""
+    with connect() as c:
+        con_datos = simulacro.tablas_con_datos(sql_simulacro.leer_estructura(c))
+        columnas = c.execute(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = current_schema() "
+            r"AND column_name ~ '(^|_)(user_id|user_key|email|by)$'"
+        ).fetchall()
+
+    rastro = {(str(t), str(col)) for t, col in columnas}
+    assert ("ml_feedback", "user_id") in rastro
+    assert {(t, col) for t, col in rastro if t in con_datos} == _RASTRO_ADMITIDO
+
+
+def test_la_foto_y_las_vistas_se_leen_de_una_base_real(tmp_db) -> None:
+    with connect() as c:
+        c.execute(
+            "INSERT INTO licitaciones "
+            "(id_externo, titulo, importe, inclusion_reason, fecha_extraccion) "
+            "VALUES ('a', 'Servicio sintético de mantenimiento de aplicaciones', 1000, "
+            "'cpv_ti_universe', '2026-12-01T00:00:00+00:00')"
+        )
+
+    foto = sql_simulacro.en_origen(lambda c: sql_simulacro.fotografiar(c, ["licitaciones"]))
+    assert foto.filas == {"licitaciones": 1}
+    assert foto.ultima_extraccion is not None
+    assert foto.ultima_extraccion.startswith("2026-12-01")
+
+    with connect() as c:
+        medidas = sql_simulacro.refrescar_vistas(c)
+        llenas = sql_simulacro.vistas_con_filas(c)
+    assert {"licitaciones_canonicas", "empresas_agregados"} <= set(medidas)
+    assert "licitaciones_canonicas" in llenas
+    assert "empresas_agregados" not in llenas
+
+
+def test_el_destino_recibe_solo_los_roles_que_le_faltan(tmp_db) -> None:
+    ejecutadas: list[str] = []
+
+    class Destino:
+        def __init__(self, conn: Any) -> None:
+            self._conn = conn
+
+        def execute(self, consulta: str) -> Any:
+            if not consulta.startswith("SELECT"):
+                ejecutadas.append(consulta)
+                return None
+            return self._conn.execute(consulta)
+
+    with connect() as c:
+        actual = c.execute("SELECT current_user").fetchone()[0]
+        sql_simulacro.preparar_destino(
+            Destino(c),  # type: ignore[arg-type]
+            sql_simulacro.Estructura(
+                tablas=(),
+                claves_foraneas=(),
+                extensiones=("vector",),
+                roles=("public", actual, "rol_que_no_existe"),
+            ),
+        )
+
+    assert ejecutadas == [
+        'CREATE EXTENSION IF NOT EXISTS "vector" WITH SCHEMA public',
+        'CREATE ROLE "rol_que_no_existe" NOLOGIN',
+    ]
+
+
+def test_una_tabla_sin_clasificar_no_viaja() -> None:
+    estructura = sql_simulacro.Estructura(
+        tablas=("licitaciones", "recien_creada", "users"),
+        claves_foraneas=(),
+        extensiones=(),
+        roles=(),
+    )
+    assert simulacro.tablas_con_datos(estructura) == {"licitaciones"}
+
+
+def _foto(filas: dict[str, int], **cambios: Any) -> sql_simulacro.Foto:
+    base: dict[str, Any] = {"revision": "v217", "ultima_extraccion": "2026-12-01T00:00:00"}
+    return sql_simulacro.Foto(filas=filas, **(base | cambios))
+
+
+def test_comparar_tolera_la_ingesta_y_ve_lo_que_falta() -> None:
+    origen = _foto({"licitaciones": 100_000, "lotes": 5})
+
+    assert simulacro.comparar(origen, _foto({"licitaciones": 100_150, "lotes": 5})) == []
+    assert simulacro.comparar(origen, _foto({"licitaciones": 90_000, "lotes": 0})) == [
+        "licitaciones: 90000 filas de 100000",
+        "lotes: 0 filas de 5",
+    ]
+    distinta = _foto(dict(origen.filas), revision="v216", ultima_extraccion="2026-11-01T00:00:00")
+    assert len(simulacro.comparar(origen, distinta)) == 2
+
+
+@pytest.mark.parametrize(
+    "destino",
+    [
+        "postgresql://u:p@db.example.com:5432/simulacro",
+        "postgresql://u:p@localhost:5432/produccion",
+    ],
+)
+def test_el_destino_solo_puede_ser_local_y_otra_base(destino: str) -> None:
+    with pytest.raises(SystemExit):
+        simulacro.comprobar_destino("postgresql://u:p@localhost:5432/produccion", destino)
+
+
+def test_el_pooler_de_transaccion_no_sirve_para_copiar() -> None:
+    with pytest.raises(SystemExit, match="6543"):
+        simulacro.comprobar_destino(
+            "postgresql://u:p@pooler.example.com:6543/postgres",
+            "postgresql://u:p@localhost:5432/simulacro",
+        )
+
+
+def test_los_errores_que_se_publican_no_llevan_valores() -> None:
+    stderr = (
+        'pg_restore: error: COPY failed for table "empresas": ERROR:  duplicate key\n'
+        "DETAIL:  Key (nif)=(X0000000T) already exists.\n"
+        'CONTEXT:  COPY empresas, line 3: "X0000000T\tPersona Inventada"\n'
+        "pg_restore: error: could not execute query: Key (nif)=(X0000000T)\n"
+    )
+    publicado = simulacro._sin_datos(stderr)
+
+    assert 'COPY failed for table "empresas"' in publicado
+    assert "X0000000T" not in publicado
+    assert "Persona" not in publicado
+
+
+def _copias(cuerpo: object) -> dict[str, object]:
+    respuesta = MagicMock()
+    respuesta.__enter__.return_value.iter_content.return_value = [json.dumps(cuerpo).encode()]
+    origen = f"postgresql://postgres.{'a' * 20}:p@pooler.example.com:5432/postgres"
+    with patch.object(simulacro, "pinned_https_request", return_value=respuesta):
+        return simulacro.copias_del_proveedor(origen, "t0k3n", _AHORA)
+
+
+def test_las_copias_de_supabase_se_leen_o_se_declaran_sin_medir() -> None:
+    def copia(fecha: str, estado: str = "COMPLETED") -> dict[str, str]:
+        return {"inserted_at": fecha, "status": estado}
+
+    assert _copias({"backups": [copia("2026-12-01T03:00:00Z")]})["estado"] == "recientes"
+    assert _copias({"backups": [copia("2026-11-20T03:00:00Z")]})["estado"] == "viejas"
+    fallida = copia("2026-12-01T03:00:00Z", "FAILED")
+    assert _copias({"backups": [fallida], "pitr_enabled": False})["estado"] == "ninguna"
+    fisica = {"physical_backup_data": {"latest_physical_backup_date_unix": _AHORA.timestamp()}}
+    assert _copias(fisica)["estado"] == "recientes"
+    assert _copias(["otra forma"])["estado"] == "sin_medir"
+    assert simulacro.copias_del_proveedor("postgresql://u@localhost/x", "", _AHORA) == {
+        "estado": "sin_medir",
+        "motivo": "falta SUPABASE_ACCESS_TOKEN",
+    }
+
+
+def test_un_fallo_corta_el_simulacro_y_queda_anotado_sin_su_mensaje() -> None:
+    """El mensaje de psycopg puede citar valores: se publica la fase y el tipo."""
+    with patch.object(sql_simulacro, "en_origen", side_effect=ValueError("X0000000T")):
+        fallos, datos = simulacro.simular("postgresql://a/b", "postgresql://localhost/c")
+
+    assert fallos == ["leer_origen: ValueError"]
+    assert "leer_origen" in datos["fases_s"]  # type: ignore[operator]
+
+
+def test_el_postgres_del_simulacro_no_escribe_filas_en_el_log_del_job() -> None:
+    servicio = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))["jobs"]["simulacro"]
+    args = servicio["services"]["postgres"]["env"]["POSTGRES_INITDB_ARGS"]
+    assert "log_min_messages=fatal" in args
+
+
+def test_sin_donde_anotarlo_no_copia_nada(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "DATABASE_URL", SecretStr("postgresql://u:p@db.example/prod"))
+    monkeypatch.setenv("SIMULACRO_DATABASE_URL", "postgresql://u:p@localhost:5432/simulacro")
+    with (
+        patch.object(registros, "ultimo", side_effect=RuntimeError("falta la tabla")),
+        patch.object(simulacro, "simular") as simular,
+        pytest.raises(RuntimeError, match="falta la tabla"),
+    ):
+        simulacro.main()
+    simular.assert_not_called()

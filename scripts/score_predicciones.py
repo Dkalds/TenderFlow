@@ -41,7 +41,7 @@ def main() -> int:
     parser.add_argument(
         "--activate",
         action="store_true",
-        help="Con --train: activa la versión aunque ML_PRED_AUTO_ACTIVATE esté off",
+        help="Con --train: activa la versión sin mirar el gate ni si está publicada (uso local)",
     )
     parser.add_argument("--hasta", help="Fecha de corte de entrenamiento YYYY-MM-DD (solo baja)")
     parser.add_argument("--limit", type=int, default=5000, help="Máx. licitaciones a puntuar")
@@ -63,7 +63,7 @@ def main() -> int:
 
             resumen = entrenar_baja(
                 hasta=args.hasta,
-                activar=True if args.activate else None,
+                activar=args.activate,
                 por_lote=args.por_lote,
             )
             print(f"Entrenamiento baja{' por lote' if args.por_lote else ''}: {resumen}")
@@ -71,7 +71,7 @@ def main() -> int:
         if args.model in ("retencion", "all"):
             from services.ml.retencion_model import entrenar as entrenar_retencion
 
-            resumen = entrenar_retencion(activar=True if args.activate else None)
+            resumen = entrenar_retencion(activar=args.activate)
             print(f"Entrenamiento retención: {resumen}")
             if resumen.get("status") == "ok" and not resumen.get("activado"):
                 print(

@@ -51,6 +51,12 @@ export function AplicacionesCard() {
                 <li key={cliente.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                   <div className="min-w-0">
                     <p className="truncate text-tf-body font-medium">{nombre}</p>
+                    {cliente.organization_id != null && cliente.connected_at ? (
+                      <p className="mt-0.5 text-tf-meta">
+                        Consulta {cliente.organization_name || "una organización que ya no existe"} · Conectada el{" "}
+                        {formatDateTime(new Date(cliente.connected_at))}
+                      </p>
+                    ) : null}
                     <p className="mt-0.5 text-tf-meta text-muted-foreground">
                       Acceso renovado {formatRelativeTime(cliente.renewed_at)} · Caduca{" "}
                       {formatDateTime(new Date(cliente.expires_at))} si no se renueva

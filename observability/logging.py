@@ -35,11 +35,16 @@ _SENSITIVE_ENV_VARS = (
     "DASHBOARD_PASSWORD_HASH",
     "ALERT_SMTP_PASSWORD",
     "EMAIL_API_KEY",  # clave del ESP (Resend/Postmark) de observability/mailer.py
+    "EMAIL_WEBHOOK_SECRET",  # firma de los webhooks de rebote del ESP
     "GOOGLE_CLIENT_SECRET",
     "API_HMAC_SECRET",
     "SIGNING_KEY",
     "REDIS_PASSWORD",
     "GF_SECURITY_ADMIN_PASSWORD",
+    "VIGIA_TURNOS_GITHUB_TOKEN",
+    "ROTACION_GITHUB_TOKEN",
+    "SUPABASE_ACCESS_TOKEN",
+    "VERCEL_TOKEN",
 )
 
 # Password embebida en un DSN Postgres/Supabase (el tramo entre el ':' del usuario
@@ -118,7 +123,7 @@ def _load_sensitive_values() -> set[str]:
 
     values: set[str] = set()
     for var in _SENSITIVE_ENV_VARS:
-        v = os.environ.get(var, "")
+        v = os.environ.get(var, "").strip()
         if v and len(v) >= 4:  # evita redactar strings triviales
             values.add(v)
     return values

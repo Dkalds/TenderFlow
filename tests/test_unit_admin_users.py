@@ -45,6 +45,7 @@ class TestAdminListUsers:
                 "deactivated_at": None,
                 "last_access": None,
                 "oauth_provider": "google",
+                "correo_suspendido": "queja",
             },
         ]
         app.dependency_overrides[require_any_auth] = lambda: _admin_user()
@@ -55,6 +56,7 @@ class TestAdminListUsers:
             app.dependency_overrides.clear()
         assert resp.status_code == 200
         assert resp.json()[0]["email"] == "a@b.com"
+        assert resp.json()[0]["correo_suspendido"] == "queja"
 
 
 class TestAdminDeactivateUser:
@@ -101,9 +103,17 @@ class TestAdminDeactivateUser:
     def test_anonymize(self, client):
         target = {"id": 7, "email": "anon@x.com", "is_admin": 0}
         app.dependency_overrides[require_any_auth] = lambda: _admin_user()
+
+        def purgar(user_id: int) -> int:
+            # El almacén puede tardar: para entonces, cuenta y credenciales cerradas.
+            for cierre in (mock_anon, mock_sessions, mock_keys, mock_mcp):
+                cierre.assert_called_once()
+            return 2
+
         try:
             with (
                 patch("api.routes.admin_users.get_user_by_id", return_value=target),
+                patch("services.biblioteca.purgar_personal", side_effect=purgar),
                 patch("api.routes.admin_users.anonymize_account") as mock_anon,
                 patch(
                     "api.routes.admin_users.revoke_all_sessions", return_value=0
@@ -112,12 +122,14 @@ class TestAdminDeactivateUser:
                     "api.routes.admin_users.revoke_all_api_keys_for_user", return_value=0
                 ) as mock_keys,
                 patch("api.routes.admin_users.revocar_tokens_mcp", return_value=1) as mock_mcp,
-                patch("api.routes.admin_users.log_event"),
+                patch("api.routes.admin_users.log_event") as mock_log,
             ):
                 resp = client.post("/api/v1/admin/users/7/deactivate", json={"action": "anonymize"})
         finally:
             app.dependency_overrides.clear()
         assert resp.status_code == 200
+        # Lo que el almacén no dejó borrar queda en la auditoría.
+        assert mock_log.call_args.kwargs["detail"]["documentos_sin_borrar"] == 2
         # La cadena completa del derecho al olvido, con el correo aún presente.
         mock_anon.assert_called_once_with(7, "anon@x.com")
         mock_sessions.assert_called_once_with(7)

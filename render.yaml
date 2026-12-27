@@ -7,8 +7,8 @@
 # así que los jobs de CI, los ratchets, el fuzzing y los E2E quedan como advisory
 # —informan, no impiden—. Vincular el Blueprint es la única de las dos ramas que
 # preserva el gate: `autoDeploy: false` + `deploy.yml` como único disparador
-# significa que a producción solo llega lo que alguien lanza a sabiendas sobre
-# un commit verde.
+# significa que a producción solo llega un commit verde, por `entrega.yml`
+# (ADR-042) o lanzado a mano, y que siempre pasa por la misma verificación.
 #
 # ── Qué es verdad hoy y con qué fecha ──────────────────────────────────────
 # Verificado el 2026-08-28 contra la API de Render (no contra el dashboard, que
@@ -116,8 +116,8 @@ services:
     # cada commit a la rama conectada, incluso con CI en rojo, dejando todo el
     # aparato de gates (jobs de CI, ratchets, fuzzing, E2E) como puramente
     # advisory para producción. Con autoDeploy:false el único disparador es
-    # `.github/workflows/deploy.yml`, que corre a mano sobre un commit elegido
-    # y verifica el resultado. Un despliegue solo debe ocurrir sobre un commit
+    # `.github/workflows/deploy.yml`, que lanza `entrega.yml` tras CI (ADR-042) o
+    # una persona, y que verifica el resultado. Un despliegue solo debe ocurrir sobre un commit
     # verde.
     autoDeploy: false
     # Pendiente del paso 3 del checklist: el 2026-08-04 el servicio real no
@@ -282,6 +282,11 @@ services:
       # apagaría y dejaría la cola sin nadie. `sync: false` para que un
       # despliegue del Blueprint no lo cambie sin que nadie lo decida.
       - key: JOBS_CONSUMIDOR_EN_API
+        sync: false
+      # Vigía de turnos (scheduler/vigia_turnos.py): token fino de GitHub, solo
+      # de este repositorio y solo con Actions: Read and write. Sin él la API
+      # arranca igual y los turnos perdidos los cubre rescate-turnos.yml.
+      - key: VIGIA_TURNOS_GITHUB_TOKEN
         sync: false
 
       # ── Correo (alertas y correo de producto) ─────────────────────────
@@ -463,6 +468,9 @@ services:
       # alta del Blueprint): `MCP_REDIRECT_URIS_EXTRA`, redirect URIs exactos
       # que el registro dinámico admite además de los de Claude y el loopback
       # (p. ej. el de ChatGPT). Se pone desde el dashboard; ver el runbook.
+      # Tampoco `MCP_CLIENTES_ENABLED`: sin ella, `/equipo/mcp` no existe. Encenderla
+      # (aquí y en `tenderflow-api`, que además necesita `MCP_PUBLIC_URL`) exige
+      # aprobar docs/rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md.
 
   # ── Observabilidad (ADR-019) ────────────────────────────────────────────
   # El código expone /metrics desde siempre, pero hasta ahora nadie lo

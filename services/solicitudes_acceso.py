@@ -18,11 +18,12 @@ panel de administración la lista y la mueve de estado
   confianza justo con quien acaba de dar su dirección.
 
 **Lo que este módulo NO hace: conceder el acceso.** Conceder es escribir una
-concesión en ``access_grants`` (RFC 242), y eso lo hace la ruta de
-administración con ``db/access_grants.py``; ``OAUTH_ALLOWED_EMAILS``/
+concesión en ``access_grants`` (RFC 242), y eso lo hacen con
+``db/access_grants.py`` la ruta de administración y la regla del correo
+corporativo (``services/concesion_automatica.py``); ``OAUTH_ALLOWED_EMAILS``/
 ``OAUTH_ALLOWED_DOMAINS`` (``shared/auth_core.py``) quedan como arranque
 estático. Aquí solo se escribe el correo, y por eso **no se envía solo** al
-cambiar de estado: la ruta lo manda después de persistir la concesión o, si el
+cambiar de estado: quien concede lo manda después de persistir la concesión o, si el
 operador pide avisar sin conceder (``EstadoBody.notificar``), solo cuando esa
 dirección ya pasa la allowlist. Enviado sin esa comprobación, la persona
 recibiría un "ya puedes entrar" y se encontraría ``email_not_allowed``.
@@ -157,7 +158,12 @@ def notificar_acceso_concedido(*, email: str, empresa: str | None = None) -> boo
     enlace = url_de_login()
     texto, cuerpo_html = _cuerpo_acceso(empresa, enlace, email)
     enviado = enviar_email_transaccional(
-        to_addr=email, subject=_ASUNTO_ACCESO, texto=texto, html=cuerpo_html
+        to_addr=email,
+        subject=_ASUNTO_ACCESO,
+        texto=texto,
+        html=cuerpo_html,
+        # Lo acaba de pedir: una queja anterior no lo corta, un buzón que no existe sí.
+        supresion="rebote",
     )
     # El email es un dato personal: se registra si salió y a qué dominio, nunca
     # la dirección completa. Basta para diagnosticar un buzón corporativo que
@@ -190,9 +196,16 @@ def _dentro_de_la_ventana_de_aviso() -> bool:
 
 
 def avisar_operador_de_solicitud(
-    *, solicitud_id: int, empresa: str | None, origen: str | None, pendientes: int
+    *,
+    solicitud_id: int,
+    empresa: str | None,
+    origen: str | None,
+    pendientes: int,
+    motivo: str | None = None,
 ) -> bool:
     """Avisa por email de que hay una solicitud esperando.
+
+    ``motivo`` dice por qué no se concedió sola; ``None`` si la regla no la miró.
 
     Segundo canal junto al webhook que ya existía, no sustituto: el webhook es
     mejor cuando está configurado, y esto cubre el caso —hoy el probable— de que
@@ -230,6 +243,7 @@ def avisar_operador_de_solicitud(
             solicitud_id=solicitud_id,
             empresa=empresa or "—",
             origen=origen or "—",
+            motivo=motivo or "la concesión automática no la revisó",
         )
         return True
     except Exception:

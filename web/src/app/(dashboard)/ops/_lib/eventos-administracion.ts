@@ -1,7 +1,7 @@
 /**
  * Nombres en castellano de lo que registra `GET /admin/auditoria`: las familias
- * `user`, `acceso`, `configuracion` y `operacion` de `shared/audit_events.py`,
- * más las claves revocadas desde esta pantalla. Un tipo sin nombre aquí se
+ * `user`, `acceso`, `email`, `configuracion` y `operacion` de
+ * `shared/audit_events.py`, más las claves revocadas desde esta pantalla. Un tipo sin nombre aquí se
  * enseña tal cual, igual que en el rastro del equipo.
  */
 const ETIQUETAS: Record<string, string> = {
@@ -12,6 +12,8 @@ const ETIQUETAS: Record<string, string> = {
   "solicitud_acceso.estado": "Atendió una solicitud de acceso",
   "access_grant.granted": "Concedió acceso",
   "access_grant.revoked": "Retiró un acceso",
+  "email.suppressed": "Suspendió el correo a una dirección",
+  "email.suppression_lifted": "Volvió a permitir el correo a una dirección",
   "api_key.revoked": "Revocó una clave de API",
   "feature_flag.set": "Cambió un feature flag",
   "tecnologias_keyword.added": "Añadió una palabra al diccionario",
@@ -20,8 +22,11 @@ const ETIQUETAS: Record<string, string> = {
   "empresa.review_resolved": "Decidió sobre una empresa",
   "dedupe.review_resolved": "Decidió sobre un duplicado",
   "organo.review_resolved": "Decidió sobre un órgano",
+  "reporte_dato.review_resolved": "Cerró un aviso de dato erróneo",
+  "model.activated": "Cambió la versión de un modelo",
   "dlq.requeued": "Reencoló un error de la ingesta",
   "dlq.discarded": "Descartó un error de la ingesta",
+  "audit_chain.acknowledged": "Dio por revisada una rotura de la auditoría",
 };
 
 export function etiquetaAccion(eventType: string): string {
