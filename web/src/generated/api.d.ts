@@ -10664,7 +10664,10 @@ export interface components {
          * @description Alta de un seguimiento.
          */
         FollowBody: {
-            /** Hasta */
+            /**
+             * Hasta
+             * @description Fecha ISO 8601 en que caduca el descarte; sin zona horaria, UTC.
+             */
             hasta?: string | null;
             /**
              * Kind
