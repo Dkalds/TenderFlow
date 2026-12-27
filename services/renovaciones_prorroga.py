@@ -66,7 +66,7 @@ _INCLUIDA_ANTES_RE = re.compile(
 _NUMERO_DE_PRORROGAS_RE = re.compile(
     r"\b(\d{1,2})\s+(?:(?:posibles?|eventual(?:es)?|unica|sucesivas|nuevas|adicional(?:es)?)\s+)?"
     r"(?:prorrogas?|periodos|veces)\b"
-    r"|\bprorrogas?\s*:?\s*(\d{1,2})(?=\s*(?:,|x\s|anual|de\s+\d))"
+    r"|\bprorrogas?\s*:?\s*(\d{1,2})(?=\s*(?:,|x\s|anual(?:es)?\b|de\s+\d))"
 )
 _ANUAL_RE = re.compile(r"\banual(?:es|mente)?\b|\bano a ano\b")
 
@@ -75,7 +75,10 @@ _AVISO_ANTES_RE = re.compile(
     r"avis|antelaci|anticipaci|notific|comunic|denuncia|ultimos|minim|garantia|[<>]"
 )
 _AVISO_DETRAS_RE = re.compile(r"\s*(?:de )?(?:antelaci|anticipaci|preaviso|aviso|antes|inicial)")
-_TOTAL_ANTES_RE = re.compile(r"\btotal|excede|exceda|super|infer|completa|completo|alcanz")
+# Salvo «prórroga por un total de 24 meses», que sí lo es.
+_TOTAL_ANTES_RE = re.compile(
+    r"(?<!^ por 1 )\btotal|excede|exceda|super|infer|completa|completo|alcanz"
+)
 _PLAZO_ANTES_RE = re.compile(r"(?<!\bde )\bduracion\b|\b(?:plazo|vigencia)\b")
 _TOTAL_DETRAS_RE = re.compile(
     r"\s*(?:de |en |como )?(?:maxim\w+ )?(?:duracion )?total"
@@ -194,7 +197,11 @@ def _meses_en_frase(frase: str) -> int | None:
         cada_una = {12} if _ANUAL_RE.search(frase) else set(adicionales)
     if numeros and cada_una:
         if len(cada_una) > 1 and max(numeros) > 1:
-            return None
+            # «2 prórrogas de 12 meses (24 meses)»: la segunda duración es el total.
+            total = max(cada_una)
+            if max(numeros) * min(cada_una) != total or re.search(r"\bo (?:de )?\d", frase):
+                return None
+            return min([total, *topes])
         return min([max(numeros) * max(cada_una), *topes])
     if adicionales:
         return max(adicionales)

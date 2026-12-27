@@ -380,8 +380,8 @@ def contrato_de_fuente(fila: FuenteGanadaRow) -> ContratoDeFuente:
       **origen**, que pasa a ``prorroga``: lo que el usuario tiene delante ya
       no es lo que se publicó al adjudicar.
     - **Importe**: el que el equipo anotó al cerrar la oportunidad; si no lo
-      anotó y la oportunidad es del expediente completo, la suma adjudicada.
-      Con lote, la suma del expediente mezclaría lotes que no se ganaron.
+      anotó y la oportunidad es del expediente completo, el de su única
+      adjudicación. Con varias queda vacío: sumarlas mezclaría lotes ajenos.
     """
     inicio = a_fecha(fila.get("fecha_inicio")) or a_fecha(fila.get("fecha_adjudicacion"))
     fin, origen = fin_efectivo(

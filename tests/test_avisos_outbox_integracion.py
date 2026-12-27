@@ -437,6 +437,34 @@ def test_un_empate_partido_entre_paginas_no_pierde_publicaciones(cuenta, monkeyp
     assert cursor["last_seen_updated"] >= (ahora - avisos_outbox.MARGEN_COMMIT_CUENTAS).isoformat()
 
 
+def test_una_pasada_cortada_a_mitad_no_repite_lo_ya_emitido(cuenta, monkeypatch):
+    ahora = datetime.now(UTC)
+    set_cursor(
+        avisos_outbox.CURSOR_CUENTAS, last_seen_updated=(ahora - timedelta(days=5)).isoformat()
+    )
+    for i in range(3):
+        _lic(
+            f"G1-CORTE-{i}",
+            organo="Ayuntamiento de Pruebas",
+            primera_extraccion=(ahora - timedelta(days=1)).isoformat(),
+        )
+    emitir = avisos_outbox.append_domain_event
+
+    def cortada(tipo, agregado, *resto, **campos):
+        if agregado == "G1-CORTE-2":
+            raise RuntimeError("corte")
+        return emitir(tipo, agregado, *resto, **campos)
+
+    monkeypatch.setattr(avisos_outbox, "append_domain_event", cortada)
+    with pytest.raises(RuntimeError):
+        avisos_outbox.emitir_avisos_de_cuentas()
+    monkeypatch.setattr(avisos_outbox, "append_domain_event", emitir)
+
+    assert avisos_outbox.emitir_avisos_de_cuentas() == 1
+    avisadas = [e["payload"]["id_externo"] for e in _eventos("cuenta.publicacion_nueva")]
+    assert sorted(avisadas) == [f"G1-CORTE-{i}" for i in range(3)]
+
+
 def test_los_vencimientos_que_no_caben_en_una_pagina_tambien_avisan(cuenta, monkeypatch):
     """La consulta no excluye lo ya avisado: sin paginar, los últimos no salían nunca."""
     monkeypatch.setattr(avisos_outbox, "LOTE_VENCIMIENTOS", 2)

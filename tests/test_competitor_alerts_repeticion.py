@@ -130,7 +130,7 @@ def test_cada_vencimiento_se_avisa_una_vez_al_entrar_en_la_ventana(db, buzon: _B
 
 @pytest.mark.parametrize(
     ("frequency", "aun_no", "ya_toca"),
-    [("daily", {"hours": 5}, {"hours": 25}), ("weekly", {"days": 3}, {"days": 8})],
+    [("daily", {"hours": 5}, {"hours": 23, "minutes": 58}), ("weekly", {"days": 3}, {"days": 8})],
 )
 def test_respeta_la_frecuencia_elegida(
     db, buzon: _Buzon, frequency: str, aun_no: dict[str, float], ya_toca: dict[str, float]

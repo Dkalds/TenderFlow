@@ -222,7 +222,10 @@ def insert_user_notification(
     clave, conflicto = _identidad_de_escritura(user_key, user_id, "licitacion_id, type")
     with connect() as c:
         cur = c.execute(
-            _sql_insert_notificacion(conflicto),
+            "INSERT INTO user_notifications "
+            "(user_key, user_id, created_at, type, title, body, licitacion_id, rule_id, "
+            " organization_id) "
+            f"VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) {conflicto} DO NOTHING",
             (
                 clave,
                 user_id,
@@ -236,15 +239,6 @@ def insert_user_notification(
             ),
         )
         return bool(cur.rowcount > 0)
-
-
-def _sql_insert_notificacion(conflicto: str) -> str:
-    return (
-        "INSERT INTO user_notifications "
-        "(user_key, user_id, created_at, type, title, body, licitacion_id, rule_id, "
-        " organization_id) "
-        f"VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) {conflicto} DO NOTHING"
-    )
 
 
 def insert_user_notifications(
@@ -261,37 +255,38 @@ def insert_user_notifications(
     """Varias alertas del mismo destinatario en una sola conexión; idempotente.
 
     Lo mismo que :func:`insert_user_notification` para cada ``(licitacion_id,
-    body)`` de ``filas``, pero sin abrir una conexión por fila: una regla
-    escribe cientos de alertas de una vez. Todo va
-    en una transacción, así que un fallo no deja la mitad escrita; las que
-    falten las vuelve a encontrar la siguiente pasada. Devuelve cuántas insertó.
+    body)`` de ``filas``, pero en una sola sentencia: una regla escribe cientos
+    de alertas de una vez y un viaje a la base por fila agotaría la pasada. Un
+    fallo no deja la mitad escrita; las que falten las vuelve a encontrar la
+    siguiente pasada. Devuelve cuántas insertó.
     """
     if user_id is None and not user_key:
         raise ValueError("insert_user_notifications: hace falta user_id o user_key")
     if not filas:
         return 0
     clave, conflicto = _identidad_de_escritura(user_key, user_id, "licitacion_id, type")
-    sql = _sql_insert_notificacion(conflicto)
-    momento = created_at or now_utc_iso()
-    insertadas = 0
     with connect() as c:
-        for licitacion_id, body in filas:
-            cur = c.execute(
-                sql,
-                (
-                    clave,
-                    user_id,
-                    momento,
-                    type_,
-                    title,
-                    body,
-                    licitacion_id,
-                    rule_id,
-                    organization_id,
-                ),
-            )
-            insertadas += int(cur.rowcount > 0)
-    return insertadas
+        cur = c.execute(
+            "INSERT INTO user_notifications "
+            "(user_key, user_id, created_at, type, title, body, licitacion_id, rule_id, "
+            " organization_id) "
+            "SELECT %s::text, %s::integer, %s::text, %s::text, %s::text, f.body, "
+            "       f.licitacion_id, %s::integer, %s::integer "
+            "FROM unnest(%s::text[], %s::text[]) AS f(licitacion_id, body) "
+            f"{conflicto} DO NOTHING",
+            (
+                clave,
+                user_id,
+                created_at or now_utc_iso(),
+                type_,
+                title,
+                rule_id,
+                organization_id,
+                [licitacion_id for licitacion_id, _ in filas],
+                [body for _, body in filas],
+            ),
+        )
+        return int(cur.rowcount)
 
 
 #: Filtro de lectura de «Ver todas» en la campana. Cerrado: el predicado SQL de

@@ -582,6 +582,19 @@ def test_si_el_proceso_muere_a_mitad_los_ya_enviados_no_se_repiten(tmp_db):
     assert envio.call_args.kwargs["to_addr"] == "b@x.com"
 
 
+def test_a_una_direccion_suprimida_no_se_le_reintenta_el_resumen(tmp_db):
+    from db.email_supresion import registrar_incidencia
+    from scheduler.watchlist_alerts import send_pending_digests
+
+    registrar_incidencia(proveedor="smtp", tipo="rebote", emails=["s@x.com"])
+    _encolar("s@x.com", frequency="daily", matched_at="2024-01-01")
+
+    with patch("scheduler.watchlist_alerts.enviar_email_transaccional") as envio:
+        assert send_pending_digests("daily") == 0
+        assert send_pending_digests("immediate") == 0
+    envio.assert_not_called()
+
+
 def test_un_resumen_que_no_sale_se_da_por_perdido_a_los_tres_dias(tmp_db):
     """Un buzón imposible, o un entorno sin correo, no acumula filas para siempre."""
     from datetime import UTC, datetime, timedelta

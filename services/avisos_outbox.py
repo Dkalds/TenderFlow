@@ -386,11 +386,21 @@ def emitir_avisos_de_cuentas(ahora: datetime | None = None) -> int:
             ),
         )
         filas = [*filas, *pagina]
+    # El cursor solo avanza al final: una pasada cortada a mitad vuelve a leer
+    # lo que ya emitió, y el webhook lo recibiría dos veces.
+    previos = eventos_de_agregados(
+        "cuenta.publicacion_nueva", "licitacion", [str(fila["id_externo"]) for fila in filas]
+    )
     miembros: dict[int, list[dict[str, int]]] = {}
     emitidos = 0
     for fila in filas:
         organization_id = int(fila["organization_id"])
         id_externo = str(fila["id_externo"])
+        if any(
+            (previo.get("payload") or {}).get("organization_id") == organization_id
+            for previo in previos.get(id_externo, [])
+        ):
+            continue
         organo = str(fila.get("organo_nombre") or "")
         # El titular nombra al cliente, no al órgano: en una cuenta de varios
         # órganos (v145) «Área de Gobierno de Economía… del Ayuntamiento de

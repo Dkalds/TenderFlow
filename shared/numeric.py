@@ -11,8 +11,8 @@ Consumidores: ``db.upsert`` (historial de licitaciones), y
 ``services.contract_events`` y ``services.avisos`` (leen ese historial).
 
 También viven aquí :func:`importes_en_texto`, el único lector de importes
-escritos en prosa española, y :func:`formatear_euros`, el único que los escribe.
-Los dos tenían antes copias que ya divergían.
+escritos en prosa española, y :func:`formatear_euros`, el formato común para
+escribirlos. Los dos tenían antes copias que ya divergían.
 """
 
 from __future__ import annotations

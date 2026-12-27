@@ -105,6 +105,8 @@ def _recien_en_ventana(
     Son los que han cruzado los 90 días desde entonces y los de una adjudicación
     recién vista, que pudo entrar en la base con el plazo ya corriendo.
     """
+    # shortcut: un contrato conocido cuya fecha de fin aparece o se adelanta ya
+    # dentro de los 90 días no avisa, guardar lo avisado por contrato si se echa en falta.
     ultimo = instante_utc(ultimo_aviso)
     if ultimo is None:
         return vencimientos

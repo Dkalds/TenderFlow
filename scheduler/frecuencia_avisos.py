@@ -10,8 +10,10 @@ from datetime import datetime, timedelta
 
 from shared.dates import instante_utc
 
-# Intervalo mínimo entre avisos (``immediate`` no espera).
-_INTERVALO = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
+# Intervalo mínimo entre avisos (``immediate`` no espera). Dos horas menos que el
+# periodo, que son menos que el hueco de 4 h entre pasadas: si la de hoy llega unos
+# minutos antes que la de ayer, el aviso no se va a la siguiente.
+_INTERVALO = {"daily": timedelta(hours=22), "weekly": timedelta(days=6, hours=22)}
 
 
 def toca_avisar(ultimo_aviso: object, frecuencia: object, ahora: datetime) -> bool:

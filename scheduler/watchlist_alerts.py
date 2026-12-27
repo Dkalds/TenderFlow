@@ -20,6 +20,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from db.email_supresion import esta_suprimida
 from db.events import append_domain_event
 from db.watchlist import list_entries_por_clave, matches_licitacion, update_last_notified
 from observability import AlertLevel, get_logger, notify
@@ -388,6 +389,10 @@ def send_pending_digests(frequency: str = "daily") -> int:
     emails_sent = 0
     fallidos = 0
     for recipient in sorted(ids_de):
+        if esta_suprimida(recipient):
+            # No le saldrá nunca: se salta en vez de reintentarse tres días.
+            mark_digests_sent(ids_de[recipient])
+            continue
         dominio = recipient.rpartition("@")[2] or "desconocido"
         try:
             enviado = enviar_a(recipient)

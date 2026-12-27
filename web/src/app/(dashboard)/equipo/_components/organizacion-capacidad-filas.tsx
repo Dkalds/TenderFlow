@@ -60,6 +60,9 @@ export function Seccion<T>({
   editable: boolean;
   render: (fila: T, actualizar: (cambio: Partial<T>) => void) => React.ReactNode;
 }) {
+  // Entra en la `key`: al quitar una fila, la siguiente no hereda el texto que
+  // `InputImporte` guarda en su estado.
+  const [borradas, setBorradas] = React.useState(0);
   return (
     <section className="space-y-2">
       <div>
@@ -70,7 +73,7 @@ export function Seccion<T>({
       </div>
       {filas.length === 0 && <p className="text-tf-meta text-muted-foreground">Sin datos declarados.</p>}
       {filas.map((fila, indice) => (
-        <div key={indice} className="flex flex-wrap items-end gap-2">
+        <div key={`${borradas}-${indice}`} className="flex flex-wrap items-end gap-2">
           {render(fila, (cambio) =>
             onChange(filas.map((actual, i) => (i === indice ? { ...actual, ...cambio } : actual))),
           )}
@@ -80,7 +83,10 @@ export function Seccion<T>({
               size="icon"
               variant="ghost"
               aria-label={`Quitar fila ${indice + 1} de ${titulo}`}
-              onClick={() => onChange(filas.filter((_, i) => i !== indice))}
+              onClick={() => {
+                setBorradas(borradas + 1);
+                onChange(filas.filter((_, i) => i !== indice));
+              }}
             >
               <Trash2 aria-hidden="true" />
             </Button>

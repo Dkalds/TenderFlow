@@ -452,6 +452,7 @@ def test_publicacion_nueva_de_una_cuenta_avisa_a_los_miembros_de_cada_organizaci
 ) -> None:
     repo = _CuentasRepo([_publicacion(1, "A"), _publicacion(1, "B"), _publicacion(2, "A")])
     monkeypatch.setattr(avisos_outbox, "_cuentas", repo)
+    monkeypatch.setattr(avisos_outbox, "eventos_de_agregados", lambda *_a: {})
     _cursores(
         monkeypatch,
         {avisos_outbox.CURSOR_CUENTAS: {"last_seen_updated": "2026-09-18T00:00:00+00:00"}},

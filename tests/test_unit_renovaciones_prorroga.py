@@ -75,6 +75,10 @@ def test_no_confunde_la_duracion_del_contrato_con_la_de_la_prorroga(
         ("Posibilidad de dos prórrogas de 12 meses cada una (máximo 24 meses adicionales)", 24),
         ("dos (2) prórrogas de dos (2) años la primera y un (1) año la segunda", 36),
         ("Prórroga hasta dos años más (dos prórrogas anuales)", 24),
+        ("Prórrogas: 2 anualidades", 24),
+        ("Dos prórrogas de 1 año (2 años)", 24),
+        ("Prórroga de 24 meses en dos periodos de 12 meses", 24),
+        ("Prórroga por un total de 2 años", 24),
     ],
 )
 def test_multiplica_por_el_numero_de_prorrogas(texto: str, meses: int) -> None:
