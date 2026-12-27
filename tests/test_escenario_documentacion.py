@@ -10,15 +10,17 @@ corre a mano, en ese orden, como lo haría la pasada.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
+from shared.dates import hoy_peninsular
 from tests.escenarios import abrir_sesion
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
-HOY = datetime.now(UTC).date()
+# El «hoy» de la aplicación: con el de UTC fallaba en la última hora del día.
+HOY = hoy_peninsular()
 
 
 def _dentro_de(dias: int) -> str:

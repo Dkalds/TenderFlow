@@ -351,6 +351,9 @@ def test_percentiles_solo_cuentan_las_oportunidades_vivas(tmp_db) -> None:
         _insert_licitacion(c, "CERRADA", importe=99_000_000.0, estado="ADJ", fecha_limite=_VIVA)
         _insert_licitacion(c, "VENCIDA", importe=99_000_000.0, fecha_limite="2020-01-01T00:00:00Z")
         _insert_licitacion(c, "SIN-PLAZO", importe=99_000_000.0, fecha_limite=None)
+        # Un 0 es «no informado»: diez bajarían el P10 a 0.
+        for i in range(10):
+            _insert_licitacion(c, f"CERO-{i}", importe=0.0, fecha_limite=_VIVA)
 
     p10, p90, n = AggregateRepository().importe_percentiles_universo(hoy_iso="2026-08-12")
 
@@ -368,8 +371,9 @@ def test_percentiles_caen_al_global_si_el_universo_es_minusculo(tmp_db) -> None:
         _insert_licitacion(c, "UNA", importe=5_000.0, fecha_limite=_VIVA)
         for i in range(10):
             _insert_licitacion(c, f"HIST-{i}", importe=1_000.0 * (i + 1), fecha_limite=None)
+            _insert_licitacion(c, f"CERO-{i}", importe=0.0, fecha_limite=None)
 
     pct = _load_importe_percentiles_raw()
 
     assert pct.fuente == "global"
-    assert pct.p90 > pct.p10
+    assert pct.p90 > pct.p10 >= 1_000.0
