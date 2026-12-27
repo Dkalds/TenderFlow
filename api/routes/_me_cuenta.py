@@ -22,6 +22,7 @@ from db.users import get_user_by_id, set_display_name
 from observability.logging import get_logger
 from services.access_grants import acceso_oauth_permitido
 from shared.audit_events import AUTH_MCP_CLIENT_REVOKED, ORG_MCP_CLIENT_DISCONNECTED
+from shared.dto.primitivas import SafeStr
 from shared.identity import Principal, actor_del_principal
 
 log = get_logger(__name__)
@@ -42,7 +43,7 @@ class MyAccountOut(BaseModel):
 class MyAccountUpdate(BaseModel):
     """Lo editable de la cuenta. El correo no: es con lo que se entra."""
 
-    display_name: str = Field(max_length=100)
+    display_name: SafeStr = Field(max_length=100)
 
     @field_validator("display_name")
     @classmethod

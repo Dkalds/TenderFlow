@@ -71,6 +71,9 @@ __all__ = [
 EstadoPregunta = Literal["borrador", "enviada", "respondida", "descartada"]
 
 _MAX_TEXTO = 4_000
+#: Postgres no admite el NUL. Patrón y no ``SafeStr`` por lo mismo que en
+#: ``shared/dto/obligaciones.py``: con él un texto en blanco pasaría ``min_length``.
+_SIN_NUL = r"^[^\x00]*$"
 
 
 class CambiosPregunta(BaseModel):
@@ -78,12 +81,12 @@ class CambiosPregunta(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    texto: str | None = Field(default=None, min_length=1, max_length=_MAX_TEXTO)
+    texto: str | None = Field(default=None, min_length=1, max_length=_MAX_TEXTO, pattern=_SIN_NUL)
     estado: EstadoPregunta | None = None
     #: Qué día se envió, según quien la envió.
     enviada_el: date | None = None
     #: La contestación del órgano. Vacía, la borra.
-    respuesta: str | None = Field(default=None, max_length=_MAX_TEXTO)
+    respuesta: str | None = Field(default=None, max_length=_MAX_TEXTO, pattern=_SIN_NUL)
     respondida_el: date | None = None
     #: Documento del expediente donde el órgano contestó; lo elige la persona.
     documento_id: int | None = Field(default=None, ge=1)
@@ -94,8 +97,8 @@ class PreguntaOrganoCrear(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    texto: str | None = Field(default=None, min_length=1, max_length=_MAX_TEXTO)
-    propuesta: str | None = Field(default=None, max_length=80)
+    texto: str | None = Field(default=None, min_length=1, max_length=_MAX_TEXTO, pattern=_SIN_NUL)
+    propuesta: str | None = Field(default=None, max_length=80, pattern=_SIN_NUL)
     descartar: bool = False
 
 
