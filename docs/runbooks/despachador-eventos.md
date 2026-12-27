@@ -47,7 +47,10 @@ minutos (`SCHEDULER_EVENT_DISPATCH_INTERVAL_MINUTES`).
    **fija el cursor en el máximo actual y no emite nada**.
 3. `caducar_viejos` — lo pendiente con más de `EVENT_DISPATCH_MAX_AGE_HOURS`
    sale de la cola sin entregarse.
-4. `dispatch_pending` — hasta 200 eventos por pasada.
+4. `dispatch_pending` — en lotes de 200, hasta vaciar la cola o gastar cinco
+   minutos (`PRESUPUESTO_PASADA_S`); lo que no entre queda para la pasada
+   siguiente y se ve como `quedan=true` en `event_dispatch_done`. Un evento que
+   falla se intenta una vez por pasada. La pasada a demanda hace un solo lote.
 
 El paso va **después** de `watchlist_notify` (que escribe los eventos de reglas
 y de competidores, F3.4) y **antes** de `digests`, así que lo que el

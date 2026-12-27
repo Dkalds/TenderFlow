@@ -412,6 +412,47 @@ def test_vencimiento_a_seis_meses_de_una_cuenta_una_sola_vez(cuenta):
     assert evento["payload"]["fecha_fin"] == fin
 
 
+def test_un_empate_partido_entre_paginas_no_pierde_publicaciones(cuenta, monkeypatch):
+    """Las filas de un mismo chunk de la ingesta comparten ``primera_extraccion``.
+
+    Con un cursor ``>`` estricto sobre esa fecha, la página llena en medio del
+    empate dejaba el resto detrás del cursor y no avisaba nunca.
+    """
+    monkeypatch.setattr(avisos_outbox, "LOTE_PUBLICACIONES", 2)
+    ahora = datetime.now(UTC)
+    ayer = (ahora - timedelta(days=1)).isoformat()
+    set_cursor(
+        avisos_outbox.CURSOR_CUENTAS, last_seen_updated=(ahora - timedelta(days=5)).isoformat()
+    )
+    for i in range(5):
+        _lic(f"G1-EMP-{i}", organo="Ayuntamiento de Pruebas", primera_extraccion=ayer)
+
+    assert avisos_outbox.emitir_avisos_de_cuentas(ahora) == 5
+    assert avisos_outbox.emitir_avisos_de_cuentas() == 0
+
+    avisadas = [e["payload"]["id_externo"] for e in _eventos("cuenta.publicacion_nueva")]
+    assert sorted(avisadas) == [f"G1-EMP-{i}" for i in range(5)]
+    cursor = get_cursor(avisos_outbox.CURSOR_CUENTAS)
+    assert cursor is not None
+    assert cursor["last_seen_updated"] >= (ahora - avisos_outbox.MARGEN_COMMIT_CUENTAS).isoformat()
+
+
+def test_los_vencimientos_que_no_caben_en_una_pagina_tambien_avisan(cuenta, monkeypatch):
+    """La consulta no excluye lo ya avisado: sin paginar, los últimos no salían nunca."""
+    monkeypatch.setattr(avisos_outbox, "LOTE_VENCIMIENTOS", 2)
+    fin = (date.today() + timedelta(days=180)).isoformat()
+    for i in range(5):
+        _lic(f"G1-VEN-{i}", organo="Ayuntamiento de Pruebas", fecha_fin=fin)
+    with connect() as c:
+        c.execute(
+            "INSERT INTO adjudicaciones (licitacion_id, nombre, fecha_extraccion) "
+            "SELECT id_externo, 'Incumbente SA', '2026-09-01' FROM licitaciones"
+        )
+
+    assert avisos_outbox.emitir_vencimientos_de_cuentas() == 5
+    assert avisos_outbox.emitir_vencimientos_de_cuentas() == 0
+
+
 def test_una_cuenta_de_varios_organos_avisa_de_todos_y_nombra_al_cliente(tmp_db):
     """v145: el aviso sale por cualquier órgano de la cuenta, una vez.
 

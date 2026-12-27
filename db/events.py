@@ -376,8 +376,11 @@ def get_events_by_type(
 # ── Outbox: cola pendiente, reclamo por canal y métrica ──────────────────────
 
 
-def pending_events(limit: int = 200) -> list[EventoPendiente]:
+def pending_events(limit: int = 200, *, tras_id: int = 0) -> list[EventoPendiente]:
     """Eventos aún sin despachar, del más antiguo al más nuevo.
+
+    ``tras_id`` pide el lote siguiente al que acabó en ese id: los que fallaron
+    siguen pendientes y sin él volverían a ocupar el lote.
 
     El orden es por ``id`` y no por ``created_at``: ``created_at`` es TEXT ISO
     y dos eventos escritos en el mismo milisegundo empatarían, mientras que la
@@ -388,8 +391,8 @@ def pending_events(limit: int = 200) -> list[EventoPendiente]:
         cur = c.execute(
             "SELECT id, event_type, aggregate_id, aggregate_type, payload_json, "
             "       actor_id, created_at, organization_id "
-            "FROM domain_events WHERE dispatched_at IS NULL ORDER BY id LIMIT %s",
-            (limit,),
+            "FROM domain_events WHERE dispatched_at IS NULL AND id > %s ORDER BY id LIMIT %s",
+            (tras_id, limit),
         )
         cols = [d[0] for d in cur.description]
         rows = cur.fetchall()

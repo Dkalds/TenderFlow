@@ -32,6 +32,7 @@ worker de S5 puede invocarlo a demanda con el mismo ``run()``.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -60,11 +61,16 @@ from shared.types import JsonDict
 
 log = get_logger(__name__)
 
-#: Cuántos eventos procesa una pasada. La cola en régimen permanente son
-#: decenas de filas; el techo protege del backfill (una re-ingesta grande puede
-#: dejar miles de ``licitacion.cambiada`` de golpe) para que una pasada no se
-#: coma la ventana del cierre entero.
+#: Cuántos eventos lee :func:`dispatch_pending` de una vez. La pasada a demanda
+#: hace un lote; la del cierre (:func:`run`) encadena los que hagan falta.
 LOTE_POR_PASADA = 200
+
+#: Cuánto encadena lotes una pasada del cierre. La cola en régimen permanente
+#: son decenas de filas; el techo protege del backfill (una re-ingesta grande
+#: puede dejar miles de ``licitacion.cambiada`` de golpe) para que una pasada no
+#: se coma la ventana del cierre entero. Va por tiempo y no por número: con un
+#: solo lote cada 4 h, una cola grande caducaba (48 h) sin haberse entregado.
+PRESUPUESTO_PASADA_S = 300
 
 
 @dataclass(frozen=True)
@@ -91,6 +97,10 @@ class ResultadoDespacho:
     #: Pendientes más viejos que ``EVENT_DISPATCH_MAX_AGE_HOURS``: se dieron
     #: por despachados sin entregarse (ver :func:`caducar_viejos`).
     caducados: int = 0
+    #: Dónde acabó el último lote y si vino lleno: es lo que necesita
+    #: ``dispatch_pending(continuar=…)`` para pedir el siguiente.
+    ultimo_id: int = 0
+    quedan: bool = False
 
 
 # ── Resolución de destinatarios ──────────────────────────────────────────────
@@ -1098,21 +1108,33 @@ def caducar_viejos(max_age_hours: int | None = None) -> int:
 
 
 def dispatch_pending(
-    limit: int = LOTE_POR_PASADA, *, max_age_hours: int | None = None
+    limit: int = LOTE_POR_PASADA,
+    *,
+    max_age_hours: int | None = None,
+    continuar: ResultadoDespacho | None = None,
 ) -> ResultadoDespacho:
-    """Reparte los eventos pendientes. Devuelve el desglose de la pasada.
+    """Reparte un lote de eventos pendientes. Devuelve el desglose de la pasada.
 
     Antes de repartir caduca lo que supera la antigüedad máxima
     (:func:`caducar_viejos`): así el lote de la pasada nunca se gasta en
     eventos que no se van a entregar.
+
+    Con ``continuar`` reparte el lote que sigue al que dejó ese resultado, y
+    suma en él. Los que fallaron quedan atrás: no se reintentan hasta la pasada
+    siguiente, así que ni la alargan sin fin ni tapan a los de detrás.
     """
-    resultado = ResultadoDespacho()
-    resultado.caducados = caducar_viejos(max_age_hours)
+    if continuar is None:
+        resultado = ResultadoDespacho()
+        resultado.caducados = caducar_viejos(max_age_hours)
+    else:
+        resultado = continuar
     cache = _CachePasada()
     token = _CACHE_PASADA.set(cache)
     try:
-        for evento in pending_events(limit):
-            event_id = int(evento["id"])
+        lote = pending_events(limit, tras_id=resultado.ultimo_id)
+        resultado.quedan = len(lote) >= limit
+        for evento in lote:
+            event_id = resultado.ultimo_id = int(evento["id"])
             spec = CATALOGO.get(str(evento.get("event_type") or ""))
             if spec is None:
                 # Eventos de log (``cache.invalidated``, la señal de tecnología, lo
@@ -1188,7 +1210,10 @@ def run() -> int:
     # así que se derivan aquí, con cursor, igual que las tareas que vencen.
     # `emitir_avisos` aísla cada productor: uno roto no para a los demás.
     emitir_avisos()
+    limite = time.monotonic() + PRESUPUESTO_PASADA_S
     resultado = dispatch_pending()
+    while resultado.quedan and time.monotonic() < limite:
+        dispatch_pending(continuar=resultado)
     if resultado.procesados or resultado.fallidos or resultado.ignorados or resultado.caducados:
         log.info(
             "event_dispatch_done",
@@ -1200,5 +1225,6 @@ def run() -> int:
             correos=resultado.correos,
             webhooks=resultado.webhooks,
             fallidos=resultado.fallidos,
+            quedan=resultado.quedan,
         )
     return resultado.procesados

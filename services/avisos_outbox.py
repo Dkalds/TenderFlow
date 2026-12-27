@@ -33,7 +33,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from db.database import get_cursor, set_cursor
-from db.events import append_domain_event, get_events, seguidores_de_licitaciones
+from db.events import (
+    append_domain_event,
+    eventos_de_agregados,
+    get_events,
+    seguidores_de_licitaciones,
+)
 from db.repositories.cuentas import CuentasRepository
 from db.repositories.novedades import AvisosSeguidosRepository, ResolucionSeguida
 from observability.logging import get_logger
@@ -79,7 +84,11 @@ MARGEN_COMMIT_CUENTAS = timedelta(minutes=10)
 #: hasta la última fila leída y el resto sale en la pasada siguiente.
 LOTE_DOCUMENTOS = 500
 LOTE_RECURSOS = 200
+#: Los dos de cuentas son el tamaño de página, no un techo: la pasada las lee
+#: todas. El cursor de publicaciones es una fecha con empates y los vencimientos
+#: no tienen cursor, así que ninguno puede guardar dónde se cortó.
 LOTE_PUBLICACIONES = 500
+LOTE_VENCIMIENTOS = 500
 
 _avisos = AvisosSeguidosRepository()
 _cuentas = CuentasRepository()
@@ -361,9 +370,22 @@ def emitir_avisos_de_cuentas(ahora: datetime | None = None) -> int:
         # (``now``) va hasta 10 min por delante de ``marca`` en el despliegue.
         return 0
 
-    filas = _cuentas.publicaciones_nuevas(
+    filas = pagina = _cuentas.publicaciones_nuevas(
         desde_iso=str(desde), hasta_iso=marca, limit=LOTE_PUBLICACIONES
     )
+    while len(pagina) >= LOTE_PUBLICACIONES:
+        ultima = pagina[-1]
+        pagina = _cuentas.publicaciones_nuevas(
+            desde_iso=str(desde),
+            hasta_iso=marca,
+            limit=LOTE_PUBLICACIONES,
+            despues=(
+                str(ultima["primera_extraccion"]),
+                str(ultima["id_externo"]),
+                int(ultima["organization_id"]),
+            ),
+        )
+        filas = [*filas, *pagina]
     miembros: dict[int, list[dict[str, int]]] = {}
     emitidos = 0
     for fila in filas:
@@ -395,8 +417,7 @@ def emitir_avisos_de_cuentas(ahora: datetime | None = None) -> int:
             organization_id=organization_id,
         )
         emitidos += 1
-    nuevo = str(filas[-1]["primera_extraccion"]) if len(filas) >= LOTE_PUBLICACIONES else marca
-    set_cursor(CURSOR_CUENTAS, last_seen_updated=nuevo)
+    set_cursor(CURSOR_CUENTAS, last_seen_updated=marca)
     return emitidos
 
 
@@ -408,8 +429,24 @@ def emitir_vencimientos_de_cuentas() -> int:
     cambia (una prórroga), el contrato vuelve a entrar en la ventana otro día y
     eso sí es otro aviso.
     """
-    filas = _cuentas.vencimientos_entrando(
-        dias_desde=DIAS_VENCIMIENTO - FRANJA_VENCIMIENTO_DIAS, dias_hasta=DIAS_VENCIMIENTO
+    desde = DIAS_VENCIMIENTO - FRANJA_VENCIMIENTO_DIAS
+    filas = pagina = _cuentas.vencimientos_entrando(
+        dias_desde=desde, dias_hasta=DIAS_VENCIMIENTO, limit=LOTE_VENCIMIENTOS
+    )
+    # La consulta no excluye lo ya avisado: con una sola página, las mismas
+    # filas la llenarían en cada pasada y las de detrás no avisarían nunca.
+    while len(pagina) >= LOTE_VENCIMIENTOS:
+        pagina = _cuentas.vencimientos_entrando(
+            dias_desde=desde,
+            dias_hasta=DIAS_VENCIMIENTO,
+            limit=LOTE_VENCIMIENTOS,
+            despues=(int(pagina[-1]["organization_id"]), str(pagina[-1]["id_externo"])),
+        )
+        filas = [*filas, *pagina]
+    previos = eventos_de_agregados(
+        "cuenta.vencimiento_proximo",
+        "cuenta",
+        [f"{int(fila['cuenta_id'])}:{fila['id_externo']}" for fila in filas],
     )
     miembros: dict[int, list[dict[str, int]]] = {}
     emitidos = 0
@@ -421,8 +458,10 @@ def emitir_vencimientos_de_cuentas() -> int:
         cuenta_id = int(fila["cuenta_id"])
         id_externo = str(fila["id_externo"])
         agregado = f"{cuenta_id}:{id_externo}"
-        previos = get_events("cuenta", agregado, event_type="cuenta.vencimiento_proximo")
-        if any((ev.get("payload") or {}).get("fecha_fin") == fecha_fin for ev in previos):
+        if any(
+            (ev.get("payload") or {}).get("fecha_fin") == fecha_fin
+            for ev in previos.get(agregado, [])
+        ):
             continue
         organo = str(fila.get("organo_nombre") or "")
         cuenta = str(fila.get("cuenta_nombre") or organo)
