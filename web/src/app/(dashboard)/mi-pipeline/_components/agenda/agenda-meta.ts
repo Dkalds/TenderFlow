@@ -217,10 +217,12 @@ export function etiquetaKind(item: PipelineAgendaItem): string {
  * Identidad de una fila. Lleva `tarea_id` (o la clave del plazo del pliego)
  * porque una oportunidad y lo suyo comparten `licitacion_id`: sin él, React
  * reutilizaba el nodo de la primera tarea para la segunda y el inspector se
- * quedaba con el detalle anterior.
+ * quedaba con el detalle anterior. Y `pursuit_id`, porque dos lotes del mismo
+ * expediente son dos oportunidades con el mismo pliego.
  */
 export function claveDe(item: PipelineAgendaItem): string {
-  return `${item.kind}:${item.licitacion_id}:${item.tarea_id ?? item.hito?.clave ?? ""}`;
+  const propio = item.tarea_id ?? item.hito?.clave ?? "";
+  return `${item.kind}:${item.licitacion_id}:${item.pursuit_id ?? ""}:${propio}`;
 }
 
 /**

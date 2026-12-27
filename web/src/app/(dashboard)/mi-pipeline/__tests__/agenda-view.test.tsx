@@ -118,6 +118,7 @@ vi.mock("@/lib/density", () => ({
 }));
 
 import AgendaView from "../_components/agenda-view";
+import { claveDe } from "../_components/agenda/agenda-meta";
 import { irA, router } from "@/test/navegacion-superficial";
 
 const { push } = router;
@@ -639,6 +640,12 @@ describe("AgendaView — plazos del pliego", () => {
     const muestras = within(fila("Muestras"));
     expect(muestras.getByText("El pliego dice «En el lugar que se indique»")).toBeInTheDocument();
     expect(muestras.getByText("sin fecha")).not.toHaveClass("text-warning");
+  });
+
+  it("dos lotes del mismo expediente comparten el plazo sin confundirse", () => {
+    // El pliego es uno: los dos hitos traen el mismo expediente y la misma clave.
+    const lotes = [hito({}), hito({}, { pursuit_id: 12, titulo: "Mantenimiento S/4 · Lote 2" })];
+    expect(new Set(lotes.map(claveDe)).size).toBe(2);
   });
 
   it("suelto en su tramo, dice de qué oportunidad es", () => {
