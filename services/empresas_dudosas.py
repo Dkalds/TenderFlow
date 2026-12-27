@@ -10,7 +10,8 @@ nombre con NIF enmascarado. Ahora decide :func:`decidir`, en este orden:
    coinciden en su posición— es la misma. Exige el nombre: cuatro cifras sueltas
    coinciden por azar.
 3. Mismo nombre, NIF que no casa y las dos son sociedades: la misma. Una sociedad
-   no se enmascara y su nombre es único en el Registro Mercantil.
+   no se enmascara y su nombre es único en el Registro Mercantil. Tiene que ser el
+   nombre de la ficha: un alias que no se le parece pudo entrar por un NIF ajeno.
 4. Mismo nombre y falta un NIF: la misma. Salvo que quien llega traiga el de una
    persona y la ficha no tenga ninguno: puede ser otra que se llama igual.
 5. Todo lo demás, separadas. Separar de más se ve y se deshace; unir a dos
@@ -160,6 +161,21 @@ def _variante(a: str, b: str) -> bool:
     return comparador.quick_ratio() >= FUZZY_THRESHOLD and comparador.ratio() >= FUZZY_THRESHOLD
 
 
+def _nombre_propio(alias: str, canonico: str | None) -> bool:
+    """El alias es el nombre de la ficha, entero o abreviado, y no uno que se coló con otro NIF.
+
+    La fuente publica a veces el NIF de otra empresa, y su nombre queda de alias en
+    una ficha ajena. El 2026-12-27, 3 de 44 uniones por el nombre salieron así.
+
+    shortcut: basta con que un nombre contenga las palabras del otro, así que una
+    filial pasa por la matriz; exigir más si aparecen uniones falsas por eso.
+    """
+    if not canonico:
+        return False
+    a, b = set(alias.split()), set(canonico.split())
+    return a <= b or b <= a or _variante(alias, canonico)
+
+
 def grupos_de_la_ficha(ficha: CandidataEmpresa, extra: Iterable[str] = ()) -> list[set[str]]:
     """Los nombres de una ficha, agrupados: más de un grupo es más de una empresa.
 
@@ -231,7 +247,11 @@ def decidir(
         return Decision(False, "nif_distinto")
     if any(nif_compatible(visto, n) for n in completos or conocidos):
         return Decision(True, "nif_compatible")
-    if _es_sociedad(nombre, [visto]) and _es_sociedad(candidata.nombre, conocidos):
+    if (
+        _es_sociedad(nombre, [visto])
+        and _es_sociedad(candidata.nombre, conocidos)
+        and _nombre_propio(alias, normalize_company(candidata.nombre))
+    ):
         return Decision(True, "misma_sociedad")
     return Decision(False, "nif_incompatible")
 
@@ -258,7 +278,8 @@ class Fichas:
     ) -> tuple[int, Decision | None] | None:
         """La ficha con la que decidir y la decisión; ``None`` si no hay ninguna.
 
-        Entre homónimas gana la que se une con mejor indicio. Si ninguna se une
+        Entre homónimas gana la que se une con mejor indicio y, a igual indicio, la
+        que se llama así y no solo lo tiene de alias. Si ninguna se une
         pero alguna está mezclada, la decisión espera. ``respaldo`` se usa cuando
         ninguna ficha tiene ese nombre exacto.
         """
@@ -267,8 +288,16 @@ class Fichas:
             if respaldo is None or respaldo not in self._por_id:
                 return None
             homonimas = [self._por_id[respaldo]]
-        decididas = [(f.empresa_id, decidir(nombre, alias, nif, f)) for f in homonimas]
-        return min(decididas, key=lambda par: (_orden(par[1]), par[0]))
+        decididas = [(f, decidir(nombre, alias, nif, f)) for f in homonimas]
+        ficha, decision = min(
+            decididas,
+            key=lambda par: (
+                _orden(par[1]),
+                not _nombre_propio(alias, normalize_company(par[0].nombre)),
+                par[0].empresa_id,
+            ),
+        )
+        return ficha.empresa_id, decision
 
 
 def _orden(decision: Decision | None) -> int:

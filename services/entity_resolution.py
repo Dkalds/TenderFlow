@@ -243,6 +243,8 @@ def _resolve_simple(
 
     # 3. Alias exacto
     if alias in caches.alias:
+        # shortcut: sin NIF no se elige entre homónimas y puede tocar una ficha que
+        # solo tiene el nombre de alias; cargarlas también si se ven contratos así.
         elegida = fichas.elegir(nombre, alias, indicio) if indicio else None
         empresa_id, decision = elegida or (caches.alias[alias], Decision(True, "sin_nif"))
         dudosa = (
