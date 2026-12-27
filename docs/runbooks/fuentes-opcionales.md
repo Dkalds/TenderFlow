@@ -213,7 +213,7 @@ el step.
 
 El ZIP trae el dato, pero **no mueve el cursor**. Con un feed congelado da igual:
 cuando vuelve, la pasada retoma donde se paró. Con uno lento no: cada pasada
-relee desde lo más nuevo y, si el hueco no cabe en 35 minutos, no se cierra solo.
+relee desde lo más nuevo y, si el hueco no cabe en 45 minutos, no se cierra solo.
 Se ve en que `fuente_sin_datos_nuevos:placsp` sigue avisando mientras
 `mas_viejo_leido` de esos eventos nunca llega a `cursor`.
 
