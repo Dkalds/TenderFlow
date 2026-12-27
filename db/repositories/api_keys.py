@@ -62,6 +62,8 @@ class FilaAuthApiKey(TypedDict):
     #: Organización dueña; ``None`` en una clave personal.
     organization_id: int | None
     owner: dict[str, object] | None
+    #: Hay una concesión viva para el correo del titular o su dominio.
+    concedido: bool
 
 
 def traspasar_claves_de_organizacion(
@@ -109,6 +111,9 @@ class ApiKeyRepository:
         único ``LEFT JOIN`` sobre el pool de lectura, manteniendo todas las
         comprobaciones de revocación, hash en tiempo constante, caducidad y
         titular activo.
+
+        ``concedido`` repite la condición de ``db.access_grants.is_access_granted``
+        para no pagar otro viaje a la base en cada petición.
         """
         global _COLUMNAS_API_KEYS
         with connect_read() as c:
@@ -128,9 +133,14 @@ class ApiKeyRepository:
             ]
             if tiene_user_id:
                 select_parts.extend(["u.id", "u.email", "u.display_name", "u.is_admin"])
+                select_parts.append(
+                    "EXISTS (SELECT 1 FROM access_grants g WHERE g.active AND ("
+                    "(g.kind = 'email' AND g.value = lower(btrim(u.email))) OR "
+                    "(g.kind = 'domain' AND g.value = split_part(lower(btrim(u.email)), '@', 2))))"
+                )
                 join_sql = " LEFT JOIN users u ON u.id = k.user_id AND u.deactivated_at IS NULL"
             else:
-                select_parts.extend(["NULL", "NULL", "NULL", "NULL"])
+                select_parts.extend(["NULL", "NULL", "NULL", "NULL", "FALSE"])
                 join_sql = ""
             row = c.execute(
                 "SELECT "
@@ -158,6 +168,7 @@ class ApiKeyRepository:
             "scopes": str(row[4] or "*"),
             "organization_id": int(row[5]) if row[5] is not None else None,
             "owner": owner,
+            "concedido": bool(row[10]),
         }
 
     def get_by_hash(self, key_hash: str) -> ClaveActiva | None:

@@ -410,6 +410,14 @@ quien controla ese buzón, y la contraseña que se escriba en el alta de una cue
 así se descarta: se elige desde un enlace que llega a él. Se apaga con
 `ACCESO_AUTO_CONCEDER=false`.
 
+Una clave de API personal se rige por la misma regla que el login, en cada
+petición: si su titular no es administrador, no está en la lista estática ni
+tiene una concesión viva, la respuesta es 401
+(`services/access_grants.py::titular_con_acceso`). La clave de una organización
+no depende de quien la creó ([ADR-030](adr/ADR-030-identidad-user-id-y-oidc.md)
+§D). Las sesiones abiertas no se vuelven a comprobar: siguen hasta caducar o
+hasta que se desactive la cuenta.
+
 Dos reglas acotan qué se compara y qué se concede. Una dirección tiene que
 tener exactamente un `@` con algo a cada lado (`oauth_email_parts`, en
 `shared/auth_core.py`); lo que no la tiene se deniega en la lista estática, en

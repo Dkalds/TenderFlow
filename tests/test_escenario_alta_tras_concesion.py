@@ -115,8 +115,16 @@ def test_cu31_pedir_acceso_recibirlo_y_crearse_la_cuenta(client, api_db):
             "/api/v1/auth/login", json={"email": "ana@cliente.example", "password": _PASSWORD}
         )
         assert entra.status_code == 200, entra.text
+        clave = persona.post(
+            "/api/v1/me/keys",
+            json={"name": "Volcado"},
+            headers={"X-CSRF-Token": str(entra.cookies["csrf_token"])},
+        ).json()["api_key"]
+        con_clave = {"X-API-Key": clave}
+        maquina = TestClient(app)
+        assert maquina.get("/api/v1/licitaciones", headers=con_clave).status_code == 200
 
-        # La operadora revoca la concesión: la contraseña deja de abrir la puerta.
+        # La operadora revoca la concesión: ni la contraseña ni la clave abren ya.
         grants = admin.get("/admin/solicitudes-acceso/grants").json()
         grant = next(g for g in grants if g["value"] == "ana@cliente.example")
         assert admin.delete(f"/admin/solicitudes-acceso/grants/{grant['id']}").status_code == 200
@@ -126,3 +134,4 @@ def test_cu31_pedir_acceso_recibirlo_y_crearse_la_cuenta(client, api_db):
         )
         assert revocada.status_code == 403
         assert revocada.json()["detail"] == "access_not_granted"
+        assert maquina.get("/api/v1/licitaciones", headers=con_clave).status_code == 401
