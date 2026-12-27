@@ -73,18 +73,18 @@ def test_ml_confidence_threshold_negative_raises():
         Settings(ML_CONFIDENCE_THRESHOLD=-0.1)
 
 
-def test_otel_sample_ratio_valid():
+@pytest.mark.parametrize(
+    "variable",
+    ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_SERVICE_NAME", "OTEL_SAMPLE_RATIO"],
+)
+def test_una_variable_retirada_que_sigue_en_el_entorno_se_ignora(monkeypatch, variable):
+    """Un despliegue puede seguir exportándola: no debe impedir el arranque."""
     from config.settings import Settings
 
-    s = Settings(OTEL_SAMPLE_RATIO=0.05)
-    assert pytest.approx(0.05) == s.OTEL_SAMPLE_RATIO
+    monkeypatch.setenv(variable, "valor-viejo")
+    s = Settings()
 
-
-def test_otel_sample_ratio_out_of_range():
-    from config.settings import Settings
-
-    with pytest.raises(Exception):  # noqa: B017
-        Settings(OTEL_SAMPLE_RATIO=1.5)
+    assert not hasattr(s, variable)
 
 
 def test_request_timeout_positive():

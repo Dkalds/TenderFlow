@@ -1,4 +1,4 @@
-"""Utilidades de observabilidad: logging estructurado, métricas, alertas, tracing."""
+"""Utilidades de observabilidad: logging estructurado, métricas, alertas y Sentry."""
 
 from observability.alerts import AlertLevel, notify
 from observability.logging import (
@@ -8,7 +8,6 @@ from observability.logging import (
     get_logger,
 )
 from observability.sentry import configure_sentry
-from observability.tracing import configure_tracing
 
 __all__ = [
     "AlertLevel",
@@ -16,7 +15,6 @@ __all__ = [
     "bind_session_context",
     "configure_logging",
     "configure_sentry",
-    "configure_tracing",
     "get_logger",
     "notify",
 ]

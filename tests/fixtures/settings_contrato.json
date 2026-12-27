@@ -1208,30 +1208,6 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
-    "OTEL_EXPORTER_OTLP_ENDPOINT": {
-      "alias": "None",
-      "default": "''",
-      "default_factory": "None",
-      "metadata": "[]",
-      "tipo": "<class 'str'>",
-      "validation_alias": "None"
-    },
-    "OTEL_SAMPLE_RATIO": {
-      "alias": "None",
-      "default": "0.1",
-      "default_factory": "None",
-      "metadata": "[]",
-      "tipo": "<class 'float'>",
-      "validation_alias": "None"
-    },
-    "OTEL_SERVICE_NAME": {
-      "alias": "None",
-      "default": "'tenderflow'",
-      "default_factory": "None",
-      "metadata": "[]",
-      "tipo": "<class 'str'>",
-      "validation_alias": "None"
-    },
     "PLACSP_AGREGADAS_ATOM_URL": {
       "alias": "None",
       "default": "'https://contrataciondelsectorpublico.gob.es/sindicacion/sindicacion_1044/PlataformasAgregadasSinMenores.atom'",
@@ -1837,12 +1813,6 @@
     "_validate_ml_uncertainty_lo": {
       "campos": [
         "ML_UNCERTAINTY_LO"
-      ],
-      "mode": "before"
-    },
-    "_validate_otel_sample_ratio": {
-      "campos": [
-        "OTEL_SAMPLE_RATIO"
       ],
       "mode": "before"
     },

@@ -17,7 +17,7 @@ Todos los RFCs siguen esta estructura.
 
 <!-- BEGIN indice-rfc (generado por scripts/gen_rfc_index.py — no editar a mano) -->
 
-**87 RFC**, de los cuales **25** siguen abiertos. `draft` 4 · `implemented` 55 · `obsolete` 5 · `partially-implemented` 19 · `review` 2 · `superseded` 2.
+**87 RFC**, de los cuales **25** siguen abiertos. `draft` 4 · `implemented` 54 · `obsolete` 6 · `partially-implemented` 19 · `review` 2 · `superseded` 2.
 
 **Criterio de `implemented`: que el código exista en el árbol, no que el PR se haya mergeado.** Un RFC cuyo código está pero cuyo PR quedó abierto está implementado; uno cuyo PR se mergeó sin dejar código, no.
 
@@ -55,7 +55,6 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [Uso consistente de _trusted_client_ip para prevenir IP spoofing](051-trusted-client-ip-consistency.md) | `implemented` | 2026-05-24 | — |
 | [Alinear reset_timeout inicial del CircuitBreaker con BREAKER_BASE_TIMEOUT](052-circuit-breaker-dead-code.md) | `implemented` | 2026-05-24 | — |
 | [Chunked upsert_licitaciones_with_history para liberar write lock](053-upsert-chunking.md) | `implemented` | 2026-05-24 | — |
-| [Fix incorrect condition in tracing.py that allows spans without OpenTelemetry configured](056-fix-tracing-condition.md) | `implemented` | 2026-05-24 | — |
 | [Añadir rate limiting al endpoint /api/v1/ask (LLM)](058-rate-limit-ask-endpoint.md) | `implemented` | 2026-05-24 | — |
 | [No cachear valores None en config/secrets.py](059-secrets-none-cache-retry.md) | `implemented` | 2026-05-24 | — |
 | [Dockerfile.api CMD: exec form para propagación correcta de señales](061-dockerfile-api-exec-form.md) | `implemented` | 2026-05-24 | — |
@@ -97,6 +96,7 @@ Esta tabla se genera con `python scripts/gen_rfc_index.py`; CI la verifica con `
 | [La solicitud de un correo corporativo se concede sola, solo a esa dirección](2026-12-26-rfc-conceder-acceso-automatico.md) | `implemented` | 2026-12-26 | services/concesion_automatica.py, db/access_grants.py (resolver_por_regla), v216_access_grants_regla, tests/test_concesion_automatica.py, tests/test_escenario_acceso_automatico.py |
 | [Conceder acceso OAuth desde el producto con auditoría](242-acceso-oauth-dinamico.md) | `implemented` | 2026-09-01 | Revisión `v95_access_grants` (tabla `access_grants`), `db/access_grants.py`, `services/access_grants.py`, las rutas de `api/routes/admin_solicitudes.py` (PATCH con `conceder`, `GET` y `DELETE /grants`) y el callback de `api/routes/auth.py` (`_oauth_access_allowed`). La evidencia son los tests citados junto a cada criterio de aceptación de este RFC; los de `tests/test_access_grants_integration.py` corren contra Postgres. Revisado el 2026-10-09, al cerrar los huecos que encontró la auditoría del issue. |
 | [Recuperación segura de contraseña para cuentas locales](243-recuperacion-contrasena-local.md) | `implemented` | 2026-09-01 | Revisión `v96_password_reset_tokens`, `db/password_reset.py`, `services/password_reset.py` y las rutas `/password-reset/request` y `/password-reset/confirm` de `api/routes/auth.py`, con cuotas por IP y por hash del email (`_password_reset_rate_allowed`). Cada criterio de aceptación cita el test que lo prueba (`tests/test_password_reset.py`, `tests/test_password_reset_limites.py`). Revisado contra el código el 2026-10-09: la auditoría de ese día encontró cinco huecos (política de confirm distinta de la del alta, tokens hermanos vivos tras el cambio, cubo de cuota compartido, canal temporal en request y token en el log del backend `console`) y se cerraron con sus tests. |
+| [Fix incorrect condition in tracing.py that allows spans without OpenTelemetry configured](056-fix-tracing-condition.md) | `obsolete` | 2026-05-24 | — |
 | [Implementar CSRF tokens para sesiones del dashboard](057-csrf-tokens-dashboard.md) | `obsolete` | 2026-05-24 | — |
 | [Añadir dashboard como scrape target de Prometheus](060-prometheus-dashboard-scrape.md) | `obsolete` | 2026-05-24 | — |
 | [Linaje analítico canónico — manifest Parquet y orden de materialización](086-linaje-analitico-parquet-manifest.md) | `obsolete` | 2026-06-09 | — |

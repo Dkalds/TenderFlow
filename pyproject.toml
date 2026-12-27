@@ -29,15 +29,6 @@ llm = [
 ml = [
     "sentence-transformers>=2.2.0,<7",
 ]
-# Deps opcionales para observabilidad distribuida (OTLP/OpenTelemetry).
-# Instalar con: pip install licitaciones-sap[tracing]
-# Sin este extra, observability/tracing.py opera en modo NoOp sin overhead.
-tracing = [
-    "opentelemetry-api>=1.20.0,<3",
-    "opentelemetry-sdk>=1.20.0,<3",
-    "opentelemetry-exporter-otlp-proto-http>=1.20.0,<3",
-    "opentelemetry-instrumentation-fastapi>=0.45b0,<2",
-]
 # Cifrado de webhooks y secretos derivados.
 # Instalar con: pip install tenderflow[crypto]
 crypto = [
@@ -229,8 +220,6 @@ module = [
     "sqlalchemy",
     "sqlalchemy.*",
     "joblib",
-    "opentelemetry",
-    "opentelemetry.*",
     "brotli_asgi",
     "redis",
     "redis.*",

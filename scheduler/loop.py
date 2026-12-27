@@ -20,7 +20,6 @@ from observability import (
     AlertLevel,
     configure_logging,
     configure_sentry,
-    configure_tracing,
     get_logger,
     notify,
 )
@@ -287,7 +286,6 @@ def main() -> int:
         )
         return 2
 
-    configure_tracing()
     configure_sentry(service="scheduler")
 
     # Registrar handlers para shutdown graceful (SIGTERM de Docker, SIGINT de Ctrl+C)

@@ -111,7 +111,7 @@ from api.routes.webhooks import router as webhooks_router
 from api.routes.webhooks_correo import router as webhooks_correo_router
 from config import settings
 from db.database import init_db
-from observability import configure_logging, configure_sentry, configure_tracing
+from observability import configure_logging, configure_sentry
 from observability.logging import get_logger
 
 if TYPE_CHECKING:  # solo para anotar; los módulos se importan en el lifespan
@@ -121,9 +121,8 @@ if TYPE_CHECKING:  # solo para anotar; los módulos se importan en el lifespan
 
 log = get_logger(__name__)
 
-# Logging estructurado y tracing (idempotente)
+# Logging estructurado y Sentry (idempotentes)
 configure_logging()
-configure_tracing(service_name="licitaciones-api")
 configure_sentry(service="licitaciones-api")
 
 
@@ -367,21 +366,6 @@ _PFI(
     excluded_handlers=[r"/api/v1/health.*", r"/metrics"],
 ).instrument(app)
 log.info("prometheus_fastapi_instrumentator_enabled")
-
-# OpenTelemetry auto-instrumentación HTTP (solo si OTEL_EXPORTER_OTLP_ENDPOINT está configurado)
-try:
-    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-
-    if settings.OTEL_EXPORTER_OTLP_ENDPOINT:
-        FastAPIInstrumentor.instrument_app(
-            app,
-            excluded_urls="health.*,metrics",
-        )
-        log.info("otel_fastapi_instrumentor_enabled")
-    else:
-        log.debug("otel_fastapi_instrumentor_skipped", reason="OTEL_EXPORTER_OTLP_ENDPOINT_not_set")
-except ImportError:
-    log.debug("otel_fastapi_instrumentor_unavailable")
 
 # ---------------------------------------------------------------------------
 # CORS — orígenes permitidos (el middleware se monta en register_middlewares)
