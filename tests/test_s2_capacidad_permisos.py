@@ -360,12 +360,14 @@ def test_put_nifs_rechaza_identificador_extranjero(tmp_db):
 def test_el_tipo_se_guarda_y_las_vigencias_salen_ordenadas(tmp_db):
     """La pestaña Organización pinta el estado de cada documento con lo que
     calcula el servidor, ordenado por la próxima caducidad."""
-    from datetime import UTC, datetime, timedelta
+    from datetime import timedelta
+
+    from shared.dates import hoy_peninsular
 
     _db_mod, _ = tmp_db
     owner = _user("owner-cap-docs@example.test")
     organizacion = _organizacion("Equipo documentación", owner)
-    hoy = datetime.now(UTC).date()
+    hoy = hoy_peninsular()
 
     guardado = _escribir_capacidad(
         organizacion,
