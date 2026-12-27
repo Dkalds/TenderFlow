@@ -351,25 +351,6 @@ def _run_duplicados_revision() -> str:
     return STEP_OK if resumen.evaluados else STEP_SKIPPED
 
 
-def _run_analytics_export() -> None:
-    """Snapshot Parquet + manifest de linaje (RFC-086). Best-effort.
-
-    ``db.analytics`` adjunta la BD Postgres con el ``postgres_scanner`` de
-    DuckDB. El paso sigue siendo best-effort —DuckDB es dependencia opcional y
-    la extensión puede no estar disponible— pero un fallo se registra a
-    **warning**, no a debug: un paso que no hace nada tiene que verse en los
-    logs, que es exactamente el modo de fallo silencioso que ADR-021 vino a
-    eliminar.
-    """
-    try:
-        from db.analytics import run_analytics_export
-
-        run_analytics_export()
-    except Exception as exc:
-        _contar_error("analytics_export")
-        log.warning("pipeline_analytics_export_failed", error=str(exc), exc_info=True)
-
-
 def _run_kpi_precompute() -> dict[str, Any]:
     from scheduler.kpi_precompute import run_kpi_precompute
 

@@ -151,7 +151,6 @@ docker compose exec scheduler python -c \
   subconjuntos vía `make test-unit`, `make test-e2e`, etc.
 * F1: clustering refactor (sklearn imports top-level, c-TF-IDF, stopwords
   externas en `shared/stopwords_es.txt`).
-* F2: motor analítico DuckDB opcional en `db/analytics.py`.
 * F3: `services/threshold_tuning.py` para tuning con coste asimétrico.
 * F3: `scheduler/drift_monitor.py` orquesta detección + alertas; lo corre
   `run_drift_checks` desde el paso `drift_checks` de la pasada canónica

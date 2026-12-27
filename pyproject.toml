@@ -38,12 +38,6 @@ tracing = [
     "opentelemetry-exporter-otlp-proto-http>=1.20.0,<3",
     "opentelemetry-instrumentation-fastapi>=0.45b0,<2",
 ]
-# Motor DuckDB para exports Parquet analíticos pesados.
-# Instalar con: pip install tenderflow[analytics]
-# Sin este extra, db/analytics.py usa pandas como fallback.
-analytics = [
-    "duckdb>=0.10.0,<2",
-]
 # Cifrado de webhooks y secretos derivados.
 # Instalar con: pip install tenderflow[crypto]
 crypto = [
@@ -214,8 +208,6 @@ disallow_untyped_calls = false
 # Dependencias sin stubs útiles
 [[tool.mypy.overrides]]
 module = [
-    "duckdb",
-    "duckdb.*",
     "pybreaker",
     "lxml",
     "lxml.*",

@@ -79,6 +79,9 @@ Supabase Postgres (OLTP)
 
 4. **Parquet sigue siendo el snapshot offline canónico** para consumidores
    externos (`run_analytics_export`, RFC-086). Sin cambios respecto a ADR-013.
+   *Sin efecto desde el 2026-12-27:* el export se retiró porque nunca exportó
+   nada en producción ni tenía lector. Ver el addendum de esa fecha en
+   [ADR-026](ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md).
 
 ## Consecuencias
 

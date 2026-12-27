@@ -52,8 +52,6 @@ C4Container
         Container(scraper, "Scraper", "Python", "connectors/: PLACSP bulk+Atom, PSCP, TACRC, TED")
         Container(sched, "Scheduler (plano cron)", "GitHub Actions en producción; APScheduler solo en local/dev", "Ingesta programada, KPI/aggregates precompute, drift, retrain, retención, alertas. Un solo plano activo por entorno (ADR-012); el trabajo a demanda va al worker de ADR-028")
         ContainerDb(db, "Postgres / Supabase", "Database", "Datos operacionales (ADR-016); motor único también en dev/CI (ADR-018/ADR-021)")
-        ContainerDb(duckdb, "DuckDB (in-mem)", "Engine", "Queries OLAP sobre attach de la BD operacional")
-        ContainerDb(parquet, "Parquet snapshots", "FS", "Materializaciones históricas")
         Container(models, "Model registry + artefactos", "joblib", "Versiones, métricas, drift")
     }
 
@@ -75,7 +73,6 @@ C4Container
     Rel(scraper, fuentes, "HTTPS")
     Rel(scraper, db, "INSERT/UPDATE (upsert idempotente)")
     Rel(sched, db, "Pre-compute KPI / agregados / drift")
-    Rel(sched, duckdb, "Materialize Parquet")
     Rel(sched, models, "Re-entrena y publica versión")
     Rel(api, models, "Lee versión activa")
     Rel_R(api, otlp, "Traces")
@@ -143,5 +140,5 @@ mcp_server/ ──► services/ + db/ + shared/  (ni api/ ni scraper/)
 
 * Actualizar cuando se añada un contenedor (e.g. Redis, ClickHouse).
 * Re-renderizar tras cambios estructurales mayores.
-* Los componentes opcionales (Sentry, OpenTelemetry, DuckDB) se omiten
+* Los componentes opcionales (Sentry, OpenTelemetry) se omiten
   para mantener legibilidad — documentados en ADRs separados.
