@@ -223,8 +223,20 @@ export function claveDe(item: PipelineAgendaItem): string {
   return `${item.kind}:${item.licitacion_id}:${item.tarea_id ?? item.hito?.clave ?? ""}`;
 }
 
-/** Dónde vive el compromiso: su oportunidad, o la ficha del expediente. */
+/**
+ * La próxima revisión de una obligación de un contrato ganado. Es la única
+ * tarea de una oportunidad ganada que manda la API, y no se «completa»: se
+ * revisa, que es decir si se cumplió.
+ */
+export function esRevisionDeContrato(item: PipelineAgendaItem): boolean {
+  return item.kind === "tarea" && item.status === "won";
+}
+
+/** Dónde vive el compromiso: su oportunidad, su contrato o la ficha del expediente. */
 export function destinoDe(item: PipelineAgendaItem): string {
+  if (esRevisionDeContrato(item)) {
+    return `/oportunidades?vista=cartera&obligaciones=${item.pursuit_id}`;
+  }
   const pursuit =
     item.kind === "contrato" ? (item.renovacion_pursuit_id ?? item.pursuit_id) : item.pursuit_id;
   if (pursuit != null && item.kind !== "senal" && item.kind !== "renovacion") {
@@ -248,7 +260,11 @@ const SHORTCUTS: { key: string; label: string; aplica?: (item: PipelineAgendaIte
   { key: "J K", label: "navegar" },
   { key: "S", label: "seguir", aplica: (item) => item.kind === "senal" || item.kind === "renovacion" },
   { key: "X", label: "descartar", aplica: (item) => item.kind === "senal" },
-  { key: "C", label: "completar tarea", aplica: (item) => item.kind === "tarea" },
+  {
+    key: "C",
+    label: "completar tarea",
+    aplica: (item) => item.kind === "tarea" && !esRevisionDeContrato(item),
+  },
   { key: "⏎", label: "abrir" },
 ];
 

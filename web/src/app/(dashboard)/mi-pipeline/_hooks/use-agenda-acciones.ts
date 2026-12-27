@@ -27,7 +27,7 @@ import { useOrganizationStore } from "@/hooks/use-organization";
 import { useDismissRadarTender, useRestoreRadarTender } from "@/hooks/use-radar";
 import { useActualizarTarea, useCrearTarea } from "@/hooks/use-pursuit-tasks";
 import { type PipelineAgendaItem, useCreatePursuit, useMoverPursuit } from "@/hooks/use-pursuits";
-import { DIAS_POSPONER } from "../_components/agenda/agenda-meta";
+import { destinoDe, DIAS_POSPONER, esRevisionDeContrato } from "../_components/agenda/agenda-meta";
 import { tituloDe } from "../_components/agenda/agenda-texto";
 import { useAgendaRetirada } from "./use-agenda-retirada";
 
@@ -204,6 +204,10 @@ export function useAgendaAcciones() {
     (item: PipelineAgendaItem) => {
       if (item.kind === "senal") {
         void seguir(item);
+        return;
+      }
+      if (esRevisionDeContrato(item)) {
+        router.push(destinoDe(item));
         return;
       }
       const pursuitId =

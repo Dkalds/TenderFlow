@@ -10,7 +10,7 @@
 import { EMPTY, formatDate, formatDiaCorto, truncate } from "@/lib/utils";
 import { statusLabel } from "@/components/pursuits/pursuit-presenters";
 import type { PipelineAgendaItem, PursuitStatus } from "@/hooks/use-pursuits";
-import { bandaDe, esVentanaAbierta } from "./agenda-meta";
+import { bandaDe, esRevisionDeContrato, esVentanaAbierta } from "./agenda-meta";
 
 /**
  * La oportunidad sigue viva y nadie ha decidido si se va a por ella.
@@ -223,6 +223,9 @@ export function metaLinea(item: PipelineAgendaItem, { anidada = false } = {}): s
     return anidada ? origen : `${truncate(item.titulo ?? item.licitacion_id, 48)} · ${origen}`;
   }
   if (item.kind === "tarea") {
+    if (esRevisionDeContrato(item)) {
+      return `Obligación del contrato «${truncate(item.titulo ?? item.licitacion_id, 48)}»`;
+    }
     if (anidada) return "Acción de esta oportunidad";
     // El título de la fila es la tarea, así que aquí va el expediente: sin él,
     // cuatro «Revisar pliego» seguidas son indistinguibles.

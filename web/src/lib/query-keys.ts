@@ -518,6 +518,9 @@ export const pursuitKeys = {
    */
   carteraEventos: (carteraId: number | string, organizationId: OrganizacionDeClave) =>
     ["pursuits", "cartera", "eventos", String(carteraId), organizationId] as const,
+  /** Obligaciones de un contrato (`GET /pursuits/cartera/{id}/obligaciones`). */
+  carteraObligaciones: (carteraId: number | string, organizationId: OrganizacionDeClave) =>
+    ["pursuits", "cartera", "obligaciones", String(carteraId), organizationId] as const,
 };
 
 /**

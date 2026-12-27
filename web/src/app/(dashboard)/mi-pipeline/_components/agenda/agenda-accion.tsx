@@ -38,7 +38,7 @@ import { cn } from "@/lib/utils";
 import { PrepararRenovacion } from "@/app/(dashboard)/oportunidades/_components/preparar-renovacion";
 import { type Decision, DecidirGoNoGo } from "@/components/pursuits/decidir-go-no-go";
 import type { PipelineAgendaItem } from "@/hooks/use-pursuits";
-import { type AgendaContador, bandaDe } from "./agenda-meta";
+import { type AgendaContador, bandaDe, esRevisionDeContrato } from "./agenda-meta";
 import { tituloDe } from "./agenda-texto";
 import { type AccionApuntada, ApuntarAccion } from "./apuntar-accion";
 import { FechaFinContrato } from "./fecha-fin-contrato";
@@ -149,6 +149,15 @@ export function AgendaAccion({
     return (
       <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, NEUTRO)}>
         Abrir ficha
+      </button>
+    );
+  }
+
+  if (esRevisionDeContrato(item)) {
+    // Cerrarla aquí dejaría el contrato sin saber si cumplió.
+    return (
+      <button type="button" onClick={detener(acciones.onAbrir)} className={cn(BOTON, PRIMARIO)}>
+        Registrar revisión
       </button>
     );
   }

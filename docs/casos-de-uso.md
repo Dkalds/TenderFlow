@@ -602,6 +602,22 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Lo de antes de presentar deja de salir al presentar la oferta; lo del
   adjudicatario sale desde entonces y hasta 45 días después de ganar.
 
+### CU-49 — Cumplir las obligaciones del contrato ganado
+
+- **Quién:** quien ejecuta el contrato. **Dónde:** Oportunidades › Cartera,
+  «Obligaciones».
+- La ficha del pliego propone los niveles de servicio, las penalidades y las
+  garantías, cada una con su página. Ninguna entra en seguimiento sin aceptarla;
+  se descarta y se recupera, y se añade a mano la que falte.
+- Cada revisión dice si cumple, cuándo, una nota y la penalización si la hubo.
+  No se edita ni se borra: corregirla deja otra en su lugar y conserva la
+  primera en el historial.
+- La próxima revisión tiene fecha y, si se quiere, responsable. Sale en la
+  agenda, y desde ahí se registra.
+- Lo aceptado no cambia si el pliego se vuelve a leer.
+- Otra organización no ve ni toca nada; quien solo lee, lo ve sin poder
+  cambiarlo.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -650,7 +666,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
 | **CU-42** No perder los demás plazos que fija el pliego | [test_escenario_plazos_del_pliego.py](../tests/test_escenario_plazos_del_pliego.py) | — | — |
+| **CU-49** Cumplir las obligaciones del contrato ganado | [test_escenario_obligaciones.py](../tests/test_escenario_obligaciones.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[obligaciones-contrato.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/obligaciones-contrato.test.tsx) |
 
-**42 casos**, 42 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**43 casos**, 43 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

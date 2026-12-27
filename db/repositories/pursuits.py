@@ -378,6 +378,15 @@ class FilaActaEventRow(TypedDict):
     created_at: str
 
 
+class ObligacionEventRow(TypedDict):
+    """Una fila de :meth:`PursuitRepository.obligacion_events`, con quién la escribió."""
+
+    id: int
+    actor_name: str | None
+    payload_json: str
+    created_at: str
+
+
 class CruceCompetidorRow(TypedDict):
     """Una fila de :meth:`PursuitRepository.cruces_con_competidor`.
 
@@ -1533,6 +1542,56 @@ class PursuitRepository:
                 actor_user_id=actor_user_id,
                 payload=payload,
                 idempotency_key=idempotency_key,
+                created_at=now_utc_iso(),
+            )
+
+    # ── Obligaciones del contrato ganado ─────────────────────────────────
+    #
+    # Mismo patrón que el kit: aceptar, descartar, revisar y corregir son
+    # eventos, y el estado lo reduce ``services/obligaciones_contrato.py``. La
+    # fecha y la persona de la próxima revisión viven en ``pursuit_tasks``; el
+    # evento solo guarda su ``tarea_id``.
+
+    OBLIGACION_EVENT_TYPE = "obligacion_contrato"
+    OBLIGACION_TAREA_PREFIJO = "obligacion-tarea:"
+
+    def obligacion_events(self, organization_id: int, pursuit_id: int) -> list[ObligacionEventRow]:
+        """Eventos de las obligaciones de un contrato, en orden de escritura."""
+        with connect_read() as conn:
+            cur = conn.execute(
+                "SELECT e.id, u.display_name AS actor_name, e.payload_json, e.created_at "
+                "FROM pursuit_events e LEFT JOIN users u ON u.id = e.actor_user_id "
+                "WHERE e.organization_id = %s AND e.pursuit_id = %s AND e.event_type = %s "
+                "ORDER BY e.id",
+                (organization_id, pursuit_id, self.OBLIGACION_EVENT_TYPE),
+            )
+            return typed_rows(ObligacionEventRow, rows_to_dicts(cur))
+
+    def append_obligacion_event(
+        self,
+        *,
+        organization_id: int,
+        pursuit_id: int,
+        actor_user_id: int,
+        payload: Mapping[str, object],
+        tarea_id: int | None = None,
+    ) -> None:
+        """Anota un cambio de una obligación. Sin ``UPDATE``: el ledger es append-only.
+
+        ``tarea_id`` va también en la clave de idempotencia: es lo que deja a la
+        agenda reconocer la tarea por el índice único, sin leer el JSON.
+        """
+        with connect() as conn:
+            self._append_event(
+                conn,
+                pursuit_id=pursuit_id,
+                organization_id=organization_id,
+                event_type=self.OBLIGACION_EVENT_TYPE,
+                actor_user_id=actor_user_id,
+                payload=payload,
+                idempotency_key=(
+                    f"{self.OBLIGACION_TAREA_PREFIJO}{tarea_id}" if tarea_id is not None else None
+                ),
                 created_at=now_utc_iso(),
             )
 

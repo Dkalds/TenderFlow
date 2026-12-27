@@ -4,12 +4,13 @@
  * Una fila de la tabla de Cartera.
  *
  * Todo lo accionable del contrato vive aquí y a **todos** los anchos: abrir la
- * oportunidad, ver la de renovación o prepararla. Lo que la fila no cabe —el
+ * oportunidad, ver la de renovación o prepararla, y sus obligaciones. Lo que la fila no cabe —el
  * resto del contrato y su cronología— es lo que enseña el inspector, y por eso
  * el botón que lo abre sólo existe a partir de `xl`: por debajo no habría
  * dónde pintarlo, y un control que no hace nada es peor que su ausencia.
  */
 import Link from "next/link";
+import { ClipboardCheck } from "lucide-react";
 import { EnlaceIr } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -25,10 +26,12 @@ export function CarteraFila({
   contrato,
   activo,
   onSeleccionar,
+  onObligaciones,
 }: {
   contrato: ContratoCartera;
   activo: boolean;
   onSeleccionar: () => void;
+  onObligaciones: () => void;
 }) {
   const urgencia = urgenciaCartera(contrato);
   const nombre = contrato.titulo ?? contrato.licitacion_id;
@@ -46,17 +49,29 @@ export function CarteraFila({
           {contrato.organo_contratacion ?? "Órgano sin publicar"}
           {contrato.tecnologia ? ` · ${nombreTecnologia(contrato.tecnologia)}` : null}
         </p>
-        {contrato.renovacion_pursuit_id ? (
-          <EnlaceIr href={`/oportunidades/${contrato.renovacion_pursuit_id}`} className="text-tf-micro">
-            Ver oportunidad de renovación
-          </EnlaceIr>
-        ) : (
-          <PrepararRenovacion
-            carteraId={contrato.id}
-            licitacionVigente={contrato.licitacion_id}
-            titulo={nombre}
-          />
-        )}
+        <div className="mt-1 flex flex-wrap items-center gap-2 [&_button]:mt-0">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label={`Obligaciones de ${nombre}`}
+            onClick={onObligaciones}
+          >
+            <ClipboardCheck aria-hidden="true" />
+            Obligaciones
+          </Button>
+          {contrato.renovacion_pursuit_id ? (
+            <EnlaceIr href={`/oportunidades/${contrato.renovacion_pursuit_id}`} className="text-tf-micro">
+              Ver oportunidad de renovación
+            </EnlaceIr>
+          ) : (
+            <PrepararRenovacion
+              carteraId={contrato.id}
+              licitacionVigente={contrato.licitacion_id}
+              titulo={nombre}
+            />
+          )}
+        </div>
       </TableCell>
       <TableCell>
         <span className="tf-tnum whitespace-nowrap">

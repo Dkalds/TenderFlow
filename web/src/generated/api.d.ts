@@ -5351,6 +5351,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/pursuits/cartera/{cartera_id}/obligaciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Obligaciones de un contrato en cartera, con sus revisiones
+         * @description A qué obliga el contrato: lo que propone el pliego, con su cita, y lo que sigue el equipo.
+         *
+         *     `propuestas` sale de la ficha del pliego (niveles de servicio, penalidades y
+         *     garantías) y nadie la ha aceptado todavía. Sin ficha, `estado_ficha` lo
+         *     dice: una lista vacía no significa que el contrato no obligue a nada.
+         */
+        get: operations["get_cartera_obligaciones_api_v1_pursuits_cartera__cartera_id__obligaciones_get"];
+        put?: never;
+        /**
+         * Añadir a mano una obligación a un contrato en cartera
+         * @description Añade una obligación que la ficha del pliego no leyó, con origen `manual`.
+         */
+        post: operations["post_cartera_obligacion_api_v1_pursuits_cartera__cartera_id__obligaciones_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Aceptar, descartar o fechar la próxima revisión de una obligación
+         * @description Cambia el estado de una obligación y, si trae fecha, su próxima revisión.
+         *
+         *     La fecha crea o mueve una tarea de la oportunidad, que es la que aparece en
+         *     la agenda. Descartar borra esa tarea; las revisiones ya hechas se conservan.
+         */
+        patch: operations["patch_cartera_obligacion_api_v1_pursuits_cartera__cartera_id__obligaciones__clave__patch"];
+        trace?: never;
+    };
+    "/api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}/revisiones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Registrar una revisión de una obligación, o corregir otra
+         * @description Registra si se cumplió, cuándo, con qué nota y qué penalización hubo.
+         *
+         *     Las revisiones no se editan: `corrige` escribe otra que ocupa su sitio, y la
+         *     primera queda en el historial de la oportunidad.
+         */
+        post: operations["post_cartera_revision_api_v1_pursuits_cartera__cartera_id__obligaciones__clave__revisiones_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pursuits/cartera/{cartera_id}/renovacion": {
         parameters: {
             query?: never;
@@ -12611,6 +12685,100 @@ export interface components {
             previsto_eur: number;
         };
         /**
+         * ObligacionCambio
+         * @description Aceptar o recuperar (``vigente``), descartar, o fechar la próxima revisión.
+         */
+        ObligacionCambio: {
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "vigente" | "descartada";
+            /** Proxima Revision */
+            proxima_revision?: string | null;
+            /** Responsable User Id */
+            responsable_user_id?: number | null;
+        };
+        /**
+         * ObligacionContrato
+         * @description Una obligación: propuesta por el pliego, vigente o descartada.
+         */
+        ObligacionContrato: {
+            /** Citas */
+            citas?: components["schemas"]["EvidenceRef"][];
+            /** Clave */
+            clave: string;
+            /** Detalle */
+            detalle?: string | null;
+            /** Importe Eur */
+            importe_eur?: number | null;
+            /**
+             * Origen
+             * @enum {string}
+             */
+            origen: "pliego" | "manual";
+            /** Proxima Revision */
+            proxima_revision?: string | null;
+            /** Responsable Name */
+            responsable_name?: string | null;
+            /** Responsable User Id */
+            responsable_user_id?: number | null;
+            /** Revisiones */
+            revisiones?: components["schemas"]["RevisionObligacion"][];
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "nivel_servicio" | "penalidad" | "garantia" | "otra";
+            /** Titulo */
+            titulo: string;
+        };
+        /**
+         * ObligacionNueva
+         * @description Una obligación que el equipo añade a mano.
+         */
+        ObligacionNueva: {
+            /** Detalle */
+            detalle?: string | null;
+            /** Importe Eur */
+            importe_eur?: number | null;
+            /** Proxima Revision */
+            proxima_revision?: string | null;
+            /** Responsable User Id */
+            responsable_user_id?: number | null;
+            /**
+             * Tipo
+             * @default otra
+             * @enum {string}
+             */
+            tipo: "nivel_servicio" | "penalidad" | "garantia" | "otra";
+            /** Titulo */
+            titulo: string;
+        };
+        /**
+         * ObligacionesContrato
+         * @description ``GET /pursuits/cartera/{id}/obligaciones``.
+         */
+        ObligacionesContrato: {
+            /** Cartera Id */
+            cartera_id: number;
+            /** Descartadas */
+            descartadas?: components["schemas"]["ObligacionContrato"][];
+            /**
+             * Estado Ficha
+             * @enum {string}
+             */
+            estado_ficha: "sin_ficha" | "fallida" | "extraida";
+            /** Licitacion Id */
+            licitacion_id: string;
+            /** Penalizaciones Eur */
+            penalizaciones_eur?: number | null;
+            /** Propuestas */
+            propuestas?: components["schemas"]["ObligacionContrato"][];
+            /** Vigentes */
+            vigentes?: components["schemas"]["ObligacionContrato"][];
+        };
+        /**
          * OfertasEsperadas
          * @description ¿Cuántos se presentarán?
          */
@@ -16279,6 +16447,55 @@ export interface components {
              * @description Duplicados: true confirma el par (la fila se esconde de listados y métricas), false lo rechaza (vuelve a contar). Órganos: true fusiona la grafía con el candidato, false crea un órgano propio.
              */
             aceptar: boolean;
+        };
+        /**
+         * RevisionNueva
+         * @description Una revisión, o la corrección de otra si trae ``corrige``.
+         */
+        RevisionNueva: {
+            /** Corrige */
+            corrige?: number | null;
+            /** Cumple */
+            cumple: boolean;
+            /**
+             * Fecha
+             * Format: date
+             */
+            fecha: string;
+            /** Nota */
+            nota?: string | null;
+            /** Penalizacion Eur */
+            penalizacion_eur?: number | null;
+            /** Proxima Revision */
+            proxima_revision?: string | null;
+            /** Responsable User Id */
+            responsable_user_id?: number | null;
+        };
+        /**
+         * RevisionObligacion
+         * @description Una revisión, ya con su última corrección aplicada.
+         */
+        RevisionObligacion: {
+            /**
+             * Corregida
+             * @default false
+             */
+            corregida: boolean;
+            /** Cumple */
+            cumple: boolean;
+            /**
+             * Fecha
+             * Format: date
+             */
+            fecha: string;
+            /** Id */
+            id: number;
+            /** Nota */
+            nota?: string | null;
+            /** Penalizacion Eur */
+            penalizacion_eur?: number | null;
+            /** Registrada Por */
+            registrada_por?: string | null;
         };
         /**
          * Rival
@@ -32278,6 +32495,276 @@ export interface operations {
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_cartera_obligaciones_api_v1_pursuits_cartera__cartera_id__obligaciones_get: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                cartera_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObligacionesContrato"];
+                };
+            };
+            /** @description No perteneces a esa organización */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El contrato no está en la cartera de la organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_cartera_obligacion_api_v1_pursuits_cartera__cartera_id__obligaciones_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                cartera_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ObligacionNueva"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObligacionesContrato"];
+                };
+            };
+            /** @description No perteneces a esa organización o no puedes escribir */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El contrato o la obligación no están en la cartera de la organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El cambio no se puede aplicar a esa obligación */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    patch_cartera_obligacion_api_v1_pursuits_cartera__cartera_id__obligaciones__clave__patch: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                cartera_id: number;
+                clave: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ObligacionCambio"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObligacionesContrato"];
+                };
+            };
+            /** @description No perteneces a esa organización o no puedes escribir */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El contrato o la obligación no están en la cartera de la organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El cambio no se puede aplicar a esa obligación */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_cartera_revision_api_v1_pursuits_cartera__cartera_id__obligaciones__clave__revisiones_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                cartera_id: number;
+                clave: string;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionNueva"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObligacionesContrato"];
+                };
+            };
+            /** @description No perteneces a esa organización o no puedes escribir */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El contrato o la obligación no están en la cartera de la organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El cambio no se puede aplicar a esa obligación */
             422: {
                 headers: {
                     [name: string]: unknown;

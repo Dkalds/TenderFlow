@@ -48,6 +48,7 @@ parche para eso; el paquete las sustituye:
 - ``filtros``: los filtros del listado de licitaciones (``FiltrosLicitacion``).
 - ``marcos``: acuerdos marco y SDA en la ficha.
 - ``modificaciones``: modificaciones de contrato publicadas, en la ficha.
+- ``obligaciones``: obligaciones de un contrato ganado y sus revisiones.
 
 Este ``__init__`` re-exporta todo lo público, así que **se importa siempre del
 paquete** (``from shared.dto import X``) y nunca del submódulo: dónde vive un
@@ -180,6 +181,17 @@ from shared.dto.modificaciones import (
     CosteDeContrato,
     ModificacionesDeLicitacion,
     ModificacionPublicada,
+)
+from shared.dto.obligaciones import (
+    EstadoFichaObligaciones,
+    ObligacionCambio,
+    ObligacionContrato,
+    ObligacionesContrato,
+    ObligacionNueva,
+    ProximaRevisionIn,
+    RevisionNueva,
+    RevisionObligacion,
+    TipoObligacion,
 )
 from shared.dto.organizaciones import (
     PROBABILIDADES_ETAPA_DEFAULT,
@@ -343,6 +355,7 @@ __all__ = [
     "Error",
     "ErrorDeValidacion",
     "EstadoDelPipeline",
+    "EstadoFichaObligaciones",
     "EstadoVigencia",
     "Etiqueta",
     "EtiquetaAplicacion",
@@ -367,6 +380,10 @@ __all__ = [
     "ModificacionPublicada",
     "ModificacionesDeLicitacion",
     "ObjetoEtiquetable",
+    "ObligacionCambio",
+    "ObligacionContrato",
+    "ObligacionNueva",
+    "ObligacionesContrato",
     "OportunidadCuenta",
     "OrganizationCapabilities",
     "OrganizationCapabilitiesOut",
@@ -406,6 +423,7 @@ __all__ = [
     "PipelineAgendaResponse",
     "PlazoRecursoEspecial",
     "ProblemDetail",
+    "ProximaRevisionIn",
     "PublicacionCuenta",
     "PuntuacionesActa",
     "PuntuacionesEstado",
@@ -435,12 +453,15 @@ __all__ = [
     "ReportSchedule",
     "ReportScheduleOut",
     "RequisitoSolvenciaOficial",
+    "RevisionNueva",
+    "RevisionObligacion",
     "SafeStr",
     "SenalClasificadorDTO",
     "SessionsRevoked",
     "StatusMessage",
     "StatusOk",
     "TipoHitoPliego",
+    "TipoObligacion",
     "TotalCount",
     "VencimientoCuenta",
     "VigenciaDocumento",

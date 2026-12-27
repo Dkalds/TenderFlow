@@ -679,6 +679,37 @@ describe("AgendaView — plazos del pliego", () => {
   });
 });
 
+describe("AgendaView — revisión de un contrato ganado (CU-49)", () => {
+  const REVISION = item({
+    ...TAREA,
+    status: "won",
+    tarea_texto: "Revisar: Disponibilidad",
+    titulo: "Soporte SAP SESCAM",
+  });
+  const DESTINO = "/oportunidades?vista=cartera&obligaciones=11";
+
+  it("lleva a registrar la revisión: completarla aquí la perdería", () => {
+    agendaState.data = payload({ items: [REVISION] });
+    render(<AgendaView />);
+
+    const fila = within(lista());
+    expect(fila.getByText(/Obligación del contrato «Soporte SAP SESCAM»/)).toBeInTheDocument();
+    expect(fila.queryByRole("button", { name: /Completar/ })).not.toBeInTheDocument();
+    fireEvent.click(fila.getByRole("button", { name: /Registrar revisión/ }));
+    expect(push).toHaveBeenCalledWith(DESTINO);
+  });
+
+  it("`C` tampoco la da por hecha, y el atajo no se anuncia", () => {
+    agendaState.data = payload({ items: [REVISION] });
+    render(<AgendaView />);
+
+    expect(screen.queryByText("completar tarea")).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "c" });
+    expect(actualizarTarea).not.toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith(DESTINO);
+  });
+});
+
 describe("AgendaView — franja y ámbito", () => {
   it("agrupa por las bandas que ya vienen del backend", () => {
     render(<AgendaView />);

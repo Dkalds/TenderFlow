@@ -43,7 +43,14 @@ import { AgendaContrato } from "./agenda-contrato";
 import { AgendaFechas } from "./agenda-fechas";
 import { AgendaSenal } from "./agenda-senal";
 import { AgendaTareas } from "./agenda-tareas";
-import { bandaDe, claseChip, claveDe, FORMA_CHIP_PLAZO, etiquetaKind } from "./agenda-meta";
+import {
+  bandaDe,
+  claseChip,
+  claveDe,
+  esRevisionDeContrato,
+  etiquetaKind,
+  FORMA_CHIP_PLAZO,
+} from "./agenda-meta";
 import { estadoDeFila, plazoChip, tipoDeFecha, tituloDe } from "./agenda-texto";
 
 function Dato({ label, valor }: { label: string; valor: ReactNode }) {
@@ -84,7 +91,8 @@ const PRIMARIO = "border-primary-line bg-primary-selected text-primary hover:bg-
 
 export function AgendaInspector({ agenda }: { agenda: Agenda }) {
   const item = agenda.active;
-  const esPursuitOTarea = item?.kind === "pursuit" || item?.kind === "tarea";
+  const esRevision = item != null && esRevisionDeContrato(item);
+  const esPursuitOTarea = item?.kind === "pursuit" || (item?.kind === "tarea" && !esRevision);
   const porCerrar = item?.kind === "pursuit" && bandaDe(item) === "plazo_pasado";
   const estado = item ? estadoDeFila(item) : null;
   const expediente = urlHttp(item?.url);
@@ -110,7 +118,11 @@ export function AgendaInspector({ agenda }: { agenda: Agenda }) {
                   onClick={() => agenda.abrir(item)}
                   className={cn("flex-1", PRIMARIO)}
                 >
-                  {item.kind === "renovacion" ? "Anticipar oportunidad" : "Abrir ficha"}
+                  {esRevision
+                    ? "Registrar revisión"
+                    : item.kind === "renovacion"
+                      ? "Anticipar oportunidad"
+                      : "Abrir ficha"}
                 </Button>
               )}
               {porCerrar && (

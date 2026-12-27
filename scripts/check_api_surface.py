@@ -298,6 +298,27 @@ NUEVAS: dict[str, str] = {
         "Se miró POST /me/keys/rotate, que exige ser el dueño de la clave. Rotar la de la "
         "organización es lo que toca justo cuando quien la creó ya no está."
     ),
+    "GET /api/v1/pursuits/cartera/{cartera_id}/obligaciones": (
+        "Se miró GET /pursuits/cartera, que trae fechas e importe de cada contrato y se pide "
+        "para la tabla entera: colgar de cada fila las obligaciones leería una ficha de pliego "
+        "por contrato. GET /pursuits/cartera/{id}/eventos son los hechos que publica la fuente, "
+        "no lo que el equipo revisa, y la ficha del pliego no sabe qué se aceptó."
+    ),
+    "POST /api/v1/pursuits/cartera/{cartera_id}/obligaciones": (
+        "Se miró POST /pursuits/{id}/tasks, que crea un pendiente con fecha: una obligación "
+        "no se hace y se cierra, se revisa muchas veces, y su cita, su importe y sus "
+        "penalizaciones no caben en una tarea."
+    ),
+    "PATCH /api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}": (
+        "Se miró PATCH /pursuits/cartera/{id}, que fija la fecha de fin del contrato y "
+        "devuelve el contrato. Aceptar o descartar es sobre una de sus obligaciones y "
+        "escribe en el ledger, no en la fila de la cartera."
+    ),
+    "POST /api/v1/pursuits/cartera/{cartera_id}/obligaciones/{clave}/revisiones": (
+        "Se miró PATCH sobre la propia obligación, pero una revisión no la cambia: se añade "
+        "a su historial y no se edita. Marcar hecha la tarea (PATCH /pursuits/{id}/tasks/{id}) "
+        "no dice si se cumplió ni cuánto se penalizó."
+    ),
 }
 
 
