@@ -261,8 +261,8 @@ def insert_user_notifications(
     """Varias alertas del mismo destinatario en una sola conexión; idempotente.
 
     Lo mismo que :func:`insert_user_notification` para cada ``(licitacion_id,
-    body)`` de ``filas``, pero sin abrir una conexión por fila: el job de
-    reglas escribía hasta 50 alertas por regla, cada una con la suya. Todo va
+    body)`` de ``filas``, pero sin abrir una conexión por fila: una regla
+    escribe cientos de alertas de una vez. Todo va
     en una transacción, así que un fallo no deja la mitad escrita; las que
     falten las vuelve a encontrar la siguiente pasada. Devuelve cuántas insertó.
     """

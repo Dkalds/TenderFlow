@@ -79,6 +79,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Una regla trae lo que sigue a tiempo: ni expedientes cerrados o vencidos ni
   el mismo expediente repetido por otra fuente. Lo que no publica fecha límite
   entra durante un año desde su publicación.
+- Le avisa de todo lo que entra y cumple, sin tope por pasada, también de lo que
+  la fuente publicó hace semanas y llega hoy si sigue en plazo.
 - Los resultados van delante de las reglas, por el plazo que queda, con lo nuevo
   de la semana marcado y la regla que trajo cada uno. Desde ahí los guarda en
   favoritos, los descarta (también del Radar, con «Deshacer») o los abre como

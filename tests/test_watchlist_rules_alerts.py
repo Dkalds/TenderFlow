@@ -63,6 +63,19 @@ def _pasada(**kwargs) -> int:
     return n
 
 
+def _avisadas_tras_despacho() -> list[str]:
+    """Las licitaciones que tiene la campana después de repartir lo pendiente."""
+    from db.database import connect
+    from scheduler.jobs.event_dispatch import dispatch_pending
+
+    dispatch_pending()
+    with connect() as c:
+        filas = c.execute(
+            "SELECT licitacion_id FROM user_notifications WHERE type = 'rule_match'"
+        ).fetchall()
+    return sorted(f[0] for f in filas)
+
+
 def _set_last_notified(c, rule_id, iso_ts):
     c.execute("UPDATE watchlist_rules SET last_notified_at = %s WHERE id = %s", (iso_ts, rule_id))
 
@@ -266,7 +279,8 @@ def test_solo_matches_posteriores_a_last_notified(tmp_db):
         _set_last_notified(c, rid, (datetime.now(UTC) - timedelta(days=2)).isoformat())
         # El corte efectivo es `last_notified_at - _VENTANA_GRACIA_DIAS`, o sea
         # hace 4 días: "OLD" se elige claramente fuera de esa ventana para que
-        # el test siga midiendo el corte y no el margen exacto de la gracia.
+        # el test siga midiendo el corte y no el margen exacto de la gracia. Sin
+        # fecha límite, lo que cuenta es cuándo se publicó.
         _insert_lic(c, "OLD", titulo="SAP viejo", fecha=_recent(10))  # antes del corte
         _insert_lic(c, "NEW", titulo="SAP nuevo", fecha=_recent(1))  # despues del corte
 
@@ -341,12 +355,11 @@ def test_no_repite_una_notificacion_ya_escrita(tmp_db):
 
 
 def test_el_tope_no_se_gasta_en_lo_ya_notificado(tmp_db):
-    """Con más matches que tope, las pasadas siguientes drenan el resto.
+    """Con más matches que tope, no se quedan los que no caben en una página.
 
     Antes el ``LIMIT`` se aplicaba sobre filas ya notificadas, así que las
-    coincidencias por encima del tope no se alcanzaban nunca: el INSERT las
-    descartaba por el índice único y la siguiente pasada volvía a traer las
-    mismas.
+    coincidencias por encima del tope no se alcanzaban nunca. Después las
+    drenaban las pasadas siguientes; ahora salen todas en la primera.
     """
     from db.database import connect
 
@@ -356,14 +369,127 @@ def test_el_tope_no_se_gasta_en_lo_ya_notificado(tmp_db):
         for i, dias in enumerate((0, 1, 2)):
             _insert_lic(c, f"L{i}", titulo="SAP", fecha=_recent(dias))
 
-    assert _pasada(limit_per_rule=2) == 1
-    assert _pasada(limit_per_rule=2) == 1
+    assert _pasada(tamano_pagina=2) == 1
+    assert _pasada(tamano_pagina=2) == 0
+    assert _avisadas_tras_despacho() == ["L0", "L1", "L2"]
+
+
+def test_una_regla_con_mas_de_cincuenta_coincidencias_no_pierde_las_antiguas(tmp_db):
+    """Cincuenta era el tope por evaluación, y la ventana avanzaba igual.
+
+    Lo que quedaba fuera solo volvía a entrar si seguía dentro de la gracia de
+    dos días: en una regla diaria, lo publicado hace cinco se perdía.
+    """
+    from db.database import connect
+
+    _, _ = tmp_db
+    _regla("user-a", WatchlistRule(keyword="SAP", frequency="daily"))
+    with connect() as c:
+        for i in range(55):
+            _insert_lic(c, f"L{i:02}", titulo="SAP", fecha=_recent(5))
+
+    assert _pasada() == 1
+    assert _avisadas_tras_despacho() == [f"L{i:02}" for i in range(55)]
+
+
+def test_una_regla_que_llena_varias_paginas_las_emite_todas(tmp_db):
+    """Todas en la misma pasada, sin depender de que la campana excluya las ya leídas."""
+    from db.database import connect
+
+    _, _ = tmp_db
+    rid = _regla("user-a", WatchlistRule(keyword="SAP", frequency="daily"))
+    with connect() as c:
+        _set_last_notified(c, rid, (datetime.now(UTC) - timedelta(days=2)).isoformat())
+        for i in range(5):
+            _insert_lic(c, f"L{i}", titulo="SAP", fecha=_recent(i % 3))
+
+    assert watchlist_rules_alerts.check_rules_and_notify(tamano_pagina=2) == 1
+    # Un evento por página: ni la campana ni el webhook reciben uno sin medida.
+    assert [e["payload"]["total_matches"] for e in _eventos_de_regla()] == [2, 2, 1]
+    assert _avisadas_tras_despacho() == ["L0", "L1", "L2", "L3", "L4"]
+
+
+def test_una_pagina_que_falla_no_pierde_ni_repite(tmp_db, monkeypatch):
+    """La ventana avanza al final: la pasada siguiente recupera lo que faltó."""
+    from db.database import connect
+
+    _, _ = tmp_db
+    _regla("user-a", WatchlistRule(keyword="SAP", frequency="daily"))
+    with connect() as c:
+        for i in range(3):
+            _insert_lic(c, f"L{i}", titulo="SAP", fecha=_recent(0))
+
+    original = watchlist_rules_alerts.matches_since
+
+    def _falla_en_la_segunda(*args, **kwargs):
+        if kwargs["despues_de"] is not None:
+            raise RuntimeError("timeout")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(watchlist_rules_alerts, "matches_since", _falla_en_la_segunda)
+    assert _pasada(tamano_pagina=2) == 0
+    monkeypatch.undo()
+
+    assert _pasada(tamano_pagina=2) == 1
+    assert _avisadas_tras_despacho() == ["L0", "L1", "L2"]
+
+
+# ── Lo que llega tarde ───────────────────────────────────────────────────────
+#
+# Medido en producción el 2026-12-27: 407 de 2.257 altas de tecnología de un mes
+# entraron más de dos días después de publicarse y aún en plazo. Con el corte
+# sobre `fecha_publicacion` ninguna se avisaba.
+
+
+def test_avisa_de_lo_que_entra_tarde_y_sigue_en_plazo(tmp_db):
+    from db.database import connect
+    from shared.dates import hoy_peninsular
+
+    _, _ = tmp_db
+    rid = _regla("user-a", WatchlistRule(keyword="SAP", frequency="daily"))
+    hoy = hoy_peninsular()
+    ahora = datetime.now(UTC)
+    hace_un_mes = (ahora - timedelta(days=30)).isoformat()
+    # (id, publicada, primera vez vista, fecha límite)
+    filas = [
+        ("TARDE", _recent(20), ahora.isoformat(), (hoy + timedelta(days=10)).isoformat()),
+        ("CIERRA-HOY", _recent(20), ahora.isoformat(), hoy.isoformat()),
+        # Una carga histórica: entra hoy, pero ni tiene plazo vivo ni es reciente.
+        ("VENCIDA", _recent(20), ahora.isoformat(), (hoy - timedelta(days=1)).isoformat()),
+        ("SIN-PLAZO-VIEJA", _recent(90), ahora.isoformat(), None),
+        # Ya estaba en la base cuando la regla se evaluó, aunque una pasada
+        # posterior haya vuelto a sellar su `fecha_extraccion`.
+        ("YA-VISTA", _recent(30), hace_un_mes, (hoy + timedelta(days=10)).isoformat()),
+    ]
+    with connect() as c:
+        _set_last_notified(c, rid, (ahora - timedelta(days=2)).isoformat())
+        for lic_id, publicada, vista, limite in filas:
+            _insert_lic(c, lic_id, titulo="SAP", fecha=publicada)
+            c.execute(
+                "UPDATE licitaciones SET primera_extraccion = %s, fecha_limite = %s "
+                "WHERE id_externo = %s",
+                (vista, limite, lic_id),
+            )
+
+    assert _pasada() == 1
+    assert _avisadas_tras_despacho() == ["CIERRA-HOY", "TARDE"]
+
+
+def test_el_corte_por_entrada_no_repite_lo_ya_avisado(tmp_db):
+    """Al desplegarlo, lo avisado con el corte anterior no vuelve a salir."""
+    from db.database import connect
+
+    _, _ = tmp_db
+    rid = _regla("user-a", WatchlistRule(keyword="SAP", frequency="immediate"))
+    limite = (datetime.now(UTC) + timedelta(days=30)).date().isoformat()
+    with connect() as c:
+        _insert_lic(c, "L1", titulo="SAP", fecha=_recent(1))
+        c.execute("UPDATE licitaciones SET fecha_limite = %s", (limite,))
+    assert _pasada() == 1
 
     with connect() as c:
-        notifs = c.execute(
-            "SELECT licitacion_id FROM user_notifications WHERE type = 'rule_match'"
-        ).fetchall()
-    assert {r[0] for r in notifs} == {"L0", "L1", "L2"}
+        _set_last_notified(c, rid, (datetime.now(UTC) - timedelta(days=1)).isoformat())
+    assert _pasada() == 0
 
 
 # ── Idempotencia del reparto por el outbox ───────────────────────────────────

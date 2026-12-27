@@ -32,8 +32,15 @@ def test_cu29_la_campana_ensena_solo_lo_tuyo_y_lo_marca_al_abrirlo(client, api_d
     from scheduler.jobs.event_dispatch import dispatch_pending
     from scheduler.watchlist_rules_alerts import check_rules_and_notify
 
-    hoy = datetime.now(UTC).date().isoformat()
-    sembrar_licitacion("EXP-CAMP-SAP", "Soporte SAP para el ayuntamiento", fecha_publicacion=hoy)
+    ahora = datetime.now(UTC).isoformat()
+    hoy = ahora[:10]
+    # También entra hoy: la regla mira cuándo llegó a la base.
+    sembrar_licitacion(
+        "EXP-CAMP-SAP",
+        "Soporte SAP para el ayuntamiento",
+        fecha_publicacion=hoy,
+        fecha_extraccion=ahora,
+    )
     # Una novedad del mercado publicada hoy: no es de nadie, no va a la campana.
     sembrar_licitacion("EXP-CAMP-MERCADO", "Suministro de papel", fecha_publicacion=hoy)
     ana = abrir_sesion("campana-ana@example.com", client, nombre="Ana")

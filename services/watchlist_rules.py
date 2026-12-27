@@ -945,20 +945,22 @@ def matches_since(
     *,
     limit: int = 50,
     user_id: int | None = None,
+    despues_de: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Matches de la regla desde ``since`` que aún no se han notificado.
+    """Matches de la regla que entraron en la base desde ``since`` y no se han notificado.
 
-    ``since`` es una fecha ISO ``YYYY-MM-DD`` y el corte es **inclusivo**. Fue
-    exclusivo (``>``) hasta el 2026-08-30 y esa desigualdad, combinada con una
-    ventana que el job adelanta en cada evaluación, hacía que ninguna licitación
-    publicada el día en que la regla se evaluaba pudiera notificarse jamás: el
-    job quedaba mudo sin error, sin log y con sus tests en verde, porque todos
-    sembraban días distintos. El razonamiento completo está en
-    ``db.repositories.watchlist_rules``.
+    ``since`` es una fecha ISO ``YYYY-MM-DD`` y el corte es **inclusivo**: con
+    uno exclusivo y una ventana que el job adelanta en cada evaluación, lo del
+    mismo día no se notificaba jamás. Además de haber entrado, tiene que seguir
+    en plazo o haberse publicado también desde ``since``: una carga histórica no
+    avisa. El razonamiento completo está en ``db.repositories.watchlist_rules``.
+
+    Devuelve una página de ``limit`` por ``id_externo``; la siguiente empieza
+    ``despues_de`` el último.
 
     ``user_id`` activa el anti-join contra las notificaciones ya escritas, que
-    es lo que hace seguro el solape de ventanas. Sin él —vista previa, tests que
-    no ejercen el job— la función es un listado con corte temporal y basta.
+    es lo que hace seguro el solape de ventanas. Sin él —los tests que no
+    ejercen el job— la función es un listado con corte temporal y basta.
     """
     clauses = _rule_clauses(rule)
     if rule.banda_min:
@@ -972,4 +974,5 @@ def matches_since(
         desde=since,
         limit=limit,
         user_id=user_id,
+        despues_de=despues_de,
     )
