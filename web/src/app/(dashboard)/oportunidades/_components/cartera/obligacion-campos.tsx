@@ -22,6 +22,11 @@ export interface Proxima {
 
 export const SIN_PROXIMA: Proxima = { proxima_revision: null, responsable_user_id: null };
 
+/** Lo que se manda: sin fecha no se le asigna a nadie, aunque el campo lo recuerde. */
+export function proximaAEnviar(proxima: Proxima): Proxima {
+  return proxima.proxima_revision ? proxima : SIN_PROXIMA;
+}
+
 /**
  * El importe escrito; `undefined` si no se entiende y `null` si está vacío.
  * «1.500» son mil quinientos: `numeroDeTexto` lee ese punto como decimal, y una
@@ -96,13 +101,7 @@ export function CamposProxima({
           type="date"
           min={diaISO()}
           value={valor.proxima_revision ?? ""}
-          onChange={(event) => {
-            const fecha = event.target.value || null;
-            onChange({
-              proxima_revision: fecha,
-              responsable_user_id: fecha ? valor.responsable_user_id : null,
-            });
-          }}
+          onChange={(event) => onChange({ ...valor, proxima_revision: event.target.value || null })}
         />
       </Field>
       {valor.proxima_revision && (

@@ -98,6 +98,15 @@ _PATRONES_TIPO: tuple[tuple[TipoHitoPliego, re.Pattern[str]], ...] = (
         ),
     ),
     ("formalizacion", re.compile(r"formaliza|firma del contrato")),
+    # Cuándo contesta el órgano, que vence después de que se pueda preguntar.
+    (
+        "otro",
+        re.compile(
+            r"(respuesta|contesta|respond|facilit|suministr)\w*\b.*"
+            r"(consulta|pregunta|informacion|aclaracion)"
+            r"|plazo (de|para) (la )?(respuesta|contesta|respond)"
+        ),
+    ),
     (
         "consultas",
         re.compile(
@@ -150,29 +159,59 @@ def clasificar(nombre: str) -> TipoHitoPliego:
 
 # ── Plazos relativos ────────────────────────────────────────────────────────
 
-_NUMEROS = {
-    "un": 1,
-    "dos": 2,
-    "tres": 3,
-    "cuatro": 4,
-    "cinco": 5,
-    "seis": 6,
-    "siete": 7,
-    "ocho": 8,
-    "nueve": 9,
-    "diez": 10,
-    "once": 11,
-    "doce": 12,
-    "trece": 13,
-    "catorce": 14,
-    "quince": 15,
-    "veinte": 20,
-    "treinta": 30,
-}
-_N = r"(?:\d{1,3}|" + "|".join(sorted(_NUMEROS, key=len, reverse=True)) + r")"
-#: «10 días hábiles», «diez (10) días naturales», «10 días» (sin unidad).
+
+def _numeros_en_letra() -> dict[str, int]:
+    """Del uno al ciento noventa y nueve, como quedan tras :func:`_plegar`."""
+    hasta_29 = [
+        "un",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco",
+        "seis",
+        "siete",
+        "ocho",
+        "nueve",
+        "diez",
+        "once",
+        "doce",
+        "trece",
+        "catorce",
+        "quince",
+        "dieciseis",
+        "diecisiete",
+        "dieciocho",
+        "diecinueve",
+        "veinte",
+        "veintiun",
+        "veintidos",
+        "veintitres",
+        "veinticuatro",
+        "veinticinco",
+        "veintiseis",
+        "veintisiete",
+        "veintiocho",
+        "veintinueve",
+    ]
+    numeros = {nombre: n for n, nombre in enumerate(hasta_29, start=1)}
+    decenas = ("treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa")
+    for decena, nombre in enumerate(decenas, start=3):
+        numeros[nombre] = decena * 10
+        for unidad, suelta in enumerate(hasta_29[:9], start=1):
+            numeros[f"{nombre} y {suelta}"] = decena * 10 + unidad
+    numeros |= {f"{nombre}o": n for nombre, n in numeros.items() if nombre.endswith("un")}
+    return numeros | {"cien": 100} | {f"ciento {nombre}": 100 + n for nombre, n in numeros.items()}
+
+
+_NUMEROS = _numeros_en_letra()
+_EN_LETRA = "|".join(sorted(_NUMEROS, key=len, reverse=True))
+_N = rf"(?:\d{{1,3}}|{_EN_LETRA})"
+#: «10 días hábiles», «diez (10) días naturales», «10 días» (sin unidad). Una
+#: cantidad mayor de la que se sabe leer («doscientos veinte», «1.200») no casa:
+#: leída a medias daría otro plazo.
 _CANTIDAD = re.compile(
-    rf"\b(?P<n>{_N})\b\s*(?:\(\s*(?P<n2>{_N})\s*\)\s*)?dias?\b(?:\s+(?P<unidad>habil|natural)(?:es)?\b)?"
+    rf"(?<![\d.,])(?<!cientos )(?<!mil )\b(?P<n>{_N})\b\s*(?:\(\s*(?P<n2>{_N})\s*\)\s*)?dias?\b"
+    r"(?:\s+(?P<unidad>habil|natural)(?:es)?\b)?"
 )
 
 _ANTES = re.compile(r"^,?\s*(antes|anterior|previo|con (una )?(anterioridad|antelacion)|de ante)")
@@ -243,7 +282,8 @@ def _regla_de(plegado: str, hallazgo: re.Match[str]) -> ReglaRelativa | None:
     else:
         return None
     ancla = _ancla(detras)
-    if ancla is None:
+    # Antes de publicarse el anuncio no hay nada que cumplir: la frase dice otra cosa.
+    if ancla is None or (sentido == "antes" and ancla == "publicacion"):
         return None
     unidad: Unidad = "habiles" if hallazgo["unidad"] == "habil" else "naturales"
     return ReglaRelativa(dias, unidad, sentido, ancla)
@@ -289,45 +329,111 @@ def calcular(regla: ReglaRelativa, anclas: Anclas) -> tuple[date, str] | None:
     nexo = f"antes {de}" if regla.sentido == "antes" else f"desde {desde_texto}"
     explicacion = f"Calculada: {cuantos} {nexo} ({desde:%d/%m/%Y})."
     if regla.unidad == "habiles":
-        explicacion += " Orientativa: no tiene en cuenta los festivos autonómicos ni locales."
+        # Hacia atrás, un festivo sin contar deja la fecha más tarde de la real.
+        explicacion += (
+            " Orientativa: puede vencer antes si hay festivos autonómicos o locales."
+            if regla.sentido == "antes"
+            else " Orientativa: no tiene en cuenta los festivos autonómicos ni locales."
+        )
     return fecha, explicacion
+
+
+# ── Fechas escritas ─────────────────────────────────────────────────────────
+
+#: Cada mes en castellano, catalán y gallego, y abreviado, sin tildes.
+#: shortcut: sin euskera («urtarrilaren 20a»), que no se toma por fecha escrita;
+#: subirlo cuando haya fichas de pliegos solo en euskera.
+_MESES: dict[str, int] = {
+    nombre: mes
+    for mes, nombres in enumerate(
+        (
+            "enero gener xaneiro ene",
+            "febrero febrer febreiro feb",
+            "marzo marc mar",
+            "abril abr",
+            "mayo maig maio may",
+            "junio juny xuno jun",
+            "julio juliol xullo jul",
+            "agosto agost ago",
+            "septiembre setiembre setembre setembro sept sep",
+            "octubre outubro oct",
+            "noviembre novembre novembro nov",
+            "diciembre desembre decembro dic",
+        ),
+        start=1,
+    )
+    for nombre in nombres.split()
+}
+_MES = "|".join(sorted(_MESES, key=len, reverse=True))
+#: «20», «1º», «primero», «veinte».
+_DIA = rf"(?:\d{{1,2}}(?:\.?o\b)?|\b(?:primero|{_EN_LETRA}))"
+#: Entre los días de una lista o de un rango: «19 y 20», «del 20 al 23».
+_Y = r"\s*(?:,|\b(?:y|e|i|o|u|al?)\b)\s*(?:el )?"
+#: «19 y 20 de enero de 2026», «20 enero», «20-ene-2026», «1 d'abril»,
+#: «veinte (20) de enero».
+_FECHA_EN_LETRA = re.compile(
+    rf"(?<!\d)(?<!\d[.,/])(?P<dias>{_DIA}(?:{_Y}{_DIA}){{0,6}})"
+    rf"\s*\)?\s*(?:del?\s(?:mes de )?|d['\u2019]\s?|[/.\-]\s*)?(?P<mes>{_MES})\b\.?"
+    r"(?:(?:\s*(?:,|del?(?: ano)?\b|[/.\-])\s*|\s+)(?P<anio>(?:19|20)\d\d)\b)?"
+)
+#: «20/01/2026», «20-1-26», «20.01.2026», «19 y 20/01/2026» y, solo con barra,
+#: «20/01».
+_FECHA_EN_CIFRA = re.compile(
+    rf"(?<!\d)(?<!\d[.,/:\-])(?P<dias>\d{{1,2}}(?:{_Y}\d{{1,2}}){{0,6}})"
+    r"\s*(?P<sep>[/.\-])\s*(?P<mes>\d{1,2})"
+    r"(?:\s*(?P=sep)\s*(?P<anio>\d{4}|\d{2}))?(?!\d)"
+)
+_FECHA_ISO = re.compile(r"(?<!\d)(\d{4})[/\-](\d{1,2})[/\-](\d{1,2})(?!\d)")
+
+
+def _fechas_de(texto: str) -> Iterable[tuple[int, int, int | None]]:
+    """``(día, mes, año)`` de cada fecha escrita; el año es ``None`` si no lo pone."""
+    plegado = _plegar(texto)
+    for iso in _FECHA_ISO.finditer(plegado):
+        yield int(iso[3]), int(iso[2]), int(iso[1])
+    for cifra in _FECHA_EN_CIFRA.finditer(plegado):
+        anio = int(cifra["anio"]) if cifra["anio"] else None
+        if anio is None and cifra["sep"] != "/":
+            continue
+        if anio is not None and anio < 100:
+            anio += 2000
+        for dia in re.findall(r"\d+", cifra["dias"]):
+            yield int(dia), int(cifra["mes"]), anio
+    for letra in _FECHA_EN_LETRA.finditer(plegado):
+        escrito = int(letra["anio"]) if letra["anio"] else None
+        for dia in re.findall(_DIA, letra["dias"]):
+            numero = 1 if dia == "primero" else _NUMEROS.get(dia) or int(dia.rstrip(".o"))
+            yield numero, _MESES[letra["mes"]], escrito
+
+
+def fecha_en_texto(fecha: date, texto: str, *, exigir_anio: bool = False) -> bool:
+    """Si ``texto`` escribe esa fecha: si no, la calculó el extractor.
+
+    El año tiene que cuadrar si el texto lo pone. Con ``exigir_anio`` tiene que
+    ponerlo: es la vara de quien va a afirmar una contradicción con ella.
+    """
+    return any(
+        (dia, mes) == (fecha.day, fecha.month)
+        and (anio == fecha.year or (anio is None and not exigir_anio))
+        for dia, mes, anio in _fechas_de(texto)
+    )
 
 
 # ── Hitos ───────────────────────────────────────────────────────────────────
 
-_MESES = (
-    "enero",
-    "febrero",
-    "marzo",
-    "abril",
-    "mayo",
-    "junio",
-    "julio",
-    "agosto",
-    "septiembre",
-    "octubre",
-    "noviembre",
-    "diciembre",
-)
 _SIN_FECHA = "Sin fecha: el pliego no la fija y no se puede calcular con los datos publicados."
 
 
 def _fecha_escrita(hecho: DeadlineFact) -> date | None:
-    """La fecha del hito, si es la del pliego y no una cuenta del extractor.
+    """La fecha del hito, si alguna de sus citas la escribe.
 
-    Un hito relativo cuya cita no contiene la fecha la habría calculado el
-    modelo, sin decir desde dónde: esa no se toma por leída.
+    Si no está («en el plazo de un mes», «72 horas antes») la puso el modelo sin
+    decir desde dónde contaba: esa no se toma por leída.
     """
     valor = hecho.date_value
     if valor is None or not es_fecha_plausible(valor.isoformat()):
         return None
-    citas = _plegar(" ".join(ref.quote for ref in hecho.evidence))
-    if not _CANTIDAD.search(f"{_plegar(hecho.description)} {citas}"):
-        return valor
-    dia = rf"\b0?{valor.day}\b"
-    mes = rf"(?:0?{valor.month}\b|{_MESES[valor.month - 1]})"
-    escrita = re.search(rf"{dia}\s*(?:de |[/.\-])\s*{mes}", citas) or valor.isoformat() in citas
-    return valor if escrita else None
+    return valor if any(fecha_en_texto(valor, ref.quote) for ref in hecho.evidence) else None
 
 
 def _hito(hecho: DeadlineFact, anclas: Anclas) -> HitoPliego:
@@ -425,17 +531,24 @@ def plazo_de_consultas(
     hechos: Sequence[DeadlineFact],
     anclas: Anclas,
     *,
+    hoy: date,
     documentos_retirados: frozenset[int] = frozenset(),
 ) -> HitoPliego | None:
     """Hasta cuándo se puede preguntar al órgano, según el pliego.
 
     Con fecha si el pliego la da o se puede calcular (``origen_fecha`` dice cuál
     de las dos); si solo está el texto, el hito sin fecha; ``None`` si el pliego
-    no habla de consultas. Con varias, la primera que vence.
+    no habla de consultas. Con varias fechas, la primera que no ha vencido, como
+    la agenda, y si han vencido todas, la última.
     """
     consultas = [
         hito
         for hito in hitos_del_pliego(hechos, anclas, documentos_retirados=documentos_retirados)
         if hito.tipo == "consultas"
     ]
-    return min(consultas, key=lambda h: (h.fecha is None, h.fecha or date.max), default=None)
+    con_fecha = sorted(
+        ((h.fecha, h) for h in consultas if h.fecha is not None), key=lambda par: par[0]
+    )
+    if con_fecha:
+        return next((h for fecha, h in con_fecha if fecha >= hoy), con_fecha[-1][1])
+    return consultas[0] if consultas else None

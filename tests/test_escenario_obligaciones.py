@@ -7,14 +7,19 @@ la ingesta: el expediente, su documento y la ficha.
 from __future__ import annotations
 
 import json
+import threading
+import time
 from datetime import timedelta
 from typing import Any
 
 import pytest
 
-from db.database import connect
+from db.database import connect, connect_read
+from db.repositories.pursuits import PursuitRepository
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
+from services.obligaciones_contrato import cambiar_obligacion
 from shared.dates import hoy_peninsular
+from shared.dto import ObligacionCambio
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
 _CITA = "La disponibilidad mensual será como mínimo del 99,5 %"
@@ -186,6 +191,113 @@ def test_cu49_del_pliego_a_la_revision_con_penalizacion(client, api_db):
     fuera = _ok(sesion.patch(ruta, json={"estado": "descartada"}))
     assert fuera["penalizaciones_eur"] == 400
     assert _tareas_en_agenda(sesion) == []
+
+
+@pytest.mark.parametrize("ya_aceptada", [False, True], ids=["aceptar", "fechar"])
+def test_cu49_dos_personas_a_la_vez_dejan_una_sola_revision(
+    client, api_db, monkeypatch, ya_aceptada
+):
+    """CU-49 — dos cambios simultáneos sobre la misma obligación no dejan una tarea huérfana.
+
+    A se detiene justo antes de escribir, ya con el estado leído, y B entra
+    mientras tanto: o acaba, o se queda esperando el cerrojo de A.
+    """
+    hoy = hoy_peninsular()
+    _sembrar("EXP-CARRERA")
+    sesion = abrir_sesion("carrera@example.com", client)
+    pursuit_id, cid = _ganar(sesion, "EXP-CARRERA")
+    base = f"/pursuits/cartera/{cid}/obligaciones"
+    clave = _ok(sesion.get(base))["propuestas"][0]["clave"]
+    if ya_aceptada:
+        _ok(sesion.patch(f"{base}/{clave}", json={"estado": "vigente"}))
+
+    fallos: list[Exception] = []
+
+    def fechar(dias: int) -> None:
+        cambio = ObligacionCambio(estado="vigente", proxima_revision=hoy + timedelta(days=dias))
+        try:
+            cambiar_obligacion(sesion.user_id, cid, clave, cambio)
+        except Exception as exc:
+            fallos.append(exc)
+
+    hilo_a = threading.Thread(target=fechar, args=(3,), daemon=True)
+    hilo_b = threading.Thread(target=fechar, args=(5,), daemon=True)
+    anotar = PursuitRepository._append_event
+
+    def anotar_y_ceder(*args: Any, **kwargs: Any) -> None:
+        if threading.current_thread() is hilo_a and hilo_b.ident is None:
+            hilo_b.start()
+            _esperar_a(hilo_b)
+        anotar(*args, **kwargs)
+
+    monkeypatch.setattr(PursuitRepository, "_append_event", staticmethod(anotar_y_ceder))
+    hilo_a.start()
+    hilo_a.join(20)
+    hilo_b.join(20)
+    assert not hilo_a.is_alive()
+    assert not hilo_b.is_alive()
+    assert fallos == []
+
+    [vigente] = _ok(sesion.get(base))["vigentes"]
+    tareas = sesion.get(f"/pursuits/{pursuit_id}/tasks").json()
+    assert [t["vence"] for t in tareas] == [vigente["proxima_revision"]]
+    assert _tareas_en_agenda(sesion) == [("Revisar: Disponibilidad", vigente["proxima_revision"])]
+    with connect() as c:
+        aceptaciones = c.execute(
+            "SELECT COUNT(*) FROM pursuit_events WHERE event_type = 'obligacion_contrato' "
+            'AND payload_json LIKE \'%%"accion": "vigente"%%\''
+        ).fetchone()
+    assert aceptaciones[0] == 1
+
+
+def _esperar_a(hilo: threading.Thread) -> None:
+    """Vuelve cuando ``hilo`` acabó o hay una sesión esperando un cerrojo."""
+    limite = time.monotonic() + 10
+    while hilo.is_alive() and time.monotonic() < limite:
+        with connect_read() as c:
+            [esperando] = c.execute(
+                "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                "AND datname = current_database() AND query ILIKE '%%pursuits%%'"
+            ).fetchone()
+        if esperando:
+            return
+        time.sleep(0.05)
+
+
+def test_cu49_completar_la_tarea_no_es_haber_revisado(client, api_db):
+    """CU-49 — cerrar «Revisar: …» desde la oportunidad deja la revisión por registrar."""
+    hoy = hoy_peninsular().isoformat()
+    _sembrar("EXP-HECHA")
+    sesion = abrir_sesion("tarea-hecha@example.com", client)
+    pursuit_id, cid = _ganar(sesion, "EXP-HECHA")
+    base = f"/pursuits/cartera/{cid}/obligaciones"
+    sla, demora = (o["clave"] for o in _ok(sesion.get(base))["propuestas"][:2])
+    con_fecha = {
+        "estado": "vigente",
+        "proxima_revision": hoy,
+        "responsable_user_id": sesion.user_id,
+    }
+
+    def pendientes(cuerpo: dict[str, Any]) -> list[tuple[str, bool]]:
+        return [(o["clave"], o["revision_sin_registrar"]) for o in cuerpo["vigentes"]]
+
+    _ok(sesion.patch(f"{base}/{sla}", json=con_fecha))
+    aceptadas = _ok(sesion.patch(f"{base}/{demora}", json=con_fecha))
+    assert pendientes(aceptadas) == [(sla, False), (demora, False)]
+
+    tareas = f"/pursuits/{pursuit_id}/tasks"
+    [tarea] = [t for t in sesion.get(tareas).json() if t["titulo"].startswith("Revisar: 300 €")]
+    _ok(sesion.patch(f"{tareas}/{tarea['id']}", json={"estado": "hecha"}))
+    # Va la primera: ya tocaba y nadie ha dicho cómo fue.
+    hecha = _ok(sesion.get(base))
+    assert pendientes(hecha) == [(demora, True), (sla, False)]
+    # Sin fecha, y con quien la llevaba: es a quien hay que preguntar.
+    assert hecha["vigentes"][0]["proxima_revision"] is None
+    assert hecha["vigentes"][0]["responsable_user_id"] == sesion.user_id
+
+    # Registrarla lo cierra, aunque no se ponga la siguiente fecha.
+    revisada = _ok(sesion.post(f"{base}/{demora}/revisiones", json={"fecha": hoy, "cumple": True}))
+    assert pendientes(revisada) == [(sla, False), (demora, False)]
 
 
 def test_cu49_errores_que_se_explican(client, api_db):

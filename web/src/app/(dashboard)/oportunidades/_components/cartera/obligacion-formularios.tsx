@@ -20,6 +20,7 @@ import {
   CampoImporte,
   CamposProxima,
   type Proxima,
+  proximaAEnviar,
   SIN_PROXIMA,
   useImporte,
 } from "./obligacion-campos";
@@ -61,12 +62,15 @@ export function FormularioProxima({
 
 export function FormularioRevision({
   corrige,
+  responsable,
   guardando,
   onGuardar,
   onCancelar,
 }: {
   /** La revisión que se corrige; sin ella, se registra una nueva. */
   corrige?: Revision;
+  /** Quién la lleva ahora: la siguiente sigue siendo suya salvo que se cambie. */
+  responsable?: number | null;
   guardando: boolean;
   onGuardar: (revision: RevisionNueva) => void;
   onCancelar: () => void;
@@ -78,7 +82,10 @@ export function FormularioRevision({
   );
   const [nota, setNota] = React.useState(corrige?.nota ?? "");
   const importe = useImporte(corrige?.penalizacion_eur);
-  const [proxima, setProxima] = React.useState(SIN_PROXIMA);
+  const [proxima, setProxima] = React.useState<Proxima>({
+    proxima_revision: null,
+    responsable_user_id: responsable ?? null,
+  });
   const fechaId = React.useId();
   const notaId = React.useId();
 
@@ -92,7 +99,7 @@ export function FormularioRevision({
       nota: nota.trim() || null,
       penalizacion_eur: penalizacion,
       corrige: corrige?.id ?? null,
-      ...proxima,
+      ...proximaAEnviar(proxima),
     });
   };
 
@@ -171,7 +178,7 @@ export function FormularioObligacion({
       titulo: titulo.trim(),
       detalle: detalle.trim() || null,
       importe_eur: importeEur,
-      ...proxima,
+      ...proximaAEnviar(proxima),
     });
   };
 

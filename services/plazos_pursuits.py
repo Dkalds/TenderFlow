@@ -7,7 +7,7 @@ calendario suscrito, para que los tres enseñen los mismos plazos.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from db.repositories.pursuits import HitosPursuitRow, PursuitRepository
 from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from observability.logging import get_logger
+from services.condiciones_oficiales import fecha_del_anuncio
 from services.dedupe import expedientes_del_pliego
 from services.plazos_pliego import Anclas, HitoPliego, hitos_del_pliego, pendientes
 from services.pursuits_agenda import (
@@ -65,26 +66,33 @@ def hitos_pendientes(
     responsible_user_id: int | None = None,
     tecnologias: Sequence[str] | None = None,
     ccaas: Sequence[str] | None = None,
-) -> list[HitoDePursuit]:
-    """Lo que el pliego pide todavía a cada oportunidad del ámbito.
+) -> Iterator[HitoDePursuit]:
+    """Lo que el pliego pide todavía a cada oportunidad del ámbito, a todas.
 
-    Tres lecturas, haya las oportunidades que haya: las filas, de qué
-    expediente es el pliego de cada una y sus plazos.
+    Por páginas de oportunidades, sin tenerlas todas en memoria: los
+    recordatorios recorren las de todas las organizaciones. Cada página son tres
+    lecturas: las filas, de qué expediente es el pliego de cada una y sus plazos.
     """
-    filas = PursuitRepository().hito_rows(
-        ganadas_desde=(hoy - timedelta(days=_DIAS_TRAS_GANAR)).isoformat(),
-        organization_id=organization_id,
-        miembro_user_id=miembro_user_id,
-        responsible_user_id=responsible_user_id,
-        tecnologias=tecnologias,
-        ccaas=ccaas,
-    )
-    if not filas:
-        return []
+    ultimo, quedan = 0, True
+    while quedan:
+        filas, quedan = PursuitRepository().hito_rows(
+            ganadas_desde=(hoy - timedelta(days=_DIAS_TRAS_GANAR)).isoformat(),
+            organization_id=organization_id,
+            miembro_user_id=miembro_user_id,
+            responsible_user_id=responsible_user_id,
+            tecnologias=tecnologias,
+            ccaas=ccaas,
+            despues_de=ultimo,
+        )
+        if filas:
+            ultimo = filas[-1]["pursuit_id"]
+            yield from _hitos_de(filas, hoy)
+
+
+def _hitos_de(filas: Sequence[HitosPursuitRow], hoy: date) -> Iterator[HitoDePursuit]:
     expedientes = expedientes_del_pliego(sorted({fila["licitacion_id"] for fila in filas}))
     leidos = TenderFactSheetsRepository().hechos_de_plazo(sorted(set(expedientes.values())))
 
-    resultado: list[HitoDePursuit] = []
     for fila in filas:
         expediente = expedientes[fila["licitacion_id"]]
         if expediente not in leidos:
@@ -101,21 +109,16 @@ def hitos_pendientes(
             _hechos_validos(expediente, crudos),
             Anclas(
                 presentacion=limite,
-                publicacion=a_fecha(fila["fecha_publicacion"]),
+                publicacion=fecha_del_anuncio(fila["fecha_publicacion"], fila["tipos_anuncio"]),
                 adjudicacion=a_fecha(fila["fecha_adjudicacion"]),
             ),
             documentos_retirados=retirados,
         )
-        resultado += [
-            HitoDePursuit(fila, hito, expediente, banda)
-            for hito in pendientes(
-                hitos, hoy=hoy, estado=estado, presentable=banda != "plazo_pasado"
-            )
-        ]
-    return resultado
+        for hito in pendientes(hitos, hoy=hoy, estado=estado, presentable=banda != "plazo_pasado"):
+            yield HitoDePursuit(fila, hito, expediente, banda)
 
 
-def agenda_hitos(hitos: Sequence[HitoDePursuit], hoy: date) -> list[PipelineAgendaItem]:
+def agenda_hitos(hitos: Iterable[HitoDePursuit], hoy: date) -> list[PipelineAgendaItem]:
     """Las filas ``hito`` de la agenda.
 
     Con fecha, el hito va en el tramo de su fecha; sin ella, junto a su

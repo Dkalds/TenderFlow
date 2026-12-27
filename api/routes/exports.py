@@ -790,6 +790,8 @@ def _eventos_calendario(
         # Los demás plazos del pliego. Solo los que tienen fecha, y el calculado
         # lo dice en el título: en un calendario ajeno nadie ve la agenda.
         for pendiente in hitos_pendientes(hoy_peninsular(), miembro_user_id=user_id):
+            if len(events) >= max_events:
+                break
             fila, hito = pendiente.fila, pendiente.hito
             if hito.fecha is None:
                 continue

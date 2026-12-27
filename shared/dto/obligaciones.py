@@ -59,10 +59,14 @@ class ObligacionContrato(BaseModel):
     citas: list[EvidenceRef] = Field(default_factory=list)
     #: De la más reciente a la más antigua por fecha de revisión.
     revisiones: list[RevisionObligacion] = Field(default_factory=list)
-    #: Fecha y persona de la próxima revisión: las de su tarea abierta.
+    #: Fecha y persona de la próxima revisión: las de su tarea. Con
+    #: ``revision_sin_registrar`` no hay fecha, y la persona es quien la llevaba.
     proxima_revision: date | None = None
     responsable_user_id: int | None = None
     responsable_name: str | None = None
+    #: La tarea que la recordaba se completó desde la oportunidad y nadie ha
+    #: registrado cómo fue la revisión.
+    revision_sin_registrar: bool = False
 
 
 class ObligacionesContrato(BaseModel):

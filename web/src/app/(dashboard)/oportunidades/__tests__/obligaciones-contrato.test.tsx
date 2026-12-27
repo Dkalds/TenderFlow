@@ -216,6 +216,56 @@ describe("Obligaciones del contrato", () => {
     );
   });
 
+  it("la siguiente revisión sigue siendo de quien la llevaba", async () => {
+    const hoja = await abrir(
+      contrato({ vigentes: [obligacion({ proxima_revision: diaISO(), responsable_user_id: 4 })] }),
+    );
+    fireEvent.click(await hoja.findByRole("button", { name: "Registrar revisión" }));
+    fireEvent.click(hoja.getByRole("button", { name: "Cumple" }));
+    const fecha = diaISOEnDias(30);
+    fireEvent.change(hoja.getByLabelText("Próxima revisión"), { target: { value: fecha } });
+    expect(hoja.getByRole("combobox", { name: "Quién la revisa" })).toHaveTextContent("Ana López");
+    fireEvent.click(hoja.getByRole("button", { name: "Guardar revisión" }));
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith(
+        "POST",
+        `${RUTA}/sla1/revisiones?organization_id=1`,
+        expect.objectContaining({ proxima_revision: fecha, responsable_user_id: 4 }),
+      ),
+    );
+  });
+
+  it("sin siguiente fecha no manda a nadie, aunque la llevara alguien", async () => {
+    const hoja = await abrir(
+      contrato({ vigentes: [obligacion({ proxima_revision: diaISO(), responsable_user_id: 4 })] }),
+    );
+    fireEvent.click(await hoja.findByRole("button", { name: "Registrar revisión" }));
+    fireEvent.click(hoja.getByRole("button", { name: "Cumple" }));
+    fireEvent.click(hoja.getByRole("button", { name: "Guardar revisión" }));
+    await waitFor(() =>
+      expect(apiMutate).toHaveBeenCalledWith(
+        "POST",
+        `${RUTA}/sla1/revisiones?organization_id=1`,
+        expect.objectContaining({ proxima_revision: null, responsable_user_id: null }),
+      ),
+    );
+  });
+
+  it("dice que falta registrar la revisión si solo se completó la tarea", async () => {
+    const hoja = await abrir(
+      contrato({
+        vigentes: [
+          obligacion({ revision_sin_registrar: true, responsable_user_id: 4, responsable_name: "Ana López" }),
+        ],
+      }),
+    );
+    expect(
+      await hoja.findByText(/^Revisión pendiente de registrar: .* · Ana López$/),
+    ).toBeInTheDocument();
+    expect(hoja.queryByText("Sin próxima revisión")).not.toBeInTheDocument();
+    expect(hoja.getByRole("button", { name: "Registrar revisión" })).toBeInTheDocument();
+  });
+
   it("corregir manda otra revisión que señala a la que corrige", async () => {
     const hoja = await abrir(
       contrato({ vigentes: [obligacion({ revisiones: [REVISION] })], penalizaciones_eur: 1500.5 }),

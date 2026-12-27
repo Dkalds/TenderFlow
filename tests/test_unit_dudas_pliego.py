@@ -437,9 +437,11 @@ def test_la_clave_cambia_con_la_contradiccion_y_no_con_el_orden() -> None:
     assert len(primera) <= 80
 
 
-def _plazo(*hitos: DeadlineFact, anclas: Anclas | None = None) -> PlazoPreguntas | None:
+def _plazo(
+    *hitos: DeadlineFact, anclas: Anclas | None = None, hoy: date = date(2027, 1, 4)
+) -> PlazoPreguntas | None:
     m = _material(ficha=TenderFactSheet(critical_deadlines=list(hitos)))
-    return plazo_para_preguntar(replace(m, anclas=anclas or Anclas()))
+    return plazo_para_preguntar(replace(m, anclas=anclas or Anclas()), hoy=hoy)
 
 
 def test_plazo_para_preguntar() -> None:
@@ -479,6 +481,11 @@ def test_plazo_con_dos_fechas_da_la_primera_y_calla_el_documento_retirado() -> N
     otra = _hito("Consultas", "Consultas hasta el 14/01/2027.", date(2027, 1, 14))
     primera = _plazo(otra, una)
     assert primera is not None and primera.fecha == date(2027, 1, 12)
+    # Vencida la primera, la siguiente; vencidas las dos, la última.
+    siguiente = _plazo(otra, una, hoy=date(2027, 1, 13))
+    assert siguiente is not None and siguiente.fecha == date(2027, 1, 14)
+    ultima = _plazo(otra, una, hoy=date(2027, 1, 20))
+    assert ultima is not None and ultima.fecha == date(2027, 1, 14)
 
     retirado = una.model_copy(update={"evidence": [_cita("Consultas", 99)]})
     assert _plazo(retirado) is None

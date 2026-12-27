@@ -61,6 +61,12 @@ def _hecho(
         ("Fin del plazo de presentación de ofertas", "presentacion"),
         ("Duración del contrato", "ejecucion"),
         ("Reunión de arranque", "otro"),
+        # Lo que contesta el órgano no es hasta cuándo se le puede preguntar.
+        ("Respuesta a las consultas", "otro"),
+        ("Plazo de respuesta a solicitudes de información adicional", "otro"),
+        ("Contestación a las preguntas de los licitadores", "otro"),
+        ("Plazo para facilitar la información adicional", "otro"),
+        ("Plazo de consultas y respuestas", "consultas"),
     ],
 )
 def test_clasifica_por_el_nombre_del_pliego(nombre: str, tipo: str) -> None:
@@ -94,6 +100,22 @@ def test_clasifica_por_el_nombre_del_pliego(nombre: str, tipo: str) -> None:
             "15 días hábiles a contar desde la adjudicación",
             (15, "habiles", "despues", "adjudicacion"),
         ),
+        (
+            "Treinta y cinco (35) días naturales contados desde la publicación del anuncio",
+            (35, "naturales", "despues", "publicacion"),
+        ),
+        (
+            "cuarenta y cinco días naturales desde la adjudicación",
+            (45, "naturales", "despues", "adjudicacion"),
+        ),
+        (
+            "veintiún días naturales desde la adjudicación",
+            (21, "naturales", "despues", "adjudicacion"),
+        ),
+        (
+            "ciento veinte días naturales desde la adjudicación",
+            (120, "naturales", "despues", "adjudicacion"),
+        ),
     ],
 )
 def test_lee_la_regla_entera(texto: str, regla: tuple[Any, ...]) -> None:
@@ -120,6 +142,11 @@ def test_lee_la_regla_entera(texto: str, regla: tuple[Any, ...]) -> None:
         "diez (12) días naturales desde la publicación",
         "Un mes desde la publicación",
         "Sin plazo",
+        # Una cantidad que no se sabe leer entera no se lee a medias.
+        "doscientos veinte días naturales desde la adjudicación",
+        "1.200 días naturales desde la adjudicación",
+        # Antes de publicarse no había pliego que cumplir: está mal leído.
+        "5 días hábiles antes de la publicación del anuncio",
     ],
 )
 def test_sin_todas_las_piezas_no_hay_regla(texto: str) -> None:
@@ -143,6 +170,13 @@ def test_el_calculo_en_dias_habiles_se_declara_orientativo() -> None:
     assert fecha == date(2026, 5, 12)
     assert "1 día hábil desde la publicación del anuncio (11/05/2026)" in explicacion
     assert "Orientativa" in explicacion
+
+
+def test_hacia_atras_en_dias_habiles_avisa_de_que_puede_vencer_antes() -> None:
+    """Un festivo local sin contar deja la fecha más tarde de la real: es la que duele."""
+    regla = pp.ReglaRelativa(6, "habiles", "antes", "presentacion")
+    _, explicacion = pp.calcular(regla, ANCLAS) or (None, "")
+    assert "puede vencer antes si hay festivos autonómicos o locales" in explicacion
 
 
 def test_sin_ancla_no_se_calcula() -> None:
@@ -186,6 +220,63 @@ def test_una_fecha_que_el_extractor_calculo_no_es_leida() -> None:
     )
     assert (hito.fecha, hito.origen_fecha) == (None, None)
     assert hito.explicacion is not None and hito.explicacion.startswith("Sin fecha")
+
+
+@pytest.mark.parametrize(
+    "cita",
+    [
+        "En el plazo de un mes desde la publicación",
+        "72 horas antes de la fecha límite",
+        "Según el anuncio de licitación",
+        # El día está, pero de otro año o de otro mes.
+        "Consultas hasta el 20 de enero de 2025",
+        "Consultas hasta el 20/01/25",
+        "Consultas hasta el 20 de febrero",
+        # Ni un apartado ni una hora son una fecha.
+        "Según la cláusula 20.1, a las 20:01 horas",
+    ],
+)
+def test_la_fecha_que_no_esta_en_la_cita_no_es_leida(cita: str) -> None:
+    hito = _unico(_hecho("Consultas", "Fin de consultas", fecha=date(2026, 1, 20), quote=cita))
+    assert (hito.fecha, hito.origen_fecha) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "cita",
+    [
+        "hasta el 20 de enero de 2026",
+        "hasta el 20 de ENERO del 2026",
+        "hasta el día 20 de enero del año 2026, a las 14:00 horas",
+        "hasta el 20 de enero, a las 14 horas",
+        "hasta el 20 enero 2026",
+        "hasta el 20-ene-2026",
+        "los días 19 y 20 de enero de 2026",
+        "del 20 al 23 de enero de 2026",
+        "el veinte de enero de 2026",
+        "el VEINTE (20) DE ENERO de 2026",
+        "los días 20 y 21/01/2026",
+        "hasta el 20/01/2026",
+        "hasta el 20/1/26 a las 14:00",
+        "hasta el 20-01-2026.",
+        "hasta el 20.01.2026",
+        "hasta el 20 / 01 / 2026",
+        "hasta el 20/01",
+        "2026-01-20T14:00:00",
+        "2026/01/20",
+        "fins al 20 de gener de 2026",
+        "ata o 20 de xaneiro de 2026",
+    ],
+)
+def test_cada_forma_de_escribir_la_fecha_se_reconoce(cita: str) -> None:
+    hito = _unico(_hecho("Consultas", "Fin de consultas", fecha=date(2026, 1, 20), quote=cita))
+    assert (hito.fecha, hito.origen_fecha) == (date(2026, 1, 20), "leida")
+
+
+@pytest.mark.parametrize("cita", ["1 de abril", "1º de abril", "1.º de abril", "l'1 d'abril"])
+def test_el_primero_de_mes_y_el_apostrofo_tambien(cita: str) -> None:
+    assert pp.fecha_en_texto(date(2026, 4, 1), cita)
+    assert not pp.fecha_en_texto(date(2026, 4, 1), cita, exigir_anio=True)
+    assert pp.fecha_en_texto(date(2026, 4, 1), f"{cita} de 2026", exigir_anio=True)
 
 
 def test_un_plazo_relativo_con_la_fecha_en_la_cita_si_es_leida() -> None:
@@ -287,8 +378,30 @@ def test_plazo_de_consultas_prefiere_el_que_tiene_fecha() -> None:
         _hecho("Consultas técnicas", "A través de la plataforma"),
         _hecho("Consultas", "6 días naturales antes de la fecha límite de presentación"),
     ]
-    hito = pp.plazo_de_consultas(hechos, ANCLAS)
+    hoy = date(2026, 5, 20)
+    hito = pp.plazo_de_consultas(hechos, ANCLAS, hoy=hoy)
     assert hito is not None
     assert (hito.fecha, hito.origen_fecha) == (date(2026, 6, 9), "calculada")
-    assert pp.plazo_de_consultas(hechos[:1], ANCLAS) is not None
-    assert pp.plazo_de_consultas([], ANCLAS) is None
+    assert pp.plazo_de_consultas(hechos[:1], ANCLAS, hoy=hoy) is not None
+    assert pp.plazo_de_consultas([], ANCLAS, hoy=hoy) is None
+
+
+@pytest.mark.parametrize(
+    ("hoy", "esperada"),
+    [
+        (date(2026, 5, 20), date(2026, 6, 2)),
+        (date(2026, 6, 2), date(2026, 6, 2)),
+        # La primera venció: queda la siguiente, que es la que enseña la agenda.
+        (date(2026, 6, 3), date(2026, 6, 9)),
+        # Todas vencidas: la última, y no una que hable de consultas sin fecha.
+        (date(2026, 6, 10), date(2026, 6, 9)),
+    ],
+)
+def test_plazo_de_consultas_da_la_primera_que_no_ha_vencido(hoy: date, esperada: date) -> None:
+    hechos = [
+        _hecho("Consultas técnicas", "A través de la plataforma"),
+        _hecho("Consultas", "Hasta el 9 de junio de 2026", fecha=date(2026, 6, 9)),
+        _hecho("Consultas", "Hasta el 2 de junio de 2026", fecha=date(2026, 6, 2)),
+    ]
+    hito = pp.plazo_de_consultas(hechos, ANCLAS, hoy=hoy)
+    assert hito is not None and hito.fecha == esperada

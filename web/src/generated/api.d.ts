@@ -13383,6 +13383,11 @@ export interface components {
             responsable_name?: string | null;
             /** Responsable User Id */
             responsable_user_id?: number | null;
+            /**
+             * Revision Sin Registrar
+             * @default false
+             */
+            revision_sin_registrar: boolean;
             /** Revisiones */
             revisiones?: components["schemas"]["RevisionObligacion"][];
             /**
