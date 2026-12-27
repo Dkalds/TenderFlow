@@ -84,6 +84,12 @@ npm run format      # Prettier
 
 Equivalentes desde la raíz: `make web-lint`, `make web-typecheck`.
 
+Hay dos TypeScript instalados. `tsc` es la 7 (`@typescript/native`, alias de
+`typescript`). El paquete `typescript` es un alias de `@typescript/typescript6`:
+lo importan ESLint, `openapi-typescript` y `voz-de-la-interfaz.test.ts`, que
+necesitan la API que la 7 no trae, y lo usa el chequeo de tipos de `next build`.
+El alias se quita cuando `typescript-eslint` y `openapi-typescript` admitan la 7.
+
 ## Invariantes del frontend
 
 Dos documentos son de lectura obligatoria antes de tocar analítica o
