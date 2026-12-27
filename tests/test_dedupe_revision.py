@@ -156,6 +156,17 @@ def test_el_relanzamiento_de_un_desierto_se_separa() -> None:
     assert _republicacion(cerrada, viva) == ("rejected", "relanzamiento")
 
 
+def test_el_relanzamiento_de_pscp_no_se_esconde_detras_del_anulado() -> None:
+    """Collserola: la vista publica el relanzado (v208); esta regla no puede taparlo."""
+    uuid = "0f1e2d3c-0000-4000-8000-00000000000{}"
+    igual = {"importe": 9e4, "fecha_limite": "2026-12-01"}
+    anulado = _fila(f"pscp:{uuid.format(1)}:X2026000761", "pscp", estado="ANUL", **igual)
+    relanzado = _fila(
+        f"pscp:{uuid.format(2)}:X2026000761.1", "pscp", fecha_publicacion="2026-05-08", **igual
+    )
+    assert _republicacion(relanzado, anulado) == ("rejected", "expediente_distinto")
+
+
 def test_no_se_esconde_la_unica_adjudicacion_del_contrato() -> None:
     # PSCP ya adjudicó; la agregada, mismo expediente, sigue en evaluación.
     a = _fila("pscp:EXP-1/2026", "pscp", estado="ADJ", valor_estimado=5e4)

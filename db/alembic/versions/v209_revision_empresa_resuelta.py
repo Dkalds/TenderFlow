@@ -1,7 +1,7 @@
 """v209: la cola de empresas dudosas guarda a qué ficha fue a parar cada decisión.
 
 Revision ID: v209_revision_empresa_resuelta
-Revises: v207_adj_nif_normalizado_indice
+Revises: v208_mv_canonicas_relanzamiento_pscp
 Create Date: 2026-12-26
 
 ``empresa_review_queue`` pasa a decidirla una regla, y una decisión automática
@@ -31,7 +31,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "v209_revision_empresa_resuelta"
-down_revision: str | Sequence[str] | None = "v207_adj_nif_normalizado_indice"
+down_revision: str | Sequence[str] | None = "v208_mv_canonicas_relanzamiento_pscp"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

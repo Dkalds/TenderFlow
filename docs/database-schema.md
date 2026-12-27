@@ -6,7 +6,7 @@ tags: [database, schema, generado]
 
 <!-- generado por scripts/gen_schema_doc.py — no editar a mano -->
 
-Generado: 2026-12-26
+Generado: 2026-12-27
 
 Revisión Alembic aplicada: `v217_registros_mantenimiento`.
 
