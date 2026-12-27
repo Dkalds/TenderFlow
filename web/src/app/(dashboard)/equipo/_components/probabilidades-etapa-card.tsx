@@ -17,7 +17,6 @@
  *   administrador); la pantalla sólo evita ofrecer lo que va a fallar.
  */
 
-import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";

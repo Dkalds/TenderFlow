@@ -12,7 +12,6 @@
  * Se exportan porque las importa su hermano, no porque sean API de nadie más.
  */
 
-import * as React from "react";
 import { SectionTitle } from "@/components/console/panel";
 
 export function Separador({ text }: { text: string }) {

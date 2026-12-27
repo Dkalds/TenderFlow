@@ -13,7 +13,6 @@
  *   cara— llegan a donde tienen que llegar: la petición del perfil con las
  *   identidades del grupo, y el panel con las dos empresas.
  */
-import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

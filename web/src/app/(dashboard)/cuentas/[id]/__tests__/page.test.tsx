@@ -11,7 +11,6 @@
  *    una cuenta sin órganos no avisaría de nada.
  * 4. Un `viewer` la lee entera pero no ve ninguna acción de escritura.
  */
-import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 
