@@ -50,7 +50,7 @@ async def get_documentos(
     response_model=DocumentoBibliotecaOut,
     status_code=status.HTTP_201_CREATED,
     responses={
-        403: {"description": "No perteneces a esa organización, eres viewer o es la personal"},
+        403: {"description": "No perteneces a esa organización o eres viewer"},
         409: {"description": "Ese mismo fichero ya está en la biblioteca"},
         413: {"description": "Supera el tope por fichero o el de la organización"},
         415: {"description": "Tipo de fichero no admitido"},

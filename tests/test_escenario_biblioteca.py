@@ -6,7 +6,9 @@ Cada test es un recorrido completo por la API con sesión real y Postgres. Ver
 
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,6 +18,7 @@ from urllib.parse import quote
 import pytest
 from fastapi.testclient import TestClient
 
+from db.database import connect_read
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
@@ -251,13 +254,82 @@ def test_cu45_borrar_la_organizacion_se_lleva_sus_documentos(client, api_db, alm
     assert _binarios(almacen) == []
 
 
-def test_cu45_la_organizacion_personal_no_guarda_documentos(client, api_db, almacen):
-    """CU-45 — borrar la cuenta conserva esa organización, y un currículo quedaría huérfano."""
-    sola = abrir_sesion("sola.biblioteca@example.com", client)
-    intento = _subir(sola, sola.organization_id, nombre="cv.pdf", tipo="curriculum")
-    assert intento.status_code == 403, intento.text
-    assert "organización compartida" in intento.json()["detail"]
-    assert _binarios(almacen) == []
+def _filas() -> list[int]:
+    with connect_read() as c:
+        filas = c.execute("SELECT organization_id FROM organization_documents").fetchall()
+    return [int(f[0]) for f in filas]
+
+
+def _borrar_cuenta(sesion: Sesion) -> str:
+    baja = sesion.client.request(
+        "DELETE", "/api/v1/me", json={"confirmation": "DELETE"}, headers=sesion.cab
+    )
+    assert baja.status_code == 200, baja.text
+    return str(baja.json()["message"])
+
+
+def test_cu45_borrar_la_cuenta_vacia_la_biblioteca_personal_y_no_la_del_equipo(
+    client, api_db, almacen
+):
+    """CU-45 — quien trabaja solo la tiene, y al irse no deja un currículo huérfano."""
+    from api.app import app
+
+    duena, _lectora, oid = _equipo(client, "seva")
+    sola = abrir_sesion("sola.biblioteca@example.com", TestClient(app))
+    alta = duena.post(f"/organizations/{oid}/members", json={"email": sola.email, "role": "member"})
+    assert alta.status_code == 201, alta.text
+    del_equipo = b"%PDF-1.4 lo sube quien se va, pero es del equipo"
+    assert _subir(sola, oid, nombre="iso.pdf", datos=del_equipo).status_code == 201
+    propio = _subir(sola, sola.organization_id, nombre="cv.pdf", tipo="curriculum", titulo="Mi CV")
+    assert propio.status_code == 201, propio.text
+    assert len(_binarios(almacen)) == 2
+
+    # El export lleva la ficha de lo suyo: ni el fichero, ni su clave, ni lo del equipo.
+    with zipfile.ZipFile(io.BytesIO(sola.get("/me/data").content)) as paquete:
+        fichas = json.loads(paquete.read("biblioteca_personal.json"))
+    assert [(f["titulo"], f["filename"]) for f in fichas] == [("Mi CV", "cv.pdf")]
+    assert "blob_key" not in fichas[0]
+
+    assert "sin borrar" not in _borrar_cuenta(sola)
+    assert _binarios(almacen) == [del_equipo]
+    assert _filas() == [oid]
+    assert len(duena.get(f"/organizations/{oid}/documentos").json()) == 1
+
+
+def test_cu45_si_el_almacen_falla_la_cuenta_se_borra_y_queda_registrado(
+    client, api_db, almacen, monkeypatch
+):
+    """CU-45 — ni a medias ni en silencio: se dice, se audita y se puede repetir."""
+    from services.gdpr import anonymize_account
+    from shared.object_store import FilesystemObjectStore, ObjectStoreError
+
+    sola = abrir_sesion("sola.fallo@example.com", client)
+    for nombre in ("cv.pdf", "memoria.pdf"):
+        subida = _subir(sola, sola.organization_id, nombre=nombre, datos=nombre.encode())
+        assert subida.status_code == 201, subida.text
+
+    borrar_de_verdad = FilesystemObjectStore.delete
+    fallos = iter([True, False])
+
+    def borrar(self: FilesystemObjectStore, key: str) -> bool:
+        if next(fallos):
+            raise ObjectStoreError("el almacén no responde")
+        return borrar_de_verdad(self, key)
+
+    monkeypatch.setattr(FilesystemObjectStore, "delete", borrar)
+    assert "sin borrar (1)" in _borrar_cuenta(sola)
+    # La cuenta se ha ido; del documento que falló queda la fila que lo señala.
+    assert sola.get("/me/sessions").status_code == 401
+    assert (len(_binarios(almacen)), len(_filas())) == (1, 1)
+    with connect_read() as c:
+        detalle = c.execute(
+            "SELECT detail FROM audit_log WHERE action LIKE 'gdpr.delete%'"
+        ).fetchone()[0]
+    assert '"documentos_sin_borrar": 1' in detalle, detalle
+
+    monkeypatch.setattr(FilesystemObjectStore, "delete", borrar_de_verdad)
+    assert anonymize_account(sola.user_id, None) == 0
+    assert (_binarios(almacen), _filas()) == ([], [])
 
 
 def test_cu45_sin_almacen_o_con_firma_mala_lo_dice(client, api_db, monkeypatch):

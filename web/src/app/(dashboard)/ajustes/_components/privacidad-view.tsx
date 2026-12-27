@@ -47,7 +47,8 @@ function ExportCard() {
       <PanelTitle title="Exportar mis datos" as="h2" />
       <p className="mb-3 text-tf-meta text-muted-foreground">
         Descarga un ZIP con todo lo que TenderFlow guarda de tu cuenta: perfil, Watchlist, vistas guardadas, reglas
-        de alerta y registro de actividad.
+        de alerta y registro de actividad. De tu biblioteca personal va la lista de documentos; los ficheros se
+        descargan en Equipo.
       </p>
       <div className="space-y-3">
         <Button
@@ -83,7 +84,8 @@ function DeleteAccountCard({ email }: { email: string }) {
     <Panel tono="danger">
       <PanelTitle title="Eliminar mi cuenta" as="h2" />
       <p className="mb-3 text-tf-meta text-muted-foreground">
-        Anonimiza tu histórico y revoca todas tus claves de API y sesiones.{" "}
+        Anonimiza tu histórico, borra los documentos de la biblioteca de tu organización personal y revoca todas tus
+        claves de API y sesiones.{" "}
         <strong className="text-foreground">No se puede deshacer.</strong> Si quieres conservar una copia, exporta tus
         datos antes.
       </p>

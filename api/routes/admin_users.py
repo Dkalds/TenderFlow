@@ -180,6 +180,7 @@ def admin_deactivate_user(
     if target is None:
         raise HTTPException(status_code=404, detail="User not found.")
 
+    sin_borrar = 0
     if body.action == "deactivate":
         deactivate_user(user_id)
     elif body.action == "reactivate":
@@ -188,13 +189,17 @@ def admin_deactivate_user(
         # La cadena completa del derecho al olvido (la de `DELETE /me`), no solo
         # `users` y `access_log`: watchlist, reglas, perfil, vistas, alertas,
         # seguimientos, membresías, invitaciones, TOTP y contraseña.
-        anonymize_account(user_id, target.get("email"))
+        sin_borrar = anonymize_account(user_id, target.get("email"))
     else:
         raise HTTPException(
             status_code=400, detail="Invalid action. Use: deactivate|reactivate|anonymize."
         )
 
     detail: dict[str, Any] = {"action": body.action}
+    if sin_borrar:
+        # Documentos de su biblioteca personal que el almacén no dejó borrar;
+        # repetir esta misma acción los reintenta.
+        detail["documentos_sin_borrar"] = sin_borrar
     if body.action in ("deactivate", "anonymize"):
         detail["sessions_revoked"] = revoke_all_sessions(user_id)
         detail["api_keys_revoked"] = revoke_all_api_keys_for_user(user_id)

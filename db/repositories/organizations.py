@@ -779,6 +779,15 @@ class OrganizationRepository:
 
     # ── Ciclo de vida de la organización (C2.2, ADR-030 §D) ─────────────────
 
+    def personal_de(self, user_id: int) -> int | None:
+        """Id de la organización personal de ``user_id``, sin crearla si no la tiene.
+
+        Por su dueño y no por la membresía: sigue saliendo cuando la cuenta ya
+        se borró, que es lo que permite repetir una purga que se quedó a medias.
+        """
+        with connect_read() as conn:
+            return self._personal_for_user(conn, user_id)
+
     def es_personal(self, organization_id: int) -> bool:
         """¿Es la organización personal de alguien?
 

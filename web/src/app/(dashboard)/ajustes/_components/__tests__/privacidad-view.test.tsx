@@ -81,6 +81,7 @@ describe("Privacidad", () => {
   it("advierte de que el borrado no se puede deshacer", () => {
     renderVista();
     expect(screen.getByText(/No se puede deshacer/)).toBeInTheDocument();
+    expect(screen.getByText(/borra los documentos de la biblioteca de tu organización personal/)).toBeInTheDocument();
   });
 
   it("el borrado viaja con CSRF y con la confirmación que exige la API", async () => {

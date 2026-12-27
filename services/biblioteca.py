@@ -32,7 +32,7 @@ from db.repositories.pursuit_attachments import Adjunto
 from observability.logging import get_logger
 from services import pursuit_attachments as adjuntos
 from services.documentacion_caducidad import estado_de
-from services.organizations import OrganizationPermissionError, alcance_resuelto
+from services.organizations import alcance_resuelto
 from shared.dto import (
     CertificacionEnlazada,
     DocumentoBibliotecaIn,
@@ -40,6 +40,7 @@ from shared.dto import (
     TipoDocumentoBiblioteca,
 )
 from shared.object_store import get_object_store
+from shared.tenant_context import tenant_scope
 
 log = get_logger(__name__)
 
@@ -129,14 +130,6 @@ def subir(
 ) -> DocumentoBibliotecaOut | None:
     """Valida, guarda el binario y registra la fila. `viewer` no sube."""
     with alcance_resuelto(user_id, organization_id, write=True) as (resuelta, _role):
-        # Borrar una cuenta conserva su organización personal, sin nadie que
-        # entre en ella: un currículo se quedaría ahí para siempre.
-        organizacion = OrganizationRepository().get_by_id(resuelta)
-        if organizacion is None or organizacion["is_personal"]:
-            raise OrganizationPermissionError(
-                "La biblioteca es de una organización compartida: tu organización personal "
-                "no guarda documentos."
-            )
         nombre, content_type = adjuntos.validar(
             filename=filename, content_type=content_type, size_bytes=len(data)
         )
@@ -221,6 +214,59 @@ def borrar(user_id: int, organization_id: int, documento_id: int) -> bool:
             "organization_document_borrado", organization_id=resuelta, documento_id=documento_id
         )
         return borrado
+
+
+def purgar_personal(user_id: int) -> int:
+    """Borra la biblioteca de la organización **personal** al borrar la cuenta (RGPD Art. 17).
+
+    Esa organización sobrevive a la cuenta sin nadie que entre en ella, así que
+    un currículo se quedaría ahí para siempre. Las compartidas no se tocan: sus
+    documentos son del equipo.
+
+    Devuelve cuántos quedan por borrar. Como en ``purgar_organizacion``, un fallo
+    del almacén no impide el borrado de la cuenta; al contrario que allí, la
+    organización sigue, así que la fila de lo que falló se conserva con su clave
+    y basta con volver a anonimizar la cuenta para reintentarlo.
+    """
+    organization_id = OrganizationRepository().personal_de(user_id)
+    if organization_id is None:
+        return 0
+    pendientes: list[int] = []
+    with tenant_scope(organization_id):
+        filas = _repo.list_for_organization(organization_id, tipo=None)
+        almacen = get_object_store()
+        for fila in filas:
+            try:
+                if not almacen.enabled:
+                    raise adjuntos.AttachmentStoreUnavailable("No hay almacén de documentos.")
+                almacen.delete(fila["blob_key"])
+                _repo.delete(fila["id"], organization_id=organization_id, actor_user_id=user_id)
+            except Exception as exc:  # degradar: los demás documentos y la cuenta siguen
+                pendientes.append(fila["id"])
+                log.error(
+                    "biblioteca_personal_purga_fallida",
+                    organization_id=organization_id,
+                    documento_id=fila["id"],
+                    error=str(exc)[:200],
+                )
+    if filas:
+        log.info(
+            "biblioteca_personal_purgada",
+            organization_id=organization_id,
+            documentos=len(filas),
+            pendientes=len(pendientes),
+        )
+    return len(pendientes)
+
+
+def exportar_personal(user_id: int) -> list[dict[str, object]]:
+    """Las fichas de la biblioteca personal para el export RGPD: sin ficheros ni claves."""
+    organization_id = OrganizationRepository().personal_de(user_id)
+    if organization_id is None:
+        return []
+    with tenant_scope(organization_id):
+        filas = _repo.list_for_organization(organization_id, tipo=None)
+    return [{k: v for k, v in fila.items() if k != "blob_key"} for fila in filas]
 
 
 def enlace(user_id: int, organization_id: int, documento_id: int) -> adjuntos.EnlaceDescarga | None:
