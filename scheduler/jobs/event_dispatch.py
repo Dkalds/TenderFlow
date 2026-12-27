@@ -21,7 +21,8 @@ Si el proceso muere a mitad —o Render lo reinicia durante un despliegue— el
 reintento vuelve a coger el evento entero y solo salen los canales que aún no
 estaban reclamados. Un canal que falla libera su reclamo, así que el fallo se
 reintenta en la pasada siguiente en vez de perderse: la idempotencia no se
-paga con mensajes perdidos.
+paga con mensajes perdidos. Dentro de un canal con varios destinatarios, los
+que ya lo recibieron quedan anotados y el reintento solo sale a los que faltan.
 
 **Plano ``pipeline``** (ADR-012): corre dentro del cierre canónico, así que no
 necesita workflow propio y funciona igual en Actions y en APScheduler. El
@@ -40,8 +41,10 @@ from db.events import (
     EventoPendiente,
     claim_channel,
     complete_channel,
+    entregas_registradas,
     mark_dispatched,
     pending_events,
+    registrar_entrega,
     release_channel,
 )
 from observability.logging import get_logger
@@ -525,6 +528,10 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     El modo es el del canal ``email`` de Ajustes. Los eventos con
     ``preferencia_email`` (S4.6), si nadie lo fijó ahí, caen a
     ``services.notifications.modo_email_de``.
+
+    Un destinatario que falla no frena a los demás: el canal se da por fallido
+    al final y el reintento salta a quien ya lo recibió (``entregas_registradas``;
+    encolar en ``pending_digests`` ya es idempotente).
     """
     if not spec.preferencia_email and spec.clave_ajustes is None:
         return 0, 0
@@ -538,6 +545,8 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     licitacion_id = str(payload.get("licitacion_id") or payload.get("id_externo") or "")
     encoladas = 0
     enviados = 0
+    fallos = 0
+    ya_recibido: set[str] | None = None
     for posicion, destinatario in enumerate(_destinatarios_de_evento(evento)):
         if spec.preferencia_email:
             # Con su propio respaldo (`user_event_prefs` y el defecto del
@@ -573,8 +582,16 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             # así se libera el reclamo en error real sin romper dobles de test
             # que no devuelven valor (None).
             if ok is False:
-                raise RuntimeError("digest_delivery_failed")
+                fallos += 1
+                continue
             encoladas += 1
+            continue
+        if ya_recibido is None:
+            ya_recibido = entregas_registradas(int(evento["id"]), "digest")
+        # Sin `user_id` (evento anterior a v181) solo queda la posición, que es
+        # estable: sale del payload del evento.
+        clave = f"{destinatario.organization_id}:{destinatario.user_id or f'p{posicion}'}"
+        if clave in ya_recibido:
             continue
         titulo, cuerpo = _titulo_y_cuerpo(evento, spec)
         base_url = frontend_base_url()
@@ -599,9 +616,13 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             unsubscribe_url=url_baja,
         )
         if enviado is False:
-            raise RuntimeError("digest_delivery_failed")
+            fallos += 1
+            continue
         if enviado:
+            registrar_entrega(int(evento["id"]), "digest", clave)
             enviados += 1
+    if fallos:
+        raise RuntimeError("digest_delivery_failed")
     return encoladas, enviados
 
 
@@ -773,7 +794,11 @@ def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
 
     marca = str(evento.get("created_at") or now_utc_iso())
     entregados = 0
+    fallos = 0
+    ya_recibido = entregas_registradas(int(evento["id"]), "webhook")
     for fila in candidatos:
+        if str(fila["id"]) in ya_recibido:
+            continue
         cuerpo = json.dumps(
             renderizar(
                 spec.tipo,
@@ -789,16 +814,25 @@ def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
         # primer intento falla, reintento por `webhook_reintentos` (C2.4). El
         # fallo HTTP no lanza: el canal queda resuelto y lo que falta es del
         # reintento, no de otra pasada del despachador —que duplicaría la
-        # entrega con otro `X-Webhook-Delivery`—.
-        if entregar_firmado(
-            webhook_id=int(fila["id"]),
-            url=str(fila["url"]),
-            stored_secret=str(fila["secret"]),
-            event_type=spec.tipo,
-            body=cuerpo,
-            momento_iso=marca,
-        ):
-            entregados += 1
+        # entrega con otro `X-Webhook-Delivery`—. Lanza si no puede dejar la fila:
+        # ese webhook es el único que repite la pasada siguiente.
+        try:
+            entregado = entregar_firmado(
+                webhook_id=int(fila["id"]),
+                url=str(fila["url"]),
+                stored_secret=str(fila["secret"]),
+                event_type=spec.tipo,
+                body=cuerpo,
+                momento_iso=marca,
+            )
+        except Exception:
+            log.warning("event_dispatch_webhook_failed", webhook_id=fila["id"], exc_info=True)
+            fallos += 1
+            continue
+        registrar_entrega(int(evento["id"]), "webhook", str(fila["id"]))
+        entregados += int(entregado)
+    if fallos:
+        raise RuntimeError("webhook_delivery_failed")
     return entregados
 
 

@@ -116,6 +116,7 @@ def entregas(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     import db.repositories.webhooks as repos
     import db.webhooks as salida
     from config.settings import settings
+    from scheduler.jobs import event_dispatch
 
     enviadas: list[dict[str, Any]] = []
 
@@ -141,6 +142,8 @@ def entregas(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         return 200, None
 
     monkeypatch.setattr(repos, "WebhookRepository", _Repo)
+    monkeypatch.setattr(event_dispatch, "entregas_registradas", lambda *_: set())
+    monkeypatch.setattr(event_dispatch, "registrar_entrega", lambda *_: None)
     monkeypatch.setattr(salida, "_resolve_secret", lambda webhook_id, stored: stored)
     monkeypatch.setattr(salida, "validate_outbound_url", lambda url, **_: url)
     monkeypatch.setattr(salida, "_intentar_entrega", _intento)

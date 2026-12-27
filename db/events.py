@@ -27,7 +27,9 @@ Dos entradas, y la diferencia importa:
 
 Idempotencia del abanico: ``domain_event_dispatches`` lleva un único por
 ``(event_id, canal)``. El despachador reclama el par antes de entregar, así
-que una interrupción a mitad no duplica entregas al reintentar.
+que una interrupción a mitad no duplica entregas al reintentar. Los canales con
+varios destinatarios (correo inmediato, webhooks) anotan además una fila por
+cada uno que ya lo recibió (:func:`registrar_entrega`).
 
 Uso:
     from db.events import append_domain_event, get_events
@@ -490,6 +492,37 @@ def complete_channel(event_id: int, canal: Canal) -> None:
                 (ahora_iso, event_id, canal),
             )
     _olvidar_lease_token(event_id, canal)
+
+
+def entregas_registradas(event_id: int, canal: Canal) -> set[str]:
+    """Destinatarios que ya recibieron ese evento por ese canal (:func:`registrar_entrega`)."""
+    prefijo = f"{canal}:"
+    with connect() as c:
+        filas = c.execute(
+            "SELECT canal FROM domain_event_dispatches "
+            "WHERE event_id = %s AND starts_with(canal, %s)",
+            (event_id, prefijo),
+        ).fetchall()
+    return {str(fila[0]).removeprefix(prefijo) for fila in filas}
+
+
+def registrar_entrega(event_id: int, canal: Canal, destinatario: str) -> None:
+    """Anota que ``destinatario`` ya tiene el evento, en una fila ``canal:destinatario``.
+
+    Es para los canales que salen a varios: si uno falla se libera el canal
+    entero, y sin estas filas el reintento repetiría a los que ya lo recibieron.
+
+    Se anota **después** de entregar y ya completada, no se reclama antes: un
+    reclamo huérfano haría que :func:`_reabrir_caducados` reabriera el evento.
+    ``destinatario`` es un id opaco, nunca un correo: la tabla la lee el MCP.
+    """
+    ahora = now_utc_iso()
+    with connect() as c:
+        c.execute(
+            "INSERT INTO domain_event_dispatches (event_id, canal, created_at, completed_at) "
+            "VALUES (%s, %s, %s, %s) ON CONFLICT (event_id, canal) DO NOTHING",
+            (event_id, f"{canal}:{destinatario}", ahora, ahora),
+        )
 
 
 def _reabrir_caducados(conn: _PgConnAdapter, ahora_iso: str) -> int:

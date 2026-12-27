@@ -28,7 +28,11 @@ cierre. Si la cola no responde no pasa nada: el evento ya está en
 Dos pasadas a la vez (cierre y worker) no duplican: el reclamo
 `(event_id, canal)` es único, y un canal que falla libera su reclamo **y
 reabre el evento** (`db.events.release_channel`), así que no se pierde aunque
-la otra pasada ya lo hubiera dado por despachado. En el stack local
+la otra pasada ya lo hubiera dado por despachado. Dentro del correo inmediato y
+de los webhooks, un destinatario que falla no frena a los demás ni los repite:
+cada uno que ya lo recibió deja su propia fila en `domain_event_dispatches`, con
+`canal` = `digest:<organización>:<usuario>` o `webhook:<id>`, y el reintento
+solo sale a los que faltan. En el stack local
 (docker-compose) el job `event_dispatch` del registry lo corre cada cinco
 minutos (`SCHEDULER_EVENT_DISPATCH_INTERVAL_MINUTES`).
 
