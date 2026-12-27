@@ -441,6 +441,12 @@ alta abandonada no deja la cuenta sin forma de activarlo. `POST
 códigos de recuperación, que solo se guardan como hash Argon2 y no se pueden
 volver a ver.
 
+Cada código TOTP vale una sola vez (RFC 6238 §5.2), también en el
+consentimiento del MCP. `totp_secrets.last_counter` guarda el período del último
+aceptado y `db/totp.py::use_totp_code` solo acepta uno posterior, con un `UPDATE`
+condicionado: de dos peticiones simultáneas con el mismo código pasa una. Se
+siguen tolerando 30 segundos de desfase del reloj en cada sentido.
+
 Quitarlo (`DELETE /auth/totp`) pide un código vigente o uno de recuperación,
 que queda gastado, aunque la sesión ya haya pasado el segundo factor: sin él,
 cualquiera delante de un navegador abierto podía desactivarlo sin el móvil. Los

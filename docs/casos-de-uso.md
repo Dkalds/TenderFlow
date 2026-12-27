@@ -327,8 +327,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - La activa escaneando un código QR con su app de autenticación, o escribiendo
   la clave, y confirmando con el primer código. Ve
   sus códigos de recuperación una sola vez. Un alta a medias se reempieza.
-- Desde entonces, entrar pide el código además de la contraseña; un código de
-  recuperación sirve una vez.
+- Desde entonces, entrar pide el código además de la contraseña. Cada código
+  sirve una vez, el de la app y el de recuperación: tras usar uno hay que
+  esperar al siguiente.
 - Si perdió o gastó sus códigos de recuperación, genera diez nuevos con un
   código vigente de la app, sin desactivarla; los anteriores dejan de valer.
 - La desactiva con un código vigente, y sin él no.
