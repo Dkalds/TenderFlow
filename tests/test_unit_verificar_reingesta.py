@@ -51,9 +51,6 @@ def _cifras(**over: Any) -> dict[str, Any]:
                 "garantias_con_cero": 0,
             },
         ],
-        "sin_organo_ref": {"bulk_202501": 10},
-        "conviven": 0,
-        "colisiones": None,
     }
     base.update(over)
     return base
@@ -117,7 +114,7 @@ def test_estricto_devuelve_1_si_falla_una_puerta(
     monkeypatch: pytest.MonkeyPatch, cifras: dict[str, Any], codigo: int
 ) -> None:
     monkeypatch.setattr(verificar_reingesta, "medir", lambda **_: cifras)
-    assert verificar_reingesta.main(["--estricto", "--sin-historial"]) == codigo
+    assert verificar_reingesta.main(["--estricto"]) == codigo
 
 
 def test_json_lleva_cifras_y_puertas(

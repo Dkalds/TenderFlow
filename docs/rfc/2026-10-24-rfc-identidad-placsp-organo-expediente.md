@@ -5,7 +5,7 @@ issue: "(sin issue: P1 de docs/IMPROVEMENT_BACKLOG.md, «La identidad de PLACSP 
 author: agent:claude-code
 date: 2026-10-24
 status: partially-implemented
-evidence: "Fases A y B en el árbol (comprobado el 2026-11-01): v163_identidad_placsp_fase_a, v164_identidad_placsp_rekey, shared/identidad_placsp.py (clave_placsp), su uso en scraper/codice_parser.py, docs/runbooks/rekey-placsp-organo.md y ADR-038. Falta lo que el RFC deja para después de la fase B (reconstrucción y cierre) y confirmar en producción que v164 corrió."
+evidence: "Fases A y B en el árbol (comprobado el 2026-11-01): v163_identidad_placsp_fase_a, v164_identidad_placsp_rekey, shared/identidad_placsp.py (clave_placsp), su uso en scraper/codice_parser.py, docs/runbooks/rekey-placsp-organo.md y ADR-038. Aplicado en producción (comprobado el 2026-12-27: 0 filas sin órgano y todas las claves con la forma nueva); reingesta y limpieza de hijas hechas el 2026-11-01, y sus scripts y su workflow retirados. Falta retirar la resolución por alias en la API el 2027-04-30."
 related:
   - "[[ADR-009-framework-conectores-multifuente]]"
   - "[[ADR-026-caminos-de-lectura-y-precedencia-tecnologica]]"

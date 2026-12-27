@@ -66,7 +66,6 @@ WORKFLOWS_DE_INGESTA = (
     "scrape-daily.yml",
     "scrape-bulk.yml",
     "operaciones-datos.yml",
-    "rekey-placsp.yml",
 )
 _CADA_CUANTO_MIRA_S = 60.0
 
