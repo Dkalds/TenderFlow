@@ -86,6 +86,7 @@ export function RenovacionesLista({
   empresaSearch,
   onEmpresaSearchChange,
   maxScore,
+  riesgoAlto,
   onQuitarFiltros,
   onAnticipar,
   onAbrirDetalle,
@@ -97,6 +98,7 @@ export function RenovacionesLista({
   empresaSearch: string;
   onEmpresaSearchChange: (valor: string) => void;
   maxScore: number;
+  riesgoAlto: number | undefined;
   /** Ausente si no hay segmento: el vacío es entonces el de toda la ventana. */
   onQuitarFiltros?: () => void;
   onAnticipar: (licitacionId: string) => void;
@@ -175,7 +177,7 @@ export function RenovacionesLista({
             </TableRow>
           )}
           itemContent={(_index, r) => (
-            <CeldasRenovacion fila={r} maxScore={maxScore} onAnticipar={onAnticipar} />
+            <CeldasRenovacion fila={r} maxScore={maxScore} riesgoAlto={riesgoAlto} onAnticipar={onAnticipar} />
           )}
         />
       )}

@@ -346,11 +346,11 @@ _SHRINKAGE_K_RETENCION = 10.0
 
 # Probabilidad de retención que se sirve cuando no hay NINGÚN par etiquetado:
 # BD recién sembrada, o el emparejamiento falló (:func:`_etiquetas_retencion` es
-# fail-open). Es el «default conservador» que el baseline ya servía en ese
-# caso: sin pares no hay tasa global hacia la que encoger, y un 0.6 fijo
-# —riesgo de cambio 0.4 para todos— no ordena nada, pero tampoco se inventa un
-# segmento. Se conserva tal cual para no cambiar a la vez el caso degenerado.
-_PROB_RETENCION_SIN_PARES = 0.6
+# fail-open). Es la tasa medida el 2026-12-27 (396 de 530 pares conservan el
+# contrato). Su riesgo tiene que quedar por debajo de ``RIESGO_ALTO``
+# (``services/competitive/renovaciones.py``): sin datos no se puede decir que
+# todos los contratos estén en alto riesgo, que es lo que haría el 0.6 anterior.
+_PROB_RETENCION_SIN_PARES = 0.75
 
 
 @dataclass(frozen=True)
