@@ -72,19 +72,26 @@ reutiliza entre ofertas (`organization_documents`):
 |---|---|
 | **Categorías de datos** | Lo que contenga cada fichero. Uno de los tipos es el **currículum**, así que es de esperar dato personal de terceros —identificación, formación y experiencia— que pueden no tener cuenta. Además: título, nombre del fichero, vigencia, quién lo subió y cuándo. |
 | **Quién accede** | Los miembros activos de la organización. El rol de solo lectura descarga, pero no sube ni borra. |
-| **Plazo** | Hasta que alguien lo borra, se borra la organización o, si es la personal, se borra la cuenta. Borrarlo elimina el fichero del almacén y la fila, sin borrado lógico. **Las copias ya añadidas a una oportunidad son adjuntos aparte y se quedan**: para suprimir a una persona hay que retirarlas también, y un adjunto retirado conserva su binario hasta que se borra la organización. |
+| **Plazo** | Hasta que alguien lo borra, se borra la organización o, si es la personal, se borra la cuenta. Borrarlo elimina el fichero del almacén y la fila, sin borrado lógico. **Las copias ya añadidas a una oportunidad son adjuntos aparte y se quedan**, salvo al borrar la cuenta (abajo): para suprimir a una persona hay que retirarlas también, y un adjunto retirado conserva su binario hasta que se borra la organización. |
 | **Qué no se hace** | No se indexan ni se envían a un modelo. El título y el nombre del fichero no van a los logs ni al rastro de auditoría. |
 
 La organización personal de cada cuenta también tiene biblioteca. Borrar la
-cuenta (`DELETE /me`, o anonimizarla desde administración) borra sus documentos,
-fichero y fila; los de una organización compartida son del equipo y se quedan. Si
-el almacén falla, la cuenta se borra igual y lo pendiente queda en `audit_log`
-(`documentos_sin_borrar`) y en el log de errores, con su fila, para repetirlo:
-basta con volver a anonimizar esa cuenta (`POST /admin/users/{id}/deactivate`,
-acción `anonymize`). El export (`GET /me/data`) incluye la ficha de cada
-documento personal, sin el fichero. **Las copias añadidas a una oportunidad de la
-organización personal no entran en este borrado**: se retiran antes, a mano, con
-el mismo límite de la tabla.
+cuenta (`DELETE /me`, o anonimizarla desde administración) la cierra primero y
+después trata sus ficheros así:
+
+- **Se borran**, fichero y fila, los documentos que haya en esa biblioteca y los
+  adjuntos de oportunidades de la organización personal con el mismo contenido
+  (misma huella SHA-256), también los ya retirados: son sus copias.
+- **Se quedan** los demás adjuntos de esas oportunidades, entre ellos las copias de
+  un documento que ya se había quitado de la biblioteca, porque nada las relaciona
+  con él. Qué hacer con ellos lo decide el propietario.
+- **Se queda** lo subido a una organización compartida: es del equipo.
+
+Si el almacén falla, la cuenta queda borrada igual, se avisa a la persona y lo
+pendiente se anota en `audit_log` (`documentos_sin_borrar`) y en el log de
+errores. Cada documento pendiente conserva su fila, y volver a anonimizar esa
+cuenta (`POST /admin/users/{id}/deactivate`, acción `anonymize`) lo reintenta. El
+export (`GET /me/data`) incluye la ficha de cada documento personal, sin el fichero.
 
 ### 2.4 Telemetría de producto y errores de cliente
 

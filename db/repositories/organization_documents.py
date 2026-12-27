@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, TypedDict
 from db.audit import registrar_evento
 from db.database import connect, connect_read
 from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.pursuit_attachments import cerrar_cuota, exigir_cuota
 from shared.audit_events import (
     ORG_DOCUMENT_DELETED,
     ORG_DOCUMENT_UPDATED,
@@ -56,6 +57,10 @@ class Documento(TypedDict):
     uploaded_by_user_id: int | None
     uploaded_by_name: str | None
     created_at: datetime
+
+
+class TopeDeDocumentosAlcanzado(Exception):
+    """La biblioteca de esa organización ya tiene todos los documentos que admite."""
 
 
 class OrganizationDocumentsRepository:
@@ -112,8 +117,17 @@ class OrganizationDocumentsRepository:
         size_bytes: int,
         sha256: str,
         uploaded_by_user_id: int,
+        max_bytes: int | None = None,
+        max_documentos: int | None = None,
     ) -> int:
+        """Registra el documento. Con topes, los comprueba en la misma transacción.
+
+        Lanza :class:`CuotaDeDocumentosSuperada` o :class:`TopeDeDocumentosAlcanzado`
+        sin dejar la fila.
+        """
         with connect() as c:
+            if max_bytes is not None or max_documentos is not None:
+                cerrar_cuota(c, organization_id)
             fila = c.execute(
                 "INSERT INTO organization_documents "
                 "(organization_id, tipo, titulo, vigente_hasta, blob_key, filename, "
@@ -133,6 +147,15 @@ class OrganizationDocumentsRepository:
                 ),
             ).fetchone()
             documento_id = int(fila[0])
+            if max_documentos is not None:
+                cuantos = c.execute(
+                    "SELECT COUNT(*) FROM organization_documents WHERE organization_id = %s",
+                    (organization_id,),
+                ).fetchone()
+                if int(cuantos[0]) > max_documentos:
+                    raise TopeDeDocumentosAlcanzado(organization_id)
+            if max_bytes is not None:
+                exigir_cuota(c, organization_id, max_bytes)
             _auditar(
                 c, ORG_DOCUMENT_UPLOADED, organization_id, documento_id, tipo, uploaded_by_user_id
             )

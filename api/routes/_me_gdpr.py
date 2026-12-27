@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from api.routes.dual_auth import require_any_auth, require_recent_session
 from db.database import now_utc_iso
 from observability.logging import get_logger
+from services import biblioteca
 from services.gdpr import secciones_truncadas
 from shared.audit_events import AUTH_LOGOUT_ALL, GDPR_DELETE, GDPR_EXPORT
 from shared.dto import SessionsRevoked, StatusMessage
@@ -27,6 +28,13 @@ class DeleteMyDataRequest(BaseModel):
     """Explicit confirmation prevents a forged or accidental destructive call."""
 
     confirmation: Literal["DELETE"]
+
+
+class CuentaEliminada(StatusMessage):
+    """La cuenta ya no existe; ``message`` dice qué quedó pendiente, si algo quedó."""
+
+    #: Documentos de su biblioteca personal que el almacén no dejó borrar.
+    documentos_sin_borrar: int
 
 
 # response_class evita el content application/json {} por defecto: la
@@ -148,7 +156,7 @@ def export_my_data(ctx: Principal = Depends(require_any_auth)) -> Response:
 def delete_my_data(
     body: DeleteMyDataRequest,
     ctx: Principal = Depends(require_recent_session()),
-) -> StatusMessage:
+) -> CuentaEliminada:
     """Anonimiza watchlist/reglas/perfil/notificaciones y revoca credenciales.
 
     Requiere una sesión de navegador autenticada recientemente; una API key
@@ -171,7 +179,7 @@ def delete_my_data(
                 "Traspasa la propiedad o borra la organización antes de eliminar tu cuenta."
             ),
         )
-    sin_borrar = _me._anonimizar_datos_cuenta(ctx, key_id, user_id)
+    _me._anonimizar_datos_cuenta(ctx, key_id, user_id)
 
     from db.users import anonymize_user
 
@@ -180,6 +188,8 @@ def delete_my_data(
     _me.revoke_all_sessions(user_id)
     _me.revoke_all_api_keys_for_user(user_id)
     _me.revocar_tokens_mcp(user_id)
+    # Lo último: espera al almacén, y para entonces la cuenta ya está cerrada.
+    sin_borrar = biblioteca.purgar_personal(user_id)
 
     _me.log_event(
         event_type=GDPR_DELETE,
@@ -199,7 +209,7 @@ def delete_my_data(
             f" Quedan documentos de tu biblioteca personal sin borrar ({sin_borrar}) por un "
             "fallo del almacén: ha quedado registrado para repetir el borrado."
         )
-    return StatusMessage(status="ok", message=mensaje)
+    return CuentaEliminada(status="ok", message=mensaje, documentos_sin_borrar=sin_borrar)
 
 
 @router.post(

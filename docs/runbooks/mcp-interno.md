@@ -229,8 +229,8 @@ vuelve a encender antes de 30 días, las conexiones que no se hayan revocado rev
 **Una conexión de cliente** (paso 5) la corta su dueño en Ajustes (Seguridad o
 Claves de API). También deja de valer en la petición siguiente, sin caché, si la persona sale de la
 organización, se desactiva su cuenta, pierde el acceso con Google o se borra la
-organización. Si vuelve a ser miembro antes de que caduque el refresh (30 días), la
-conexión revive: para que no, revocarla con el script. Quien administra la
+organización. Salir de la organización, o que la retiren, la revoca: si vuelve a ser
+miembro tiene que conectar y consentir otra vez. Cambiar de rol no la corta. Quien administra la
 organización no puede cortar la conexión de otro miembro sin sacarlo de ella; el
 operador, sí: `--listar` dice la organización de cada familia (`admin` si es de
 administración) y `--familia` corta esa sola.

@@ -52,7 +52,9 @@ conexión del rol de SQL.
 
 **Cada petición vuelve a comprobar** que la cuenta está activa, que sigue en la
 lista de acceso y que su pertenencia a la organización sigue activa. Sin caché: la
-de 60 s de administración dejaría a un expulsado un minuto más dentro.
+de 60 s de administración dejaría a un expulsado un minuto más dentro. Además, la
+baja de la organización revoca sus tokens en la misma transacción: quien vuelve
+consiente otra vez. Un cambio de rol no los toca.
 
 **Las lecturas** pasan por los servicios que ya usa la API, bajo `tenant_scope`
 (RLS, ADR-034) y con la credencial atada por `limitar_a_organizacion`, el mismo

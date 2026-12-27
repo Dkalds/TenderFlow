@@ -37,6 +37,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, TypedDict
 
+from psycopg import Connection
+
 from db.connection import _PgConnAdapter, connect, connect_read
 from db.repositories.base import RowT, typed_rows
 
@@ -285,7 +287,7 @@ def consumir_token(token: str, kind: Literal["pendiente"]) -> tuple[FilaToken | 
 _antes_de_emitir: Callable[[_PgConnAdapter], None] | None = None
 
 
-def _cerrar_familia(c: _PgConnAdapter, family_id: str) -> None:
+def _cerrar_familia(c: _PgConnAdapter | Connection[tuple[object, ...]], family_id: str) -> None:
     """Cerrojo de la familia hasta el fin de la transacción (``pg_advisory_xact_lock``).
 
     Serializa a quien emite en una familia con quien la revoca por reutilización.
@@ -467,11 +469,17 @@ def revocar_de_usuario(user_id: int) -> int:
         return revocar_de_usuario_en(c, user_id)
 
 
-def revocar_de_usuario_en(c: _PgConnAdapter, user_id: int) -> int:
+def revocar_de_usuario_en(
+    c: _PgConnAdapter | Connection[tuple[object, ...]],
+    user_id: int,
+    organization_id: int | None = None,
+) -> int:
     """:func:`revocar_de_usuario` dentro de la transacción de quien llama.
 
-    La usa el cambio de contraseña (``db/password_reset.py``): si la revocación
-    falla, la contraseña tampoco cambia.
+    La usan el cambio de contraseña (``db/password_reset.py``) y, con
+    ``organization_id``, la baja de una organización: ahí solo caen las
+    conexiones del perfil de cliente con ella. Si la revocación falla, la
+    contraseña no cambia y la baja no se hace.
     """
     total = 0
     cerradas: set[str] = set()
@@ -481,8 +489,9 @@ def revocar_de_usuario_en(c: _PgConnAdapter, user_id: int) -> int:
             str(f[0])
             for f in c.execute(
                 "SELECT DISTINCT family_id FROM mcp_oauth_tokens "
-                "WHERE user_id = %s AND revoked_at IS NULL AND family_id IS NOT NULL",
-                (user_id,),
+                "WHERE user_id = %s AND revoked_at IS NULL AND family_id IS NOT NULL "
+                "AND (%s::bigint IS NULL OR (datos->>'organization_id')::bigint = %s)",
+                (user_id, organization_id, organization_id),
             ).fetchall()
         }
         nuevas = sorted(vivas - cerradas)
@@ -494,8 +503,9 @@ def revocar_de_usuario_en(c: _PgConnAdapter, user_id: int) -> int:
         total += int(
             c.execute(
                 "UPDATE mcp_oauth_tokens SET revoked_at = now() "
-                "WHERE user_id = %s AND revoked_at IS NULL",
-                (user_id,),
+                "WHERE user_id = %s AND revoked_at IS NULL "
+                "AND (%s::bigint IS NULL OR (datos->>'organization_id')::bigint = %s)",
+                (user_id, organization_id, organization_id),
             ).rowcount
         )
     return total

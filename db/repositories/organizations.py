@@ -10,6 +10,7 @@ from typing import Any, TypeAlias, TypedDict
 from psycopg import Connection
 
 from db.database import connect, connect_read, now_utc, now_utc_iso
+from db.mcp_oauth import revocar_de_usuario_en
 from db.repositories.api_keys import traspasar_claves_de_organizacion
 from db.repositories.base import rows_to_dicts, typed_rows
 from observability.logging import get_logger
@@ -227,7 +228,7 @@ class OrganizationRepository:
                 ),
             )
             if status != "active" or role == "viewer":
-                self._retirar_huellas(conn, organization_id, user_id)
+                self._retirar_huellas(conn, organization_id, user_id, baja=status != "active")
             elif previo and str(previo[0]) in _GESTORES and role not in _GESTORES:
                 # Degradado a `member`: deja de gestionar webhooks e invitaciones.
                 self._retirar_huellas_de_gestor(conn, organization_id, user_id)
@@ -875,7 +876,7 @@ class OrganizationRepository:
             )
             salio = bool(getattr(cur, "rowcount", 0))
             if salio:
-                self._retirar_huellas(c, organization_id, user_id)
+                self._retirar_huellas(c, organization_id, user_id, baja=True)
             return salio
 
     @staticmethod
@@ -899,10 +900,12 @@ class OrganizationRepository:
         )
 
     @classmethod
-    def _retirar_huellas(cls, conn: _Conexion, organization_id: int, user_id: int) -> None:
+    def _retirar_huellas(
+        cls, conn: _Conexion, organization_id: int, user_id: int, *, baja: bool
+    ) -> None:
         """Lo que quien deja de ser miembro (o pasa a `viewer`) seguiría ejerciendo.
 
-        La baja solo cambiaba el estado de la membresía, y tres cosas que esa
+        La baja solo cambiaba el estado de la membresía, y varias cosas que esa
         persona dejó creadas seguían vivas, en la misma transacción que la baja:
 
         - **Sus webhooks** (``created_by``): seguían recibiendo los eventos de
@@ -913,7 +916,12 @@ class OrganizationRepository:
         - **Su perfil de scoring compartido** (``visibility = 'organization'``):
           seguía aplicándose al Radar del equipo y nadie podía quitarlo. Pasa a
           ``private``: el perfil no se borra, deja de heredarlo el equipo.
+        - **Su asistente conectado a la organización**, solo si es una ``baja``:
+          el token no valía sin la membresía, pero revivía al recuperarla y el
+          consentimiento era de la pertenencia anterior. Un ``viewer`` lo conserva.
         """
+        if baja:
+            revocar_de_usuario_en(conn, user_id, organization_id)
         cls._retirar_huellas_de_gestor(conn, organization_id, user_id)
         conn.execute(
             "UPDATE user_profiles SET visibility = 'private' "

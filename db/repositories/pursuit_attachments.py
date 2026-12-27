@@ -165,6 +165,10 @@ class TopeDeIndexablesAlcanzado(Exception):
         self.ya_indexables = ya_indexables
 
 
+class CuotaDeDocumentosSuperada(Exception):
+    """Con ese fichero, los documentos de la organización pasan de su cuota."""
+
+
 class PursuitAttachmentsRepository:
     """Acceso a ``pursuit_attachments``."""
 
@@ -179,6 +183,7 @@ class PursuitAttachmentsRepository:
         size_bytes: int,
         sha256: str,
         uploaded_by_user_id: int | None,
+        max_bytes: int | None = None,
     ) -> Adjunto | None:
         """Registra un adjunto en una oportunidad **de esa organización**.
 
@@ -189,9 +194,15 @@ class PursuitAttachmentsRepository:
         Lanza :class:`PursuitAttachmentExists` si la clave ya estaba: como la
         clave incorpora la huella del contenido, eso significa exactamente «ese
         mismo fichero ya está subido aquí».
+
+        Con ``max_bytes``, lanza :class:`CuotaDeDocumentosSuperada` si la fila
+        **nueva** no cabe; una resucitada ya contaba. Así, cuando salta, nadie
+        más usa ``blob_key`` y quien llama puede borrar el binario.
         """
         ahora = now_utc_iso()
         with connect() as c:
+            if max_bytes is not None:
+                cerrar_cuota(c, organization_id)
             cur = c.execute(
                 "INSERT INTO pursuit_attachments "
                 "(pursuit_id, organization_id, blob_key, filename, content_type, "
@@ -210,7 +221,8 @@ class PursuitAttachmentsRepository:
                 " uploaded_by_user_id = EXCLUDED.uploaded_by_user_id, "
                 " created_at = EXCLUDED.created_at "
                 "WHERE pursuit_attachments.deleted_at IS NOT NULL "
-                "RETURNING id",
+                # `xmax = 0`: insertada, no resucitada por el `DO UPDATE`.
+                "RETURNING id, xmax = 0",
                 (
                     blob_key,
                     filename,
@@ -236,7 +248,9 @@ class PursuitAttachmentsRepository:
                 if ya is not None:
                     raise PursuitAttachmentExists(blob_key)
                 return None
-            nuevo_id = int(fila[0] if not isinstance(fila, dict) else fila["id"])
+            nuevo_id = int(fila[0])
+            if max_bytes is not None and fila[1]:
+                exigir_cuota(c, organization_id, max_bytes)
         return self.get(nuevo_id, organization_id=organization_id)
 
     def get(self, attachment_id: int, *, organization_id: int) -> Adjunto | None:
@@ -796,19 +810,63 @@ class PursuitAttachmentsRepository:
         puesto: sin él la biblioteca contaría cero.
         """
         with connect_read() as c:
-            fila = c.execute(
-                "SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS bytes FROM ("
-                " SELECT size_bytes FROM pursuit_attachments WHERE organization_id = %s"
-                " UNION ALL"
-                " SELECT size_bytes FROM organization_documents WHERE organization_id = %s"
-                ") AS ocupado",
-                (organization_id, organization_id),
-            ).fetchone()
-        if fila is None:
-            return {"n": 0, "bytes": 0}
-        if isinstance(fila, dict):
-            return {"n": int(fila["n"]), "bytes": int(fila["bytes"])}
-        return {"n": int(fila[0]), "bytes": int(fila[1])}
+            return _ocupacion(c, organization_id)
+
+    def copias_de(self, organization_id: int, sha256: str) -> list[tuple[int, str]]:
+        """``[(id, blob_key)]`` de los adjuntos con ese contenido, también los retirados.
+
+        ``adjuntar`` copia los bytes de la biblioteca sin apuntar de dónde salen:
+        la huella es lo único que las une.
+        """
+        with connect_read() as c:
+            filas = c.execute(
+                "SELECT id, blob_key FROM pursuit_attachments "
+                "WHERE organization_id = %s AND sha256 = %s ORDER BY id",
+                (organization_id, sha256),
+            ).fetchall()
+        return [(int(f[0]), str(f[1])) for f in filas]
+
+    def borrar_del_todo(self, attachment_id: int, *, organization_id: int) -> None:
+        """Borra la fila, no la marca; su texto indexado cae en cascada (v179).
+
+        Solo para el derecho de supresión. El binario lo borra antes quien llama.
+        """
+        with connect() as c:
+            c.execute(
+                "DELETE FROM pursuit_attachments WHERE id = %s AND organization_id = %s",
+                (attachment_id, organization_id),
+            )
+
+
+def _ocupacion(c: _PgConnAdapter, organization_id: int) -> dict[str, int]:
+    """La de :meth:`PursuitAttachmentsRepository.ocupacion`, en la transacción de quien llama."""
+    fila = c.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS bytes FROM ("
+        " SELECT size_bytes FROM pursuit_attachments WHERE organization_id = %s"
+        " UNION ALL"
+        " SELECT size_bytes FROM organization_documents WHERE organization_id = %s"
+        ") AS ocupado",
+        (organization_id, organization_id),
+    ).fetchone()
+    return {"n": int(fila[0]), "bytes": int(fila[1])} if fila else {"n": 0, "bytes": 0}
+
+
+def cerrar_cuota(c: _PgConnAdapter, organization_id: int) -> None:
+    """Cerrojo de la cuota de documentos de la organización hasta el fin de la transacción.
+
+    Lo toman, **antes de insertar**, las altas de adjuntos y de la biblioteca: en
+    READ COMMITTED dos altas simultáneas no se ven al contar y pasarían las dos.
+    La subida al almacén ya ha terminado, así que solo dura lo que la escritura.
+    """
+    c.execute(
+        "SELECT pg_advisory_xact_lock(hashtext('cuota_documentos:' || %s))", (organization_id,)
+    )
+
+
+def exigir_cuota(c: _PgConnAdapter, organization_id: int, max_bytes: int) -> None:
+    """Tras insertar y con :func:`cerrar_cuota`: si no cabe, lanza y deshace el alta."""
+    if _ocupacion(c, organization_id)["bytes"] > max_bytes:
+        raise CuotaDeDocumentosSuperada(organization_id)
 
 
 def _contar_indexables(c: _PgConnAdapter, organization_id: int) -> int:

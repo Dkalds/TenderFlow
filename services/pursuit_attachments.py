@@ -29,6 +29,7 @@ from typing import Final
 from config.settings_memoria import pursuit_attachment_max_bytes_por_organizacion
 from db.repositories.pursuit_attachments import (
     Adjunto,
+    CuotaDeDocumentosSuperada,
     PursuitAttachmentExists,
     PursuitAttachmentsRepository,
     TopeDeIndexablesAlcanzado,
@@ -418,6 +419,9 @@ def almacen_con_hueco(organization_id: int, size_bytes: int) -> ObjectStore:
 
     La cuota es una para los adjuntos y la biblioteca (`services/biblioteca.py`).
     Lanza :class:`AttachmentStoreUnavailable` o :class:`AttachmentTooLarge`.
+
+    Es el rechazo temprano, antes de gastar la subida: quien decide es el alta de
+    la fila, que lo repite bajo cerrojo (``max_bytes`` de los repositorios).
     """
     almacen = get_object_store()
     if not almacen.enabled:
@@ -429,15 +433,20 @@ def almacen_con_hueco(organization_id: int, size_bytes: int) -> ObjectStore:
         )
     tope = max_bytes_por_organizacion()
     if PursuitAttachmentsRepository().ocupacion(organization_id)["bytes"] + size_bytes > tope:
-        # No invita a retirar adjuntos: desde v131 uno retirado conserva su
-        # binario y sigue contando en `ocupacion`. De la biblioteca sí se borra.
-        raise AttachmentTooLarge(
-            "La organización ha llegado a su tope de documentos "
-            f"({tope / (1024**3):g} GiB entre la biblioteca y los adjuntos, retirados "
-            "incluidos). Borra de la biblioteca lo que ya no uses o escribe a soporte "
-            "para ampliarlo."
-        )
+        raise sin_hueco()
     return almacen
+
+
+def sin_hueco() -> AttachmentTooLarge:
+    """El rechazo por cuota de la organización."""
+    # No invita a retirar adjuntos: desde v131 uno retirado conserva su
+    # binario y sigue contando en `ocupacion`. De la biblioteca sí se borra.
+    return AttachmentTooLarge(
+        "La organización ha llegado a su tope de documentos "
+        f"({max_bytes_por_organizacion() / (1024**3):g} GiB entre la biblioteca y los "
+        "adjuntos, retirados incluidos). Borra de la biblioteca lo que ya no uses o "
+        "escribe a soporte para ampliarlo."
+    )
 
 
 def subir(
@@ -480,11 +489,16 @@ def subir(
                 size_bytes=len(data),
                 sha256=huella,
                 uploaded_by_user_id=user_id,
+                max_bytes=max_bytes_por_organizacion(),
             )
         except PursuitAttachmentExists:
             # El objeto ya estaba y el `put` lo ha reescrito con los mismos bytes
             # (misma huella): no hay nada que limpiar.
             raise
+        except CuotaDeDocumentosSuperada as exc:
+            # Otra subida ocupó el hueco mientras esta viajaba al almacén.
+            almacen.delete(clave)
+            raise sin_hueco() from exc
         if fila is None:
             # El pursuit no era de esta organización: el objeto que acabamos de
             # escribir no lo referencia nadie, y dejarlo sería filtrar bytes de un

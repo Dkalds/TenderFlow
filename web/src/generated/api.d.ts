@@ -9660,6 +9660,18 @@ export interface components {
             win_rate_por_tecnologia?: components["schemas"]["CorteMetrica"][];
         };
         /**
+         * CuentaEliminada
+         * @description La cuenta ya no existe; ``message`` dice qué quedó pendiente, si algo quedó.
+         */
+        CuentaEliminada: {
+            /** Documentos Sin Borrar */
+            documentos_sin_borrar: number;
+            /** Message */
+            message: string;
+            /** Status */
+            status: string;
+        };
+        /**
          * CuentaObjetivo
          * @description Una cuenta de la organización: un cliente y sus órganos de contratación.
          *
@@ -18196,16 +18208,6 @@ export interface components {
             sources: components["schemas"]["SourceFreshness"][];
             /** Total Sources */
             total_sources: number;
-        };
-        /**
-         * StatusMessage
-         * @description Mutación con mensaje legible además del status.
-         */
-        StatusMessage: {
-            /** Message */
-            message: string;
-            /** Status */
-            status: string;
         };
         /**
          * StatusOk
@@ -29085,7 +29087,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StatusMessage"];
+                    "application/json": components["schemas"]["CuentaEliminada"];
                 };
             };
             /** @description La petición no pasó la validación (``errors`` por campo). */

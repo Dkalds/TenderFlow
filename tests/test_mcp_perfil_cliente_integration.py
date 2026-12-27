@@ -242,6 +242,41 @@ def test_perder_la_organizacion_a_mitad_de_sesion_corta_en_la_siguiente(
     assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
 
 
+def _volver(m: Mundo, role: str = "member") -> None:
+    r = m.duena.put(
+        f"/organizations/{m.equipo}/members/{m.miembro.user_id}",
+        json={"user_id": m.miembro.user_id, "role": role, "status": "active"},
+    )
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("corte", [_expulsar, _salir])
+def test_volver_a_la_organizacion_no_revive_el_asistente(
+    mundo: Mundo, asistente: Asistente, corte
+) -> None:
+    """El consentimiento era de aquella pertenencia: al volver se pide otra vez."""
+    propio = Asistente(mundo.http)
+    propio.conectar(mundo.miembro.email, mundo.miembro.organization_id)
+    de_la_duena = Asistente(mundo.http)
+    de_la_duena.conectar(mundo.duena.email, mundo.equipo)
+
+    corte(mundo)
+    _volver(mundo)
+
+    assert asistente.rpc("tools/list", {}).status_code == 401
+    r = asistente.pedir_token(grant_type="refresh_token", refresh_token=asistente.refresh)
+    assert r.status_code == 400 and r.json()["error"] == "invalid_grant"
+    # Ni sus conexiones con otras organizaciones ni las de los demás se tocan.
+    assert propio.herramientas() == HERRAMIENTAS_POR_PERFIL["cliente"]
+    assert de_la_duena.herramientas() == HERRAMIENTAS_POR_PERFIL["cliente"]
+
+
+def test_cambiar_de_rol_no_corta_el_asistente(mundo: Mundo, asistente: Asistente) -> None:
+    for role in ("viewer", "admin", "member"):
+        _volver(mundo, role)
+        assert asistente.herramientas() == HERRAMIENTAS_POR_PERFIL["cliente"]
+
+
 def test_refrescar_con_otro_ambito_no_da_el_de_administracion(
     mundo: Mundo, asistente: Asistente
 ) -> None:

@@ -78,7 +78,6 @@ def test_la_cadena_de_borrado_alcanza_tareas_y_segundo_factor(
         ("db.repositories.consultas_recientes", "borrar_de_usuario"),
         ("db.repositories.notification_preferences", "borrar_de_usuario"),
         ("db.watchlist_empresas", "borrar_de_usuario"),
-        ("services.biblioteca", "purgar_personal"),
     ):
         monkeypatch.setattr(f"{modulo}.{funcion}", lambda *a, **k: 0)
     monkeypatch.setattr(gdpr, "delete_user_profile", lambda *a, **k: None)
@@ -129,11 +128,15 @@ def test_sin_organizaciones_huerfanas_el_borrado_sigue_adelante(
     monkeypatch.setattr(me, "revoke_all_sessions", lambda uid: pasos.append("sesiones") or 0)
     monkeypatch.setattr(me, "revoke_all_api_keys_for_user", lambda uid: pasos.append("keys") or 0)
     monkeypatch.setattr(me, "revocar_tokens_mcp", lambda uid: pasos.append("mcp") or 0)
+    monkeypatch.setattr(
+        "services.biblioteca.purgar_personal", lambda uid: pasos.append("ficheros") or 0
+    )
     monkeypatch.setattr(me, "log_event", lambda **k: None)
 
     me.delete_my_data(me.DeleteMyDataRequest(confirmation="DELETE"), _ctx())
 
-    assert pasos == ["datos", "cuenta", "sesiones", "keys", "mcp"]
+    # Los ficheros, al final: el almacén puede tardar y la cuenta ya está cerrada.
+    assert pasos == ["datos", "cuenta", "sesiones", "keys", "mcp", "ficheros"]
 
 
 # ── Export completo y límites declarados (gdpr-7) ──────────────────────────
