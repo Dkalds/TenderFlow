@@ -22,19 +22,14 @@
  * Cada fichero lleva además su permiso de cita (`permiso-de-cita.tsx`).
  */
 import * as React from "react";
-import { Download, Trash2, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { Aviso, Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle } from "@/components/console/panel";
 import { Button } from "@/components/ui/button";
-import { PermisoDeCita } from "@/components/pursuits/permiso-de-cita";
+import { AnadirDeBiblioteca } from "@/components/pursuits/anadir-de-biblioteca";
+import { FilaAdjunto } from "@/components/pursuits/fila-adjunto";
 import { usePuedeEscribir } from "@/hooks/use-organization";
-import {
-  useDescargarAdjunto,
-  usePoliticaAdjuntos,
-  usePursuitAdjuntos,
-  useRetirarAdjunto,
-  useSubirAdjunto,
-} from "@/hooks/use-pursuit-adjuntos";
+import { usePoliticaAdjuntos, usePursuitAdjuntos, useSubirAdjunto } from "@/hooks/use-pursuit-adjuntos";
 import {
   extensionesAdmitidas,
   extensionesCitables,
@@ -42,7 +37,7 @@ import {
   type Adjunto,
   type PoliticaAdjuntos,
 } from "@/lib/adjuntos";
-import { formatDate, formatTamano } from "@/lib/utils";
+import { formatTamano } from "@/lib/utils";
 
 export function AdjuntosPanel({ pursuitId }: { pursuitId: number }) {
   const politica = usePoliticaAdjuntos();
@@ -51,6 +46,7 @@ export function AdjuntosPanel({ pursuitId }: { pursuitId: number }) {
   const subir = useSubirAdjunto(pursuitId);
   const selector = React.useRef<HTMLInputElement>(null);
   const idTitulo = React.useId();
+  const [enBiblioteca, setEnBiblioteca] = React.useState(false);
 
   const almacen = politica.data?.almacen_disponible ?? false;
   const admitidas = politica.data ? extensionesAdmitidas(politica.data) : [];
@@ -98,6 +94,16 @@ export function AdjuntosPanel({ pursuitId }: { pursuitId: number }) {
                   type="button"
                   size="sm"
                   variant="outline"
+                  aria-expanded={enBiblioteca}
+                  aria-controls={enBiblioteca ? `${idTitulo}-biblioteca` : undefined}
+                  onClick={() => setEnBiblioteca((abierta) => !abierta)}
+                >
+                  {enBiblioteca ? "Cerrar la biblioteca" : "Añadir de la biblioteca"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
                   disabled={subir.isPending}
                   onClick={() => selector.current?.click()}
                 >
@@ -140,6 +146,14 @@ export function AdjuntosPanel({ pursuitId }: { pursuitId: number }) {
           <p className="text-muted-foreground mb-3 text-tf-meta">
             Tienes acceso de lectura: puedes ver y descargar los adjuntos, pero no subir ni retirar.
           </p>
+        )}
+
+        {ofreceSubida && enBiblioteca && (
+          <AnadirDeBiblioteca
+            id={`${idTitulo}-biblioteca`}
+            pursuitId={pursuitId}
+            adjuntos={adjuntos.data ?? []}
+          />
         )}
 
         <ListaAdjuntos
@@ -202,93 +216,5 @@ function ListaAdjuntos({
         />
       ))}
     </ul>
-  );
-}
-
-function FilaAdjunto({
-  pursuitId,
-  adjunto,
-  puedeRetirar,
-  puedeDescargar,
-  politica,
-}: {
-  pursuitId: number;
-  adjunto: Adjunto;
-  puedeRetirar: boolean;
-  puedeDescargar: boolean;
-  politica: PoliticaAdjuntos | undefined;
-}) {
-  const descargar = useDescargarAdjunto();
-  const retirar = useRetirarAdjunto(pursuitId);
-  // Retirar en dos pasos y dentro de la fila, como borrar un comentario: sin
-  // modal, pero sin que un clic perdido se lleve la propuesta de un compañero.
-  const [confirmando, setConfirmando] = React.useState(false);
-  const autor = adjunto.uploaded_by_name ?? "alguien que ya no está en el equipo";
-
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
-      <div className="min-w-0 flex-1">
-        {/* El nombre entero y partido donde haga falta, sin recortar: dos
-            versiones de la misma propuesta suelen diferir solo en el final. */}
-        <p className="break-words text-tf-body font-medium">{adjunto.filename}</p>
-        <p className="text-muted-foreground text-tf-meta">
-          {formatTamano(adjunto.size_bytes)} · subido por {autor} el {formatDate(adjunto.created_at)}
-        </p>
-      </div>
-      {confirmando ? (
-        <div role="group" aria-label="Confirmar retirada" className="flex items-center gap-1.5 text-tf-meta">
-          <span className="text-muted-foreground">¿Retirar este adjunto?</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="destructive"
-            disabled={retirar.isPending}
-            onClick={() =>
-              retirar.mutate(adjunto.id, {
-                onSuccess: () => toast.success(`«${adjunto.filename}» retirado de la oportunidad`),
-                onError: () => setConfirmando(false),
-              })
-            }
-          >
-            Retirar
-          </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmando(false)}>
-            Cancelar
-          </Button>
-        </div>
-      ) : (
-        <div className="flex flex-none items-center gap-1.5">
-          {puedeDescargar && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={descargar.isPending}
-              aria-label={`Descargar ${adjunto.filename}`}
-              onClick={() =>
-                descargar.mutate(adjunto)
-              }
-            >
-              <Download aria-hidden="true" />
-              Descargar
-            </Button>
-          )}
-          {puedeRetirar && (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label={`Retirar ${adjunto.filename}`}
-              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setConfirmando(true)}
-            >
-              <Trash2 aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-      )}
-      {/* Debajo y a todo el ancho: en un móvil, junto a los botones no cabe. */}
-      <PermisoDeCita pursuitId={pursuitId} adjunto={adjunto} puedeCambiarlo={puedeRetirar} politica={politica} />
-    </li>
   );
 }

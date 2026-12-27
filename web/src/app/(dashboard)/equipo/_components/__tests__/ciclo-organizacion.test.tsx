@@ -63,7 +63,7 @@ beforeEach(() => {
     "GET /api/v1/organizations/7/members": { status: 200, body: MIEMBROS },
     "GET /api/v1/organizations/7/deletion-preview": {
       status: 200,
-      body: { oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: -1 },
+      body: { oportunidades: 14, comentarios: 37, miembros: 2, adjuntos: -1, documentos: 1 },
     },
     "POST /api/v1/organizations/7/leave": { status: 200, body: { status: "ok" } },
     "POST /api/v1/organizations/7/transfer-ownership": { status: 200, body: { status: "ok" } },
@@ -159,6 +159,7 @@ describe("Borrar", () => {
 
     expect(await within(dialogo).findByText("14 oportunidades")).toBeInTheDocument();
     expect(within(dialogo).getByText("37 comentarios")).toBeInTheDocument();
+    expect(within(dialogo).getByText("1 documento de la biblioteca")).toBeInTheDocument();
     // Un -1 es «no se pudo contar», nunca cero.
     expect(within(dialogo).getByText(/adjuntos: no se pudieron contar/)).toBeInTheDocument();
 

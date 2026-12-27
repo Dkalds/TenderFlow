@@ -29,6 +29,7 @@ import {
   askKeys,
   authKeys,
   avisosKeys,
+  bibliotecaKeys,
   calendarioKeys,
   comparacionKeys,
   competitiveKeys,
@@ -113,6 +114,11 @@ const FABRICAS: readonly Fabrica[] = [
       { nombre: "licitacionesKeys.list", clave: licitacionesKeys.list({ q: "obras" }) },
       { nombre: "licitacionesKeys.colaCierre", clave: licitacionesKeys.colaCierre({ solo_abiertas: "true" }) },
     ],
+  },
+  {
+    nombre: "bibliotecaKeys",
+    raiz: bibliotecaKeys.all,
+    miembros: [{ nombre: "bibliotecaKeys.lista", clave: bibliotecaKeys.lista(1) }],
   },
   {
     nombre: "documentosKeys",

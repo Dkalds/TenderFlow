@@ -9,7 +9,8 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { cambioDeTipo, filaDocumento } from "../organizacion-capacidad-documento";
-import { OrganizacionVigencias, estadoDeVigencia } from "../organizacion-vigencias";
+import { estadoDeVigencia } from "@/lib/vigencia";
+import { OrganizacionVigencias } from "../organizacion-vigencias";
 
 const VIGENCIAS = [
   {

@@ -639,6 +639,20 @@
       "status": "200"
     },
     {
+      "fixture": "organization-documentos.json",
+      "method": "GET",
+      "path": "/api/v1/organizations/{organization_id}/documentos",
+      "kind": "response",
+      "status": "200"
+    },
+    {
+      "fixture": "pursuit-adjunto-de-biblioteca.json",
+      "method": "POST",
+      "path": "/api/v1/pursuits/{pursuit_id}/adjuntos/desde-biblioteca",
+      "kind": "response",
+      "status": "201"
+    },
+    {
       "fixture": "pursuit-adjuntos-politica.json",
       "method": "GET",
       "path": "/api/v1/pursuits/adjuntos/politica",
