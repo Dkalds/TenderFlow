@@ -13,7 +13,6 @@ vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const AJUSTES = {
   ...respuestaDeContrato("/api/v1/organizations/{organization_id}/settings"),
-  tecnologias: ["SAP"],
   datos_licitador: { domicilio: "Calle Mayor, 1", pyme: true, firmante_nombre: "Persona Firmante" },
 };
 
@@ -48,7 +47,6 @@ describe("DatosLicitadorCard", () => {
     await waitFor(() => expect(puts()).toHaveLength(1));
     const [, init] = puts()[0] as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({
-      tecnologias: ["SAP"],
       datos_licitador: {
         domicilio: "Calle Mayor, 1",
         persona_contacto: "",
