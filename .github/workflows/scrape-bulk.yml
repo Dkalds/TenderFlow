@@ -201,11 +201,13 @@ jobs:
           # un bulk manual consumiría la ventana diaria del paso sin clasificar
           # nada (ver `_run_periodic`: el lock solo se suelta si el paso falla).
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          # Enlaces de los correos a personas; el porqué, en scrape-daily.yml.
+          # Enlaces de los correos a personas y firma de los webhooks; el porqué,
+          # en scrape-daily.yml.
           CORS_ALLOWED_ORIGINS: https://tenderflowesp.vercel.app
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_KEYS_JSON: ${{ secrets.SIGNING_KEYS_JSON }}
           SIGNING_KEY_ACTIVE: ${{ vars.SIGNING_KEY_ACTIVE }}
+          WEBHOOK_SIGNING_KEY: ${{ secrets.WEBHOOK_SIGNING_KEY }}
         run: |
           # Los inputs llegan por env y se validan antes de usarse: nunca se
           # interpolan dentro del script.

@@ -113,6 +113,7 @@ fila):
 | `REDIS_URL`, `REDIS_PASSWORD` | igual que la API | `tenderflow-api` |
 | `NVIDIA_API_KEY` | igual que la API | `tenderflow-api` |
 | `AUDIT_HMAC_KEY` | igual que la API | `tenderflow-api` |
+| `SIGNING_KEY` (o `SIGNING_KEYS_JSON` y `SIGNING_KEY_ACTIVE`), `WEBHOOK_SIGNING_KEY`, `CORS_ALLOWED_ORIGINS` | igual que la API, las que tenga | `tenderflow-api`. Firman el enlace de baja de los correos y los webhooks, y dan la dirección del sitio: sin ellas los digests salen sin enlaces |
 | `SENTRY_DSN` | igual que la API (opcional) | `tenderflow-api` |
 | `JOBS_LOCK_TTL_SEGUNDOS` | `900` | — |
 | `ALERT_EMAIL_TO`, `ALERT_SMTP_USER`, `ALERT_SMTP_PASSWORD` | los de alertas, **las tres juntas** | El destinatario, la cuenta de Gmail que envía (la misma que usa Actions) y una *contraseña de aplicación* nueva de esa cuenta (<https://myaccount.google.com/apppasswords>; crearla no invalida la de Actions). No se copian de `tenderflow-alertmanager`: está declarado en `render.yaml` pero, como el worker, no consta creado en Render. Con `ALERT_EMAIL_TO` y sin contraseña el worker no arranca en `prod`. Son también las credenciales SMTP con las que salen los digests a usuarios (`observability/mailer.py`); host y puerto por defecto: `smtp.gmail.com:587` |

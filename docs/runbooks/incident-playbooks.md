@@ -236,7 +236,8 @@ suyo desde Mi Pipeline.
 
 **Ojo:** `SIGNING_KEY` (variable única, legacy) sigue funcionando como fallback
 si `SIGNING_KEYS_JSON` está vacía. Rotar solo esa variable invalida de golpe
-CSRF, OAuth y estos enlaces sin periodo de gracia.
+CSRF, OAuth y estos enlaces sin periodo de gracia. También hay que cambiarla en
+los dos sitios, Render y GitHub.
 
 ---
 

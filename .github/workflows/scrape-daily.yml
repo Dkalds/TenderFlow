@@ -443,6 +443,9 @@ jobs:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           SIGNING_KEYS_JSON: ${{ secrets.SIGNING_KEYS_JSON }}
           SIGNING_KEY_ACTIVE: ${{ vars.SIGNING_KEY_ACTIVE }}
+          # Los reintentos de webhooks firman con esta y, si falta, con
+          # SIGNING_KEY: si Render la tiene, aquí también hace falta.
+          WEBHOOK_SIGNING_KEY: ${{ secrets.WEBHOOK_SIGNING_KEY }}
         run: python -m scheduler.run_update --daily --fase cierre
 
       # Resultado real de cada conector, a la vista.

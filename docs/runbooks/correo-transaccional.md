@@ -164,8 +164,9 @@ atrás sea un cambio de una variable.
   esos jobs también salgan por el ESP hay que añadir ahí `EMAIL_BACKEND`,
   `EMAIL_FROM` y `EMAIL_API_KEY` (como secret). Mientras no se haga, esos jobs
   siguen por SMTP: no es un fallo, es el default.
-- **Enlaces de los correos que salen de Actions** (digests, avisos e informes,
-  en el cierre de `scrape-daily.yml` y `scrape-bulk.yml`): `SIGNING_KEY`, como
+- **Enlaces de los correos que salen de Actions** (digests, avisos de eventos e
+  informe semanal, en el cierre de `scrape-daily.yml` y `scrape-bulk.yml`; el
+  correo de empresas vigiladas no tiene baja propia): `SIGNING_KEY`, como
   secret y con **el mismo valor que en Render**, firma el enlace de baja; sin él
   el correo sale sin enlace y el log deja `email_digest_token_baja_failed` o
   `baja_tipo_token_failed`. Si Render usa `SIGNING_KEYS_JSON`, van ese secret y

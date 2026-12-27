@@ -52,6 +52,8 @@ def test_el_cierre_recibe_las_claves_de_firma(env: dict[str, Any]) -> None:
     assert env.get("SIGNING_KEY") == "${{ secrets.SIGNING_KEY }}"
     assert env.get("SIGNING_KEYS_JSON") == "${{ secrets.SIGNING_KEYS_JSON }}"
     assert env.get("SIGNING_KEY_ACTIVE") == "${{ vars.SIGNING_KEY_ACTIVE }}"
+    # Sin ella, un webhook se firmaría con SIGNING_KEY aunque la API use la suya.
+    assert env.get("WEBHOOK_SIGNING_KEY") == "${{ secrets.WEBHOOK_SIGNING_KEY }}"
 
 
 @pytest.mark.usefixtures("_claves_limpias")
