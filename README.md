@@ -347,10 +347,11 @@ pisos por módulo (`scripts/check_coverage_per_module.py`).
 Para cambios en `web/`:
 
 ```bash
-make web-lint        # ESLint
-make web-typecheck   # tsc --noEmit
-make web-test        # Vitest, con gate de suite realmente ejecutada
-make web-test-e2e    # Playwright
+make web-lint           # bun lint, con las reglas de web/eslint.config.mjs
+make web-typecheck      # bun check
+make web-test           # bun test --parallel
+make web-test-coverage  # Vitest con los umbrales de cobertura que aplica CI
+make web-test-e2e       # Playwright
 ```
 
 Además de los tests, varios ratchets fallan si el repo empeora: dirección de

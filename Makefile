@@ -275,16 +275,16 @@ web-lint:  ## Lint del frontend Next.js
 web-typecheck:  ## Type checking del frontend Next.js
 	cd web && npm run typecheck
 
-# `npm run test` y `test:coverage` pasan por web/scripts/run-vitest.mjs, no por
-# `vitest run` a pelo. Motivo: vitest sale con **exit 0** cuando no consigue
-# arrancar sus workers (`[vitest-pool]: Failed to start forks worker`) y reporta
-# "no tests"; este target daba verde sin haber probado nada, aquí y en CI. El
-# runner comprueba cuántos ficheros corrieron de verdad contra un ratchet.
-# Para saltártelo a sabiendas existe `npm run test:raw` (no usar en CI).
-web-test:  ## Tests unitarios del frontend (vitest + gate de suite ejecutada)
+web-test:  ## Tests unitarios del frontend (bun test)
 	cd web && npm run test
 
-web-test-coverage:  ## Tests del frontend con cobertura (los umbrales que aplica CI)
+# La cobertura sigue en vitest: `bun test` no mide ramas ni admite umbrales por
+# carpeta. Pasa por web/scripts/run-vitest.mjs, no por `vitest run` a pelo:
+# vitest sale con **exit 0** cuando no consigue arrancar sus workers
+# (`[vitest-pool]: Failed to start forks worker`) y reporta "no tests". El
+# runner comprueba cuántos ficheros corrieron de verdad contra un ratchet.
+# Para saltártelo a sabiendas existe `npm run test:raw` (no usar en CI).
+web-test-coverage:  ## Tests del frontend con cobertura (vitest; los umbrales que aplica CI)
 	cd web && npm run test:coverage
 
 web-mutation:  ## Mutation testing del frontend sobre una muestra de src/lib (FILES="src/lib/a.ts,src/lib/b.ts")

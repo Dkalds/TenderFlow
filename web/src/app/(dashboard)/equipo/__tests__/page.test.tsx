@@ -43,6 +43,8 @@ vi.mock("../_components/claves-organizacion-card", () => ({
     <p>claves de la organización {organizationId}</p>
   ),
 }));
+// Comparte pestaña con el feed y pide datos: sin simular, falla en cuanto carga.
+vi.mock("../_components/auditoria-organizacion-card", () => ({ AuditoriaOrganizacionCard: () => null }));
 vi.mock("../../direccion/_components/actividad-equipo", () => ({
   ActividadEquipo: ({ organizationId }: { organizationId: number | null }) => (
     <p>feed de la organización {organizationId}</p>
