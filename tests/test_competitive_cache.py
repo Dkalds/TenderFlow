@@ -289,6 +289,8 @@ def _dossier(empresa_id: int) -> dict[str, object]:
 def servicios(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Sustituye los servicios de las rutas por dobles que anotan cada llamada."""
     llamadas: list[str] = []
+    # La señal de ingesta va en la clave, y su fichero lo escriben otros workers.
+    monkeypatch.setattr("api.cache_http.get_signal_timestamp", lambda: 0.0)
 
     def contador(nombre: str, resultado: Callable[..., Any]) -> Callable[..., Any]:
         def _doble(*args: Any, **kwargs: Any) -> Any:

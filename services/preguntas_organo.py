@@ -214,11 +214,6 @@ class LecturaPreguntas:
     material: MaterialDudas | None
 
 
-def _aviso_revision(licitacion_id: str, exc: Exception) -> None:
-    # Lo que el equipo ya anotó no puede depender de que se lea el pliego.
-    log.warning("dudas_pliego_error", licitacion_id=licitacion_id, error=str(exc)[:200])
-
-
 def _licitacion_de(organization_id: int, pursuit_id: int) -> str:
     fila = _repo.get(organization_id, pursuit_id)
     if fila is None:
@@ -238,8 +233,9 @@ def leer_preguntas(
         try:
             estado, ficha = _ficha(licitacion_id)
             material = leer_material(licitacion_id, ficha)
-        except Exception as exc:
-            _aviso_revision(licitacion_id, exc)
+        except Exception:
+            # Lo que el equipo ya anotó no puede depender de que se lea el pliego.
+            log.warning("dudas_pliego_error", licitacion_id=licitacion_id, exc_info=True)
         return LecturaPreguntas(pursuit_id, licitacion_id, preguntas, estado, material)
 
 
@@ -250,8 +246,8 @@ def revisar_preguntas(lectura: LecturaPreguntas) -> PreguntasOrgano:
     if lectura.material is not None:
         try:
             dudas = detectar_dudas(material)
-        except Exception as exc:
-            _aviso_revision(lectura.licitacion_id, exc)
+        except Exception:
+            log.warning("dudas_pliego_error", licitacion_id=lectura.licitacion_id, exc_info=True)
     plazo = plazo_para_preguntar(material)
     return PreguntasOrgano(
         pursuit_id=lectura.pursuit_id,
