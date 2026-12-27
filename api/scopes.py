@@ -194,9 +194,23 @@ _RUTAS_PERSONALES: tuple[str, ...] = (
 )
 
 
+#: Rutas de la oportunidad que ninguna clave abre, ni personal ni de organización:
+#: el coste y el margen de la oferta, y los documentos del kit, que llevan el NIF
+#: y el nombre y contacto de quien firma. Con ``pursuits:read`` las leerían claves
+#: creadas antes de que existieran, sin que nadie lo hubiera decidido.
+_SOLO_SESION_PATTERN: re.Pattern[str] = re.compile(
+    r"^/api/v1/pursuits/[^/]+/(?:costes|kit/documentos)(?:/|$)"
+)
+
+
+def solo_con_sesion(path: str) -> bool:
+    """¿Esta ruta exige la sesión de una persona, sea cual sea la clave?"""
+    return _SOLO_SESION_PATTERN.match(path) is not None
+
+
 def abierta_a_clave_de_organizacion(path: str) -> bool:
     """¿Puede llamar a esta ruta una clave de organización?"""
-    return not path.startswith(_RUTAS_PERSONALES)
+    return not path.startswith(_RUTAS_PERSONALES) and not solo_con_sesion(path)
 
 
 def _es_post_de_lectura_de_licitaciones(path: str) -> bool:

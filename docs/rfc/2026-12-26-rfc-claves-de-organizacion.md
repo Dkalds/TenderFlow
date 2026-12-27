@@ -58,6 +58,11 @@ organización no puede tener: no se administra a sí misma.
   de pesos, que usan el perfil de cada uno. La lista es `_RUTAS_PERSONALES`, en
   `api/scopes.py`, y `tests/test_unit_rutas_clave_de_organizacion.py` falla ante
   una ruta nueva alcanzable que nadie haya clasificado.
+- **Sin coste ni documentos de la oferta.** `/pursuits/{id}/costes` y
+  `/pursuits/{id}/kit/documentos/…` responden 403 a cualquier clave, también a las
+  personales: solo con sesión (`solo_con_sesion`, en `api/scopes.py`). Llegaron
+  después que las claves, y `pursuits:read` se concedió sin contar con el margen ni
+  con los datos de quien firma.
 - **Como un miembro.** La clave no hereda el rol de su responsable. Con
   `pursuits:read` sí ve los nombres y correos de los miembros de su organización,
   igual que cualquiera de ellos.

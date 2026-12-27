@@ -136,24 +136,92 @@ def test_es_un_docx_valido_con_los_huecos_resaltados(plantilla: TipoPlantilla) -
     assert len(resaltados) == documento.count("[Completar: ")
 
 
-@pytest.mark.parametrize("plantilla", _PLANTILLAS)
+@pytest.mark.parametrize("plantilla", ["declaracion_responsable", "oferta_economica"])
 def test_el_dni_nunca_se_da_por_sabido(plantilla: TipoPlantilla) -> None:
     pide_dni = [h for h in redactar(plantilla, _COMPLETO).huecos if "DNI" in h.campo]
     assert [h.donde for h in pide_dni] == ["documento"]
 
 
+# Anexo 2 del Reglamento de Ejecución (UE) 2016/7, DO L 3 de 6.1.2016, pp. 22-34,
+# consultado el 2026-12-27. Si esto falla, el texto se contrasta con esa fuente
+# (enlace en services/plantillas_kit.py): no se ajusta la lista a lo que salga.
+_APARTADOS_DEUC = [
+    "Parte I: Información sobre el procedimiento de contratación y el poder adjudicador o la "
+    "entidad adjudicadora",
+    "Información sobre el procedimiento de contratación",
+    "Parte II: Información sobre el operador económico",
+    "A: Información sobre el operador económico",
+    "B: Información sobre los representantes del operador económico",
+    "C: Información sobre el recurso a la capacidad de otras entidades",
+    "D: Información relativa a los subcontratistas en cuya capacidad no se basa el operador "
+    "económico",
+    "Parte III: Motivos de exclusión",
+    "A: Motivos referidos a condenas penales",
+    "B: Motivos referidos al pago de impuestos o de cotizaciones a la seguridad social",
+    "C: Motivos referidos a la insolvencia, los conflictos de intereses o la falta profesional",
+    "D: Otros motivos de exclusión que pueden estar previstos en la legislación nacional del "
+    "Estado miembro del poder adjudicador o de la entidad adjudicadora",
+    "Parte IV: Criterios de selección",
+    "\N{GREEK SMALL LETTER ALPHA}: Indicación global relativa a todos los criterios de selección",
+    "A: Idoneidad",
+    "B: Solvencia económica y financiera",
+    "C: Capacidad técnica y profesional",
+    "D: Sistemas de aseguramiento de la calidad y normas de gestión medioambiental",
+    "Parte V: Reducción del número de candidatos cualificados",
+    "Parte VI: Declaraciones finales",
+]
+
+
+@pytest.mark.parametrize("datos", [_VACIO, _COMPLETO], ids=["vacio", "completo"])
+def test_los_apartados_del_deuc_son_los_del_reglamento(datos: DatosDocumento) -> None:
+    cuerpo = "".join(redactar("deuc", datos).cuerpo)
+    titulos = re.findall(r'<w:pStyle w:val="Heading[12]"/></w:pPr>(.*?)</w:p>', cuerpo)
+    assert [re.sub(r"<[^>]+>", "", titulo) for titulo in titulos] == _APARTADOS_DEUC
+
+
+def test_los_puntos_numerados_de_la_parte_iv_son_los_del_reglamento() -> None:
+    parte_4 = _texto("deuc", _COMPLETO).split("Parte IV:", 1)[1].split("Parte V:", 1)[0]
+    secciones = re.split(r"(?m)^[A-D]: ", parte_4)[1:]
+    puntos = [re.findall(r"(?m)(?:^|\| ?|Y/o )(\d{1,2}[ab]?)\) ", s) for s in secciones]
+    assert puntos == [
+        ["1", "2"],
+        ["1a", "1b", "2a", "2b", "3", "4", "5", "6"],
+        ["1a", "1b", *(str(n) for n in range(2, 13))],
+        [],
+    ]
+
+
 def test_los_motivos_de_exclusion_salen_sin_contestar() -> None:
     texto = _texto("deuc", _COMPLETO)
-    parte_3 = texto.split("Parte III", 1)[1].split("Parte IV", 1)[0]
+    parte_3 = texto.split("Parte III:", 1)[1].split("Parte IV:", 1)[0]
     assert "☒" not in parte_3
-    # Seis condenas, dos de impuestos y cotizaciones, ocho de conducta y la nacional.
-    assert parte_3.count("☐ Sí") == parte_3.count("☐ No") == 17
+    # Condenas, 2; impuestos y cotizaciones, 1 y tres por duplicado; conducta, 12; nacionales, 2.
+    assert parte_3.count("☐ Sí") == parte_3.count("☐ No") == 23
 
 
 def test_las_declaraciones_salen_sin_marcar() -> None:
     texto = _texto("declaracion_responsable", _COMPLETO)
     assert "☒" not in texto
-    assert texto.count("☐") == 6
+    assert texto.count("☐") == 10
+
+
+def test_la_declaracion_cubre_lo_que_pide_la_ley() -> None:
+    """Artículos 140.1, 71.1.d y 159.4.c de la LCSP, consultados el 2026-12-27."""
+    texto = _texto("declaracion_responsable", _COMPLETO)
+    for exigencia in (
+        "válidamente constituida",  # 140.1.a.1.º
+        "debida representación",
+        "clasificación, en su caso, o cumple los requisitos de solvencia",  # 140.1.a.2.º
+        "por sí misma ni por extensión como consecuencia de la aplicación del artículo 71.3",
+        "Dirección de correo electrónico que se designa para las notificaciones",  # 140.1.a.4.º
+        "jurisdicción de los juzgados y tribunales españoles de cualquier orden",  # 140.1.f
+        "obligaciones tributarias y de Seguridad Social",  # 71.1.d
+        "al menos el 2 por ciento de sus empleados son trabajadores con discapacidad",
+        "plan de igualdad",
+        "autorizaciones necesarias para ejercer la actividad",  # 159.4.c
+        "artículo 75.2",
+    ):
+        assert exigencia in texto, exigencia
 
 
 def test_el_deuc_lleva_lo_que_se_sabe() -> None:
@@ -174,8 +242,6 @@ def test_el_deuc_lleva_lo_que_se_sabe() -> None:
         "Soporte <ERP> & más",
     ):
         assert dato in texto, dato
-    for parte in ("Parte II", "Parte III", "Parte IV", "Parte VI"):
-        assert f"{parte}:" in texto
 
 
 def test_un_certificado_caducado_no_se_declara_y_se_dice() -> None:

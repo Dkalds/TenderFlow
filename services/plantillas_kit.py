@@ -13,9 +13,19 @@ Tres reglas:
   descargar. El fichero y la pantalla no pueden discrepar: salen de lo mismo.
 * **Lo que ayuda y no forma parte del documento** va en el estilo «Guía».
 
-La estructura del DEUC es la del formulario normalizado del Reglamento de
-Ejecución (UE) 2016/7. La parte V (reducción del número de candidatos) queda
-fuera y el documento lo dice.
+Fuentes, consultadas el 2026-12-27:
+
+* **DEUC**: anexo 2 del Reglamento de Ejecución (UE) 2016/7, en español, DO L 3 de
+  6.1.2016, pp. 22 a 34 (CELEX 32016R0007). En el Diario Oficial el formulario es
+  una imagen: se transcribió de https://www.boe.es/doue/2016/003/L00016-00034.pdf
+  y se copian sus partes, secciones, numeración y enunciados. No se copian sus
+  notas al pie; sus recuadros de instrucciones van resumidos como guía.
+* **Declaración responsable y oferta económica**: Ley 9/2017 (LCSP), artículos
+  71, 75.2, 139.4, 140.1, 141.1 y 159.4.c, texto consolidado con la última
+  actualización publicada el 21/11/2026,
+  https://www.boe.es/buscar/act.php?id=BOE-A-2017-12902.
+
+Quien cambie un título o un enunciado lo hace contra esas fuentes y pone la fecha.
 """
 
 from __future__ import annotations
@@ -118,12 +128,30 @@ _AVISO = (
     "falta por completar. Si el pliego trae su propio modelo, usa el del pliego."
 )
 _AVISO_DEUC = (
-    "Sigue la estructura del formulario normalizado del DEUC (Reglamento de Ejecución (UE) "
-    "2016/7). Contrástalo con el que facilite el órgano: si lo pide en su servicio electrónico o "
-    "en XML, traslada allí estas respuestas."
+    "Sigue el formulario normalizado del DEUC (anexo 2 del Reglamento de Ejecución (UE) 2016/7), "
+    "sin sus notas al pie. Si el órgano pide el DEUC en su servicio electrónico o en XML, traslada "
+    "allí estas respuestas."
 )
 
-#: Parte III, A: los seis motivos referidos a condenas penales.
+# ── Enunciados del DEUC, por parte y sección ─────────────────────────────────
+
+_EN_FORMATO_ELECTRONICO = (
+    "Si la documentación pertinente está disponible en formato electrónico, sírvase indicar "
+    "(dirección de la página web, autoridad u organismo expedidor, referencia exacta de la "
+    "documentación):",
+    "",
+)
+_AFIRMATIVO = ("En caso afirmativo, especifíquese:", "")
+_AUTOCORRECCION = (
+    ("En caso afirmativo, ¿ha adoptado el operador económico medidas autocorrectoras?", _SI_NO),
+    ("Si lo ha hecho, descríbanse las medidas adoptadas:", ""),
+)
+_SOLO_SI_SE_EXIGE = (
+    "Solo se rellena lo que exijan el anuncio o los pliegos: borra los puntos que no pidan."
+)
+
+#: Parte III, A: los motivos del artículo 57.1 de la Directiva 2014/24/UE. El
+#: formulario los enumera y hace una sola pregunta por todos.
 _CONDENAS = (
     "Participación en una organización delictiva",
     "Corrupción",
@@ -132,44 +160,419 @@ _CONDENAS = (
     "Blanqueo de capitales o financiación del terrorismo",
     "Trabajo infantil y otras formas de trata de seres humanos",
 )
-#: Parte III, B.
-_OBLIGACIONES = (
-    "¿Ha cumplido el operador económico todas sus obligaciones relativas al pago de impuestos, "
-    "en el país en el que está establecido y en el Estado miembro del poder adjudicador?",
-    "¿Ha cumplido el operador económico todas sus obligaciones relativas al pago de "
-    "cotizaciones a la seguridad social, en el país en el que está establecido y en el Estado "
-    "miembro del poder adjudicador?",
+_III_A = (
+    (
+        "¿Ha sido el propio operador económico, o cualquier persona que sea miembro de su órgano "
+        "de administración, de dirección o de supervisión o que tenga poderes de representación, "
+        "decisión o control en él, objeto, por alguno de los motivos enumerados más arriba, de "
+        "una condena en sentencia firme que se haya dictado, como máximo, en los cinco años "
+        "anteriores o en la que se haya establecido directamente un período de exclusión que siga "
+        "siendo aplicable?",
+        _SI_NO,
+    ),
+    _EN_FORMATO_ELECTRONICO,
+    (
+        "En caso afirmativo, indíquese: a) Fecha de la condena, especificando de cuál de los "
+        "puntos 1 a 6 se trata y las razones de la misma:",
+        "",
+    ),
+    ("b) Identificación de la persona condenada:", ""),
+    (
+        "c) En la medida en que se establezca directamente en la condena: duración del período de "
+        "exclusión y puntos de que se trate:",
+        "",
+    ),
+    (
+        "En caso de condena, ¿ha adoptado el operador económico medidas para demostrar su "
+        "credibilidad pese a la existencia de un motivo pertinente de exclusión "
+        "(«autocorrección»)?",
+        _SI_NO,
+    ),
+    ("En caso afirmativo, descríbanse las medidas adoptadas:", ""),
 )
-#: Parte III, C.
-_INSOLVENCIA_Y_CONDUCTA = (
-    "¿Ha incumplido sus obligaciones en los ámbitos de la legislación medioambiental, social y "
-    "laboral?",
-    "¿Se encuentra en quiebra, en un procedimiento de insolvencia o liquidación, en concurso de "
-    "acreedores o en otra situación análoga?",
-    "¿Se ha declarado culpable de una falta profesional grave?",
-    "¿Ha celebrado acuerdos con otros operadores económicos destinados a falsear la competencia?",
-    "¿Tiene conocimiento de algún conflicto de intereses debido a su participación en el "
-    "procedimiento de contratación?",
-    "¿Ha asesorado al poder adjudicador, él o una empresa relacionada con él, o ha intervenido "
-    "de otra manera en la preparación del procedimiento de contratación?",
-    "¿Ha sufrido la resolución anticipada de un contrato público anterior, o la imposición de "
-    "daños y perjuicios u otras sanciones comparables en relación con él?",
-    "¿Puede confirmar que no ha sido declarado culpable de falsedad grave al proporcionar la "
-    "información exigida, que no la ha ocultado, que puede presentar sin demora los documentos "
-    "que se le pidan y que no ha tratado de influir indebidamente en el procedimiento?",
+_III_B = (
+    "¿Ha cumplido el operador económico todas sus obligaciones relativas al pago de impuestos o "
+    "de cotizaciones a la seguridad social, tanto en el país en el que está establecido como en "
+    "el Estado miembro del poder adjudicador o la entidad adjudicadora, si no coincide con su "
+    "país de establecimiento?",
+    _SI_NO,
 )
-#: Declaración responsable: el contenido del artículo 140.1 de la LCSP.
+#: Pregunta, impuestos y cotizaciones sociales.
+_III_B_EN_CASO_NEGATIVO = (
+    ("En caso negativo, indíquese:", "Impuestos", "Cotizaciones sociales"),
+    ("a) País o Estado miembro de que se trate", "", ""),
+    ("b) ¿A cuánto asciende el importe en cuestión?", "", ""),
+    (
+        "c) ¿De qué manera ha quedado establecido ese incumplimiento? 1) A través de una "
+        "resolución administrativa o judicial:",
+        _SI_NO,
+        _SI_NO,
+    ),
+    ("— ¿Es esta resolución firme y vinculante?", _SI_NO, _SI_NO),
+    ("— Indíquese la fecha de la condena o resolución.", "", ""),
+    (
+        "— En caso de condena, y siempre que se establezca directamente en ella, duración del "
+        "período de exclusión.",
+        "",
+        "",
+    ),
+    ("2) Por otros medios. Especifíquese.", "", ""),
+    (
+        "d) ¿Ha cumplido el operador económico sus obligaciones mediante pago o acuerdo vinculante "
+        "con vistas al pago de los impuestos o las cotizaciones a la seguridad social que adeude, "
+        "incluidos, en su caso, los intereses devengados o las multas impuestas? En caso "
+        "afirmativo, especifíquese:",
+        _SI_NO,
+        _SI_NO,
+    ),
+)
+_III_C = (
+    (
+        "Según su leal saber y entender, ¿ha incumplido el operador económico sus obligaciones en "
+        "los ámbitos de la legislación laboral, social y medioambiental?",
+        _SI_NO,
+    ),
+    (
+        "En caso afirmativo, ¿ha adoptado el operador económico medidas para demostrar su "
+        "credibilidad pese a la existencia de ese motivo de exclusión («autocorrección»)?",
+        _SI_NO,
+    ),
+    ("Si lo ha hecho, descríbanse las medidas adoptadas:", ""),
+    (
+        "¿Se encuentra el operador económico en alguna de las siguientes situaciones? a) En "
+        "quiebra; b) Sometido a un procedimiento de insolvencia o liquidación; c) Ha celebrado un "
+        "convenio con sus acreedores; d) En cualquier situación análoga resultante de un "
+        "procedimiento de la misma naturaleza vigente en las disposiciones legales y "
+        "reglamentarias nacionales; e) Sus activos están siendo administrados por un liquidador o "
+        "por un tribunal; f) Sus actividades empresariales han sido suspendidas",
+        _SI_NO,
+    ),
+    _AFIRMATIVO,
+    (
+        "Indíquense los motivos por los cuales el operador es, no obstante, capaz de ejecutar el "
+        "contrato, teniendo en cuenta las disposiciones y medidas nacionales aplicables en lo "
+        "referente a la continuación de la actividad en tales circunstancias:",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+    ("¿Se ha declarado al operador económico culpable de una falta profesional grave?", _SI_NO),
+    _AFIRMATIVO,
+    *_AUTOCORRECCION,
+    (
+        "¿Ha celebrado el operador económico acuerdos con otros operadores económicos destinados a "
+        "falsear la competencia?",
+        _SI_NO,
+    ),
+    _AFIRMATIVO,
+    *_AUTOCORRECCION,
+    (
+        "¿Tiene el operador económico conocimiento de algún conflicto de intereses debido a su "
+        "participación en el procedimiento de contratación?",
+        _SI_NO,
+    ),
+    _AFIRMATIVO,
+    (
+        "¿Ha asesorado el operador económico o alguna empresa relacionada con él al poder "
+        "adjudicador o la entidad adjudicadora o ha intervenido de otra manera en la preparación "
+        "del procedimiento de contratación?",
+        _SI_NO,
+    ),
+    _AFIRMATIVO,
+    (
+        "¿Ha experimentado el operador económico la rescisión anticipada de un contrato público "
+        "anterior, un contrato anterior con una entidad adjudicadora o un contrato de concesión "
+        "anterior o la imposición de daños y perjuicios u otras sanciones comparables en relación "
+        "con ese contrato anterior?",
+        _SI_NO,
+    ),
+    _AFIRMATIVO,
+    *_AUTOCORRECCION,
+    (
+        "¿Puede el operador económico confirmar que: a) no ha sido declarado culpable de falsedad "
+        "grave al proporcionar la información exigida para verificar la inexistencia de motivos de "
+        "exclusión o el cumplimiento de los criterios de selección, b) no ha ocultado tal "
+        "información, c) ha podido presentar sin demora los documentos justificativos exigidos por "
+        "el poder adjudicador o la entidad adjudicadora, y d) no ha intentado influir "
+        "indebidamente en el proceso de toma de decisiones del poder adjudicador o la entidad "
+        "adjudicadora, obtener información confidencial que pueda conferirle ventajas indebidas en "
+        "el procedimiento de contratación, o proporcionar por negligencia información engañosa que "
+        "pueda tener una influencia importante en las decisiones relativas a la exclusión, "
+        "selección o adjudicación?",
+        _SI_NO,
+    ),
+)
+_III_D = (
+    (
+        "¿Son aplicables los motivos de exclusión puramente nacionales que se especifican en el "
+        "anuncio pertinente o los pliegos de la contratación?",
+        _SI_NO,
+    ),
+    (
+        "Si la documentación exigida en el anuncio pertinente o los pliegos de la contratación está "
+        "disponible en formato electrónico, sírvase indicar (dirección de la página web, autoridad "
+        "u organismo expedidor, referencia exacta de la documentación):",
+        "",
+    ),
+    (
+        "En el caso de que sea aplicable cualquiera de los motivos de exclusión puramente "
+        "nacionales, ¿ha adoptado el operador económico medidas autocorrectoras?",
+        _SI_NO,
+    ),
+    ("Si lo ha hecho, descríbanse las medidas adoptadas:", ""),
+)
+_IV_A = (
+    (
+        "1) Figura inscrito en un registro profesional o mercantil en su Estado miembro de "
+        "establecimiento:",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+    (
+        "2) Cuando se trate de contratos de servicios: ¿Es preciso disponer de una autorización "
+        "específica o estar afiliado a una determinada organización para poder prestar el servicio "
+        "de que se trate en el país de establecimiento del operador económico?",
+        _SI_NO,
+    ),
+    (
+        "En caso afirmativo, especifíquese qué autorización o afiliación e indíquese si el "
+        "operador económico cumple este requisito:",
+        _SI_NO,
+    ),
+    _EN_FORMATO_ELECTRONICO,
+)
+_IV_B_1A = (
+    "1a) Su volumen de negocios anual («general») durante el número de ejercicios exigido en el "
+    "anuncio pertinente o los pliegos de la contratación es el siguiente:"
+)
+_IV_B_RESTO = (
+    (
+        "Y/o 1b) Su volumen de negocios anual medio durante el número de ejercicios exigido en el "
+        "anuncio pertinente o los pliegos de la contratación es el siguiente:",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+    (
+        "2a) Su volumen de negocios anual («específico») durante el número de ejercicios exigido "
+        "en el ámbito de actividad cubierto por el contrato y que se especifica en el anuncio "
+        "pertinente o los pliegos de la contratación es el siguiente:",
+        "",
+    ),
+    (
+        "Y/o 2b) Su volumen de negocios anual medio en el ámbito y durante el número de ejercicios "
+        "exigidos en el anuncio pertinente o los pliegos de la contratación es el siguiente:",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+    (
+        "3) Si no se dispone de la información sobre el volumen de negocios (general o específico) "
+        "en relación con todo el período considerado, indíquese la fecha de creación de la empresa "
+        "o de inicio de las actividades del operador económico:",
+        "",
+    ),
+    (
+        "4) En relación con las ratios financieras que se especifican en el anuncio pertinente o "
+        "los pliegos de la contratación, el operador económico declara que el valor real de la(s) "
+        "ratio(s) requerida(s) es el siguiente:",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+    (
+        "5) El importe asegurado en el seguro de indemnización por riesgos profesionales del "
+        "operador económico es el siguiente:",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+    (
+        "6) En relación con los demás requisitos económicos o financieros que, en su caso, se "
+        "especifiquen en el anuncio pertinente o los pliegos de la contratación, el operador "
+        "económico declara que:",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+)
+_IV_C_1A = (
+    (
+        "1a) Únicamente cuando se trate de contratos públicos de obras: Durante el período de "
+        "referencia, el operador económico ha ejecutado las siguientes obras del tipo especificado "
+        "(número de años y obras):",
+        "",
+    ),
+    (
+        "Si la documentación pertinente relativa a la ejecución y conclusión satisfactorias de las "
+        "obras más importantes está disponible en formato electrónico, sírvase indicar (dirección "
+        "de la página web, autoridad u organismo expedidor, referencia exacta de la "
+        "documentación):",
+        "",
+    ),
+)
+_IV_C_1B = (
+    "1b) Únicamente cuando se trate de contratos públicos de suministros o contratos públicos de "
+    "servicios: Durante el período de referencia, el operador económico ha realizado las "
+    "siguientes principales entregas del tipo especificado o prestado los siguientes principales "
+    "servicios del tipo especificado (importes, fechas y destinatarios, públicos o privados):"
+)
+_IV_C_2 = (
+    "2) Puede recurrir al personal técnico o los organismos técnicos siguientes, especialmente los "
+    "responsables del control de la calidad:"
+)
+_IV_C_RESTO = (
+    (
+        "En el caso de los contratos públicos de obras, el operador económico podrá recurrir al "
+        "personal técnico o los organismos técnicos siguientes para ejecutar la obra:",
+        "",
+    ),
+    (
+        "3) Emplea las siguientes instalaciones técnicas y medidas para garantizar la calidad y "
+        "dispone de los siguientes medios de estudio e investigación:",
+        "",
+    ),
+    (
+        "4) Podrá aplicar los siguientes sistemas de gestión de la cadena de suministro y "
+        "seguimiento durante la ejecución del contrato:",
+        "",
+    ),
+    (
+        "5) Cuando los productos o servicios que se vayan a suministrar sean complejos o, "
+        "excepcionalmente, en el caso de productos o servicios que sean necesarios para un fin "
+        "particular: ¿Autorizará el operador económico que se verifiquen su capacidad de "
+        "producción o su capacidad técnica y, en su caso, los medios de estudio e investigación de "
+        "que dispone, así como las medidas de control de la calidad que aplicará?",
+        _SI_NO,
+    ),
+    (
+        "6) Quienes a continuación se indican poseen los siguientes títulos de estudios y "
+        "profesionales: a) el propio proveedor de servicios o contratista y/o (dependiendo de los "
+        "requisitos fijados en el anuncio pertinente o los pliegos de la contratación)",
+        "",
+    ),
+    ("b) su personal directivo:", ""),
+    (
+        "7) El operador económico podrá aplicar las siguientes medidas de gestión medioambiental "
+        "al ejecutar el contrato:",
+        "",
+    ),
+    (
+        "8) La plantilla media anual del operador económico y el número de directivos durante los "
+        "tres últimos años fueron los siguientes:",
+        "",
+    ),
+    (
+        "9) El operador económico dispondrá de la maquinaria, el material y el equipo técnico "
+        "siguientes para ejecutar el contrato:",
+        "",
+    ),
+    (
+        "10) El operador económico tiene eventualmente el propósito de subcontratar la siguiente "
+        "parte (es decir, porcentaje) del contrato:",
+        "",
+    ),
+    (
+        "11) Cuando se trate de contratos públicos de suministros: El operador económico "
+        "facilitará las muestras, descripciones o fotografías requeridas de los productos que se "
+        "deban suministrar, sin necesidad de adjuntar certificados de autenticidad.",
+        _SI_NO,
+    ),
+    (
+        "Cuando proceda, el operador económico declara asimismo que facilitará los certificados de "
+        "autenticidad requeridos.",
+        _SI_NO,
+    ),
+    _EN_FORMATO_ELECTRONICO,
+    (
+        "12) Cuando se trate de contratos públicos de suministros: ¿Puede el operador económico "
+        "presentar los oportunos certificados expedidos por institutos o servicios oficiales "
+        "encargados del control de calidad, de competencia reconocida, que acrediten la "
+        "conformidad de los productos perfectamente detallada mediante referencias a las "
+        "especificaciones o normas técnicas, conforme a lo previsto en el anuncio pertinente o los "
+        "pliegos de la contratación?",
+        _SI_NO,
+    ),
+    (
+        "Si la respuesta es negativa, sírvase explicar por qué e indicar qué otros medios de "
+        "prueba pueden aportarse.",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+)
+_IV_D = (
+    (
+        "¿Podrá el operador económico presentar certificados expedidos por organismos "
+        "independientes que acrediten que cumple las normas de aseguramiento de la calidad "
+        "requeridas, en particular en materia de accesibilidad para personas con discapacidad?",
+        _SI_NO,
+    ),
+    (
+        "Si la respuesta es negativa, sírvase explicar por qué y especificar de qué otros medios "
+        "de prueba sobre el sistema de aseguramiento de la calidad se dispone.",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+    (
+        "¿Podrá el operador económico presentar certificados expedidos por organismos "
+        "independientes que acrediten que aplica los sistemas o normas de gestión medioambiental "
+        "requeridos?",
+        _SI_NO,
+    ),
+    (
+        "Si la respuesta es negativa, sírvase explicar por qué y especificar de qué otros medios "
+        "de prueba sobre los sistemas o normas de gestión medioambiental se dispone.",
+        "",
+    ),
+    _EN_FORMATO_ELECTRONICO,
+)
+_V = (
+    (
+        "Cumple los criterios o normas objetivos y no discriminatorios que se aplicarán para "
+        "limitar el número de candidatos de la siguiente manera:",
+        "",
+    ),
+    (
+        "En el supuesto de que se requieran ciertos certificados u otros tipos de pruebas "
+        "documentales, indíquese en relación con cada uno de ellos si el operador económico "
+        "dispone de los documentos necesarios.",
+        _SI_NO,
+    ),
+    (
+        "Si algunos de estos certificados u otros tipos de pruebas documentales están disponibles "
+        "en formato electrónico, sírvase indicar respecto de cada uno de ellos (dirección de la "
+        "página web, autoridad u organismo expedidor, referencia exacta de la documentación):",
+        "",
+    ),
+)
+
+#: Declaración responsable. Cada una, con el precepto de la LCSP que la pide.
 _DECLARACIONES = (
+    # 140.1.a).1.º
     "La sociedad está válidamente constituida y, conforme a su objeto social, puede presentarse "
     "a la licitación.",
-    "Quien firma tiene la debida representación para presentar la proposición y esta declaración.",
-    "Cuenta con la clasificación correspondiente, en su caso, o cumple los requisitos de "
-    "solvencia económica, financiera y técnica o profesional que exige el pliego.",
-    "No está incursa en prohibición de contratar, por sí misma ni por extensión, conforme al "
-    "artículo 71 de la Ley 9/2017, de Contratos del Sector Público.",
-    "Está al corriente de sus obligaciones tributarias y con la Seguridad Social.",
-    "Se somete, si es una empresa extranjera, a la jurisdicción de los juzgados y tribunales "
-    "españoles para las incidencias que surjan del contrato.",
+    # 140.1.a).1.º y 159.4.c)
+    "Quien firma ostenta la debida representación para la presentación de la proposición y de esta "
+    "declaración.",
+    # 140.1.a).2.º y 159.4.c)
+    "Cuenta con la correspondiente clasificación, en su caso, o cumple los requisitos de solvencia "
+    "económica, financiera y técnica o profesional exigidos, en las condiciones que establece el "
+    "pliego.",
+    # 140.1.a).3.º
+    "No está incursa en prohibición de contratar por sí misma ni por extensión como consecuencia "
+    "de la aplicación del artículo 71.3 de la Ley 9/2017, de Contratos del Sector Público.",
+    # 71.1.d), primer párrafo
+    "Está al corriente en el cumplimiento de las obligaciones tributarias y de Seguridad Social "
+    "impuestas por las disposiciones vigentes.",
+    # 71.1.d): estas dos se acreditan precisamente con esta declaración
+    "Si tiene 50 o más trabajadores: al menos el 2 por ciento de sus empleados son trabajadores "
+    "con discapacidad, en los términos del artículo 71.1.d) de la Ley 9/2017.",
+    "Si tiene 50 o más trabajadores: cuenta con un plan de igualdad conforme al artículo 45 de la "
+    "Ley Orgánica 3/2007.",
+    # 159.4.c)
+    "Cuenta con las autorizaciones necesarias para ejercer la actividad.",
+    # 159.4.c) y 75.2
+    "Si recurre a las capacidades de otras entidades: existe el compromiso por escrito de dichas "
+    "entidades a que se refiere el artículo 75.2 de la Ley 9/2017.",
+    # 140.1.f)
+    "Si es una empresa extranjera y el contrato va a ejecutarse en España: se somete a la "
+    "jurisdicción de los juzgados y tribunales españoles de cualquier orden, para todas las "
+    "incidencias que de modo directo o indirecto pudieran surgir del contrato, con renuncia, en su "
+    "caso, al fuero jurisdiccional extranjero que pudiera corresponderle.",
 )
 
 
@@ -237,11 +640,29 @@ def _encabezado(doc: Redaccion, plantilla: TipoPlantilla, datos: DatosDocumento)
 
 
 def _deuc_parte_1(doc: Redaccion, datos: DatosDocumento) -> None:
-    doc.p("Parte I: Información sobre el procedimiento de contratación", "Heading1")
+    doc.p(
+        "Parte I: Información sobre el procedimiento de contratación y el poder adjudicador o la "
+        "entidad adjudicadora",
+        "Heading1",
+    )
     doc.ficha(
-        ("Identidad del contratante", doc.dato(datos.organo, "órgano de contratación")),
-        ("Título o breve descripción de la contratación", datos.titulo),
-        ("Número de referencia del expediente", datos.licitacion_id),
+        (
+            "Referencia del anuncio pertinente publicado en el Diario Oficial de la Unión Europea "
+            "(DOUE S número, fecha, página y número del anuncio en el DO S) o, si su publicación "
+            "no es obligatoria, otros datos que permitan identificar inequívocamente el "
+            "procedimiento de contratación:",
+            doc.falta("anuncio en el DOUE o, si no lo hay, el de la plataforma de contratación"),
+        )
+    )
+    doc.p("Información sobre el procedimiento de contratación", "Heading2")
+    doc.ficha(
+        ("Identidad del contratante. Nombre:", doc.dato(datos.organo, "órgano de contratación")),
+        ("Título o breve descripción de la contratación:", datos.titulo),
+        (
+            "Número de referencia del expediente asignado por el poder adjudicador o la entidad "
+            "adjudicadora (en su caso):",
+            datos.licitacion_id,
+        ),
     )
     doc.guia(
         "Comprueba que el número de expediente es el del pliego: aquí va el de la fuente donde se "
@@ -256,16 +677,20 @@ def _deuc_parte_2(doc: Redaccion, datos: DatosDocumento) -> None:
     doc.p("A: Información sobre el operador económico", "Heading2")
     razon_social, nif = _identidad(doc, datos)
     doc.ficha(
-        ("Nombre", razon_social),
-        ("NIF o número de IVA", nif),
-        ("Dirección postal", doc.dato(licitador.domicilio, "domicilio", "organizacion")),
+        ("Nombre:", razon_social),
         (
-            "Persona o personas de contacto",
+            "Número de IVA, en su caso. Si no se dispone de un número de IVA, indíquese, en su "
+            "caso, cuando se exija, otro número de identificación nacional.",
+            nif,
+        ),
+        ("Dirección postal:", doc.dato(licitador.domicilio, "domicilio", "organizacion")),
+        (
+            "Persona o personas de contacto:",
             doc.dato(licitador.persona_contacto, "persona de contacto", "organizacion"),
         ),
-        ("Teléfono", doc.dato(licitador.telefono, "teléfono", "organizacion")),
-        ("Correo electrónico", doc.dato(licitador.email, "correo electrónico", "organizacion")),
-        ("Dirección de internet (en su caso)", ""),
+        ("Teléfono:", doc.dato(licitador.telefono, "teléfono", "organizacion")),
+        ("Correo electrónico:", doc.dato(licitador.email, "correo electrónico", "organizacion")),
+        ("Dirección internet (dirección de la página web) (en su caso):", ""),
     )
     pyme = (
         doc.falta("si es microempresa, pequeña o mediana empresa", "organizacion")
@@ -281,65 +706,139 @@ def _deuc_parte_2(doc: Redaccion, datos: DatosDocumento) -> None:
             pyme,
         ),
         (
-            "Únicamente en caso de contratación reservada: ¿es el operador económico un taller "
-            "protegido o una empresa social, o va a ejecutar el contrato en el marco de "
+            "Únicamente en caso de contratación reservada: el operador económico ¿es un taller "
+            "protegido o una empresa social o prevé que el contrato se ejecute en el marco de "
             "programas de empleo protegido?",
             _SI_NO,
         ),
         (
-            "En su caso, ¿figura el operador económico inscrito en una lista oficial de "
-            "operadores económicos autorizados o tiene un certificado equivalente?",
-            f"☒ Sí: {'; '.join(_con_vigencia(c) for c in inscripciones)}"
-            if inscripciones
-            else _SI_NO,
+            "Si la respuesta es afirmativa, ¿cuál es el correspondiente porcentaje de trabajadores "
+            "discapacitados o desfavorecidos?",
+            "",
         ),
         (
-            "¿Está participando el operador económico en el procedimiento de contratación junto "
-            "con otros?",
+            "En caso necesario, especifíquese a qué categoría o categorías pertenecen los "
+            "trabajadores discapacitados o desfavorecidos de que se trate.",
+            "",
+        ),
+        (
+            "En su caso, ¿figura el operador económico inscrito en una lista oficial de "
+            "operadores económicos autorizados o tiene un certificado equivalente (por ejemplo, "
+            "en el marco de un sistema nacional de (pre)clasificación)?",
+            f"{'☒' if inscripciones else '☐'} Sí / ☐ No / ☐ No procede",
+        ),
+        (
+            "En caso afirmativo: a) Indíquense el nombre de la lista o certificado y el número de "
+            "inscripción o certificación pertinente:",
+            f"{'; '.join(_con_vigencia(c) for c in inscripciones)}. "
+            f"{doc.falta('número de inscripción en la lista oficial')}"
+            if inscripciones
+            else "",
+        ),
+        (
+            "b) Si el certificado de inscripción o la certificación están disponibles en formato "
+            "electrónico, sírvase indicar (dirección de la página web, autoridad u organismo "
+            "expedidor, referencia exacta de la documentación):",
+            "",
+        ),
+        (
+            "c) Indíquense las referencias en las que se basa la inscripción o certificación y, en "
+            "su caso, la clasificación obtenida en la lista oficial:",
+            "",
+        ),
+        (
+            "d) ¿Abarca la inscripción o certificación todos los criterios de selección exigidos? "
+            "En caso negativo, sírvase consignar, además, la información que falte en la parte IV, "
+            "secciones A, B, C o D, según proceda.",
             _SI_NO,
         ),
         (
-            "Lotes: en su caso, indicación del lote o los lotes a los que se desea presentar "
-            "una oferta",
+            "ÚNICAMENTE cuando así lo exijan el anuncio pertinente o los pliegos de la "
+            "contratación: e) ¿Podrá el operador económico presentar un certificado con respecto "
+            "al pago de las cotizaciones a la seguridad social y los impuestos o facilitar "
+            "información que permita al poder adjudicador o la entidad adjudicadora obtenerlo "
+            "directamente a través de una base de datos nacional de cualquier Estado miembro que "
+            "pueda consultarse gratuitamente?",
+            _SI_NO,
+        ),
+        _EN_FORMATO_ELECTRONICO,
+        (
+            "Forma de participación: ¿Está participando el operador económico en el procedimiento "
+            "de contratación junto con otros?",
+            _SI_NO,
+        ),
+        (
+            "En caso afirmativo: a) Indíquese la función del operador económico dentro del grupo "
+            "(responsable principal, responsable de cometidos específicos, etc.):",
+            "",
+        ),
+        (
+            "b) Identifíquese a los demás operadores económicos que participan en el procedimiento "
+            "de contratación conjuntamente:",
+            "",
+        ),
+        ("c) En su caso, nombre del grupo participante:", ""),
+        (
+            "Lotes: En su caso, indicación del lote o lotes respecto a los cuales el operador "
+            "económico desee presentar una oferta:",
             datos.lote or doc.falta("lotes a los que te presentas, o «no procede»"),
         ),
     )
+    doc.guia("Si participas con otros, cada uno presenta su propio DEUC.")
 
     doc.p("B: Información sobre los representantes del operador económico", "Heading2")
+    contacto = "dirección, teléfono y correo de quien representa a la empresa"
     doc.ficha(
         (
-            "Nombre y apellidos",
+            "Nombre y apellidos;",
             doc.dato(licitador.firmante_nombre, "nombre de quien firma", "organizacion"),
         ),
-        ("DNI", doc.falta("DNI de quien firma")),
+        ("junto con la fecha y lugar de nacimiento, si procede:", ""),
         (
-            "Cargo o capacidad en la que actúa",
+            "Cargo/Capacidad en la que actúa:",
             doc.dato(licitador.firmante_cargo, "cargo de quien firma", "organizacion"),
         ),
-        ("Forma, alcance y finalidad de la representación, si hace falta detallarlos", ""),
+        ("Dirección postal:", doc.falta(contacto)),
+        ("Teléfono:", doc.falta(contacto)),
+        ("Correo electrónico:", doc.falta(contacto)),
+        (
+            "En caso necesario, facilítese información detallada sobre la representación (sus "
+            "formas, alcance, finalidad…).",
+            "",
+        ),
     )
 
     doc.p("C: Información sobre el recurso a la capacidad de otras entidades", "Heading2")
     doc.ficha(
         (
-            "¿Se basa el operador económico en la capacidad de otras entidades para satisfacer "
-            "los criterios de selección de la parte IV?",
+            "¿Se basa el operador económico en la capacidad de otras entidades para satisfacer los "
+            "criterios de selección contemplados en la parte IV y los criterios y normas (en su "
+            "caso) contemplados en la parte V, más abajo?",
             _SI_NO,
         )
     )
-    doc.guia("Si contestas que sí, cada una de esas entidades presenta su propio DEUC.")
+    doc.guia(
+        "Si contestas que sí, cada una de esas entidades cumplimenta y firma su propio DEUC, con "
+        "las secciones A y B de esta parte y la parte III."
+    )
 
     doc.p(
         "D: Información relativa a los subcontratistas en cuya capacidad no se basa el operador "
         "económico",
         "Heading2",
     )
+    doc.guia("Solo se cumplimenta si el órgano exige expresamente esta información.")
     doc.ficha(
         (
             "¿Tiene el operador económico la intención de subcontratar alguna parte del contrato "
-            "a terceros? En caso afirmativo, enuméralos en la medida en que se conozcan.",
+            "a terceros?",
             _SI_NO,
-        )
+        ),
+        (
+            "En caso afirmativo y en la medida en que se conozca este dato, enumérense los "
+            "subcontratistas previstos:",
+            "",
+        ),
     )
     doc.p(doc.falta("casillas de la parte II que siguen sin marcar"))
 
@@ -350,17 +849,26 @@ def _deuc_parte_3(doc: Redaccion, datos: DatosDocumento) -> None:
     doc.guia("Las contesta la empresa bajo su responsabilidad: salen todas sin marcar.")
     doc.p("A: Motivos referidos a condenas penales", "Heading2")
     doc.p(
-        "¿Ha sido el propio operador económico, o alguna persona de su órgano de administración, "
-        "de dirección o de supervisión o con poderes de representación, decisión o control en él, "
-        "objeto de una condena en sentencia firme por alguno de los motivos siguientes, en los "
-        "cinco años anteriores o con un período de exclusión todavía aplicable?"
+        "El artículo 57, apartado 1, de la Directiva 2014/24/UE establece los siguientes motivos "
+        "de exclusión:"
     )
-    doc.ficha(*((motivo, _SI_NO) for motivo in _CONDENAS))
+    for numero, motivo in enumerate(_CONDENAS, 1):
+        doc.p(f"{numero}. {motivo}")
+    doc.ficha(*_III_A)
     doc.p(
         "B: Motivos referidos al pago de impuestos o de cotizaciones a la seguridad social",
         "Heading2",
     )
-    doc.ficha(*((pregunta, _SI_NO) for pregunta in _OBLIGACIONES))
+    doc.ficha(_III_B)
+    doc.cuerpo.append(tabla(_III_B_EN_CASO_NEGATIVO, (4536, 2268, 2268)))
+    doc.ficha(
+        (
+            "Si la documentación pertinente relativa al pago de impuestos o de cotizaciones "
+            "sociales está disponible en formato electrónico, sírvase indicar (dirección de la "
+            "página web, autoridad u organismo expedidor, referencia exacta de la documentación):",
+            "",
+        )
+    )
     al_corriente = _de_tipo(datos, "corriente_aeat", "corriente_seguridad_social")
     if al_corriente:
         doc.guia(
@@ -371,100 +879,98 @@ def _deuc_parte_3(doc: Redaccion, datos: DatosDocumento) -> None:
         "C: Motivos referidos a la insolvencia, los conflictos de intereses o la falta profesional",
         "Heading2",
     )
-    doc.ficha(*((pregunta, _SI_NO) for pregunta in _INSOLVENCIA_Y_CONDUCTA))
+    doc.ficha(*_III_C)
     doc.p(
-        "D: Otros motivos de exclusión que pueden estar previstos en la legislación nacional",
+        "D: Otros motivos de exclusión que pueden estar previstos en la legislación nacional del "
+        "Estado miembro del poder adjudicador o de la entidad adjudicadora",
         "Heading2",
     )
-    doc.ficha(
-        (
-            "¿Son de aplicación los motivos de exclusión puramente nacionales que se especifican "
-            "en el anuncio o en los pliegos?",
-            _SI_NO,
-        )
-    )
-    doc.p("Si alguna respuesta es distinta de la esperada, medidas correctoras adoptadas:")
-    doc.p("")
+    doc.ficha(*_III_D)
 
 
 def _deuc_parte_4(doc: Redaccion, datos: DatosDocumento) -> None:
     capacidad = datos.capacidad
     doc.p("Parte IV: Criterios de selección", "Heading1")
-    doc.guia(
-        "Los datos salen del perfil de capacidad de tu organización. Deja solo los que pida el "
-        "pliego, y del período que pida."
+    # Alfa escrita por su nombre: la letra suelta se confunde con una «a» al leer el código.
+    alfa = "\N{GREEK SMALL LETTER ALPHA}"
+    doc.p(
+        f"En relación con los criterios de selección (sección {alfa} o secciones A a D de la "
+        "presente parte), el operador económico declara que:"
     )
-    doc.p("Indicación global relativa a todos los criterios de selección", "Heading2")
-    doc.ficha(("¿Cumple el operador económico los criterios de selección requeridos?", _SI_NO))
-    doc.p(doc.falta("respuesta de la parte IV, criterios de selección"))
+    doc.p(f"{alfa}: Indicación global relativa a todos los criterios de selección", "Heading2")
+    doc.guia(
+        "Si el anuncio o los pliegos permiten limitarse a esta casilla, basta con ella y se borran "
+        "las secciones A a D."
+    )
+    doc.ficha(("Cumple los criterios de selección requeridos:", _SI_NO))
+    doc.p(doc.falta("respuestas de la parte IV, criterios de selección"))
 
     doc.p("A: Idoneidad", "Heading2")
-    doc.ficha(
-        (
-            "Figura inscrito en un registro profesional o mercantil en su Estado miembro de "
-            "establecimiento",
-            _SI_NO,
-        )
-    )
+    doc.guia(_SOLO_SI_SE_EXIGE)
+    doc.ficha(*_IV_A)
 
     doc.p("B: Solvencia económica y financiera", "Heading2")
+    doc.guia(_SOLO_SI_SE_EXIGE)
     _exige_el_pliego(doc, datos.solvencia_economica)
     facturacion = [
         (f"Ejercicio {f['ejercicio']}", _eur(f["importe_eur"]))
         for f in capacidad["facturacion"]
         if f["importe_eur"] is not None
     ]
-    doc.p("Volumen de negocios anual («general»):")
+    doc.p(_IV_B_1A)
     if facturacion:
         doc.ficha(*facturacion)
+        doc.guia("Sale del perfil de tu organización: deja solo los ejercicios que pida el pliego.")
     else:
         doc.p(doc.falta("volumen de negocios por ejercicio", "organizacion"))
+    doc.ficha(*_IV_B_RESTO)
 
     doc.p("C: Capacidad técnica y profesional", "Heading2")
+    doc.guia(_SOLO_SI_SE_EXIGE)
     _exige_el_pliego(doc, datos.solvencia_tecnica)
-    doc.p("Principales servicios o suministros del tipo especificado:")
+    doc.ficha(*_IV_C_1A)
+    doc.p(_IV_C_1B)
     if capacidad["referencias"]:
         doc.cuerpo.append(
             tabla(
                 [
-                    ("Destinatario", "Año", "Importe"),
+                    ("Descripción", "Importes", "Fechas", "Destinatarios"),
                     *(
                         (
-                            r["organo"],
-                            str(r["anio"]),
+                            doc.falta("descripción de cada servicio o suministro"),
                             _eur(r["importe_eur"])
                             if r["importe_eur"] is not None
                             else doc.falta("importe de las referencias sin él", "organizacion"),
+                            str(r["anio"]),
+                            r["organo"],
                         )
                         for r in capacidad["referencias"]
                     ),
                 ],
-                (5072, 1200, 2800),
+                (3072, 1900, 1000, 3100),
             )
         )
         doc.guia("Comprueba si el importe de cada referencia lleva IVA: el perfil no lo dice.")
     else:
         doc.p(doc.falta("principales servicios o suministros realizados", "organizacion"))
     equipo = [
-        (p["rol"], f"{p['cantidad']} ({_decimal_corto(p['anios'])} años de experiencia)")
+        f"{p['rol']}: {p['cantidad']} ({_decimal_corto(p['anios'])} años de experiencia)"
         if p["anios"]
-        else (p["rol"], str(p["cantidad"]))
+        else f"{p['rol']}: {p['cantidad']}"
         for p in capacidad["perfiles_equipo"]
     ]
-    equipo += [
-        ("Título o certificado del equipo", _con_vigencia(c))
-        for c in _de_tipo(datos, "certificacion_tecnica", ambito="team")
-    ]
-    if equipo:
-        doc.p("Personal técnico y titulación profesional:")
-        doc.ficha(*equipo)
+    equipo += [_con_vigencia(c) for c in _de_tipo(datos, "certificacion_tecnica", ambito="team")]
+    doc.ficha((_IV_C_2, "; ".join(equipo)), *_IV_C_RESTO)
 
     doc.p(
         "D: Sistemas de aseguramiento de la calidad y normas de gestión medioambiental", "Heading2"
     )
+    doc.guia(_SOLO_SI_SE_EXIGE)
     _exige_el_pliego(doc, datos.certificaciones_exigidas)
+    doc.ficha(*_IV_D)
     certificados = _de_tipo(datos, "certificacion_tecnica")
     if certificados:
+        # No es del formulario: son los certificados con los que se contesta a lo anterior.
         doc.ficha(*(("Certificado", _con_vigencia(c)) for c in certificados))
     else:
         doc.p(doc.falta("certificados de calidad y medio ambiente, o «no procede»", "organizacion"))
@@ -477,31 +983,44 @@ def _deuc_parte_4(doc: Redaccion, datos: DatosDocumento) -> None:
         doc.guia(f"Caducados en tu perfil, no se han incluido: {'; '.join(caducadas)}.")
 
 
-def _deuc_parte_6(doc: Redaccion, datos: DatosDocumento) -> None:
+def _deuc_parte_5(doc: Redaccion) -> None:
+    doc.p("Parte V: Reducción del número de candidatos cualificados", "Heading1")
     doc.guia(
-        "La parte V (reducción del número de candidatos cualificados) no está aquí: solo se "
-        "rellena en los procedimientos que limitan el número de candidatos, en el formulario del "
-        "órgano."
+        "Solo en los procedimientos restringidos, los de licitación con negociación, los de "
+        "diálogo competitivo y las asociaciones para la innovación. En los demás, bórrala."
     )
+    doc.p("El operador económico declara que:")
+    doc.ficha(*_V)
+
+
+def _deuc_parte_6(doc: Redaccion, datos: DatosDocumento) -> None:
     doc.p("Parte VI: Declaraciones finales", "Heading1")
     doc.p(
-        "El operador económico declara formalmente que la información comunicada en las partes II "
-        "a V es exacta y veraz y ha sido facilitada con pleno conocimiento de las consecuencias "
-        "de una falsa declaración de carácter grave."
+        "El/los abajo firmante(s) declara(n) formalmente que la información comunicada en las "
+        "partes II \N{EN DASH} V es exacta y veraz y ha sido facilitada con pleno conocimiento de "
+        "las consecuencias de una falsa declaración de carácter grave."
     )
     doc.p(
-        "El operador económico declara formalmente que podrá aportar los certificados y otros "
-        "tipos de pruebas documentales contemplados sin tardanza, cuando se le soliciten, salvo "
-        "en caso de que el poder adjudicador pueda obtenerlos directamente, accediendo a una base "
-        "de datos nacional de cualquier Estado miembro que pueda consultarse de forma gratuita, o "
-        "ya los posea."
+        "El/los abajo firmante(s) declara(n) formalmente que podrá(n) aportar los certificados y "
+        "otros tipos de pruebas documentales contemplados sin tardanza, cuando se le(s) soliciten, "
+        "salvo en caso de que:"
     )
     doc.p(
-        "El operador económico consiente formalmente en que "
+        "a) el poder adjudicador o la entidad adjudicadora tengan la posibilidad de obtener los "
+        "documentos justificativos de que se trate directamente, accediendo a una base de datos "
+        "nacional de cualquier Estado miembro que pueda consultarse de forma gratuita, o"
+    )
+    doc.p(
+        "b) a partir del 18 de octubre de 2018 a más tardar, el poder adjudicador o la entidad "
+        "adjudicadora ya posean los documentos en cuestión."
+    )
+    doc.p(
+        "El/los abajo firmante(s) formalmente consiente(n) en que "
         f"{doc.dato(datos.organo, 'órgano de contratación')} tenga acceso a los documentos "
-        "justificativos de la información facilitada en "
-        f"{doc.falta('partes del DEUC a cuyos justificantes das acceso')}, a efectos de "
-        f"«{datos.titulo}» (expediente {datos.licitacion_id})."
+        "justificativos de la información que se ha facilitado en "
+        f"{doc.falta('partes del DEUC a cuyos justificantes das acceso')} del presente Documento "
+        f"Europeo Único de Contratación, a efectos de «{datos.titulo}» (expediente "
+        f"{datos.licitacion_id})."
     )
     _firma(doc, datos)
 
@@ -512,6 +1031,7 @@ def _deuc(doc: Redaccion, datos: DatosDocumento) -> None:
     _deuc_parte_2(doc, datos)
     _deuc_parte_3(doc, datos)
     _deuc_parte_4(doc, datos)
+    _deuc_parte_5(doc)
     _deuc_parte_6(doc, datos)
 
 
@@ -536,17 +1056,23 @@ def _comparecencia(doc: Redaccion, datos: DatosDocumento) -> str:
 
 
 def _declaracion_responsable(doc: Redaccion, datos: DatosDocumento) -> None:
+    doc.guia(
+        "El modelo lo fija el pliego (artículo 141.1 de la Ley 9/2017): en el procedimiento "
+        "abierto es el DEUC, y en el abierto simplificado, el que venga como anexo (artículo "
+        "159.4.c). Este recoge lo que piden los artículos 71.1.d, 140.1 y 159.4.c."
+    )
     doc.p(_comparecencia(doc, datos))
     doc.p("DECLARA BAJO SU RESPONSABILIDAD que la empresa a la que representa:", "Heading2")
     for declaracion in _DECLARACIONES:
         doc.p(f"☐ {declaracion}")
     doc.p(doc.falta("marca las declaraciones que correspondan"))
     doc.guia(
-        "Recoge lo que pide el artículo 140.1 de la Ley 9/2017. Quien firma marca cada "
-        "declaración; borra las que no pida el pliego."
+        "Quien firma marca cada declaración; borra las que no pida el pliego o no sean tu caso. En "
+        "una unión temporal, cada empresa presenta la suya, más el compromiso de constituirla. Si "
+        "recurres a la solvencia de otra empresa, ella también presenta la suya."
     )
     doc.p(
-        "Correo electrónico para las notificaciones: "
+        "Dirección de correo electrónico que se designa para las notificaciones: "
         f"{doc.dato(datos.licitador.email, 'correo electrónico', 'organizacion')}."
     )
     _firma(doc, datos)
@@ -554,8 +1080,8 @@ def _declaracion_responsable(doc: Redaccion, datos: DatosDocumento) -> None:
 
 def _oferta_economica(doc: Redaccion, datos: DatosDocumento) -> None:
     doc.guia(
-        "Va solo en el sobre de la oferta económica: adelantar el precio en otro sobre puede "
-        "dejar fuera la oferta."
+        "Si hay más de un sobre, va solo en el de la oferta económica: adelantar el precio en otro "
+        "puede dejar fuera la oferta."
     )
     doc.p(_comparecencia(doc, datos))
     doc.p(
@@ -578,6 +1104,7 @@ def _oferta_economica(doc: Redaccion, datos: DatosDocumento) -> None:
             "Tipo de IVA",
             f"{_decimal_corto(tipo)} %" if tipo is not None else doc.falta("tipo de IVA"),
         ),
+        # Como partida independiente: artículo 139.4 de la LCSP.
         (
             "Importe del IVA, como partida independiente",
             _eur(iva) if iva is not None else doc.falta("importe del IVA", calculo),
