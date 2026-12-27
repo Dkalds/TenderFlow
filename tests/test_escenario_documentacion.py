@@ -19,6 +19,7 @@ from tests.escenarios import abrir_sesion
 
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
+# El «hoy» de la aplicación: con el de UTC fallaba en la última hora del día.
 HOY = hoy_peninsular()
 
 

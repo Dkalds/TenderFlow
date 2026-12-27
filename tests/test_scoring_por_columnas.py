@@ -540,10 +540,10 @@ _ORGANOS: list[Any] = [
     "",
     None,
 ]
+# Sin importes <= 0: el oráculo los daba por reales y el motor, desde 2026-12, por
+# «no informado». Ese cambio lo prueba `test_scoring_formula.py`.
 _IMPORTES: list[Any] = [
     None,
-    0.0,
-    -1_000.0,
     1_000.0,
     5_000.0,
     25_000.5,
@@ -553,7 +553,6 @@ _IMPORTES: list[Any] = [
     2e9,
     12_345,
     "33000.25",
-    -0.0,
 ]
 _TASAS: dict[tuple[str, str], tuple[int, int]] = {
     ("organo 3", "*"): (20, 8),  # 40 %: penaliza
@@ -738,7 +737,6 @@ def _contextos(df: pd.DataFrame, semilla: int) -> dict[str, _ScoringContext]:
         penalizacion_anulacion=20,
         tasas_anulacion=None,
     )
-    # Con P10 = 0, un importe -0.0 da un ratio -0.0 que `max(0.0, …)` deja en 0.0.
     semantico = dataclasses.replace(
         completo,
         imp_p10=0.0,

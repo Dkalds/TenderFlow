@@ -367,6 +367,7 @@ def test_el_tipo_se_guarda_y_las_vigencias_salen_ordenadas(tmp_db):
     _db_mod, _ = tmp_db
     owner = _user("owner-cap-docs@example.test")
     organizacion = _organizacion("Equipo documentación", owner)
+    # El «hoy» de la ruta: con el de UTC fallaba en la última hora del día.
     hoy = hoy_peninsular()
 
     guardado = _escribir_capacidad(

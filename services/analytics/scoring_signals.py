@@ -287,7 +287,7 @@ def _load_margen_stats_raw() -> MargenStats:
 
 def _percentiles_de(vivos: PlazosVivos, hoy_iso: str) -> tuple[float, float, int]:
     """``importe_percentiles_universo`` sobre los plazos vivos de la última ingesta."""
-    importes = [imp for plazo, imp in vivos if imp is not None and plazo >= hoy_iso]
+    importes = [imp for plazo, imp in vivos if imp is not None and imp > 0 and plazo >= hoy_iso]
     if not importes:
         return 0.0, 0.0, 0
     # La interpolación lineal de numpy es la de `percentile_cont`.
