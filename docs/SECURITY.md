@@ -464,6 +464,17 @@ El 403 de una acción sensible con la sesión antigua lleva el tipo propio
 `…/errors/reauthentication-required` (`api/errors.py`): tiene arreglo —volver a
 entrar— y la consola lo ofrece, en vez de confundirlo con un 403 de permiso.
 
+### Activación del alta con contraseña
+
+La contraseña del formulario de alta nunca abre la cuenta: cualquiera puede
+rellenarlo con el correo de otro, y quien recibe dos enlaces no distingue cuál
+pidió. La que vale se elige con el enlace en la mano, en `POST
+/auth/verify-email`, que en una sola transacción gasta el token, fija la
+contraseña y marca el correo verificado
+(`db/email_verification.py::consume_verification_token`). El orden es el del
+reset: política, token vigente y solo entonces argon2, y un rechazo no gasta el
+enlace. Un token pendiente deja de valer si la cuenta se verifica por otro camino.
+
 ### Recuperación de contraseña local
 
 `POST /auth/password-reset/request` no revela si existe la cuenta, ni por el

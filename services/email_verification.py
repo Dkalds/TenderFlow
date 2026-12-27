@@ -8,7 +8,9 @@ mandar el correo que toca.
 Tres correos:
 
 - **Verificar**: a una cuenta nueva o aún sin verificar. Lleva el enlace a
-  ``/verificar-correo#token=…`` (24 h, un uso).
+  ``/verificar-correo#token=…`` (24 h, un uso), donde se elige la contraseña con
+  la que se entra. La del alta no vale: cualquiera puede haberla escrito con el
+  correo de otro.
 - **Ya tienes cuenta**: a una cuenta verificada. No cambia nada; lleva un enlace
   de restablecer contraseña (el de RFC 243, 30 min), que para quien entró solo
   por Google sirve para crear su primera contraseña.
@@ -56,9 +58,8 @@ __all__ = [
 ]
 
 #: Vida del enlace de verificación. Más que los 30 minutos del reset: quien se
-#: da de alta puede no abrir el correo hasta el día siguiente, y lo peor que
-#: hace un enlace robado aquí es activar una cuenta cuya contraseña eligió el
-#: propio dueño del buzón.
+#: da de alta puede no abrir el correo hasta el día siguiente, y el enlace solo
+#: abre una cuenta que nadie ha usado todavía: sobre una ya verificada no vale.
 VERIFICACION_TTL_HORAS = 24
 _RESET_TTL_MINUTOS = 30
 
@@ -103,11 +104,12 @@ def send_verification_email(email: str, token: str) -> bool:
         return False
     parrafos = [
         "Hola:",
-        "Para terminar de crear tu cuenta de TenderFlow, confirma que esta "
-        "dirección de correo es tuya.",
+        "Para terminar de crear tu cuenta de TenderFlow, abre el enlace y elige la "
+        "contraseña con la que vas a entrar. Puede ser la misma que escribiste al "
+        "darte de alta.",
         f"El enlace caduca en {VERIFICACION_TTL_HORAS} horas y sólo puede usarse una vez.",
     ]
-    pie = "Si no has creado una cuenta, ignora este correo: sin confirmarla no se activa."
+    pie = "Si no has creado una cuenta, ignora este correo: sin abrir el enlace no se activa."
     texto = "\n\n".join([*parrafos, enlace, pie, "— TenderFlow"])
     enviado = enviar_email_transaccional(
         to_addr=email,

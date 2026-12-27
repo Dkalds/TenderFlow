@@ -401,7 +401,7 @@ def test_verificar_de_nuevo_el_correo_levanta_la_supresion(api_db):
         expires_at="2999-01-01T00:00:00+00:00",
     )
 
-    consume_verification_token("t" * 64)
+    consume_verification_token("t" * 64, "hash-elegido")
 
     assert not esta_suprimida("ana@cliente.example")
 

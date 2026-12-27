@@ -104,9 +104,10 @@ NUEVAS: dict[str, str] = {
     ),
     "POST /api/v1/auth/verify-email": (
         "Se miró POST /auth/password-reset/confirm, que consume un token de un solo uso "
-        "llegado por correo, pero cambia la contraseña y revoca sesiones: la activación "
-        "del alta (RFC 2026-10-21) no cambia nada de la cuenta salvo marcarla verificada, "
-        "abre sesión y activa invitaciones. Meterla ahí haría que un mismo endpoint "
+        "llegado por correo y fija la contraseña, pero sobre una cuenta que ya existe: "
+        "revoca sus sesiones y claves y no deja entrar. La activación del alta (RFC "
+        "2026-10-21) vuelve a comprobar la concesión, marca la cuenta verificada, abre "
+        "sesión y activa invitaciones. Meterla ahí haría que un mismo endpoint "
         "hiciera dos cosas según qué tabla guardara el token. POST "
         "/organizations/invitations/accept exige sesión, que es justo lo que aún no hay."
     ),

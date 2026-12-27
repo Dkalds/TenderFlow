@@ -29,8 +29,8 @@ export function RevisaCorreo({ login }: { login: LoginForm }) {
     <div className="space-y-4">
       <Aviso tone="success" icon={MailCheck} title="Revisa tu correo">
         {enlaceReenviado ? "Te hemos enviado otro enlace a " : "Te hemos enviado un enlace a "}
-        <strong className="font-semibold break-all">{correoPendiente}</strong> para activar la cuenta. Ábrelo pronto,
-        porque caduca. Si te pide elegir una contraseña, será la que valga para entrar.
+        <strong className="font-semibold break-all">{correoPendiente}</strong> para activar la cuenta. Al abrirlo
+        elegirás la contraseña con la que vas a entrar.
       </Aviso>
 
       {error && <AvisoError id="login-error" texto={error} accion={login.errorAccion} />}

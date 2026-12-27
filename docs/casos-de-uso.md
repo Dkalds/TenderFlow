@@ -417,10 +417,10 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   operadora desde el panel. En los dos casos le llega un correo con el enlace
   para crearse la cuenta, y la operadora ve quién concedió —ella o la regla— y
   lo puede revocar.
-- Se da de alta con ese correo y la contraseña que elige; hasta que no pulsa
-  el enlace de activación que le llega, la contraseña no le deja entrar. Si el
-  acceso se concedió solo, la contraseña la elige desde un enlace que llega a su
-  buzón. Si la habían invitado a un equipo, entra ya dentro de él.
+- Se da de alta con ese correo y le llega un enlace de activación. Al abrirlo
+  elige la contraseña con la que va a entrar; la que escribió en el alta no
+  sirve por sí sola, porque otro pudo darse de alta con su correo. Si la habían
+  invitado a un equipo, entra ya dentro de él.
 - Sin el acceso concedido, el alta lo dice y no crea nada. Si se revoca, deja
   de poder entrar con su contraseña (también con Google) y sus claves de API
   personales dejan de funcionar.

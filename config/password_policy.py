@@ -105,12 +105,13 @@ def check_account_password(password: str) -> PasswordCheckResult:
     """Política vigente para la contraseña de una cuenta local.
 
     Mínimo 10 caracteres con mayúsculas, minúsculas y un dígito, sin exigir
-    carácter especial. Es la **única** puerta del alta (``POST /auth/register``)
-    y de la recuperación (``POST /auth/password-reset/confirm``): mientras cada
-    ruta pasó sus propios argumentos a :func:`check_password_strength`, la
-    recuperación acabó exigiendo un carácter especial que el alta no pide y
-    que la pantalla no anuncia, y rechazaba con un enlace válido una contraseña
-    que el alta admite. Si la política cambia, cambia aquí y para las dos.
+    carácter especial. Es la **única** puerta del alta (``POST /auth/register``),
+    de su activación (``POST /auth/verify-email``) y de la recuperación
+    (``POST /auth/password-reset/confirm``): mientras cada ruta pasó sus propios
+    argumentos a :func:`check_password_strength`, la recuperación acabó exigiendo
+    un carácter especial que el alta no pide y que la pantalla no anuncia, y
+    rechazaba con un enlace válido una contraseña que el alta admite. Si la
+    política cambia, cambia aquí y para todas.
     """
     return check_password_strength(
         password,

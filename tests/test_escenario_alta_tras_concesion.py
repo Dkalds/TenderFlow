@@ -21,6 +21,7 @@ from tests.escenarios import abrir_sesion
 pytestmark = pytest.mark.usefixtures("kdf_barato")
 
 _PASSWORD = "Recorrido2026Seguro"  # pragma: allowlist secret # gitleaks:allow
+_ELEGIDA = "ElegidaDesdeElCorreo2026"  # pragma: allowlist secret # gitleaks:allow
 _ORIGEN = "https://app.example"
 
 
@@ -102,17 +103,24 @@ def test_cu31_pedir_acceso_recibirlo_y_crearse_la_cuenta(client, api_db):
 
         enlace = buzon.enlace(r"https://app\.example/verificar-correo#token=\S+")
         token = unquote(enlace.split("#token=")[1])
-        verificada = persona.post("/api/v1/auth/verify-email", json={"token": token})
+        # Al abrirlo elige la contraseña: la del formulario no abre la cuenta.
+        verificada = persona.post(
+            "/api/v1/auth/verify-email", json={"token": token, "password": _ELEGIDA}
+        )
         assert verificada.status_code == 200, verificada.text
         assert persona.get("/api/v1/auth/me").json()["email"] == "ana@cliente.example"
 
-        # Sale y vuelve a entrar con su contraseña.
+        # Sale y vuelve a entrar con la que eligió desde el correo.
         csrf = str(verificada.cookies["csrf_token"])
         assert (
             persona.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf}).status_code == 200
         )
-        entra = persona.post(
+        con_la_del_alta = persona.post(
             "/api/v1/auth/login", json={"email": "ana@cliente.example", "password": _PASSWORD}
+        )
+        assert con_la_del_alta.status_code == 401
+        entra = persona.post(
+            "/api/v1/auth/login", json={"email": "ana@cliente.example", "password": _ELEGIDA}
         )
         assert entra.status_code == 200, entra.text
         clave = persona.post(
@@ -130,7 +138,7 @@ def test_cu31_pedir_acceso_recibirlo_y_crearse_la_cuenta(client, api_db):
         assert admin.delete(f"/admin/solicitudes-acceso/grants/{grant['id']}").status_code == 200
         persona.cookies.clear()
         revocada = persona.post(
-            "/api/v1/auth/login", json={"email": "ana@cliente.example", "password": _PASSWORD}
+            "/api/v1/auth/login", json={"email": "ana@cliente.example", "password": _ELEGIDA}
         )
         assert revocada.status_code == 403
         assert revocada.json()["detail"] == "access_not_granted"
