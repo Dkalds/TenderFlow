@@ -2,9 +2,7 @@
 
 /**
  * Lo que queda tras el alta cerrada: la API respondió 202, no hay sesión y la
- * cuenta espera a que se abra el enlace del correo: `/verificar-correo` o, si el
- * acceso lo concedió la regla automática, `/restablecer-contrasena`. La API no
- * dice cuál, así que el texto vale para los dos.
+ * cuenta espera a que se abra el enlace del correo (`/verificar-correo`).
  *
  * Sustituye a las pestañas y al formulario, como `SesionAbierta`: no hay nada
  * más que rellenar. Ofrece las dos salidas que tiene quien no ve el correo:
