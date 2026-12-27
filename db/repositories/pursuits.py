@@ -1464,7 +1464,8 @@ class PursuitRepository:
                 organization_id,
                 event_type,
                 actor_user_id,
-                json.dumps(payload, ensure_ascii=False, sort_keys=True),
+                # `default=float`: el importe anterior llega de la BD como Decimal.
+                json.dumps(payload, ensure_ascii=False, sort_keys=True, default=float),
                 idempotency_key,
                 created_at,
             ),
