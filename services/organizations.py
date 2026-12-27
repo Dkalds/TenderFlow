@@ -198,6 +198,9 @@ def list_members(user_id: int, organization_id: int) -> list[OrganizationMembers
     ]
 
 
+_OWNER_INTOCABLE = "El owner no puede degradarse ni revocarse desde este flujo."
+
+
 def _guard_owner_row(organization_id: int, target_user_id: int) -> None:
     """Impide degradar o revocar una fila owner desde este flujo.
 
@@ -206,9 +209,7 @@ def _guard_owner_row(organization_id: int, target_user_id: int) -> None:
     """
     existing = _repo.get_active_membership(organization_id, target_user_id)
     if existing is not None and str(existing["role"]) == "owner":
-        raise OrganizationPermissionError(
-            "El owner no puede degradarse ni revocarse desde este flujo."
-        )
+        raise OrganizationPermissionError(_OWNER_INTOCABLE)
 
 
 def upsert_membership(
@@ -248,6 +249,8 @@ def upsert_membership(
         invited_by_user_id=user_id,
         status=body.status,
     )
+    if row is None:
+        raise OrganizationPermissionError(_OWNER_INTOCABLE)
     return OrganizationMembershipOut.model_validate(row)
 
 
@@ -324,6 +327,8 @@ def add_member_by_email(
         invited_by_user_id=user_id,
         status="active",
     )
+    if row is None:
+        raise OrganizationPermissionError(_OWNER_INTOCABLE)
     return OrganizationMembershipOut.model_validate(row)
 
 
@@ -803,6 +808,12 @@ def transferir_propiedad(
     )
 
 
+_OWNER_NO_SALE = (
+    "Eres el propietario: traspasa la propiedad a otro miembro antes de "
+    "salir, o borra la organización."
+)
+
+
 def salir_de_organizacion(*, organization_id: int, user_id: int) -> None:
     """Salida voluntaria de un miembro (C2.2).
 
@@ -819,15 +830,17 @@ def salir_de_organizacion(*, organization_id: int, user_id: int) -> None:
         raise OrganizationMemberNotFoundError("No eres miembro de esta organización.")
 
     if str(membresia["role"]) == "owner":
-        raise OrganizationLifecycleError(
-            "Eres el propietario: traspasa la propiedad a otro miembro antes de "
-            "salir, o borra la organización."
-        )
+        raise OrganizationLifecycleError(_OWNER_NO_SALE)
 
     if _repo.es_personal(organization_id):
         raise OrganizationLifecycleError("No puedes salir de tu organización personal.")
 
-    _repo.salir(organization_id, user_id)
+    if not _repo.salir(organization_id, user_id):
+        # Cambió desde la lectura de arriba: o le acaban de traspasar la
+        # propiedad (sigue dentro) o ya estaba fuera (otra pestaña).
+        if _repo.get_active_membership(organization_id, user_id) is not None:
+            raise OrganizationLifecycleError(_OWNER_NO_SALE)
+        raise OrganizationMemberNotFoundError("No eres miembro de esta organización.")
     log.info("organization_member_left", organization_id=organization_id, user_id=user_id)
 
 
