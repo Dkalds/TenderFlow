@@ -673,6 +673,36 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Quien no administra la organización no ve el NIF ni la razón social: le salen
   marcados.
 
+### CU-47 — Ver qué cambió cuando rectifican el pliego
+
+- **Quién:** cualquier usuario. **Dónde:** «Qué cambió», junto a los documentos
+  de la ficha y del expediente de una oportunidad; el aviso de documento nuevo
+  lleva ahí.
+- Ve las cláusulas añadidas, quitadas y modificadas, con el antes, el después y
+  la página de cada versión, y primero las que mueven plazos, presupuesto,
+  solvencia, criterios, garantías o penalidades. También los cambios de fecha
+  límite e importe del anuncio.
+- Repaginar el mismo texto no cuenta como cambio. Una versión escaneada o sin
+  leer se declara no comparable, y si hay duda sobre qué documento sustituye a
+  cuál, lo dice en vez de compararlos.
+- Un documento que complementa a otro sale como documento nuevo.
+
+### CU-48 — Preguntar al órgano lo que no cuadra
+
+- **Quién:** miembro con permiso de escritura; con lectura, solo se consulta.
+  **Dónde:** «Preguntas al órgano», en la pestaña Pliego de la oportunidad.
+- Ve hasta cuándo se puede preguntar, si el pliego escribe la fecha; si no, el
+  texto del pliego o «sin dato».
+- Ve las contradicciones detectadas entre documentos o con el anuncio (fecha
+  límite, presupuesto, ponderaciones, fórmula del precio, cuantía de las
+  penalidades, anexos sin publicar), cada una con sus dos partes y su página. La
+  añade a las preguntas o la descarta.
+- Anota sus propias dudas, las copia o las descarga, y las envía él en la
+  plataforma del órgano: TenderFlow no envía nada. Después anota qué día las
+  envió y qué contestaron, y puede enlazar el documento de la respuesta.
+- Corregir no borra lo anterior: cada cambio queda en el historial de la
+  oportunidad.
+
 ### CU-49 — Cumplir las obligaciones del contrato ganado
 
 - **Quién:** quien ejecuta el contrato. **Dónde:** Oportunidades › Cartera,
@@ -755,9 +785,11 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-44** Saber si a ese precio se gana dinero | [test_escenario_coste_oferta.py](../tests/test_escenario_coste_oferta.py) | — | [test_unit_coste_oferta.py](../tests/test_unit_coste_oferta.py) |
 | **CU-45** Guardar una vez los documentos que se repiten en cada oferta | [test_escenario_biblioteca.py](../tests/test_escenario_biblioteca.py) (x6) | — | [biblioteca-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/biblioteca-card.test.tsx)<br>[organizacion-tab.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/organizacion-tab.test.tsx)<br>[adjuntos-panel.test.tsx](../web/src/components/pursuits/__tests__/adjuntos-panel.test.tsx)<br>[kit-presentacion.test.tsx](../web/src/components/pursuits/__tests__/kit-presentacion.test.tsx) |
 | **CU-46** Preparar el DEUC y los anexos sin volver a teclear la empresa | [test_escenario_documentos_oferta.py](../tests/test_escenario_documentos_oferta.py) | — | [test_unit_documentos_kit.py](../tests/test_unit_documentos_kit.py)<br>[datos-licitador-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/datos-licitador-card.test.tsx) |
+| **CU-47** Ver qué cambió cuando rectifican el pliego | [test_escenario_pliego_rectificado.py](../tests/test_escenario_pliego_rectificado.py) | — | [test_unit_cambios_pliego.py](../tests/test_unit_cambios_pliego.py)<br>[cambios-pliego.test.tsx](../web/src/components/pliego/__tests__/cambios-pliego.test.tsx)<br>[use-avisos.test.ts](../web/src/hooks/__tests__/use-avisos.test.ts) |
+| **CU-48** Preguntar al órgano lo que no cuadra | [test_escenario_preguntas_organo.py](../tests/test_escenario_preguntas_organo.py) | — | [test_unit_dudas_pliego.py](../tests/test_unit_dudas_pliego.py)<br>[test_unit_preguntas_organo.py](../tests/test_unit_preguntas_organo.py)<br>[preguntas-organo.test.tsx](../web/src/components/pursuits/__tests__/preguntas-organo.test.tsx) |
 | **CU-49** Cumplir las obligaciones del contrato ganado | [test_escenario_obligaciones.py](../tests/test_escenario_obligaciones.py) | — | [agenda-view.test.tsx](../web/src/app/(dashboard)/mi-pipeline/__tests__/agenda-view.test.tsx)<br>[obligaciones-contrato.test.tsx](../web/src/app/(dashboard)/oportunidades/__tests__/obligaciones-contrato.test.tsx) |
 | **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py) |
 
-**48 casos**, 48 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**50 casos**, 50 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

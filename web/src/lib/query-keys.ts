@@ -102,6 +102,8 @@ export const documentosKeys = {
   all: ["documentos"] as const,
   /** Compartida por `DocumentosBlock` y la ficha: una sola petición. */
   byLicitacion: (licitacionId: string) => ["documentos", licitacionId] as const,
+  /** Qué cambió entre versiones (`GET /licitaciones/{id}/cambios-pliego`). */
+  cambios: (licitacionId: string) => ["documentos", licitacionId, "cambios"] as const,
 };
 
 /**
@@ -513,6 +515,11 @@ export const pursuitKeys = {
    */
   kit: (pursuitId: number | string, organizationId: OrganizacionDeClave) =>
     ["pursuits", "kit", String(pursuitId), organizationId] as const,
+  /** Prefijo de `preguntas`: las propuestas y el plazo salen de la ficha del pliego. */
+  preguntasTodas: ["pursuits", "preguntas"] as const,
+  /** Preguntas al órgano de una oportunidad (`GET /pursuits/{id}/preguntas`, CU-48). */
+  preguntas: (pursuitId: number | string, organizationId: OrganizacionDeClave) =>
+    ["pursuits", "preguntas", String(pursuitId), organizationId] as const,
   /** Prefijo de cartera, su resumen y su cronología de eventos. */
   carteraTodas: ["pursuits", "cartera"] as const,
   /** Contratos ganados en ejecución (`GET /pursuits/cartera`, F4.3). */

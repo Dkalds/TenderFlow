@@ -26,6 +26,7 @@ from api.routes import (
     _pursuits_costes,
     _pursuits_direccion,
     _pursuits_documentos,
+    _pursuits_preguntas,
     _pursuits_tasks,
 )
 from api.routes._pursuits_adjuntos import (
@@ -756,6 +757,7 @@ async def delete_pursuit_comment(
 # ── Tareas, adjuntos, costes y documentos (C6.1, C6.3, CU-44, CU-46) ─────────
 
 router.include_router(_pursuits_tasks.router)
+router.include_router(_pursuits_preguntas.router)
 router.include_router(_pursuits_adjuntos.router)
 router.include_router(_pursuits_costes.router)
 router.include_router(_pursuits_documentos.router)

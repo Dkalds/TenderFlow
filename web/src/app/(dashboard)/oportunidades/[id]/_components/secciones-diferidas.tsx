@@ -53,6 +53,10 @@ const GuionOfertaPanel = dynamic(
   () => import("@/components/pliego/guion-oferta").then((modulo) => modulo.GuionOfertaPanel),
   { loading: cargando },
 );
+const PreguntasOrganoPanel = dynamic(
+  () => import("@/components/pursuits/preguntas-organo").then((modulo) => modulo.PreguntasOrganoPanel),
+  { loading: cargando },
+);
 const PriceScenariosPanel = dynamic(
   () => import("@/components/pursuits/price-scenarios").then((modulo) => modulo.PriceScenariosPanel),
   { loading: cargando },
@@ -144,6 +148,10 @@ export function PestanaDiferida({ tab, pursuit }: { tab: Exclude<TabKey, "resume
       return (
         <>
           <TenderFactSheetPanel licitacionId={pursuit.licitacion_id} />
+          {/* El mismo aire que deja el guion por encima. */}
+          <div className="mt-5">
+            <PreguntasOrganoPanel pursuitId={pursuit.id} licitacionId={pursuit.licitacion_id} />
+          </div>
           <GuionOfertaPanel licitacionId={pursuit.licitacion_id} />
         </>
       );

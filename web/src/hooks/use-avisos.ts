@@ -23,6 +23,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiGet, apiMutate } from "@/lib/api-client";
 import type { Schemas } from "@/lib/api-types";
+import { ANCLA_CAMBIOS } from "@/lib/documento-nuevo";
 import { organizacionResuelta, type OrganizacionActiva } from "@/hooks/use-organization";
 import { avisosKeys, watchlistKeys } from "@/lib/query-keys";
 
@@ -119,6 +120,9 @@ export function useMarcarLeidos(organizationId: OrganizacionActiva) {
  */
 export const TIPO_DOCUMENTACION_CADUCA = "documentacion_caduca";
 
+/** `type` de «Documento nuevo en un expediente que sigues» (`shared/events.py`). */
+const TIPO_DOCUMENTO_NUEVO = "licitacion_documento_nuevo";
+
 /**
  * A dónde lleva abrir un aviso, o `null` si no tiene destino propio.
  *
@@ -126,8 +130,13 @@ export const TIPO_DOCUMENTACION_CADUCA = "documentacion_caduca";
  * ficha —donde está la decisión y el cierre—, no el inspector del catálogo.
  * `destino` lo trae el aviso que habla de varios contratos (los que vencen en
  * tu segmento): es el listado ya filtrado con el que se escribió.
+ * Un documento nuevo es la excepción: lo que se quiere ver es qué cambió, y eso
+ * tiene su bloque en la ficha completa de la licitación.
  */
 export function destinoDeAviso(aviso: Aviso): string | null {
+  if (aviso.licitacion_id && aviso.type.startsWith(TIPO_DOCUMENTO_NUEVO)) {
+    return `/detalle?lic=${encodeURIComponent(aviso.licitacion_id)}&ficha=completa#${ANCLA_CAMBIOS}`;
+  }
   if (aviso.pursuit_id != null) return `/oportunidades/${aviso.pursuit_id}`;
   if (aviso.licitacion_id) return `/detalle?lic=${encodeURIComponent(aviso.licitacion_id)}`;
   if (aviso.destino) return aviso.destino;

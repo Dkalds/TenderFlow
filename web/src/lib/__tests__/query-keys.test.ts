@@ -284,6 +284,8 @@ const FABRICAS: readonly Fabrica[] = [
       { nombre: "pursuitKeys.miBajaTodas", clave: pursuitKeys.miBajaTodas },
       { nombre: "pursuitKeys.kits", clave: pursuitKeys.kits(7) },
       { nombre: "pursuitKeys.kit", clave: pursuitKeys.kit(7, 21) },
+      { nombre: "pursuitKeys.preguntasTodas", clave: pursuitKeys.preguntasTodas },
+      { nombre: "pursuitKeys.preguntas", clave: pursuitKeys.preguntas(7, 21) },
       { nombre: "pursuitKeys.goNoGoTodas", clave: pursuitKeys.goNoGoTodas },
       { nombre: "pursuitKeys.goNoGo", clave: pursuitKeys.goNoGo(7) },
       { nombre: "pursuitKeys.carteraTodas", clave: pursuitKeys.carteraTodas },

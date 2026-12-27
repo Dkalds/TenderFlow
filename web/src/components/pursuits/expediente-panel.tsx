@@ -24,6 +24,7 @@ import { AvisoPestanaNueva } from "@/components/ui/aviso-pestana-nueva";
 import { CodigoLegible } from "@/components/codigo-legible";
 import { DocumentosBlock } from "@/components/documentos-block";
 import { EventosTimeline } from "@/components/eventos-timeline";
+import { CambiosPliego } from "@/components/pliego/cambios-pliego";
 import { ResolucionesBlock } from "@/components/resoluciones-block";
 import { TecnologiasBlock } from "@/components/tecnologias-block";
 import { SociosUte } from "@/components/competitors/socios-ute";
@@ -135,6 +136,7 @@ export function ExpedientePanel({ licitacionId }: { licitacionId: string }) {
               responde (los tokens de PLACSP rotan) o cuando no hemos indexado
               ningún pliego todavía. */}
           <DocumentosBlock licitacionId={licitacionId} fichaUrl={l.url} />
+          <CambiosPliego licitacionId={licitacionId} />
         </Panel>
       </div>
 

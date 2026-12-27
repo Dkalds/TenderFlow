@@ -23,6 +23,7 @@ import {
   FichaPuntuacion,
   FichaRecursos,
 } from "@/components/ficha/ficha-secciones";
+import { CambiosPliego } from "@/components/pliego/cambios-pliego";
 import { GuionOfertaPanel } from "@/components/pliego/guion-oferta";
 import { SimuladorPuntuacion } from "@/components/pliego/simulador-puntuacion";
 import { PrediccionBajaBlock } from "@/components/prediccion-baja";
@@ -154,6 +155,7 @@ export function DetalleFichaCuerpo({ licitacion: l }: { licitacion: LicitacionDe
                 no pinta nada: `empty:hidden` no deja un panel en blanco. */}
             <Panel className={`empty:hidden ${PANEL_DE_BLOQUES}`}>
               <DocumentosBlock licitacionId={l.id_externo} fichaUrl={l.url} />
+              <CambiosPliego licitacionId={l.id_externo} />
             </Panel>
             {/* La ficha estructurada y el guion traen su propia superficie. La
                 publicación oficial ya está en Requisitos: aquí, solo lo

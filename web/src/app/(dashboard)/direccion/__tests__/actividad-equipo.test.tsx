@@ -176,6 +176,7 @@ describe("verboDeEvento", () => {
     expect(verboDeEvento("pursuit.archived")).toBe("pursuit.archived");
     expect(verboDeEvento("checklist_evaluated")).toBe("evaluó el go/no-go de");
     expect(verboDeEvento("fila_acta_confirmada")).toBe("confirmó su empresa en el acta de");
+    expect(verboDeEvento("pregunta_organo")).toBe("actualizó las preguntas al órgano de");
   });
 
   it("el resultado manda sobre la etapa, y la etapa sobre el tipo", () => {

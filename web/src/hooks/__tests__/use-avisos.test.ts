@@ -30,6 +30,11 @@ describe("destinoDeAviso", () => {
     );
   });
 
+  it("un documento nuevo lleva a lo que cambió en el pliego, también si ya es oportunidad (CU-47)", () => {
+    const aviso = { ...BASE, type: "licitacion_documento_nuevo:812", licitacion_id: "A/1", pursuit_id: 4 };
+    expect(destinoDeAviso(aviso)).toBe("/detalle?lic=A%2F1&ficha=completa#ficha-cambios");
+  });
+
   it("lleva la caducidad de un documento al perfil de capacidad", () => {
     const aviso = { ...BASE, type: "documentacion_caduca:corriente_aeat|aeat:30:2026-11-10" };
     expect(destinoDeAviso(aviso)).toBe("/equipo?tab=organizacion");

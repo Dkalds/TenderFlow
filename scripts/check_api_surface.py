@@ -56,6 +56,13 @@ MOTIVO_MINIMO = 40
 # alcanza"``. Una por línea, en orden alfabético de ruta, para que dos ramas
 # que añaden operaciones distintas no choquen al fusionar.
 NUEVAS: dict[str, str] = {
+    "GET /api/v1/licitaciones/{id_externo:path}/cambios-pliego": (
+        "Se miró GET /licitaciones/{id}/documentos, que lista las versiones vigentes y las "
+        "retiradas pero no su texto ni qué cambió entre ellas; compararlas cuesta CPU y ese "
+        "listado se pide en cada ficha. POST /licitaciones/{id}/visita y GET /eventos dicen "
+        "que hubo un cambio o un documento nuevo, no cuál; y el comparador de fichas enfrenta "
+        "dos expedientes, no dos versiones del mismo pliego (CU-47)."
+    ),
     "GET /api/v1/security/csp-violations": (
         "Se miró GET /security/client-errors, que es la vista gemela pero lee client_errors "
         "(errores de JavaScript agregados por huella), no csp_violations; y POST "
@@ -216,6 +223,25 @@ NUEVAS: dict[str, str] = {
         "pagarían sin pintarla. Ampliarlo con filtro y paginación habría mezclado dos "
         "contratos en uno; la bandeja paginada con filtro de lectura y el número sin leer "
         "es la que pide la campana «solo lo tuyo»."
+    ),
+    "GET /api/v1/pursuits/{pursuit_id}/preguntas": (
+        "Se miró GET /pursuits/{id}/kit, el kit de presentación: sus filas salen de "
+        "lo que el pliego exige aportar y tienen estado de cumplimiento, no texto, fecha de "
+        "envío ni respuesta. GET /pursuits/{id}/tasks son tareas internas, sin citas ni "
+        "propuestas; y GET /licitaciones/{id}/ficha-pliego no contrasta el pliego con el "
+        "anuncio ni sabe qué ha preguntado cada organización (CU-48)."
+    ),
+    "POST /api/v1/pursuits/{pursuit_id}/preguntas": (
+        "Se miró POST /pursuits/{id}/tasks: una tarea tiene título, responsable y "
+        "vencimiento, y obligaría a mandar desde el cliente el texto y las citas de una "
+        "propuesta, que solo el servidor puede afirmar. POST del kit marca filas que ya "
+        "existen; aquí nace una pregunta nueva o se adopta o descarta una propuesta (CU-48)."
+    ),
+    "PATCH /api/v1/pursuits/{pursuit_id}/preguntas/{clave}": (
+        "Se miró PATCH /pursuits/{id}, que cambia la oportunidad y su etapa, y PATCH "
+        "/pursuits/{id}/tasks/{task_id}, cuyos estados son abierta y hecha: ninguno guarda "
+        "cuándo se envió la pregunta, qué contestó el órgano y en qué documento, ni deja "
+        "cada corrección en el historial de la oportunidad (CU-48)."
     ),
     "GET /api/v1/pursuits/adjuntos/politica": (
         "Se miraron GET /pursuits/{id}/adjuntos, que devuelve una lista y no admite "

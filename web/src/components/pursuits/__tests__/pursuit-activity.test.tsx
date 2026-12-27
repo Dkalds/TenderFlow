@@ -175,6 +175,29 @@ describe("PursuitActivity", () => {
     expect(screen.getByText("Obligación del contrato actualizada")).toBeInTheDocument();
   });
 
+  it("cuenta qué le pasó a cada pregunta al órgano, con su texto si viaja", () => {
+    const pregunta = (id: number, payload: Record<string, unknown>) =>
+      evento({ id, event_type: "pregunta_organo", payload: { clave: "m:1", ...payload } });
+    render(
+      <PursuitActivity
+        events={[
+          pregunta(1, { texto: "¿Hay visita?", estado: "borrador" }),
+          pregunta(2, { texto: "¿Se puede visitar la sede?" }),
+          pregunta(3, { estado: "enviada", enviada_el: "2027-01-05" }),
+          pregunta(4, { estado: "respondida", respuesta: "Sí" }),
+        ]}
+      />,
+    );
+    expect(screen.getAllByRole("listitem").map((li) => li.querySelector("p")?.textContent)).toEqual([
+      "Respuesta del órgano registrada",
+      "Pregunta al órgano marcada como enviada",
+      "Pregunta al órgano corregida",
+      "Pregunta al órgano en borrador",
+    ]);
+    expect(screen.getByText("«¿Se puede visitar la sede?»")).toBeInTheDocument();
+    expect(screen.queryByText("pregunta_organo")).not.toBeInTheDocument();
+  });
+
   it("nombra al actor cuando conoce al miembro", () => {
     render(
       <PursuitActivity

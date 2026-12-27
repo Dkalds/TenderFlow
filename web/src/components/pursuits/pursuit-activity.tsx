@@ -33,6 +33,7 @@ import {
   type PursuitStatus,
 } from "@/hooks/use-pursuits";
 import type { PursuitDetail } from "@/lib/api-types";
+import { preguntaDeEvento } from "@/lib/pregunta-evento";
 import { EMPTY, cn, formatCompactCurrency, formatDate } from "@/lib/utils";
 
 /** El ledger viaja como opcional en el contrato: se desenvuelve para indexar. */
@@ -236,7 +237,8 @@ export function PursuitActivity({
       {ordenados.map((evento, indice) => {
         const cambios = cambiosDe(evento);
         const kit = kitDe(evento, kitNombres) ?? obligacionDe(evento);
-        const titulo = kit?.titulo ?? tituloDe(evento, cambios);
+        const pregunta = preguntaDeEvento(evento);
+        const titulo = kit?.titulo ?? pregunta?.titulo ?? tituloDe(evento, cambios);
         // El estado ya va en el titular: repetirlo debajo sería decir dos veces
         // lo mismo en la entrada más frecuente del historial.
         const resto = titulo.startsWith("Pasa a")
@@ -263,6 +265,11 @@ export function PursuitActivity({
               ) : null}
               {kit?.documento ? (
                 <p className="text-muted-foreground mt-0.5 text-tf-micro">«{kit.documento}»</p>
+              ) : null}
+              {pregunta?.texto ? (
+                <p className="text-muted-foreground mt-0.5 line-clamp-2 text-tf-micro break-words">
+                  «{pregunta.texto}»
+                </p>
               ) : null}
               {resto.length > 0 && (
                 <ul className="mt-1 flex flex-col gap-0.5">

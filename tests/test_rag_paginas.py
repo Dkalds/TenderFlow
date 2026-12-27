@@ -202,7 +202,9 @@ class TestActas:
             {"documento_id": 9, "page_number": 1, "texto": "otra cosa", "tipo": "contrato"},
         ]
 
-        def _lista(_licitacion_id: str, *, tipos: frozenset[str] = TIPOS_PLIEGO) -> list[Any]:
+        def _lista(
+            _licitacion_id: str, *, tipos: frozenset[str] = TIPOS_PLIEGO, **_kw: Any
+        ) -> list[Any]:
             return [f for f in filas if f["tipo"] in tipos]
 
         monkeypatch.setattr(mod._repo, "list_pages_by_licitacion", _lista)

@@ -14,11 +14,12 @@ import * as React from "react";
 import { Panel } from "@/components/console/panel";
 import { useVisitaFicha } from "@/hooks/use-licitacion";
 import type { NovedadesDeFicha } from "@/lib/api-types";
+import { ANCLA_CAMBIOS } from "@/lib/documento-nuevo";
 import { formatDateTime, formatRelativeTime } from "@/lib/utils";
 
 /** Sección de la ficha donde se ve cada clase de cambio (`services/avisos.py`). */
 function seccionDe(subtipo: string): string {
-  if (subtipo === "documento_nuevo") return "#ficha-pliegos";
+  if (subtipo === "documento_nuevo") return `#${ANCLA_CAMBIOS}`;
   if (subtipo === "recurso" || subtipo === "adjudicado") return "#ficha-historia";
   return "#ficha-expediente";
 }
