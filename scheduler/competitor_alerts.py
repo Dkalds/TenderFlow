@@ -22,6 +22,7 @@ import html
 from datetime import UTC, datetime, timedelta
 from typing import TypedDict, cast
 
+from db.email_supresion import esta_suprimida
 from db.repositories.cuentas import MotivoSegmento
 from db.repositories.renovaciones import MAX_LIMIT, FilaRenovacion
 from db.watchlist_empresas import (
@@ -288,10 +289,14 @@ def check_and_notify() -> int:
                 update_last_notified(int(entry["id"]), now_ts)
 
         # La marca avanza cuando el correo salió: si no, sus novedades siguen
-        # pendientes y la pasada siguiente las vuelve a encontrar.
-        if not secciones or not _enviar(recipient, secciones):
+        # pendientes y la pasada siguiente las vuelve a encontrar. A una
+        # dirección suprimida no le saldrá nunca: se salta sin reintentar.
+        if not secciones:
             continue
-        total_alertas += len(secciones)
+        if not esta_suprimida(recipient):
+            if not _enviar(recipient, secciones):
+                continue
+            total_alertas += len(secciones)
         for entry_id in por_marcar:
             update_last_notified(entry_id, now_ts)
 

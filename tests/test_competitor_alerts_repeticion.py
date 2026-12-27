@@ -215,3 +215,18 @@ def test_es_un_correo_de_producto_y_dice_como_dejar_de_vigilar(
     assert mensaje.subject == "TenderFlow · Novedades en 1 empresa que vigilas"
     assert "https://app.example.test/competencia" in mensaje.text
     assert 'href="https://app.example.test/competencia"' in mensaje.html
+
+
+def test_a_una_direccion_suprimida_no_se_le_reintenta(tmp_db, buzon):
+    from db.email_supresion import registrar_incidencia
+    from db.watchlist_empresas import list_all
+    from scheduler.competitor_alerts import check_and_notify
+
+    entry_id, _, _ = _vigilar(_contrato(tmp_db, "SUP-1", vence_en=40), "vigia_suprimida")
+    # Se escribe al correo de la cuenta, no al guardado en la entrada.
+    destino = next(e["email"] for e in list_all() if e["id"] == entry_id)
+    registrar_incidencia(proveedor="smtp", tipo="rebote", emails=[destino])
+
+    assert check_and_notify() == 0
+    assert buzon.mensajes == []
+    assert _marca(entry_id) is not None
