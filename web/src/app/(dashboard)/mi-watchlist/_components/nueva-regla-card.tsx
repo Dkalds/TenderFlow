@@ -27,7 +27,7 @@ import { Controller, useWatch } from "react-hook-form";
 import { Panel } from "@/components/console/panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { numeroDeTexto } from "@/lib/forms/valores";
+import { importeDeTexto } from "@/lib/forms/valores";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { NuevaReglaForm, NuevaReglaValores } from "../_hooks/use-mi-watchlist";
 import type { CatalogosCodificados, OpcionCodificada } from "../_hooks/watchlist-rule-types";
@@ -60,7 +60,7 @@ function CriteriosDelPrefillNota({
   const { organo, procedimiento, tipo_contrato: tipo, plazo_min_dias: margen, provincia } = criterios;
   const etiquetaDe = (opciones: OpcionCodificada[], codigo: string) =>
     opciones.find((o) => o.codigo === codigo)?.etiqueta ?? codigo;
-  const importeMaximo = numeroDeTexto(criterios.max_importe);
+  const importeMaximo = importeDeTexto(criterios.max_importe);
   const cierre = textoCierre(criterios.cierre_desde, criterios.cierre_hasta);
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta">

@@ -136,7 +136,7 @@ def test_con_el_techo_entero_acaba_antes_de_la_pasada_siguiente() -> None:
 
 @pytest.mark.parametrize(
     ("pendientes", "cede"),
-    [({}, False), ({"scrape-daily.yml": 1}, True), ({"rekey-placsp.yml": None}, True)],
+    [({}, False), ({"scrape-daily.yml": 1}, True), ({"scrape-bulk.yml": None}, True)],
 )
 def test_cede_si_hay_ingesta_o_no_se_puede_saber(
     monkeypatch: pytest.MonkeyPatch, pendientes: dict[str, int | None], cede: bool

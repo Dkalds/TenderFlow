@@ -103,7 +103,7 @@ make web-lint && make web-typecheck && npm --prefix web run test
 - [ ] `make lint` pasa sin errores
 - [ ] `make typecheck` pasa sin errores
 - [ ] `make test-unit` pasa sin errores
-- [ ] Si tocaste `web/`: `make web-lint`, `make web-typecheck` y los tests de Vitest pasan
+- [ ] Si tocaste `web/`: `make web-lint`, `make web-typecheck` y `make web-test` pasan
 - [ ] Los commits siguen Conventional Commits
 - [ ] El tipado sigue siendo strict: todo el código de producción pasa mypy strict, sin overrides nuevos en `pyproject.toml` (AGENTS.md §3.1)
 - [ ] Si agregaste un test, el nombre contiene el token correcto para auto-marking (no marcar a mano)

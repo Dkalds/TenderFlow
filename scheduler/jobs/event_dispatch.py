@@ -21,7 +21,8 @@ Si el proceso muere a mitad —o Render lo reinicia durante un despliegue— el
 reintento vuelve a coger el evento entero y solo salen los canales que aún no
 estaban reclamados. Un canal que falla libera su reclamo, así que el fallo se
 reintenta en la pasada siguiente en vez de perderse: la idempotencia no se
-paga con mensajes perdidos.
+paga con mensajes perdidos. Dentro de un canal con varios destinatarios, los
+que ya lo recibieron quedan anotados y el reintento solo sale a los que faltan.
 
 **Plano ``pipeline``** (ADR-012): corre dentro del cierre canónico, así que no
 necesita workflow propio y funciona igual en Actions y en APScheduler. El
@@ -31,6 +32,7 @@ worker de S5 puede invocarlo a demanda con el mismo ``run()``.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -40,8 +42,10 @@ from db.events import (
     EventoPendiente,
     claim_channel,
     complete_channel,
+    entregas_registradas,
     mark_dispatched,
     pending_events,
+    registrar_entrega,
     release_channel,
 )
 from observability.logging import get_logger
@@ -57,11 +61,16 @@ from shared.types import JsonDict
 
 log = get_logger(__name__)
 
-#: Cuántos eventos procesa una pasada. La cola en régimen permanente son
-#: decenas de filas; el techo protege del backfill (una re-ingesta grande puede
-#: dejar miles de ``licitacion.cambiada`` de golpe) para que una pasada no se
-#: coma la ventana del cierre entero.
+#: Cuántos eventos lee :func:`dispatch_pending` de una vez. La pasada a demanda
+#: hace un lote; la del cierre (:func:`run`) encadena los que hagan falta.
 LOTE_POR_PASADA = 200
+
+#: Cuánto encadena lotes una pasada del cierre. La cola en régimen permanente
+#: son decenas de filas; el techo protege del backfill (una re-ingesta grande
+#: puede dejar miles de ``licitacion.cambiada`` de golpe) para que una pasada no
+#: se coma la ventana del cierre entero. Va por tiempo y no por número: con un
+#: solo lote cada 4 h, una cola grande caducaba (48 h) sin haberse entregado.
+PRESUPUESTO_PASADA_S = 300
 
 
 @dataclass(frozen=True)
@@ -88,6 +97,10 @@ class ResultadoDespacho:
     #: Pendientes más viejos que ``EVENT_DISPATCH_MAX_AGE_HOURS``: se dieron
     #: por despachados sin entregarse (ver :func:`caducar_viejos`).
     caducados: int = 0
+    #: Dónde acabó el último lote y si vino lleno: es lo que necesita
+    #: ``dispatch_pending(continuar=…)`` para pedir el siguiente.
+    ultimo_id: int = 0
+    quedan: bool = False
 
 
 # ── Resolución de destinatarios ──────────────────────────────────────────────
@@ -525,6 +538,10 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     El modo es el del canal ``email`` de Ajustes. Los eventos con
     ``preferencia_email`` (S4.6), si nadie lo fijó ahí, caen a
     ``services.notifications.modo_email_de``.
+
+    Un destinatario que falla no frena a los demás: el canal se da por fallido
+    al final y el reintento salta a quien ya lo recibió (``entregas_registradas``;
+    encolar en ``pending_digests`` ya es idempotente).
     """
     if not spec.preferencia_email and spec.clave_ajustes is None:
         return 0, 0
@@ -538,6 +555,8 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
     licitacion_id = str(payload.get("licitacion_id") or payload.get("id_externo") or "")
     encoladas = 0
     enviados = 0
+    fallos = 0
+    ya_recibido: set[str] | None = None
     for posicion, destinatario in enumerate(_destinatarios_de_evento(evento)):
         if spec.preferencia_email:
             # Con su propio respaldo (`user_event_prefs` y el defecto del
@@ -573,8 +592,16 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             # así se libera el reclamo en error real sin romper dobles de test
             # que no devuelven valor (None).
             if ok is False:
-                raise RuntimeError("digest_delivery_failed")
+                fallos += 1
+                continue
             encoladas += 1
+            continue
+        if ya_recibido is None:
+            ya_recibido = entregas_registradas(int(evento["id"]), "digest")
+        # Sin `user_id` (evento anterior a v181) solo queda la posición, que es
+        # estable: sale del payload del evento.
+        clave = f"{destinatario.organization_id}:{destinatario.user_id or f'p{posicion}'}"
+        if clave in ya_recibido:
             continue
         titulo, cuerpo = _titulo_y_cuerpo(evento, spec)
         base_url = frontend_base_url()
@@ -599,9 +626,13 @@ def _canal_digest(evento: EventoPendiente, spec: EspecificacionEvento) -> tuple[
             unsubscribe_url=url_baja,
         )
         if enviado is False:
-            raise RuntimeError("digest_delivery_failed")
+            fallos += 1
+            continue
         if enviado:
+            registrar_entrega(int(evento["id"]), "digest", clave)
             enviados += 1
+    if fallos:
+        raise RuntimeError("digest_delivery_failed")
     return encoladas, enviados
 
 
@@ -773,7 +804,11 @@ def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
 
     marca = str(evento.get("created_at") or now_utc_iso())
     entregados = 0
+    fallos = 0
+    ya_recibido = entregas_registradas(int(evento["id"]), "webhook")
     for fila in candidatos:
+        if str(fila["id"]) in ya_recibido:
+            continue
         cuerpo = json.dumps(
             renderizar(
                 spec.tipo,
@@ -789,16 +824,25 @@ def _canal_webhook(evento: EventoPendiente, spec: EspecificacionEvento) -> int:
         # primer intento falla, reintento por `webhook_reintentos` (C2.4). El
         # fallo HTTP no lanza: el canal queda resuelto y lo que falta es del
         # reintento, no de otra pasada del despachador —que duplicaría la
-        # entrega con otro `X-Webhook-Delivery`—.
-        if entregar_firmado(
-            webhook_id=int(fila["id"]),
-            url=str(fila["url"]),
-            stored_secret=str(fila["secret"]),
-            event_type=spec.tipo,
-            body=cuerpo,
-            momento_iso=marca,
-        ):
-            entregados += 1
+        # entrega con otro `X-Webhook-Delivery`—. Lanza si no puede dejar la fila:
+        # ese webhook es el único que repite la pasada siguiente.
+        try:
+            entregado = entregar_firmado(
+                webhook_id=int(fila["id"]),
+                url=str(fila["url"]),
+                stored_secret=str(fila["secret"]),
+                event_type=spec.tipo,
+                body=cuerpo,
+                momento_iso=marca,
+            )
+        except Exception:
+            log.warning("event_dispatch_webhook_failed", webhook_id=fila["id"], exc_info=True)
+            fallos += 1
+            continue
+        registrar_entrega(int(evento["id"]), "webhook", str(fila["id"]))
+        entregados += int(entregado)
+    if fallos:
+        raise RuntimeError("webhook_delivery_failed")
     return entregados
 
 
@@ -1064,21 +1108,33 @@ def caducar_viejos(max_age_hours: int | None = None) -> int:
 
 
 def dispatch_pending(
-    limit: int = LOTE_POR_PASADA, *, max_age_hours: int | None = None
+    limit: int = LOTE_POR_PASADA,
+    *,
+    max_age_hours: int | None = None,
+    continuar: ResultadoDespacho | None = None,
 ) -> ResultadoDespacho:
-    """Reparte los eventos pendientes. Devuelve el desglose de la pasada.
+    """Reparte un lote de eventos pendientes. Devuelve el desglose de la pasada.
 
     Antes de repartir caduca lo que supera la antigüedad máxima
     (:func:`caducar_viejos`): así el lote de la pasada nunca se gasta en
     eventos que no se van a entregar.
+
+    Con ``continuar`` reparte el lote que sigue al que dejó ese resultado, y
+    suma en él. Los que fallaron quedan atrás: no se reintentan hasta la pasada
+    siguiente, así que ni la alargan sin fin ni tapan a los de detrás.
     """
-    resultado = ResultadoDespacho()
-    resultado.caducados = caducar_viejos(max_age_hours)
+    if continuar is None:
+        resultado = ResultadoDespacho()
+        resultado.caducados = caducar_viejos(max_age_hours)
+    else:
+        resultado = continuar
     cache = _CachePasada()
     token = _CACHE_PASADA.set(cache)
     try:
-        for evento in pending_events(limit):
-            event_id = int(evento["id"])
+        lote = pending_events(limit, tras_id=resultado.ultimo_id)
+        resultado.quedan = len(lote) >= limit
+        for evento in lote:
+            event_id = resultado.ultimo_id = int(evento["id"])
             spec = CATALOGO.get(str(evento.get("event_type") or ""))
             if spec is None:
                 # Eventos de log (``cache.invalidated``, la señal de tecnología, lo
@@ -1154,7 +1210,10 @@ def run() -> int:
     # así que se derivan aquí, con cursor, igual que las tareas que vencen.
     # `emitir_avisos` aísla cada productor: uno roto no para a los demás.
     emitir_avisos()
+    limite = time.monotonic() + PRESUPUESTO_PASADA_S
     resultado = dispatch_pending()
+    while resultado.quedan and time.monotonic() < limite:
+        dispatch_pending(continuar=resultado)
     if resultado.procesados or resultado.fallidos or resultado.ignorados or resultado.caducados:
         log.info(
             "event_dispatch_done",
@@ -1166,5 +1225,6 @@ def run() -> int:
             correos=resultado.correos,
             webhooks=resultado.webhooks,
             fallidos=resultado.fallidos,
+            quedan=resultado.quedan,
         )
     return resultado.procesados

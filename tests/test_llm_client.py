@@ -2,14 +2,13 @@
 
 Cubre:
 - provider_for: clasificación correcta por prefijo.
-- _get_key: lectura de config.secrets con fallback a os.environ.
+- _get_key: lectura de os.environ.
 - stream_llm_response: despacha al proveedor correcto; maneja modelo desconocido.
 - AVAILABLE_MODELS: tiene todos los proveedores representados.
 """
 
 from __future__ import annotations
 
-import os
 import threading
 from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
@@ -69,19 +68,15 @@ def test_provider_for_unknown_model():
 # ---------------------------------------------------------------------------
 
 
-def test_get_key_from_env(monkeypatch):
-    """Lee la clave desde os.environ cuando config.secrets no está disponible."""
-    monkeypatch.setenv("MY_TEST_KEY", "env-secret")
+def test_get_key_lee_el_entorno_en_cada_llamada(monkeypatch):
+    """La clave sale de os.environ y no se guarda: un cambio se ve al momento."""
+    from llm.client import _get_key
 
-    with patch("llm.client.get_secret" if False else "builtins.__import__"):
-        pass  # just ensure no crash
+    monkeypatch.setenv("MY_TEST_KEY", "primera")
+    assert _get_key("MY_TEST_KEY") == "primera"
 
-    # Simular que config.secrets falla
-    with patch("llm.client._get_key", wraps=lambda var: os.environ.get(var, "")):
-        from llm.client import _get_key
-
-    result = _get_key("MY_TEST_KEY")
-    assert result == "env-secret"
+    monkeypatch.setenv("MY_TEST_KEY", "segunda")
+    assert _get_key("MY_TEST_KEY") == "segunda"
 
 
 def test_get_key_returns_empty_when_not_set(monkeypatch):
@@ -92,29 +87,6 @@ def test_get_key_returns_empty_when_not_set(monkeypatch):
 
     result = _get_key("NONEXISTENT_KEYVAR")
     assert result == ""
-
-
-def test_get_key_prefers_secrets_over_env(monkeypatch):
-    """Si config.secrets devuelve un valor, tiene precedencia sobre os.environ."""
-    monkeypatch.setenv("OPENAI_API_KEY", "env-value")
-
-    mock_get_secret = MagicMock(return_value="secret-value")
-
-    with patch("llm.client.get_secret", mock_get_secret, create=True):
-        # Patch the inner import inside _get_key
-
-        def patched_get_key(var: str) -> str:
-            try:
-                key = mock_get_secret(var)
-                if key:
-                    return key
-            except Exception:
-                pass
-            return os.environ.get(var, "")
-
-        result = patched_get_key("OPENAI_API_KEY")
-
-    assert result == "secret-value"
 
 
 # ---------------------------------------------------------------------------
@@ -608,7 +580,7 @@ def test_all_candidates_failed_raises_last_error(monkeypatch):
         yield  # pragma: no cover
 
     # Ambos providers rotos: aunque el entorno de quien corre los tests tenga
-    # claves reales en config.secrets, ningún candidato puede salir a red.
+    # claves reales en os.environ, ningún candidato puede salir a red.
     with (
         patch("llm.providers.openai_provider.stream", broken_stream),
         patch("llm.providers.anthropic_provider.stream", broken_stream),

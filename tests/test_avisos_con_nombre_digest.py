@@ -370,6 +370,9 @@ def test_competidor_en_mi_segmento_un_evento_por_organizacion_con_sus_vigilantes
         return 1
 
     monkeypatch.setattr("db.events.append_domain_event", _append)
+    # El mismo expediente ya avisado a otra organización: no cuenta para esta.
+    ajeno = {"payload": {"organization_id": 4, "empresa_id": 7}}
+    monkeypatch.setattr("db.events.get_events", lambda *_a, **_k: [ajeno])
 
     adj_en_segmento = {
         "licitacion_id": "EXP-1",
@@ -424,6 +427,7 @@ def test_un_fallo_al_escribir_un_evento_no_para_los_demas(monkeypatch: pytest.Mo
         return 1
 
     monkeypatch.setattr("db.events.append_domain_event", _append)
+    monkeypatch.setattr("db.events.get_events", lambda *_a, **_k: [])
     motivo = {"motivo": "oportunidad_abierta", "referencia": "SAP"}
     acumulado = {
         (1, 7, "EXP-1"): {

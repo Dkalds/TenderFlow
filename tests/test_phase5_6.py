@@ -1,4 +1,4 @@
-"""Tests para Phase 5+6: db __init__ exports, XFF hardening, OTEL run_db."""
+"""Tests para Phase 5+6: db __init__ exports, XFF hardening, run_ml."""
 
 from __future__ import annotations
 
@@ -123,126 +123,10 @@ class TestTrustedClientIp:
         assert resp.status_code == 401
 
 
-# ─── Phase 6c: OTEL instrumentation in run_db / run_ml ───────────────────────
+# ─── Phase 6c: run_ml ────────────────────────────────────────────────────────
 
 
-class TestRunDbOtelSpans:
-    """Tests for OTEL span creation in api/concurrency.py."""
+def test_run_ml_devuelve_el_resultado():
+    from api.concurrency import run_ml
 
-    def test_run_db_works_without_otel(self):
-        """run_db must work even when OTEL raises (fail-open)."""
-
-        async def _test():
-            from api.concurrency import run_db
-
-            result = await run_db(lambda: 42)
-            return result
-
-        result = anyio.run(_test)
-        assert result == 42
-
-    def test_run_ml_works_without_otel(self):
-        """run_ml must work even when OTEL raises (fail-open)."""
-
-        async def _test():
-            from api.concurrency import run_ml
-
-            result = await run_ml(lambda: "hello")
-            return result
-
-        result = anyio.run(_test)
-        assert result == "hello"
-
-    def test_run_db_creates_span_when_tracer_available(self):
-        """When OTEL is configured, run_db creates a db.query span."""
-        mock_span = MagicMock()
-        mock_span.__enter__ = lambda s: s
-        mock_span.__exit__ = MagicMock(return_value=False)
-        mock_tracer = MagicMock()
-        mock_tracer.start_as_current_span.return_value = mock_span
-
-        async def _test():
-            from api.concurrency import run_db
-
-            with patch("observability.tracing.get_tracer", return_value=mock_tracer):
-                result = await run_db(lambda: 99)
-            return result
-
-        result = anyio.run(_test)
-        assert result == 99
-        mock_tracer.start_as_current_span.assert_called_once_with(
-            "db.query", attributes={"db.function": "<lambda>"}
-        )
-
-    def test_run_ml_creates_span_when_tracer_available(self):
-        """When OTEL is configured, run_ml creates an ml.inference span."""
-        mock_span = MagicMock()
-        mock_span.__enter__ = lambda s: s
-        mock_span.__exit__ = MagicMock(return_value=False)
-        mock_tracer = MagicMock()
-        mock_tracer.start_as_current_span.return_value = mock_span
-
-        async def _test():
-            from api.concurrency import run_ml
-
-            with patch("observability.tracing.get_tracer", return_value=mock_tracer):
-                result = await run_ml(lambda: "ml-result")
-            return result
-
-        result = anyio.run(_test)
-        assert result == "ml-result"
-        mock_tracer.start_as_current_span.assert_called_once_with(
-            "ml.inference", attributes={"ml.function": "<lambda>"}
-        )
-
-    def test_run_db_falls_back_on_tracer_exception(self):
-        """If get_tracer raises, run_db still returns the correct result."""
-
-        async def _test():
-            from api.concurrency import run_db
-
-            with patch("observability.tracing.get_tracer", side_effect=RuntimeError("otel down")):
-                return await run_db(lambda: "fallback-ok")
-
-        result = anyio.run(_test)
-        assert result == "fallback-ok"
-
-
-# ─── Phase 6a: ErrorAlwaysExport processor logic ─────────────────────────────
-
-
-class TestErrorFilterExporter:
-    """Unit tests for the _ErrorFilterExporter used in configure_tracing."""
-
-    def test_tracing_module_imports_cleanly(self):
-        """observability.tracing must import without errors."""
-        import observability.tracing
-
-        assert hasattr(observability.tracing, "configure_tracing")
-        assert hasattr(observability.tracing, "get_tracer")
-
-    def test_configure_tracing_noop_without_endpoint(self):
-        """configure_tracing with no endpoint must set _noop=True."""
-        import observability.tracing as t
-
-        # Reset configured state to re-run
-        orig_configured = t._configured
-        orig_noop = t._noop
-        t._configured = False
-        t._noop = False
-        try:
-            with patch("config.settings") as mock_settings:
-                mock_settings.OTEL_EXPORTER_OTLP_ENDPOINT = ""
-                mock_settings.OTEL_SERVICE_NAME = "test"
-                t.configure_tracing()
-            assert t._noop is True
-        finally:
-            t._configured = orig_configured
-            t._noop = orig_noop
-
-    def test_get_tracer_returns_something(self):
-        """get_tracer must return a tracer-like object."""
-        from observability.tracing import get_tracer
-
-        tracer = get_tracer("test.module")
-        assert tracer is not None
+    assert anyio.run(run_ml, lambda: "hello") == "hello"

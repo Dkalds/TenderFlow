@@ -250,19 +250,19 @@ def _notificar_favoritos(user_ids: list[int], plazos: _PlazosRecurso) -> int:
 
     ids = sorted({lic for del_usuario in favoritos.values() for lic in del_usuario})
     lics = {str(lic.get("id_externo")): lic for lic in _repo_watchlist.plazos_de_licitaciones(ids)}
-    now = datetime.now(UTC)
+    hoy = hoy_peninsular()
     _precargar_recurso(
         (
             lic_id
             for lic_id, lic in lics.items()
-            if _en_horizonte_recurso(lic.get("fecha_publicacion"), now.date())
+            if _en_horizonte_recurso(lic.get("fecha_publicacion"), hoy)
         ),
         plazos,
     )
     candidatos: list[_Candidato] = []
     for user_id, del_usuario in favoritos.items():
         try:
-            candidatos += _candidatos_favoritos(user_id, del_usuario, lics, now, plazos)
+            candidatos += _candidatos_favoritos(user_id, del_usuario, lics, hoy, plazos)
         except Exception as exc:
             log.warning("deadline_check_error", user_id=user_id, error=str(exc))
 
@@ -276,7 +276,7 @@ def _candidatos_favoritos(
     user_id: int,
     favoritos: dict[str, int],
     lics: dict[str, PlazoLicitacion],
-    now: datetime,
+    hoy: date,
     plazos: _PlazosRecurso,
 ) -> list[_Candidato]:
     """Los recordatorios de plazo de los favoritos de un usuario."""
@@ -292,7 +292,7 @@ def _candidatos_favoritos(
             organization_id=organization_id,
             titulo=titulo,
             user_id=user_id,
-            hoy=now.date(),
+            hoy=hoy,
             plazos=plazos,
         )
 
@@ -304,7 +304,9 @@ def _candidatos_favoritos(
             if dt is None:
                 continue
 
-            days_left = (dt - now).days
+            # Días de calendario, como en las oportunidades: restar instantes
+            # daba «0 dias» la víspera y callaba el propio día del plazo.
+            days_left = (dt.date() - hoy).days
             if days_left < 0:
                 continue  # ya vencida
 
@@ -348,7 +350,7 @@ def check_pursuit_deadlines(plazos: _PlazosRecurso | None = None) -> int:
     ningún recordatorio: sólo la watchlist lo hacía, y ni siquiera ella corría
     en producción porque nada llamaba a :func:`check_all_users_deadlines`.
     """
-    hoy = datetime.now(UTC).date()
+    hoy = hoy_peninsular()
     # El horizonte es la mayor de sus ventanas: más allá no hay aviso que
     # mandar, y pedirlo en SQL es lo que impide que el `LIMIT` corte un plazo
     # de mañana por ser de un pursuit creado ayer.

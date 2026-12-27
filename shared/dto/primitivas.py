@@ -46,6 +46,7 @@ def _reject_nul_bytes(value: object) -> object:
     return value
 
 
-#: ``str`` que no admite el byte NUL. Úsalo en todo campo de texto que acabe
-#: persistido o comparado contra Postgres.
+#: ``str`` que no admite el byte NUL. Un campo nuevo de un cuerpo JSON ya no lo
+#: necesita: ``api.cuerpo_sin_nul`` lo rechaza en toda la API. Sirve para un modelo
+#: que también se valida fuera de una petición.
 SafeStr = Annotated[str, BeforeValidator(_reject_nul_bytes)]

@@ -82,7 +82,6 @@ PASOS_BLOQUEANTES = {
     "ml_scoring",
     "ml_tecnologias",
     "tech_signal_merge",
-    "analytics_export",
     "kpi_precompute",
     "aggregates_precompute",
     "watchlist_notify",

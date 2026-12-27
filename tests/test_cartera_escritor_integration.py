@@ -132,6 +132,37 @@ def test_cerrar_como_ganada_deja_el_contrato_en_la_cartera(
     assert [c["pursuit_id"] for c in cartera.json()] == [pursuit_id]
 
 
+@pytest.mark.parametrize(
+    ("adjudicaciones", "importe"),
+    [
+        # Una UTE deja una fila por miembro con el importe entero.
+        ([("A00000001", 80_000), ("A00000002", 80_000)], 80_000.0),
+        # Dos adjudicaciones: sin importe anotado no se sabe cuál es la propia.
+        ([("A00000001", 80_000), ("A00000002", 500_000)], None),
+    ],
+)
+def test_sin_importe_anotado_la_cartera_no_suma_adjudicaciones_ajenas(
+    equipo: tuple[int, int], adjudicaciones: list[tuple[str, int]], importe: float | None
+) -> None:
+    from db.database import connect
+
+    owner, organizacion = equipo
+    _licitacion(_GANADA)
+    pursuit_id = _presentada(owner, organizacion, _GANADA)
+    with connect() as conn:
+        conn.execute("UPDATE pursuits SET status = 'won' WHERE id = %s", (pursuit_id,))
+        for nif, euros in adjudicaciones:
+            conn.execute(
+                "INSERT INTO adjudicaciones "
+                "(licitacion_id, nif, nombre, importe_adjudicado, fecha_extraccion) "
+                "VALUES (%s, %s, %s, %s, '2025-02-01')",
+                (_GANADA, nif, f"Empresa {nif}", euros),
+            )
+
+    (fila,) = CarteraRepository().fuentes_ganadas(pursuit_id=pursuit_id)
+    assert fila["importe_adjudicaciones"] == importe
+
+
 def test_una_prorroga_registrada_mueve_la_fecha_de_fin(
     client: TestClient, equipo: tuple[int, int]
 ) -> None:

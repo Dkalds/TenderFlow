@@ -148,6 +148,7 @@ describe("formStateToBody", () => {
   it("el importe mínimo se manda como número", () => {
     const body = formStateToBody({ ...EMPTY_FORM, min_importe: "1500.5" }, true);
     expect(body.min_importe).toBe(1500.5);
+    expect(formStateToBody({ ...EMPTY_FORM, min_importe: "450.000" }, true).min_importe).toBe(450000);
   });
 
   it("propaga el estado activo recibido", () => {
@@ -274,6 +275,8 @@ describe("prefillToFormState", () => {
     const form = prefillToFormState({ q: "SAP", importe_min: "100000" });
     expect(form.keyword).toBe("SAP");
     expect(form.min_importe).toBe("100000");
+    // En la URL el punto es decimal: al campo llega con coma, o serían miles.
+    expect(prefillToFormState({ importe_max: "450.125" }).max_importe).toBe("450,125");
   });
 
   it("de varias CCAA del ámbito el formulario se queda con la primera", () => {

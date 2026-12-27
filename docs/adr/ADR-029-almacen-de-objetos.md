@@ -54,7 +54,8 @@ Lo que la invalida son tres hechos posteriores:
 Clave `documentos/{source_hash}`; columna `documentos.blob_key`. Implementación
 sobre Supabase Storage o Cloudflare R2 —ambos S3-compatibles, y la elección
 concreta es de despliegue, no de arquitectura— con `boto3`, ya opcional en
-`config/secrets.py`.
+`config/secrets.py` *(módulo retirado el 2026-12-27: nadie usaba sus backends; `boto3`
+sigue, ahora como dependencia base)*.
 
 Ningún módulo habla con el bucket salvo `shared/object_store.py`. Es la misma
 regla que ADR-022 aplica al SQL: un solo estrato conoce el almacén.

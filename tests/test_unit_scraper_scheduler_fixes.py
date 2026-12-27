@@ -224,7 +224,7 @@ def test_dispatch_pending_libera_reclamo_cuando_store_pending_digest_devuelve_fa
     despachados: list[int] = []
 
     monkeypatch.setattr(event_dispatch, "caducar_viejos", lambda _h=None: 0)
-    monkeypatch.setattr(event_dispatch, "pending_events", lambda _limit: [evento])
+    monkeypatch.setattr(event_dispatch, "pending_events", lambda _limit, *, tras_id: [evento])
     monkeypatch.setattr(
         event_dispatch,
         "claim_channel",

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+import pytest
 from fastapi.testclient import TestClient
 
 #: Credencial de las cuentas que cada escenario crea y descarta. Compuesta y no
@@ -112,6 +113,12 @@ def codigo_totp(otpauth_uri: str) -> str:
     desplazamiento = resumen[-1] & 0x0F
     valor = int.from_bytes(resumen[desplazamiento : desplazamiento + 4], "big") & 0x7FFF_FFFF
     return f"{valor % 1_000_000:06d}"
+
+
+def esperar_al_siguiente_codigo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Adelanta 30 s el reloj de la app y del servidor: cada código vale una sola vez."""
+    ahora = time.time
+    monkeypatch.setattr(time, "time", lambda: ahora() + 30)
 
 
 def sembrar_licitacion(id_externo: str, titulo: str, **campos: Any) -> None:

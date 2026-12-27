@@ -90,11 +90,14 @@ class TestImporte:
         """``numeric`` llega como ``Decimal``; lo que no es un número no rompe el texto."""
         from decimal import Decimal
 
-        from services.avisos import euros
+        from shared.numeric import formatear_euros
 
-        assert euros(Decimal("1500000")) == "1.500.000 €"
-        assert euros("abc") == "—"
-        assert euros(None) == "—"
+        aviso = clasificar_cambio(
+            _lic(importe=Decimal("1000000")), _lic(importe=Decimal("1500000"))
+        )
+        assert aviso.titulo == "Importe corregido a 1.500.000 €"
+        assert formatear_euros("abc") == "—"
+        assert formatear_euros(None) == "—"
 
 
 class TestEstadoTerminal:

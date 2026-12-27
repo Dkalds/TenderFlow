@@ -15,10 +15,12 @@ ser frágiles a cruces de mes según cuándo corra la suite.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from db.repositories.aggregates import AggregateRepository, LicitacionesFilters
 from services.analytics.overview import OverviewFilters, get_overview
 
 pytestmark = pytest.mark.usefixtures("tmp_db")
@@ -300,6 +302,79 @@ def test_filtro_fecha(db):
     corte = desde.isoformat()
     expected = len([r for r in _ROWS if (hoy + timedelta(hours=r[5])).date().isoformat() >= corte])
     assert res.total_licitaciones == expected
+
+
+def _comparacion_30d(filtros: LicitacionesFilters) -> dict[str, float]:
+    hoy = datetime.now(UTC)
+    return AggregateRepository().overview_yoy_and_recent(
+        filtros,
+        hace_30d_iso=(hoy - timedelta(days=30)).isoformat(),
+        hace_60d_iso=(hoy - timedelta(days=60)).isoformat(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("filtros", "esperado"),
+    [
+        (LicitacionesFilters(), {"lics_30d": 3.0, "lics_prev30d": 1.0, "importe_30d": 17.0}),
+        (
+            LicitacionesFilters(ccaa="Madrid"),
+            {"lics_30d": 1.0, "lics_prev30d": 1.0, "importe_30d": 10.0},
+        ),
+    ],
+)
+def test_yoy_cuenta_cada_ventana_con_sus_bordes(filtros, esperado):
+    """Fuera quedan lo anterior a 60 días y lo que no trae una fecha legible."""
+    from db.database import connect
+
+    filas = [
+        ("YOY-FUTURA", _iso(24 * 5), 7.0, "Cataluña"),
+        ("YOY-SIN-IMPORTE", _iso(-24 * 2), None, "Cataluña"),
+        ("YOY-RECIENTE", _iso(-24 * 29), 10.0, "Madrid"),
+        ("YOY-PREVIA", _iso(-24 * 31), 100.0, "Madrid"),
+        ("YOY-ANTIGUA", _iso(-24 * 61), 1000.0, "Madrid"),
+        ("YOY-ILEGIBLE", "9999-01-01", 1000.0, "Madrid"),
+        ("YOY-SIN-FECHA", None, 1000.0, "Madrid"),
+    ]
+    with connect() as c:
+        for id_externo, publicada, importe, ccaa in filas:
+            c.execute(
+                "INSERT INTO licitaciones (id_externo, titulo, estado, fecha_publicacion, "
+                "importe, ccaa, fecha_extraccion) VALUES (%s, 'x', 'PUB', %s, %s, %s, '2026-09-01')",
+                (id_externo, publicada, importe, ccaa),
+            )
+
+    assert _comparacion_30d(filtros) == esperado
+
+
+def test_yoy_entra_por_la_fecha_y_no_recorre_la_tabla(monkeypatch):
+    """La ventana va en el ``WHERE``: solo en los ``FILTER``, el índice no acota nada."""
+    from db.database import connect
+    from db.repositories.aggregates import overview as repo_overview
+
+    lanzadas: list[tuple[str, list[object]]] = []
+
+    @contextmanager
+    def _anotar():
+        with connect() as c:
+
+            class _Conn:
+                def execute(self, sql, params):
+                    lanzadas.append((sql, params))
+                    return c.execute(sql, params)
+
+            yield _Conn()
+
+    monkeypatch.setattr(repo_overview, "connect_read", _anotar)
+    _comparacion_30d(LicitacionesFilters())
+
+    ((sql, params),) = lanzadas
+    with connect() as c:
+        c.execute("SET LOCAL enable_seqscan = off")
+        plan = "\n".join(str(f[0]) for f in c.execute("EXPLAIN " + sql, params).fetchall())
+    condiciones = [linea for linea in plan.splitlines() if "Index Cond" in linea]
+    # El valor del corte, y no solo la columna: ``iso_guard`` también la acota (``>= '1900'``).
+    assert any(str(params[-1]) in linea for linea in condiciones), plan
 
 
 def test_empty_result():

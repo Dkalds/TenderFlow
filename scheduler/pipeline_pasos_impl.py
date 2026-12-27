@@ -8,6 +8,8 @@ en los tests para sustituir un paso.
 
 from __future__ import annotations
 
+import time
+import uuid
 from typing import Any
 
 from observability.logging import get_logger
@@ -34,6 +36,10 @@ EVENTO_TECH_SIGNAL_MERGE = "tech_signal_merge"
 
 _SEGUNDOS_DIA = 24 * 60 * 60
 _SEGUNDOS_SEMANA = 7 * _SEGUNDOS_DIA
+#: TTL del lock mientras el paso corre. Más que el step del cierre (35 min en
+#: ``scrape-daily.yml``), para que otra pasada no lo repita en paralelo, y menos
+#: que las 4 h entre pasadas, para que la siguiente a un corte lo encuentre libre.
+_TTL_EJECUCION_SEGUNDOS = 2 * 60 * 60
 
 
 def _run_periodic(name: str, ttl_seconds: int, fn: Any) -> str:
@@ -41,9 +47,14 @@ def _run_periodic(name: str, ttl_seconds: int, fn: Any) -> str:
 
     La pipeline canónica corre cada 4h, pero algunos pasos tienen cadencia
     propia (un digest "diario" enviado 6 veces al día no es diario). Se
-    reutiliza ``db.job_locks`` con el periodo como TTL: el lock **no se
-    libera** al terminar bien, así que actúa de ventana temporal — las
-    siguientes pasadas dentro del periodo no lo adquieren y se saltan el paso.
+    reutiliza ``db.job_locks``: el lock **no se libera** al terminar bien, así
+    que actúa de ventana temporal — las siguientes pasadas dentro del periodo
+    no lo adquieren y se saltan el paso.
+
+    El lock se toma con un TTL corto y solo al terminar bien se extiende hasta
+    completar el periodo, contado desde el inicio para que la ventana no derive.
+    Con el periodo entero desde el principio, un proceso matado a mitad (que no
+    llega a liberar nada) dejaba el resumen semanal bloqueado casi una semana.
 
     Si ``fn`` falla se libera el lock para que la siguiente pasada (4h más
     tarde) reintente, en vez de perder la ventana entera.
@@ -51,18 +62,22 @@ def _run_periodic(name: str, ttl_seconds: int, fn: Any) -> str:
     Returns:
         ``"ok"`` si se ejecutó, ``"skipped"`` si aún no tocaba.
     """
-    from db.job_locks import acquire, release
+    from db.job_locks import acquire, release, renew
 
-    holder = "pipeline_runs"
-    if not acquire(name, ttl_seconds=ttl_seconds, holder=holder):
+    # Uno por ejecución: si el paso excede su TTL y otra pasada lo releva, con un
+    # holder común la primera extendería o soltaría el lock de la segunda.
+    holder = f"pipeline_runs:{uuid.uuid4().hex}"
+    if not acquire(name, ttl_seconds=min(ttl_seconds, _TTL_EJECUCION_SEGUNDOS), holder=holder):
         log.debug("pipeline_periodic_skipped", step=name)
         return "skipped"
 
+    inicio = time.monotonic()
     try:
         fn()
     except Exception:
         release(name, holder=holder)
         raise
+    renew(name, holder=holder, ttl_seconds=int(ttl_seconds - (time.monotonic() - inicio)))
     return "ok"
 
 
@@ -336,25 +351,6 @@ def _run_duplicados_revision() -> str:
     return STEP_OK if resumen.evaluados else STEP_SKIPPED
 
 
-def _run_analytics_export() -> None:
-    """Snapshot Parquet + manifest de linaje (RFC-086). Best-effort.
-
-    ``db.analytics`` adjunta la BD Postgres con el ``postgres_scanner`` de
-    DuckDB. El paso sigue siendo best-effort —DuckDB es dependencia opcional y
-    la extensión puede no estar disponible— pero un fallo se registra a
-    **warning**, no a debug: un paso que no hace nada tiene que verse en los
-    logs, que es exactamente el modo de fallo silencioso que ADR-021 vino a
-    eliminar.
-    """
-    try:
-        from db.analytics import run_analytics_export
-
-        run_analytics_export()
-    except Exception as exc:
-        _contar_error("analytics_export")
-        log.warning("pipeline_analytics_export_failed", error=str(exc), exc_info=True)
-
-
 def _run_kpi_precompute() -> dict[str, Any]:
     from scheduler.kpi_precompute import run_kpi_precompute
 
@@ -467,7 +463,8 @@ def _run_digests() -> dict[str, str]:
     ``_run_watchlist_notify`` (arriba) **acumula** las coincidencias en
     ``pending_digests`` con la frecuencia de cada regla; este paso las envía:
 
-    - ``immediate``: en cada pasada, sin ventana ni lock. Hasta 2026-09 estas
+    - ``immediate``: en cada pasada, sin ventana ni lock. Aquí reaparecen también
+      los resúmenes cuyo correo falló en la pasada anterior. Hasta 2026-09 estas
       filas se encolaban y **nunca** se enviaban: ``send_pending_digests`` sólo
       admitía daily/weekly y aquí sólo se invocaban esas dos.
     - ``daily`` y ``weekly``: una vez por periodo y sólo en la ventana matinal

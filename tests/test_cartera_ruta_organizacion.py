@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, tzinfo
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -61,14 +61,6 @@ _NO_MIEMBRO = "No perteneces a esta organización."
 #: dejara de aplicarse, el real no volvería a caer en este mes y
 #: ``meses_restantes`` fallaría siempre, no un día al azar.
 _HOY = date(2025, 3, 10)
-
-
-class _RelojFijo(datetime):
-    """``datetime`` cuyo ``now`` cae siempre en ``_HOY``, a mediodía."""
-
-    @classmethod
-    def now(cls, tz: tzinfo | None = None) -> _RelojFijo:
-        return cls(_HOY.year, _HOY.month, _HOY.day, 12, tzinfo=tz or UTC)
 
 
 class _Sesion:
@@ -179,11 +171,11 @@ def escenario(sesion: _Sesion, monkeypatch: pytest.MonkeyPatch) -> _Escenario:
     así que si el filtro de organización se perdiera aparecería el primero.
 
     El reloj de ``services.cartera`` queda en ``_HOY`` durante todo el test.
-    ``setattr`` exige que el módulo siga teniendo ``datetime``: si dejara de
-    importarlo, el escenario falla al montarse en vez de medir contra el reloj
-    real sin avisar.
+    ``setattr`` exige que el módulo siga teniendo ``hoy_peninsular``: si dejara
+    de importarlo, el escenario falla al montarse en vez de medir contra el
+    reloj real sin avisar.
     """
-    monkeypatch.setattr("services.cartera.datetime", _RelojFijo)
+    monkeypatch.setattr("services.cartera.hoy_peninsular", lambda: _HOY)
     owner = _user("owner-cartera@example.test")
     owner_ajeno = _user("owner-cartera-ajena@example.test")
     repo = OrganizationRepository()

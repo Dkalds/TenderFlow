@@ -22,7 +22,7 @@ import type { components } from "@/generated/api";
 import { MOTIVOS_PERDIDA, MOTIVOS_RETIRADA, type MotivoCierre } from "@/lib/motivos-perdida";
 import { esquemaDeDto, type ContratoDto } from "./dto-schema";
 import { acceso, contrasenaConPolitica, registro } from "./esquemas-acceso";
-import { correo, enteroOpcional, importeOpcional, numeroDeTexto, rangoDelDerecho, textoOpcional } from "./valores";
+import { correo, enteroOpcional, importeDeTexto, importeOpcional, rangoDelDerecho, textoOpcional } from "./valores";
 
 type Schemas = components["schemas"];
 
@@ -68,7 +68,7 @@ export const regla = esquemaDeDto("WatchlistRuleBody")(
 
 /** Con los rangos del derecho, como los exige `WatchlistRuleBody`: al revés, la regla no avisaría nunca. */
 export const reglaFormulario = regla.esquema.check(
-  z.refine((v) => rangoDelDerecho(numeroDeTexto(v.min_importe), numeroDeTexto(v.max_importe)), {
+  z.refine((v) => rangoDelDerecho(importeDeTexto(v.min_importe), importeDeTexto(v.max_importe)), {
     path: ["max_importe"],
     message: "El máximo no puede ser menor que el mínimo.",
   }),
@@ -135,7 +135,7 @@ const perfil = esquemaDeDto("UserProfileBody")(
  */
 export const perfilFormulario = perfil.esquema.check(
   z.refine(
-    (valores) => rangoDelDerecho(numeroDeTexto(valores.importe_min), numeroDeTexto(valores.importe_max)),
+    (valores) => rangoDelDerecho(importeDeTexto(valores.importe_min), importeDeTexto(valores.importe_max)),
     { path: ["importe_max"], message: "El máximo no puede ser menor que el mínimo." },
   ),
 );
@@ -174,8 +174,8 @@ export const probabilidadesEtapa = esquemaDeDto("OrganizationSettings")(
   {
     probabilidades_etapa: z.record(z.string(), enteroOpcional(0, 100)),
   },
-  // El resto de la configuración (tecnologías, ámbito de mercado F6.1) se
-  // edita en Mi Perfil; el PUT la reenvía tal cual está guardada.
+  // El resto de la configuración (tecnologías, ámbito de mercado F6.1) no se
+  // edita aquí ni viaja en el PUT: el backend lo deja como está.
   [
     "tecnologias",
     "cpvs",

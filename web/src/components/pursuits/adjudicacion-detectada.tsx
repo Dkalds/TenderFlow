@@ -112,9 +112,10 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       await update.mutateAsync({
         outcome,
         // El importe adjudicado es el del contrato, así que sólo acompaña a
-        // «ganada»: en una perdida ese número es del competidor.
+        // «ganada»: en una perdida ese número es del competidor. Es el que la
+        // API reconoce como nuestro y no el total, que suma los lotes de otros.
         ...(outcome === "won"
-          ? { awarded_amount_eur: adjudicacion.importe_total ?? null }
+          ? { awarded_amount_eur: adjudicacion.importe_sugerido ?? null }
           : { outcome_reason_code: codigo || null }),
         outcome_reason: motivo,
         ...cambiosDeFechas(fechas, { ...fechasGuardadas(pursuit), cierre: hoy }),
@@ -194,6 +195,20 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
     />
   );
 
+  // Con un solo adjudicatario el importe es el que ya se lee en su línea.
+  const importeSiGanada = adjudicatarios.length > 1 && (
+    <p className="text-tf-meta text-muted-foreground">
+      {adjudicacion.importe_sugerido != null ? (
+        <>
+          Importe adjudicado si la ganaste:{" "}
+          <span className="font-medium text-foreground">{formatCurrency(adjudicacion.importe_sugerido)}</span>
+        </>
+      ) : (
+        "Si la ganaste, anota tú el importe adjudicado al editarla: aquí hay varias adjudicaciones."
+      )}
+    </p>
+  );
+
   return (
     // El énfasis es el borde primario sobre la superficie de siempre, no un
     // relleno de color (regla de superficies de `console/panel`).
@@ -202,7 +217,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
       aria-labelledby="adjudicacion-detectada-titulo"
     >
       <h3 id="adjudicacion-detectada-titulo" className="mb-2.5 text-tf-body font-semibold">
-        Este expediente ya se adjudicó
+        {pursuit.lote_numero != null ? "Este lote ya se adjudicó" : "Este expediente ya se adjudicó"}
       </h3>
 
       <ul className="mb-3 space-y-1.5">
@@ -271,7 +286,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
               ))}
             </div>
           </fieldset>
-          {seleccion === "lost" && selectorMotivo}
+          {seleccion === "lost" ? selectorMotivo : importeSiGanada}
           {camposFechas}
           <Button
             size="sm"
@@ -283,6 +298,7 @@ export function AdjudicacionDetectada({ pursuit }: { pursuit: Pursuit }) {
         </div>
       ) : puedeCerrar ? (
         <div className="space-y-3">
+          {importeSiGanada}
           {camposFechas}
           <div className="flex flex-wrap items-center gap-2">
             <Button

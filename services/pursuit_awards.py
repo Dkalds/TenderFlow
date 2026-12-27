@@ -29,7 +29,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Literal
 
 from db.events import append_domain_event
@@ -39,6 +38,7 @@ from db.repositories.pursuits import OpenWithAwardRow, PursuitRepository
 from observability.logging import get_logger
 from services.normalization import normalize_nif
 from shared.dto import PursuitAdjudicatario
+from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
 
@@ -127,22 +127,37 @@ def sugerir_resultado(
     return "lost"
 
 
-def resultado_sugerido(
-    organization_id: int,
+def _adjudicado_por_lote(
     adjudicatarios: Sequence[PursuitAdjudicatario],
-) -> Literal["won", "lost"] | None:
-    """:func:`sugerir_resultado` leyendo la identidad de la organización."""
-    return sugerir_resultado(adjudicatarios, identidad_fiscal(organization_id))
+) -> list[tuple[int | None, float | None]]:
+    """Los importes distintos de cada lote.
+
+    Distintos porque una UTE publica una fila por miembro con el importe
+    íntegro: la misma regla que ``db.repositories.modificaciones.adjudicado_por_lote``.
+    """
+    return list(dict.fromkeys((a.lote_id, a.importe_adjudicado) for a in adjudicatarios))
 
 
-def _formatear_importe(valor: object) -> str | None:
-    if not isinstance(valor, int | float | str | Decimal):
+def total_adjudicado(adjudicatarios: Sequence[PursuitAdjudicatario]) -> float | None:
+    """Lo adjudicado en total, sin repetir una UTE por miembro."""
+    importes = [importe for _lote, importe in _adjudicado_por_lote(adjudicatarios) if importe]
+    return sum(importes) if importes else None
+
+
+def sugerir_importe(
+    adjudicatarios: Sequence[PursuitAdjudicatario],
+    identidad: IdentidadFiscal,
+) -> float | None:
+    """El importe que registrar si la oportunidad se cierra como ganada.
+
+    Lo adjudicado a la organización. Si no se la reconoce, el de la adjudicación
+    solo cuando hay una: con varias no se sabe cuál es la suya y sumar las
+    ajenas inventaría el importe del contrato.
+    """
+    propias = [a for a in adjudicatarios if identidad.reconoce(nifs=[a.nif])]
+    if not propias and len(_adjudicado_por_lote(adjudicatarios)) > 1:
         return None
-    try:
-        numero = float(valor)
-    except ValueError:
-        return None
-    return f"{numero:,.0f} EUR".replace(",", ".")
+    return total_adjudicado(propias or adjudicatarios)
 
 
 def _destinatarios(row: OpenWithAwardRow) -> list[int]:
@@ -163,10 +178,10 @@ def build_notification(row: OpenWithAwardRow) -> tuple[str, str]:
     """Título y cuerpo de la alerta a partir de una fila de ``open_with_award_rows``."""
     titulo = str(row.get("titulo") or row.get("licitacion_id") or "")[:_MAX_TITULO]
     adjudicatarios = str(row.get("adjudicatarios") or "").strip() or "adjudicatario no publicado"
-    importe = _formatear_importe(row.get("importe_total"))
+    importe = row.get("importe_total")
     detalle = f"Adjudicado a {adjudicatarios}"
-    if importe:
-        detalle += f" por {importe}"
+    if importe is not None:
+        detalle += f" por {formatear_euros(importe)}"
     return (
         f"{_AVISO_TITULO}: {titulo}",
         f"{detalle}. Cierra la oportunidad con el resultado real desde su ficha.",

@@ -10,8 +10,9 @@ cliente para provocar un 500.
 - Bytes que no son UTF-8 válido en el path (``%ff``) reventaban al construir la
   respuesta de error (``DELETE /watchlist/items/{id_externo}``).
 
-El saneo del cuerpo vive en el contrato (``shared.dto.SafeStr``) y no en cada
-endpoint: es una decisión de diseño, no un parche por ruta.
+El saneo del cuerpo es una dependencia de toda la aplicación
+(``api.cuerpo_sin_nul``) y no de cada endpoint: es una decisión de diseño, no un
+parche por ruta. ``shared.dto.SafeStr`` lo repite en algunos campos del contrato.
 
 Sobre el caso del path: el diagnóstico original ("rompe la decodificación antes
 de que la ruta se ejecute") era falso. La ruta corría y respondía 404; lo que
@@ -22,6 +23,8 @@ kwarg, así que el campo nunca llegaba al body y sí a la cabecera.
 """
 
 from __future__ import annotations
+
+import re
 
 import pytest
 
@@ -90,6 +93,110 @@ def test_nul_byte_en_una_pregunta_al_organo_devuelve_422(client, api_key):
         assert client.post(url, json=cuerpo, headers=_auth(api_key)).status_code == 422
     for cuerpo in ({"texto": "¿Plazo\x00?"}, {"respuesta": "Sí\x00"}):
         assert client.patch(f"{url}/p1", json=cuerpo, headers=_auth(api_key)).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("metodo", "url", "cuerpo", "campo"),
+    [
+        ("POST", "/api/v1/licitaciones/search", {"q": "sap\x00"}, ["body", "q"]),
+        ("POST", "/api/v1/ask", {"question": "¿Qué plazo\x00 hay?"}, ["body", "question"]),
+        ("POST", "/api/v1/pursuits", {"licitacion_id": "EXP-1\x00"}, ["body", "licitacion_id"]),
+        ("PUT", "/api/v1/watchlist/items/EXP-1/nota", {"nota": "a\x00"}, ["body", "nota"]),
+        ("POST", "/api/v1/notifications/read", {"ids": ["1", "a\x00"]}, ["body", "ids", 1]),
+    ],
+)
+def test_nul_en_un_campo_corriente_devuelve_422_y_dice_cual(
+    client, api_key, metodo, url, cuerpo, campo
+):
+    """Ninguno de estos campos es ``SafeStr``: respondían 500."""
+    respuesta = client.request(metodo, url, json=cuerpo, headers=_auth(api_key))
+    assert respuesta.status_code == 422, respuesta.text
+    assert [e["loc"] for e in respuesta.json()["errors"]] == [campo]
+
+
+def _operaciones_con_cuerpo_json() -> list[tuple[str, str]]:
+    from api.app import app
+
+    return [
+        (metodo.upper(), ruta)
+        for ruta, metodos in app.openapi()["paths"].items()
+        for metodo, operacion in metodos.items()
+        if "application/json" in operacion.get("requestBody", {}).get("content", {})
+    ]
+
+
+def test_ninguna_operacion_con_cuerpo_json_acepta_nul(client, api_key):
+    """También las que se añadan: el filtro no depende de acordarse en cada campo."""
+    operaciones = _operaciones_con_cuerpo_json()
+    assert operaciones
+    sin_filtro = []
+    for metodo, ruta in operaciones:
+        respuesta = client.request(
+            metodo,
+            re.sub(r"\{[^}]+\}", "1", ruta),
+            json={"campo": [{"cla\x00ve": 1}]},
+            headers=_auth(api_key),
+        )
+        errores = respuesta.json().get("errors") if respuesta.status_code == 422 else None
+        if [e["type"] for e in errores or []] != ["nul_no_admitido"]:
+            sin_filtro.append((metodo, ruta, respuesta.status_code))
+    assert sin_filtro == []
+
+
+def test_nul_en_un_cuerpo_utf16_devuelve_422(client, api_key):
+    """``json`` detecta la codificación sola: el NUL no llega como ``\\u0000`` en UTF-8."""
+    respuesta = client.post(
+        "/api/v1/licitaciones/search",
+        content='{"q": "sap\\u0000"}'.encode("utf-16"),
+        headers={**_auth(api_key), "Content-Type": "application/json"},
+    )
+    assert respuesta.status_code == 422, respuesta.text
+    assert respuesta.json()["errors"][0]["type"] == "nul_no_admitido"
+
+
+def test_un_cuerpo_ancho_y_profundo_no_agota_la_memoria():
+    """1 MB sin autenticar: copiar la ruta en cada nodo llegaba a gigabytes."""
+    import tracemalloc
+
+    from api.cuerpo_sin_nul import _campo_con_nul
+
+    niveles = 500
+    cuerpo: list[object] = [0] * 100_000 + ["\x00"]
+    for _ in range(niveles):
+        cuerpo = [cuerpo]
+    tracemalloc.start()
+    try:
+        ruta = _campo_con_nul(cuerpo)
+        _, pico = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert ruta == (*[0] * niveles, 100_000)
+    assert pico < 1_000_000
+
+
+def test_el_recorrido_sigue_tras_salir_de_una_rama():
+    from api.cuerpo_sin_nul import _campo_con_nul
+
+    assert _campo_con_nul({"a": [{"b": 1}, {}], "c": {"d": ["x", "y\x00"]}}) == ("c", "d", 1)
+    assert _campo_con_nul({"a": [{"b": "x"}], "c": None}) is None
+    assert _campo_con_nul("\x00") == ()
+
+
+def test_la_secuencia_escapada_como_texto_no_es_un_nul(client, api_key):
+    r"""``\u0000`` escrito tal cual son seis caracteres corrientes."""
+    respuesta = client.post(
+        "/api/v1/licitaciones/search", json={"q": "\\u0000"}, headers=_auth(api_key)
+    )
+    assert respuesta.status_code == 200, respuesta.text
+
+
+def test_un_cuerpo_que_no_es_json_sigue_dando_422(client, api_key):
+    respuesta = client.post(
+        "/api/v1/licitaciones/search",
+        content=b'{"q": ',
+        headers={**_auth(api_key), "Content-Type": "application/json"},
+    )
+    assert respuesta.status_code == 422
 
 
 def test_byte_no_utf8_en_el_path_no_es_5xx(client, api_key):

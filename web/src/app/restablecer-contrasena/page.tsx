@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { getErrorMessage } from "@/lib/query-feedback";
-import { CampoContrasena } from "@/app/login/_components/campo-contrasena";
+import { CamposContrasenaNueva, NO_COINCIDEN } from "@/app/login/_components/campos-contrasena-nueva";
 import { useConfirmarRestablecimiento, usePedirRestablecimiento } from "./_hooks/use-restablecer-contrasena";
 
 const GENERIC_MESSAGE = "Si ese correo entra en TenderFlow con contraseña, te llegará un enlace para cambiarla.";
@@ -61,7 +61,6 @@ function PasswordResetContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [verContrasena, setVerContrasena] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -111,7 +110,7 @@ function PasswordResetContent() {
     event.preventDefault();
     setError(null);
     if (password !== confirmation) {
-      setError("Las contraseñas no coinciden.");
+      setError(NO_COINCIDEN);
       return;
     }
     setLoading(true);
@@ -158,38 +157,14 @@ function PasswordResetContent() {
           </div>
         )}
         {token ? (
-          <>
-            <Field
-              label="Nueva contraseña"
-              htmlFor="new-password"
-              hint="Mínimo 10 caracteres, con mayúsculas, minúsculas y un número."
-            >
-              <CampoContrasena
-                id="new-password"
-                visible={verContrasena}
-                onAlternar={() => setVerContrasena((v) => !v)}
-                autoComplete="new-password"
-                minLength={10}
-                required
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={errorGeneral}
-              />
-            </Field>
-            <Field label="Confirmar contraseña" htmlFor="confirm-new-password">
-              <Input
-                id="confirm-new-password"
-                type={verContrasena ? "text" : "password"}
-                autoComplete="new-password"
-                required
-                value={confirmation}
-                onChange={(event) => setConfirmation(event.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={errorGeneral}
-              />
-            </Field>
-          </>
+          <CamposContrasenaNueva
+            etiqueta="Nueva contraseña"
+            password={password}
+            onPassword={setPassword}
+            confirmation={confirmation}
+            onConfirmation={setConfirmation}
+            errorId={errorGeneral}
+          />
         ) : (
           <Field
             label="Correo electrónico"

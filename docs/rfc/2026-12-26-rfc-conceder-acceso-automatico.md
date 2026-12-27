@@ -54,11 +54,14 @@ un tercero puede pedir acceso con la dirección de otro, darse de alta con ella 
 esperar a que el titular pulse «Activar mi cuenta»: la cuenta quedaría con una
 contraseña que conoce el tercero.
 
-Por eso, si el acceso lo concedió una regla, la contraseña del formulario **se
-descarta** y el correo, que lo explica, lleva el enlace para elegir la primera.
-Ese enlace es el que demuestra el buzón, así que hace lo mismo que el de
-activación: verifica la cuenta, activa sus invitaciones de equipo y saca la
-dirección de la lista de supresión.
+Por eso la contraseña del formulario **no vale**: se elige al abrir el enlace que
+llega al buzón.
+
+**Revisión 2026-12-27.** Esto se hacía solo con lo concedido por una regla, con un
+enlace de restablecer. El ataque también valía contra lo que concede una persona,
+así que ahora lo hace el enlace de activación, para todos
+([RFC 2026-10-21](2026-10-21-rfc-alta-con-contrasena-tras-concesion.md)), y el
+camino aparte se retiró.
 
 ### 3. Fuera de la petición anónima
 

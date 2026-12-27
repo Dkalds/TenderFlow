@@ -36,8 +36,8 @@ def _resultados_por_mes(results: list[dict[str, Any]]):
     return _side_effect
 
 
-def test_run_calls_analytics_export_before_kpi_precompute():
-    """run_bulk_pipeline ejecuta analytics export antes que KPI precompute."""
+def test_run_delega_en_run_bulk_pipeline_con_tres_meses():
+    """El job llama a run_bulk_pipeline una sola vez, con tres meses."""
     from scheduler.jobs import recent_bulk
 
     called: list[str] = []

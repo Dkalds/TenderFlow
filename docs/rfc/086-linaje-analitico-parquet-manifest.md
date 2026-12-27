@@ -4,8 +4,13 @@ title: Linaje analítico canónico — manifest Parquet y orden de materializaci
 issue: pendiente (crear issue y renumerar si no coincide)
 author: agent:architect
 date: 2026-06-09
-status: implemented
+status: obsolete
 ---
+
+> Obsoleto desde el 2026-12-27: el export y su manifest se retiraron porque en
+> producción nunca exportaron nada (ni DuckDB ni pyarrow se instalaban) y nadie
+> los leía. Ver el addendum de esa fecha en
+> [ADR-026](../adr/ADR-026-caminos-de-lectura-y-precedencia-tecnologica.md).
 
 ## Contexto
 

@@ -6,18 +6,19 @@ memoria: lo que se comprueba es la lógica de ventanas y de destinatario.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 
 import services.deadline_reminders as mod
+from shared.dates import hoy_peninsular
 from shared.dto import CondicionesOficiales, IndicioPliego, PlazoRecursoEspecial
 
 
 def _en(dias: int) -> str:
-    return (datetime.now(UTC) + timedelta(days=dias)).date().isoformat()
+    return (hoy_peninsular() + timedelta(days=dias)).isoformat()
 
 
 def _fila(**extra: Any) -> dict[str, Any]:
@@ -96,6 +97,30 @@ def test_plazo_a_cinco_dias_cae_en_las_ventanas_de_30_y_7_pero_no_en_la_de_1() -
     assert all(e["licitacion_id"] == "LIC-1" and e["organization_id"] == 7 for e in escritas)
     assert all(e["seguidores"] == [{"user_id": 3, "organization_id": 7}] for e in escritas)
     assert "5 dia(s)" in escritas[0]["aviso_titulo"]
+
+
+class _UnaYMediaEnMadrid(datetime):
+    """Las 23:30 UTC del 14 de julio: en la península ya es el 15."""
+
+    @classmethod
+    def now(cls, tz: tzinfo | None = None) -> _UnaYMediaEnMadrid:
+        return cls(2026, 7, 14, 23, 30, tzinfo=tz or UTC)
+
+
+def test_de_madrugada_el_dia_es_el_peninsular(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Entre las 00:00 y las 02:00 el plazo de hoy salía como de mañana."""
+    monkeypatch.setattr("shared.dates.datetime", _UnaYMediaEnMadrid)
+    # El reloj que leía antes este módulo, para que el caso sea el mismo.
+    monkeypatch.setattr(mod, "datetime", _UnaYMediaEnMadrid)
+
+    escritas = _correr(
+        [_fila(fecha_limite="2026-07-17", next_action="Llamar", next_action_due="2026-07-15")]
+    )
+    por_aviso = {e["aviso"]: e["aviso_titulo"] for e in escritas}
+    assert por_aviso["deadline_7"] == "Plazo de presentacion en 2 dia(s)"
+    assert por_aviso["accion_0"] == "Proxima accion hoy"
+    # Vencido ayer en la península, aunque en UTC siga siendo su día.
+    assert _correr([_fila(fecha_limite="2026-07-14")]) == []
 
 
 def test_accion_para_hoy_dispara_las_tres_ventanas_con_el_texto_hoy() -> None:

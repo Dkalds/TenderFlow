@@ -20,6 +20,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from db.email_supresion import esta_suprimida
 from db.events import append_domain_event
 from db.watchlist import list_entries_por_clave, matches_licitacion, update_last_notified
 from observability import AlertLevel, get_logger, notify
@@ -28,7 +29,9 @@ from services.watchlist import (
     load_pending_digests,
     mark_digests_sent,
     query_licitaciones_batch,
+    reencolar_digests,
 )
+from shared.numeric import formatear_euros
 from shared.types import JsonDict
 
 if TYPE_CHECKING:
@@ -69,12 +72,12 @@ def _build_body(matches_by_entry: list[tuple[dict[str, Any], list[dict[str, Any]
         if entry.get("keyword"):
             parts.append(f"keyword: {entry['keyword']}")
         if entry.get("min_importe"):
-            parts.append(f"importe ≥ {entry['min_importe']:,.0f} €")
+            parts.append(f"importe ≥ {formatear_euros(entry['min_importe'])}")
         if entry.get("ccaa"):
             parts.append(f"CCAA: {entry['ccaa']}")
         lines.append(f"\n── {' | '.join(parts)} ──────────────────")
         for lic in lics[:10]:
-            importe_str = f"{lic['importe']:,.0f} €" if lic.get("importe") else "—"
+            importe_str = formatear_euros(lic.get("importe") or None)
             url = lic.get("url") or ""
             lines.append(
                 f"  • [{lic.get('fecha_publicacion', '?')}] {lic['titulo']}\n"
@@ -228,7 +231,13 @@ def send_pending_digests(frequency: str = "daily") -> int:
     """Envía los digests pendientes para la frecuencia indicada.
 
     Agrupa todas las coincidencias pendientes no enviadas por destinatario,
-    construye un único email resumen y marca las entradas como enviadas.
+    construye un único email resumen y marca las suyas como enviadas justo tras
+    enviarlo: si el proceso muere a mitad, quien ya lo recibió no lo repite.
+
+    Un destinatario cuyo correo falla no frena a los demás. Sus filas salen en
+    la pasada siguiente, sea cual sea ``frequency``, sin reabrir la ventana de
+    los que ya lo recibieron; pasados tres días se dan por perdidas con un aviso
+    en el log (``services.watchlist.reencolar_digests``).
 
     Args:
         frequency: ``'immediate'``, ``'daily'`` o ``'weekly'`` — filtra qué
@@ -275,7 +284,8 @@ def send_pending_digests(frequency: str = "daily") -> int:
     # subtipo (F5.3) en vez de por entrada.
     avisos_de: dict[str, list[dict[str, Any]]] = defaultdict(list)
     user_key_de: dict[str, str] = {}
-    digest_ids: list[int] = []
+    claves_de: dict[str, set[str]] = defaultdict(set)
+    ids_de: dict[str, list[int]] = defaultdict(list)
     for row in rows:
         recipient = str(row["recipient_email"])
         if int(row["entry_id"]) < 0:
@@ -283,10 +293,10 @@ def send_pending_digests(frequency: str = "daily") -> int:
         else:
             by_recipient[recipient][int(row["entry_id"])].append(row)
         user_key_de.setdefault(recipient, str(row.get("user_key") or ""))
-        digest_ids.append(int(row["id"]))
+        claves_de[recipient].add(str(row.get("user_key") or ""))
+        ids_de[recipient].append(int(row["id"]))
 
-    emails_sent = 0
-    for recipient in sorted({*by_recipient, *avisos_de}):
+    def enviar_a(recipient: str) -> bool:
         by_entry = by_recipient.get(recipient, {})
         bloques: list[BloqueDigest] = []
         for lics in by_entry.values():
@@ -374,12 +384,31 @@ def send_pending_digests(frequency: str = "daily") -> int:
             frequency=frequency,
             enviado=enviado,
         )
-        emails_sent += int(enviado)
+        return enviado
 
-    # Marcar todos como enviados (también los que el SMTP no pudo entregar: el
-    # transporte nunca propaga y reintentarlos sin fin sin un buzón configurado
-    # acumularía filas para siempre; el log deja constancia del fallo).
-    mark_digests_sent(digest_ids)
+    emails_sent = 0
+    fallidos = 0
+    for recipient in sorted(ids_de):
+        if esta_suprimida(recipient):
+            # No le saldrá nunca: se salta en vez de reintentarse tres días.
+            mark_digests_sent(ids_de[recipient])
+            continue
+        dominio = recipient.rpartition("@")[2] or "desconocido"
+        try:
+            enviado = enviar_a(recipient)
+        except Exception:
+            log.error("watchlist_digest_fallo", recipient_dominio=dominio, exc_info=True)
+            enviado = False
+        if enviado:
+            mark_digests_sent(ids_de[recipient])
+            emails_sent += 1
+            continue
+        fallidos += 1
+        perdidas = reencolar_digests(ids_de[recipient], user_keys=sorted(claves_de[recipient]))
+        if perdidas:
+            log.warning("watchlist_digest_perdido", recipient_dominio=dominio, filas=perdidas)
 
-    log.info("send_pending_digests_done", emails=emails_sent, frequency=frequency)
+    log.info(
+        "send_pending_digests_done", emails=emails_sent, fallidos=fallidos, frequency=frequency
+    )
     return emails_sent

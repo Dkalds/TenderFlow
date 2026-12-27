@@ -60,6 +60,7 @@ from db.terminos_busqueda import a_core, casa_con_todos_sql, es_literal, plegar,
 from observability.logging import get_logger
 from services.dedupe import normalize_organo
 from shared.audit_events import WATCHLIST_RULE_CREATED
+from shared.dates import hoy_peninsular
 from shared.dto import OrganizationSettings, RadarBanda
 from shared.estados import abierta_core
 from shared.geo import PROVINCIAS
@@ -399,7 +400,7 @@ def _hoy(hoy_iso: str | None) -> date:
     """
     if hoy_iso:
         return date.fromisoformat(hoy_iso[:10])
-    return datetime.now(UTC).date()
+    return hoy_peninsular()
 
 
 def _clausula_organo(organo_norm: str) -> Clausula:
@@ -742,7 +743,8 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
 
     ADR-022: aquí se construyen las cláusulas; el SQL se ejecuta en ``db/``.
     """
-    desde = (datetime.now(UTC) - timedelta(weeks=semanas)).date()
+    hoy = hoy_peninsular()
+    desde = hoy - timedelta(weeks=semanas)
     # «En plazo» (cero días, lo que manda el Investigador) también se mide al
     # publicarse. shortcut: con más días de margen o con ventana de cierre el
     # criterio se sigue mirando contra las fechas de hoy y la serie cuenta de
@@ -778,7 +780,6 @@ def serie_semanal(rule: WatchlistRule, *, semanas: int = SEMANAS_PREVIEW) -> lis
     # Semanas completas y contiguas, incluidas las de cero. Una serie que sólo
     # trae las semanas con coincidencias se lee como constante: ocho puntos
     # seguidos de 40 cuando en realidad hubo 40 una semana y nada en siete.
-    hoy = datetime.now(UTC).date()
     primer_lunes = hoy - timedelta(days=hoy.weekday() + 7 * (semanas - 1))
     serie: list[SemanaSerie] = []
     for i in range(semanas):
@@ -944,20 +945,22 @@ def matches_since(
     *,
     limit: int = 50,
     user_id: int | None = None,
+    despues_de: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Matches de la regla desde ``since`` que aún no se han notificado.
+    """Matches de la regla que entraron en la base desde ``since`` y no se han notificado.
 
-    ``since`` es una fecha ISO ``YYYY-MM-DD`` y el corte es **inclusivo**. Fue
-    exclusivo (``>``) hasta el 2026-08-30 y esa desigualdad, combinada con una
-    ventana que el job adelanta en cada evaluación, hacía que ninguna licitación
-    publicada el día en que la regla se evaluaba pudiera notificarse jamás: el
-    job quedaba mudo sin error, sin log y con sus tests en verde, porque todos
-    sembraban días distintos. El razonamiento completo está en
-    ``db.repositories.watchlist_rules``.
+    ``since`` es una fecha ISO ``YYYY-MM-DD`` y el corte es **inclusivo**: con
+    uno exclusivo y una ventana que el job adelanta en cada evaluación, lo del
+    mismo día no se notificaba jamás. Además de haber entrado, tiene que seguir
+    en plazo o haberse publicado también desde ``since``: una carga histórica no
+    avisa. El razonamiento completo está en ``db.repositories.watchlist_rules``.
+
+    Devuelve una página de ``limit`` por ``id_externo``; la siguiente empieza
+    ``despues_de`` el último.
 
     ``user_id`` activa el anti-join contra las notificaciones ya escritas, que
-    es lo que hace seguro el solape de ventanas. Sin él —vista previa, tests que
-    no ejercen el job— la función es un listado con corte temporal y basta.
+    es lo que hace seguro el solape de ventanas. Sin él —los tests que no
+    ejercen el job— la función es un listado con corte temporal y basta.
     """
     clauses = _rule_clauses(rule)
     if rule.banda_min:
@@ -971,4 +974,5 @@ def matches_since(
         desde=since,
         limit=limit,
         user_id=user_id,
+        despues_de=despues_de,
     )

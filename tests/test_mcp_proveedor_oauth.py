@@ -283,7 +283,7 @@ class Mundo:
             return {"secret": "SECRETO-VALIDO", "confirmed": True}  # pragma: allowlist secret
         return None
 
-    def verificar_totp(self, secret: str, code: str) -> bool:
+    def verificar_totp(self, user_id: int, secret: str, code: str) -> bool:
         return secret == "SECRETO-VALIDO" and code == "123456"  # pragma: allowlist secret
 
     def usar_recovery(self, user_id: int, code: str) -> bool:

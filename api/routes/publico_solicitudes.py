@@ -182,9 +182,13 @@ _TIPO_FORMULARIO = "application/x-www-form-urlencoded"
 
 
 def _campo(datos: dict[str, list[str]], nombre: str) -> str:
-    """Primer valor de un campo del formulario, o cadena vacía."""
+    """Primer valor de un campo del formulario, o cadena vacía.
+
+    Sin el carácter nulo, que Postgres no guarda: aquí se quita en vez de
+    rechazarse para no perder una solicitud por algo que nadie ve.
+    """
     valores = datos.get(nombre)
-    return valores[0] if valores else ""
+    return valores[0].replace("\x00", "") if valores else ""
 
 
 def _encolar_revision(solicitud_id: int) -> bool:

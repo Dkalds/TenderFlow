@@ -47,8 +47,9 @@ class _RepoDoble:
         self.traspasos.append({"de": de_user_id, "a": a_user_id})
         return self._traspaso_ok
 
-    def salir(self, organization_id: int, user_id: int) -> None:
+    def salir(self, organization_id: int, user_id: int) -> bool:
         self.salidas.append((organization_id, user_id))
+        return True
 
     def contar_dato_corporativo(self, organization_id: int) -> dict[str, int]:
         return dict(self._conteos)
@@ -220,6 +221,34 @@ class TestSalida:
 
         mod.salir_de_organizacion(organization_id=1, user_id=5)
         assert doble.salidas == [(1, 5)]
+
+    @pytest.mark.parametrize(
+        ("despues", "error", "mensaje"),
+        [
+            ({"role": "owner"}, "OrganizationLifecycleError", "traspas"),
+            (None, "OrganizationMemberNotFoundError", "No eres miembro"),
+        ],
+        ids=["recibio-la-propiedad", "ya-habia-salido"],
+    )
+    def test_si_la_base_no_lo_saca_se_dice_por_que(
+        self,
+        mod: Any,
+        monkeypatch: pytest.MonkeyPatch,
+        despues: dict[str, Any] | None,
+        error: str,
+        mensaje: str,
+    ) -> None:
+        """Entre leer el rol y escribir pudo recibir la propiedad: antes respondía «ok»."""
+
+        class _RepoConCarrera(_RepoDoble):
+            def salir(self, organization_id: int, user_id: int) -> bool:
+                self._membresia = despues
+                return False
+
+        _repo(monkeypatch, mod, _RepoConCarrera(membresia={"role": "member"}))
+
+        with pytest.raises(getattr(mod, error), match=mensaje):
+            mod.salir_de_organizacion(organization_id=1, user_id=5)
 
 
 class TestResumenDeBorrado:

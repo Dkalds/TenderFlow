@@ -28,6 +28,7 @@ import services.pursuits as pursuits_mod
 from db.repositories.pursuits import PursuitConcurrencyError
 from services.normalization import normalize_company
 from services.puntuaciones_acta import puntuaciones_de_pursuit, validar_fila_acta
+from services.pursuit_awards import IdentidadFiscal
 from shared.dto import FilaActaRef, PuntuacionesActa, PursuitUpdate
 from tests.dobles_tenencia import alcance_fijo
 
@@ -629,12 +630,14 @@ def test_la_ficha_lleva_las_puntuaciones_en_la_adjudicacion() -> None:
     with (
         patch.object(pursuits_mod, "_adj_repo") as adj_repo,
         patch.object(pursuits_mod, "_lic_repo") as lic_repo,
-        patch.object(pursuits_mod, "_resultado_sugerido", return_value=None),
+        patch.object(pursuits_mod, "_identidad_propia", return_value=IdentidadFiscal()),
         patch.object(
             pursuits_mod, "puntuaciones_de_pursuit", return_value=esperado
         ) as puntuaciones,
     ):
-        adj_repo.list_for_licitacion.return_value = [{"nombre": _ASAP, "nif": None}]
+        adj_repo.list_for_licitacion.return_value = [
+            {"nombre": _ASAP, "nif": None, "lote_numero": "2"}
+        ]
         lic_repo.get_by_id.return_value = {"estado": "ADJ"}
         fila: Any = {**_ACTUAL, "lote_numero": "2"}
         adjudicacion = pursuits_mod._adjudicacion_detectada(fila, organization_id=_ORG)

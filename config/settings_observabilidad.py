@@ -1,8 +1,8 @@
-"""Settings de observabilidad: trazas, logs, latido del healthcheck, Grafana y anomalías.
+"""Settings de observabilidad: logs, latido del healthcheck, Grafana y anomalías.
 
 Módulo hermano de ``config/settings.py`` (P3 «Los dos módulos-dios»): ``Settings``
 hereda de esta clase, así que los nombres de las variables de entorno y el
-acceso (``settings.OTEL_SERVICE_NAME``) son los de siempre.
+acceso (``settings.LOG_FORMAT``) son los de siempre.
 
 Sin ``model_config`` propio, por lo mismo que ``config/settings_resumen.py``.
 """
@@ -11,23 +11,13 @@ from __future__ import annotations
 
 from typing import Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import SecretStr, model_validator
 
 from config.settings_entorno import EntornoSettings
 
 
 class ObservabilidadSettings(EntornoSettings):
-    """OpenTelemetry, formato de log, nivel de alerta, heartbeat, Grafana y anomalías."""
-
-    # ── OpenTelemetry ─────────────────────────────────────────────────────
-    # Si está vacío, el tracing opera en modo NoOp (sin overhead)
-    OTEL_EXPORTER_OTLP_ENDPOINT: str = ""
-    OTEL_SERVICE_NAME: str = "tenderflow"
-    # Fracción de trazas a muestrear [0.0-1.0]. Las trazas con error se
-    # muestrean siempre independientemente de este valor.
-    # Default 0.1 (10%) — suficiente para debugging en un sistema de scraping
-    # con volumen moderado. Ajustar a 0.01 en entornos de alto tráfico.
-    OTEL_SAMPLE_RATIO: float = 0.1
+    """Formato de log, nivel de alerta, heartbeat, Grafana y anomalías."""
 
     # ── Observabilidad ───────────────────────────────────────────────────
     LOG_FORMAT: str = ""
@@ -72,14 +62,6 @@ class ObservabilidadSettings(EntornoSettings):
     ANOMALY_BAJA_THRESHOLD: float = 80.0
     # Factor vs. media diaria de los últimos 30d para considerar spike de publicaciones
     ANOMALY_SPIKE_FACTOR: float = 3.0
-
-    @field_validator("OTEL_SAMPLE_RATIO", mode="before")
-    @classmethod
-    def _validate_otel_sample_ratio(cls, v: object) -> float:
-        val = float(v)  # type: ignore[arg-type]  # mode="before": v llega crudo y float() es la comprobación
-        if not (0.0 <= val <= 1.0):
-            raise ValueError("OTEL_SAMPLE_RATIO debe estar entre 0.0 y 1.0")
-        return val
 
     @model_validator(mode="after")
     def _validate_prod_password_not_weak(self) -> Self:

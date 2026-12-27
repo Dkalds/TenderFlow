@@ -57,7 +57,7 @@ describe("DialogoCierre", () => {
     expect(cerrar).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText("Importe adjudicado (€)"), {
-      target: { value: "2080000" },
+      target: { value: "2.080.000" },
     });
     fireEvent.click(cerrar);
 

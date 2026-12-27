@@ -47,7 +47,7 @@ el índice de toda la documentación, en [`docs/README.md`](docs/README.md).
 | **Multi-organización** | Equipos con roles, y aislamiento de datos en dos capas: filtro de aplicación + RLS por tenant ([ADR-034](docs/adr/ADR-034-rls-por-tenant.md)) |
 | **Web pública** | Fichas indexables del **anuncio** de licitación, con cita de la fuente y fecha de actualización (ver [Marco legal](#marco-legal)), y la página de cobertura de fuentes |
 | **MCP interno** | Servidor MCP de solo lectura para que el equipo consulte la base desde Claude u otro cliente MCP ([ADR-036](docs/adr/ADR-036-acceso-interno-por-mcp.md), [runbook](docs/runbooks/mcp-interno.md)) |
-| **Observabilidad** | Structlog (JSON/consola), métricas Prometheus, Alertmanager, dashboards Grafana, tracing OTLP y Sentry opcionales ([ADR-019](docs/adr/ADR-019-observabilidad-desplegada.md)) |
+| **Observabilidad** | Structlog (JSON/consola), métricas Prometheus, Alertmanager, dashboards Grafana y Sentry opcional ([ADR-019](docs/adr/ADR-019-observabilidad-desplegada.md)) |
 | **Autenticación** | Password con recuperación de un solo uso + Google OAuth 2.0 con grants dinámicos auditables, HMAC-signed CSRF state y TOTP (2FA) |
 
 Los recorridos completos de usuario, con su test, están en
@@ -75,7 +75,7 @@ docker compose up -d postgres
 
 `make dev` instala las dependencias de desarrollo y el pre-commit. Extras
 opcionales de `pyproject.toml`: `[ml]` (embeddings con sentence-transformers,
-~2 GB por PyTorch), `[llm]`, `[tracing]`, `[analytics]`, `[crypto]`.
+~2 GB por PyTorch), `[llm]`.
 
 Para arrancar las piezas por separado:
 
@@ -123,7 +123,7 @@ Lo demás es opcional y está comentado en `.env.example`:
 | Qué arranca el proceso | `APP_PROFILE` (`api`, `scraper`, `worker`, `mcp`): eje independiente de `ENV`, que dice qué datos se tocan |
 
 `config/settings.py` declara muchas más (Redis, rate limiting, TOTP/2FA,
-webhooks, auditoría, CORS, tracing OTLP, tuning de ML y anomalías) con defaults
+webhooks, auditoría, CORS, tuning de ML y anomalías) con defaults
 seguros. Las obligatorias en producción tienen que estar declaradas en
 `render.yaml`: `make check-env-parity` lo verifica.
 
@@ -297,7 +297,7 @@ Procedimientos de operación e incidentes en [docs/runbooks/](docs/runbooks/READ
 ```
 tenderflow/
 ├── config/              Settings (pydantic-settings), semilla de keywords, constantes PLACSP
-├── observability/       Structlog, métricas Prometheus, alertas, Sentry, OTLP, dashboards Grafana
+├── observability/       Structlog, métricas Prometheus, alertas, Sentry, dashboards Grafana
 ├── shared/              Utilidades sin lógica de negocio: auth_core, dto (contrato API↔web), csrf,
 │                        signing (JWKS), ssrf, geo (NUTS3→CCAA), object_store, …
 ├── llm/                 Cliente LLM unificado, providers y presupuesto de gasto (budget.py)
@@ -347,10 +347,11 @@ pisos por módulo (`scripts/check_coverage_per_module.py`).
 Para cambios en `web/`:
 
 ```bash
-make web-lint        # ESLint
-make web-typecheck   # tsc --noEmit
-make web-test        # Vitest, con gate de suite realmente ejecutada
-make web-test-e2e    # Playwright
+make web-lint           # bun lint, con las reglas de web/eslint.config.mjs
+make web-typecheck      # bun check
+make web-test           # bun test --parallel
+make web-test-coverage  # Vitest con los umbrales de cobertura que aplica CI
+make web-test-e2e       # Playwright
 ```
 
 Además de los tests, varios ratchets fallan si el repo empeora: dirección de
