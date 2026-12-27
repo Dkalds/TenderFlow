@@ -187,6 +187,48 @@ class TestEnPlazo:
         assert [m["id_externo"] for m in list_matches(regla)] == ["SAP-JUNTAS"]
 
 
+def test_un_importe_cero_no_cumple_un_maximo_en_ninguna_pantalla(tmp_db):
+    """La fuente pone 0 cuando no informa el importe: no es «hasta 50.000 €»."""
+    from db.repositories.aggregates import AggregateRepository
+    from db.repositories.aggregates.filtros import LicitacionesFilters
+    from db.repositories.licitaciones import LicitacionRepository
+    from db.upsert import Licitacion, upsert_licitaciones
+    from services.watchlist_rules import WatchlistRule, list_matches
+    from shared.dto import FiltrosLicitacion
+
+    upsert_licitaciones(
+        [
+            Licitacion(
+                id_externo=id_externo,
+                titulo=f"Mantenimiento SAP {id_externo}",
+                tecnologia="SAP",
+                estado="PUB",
+                fecha_publicacion="2026-03-10",
+                fecha_limite=_FUTURO,
+                importe=importe,
+            )
+            for id_externo, importe in (("CERO", 0.0), ("BARATA", 0.5), ("CARA", 90_000.0))
+        ]
+    )
+    listado = LicitacionRepository()
+    maximo = {"importe_max": 50_000.0}
+    ids = {
+        "listado": listado.list_paginated(FiltrosLicitacion(**maximo))[0],
+        "listado con texto": listado.list_paginated(FiltrosLicitacion(q="sap", **maximo))[0],
+        "cursor": listado.list_cursor(FiltrosLicitacion(**maximo), limit=10),
+        "avanzada": listado.search_advanced(**maximo)[0],
+        "export": listado.fetch_for_pdf(limit=10, **maximo),
+        "investigador": _buscar("mantenimiento hasta 50.000 €").hits,
+        "alerta": list_matches(WatchlistRule(keyword="mantenimiento", max_importe=50_000.0)),
+    }
+
+    for camino, filas in ids.items():
+        assert {str(f["id_externo"]) for f in filas} == {"BARATA"}, camino
+    assert AggregateRepository().overview_kpis(LicitacionesFilters(**maximo))["total"] == 1
+    # Sin máximo sigue a la vista: el filtro la descarta, no la borra.
+    assert listado.list_paginated(FiltrosLicitacion())[1] == 3
+
+
 class TestLaAlertaGuardaLosFiltrosDeLaFrase:
     """Importe máximo, provincia y cierre (v204): la alerta acota como la lista.
 

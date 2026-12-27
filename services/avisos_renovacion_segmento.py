@@ -153,13 +153,16 @@ def _casan(segmentos: Iterable[Segmento], ids: Sequence[str]) -> dict[Segmento, 
 
 
 def _en_importe(segmento: Segmento, importe: float | None) -> bool:
-    """El filtro de importe de la pantalla: sin importe publicado no se cumple ninguno."""
+    """El filtro de importe de la pantalla: sin importe publicado no se cumple ninguno.
+
+    Un 0 es «no informado» y no cumple un máximo (``db.sql_fragments.importe_hasta_sql``).
+    """
     if segmento.min_importe is None and segmento.max_importe is None:
         return True
     if importe is None:
         return False
     return (segmento.min_importe is None or importe >= segmento.min_importe) and (
-        segmento.max_importe is None or importe <= segmento.max_importe
+        segmento.max_importe is None or 0 < importe <= segmento.max_importe
     )
 
 

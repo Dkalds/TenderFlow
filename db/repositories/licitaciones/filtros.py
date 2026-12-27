@@ -549,7 +549,9 @@ class FiltrosMixin:
         if filtros.importe_min is not None:
             clauses.append(_nucleo("importe") >= float(filtros.importe_min))
         if filtros.importe_max is not None:
-            clauses.append(_nucleo("importe") <= float(filtros.importe_max))
+            # Un 0 es «no informado» (`db.sql_fragments.importe_hasta_sql`).
+            importe = _nucleo("importe")
+            clauses.extend([importe > 0, importe <= float(filtros.importe_max)])
 
         # CPV **por prefijo**: es como se usa de verdad. `72` es «servicios de
         # TI» entero y `7222` una familia dentro. Igualdad exacta obligaría a

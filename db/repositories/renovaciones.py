@@ -39,6 +39,7 @@ from db.sql_fragments import (
     exclude_ted_pendiente_sql,
     fecha_fin_origen_sql,
     fecha_fin_sql,
+    importe_hasta_sql,
     tecnologia_en_csv_sql,
 )
 
@@ -233,7 +234,7 @@ def _filtros_sql(
         sql += " AND a.importe_adjudicado >= %s"
         params.append(min_importe)
     if max_importe is not None:
-        sql += " AND a.importe_adjudicado <= %s"
+        sql += f" AND {importe_hasta_sql('a.importe_adjudicado')}"
         params.append(max_importe)
     if segmento:
         subconsulta, valores = compile_query(select(licitaciones.c.id_externo).where(*segmento))

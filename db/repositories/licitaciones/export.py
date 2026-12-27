@@ -9,6 +9,7 @@ from db.repositories.licitaciones.filtros import _normaliza_codigo
 from db.sql_fragments import (
     codigo_normalizado_sql,
     exclude_duplicados_presentacion_sql,
+    importe_hasta_sql,
     instante_sql,
     param_instante_sql,
     tecnologia_en_csv_sql,
@@ -116,7 +117,7 @@ class ExportMixin:
             conditions.append("importe >= %s")
             params.append(float(importe_min))
         if importe_max is not None:
-            conditions.append("importe <= %s")
+            conditions.append(importe_hasta_sql("importe"))
             params.append(float(importe_max))
         if provincias := csv_values(provincia):
             conditions.append(f"provincia IN ({','.join('%s' for _ in provincias)})")
