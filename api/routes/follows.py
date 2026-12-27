@@ -50,7 +50,7 @@ from api.routes.dual_auth import require_any_auth
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.repositories import follows as repo
 from observability.logging import get_logger
-from shared.dto import FollowItem, FollowsResult
+from shared.dto import FollowItem, FollowsResult, SafeStr
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -74,7 +74,7 @@ class FollowBody(BaseModel):
     target_type: str = Field(pattern=_TARGET_TYPE_RE)
     # 200 caracteres porque un `id_externo` de PLACSP es largo y lleva barras
     # (`PA-S 2026/000058`); una empresa o un órgano caben de sobra.
-    target_id: str = Field(min_length=1, max_length=200)
+    target_id: SafeStr = Field(min_length=1, max_length=200)
     kind: str = Field(default="seguir", pattern=_KIND_RE)
     visibility: str = Field(default="private", pattern="^(private|organization)$")
     organization_id: int | None = Field(default=None, ge=1)

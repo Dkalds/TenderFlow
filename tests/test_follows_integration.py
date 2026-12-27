@@ -405,6 +405,14 @@ def test_una_caducidad_que_no_es_fecha_es_un_422(
     assert "hasta" in respuesta.text
 
 
+@pytest.mark.parametrize("tipo", ["cpv", "licitacion"])
+def test_un_objetivo_con_byte_nulo_es_un_422(client: Any, auth: dict[str, str], tipo: str) -> None:
+    respuesta = client.post(
+        "/api/v1/follows", headers=auth, json={"target_type": tipo, "target_id": "a\x00b"}
+    )
+    assert respuesta.status_code == 422
+
+
 def test_seguir_sigue_ignorando_la_caducidad(client: Any, auth: dict[str, str]) -> None:
     respuesta = _descartar_por_api(client, auth, "", kind="seguir")
     assert respuesta.status_code == 201
