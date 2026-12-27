@@ -48,12 +48,10 @@ def _persona(nombre: str) -> Persona:
 
 
 def _iso_in(days: float) -> str:
-    """Fecha a ``days`` del ahora. Acepta fracciones a propósito.
+    """Fecha a ``days`` del ahora.
 
-    El módulo calcula ``(dt - now).days``, que trunca hacia abajo: un offset de
-    exactamente 0 días se vuelve negativo en los microsegundos que pasan entre
-    construir la fecha y evaluarla, y la licitación se descarta por vencida. Con
-    medio día el resultado es 0 de forma estable.
+    El módulo cuenta días de calendario: medio día cae hoy o mañana según la
+    hora a la que corra el test, y los dos entran en la ventana de 1 día.
     """
     return (datetime.now(UTC) + timedelta(days=days)).isoformat()
 
@@ -528,6 +526,47 @@ def test_unit_el_aviso_lleva_la_organizacion_del_favorito_y_salta_al_huerfano():
     assert {e["licitacion_id"] for e in escritas} == {"EXP-A"}
     assert {e["organization_id"] for e in escritas} == {42}
     assert sorted(e["aviso"] for e in escritas) == ["deadline_30", "deadline_7"]
+
+
+@pytest.mark.parametrize(
+    ("ahora", "fecha_limite", "dias"),
+    [
+        # Mañana es mañana, no «0 dias» porque falten menos de 24 horas.
+        ("2026-07-15T10:00:00+00:00", "2026-07-16", 1),
+        # El propio día del plazo todavía se puede presentar.
+        ("2026-07-15T10:00:00+00:00", "2026-07-15", 0),
+        # A la 01:30 de la península ya es el 15.
+        ("2026-07-14T23:30:00+00:00", "2026-07-17", 2),
+        ("2026-07-14T23:30:00+00:00", "2026-07-14", None),
+    ],
+)
+def test_unit_el_favorito_cuenta_dias_del_calendario_peninsular(
+    monkeypatch: pytest.MonkeyPatch, ahora: str, fecha_limite: str, dias: int | None
+) -> None:
+    """Los mismos días que cuenta la oportunidad del mismo expediente."""
+    import services.deadline_reminders as mod
+
+    class _Reloj(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            return datetime.fromisoformat(ahora)
+
+    monkeypatch.setattr("shared.dates.datetime", _Reloj)
+    monkeypatch.setattr(mod, "datetime", _Reloj)
+    conexion = _ConexionFalsa(
+        favoritos=[(3, "EXP-A", 42)], licitaciones=[("EXP-A", "Servicio", fecha_limite, None)]
+    )
+    escritas: list[dict[str, Any]] = []
+    with (
+        patch("db.repositories.watchlist.connect_read", return_value=conexion),
+        patch.object(mod, "agregados_con_evento", return_value=set()),
+        patch.object(mod, "append_domain_event", side_effect=lambda *a, **_: escritas.append(a[3])),
+        patch.object(mod, "condiciones_oficiales_de", return_value={}),
+    ):
+        mod._notificar_favoritos([3], {})
+
+    titulos = {e["aviso_titulo"] for e in escritas}
+    assert titulos == (set() if dias is None else {f"Plazo de presentacion en {dias} dia(s)"})
 
 
 def test_unit_un_favorito_con_indicios_avisa_del_plazo_de_recurso_con_la_presentacion_cerrada():

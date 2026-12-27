@@ -26,7 +26,7 @@ aviso** y lo dice, en vez de inventarse un año por defecto.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import TypedDict
 
@@ -35,7 +35,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from db.contrato_eventos import eventos_de_licitacion
 from db.repositories.cartera import CarteraRepository, FilaCartera, FuenteGanadaRow
 from observability.logging import get_logger
-from shared.dates import a_fecha, to_iso_date
+from shared.dates import a_fecha, hoy_peninsular, to_iso_date
 from shared.duracion import meses_de
 
 log = get_logger(__name__)
@@ -218,7 +218,7 @@ def _meses_hasta(fecha_fin: object) -> int | None:
     fin = a_fecha(fecha_fin)
     if fin is None:
         return None
-    hoy = datetime.now(UTC).date()
+    hoy = hoy_peninsular()
     return (fin.year - hoy.year) * 12 + (fin.month - hoy.month)
 
 
@@ -322,7 +322,7 @@ def resumen_de_usuario(user_id: int, *, organization_id: int | None = None) -> C
         return resumen_cartera(
             listar_cartera(resuelta),
             organization_id=resuelta,
-            hoy=datetime.now(UTC).date(),
+            hoy=hoy_peninsular(),
         )
 
 
@@ -556,7 +556,7 @@ def emitir_avisos_de_fin(hoy: date | None = None) -> int:
     """
     from db.events import append_domain_event, get_events
 
-    dia = hoy or datetime.now(UTC).date()
+    dia = hoy or hoy_peninsular()
     horizonte = _desplazar_meses(dia, max(VENTANAS_AVISO_MESES))
     emitidos = 0
     for contrato in _repo.vencen_entre(
