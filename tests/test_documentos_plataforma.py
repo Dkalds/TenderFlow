@@ -2540,9 +2540,16 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
         _insertar(c, "2026/9002", fecha_publicacion="2026-11-30")
         # Un anuncio previo no relanza nada: se queda.
         _insertar(c, "2026/9003", fecha_publicacion="2026-11-30", estado="PRE")
-        # Fuera de PLACSP manda la fecha: la del mismo día se queda.
+        # En PSCP, como en la vista (v208), relanza otro código publicado un día
+        # posterior: la del mismo día y la ficha de fase del mismo código se quedan.
         _insertar(c, "pscp:cerrada", estado="RES", fecha_publicacion="2026-11-10")
         _insertar(c, "pscp:mismo-dia", fecha_publicacion="2026-11-10")
+        _insertar(c, "pscp:u1:X1", estado="ANUL", fecha_publicacion="2026-11-12")
+        _insertar(c, "pscp:u2:X1.1", fecha_publicacion="2026-11-16")
+        _insertar(c, "pscp:u3:X1", fecha_publicacion="2026-11-16")
+        # Otro código en PUB, pero su expediente ya está adjudicado: fase atrasada.
+        _insertar(c, "pscp:u4:Z", fecha_publicacion="2026-11-16")
+        _insertar(c, "pscp:u5:Z", estado="ADJ", fecha_publicacion="2026-11-16")
         for dup, canonica, resuelta in (
             ("2026/7738", "2026/6486", None),
             ("ted:823496-2026", "2026/6486", None),
@@ -2552,6 +2559,9 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
             ("2026/9002", "2026/sin-fecha", None),
             ("2026/9003", "2026/6486", None),
             ("pscp:mismo-dia", "pscp:cerrada", None),
+            ("pscp:u2:X1.1", "pscp:u1:X1", None),
+            ("pscp:u3:X1", "pscp:u1:X1", None),
+            ("pscp:u4:Z", "pscp:u1:X1", None),
         ):
             c.execute(
                 "INSERT INTO licitaciones_duplicados "
@@ -2560,11 +2570,11 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
                 (dup, canonica, resuelta),
             )
 
-    assert retirar_marcas_que_tapan() == 3
+    assert retirar_marcas_que_tapan() == 4
     # El aviso TED enlaza la licitación viva: la referencia exacta lo lleva detrás de ella.
     assert reemparejar_ted_por_id_evl().confirmados == 1
     with connect_read() as c:
-        for retirada in ("2026/7738", "2026/9001", "2026/9002"):
+        for retirada in ("2026/7738", "2026/9001", "2026/9002", "pscp:u2:X1.1"):
             assert _marca(c, retirada) is None
         assert _marca(c, "ted:823496-2026") == ("2026/7738", "confirmed")
         for queda, canonica in (
@@ -2572,6 +2582,8 @@ def test_integration_el_relanzamiento_en_plazo_vuelve_a_verse_y_se_lleva_su_avis
             ("2026/9000", "2026/6486"),
             ("2026/9003", "2026/6486"),
             ("pscp:mismo-dia", "pscp:cerrada"),
+            ("pscp:u3:X1", "pscp:u1:X1"),
+            ("pscp:u4:Z", "pscp:u1:X1"),
         ):
             assert _marca(c, queda) == (canonica, "pending")
 

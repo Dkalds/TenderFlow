@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-26
 
-Revisión Alembic aplicada: `v207_adj_nif_normalizado_indice`.
+Revisión Alembic aplicada: `v208_mv_canonicas_relanzamiento_pscp`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
