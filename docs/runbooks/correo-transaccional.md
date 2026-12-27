@@ -222,6 +222,10 @@ esto es la lista de lo que tiene que quedar publicado.
   llevan `backend` y `provider_id`. Ninguno lleva la dirección completa de una
   persona (dominio solo) ni la clave del ESP (`EMAIL_API_KEY` está en la lista
   de redacción de `observability/logging.py`).
+- **Resumen que no sale** (`watchlist_digest_sent` con `enviado=false`, o
+  `watchlist_digest_fallo` si algo lanzó): solo ese destinatario se reintenta
+  en la pasada siguiente, durante tres días. Después sus filas se dan por
+  perdidas con `watchlist_digest_perdido`.
 - **En el proveedor**: tasa de rebote, quejas de spam y estado del dominio.
   Resend y Postmark los muestran por etiqueta (`watchlist-digest` ya sale
   etiquetado). Los rebotes y las quejas los recibe además el proyecto (§5).

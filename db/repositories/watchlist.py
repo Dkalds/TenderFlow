@@ -301,6 +301,37 @@ class WatchlistRepository:
                 digest_ids,
             )
 
+    def reencolar_digests(
+        self, digest_ids: list[int], *, user_keys: list[str], ahora: str, perdidos_desde: str
+    ) -> int:
+        """Deja para la pasada siguiente las filas de un correo que no salió.
+
+        Pasan a ``immediate``, la cola que se drena en cada pasada: reabrir la
+        ventana del diario o del semanal mandaría otro resumen a quien ya lo
+        recibió. ``matched_at`` se pone a ``ahora`` porque el plazo cuenta desde
+        el primer fallo, y una coincidencia semanal puede llevar siete días
+        esperando su primer intento.
+
+        Las que ya estaban en ``immediate`` desde antes de ``perdidos_desde`` se
+        dan por perdidas (``sent = 1``). Devuelve cuántas.
+
+        ``user_keys`` son las de las propias filas: un mismo buzón puede tener
+        varias tras un cambio de correo.
+        """
+        with connect() as c:
+            perdidas: int = c.execute(
+                "UPDATE pending_digests SET sent = 1 "
+                "WHERE id = ANY(%s) AND user_key = ANY(%s) "
+                "  AND frequency = 'immediate' AND matched_at < %s",
+                (digest_ids, user_keys, perdidos_desde),
+            ).rowcount
+            c.execute(
+                "UPDATE pending_digests SET frequency = 'immediate', matched_at = %s "
+                "WHERE id = ANY(%s) AND user_key = ANY(%s) AND frequency <> 'immediate'",
+                (ahora, digest_ids, user_keys),
+            )
+        return perdidas
+
     def export_cpv(self, user_id: int) -> list[dict[str, object]]:
         """Exporta entradas de watchlist CPV del usuario (GDPR Art. 15/20).
 

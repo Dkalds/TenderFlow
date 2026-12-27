@@ -482,7 +482,8 @@ def _run_digests() -> dict[str, str]:
     ``_run_watchlist_notify`` (arriba) **acumula** las coincidencias en
     ``pending_digests`` con la frecuencia de cada regla; este paso las envía:
 
-    - ``immediate``: en cada pasada, sin ventana ni lock. Hasta 2026-09 estas
+    - ``immediate``: en cada pasada, sin ventana ni lock. Aquí reaparecen también
+      los resúmenes cuyo correo falló en la pasada anterior. Hasta 2026-09 estas
       filas se encolaban y **nunca** se enviaban: ``send_pending_digests`` sólo
       admitía daily/weekly y aquí sólo se invocaban esas dos.
     - ``daily`` y ``weekly``: una vez por periodo y sólo en la ventana matinal
