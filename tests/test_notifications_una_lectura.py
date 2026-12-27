@@ -29,6 +29,8 @@ from shared.tenant_context import tenant_scope
 class _Raw:
     """Conexión psycopg de mentira: registra sentencias y lleva el estado de la transacción."""
 
+    closed = False
+
     def __init__(self, registro: list[str]) -> None:
         from psycopg.pq import TransactionStatus
 

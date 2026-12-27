@@ -20,6 +20,7 @@ from api.routes.dual_auth import require_any_auth
 from api.routes.dual_auth import require_any_auth as require_analytics_auth
 from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization, resolve_organization_ctx
+from db.connection import lecturas_agrupadas
 from db.notifications import get_last_seen_ts, marcar_visita
 from observability.logging import get_logger
 from services.analytics.clusters import ClustersFilters, ClustersResult, get_clusters
@@ -422,11 +423,13 @@ def scoring(
         ids=id_list,
         exclude_dismissed=exclude_dismissed,
     )
-    return get_scoring(
-        filters,
-        organization_id=int(_user["organization_id"]),
-        user_id=int(_user["user_id"]),
-    )
+    # Hasta 16 lecturas seguidas: en una conexión son un viaje cada una y no tres.
+    with lecturas_agrupadas():
+        return get_scoring(
+            filters,
+            organization_id=int(_user["organization_id"]),
+            user_id=int(_user["user_id"]),
+        )
 
 
 @router.get("/quality", response_model=QualityResult)
@@ -718,12 +721,13 @@ async def resumen_desde_ultima_visita(
 
     def _trabajo() -> NovedadesDesdeUltimaVisita:
         user_id = int(ctx["user_id"])
-        return desde_ultima_visita(
-            user_id=user_id,
-            last_seen=get_last_seen_ts(user_id=user_id),
-            organization_id=resuelta,
-            limit=limit,
-        )
+        with lecturas_agrupadas():
+            return desde_ultima_visita(
+                user_id=user_id,
+                last_seen=get_last_seen_ts(user_id=user_id),
+                organization_id=resuelta,
+                limit=limit,
+            )
 
     return await run_db(_trabajo)
 
