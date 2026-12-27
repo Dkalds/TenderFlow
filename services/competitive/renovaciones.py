@@ -57,7 +57,12 @@ SIN_SEGMENTO = Segmento()
 # (`renovaciones/page.tsx` la calculaba sobre una lista truncada a 1000 filas y
 # la presentaba como total del dataset). Al vivir aquí, el número que ve el
 # usuario es el del dataset completo y hay un solo sitio donde cambiarla.
-RIESGO_ALTO = 0.6
+#
+# Uno de cada cuatro contratos que se vuelven a licitar cambia de proveedor, así
+# que alto es claramente más que eso: 406 de 7.528 contratos que vencían en 12
+# meses el 2026-12-27. Era 0,6, el corte de un modelo que daba un 83 % de media;
+# con la regla histórica no lo pasaba casi ninguno.
+RIESGO_ALTO = 0.35
 DIAS_CALIENTE = 30
 
 
@@ -158,6 +163,9 @@ class RenovacionesTotales(BaseModel):
     importe_en_juego: float
     importe_alto_riesgo: float
     calientes: int
+    #: Desde qué ``riesgo_cambio`` cuentan los dos anteriores (0-1): la pantalla
+    #: lo rotula y colorea con él.
+    riesgo_alto: float
 
 
 class RenovacionesResumenResult(BaseModel):
@@ -296,13 +304,16 @@ def _calcular_cartera(months: int, segmento: Segmento = SIN_SEGMENTO) -> Renovac
                 segmento=clausulas,
             ),
             "months_ahead": months,
-            "totales": totales_renovaciones(
-                months_ahead=months,
-                tecnologias=tecnologias,
-                min_importe=segmento.min_importe,
-                max_importe=segmento.max_importe,
-                segmento=clausulas,
-            ),
+            "totales": {
+                **totales_renovaciones(
+                    months_ahead=months,
+                    tecnologias=tecnologias,
+                    min_importe=segmento.min_importe,
+                    max_importe=segmento.max_importe,
+                    segmento=clausulas,
+                ),
+                "riesgo_alto": RIESGO_ALTO,
+            },
         }
     )
 
