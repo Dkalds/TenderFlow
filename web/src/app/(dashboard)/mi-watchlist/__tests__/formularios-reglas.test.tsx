@@ -157,7 +157,8 @@ describe("Editar regla", { timeout: 20_000 }, () => {
     const dialogo = await abrirEdicion();
     const escribe = (campo: string, value: string) =>
       fireEvent.change(dialogo.getByLabelText(campo), { target: { value } });
-    escribe("Importe mínimo", "500000");
+    // Leído como 500 €, este rango pasaría por bueno.
+    escribe("Importe mínimo", "500.000");
     escribe("Importe máximo", "100000");
     escribe("Cierra desde", "2027-12-31");
     escribe("Cierra hasta", "2027-01-01");

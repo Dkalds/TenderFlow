@@ -47,8 +47,8 @@ function textosDe(accion: AccionDeAcceso): Textos {
         titulo: `Revocar el acceso de ${accion.value}`,
         descripcion:
           accion.kind === "domain"
-            ? `Las cuentas @${accion.value} que entraban por este acceso no podrán iniciar sesión de nuevo. Las sesiones abiertas no se cierran.`
-            : `${accion.value} no podrá iniciar sesión de nuevo. Las sesiones abiertas no se cierran.`,
+            ? `Las cuentas @${accion.value} que entraban por este acceso no podrán iniciar sesión de nuevo y sus claves de API personales dejarán de funcionar. Las sesiones abiertas no se cierran.`
+            : `${accion.value} no podrá iniciar sesión de nuevo y sus claves de API personales dejarán de funcionar. Las sesiones abiertas no se cierran.`,
         boton: "Revocar",
         destructiva: true,
       };

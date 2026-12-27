@@ -105,8 +105,8 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-    # DATA_DIR (=/data en la imagen): descargas del bulk, informes de drift,
-    # modelos y parquet. Con `read_only` sin este volumen, todo eso fallaba.
+    # DATA_DIR (=/data en la imagen): descargas del bulk, informes de drift
+    # y modelos. Con `read_only` sin este volumen, todo eso fallaba.
     volumes:
       - scheduler_data:/data
     healthcheck:

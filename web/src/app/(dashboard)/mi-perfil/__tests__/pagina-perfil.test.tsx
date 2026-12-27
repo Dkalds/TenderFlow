@@ -236,7 +236,7 @@ describe("Mi perfil · nada se pierde ni se borra sin avisar", () => {
     pedir.mockImplementation(respuestas);
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
 
-    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue(1000));
+    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue("1000"));
     expect(await guardarBoton()).toBeDisabled();
   });
 
@@ -308,7 +308,7 @@ describe("Mi perfil · nada se pierde ni se borra sin avisar", () => {
   it("descartar devuelve el formulario a lo guardado", async () => {
     servir(PERFIL_PROPIO);
     renderPagina();
-    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue(1000));
+    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue("1000"));
 
     ensuciar();
     // Por texto y no por `role=status`: mientras llega la vista previa, su
@@ -316,7 +316,7 @@ describe("Mi perfil · nada se pierde ni se borra sin avisar", () => {
     expect(await screen.findByText("Cambios sin guardar")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
 
-    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue(1000));
+    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue("1000"));
     expect(await guardarBoton()).toBeDisabled();
     expect(mutar).not.toHaveBeenCalled();
   });
@@ -352,7 +352,7 @@ describe("Mi perfil · perfil heredado de la organización", () => {
   it("el perfil propio que nace de uno heredado es privado", async () => {
     servir(HEREDADO);
     renderPagina();
-    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue(1000));
+    await waitFor(() => expect(screen.getByLabelText("Mínimo (€)")).toHaveValue("1000"));
 
     expect(screen.getByRole("switch", { name: "Compartir perfil con la organización" })).not.toBeChecked();
     ensuciar();

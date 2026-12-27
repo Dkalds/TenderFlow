@@ -5,7 +5,7 @@ import { Search } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ETIQUETA_CAMPO } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { InputImporte } from "@/components/ui/input-importe";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { SearchAutocomplete } from "@/components/ui/search-autocomplete";
 import { FiltrosListadoEditor } from "@/components/layout/scope-filtros-listado";
@@ -93,17 +93,15 @@ export function ScopeEditor({
 
   // Importe: input local con debounce de 400ms antes de tocar la URL, igual que
   // en la barra anterior — sin él cada tecla dispara un refetch.
-  const [importeInput, setImporteInput] = React.useState<number | "">(filters.importeMin ?? "");
+  const [importeInput, setImporteInput] = React.useState(filters.importeMin);
   const debouncedImporte = useDebounce(importeInput, 400);
   const [prevExternalImporte, setPrevExternalImporte] = React.useState(filters.importeMin);
   if (filters.importeMin !== prevExternalImporte) {
     setPrevExternalImporte(filters.importeMin);
-    const currentNum = importeInput === "" ? null : Number(importeInput);
-    if (currentNum !== filters.importeMin) setImporteInput(filters.importeMin ?? "");
+    setImporteInput(filters.importeMin);
   }
   React.useEffect(() => {
-    const next = debouncedImporte === "" ? null : Number(debouncedImporte);
-    if (next !== filters.importeMin) filters.setImporteMin(next);
+    if (debouncedImporte !== filters.importeMin) filters.setImporteMin(debouncedImporte);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo reacciona al valor debounced
   }, [debouncedImporte]);
 
@@ -233,13 +231,12 @@ export function ScopeEditor({
       {shows("importe") && (
         <div>
           <span className={label}>Importe mínimo</span>
-          <Input
+          <InputImporte
             aria-label="Importe mínimo"
-            type="number"
             className="bg-background h-8 w-full text-tf-meta"
             placeholder="Sin mínimo"
-            value={importeInput}
-            onChange={(event) => setImporteInput(event.target.value ? Number(event.target.value) : "")}
+            valor={importeInput}
+            onCambiar={setImporteInput}
           />
           <div className="mt-1.5 flex flex-wrap gap-1">
             {IMPORTE_PRESETS.map((preset) => (

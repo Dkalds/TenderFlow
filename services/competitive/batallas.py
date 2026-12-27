@@ -78,14 +78,18 @@ class Batalla(BaseModel):
     titulo: str | None = None
     organo_contratacion: str | None = None
     fecha: str | None = None
+    #: El del lote al que ofertamos, o el del expediente si fue al completo.
     importe: float | None = None
     #: Qué se puede afirmar de este cruce. `ellos_ganaron` sólo cuando el
     #: adjudicatario observado **es** el competidor; si no, `perdimos` a secas.
     resultado: ResultadoBatalla
-    #: Nuestra baja ofertada, si la registramos. `None` = no se registró, y la
-    #: fila lo dice en vez de dejar la columna en blanco.
+    #: Nuestra baja ofertada, sobre el presupuesto sin IVA de lo que ofertamos.
+    #: `None` = no registramos el precio (`precio_registrado`) o no consta ese
+    #: presupuesto; la fila dice cuál en vez de dejar la columna en blanco.
     nuestra_baja: float | None = None
-    #: La baja con la que se adjudicó, si se observó.
+    precio_registrado: bool = False
+    #: La baja con la que se adjudicó, sobre el presupuesto sin IVA de lo
+    #: adjudicado. `None` si falta uno de los dos.
     baja_ganadora: float | None = None
     #: `True` cuando nuestro cierre dice `lost` pero el adjudicatario observado
     #: es **nuestra** empresa (NIF declarado o `empresa_id` propio). Una de las
@@ -121,11 +125,11 @@ class BatallasContraMi(BaseModel):
     claves: list[str] = Field(default_factory=list)
 
 
-def _baja(importe: float | None, adjudicado: float | None) -> float | None:
+def _baja(presupuesto: float | None, precio: float | None) -> float | None:
     """Baja en tanto por uno, o ``None`` si falta alguno de los dos."""
-    if importe is None or adjudicado is None or importe <= 0:
+    if presupuesto is None or precio is None or presupuesto <= 0:
         return None
-    return round(1 - (adjudicado / importe), 4)
+    return round(1 - (precio / presupuesto), 4)
 
 
 def _claves(empresa_key: str, grupo: Iterable[str]) -> tuple[str, ...]:
@@ -147,7 +151,10 @@ def construir_batallas(
     """Convierte los cruces en el historial contra un competidor.
 
     ``cruces`` son filas con nuestra oportunidad y la adjudicación observada
-    del mismo expediente. ``nif_propio`` es el de nuestra organización cuando
+    del mismo expediente o lote, con el presupuesto que le toca a cada baja
+    (``presupuesto`` y ``presupuesto_adjudicado``): el ``importe`` se enseña,
+    pero no se divide por él, porque puede llevar IVA.
+    ``nif_propio`` es el de nuestra organización cuando
     se conoce (v2 S2.1): con él se puede distinguir «ganamos nosotros» de
     «ganó un tercero»; sin él, no.
 
@@ -172,7 +179,7 @@ def construir_batallas(
     batallas: list[Batalla] = []
     for fila in cruces:
         importe = fila.get("importe")
-        # `offer_price_eur` es `numeric` (llega como `Decimal`) y el importe es
+        # `offer_price_eur` es `numeric` (llega como `Decimal`) y el presupuesto,
         # `double precision`: `Decimal / float` lanza TypeError en `_baja`.
         precio = fila.get("offer_price_eur")
         nuestro_precio = float(precio) if precio is not None else None
@@ -205,8 +212,9 @@ def construir_batallas(
                 fecha=str(fila.get("fecha_adjudicacion") or "") or None,
                 importe=float(importe) if importe is not None else None,
                 resultado=resultado,
-                nuestra_baja=_baja(importe, nuestro_precio),
-                baja_ganadora=_baja(importe, adjudicado),
+                nuestra_baja=_baja(fila.get("presupuesto"), nuestro_precio),
+                precio_registrado=nuestro_precio is not None,
+                baja_ganadora=_baja(fila.get("presupuesto_adjudicado"), adjudicado),
                 contradiccion=contradiccion,
             )
         )

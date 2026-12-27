@@ -348,6 +348,8 @@ def despacho(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         estado["modo_email_de"] += 1
         return "immediate"
 
+    monkeypatch.setattr(mod, "entregas_registradas", lambda *_: set())
+    monkeypatch.setattr(mod, "registrar_entrega", lambda *_: None)
     monkeypatch.setattr(prefs, "resolver", _resolver)
     monkeypatch.setattr(prefs, "resolver_explicita", _resolver_explicita)
     monkeypatch.setattr(svc_notifications, "modo_email_de", _modo_email_de)

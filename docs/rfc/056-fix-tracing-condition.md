@@ -4,8 +4,13 @@ title: Fix incorrect condition in tracing.py that allows spans without OpenTelem
 issue: https://github.com/Dkalds/Licitaciones_sap_SP/issues/56
 author: agent:architect
 date: 2026-05-24
-status: implemented
+status: obsolete
 ---
+
+> Obsoleto desde el 2026-12-27: `observability/tracing.py` se retiró. Ningún
+> entorno instalaba el SDK ni el exportador de OpenTelemetry, así que no llegó
+> a exportar una traza. Los errores van a Sentry y las métricas a Prometheus
+> ([ADR-019](../adr/ADR-019-observabilidad-desplegada.md)).
 
 ## Contexto
 

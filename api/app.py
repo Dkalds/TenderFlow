@@ -40,7 +40,7 @@ from contextlib import asynccontextmanager
 from functools import partial
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator as _PFI
 from starlette.types import ASGIApp
@@ -50,6 +50,7 @@ import db.email_supresion  # registra la lista de supresión en observability.ma
 import db.job_locks  # noqa: F401  # registra cooldown locks en observability.alerts
 import shared.outbound_http  # noqa: F401  # registra transporte HTTPS en observability.mailer
 from api._middleware_compresion import CompresionMiddleware
+from api.cuerpo_sin_nul import rechazar_nul_en_el_cuerpo
 from api.errors import instalar_openapi_con_errores, register_exception_handlers
 from api.middleware import (
     ETagMiddleware,
@@ -111,7 +112,7 @@ from api.routes.webhooks import router as webhooks_router
 from api.routes.webhooks_correo import router as webhooks_correo_router
 from config import settings
 from db.database import init_db
-from observability import configure_logging, configure_sentry, configure_tracing
+from observability import configure_logging, configure_sentry
 from observability.logging import get_logger
 
 if TYPE_CHECKING:  # solo para anotar; los módulos se importan en el lifespan
@@ -121,9 +122,8 @@ if TYPE_CHECKING:  # solo para anotar; los módulos se importan en el lifespan
 
 log = get_logger(__name__)
 
-# Logging estructurado y tracing (idempotente)
+# Logging estructurado y Sentry (idempotentes)
 configure_logging()
-configure_tracing(service_name="licitaciones-api")
 configure_sentry(service="licitaciones-api")
 
 
@@ -354,6 +354,7 @@ app = FastAPI(
     },
     license_info={"name": "MIT"},
     lifespan=lifespan,
+    dependencies=[Depends(rechazar_nul_en_el_cuerpo)],
 )
 
 # Un solo manejador de errores (RFC 9457) y su forma declarada en el esquema
@@ -367,21 +368,6 @@ _PFI(
     excluded_handlers=[r"/api/v1/health.*", r"/metrics"],
 ).instrument(app)
 log.info("prometheus_fastapi_instrumentator_enabled")
-
-# OpenTelemetry auto-instrumentación HTTP (solo si OTEL_EXPORTER_OTLP_ENDPOINT está configurado)
-try:
-    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-
-    if settings.OTEL_EXPORTER_OTLP_ENDPOINT:
-        FastAPIInstrumentor.instrument_app(
-            app,
-            excluded_urls="health.*,metrics",
-        )
-        log.info("otel_fastapi_instrumentor_enabled")
-    else:
-        log.debug("otel_fastapi_instrumentor_skipped", reason="OTEL_EXPORTER_OTLP_ENDPOINT_not_set")
-except ImportError:
-    log.debug("otel_fastapi_instrumentor_unavailable")
 
 # ---------------------------------------------------------------------------
 # CORS — orígenes permitidos (el middleware se monta en register_middlewares)

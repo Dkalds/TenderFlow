@@ -4,6 +4,21 @@
     "pr": "",
     "sessionUrl": false
   },
+  "env": {
+    "PONYTAIL_DEFAULT_MODE": "lite"
+  },
+  "extraKnownMarketplaces": {
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail",
+        "ref": "c01848810e995f356b91dfcf5d1d24fa8c5dda67"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "ponytail@ponytail": true
+  },
   "skillOverrides": {
     "agent-browser": "name-only",
     "animation-vocabulary": "name-only",

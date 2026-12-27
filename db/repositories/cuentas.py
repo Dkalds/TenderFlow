@@ -1173,7 +1173,12 @@ class CuentasRepository:
     # ── Avisos de cuenta (F1.5, por el outbox) ──────────────────────────────
 
     def publicaciones_nuevas(
-        self, *, desde_iso: str, hasta_iso: str, limit: int = 500
+        self,
+        *,
+        desde_iso: str,
+        hasta_iso: str,
+        limit: int = 500,
+        despues: tuple[str, str, int] | None = None,
     ) -> list[PublicacionNuevaRow]:
         """Expedientes vistos por primera vez en ``(desde_iso, hasta_iso]`` de
         órganos que alguna organización tiene en una cuenta.
@@ -1191,10 +1196,20 @@ class CuentasRepository:
         confirmados): un aviso que la ficha no enseña manda al comercial a
         buscar algo que no está, y el censo catalán de ``pscp_observed`` son
         expedientes de cualquier materia.
+
+        ``despues`` es ``(primera_extraccion, id_externo, organization_id)`` de
+        la última fila de la página anterior. Va la clave entera del orden: las
+        filas de un chunk de la ingesta comparten ``primera_extraccion``, y con
+        la fecha sola un corte en medio del empate perdería el resto.
         """
 
         primera = instante_sql("licitaciones", "primera_extraccion", "l")
         param = param_instante_sql()
+        pagina = (
+            f"  AND ({primera}, l.id_externo, co.organization_id) > ({param}, %s, %s) "
+            if despues
+            else ""
+        )
         with connect_read() as conn:
             cur = conn.execute(
                 "SELECT co.organization_id, co.cuenta_id, co.organo_nombre, "
@@ -1205,15 +1220,20 @@ class CuentasRepository:
                 f"JOIN cuenta_organos co ON co.organo_norm = {organo_normalizado_sql('l')} "
                 "JOIN cuentas_objetivo c ON c.id = co.cuenta_id "
                 f"WHERE {primera} > {param} AND {primera} <= {param} "
-                f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} "
+                f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} {pagina}"
                 f"ORDER BY {primera}, l.id_externo, co.organization_id "
                 "LIMIT %s",
-                (desde_iso, hasta_iso, limit),
+                (desde_iso, hasta_iso, *(despues or ()), limit),
             )
             return typed_rows(PublicacionNuevaRow, rows_to_dicts(cur))
 
     def vencimientos_entrando(
-        self, *, dias_desde: int, dias_hasta: int, limit: int = 500
+        self,
+        *,
+        dias_desde: int,
+        dias_hasta: int,
+        limit: int = 500,
+        despues: tuple[int, str] | None = None,
     ) -> list[VencimientoEntrandoRow]:
         """Contratos adjudicados de órganos de alguna cuenta cuya fecha de fin
         efectiva cae entre hoy + ``dias_desde`` y hoy + ``dias_hasta``.
@@ -1229,9 +1249,13 @@ class CuentasRepository:
         más duración), la misma que usan Renovaciones y la ficha de la cuenta.
         El universo también es el de la ficha, por lo mismo que en
         :meth:`publicaciones_nuevas`.
+
+        ``despues`` es ``(organization_id, id_externo)`` de la última fila de la
+        página anterior.
         """
 
         fecha_fin = fecha_fin_sql()
+        pagina = "  AND (co.organization_id, l.id_externo) > (%s, %s) " if despues else ""
         with connect_read() as conn:
             cur = conn.execute(
                 "SELECT DISTINCT ON (co.organization_id, l.id_externo) "
@@ -1246,9 +1270,10 @@ class CuentasRepository:
                 "      to_char(CURRENT_DATE + %s * INTERVAL '1 day', 'YYYY-MM-DD') "
                 "  AND to_char(CURRENT_DATE + %s * INTERVAL '1 day', 'YYYY-MM-DD') "
                 f"  AND {_UNIVERSO} AND {exclude_duplicados_sql()} AND {exclude_ted_pendiente_sql()} "
+                f"{pagina}"
                 "ORDER BY co.organization_id, l.id_externo "
                 "LIMIT %s",
-                (dias_desde, dias_hasta, limit),
+                (dias_desde, dias_hasta, *(despues or ()), limit),
             )
             return typed_rows(VencimientoEntrandoRow, rows_to_dicts(cur))
 

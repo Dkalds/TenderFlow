@@ -19,6 +19,7 @@
 import * as React from "react";
 import { ETIQUETA_CAMPO } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputImporte } from "@/components/ui/input-importe";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { useDebounce } from "@/hooks/use-debounce";
 import type { MetaFilters } from "@/lib/api-types";
@@ -90,17 +91,15 @@ export function FiltrosListadoEditor({
 
 /** Importe máximo con el mismo debounce que el mínimo: sin él cada tecla es un refetch. */
 function ImporteMaximo({ filters }: { filters: FiltersState }) {
-  const [valor, setValor] = React.useState<number | "">(filters.importeMax ?? "");
+  const [valor, setValor] = React.useState(filters.importeMax);
   const debounced = useDebounce(valor, 400);
   const [externoPrevio, setExternoPrevio] = React.useState(filters.importeMax);
   if (filters.importeMax !== externoPrevio) {
     setExternoPrevio(filters.importeMax);
-    const actual = valor === "" ? null : Number(valor);
-    if (actual !== filters.importeMax) setValor(filters.importeMax ?? "");
+    setValor(filters.importeMax);
   }
   React.useEffect(() => {
-    const next = debounced === "" ? null : Number(debounced);
-    if (next !== filters.importeMax) filters.setImporteMax(next);
+    if (debounced !== filters.importeMax) filters.setImporteMax(debounced);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo reacciona al valor debounced
   }, [debounced]);
 
@@ -109,14 +108,12 @@ function ImporteMaximo({ filters }: { filters: FiltersState }) {
       <label htmlFor="scope-importe-max" className={LABEL}>
         Importe máximo
       </label>
-      <Input
+      <InputImporte
         id="scope-importe-max"
-        type="number"
-        min={0}
         className="bg-background h-8 w-full text-tf-meta"
         placeholder="Sin máximo"
-        value={valor}
-        onChange={(event) => setValor(event.target.value ? Number(event.target.value) : "")}
+        valor={valor}
+        onCambiar={setValor}
       />
     </div>
   );

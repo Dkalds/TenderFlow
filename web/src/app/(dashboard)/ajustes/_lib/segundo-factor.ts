@@ -44,7 +44,7 @@ export function codigoDeRecuperacionValido(codigo: string): boolean {
  */
 export function mensajeDelSegundoFactor(error: unknown): string {
   if (error instanceof ApiError && error.status === 400) {
-    return "El código no es válido. Comprueba que la hora del móvil está en automático y prueba con el siguiente.";
+    return "El código no es válido o ya se usó. Prueba con el siguiente; si tampoco vale, comprueba que la hora del móvil está en automático.";
   }
   if (error instanceof ApiError && error.status === 429) {
     return "Demasiados códigos fallidos seguidos. Espera unos minutos antes de volver a probar.";

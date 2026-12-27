@@ -7,18 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useUpdateOrganizationSettings } from "@/hooks/use-organization-settings";
-import { numeroDeTexto } from "@/lib/forms/valores";
+import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
 import { toast } from "@/lib/toast";
 import { formatCurrency } from "@/lib/utils";
 
 /** El tope del DTO (`le=1e12`). */
 const MAXIMO = 1e12;
-
-/** «1.500.000» se escribe así en español: son miles, no decimales. */
-export function importeDeObjetivo(texto: string): number | null {
-  const limpio = texto.trim().replace(/€$/, "").trim();
-  return numeroDeTexto(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(limpio) ? limpio.replaceAll(".", "") : limpio);
-}
 
 export function FormularioObjetivo({
   organizationId,
@@ -32,12 +26,12 @@ export function FormularioObjetivo({
   onCerrar: () => void;
 }) {
   const id = React.useId();
-  const [texto, setTexto] = React.useState(actual != null ? String(actual).replace(".", ",") : "");
+  const [texto, setTexto] = React.useState(textoDeImporte(actual));
   const guardar = useUpdateOrganizationSettings(organizationId);
   // Lo ha abierto un botón: el foco sigue a donde se escribe.
   const campo = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => campo.current?.focus(), []);
-  const importe = importeDeObjetivo(texto);
+  const importe = importeDeTexto(texto);
   const vacio = texto.trim() === "";
   const valido = importe != null && importe > 0 && importe <= MAXIMO;
 

@@ -13,7 +13,6 @@ Hardening (B11):
     - Valida ``model`` contra ``AVAILABLE_MODELS`` — lanza ``ValueError`` si desconocido.
     - Valida longitud de ``question`` (3-2000 chars), cantidad de docs (<=50)
       y el historial de conversación (<=20 mensajes de <=4000 chars).
-    - ``_get_key`` loguea warning si el secreto no puede leerse, en vez de silenciar.
     - Prometheus histogram ``llm_request_duration_seconds`` para latencia end-to-end.
 """
 
@@ -37,8 +36,8 @@ if TYPE_CHECKING:
 log = get_logger(__name__)
 
 #: ``llm_client_errores_total{paso}``: lo que este módulo captura sin propagar
-#: (un candidato de la cadena que falla, el presupuesto que no se alimenta, el
-#: secreto que no se lee). ``LlmClientErroresCapturados`` en alert_rules.yml.
+#: (un candidato de la cadena que falla, el presupuesto que no se alimenta).
+#: ``LlmClientErroresCapturados`` en alert_rules.yml.
 _contar_error = ContadorDeErrores("llm_client", llm_client_errores_total)
 
 #: Lo que lanza ``prometheus_client`` al registrar una métrica: ``ImportError``
@@ -365,20 +364,7 @@ def provider_for(model: str) -> str:
 
 
 def _get_key(env_var: str) -> str:
-    """Lee una clave de config.secrets con fallback a os.environ.
-
-    Loguea warning si la lectura desde secrets falla (en vez de silenciarla),
-    para facilitar diagnóstico de problemas de configuración.
-    """
-    try:
-        from config.secrets import get_secret
-
-        key = get_secret(env_var)
-        if key:
-            return key
-    except Exception as exc:
-        _contar_error("leer_secreto")
-        log.warning("llm_client.secret_read_failed", env_var=env_var, error=str(exc), exc_info=True)
+    """La clave del entorno, o ``""`` si no está."""
     val = os.environ.get(env_var, "")
     if not val:
         log.debug("llm_client.api_key_empty", env_var=env_var)
@@ -436,7 +422,7 @@ def _validate_request(
 
 
 def provider_key_available(provider: str) -> bool:
-    """True si el proveedor tiene API key configurada (secrets o entorno)."""
+    """True si el proveedor tiene API key configurada en el entorno."""
     env_var = _PROVIDER_KEY_ENV.get(provider)
     return bool(env_var and _get_key(env_var))
 

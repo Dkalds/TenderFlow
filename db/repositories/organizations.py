@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import datetime
 from typing import Any, TypeAlias, TypedDict
 
@@ -200,15 +200,23 @@ class OrganizationRepository:
         *,
         invited_by_user_id: int | None = None,
         status: str = "active",
-    ) -> Miembro:
-        """Crea o actualiza una membresía de forma idempotente."""
+    ) -> Miembro | None:
+        """Crea o actualiza una membresía de forma idempotente.
+
+        ``None``, sin escribir nada, si la fila es de un owner activo y esto le
+        quitaría la propiedad: el servicio lo mira antes, pero entre su lectura
+        y esta transacción un traspaso puede haberlo hecho owner.
+        """
         now = now_utc_iso()
         with connect() as conn:
             previo = conn.execute(
-                "SELECT role FROM organization_memberships "
+                "SELECT role, status FROM organization_memberships "
                 "WHERE organization_id = %s AND user_id = %s FOR UPDATE",
                 (organization_id, user_id),
             ).fetchone()
+            owner_activo = ("owner", "active")
+            if previo and tuple(previo) == owner_activo and (role, status) != owner_activo:
+                return None
             conn.execute(
                 "INSERT INTO organization_memberships "
                 "(organization_id, user_id, role, status, invited_by_user_id, "
@@ -565,13 +573,22 @@ class OrganizationRepository:
             return {}
         return parsed if isinstance(parsed, dict) else {}
 
-    def update_settings(self, organization_id: int, patch: dict[str, Any]) -> dict[str, Any]:
+    def update_settings(
+        self,
+        organization_id: int,
+        patch: dict[str, Any],
+        *,
+        validar: Callable[[dict[str, object]], None] | None = None,
+    ) -> dict[str, Any]:
         """Fusiona ``patch`` sobre ``settings_json`` y devuelve el resultado.
 
         Fusión superficial a propósito: cada clave es una configuración entera
         (``tecnologias`` es la lista completa), no un árbol que haya que
         recorrer. Leer y escribir en la misma transacción evita que dos
         administradores pisándose se pierdan mutuamente una clave.
+
+        ``validar`` recibe lo fusionado antes de escribirlo, con la fila
+        bloqueada: si lanza, no se guarda nada.
         """
         with connect() as conn:
             row = conn.execute(
@@ -586,6 +603,8 @@ class OrganizationRepository:
                 except (json.JSONDecodeError, TypeError):
                     current = {}
             merged = {**current, **patch}
+            if validar is not None:
+                validar(merged)
             conn.execute(
                 "UPDATE organizations SET settings_json = %s, updated_at = %s WHERE id = %s",
                 (json.dumps(merged, ensure_ascii=False), now_utc_iso(), organization_id),
@@ -828,25 +847,22 @@ class OrganizationRepository:
         tipeo en el email en una organización cuyo owner no existe — o si quien
         traspasa ya no es el owner.
 
-        Lo segundo se comprueba **dentro** de la transacción, con la fila del
-        origen bloqueada: el servicio ya lo miró antes, pero entre esa lectura y
+        Las dos cosas se comprueban **dentro** de la transacción, con las dos
+        filas bloqueadas: el servicio ya lo miró antes, pero entre esa lectura y
         estos `UPDATE` otro traspaso del mismo owner (dos pestañas, un doble
-        envío) podía pasar, y los dos acababan escribiendo: dos owners.
+        envío) dejaba dos owners, y el destino saliendo a la vez, ninguno. Se
+        bloquean siempre por `user_id` ascendente para que dos traspasos
+        cruzados no se esperen el uno al otro.
         """
         with connect() as c:
-            origen = c.execute(
-                "SELECT role FROM organization_memberships "
-                "WHERE organization_id = %s AND user_id = %s AND status = 'active' FOR UPDATE",
-                (organization_id, de_user_id),
-            ).fetchone()
-            if not origen or str(origen[0]) != "owner":
-                return False
-            destino = c.execute(
-                "SELECT 1 FROM organization_memberships "
-                "WHERE organization_id = %s AND user_id = %s AND status = 'active'",
-                (organization_id, a_user_id),
-            ).fetchone()
-            if not destino:
+            filas = c.execute(
+                "SELECT user_id, role FROM organization_memberships "
+                "WHERE organization_id = %s AND user_id IN (%s, %s) AND status = 'active' "
+                "ORDER BY user_id FOR UPDATE",
+                (organization_id, de_user_id, a_user_id),
+            ).fetchall()
+            roles = {int(fila[0]): str(fila[1]) for fila in filas}
+            if roles.get(de_user_id) != "owner" or a_user_id not in roles:
                 return False
             ahora = now_utc_iso()
             c.execute(
@@ -867,11 +883,16 @@ class OrganizationRepository:
         Un comentario firmado por alguien que ya no está sigue siendo suyo
         (ADR-030 §D: el dato corporativo sobrevive con el autor anonimizado, no
         desaparece con él).
+
+        ``False`` si no hay membresía activa o es la de un owner, que no sale
+        sin traspasar: pudo recibir la propiedad después de que el servicio
+        mirase su rol.
         """
         with connect() as c:
             cur = c.execute(
                 "UPDATE organization_memberships SET status = 'revoked', updated_at = %s "
-                "WHERE organization_id = %s AND user_id = %s AND status = 'active'",
+                "WHERE organization_id = %s AND user_id = %s AND status = 'active' "
+                "AND role <> 'owner'",
                 (now_utc_iso(), organization_id, user_id),
             )
             salio = bool(getattr(cur, "rowcount", 0))

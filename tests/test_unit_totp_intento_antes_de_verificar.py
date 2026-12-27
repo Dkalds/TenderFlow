@@ -40,7 +40,7 @@ class _Espia:
     def clear(self, user_id: int) -> None:
         self.eventos.append(("clear",))
 
-    def verify(self, secret: str, code: str) -> bool:
+    def verify(self, user_id: int, secret: str, code: str) -> bool:
         self.eventos.append(("verify",))
         return False
 
@@ -69,7 +69,7 @@ def _ejecutar(llamada: Llamada, espia: _Espia, confirmado: bool) -> Any:
         patch("db.rate_limits.record_failed_mfa", espia.record),
         patch("db.rate_limits.clear_mfa_attempts", espia.clear),
         patch("db.totp.get_totp_secret", return_value=secreto),
-        patch("db.totp.verify_totp", espia.verify),
+        patch("db.totp.use_totp_code", espia.verify),
         patch("db.totp.use_recovery_code", return_value=False),
     ):
         try:

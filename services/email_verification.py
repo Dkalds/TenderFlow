@@ -5,16 +5,15 @@ modo cerrado responde siempre lo mismo y deja aquí, en segundo plano, todo lo
 que depende de si la cuenta existe: crearla o reemplazarla sin verificar, y
 mandar el correo que toca.
 
-Tres correos:
+Dos correos:
 
 - **Verificar**: a una cuenta nueva o aún sin verificar. Lleva el enlace a
-  ``/verificar-correo#token=…`` (24 h, un uso).
+  ``/verificar-correo#token=…`` (24 h, un uso), donde se elige la contraseña con
+  la que se entra. La del alta no vale: cualquiera puede haberla escrito con el
+  correo de otro.
 - **Ya tienes cuenta**: a una cuenta verificada. No cambia nada; lleva un enlace
   de restablecer contraseña (el de RFC 243, 30 min), que para quien entró solo
   por Google sirve para crear su primera contraseña.
-
-A quien concedió el acceso una regla no le llega el primero sino el de elegir su
-primera contraseña (:func:`process_registration`).
 
 El token va en el fragmento de la URL, como el del reset: el navegador no lo
 manda al servidor ni lo deja en un ``Referer``, y el redactor de
@@ -28,7 +27,6 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
-from db.access_grants import concedido_por_regla
 from db.audit import log_event
 from db.email_verification import register_unverified
 from db.password_reset import create_reset_token_for_user
@@ -43,7 +41,7 @@ from services.email_html import (
     SECUNDARIO,
     abrir_documento,
 )
-from services.password_reset import enviar_enlace_primera_contrasena, token_hash
+from services.password_reset import token_hash
 from shared.audit_events import AUTH_SIGNUP_REQUESTED
 from shared.auth_core import hash_password
 
@@ -56,9 +54,8 @@ __all__ = [
 ]
 
 #: Vida del enlace de verificación. Más que los 30 minutos del reset: quien se
-#: da de alta puede no abrir el correo hasta el día siguiente, y lo peor que
-#: hace un enlace robado aquí es activar una cuenta cuya contraseña eligió el
-#: propio dueño del buzón.
+#: da de alta puede no abrir el correo hasta el día siguiente, y el enlace solo
+#: abre una cuenta que nadie ha usado todavía: sobre una ya verificada no vale.
 VERIFICACION_TTL_HORAS = 24
 _RESET_TTL_MINUTOS = 30
 
@@ -103,11 +100,12 @@ def send_verification_email(email: str, token: str) -> bool:
         return False
     parrafos = [
         "Hola:",
-        "Para terminar de crear tu cuenta de TenderFlow, confirma que esta "
-        "dirección de correo es tuya.",
+        "Para terminar de crear tu cuenta de TenderFlow, abre el enlace y elige la "
+        "contraseña con la que vas a entrar. Puede ser la misma que escribiste al "
+        "darte de alta.",
         f"El enlace caduca en {VERIFICACION_TTL_HORAS} horas y sólo puede usarse una vez.",
     ]
-    pie = "Si no has creado una cuenta, ignora este correo: sin confirmarla no se activa."
+    pie = "Si no has creado una cuenta, ignora este correo: sin abrir el enlace no se activa."
     texto = "\n\n".join([*parrafos, enlace, pie, "— TenderFlow"])
     enviado = enviar_email_transaccional(
         to_addr=email,
@@ -170,20 +168,13 @@ def process_registration(email: str, password: str, display_name: str | None) ->
     cuesta lo mismo en todas las ramas, pero hacerlo en línea alargaría la
     respuesta sin necesidad.
 
-    **Si el acceso lo concedió una regla, la contraseña de este formulario no
-    vale** (RFC 2026-12-26): el correo lleva el enlace para elegirla. Nadie ha
-    mirado quién lo pidió, y cualquiera puede haber mandado la solicitud y esta
-    alta con la dirección de otro; con el enlace de activación, al pulsarlo el
-    titular activaría una cuenta cuya contraseña conoce un tercero.
-
     **Nunca lanza.** La respuesta ya salió y no hay a quién devolver el error.
     """
     try:
-        por_regla = concedido_por_regla(email)
         raw, digest, expires_at = issue_verification_token()
         estado, user_id = register_unverified(
             email=email,
-            password_hash=None if por_regla else hash_password(password),
+            password_hash=hash_password(password),
             display_name=display_name,
             token_hash=digest,
             expires_at=expires_at,
@@ -196,10 +187,7 @@ def process_registration(email: str, password: str, display_name: str | None) ->
         )
         log.info("register_closed_processed", estado=estado, user_id=user_id)
         if estado in ("created", "replaced"):
-            if por_regla and user_id is not None:
-                enviar_enlace_primera_contrasena(user_id, email, desde_el_alta=True)
-            else:
-                send_verification_email(email, raw)
+            send_verification_email(email, raw)
         elif estado == "verified" and user_id is not None:
             reset_raw = secrets.token_urlsafe(32)
             reset_expires = (datetime.now(UTC) + timedelta(minutes=_RESET_TTL_MINUTOS)).isoformat()

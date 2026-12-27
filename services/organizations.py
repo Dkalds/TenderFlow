@@ -198,6 +198,9 @@ def list_members(user_id: int, organization_id: int) -> list[OrganizationMembers
     ]
 
 
+_OWNER_INTOCABLE = "El owner no puede degradarse ni revocarse desde este flujo."
+
+
 def _guard_owner_row(organization_id: int, target_user_id: int) -> None:
     """Impide degradar o revocar una fila owner desde este flujo.
 
@@ -206,9 +209,7 @@ def _guard_owner_row(organization_id: int, target_user_id: int) -> None:
     """
     existing = _repo.get_active_membership(organization_id, target_user_id)
     if existing is not None and str(existing["role"]) == "owner":
-        raise OrganizationPermissionError(
-            "El owner no puede degradarse ni revocarse desde este flujo."
-        )
+        raise OrganizationPermissionError(_OWNER_INTOCABLE)
 
 
 def upsert_membership(
@@ -248,6 +249,8 @@ def upsert_membership(
         invited_by_user_id=user_id,
         status=body.status,
     )
+    if row is None:
+        raise OrganizationPermissionError(_OWNER_INTOCABLE)
     return OrganizationMembershipOut.model_validate(row)
 
 
@@ -324,6 +327,8 @@ def add_member_by_email(
         invited_by_user_id=user_id,
         status="active",
     )
+    if row is None:
+        raise OrganizationPermissionError(_OWNER_INTOCABLE)
     return OrganizationMembershipOut.model_validate(row)
 
 
@@ -686,10 +691,26 @@ def _alerta_por_defecto(organization_id: int, user_id: int, ajustes: Organizatio
         log.warning("alerta_por_defecto_fallida", organization_id=organization_id, exc_info=True)
 
 
+def _exigir_rango_coherente(ajustes: dict[str, object]) -> None:
+    """El rango de importe, ya fusionado: ``ValueError`` si está al revés.
+
+    El DTO solo compara los dos extremos cuando vienen juntos. Uno suelto que se
+    cruzara con el guardado dejaría una configuración que no valida, y
+    :func:`ajustes_guardados` la leería entera como vacía.
+    """
+    minimo, maximo = ajustes.get("importe_min"), ajustes.get("importe_max")
+    if isinstance(minimo, int | float) and isinstance(maximo, int | float) and maximo < minimo:
+        raise ValueError("importe_max no puede ser menor que importe_min.")
+
+
 def update_settings(
     user_id: int, organization_id: int, body: OrganizationSettings
 ) -> OrganizationSettingsOut:
     """Escribe la configuración. Sólo owner/admin: es la estrategia del equipo.
+
+    Se guarda solo lo que viene en ``body``: una clave omitida se queda como
+    estaba y para vaciarla se manda vacía. Si no, un administrador con la
+    pantalla abierta desde antes borraba lo que otro acababa de guardar.
 
     Las familias se validan contra el diccionario (``config/keywords.py``): una
     familia que no existe no filtraría nada y dejaría el Radar vacío sin que
@@ -707,15 +728,11 @@ def update_settings(
     desconocidas = sorted(set(body.tecnologias) - disponibles)
     if desconocidas:
         raise ValueError(f"Tecnologías desconocidas: {', '.join(desconocidas)}.")
-    # Se escribe el cuerpo entero, no sólo `tecnologias`: el DTO declara el
-    # ámbito de mercado (F6.1) y las probabilidades por etapa (F4.1), y
-    # guardar una sola clave devolvía 200 habiendo tirado el resto en
-    # silencio —el administrador veía su configuración aceptada y el Radar
-    # seguía sin acotar—.
-    # `datos_licitador` es la excepción: quien no la manda no la conoce, y
-    # vaciarla borraría los datos de quien firma sin que nadie lo pidiera.
-    ausentes = {"datos_licitador"} - body.model_fields_set
-    merged = _repo.update_settings(organization_id, body.model_dump(mode="json", exclude=ausentes))
+    merged = _repo.update_settings(
+        organization_id,
+        body.model_dump(mode="json", exclude_unset=True),
+        validar=_exigir_rango_coherente,
+    )
     guardados = ajustes_guardados(merged, organization_id)
     _alerta_por_defecto(organization_id, user_id, guardados)
     return OrganizationSettingsOut(
@@ -803,6 +820,12 @@ def transferir_propiedad(
     )
 
 
+_OWNER_NO_SALE = (
+    "Eres el propietario: traspasa la propiedad a otro miembro antes de "
+    "salir, o borra la organización."
+)
+
+
 def salir_de_organizacion(*, organization_id: int, user_id: int) -> None:
     """Salida voluntaria de un miembro (C2.2).
 
@@ -819,15 +842,17 @@ def salir_de_organizacion(*, organization_id: int, user_id: int) -> None:
         raise OrganizationMemberNotFoundError("No eres miembro de esta organización.")
 
     if str(membresia["role"]) == "owner":
-        raise OrganizationLifecycleError(
-            "Eres el propietario: traspasa la propiedad a otro miembro antes de "
-            "salir, o borra la organización."
-        )
+        raise OrganizationLifecycleError(_OWNER_NO_SALE)
 
     if _repo.es_personal(organization_id):
         raise OrganizationLifecycleError("No puedes salir de tu organización personal.")
 
-    _repo.salir(organization_id, user_id)
+    if not _repo.salir(organization_id, user_id):
+        # Cambió desde la lectura de arriba: o le acaban de traspasar la
+        # propiedad (sigue dentro) o ya estaba fuera (otra pestaña).
+        if _repo.get_active_membership(organization_id, user_id) is not None:
+            raise OrganizationLifecycleError(_OWNER_NO_SALE)
+        raise OrganizationMemberNotFoundError("No eres miembro de esta organización.")
     log.info("organization_member_left", organization_id=organization_id, user_id=user_id)
 
 

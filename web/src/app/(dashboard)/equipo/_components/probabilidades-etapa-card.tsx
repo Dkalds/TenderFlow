@@ -48,12 +48,22 @@ function valoresDeAjustes(ajustes: OrganizationSettingsOut, etapas: readonly str
   };
 }
 
-/** Del formulario al contrato: sólo las etapas con valor propio. */
-function probabilidadesDeValores(valores: ValoresProbabilidades): Record<string, number> {
-  const salida: Record<string, number> = {};
+/**
+ * Las probabilidades guardadas con las etapas tocadas encima; vaciar una la
+ * quita. Las demás se dejan: otro administrador puede haberlas cambiado con
+ * este formulario abierto.
+ */
+function conEtapasTocadas(
+  guardadas: Record<string, number> | undefined,
+  valores: ValoresProbabilidades,
+  tocadas: Partial<Record<string, boolean>>,
+): Record<string, number> {
+  const salida = { ...guardadas };
   for (const [etapa, texto] of Object.entries(valores.probabilidades_etapa)) {
+    if (!tocadas[etapa]) continue;
     const numero = numeroDeTexto(texto);
     if (numero != null) salida[etapa] = numero;
+    else delete salida[etapa];
   }
   return salida;
 }
@@ -112,10 +122,13 @@ function FormularioProbabilidades({
     defaultValues: valoresDeAjustes(ajustes, etapas),
   });
   const errores = formulario.formState.errors.probabilidades_etapa;
+  const tocadas = formulario.formState.dirtyFields.probabilidades_etapa ?? {};
 
   const onSubmit = formulario.handleSubmit(async (valores) => {
     try {
-      await guardar.mutateAsync({ probabilidades_etapa: probabilidadesDeValores(valores) });
+      await guardar.mutateAsync((guardados) => ({
+        probabilidades_etapa: conEtapasTocadas(guardados.probabilidades_etapa, valores, tocadas),
+      }));
       toast.success("Probabilidades guardadas. El valor ponderado ya las usa.");
     } catch {
       // El aviso lo da el global de mutaciones, con el meta.errorTitle del hook (D6).

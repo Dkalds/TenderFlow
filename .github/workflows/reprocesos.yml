@@ -55,7 +55,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml rekey-placsp.yml; do
+          for wf in scrape-daily.yml scrape-bulk.yml operaciones-datos.yml; do
             n=$(gh api "repos/$REPO/actions/workflows/$wf/runs?per_page=20" \
               --jq '[.workflow_runs[] | select(.status != "completed")] | length')
             if [ "$n" != "0" ]; then

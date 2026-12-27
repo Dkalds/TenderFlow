@@ -21,7 +21,7 @@
  *
  * Para explorar a mano, sin tocar el código:
  *
- *   FC_SEED=azar FC_NUM_RUNS=20000 npm run test -- --expect-min=1 src/lib/__tests__/slug.property.test.ts
+ *   FC_SEED=azar FC_NUM_RUNS=20000 npm run test -- src/lib/__tests__/slug.property.test.ts
  *
  * Cuando una propiedad falla, fast-check imprime la semilla, el `path` y el
  * contraejemplo ya reducido al mínimo. Si lo que destapa es un fallo del

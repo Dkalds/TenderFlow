@@ -111,7 +111,7 @@ def test_dispatch_pending_caduca_antes_de_repartir(monkeypatch: pytest.MonkeyPat
         orden.append("caducar")
         return 7
 
-    def _pendientes(_limit: int) -> list[dict[str, Any]]:
+    def _pendientes(_limit: int, *, tras_id: int) -> list[dict[str, Any]]:
         orden.append("pendientes")
         return []
 

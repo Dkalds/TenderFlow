@@ -239,3 +239,44 @@ def test_el_comentario_avisa_a_los_destinatarios_menos_al_autor(tmp_db, correos)
     event_dispatch.dispatch_pending()
 
     assert [c["to"] for c in correos] == ["s4-otro@example.test"]
+
+
+def test_un_correo_que_falla_no_repite_los_que_ya_salieron(tmp_db, monkeypatch):
+    """Antes, el fallo del segundo liberaba el canal: el primero lo recibía otra
+    vez en cada pasada y el tercero nunca."""
+    from db.events import count_pending_events
+    from scheduler.jobs import event_dispatch
+
+    autor, org_id, _ = _usuario("s4-autor-f@example.test")
+    ids = []
+    for nombre in ("uno", "dos", "tres"):
+        uid, _, clave = _usuario(f"{nombre}@fallo.test")
+        _preferencia(clave, "pursuit.commented", "immediate")
+        ids.append(uid)
+    append_domain_event(
+        "pursuit.commented",
+        1,
+        "pursuit",
+        {
+            "pursuit_id": 1,
+            "licitacion_id": "S4-FALLO",
+            "actor_user_id": autor,
+            "destinatarios": ids,
+        },
+        organization_id=org_id,
+        actor_id=autor,
+    )
+    intentos: list[str] = []
+
+    def _enviar(*, to_addr: str, **_kw: object) -> bool:
+        intentos.append(to_addr)
+        return not (to_addr == "dos@fallo.test" and intentos.count(to_addr) < 3)
+
+    monkeypatch.setattr("observability.alerts.enviar_email_transaccional", _enviar)
+
+    assert event_dispatch.dispatch_pending().fallidos == 1
+    assert intentos == ["uno@fallo.test", "dos@fallo.test", "tres@fallo.test"]
+    assert event_dispatch.dispatch_pending().fallidos == 1
+    assert event_dispatch.dispatch_pending().procesados == 1
+    assert intentos[3:] == ["dos@fallo.test", "dos@fallo.test"]
+    assert count_pending_events() == 0

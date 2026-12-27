@@ -96,6 +96,10 @@ async def put_organization_settings(
     body: OrganizationSettings,
     ctx: Principal = Depends(require_any_auth),
 ) -> OrganizationSettingsOut:
+    """Cambia solo las claves que vienen en el cuerpo; las demás se quedan como están.
+
+    Para vaciar una se manda vacía (`[]`, `{}` o `null`).
+    """
     if ctx["auth_method"] != "session":
         # Una clave lo lee vacío: si devuelve lo que leyó, no puede borrarlo.
         body = OrganizationSettings.model_validate(

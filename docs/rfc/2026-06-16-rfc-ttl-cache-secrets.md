@@ -4,8 +4,11 @@ title: TTL en el cache de secrets — rotación de vault sin reiniciar el proces
 issue: 84 (Tier 3 · ítem 10)
 author: agent:architect
 date: 2026-06-16
-status: implemented
+status: obsolete
 ---
+
+> Obsoleto desde el 2026-12-27: `config/secrets.py` y su caché se retiraron
+> (ver [RFC-059](059-secrets-none-cache-retry.md)).
 
 ## Contexto
 

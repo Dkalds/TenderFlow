@@ -6,7 +6,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, EmailStr, Field
 
-from api.concurrency import run_db
+from api.concurrency import run_db, run_kdf
 from api.routes.auth.comun import (
     _REGISTER_BUCKET,
     _REGISTER_RESPONSE,
@@ -43,9 +43,10 @@ class RegisterRequest(BaseModel):
 
 
 class EmailVerificationConfirm(BaseModel):
-    """Token del enlace de activación que llega al correo tras el alta."""
+    """Token del enlace de activación y la contraseña con la que se va a entrar."""
 
     token: str = Field(min_length=32, max_length=200)
+    password: str = Field(max_length=512)
 
 
 def _registro_abierto() -> bool:
@@ -87,7 +88,9 @@ async def register(
     —lista estática o ``access_grants``, la misma regla que el login OAuth—.
     Responde 202 sin crear sesión, exista o no la cuenta, y el enlace de
     activación llega al correo (RFC 2026-10-21-alta-con-contrasena-tras-concesion).
-    Un correo sin concesión recibe 403 ``access_not_granted``.
+    La contraseña de esta petición no abre la cuenta: la que vale se elige al
+    canjear ese enlace en ``POST /auth/verify-email``. Un correo sin concesión
+    recibe 403 ``access_not_granted``.
 
     **Modo abierto** (``ENV=dev`` o ``ALLOW_SELF_REGISTRATION``): crea la cuenta
     verificada, abre sesión y responde 201 con el usuario, como siempre.
@@ -179,10 +182,18 @@ async def verify_email(
 ) -> UserInfo:
     """Activa la cuenta del alta cerrada con el enlace del correo y abre sesión.
 
+    ``password`` es la contraseña con la que se va a entrar, y sustituye a la
+    del alta: aquella pudo escribirla un tercero con el correo de otro. Pasa la
+    misma política; si no la cumple, 422 con el motivo y el enlace sigue valiendo.
+
     Comprueba otra vez la concesión: si se revocó entre el alta y el clic,
     responde 403 ``access_not_granted`` sin gastar el enlace ni abrir sesión.
-    Token inválido, caducado o ya usado → 400 genérico.
+    Token inválido, caducado, ya usado o de una cuenta ya activa → 400 genérico.
     """
+    # Antes de la cuota: corregir una contraseña floja no debe gastar intentos.
+    check = check_account_password(body.password)
+    if not check.is_strong:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=check.summary)
     if not await _password_reset_rate_allowed(request, bucket=_VERIFY_BUCKET):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -201,7 +212,7 @@ async def verify_email(
             raise HTTPException(status_code=400, detail="El enlace no es válido o ha caducado.")
         if not acceso_oauth_permitido(email):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCESS_NOT_GRANTED)
-        user_id = consume_verification_token(digest)
+        user_id = consume_verification_token(digest, hash_password(body.password))
         if user_id is None:
             raise HTTPException(status_code=400, detail="El enlace no es válido o ha caducado.")
         # Es aquí, y no en el alta, donde se demuestra el buzón: las
@@ -222,6 +233,6 @@ async def verify_email(
             is_admin=is_admin(user_id),
         )
 
-    info = await run_db(_verify)
+    info = await run_kdf(_verify)
     log.info("email_verified", user_id=info.user_id)
     return info

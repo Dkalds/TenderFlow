@@ -14,10 +14,6 @@ Mide en la base lo que la reingesta de los ZIP mensuales debe corregir
   0 en ``adjudicaciones`` y garantías, y ``fecha_publicacion`` con hora.
   Puerta: 0 en las filas del feed (las de ``placsp_watched_company_awards`` se
   enseñan aparte: esta reingesta no las alcanza).
-- **Colisiones de expediente** (RFC de identidad): pisadas en
-  ``licitaciones_history``, filas sin ``organo_ref_fuente`` y expedientes que
-  ya conviven con la clave nueva. Informativas aquí: sus puertas son las del
-  RFC y las mide también ``scripts/inventario_pisadas_placsp.py``.
 
 Uso::
 
@@ -28,11 +24,10 @@ Uso::
 
 ``--desde`` filtra por ``fecha_extraccion``: lo que la reingesta no reescribió
 (filas que el filtro TI ya no admite, meses fuera del rango) queda fuera, que
-es lo que separa «no se corrigió» de «no se reingirió». ``--sin-historial``
-omite la consulta de pisadas, la única que recorre ``licitaciones_history``.
+es lo que separa «no se corrigió» de «no se reingirió».
 
 Solo lee (``connect_read``). Necesita ``DATABASE_URL``. El SQL vive en
-``db/repositories/verificacion_reingesta.py`` y ``db/repositories/identidad.py``.
+``db/repositories/verificacion_reingesta.py``.
 """
 
 from __future__ import annotations
@@ -121,62 +116,23 @@ def evaluar_puertas(cifras: dict[str, Any]) -> list[Puerta]:
                 None,
             )
         )
-    col = cifras.get("colisiones")
-    if col is not None:
-        puertas.append(
-            Puerta(
-                "pisadas en licitaciones_history (cota inferior)",
-                f"{col['pares_seguros']} pares seguros, {col['pares_dudosos']} dudosos, "
-                f"{col['ids_afectados']} ids",
-                "las recupera la fase 4 del RFC; comparar antes/después",
-                None,
-            )
-        )
-    puertas.append(
-        Puerta(
-            "filas PLACSP sin organo_ref_fuente",
-            str(sum(cifras["sin_organo_ref"].values())),
-            "0 antes de la re-key (puerta 1 del RFC)",
-            None,
-        )
-    )
-    puertas.append(
-        Puerta(
-            "expedientes que conviven con la clave nueva",
-            str(cifras["conviven"]),
-            "> 0 tras la fase B (consulta 9 del RFC)",
-            None,
-        )
-    )
     return puertas
 
 
-def medir(*, desde: str | None, con_historial: bool) -> dict[str, Any]:
+def medir(*, desde: str | None) -> dict[str, Any]:
     """Todas las cifras, en un dict serializable."""
-    from db.repositories.identidad import (
-        contar_expedientes_que_conviven,
-        contar_placsp_sin_organo_ref,
-        inventario_pisadas_placsp,
-        resumen_pisadas_placsp,
-    )
     from db.repositories.verificacion_reingesta import (
         ceros_en_hijas,
         licitaciones_placsp,
         solvencia_economica,
     )
 
-    cifras: dict[str, Any] = {
+    return {
         "desde": desde,
         "licitaciones": dict(licitaciones_placsp(desde=desde)),
         "solvencia_economica": dict(solvencia_economica(desde=desde)),
         "ceros": [dict(g) for g in ceros_en_hijas(desde=desde)],
-        "sin_organo_ref": contar_placsp_sin_organo_ref(),
-        "conviven": contar_expedientes_que_conviven(),
-        "colisiones": None,
     }
-    if con_historial:
-        cifras["colisiones"] = resumen_pisadas_placsp(inventario_pisadas_placsp())._asdict()
-    return cifras
 
 
 def _imprimir(puertas: list[Puerta], desde: str | None) -> None:
@@ -194,14 +150,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--json", action="store_true", help="Cifras y puertas en JSON")
     parser.add_argument(
-        "--sin-historial", action="store_true", help="No recorre licitaciones_history"
-    )
-    parser.add_argument(
         "--estricto", action="store_true", help="Exit 1 si alguna puerta decisoria falla"
     )
     args = parser.parse_args(argv)
 
-    cifras = medir(desde=args.desde, con_historial=not args.sin_historial)
+    cifras = medir(desde=args.desde)
     puertas = evaluar_puertas(cifras)
     if args.json:
         salida = {"cifras": cifras, "puertas": [asdict(p) for p in puertas]}

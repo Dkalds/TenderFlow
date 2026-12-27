@@ -1,10 +1,11 @@
 """Job de alertas para las reglas de watchlist por criterio (mi-watchlist).
 
 Para cada regla **activa** que este "due" segun su frecuencia
-(``immediate``/``daily``/``weekly``), busca licitaciones nuevas (con
-``fecha_publicacion`` posterior a ``last_notified_at``, menos la gracia) que
-coincidan con sus criterios y escribe **un** ``watchlist_rule.matched`` en el
-outbox (``domain_events``, ADR-027). Lo reparte
+(``immediate``/``daily``/``weekly``), busca licitaciones nuevas (las que
+entraron en la base desde ``last_notified_at``, menos la gracia, y siguen en
+plazo o son recientes) que coincidan con sus criterios y escribe un
+``watchlist_rule.matched`` en el outbox (``domain_events``, ADR-027) por cada
+:data:`_TAMANO_PAGINA` coincidencias: casi siempre, uno. Lo reparte
 ``scheduler/jobs/event_dispatch.py``, que en el cierre corre después de este
 paso y antes de ``digests``:
 
@@ -30,6 +31,7 @@ from typing import Any
 from db.events import agregados_pendientes, append_domain_event
 from db.repositories.watchlist_rules import filas_de_reglas_a_evaluar, marcar_regla_notificada
 from observability import get_logger
+from scheduler.frecuencia_avisos import toca_avisar
 from services.watchlist_rules import WatchlistRule, matches_since
 from shared.dates import instante_utc
 from shared.types import JsonDict
@@ -38,53 +40,32 @@ log = get_logger(__name__)
 
 # Ventana inicial cuando la regla nunca notifico.
 _LOOKBACK_DAYS = 30
-# Intervalo minimo entre alertas segun frecuencia (``immediate`` no espera).
-_FREQ_INTERVAL = {"daily": timedelta(days=1), "weekly": timedelta(days=7)}
 
 #: Días que la ventana de búsqueda retrocede sobre la última notificación.
 #:
-#: Dos, y no cero, porque ``fecha_publicacion`` es un día y la ventana avanza a
-#: una hora: sin solape, lo ingerido después de la evaluación del día se perdía
-#: para siempre. Y dos, y no diez, porque el solape solo es gratis mientras el
-#: anti-join contra ``user_notifications`` pueda descartarlo con el índice
-#: único; una ventana muy larga acabaría pagando el escaneo sin cubrir ningún
-#: caso nuevo — la ingesta tardía real es de horas, no de días.
+#: La ventana va por cuándo entró el expediente en la base, así que lo publicado
+#: hace semanas que llega hoy entra sin necesidad de gracia. Los dos días cubren
+#: lo que cambia **después** de entrar: el alta que se confirma mientras el job
+#: ya corre, y la que se clasifica o se corrige en una pasada posterior y hasta
+#: entonces no casaba con la regla. Volver a mirarlos es gratis: el anti-join
+#: contra ``user_notifications`` descarta lo ya avisado.
 _VENTANA_GRACIA_DIAS = 2
+
+#: Coincidencias por evento. No es un tope: una regla con más emite varios.
+#: Acota el cuerpo del webhook y las filas de campana de cada reparto.
+_TAMANO_PAGINA = 500
 
 #: El evento de una regla con matches nuevos, con la regla como agregado.
 _EVENTO = "watchlist_rule.matched"
 _AGREGADO = "watchlist_rule"
 
 
-def _is_due(row: dict[str, Any], now: datetime) -> bool:
-    """La regla debe evaluarse ya, segun su frecuencia y ultima notificacion?"""
-    last = row.get("last_notified_at")
-    if not last:
-        return True
-    freq = row.get("frequency") or "daily"
-    if freq == "immediate":
-        return True
-    interval = _FREQ_INTERVAL.get(freq, _FREQ_INTERVAL["daily"])
-    last_dt = instante_utc(last)
-    if last_dt is None:
-        return True
-    return (now - last_dt) >= interval
-
-
 def _since_date(row: dict[str, Any], default_since: str) -> str:
     """Fecha desde la que buscar matches: la última notificación menos la gracia.
 
-    El corte no puede ser la fecha exacta de la última notificación. ``since``
-    se compara contra ``fecha_publicacion``, que tiene granularidad de día,
-    mientras que la ventana avanza a la hora en que corre el job: un expediente
-    publicado el día D pero ingerido después de la evaluación de ese día caía
-    fuera de la ventana siguiente y no volvía a entrar nunca.
-
     Restar :data:`_VENTANA_GRACIA_DIAS` hace que la ventana **se solape a
-    propósito**. Volver a mirar dos días no cuesta nada —el anti-join de
-    ``matches_since`` descarta lo ya notificado antes de gastar el ``LIMIT``— y
-    a cambio cubre tanto la ingesta tardía del mismo día como la de la víspera,
-    que es la que producen los conectores que corren después del carril diario.
+    propósito**: el anti-join de ``matches_since`` descarta lo ya notificado
+    antes de gastar el ``LIMIT``.
     """
     last = row.get("last_notified_at")
     if not last:
@@ -122,8 +103,8 @@ def _row_to_rule(row: dict[str, Any]) -> WatchlistRule:
     )
 
 
-def check_rules_and_notify(*, limit_per_rule: int = 50) -> int:
-    """Evalua las reglas activas "due" y escribe un evento por regla con matches nuevos.
+def check_rules_and_notify(*, tamano_pagina: int = _TAMANO_PAGINA) -> int:
+    """Evalua las reglas activas "due" y escribe los eventos de las que tienen matches nuevos.
 
     Returns:
         Numero de reglas que emitieron su ``watchlist_rule.matched``.
@@ -141,7 +122,7 @@ def check_rules_and_notify(*, limit_per_rule: int = 50) -> int:
     alerted = 0
     for row in rules:
         try:
-            alerted += _evaluar_regla(row, now, now_ts, default_since, limit_per_rule, en_cola)
+            alerted += _evaluar_regla(row, now, now_ts, default_since, tamano_pagina, en_cola)
         except Exception:
             # Una regla que falla no puede bloquear a las demás. Su ventana no
             # avanzó (ver `_evaluar_regla`), así que la siguiente pasada la
@@ -156,14 +137,18 @@ def _evaluar_regla(
     now: datetime,
     now_ts: str,
     default_since: str,
-    limit_per_rule: int,
+    tamano_pagina: int,
     en_cola: set[str],
 ) -> bool:
-    """Evalúa una regla; ``True`` si emitió su evento.
+    """Evalúa una regla; ``True`` si emitió algún evento.
 
-    La ventana (``last_notified_at``) avanza **después** de escribir el evento:
-    si la escritura falla, la regla sigue pendiente y la pasada siguiente busca
-    lo mismo.
+    Recorre **todas** las páginas antes de mover la ventana: con un tope por
+    evaluación, las coincidencias que no cabían se perdían en cuanto salían de
+    los días de gracia.
+
+    La ventana (``last_notified_at``) avanza **después** de escribir los
+    eventos: si una escritura falla, la regla sigue pendiente y la pasada
+    siguiente busca lo que falte.
 
     Una regla con su aviso anterior aún en cola (``en_cola``) no se evalúa: el
     anti-join de ``matches_since`` mira la campana, que escribe el despachador,
@@ -173,7 +158,7 @@ def _evaluar_regla(
     caído o con la cola por encima del lote. Tampoco avanza su ventana: lo que
     se publique mientras tanto entra en la evaluación siguiente.
     """
-    if not _is_due(row, now):
+    if not toca_avisar(row.get("last_notified_at"), row.get("frequency"), now):
         return False
     rule_id = int(row["id"])
     if str(rule_id) in en_cola:
@@ -188,27 +173,37 @@ def _evaluar_regla(
         return False
     rule = _row_to_rule(row)
     user_id = int(raw_user_id)
-    new_matches = matches_since(
-        rule,
-        _since_date(row, default_since),
-        limit=limit_per_rule,
-        user_id=user_id,
-    )
-    if len(new_matches) >= limit_per_rule:
-        # La página se llenó: hay más matches de los que caben en una
-        # evaluación. No se pierden —el anti-join hace que la siguiente
-        # empiece por los que quedaron— pero conviene que se vea, porque
-        # una regla que satura el tope cada día es una regla mal acotada.
-        log.warning("watchlist_rule_matches_truncados", rule_id=rule_id, limit=limit_per_rule)
-    if not new_matches:
-        # Mover la ventana aunque no haya matches, para no re-escanear. Es
-        # seguro justo porque el corte ya no es lo que decide qué es nuevo: la
-        # ventana se solapa y la deduplicación la hace el anti-join.
-        marcar_regla_notificada(rule_id, now_ts)
-        return False
+    since = _since_date(row, default_since)
+    total = 0
+    ultimo: str | None = None
+    while True:
+        pagina = matches_since(rule, since, limit=tamano_pagina, user_id=user_id, despues_de=ultimo)
+        if pagina:
+            ultimo = str(pagina[-1]["id_externo"])
+            total += len(pagina)
+            _emitir(row, rule, pagina)
+        if len(pagina) < tamano_pagina:
+            break
 
-    # Sin correo ni frecuencia: los lee el despachador de la regla. El payload
-    # es también el cuerpo del webhook de la organización.
+    # La ventana se mueve aunque no haya matches, para no re-escanear. Es
+    # seguro justo porque el corte ya no es lo que decide qué es nuevo: la
+    # ventana se solapa y la deduplicación la hace el anti-join.
+    marcar_regla_notificada(rule_id, now_ts)
+    if total:
+        log.info("watchlist_rule_alert", rule_id=rule_id, total=total)
+    return total > 0
+
+
+def _emitir(row: JsonDict, rule: WatchlistRule, pagina: list[JsonDict]) -> None:
+    """Escribe el ``watchlist_rule.matched`` de una página de coincidencias.
+
+    Sin correo ni frecuencia: los lee el despachador de la regla. El payload es
+    también el cuerpo del webhook de la organización.
+    """
+    # Lo más reciente delante, como espera quien lee el webhook: la página viene
+    # por id, que es lo que pide el cursor.
+    recientes = sorted(pagina, key=lambda lic: str(lic.get("fecha_publicacion")), reverse=True)
+    rule_id = int(row["id"])
     append_domain_event(
         _EVENTO,
         rule_id,
@@ -219,12 +214,8 @@ def _evaluar_regla(
             "nombre": rule.nombre,
             "keyword": rule.keyword,
             "cpv": rule.cpv,
-            "total_matches": len(new_matches),
-            "licitaciones": [lic.get("id_externo") for lic in new_matches],
+            "total_matches": len(recientes),
+            "licitaciones": [lic.get("id_externo") for lic in recientes],
         },
         organization_id=rule.organization_id,
     )
-    marcar_regla_notificada(rule_id, now_ts)
-
-    log.info("watchlist_rule_alert", rule_id=rule_id, total=len(new_matches))
-    return True

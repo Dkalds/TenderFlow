@@ -187,7 +187,7 @@ def test_totp_verify_funciona_con_mfa_pendiente(monkeypatch: pytest.MonkeyPatch)
         "db.totp.get_totp_secret",
         lambda user_id: {"secret": "JBSWY3DPEHPK3PXP", "confirmed": True},
     )
-    monkeypatch.setattr("db.totp.verify_totp", lambda secret, code: True)
+    monkeypatch.setattr("db.totp.use_totp_code", lambda user_id, secret, code: True)
     monkeypatch.setattr("db.sessions.mark_session_mfa_verified", verificadas.append)
     client = _mini_app(auth_routes.router)
 

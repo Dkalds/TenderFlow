@@ -8,7 +8,7 @@ tags: [database, schema, generado]
 
 Generado: 2026-12-27
 
-Revisión Alembic aplicada: `v218_costes_y_biblioteca`.
+Revisión Alembic aplicada: `v219_totp_ultimo_contador`.
 
 Catálogo de una base Postgres recién migrada con `alembic upgrade head`. Se listan
 las tablas de `public` agrupadas por familia, con sus columnas
@@ -28,12 +28,12 @@ migración que los declara— y, por supuesto, cualquier dato.
 | Documentos y pliegos | 6 | 71 | 11 |
 | Empresas y mercado | 6 | 35 | 11 |
 | Organizaciones y oportunidades | 18 | 179 | 37 |
-| Identidad, acceso y auditoría | 17 | 120 | 22 |
+| Identidad, acceso y auditoría | 17 | 121 | 22 |
 | Seguimiento y notificaciones | 12 | 139 | 37 |
 | ML y predicciones | 8 | 66 | 12 |
 | Operación y observabilidad | 6 | 46 | 12 |
 | Otras | 29 | 252 | 40 |
-| **Total** | **117** | **1116** | **251** |
+| **Total** | **117** | **1117** | **251** |
 
 ## Licitaciones y fuente
 
@@ -1167,6 +1167,7 @@ Claves: `PRIMARY KEY (id)`
 | `secret` | `text` | no |
 | `confirmed` | `integer` | no |
 | `created_at` | `text` | no |
+| `last_counter` | `bigint` | sí |
 
 Claves: `PRIMARY KEY (id)` · `UNIQUE (user_id)`
 

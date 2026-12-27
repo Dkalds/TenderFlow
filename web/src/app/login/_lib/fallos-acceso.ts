@@ -79,7 +79,8 @@ export function falloDelAcceso(err: unknown): Fallo {
 export function falloDelSegundoFactor(err: unknown): Fallo {
   if (!(err instanceof ApiError)) return falloGenerico(err);
   if (err.status === 429) return { texto: "Demasiados intentos fallidos. Espera unos minutos e inténtalo de nuevo." };
-  if (err.status === 401) return { texto: "Código incorrecto. Revisa tu app de autenticación." };
+  if (err.status === 401)
+    return { texto: "Código incorrecto o ya usado. Escribe el siguiente que muestre tu app de autenticación." };
   return falloGenerico(err);
 }
 

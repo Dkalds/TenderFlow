@@ -8,6 +8,8 @@ import hmac
 import time
 from urllib.parse import parse_qs, urlparse
 
+from tests.escenarios import esperar_al_siguiente_codigo
+
 
 def _current_totp(secret: str) -> str:
     """Calcula el TOTP RFC 6238 que aceptarÃ­a un autenticador externo."""
@@ -19,7 +21,7 @@ def _current_totp(secret: str) -> str:
     return f"{value % 1_000_000:06d}"
 
 
-def test_totp_confirmation_requires_a_second_factor_before_access(client):
+def test_totp_confirmation_requires_a_second_factor_before_access(client, monkeypatch):
     password = "Teal47!Orbit"  # pragma: allowlist secret -- contraseña ficticia de test
     registered = client.post(
         "/api/v1/auth/register",
@@ -53,9 +55,10 @@ def test_totp_confirmation_requires_a_second_factor_before_access(client):
     blocked = client.get("/api/v1/me/keys")
     assert blocked.status_code == 403
 
+    esperar_al_siguiente_codigo(monkeypatch)
     verified = client.post(
         "/api/v1/auth/totp/verify",
-        json={"code": code},
+        json={"code": _current_totp(secret)},
         headers={"X-CSRF-Token": next_csrf},
     )
     assert verified.status_code == 200

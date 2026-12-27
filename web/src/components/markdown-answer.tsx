@@ -5,18 +5,35 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 
-/** Heurística de id_externo (misma que usaba el linkifier plano previo). */
-const EXPEDIENTE_RE = /\b[A-Z0-9]+-[A-Z0-9]+-[A-Z0-9]+(?:-[A-Z0-9]+)*\b/g;
+/** El enlace Markdown a la ficha de un expediente, con el id tal cual a la vista. */
+function enlaceAFicha(id: string): string {
+  // Los paréntesis los deja `encodeURIComponent` y cerrarían el enlace.
+  const lic = encodeURIComponent(id).replace(/\(/g, "%28").replace(/\)/g, "%29");
+  return `[${id.replace(/[\\`*_[\]<>|~]/g, "\\$&")}](/detalle?lic=${lic})`;
+}
 
 /**
- * Reescribe tokens tipo id_externo como links Markdown a /detalle?lic=…,
+ * Reescribe los expedientes de `ids` como links Markdown a /detalle?lic=…,
  * saltando los segmentos que ya son links `[…](…)` o código `` `…` ``.
+ *
+ * Solo los que se le dieron al modelo, y enteros: un id no tiene una forma
+ * propia que buscar en el texto («placsp:órgano:2025/031» lleva dos puntos,
+ * barras y a veces espacios), y por la forma se enlazaban las fechas ISO.
  */
-export function linkifyExpedientes(text: string): string {
+export function linkifyExpedientes(text: string, ids: readonly string[]): string {
+  const alternativas = [...new Set(ids)]
+    .filter((id) => id.trim())
+    // El más largo primero: un id puede ser el principio de otro.
+    .sort((a, b) => b.length - a.length)
+    .map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (alternativas.length === 0) return text;
+  // Con los bordes, «EXP-1» no se enlaza dentro de «EXP-12» ni de «EXP-1/2025».
+  const citado = new RegExp(
+    `(?<![\\p{L}\\p{N}]|[\\p{L}\\p{N}][-/_.:])(?:${alternativas.join("|")})(?![\\p{L}\\p{N}]|[-/_.:][\\p{L}\\p{N}])`,
+    "gu",
+  );
   const segments = text.split(/(`[^`]*`|\[[^\]]*\]\([^)]*\))/g);
-  return segments
-    .map((seg, i) => (i % 2 === 1 ? seg : seg.replace(EXPEDIENTE_RE, (m) => `[${m}](/detalle?lic=${m})`)))
-    .join("");
+  return segments.map((seg, i) => (i % 2 === 1 ? seg : seg.replace(citado, enlaceAFicha))).join("");
 }
 
 // A nivel de módulo, no dentro del render: son las mismas en cada respuesta, y
@@ -95,23 +112,31 @@ const COMPONENTES: Components = {
 
 interface MarkdownAnswerProps {
   text: string;
+  /** Los `id_externo` de las licitaciones del turno: los únicos que se enlazan. Estable, por el `memo`. */
+  expedientes?: readonly string[];
   className?: string;
 }
+
+const SIN_EXPEDIENTES: readonly string[] = [];
 
 /**
  * Renderer Markdown de respuestas del LLM (el asistente: preguntas y resumen).
  * Sustituye a los renderAnswer de texto plano: soporta las tablas y headings
- * que pide el prompt, y conserva los IDs de expediente como links a /detalle.
+ * que pide el prompt, y enlaza a /detalle los expedientes del turno que cita.
  *
  * `memo`: parsear Markdown es lo más caro del hilo, y mientras una respuesta
  * se emite el hilo entero se repinta en cada frame. Con `memo` solo se vuelve
  * a parsear el turno cuyo texto cambió; los anteriores se quedan como estaban.
  */
-export const MarkdownAnswer = React.memo(function MarkdownAnswer({ text, className }: MarkdownAnswerProps) {
+export const MarkdownAnswer = React.memo(function MarkdownAnswer({
+  text,
+  expedientes = SIN_EXPEDIENTES,
+  className,
+}: MarkdownAnswerProps) {
   return (
     <div className={cn("text-tf-body leading-relaxed", className)}>
       <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={COMPONENTES}>
-        {linkifyExpedientes(text)}
+        {linkifyExpedientes(text, expedientes)}
       </ReactMarkdown>
     </div>
   );

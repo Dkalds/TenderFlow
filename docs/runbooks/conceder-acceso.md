@@ -165,8 +165,11 @@ curl -s -X DELETE -H "X-API-Key: $ADMIN_API_KEY" \
   "$API/api/v1/admin/solicitudes-acceso/grants/<grant_id>" | jq
 ```
 
-Revocar impide nuevos logins. Las sesiones ya abiertas mantienen su política de
-caducidad; para cortar una cuenta existente, desactívala desde Administración.
+Revocar impide nuevos logins y deja sin efecto las claves de API personales de
+quien entraba solo por esa concesión (401 desde la petición siguiente; vuelven a
+valer si se concede de nuevo). Las claves de una organización siguen vivas: no
+son de la persona. Las sesiones ya abiertas mantienen su política de caducidad;
+para cortar una cuenta existente, desactívala desde Administración.
 Una entrada estática de entorno no puede revocarse desde este endpoint.
 
 ---

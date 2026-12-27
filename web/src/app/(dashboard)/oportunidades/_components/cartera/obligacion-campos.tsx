@@ -7,11 +7,10 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useActiveOrganizationId, useOrganizationMembers } from "@/hooks/use-organization";
-import { numeroDeTexto } from "@/lib/forms/valores";
+import { importeDeTexto, textoDeImporte } from "@/lib/forms/valores";
 import { diaISO } from "@/lib/utils";
 
 const SIN_ASIGNAR = "sin-asignar";
-const CON_MILES = /^\d{1,3}(\.\d{3})+(,\d+)?$/;
 const ERROR_IMPORTE = "Escribe un importe en euros: solo cifras, sin signo negativo.";
 
 /** La próxima revisión: cuándo y quién. */
@@ -27,21 +26,9 @@ export function proximaAEnviar(proxima: Proxima): Proxima {
   return proxima.proxima_revision ? proxima : SIN_PROXIMA;
 }
 
-/**
- * El importe escrito; `undefined` si no se entiende y `null` si está vacío.
- * «1.500» son mil quinientos: `numeroDeTexto` lee ese punto como decimal, y una
- * penalización de 1,5 € no la discutiría nadie.
- */
-function importeDe(texto: string): number | null | undefined {
-  const limpio = texto.trim();
-  if (!limpio) return null;
-  const importe = numeroDeTexto(CON_MILES.test(limpio) ? limpio.replaceAll(".", "") : limpio);
-  return importe == null || importe < 0 ? undefined : importe;
-}
-
-/** El estado de un campo de importe opcional. `leer` marca el error si no vale. */
+/** El estado de un campo de importe opcional. `leer` devuelve `null` si está vacío y `undefined`, con su error, si no vale. */
 export function useImporte(inicial?: number | null) {
-  const [texto, setTexto] = React.useState(inicial?.toString().replace(".", ",") ?? "");
+  const [texto, setTexto] = React.useState(textoDeImporte(inicial));
   const [error, setError] = React.useState<string | null>(null);
   return {
     texto,
@@ -51,7 +38,8 @@ export function useImporte(inicial?: number | null) {
       setError(null);
     },
     leer: () => {
-      const importe = importeDe(texto);
+      if (!texto.trim()) return null;
+      const importe = importeDeTexto(texto) ?? undefined;
       if (importe === undefined) setError(ERROR_IMPORTE);
       return importe;
     },
