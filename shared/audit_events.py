@@ -46,6 +46,11 @@ ORG_INVITATION_SENT: Final = "org.invitation_sent"
 ORG_INVITATION_RESENT: Final = "org.invitation_resent"
 ORG_INVITATION_REVOKED: Final = "org.invitation_revoked"
 ORG_INVITATION_ACCEPTED: Final = "org.invitation_accepted"
+#: Biblioteca de documentos (v209). El detalle lleva el id y el tipo; nunca el
+#: título ni el nombre del fichero, que en un currículo identifican a alguien.
+ORG_DOCUMENT_UPLOADED: Final = "org.document_uploaded"
+ORG_DOCUMENT_UPDATED: Final = "org.document_updated"
+ORG_DOCUMENT_DELETED: Final = "org.document_deleted"
 
 # ── auth.* — sesión, credenciales locales y segundo factor ─────────────────
 AUTH_LOGIN_SUCCESS: Final = "auth.login_success"
@@ -160,6 +165,9 @@ FAMILIAS: Final[Mapping[str, frozenset[str]]] = {
             ORG_INVITATION_RESENT,
             ORG_INVITATION_REVOKED,
             ORG_INVITATION_ACCEPTED,
+            ORG_DOCUMENT_UPLOADED,
+            ORG_DOCUMENT_UPDATED,
+            ORG_DOCUMENT_DELETED,
         }
     ),
     "auth": frozenset(

@@ -1,0 +1,279 @@
+"""Escenarios de la biblioteca de documentos de la organización.
+
+Cada test es un recorrido completo por la API con sesión real y Postgres. Ver
+``tests/escenarios.py`` y ``docs/casos-de-uso.md``.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
+
+pytestmark = pytest.mark.usefixtures("kdf_barato")
+
+_PDF = b"%PDF-1.4\n% certificado de prueba\n%%EOF\n"
+
+
+def _dia(dias: int) -> str:
+    return (datetime.now(UTC).date() + timedelta(days=dias)).isoformat()
+
+
+def _subir(
+    sesion: Sesion,
+    oid: int,
+    *,
+    nombre: str,
+    datos: bytes = _PDF,
+    tipo: str = "certificado",
+    titulo: str | None = None,
+    vigente_hasta: str | None = None,
+    content_type: str = "application/pdf",
+) -> Any:
+    """La subida tal como la hace la consola: el título, en cabecera, no en la URL."""
+    cabeceras = {**sesion.cab, "Content-Type": content_type, "X-Filename": quote(nombre, safe="")}
+    if titulo:
+        cabeceras["X-Titulo"] = quote(titulo, safe="")
+    query = {"tipo": tipo, **({"vigente_hasta": vigente_hasta} if vigente_hasta else {})}
+    return sesion.client.post(
+        f"/api/v1/organizations/{oid}/documentos", params=query, content=datos, headers=cabeceras
+    )
+
+
+@pytest.fixture
+def almacen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    from shared.object_store import reset_object_store_cache
+
+    monkeypatch.setenv("DOCUMENT_BLOB_DIR", str(tmp_path / "almacen"))
+    reset_object_store_cache()
+    yield tmp_path / "almacen"
+    reset_object_store_cache()
+
+
+def _binarios(almacen: Path) -> list[bytes]:
+    return sorted(f.read_bytes() for f in almacen.rglob("*") if f.is_file())
+
+
+def _equipo(client: TestClient, sufijo: str) -> tuple[Sesion, Sesion, int]:
+    """La propietaria, una persona de solo lectura y su organización compartida."""
+    from api.app import app
+
+    duena = abrir_sesion(f"duena.{sufijo}@example.com", client, nombre="Marta Díaz")
+    lectora = abrir_sesion(f"lectora.{sufijo}@example.com", TestClient(app))
+    creada = duena.post("/organizations", json={"name": f"Integradora {sufijo}"})
+    assert creada.status_code == 201, creada.text
+    oid = int(creada.json()["id"])
+    alta = duena.post(
+        f"/organizations/{oid}/members", json={"email": lectora.email, "role": "viewer"}
+    )
+    assert alta.status_code == 201, alta.text
+    return duena, lectora, oid
+
+
+def test_cu45_guardar_un_certificado_y_usarlo_en_una_oferta(client, api_db, almacen):
+    """CU-45 — se sube una vez, avisa de su caducidad y se copia en la oferta que lo pide."""
+    from api.app import app
+
+    duena, lectora, oid = _equipo(client, "biblioteca")
+    en = {"organization_id": oid}
+    perfil = {"certificaciones": [{"nombre": "ISO 27001", "vigente_hasta": _dia(400)}]}
+    declarada = duena.put(f"/organizations/{oid}/capabilities", json=perfil)
+    assert declarada.status_code == 200, declarada.text
+
+    # Sube el certificado: el título casa con la certificación declarada, sin ids.
+    subida = _subir(
+        duena,
+        oid,
+        nombre="Certificación — firmada.pdf",
+        titulo="iso  27001",
+        vigente_hasta=_dia(10),
+    )
+    assert subida.status_code == 201, subida.text
+    iso = subida.json()
+    # Saneado como en los adjuntos: la tilde se queda, la raya no.
+    assert iso["filename"] == "Certificación _ firmada.pdf"
+    assert (iso["estado"], iso["dias_restantes"]) == ("caduca_pronto", 10)
+    assert iso["certificacion"] == {"nombre": "ISO 27001", "vigente_hasta": _dia(400)}
+    assert iso["uploaded_by_name"] == "Marta Díaz"
+    assert "blob_key" not in iso
+
+    # Guardar otra vez el perfil reescribe sus filas: el enlace por nombre aguanta.
+    assert duena.put(f"/organizations/{oid}/capabilities", json=perfil).status_code == 200
+    cv = _subir(
+        duena,
+        oid,
+        nombre="cv.txt",
+        datos=b"curriculo",
+        tipo="curriculum",
+        content_type="text/plain",
+    )
+    assert cv.status_code == 201, cv.text
+    assert cv.json()["titulo"] == "cv"
+    assert (cv.json()["estado"], cv.json()["certificacion"]) == ("sin_caducidad", None)
+    ruta = f"/organizations/{oid}/documentos"
+    # Lo que caduca, primero; y el filtro por tipo.
+    assert [d["titulo"] for d in duena.get(ruta).json()] == ["iso  27001", "cv"]
+    solo_cv = duena.get(ruta, params={"tipo": "curriculum"}).json()
+    assert [d["id"] for d in solo_cv] == [cv.json()["id"]]
+    certificados = duena.get(ruta, params={"tipo": "certificado"}).json()
+    assert certificados[0]["certificacion"]["nombre"] == "ISO 27001"
+
+    # El mismo fichero no se duplica y lo que no está en la lista blanca no entra.
+    repetida = _subir(duena, oid, nombre="otra.pdf")
+    assert repetida.status_code == 409, repetida.text
+    assert "iso  27001" in repetida.json()["detail"]
+    exe = _subir(duena, oid, nombre="x.exe", datos=b"MZ", content_type="application/x-msdownload")
+    assert exe.status_code == 415, exe.text
+
+    # Se renueva la fecha sin volver a subirlo.
+    corregido = duena.patch(
+        f"{ruta}/{iso['id']}",
+        json={"titulo": "ISO 27001", "tipo": "certificado", "vigente_hasta": _dia(-1)},
+    )
+    assert corregido.status_code == 200, corregido.text
+    assert (corregido.json()["estado"], corregido.json()["titulo"]) == ("caducado", "ISO 27001")
+
+    # Quien solo lee ve y descarga, pero no sube, corrige ni borra.
+    assert len(lectora.get(ruta).json()) == 2
+    enlace = lectora.get(f"{ruta}/{iso['id']}/enlace")
+    assert enlace.status_code == 200, enlace.text
+    descarga = lectora.client.get(enlace.json()["path"])
+    assert (descarga.status_code, descarga.content) == (200, _PDF)
+    assert descarga.headers["content-disposition"].startswith("attachment")
+    assert _subir(lectora, oid, nombre="n.txt", content_type="text/plain").status_code == 403
+    cambio = {"titulo": "x", "tipo": "otro", "vigente_hasta": None}
+    assert lectora.patch(f"{ruta}/{iso['id']}", json=cambio).status_code == 403
+    assert lectora.delete(f"{ruta}/{iso['id']}").status_code == 403
+
+    # En la oferta se añade desde la biblioteca, sin pasar por el navegador.
+    sembrar_licitacion("EXP-BIB", "Soporte de SAP")
+    creada = duena.post("/pursuits", json={"licitacion_id": "EXP-BIB", **en})
+    pid = int(creada.json()["id"])
+    desde = f"/pursuits/{pid}/adjuntos/desde-biblioteca"
+    assert lectora.post(desde, params=en, json={"documento_id": iso["id"]}).status_code == 403
+    copia = duena.post(desde, params=en, json={"documento_id": iso["id"]})
+    assert copia.status_code == 201, copia.text
+    assert copia.json()["sha256"] == iso["sha256"]
+    # Copiarlo no lo da por bueno ni lo indexa: eso sigue siendo cosa de una persona.
+    assert copia.json()["indexable"] is False
+    otra_vez = duena.post(desde, params=en, json={"documento_id": iso["id"]})
+    assert otra_vez.status_code == 409, otra_vez.text
+
+    # Otra organización no lo ve, ni lo toca, ni lo adjunta aunque sepa su id.
+    ajena = abrir_sesion("ajena.biblioteca@example.com", TestClient(app))
+    suya = int(ajena.post("/organizations", json={"name": "Otra casa"}).json()["id"])
+    assert ajena.get(ruta).status_code == 403
+    assert ajena.client.get(enlace.json()["path"]).status_code == 403
+    en_la_suya = f"/organizations/{suya}/documentos/{iso['id']}"
+    assert ajena.get(f"{en_la_suya}/enlace").status_code == 404
+    assert ajena.patch(en_la_suya, json=cambio).status_code == 404
+    assert ajena.delete(en_la_suya).status_code == 404
+    pid_ajeno = int(
+        ajena.post("/pursuits", json={"licitacion_id": "EXP-BIB", "organization_id": suya}).json()[
+            "id"
+        ]
+    )
+    robo = ajena.post(
+        f"/pursuits/{pid_ajeno}/adjuntos/desde-biblioteca",
+        params={"organization_id": suya},
+        json={"documento_id": iso["id"]},
+    )
+    assert robo.status_code == 404, robo.text
+
+    # Borrar borra de verdad: fila y binario. La copia de la oferta se queda.
+    assert _binarios(almacen).count(_PDF) == 2
+    assert duena.delete(f"{ruta}/{iso['id']}").status_code == 204
+    assert duena.delete(f"{ruta}/{iso['id']}").status_code == 404
+    assert _binarios(almacen).count(_PDF) == 1
+    adjunto = copia.json()["id"]
+    firmado = duena.get(f"/pursuits/adjuntos/{adjunto}/enlace", params=en).json()["path"]
+    assert duena.client.get(f"{firmado}&organization_id={oid}").content == _PDF
+
+    # El rastro dice quién y qué, sin títulos ni nombres de fichero.
+    rastro = duena.get(f"/organizations/{oid}/audit").json()["items"]
+    eventos = [e for e in rastro if e["event_type"].startswith("org.document_")]
+    assert sorted(e["event_type"] for e in eventos) == [
+        "org.document_deleted",
+        "org.document_updated",
+        "org.document_uploaded",
+        "org.document_uploaded",
+    ]
+    assert all(set(json.loads(e["detail"])) == {"documento_id", "tipo"} for e in eventos)
+
+
+def test_cu45_la_cuota_es_una_para_adjuntos_y_biblioteca(client, api_db, almacen, monkeypatch):
+    """CU-45 — llenar la biblioteca descuenta de los adjuntos, y borrar libera."""
+    import services.pursuit_attachments as svc
+
+    duena, _lectora, oid = _equipo(client, "cuota")
+    monkeypatch.setattr(svc, "max_bytes_por_organizacion", lambda: 100)
+    primero = _subir(duena, oid, nombre="a.txt", datos=b"a" * 60, content_type="text/plain")
+    assert primero.status_code == 201, primero.text
+
+    sembrar_licitacion("EXP-CUOTA", "Soporte")
+    pid = duena.post(
+        "/pursuits", json={"licitacion_id": "EXP-CUOTA", "organization_id": oid}
+    ).json()["id"]
+
+    def adjuntar() -> Any:
+        return duena.client.post(
+            f"/api/v1/pursuits/{pid}/adjuntos",
+            params={"organization_id": oid},
+            content=b"b" * 60,
+            headers={**duena.cab, "Content-Type": "text/plain", "X-Filename": "b.txt"},
+        )
+
+    lleno = adjuntar()
+    assert lleno.status_code == 413, lleno.text
+    assert "la biblioteca y los adjuntos" in lleno.json()["detail"]
+    ruta = f"/organizations/{oid}/documentos/{primero.json()['id']}"
+    assert duena.delete(ruta).status_code == 204
+    assert adjuntar().status_code == 201
+
+
+def test_cu45_borrar_la_organizacion_se_lleva_sus_documentos(client, api_db, almacen):
+    """CU-45 — el aviso los cuenta y sus ficheros desaparecen del almacén."""
+    duena, _lectora, oid = _equipo(client, "baja")
+    assert _subir(duena, oid, nombre="iso.pdf").status_code == 201
+
+    aviso = duena.get(f"/organizations/{oid}/deletion-preview").json()
+    assert (aviso["documentos"], aviso["adjuntos"]) == (1, 0)
+    borrada = duena.post(f"/organizations/{oid}/delete", json={"confirmacion": "BORRAR"})
+    assert borrada.status_code == 200, borrada.text
+    assert _binarios(almacen) == []
+
+
+def test_cu45_la_organizacion_personal_no_guarda_documentos(client, api_db, almacen):
+    """CU-45 — borrar la cuenta conserva esa organización, y un currículo quedaría huérfano."""
+    sola = abrir_sesion("sola.biblioteca@example.com", client)
+    intento = _subir(sola, sola.organization_id, nombre="cv.pdf", tipo="curriculum")
+    assert intento.status_code == 403, intento.text
+    assert "organización compartida" in intento.json()["detail"]
+    assert _binarios(almacen) == []
+
+
+def test_cu45_sin_almacen_o_con_firma_mala_lo_dice(client, api_db, monkeypatch):
+    """CU-45 — sin almacén no se promete nada, y una firma que no vale es un 403."""
+    from shared.object_store import reset_object_store_cache
+
+    monkeypatch.setenv("DOCUMENT_BLOB_BACKEND", "disabled")
+    reset_object_store_cache()
+    duena, _lectora, oid = _equipo(client, "sinalmacen")
+    assert _subir(duena, oid, nombre="iso.pdf").status_code == 503
+    mala = duena.get(f"/organizations/{oid}/documentos/1/descargar", params={"exp": 1, "t": "x"})
+    assert mala.status_code == 403
+    enorme = duena.client.post(
+        f"/api/v1/organizations/{oid}/documentos?tipo=otro",
+        content=b"x",
+        headers={**duena.cab, "X-Filename": "a.pdf", "Content-Length": str(26 * 1024 * 1024)},
+    )
+    assert enorme.status_code == 413
+    reset_object_store_cache()

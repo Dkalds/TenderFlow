@@ -591,6 +591,61 @@ def test_direccion_acota_la_peticion_entera(
 # semilla entra con `tenant_scope`, que es lo que hace el worker al indexar.
 
 
+def test_la_biblioteca_se_cuenta_y_se_purga_con_la_rls_puesta(
+    rol_runtime: str,
+    tmp_db: tuple[ModuleType, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """La RLS de ``organization_documents`` es estricta: sin ámbito, cero filas.
+
+    Con el rol de la suite no se nota —es superusuario y la salta—: en producción
+    el aviso de borrado diría «0 documentos» y los currículos se quedarían en el
+    bucket después de borrar la organización.
+    """
+    from db.repositories.organization_documents import OrganizationDocumentsRepository
+    from services.organizations import resumen_de_borrado
+    from services.pursuit_attachments import purgar_organizacion
+    from shared.object_store import get_object_store, reset_object_store_cache
+
+    db_mod, _ = tmp_db
+    s = _sembrar(db_mod)
+    monkeypatch.setenv("DOCUMENT_BLOB_DIR", str(tmp_path / "almacen"))
+    reset_object_store_cache()
+    almacen = get_object_store()
+    repo = OrganizationDocumentsRepository()
+    claves = {}
+    for org, user in ((s["org_a"], s["user_a"]), (s["org_b"], s["user_b"])):
+        claves[org] = f"adjuntos/{org}/biblioteca/prueba"
+        almacen.put(claves[org], b"curriculo", content_type="text/plain")
+        with tenant_scope(org):
+            repo.create(
+                organization_id=org,
+                tipo="curriculum",
+                titulo="Currículum de la jefa de proyecto",
+                vigente_hasta=None,
+                blob_key=claves[org],
+                filename="cv.txt",
+                content_type="text/plain",
+                size_bytes=9,
+                sha256="a" * 64,
+                uploaded_by_user_id=user,
+            )
+
+    # Sin ámbito no se ve nada; con el de A, solo lo de A aunque se pida lo de B.
+    assert _organizaciones_visibles(db_mod, "organization_documents") == []
+    with tenant_scope(s["org_a"]):
+        assert _organizaciones_visibles(db_mod, "organization_documents") == [s["org_a"]]
+        assert repo.list_for_organization(s["org_b"], tipo=None) == []
+
+    resumen = resumen_de_borrado(organization_id=s["org_a"], actor_user_id=s["user_a"])
+    assert resumen["documentos"] == 1
+    assert purgar_organizacion(s["org_a"]) == 1
+    assert almacen.get(claves[s["org_a"]]) is None
+    assert almacen.get(claves[s["org_b"]]) == b"curriculo"
+    reset_object_store_cache()
+
+
 def _adjunto_indexado(db_mod: Any, organization_id: int, user_id: int, texto: str) -> int:
     """Un adjunto indexable con un fragmento, escrito como lo escribe el indexado."""
     from db.repositories.pursuit_attachments import PursuitAttachmentsRepository

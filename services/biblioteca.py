@@ -1,0 +1,277 @@
+"""Biblioteca de documentos de la organización: subir una vez, usar en cada oferta.
+
+Los adjuntos cuelgan de una oportunidad, así que el equipo volvía a buscar el
+mismo certificado, el mismo currículo y la misma memoria en cada licitación.
+
+Las reglas de fichero —lista blanca, tope, saneado del nombre, cuota y enlace
+firmado— son las de ``services/pursuit_attachments.py``; aquí solo está lo que
+cambia:
+
+- **Borrar borra de verdad.** Puede haber currículos: se va el binario y se va la
+  fila. Lo ya copiado a una oportunidad es un adjunto aparte y se queda.
+- **La clave del objeto es aleatoria**, no la huella: con la huella, volver a
+  subir un fichero mientras alguien lo borra podía dejar la fila nueva sin
+  binario, o el binario de un currículo sin fila que lo señale.
+- **Usarlo en una oferta es copiarlo** (:func:`adjuntar`), por el mismo camino
+  que una subida.
+
+No se indexan para el RAG: ADR-040 pide permiso por fichero y aquí no se ofrece.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from datetime import UTC, date, datetime
+from typing import Final
+
+from db.repositories.organization_capabilities import OrganizationCapabilitiesRepository
+from db.repositories.organization_documents import Documento, OrganizationDocumentsRepository
+from db.repositories.organizations import OrganizationRepository
+from db.repositories.pursuit_attachments import Adjunto
+from observability.logging import get_logger
+from services import pursuit_attachments as adjuntos
+from services.documentacion_caducidad import estado_de
+from services.organizations import OrganizationPermissionError, alcance_resuelto
+from shared.dto import (
+    CertificacionEnlazada,
+    DocumentoBibliotecaIn,
+    DocumentoBibliotecaOut,
+    TipoDocumentoBiblioteca,
+)
+from shared.object_store import get_object_store
+
+log = get_logger(__name__)
+
+_repo = OrganizationDocumentsRepository()
+
+#: Otro dominio que el de los adjuntos: un token de uno no abre el otro.
+_PREFIJO_FIRMA: Final = b"organization-document:v1:"
+
+#: shortcut: el listado no se pagina porque está acotado aquí; paginarlo si un
+#: cliente necesita más.
+MAX_DOCUMENTOS: Final = 500
+
+
+class DocumentoRepetido(adjuntos.AttachmentError):
+    """Ese mismo fichero ya está en la biblioteca."""
+
+
+class BibliotecaLlena(adjuntos.AttachmentError):
+    """La organización ya tiene :data:`MAX_DOCUMENTOS` documentos."""
+
+
+def _blob_key(organization_id: int) -> str:
+    """``adjuntos/{org}/biblioteca/{uuid}``: bajo el prefijo de su organización."""
+    return f"{adjuntos.attachments_prefix()}{int(organization_id)}/biblioteca/{uuid.uuid4().hex}"
+
+
+def _plegar(nombre: str) -> str:
+    return " ".join(nombre.casefold().split())
+
+
+def _componer(filas: list[Documento], organization_id: int) -> list[DocumentoBibliotecaOut]:
+    declaradas: dict[str, CertificacionEnlazada] = {}
+    if any(fila["tipo"] == "certificado" for fila in filas):
+        perfil = OrganizationCapabilitiesRepository().get(organization_id)
+        for cert in perfil["certificaciones"]:
+            declaradas.setdefault(
+                _plegar(cert["nombre"]),
+                CertificacionEnlazada(nombre=cert["nombre"], vigente_hasta=cert["vigente_hasta"]),
+            )
+    # UTC, como la vigencia del perfil de capacidad: las dos tarjetas van juntas.
+    hoy = datetime.now(UTC).date()
+    documentos: list[DocumentoBibliotecaOut] = []
+    for fila in filas:
+        estado, dias = estado_de(fila["vigente_hasta"], hoy)
+        enlazada = (
+            declaradas.get(_plegar(fila["titulo"])) if fila["tipo"] == "certificado" else None
+        )
+        documentos.append(
+            DocumentoBibliotecaOut.model_validate(
+                {**fila, "estado": estado, "dias_restantes": dias, "certificacion": enlazada}
+            )
+        )
+    return documentos
+
+
+def _uno(documento_id: int, organization_id: int) -> DocumentoBibliotecaOut | None:
+    fila = _repo.get(documento_id, organization_id=organization_id)
+    return _componer([fila], organization_id)[0] if fila else None
+
+
+def listar(
+    user_id: int, organization_id: int, *, tipo: TipoDocumentoBiblioteca | None = None
+) -> list[DocumentoBibliotecaOut]:
+    """Los documentos de la organización, por la próxima caducidad."""
+    with alcance_resuelto(user_id, organization_id) as (resuelta, _role):
+        return _componer(_repo.list_for_organization(resuelta, tipo=tipo), resuelta)
+
+
+def _titulo(titulo: str | None, filename: str) -> str:
+    """El título dado o, sin él, el nombre del fichero sin su extensión."""
+    limpio = (titulo or "").replace("\x00", "").strip() or filename.rpartition(".")[0]
+    if len(limpio) > 300:
+        raise adjuntos.AttachmentError("El título no puede pasar de 300 caracteres.")
+    return limpio
+
+
+def subir(
+    user_id: int,
+    organization_id: int,
+    *,
+    tipo: TipoDocumentoBiblioteca,
+    titulo: str | None,
+    vigente_hasta: date | None,
+    filename: str,
+    content_type: str,
+    data: bytes,
+) -> DocumentoBibliotecaOut | None:
+    """Valida, guarda el binario y registra la fila. `viewer` no sube."""
+    with alcance_resuelto(user_id, organization_id, write=True) as (resuelta, _role):
+        # Borrar una cuenta conserva su organización personal, sin nadie que
+        # entre en ella: un currículo se quedaría ahí para siempre.
+        organizacion = OrganizationRepository().get_by_id(resuelta)
+        if organizacion is None or organizacion["is_personal"]:
+            raise OrganizationPermissionError(
+                "La biblioteca es de una organización compartida: tu organización personal "
+                "no guarda documentos."
+            )
+        nombre, content_type = adjuntos.validar(
+            filename=filename, content_type=content_type, size_bytes=len(data)
+        )
+        titulo = _titulo(titulo, nombre)
+        huella = hashlib.sha256(data).hexdigest()
+        # Dos subidas simultáneas del mismo fichero pasan las dos: queda repetido
+        # y se borra uno. No merece un candado.
+        cuantos, repetido = _repo.antes_de_subir(resuelta, sha256=huella)
+        if repetido is not None:
+            raise DocumentoRepetido(f"Ese mismo fichero ya está en la biblioteca: «{repetido}».")
+        if cuantos >= MAX_DOCUMENTOS:
+            raise BibliotecaLlena(
+                f"La biblioteca ya tiene {cuantos} documentos, que es su tope. "
+                "Borra los que ya no uses."
+            )
+
+        almacen = adjuntos.almacen_con_hueco(resuelta, len(data))
+        clave = _blob_key(resuelta)
+        almacen.put(clave, data, content_type=content_type)
+        try:
+            documento_id = _repo.create(
+                organization_id=resuelta,
+                tipo=tipo,
+                titulo=titulo,
+                vigente_hasta=vigente_hasta,
+                blob_key=clave,
+                filename=nombre,
+                content_type=content_type,
+                size_bytes=len(data),
+                sha256=huella,
+                uploaded_by_user_id=user_id,
+            )
+        except Exception:
+            # Nadie más conoce esta clave: sin fila, el binario quedaría suelto.
+            almacen.delete(clave)
+            raise
+        log.info(
+            "organization_document_subido",
+            organization_id=resuelta,
+            documento_id=documento_id,
+            tipo=tipo,
+            bytes=len(data),
+        )
+        return _uno(documento_id, resuelta)
+
+
+def corregir(
+    user_id: int, organization_id: int, documento_id: int, body: DocumentoBibliotecaIn
+) -> DocumentoBibliotecaOut | None:
+    """Cambia título, tipo y vigencia. ``None`` si no existe o no es suyo."""
+    with alcance_resuelto(user_id, organization_id, write=True) as (resuelta, _role):
+        cambiado = _repo.update(
+            documento_id,
+            organization_id=resuelta,
+            titulo=body.titulo,
+            tipo=body.tipo,
+            vigente_hasta=body.vigente_hasta,
+            actor_user_id=user_id,
+        )
+        return _uno(documento_id, resuelta) if cambiado else None
+
+
+def borrar(user_id: int, organization_id: int, documento_id: int) -> bool:
+    """Borra el binario y la fila. ``False`` si no existía o no era suyo.
+
+    El binario primero: si el almacén falla, la fila sigue y se puede repetir. Al
+    revés, un currículo quedaría en el bucket sin que nadie supiera que está.
+    """
+    with alcance_resuelto(user_id, organization_id, write=True) as (resuelta, _role):
+        fila = _repo.get(documento_id, organization_id=resuelta)
+        if fila is None:
+            return False
+        almacen = get_object_store()
+        if not almacen.enabled:
+            raise adjuntos.AttachmentStoreUnavailable(
+                "No hay almacén de documentos configurado, así que el fichero no se puede "
+                "borrar: el documento se queda como está."
+            )
+        almacen.delete(fila["blob_key"])
+        borrado = _repo.delete(documento_id, organization_id=resuelta, actor_user_id=user_id)
+        log.info(
+            "organization_document_borrado", organization_id=resuelta, documento_id=documento_id
+        )
+        return borrado
+
+
+def enlace(user_id: int, organization_id: int, documento_id: int) -> adjuntos.EnlaceDescarga | None:
+    """Enlace de descarga firmado, si el documento es de su organización."""
+    with alcance_resuelto(user_id, organization_id) as (resuelta, _role):
+        if _repo.get(documento_id, organization_id=resuelta) is None:
+            return None
+        return adjuntos.firmar_ruta(
+            _PREFIJO_FIRMA,
+            documento_id,
+            ruta=f"/api/v1/organizations/{resuelta}/documentos/{int(documento_id)}/descargar",
+        )
+
+
+def verificar_descarga(documento_id: int, *, exp: int, token: str) -> bool:
+    """``True`` si la firma es de este documento de biblioteca y no ha caducado."""
+    return adjuntos.verificar_ruta(_PREFIJO_FIRMA, documento_id, exp=exp, token=token)
+
+
+def descargar(
+    user_id: int, organization_id: int | None, documento_id: int, *, write: bool = False
+) -> tuple[Documento, bytes] | None:
+    """``(fila, bytes)``, o ``None`` si no existe, no es suyo o falta el binario."""
+    with alcance_resuelto(user_id, organization_id, write=write) as (resuelta, _role):
+        fila = _repo.get(documento_id, organization_id=resuelta)
+        if fila is None:
+            return None
+        contenido = get_object_store().get(fila["blob_key"])
+        if contenido is None:
+            log.warning("organization_document_sin_binario", documento_id=documento_id)
+            return None
+        return fila, contenido
+
+
+def adjuntar(
+    user_id: int, pursuit_id: int, documento_id: int, *, organization_id: int | None = None
+) -> Adjunto | None:
+    """Copia un documento de la biblioteca como adjunto de una oportunidad.
+
+    Es una subida más: mismas reglas, misma cuota y su propio binario. ``None``
+    si el documento no existe en esa organización.
+    """
+    origen = descargar(user_id, organization_id, documento_id, write=True)
+    if origen is None:
+        return None
+    fila, contenido = origen
+    return adjuntos.subir(
+        user_id,
+        pursuit_id,
+        filename=fila["filename"],
+        content_type=fila["content_type"],
+        data=contenido,
+        organization_id=organization_id,
+    )

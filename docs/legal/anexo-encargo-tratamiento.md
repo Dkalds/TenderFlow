@@ -20,7 +20,7 @@ papeles a la vez según el dato:
 |---|---|---|
 | Cuentas, autenticación, facturación | **La plataforma** | Sus proveedores de infraestructura |
 | Oportunidades, comentarios, tareas, notas, capacidades de la organización | **El cliente** | **La plataforma** |
-| Adjuntos que el cliente sube | **El cliente** | **La plataforma** |
+| Adjuntos y documentos de la biblioteca que el cliente sube | **El cliente** | **La plataforma** |
 | Datos de contratación pública ingeridos de fuentes oficiales | — (información pública) | — |
 
 La regla que separa las dos primeras filas está en
@@ -37,10 +37,11 @@ dato corporativo, con quién lo posee y qué pasa al borrar cada cosa.
 - **Naturaleza y finalidad.** Almacenamiento, consulta, análisis y
   notificación, exclusivamente para prestar el servicio contratado.
 - **Categorías de interesados.** Personas empleadas del cliente con cuenta en la
-  plataforma; personas de contacto que el cliente registre.
+  plataforma; personas de contacto que el cliente registre; personas cuyo
+  currículum guarde el cliente en su biblioteca de documentos.
 - **Categorías de datos.** Identificadores de persona usuaria, contenido escrito
-  por ella y marcas temporales. Los adjuntos pueden contener lo que el cliente
-  suba, y esa es su decisión.
+  por ella y marcas temporales. Los adjuntos y la biblioteca pueden contener lo
+  que el cliente suba —también currículos—, y esa es su decisión.
 
 ---
 
@@ -50,7 +51,7 @@ dato corporativo, con quién lo posee y qué pasa al borrar cada cosa.
    es la instrucción; cualquier otro tratamiento requiere acuerdo escrito.
 2. **No entrenar modelos con el contenido del cliente.** Los modelos de la
    plataforma se entrenan con datos de contratación pública, nunca con
-   oportunidades, comentarios ni adjuntos de una organización.
+   oportunidades, comentarios, adjuntos ni documentos de una organización.
 3. **Confidencialidad** de quien acceda a los datos.
 4. **Medidas del artículo 32**, detalladas en §4.
 5. **Subencargados**: los de

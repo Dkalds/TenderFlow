@@ -960,6 +960,12 @@ class OrganizationRepository:
                     "adjuntos",
                     "SELECT COUNT(*) FROM pursuit_attachments WHERE organization_id = %s",
                 ),
+                # La biblioteca (v209) también vive fuera de Postgres. Su RLS es
+                # estricta: sin ámbito de tenencia esto contaría cero.
+                (
+                    "documentos",
+                    "SELECT COUNT(*) FROM organization_documents WHERE organization_id = %s",
+                ),
             ):
                 try:
                     fila = c.execute(sql, (organization_id,)).fetchone()

@@ -38,7 +38,8 @@ from observability.logging import get_logger
 from services.memoria_organizacion import PoliticaIndexado, politica_indexado
 from services.organizations import alcance_resuelto
 from services.pursuits import PursuitNotFoundError
-from shared.object_store import get_object_store
+from shared.object_store import ObjectStore, get_object_store
+from shared.tenant_context import tenant_scope
 
 log = get_logger(__name__)
 
@@ -74,7 +75,9 @@ MAX_BYTES: Final = 25 * 1024 * 1024
 
 
 def max_bytes_por_organizacion() -> int:
-    """Cuota de adjuntos por organización (``PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION``).
+    """Cuota por organización (``PURSUIT_ATTACHMENT_MAX_BYTES_POR_ORGANIZACION``).
+
+    Es una sola para los adjuntos y la biblioteca.
 
     Sin ella, el coste del bucket lo fija un cliente. Se mide con
     `PursuitAttachmentsRepository.ocupacion`, que es una fila, no un listado del
@@ -210,28 +213,45 @@ def firmar_descarga(attachment_id: int, *, ttl: int = TTL_DESCARGA_SEGUNDOS) -> 
     La caducidad va **dentro de lo firmado**, no como parámetro aparte: si
     viajara suelta, cambiarla en la URL bastaría para revivir un enlace muerto.
     """
-    from shared.signing import sign
-
-    expira = int(time.time()) + int(ttl)
-    payload = _payload(attachment_id, expira)
-    token = sign(payload)
-    return EnlaceDescarga(
-        path=(f"/api/v1/pursuits/adjuntos/{int(attachment_id)}/descargar?exp={expira}&t={token}"),
-        expira_en=expira,
+    return firmar_ruta(
+        _PREFIJO_FIRMA,
+        attachment_id,
+        ruta=f"/api/v1/pursuits/adjuntos/{int(attachment_id)}/descargar",
+        ttl=ttl,
     )
 
 
 def verificar_descarga(attachment_id: int, *, exp: int, token: str) -> bool:
     """``True`` si la firma es válida **y** no ha caducado."""
+    return verificar_ruta(_PREFIJO_FIRMA, attachment_id, exp=exp, token=token)
+
+
+def firmar_ruta(
+    prefijo: bytes, recurso_id: int, *, ruta: str, ttl: int = TTL_DESCARGA_SEGUNDOS
+) -> EnlaceDescarga:
+    """``ruta`` con su caducidad y su firma.
+
+    ``prefijo`` separa los dominios: los ids de un adjunto y de un documento de
+    la biblioteca coinciden, y sin él el enlace de uno abriría el otro.
+    """
+    from shared.signing import sign
+
+    expira = int(time.time()) + int(ttl)
+    token = sign(_payload(prefijo, recurso_id, expira))
+    return EnlaceDescarga(path=f"{ruta}?exp={expira}&t={token}", expira_en=expira)
+
+
+def verificar_ruta(prefijo: bytes, recurso_id: int, *, exp: int, token: str) -> bool:
+    """``True`` si la firma es de ese dominio y ese recurso, **y** no ha caducado."""
     from shared.signing import verify
 
     if int(exp) < int(time.time()):
         return False
-    return verify(_payload(attachment_id, int(exp)), token)
+    return verify(_payload(prefijo, recurso_id, int(exp)), token)
 
 
-def _payload(attachment_id: int, expira: int) -> bytes:
-    return _PREFIJO_FIRMA + f"{int(attachment_id)}:{int(expira)}".encode("ascii")
+def _payload(prefijo: bytes, recurso_id: int, expira: int) -> bytes:
+    return prefijo + f"{int(recurso_id)}:{int(expira)}".encode("ascii")
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,6 +413,33 @@ def marcar_indexable(
         return fila
 
 
+def almacen_con_hueco(organization_id: int, size_bytes: int) -> ObjectStore:
+    """El almacén, si existe y a la organización le caben ``size_bytes`` más.
+
+    La cuota es una para los adjuntos y la biblioteca (`services/biblioteca.py`).
+    Lanza :class:`AttachmentStoreUnavailable` o :class:`AttachmentTooLarge`.
+    """
+    almacen = get_object_store()
+    if not almacen.enabled:
+        # Sin bucket, `NullObjectStore.put` no lanza y devolvería un adjunto que
+        # no se puede descargar nunca. Aceptar la subida sería mentir.
+        raise AttachmentStoreUnavailable(
+            "No hay almacén de objetos configurado: los documentos propios "
+            "necesitan DOCUMENT_BLOB_BUCKET o DOCUMENT_BLOB_DIR."
+        )
+    tope = max_bytes_por_organizacion()
+    if PursuitAttachmentsRepository().ocupacion(organization_id)["bytes"] + size_bytes > tope:
+        # No invita a retirar adjuntos: desde v131 uno retirado conserva su
+        # binario y sigue contando en `ocupacion`. De la biblioteca sí se borra.
+        raise AttachmentTooLarge(
+            "La organización ha llegado a su tope de documentos "
+            f"({tope / (1024**3):g} GiB entre la biblioteca y los adjuntos, retirados "
+            "incluidos). Borra de la biblioteca lo que ya no uses o escribe a soporte "
+            "para ampliarlo."
+        )
+    return almacen
+
+
 def subir(
     user_id: int,
     pursuit_id: int,
@@ -416,28 +463,8 @@ def subir(
 
         nombre, tipo = validar(filename=filename, content_type=content_type, size_bytes=len(data))
 
-        almacen = get_object_store()
-        if not almacen.enabled:
-            # Sin bucket, `NullObjectStore.put` no lanza y devolvería un adjunto que
-            # no se puede descargar nunca. Aceptar la subida sería mentir.
-            raise AttachmentStoreUnavailable(
-                "No hay almacén de objetos configurado: los adjuntos propios "
-                "necesitan DOCUMENT_BLOB_BUCKET o DOCUMENT_BLOB_DIR."
-            )
-
+        almacen = almacen_con_hueco(organization_id_resuelta, len(data))
         repo = PursuitAttachmentsRepository()
-        ocupado = repo.ocupacion(organization_id_resuelta)
-        tope = max_bytes_por_organizacion()
-        if ocupado["bytes"] + len(data) > tope:
-            # El mensaje no invita a borrar: desde v131 un adjunto retirado
-            # conserva su binario y sigue contando en `ocupacion`, así que
-            # borrar no liberaría nada y el usuario lo intentaría en vano.
-            raise AttachmentTooLarge(
-                "La organización ha llegado a su tope de adjuntos "
-                f"({tope / (1024**3):g} GiB, retirados incluidos). "
-                "Escribe a soporte para ampliarlo."
-            )
-
         huella = hashlib.sha256(data).hexdigest()
         clave = blob_key(
             organization_id=organization_id_resuelta, pursuit_id=pursuit_id, sha256=huella
@@ -521,7 +548,7 @@ def borrar(user_id: int, attachment_id: int, *, organization_id: int | None = No
 
 
 def purgar_organizacion(organization_id: int) -> int:
-    """Borra del bucket todos los adjuntos de una organización (ADR-030 §D).
+    """Borra del bucket los adjuntos y la biblioteca de una organización (ADR-030 §D).
 
     Se llama **antes** de borrar la organización: el `ON DELETE CASCADE` se
     lleva las filas, y sin las filas ya no habría forma de saber qué objetos
@@ -529,7 +556,9 @@ def purgar_organizacion(organization_id: int) -> int:
     """
     from shared.object_store import purge_keys
 
-    claves = PursuitAttachmentsRepository().keys_de_organizacion(organization_id)
+    # Con ámbito: la RLS de la biblioteca es estricta y sin él sus claves no salen.
+    with tenant_scope(organization_id):
+        claves = PursuitAttachmentsRepository().keys_de_organizacion(organization_id)
     if not claves:
         return 0
     borrados = purge_keys(claves)

@@ -776,25 +776,33 @@ class PursuitAttachmentsRepository:
         ADR-030 §D: borrar una organización borra su dato corporativo, y un
         adjunto lo es. El `ON DELETE CASCADE` se lleva las filas; los objetos
         del almacén hay que enumerarlos **antes** para poder borrarlos después.
+
+        Trae también los de su biblioteca (``organization_documents``). Esa tabla
+        no enseña nada sin ámbito de tenencia: sin él faltarían, en silencio.
         """
         with connect_read() as c:
             filas = c.execute(
-                "SELECT blob_key FROM pursuit_attachments WHERE organization_id = %s",
-                (organization_id,),
+                "SELECT blob_key FROM pursuit_attachments WHERE organization_id = %s "
+                "UNION ALL SELECT blob_key FROM organization_documents WHERE organization_id = %s",
+                (organization_id, organization_id),
             ).fetchall()
         return [str(f[0] if not isinstance(f, dict) else f["blob_key"]) for f in filas]
 
     def ocupacion(self, organization_id: int) -> dict[str, int]:
-        """``{n, bytes}`` de lo que ocupa una organización.
+        """``{n, bytes}`` de lo que ocupa una organización: adjuntos y biblioteca juntos.
 
         Es lo que permite poner un tope por cliente sin listar el bucket, que
-        en S3 es una operación paginada y cara.
+        en S3 es una operación paginada y cara. Necesita el ámbito de tenencia
+        puesto: sin él la biblioteca contaría cero.
         """
         with connect_read() as c:
             fila = c.execute(
-                "SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS bytes "
-                "FROM pursuit_attachments WHERE organization_id = %s",
-                (organization_id,),
+                "SELECT COUNT(*) AS n, COALESCE(SUM(size_bytes), 0) AS bytes FROM ("
+                " SELECT size_bytes FROM pursuit_attachments WHERE organization_id = %s"
+                " UNION ALL"
+                " SELECT size_bytes FROM organization_documents WHERE organization_id = %s"
+                ") AS ocupado",
+                (organization_id, organization_id),
             ).fetchone()
         if fila is None:
             return {"n": 0, "bytes": 0}

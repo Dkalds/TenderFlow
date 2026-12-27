@@ -835,7 +835,9 @@ def resumen_de_borrado(*, organization_id: int, actor_user_id: int) -> dict[str,
         rol = ""
     if rol != "owner":
         raise OrganizationPermissionError("Solo el propietario puede borrar la organización.")
-    return _repo.contar_dato_corporativo(organization_id)
+    # Con ámbito: sin él la RLS estricta de la biblioteca la contaría como vacía.
+    with tenant_scope(organization_id):
+        return _repo.contar_dato_corporativo(organization_id)
 
 
 def borrar_organizacion(
@@ -867,7 +869,7 @@ def borrar_organizacion(
         )
 
     # Los binarios del bucket, ANTES de borrar la fila: el `ON DELETE CASCADE`
-    # se lleva `pursuit_attachments`, y sin esas filas ya no habría forma de
+    # se lleva los adjuntos y la biblioteca, y sin esas filas ya no habría forma de
     # saber qué objetos quedaron huérfanos en el almacén. Un fallo del bucket no
     # bloquea el borrado —el derecho de supresión no puede depender de que S3
     # responda— pero queda en el log con las claves que hay que repasar.

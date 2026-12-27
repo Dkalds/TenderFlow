@@ -4508,6 +4508,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations/{organization_id}/documentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Documentos
+         * @description Los documentos de la organización, por la próxima caducidad.
+         */
+        get: operations["get_documentos_api_v1_organizations__organization_id__documentos_get"];
+        put?: never;
+        /**
+         * Post Documento
+         * @description Guarda un documento: **cuerpo crudo**, igual que la subida de un adjunto.
+         */
+        post: operations["post_documento_api_v1_organizations__organization_id__documentos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/documentos/{documento_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Documento
+         * @description Borra el fichero y su ficha, sin vuelta atrás. Lo ya adjuntado a una oferta se queda.
+         */
+        delete: operations["delete_documento_api_v1_organizations__organization_id__documentos__documento_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Patch Documento
+         * @description Corrige título, tipo y vigencia. El fichero no cambia: para eso se sube otro.
+         */
+        patch: operations["patch_documento_api_v1_organizations__organization_id__documentos__documento_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/documentos/{documento_id}/descargar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Documento Descarga
+         * @description Sirve el binario si la firma vale, no ha caducado y quien pide es miembro.
+         */
+        get: operations["get_documento_descarga_api_v1_organizations__organization_id__documentos__documento_id__descargar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organizations/{organization_id}/documentos/{documento_id}/enlace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Documento Enlace
+         * @description Emite un enlace de descarga firmado, que caduca a los diez minutos.
+         */
+        get: operations["get_documento_enlace_api_v1_organizations__organization_id__documentos__documento_id__enlace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations/{organization_id}/invitations": {
         parameters: {
             query?: never;
@@ -5601,12 +5689,31 @@ export interface paths {
          *     U+2014), y un nombre con tilde llegaba según cómo lo serializara cada
          *     cliente. Un nombre sin `%` se decodifica a sí mismo, así que el cliente que
          *     lo mande en claro sigue funcionando.
-         *
-         *     El tamaño se comprueba **dos veces**: contra `Content-Length` antes de leer
-         *     —para no traer 500 MB a memoria y rechazarlos después— y contra los bytes
-         *     reales, porque la cabecera la escribe el cliente.
          */
         post: operations["post_pursuit_adjunto_api_v1_pursuits__pursuit_id__adjuntos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pursuits/{pursuit_id}/adjuntos/desde-biblioteca": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Pursuit Adjunto Desde Biblioteca
+         * @description Copia un documento de la biblioteca de la organización como adjunto.
+         *
+         *     Es una copia: borrar después el original no toca la oferta. El fichero no
+         *     vuelve a pasar por el navegador.
+         */
+        post: operations["post_pursuit_adjunto_desde_biblioteca_api_v1_pursuits__pursuit_id__adjuntos_desde_biblioteca_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7723,6 +7830,16 @@ export interface components {
             n: number;
         };
         /**
+         * CertificacionEnlazada
+         * @description La certificación declarada en el perfil de capacidad que este fichero acredita.
+         */
+        CertificacionEnlazada: {
+            /** Nombre */
+            nombre: string;
+            /** Vigente Hasta */
+            vigente_hasta?: string | null;
+        };
+        /**
          * CertificationRequirement
          * @description Certificación exigida (ISO 27001, ENS, partner de fabricante, títulos
          *     de perfil). ``scope`` distingue si la acredita la empresa o el equipo.
@@ -9549,6 +9666,65 @@ export interface components {
              * @default
              */
             scope: string;
+        };
+        /**
+         * DocumentoBibliotecaIn
+         * @description Lo que se corrige de un documento sin volver a subirlo.
+         */
+        DocumentoBibliotecaIn: {
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "certificado" | "curriculum" | "memoria" | "solvencia" | "otro";
+            /** Titulo */
+            titulo: string;
+            /** Vigente Hasta */
+            vigente_hasta: string | null;
+        };
+        /**
+         * DocumentoBibliotecaOut
+         * @description Un documento de la biblioteca. **Nunca** lleva la ``blob_key``.
+         */
+        DocumentoBibliotecaOut: {
+            certificacion?: components["schemas"]["CertificacionEnlazada"] | null;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Dias Restantes */
+            dias_restantes?: number | null;
+            /**
+             * Estado
+             * @enum {string}
+             */
+            estado: "vigente" | "caduca_pronto" | "caducado" | "sin_caducidad";
+            /** Filename */
+            filename: string;
+            /** Id */
+            id: number;
+            /** Organization Id */
+            organization_id: number;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Tipo
+             * @enum {string}
+             */
+            tipo: "certificado" | "curriculum" | "memoria" | "solvencia" | "otro";
+            /** Titulo */
+            titulo: string;
+            /** Uploaded By Name */
+            uploaded_by_name?: string | null;
+            /** Uploaded By User Id */
+            uploaded_by_user_id?: number | null;
+            /** Vigente Hasta */
+            vigente_hasta?: string | null;
         };
         /**
          * DocumentoFormatoCobertura
@@ -12845,6 +13021,11 @@ export interface components {
              */
             comentarios: number;
             /**
+             * Documentos
+             * @default 0
+             */
+            documentos: number;
+            /**
              * Miembros
              * @default 0
              */
@@ -14806,6 +14987,11 @@ export interface components {
             nif?: string | null;
             /** Nombre */
             nombre: string;
+        };
+        /** PursuitAttachmentFromLibraryIn */
+        PursuitAttachmentFromLibraryIn: {
+            /** Documento Id */
+            documento_id: number;
         };
         /** PursuitAttachmentIndexableIn */
         PursuitAttachmentIndexableIn: {
@@ -30265,6 +30451,353 @@ export interface operations {
             };
         };
     };
+    get_documentos_api_v1_organizations__organization_id__documentos_get: {
+        parameters: {
+            query?: {
+                tipo?: ("certificado" | "curriculum" | "memoria" | "solvencia" | "otro") | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentoBibliotecaOut"][];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_documento_api_v1_organizations__organization_id__documentos_post: {
+        parameters: {
+            query: {
+                tipo: "certificado" | "curriculum" | "memoria" | "solvencia" | "otro";
+                vigente_hasta?: string | null;
+            };
+            header: {
+                /** @description Nombre original del fichero, codificado como componente de URI (`encodeURIComponent`). Se decodifica y se sanea antes de guardarlo. */
+                "X-Filename": string;
+                /** @description Título, codificado como componente de URI; sin él, el nombre del fichero. En una cabecera y no en la query porque el de un currículo suele ser el nombre de alguien y las URL acaban en los registros de acceso. */
+                "X-Titulo"?: string | null;
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentoBibliotecaOut"];
+                };
+            };
+            /** @description No perteneces a esa organización, eres viewer o es la personal */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Ese mismo fichero ya está en la biblioteca */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Supera el tope por fichero o el de la organización */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Tipo de fichero no admitido */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El almacén de documentos no está disponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_documento_api_v1_organizations__organization_id__documentos__documento_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+                documento_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    patch_documento_api_v1_organizations__organization_id__documentos__documento_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+                documento_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentoBibliotecaIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentoBibliotecaOut"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_documento_descarga_api_v1_organizations__organization_id__documentos__documento_id__descargar_get: {
+        parameters: {
+            query: {
+                /** @description Caducidad del enlace (epoch); es parte de lo firmado */
+                exp: number;
+                /** @description Firma HMAC emitida por `/enlace` */
+                t: string;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+                documento_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El fichero */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Enlace caducado, firma inválida o sin acceso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description No existe, o no es de tu organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_documento_enlace_api_v1_organizations__organization_id__documentos__documento_id__enlace_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                organization_id: number;
+                documento_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PursuitAttachmentLink"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_organization_invitations_api_v1_organizations__organization_id__invitations_get: {
         parameters: {
             query?: never;
@@ -32892,6 +33425,101 @@ export interface operations {
                 };
             };
             /** @description No hay almacén de objetos configurado */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Error: cualquier código no listado (RFC 9457). */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    post_pursuit_adjunto_desde_biblioteca_api_v1_pursuits__pursuit_id__adjuntos_desde_biblioteca_post: {
+        parameters: {
+            query?: {
+                organization_id?: number | null;
+            };
+            header?: {
+                "X-CSRF-Token"?: string | null;
+            };
+            path: {
+                pursuit_id: number;
+            };
+            cookie?: {
+                session?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PursuitAttachmentFromLibraryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PursuitAttachmentOut"];
+                };
+            };
+            /** @description No perteneces a esa organización, o eres viewer */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La oportunidad o el documento no son de tu organización */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Ese mismo fichero ya está adjunto aquí */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Supera el tope de la organización */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description La petición no pasó la validación (``errors`` por campo). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description El almacén de documentos no está disponible */
             503: {
                 headers: {
                     [name: string]: unknown;
