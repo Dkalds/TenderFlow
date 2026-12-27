@@ -10,6 +10,8 @@
     "apple-design": "name-only",
     "bash-defensive-patterns": "name-only",
     "deploy-to-vercel": "user-invocable-only",
+    "error-discovery": "name-only",
+    "eval-audit": "name-only",
     "fastapi-python": "user-invocable-only",
     "find-animation-opportunities": "name-only",
     "find-skills": "user-invocable-only",
