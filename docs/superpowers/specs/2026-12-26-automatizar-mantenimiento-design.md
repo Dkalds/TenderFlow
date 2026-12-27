@@ -15,7 +15,7 @@ legales, altas de servicios) y las decisiones de los usuarios (go/no-go).
    que menos daño hace (separar, no fusionar; no activar; no conceder) o espera,
    y se dice.
 4. **Presupuesto por pasada** (tiempo y filas): el cierre de `scrape-daily` tiene
-   35 min para todo. Un paso nuevo del cierre es `advisory`.
+   45 min para todo. Un paso nuevo del cierre es `advisory`.
 5. **Sin credencial, degrada con aviso visible**, nunca en silencio ni en rojo
    permanente.
 6. Reparaciones masivas de datos ya escritos: primero recuento, y la escritura
