@@ -141,7 +141,9 @@ Decisión en [ADR-034](adr/ADR-034-rls-por-tenant.md); migración
    `new row violates row-level security policy`.
 
 Sin ámbito (scheduler, scripts, migraciones, backups) las políticas son paso
-franco: la variable no está, o está a `''`, y se ve todo. Las filas legadas
+franco: la variable no está, o está a `''`, y se ve todo. Tres tablas son
+estrictas y sin ámbito no enseñan ninguna fila: `pursuit_attachment_chunks`,
+`pursuit_cost_lines` y `organization_documents`. Las filas legadas
 con `organization_id NULL` siguen visibles desde cualquier ámbito. Una
 operación que deba cruzar organizaciones dentro de una petición acotada lo
 declara con `tenant_scope(None)` (hoy: `services/organizations.py::claim_legacy_scope`).
