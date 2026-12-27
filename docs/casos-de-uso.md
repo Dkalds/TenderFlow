@@ -585,6 +585,20 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 - Cualquier propietario o administrador la rota o la revoca. Si no queda nadie
   que la gestione, se apaga.
 
+### CU-50 — Preguntar por tu trabajo desde tu propio asistente
+
+- **Quién:** cualquier miembro de una organización, con su Claude u otro asistente
+  que admita MCP. **Dónde:** Ajustes › Claves de API, «Conecta tu asistente». Solo
+  aparece si el servicio lo tiene encendido.
+- Pega la URL en el asistente, entra con Google con el mismo correo y elige **una**
+  organización. Antes de aprobar ve qué datos salen y hacia dónde.
+- Después pregunta con sus palabras: qué vence esta semana, en qué fase están sus
+  oportunidades, qué contratos se acaban, qué pide un pliego. Todo es consulta.
+- No salen los precios de las ofertas, los motivos de las decisiones, los
+  comentarios, los documentos ni quién lleva cada cosa.
+- La conexión se ve en Ajustes, con su fecha, y se desconecta ahí. También se corta
+  al salir de la organización. Conectar y desconectar quedan en Equipo › Actividad.
+
 ## Trazabilidad
 
 <!-- trazabilidad: generado por scripts/check_casos_uso.py — no editar a mano -->
@@ -632,7 +646,8 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
 | **CU-39** Empezar la memoria técnica en Word desde el guion | [test_escenario_memoria_tecnica.py](../tests/test_escenario_memoria_tecnica.py) | — | [test_unit_memoria_docx.py](../tests/test_unit_memoria_docx.py)<br>[guion-oferta.test.tsx](../web/src/components/pliego/__tests__/guion-oferta.test.tsx) |
 | **CU-40** Presentar una oportunidad en el comité | — | [recorrido-oportunidad.spec.ts](../web/e2e/recorrido-oportunidad.spec.ts) | [presentacion-comite.test.tsx](../web/src/app/(dashboard)/oportunidades/[id]/__tests__/presentacion-comite.test.tsx) |
 | **CU-41** Integrar los sistemas del equipo con una clave que no es de nadie | [test_escenario_claves_de_organizacion.py](../tests/test_escenario_claves_de_organizacion.py) | — | [claves-organizacion-card.test.tsx](../web/src/app/(dashboard)/equipo/_components/__tests__/claves-organizacion-card.test.tsx) |
+| **CU-50** Preguntar por tu trabajo desde tu propio asistente | [test_escenario_asistente_propio.py](../tests/test_escenario_asistente_propio.py) | — | [test_mcp_perfil_cliente.py](../tests/test_mcp_perfil_cliente.py)<br>[test_mcp_perfil_cliente_integration.py](../tests/test_mcp_perfil_cliente_integration.py) |
 
-**41 casos**, 41 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
+**42 casos**, 42 con recorrido y 0 sin él (ver `SIN_RECORRIDO` en `scripts/check_casos_uso.py`).
 
 <!-- fin trazabilidad -->

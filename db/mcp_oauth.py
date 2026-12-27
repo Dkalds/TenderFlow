@@ -422,14 +422,23 @@ def revocar_familia_de_usuario(user_id: int, family_id: str) -> int:
 
 
 def listar_sesiones_usuario(user_id: int) -> list[dict[str, object]]:
-    """Familias de tokens MCP vivas de ``user_id`` (sin ningún hash ni valor de token)."""
+    """Familias de tokens MCP vivas de ``user_id`` (sin ningún hash ni valor de token).
+
+    Las del perfil de cliente traen además su organización y cuándo se conectaron
+    (``datos``, igual en todos los tokens de una familia); en las de administración
+    esas tres columnas son nulas.
+    """
     with connect_read() as c:
         cur = c.execute(
             "SELECT t.family_id, t.client_id, c.client_name, "
             "       MIN(t.created_at) AS created_at, MAX(t.expires_at) AS expires_at, "
-            "       COUNT(*) AS n_tokens "
+            "       COUNT(*) AS n_tokens, "
+            "       MAX((t.datos->>'organization_id')::bigint) AS organization_id, "
+            "       MAX(o.name) AS organization_name, "
+            "       MIN((t.datos->>'conectado_en')::timestamptz) AS connected_at "
             "FROM mcp_oauth_tokens t "
             "LEFT JOIN mcp_oauth_clients c ON c.client_id = t.client_id "
+            "LEFT JOIN organizations o ON o.id = (t.datos->>'organization_id')::bigint "
             f"WHERE t.user_id = %s AND t.kind IN ('access', 'refresh') AND {_VIGENTE} "
             "GROUP BY t.family_id, t.client_id, c.client_name "
             "ORDER BY MAX(t.expires_at) DESC, t.client_id",

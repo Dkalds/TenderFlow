@@ -3806,7 +3806,7 @@ export interface paths {
         };
         /**
          * Clientes MCP conectados a mi cuenta
-         * @description Los clientes que pueden consultar TenderFlow en nombre de la persona.
+         * @description Los clientes que pueden consultar TenderFlow en nombre de la persona, y cómo añadir otro.
          *
          *     Hasta 2026-12 solo los veía el operador, con ``scripts/mcp_revocar.py``.
          */
@@ -11954,12 +11954,24 @@ export interface components {
             /** Client Name */
             client_name?: string | null;
             /**
+             * Connected At
+             * @description Cuándo se autorizó; `null` en el acceso de administración
+             */
+            connected_at?: string | null;
+            /**
              * Expires At
              * Format: date-time
              */
             expires_at: string;
             /** Id */
             id: string;
+            /**
+             * Organization Id
+             * @description La única organización que puede consultar; `null` en el acceso de administración
+             */
+            organization_id?: number | null;
+            /** Organization Name */
+            organization_name?: string | null;
             /**
              * Renewed At
              * Format: date-time
@@ -11968,8 +11980,26 @@ export interface components {
         };
         /** McpClientsResult */
         McpClientsResult: {
+            /** @description `null` si conectar un asistente no está disponible */
+            connect?: components["schemas"]["McpConnectOut"] | null;
             /** Items */
             items?: components["schemas"]["McpClientOut"][];
+        };
+        /**
+         * McpConnectOut
+         * @description Cómo conectar un asistente propio (Claude, ChatGPT…) a mi organización.
+         */
+        McpConnectOut: {
+            /**
+             * Blocked Reason
+             * @description Por qué esta cuenta no podría autorizarlo: entra con otro proveedor, o su correo no tiene concedido el acceso con Google. `null` si puede
+             */
+            blocked_reason?: ("other_provider" | "no_google_access") | null;
+            /**
+             * Url
+             * @description La URL que se pega en el asistente
+             */
+            url: string;
         };
         /**
          * MesAggregate

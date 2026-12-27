@@ -84,8 +84,10 @@ def main(argv: list[str] | None = None) -> int:
             for s in sesiones:
                 cliente = s.get("client_name") or s.get("client_id")
                 familia = s.get("family_id") or "(sin familia)"
+                # Sin organización es una conexión de administración.
+                alcance = s.get("organization_id") or "admin"
                 print(
-                    f"  family_id={familia} cliente={cliente} "
+                    f"  family_id={familia} cliente={cliente} organizacion={alcance} "
                     f"tokens={s['n_tokens']} caduca={s['expires_at']}"
                 )
         return 0

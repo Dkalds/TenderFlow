@@ -97,6 +97,34 @@ def test_ver_y_desconectar_un_cliente_mcp(client, api_db):
     assert queda["id"] == "familia-dos"
 
 
+def test_conectar_un_asistente_solo_se_ofrece_encendido_y_dice_que_lo_impide(
+    client, api_db, monkeypatch
+):
+    from db.database import connect
+    from tests.concesiones import conceder
+
+    sesion = abrir_sesion("mcp-conectar@example.com", client)
+    monkeypatch.setattr("services.access_grants.oauth_email_allowed", lambda _email: False)
+
+    def conectar():
+        return sesion.get("/me/mcp-clients").json()["connect"]
+
+    monkeypatch.setenv("MCP_PUBLIC_URL", "https://mcp.example/")
+    assert conectar() is None
+    monkeypatch.setenv("MCP_CLIENTES_ENABLED", "true")
+    url = "https://mcp.example/equipo/mcp"
+    # El login del MCP es con Google: sin acceso concedido, la conexión fallaría.
+    assert conectar() == {"url": url, "blocked_reason": "no_google_access"}
+    conceder("email", sesion.email)
+    assert conectar() == {"url": url, "blocked_reason": None}
+    with connect() as c:
+        c.execute("UPDATE users SET oauth_provider = 'microsoft' WHERE id = %s", (sesion.user_id,))
+    assert conectar() == {"url": url, "blocked_reason": "other_provider"}
+    # Encendido pero sin URL pública configurada: no hay nada que pegar.
+    monkeypatch.setenv("MCP_PUBLIC_URL", "")
+    assert conectar() is None
+
+
 def test_rotar_conserva_el_limite_de_la_clave(client, api_db):
     """Rotar una clave `pro` la dejaba en el límite de serie sin avisar."""
     from db.database import connect

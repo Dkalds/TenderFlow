@@ -4,7 +4,14 @@
       "id": "cliente-claude",
       "client_name": "Claude",
       "renewed_at": "2026-09-05T08:14:00Z",
-      "expires_at": "2026-10-05T08:14:00Z"
+      "expires_at": "2026-10-05T08:14:00Z",
+      "organization_id": 12,
+      "organization_name": "Preventa SAP",
+      "connected_at": "2026-08-20T09:30:00Z"
     }
-  ]
+  ],
+  "connect": {
+    "url": "https://mcp.example.test/equipo/mcp",
+    "blocked_reason": null
+  }
 }

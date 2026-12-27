@@ -17,6 +17,8 @@ const ETIQUETAS: Record<string, string> = {
   "org.member_added": "Añadió un miembro",
   "org.member_role_changed": "Cambió el rol de un miembro",
   "org.member_removed": "Retiró a un miembro",
+  "org.mcp_client_connected": "Conectó su asistente a la organización",
+  "org.mcp_client_disconnected": "Desconectó su asistente de la organización",
   "org.ownership_transferred": "Traspasó la propiedad",
   "org.left": "Salió de la organización",
   "org.invitation_sent": "Envió una invitación",
