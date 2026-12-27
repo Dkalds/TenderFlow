@@ -145,7 +145,8 @@ def ambito_busqueda_sql(
       son ``YYYY-MM-DD``; una mal formada se ignora.
     - ``importe_min``/``importe_max``: sobre el importe del núcleo
       (:func:`db.sql_fragments.columna_nucleo_sql`), la misma columna que
-      filtra el listado. Una fila sin importe no pasa ninguno de los dos.
+      filtra el listado. Una fila sin importe no pasa ninguno de los dos;
+      una con 0 no pasa el máximo (:func:`db.sql_fragments.importe_hasta_sql`).
     - ``solo_abiertas``: el juicio de :func:`shared.estados.abierta_sql`.
     - ``cierre_desde``/``cierre_hasta``: sobre ``fecha_limite`` (fin del plazo
       de presentación), con la cota superior **exclusiva** del día siguiente:
@@ -171,6 +172,7 @@ def ambito_busqueda_sql(
     from db.sql_fragments import (
         columna_nucleo_sql,
         fecha_valida_sql,
+        importe_hasta_sql,
         palabras_de_organo,
         tecnologia_en_csv_sql,
     )
@@ -200,7 +202,7 @@ def ambito_busqueda_sql(
         clauses.append(f"{importe} >= %s")
         params.append(float(importe_min))
     if importe_max is not None:
-        clauses.append(f"{importe} <= %s")
+        clauses.append(importe_hasta_sql(importe))
         params.append(float(importe_max))
     if solo_abiertas:
         # Los estados cerrados van como literales —constantes de `shared`, no

@@ -835,6 +835,15 @@ def importe_sql(alias: str | None = "l", *, tipada: bool | None = None) -> str:
     return f"CAST({columna} AS double precision)" if _tipada(tipada) else columna
 
 
+def importe_hasta_sql(columna: str) -> str:
+    """``columna`` hasta un máximo, con un marcador ``%s``. Un 0 no lo cumple.
+
+    La fuente publica 0 cuando no informa el importe, así que queda fuera de un
+    máximo igual que un ``NULL``. Un mínimo mayor que 0 ya lo descarta.
+    """
+    return f"{columna} > 0 AND {columna} <= %s"
+
+
 def importe_select_sql(alias: str | None = "l", *, tipada: bool | None = None) -> str:
     """El importe como **elemento de una lista de SELECT**, con su nombre de siempre.
 

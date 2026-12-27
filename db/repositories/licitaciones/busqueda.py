@@ -103,7 +103,8 @@ class BusquedaMixin:
         if importe_min is not None:
             base_clauses.append(licitaciones.c.importe >= importe_min)
         if importe_max is not None:
-            base_clauses.append(licitaciones.c.importe <= importe_max)
+            # Un 0 es «no informado» (`db.sql_fragments.importe_hasta_sql`).
+            base_clauses.extend([licitaciones.c.importe > 0, licitaciones.c.importe <= importe_max])
         if fecha_desde and _DATE_RE.match(fecha_desde):
             base_clauses.append(licitaciones.c.fecha_publicacion >= fecha_desde)
         if fecha_hasta and _DATE_RE.match(fecha_hasta):
