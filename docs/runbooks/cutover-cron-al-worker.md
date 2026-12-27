@@ -184,6 +184,9 @@ ejecución que ya está corriendo; si hay una, esperar a que termine.
    - `Scrape PLACSP diario (ATOM live feed + conectores)` (`scrape-daily.yml`)
    - `ML scoring predicciones` (`ml-scoring.yml`)
 
+   Definir además la variable de repo `REPROCESOS_ENABLED=false`: `reprocesos.yml`
+   cede el turno mirando los runs de Actions y no ve la ingesta del worker.
+
    No tocar `pliegos.yml`, `ml-entrenar.yml` (modelo `predictivos`) ni `healthcheck.yml`.
    Tampoco `rescate-turnos.yml`: no relanza un workflow deshabilitado, y sigue
    rescatando `healthcheck.yml`.

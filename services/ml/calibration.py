@@ -424,14 +424,18 @@ def calibracion_sombra(puntuado: Mapping[str, object] | None = None) -> dict[str
 
 
 def calibracion_retencion(
-    desenlaces: Collection[Desenlace], *, regimen: Literal["modelo", "baseline"]
+    desenlaces: Collection[Desenlace],
+    *,
+    regimen: Literal["modelo", "baseline"],
+    version: int | None = None,
 ) -> dict[str, object]:
     """¿Acierta la retención que se sirvió? Lo predicho frente al desenlace.
 
     De cada contrato cuenta la última versión que lo puntuó **antes** de
     adjudicarse su sucesora: la de después ya la conocía. El histórico guarda la
     primera predicción de cada versión, no cómo se mueve de una noche a otra. Solo entran las del
-    régimen que se sirve hoy, por lo mismo que en :func:`_regimen_a_juzgar`.
+    régimen que se sirve hoy, por lo mismo que en :func:`_regimen_a_juzgar`, y
+    ninguna posterior a ``version``, la servida: serían de una versión retirada.
 
     Los desenlaces son los decididos, y una sucesión rápida se decide antes que
     una lenta: los primeros meses la muestra está cargada de las rápidas.
@@ -444,15 +448,18 @@ def calibracion_retencion(
     try:
         por_clave = {(d.licitacion_id, d.empresa_id): d for d in desenlaces}
         servidas: dict[tuple[str, int], float] = {}
-        # De la más antigua a la más reciente: la última pisa a las anteriores.
-        for fila in PrediccionesRepository().historico_retencion(
+        historico = PrediccionesRepository().historico_retencion(
             sorted({lic for lic, _ in por_clave})
-        ):
+        )
+        # La versión más nueva pisa a las anteriores. No por fecha: el batch anota
+        # a la vez la activa y lo que habría dicho la anterior.
+        for fila in sorted(historico, key=lambda f: f["model_version"]):
             clave = (fila["licitacion_id"], fila["empresa_id"])
             desenlace = por_clave.get(clave)
             if (
                 desenlace is not None
                 and (fila["model_version"] > 0) == (regimen == "modelo")
+                and (version is None or fila["model_version"] <= version)
                 and fila["computed_at"][:10] < desenlace.fecha_sucesor
             ):
                 servidas[clave] = fila["prob_retencion"]

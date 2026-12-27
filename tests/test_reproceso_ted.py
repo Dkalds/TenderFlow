@@ -164,6 +164,82 @@ def test_integration_el_aviso_ted_queda_detras_del_expediente_reprocesado(
     assert pliegos[0] == 1
 
 
+@pytest.mark.parametrize(
+    ("guardada", "titulo"),
+    [
+        ("2026-12-20T10:00:00+01:00", "Versión del ATOM"),  # posterior a la del ZIP
+        ("2026-05-01T10:00:00+02:00", "Servicio de limpieza de jardines municipales"),
+    ],
+)
+def test_integration_releer_un_mes_no_pisa_una_version_posterior(
+    db: Any, zip_falso: list[tuple[int, int]], guardada: str, titulo: str
+) -> None:
+    """La cola de fallos relee meses sola: el ZIP puede traer lo de hace medio año."""
+    from db.database import connect, connect_read
+    from scheduler.dlq_retry import dispatch_retry
+
+    with connect() as c:
+        _insertar_ted(c)
+        c.execute(
+            "INSERT INTO licitaciones (id_externo, titulo, fuente, estado, fecha_extraccion, "
+            "fecha_actualizacion_fuente) VALUES (%s, 'Versión del ATOM', 'placsp', 'ADJ', "
+            "'2026-12-20', %s)",
+            (_ID_PLACSP, guardada),
+        )
+
+    assert dispatch_retry("bulk_202606", "fetch")
+
+    assert zip_falso == [(2026, 6)]
+    with connect_read() as c:
+        fila = c.execute(
+            "SELECT titulo, estado, (SELECT count(*) FROM documentos WHERE licitacion_id = "
+            "id_externo) FROM licitaciones WHERE id_externo = %s",
+            (_ID_PLACSP,),
+        ).fetchone()
+    pisada = titulo != "Versión del ATOM"
+    assert tuple(fila) == (titulo, "PUB" if pisada else "ADJ", int(pisada))
+
+
+def test_integration_la_dlq_vuelve_a_buscar_solo_lo_que_esperaba_ted(
+    db: Any, zip_falso: list[tuple[int, int]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from db.database import connect
+    from db.dlq import list_unresolved, record_failure
+    from scheduler import dlq_retry
+
+    monkeypatch.setattr(dlq_retry, "_is_due", lambda _f: True)
+    with connect() as c:
+        _insertar_ted(c)
+    record_failure(None, "ted_bulk_202606", ConnectionError("503"), scope="fetch")
+
+    assert dlq_retry.retry_failed_extractions(include_bulk=False) == 0  # el carril diario, no
+    assert zip_falso == []
+    leidos: list[int] = []
+    original = BulkEsperadasPorTed.parse
+    monkeypatch.setattr(
+        BulkEsperadasPorTed, "parse", lambda self, raw: (leidos.append(1), original(self, raw))[1]
+    )
+    assert dlq_retry.retry_failed_extractions(un_solo_mes=True) == 1
+    assert (zip_falso, leidos, list_unresolved()) == ([(2026, 6)], [1], [])
+
+
+def test_integration_un_aviso_que_no_parsea_deja_su_expediente_en_la_dlq(
+    db: Any, zip_falso: list[tuple[int, int]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from db.database import connect_read
+    from scraper.connectors.base import run_connector
+
+    def roto(*_: Any, **__: Any) -> None:
+        raise ValueError("formato nuevo")
+
+    monkeypatch.setattr("scraper.connectors.placsp._PlacspParseCore.parse_entry_elem", roto)
+    run_connector(PlacspBulkConnector(2026, 6))
+
+    with connect_read() as c:
+        ref = c.execute("SELECT payload_ref FROM failed_extractions").fetchone()[0]
+    assert ref == _ID_PLACSP
+
+
 def test_integration_no_pisa_la_fila_de_placsp_que_ya_estaba(
     db: Any, zip_falso: list[tuple[int, int]]
 ) -> None:

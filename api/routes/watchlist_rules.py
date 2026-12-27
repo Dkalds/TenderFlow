@@ -23,6 +23,7 @@ from api.routes.dual_auth import require_any_auth
 from api.techo_analitica import techo_sentencia_analitica
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.audit import log_event
+from db.email_supresion import levantar
 from db.idempotency import cached_response, store_response
 from db.idempotency import scope as idem_scope
 from db.repositories.watchlist_rules import list_rules_rows, set_rule_email
@@ -83,6 +84,18 @@ def _ctx_email(ctx: Principal) -> str | None:
     """Email del usuario de sesion OAuth; None para API-key (sin email recuperable)."""
     email = ctx.get("email")
     return str(email) if email else None
+
+
+def _fijar_destino(user_id: int, rule_id: int, email: str, *, activa: bool) -> None:
+    """Fija el correo de entrega y, con la regla activa, retira una queja anterior.
+
+    Una queja pausa todas las reglas de la persona: que ella misma vuelva a
+    activar o crear una es pedir el correo otra vez. Un rebote no se retira
+    aquí: querer recibir no arregla un buzón que no existe.
+    """
+    set_rule_email(user_id, rule_id, email)
+    if activa:
+        levantar(email, motivo="queja")
 
 
 def _user_id(ctx: Principal) -> int:
@@ -257,7 +270,7 @@ async def post_rule(
             visibility=body.visibility,
         )
         if email is not None:
-            set_rule_email(user_id, rule_id, email)
+            _fijar_destino(user_id, rule_id, email, activa=rule.active)
         _auditar(
             WATCHLIST_RULE_CREATED,
             user_id,
@@ -294,7 +307,7 @@ async def put_rule(
         if not ok:
             return False
         if email is not None:
-            set_rule_email(user_id, rule_id, email)
+            _fijar_destino(user_id, rule_id, email, activa=rule.active)
         # ``active`` dice si el cambio fue pausarla, que corta el correo igual que borrarla.
         _auditar(
             WATCHLIST_RULE_UPDATED,

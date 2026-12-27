@@ -293,7 +293,11 @@ def decidir_revision(
     resolved_by: str = "",
     batch: int = LOTE_ASIGNACION,
 ) -> DecisionRevision | None:
-    """Aplica la decisión humana sobre una fusión dudosa de la cola.
+    """Aplica la decisión sobre una fusión dudosa de la cola.
+
+    La toma ``services.organos_revision`` o una persona desde la consola, que
+    también puede cambiar lo que decidió la regla: entonces se deshace antes lo
+    que la regla aplicó (:func:`_deshacer`).
 
     Calcada de ``db.empresas.apply_review``, que hace lo mismo con empresas:
 
@@ -306,7 +310,7 @@ def decidir_revision(
     En los dos casos, las licitaciones que esperaban la decisión con esa
     grafía (``organo_id IS NULL``) reciben el órgano, por lotes hasta agotar.
 
-    Devuelve ``None`` si el ítem no existe o ya no estaba pendiente.
+    Devuelve ``None`` si el ítem no existe o ya lo decidió una persona.
 
     La fila se reclama **antes** de aplicar los efectos
     (:func:`db.repositories.organos.resolver_revision`): así dos decisiones
@@ -349,8 +353,13 @@ def decidir_revision(
         )
         organo_nuevo = True
 
-    plano = str(fila.get("nombre_plano") or "")
     filas_asignadas = 0
+    if candidato is not None and fila["status_previo"] == ("rejected" if aceptar else "accepted"):
+        filas_asignadas = _deshacer(
+            alias, candidato=int(candidato), propio=organo_id, aceptar=aceptar, batch=batch
+        )
+
+    plano = str(fila.get("nombre_plano") or "")
     while plano:
         n = repo.asignar_a_licitaciones(organo_id, nombre_normalizado=plano, limit=batch)
         if n <= 0:
@@ -370,6 +379,36 @@ def decidir_revision(
     return DecisionRevision(
         organo_id=organo_id, organo_nuevo=organo_nuevo, filas_asignadas=filas_asignadas
     )
+
+
+def _deshacer(alias: str, *, candidato: int, propio: int, aceptar: bool, batch: int) -> int:
+    """Deshace lo que aplicó la decisión contraria. Devuelve las licitaciones movidas.
+
+    - Se había separado y ahora se acepta: el órgano propio de la grafía, con
+      todo lo que colgaba de él, se funde en el candidato.
+    - Se había fusionado y ahora se separa: el candidato pierde el alias, y las
+      licitaciones con esa grafía (en cualquiera de sus formas) pasan a *propio*.
+    """
+    if aceptar:
+        separado = repo.get_by_nombre_normalizado(alias)
+        if separado is None or int(separado["organo_id"]) == candidato:
+            return 0
+        origen, destino = int(separado["organo_id"]), candidato
+        grafias = repo.grafias_de_organo(origen)
+    else:
+        repo.quitar_alias(candidato, alias)
+        origen, destino = candidato, propio
+        grafias = [g for g in repo.grafias_de_organo(origen) if normalizar(g) == alias]
+    movidas = 0
+    for grafia in grafias:
+        while True:
+            n = repo.mover_grafia(origen, destino, grafia=grafia, limit=batch)
+            movidas += n
+            if n < batch:
+                break
+    if aceptar:
+        repo.absorber(origen, destino)
+    return movidas
 
 
 def _candidato_mas_parecido(normalizado: str) -> tuple[int | None, float]:

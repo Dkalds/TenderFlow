@@ -20,6 +20,7 @@ from typing import Any, Literal
 
 from db.repositories.condiciones_oficiales import CondicionesOficialesRepository
 from observability.logging import get_logger
+from shared.dates import a_fecha
 from shared.dto import (
     CondicionesAmbito,
     CondicionesOficiales,
@@ -260,6 +261,31 @@ def sumar_dias_habiles(desde: date, dias: int) -> date:
     return dia
 
 
+def restar_dias_habiles(desde: date, dias: int) -> date:
+    """El día hábil número ``dias`` contando hacia atrás desde el anterior a ``desde``."""
+    dia = desde
+    while dias > 0:
+        dia -= timedelta(days=1)
+        if _es_habil(dia):
+            dias -= 1
+    return dia
+
+
+def fecha_del_anuncio(fecha_publicacion: str | None, tipos_anuncio: str | None) -> date | None:
+    """La fecha del anuncio de licitación, o ``None`` si no se sabe que lo sea.
+
+    ``fecha_publicacion`` es la del primer anuncio de todos. Solo es la del de
+    licitación si los publicados (``tipos_anuncio``, CSV de v138) lo incluyen y
+    no hay ninguno previo: con un previo sería la de ese, meses antes, y sin
+    ``ValidNoticeInfo`` la de la última actualización. Todo plazo que corre
+    desde la publicación se cuenta desde aquí, o no se cuenta.
+    """
+    anuncios = [a.strip() for a in (tipos_anuncio or "").split(",")]
+    if _ANUNCIO_LICITACION not in anuncios or any(a.startswith(_ANUNCIO_PREVIO) for a in anuncios):
+        return None
+    return a_fecha(fecha_publicacion)
+
+
 def plazo_recurso_especial(
     tipo_contrato: str | None,
     valor_estimado: float | None,
@@ -270,12 +296,8 @@ def plazo_recurso_especial(
     """Hasta cuándo se pueden recurrir los pliegos, o ``None`` si no se sabe.
 
     Solo con un tipo cuyo umbral es seguro (:data:`_UMBRAL_RECURSO`), un valor
-    estimado que lo supera y una fecha de publicación legible. Fuera de Navarra,
-    que tiene su propio régimen. Y solo si los anuncios publicados
-    (``tipos_anuncio``, CSV de v138) incluyen el de licitación y ningún anuncio
-    previo: ``fecha_publicacion`` es el primero de todos, y con un previo sería
-    su fecha, meses antes; sin ``ValidNoticeInfo`` sería la de la última
-    actualización. En los dos casos el plazo saldría mal, así que no se da.
+    estimado que lo supera y la fecha del anuncio de licitación
+    (:func:`fecha_del_anuncio`). Fuera de Navarra, que tiene su propio régimen.
     Pura: ni lee ni escribe BD.
     """
     umbral = _UMBRAL_RECURSO.get(codigo_tipo_contrato(tipo_contrato) or "")
@@ -283,12 +305,8 @@ def plazo_recurso_especial(
         return None
     if (nuts_code or "").upper().startswith(_NUTS_NAVARRA):
         return None
-    anuncios = [a.strip() for a in (tipos_anuncio or "").split(",")]
-    if _ANUNCIO_LICITACION not in anuncios or any(a.startswith(_ANUNCIO_PREVIO) for a in anuncios):
-        return None
-    try:
-        publicada = date.fromisoformat(str(fecha_publicacion or "")[:10])
-    except ValueError:
+    publicada = fecha_del_anuncio(fecha_publicacion, tipos_anuncio)
+    if publicada is None:
         return None
     return PlazoRecursoEspecial(
         vence=sumar_dias_habiles(publicada, _DIAS_RECURSO).isoformat(),

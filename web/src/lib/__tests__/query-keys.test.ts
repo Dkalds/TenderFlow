@@ -29,6 +29,7 @@ import {
   askKeys,
   authKeys,
   avisosKeys,
+  bibliotecaKeys,
   calendarioKeys,
   comparacionKeys,
   competitiveKeys,
@@ -113,6 +114,11 @@ const FABRICAS: readonly Fabrica[] = [
       { nombre: "licitacionesKeys.list", clave: licitacionesKeys.list({ q: "obras" }) },
       { nombre: "licitacionesKeys.colaCierre", clave: licitacionesKeys.colaCierre({ solo_abiertas: "true" }) },
     ],
+  },
+  {
+    nombre: "bibliotecaKeys",
+    raiz: bibliotecaKeys.all,
+    miembros: [{ nombre: "bibliotecaKeys.lista", clave: bibliotecaKeys.lista(1) }],
   },
   {
     nombre: "documentosKeys",
@@ -278,6 +284,8 @@ const FABRICAS: readonly Fabrica[] = [
       { nombre: "pursuitKeys.miBajaTodas", clave: pursuitKeys.miBajaTodas },
       { nombre: "pursuitKeys.kits", clave: pursuitKeys.kits(7) },
       { nombre: "pursuitKeys.kit", clave: pursuitKeys.kit(7, 21) },
+      { nombre: "pursuitKeys.preguntasTodas", clave: pursuitKeys.preguntasTodas },
+      { nombre: "pursuitKeys.preguntas", clave: pursuitKeys.preguntas(7, 21) },
       { nombre: "pursuitKeys.goNoGoTodas", clave: pursuitKeys.goNoGoTodas },
       { nombre: "pursuitKeys.goNoGo", clave: pursuitKeys.goNoGo(7) },
       { nombre: "pursuitKeys.carteraTodas", clave: pursuitKeys.carteraTodas },
@@ -406,8 +414,8 @@ const FABRICAS: readonly Fabrica[] = [
   {
     nombre: "renovacionesKeys",
     miembros: [
-      { nombre: "renovacionesKeys.lista", clave: renovacionesKeys.lista(6, "SAP") },
-      { nombre: "renovacionesKeys.resumen", clave: renovacionesKeys.resumen(6, "SAP") },
+      { nombre: "renovacionesKeys.lista", clave: renovacionesKeys.lista(6, { tecnologia: "SAP" }) },
+      { nombre: "renovacionesKeys.resumen", clave: renovacionesKeys.resumen(6, { tecnologia: "SAP" }) },
     ],
   },
   {
@@ -606,8 +614,8 @@ describe("las fábricas parametrizadas", () => {
     { nombre: "feedbackKeys.queue", conA: () => feedbackKeys.queue("uncertainty"), conB: () => feedbackKeys.queue("random") },
     { nombre: "webhookKeys.deliveries", conA: () => webhookKeys.deliveries(3), conB: () => webhookKeys.deliveries(null) },
     { nombre: "adminKeys.solicitudes.vista", conA: () => adminKeys.solicitudes.vista("pendiente"), conB: () => adminKeys.solicitudes.vista("historico") },
-    { nombre: "renovacionesKeys.lista", conA: () => renovacionesKeys.lista(6, "SAP"), conB: () => renovacionesKeys.lista(12, "SAP") },
-    { nombre: "renovacionesKeys.resumen", conA: () => renovacionesKeys.resumen(6, "SAP"), conB: () => renovacionesKeys.resumen(6, null) },
+    { nombre: "renovacionesKeys.lista", conA: () => renovacionesKeys.lista(6, { cpv: "72" }), conB: () => renovacionesKeys.lista(12, { cpv: "72" }) },
+    { nombre: "renovacionesKeys.resumen", conA: () => renovacionesKeys.resumen(6, { cpv: "72" }), conB: () => renovacionesKeys.resumen(6, {}) },
     { nombre: "reportScheduleKeys.detail", conA: () => reportScheduleKeys.detail(21), conB: () => reportScheduleKeys.detail(22) },
   ];
 

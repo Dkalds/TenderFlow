@@ -5,13 +5,14 @@ Requiere autenticación dual (session o API key) + is_admin.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from api.routes.dual_auth import id_del_actor, require_admin
 from db.audit import log_event
+from db.email_supresion import levantar
 from db.mcp_oauth import revocar_de_usuario as revocar_tokens_mcp
 from db.sessions import revoke_all_sessions
 from db.users import (
@@ -24,8 +25,10 @@ from db.users import (
     set_admin,
 )
 from observability.logging import get_logger
+from services import biblioteca
 from services.gdpr import anonymize_account, revoke_all_api_keys_for_user
 from shared.audit_events import (
+    EMAIL_SUPPRESSION_LIFTED,
     USER_ADMIN_CHANGED,
     USER_ANONYMIZE,
     USER_DEACTIVATE,
@@ -45,6 +48,7 @@ _EVENTO_POR_ACCION: dict[str, str] = {
     "deactivate": USER_DEACTIVATE,
     "reactivate": USER_REACTIVATE,
     "anonymize": USER_ANONYMIZE,
+    "restore_email": EMAIL_SUPPRESSION_LIFTED,
 }
 
 
@@ -53,7 +57,7 @@ class SetAdminBody(BaseModel):
 
 
 class DeactivateBody(BaseModel):
-    action: str  # "deactivate" | "reactivate" | "anonymize"
+    action: str  # "deactivate" | "reactivate" | "anonymize" | "restore_email"
 
 
 class AdminUserOut(BaseModel):
@@ -67,6 +71,9 @@ class AdminUserOut(BaseModel):
     created_at: str | None = None
     deactivated_at: str | None = None
     last_access: str | None = None
+    #: Por qué no se le escribe: su dirección rebotó o marcó un correo como no
+    #: deseado. Solo lo rellena el listado.
+    correo_suspendido: Literal["rebote", "queja"] | None = None
 
 
 class AdminUserAction(BaseModel):
@@ -77,11 +84,15 @@ class AdminUserAction(BaseModel):
 
 
 def _safe_user(
-    user: UsuarioPorId | UsuarioListado, *, last_access: str | None = None
+    user: UsuarioPorId | UsuarioListado,
+    *,
+    last_access: str | None = None,
+    correo_suspendido: Literal["rebote", "queja"] | None = None,
 ) -> AdminUserOut:
     """Solo las columnas de ``AdminUserOut``: el hash y el ``sub`` no salen nunca.
 
-    ``last_access`` lo trae solo el listado, que une ``access_log``.
+    ``last_access`` y ``correo_suspendido`` los trae solo el listado, que cruza
+    ``access_log`` y ``email_supresiones``.
     """
     return AdminUserOut(
         id=user["id"],
@@ -92,6 +103,7 @@ def _safe_user(
         created_at=user["created_at"],
         deactivated_at=user["deactivated_at"],
         last_access=last_access,
+        correo_suspendido=correo_suspendido,
     )
 
 
@@ -110,7 +122,9 @@ def admin_list_users(
 ) -> list[AdminUserOut]:
     """Lista todos los usuarios (solo admin)."""
     return [
-        _safe_user(user, last_access=user["last_access"])
+        _safe_user(
+            user, last_access=user["last_access"], correo_suspendido=user["correo_suspendido"]
+        )
         for user in list_users(limit=limit, include_deactivated=include_deactivated)
     ]
 
@@ -165,7 +179,7 @@ def admin_deactivate_user(
     body: DeactivateBody,
     admin: Principal = Depends(require_admin),
 ) -> AdminUserAction:
-    """Desactivar, reactivar o anonimizar un usuario.
+    """Desactivar, reactivar o anonimizar un usuario, o volver a escribirle.
 
     Dar de baja o anonimizar revoca además sesiones y API keys ya emitidas: el
     soft-delete de ``users`` solo impide autenticaciones nuevas, así que sin
@@ -189,9 +203,17 @@ def admin_deactivate_user(
         # `users` y `access_log`: watchlist, reglas, perfil, vistas, alertas,
         # seguimientos, membresías, invitaciones, TOTP y contraseña.
         anonymize_account(user_id, target.get("email"))
+    elif body.action == "restore_email":
+        # Saca su dirección de la lista de supresión. No reactiva sus reglas:
+        # volver a pedir avisos es cosa suya, desde Mi Watchlist.
+        if not target["email"] or not levantar(target["email"]):
+            raise HTTPException(
+                status_code=409, detail="El correo de esta cuenta no está suspendido."
+            )
     else:
         raise HTTPException(
-            status_code=400, detail="Invalid action. Use: deactivate|reactivate|anonymize."
+            status_code=400,
+            detail="Invalid action. Use: deactivate|reactivate|anonymize|restore_email.",
         )
 
     detail: dict[str, Any] = {"action": body.action}
@@ -207,6 +229,9 @@ def admin_deactivate_user(
             api_keys_revoked=detail["api_keys_revoked"],
             mcp_tokens_revoked=detail["mcp_tokens_revoked"],
         )
+    if body.action == "anonymize" and (sin_borrar := biblioteca.purgar_personal(user_id)):
+        # Lo que el almacén no dejó borrar; repetir esta misma acción lo reintenta.
+        detail["documentos_sin_borrar"] = sin_borrar
 
     log_event(
         event_type=_EVENTO_POR_ACCION[body.action],

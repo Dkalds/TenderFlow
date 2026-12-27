@@ -76,7 +76,7 @@ describe("FichaNovedades", () => {
     apiMutate.mockResolvedValue(CON_CAMBIOS);
     render(<FichaNovedades licitacionId="EXP-1" />);
 
-    expect(await screen.findByRole("link", { name: "Documento nuevo" })).toHaveAttribute("href", "#ficha-pliegos");
+    expect(await screen.findByRole("link", { name: "Documento nuevo" })).toHaveAttribute("href", "#ficha-cambios");
   });
 
   it("recargar no borra lo que cambió: la franja dura lo que la pestaña", async () => {

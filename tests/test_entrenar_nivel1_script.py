@@ -120,6 +120,67 @@ def test_con_llm_no_apto_sus_etiquetas_no_entrenan() -> None:
     assert "A" in informe["evaluacion"]["sin_evaluar"]
 
 
+def test_el_consenso_completa_un_holdout_humano_corto_y_no_entrena() -> None:
+    golden = _golden(80, semilla=1, split="tune", anio=2025) + _golden(
+        20, semilla=2, split="holdout", anio=2026
+    )
+    consenso = _golden(60, semilla=3, split="holdout", anio=2026)
+    filas = _filas(240)
+    # Un anuncio de la muestra también está etiquetado en la población.
+    filas[0]["id_externo"] = consenso[0].id_externo
+    respuestas = {e.id_externo: RespuestaLlm(e.es_ti, frozenset()) for e in golden}
+    opciones = {"candidatos": ("A",), "n_bootstrap": 100, "tiene_keyword": _kw}
+
+    solo, _ = ejecutar(golden, filas, respuestas, **opciones)
+    assert solo["veredicto"] == "NO APTO"
+
+    informe, _ = ejecutar(golden, filas, respuestas, consenso=consenso, **opciones)
+    assert informe["veredicto"] == "APTO", informe["evaluacion"]["motivos"]
+    assert informe["golden"]["holdout"] == 20
+    assert informe["golden"]["holdout_llm_consenso"] == 60
+    assert informe["evaluacion_humana"]["n_holdout"] == 20
+    assert informe["dataset"]["excluidas_por_id_del_golden"] == 1
+
+
+def test_perder_en_la_parte_humana_bloquea_aunque_el_consenso_gane() -> None:
+    from dataclasses import replace
+
+    golden = _golden(80, semilla=1, split="tune", anio=2025) + [
+        # Las etiquetas humanas del holdout contradicen al modelo; la keyword acierta.
+        replace(e, es_ti=_kw(e.titulo, None))
+        for e in _golden(20, semilla=2, split="holdout", anio=2026)
+    ]
+    respuestas = {e.id_externo: RespuestaLlm(e.es_ti, frozenset()) for e in golden[:80]}
+    informe, _ = ejecutar(
+        golden,
+        _filas(240),
+        respuestas,
+        candidatos=("A",),
+        n_bootstrap=100,
+        tiene_keyword=_kw,
+        consenso=_golden(200, semilla=3, split="holdout", anio=2026),
+    )
+    assert "pierde contra" in informe["regresion_humana"]
+    assert informe["veredicto"] == "NO APTO"
+
+
+def test_con_holdout_humano_suficiente_el_consenso_no_entra() -> None:
+    golden = _golden(80, semilla=1, split="tune", anio=2025) + _golden(
+        80, semilla=2, split="holdout", anio=2026
+    )
+    informe, _ = ejecutar(
+        golden,
+        _filas(240),
+        {},
+        candidatos=("A",),
+        n_bootstrap=10,
+        tiene_keyword=_kw,
+        consenso=_golden(60, semilla=3, split="holdout", anio=2026),
+    )
+    assert informe["golden"]["holdout_llm_consenso"] == 0
+    assert "evaluacion_humana" not in informe
+
+
 def test_sin_holdout_no_entrena() -> None:
     golden = _golden(20, semilla=1, split="tune", anio=2025)
     informe, modelos = ejecutar(

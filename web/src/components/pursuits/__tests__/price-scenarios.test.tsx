@@ -35,6 +35,7 @@ import { PriceScenariosPanel } from "@/components/pursuits/price-scenarios";
 const escenarios = {
   licitacion_id: "LIC-1",
   tender_amount_eur: 40000,
+  tender_amount_base: "sin_iva",
   expected_competition: null,
   cohort: ["cpv4", "importe"],
   sample_quality: "indicativa",
@@ -194,6 +195,43 @@ describe("PriceScenariosPanel — de escenario a oferta prevista", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /como oferta prevista/ }));
     expect(onUsarPrecio).toHaveBeenCalledWith(32000);
+  });
+
+  it("si no consta la base del presupuesto, no guarda el precio sin que alguien la confirme", async () => {
+    fetchWithAuth.mockResolvedValue({ ...escenarios, tender_amount_base: "desconocido" });
+    const onUsarPrecio = vi.fn();
+    renderPanel({ licitacionId: "LIC-1", loteId: null, onUsarPrecio });
+
+    const usar = await screen.findByRole("button", { name: /como oferta prevista/ });
+    fireEvent.click(usar);
+    expect(onUsarPrecio).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "¿Este precio va sin IVA?" })).toHaveTextContent(
+      /la fuente no dice si el presupuesto lo lleva/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(onUsarPrecio).not.toHaveBeenCalled();
+    await waitFor(() => expect(usar).toHaveFocus());
+
+    fireEvent.click(usar);
+    fireEvent.click(screen.getByRole("button", { name: "Va sin IVA, usarlo" }));
+    expect(onUsarPrecio).toHaveBeenCalledExactlyOnceWith(32000);
+  });
+
+  it("si el presupuesto lleva IVA, no ofrece usar el precio y dice por qué", async () => {
+    fetchWithAuth.mockResolvedValue({ ...escenarios, tender_amount_base: "con_iva" });
+    renderPanel({ licitacionId: "LIC-1", loteId: null, onUsarPrecio: vi.fn() });
+
+    expect(await screen.findByText(/Estos precios llevan IVA/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /como oferta prevista/ })).not.toBeInTheDocument();
+  });
+
+  it("si la oferta prevista ya copió un precio con IVA, lo dice en vez de darlo por bueno", async () => {
+    fetchWithAuth.mockResolvedValue({ ...escenarios, tender_amount_base: "con_iva" });
+    renderPanel({ licitacionId: "LIC-1", loteId: null, ofertaPrevista: 32000, onUsarPrecio: vi.fn() });
+
+    expect(await screen.findByText("Tu oferta prevista es este precio, con IVA: corrígela.")).toBeInTheDocument();
+    expect(screen.queryByText("Es la oferta prevista")).not.toBeInTheDocument();
   });
 
   it("marca el escenario que ya es la oferta prevista, sin volver a ofrecerlo", async () => {

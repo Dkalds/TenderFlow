@@ -35,7 +35,7 @@ const PARTIDA: Record<BudgetLine["category"], string> = {
   otro: "Otro",
 };
 
-function BotonCita({
+export function BotonCita({
   evidencia,
   onVer,
   que,

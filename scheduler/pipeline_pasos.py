@@ -32,8 +32,14 @@ CANONICAL_STEPS: list[str] = [
     "ml_tecnologias",
     "tech_signal_merge",
     "llm_tech_labeling",
+    "llm_consenso",
+    "tecnologias_auto",
     "analytics_export",
+    "reportes_dato",
+    "empresas_dudosas_resolve",
     "organos_resolve",
+    "organos_revision",
+    "duplicados_revision",
     "kpi_precompute",
     "aggregates_precompute",
     "watchlist_notify",
@@ -43,11 +49,13 @@ CANONICAL_STEPS: list[str] = [
     "digests",
     "informes_programados",
     "dlq_retry",
+    "dlq_agotadas",
     "webhook_reintentos",
     "anomaly_checks",
     "follows_paridad",
     "llm_models_canary",
     "model_artifacts_canary",
+    "custodia",
     "retention_cleanup",
     "sap_active_learning",
     "drift_checks",
@@ -85,12 +93,31 @@ STEP_TIER: dict[str, StepTier] = {
     # siguiente. El 2026-12-20 la retirada de un modelo de NVIDIA puso en rojo
     # seis pasadas cuya ingesta había terminado bien. El email sale igual.
     "llm_tech_labeling": "advisory",
+    # advisory: etiqueta una muestra de evaluación; lo que no lea hoy sigue en la
+    # cola, y sin ella la promoción de modelos exige lo mismo que antes.
+    "llm_consenso": "advisory",
+    # advisory: añade y retira términos del diccionario una vez por semana. Si
+    # falla, el diccionario sigue como estaba.
+    "tecnologias_auto": "advisory",
     "analytics_export": "bloqueante",
+    # advisory: un reporte que no se contraste hoy sigue abierto y se reintenta
+    # mañana. Va antes de resolver órganos y de los precomputes porque puede
+    # corregir la fila.
+    "reportes_dato": "advisory",
+    # advisory: lo que no se decide hoy sigue en la cola y lo recoge la pasada
+    # siguiente; mientras, esos contratos se ven igual, sin ficha de empresa. Va
+    # antes de los precomputes para que cuenten con los que acaba de enlazar.
+    "empresas_dudosas_resolve": "advisory",
     # advisory: el maestro de órganos (ADR-032) mejora la analítica pero no
     # produce nada que la pasada deba entregar; una grafía que no resuelve
     # sigue agregándose por texto. Va antes de los precomputes para que estos
     # agrupen por los ids recién asignados.
     "organos_resolve": "advisory",
+    # advisory: lo que no se decida sigue en su cola, escondido o sin órgano
+    # como estaba, y lo recoge la pasada siguiente. Las dos van antes de los
+    # precomputes para que estos cuenten ya con lo decidido.
+    "organos_revision": "advisory",
+    "duplicados_revision": "advisory",
     "kpi_precompute": "bloqueante",
     "aggregates_precompute": "bloqueante",
     "watchlist_notify": "bloqueante",
@@ -114,6 +141,9 @@ STEP_TIER: dict[str, StepTier] = {
     # la pasada siguiente lo recupera sola.
     "informes_programados": "advisory",
     "dlq_retry": "bloqueante",
+    # advisory: cierra o reencola registros de fallos, no ingiere nada. Lo que
+    # no decida hoy lo decide la pasada siguiente con los mismos datos.
+    "dlq_agotadas": "advisory",
     # advisory: un receptor externo caído no es un fallo de la pasada. Que
     # el reenvío no salga significa que el endpoint del cliente sigue sin
     # responder, y sacar la pasada en rojo por eso enseña a ignorar el rojo.
@@ -129,6 +159,10 @@ STEP_TIER: dict[str, StepTier] = {
     # rojo es `ml_scoring`, que es el que deja de entregar; este paso explica
     # por qué y cubre los modelos que la pasada no carga.
     "model_artifacts_canary": "advisory",
+    # advisory: solo encola un job para la API (edad de sus secretos y cadena de
+    # auditoría). Si no se encola hoy, lo hace la pasada siguiente, y el
+    # healthcheck avisa cuando la cadena lleva días sin verificarse.
+    "custodia": "advisory",
     "retention_cleanup": "bloqueante",
     "sap_active_learning": "advisory",
     "drift_checks": "advisory",

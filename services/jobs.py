@@ -80,6 +80,22 @@ TIPO_PUNTUACIONES_ACTA = "puntuaciones_acta"
 #: Extracción, fragmentos y embeddings de UN adjunto que su organización marcó
 #: indexable (ADR-040). Lo encola ``services.pursuit_attachments.marcar_indexable``.
 TIPO_INDEXADO_ADJUNTO = "indexado_adjunto"
+#: Revisión de UNA solicitud de acceso con la regla del correo corporativo
+#: (``services.concesion_automatica``). La encola el formulario público después
+#: de responder; el payload lleva solo el id, nunca la dirección.
+TIPO_SOLICITUD_ACCESO = "solicitud_acceso"
+#: Lo que solo puede hacer el proceso que tiene los secretos de Render: medir la
+#: edad de los suyos y verificar (y purgar) la cadena de auditoría. Lo encola a
+#: diario el cierre de la pasada, que es quien lleva el reloj (ADR-012).
+TIPO_CUSTODIA = "custodia"
+#: Emisión de la sustituta de la clave del smoke, cifrada para quien la pide
+#: (``scheduler/jobs/rotar_clave_smoke.py``).
+TIPO_EMITIR_CLAVE_SMOKE = "emitir_clave_smoke"
+#: Final de esa rotación: la clave sustituida pasa a caducar en unos días.
+TIPO_CERRAR_ROTACION_SMOKE = "cerrar_rotacion_smoke"
+#: Eventos de auditoría de lo que decidió solo el cierre en Actions, que no tiene
+#: la clave de la cadena (``services/auditoria_automatica.py``).
+TIPO_AUDITAR_AUTOMATICAS = "auditar_automaticas"
 
 
 @dataclass(frozen=True)
@@ -147,6 +163,38 @@ TIPOS_A_DEMANDA: dict[str, TipoJob] = {
         # `services.pursuit_attachments._encolar_indexado`).
         clave_dedupe=None,
         descripcion="Indexa un adjunto propio que su organización marcó indexable.",
+    ),
+    TIPO_SOLICITUD_ACCESO: TipoJob(
+        nombre=TIPO_SOLICITUD_ACCESO,
+        handler="scheduler.worker:ejecutar_solicitud_acceso",
+        clave_dedupe="solicitud_id",
+        descripcion="Concede sola la solicitud de acceso de un correo corporativo.",
+    ),
+    TIPO_CUSTODIA: TipoJob(
+        nombre=TIPO_CUSTODIA,
+        handler="scheduler.custodia:ejecutar_custodia",
+        clave_dedupe="ambito",
+        descripcion="Edad de los secretos de la API y cadena de auditoría (diario).",
+    ),
+    # Sin deduplicar: cada petición trae su propia clave pública, y la respuesta
+    # de otra no se podría descifrar.
+    TIPO_EMITIR_CLAVE_SMOKE: TipoJob(
+        nombre=TIPO_EMITIR_CLAVE_SMOKE,
+        handler="scheduler.custodia:ejecutar_emitir_clave_smoke",
+        clave_dedupe=None,
+        descripcion="Emite, cifrada, la sustituta de la clave de API del smoke.",
+    ),
+    TIPO_CERRAR_ROTACION_SMOKE: TipoJob(
+        nombre=TIPO_CERRAR_ROTACION_SMOKE,
+        handler="scheduler.custodia:ejecutar_cerrar_rotacion_smoke",
+        clave_dedupe="clave_id",
+        descripcion="Acorta la clave del smoke que la nueva ya sustituye.",
+    ),
+    TIPO_AUDITAR_AUTOMATICAS: TipoJob(
+        nombre=TIPO_AUDITAR_AUTOMATICAS,
+        handler="scheduler.custodia:ejecutar_auditar_automaticas",
+        clave_dedupe=None,
+        descripcion="Firma en la auditoría lo que decidió solo el cierre de la pasada.",
     ),
 }
 

@@ -11,6 +11,8 @@ Las tres reglas del módulo
    puede leer, se usa `config/keywords.py`. Un entorno nuevo, un test o una BD
    caída siguen teniendo diccionario: quedarse sin él no degradaría el filtro,
    lo apagaría — y un filtro apagado no descarta nada, mete el censo entero.
+   Los términos que añade `services.tecnologias_auto` (`origen='auto'`) no
+   cuentan como «la tabla tiene filas»: se suman a lo que mande.
 2. **La versión es el hash del contenido**, no un contador. Dos filas ingeridas
    con el mismo `filter_version` se filtraron con el mismo diccionario, viniera
    de donde viniera.
@@ -46,7 +48,13 @@ log = get_logger(__name__)
 TTL_SEGUNDOS = 60.0
 
 _lock = threading.Lock()
-_cache: dict[str, Any] = {"diccionario": None, "version": None, "leido_en": 0.0}
+_cache: dict[str, Any] = {
+    "diccionario": None,
+    "version": None,
+    "leido_en": 0.0,
+    #: `(tecnologia, keyword)` de `origen='auto'`, para :func:`sin_automaticos`.
+    "automaticos": frozenset(),
+}
 _patrones_cache: dict[str, dict[str, re.Pattern[str]]] = {}
 
 
@@ -82,8 +90,11 @@ def _hash_de(diccionario: dict[str, list[str]]) -> str:
 def _leer() -> tuple[dict[str, list[str]], str]:
     from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
 
+    repo = TecnologiasKeywordsRepository()
+    automaticos: dict[str, list[str]] = {}
     try:
-        de_bd = TecnologiasKeywordsRepository().diccionario_activo()
+        de_bd = repo.diccionario_activo()
+        automaticos = repo.terminos_automaticos()
     except Exception:
         # Caer a la semilla es la degradación correcta: que una BD caída deje el
         # filtro sin diccionario sería peor que servir uno de hace un minuto.
@@ -96,7 +107,32 @@ def _leer() -> tuple[dict[str, list[str]], str]:
         log.warning("tecnologias_diccionario_desde_semilla", exc_info=True)
         de_bd = {}
     efectivo = de_bd or semilla()
+    # Los automáticos se suman a lo que mande, tabla o semilla; nunca lo sustituyen.
+    # Uno que la semilla ya trae no es automático: lo puso alguien en el código.
+    anadidos: set[tuple[str, str]] = set()
+    for tecnologia, keywords in automaticos.items():
+        actuales = efectivo.setdefault(tecnologia, [])
+        ya = {kw.lower() for kw in actuales}
+        nuevos = [kw for kw in keywords if kw.lower() not in ya]
+        actuales += nuevos
+        anadidos |= {(tecnologia, kw.lower()) for kw in nuevos}
+    _cache["automaticos"] = anadidos
     return efectivo, _hash_de(efectivo)
+
+
+def sin_automaticos(coincidencias: dict[str, list[str]]) -> dict[str, list[str]]:
+    """La salida de :func:`matches_technology` sin los términos añadidos solos.
+
+    La puerta la usa cuando el CPV dice que el aviso es de otra cosa: un término
+    que nadie ha mirado puede etiquetar un contrato de TI, no meter uno que no lo
+    es (su precisión se midió solo sobre lo que ya había entrado).
+    """
+    autos = _cache["automaticos"]
+    firmes = {
+        tec: [kw for kw in kws if (tec, kw.lower()) not in autos]
+        for tec, kws in coincidencias.items()
+    }
+    return {tec: kws for tec, kws in firmes.items() if kws}
 
 
 def vigente(*, forzar: bool = False) -> tuple[dict[str, list[str]], str]:
@@ -116,12 +152,27 @@ def vigente(*, forzar: bool = False) -> tuple[dict[str, list[str]], str]:
     return diccionario, version
 
 
-def version() -> str:
+def version(*, automaticos: bool = True) -> str:
     """Hash del diccionario vigente. Es lo que `filter_version` publica."""
-    return vigente()[1]
+    return (vigente() if automaticos else vigente_sin_automaticos())[1]
 
 
-def patrones() -> dict[str, re.Pattern[str]]:
+def vigente_sin_automaticos() -> tuple[dict[str, list[str]], str]:
+    """`(diccionario, version)` sin los términos añadidos solos: el de los pliegos.
+
+    La precisión de esos términos se midió en títulos, así que no puntúan el
+    texto de un pliego; y su versión no cambia con cada alta o retirada, que si
+    no obligaría a volver a puntuar todos los pliegos cada semana para nada. Sin
+    ninguno aplicado es el mismo diccionario y la misma versión que `vigente`.
+    """
+    diccionario, ver = vigente()
+    if not _cache["automaticos"]:
+        return diccionario, ver
+    base = sin_automaticos(diccionario)
+    return base, _hash_de(base)
+
+
+def patrones(*, automaticos: bool = True) -> dict[str, re.Pattern[str]]:
     """`{tecnologia: regex}` con límites de palabra, memoizado por versión.
 
     El límite de palabra es el mismo criterio de siempre —sin él, «sap» casa
@@ -132,8 +183,10 @@ def patrones() -> dict[str, re.Pattern[str]]:
     porque compilar doscientos patrones en cada texto sería el coste dominante
     del filtro, y porque así un cambio del diccionario los invalida exactamente
     cuando cambia y no un minuto después.
+
+    Con `automaticos=False`, los de :func:`vigente_sin_automaticos`.
     """
-    diccionario, ver = vigente()
+    diccionario, ver = vigente() if automaticos else vigente_sin_automaticos()
     cacheado = _patrones_cache.get(ver)
     if cacheado is not None:
         return cacheado
@@ -143,9 +196,11 @@ def patrones() -> dict[str, re.Pattern[str]]:
         tec: patron_de_keywords(keywords) for tec, keywords in diccionario.items() if keywords
     }
     with _lock:
-        # Solo se guarda la versión vigente: el diccionario cambia poco y
-        # guardar el histórico haría crecer el proceso sin que nadie lo mire.
-        _patrones_cache.clear()
+        # Solo se guardan las dos últimas (con y sin automáticos): el diccionario
+        # cambia poco y guardar el histórico haría crecer el proceso sin que
+        # nadie lo mire.
+        while len(_patrones_cache) >= 2:
+            _patrones_cache.pop(next(iter(_patrones_cache)))
         _patrones_cache[ver] = compilados
     return compilados
 
@@ -207,3 +262,17 @@ def sembrar_desde_semilla() -> int:
     insertadas = TecnologiasKeywordsRepository().sembrar(semilla())
     invalidar()
     return insertadas
+
+
+def asegurar_copia_editable() -> int:
+    """Siembra la tabla si todavía manda la semilla. Antes de escribir a mano.
+
+    La primera fila activa puesta a mano sustituye a la semilla entera, y una
+    basta: recuperar un término automático retirado dejaba el diccionario en esa
+    sola palabra, y la ingesta siguiente lo descartaba casi todo.
+    """
+    from db.repositories.tecnologias_keywords import TecnologiasKeywordsRepository
+
+    if TecnologiasKeywordsRepository().diccionario_activo():
+        return 0
+    return sembrar_desde_semilla()

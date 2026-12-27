@@ -110,7 +110,7 @@ describe("FichaDatos — oferta y responsable en su celda", { timeout: 30_000 },
     render(<ConEdicion pursuit={base} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Anotar la oferta prevista" }));
-    const campo = await screen.findByLabelText("Oferta prevista, en euros", {}, DESCARGA);
+    const campo = await screen.findByLabelText("Oferta prevista, sin IVA (€)", {}, DESCARGA);
     await waitFor(() => expect(campo).toHaveFocus());
 
     fireEvent.change(campo, { target: { value: "12k" } });
@@ -129,8 +129,8 @@ describe("FichaDatos — oferta y responsable en su celda", { timeout: 30_000 },
   it("Escape cierra el editor sin guardar", async () => {
     render(<ConEdicion pursuit={en({ offer_price_eur: 2_080_000 })} />);
     fireEvent.click(screen.getByRole("button", { name: "Editar la oferta prevista" }));
-    fireEvent.keyDown(await screen.findByLabelText("Oferta prevista, en euros", {}, DESCARGA), { key: "Escape" });
-    expect(screen.queryByLabelText("Oferta prevista, en euros")).not.toBeInTheDocument();
+    fireEvent.keyDown(await screen.findByLabelText("Oferta prevista, sin IVA (€)", {}, DESCARGA), { key: "Escape" });
+    expect(screen.queryByLabelText("Oferta prevista, sin IVA (€)")).not.toBeInTheDocument();
     expect(h.mutate).not.toHaveBeenCalled();
   });
 

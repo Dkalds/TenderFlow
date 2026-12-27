@@ -45,7 +45,7 @@ _OTRO = "OTRO-EXPEDIENTE"
 # C1.1 para que una baja diga sobre qué base de importe se calculó —publicarla
 # sin decirlo es publicar un número que no se puede interpretar, porque el 21 %
 # de IVA cabe entero dentro del rango de bajas plausibles—.
-_ADITIVOS = ("lote_id", "lote_numero", "base")
+_ADITIVOS = ("lote_id", "lote_numero", "base", "tender_amount_base")
 
 # Respuesta exacta de `get_price_scenarios("TARGET", expected_competition=3)`
 # con `_historial()` como histórico, tal y como la serializaba el módulo antes
@@ -225,11 +225,12 @@ def test_sin_lote_la_respuesta_es_exactamente_la_de_antes_de_s3_1() -> None:
     # única diferencia que la igualdad de dicts dejaría pasar.
     assert list(previos) == list(_GOLDEN_SIN_LOTE)
     # Y lo único que se le añadió al payload son los campos aditivos: los dos de
-    # S3.1 a `null` —no hay lote— y la base declarada de C1.1.
+    # S3.1 a `null` —no hay lote—, la base declarada de C1.1 y la del presupuesto.
     assert {clave: servido[clave] for clave in _ADITIVOS} == {
         "lote_id": None,
         "lote_numero": None,
         "base": "mixta",
+        "tender_amount_base": "desconocido",
     }
 
 
@@ -248,6 +249,8 @@ def test_el_escenario_del_lote_se_calcula_sobre_el_presupuesto_del_lote() -> Non
     assert result.tender_amount_eur == 40_000.0
     assert result.lote_id == 7
     assert result.lote_numero == "2"
+    # El importe de un lote es siempre sin IVA; el del expediente, según la fuente.
+    assert result.tender_amount_base == "sin_iva"
     # Las bajas son las del histórico comparable, que no depende del importe
     # del objeto; los precios sí, y por eso son 40 000 € y no 100 000 €.
     assert [s.discount for s in result.scenarios] == [0.1975, 0.295, 0.3925]

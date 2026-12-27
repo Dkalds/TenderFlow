@@ -37,6 +37,7 @@ import {
   carrilDe,
   claveDe,
   esContador,
+  esRevisionDeContrato,
 } from "../_components/agenda/agenda-meta";
 import { useAgendaAcciones } from "./use-agenda-acciones";
 
@@ -169,7 +170,8 @@ export function useAgenda() {
       } else if (key === "c") {
         event.preventDefault();
         if (active?.kind !== "tarea") return;
-        if (active.tarea_id == null) editarAccion(active);
+        if (esRevisionDeContrato(active)) abrir(active);
+        else if (active.tarea_id == null) editarAccion(active);
         else completarTarea(active);
       } else if (event.key === "Enter") {
         // ⏎ con el foco en un botón o un enlace es de ese control. Se escucha

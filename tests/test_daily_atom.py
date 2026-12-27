@@ -246,7 +246,8 @@ def test_el_recorrido_del_atom_acaba_antes_que_su_step() -> None:
     siguiente vuelve a empezar (runs 48509296983 y 48724842349). Los márgenes
     son lo medido en los logs: 5 min de escritura y cierre del pool tras 42
     páginas (run 48914550481), 15 del ZIP de dos meses (run 47497553968), y 3 de
-    escritura en agregadas y 18 de cierre sin reintentos (run 46672419470). El
+    escritura en agregadas y 18 de cierre sin reintentos (run 46672419470), más 9
+    de presupuesto de los pasos que deciden solos. El
     cierre puede reintentar los tres lectores seguidos (run 49088935990).
     """
     steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["scrape"]["steps"]
@@ -261,7 +262,7 @@ def test_el_recorrido_del_atom_acaba_antes_que_su_step() -> None:
         + watched_company_awards.PRESUPUESTO_ATOM_S
         + sindicacion_placsp.PRESUPUESTO_ATOM_S
     )
-    assert tope["Cierre de la pasada (pasos post-ingesta)"] > reintentos + 18 * 60
+    assert tope["Cierre de la pasada (pasos post-ingesta)"] > reintentos + (18 + 9) * 60
     assert por_conector["watched_awards"] > watched_company_awards.PRESUPUESTO_ATOM_S + 60
     for nombre in ("placsp_agregadas", "placsp_menores", "placsp_consultas"):
         assert por_conector[nombre] > sindicacion_placsp.PRESUPUESTO_ATOM_S + 3 * 60

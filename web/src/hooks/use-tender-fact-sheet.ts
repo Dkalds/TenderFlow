@@ -117,6 +117,7 @@ export function useTenderFactSheetExtraction(licitacionId: string) {
     if (wasRunning.current && !running) {
       void queryClient.invalidateQueries({ queryKey: fichaKeys.detail(licitacionId) });
       void queryClient.invalidateQueries({ queryKey: pursuitKeys.kitTodos });
+      void queryClient.invalidateQueries({ queryKey: pursuitKeys.preguntasTodas });
       void queryClient.invalidateQueries({ queryKey: pursuitKeys.checklistTodos });
       void queryClient.invalidateQueries({ queryKey: licitacionKeys.checklist(licitacionId) });
       void queryClient.invalidateQueries({ queryKey: [...simuladorKeys.all, licitacionId] });

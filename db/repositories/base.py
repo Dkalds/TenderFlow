@@ -36,6 +36,22 @@ _ALLOWED_TABLES = frozenset(
 )
 
 
+#: Con lo que empieza el ``resolved_by`` de una decisión que tomó una regla y no
+#: una persona (``auto:<regla>``). Las colas de duplicados y de órganos lo usan
+#: para no pisar nunca lo humano y dejar que un humano corrija lo automático.
+PREFIJO_AUTO = "auto:"
+
+
+def decision_automatica_sql(alias: str = "") -> str:
+    """La decisión de la fila es de una regla (``resolved_by = 'auto:<regla>'``).
+
+    Con ``left`` y no ``LIKE 'auto:%'``: un ``%`` literal rompe la consulta que
+    lleve parámetros. ``coalesce`` para poder negarla sobre una fila sin decidir.
+    """
+    columna = f"{alias}.resolved_by" if alias else "resolved_by"
+    return f"left(coalesce({columna}, ''), {len(PREFIJO_AUTO)}) = '{PREFIJO_AUTO}'"
+
+
 def csv_values(value: str | None) -> list[str]:
     """Trocea un filtro multi-valor (``"Madrid,Cataluña"``) en sus valores.
 

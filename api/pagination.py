@@ -33,6 +33,10 @@ from fastapi import Query
 
 from shared.dto import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT
 
+#: Máximo de `bigint`, el tipo del `OFFSET` de Postgres: por encima la consulta
+#: lanza `NumericValueOutOfRange` y la ruta respondía 500 en vez de 422.
+MAX_OFFSET = 2**63 - 1
+
 
 @dataclass(frozen=True, slots=True)
 class PageParams:
@@ -61,7 +65,7 @@ def pagina(default_limit: int = DEFAULT_PAGE_LIMIT) -> Callable[[int, int], Page
             le=MAX_PAGE_LIMIT,
             description=f"Tamaño de página (máx. {MAX_PAGE_LIMIT}).",
         ),
-        offset: int = Query(0, ge=0, description="Filas a saltar desde el inicio."),
+        offset: int = Query(0, ge=0, le=MAX_OFFSET, description="Filas a saltar desde el inicio."),
     ) -> PageParams:
         return PageParams(limit=limit, offset=offset)
 

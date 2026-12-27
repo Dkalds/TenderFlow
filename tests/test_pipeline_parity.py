@@ -118,8 +118,18 @@ class TestCanonicalPipelineSteps:
             "scheduler.pipeline_pasos_impl._run_ml_tecnologias": _make_mock("ml_tecnologias"),
             "scheduler.pipeline_pasos_impl._run_tech_signal_merge": _make_mock("tech_signal_merge"),
             "scheduler.pipeline_pasos_impl._run_llm_tech_labeling": _make_mock("llm_tech_labeling"),
+            "scheduler.pipeline_pasos_impl._run_llm_consenso": _make_mock("llm_consenso"),
+            "scheduler.pipeline_pasos_impl._run_tecnologias_auto": _make_mock("tecnologias_auto"),
             "scheduler.pipeline_pasos_impl._run_analytics_export": _make_mock("analytics_export"),
+            "scheduler.pipeline_pasos_impl._run_reportes_dato": _make_mock("reportes_dato"),
+            "scheduler.pipeline_pasos_impl._run_empresas_dudosas_resolve": _make_mock(
+                "empresas_dudosas_resolve"
+            ),
             "scheduler.pipeline_pasos_impl._run_organos_resolve": _make_mock("organos_resolve"),
+            "scheduler.pipeline_pasos_impl._run_organos_revision": _make_mock("organos_revision"),
+            "scheduler.pipeline_pasos_impl._run_duplicados_revision": _make_mock(
+                "duplicados_revision"
+            ),
             "scheduler.pipeline_pasos_impl._run_kpi_precompute": _make_mock("kpi_precompute"),
             "scheduler.pipeline_pasos_impl._run_aggregates_precompute": _make_mock(
                 "aggregates_precompute"
@@ -131,6 +141,7 @@ class TestCanonicalPipelineSteps:
             ),
             "scheduler.pipeline_pasos_impl._run_digests": _make_mock("digests"),
             "scheduler.pipeline_pasos_impl._run_dlq_retry": _make_mock("dlq_retry"),
+            "scheduler.pipeline_pasos_impl._run_dlq_agotadas": _make_mock("dlq_agotadas"),
             "scheduler.pipeline_pasos_impl._run_webhook_reintentos": _make_mock(
                 "webhook_reintentos"
             ),
@@ -140,6 +151,7 @@ class TestCanonicalPipelineSteps:
             "scheduler.pipeline_pasos_impl._run_model_artifacts_canary": _make_mock(
                 "model_artifacts_canary"
             ),
+            "scheduler.pipeline_pasos_impl._run_custodia": _make_mock("custodia"),
             "scheduler.pipeline_pasos_impl._run_retention_cleanup": _make_mock("retention_cleanup"),
             "scheduler.pipeline_pasos_impl._run_sap_active_learning": _make_mock(
                 "sap_active_learning"

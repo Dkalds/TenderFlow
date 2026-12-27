@@ -39,10 +39,20 @@ import { Panel, PanelEmpty, PanelError, PanelLoading, PanelTitle } from "@/compo
 import { useCartera, useCarteraResumen } from "@/hooks/use-cartera";
 import { registrarEvento } from "@/lib/analytics";
 import { filtrarCartera, opcionesCartera } from "@/lib/cartera";
+import { queryActual, reemplazarQuery } from "@/lib/url-superficial";
 import { CarteraFila } from "./cartera/cartera-fila";
 import { CarteraFiltros, TODOS } from "./cartera/cartera-filtros";
 import { CarteraInspector } from "./cartera/cartera-inspector";
 import { CarteraKpis } from "./cartera/cartera-kpis";
+import { ObligacionesHoja } from "./cartera/obligaciones-hoja";
+
+/** Abre la hoja de obligaciones de un contrato, o la cierra con `null`. */
+function abrirObligaciones(pursuitId: number | null) {
+  const query = queryActual();
+  if (pursuitId == null) query.delete("obligaciones");
+  else query.set("obligaciones", String(pursuitId));
+  reemplazarQuery(query);
+}
 
 export default function CarteraView() {
   const { data, isPending, error, refetch } = useCartera();
@@ -94,6 +104,10 @@ export default function CarteraView() {
     organo: organo === TODOS ? null : organo,
   });
   const seleccionado = visibles.find((contrato) => contrato.id === seleccionId) ?? null;
+  // Contra todos y no contra los visibles: a la hoja también se llega desde la
+  // agenda, y un filtro puesto antes no puede dejar el enlace sin efecto.
+  const abierto = params.get("obligaciones");
+  const conObligaciones = contratos.find((contrato) => String(contrato.pursuit_id) === abierto);
 
   return (
     <div className="space-y-4">
@@ -139,6 +153,7 @@ export default function CarteraView() {
                     contrato={contrato}
                     activo={contrato.id === seleccionId}
                     onSeleccionar={() => setSeleccionId(contrato.id)}
+                    onObligaciones={() => abrirObligaciones(contrato.pursuit_id)}
                   />
                 ))}
               </TableBody>
@@ -148,6 +163,15 @@ export default function CarteraView() {
 
         <CarteraInspector contrato={seleccionado} />
       </div>
+
+      {conObligaciones && (
+        <ObligacionesHoja
+          key={conObligaciones.id}
+          carteraId={conObligaciones.id}
+          titulo={conObligaciones.titulo ?? conObligaciones.licitacion_id}
+          onCerrar={() => abrirObligaciones(null)}
+        />
+      )}
     </div>
   );
 }

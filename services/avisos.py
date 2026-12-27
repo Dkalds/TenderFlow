@@ -20,10 +20,10 @@ módulo resuelve.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Final, Literal, get_args
+from typing import Any, Final, Literal, TypedDict, get_args
 
 from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
 
@@ -104,7 +104,7 @@ def _fecha_corta(iso: object) -> str:
     return f"{partes[2]}/{partes[1]}/{partes[0]}" if len(partes) == 3 else texto
 
 
-def _euros(valor: object) -> str:
+def euros(valor: object) -> str:
     # Lo que llega de la fila: número, ``Decimal`` (``numeric``), texto o ``None``.
     if not isinstance(valor, int | float | str | Decimal):
         return "—"
@@ -194,8 +194,8 @@ def clasificar_cambio(
         if distinto:
             return Aviso(
                 "importe_corregido",
-                f"Importe corregido a {_euros(importe_nuevo)}",
-                f"Antes era {_euros(importe_viejo)}.",
+                f"Importe corregido a {euros(importe_nuevo)}",
+                f"Antes era {euros(importe_viejo)}.",
             )
 
     # Cajón. Lleva los campos para que el aviso genérico diga al menos qué
@@ -246,3 +246,97 @@ def aviso_recurso(sentido: str | None) -> Aviso:
     if legible is None:
         return Aviso("recurso", "Resolución de recurso publicada")
     return Aviso("recurso", f"Recurso {legible}")
+
+
+# ── Contratos de un segmento que vencen ──────────────────────────────────────
+
+
+class Adjudicataria(TypedDict):
+    """Quién tiene el contrato, o uno de sus lotes."""
+
+    empresa: str | None
+    #: El importe de su adjudicación, sin IVA. No se suma el de varias: una UTE
+    #: repite el del contrato en cada miembro.
+    importe_adjudicado: float | None
+
+
+class ContratoQueVence(TypedDict):
+    """Un contrato de ``renovacion.en_segmento``, tal como viaja en el evento."""
+
+    licitacion_id: str
+    titulo: str | None
+    organo: str | None
+    adjudicatarias: list[Adjudicataria]
+    fecha_fin: str
+    #: ``real`` o cómo se calculó (``db.sql_fragments.FECHA_FIN_ORIGEN_SQL``).
+    fecha_fin_origen: str
+    ventana_meses: int
+
+
+#: Con qué se calculó la fecha de fin, para decirlo al lado de ella.
+_ORIGEN_FECHA_FIN: dict[str, str] = {
+    "real": "publicada",
+    "estimada_inicio": "calculada: inicio más duración",
+    "estimada_adjudicacion": "calculada: adjudicación más duración",
+}
+#: Adjudicatarias que se nombran; de las demás se dice cuántas son.
+_MAX_ADJUDICATARIAS = 2
+
+
+def quien_lo_tiene(contrato: ContratoQueVence) -> str:
+    """«Lo tiene Empresa (120.000 € sin IVA)», o «adjudicataria sin dato»."""
+    nombradas = [a for a in contrato["adjudicatarias"] if a["empresa"]]
+    if not nombradas:
+        return "Adjudicataria sin dato"
+    partes = [
+        f"{a['empresa']} "
+        + (
+            "(importe sin dato)"
+            if a["importe_adjudicado"] is None
+            else f"({euros(a['importe_adjudicado'])} sin IVA)"
+        )
+        for a in nombradas[:_MAX_ADJUDICATARIAS]
+    ]
+    if resto := len(nombradas) - len(partes):
+        partes.append(f"{resto} más")
+    lista = partes[0] if len(partes) == 1 else f"{', '.join(partes[:-1])} y {partes[-1]}"
+    return f"Lo {'tiene' if len(nombradas) == 1 else 'tienen'} {lista}"
+
+
+def cuando_acaba(contrato: ContratoQueVence) -> str:
+    """«Acaba el 01/03/2027 (publicada)»: la fecha, siempre con su origen."""
+    origen = _ORIGEN_FECHA_FIN.get(contrato["fecha_fin_origen"], "origen sin dato")
+    return f"Acaba el {_fecha_corta(contrato['fecha_fin'])} ({origen})"
+
+
+def _recortar(texto: str, largo: int) -> str:
+    return texto if len(texto) <= largo else texto[: largo - 1].rstrip() + "…"
+
+
+#: Contratos que se cuentan en el cuerpo de la campana; el resto, en el enlace.
+CONTRATOS_EN_CAMPANA = 3
+
+
+def titular_de_vencimientos(total: int) -> str:
+    """El titular del aviso de un segmento.
+
+    Corto a propósito: detrás va el nombre de la regla y el menú de la campana
+    corta a unos 45 caracteres. Cuándo acaba cada uno lo dice el cuerpo.
+    """
+    return "Un contrato por vencer" if total == 1 else f"{total} contratos por vencer"
+
+
+def detalle_de_vencimientos(contratos: Sequence[ContratoQueVence], total: int) -> str:
+    """Los primeros contratos, uno por línea, y cuántos quedan sin contar.
+
+    Cuándo y quién van delante: la bandeja enseña dos líneas del cuerpo.
+    """
+    lineas = [
+        f"{cuando_acaba(c)}. {_recortar(quien_lo_tiene(c), 110)}: "
+        f"{_recortar(c['titulo'] or c['licitacion_id'], 80)} · "
+        f"{_recortar(c['organo'] or 'Órgano sin dato', 60)}."
+        for c in contratos[:CONTRATOS_EN_CAMPANA]
+    ]
+    if (resto := total - len(lineas)) > 0:
+        lineas.append(f"Y {resto} más.")
+    return "\n".join(lineas)

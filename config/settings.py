@@ -66,6 +66,9 @@ from config.settings_embeddings import EmbeddingsOnnxSettings
 from config.settings_entorno import _ROOT
 from config.settings_llm import LlmSettings
 from config.settings_mcp import (
+    RUTA_MCP_CLIENTE,
+    mcp_cliente_url,
+    mcp_clientes_enabled,
     mcp_database_ssl_problema,
     mcp_database_url,
     mcp_google_redirect_uri,
@@ -83,6 +86,7 @@ from config.settings_scraper import ScraperSettings
 __all__ = [
     "JOBS_LOCK_TTL_SEGUNDOS_DEFAULT",
     "LONGITUD_MINIMA_CLAVE",
+    "RUTA_MCP_CLIENTE",
     "_ADMIN_DB_URL_ENV",
     "_PERFILES_CON_CREDENCIAL_ADMIN",
     "_PERFIL_POR_DEFECTO",
@@ -102,6 +106,8 @@ __all__ = [
     "jobs_lock_ttl_segundos",
     "jobs_max_intentos",
     "jobs_worker_poll_segundos",
+    "mcp_cliente_url",
+    "mcp_clientes_enabled",
     "mcp_database_ssl_problema",
     "mcp_database_url",
     "mcp_google_redirect_uri",

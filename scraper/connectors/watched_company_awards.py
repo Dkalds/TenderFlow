@@ -186,6 +186,13 @@ class PlacspWatchedCompanyAwardsConnector:
         ]
         return ParsedTender(licitacion=lic, adjudicaciones=persisted_awards)
 
+    def clave_de_aviso(self, raw: RawNotice) -> str | None:
+        """``id_externo`` del aviso, para reconocerlo en la DLQ si no parsea."""
+        from scraper.codice_parser import clave_de_entry
+
+        entry, _ = raw.payload
+        return clave_de_entry(entry, prefijo=SOURCE_ID)
+
     def contadores_de_descarte(self) -> dict[str, int]:
         """Entradas con NIF vigilado descartadas por no traer órgano."""
         return {f"{SOURCE_ID}_sin_identificador_de_organo": self._sin_organo}

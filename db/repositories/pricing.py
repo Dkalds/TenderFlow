@@ -22,7 +22,7 @@ class PricingRepository:
         with connect_read() as connection:
             rows = rows_to_dicts(
                 connection.execute(
-                    "SELECT id_externo, titulo, organo_contratacion, cpv, importe "
+                    "SELECT id_externo, titulo, organo_contratacion, cpv, importe, importe_tipo "
                     "FROM licitaciones WHERE id_externo = %s",
                     (licitacion_id,),
                 )

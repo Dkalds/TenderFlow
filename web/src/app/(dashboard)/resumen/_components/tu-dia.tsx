@@ -114,9 +114,10 @@ export function TuDia() {
   // Por el tramo de la fila y no por su urgencia: un plazo que pasó sin oferta
   // sigue teniendo urgencia `vencida`, pero ya no es trabajo de esta semana —
   // la Agenda lo pinta aparte, como algo que cerrar— y aquí llenaba el carril
-  // «Vencido» con lo que no se puede hacer.
+  // «Vencido» con lo que no se puede hacer. Un plazo del pliego sin fecha va en
+  // el tramo de su oportunidad, pero no es de ningún día: aquí no cuenta.
   const urgentes = useMemo(
-    () => (data?.items ?? []).filter((item) => URGENTES.includes(bandaDe(item))),
+    () => (data?.items ?? []).filter((i) => URGENTES.includes(bandaDe(i)) && i.urgencia !== "sin_fecha"),
     [data?.items],
   );
   // eslint-disable-next-line react-hooks/purity
@@ -238,7 +239,7 @@ export function TuDia() {
                 {semanaVacia && <span className="font-medium text-foreground">Nada vence esta semana. </span>}
                 {cifras ? (
                   <span className="tf-tnum">
-                    {cifras.plazos === 1 ? "1 plazo" : `${formatNumber(cifras.plazos)} plazos`} en 7 días
+                    {cifras.plazos === 1 ? "1 oferta" : `${formatNumber(cifras.plazos)} ofertas`} por presentar en 7 días
                     {cifras.plazos > 0 && ` (${formatCompactCurrency(cifras.plazosImporte)} en juego)`}
                     {" · "}
                     {cifras.acciones === 1 ? "1 acción" : `${formatNumber(cifras.acciones)} acciones`} hoy o

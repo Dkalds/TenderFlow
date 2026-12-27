@@ -29,9 +29,11 @@ el repositorio puede afirmar y deja explícito lo que no.
 
 - No hay proveedor de pagos ni de facturación (no existe la capa comercial).
 - No hay proveedor de soporte con acceso a la base (no hay impersonación).
-- No hay CDN ni almacén de objetos con dato personal: los binarios del almacén
-  ([ADR-029](../adr/ADR-029-almacen-de-objetos.md)) son pliegos públicos y
-  adjuntos de oportunidad (dato corporativo, bucket privado, enlaces firmados).
+- No hay CDN con dato personal. El almacén de objetos
+  ([ADR-029](../adr/ADR-029-almacen-de-objetos.md)) guarda pliegos públicos y
+  ficheros de cada organización: adjuntos de oportunidad y su biblioteca de
+  documentos, que **puede llevar currículos** (bucket privado, enlaces firmados
+  que caducan). Su proveedor es, por tanto, subencargado de ese dato.
 
 ## 3. Casillas que solo el propietario puede cerrar
 

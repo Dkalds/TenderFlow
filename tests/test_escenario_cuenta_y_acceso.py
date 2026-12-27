@@ -138,6 +138,7 @@ def test_cu26_salir_traspasar_y_borrar_la_organizacion(client, api_db):
         "comentarios": 1,
         "miembros": 2,
         "adjuntos": 0,
+        "documentos": 0,
     }
 
     # Sin la palabra exacta no se borra nada.

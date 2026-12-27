@@ -7,10 +7,13 @@ Aquí solo está el SQL.
 
 from __future__ import annotations
 
-from typing import Any
+import json
+from typing import Any, TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
-from db.repositories.base import rows_to_dicts
+from db.repositories.base import rows_to_dicts, typed_rows
+from db.repositories.feedback import FUENTE_REVISION_TI
+from db.repositories.tecnologia_pliego import SENTINELS, SIN_EVIDENCIA_SENTINEL
 from db.sql_fragments import FOLD_TABLE, escape_like, fold_expr
 from observability.logging import get_logger
 
@@ -22,6 +25,30 @@ log = get_logger(__name__)
 #: aparezca y corto para que la consulta no recorra el corpus entero — que son
 #: 700 000 filas y una pantalla de `/ops` no puede pagar eso.
 VENTANA_IMPACTO_DIAS = 90
+
+#: Los términos que añade y retira ``services.tecnologias_auto``.
+ORIGEN_AUTO = "auto"
+
+_TIMEOUT_TITULOS_MS = 60_000
+
+
+class DecisionKeyword(TypedDict):
+    """Una fila del diccionario y, si es automática, qué se decidió con ella."""
+
+    tecnologia: str
+    keyword: str
+    activa: bool
+    origen: str
+    #: ``aplicado``, ``descartado`` o ``retirado``; ``None`` en las demás.
+    decision: str | None
+
+
+class TituloEtiquetado(TypedDict):
+    """Un título con las tecnologías que leyó en él el LLM (o una persona)."""
+
+    titulo: str
+    organo: str
+    familias: list[str]
 
 
 class TecnologiasKeywordsRepository:
@@ -39,13 +66,23 @@ class TecnologiasKeywordsRepository:
             return rows_to_dicts(c.execute(sql))
 
     def diccionario_activo(self) -> dict[str, list[str]]:
-        """`{tecnologia: [keywords]}` de las filas activas.
+        """`{tecnologia: [keywords]}` de las filas activas de semilla o puestas a mano.
 
-        Devuelve `{}` cuando la tabla está vacía **o no existe**: las dos son
+        Devuelve `{}` cuando no hay ninguna **o la tabla no existe**: las dos son
         «no hay diccionario en base de datos», y el servicio cae a la semilla.
         Distinguirlas obligaría a cada llamante a tratar un caso que resuelve
         igual.
+
+        Las automáticas van aparte (:meth:`terminos_automaticos`): si contasen
+        aquí, la primera sustituiría a la semilla entera.
         """
+        return self._activas(automaticas=False)
+
+    def terminos_automaticos(self) -> dict[str, list[str]]:
+        """`{tecnologia: [keywords]}` de los términos que añadió ``services.tecnologias_auto``."""
+        return self._activas(automaticas=True)
+
+    def _activas(self, *, automaticas: bool) -> dict[str, list[str]]:
         try:
             filas = self.listar()
         except Exception:
@@ -53,7 +90,8 @@ class TecnologiasKeywordsRepository:
             return {}
         salida: dict[str, list[str]] = {}
         for f in filas:
-            salida.setdefault(str(f["tecnologia"]), []).append(str(f["keyword"]))
+            if (f["origen"] == ORIGEN_AUTO) is automaticas:
+                salida.setdefault(str(f["tecnologia"]), []).append(str(f["keyword"]))
         return salida
 
     def upsert(
@@ -71,7 +109,9 @@ class TecnologiasKeywordsRepository:
         desactivada la reactiva en vez de fallar, que es lo que quien la escribe
         espera. **El `origen` no se pisa** al reactivar: una keyword que vino de
         la semilla sigue siendo de la semilla aunque alguien la reactive a mano,
-        o una resiembra dejaría de reconocerla como suya.
+        o una resiembra dejaría de reconocerla como suya. La excepción es una
+        `auto`: si una persona la escribe pasa a ser suya, y la automatización
+        deja de poder retirarla.
         """
         ahora = now_utc_iso()
         with connect() as c:
@@ -81,21 +121,106 @@ class TecnologiasKeywordsRepository:
                 " created_at, updated_at) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s) "
                 "ON CONFLICT (tecnologia, lower(keyword)) DO UPDATE SET "
-                "activa = excluded.activa, updated_at = excluded.updated_at",
+                "activa = excluded.activa, updated_at = excluded.updated_at, "
+                "origen = CASE WHEN tecnologias_keywords.origen = 'auto' "
+                "  THEN excluded.origen ELSE tecnologias_keywords.origen END",
                 (tecnologia, keyword, activa, origen, user_id, ahora, ahora),
             )
             return bool(getattr(cur, "rowcount", 0))
+
+    def guardar_auto(
+        self, *, tecnologia: str, keyword: str, activa: bool, medida: dict[str, object]
+    ) -> bool:
+        """Alta, retirada o propuesta descartada de un término automático, con su medida.
+
+        El `WHERE` es la garantía de que esto **nunca toca** una fila de la
+        semilla ni de una persona, aunque quien llama se equivoque. `True` si
+        escribió.
+        """
+        ahora = now_utc_iso()
+        with connect() as c:
+            cur = c.execute(
+                "INSERT INTO tecnologias_keywords "
+                "(tecnologia, keyword, activa, origen, medida, created_at, updated_at) "
+                "VALUES (%s, %s, %s, 'auto', %s::jsonb, %s, %s) "
+                "ON CONFLICT (tecnologia, lower(keyword)) DO UPDATE SET "
+                "activa = excluded.activa, medida = excluded.medida, "
+                "updated_at = excluded.updated_at "
+                "WHERE tecnologias_keywords.origen = 'auto'",
+                (
+                    *(tecnologia, keyword, activa),
+                    *(json.dumps(medida, ensure_ascii=False), ahora, ahora),
+                ),
+            )
+            return bool(getattr(cur, "rowcount", 0))
+
+    def decisiones(self) -> list[DecisionKeyword]:
+        """Todas las filas, activas o no: lo que una propuesta nueva no puede repetir."""
+        with connect_read() as c:
+            cur = c.execute(
+                "SELECT tecnologia, keyword, activa, origen, medida->>'decision' AS decision "
+                "FROM tecnologias_keywords ORDER BY id"
+            )
+            return typed_rows(DecisionKeyword, rows_to_dicts(cur))
+
+    def titulos_etiquetados(self) -> list[TituloEtiquetado]:
+        """Título, órgano y familias leídas, de todo lo etiquetado.
+
+        `familias` son las de la revisión humana (`revision_ti`) si la hay; si
+        no, las de la lectura vigente del LLM (`llm_metadata`) sobre el mínimo de
+        score. Una respuesta cuyas citas no se sostuvieron no cuenta, ni a favor
+        ni en contra. Unas 11.000 filas el 2026-12-26: corre una vez por semana.
+        """
+        from config import settings
+
+        with connect_read(statement_timeout_ms=_TIMEOUT_TITULOS_MS) as c:
+            cur = c.execute(
+                "WITH vigentes AS ("
+                "  SELECT licitacion_id, tecnologia, score, signal_version = FIRST_VALUE("
+                "    signal_version) OVER (PARTITION BY licitacion_id "
+                "    ORDER BY computed_at DESC, signal_version DESC) AS vigente "
+                "  FROM licitacion_tecnologia_pliego WHERE method = 'llm_metadata'"
+                "), llm AS ("
+                "  SELECT licitacion_id, coalesce(array_agg(tecnologia) FILTER ("
+                "    WHERE score >= %(minimo)s AND tecnologia <> ALL(%(sentinels)s)), '{}') "
+                "    AS familias "
+                "  FROM vigentes WHERE vigente GROUP BY licitacion_id "
+                "  HAVING NOT bool_or(tecnologia = %(sin_evidencia)s)"
+                "), humana AS ("
+                "  SELECT DISTINCT ON (expediente) expediente, CASE WHEN relevante = 1 "
+                "    THEN array_remove(array[tecnologia], NULL) || ARRAY(SELECT "
+                "      jsonb_array_elements_text("
+                "        coalesce(nullif(tecnologias_secundarias, ''), '[]')::jsonb)) "
+                "    ELSE '{}' END AS familias "
+                "  FROM ml_feedback WHERE source = %(revision)s "
+                "  ORDER BY expediente, created_at DESC, id DESC"
+                ") "
+                "SELECT l.titulo, coalesce(l.organo_contratacion, '') AS organo, "
+                "  coalesce(h.familias, m.familias) AS familias "
+                "FROM llm m FULL JOIN humana h ON h.expediente = m.licitacion_id "
+                "JOIN licitaciones l ON l.id_externo = coalesce(h.expediente, m.licitacion_id) "
+                "WHERE l.titulo IS NOT NULL",
+                {
+                    "minimo": settings.PLIEGO_TECH_MIN_SCORE,
+                    "sentinels": list(SENTINELS),
+                    "sin_evidencia": SIN_EVIDENCIA_SENTINEL,
+                    "revision": FUENTE_REVISION_TI,
+                },
+            )
+            return typed_rows(TituloEtiquetado, rows_to_dicts(cur))
 
     def desactivar(self, *, tecnologia: str, keyword: str) -> bool:
         """Retira una keyword sin borrar la fila.
 
         Con `DELETE`, «esta keyword se quitó el martes» dejaría de ser una
         pregunta contestable, y retirar un término es una decisión tan revisable
-        como añadirlo.
+        como añadirlo. Una `auto` que retira una persona pasa a `manual`: así la
+        automatización no la vuelve a proponer.
         """
         with connect() as c:
             cur = c.execute(
-                "UPDATE tecnologias_keywords SET activa = false, updated_at = %s "
+                "UPDATE tecnologias_keywords SET activa = false, updated_at = %s, "
+                "origen = CASE WHEN origen = 'auto' THEN 'manual' ELSE origen END "
                 "WHERE tecnologia = %s AND lower(keyword) = lower(%s) AND activa",
                 (now_utc_iso(), tecnologia, keyword),
             )
@@ -106,7 +231,9 @@ class TecnologiasKeywordsRepository:
 
         `ON CONFLICT DO NOTHING`: una keyword que alguien desactivó a mano **no
         se reactiva** al resembrar. Si lo hiciera, cada despliegue desharía en
-        silencio una decisión del equipo, y la tabla dejaría de gobernar.
+        silencio una decisión del equipo, y la tabla dejaría de gobernar. Una
+        propuesta automática que la semilla ya trae sí se convierte en semilla:
+        esa inactiva no la decidió nadie.
         """
         ahora = now_utc_iso()
         filas = [
@@ -117,6 +244,14 @@ class TecnologiasKeywordsRepository:
         if not filas:
             return 0
         with connect() as c:
+            c.execute(
+                "UPDATE tecnologias_keywords t "
+                "SET origen = 'semilla', activa = true, medida = NULL, updated_at = %s "
+                "FROM unnest(%s::text[], %s::text[]) AS s(tecnologia, keyword) "
+                "WHERE t.origen = 'auto' AND t.tecnologia = s.tecnologia "
+                "AND lower(t.keyword) = lower(s.keyword)",
+                (ahora, [f[0] for f in filas], [f[1] for f in filas]),
+            )
             cur = c.executemany(
                 "INSERT INTO tecnologias_keywords "
                 "(tecnologia, keyword, activa, origen, created_by_user_id, "

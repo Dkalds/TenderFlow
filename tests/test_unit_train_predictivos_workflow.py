@@ -23,6 +23,7 @@ from shared.release_assets import ML_MODELS_RELEASE_TAG
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ml-entrenar.yml"
 _JOB = "predictivos"
 _SUBIDA = "Upload artifacts to release"
+_OVERRIDES = "Exportar overrides de repositorio definidos"
 
 
 def _steps() -> list[dict[str, Any]]:
@@ -84,3 +85,26 @@ def test_alert_min_level_solo_se_exporta_si_la_variable_existe() -> None:
     for paso in _steps():
         for valor in (paso.get("env") or {}).values():
             assert "||" not in str(valor)
+
+
+def test_las_versiones_se_revisan_despues_de_publicar() -> None:
+    """Antes de la subida, activar dejaría servida una versión que nadie encuentra."""
+    nombres = [step.get("name") for step in _steps()]
+
+    assert nombres.index("Revisar versiones") > nombres.index(_SUBIDA)
+    revisar = _step("Revisar versiones")
+    assert revisar["run"] == "python -m scheduler.jobs.ml_predicciones revisar"
+    # Sin token la API de GitHub responde 403: ni se lee la Release ni se baja la
+    # versión activa con la que comparar al entrenar.
+    for paso in (revisar, _step("Retrain predictive models")):
+        assert paso["env"]["GITHUB_TOKEN"] == "${{ github.token }}"
+
+
+def test_la_activacion_automatica_se_apaga_con_una_variable_de_repositorio() -> None:
+    scoring = yaml.safe_load(WORKFLOW.with_name("ml-scoring.yml").read_text(encoding="utf-8"))
+    for steps in (_steps(), scoring["jobs"]["scoring"]["steps"]):
+        paso = next(s for s in steps if s.get("name") == _OVERRIDES)
+        assert paso["env"]["IN_ML_PRED_AUTO_ACTIVATE"] == "${{ vars.ML_PRED_AUTO_ACTIVATE }}"
+        assert (
+            'echo "ML_PRED_AUTO_ACTIVATE=$IN_ML_PRED_AUTO_ACTIVATE" >> "$GITHUB_ENV"' in paso["run"]
+        )

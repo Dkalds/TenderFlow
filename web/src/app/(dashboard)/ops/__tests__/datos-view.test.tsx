@@ -101,8 +101,8 @@ describe("Ops › Datos", () => {
     // Traen su propia consulta: con la de calidad caída se puede seguir decidiendo.
     montar({ detail: "boom" }, 500);
 
-    expect(await screen.findByRole("heading", { name: "Duplicados por decidir" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Órganos por decidir" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Duplicados dudosos" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Órganos dudosos" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Verdad del dato" })).toBeInTheDocument();
   });
 });

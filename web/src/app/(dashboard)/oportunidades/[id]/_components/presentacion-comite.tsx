@@ -75,7 +75,7 @@ export function PresentacionComite({
             <Cifra etiqueta="Duración" vacio={sinDato}>
               {duracionLegible(licitacion?.duracion_valor, licitacion?.duracion_unidad)}
             </Cifra>
-            <Cifra etiqueta="Oferta prevista" vacio="Sin fijar">
+            <Cifra etiqueta="Oferta prevista, sin IVA" vacio="Sin fijar">
               {pursuit.offer_price_eur != null ? formatCompactCurrency(pursuit.offer_price_eur) : null}
             </Cifra>
           </dl>

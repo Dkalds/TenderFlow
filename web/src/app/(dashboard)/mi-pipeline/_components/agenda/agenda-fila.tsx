@@ -59,7 +59,9 @@ export function AgendaFila({
   onSeleccionar: () => void;
   acciones: AccionesFila;
 }) {
-  const Icono = ICONOS[anidada ? "anidada" : claseDeIcono(item)];
+  // La flecha es de la tarea; el plazo del pliego conserva su icono, que es lo
+  // que dice que no lo apuntó nadie del equipo.
+  const Icono = ICONOS[anidada && item.kind === "tarea" ? "anidada" : claseDeIcono(item)];
   const fecha = fechaDeFila(item);
   const aviso = avisoDeFila(item);
 
@@ -132,7 +134,9 @@ export function AgendaFila({
           >
             {tituloDe(item)}
           </p>
-          <p className="truncate text-tf-micro text-muted-foreground">
+          {/* La de un plazo del pliego no se recorta: de qué se ha calculado y
+              que es orientativo es lo que dice si uno se puede fiar. */}
+          <p className={cn("text-tf-micro text-muted-foreground", !item.hito && "truncate")}>
             {aviso && (
               <>
                 <span className="font-semibold text-warning">{aviso}</span>

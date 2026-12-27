@@ -1,0 +1,73 @@
+{
+  "id_externo": "SEED-2026-002",
+  "con_documentos": true,
+  "comparaciones": [
+    {
+      "anterior": {
+        "id": 1,
+        "tipo": "legal",
+        "filename": "PCAP.pdf",
+        "uri": "https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet?doc=a1",
+        "detectado_at": "2026-12-14T23:58:35.365730+00:00",
+        "retirado_at": "2026-12-26T23:58:35Z"
+      },
+      "nueva": {
+        "id": 2,
+        "tipo": "legal",
+        "filename": "PCAP_rectificado.pdf",
+        "uri": "https://contrataciondelestado.es/FileSystem/servlet/GetDocumentByIdServlet?doc=a2",
+        "detectado_at": "2026-12-26T23:58:35.366830+00:00",
+        "retirado_at": null
+      },
+      "estado": "con_cambios",
+      "motivo_anterior": null,
+      "motivo_nueva": null,
+      "cambios": [
+        {
+          "tipo": "modificada",
+          "familia": "plazo",
+          "apartado": "3. Plazo de presentación.",
+          "cambia_cifra": true,
+          "antes": [
+            { "texto": "Las proposiciones se presentarán en el plazo de", "cambia": false },
+            { "texto": "15", "cambia": true },
+            { "texto": "días naturales.", "cambia": false }
+          ],
+          "despues": [
+            { "texto": "Las proposiciones se presentarán en el plazo de", "cambia": false },
+            { "texto": "20", "cambia": true },
+            { "texto": "días naturales.", "cambia": false }
+          ],
+          "cita_antes": {
+            "documento_id": 1,
+            "page_number": 12,
+            "quote": "Las proposiciones se presentarán en el plazo de 15 días naturales.",
+            "start_offset": 212,
+            "end_offset": 278,
+            "ocr": false
+          },
+          "cita_despues": {
+            "documento_id": 2,
+            "page_number": 14,
+            "quote": "Las proposiciones se presentarán en el plazo de 20 días naturales.",
+            "start_offset": 212,
+            "end_offset": 278,
+            "ocr": false
+          }
+        }
+      ],
+      "total_cambios": 1,
+      "comparado_hasta": null
+    }
+  ],
+  "sin_sustituto": [],
+  "documentos_nuevos": [],
+  "cambios_anuncio": [
+    {
+      "campo": "fecha_limite",
+      "antes": "2027-01-05T13:00:00+00:00",
+      "despues": "2027-01-10T13:00:00+00:00",
+      "detectado_at": "2026-12-21T23:58:59+00:00"
+    }
+  ]
+}

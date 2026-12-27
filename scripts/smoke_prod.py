@@ -109,6 +109,15 @@ def _status_ok(payload: Any) -> str | None:
     if status not in ("healthy", "ok", "ready", "degraded"):
         return f"status inesperado: {status!r}"
     schema = payload.get("schema_revision")
+    if (
+        isinstance(schema, str)
+        and schema.startswith("ahead")
+        and os.environ.get("SMOKE_ESQUEMA_ADELANTADO") == "true"
+    ):
+        # Vuelta atrás de `entrega.yml` (ADR-042): el código es más viejo que la BD a
+        # propósito, y lo que se migró es aditivo.
+        print(f"  ~ health: schema {schema}, esperado en una vuelta atrás")
+        return None
     if isinstance(schema, str) and schema.startswith(_SCHEMA_DESALINEADO):
         return (
             f"schema desalineado ({schema}) — el código desplegado y la BD no son "

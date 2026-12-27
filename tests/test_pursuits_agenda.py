@@ -1056,6 +1056,8 @@ def agenda_deps(monkeypatch: pytest.MonkeyPatch) -> _Dependencias:
         ]
 
     monkeypatch.setattr(sp, "listar_cartera", _listar_cartera)
+    # Los plazos del pliego se prueban con su lectura en `test_plazos_pursuits`.
+    monkeypatch.setattr(sp, "hitos_pendientes", lambda *a, **k: [])
 
     predicado_real = sp.predicado_de_regla
 
@@ -1234,6 +1236,7 @@ def test_get_agenda_declara_el_corte_de_tareas(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(sp, "alcance_resuelto", alcance_fijo(rol="member"))
     monkeypatch.setattr(sp, "lecturas_agrupadas", nullcontext)
     monkeypatch.setattr(sp, "listar_cartera", lambda organization_id: [])
+    monkeypatch.setattr(sp, "hitos_pendientes", lambda *a, **k: [])
     monkeypatch.setattr(sp, "list_rules", lambda *a, **k: [])
 
     respuesta = sp.get_agenda(1, organization_id=7)

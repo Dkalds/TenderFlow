@@ -34,6 +34,7 @@ from api.scopes import (
     abierta_a_clave_de_organizacion,
     has_scope,
     required_scope_for_request,
+    solo_con_sesion,
 )
 from db.database import now_utc_iso
 from db.repositories.api_keys import ApiKeyRepository
@@ -286,6 +287,11 @@ def _validar_credencial(api_key_raw: str, method: str | None, path: str | None) 
                 available=sorted(scopes),
             )
             raise _FORBIDDEN
+        if solo_con_sesion(path):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Esta ruta solo se abre con la sesión de una persona, no con una clave.",
+            )
         if organization_id is not None and not abierta_a_clave_de_organizacion(path):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

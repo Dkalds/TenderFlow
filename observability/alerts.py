@@ -34,9 +34,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from html import escape as _escape_html
-from typing import Final, Literal, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 from observability.logging import get_logger
+
+if TYPE_CHECKING:
+    from observability.mailer import RespetoSupresion
 
 log = get_logger(__name__)
 
@@ -235,6 +238,7 @@ def _entregar_email(
     destino_log: str | None = None,
     unsubscribe_url: str | None = None,
     tags: Sequence[str] = (),
+    supresion: RespetoSupresion = "nada",
 ) -> bool:
     """Entrega un email por el backend configurado. Devuelve si salió de aquí.
 
@@ -273,6 +277,10 @@ def _entregar_email(
     ``services/solicitudes_acceso.py::notificar_acceso_concedido`` cumple en el
     suyo ("se registra si salió y a qué dominio, NUNCA la dirección completa"),
     y ningún test lo veía porque el del servicio mockea el transporte entero.
+
+    ``supresion`` es la parte de la lista de supresión que corta el correo
+    (:data:`observability.mailer.RespetoSupresion`). Las alertas no la miran:
+    callar el único canal de operación por un rebote sería perderlas todas.
     """
     from observability.mailer import Mensaje, enviar
 
@@ -290,8 +298,12 @@ def _entregar_email(
             html=html,
             tags=list(tags),
             unsubscribe_url=unsubscribe_url,
+            supresion=supresion,
         )
     )
+    if resultado.motivo == "suppressed":
+        # No es un fallo de entrega: el mailer ya dejó `mailer_suppressed`.
+        return False
     if resultado.ok:
         log.info(
             f"{evento}_sent",
@@ -326,8 +338,13 @@ def enviar_email_transaccional(
     html: str,
     unsubscribe_url: str | None = None,
     tags: Sequence[str] = (),
+    supresion: RespetoSupresion = "todo",
 ) -> bool:
     """Envía un email **de producto** a una persona, no una alerta de operación.
+
+    Por defecto lo corta toda la lista de supresión. Quien manda algo que la
+    persona acaba de pedir pasa ``supresion="rebote"``, y el correo que verifica
+    el buzón, ``"nada"`` (ver :data:`observability.mailer.RespetoSupresion`).
 
     ``unsubscribe_url`` es la URL de baja del correo (la del pie del digest):
     cuando viene, el mensaje sale con ``List-Unsubscribe`` y
@@ -363,6 +380,7 @@ def enviar_email_transaccional(
         destino_log=to_addr.rpartition("@")[2] or "desconocido",
         unsubscribe_url=unsubscribe_url,
         tags=tags,
+        supresion=supresion,
     )
 
 
@@ -395,6 +413,22 @@ def _send_smtp(
         texto=body,
         html=_build_html(level, title, body, context),
     )
+
+
+def _abrir_ventanas(locks: _CooldownLocks, nombres: Sequence[str], cooldown_s: int) -> list[str]:
+    """Las ventanas que quedan abiertas a nombre de esta alerta; vacía si se calla."""
+
+    def abrir(nombre: str) -> bool:
+        return locks.acquire(nombre, ttl_seconds=cooldown_s, holder=_COOLDOWN_HOLDER)
+
+    en_ventana = [n for n in nombres if not abrir(n)]
+    if len(en_ventana) == len(nombres):
+        return []
+    if en_ventana:
+        locks.release_many(en_ventana, holder=_COOLDOWN_HOLDER)
+        for nombre in en_ventana:
+            abrir(nombre)
+    return list(nombres)
 
 
 def _soltar_ventana(nombre: str) -> None:
@@ -446,14 +480,18 @@ def notify(
     body: str = "",
     *,
     to_addr: str | None = None,
-    dedup_key: str | None = None,
+    dedup_key: str | Sequence[str] | None = None,
     cooldown_s: int | None = None,
+    cuerpo_en_log: bool = True,
     **context: object,
 ) -> ResultadoAlerta:
     """Envía una alerta. Seguro de llamar sin configuración (solo loguea).
 
     ``level`` puede ser un enum ``AlertLevel`` o cadena (``info``/``warn``/
     ``error``/``critical``).
+
+    ``cuerpo_en_log=False`` deja el cuerpo solo en el correo: los logs de Actions
+    son públicos.
 
     ``to_addr`` sobreescribe el destinatario de ``ALERT_EMAIL_TO`` del entorno.
 
@@ -466,6 +504,9 @@ def notify(
     severidad, para que una escalada salga al momento— y no incluye el
     destinatario: si ``to_addr`` varía, va en la clave. Sin alguno de los dos,
     el comportamiento de siempre.
+
+    Con **varias** claves —un correo que resume varios asuntos— sale si alguno no
+    está en ventana, y al salir las renueva todas: que la lista encoja no es noticia.
 
     La ventana se abre **después** del filtro de ``ALERT_MIN_LEVEL``: una
     alerta que no iba a salir no puede gastar la ventana de la que sí. Se
@@ -484,9 +525,9 @@ def notify(
     if level < _min_level():
         return "suprimida_nivel"
 
-    ventana: str | None = None
-    if dedup_key and cooldown_s:
-        nombre = f"{_COOLDOWN_PREFIJO}{dedup_key}"
+    claves = [dedup_key] if isinstance(dedup_key, str) else list(dedup_key or ())
+    ventanas: list[str] = []
+    if claves and cooldown_s:
         locks = _cooldown_locks
         if locks is None:
             log.warning(
@@ -495,12 +536,13 @@ def notify(
                 error="cooldown locks not registered",
             )
         else:
+            nombres = [f"{_COOLDOWN_PREFIJO}{clave}" for clave in claves]
             try:
-                abierta = locks.acquire(nombre, ttl_seconds=cooldown_s, holder=_COOLDOWN_HOLDER)
+                ventanas = _abrir_ventanas(locks, nombres, cooldown_s)
             except Exception as exc:
                 log.warning("alert_cooldown_unavailable", dedup_key=dedup_key, error=str(exc))
             else:
-                if not abierta:
+                if not ventanas:
                     log.info(
                         "alert_suppressed_cooldown",
                         dedup_key=dedup_key,
@@ -508,7 +550,6 @@ def notify(
                         alert_title=title,
                     )
                     return "suprimida_cooldown"
-                ventana = nombre
 
     log.log(
         {
@@ -519,11 +560,12 @@ def notify(
         }[level],
         "alert",
         alert_title=title,
-        alert_body=body,
+        alert_body=body if cuerpo_en_log else "(solo en el correo)",
         **context,
     )
 
     entregada = _send_smtp(level, title, body, context, to_addr=to_addr)
-    if ventana is not None and not entregada:
-        _soltar_ventana(ventana)
+    if not entregada:
+        for ventana in ventanas:
+            _soltar_ventana(ventana)
     return "enviada"

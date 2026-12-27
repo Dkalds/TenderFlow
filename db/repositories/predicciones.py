@@ -14,6 +14,7 @@ las bajas reales por expediente y por lote que sirve
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import TypedDict
 
 from db.database import connect, connect_read
@@ -223,23 +224,29 @@ class PrediccionesRepository:
         *,
         model_version: int,
         computed_at: str,
+        conservar: Collection[int] = (),
     ) -> int:
-        """Upsert de las predicciones del candidato en sombra (v174).
+        """Upsert de lo que habría predicho otra versión, sin servirlo (v174).
 
-        Cada fila es ``(licitacion_id, p10, p50, p90, prob_sin_baja)``. En la
-        misma transacción se borran las filas de **otras** versiones: solo se
-        mide un candidato a la vez, y el anterior o ya se activó (su par
-        servido está en ``predicciones_baja``) o lo sustituyó uno más nuevo.
+        Cada fila es ``(licitacion_id, p10, p50, p90, prob_sin_baja)``; la
+        versión 0 es el baseline. En la misma transacción se borran las filas de
+        las versiones que ya no se miden: todas menos esta y las de
+        ``conservar`` (el candidato, la anterior a la activa y el baseline).
         Las filas de esta versión ya adjudicadas se conservan: son los pares
-        que mide ``MlDatasetRepository.calibracion_baja_sombra``.
+        que miden ``MlDatasetRepository.calibracion_baja_sombra`` y
+        ``MlDatasetRepository.comparacion_baja_servida``. Se van cuando
+        :meth:`purgar_cerradas` borra la predicción servida del expediente: el
+        baseline no caduca nunca como versión y la tabla crecería sin fin.
 
         Returns:
             Filas enviadas.
         """
         with connect() as c:
             c.execute(
-                "DELETE FROM predicciones_baja_sombra WHERE model_version <> %s",
-                (model_version,),
+                "DELETE FROM predicciones_baja_sombra s WHERE s.model_version <> ALL(%s) "
+                "OR NOT EXISTS (SELECT 1 FROM predicciones_baja p "
+                "               WHERE p.licitacion_id = s.licitacion_id)",
+                ([model_version, *conservar],),
             )
             if filas:
                 c.executemany(
@@ -333,10 +340,24 @@ class PrediccionesRepository:
         Recibe las mismas filas que :meth:`guardar_retencion`. Solo entra la
         primera de cada expediente, empresa y versión, así que repetir la
         corrida no cambia nada. El baseline va con versión 0.
+
+        Lo que ya está se quita antes de enviar: cada noche son las mismas
+        decenas de miles de filas, y casi ninguna es nueva.
         """
         if not filas:
             return
         with connect() as c:
+            ya = {
+                (str(lic), int(emp), int(ver))
+                for lic, emp, ver in c.execute(
+                    "SELECT licitacion_id, empresa_id, model_version "
+                    "FROM predicciones_retencion_historico WHERE model_version = ANY(%s)",
+                    (sorted({f[4] or 0 for f in filas}),),
+                ).fetchall()
+            }
+            filas = [f for f in filas if (f[0], f[1], f[4] or 0) not in ya]
+            if not filas:
+                return
             c.executemany(
                 "INSERT INTO predicciones_retencion_historico "
                 "(licitacion_id, empresa_id, model_version, prob_retencion, computed_at) "

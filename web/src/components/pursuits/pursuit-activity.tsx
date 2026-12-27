@@ -20,6 +20,7 @@
  * lista queda el «Usuario #3» de antes, que al menos identifica a quién.
  */
 import * as React from "react";
+import { obligacionDe } from "@/components/pursuits/evento-obligacion";
 import {
   decisionLabel,
   outcomeLabel,
@@ -32,6 +33,7 @@ import {
   type PursuitStatus,
 } from "@/hooks/use-pursuits";
 import type { PursuitDetail } from "@/lib/api-types";
+import { preguntaDeEvento } from "@/lib/pregunta-evento";
 import { EMPTY, cn, formatCompactCurrency, formatDate } from "@/lib/utils";
 
 /** El ledger viaja como opcional en el contrato: se desenvuelve para indexar. */
@@ -59,6 +61,8 @@ const TIPO_LEGIBLE: Record<string, string> = {
   // Lo escribe `db/repositories/pursuits.py::FILA_ACTA_EVENT_TYPE` al confirmar en la
   // tarjeta de adjudicación cuál de las filas del acta es la de la empresa.
   fila_acta_confirmada: "Empresa confirmada en el acta de la mesa",
+  // `db/repositories/pursuit_costs.py`. Sin importes a propósito: el historial se exporta.
+  "pursuit.costs_updated": "Coste de la oferta actualizado",
 };
 
 /** Lo escribe `db/repositories/pursuits.py::KIT_EVENT_TYPE` al marcar o asignar. */
@@ -232,8 +236,9 @@ export function PursuitActivity({
     <ol className="flex flex-col gap-2">
       {ordenados.map((evento, indice) => {
         const cambios = cambiosDe(evento);
-        const kit = kitDe(evento, kitNombres);
-        const titulo = kit?.titulo ?? tituloDe(evento, cambios);
+        const kit = kitDe(evento, kitNombres) ?? obligacionDe(evento);
+        const pregunta = preguntaDeEvento(evento);
+        const titulo = kit?.titulo ?? pregunta?.titulo ?? tituloDe(evento, cambios);
         // El estado ya va en el titular: repetirlo debajo sería decir dos veces
         // lo mismo en la entrada más frecuente del historial.
         const resto = titulo.startsWith("Pasa a")
@@ -260,6 +265,11 @@ export function PursuitActivity({
               ) : null}
               {kit?.documento ? (
                 <p className="text-muted-foreground mt-0.5 text-tf-micro">«{kit.documento}»</p>
+              ) : null}
+              {pregunta?.texto ? (
+                <p className="text-muted-foreground mt-0.5 line-clamp-2 text-tf-micro break-words">
+                  «{pregunta.texto}»
+                </p>
               ) : null}
               {resto.length > 0 && (
                 <ul className="mt-1 flex flex-col gap-0.5">

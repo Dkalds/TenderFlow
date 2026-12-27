@@ -52,6 +52,8 @@ export interface AccessGrant {
   granted_by?: number | null;
   /** Nombre (o correo) de quien concedió, resuelto por la API. */
   granted_by_name?: string | null;
+  /** `auto:<regla>` si la concedió una regla y no una persona. */
+  granted_by_rule?: string | null;
   /** Primera vez que se concedió. */
   created_at?: string | null;
   /** Última vez que cambió: la concesión vigente, o la revocación si está revocada. */

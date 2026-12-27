@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from shared.dto import OrganizationSettings
 from tests.escenarios import Sesion, abrir_sesion, sembrar_licitacion
 
 _LECTURA = ["pursuits:read", "licitaciones:read", "exports:read", "analytics:read"]
@@ -126,6 +127,68 @@ def test_la_clave_no_alcanza_otra_organizacion_ni_lo_personal(client, api_db):
         f"/api/v1/organizations/{propia}/api-keys",
     ):
         assert maquina.get(personal).status_code == 403, personal
+
+
+def test_el_coste_y_los_documentos_de_la_oferta_solo_con_sesion(client, api_db):
+    """Ni la del equipo ni la personal, aunque puedan leer y escribir la oportunidad."""
+    sembrar_licitacion("EXP-COSTE-CLAVE", "Contrato con margen")
+    duena = abrir_sesion("claves-coste@example.com", client)
+    oid = _equipo(duena, "Equipo con márgenes")
+    creada = duena.post(
+        "/pursuits", json={"licitacion_id": "EXP-COSTE-CLAVE", "organization_id": oid}
+    )
+    pursuit = f"/api/v1/pursuits/{creada.json()['id']}"
+    _, del_equipo = _crear(duena, oid, ["pursuits:read", "pursuits:write"])
+    personal = duena.post(
+        "/me/keys", json={"name": "Mía", "scopes": "pursuits:read,pursuits:write"}
+    )
+    assert personal.status_code == 201, personal.text
+
+    suyo = {"organization_id": oid}
+    lineas = {"expected_version": creada.json()["version"], "lineas": []}
+    for token in (del_equipo, personal.json()["api_key"]):
+        maquina = _maquina(token)
+        assert maquina.get(pursuit, params=suyo).status_code == 200
+        vetadas = [
+            maquina.get(f"{pursuit}/costes", params=suyo),
+            maquina.put(f"{pursuit}/costes", params=suyo, json=lineas),
+            maquina.get(f"{pursuit}/kit/documentos/deuc", params=suyo),
+            maquina.get(f"{pursuit}/kit/documentos/deuc.docx", params=suyo),
+            maquina.get(f"/api/v1/organizations/{oid}/documentos"),
+            maquina.post(f"{pursuit}/adjuntos/desde-biblioteca", json={"documento_id": 1}),
+        ]
+        for resp in vetadas:
+            assert resp.status_code == 403, resp.request.url
+            assert "sesión de una persona" in resp.json()["detail"]
+
+    for ruta in ("costes", "kit/documentos/deuc", "kit/documentos/deuc.docx"):
+        con_sesion = duena.get(f"/pursuits/{creada.json()['id']}/{ruta}", params=suyo)
+        assert con_sesion.status_code == 200, con_sesion.text
+
+
+def test_quien_firma_no_sale_en_los_ajustes_que_lee_una_clave_ni_se_borra(client, api_db):
+    """La clave sigue leyendo y escribiendo el ámbito; el contacto, solo con sesión."""
+    duena = abrir_sesion("claves-firma@example.com", client)
+    oid = _equipo(duena, "Equipo que firma")
+    ruta = f"/organizations/{oid}/settings"
+    firma = {"firmante_nombre": "Persona Firmante"}
+    assert duena.put(ruta, json={"ccaas": [], "datos_licitador": firma}).status_code == 200
+    creada = duena.post(
+        "/me/keys", json={"name": "Mía", "scopes": "pursuits:read,organizations:manage"}
+    )
+    assert creada.status_code == 201, creada.text
+    maquina = _maquina(creada.json()["api_key"])
+
+    leido = maquina.get(f"/api/v1{ruta}")
+    assert leido.status_code == 200, leido.text
+    assert leido.json()["datos_licitador"] is None and "Firmante" not in leido.text
+    vuelta = {k: v for k, v in leido.json().items() if k in OrganizationSettings.model_fields}
+    escrito = maquina.put(f"/api/v1{ruta}", json={**vuelta, "cpvs": ["72"]})
+    assert escrito.status_code == 200, escrito.text
+    assert "Firmante" not in escrito.text
+    guardado = duena.get(ruta).json()
+    assert guardado["cpvs"] == ["72"]
+    assert guardado["datos_licitador"]["firmante_nombre"] == "Persona Firmante"
 
 
 def test_competidores_no_ensena_lo_que_vigila_una_persona(client, api_db):

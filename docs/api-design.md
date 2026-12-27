@@ -80,7 +80,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `account:delete` | DELETE | `/me` |
 | `account:read` | GET | `/me/account`, `/me/consultas-recientes`, `/me/data`, `/me/mcp-clients`, `/me/sessions` |
 | `account:write` | POST/PATCH/DELETE | `/auth/logout-all`, `/me/account`, `/me/consultas-recientes`, `/me/mcp-clients`, `/me/sessions` |
-| `admin` | todos | `/admin/api-keys`, `/admin/auditoria`, `/admin/dlq`, `/admin/ejecuciones`, `/admin/revision`, `/admin/solicitudes-acceso`, `/admin/users`, `/empresas/reviews`, `/feature-flags`, `/security/audit`, `/security/client-error`, `/security/client-errors`, `/security/csp-report`, `/security/csp-violations`, `/security/leaked-key`, `/webhooks`, `/webhooks/event-types`, `/webhooks/global` |
+| `admin` | todos | `/admin/api-keys`, `/admin/auditoria`, `/admin/dlq`, `/admin/ejecuciones`, `/admin/revision`, `/admin/solicitudes-acceso`, `/admin/users`, `/empresas/reviews`, `/feature-flags`, `/security/audit`, `/security/client-error`, `/security/client-errors`, `/security/csp-report`, `/security/csp-violations`, `/security/leaked-key`, `/webhooks`, `/webhooks/email`, `/webhooks/event-types`, `/webhooks/global` |
 | `analytics:read` | GET/POST | `/analytics/calendario`, `/analytics/clusters`, `/analytics/compare-periods`, `/analytics/competitors`, `/analytics/forecast`, `/analytics/geography`, `/analytics/organos`, `/analytics/overview`, `/analytics/pipeline`, `/analytics/proyectos-modulos`, `/analytics/quality`, `/analytics/resumen`, `/analytics/scoring`, `/analytics/source-freshness`, `/analytics/tecnologias`, `/analytics/trends`, `/analytics/trends-cpv`, `/analytics/utes` |
 | `api_keys:read` | GET/POST/DELETE | `/me/keys` |
 | `api_keys:rotate` | POST | `/me/keys` |
@@ -100,7 +100,7 @@ Los scopes los resuelve `api/scopes.py::required_scope_for_request` a partir del
 | `models:read` | GET/POST | `/models` |
 | `notifications:read` | GET | `/me/notification-preferences`, `/notifications`, `/notifications/alerts`, `/notifications/baja` |
 | `notifications:write` | POST/PUT | `/me/notification-preferences`, `/notifications/alerts`, `/notifications/baja`, `/notifications/read` |
-| `organizations:manage` | GET/POST/PUT/DELETE | `/organizations`, `/organizations/invitations` |
+| `organizations:manage` | todos | `/organizations`, `/organizations/invitations` |
 | `profile:read` | GET | `/me/profile` |
 | `profile:write` | POST/PUT/DELETE | `/me/profile` |
 | `pursuits:read` | GET | `/cuentas`, `/cuentas/buscar-organos`, `/cuentas/resumen`, `/etiquetas`, `/licitaciones`, `/organizations`, `/organizations/active`, `/organizations/go-no-go`, `/pursuits`, `/pursuits/actividad`, `/pursuits/adjuntos`, `/pursuits/agenda`, `/pursuits/cartera`, `/pursuits/direccion`, `/pursuits/metrics`, `/pursuits/mi-baja`, `/pursuits/tasks`, `/pursuits/weights-proposal`, `/search/global` |

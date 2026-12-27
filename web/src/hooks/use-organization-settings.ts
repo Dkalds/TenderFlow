@@ -42,6 +42,9 @@ export function useOrganizationSettings(organizationId: OrganizacionActiva) {
  * sus valores vacíos: guardar las tecnologías borraba en silencio las
  * probabilidades, y al revés. Aquí se parte de lo guardado y se quitan las
  * claves de solo lectura de la respuesta (`extra="forbid"` las rechazaría).
+ *
+ * `datos_licitador` solo viaja si es lo que se cambia: el backend no la toca
+ * cuando falta, y reenviarla desde la caché desharía lo que otro guardó.
  */
 export function cuerpoDeAjustes(
   guardados: OrganizationSettingsOut,
@@ -51,6 +54,7 @@ export function cuerpoDeAjustes(
     organization_id: _organizacion,
     tecnologias_disponibles: _disponibles,
     probabilidades_etapa_default: _defaults,
+    datos_licitador: _licitador,
     ...ajustes
   } = guardados;
   return { ...ajustes, ...cambio };

@@ -39,8 +39,10 @@ inconsistencia, es el orden de la migración.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from api.concurrency import run_db
 from api.identidad import id_vigente
@@ -48,7 +50,7 @@ from api.routes.dual_auth import require_any_auth
 from api.tenancy import require_organization, resolve_organization_ctx
 from db.repositories import follows as repo
 from observability.logging import get_logger
-from shared.dto import FollowItem, FollowsResult
+from shared.dto import FollowItem, FollowsResult, SafeStr
 from shared.identity import Principal
 
 log = get_logger(__name__)
@@ -72,7 +74,7 @@ class FollowBody(BaseModel):
     target_type: str = Field(pattern=_TARGET_TYPE_RE)
     # 200 caracteres porque un `id_externo` de PLACSP es largo y lleva barras
     # (`PA-S 2026/000058`); una empresa o un órgano caben de sobra.
-    target_id: str = Field(min_length=1, max_length=200)
+    target_id: SafeStr = Field(min_length=1, max_length=200)
     kind: str = Field(default="seguir", pattern=_KIND_RE)
     visibility: str = Field(default="private", pattern="^(private|organization)$")
     organization_id: int | None = Field(default=None, ge=1)
@@ -80,7 +82,26 @@ class FollowBody(BaseModel):
     # `kind='descartar'`; con `seguir` el handler lo ignora en vez de
     # rechazarlo, porque un cliente que mande el campo de más no está pidiendo
     # nada incoherente — está pidiendo un seguimiento, que no caduca.
-    hasta: str | None = Field(default=None, max_length=40)
+    hasta: str | None = Field(
+        default=None,
+        max_length=40,
+        description="Fecha ISO 8601 en que caduca el descarte; sin zona horaria, UTC.",
+    )
+
+    @field_validator("hasta")
+    @classmethod
+    def _hasta_es_fecha(cls, valor: str | None, info: ValidationInfo) -> str | None:
+        # `str` y no `datetime`: Pydantic leería «20261227» como segundos desde
+        # 1970. En UTC porque Postgres no admite todos los desfases de ISO 8601.
+        if valor is None or info.data.get("kind") != "descartar":
+            return valor
+        try:
+            fecha = datetime.fromisoformat(valor)
+            return (
+                (fecha if fecha.tzinfo else fecha.replace(tzinfo=UTC)).astimezone(UTC).isoformat()
+            )
+        except (ValueError, OverflowError) as exc:
+            raise ValueError("tiene que ser una fecha ISO 8601, p. ej. 2027-01-31") from exc
 
 
 @router.get("", summary="Listar lo que sigue el usuario")

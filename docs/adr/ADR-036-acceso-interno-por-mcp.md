@@ -23,6 +23,9 @@ tags: [adr]
   (pools y construcción del SQL), [ADR-030](ADR-030-identidad-user-id-y-oidc.md)
   (identidad por `user_id`), [ADR-034](ADR-034-rls-por-tenant.md) (RLS por
   tenant, que este acceso atraviesa a propósito).
+- **Revisión propuesta (2026-12-26, sin aprobar):** un segundo perfil para
+  clientes, atado a una organización y apagado por defecto. Ver el final del
+  documento y [su RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md).
 - **Diseño completo:** [`docs/superpowers/specs/2026-10-15-mcp-interno-design.md`](../superpowers/specs/2026-10-15-mcp-interno-design.md).
   Operación: [`docs/runbooks/mcp-interno.md`](../runbooks/mcp-interno.md).
 
@@ -263,3 +266,25 @@ estas tres personas, esta decisión se revisa antes.
   sin `ANALYZE`); `db/consulta_libre.py` recorta también arrays de tipos propios
   (enums) descubiertos en `pg_type`; y `scripts/mcp_revocar.py` añade `--listar`
   y `--familia`.
+
+## Revisión 2026-12-26 — un segundo perfil para clientes (propuesta)
+
+**Sin aprobar.** Este ADR decidió que solo entran administradores y pidió
+revisarse antes de que el ámbito creciera. Esta es esa revisión; el diseño, el
+modelo de amenazas y las alternativas están en
+[su RFC](../rfc/2026-12-26-rfc-asistente-de-cliente-por-mcp.md).
+
+Si se aprueba, cambia esto:
+
+- El mismo servicio atiende un segundo servidor MCP en `/equipo/mcp`, para
+  miembros de una organización: seis herramientas de lectura sobre esa
+  organización, sin SQL ni esquema. El token va atado a la persona y a la
+  organización.
+- «Solo administradores» pasa a ser la regla de `/mcp`, no la del servicio.
+
+Y no cambia nada de lo demás: `/mcp`, el rol `tenderflow_mcp`, su catálogo y los
+tokens emitidos siguen igual. `audit_log` **no** se oculta: solo la lee el SQL
+libre, que sigue siendo de administradores, y de las llamadas de clientes no se
+guarda el texto libre que escribieron.
+
+Está apagado (`MCP_CLIENTES_ENABLED`) y así se queda hasta que se apruebe.

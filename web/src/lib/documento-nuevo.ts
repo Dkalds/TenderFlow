@@ -11,6 +11,9 @@
  * expediente.
  */
 
+/** Ancla del bloque «Qué cambió» de la ficha: a él llevan los avisos de documento nuevo. */
+export const ANCLA_CAMBIOS = "ficha-cambios";
+
 const DIAS_DOCUMENTO_NUEVO = 7;
 
 const MS_DIA = 24 * 60 * 60 * 1000;

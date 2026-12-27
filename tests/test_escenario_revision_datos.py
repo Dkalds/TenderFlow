@@ -197,6 +197,61 @@ def test_cu20_el_administrador_decide_duplicados_y_organos(client, api_db):
     )
 
 
+def test_cu20_el_administrador_deshace_lo_que_decidio_una_regla(client, api_db):
+    """CU-20 — una empresa dudosa no espera a nadie, y su decisión se puede cambiar."""
+    from datetime import date
+
+    from db.database import connect
+    from db.upsert import Adjudicacion, replace_adjudicaciones_batch
+    from services.entity_resolution import resolve_unlinked_adjudicaciones
+
+    curiosa = abrir_sesion("curiosa@example.com", client)
+    admin = abrir_sesion("admin-empresas@example.com", client=None, nombre="Alba Admin")
+    with connect() as c:
+        c.execute("UPDATE users SET is_admin = 1 WHERE id = %s", (admin.user_id,))
+    # Dos sociedades que se llaman igual, con NIF válidos y distintos.
+    for expediente, nif in (("EXP-EMP-1", "B12345674"), ("EXP-EMP-2", "B11111119")):
+        sembrar_licitacion(expediente, "Soporte SAP", fecha_publicacion=date.today().isoformat())
+        replace_adjudicaciones_batch(
+            {
+                expediente: [
+                    Adjudicacion(
+                        licitacion_id=expediente,
+                        nombre="Acme SL",
+                        nif=nif,
+                        importe_adjudicado=1000.0,
+                    )
+                ]
+            }
+        )
+    resolve_unlinked_adjudicaciones()
+
+    def cola(estado: str) -> list[dict]:
+        r = admin.get("/empresas/reviews", params={"estado": estado})
+        assert r.status_code == 200, r.text
+        return r.json()["items"]
+
+    assert cola("pendientes") == []
+    [separada] = cola("automaticas")
+    assert (separada["status"], separada["regla"]) == ("rejected", "nif_distinto")
+    assert (cola("unidas"), cola("separadas")) == ([], [separada])
+    # El total es el de esa parte de la cola, no lo que cabe en la página.
+    pagina = admin.get("/empresas/reviews", params={"estado": "automaticas", "offset": 1})
+    assert (pagina.json()["items"], pagina.json()["total"]) == ([], 1)
+    assert admin.get("/empresas/stats").json()["empresas"] == 2
+
+    ruta = f"/empresas/reviews/{separada['id']}"
+    assert curiosa.post(ruta, json={"accept": True}).status_code == 403
+    unida = admin.post(ruta, json={"accept": True})
+    assert unida.status_code == 200, unida.text
+    assert unida.json()["empresa_id"] == separada["candidato_empresa_id"]
+    perfil = admin.get(f"/competitive/empresas/{separada['candidato_empresa_id']}/perfil").json()
+    assert perfil["totales"]["contratos"] == 2
+    # Decidida por una persona, ya no se ofrece ni se reabre.
+    assert cola("automaticas") == []
+    assert admin.post(ruta, json={"accept": False}).status_code == 404
+
+
 @pytest.fixture
 def diccionario_limpio():
     """El diccionario vigente se memoiza en proceso: no puede salir de este test."""

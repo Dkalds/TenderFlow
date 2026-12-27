@@ -40,6 +40,7 @@ parche para eso; el paquete las sustituye:
 - ``analitica``: cobertura de métricas y dosier competitivo.
 - ``organizaciones``: miembros, configuración, invitaciones y auditoría.
 - ``capacidad``: NIF, documentación y solvencia de la organización.
+- ``biblioteca``: documentos que la organización reutiliza entre ofertas.
 - ``cuentas``: cuentas objetivo, etiquetas y calendario.
 - ``pursuits``: oportunidades, comentarios, métricas y calidad del Radar.
 - ``agenda``: la agenda de Mi Pipeline.
@@ -48,6 +49,7 @@ parche para eso; el paquete las sustituye:
 - ``filtros``: los filtros del listado de licitaciones (``FiltrosLicitacion``).
 - ``marcos``: acuerdos marco y SDA en la ficha.
 - ``modificaciones``: modificaciones de contrato publicadas, en la ficha.
+- ``obligaciones``: obligaciones de un contrato ganado y sus revisiones.
 
 Este ``__init__`` re-exporta todo lo público, así que **se importa siempre del
 paquete** (``from shared.dto import X``) y nunca del submódulo: dónde vive un
@@ -67,12 +69,14 @@ from shared.dto.agenda import (
     AgendaBanda,
     AgendaContador,
     AgendaDueKind,
+    AgendaHito,
     AgendaItemKind,
     AgendaUrgencia,
     PipelineAgendaContadores,
     PipelineAgendaItem,
     PipelineAgendaKpis,
     PipelineAgendaResponse,
+    TipoHitoPliego,
 )
 from shared.dto.analitica import (
     DESCRIPCION_GRANDES_EN_PLAZO,
@@ -96,6 +100,12 @@ from shared.dto.analitica import (
     CompetitiveCompanyYearDTO,
     EventoProductoIn,
     SenalClasificadorDTO,
+)
+from shared.dto.biblioteca import (
+    CertificacionEnlazada,
+    DocumentoBibliotecaIn,
+    DocumentoBibliotecaOut,
+    TipoDocumentoBiblioteca,
 )
 from shared.dto.capacidad import (
     EstadoVigencia,
@@ -179,9 +189,21 @@ from shared.dto.modificaciones import (
     ModificacionesDeLicitacion,
     ModificacionPublicada,
 )
+from shared.dto.obligaciones import (
+    EstadoFichaObligaciones,
+    ObligacionCambio,
+    ObligacionContrato,
+    ObligacionesContrato,
+    ObligacionNueva,
+    ProximaRevisionIn,
+    RevisionNueva,
+    RevisionObligacion,
+    TipoObligacion,
+)
 from shared.dto.organizaciones import (
     PROBABILIDADES_ETAPA_DEFAULT,
     AuditEntryOut,
+    DatosLicitador,
     OrganizationCreate,
     OrganizationInvitationAccept,
     OrganizationInvitationOut,
@@ -290,6 +312,7 @@ __all__ = [
     "AgendaBanda",
     "AgendaContador",
     "AgendaDueKind",
+    "AgendaHito",
     "AgendaItemKind",
     "AgendaUrgencia",
     "AmbitoCifra",
@@ -300,6 +323,7 @@ __all__ = [
     "BloquePublicacionesCuenta",
     "BloqueVencimientosCuenta",
     "CalendarioEnlace",
+    "CertificacionEnlazada",
     "ClaseSolvenciaOficial",
     "CoberturaMetricaDTO",
     "CompetitiveCompanyActaCriterioDTO",
@@ -335,11 +359,15 @@ __all__ = [
     "CuentasResumen",
     "CursorPaginatedResponse",
     "CursorPaginatedResponseWithTotal",
+    "DatosLicitador",
     "DetailMessage",
     "DiferenciaCriterio",
+    "DocumentoBibliotecaIn",
+    "DocumentoBibliotecaOut",
     "Error",
     "ErrorDeValidacion",
     "EstadoDelPipeline",
+    "EstadoFichaObligaciones",
     "EstadoVigencia",
     "Etiqueta",
     "EtiquetaAplicacion",
@@ -364,6 +392,10 @@ __all__ = [
     "ModificacionPublicada",
     "ModificacionesDeLicitacion",
     "ObjetoEtiquetable",
+    "ObligacionCambio",
+    "ObligacionContrato",
+    "ObligacionNueva",
+    "ObligacionesContrato",
     "OportunidadCuenta",
     "OrganizationCapabilities",
     "OrganizationCapabilitiesOut",
@@ -403,6 +435,7 @@ __all__ = [
     "PipelineAgendaResponse",
     "PlazoRecursoEspecial",
     "ProblemDetail",
+    "ProximaRevisionIn",
     "PublicacionCuenta",
     "PuntuacionesActa",
     "PuntuacionesEstado",
@@ -432,11 +465,16 @@ __all__ = [
     "ReportSchedule",
     "ReportScheduleOut",
     "RequisitoSolvenciaOficial",
+    "RevisionNueva",
+    "RevisionObligacion",
     "SafeStr",
     "SenalClasificadorDTO",
     "SessionsRevoked",
     "StatusMessage",
     "StatusOk",
+    "TipoDocumentoBiblioteca",
+    "TipoHitoPliego",
+    "TipoObligacion",
     "TotalCount",
     "VencimientoCuenta",
     "VigenciaDocumento",

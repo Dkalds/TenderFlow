@@ -26,8 +26,9 @@ import { cn, formatDateTime } from "@/lib/utils";
  * F6.2 — «este dato está mal», desde la ficha.
  *
  * Tras enviar, el diálogo no se cierra con un «gracias» sin contenido: dice a
- * qué revisión ha llegado el reporte (la `cola` que devuelve la API) y cuándo
- * quedó registrado, que es el estado que el usuario puede ver hoy.
+ * qué revisión ha llegado el reporte (la `cola` que devuelve la API), cuándo
+ * quedó registrado y que el resultado llega a la campana
+ * (`licitacion.reporte_resuelto`).
  */
 const MAX_COMENTARIO = 2000;
 
@@ -90,7 +91,8 @@ function ReportarDatoDialog({
             </p>
             <DialogDescription>
               Ha llegado a {DESTINO_COLA[acuse.cola] ?? "la cola de revisión"} el{" "}
-              {formatDateTime(acuse.created_at)}. Quien lo revise corregirá el expediente si procede.
+              {formatDateTime(acuse.created_at)}. Lo contrastaremos con la fuente oficial y te avisaremos del
+              resultado en tus notificaciones.
             </DialogDescription>
             <div className="flex justify-end">
               <Button size="sm" onClick={onClose}>Cerrar</Button>

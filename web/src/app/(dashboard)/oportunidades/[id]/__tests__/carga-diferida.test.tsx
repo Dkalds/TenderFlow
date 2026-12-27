@@ -65,6 +65,7 @@ vi.mock("@/components/pursuits/pursuit-editor", () => {
   h.descargados.add("editor");
   return { PursuitEditor: () => <p>todos los campos</p> };
 });
+vi.mock("@/components/pursuits/coste-margen", () => ({ CosteMargenPanel: () => null }));
 vi.mock("@/components/pursuits/expediente-panel", () => {
   h.descargados.add("expediente");
   return { ExpedientePanel: () => <p>panel del expediente</p> };

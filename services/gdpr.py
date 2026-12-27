@@ -160,14 +160,17 @@ def export_account_data(user_id: int) -> dict[str, list[dict[str, object]]]:
     La fila de ``users`` (sin credenciales), los accesos, las sesiones activas
     (con el id público, nunca el hash), las preferencias de notificación, los
     descartes vigentes del Radar, los votos del asistente, las tareas asignadas,
-    las empresas que vigila (con su correo de aviso) y las consultas recientes
-    del Investigador: todo lo que el borrado alcanza.
+    las empresas que vigila (con su correo de aviso), las consultas recientes
+    del Investigador y las fichas de la biblioteca de su organización personal
+    (sin los ficheros, que se descargan desde ella): todo lo que el borrado alcanza.
     Las claves son nombres de fichero del ZIP.
     """
     from db import sessions, users
     from db.repositories import asistente_feedback, consultas_recientes, notification_preferences
+    from services import biblioteca
 
     return {
+        "biblioteca_personal": biblioteca.exportar_personal(user_id),
         "cuenta": users.export_account(user_id),
         "accesos": users.export_access_log(user_id),
         "sesiones": [
@@ -203,7 +206,8 @@ def anonymize_account(user_id: int, email: str | None) -> None:
     ``anonymize_user`` y dejaba watchlist, reglas, perfil, vistas, alertas,
     seguimientos, membresías, invitaciones y credenciales.
 
-    No revoca sesiones ni API keys: eso lo hace quien llama.
+    No revoca sesiones ni API keys, ni borra los ficheros de su biblioteca
+    personal: eso lo hace quien llama, en ese orden.
     """
     from db.users import anonymize_user
     from shared.identity import user_key_from_email
@@ -225,6 +229,9 @@ def anonymize_user_data(
     borrado que sólo mirase la clave del correo actual dejaría vivo lo
     guardado con el anterior). Si se pasa ``key_id`` (autenticación por API
     key), además revoca esa key.
+
+    La biblioteca de su organización personal no va aquí: ``biblioteca.purgar_personal``
+    espera a un almacén externo y se llama cuando la cuenta ya está cerrada.
     """
     from db.notifications import borrar_alertas_de_usuario, borrar_preferencias_email
     from db.repositories import (

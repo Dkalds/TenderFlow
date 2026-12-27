@@ -12,7 +12,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiError } from "@/lib/api-client";
 import { ReviewQueue } from "../_components/review-queue";
-import { nifEnConflicto, UNDO_MS, useReviewQueue, type ReviewItem } from "../_hooks/use-review-queue";
+import {
+  nifEnConflicto,
+  UNDO_MS,
+  useReviewQueue,
+  type EstadoRevision,
+  type ReviewItem,
+} from "../_hooks/use-review-queue";
 
 const { apiMutate, fetchWithAuth } = vi.hoisted(() => ({
   apiMutate: vi.fn().mockResolvedValue({}),
@@ -31,6 +37,9 @@ const ITEMS: ReviewItem[] = [
   {
     alias_normalizado: null,
     created_at: null,
+    status: "pending",
+    resolved_at: null,
+    regla: null,
     id:1,
     nombre_original: "INDRA SISTEMAS S.A",
     nif: "A28599033",
@@ -42,6 +51,9 @@ const ITEMS: ReviewItem[] = [
   {
     alias_normalizado: null,
     created_at: null,
+    status: "pending",
+    resolved_at: null,
+    regla: null,
     id:3,
     nombre_original: "AYESA ADVANCED TECHNOLOGIES SA",
     nif: "B41002205",
@@ -53,6 +65,9 @@ const ITEMS: ReviewItem[] = [
   {
     alias_normalizado: null,
     created_at: null,
+    status: "pending",
+    resolved_at: null,
+    regla: null,
     id:7,
     nombre_original: "BABEL SISTEMAS DE INFORMACION SL",
     nif: null,
@@ -62,6 +77,8 @@ const ITEMS: ReviewItem[] = [
     candidato_nif: "A82292988",
   },
 ];
+
+const UNA_PAGINA = { total: ITEMS.length, pagina: 0, onPaginaChange: () => {} };
 
 function Wrapper({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -75,13 +92,19 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 
 /** Monta el hook dentro de un componente que pinta la cola de verdad. */
 function ColaEnVivo() {
-  const cola = useReviewQueue({ enabled: true });
+  const [estado, setEstado] = React.useState<EstadoRevision>("pendientes");
+  const cola = useReviewQueue({ enabled: true, estado });
   return (
     <ReviewQueue
       items={cola.items}
+      total={cola.total}
+      pagina={cola.pagina}
+      onPaginaChange={cola.setPagina}
       loading={cola.isLoading}
       error={cola.isError}
       onRetry={() => {}}
+      estado={estado}
+      onEstadoChange={setEstado}
       filtro="all"
       onFiltroChange={() => {}}
       onDecidir={(ids, accept) => cola.decidir(ids, accept)}
@@ -92,7 +115,7 @@ function ColaEnVivo() {
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   apiMutate.mockClear();
-  fetchWithAuth.mockResolvedValue({ items: ITEMS });
+  fetchWithAuth.mockResolvedValue({ items: ITEMS, total: ITEMS.length });
 });
 
 afterEach(() => {
@@ -171,11 +194,14 @@ describe("cola de revisión", () => {
     const { rerender } = render(
       <ReviewQueue
         items={ITEMS}
+        {...UNA_PAGINA}
         loading={false}
         error={false}
         onRetry={() => {}}
         filtro="all"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
       { wrapper: Wrapper },
@@ -185,11 +211,14 @@ describe("cola de revisión", () => {
     rerender(
       <ReviewQueue
         items={ITEMS}
+        {...UNA_PAGINA}
         loading={false}
         error={false}
         onRetry={() => {}}
         filtro="doubt"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
     );
@@ -201,11 +230,14 @@ describe("cola de revisión", () => {
     render(
       <ReviewQueue
         items={ITEMS}
+        {...UNA_PAGINA}
         loading={false}
         error={false}
         onRetry={() => {}}
         filtro="safe"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
       { wrapper: Wrapper },
@@ -216,11 +248,15 @@ describe("cola de revisión", () => {
     render(
       <ReviewQueue
         items={[]}
+        {...UNA_PAGINA}
+        total={0}
         loading={false}
         error={false}
         onRetry={() => {}}
         filtro="all"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
       { wrapper: Wrapper },
@@ -228,16 +264,79 @@ describe("cola de revisión", () => {
     expect(screen.getByText("Cola vacía")).toBeInTheDocument();
   });
 
+  it("lo que decidió una regla se consulta con su motivo y se cambia por lo contrario", async () => {
+    const automaticas: ReviewItem[] = [
+      { ...ITEMS[0], status: "accepted", regla: "nif_compatible" },
+      { ...ITEMS[1], status: "rejected", regla: "nif_distinto" },
+    ];
+    fetchWithAuth.mockImplementation((url: string) =>
+      Promise.resolve(url.includes("estado=automaticas") ? { items: automaticas, total: 2 } : { items: [], total: 0 }),
+    );
+    render(<ColaEnVivo />, { wrapper: Wrapper });
+    await screen.findByText("Cola vacía");
+    fireEvent.click(screen.getByRole("button", { name: "Automáticas" }));
+
+    expect(await screen.findByText("El NIF coincide en lo visible")).toBeInTheDocument();
+    expect(screen.getByText("Los dos NIF son distintos")).toBeInTheDocument();
+    // Ya está decidido: ni similitud que filtrar ni lote que unir.
+    expect(screen.queryByRole("button", { name: /90 %/ })).not.toBeInTheDocument();
+    // Un botón por fila, el contrario de lo que se hizo.
+    expect(screen.getAllByRole("button", { name: "Unir" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Separar" }));
+    await vi.advanceTimersByTimeAsync(UNDO_MS + 10);
+    expect(apiMutate).toHaveBeenCalledWith("POST", "/api/v1/empresas/reviews/1", { accept: false });
+  });
+
+  it("todas las decisiones automáticas se alcanzan: total real, páginas y solo lo que se unió", async () => {
+    const pedidas: string[] = [];
+    const fila = (id: number): ReviewItem => ({
+      ...ITEMS[0],
+      id,
+      nombre_original: `Empresa ${id}`,
+      status: "accepted",
+      regla: "sin_nif",
+    });
+    let total = 201;
+    fetchWithAuth.mockImplementation((url: string) => {
+      pedidas.push(url);
+      const pedido = new URL(url, "http://localhost").searchParams;
+      if (pedido.get("estado") === "pendientes") return Promise.resolve({ items: [], total: 0 });
+      const desde = Number(pedido.get("offset"));
+      const cuantas = Math.max(0, Math.min(100, total - desde));
+      return Promise.resolve({ items: Array.from({ length: cuantas }, (_, i) => fila(desde + i + 1)), total });
+    });
+    render(<ColaEnVivo />, { wrapper: Wrapper });
+    await screen.findByText("Cola vacía");
+    fireEvent.click(screen.getByRole("button", { name: "Automáticas" }));
+    expect(await screen.findByText("201 decisiones sin revisar")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "3" }));
+    expect(await screen.findByText("Empresa 201")).toBeInTheDocument();
+
+    // Al deshacer la única de la última página, se vuelve a la que queda.
+    total = 200;
+    fireEvent.click(screen.getByRole("button", { name: "Separar" }));
+    await vi.advanceTimersByTimeAsync(UNDO_MS + 10);
+    expect(await screen.findByText("Empresa 101")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Unidas" }));
+    await waitFor(() => expect(pedidas.at(-1)).toContain("offset=0&estado=unidas"));
+  });
+
   it("el error de la cola es del bloque y ofrece reintentar", () => {
     const onRetry = vi.fn();
     render(
       <ReviewQueue
         items={[]}
+        {...UNA_PAGINA}
+        total={0}
         loading={false}
         error={new ApiError(500, "Internal Server Error", undefined, "GET /api/v1/empresas/reviews")}
         onRetry={onRetry}
         filtro="all"
         onFiltroChange={() => {}}
+        estado="pendientes"
+        onEstadoChange={() => {}}
         onDecidir={() => {}}
       />,
       { wrapper: Wrapper },

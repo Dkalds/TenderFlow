@@ -49,18 +49,19 @@ const sinSuscripcion = () => () => {};
 /** «Además filtra por…»: los criterios del prefill, con su etiqueta legible. */
 function CriteriosDelPrefillNota({
   criterios,
-  procedimientoList,
+  catalogos,
   onQuitar,
 }: {
   criterios: CriteriosDelPrefill;
-  procedimientoList: OpcionCodificada[];
+  catalogos: CatalogosCodificados;
   onQuitar: () => void;
 }) {
   if (!hayCriteriosDelPrefill(criterios)) return null;
-  const { organo, procedimiento, plazo_min_dias: margen, provincia } = criterios;
+  const { organo, procedimiento, tipo_contrato: tipo, plazo_min_dias: margen, provincia } = criterios;
+  const etiquetaDe = (opciones: OpcionCodificada[], codigo: string) =>
+    opciones.find((o) => o.codigo === codigo)?.etiqueta ?? codigo;
   const importeMaximo = numeroDeTexto(criterios.max_importe);
   const cierre = textoCierre(criterios.cierre_desde, criterios.cierre_hasta);
-  const etiqueta = procedimientoList.find((o) => o.codigo === procedimiento)?.etiqueta ?? procedimiento;
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2 text-tf-meta">
       <span className="text-muted-foreground">Además filtra por</span>
@@ -68,7 +69,10 @@ function CriteriosDelPrefillNota({
       {importeMaximo != null && <Badge size="sm" variant="outline">Hasta {formatCurrency(importeMaximo)}</Badge>}
       {cierre && <Badge size="sm" variant="outline">Cierran {cierre}</Badge>}
       {organo.trim() && <Badge size="sm" variant="outline">Órgano: {organo.trim()}</Badge>}
-      {procedimiento && <Badge size="sm" variant="outline">Procedimiento: {etiqueta}</Badge>}
+      {procedimiento && (
+        <Badge size="sm" variant="outline">Procedimiento: {etiquetaDe(catalogos.procedimiento, procedimiento)}</Badge>
+      )}
+      {tipo && <Badge size="sm" variant="outline">Contrato: {etiquetaDe(catalogos.tipo_contrato, tipo)}</Badge>}
       {margen && (
         <Badge size="sm" variant="outline">
           {margen === "0" ? "En plazo" : `Plazo mínimo: ${margen} días`}
@@ -178,7 +182,7 @@ export function NuevaReglaCard({
           </div>
           <CriteriosDelPrefillNota
             criterios={form.criteriosDelPrefill}
-            procedimientoList={catalogos.procedimiento}
+            catalogos={catalogos}
             onQuitar={form.quitarCriteriosDelPrefill}
           />
           {form.provinciaSinGuardar && (
@@ -187,6 +191,10 @@ export function NuevaReglaCard({
               por provincia.
             </p>
           )}
+          <p className="mt-3 max-w-[78ch] text-pretty text-tf-meta text-muted-foreground">
+            Te avisa de las licitaciones nuevas que casan y, con hasta 12 meses de margen, de los contratos de ese
+            segmento que vencen y de quién los tiene.
+          </p>
           <div className="mt-4 space-y-2">
             <div className="flex flex-wrap items-center gap-3">
               <Button

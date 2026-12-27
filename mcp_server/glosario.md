@@ -8,7 +8,7 @@ Un mismo contrato puede estar varias veces en `licitaciones`: lo publican PLACSP
 
 `licitaciones_duplicados` marca las filas que NO son la canónica:
 - `licitacion_id`: la fila duplicada (clave primaria). `canonical_id`: la fila canónica que se queda.
-- `status`: `confirmed` (duplicado seguro), `pending` (lo detectó el job por órgano + CPV4 + año-mes + título y nadie lo ha revisado), `rejected` (una persona dijo que NO es duplicado: cuéntala).
+- `status`: `confirmed` (duplicado seguro), `pending` (lo detectó el job por órgano + CPV4 + año-mes + título y todavía no se ha decidido, o solo la fila duplicada tiene la adjudicación), `rejected` (se decidió que NO es duplicado: cuéntala). `resolved_by` dice quién decidió: `auto:<regla>` si fue una regla, el id de un usuario si fue una persona, vacío si lo confirmó el propio detector.
 - Canónica = PLACSP primero (`fuente = 'placsp'` o `bulk_YYYYMM`), TED (`fuente = 'ted'`) la última y el resto en medio; empatadas ahí, la de `fecha_publicacion` más antigua; si no, la de `primera_extraccion` (o `fecha_extraccion`) más antigua; al final `id_externo`. Con TED confirmada, la canónica es siempre la otra fuente.
 
 Reglas, según la pregunta (ADR-026):

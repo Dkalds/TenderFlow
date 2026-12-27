@@ -38,6 +38,28 @@ class ObservabilidadSettings(EntornoSettings):
     # fingir el latido.
     HEALTHCHECK_HEARTBEAT_URL: SecretStr = SecretStr("")
 
+    # ── Mantenimiento automático ─────────────────────────────────────────
+    # Vigía de turnos (scheduler/vigia_turnos.py): la API relanza en Actions los
+    # turnos que GitHub descarta. El token es fino, de un solo repositorio, con
+    # Actions: Read and write y nada más. Sin él el vigía no arranca y queda el
+    # rescate horario. VIGIA_TURNOS_MINUTOS=0 lo apaga.
+    VIGIA_TURNOS_GITHUB_TOKEN: SecretStr = SecretStr("")
+    VIGIA_TURNOS_REPO: str = "Dkalds/TenderFlow"
+    VIGIA_TURNOS_MINUTOS: int = 12
+    # Simulacro mensual (scripts/simulacro_restauracion.py): token de la Management
+    # API de Supabase, para mirar si sus copias existen y son recientes. Opcional.
+    SUPABASE_ACCESS_TOKEN: SecretStr = SecretStr("")
+    # Informe mensual (scheduler/jobs/informe_mensual.py): cargos del equipo de
+    # Vercel. Opcionales: sin ellos esa línea sale «sin medir».
+    VERCEL_TOKEN: SecretStr = SecretStr("")
+    VERCEL_TEAM_ID: str = ""
+    # ── Custodia (scheduler/custodia.py, scheduler/jobs/secretos_edad.py) ─
+    # Edad de los secretos: huella diaria por plano y aviso a los 80 y 90 días.
+    SECRETOS_EDAD_ENABLED: bool = True
+    # Verificación diaria de la cadena de auditoría y, si está íntegra, su purga
+    # de retención. Apagarla detiene también la purga de `audit_log`.
+    AUDITORIA_VERIFICACION_ENABLED: bool = True
+
     # ── Grafana ─────────────────────────────────────────────────────────
     GF_SECURITY_ADMIN_PASSWORD: SecretStr = SecretStr("")
 

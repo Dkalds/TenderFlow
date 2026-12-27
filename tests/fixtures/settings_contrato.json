@@ -1,5 +1,29 @@
 {
   "campos": {
+    "ACCESO_AUTO_CONCEDER": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
+    "ACCESO_AUTO_MAX_DIARIAS": {
+      "alias": "None",
+      "default": "10",
+      "default_factory": "None",
+      "metadata": "[Ge(ge=0)]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "ACCESO_AUTO_MAX_POR_DOMINIO": {
+      "alias": "None",
+      "default": "3",
+      "default_factory": "None",
+      "metadata": "[Ge(ge=0)]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "ALERT_EMAIL_TO": {
       "alias": "None",
       "default": "''",
@@ -208,6 +232,14 @@
       "tipo": "<class 'float'>",
       "validation_alias": "None"
     },
+    "AUDITORIA_VERIFICACION_ENABLED": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
     "AUDIT_HMAC_KEY": {
       "alias": "None",
       "default": "SecretStr('')",
@@ -352,6 +384,22 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "DEDUPE_REVISION_BUDGET_S": {
+      "alias": "None",
+      "default": "60",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "DLQ_DESCARTE_DIAS": {
+      "alias": "None",
+      "default": "30",
+      "default_factory": "None",
+      "metadata": "[Ge(ge=0)]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "DOCUMENT_ALLOWED_HOSTS": {
       "alias": "None",
       "default": "'contrataciondelestado.es,*.contrataciondelestado.es,ted.europa.eu,contractaciopublica.cat,www.hacienda.gob.es,www.contratacion.euskadi.eus,contratos-publicos.comunidad.madrid,www.juntadeandalucia.es,hacienda.navarra.es'",
@@ -480,6 +528,14 @@
       "tipo": "<class 'str'>",
       "validation_alias": "None"
     },
+    "EMAIL_WEBHOOK_SECRET": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
     "EMBEDDINGS_ONNX_DIR": {
       "alias": "None",
       "default": "''",
@@ -502,6 +558,22 @@
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'str'>",
+      "validation_alias": "None"
+    },
+    "EMPRESAS_DUDOSAS_AUTO": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
+    "EMPRESAS_DUDOSAS_BUDGET_S": {
+      "alias": "None",
+      "default": "60",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
     "ENV": {
@@ -614,6 +686,30 @@
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'float'>",
+      "validation_alias": "None"
+    },
+    "LLM_CONSENSO_BUDGET_S": {
+      "alias": "None",
+      "default": "240",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "LLM_CONSENSO_ENABLED": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
+    "LLM_CONSENSO_LOTE": {
+      "alias": "None",
+      "default": "60",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
     "LLM_GUION_MAX_TOKENS": {
@@ -866,7 +962,7 @@
     },
     "ML_PRED_AUTO_ACTIVATE": {
       "alias": "None",
-      "default": "False",
+      "default": "True",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'bool'>",
@@ -1099,6 +1195,14 @@
     "ORGANOS_RESOLVE_MAX_GRAFIAS": {
       "alias": "None",
       "default": "500",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "ORGANOS_REVISION_BUDGET_S": {
+      "alias": "None",
+      "default": "30",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'int'>",
@@ -1344,6 +1448,14 @@
       "tipo": "<class 'str'>",
       "validation_alias": "None"
     },
+    "REPORTES_DATO_BUDGET_S": {
+      "alias": "None",
+      "default": "60",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "REQUEST_DELAY_SECONDS": {
       "alias": "None",
       "default": "1.5",
@@ -1440,6 +1552,22 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "RETENTION_EMAIL_EVENTOS_DAYS": {
+      "alias": "None",
+      "default": "30",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "RETENTION_EMAIL_SUPRESIONES_DAYS": {
+      "alias": "None",
+      "default": "365",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
     "RETENTION_EXTRACTION_RUNS_DAYS": {
       "alias": "None",
       "default": "90",
@@ -1520,6 +1648,14 @@
       "tipo": "dict[str, int]",
       "validation_alias": "None"
     },
+    "SECRETOS_EDAD_ENABLED": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
     "SECRETS_CACHE_TTL_SECONDS": {
       "alias": "None",
       "default": "300",
@@ -1568,6 +1704,14 @@
       "tipo": "<class 'pydantic.types.SecretStr'>",
       "validation_alias": "None"
     },
+    "SUPABASE_ACCESS_TOKEN": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
     "TACRC_INDEX_URL": {
       "alias": "None",
       "default": "'https://www.hacienda.gob.es/es-ES/Areas%20Tematicas/Contratacion/TACRC/Paginas/Resoluciones-Pleno.aspx'",
@@ -1584,12 +1728,60 @@
       "tipo": "<class 'int'>",
       "validation_alias": "None"
     },
+    "TECNOLOGIAS_AUTO_ENABLED": {
+      "alias": "None",
+      "default": "True",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'bool'>",
+      "validation_alias": "None"
+    },
     "TOTP_ENCRYPTION_KEY": {
       "alias": "None",
       "default": "SecretStr('')",
       "default_factory": "None",
       "metadata": "[]",
       "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
+    "VERCEL_TEAM_ID": {
+      "alias": "None",
+      "default": "''",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'str'>",
+      "validation_alias": "None"
+    },
+    "VERCEL_TOKEN": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
+    "VIGIA_TURNOS_GITHUB_TOKEN": {
+      "alias": "None",
+      "default": "SecretStr('')",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'pydantic.types.SecretStr'>",
+      "validation_alias": "None"
+    },
+    "VIGIA_TURNOS_MINUTOS": {
+      "alias": "None",
+      "default": "12",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'int'>",
+      "validation_alias": "None"
+    },
+    "VIGIA_TURNOS_REPO": {
+      "alias": "None",
+      "default": "'Dkalds/TenderFlow'",
+      "default_factory": "None",
+      "metadata": "[]",
+      "tipo": "<class 'str'>",
       "validation_alias": "None"
     },
     "WATCHLIST_RULES_JOB_ENABLED": {

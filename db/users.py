@@ -7,6 +7,7 @@ from typing import TypedDict
 
 from db.database import connect, connect_read, now_utc_iso
 from db.repositories.base import rows_to_dicts, typed_rows
+from observability.mailer import MotivoSupresion
 
 
 class UsuarioPorId(TypedDict):
@@ -68,6 +69,8 @@ class UsuarioListado(TypedDict):
     created_at: str
     deactivated_at: str | None
     last_access: str | None
+    #: Motivo por el que no se le escribe (``email_supresiones``), o ``None``.
+    correo_suspendido: MotivoSupresion | None
 
 
 # Columnas de ``users`` que devuelve cada lectura de cuenta, con nombre y no
@@ -366,7 +369,11 @@ def list_users(limit: int = 200, *, include_deactivated: bool = False) -> list[U
         cur = c.execute(
             "SELECT u.id, u.email, u.display_name, u.oauth_provider, u.is_admin, "
             "       u.created_at, u.deactivated_at, "
-            "       MAX(a.logged_in_at) AS last_access "
+            "       MAX(a.logged_in_at) AS last_access, "
+            # La misma clave que `db.email_supresion.hash_de_email`.
+            "       (SELECT s.motivo FROM email_supresiones s WHERE s.email_hash = "
+            "        encode(sha256(convert_to(lower(btrim(u.email)), 'UTF8')), 'hex')) "
+            "         AS correo_suspendido "
             "FROM users u "
             "LEFT JOIN access_log a ON a.user_id = u.id "
             f"{where}"
