@@ -53,7 +53,7 @@ El [Makefile](../Makefile) es la fuente canónica. Targets habituales:
 | Validar invariantes analíticos del frontend | `make check-frontend-invariants` |
 | Lint / typecheck frontend | `make web-lint` / `make web-typecheck` |
 | Tests unitarios frontend | `make web-test` (con umbrales: `make web-test-coverage`) |
-| Un fichero de test del frontend | `cd web && npm run test -- --expect-min=1 <ruta>` |
+| Un fichero de test del frontend | `cd web && npm run test -- <ruta>` |
 | Tests E2E frontend | `make web-test-e2e` |
 | Paridad de variables de entorno | `make check-env-parity` |
 | Arrancar API / frontend | `make api` / `make web-dev` |
@@ -134,7 +134,14 @@ copia coincida:
 | fuera | `check_security_alerts.py` | consulta la API de GitHub; informe |
 <!-- run_gates:fin -->
 
-**`make web-test` no es `vitest run` a pelo.** Pasa por
+**El frontend usa Bun para lint, tipos, formato y tests; la cobertura, vitest.**
+`make web-lint`, `make web-typecheck` y `make web-test` corren `bun lint` (lee
+`web/eslint.config.mjs`), `bun check` y `bun test` (configurado en
+`web/bunfig.toml`). CI ejecuta la suite con `make web-test-coverage`, en vitest,
+porque Bun no mide ramas ni admite umbrales por carpeta: un test nuevo tiene que
+pasar en los dos.
+
+**`make web-test-coverage` no es `vitest run` a pelo.** Pasa por
 `web/scripts/run-vitest.mjs`, que además del exit code comprueba cuántos
 ficheros de test se ejecutaron de verdad (ratchet `MIN_TEST_FILES`) y busca
 errores de arranque del pool. Motivo: vitest sale con **exit 0** cuando no

@@ -1,0 +1,7 @@
+# `bun test` no lee vitest.config.ts: lo que cambie aquí se cambia también allí,
+# que es la configuración con la que CI mide la cobertura.
+[test]
+root = "src"
+environment = "jsdom"
+globals = "vitest"
+preload = ["./src/test/setup.ts"]

@@ -43,7 +43,7 @@ src/
 ├── hooks/                  # Hooks de datos (TanStack Query)
 ├── lib/                    # API client, filtros nuqs, utilidades (ask-stream, etc.)
 ├── generated/              # api.d.ts generado desde OpenAPI (no editar a mano)
-├── test/                   # Setup de Vitest (los e2e están en web/e2e/)
+├── test/                   # Setup de los tests (los e2e están en web/e2e/)
 └── proxy.ts                # Proxy de borde (sesión + CSP). Se llamaba
                             # middleware.ts hasta Next 16.
 ```
@@ -66,8 +66,8 @@ commitear: lo que se publica es el escaparate del producto.
 ## Tests
 
 ```bash
-npm run test            # Vitest (unit/componentes)
-npm run test:coverage   # con cobertura — thresholds en vitest.config.ts
+npm run test            # bun test (unit/componentes); configuración en bunfig.toml
+npm run test:coverage   # Vitest con cobertura, lo que corre CI — thresholds en vitest.config.ts
 npm run test:e2e        # Playwright
 npm run test:e2e:ui     # Playwright con UI
 ```
@@ -77,9 +77,9 @@ Equivalentes desde la raíz: `make web-test-e2e`, `make web-test-e2e-ui`.
 ## Calidad de código
 
 ```bash
-npm run lint        # ESLint
-npm run typecheck   # tsc --noEmit
-npm run format      # Prettier
+npm run lint        # bun lint, con las reglas de eslint.config.mjs
+npm run typecheck   # bun check
+npm run format      # bun fmt, con las opciones de .prettierrc.json
 ```
 
 Equivalentes desde la raíz: `make web-lint`, `make web-typecheck`.
