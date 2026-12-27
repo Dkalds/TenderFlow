@@ -66,7 +66,7 @@ from shared.dto import (
     OrganizationReferencia,
     OrganizationTeamProfile,
 )
-from shared.numeric import importes_en_texto
+from shared.numeric import formatear_euros, importes_en_texto
 from shared.tender_facts import (
     CertificationRequirement,
     EvidenceRef,
@@ -242,10 +242,6 @@ def _importe_en_texto(texto: str) -> float | None:
     """
     valores = importes_en_texto(texto)
     return max(valores) if valores else None
-
-
-def _eur(valor: float) -> str:
-    return f"{valor:,.0f} €".replace(",", ".")
 
 
 @dataclass(frozen=True)
@@ -504,12 +500,12 @@ def _evaluar_solvencia_economica(
                         "facturación declarada."
                     ),
                     evidencia=list(requisito.evidencia),
-                    dato_organizacion=f"{_eur(mejor)} en {mejor_ejercicio}",
+                    dato_organizacion=f"{formatear_euros(mejor)} en {mejor_ejercicio}",
                     fuente=fuente,
                 )
             )
             continue
-        dato = f"{_eur(mejor)} en {mejor_ejercicio}"
+        dato = f"{formatear_euros(mejor)} en {mejor_ejercicio}"
         if mejor >= umbral:
             items.append(
                 _con_evidencia(
@@ -518,7 +514,7 @@ def _evaluar_solvencia_economica(
                     evidencia=list(requisito.evidencia),
                     motivo=(
                         f"El mejor ejercicio declarado ({dato}) alcanza el umbral de "
-                        f"{_eur(umbral)}{de_donde}."
+                        f"{formatear_euros(umbral)}{de_donde}."
                     ),
                     dato=dato,
                     fuente=fuente,
@@ -532,7 +528,7 @@ def _evaluar_solvencia_economica(
                 veredicto="no_cumple",
                 motivo=(
                     f"El mejor ejercicio declarado ({dato}) no llega al umbral de "
-                    f"{_eur(umbral)}{de_donde}."
+                    f"{formatear_euros(umbral)}{de_donde}."
                 ),
                 evidencia=list(requisito.evidencia),
                 dato_organizacion=dato,
@@ -606,7 +602,7 @@ def _evaluar_solvencia_tecnica(
                 continue
             mejor = max(con_importe, key=lambda r: r.importe_eur or 0.0)
             importe_mejor = mejor.importe_eur or 0.0
-            dato = f"{mejor.organo} ({mejor.anio}), {_eur(importe_mejor)}"
+            dato = f"{mejor.organo} ({mejor.anio}), {formatear_euros(importe_mejor)}"
             if importe_mejor >= umbral:
                 items.append(
                     _con_evidencia(
@@ -615,7 +611,7 @@ def _evaluar_solvencia_tecnica(
                         evidencia=list(requisito.evidencia),
                         motivo=(
                             f"La mejor referencia declarada —{dato}— alcanza el umbral "
-                            f"de {_eur(umbral)}."
+                            f"de {formatear_euros(umbral)}."
                         ),
                         dato=dato,
                         fuente=fuente,
@@ -629,7 +625,7 @@ def _evaluar_solvencia_tecnica(
                         veredicto="no_cumple",
                         motivo=(
                             f"La mejor referencia declarada —{dato}— no llega al umbral "
-                            f"de {_eur(umbral)}."
+                            f"de {formatear_euros(umbral)}."
                         ),
                         evidencia=list(requisito.evidencia),
                         dato_organizacion=dato,

@@ -119,6 +119,31 @@ def test_el_owner_baja_la_ficha_en_pdf(
     assert "identified" not in texto and "pending" not in texto
 
 
+def test_los_importes_de_la_ficha_van_en_formato_espanol(
+    client: TestClient, sesion: _Sesion, escenario: _Escenario
+) -> None:
+    from db.database import connect
+
+    with connect() as conn:
+        conn.execute(
+            "UPDATE pursuits SET offer_price_eur = 1234567.5 WHERE id = %s",
+            (escenario.oportunidad,),
+        )
+        conn.execute(
+            "INSERT INTO adjudicaciones "
+            "(licitacion_id, nombre, importe_adjudicado, fecha_extraccion) "
+            "VALUES (%s, 'Consultora Uno', 1100000, '2026-07-30T10:00:00+00:00')",
+            (_LICITACION,),
+        )
+    sesion.user_id = escenario.owner
+
+    paginas = PdfReader(io.BytesIO(_ficha(client, escenario).content)).pages
+    texto = " ".join(pagina.extract_text() or "" for pagina in paginas)
+
+    assert "1.234.567,50 €" in texto
+    assert "1.100.000,00 €" in texto
+
+
 def test_una_organizacion_ajena_recibe_403_como_en_el_detalle(
     client: TestClient, sesion: _Sesion, escenario: _Escenario
 ) -> None:

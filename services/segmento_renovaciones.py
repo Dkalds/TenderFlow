@@ -25,9 +25,9 @@ from sqlalchemy import ColumnElement, and_, bindparam, literal_column, or_
 from db.repositories.licitaciones.filtros import Clausula
 from db.sql_fragments import fold_expr
 from db.terminos_busqueda import plegar
-from services.avisos import euros
 from services.watchlist_rules import WatchlistRule, clausulas_criterios
 from shared.geo import PROVINCIAS
+from shared.numeric import formatear_euros
 
 #: Criterios de una regla que no significan nada en un contrato ya adjudicado y
 #: se ignoran al buscar vencimientos: el plazo mínimo y el cierre son de la
@@ -120,8 +120,8 @@ class Segmento:
             self.organo or "",
             *self.provincias,
             *self.ccaas,
-            f"desde {euros(self.min_importe)}" if self.min_importe is not None else "",
-            f"hasta {euros(self.max_importe)}" if self.max_importe is not None else "",
+            f"desde {formatear_euros(self.min_importe)}" if self.min_importe is not None else "",
+            f"hasta {formatear_euros(self.max_importe)}" if self.max_importe is not None else "",
         ]
         return " · ".join(p for p in partes if p) or "tu regla"
 

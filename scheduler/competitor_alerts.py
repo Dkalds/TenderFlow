@@ -35,7 +35,6 @@ from observability import get_logger
 from observability.alerts import enviar_email_transaccional
 from scheduler.frecuencia_avisos import toca_avisar
 from services.app_urls import url_absoluta
-from services.avisos import euros
 from services.email_html import (
     CERRAR_DOCUMENTO,
     ESTILO_ENLACE,
@@ -44,6 +43,7 @@ from services.email_html import (
     contar,
 )
 from shared.dates import instante_utc
+from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
 
@@ -129,7 +129,7 @@ def _build_body(secciones: list[_Seccion]) -> str:
                 if adj.get("cpv_nuevo"):
                     marcas.append("⚑ CPV nuevo")
                 marca_str = f"  [{' · '.join(marcas)}]" if marcas else ""
-                importe = euros(adj.get("importe_adjudicado") or None)
+                importe = formatear_euros(adj.get("importe_adjudicado") or None)
                 lines.append(
                     f"  • [{adj.get('fecha_adjudicacion', '?')}] {adj['titulo']}\n"
                     f"    {adj.get('organo_contratacion') or '—'} | {importe}{marca_str}"
@@ -144,7 +144,7 @@ def _build_body(secciones: list[_Seccion]) -> str:
         if vencimientos:
             lines.append(f"\n  Contratos que vencen en 90 días ({len(vencimientos)}):")
             for v in vencimientos[:10]:
-                importe = euros(v.get("importe_adjudicado") or None)
+                importe = formatear_euros(v.get("importe_adjudicado") or None)
                 lines.append(
                     f"  • vence {v.get('fecha_fin_efectiva', '?')} "
                     f"({v.get('dias_restantes', '?')} días): {v['titulo']} | {importe}"

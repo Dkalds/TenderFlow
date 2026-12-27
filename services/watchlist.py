@@ -13,6 +13,7 @@ from typing import Any
 from db.repositories.watchlist import WatchlistRepository
 from observability.logging import get_logger
 from shared.dates import instante_utc
+from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
 
@@ -192,7 +193,7 @@ def generate_atom_feed(
         url = html.escape(str(lic.get("url") or ""))
         org = html.escape(str(lic.get("organo_contratacion") or ""))
         importe = lic.get("importe")
-        importe_str = f"{float(importe):,.0f} €" if importe else "—"
+        importe_str = formatear_euros(importe) if importe else "—"
         parts += [
             "  <entry>",
             f"    <id>urn:licitacion:{fid}</id>",

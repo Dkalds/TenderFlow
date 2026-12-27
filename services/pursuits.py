@@ -113,6 +113,7 @@ from shared.dto import (
     RadarQuality,
 )
 from shared.events import tipos_de_cambio_pursuit
+from shared.numeric import formatear_euros
 from shared.tender_facts import RequiredDocumentFact
 
 _repo = PursuitRepository()
@@ -1936,7 +1937,7 @@ def ficha_pdf(user_id: int, pursuit_id: int, *, organization_id: int | None = No
         bloques.append(
             BloqueFicha(
                 titulo="Oferta",
-                filas=[("Precio ofertado", f"{detalle.offer_price_eur:,.2f} €")],
+                filas=[("Precio ofertado", formatear_euros(detalle.offer_price_eur, decimales=2))],
                 procedencia="Precio registrado por el equipo, no publicado por la fuente.",
             )
         )
@@ -1987,10 +1988,7 @@ def ficha_pdf(user_id: int, pursuit_id: int, *, organization_id: int | None = No
                         if adj.adjudicatarios
                         else "—",
                     ),
-                    (
-                        "Importe adjudicado",
-                        f"{adj.importe_total:,.2f} €" if adj.importe_total is not None else "—",
-                    ),
+                    ("Importe adjudicado", formatear_euros(adj.importe_total, decimales=2)),
                     ("Ofertas recibidas", str(adj.n_ofertas) if adj.n_ofertas is not None else "—"),
                 ],
                 procedencia="Publicado por la fuente; no es el resultado que registró el equipo.",

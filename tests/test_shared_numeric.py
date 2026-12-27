@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import struct
+from decimal import Decimal
 
 import pytest
 from hypothesis import example, given
@@ -11,6 +12,7 @@ from hypothesis import strategies as st
 from shared.numeric import (
     FLOAT_REL_TOL,
     FLOAT_REL_TOL_HISTORIAL,
+    formatear_euros,
     importes_en_texto,
     values_equal,
 )
@@ -161,3 +163,28 @@ def test_bool_no_entra_en_la_comparacion_numerica():
 )
 def test_importes_en_texto(texto, esperado):
     assert importes_en_texto(texto) == esperado
+
+
+@pytest.mark.parametrize(
+    ("valor", "decimales", "esperado"),
+    [
+        (1_234_567.5, 2, "1.234.567,50 €"),
+        (1_234_567.5, 0, "1.234.568 €"),
+        (Decimal("1500"), 0, "1.500 €"),
+        ("1500", 0, "1.500 €"),
+        (0, 0, "0 €"),
+        (-1500, 0, "-1.500 €"),
+        # Lo que no es un número no rompe el texto que lo lleva.
+        (None, 2, "—"),
+        ("abc", 0, "—"),
+        (object(), 0, "—"),
+    ],
+)
+def test_formatear_euros(valor, decimales, esperado):
+    assert formatear_euros(valor, decimales=decimales) == esperado
+
+
+@pytest.mark.parametrize("valor", [0.01, 1234.5, 987_654_321.09])
+def test_formatear_euros_lo_lee_importes_en_texto(valor):
+    """Lo que escribimos es lo que nuestro propio lector entiende."""
+    assert importes_en_texto(formatear_euros(valor, decimales=2)) == [valor]

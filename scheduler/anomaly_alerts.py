@@ -17,6 +17,7 @@ from typing import Any
 from config import settings
 from db import monitorizacion
 from observability import AlertLevel, get_logger, notify
+from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
 
@@ -74,8 +75,8 @@ def check_importe_anomalo(licitaciones: list[dict[str, Any]], sigma: float) -> l
             msg = (
                 f"Importe anómalo detectado: {lic.get('titulo', 'Sin título')[:80]} | "
                 f"Órgano: {organo[:60]} | "
-                f"Importe: {importe:,.0f}€ (umbral: {threshold:,.0f}€, "
-                f"media: {mean:,.0f}\u20ac, sigma={std:,.0f}\u20ac)"
+                f"Importe: {formatear_euros(importe)} (umbral: {formatear_euros(threshold)}, "
+                f"media: {formatear_euros(mean)}, sigma={formatear_euros(std)})"
             )
             alerts.append(msg)
             log.warning(
@@ -101,7 +102,7 @@ def check_baja_temeraria(adjudicaciones: list[dict[str, Any]], threshold_pct: fl
                 f"Posible baja temeraria: {adj.get('titulo', '')[:80]} | "
                 f"Adjudicatario: {adj.get('nombre', '')[:60]} | "
                 f"Baja: {baja_pct:.1f}% "
-                f"({imp_lic:,.0f}€ → {imp_adj:,.0f}€)"
+                f"({formatear_euros(imp_lic)} → {formatear_euros(imp_adj)})"
             )
             alerts.append(msg)
             log.warning(

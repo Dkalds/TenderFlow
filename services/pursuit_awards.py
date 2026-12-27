@@ -29,7 +29,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Literal
 
 from db.events import append_domain_event
@@ -39,6 +38,7 @@ from db.repositories.pursuits import OpenWithAwardRow, PursuitRepository
 from observability.logging import get_logger
 from services.normalization import normalize_nif
 from shared.dto import PursuitAdjudicatario
+from shared.numeric import formatear_euros
 
 log = get_logger(__name__)
 
@@ -160,16 +160,6 @@ def sugerir_importe(
     return total_adjudicado(propias or adjudicatarios)
 
 
-def _formatear_importe(valor: object) -> str | None:
-    if not isinstance(valor, int | float | str | Decimal):
-        return None
-    try:
-        numero = float(valor)
-    except ValueError:
-        return None
-    return f"{numero:,.0f} EUR".replace(",", ".")
-
-
 def _destinatarios(row: OpenWithAwardRow) -> list[int]:
     """``user_id`` de quien debe enterarse: el responsable, o el equipo activo.
 
@@ -188,10 +178,10 @@ def build_notification(row: OpenWithAwardRow) -> tuple[str, str]:
     """Título y cuerpo de la alerta a partir de una fila de ``open_with_award_rows``."""
     titulo = str(row.get("titulo") or row.get("licitacion_id") or "")[:_MAX_TITULO]
     adjudicatarios = str(row.get("adjudicatarios") or "").strip() or "adjudicatario no publicado"
-    importe = _formatear_importe(row.get("importe_total"))
+    importe = row.get("importe_total")
     detalle = f"Adjudicado a {adjudicatarios}"
-    if importe:
-        detalle += f" por {importe}"
+    if importe is not None:
+        detalle += f" por {formatear_euros(importe)}"
     return (
         f"{_AVISO_TITULO}: {titulo}",
         f"{detalle}. Cierra la oportunidad con el resultado real desde su ficha.",

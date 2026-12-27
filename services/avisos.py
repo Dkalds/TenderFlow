@@ -22,10 +22,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
 from typing import Any, Final, Literal, TypedDict, get_args
 
-from shared.numeric import FLOAT_REL_TOL_HISTORIAL, values_equal
+from shared.numeric import FLOAT_REL_TOL_HISTORIAL, formatear_euros, values_equal
 
 __all__ = [
     "CATALOGO_AVISOS",
@@ -102,16 +101,6 @@ def _fecha_corta(iso: object) -> str:
     texto = str(iso or "")[:10]
     partes = texto.split("-")
     return f"{partes[2]}/{partes[1]}/{partes[0]}" if len(partes) == 3 else texto
-
-
-def euros(valor: object) -> str:
-    # Lo que llega de la fila: número, ``Decimal`` (``numeric``), texto o ``None``.
-    if not isinstance(valor, int | float | str | Decimal):
-        return "—"
-    try:
-        return f"{float(valor):,.0f} €".replace(",", ".")
-    except ValueError:
-        return "—"
 
 
 #: Campos que una fuente empieza a dar cuando su conector aprende a leerlos.
@@ -194,8 +183,8 @@ def clasificar_cambio(
         if distinto:
             return Aviso(
                 "importe_corregido",
-                f"Importe corregido a {euros(importe_nuevo)}",
-                f"Antes era {euros(importe_viejo)}.",
+                f"Importe corregido a {formatear_euros(importe_nuevo)}",
+                f"Antes era {formatear_euros(importe_viejo)}.",
             )
 
     # Cajón. Lleva los campos para que el aviso genérico diga al menos qué
@@ -293,7 +282,7 @@ def quien_lo_tiene(contrato: ContratoQueVence) -> str:
         + (
             "(importe sin dato)"
             if a["importe_adjudicado"] is None
-            else f"({euros(a['importe_adjudicado'])} sin IVA)"
+            else f"({formatear_euros(a['importe_adjudicado'])} sin IVA)"
         )
         for a in nombradas[:_MAX_ADJUDICATARIAS]
     ]

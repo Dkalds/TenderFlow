@@ -30,6 +30,7 @@ from services.watchlist import (
     query_licitaciones_batch,
     reencolar_digests,
 )
+from shared.numeric import formatear_euros
 from shared.types import JsonDict
 
 if TYPE_CHECKING:
@@ -70,12 +71,12 @@ def _build_body(matches_by_entry: list[tuple[dict[str, Any], list[dict[str, Any]
         if entry.get("keyword"):
             parts.append(f"keyword: {entry['keyword']}")
         if entry.get("min_importe"):
-            parts.append(f"importe ≥ {entry['min_importe']:,.0f} €")
+            parts.append(f"importe ≥ {formatear_euros(entry['min_importe'])}")
         if entry.get("ccaa"):
             parts.append(f"CCAA: {entry['ccaa']}")
         lines.append(f"\n── {' | '.join(parts)} ──────────────────")
         for lic in lics[:10]:
-            importe_str = f"{lic['importe']:,.0f} €" if lic.get("importe") else "—"
+            importe_str = formatear_euros(lic.get("importe") or None)
             url = lic.get("url") or ""
             lines.append(
                 f"  • [{lic.get('fecha_publicacion', '?')}] {lic['titulo']}\n"

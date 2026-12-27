@@ -19,6 +19,7 @@ from observability.logging import get_logger
 from services.classification import ESTADO_LABELS
 from services.investigador.busqueda import preparar
 from services.investigador.consulta import ConsultaInterpretada, Filtro
+from shared.numeric import formatear_euros
 from shared.procedimientos import etiqueta_procedimiento
 
 log = get_logger(__name__)
@@ -126,10 +127,6 @@ def _terminos(consulta: ConsultaInterpretada) -> Terminos:
     return Terminos(" ".join(palabras), palabras)
 
 
-def _euros(valor: float) -> str:
-    return f"{valor:,.0f} €".replace(",", ".")
-
-
 def _criterio(
     consulta: ConsultaInterpretada,
     terminos: Terminos,
@@ -158,9 +155,9 @@ def _criterio(
     elif consulta.solo_abiertas:
         partes.append("sin adjudicar")
     if consulta.importe_min is not None:
-        partes.append(f"importe desde {_euros(consulta.importe_min)}")
+        partes.append(f"importe desde {formatear_euros(consulta.importe_min)}")
     if consulta.importe_max is not None:
-        partes.append(f"importe hasta {_euros(consulta.importe_max)}")
+        partes.append(f"importe hasta {formatear_euros(consulta.importe_max)}")
     for nombre, desde, hasta in (
         ("publicados", fecha_desde or consulta.fecha_desde, fecha_hasta or consulta.fecha_hasta),
         ("con cierre", consulta.cierre_desde, consulta.cierre_hasta),
@@ -180,7 +177,8 @@ def _criterio(
 
 def _reparto(titulo: str, filas: Sequence[Reparto], *, etiquetas: dict[str, str]) -> str:
     valores = ", ".join(
-        f"{etiquetas.get(f['valor'], f['valor'])}: {f['n']} ({_euros(f['importe'])})" for f in filas
+        f"{etiquetas.get(f['valor'], f['valor'])}: {f['n']} ({formatear_euros(f['importe'])})"
+        for f in filas
     )
     return f"- {titulo}: {valores}"
 
@@ -233,7 +231,7 @@ def cifras_para_ask(
     if r["total"]:
         lineas += [
             f"- De ellos, sin adjudicar y con el plazo sin vencer: {r['en_plazo']}",
-            f"- Suma de importes publicados: {_euros(r['importe_total'])} "
+            f"- Suma de importes publicados: {formatear_euros(r['importe_total'])} "
             f"({r['con_importe']} de {r['total']} publican importe; mezcla importes con y sin IVA)",
             _reparto("Por estado", r["por_estado"], etiquetas=ESTADO_LABELS),
             _reparto("Por comunidad autónoma", r["por_ccaa"], etiquetas={}),

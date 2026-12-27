@@ -8,6 +8,7 @@ import json
 from db.database import init_db
 from services.product_metrics import get_product_status
 from shared.dto import RadarQuality
+from shared.numeric import formatear_euros
 
 
 def main() -> None:
@@ -39,7 +40,7 @@ def main() -> None:
     print(f"Ofertas presentadas:        {totals.pursuits_submitted}")
     print(f"Ganadas / perdidas:         {totals.pursuits_won} / {totals.pursuits_lost}")
     print(f"Win rate resuelto:          {win_rate}")
-    print(f"Importe adjudicado:         {totals.awarded_amount_eur:,.2f} EUR")
+    print(f"Importe adjudicado:         {formatear_euros(totals.awarded_amount_eur, decimales=2)}")
     print(f"Mediana hasta decisión:     {decision_time}")
     _print_radar_quality(totals.radar_quality)
 
