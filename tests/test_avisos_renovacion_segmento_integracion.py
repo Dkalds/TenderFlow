@@ -131,7 +131,7 @@ def test_la_primera_pasada_agrupa_por_regla_y_dice_quien_lo_tiene(ana):
         "ventana_meses": 6,
     }
     assert aviso["importe_base"] == "sin_iva"
-    assert aviso["aviso_titulo"] == "12 contratos de tu segmento acaban en los próximos 6 meses"
+    assert aviso["aviso_titulo"] == "12 contratos por vencer"
     assert "Lo tiene Incumbente SA (120.000 € sin IVA)" in aviso["aviso_detalle"]
     assert "(publicada)" in aviso["aviso_detalle"]
     assert aviso["aviso_detalle"].endswith("Y 9 más.")

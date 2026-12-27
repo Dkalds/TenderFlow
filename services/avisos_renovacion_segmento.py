@@ -275,7 +275,7 @@ def _emitir(regla: _Regla, contratos: list[ContratoQueVence]) -> None:
             #: La base de todos los `importe_adjudicado` (ADR-032).
             "importe_base": "sin_iva",
             "enlace": regla.segmento.ruta(meses=meses),
-            "aviso_titulo": titular_de_vencimientos(len(contratos), meses),
+            "aviso_titulo": titular_de_vencimientos(len(contratos)),
             "aviso_detalle": detalle_de_vencimientos(contratos, len(contratos)),
             "avisados": [
                 [c["licitacion_id"], c["ventana_meses"], c["fecha_fin"]] for c in contratos

@@ -127,24 +127,27 @@ def test_el_detalle_cabe_en_la_campana_con_los_textos_mas_largos():
         fecha_fin_origen="estimada_adjudicacion",
     )
     detalle = detalle_de_vencimientos([largo] * 10, 999)
+    # La bandeja corta a dos líneas: cuándo y quién, antes que un título largo.
+    assert detalle.startswith(
+        "Acaba el 01/06/2027 (calculada: adjudicación más duración). Lo tiene"
+    )
     assert detalle.endswith("Y 996 más.")
     assert len(detalle) <= 1000
 
 
 def test_el_titular_concuerda():
-    assert titular_de_vencimientos(1, 3) == (
-        "Un contrato de tu segmento acaba en los próximos 3 meses"
-    )
-    assert titular_de_vencimientos(4, 12).startswith("4 contratos de tu segmento acaban")
+    assert titular_de_vencimientos(1) == "Un contrato por vencer"
+    assert titular_de_vencimientos(4) == "4 contratos por vencer"
 
 
 # ── Correo ───────────────────────────────────────────────────────────────────
 
 
-def _fila(**payload: Any) -> dict[str, Any]:
+def _fila(expedientes: range = range(1, 15), **payload: Any) -> dict[str, Any]:
     cuerpo = {
         "titulo": "SAP",
-        "total": 14,
+        "total": len(expedientes),
+        "avisados": [[f"EXP-{n}", 6, "2027-06-01"] for n in expedientes],
         "contratos": [_contrato(), _contrato(licitacion_id="EXP-2", titulo="Otro <b>SAP</b>")],
         "enlace": "/mercado?vista=renovaciones&meses=6&tecnologia=SAP",
         **payload,
@@ -158,8 +161,12 @@ def _fila(**payload: Any) -> dict[str, Any]:
 
 
 def test_cada_regla_tiene_su_bloque_con_el_total_real():
-    bloques = bloques_de_avisos([_fila(), _fila(titulo="ERP", total=2)], "https://c.test")
-    assert [b.etiqueta for b in bloques] == ["Vencen en «SAP»", "Vencen en «ERP»"]
+    # EXP-14 casa con las dos reglas: sale en los dos bloques y cuenta una vez.
+    bloques = bloques_de_avisos([_fila(), _fila(range(14, 17), titulo="ERP")], "https://c.test")
+    assert [(b.etiqueta, b.total) for b in bloques] == [
+        ("Vencen en «SAP»", 14),
+        ("Vencen en «ERP»", 3),
+    ]
     assert contar_vencimientos(bloques) == 16
     # No son novedades de lo que sigues ni avisos «sobre tu organización».
     assert contar_avisos(bloques) == (0, 0)

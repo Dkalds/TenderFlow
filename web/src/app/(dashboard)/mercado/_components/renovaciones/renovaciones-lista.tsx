@@ -4,7 +4,8 @@ import * as React from "react";
 import { Search } from "lucide-react";
 import { TableVirtuoso, type TableComponents } from "react-virtuoso";
 import { Panel, PanelEmpty, PanelLoading, PanelTitle } from "@/components/console/panel";
-import { TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { TableBody,TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn, formatNumber } from "@/lib/utils";
 import { TOP_OPORTUNIDADES, type RenovacionRow } from "../../_hooks/use-renovaciones";
 import { CeldasRenovacion } from "./renovaciones-fila";
@@ -80,18 +81,24 @@ const renovacionesTableComponents: TableComponents<RenovacionRow, RenovacionesRo
  */
 export function RenovacionesLista({
   items,
+  completa,
   isLoading,
   empresaSearch,
   onEmpresaSearchChange,
   maxScore,
+  onQuitarFiltros,
   onAnticipar,
   onAbrirDetalle,
 }: {
   items: RenovacionRow[];
+  /** El servidor sirvió menos filas que el tope: no queda ninguna fuera. */
+  completa: boolean;
   isLoading: boolean;
   empresaSearch: string;
   onEmpresaSearchChange: (valor: string) => void;
   maxScore: number;
+  /** Ausente si no hay segmento: el vacío es entonces el de toda la ventana. */
+  onQuitarFiltros?: () => void;
   onAnticipar: (licitacionId: string) => void;
   onAbrirDetalle: (licitacionId: string) => void;
 }) {
@@ -123,8 +130,9 @@ export function RenovacionesLista({
         }
       />
       <p className="-mt-1.5 mb-3 max-w-[78ch] text-pretty text-tf-meta text-muted-foreground">
-        Los {formatNumber(TOP_OPORTUNIDADES)} contratos más accionables de la ventana, ordenados por
-        riesgo × importe × urgencia. No son todos los que vencen: el resto queda fuera de esta lista.
+        {completa
+          ? "Todos los que vencen en la ventana, ordenados por riesgo × importe × urgencia."
+          : `Los ${formatNumber(TOP_OPORTUNIDADES)} contratos más accionables de la ventana, ordenados por riesgo × importe × urgencia. No son todos los que vencen: el resto queda fuera de esta lista.`}
       </p>
       {isLoading ? (
         <PanelLoading height={ALTO} />
@@ -133,9 +141,18 @@ export function RenovacionesLista({
           title={
             empresaSearch
               ? "Ningún contrato de la lista coincide con el filtro"
-              : "Ningún contrato vence en esta ventana"
+              : onQuitarFiltros
+                ? "Ningún contrato de este segmento vence en esta ventana"
+                : "Ningún contrato vence en esta ventana"
           }
           hint={empresaSearch ? "Prueba con otro nombre de empresa." : "Amplía el horizonte para ver más."}
+          action={
+            !empresaSearch && onQuitarFiltros ? (
+              <Button type="button" variant="outline" size="sm" onClick={onQuitarFiltros}>
+                Quitar los filtros
+              </Button>
+            ) : undefined
+          }
           height={ALTO}
         />
       ) : (

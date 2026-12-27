@@ -114,15 +114,15 @@ class BloqueDigest:
     #: Apaga el correo de este aviso, y solo de este (:func:`url_de_baja_de_tipo`).
     url_baja: str | None = None
     #: Contratos que vencen del segmento de una regla
-    #: (``renovacion.en_segmento``): cuántos son. El evento solo trae los
-    #: primeros, así que puede ser más que ``licitaciones``.
-    vencimientos: int | None = None
+    #: (``renovacion.en_segmento``): sus expedientes. El evento solo detalla los
+    #: primeros, así que pueden ser más que ``licitaciones``.
+    vencimientos: frozenset[str] | None = None
     #: El listado completo en la consola, para lo que no cabe en el correo.
     url_listado: str | None = None
 
     @property
     def total(self) -> int:
-        return len(self.licitaciones) if self.vencimientos is None else self.vencimientos
+        return len(self.licitaciones if self.vencimientos is None else self.vencimientos)
 
 
 #: Avisos del digest que no tratan de un expediente seguido.
@@ -236,6 +236,7 @@ def _bloque_de_segmento(
 
     # Lo escribe `avisos_renovacion_segmento` con esa forma y vuelve como JSON.
     contratos = cast(list[ContratoQueVence], payload.get("contratos") or [])
+    avisados = cast(list[tuple[str, int, str]], payload.get("avisados") or [])
     return BloqueDigest(
         etiqueta=f"Vencen en «{payload.get('titulo') or 'tu regla'}»",
         licitaciones=[
@@ -251,7 +252,7 @@ def _bloque_de_segmento(
         es_aviso=True,
         sobre_lo_seguido=False,
         url_baja=url_de_baja_de_tipo(user_id, "renovacion.en_segmento", base_url),
-        vencimientos=int(str(payload.get("total") or len(contratos))),
+        vencimientos=frozenset(licitacion_id for licitacion_id, *_ in avisados),
         url_listado=f"{base_url}{payload['enlace']}"
         if base_url and payload.get("enlace")
         else None,
@@ -548,8 +549,11 @@ def contar_avisos(bloques: list[BloqueDigest]) -> tuple[int, int]:
 
 
 def contar_vencimientos(bloques: list[BloqueDigest]) -> int:
-    """Contratos que vencen en los segmentos del digest, también los que no caben."""
-    return sum(b.vencimientos or 0 for b in bloques)
+    """Contratos que vencen en los segmentos del digest, también los que no caben.
+
+    Uno que casa con dos reglas sale en los dos bloques y cuenta una vez.
+    """
+    return len(frozenset[str]().union(*(b.vencimientos or () for b in bloques)))
 
 
 def _cabecera(bloques: list[BloqueDigest], cuando: str) -> str:

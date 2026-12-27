@@ -117,9 +117,7 @@ def test_cu43_me_entero_de_lo_que_vence_en_mi_segmento_y_de_quien_lo_tiene(clien
 
     # La campana: un aviso con el recuento, quién lo tiene y hasta cuándo.
     (aviso,) = _avisos(ana)
-    assert aviso["title"] == (
-        "2 contratos de tu segmento acaban en los próximos 12 meses: SAP mediano"
-    )
+    assert aviso["title"] == "2 contratos por vencer: SAP mediano"
     assert "Lo tiene Incumbente SA (120.000 € sin IVA)" in aviso["body"]
     assert aviso["rule_id"] == regla.json()["id"]
     assert aviso["licitacion_id"] is None

@@ -317,23 +317,24 @@ def _recortar(texto: str, largo: int) -> str:
 CONTRATOS_EN_CAMPANA = 3
 
 
-def titular_de_vencimientos(total: int, meses: int) -> str:
+def titular_de_vencimientos(total: int) -> str:
     """El titular del aviso de un segmento.
 
-    ``meses`` es la ventana más lejana que cruza alguno: «en los próximos 12
-    meses» es cierto de todos aunque uno acabe en dos.
+    Corto a propósito: detrás va el nombre de la regla y el menú de la campana
+    corta a unos 45 caracteres. Cuándo acaba cada uno lo dice el cuerpo.
     """
-    if total == 1:
-        return f"Un contrato de tu segmento acaba en los próximos {meses} meses"
-    return f"{total} contratos de tu segmento acaban en los próximos {meses} meses"
+    return "Un contrato por vencer" if total == 1 else f"{total} contratos por vencer"
 
 
 def detalle_de_vencimientos(contratos: Sequence[ContratoQueVence], total: int) -> str:
-    """Los primeros contratos, uno por línea, y cuántos quedan sin contar."""
+    """Los primeros contratos, uno por línea, y cuántos quedan sin contar.
+
+    Cuándo y quién van delante: la bandeja enseña dos líneas del cuerpo.
+    """
     lineas = [
+        f"{cuando_acaba(c)}. {_recortar(quien_lo_tiene(c), 110)}: "
         f"{_recortar(c['titulo'] or c['licitacion_id'], 80)} · "
-        f"{_recortar(c['organo'] or 'Órgano sin dato', 60)}. "
-        f"{_recortar(quien_lo_tiene(c), 110)}. {cuando_acaba(c)}."
+        f"{_recortar(c['organo'] or 'Órgano sin dato', 60)}."
         for c in contratos[:CONTRATOS_EN_CAMPANA]
     ]
     if (resto := total - len(lineas)) > 0:
