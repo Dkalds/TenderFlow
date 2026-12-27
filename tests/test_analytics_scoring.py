@@ -583,6 +583,25 @@ def test_score_dataframe_usa_contexto_del_base_df_no_del_target():
     assert out_wide_ctx["score"].iloc[0] != out_narrow_ctx["score"].iloc[0]
 
 
+def test_un_importe_cero_puntua_y_se_ensena_como_no_informado():
+    """Ni la fila sale con «0 €» ni mueve los percentiles de las demás."""
+    filas = _rows(10)
+    comp, marg = _patch_signals()
+    with comp, marg:
+        solas = score_dataframe(pd.DataFrame(filas), pd.DataFrame(filas))
+        con_ceros = pd.DataFrame(
+            filas + [{**filas[0], "id_externo": f"CERO-{i}", "importe": 0.0} for i in range(10)]
+        )
+        acompanadas = score_dataframe(con_ceros, pd.DataFrame(filas))
+    assert acompanadas["score"].tolist() == solas["score"].tolist()
+
+    comp, marg = _patch_signals()
+    with _repo_data([{**filas[0], "importe": 0.0}]), comp, marg:
+        res = sc_mod.get_scoring(sc_mod.ScoringFilters(limit=5))
+    assert res.opportunities[0].importe is None
+    assert "sin_importe" in res.opportunities[0].risk_flags
+
+
 # ---------------------------------------------------------------------------
 # Salud de señales y conteo total
 # ---------------------------------------------------------------------------

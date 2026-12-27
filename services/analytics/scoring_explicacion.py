@@ -73,7 +73,9 @@ class HechosDeFila:
 # el scoring emite tenga texto: una bandera sin frase es una penalización
 # invisible.
 FLAG_EXPLICACIONES: dict[str, str] = {
-    "sin_importe": "Sin importe publicado: esa parte puntúa neutral, ni suma ni resta.",
+    "sin_importe": (
+        "Sin importe publicado: esa parte puntúa neutral, pero la falta del dato resta un poco."
+    ),
     "sin_plazo": "Sin fecha límite publicada: el plazo puntúa neutral.",
     "sin_titulo": "Sin título en la fuente: no se puede valorar el objeto del contrato.",
     "sin_historico_competencia": (
