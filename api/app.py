@@ -40,7 +40,7 @@ from contextlib import asynccontextmanager
 from functools import partial
 from typing import TYPE_CHECKING
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator as _PFI
 from starlette.types import ASGIApp
@@ -50,6 +50,7 @@ import db.email_supresion  # registra la lista de supresión en observability.ma
 import db.job_locks  # noqa: F401  # registra cooldown locks en observability.alerts
 import shared.outbound_http  # noqa: F401  # registra transporte HTTPS en observability.mailer
 from api._middleware_compresion import CompresionMiddleware
+from api.cuerpo_sin_nul import rechazar_nul_en_el_cuerpo
 from api.errors import instalar_openapi_con_errores, register_exception_handlers
 from api.middleware import (
     ETagMiddleware,
@@ -354,6 +355,7 @@ app = FastAPI(
     },
     license_info={"name": "MIT"},
     lifespan=lifespan,
+    dependencies=[Depends(rechazar_nul_en_el_cuerpo)],
 )
 
 # Un solo manejador de errores (RFC 9457) y su forma declarada en el esquema
