@@ -129,8 +129,15 @@ export function CeldasRenovacion({
       <TableCell className="text-right whitespace-nowrap">
         {fila.riesgo_cambio != null ? (
           // `Pista` y no `title`: se abre también en táctil, y dice que la
-          // cifra es una estimación del modelo, no un dato publicado.
-          <Pista contenido={`Estimación del modelo de retención (v${fila.retencion_model_version ?? "?"})`}>
+          // cifra es una estimación, no un dato publicado, y de dónde sale: sin
+          // versión la calculó la regla histórica, no el modelo.
+          <Pista
+            contenido={
+              fila.retencion_model_version != null
+                ? `Estimación del modelo de retención (v${fila.retencion_model_version})`
+                : "Estimación histórica: cuánto cambian de proveedor los contratos parecidos"
+            }
+          >
             <Badge
               variant={
                 fila.riesgo_cambio >= 0.6 ? "destructive" : fila.riesgo_cambio >= 0.35 ? "secondary" : "outline"

@@ -98,7 +98,7 @@ on:
         type: boolean
         default: false
       modelo_version:
-        description: "Activar: modelo:versión (baja_model:6, retencion_model:5, baja_model_lote:N)"
+        description: "Activar: modelo:versión (baja_model:6, baja_model_lote:N). Retirar: retencion_model:base"
         required: false
         default: ""
 
@@ -666,6 +666,7 @@ jobs:
   # del código actual: lo mismo que el scoring exige antes de servirla. Sin
   # `aplicar` solo comprueba. El scoring siguiente (`ml-scoring.yml`) ya sirve
   # la versión nueva; el rollback es esta misma operación con la anterior.
+  # Con `modelo:base` retira la versión activa y se sirve el baseline.
   #
   # No toca el clasificador SAP: su activación recalcula `ml_proba` y vive en
   # `ml-entrenar.yml` (modelo `sap`).
@@ -696,8 +697,8 @@ jobs:
           APLICAR: ${{ inputs.aplicar }}
         run: |
           set -eu
-          if ! [[ "$OBJETIVO" =~ ^[a-z_]+:[0-9]+$ ]]; then
-            echo "::error::modelo_version obligatorio: se espera modelo:versión, p. ej. retencion_model:5"
+          if ! [[ "$OBJETIVO" =~ ^[a-z_]+:([0-9]+|base)$ ]]; then
+            echo "::error::modelo_version obligatorio: se espera modelo:versión (retencion_model:5) o modelo:base"
             exit 1
           fi
           if [ "$APLICAR" = "true" ]; then

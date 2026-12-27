@@ -470,6 +470,16 @@ def test_lo_que_una_persona_retira_no_se_reactiva_solo(db, release, cargables, a
     assert (apunte["accion"], apunte["por"]) == ("retirada", "manual")
 
 
+def test_lo_retirado_desde_la_operacion_manual_tampoco_se_reactiva(db, release, cargables, alertas):
+    """``activar-predictivo`` con ``modelo:base``: lo firma una persona, no la revisión."""
+    _registrar(release, BAJA, activa=True)
+    assert job.activar_cli([f"{BAJA}:base", "--aplicar"]) == 0
+
+    revisar_modelos()
+
+    assert _activa() is None
+
+
 # ── Medir contra la realidad ─────────────────────────────────────────────────
 
 

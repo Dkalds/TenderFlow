@@ -205,6 +205,25 @@ describe("Renovaciones — los totales son del servidor", () => {
   });
 });
 
+describe("Renovaciones — de dónde sale el riesgo", () => {
+  it.each([
+    [3, "Estimación del modelo de retención (v3)"],
+    [null, "Estimación histórica: cuánto cambian de proveedor los contratos parecidos"],
+  ])("con versión %s dice «%s»", async (version, texto) => {
+    fetchWithAuth.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes("/resumen")
+          ? { months_ahead: 6, totales: TOTALES, items: [] }
+          : { items: [{ ...FILAS[0], retencion_model_version: version }], total: 1 },
+      ),
+    );
+    pintar();
+
+    fireEvent.pointerMove(await screen.findByText(/^70\s*%$/), { pointerType: "mouse" });
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(texto);
+  });
+});
+
 describe("Renovaciones — lo que ya es tuyo", () => {
   it("una fila en cartera se marca y no ofrece «Anticipar»", async () => {
     propias.cartera = [{ licitacion_id: "EXP-PROPIO" }];
