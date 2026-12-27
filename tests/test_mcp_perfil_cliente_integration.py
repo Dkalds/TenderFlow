@@ -17,6 +17,7 @@ from starlette.testclient import TestClient
 
 from db import mcp_oauth
 from db.connection import connect_read
+from db.repositories.tender_fact_sheets import TenderFactSheetsRepository
 from db.users import set_admin
 from mcp_server.perfiles import HERRAMIENTAS_POR_PERFIL
 from tests.asistente import URL_MCP, Asistente, servidor_mcp
@@ -170,6 +171,28 @@ def test_no_salen_personas_ni_dinero_de_la_oferta(mundo: Mundo, asistente: Asist
     todo = str(fila) + str(asistente.preguntar("mi_agenda"))
     for reservado in ("45678", "Dora", mundo.duena.email, "responsible"):
         assert reservado not in todo
+
+
+def test_un_plazo_del_pliego_llega_diciendo_de_que_es_y_si_es_calculado(
+    asistente: Asistente,
+) -> None:
+    texto = "Consultas hasta 2 días naturales antes del fin del plazo de presentación."
+    TenderFactSheetsRepository().upsert(
+        licitacion_id="EXP-NUESTRA",
+        status="extracted",
+        extraction_version="test",
+        model="test",
+        facts={
+            "critical_deadlines": [{"name": "Consultas", "description": texto, "confidence": 0.9}]
+        },
+        field_count=1,
+        evidence_count=0,
+    )
+    (hito,) = [f for f in asistente.preguntar("mi_agenda")["resultados"] if f["tipo"] == "hito"]
+    assert hito["que_vence"] == "hito_pliego"
+    assert hito["plazo_del_pliego"] == "Fin de consultas"
+    assert hito["texto_del_pliego"] == texto
+    assert hito["origen_de_la_fecha"] == "calculada" and "Calculada" in hito["explicacion"]
 
 
 def test_una_orden_escrita_en_un_expediente_llega_marcada_y_no_tiene_a_que_llamar(
