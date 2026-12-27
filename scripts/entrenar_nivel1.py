@@ -171,6 +171,8 @@ def _imprimir(informe: Mapping[str, Any]) -> None:
         f"Acuerdo LLM: comparables={acuerdo['n_comparables']} "
         f"es_ti={acuerdo['acuerdo_es_ti']} → {'APTO' if acuerdo['apto'] else 'NO APTO'}"
     )
+    for motivo in acuerdo["motivos"]:
+        print(f"  - {motivo}")
     dataset = informe["dataset"]
     print(
         f"Entrenamiento: {dataset['n_etiquetadas']} filas ({dataset['n_humanas']} humanas, "

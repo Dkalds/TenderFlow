@@ -6,8 +6,11 @@
  * Los pulgares del chat se guardaban y nadie podía leerlos. Se enseña el
  * recuento con su población («3 de 4») y no un porcentaje: con pocos votos, un
  * 75 % aparenta una precisión que no hay. El texto de la pregunta solo está si
- * quien votó dio permiso para guardarlo.
+ * quien votó dio permiso para guardarlo; una ficha o un resumen no responden a
+ * una pregunta, y se señalan por su expediente.
  */
+
+import Link from "next/link";
 
 import { Panel, PanelEmpty, PanelError, PanelTitle, ROTULO_DATO, StatCell, StatStrip } from "@/components/console/panel";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -66,12 +69,23 @@ export function VotosAsistenteCard() {
               <ul className="mt-2 divide-y divide-divider rounded-md border border-divider">
                 {data.peores.map((p) => (
                   <li
-                    key={`${p.modo}-${p.pregunta_hash}`}
+                    key={`${p.modo}-${p.pregunta_hash}-${p.licitacion_id ?? ""}`}
                     className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 p-3"
                   >
                     <p className="min-w-0 flex-1 basis-64 text-tf-body">
-                      {p.ejemplo ?? (
-                        <span className="text-muted-foreground">Quien votó no dejó guardar el texto</span>
+                      {p.licitacion_id ? (
+                        <Link
+                          href={`/detalle?lic=${encodeURIComponent(p.licitacion_id)}`}
+                          className="font-mono break-all underline decoration-divider underline-offset-4 hover:text-foreground"
+                        >
+                          {p.licitacion_id}
+                        </Link>
+                      ) : (
+                        (p.ejemplo ?? (
+                          <span className="text-muted-foreground">
+                            {p.modo === "pregunta" ? "Quien votó no dejó guardar el texto" : "Voto sin expediente"}
+                          </span>
+                        ))
                       )}
                     </p>
                     <p className="tf-tnum text-tf-meta text-muted-foreground">

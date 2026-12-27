@@ -10,7 +10,11 @@ sesgo.
 
 La regla (spec §3.5): las etiquetas del LLM solo entrenan si su acuerdo con
 los humanos en el golden es ``>= ACUERDO_MIN_ES_TI`` en ``es_ti`` y
-``>= F1_MIN_FAMILIA`` de F1 en cada familia con soporte suficiente. El soporte
+``>= F1_MIN_FAMILIA`` de F1 en cada familia con soporte suficiente. En
+``es_ti`` el acuerdo solo no basta: con 5 «sí» y 95 «no», contestar siempre
+«no» acierta el 95 %. Por eso pasa además por
+:func:`services.consenso_llm.calibrar`, la misma vara que el consenso: mínimo
+de ejemplos de cada clase y cota del IC95 de precisión y exhaustividad. El soporte
 de una familia son sus aciertos y errores (``tp + fp + fn``) sobre los
 comparables que el humano dice TI, es decir, los positivos del humano **o**
 del LLM: una familia que el LLM afirma y ningún humano confirma también se
@@ -46,6 +50,7 @@ from collections.abc import Iterable
 from typing import NamedTuple
 
 from config.keywords import TECH_LABEL_TIPO
+from services.consenso_llm import calibrar
 from services.ml.golden_ti import EjemploGoldenTi
 
 #: Acuerdo mínimo en «¿es TI?» (nivel 1) para que las etiquetas del LLM entrenen.
@@ -184,22 +189,25 @@ def medir_acuerdo(golden: list[EjemploGoldenTi], respuestas: dict[str, Respuesta
         motivos.append("es_ti sin comparables")
     elif acuerdo_es_ti < ACUERDO_MIN_ES_TI:
         motivos.append(f"es_ti {acuerdo_es_ti:.2f} < {ACUERDO_MIN_ES_TI:.2f}")
+    if comparables:
+        calibracion = calibrar(
+            "es_ti",
+            [
+                {"pregunta": "es_ti", "humana": ejemplo.es_ti, "consenso": respuesta.es_ti}
+                for ejemplo, respuesta in comparables
+            ],
+        )
+        motivos.extend(f"es_ti {motivo}" for motivo in calibracion.motivos)
     for familia, f1 in f1_por_familia.items():
         if f1 < F1_MIN_FAMILIA:
             motivos.append(f"{familia} f1 {f1:.2f} < {F1_MIN_FAMILIA:.2f}")
-
-    apto = (
-        acuerdo_es_ti is not None
-        and acuerdo_es_ti >= ACUERDO_MIN_ES_TI
-        and all(f1 >= F1_MIN_FAMILIA for f1 in f1_por_familia.values())
-    )
 
     return AcuerdoLlm(
         n_comparables=n_comparables,
         acuerdo_es_ti=acuerdo_es_ti,
         f1_por_familia=f1_por_familia,
         sin_soporte=tuple(sin_soporte),
-        apto=apto,
+        apto=not motivos,
         motivos=tuple(motivos),
     )
 

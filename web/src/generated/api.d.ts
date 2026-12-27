@@ -2512,7 +2512,7 @@ export interface paths {
         /**
          * Preguntas con más votos negativos
          * @description Agrupadas por hash: una respuesta mala y la misma doscientas veces no
-         *     pueden leerse igual.
+         *     pueden leerse igual. Las fichas y los resúmenes, por expediente.
          */
         get: operations["asistente_feedback_peores_api_v1_feedback_asistente_peores_get"];
         put?: never;
@@ -7447,6 +7447,11 @@ export interface components {
              * @description Solo de las filas con opt-in de texto
              */
             ejemplo?: string | null;
+            /**
+             * Licitacion Id
+             * @description Expediente de la ficha o el resumen; vacío en las preguntas
+             */
+            licitacion_id?: string | null;
             /** Modo */
             modo: string;
             /** Negativos */

@@ -364,7 +364,8 @@ export function TenderFactSheetPanel({
               ) : null;
             })}
             <div className="flex items-center justify-between border-t border-divider pt-4">
-              <FeedbackButtons modo="ficha" />
+              {/* El de la ficha servida: en una republicación, el expediente original. */}
+              <FeedbackButtons modo="ficha" licitacionId={record.licitacion_id} />
               <Button
                 variant="outline"
                 size="sm"
