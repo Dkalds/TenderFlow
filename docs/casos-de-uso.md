@@ -238,6 +238,9 @@ consola se reorganiza, el caso se queda y su recorrido se actualiza.
   leídas: qué parte de los puntos de precio y de los técnicos saca de media,
   en cuántas actas figura y en cuántas quedó excluida. Con menos de tres actas
   no hay media, y lo dice.
+- Vigila una empresa y le llega un correo cuando gana algo o cuando uno de sus
+  contratos entra en los 90 días antes de vencer: como mucho una vez al día por
+  empresa, y cada vencimiento una sola vez.
 
 ### CU-19 — Gobernar mi cuenta: preferencias, sesiones y contraseña
 

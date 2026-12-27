@@ -43,10 +43,8 @@ def test_consulta_una_vez_por_empresa_y_no_mezcla_organizaciones():
         patch(f"{_MOD}.update_last_notified"),
         patch(f"{_MOD}._emitir_en_segmento", return_value=0),
         patch(
-            f"{_MOD}.notify",
-            side_effect=lambda _nivel, _titulo, cuerpo, **kw: cuerpos.__setitem__(
-                kw["to_addr"], cuerpo
-            ),
+            f"{_MOD}.enviar_email_transaccional",
+            side_effect=lambda **kw: cuerpos.update({kw["to_addr"]: kw["texto"]}) or True,
         ),
     ):
         from scheduler.competitor_alerts import check_and_notify

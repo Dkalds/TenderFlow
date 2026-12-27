@@ -1030,14 +1030,17 @@ def test_competitor_alerts_detecta_nuevas_y_territorio(db, monkeypatch):
             empresa_id=empresa_id,
             organization_id=organizacion,
             email="a@b.com",
+            # Varias pasadas seguidas: con la diaria de siempre, la segunda no
+            # evaluaría la entrada y el silencio no probaría nada.
+            frequency="immediate",
         )
     )
 
     sent: list[dict] = []
     monkeypatch.setattr(
         competitor_alerts,
-        "notify",
-        lambda level, title, body, **kw: sent.append({"title": title, "body": body, **kw}),
+        "enviar_email_transaccional",
+        lambda **kw: sent.append({**kw, "body": kw["texto"]}) or True,
     )
 
     # Primera pasada: el contrato W-01 cae dentro del lookback inicial → alerta
@@ -1098,12 +1101,18 @@ def test_competitor_alerts_avisa_la_adjudicacion_enlazada_tras_una_pasada(db, mo
     dueno, organizacion = _usuario_y_organizacion("competidores-enlace-tardio")
     add_entry(
         WatchlistEmpresaEntry(
-            user_id=dueno, empresa_id=empresa_id, organization_id=organizacion, email="a@b.com"
+            user_id=dueno,
+            empresa_id=empresa_id,
+            organization_id=organizacion,
+            email="a@b.com",
+            frequency="immediate",
         )
     )
     sent: list[dict] = []
     monkeypatch.setattr(
-        competitor_alerts, "notify", lambda level, title, body, **kw: sent.append({"body": body})
+        competitor_alerts,
+        "enviar_email_transaccional",
+        lambda **kw: sent.append({"body": kw["texto"]}) or True,
     )
     assert competitor_alerts.check_and_notify() == 1  # W-01, dentro del lookback inicial
 

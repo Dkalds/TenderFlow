@@ -25,7 +25,7 @@ Es lo primero que hay que saber al recibir —o al no recibir— una alerta.
 
 Lo emite Python: `observability/alerts.py::notify`. Sus llamantes están
 repartidos por `scheduler/` y `services/` —`healthcheck.py`, `anomaly_alerts.py`,
-`competitor_alerts.py`, `concept_drift.py`, `drift_monitor.py`, `dlq_retry.py`,
+`concept_drift.py`, `drift_monitor.py`, `dlq_retry.py`,
 `loop.py` (timeout y fallo de job), `jobs/ml_predicciones.py`,
 `services/ml/drift.py`, `services/ml/calibration.py`, el fallo de cualquier paso
 canónico (`scheduler/pipeline_runs.py::_notify_step_failure`) y hasta dos

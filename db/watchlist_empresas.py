@@ -384,6 +384,8 @@ def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[Adjudi
     re-sella la segunda, con lo que cada reingesta repetía el aviso. El
     ``COALESCE`` cubre las filas que escribió el código anterior a v185.
     """
+    # shortcut: 500 por empresa y ventana, paginar si una empresa gana más en una
+    # semana (lo que tarda como mucho en volver a mirarse).
     sql = """
         SELECT a.licitacion_id, l.titulo, l.organo_contratacion, l.cpv, l.ccaa,
                a.importe_adjudicado, a.fecha_adjudicacion, l.url,
@@ -405,7 +407,7 @@ def nuevas_adjudicaciones_de_empresa(empresa_id: int, since: str) -> list[Adjudi
         JOIN licitaciones l ON l.id_externo = a.licitacion_id
         WHERE a.empresa_id = %s AND COALESCE(a.primera_extraccion, a.fecha_extraccion) >= %s
         ORDER BY a.fecha_adjudicacion DESC
-        LIMIT 50
+        LIMIT 500
     """
     with connect_read() as c:
         return typed_rows(

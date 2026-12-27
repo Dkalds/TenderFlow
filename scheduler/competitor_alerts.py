@@ -1,24 +1,29 @@
 """Alertas de movimientos de competidores (watchlist por empresa).
 
-Para cada empresa vigilada detecta, desde ``last_notified_at``:
+Para cada empresa vigilada a la que ya le toca según su ``frequency``, detecta
+desde ``last_notified_at``:
 
 1. **Adjudicaciones nuevas** — con marca de si suponen entrada en una CCAA
    o familia CPV (2 dígitos) donde la empresa no tenía historial previo.
-2. **Vencimientos próximos** — contratos de la empresa que vencen en los
-   próximos 90 días (oportunidad de disputa o señal de renovación).
+2. **Vencimientos próximos** — contratos de la empresa que han entrado en los
+   últimos 90 días antes de vencer (oportunidad de disputa o señal de
+   renovación). Cada uno se avisa una vez; la primera vez, todos los que ya
+   están dentro.
 
-Un email por destinatario y ejecución, agrupando todas sus empresas.
-Pensado para correr tras el pipeline de ingesta (mismo punto que
-watchlist_alerts.check_and_notify).
+Un email por destinatario y ejecución, agrupando todas sus empresas. La marca
+``last_notified_at`` avanza cuando el correo salió: si falla, la pasada
+siguiente lo reintenta. Pensado para correr tras el pipeline de ingesta (mismo
+punto que watchlist_alerts.check_and_notify).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import html
 from datetime import UTC, datetime, timedelta
 from typing import TypedDict, cast
 
 from db.repositories.cuentas import MotivoSegmento
+from db.repositories.renovaciones import MAX_LIMIT, FilaRenovacion
 from db.watchlist_empresas import (
     AdjudicacionNueva,
     EntradaVigilancia,
@@ -26,7 +31,19 @@ from db.watchlist_empresas import (
     nuevas_adjudicaciones_de_empresa,
     update_last_notified,
 )
-from observability import AlertLevel, get_logger, notify
+from observability import get_logger
+from observability.alerts import enviar_email_transaccional
+from scheduler.frecuencia_avisos import toca_avisar
+from services.app_urls import url_absoluta
+from services.avisos import euros
+from services.email_html import (
+    CERRAR_DOCUMENTO,
+    ESTILO_ENLACE,
+    ESTILO_PIE,
+    abrir_documento,
+    contar,
+)
+from shared.dates import instante_utc
 
 log = get_logger(__name__)
 
@@ -37,8 +54,8 @@ class _AdjAnotada(AdjudicacionNueva, total=False):
     _motivo_segmento: MotivoSegmento
 
 
-#: Vencimientos tal como los devuelve el repositorio de renovaciones; solo se leen.
-_Vencimientos = Sequence[Mapping[str, object]]
+#: Lo que hay que contar de una empresa: su nombre, adjudicaciones y vencimientos.
+_Seccion = tuple[str, list[_AdjAnotada], list[FilaRenovacion]]
 
 
 class _EnSegmento(TypedDict):
@@ -53,14 +70,53 @@ class _EnSegmento(TypedDict):
 # Ventana inicial cuando la entrada nunca ha notificado
 _LOOKBACK_DAYS = 30
 
+#: Días antes de vencer en que un contrato pasa a ser noticia.
+_VENTANA_VENCIMIENTO_DIAS = 90
 
-def _vencimientos_proximos(empresa_id: int) -> _Vencimientos:
+
+def _vencimientos_proximos(empresa_id: int) -> list[FilaRenovacion]:
+    """Contratos de la empresa a los que les quedan 90 días o menos.
+
+    Se piden cuatro meses y se recorta en días: tres meses de Postgres son entre
+    89 y 92 días según la fecha, y :func:`_recien_en_ventana` necesita un borde
+    que avance de día en día para no repetir ni saltarse ninguno.
+    """
     from services.competitive.renovaciones import proximas_renovaciones
 
-    return proximas_renovaciones(months_ahead=3, empresa_id=empresa_id, limit=20)
+    # shortcut: MAX_LIMIT (1.000) vencimientos por empresa, pedir solo los del
+    # borde de la ventana si alguna llega; van por fecha y se perderían los últimos.
+    filas = proximas_renovaciones(months_ahead=4, empresa_id=empresa_id, limit=MAX_LIMIT)
+    return [
+        f
+        for f in filas
+        if f["dias_restantes"] is not None and f["dias_restantes"] <= _VENTANA_VENCIMIENTO_DIAS
+    ]
 
 
-def _build_body(secciones: list[tuple[str, list[_AdjAnotada], _Vencimientos]]) -> str:
+def _recien_en_ventana(
+    vencimientos: list[FilaRenovacion],
+    nuevas: list[AdjudicacionNueva],
+    ultimo_aviso: str | None,
+    ahora: datetime,
+) -> list[FilaRenovacion]:
+    """Los vencimientos que no pudo contar el aviso anterior; sin él, todos.
+
+    Son los que han cruzado los 90 días desde entonces y los de una adjudicación
+    recién vista, que pudo entrar en la base con el plazo ya corriendo.
+    """
+    ultimo = instante_utc(ultimo_aviso)
+    if ultimo is None:
+        return vencimientos
+    ya_avisado = _VENTANA_VENCIMIENTO_DIAS - (ahora.date() - ultimo.date()).days
+    recien_vistas = {adj["licitacion_id"] for adj in nuevas}
+    return [
+        v
+        for v in vencimientos
+        if (v["dias_restantes"] or 0) > ya_avisado or v["licitacion_id"] in recien_vistas
+    ]
+
+
+def _build_body(secciones: list[_Seccion]) -> str:
     lines: list[str] = []
     for nombre, nuevas, vencimientos in secciones:
         lines.append(f"\n══ {nombre} ════════════════════")
@@ -73,9 +129,7 @@ def _build_body(secciones: list[tuple[str, list[_AdjAnotada], _Vencimientos]]) -
                 if adj.get("cpv_nuevo"):
                     marcas.append("⚑ CPV nuevo")
                 marca_str = f"  [{' · '.join(marcas)}]" if marcas else ""
-                importe = (
-                    f"{adj['importe_adjudicado']:,.0f} €" if adj.get("importe_adjudicado") else "—"
-                )
+                importe = euros(adj.get("importe_adjudicado") or None)
                 lines.append(
                     f"  • [{adj.get('fecha_adjudicacion', '?')}] {adj['titulo']}\n"
                     f"    {adj.get('organo_contratacion') or '—'} | {importe}{marca_str}"
@@ -90,14 +144,42 @@ def _build_body(secciones: list[tuple[str, list[_AdjAnotada], _Vencimientos]]) -
         if vencimientos:
             lines.append(f"\n  Contratos que vencen en 90 días ({len(vencimientos)}):")
             for v in vencimientos[:10]:
-                importe = (
-                    f"{v['importe_adjudicado']:,.0f} €" if v.get("importe_adjudicado") else "—"
-                )
+                importe = euros(v.get("importe_adjudicado") or None)
                 lines.append(
                     f"  • vence {v.get('fecha_fin_efectiva', '?')} "
                     f"({v.get('dias_restantes', '?')} días): {v['titulo']} | {importe}"
                 )
+            # Se avisan una vez: los que no caben hay que contarlos al menos.
+            if len(vencimientos) > 10:
+                lines.append(f"  … y {len(vencimientos) - 10} más.")
     return "\n".join(lines)
+
+
+def _enviar(recipient: str, secciones: list[_Seccion]) -> bool:
+    """Manda el correo con las novedades; ``False`` si no salió.
+
+    Correo de producto y no ``notify()``: aquello es el canal de operación, con
+    asunto ``[TenderFlow] [INFO]`` y sujeto a ``ALERT_MIN_LEVEL``.
+    """
+    texto = _build_body(secciones)
+    cuerpo = html.escape(texto.strip()).replace("\n", "<br>")
+    pie = pie_html = ""
+    if enlace := url_absoluta("/competencia"):
+        pie = f"\n\nElige qué empresas vigilas en {enlace}"
+        pie_html = (
+            f'<p style="{ESTILO_PIE}"><a href="{html.escape(enlace)}" style="{ESTILO_ENLACE}">'
+            "Elige qué empresas vigilas</a></p>"
+        )
+    return enviar_email_transaccional(
+        to_addr=recipient,
+        subject=(
+            "TenderFlow · Novedades en "
+            f"{contar(len(secciones), 'empresa que vigilas', 'empresas que vigilas')}"
+        ),
+        texto=texto.strip() + pie,
+        html=f"{abrir_documento()}<p>{cuerpo}</p>{pie_html}{CERRAR_DOCUMENTO}",
+        tags=["competidores"],
+    )
 
 
 #: Cruces de segmento ya resueltos en esta pasada, por ``(órgano, cpv)``.
@@ -137,20 +219,26 @@ def _anotar_segmento(
 
 
 def check_and_notify() -> int:
-    """Revisa todas las entradas y envía un email por destinatario.
+    """Revisa las entradas a las que les toca y envía un email por destinatario.
 
-    Devuelve el número de alertas (secciones de empresa con novedades).
+    Devuelve el número de alertas (secciones de empresa con novedades) enviadas.
     """
     entries = list_all()
     if not entries:
         return 0
 
-    now_ts = datetime.now(UTC).isoformat()
-    default_since = (datetime.now(UTC) - timedelta(days=_LOOKBACK_DAYS)).isoformat()
+    now = datetime.now(UTC)
+    now_ts = now.isoformat()
+    default_since = (now - timedelta(days=_LOOKBACK_DAYS)).isoformat()
 
     by_recipient: dict[str, list[EntradaVigilancia]] = {}
+    # Quién vigila cada empresa en cada organización, le toque hoy correo o no:
+    # el evento de segmento sale una sola vez, con todos dentro.
+    vigilantes: dict[tuple[int | None, int], list[EntradaVigilancia]] = {}
     for entry in entries:
-        by_recipient.setdefault(entry["email"], []).append(entry)
+        vigilantes.setdefault((entry["organization_id"], entry["empresa_id"]), []).append(entry)
+        if toca_avisar(entry.get("last_notified_at"), entry.get("frequency"), now):
+            by_recipient.setdefault(entry["email"], []).append(entry)
 
     total_alertas = 0
     en_segmento: dict[tuple[int, int, str], _EnSegmento] = {}
@@ -158,10 +246,11 @@ def check_and_notify() -> int:
     # cada una repetía sus consultas (hasta ~52 por entrada). Por pasada y no
     # por proceso, para no servir datos de ayer.
     nuevas_por: dict[tuple[int, str], list[AdjudicacionNueva]] = {}
-    vencimientos_por: dict[int, _Vencimientos] = {}
+    vencimientos_por: dict[int, list[FilaRenovacion]] = {}
     segmentos: _Segmentos = {}
     for recipient, recipient_entries in by_recipient.items():
-        secciones: list[tuple[str, list[_AdjAnotada], _Vencimientos]] = []
+        secciones: list[_Seccion] = []
+        por_marcar: list[int] = []
         for entry in recipient_entries:
             since = entry.get("last_notified_at") or default_since
             empresa_id = int(entry["empresa_id"])
@@ -183,23 +272,28 @@ def check_and_notify() -> int:
             # de cada entrada, y compartirlas filtraría el motivo de una a otra.
             # cast: la copia es la misma fila; `_motivo_segmento` lo añade luego.
             nuevas = [cast("_AdjAnotada", dict(adj)) for adj in nuevas_por[empresa_id, since]]
-            vencimientos = vencimientos_por[empresa_id]
+            vencimientos = _recien_en_ventana(
+                vencimientos_por[empresa_id],
+                nuevas_por[empresa_id, since],
+                entry.get("last_notified_at"),
+                now,
+            )
             _anotar_segmento(nuevas, entry.get("organization_id"), segmentos)
-            _acumular_en_segmento(en_segmento, entry, nuevas)
+            for vigilante in vigilantes[entry["organization_id"], entry["empresa_id"]]:
+                _acumular_en_segmento(en_segmento, vigilante, nuevas)
             if nuevas or vencimientos:
                 secciones.append((entry["nombre_canonico"], nuevas, vencimientos))
-            update_last_notified(int(entry["id"]), now_ts)
+                por_marcar.append(int(entry["id"]))
+            else:
+                update_last_notified(int(entry["id"]), now_ts)
 
-        if not secciones:
+        # La marca avanza cuando el correo salió: si no, sus novedades siguen
+        # pendientes y la pasada siguiente las vuelve a encontrar.
+        if not secciones or not _enviar(recipient, secciones):
             continue
         total_alertas += len(secciones)
-        notify(
-            AlertLevel.INFO,
-            f"Competidores: novedades en {len(secciones)} empresa(s) vigilada(s)",
-            _build_body(secciones),
-            to_addr=recipient,
-            empresas_con_novedades=len(secciones),
-        )
+        for entry_id in por_marcar:
+            update_last_notified(entry_id, now_ts)
 
     emitidos = _emitir_en_segmento(en_segmento)
     if total_alertas or emitidos:
@@ -248,19 +342,29 @@ def _acumular_en_segmento(
 def _emitir_en_segmento(acumulado: dict[tuple[int, int, str], _EnSegmento]) -> int:
     """Escribe un ``competidor.adjudicacion_en_mi_segmento`` por entrada (F3.4).
 
+    Uno en la vida, no uno por pasada: la misma adjudicación vuelve a pasar por
+    aquí si el correo falló o si otra persona del equipo la ve en su día.
+
     Best-effort por evento: un fallo al escribir uno no puede impedir los demás
     ni, sobre todo, el correo de competidores, que ya salió arriba.
     """
-    from db.events import append_domain_event
+    from db.events import append_domain_event, get_events
 
+    tipo = "competidor.adjudicacion_en_mi_segmento"
     emitidos = 0
     for (organization_id, empresa_id, licitacion_id), datos in acumulado.items():
         adj = datos["adjudicacion"]
         motivo = datos["motivo"]
         empresa = str(datos.get("empresa") or "Un competidor vigilado")
         try:
+            if any(
+                previo["payload"].get("organization_id") == organization_id
+                and previo["payload"].get("empresa_id") == empresa_id
+                for previo in get_events("licitacion", licitacion_id, event_type=tipo)
+            ):
+                continue
             append_domain_event(
-                "competidor.adjudicacion_en_mi_segmento",
+                tipo,
                 licitacion_id,
                 "licitacion",
                 {
